@@ -22,6 +22,7 @@ pub mod model_hitboxes;
 pub mod model_loadout;
 pub mod model_merge;
 pub mod model_particles;
+pub mod model_parts;
 pub mod model_scale;
 pub mod model_sequences;
 pub mod model_skin;

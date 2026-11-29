@@ -119,6 +119,38 @@ pub fn with_more_particles(model: &[u8], paths: &[&str]) -> Option<Vec<u8>> {
     with_text(model, paths, key_values_with_more_particles)
 }
 
+/// `text` without the rows of its particle list that name one of `drop` (lowercased `.vpcf`
+/// paths); every other row is left as it was written.
+pub fn key_values_without_particles(text: &str, drop: &[&str]) -> String {
+    static ROW: OnceLock<Regex> = OnceLock::new();
+    let row = ROW.get_or_init(|| Regex::new(&format!(r"\{{[^{{}}]*\}}{WS}*,?")).unwrap());
+    let Some(m) = list_re().find(text) else { return text.to_string() };
+    let list = row.replace_all(m.as_str(), |c: &regex::Captures<'_>| {
+        let r = c.get(0).map_or("", |x| x.as_str());
+        let named = key_value_particles(&format!("particle_cfg_list = [ {} ]", r.trim_end_matches(',')));
+        if named.iter().any(|l| drop.contains(&l.path.as_str())) {
+            String::new()
+        } else {
+            r.to_string()
+        }
+    });
+    format!("{}{}{}", &text[..m.start()], list, &text[m.end()..])
+}
+
+/// `model` without these particle systems in its list, or None when it lists none of them.
+pub fn without_particles(model: &[u8], drop: &[&str]) -> Option<Vec<u8>> {
+    let listed = model_particle_entries(Some(model));
+    if !listed.iter().any(|l| drop.contains(&l.path.as_str())) {
+        return None;
+    }
+    let mut kv = kv3::read(crate::resource::data_block(model).ok()?).ok()?;
+    let node = kv.root.get_mut("m_modelInfo")?.get_mut("m_keyValueText")?;
+    let Value::Str(text) = &node.value else { return None };
+    node.value = Value::Str(key_values_without_particles(text, drop));
+    let next = kv3::write(&kv).ok()?;
+    crate::resource::replace(model, "DATA", 0, &next).ok()
+}
+
 fn with_text(model: &[u8], paths: &[&str], edit: fn(&str, &[&str]) -> String) -> Option<Vec<u8>> {
     let mut kv = kv3::read(crate::resource::data_block(model).ok()?).ok()?;
     let node = kv.root.get_mut("m_modelInfo")?.get_mut("m_keyValueText")?;
@@ -145,6 +177,20 @@ mod tests {
         assert!(out.contains("other = 1"));
         // the same effect again is not listed twice
         assert_eq!(key_values_with_more_particles(&out, &["particles/mm_fx/ab12/econ/fire.vpcf"]), out);
+    }
+
+    #[test]
+    fn a_dropped_system_leaves_the_list_and_the_others_stay() {
+        let two = key_values_with_more_particles(BODY, &["particles/econ/items/x/x_hat_ambient.vpcf"]);
+        let out = key_values_without_particles(&two, &["particles/econ/items/x/x_hat_ambient.vpcf"]);
+        let listed = key_value_particles(&out);
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].path, "particles/units/heroes/hero_x/x_ambient.vpcf");
+        assert_eq!(listed[0].config, "ambient");
+        assert!(out.contains("other = 1"));
+        let none = key_values_without_particles(&out, &["particles/units/heroes/hero_x/x_ambient.vpcf"]);
+        assert!(key_value_particles(&none).is_empty());
+        assert!(none.contains("other = 1"));
     }
 
     #[test]

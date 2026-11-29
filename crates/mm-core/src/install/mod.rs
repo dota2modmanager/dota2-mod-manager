@@ -14,6 +14,7 @@ pub mod installer_slots;
 pub mod installer_write;
 pub mod library;
 pub mod mod_id;
+pub mod mod_parts;
 pub mod mod_update;
 pub mod mods_listing;
 pub mod overlays;
