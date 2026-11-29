@@ -26,6 +26,25 @@ interface ModsList {
 type Parts = Reply<{ count: number; names: string[] }>;
 type Adopted = Reply<{ name: string; matched?: boolean }>;
 
+/** An item inside an installed pack (crates/mm-core/src/install/mod_parts.rs Part). */
+export interface ModPart {
+  /** `item:<id>`, `mat:<folder>` for a piece of the author's own, `empty:<slot>` for a slot only emptied */
+  key: string;
+  itemId: string | null;
+  name: string;
+  slot: string;
+  slotLabel: string;
+  image: string;
+  hero: string;
+  /** sewn into the hero's body */
+  inBody: boolean;
+  /** a model of its own: at its slot's path, its item's, or one the pack adds */
+  inSlot: boolean;
+  /** the game's ability effects and icons it puts its own in place of */
+  fx: number;
+  on: boolean;
+}
+
 export interface ModsApi {
   /** `folded`: the mods the shared pack took in to make room (crates/mm-core/src/owner/owner_packs.rs make_room) */
   install: (payload: InstallRequest) => Promise<Reply<{ record: LibRecord; replaced?: string[]; already?: boolean; folded?: string[] }>>;
@@ -59,6 +78,10 @@ export interface ModsApi {
   splitMod: (id: string) => Promise<Parts>;
   /** the mod's item pictures taken out of it, how many went */
   dropItemIcons: (id: string) => Promise<Reply<{ dropped: number }>>;
+  /** the items inside the mod's pack and which are on */
+  parts: (id: string) => Promise<Reply<{ parts: ModPart[] }>>;
+  /** the pack written again without the parts in `off`; none puts it back as installed */
+  setParts: (id: string, off: string[]) => Promise<Reply<{ parts: ModPart[] }>>;
   splitExternal: (fileName: string) => Promise<Parts>;
   adoptMod: (id: string, preview: string | null) => Promise<Adopted>;
   adoptExternal: (fileName: string, preview: string | null) => Promise<Adopted>;

@@ -66,7 +66,10 @@ pub fn remove_one(inst: &Installer, lib: &mut Library, rec: &Value) -> Result<()
             inst.remove(&files(rec), id, rec.get("enabled") != Some(&Value::Bool(false)))?;
         }
         lib.remove_record(&id_of(rec), Some(tx)).map_err(io)
-    })
+    })?;
+    // the pack as installed, kept while parts of it were off (install/mod_parts.rs), goes with it
+    let _ = std::fs::remove_file(inst.parts_stash(rec));
+    Ok(())
 }
 
 fn answer(o: &Owner, channel: &str, args: &[Value]) -> R {

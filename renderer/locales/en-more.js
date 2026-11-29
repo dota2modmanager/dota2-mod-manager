@@ -550,6 +550,18 @@ const EN = {
   "Фильтр истории": "History filter",
   "Принято {0} из {1} рассмотренных": "{0} of {1} reviewed were accepted",
   "Здесь пусто": "Nothing here",
-  "Отправленные моды появятся здесь: на модерации, принятые и отклонённые с причиной.": "Mods you send show up here: on moderation, accepted, and turned down with the reason."
+  "Отправленные моды появятся здесь: на модерации, принятые и отклонённые с причиной.": "Mods you send show up here: on moderation, accepted, and turned down with the reason.",
+  "в теле героя": "in the hero's body",
+  "отдельной моделью": "as a model of its own",
+  "В «{0}» не нашлось предметов героя": "No hero items found in \"{0}\"",
+  "«{0}»: выключено предметов: {1}": "\"{0}\": items switched off: {1}",
+  "«{0}»: все предметы снова включены": "\"{0}\": every item is on again",
+  "Без героя": "No hero",
+  "Предметы в «{0}»": "Items in \"{0}\"",
+  "Все включены": "All on",
+  "Предметы пака (выключено: {0})": "Items in the pack ({0} off)",
+  "Предметы пака": "Items in the pack",
+  "эффекты и иконки способностей: {0}": "ability effects and icons: {0}",
+  "Выключенный предмет вырезается и из тела героя, и из своего слота, вместе с его эффектами и иконками способностей: на его месте снова будет предмет из игры.": "An item switched off is cut out of the hero's body and out of its slot, its ability effects and icons with it: the game's own item is back in its place."
 };
 window.EN_MORE = EN;

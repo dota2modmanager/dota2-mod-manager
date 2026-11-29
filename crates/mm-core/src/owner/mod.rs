@@ -25,6 +25,7 @@ pub mod owner_game;
 pub mod owner_library;
 pub mod owner_links;
 pub mod owner_mod_look;
+pub mod owner_mod_parts;
 pub mod owner_mods;
 pub mod owner_music;
 pub mod owner_packs;
@@ -181,6 +182,7 @@ type Group = (&'static [&'static str], fn(&Owner, &str, &[Value]) -> Option<R>);
 const GROUPS: &[Group] = &[
     (crate::owner_settings::CHANNELS, crate::owner_settings::handle),
     (crate::owner_library::CHANNELS, crate::owner_library::handle),
+    (crate::owner::owner_mod_parts::CHANNELS, crate::owner::owner_mod_parts::handle),
     (crate::owner_mods::CHANNELS, crate::owner_mods::handle),
     (crate::owner_foreign::CHANNELS, crate::owner_foreign::handle),
     (crate::owner_packs::CHANNELS, crate::owner_packs::handle),
