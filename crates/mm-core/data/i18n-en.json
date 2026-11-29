@@ -382,5 +382,7 @@
 ["Это общий пак нескольких модов: предметы в нём не разбираются", "This is a shared pack of several mods: its items cannot be taken apart"],
 ["У мода не один пак: предметы в нём не разбираются", "The mod has more than one pak: its items cannot be taken apart"],
 ["Файл мода не найден", "The mod's file was not found"],
-["{0} · персона", "{0} · persona"]
+["{0} · персона", "{0} · persona"],
+["Мода «{0}» нет в каталоге", "The catalog has no mod called “{0}”"],
+["Профиль не применён: возвращать нечего", "The profile is not on: there is nothing to put back"]
 ]

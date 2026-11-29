@@ -282,3 +282,15 @@
 .share-app textarea.input { width: 100%; resize: vertical; min-height: 52px; font: inherit; font-size: 13px; }
 .share-app .btn { margin-top: var(--space-2); }
 .community-table { font-family: var(--font-mono, monospace); font-size: 11px; }
+
+/* the Clarity profile: what it puts on, a line each, and where each stands */
+.clarity-glyph { font-size: 20px; color: var(--primary-soft); }
+.clarity-rows { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.clarity-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding: 4px 8px; border-radius: var(--radius-xs); background: var(--bg-elev); }
+.clarity-row > .ms { font-size: 15px; color: var(--primary-soft); }
+.clarity-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clarity-state { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); white-space: nowrap; }
+.clarity-state .ms { font-size: 14px; }
+.clarity-row.is-ours .clarity-state, .clarity-row.is-on .clarity-state { color: var(--primary); }
+.clarity-row.is-kept .clarity-state { color: var(--warning); }
+.clarity-costs b { color: var(--text); font-weight: 600; }

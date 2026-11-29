@@ -89,7 +89,7 @@ pub(crate) use owner::{
     owner_social, owner_studios, owner_support, owner_tools,
 };
 pub(crate) use presets::{
-    community_presets, preset_install, preset_link, preset_plan, preset_share, presets_service, ready_presets,
+    clarity, community_presets, preset_install, preset_link, preset_plan, preset_share, presets_service, ready_presets,
     ready_presets_format,
 };
 pub(crate) use schema::{

@@ -16,6 +16,7 @@ pub mod channel_args;
 pub mod large_answer;
 pub mod owner_app;
 pub mod owner_bases;
+pub mod owner_clarity;
 pub mod owner_community;
 pub mod owner_compiler;
 pub mod owner_creator;
@@ -187,6 +188,7 @@ const GROUPS: &[Group] = &[
     (crate::owner_foreign::CHANNELS, crate::owner_foreign::handle),
     (crate::owner_packs::CHANNELS, crate::owner_packs::handle),
     (crate::owner_presets::CHANNELS, crate::owner_presets::handle),
+    (crate::owner::owner_clarity::CHANNELS, crate::owner::owner_clarity::handle),
     (crate::owner::owner_community::CHANNELS, crate::owner::owner_community::handle),
     (crate::owner_studios::CHANNELS, crate::owner_studios::handle),
     (crate::owner::owner_music::CHANNELS, crate::owner::owner_music::handle),

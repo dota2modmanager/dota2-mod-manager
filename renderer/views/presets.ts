@@ -28,11 +28,15 @@ import { recPreviewUrl } from '../ui/thumb.ts';
 import { isVideo } from '../ui/media.ts';
 import { communityActions, communityModel, communityShare, loadCommunity, publishPreset, unpublishPreset } from './presets/community.ts';
 import { insideModel, lookEntry } from './presets/inside.ts';
+import { clarityActions } from './presets/clarity.ts';
+import { clarityView } from '../presets/clarity.ts';
+import type { ClarityState } from '../api/clarity.ts';
 
 type Preset = PresetRecord;
 
 let presets: Preset[] = [];
 let ready: ReadyPresetRecord[] = [];
+let clarity: ClarityState | null = null;
 let byId = new Map<string, LibRecord>();
 let key = 0;
 
@@ -133,8 +137,9 @@ function readyCard(p: ReadyPresetRecord): ReadyPreset {
 
 async function renderPresets(fresh = false): Promise<void> {
   let installed: unknown[];
-  [presets, ready, { installed }] = await Promise.all([
+  [presets, ready, { installed }, clarity] = await Promise.all([
     window.api.presets.list(), window.api.presets.ready().catch(() => []), window.api.mods.list(),
+    window.api.clarity.state().catch(() => null),
   ]);
   byId = new Map<string, LibRecord>((installed as LibRecord[]).map((m) => [m.id, m]));
   if (fresh) key++;
@@ -150,6 +155,7 @@ async function draw(): Promise<void> {
     key,
     presets: presets.map((p) => (p.wanted ? sharedCard(p) : ownCard(p, byId))),
     ready: ready.map(readyCard),
+    clarity: clarity && clarityView(clarity),
     community: communityModel(presets),
   }, actions));
 }
@@ -219,6 +225,7 @@ const actions: PresetsActions = {
     await refreshInstalledIndex();
     await renderPresets();
   },
+  clarity: clarityActions(() => renderPresets()),
   share: (id) => { share(id); },
   resolve: async (id) => {
     const r = await window.api.presets.resolve(id);
