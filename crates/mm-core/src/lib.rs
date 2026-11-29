@@ -51,7 +51,7 @@ pub(crate) use game::{
 pub use game::{game_watch, gamelang, hero_names, patcher, patcher_gameinfo, patcher_signatures, steam};
 pub(crate) use install::{
     adopt, atomic_file, generated_pak, import, installer_downloads, installer_files, installer_folder, installer_slots,
-    installer_write, library, mod_id, mod_update, mods_listing, overlays, remove_everything, slot_zones,
+    installer_write, library, mod_id, mod_parts, mod_update, mods_listing, overlays, remove_everything, slot_zones,
 };
 pub use install::{file_tx, installer, installer_repack, uninstall};
 pub use item_builder::ability_sounds::{events_file as sound_events_file, GAME_SOUNDS};
@@ -69,15 +69,15 @@ pub(crate) use looks::{
     hero_paint_parts, hero_paint_service, hero_portrait_service, hud_repatch, hud_scale, hud_scale_service, icon_paint,
     map_base, map_build, map_decor, map_ground, map_light, map_looks_service, map_make, map_mod_trees, map_optimize,
     map_overlays, map_paint, map_scene, map_swaps, menu_background, menu_background_service, own_music,
-    own_music_service, paint_recipe, pumpkin, recolor_layers, recolor_modes, tree_blocks,
+    own_music_service, paint_recipe, pumpkin, recolor_layers, recolor_modes,
 };
 pub use looks::{recolor, tower_looks, tree_sets};
 pub(crate) use models::{
     courier_models, hero_backdrop, hero_companions, hero_particle_styles, hero_preview, hero_preview_fx,
     hero_preview_picks, hero_showcase, loadout_material, loadout_pedestal, loadout_resources, loadout_sheet, mod_look,
-    mod_props, model_attachments, model_bodygroups, model_cloth, model_glb, model_loadout, model_merge, model_scale,
-    model_sequences, model_skin, model_snapshot_fallback, model_style_meshes, particle_snapshot, particle_spec,
-    particle_surface, razor_crest_preview,
+    mod_props, model_attachments, model_bodygroups, model_cloth, model_glb, model_loadout, model_merge, model_parts,
+    model_scale, model_sequences, model_skin, model_snapshot_fallback, model_style_meshes, particle_snapshot,
+    particle_spec, particle_surface, razor_crest_preview,
 };
 pub use models::{model_hitboxes, model_particles};
 pub use owner::{

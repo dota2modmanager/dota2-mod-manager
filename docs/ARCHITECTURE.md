@@ -46,11 +46,11 @@ else, and the window e2e fails on any refusal in the app's log.
 | `catalog/` | 17 | The mod catalog and everything fetched over the network: mirrors, the remote config, pictures, counters, links. |
 | `formats/` | 22 | File formats the game and the tools speak: KeyValues, VPK, compiled resources, textures, images, archives. |
 | `game/` | 20 | Dota on this machine: finding it, its language folders, gameinfo and signatures, watching it run and patch. |
-| `install/` | 23 | Putting mods into the game and keeping the record of them: the installer, the library, imports and removal. |
+| `install/` | 24 | Putting mods into the game and keeping the record of them: the installer, the library, imports and removal. |
 | `item_builder/` | 33 | The item builder: what a pick writes, its effects, styles, sets, sounds and the look on everybody. |
-| `looks/` | 44 | Looks beyond items: the menu, the map, the HUD, cursors, recolours, effect edits. |
-| `models/` | 32 | Models, particles and the 3D preview. |
-| `owner/` | 32 | The state the window talks to: one owner of settings, the library and the services, and its channels. |
+| `looks/` | 43 | Looks beyond items: the menu, the map, the HUD, cursors, recolours, effect edits. |
+| `models/` | 34 | Models, particles and the 3D preview. |
+| `owner/` | 33 | The state the window talks to: one owner of settings, the library and the services, and its channels. |
 | `presets/` | 9 | Presets: links, .d2mm files, the plan, ready-made sets, the ones the community publishes. |
 | `schema/` | 15 | The item table (items_game): reading, merging, building and deploying it, and undoing a build. |
 | `tools/` | 9 | Valve's tools and the programs the app runs: the resource compiler, Wine, Workshop Tools, the creator. |
@@ -175,6 +175,24 @@ from the site and installed by hand produces the same fingerprint as ours. A pub
 fingerprints to catalog identities.
 That is what lets the app adopt a file a friend installed by hand instead of demanding it be
 deleted and downloaded again.
+
+**Which items are in this pack?** A pack of a hero's cosmetics puts its items in two places: models
+at the paths of the hero's slots, and items sewn into the hero's body, often with a copy or an
+empty box left at the slot's path. `crates/mm-core/src/install/mod_parts.rs` reads every item of
+the pack's heroes out of the game's pak01 and takes the materials of its model as its signature, so
+a draw call in the body or a model in a slot is known as the item it is. Switching an item off
+cuts its draw calls out of every model of the pack (`crates/mm-core/src/models/model_parts.rs`),
+drops a model at one of the game's paths that has nothing left to draw, and drops a slot's empty
+box once every item of that slot is off, so the game's own item is back. What the item does
+besides its model goes with it: an ability's effect or icon the pack carries at the game's path in
+the item's place (its `particle` and `ability_icon` modifiers, told apart by the bytes), and the
+effects it creates listed on a model (`particle_cfg_list`). An arcana that changes the body
+(`hero_base`) owns what the body draws that is neither the hero's nor an item's, and switched off
+it puts the hero's own body back from pak01, with the items still on sewn into it again
+(`crates/mm-core/src/models/model_merge.rs`). The pack is written again
+in place; the file as installed is kept in `userData/mod-parts/` for as long as the mod is in the
+library, every change is built from it, with everything on again it goes back byte for byte, and
+only removing the mod removes the copy.
 
 ## Conflicts
 

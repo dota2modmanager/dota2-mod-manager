@@ -25,6 +25,7 @@ import { rankFromLibrary } from '../catalog/rank.ts';
 import { openCreator } from '../creator.ts';
 import { labelFor, recLabelKey } from '../../library/labels.ts';
 import { askLabel, clearLabel } from './label.ts';
+import { modPartsDialog } from './mod-parts.ts';
 import { lib, recById, screen } from './state.ts';
 
 async function moveRecord(id: string, dir: number) {
@@ -223,6 +224,7 @@ export function menuFor(id: string): MenuItem[] | null {
     },
     langDir(rec) && { label: L`Распаковать в папку`, icon: 'folder_open', onPick: () => unpackRecord(rec.id) },
     langDir(rec) && Boolean(rec.publish) && { label: L`Опубликовать в каталог`, icon: 'publish', onPick: () => publishRecord(rec.id) },
+    langDir(rec) && { label: rec.partsOff?.length ? L`Предметы пака (выключено: ${rec.partsOff.length})` : L`Предметы пака`, icon: 'checklist', onPick: () => void modPartsDialog(rec.id) },
     (rec.subjects || 0) >= 2 && { label: L`Разобрать по героям`, icon: 'call_split', onPick: () => splitRecord(rec.id) },
     langDir(rec) && !rec.noItemIcons && (rec.categoryId === 'heroes' || rec.categoryId === 'imported') && { label: L`Убрать иконки предметов`, icon: 'hide_image', onPick: () => dropItemIcons(rec.id) },
     rec.prePatch && { label: L`Убрать метку «до патча»`, icon: 'done', onPick: () => clearPrePatch(rec.id) },

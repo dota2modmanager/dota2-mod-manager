@@ -63,6 +63,8 @@ export interface LibRecord {
   subjects?: number;
   /** its item pictures were taken out (crates/mm-core/src/install/installer_repack.rs dropItemIcons) */
   noItemIcons?: boolean;
+  /** the items switched off inside its pack (crates/mm-core/src/install/mod_parts.rs) */
+  partsOff?: string[];
   schemaCount?: number;
   schemaLive?: boolean;
   coveredBy?: Cover[];

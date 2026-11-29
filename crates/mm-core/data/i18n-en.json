@@ -377,5 +377,10 @@
 ["В пресете нет модов, которые донесёт ссылка", "The preset has no mods a link can carry"],
 ["Пресеты сообщества пока выключены", "Community presets are off for now"],
 ["Сервис каталога не ответил", "The catalog service did not answer"],
-["Квадраты собирает компилятор Valve: нужны Workshop Tools", "Valve's compiler builds the blocks: the Workshop Tools are needed"]
+["Своё", "The author's own"],
+["Пустой слот", "Empty slot"],
+["Это общий пак нескольких модов: предметы в нём не разбираются", "This is a shared pack of several mods: its items cannot be taken apart"],
+["У мода не один пак: предметы в нём не разбираются", "The mod has more than one pak: its items cannot be taken apart"],
+["Файл мода не найден", "The mod's file was not found"],
+["{0} · персона", "{0} · persona"]
 ]

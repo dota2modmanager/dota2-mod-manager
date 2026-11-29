@@ -96,8 +96,9 @@
   background: rgba(251, 191, 36, 0.12);
   border-color: rgba(251, 191, 36, 0.4);
 }
-/* the pill opens the list of who covers the row (renderer/views/library/covers.ts) */
-button.lib-tag.opens { font: inherit; cursor: pointer; }
+/* the pill opens the list of who covers the row (renderer/views/library/covers.ts); a button takes
+   the font's family and line from the row but keeps .lib-tag's small size, as the other pills do */
+button.lib-tag.opens { font-family: inherit; line-height: inherit; cursor: pointer; }
 button.lib-tag.opens:hover { border-color: var(--warning); }
 .cover-box { width: min(520px, calc(90vw / var(--content-zoom))); }
 .cover-list { display: flex; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-4); }
@@ -326,6 +327,13 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
 .pick-row:hover { background: var(--surface); }
 .pick-name { flex: 1; font-size: 13px; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick-sub { font-size: 11px; color: var(--text-muted); flex-shrink: 0; }
+/* the items inside a pack (views/library/mod-parts.ts) */
+.parts-hint { margin-top: 6px; white-space: normal; }
+.parts-hero { font-size: 11.5px; font-weight: 600; color: var(--text-muted); margin: 8px 4px 2px; }
+.parts-icon { width: 44px; height: 29px; flex-shrink: 0; border-radius: 6px; background: var(--surface-solid); overflow: hidden; }
+.parts-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.parts-text .pick-sub { white-space: normal; }
+.parts-icon img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 /* ============ Pack contents ============ */
 .pack-list {

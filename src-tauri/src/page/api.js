@@ -29,6 +29,7 @@
       close: () => mm.invoke('win:close'),
       isMaximized: () => mm.invoke('win:isMaximized'),
       onMaximized: (cb) => mm.on('win:maximized', cb),
+      onFileDrag: (cb) => mm.on('win:fileDrag', cb),
     },
     settings: {
       get: () => mm.invoke('settings:get'),
@@ -80,6 +81,9 @@
       setMaster: (enabled) => mm.invoke('mods:setMaster', enabled),
       splitMod: (id) => mm.invoke('mods:splitMod', id),
       dropItemIcons: (id) => mm.invoke('mods:dropItemIcons', id),
+      // the items inside a pack, and the pack without the ones switched off
+      parts: (id) => mm.invoke('mods:parts', id),
+      setParts: (id, off) => mm.invoke('mods:setParts', id, off),
       splitExternal: (fileName) => mm.invoke('mods:splitExternal', fileName),
       adoptMod: (id, preview) => mm.invoke('mods:adoptMod', id, preview),
       adoptExternal: (fileName, preview) => mm.invoke('mods:adoptExternal', fileName, preview),

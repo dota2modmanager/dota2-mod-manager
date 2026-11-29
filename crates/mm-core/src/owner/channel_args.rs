@@ -521,6 +521,8 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ("mods:externalRemove", vec![PATH()]),
             ("mods:splitMod", vec![ID()]),
             ("mods:dropItemIcons", vec![ID()]),
+            ("mods:parts", vec![ID()]),
+            ("mods:setParts", vec![ID(), list(str_(300, 1), 2000)]),
             ("mods:splitExternal", vec![PATH()]),
             ("mods:adoptMod", vec![ID(), PREVIEW()]),
             ("mods:adoptExternal", vec![PATH(), PREVIEW()]),
