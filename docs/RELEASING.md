@@ -24,7 +24,7 @@ The tag starts `.github/workflows/release.yml`:
 | `try-linux` | Downloads the AppImage from the draft, checks it against `SHA256SUMS`, unpacks it, and runs `tools/dev/e2e.mjs` against it | the maintainer |
 | `try-update` | Installs the last published stable release, gives it a mod and a favourite, runs the draft's installer over it with `/S` the way an update arrives, checks the new version has them (`tools/dev/e2e.mjs --upgrade`), answers the removal window three ways, and removes the app with its own uninstaller | the maintainer |
 | `publish` | Checks the draft carries every file in `tools/release/release-state.js`, takes it out of draft, then checks it is the latest | everybody |
-| `antivirus` | Asks `virustotal.yml` to scan the release and put the verdict in its notes | everybody |
+| `antivirus` | Asks `virustotal.yml` to scan the release (the `.exe` files, the AppImage and the `.dmg`) and put the verdict in its notes | everybody |
 | `mirror-update` | Brings the update mirror to what GitHub serves, the release and a newer beta together, and reads back each file's version and size | everybody |
 | `notify` | Posts the changelog section to Discord, whatever `mirror-update` did, and notes in the release that it was announced | everybody |
 
@@ -44,7 +44,8 @@ The three jobs after `publish` do not wait on each other succeeding, and a failu
 job, not a skipped release. What they leave undone, `release-watch.yml` does. It runs when a release
 run ends and every three hours, and `tools/release/release-watch.mjs` checks:
 
-- the release and the beta the updater reads carry every file;
+- the release and the beta the updater reads carry every file, the macOS `.dmg` included for a
+  version after 4.7.1;
 - the update mirror serves the same versions and the same sizes as GitHub, and if not, brings it up
   to date with `tools/release/r2-release.mjs --current`;
 - the release was announced in Discord, and if the release run did not post it, posts it once;

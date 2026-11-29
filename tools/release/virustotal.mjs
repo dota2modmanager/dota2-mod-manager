@@ -35,7 +35,7 @@ const REPO = process.env.GITHUB_REPOSITORY || 'dota2modmanager/dota2-mod-manager
 export const FLAG_AT = 3;
 
 /** The files worth a report: what a person actually runs. */
-export const RUNNABLE = /\.(exe|AppImage)$/;
+export const RUNNABLE = /\.(exe|AppImage|dmg)$/;
 
 export const MARK = '<!-- virustotal -->';
 

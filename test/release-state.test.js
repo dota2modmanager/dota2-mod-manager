@@ -20,8 +20,9 @@ test('every release carries the beta feed and the proof, a beta included', () =>
   // 2.7.1 as it went out: the beta feed was to be added after publishing, and never was
   const shipped = ['Dota-2-Mod-Manager-Portable.exe', 'Dota-2-Mod-Manager-Setup.exe', 'Dota-2-Mod-Manager-Setup.exe.blockmap',
     'Dota-2-Mod-Manager.AppImage', 'dota2-mod-manager.cdx.json', 'latest-linux.yml', 'latest.yml', 'portable.yml', 'SHA256SUMS', 'SHA256SUMS.intoto.jsonl'];
-  assert.deepEqual(state.missingAssets(shipped), ['beta.yml', 'beta-linux.yml', 'latest.json', 'beta.json']);
-  assert.deepEqual(state.missingAssets([...shipped, 'beta.yml', 'beta-linux.yml', 'latest.json', 'beta.json']), []);
+  assert.deepEqual(state.missingAssets(shipped, 'v2.7.1'), ['beta.yml', 'beta-linux.yml']);
+  assert.deepEqual(state.missingAssets(shipped), ['beta.yml', 'beta-linux.yml', 'latest.json', 'beta.json', state.MAC_IMAGE]);
+  assert.deepEqual(state.missingAssets([...shipped, 'beta.yml', 'beta-linux.yml', 'latest.json', 'beta.json', state.MAC_IMAGE]), []);
   // the Tauri feed announces its version in JSON
   assert.equal(state.feedVersion(JSON.stringify({ version: '3.9.0', notes: '' }, null, 2)), '3.9.0');
 });
@@ -163,5 +164,16 @@ test('a release from before Tauri is not held to the Tauri feeds, and a new one 
     'SHA256SUMS', 'SHA256SUMS.intoto.jsonl', 'dota2-mod-manager.cdx.json'];
   assert.deepEqual(state.missingAssets(electron, 'v3.8.0'), []);
   assert.deepEqual(state.missingAssets(electron, 'v4.0.0'), ['latest.json', 'beta.json']);
-  assert.deepEqual(state.missingAssets(electron), ['latest.json', 'beta.json'], 'a draft is checked against everything');
+  assert.deepEqual(state.missingAssets(electron), ['latest.json', 'beta.json', state.MAC_IMAGE], 'a draft is checked against everything');
+});
+
+test('every release after the last one without a macOS image has to carry it, and have it scanned', async () => {
+  const without = state.REQUIRED_ASSETS.filter((n) => n !== state.MAC_IMAGE);
+  assert.deepEqual(state.missingAssets(without, 'v4.7.1'), []);
+  for (const tag of ['v4.7.2-beta.1', 'v4.7.2', 'v4.8.0']) assert.deepEqual(state.missingAssets(without, tag), [state.MAC_IMAGE], tag);
+  const { RUNNABLE } = await import('../tools/release/virustotal.mjs');
+  for (const name of [...state.BINARIES, state.MAC_IMAGE]) assert.ok(RUNNABLE.test(name), name);
+  // the name release.yml uploads is the one the lists ask for
+  const workflow = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'release.yml'), 'utf8');
+  assert.ok(workflow.includes(`dist/${state.MAC_IMAGE}`), 'release.yml uploads the image under another name');
 });
