@@ -330,6 +330,76 @@ jobs:
           done
           echo "the AppImage, the packages and their update files are on the draft"
 
+  # The Apple Silicon .dmg (macos.yml builds the same thing on every merge to main and checks the
+  # image). It is ad-hoc signed and not notarized, so it carries no updater artifact: a mac copy
+  # learns of a new version from the release page and the window offers this file
+  # (src-tauri/src/update.rs, check_release_page). The checksums job below downloads every file on
+  # the draft, so the .dmg is in SHA256SUMS and the provenance attestation like the others.
+  macos:
+    needs: gate
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: macos-15
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      # macos.yml's build saves its release crates on main under this key
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release-macos-15
+          save-if: false
+
+      - name: Give the build the download counter's token
+        run: node tools/release/stats-token.mjs
+        env:
+          STATS_APP_TOKEN: ${{ secrets.STATS_APP_TOKEN }}
+
+      - name: Give the build the catalog uploader's token
+        run: node tools/release/uploader-token.mjs
+        env:
+          UPLOADER_APP_TOKEN: ${{ secrets.UPLOADER_APP_TOKEN }}
+
+      # One stable name, so the site and the window can link releases/latest/download/<name>.
+      - name: Build and upload the .dmg to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          npx tauri build --bundles app,dmg
+          shopt -s nullglob
+          dmgs=(target/release/bundle/dmg/*.dmg)
+          [ "${#dmgs[@]}" -eq 1 ] || { echo "::error::expected one .dmg, found ${#dmgs[@]}"; exit 1; }
+          mkdir -p dist
+          cp "${dmgs[0]}" dist/Dota-2-Mod-Manager-macOS-arm64.dmg
+          bin=$(find "target/release/bundle/macos" -path '*/Contents/MacOS/*' -type f | head -1)
+          [ "$(lipo -archs "$bin")" = "arm64" ] || { echo "::error::$bin is not arm64"; exit 1; }
+          codesign --verify --deep --strict "target/release/bundle/macos/"*.app
+          gh release upload "$TAG" --repo "$REPO" --clobber dist/Dota-2-Mod-Manager-macOS-arm64.dmg
+
+      - name: Check the .dmg is on the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          names=$(gh api "repos/$REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .assets[].name")
+          echo "$names" | grep -qx Dota-2-Mod-Manager-macOS-arm64.dmg \
+            || { echo "::error::Dota-2-Mod-Manager-macOS-arm64.dmg is missing from the draft"; exit 1; }
+
   # Every file on the draft, fingerprinted and signed for, before anything tries it.
   #
   # SHA256SUMS lists each file's SHA-256. The provenance attestation signs that list through
@@ -340,7 +410,7 @@ jobs:
   # against SHA256SUMS, so the bytes that get installed and clicked are the bytes signed for.
   checksums:
     name: Fingerprint and attest the draft
-    needs: [build, linux]
+    needs: [build, linux, macos]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 30

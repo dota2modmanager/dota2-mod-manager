@@ -261,9 +261,10 @@ mod tests {
         .unwrap();
 
         let found = find_dota_in(false, Some(&lib.to_string_lossy()), &[]);
+        // compared as paths: on Windows the two are joined with different separators
         assert_eq!(
-            found,
-            Some(game.to_string_lossy().into_owned()),
+            found.map(std::path::PathBuf::from),
+            Some(game),
             "the mac library layout resolves as it does on Linux"
         );
         let _ = std::fs::remove_dir_all(&root);

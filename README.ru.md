@@ -157,14 +157,16 @@ Valve, проверит результат доктором модов и отд
   `git clone https://github.com/dota2modmanager/dota2-mod-manager && cd dota2-mod-manager/packaging/aur && makepkg -si`
 - [AppImage](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager.AppImage) для всего остального: `chmod +x` и запускай.
 
-**На macOS** скачай .dmg из
-[последнего релиза](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest), открой
-его и перетащи приложение в «Программы». Работает на Apple Silicon и требует macOS 12 или новее.
+**На macOS** скачай
+[Dota-2-Mod-Manager-macOS-arm64.dmg](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-macOS-arm64.dmg),
+открой его и перетащи приложение в «Программы». Работает на Apple Silicon и требует macOS 12 или новее.
 
 > [!IMPORTANT]
 > Windows скажет, что издатель неизвестен: у установщика нет платной подписи. Жми **Подробнее**,
-> потом **Выполнить в любом случае**. macOS скажет то же про .dmg: при первом запуске нужен
-> правый клик по приложению, потом **Открыть**. Каждый релиз собирается из этих исходников
+> потом **Выполнить в любом случае**. macOS скажет то же про приложение, оно не
+> нотаризовано: при первом запуске закрой предупреждение, открой **Системные настройки >
+> Конфиденциальность и безопасность** и нажми **Все равно открыть** рядом с Dota 2 Mod Manager
+> (на macOS 14 и старше то же делает правый клик по приложению, потом **Открыть**). Это нужно один раз. Каждый релиз собирается из этих исходников
 > [публичным воркфлоу](https://github.com/dota2modmanager/dota2-mod-manager/actions/workflows/release.yml),
 > а не заливается с чьего-то компьютера, и лог сборки ровно того файла, что ты скачал, открыт.
 

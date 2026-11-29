@@ -158,14 +158,16 @@ and update through your package manager:
   `git clone https://github.com/dota2modmanager/dota2-mod-manager && cd dota2-mod-manager/packaging/aur && makepkg -si`
 - [AppImage](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager.AppImage) for anything else: `chmod +x` it and run it.
 
-**On macOS** download the .dmg from the
-[latest release](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest), open it and
-drag the app into Applications. It runs on Apple Silicon and needs macOS 12 or newer.
+**On macOS** download
+[Dota-2-Mod-Manager-macOS-arm64.dmg](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-macOS-arm64.dmg),
+open it and drag the app into Applications. It runs on Apple Silicon and needs macOS 12 or newer.
 
 > [!IMPORTANT]
 > Windows will call the publisher unknown, because the installer carries no paid signature.
-> Click **More info**, then **Run anyway**. macOS says the same about the .dmg: the first launch
-> needs a right-click on the app, then **Open**. Every release is built from this source by a
+> Click **More info**, then **Run anyway**. macOS says the same about the app, which is not
+> notarized: on the first launch close the warning, then open **System Settings > Privacy &
+> Security** and click **Open Anyway** next to Dota 2 Mod Manager (on macOS 14 and older a
+> right-click on the app, then **Open**, does the same). This is needed once. Every release is built from this source by a
 > [public workflow](https://github.com/dota2modmanager/dota2-mod-manager/actions/workflows/release.yml)
 > rather than uploaded from anybody's desktop, and the build log for the exact file you
 > downloaded is open to read.

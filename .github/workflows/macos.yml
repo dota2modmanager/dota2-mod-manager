@@ -28,7 +28,7 @@ jobs:
     name: Build the .dmg
     # Not macos-latest: this port is the arm64 build, and an image that moved back to Intel would
     # still look green here while shipping a binary that is not the one being worked on.
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -49,7 +49,7 @@ jobs:
         with:
           # one key per runner: a macOS target folder is not a Linux or a Windows one, and a
           # shared key would have each of them restoring a cache it then throws away
-          shared-key: release-macos-14
+          shared-key: release-macos-15
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # the tests that hold the app's answers to the Rust core run mm-cli, and fail under CI when
@@ -166,3 +166,5 @@ jobs:
           name: dmg
           path: target/release/bundle/dmg/*.dmg
           if-no-files-found: error
+          # a build to try, not a download channel: the release carries the attested one
+          retention-days: 7

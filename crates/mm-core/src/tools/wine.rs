@@ -85,12 +85,16 @@ pub fn path_wines(path_var: &str) -> Vec<PathBuf> {
 /// bottle, and its bottles under Library/Containers hold none of their own.
 pub fn mac_wines(home: &str) -> Vec<PathBuf> {
     let crossover = Path::new("CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine");
+    let mut v = vec![Path::new("/Applications").join(crossover)];
+    // An unset or relative HOME would turn the rest into paths under the working directory, and
+    // whatever sits there would be run as Wine. A per-user app lives in ~/Applications.
     let home = Path::new(home);
-    vec![
-        Path::new("/Applications").join(crossover),
-        home.join(crossover),
-        home.join("Library/Application Support/com.isaacmarovitz.Whisky/Libraries/Wine/bin/wine64"),
-    ]
+    // has_root, not is_absolute: on Windows, where the tests also run, "/Users/x" has no drive
+    if home.has_root() {
+        v.push(home.join("Applications").join(crossover));
+        v.push(home.join("Library/Application Support/com.isaacmarovitz.Whisky/Libraries/Wine/bin/wine64"));
+    }
+    v
 }
 
 fn first_existing(paths: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
@@ -148,13 +152,22 @@ mod tests {
     fn macos_wine_is_crossover_then_whisky_where_they_install_themselves() {
         let found = mac_wines("/Users/someone");
         assert_eq!(found[0], Path::new("/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine"));
-        assert_eq!(found[1], Path::new("/Users/someone/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine"));
+        assert_eq!(
+            found[1],
+            Path::new("/Users/someone/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine")
+        );
         assert_eq!(
             found[2],
             Path::new("/Users/someone/Library/Application Support/com.isaacmarovitz.Whisky/Libraries/Wine/bin/wine64")
         );
         // a bottle holds no Wine of its own, so nothing under Containers is offered
         assert_eq!(found.len(), 3);
+        // no home, or a relative one: only the system-wide CrossOver, never a path under the cwd
+        assert_eq!(
+            mac_wines(""),
+            vec![Path::new("/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine")]
+        );
+        assert_eq!(mac_wines("relative").len(), 1);
     }
 
     #[test]

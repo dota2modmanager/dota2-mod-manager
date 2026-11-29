@@ -429,7 +429,10 @@ function stop(child) {
     }
     return;
   }
-  try { process.kill(-child.pid, 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch { /* already gone */ } }
+  // only while it runs: once it exited, its group id may already belong to somebody else
+  if (child.exitCode === null && child.signalCode === null) {
+    try { process.kill(-child.pid, 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch { /* already gone */ } }
+  }
   if (process.platform === 'darwin') {
     const quoted = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     try {

@@ -550,6 +550,8 @@ const EN = {
   "Фильтр истории": "History filter",
   "Принято {0} из {1} рассмотренных": "{0} of {1} reviewed were accepted",
   "Здесь пусто": "Nothing here",
-  "Отправленные моды появятся здесь: на модерации, принятые и отклонённые с причиной.": "Mods you send show up here: on moderation, accepted, and turned down with the reason."
+  "Отправленные моды появятся здесь: на модерации, принятые и отклонённые с причиной.": "Mods you send show up here: on moderation, accepted, and turned down with the reason.",
+  "Открывать при входе в систему и прятать в строку меню": "Open at login and keep it in the menu bar",
+  "Когда Дота обновляется, приложение возвращает моды и таблицу предметов на место, но только пока оно запущено. Если обновление пришло при закрытом приложении, игра из Steam может выдать ошибку или запуститься без модов. С этой настройкой приложение открывается без окна при входе в macOS, а красная кнопка прячет его в строку меню: оттуда оно следит за обновлениями и за вылетами после «Играть». Выйти совсем можно из меню его значка в строке меню.": "When Dota updates, the app puts the mods and the item table back, but only while it is running. If an update lands while the app is closed, Dota may fail to start from Steam or start without mods. With this on, the app opens without a window when you log in to macOS, and the red button hides it in the menu bar, where it watches for updates and for crashes after Play. To quit for good, use the menu of its icon in the menu bar."
 };
 window.EN_MORE = EN;

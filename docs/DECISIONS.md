@@ -740,11 +740,12 @@ on it.
 
 The Mac client was read before anything was built for it. Dota's folder there is the same one the
 rest of this file talks about: `game/dota`, pak files, one mounted folder named after the voice
-language. The game binary sits at `game/bin/osx64/dota2.app`, and there is no signature list under
-`bin/osx64`, so the check that finds the game's signed files on Windows has nothing to compare
-there and does not run. Steam keeps its data at `~/Library/Application Support/Steam`, with the
-`libraryfolders.vdf` and `localconfig.vdf` the code already read on other systems, so the library
-lookup and the user data are found without a new rule.
+language. The game binary sits at `game/bin/osx64/dota2.app`. There is no signature list under
+`bin/osx64`: the Mac depot ships `bin/win64/dota.signatures`, so the item table patch writes its
+line into the same file it does on Windows (`crates/mm-core/src/game/patcher.rs`). Steam keeps its
+data at `~/Library/Application Support/Steam`, with the `libraryfolders.vdf` and `localconfig.vdf`
+the code already read on other systems, so the library lookup and the user data are found without
+a new rule.
 
 The window is frameless on Windows and Linux. On macOS it is an overlay title bar with the native
 traffic lights, and the page is told `macos` so the title bar leaves room for them instead of
@@ -755,6 +756,9 @@ the update check says a new version exists and opens the release page.
 One build ships, arm64 and macOS 12 or newer. An x86_64 build would have to be built and run on a
 machine nobody here owns, and Rosetta does not run an arm64 bundle on an Intel Mac, so an Intel
 Mac gets the release page and no install rather than a build nobody has started.
+
+The port lives as long as Valve's Mac client does. That client is x86_64 and runs on Apple Silicon
+through Rosetta (ValveSoftware/Dota-2#3575), and Apple keeps full Rosetta only through macOS 27.
 
 The honest half stays. Windows has a year of people using it. Linux has shipped an AppImage since
 2.4.0 and CI starts the app against a game tree, but a fraction of that running time. macOS has

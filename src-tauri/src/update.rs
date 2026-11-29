@@ -111,7 +111,9 @@ impl TauriUpdater {
     }
 }
 
-/// The newest release on the project's page, as the API's tag answers it.
+/// The newest release on the project's page, as the API's tag answers it. Only the macOS look reads
+/// it, and clippy's -D warnings on Windows and Linux fails the build over a constant nothing uses.
+#[cfg(target_os = "macos")]
 const RELEASE_API: &str = "https://api.github.com/repos/dota2modmanager/dota2-mod-manager/releases/latest";
 
 /// The version of the newest stable release, or None when GitHub does not answer.

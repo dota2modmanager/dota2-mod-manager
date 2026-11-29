@@ -24,7 +24,14 @@ pub enum Answer {
 /// and a call made while the owner is starting waits for it. The link the app was started by
 /// waits for the page's first load.
 #[derive(Default)]
-pub struct Owned(OnceLock<Arc<Owner>>, std::sync::Mutex<Option<String>>);
+pub struct Owned(
+    OnceLock<Arc<Owner>>,
+    std::sync::Mutex<Option<String>>,
+    /// The page has loaded once. Until then a link or file handed over is parked with the cold one:
+    /// macOS delivers the one the app was opened by as an event (RunEvent::Opened) before the page
+    /// exists, and an event told to no page is lost.
+    std::sync::atomic::AtomicBool,
+);
 
 impl Owned {
     pub fn get(&self) -> &Arc<Owner> {
@@ -192,7 +199,13 @@ impl Backend {
     /// by reaches it now that it exists.
     pub fn loaded(&self) {
         mm_core::owner_watch::page_loaded(self.0.get());
-        if let Some(cold) = self.0 .1.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        // under the cold slot's lock, so a link parked by `second` meanwhile is either taken here
+        // or, once the flag is up, routed by `second` itself
+        let mut cold_slot = self.0 .1.lock().unwrap_or_else(|e| e.into_inner());
+        self.0 .2.store(true, std::sync::atomic::Ordering::SeqCst);
+        let cold = cold_slot.take();
+        drop(cold_slot);
+        if let Some(cold) = cold {
             mm_core::owner_links::take(self.0.get(), Some(&cold));
         }
     }
@@ -208,9 +221,19 @@ impl Backend {
         o.diag("window hidden in the tray");
     }
 
-    /// A second start handed its command line over (a d2mm:// link).
+    /// A second start handed its command line over (a d2mm:// link or a .d2mm file), or macOS
+    /// handed over what the app was opened with.
     pub fn second(&self, argv: Vec<String>) {
-        mm_core::owner_links::take(self.0.get(), mm_core::owner_links::first(&argv).as_deref());
+        let Some(link) = mm_core::owner_links::first(&argv) else { return };
+        {
+            let mut cold = self.0 .1.lock().unwrap_or_else(|e| e.into_inner());
+            if !self.0 .2.load(std::sync::atomic::Ordering::SeqCst) {
+                // no page yet: `loaded` routes it, and the owner is not waited for on this thread
+                *cold = Some(link);
+                return;
+            }
+        }
+        mm_core::owner_links::take(self.0.get(), Some(&link));
     }
 
     pub fn stop(&self) {
