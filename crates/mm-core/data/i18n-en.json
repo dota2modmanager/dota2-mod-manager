@@ -382,5 +382,7 @@
 ["Это общий пак нескольких модов: предметы в нём не разбираются", "This is a shared pack of several mods: its items cannot be taken apart"],
 ["У мода не один пак: предметы в нём не разбираются", "The mod has more than one pak: its items cannot be taken apart"],
 ["Файл мода не найден", "The mod's file was not found"],
-["{0} · персона", "{0} · persona"]
+["{0} · персона", "{0} · persona"],
+["Не удалось открыть архив мода: {0}", "Could not open the mod's archive: {0}"],
+["Звука нет ни в моде, ни в папке игры", "The sound is in neither the mod nor the game folder"]
 ]

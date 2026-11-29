@@ -55,7 +55,7 @@ pub fn game_path(rel: &str) -> Option<String> {
 }
 
 /// A volume of a split archive (pak01_000.vpk): read through its _dir.vpk, never alone.
-fn is_volume(name: &str) -> bool {
+pub(crate) fn is_volume(name: &str) -> bool {
     let l = name.to_lowercase();
     let stem = l.strip_suffix(".vpk").unwrap_or(&l);
     stem.rsplit_once('_').is_some_and(|(_, n)| n.len() == 3 && n.bytes().all(|b| b.is_ascii_digit()))

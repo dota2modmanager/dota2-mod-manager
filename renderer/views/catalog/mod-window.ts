@@ -29,6 +29,7 @@ import { AUTHOR_PREFIX } from '../../catalog/author-mods.ts';
 import { modIssue } from '../../ui/notice.ts';
 import { catalogOnShow, switchView } from '../../core/router.ts';
 import { modStates } from '../../catalog/modal/status.ts';
+import { modSounds } from '../../catalog/modal/sounds.ts';
 
 interface ModWindow {
   categoryId: string;
@@ -122,6 +123,7 @@ function drawModal(): void {
     issue: modIssue(categoryId, mod.name),
     states: categoryId === 'tools' ? [] : modStates(installedRec),
     stage: modStage(categoryId, mod, target, state.settings?.modPreview3d !== false),
+    sounds: isPack ? null : modSounds(categoryId, target),
     creator: categoryId === 'tools' || isPack ? null : creatorOf(mod, [...state.modIndex.values()].map((x) => x.mod), categoryMods(categoryId)),
   };
 

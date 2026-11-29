@@ -13,6 +13,7 @@ pub mod icon_match;
 pub mod manifest;
 pub mod mod_preview;
 pub mod mod_preview_pick;
+pub mod mod_sounds;
 pub mod net_fetch;
 pub mod net_mirrors;
 pub mod preview_cache;
