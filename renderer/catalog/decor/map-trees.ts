@@ -118,15 +118,23 @@ export async function mapTrees(scene: THREE.Scene, trees: THREE.Mesh[], kind: Ma
   const scaleOf = (m: THREE.Matrix4) => new THREE.Vector3(m.elements[0], m.elements[1], m.elements[2]).length();
   const sizes = [...places.values()].map((p) => scaleOf(p.at)).sort((a, b) => a - b);
   const unit = sizes[Math.floor(sizes.length / 2)] ?? 0;
-  // and straight: its turn about the up axis taken off, as the map built with the switch has it
+  // and straight, as the map built with the switch has it (angles 0): no turn about the up axis
+  // and no lean. A place keeps the export's own turn of the model into the map's axes, which is
+  // what nearly every tree has once its turn is off: the most common lean is no lean.
+  const leanOf = (m: THREE.Matrix4) => {
+    const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(m)), 'YXZ');
+    return [Math.round(THREE.MathUtils.radToDeg(e.x)), Math.round(THREE.MathUtils.radToDeg(e.z))];
+  };
+  const leans = new Map<string, number>();
+  for (const p of places.values()) { const key = leanOf(p.at).join(); leans.set(key, (leans.get(key) ?? 0) + 1); }
+  const upright = ([...leans].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '0,0').split(',').map((d) => THREE.MathUtils.degToRad(Number(d)));
   const fullSize = (m: THREE.Matrix4) => {
     if (!(scaleOf(m) > 0 && unit > 0)) return m;
     const at = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3();
     m.decompose(at, turn, size);
-    const e = new THREE.Euler().setFromQuaternion(turn, 'YXZ');
-    e.y = 0;
+    const straight = new THREE.Quaternion().setFromEuler(new THREE.Euler(upright[0], 0, upright[1], 'YXZ'));
     const k = unit / scaleOf(m);
-    return new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromEuler(e), size.multiplyScalar(k));
+    return new THREE.Matrix4().compose(at, straight, size.multiplyScalar(k));
   };
 
   const apply = () => {
