@@ -467,6 +467,17 @@ this project heard about it from a Discord announcement that evening.
   lists come from `mod-paths.json`, which the fingerprint job (`tools/catalog/gen-fingerprints.js`) writes
   to the `catalog-data` branch out of the archives it already downloads.
 
+The same comparison is kept as data for the catalog. `tools/ops/patch-impact.mjs`, run by the
+fingerprint job after it writes `mod-paths.json`, commits `patch-impact.json` to `catalog-data`: per
+recent build, the catalog mods whose files it changed or removed, and how many of those were Panorama
+layouts or scripts and how many models. `crates/mm-core/src/catalog/patch_impact.rs` holds each build
+against the date the catalog gives the mod's upload and marks the cards of mods uploaded before it,
+so a player sees "pre-patch" before installing, not only in My mods afterwards. A layout or script
+(the files `game_repair.rs` calls `breaks_start`) is a warning on the card, a model a quiet tag, and
+anything else only a line in the mod's window. An author's rebuild clears the mark as soon as the
+catalog has it. The file is fetched once a session and kept in userData; offline with no copy, no
+card is marked. Whole-map terrains are not in it: `terrain_age.rs` marks those by the map's date.
+
 The app never asks GameTracking anything. If it goes away, the issue goes quiet and nothing a
 player has changes ([DECISIONS.md](DECISIONS.md)).
 

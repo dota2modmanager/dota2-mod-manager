@@ -23,10 +23,33 @@ export interface ShareEntry {
   members?: ShareEntry[];
 }
 
+/** A Dota build that reached a catalog mod after its upload (crates/mm-core/src/catalog/patch_impact.rs). */
+export interface PatchMark {
+  /** what kind of the mod's files it changed, worst first: Panorama layouts or scripts, models, anything else */
+  level: 'layout' | 'models' | 'minor';
+  /** the worst such build (the newest of equals), and when GameTracking saw it, in ms */
+  build: number;
+  date: number;
+  /** when the catalog got the mod's file, in ms */
+  uploaded: number;
+  /** of the files the mod replaces, how many that build changed and removed (the most of any look) */
+  changed: number;
+  removed: number;
+  /** of the changed, how many were layouts or scripts, and how many models */
+  layout: number;
+  models: number;
+  /** the looks it reached, when the mod has several */
+  looks: string[];
+  /** how many builds since the upload reached it */
+  builds: number;
+}
+
 export interface CatalogApi {
   load: (force?: boolean) => Promise<CatalogData & { stale?: boolean; fetchedAt?: number }>;
   /** which whole-map terrains were built for an older map than the game's */
   terrainAges: () => Promise<{ mapAt: number | null; ages: Record<string, number>; stale: Record<string, boolean>; error?: string }>;
+  /** catalog mods a Dota update reached after their upload, by keyOf(category, name); {} offline with nothing kept */
+  patchImpact: () => Promise<{ marks: Record<string, PatchMark>; last?: number | null; error?: string | null }>;
   /** downloads per catalog mod, keyed "category/group/mod" or "category/group/mod/look"; {} when the counter cannot be reached */
   downloadCounts: () => Promise<Record<string, number>>;
   /** a d2mm://mod/ link clicked outside the app: the mod it names, or null when it names none */

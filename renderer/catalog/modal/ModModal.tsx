@@ -93,6 +93,13 @@ function Info({ m, actions, favLabel }: { m: ModModalModel; actions: ModModalAct
             {s.act === 'library' && <button className="btn btn-sm" data-to="library" onClick={actions.showInLibrary}>{L`Открыть «Мои моды»`}</button>}
           </div>
         ))}
+        {m.patch && (
+          <div className={`modal-note mod-state${m.patch.level === 'layout' ? ' warn' : ''}`} data-state="patch" data-level={m.patch.level} role="note">
+            <span className="ms">history</span>
+            <span>{m.patch.text}</span>
+            <button className="btn btn-sm" id="modPatchReportBtn" title={L`Скопировать текст для автора и открыть Discord каталога`} onClick={actions.reportPatch}>{L`Сообщить автору`}</button>
+          </div>
+        )}
         <LegacyHtml className="modal-layer" html={m.guidesHtml} bind={actions.bindGuides} />
         {m.links.length > 0 && (
           <div className="modal-links">

@@ -36,7 +36,7 @@ pub(crate) use arcana::{
 pub use catalog::{beta, catalog_signature, deep_links, net_fetch, preview_cache, remote_config};
 pub(crate) use catalog::{
     download_stats, feature_gate, fingerprints, icon_match, manifest, mod_preview, mod_preview_pick, net_mirrors,
-    social, wiki_icons,
+    patch_impact, social, wiki_icons,
 };
 pub use catalog::{Catalog, RAW_BASE};
 pub(crate) use formats::{

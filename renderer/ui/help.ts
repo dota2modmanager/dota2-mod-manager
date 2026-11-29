@@ -30,7 +30,8 @@ function wikiUrl(): string {
   }
 }
 
-const discordUrl = () => newsUrl(/discord\.(gg|com)/i) || HELP_LINKS.discord;
+/** The catalog's Discord, where the mods' authors are: the catalog's own address, or the fallback. */
+export const discordUrl = (): string => newsUrl(/discord\.(gg|com)/i) || HELP_LINKS.discord;
 
 // Ours, and the only place in the window that says the app has a home of its own. The site
 // carries the answers this menu cannot: what the program is, and every release with its notes.

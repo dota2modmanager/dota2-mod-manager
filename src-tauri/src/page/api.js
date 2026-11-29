@@ -46,6 +46,7 @@
     catalog: {
       load: (force) => mm.invoke('catalog:load', force),
       terrainAges: () => mm.invoke('catalog:terrainAges'),
+      patchImpact: () => mm.invoke('catalog:patchImpact'),
       downloadCounts: () => mm.invoke('catalog:downloadCounts'),
       // a d2mm://mod/ link clicked outside the app (crates/mm-core/src/catalog/deep_links.rs)
       onModLink: (cb) => mm.on('mod-link', cb),

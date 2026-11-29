@@ -8,6 +8,11 @@ name: Fingerprints
 # It also publishes mod-paths.json, every file each pak mod replaces, which the Dota update watcher
 # (dota-watch.yml) holds against what a new build changed. Same downloads again.
 #
+# And patch-impact.json, the same comparison kept as data for the app: per recent Dota build, the
+# catalog mods whose files it changed (tools/ops/patch-impact.mjs). The app holds each build against
+# the catalog's upload date and marks a card before anybody installs an old mod. It is made here,
+# not in dota-watch.yml, because this is the job that already writes to catalog-data.
+#
 # It also rebuilds the site's hero pages, because they are made of the same downloads. The job
 # already opens every archive to fingerprint it and works out which heroes each one is about;
 # the site then needs the catalog's preview for those same mods. Doing it anywhere else means
@@ -85,6 +90,14 @@ jobs:
       - name: Regenerate fingerprints (incremental)
         run: node tools/catalog/gen-fingerprints.js --conc 8
 
+      # GameTracking-Dota2's listing of pak01 for every build newer than the one the file names, each
+      # against the one before it, with the file lists just written. A no-op between Dota builds; a
+      # failure warns and leaves the branch's copy as it was, so the fingerprints still go out.
+      - name: Compare new Dota builds with the catalog's file lists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/ops/patch-impact.mjs --catalog mod-paths.json --state data/patch-impact.json --out patch-impact.json
+
       - name: Save the fingerprint checkpoint
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         if: always()
@@ -113,6 +126,8 @@ jobs:
         working-directory: data
         run: |
           cp ../fingerprints.json ../hero-index.json ../mod-paths.json .
+          # written only when a build was compared
+          if [ -f ../patch-impact.json ]; then cp ../patch-impact.json .; fi
           cp ../site/src/data/heroes.json ../site/src/data/categories.json site/src/data/
           # the pictures went to R2 above; the copies this branch held until 2026-11-19 go
           git rm -r -q --ignore-unmatch site/public/mods
@@ -124,6 +139,10 @@ jobs:
             git add -A
             git show HEAD:fingerprints.json > /tmp/fp-data-before.json 2>/dev/null || true
             subject="$(node ../tools/catalog/index-delta.js /tmp/fp-data-before.json fingerprints.json)"
+            # a Dota build and nothing else: say so rather than "Refresh the catalog index"
+            if [ "$(git diff --cached --name-only)" = "patch-impact.json" ]; then
+              subject="Compare Dota $(node -p "require('./patch-impact.json').last.build") with the catalog"
+            fi
             git commit -m "$subject [skip ci]"
             git push
           fi

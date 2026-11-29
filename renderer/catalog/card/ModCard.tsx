@@ -28,7 +28,8 @@ import { playablePreview } from '../preview.ts';
 import { cssColor } from '../colors.ts';
 import { Media } from './Media.tsx';
 import { ToolMeta } from './ToolMeta.tsx';
-import { useDownloads, useQueued, useTerrainMark } from './hooks.ts';
+import { useDownloads, useQueued, usePatchMark, useTerrainMark } from './hooks.ts';
+import { patchTag } from '../patch-mark.ts';
 import { formatCount } from '../../core/download-counts.ts';
 import { LikeCount, useLikeCount } from '../social/Social.tsx';
 import { likeKey } from '../../core/social.ts';
@@ -63,6 +64,9 @@ export function ModCard({ mod: m, index, withCat = false, moves = false, onOpen,
   const entry = canQueue(cat, m) && !installed ? queueEntry(cat, m) : null;
   const queued = useQueued(entry?.key ?? null);
   const stale = useTerrainMark(cat, m);
+  const patchMark = usePatchMark(cat, m);
+  // the old-map mark says it better for a whole-map terrain: one tag, not two
+  const patch = stale === 'stale' ? null : patchTag(patchMark);
   const downloads = useDownloads(cat, m);
   const likes = useLikeCount(likeKey(cat, m));
 
@@ -75,7 +79,7 @@ export function ModCard({ mod: m, index, withCat = false, moves = false, onOpen,
   const looks = m.styles ? Math.min(m.styles.length, 5) : 0;
   // a mod the signed config marks as misbehaving: one "!" chip, the words on hover and in its window
   const issue = modIssue(cat, m.name);
-  const badges = (isPack ? 1 : 0) + (m._custom ? 1 : 0) + (external ? 1 : 0) + (issue ? 1 : 0);
+  const badges = (isPack ? 1 : 0) + (m._custom ? 1 : 0) + (external ? 1 : 0) + (issue ? 1 : 0) + (patch ? 1 : 0);
   const room = Math.max(0, (looks > 2 ? 1 : 2) - badges);
   const labels = catalogConstants().TAG_CONFIGS?.[cat]?.map;
   const tags = modTags(m).sort((a, b) => (SLOT_TAGS.has(a) ? 1 : 0) - (SLOT_TAGS.has(b) ? 1 : 0)).slice(0, room);
@@ -128,6 +132,7 @@ export function ModCard({ mod: m, index, withCat = false, moves = false, onOpen,
             <span className="mtag warn" title={staleTerrainWhy()} data-owned="react" hidden={stale === 'awaiting'}
               data-awaiting={stale === 'awaiting' ? 'old-map' : undefined} data-file={m.file}>{L`старая карта`}</span>
           )}
+          {patch && <span className={`${patch.cls} mtag-patch`} title={patch.title} data-owned="react">{patch.text}</span>}
           {m._custom && <span className="mtag custom">{L`Свой`}</span>}
           {external && <span className="mtag">{L`Ссылка`}</span>}
           {tags.map((t) => <span key={t} className="mtag soft">{tagLabel(t, labels)}</span>)}
