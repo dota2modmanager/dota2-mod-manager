@@ -34,7 +34,22 @@ fn skipped(lower: &str) -> bool {
     static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     let re = RE.get_or_init(|| Regex::new(r"(?i)(^|/)(guide\.txt|install\.bat|uninstall\.bat|readme[^/]*)$").unwrap());
     let base = lower.rsplit('/').next().unwrap_or("");
-    base.is_empty() || lower.contains("!guide") || re.is_match(lower)
+    base.is_empty() || lower.contains("!guide") || re.is_match(lower) || os_junk(lower)
+}
+
+/// What an operating system leaves in an archive or a folder beside the real files, never content.
+///
+/// Finder's "Compress" puts a `__MACOSX/` folder in every zip, with a `._name` twin (AppleDouble
+/// metadata, a few kilobytes) of each file, and a Mac copying onto an exFAT or FAT drive writes the
+/// same twins beside the files. A `._pak01_dir.vpk` ends in .vpk like the real one, so without this
+/// it was given a pak slot of its own and written into the game as a broken archive.
+pub fn os_junk(rel: &str) -> bool {
+    rel.split(['/', '\\']).filter(|p| !p.is_empty()).any(|part| {
+        let lower = part.to_lowercase();
+        lower == "__macosx"
+            || lower.starts_with("._")
+            || matches!(lower.as_str(), ".ds_store" | "thumbs.db" | "desktop.ini")
+    })
 }
 
 fn is_maps_path(lower: &str) -> bool {

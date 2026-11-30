@@ -240,6 +240,10 @@ fn host_libs_once() {
     eprintln!("could not start again on the host's libraries, staying on the AppImage's: {err}");
 }
 
+/// What macOS opened the app with before setup made the owner (RunEvent::Opened, main below).
+#[cfg(target_os = "macos")]
+static OPENED_EARLY: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
 fn main() {
     startup_failure::install();
     // before anything else: the second start is the one that runs
@@ -353,6 +357,14 @@ fn main() {
                 },
             )));
             app.manage(Owner(owner.clone()));
+            // a document macOS opened the app with, handed over before this point (RunEvent::Opened)
+            #[cfg(target_os = "macos")]
+            {
+                let early = std::mem::take(&mut *OPENED_EARLY.lock().unwrap_or_else(|e| e.into_inner()));
+                if !early.is_empty() {
+                    owner.second(std::iter::once(String::from("dota2-mod-manager")).chain(early).collect());
+                }
+            }
             // Linux: the .desktop entry that tells the desktop this program opens d2mm:// links and
             // presets, pointing at the AppImage the person ran (crates/mm-core/src/catalog/deep_links.rs). A jailed run
             // writes nothing outside its folder.
@@ -439,12 +451,43 @@ fn main() {
         })
         .build(context)
         .expect("the Tauri shell failed to build")
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
+        .run(|app, event| match event {
+            tauri::RunEvent::Exit => {
                 if let Some(owner) = app.try_state::<Owner>() {
                     owner.0.stop();
                 }
             }
+            // macOS hands a d2mm:// link or an opened preset to the running copy as an event, never
+            // as a command line, so it takes the road a second start's arguments take
+            // (src/command_line.rs's lock and the single-instance plugin cannot see it at all).
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Opened { urls } => {
+                let args: Vec<String> = urls
+                    .iter()
+                    .filter_map(|url| match url.scheme() {
+                        "d2mm" => Some(url.to_string()),
+                        "file" => url.to_file_path().ok().map(|p| p.to_string_lossy().into_owned()),
+                        _ => None,
+                    })
+                    .collect();
+                if !args.is_empty() {
+                    if let Some(w) = app.get_webview_window("main") {
+                        let _ = w.unminimize();
+                        let _ = w.show();
+                        let _ = w.set_focus();
+                    }
+                    match app.try_state::<Owner>() {
+                        // shaped as a command line, whose first word is the program and never a link
+                        Some(owner) => {
+                            owner.0.second(std::iter::once(String::from("dota2-mod-manager")).chain(args).collect())
+                        }
+                        // A file the app is started by arrives before setup has made the owner (a
+                        // link arrives after); setup hands it over once the owner exists.
+                        None => OPENED_EARLY.lock().unwrap_or_else(|e| e.into_inner()).extend(args),
+                    }
+                }
+            }
+            _ => {}
         });
 }
 

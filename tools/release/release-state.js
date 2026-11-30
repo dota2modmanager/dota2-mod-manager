@@ -16,21 +16,29 @@ const { betaName, PACKAGES } = require('../catalog/mirror-plan.js');
 const FEEDS = ['latest.yml', 'latest-linux.yml', 'portable.yml', 'beta.yml', 'beta-linux.yml', 'latest.json', 'beta.json'];
 /** What those feeds point at. */
 const BINARIES = ['Dota-2-Mod-Manager-Setup.exe', 'Dota-2-Mod-Manager-Portable.exe', 'Dota-2-Mod-Manager.AppImage'];
+/** The Apple Silicon image. A person downloads it from the release page; no feed names it and the
+ *  mirror does not hold it, so it stands apart from BINARIES. */
+const MAC_IMAGE = 'Dota-2-Mod-Manager-macOS-arm64.dmg';
 /** What somebody checking a download reads: checksums, their signed bundle, the SBOM. */
 const PROOF = ['SHA256SUMS', 'SHA256SUMS.intoto.jsonl', 'dota2-mod-manager.cdx.json'];
 /** Every file a published release carries, a beta included: a beta carries latest.yml too,
  *  because the Electron copies read the feed by that name whatever the version says. */
-const REQUIRED_ASSETS = [...FEEDS, ...BINARIES, ...PROOF];
+const REQUIRED_ASSETS = [...FEEDS, ...BINARIES, MAC_IMAGE, ...PROOF];
 /** The first version built by Tauri, so the first to carry its feeds. */
 const TAURI_FROM = '4.0.0';
 const TAURI_FEEDS = ['latest.json', 'beta.json'];
+/** The last version released without the macOS image: every later one carries it. */
+const LAST_WITHOUT_MAC = '4.7.1';
 
 /** Which required files are not among `names`. Given the release's version, a release from
- *  before TAURI_FROM is not held to the Tauri feeds it was built without. */
+ *  before TAURI_FROM is not held to the Tauri feeds it was built without, and one up to
+ *  LAST_WITHOUT_MAC not to the macOS image. */
 function missingAssets(names, version = null) {
   const have = new Set(names);
-  const old = version && parseVersion(version) && compareVersions(version, TAURI_FROM) < 0;
-  return REQUIRED_ASSETS.filter((n) => !have.has(n) && !(old && TAURI_FEEDS.includes(n)));
+  const known = version && parseVersion(version);
+  const preTauri = known && compareVersions(version, TAURI_FROM) < 0;
+  const preMac = known && compareVersions(version, LAST_WITHOUT_MAC) <= 0;
+  return REQUIRED_ASSETS.filter((n) => !have.has(n) && !(preTauri && TAURI_FEEDS.includes(n)) && !(preMac && n === MAC_IMAGE));
 }
 
 /** 2.8.0-beta.1 -> { core: [2, 8, 0], pre: ['beta', 1] }, or null for anything else. */
@@ -188,7 +196,7 @@ const VIRUSTOTAL_MARK = '<!-- virustotal -->';
 const scanned = (release) => String((release && release.body) || '').includes(VIRUSTOTAL_MARK);
 
 module.exports = {
-  FEEDS, BINARIES, PROOF, REQUIRED_ASSETS, NOTES_LIMIT, ANNOUNCED, SIGNING_POLICY, WATCH_FROM,
+  FEEDS, BINARIES, MAC_IMAGE, PROOF, REQUIRED_ASSETS, NOTES_LIMIT, ANNOUNCED, SIGNING_POLICY, WATCH_FROM,
   missingAssets, parseVersion, compareVersions, isBetaVersion, channelHeads, feedVersion,
   mirrorExpectation, mirrorDrift, discordPayload, changelogSection, watched, announced, scanned,
 };

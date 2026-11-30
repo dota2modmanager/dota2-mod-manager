@@ -18,12 +18,13 @@ The tag starts `.github/workflows/release.yml`:
 | `gate` | Refuses a tagged commit that is not on main, then waits until it has passed every check in `.github/required-checks.json`, and fails if one failed. Then `tools/release/release-preflight.mjs` checks what the jobs after `publish` will need: `package.json` carries the tag's version, the tag is not published already, both changelogs have the section, the Discord webhook answers, the mirror's bucket takes the keys, and `virustotal.yml` and `release-watch.yml` are switched on | nobody |
 | `build` | Opens the release as a draft with its changelog section, builds the Tauri installer and the portable exe, checks the installer is signed with the key `tauri.conf.json` names, uploads both with `latest.yml` (for the Electron copies) and `portable.yml` (`tools/release/tauri-release.mjs`), and checks the draft is the only release on the tag | the maintainer |
 | `linux` | Builds the Tauri AppImage, checks its signature the same way, and uploads it with `latest-linux.yml` into the same draft | the maintainer |
+| `macos` | Builds the Apple Silicon `.app` and `.dmg` (ad-hoc signed, not notarized, no updater artifact: a Mac copy is pointed at the release page instead), checks the binary is arm64 and the signature verifies, and uploads `Dota-2-Mod-Manager-macOS-arm64.dmg` into the same draft, where `checksums` fingerprints and attests it with the rest | the maintainer |
 | `checksums` | Downloads every file on the draft, copies `latest.yml` and `latest-linux.yml` to `beta.yml` and `beta-linux.yml` for the beta channel, writes the Tauri feeds `latest.json` and `beta.json` from both builds' signatures, writes `SHA256SUMS` and an SBOM, attests the build provenance of every file and the SBOM through Sigstore, and puts all of it on the draft | the maintainer |
 | `try-windows` | Downloads the installer from the draft, checks it against `SHA256SUMS`, installs it, and runs `tools/dev/e2e.mjs` against the installed app | the maintainer |
 | `try-linux` | Downloads the AppImage from the draft, checks it against `SHA256SUMS`, unpacks it, and runs `tools/dev/e2e.mjs` against it | the maintainer |
 | `try-update` | Installs the last published stable release, gives it a mod and a favourite, runs the draft's installer over it with `/S` the way an update arrives, checks the new version has them (`tools/dev/e2e.mjs --upgrade`), answers the removal window three ways, and removes the app with its own uninstaller | the maintainer |
 | `publish` | Checks the draft carries every file in `tools/release/release-state.js`, takes it out of draft, then checks it is the latest | everybody |
-| `antivirus` | Asks `virustotal.yml` to scan the release and put the verdict in its notes | everybody |
+| `antivirus` | Asks `virustotal.yml` to scan the release (the `.exe` files, the AppImage and the `.dmg`) and put the verdict in its notes | everybody |
 | `mirror-update` | Brings the update mirror to what GitHub serves, the release and a newer beta together, and reads back each file's version and size | everybody |
 | `notify` | Posts the changelog section to Discord, whatever `mirror-update` did, and notes in the release that it was announced | everybody |
 
@@ -43,7 +44,8 @@ The three jobs after `publish` do not wait on each other succeeding, and a failu
 job, not a skipped release. What they leave undone, `release-watch.yml` does. It runs when a release
 run ends and every three hours, and `tools/release/release-watch.mjs` checks:
 
-- the release and the beta the updater reads carry every file;
+- the release and the beta the updater reads carry every file, the macOS `.dmg` included for a
+  version after 4.7.1;
 - the update mirror serves the same versions and the same sizes as GitHub, and if not, brings it up
   to date with `tools/release/r2-release.mjs --current`;
 - the release was announced in Discord, and if the release run did not post it, posts it once;

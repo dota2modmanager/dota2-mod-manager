@@ -25,7 +25,8 @@ fn base_name(p: &Path) -> String {
 }
 
 fn is_vpk(name: &str) -> bool {
-    name.to_lowercase().ends_with(".vpk")
+    // a `._x.vpk` beside a real one, or under a zip's __MACOSX/, is the Mac's metadata, not a vpk
+    name.to_lowercase().ends_with(".vpk") && !crate::installer_write::os_junk(name)
 }
 
 /// A temp folder of our own, removed when dropped.
@@ -59,6 +60,9 @@ fn scan_vpk_tree(root: &Path, depth: usize) -> Vec<PathBuf> {
         return out;
     }
     for name in crate::js::dir_names(root) {
+        if crate::installer_write::os_junk(&name) {
+            continue;
+        }
         let full = root.join(&name);
         let Ok(st) = fs::metadata(&full) else { continue };
         if st.is_dir() {
@@ -366,6 +370,52 @@ mod tests {
         assert!(number(&slot(1)) >= 30, "{out:?}");
         assert_eq!(out[0]["name"], "pak02", "the mod's name loses the mark");
         assert!(game.join("dota_russian").join(slot(0)).exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// A zip made with Finder's "Compress", and a folder a Mac copied onto an exFAT drive: the
+    /// AppleDouble twins end in .vpk too, and used to be imported as mods of their own.
+    #[test]
+    fn the_macs_metadata_twins_are_not_taken_for_mods() {
+        let root = std::env::temp_dir().join(format!("mm-import-junk-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let vpk = crate::vpk::build(&[crate::vpk::entry_at("panorama/layout/hud.vxml_c", b"x".to_vec().into())]);
+        let twin = b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        ".to_vec();
+        let game = root.join("game");
+        fs::create_dir_all(game.join("dota")).unwrap();
+        fs::write(game.join("dota").join("pak01_dir.vpk"), b"").unwrap();
+        let inst = Installer::new(Some(game.clone()), "russian");
+
+        let zip = root.join("Clean HUD.zip");
+        let bytes = crate::safe_zip::write_zip(&[
+            ("Clean HUD/pak13_dir.vpk".into(), vpk.clone()),
+            ("__MACOSX/Clean HUD/._pak13_dir.vpk".into(), twin.clone()),
+            ("Clean HUD/.DS_Store".into(), b"junk".to_vec()),
+        ])
+        .unwrap();
+        fs::write(&zip, bytes).unwrap();
+        let out = import_vpks(&inst, std::slice::from_ref(&zip), &mut |_, _| {}).unwrap();
+        assert_eq!(out.len(), 1, "one mod, not its twin as a second: {out:?}");
+        assert!(out[0].get("error").is_none(), "{out:?}");
+
+        let folder = root.join("exfat").join("mods");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("pak20_dir.vpk"), &vpk).unwrap();
+        fs::write(folder.join("._pak20_dir.vpk"), &twin).unwrap();
+        let out = import_vpks(&inst, &[root.join("exfat")], &mut |_, _| {}).unwrap();
+        assert_eq!(out.len(), 1, "{out:?}");
+
+        for (path, junk) in [
+            ("__MACOSX/a/._b.vpk", true),
+            ("mods/._pak01_dir.vpk", true),
+            ("._pak01_dir.vpk", true),
+            ("x/.DS_Store", true),
+            ("pak01_dir.vpk", false),
+            ("materials/._not_a_dot.vmat_c", true),
+            ("sounds/a._b.vsnd_c", false),
+        ] {
+            assert_eq!(crate::installer_write::os_junk(path), junk, "{path}");
+        }
         let _ = fs::remove_dir_all(&root);
     }
 }
