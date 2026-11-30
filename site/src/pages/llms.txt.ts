@@ -199,7 +199,7 @@ Side by side, as each one's own site states it (checked 2026-11-07):
 | How it changes the game | files next to the game, one click to remove | a VPK pack it builds and connects | a VPK pack you place yourself | a DLL injected into the running game |
 | Builds mods from your game files | item builder with 3D preview, effect, HUD and map editors, own sounds | not on its page | texture and particle editor | no |
 | Load order and collisions | shown and editable | not on its page | no | no |
-| Systems | Windows, Linux | Windows, macOS, Linux | Windows | Windows |
+| Systems | Windows, Linux, macOS (Apple Silicon) | Windows, macOS, Linux | Windows | Windows |
 | Account risk | cosmetic files only | cosmetic packs | cosmetic packs | its own FAQ says it breaks Valve's rules |
 
 A fuller version of that comparison, with the questions worth asking of any of them, is at
