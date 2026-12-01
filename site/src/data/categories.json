@@ -5676,6 +5676,15 @@
     {
       "id": "sounds",
       "mods": [
+        {
+          "name": "Bee Swarm Simulator Sounds",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/bee-swarm-simulator-sounds.webp","width":854,"height":480},
+          "author": "beedota",
+          "authorUrl": "https://t.me/beedota",
+          "date": 1796045590
+        },
         {"name":"Pobeda","styleLabel":null,"group":null,"image":{"src":"/mods/pobeda.webp","width":854,"height":480},"author":"Anonymous","authorUrl":null,"date":1795944761},
         {
           "name": "Tink Brood Kotl True Laugh",
@@ -9742,7 +9751,7 @@
           "image": {"src":"/mods/warcraft-iii-neutrals.webp","width":854,"height":480},
           "author": "Fr0dech",
           "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1794649159
+          "date": 1796045590
         }
       ]
     }
