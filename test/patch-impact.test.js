@@ -79,24 +79,16 @@ const mark = (extra) => ({
   changed: 4, removed: 1, layout: 3, models: 0, looks: [], builds: 2, ...extra,
 });
 
-test('the card speaks of layouts in warning colours, of models quietly, of the rest not at all', async () => {
-  const { patchTag } = await words();
-  assert.equal(patchTag(mark()).cls, 'mtag warn');
-  assert.equal(patchTag(mark()).text, 'до патча', 'the same word My mods uses for an installed mod');
-  assert.equal(patchTag(mark({ level: 'models', layout: 0, models: 2 })).cls, 'mtag');
-  assert.equal(patchTag(mark({ level: 'minor', layout: 0 })), null);
-  assert.equal(patchTag(null), null);
-});
-
-test('the window names the build, the count of the kind that matters, and both dates', async () => {
+test('only an interface the update changed is said, and only in the window', async () => {
   const { patchNote } = await words();
   const layout = patchNote(mark());
   assert.match(layout, /^Dota 6978 \(5 Nov 2026\)/);
   assert.match(layout, /файлы интерфейса.*: 3\./);
   assert.match(layout, /1 Oct 2026/);
-  assert.match(layout, /не дать Dota запуститься/);
-  assert.match(patchNote(mark({ level: 'models', layout: 0, models: 2 })), /модели.*: 2\..*анимации/);
-  assert.match(patchNote(mark({ level: 'minor', layout: 0 })), /: 5\..*Обычно этого не видно/, 'changed and removed together');
+  assert.match(layout, /Многие такие моды работают и дальше/, 'a guess, not a verdict');
+  assert.equal(patchNote(mark({ level: 'models', layout: 0, models: 2 })), null, 'a model: nothing');
+  assert.equal(patchNote(mark({ level: 'minor', layout: 0 })), null, 'anything else: nothing');
+  assert.equal(patchNote(null), null);
 });
 
 test('the note for the author names the mod, the look and the dates, and nothing about the player', async () => {

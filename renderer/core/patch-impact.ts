@@ -1,10 +1,10 @@
 /* Catalog mods a Dota update reached after their upload: asked of main once a session
- * (crates/mm-core/src/catalog/patch_impact.rs) and handed to every card and the mod's window.
+ * (crates/mm-core/src/catalog/patch_impact.rs) and read by the mod's window, the only place that
+ * speaks of it (catalog/patch-mark.ts says why the cards do not).
  *
- * Until the answer comes, nothing is marked; it comes in place, card by card, through
- * onPatchImpact (catalog/card/hooks.ts), as the terrain answer does, so the grid is never drawn
- * twice. Offline with nothing kept, the answer is empty and no card is marked: a mark missing is
- * the quiet way for this to fail. */
+ * Until the answer comes, nothing is said; a window already open is drawn again through
+ * onPatchImpact (views/catalog/mod-window.ts). Offline with nothing kept, the answer is empty: a
+ * note missing is the quiet way for this to fail. */
 import { keyOf } from './keys.ts';
 import type { PatchMark } from '../api/content.ts';
 
@@ -12,7 +12,7 @@ let marks: Record<string, PatchMark> | null = null;
 let asked = false;
 const listeners = new Set<() => void>();
 
-/** A card follows the answer through here. */
+/** The open window follows the answer through here. */
 export function onPatchImpact(fn: () => void): () => void {
   listeners.add(fn);
   return () => { listeners.delete(fn); };

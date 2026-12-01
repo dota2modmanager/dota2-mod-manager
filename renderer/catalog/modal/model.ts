@@ -42,8 +42,8 @@ export interface ModModalModel {
   issue: string | null;
   /** what keeps an installed mod out of the game, or changes it there (status.ts) */
   states: ModState[];
-  /** a Dota update that reached the mod after its upload, said before anybody installs it (catalog/patch-mark.ts) */
-  patch: { level: 'layout' | 'models' | 'minor'; text: string } | null;
+  /** a Dota update that changed the interface files the mod replaces after its upload (catalog/patch-mark.ts) */
+  patch: string | null;
   /** the hero in 3D beside the window, for a hero's or a hero item's mod (stage.ts) */
   stage: ModStage | null;
   /** who made it: the first author, with how many mods of theirs the catalog has, and in this category */

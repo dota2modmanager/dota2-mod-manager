@@ -29,7 +29,7 @@ import { AUTHOR_PREFIX } from '../../catalog/author-mods.ts';
 import { modIssue } from '../../ui/notice.ts';
 import { catalogOnShow, switchView } from '../../core/router.ts';
 import { modStates } from '../../catalog/modal/status.ts';
-import { patchMarkOf } from '../../core/patch-impact.ts';
+import { onPatchImpact, patchMarkOf } from '../../core/patch-impact.ts';
 import { patchNote, reportText } from '../../catalog/patch-mark.ts';
 import { discordUrl } from '../../ui/help.ts';
 
@@ -44,6 +44,8 @@ interface ModWindow {
 let open: ModWindow | null = null;
 sharesOverlay(() => { open = null; });
 onInstalling(() => { if (open) drawModal(); });
+// no card asks for the patch marks, so the first window opened can come before the answer
+onPatchImpact(() => { if (open) drawModal(); });
 
 export function openModWindow(categoryId: string, mod: Mod, from: Element | null): void {
   takeOverlay();
@@ -92,6 +94,7 @@ function drawModal(): void {
   const redraw = () => drawModal();
   // an installed mod whose own files the update reached already says so, from the player's disk
   const patch = isPack || installedRec?.prePatch ? null : patchMarkOf(categoryId, mod);
+  const patchText = patchNote(patch);
 
   const model: ModModalModel = {
     categoryId,
@@ -126,7 +129,7 @@ function drawModal(): void {
     note: NOTE[categoryId]?.() ?? null,
     issue: modIssue(categoryId, mod.name),
     states: categoryId === 'tools' ? [] : modStates(installedRec),
-    patch: patch ? { level: patch.level, text: patchNote(patch) } : null,
+    patch: patchText,
     stage: modStage(categoryId, mod, target, state.settings?.modPreview3d !== false),
     creator: categoryId === 'tools' || isPack ? null : creatorOf(mod, [...state.modIndex.values()].map((x) => x.mod), categoryMods(categoryId)),
   };
@@ -189,7 +192,7 @@ function drawModal(): void {
     },
     showInLibrary: () => { closeOverlay(); void switchView('library'); },
     reportPatch: () => {
-      if (!patch) return;
+      if (!patch || !patchText) return;
       // no form and nothing sent from here: the player pastes it where the author reads, or not
       const text = reportText(categoryId, mod.name, styleLabel, patch);
       navigator.clipboard.writeText(text).then(

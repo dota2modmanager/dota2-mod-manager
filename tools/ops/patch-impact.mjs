@@ -57,14 +57,10 @@ export function pending(commits, last, seed) {
     builds.push(c);
   }
   builds.sort((a, b) => b.build - a.build);
-  let upTo = builds.length - 1;
-  if (last) {
-    const at = builds.findIndex((b) => b.build <= last.build);
-    // the last build fell out of the listing GameTracking gives: begin from the oldest it has
-    upTo = at === -1 ? builds.length - 1 : at;
-  } else {
-    upTo = Math.min(seed, builds.length - 1);
-  }
+  // with no last build, the newest `seed`; and when the last one fell out of the listing
+  // GameTracking gives, begin from the oldest it has
+  const at = last ? builds.findIndex((b) => b.build <= last.build) : -1;
+  const upTo = !last ? Math.min(seed, builds.length - 1) : at === -1 ? builds.length - 1 : at;
   const out = [];
   for (let i = upTo - 1; i >= 0; i--) out.push({ from: builds[i + 1], to: builds[i] });
   return out;

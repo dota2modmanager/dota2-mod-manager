@@ -94,9 +94,9 @@ function Info({ m, actions, favLabel }: { m: ModModalModel; actions: ModModalAct
           </div>
         ))}
         {m.patch && (
-          <div className={`modal-note mod-state${m.patch.level === 'layout' ? ' warn' : ''}`} data-state="patch" data-level={m.patch.level} role="note">
+          <div className="modal-note mod-state" data-state="patch" role="note">
             <span className="ms">history</span>
-            <span>{m.patch.text}</span>
+            <span>{m.patch}</span>
             <button className="btn btn-sm" id="modPatchReportBtn" title={L`Скопировать текст для автора и открыть Discord каталога`} onClick={actions.reportPatch}>{L`Сообщить автору`}</button>
           </div>
         )}
