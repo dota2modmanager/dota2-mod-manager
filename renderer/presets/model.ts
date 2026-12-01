@@ -122,8 +122,9 @@ export interface PresetsModel {
   key: number;
   presets: (OwnPreset | SharedPreset)[];
   ready: ReadyPreset[];
-  /** the Clarity profile (presets/clarity.ts); null when the core could not say where it stands */
-  clarity: ClarityView | null;
+  /** the Clarity profile (presets/clarity.ts) with a ready preset's count and covers; null when the
+   * core could not say where it stands */
+  clarity: (ClarityView & { count: string; strip: Thumb[] }) | null;
   /** null while the catalog's account service is off */
   community: CommunityModel | null;
 }

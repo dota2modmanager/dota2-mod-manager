@@ -135,6 +135,15 @@ function readyCard(p: ReadyPresetRecord): ReadyPreset {
   };
 }
 
+// The Clarity profile drawn as a ready-made preset is: its mods' covers from the catalog, and
+// Optimization, which has no cover, as its category's glyph
+function clarityCard(s: ClarityState): ReturnType<typeof clarityView> & { count: string; strip: Thumb[] } {
+  const v = clarityView(s);
+  const strip = s.mods.map((m) => recThumb({ ...m, id: '', files: [] } as unknown as LibRecord));
+  strip.push({ icon: catIcon('optimization') });
+  return { ...v, count: mods(v.rows.length), strip };
+}
+
 async function renderPresets(fresh = false): Promise<void> {
   let installed: unknown[];
   [presets, ready, { installed }, clarity] = await Promise.all([
@@ -155,7 +164,7 @@ async function draw(): Promise<void> {
     key,
     presets: presets.map((p) => (p.wanted ? sharedCard(p) : ownCard(p, byId))),
     ready: ready.map(readyCard),
-    clarity: clarity && clarityView(clarity),
+    clarity: clarity && clarityCard(clarity),
     community: communityModel(presets),
   }, actions));
 }

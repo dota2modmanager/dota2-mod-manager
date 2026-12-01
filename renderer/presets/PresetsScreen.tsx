@@ -53,8 +53,8 @@ function PresetsScreen({ m, actions }: { m: PresetsModel; actions: PresetsAction
         <>
           <div className="group-title preset-ready-title">{L`Готовые пресеты`}</div>
           <div className="preset-ready-list">
-            {m.clarity && <ClarityCard v={m.clarity} actions={actions.clarity} />}
-            {m.ready.map((p, i) => <ReadyPresetCard key={p.id} p={p} index={i} actions={actions} />)}
+            {m.clarity && <ClarityCard v={m.clarity} index={0} actions={actions.clarity} />}
+            {m.ready.map((p, i) => <ReadyPresetCard key={p.id} p={p} index={i + (m.clarity ? 1 : 0)} actions={actions} />)}
           </div>
         </>
       )}
