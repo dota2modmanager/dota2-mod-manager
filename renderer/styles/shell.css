@@ -36,9 +36,12 @@
 }
 #titlebar button, #titlebar input, #titlebar .tb-search { -webkit-app-region: no-drag; --drag: 0; }
 
-/* macOS draws the traffic lights itself (src-tauri/src/window.rs asks for the overlay title bar),
- * so the app's own buttons go and the bar keeps that corner free for them. */
-html[data-platform="macos"] #titlebar { padding-left: 84px; padding-right: 14px; }
+/* macOS draws the traffic lights itself (src-tauri/src/window.rs asks for the overlay title bar
+ * and places them as Finder does), so the app's own buttons go and the bar keeps that corner free:
+ * the lights end at 78 px and the bar's first word starts at 104, where Activity Monitor's title
+ * starts after them. In full screen there are no lights, and the bar takes the corner back. */
+html[data-platform="macos"] #titlebar { padding-left: 104px; padding-right: 14px; }
+html[data-platform="macos"][data-fullscreen] #titlebar { padding-left: 14px; }
 html[data-platform="macos"] .tb-controls { display: none; }
 
 .tb-brand {

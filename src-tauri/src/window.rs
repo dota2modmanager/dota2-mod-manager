@@ -217,6 +217,14 @@ pub struct Open {
     pub media_off: bool,
 }
 
+/// Where macOS puts the traffic lights over the page's 48 px title bar, as Finder and System
+/// Settings have them on macOS 26 and 27: the close button 19 pt from the left edge and the three
+/// centred in the bar. Overlay's own default sits them 9 pt in, at the top of a 28 pt bar. The second
+/// number is tao's, the height it gives the buttons' strip, measured: the centre lands 2.5 pt above it
+/// (renderer/styles/shell.css leaves the corner free to match).
+#[cfg(target_os = "macos")]
+const TRAFFIC_LIGHTS: (f64, f64) = (19.0, 26.0);
+
 /// Open the window on the app's page, locked to it, with the tray beside it.
 pub fn open(app: &tauri::App, owner: Arc<Backend>, o: Open) -> tauri::Result<WebviewWindow> {
     let s = settings(&o.user_data);
@@ -243,6 +251,7 @@ pub fn open(app: &tauri::App, owner: Arc<Backend>, o: Open) -> tauri::Result<Web
     let builder = builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(TRAFFIC_LIGHTS.0, TRAFFIC_LIGHTS.1))
         .initialization_script("document.documentElement.dataset.platform = 'macos';");
     #[cfg(not(target_os = "macos"))]
     let builder = builder.decorations(false);
@@ -289,8 +298,18 @@ pub fn open(app: &tauri::App, owner: Arc<Backend>, o: Open) -> tauri::Result<Web
     // Resized fires at every step of dragging an edge; the page hears only a change of state,
     // as Electron's maximize and unmaximize events told it (crates/mm-core/src/app/main_window.rs).
     let was_max = std::sync::atomic::AtomicBool::new(win.is_maximized().unwrap_or(false));
+    // full screen hides the traffic lights, and the bar moves into their corner as a Mac app's does
+    #[cfg(target_os = "macos")]
+    let was_full = std::sync::atomic::AtomicBool::new(false);
     win.on_window_event(move |e| match e {
         WindowEvent::Resized(_) => {
+            #[cfg(target_os = "macos")]
+            {
+                let full = w.is_fullscreen().unwrap_or(false);
+                if was_full.swap(full, std::sync::atomic::Ordering::Relaxed) != full {
+                    let _ = w.eval(format!("document.documentElement.toggleAttribute('data-fullscreen', {full})"));
+                }
+            }
             let max = w.is_maximized().unwrap_or(false);
             if was_max.swap(max, std::sync::atomic::Ordering::Relaxed) != max {
                 let _ = events.emit("mm", json!({ "channel": "win:maximized", "args": [max] }));
