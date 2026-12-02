@@ -8,7 +8,7 @@
  * copy for the inspector, which the game shows only when they are called for: those never draw. */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { mergeMeshesAsync } from './map-merge.ts';
+import { mergeMeshesAsync, tintOf } from './map-merge.ts';
 
 export type TreeMode = 'own' | 'kind' | 'map';
 export type Side = 'radiant' | 'dire';
@@ -56,15 +56,21 @@ export async function modelParts(path: string, prepare: (m: THREE.Material) => v
   return out;
 }
 
-/** `parts` once at each of `places`; `lifted`: stood on the ground when its middle is at its origin. */
-export function instanced(parts: THREE.Mesh[], places: THREE.Matrix4[], lifted: boolean): THREE.Group {
+/** `parts` once at each of `places`; `lifted`: stood on the ground when its middle is at its origin;
+ * `tints`: the colour the map paints each place's copy in, linear, as the game paints whatever model
+ * stands there (an entity's rendercolor). */
+export function instanced(parts: THREE.Mesh[], places: THREE.Matrix4[], lifted: boolean, tints?: ([number, number, number] | undefined)[]): THREE.Group {
   const group = new THREE.Group();
   const low = parts.reduce((y, x) => Math.min(y, new THREE.Box3().setFromObject(x).min.y), Infinity);
   const lift = new THREE.Matrix4().makeTranslation(0, lifted && Number.isFinite(low) ? -low : 0, 0);
   const m4 = new THREE.Matrix4();
   for (const part of parts) {
     const inst = new THREE.InstancedMesh(part.geometry, part.material, places.length);
+    // a model of the game with shapes to blend (some of its trees) draws them as the part has them:
+    // an instanced copy has no weights of its own, and three cannot draw it without
+    if (part.morphTargetInfluences) inst.morphTargetInfluences = [...part.morphTargetInfluences];
     places.forEach((a, i) => inst.setMatrixAt(i, m4.copy(a).multiply(lift).multiply(part.matrixWorld)));
+    if (tints?.some(Boolean)) tints.forEach((t, i) => inst.setColorAt(i, t ? new THREE.Color(...t) : new THREE.Color(1, 1, 1)));
     inst.instanceMatrix.needsUpdate = true;
     inst.matrixAutoUpdate = false;
     inst.castShadow = true;
@@ -79,14 +85,15 @@ export interface Trees {
   show(mode: TreeMode, set: Swaps, mod?: Record<string, string>, oneSize?: boolean): void;
 }
 
-interface Place { at: THREE.Matrix4; model: string | null; side: Side }
+interface Place { at: THREE.Matrix4; model: string | null; side: Side; tint?: [number, number, number] }
 
 /**
  * The trees of the map set up for switching: `kind` maps each tree model to the lightest of its
- * kind, `everyTo` is the tree every tree becomes. What replaces them is instanced, one instance at
- * each tree's place, loaded the first time it is asked for.
+ * kind, `pathOf` each tree model's name to its model, `everyTo` is the tree every tree becomes.
+ * What replaces them is instanced, one instance at each tree's place, loaded the first time it is
+ * asked for.
  */
-export async function mapTrees(scene: THREE.Scene, trees: THREE.Mesh[], kind: Map<string, string>, everyTo: string | undefined,
+export async function mapTrees(scene: THREE.Scene, trees: THREE.Mesh[], kind: Map<string, string>, pathOf: Map<string, string>, everyTo: string | undefined,
   centre: THREE.Vector3, prepare: (m: THREE.Material) => void, changed: () => void): Promise<Trees> {
   const AGG = ' merged';
   const modelOf = (t: THREE.Mesh) => treeModelOf(t.name) ?? treeModelOf(t.parent?.name ?? '');
@@ -99,7 +106,9 @@ export async function mapTrees(scene: THREE.Scene, trees: THREE.Mesh[], kind: Ma
     // mirrored back on one axis, which a tree does not show
     const at = t.matrixWorld.clone();
     if (at.determinant() < 0) at.multiply(new THREE.Matrix4().makeScale(-1, 1, 1));
-    if (!places.has(key)) places.set(key, { at, model: modelOf(t), side: sideOf(t) });
+    const was = places.get(key);
+    if (!was) places.set(key, { at, model: modelOf(t), side: sideOf(t), tint: tintOf(t) });
+    else was.tint ??= tintOf(t);
   }
   // the trees drawn as one mesh per model, side and material: they swap together anyway
   const own = await mergeMeshesAsync(trees, (t) => `${modelOf(t) ?? AGG}|${sideOf(t)}`, scene);
@@ -110,8 +119,11 @@ export async function mapTrees(scene: THREE.Scene, trees: THREE.Mesh[], kind: Ma
   let mod: Record<string, string> = {};
 
   /** what the tree at a place becomes now, or null for itself */
+  // with every tree the same size a tree left as it is changes too: the map built with the switch
+  // sets the size and turn of every tree entity, whatever its model (map_build.rs one_size_trees)
   const targetOf = (p: { model: string | null; side: Side }): string | null =>
-    (p.model ? mod[p.model] ?? set[p.model] : undefined) ?? (mode === 'map' ? everyTo ?? null : mode === 'kind' && p.model ? kind.get(p.model) ?? null : null);
+    (p.model ? mod[p.model] ?? set[p.model] : undefined) ?? (mode === 'map' ? everyTo ?? null : mode === 'kind' && p.model ? kind.get(p.model) ?? null : null)
+    ?? (oneSize && p.model ? pathOf.get(p.model) ?? null : null);
 
   let oneSize = false;
   // a tree's place scales its model by the map's unit and the tree's own size, 1 for six trees in
@@ -140,10 +152,10 @@ export async function mapTrees(scene: THREE.Scene, trees: THREE.Mesh[], kind: Ma
 
   const apply = () => {
     // each model asked for now, with the places it stands at
-    const by = new Map<string, THREE.Matrix4[]>();
+    const by = new Map<string, Place[]>();
     for (const p of places.values()) {
       const to = targetOf(p);
-      if (to) by.set(to, [...(by.get(to) ?? []), p.at]);
+      if (to) by.set(to, [...(by.get(to) ?? []), p]);
     }
     const keyOf = (to: string) => `${to}#${by.get(to)?.length ?? 0}${oneSize ? '#one' : ''}`;
     const wanted = new Map([...by.keys()].map((to) => [keyOf(to), to]));
@@ -152,10 +164,12 @@ export async function mapTrees(scene: THREE.Scene, trees: THREE.Mesh[], kind: Ma
       if (built.has(key)) continue;
       built.set(key, null);
       // every tree at its model's own size, as the map built with it (map_build.rs one_size_trees)
-      const at = oneSize ? (by.get(to) ?? []).map(fullSize) : by.get(to) ?? [];
+      const list = by.get(to) ?? [];
+      const at = list.map((p) => (oneSize ? fullSize(p.at) : p.at));
       void modelParts(to, prepare).then((parts) => {
         if (!parts.length) return;
-        const g = instanced(parts, at, true);
+        // in the tint of the tree it stands in for, as the game paints it
+        const g = instanced(parts, at, true, list.map((p) => p.tint));
         built.set(key, g);
         scene.add(g);
         apply();
