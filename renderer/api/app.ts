@@ -6,6 +6,15 @@ import type { MinifyState } from '../core/minify-notice.ts';
 import type { Panels } from '../core/constants.ts';
 import type { ItemLook } from '../catalog/types.ts';
 
+/** A report sent from this install, and what became of it (tools/ops/report-worker statuses). */
+export interface SentReport {
+  id: string;
+  at: string;
+  note: string;
+  status: 'new' | 'seen' | 'fixed' | 'wontfix' | 'dup' | string;
+  fixedIn: string | null;
+}
+
 /** What settings.json holds (crates/mm-core/src/app/settings.rs DEFAULTS, and the few keys main adds later). */
 export interface StoredSettings {
   dotaGamePath: string | null;
@@ -224,7 +233,15 @@ export interface AppApi {
     remove: () => Promise<Reply<{ kinds: GridKind[] }>>;
     setAll: (on: boolean) => Promise<Reply<{ all: boolean }>>;
   };
-  diag: { export: () => Promise<Dialog<{ path: string }>>; reportError: (msg: string) => void };
+  diag: {
+    export: () => Promise<Dialog<{ path: string }>>;
+    reportError: (msg: string) => void;
+    /** "Report a problem" (crates/mm-core/src/owner/owner_report.rs): the number the service gave it */
+    send: (report: { note: string; shots: string[]; discord: boolean }) => Promise<Reply<{ id: string }>>;
+    /** the reports sent from this install, newest first */
+    sent: () => Promise<SentReport[]>;
+    forget: (id: string) => Promise<Reply<object>>;
+  };
   onProgress: (cb: (evt: ProgressEvent) => void) => void;
   update: UpdateApi;
 }

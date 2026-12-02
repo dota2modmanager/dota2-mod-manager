@@ -16,7 +16,8 @@ each line; if any of this stops being true, that file changed and this page is w
 - **No identifiers.** Your Steam ID, Dota account, machine name, hardware and IP are never read
   by the app and never sent anywhere by it.
 - **No crash reporting service.** Errors are written to a log file on your own disk and stay
-  there. Sending one is a thing you do by hand (see *The diagnostic report* below).
+  there. Sending one is a thing you do by hand: save the report as a file, or press *Report a
+  problem* (see *Reporting a problem* below).
 - **No advertising, no third-party trackers, no cookies.** There is no tracking script in the
   app, and there is none on [dota2modmanager.com](https://dota2modmanager.com) either.
 - **No account.** You do not sign in to use any feature. The one optional sign-in is described
@@ -66,6 +67,7 @@ the host it is sent to.
 | `cdn.jsdelivr.net`, `ghproxy.net`, `gh-proxy.com`, `ghfast.top` | Public GitHub mirrors, tried only when the ones above fail. The list itself is remote config, so a mirror that misbehaves can be dropped without a release | `crates/mm-core/src/catalog/net_fetch.rs` |
 | `dota2.fandom.com`, `liquipedia.net` | Item and hero pictures for the free-cosmetics screen, when the game's own files do not have one | `crates/mm-core/src/game/game_icons.rs` |
 | `d2pfx-counter.hrdqfck.workers.dev` | The catalog's download counter: the counts on the cards, and one hit per catalog install unless you switch counting off (see above). Through the download proxy when one is set | `crates/mm-core/src/catalog/download_stats.rs` |
+| `report.dota2modmanager.com` | **Only** when you press *Send* in *Report a problem*, and to show what became of the reports you sent (see below) | `crates/mm-core/src/owner/owner_report.rs` |
 | `discord.com`, `cdn.discordapp.com` | **Only** if you press *Sign in with Discord*, and only to read your name and avatar | `crates/mm-core/src/app/discord_auth.rs` |
 | `d2pfx-api.hrdq.workers.dev`, the catalog's account service | **Off** until the signed remote config names it (`cloud.api`). Then the Discord sign-in goes through it, and it keeps your likes and the authors you follow. The like and follower counts on the cards come from it too, without a sign-in | `config/app.json`, `crates/mm-core/src/catalog/social.rs` |
 
@@ -154,6 +156,7 @@ Nothing leaves that folder unless you send it.
 | `settings.json` | Your preferences: game path, language, scale, theme, favourites, and the Discord name if you signed in |
 | `manifest.json` | Which mods you installed and which presets you saved |
 | `cloud-session` | The catalog service's session token, only while you are signed in to it (see *Likes and follows*) |
+| `reports-sent.json` | The numbers of the problem reports you sent, with the secret that lets you delete each one |
 | `community-presets.json` | The last list of community presets |
 | `downloads/` | The mod archives you downloaded, kept so a reinstall needs no network |
 | `logs/` | What the app did, on your disk only |
@@ -176,6 +179,32 @@ up before the first edit and restored byte for byte when it goes back on.
 uploaded. It holds your game path, the list of installed mods, your settings, your displays and
 their sizes, and the tail of the log — which is what somebody needs to answer a bug report, and
 which is why you should look at it before sending it to anyone.
+
+## Reporting a problem
+
+*Report a problem* (the help menu, or Settings → Diagnostics) sends one zip to
+`report.dota2modmanager.com`, a Cloudflare Worker this project runs, and only when you press
+*Send*. Nothing is sent on its own.
+
+- **What goes up.** What you typed, the screenshots you pasted or picked (scaled down, up to
+  three), and the same report *Export report* saves: game path, installed mods, settings,
+  displays, the tail of the log. Your home folder is taken out of every path. If you are signed in
+  with Discord and leave the box ticked, your Discord user name goes too, so somebody can answer
+  you; your Discord ID never does.
+- **What is kept, and where.** The zip in the project's Cloudflare R2 storage; a row in its
+  database with the report's number, the date, the app version, the system, the language, the
+  first words you wrote and the country Cloudflare places the request in. Not your IP: only a keyed
+  hash of it, to limit how many reports one address can send a day. Reports are kept after a
+  fix ships, because an old report is how a bug that comes back gets recognised.
+- **Who reads it.** The project's maintainers. A short line about each new report (number,
+  version, your first words) goes to a private channel of theirs.
+- **Taking it back.** The app keeps each report's number and a secret only it has, in
+  `reports-sent.json`. Under the form, *My reports* shows what became of each one and deletes it:
+  the zip goes, and the row keeps no words of yours.
+- **Switching it off.** It never runs unless you press it. The signed remote config can also turn
+  it off (`report`), and the app then says to save the report as a file instead.
+
+The service's code is `tools/ops/report-worker/worker.mjs`.
 
 ## The website
 

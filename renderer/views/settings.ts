@@ -24,6 +24,7 @@ import { adultShown, adultHint, setAdultShown } from '../core/adult.ts';
 import { loadCatalog } from './catalog.ts';
 import { catName } from '../core/categories.ts';
 import { showSettings, type SettingsActions, type SettingsModel } from '../settings/SettingsScreen.tsx';
+import { reportDialog } from '../ui/report.ts';
 
 let model: SettingsModel | null = null;
 let key = 0;
@@ -250,6 +251,7 @@ const actions: SettingsActions = {
     await setAdultShown(flip('adult'));
     invalidateViews();
   },
+  reportProblem: () => { reportDialog(); },
   exportReport: async () => {
     const r = await window.api.diag.export();
     if (r?.cancelled) return;

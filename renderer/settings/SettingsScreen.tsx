@@ -83,6 +83,7 @@ export interface SettingsActions extends CompilerActions {
   tool: (install: boolean) => Promise<void>;
   refreshCatalog: () => void;
   adult: () => void;
+  reportProblem: () => void;
   exportReport: () => void;
   repair: () => void;
   removeEverything: () => void;

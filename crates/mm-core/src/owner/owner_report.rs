@@ -1,0 +1,249 @@
+//! "Report a problem": the support report (owner/owner_support.rs builds it), what the user wrote and
+//! the screenshots they pasted, sent in one zip to our report service
+//! (tools/ops/report-worker/worker.mjs) instead of being saved for them to attach somewhere.
+//!
+//! The service answers a short number the user can say in Discord, and a secret that stays here
+//! (`reports-sent.json` in the app's data), so they can see what became of a report or take it back.
+//!
+//! Nothing leaves without the button: no report is ever sent on its own. The words go to the
+//! service as the user typed them; the report itself has the home folder taken out of every path,
+//! as the saved one has.
+
+use base64::Engine;
+use serde_json::{json, Value};
+
+use crate::owner::{arg, Owner, R};
+
+pub const CHANNELS: &[&str] = &["diag:send", "diag:sent", "diag:forget"];
+
+/// Ours: a Cloudflare Worker on the project's domain. MM_REPORT_URL points a test elsewhere.
+pub const REPORT_API: &str = "https://report.dota2modmanager.com";
+const SEND_TIMEOUT_MS: u64 = 90_000;
+const ASK_TIMEOUT_MS: u64 = 4_000;
+/// What the service takes; checked here too, so a big paste fails before the upload, not after it.
+pub const MAX_ZIP: usize = 12 * 1024 * 1024;
+const MAX_SHOTS: usize = 3;
+const KEPT: usize = 30;
+/// How many of the newest reports are asked about when the window opens.
+const ASKED: usize = 5;
+const NOTE_IN_META: usize = 300;
+
+pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
+    CHANNELS.contains(&channel).then(|| Ok(answer(o, channel, args)))
+}
+
+fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
+    match channel {
+        "diag:send" => send(o, &arg(args, 0)).unwrap_or_else(|e| json!({ "error": e })),
+        "diag:sent" => sent(o),
+        "diag:forget" => forget(o, &crate::js::string(&arg(args, 0))).unwrap_or_else(|e| json!({ "error": e })),
+        _ => json!({ "error": format!("no handler for {channel}") }),
+    }
+}
+
+fn api() -> String {
+    std::env::var("MM_REPORT_URL").ok().filter(|u| !u.is_empty()).unwrap_or_else(|| REPORT_API.into())
+}
+
+fn store(o: &Owner) -> std::path::PathBuf {
+    o.opts.user_data.join("reports-sent.json")
+}
+
+fn read_sent(o: &Owner) -> Vec<Value> {
+    std::fs::read_to_string(store(o))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default()
+}
+
+fn write_sent(o: &Owner, list: &[Value]) {
+    let keep = &list[list.len().saturating_sub(KEPT)..];
+    let _ = std::fs::write(store(o), crate::js::stringify(&json!(keep), "  "));
+}
+
+/// A pasted picture, as the window hands it over: a data URL or bare base64 of a PNG or JPEG.
+pub fn decode_shot(text: &str) -> Option<(&'static str, Vec<u8>)> {
+    let b64 = text.split_once(";base64,").map_or(text, |(_, b)| b);
+    let bytes = base64::engine::general_purpose::STANDARD.decode(b64.trim()).ok()?;
+    let ext = if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+        "png"
+    } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        "jpg"
+    } else {
+        return None;
+    };
+    Some((ext, bytes))
+}
+
+/// The header the service lists a report by: never more than these fields, and the words cut short
+/// (the whole text is in the zip).
+pub fn meta(version: &str, os: &str, lang: &str, note: &str, discord: Option<&str>, shots: usize) -> String {
+    let short: String = note.chars().take(NOTE_IN_META).collect();
+    let m = json!({
+        "kind": "user",
+        "version": version,
+        "os": os,
+        "lang": lang,
+        "note": short,
+        "discord": discord,
+        "shots": shots,
+    });
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(crate::js::stringify(&m, ""))
+}
+
+/// The service's refusals, as words the window has its own text for.
+fn refused(status: u16, body: &[u8]) -> String {
+    let code = serde_json::from_slice::<Value>(body).ok().and_then(|v| v.get("error").and_then(Value::as_str).map(String::from));
+    match (status, code.as_deref()) {
+        (429, Some("busy")) => "busy".into(),
+        (429, _) => "enough".into(),
+        (413, _) => "big".into(),
+        _ => format!("HTTP {status}"),
+    }
+}
+
+fn send(o: &Owner, a: &Value) -> Result<Value, String> {
+    let lang = o.core().settings.get("uiLang").and_then(|v| v.as_str().map(String::from)).unwrap_or_else(|| "en".into());
+    if o.core().remote.feature("report", &lang).0 {
+        return Err("off".into());
+    }
+    let note = a.get("note").map(crate::js::string).unwrap_or_default().trim().to_string();
+    if note.chars().count() < 3 {
+        return Err("note".into());
+    }
+    let shots: Vec<(&str, Vec<u8>)> = a
+        .get("shots")
+        .and_then(Value::as_array)
+        .map(|l| l.iter().take(MAX_SHOTS).filter_map(|s| s.as_str().and_then(decode_shot)).collect())
+        .unwrap_or_default();
+    let discord = if a.get("discord") == Some(&Value::Bool(true)) {
+        o.core().settings.get("account").and_then(|acc| acc.get("username").and_then(Value::as_str).map(String::from))
+    } else {
+        None
+    };
+
+    let mut entries = crate::owner_support::report_entries(o);
+    entries.insert(0, ("NOTE.txt".into(), note.clone().into_bytes()));
+    for (i, (ext, bytes)) in shots.iter().enumerate() {
+        entries.push((format!("screenshots/{}.{ext}", i + 1), bytes.clone()));
+    }
+    let zip = crate::safe_zip::write_zip(&entries)?;
+    if zip.len() > MAX_ZIP {
+        return Err("big".into());
+    }
+
+    let header = meta(&o.opts.app_version, &crate::owner_support::platform(), &lang, &note, discord.as_deref(), shots.len());
+    let net = o.core().net.clone();
+    let headers = [("Content-Type", "application/zip"), ("X-Report-Meta", header.as_str())];
+    let (status, body) = net
+        .direct("POST", &format!("{}/report", api()), &headers, Some(&zip), SEND_TIMEOUT_MS)
+        .map_err(|e| {
+            o.diag(&format!("report: {}", e.message));
+            "offline".to_string()
+        })?;
+    if !(200..300).contains(&status) {
+        o.diag(&format!("report: HTTP {status}"));
+        return Err(refused(status, &body));
+    }
+    let got: Value = serde_json::from_slice(&body).map_err(|_| "HTTP 200".to_string())?;
+    let id = got.get("id").and_then(Value::as_str).ok_or("HTTP 200")?.to_string();
+    let secret = got.get("secret").and_then(Value::as_str).ok_or("HTTP 200")?.to_string();
+    let first_line: String = note.lines().next().unwrap_or("").chars().take(120).collect();
+    let mut list = read_sent(o);
+    list.push(json!({ "id": id, "secret": secret, "at": crate::mods_listing::iso_now(), "note": first_line, "status": "new" }));
+    write_sent(o, &list);
+    o.diag(&format!("report: sent #{id} ({} KB)", zip.len() / 1024));
+    Ok(json!({ "ok": true, "id": id }))
+}
+
+/// The reports sent from here, newest first, the newest few asked what became of them. The secret
+/// never goes back to the window.
+fn sent(o: &Owner) -> Value {
+    let mut list = read_sent(o);
+    let net = o.core().net.clone();
+    let base = api();
+    let n = list.len();
+    let mut changed = false;
+    for r in list.iter_mut().skip(n.saturating_sub(ASKED)) {
+        let (Some(id), Some(secret)) = (r.get("id").and_then(Value::as_str), r.get("secret").and_then(Value::as_str)) else { continue };
+        let url = format!("{base}/report/{id}");
+        if let Ok((200, body)) = net.direct("GET", &url, &[("X-Report-Secret", secret)], None, ASK_TIMEOUT_MS) {
+            if let Ok(v) = serde_json::from_slice::<Value>(&body) {
+                for k in ["status", "fixed_in"] {
+                    if let Some(x) = v.get(k).filter(|x| !x.is_null()) {
+                        if r.get(k) != Some(x) {
+                            r[k] = x.clone();
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if changed {
+        write_sent(o, &list);
+    }
+    let shown: Vec<Value> = list
+        .iter()
+        .rev()
+        .map(|r| json!({ "id": r["id"], "at": r["at"], "note": r["note"], "status": r["status"], "fixedIn": r.get("fixed_in").cloned().unwrap_or(Value::Null) }))
+        .collect();
+    json!(shown)
+}
+
+fn forget(o: &Owner, id: &str) -> Result<Value, String> {
+    let mut list = read_sent(o);
+    let Some(at) = list.iter().position(|r| r.get("id").and_then(Value::as_str) == Some(id)) else {
+        return Err("unknown".into());
+    };
+    let secret = list[at].get("secret").and_then(Value::as_str).unwrap_or("").to_string();
+    let net = o.core().net.clone();
+    match net.direct("DELETE", &format!("{}/report/{id}", api()), &[("X-Report-Secret", &secret)], None, ASK_TIMEOUT_MS * 3) {
+        // gone there already counts as gone
+        Ok((status, _)) if (200..300).contains(&status) || status == 404 => {}
+        Ok((status, body)) => return Err(refused(status, &body)),
+        Err(_) => return Err("offline".into()),
+    }
+    list.remove(at);
+    write_sent(o, &list);
+    Ok(json!({ "ok": true }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pasted_picture_is_read_from_a_data_url_and_anything_else_is_dropped() {
+        let png = base64::engine::general_purpose::STANDARD.encode([0x89, b'P', b'N', b'G', 1, 2]);
+        assert_eq!(decode_shot(&format!("data:image/png;base64,{png}")).map(|s| s.0), Some("png"));
+        let jpg = base64::engine::general_purpose::STANDARD.encode([0xff, 0xd8, 0xff, 0]);
+        assert_eq!(decode_shot(&jpg).map(|s| s.0), Some("jpg"));
+        let exe = base64::engine::general_purpose::STANDARD.encode(b"MZ\x90\x00");
+        assert!(decode_shot(&exe).is_none());
+        assert!(decode_shot("not base64 at all !!").is_none());
+    }
+
+    #[test]
+    fn the_header_carries_only_its_fields_and_the_first_words() {
+        let long = "ы".repeat(1000);
+        let h = meta("4.9.0", "win32 x64", "ru", &long, None, 2);
+        let raw = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(h).unwrap();
+        let v: Value = serde_json::from_slice(&raw).unwrap();
+        assert_eq!(v["note"].as_str().unwrap().chars().count(), NOTE_IN_META);
+        assert_eq!(v["shots"], 2);
+        assert!(v["discord"].is_null());
+        let mut keys: Vec<_> = v.as_object().unwrap().keys().cloned().collect();
+        keys.sort();
+        assert_eq!(keys, ["discord", "kind", "lang", "note", "os", "shots", "version"]);
+    }
+
+    #[test]
+    fn the_services_refusals_become_words_the_window_knows() {
+        assert_eq!(refused(429, br#"{"error":"enough"}"#), "enough");
+        assert_eq!(refused(429, br#"{"error":"busy"}"#), "busy");
+        assert_eq!(refused(413, b""), "big");
+        assert_eq!(refused(500, b"oops"), "HTTP 500");
+    }
+}
