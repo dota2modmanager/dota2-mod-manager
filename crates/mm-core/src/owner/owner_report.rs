@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 
 use crate::owner::{arg, Owner, R};
 
-pub const CHANNELS: &[&str] = &["diag:send", "diag:sent", "diag:forget", "crash:unseen", "crash:seen"];
+pub const CHANNELS: &[&str] = &["diag:send", "diag:sent", "diag:forget", "crash:unseen", "crash:seen", "crash:send"];
 
 /// Ours: a Cloudflare Worker on the project's domain. MM_REPORT_URL points a test elsewhere.
 pub const REPORT_API: &str = "https://report.dota2modmanager.com";
@@ -39,6 +39,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         "diag:forget" => forget(o, &crate::js::string(&arg(args, 0))).unwrap_or_else(|e| json!({ "error": e })),
         // the app's own crashes since the window last asked (app/crash_log.rs)
         "crash:unseen" => json!(crate::crash_log::unseen(&o.opts.user_data)),
+        "crash:send" => send_crash(o).unwrap_or_else(|e| json!({ "error": e })),
         "crash:seen" => {
             crate::crash_log::mark_seen(&o.opts.user_data);
             Value::Null
@@ -144,10 +145,17 @@ fn send(o: &Owner, a: &Value) -> Result<Value, String> {
 
     let header =
         meta(&o.opts.app_version, &crate::owner_support::platform(), &lang, &note, discord.as_deref(), shots.len());
+    let first_line: String = note.lines().next().unwrap_or("").chars().take(120).collect();
+    let id = post(o, &zip, &header, &first_line)?;
+    Ok(json!({ "ok": true, "id": id }))
+}
+
+/// One zip to the service; the number and secret it answers are kept in `reports-sent.json`.
+fn post(o: &Owner, zip: &[u8], header: &str, first_line: &str) -> Result<String, String> {
     let net = o.core().net.clone();
-    let headers = [("Content-Type", "application/zip"), ("X-Report-Meta", header.as_str())];
+    let headers = [("Content-Type", "application/zip"), ("X-Report-Meta", header)];
     let (status, body) =
-        net.direct("POST", &format!("{}/report", api()), &headers, Some(&zip), SEND_TIMEOUT_MS).map_err(|e| {
+        net.direct("POST", &format!("{}/report", api()), &headers, Some(zip), SEND_TIMEOUT_MS).map_err(|e| {
             o.diag(&format!("report: {}", e.message));
             "offline".to_string()
         })?;
@@ -158,12 +166,68 @@ fn send(o: &Owner, a: &Value) -> Result<Value, String> {
     let got: Value = serde_json::from_slice(&body).map_err(|_| "HTTP 200".to_string())?;
     let id = got.get("id").and_then(Value::as_str).ok_or("HTTP 200")?.to_string();
     let secret = got.get("secret").and_then(Value::as_str).ok_or("HTTP 200")?.to_string();
-    let first_line: String = note.lines().next().unwrap_or("").chars().take(120).collect();
     let mut list = read_sent(o);
     list.push(json!({ "id": id, "secret": secret, "at": crate::mods_listing::iso_now(), "note": first_line, "status": "new" }));
     write_sent(o, &list);
     o.diag(&format!("report: sent #{id} ({} KB)", zip.len() / 1024));
+    Ok(id)
+}
+
+/// Lines of the app's log a crash report carries: the end, where the crash is.
+const CRASH_LOG_LINES: usize = 50;
+
+/// The short report a crash sends on its own (on by default, Settings → Privacy): the crashes as
+/// written, the same anonymous facts the day's statistics carry (version, system, which catalog
+/// mods are on), and the end of the app's log with the home folder taken out. Not the full support
+/// report: the game path, the settings and the screenshots go only on the user's button.
+fn send_crash(o: &Owner) -> Result<Value, String> {
+    let lang =
+        o.core().settings.get("uiLang").and_then(|v| v.as_str().map(String::from)).unwrap_or_else(|| "en".into());
+    if o.core().remote.feature("report", &lang).0 {
+        return Err("off".into());
+    }
+    let crashes = crate::crash_log::unseen(&o.opts.user_data);
+    let Some(last) = crashes.last() else { return Ok(json!({ "ok": false })) };
+    let text = last["text"].as_str().unwrap_or("").to_string();
+    let entries = vec![
+        ("CRASH.json".to_string(), crate::js::stringify(&json!(crashes), "  ").into_bytes()),
+        ("facts.json".to_string(), crate::js::stringify(&crate::owner::owner_telemetry::ping(o), "  ").into_bytes()),
+        ("log-tail.txt".to_string(), log_tail(o).into_bytes()),
+    ];
+    let zip = crate::safe_zip::write_zip(&entries)?;
+    let note = format!("[app crash] {}", text.lines().next().unwrap_or("panic"));
+    let header = crash_meta(&o.opts.app_version, &crate::owner_support::platform(), &lang, &note, &signature(&text));
+    let first_line: String = note.chars().take(120).collect();
+    let id = post(o, &zip, &header, &first_line)?;
+    crate::crash_log::mark_seen(&o.opts.user_data);
     Ok(json!({ "ok": true, "id": id }))
+}
+
+/// The end of the app's log, home folder taken out.
+fn log_tail(o: &Owner) -> String {
+    let log = std::fs::read_to_string(o.opts.user_data.join("logs").join("app.log")).unwrap_or_default();
+    let lines: Vec<&str> = log.lines().collect();
+    let from = lines.len().saturating_sub(CRASH_LOG_LINES);
+    crate::crash_log::scrub(&lines[from..].join("\n"), None)
+}
+
+/// The same crash from two machines gets the same signature: the line of our code it came from,
+/// or the message when there is none. FNV-1a, enough to group by.
+pub fn signature(text: &str) -> String {
+    let key = text.lines().find(|l| l.trim_start().starts_with("at ")).unwrap_or(text.lines().next().unwrap_or(""));
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in key.trim().bytes() {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{h:016x}")
+}
+
+/// The header of a crash report: `kind` crash, and the signature to group the same crash by.
+pub fn crash_meta(version: &str, os: &str, lang: &str, note: &str, signature: &str) -> String {
+    let short: String = note.chars().take(NOTE_IN_META).collect();
+    let m = json!({ "kind": "crash", "version": version, "os": os, "lang": lang, "note": short, "shots": 0, "signature": signature });
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(crate::js::stringify(&m, "").as_bytes())
 }
 
 /// The reports sent from here, newest first, the newest few asked what became of them. The secret
@@ -255,6 +319,16 @@ mod tests {
         let mut keys: Vec<_> = v.as_object().unwrap().keys().cloned().collect();
         keys.sort();
         assert_eq!(keys, ["discord", "kind", "lang", "note", "os", "shots", "version"]);
+    }
+
+    #[test]
+    fn the_same_crash_gets_the_same_signature_wherever_it_happened() {
+        let a = signature("called `Option::unwrap()` on a `None` value\n  at crates/mm-core/src/x.rs:3");
+        let b = signature("index out of bounds: 7\n  at crates/mm-core/src/x.rs:3");
+        assert_eq!(a, b, "the line of code is the crash, not its message");
+        assert_ne!(a, signature("boom\n  at crates/mm-core/src/y.rs:3"));
+        assert_eq!(signature("no location"), signature("no location"));
+        assert_eq!(a.len(), 16);
     }
 
     #[test]

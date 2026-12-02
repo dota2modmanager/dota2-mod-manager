@@ -62,7 +62,7 @@ fn facts(o: &Owner) -> Facts {
     }
 }
 
-fn ping(o: &Owner) -> Value {
+pub fn ping(o: &Owner) -> Value {
     payload(&o.telemetry.id(), &facts(o), &o.telemetry.usage())
 }
 

@@ -257,6 +257,8 @@ export interface AppApi {
   crash: {
     unseen: () => Promise<{ at: string; version: string; thread: string; text: string }[]>;
     seen: () => Promise<null>;
+    /** the short crash report, sent on its own unless switched off */
+    send: () => Promise<{ ok?: boolean; id?: string; error?: string }>;
   };
   onProgress: (cb: (evt: ProgressEvent) => void) => void;
   update: UpdateApi;

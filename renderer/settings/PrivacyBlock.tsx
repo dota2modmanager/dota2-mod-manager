@@ -11,10 +11,10 @@ import { Row } from './parts.tsx';
 
 export function PrivacyRows({ countDownloads, onCountDownloads }: { countDownloads: boolean; onCountDownloads: () => void }) {
   const [on, setOn] = useState(state.settings?.telemetry !== false);
-  const [autoCrash, setAutoCrash] = useState(state.settings?.crashAutoSend === true);
+  const [autoCrash, setAutoCrash] = useState(state.settings?.crashAutoSend !== false);
   const flipCrash = async () => {
     state.settings = await window.api.settings.set('crashAutoSend', !autoCrash);
-    setAutoCrash(state.settings?.crashAutoSend === true);
+    setAutoCrash(state.settings?.crashAutoSend !== false);
   };
   const label = L`Анонимная статистика`;
   const flip = async () => {
@@ -39,7 +39,7 @@ export function PrivacyRows({ countDownloads, onCountDownloads }: { countDownloa
         <button className="btn btn-sm" id="telemetryNewIdBtn" onClick={() => { void newId(); }}><span className="ms">autorenew</span>{L`Сменить`}</button>
       </Row>
       <Row label={L`Отчёты о падениях без вопроса`}
-        hint={L`Если приложение упадёт, при следующем запуске отчёт уйдёт сам: текст ошибки, журнал приложения и список модов. Выключено, пока не включишь.`}>
+        hint={L`Если приложение упадёт, при следующем запуске уйдёт короткий отчёт: текст ошибки, версия, система, моды из каталога и конец журнала без путей к твоей папке. Выключишь - будем спрашивать.`}>
         <Toggle id="crashAutoSendToggle" on={autoCrash} label={L`Отчёты о падениях без вопроса`} onClick={() => { void flipCrash(); }} />
       </Row>
       <Row label={L`Считать мои скачивания`}

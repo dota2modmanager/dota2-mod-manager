@@ -474,6 +474,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "telemetry:newId",
             "crash:unseen",
             "crash:seen",
+            "crash:send",
             "uninstall:plan",
             "uninstall:cancel",
             "cosmetics:undressAll",

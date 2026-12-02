@@ -397,7 +397,9 @@ rate limit.
 
 What makes this acceptable rather than a quiet phone-home:
 
-- one switch in Settings → Privacy, and the same switch on the one-time notice after the update;
+- one switch per kind in Settings → Privacy, named on the one-time notice after the update. The
+  notice has one button, *Continue*, and does not close on Escape: it is read once and says where
+  the switches are, rather than asking a question with only one answer;
 - *What is sent* shows the exact JSON that goes next;
 - only builds the release workflow makes send anything, never a self-built one or the sandbox;
 - the signed remote config can switch it off for everybody;
@@ -406,8 +408,11 @@ What makes this acceptable rather than a quiet phone-home:
 Opt-in was turned down: a statistic only the most engaged users switch on describes them and not
 the people whose problems it is meant to find.
 
-Problem reports are a separate thing and stay manual: *Report a problem* sends only when the user
-presses *Send* (`crates/mm-core/src/owner/owner_report.rs`).
+The full problem report stays manual: *Report a problem* sends only when the user presses *Send*
+(`crates/mm-core/src/owner/owner_report.rs`). A crash of the app sends a short report on its own at
+the next start (the error, the statistics' JSON, the end of the log without the home folder), on by
+default and off in Settings → Privacy. It carries no game path, settings or screenshots: those are
+what the user decides to send, the crash is what we need to fix.
 
 *Check:* `PRIVACY.md`, the field list in `telemetry.rs`'s `payload` and its test
 `the_ping_has_exactly_these_fields`, and `readPing` in `tools/ops/report-worker/worker.mjs`, which

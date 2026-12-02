@@ -15,9 +15,11 @@ each line; if any of this stops being true, that file changed and this page is w
   ours keep only a keyed hash of it, to limit how much one address can send.
 - **No paths and no names of your own mods.** The statistics count the mods you made or imported
   yourself; they never name them. Catalog mods are named by their public catalog key.
-- **No crash reports on their own, unless you ask for that.** Errors stay in the log on your disk
-  until you press *Send* in *Report a problem* or save the report as a file (see below). The one
-  exception is a box you tick yourself: *Crash reports without asking* (see below).
+- **No full report on its own.** The support report (game path, settings, screenshots, your
+  words) goes only when you press *Send* in *Report a problem*. When the app itself crashes, a
+  short crash report goes at the next start: the error, the facts the statistics already carry and
+  the end of the log without your home folder. *Crash reports without asking* in Settings → Privacy
+  switches that off (see below).
 - **No advertising, no third-party trackers, no cookies.** There is no tracking script in the
   app, and there is none on [dota2modmanager.com](https://dota2modmanager.com) either.
 - **No account.** You do not sign in to use any feature. The one optional sign-in is described
@@ -233,11 +235,14 @@ which is why you should look at it before sending it to anyone.
   the zip goes, and the row keeps no words of yours.
 - **Switching it off.** It never runs unless you press it. The signed remote config can also turn
   it off (`report`), and the app then says to save the report as a file instead.
-- **After a crash.** When the app itself crashed, the next start says so, shows the error, and
-  offers to send the same report with it. Nothing goes until you press *Send report*. If you tick
-  *Send these reports without asking* there, or switch on *Crash reports without asking* in
-  Settings → Privacy, the next crash is sent at the next start on its own and a notice gives its
-  number. The statistics count crashes as a number (`crash:app`), with no text.
+- **After a crash.** When the app itself crashed, the next start sends a short crash report on
+  its own and a notice gives its number, with a button to add words to it. The short report holds
+  `CRASH.json` (the error and the line of our code), `facts.json` (the same JSON as the day's
+  statistics: version, system, language, which catalog mods are on) and the last 50 lines of the
+  app's log with your home folder taken out. No game path, no settings, no screenshots. It is on by
+  default; *Crash reports without asking* in Settings → Privacy switches it off, and then the app
+  asks after a crash and its button sends the full report instead. The statistics count crashes as
+  a number (`crash:app`), with no text.
 
 The service's code is `tools/ops/report-worker/worker.mjs`.
 
