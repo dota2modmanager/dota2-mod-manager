@@ -66,6 +66,14 @@ export function mergeMeshes(meshes: THREE.Mesh[], keyOf: (m: THREE.Mesh) => stri
   return out;
 }
 
+/** The side of the squares the map is merged by, in metres (4096 game units): a mesh merged over the
+ * whole map is drawn whole wherever the camera looks, eight to fourteen million triangles a frame
+ * (and as many again for the water's bed and the shading); merged per square, three cuts the squares
+ * out of the view away. The game's camera sees at most 4800 units ahead
+ * (map-camera.ts farAt), so a frame draws a few squares. */
+const TILE = 4096 * 0.0254;
+const tileOf = (m: THREE.Matrix4): string => `${Math.floor(m.elements[12] / TILE)},${Math.floor(m.elements[14] / TILE)}`;
+
 /** How many threads merge the map: half the cores, two to six (one per core would starve the window). */
 const POOL = Math.min(6, Math.max(2, Math.floor((navigator.hardwareConcurrency || 4) / 2)));
 
@@ -160,7 +168,7 @@ export async function mergeMeshesAsync(meshes: THREE.Mesh[], keyOf: (m: THREE.Me
       continue;
     }
     const key = keyOf(mesh);
-    const id = `${key}|${mesh.material.uuid}|${shapeOf(mesh.geometry)}`;
+    const id = `${key}|${mesh.material.uuid}|${shapeOf(mesh.geometry)}|${tileOf(mesh.matrixWorld)}`;
     let g = geoId.get(mesh.geometry);
     if (g === undefined) { g = geos.length; geos.push(mesh.geometry); geoId.set(mesh.geometry, g); }
     const b = buckets.get(id) ?? { key, material: mesh.material, parts: [], verts: 0 };

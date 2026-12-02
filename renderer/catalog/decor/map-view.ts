@@ -9,14 +9,14 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { DecorGroup, DecorSample, GroundLayer } from '../../api/content.ts';
 import { lightMap, litShader } from './map-light.ts';
 import type { ZoneLight } from '../../api/decor.ts';
-import { hiddenPart, mapTrees, stemOf, treeModelOf, type SideModels, type Trees } from './map-trees.ts';
+import { hiddenPart, mapTrees, stemOf, treeModelOf, type Swaps, type Trees } from './map-trees.ts';
 import { mergeMeshesAsync } from './map-merge.ts';
 import { compileInSteps } from './map-compile.ts';
 import { mapWeather, type MapWeather } from './map-weather.ts';
 import { keepOnGround, mapHeights, type Heights } from './map-heights.ts';
 import { forgetGrounds, groundLight, isGround, paintGround, setGround } from './map-ground.ts';
 import { mapKeys } from './map-keys.ts';
-import { dotaCamera } from './map-camera.ts';
+import { cameraBounds, dotaCamera } from './map-camera.ts';
 import { painter } from './map-paint.ts';
 import type { TerrainPaint, VideoSettings } from '../../api/decor.ts';
 import { cheapWater, isWater, waterBed, waterFlow, waterOf, waterTime, wavePictures } from './map-water.ts';
@@ -27,11 +27,13 @@ import { isShiny, specPictures, specShader } from './map-spec.ts';
 import { glowKey, glowPictures, glowShader, isGlow, prepareGlow } from './map-glow.ts';
 import { isMaskTinted, tintPictures, tintShader } from './map-tint.ts';
 import { isWindy, windPictures, windShader, windTime } from './map-wind.ts';
+import { particlePrograms } from 'dota-loadout';
 import { mapEffects, type MapEffects, type WorldEffect } from './map-effects.ts';
 
 /** The game's own tree sets picked per side, and a catalog Trees mod. */
-/** `mod`: a catalog Trees mod's models by the game tree each stands in for (map-trees.ts) */
-export interface MapLooks { trees: SideModels; mod?: Record<string, string>; oneSize?: boolean }
+/** `trees`: a tree set's models by the game tree each stands in for; `mod`: a catalog Trees mod's,
+ * which win (map-trees.ts) */
+export interface MapLooks { trees: Swaps; mod?: Record<string, string>; oneSize?: boolean }
 
 /** The ground's look: another map's ground (its word) or null, and its polygons. */
 export interface GroundLook { map: string | null; facets: 'small' | 'large' | null }
@@ -179,7 +181,10 @@ export async function mountMapView(host: HTMLElement, samples: Partial<Record<De
   const resize = new ResizeObserver(size);
   resize.observe(host);
   let box: THREE.Box3 | null = null;
-  const keys = mapKeys(camera, controls, () => box);
+  // where the point the camera looks at may go, as the game's camera keeps it (map-camera.ts)
+  const limits = new THREE.Box3();
+  const bounds = () => (box ? cameraBounds(camera, controls.target, dota.zoom, limits) : null);
+  const keys = mapKeys(camera, controls, bounds);
   const clock = new THREE.Clock();
   // the water's waves run while there is water to see: then every frame is drawn (the shadows stay as they are)
   let water = false;
@@ -204,10 +209,11 @@ export async function mountMapView(host: HTMLElement, samples: Partial<Record<De
     if (windy) { windTime.value = clock.elapsedTime; dirty = true; }
     if (weather?.tick(clock.elapsedTime, controls.target, renderer.domElement.height, camera)) dirty = true;
     if (light.tick(clock.elapsedTime, camera, controls.target) || keepOnGround(heights, camera, controls.target, mapReach)) dirty = true;
-    // the target kept over the map, the camera stood where the game's stands over it
-    if (box) {
-      controls.target.x = THREE.MathUtils.clamp(controls.target.x, box.min.x, box.max.x);
-      controls.target.z = THREE.MathUtils.clamp(controls.target.z, box.min.z, box.max.z);
+    // the target kept within the game's bounds, the camera stood where the game's stands over it
+    const b = bounds();
+    if (b) {
+      controls.target.x = THREE.MathUtils.clamp(controls.target.x, b.min.x, b.max.x);
+      controls.target.z = THREE.MathUtils.clamp(controls.target.z, b.min.z, b.max.z);
     }
     if (dota.step(dt)) dirty = true;
     if (light.sunMoved()) renderer.shadowMap.needsUpdate = true;
@@ -289,6 +295,10 @@ export async function mountMapView(host: HTMLElement, samples: Partial<Record<De
     const treeMeshes: THREE.Mesh[] = [];
     const rest: THREE.Mesh[] = [];
     const gone: THREE.Mesh[] = [];
+    // the pictures the materials take in after the map is in: a ground's layers change its shader,
+    // so the shaders are built once they are all in (a program built before is built again on the
+    // first frames, a second held each)
+    const pictures: Promise<unknown>[] = [];
     scene.add(world);
     world.updateMatrixWorld(true);
     // one each, so what takes them still merges into a few draws
@@ -310,7 +320,7 @@ export async function mountMapView(host: HTMLElement, samples: Partial<Record<De
         mesh.material = w;
         mesh.castShadow = false;
         // its waves' normal and noise the light copy carries (map_scene.rs)
-        void wavePictures(w, gltf!.parser).then(() => { dirty = true; });
+        pictures.push(wavePictures(w, gltf!.parser).then(() => { dirty = true; }));
         water = true;
       }
       // a part whose material the toolchain could not read comes with none, and three draws it white
@@ -333,20 +343,21 @@ export async function mountMapView(host: HTMLElement, samples: Partial<Record<De
     const grounds = new Set<THREE.MeshStandardMaterial>();
     for (const m of rest) for (const x of [m.material].flat()) if (isGround(x)) grounds.add(x as THREE.MeshStandardMaterial);
     // once every ground is painted, another map's ground (if one is picked) goes over them all
-    void Promise.all([...grounds].map((g) => paintGround(g, gltf!.parser, changed))).then(() => { groundShown = null; apply(); });
+    const painted = Promise.all([...grounds].map((g) => paintGround(g, gltf!.parser, changed))).then(() => { groundShown = null; });
+    pictures.push(painted);
     // the swaying materials' wind masks and noise the light copy carries (map_scene.rs)
     const swaying = new Set([...treeMeshes, ...rest].flatMap((m) => [m.material].flat()).filter((m) => isWindy(m) && !isStill(m)));
     windy = swaying.size > 0;
-    void Promise.all([...swaying].map((m) => windPictures(m, gltf!.parser))).then(() => { dirty = true; });
+    pictures.push(Promise.all([...swaying].map((m) => windPictures(m, gltf!.parser))).then(() => { dirty = true; }));
     // the tint masks (map-tint.ts)
     const masked = new Set([...treeMeshes, ...rest].flatMap((m) => [m.material].flat()).filter(isMaskTinted));
-    void Promise.all([...masked].map((m) => tintPictures(m, gltf!.parser))).then(() => { dirty = true; });
+    pictures.push(Promise.all([...masked].map((m) => tintPictures(m, gltf!.parser))).then(() => { dirty = true; }));
     // the props' specular pictures (map-spec.ts)
     const shiny = new Set([...treeMeshes, ...rest].flatMap((m) => [m.material].flat()).filter(isShiny));
-    void Promise.all([...shiny].map((m) => specPictures(m, gltf!.parser))).then(() => { dirty = true; });
+    pictures.push(Promise.all([...shiny].map((m) => specPictures(m, gltf!.parser))).then(() => { dirty = true; }));
     // the glows' colour pictures (map-glow.ts)
     const glows = new Set([...treeMeshes, ...rest].flatMap((m) => [m.material].flat()).filter(isGlow));
-    void Promise.all([...glows].map((m) => glowPictures(m, gltf!.parser))).then(() => { dirty = true; });
+    pictures.push(Promise.all([...glows].map((m) => glowPictures(m, gltf!.parser))).then(() => { dirty = true; }));
     // the map's box before its meshes leave the tree the toolchain gave them
     box = new THREE.Box3().setFromObject(world);
     // everything else as one mesh per material and per group a slider takes away
@@ -388,14 +399,18 @@ export async function mountMapView(host: HTMLElement, samples: Partial<Record<De
     trees = t;
     // what is left of the toolchain's node tree holds no mesh now
     world.removeFromParent();
-    // the shaders compiled a few at a time before the first frame, which held the window a second
+    await Promise.all(pictures.map((p) => p.catch(() => undefined)));
+    if (disposed) return;
+    // the map as it is to be shown first, then the shaders of what it shows compiled a few at a time
+    // before the first frame (which held the window a second), the particles' among them
+    apply();
+    scene.add(particlePrograms());
     await compileInSteps(renderer, scene, camera, output.target(renderer)).catch(() => undefined);
     if (disposed) return;
     onProgress(null);
     loaded = true;
     startEffects();
     if (paintWanted) repaint();
-    else apply();
   })();
 
   return {

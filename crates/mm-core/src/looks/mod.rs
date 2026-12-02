@@ -19,6 +19,7 @@ pub mod map_base;
 pub mod map_build;
 pub mod map_decor;
 pub mod map_ground;
+pub mod map_layers;
 pub mod map_light;
 pub mod map_looks_service;
 pub mod map_make;
