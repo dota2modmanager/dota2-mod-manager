@@ -39,8 +39,10 @@ because the catalog grows by tens of megabytes a week and somebody has to pay fo
 reason written out in [DECISIONS.md](DECISIONS.md). A repository this small should exist in more
 than one place, and where is still open.
 
-**The OpenSSF gold badge.** Silver was awarded on 2026-09-23, the day two maintainers came to own
-the organization the repository lives in. Gold stands at 30%, and its answers are not written
+**The OpenSSF silver and gold badges.** The entry is at passing. Silver was held from 2026-09-23
+to 2026-12-02 and was handed back once its form caught up with the retirement of the coverage
+gate and the pull request test rule on 2026-11-15: silver asks for 80% statement coverage and a
+written rule that every new piece of functionality comes with tests. Gold's answers are not written
 yet: it asks for a bus factor of two, a second significant contributor who is not associated
 with the first, reviews on at least half of all changes (not required here since 2026-10-02),
 and a licence and copyright line in every source file.
