@@ -351,6 +351,8 @@ pub fn window_settings() -> &'static HashMap<&'static str, Check> {
         HashMap::from([
             ("discordPresence", bool_()),
             ("countDownloads", bool_()),
+            ("telemetry", bool_()),
+            ("telemetryNoticeSeen", bool_()),
             ("autoPack", bool_()),
             ("modPreview3d", bool_()),
             ("everyoneWearsMine", bool_()),
@@ -467,6 +469,8 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "misc:cacheList",
             "diag:export",
             "diag:sent",
+            "telemetry:preview",
+            "telemetry:newId",
             "uninstall:plan",
             "uninstall:cancel",
             "cosmetics:undressAll",

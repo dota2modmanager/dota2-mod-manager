@@ -284,8 +284,10 @@ ship something broken.
 
 ## What will not be merged
 
-- Telemetry, analytics, crash reporting, "anonymous usage statistics". The app phones no home and
-  that is a feature.
+- New fields in the usage statistics or the problem reports that could identify somebody: a
+  Discord or Steam ID, a path, a mod's own name, a hardware id. What goes is listed in
+  [PRIVACY.md](docs/PRIVACY.md); a change to it changes that page and the test
+  `the_ping_has_exactly_these_fields`.
 - Anything that downloads and runs an executable from somewhere other than that program's own
   releases.
 - Writes to the game folder that skip the transaction helper. If it cannot be rolled back, it does

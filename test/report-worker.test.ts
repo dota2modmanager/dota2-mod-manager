@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import worker, { readMeta, isZip, newId, plainId, webhookText, PER_ADDRESS_PER_DAY, MAX_BYTES } from '../tools/ops/report-worker/worker.mjs';
+import worker, { readMeta, isZip, newId, plainId, webhookText, readPing, nightly, PER_ADDRESS_PER_DAY, MAX_BYTES } from '../tools/ops/report-worker/worker.mjs';
 
 const schema = fs.readFileSync(path.join(import.meta.dirname, '../tools/ops/report-worker/schema.sql'), 'utf8');
 
@@ -23,6 +23,9 @@ function d1() {
         run: async () => ({ meta: { changes: Number(stmt.run(...(args as never[])).changes) } }),
       });
       return { bind: (...args: unknown[]) => bound(args), ...bound([]) };
+    },
+    async batch(stmts: { run: () => Promise<unknown> }[]) {
+      for (const st of stmts) await st.run();
     },
   };
 }
@@ -133,4 +136,58 @@ test('the private channel line cannot ping anybody or unfurl a link the sender w
   assert.ok(!text.includes('@everyone'));
   assert.ok(text.includes('<https://evil.example'));
   assert.ok(text.includes('#K7Q2MX'));
+});
+
+const ID = '0123456789abcdef0123456789abcdef';
+const pingOf = (o: object = {}) => ({ id: ID, version: '4.9.0', os: 'win32 x64', lang: 'ru', build: 'installer', beta: false, discord: true, mods: 3, own: 1, catalog: ['heroes/Spectre Arcana'], heroes: { axe: 2 }, usage: { 'mods:list': 4 }, ...o });
+const sendPing = (e: ReturnType<typeof env>, body: object, ip = '1.2.3.4') => worker.fetch(new Request('https://report.test/ping', {
+  method: 'POST', headers: { 'CF-Connecting-IP': ip, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+}), e, {});
+
+test('a ping keeps only its known fields, each checked: a path, a name or a stray key does not get in', () => {
+  const p = readPing(pingOf({ os: 'win32 x64', usage: { 'mods:list': 2, 'C:/Users/misha': 1, 'x': 5 }, heroes: { 'Misha Linnik': 1, lina: 1 }, path: 'C:/Users', catalog: ['a', 'b'] }));
+  assert.deepEqual(p?.usage, { 'mods:list': 2 });
+  assert.deepEqual(p?.heroes, { lina: 1 });
+  assert.deepEqual(p?.catalog, ['a']);
+  assert.equal('path' in (p || {}), false);
+  assert.equal(readPing({ ...pingOf(), id: 'not-an-id' }), null);
+});
+
+test('two pings from one install on one day are one row, its calls added up', async () => {
+  const e = env();
+  assert.equal((await sendPing(e, pingOf())).status, 200);
+  assert.equal((await sendPing(e, pingOf({ usage: { 'mods:list': 1, 'diag:send': 1 }, mods: 5 }))).status, 200);
+  const rows = e.DB.raw.prepare('SELECT * FROM pings').all() as Record<string, unknown>[];
+  assert.equal(rows.length, 1);
+  assert.deepEqual(JSON.parse(rows[0].usage as string), { 'mods:list': 5, 'diag:send': 1 });
+  assert.equal(rows[0].mods, 5);
+  assert.notEqual(rows[0].addr, '1.2.3.4');
+  assert.equal((await sendPing(e, { junk: true })).status, 400);
+});
+
+test('the nightly job folds a day into counts, drops old pings, and /stats reads the counts', async () => {
+  const e = env();
+  const day = Date.UTC(2026, 11, 1, 12);
+  const at = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  const put = e.DB.raw.prepare(`INSERT INTO pings (day, id, at, version, os, lang, build, beta, discord, country, mods, own, catalog, heroes, usage, addr)
+    VALUES (?, ?, 0, ?, 'win32 x64', 'ru', 'installer', 0, ?, 'RU', 2, 0, '["heroes/A"]', '{"axe":1}', '{"mods:list":3}', 'h')`);
+  put.run(at(day), 'a'.repeat(32), '4.9.0', 1);
+  put.run(at(day), 'b'.repeat(32), '4.8.0', 0);
+  put.run(at(day - 100 * 86400000), 'c'.repeat(32), '3.0.0', 0);
+  await nightly(e, day + 86400000);
+  const left = e.DB.raw.prepare('SELECT COUNT(*) AS n FROM pings').get() as { n: number };
+  assert.equal(left.n, 2);
+  const res = await worker.fetch(new Request('https://report.test/stats'), e, {});
+  // /stats looks back from today; the test's "today" is in the past, so read the rows directly too
+  const daily = e.DB.raw.prepare("SELECT metric, key, value FROM daily WHERE day = ? AND metric IN ('users','version','discord','usage-users')").all(at(day)) as { metric: string; key: string; value: number }[];
+  const m = Object.fromEntries(daily.map((r) => [`${r.metric}/${r.key}`, r.value]));
+  assert.equal(m['users/all'], 2);
+  assert.equal(m['version/4.9.0'], 1);
+  assert.equal(m['discord/signed-in'], 1);
+  assert.equal(m['usage-users/mods:list'], 2);
+  assert.equal(res.status, 200);
+  // the nightly job can run twice without counting twice
+  await nightly(e, day + 86400000);
+  const again = e.DB.raw.prepare("SELECT value FROM daily WHERE day = ? AND metric = 'users'").get(at(day)) as { value: number };
+  assert.equal(again.value, 2);
 });

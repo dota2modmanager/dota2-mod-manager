@@ -1,23 +1,22 @@
 # Privacy
 
-Dota 2 Mod Manager sends nothing about you anywhere and has no account you need. The one thing it
-reports is a count: installing a catalog mod adds one to that mod's download number, and you can
-switch that off. This page says exactly what that means, and lists every address the app can
-contact and why, so the claim is checkable rather than a promise.
+Dota 2 Mod Manager needs no account and sends nothing that names you. It reports three things,
+each described below with its off switch: one download count per catalog mod you install, a short
+set of anonymous usage statistics once a day, and the problem reports you send yourself. This page
+lists every address the app can contact and why, so you can check each claim against the source.
 
 Everything below is read off the source in this repository. The file it came from is named on
 each line; if any of this stops being true, that file changed and this page is wrong.
 
 ## What is not collected
 
-- **No telemetry or analytics about you.** Nothing records what you switch on, how long the app
-  is open, or that it was opened at all. The one count there is, of catalog downloads, is
-  described in *The download counter* below, and it carries no identifier.
-- **No identifiers.** Your Steam ID, Dota account, machine name, hardware and IP are never read
-  by the app and never sent anywhere by it.
-- **No crash reporting service.** Errors are written to a log file on your own disk and stay
-  there. Sending one is a thing you do by hand: save the report as a file, or press *Report a
-  problem* (see *Reporting a problem* below).
+- **Nothing that names you.** The app never reads or sends your name, Steam ID, Dota account,
+  Discord ID, machine name or hardware. A server sees the IP address of any request made to it;
+  ours keep only a keyed hash of it, to limit how much one address can send.
+- **No paths and no names of your own mods.** The statistics count the mods you made or imported
+  yourself; they never name them. Catalog mods are named by their public catalog key.
+- **No crash reports on their own.** Errors stay in the log on your disk until you press *Send* in
+  *Report a problem* or save the report as a file (see below).
 - **No advertising, no third-party trackers, no cookies.** There is no tracking script in the
   app, and there is none on [dota2modmanager.com](https://dota2modmanager.com) either.
 - **No account.** You do not sign in to use any feature. The one optional sign-in is described
@@ -51,9 +50,37 @@ The code is `crates/mm-core/src/catalog/download_stats.rs`. A build only counts 
 which the release workflow puts in from a repository secret (`tools/release/stats-token.mjs`); a build
 you make yourself counts nothing.
 
+## Usage statistics
+
+Once a day the app sends a small JSON to `report.dota2modmanager.com/ping`, a Cloudflare Worker
+this project runs. Settings → Privacy → *What is sent* shows that JSON as it would go next.
+
+- **What goes up.** A random install number the app makes once (it comes from nothing on your
+  computer, and Settings → Privacy makes a new one), the app's version, the system (`win32 x64`),
+  the language, installer or portable, beta or not, whether you signed in with Discord (yes or no,
+  never who), how many mods are on and how many of them are your own, the catalog keys of the
+  catalog mods that are on, how many item builder picks each hero has, and how many times each of
+  the app's functions was called since the last day, by the function's internal name
+  (`mods:toggle`, `diag:send`). Never what you passed to it.
+- **Why.** To see how many people run an old version after an update, which screens nobody
+  opens, which catalog mods people keep on, and which heroes get dressed. A Discord poll answers
+  none of that.
+- **Which builds send.** Only builds the release workflow makes. A build you compile yourself sends
+  nothing, and neither does any run in the test sandbox.
+- **Switching it off.** Settings → Privacy → *Anonymous statistics*. Off, nothing goes up and the
+  counts kept since the last day are dropped. The update that brings it says so once, with the same
+  switch on it. The signed remote config can switch it off for everybody (`telemetry`).
+- **What is kept.** One row per install per day, for 90 days. Each night the Worker folds the day
+  into totals (users per version, system, language and country; calls per function; installs per
+  catalog mod and hero), and those totals are kept. The country is the one Cloudflare places the
+  request in. The totals are public at `report.dota2modmanager.com/stats`.
+
+The code: `crates/mm-core/src/app/telemetry.rs`, `crates/mm-core/src/owner/owner_telemetry.rs` and
+`tools/ops/report-worker/worker.mjs`.
+
 ## Where the app connects, and why
 
-Every request the app makes is to fetch something public, except the one download count above.
+Every request the app makes is to fetch something public, except the download count, the usage statistics and the problem reports above.
 None of them carries information about you beyond what any HTTP request unavoidably reveals to
 the host it is sent to.
 
@@ -67,7 +94,7 @@ the host it is sent to.
 | `cdn.jsdelivr.net`, `ghproxy.net`, `gh-proxy.com`, `ghfast.top` | Public GitHub mirrors, tried only when the ones above fail. The list itself is remote config, so a mirror that misbehaves can be dropped without a release | `crates/mm-core/src/catalog/net_fetch.rs` |
 | `dota2.fandom.com`, `liquipedia.net` | Item and hero pictures for the free-cosmetics screen, when the game's own files do not have one | `crates/mm-core/src/game/game_icons.rs` |
 | `d2pfx-counter.hrdqfck.workers.dev` | The catalog's download counter: the counts on the cards, and one hit per catalog install unless you switch counting off (see above). Through the download proxy when one is set | `crates/mm-core/src/catalog/download_stats.rs` |
-| `report.dota2modmanager.com` | **Only** when you press *Send* in *Report a problem*, and to show what became of the reports you sent (see below) | `crates/mm-core/src/owner/owner_report.rs` |
+| `report.dota2modmanager.com` | The usage statistics once a day unless you switch them off; a problem report only when you press *Send*, and what became of the reports you sent | `crates/mm-core/src/owner/owner_report.rs`, `crates/mm-core/src/owner/owner_telemetry.rs` |
 | `discord.com`, `cdn.discordapp.com` | **Only** if you press *Sign in with Discord*, and only to read your name and avatar | `crates/mm-core/src/app/discord_auth.rs` |
 | `d2pfx-api.hrdq.workers.dev`, the catalog's account service | **Off** until the signed remote config names it (`cloud.api`). Then the Discord sign-in goes through it, and it keeps your likes and the authors you follow. The like and follower counts on the cards come from it too, without a sign-in | `config/app.json`, `crates/mm-core/src/catalog/social.rs` |
 
@@ -156,6 +183,7 @@ Nothing leaves that folder unless you send it.
 | `settings.json` | Your preferences: game path, language, scale, theme, favourites, and the Discord name if you signed in |
 | `manifest.json` | Which mods you installed and which presets you saved |
 | `cloud-session` | The catalog service's session token, only while you are signed in to it (see *Likes and follows*) |
+| `telemetry.json` | The random install number, and the function counts since the last daily send |
 | `reports-sent.json` | The numbers of the problem reports you sent, with the secret that lets you delete each one |
 | `community-presets.json` | The last list of community presets |
 | `downloads/` | The mod archives you downloaded, kept so a reinstall needs no network |

@@ -880,3 +880,19 @@ audio::-webkit-media-controls-panel { background: var(--surface-solid); }
 .report-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
 .report-status[data-status="fixed"] { color: var(--success, var(--primary-soft)); }
 .report-box .confirm-actions { margin-top: var(--space-5); }
+
+/* ============ Usage statistics ============
+   The notice after the update: what goes and what never does, as two lists side by side, so the
+   second is read as plainly as the first. The JSON is shown as it is, in the mono face. */
+.telemetry-box { width: min(620px, calc(92vw / var(--content-zoom))); text-align: left; }
+.telemetry-cols { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); font-size: var(--text-sm); }
+.telemetry-cols ul { margin: var(--space-2) 0 0; padding-left: var(--space-4); color: var(--text-muted); line-height: var(--leading-normal); }
+.telemetry-col-title { font-weight: var(--weight-semibold); }
+.telemetry-more { margin: var(--space-4) 0 0; font-size: var(--text-xs); color: var(--text-faint); line-height: var(--leading-normal); }
+.telemetry-json {
+  max-height: min(420px, 55vh); overflow: auto; margin: 0;
+  padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-xs);
+  background: var(--surface); font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--text-xs); line-height: 1.5;
+}
+.telemetry-box .confirm-actions { margin-top: var(--space-5); }
+@media (max-width: 620px) { .telemetry-cols { grid-template-columns: 1fr; } }
