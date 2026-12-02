@@ -27,8 +27,10 @@ use crate::png_paint::{decode_rgba, encode_rgba};
 /// normal pictures; 10: the copies' tints whole and the export's as `copyTint`, the props' tint masks;
 /// 11: the props' specular pictures; 12: the overlays' tints in the space their draw calls keep;
 /// 13: the glows' colour pictures; 14: no world layer the map starts with off; 15: the water's flow;
-/// 16: the world node's material swaps, the Dire pit's haze; 17: the overlays back on what they lie on).
-pub const LIGHT_FILE: &str = "world-17.glb";
+/// 16: the world node's material swaps, the Dire pit's haze; 17: the overlays back on what they lie on;
+/// 18: the trees and props of the world layers the map starts with on, map_layers.rs; 19: the
+/// entities' tints linear once).
+pub const LIGHT_FILE: &str = "world-19.glb";
 
 /// The toolchain's arguments for the world of `map_vpk` into `out` (a .glb), with its materials.
 pub fn export_args(map_vpk: &str, out: &str) -> Vec<String> {
@@ -903,10 +905,13 @@ pub fn hide_layers(json: &mut Value, layers: &BTreeMap<String, String>, hidden: 
 /// The light copy of the toolchain's GLB at `world`, its pictures read beside it, each copy of a
 /// model in the tint `vwnod` (the map's world node) gives it, and nothing of the world layers in
 /// `hidden` (the ones the map starts with off), its material swaps with the `materials` read for
-/// them (map_swaps.rs), the map's `own` pictures inside (slim_glb).
+/// them (map_swaps.rs), the trees and props of the shown layers among the map's entity `lumps`
+/// (map_layers.rs), the map's `own` pictures inside (slim_glb).
+#[allow(clippy::too_many_arguments)]
 pub fn slim(
     world: &Path,
     vwnod: Option<&[u8]>,
+    lumps: &[Vec<u8>],
     hidden: &BTreeSet<String>,
     materials: &BTreeMap<String, (Value, String)>,
     own: &[(&str, &[u8])],
@@ -919,6 +924,7 @@ pub fn slim(
         hide_layers(&mut json, &model_layers(v), hidden);
         crate::map_swaps::swap_materials(&mut json, &crate::map_swaps::material_swaps(v), materials);
     }
+    crate::map_layers::add_layers(&mut json, lumps, hidden);
     let dir = world.parent().map(Path::to_path_buf).unwrap_or_default();
     let picture = |uri: &str| -> Option<Vec<u8>> {
         let plain = crate::installer_downloads::decode_uri_component(uri)?;
@@ -949,7 +955,7 @@ mod real {
     fn the_real_world_comes_out_light() {
         let Ok(p) = std::env::var("MM_TEST_WORLD") else { return };
         let t = std::time::Instant::now();
-        let out = super::slim(std::path::Path::new(&p), None, &Default::default(), &Default::default(), &[], 256)
+        let out = super::slim(std::path::Path::new(&p), None, &[], &Default::default(), &Default::default(), &[], 256)
             .expect("slim");
         eprintln!("light copy: {:.1} MB in {:?}", out.len() as f64 / 1e6, t.elapsed());
         if let Ok(to) = std::env::var("MM_TEST_WORLD_OUT") {

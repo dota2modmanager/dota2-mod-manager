@@ -1,6 +1,7 @@
 /* The map's trees in the Optimization window, as the builds leave them: each tree as it is, the
  * lightest of its kind (treesSimple), the lightest tree of the map (trees), or a tree set of the
- * game for Radiant or Dire (Trees from the game, map_looks_service.rs), which wins on its side.
+ * game for Radiant or Dire (Trees from the game, map_looks_service.rs): the set's models in place of
+ * the side's default models, wherever on the map those stand, as the set's pak does it.
  * The toolchain's world names each tree's node after its model (dire_tree004.dire_tree004_model);
  * the trees the map merged into one draw (agg_prop_...) have no model to go by, so they become a
  * lighter tree only when every tree does. Each tree node also brings its stump and its close-up
@@ -11,8 +12,8 @@ import { mergeMeshesAsync } from './map-merge.ts';
 
 export type TreeMode = 'own' | 'kind' | 'map';
 export type Side = 'radiant' | 'dire';
-/** A set's model per side, as source paths; a side left out keeps its own. */
-export type SideModels = Partial<Record<Side, string>>;
+/** What a tree model becomes, by the model's name ("tree_pine_01"), as source paths; one left out keeps its own. */
+export type Swaps = Record<string, string>;
 
 /** A tree node's own model, by the node's name: "dire_tree004" of "dire_tree004.dire_tree004_model". */
 export function treeModelOf(name: string): string | null {
@@ -75,7 +76,7 @@ export function instanced(parts: THREE.Mesh[], places: THREE.Matrix4[], lifted: 
 
 export interface Trees {
   /** `mod`: a catalog mod's trees by the name of the game's tree each stands in for, which win */
-  show(mode: TreeMode, set: SideModels, mod?: Record<string, string>, oneSize?: boolean): void;
+  show(mode: TreeMode, set: Swaps, mod?: Record<string, string>, oneSize?: boolean): void;
 }
 
 interface Place { at: THREE.Matrix4; model: string | null; side: Side }
@@ -105,12 +106,12 @@ export async function mapTrees(scene: THREE.Scene, trees: THREE.Mesh[], kind: Ma
   // what replaces trees, by the model and the places it was built for
   const built = new Map<string, THREE.Group | null>();
   let mode: TreeMode = 'own';
-  let set: SideModels = {};
+  let set: Swaps = {};
   let mod: Record<string, string> = {};
 
   /** what the tree at a place becomes now, or null for itself */
   const targetOf = (p: { model: string | null; side: Side }): string | null =>
-    (p.model ? mod[p.model] : undefined) ?? set[p.side] ?? (mode === 'map' ? everyTo ?? null : mode === 'kind' && p.model ? kind.get(p.model) ?? null : null);
+    (p.model ? mod[p.model] ?? set[p.model] : undefined) ?? (mode === 'map' ? everyTo ?? null : mode === 'kind' && p.model ? kind.get(p.model) ?? null : null);
 
   let oneSize = false;
   // a tree's place scales its model by the map's unit and the tree's own size, 1 for six trees in

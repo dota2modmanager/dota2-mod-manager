@@ -114,19 +114,18 @@ function MapStage({ samples, groups, looks, ground, map, paint, weather, lights,
 
 /** The models the 3D map stands for the sets picked, per side. */
 function looksOf(m: DecorModalModel): MapLooks {
-  const pick = (kind: MapKind) => {
-    const out: MapLooks['trees'] = {};
-    for (const side of ['radiant', 'dire'] as const) {
-      const id = m.looks?.chosen[kind][side];
-      const model = id ? m.looks?.options[kind].find((o) => o.id === id)?.models[side] : undefined;
-      if (model) out[side] = model;
-    }
-    return out;
-  };
+  // each side's default trees become the set's models as the pak does it (tree_sets.rs tree_plan):
+  // a tree of another model, or one the map merged into one draw, stays as it is in the game too
+  const trees: MapLooks['trees'] = {};
+  for (const side of ['radiant', 'dire'] as const) {
+    const id = m.looks?.chosen.trees[side];
+    const set = id ? m.looks?.options.trees.find((o) => o.id === id) : undefined;
+    for (const [from, to] of set?.swaps?.[side] ?? []) trees[stemOf(from)] = to;
+  }
   // a catalog mod's trees stand where the game's tree of the same name stood
   const mod: Record<string, string> = {};
   if (m.modTree) for (const model of m.modTreeModels ?? []) mod[stemOf(model)] = `mod:${m.modTree}|${model}`;
-  return { trees: pick('trees'), mod, oneSize: m.oneSize };
+  return { trees, mod, oneSize: m.oneSize };
 }
 
 export function DecorModal({ m, actions }: { m: DecorModalModel; actions: DecorModalActions }) {

@@ -95,3 +95,40 @@ export function dotaCamera(camera: THREE.PerspectiveCamera, target: THREE.Vector
     },
   };
 }
+
+/** The map's world_bounds (default_ents.vents), in the game's units: x west to east, y south to
+ * north. Every terrain of the game shares the map's entities. */
+const WORLD_MIN = [-8448, -9472], WORLD_MAX = [8448, 8448];
+/** How much of the view the bounds give up at the widest zoom (dota_camera_map_bounds_shrink_at_max_zoom). */
+const SHRINK = 0.6;
+
+const corner = new THREE.Vector3(), ray = new THREE.Vector3();
+/**
+ * Where the point the camera looks at may go, as the game's camera keeps it (client.dll, code map
+ * 2026-12-02): within the map's world_bounds, and past a player's zoom the bounds drawn in on the
+ * west, the east and the north by a share of how far the view reaches that way, up to
+ * SHRINK at the widest zoom; the south keeps its edge, where the view's short side is. Scene axes:
+ * x is the game's y, z its x.
+ */
+export function cameraBounds(camera: THREE.PerspectiveCamera, target: THREE.Vector3, zoom: number, out = new THREE.Box3()): THREE.Box3 {
+  out.min.set(WORLD_MIN[1] * INCH, -Infinity, WORLD_MIN[0] * INCH);
+  out.max.set(WORLD_MAX[1] * INCH, Infinity, WORLD_MAX[0] * INCH);
+  const s = SHRINK * clamp01((zoom - 0.5) * 2);
+  if (s <= 0) return out;
+  // the view's corners on the ground under the target
+  let minZ = Infinity, maxZ = -Infinity, maxX = -Infinity;
+  camera.updateMatrixWorld();
+  for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    corner.set(u, v, 0.5).unproject(camera);
+    ray.copy(corner).sub(camera.position);
+    if (ray.y >= -1e-6) continue;
+    const k = (target.y - camera.position.y) / ray.y;
+    const x = camera.position.x + ray.x * k, z = camera.position.z + ray.z * k;
+    minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); maxX = Math.max(maxX, x);
+  }
+  if (Number.isFinite(minZ)) { out.min.z += Math.abs(target.z - minZ) * s; out.max.z -= Math.abs(maxZ - target.z) * s; }
+  if (Number.isFinite(maxX)) out.max.x -= Math.abs(maxX - target.x) * s;
+  // a zoom so wide the bounds cross keeps the middle of them
+  for (const a of ['x', 'z'] as const) if (out.min[a] > out.max[a]) out.min[a] = out.max[a] = (out.min[a] + out.max[a]) / 2;
+  return out;
+}

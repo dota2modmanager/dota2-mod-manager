@@ -168,7 +168,8 @@ export interface ArcanaApi {
 
 /** A look a side of the map can take: a tower item or a tree set (crates/mm-core/src/looks/map_looks_service.rs). */
 /** One look a side can take, and the model it puts on each side, which the window draws where the game has no picture of it. */
-export interface MapOption { id: string; name: string; sides: ('radiant' | 'dire')[]; models: Partial<Record<'radiant' | 'dire', string>> }
+/** `swaps` (tree sets): per side, which default model of the side becomes which of the set's (from, to) */
+export interface MapOption { id: string; name: string; sides: ('radiant' | 'dire')[]; models: Partial<Record<'radiant' | 'dire', string>>; swaps?: Partial<Record<'radiant' | 'dire', [string, string][]>> }
 
 /** Towers or trees. */
 export type MapKind = 'towers' | 'trees';
