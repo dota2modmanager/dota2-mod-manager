@@ -94,7 +94,9 @@ pub fn meta(version: &str, os: &str, lang: &str, note: &str, discord: Option<&st
 
 /// The service's refusals, as words the window has its own text for.
 fn refused(status: u16, body: &[u8]) -> String {
-    let code = serde_json::from_slice::<Value>(body).ok().and_then(|v| v.get("error").and_then(Value::as_str).map(String::from));
+    let code = serde_json::from_slice::<Value>(body)
+        .ok()
+        .and_then(|v| v.get("error").and_then(Value::as_str).map(String::from));
     match (status, code.as_deref()) {
         (429, Some("busy")) => "busy".into(),
         (429, _) => "enough".into(),
@@ -104,7 +106,8 @@ fn refused(status: u16, body: &[u8]) -> String {
 }
 
 fn send(o: &Owner, a: &Value) -> Result<Value, String> {
-    let lang = o.core().settings.get("uiLang").and_then(|v| v.as_str().map(String::from)).unwrap_or_else(|| "en".into());
+    let lang =
+        o.core().settings.get("uiLang").and_then(|v| v.as_str().map(String::from)).unwrap_or_else(|| "en".into());
     if o.core().remote.feature("report", &lang).0 {
         return Err("off".into());
     }
@@ -133,12 +136,12 @@ fn send(o: &Owner, a: &Value) -> Result<Value, String> {
         return Err("big".into());
     }
 
-    let header = meta(&o.opts.app_version, &crate::owner_support::platform(), &lang, &note, discord.as_deref(), shots.len());
+    let header =
+        meta(&o.opts.app_version, &crate::owner_support::platform(), &lang, &note, discord.as_deref(), shots.len());
     let net = o.core().net.clone();
     let headers = [("Content-Type", "application/zip"), ("X-Report-Meta", header.as_str())];
-    let (status, body) = net
-        .direct("POST", &format!("{}/report", api()), &headers, Some(&zip), SEND_TIMEOUT_MS)
-        .map_err(|e| {
+    let (status, body) =
+        net.direct("POST", &format!("{}/report", api()), &headers, Some(&zip), SEND_TIMEOUT_MS).map_err(|e| {
             o.diag(&format!("report: {}", e.message));
             "offline".to_string()
         })?;
@@ -166,7 +169,10 @@ fn sent(o: &Owner) -> Value {
     let n = list.len();
     let mut changed = false;
     for r in list.iter_mut().skip(n.saturating_sub(ASKED)) {
-        let (Some(id), Some(secret)) = (r.get("id").and_then(Value::as_str), r.get("secret").and_then(Value::as_str)) else { continue };
+        let (Some(id), Some(secret)) = (r.get("id").and_then(Value::as_str), r.get("secret").and_then(Value::as_str))
+        else {
+            continue;
+        };
         let url = format!("{base}/report/{id}");
         if let Ok((200, body)) = net.direct("GET", &url, &[("X-Report-Secret", secret)], None, ASK_TIMEOUT_MS) {
             if let Ok(v) = serde_json::from_slice::<Value>(&body) {
@@ -199,7 +205,13 @@ fn forget(o: &Owner, id: &str) -> Result<Value, String> {
     };
     let secret = list[at].get("secret").and_then(Value::as_str).unwrap_or("").to_string();
     let net = o.core().net.clone();
-    match net.direct("DELETE", &format!("{}/report/{id}", api()), &[("X-Report-Secret", &secret)], None, ASK_TIMEOUT_MS * 3) {
+    match net.direct(
+        "DELETE",
+        &format!("{}/report/{id}", api()),
+        &[("X-Report-Secret", &secret)],
+        None,
+        ASK_TIMEOUT_MS * 3,
+    ) {
         // gone there already counts as gone
         Ok((status, _)) if (200..300).contains(&status) || status == 404 => {}
         Ok((status, body)) => return Err(refused(status, &body)),
