@@ -144,7 +144,8 @@ pub fn placement(p: &Placed) -> M4 {
     g[15] = 1.0;
     // A: game to window; A⁻¹ back
     let a: M4 = [0.0, 0.0, INCH, 0.0, INCH, 0.0, 0.0, 0.0, 0.0, INCH, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
-    let back: M4 = [0.0, 1.0 / INCH, 0.0, 0.0, 0.0, 0.0, 1.0 / INCH, 0.0, 1.0 / INCH, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+    let back: M4 =
+        [0.0, 1.0 / INCH, 0.0, 0.0, 0.0, 0.0, 1.0 / INCH, 0.0, 1.0 / INCH, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
     mul(&mul(&a, &g), &back)
 }
 
@@ -203,7 +204,10 @@ pub fn add_layer_copies(json: &mut Value, defaults: &[Placed], layers: &[Placed]
         // a copy is not made twice: an export that took the layers in already has the entity
         let had = by_place.get(&(p.at[0].round() as i64, p.at[1].round() as i64)).is_some_and(|l| {
             l.iter().any(|&i| {
-                nodes[i].get("name").and_then(Value::as_str).is_some_and(|s| s.to_lowercase().starts_with(&format!("{}.", p.stem)))
+                nodes[i]
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| s.to_lowercase().starts_with(&format!("{}.", p.stem)))
             })
         });
         if had {
@@ -228,7 +232,12 @@ pub fn add_layer_copies(json: &mut Value, defaults: &[Placed], layers: &[Placed]
         list.extend(added);
     }
     let scene = json.get("scene").and_then(Value::as_u64).unwrap_or(0) as usize;
-    if let Some(roots) = json.get_mut("scenes").and_then(|s| s.get_mut(scene)).and_then(|s| s.get_mut("nodes")).and_then(Value::as_array_mut) {
+    if let Some(roots) = json
+        .get_mut("scenes")
+        .and_then(|s| s.get_mut(scene))
+        .and_then(|s| s.get_mut("nodes"))
+        .and_then(Value::as_array_mut)
+    {
         roots.extend((first..first + count).map(|i| json!(i)));
     }
     n
@@ -238,7 +247,8 @@ pub fn add_layer_copies(json: &mut Value, defaults: &[Placed], layers: &[Placed]
 /// `hidden`) added to the export's `json`, from the map's entity `lumps`. How many entities.
 pub fn add_layers(json: &mut Value, lumps: &[Vec<u8>], hidden: &BTreeSet<String>) -> usize {
     let all = placed(lumps);
-    let defaults: Vec<Placed> = all.iter().filter(|(k, _)| !k.starts_with("world_layer_")).flat_map(|(_, v)| v.clone()).collect();
+    let defaults: Vec<Placed> =
+        all.iter().filter(|(k, _)| !k.starts_with("world_layer_")).flat_map(|(_, v)| v.clone()).collect();
     // the entities' tints first, so the layers' copies take the mended materials
     entity_tints(json, &defaults);
     let defaults: Vec<Placed> = defaults.into_iter().filter(|p| p.copied).collect();
@@ -251,7 +261,11 @@ pub fn add_layers(json: &mut Value, lumps: &[Vec<u8>], hidden: &BTreeSet<String>
 }
 
 fn to_linear(c: f64) -> f64 {
-    if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
 }
 
 /// The export's colours of the materials an entity's model wears made the entity's tint once
@@ -274,7 +288,9 @@ pub fn entity_tints(json: &mut Value, entities: &[Placed]) -> usize {
                 continue;
             }
             let Some(mesh) = n.get("mesh").and_then(Value::as_u64) else { continue };
-            for prim in json.pointer(&format!("/meshes/{mesh}/primitives")).and_then(Value::as_array).into_iter().flatten() {
+            for prim in
+                json.pointer(&format!("/meshes/{mesh}/primitives")).and_then(Value::as_array).into_iter().flatten()
+            {
                 if let Some(m) = prim.get("material").and_then(Value::as_u64) {
                     want.insert(m as usize, once);
                 }
@@ -283,7 +299,12 @@ pub fn entity_tints(json: &mut Value, entities: &[Placed]) -> usize {
     }
     let mut n = 0;
     for (m, once) in want {
-        let Some(f) = json.pointer_mut(&format!("/materials/{m}/pbrMetallicRoughness/baseColorFactor")).and_then(Value::as_array_mut) else { continue };
+        let Some(f) = json
+            .pointer_mut(&format!("/materials/{m}/pbrMetallicRoughness/baseColorFactor"))
+            .and_then(Value::as_array_mut)
+        else {
+            continue;
+        };
         let got: Vec<f64> = f.iter().take(3).filter_map(Value::as_f64).collect();
         // only a colour that is the tint taken twice: a material's own colour stays
         let twice = once.map(to_linear);
@@ -344,9 +365,16 @@ mod tests {
             assert!((m[k] - want[k]).abs() < 1e-5, "{k}: {} {}", m[k], want[k]);
         }
         // the window's x is the game's y, its z the game's x, in metres
-        assert!((m[12] - 200.0 * INCH).abs() < 1e-6 && (m[14] - 100.0 * INCH).abs() < 1e-6 && (m[13] - 128.0 * INCH).abs() < 1e-6);
+        assert!(
+            (m[12] - 200.0 * INCH).abs() < 1e-6
+                && (m[14] - 100.0 * INCH).abs() < 1e-6
+                && (m[13] - 128.0 * INCH).abs() < 1e-6
+        );
         // a second time adds nothing: the entity is there
-        assert_eq!(add_layer_copies(&mut json, &[tree("tree_oak_01", 5, [-6080.0, -7168.0, 256.0], 150.0, 0.8)], &[layer]), 0);
+        assert_eq!(
+            add_layer_copies(&mut json, &[tree("tree_oak_01", 5, [-6080.0, -7168.0, 256.0], 150.0, 0.8)], &[layer]),
+            0
+        );
     }
 
     #[test]
@@ -404,10 +432,10 @@ mod real {
         for (k, v) in &all {
             eprintln!("{k}: {} ({})", v.len(), if hidden.contains(k) { "hidden" } else { "shown" });
         }
-        let ents: Vec<super::Placed> = all.iter().filter(|(k, _)| !k.starts_with("world_layer_")).flat_map(|(_, v)| v.clone()).collect();
+        let ents: Vec<super::Placed> =
+            all.iter().filter(|(k, _)| !k.starts_with("world_layer_")).flat_map(|(_, v)| v.clone()).collect();
         eprintln!("tints mended {}", super::entity_tints(&mut json, &ents));
         let n = super::add_layers(&mut json, &lumps, &hidden);
         eprintln!("added {n}");
     }
 }
-
