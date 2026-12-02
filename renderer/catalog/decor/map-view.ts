@@ -373,11 +373,13 @@ export async function mountMapView(host: HTMLElement, samples: Partial<Record<De
     controls.target.set(0, 0, 0);
     camera.near = reach / 40000; // close enough to read a tavern's steps
     const kind = new Map((samples.treesSimple?.swaps ?? []).map(([from, to]) => [stemOf(from), to]));
+    // every tree model of the map by its name: each but the lightest becomes the lightest (trees)
+    const pathOf = new Map([...(samples.trees?.swaps ?? []).flat(), samples.trees?.after ?? ''].filter(Boolean).map((p) => [stemOf(p), p]));
     // the rest and the trees merged side by side, in workers, the window free meanwhile
     onProgress(L`Собираю карту`);
     const [merged, t] = await Promise.all([
       mergeMeshesAsync(rest, groupOf, scene),
-      mapTrees(scene, treeMeshes, kind, samples.trees?.after, centre, treeWind ? prepare : (m) => { if (isWindy(m)) m.userData.still = true; prepare(m); }, changed),
+      mapTrees(scene, treeMeshes, kind, pathOf, samples.trees?.after, centre, treeWind ? prepare : (m) => { if (isWindy(m)) m.userData.still = true; prepare(m); }, changed),
     ]);
     if (disposed) return;
     // the game draws the props and the ground, then the overlays over what they lie on (depth tested,
@@ -407,6 +409,10 @@ export async function mountMapView(host: HTMLElement, samples: Partial<Record<De
     scene.add(particlePrograms());
     await compileInSteps(renderer, scene, camera, output.target(renderer)).catch(() => undefined);
     if (disposed) return;
+    // the compile puts back what each mesh showed when it began: a tree set or a mod's trees that
+    // came in meanwhile (a map put on opens with its trees asked for at once) hid the map's own
+    // trees, which came back under them
+    apply();
     onProgress(null);
     loaded = true;
     startEffects();

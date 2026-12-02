@@ -141,7 +141,7 @@ function describe(g: THREE.BufferGeometry, pack: Pack): Geo {
 
 /** The tint the map paints this copy of its model in, linear: its glTF node's extras, else the
  * tint the export gave the copy's material (map_scene.rs copyTint), or none. */
-function tintOf(mesh: THREE.Mesh): [number, number, number] | undefined {
+export function tintOf(mesh: THREE.Mesh): [number, number, number] | undefined {
   const own = Array.isArray(mesh.material) ? undefined : (mesh.material.userData as { copyTint?: unknown }).copyTint;
   const t = (mesh.userData.tint ?? mesh.parent?.userData.tint ?? own) as unknown;
   return Array.isArray(t) && t.length >= 3 && t.every((c) => typeof c === 'number') ? [t[0], t[1], t[2]] : undefined;
