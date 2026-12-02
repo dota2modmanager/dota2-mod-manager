@@ -34,6 +34,7 @@ pub mod owner_portraits;
 pub mod owner_presence;
 pub mod owner_presets;
 pub mod owner_preview3d;
+pub mod owner_report;
 pub mod owner_settings;
 pub mod owner_social;
 pub mod owner_start;
@@ -202,6 +203,7 @@ const GROUPS: &[Group] = &[
     (crate::owner_creator::CHANNELS, crate::owner_creator::handle),
     (crate::owner_social::CHANNELS, crate::owner_social::handle),
     (crate::owner_support::CHANNELS, crate::owner_support::handle),
+    (crate::owner::owner_report::CHANNELS, crate::owner::owner_report::handle),
     (crate::owner_uninstall::CHANNELS, crate::owner_uninstall::handle),
 ];
 

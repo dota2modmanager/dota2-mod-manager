@@ -23,7 +23,7 @@ pub const CONFIG_URL: &str = "https://raw.githubusercontent.com/dota2modmanager/
 pub const CONFIG_PUBLIC_KEY: &str = "MCowBQYDK2VwAyEA8M9IOVLfxK6V1n2fHAHlE9zzCsXFoUAJki8RdqLPBdA=";
 
 /// What the app is willing to be told to switch off; any other name is ignored.
-pub const SWITCHABLE: [&str; 3] = ["install", "cosmetics", "voice"];
+pub const SWITCHABLE: [&str; 4] = ["install", "cosmetics", "voice", "report"];
 /// The first version that reads `blocks`.
 pub const BLOCKS_SINCE: &str = "2.6.13";
 const MAX_NOTICES: usize = 20;

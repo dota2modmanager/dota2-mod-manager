@@ -317,6 +317,9 @@
     diag: {
       export: () => mm.invoke('diag:export'),
       reportError: (msg) => mm.send('diag:rendererError', msg),
+      send: (report) => mm.invoke('diag:send', report),
+      sent: () => mm.invoke('diag:sent'),
+      forget: (id) => mm.invoke('diag:forget', id),
     },
     onProgress: (cb) => {
       mm.on('progress', cb);

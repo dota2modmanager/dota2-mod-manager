@@ -1,0 +1,14 @@
+{
+  // Problem reports from the app. See worker.mjs for what it does and README.md for how it is set up.
+  "$schema": "../../site/node_modules/wrangler/config-schema.json",
+  "name": "d2mm-reports",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-09-01",
+  "routes": [{ "pattern": "report.dota2modmanager.com", "custom_domain": true }],
+  "d1_databases": [
+    { "binding": "DB", "database_name": "d2mm-reports", "database_id": "812e9d09-9448-4f3f-90a0-67c49e26bfa4" }
+  ],
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "d2mm-reports" }],
+  "observability": { "enabled": true }
+  // ADDR_SALT, ADMIN_TOKEN and DISCORD_WEBHOOK are secrets: npx wrangler secret put ADDR_SALT
+}
