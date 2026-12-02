@@ -2674,6 +2674,7 @@
     {
       "id": "backgrounds",
       "mods": [
+        {"name":"Kaneki And Rize","styleLabel":null,"group":null,"image":{"src":"/mods/kaneki-and-rize.webp","width":854,"height":480},"author":"красивое уебище","authorUrl":null,"date":1796168815},
         {
           "name": "Frieren Background",
           "styleLabel": null,
@@ -3710,6 +3711,16 @@
     {
       "id": "hero-sounds",
       "mods": [
+        {"name":"Faceless Void Dioo","styleLabel":null,"group":null,"image":{"src":"/mods/faceless-void-dioo.webp","width":854,"height":480},"author":"Липтон 7319","authorUrl":null,"date":1796168815},
+        {
+          "name": "Sniper Terraria Sounds Sfx",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/sniper-terraria-sounds-sfx.webp","width":854,"height":480},
+          "author": "668",
+          "authorUrl": "https://t.me/bounage",
+          "date": 1796168815
+        },
         {"name":"Ringmaster 42","styleLabel":null,"group":null,"image":{"src":"/mods/ringmaster-42.webp","width":854,"height":480},"author":"Липтон 7319","authorUrl":null,"date":1796125753},
         {
           "name": "Shadow Fiend Ult Bezdarniy143",
@@ -4347,6 +4358,15 @@
     {
       "id": "parts",
       "mods": [
+        {
+          "name": "Crystal Interface",
+          "styleLabel": null,
+          "group": "main-menu",
+          "image": {"src":"/mods/crystal-interface.webp","width":854,"height":480},
+          "author": "YZT",
+          "authorUrl": "https://t.me/YZTdota",
+          "date": 1796168424
+        },
         {"name":"Grey Minimap","styleLabel":null,"group":"minimap","image":{"src":"/mods/grey-minimap.webp","width":854,"height":480},"author":"YZT","authorUrl":"https://t.me/YZTdota","date":1795162294},
         {"name":"Purple Minimap","styleLabel":null,"group":"minimap","image":{"src":"/mods/purple-minimap.webp","width":854,"height":480},"author":"YZT","authorUrl":"https://t.me/YZTdota","date":1795162294},
         {
@@ -4521,15 +4541,6 @@
           "author": "XIIIpsiblade",
           "authorUrl": "https://t.me/XIIIpsibladeXIII",
           "date": 1793139107
-        },
-        {
-          "name": "Crystal Interface",
-          "styleLabel": null,
-          "group": "main-menu",
-          "image": {"src":"/mods/crystal-interface.webp","width":854,"height":480},
-          "author": "YZT",
-          "authorUrl": "https://t.me/YZTdota",
-          "date": 1793137750
         },
         {
           "name": "Material You Interface 0.1",
@@ -8040,6 +8051,15 @@
       "id": "hero-icons",
       "mods": [
         {
+          "name": "Anti Mage Serga Chapalov",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/anti-mage-serga-chapalov.webp","width":854,"height":480},
+          "author": "Kaspolter",
+          "authorUrl": null,
+          "date": 1796168815
+        },
+        {
           "name": "Arc Warden Portrait",
           "styleLabel": null,
           "group": null,
@@ -8521,7 +8541,7 @@
           "image": {"src":"/mods/monkey-king-bart.webp","width":854,"height":480},
           "author": "c0nf1",
           "authorUrl": "https://steamcommunity.com/id/c0nf1/",
-          "date": 1796125753
+          "date": 1796169623
         },
         {
           "name": "Specialists Array Model",
