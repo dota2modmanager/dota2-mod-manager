@@ -191,7 +191,7 @@ fn send_crash(o: &Owner) -> Result<Value, String> {
     let text = last["text"].as_str().unwrap_or("").to_string();
     let entries = vec![
         ("CRASH.json".to_string(), crate::js::stringify(&json!(crashes), "  ").into_bytes()),
-        ("facts.json".to_string(), crate::js::stringify(&crate::owner::owner_telemetry::ping(o), "  ").into_bytes()),
+        ("facts.json".to_string(), crate::js::stringify(&crash_facts(o), "  ").into_bytes()),
         ("log-tail.txt".to_string(), log_tail(o).into_bytes()),
     ];
     let zip = crate::safe_zip::write_zip(&entries)?;
@@ -201,6 +201,16 @@ fn send_crash(o: &Owner) -> Result<Value, String> {
     let id = post(o, &zip, &header, &first_line)?;
     crate::crash_log::mark_seen(&o.opts.user_data);
     Ok(json!({ "ok": true, "id": id }))
+}
+
+/// The statistics' facts without the install number: a crash report is not tied to the day's pings.
+fn crash_facts(o: &Owner) -> Value {
+    let mut f = crate::owner::owner_telemetry::ping(o);
+    if let Some(m) = f.as_object_mut() {
+        m.remove("id");
+        m.remove("usage");
+    }
+    f
 }
 
 /// The end of the app's log with every absolute path and the names of the user's own mods taken

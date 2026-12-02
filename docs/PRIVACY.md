@@ -58,7 +58,7 @@ you make yourself counts nothing.
 Once a day the app sends a small JSON to `report.dota2modmanager.com/ping`, a Cloudflare Worker
 this project runs. Settings → Privacy → *What is sent* shows that JSON as it would go next.
 
-- **What goes up.** A random install number the app makes once (it comes from nothing on your
+- **What goes up.** A random install number that lives a year at most (it comes from nothing on your
   computer, and Settings → Privacy makes a new one), the app's version, the system (`win32 x64`),
   the language, installer or portable, beta or not, whether you signed in with Discord (yes or no,
   never who), how many mods are on and how many of them are your own, the catalog keys of the
@@ -244,8 +244,9 @@ which is why you should look at it before sending it to anyone.
   it off (`report`), and the app then says to save the report as a file instead.
 - **After a crash.** When the app itself crashed, the next start sends a short crash report on
   its own and a notice gives its number, with a button to add words to it. The short report holds
-  `CRASH.json` (the error and the line of our code), `facts.json` (the same JSON as the day's
-  statistics, install number included: version, system, language, which catalog mods are on) and
+  `CRASH.json` (the error and the line of our code), `facts.json` (the day's statistics without
+  the install number and the function counts, so a crash is not tied to your pings: version,
+  system, language, which catalog mods are on) and
   the last 50 lines of the app's log with every full path and the names of your own mods replaced
   by `<path>` and `<own mod>`. No game path, no settings, no screenshots. It is on by
   default; *Crash reports without asking* in Settings → Privacy switches it off, and then the app

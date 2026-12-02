@@ -77,6 +77,7 @@ pub fn send_if_due(o: &Owner) {
     if !o.telemetry.official() || !on(o) || !o.telemetry.due(now) {
         return;
     }
+    o.telemetry.renew_if_old(now);
     let usage: BTreeMap<String, u64> = o.telemetry.usage();
     let body = payload(&o.telemetry.id(), &facts(o), &usage);
     let net = o.core().net.clone();

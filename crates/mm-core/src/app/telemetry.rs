@@ -23,6 +23,8 @@ use serde_json::{json, Value};
 /// Ours, beside the problem reports (tools/ops/report-worker/worker.mjs).
 pub const PING_API: &str = "https://report.dota2modmanager.com/ping";
 pub const DAY_MS: f64 = 86_400_000.0;
+/// How long one install number lives before a new one replaces it.
+pub const ID_LIFE_MS: f64 = 365.0 * DAY_MS;
 /// Counts are kept on disk every this many calls, so a crash loses little.
 const SAVE_EVERY: u32 = 25;
 /// The service drops anything past these; keeping under them here keeps a ping small.
@@ -33,6 +35,9 @@ pub const MAX_HEROES: usize = 150;
 #[derive(Serialize, Deserialize, Default, Clone)]
 struct Saved {
     id: String,
+    /// When this number was made (ms); 0 in a file from before numbers had an age.
+    #[serde(default)]
+    born: f64,
     #[serde(default)]
     last_sent: f64,
     #[serde(default)]
@@ -127,11 +132,33 @@ impl Telemetry {
     /// A new id, and the counts start again: what was sent before cannot be joined to what comes.
     pub fn new_identity(&self) -> String {
         let mut st = self.state();
-        st.0 = Saved { id: new_id(), last_sent: 0.0, usage: BTreeMap::new() };
+        st.0 = Saved { id: new_id(), born: 0.0, last_sent: 0.0, usage: BTreeMap::new() };
         let s = st.0.clone();
         drop(st);
         self.save(&s);
         s.id
+    }
+
+    /// A number lives a year at most, then a new one starts with nothing behind it (the rule
+    /// regulators set for audience counting without consent, CNIL's 13 months among them). A number
+    /// from before numbers had an age starts its year now.
+    pub fn renew_if_old(&self, now: f64) -> bool {
+        let mut st = self.state();
+        if st.0.born <= 0.0 {
+            st.0.born = now;
+            let s = st.0.clone();
+            drop(st);
+            self.save(&s);
+            return false;
+        }
+        if now - st.0.born < ID_LIFE_MS {
+            return false;
+        }
+        st.0 = Saved { id: new_id(), born: now, last_sent: st.0.last_sent, usage: BTreeMap::new() };
+        let s = st.0.clone();
+        drop(st);
+        self.save(&s);
+        true
     }
 
     pub fn due(&self, now: f64) -> bool {
@@ -248,6 +275,24 @@ pub fn payload(id: &str, f: &Facts, usage: &BTreeMap<String, u64>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_install_number_lives_a_year_then_a_new_one_starts_clean() {
+        let d = std::env::temp_dir().join(format!("mm-tel-age-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let t = Telemetry::new(&d, true);
+        let first = t.id();
+        assert!(!t.renew_if_old(1_000.0), "an old file's number starts its year now");
+        t.count("mods:list");
+        assert!(!t.renew_if_old(1_000.0 + ID_LIFE_MS - 1.0));
+        assert_eq!(t.id(), first);
+        assert!(t.renew_if_old(1_000.0 + ID_LIFE_MS));
+        assert_ne!(t.id(), first);
+        assert!(t.usage().is_empty(), "nothing carries over to the new number");
+        assert_eq!(Telemetry::new(&d, true).id(), t.id(), "and it is saved");
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     fn facts(records: Vec<Value>) -> Facts {
         Facts {
