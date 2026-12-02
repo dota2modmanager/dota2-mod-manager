@@ -28,6 +28,8 @@ pub fn defaults() -> Map<String, Value> {
         "discordPresence": true,
         "runInBackground": true,
         "countDownloads": true,
+        "telemetry": true,
+        "telemetryNoticeSeen": false,
         "autoPack": true,
         "modPreview3d": true,
         "schemaPatch": false,

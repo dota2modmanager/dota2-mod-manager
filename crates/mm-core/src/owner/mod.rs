@@ -40,6 +40,7 @@ pub mod owner_social;
 pub mod owner_start;
 pub mod owner_studios;
 pub mod owner_support;
+pub mod owner_telemetry;
 pub mod owner_tools;
 pub mod owner_uninstall;
 pub mod owner_update;
@@ -166,6 +167,9 @@ pub struct Owner {
     pub presence: OnceLock<crate::discord_presence::Presence>,
     /// auto-update, once the shell starts it over its own updater (owner_update.rs)
     pub updater: OnceLock<crate::owner_update::Driver>,
+    /// the usage statistics (app/telemetry.rs, owner/owner_telemetry.rs) and Settings' switch for them
+    pub telemetry: crate::telemetry::Telemetry,
+    pub telemetry_on: AtomicBool,
 }
 
 #[derive(Default)]
@@ -204,6 +208,7 @@ const GROUPS: &[Group] = &[
     (crate::owner_social::CHANNELS, crate::owner_social::handle),
     (crate::owner_support::CHANNELS, crate::owner_support::handle),
     (crate::owner::owner_report::CHANNELS, crate::owner::owner_report::handle),
+    (crate::owner::owner_telemetry::CHANNELS, crate::owner::owner_telemetry::handle),
     (crate::owner_uninstall::CHANNELS, crate::owner_uninstall::handle),
 ];
 
@@ -340,6 +345,8 @@ impl Owner {
             log: log.clone(),
             made_for,
         };
+        let telemetry = crate::telemetry::Telemetry::new(&ud, crate::telemetry::may_send(&opts.app_root));
+        let telemetry_on = AtomicBool::new(core.settings.get("telemetry") != Some(&Value::Bool(false)));
         let owner = Arc::new_cyclic(|me| Owner {
             opts,
             shell,
@@ -356,11 +363,14 @@ impl Owner {
             patch_watcher: OnceLock::new(),
             presence: OnceLock::new(),
             updater: OnceLock::new(),
+            telemetry,
+            telemetry_on,
         });
         let bases = owner.core().bases.clone();
         bases.attach(Arc::downgrade(&owner));
         owner.start_steps();
         owner.started.store(true, Ordering::SeqCst);
+        crate::owner::owner_telemetry::start(Arc::downgrade(&owner));
         owner
     }
 
@@ -472,7 +482,16 @@ impl Owner {
 
     /// One of the window's channels, when it is the owner's.
     pub fn invoke(&self, channel: &str, args: &[Value]) -> Option<R> {
-        GROUPS.iter().find_map(|(_, handle)| handle(self, channel, args))
+        GROUPS.iter().find_map(|(names, handle)| {
+            let answer = handle(self, channel, args)?;
+            // the name as the owner spells it, never the window's string, and never an argument
+            if let Some(name) = names.iter().find(|n| **n == channel) {
+                if self.telemetry_on.load(Ordering::SeqCst) {
+                    self.telemetry.count(name);
+                }
+            }
+            Some(answer)
+        })
     }
 
     /// Every channel the owner answers.

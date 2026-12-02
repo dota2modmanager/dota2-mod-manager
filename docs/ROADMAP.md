@@ -59,9 +59,10 @@ Windows-only path can lose its test without the floor noticing.
 
 ## Not planned
 
-**Telemetry, analytics, crash reporting or any other phone home.** The app contacts the catalog,
-the update feed and nothing else. Every address it can reach is listed in
-[PRIVACY.md](PRIVACY.md), and that list is kept short on purpose.
+**Statistics that name you, or that you cannot switch off.** The app sends a short anonymous
+summary once a day and problem reports when you send them; both are described in
+[PRIVACY.md](PRIVACY.md) with their switches. Nothing that identifies a person (Discord ID, Steam
+ID, paths, the names of your own mods) will be added, and the off switch stays.
 
 **An account to use the app.** Signing in with Discord is optional and buys exactly two things: a
 name on shared presets and, for a few people, the beta channel. Nothing about installing a mod

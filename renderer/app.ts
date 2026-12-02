@@ -35,6 +35,7 @@ import { askAdultOnce } from './core/adult.ts';
 import { toast } from './ui/toast.ts';
 import { showWhatsNew, toolchainDialog } from './ui/dialog.ts';
 import { offerSupport } from './ui/support.ts';
+import { offerTelemetryNotice } from './ui/telemetry.ts';
 import { watchMedia } from './ui/media.ts';
 import { refreshPatchState, refreshMasterSwitch, refreshSidebarStatus } from './ui/statusbar.ts';
 import { applyContentZoom, readPanels, bindPanels } from './ui/chrome.ts';
@@ -136,6 +137,9 @@ async function offerToolchain(): Promise<void> {
   // changed while they were away
   const sawNotes = await showWhatsNew();
 
+  // once, after the update that brought the usage statistics: what goes, what never does, the switch
+  const sawTelemetry = await offerTelemetryNotice();
+
   // from the third start: a star, a word about us, and why (ui/support.ts, crates/mm-core/src/app/support_prompt.rs)
-  await offerSupport({ quiet: sawNotes });
+  await offerSupport({ quiet: sawNotes || sawTelemetry });
 })();

@@ -19,6 +19,7 @@ pub mod presence_status;
 pub mod settings;
 pub mod settings_view;
 pub mod support_prompt;
+pub mod telemetry;
 pub mod tray;
 pub mod ui_lang;
 pub mod updater;

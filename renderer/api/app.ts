@@ -22,6 +22,10 @@ export interface StoredSettings {
   /** the mods folder kept whatever the game is set to, or null to follow the game (crates/mm-core/src/app/settings.rs) */
   langFolderLock?: string | null;
   uiLang: 'en' | 'ru' | 'zh-CN';
+  /** the daily usage statistics (crates/mm-core/src/app/telemetry.rs); missing means on */
+  telemetry?: boolean;
+  /** the one-time word about them after the update was answered (renderer/ui/telemetry.ts) */
+  telemetryNoticeSeen?: boolean;
   langPromptSeen: boolean;
   /** the hint about Russian voices under English text was waved away */
   russianVoiceSeen?: boolean;
@@ -241,6 +245,12 @@ export interface AppApi {
     /** the reports sent from this install, newest first */
     sent: () => Promise<SentReport[]>;
     forget: (id: string) => Promise<Reply<object>>;
+  };
+  /** the usage statistics (crates/mm-core/src/owner/owner_telemetry.rs) */
+  telemetry: {
+    /** the ping as it would go now; `official`: this build sends at all; `on`: switched on and not off remotely */
+    preview: () => Promise<{ ping: Record<string, unknown>; official: boolean; on: boolean; url: string }>;
+    newId: () => Promise<Reply<{ id: string }>>;
   };
   onProgress: (cb: (evt: ProgressEvent) => void) => void;
   update: UpdateApi;

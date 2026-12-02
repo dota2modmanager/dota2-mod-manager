@@ -321,6 +321,10 @@
       sent: () => mm.invoke('diag:sent'),
       forget: (id) => mm.invoke('diag:forget', id),
     },
+    telemetry: {
+      preview: () => mm.invoke('telemetry:preview'),
+      newId: () => mm.invoke('telemetry:newId'),
+    },
     onProgress: (cb) => {
       mm.on('progress', cb);
     },

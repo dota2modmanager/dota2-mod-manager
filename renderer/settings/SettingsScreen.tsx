@@ -26,6 +26,7 @@ import { BackgroundRow } from './BackgroundBlock.tsx';
 import { ThemesRows } from './ThemesBlock.tsx';
 import { Toggle } from './Toggle.tsx';
 import { Row, Section, SectionNav, type SectionDef } from './parts.tsx';
+import { PrivacyRows } from './PrivacyBlock.tsx';
 import type { CompilerState } from '../api/content.ts';
 
 export interface SettingsModel {
@@ -131,6 +132,7 @@ const SECTIONS = (): SectionDef[] => [
   { id: 'catalog', icon: 'grid_view', title: L`Каталог` },
   { id: 'downloads', icon: 'download', title: L`Загрузки` },
   { id: 'tools', icon: 'construction', title: L`Инструменты` },
+  { id: 'privacy', icon: 'shield', title: L`Приватность` },
   { id: 'diagnostics', icon: 'troubleshoot', title: L`Диагностика` },
   { id: 'about', icon: 'info', title: L`О программе` },
 ];
@@ -138,7 +140,7 @@ const SECTIONS = (): SectionDef[] => [
 function SettingsScreen({ m, actions }: { m: SettingsModel; actions: SettingsActions }) {
   const busy = useRef(false);
   const sections = useMemo(SECTIONS, []);
-  const [general, themes, game, catalog, downloads, tools, diagnostics, about] = sections;
+  const [general, themes, game, catalog, downloads, tools, privacy, diagnostics, about] = sections;
   const presenceLabel = L`Показывать в Discord, что ты в Mod Manager`;
   return (
     <>
@@ -209,10 +211,6 @@ function SettingsScreen({ m, actions }: { m: SettingsModel; actions: SettingsAct
             <Row label={L`Моды 18+`} hint={m.adultHint}>
               <Toggle id="adultToggle" on={m.adult} label={L`Моды 18+`} onClick={actions.adult} />
             </Row>
-            <Row label={L`Считать мои скачивания`}
-              hint={L`Когда ставишь мод из каталога, приложение сообщает счётчику каталога его название, и больше ничего. Из этого счётчика и цифры скачиваний на карточках.`}>
-              <Toggle id="countDownloadsToggle" on={m.countDownloads} label={L`Считать мои скачивания`} onClick={actions.countDownloads} />
-            </Row>
           </Section>
 
           <Section def={downloads} i={4}>
@@ -262,14 +260,18 @@ function SettingsScreen({ m, actions }: { m: SettingsModel; actions: SettingsAct
             {m.compiler && <CompilerRows c={m.compiler} actions={actions} />}
           </Section>
 
-          <Section def={diagnostics} i={6}>
+          <Section def={privacy} i={6}>
+            <PrivacyRows countDownloads={m.countDownloads} onCountDownloads={actions.countDownloads} />
+          </Section>
+
+          <Section def={diagnostics} i={7}>
             <Diagnostics repair={m.repair} actions={actions} />
           </Section>
 
           {/* Four kinds of thing, in the order somebody looks for them: what they can do for the
               project, which build this is, who made it, and the licence. The support strip is the one
               tinted thing on the page, because it is the only row here that asks something. */}
-          <Section def={about} i={7}>
+          <Section def={about} i={8}>
             <div className="about-support">
               <span className="ms">favorite</span>
               <div className="about-support-text">

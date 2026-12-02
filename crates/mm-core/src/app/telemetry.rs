@@ -1,0 +1,325 @@
+//! Anonymous usage statistics: once a day, what version runs where, how many mods, which of the
+//! app's functions were used and how often, and which heroes wear items picked in the item builder.
+//! It answers what a Discord poll cannot: how many people are on an old version, which screens
+//! nobody opens, which catalog mods are actually kept switched on.
+//!
+//! What it is not. No name, no Discord id (only whether somebody signed in), no Steam id, no
+//! hardware, no paths, no names of mods that are not in the catalog (only how many there are),
+//! no log. The install is a random id made here, from nothing, and Settings can make a new one.
+//! The exact JSON that would go is one click away in Settings ("Show what is sent").
+//!
+//! When. Only a build CI made (it carries the download counter's token) or a run pointed at a test
+//! service with MM_TELEMETRY_URL; never a run in the sandbox's write jail. Settings → Privacy
+//! switches it off, and the signed remote config can too (`telemetry`). Off, the counts are dropped
+//! and nothing waits to be sent.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+/// Ours, beside the problem reports (tools/ops/report-worker/worker.mjs).
+pub const PING_API: &str = "https://report.dota2modmanager.com/ping";
+pub const DAY_MS: f64 = 86_400_000.0;
+/// Counts are kept on disk every this many calls, so a crash loses little.
+const SAVE_EVERY: u32 = 25;
+/// The service drops anything past these; keeping under them here keeps a ping small.
+pub const MAX_USAGE: usize = 300;
+pub const MAX_CATALOG: usize = 200;
+pub const MAX_HEROES: usize = 150;
+
+#[derive(Serialize, Deserialize, Default, Clone)]
+struct Saved {
+    id: String,
+    #[serde(default)]
+    last_sent: f64,
+    #[serde(default)]
+    usage: BTreeMap<String, u64>,
+}
+
+pub struct Telemetry {
+    file: PathBuf,
+    official: bool,
+    state: Mutex<(Saved, u32)>,
+}
+
+/// A fresh install id: a random (v4) uuid as 32 hex digits, tied to nothing.
+pub fn new_id() -> String {
+    uuid::Uuid::new_v4().simple().to_string()
+}
+
+/// Which builds may send: one CI made, or one pointed at a test service; never a jailed run otherwise.
+pub fn may_send(app_root: &Path) -> bool {
+    // a test points it somewhere on purpose, the sandbox included
+    if pointed_elsewhere() {
+        return true;
+    }
+    if !crate::write_jail::roots().is_empty() {
+        return false;
+    }
+    app_root.join("build").join("stats").join("download-stats.token").is_file()
+}
+
+/// MM_TELEMETRY_URL is set: a test run, sending to the address it names.
+pub fn pointed_elsewhere() -> bool {
+    std::env::var("MM_TELEMETRY_URL").is_ok_and(|u| !u.is_empty())
+}
+
+pub fn api() -> String {
+    std::env::var("MM_TELEMETRY_URL").ok().filter(|u| !u.is_empty()).unwrap_or_else(|| PING_API.into())
+}
+
+impl Telemetry {
+    pub fn new(user_data: &Path, official: bool) -> Telemetry {
+        let file = user_data.join("telemetry.json");
+        let mut saved: Saved =
+            std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        if !valid_id(&saved.id) {
+            saved.id = new_id();
+            let _ = std::fs::write(&file, serde_json::to_string(&saved).unwrap_or_default());
+        }
+        Telemetry { file, official, state: Mutex::new((saved, 0)) }
+    }
+
+    fn state(&self) -> std::sync::MutexGuard<'_, (Saved, u32)> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn save(&self, s: &Saved) {
+        let _ = std::fs::write(&self.file, serde_json::to_string(s).unwrap_or_default());
+    }
+
+    pub fn official(&self) -> bool {
+        self.official
+    }
+
+    pub fn id(&self) -> String {
+        self.state().0.id.clone()
+    }
+
+    /// One call of a window channel. Only the channel's name is kept, never its arguments.
+    pub fn count(&self, channel: &'static str) {
+        let mut st = self.state();
+        if !st.0.usage.contains_key(channel) && st.0.usage.len() >= MAX_USAGE {
+            return;
+        }
+        *st.0.usage.entry(channel.to_string()).or_insert(0) += 1;
+        st.1 += 1;
+        if st.1 >= SAVE_EVERY {
+            st.1 = 0;
+            let s = st.0.clone();
+            drop(st);
+            self.save(&s);
+        }
+    }
+
+    /// Off: what was counted goes, so switching back on does not send the time it was off.
+    pub fn forget_counts(&self) {
+        let mut st = self.state();
+        st.0.usage.clear();
+        let s = st.0.clone();
+        drop(st);
+        self.save(&s);
+    }
+
+    /// A new id, and the counts start again: what was sent before cannot be joined to what comes.
+    pub fn new_identity(&self) -> String {
+        let mut st = self.state();
+        st.0 = Saved { id: new_id(), last_sent: 0.0, usage: BTreeMap::new() };
+        let s = st.0.clone();
+        drop(st);
+        self.save(&s);
+        s.id
+    }
+
+    pub fn due(&self, now: f64) -> bool {
+        now - self.state().0.last_sent >= DAY_MS
+    }
+
+    pub fn usage(&self) -> BTreeMap<String, u64> {
+        self.state().0.usage.clone()
+    }
+
+    /// The ping went: its counts are subtracted (calls made while it was in flight stay).
+    pub fn sent(&self, now: f64, usage: &BTreeMap<String, u64>) {
+        let mut st = self.state();
+        st.0.last_sent = now;
+        for (k, n) in usage {
+            if let Some(v) = st.0.usage.get_mut(k) {
+                *v = v.saturating_sub(*n);
+            }
+        }
+        st.0.usage.retain(|_, v| *v > 0);
+        let s = st.0.clone();
+        drop(st);
+        self.save(&s);
+    }
+}
+
+pub fn valid_id(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+/// What the app knows about itself, gathered by the owner (owner/owner_telemetry.rs).
+pub struct Facts {
+    pub version: String,
+    pub os: String,
+    pub lang: String,
+    pub portable: bool,
+    pub beta: bool,
+    pub discord: bool,
+    pub records: Vec<Value>,
+    pub mods_data: Option<Value>,
+}
+
+/// The hero ids an item builder pick is for: its slot is `item:<hero>+<hero>:<slot>`.
+pub fn heroes_of_slot(slot: &str) -> Vec<String> {
+    let mut parts = slot.splitn(3, ':');
+    match (parts.next(), parts.next()) {
+        (Some("item"), Some(heroes)) => heroes
+            .split('+')
+            .map(|h| h.trim_start_matches("npc_dota_hero_").to_string())
+            .filter(|h| !h.is_empty() && h.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'))
+            .collect(),
+        _ => vec![],
+    }
+}
+
+/// The ping: the facts reduced to counts and public catalog keys.
+pub fn payload(id: &str, f: &Facts, usage: &BTreeMap<String, u64>) -> Value {
+    let enabled: Vec<&Value> = f.records.iter().filter(|r| r.get("enabled") != Some(&Value::Bool(false))).collect();
+    let mut catalog: Vec<String> = Vec::new();
+    let mut own = 0usize;
+    let mut heroes: BTreeMap<String, u64> = BTreeMap::new();
+    for r in &enabled {
+        let cat = r.get("categoryId").and_then(Value::as_str).unwrap_or("");
+        if cat == "cosmetic" {
+            let slot = r.get("slot").and_then(Value::as_str).unwrap_or("");
+            for h in heroes_of_slot(slot) {
+                if heroes.contains_key(&h) || heroes.len() < MAX_HEROES {
+                    *heroes.entry(h).or_insert(0) += 1;
+                }
+            }
+            continue;
+        }
+        let name = r.get("name").and_then(Value::as_str).unwrap_or("");
+        let keys = crate::download_stats::stat_keys_for(f.mods_data.as_ref(), cat, name, r.get("styleLabel"));
+        match keys.into_iter().next() {
+            Some(k) if catalog.len() < MAX_CATALOG => catalog.push(k),
+            Some(_) => {}
+            None => own += 1,
+        }
+    }
+    catalog.sort();
+    catalog.dedup();
+    let usage: BTreeMap<&String, &u64> = usage.iter().take(MAX_USAGE).collect();
+    json!({
+        "id": id,
+        "version": f.version,
+        "os": f.os,
+        "lang": f.lang,
+        "build": if f.portable { "portable" } else { "installer" },
+        "beta": f.beta,
+        "discord": f.discord,
+        "mods": enabled.len(),
+        "own": own,
+        "catalog": catalog,
+        "heroes": heroes,
+        "usage": usage,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn facts(records: Vec<Value>) -> Facts {
+        Facts {
+            version: "4.9.0".into(),
+            os: "win32 x64".into(),
+            lang: "ru".into(),
+            portable: false,
+            beta: false,
+            discord: true,
+            records,
+            mods_data: Some(json!({ "heroes": [{ "name": "Spectre Arcana" }] })),
+        }
+    }
+
+    #[test]
+    fn a_ping_names_catalog_mods_by_their_public_key_and_counts_the_users_own() {
+        let recs = vec![
+            json!({ "categoryId": "heroes", "name": "Spectre Arcana" }),
+            json!({ "categoryId": "heroes", "name": "my secret mod C:\\Users\\Misha" }),
+            json!({ "categoryId": "heroes", "name": "switched off", "enabled": false }),
+            json!({ "categoryId": "cosmetic", "name": "x", "slot": "item:npc_dota_hero_axe:head" }),
+            json!({ "categoryId": "cosmetic", "name": "y", "slot": "item:axe+lina:weapon" }),
+        ];
+        let p = payload(&new_id(), &facts(recs), &BTreeMap::from([("mods:list".to_string(), 3)]));
+        assert_eq!(p["catalog"], json!(["heroes/Spectre Arcana"]));
+        assert_eq!(p["own"], 1);
+        assert_eq!(p["mods"], 4);
+        assert_eq!(p["heroes"], json!({ "axe": 2, "lina": 1 }));
+        assert_eq!(p["usage"], json!({ "mods:list": 3 }));
+        assert_eq!(p["discord"], true);
+        // nothing the user named and nothing of their machine
+        let text = p.to_string();
+        assert!(!text.contains("secret") && !text.contains("Misha"));
+    }
+
+    #[test]
+    fn the_ping_has_exactly_these_fields() {
+        let p = payload("0123456789abcdef0123456789abcdef", &facts(vec![]), &BTreeMap::new());
+        let mut keys: Vec<_> = p.as_object().unwrap().keys().cloned().collect();
+        keys.sort();
+        assert_eq!(
+            keys,
+            ["beta", "build", "catalog", "discord", "heroes", "id", "lang", "mods", "os", "own", "usage", "version"]
+        );
+    }
+
+    #[test]
+    fn a_slot_gives_its_heroes_and_anything_else_gives_none() {
+        assert_eq!(heroes_of_slot("item:npc_dota_hero_axe+npc_dota_hero_lina:head"), ["axe", "lina"]);
+        assert!(heroes_of_slot("weapon").is_empty());
+        assert!(heroes_of_slot("item:Bad Name:head").is_empty());
+    }
+
+    #[test]
+    fn ids_are_random_hex_and_a_new_identity_drops_the_counts() {
+        let dir = std::env::temp_dir().join(format!("mm-telemetry-{}", new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let t = Telemetry::new(&dir, true);
+        let first = t.id();
+        assert!(valid_id(&first));
+        assert_ne!(first, new_id());
+        t.count("mods:list");
+        t.count("mods:list");
+        assert_eq!(t.usage()["mods:list"], 2);
+        // it outlives a restart
+        t.sent(0.0, &BTreeMap::new());
+        assert_eq!(Telemetry::new(&dir, true).id(), first);
+        let second = t.new_identity();
+        assert_ne!(first, second);
+        assert!(t.usage().is_empty());
+        assert!(t.due(DAY_MS));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_sent_ping_takes_away_only_what_it_carried() {
+        let dir = std::env::temp_dir().join(format!("mm-telemetry-{}", new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let t = Telemetry::new(&dir, true);
+        t.count("a:b");
+        let carried = t.usage();
+        t.count("a:b");
+        t.count("c:d");
+        t.sent(1000.0, &carried);
+        assert_eq!(t.usage(), BTreeMap::from([("a:b".to_string(), 1), ("c:d".to_string(), 1)]));
+        assert!(!t.due(1000.0 + DAY_MS - 1.0));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
