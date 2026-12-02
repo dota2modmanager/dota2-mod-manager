@@ -187,6 +187,20 @@ pub fn heroes_of_slot(slot: &str) -> Vec<String> {
     }
 }
 
+/// The names of the user's own mods (no catalog key): what a crash report's log must not carry.
+pub fn own_names(f: &Facts) -> Vec<String> {
+    f.records
+        .iter()
+        .filter(|r| r.get("categoryId").and_then(Value::as_str) != Some("cosmetic"))
+        .filter_map(|r| {
+            let name = r.get("name").and_then(Value::as_str)?;
+            let cat = r.get("categoryId").and_then(Value::as_str).unwrap_or("");
+            let keys = crate::download_stats::stat_keys_for(f.mods_data.as_ref(), cat, name, r.get("styleLabel"));
+            (keys.is_empty() && name.trim().chars().count() >= 3).then(|| name.to_string())
+        })
+        .collect()
+}
+
 /// The ping: the facts reduced to counts and public catalog keys.
 pub fn payload(id: &str, f: &Facts, usage: &BTreeMap<String, u64>) -> Value {
     let enabled: Vec<&Value> = f.records.iter().filter(|r| r.get("enabled") != Some(&Value::Bool(false))).collect();

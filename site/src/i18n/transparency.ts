@@ -21,7 +21,7 @@ export const transparency = {
     valuesHeading: 'What is fixed',
     values: [
       ['Free, with nothing held back', 'There is no paid version, no feature behind a login, and no plan for either. The program is GPL-3.0 and the whole of it is on GitHub.'],
-      ['Nothing about you is collected', 'No analytics and no account needed to install a mod. The one thing the app reports is a download count per catalog mod, with no identifier, and it can be switched off. Every address the app can contact is listed, and the list is short.'],
+      ['Nothing that names you is sent', 'No account needed to install a mod. The app sends anonymous usage statistics once a day and a short report when it crashes, and counts catalog downloads by mod; each switches off in Settings → Privacy, and the exact JSON is one click away there. Every address the app can contact is listed, and the list is short.'],
       ['No advertising, and nothing sold', 'Not on the site, not in the app, not in the installer. The catalog belongs to its own authors and is not ours to sell.'],
     ],
 
@@ -68,7 +68,7 @@ export const transparency = {
     valuesHeading: 'Что не поменяется',
     values: [
       ['Бесплатно, без придержанного', 'Нет платной версии, нет функции за входом и нет планов ни на то, ни на другое. Программа под GPL-3.0, целиком на GitHub.'],
-      ['Ничего о тебе не собирается', 'Ни аналитики, ни аккаунта ради установки мода. Единственное, о чём приложение сообщает, это счёт скачиваний по моду из каталога, без идентификатора, и его можно выключить. Все адреса, куда приложение вообще может пойти, перечислены, и список короткий.'],
+      ['Ничего, что тебя называет, не уходит', 'Аккаунт ради установки мода не нужен. Приложение раз в день отправляет анонимную статистику, а при падении короткий отчёт, и считает скачивания модов из каталога; каждое выключается в Настройки → Приватность, и там же одним нажатием виден точный JSON. Все адреса, куда приложение вообще может пойти, перечислены, и список короткий.'],
       ['Ни рекламы, ни продаж', 'Ни на сайте, ни в приложении, ни в установщике. Каталог принадлежит своим авторам, и продавать его мы не вправе.'],
     ],
 

@@ -28,7 +28,12 @@ pub fn handle(o: &Owner, channel: &str, _args: &[Value]) -> Option<R> {
                 let p = ping(o);
                 json!({ "ping": p, "official": o.telemetry.official(), "on": on(o), "url": crate::telemetry::api() })
             }
-            "telemetry:newId" => json!({ "ok": true, "id": o.telemetry.new_identity() }),
+            "telemetry:newId" => {
+                let old = o.telemetry.id();
+                let id = o.telemetry.new_identity();
+                forget_remote(o, old);
+                json!({ "ok": true, "id": id })
+            }
             _ => Value::Null,
         })
     })
@@ -44,7 +49,7 @@ pub fn on(o: &Owner) -> bool {
     !c.remote.feature("telemetry", &lang).0
 }
 
-fn facts(o: &Owner) -> Facts {
+pub fn facts(o: &Owner) -> Facts {
     let (settings, records, mods_file) = {
         let c = o.core();
         (c.settings.all(), c.library.list().to_vec(), c.catalog.cache_path("mods.json"))
@@ -114,10 +119,30 @@ pub fn start(owner: Weak<Owner>) {
     });
 }
 
-/// Settings' switch changed: off drops what was counted.
+/// Settings' switch changed: off drops what was counted here and asks the service to delete this
+/// install's raw pings.
 pub fn switched(o: &Owner, on: bool) {
     o.telemetry_on.store(on, Ordering::SeqCst);
     if !on {
         o.telemetry.forget_counts();
+        forget_remote(o, o.telemetry.id());
     }
+}
+
+/// The service deletes the raw pings of an install number (`DELETE /ping/<id>`), in the background:
+/// the window does not wait on the network for a switch. A build that never sends has none to delete.
+fn forget_remote(o: &Owner, id: String) {
+    if !o.telemetry.official() || !crate::telemetry::valid_id(&id) {
+        return;
+    }
+    let net = o.core().net.clone();
+    let url = format!("{}/{id}", crate::telemetry::api());
+    let log = o.log.clone();
+    std::thread::spawn(move || {
+        let line = match net.direct("DELETE", &url, &[], None, TIMEOUT_MS) {
+            Ok((status, _)) => format!("stats: asked to forget this install's pings: HTTP {status}"),
+            Err(e) => format!("stats: could not ask to forget this install's pings: {}", e.message),
+        };
+        log.push(&line);
+    });
 }

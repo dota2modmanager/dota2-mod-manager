@@ -70,13 +70,20 @@ this project runs. Settings → Privacy → *What is sent* shows that JSON as it
   none of that.
 - **Which builds send.** Only builds the release workflow makes. A build you compile yourself sends
   nothing, and neither does any run in the test sandbox.
-- **Switching it off.** Settings → Privacy → *Anonymous statistics*. Off, nothing goes up and the
-  counts kept since the last day are dropped. The update that brings it says so once, with the same
-  switch on it. The signed remote config can switch it off for everybody (`telemetry`).
+- **Switching it off.** Settings → Privacy → *Anonymous statistics*. Off, nothing goes up, the
+  counts kept since the last day are dropped, and the app asks the Worker to delete every raw row
+  of this install number (`DELETE /ping/<number>`; only your computer knows the number). *Change*
+  next to the install number does the same for the old number. The update that brings the
+  statistics says so once and names the switch. The signed remote config can switch it off for
+  everybody (`telemetry`).
 - **What is kept.** One row per install per day, for 90 days. Each night the Worker folds the day
   into totals (users per version, system, language and country; calls per function; installs per
   catalog mod and hero), and those totals are kept. The country is the one Cloudflare places the
   request in. The totals are public at `report.dota2modmanager.com/stats`.
+- **What the server logs.** Nothing per request: Cloudflare's invocation logs are switched off for
+  this Worker (`tools/ops/report-worker/wrangler.jsonc`), so only the Worker's own errors are kept,
+  for at most seven days. The address is seen by Cloudflare, as by any server, and kept only as the
+  keyed hash described above.
 
 The code: `crates/mm-core/src/app/telemetry.rs`, `crates/mm-core/src/owner/owner_telemetry.rs` and
 `tools/ops/report-worker/worker.mjs`.
@@ -238,8 +245,9 @@ which is why you should look at it before sending it to anyone.
 - **After a crash.** When the app itself crashed, the next start sends a short crash report on
   its own and a notice gives its number, with a button to add words to it. The short report holds
   `CRASH.json` (the error and the line of our code), `facts.json` (the same JSON as the day's
-  statistics: version, system, language, which catalog mods are on) and the last 50 lines of the
-  app's log with your home folder taken out. No game path, no settings, no screenshots. It is on by
+  statistics, install number included: version, system, language, which catalog mods are on) and
+  the last 50 lines of the app's log with every full path and the names of your own mods replaced
+  by `<path>` and `<own mod>`. No game path, no settings, no screenshots. It is on by
   default; *Crash reports without asking* in Settings → Privacy switches it off, and then the app
   asks after a crash and its button sends the full report instead. The statistics count crashes as
   a number (`crash:app`), with no text.

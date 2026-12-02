@@ -203,12 +203,15 @@ fn send_crash(o: &Owner) -> Result<Value, String> {
     Ok(json!({ "ok": true, "id": id }))
 }
 
-/// The end of the app's log, home folder taken out.
+/// The end of the app's log with every absolute path and the names of the user's own mods taken
+/// out: the notice promises neither ever leaves, and a log line can hold both.
 fn log_tail(o: &Owner) -> String {
     let log = std::fs::read_to_string(o.opts.user_data.join("logs").join("app.log")).unwrap_or_default();
     let lines: Vec<&str> = log.lines().collect();
     let from = lines.len().saturating_sub(CRASH_LOG_LINES);
-    crate::crash_log::scrub(&lines[from..].join("\n"), None)
+    let own = crate::telemetry::own_names(&crate::owner::owner_telemetry::facts(o));
+    let text = crate::crash_log::scrub(&lines[from..].join("\n"), None);
+    crate::crash_log::scrub_names(&crate::crash_log::scrub_paths(&text), &own)
 }
 
 /// The same crash from two machines gets the same signature: the line of our code it came from,

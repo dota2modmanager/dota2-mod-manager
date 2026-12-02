@@ -255,6 +255,15 @@ export function readPing(raw) {
 
 const parse = (t, empty) => { try { return JSON.parse(t) ?? empty; } catch { return empty; } };
 
+/** An install's raw pings, gone: the app asks when its statistics are switched off or its number is
+ * changed. The number is the only key, and only the install knows it. The daily totals already made
+ * from them name no install and stay. */
+export async function forgetPing(env, id) {
+  if (!/^[0-9a-f]{32}$/.test(String(id || ''))) return json(400, { error: 'id' });
+  const r = await env.DB.prepare('DELETE FROM pings WHERE id = ?').bind(id).run();
+  return json(200, { ok: true, removed: r.meta?.changes ?? 0 });
+}
+
 export async function ping(env, req, now) {
   const text = await req.text();
   if (text.length > MAX_PING) return json(413, { error: 'big' });
@@ -355,6 +364,7 @@ export default {
     try {
       if (req.method === 'POST' && url.pathname === '/report') return await submit(env, req, now, ctx);
       if (req.method === 'POST' && url.pathname === '/ping') return await ping(env, req, now);
+      if (req.method === 'DELETE' && a === 'ping' && b && !c) return await forgetPing(env, b);
       if (req.method === 'GET' && url.pathname === '/stats') {
         const body = await stats(env, now);
         return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' } });
