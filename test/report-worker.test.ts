@@ -165,6 +165,20 @@ test('two pings from one install on one day are one row, its calls added up', as
   assert.equal((await sendPing(e, { junk: true })).status, 400);
 });
 
+test('an install that switches off takes its raw pings back by its number, and only its own', async () => {
+  const e = env();
+  const mine = pingOf();
+  await sendPing(e, mine);
+  await sendPing(e, pingOf({ id: 'b'.repeat(32) }));
+  const forget = (id: string) => worker.fetch(new Request(`https://report.test/ping/${id}`, { method: 'DELETE' }), e, {});
+  const r = await forget(String((mine as { id: string }).id));
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).removed, 1);
+  const left = e.DB.raw.prepare('SELECT id FROM pings').all() as { id: string }[];
+  assert.deepEqual(left.map((x) => x.id), ['b'.repeat(32)]);
+  assert.equal((await forget('not-an-id')).status, 400);
+});
+
 test('the nightly job folds a day into counts, drops old pings, and /stats reads the counts', async () => {
   const e = env();
   const day = Date.UTC(2026, 11, 1, 12);

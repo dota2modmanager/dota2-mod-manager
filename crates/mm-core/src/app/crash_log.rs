@@ -73,6 +73,58 @@ pub fn scrub(text: &str, home: Option<&str>) -> String {
     out
 }
 
+/// Every absolute path in the text written as `<path>`: a drive letter (`D:\\Games\\...`), a UNC
+/// share, or a Unix home or mount. A path runs to the end of the line, a quote, or a `: ` / `, ` /
+/// `; ` after it, so a folder with spaces in its name goes whole.
+pub fn scrub_paths(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    let starts_path = |i: usize| -> bool {
+        let before_ok = i == 0 || !chars[i - 1].is_alphanumeric();
+        let drive = i + 2 < chars.len()
+            && chars[i].is_ascii_alphabetic()
+            && chars[i + 1] == ':'
+            && (chars[i + 2] == '\\' || chars[i + 2] == '/');
+        let unc = i + 1 < chars.len() && chars[i] == '\\' && chars[i + 1] == '\\';
+        let rest: String = chars[i..chars.len().min(i + 8)].iter().collect();
+        let unix = ["/home/", "/Users/", "/mnt/", "/media/", "/run/"].iter().any(|p| rest.starts_with(p));
+        before_ok && (drive || unc || unix)
+    };
+    while i < chars.len() {
+        if starts_path(i) {
+            let mut j = i;
+            while j < chars.len() {
+                let c = chars[j];
+                if c == '\n' || c == '"' || c == '\'' || c == '«' || c == '»' || c == '`' {
+                    break;
+                }
+                if (c == ':' || c == ',' || c == ';') && chars.get(j + 1) == Some(&' ') {
+                    break;
+                }
+                j += 1;
+            }
+            out.push_str("<path>");
+            i = j;
+        } else {
+            out.push(chars[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// The user's own mod names written as `<own mod>`, longest first so one inside another goes whole.
+pub fn scrub_names(text: &str, names: &[String]) -> String {
+    let mut names: Vec<&String> = names.iter().collect();
+    names.sort_by_key(|n| std::cmp::Reverse(n.len()));
+    let mut out = text.to_string();
+    for n in names {
+        out = out.replace(n.as_str(), "<own mod>");
+    }
+    out
+}
+
 fn path(dir: &Path) -> PathBuf {
     dir.join(FILE)
 }
@@ -182,6 +234,23 @@ mod tests {
         let out = scrub(&text, Some(home));
         assert!(!out.to_lowercase().contains(&home.to_lowercase()), "{out}");
         assert_eq!(scrub("no paths here", Some(home)), "no paths here");
+    }
+
+    #[test]
+    fn paths_anywhere_and_own_mod_names_leave_the_text() {
+        let t = "cannot open D:\\Steam Library\\dota 2 beta\\game\\pak01_dir.vpk: denied\n\
+                 copied \"E:/mods/My Pudge.vpk\", then \\\\nas\\share\\x; done\n\
+                 linux /home/misha/.local/share/x.vpk\n\
+                 kept: https://dota2modmanager.com/a/b and crates/mm-core/src/x.rs:3\n\
+                 installed My Pudge and My Pudge Arcana";
+        let out = scrub_names(&scrub_paths(t), &["My Pudge".into(), "My Pudge Arcana".into()]);
+        for gone in ["Steam Library", "pak01_dir", "E:/mods", "nas", "misha", "My Pudge"] {
+            assert!(!out.contains(gone), "{gone} stayed in:\n{out}");
+        }
+        assert!(out.contains("<path>: denied"), "{out}");
+        assert!(out.contains("https://dota2modmanager.com/a/b"), "a link is not a path");
+        assert!(out.contains("crates/mm-core/src/x.rs:3"), "our source line stays");
+        assert!(out.contains("installed <own mod> and <own mod>"), "{out}");
     }
 
     #[test]

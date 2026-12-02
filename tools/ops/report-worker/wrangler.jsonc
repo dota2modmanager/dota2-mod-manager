@@ -10,6 +10,7 @@
   ],
   "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "d2mm-reports" }],
   "triggers": { "crons": ["17 0 * * *"] },
-  "observability": { "enabled": true }
+  // only the worker's own errors are logged: invocation logs would keep every request's address for days
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
   // ADDR_SALT, ADMIN_TOKEN and DISCORD_WEBHOOK are secrets: npx wrangler secret put ADDR_SALT
 }
