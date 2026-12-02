@@ -328,6 +328,7 @@
     crash: {
       unseen: () => mm.invoke('crash:unseen'),
       seen: () => mm.invoke('crash:seen'),
+      send: () => mm.invoke('crash:send'),
     },
     onProgress: (cb) => {
       mm.on('progress', cb);

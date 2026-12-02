@@ -3,12 +3,13 @@
  * button. A line about what the user was doing is welcome and not required: the crash text and the
  * log usually say more than "it closed".
  *
- * "Send these without asking" is the consent the poll asked for: once ticked, the next crash goes on
- * its own at the next start, with a toast that names its number. It is switched back off in
- * Settings → Privacy. */
+ * By default the crash is not asked about: the short crash report (crash:send, the error, the
+ * statistics' facts and the end of the log) goes on its own at the next start, and a toast names its
+ * number with a button to add words to it. "Crash reports without asking" in Settings → Privacy
+ * switches that off, and then this window asks, and its button sends the full support report. */
 import { esc } from './escape.ts';
 import { toast } from './toast.ts';
-import { sendError } from './report.ts';
+import { reportDialog, sendError } from './report.ts';
 import { overlayWith } from './telemetry.ts';
 import { state } from '../core/store.ts';
 
@@ -38,9 +39,15 @@ export async function offerCrashReport(): Promise<boolean> {
   try { crashes = await window.api.crash.unseen(); } catch { return false; }
   if (!crashes?.length) return false;
 
-  if (state.settings?.crashAutoSend) {
-    const id = await send('', crashes);
-    if (id) toast(L`Приложение упало в прошлый раз, отчёт #${id} отправлен сам`, 'ok', 7000);
+  if (state.settings?.crashAutoSend !== false) {
+    // not awaited: a slow network must not hold the start
+    void window.api.crash.send().then((r) => {
+      if (!r?.id) return;
+      toast(L`Приложение упало в прошлый раз, отчёт #${r.id} отправлен сам`, 'ok', 12000, {
+        label: L`Рассказать подробнее`,
+        run: () => { void reportDialog({ note: L`К отчёту о падении #${r.id}:` + ' ' }); },
+      });
+    }, () => {});
     return false;
   }
 

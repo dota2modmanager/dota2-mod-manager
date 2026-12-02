@@ -636,6 +636,16 @@ const EN = {
   "Если приложение упадёт, при следующем запуске отчёт уйдёт сам: текст ошибки, журнал приложения и список модов. Выключено, пока не включишь.": "If the app crashes, the next start sends the report on its own: the error, the app's log and your mod list. Off until you switch it on.",
   "Сообщить": "Report",
   "Dota закрылась через {0} с после запуска.": "Dota closed {0} s after launch.",
-  "Новые моды: {0}.": "New mods: {0}."
+  "Новые моды: {0}.": "New mods: {0}.",
+  "Статистика и отчёты о падениях": "Statistics and crash reports",
+  "Уходит само": "Sent automatically",
+  "если приложение упало: текст ошибки и конец журнала": "if the app crashed: the error and the end of the log",
+  "скриншоты и полный отчёт: только по кнопке «Сообщить о проблеме»": "screenshots and the full report: only when you press Report a problem",
+  "Всё это выключается в Настройки → Приватность.": "You can switch all of this off in Settings → Privacy.",
+  "Что именно уходит": "What exactly is sent",
+  "Продолжить": "Continue",
+  "Рассказать подробнее": "Add details",
+  "К отчёту о падении #{0}:": "About crash report #{0}:",
+  "Если приложение упадёт, при следующем запуске уйдёт короткий отчёт: текст ошибки, версия, система, моды из каталога и конец журнала без путей к твоей папке. Выключишь - будем спрашивать.": "If the app crashes, the next start sends a short report: the error, version, system, catalog mods and the end of the log without your home folder. Switch it off and we will ask instead."
 };
 window.EN_MORE = EN;
