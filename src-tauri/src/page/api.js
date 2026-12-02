@@ -325,6 +325,10 @@
       preview: () => mm.invoke('telemetry:preview'),
       newId: () => mm.invoke('telemetry:newId'),
     },
+    crash: {
+      unseen: () => mm.invoke('crash:unseen'),
+      seen: () => mm.invoke('crash:seen'),
+    },
     onProgress: (cb) => {
       mm.on('progress', cb);
     },

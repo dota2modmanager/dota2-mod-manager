@@ -89,7 +89,8 @@ function sentList(host: HTMLElement, list: SentReport[]): void {
   });
 }
 
-export function reportDialog(): Promise<void> {
+/** `note` starts the description, for a window that already knows what went wrong. */
+export function reportDialog(opts: { note?: string } = {}): Promise<void> {
   return new Promise((resolve) => {
     const account = state.settings?.account;
     const shots: string[] = [];
@@ -216,6 +217,7 @@ export function reportDialog(): Promise<void> {
     document.addEventListener('keydown', onKey);
     document.addEventListener('paste', onPaste, true);
     drawShots();
+    if (opts.note) { note.value = opts.note; ready(); }
     note.focus();
     // the list asks the service what became of the newest reports: drawn when it answers
     window.api.diag.sent().then((list) => { if (overlay.isConnected) sentList(part(overlay, '.report-sent-host'), list || []); });

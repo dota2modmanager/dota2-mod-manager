@@ -15,8 +15,9 @@ each line; if any of this stops being true, that file changed and this page is w
   ours keep only a keyed hash of it, to limit how much one address can send.
 - **No paths and no names of your own mods.** The statistics count the mods you made or imported
   yourself; they never name them. Catalog mods are named by their public catalog key.
-- **No crash reports on their own.** Errors stay in the log on your disk until you press *Send* in
-  *Report a problem* or save the report as a file (see below).
+- **No crash reports on their own, unless you ask for that.** Errors stay in the log on your disk
+  until you press *Send* in *Report a problem* or save the report as a file (see below). The one
+  exception is a box you tick yourself: *Crash reports without asking* (see below).
 - **No advertising, no third-party trackers, no cookies.** There is no tracking script in the
   app, and there is none on [dota2modmanager.com](https://dota2modmanager.com) either.
 - **No account.** You do not sign in to use any feature. The one optional sign-in is described
@@ -185,6 +186,7 @@ Nothing leaves that folder unless you send it.
 | `cloud-session` | The catalog service's session token, only while you are signed in to it (see *Likes and follows*) |
 | `telemetry.json` | The random install number, and the function counts since the last daily send |
 | `reports-sent.json` | The numbers of the problem reports you sent, with the secret that lets you delete each one |
+| `crashes.json` | The app's last ten crashes: the error and where in its code, with your home folder taken out |
 | `community-presets.json` | The last list of community presets |
 | `downloads/` | The mod archives you downloaded, kept so a reinstall needs no network |
 | `logs/` | What the app did, on your disk only |
@@ -231,6 +233,11 @@ which is why you should look at it before sending it to anyone.
   the zip goes, and the row keeps no words of yours.
 - **Switching it off.** It never runs unless you press it. The signed remote config can also turn
   it off (`report`), and the app then says to save the report as a file instead.
+- **After a crash.** When the app itself crashed, the next start says so, shows the error, and
+  offers to send the same report with it. Nothing goes until you press *Send report*. If you tick
+  *Send these reports without asking* there, or switch on *Crash reports without asking* in
+  Settings → Privacy, the next crash is sent at the next start on its own and a notice gives its
+  number. The statistics count crashes as a number (`crash:app`), with no text.
 
 The service's code is `tools/ops/report-worker/worker.mjs`.
 

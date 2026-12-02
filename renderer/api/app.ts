@@ -26,6 +26,7 @@ export interface StoredSettings {
   telemetry?: boolean;
   /** the one-time word about them after the update was answered (renderer/ui/telemetry.ts) */
   telemetryNoticeSeen?: boolean;
+  crashAutoSend?: boolean;
   langPromptSeen: boolean;
   /** the hint about Russian voices under English text was waved away */
   russianVoiceSeen?: boolean;
@@ -251,6 +252,11 @@ export interface AppApi {
     /** the ping as it would go now; `official`: this build sends at all; `on`: switched on and not off remotely */
     preview: () => Promise<{ ping: Record<string, unknown>; official: boolean; on: boolean; url: string }>;
     newId: () => Promise<Reply<{ id: string }>>;
+  };
+  /** the app's own crashes since the window last asked (crates/mm-core/src/app/crash_log.rs) */
+  crash: {
+    unseen: () => Promise<{ at: string; version: string; thread: string; text: string }[]>;
+    seen: () => Promise<null>;
   };
   onProgress: (cb: (evt: ProgressEvent) => void) => void;
   update: UpdateApi;

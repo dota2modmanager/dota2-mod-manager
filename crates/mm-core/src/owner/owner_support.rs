@@ -247,6 +247,10 @@ pub fn report_entries(o: &Owner) -> Vec<(String, Vec<u8>)> {
     if let Ok(manifest) = std::fs::read(o.opts.user_data.join("manifest.json")) {
         entries.push(("manifest.json".into(), manifest));
     }
+    // the app's own last crashes, home folder already taken out (app/crash_log.rs)
+    if let Ok(crashes) = std::fs::read(o.opts.user_data.join(crate::crash_log::FILE)) {
+        entries.push((crate::crash_log::FILE.into(), crashes));
+    }
     entries
 }
 

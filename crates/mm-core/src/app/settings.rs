@@ -30,6 +30,7 @@ pub fn defaults() -> Map<String, Value> {
         "countDownloads": true,
         "telemetry": true,
         "telemetryNoticeSeen": false,
+        "crashAutoSend": false,
         "autoPack": true,
         "modPreview3d": true,
         "schemaPatch": false,
