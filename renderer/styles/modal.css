@@ -896,3 +896,6 @@ audio::-webkit-media-controls-panel { background: var(--surface-solid); }
 }
 .telemetry-box .confirm-actions { margin-top: var(--space-5); }
 @media (max-width: 620px) { .telemetry-cols { grid-template-columns: 1fr; } }
+
+/* The crash offer: the error as it was written, short enough to read, scrolling when it is not. */
+.crash-text { max-height: 160px; margin-bottom: var(--space-3); white-space: pre-wrap; word-break: break-word; }

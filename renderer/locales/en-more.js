@@ -622,6 +622,20 @@ const EN = {
   "на каких героях подобраны предметы": "which heroes have items picked for them",
   "пути к папкам и названия твоих собственных модов": "folder paths and the names of your own mods",
   "сколько модов включено и какие из них из каталога": "how many mods are on, and which of them are from the catalog",
-  "случайный номер установки, чтобы считать людей, а не запуски": "a random install number, to count people rather than launches"
+  "случайный номер установки, чтобы считать людей, а не запуски": "a random install number, to count people rather than launches",
+  "В прошлый раз приложение упало": "The app crashed last time",
+  "Отправь отчёт, и мы увидим, где именно. Журнал приложения и список модов приложатся сами.": "Send a report and we will see where. The app's log and your mod list go with it.",
+  "Что ты делал перед этим (можно не писать)": "What you were doing before it (optional)",
+  "Отправлять такие отчёты без вопроса": "Send these reports without asking",
+  "Не отправлять": "Don't send",
+  "Отправить отчёт": "Send report",
+  "И ещё {0} до неё.": "And {0} more before it.",
+  "Приложение упало в прошлый раз, отчёт #{0} отправлен сам": "The app crashed last time; report #{0} was sent automatically",
+  "Отчёт #{0} отправлен. Этот номер можно назвать в Discord.": "Report #{0} sent. You can mention this number in Discord.",
+  "Отчёты о падениях без вопроса": "Crash reports without asking",
+  "Если приложение упадёт, при следующем запуске отчёт уйдёт сам: текст ошибки, журнал приложения и список модов. Выключено, пока не включишь.": "If the app crashes, the next start sends the report on its own: the error, the app's log and your mod list. Off until you switch it on.",
+  "Сообщить": "Report",
+  "Dota закрылась через {0} с после запуска.": "Dota closed {0} s after launch.",
+  "Новые моды: {0}.": "New mods: {0}."
 };
 window.EN_MORE = EN;

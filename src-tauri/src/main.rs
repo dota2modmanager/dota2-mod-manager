@@ -338,6 +338,8 @@ fn main() {
             mm_core::write_jail::install(&mm_core::write_jail::from_argv(&argv));
             // its own settings and library too: outside the jail they are the installed app's
             mm_core::write_jail::refuse_outside("user data", &user_data)?;
+            // from here a panic on any thread is kept for the next start (crates/mm-core/src/app/crash_log.rs)
+            mm_core::crash_log::install(user_data.clone(), app.package_info().version.to_string());
             let owner = Arc::new(Backend(backend::start_owner(
                 &handle,
                 backend::Start {

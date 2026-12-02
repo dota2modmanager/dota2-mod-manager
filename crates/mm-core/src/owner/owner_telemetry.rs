@@ -95,6 +95,12 @@ pub fn start(owner: Weak<Owner>) {
     if !o.telemetry.official() {
         return;
     }
+    // the crashes since the last start, as a number (app/crash_log.rs): counted once each
+    if o.telemetry_on.load(Ordering::SeqCst) {
+        for _ in 0..crate::crash_log::count_new(&o.opts.user_data) {
+            o.telemetry.count("crash:app");
+        }
+    }
     drop(o);
     std::thread::spawn(move || {
         // a test run (MM_TELEMETRY_URL) does not wait for the start to settle

@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 
 use crate::owner::{arg, Owner, R};
 
-pub const CHANNELS: &[&str] = &["diag:send", "diag:sent", "diag:forget"];
+pub const CHANNELS: &[&str] = &["diag:send", "diag:sent", "diag:forget", "crash:unseen", "crash:seen"];
 
 /// Ours: a Cloudflare Worker on the project's domain. MM_REPORT_URL points a test elsewhere.
 pub const REPORT_API: &str = "https://report.dota2modmanager.com";
@@ -37,6 +37,12 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         "diag:send" => send(o, &arg(args, 0)).unwrap_or_else(|e| json!({ "error": e })),
         "diag:sent" => sent(o),
         "diag:forget" => forget(o, &crate::js::string(&arg(args, 0))).unwrap_or_else(|e| json!({ "error": e })),
+        // the app's own crashes since the window last asked (app/crash_log.rs)
+        "crash:unseen" => json!(crate::crash_log::unseen(&o.opts.user_data)),
+        "crash:seen" => {
+            crate::crash_log::mark_seen(&o.opts.user_data);
+            Value::Null
+        }
         _ => json!({ "error": format!("no handler for {channel}") }),
     }
 }

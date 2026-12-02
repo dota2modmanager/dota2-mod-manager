@@ -10,7 +10,7 @@ import { state } from '../core/store.ts';
 
 const part = <T extends HTMLElement = HTMLElement>(root: ParentNode, sel: string) => root.querySelector(sel) as T;
 
-function overlayWith(html: string): { overlay: HTMLElement; close: () => void; done: Promise<void> } {
+export function overlayWith(html: string): { overlay: HTMLElement; close: () => void; done: Promise<void> } {
   const overlay = document.createElement('div');
   overlay.className = 'confirm-overlay';
   overlay.innerHTML = html;
