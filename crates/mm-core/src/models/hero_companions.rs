@@ -148,7 +148,10 @@ fn found(
     let full = if hero.starts_with("npc_dota_hero_") { hero.to_string() } else { format!("npc_dota_hero_{hero}") };
     let Ok(own) = crate::item_builder_assets::hero_model_path(read, &full) else { return vec![] };
     let own = norm(&own);
-    let Some((folder, _)) = own.rsplit_once('/') else { return vec![] };
+    // a persona's body lives in a hero folder of its own (models/heroes/invoker_kid/): it is another
+    // hero's look, and the base hero's forms and summons are not beside it (Invoker Kid has no Forge Spirit)
+    let at = if norm(body).starts_with("models/heroes/") { norm(body) } else { own.clone() };
+    let Some((folder, _)) = at.rsplit_once('/') else { return vec![] };
     let folder = format!("{folder}/");
     let skip: Vec<String> = worn.iter().map(|w| norm(w)).chain([own.clone(), norm(body)]).collect();
     let script = read(&format!("scripts/npc/heroes/{full}.txt")).unwrap_or_default();
@@ -269,6 +272,10 @@ mod tests {
             vec!["models/heroes/lone_druid/spirit_bear.vmdl"]
         );
         assert!(companion_models(&read, &|_| false, "lone_druid", "x", &[], None).is_empty());
+        // a persona is another hero's look: none of the druid's own stand beside it
+        assert!(
+            companion_models(&read, &has, "lone_druid", "models/heroes/lone_druid_kid/kid.vmdl", &[], None).is_empty()
+        );
         // a bear set picked stands in for the bear, not for his true form
         let panda = "models/items/lone_druid/bear/spirit_of_calm/spirit_of_calm.vmdl";
         assert_eq!(
