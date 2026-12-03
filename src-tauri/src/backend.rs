@@ -148,9 +148,10 @@ pub fn start_owner(app: &AppHandle, s: Start) -> Arc<Owned> {
         };
         let owner = Owner::start(opts, Arc::new(TauriShell(app)));
         // a jailed run says so first, as crates/mm-core/src/app/write_jail.rs does: e2e.mjs looks for it.
-        // Under Tauri the jail holds the game folder (installer::validate_game_path) and the user
-        // data folder, checked at start (write_jail::refuse_outside); other writes are not routed
-        // through it
+        // Under Tauri the jail holds the game folder (installer::validate_game_path), the user data
+        // folder, checked at start (write_jail::refuse_outside), and each write into the game:
+        // the patcher, the item table and the file transaction ask write_jail::guard first, so a
+        // link inside the jailed game folder does not carry a write out
         let roots = mm_core::write_jail::roots();
         if !roots.is_empty() {
             owner.diag(&format!("write jail: writes held to {} (game folder)", roots.join(" | ")));

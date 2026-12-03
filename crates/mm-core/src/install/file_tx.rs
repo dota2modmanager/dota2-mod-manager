@@ -322,6 +322,7 @@ impl FileTx {
 
     /// Write a file, over an existing one or not.
     pub fn write(&mut self, dest: &Path, buf: &[u8]) -> std::io::Result<PathBuf> {
+        crate::write_jail::guard_io(dest)?;
         self.ensure_dir(dest.parent().unwrap_or(Path::new(".")))?;
         let d = path_str(dest);
         let parked = self.parking_for(&d);
@@ -335,6 +336,7 @@ impl FileTx {
 
     /// Copy a file in, over an existing one or not.
     pub fn copy(&mut self, src: &Path, dest: &Path) -> std::io::Result<PathBuf> {
+        crate::write_jail::guard_io(dest)?;
         self.ensure_dir(dest.parent().unwrap_or(Path::new(".")))?;
         let d = path_str(dest);
         let parked = self.parking_for(&d);
@@ -354,6 +356,8 @@ impl FileTx {
                 format!("ENOENT: no such file or directory, rename '{}' -> '{}'", from.display(), to.display()),
             ));
         }
+        crate::write_jail::guard_io(from)?;
+        crate::write_jail::guard_io(to)?;
         self.ensure_dir(to.parent().unwrap_or(Path::new(".")))?;
         let t = path_str(to);
         let parked = self.parking_for(&t);
@@ -368,6 +372,7 @@ impl FileTx {
         if !target.exists() {
             return Ok(false);
         }
+        crate::write_jail::guard_io(target)?;
         let t = path_str(target);
         let parked = self.staged_name(&t);
         self.record(Undo::Unremove { target: t.clone(), parked: parked.clone() })?;
@@ -455,6 +460,7 @@ pub fn copy_into(src: &Path, dest: &Path, tx: Option<&mut FileTx>) -> std::io::R
     if let Some(tx) = tx {
         return tx.copy(src, dest).map(|_| ());
     }
+    crate::write_jail::guard_io(dest)?;
     if let Some(d) = dest.parent() {
         fs::create_dir_all(d)?;
     }
@@ -466,6 +472,7 @@ pub fn write_into(buf: &[u8], dest: &Path, tx: Option<&mut FileTx>) -> std::io::
     if let Some(tx) = tx {
         return tx.write(dest, buf).map(|_| ());
     }
+    crate::write_jail::guard_io(dest)?;
     if let Some(d) = dest.parent() {
         fs::create_dir_all(d)?;
     }

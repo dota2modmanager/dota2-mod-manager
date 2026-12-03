@@ -80,6 +80,7 @@ pub fn prepare(patches: &[Patch], assets: &[&[Entry]], base: (&[u8], &str)) -> R
 /// A prepared table swapped into the mods folder in one rename.
 pub fn write(game: &Path, folder: &str, buf: &[u8]) -> Result<(), String> {
     let dir = game.join(folder);
+    crate::write_jail::guard(&dir)?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let dest = dir.join(SCHEMA_VPK);
     let n = WRITES.fetch_add(1, Ordering::Relaxed) + 1;
@@ -136,6 +137,7 @@ fn remove_empty_tree(dir: &Path) -> std::io::Result<()> {
 /// the language folder's pak failed on it.
 pub fn undeploy(game: &Path, folder: &str) -> std::io::Result<()> {
     let dir = game.join(folder);
+    crate::write_jail::guard_io(&dir)?;
     let dest = dir.join(SCHEMA_VPK);
     if dest.exists() {
         std::fs::remove_file(&dest)?;

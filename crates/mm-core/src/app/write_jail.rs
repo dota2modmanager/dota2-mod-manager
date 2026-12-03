@@ -88,6 +88,23 @@ pub fn refuse_outside(what: &str, p: &Path) -> Result<(), String> {
     Err(format!("write jail: the {what} {} is outside {}", p.display(), roots().join(" | ")))
 }
 
+/// A write about to happen, held to the jail: refused, naming the path, when its real path is
+/// outside. The game folder of a jailed run can hold links to a real game (tools/site/site-shots.mjs
+/// junctions dota, bin and core in), and a path that only starts inside the jail is not inside
+/// it: on 2026-12-04 a jailed build wrote the search-path patch through such a junction into the
+/// real game's gameinfo_branchspecific.gi and dota.signatures.
+pub fn guard(p: &Path) -> Result<(), String> {
+    if inside(p) {
+        return Ok(());
+    }
+    Err(format!("write jail: {} is outside {}", p.display(), roots().join(" | ")))
+}
+
+/// [`guard`] for the writes that answer in io errors.
+pub fn guard_io(p: &Path) -> std::io::Result<()> {
+    guard(p).map_err(|e| std::io::Error::new(std::io::ErrorKind::PermissionDenied, e))
+}
+
 /// The folders a --write-jail=<a><delimiter><b> switch names, or none.
 pub fn from_argv(argv: &[String]) -> Vec<PathBuf> {
     let delim = if cfg!(windows) { ';' } else { ':' };
