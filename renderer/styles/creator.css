@@ -359,7 +359,7 @@
 .creator-history-go { align-self: center; font-size: 16px; color: var(--text-faint); }
 .creator-history-empty { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); padding: var(--space-3); color: var(--text-muted); }
 .creator-history-empty.big { flex-direction: column; justify-content: center; gap: var(--space-1); padding: var(--space-6) var(--space-4); text-align: center; }
-.creator-history-empty.big .ms { font-size: 40px; color: var(--primary-soft); }
+.creator-history-empty.big > .ms { font-size: 40px; color: var(--primary-soft); }
 .creator-history-empty.big b { color: var(--text); font-family: var(--font-head); }
 .creator-history-skeleton { display: flex; gap: var(--space-3); padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .creator-history-skeleton span { height: 50px; border-radius: var(--radius-sm); background: linear-gradient(90deg, var(--bg-elev) 25%, var(--surface-hover) 50%, var(--bg-elev) 75%) 0 0 / 200% 100%; animation: creatorShimmer 1.2s linear infinite; }
@@ -398,6 +398,9 @@
 /* the author's mods (creator/MyMods.tsx): who they are, how their mods stand, one row per mod */
 .creator-whoami { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; font-size: var(--text-sm); color: var(--text-muted); }
 .creator-whoami .input { flex: 1; min-width: 160px; max-width: 280px; padding-block: var(--space-1); }
+.creator-whoami .creator-author-name { font-weight: var(--weight-bold); color: var(--text); }
+.creator-author-edit { padding-inline: var(--space-1); font-size: var(--text-xs); color: var(--text-muted); text-decoration: underline; text-underline-offset: 2px; }
+.creator-new-author { padding: 1px 8px; border-radius: var(--radius-full); font-size: var(--text-xs); color: var(--text-muted); background: var(--surface-hover); box-shadow: inset 0 0 0 1px var(--border); }
 .creator-linked { display: inline-flex; align-items: center; gap: 3px; font-size: var(--text-xs); color: var(--success); }
 .creator-linked .ms { font-size: 14px; }
 /* the signed-in account: its role's name beside it, and the role's frame around the picture */

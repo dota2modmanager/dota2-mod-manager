@@ -1,36 +1,56 @@
 /* The author's window's head, above both tabs (CreatorModal.tsx): who is signed in through Discord,
  * with the role the catalog's service gives the account, and which author in the catalog they are.
- * The catalog credits a name and not an account, so the author is a pick from its list of authors,
- * kept on this computer (views/creator.ts); it says "linked" only when it is the signed-in name too.
+ * The catalog credits a name and not an account, so the author is a name, the Discord one by
+ * default, kept on this computer (views/creator.ts); it says "linked" only when the catalog knows
+ * it and it is the signed-in name too, and "new author" when the catalog does not know it yet.
  * On the right, the numbers of the tab on screen. */
 import { sameName } from '../catalog/filters.ts';
-import { knownAuthor, publishedStats } from './published.ts';
+import { useState } from 'react';
+import { AUTHOR_MAX, authorAsTyped, knownAuthor, publishedStats } from './published.ts';
 import type { CSSProperties } from 'react';
 import { rainTile, roleLook } from './roles.ts';
 import type { CreatorActions, CreatorModel } from './CreatorModal.tsx';
 
-/** Who the author is in the catalog: a name typed or picked from its list, kept once it is one the catalog knows. */
+/** Who the author is in the catalog, with no list to pick from: a name the catalog credits and
+ *  the Discord account carries is shown as plain text, "linked", until the author asks to change
+ *  it; anything else is a plain field. Whatever is typed is kept (authorAsTyped): a new author is
+ *  not in the catalog until their first mod is accepted. */
 function AuthorPicker({ m, actions }: { m: CreatorModel; actions: CreatorActions }) {
+  const [editing, setEditing] = useState(false);
   const commit = (value: string) => {
-    const name = value.trim() ? knownAuthor(value, m.authors) : '';
-    if (name !== m.author && (name || !value.trim())) actions.setAuthor(name);
+    setEditing(false);
+    const name = authorAsTyped(value, m.authors);
+    if (name !== m.author) actions.setAuthor(name);
   };
-  // the pick stays this computer's own; it only says so when it is the signed-in name too
-  const linked = !!m.account && !!m.author && sameName(m.author, m.account.username);
+  const known = !!m.author && !!knownAuthor(m.author, m.authors);
+  const linked = known && !!m.account && sameName(m.author, m.account.username);
+  // with no catalog loaded nothing can be said about a name being new
+  const fresh = !!m.author && m.authors.length > 0 && !known;
   return (
-    <label className="creator-whoami">
-      <span>{L`Автор в каталоге:`}</span>
-      <input className="input" id="creatorAuthorPick" key={m.author} list="creatorAuthorList" defaultValue={m.author}
-        placeholder={L`Имя автора`} maxLength={80} autoComplete="off"
-        // a name picked from the list lands at once; a typed one when the field is left
-        onChange={(e) => { if (knownAuthor(e.currentTarget.value, m.authors) === e.currentTarget.value) commit(e.currentTarget.value); }}
-        onBlur={(e) => commit(e.currentTarget.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter') commit(e.currentTarget.value); }} />
-      <datalist id="creatorAuthorList">{m.authors.map((a) => <option key={a} value={a} />)}</datalist>
-      {linked
-        ? <span className="creator-linked" title={L`Имя автора совпадает с аккаунтом Discord`}><span className="ms" aria-hidden="true">check_circle</span>{L`связан`}</span>
-        : <span className="text-meta">{m.author ? L`выбран на этом компьютере` : L`выбери, чтобы увидеть свои моды`}</span>}
-    </label>
+    <div className="creator-whoami">
+      <label htmlFor="creatorAuthorPick">{L`Автор в каталоге:`}</label>
+      {linked && !editing
+        ? (
+          <>
+            <b className="creator-author-name">{m.author}</b>
+            <span className="creator-linked" title={L`Имя автора совпадает с аккаунтом Discord`}><span className="ms" aria-hidden="true">check_circle</span>{L`связан`}</span>
+            <button type="button" className="btn btn-ghost btn-xs creator-author-edit" id="creatorAuthorEdit" onClick={() => setEditing(true)}>{L`изменить`}</button>
+          </>
+        )
+        : (
+          <>
+            <input className="input" id="creatorAuthorPick" key={m.author} defaultValue={m.author} autoFocus={editing}
+              placeholder={L`Имя автора`} maxLength={AUTHOR_MAX} autoComplete="off" spellCheck={false}
+              onBlur={(e) => commit(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') commit(e.currentTarget.value);
+                if (e.key === 'Escape' && editing) { e.stopPropagation(); setEditing(false); }
+              }} />
+            {fresh && <span className="creator-new-author" title={L`Такого автора в каталоге ещё нет: он появится с первым принятым модом`}>{L`новый автор`}</span>}
+            {!m.author && <span className="text-meta">{L`впиши имя автора`}</span>}
+          </>
+        )}
+    </div>
   );
 }
 

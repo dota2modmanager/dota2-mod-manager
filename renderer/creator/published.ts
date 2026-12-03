@@ -20,12 +20,28 @@ export function knownAuthor(name: string | null | undefined, authors: string[]):
   return authors.find((a) => sameName(a.trim(), want)) || '';
 }
 
-/** The author the tab opens on: the one picked before while the catalog still lists them (or
- *  while it is not loaded, so nothing can be checked), else the signed-in name when the catalog
- *  knows it, else nobody. */
+/** The longest author name the window keeps, as the draft's author field takes it. */
+export const AUTHOR_MAX = 80;
+
+/** The author name as it is kept: a name the catalog credits in the catalog's own spelling, any
+ *  other as typed, since a new author is not in the catalog until their first mod is. */
+export function authorAsTyped(value: string | null | undefined, authors: string[]): string {
+  const typed = String(value || '').trim().slice(0, AUTHOR_MAX).trim();
+  return typed ? knownAuthor(typed, authors) || typed : '';
+}
+
+/** The author the window opens on: the name kept before, else the signed-in Discord name, else
+ *  nobody. Only a default: the author can write another. */
 export function startingAuthor(saved: string | null | undefined, account: string | null | undefined, authors: string[]): string {
-  const kept = saved && (authors.length ? knownAuthor(saved, authors) : saved);
-  return kept || knownAuthor(account, authors);
+  return authorAsTyped(saved, authors) || authorAsTyped(account, authors);
+}
+
+/** A new draft's credit: the catalog's author when it knows the name, a new one when it does not,
+ *  nobody when there is no name at all (the form's three choices, creator_upload.rs). */
+export function draftAuthor(name: string, authors: string[]): { author?: string; authorMode: 'existing' | 'new' | 'skip' } {
+  const author = authorAsTyped(name, authors);
+  if (!author) return { authorMode: 'skip' };
+  return { author, authorMode: knownAuthor(author, authors) ? 'existing' : 'new' };
 }
 
 /** The draft that already updates this mod, so a second press continues it instead of starting another. */
