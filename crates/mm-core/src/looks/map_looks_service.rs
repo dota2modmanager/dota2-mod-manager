@@ -24,13 +24,22 @@ fn io(e: std::io::Error) -> String {
     e.to_string()
 }
 
-/// The tree sets the window offers: the tinted ones come out washed white on the default map.
+/// The tree sets the window offers: the tinted ones come out washed white on the default map. Each
+/// with `swaps`: per side, which of the side's default models becomes which of the set's, as the
+/// pak has it (tree_plan), so the 3D map changes the trees the game would and no others.
 pub fn offered_trees() -> Vec<Value> {
+    let swaps = |s: &crate::tree_sets::TreeSet, side: &str| -> Vec<[String; 2]> {
+        crate::tree_sets::tree_plan(side, s)
+            .into_iter()
+            .map(|f| [f.at.trim_end_matches("_c").to_string(), f.from.trim_end_matches("_c").to_string()])
+            .collect()
+    };
     tree_sets()
         .into_iter()
         .filter(|s| !s.tinted)
         .map(|s| {
-            json!({ "id": s.id, "name": s.name, "sides": ["radiant", "dire"], "models": { "radiant": s.models[0], "dire": s.models[0] } })
+            json!({ "id": s.id, "name": s.name, "sides": ["radiant", "dire"], "models": { "radiant": s.models[0], "dire": s.models[0] },
+                "swaps": { "radiant": swaps(&s, "radiant"), "dire": swaps(&s, "dire") } })
         })
         .collect()
 }
@@ -245,5 +254,25 @@ impl MapLooks {
             }
         }
         done
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The 3D map changes the trees the set's pak changes: each default model of the side into the
+    /// set's model in turn, and no tree of the other side's models.
+    #[test]
+    fn a_tree_set_swaps_the_sides_default_models_as_its_pak_does() {
+        let sets = super::offered_trees();
+        let winter = sets.iter().find(|s| s["id"] == "winter").unwrap();
+        let radiant = winter["swaps"]["radiant"].as_array().unwrap();
+        assert_eq!(radiant.len(), crate::tree_sets::DEFAULT_RADIANT.len());
+        assert_eq!(radiant[0][0], "models/props_tree/tree_pine_01.vmdl");
+        assert_eq!(radiant[0][1], "models/props_tree/tree_pine_01_heavysnow.vmdl");
+        assert_eq!(radiant[4][1], "models/props_tree/tree_pine_01_heavysnow.vmdl");
+        assert!(radiant.iter().all(|p| !p[0].as_str().unwrap().contains("dire_tree")));
+        // a side's own set changes nothing
+        let own = sets.iter().find(|s| s["id"] == "radiant").unwrap();
+        assert!(own["swaps"]["radiant"].as_array().unwrap().is_empty());
     }
 }

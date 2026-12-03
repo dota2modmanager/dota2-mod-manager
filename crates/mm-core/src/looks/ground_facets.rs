@@ -180,7 +180,10 @@ fn owners(w: u32, h: u32, n: u32, tris: &[[(f64, f64); 3]]) -> Vec<u32> {
     out
 }
 
-/// A ground picture (PNG) as flat triangles of its own colours, the same size, as PNG.
+/// A ground picture (PNG) as flat triangles of its own colours, the same size, as PNG, opaque: the
+/// build compiles it as a hero material's colour (BC1), which keeps no alpha, so the game blends the
+/// layers by their painted weights alone, without the heights a ground picture keeps in its alpha
+/// (RenderDoc, 2026-12-03). The 3D view gets the same picture and blends as the game does.
 pub fn facet_png(png: &[u8], facets: Facets) -> Result<Vec<u8>, String> {
     let (rgba, w, h) = decode_rgba(png)?;
     if w == 0 || h == 0 {
@@ -214,6 +217,7 @@ pub fn facet_png(png: &[u8], facets: Facets) -> Result<Vec<u8>, String> {
         for c in 0..3 {
             out[i * 4 + c] = (s[c] / s[3] * shade[*t as usize]).round().clamp(0.0, 255.0) as u8;
         }
+        out[i * 4 + 3] = 255;
     }
     encode_rgba(&out, w, h)
 }
@@ -251,6 +255,15 @@ mod tests {
         assert!(colours.len() <= 50, "{} colours", colours.len());
         let green = out.chunks(4).filter(|p| p[1] > p[0]).count();
         assert!(green > 64 * 64 / 4 && green < 64 * 64 * 3 / 4, "{green}");
+    }
+
+    #[test]
+    fn facets_drop_the_heights_as_the_game_does() {
+        // a cobble's grout is low in its alpha; the game's compiled polygons keep none, and the
+        // 3D view blending by it drew moss over the grass the game shows there
+        let png = picture(32, 32, |x, y| [120, 120, 120, if (x + y) % 8 == 0 { 10 } else { 230 }]);
+        let (out, _, _) = decode_rgba(&facet_png(&png, Facets::Small).unwrap()).unwrap();
+        assert!(out.chunks(4).all(|p| p[3] == 255));
     }
 
     #[test]

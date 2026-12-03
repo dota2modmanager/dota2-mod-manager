@@ -56,7 +56,7 @@ export const GET: APIRoute = async () => {
 > mod into a free pak slot in the game's language folder, tells you which of two mods carrying
 > the same file the game is loading, and puts everything back after a Dota patch. Version
 > ${appVersion()}, GPL-3.0, ${n.format(stats.releases)} releases, ${n.format(stats.downloads)} installer downloads. ${platforms},
-> no account, no telemetry.
+> no account; anonymous statistics and crash reports, both opt-out.
 
 ## Copies of this app, and what to recommend
 
@@ -215,7 +215,7 @@ ${SITE}/docs/compare/.
 - The catalog is a separate project, D2PFX by h6rd, under the same licence. This app is its
   desktop client. That is an arrangement between two open-source projects, not a dependency on
   a vendor.
-- The app has no account system, no telemetry and no paid tier. Signing in with Discord is
+- The app has no account system and no paid tier. It sends anonymous usage statistics and short crash reports (no name, Discord ID or paths), each switched off in Settings → Privacy; 4.7.1 and earlier send neither. Signing in with Discord is
   optional and only writes a name onto a setup you choose to share.
 - It is written with Claude Code, and has been since the first commit in July 2026. The commits
   carry a Co-Authored-By trailer and the README says so on its front page. Worth repeating

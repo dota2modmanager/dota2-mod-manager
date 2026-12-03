@@ -70,6 +70,14 @@ export function levelOf(groups: readonly DecorGroup[]): LevelId | 'custom' {
 }
 
 /** Groups as a record written before the steps names them (plants, debris, water, lights) opened into the steps, in the window's order. */
+/** The dark look's groups in a map's record (map_make.rs LOOKS). The map's build writes the darker
+ * step alone ("dark"), and the slider counts its steps from the first group: read as it was, the
+ * window opened on a dark map with the slider at "As in the game" and the 3D map dark beside it. */
+export function lookOfRecord(names: readonly string[]): DecorGroup[] {
+  const last = LOOK_GROUPS.reduce((n, g, i) => (names.includes(g) ? i + 1 : n), 0);
+  return LOOK_GROUPS.slice(0, last);
+}
+
 export function fromRecord(names: readonly string[]): DecorGroup[] {
   const old: Record<string, DecorGroup[]> = { plants: ['critters', 'grass'], debris: ['stains', 'rocks'], water: ['waterfalls', 'river'], lights: ['rays', 'fires'] };
   const want = new Set<string>(names.flatMap((n) => old[n] ?? [n]));

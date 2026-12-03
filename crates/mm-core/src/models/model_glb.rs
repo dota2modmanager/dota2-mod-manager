@@ -445,7 +445,7 @@ impl ModelGlb {
                 // and the materials its world node swaps in, their pictures beside the export
                 let swaps =
                     node.as_deref().map(|v| swap_materials(&self.run, &exe, &game, &map, v, &raw)).unwrap_or_default();
-                let bytes = crate::map_scene::slim(&world, node.as_deref(), &hidden, &swaps, &own, 256)?;
+                let bytes = crate::map_scene::slim(&world, node.as_deref(), &lumps, &hidden, &swaps, &own, 256)?;
                 let part = root.join(format!("{}.part", crate::map_scene::LIGHT_FILE));
                 std::fs::write(&part, &bytes).map_err(|e| e.to_string())?;
                 std::fs::rename(&part, &light).map_err(|e| e.to_string())

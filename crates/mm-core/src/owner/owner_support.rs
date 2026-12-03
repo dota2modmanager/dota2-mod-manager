@@ -79,7 +79,7 @@ fn sign_in(o: &Owner) -> Result<Value, String> {
 }
 
 /// `os.platform() os.release() os.arch()` as far as Rust knows them.
-fn platform() -> String {
+pub fn platform() -> String {
     let os = match std::env::consts::OS {
         "windows" => "win32",
         "macos" => "darwin",
@@ -203,8 +203,7 @@ fn inputs(o: &Owner) -> crate::diagnostics::ReportInputs {
 /// One button, and inside the archive two reports for two readers: SUMMARY.txt opens with whether
 /// anything is wrong at all, REPORT.md leaves nothing out, report.json keeps the raw shape.
 fn export(o: &Owner) -> Result<Value, String> {
-    let i = inputs(o);
-    let (report, files) = crate::diagnostics::build_report(i);
+    let entries = report_entries(o);
     let stamp: String = crate::mods_listing::iso_now().replace([':', '.'], "-").chars().take(19).collect();
     // MM_DIAG_OUT writes the archive straight there: a report only a click through a save dialog
     // can produce is a report nobody checks after changing it
@@ -227,6 +226,18 @@ fn export(o: &Owner) -> Result<Value, String> {
             }
         }
     };
+    let zip = crate::safe_zip::write_zip(&entries)?;
+    std::fs::write(&to, zip).map_err(|e| e.to_string())?;
+    if straight.is_none() {
+        let _ = o.shell.request("shell.showItemInFolder", vec![json!(to)]);
+    }
+    Ok(json!({ "ok": true, "path": to }))
+}
+
+/// What the archive holds, saved by the button above or sent by "Report a problem"
+/// (owner/owner_report.rs).
+pub fn report_entries(o: &Owner) -> Vec<(String, Vec<u8>)> {
+    let (report, files) = crate::diagnostics::build_report(inputs(o));
     let mut entries: Vec<(String, Vec<u8>)> = vec![
         ("SUMMARY.txt".into(), crate::diagnostics::render_summary(&report).into_bytes()),
         ("REPORT.md".into(), crate::diagnostics::render_detailed(&report, &files).into_bytes()),
@@ -236,12 +247,11 @@ fn export(o: &Owner) -> Result<Value, String> {
     if let Ok(manifest) = std::fs::read(o.opts.user_data.join("manifest.json")) {
         entries.push(("manifest.json".into(), manifest));
     }
-    let zip = crate::safe_zip::write_zip(&entries)?;
-    std::fs::write(&to, zip).map_err(|e| e.to_string())?;
-    if straight.is_none() {
-        let _ = o.shell.request("shell.showItemInFolder", vec![json!(to)]);
+    // the app's own last crashes, home folder already taken out (app/crash_log.rs)
+    if let Ok(crashes) = std::fs::read(o.opts.user_data.join(crate::crash_log::FILE)) {
+        entries.push((crate::crash_log::FILE.into(), crashes));
     }
-    Ok(json!({ "ok": true, "path": to }))
+    entries
 }
 
 /// The compiler's paths, for the report: with the home folder taken out, as the game's is.
