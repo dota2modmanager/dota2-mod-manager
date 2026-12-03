@@ -724,8 +724,14 @@ impl TableBuild {
         } else {
             made
         };
-        // a pick taken off lets its files go
-        self.built.retain(|k, _| used.contains(k));
+        // a pick taken off lets its files go; one match mode holds back (schema/match_hold.rs) keeps
+        // them, so turning the mode off is quick. A key starts with its item.
+        let held: Vec<String> = records
+            .iter()
+            .filter(|r| r.get("heldForMatch") == Some(&Value::Bool(true)))
+            .map(|r| format!("{}|", text_of(r, "itemId")))
+            .collect();
+        self.built.retain(|k, _| used.contains(k) || held.iter().any(|h| k.starts_with(h.as_str())));
         let worn_gems: Vec<(String, Vec<String>)> = gems
             .iter()
             .map(|(hero, on)| {

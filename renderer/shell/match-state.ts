@@ -1,0 +1,43 @@
+/* Match mode's state for the whole window (crates/mm-core/src/owner/owner_match.rs): the status
+ * bar's pill draws it, and the Hero builder's grid marks the heroes whose looks it holds back
+ * (catalog/screen/BuilderHub.tsx). Asked for once and kept as Rust tells it. */
+import type { MatchState } from '../api/app.ts';
+
+let current: MatchState | null = null;
+const listeners = new Set<(s: MatchState) => void>();
+let watching = false;
+
+function set(s: MatchState): void {
+  current = s;
+  for (const cb of listeners) cb(s);
+}
+
+/** The last state Rust told, or null before the first. */
+export const matchNow = (): MatchState | null => current;
+
+export function onMatch(cb: (s: MatchState) => void): void {
+  listeners.add(cb);
+}
+
+/** Started once, after the window knows its language (shell/MatchPill.tsx). */
+export function watchMatch(): void {
+  if (watching) return;
+  watching = true;
+  void window.api.match.state().then(set).catch(() => {});
+  window.api.match.onChanged(set);
+}
+
+const short = (hero: string): string => hero.replace(/^npc_dota_hero_/, '');
+
+/** The heroes a builder slot dresses: item:luna:head is luna's, item:axe+lina:weapon both's, and
+ * item::courier or hud nobody's (crates/mm-core/src/schema/match_hold.rs slot_heroes). */
+export function slotHeroes(slot: string): string[] {
+  const m = /^item:([^:]*):/.exec(slot);
+  return m ? m[1].split('+').map(short).filter(Boolean) : [];
+}
+
+/** Whether match mode keeps this slot's pick out of the game: on, and the slot dresses a hero
+ * (match_hold.rs held). The pick stays on in the app all the same. */
+export function heldSlot(slot: string, s: MatchState | null): boolean {
+  return !!s?.on && slotHeroes(slot).length > 0;
+}

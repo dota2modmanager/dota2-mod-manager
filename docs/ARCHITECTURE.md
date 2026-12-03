@@ -50,9 +50,9 @@ else, and the window e2e fails on any refusal in the app's log.
 | `item_builder/` | 33 | The item builder: what a pick writes, its effects, styles, sets, sounds and the look on everybody. |
 | `looks/` | 43 | Looks beyond items: the menu, the map, the HUD, cursors, recolours, effect edits. |
 | `models/` | 34 | Models, particles and the 3D preview. |
-| `owner/` | 34 | The state the window talks to: one owner of settings, the library and the services, and its channels. |
+| `owner/` | 39 | The state the window talks to: one owner of settings, the library and the services, and its channels. |
 | `presets/` | 9 | Presets: links, .d2mm files, the plan, ready-made sets, the ones the community publishes. |
-| `schema/` | 15 | The item table (items_game): reading, merging, building and deploying it, and undoing a build. |
+| `schema/` | 16 | The item table (items_game): reading, merging, building and deploying it, undoing a build, and what match mode holds back. |
 | `tools/` | 9 | Valve's tools and the programs the app runs: the resource compiler, Wine, Workshop Tools, the creator. |
 | `util/` | 4 | Small helpers shared by everything: JavaScript-compatible behaviour, memoising, bundled data. |
 
@@ -291,6 +291,31 @@ URL-encoded (`crates/mm-core/src/catalog/deep_links.rs` parseModLink). It instal
 catalog on the mod's category with the mod's window on top, on the look the link names. A link
 that started the app waits in `renderer/views/catalog.ts` until the catalog has loaded, and a mod
 behind the adult question stays behind it.
+
+## Match mode
+
+The item builder's looks are written over each hero's stock item paths, so every player on a hero
+the player dressed shows the player's look instead of the cosmetics they chose. With match mode on,
+the build leaves those looks out.
+
+**The library is not touched.** `crates/mm-core/src/schema/match_hold.rs` takes the held picks off in
+the copy of the records a build works from, and only there: the ticks, the looks and the presets
+see every pick as it was, and turning match mode off builds them all again. A look that dresses no
+hero (a courier, wards, the HUD) is never held, and a held pick's build is kept, so switching back
+is quick.
+
+**Never under a running game.** `crates/mm-core/src/owner/owner_match.rs` keeps the switch while Dota
+runs and builds when it closes, or at the next Play or start of the app (`schemaPending`). What else
+reacts to Dota opening and closing, and why that rule holds, is in
+[the audit](audits/2026-12-03-dota-lifecycle-and-match-mode.md).
+
+**The switch** is in the status bar (`renderer/shell/MatchPill.tsx`): the first time, a click opens a
+dialog (`renderer/shell/MatchDialog.tsx`) that only explains, and the next click turns it on, which
+marks it seen (`matchNoticeSeen`); after that one click turns it on and one turns it off, and the
+status words, while it is on, open the dialog again. The Hero builder's pause marks, on the heroes whose looks are held,
+read `renderer/shell/match-state.ts`.
+
+Imported paks and arcana recolours are their own paks and are not held yet.
 
 ## The catalog is somebody else's
 

@@ -507,6 +507,49 @@ html[data-platform="macos"] .tb-controls { display: none; }
 .mods-switch.on .mods-switch-thumb { transform: translateX(14px); }
 .mods-switch[disabled] { opacity: 0.5; cursor: default; }
 
+/* match mode (shell/MatchPill.tsx): off is a choice, not a fault like "mods: off", so its track is
+   grey rather than red; beside the switch, what it is doing, in the pill's other half */
+.match-switch .mods-switch-track { background: var(--border-strong); }
+.match-switch.on .mods-switch-track { background: var(--success); }
+.match-status {
+  display: inline-flex; align-items: center; gap: var(--space-2); height: 100%;
+  padding: 0 var(--space-4); max-width: 280px; box-sizing: border-box;
+  font: inherit; font-size: var(--text-sm); font-weight: 600; white-space: nowrap;
+  color: var(--text); background: none; border: none; cursor: pointer; -webkit-app-region: no-drag; --drag: 0;
+}
+.match-status.wait { color: var(--text-muted); }
+.match-status .match-text { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.match-status:hover { background: var(--surface-hover); }
+.match-status:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+/* an arrow beside the words says they open something, and turns over once they have */
+.match-chev { font-size: 17px; flex-shrink: 0; color: var(--text-faint); transition: transform var(--dur-fast) var(--ease-standard); }
+.match-chev.open { transform: rotate(180deg); }
+
+/* the dialog the pill opens: above the bar, outside the group that clips what overflows it */
+.sb-match { position: relative; display: inline-flex; align-items: center; }
+.match-dialog {
+  position: absolute; bottom: calc(100% + var(--space-2)); left: 0; z-index: var(--z-toast);
+  width: 340px; max-width: calc(100vw - var(--space-6)); box-sizing: border-box;
+  display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4);
+  border: 1px solid var(--border); border-radius: var(--radius-md);
+  background: var(--surface-solid); box-shadow: var(--shadow-3);
+  font-size: var(--text-sm); color: var(--text); white-space: normal;
+  animation: ctxIn var(--dur-fast) var(--ease-decelerate);
+}
+.md-title { font-weight: 700; font-size: 15px; }
+.md-note { margin: 0; color: var(--text-muted); line-height: 1.45; }
+/* what a restart costs: a warning icon and the note in the warning colour */
+.md-warn { margin: 0; display: flex; gap: var(--space-2); align-items: flex-start; color: var(--warning); line-height: 1.45; }
+.md-warn .ms { font-size: 18px; flex-shrink: 0; margin-top: 1px; }
+.md-how { display: flex; flex-direction: column; gap: var(--space-1); }
+.md-label { font-weight: 700; }
+.md-steps { margin: 0; color: var(--text); line-height: 1.5; }
+/* a tip, beside the warning: the same shape, the accent colour */
+.md-tip { margin: 0; display: flex; gap: var(--space-2); align-items: flex-start; color: var(--text-muted); line-height: 1.45; }
+.md-tip .ms { font-size: 18px; flex-shrink: 0; margin-top: 1px; color: var(--primary-soft); }
+/* the pause beside the words, the same grey-green as the pause on a paused hero (builder.css) */
+.match-pause { font-size: 17px; flex-shrink: 0; color: color-mix(in srgb, var(--installed) 45%, var(--text-faint)); }
+
 /* safe mode: off isn't a failure state like "mods: off" is, so it gets amber, not red */
 .safe-switch-icon { font-size: 15px; color: var(--text-faint); }
 .safe-switch.on .safe-switch-icon { color: var(--success); }

@@ -24,7 +24,8 @@ import { remember, view } from './catalog/state.ts';
 import { afterPick, catalogActions, heroSets, itemCosmeticSlots } from './item-builder.ts';
 import { confirmDialog } from '../ui/dialog.ts';
 import { toast } from '../ui/toast.ts';
-import { catalogOnShow } from '../core/router.ts';
+import { catalogOnShow, invalidateViews } from '../core/router.ts';
+import { heldSlot, matchNow, onMatch } from '../shell/match-state.ts';
 
 const HUB = COSMETIC_PREFIX + 'items';
 
@@ -104,6 +105,7 @@ function hubModel(): ScreenModel {
       hero,
       icon: heroPortraits.get(hero) || null,
       installed: slots.some((s) => pickedIn(s.slot)),
+      held: slots.some((s) => pickedIn(s.slot) && heldSlot(s.slot, matchNow())),
       meta: heroCardMeta(slots, heroSets(hero), pickedIn),
     })),
   })).filter((g) => g.heroes.length);
@@ -174,3 +176,14 @@ export async function refreshItemHub(): Promise<void> {
   if (!catalogOnShow() || state.activeCategory !== HUB || !state.cosmeticSlots) return;
   drawHub();
 }
+
+// the paused ticks follow match mode: drawn again when it goes on or off, and a screen kept while the
+// player was elsewhere (turned off from My mods, say) draws again when it is shown
+let heldKey = '';
+onMatch((s) => {
+  const key = String(s.on);
+  if (key === heldKey) return;
+  heldKey = key;
+  invalidateViews();
+  void refreshItemHub();
+});

@@ -543,6 +543,26 @@ the uninstaller takes it out.
 
 *Check:* `node --test test/notice-text.test.ts`, and `crates/mm-core/src/app/notice_text.rs` for every word of it.
 
+### Match mode leaves the item builder's looks out of the build, and nothing else
+
+The item builder writes each hero's looks over his stock item paths, so in a match every player on
+a hero the player dressed wears the player's look, not what they chose. Match mode leaves those
+looks out of the game while it is on.
+
+It does that in the build and nowhere else. Switching the picks off and on again would have moved
+the ticks, My looks and the presets with every match, and a crash in between would have left them
+off. The hold lives in the copy of the records a build works from, so the library is as it was and
+turning the mode off has nothing to put back. A look that dresses no hero (a courier, wards, the HUD)
+is never held. Imported mods and arcana recolours are their own paks and are not held yet.
+
+The game's files are never written while Dota runs: the switch is kept, and the build waits for Dota
+to close, or for the next Play or start, which build whatever is pending. That is the rule everything
+else that writes into the game folder already keeps, which
+[the audit](audits/2026-12-03-dota-lifecycle-and-match-mode.md) went through.
+
+*Check:* `cargo test -p mm-core --lib -- match_hold owner_match schema_service` and
+`node --test test/match-pill.test.ts`.
+
 ---
 
 ## Known gaps
