@@ -37,7 +37,6 @@
 .creator-avatar .ms { font-size: 28px; color: var(--role); }
 .creator-studio-who { display: flex; flex-direction: column; gap: var(--space-1); flex: 1; min-width: 220px; }
 .creator-studio-name { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; font-family: var(--font-head); font-size: var(--text-lg); font-weight: var(--weight-bold); color: var(--text); }
-.creator-studio-sub { font-size: var(--text-sm); color: var(--text-muted); line-height: var(--leading-normal); }
 .creator-studio-stats { display: flex; gap: var(--space-2); }
 .creator-stat {
   display: flex;
@@ -370,3 +369,141 @@
 @keyframes creatorShimmer { to { background-position: -200% 0; } }
 @keyframes creatorSpin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .creator-history-skeleton span, .creator-spin { animation: none; } }
+
+/* the list's tabs (CreatorModal.tsx Tabs): the author's mods in the catalog, and the drafts */
+.creator-tabs { display: flex; gap: var(--space-1); border-bottom: 1px solid var(--border); }
+.creator-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: -1px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+.creator-tab .ms { font-size: var(--icon-sm); }
+.creator-tab:hover { color: var(--text); }
+.creator-tab:focus-visible { outline: none; box-shadow: var(--focus-ring-inset); }
+.creator-tab.on { color: var(--text); border-bottom-color: var(--role); }
+.creator-tab-n { min-width: 20px; padding: 0 6px; border-radius: var(--radius-full); background: var(--surface-hover); font-family: var(--font-numeric); font-size: var(--text-xs); text-align: center; }
+.creator-tab.on .creator-tab-n { background: color-mix(in srgb, var(--role) 26%, transparent); }
+
+/* the author's mods (creator/MyMods.tsx): who they are, how their mods stand, one row per mod */
+.creator-whoami { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; font-size: var(--text-sm); color: var(--text-muted); }
+.creator-whoami .input { flex: 1; min-width: 160px; max-width: 280px; padding-block: var(--space-1); }
+.creator-linked { display: inline-flex; align-items: center; gap: 3px; font-size: var(--text-xs); color: var(--success); }
+.creator-linked .ms { font-size: 14px; }
+/* the signed-in account: its role's name beside it, and the role's frame around the picture */
+.creator-role {
+  --c: var(--role-chip, var(--role));
+  padding: 1px 8px;
+  border-radius: var(--radius-full);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  color: color-mix(in srgb, var(--c) 62%, var(--text));
+  background: color-mix(in srgb, var(--c) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 38%, transparent);
+}
+/* the shared head (creator/Header.tsx) as the catalog's site draws an account card: tinted in the
+   role's colour (creator/roles.ts sets --role inline), the window's accent when there is none */
+.creator-head {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1.5px solid color-mix(in srgb, var(--role) 55%, transparent);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--role-glow, var(--role)) 22%, transparent);
+  background:
+    radial-gradient(120% 160% at 0% 0%, color-mix(in srgb, var(--role) 24%, transparent), transparent 62%),
+    color-mix(in srgb, var(--role) 11%, var(--surface));
+}
+/* two roles have the site's falling streaks: two layers of thin lines at different speeds, tilted */
+.creator-head.rain::before, .creator-head.rain::after {
+  content: '';
+  position: absolute;
+  inset: -40%;
+  z-index: -1;
+  background-image: var(--role-rain);
+  background-size: 150px 150px;
+  transform: rotate(7deg);
+  pointer-events: none;
+  opacity: .35;
+  animation: creatorRain 1.8s linear infinite;
+}
+.creator-head.rain::after { background-position: 75px 40px; opacity: .2; animation-duration: 2.8s; }
+@keyframes creatorRain { from { background-position-y: 0; } to { background-position-y: 150px; } }
+@media (prefers-reduced-motion: reduce) { .creator-head.rain::before, .creator-head.rain::after { animation: none; } }
+.creator-avatar.framed { box-shadow: 0 0 0 2px var(--bg-deep), 0 0 0 4px var(--role), 0 0 16px color-mix(in srgb, var(--role) 60%, transparent); }
+.creator-studio-name .btn { font-family: var(--font-body); }
+.creator-stat.warn b { color: var(--warning); }
+.creator-stat.bad b { color: var(--danger); }
+.creator-pubs { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.creator-pub {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  transition: border-color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard);
+}
+.creator-pub:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+.creator-pub-pic { flex: none; display: grid; place-items: center; width: 114px; height: 64px; object-fit: cover; border-radius: var(--radius-sm); background: var(--bg-elev); color: var(--text-faint); }
+.creator-pub-body { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; flex: 1; min-width: 0; }
+.creator-pub-name { max-width: 100%; font-weight: var(--weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.creator-pub-meta { display: flex; flex-wrap: wrap; gap: var(--space-2); font-size: var(--text-xs); color: var(--text-muted); }
+.creator-pub-meta span + span::before { content: '·'; margin-right: var(--space-2); color: var(--text-faint); }
+.creator-pub-chip { --st: var(--warning); display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; padding: 1px 8px 1px 6px; border-radius: var(--radius-full); font-size: var(--text-xs); color: var(--st); background: color-mix(in srgb, var(--st) 14%, transparent); }
+.creator-pub-chip.accepted { --st: var(--success); }
+.creator-pub-chip.rejected { --st: var(--danger); cursor: help; }
+.creator-pub-chip .ms { font-size: 14px; }
+.creator-pub-actions { display: flex; align-items: center; gap: var(--space-1); flex: none; }
+/* the toolbar over the rows: search and order on one line, the categories as chips under it */
+.creator-pub-tools { display: flex; flex-direction: column; gap: var(--space-2); }
+.creator-pub-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.creator-pub-search { position: relative; display: flex; flex: 1; min-width: 200px; }
+.creator-pub-search .ms { position: absolute; top: 50%; left: var(--space-2); transform: translateY(-50%); font-size: var(--icon-sm); color: var(--text-faint); pointer-events: none; }
+.creator-pub-search .input { width: 100%; padding-left: calc(var(--space-2) + var(--icon-sm) + var(--space-1)); }
+.creator-pub-tools .creator-choices { align-self: center; }
+.creator-tag-n { font-family: var(--font-numeric); color: var(--text-faint); }
+.creator-tag.on .creator-tag-n { color: var(--text-muted); }
+/* an update draft with no picture of its own: the mod as the catalog has it, held back */
+.creator-row-old { opacity: .5; filter: saturate(.6); }
+.creator-tile-badge {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px 2px 6px;
+  border-radius: var(--radius-full);
+  font-size: var(--text-xs);
+  color: var(--role);
+  background: color-mix(in srgb, var(--bg-deep) 78%, transparent);
+  backdrop-filter: blur(6px);
+}
+.creator-tile-badge .ms { font-size: 14px; }
+
+/* an update draft (creator/UpdatePanel.tsx): the mod as the catalog lists it, then three numbered blocks */
+.creator-upd { grid-template-columns: 290px minmax(0, 1fr); }
+.creator-upd-steps { min-height: 0; }
+.creator-upd-block { display: flex; flex-direction: column; gap: var(--space-2); }
+.creator-upd-block + .creator-upd-block { padding-top: var(--space-4); border-top: 1px solid var(--border); }
+.creator-upd-head { display: flex; align-items: center; gap: var(--space-2); }
+.creator-upd-head .creator-step-title { margin: 0; }
+.creator-upd-block.done .creator-step-dot { background: color-mix(in srgb, var(--success) 26%, var(--bg-elev)); border-color: color-mix(in srgb, var(--success) 60%, transparent); color: var(--success); }
+.creator-upd .creator-drop { min-height: 120px; }
+.creator-upd .creator-side .btn { align-self: stretch; justify-content: center; }
+@media (max-width: 900px) {
+  .creator-upd { grid-template-columns: minmax(0, 1fr); }
+  .creator-pub { flex-wrap: wrap; }
+}
