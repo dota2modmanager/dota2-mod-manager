@@ -4,7 +4,9 @@
 //! The game names no list of them. What it does name: the unit scripts (npc_units.txt) give each
 //! summon its model, and a hero's own script names the models his abilities turn him into. Those
 //! that live in the hero's own model folder are his; a persona's folder is another hero's look.
-//! Each stands in its loadout, or its idle, as the hero does.
+//! A unit that neither moves nor attacks is a prop his ability puts down (Zeus's Nimbus sigil, a
+//! ward), not a creature, and does not stand beside him. Each stands in its loadout, or its idle,
+//! as the hero does.
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -79,6 +81,38 @@ fn models_in(text: &[u8]) -> Vec<String> {
     out
 }
 
+/// The models of the units that neither move nor attack: a sigil, a ward, a totem. Each unit is a
+/// block one level inside the file's root block.
+fn props_in(text: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(text);
+    let mut out = Vec::new();
+    let mut depth = 0usize;
+    let mut unit = String::new();
+    for line in text.lines() {
+        let code = line.split("//").next().unwrap_or("");
+        if depth >= 2 {
+            unit.push_str(code);
+            unit.push('\n');
+        }
+        for ch in code.chars() {
+            match ch {
+                '{' => depth += 1,
+                '}' => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 1 {
+                        if unit.contains("DOTA_UNIT_CAP_NO_ATTACK") && unit.contains("DOTA_UNIT_CAP_MOVE_NONE") {
+                            out.extend(models_in(unit.as_bytes()));
+                        }
+                        unit.clear();
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
 /// The hero's other forms and summons, by model path: those his script and the unit scripts name
 /// in his own model folder, but not his body, not what he wears (`worn`), not a persona's, and
 /// only those the game has (`has`, compiled paths). His forms first, then his summons.
@@ -119,6 +153,7 @@ fn found(
     let skip: Vec<String> = worn.iter().map(|w| norm(w)).chain([own.clone(), norm(body)]).collect();
     let script = read(&format!("scripts/npc/heroes/{full}.txt")).unwrap_or_default();
     let units = read("scripts/npc/npc_units.txt").unwrap_or_default();
+    let props = props_in(&units);
     let mut out: Vec<(String, bool)> = Vec::new();
     let forms = models_in(&script).into_iter().map(|m| (m, false));
     for (m, unit) in forms.chain(models_in(&units).into_iter().map(|m| (m, true))) {
@@ -128,6 +163,7 @@ fn found(
         let ok = m.starts_with(&folder)
             && !m.contains("persona")
             && !skip.contains(&m)
+            && !(unit && props.contains(&m))
             && !out.iter().any(|(o, _)| *o == m)
             && has(&format!("{m}_c"));
         if ok {
@@ -216,7 +252,7 @@ mod tests {
             "models/heroes/lone_druid/lone_druid.vmdl",
             "\t\t\"model\"\t\"models/heroes/lone_druid/true_form.vmdl\"\n\t\t\"x\"\t\"models/heroes/lone_druid/lone_druid.vmdl\"\n",
         );
-        let units = b"\"DOTAUnits\"\n{\n\t\"npc_dota_lone_druid_bear1\"\n\t{\n\t\t\"Model\"\t\"models/heroes/lone_druid/spirit_bear.vmdl\"\n\t}\n\t\"npc_dota_lone_druid_bear2\"\n\t{\n\t\t\"Model\"\t\"models/heroes/lone_druid/spirit_bear.vmdl\"\n\t}\n\t\"npc_dota_creep\"\n\t{\n\t\t\"Model\"\t\"models/creeps/lane_creeps/creep_radiant_melee.vmdl\"\n\t}\n\t\"npc_persona\"\n\t{\n\t\t\"Model\"\t\"models/heroes/lone_druid/lone_druid_persona.vmdl\"\n\t}\n}\n".to_vec();
+        let units = b"\"DOTAUnits\"\n{\n\t\"npc_dota_lone_druid_bear1\"\n\t{\n\t\t\"Model\"\t\"models/heroes/lone_druid/spirit_bear.vmdl\"\n\t}\n\t\"npc_dota_lone_druid_bear2\"\n\t{\n\t\t\"Model\"\t\"models/heroes/lone_druid/spirit_bear.vmdl\"\n\t}\n\t\"npc_dota_creep\"\n\t{\n\t\t\"Model\"\t\"models/creeps/lane_creeps/creep_radiant_melee.vmdl\"\n\t}\n\t\"npc_sigil\"\n\t{\n\t\t\"Model\"\t\"models/heroes/lone_druid/sigil.vmdl\"\n\t\t\"AttackCapabilities\"\t\"DOTA_UNIT_CAP_NO_ATTACK\" // a prop\n\t\t\"MovementCapabilities\"\t\"DOTA_UNIT_CAP_MOVE_NONE\"\n\t}\n\t\"npc_persona\"\n\t{\n\t\t\"Model\"\t\"models/heroes/lone_druid/lone_druid_persona.vmdl\"\n\t}\n}\n".to_vec();
         let read = |p: &str| match p {
             "scripts/npc/heroes/npc_dota_hero_lone_druid.txt" => Some(hero.clone()),
             "scripts/npc/npc_units.txt" => Some(units.clone()),
