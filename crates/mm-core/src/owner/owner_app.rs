@@ -115,7 +115,17 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             json!({ "ok": true })
         }
         "misc:cacheSize" => {
-            json!(o.core().installer.download_cache_size() + crate::owner_mod_sounds::folder_size(&o.core().user_data))
+            // Only the two folders are read under the core, and it is let go before they are walked.
+            // Both used to be asked of o.core() in one expression: the first guard lives to the end of
+            // the statement, so the second waited on it forever and every channel after it hung
+            // (Settings asks this as it opens).
+            let (downloads, user_data) = {
+                let c = o.core();
+                (c.installer.downloads_dir(), c.user_data.clone())
+            };
+            json!(
+                crate::installer_downloads::folder_size(&downloads) + crate::owner_mod_sounds::folder_size(&user_data)
+            )
         }
         "misc:clearCache" => {
             o.core().installer.clear_download_cache();
