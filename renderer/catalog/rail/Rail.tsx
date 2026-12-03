@@ -1,9 +1,10 @@
 /* The category rail down the left: everything, the favourites, then the catalog's sections and the
  * free cosmetics. views/catalog.ts works out what is in it; this draws it, in the element the
  * window already has for it (#catRail). */
+import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { MotionConfig, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { dur, ease } from '../../motion/tokens.ts';
 
 interface RailItem {
@@ -21,23 +22,52 @@ interface RailItem {
 
 export interface RailModel {
   active: string;
-  sections: { label: string | null; items: RailItem[] }[];
+  /** `key`: the section's name in any language, for remembering it folded; a section without one does not fold */
+  sections: { key?: string; label: string | null; items: RailItem[] }[];
 }
 
+/* Sections folded by the user, kept between starts: the rail is 40-odd categories long, and a
+ * newcomer reported scrolling past "Мир"'s thirteen to reach the sound ones. */
+const FOLDED = 'railFolded';
+const readFolded = (): string[] => {
+  try { const v = JSON.parse(localStorage.getItem(FOLDED) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; }
+};
+
 function Rail({ model, pick }: { model: RailModel; pick: (id: string) => void }) {
+  const [folded, setFolded] = useState<string[]>(readFolded);
+  const save = (next: string[]) => { setFolded(next); try { localStorage.setItem(FOLDED, JSON.stringify(next)); } catch { /* private storage: folded for this run only */ } };
+  // a category picked from elsewhere (search, a link, the home screen) opens its section
+  const home = model.sections.find((s) => s.items.some((it) => it.id === model.active))?.key;
+  useEffect(() => { if (home && folded.includes(home)) save(folded.filter((k) => k !== home)); }, [model.active]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       {model.sections.map((s, si) => (
-        <RailSection key={s.label ?? `top:${si}`} label={s.label} items={s.items} active={model.active} pick={pick} />
+        <RailSection key={s.key ?? s.label ?? `top:${si}`} label={s.label} items={s.items} active={model.active} pick={pick}
+          open={!s.key || !folded.includes(s.key)}
+          toggle={s.key ? () => { const k = s.key!; save(folded.includes(k) ? folded.filter((x) => x !== k) : [...folded, k]); } : undefined} />
       ))}
     </>
   );
 }
 
-function RailSection({ label, items, active, pick }: { label: string | null; items: RailItem[]; active: string; pick: (id: string) => void }) {
+function RailSection({ label, items, active, pick, open, toggle }: {
+  label: string | null; items: RailItem[]; active: string; pick: (id: string) => void; open: boolean; toggle?: () => void;
+}) {
+  const marked = !open && items.some((it) => it.dot);
   return (
     <>
-      {label && <div className="rail-section">{label}</div>}
+      {label && (toggle
+        ? <button type="button" className={`rail-section rail-fold${open ? '' : ' is-folded'}`} aria-expanded={open} onClick={toggle}>
+          <span className="rail-fold-name">{label}</span>
+          {!open && <span className="rail-cnt">{items.length}</span>}
+          {marked && <span className="rail-dot" />}
+          <span className="ms" aria-hidden="true">expand_more</span>
+        </button>
+        : <div className="rail-section">{label}</div>)}
+      <AnimatePresence initial={false}>
+        {open && <motion.div key="items" className="rail-group" initial={{ height: 0, opacity: 0, overflow: 'hidden' }}
+          animate={{ height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }}
+          exit={{ height: 0, opacity: 0, overflow: 'hidden' }} transition={slide()}>
       {items.map((it) => (
         <button key={it.id} className={`rail-item ${it.fav ? 'fav ' : ''}${it.muted ? 'muted ' : ''}${active === it.id ? 'active' : ''}`}
           data-cat={it.id} aria-current={active === it.id ? 'true' : undefined} onClick={() => pick(it.id)}>
@@ -49,6 +79,8 @@ function RailSection({ label, items, active, pick }: { label: string | null; ite
           {it.dot && <span className="rail-dot" />}
         </button>
       ))}
+        </motion.div>}
+      </AnimatePresence>
     </>
   );
 }

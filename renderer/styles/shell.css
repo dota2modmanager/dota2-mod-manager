@@ -370,6 +370,27 @@ html[data-platform="macos"] .tb-controls { display: none; }
   color: var(--text-faint);
   padding: 14px 10px 5px;
 }
+.rail-fold {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: color 0.2s var(--ease);
+}
+.rail-fold:hover { color: var(--text-muted); }
+.rail-fold:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.rail-fold-name { min-width: 0; }
+.rail-fold .rail-cnt { letter-spacing: 0; }
+.rail-fold .rail-dot { margin-left: 0; }
+/* the chevron sits last, pointing down while open and right once folded */
+.rail-fold .ms { margin-left: auto; font-size: 16px; letter-spacing: 0; text-transform: none; transition: transform 0.22s var(--ease); }
+.rail-fold .rail-cnt + .ms, .rail-fold .rail-dot + .ms { margin-left: 0; }
+.rail-fold.is-folded .ms { transform: rotate(-90deg); }
 .rail-item {
   display: flex;
   align-items: center;
