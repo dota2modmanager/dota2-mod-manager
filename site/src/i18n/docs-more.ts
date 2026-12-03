@@ -1079,7 +1079,7 @@ const en: Record<Slug, Doc> = {
       {
         k: 'list',
         items: [
-          'No signed Mac build yet. The .dmg works on Apple Silicon and needs macOS 12, but it is unsigned: the first launch needs Open from the context menu, and the app cannot install its own update there, so it opens the release page instead.',
+          'No notarized Mac build yet. The .dmg works on Apple Silicon and needs macOS 12, but Apple has not notarized it, so macOS refuses the first launch: System Settings, Privacy &amp; Security, <b>Open Anyway</b> lets it start, once (on macOS 14 and older, Open from the context menu does the same). The app cannot install its own update there, so it opens the release page instead.',
           'The catalog is smaller than the largest one out there. It is curated, previewed and open, which is a different trade.',
           'The installer is unsigned, so Windows warns about it on first run. <a href="~/docs/safe/#smartscreen">Why, and what to do</a>.',
           'It does not edit textures. Recolouring a mod is a job for the catalog\'s tools. <a href="~/docs/own-mods/#tools">Those</a>.',
@@ -2133,7 +2133,7 @@ const ru: Record<Slug, Doc> = {
       {
         k: 'list',
         items: [
-          'Подписанной сборки под Mac пока нет. .dmg работает на Apple Silicon и требует macOS 12, но он не подписан: при первом запуске нужно «Открыть» через контекстное меню, и обновление приложение само там поставить не может, поэтому открывает страницу релиза.',
+          'Нотаризованной сборки под Mac пока нет. .dmg работает на Apple Silicon и требует macOS 12, но Apple его не нотаризовала, поэтому первый запуск macOS отклонит: открыть его можно кнопкой <b>Всё равно открыть</b> в Системных настройках, раздел «Конфиденциальность и безопасность», один раз (на macOS 14 и более ранних то же делает «Открыть» через контекстное меню). Обновление приложение само там поставить не может, поэтому открывает страницу релиза.',
           'Каталог меньше самого крупного из существующих. Он отобранный, с превью и открытый - это другой обмен.',
           'Установщик не подписан, поэтому Windows ругается при первом запуске. <a href="~/docs/safe/#smartscreen">Почему и что делать</a>.',
           'Она не редактирует текстуры. Перекрасить мод - работа для инструментов каталога. <a href="~/docs/own-mods/#tools">Вот они</a>.',
