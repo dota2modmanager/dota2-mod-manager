@@ -162,6 +162,37 @@
 }
 .modal-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .modal-links { display: flex; gap: 8px; flex-wrap: wrap; }
+/* a sound mod's sounds, heard before it goes in (catalog/modal/SoundList.tsx); its rows are the pack list's */
+.mod-sounds { display: flex; flex-direction: column; gap: var(--space-2); }
+.mod-sounds > .btn { width: fit-content; }
+.mod-sounds > .btn .ms { color: var(--primary-soft); }
+.mod-sounds-note { display: flex; align-items: center; gap: var(--space-2); }
+.mod-sounds-note > span:not(.spinner) { flex: 1; }
+.mod-sounds-note .spinner { width: var(--icon-md); height: var(--icon-md); flex: none; }
+.mod-sounds-head { display: flex; align-items: center; gap: var(--space-2); font-size: 12px; font-weight: 700; color: var(--text); }
+.mod-sounds-head .ms { color: var(--primary-soft); font-size: var(--icon-md); }
+.mod-sounds-count { color: var(--text-faint); font-weight: 600; }
+.mod-sounds-list { max-height: 240px; }
+.sound-row.playing { border-color: color-mix(in srgb, var(--md-primary) 55%, transparent); }
+.sound-row[data-state='silent'] .pack-mod-name, .sound-row[data-state='failed'] .pack-mod-name { color: var(--text-muted); }
+.sound-play {
+  border: none;
+  background: color-mix(in srgb, var(--md-primary) 14%, transparent);
+  color: var(--md-primary);
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.2s;
+}
+.sound-play:hover { background: color-mix(in srgb, var(--md-primary) 26%, transparent); }
+.sound-play:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.sound-play .ms { font-size: 18px; }
+.sound-play .ms.spin { animation: spin var(--dur-spin) linear infinite; }
+.sound-row[data-state='silent'] .sound-play, .sound-row[data-state='failed'] .sound-play { color: var(--text-muted); background: var(--surface); }
 .modal-links .btn .ms { color: var(--primary-soft); }
 .modal-note {
   font-size: 12.5px;

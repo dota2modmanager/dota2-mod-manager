@@ -32,6 +32,7 @@ import { modStates } from '../../catalog/modal/status.ts';
 import { onPatchImpact, patchMarkOf } from '../../core/patch-impact.ts';
 import { patchNote, reportText } from '../../catalog/patch-mark.ts';
 import { discordUrl } from '../../ui/help.ts';
+import { modSounds } from '../../catalog/modal/sounds.ts';
 
 interface ModWindow {
   categoryId: string;
@@ -131,6 +132,7 @@ function drawModal(): void {
     states: categoryId === 'tools' ? [] : modStates(installedRec),
     patch: patchText,
     stage: modStage(categoryId, mod, target, state.settings?.modPreview3d !== false),
+    sounds: isPack ? null : modSounds(categoryId, target),
     creator: categoryId === 'tools' || isPack ? null : creatorOf(mod, [...state.modIndex.values()].map((x) => x.mod), categoryMods(categoryId)),
   };
 

@@ -11,6 +11,7 @@ import { PackList } from './PackList.tsx';
 import { catalogName, catalogLabel } from '../../ui/catalog-name.ts';
 import { ModStage } from './ModStage.tsx';
 import { Creator } from './Creator.tsx';
+import { SoundList } from './SoundList.tsx';
 import { LikeButton } from '../social/Social.tsx';
 import { likeKey } from '../../core/social.ts';
 
@@ -85,6 +86,7 @@ function Info({ m, actions, favLabel }: { m: ModModalModel; actions: ModModalAct
         )}
         {m.kind === 'pack' && <PackList m={m} actions={actions} />}
         <div className="modal-actions"><ModActions m={m} actions={actions} /></div>
+        {m.sounds && <SoundList category={m.sounds.category} file={m.sounds.file} />}
         {m.states.map((s) => (
           <div key={s.key} className="modal-note warn mod-state" data-state={s.key} role="note">
             <span className="ms">{s.icon}</span>
