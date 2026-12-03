@@ -62,6 +62,10 @@
 .hub-tile:hover .hero-name, .hub-tile:focus-visible .hero-name { opacity: 1; }
 .hub-tile .hero-installed { top: var(--space-px); left: var(--space-px); font-size: var(--icon-sm); }
 .hub-tile.installed { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--installed) 70%, transparent); }
+/* match mode keeps the hero's looks out of the game (shell/match-state.ts): still worn in the app,
+   so the tick becomes a pause, in the tick's green gone grey rather than a warning's colour */
+.hub-tile.held .hero-installed { color: color-mix(in srgb, var(--installed) 45%, var(--text-faint)); }
+.hub-tile.held.installed { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--installed) 28%, var(--text-faint) 30%); }
 
 /* ---------- the hero's window: one size, three columns ---------- */
 .modal-content.wardrobe-modal {

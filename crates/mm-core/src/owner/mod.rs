@@ -26,6 +26,7 @@ pub mod owner_foreign;
 pub mod owner_game;
 pub mod owner_library;
 pub mod owner_links;
+pub mod owner_match;
 pub mod owner_mod_look;
 pub mod owner_mod_parts;
 pub mod owner_mod_sounds;
@@ -145,6 +146,8 @@ pub struct Core {
     pub renderer_errors: Vec<Value>,
     /// whether Dota is open as the window was last told, and the crash watch after Play
     pub watches: crate::owner_watch::Watches,
+    /// match mode: a rebuild that waits for Dota to close (owner_match.rs)
+    pub match_watch: crate::owner_match::MatchWatch,
     /// the app's log, which the installer writes to as well
     log: Arc<crate::app_log::AppLog>,
     /// the game folder and language folder the installer was made for
@@ -205,6 +208,7 @@ const GROUPS: &[Group] = &[
     (crate::owner_tools::CHANNELS, crate::owner_tools::handle),
     (crate::owner_app::CHANNELS, crate::owner_app::handle),
     (crate::owner_game::CHANNELS, crate::owner_game::handle),
+    (crate::owner_match::CHANNELS, crate::owner_match::handle),
     (crate::owner_pictures::CHANNELS, crate::owner_pictures::handle),
     (crate::owner::owner_portraits::CHANNELS, crate::owner::owner_portraits::handle),
     (crate::owner::owner_cursor_maker::CHANNELS, crate::owner::owner_cursor_maker::handle),
@@ -349,6 +353,7 @@ impl Owner {
             repair_gen: 0,
             renderer_errors: Vec::new(),
             watches: Default::default(),
+            match_watch: Default::default(),
             log: log.clone(),
             made_for,
         };

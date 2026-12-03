@@ -49,12 +49,14 @@ export function BuilderHub({ m, actions }: { m: Model; actions: ScreenActions })
             <div className="hub-grid">
               {g.heroes.map((h) => {
                 const name = heroName(h.hero);
+                // match mode keeps the hero's looks out of the game: a pause where the tick is, and the title says why
+                const held = h.held ? `\n${L`Приостановлено матч-режимом`}` : '';
                 return (
-                  <button key={h.hero} className={`hero-tile hub-tile ${h.installed ? 'installed' : ''}`} data-item-hero={h.hero} aria-label={name}
-                    style={{ '--i': Math.min(i++, 40) } as CSSProperties} title={`${name}\n${cosmeticName(h.meta)}`}
+                  <button key={h.hero} className={`hero-tile hub-tile ${h.installed ? 'installed' : ''} ${h.held ? 'held' : ''}`} data-item-hero={h.hero} aria-label={name}
+                    style={{ '--i': Math.min(i++, 40) } as CSSProperties} title={`${name}\n${cosmeticName(h.meta)}${held}`}
                     onClick={(e) => actions.openHero(h.hero, e.currentTarget)}>
                     <span className="hero-art">{h.icon ? <img src={h.icon} alt="" loading="lazy" /> : <span className="ms">person</span>}</span>
-                    {h.installed && <span className="hero-installed ms" aria-hidden="true">check_circle</span>}
+                    {h.installed && <span className="hero-installed ms" aria-hidden="true">{h.held ? 'pause_circle' : 'check_circle'}</span>}
                     <span className="hero-name">{name}</span>
                   </button>
                 );

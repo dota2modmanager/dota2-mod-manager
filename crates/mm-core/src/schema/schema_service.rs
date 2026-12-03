@@ -105,8 +105,13 @@ impl Ctx<'_> {
     fn mods_off(&self) -> bool {
         self.inst.master_is_off().unwrap_or(false)
     }
+    /// The library as a build sees it: the picks match mode holds back taken off in this copy
+    /// only (schema/match_hold.rs).
+    fn records(&self) -> Vec<Value> {
+        crate::match_hold::as_built(self.lib.list(), self.settings)
+    }
     fn picks_on(&self) -> usize {
-        self.lib.list().iter().filter(|r| r.get("enabled") != Some(&Value::Bool(false)) && is_item_pick(r)).count()
+        self.records().iter().filter(|r| r.get("enabled") != Some(&Value::Bool(false)) && is_item_pick(r)).count()
     }
     /// The picks, and a pedestal chosen counts as one: it is built into the same pak.
     fn looks_on(&self) -> usize {
@@ -157,7 +162,7 @@ impl Inputs {
             stock_portraits: ctx.on("heroPortraitsStock"),
             excluded,
             picks: ctx.picks_on(),
-            records: ctx.lib.list().to_vec(),
+            records: ctx.records(),
             pedestals: PedestalAsk::of(ctx.settings),
         }
     }

@@ -118,7 +118,8 @@ export type ScreenModel =
     /** something "dress all" put on is still worn as it left it */
     dressed?: boolean;
     /** the heroes in the four groups of the game's hero grid, then any the game did not say */
-    groups: { attr: string; name: string; heroes: { hero: string; icon: string | null; installed: boolean; meta: string }[] }[];
+    /** held: wearing something match mode keeps out of the game (shell/match-state.ts), shown with a pause where the tick is */
+    groups: { attr: string; name: string; heroes: { hero: string; icon: string | null; installed: boolean; held: boolean; meta: string }[] }[];
   };
 
 /** What the screen can ask the catalog to do. */

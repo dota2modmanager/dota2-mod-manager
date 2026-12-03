@@ -20,6 +20,7 @@ import './ui/scroll-watch.ts';
 import './ui/scroll-idle.ts';
 import { paintAccount, paintMaximized } from './shell/titlebar.ts';
 import './shell/switches.ts';
+import { mountMatchPill } from './shell/MatchPill.tsx';
 import './shell/search.ts';
 import './shell/drop.ts';
 import './shell/progress.ts';
@@ -83,6 +84,7 @@ async function offerToolchain(): Promise<void> {
   window.I18N_LANG = cfg.uiLang === 'ru' || cfg.uiLang === 'zh-CN' ? cfg.uiLang : 'en';
   try { localStorage.setItem('uiLang', window.I18N_LANG); } catch { /* ignore */ }
   applyStaticI18n();
+  mountMatchPill();
   initTheme();
   initPumpkin();
   initBrood();

@@ -205,6 +205,22 @@ interface UpdateApi {
   onUpdate: (cb: (evt: UpdateEvent) => void) => void;
 }
 
+/** Match mode (crates/mm-core/src/owner/owner_match.rs): the item builder's looks left out of the
+ * game while it is on, so every other player keeps the cosmetics they chose. */
+export interface MatchState {
+  on: boolean;
+  /** Dota is running: the build waits for it to close */
+  pending: boolean;
+  /** the player has turned it on before: the dialog that explains it opens only until then */
+  seen: boolean;
+}
+
+export interface MatchApi {
+  state: () => Promise<MatchState>;
+  setEnabled: (on: boolean) => Promise<Reply<Partial<MatchState>>>;
+  onChanged: (cb: (s: MatchState) => void) => void;
+}
+
 export interface AppApi {
   win: WinApi;
   settings: SettingsApi;
@@ -217,6 +233,7 @@ export interface AppApi {
     /** Dota closed seconds after Play, with the enabled mods installed since it last ran normally (crates/mm-core/src/game/game_watch.rs) */
     onQuickExit: (cb: (exit: { seconds: number; suspects: { id: string; name: string }[] }) => void) => void;
   };
+  match: MatchApi;
   account: { signIn: () => Promise<Reply<{ account: NonNullable<StoredSettings['account']> }>>; signOut: () => Promise<Reply> };
   /** likes on mods and follows of authors, kept by the catalog's account service (crates/mm-core/src/catalog/social.rs) */
   social: {
