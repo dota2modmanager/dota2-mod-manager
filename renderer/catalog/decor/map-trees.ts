@@ -20,6 +20,12 @@ export function treeModelOf(name: string): string | null {
   if (!name || /agg_prop/.test(name)) return null;
   const n = name.toLowerCase();
   if (n.includes('.')) return n.slice(0, n.indexOf('.'));
+  // a tower, whose set swaps it as a tree's does: the Dire's parts are named without "_model"
+  // ("dire_tower002dire_tower002") and the Radiant's base is a part of its own
+  // ("radiant_tower002radiant_tower_base001"), so the window kept the Dire's own tower and the
+  // Radiant's round base under the set's
+  const tower = /^((?:radiant|dire)_tower\d+)(?=radiant_|dire_)/.exec(n);
+  if (tower) return tower[1];
   // three takes the dot out of a node's name as it loads the map ("dire_tree004dire_tree004_model"),
   // and numbers a name it has seen; the tree's own part is its model's name twice, and a part of
   // another material keeps its number ("tree_oak_01b.tree_oak_01b_model.12", the blossom)

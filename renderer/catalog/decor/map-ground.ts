@@ -132,7 +132,9 @@ const decoded = new Map<Uint8Array, Promise<THREE.Texture | null>>();
 export async function pictureOf(png: Uint8Array): Promise<THREE.Texture | null> {
   let p = decoded.get(png);
   if (!p) {
-    p = createImageBitmap(new Blob([png as BlobPart], { type: 'image/png' })).then((bitmap) => {
+    // a ground layer keeps its height for the blend in its alpha: a picture multiplied by it, as the
+    // browser decodes one by default, turned the low-alpha layers (grass, paths) black
+    p = createImageBitmap(new Blob([png as BlobPart], { type: 'image/png' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).then((bitmap) => {
       const t = new THREE.Texture(bitmap);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.colorSpace = THREE.SRGBColorSpace;

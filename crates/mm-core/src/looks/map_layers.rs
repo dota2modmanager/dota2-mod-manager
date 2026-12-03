@@ -218,6 +218,13 @@ pub fn add_layer_copies(json: &mut Value, defaults: &[Placed], layers: &[Placed]
             let mut copy = node.clone();
             if let Some(o) = copy.as_object_mut() {
                 o.insert("matrix".into(), json!(mul(&place, local).map(|x| (x * 1e6).round() / 1e6)));
+                // the copy wears its own entity's tint, not the one of the entity it was made from
+                let tinted = p.tint != [255; 3] || o.get("extras").is_some_and(|e| e.get("tint").is_some());
+                if tinted {
+                    if let Some(e) = o.entry("extras").or_insert_with(|| json!({})).as_object_mut() {
+                        e.insert("tint".into(), json!(once(p.tint).map(|c| (c * 10000.0).round() / 10000.0)));
+                    }
+                }
             }
             added.push(copy);
         }
@@ -268,19 +275,34 @@ fn to_linear(c: f64) -> f64 {
     }
 }
 
-/// The export's colours of the materials an entity's model wears made the entity's tint once
-/// linear. The export takes an entity's `rendercolor` (0-255 sRGB) to linear light twice: the
-/// Dire's towers, barracks and throne (65 78 63 to 79 96 78, which the game's shader takes to 0.05
-/// to 0.11 of light) came out at 0.004 to 0.013, black, and every tinted tree darker than the
-/// game's. A scene object's tint (map_scene.rs) is taken once, as the game does. How many materials
-/// were mended.
+/// The tint an entity's copy wears, linear: its `rendercolor` (0-255 sRGB) taken once.
+fn once(tint: [i64; 3]) -> [f64; 3] {
+    tint.map(|c| to_linear(c as f64 / 255.0))
+}
+
+/// Each tinted entity's copy given its own tint (`tint` in its nodes' extras, which the window
+/// lays per copy), and the export's colours of the materials an entity's model wears made the
+/// entity's tint once linear. The export takes an entity's `rendercolor` (0-255 sRGB) to linear
+/// light twice: the Dire's towers, barracks and throne (65 78 63 to 79 96 78, which the game's
+/// shader takes to 0.05 to 0.11 of light) came out at 0.004 to 0.013, black, and every tinted tree
+/// darker than the game's. It also gives every copy of a model one material in one entity's tint:
+/// TI10 Sanctum's 1300 cypresses in three greens and its birches from green to gold all wore one
+/// dark green. A copy of a model whose material carries a colour gets its entity's tint even when
+/// that is white. A scene object's tint (map_scene.rs) is taken once, as the game does. How many
+/// materials were mended.
 pub fn entity_tints(json: &mut Value, entities: &[Placed]) -> usize {
     let Some(nodes) = json.get("nodes").and_then(Value::as_array) else { return 0 };
     let by_place = places(nodes);
-    // the material each tinted entity's nodes wear, and the tint it should have
-    let mut want: HashMap<usize, [f64; 3]> = HashMap::new();
-    for p in entities.iter().filter(|p| p.tint != [255; 3]) {
-        let once = p.tint.map(|c| to_linear(c as f64 / 255.0));
+    let factor = |json: &Value, m: u64| -> Option<[f64; 3]> {
+        let f = json.pointer(&format!("/materials/{m}/pbrMetallicRoughness/baseColorFactor"))?.as_array()?;
+        let c: Vec<f64> = f.iter().take(3).filter_map(Value::as_f64).collect();
+        c.try_into().ok()
+    };
+    // each entity's nodes with the materials they wear, and its tint
+    let mut copies: Vec<(usize, [f64; 3])> = Vec::new();
+    let mut want: HashMap<usize, Vec<[f64; 3]>> = HashMap::new();
+    for p in entities {
+        let once = once(p.tint);
         let prefix = format!("{}.", p.stem);
         for &i in by_place.get(&(p.at[0].round() as i64, p.at[1].round() as i64)).into_iter().flatten() {
             let n = &nodes[i];
@@ -288,31 +310,48 @@ pub fn entity_tints(json: &mut Value, entities: &[Placed]) -> usize {
                 continue;
             }
             let Some(mesh) = n.get("mesh").and_then(Value::as_u64) else { continue };
-            for prim in
-                json.pointer(&format!("/meshes/{mesh}/primitives")).and_then(Value::as_array).into_iter().flatten()
-            {
-                if let Some(m) = prim.get("material").and_then(Value::as_u64) {
-                    want.insert(m as usize, once);
+            let mats: Vec<u64> = json
+                .pointer(&format!("/meshes/{mesh}/primitives"))
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|prim| prim.get("material").and_then(Value::as_u64))
+                .collect();
+            let coloured =
+                mats.iter().any(|&m| factor(json, m).is_some_and(|f| f.iter().any(|c| (c - 1.0).abs() > 1e-3)));
+            if p.tint != [255; 3] || coloured {
+                copies.push((i, once));
+            }
+            if p.tint != [255; 3] {
+                for m in mats {
+                    want.entry(m as usize).or_default().push(once);
                 }
             }
         }
     }
     let mut n = 0;
-    for (m, once) in want {
-        let Some(f) = json
-            .pointer_mut(&format!("/materials/{m}/pbrMetallicRoughness/baseColorFactor"))
-            .and_then(Value::as_array_mut)
-        else {
+    for (m, tints) in want {
+        let Some(got) = factor(json, m as u64) else { continue };
+        // only a colour that is one of its entities' tints taken twice: a material's own colour stays
+        let Some(once) = tints.iter().find(|t| (0..3).all(|k| (got[k] - to_linear(t[k])).abs() < 2e-3)) else {
             continue;
         };
-        let got: Vec<f64> = f.iter().take(3).filter_map(Value::as_f64).collect();
-        // only a colour that is the tint taken twice: a material's own colour stays
-        let twice = once.map(to_linear);
-        if got.len() == 3 && (0..3).all(|k| (got[k] - twice[k]).abs() < 2e-3) {
+        if let Some(f) = json
+            .pointer_mut(&format!("/materials/{m}/pbrMetallicRoughness/baseColorFactor"))
+            .and_then(Value::as_array_mut)
+        {
             for (k, c) in once.iter().enumerate() {
                 f[k] = json!((c * 1e6).round() / 1e6);
             }
             n += 1;
+        }
+    }
+    if let Some(list) = json.get_mut("nodes").and_then(Value::as_array_mut) {
+        for (i, t) in copies {
+            let Some(o) = list.get_mut(i).and_then(Value::as_object_mut) else { continue };
+            if let Some(e) = o.entry("extras").or_insert_with(|| json!({})).as_object_mut() {
+                e.insert("tint".into(), json!(t.map(|c| (c * 10000.0).round() / 10000.0)));
+            }
         }
     }
     n
@@ -406,6 +445,39 @@ mod tests {
         assert!((f[0].as_f64().unwrap() - lin(65.0)).abs() < 1e-5 && (f[1].as_f64().unwrap() - lin(78.0)).abs() < 1e-5);
         assert_eq!(f[3], 1.0);
         assert_eq!(json["materials"][1]["pbrMetallicRoughness"]["baseColorFactor"][0], 0.5);
+    }
+
+    #[test]
+    fn copies_sharing_a_material_each_wear_their_own_tint() {
+        // TI10 Sanctum: one material for every birch, its colour one birch's green taken twice
+        let lin = |c: i64| to_linear(c as f64 / 255.0);
+        let mut green = tree("ti10_goldenbirch001", 0, [100.0, 0.0, 128.0], 0.0, 1.0);
+        green.tint = [88, 120, 67];
+        let mut gold = tree("ti10_goldenbirch001", 0, [900.0, 0.0, 128.0], 0.0, 1.0);
+        gold.tint = [239, 209, 89];
+        let plain = tree("ti10_goldenbirch001", 0, [1700.0, 0.0, 128.0], 0.0, 1.0);
+        let twice = green.tint.map(|c| to_linear(lin(c)));
+        let node = |p: &Placed| json!({ "name": "ti10_goldenbirch001.leaves", "mesh": 0, "matrix": placement(p) });
+        let mut json = json!({
+            "nodes": [node(&green), node(&gold), node(&plain)],
+            "meshes": [{ "primitives": [{ "material": 0 }] }],
+            "materials": [{ "pbrMetallicRoughness": { "baseColorFactor": [twice[0], twice[1], twice[2], 1.0] } }]
+        });
+        assert_eq!(entity_tints(&mut json, &[green.clone(), gold.clone(), plain]), 1);
+        let tint_of = |json: &Value, i: usize| -> Vec<f64> {
+            json["nodes"][i]["extras"]["tint"].as_array().unwrap().iter().map(|c| c.as_f64().unwrap()).collect()
+        };
+        let tint = |i: usize| tint_of(&json, i);
+        assert!((tint(0)[1] - lin(120)).abs() < 1e-4);
+        assert!((tint(1)[0] - lin(239)).abs() < 1e-4 && (tint(1)[1] - lin(209)).abs() < 1e-4);
+        // a white birch is white, not the material's green
+        assert_eq!(tint(2), vec![1.0, 1.0, 1.0]);
+        // a world layer's birch made from the green one wears its own gold
+        let mut layer = gold;
+        layer.at = [3000.0, 0.0, 128.0];
+        json["scenes"] = json!([{ "nodes": [0, 1, 2] }]);
+        assert_eq!(add_layer_copies(&mut json, &[green], &[layer]), 1);
+        assert!((tint_of(&json, 3)[0] - lin(239)).abs() < 1e-4);
     }
 
     #[test]
