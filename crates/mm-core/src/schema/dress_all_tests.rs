@@ -135,7 +135,8 @@ fn a_set_piece_swapped_out_leaves_my_mods_and_the_players_own_pick_stays() {
     let (helm, blade) = (slot_of("axe", "head"), slot_of("axe", "weapon"));
     // the player's own head before the set: the set covers it, switched off, as ever
     pick_cosmetic(&mut lib, &helm, "100", Some("Axe Default Head"), None, "").unwrap();
-    let set = crate::item_builder_sets::item_sets(TABLE, &crate::item_builder_slots::item_slots(TABLE).unwrap()).unwrap();
+    let set =
+        crate::item_builder_sets::item_sets(TABLE, &crate::item_builder_slots::item_slots(TABLE).unwrap()).unwrap();
     let red = set.iter().find(|s| s.name == "Axe Red Set").unwrap();
     assert_eq!(pick_set(&mut lib, TABLE, &red.id, 0.0).unwrap(), (2, 2));
     assert_eq!(worn(&lib), [(helm.clone(), "200".into()), (blade.clone(), "300".into())]);
