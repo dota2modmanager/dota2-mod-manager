@@ -252,7 +252,7 @@ export async function mountMapView(host: HTMLElement, samples: Partial<Record<De
       asked = window.api.decor.ground(ground.map ?? '', ground.facets ?? undefined).then((r) => r?.materials ?? null, () => null);
       groundsAsked.set(key, asked);
     }
-    void asked.then((m) => { onProgress(null); if (groundShown === key) void setGround(m, changed); });
+    void asked.then((m) => { onProgress(null); if (groundShown === key) void setGround(m, changed, key.startsWith('|')); });
   };
 
   const startEffects = () => {
