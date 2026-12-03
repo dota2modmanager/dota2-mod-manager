@@ -15,6 +15,11 @@
  *   GET    /stats               the public totals the site draws: users, versions, top functions,
  *                               mods and heroes, out of `daily`
  *   GET    /admin/stats         the same for one day, worked out of the raw pings on the spot
+ *   PUT    /profile-stats       the numbers a signed-in catalog user's own app counted (hours in Dota
+ *                               with mods on, catalog mods installed), when they chose to show them
+ *                               (Authorization: Bearer statsKey, from the catalog account service)
+ *   GET    /profile-stats/:id   anybody reads them; :id is the first 24 hex of sha256(statsKey)
+ *   DELETE /profile-stats       the owner hides them again (Authorization: Bearer statsKey)
  *   (cron)                      folds yesterday's pings into `daily`, drops pings past RAW_DAYS
  *
  * Nothing is deleted on our side when a version ships: an old report is how a bug that comes back
@@ -28,7 +33,12 @@
  * Addresses are never stored, only a keyed hash of them for the daily limit (as the pumpkin
  * worker does); the country comes from Cloudflare's request.cf.
  *
- * Storage: R2 (the zips), D1 (schema.sql, the index). Secrets: ADDR_SALT, ADMIN_TOKEN,
+ * Profile statistics are a separate thing from the usage statistics above: one R2 object per
+ * statsKey, named by a hash of it, tied to no install id and to nothing in D1. The body is tiny and
+ * a key owns one object. The numbers are checked for plausibility against the previous write and
+ * the clock (see putStats); a refused write keeps nothing.
+ *
+ * Storage: R2 (the zips, profile-stats/), D1 (schema.sql, the index). Secrets: ADDR_SALT, ADMIN_TOKEN,
  * DISCORD_WEBHOOK (optional: a line in a private channel for every new report). See README.md.
  */
 
@@ -356,6 +366,89 @@ export async function stats(env, now) {
   };
 }
 
+const STATS_KEY = /^[A-Za-z0-9_-]{32,64}$/;
+const MAX_STATS_BODY = 1024;
+const MAX_DEVICES = 5;
+const MAX_STAT = 100000;
+// Plausibility: a modified app could send anything, so a write is checked against the last one.
+const MIN_GAP_MS = 60_000; // two writes for one object closer than this (any device): 429
+const INSTALL_PER_HOUR = 300; // most catalog mods one device can add per hour elapsed
+const FIRST_HOURS = 1000; // most hours a device we have not seen may start with
+const FIRST_INSTALLED = 3000; // most installed mods a device we have not seen may start with
+const NEW_DEVICE_GAP_MS = 24 * 3_600_000; // a new device may join an object at most this often
+
+const bearer = (req) => (req.headers.get('Authorization') || '').replace(/^Bearer /, '');
+const statsId = async (key) => (await sha256(key)).slice(0, 24);
+
+/** One computer's numbers, or null. */
+export function readStats(raw) {
+  const p = parse(raw, null);
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
+  const { device, hours, installed } = p;
+  if (typeof device !== 'string' || !/^[0-9a-f]{16,32}$/.test(device)) return null;
+  if (typeof hours !== 'number' || !Number.isFinite(hours) || hours < 0 || hours > MAX_STAT) return null;
+  if (!Number.isInteger(installed) || installed < 0 || installed > MAX_STAT) return null;
+  return { device, hours, installed };
+}
+
+export async function putStats(env, req, now) {
+  const key = bearer(req);
+  if (!STATS_KEY.test(key)) return json(401, { error: 'who' });
+  // a declared size past the limit is refused before the body is read
+  if (Number(req.headers.get('Content-Length')) > MAX_STATS_BODY) return json(413, { error: 'big' });
+  const text = await req.text();
+  if (enc.encode(text).length > MAX_STATS_BODY) return json(413, { error: 'big' });
+  const s = readStats(text);
+  if (!s) return json(400, { error: 'stats' });
+  const id = await statsId(key);
+  const name = `profile-stats/${id}.json`;
+  const old = await env.BUCKET.get(name);
+  const devices = parse(old ? await old.text() : null, {}).devices || {};
+  const list = Object.values(devices);
+  if (list.some((d) => now - (Number(d.at) || 0) < MIN_GAP_MS)) return json(429, { error: 'slow_down' });
+  const refuse = (why) => json(422, { error: 'implausible', why });
+  const prev = devices[s.device];
+  if (prev) {
+    const elapsed = now - (Number(prev.at) || 0);
+    if (s.hours < prev.hours - 0.05) return refuse('hours_down');
+    if ((s.hours - prev.hours) * 3_600_000 > elapsed * 1.1 + 5 * 60_000) return refuse('hours_fast');
+    if (s.installed - prev.installed > INSTALL_PER_HOUR * (elapsed / 3_600_000) + 50) return refuse('installed_fast');
+  } else {
+    if (s.hours > FIRST_HOURS) return refuse('hours_first');
+    if (s.installed > FIRST_INSTALLED) return refuse('installed_first');
+    const newest = list.reduce((n, d) => Math.max(n, Number(d.since ?? d.at) || 0), 0);
+    if (list.length && now - newest < NEW_DEVICE_GAP_MS) return refuse('device_fast');
+  }
+  devices[s.device] = { hours: s.hours, installed: s.installed, at: now, since: prev ? (prev.since ?? prev.at) : now };
+  const keep = Object.entries(devices).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, MAX_DEVICES);
+  await env.BUCKET.put(name, JSON.stringify({ devices: Object.fromEntries(keep) }), { httpMetadata: { contentType: 'application/json' } });
+  return json(200, { ok: true, id });
+}
+
+export async function readStatsPublic(env, id) {
+  if (!/^[0-9a-f]{24}$/.test(String(id || ''))) return json(404, { error: 'unknown' });
+  const obj = await env.BUCKET.get(`profile-stats/${id}.json`);
+  if (!obj) return json(404, { error: 'unknown' });
+  const list = Object.values(parse(await obj.text(), {}).devices || {});
+  const body = {
+    hours: Math.round(list.reduce((n, d) => n + (Number(d.hours) || 0), 0) * 10) / 10,
+    installed: list.reduce((n, d) => Math.max(n, Number(d.installed) || 0), 0),
+    at: list.reduce((n, d) => Math.max(n, Number(d.at) || 0), 0),
+  };
+  return new Response(JSON.stringify(body), {
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300', 'Access-Control-Allow-Origin': '*' },
+  });
+}
+
+export async function forgetStats(env, req) {
+  const key = bearer(req);
+  if (!STATS_KEY.test(key)) return json(401, { error: 'who' });
+  const name = `profile-stats/${await statsId(key)}.json`;
+  if (!(await env.BUCKET.get(name))) return json(404, { error: 'unknown' });
+  await env.BUCKET.delete(name);
+  return json(200, { ok: true });
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
@@ -365,6 +458,11 @@ export default {
       if (req.method === 'POST' && url.pathname === '/report') return await submit(env, req, now, ctx);
       if (req.method === 'POST' && url.pathname === '/ping') return await ping(env, req, now);
       if (req.method === 'DELETE' && a === 'ping' && b && !c) return await forgetPing(env, b);
+      if (a === 'profile-stats' && !c) {
+        if (req.method === 'PUT' && !b) return await putStats(env, req, now);
+        if (req.method === 'DELETE' && !b) return await forgetStats(env, req);
+        if (req.method === 'GET' && b) return await readStatsPublic(env, b);
+      }
       if (req.method === 'GET' && url.pathname === '/stats') {
         const body = await stats(env, now);
         return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' } });
