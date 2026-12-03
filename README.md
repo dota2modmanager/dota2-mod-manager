@@ -141,6 +141,11 @@ kind of mod, helper scripts for Blender and Python, and the `npm run modkit` com
 We wrote it down while building a full custom Necrophos set this way. The guide for people:
 [Make Dota 2 mods with AI](https://dota2modmanager.com/docs/ai-mods/).
 
+If you use the skill, tell us how it went. A report on what your assistant got stuck on, or a
+pull request that fixes `SKILL.md`, `SETUP.md` or a reference, is welcome: open an
+[issue](https://github.com/dota2modmanager/dota2-mod-manager/issues/new/choose) or a PR, whichever
+assistant you ran it with.
+
 <br>
 
 ## Install
