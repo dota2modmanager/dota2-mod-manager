@@ -624,7 +624,7 @@ export async function buildHero(manifest, url, manager, time, light, textureScal
       const usable=source.animations.filter(c=>c.name!=='bindPose'&&!c.name.startsWith('@'));
       const named = usable.map((c) => [c, tail(c.name)]).sort((a, b) => b[1] - a[1])[0];
       const clip = named && named[1] >= 2 ? named[0] : usable.find((c) => c.name === info.clips?.[activity||'ACT_DOTA_IDLE']) || usable.find(c=>/(^|[_/])(idle|loop)([_/]|$)/i.test(c.name)) || usable[0] || null;
-      return { scene, clip, materials: own };
+      return { scene, clip, clips: usable, attachments: info.attachments || {}, materials: own };
     },
   };
   // Items' particle textures come with full addresses.
@@ -1025,7 +1025,7 @@ export async function buildHero(manifest, url, manager, time, light, textureScal
           const itemManager = new THREE.LoadingManager(), tex = textureOf(new THREE.TextureLoader(itemManager), source.url);
           const scenes = await Promise.all(s.models.map((n) => loader.loadAsync(source.url(m.models[n]))));
           const itemCube = cubeOf(source.url, itemManager);
-          for (const [path, info] of Object.entries(m.fxModels || {})) { const file = source.url(info.file); propModels[file] ||= await loader.loadAsync(file); (manifest.fxModels ||= {})[path] ||= { file, clips: info.clips, materials: m.materials, texture: tex, cube: itemCube }; }
+          for (const [path, info] of Object.entries(m.fxModels || {})) { const file = source.url(info.file); propModels[file] ||= await loader.loadAsync(file); (manifest.fxModels ||= {})[path] ||= { file, clips: info.clips, attachments: info.attachments, materials: m.materials, texture: tex, cube: itemCube }; }
           lib.add({ systems: m.systems, snapshots: m.snapshots, textures: Object.fromEntries(Object.entries(m.textures || {}).map(([k, v]) => [k, { ...v, file: source.url(`fx/${v.file}`) }])) });
           scenes.forEach((sc, i) => dress(sc.scene, m.materials, tex, source.url(''), itemCube, m.skins?.[s.models[i]]?.[(s.skin || 0) - 1]));
           await new Promise((done) => { if (!itemManager.itemsTotal || itemManager.itemsLoaded >= itemManager.itemsTotal) done(); else { itemManager.onLoad = done; itemManager.onError = () => {}; } });

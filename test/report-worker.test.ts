@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import worker, { readMeta, isZip, newId, plainId, webhookText, readPing, nightly, PER_ADDRESS_PER_DAY, MAX_BYTES } from '../tools/ops/report-worker/worker.mjs';
 
@@ -31,11 +32,16 @@ function d1() {
 }
 
 function r2() {
-  const files = new Map<string, Uint8Array>();
+  const files = new Map<string, Uint8Array | string>();
   return {
     files,
-    put: async (k: string, v: Uint8Array) => { files.set(k, v); },
-    get: async (k: string) => (files.has(k) ? { body: files.get(k) } : null),
+    put: async (k: string, v: Uint8Array | string) => { files.set(k, v); },
+    get: async (k: string) => {
+      if (!files.has(k)) return null;
+      const body = files.get(k)!;
+      const bytes = typeof body === 'string' ? new TextEncoder().encode(body) : body;
+      return { body, text: async () => new TextDecoder().decode(bytes), json: async () => JSON.parse(new TextDecoder().decode(bytes)) };
+    },
     delete: async (k: string) => { files.delete(k); },
   };
 }
@@ -204,4 +210,185 @@ test('the nightly job folds a day into counts, drops old pings, and /stats reads
   await nightly(e, day + 86400000);
   const again = e.DB.raw.prepare("SELECT value FROM daily WHERE day = ? AND metric = 'users'").get(at(day)) as { value: number };
   assert.equal(again.value, 2);
+});
+
+const KEY = 'k'.repeat(32);
+const sha = (t: string) => createHash('sha256').update(t).digest('hex');
+const T0 = 1_800_000_000_000;
+const MIN = 60_000;
+const HOUR = 3_600_000;
+// the worker reads Date.now() once per request, so the clock is set around the call
+const putStats = async (e: ReturnType<typeof env>, body: unknown, key = KEY, t = T0) => {
+  const real = Date.now;
+  Date.now = () => t;
+  try {
+    return await worker.fetch(new Request('https://report.test/profile-stats', {
+      method: 'PUT', headers: { Authorization: `Bearer ${key}` }, body: typeof body === 'string' ? body : JSON.stringify(body),
+    }), e, {});
+  } finally {
+    Date.now = real;
+  }
+};
+const readStatsOf = (e: ReturnType<typeof env>, id: string) => worker.fetch(new Request(`https://report.test/profile-stats/${id}`), e, {});
+const dev = (n: number) => String(n).repeat(16);
+
+test('profile stats: written with the key, read by the sha256 id, public and cacheable', async () => {
+  const e = env();
+  const put = await putStats(e, { device: dev(1), hours: 12.34, installed: 7 });
+  assert.equal(put.status, 200);
+  const { ok, id } = await put.json();
+  assert.equal(ok, true);
+  assert.equal(id, sha(KEY).slice(0, 24));
+  assert.ok(e.BUCKET.files.has(`profile-stats/${id}.json`));
+  const res = await readStatsOf(e, id);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('Cache-Control'), 'public, max-age=300');
+  assert.equal(res.headers.get('Access-Control-Allow-Origin'), '*');
+  const body = await res.json();
+  assert.equal(body.hours, 12.3);
+  assert.equal(body.installed, 7);
+  assert.ok(body.at > 0);
+});
+
+test('profile stats: two computers add hours and give the larger installed count; one computer overwrites itself', async () => {
+  const e = env();
+  await putStats(e, { device: dev(1), hours: 10, installed: 3 });
+  const { id } = await (await putStats(e, { device: dev(2), hours: 5.25, installed: 9 }, KEY, T0 + 25 * HOUR)).json();
+  assert.equal((await putStats(e, { device: dev(1), hours: 11, installed: 3 }, KEY, T0 + 26 * HOUR)).status, 200);
+  const body = await (await readStatsOf(e, id)).json();
+  assert.equal(body.hours, 16.3);
+  assert.equal(body.installed, 9);
+});
+
+test('profile stats: a 6th computer drops the one that wrote longest ago', async () => {
+  const e = env();
+  let id = '';
+  for (let i = 1; i <= 6; i++) {
+    id = (await (await putStats(e, { device: dev(i), hours: 1, installed: i }, KEY, T0 + i * 25 * HOUR)).json()).id;
+  }
+  const stored = JSON.parse(e.BUCKET.files.get(`profile-stats/${id}.json`) as string);
+  assert.deepEqual(Object.keys(stored.devices).sort(), [2, 3, 4, 5, 6].map(dev).sort());
+  assert.equal((await (await readStatsOf(e, id)).json()).hours, 5);
+});
+
+test('profile stats: a bad key is 401, a bad body 400, a bad or unknown id 404', async () => {
+  const e = env();
+  const ok = { device: dev(1), hours: 1, installed: 1 };
+  assert.equal((await putStats(e, ok, 'short')).status, 401);
+  assert.equal((await putStats(e, ok, 'bad key!'.repeat(5))).status, 401);
+  assert.equal((await worker.fetch(new Request('https://report.test/profile-stats', { method: 'PUT', body: '{}' }), e, {})).status, 401);
+  for (const bad of ['nope', { ...ok, device: 'XYZ' }, { ...ok, hours: -1 }, { ...ok, hours: 100001 },
+    { ...ok, hours: '5' }, { ...ok, installed: 1.5 }, { ...ok, installed: 100001 }]) {
+    assert.equal((await putStats(e, bad)).status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await putStats(e, { ...ok, pad: 'x'.repeat(1100) })).status, 413);
+  assert.equal(e.BUCKET.files.size, 0);
+  assert.equal((await readStatsOf(e, 'a'.repeat(23))).status, 404);
+  assert.equal((await readStatsOf(e, 'A'.repeat(24))).status, 404);
+  assert.equal((await readStatsOf(e, 'a'.repeat(24))).status, 404);
+});
+
+test('profile stats: DELETE removes the object only for the right key', async () => {
+  const e = env();
+  const { id } = await (await putStats(e, { device: dev(1), hours: 1, installed: 1 })).json();
+  const del = (key: string) => worker.fetch(new Request('https://report.test/profile-stats', { method: 'DELETE', headers: { Authorization: `Bearer ${key}` } }), e, {});
+  assert.equal((await del('x'.repeat(32))).status, 404);
+  assert.equal((await readStatsOf(e, id)).status, 200);
+  assert.equal((await del('short')).status, 401);
+  assert.equal((await del(KEY)).status, 200);
+  assert.equal((await readStatsOf(e, id)).status, 404);
+  assert.equal((await del(KEY)).status, 404);
+});
+
+test('profile stats: the usage tables are not touched', async () => {
+  const e = env();
+  const { id } = await (await putStats(e, { device: dev(1), hours: 1, installed: 1 })).json();
+  await readStatsOf(e, id);
+  await worker.fetch(new Request('https://report.test/profile-stats', { method: 'DELETE', headers: { Authorization: `Bearer ${KEY}` } }), e, {});
+  for (const t of ['pings', 'daily', 'reports']) {
+    assert.equal((e.DB.raw.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n, 0, t);
+  }
+});
+
+const statsId = sha(KEY).slice(0, 24);
+const stored = (e: ReturnType<typeof env>) => e.BUCKET.files.get(`profile-stats/${statsId}.json`) as string;
+const first = { device: dev(1), hours: 10, installed: 100 };
+/** The write is refused with this status and error, and the stored object stays byte-identical. */
+const refused = async (e: ReturnType<typeof env>, body: unknown, t: number, status: number, error: string, why?: string) => {
+  const before = stored(e);
+  const res = await putStats(e, body, KEY, t);
+  assert.equal(res.status, status);
+  const j = await res.json();
+  assert.equal(j.error, error);
+  if (why) assert.equal(j.why, why);
+  assert.equal(stored(e), before, 'a refused write stores nothing');
+};
+
+test('profile stats: +0.5 h after 40 minutes is accepted', async () => {
+  const e = env();
+  await putStats(e, first);
+  assert.equal((await putStats(e, { ...first, hours: 10.5 }, KEY, T0 + 40 * MIN)).status, 200);
+  assert.equal(JSON.parse(stored(e)).devices[dev(1)].hours, 10.5);
+});
+
+test('profile stats: hours going down is refused, a drop within 0.05 is not', async () => {
+  const e = env();
+  await putStats(e, first);
+  await refused(e, { ...first, hours: 9.9 }, T0 + 10 * MIN, 422, 'implausible', 'hours_down');
+  assert.equal((await putStats(e, { ...first, hours: 9.96 }, KEY, T0 + 10 * MIN)).status, 200);
+});
+
+test('profile stats: hours growing faster than the clock is refused', async () => {
+  const e = env();
+  await putStats(e, first);
+  // 10 minutes elapsed allow 10 * 1.1 + 5 = 16 minutes of growth
+  await refused(e, { ...first, hours: 10.3 }, T0 + 10 * MIN, 422, 'implausible', 'hours_fast');
+  assert.equal((await putStats(e, { ...first, hours: 10.25 }, KEY, T0 + 10 * MIN)).status, 200);
+});
+
+test('profile stats: installed growing too fast is refused, falling is free', async () => {
+  const e = env();
+  await putStats(e, first);
+  // one hour allows 300 + 50
+  await refused(e, { ...first, hours: 10.5, installed: 451 }, T0 + HOUR, 422, 'implausible', 'installed_fast');
+  assert.equal((await putStats(e, { ...first, hours: 10.5, installed: 450 }, KEY, T0 + HOUR)).status, 200);
+  assert.equal((await putStats(e, { ...first, hours: 10.6, installed: 0 }, KEY, T0 + 2 * HOUR)).status, 200);
+});
+
+test('profile stats: a first-seen device starts at no more than 1000 hours and 3000 mods', async () => {
+  const e = env();
+  for (const [body, why] of [[{ device: dev(1), hours: 1000.5, installed: 1 }, 'hours_first'], [{ device: dev(1), hours: 1, installed: 3001 }, 'installed_first']] as const) {
+    const res = await putStats(e, body);
+    assert.equal(res.status, 422);
+    assert.deepEqual(await res.json(), { error: 'implausible', why });
+    assert.equal(e.BUCKET.files.size, 0);
+  }
+  assert.equal((await putStats(e, { device: dev(1), hours: 1000, installed: 3000 })).status, 200);
+});
+
+test('profile stats: a second new device within 24 hours is refused', async () => {
+  const e = env();
+  await putStats(e, first);
+  await refused(e, { device: dev(2), hours: 1, installed: 1 }, T0 + 23 * HOUR, 422, 'implausible', 'device_fast');
+  assert.equal((await putStats(e, { device: dev(2), hours: 1, installed: 1 }, KEY, T0 + 24 * HOUR)).status, 200);
+  const s = JSON.parse(stored(e));
+  assert.equal(s.devices[dev(1)].since, T0);
+  assert.equal(s.devices[dev(2)].since, T0 + 24 * HOUR);
+});
+
+test('profile stats: an old object without `since` uses `at`; `since` stays on update; the public shape is unchanged', async () => {
+  const e = env();
+  e.BUCKET.files.set(`profile-stats/${statsId}.json`, JSON.stringify({ devices: { [dev(1)]: { hours: 5, installed: 5, at: T0 } } }));
+  await refused(e, { device: dev(2), hours: 1, installed: 1 }, T0 + 23 * HOUR, 422, 'implausible', 'device_fast');
+  assert.equal((await putStats(e, { device: dev(1), hours: 5.5, installed: 5 }, KEY, T0 + HOUR)).status, 200);
+  assert.equal(JSON.parse(stored(e)).devices[dev(1)].since, T0);
+  assert.deepEqual(Object.keys(await (await readStatsOf(e, statsId)).json()).sort(), ['at', 'hours', 'installed']);
+});
+
+test('profile stats: a second write within a minute is 429, whichever device wrote last', async () => {
+  const e = env();
+  await putStats(e, first);
+  await refused(e, { ...first, hours: 10.01 }, T0 + 59_999, 429, 'slow_down');
+  await refused(e, { device: dev(2), hours: 1, installed: 1 }, T0 + 30_000, 429, 'slow_down');
+  assert.equal((await putStats(e, { ...first, hours: 10.01 }, KEY, T0 + MIN)).status, 200);
 });

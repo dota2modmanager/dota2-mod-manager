@@ -98,7 +98,8 @@ export function heroMaterial(m, texture, time, light, cube = null) {
   // zone's light colour; 8 more where the zone asked for it, greys too) and a material per zone
   // [metalness, gloss, shine, rim] in 0-1, -1 for the material's own, and the detail's strength
   // (its mask) per zone the same way.
-  uniforms.uPaintTone = { value: Array.from({ length: 9 }, () => new THREE.Vector4()) };
+  // mode 0 until a paint comes: a material no paint reaches (a particle's model) keeps its colour
+  uniforms.uPaintTone = { value: Array.from({ length: 9 }, () => new THREE.Vector4(0, 0, 0, 0)) };
   uniforms.uPaintTo = { value: Array.from({ length: 9 }, () => new THREE.Vector4(0, 0, 0, 0.5)) };
   uniforms.uPaintMat = { value: Array.from({ length: 9 }, () => new THREE.Vector4(-1, -1, -1, -1)) };
   uniforms.uPaintDetail = { value: Array.from({ length: 9 }, () => -1) };
@@ -170,9 +171,10 @@ uniform vec3 uRimColor, uSpecColor, uDetailTint, uLightDir, uLightColor, uAmbien
       .replace('#include <opaque_fragment>', `${m.color ? '' : 'vec2 vMapUv = vec2(0.0);'}
 vec4 heroMasks = texture2D(tMasks, vMapUv), heroSpec = texture2D(tSpec, vMapUv);
 ${m.workshopMasks ? `// the game's own masks, in the Workshop's layout: masks 1 R detail, G diffuse warp, B metalness,
-// A self-illumination (only where F_SELF_ILLUM is on); masks 2 R specular, G rim, B tint, A exponent
+// A self-illumination; masks 2 R specular, G rim, B tint, A exponent. hero.vfx has no self-illumination
+// combo: it always mixes towards the albedo by masks 1 A (Invoker Kid's orbs light their faces that way)
 vec4 heroRaw1 = ${m.masks ? 'heroMasks' : 'vec4(0.0)'}, heroRaw2 = ${m.specular ? 'heroSpec' : 'vec4(0.0)'};
-heroMasks = vec4(heroRaw1.r, ${m.selfIllum ? 'heroRaw1.a' : '0.0'}, heroRaw2.g, heroRaw1.g);
+heroMasks = vec4(heroRaw1.r, heroRaw1.a, heroRaw2.g, heroRaw1.g);
 heroSpec = vec4(heroRaw2.r, heroRaw1.b, heroRaw2.b, heroRaw2.a);` : ''}
 vec4 heroDetailTex = texture2D(tDetail, vMapUv * uDetailScale + fract(uDetailScroll * uTime));
 // the recolour: each zone's paint and material by how much of the pixel is in it
@@ -217,7 +219,8 @@ float heroShadow = 1.0;
 heroShadow = getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowIntensity, directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vDirectionalShadowCoord[0]);
 #endif
 float heroHalf = heroNL * 0.5 + 0.5;
-vec3 heroRamp = mix(vec3(heroHalf), texture2D(tDiffuseWarp, vec2(heroHalf, 0.5)).rgb, uDiffuseWarp * heroMasks.a);
+// the warp's row is the warp mask too (hero.vfx samples it at u = lighting, v = masks 1 G)
+vec3 heroRamp = mix(vec3(heroHalf), texture2D(tDiffuseWarp, vec2(heroHalf, heroMasks.a)).rgb, uDiffuseWarp * heroMasks.a);
 vec3 heroDiffuse = heroRamp * heroShadow * uLightColor + clamp(dot(uAmbientDir, normal), 0.0, 1.0) * uAmbientColor + (1.0 - heroShadow) * uShadowColor;
 // Keep the native metal mask. Without the game's lighting stages, dielectric
 // highlights need a bounded gain, and near-zero exponents gloss entire limbs.
