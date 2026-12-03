@@ -92,7 +92,9 @@ const darkOf = (names: string[]) => LOOK_GROUPS.filter((g) => names.includes(g))
 
 /** One of the two windows, on what is on now. */
 export async function openDecor(from: Element | null, kind: 'map' | 'optimize' = 'optimize'): Promise<void> {
-  const [r, l] = await Promise.all([window.api.decor.state(), kind === 'map' ? looks() : Promise.resolve(null)]);
+  // Optimization draws the sets on as well: its map stood the side's plain tower, whose file the set's
+  // pak had put its own model under, and the window showed a white shape the game never draws
+  const [r, l] = await Promise.all([window.api.decor.state(), looks()]);
   if (r.error || !('counts' in r)) { toast(r.error || L`Не удалось прочитать карту`, 'error'); return; }
   const terrains = catalogMods('terrains').map((x) => ({ name: x.name, file: x.file, preview: x.preview }));
   const mapNames = r.map?.names ?? [];

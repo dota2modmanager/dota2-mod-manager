@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeMeshesAsync, tintOf } from './map-merge.ts';
+import { tintPictures } from './map-tint.ts';
 
 export type TreeMode = 'own' | 'kind' | 'map';
 export type Side = 'radiant' | 'dire';
@@ -58,8 +59,33 @@ export async function modelParts(path: string, prepare: (m: THREE.Material) => v
   gltf.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && !hiddenPart(o.name)) out.push(o as THREE.Mesh); });
   // a part whose material the toolchain could not find has none, and three draws it white: a leaf's green
   for (const p of out) if (!Array.isArray(p.material) && !(p.material.userData as { vmat?: unknown }).vmat) p.material = leaf;
-  for (const p of out) [p.material].flat().forEach(prepare);
+  // its tint mask named as the map's own models have it (map_scene.rs prop_tint_mask): a set's
+  // tower took the Dire's dark tint all over and stood black, where the game keeps it to the mask
+  const mats = [...new Set(out.flatMap((p) => [p.material].flat()))];
+  for (const m of mats) {
+    const i = propTintMaskOf(m, gltf.parser.json as GltfJson);
+    if (i !== null) m.userData.propTintMask = i;
+  }
+  mats.forEach(prepare);
+  await Promise.all(mats.map((m) => tintPictures(m, gltf.parser)));
   return out;
+}
+
+interface GltfJson { textures?: { source?: number }[]; images?: { name?: string; uri?: string }[] }
+
+/** The texture of a model's export that is its material's tint mask (global_lit_simple.vfx under
+ * F_TINT_MASK, g_tTintMask), by the picture's name, or null for a material without one. */
+export function propTintMaskOf(m: THREE.Material, json: GltfJson): number | null {
+  const vmat = (m.userData as { vmat?: { IntParams?: Record<string, number>; TextureParams?: Record<string, string> } }).vmat;
+  const vtex = vmat?.IntParams?.F_TINT_MASK === 1 ? vmat.TextureParams?.g_tTintMask : undefined;
+  if (!vtex) return null;
+  const stem = (p: string) => (p.split('/').pop() ?? p).toLowerCase();
+  const want = stem(vtex);
+  const i = (json.textures ?? []).findIndex((t) => {
+    const img = t.source === undefined ? undefined : json.images?.[t.source];
+    return !!img?.name && stem(img.name) === want;
+  });
+  return i < 0 ? null : i;
 }
 
 /** `parts` once at each of `places`; `lifted`: stood on the ground when its middle is at its origin;

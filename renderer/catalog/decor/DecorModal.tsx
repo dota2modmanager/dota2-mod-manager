@@ -81,7 +81,7 @@ export interface DecorModalActions {
   install: () => void;
 }
 
-function MapStage({ samples, groups, looks, ground, map, paint, weather, lights, video }: { samples: Partial<Record<DecorGroup, DecorSample>>; groups: DecorGroup[]; looks: MapLooks; ground: GroundLook; map: string | null; paint: TerrainPaint | null; weather: string | null; lights: Record<string, ZoneLight> | null; video: VideoSettings | null }) {
+function MapStage({ samples, groups, looks, ground, map, paint, weather, particles, lights, video }: { samples: Partial<Record<DecorGroup, DecorSample>>; groups: DecorGroup[]; looks: MapLooks; ground: GroundLook; map: string | null; paint: TerrainPaint | null; weather: string | null; particles: boolean; lights: Record<string, ZoneLight> | null; video: VideoSettings | null }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<import('./map-view.ts').MapView | null>(null);
   // a failure is not still working: it shows without the spinner
@@ -95,7 +95,7 @@ function MapStage({ samples, groups, looks, ground, map, paint, weather, lights,
       view.current = v;
       v.show(new Set(groups), looks, ground);
       v.paint(paint);
-      v.weather(weather, lights);
+      v.weather(weather, lights, particles);
     });
     return () => { gone = true; view.current?.dispose(); view.current = null; };
     // the map loads once per window; the groups only switch what shows
@@ -103,7 +103,7 @@ function MapStage({ samples, groups, looks, ground, map, paint, weather, lights,
   }, [samples, map]);
   useEffect(() => { view.current?.show(new Set(groups), looks, ground); }, [groups, looks, ground.map, ground.facets]);
   useEffect(() => { view.current?.paint(paint); }, [paint]);
-  useEffect(() => { view.current?.weather(weather, lights); }, [weather, lights]);
+  useEffect(() => { view.current?.weather(weather, lights, particles); }, [weather, lights, particles]);
   return (
     <div className="opt-map" ref={host}>
       {note && <div className="opt-map-note"><span className="ms">{note.failed ? 'error' : 'progress_activity'}</span>{note.text}</div>}
@@ -151,7 +151,10 @@ export function DecorModal({ m, actions }: { m: DecorModalModel; actions: DecorM
   const paint = m.terrainLook?.kind === 'pak' ? m.terrainLook : null;
   // a whole map lights itself, as the game lights it; a weather it has no zones for keeps the default map's
   const lights = map && m.terrainLook?.kind === 'map' && m.terrainLook.light ? { ...m.weatherLight, ...m.terrainLook.light } : m.weatherLight;
-  const weather = isMap ? m.weather : (m.groups.includes('weather') ? null : m.installedWeather);
+  // Optimization's Weather takes the weather's particles out of the game and leaves its light: the
+  // zone's light is the map's own, and the window went to the plain map's daylight under spring's lilac
+  const weather = isMap ? m.weather : m.installedWeather;
+  const particles = isMap || !m.groups.includes('weather');
   // the dark look is the map's: Optimization draws the one on, beside the groups it takes out
   const shown = isMap ? m.groups : [...m.groups.filter((g) => !LOOK_GROUPS.includes(g)), ...m.installedDark];
   const nothing = isMap ? !m.groups.length && !m.terrain && !m.weather && !m.groundFacets && !m.oneSize && !m.installedOneSize : !m.groups.length;
@@ -164,7 +167,7 @@ export function DecorModal({ m, actions }: { m: DecorModalModel; actions: DecorM
         <button className="modal-close" id="modalCloseBtn" aria-label={L`Закрыть`} onClick={actions.close}><span className="ms">close</span></button>
       </div>
       <div className="opt-body">
-        {m.samples ? <MapStage key={map ?? 'dota'} samples={m.samples} groups={shown} looks={looksOf(m)} ground={{ map: null, facets: m.groundFacets }} map={map} paint={paint} weather={weather} lights={lights} video={m.video} /> : <div className="opt-map" />}
+        {m.samples ? <MapStage key={map ?? 'dota'} samples={m.samples} groups={shown} looks={looksOf(m)} ground={{ map: null, facets: m.groundFacets }} map={map} paint={paint} weather={weather} particles={particles} lights={lights} video={m.video} /> : <div className="opt-map" />}
         <aside className="opt-side">
           {isMap ? <MapSide m={m} actions={actions} /> : <OptSide m={m} actions={actions} />}
           <div className="opt-actions">

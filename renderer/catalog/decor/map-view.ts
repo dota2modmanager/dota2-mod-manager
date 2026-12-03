@@ -24,7 +24,7 @@ import { mapAO } from './map-ao.ts';
 import { mapVideo } from './map-video.ts';
 import { mapOutput } from './map-output.ts';
 import { isShiny, specPictures, specShader } from './map-spec.ts';
-import { glowKey, glowPictures, glowShader, isGlow, prepareGlow } from './map-glow.ts';
+import { glowKey, glowPictures, glowShader, isGlow, isSelfLit, prepareGlow, selfLitShader } from './map-glow.ts';
 import { isMaskTinted, tintPictures, tintShader } from './map-tint.ts';
 import { isWindy, windPictures, windShader, windTime } from './map-wind.ts';
 import { particlePrograms } from 'dota-loadout';
@@ -43,8 +43,9 @@ export interface MapView {
   show(removed: ReadonlySet<DecorGroup>, looks: MapLooks, ground: GroundLook): void;
   /** a catalog terrain that is a pak, on this map in place (map-paint.ts), or null for the map as it is */
   paint(p: TerrainPaint | null): void;
-  /** the weather picked over the map (map-weather.ts), by its key, or none; the game's light for each (map-light.ts) */
-  weather(key: string | null, lights?: Record<string, ZoneLight> | null): void;
+  /** the weather picked over the map (map-weather.ts), by its key, or none; the game's light for each (map-light.ts).
+   * Without `particles` the weather's light stays and its particles go, as Optimization's Weather does in the game */
+  weather(key: string | null, lights?: Record<string, ZoneLight> | null, particles?: boolean): void;
   dispose(): void;
 }
 
@@ -90,11 +91,12 @@ function prepare(mat: THREE.Material): void {
   // lit as the game lights its world (map-light.ts); a leaf seen from its back takes the shadows'
   // light on that side, as the game's shader turns the normal to the viewer; a tree's leaves sway
   // in the wind as the game's vertex shader sways them (map-wind.ts); a tint mask keeps the copy's
-  // tint to where the game lays it (map-tint.ts); a prop with a specular picture shines (map-spec.ts)
+  // tint to where the game lays it (map-tint.ts); a prop with a specular picture shines (map-spec.ts);
+  // a prop of the heroes' shader lights itself by its mask (map-glow.ts)
   if (!('emissive' in m)) return;
-  const windy = isWindy(m) && !isStill(m), masked = isMaskTinted(m), shiny = specular && isShiny(m), overlay = isOverlay(m), glow = isGlow(m);
-  m.onBeforeCompile = (sh) => { if (windy) windShader(sh, m); if (masked) tintShader(sh, m); if (shiny) specShader(sh, m); litShader(sh, overlay); if (glow) glowShader(sh, m); };
-  m.customProgramCacheKey = () => `map-${windy ? 'wind' : ''}-${masked ? 'tint' : ''}-${shiny ? 'spec' : ''}-${overlay ? 'overlay' : ''}-${glow ? glowKey(m) : ''}`;
+  const windy = isWindy(m) && !isStill(m), masked = isMaskTinted(m), shiny = specular && isShiny(m), overlay = isOverlay(m), glow = isGlow(m), self = isSelfLit(m);
+  m.onBeforeCompile = (sh) => { if (windy) windShader(sh, m); if (masked) tintShader(sh, m); if (shiny) specShader(sh, m); litShader(sh, overlay); if (glow) glowShader(sh, m); if (self) selfLitShader(sh, m); };
+  m.customProgramCacheKey = () => `map-${windy ? 'wind' : ''}-${masked ? 'tint' : ''}-${shiny ? 'spec' : ''}-${overlay ? 'overlay' : ''}-${glow ? glowKey(m) : ''}-${self ? 'self' : ''}`;
 }
 
 /** Whether the props shine, as the player's game has it (video.txt r_deferred_specular). */
@@ -421,10 +423,11 @@ export async function mountMapView(host: HTMLElement, samples: Partial<Record<De
   return {
     show(next, nextLooks, nextGround) { removed = next; looks = nextLooks; ground = nextGround; apply(); },
     paint(p) { if (p === paintWanted) return; paintWanted = p; repaint(); },
-    weather(key, lights) {
+    weather(key, lights, particles = true) {
       light.weather(key ? lights?.[key] ?? null : null, lights?.plain ?? null);
       if (!effectList && lights?.plain?.world_effects) { effectList = lights.plain.world_effects; startEffects(); }
-      if (key !== weatherWanted) { weatherWanted = key; weather?.set(key); } changed(); },
+      const falls = particles ? key : null;
+      if (falls !== weatherWanted) { weatherWanted = falls; weather?.set(falls); } changed(); },
     dispose() {
       disposed = true;
       weather?.dispose();
