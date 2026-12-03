@@ -333,8 +333,7 @@ export async function mountMapView(host: HTMLElement, samples: Partial<Record<De
       if (isTree && !treeWind) mesh.material = Array.isArray(mesh.material) ? mesh.material.map(stillOf) : stillOf(mesh.material);
       const mats = [mesh.material].flat();
       mats.forEach(prepare);
-      // the water keeps the window's own (map-water.ts): a pak's flat picture of it would be a grey sheet
-      mats.filter((x) => !isWater(x)).forEach((x) => paints.add(x));
+      mats.forEach((x) => paints.add(x));
       if (isTree || mats.map(vmatOf).some((n) => TREE.test(n))) treeMeshes.push(mesh);
       else rest.push(mesh);
     });

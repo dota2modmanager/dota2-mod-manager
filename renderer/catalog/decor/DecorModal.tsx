@@ -38,7 +38,7 @@ export interface DecorModalModel {
   terrains: { id: string; name: string; map: string }[];
   catalogTerrains: { name: string; file: string; preview?: string }[];
   /** what the picked catalog terrain is, once read: a whole map, or a pak whose materials go on the default one */
-  terrainLook: { kind: 'map' } | TerrainPaint | null;
+  terrainLook: { kind: 'map'; light?: Record<string, ZoneLight> | null } | TerrainPaint | null;
   /** the terrain item picked (null: the default map), and the one on now */
   terrain: string | null;
   installedTerrain: string | null;
@@ -139,6 +139,8 @@ export function DecorModal({ m, actions }: { m: DecorModalModel; actions: DecorM
   // Optimization's terrain is the one on (decor.ts), the map's window's the one being made
   const map = mapOf(m);
   const paint = m.terrainLook?.kind === 'pak' ? m.terrainLook : null;
+  // a whole map lights itself, as the game lights it; a weather it has no zones for keeps the default map's
+  const lights = map && m.terrainLook?.kind === 'map' && m.terrainLook.light ? { ...m.weatherLight, ...m.terrainLook.light } : m.weatherLight;
   const weather = isMap ? m.weather : (m.groups.includes('weather') ? null : m.installedWeather);
   // the dark look is the map's: Optimization draws the one on, beside the groups it takes out
   const shown = isMap ? m.groups : [...m.groups.filter((g) => !LOOK_GROUPS.includes(g)), ...m.installedDark];
@@ -152,7 +154,7 @@ export function DecorModal({ m, actions }: { m: DecorModalModel; actions: DecorM
         <button className="modal-close" id="modalCloseBtn" aria-label={L`Закрыть`} onClick={actions.close}><span className="ms">close</span></button>
       </div>
       <div className="opt-body">
-        {m.samples ? <MapStage key={map ?? 'dota'} samples={m.samples} groups={shown} looks={looksOf(m)} ground={{ map: null, facets: m.groundFacets }} map={map} paint={paint} weather={weather} lights={m.weatherLight} video={m.video} /> : <div className="opt-map" />}
+        {m.samples ? <MapStage key={map ?? 'dota'} samples={m.samples} groups={shown} looks={looksOf(m)} ground={{ map: null, facets: m.groundFacets }} map={map} paint={paint} weather={weather} lights={lights} video={m.video} /> : <div className="opt-map" />}
         <aside className="opt-side">
           {isMap ? <MapSide m={m} actions={actions} /> : <OptSide m={m} actions={actions} />}
           <div className="opt-actions">
