@@ -264,3 +264,109 @@ pub fn persona_scale_of(rec: &Value, scales: &IndexMap<String, f64>) -> Option<f
     }
     heroes.iter().filter_map(|h| scales.get(h).copied()).find(|&s| s != 0.0 && !s.is_nan())
 }
+
+/// Valve's models of each persona on's body, and the plain hero's model its base puts the body
+/// under: the hero script's persona model and every style's body of the persona item.
+/// `read`: a file of the game's pak01.
+pub fn persona_bodies(
+    text: &[u8],
+    on: &IndexMap<String, String>,
+    ready: &[ReadyBase],
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> IndexMap<String, (Vec<String>, String)> {
+    use crate::item_builder_assets::normalize_asset_path;
+    let mut out = IndexMap::new();
+    for hero in on.keys() {
+        let Some(base) = ready.iter().find(|r| r.base.persona == Some(true) && &r.base.hero == hero) else { continue };
+        let unit = format!("npc_dota_hero_{hero}");
+        let Ok(plain) = crate::item_builder_assets::hero_model_path(read, &unit) else { continue };
+        let mut bodies: Vec<String> = Vec::new();
+        let script = read(&format!("scripts/npc/heroes/{unit}.txt"));
+        bodies.extend(script.as_deref().and_then(persona_model).filter(|v| !v.is_empty()));
+        if let Ok(Some(v)) = crate::item_visuals::item_visuals(text, &base.base.item) {
+            let worn = v.modifiers.iter().filter(|m| m.ty == "entity_model" && m.asset.eq_ignore_ascii_case(&unit));
+            bodies.extend(worn.map(|m| m.modifier.clone()));
+        }
+        let plain = normalize_asset_path(&plain);
+        let mut bodies: Vec<String> = bodies.iter().map(|b| normalize_asset_path(b)).filter(|b| *b != plain).collect();
+        bodies.dedup();
+        if !bodies.is_empty() {
+            out.insert(hero.clone(), (bodies, plain));
+        }
+    }
+    out
+}
+
+fn is_modifier_key(key: &[u8]) -> bool {
+    key.len() >= 14 && key[..14].eq_ignore_ascii_case(b"asset_modifier") && key[14..].iter().all(u8::is_ascii_digit)
+}
+
+/// An item block with its bodygroups of a persona's body set on the plain hero's model instead.
+/// The base puts the body there (game_base.rs), and the game sets a bodygroup only on the model
+/// the modifier names: Pugna's claw hides the persona's own hands with "hands" 1 on
+/// pugna_carnival_base.vmdl, which nobody wears outside the persona.
+pub fn bodygroups_on_plain_body(block: &[u8], bodies: &[String], plain: &str) -> Result<Vec<u8>, KvError> {
+    use crate::item_builder_assets::normalize_asset_path;
+    use crate::kv;
+    let mut at: Vec<(usize, usize)> = Vec::new();
+    let item = kv::block_bounds(block, 0)?;
+    for c in kv::children(block, item)? {
+        let Some(visuals) = c.body.filter(|_| c.key.eq_ignore_ascii_case(b"visuals")) else { continue };
+        for m in kv::children(block, visuals)? {
+            let Some(body) = m.body.filter(|_| is_modifier_key(m.key)) else { continue };
+            let fields = kv::children(block, body)?;
+            let ty = fields.iter().find(|f| f.key.eq_ignore_ascii_case(b"type")).and_then(|f| f.value);
+            if !ty.is_some_and(|t| t.eq_ignore_ascii_case(b"bodygroup_visibility")) {
+                continue;
+            }
+            let Some(asset) = fields.iter().find(|f| f.key.eq_ignore_ascii_case(b"asset")).and_then(|f| f.value) else {
+                continue;
+            };
+            if bodies.contains(&normalize_asset_path(&kv::latin1(asset))) {
+                let start = asset.as_ptr() as usize - block.as_ptr() as usize;
+                at.push((start, start + asset.len()));
+            }
+        }
+    }
+    let mut out = block.to_vec();
+    for (start, end) in at.into_iter().rev() {
+        out.splice(start..end, plain.bytes());
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CLAW: &[u8] = br#""155"
+{
+    "visuals"
+    {
+        "asset_modifier"
+        {
+            "type"  "bodygroup_visibility"
+            "asset"  "models/items/pugna/pugna_carnival/pugna_carnival_base.vmdl"
+            "modifier"  "hands"
+            "value"  "1"
+        }
+        "asset_modifier1"
+        {
+            "type"  "bodygroup_visibility"
+            "asset"  "models/heroes/other/other.vmdl"
+            "modifier"  "arms"
+            "value"  "1"
+        }
+    }
+}"#;
+
+    #[test]
+    fn a_bodygroup_of_the_persona_body_is_set_on_the_plain_one() {
+        let bodies = vec!["models/items/pugna/pugna_carnival/pugna_carnival_base.vmdl".to_string()];
+        let out = bodygroups_on_plain_body(CLAW, &bodies, "models/heroes/pugna/pugna.vmdl").unwrap();
+        let out = String::from_utf8(out).unwrap();
+        assert!(out.contains(r#""asset"  "models/heroes/pugna/pugna.vmdl""#), "{out}");
+        assert!(!out.contains("pugna_carnival_base"), "{out}");
+        assert!(out.contains("models/heroes/other/other.vmdl"), "another model's bodygroup stays: {out}");
+    }
+}
