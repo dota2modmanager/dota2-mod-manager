@@ -86,11 +86,14 @@ function MapStage({ samples, groups, looks, ground, map, paint, weather, particl
   const view = useRef<import('./map-view.ts').MapView | null>(null);
   // a failure is not still working: it shows without the spinner
   const [note, setNote] = useState<{ text: string; failed: boolean } | null>(null);
+  // how many of the map's trees the trees picked stand in for (map-trees.ts show), null with none picked
+  const [stoodIn, setStoodIn] = useState<number | null>(null);
   useEffect(() => {
     let gone = false;
     void import('./map-view.ts').then(async ({ mountMapView }) => {
       if (gone || !host.current) return;
-      const v = await mountMapView(host.current, samples, map, (t, failed) => { if (!gone) setNote(t ? { text: t, failed: !!failed } : null); }, video);
+      const v = await mountMapView(host.current, samples, map, (t, failed) => { if (!gone) setNote(t ? { text: t, failed: !!failed } : null); }, video,
+        (n) => { if (!gone) setStoodIn(n); });
       if (gone) { v.dispose(); return; }
       view.current = v;
       v.show(new Set(groups), looks, ground);
@@ -107,6 +110,9 @@ function MapStage({ samples, groups, looks, ground, map, paint, weather, particl
   return (
     <div className="opt-map" ref={host}>
       {note && <div className="opt-map-note"><span className="ms">{note.failed ? 'error' : 'progress_activity'}</span>{note.text}</div>}
+      {stoodIn === 0 && !note && (
+        <div className="opt-map-tell" id="mapTreesOwn"><span className="ms">park</span>{L`На этой карте свои деревья. Выбранные встают только вместо деревьев обычной карты Доты, в игре тоже`}</div>
+      )}
       <span className="opt-map-hint">{L`Колесо приближает и отдаляет, мышь или WASD двигают`}</span>
     </div>
   );

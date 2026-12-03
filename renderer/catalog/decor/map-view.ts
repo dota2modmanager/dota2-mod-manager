@@ -121,7 +121,8 @@ function stillOf(m: THREE.Material): THREE.Material {
 /** `map`: another of the game's maps to draw (a terrain's: "winter"), or null for the default one.
  * `video`: the player's Dota video settings (video.txt), so the map leaves out what their game leaves out. */
 export async function mountMapView(host: HTMLElement, samples: Partial<Record<DecorGroup, DecorSample>>, map: string | null,
-  onProgress: (text: string | null, failed?: boolean) => void, video: VideoSettings | null = null): Promise<MapView> {
+  onProgress: (text: string | null, failed?: boolean) => void, video: VideoSettings | null = null,
+  onTrees: (stoodIn: number | null) => void = () => {}): Promise<MapView> {
   // what the player's own game leaves out or draws cheaper (video.txt, map-video.ts)
   const look = mapVideo(video);
   cheapWater(look.cheapWater);
@@ -263,7 +264,7 @@ export async function mountMapView(host: HTMLElement, samples: Partial<Record<De
   const apply = () => {
     for (const [g, list] of byGroup) for (const m of list) m.visible = !removed.has(g as DecorGroup);
     effects?.hide(removed);
-    trees?.show('own', looks.trees, looks.mod, looks.oneSize);
+    if (trees) onTrees(trees.show('own', looks.trees, looks.mod, looks.oneSize));
     if (trees) showGround();
     // the ground in the dusk or the dark, by the factor the build writes into the game (map_optimize.rs)
     groundLight.value = removed.has('dark') ? 0.4 : removed.has('dusk') ? 0.65 : 1;
