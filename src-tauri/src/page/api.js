@@ -167,9 +167,9 @@
       attach: (id, style, kind) => mm.invoke('creator:attach', id, style, kind),
       fromRecord: (id) => mm.invoke('creator:fromRecord', id),
       remove: (id) => mm.invoke('creator:remove', id),
-      export: (id, previews) => mm.invoke('creator:export', id, previews),
+      export: (id) => mm.invoke('creator:export', id),
       accept: () => mm.invoke('creator:accept'),
-      upload: (id, previews) => mm.invoke('creator:upload', id, previews),
+      upload: (id) => mm.invoke('creator:upload', id),
       history: () => mm.invoke('creator:history'),
     },
     hud: {

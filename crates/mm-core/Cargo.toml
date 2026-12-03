@@ -28,6 +28,9 @@ uuid = { version = "1", features = ["v4"] }
 png = "0.18"
 # a picture too big for a tile kept small, as a JPEG where it has no transparency (picture_shrink.rs)
 jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }
+# the catalog's preview made from the author's picture: PNG, JPEG, GIF or WebP in, 854x480 WebP out
+# (tools/creator_preview.rs). Pure Rust: WebKitGTK's canvas cannot encode WebP, so the window could not
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 # foreign archives: mods, fonts, cursors and tools off the catalog, presets off Discord
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # free space on the drive a mod is about to be written to

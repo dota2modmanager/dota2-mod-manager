@@ -22,11 +22,6 @@ pub const CHANNELS: &[&str] = &[
     "creator:upload",
 ];
 
-/// The previews the window drew, one per style, as the upload and the archive take them.
-fn previews(v: &Value) -> Vec<Option<Vec<u8>>> {
-    v.as_array().map(|a| a.iter().map(|p| crate::owner::bytes_of(p).ok().flatten()).collect()).unwrap_or_default()
-}
-
 pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
     CHANNELS.contains(&channel).then(|| Ok(answer(o, channel, args)))
 }
@@ -136,8 +131,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         })(),
         "creator:remove" => store.remove(&id).map(|_| json!({})),
         "creator:export" => (|| {
-            let previews = previews(&arg(args, 1));
-            let (name, zip) = store.bundle(&id, &previews)?;
+            let (name, zip) = store.bundle(&id)?;
             let res = o.shell.request(
                 "dialog.save",
                 vec![json!({
@@ -157,7 +151,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             let Some(token) = embedded_upload_token(&o.opts.app_root) else {
                 return Err(t("Нет токена", &[]));
             };
-            let (draft, styles) = store.upload_bundle(&id, &previews(&arg(args, 1)))?;
+            let (draft, styles) = store.upload_bundle(&id)?;
             let net = o.core().net.clone();
             let sent = creator_upload::submit_mod(&net, &draft, &styles, &token, creator_upload::UPLOAD_API)?;
             Ok(json!({ "url": sent.pr_url, "id": sent.id }))
