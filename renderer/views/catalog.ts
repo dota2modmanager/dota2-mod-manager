@@ -67,7 +67,7 @@ function catalogRail(): RailModel {
     { id: 'favorites', icon: 'favorite', name: L`Избранное`, count: favCount, fav: true },
   ] }];
   for (const [label, ids] of railSections(cats)) {
-    sections.push({ label: tr(label), items: ids.map((id) => ({ id, icon: catIcon(id), name: catName(id) })) });
+    sections.push({ key: label, label: tr(label), items: ids.map((id) => ({ id, icon: catIcon(id), name: catName(id) })) });
   }
   return { active: state.activeCategory, sections };
 }
