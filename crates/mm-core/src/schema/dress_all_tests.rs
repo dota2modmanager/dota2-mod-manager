@@ -121,12 +121,38 @@ fn undressing_takes_off_what_the_button_put_on_and_nothing_the_player_chose() {
     // the helm was the player's before either press: it stays
     assert_eq!(worn(&lib), [(helm, "200".into())]);
     assert!(lib.list().iter().all(|r| r.get(DRESSED_ALL).is_none()), "a mark stayed behind");
-    // the rows the button made are gone; Lina's crown (made by the first press, the player's
-    // since they picked over it and back) is not, nor the head they picked by hand
+    // the rows the button made are gone, and so is Lina's crown of the first press the player
+    // swapped out (a set's piece goes as it is covered); the head they picked by hand stays
     let items: HashSet<String> = lib.list().iter().map(|r| crate::js::string(&r["itemId"])).collect();
     assert!(!items.contains("300"), "the set's blade the button made is still in My mods");
     assert!(items.contains("120") && items.contains("200"), "a pick of the player's was removed: {items:?}");
     assert_eq!(undress_all(&mut lib).unwrap(), 0, "a second undo found something");
+}
+
+#[test]
+fn a_set_piece_swapped_out_leaves_my_mods_and_the_players_own_pick_stays() {
+    let (_dir, mut lib) = library("swap");
+    let (helm, blade) = (slot_of("axe", "head"), slot_of("axe", "weapon"));
+    // the player's own head before the set: the set covers it, switched off, as ever
+    pick_cosmetic(&mut lib, &helm, "100", Some("Axe Default Head"), None, "").unwrap();
+    let set = crate::item_builder_sets::item_sets(TABLE, &crate::item_builder_slots::item_slots(TABLE).unwrap()).unwrap();
+    let red = set.iter().find(|s| s.name == "Axe Red Set").unwrap();
+    assert_eq!(pick_set(&mut lib, TABLE, &red.id, 0.0).unwrap(), (2, 2));
+    assert_eq!(worn(&lib), [(helm.clone(), "200".into()), (blade.clone(), "300".into())]);
+    // the player puts their own head back over the set's: the set's helm is gone, not off
+    pick_cosmetic(&mut lib, &helm, "100", Some("Axe Default Head"), None, "").unwrap();
+    assert_eq!(worn(&lib), [(helm.clone(), "100".into()), (blade.clone(), "300".into())]);
+    let items: Vec<String> = lib.list().iter().map(|r| crate::js::string(&r["itemId"])).collect();
+    assert!(!items.contains(&"200".to_string()), "the swapped-out set piece is still in My mods: {items:?}");
+    // the head the player picked is theirs now, and the blade stays a set piece until swapped
+    let head = lib.list().iter().find(|r| crate::js::string(&r["itemId"]) == "100").unwrap();
+    assert!(head.get(SET_PIECE).is_none());
+    pick_cosmetic(&mut lib, &blade, "110", Some("Axe Default Weapon"), None, "").unwrap();
+    let items: Vec<String> = lib.list().iter().map(|r| crate::js::string(&r["itemId"])).collect();
+    assert!(!items.contains(&"300".to_string()), "the set's blade is still in My mods: {items:?}");
+    // a hand-picked item covered by another stays, switched off, as before
+    pick_cosmetic(&mut lib, &helm, "200", Some("Horned Helm"), None, "").unwrap();
+    assert!(lib.list().iter().any(|r| crate::js::string(&r["itemId"]) == "100" && !on(r)));
 }
 
 /// The looks on the real table, printed: `MM_ITEMS_GAME=<items_game.txt> cargo test -p mm-core looks_on_the_real_table -- --ignored --nocapture`

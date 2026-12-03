@@ -321,7 +321,14 @@ pub fn pick_cosmetic(
         }
     }
     if let Some(l) = &live {
-        lib.set_enabled(&l["id"], false, None).map_err(io)?;
+        // a set's piece the player swapped out was never theirs to keep: it goes, so My mods does
+        // not fill up with switched-off pieces of every set tried on and Apply builds none of them
+        // (reported 2026-12-03). A preset keeps its picks by slot and item, not by this row.
+        if l.get(SET_PIECE).is_some() {
+            lib.remove_record(&l["id"], None).map_err(io)?;
+        } else {
+            lib.set_enabled(&l["id"], false, None).map_err(io)?;
+        }
     }
     let dormant = lib
         .list()
@@ -355,8 +362,8 @@ pub fn pick_cosmetic(
             rec["id"].clone()
         }
     };
-    if lib.find(&id).is_some_and(|r| r.get(DRESSED_ALL).is_some()) {
-        lib.drop_fields(&id, &[DRESSED_ALL], None).map_err(io)?;
+    if lib.find(&id).is_some_and(|r| r.get(DRESSED_ALL).is_some() || r.get(SET_PIECE).is_some()) {
+        lib.drop_fields(&id, &[DRESSED_ALL, SET_PIECE], None).map_err(io)?;
     }
     // a persona is worn with its own items alone: the hero's plain picks go off
     if is_selector_slot(slot) {
@@ -467,6 +474,11 @@ pub fn dress_all(lib: &mut Library, text: &[u8], keep_worn: bool, seed: u64) -> 
     Ok(done)
 }
 
+/// The mark [`put_set`] leaves on a row it made for one of the set's pieces. A pick of the
+/// player's in that slot takes such a row away instead of switching it off; picking the same item
+/// again by hand clears the mark.
+pub const SET_PIECE: &str = "setPiece";
+
 /// The mark [`dress_all`] leaves on what it put on. A pick the player makes in the slot clears it.
 pub const DRESSED_ALL: &str = "dressedAll";
 
@@ -551,7 +563,11 @@ fn put_set(
             .filter(|l| l.get("itemId").map(crate::js::string) == Some(item.clone()))
             .and_then(|l| l.get("targetItemId").cloned());
         let target = replacements.check(&slot, &item, kept.as_ref())?;
-        pick_cosmetic(lib, &slot, &item, name.as_deref(), Some(&json!(ids)), &target)?;
+        let existed: HashSet<String> = lib.list().iter().map(|r| crate::js::string(&r["id"])).collect();
+        let put = pick_cosmetic(lib, &slot, &item, name.as_deref(), Some(&json!(ids)), &target)?;
+        if let Some(r) = put.filter(|r| !existed.contains(&crate::js::string(&r["id"]))) {
+            lib.update(&r["id"], &json!({ SET_PIECE: true }), None).map_err(io)?;
+        }
     }
     Ok((fits.len(), pieces.len()))
 }
