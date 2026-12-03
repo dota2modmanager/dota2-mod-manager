@@ -14,6 +14,15 @@ test('a tree node names its model, with or without the dot three takes out', () 
   assert.equal(treeModelOf('tree_oak_01btree_oak_01b_model12_4'), 'tree_oak_01b');
 });
 
+test("a tower node names its model, its base and the Dire's parts too, which a tower set swaps", () => {
+  assert.equal(treeModelOf('dire_tower002dire_tower002'), 'dire_tower002');
+  assert.equal(treeModelOf('dire_tower002dire_tower002_3'), 'dire_tower002');
+  assert.equal(treeModelOf('radiant_tower002radiant_tower002_model'), 'radiant_tower002');
+  assert.equal(treeModelOf('radiant_tower002radiant_tower_base001'), 'radiant_tower002');
+  // the bases the map merged into one draw stay as they are
+  assert.equal(treeModelOf('n0_lr0_agg_prop_radiant_tower_base002_0'), null);
+});
+
 test('the merged trees and other nodes name none', () => {
   assert.equal(treeModelOf('n0_lr0_agg_prop_tree_oak_leaves_05_12'), null);
   assert.equal(treeModelOf('dire_tree004tree_dire_04_stump_model'), null);

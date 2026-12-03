@@ -112,6 +112,9 @@ function MapStage({ samples, groups, looks, ground, map, paint, weather, lights,
   );
 }
 
+/** The model every tower of a side wears (tower_looks.rs default_tower). */
+const TOWER = { radiant: 'models/props_structures/radiant_tower002.vmdl', dire: 'models/props_structures/dire_tower002.vmdl' } as const;
+
 /** The models the 3D map stands for the sets picked, per side. */
 function looksOf(m: DecorModalModel): MapLooks {
   // each side's default trees become the set's models as the pak does it (tree_sets.rs tree_plan):
@@ -121,6 +124,13 @@ function looksOf(m: DecorModalModel): MapLooks {
     const id = m.looks?.chosen.trees[side];
     const set = id ? m.looks?.options.trees.find((o) => o.id === id) : undefined;
     for (const [from, to] of set?.swaps?.[side] ?? []) trees[stemOf(from)] = to;
+  }
+  // and a tower set's model in place of the side's one tower model, as its pak puts it under that
+  // name (tower_looks.rs tower_plan): the window showed the default towers whatever was picked
+  for (const side of ['radiant', 'dire'] as const) {
+    const id = m.looks?.chosen.towers[side];
+    const to = id ? m.looks?.options.towers.find((o) => o.id === id)?.models[side] : undefined;
+    if (to) trees[stemOf(TOWER[side])] = to;
   }
   // a catalog mod's trees stand where the game's tree of the same name stood
   const mod: Record<string, string> = {};
