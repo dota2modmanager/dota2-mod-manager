@@ -9,7 +9,7 @@ import { showDecorModal } from '../../catalog/modal/root.tsx';
 import type { DecorCardModel } from '../../catalog/decor/DecorCard.tsx';
 import type { DecorModalModel, Sides } from '../../catalog/decor/DecorModal.tsx';
 import type { DecorGroup, MapKind } from '../../api/content.ts';
-import { LOOK_GROUPS, fromRecord, groupsOf, withStep } from '../../catalog/decor/levels.ts';
+import { LOOK_GROUPS, fromRecord, groupsOf, lookOfRecord, withStep } from '../../catalog/decor/levels.ts';
 import { catalogData } from '../../catalog/data.ts';
 import type { Mod } from '../../catalog/types.ts';
 import { closeOverlay, openOverlay, sharesOverlay, takeOverlay } from './overlay.ts';
@@ -88,7 +88,6 @@ async function looks(): Promise<DecorModalModel['looks']> {
 
 /** A name of the record's (base:game:winter, weather:snow), after its key. */
 const named = (names: string[], k: string) => names.find((g) => g.startsWith(`${k}:`))?.slice(k.length + 1) ?? null;
-const darkOf = (names: string[]) => LOOK_GROUPS.filter((g) => names.includes(g));
 
 /** One of the two windows, on what is on now. */
 export async function openDecor(from: Element | null, kind: 'map' | 'optimize' = 'optimize'): Promise<void> {
@@ -107,7 +106,7 @@ export async function openDecor(from: Element | null, kind: 'map' | 'optimize' =
   const facetsName = named(mapNames, 'facets');
   const facets = facetsName === 'small' || facetsName === 'large' ? facetsName : null;
   const optWas = r.installed ? fromRecord(r.installed.groups).filter((g) => !LOOK_GROUPS.includes(g)) : null;
-  const mapGroups: DecorGroup[] = darkOf(mapNames);
+  const mapGroups: DecorGroup[] = lookOfRecord(mapNames);
   const baseName = base?.startsWith('catalog:') ? terrains.find((t) => `catalog:${t.file}` === base)?.name ?? null : null;
   m = { kind, groups: kind === 'map' ? mapGroups : optWas ?? groupsOf('medium'), installed: kind === 'map' ? (r.map ? mapGroups : null) : optWas,
     counts: r.counts, samples: r.samples ?? null, looks: l, installedDark: mapOn ? mapGroups : [], installedAny: !!r.map,

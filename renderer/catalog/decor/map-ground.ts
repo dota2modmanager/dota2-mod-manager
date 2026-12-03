@@ -150,9 +150,12 @@ export async function pictureOf(png: Uint8Array): Promise<THREE.Texture | null> 
 /**
  * Another map's ground in place of this one's (decor:ground's answer, by this map's material
  * paths), or this map's own again with null. A layer the other ground has not got keeps the last
- * it has: the shader was built for this ground's number of layers.
+ * it has: the shader was built for this ground's number of layers. `own`: the pictures are this
+ * map's own, cut into polygons; each layer keeps its second tint, which the map's tint mask picks
+ * per pixel (the cobbles' green grout, as the game draws them over the polygons, RenderDoc
+ * 2026-12-03). Another map's ground comes without that mask's tints and keeps its one.
  */
-export async function setGround(materials: Record<string, GroundLayer[]> | null, changed: () => void): Promise<void> {
+export async function setGround(materials: Record<string, GroundLayer[]> | null, changed: () => void, own = false): Promise<void> {
   for (const { name, p } of painted.values()) {
     const other = materials?.[name];
     p.plain.value = other?.[0]?.plain ? 1 : 0;
@@ -162,7 +165,7 @@ export async function setGround(materials: Record<string, GroundLayer[]> | null,
       if (l && picture) {
         p.pictures[k].value = picture;
         p.tints[k].value = new THREE.Vector3(...l.tint);
-        p.tintsB[k].value = p.tints[k].value;
+        p.tintsB[k].value = own && l === other?.[k] ? p.own[k].tintB : p.tints[k].value;
         // a scale of 0: a picture with none of its own (a terrain's plain one) tiles as the layer did
         p.scales[k].value = l.scale ? 1 / l.scale : p.own[k].scale;
       } else {
