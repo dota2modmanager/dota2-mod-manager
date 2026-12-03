@@ -1,5 +1,5 @@
 # Clicks and key presses into the Dota window, at coordinates inside it.
-# Usage: input.ps1 click X Y | rclick X Y | hover X Y | key K | drag "X1,Y1,X2,Y2" [left|right]
+# Usage: input.ps1 click X Y | rclick X Y | hover X Y | key K | drag "X1,Y1,X2,Y2" [left|right] | text T
 # (drag holds the button and moves in small steps: the in-world inspect turns its camera that way)
 param([string]$Op, [string]$A, [string]$B)
 Add-Type -AssemblyName System.Windows.Forms
@@ -13,6 +13,16 @@ public static class In {
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, IntPtr e);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
+  [StructLayout(LayoutKind.Sequential)] public struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+  [StructLayout(LayoutKind.Explicit, Size = 40)] public struct INPUT { [FieldOffset(0)] public uint type; [FieldOffset(8)] public KEYBDINPUT ki; }
+  [DllImport("user32.dll")] public static extern uint SendInput(uint n, INPUT[] i, int s);
+  // each character as a Unicode key (KEYEVENTF_UNICODE 0x04, KEYUP 0x02): the menu's search box takes any language
+  public static void Text(string s) {
+    foreach (char c in s) {
+      foreach (uint f in new uint[] { 0x04, 0x06 }) { var i = new INPUT[1]; i[0].type = 1; i[0].ki.wScan = c; i[0].ki.dwFlags = f; SendInput(1, i, Marshal.SizeOf(typeof(INPUT))); }
+      System.Threading.Thread.Sleep(25);
+    }
+  }
 }
 "@
 [In]::SetProcessDPIAware() | Out-Null
@@ -42,6 +52,7 @@ switch ($Op) {
     }
     [In]::mouse_event($up,0,0,0,[IntPtr]::Zero)
   }
+  'text'   { [In]::Text($A) }
   'key'    {
     # games read scan codes: press and release by scan code (KEYEVENTF_SCANCODE 0x08, KEYUP 0x02)
     $codes = @{ q = 0x10; w = 0x11; e = 0x12; r = 0x13; t = 0x14; i = 0x17; a = 0x1E; s = 0x1F; d = 0x20; f = 0x21; g = 0x22; z = 0x2C; x = 0x2D; c = 0x2E; v = 0x2F; b = 0x30; space = 0x39; esc = 0x01; f1 = 0x3B }
