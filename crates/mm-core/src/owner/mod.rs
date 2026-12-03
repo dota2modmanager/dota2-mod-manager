@@ -13,6 +13,7 @@
 // The state the window talks to: one owner of settings, the library and the services, and its channels.
 pub mod calls;
 pub mod channel_args;
+pub mod core_watch;
 pub mod large_answer;
 pub mod owner_app;
 pub mod owner_bases;
@@ -50,7 +51,7 @@ pub mod owner_watch;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, Weak};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
 
 use serde_json::{json, Value};
 
@@ -155,6 +156,8 @@ pub struct Owner {
     pub opts: Options,
     pub shell: Arc<dyn Shell>,
     core: Mutex<Core>,
+    /// who holds `core` now (core_watch.rs)
+    held: Arc<core_watch::Held>,
     log: Arc<crate::app_log::AppLog>,
     started: AtomicBool,
     me: Weak<Owner>,
@@ -355,6 +358,7 @@ impl Owner {
             opts,
             shell,
             core: Mutex::new(core),
+            held: Arc::default(),
             log: {
                 log.prepend(lines);
                 log
@@ -375,6 +379,7 @@ impl Owner {
         owner.start_steps();
         owner.started.store(true, Ordering::SeqCst);
         crate::owner::owner_telemetry::start(Arc::downgrade(&owner));
+        core_watch::watch(Arc::downgrade(&owner), owner.held.clone());
         owner
     }
 
@@ -462,8 +467,8 @@ impl Owner {
     }
 
     /// The state, for one channel's turn.
-    pub fn core(&self) -> MutexGuard<'_, Core> {
-        let mut g = self.core.lock().unwrap_or_else(|e| e.into_inner());
+    pub fn core(&self) -> core_watch::CoreGuard<'_> {
+        let mut g = core_watch::CoreGuard::new(self.core.lock().unwrap_or_else(|e| e.into_inner()), &self.held);
         let ud = self.opts.user_data.clone();
         g.sync(&ud);
         g
@@ -486,6 +491,7 @@ impl Owner {
 
     /// One of the window's channels, when it is the owner's.
     pub fn invoke(&self, channel: &str, args: &[Value]) -> Option<R> {
+        let _turn = core_watch::answering(channel);
         GROUPS.iter().find_map(|(names, handle)| {
             let answer = handle(self, channel, args)?;
             // the name as the owner spells it, never the window's string, and never an argument
