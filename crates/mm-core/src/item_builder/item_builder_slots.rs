@@ -416,7 +416,8 @@ pub fn portrait_keys(
     hero: &str,
 ) -> Vec<String> {
     let worn = |p: &&SchemaItem| equipped.iter().any(|r| r.get("itemId").is_some_and(|i| crate::js::string(i) == p.id));
-    let persona = layout.and_then(|l| l.personas.iter().find(worn)).map(|p| format!("{hero}_persona{}", persona_number(text, p)));
+    let persona =
+        layout.and_then(|l| l.personas.iter().find(worn)).map(|p| format!("{hero}_persona{}", persona_number(text, p)));
     [Some(body.to_string()), persona, Some(hero.to_string())].into_iter().flatten().collect()
 }
 
