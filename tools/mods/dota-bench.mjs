@@ -22,13 +22,27 @@
  *                          Aghanim's Scepter and Shard by -item, -wtf, and -createhero for an enemy.
  *                          Pictures of the hero close and turned in the inspect, the attack on the
  *                          enemy and every ability; the console log tells which server it was.
+ *   npm run dota:bench -- --loadout --vpk <mod_dir.vpk> --hero <hero> [--search <name>]
+ *                          the hero on its pedestal in the main menu's Heroes page, as a player sees
+ *                          a persona or a set: the demo map puts it among effects, a target dummy and
+ *                          a second copy of the hero. The page is opened by typing --search (the
+ *                          hero's name, its internal one by default) into the grid's search and
+ *                          clicking the tile the grid lights (dota-bench/tile.ps1); then the model is
+ *                          turned by dragging, a picture each quarter.
+ *   npm run dota:bench -- --direct --vpk <mod_dir.vpk> --hero <hero>
+ *                          the demo started by dota2.exe itself rather than through Steam: Steam
+ *                          drops the arguments of -applaunch (its log says ShowLaunchOption answered
+ *                          "0", and the game opened on the dashboard with only the player's own
+ *                          launch options, 2026-12-03). -insecure keeps the game off VAC servers,
+ *                          which the demo does not need; a lobby and --fps do, so they refuse it.
  *   npm run dota:bench -- --fps [--vpk pak.vpk] [--against <verdict.json>]
  *                          how fast the real map runs, in a match of a private lobby: FPS at each
  *                          spot, and how busy the graphics card is at 60 FPS (dota-bench/fps.mjs).
  *                          The game keeps the last lobby's settings: set a password and cheats
  *                          once by hand. With no cheats the match does not start and the run stops.
  *
- * It puts the mod into the language folder through the app's own installer (a free slot), starts
+ * It runs only with no other mod in the game (dota-bench/mods.mjs; --with-mods overrides), so a
+ * picture shows the one mod under test. It puts the mod into the language folder through the app's own installer (a free slot), starts
  * Dota straight into hero demo with the hero (`+dota_demo_hero`, no client screens), and plays a
  * scenario: level 30 with Aghanim's Scepter and Shard (a picture after each, then the ability
  * icons), the hero close in the in-world inspect turned by dragging, a target dummy placed away
@@ -63,6 +77,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { attackVerdict, readDiffs } from './dota-bench/verdict.mjs';
 import { placeSchema } from './dota-bench/schema.mjs';
+import { modsIn } from './dota-bench/mods.mjs';
 import { hear } from './dota-bench/hear.mjs';
 import { SPOTS, readFps, readBusy, mean, fpsChange } from './dota-bench/fps.mjs';
 import { readBars, bodyOf, spawned, follow, frame, readSkills, bindOf, unknownCommands, SCAN, SKILLS, DEFAULT_SKILLS } from './dota-bench/scene.mjs';
@@ -93,6 +108,9 @@ const AT = Object.fromEntries(Object.entries(AT900).map(([k, v]) => [k, v.map((n
 
 /** The play menu and the lobby's button, in the 1920x1080 window; a note about the last match sits at `dismiss`. */
 const LOBBY = { dismiss: [960, 597], play: [1696, 1034], create: [1617, 709] };
+
+/** The Heroes tab of the menu's top bar, and where the hero page's model stands and how far a drag turns it a quarter. */
+const MENU = { heroes: [470, 30], model: [960, 560], quarter: 150 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const arg = (name, fallback = null) => { const i = process.argv.indexOf(name); return i === -1 ? fallback : process.argv[i + 1]; };
@@ -181,9 +199,32 @@ async function main() {
   const game = settings.dotaGamePath;
   if (!game) throw new Error('bench: no game folder in the app settings');
   const log = path.join(game, 'dota', 'console.log');
+  const direct = process.argv.includes('--direct');
+  if (direct && (process.argv.includes('--lobby') || process.argv.includes('--fps'))) {
+    throw new Error("bench: --direct starts the game -insecure, off Valve's servers; a lobby and --fps need them");
+  }
+  const exe = path.join(game, 'bin', 'win64', 'dota2.exe');
+  if (direct && !fs.existsSync(exe)) throw new Error(`bench: no ${exe}`);
+  /**
+   * Dota in a window with `args`: through Steam, or with --direct by its own exe. The exe gets
+   * what Steam's launch options would have given the bench (-console -condebug for the log it
+   * reads), since the player's own options are not passed to it.
+   */
+  const launch = (args) => {
+    const win = ['-windowed', '-noborder', '-w', String(W), '-h', String(H)];
+    const [file, all, cwd] = direct
+      ? [exe, ['-insecure', '-novid', '-console', '-condebug', ...win, ...args], path.dirname(exe)]
+      : [STEAM, ['-applaunch', '570', ...win, ...args], undefined];
+    spawn(file, all, { cwd, detached: true, stdio: 'ignore' }).unref();
+  };
   // a failed spawn is an 'error' event the finally below never sees, so it left the mod installed
   if (!fs.existsSync(STEAM)) throw new Error(`bench: no Steam at ${STEAM}; set STEAM to steam.exe`);
-  const placed = vpk ? await install(path.resolve(vpk), game, settings.langSuffix || 'russian') : null;
+  const lang = settings.langSuffix || 'russian';
+  const others = modsIn(game, lang);
+  if (others.length && !process.argv.includes('--with-mods')) {
+    throw new Error(`bench: other mods are in the game (${others.join(', ')} in dota_${lang}); turn them off in the app first, or run with --with-mods`);
+  }
+  const placed = vpk ? await install(path.resolve(vpk), game, lang) : null;
   if (placed) console.log(`bench: mod in ${placed}`);
   const table = arg('--schema');
   let unplace = null;
@@ -257,7 +298,7 @@ async function main() {
     // click of --clicks "x,y;x,y" (points in the 1920x1080 window), three seconds apart; "wait:N"
     // in the list is a picture N seconds on, with no click.
     if (process.argv.includes('--menu')) {
-      spawn(STEAM, ['-applaunch', '570', '-windowed', '-noborder', '-w', String(W), '-h', String(H)], { detached: true, stdio: 'ignore' }).unref();
+      launch([]);
       await until(() => /CResponseSystem/.test(logSince(log, started)), 240000, 'the game to load').catch(() => note('no word of the menu in console.log; taking the pictures anyway'));
       await sleep(Number(arg('--menu-wait', '25')) * 1000);
       shot('01-menu');
@@ -275,6 +316,35 @@ async function main() {
         shot(`02-click-${k + 1}`);
       }
       fs.writeFileSync(path.join(out, 'verdict.json'), JSON.stringify({ vpk: vpk ?? null, menu: true, notes }, null, 2));
+      return;
+    }
+    // --loadout: the hero on its pedestal in the menu's Heroes page, with nothing else in the scene
+    if (process.argv.includes('--loadout')) {
+      // Panorama takes a click only on a panel the pointer is already over
+      const press = (p) => { input('hover', p[0] - 6, p[1]); input('hover', ...p); click(p); };
+      launch([]);
+      await until(() => /DOTA_GAME_UI_STATE_DASHBOARD/.test(logSince(log, started)), 240000, 'the main menu');
+      await sleep(Number(arg('--menu-wait', '15')) * 1000);
+      shot('01-menu');
+      press(MENU.heroes);
+      await sleep(2500);
+      const search = arg('--search', hero.replace(/_/g, ' '));
+      input('text', search);
+      await sleep(1200);
+      const grid = path.join(out, '02-grid.png');
+      ps('shot.ps1', '-Out', grid);
+      shots.push('02-grid');
+      const tile = ps('tile.ps1', '-In', grid);
+      if (tile === 'none') throw new Error(`bench: the Heroes page lit no tile for "${search}" (02-grid.png); give the name the game shows with --search`);
+      press(tile.split(' ').map(Number));
+      await sleep(6000);
+      shot('03-loadout');
+      for (let k = 1; k <= 3; k++) {
+        input('drag', [MENU.model[0], MENU.model[1], MENU.model[0] + MENU.quarter, MENU.model[1]].join(','));
+        await sleep(1500);
+        shot(`04-turn-${k}`);
+      }
+      fs.writeFileSync(path.join(out, 'verdict.json'), JSON.stringify({ vpk: vpk ?? null, hero, loadout: true, notes }, null, 2));
       return;
     }
     // --lobby: the hero in a match on Valve's servers, where the demo's local server hides what breaks
@@ -506,7 +576,7 @@ async function main() {
     // map, 1 the full map), kept between launches: without --map the demo opens on what the player
     // last picked. A map's name is no value for it ("Error parsing string ... as int").
     const demoMap = { small: '0', full: '1' }[arg('--map')] ?? arg('--map');
-    spawn(STEAM, ['-applaunch', '570', '-windowed', '-noborder', '-w', String(W), '-h', String(H), ...(demoMap ? ['+dota_hero_demo_map', demoMap] : []), '+dota_demo_hero', `npc_dota_hero_${hero}`, '+dota_camera_distance', camera], { detached: true, stdio: 'ignore' }).unref();
+    launch([...(demoMap ? ['+dota_hero_demo_map', demoMap] : []), '+dota_demo_hero', `npc_dota_hero_${hero}`, '+dota_camera_distance', camera]);
     await until(() => /OnAddNewHeroEntry/.test(logSince(log, started)), 240000, 'the demo to start');
     await sleep(4000);
     const centre = { x: AT.hero[0] + AT.hero[2] / 2, y: AT.hero[1] + AT.hero[3] / 3 };
