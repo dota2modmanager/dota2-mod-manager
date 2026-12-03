@@ -275,6 +275,17 @@ from there is a received preset like a link's, resolved against the signed catal
 `crates/mm-core/src/presets/community_presets.rs` reads and keeps the list; the channels are
 `owner/owner_community.rs`.
 
+**The Clarity profile** sits with the ready-made presets and is not one. A preset is the whole
+state, so a "lighter game" preset would switch off the player's HUD and courier with everything
+else; the profile adds instead: the catalog's optimization mods and plain shader, and Optimization
+at its "minimal" level. `crates/mm-core/src/presets/clarity.rs` decides what to do and keeps a note
+of what it did in `clarity.json`; `owner/owner_clarity.rs` does it through the channels the window
+would have called (`mods:install`, `mods:setEnabled`, `mods:remove`, `decor:install`), so slots,
+the shared pack and each write's transaction stay theirs. Going back undoes what the note names
+and My mods still agrees with: a mod removed since is not looked for, an Optimization set by hand
+since is left as it is. Dota's own video settings are only read, and the card names the costly
+ones that are on.
+
 A single mod has a link of its own, `d2mm://mod/<category>/<name>[/<look>]`, each part
 URL-encoded (`crates/mm-core/src/catalog/deep_links.rs` parseModLink). It installs nothing either: the window opens the
 catalog on the mod's category with the mod's window on top, on the look the link names. A link
@@ -466,6 +477,16 @@ this project heard about it from a Discord announcement that evening.
 - The comment names the catalog mods that replace files the build changed or removed. Their file
   lists come from `mod-paths.json`, which the fingerprint job (`tools/catalog/gen-fingerprints.js`) writes
   to the `catalog-data` branch out of the archives it already downloads.
+
+The same comparison is kept as data for the catalog. `tools/ops/patch-impact.mjs`, run by the
+fingerprint job after it writes `mod-paths.json`, commits `patch-impact.json` to `catalog-data`: per
+recent build, the catalog mods whose files it changed or removed, and how many of those were Panorama
+layouts or scripts and how many models. `crates/mm-core/src/catalog/patch_impact.rs` holds each build
+against the date the catalog gives the mod's upload. The cards say nothing, since most mods a patch
+reached keep working and players still take them; the mod's window has a quiet note, with a button
+that copies a report for the author, only when the update changed a layout or script it replaces (the
+files `game_repair.rs` calls `breaks_start`). An author's rebuild clears it as soon as the catalog has
+it. The file is fetched once a session and kept in userData; offline with no copy, nothing is said. Whole-map terrains are not in it: `terrain_age.rs` marks those by the map's date.
 
 The app never asks GameTracking anything. If it goes away, the issue goes quiet and nothing a
 player has changes ([DECISIONS.md](DECISIONS.md)).

@@ -12,7 +12,7 @@ import type { OwnPreset, PresetsActions, ReadyPreset, SharedPreset } from './mod
 
 /* A card moves like a row of My mods: a card saved above it or deleted beside it makes it travel to
    its new place, and a deleted one folds away (motion/list.ts). Its entrance is cardIn in presets.css. */
-const cardMotion = () => ({ layout: 'position' as const, transition: travel(), exit: foldAway('--space-3') });
+export const cardMotion = () => ({ layout: 'position' as const, transition: travel(), exit: foldAway('--space-3') });
 
 export function OwnPresetCard({ p, index, actions }: { p: OwnPreset; index: number; actions: PresetsActions }) {
   // applying can download the members that are not installed, which is long enough to press twice

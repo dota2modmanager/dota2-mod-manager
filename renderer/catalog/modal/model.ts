@@ -42,6 +42,8 @@ export interface ModModalModel {
   issue: string | null;
   /** what keeps an installed mod out of the game, or changes it there (status.ts) */
   states: ModState[];
+  /** a Dota update that changed the interface files the mod replaces after its upload (catalog/patch-mark.ts) */
+  patch: string | null;
   /** the hero in 3D beside the window, for a hero's or a hero item's mod (stage.ts) */
   stage: ModStage | null;
   /** the archive a sound mod's sounds are heard from before it goes in (sounds.ts) */
@@ -64,6 +66,8 @@ export interface ModModalActions {
   enable: () => void;
   /** to My mods, where the load order is */
   showInLibrary: () => void;
+  /** the patch note's text for the author on the clipboard, and the catalog's Discord open */
+  reportPatch: () => void;
   runTool: () => void;
   openToolFolder: () => void;
   openLink: () => void;

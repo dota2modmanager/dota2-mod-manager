@@ -46,6 +46,7 @@
     catalog: {
       load: (force) => mm.invoke('catalog:load', force),
       terrainAges: () => mm.invoke('catalog:terrainAges'),
+      patchImpact: () => mm.invoke('catalog:patchImpact'),
       downloadCounts: () => mm.invoke('catalog:downloadCounts'),
       // a sound mod heard before it goes in (crates/mm-core/src/owner/owner_mod_sounds.rs)
       modSounds: (category, file) => mm.invoke('catalog:modSounds', category, file),
@@ -266,6 +267,11 @@
       ready: () => mm.invoke('presets:ready'),
       takeReady: (id) => mm.invoke('presets:takeReady', id),
       onLink: (cb) => mm.on('preset-link', cb),
+    },
+    clarity: {
+      state: () => mm.invoke('clarity:state'),
+      apply: () => mm.invoke('clarity:apply'),
+      revert: () => mm.invoke('clarity:revert'),
     },
     community: {
       list: (refresh) => mm.invoke('community:list', refresh),

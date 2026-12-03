@@ -282,3 +282,8 @@
 .share-app textarea.input { width: 100%; resize: vertical; min-height: 52px; font: inherit; font-size: 13px; }
 .share-app .btn { margin-top: var(--space-2); }
 .community-table { font-family: var(--font-mono, monospace); font-size: 11px; }
+
+/* the Clarity profile is a ready-made preset's card; its chips say where each of its mods stands */
+.preset-cat.clarity-todo .ms { color: var(--text-muted); }
+.preset-cat.clarity-kept .ms { color: var(--warning); }
+.preset-hint b { color: var(--text); font-weight: 600; }
