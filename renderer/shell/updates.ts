@@ -3,6 +3,7 @@
 import { state } from '../core/store.ts';
 import { render } from '../core/router.ts';
 import { switchOffStaleTerrains } from '../core/terrain-age.ts';
+import { forgetPatchImpact } from '../core/patch-impact.ts';
 import { refreshInstalledIndex } from '../core/installed.ts';
 import { esc } from '../ui/format.ts';
 import { toast } from '../ui/toast.ts';
@@ -70,6 +71,8 @@ window.api.update.onUpdate((evt) => {
 window.api.patch.onRepair((st) => {
   // an update can change the map under a whole-map terrain (core/terrain-age.ts)
   if (st.state === 'done') switchOffStaleTerrains().then((off: unknown[]) => { if (off.length && state.view === 'library') render(); });
+  // the catalog's comparison has likely caught up with the build by now (core/patch-impact.ts)
+  if (st.state === 'done') forgetPatchImpact();
   // a HUD the patch made unable to start the game was switched off (game_repair.rs): the cards
   // and the list say so, and away from My mods a toast does, since Dota would not start with it
   const off = st.touched?.off || [];

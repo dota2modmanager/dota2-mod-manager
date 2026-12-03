@@ -16,6 +16,7 @@ pub mod mod_preview_pick;
 pub mod mod_sounds;
 pub mod net_fetch;
 pub mod net_mirrors;
+pub mod patch_impact;
 pub mod preview_cache;
 pub mod remote_config;
 pub mod social;

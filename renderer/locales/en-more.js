@@ -678,6 +678,11 @@ const EN = {
   "Профиль включён": "The profile is on",
   "Вернуть удалось не всё: {0}": "Not everything could be put back: {0}",
   "Всё возвращено как было": "Everything is back as it was",
-  "Оптимизацию ты менял сам после профиля: она оставлена как есть": "You changed Optimization yourself after the profile, so it stays as you set it"
+  "Оптимизацию ты менял сам после профиля: она оставлена как есть": "You changed Optimization yourself after the profile, so it stays as you set it",
+  // a Dota update that reached a catalog mod after its upload (catalog/patch-mark.ts),
+  "Dota {0} ({1}) поменяла файлы интерфейса, которые подменяет этот мод: {2}. Мод загружен раньше ({3}). Многие такие моды работают и дальше; если меню выглядит не так или Dota не запускается с ним, причина может быть в этом, и автору стоит об этом знать.": "Dota {0} ({1}) changed interface files this mod replaces: {2}. The mod was uploaded earlier ({3}). Many such mods keep working; if the menu looks wrong or Dota does not start with it, this may be why, and the author would want to know.",
+  "Сообщить автору": "Tell the author",
+  "Скопировать текст для автора и открыть Discord каталога": "Copy a note for the author and open the catalog's Discord",
+  "Текст для автора скопирован: вставь его в Discord каталога": "Note for the author copied: paste it in the catalog's Discord"
 };
 window.EN_MORE = EN;
