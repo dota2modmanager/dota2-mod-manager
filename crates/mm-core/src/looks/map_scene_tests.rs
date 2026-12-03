@@ -153,6 +153,32 @@ fn a_prop_names_its_tint_mask_and_drops_the_exports_colour() {
 }
 
 #[test]
+fn an_overlay_with_a_tint_of_its_own_keeps_its_draw_calls() {
+    // TI10's cliff rims: a pale blue tint of the material's own, masked, and a near black draw call
+    let vmat = json!({
+        "ShaderName": "global_lit_simple.vfx",
+        "IntParams": { "F_OVERLAY": 1, "F_TINT_MASK": 1 },
+        "VectorParams": { "g_vColorTint": [0.89, 0.96, 1.0, 0.0] },
+        "TextureParams": { "g_tColor": "color.vtex", "g_tTintMask": "mask.vtex" },
+    });
+    let json = json!({
+        "scene": 0, "scenes": [{ "nodes": [0] }], "nodes": [{ "mesh": 0 }],
+        "meshes": [{ "primitives": [{ "attributes": { "POSITION": 0 }, "material": 0 }] }],
+        "materials": [{ "extras": { "vmat": vmat }, "pbrMetallicRoughness": { "baseColorTexture": { "index": 0 }, "baseColorFactor": [0.0082, 0.0056, 0.0051, 1] } }],
+        "textures": [{ "source": 0, "sampler": 0 }, { "source": 1, "sampler": 0 }],
+        "images": [{ "uri": "color.png", "name": "color.vtex" }, { "uri": "mask.png", "name": "mask.vtex" }],
+        "accessors": [{ "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3" }],
+        "bufferViews": [{ "buffer": 0, "byteOffset": 0, "byteLength": 36 }],
+        "buffers": [{ "byteLength": 36 }],
+    });
+    let png = encode_rgba(&[128u8; 4 * 4 * 4], 4, 4).unwrap();
+    let out = slim_glb(&json, &[0u8; 36], &|_: &str| Some(png.clone()), 2, &[]).unwrap();
+    let (j, _) = read_glb(&out).unwrap();
+    let t = j["materials"][0]["extras"]["copyTint"].as_array().expect("the draw call's tint");
+    assert!((t[0].as_f64().unwrap() - 0.0876).abs() < 0.003, "{t:?}");
+}
+
+#[test]
 fn the_water_names_its_normal_and_noise() {
     let textures = vec![json!({ "source": 0 }), json!({ "source": 1 })];
     let images = vec![

@@ -30,6 +30,8 @@ const NEAR = 2600;
 /** Longest step the simulation takes at once, and how long a copy runs before it is first shown. */
 const MAX_DT = 1 / 20;
 const WARM = 2;
+/** How long a frame may spend starting copies (ms): the rest start on the next frames. */
+const BUDGET = 4;
 
 /** A system loaded once for all its copies: its runtime library and its root definition. */
 interface Loaded { lib: Library; def: Record<string, unknown>; source: SceneSource }
@@ -52,6 +54,9 @@ export function mapEffects(scene: THREE.Scene, list: WorldEffect[]): MapEffects 
   const centre = new THREE.Vector3(Infinity, 0, 0);
   // the copies chosen last, which a system still loading starts when it is ready
   let wanted = new Set<WorldEffect>();
+  // copies ready to start, started a few a frame: forty steps of warming each, sixty at once, held
+  // the window a good part of a second each time the view moved
+  const queue: { e: WorldEffect; l: Loaded }[] = [];
 
   const load = (fx: string): Promise<Loaded | null> => {
     const had = loaded.get(fx);
@@ -114,20 +119,25 @@ export function mapEffects(scene: THREE.Scene, list: WorldEffect[]): MapEffects 
     for (const e of near) {
       if (running.has(e)) continue;
       const l = ready.get(e.fx);
-      if (l) start(e, l);
-      else void load(e.fx).then((x) => { if (x && !disposed && wanted.has(e) && !running.has(e)) start(e, x); });
+      if (l) queue.push({ e, l });
+      else void load(e.fx).then((x) => { if (x && !disposed) queue.push({ e, l: x }); });
     }
   };
 
   return {
     tick(dt, camera, target) {
       if (centre.distanceTo(target) > 4) choose(target);
+      const until = performance.now() + BUDGET;
+      while (queue.length && performance.now() < until) {
+        const { e, l } = queue.shift()!;
+        if (wanted.has(e) && !running.has(e)) start(e, l);
+      }
       const step = Math.min(dt, MAX_DT);
       for (const sim of running.values()) {
         sim.update(step);
         sim.render(camera, fromScene);
       }
-      return running.size > 0;
+      return running.size > 0 || queue.length > 0;
     },
     hide(groups) {
       hidden = new Set(groups);
@@ -135,6 +145,7 @@ export function mapEffects(scene: THREE.Scene, list: WorldEffect[]): MapEffects 
     },
     dispose() {
       disposed = true;
+      queue.length = 0;
       for (const e of [...running.keys()]) stop(e);
       for (const l of ready.values()) { scene.remove(l.lib.group); l.lib.dispose(); l.source.dispose(); }
       ready.clear();

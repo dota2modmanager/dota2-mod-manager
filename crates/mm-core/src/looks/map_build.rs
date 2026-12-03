@@ -373,7 +373,7 @@ const LIGHT_KEYS: [&str; 42] = [
 ];
 
 /// The first entity of a class in the map's entity lumps, its values as JSON (look_json), or null.
-fn entity_of(default_entities: &[Vec<u8>], class: &str) -> serde_json::Value {
+pub(crate) fn entity_of(default_entities: &[Vec<u8>], class: &str) -> serde_json::Value {
     for file in default_entities {
         let Ok(data) = crate::resource::data(file, "DATA", 0) else { continue };
         let Ok(kv) = kv3::read(data) else { continue };
@@ -388,7 +388,7 @@ fn entity_of(default_entities: &[Vec<u8>], class: &str) -> serde_json::Value {
 }
 
 /// A number the entity may keep as text ("120", "0 165 0"), as one number or a list of them.
-fn numbers(v: &serde_json::Value) -> Option<serde_json::Value> {
+pub(crate) fn numbers(v: &serde_json::Value) -> Option<serde_json::Value> {
     match v {
         serde_json::Value::String(t) => {
             let n: Vec<f64> = t.split_whitespace().filter_map(|x| x.parse().ok()).collect();
@@ -596,7 +596,11 @@ pub fn weather_lights(default_entities: &[Vec<u8>], keys: &[&str]) -> serde_json
     for (i, key) in keys.iter().enumerate() {
         let v = weather_light(default_entities, WEATHERS.get(i).copied(), "RF");
         if i == 0 {
-            let mut plain = cut(&v["plain"]);
+            let mut plain = if v["plain"].is_null() {
+                cut(&super::map_global_light::global_look(default_entities))
+            } else {
+                cut(&v["plain"])
+            };
             plain["local_lights"] = serde_json::json!(local_lights(default_entities));
             plain["world_effects"] = serde_json::json!(world_effects(default_entities));
             plain["zones"] = serde_json::json!(zone_places(default_entities, None));

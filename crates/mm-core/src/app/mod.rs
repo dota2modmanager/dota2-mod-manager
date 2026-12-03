@@ -3,6 +3,7 @@
 pub mod app_info;
 pub mod app_log;
 pub mod cli;
+pub mod crash_log;
 pub mod diagnostics;
 pub mod discord_auth;
 pub mod discord_presence;
@@ -19,6 +20,7 @@ pub mod presence_status;
 pub mod settings;
 pub mod settings_view;
 pub mod support_prompt;
+pub mod telemetry;
 pub mod tray;
 pub mod ui_lang;
 pub mod updater;

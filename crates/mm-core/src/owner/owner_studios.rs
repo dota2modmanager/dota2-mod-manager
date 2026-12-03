@@ -274,9 +274,10 @@ fn decor_install(o: &Owner, args: &[Value]) -> Value {
     })
 }
 
-/// The light of each weather in the default map's zones (map_build.rs weather_lights), read once
-/// per map file: the window lights its 3D map from them.
-static WEATHER_LIGHTS: std::sync::Mutex<Option<(String, Value)>> = std::sync::Mutex::new(None);
+/// The light of each weather in a map's zones (map_build.rs weather_lights), by the map's path,
+/// read once per map file: the window lights its 3D map from them.
+type Lights = std::collections::HashMap<std::path::PathBuf, (String, Value)>;
+static WEATHER_LIGHTS: std::sync::Mutex<Option<Lights>> = std::sync::Mutex::new(None);
 
 /// What the map windows read of the map in force, read now if it was not: the weather zones' light
 /// and the scan of the map's decor. Only the paths are taken under the owner's lock; the reading is
@@ -312,21 +313,26 @@ pub fn warm_at_start(o: &Owner) {
 }
 
 fn weather_lights(game: &std::path::Path) -> Value {
-    let map = game.join("dota").join("maps").join("dota.vpk");
-    let key = std::fs::metadata(&map)
-        .map(|m| format!("{}|{}|{:?}", map.display(), m.len(), m.modified().ok()))
-        .unwrap_or_default();
+    map_lights(&game.join("dota").join("maps").join("dota.vpk"))
+}
+
+/// The light of a map's zones, each weather's and the everyday one, read out of its entity lumps:
+/// the default map's, or a catalog terrain's whole map, which lights itself (TI5 Desert's ambient
+/// is a third of the default map's, and the window lit it as bright as the default one). Null
+/// when the map cannot be read.
+pub fn map_lights(map: &std::path::Path) -> Value {
+    let key = std::fs::metadata(map).map(|m| format!("{}|{:?}", m.len(), m.modified().ok())).unwrap_or_default();
     let mut kept = WEATHER_LIGHTS.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((k, v)) = kept.as_ref() {
+    if let Some((k, v)) = kept.get_or_insert_with(Default::default).get(map) {
         if *k == key {
             return v.clone();
         }
     }
-    let Ok(ix) = crate::vpk::Index::open(&map) else { return Value::Null };
+    let Ok(ix) = crate::vpk::Index::open(map) else { return Value::Null };
     let lumps: Vec<Vec<u8>> =
         ix.paths().filter(|p| p.ends_with(".vents_c")).filter_map(|p| ix.read(p).ok().flatten()).collect();
     let v = crate::map_build::weather_lights(&lumps, &crate::map_decor::WEATHER_KEYS);
-    *kept = Some((key, v.clone()));
+    kept.get_or_insert_with(Default::default).insert(map.to_path_buf(), (key, v.clone()));
     v
 }
 

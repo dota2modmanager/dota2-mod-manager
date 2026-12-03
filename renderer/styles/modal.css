@@ -869,3 +869,64 @@ audio::-webkit-media-controls-panel { background: var(--surface-solid); }
 .mod-creator-count { font-size: var(--text-xs); color: var(--text-muted); }
 .mod-creator .btn { flex-shrink: 0; }
 .modal-side .modal-title-row { padding-right: var(--space-7); }
+
+/* ============ Reporting a problem ============
+   The toolchain box's head, then the form in the order it is filled: words, a picture, the name to
+   answer to. What else leaves with it is said in small type under the form, with the way out (save
+   a file instead) right there. The number that comes back is the loudest thing once it is sent. */
+.report-box { width: min(600px, calc(92vw / var(--content-zoom))); text-align: left; }
+.report-form { display: grid; gap: var(--space-3); }
+.report-note { width: 100%; resize: vertical; min-height: 110px; font: inherit; font-size: var(--text-sm); line-height: var(--leading-normal); }
+.report-shots { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: stretch; }
+.report-thumbs { display: contents; }
+.report-thumb { position: relative; margin: 0; width: 120px; height: 72px; border-radius: var(--radius-xs); overflow: hidden; border: 1px solid var(--border); }
+.report-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.report-thumb-x {
+  position: absolute; top: var(--space-1); right: var(--space-1);
+  display: grid; place-items: center; width: 22px; height: 22px; padding: 0;
+  border: 0; border-radius: var(--radius-full); cursor: pointer;
+  background: color-mix(in srgb, black 60%, transparent); color: white;
+}
+.report-thumb-x .ms { font-size: 16px; }
+.report-paste {
+  flex: 1 1 220px; min-height: 72px;
+  display: flex; align-items: center; justify-content: center; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--border-strong); border-radius: var(--radius-xs);
+  background: var(--surface); color: var(--text-muted); font: inherit; font-size: var(--text-sm); cursor: pointer;
+}
+.report-paste:hover { background: var(--surface-hover); color: var(--text); border-color: var(--primary); }
+.report-discord { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); cursor: pointer; }
+.report-what { margin: 0; font-size: var(--text-xs); line-height: var(--leading-normal); color: var(--text-faint); }
+.report-link { padding: 0; border: 0; background: none; font: inherit; color: var(--primary-soft); cursor: pointer; text-decoration: underline; }
+.report-done { display: grid; justify-items: start; gap: var(--space-2); }
+.report-done p { margin: 0; font-size: var(--text-sm); color: var(--text-muted); line-height: var(--leading-normal); }
+.report-number { font-family: var(--font-display, inherit); font-size: var(--text-xl); font-weight: var(--weight-bold); letter-spacing: 0.04em; color: var(--primary-soft); font-variant-numeric: tabular-nums; }
+.report-sent { margin-top: var(--space-4); font-size: var(--text-sm); }
+.report-sent summary { cursor: pointer; color: var(--text-muted); }
+.report-count { color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.report-sent ul { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-1); }
+.report-sent li { display: grid; grid-template-columns: auto auto 1fr auto auto; gap: var(--space-2); align-items: center; }
+.report-when, .report-status { color: var(--text-faint); white-space: nowrap; }
+.report-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
+.report-status[data-status="fixed"] { color: var(--success, var(--primary-soft)); }
+.report-box .confirm-actions { margin-top: var(--space-5); }
+
+/* ============ Usage statistics ============
+   The notice after the update: what goes and what never does, as two lists side by side, so the
+   second is read as plainly as the first. The JSON is shown as it is, in the mono face. */
+.telemetry-box { width: min(620px, calc(92vw / var(--content-zoom))); text-align: left; }
+.telemetry-cols { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); font-size: var(--text-sm); }
+.telemetry-cols ul { margin: var(--space-2) 0 0; padding-left: var(--space-4); color: var(--text-muted); line-height: var(--leading-normal); }
+.telemetry-col-title { font-weight: var(--weight-semibold); }
+.telemetry-more { margin: var(--space-4) 0 0; font-size: var(--text-xs); color: var(--text-faint); line-height: var(--leading-normal); }
+.telemetry-json {
+  max-height: min(420px, 55vh); overflow: auto; margin: 0;
+  padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-xs);
+  background: var(--surface); font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--text-xs); line-height: 1.5;
+}
+.telemetry-box .confirm-actions { margin-top: var(--space-5); }
+@media (max-width: 620px) { .telemetry-cols { grid-template-columns: 1fr; } }
+
+/* The crash offer: the error as it was written, short enough to read, scrolling when it is not. */
+.crash-text { max-height: 160px; margin-bottom: var(--space-3); white-space: pre-wrap; word-break: break-word; }

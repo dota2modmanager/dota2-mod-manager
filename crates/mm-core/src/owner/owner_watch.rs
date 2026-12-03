@@ -38,6 +38,10 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
         o.diag(&l);
     }
     for (channel, value) in told {
+        // a number for the statistics; which mods were on goes with the day's ping (app/telemetry.rs)
+        if channel == "game:quickExit" && o.telemetry_on.load(std::sync::atomic::Ordering::SeqCst) {
+            o.telemetry.count("crash:dota");
+        }
         o.shell.event(channel, vec![value]);
     }
     wait

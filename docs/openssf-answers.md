@@ -226,6 +226,11 @@ Shorthand used below: **repo** is `https://github.com/dota2modmanager/dota2-mod-
 The next level up, 55 criteria, on the same entry:
 https://www.bestpractices.dev/en/projects/14721/silver
 
+This project held silver from 2026-09-23 to 2026-12-02. On 2026-11-15 it stopped measuring
+coverage and retired the check that held every pull request to a test, and on 2026-12-02 the form
+was brought in line: `test_statement_coverage80` and `test_policy_mandated` are MUSTs here and are
+Unmet, so the entry stands at passing.
+
 The silver form starts empty, which is what makes the file worth keeping: the site fills a
 criterion whose answer is still a question mark from `.bestpractices.json`, so opening the
 silver page and pressing the robot button carries all of these over at once. It cannot change
@@ -303,6 +308,6 @@ All three are done.
 - `tools/ops/radar.mjs` reads the entry every morning and compares it with `.bestpractices.json`. An
   answer written here that the entry never took is a line in the status issue, because the robot
   on the form fills blanks and leaves saved answers alone, so the two drift apart in silence.
-- Silver is written out above, and was awarded on 2026-09-23. It stood at 98% until
-  `access_continuity` turned Met with the move to an organization that day;
-  [GOVERNANCE.md](GOVERNANCE.md), section Continuity, says why.
+- Silver is written out above. It was awarded on 2026-09-23, when `access_continuity` turned Met
+  with the move to an organization ([GOVERNANCE.md](GOVERNANCE.md), section Continuity, says
+  why), and handed back on 2026-12-02 for the two test criteria above.

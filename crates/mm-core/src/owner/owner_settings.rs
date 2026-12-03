@@ -163,6 +163,12 @@ fn settings_set(o: &Owner, args: &[Value]) -> R {
         };
     }
     set(&mut c, &key, value)?;
+    if key == "telemetry" {
+        let on = c.settings.get("telemetry") != Some(&Value::Bool(false));
+        drop(c);
+        crate::owner::owner_telemetry::switched(o, on);
+        return Ok(view(&mut o.core(), false));
+    }
     if key == "countDownloads" {
         c.counting
             .store(c.settings.get("countDownloads") != Some(&Value::Bool(false)), std::sync::atomic::Ordering::SeqCst);

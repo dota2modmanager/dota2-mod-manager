@@ -6,6 +6,7 @@ import { switchOffStaleTerrains } from '../core/terrain-age.ts';
 import { refreshInstalledIndex } from '../core/installed.ts';
 import { esc } from '../ui/format.ts';
 import { toast } from '../ui/toast.ts';
+import { reportDialog } from '../ui/report.ts';
 
 /** A bar along the bottom of the window, with its buttons wired by the caller. */
 function updateBar(html: string): HTMLElement {
@@ -100,8 +101,14 @@ window.api.game.onQuickExit((exit) => {
     ? L`. После последней нормальной игры поставлены ${names}: начни с них.`
     : L`. Если так повторяется, выключи моды мастер-переключателем и включай по одному, чтобы найти виновника.`}</span>
     ${exit.suspects.length ? `<button class="btn btn-sm btn-primary" id="quickExitOffBtn">${L`Выключить их`}</button>` : ''}
+    <button class="btn btn-sm btn-ghost" id="quickExitReportBtn">${L`Сообщить`}</button>
     <button class="btn btn-sm btn-ghost" id="quickExitCloseBtn">${L`Понятно`}</button>`);
   bar.classList.add('quick-exit');
+  // the report starts with what the app saw; the user adds what they did
+  on(bar, 'quickExitReportBtn', () => {
+    const mods = exit.suspects.map((s) => s.name).join(', ');
+    void reportDialog({ note: L`Dota закрылась через ${exit.seconds} с после запуска.` + (mods ? ' ' + L`Новые моды: ${mods}.` : '') + '\n\n' });
+  });
   on(bar, 'quickExitOffBtn', async (btn) => {
     btn.disabled = true;
     const res = await window.api.mods.setEnabledMany(exit.suspects.map((s) => s.id), false);

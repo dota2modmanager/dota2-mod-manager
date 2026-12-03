@@ -1645,6 +1645,22 @@ function material(texInfo, r) {
   else Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, premultipliedAlpha: true });
   return m;
 }
+// The particle shader's two programs (mod2x and every other blend) held on the card for good: three
+// frees a program with the last material that uses it, and a scene whose effects come and go (the
+// map's, started near the view and stopped away from it) linked the same big shader again each
+// time, one to two seconds of a held window on Direct3D. Each mesh draws nothing; drawn once into
+// the picture the effects go to, it builds the program, and while it lives the program stays.
+export function particlePrograms() {
+  const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true;
+  const g = new THREE.BufferGeometry();
+  for (const [n, k] of [['position', 3], ['uv', 2], ['color', 4], ['uvA', 4], ['uvB', 4], ['blend', 1], ['layer', 4]]) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(4 * k), k));
+  g.setIndex([0, 1, 2]); g.setDrawRange(0, 0);
+  const group = new THREE.Group();
+  for (const r of [{}, { m_nOutputBlendMode: 'PARTICLE_OUTPUT_BLEND_MODE_MOD2X' }]) {
+    const mesh = new THREE.Mesh(g, material({ texture: blank }, r)); mesh.frustumCulled = false; mesh.renderOrder = 10; group.add(mesh);
+  }
+  return group;
+}
 const lin = (x) => (x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4));
 const NO_LAYER = [0, 0, 1, 1];
 // A particle's UV for its renderer's multiplied layer (sprite-textures.js multiplyLayer).

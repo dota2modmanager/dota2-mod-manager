@@ -10,6 +10,7 @@
 import { $ } from '../core/dom.ts';
 import { state } from '../core/store.ts';
 import { HELP_LINKS } from '../core/constants.ts';
+import { reportDialog } from './report.ts';
 
 function newsUrl(re: RegExp): string | undefined {
   const news = state.catalog?.mods?.modsData?.news;
@@ -51,6 +52,10 @@ export function bindHelp(): void {
     // Each item carries the address it will open, so where it goes can be read off the item
     // rather than found out by pressing it.
     menu.innerHTML = `
+      <button class="tb-menu-item" data-report role="menuitem">
+        <span class="ms">bug_report</span>
+        <span>${L`Сообщить о проблеме`}</span>
+      </button>
       <button class="tb-menu-item" data-url="${wikiUrl()}" role="menuitem">
         <span class="ms">menu_book</span>
         <span>${L`Вики`}</span>
@@ -71,6 +76,10 @@ export function bindHelp(): void {
         window.api.misc.openExternal(item.dataset.url || '');
         close();
       });
+    });
+    menu.querySelector('[data-report]')?.addEventListener('click', () => {
+      close();
+      reportDialog();
     });
     menu.classList.remove('hidden');
     btn.setAttribute('aria-expanded', 'true');

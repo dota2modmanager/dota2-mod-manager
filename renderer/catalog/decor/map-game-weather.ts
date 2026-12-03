@@ -36,6 +36,9 @@ export const WEATHER_SYSTEMS: Record<string, string> = {
 /** The game's camera over the point it looks at, in game units: 1134 away, 60 degrees down, from the south. */
 const CAMERA_DISTANCE = 1134;
 const CAMERA_PITCH = (60 * Math.PI) / 180;
+/** The game's view at its camera: its height's field of view (map-camera.ts) on a 16:9 screen. */
+const CAMERA_FOV = 66;
+const CAMERA_ASPECT = 16 / 9;
 /** The control points that carry the weather's strength, at full. */
 const STRENGTH = [3, 10, 11];
 /** Longest step the simulation takes at once: a frame after the window slept would spawn a burst. */
@@ -158,6 +161,7 @@ export async function gameWeather(scene: THREE.Scene, key: string, inches: boole
     }
   }
   const systems: TiledSystem[] = [];
+  const view = gameView(eye, toScene);
   // each system's models (a bat, a butterfly) and how far they come down, as its cards do
   type Renderer = { batch?: { mesh: THREE.Mesh }; instances?: Map<unknown, { scene: THREE.Object3D }>;
     strength?: (s: unknown) => number; update(ps: unknown[], s: unknown, camera: THREE.Camera, gi: THREE.Matrix4): void };
@@ -179,6 +183,10 @@ export async function gameWeather(scene: THREE.Scene, key: string, inches: boole
     const meshes = part.renderers.map((r) => r.batch?.mesh).filter((m): m is THREE.Mesh => !!m);
     if (!meshes.length) { drawn.push({ part, sys: null }); continue; }
     const { centre, size } = footprint(seen.get(s) ?? [], PATCH * unit);
+    // the game plays a ground system once, round its camera: a copy is never closer to the next
+    // than the game's screen is wide. Laid at its own size, the plague's strip of fog (1700 by 430
+    // units) stood four times over in one screen, and the map was a green soup the game never shows
+    if (kind === 'ground') size.max(view);
     const sys: TiledSystem = { kind, centre, size, meshes, ...tileMeshes(meshes, heights, kind, lift), cap, key: '' };
     systems.push(sys);
     drawn.push({ part, sys });
@@ -245,4 +253,23 @@ export async function gameWeather(scene: THREE.Scene, key: string, inches: boole
       source.dispose();
     },
   };
+}
+
+/** The ground the game's screen shows from its camera at `eye` (in the game's axes, over the origin):
+ * its width across the middle and its depth, in the scene (the far edge is wider than the near). */
+export function gameView(eye: THREE.Vector3, toScene: THREE.Matrix4): THREE.Vector2 {
+  const camera = new THREE.PerspectiveCamera(CAMERA_FOV, CAMERA_ASPECT, 1, 1e6);
+  camera.up.set(0, 0, 1);
+  camera.position.copy(eye);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const box = new THREE.Box2();
+  for (const [sx, sy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+    const dir = new THREE.Vector3(sx, sy, 0.5).unproject(camera).sub(eye).normalize();
+    // a ray over the horizon is held to the ground a few camera lengths off
+    const t = dir.z < -1e-3 ? Math.min(-eye.z / dir.z, eye.length() * 4) : eye.length() * 4;
+    const p = eye.clone().addScaledVector(dir, t).applyMatrix4(toScene);
+    box.expandByPoint(new THREE.Vector2(p.x, p.z));
+  }
+  return box.getSize(new THREE.Vector2());
 }

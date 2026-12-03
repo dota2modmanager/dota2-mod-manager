@@ -170,9 +170,9 @@
       attach: (id, style, kind) => mm.invoke('creator:attach', id, style, kind),
       fromRecord: (id) => mm.invoke('creator:fromRecord', id),
       remove: (id) => mm.invoke('creator:remove', id),
-      export: (id, previews) => mm.invoke('creator:export', id, previews),
+      export: (id) => mm.invoke('creator:export', id),
       accept: () => mm.invoke('creator:accept'),
-      upload: (id, previews) => mm.invoke('creator:upload', id, previews),
+      upload: (id) => mm.invoke('creator:upload', id),
       history: () => mm.invoke('creator:history'),
     },
     hud: {
@@ -320,6 +320,18 @@
     diag: {
       export: () => mm.invoke('diag:export'),
       reportError: (msg) => mm.send('diag:rendererError', msg),
+      send: (report) => mm.invoke('diag:send', report),
+      sent: () => mm.invoke('diag:sent'),
+      forget: (id) => mm.invoke('diag:forget', id),
+    },
+    telemetry: {
+      preview: () => mm.invoke('telemetry:preview'),
+      newId: () => mm.invoke('telemetry:newId'),
+    },
+    crash: {
+      unseen: () => mm.invoke('crash:unseen'),
+      seen: () => mm.invoke('crash:seen'),
+      send: () => mm.invoke('crash:send'),
     },
     onProgress: (cb) => {
       mm.on('progress', cb);

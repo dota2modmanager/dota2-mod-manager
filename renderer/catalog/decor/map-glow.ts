@@ -93,3 +93,21 @@ export async function glowPictures(m: THREE.Material, parser: GLTFParser): Promi
   t.needsUpdate = true;
   uniformsOf(m).uGlowColour.value = t;
 }
+
+/* A prop drawn with the heroes' shader (hero.vfx: a tower set's tower, New Bloom 2019's dragons, the
+ * TI2017 tower's cracks) lights itself where its first mask's alpha says: the game's pixel is its
+ * lit colour blended to its own albedo by that alpha (and to full by g_flSelfIllumBlendToFull), as the
+ * hero preview has it (hero-material.ts). The export hands that mask as the emissive picture, black
+ * in colour; read as three reads an emissive picture, by its colour, the dragon's eyes and orbs
+ * stood black where the game's glow orange. */
+export const isSelfLit = (m: THREE.Material): boolean =>
+  /hero\.vfx$/.test((dataOf(m).vmat as { ShaderName?: string } | undefined)?.ShaderName ?? '') && !!(m as THREE.MeshStandardMaterial).emissiveMap;
+
+/** The self-lit prop's shader, after the map's light (map-light.ts litShader): before the fog, the
+ * lit colour goes to the albedo by the mask. */
+export function selfLitShader(sh: THREE.WebGLProgramParametersWithUniforms, m: THREE.Material): void {
+  const full = dataOf(m).vmat?.FloatParams?.g_flSelfIllumBlendToFull ?? 0;
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <emissivemap_fragment>', `float mmSelfLit = mix( texture2D( emissiveMap, vEmissiveMapUv ).a, 1.0, ${full.toFixed(3)} );`)
+    .replace('float far = distance( vLitWorld, cameraPosition );', 'outgoingLight = mix( outgoingLight, diffuseColor.rgb, mmSelfLit );\n      float far = distance( vLitWorld, cameraPosition );');
+}

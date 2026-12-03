@@ -25,6 +25,8 @@ export class HeroViewer {
 export function buildHero(manifest:SceneManifest,url:(path:string)=>string,manager:THREE.LoadingManager,time:{value:number},light:Record<string,{value:unknown}>,textureScale?:number,warm?:((objects:THREE.Object3D[])=>Promise<void>)|null):Promise<Hero & {effects:{sim:{particles:{pos:THREE.Vector3;age:number}[];cps:Map<number,{pos:THREE.Vector3}>}}[];dispose():void}>;
 /** The game's axes and inches to the scene's: Y up, metres. */
 export const SOURCE_TO_GLTF: THREE.Matrix4;
+/** Two meshes that draw nothing and keep the particle shader's programs alive while in a scene. */
+export function particlePrograms(): THREE.Group;
 /** A control point of a system: where it is and how it is turned. */
 export interface ControlPoint { pos: THREE.Vector3; quat: THREE.Quaternion; matrix(): THREE.Matrix4 }
 /** The systems, textures and snapshots a simulation reads, and the group its meshes are drawn in. */

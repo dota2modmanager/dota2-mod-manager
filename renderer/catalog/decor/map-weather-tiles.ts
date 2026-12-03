@@ -20,21 +20,31 @@ const CAP = 900;
 const JITTER = 0.3;
 
 // the particle runtime's card shader (vendor/dota-loadout/src/fx.js), each card turned, grown and
-// moved to its patch (tile: x, z, scale, turn), set on the ground or raised, and faded
+// moved to its patch (tile: x, z, scale, turn), set on the ground or raised, and faded. It hands on
+// everything that shader's fragment half reads (vCard, vLayer): without them the cards' program
+// did not link and the ground's weather (the plague's fog and roaches) drew nothing. A feathered
+// card (the plague's fog: 90 units) fades where it nears the ground behind it, as the game's soft
+// particles do: the runtime does that against the scene's depth, which the map does not draw, and
+// here the ground under each corner stands in for it, as far off along the eye's ray as the corner
+// is over the ground. Unfeathered, the fog lay on the map as a green soup the game never shows
 const VERT = `
-attribute vec4 color; attribute vec4 uvA; attribute vec4 uvB; attribute float blend; attribute vec4 tile;
-uniform sampler2D uHeight; uniform vec4 uHeightBox; uniform float uFloor; uniform float uLift; uniform float uFollow; uniform float uFade;
-varying vec4 vColor; varying vec2 vUvA; varying vec2 vUvB; varying float vBlend;
+attribute vec4 color; attribute vec4 uvA; attribute vec4 uvB; attribute float blend; attribute vec4 layer; attribute vec4 tile;
+uniform sampler2D uHeight; uniform vec4 uHeightBox; uniform float uFloor; uniform float uLift; uniform float uFollow; uniform float uFade; uniform float uFeather;
+varying vec4 vColor; varying vec2 vUvA; varying vec2 vUvB; varying float vBlend; varying vec2 vCard; varying vec2 vLayer;
 float ground(vec2 xz) {
   vec2 st = clamp(vec2((xz.x - uHeightBox.x) / uHeightBox.z, 1.0 - (xz.y - uHeightBox.y) / uHeightBox.w), 0.0, 1.0);
   vec4 h = texture2D(uHeight, st); return h.a > 0.5 ? h.r : uFloor;
 }
 void main() {
-  vColor = vec4(color.rgb, color.a * uFade); vUvA = mix(uvA.xy, uvA.zw, uv); vUvB = mix(uvB.xy, uvB.zw, uv); vBlend = blend;
+  vColor = vec4(color.rgb, color.a * uFade); vUvA = mix(uvA.xy, uvA.zw, uv); vUvB = mix(uvB.xy, uvB.zw, uv); vBlend = blend; vCard = uv; vLayer = uv * layer.zw + layer.xy;
   vec4 w = modelMatrix * vec4(position, 1.0);
   float c = cos(tile.w), s = sin(tile.w);
   w.xz = vec2(c * w.x - s * w.z, s * w.x + c * w.z) * tile.z + tile.xy;
   w.y = w.y * tile.z + uLift + (uFollow > 0.5 ? ground(w.xz) : 0.0);
+  if (uFeather > 0.0) {
+    float down = max(normalize(w.xyz - cameraPosition).y * -1.0, 0.05);
+    vColor.a *= clamp((w.y - ground(w.xz)) / down / uFeather, 0.0, 1.0);
+  }
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 

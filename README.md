@@ -22,7 +22,7 @@
   <a href="https://scorecard.dev/viewer/?uri=github.com/dota2modmanager/dota2-mod-manager">
     <img src="https://img.shields.io/ossf-scorecard/github.com/dota2modmanager/dota2-mod-manager?style=flat-square&label=openssf%20scorecard&labelColor=211f26" alt="OpenSSF Scorecard"></a>
   <a href="https://www.bestpractices.dev/en/projects/14721">
-    <img src="https://img.shields.io/cii/level/14721?style=flat-square&label=openssf%20best%20practices&labelColor=211f26&color=2bffa3" alt="OpenSSF Best Practices silver badge"></a>
+    <img src="https://img.shields.io/cii/level/14721?style=flat-square&label=openssf%20best%20practices&labelColor=211f26&color=2bffa3" alt="OpenSSF Best Practices badge"></a>
   <a href="https://dota2modmanager.betteruptime.com">
     <img src="https://uptime.betterstack.com/status-badges/v1/monitor/2y6jv.svg" alt="Update feed status"></a>
   <img src="https://img.shields.io/github/last-commit/dota2modmanager/dota2-mod-manager?style=flat-square&label=last%20commit&labelColor=211f26&color=8b6ff0" alt="Last commit">
@@ -100,7 +100,7 @@ The mod manager and modding toolkit for Dota 2: install mods from the community 
 <tr><td><b>Your own files</b></td><td>Import a <code>.vpk</code>, or adopt what somebody else's tool left in the folder. The app fingerprints it against the catalog and tells you what it is</td></tr>
 <tr><td><b>Auto-updates</b></td><td>The app checks GitHub Releases and installs new versions itself. On macOS, where an unsigned bundle cannot install its own update, it opens the release page</td></tr>
 <tr><td><b>Windows, Linux and macOS</b></td><td>All three ship with every release: an installer and a portable build for Windows; a .deb, an .rpm and an AppImage for Linux; a .dmg for Apple Silicon on macOS 12 or newer. Steam is found wherever your system keeps it, flatpak included</td></tr>
-<tr><td><b>No account, nothing about you</b></td><td>Nothing about you is collected or sent. Installing a catalog mod adds one to its download count, and that can be switched off. Signing in with Discord is optional and only puts your name on a setup you share</td></tr>
+<tr><td><b>No account, nothing that names you</b></td><td>The app sends anonymous usage statistics once a day and a short report when it crashes: no name, Discord ID, paths or names of your own mods, and both switch off in Settings → Privacy (4.7.1 and earlier send neither). Installing a catalog mod adds one to its download count, and that can be switched off too. Signing in with Discord is optional and only puts your name on a setup you share</td></tr>
 </table>
 </details>
 
@@ -258,7 +258,7 @@ installed here survives its uninstall.
 | [docs/evidence.md](docs/evidence.md) | Every claim above with the CI job that runs it and the command that runs it on your machine |
 | [TRADEMARK.md](docs/TRADEMARK.md) · [Code signing policy](docs/code-signing-policy.md) | What the licence gives you and what it does not, and what is signed today |
 | [Status](https://dota2modmanager.betteruptime.com) | Whether the update feed, the mirror, the catalog and the site are answering right now |
-| [PRIVACY.md](docs/PRIVACY.md) | What is collected (nothing), and every address the app can contact |
+| [PRIVACY.md](docs/PRIVACY.md) | What is sent and kept, how to switch each part off, and every address the app can contact |
 | [DECISIONS.md](docs/DECISIONS.md) | What was decided on purpose, what is genuinely missing, and the command that checks each one |
 | [GOVERNANCE.md](docs/GOVERNANCE.md) | Who decides what, how a change is accepted, and what happens to the project without its maintainer |
 | [docs/second-maintainer.md](docs/second-maintainer.md) | The second pair of hands: what the role is, and what to do on the day it matters |

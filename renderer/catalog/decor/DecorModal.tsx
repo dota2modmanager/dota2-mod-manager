@@ -38,7 +38,7 @@ export interface DecorModalModel {
   terrains: { id: string; name: string; map: string }[];
   catalogTerrains: { name: string; file: string; preview?: string }[];
   /** what the picked catalog terrain is, once read: a whole map, or a pak whose materials go on the default one */
-  terrainLook: { kind: 'map' } | TerrainPaint | null;
+  terrainLook: { kind: 'map'; light?: Record<string, ZoneLight> | null } | TerrainPaint | null;
   /** the terrain item picked (null: the default map), and the one on now */
   terrain: string | null;
   installedTerrain: string | null;
@@ -81,7 +81,7 @@ export interface DecorModalActions {
   install: () => void;
 }
 
-function MapStage({ samples, groups, looks, ground, map, paint, weather, lights, video }: { samples: Partial<Record<DecorGroup, DecorSample>>; groups: DecorGroup[]; looks: MapLooks; ground: GroundLook; map: string | null; paint: TerrainPaint | null; weather: string | null; lights: Record<string, ZoneLight> | null; video: VideoSettings | null }) {
+function MapStage({ samples, groups, looks, ground, map, paint, weather, particles, lights, video }: { samples: Partial<Record<DecorGroup, DecorSample>>; groups: DecorGroup[]; looks: MapLooks; ground: GroundLook; map: string | null; paint: TerrainPaint | null; weather: string | null; particles: boolean; lights: Record<string, ZoneLight> | null; video: VideoSettings | null }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<import('./map-view.ts').MapView | null>(null);
   // a failure is not still working: it shows without the spinner
@@ -95,7 +95,7 @@ function MapStage({ samples, groups, looks, ground, map, paint, weather, lights,
       view.current = v;
       v.show(new Set(groups), looks, ground);
       v.paint(paint);
-      v.weather(weather, lights);
+      v.weather(weather, lights, particles);
     });
     return () => { gone = true; view.current?.dispose(); view.current = null; };
     // the map loads once per window; the groups only switch what shows
@@ -103,7 +103,7 @@ function MapStage({ samples, groups, looks, ground, map, paint, weather, lights,
   }, [samples, map]);
   useEffect(() => { view.current?.show(new Set(groups), looks, ground); }, [groups, looks, ground.map, ground.facets]);
   useEffect(() => { view.current?.paint(paint); }, [paint]);
-  useEffect(() => { view.current?.weather(weather, lights); }, [weather, lights]);
+  useEffect(() => { view.current?.weather(weather, lights, particles); }, [weather, lights, particles]);
   return (
     <div className="opt-map" ref={host}>
       {note && <div className="opt-map-note"><span className="ms">{note.failed ? 'error' : 'progress_activity'}</span>{note.text}</div>}
@@ -112,21 +112,30 @@ function MapStage({ samples, groups, looks, ground, map, paint, weather, lights,
   );
 }
 
+/** The model every tower of a side wears (tower_looks.rs default_tower). */
+const TOWER = { radiant: 'models/props_structures/radiant_tower002.vmdl', dire: 'models/props_structures/dire_tower002.vmdl' } as const;
+
 /** The models the 3D map stands for the sets picked, per side. */
 function looksOf(m: DecorModalModel): MapLooks {
-  const pick = (kind: MapKind) => {
-    const out: MapLooks['trees'] = {};
-    for (const side of ['radiant', 'dire'] as const) {
-      const id = m.looks?.chosen[kind][side];
-      const model = id ? m.looks?.options[kind].find((o) => o.id === id)?.models[side] : undefined;
-      if (model) out[side] = model;
-    }
-    return out;
-  };
+  // each side's default trees become the set's models as the pak does it (tree_sets.rs tree_plan):
+  // a tree of another model, or one the map merged into one draw, stays as it is in the game too
+  const trees: MapLooks['trees'] = {};
+  for (const side of ['radiant', 'dire'] as const) {
+    const id = m.looks?.chosen.trees[side];
+    const set = id ? m.looks?.options.trees.find((o) => o.id === id) : undefined;
+    for (const [from, to] of set?.swaps?.[side] ?? []) trees[stemOf(from)] = to;
+  }
+  // and a tower set's model in place of the side's one tower model, as its pak puts it under that
+  // name (tower_looks.rs tower_plan): the window showed the default towers whatever was picked
+  for (const side of ['radiant', 'dire'] as const) {
+    const id = m.looks?.chosen.towers[side];
+    const to = id ? m.looks?.options.towers.find((o) => o.id === id)?.models[side] : undefined;
+    if (to) trees[stemOf(TOWER[side])] = to;
+  }
   // a catalog mod's trees stand where the game's tree of the same name stood
   const mod: Record<string, string> = {};
   if (m.modTree) for (const model of m.modTreeModels ?? []) mod[stemOf(model)] = `mod:${m.modTree}|${model}`;
-  return { trees: pick('trees'), mod, oneSize: m.oneSize };
+  return { trees, mod, oneSize: m.oneSize };
 }
 
 export function DecorModal({ m, actions }: { m: DecorModalModel; actions: DecorModalActions }) {
@@ -140,7 +149,12 @@ export function DecorModal({ m, actions }: { m: DecorModalModel; actions: DecorM
   // Optimization's terrain is the one on (decor.ts), the map's window's the one being made
   const map = mapOf(m);
   const paint = m.terrainLook?.kind === 'pak' ? m.terrainLook : null;
-  const weather = isMap ? m.weather : (m.groups.includes('weather') ? null : m.installedWeather);
+  // a whole map lights itself, as the game lights it; a weather it has no zones for keeps the default map's
+  const lights = map && m.terrainLook?.kind === 'map' && m.terrainLook.light ? { ...m.weatherLight, ...m.terrainLook.light } : m.weatherLight;
+  // Optimization's Weather takes the weather's particles out of the game and leaves its light: the
+  // zone's light is the map's own, and the window went to the plain map's daylight under spring's lilac
+  const weather = isMap ? m.weather : m.installedWeather;
+  const particles = isMap || !m.groups.includes('weather');
   // the dark look is the map's: Optimization draws the one on, beside the groups it takes out
   const shown = isMap ? m.groups : [...m.groups.filter((g) => !LOOK_GROUPS.includes(g)), ...m.installedDark];
   const nothing = isMap ? !m.groups.length && !m.terrain && !m.weather && !m.groundFacets && !m.oneSize && !m.installedOneSize : !m.groups.length;
@@ -153,7 +167,7 @@ export function DecorModal({ m, actions }: { m: DecorModalModel; actions: DecorM
         <button className="modal-close" id="modalCloseBtn" aria-label={L`Закрыть`} onClick={actions.close}><span className="ms">close</span></button>
       </div>
       <div className="opt-body">
-        {m.samples ? <MapStage key={map ?? 'dota'} samples={m.samples} groups={shown} looks={looksOf(m)} ground={{ map: null, facets: m.groundFacets }} map={map} paint={paint} weather={weather} lights={m.weatherLight} video={m.video} /> : <div className="opt-map" />}
+        {m.samples ? <MapStage key={map ?? 'dota'} samples={m.samples} groups={shown} looks={looksOf(m)} ground={{ map: null, facets: m.groundFacets }} map={map} paint={paint} weather={weather} particles={particles} lights={lights} video={m.video} /> : <div className="opt-map" />}
         <aside className="opt-side">
           {isMap ? <MapSide m={m} actions={actions} /> : <OptSide m={m} actions={actions} />}
           <div className="opt-actions">
