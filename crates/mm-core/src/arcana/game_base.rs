@@ -17,9 +17,11 @@
 
 use crate::arcana_notes::ArcanaBase;
 use crate::i18n::t;
-use crate::item_builder_assets::{compiled_asset_path, hero_model_bytes, hero_model_path, normalize_asset_path};
+use crate::item_builder_assets::{
+    compiled_asset_path, hero_model_bytes, hero_model_path, normalize_asset_path, unit_models,
+};
 use crate::item_builder_slots::is_persona_slot;
-use crate::item_visuals::item_visuals;
+use crate::item_visuals::{item_visuals, AssetModifier};
 use crate::loadout_pedestal::EMPTY_MODEL;
 use crate::schema::items_of;
 use crate::vpk::{entry_at, Entry};
@@ -40,76 +42,147 @@ fn without_extension(p: &str) -> &str {
     }
 }
 
-/// A style the base is made for: the first, which is what a pick with no style wears.
-fn first_style(style: &Option<String>) -> bool {
-    style.as_deref().is_none_or(|s| s.is_empty() || s == "0")
+/// Whether a modifier is worn in `style`: one that names no style is worn in every one.
+fn in_style(of: &Option<String>, style: u64) -> bool {
+    of.as_deref().is_none_or(|s| s.is_empty() || s.parse::<u64>().ok() == Some(style))
 }
 
-/// The files of a base the table marks `game`, made from pak01. `text`: items_game; `read`: a file
-/// of pak01 by its path. An error says what of the game was not found.
+/// The plain model of a unit of npc_units.txt: its own, or the one every unit named after it
+/// shares (Pugna's ward is one unit; Lich's spire is one).
+fn unit_model(read: &dyn Fn(&str) -> Option<Vec<u8>>, unit: &str) -> Option<String> {
+    let units = unit_models(&read("scripts/npc/npc_units.txt")?);
+    let unit = unit.to_lowercase();
+    let named: Vec<&String> = match units.get(&unit) {
+        Some(m) => m.iter().collect(),
+        None => units.iter().filter(|(n, _)| n.starts_with(&unit)).filter_map(|(_, m)| m.as_ref()).collect(),
+    };
+    let mut models: Vec<String> =
+        named.into_iter().filter(|m| !m.is_empty()).map(|m| normalize_asset_path(m)).collect();
+    models.dedup();
+    (models.len() == 1).then(|| models.remove(0))
+}
+
+type Put<'a> = dyn FnMut(String, Vec<u8>) + 'a;
+
+/// A compiled model `from` put at `to` the way the game would read it there: its own name and the
+/// folder named after it moved in every block, and the files it names in that folder (its morph
+/// textures) copied to the new one as they are. `activities`: what the hero's body is made to play.
+fn moved_model(
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    from: &str,
+    to: &str,
+    activities: &[String],
+    put: &mut Put,
+) -> Result<(), String> {
+    let data = read(&compiled_asset_path(from)).ok_or_else(|| t("Не найден {0}", &[serde_json::json!(from)]))?;
+    let data = if activities.is_empty() { data } else { hero_model_bytes(data, activities) };
+    let (a, b) = (without_extension(from).to_string(), without_extension(to).to_string());
+    let rename = |s: &str| moved_to(s, &a, &b);
+    let moved = crate::resource::renamed(&data, &rename);
+    for name in crate::resource::references(&data).unwrap_or_default() {
+        let Some(next) = rename(&name) else { continue };
+        if name.eq_ignore_ascii_case(from) {
+            continue;
+        }
+        if let Some(file) = read(&compiled_asset_path(&name)) {
+            put(compiled_asset_path(&next), file);
+        }
+    }
+    put(compiled_asset_path(to), moved);
+    Ok(())
+}
+
+/// The files of a base the table marks `game`, made from pak01 for the style its row names (the
+/// first when it names none). `text`: items_game; `read`: a file of pak01 by its path. An error
+/// says what of the game was not found.
 pub fn game_base_entries(
     base: &ArcanaBase,
     text: &[u8],
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> Result<Vec<Entry>, String> {
     let hero = format!("npc_dota_hero_{}", base.hero);
+    let style = base.styles.as_ref().and_then(|s| s.first().copied()).unwrap_or(0);
     let visuals = item_visuals(text, &base.item)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| t("Нет предмета {0} в таблице игры", &[serde_json::json!(base.item)]))?;
-    let mods = &visuals.modifiers;
-    let persona = mods
-        .iter()
-        .find(|m| m.ty == "entity_model" && m.asset.eq_ignore_ascii_case(&hero) && first_style(&m.style))
+    let mods: Vec<&AssetModifier> = visuals.modifiers.iter().filter(|m| in_style(&m.style, style)).collect();
+    // a body the style names outranks one worn in every style
+    let bodies = || mods.iter().filter(|m| m.ty == "entity_model" && m.asset.eq_ignore_ascii_case(&hero));
+    let persona = bodies()
+        .find(|m| m.style.as_deref().is_some_and(|s| !s.is_empty()))
+        .or_else(|| bodies().next())
         .map(|m| normalize_asset_path(&m.modifier))
         .ok_or_else(|| t("Персона {0} не меняет модель героя", &[serde_json::json!(base.item)]))?;
     let plain = normalize_asset_path(&hero_model_path(read, &hero)?);
     let mut out: Vec<Entry> = Vec::new();
-    let put = |path: String, data: Vec<u8>, out: &mut Vec<Entry>| {
+    // the first file at a path stays: the persona's own models go in before the empty ones
+    let mut put = |path: String, data: Vec<u8>| {
         if !out.iter().any(|e| e.path().eq_ignore_ascii_case(&path)) {
             out.push(entry_at(&path, data.into()));
         }
     };
 
     // the body: Valve's persona model with its own name and its folder moved to the plain hero's
-    let body = read(&compiled_asset_path(&persona)).ok_or_else(|| t("Не найден {0}", &[serde_json::json!(persona)]))?;
     let activities: Vec<String> = mods.iter().filter(|m| m.ty == "activity").map(|m| m.modifier.clone()).collect();
-    let body = hero_model_bytes(body, &activities);
-    let (from, to) = (without_extension(&persona).to_string(), without_extension(&plain).to_string());
-    let rename = |s: &str| moved_to(s, &from, &to);
-    let moved = crate::resource::renamed(&body, &rename);
-    // the files it names in its own folder (the morph texture) go to the new folder as they are
-    for name in crate::resource::references(&body).unwrap_or_default() {
-        let Some(next) = rename(&name) else { continue };
-        if name.eq_ignore_ascii_case(&persona) {
-            continue;
-        }
-        if let Some(data) = read(&compiled_asset_path(&name)) {
-            put(compiled_asset_path(&next), data, &mut out);
+    moved_model(read, &persona, &plain, &activities, &mut put)?;
+
+    // a style's own models of the persona's pieces (Lifestealer's _alt arms) where the first style's are
+    for m in mods.iter().filter(|m| m.ty == "model" && !m.asset.is_empty() && !m.modifier.is_empty()) {
+        let (from, to) = (normalize_asset_path(&m.modifier), normalize_asset_path(&m.asset));
+        if read(&compiled_asset_path(&from)).is_some() {
+            moved_model(read, &from, &to, &[], &mut put)?;
         }
     }
-    put(compiled_asset_path(&plain), moved, &mut out);
+
+    // the persona's units (Pugna's ward), from the persona and the items it gives its own slots,
+    // where the plain unit's model is
+    let items = items_of(text).map_err(|e| e.to_string())?;
+    let mut given: Vec<AssetModifier> = Vec::new();
+    for item in items.iter() {
+        if item.prefab != "default_item" || !is_persona_slot(&item.slot) || !item.has_visuals {
+            continue;
+        }
+        let heroes = crate::item_builder_slots::item_heroes(text, item.start).map_err(|e| e.to_string())?;
+        if !heroes.contains(&hero) {
+            continue;
+        }
+        if let Ok(Some(v)) = item_visuals(text, &item.id) {
+            given.extend(v.modifiers.into_iter().filter(|m| in_style(&m.style, style)));
+        }
+    }
+    for m in mods.iter().copied().chain(given.iter()) {
+        if m.ty != "entity_model" || m.asset.is_empty() || m.asset.eq_ignore_ascii_case(&hero) || m.modifier.is_empty()
+        {
+            continue;
+        }
+        let Some(unit) = unit_model(read, &m.asset) else { continue };
+        let from = normalize_asset_path(&m.modifier);
+        if !unit.eq_ignore_ascii_case(&from) && read(&compiled_asset_path(&from)).is_some() {
+            moved_model(read, &from, &unit, &[], &mut put)?;
+        }
+    }
 
     // the plain hero's wearables drawn as nothing: the persona's body has them on it
     let empty =
         read(&compiled_asset_path(EMPTY_MODEL)).ok_or_else(|| t("Не найден {0}", &[serde_json::json!(EMPTY_MODEL)]))?;
-    for item in items_of(text).map_err(|e| e.to_string())?.iter() {
+    for item in items.iter() {
         if item.prefab != "default_item" || item.model.is_empty() || is_persona_slot(&item.slot) {
             continue;
         }
         let heroes = crate::item_builder_slots::item_heroes(text, item.start).map_err(|e| e.to_string())?;
         let model = normalize_asset_path(&item.model);
         if heroes.contains(&hero) && !model.eq_ignore_ascii_case(&plain) {
-            put(compiled_asset_path(&model), empty.clone(), &mut out);
+            put(compiled_asset_path(&model), empty.clone());
         }
     }
 
     // the persona's particles under the plain ones they replace; their children keep their paths
-    for m in mods.iter().filter(|m| m.ty == "particle" && first_style(&m.style)) {
+    for m in mods.iter().filter(|m| m.ty == "particle") {
         if m.asset.is_empty() || m.modifier.is_empty() {
             continue;
         }
         if let Some(data) = read(&compiled_asset_path(&m.modifier)) {
-            put(compiled_asset_path(&m.asset), data, &mut out);
+            put(compiled_asset_path(&m.asset), data);
         }
     }
     Ok(out)
@@ -171,6 +244,19 @@ mod tests {
             {
                 "asset_modifier0" { "type" "entity_model" "asset" "npc_dota_hero_a" "modifier" "models/items/a/persona/persona.vmdl" }
                 "asset_modifier1" { "type" "particle" "asset" "particles/a/plain.vpcf" "modifier" "particles/a/persona.vpcf" }
+                "asset_modifier2" { "type" "entity_model" "asset" "npc_dota_hero_a" "modifier" "models/items/a/persona/persona_alt.vmdl" "style" "1" }
+                "asset_modifier3" { "type" "model" "asset" "models/items/a/persona/arms.vmdl" "modifier" "models/items/a/persona/arms_alt.vmdl" "style" "1" }
+            }
+        }
+        "101"
+        {
+            "name" "Persona ward"
+            "prefab" "default_item"
+            "item_slot" "ability3_persona_1"
+            "used_by_heroes" { "npc_dota_hero_a" "1" }
+            "visuals"
+            {
+                "asset_modifier0" { "type" "entity_model" "asset" "npc_dota_a_ward" "modifier" "models/items/a/persona/ward.vmdl" }
             }
         }
     }
@@ -188,6 +274,17 @@ mod tests {
             persona: Some(true),
             game: Some(true),
         }
+    }
+
+    /// A compiled model that names nothing but itself.
+    fn named(name: &str) -> Vec<u8> {
+        let rerl = [8u32.to_le_bytes(), 0u32.to_le_bytes()].concat();
+        crate::resource::made(&[("RERL", rerl), ("DATA", crate::resource::made_kv3(&[("m_name", name)]))])
+    }
+
+    fn m_name(data: &[u8]) -> Option<String> {
+        let kv = crate::kv3::read(crate::resource::data_block(data).unwrap()).unwrap();
+        kv.root.get("m_name").and_then(|n| n.as_str()).map(str::to_string)
     }
 
     fn pak() -> std::collections::HashMap<String, Vec<u8>> {
@@ -212,7 +309,20 @@ mod tests {
 "
                 .to_vec(),
             ),
+            (
+                "scripts/npc/npc_units.txt",
+                b"\"DOTAUnits\"
+{
+	\"npc_dota_a_ward_1\" { \"Model\" \"models/heroes/a/a_ward.vmdl\" }
+	\"npc_dota_a_ward_2\" { \"Model\" \"models/heroes/a/a_ward.vmdl\" }
+}
+"
+                .to_vec(),
+            ),
             ("models/items/a/persona/persona.vmdl_c", body),
+            ("models/items/a/persona/persona_alt.vmdl_c", named("models/items/a/persona/persona_alt.vmdl")),
+            ("models/items/a/persona/arms_alt.vmdl_c", named("models/items/a/persona/arms_alt.vmdl")),
+            ("models/items/a/persona/ward.vmdl_c", named("models/items/a/persona/ward.vmdl")),
             ("models/items/a/persona/persona/m_vmorf.vtex_c", b"morph".to_vec()),
             ("models/development/invisiblebox.vmdl_c", b"empty".to_vec()),
             ("particles/a/persona.vpcf_c", b"fx".to_vec()),
@@ -235,9 +345,10 @@ mod tests {
                 "models/heroes/a/a.vmdl_c",
                 "models/heroes/a/a/m_vmorf.vtex_c",
                 "models/heroes/a/a_head.vmdl_c",
+                "models/heroes/a/a_ward.vmdl_c",
                 "particles/a/plain.vpcf_c",
             ],
-            "the stock persona slot and another hero's wearable are left alone"
+            "the stock persona slot, another hero's wearable and the other style are left alone"
         );
         let get = |p: &str| out.iter().find(|e| e.path() == p).unwrap().data.to_vec();
         let body = get("models/heroes/a/a.vmdl_c");
@@ -247,6 +358,32 @@ mod tests {
         assert_eq!(get("models/heroes/a/a/m_vmorf.vtex_c"), b"morph");
         assert_eq!(get("models/heroes/a/a_head.vmdl_c"), b"empty");
         assert_eq!(get("particles/a/plain.vpcf_c"), b"fx");
+    }
+
+    #[test]
+    fn the_persona_ward_is_drawn_where_the_plain_ward_is() {
+        let pak = pak();
+        let read = |p: &str| pak.get(p).cloned();
+        let out = game_base_entries(&base(), ITEMS.as_bytes(), &read).unwrap();
+        let ward = out.iter().find(|e| e.path() == "models/heroes/a/a_ward.vmdl_c").unwrap();
+        assert_eq!(m_name(&ward.data).as_deref(), Some("models/heroes/a/a_ward.vmdl"));
+    }
+
+    #[test]
+    fn a_style_gets_its_own_body_and_pieces() {
+        let pak = pak();
+        let read = |p: &str| pak.get(p).cloned();
+        let alt = ArcanaBase { styles: Some(vec![1]), ..base() };
+        let out = game_base_entries(&alt, ITEMS.as_bytes(), &read).unwrap();
+        let get = |p: &str| out.iter().find(|e| e.path() == p).map(|e| e.data.to_vec());
+        assert_eq!(m_name(&get("models/heroes/a/a.vmdl_c").unwrap()).as_deref(), Some("models/heroes/a/a.vmdl"));
+        assert!(
+            crate::resource::references(&get("models/heroes/a/a.vmdl_c").unwrap()).unwrap().is_empty(),
+            "style 1 moves persona_alt, which names no morph texture"
+        );
+        let arms = get("models/items/a/persona/arms.vmdl_c").expect("the style's arms where the first style's are");
+        assert_eq!(m_name(&arms).as_deref(), Some("models/items/a/persona/arms.vmdl"));
+        assert!(get("models/heroes/a/a/m_vmorf.vtex_c").is_none(), "the first style's morph texture stays out");
     }
 
     #[test]

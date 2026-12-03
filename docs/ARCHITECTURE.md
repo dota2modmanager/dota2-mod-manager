@@ -238,7 +238,12 @@ build, from the user's own game: the app ships nothing of Valve's, and a patch t
 persona changes the base with it. `bases_here` skips such a row, so the base store never asks the
 repository for it, and `game_bases` makes it beside the hand-made ones in `schema_build.rs`.
 Six personas use it: Exile Unveiled, and the Automatons of Lifestealer, Tidehunter, Pugna, Lich
-and Sven. Each gets the first style only. `mm-cli game-base <pak01> <base id> <dir>` writes one
+and Sven. A row's `styles` names the style it is made for, the first when it names none, and
+the generator takes only the modifiers worn in that style: Lifestealer has a row per style, and
+the second moves the `_alt` body and swaps its arms, gears and death model the way the game's
+`model` modifiers do. A unit the persona swaps (Pugna's ward, Tidehunter's anchor), from the
+persona or from an item it gives its own slots, gets its model moved to the plain unit's model
+named in `npc_units.txt`. `mm-cli game-base <pak01> <base id> <dir>` writes one
 out to compare with a hand-made base, and the ignored test `every_game_base_is_made_from_the_real_game`
 builds all of them from `MM_PAK01` after a patch.
 

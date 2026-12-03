@@ -329,6 +329,27 @@ pub struct Summons {
     numbered: HashMap<String, bool>,
 }
 
+/// Each unit of npc_units.txt, lowercased, with the model it names.
+pub fn unit_models(text: &[u8]) -> IndexMap<String, Option<String>> {
+    let mut units = IndexMap::new();
+    if let Ok(b) = kv::block_bounds(text, 0) {
+        let _ = kv::each_child(text, b, |c| {
+            if let Some(body) = c.body {
+                let mut model = None;
+                let _ = kv::each_child(text, body, |f| {
+                    if f.value.is_some() && f.key.eq_ignore_ascii_case(b"model") {
+                        model = f.value.map(kv::latin1);
+                    }
+                    true
+                });
+                units.insert(kv::latin1(c.key).to_lowercase(), model);
+            }
+            true
+        });
+    }
+    units
+}
+
 impl Summons {
     /// One per game index: it keeps what it has read, as the TypeScript keeps one per VpkIndex.
     pub fn new(read: impl Fn(&str) -> Option<Vec<u8>> + Send + 'static) -> Self {
@@ -337,25 +358,7 @@ impl Summons {
 
     fn units(&mut self) -> &IndexMap<String, Option<String>> {
         if self.units.is_none() {
-            let mut units = IndexMap::new();
-            if let Some(text) = (self.read)("scripts/npc/npc_units.txt") {
-                if let Ok(b) = kv::block_bounds(&text, 0) {
-                    let _ = kv::each_child(&text, b, |c| {
-                        if let Some(body) = c.body {
-                            let mut model = None;
-                            let _ = kv::each_child(&text, body, |f| {
-                                if f.value.is_some() && f.key.eq_ignore_ascii_case(b"model") {
-                                    model = f.value.map(kv::latin1);
-                                }
-                                true
-                            });
-                            units.insert(kv::latin1(c.key).to_lowercase(), model);
-                        }
-                        true
-                    });
-                }
-            }
-            self.units = Some(units);
+            self.units = Some((self.read)("scripts/npc/npc_units.txt").map(|t| unit_models(&t)).unwrap_or_default());
         }
         self.units.as_ref().unwrap()
     }
