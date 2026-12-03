@@ -62,6 +62,16 @@ fn bits(v: u32, from: u32, n: u32) -> u32 {
 
 const SHORT: &str = "the sound's info is cut short";
 
+/// A whole number of the sound's KV3, when it is one that fits: CTRL is the mod author's file, and a
+/// NaN, a negative or a 1e19 there must be an error, not a size that wraps.
+fn whole(n: f64, most: f64) -> Option<u64> {
+    (n.is_finite() && (0.0..=most).contains(&n)).then_some(n as u64)
+}
+
+/// The most a webview plays: past these the WAV header's own sums would not fit in its u32s.
+const MOST_RATE: u32 = 384_000;
+const MOST_CHANNELS: u32 = 8;
+
 /// The sound's info out of the DATA struct of versions 0 to 4.
 fn info_of_struct(d: &[u8], version: u16) -> Result<(Codec, u32, u32, f64, usize), String> {
     let short = || SHORT.to_string();
@@ -102,10 +112,12 @@ fn info_of_ctrl(ctrl: &[u8]) -> Result<(Codec, u32, u32, f64, usize), String> {
         Some("ADPCM") => Codec::Adpcm,
         f => return Err(format!("unknown sound format {}", f.unwrap_or("(none)"))),
     };
-    let rate = num("m_nRate").ok_or("no m_nRate")? as u32;
-    let channels = num("m_nChannels").unwrap_or(1.0) as u32;
+    let rate = whole(num("m_nRate").ok_or("no m_nRate")?, f64::from(u32::MAX)).ok_or("a rate that is no number")? as u32;
+    let channels =
+        whole(num("m_nChannels").unwrap_or(1.0), f64::from(u32::MAX)).ok_or("channels that are no number")? as u32;
     let seconds = num("m_flDuration").unwrap_or(0.0);
-    let streamed = num("m_nStreamingSize").ok_or("no m_nStreamingSize")? as usize;
+    let streamed = whole(num("m_nStreamingSize").ok_or("no m_nStreamingSize")?, f64::from(u32::MAX))
+        .ok_or("a streamed size that is no number")? as usize;
     Ok((codec, rate, channels, seconds, streamed))
 }
 
@@ -118,25 +130,33 @@ pub fn info(file: &[u8]) -> Result<Info, String> {
     let ctrl = blocks.iter().find(|b| b.name == "CTRL");
     let data = blocks.iter().find(|b| b.name == "DATA");
     let (codec, rate, channels, seconds, streamed) = match (ctrl, data) {
-        (Some(c), _) => info_of_ctrl(file.get(c.at..c.at + c.size).ok_or("the CTRL block runs past the end")?)?,
-        (None, Some(d)) if d.size > 0 => {
-            info_of_struct(file.get(d.at..d.at + d.size).ok_or("the DATA block runs past the end")?, version)?
-        }
+        (Some(c), _) => info_of_ctrl(
+            c.at.checked_add(c.size).and_then(|e| file.get(c.at..e)).ok_or("the CTRL block runs past the end")?,
+        )?,
+        (None, Some(d)) if d.size > 0 => info_of_struct(
+            d.at.checked_add(d.size).and_then(|e| file.get(d.at..e)).ok_or("the DATA block runs past the end")?,
+            version,
+        )?,
         _ => return Err("not a compiled sound".into()),
     };
-    if header + streamed > file.len() {
+    if header.checked_add(streamed).is_none_or(|end| end > file.len()) {
         return Err("the sound's audio runs past the end of the file".into());
+    }
+    if rate > MOST_RATE || channels > MOST_CHANNELS {
+        return Err(format!("{rate} Hz in {channels} channels is not a sound a webview plays"));
     }
     Ok(Info { codec, rate, channels, seconds, start: header, len: streamed })
 }
 
 /// A WAV of PCM samples as they lie.
 pub fn wav(pcm: &[u8], rate: u32, channels: u32, bits: u32) -> Vec<u8> {
-    let channels = channels.max(1);
+    // info() keeps both within these; a caller that does not gets a header that still adds up
+    let channels = channels.clamp(1, MOST_CHANNELS);
+    let rate = rate.min(MOST_RATE);
     let align = channels * bits / 8;
     let mut out = Vec::with_capacity(44 + pcm.len());
     out.extend_from_slice(b"RIFF");
-    out.extend_from_slice(&(36 + pcm.len() as u32).to_le_bytes());
+    out.extend_from_slice(&(36u32.saturating_add(pcm.len() as u32)).to_le_bytes());
     out.extend_from_slice(b"WAVEfmt ");
     out.extend_from_slice(&16u32.to_le_bytes());
     out.extend_from_slice(&1u16.to_le_bytes());
@@ -317,5 +337,20 @@ mod tests {
         for n in 0..f.len() {
             let _ = playable(&f[..n]);
         }
+    }
+
+    #[test]
+    fn numbers_a_mod_author_wrote_wrong_are_refused_never_a_wrapped_size() {
+        let pcm = [1u8; 8];
+        // a negative streamed size used to read as 0 bytes of audio, a negative rate as 0 Hz
+        assert!(info(&resource_of(5, "CTRL", &ctrl("PCM16", 44100, 1, 0.1, -1), &pcm)).is_err());
+        assert!(info(&resource_of(5, "CTRL", &ctrl("PCM16", -5, 1, 0.1, 8), &pcm)).is_err());
+        // rate * block align and channels as u16 overflowed the WAV header
+        assert!(playable(&resource_of(5, "CTRL", &ctrl("PCM16", i32::MAX, 1, 0.1, 8), &pcm)).is_err());
+        assert!(playable(&resource_of(5, "CTRL", &ctrl("PCM16", 44100, i32::MAX, 0.1, 8), &pcm)).is_err());
+        assert!(playable(&resource_of(5, "CTRL", &ctrl("PCM16", 44100, 2, 0.1, 8), &pcm)).is_ok());
+        // a caller that skips info() still gets a header whose byte rate adds up
+        let w = wav(&pcm, u32::MAX, 1000, 16);
+        assert_eq!(u32::from_le_bytes(w[28..32].try_into().unwrap()), MOST_RATE * MOST_CHANNELS * 2);
     }
 }

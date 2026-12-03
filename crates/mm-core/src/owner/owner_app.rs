@@ -114,9 +114,13 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             }
             json!({ "ok": true })
         }
-        "misc:cacheSize" => json!(o.core().installer.download_cache_size()),
+        "misc:cacheSize" => json!(
+            o.core().installer.download_cache_size() + crate::owner_mod_sounds::folder_size(&o.core().user_data)
+        ),
         "misc:clearCache" => {
             o.core().installer.clear_download_cache();
+            // the sounds a mod window unpacked come out of those downloads, and go with them
+            crate::owner_mod_sounds::forget(&o.core().user_data);
             json!({ "ok": true })
         }
         "misc:openCacheFolder" => {
