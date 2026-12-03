@@ -247,6 +247,11 @@ fn own_slot(slot: &str) -> Option<(&str, &str)> {
     (!part.is_empty() && !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit())).then_some((part, n))
 }
 
+/// A slot that belongs to a persona: where one is picked, or one of its own.
+pub fn is_persona_slot(slot: &str) -> bool {
+    slot == "persona_selector" || own_slot(slot).is_some()
+}
+
 /// A persona, by its name or its slot: the plain hero's slots leave these out.
 pub fn is_persona_item(item: &SchemaItem) -> bool {
     let slot = canonical_item_slot(&inferred_item_slot(item));

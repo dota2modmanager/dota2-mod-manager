@@ -22,6 +22,10 @@ pub struct ArcanaBase {
     pub parts: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub persona: Option<bool>,
+    /// Made at each build from the user's own game files (arcana/game_base.rs), with no folder in
+    /// the repository.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game: Option<bool>,
 }
 
 /// A note as the table keeps it, untranslated: issues, broken or untested.

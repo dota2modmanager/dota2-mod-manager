@@ -193,9 +193,134 @@ pub fn set_references(file: &[u8], names: &[String]) -> Result<Vec<u8>, Resource
     replace(file, "RERL", 0, &block)
 }
 
+/// Every string of a KV3 tree `rename` gives a new name, renamed; whether any was.
+fn rename_strings(node: &mut crate::kv3::Node, rename: &dyn Fn(&str) -> Option<String>) -> bool {
+    use crate::kv3::Value;
+    match &mut node.value {
+        Value::Str(s) => match rename(s) {
+            Some(next) if next != *s => {
+                *s = next;
+                true
+            }
+            _ => false,
+        },
+        Value::Object(map) => map.values_mut().fold(false, |any, n| rename_strings(n, rename) | any),
+        Value::Array { items, .. } => items.iter_mut().fold(false, |any, n| rename_strings(n, rename) | any),
+        _ => false,
+    }
+}
+
+/// The file with every path it names that `rename` gives a new name renamed: in its RERL block,
+/// ids with them, and in every KV3 block. A block that does not read as KV3 is left as it is, and
+/// so is the whole file when it has no blocks to read.
+pub fn renamed(file: &[u8], rename: &dyn Fn(&str) -> Option<String>) -> Vec<u8> {
+    let Ok(blocks) = blocks(file) else { return file.to_vec() };
+    let mut out = file.to_vec();
+    if let Ok(names) = references(&out) {
+        let next: Vec<String> = names.iter().map(|n| rename(n).unwrap_or_else(|| n.clone())).collect();
+        if next != names {
+            if let Ok(b) = set_references(&out, &next) {
+                out = b;
+            }
+        }
+    }
+    let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for b in blocks {
+        let nth = *seen.entry(b.name.clone()).and_modify(|n| *n += 1).or_insert(0);
+        if b.name == "RERL" {
+            continue;
+        }
+        let Ok(block) = data(&out, &b.name, nth) else { continue };
+        let Ok(mut kv) = crate::kv3::read(block) else { continue };
+        if !rename_strings(&mut kv.root, rename) {
+            continue;
+        }
+        if let Ok(written) = crate::kv3::write(&kv) {
+            if let Ok(next) = replace(&out, &b.name, nth, &written) {
+                out = next;
+            }
+        }
+    }
+    out
+}
+
+/// A compiled file made of these blocks, in this order: what a test reads in place of the game's.
+#[cfg(test)]
+pub fn made(blocks: &[(&str, Vec<u8>)]) -> Vec<u8> {
+    let table = 16;
+    let mut out = vec![0u8; table + blocks.len() * 12];
+    out[4..6].copy_from_slice(&12u16.to_le_bytes());
+    out[8..12].copy_from_slice(&8u32.to_le_bytes());
+    out[12..16].copy_from_slice(&(blocks.len() as u32).to_le_bytes());
+    for (k, (name, bytes)) in blocks.iter().enumerate() {
+        out.resize(align16(out.len() as i64) as usize, 0);
+        let e = table + k * 12;
+        let at = out.len();
+        out[e..e + 4].copy_from_slice(&name.as_bytes()[..4]);
+        out[e + 4..e + 8].copy_from_slice(&((at - (e + 4)) as u32).to_le_bytes());
+        out[e + 8..e + 12].copy_from_slice(&(bytes.len() as u32).to_le_bytes());
+        out.extend_from_slice(bytes);
+    }
+    let len = out.len() as u32;
+    out[0..4].copy_from_slice(&len.to_le_bytes());
+    out
+}
+
+/// A KV3 block holding these strings under these keys, as a test writes one.
+#[cfg(test)]
+pub fn made_kv3(pairs: &[(&str, &str)]) -> Vec<u8> {
+    use crate::kv3::{Block, Node, Value};
+    let map = pairs.iter().map(|(k, v)| (k.to_string(), Node::new(Value::Str(v.to_string())))).collect();
+    crate::kv3::write(&Block::made(Node::new(Value::Object(map)))).unwrap()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn strings(file: &[u8], name: &str, nth: usize) -> Vec<(String, String)> {
+        let kv = crate::kv3::read(data(file, name, nth).unwrap()).unwrap();
+        let crate::kv3::Value::Object(map) = &kv.root.value else { panic!("not an object") };
+        map.iter().map(|(k, n)| (k.clone(), n.as_str().unwrap_or("").to_string())).collect()
+    }
+
+    #[test]
+    fn renamed_moves_a_path_everywhere_the_file_names_it() {
+        let rerl = {
+            let mut b = 8u32.to_le_bytes().to_vec();
+            b.extend_from_slice(&0u32.to_le_bytes());
+            b
+        };
+        let file = made(&[
+            ("RERL", rerl),
+            ("DATA", made_kv3(&[("m_name", "models/p/p.vmdl"), ("other", "materials/x.vmat")])),
+            ("MRPH", made_kv3(&[("m_pTextureAtlas", "models/p/p/m_vmorf.vtex")])),
+            ("CTRL", made_kv3(&[("morph", "models/p/p/m_vmorf.vtex")])),
+        ]);
+        let file = set_references(&file, &["models/p/p/m_vmorf.vtex".into(), "materials/x.vmat".into()]).unwrap();
+        let rename = |s: &str| s.strip_prefix("models/p/p").map(|rest| format!("models/h/h{rest}"));
+        let out = renamed(&file, &rename);
+
+        assert_eq!(references(&out).unwrap(), ["models/h/h/m_vmorf.vtex", "materials/x.vmat"]);
+        let ids: Vec<u64> = {
+            let d = data(&out, "RERL", 0).unwrap();
+            (0..2).map(|k| u64::from_le_bytes(d[8 + k * 16..16 + k * 16].try_into().unwrap())).collect()
+        };
+        assert_eq!(
+            ids,
+            [resource_id("models/h/h/m_vmorf.vtex"), resource_id("materials/x.vmat")],
+            "ids follow the names"
+        );
+        assert_eq!(
+            strings(&out, "DATA", 0),
+            [("m_name".into(), "models/h/h.vmdl".into()), ("other".into(), "materials/x.vmat".into())]
+        );
+        assert_eq!(strings(&out, "MRPH", 0), [("m_pTextureAtlas".into(), "models/h/h/m_vmorf.vtex".into())]);
+        assert_eq!(strings(&out, "CTRL", 0), [("morph".into(), "models/h/h/m_vmorf.vtex".into())]);
+        assert_eq!(u32::from_le_bytes(out[0..4].try_into().unwrap()) as usize, out.len());
+        // a file with nothing to rename comes back as it was
+        assert_eq!(renamed(&file, &|_| None), file);
+    }
 
     #[test]
     fn murmur_ids_match_the_typescript() {

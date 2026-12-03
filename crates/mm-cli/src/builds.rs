@@ -65,6 +65,30 @@ pub fn run(kind: &str, out: &Path, args_file: &Path) -> Result<Value, String> {
     Ok(report)
 }
 
+/// `mm-cli game-base <pak01_dir.vpk> <base id> <out dir>`: the files of a base made from the
+/// game's own files (arcana/game_base.rs) written under `out`, to look at or to compare with a base
+/// rebuilt by hand. Answers each file's path and size.
+pub fn game_base(pak01: &Path, id: &str, out: &Path) -> Result<Value, String> {
+    let base = mm_core::data::arcana_bases()
+        .iter()
+        .find(|b| b.id == id)
+        .ok_or_else(|| format!("game-base: no base {id} in data/arcana-bases.json"))?;
+    let ix = vpk::Index::open(pak01).map_err(|e| e.to_string())?;
+    let read = |p: &str| ix.read(p).ok().flatten();
+    let text = read("scripts/items/items_game.txt").ok_or("game-base: no items_game.txt in the pak")?;
+    let entries = mm_core::game_base::game_base_entries(base, &text, &read)?;
+    let mut files = Vec::new();
+    for e in &entries {
+        let at = out.join(e.path());
+        if let Some(dir) = at.parent() {
+            std::fs::create_dir_all(dir).map_err(|x| format!("{}: {x}", dir.display()))?;
+        }
+        std::fs::write(&at, &e.data[..]).map_err(|x| format!("{}: {x}", at.display()))?;
+        files.push(json!({ "path": e.path(), "size": e.data.len() }));
+    }
+    Ok(json!({ "base": id, "files": files }))
+}
+
 /// `mm-cli config-rules <ops.json>`: the rules the app reads its remote config by, for
 /// tools/release/rollback.mjs to write one the app will honour. Each op is answered in turn:
 /// ["normalize", raw], ["cmp", a, b], ["idHash", id, salt], ["verify", file, signature, key],

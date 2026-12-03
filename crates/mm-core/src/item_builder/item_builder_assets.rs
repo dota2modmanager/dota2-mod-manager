@@ -405,7 +405,7 @@ impl Summons {
 /// A hero model as it goes under the plain hero's path: its animations that need the item's
 /// activity modifiers made the ones it plays without them. One the reader cannot open goes in as
 /// it is.
-fn hero_model_bytes(data: Vec<u8>, activities: &[String]) -> Vec<u8> {
+pub(crate) fn hero_model_bytes(data: Vec<u8>, activities: &[String]) -> Vec<u8> {
     let mut model = data.clone();
     for m in activities {
         match as_model(&model, Some(m)) {

@@ -16,7 +16,9 @@ use serde_json::{json, Value};
 use sha1::{Digest, Sha1};
 
 use crate::arcana_base_color::{window_color, ColoredBases};
-use crate::arcana_bases::{bases_attached, bases_here, without_base_files, BasePick, BaseSource};
+use crate::arcana_bases::{
+    bases_attached, bases_here, game_bases, wants_game_base, without_base_files, BasePick, BaseSource,
+};
 use crate::courier_models::{look_patch, LookPick};
 use crate::i18n::t;
 use crate::item_builder::{effect_key, item_effect_patch, item_voices};
@@ -484,17 +486,18 @@ impl TableBuild {
         let mut pak = Pak { path: game.join("dota").join("pak01_dir.vpk"), index: None };
         let mut used: HashSet<String> = HashSet::new();
         // the bases with their models' attachments numbered as the game's
-        let here = match bases {
-            Some(store) => {
-                let here = bases_here(&Self::picks(records), store, log);
-                if here.is_empty() || !pak.exists() {
-                    here
-                } else {
-                    let ix = pak.index()?;
-                    bases_attached(here, &reader(ix.clone()))
-                }
-            }
+        // and the ones made from the game's files, which need no store
+        let picks = Self::picks(records);
+        let mut here = match bases {
+            Some(store) => bases_here(&picks, store, log),
             None => Vec::new(),
+        };
+        let here = if (here.is_empty() && !wants_game_base(&picks)) || !pak.exists() {
+            here
+        } else {
+            let read = reader(pak.index()?);
+            here.extend(game_bases(&picks, vanilla, &read, log));
+            bases_attached(here, &read)
         };
         // Terrorblade's in the arcana window's colour while its record is on, the persona bases
         // without another item's effects

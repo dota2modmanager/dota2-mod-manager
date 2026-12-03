@@ -33,57 +33,10 @@ pub fn moved(path: &str, word: &str) -> String {
     path.to_string()
 }
 
-/// Every string of a KV3 tree that names a terrain file, moved; whether any did.
-fn move_strings(node: &mut kv3::Node, word: &str) -> bool {
-    match &mut node.value {
-        kv3::Value::Str(s) => {
-            let m = moved(s, word);
-            if m != *s {
-                *s = m;
-                true
-            } else {
-                false
-            }
-        }
-        kv3::Value::Object(map) => map.values_mut().fold(false, |any, n| move_strings(n, word) | any),
-        kv3::Value::Array { items, .. } => items.iter_mut().fold(false, |any, n| move_strings(n, word) | any),
-        _ => false,
-    }
-}
-
 /// A compiled file of the terrain with every path it names moved to the default map's; the file
 /// as it was when it names none.
 pub fn relocate(file: &[u8], word: &str) -> Vec<u8> {
-    let Ok(blocks) = crate::resource::blocks(file) else { return file.to_vec() };
-    let mut out = file.to_vec();
-    // the files it needs: the paths, and their ids with them
-    if let Ok(names) = crate::resource::references(&out) {
-        let next: Vec<String> = names.iter().map(|n| moved(n, word)).collect();
-        if next != names {
-            if let Ok(b) = crate::resource::set_references(&out, &next) {
-                out = b;
-            }
-        }
-    }
-    // every KV3 block, by its name and place: a block that is not KV3 does not read as one
-    let mut seen: IndexMap<String, usize> = IndexMap::new();
-    for b in blocks {
-        let nth = *seen.entry(b.name.clone()).and_modify(|n| *n += 1).or_insert(0);
-        if b.name == "RERL" {
-            continue;
-        }
-        let Ok(data) = crate::resource::data(&out, &b.name, nth) else { continue };
-        let Ok(mut kv) = kv3::read(data) else { continue };
-        if !move_strings(&mut kv.root, word) {
-            continue;
-        }
-        if let Ok(written) = kv3::write(&kv) {
-            if let Ok(next) = crate::resource::replace(&out, &b.name, nth, &written) {
-                out = next;
-            }
-        }
-    }
-    out
+    crate::resource::renamed(file, &|s| Some(moved(s, word)))
 }
 
 /// A lighting zone's side and lane by its name: "..._RF" is RF.

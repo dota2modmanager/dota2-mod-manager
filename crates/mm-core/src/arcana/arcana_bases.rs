@@ -53,6 +53,10 @@ pub trait BaseSource {
 pub fn bases_here(picks: &[BasePick], store: &dyn BaseSource, log: &mut dyn FnMut(String)) -> Vec<ReadyBase> {
     let mut out = Vec::new();
     for base in choose_bases(picks, crate::data::arcana_bases()) {
+        // one made from the game's files is no file of the store's (game_bases)
+        if base.game == Some(true) {
+            continue;
+        }
         let entries = store.entries(&base.id);
         store.want(&base.id);
         match entries {
@@ -64,6 +68,32 @@ pub fn bases_here(picks: &[BasePick], store: &dyn BaseSource, log: &mut dyn FnMu
         }
     }
     out
+}
+
+/// The bases a set of picks puts on that are made from the game's files (arcana/game_base.rs).
+/// One that cannot be made is logged, and the build goes on without it.
+pub fn game_bases(
+    picks: &[BasePick],
+    text: &[u8],
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    log: &mut dyn FnMut(String),
+) -> Vec<ReadyBase> {
+    let mut out = Vec::new();
+    for base in choose_bases(picks, crate::data::arcana_bases()) {
+        if base.game != Some(true) {
+            continue;
+        }
+        match crate::game_base::game_base_entries(base, text, read) {
+            Ok(e) => out.push(ReadyBase::new(base.clone(), e)),
+            Err(e) => log(format!("schema: the base {} was not made from the game's files: {e}", base.id)),
+        }
+    }
+    out
+}
+
+/// Whether a set of picks puts on a base made from the game's files.
+pub fn wants_game_base(picks: &[BasePick]) -> bool {
+    choose_bases(picks, crate::data::arcana_bases()).iter().any(|b| b.game == Some(true))
 }
 
 /// A pick's own files without the ones a base of its set provides.
@@ -102,4 +132,45 @@ pub fn bases_attached(ready: Vec<ReadyBase>, read: &dyn Fn(&str) -> Option<Vec<u
             ReadyBase { base: r.base, paths: r.paths, entries }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    struct Store(RefCell<Vec<String>>);
+    impl BaseSource for Store {
+        fn entries(&self, _: &str) -> Option<Vec<Entry>> {
+            Some(vec![])
+        }
+        fn want(&self, id: &str) {
+            self.0.borrow_mut().push(id.into());
+        }
+    }
+
+    fn pick(item: &str) -> BasePick {
+        BasePick { item_id: item.into(), style: 0 }
+    }
+
+    #[test]
+    fn a_base_made_from_the_game_is_never_asked_of_the_store() {
+        let store = Store(RefCell::new(vec![]));
+        // Pugna Automaton is made from the game; Legion Commander's persona has a hand-made base
+        let picks = [pick("33977"), pick("36191")];
+        let here = bases_here(&picks, &store, &mut |_| {});
+        assert_eq!(store.0.borrow().as_slice(), ["legion_commander_automaton_persona"]);
+        assert!(here.iter().all(|r| r.base.game != Some(true)));
+        assert!(wants_game_base(&picks));
+        assert!(!wants_game_base(&[pick("36191")]));
+    }
+
+    #[test]
+    fn a_game_base_that_cannot_be_made_is_logged_and_left_out() {
+        let mut logged = Vec::new();
+        let out = game_bases(&[pick("33977")], b"\"items_game\" { \"items\" { } }", &|_| None, &mut |l| logged.push(l));
+        assert!(out.is_empty());
+        assert_eq!(logged.len(), 1);
+        assert!(logged[0].contains("pugna_automaton_persona"), "{}", logged[0]);
+    }
 }

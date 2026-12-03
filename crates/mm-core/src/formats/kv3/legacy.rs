@@ -33,6 +33,27 @@ pub fn read(block: &[u8]) -> Result<Block, Kv3Error> {
 }
 
 impl Block {
+    /// A block made rather than read, with only a tree: `write` gives its bytes.
+    pub fn made(root: Node) -> Block {
+        Block {
+            version: 4,
+            format: [0; 16],
+            buffers: vec![],
+            strings: vec![],
+            root,
+            arrays: vec![],
+            blobs: vec![],
+            originals: vec![],
+            inline: vec![],
+            head: vec![],
+            method: 0,
+            fields: HashMap::new(),
+            blob_part: vec![],
+            tail: vec![],
+            table: None,
+        }
+    }
+
     /// The block with its changes, as it came; an older one is written as a newer one (version 2),
     /// which the game reads as well.
     pub fn encode(&mut self) -> Result<Vec<u8>, Kv3Error> {

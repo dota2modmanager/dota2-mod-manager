@@ -224,6 +224,28 @@ window's thread for seconds left it black after an update, issue #286). A newer 
 older build before it writes (`refresh_schema_in_background` in `crates/mm-core/src/owner/mod.rs`),
 and Play waits for the last build. At start and after a Dota patch the repair builds behind the open window.
 
+### A persona's base from the game's files
+
+A persona's base, taken apart, is Valve's persona model compiled again with three names changed:
+the model's own, and the folder of its morph texture, which carries the model's name. Bones,
+meshes, sequences and materials stay Valve's, in Valve's order. So `crates/mm-core/src/arcana/game_base.rs`
+makes that base with no compiler. It reads the persona's compiled model out of pak01 and moves
+every path under the persona's name to the plain hero's: in RERL, with the ids, and in every KV3
+block (`resource::renamed`). It copies the morph textures to the new folder, puts an empty model
+at each stock wearable of the hero, and puts the persona's particles under the plain ones they
+replace. A row of `data/arcana-bases.json` marked `"game": true` gets its base this way at each
+build, from the user's own game: the app ships nothing of Valve's, and a patch that changes the
+persona changes the base with it. `bases_here` skips such a row, so the base store never asks the
+repository for it, and `game_bases` makes it beside the hand-made ones in `schema_build.rs`.
+Six personas use it: Exile Unveiled, and the Automatons of Lifestealer, Tidehunter, Pugna, Lich
+and Sven. Each gets the first style only. `mm-cli game-base <pak01> <base id> <dir>` writes one
+out to compare with a hand-made base, and the ignored test `every_game_base_is_made_from_the_real_game`
+builds all of them from `MM_PAK01` after a patch.
+
+Recompiling through ModelDoc would lose things here. It reorders the bones, regenerates the
+morphs, and in Legion Commander's hand-made base it turned on a mesh Valve keeps hidden (an LOD
+mask of 0 became 3).
+
 ### Compiling what has no base
 
 An arcana base (`crates/mm-core/src/arcana/arcana_bases.rs`) is the arcana taken apart and compiled again by hand, so
@@ -245,7 +267,8 @@ Every other entry of those two is a link to the user's game, made again on each 
 runs whenever the game's own is gone (`crates/mm-core/src/tools/workshop_tools.rs`). The Check
 button in Settings compiles an empty model through all of it, counting its steps on the bar at the
 bottom, and the answer is kept until another compiler is picked or a patch replaces it. Taking the item's model apart into
-those sources (Source 2 Viewer's export) is the next half and is not here yet.
+those sources (Source 2 Viewer's export) is the next half and is not here yet. A persona does not
+need it: the section above moves its compiled model as it is.
 
 ## Presets
 
