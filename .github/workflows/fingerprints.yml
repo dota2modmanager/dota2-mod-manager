@@ -10,7 +10,7 @@ name: Fingerprints
 #
 # And patch-impact.json, the same comparison kept as data for the app: per recent Dota build, the
 # catalog mods whose files it changed (tools/ops/patch-impact.mjs). The app holds each build against
-# the catalog's upload date and marks a card before anybody installs an old mod. It is made here,
+# the catalog's upload date and warns in the mod's window before anybody installs an old mod. It is made here,
 # not in dota-watch.yml, because this is the job that already writes to catalog-data.
 #
 # It also rebuilds the site's hero pages, because they are made of the same downloads. The job
@@ -94,6 +94,8 @@ jobs:
       # against the one before it, with the file lists just written. A no-op between Dota builds; a
       # failure warns and leaves the branch's copy as it was, so the fingerprints still go out.
       - name: Compare new Dota builds with the catalog's file lists
+        # the script warns rather than fails; this covers what it cannot catch (a broken import)
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: node tools/ops/patch-impact.mjs --catalog mod-paths.json --state data/patch-impact.json --out patch-impact.json

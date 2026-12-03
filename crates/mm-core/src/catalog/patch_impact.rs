@@ -1,5 +1,5 @@
-//! Catalog mods a Dota update reached after they were uploaded: the mark on a card before
-//! anybody installs one. The pre-patch pill in My mods (game/update_impact.rs) says the same of an
+//! Catalog mods a Dota update reached after they were uploaded, said in the mod's window before
+//! anybody installs one (the cards say nothing: most such mods keep working). The pre-patch pill in My mods (game/update_impact.rs) says the same of an
 //! installed mod, from the player's own disk; this says it of every catalog mod, from the
 //! repository's comparison of each Dota build with the one before it.
 //!
@@ -13,7 +13,7 @@
 //! terrain_age.rs marks them by the map's own date.
 //!
 //! Network: one small file, fetched once per session and kept in userData. Offline, the copy
-//! kept last time answers; with none, no card is marked.
+//! kept last time answers; with none, nothing is said.
 
 use std::fs;
 use std::path::{Path, PathBuf};

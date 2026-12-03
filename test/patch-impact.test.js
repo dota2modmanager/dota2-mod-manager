@@ -1,6 +1,6 @@
 /* The catalog's patch marks, both halves: tools/ops/patch-impact.mjs, which keeps per Dota build the
- * catalog mods it reached, and renderer/catalog/patch-mark.ts, which says it on a card and in a mod's
- * window before anybody installs the mod. The verdict between them is Rust's
+ * catalog mods it reached, and renderer/catalog/patch-mark.ts, which says it in a mod's window
+ * before anybody installs the mod (the cards say nothing). The verdict between them is Rust's
  * (crates/mm-core/src/catalog/patch_impact.rs, tested there). */
 const test = require('node:test');
 const assert = require('node:assert/strict');

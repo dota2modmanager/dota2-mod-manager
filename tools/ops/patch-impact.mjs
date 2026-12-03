@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * patch-impact.json: for each recent Dota build, which catalog mods replace files that build
- * changed or removed. The app reads it to mark a catalog card before anybody installs the mod
+ * changed or removed. The app reads it to warn in a mod's window before anybody installs the mod
  * (crates/mm-core/src/catalog/patch_impact.rs), not only after, as the pre-patch pill in My mods does.
  *
  * The same comparison tools/ops/dota-watch.mjs posts to the "Dota updates" issue, kept as data. The
@@ -154,23 +154,29 @@ async function main(argv) {
   if (!todo.length) { console.log(`nothing new: last compared build ${state.last ? state.last.build : 'none'}`); return; }
   // a long gap is caught up over several runs, oldest first, so the file is right at every step
   const now = todo.slice(0, most);
+  // written after every build: a listing that fails to come halfway keeps the builds before it,
+  // and the next run starts after them instead of fetching their 40 MB listings again
+  const save = () => {
+    if (dry) return;
+    fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
+    fs.writeFileSync(out, render(state));
+  };
   let prev = null;
   for (const { from, to } of now) {
     const before = prev && prev.sha === from.sha ? prev.list : await pakAt(from.sha);
     const after = await pakAt(to.sha);
     prev = { sha: to.sha, list: after };
-    if (!before || !after) { state = addBuild(state, to, [], keep); continue; }
+    if (!before || !after) { state = addBuild(state, to, [], keep); save(); continue; }
     const impact = reach(catalog, diffLists(before, after));
     console.log(`${from.build} -> ${to.build}: ${impact.length} catalog mod(s) reached`);
     state = addBuild(state, to, impact, keep);
+    save();
   }
-  const text = render(state);
-  if (dry) { console.log(text); return; }
-  fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
-  fs.writeFileSync(out, text);
+  if (dry) { console.log(render(state)); return; }
+  console.log(`wrote ${out}: ${state.builds.length} build(s), last ${state.last.build}${todo.length > now.length ? `, ${todo.length - now.length} left for the next run` : ''}`);
   console.log(`wrote ${out}: ${state.builds.length} build(s), last ${state.last.build}${todo.length > now.length ? `, ${todo.length - now.length} left for the next run` : ''}`);
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
-  main(process.argv.slice(2)).catch((e) => { console.log(`::warning::patch-impact.json left as it was: ${e.message}`); });
+  main(process.argv.slice(2)).catch((e) => { console.log(`::warning::patch-impact.json stopped, the builds compared before this are kept: ${e.message}`); });
 }
