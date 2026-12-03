@@ -6,9 +6,9 @@
 # the AppImage (the Tauri shell, src-tauri/) on every merge to main.
 # Installing a mod through the window on Linux (e2e.yml) checks the same shell before the merge.
 #
-# Nothing here is published. The release still ships Windows only, because "supported" means
-# somebody has run it on a real desktop, and the artifacts below are how that person gets a
-# build to try without installing a toolchain.
+# Nothing here is published: release.yml builds the AppImage, the .deb and the .rpm a release
+# ships. The artifacts below are how somebody gets a build of a pull request to try without
+# installing a toolchain.
 name: Linux
 
 on:

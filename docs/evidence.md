@@ -20,7 +20,7 @@ install: the commands that need a game build a throwaway one first (`npm run san
 | Claim | Evidence | Runs in CI as | Run it yourself |
 |---|---|---|---|
 | A mod installs, switches and uninstalls through the real window, and the game folder ends byte for byte as it started | `tools/dev/e2e.mjs` presses the buttons in the real window over a sandbox game tree, with a fixed catalog so the check does not depend on the live one | Window: "Install a mod through the window", on Linux and on Windows | `npm run e2e` |
-| An update keeps your mods, your favourites and your settings | `.github/workflows/tauri-handover.yml` installs the last release, uses it, runs a freshly built installer over it the way an update arrives, and checks everything is still there | Tauri handover, on pull requests that touch the path and weekly | in CI only: it installs software |
+| An update keeps your mods, your favourites and your settings | `try-update` in `.github/workflows/release.yml` installs the last release, gives it a mod and a favourite, runs the new installer over it the way an update arrives, and checks everything is still there (`tools/dev/e2e.mjs --upgrade`) | Release, on every tag before it is published | in CI only: it installs software |
 
 ## Security
 

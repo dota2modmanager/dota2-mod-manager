@@ -177,23 +177,24 @@ test('a beta tag is published as a prerelease, and never as the latest release',
 });
 
 test('the beta feed goes on the draft, fingerprinted with everything else, for a beta and a release alike', () => {
-  /* electron-builder writes latest.yml and latest-linux.yml whatever the version says, and a tester
-     reads beta.yml. Until 2026-09-26 the copy was made after publishing: v2.8.0-beta.1 came out
-     without it, and on 2.7.1 the job making it was skipped. A published release is immutable and
-     cannot gain a file, so the copy is made on the draft, before SHA256SUMS, and uploaded with it. */
+  /* A tester reads beta.json. Until 2026-09-26 the beta feed was made after publishing:
+     v2.8.0-beta.1 came out without it, and on 2.7.1 the job making it was skipped. A published
+     release is immutable and cannot gain a file, so the feed is written on the draft, before
+     SHA256SUMS, and uploaded with it. */
   const jobs = read('release.yml').split(/\n {2}(?=[a-z][\w-]*:\n)/);
   const checksums = jobs.find((j) => j.startsWith('checksums:')) || '';
   const at = (s) => checksums.indexOf(s);
-  const copy = at('- name: Give the beta channel its feed');
-  assert.ok(copy > 0, 'nothing gives the beta channel its feed');
-  assert.ok(at('- name: Download every file on the draft') < copy && copy < at('- name: Write SHA256SUMS'),
-    'the feed is copied before the files are on the runner, or after they were fingerprinted');
-  const step = checksums.slice(copy, at('- name: Write the SBOM'));
+  const feeds = at('- name: Write the Tauri feeds');
+  assert.ok(feeds > 0, 'nothing writes the feeds');
+  assert.ok(at('- name: Download every file on the draft') < feeds && feeds < at('- name: Write SHA256SUMS'),
+    'the feeds are written before the files are on the runner, or after they were fingerprinted');
+  const step = checksums.slice(feeds, at('- name: Write the SBOM'));
   assert.doesNotMatch(step, /if: /, 'only one kind of release gets the beta feed');
-  assert.match(step, /cp release\/latest\.yml release\/beta\.yml/);
-  assert.match(step, /cp release\/latest-linux\.yml release\/beta-linux\.yml/, 'Linux testers would be offered nothing');
-  assert.match(checksums, /gh release upload[^\n]*SHA256SUMS[\s\S]{0,200}release\/beta\.yml release\/beta-linux\.yml/, 'the beta feed is made and never uploaded');
+  assert.match(step, /tauri-release\.mjs feeds release/);
+  assert.match(checksums, /gh release upload[^\n]*SHA256SUMS[\s\S]{0,200}release\/latest\.json release\/beta\.json/, 'the feeds are made and never uploaded');
   assert.ok(!jobs.some((j) => j.startsWith('beta-feed:')), 'a job still adds the beta feed after publishing');
+  // the Electron copies' feeds went with Electron support on 2026-12-03
+  assert.doesNotMatch(read('release.yml'), /latest-linux\.yml|beta\.yml|dist\/latest\.yml/);
 });
 
 test('the update mirror is brought to what GitHub serves, a beta included, and a beta is not announced', () => {

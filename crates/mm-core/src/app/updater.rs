@@ -6,7 +6,7 @@
 //! stable channel at the next one. A portable copy cannot replace itself, so it is told where a
 //! new one is rather than handed a download.
 //!
-//! The updater itself (electron-updater there, Tauri's here) is behind [`UpdaterLike`]; its
+//! The updater itself (tauri-plugin-updater, src-tauri/src/update.rs) is behind [`UpdaterLike`]; its
 //! events come in through [`Updater::available`], [`Updater::downloaded`] and [`Updater::error`],
 //! and the shell runs [`Updater::round`] every [`EVERY`] ms.
 

@@ -152,8 +152,7 @@ jobs:
 
       # The Tauri build (src-tauri/), under the names a release has always carried
       # (tools/release/tauri-release.mjs). The installer is signed for tauri-plugin-updater with the
-      # project's minisign key; latest.yml names it for the Electron copies people have now, whose
-      # electron-updater runs it and whose install it takes over (src-tauri/windows/hooks.nsh).
+      # project's minisign key, and latest.json (written in the checksums job) carries that signature.
       # The portable build is the same exe without the installer around it, and portable.yml is
       # what it checks a new one against: it cannot install over itself, so it fetches the new one
       # beside itself (crates/mm-core/src/app/portable_update.rs).
@@ -204,10 +203,10 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          cat dist/latest.yml dist/portable.yml
+          cat dist/portable.yml
           gh release upload "$TAG" --repo "$REPO" --clobber \
             dist/Dota-2-Mod-Manager-Setup.exe dist/Dota-2-Mod-Manager-Setup.exe.sig \
-            dist/Dota-2-Mod-Manager-Portable.exe dist/latest.yml dist/portable.yml
+            dist/Dota-2-Mod-Manager-Portable.exe dist/portable.yml
 
       # A second release on the same tag is what broke 2.2.0, and nothing showed it until somebody
       # read the API by hand. Checked here on the draft; whether it became the latest is checked
@@ -229,7 +228,7 @@ jobs:
             echo "::error::the release for $TAG is already public, before any job has tried the build"
             exit 1
           fi
-          for want in latest.yml portable.yml Dota-2-Mod-Manager-Setup.exe Dota-2-Mod-Manager-Setup.exe.sig Dota-2-Mod-Manager-Portable.exe; do
+          for want in portable.yml Dota-2-Mod-Manager-Setup.exe Dota-2-Mod-Manager-Setup.exe.sig Dota-2-Mod-Manager-Portable.exe; do
             echo "$release" | jq -r '.[0].assets[].name' | grep -qx "$want" \
               || { echo "::error::$want is missing from the draft"; exit 1; }
           done
@@ -306,15 +305,14 @@ jobs:
           (cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE"/target/release/bundle/appimage/*.AppImage --appimage-extract > /dev/null)
           node tools/release/glibc-floor.mjs "$RUNNER_TEMP/squashfs-root" 2.39
           node tools/release/tauri-release.mjs linux dist "${TAG#v}"
-          cat dist/latest-linux.yml
           gh release upload "$TAG" --repo "$REPO" --clobber \
-            dist/Dota-2-Mod-Manager.AppImage dist/Dota-2-Mod-Manager.AppImage.sig dist/latest-linux.yml \
+            dist/Dota-2-Mod-Manager.AppImage dist/Dota-2-Mod-Manager.AppImage.sig \
             dist/Dota-2-Mod-Manager-amd64.deb dist/Dota-2-Mod-Manager-amd64.deb.sig \
             dist/Dota-2-Mod-Manager-x86_64.rpm dist/Dota-2-Mod-Manager-x86_64.rpm.sig
 
-      # The same look the Windows job takes at itself. latest-linux.yml is what an installed
-      # AppImage reads to find out there is a newer one. The tag endpoint does not return a
-      # draft, so the release is found in the list.
+      # The same look the Windows job takes at itself. The .sig files are what latest.json
+      # carries for an installed copy to check a new one against. The tag endpoint does not
+      # return a draft, so the release is found in the list.
       - name: Check the Linux assets are on the draft
         env:
           GH_TOKEN: ${{ github.token }}
@@ -322,7 +320,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           names=$(gh api "repos/$REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .assets[].name")
-          for want in Dota-2-Mod-Manager.AppImage Dota-2-Mod-Manager.AppImage.sig latest-linux.yml \
+          for want in Dota-2-Mod-Manager.AppImage Dota-2-Mod-Manager.AppImage.sig \
               Dota-2-Mod-Manager-amd64.deb Dota-2-Mod-Manager-amd64.deb.sig \
               Dota-2-Mod-Manager-x86_64.rpm Dota-2-Mod-Manager-x86_64.rpm.sig; do
             echo "$names" | grep -qx "$want" \
@@ -437,21 +435,10 @@ jobs:
           gh api "repos/$REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .assets[] | \"\(.id) \(.name)\"" > assets.txt
           while read -r id name; do
             # a rerun finds this job's own files already there; they are written fresh below
-            case "$name" in SHA256SUMS|SHA256SUMS.intoto.jsonl|dota2-mod-manager.cdx.json|beta.yml|beta-linux.yml|latest.json|beta.json) continue ;; esac
+            case "$name" in SHA256SUMS|SHA256SUMS.intoto.jsonl|dota2-mod-manager.cdx.json|latest.json|beta.json) continue ;; esac
             gh api -H "Accept: application/octet-stream" "repos/$REPO/releases/assets/$id" > "release/$name"
           done < assets.txt
           ls -l release
-
-      # A tester's Electron copy reads beta.yml, and the feed is written as latest.yml whatever the
-      # version says. So the same feed goes on the draft again under the beta names: for a beta it is
-      # the build its testers are offered, for a release it moves a tester off the beta it replaces.
-      # It used to be added after publishing, and on 2.7.1 that step never ran. A published release
-      # is immutable and cannot gain a file, so it goes on here, and SHA256SUMS covers it.
-      - name: Give the beta channel its feed
-        run: |
-          set -euo pipefail
-          cp release/latest.yml release/beta.yml
-          cp release/latest-linux.yml release/beta-linux.yml
 
       # What the Tauri builds' updater reads: both platforms' signatures, from the .sig files the
       # two builds left on the draft, in one feed per channel (tools/release/tauri-release.mjs). The notes
@@ -502,7 +489,7 @@ jobs:
           set -euo pipefail
           cp "$BUNDLE" SHA256SUMS.intoto.jsonl
           gh release upload "$TAG" SHA256SUMS SHA256SUMS.intoto.jsonl release/dota2-mod-manager.cdx.json \
-            release/beta.yml release/beta-linux.yml release/latest.json release/beta.json --repo "$REPO" --clobber
+            release/latest.json release/beta.json --repo "$REPO" --clobber
 
   # Install the build that is about to go out, and use it.
   #
@@ -807,7 +794,7 @@ jobs:
           [ -n "$id" ] || { echo "::error::no draft release carries $TAG"; exit 1; }
           if [ "$BETA" = "true" ]; then
             # a prerelease, and never /releases/latest: an installed copy on the stable channel
-            # follows that endpoint, and a tester follows beta.yml instead
+            # follows that endpoint, and a tester follows beta.json instead
             gh api --method PATCH "repos/$REPO/releases/$id" -F draft=false -F prerelease=true -f make_latest=false > /dev/null
             echo "beta $id ($TAG) is out, for the testers on the list"
           else
@@ -905,7 +892,7 @@ jobs:
   #
   # After publish, and so after both builds were tried: installed copies read the mirror when
   # GitHub does not answer, so a file there is as public as the release itself. A beta goes there
-  # too, under -beta names, so it can never stand where the installer latest.yml describes.
+  # too, under -beta names, so it can never stand where the installer latest.json describes.
   #
   # --current puts the whole folder in the state GitHub is in, the release and a newer beta
   # together, rather than uploading this one version: a run that was skipped once (2.7.1) left the

@@ -1,10 +1,9 @@
-//! Tauri's updater (tauri-plugin-updater) behind mm_core::updater::UpdaterLike, as
-//! electron-updater is behind crates/mm-core/src/app/updater.rs: the owner's driver (mm_core::owner_update) aims it
+//! Tauri's updater (tauri-plugin-updater) behind mm_core::updater::UpdaterLike
+//! (crates/mm-core/src/app/updater.rs): the owner's driver (mm_core::owner_update) aims it
 //! at a feed and a channel and hears back what it found. A version is fetched as soon as it is
 //! found and waits here until the window's "restart" (update:install) installs it.
 //!
-//! The feed is a JSON manifest per channel (latest.json, beta.json) beside the release, where
-//! electron-updater reads latest.yml. GitHub's "latest" release is never a prerelease, so the beta
+//! The feed is a JSON manifest per channel (latest.json, beta.json) beside the release. GitHub's "latest" release is never a prerelease, so the beta
 //! channel reads the project's mirror, which carries both.
 
 use std::sync::{Mutex, Weak};

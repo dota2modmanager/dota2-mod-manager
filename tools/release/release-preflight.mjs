@@ -41,7 +41,7 @@ async function gh(pathname) {
   return { status: res.status, json: res.ok ? await res.json() : null };
 }
 
-// The version the build will carry is the one in package.json: latest.yml announces it, the file
+// The version the build will carry is the one in package.json: latest.json announces it, the file
 // names hold it. A tag that disagrees publishes a release whose feed names another version.
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
 if (pkg !== version) errors.push(`the tag says ${version} and package.json says ${pkg}: the feed would announce ${pkg}`);

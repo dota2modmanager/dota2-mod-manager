@@ -137,21 +137,25 @@ const betaName = (name) => name.replace(/(\.[^.]+)$/, `${BETA_MARK}$1`);
 /**
  * Where a release goes on the mirror and which files go with it.
  *
- * Everything lives in one folder. The manifests have names of their own - latest.yml for the
- * release channel, beta.yml for the testers - but the binaries they point at do not, so a beta
- * uploaded under the ordinary names would replace the installer latest.yml describes and every
- * copy that cannot reach GitHub would fail its checksum. A beta's binaries therefore carry -beta
- * in the name, and its manifests are rewritten to ask for them.
+ * Everything lives in one folder. The feeds have names of their own - latest.json for the
+ * release channel, beta.json for the testers - but the binaries they point at do not, so a beta
+ * uploaded under the ordinary names would replace the installer latest.json describes and every
+ * copy that cannot reach GitHub would fail its signature check. A beta's binaries therefore carry
+ * -beta in the name, and its feed is rewritten to ask for them.
  *
  * The bucket is the reason it is done this way rather than with a folder of its own: it holds the
  * mod mirror as well and was at 8.77 GB of the free 10 GB in September 2026. A second copy of
  * every release would have been another 320 MB for ever, for a beta that is out a few days.
  *
- * A release also writes beta.yml and beta-linux.yml, pointing at its own files, so a tester whose
- * GitHub is unreachable moves on to the release rather than sitting on the beta it replaced.
+ * A release also writes beta.json, pointing at its own files, so a tester whose GitHub is
+ * unreachable moves on to the release rather than sitting on the beta it replaced.
+ *
+ * Until 4.7.1 the folder also held latest.yml, latest-linux.yml, beta.yml and beta-linux.yml for
+ * the Electron copies. Electron support ended on 2026-12-03, and the next run of
+ * tools/release/r2-release.mjs --current removes them as files no plan keeps.
  *
  * @param {string} version  2.7.0 or 2.7.0-beta.1
- * @returns {{beta: boolean, uploads: Array<{asset: string, name: string, type: string, retarget?: boolean, optional?: boolean}>}}
+ * @returns {{beta: boolean, uploads: Array<{asset: string, name: string, type: string, json?: string, optional?: boolean}>}}
  */
 function releasePlan(version) {
   const beta = /-/.test(version);
@@ -159,9 +163,6 @@ function releasePlan(version) {
     return {
       beta,
       uploads: [
-        // the two feeds a tester reads, rewritten to ask for the -beta binaries
-        { asset: 'beta.yml', name: 'beta.yml', type: 'text/yaml', retarget: true },
-        { asset: 'beta-linux.yml', name: 'beta-linux.yml', type: 'text/yaml', retarget: true },
         // the Tauri builds' feed for a tester, pointing at the mirror's -beta copies
         { asset: 'beta.json', name: 'beta.json', type: 'application/json', json: 'beta' },
         ...BINARIES.map(([asset, type]) => ({ asset, name: betaName(asset), type })),
@@ -172,31 +173,16 @@ function releasePlan(version) {
   return {
     beta,
     uploads: [
-      ['latest.yml', 'text/yaml'], ['latest-linux.yml', 'text/yaml'], ['portable.yml', 'text/yaml'],
+      ['portable.yml', 'text/yaml'],
       ...BINARIES,
     ].map(([asset, type]) => ({ asset, name: asset, type })).concat(
       PACKAGES.map(([asset, type]) => ({ asset, name: asset, type, optional: true })),
     ).concat([
-      // the release, under the names the beta channel reads, pointing at the same binaries
-      { asset: 'latest.yml', name: 'beta.yml', type: 'text/yaml' },
-      { asset: 'latest-linux.yml', name: 'beta-linux.yml', type: 'text/yaml' },
       // the Tauri builds' feeds, pointing at the mirror's own copies rather than at GitHub
       { asset: 'latest.json', name: 'latest.json', type: 'application/json', json: 'release' },
       { asset: 'latest.json', name: 'beta.json', type: 'application/json', json: 'release' },
     ]),
   };
-}
-
-/**
- * A feed that asks for the -beta copies of the files it names. electron-updater reads `path` and
- * the `url` of each entry; the checksums inside describe the bytes, which do not change with the
- * name, so only the names are rewritten.
- * @param {string} text  the .yml as the release published it
- */
-function retargetFeed(text) {
-  return String(text).replace(/(Dota-2-Mod-Manager[A-Za-z-]*)(\.(?:exe|AppImage))/g, (all, stem, ext) => (
-    stem.endsWith(BETA_MARK) ? all : `${stem}${BETA_MARK}${ext}`
-  ));
 }
 
 /**
@@ -262,6 +248,6 @@ function previewPaths(listing) {
 }
 
 module.exports = {
-  previewPaths, staleCopies, publishedHash, checkBody, budgetNote, fits, releasePlan, retargetFeed, retargetJson, staleReleaseFiles, currentPlan,
+  previewPaths, staleCopies, publishedHash, checkBody, budgetNote, fits, releasePlan, retargetJson, staleReleaseFiles, currentPlan,
   UPDATES, MIRROR, BETA_MARK, betaName, PACKAGES,
 };

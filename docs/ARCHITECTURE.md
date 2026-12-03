@@ -544,9 +544,9 @@ The update is checked on the packages people install, not on the source tree. `r
 `window.api`, runs the draft's installer over it with `/S` as an update does, and runs
 `tools/dev/e2e.mjs --upgrade`, which requires the new version to report itself and to find the mod, its
 state and the favourite where the old one left them; then the uninstaller the new version installed
-removes it. `.github/workflows/tauri-handover.yml` does the same with an installer built from the commit, on
-a pull request that touches what an update goes through and weekly, so the release step has run
-before a release depends on it.
+removes it. `.github/workflows/tauri-handover.yml` runs an installer built from the commit over the
+last Electron release, on a pull request that touches the installer: the takeover stays for people
+who install the new version by hand over an Electron one, until 2027-06-30 (docs/DECISIONS.md).
 
 The simulator that drove the Electron window on simulated machines went with
 Electron in 4.0. The window is held by the end-to-end run above on every pull request.

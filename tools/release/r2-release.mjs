@@ -9,15 +9,15 @@
  * second route.
  *
  * The pictures and the catalog already have one (tools/catalog/r2-sync.mjs). This puts the release itself
- * there too: the manifests electron-updater reads and the binaries they point at, under
+ * there too: the feeds the updater reads and the binaries they point at, under
  * updates/ in the same bucket, served from cdn.dota2modmanager.com.
  *
  * Only the current release is kept, and the current beta when one newer than it is out, so the
  * bucket carries about 320 MB for updates (640 with a beta) rather than 320 MB per release for
  * ever. Old versions stay on GitHub, which is where anybody looking for one goes.
  *
- * A beta shares the folder and not the names: its binaries carry -beta, and its two manifests are
- * rewritten to ask for those. The bucket also holds the mod mirror and was at 8.77 GB of the free
+ * A beta shares the folder and not the names: its binaries carry -beta, and its feed is rewritten
+ * to ask for those. The bucket also holds the mod mirror and was at 8.77 GB of the free
  * 10 GB in September 2026, so a second copy of every release was not worth 320 MB for ever.
  * tools/catalog/mirror-plan.js decides all of that and is tested; this fetches and uploads.
  *
@@ -26,7 +26,7 @@
  * each run published one version, so a run that was skipped (2.7.1, 2.8.0-beta.1) left the mirror
  * behind until the next release, and nothing ran it again. --check only reads what the mirror
  * serves and compares it with GitHub, by version and by size, which a HEAD request answering 200
- * never did: an old latest.yml answers 200 too.
+ * never did: an old latest.json answers 200 too.
  *
  * Usage: node tools/release/r2-release.mjs --current [--dry]   the mirror as it has to stand now
  *        node tools/release/r2-release.mjs --check             does it stand that way (no credentials)
@@ -34,7 +34,7 @@
  */
 import { createRequire } from 'node:module';
 import { createR2 } from '../catalog/r2-client.js';
-import { releasePlan, currentPlan, retargetFeed, retargetJson, staleReleaseFiles, UPDATES } from '../catalog/mirror-plan.js';
+import { releasePlan, currentPlan, retargetJson, staleReleaseFiles, UPDATES } from '../catalog/mirror-plan.js';
 
 const require = createRequire(import.meta.url);
 const { channelHeads, mirrorExpectation, mirrorDrift, feedVersion } = require('./release-state.js');
@@ -144,8 +144,6 @@ async function publish(plan, releases) {
         continue;
       }
       let body = await download(asset.browser_download_url);
-      // a beta's feed has to ask for the -beta copies of the files it names
-      if (u.retarget) body = Buffer.from(retargetFeed(body.toString('utf-8')), 'utf-8');
       // a Tauri feed names its files by full address: the mirror's copy names the mirror's files
       if (u.json) body = Buffer.from(retargetJson(body.toString('utf-8'), u.json), 'utf-8');
       if (!dry) await retry(`upload ${u.name}`, () => r2.put(key, body, u.type));

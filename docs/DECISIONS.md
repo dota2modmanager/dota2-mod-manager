@@ -697,9 +697,8 @@ lines, and the four already over are held at today's length.
 
 ### CI clicks through one mod, and only one
 
-`.github/workflows/linux.yml` runs Electron against the sandbox under xvfb on every change to the
-code, photographs the first window and fails on `unhandledrejection`, `is not defined` or
-`is not a function` in the app's log. Since 2026-09-15 `.github/workflows/e2e.yml` runs
+Until 4.0 `.github/workflows/linux.yml` ran the Electron window against the sandbox under xvfb on
+every change to the code; it builds the Tauri AppImage now. Since 2026-09-15 `.github/workflows/e2e.yml` runs
 `tools/dev/e2e.mjs` on Linux and on Windows: it presses Install on a fixture mod, switches it off,
 restarts the app, switches it on and removes it, and compares the language folder on disk after
 each launch. Run against the 2.6.6 code it stops at Install with `blocked is not defined`, the
@@ -708,8 +707,10 @@ error that left installing dead in 2.6.5 and 2.6.6
 a pull request merges and before a release builds.
 
 Since 2026-10-11 the same tool also answers the removal window the uninstaller opens, three ways,
-and checks the game folder is byte for byte what it was. And `.github/workflows/tauri-handover.yml` builds an installer from a pull request that touches the install path
-and runs it over the last release the way an update arrives.
+and checks the game folder is byte for byte what it was. `release.yml`'s `try-update` installs the
+last release and runs the draft's installer over it the way an update arrives, and
+`.github/workflows/tauri-handover.yml` runs an installer built from a pull request that touches the
+install path over the last Electron release, until that takeover goes (below).
 
 What it still does not cover: the required check installs one mod of one shape, a zip holding a
 single VPK, in one category; the update rehearsal is not required, so a red one does not stop a merge
@@ -717,8 +718,8 @@ by itself, and the radar reports it the next morning. The AppImage is built
 on every pull request and installed only on a tag.
 
 *Check:* `.github/workflows/e2e.yml` and the `e2e-linux` and `e2e-windows` artifacts it uploads:
-a screenshot per launch, the window's own step report and the app log; and
-`.github/workflows/tauri-handover.yml`.
+a screenshot per launch, the window's own step report and the app log; the `try-update` job in
+`.github/workflows/release.yml`; and `.github/workflows/tauri-handover.yml`.
 
 ### The simulator runs at night
 
@@ -764,6 +765,34 @@ Since the Rust core, a build runs on a worker thread instead, and the window's t
 on it.
 
 *Check:* `refresh_schema_in_background` in `crates/mm-core/src/owner/mod.rs`.
+
+### The Electron builds are no longer supported, and stopped being fed
+
+Until 4.7.1 every release carried `latest.yml` and `latest-linux.yml` (and the `beta` pair) for the
+Electron builds people still had, up to 3.x: electron-updater read them, fetched the Tauri
+installer, and the installer took the Electron install over. On 2026-12-03 that ended. Releases
+carry only the Tauri feeds (`latest.json`, `beta.json`) and `portable.yml`, and the mirror drops
+the old feeds at its next run.
+
+A copy that never updated still has to hear about it, and two signed entries in
+`config/app.json` say so until 2027-06-30. Copies from 2.6.13 to 3.x read `blocks`: installing a
+mod is switched off in them, with a notice that the version is unsupported and a link to the
+site. Copies below 2.6.13 do not read `blocks`, so they get the notice alone. Mods already in the
+game stay where they are in both cases.
+
+The cost is the copies that would have moved on their own at the next release: from now on they
+move when their owner reads the notice. Keeping the feed would have kept two update systems and
+their tests alive for builds that are a year old.
+
+Two pieces stay until the notice ends, because they serve a person who follows it: the installer
+still takes an Electron install over (`src-tauri/windows/hooks.nsh`), so installing the new
+version over the old one leaves one app rather than two, and the Tauri build still finds the
+Electron data folder (`kept_from_electron` in `src-tauri/src/command_line.rs`), so the library,
+favourites and settings come along. `.github/workflows/tauri-handover.yml` rehearses that on a pull
+request that touches the installer. All three go after 2027-06-30.
+
+*Check:* `REQUIRED_ASSETS` in `tools/release/release-state.js`, `npm run rollback -- list`, and the
+assets on the first release after 4.7.1.
 
 ### A macOS build, for Apple Silicon only
 

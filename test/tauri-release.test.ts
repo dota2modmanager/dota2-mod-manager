@@ -1,27 +1,10 @@
-// The feeds a Tauri release carries (tools/release/tauri-release.mjs). latest.yml is what every installed
-// Electron copy reads to find its way over to the Tauri build; latest.json is what a Tauri copy
-// reads afterwards. A wrong field in either is an app that silently stops updating.
+// The feeds a Tauri release carries (tools/release/tauri-release.mjs). latest.json is what an
+// installed copy reads to find a new version. A wrong field in it is an app that silently stops
+// updating.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { electronFeed, tauriFeed, releaseUrl, SETUP, APPIMAGE, DEB, RPM } from '../tools/release/tauri-release.mjs';
-
-test('latest.yml names the Tauri installer the way electron-builder names its own', () => {
-  const bytes = Buffer.from('an installer');
-  const text = electronFeed({ file: SETUP, bytes, version: '3.9.0', date: '2026-11-14T10:00:00.000Z' });
-  const sha512 = crypto.createHash('sha512').update(bytes).digest('base64');
-  assert.equal(text, [
-    'version: 3.9.0',
-    'files:',
-    `  - url: ${SETUP}`,
-    `    sha512: ${sha512}`,
-    `    size: ${bytes.length}`,
-    `path: ${SETUP}`,
-    `sha512: ${sha512}`,
-    "releaseDate: '2026-11-14T10:00:00.000Z'",
-    '',
-  ].join('\n'));
-});
+import { tauriFeed, releaseUrl, SETUP, APPIMAGE, DEB, RPM } from '../tools/release/tauri-release.mjs';
 
 test('latest.json carries each signed platform, pointing at its file on the release', () => {
   const feed = JSON.parse(tauriFeed({

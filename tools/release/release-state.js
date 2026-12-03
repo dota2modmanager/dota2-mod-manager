@@ -11,9 +11,11 @@
  */
 const { betaName, PACKAGES } = require('../catalog/mirror-plan.js');
 
-/** What electron-updater reads on each channel, what crates/mm-core/src/app/portable_update.rs reads, and what
- *  the Tauri builds' updater reads (tools/release/tauri-release.mjs). */
-const FEEDS = ['latest.yml', 'latest-linux.yml', 'portable.yml', 'beta.yml', 'beta-linux.yml', 'latest.json', 'beta.json'];
+/** What crates/mm-core/src/app/portable_update.rs reads, and what the Tauri builds' updater reads on
+ *  each channel (tools/release/tauri-release.mjs). Releases up to 4.7.1 also carried latest.yml,
+ *  latest-linux.yml, beta.yml and beta-linux.yml for the Electron copies, whose support ended on
+ *  2026-12-03; nothing checks for them any more. */
+const FEEDS = ['portable.yml', 'latest.json', 'beta.json'];
 /** What those feeds point at. */
 const BINARIES = ['Dota-2-Mod-Manager-Setup.exe', 'Dota-2-Mod-Manager-Portable.exe', 'Dota-2-Mod-Manager.AppImage'];
 /** The Apple Silicon image. A person downloads it from the release page; no feed names it and the
@@ -21,8 +23,7 @@ const BINARIES = ['Dota-2-Mod-Manager-Setup.exe', 'Dota-2-Mod-Manager-Portable.e
 const MAC_IMAGE = 'Dota-2-Mod-Manager-macOS-arm64.dmg';
 /** What somebody checking a download reads: checksums, their signed bundle, the SBOM. */
 const PROOF = ['SHA256SUMS', 'SHA256SUMS.intoto.jsonl', 'dota2-mod-manager.cdx.json'];
-/** Every file a published release carries, a beta included: a beta carries latest.yml too,
- *  because the Electron copies read the feed by that name whatever the version says. */
+/** Every file a published release carries, a beta included. */
 const REQUIRED_ASSETS = [...FEEDS, ...BINARIES, MAC_IMAGE, ...PROOF];
 /** The first version built by Tauri, so the first to carry its feeds. */
 const TAURI_FROM = '4.0.0';
@@ -108,13 +109,13 @@ function mirrorExpectation({ stable, beta }) {
   const sizeIn = (rel, name) => ((rel.assets || []).find((a) => a.name === name) || {}).size;
   const tauri = (rel) => (rel.assets || []).some((a) => a.name === 'latest.json');
   const want = [];
-  for (const name of ['latest.yml', 'latest-linux.yml', 'portable.yml', ...(tauri(stable) ? ['latest.json'] : [])]) want.push({ name, version: stable.version });
+  for (const name of ['portable.yml', ...(tauri(stable) ? ['latest.json'] : [])]) want.push({ name, version: stable.version });
   for (const name of BINARIES) want.push({ name, size: sizeIn(stable, name) });
   // the .deb and .rpm, where the release carries them (tools/catalog/mirror-plan.js PACKAGES)
   const packagesOf = (rel) => PACKAGES.map(([name]) => name).filter((name) => sizeIn(rel, name) !== undefined);
   for (const name of packagesOf(stable)) want.push({ name, size: sizeIn(stable, name) });
   const tester = beta || stable;
-  for (const name of ['beta.yml', 'beta-linux.yml', ...(tauri(tester) ? ['beta.json'] : [])]) want.push({ name, version: tester.version });
+  if (tauri(tester)) want.push({ name: 'beta.json', version: tester.version });
   if (beta) for (const name of [...BINARIES, ...packagesOf(beta)]) want.push({ name: betaName(name), size: sizeIn(beta, name) });
   return want;
 }
