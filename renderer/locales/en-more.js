@@ -678,6 +678,8 @@ const EN = {
   "Профиль включён": "The profile is on",
   "Вернуть удалось не всё: {0}": "Not everything could be put back: {0}",
   "Всё возвращено как было": "Everything is back as it was",
+  "Часть модов профиля уже в общем паке: убери их в «Моих модах»": "Some of the profile's mods are in the shared pack now: remove them in My mods",
+  "Всё уже включено": "All of it is on already",
   "Оптимизацию ты менял сам после профиля: она оставлена как есть": "You changed Optimization yourself after the profile, so it stays as you set it"
 };
 window.EN_MORE = EN;

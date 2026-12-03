@@ -25,8 +25,9 @@ export function clarityActions(redraw: () => Promise<void>): PresetsActions['cla
       const r = await ask(() => window.api.clarity.revert());
       if (r.error) toast(r.error, 'error', 7000);
       else if (r.errors?.length) toast(L`Вернуть удалось не всё: ${r.errors.join('; ')}`, 'warn', 9000);
-      else toast(L`Всё возвращено как было`);
+      else if (!r.left?.includes('pack')) toast(L`Всё возвращено как было`);
       if (r.left?.includes('decor')) toast(L`Оптимизацию ты менял сам после профиля: она оставлена как есть`, 'warn', 8000);
+      if (r.left?.includes('pack')) toast(L`Часть модов профиля уже в общем паке: убери их в «Моих модах»`, 'warn', 9000);
       await after();
     },
   };
