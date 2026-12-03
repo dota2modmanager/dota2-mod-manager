@@ -1065,6 +1065,9 @@
 .opt-map { position: relative; min-height: 0; border-radius: var(--radius-md); overflow: hidden; background: #1b222b; border: 1px solid var(--border); }
 .opt-map canvas { display: block; width: 100%; height: 100%; }
 .opt-map-note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: var(--space-2); color: var(--text-muted); font-size: var(--text-sm); pointer-events: none; }
+/* a word about the map over its top edge: the trees picked have nothing to stand in for here */
+.opt-map-tell { position: absolute; top: var(--space-3); left: var(--space-3); right: var(--space-3); max-width: 46ch; display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--surface-solid) 88%, transparent); color: var(--text-muted); font-size: var(--text-sm); pointer-events: none; }
+.opt-map-tell .ms { font-size: 18px; color: var(--primary); }
 .opt-map-hint { position: absolute; left: var(--space-3); bottom: var(--space-2); font-size: var(--text-xs); color: var(--text-faint); pointer-events: none; }
 .opt-side { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--space-3); padding-right: var(--space-1); }
 .opt-levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--space-1); }

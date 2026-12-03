@@ -44,6 +44,7 @@ const EN = {
   'Не удалось загрузить самоцветы': 'Could not load gems',
   'Предпросмотр эффекта': 'Effect preview',
   'Не удалось открыть 3D': 'Could not open 3D preview',
+  'На этой карте свои деревья. Выбранные встают только вместо деревьев обычной карты Доты, в игре тоже': 'This map grows its own trees. The trees you pick only replace the trees of the default Dota map, in the game as well',
   'Часть эффекта пока не поддерживается': 'Some parts of this effect are not supported yet',
   "Мастерская": "Workshop",
   "Виды из игры": "Looks from the game",

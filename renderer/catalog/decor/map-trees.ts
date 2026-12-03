@@ -113,9 +113,14 @@ export function instanced(parts: THREE.Mesh[], places: THREE.Matrix4[], lifted: 
 }
 
 export interface Trees {
-  /** `mod`: a catalog mod's trees by the name of the game's tree each stands in for, which win */
-  show(mode: TreeMode, set: Swaps, mod?: Record<string, string>, oneSize?: boolean): void;
+  /** `mod`: a catalog mod's trees by the name of the game's tree each stands in for, which win.
+   * Gives how many of the map's trees the trees picked stand in for, or null with none picked:
+   * a whole map of another kind (a desert) grows trees of its own models, which a set leaves as
+   * they are, in the game too. */
+  show(mode: TreeMode, set: Swaps, mod?: Record<string, string>, oneSize?: boolean): number | null;
 }
+
+const TOWER_MODEL = /^(?:radiant|dire)_tower\d+$/;
 
 interface Place { at: THREE.Matrix4; model: string | null; side: Side; tint?: [number, number, number] }
 
@@ -217,6 +222,12 @@ export async function mapTrees(scene: THREE.Scene, trees: THREE.Mesh[], kind: Ma
   };
 
   return {
-    show(nextMode, nextSet, nextMod, nextOneSize) { mode = nextMode; set = nextSet; mod = nextMod ?? {}; oneSize = !!nextOneSize; apply(); },
+    show(nextMode, nextSet, nextMod, nextOneSize) {
+      mode = nextMode; set = nextSet; mod = nextMod ?? {}; oneSize = !!nextOneSize; apply();
+      // a tower set swaps a tower by the same table: it is not a tree
+      const tree = (model: string) => !TOWER_MODEL.test(model);
+      if (![...Object.keys(set), ...Object.keys(mod)].some(tree)) return null;
+      return [...places.values()].filter((p) => p.model && tree(p.model) && (mod[p.model] ?? set[p.model])).length;
+    },
   };
 }
