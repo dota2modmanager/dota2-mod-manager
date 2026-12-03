@@ -44,6 +44,8 @@ export interface ModModalModel {
   states: ModState[];
   /** the hero in 3D beside the window, for a hero's or a hero item's mod (stage.ts) */
   stage: ModStage | null;
+  /** the archive a sound mod's sounds are heard from before it goes in (sounds.ts) */
+  sounds: { category: string; file: string } | null;
   /** who made it: the first author, with how many mods of theirs the catalog has, and in this category */
   creator: { name: string; mods: number; here: number } | null;
 }

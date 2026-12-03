@@ -47,6 +47,9 @@
       load: (force) => mm.invoke('catalog:load', force),
       terrainAges: () => mm.invoke('catalog:terrainAges'),
       downloadCounts: () => mm.invoke('catalog:downloadCounts'),
+      // a sound mod heard before it goes in (crates/mm-core/src/owner/owner_mod_sounds.rs)
+      modSounds: (category, file) => mm.invoke('catalog:modSounds', category, file),
+      modSound: (category, file, path) => mm.invoke('catalog:modSound', category, file, path).then(wholeAnswer),
       // a d2mm://mod/ link clicked outside the app (crates/mm-core/src/catalog/deep_links.rs)
       onModLink: (cb) => mm.on('mod-link', cb),
     },

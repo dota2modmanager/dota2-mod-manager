@@ -19,4 +19,5 @@ pub mod vpk;
 pub mod vpk_analyze;
 pub mod vpk_pack;
 pub mod vpk_shared;
+pub mod vsnd;
 pub mod vtex;
