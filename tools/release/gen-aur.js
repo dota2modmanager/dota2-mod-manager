@@ -70,12 +70,13 @@ async function release(version) {
   const base = version
     ? `https://github.com/${REPO}/releases/download/v${version}`
     : `https://github.com/${REPO}/releases/latest/download`;
-  const yml = await get(`${base}/latest-linux.yml`);
-  const v = /^version:\s*(.+)$/m.exec(yml);
-  if (!v) throw new Error(`latest-linux.yml at ${base} is not the shape this expects`);
+  let feed;
+  try { feed = JSON.parse(await get(`${base}/latest.json`)); } catch { feed = null; }
+  const v = feed && typeof feed.version === 'string' ? feed.version.replace(/^v/, '').trim() : '';
+  if (!v) throw new Error(`latest.json at ${base} is not the shape this expects`);
   const sha256 = debSum(await get(`${base}/SHA256SUMS`));
-  if (!sha256) throw new Error(`v${v[1].trim()} carries no ${DEB}: the packages came with a later release`);
-  return { version: v[1].trim(), sha256 };
+  if (!sha256) throw new Error(`v${v} carries no ${DEB}: the packages came with a later release`);
+  return { version: v, sha256 };
 }
 
 const FIELDS = (v) => ({

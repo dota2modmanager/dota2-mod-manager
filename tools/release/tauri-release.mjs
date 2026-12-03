@@ -1,22 +1,22 @@
 #!/usr/bin/env node
 /*
- * The Tauri build's files, under the names a release has always carried, and the feeds both
- * updaters read.
+ * The Tauri build's files, under the names a release has always carried, and the feeds its
+ * updater reads.
  *
  * A release keeps its old file names (Dota-2-Mod-Manager-Setup.exe, -Portable.exe, .AppImage), so
- * the site's download links, the mirror and tools/release/release-state.js stay as they are. Two kinds of
- * installed copy read a release:
+ * the site's download links, the mirror and tools/release/release-state.js stay as they are. An
+ * installed copy finds a new version through tauri-plugin-updater: latest.json (and beta.json for
+ * the testers) carries each platform's minisign signature, made with TAURI_SIGNING_PRIVATE_KEY at
+ * build time. A portable copy reads portable.yml (crates/mm-core/src/app/portable_update.rs).
  *
- *   - the Electron builds people have now, through electron-updater: latest.yml and
- *     latest-linux.yml name the Tauri installer and AppImage with their sha512, and the installer's
- *     hooks take the Electron install over (src-tauri/windows/hooks.nsh);
- *   - the Tauri builds, through tauri-plugin-updater: latest.json (and beta.json for the testers)
- *     carries each platform's minisign signature, made with TAURI_SIGNING_PRIVATE_KEY at build time.
+ * Releases up to 4.7.1 also carried latest.yml and latest-linux.yml, which moved the Electron
+ * builds (up to 3.x) over to this one through electron-updater. Electron support ended on
+ * 2026-12-03 (docs/DECISIONS.md): those copies are told so by config/app.json and get no feed.
  *
  * Usage:
- *   node tools/release/tauri-release.mjs windows <dist> <version>   Setup.exe and its .sig, Portable.exe, latest.yml, portable.yml
- *   node tools/release/tauri-release.mjs windows-feeds <dist> <version>  latest.yml and portable.yml again, for exes signed after the build
- *   node tools/release/tauri-release.mjs linux <dist> <version>     the AppImage, the .deb and the .rpm with their .sig files, latest-linux.yml
+ *   node tools/release/tauri-release.mjs windows <dist> <version>   Setup.exe and its .sig, Portable.exe, portable.yml
+ *   node tools/release/tauri-release.mjs windows-feeds <dist> <version>  portable.yml again, for exes signed after the build
+ *   node tools/release/tauri-release.mjs linux <dist> <version>     the AppImage, the .deb and the .rpm with their .sig files
  *   node tools/release/tauri-release.mjs feeds <dir> <version> [notes.md]
  *                                                           latest.json and beta.json from the .sig files in <dir>
  */
@@ -48,26 +48,6 @@ const root = path.resolve(import.meta.dirname, '../..');
 
 /** The download address of a file attached to release `version` (no leading v). */
 export const releaseUrl = (version, file) => `https://github.com/${REPO}/releases/download/v${version}/${file}`;
-
-/**
- * electron-updater's feed for one file: the shape electron-builder writes, without a blockmap, so
- * the update is a whole download rather than a differential one.
- * @param {{file: string, bytes: Buffer, version: string, date?: string}} o
- */
-export function electronFeed({ file, bytes, version, date = new Date().toISOString() }) {
-  const sha512 = crypto.createHash('sha512').update(bytes).digest('base64');
-  return [
-    `version: ${version}`,
-    'files:',
-    `  - url: ${file}`,
-    `    sha512: ${sha512}`,
-    `    size: ${bytes.length}`,
-    `path: ${file}`,
-    `sha512: ${sha512}`,
-    `releaseDate: '${date}'`,
-    '',
-  ].join('\n');
-}
 
 /**
  * tauri-plugin-updater's feed: every platform whose signature is here, pointing at its file.
@@ -143,17 +123,16 @@ function windows(dist, version) {
 }
 
 /**
- * latest.yml and portable.yml from the two exes in `dist`, after the installer's signature is
- * checked. Run again once SignPath has signed them: Authenticode changes the bytes, so the
- * installer is signed for the updater anew (tauri signer sign) and both hashes are taken again.
+ * portable.yml from the portable exe in `dist`, after the installer's signature is checked. Run
+ * again once SignPath has signed them: Authenticode changes the bytes, so the installer is signed
+ * for the updater anew (tauri signer sign) and the portable's hash is taken again.
  */
 function windowsFeeds(dist, version) {
   verified(path.join(dist, SETUP), path.join(dist, `${SETUP}.sig`));
-  fs.writeFileSync(path.join(dist, 'latest.yml'), electronFeed({ file: SETUP, bytes: fs.readFileSync(path.join(dist, SETUP)), version }));
   portableManifest.build(dist, version);
 }
 
-function linux(dist, version) {
+function linux(dist) {
   const bundles = path.join(root, 'target', 'release', 'bundle');
   const files = [[only(path.join(bundles, 'appimage'), '.AppImage'), APPIMAGE], [only(path.join(bundles, 'deb'), '.deb'), DEB], [only(path.join(bundles, 'rpm'), '.rpm'), RPM]];
   for (const [built, name] of files) {
@@ -161,7 +140,6 @@ function linux(dist, version) {
     copy(`${built}.sig`, path.join(dist, `${name}.sig`));
     verified(path.join(dist, name), path.join(dist, `${name}.sig`));
   }
-  fs.writeFileSync(path.join(dist, 'latest-linux.yml'), electronFeed({ file: APPIMAGE, bytes: fs.readFileSync(path.join(dist, APPIMAGE)), version }));
 }
 
 function feeds(dir, version, notesFile) {

@@ -312,7 +312,8 @@ const underCovered = (n) => sitemapTotal && n < sitemapTotal * 0.85;
 // --- Reach ------------------------------------------------------------------
 
 /* Downloads and update checks, straight from the release assets. An update check is one request
-   for latest.yml, so it counts requests rather than people - but installs that are still in use
+   for a feed (latest.json; latest.yml for the Electron copies up to 4.7.1), so it counts requests
+   rather than people - but installs that are still in use
    ask for it on every start, which makes it the closest public number there is to "how many
    copies are running". The report says requests, and means requests. */
 const reach = [];
@@ -328,7 +329,7 @@ try {
   const installer = count(/Setup\.exe$/);
   const portable = count(/Portable\.exe$/);
   const appimage = count(/\.AppImage$/);
-  const checks = count(/^latest(-linux)?\.yml$|^portable\.yml$/);
+  const checks = count(/^latest(-linux)?\.yml$|^latest\.json$|^portable\.yml$/);
   const latest = releases.find((r) => !r.draft && !r.prerelease);
   const repo = await github(`repos/${REPO}`);
 

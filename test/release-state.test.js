@@ -14,15 +14,16 @@ const rel = (tag, extra = {}) => ({
 });
 
 test('every release carries the beta feed and the proof, a beta included', () => {
-  for (const name of ['latest.yml', 'latest-linux.yml', 'portable.yml', 'beta.yml', 'beta-linux.yml', 'latest.json', 'beta.json', 'SHA256SUMS', 'SHA256SUMS.intoto.jsonl']) {
+  for (const name of ['portable.yml', 'latest.json', 'beta.json', 'SHA256SUMS', 'SHA256SUMS.intoto.jsonl']) {
     assert.ok(state.REQUIRED_ASSETS.includes(name), name);
   }
-  // 2.7.1 as it went out: the beta feed was to be added after publishing, and never was
-  const shipped = ['Dota-2-Mod-Manager-Portable.exe', 'Dota-2-Mod-Manager-Setup.exe', 'Dota-2-Mod-Manager-Setup.exe.blockmap',
-    'Dota-2-Mod-Manager.AppImage', 'dota2-mod-manager.cdx.json', 'latest-linux.yml', 'latest.yml', 'portable.yml', 'SHA256SUMS', 'SHA256SUMS.intoto.jsonl'];
-  assert.deepEqual(state.missingAssets(shipped, 'v2.7.1'), ['beta.yml', 'beta-linux.yml']);
-  assert.deepEqual(state.missingAssets(shipped), ['beta.yml', 'beta-linux.yml', 'latest.json', 'beta.json', state.MAC_IMAGE]);
-  assert.deepEqual(state.missingAssets([...shipped, 'beta.yml', 'beta-linux.yml', 'latest.json', 'beta.json', state.MAC_IMAGE]), []);
+  // the Electron copies' feeds went with Electron support on 2026-12-03
+  for (const name of ['latest.yml', 'latest-linux.yml', 'beta.yml', 'beta-linux.yml']) assert.equal(state.REQUIRED_ASSETS.includes(name), false, name);
+  const shipped = ['Dota-2-Mod-Manager-Portable.exe', 'Dota-2-Mod-Manager-Setup.exe', 'Dota-2-Mod-Manager.AppImage',
+    'dota2-mod-manager.cdx.json', 'portable.yml', 'SHA256SUMS', 'SHA256SUMS.intoto.jsonl'];
+  assert.deepEqual(state.missingAssets(shipped, 'v3.8.0'), []);
+  assert.deepEqual(state.missingAssets(shipped), ['latest.json', 'beta.json', state.MAC_IMAGE]);
+  assert.deepEqual(state.missingAssets([...shipped, 'latest.json', 'beta.json', state.MAC_IMAGE]), []);
   // the Tauri feed announces its version in JSON
   assert.equal(state.feedVersion(JSON.stringify({ version: '3.9.0', notes: '' }, null, 2)), '3.9.0');
 });
@@ -47,10 +48,8 @@ test('the heads: the newest release, and a beta only when it is newer than that 
 test('the mirror holds the release, and the beta beside it under -beta names', () => {
   const want = state.mirrorExpectation(state.channelHeads([rel('v2.7.1'), rel('v2.8.0-beta.1')]));
   const by = Object.fromEntries(want.map((w) => [w.name, w]));
-  assert.equal(by['latest.yml'].version, '2.7.1');
   assert.equal(by['portable.yml'].version, '2.7.1');
-  assert.equal(by['beta.yml'].version, '2.8.0-beta.1');
-  assert.equal(by['beta-linux.yml'].version, '2.8.0-beta.1');
+  assert.equal(by['latest.yml'], undefined, 'the Electron feeds are owed no more');
   assert.equal(by['Dota-2-Mod-Manager-Setup.exe'].size, 100);
   assert.equal(by['Dota-2-Mod-Manager-Setup-beta.exe'].size, 150);
   assert.equal(by['Dota-2-Mod-Manager-beta.AppImage'].size, 152);
@@ -66,8 +65,7 @@ test('drift is read by version and by size, which an answer of 200 never told ap
   const seen = new Map(want.map((w) => [w.name, w.version ? { status: 200, version: '2.7.0' } : { status: 200, size: 1 }]));
   seen.set('Dota-2-Mod-Manager-Setup-beta.exe', { status: 404 });
   const drift = state.mirrorDrift(want, seen);
-  assert.ok(drift.includes('latest.yml announces 2.7.0, and 2.7.1 is out'));
-  assert.ok(drift.includes('beta.yml announces 2.7.0, and 2.8.0-beta.1 is out'));
+  assert.ok(drift.includes('portable.yml announces 2.7.0, and 2.7.1 is out'));
   assert.ok(drift.includes('Dota-2-Mod-Manager-Setup-beta.exe is not on the mirror (HTTP 404)'));
   assert.ok(drift.some((d) => /Dota-2-Mod-Manager-Setup\.exe is 1 bytes/.test(d)));
 
@@ -81,16 +79,16 @@ test('drift is read by version and by size, which an answer of 200 never told ap
 test('one plan puts the whole folder right: the release, and a newer beta over the beta feed', () => {
   const plan = currentPlan('2.7.1', '2.8.0-beta.1');
   const by = new Map(plan.uploads.map((u) => [u.name, u]));
-  assert.equal(by.get('latest.yml').version, '2.7.1');
-  assert.equal(by.get('beta.yml').version, '2.8.0-beta.1', 'the beta feed is the beta\'s, not the release\'s copy');
-  assert.equal(by.get('beta.yml').retarget, true, 'and asks for the -beta binaries');
+  assert.equal(by.get('latest.json').version, '2.7.1');
+  assert.equal(by.get('beta.json').version, '2.8.0-beta.1', 'the beta feed is the beta\'s, not the release\'s copy');
+  assert.equal(by.get('beta.json').json, 'beta', 'and asks for the -beta binaries');
   assert.equal(by.get('Dota-2-Mod-Manager-Setup-beta.exe').asset, 'Dota-2-Mod-Manager-Setup.exe');
-  assert.equal(plan.uploads.filter((u) => u.name === 'beta.yml').length, 1);
+  assert.equal(plan.uploads.filter((u) => u.name === 'beta.json').length, 1);
   assert.ok(plan.keep.has('updates/Dota-2-Mod-Manager-Setup.exe') && plan.keep.has('updates/Dota-2-Mod-Manager-Setup-beta.exe'),
     'neither the release nor the beta is cleared out by the other');
 
   const alone = currentPlan('2.8.0', null);
-  assert.equal(alone.uploads.find((u) => u.name === 'beta.yml').asset, 'latest.yml', 'with no beta out, testers read the release');
+  assert.equal(alone.uploads.find((u) => u.name === 'beta.json').asset, 'latest.json', 'with no beta out, testers read the release');
   assert.equal([...alone.keep].some((k) => k.includes('-beta')), false, 'and the old beta\'s binaries go');
 });
 
@@ -142,7 +140,6 @@ test('the mirror owes the Tauri feeds only for a release that carries them', () 
   const electron = state.mirrorExpectation(state.channelHeads([rel('v3.8.0')])).map((w) => w.name);
   assert.equal(electron.includes('latest.json'), false);
   assert.equal(electron.includes('beta.json'), false);
-  assert.ok(electron.includes('latest.yml'), 'the Electron copies still read latest.yml');
   const withFeed = (tag) => rel(tag, { assets: [...rel(tag).assets, { name: 'latest.json', size: 1 }] });
   const tauri = state.mirrorExpectation(state.channelHeads([withFeed('v4.0.0')])).map((w) => w.name);
   assert.ok(tauri.includes('latest.json') && tauri.includes('beta.json'));

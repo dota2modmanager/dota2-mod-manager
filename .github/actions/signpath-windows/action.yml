@@ -8,7 +8,7 @@
 # The artifact is a zip with the two exes at its root, the shape the project's default artifact
 # configuration in SignPath expects. The signed copies replace the ones in `dir`. Authenticode
 # changes the bytes, so whatever was signed or hashed from them before (the updater's .sig,
-# latest.yml, portable.yml) has to be made again afterwards; the caller does that.
+# portable.yml) has to be made again afterwards; the caller does that.
 name: Sign with SignPath
 description: Authenticode-sign Dota-2-Mod-Manager-Setup.exe and -Portable.exe in a folder through SignPath
 inputs:

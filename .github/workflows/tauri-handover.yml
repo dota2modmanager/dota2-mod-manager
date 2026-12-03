@@ -12,8 +12,13 @@ name: Tauri handover
 # the processes it starts, and --force-run starts the app, which does not end. Every run before
 # 2026-11-14 sat there until the job's hour ran out and showed as cancelled.
 #
-# On a pull request that touches the installer's hooks or the shell's packaging, weekly, and by
-# hand. Not a required check: it builds the whole shell in release.
+# Electron support ended on 2026-12-03 and no release feeds the Electron copies any more, but the
+# installer still takes an Electron install over for whoever installs the new build by hand over
+# an old one. This, that part of src-tauri/windows/hooks.nsh and kept_from_electron in
+# src-tauri/src/command_line.rs go once the notice in config/app.json ends (2027-06-30).
+#
+# On a pull request that touches the installer's hooks or the shell's packaging, and by hand. Not a
+# required check: it builds the whole shell in release.
 
 on:
   pull_request:
@@ -22,8 +27,6 @@ on:
       - 'src-tauri/tauri.conf.json'
       - 'src-tauri/Cargo.toml'
       - '.github/workflows/tauri-handover.yml'
-  schedule:
-    - cron: '41 5 * * 2'
   workflow_dispatch:
 
 permissions:

@@ -95,16 +95,14 @@ test('a mirror that ran out of room says so on the run, rather than in the last 
 // ---------- the release mirror ----------
 
 test('a beta shares the folder with the release, and never its file names', () => {
-  /* The manifests have names of their own; the binaries do not. A beta uploaded under the
-     ordinary names would stand where the installer latest.yml describes, and every copy that
-     cannot reach GitHub would fetch a build it was never offered and fail its checksum. */
+  /* The feeds have names of their own; the binaries do not. A beta uploaded under the
+     ordinary names would stand where the installer latest.json describes, and every copy that
+     cannot reach GitHub would fetch a build it was never offered and fail its signature check. */
   const { releasePlan } = require('../tools/catalog/mirror-plan.js');
   const beta = releasePlan('2.7.0-beta.1');
 
   assert.equal(beta.beta, true);
   assert.deepEqual(beta.uploads.map((u) => u.name), [
-    'beta.yml',
-    'beta-linux.yml',
     'beta.json',
     'Dota-2-Mod-Manager-Setup-beta.exe',
     'Dota-2-Mod-Manager-Portable-beta.exe',
@@ -112,12 +110,11 @@ test('a beta shares the folder with the release, and never its file names', () =
     'Dota-2-Mod-Manager-amd64-beta.deb',
     'Dota-2-Mod-Manager-x86_64-beta.rpm',
   ]);
-  assert.equal(beta.uploads.filter((u) => u.retarget).length, 2, 'both feeds have to ask for the -beta copies');
-  assert.equal(beta.uploads.find((u) => u.name === 'beta.json').json, 'beta', 'and so does the Tauri one');
-  assert.equal(beta.uploads.some((u) => u.name === 'latest.yml'), false, 'a beta never writes the release feed');
+  assert.equal(beta.uploads.find((u) => u.name === 'beta.json').json, 'beta', 'the feed has to ask for the -beta copies');
+  assert.equal(beta.uploads.some((u) => u.name === 'latest.json'), false, 'a beta never writes the release feed');
 });
 
-test('a release carries the beta feed too, and it costs two files rather than a second copy', () => {
+test('a release carries the beta feed too, and it costs one file rather than a second copy', () => {
   /* The bucket also holds the mod mirror and was at 8.77 GB of the free 10 GB, so the beta
      channel points at the release's own binaries instead of a duplicate set. */
   const { releasePlan } = require('../tools/catalog/mirror-plan.js');
@@ -126,16 +123,12 @@ test('a release carries the beta feed too, and it costs two files rather than a 
 
   assert.equal(out.beta, false);
   assert.deepEqual(named, [
-    'latest.yml -> latest.yml',
-    'latest-linux.yml -> latest-linux.yml',
     'portable.yml -> portable.yml',
     'Dota-2-Mod-Manager-Setup.exe -> Dota-2-Mod-Manager-Setup.exe',
     'Dota-2-Mod-Manager-Portable.exe -> Dota-2-Mod-Manager-Portable.exe',
     'Dota-2-Mod-Manager.AppImage -> Dota-2-Mod-Manager.AppImage',
     'Dota-2-Mod-Manager-amd64.deb -> Dota-2-Mod-Manager-amd64.deb',
     'Dota-2-Mod-Manager-x86_64.rpm -> Dota-2-Mod-Manager-x86_64.rpm',
-    'latest.yml -> beta.yml',
-    'latest-linux.yml -> beta-linux.yml',
     'latest.json -> latest.json',
     'latest.json -> beta.json',
   ]);
@@ -145,46 +138,31 @@ test('a release carries the beta feed too, and it costs two files rather than a 
   assert.ok(releasePlan('2.7.0-beta.1').uploads.some((u) => u.name === 'Dota-2-Mod-Manager-amd64-beta.deb' && u.optional));
 });
 
-test("a beta's feed asks for the beta's own files, and the checksums are left alone", () => {
-  const { retargetFeed } = require('../tools/catalog/mirror-plan.js');
-  const yml = [
-    'version: 2.7.0-beta.1',
-    'files:',
-    '  - url: Dota-2-Mod-Manager-Setup.exe',
-    '    sha512: LONGHASH==',
-    '    size: 98765432',
-    'path: Dota-2-Mod-Manager-Setup.exe',
-    'sha512: LONGHASH==',
-    'releaseDate: 2026-09-20T00:00:00.000Z',
-  ].join('\n');
-
-  const out = retargetFeed(yml);
-  assert.match(out, /url: Dota-2-Mod-Manager-Setup-beta\.exe/);
-  assert.match(out, /path: Dota-2-Mod-Manager-Setup-beta\.exe/);
-  assert.match(out, /sha512: LONGHASH==/, 'the bytes did not change, so neither does what describes them');
-  assert.equal(retargetFeed(out), out, 'running it twice does not produce -beta-beta');
-});
-
 test('clearing out the last version: a beta touches only its own copies', () => {
   const { staleReleaseFiles } = require('../tools/catalog/mirror-plan.js');
   const there = [
-    'updates/latest.yml', 'updates/beta.yml',
+    'updates/latest.json', 'updates/beta.json',
     'updates/Dota-2-Mod-Manager-Setup.exe', 'updates/Dota-2-Mod-Manager-Setup-beta.exe',
   ];
 
   assert.deepEqual(
-    staleReleaseFiles(there, new Set(['updates/beta.yml', 'updates/Dota-2-Mod-Manager-Setup-beta.exe']), true),
+    staleReleaseFiles(there, new Set(['updates/beta.json', 'updates/Dota-2-Mod-Manager-Setup-beta.exe']), true),
     [], 'a beta leaves the release and its feed alone',
   );
   assert.deepEqual(
-    staleReleaseFiles([...there, 'updates/Dota-2-Mod-Manager-Portable-beta.exe'], new Set(['updates/beta.yml']), true),
+    staleReleaseFiles([...there, 'updates/Dota-2-Mod-Manager-Portable-beta.exe'], new Set(['updates/beta.json']), true),
     ['updates/Dota-2-Mod-Manager-Setup-beta.exe', 'updates/Dota-2-Mod-Manager-Portable-beta.exe'],
     'and clears what the previous beta left',
   );
   assert.deepEqual(
-    staleReleaseFiles(there, new Set(['updates/latest.yml', 'updates/beta.yml', 'updates/Dota-2-Mod-Manager-Setup.exe']), false),
+    staleReleaseFiles(there, new Set(['updates/latest.json', 'updates/beta.json', 'updates/Dota-2-Mod-Manager-Setup.exe']), false),
     ['updates/Dota-2-Mod-Manager-Setup-beta.exe'],
     'a release frees the beta binaries, which is where the bucket gets its space back',
+  );
+  assert.deepEqual(
+    staleReleaseFiles(['updates/latest.yml', 'updates/beta-linux.yml', 'updates/latest.json'], new Set(['updates/latest.json']), false),
+    ['updates/latest.yml', 'updates/beta-linux.yml'],
+    'and the Electron feeds the folder held until 4.7.1 go with the next release run',
   );
 });
 
