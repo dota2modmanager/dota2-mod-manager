@@ -28,6 +28,7 @@ pub const CHANNELS: &[&str] = &[
     "mods:switchOffStaleTerrains",
     "catalog:downloadCounts",
     "catalog:terrainAges",
+    "catalog:patchImpact",
 ];
 
 pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
@@ -133,6 +134,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> R {
             stats.get()
         }
         "catalog:terrainAges" => terrain_ages_for_catalog(o),
+        "catalog:patchImpact" => patch_impact_for_catalog(o),
         other => return Err(format!("no handler for {other}")),
     })
 }
@@ -540,6 +542,32 @@ fn list(o: &Owner) -> Value {
         o.diag(&l);
     }
     answer
+}
+
+/// Catalog mods a Dota update reached after their upload (catalog/patch_impact.rs). The file is
+/// asked for once a session; offline, the copy kept last time answers, and with none no card is
+/// marked. Never an error the window has to show: a missing mark is the quiet way to fail.
+fn patch_impact_for_catalog(o: &Owner) -> Value {
+    let run = || -> Result<Value, String> {
+        let (net, store) = {
+            let c = o.core();
+            (c.net.clone(), crate::patch_impact::PatchImpact::new(&c.user_data))
+        };
+        let fetched = net
+            .fetch_text(crate::patch_impact::PI_URL, crate::net_fetch::FetchOptions::default())
+            .map_err(|e| e.message)
+            .and_then(|t| store.store(&t));
+        let (impact, error) = match fetched {
+            Ok(v) => (Some(v), None),
+            Err(e) => (store.load(), Some(e)),
+        };
+        let Some(impact) = impact else { return Ok(json!({ "marks": {}, "error": error })) };
+        let cat = o.core().catalog.load(&net, false)?;
+        let data = cat.get("mods").map(|m| m.get("modsData").unwrap_or(m)).cloned().unwrap_or(Value::Null);
+        let last = impact.pointer("/last/build").cloned().unwrap_or(Value::Null);
+        Ok(json!({ "marks": crate::patch_impact::marks(&data, &impact), "last": last, "error": error }))
+    };
+    run().unwrap_or_else(|e| json!({ "marks": {}, "error": e }))
 }
 
 fn terrain_ages_for_catalog(o: &Owner) -> Value {
