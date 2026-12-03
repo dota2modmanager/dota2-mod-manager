@@ -45,6 +45,7 @@ const EN = {
   'Предпросмотр эффекта': 'Effect preview',
   'Не удалось открыть 3D': 'Could not open 3D preview',
   'Часть эффекта пока не поддерживается': 'Some parts of this effect are not supported yet',
+  'Здесь этот эффект почти не виден: просмотр пока рисует не всё. В игре он выглядит полностью.': 'The preview barely shows this effect: it cannot draw all of it yet. In the game it looks complete.',
   "Мастерская": "Workshop",
   "Виды из игры": "Looks from the game",
   "Новое": "New",
