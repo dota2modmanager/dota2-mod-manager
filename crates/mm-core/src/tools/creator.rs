@@ -17,6 +17,7 @@ use serde_json::{json, Map, Value};
 
 use crate::i18n::t;
 use crate::js::{slice_utf16, string, stringify, trim, truthy};
+use crate::tools::creator_preview;
 
 const MAX_ARCHIVE: usize = 100 * 1024 * 1024;
 /// The most looks one catalog mod may have.
@@ -135,11 +136,6 @@ pub fn catalog_problems(d: &Value) -> Vec<String> {
         out.push(t("название стиля не длиннее {0} символов", &[json!(MAX_LABEL)]));
     }
     out
-}
-
-/// Is this a WebP picture, by its RIFF header.
-pub fn is_webp(b: Option<&[u8]>) -> bool {
-    b.is_some_and(|b| b.len() > 12 && &b[0..4] == b"RIFF" && &b[8..12] == b"WEBP")
 }
 
 fn sha256_hex(b: &[u8]) -> String {
@@ -580,52 +576,48 @@ impl Creator {
         out
     }
 
-    /// Each style's VPK and the WebP the window drew, or its own picture when that is already WebP.
-    fn ready_styles(&self, id: &str, d: &Value, previews: &[Option<Vec<u8>>]) -> Result<Vec<UploadStyle>, String> {
+    /// Each style's VPK and its picture as the catalog's 854x480 WebP preview (creator_preview.rs).
+    fn ready_styles(&self, id: &str, d: &Value) -> Result<Vec<UploadStyle>, String> {
         let folder = self.folder(id)?;
         let mut styles = Vec::new();
-        for (i, s) in field(d, "styles").as_array().cloned().unwrap_or_default().iter().enumerate() {
-            let drawn = previews.get(i).and_then(|p| p.as_deref());
-            let own = std::fs::read(folder.join(string(field(s, "picture")))).map_err(|e| e.to_string())?;
-            let preview = if is_webp(drawn) {
-                drawn.map(<[u8]>::to_vec)
-            } else if is_webp(Some(&own)) {
-                Some(own)
-            } else {
-                None
-            };
+        for s in field(d, "styles").as_array().cloned().unwrap_or_default().iter() {
             let label = str_of(s, "label");
-            let Some(preview) = preview else {
-                let which = if label.is_empty() { str_of(d, "name") } else { label };
+            let which = if label.is_empty() { str_of(d, "name") } else { label.clone() };
+            let picture = string(field(s, "picture"));
+            if creator_preview::is_clip(&picture) {
                 return Err(t("Каталогу нужна картинка-превью, а не видео: {0}", &[json!(which)]));
+            }
+            let own = std::fs::read(folder.join(&picture)).map_err(|e| e.to_string())?;
+            let Some(preview) = creator_preview::preview_webp(&own) else {
+                return Err(t("Не удалось прочитать картинку-превью: {0}", &[json!(which)]));
             };
             let vpk = std::fs::read(folder.join(string(field(s, "vpk")))).map_err(|e| e.to_string())?;
-            styles.push(UploadStyle { label, colors: colors(field(s, "colors"), i), vpk, preview });
+            styles.push(UploadStyle { label, colors: colors(field(s, "colors"), styles.len()), vpk, preview });
         }
         Ok(styles)
     }
 
-    fn ready(&self, id: &str, previews: &[Option<Vec<u8>>]) -> Result<(Value, Vec<UploadStyle>), String> {
+    fn ready(&self, id: &str) -> Result<(Value, Vec<UploadStyle>), String> {
         let d = self.read(id)?;
         let gaps: Vec<String> = Creator::missing(&d).into_iter().chain(catalog_problems(&d)).collect();
         if !gaps.is_empty() {
             return Err(t("Не хватает: {0}", &[json!(gaps.join(", "))]));
         }
-        let styles = self.ready_styles(id, &d, previews)?;
+        let styles = self.ready_styles(id, &d)?;
         Ok((d, styles))
     }
 
     /// The draft as the archive PreMod makes, for the catalog's maintainer.
-    pub fn bundle(&self, id: &str, previews: &[Option<Vec<u8>>]) -> Result<(String, Vec<u8>), String> {
-        let (d, styles) = self.ready(id, previews)?;
+    pub fn bundle(&self, id: &str) -> Result<(String, Vec<u8>), String> {
+        let (d, styles) = self.ready(id)?;
         let packed: Vec<PackedStyle> =
             styles.into_iter().map(|s| PackedStyle { label: s.label, vpk: s.vpk, preview: s.preview }).collect();
         premod_archive(&d, &packed)
     }
 
     /// What the upload API takes: the draft, and each style's VPK and WebP preview as bytes.
-    pub fn upload_bundle(&self, id: &str, previews: &[Option<Vec<u8>>]) -> Result<(Value, Vec<UploadStyle>), String> {
-        self.ready(id, previews)
+    pub fn upload_bundle(&self, id: &str) -> Result<(Value, Vec<UploadStyle>), String> {
+        self.ready(id)
     }
 
     /// The terms are per installation, as they are per browser on the site.
@@ -767,15 +759,14 @@ mod tests {
             head[..4].copy_from_slice(&crate::vpk::SIGNATURE.to_le_bytes());
             std::fs::write(&vpk, &head).unwrap();
             let png = dir.0.join("glow.png");
-            std::fs::write(&png, [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]).unwrap();
+            // a real picture of a screenshot's shape: the preview is made from it, not passed through
+            image::RgbImage::from_pixel(1280, 720, image::Rgb([40, 90, 200])).save(&png).unwrap();
             let txt = dir.0.join("notes.txt");
             std::fs::write(&txt, "not a vpk").unwrap();
             let creator = Creator::new(&dir.0.join("user"));
             Fixture { _dir: dir, vpk, png, txt, creator }
         }
     }
-
-    const WEBP: &[u8] = b"RIFF\0\0\0\0WEBPVP8 \0\0\0\0\0\0\0\0";
 
     fn entry(z: &mut crate::safe_zip::OpenedZip, name: &str) -> Vec<u8> {
         let file = z.get(name).unwrap_or_else(|| panic!("{name} is in the archive"));
@@ -881,7 +872,7 @@ mod tests {
         let d = f.creator.save(None, &json!({})).unwrap();
         let id = d["id"].as_str().unwrap().to_string();
         assert_eq!(Creator::missing(&d).len(), 5);
-        assert!(f.creator.bundle(&id, &[]).is_err());
+        assert!(f.creator.bundle(&id).is_err());
 
         f.creator.save(Some(&id), &json!({ "name": "Blue glow", "category": "river", "author": "me" })).unwrap();
         f.creator.attach(&id, &json!(0), "vpk", &f.vpk).unwrap();
@@ -910,9 +901,7 @@ mod tests {
             f.creator.attach(id, &json!(i), "vpk", &f.vpk).unwrap();
             f.creator.attach(id, &json!(i), "picture", &f.png).unwrap();
         }
-        assert!(f.creator.bundle(id, &[]).is_err(), "a PNG the window did not draw is no WebP preview");
-
-        let (name, zip) = f.creator.bundle(id, &[Some(WEBP.to_vec()), Some(WEBP.to_vec())]).unwrap();
+        let (name, zip) = f.creator.bundle(id).unwrap();
         assert_eq!(name, "Blue glow.zip");
         let mut z = crate::safe_zip::OpenedZip::open(crate::safe_zip::Source::Bytes(zip), None, None).unwrap();
         let mut names: Vec<String> = z.files.iter().map(|e| e.path.clone()).collect();
@@ -954,7 +943,11 @@ mod tests {
         assert_eq!(hash["vpk_hash"].as_str().unwrap().len(), 64);
         assert_eq!(hash["vpk_zip_hash"].as_str().unwrap().len(), 64);
         assert!(hash["vpk_hash"].as_str().unwrap().bytes().all(|b| b.is_ascii_hexdigit()));
-        assert_eq!(entry(&mut z, "Blue glow.webp"), WEBP);
+        // the PNG, as the 854x480 WebP the catalog takes
+        let preview = entry(&mut z, "Blue glow.webp");
+        assert!(crate::tools::creator_preview::is_webp(&preview));
+        let shown = image::load_from_memory_with_format(&preview, image::ImageFormat::WebP).unwrap();
+        assert_eq!((shown.width(), shown.height()), (854, 480));
         assert_eq!(
             serde_json::from_slice::<Value>(&entry(&mut z, "submit.json")).unwrap(),
             json!({ "mode": "new", "category": "river", "hero": null, "description": null })

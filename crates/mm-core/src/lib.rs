@@ -24,9 +24,9 @@ pub(crate) mod util;
 // Every module keeps the path it had before the folders: crate::kv, mm_core::vpk.
 pub(crate) use app::{
     app_info, app_log, diagnostics, discord_auth, discord_presence, disk_space, folder_size, mod_doctor, notice_text,
-    presence_status, settings, settings_view, support_prompt, ui_lang,
+    presence_status, settings, settings_view, support_prompt, telemetry, ui_lang,
 };
-pub use app::{cli, host_env, i18n, main_window, media_plugins, portable_update, tray, updater, write_jail};
+pub use app::{cli, crash_log, host_env, i18n, main_window, media_plugins, portable_update, tray, updater, write_jail};
 pub use arcana::arcana_base_store;
 pub use arcana::build_arcana;
 pub(crate) use arcana::{
@@ -67,8 +67,8 @@ pub use item_builder::{item_builder_details, item_builder_slots, unusual_effects
 pub(crate) use looks::{
     cursor_maker, cursors, effect_edit, effect_edit_service, effect_finder, fx_in_use, ground_build, ground_facets,
     hero_paint_parts, hero_paint_service, hero_portrait_service, hud_repatch, hud_scale, hud_scale_service, icon_paint,
-    map_base, map_build, map_decor, map_ground, map_light, map_looks_service, map_make, map_mod_trees, map_optimize,
-    map_overlays, map_paint, map_scene, map_swaps, menu_background, menu_background_service, own_music,
+    map_base, map_build, map_decor, map_ground, map_layers, map_light, map_looks_service, map_make, map_mod_trees,
+    map_optimize, map_overlays, map_paint, map_scene, map_swaps, menu_background, menu_background_service, own_music,
     own_music_service, paint_recipe, pumpkin, recolor_layers, recolor_modes,
 };
 pub use looks::{recolor, tower_looks, tree_sets};

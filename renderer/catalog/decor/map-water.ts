@@ -56,7 +56,7 @@ import { INCH, lit } from './map-light.ts';
 export const waterTime = { value: 0 };
 
 const vmatOf = (m: THREE.Material) => (m.userData as { vmat?: VmatOfWater }).vmat;
-interface VmatOfWater {
+export interface VmatOfWater {
   ShaderName?: string; IntParams?: Record<string, number>; FloatParams?: Record<string, number>;
   VectorParams?: Record<string, number[]>;
 }
@@ -230,12 +230,7 @@ void main() {
 export function waterOf(original: THREE.Material): THREE.ShaderMaterial {
   const had = made.get(original);
   if (had) return had;
-  const v = vmatOf(original) ?? {};
-  const f = v.FloatParams ?? {}, vec = v.VectorParams ?? {};
-  const dir = vec.g_vReflectionDir ?? [-0.256, -1, 0.349];
-  const flow = vec.TextureFlow ?? [0.5, 0.5];
-  // the material's scales are its pictures' sizes: the shader takes one over each
-  const per = (x: number | undefined, or: number) => 1 / (x || or);
+  const own = Object.fromEntries(Object.entries(numbersOf(vmatOf(original) ?? {})).map(([k, value]) => [k, { value }]));
   const m = new THREE.ShaderMaterial({
     uniforms: {
       ...lit,
@@ -243,26 +238,9 @@ export function waterOf(original: THREE.Material): THREE.ShaderMaterial {
       ...flowMap,
       ...cheap,
       uTime: waterTime,
-      uLowBump: { value: f.g_flLowEndBumpStrength ?? 0.15 },
-      uLowPower: { value: f.g_flLowEndReflectionPower ?? 2.247 },
-      uLowBloom: { value: f.g_flLowEndBaseBloom ?? 0.01 },
-      uLowSurface: { value: colour(vec.g_vLowEndSurfaceColor, [0.184, 0.275, 0.243]) },
-      uLowFresnel: { value: new THREE.Vector3(f.g_flLowEndSurfaceFactor ?? 0.224, f.g_flLowEndSurfaceMinimumColor ?? 0.104, f.g_flLowEndSurfaceOpacity ?? 0.875) },
-      uLowReflColor: { value: colour(vec.g_vLowEndReflectionColor, [0.729, 0.729, 0.729]) },
-      uLowReflDir: { value: new THREE.Vector3(...((vec.g_vLowEndReflectionDir ?? [-0.03, -1, 0.273]).slice(0, 3) as [number, number, number])) },
-      uRefractionTint: { value: colour(vec.g_vRefractionTint, [0.349, 0.663, 0.78]) },
-      uWaterFog: { value: colour(vec.g_vWaterFogColor, [0.259, 0.137, 0.051]) },
-      uReflectionColor: { value: colour(vec.g_vReflectionColor, [0.231, 0.231, 0.231]) },
-      uReflectionDir: { value: new THREE.Vector3(dir[0], dir[1], dir[2]) },
-      uRefractionAmount: { value: f.g_flRefractionAmount ?? 0.06 },
-      uReflectionPower: { value: f.g_flReflectionPower ?? 2.4 },
-      uForceFog: { value: v.IntParams?.F_FORCE_FOG_OVERRIDE ? 1 : 0 },
-      uForceFogRange: { value: new THREE.Vector2(f.g_flForceFogOverrideMin ?? 0, f.g_flForceFogOverrideMax ?? 0) },
+      ...own,
       uNormal: { value: FLAT as THREE.Texture },
       uNoise: { value: CALM as THREE.Texture },
-      uFlow: { value: new THREE.Vector2(flow[0] * 2 - 1, flow[1] * 2 - 1) },
-      uFlowNums: { value: new THREE.Vector4(f.g_flBumpStrength ?? 1, f.g_flFlowTimeScale ?? 1, f.g_flNormalFlowTimeIntervalInSeconds ?? 0.6, f.g_flNormalFlowUvScrollDistance ?? 0.18) },
-      uWaveNums: { value: new THREE.Vector4(f.g_flNoiseUvScale ?? 0.0005, f.g_flNoiseStrength ?? 2, per(f.g_flNormalUvScale, 500), f.g_flNormalFlowLerpExp ?? 1) },
     },
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
@@ -272,6 +250,41 @@ export function waterOf(original: THREE.Material): THREE.ShaderMaterial {
   made.set(original, m);
   waters.add(m);
   return m;
+}
+
+/** A water's numbers as its uniforms take them, out of its material (the map's own or a terrain pak's). */
+function numbersOf(v: VmatOfWater): Record<string, unknown> {
+  const f = v.FloatParams ?? {}, vec = v.VectorParams ?? {};
+  const dir = vec.g_vReflectionDir ?? [-0.256, -1, 0.349];
+  const flow = vec.TextureFlow ?? [0.5, 0.5];
+  // the material's scales are its pictures' sizes: the shader takes one over each
+  const per = (x: number | undefined, or: number) => 1 / (x || or);
+  return {
+    uLowBump: f.g_flLowEndBumpStrength ?? 0.15,
+    uLowPower: f.g_flLowEndReflectionPower ?? 2.247,
+    uLowBloom: f.g_flLowEndBaseBloom ?? 0.01,
+    uLowSurface: colour(vec.g_vLowEndSurfaceColor, [0.184, 0.275, 0.243]),
+    uLowFresnel: new THREE.Vector3(f.g_flLowEndSurfaceFactor ?? 0.224, f.g_flLowEndSurfaceMinimumColor ?? 0.104, f.g_flLowEndSurfaceOpacity ?? 0.875),
+    uLowReflColor: colour(vec.g_vLowEndReflectionColor, [0.729, 0.729, 0.729]),
+    uLowReflDir: new THREE.Vector3(...((vec.g_vLowEndReflectionDir ?? [-0.03, -1, 0.273]).slice(0, 3) as [number, number, number])),
+    uRefractionTint: colour(vec.g_vRefractionTint, [0.349, 0.663, 0.78]),
+    uWaterFog: colour(vec.g_vWaterFogColor, [0.259, 0.137, 0.051]),
+    uReflectionColor: colour(vec.g_vReflectionColor, [0.231, 0.231, 0.231]),
+    uReflectionDir: new THREE.Vector3(dir[0], dir[1], dir[2]),
+    uRefractionAmount: f.g_flRefractionAmount ?? 0.06,
+    uReflectionPower: f.g_flReflectionPower ?? 2.4,
+    uForceFog: v.IntParams?.F_FORCE_FOG_OVERRIDE ? 1 : 0,
+    uForceFogRange: new THREE.Vector2(f.g_flForceFogOverrideMin ?? 0, f.g_flForceFogOverrideMax ?? 0),
+    uFlow: new THREE.Vector2(flow[0] * 2 - 1, flow[1] * 2 - 1),
+    uFlowNums: new THREE.Vector4(f.g_flBumpStrength ?? 1, f.g_flFlowTimeScale ?? 1, f.g_flNormalFlowTimeIntervalInSeconds ?? 0.6, f.g_flNormalFlowUvScrollDistance ?? 0.18),
+    uWaveNums: new THREE.Vector4(f.g_flNoiseUvScale ?? 0.0005, f.g_flNoiseStrength ?? 2, per(f.g_flNormalUvScale, 500), f.g_flNormalFlowLerpExp ?? 1),
+  };
+}
+
+/** A terrain pak's water numbers on a water of the map, or with null its own back: LowPoly's river
+ * is the bright blue of its surface colour in the game, 2026-12-03. */
+export function waterLook(w: THREE.ShaderMaterial, v: VmatOfWater | null): void {
+  for (const [k, value] of Object.entries(numbersOf(v ?? vmatOf(w) ?? {}))) w.uniforms[k].value = value;
 }
 
 /** A water takes its normal and noise pictures out of the map's file (map_scene.rs water_pictures). */

@@ -48,6 +48,12 @@ fn names_of(raw: &Value) -> Vec<String> {
     raw.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect()
 }
 
+/// A record's files (overlays::files_of reads the list itself, not the record: handed a record, it
+/// found none, and every new map left the old pak in the game, 2026-12-03).
+fn rec_files(rec: &Value) -> Vec<LibFile> {
+    crate::overlays::files_of(&rec["files"])
+}
+
 fn is_map_file(f: &LibFile) -> bool {
     f.root == "lang" && f.rel_path.replace('\\', "/").eq_ignore_ascii_case(MAP_REL)
 }
@@ -109,7 +115,7 @@ impl MapMake {
         };
         let names = names_of(&old["generated"]["decor"]);
         let (map_names, rest): (Vec<String>, Vec<String>) = names.into_iter().partition(|n| is_map_name(n));
-        let files = crate::overlays::files_of(&old);
+        let files = rec_files(&old);
         let (map_files, pak_files): (Vec<LibFile>, Vec<LibFile>) = files.into_iter().partition(is_map_file);
         if map_names.is_empty() && map_files.is_empty() {
             return Ok(());
@@ -139,7 +145,7 @@ impl MapMake {
     pub fn kept_pictures(inst: &Installer, rec: &Value) -> Vec<crate::vpk::Entry> {
         let Ok(lang) = inst.lang_folder() else { return vec![] };
         let mut out = Vec::new();
-        for f in crate::overlays::files_of(rec).iter().filter(|f| !is_map_file(f)) {
+        for f in rec_files(rec).iter().filter(|f| !is_map_file(f)) {
             let Ok(ix) = Index::open(&lang.join(&f.rel_path)) else { continue };
             let paths: Vec<String> = ix.paths().filter(|p| p.ends_with(".vtex_c")).map(str::to_string).collect();
             for p in paths {
@@ -166,12 +172,12 @@ impl MapMake {
             .list()
             .iter()
             .filter(|r| crate::js::string(&r["id"]) != own && r.get("enabled") != Some(&Value::Bool(false)))
-            .filter(|r| crate::overlays::files_of(r).iter().any(is_map_file))
+            .filter(|r| rec_files(r).iter().any(is_map_file))
             .cloned()
             .collect();
         for r in others {
             let id = crate::js::string(&r["id"]);
-            inst.set_enabled(&crate::overlays::files_of(&r), false, Some(&id))?;
+            inst.set_enabled(&rec_files(&r), false, Some(&id))?;
             lib.set_enabled(&r["id"], false, None).map_err(io)?;
         }
         let to = inst.ensure_lang_folder()?.join(MAP_REL);
@@ -187,7 +193,7 @@ impl MapMake {
 
     /// The map file the record put in the language folder, when it has one.
     fn kept_map(inst: &Installer, rec: &Value) -> Option<Vec<u8>> {
-        crate::overlays::files_of(rec).iter().find(|f| is_map_file(f))?;
+        rec_files(rec).iter().find(|f| is_map_file(f))?;
         std::fs::read(inst.lang_folder().ok()?.join(MAP_REL)).ok()
     }
 
@@ -286,11 +292,11 @@ impl MapMake {
         if let Some(old) = old {
             let off = keep_off && old.get("enabled") == Some(&Value::Bool(false));
             let id = crate::js::string(&old["id"]);
-            let had_pak = crate::overlays::files_of(&old).iter().any(|f| !is_map_file(f));
+            let had_pak = rec_files(&old).iter().any(|f| !is_map_file(f));
             let mut files = match &vpk {
                 Some(v) if had_pak => swap_pak(inst, &old, v, off)?,
                 Some(v) => {
-                    inst.remove(&crate::overlays::files_of(&old), Some(&id), true)?;
+                    inst.remove(&rec_files(&old), Some(&id), true)?;
                     let f = write_pak(inst, v)?;
                     if off {
                         inst.set_enabled(&f, false, Some(&id))?;
@@ -298,7 +304,7 @@ impl MapMake {
                     f
                 }
                 None => {
-                    inst.remove(&crate::overlays::files_of(&old), Some(&id), true)?;
+                    inst.remove(&rec_files(&old), Some(&id), true)?;
                     vec![]
                 }
             };
@@ -384,5 +390,18 @@ mod tests {
         for n in ["grass", "rocks", "weather", "mapFx"] {
             assert!(!super::is_map_name(n), "{n}");
         }
+    }
+
+    /// A new map takes the old one's pak out of the game: on 2026-12-03 every map of one's own
+    /// left the one before in the language folder, read as the record's files and finding none.
+    #[test]
+    fn a_records_files_are_read_off_the_record() {
+        let rec = serde_json::json!({ "id": "x", "files": [
+            { "root": "lang", "relPath": "pak02_dir.vpk" }, { "root": "lang", "relPath": "maps/dota.vpk" },
+        ] });
+        let files = super::rec_files(&rec);
+        assert_eq!(files.len(), 2);
+        assert!(files.iter().any(|f| !super::is_map_file(f)), "the record has a pak to take out");
+        assert!(files.iter().any(super::is_map_file));
     }
 }

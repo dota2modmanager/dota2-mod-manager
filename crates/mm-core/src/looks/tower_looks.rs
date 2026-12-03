@@ -90,7 +90,8 @@ pub fn tower_looks(text: &[u8]) -> Result<Vec<Value>, String> {
             }
             if let Some(s) = side_of(&m.asset) {
                 sides.insert(s);
-                if !m.modifier.is_empty() && !models.contains_key(s) {
+                // the last one named, as the pak puts it (tower_plan)
+                if !m.modifier.is_empty() {
                     models.insert(s.into(), json!(m.modifier));
                 }
             }

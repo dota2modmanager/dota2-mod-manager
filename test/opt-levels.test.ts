@@ -1,7 +1,7 @@
 /* The Optimization window's levels of detail and sliders (renderer/catalog/decor/levels.ts). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_GROUPS, LEVELS, groupsOf, levelOf, stepOf, withStep } from '../renderer/catalog/decor/levels.ts';
+import { ALL_GROUPS, LEVELS, groupsOf, levelOf, lookOfRecord, stepOf, withStep } from '../renderer/catalog/decor/levels.ts';
 
 test('each level takes out more than the one before, and the last takes out everything', () => {
   for (let i = 1; i < LEVELS.length; i++) {
@@ -28,4 +28,12 @@ test('a slider moves its own steps and leaves the others: no waterfalls with the
   const back = withStep(withStep(g, 'plants', 1), 'water', 1);
   assert.deepEqual(back, ['critters', 'waterfalls']);
   assert.equal(stepOf('plants', ['grass']), 0, "a step counts from the slider's first group");
+});
+
+test('a dark map read back from its record opens on the step it was put on with', () => {
+  // the build keeps the darker step alone; the slider's step counts from its first group
+  assert.equal(stepOf('dark', lookOfRecord(['base:game', 'dark'])), 2);
+  assert.equal(stepOf('dark', lookOfRecord(['dusk'])), 1);
+  assert.equal(stepOf('dark', lookOfRecord(['weather:snow'])), 0);
+  assert.deepEqual(lookOfRecord(['dark']), withStep([], 'dark', 2), 'and the same groups as the slider put there');
 });

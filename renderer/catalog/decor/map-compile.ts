@@ -9,10 +9,14 @@ export async function compileInSteps(renderer: THREE.WebGLRenderer, scene: THREE
   const meshes: THREE.Object3D[] = [];
   scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o); });
   const was = new Map(meshes.map((o) => [o, o.visible]));
-  // the meshes in steps of a few materials each, every mesh in one step
+  // drawn wherever they are: a material only out of the first view (the outposts, the secret shop,
+  // a tree of one corner) was otherwise built the first time the camera came to it, seconds held
+  const culled = new Map(meshes.map((o) => [o, o.frustumCulled]));
+  for (const o of meshes) o.frustumCulled = false;
+  // the meshes in steps of a few materials each, every mesh in one step, the hidden ones too: a
+  // group a slider brings back, a tree's own model under its stand-in
   const byMaterial = new Map<string, THREE.Object3D[]>();
   for (const o of meshes) {
-    if (!was.get(o)) continue;
     const key = [(o as THREE.Mesh).material].flat().map((m) => m.uuid).join('|') + ((o as THREE.InstancedMesh).isInstancedMesh ? '|i' : '');
     byMaterial.set(key, [...(byMaterial.get(key) ?? []), o]);
   }
@@ -33,6 +37,7 @@ export async function compileInSteps(renderer: THREE.WebGLRenderer, scene: THREE
   } finally {
     renderer.setRenderTarget(drewInto);
     for (const [o, v] of was) o.visible = v;
+    for (const [o, c] of culled) o.frustumCulled = c;
     // the shadows of the whole map, once, with everything on the card already
     renderer.shadowMap.needsUpdate = true;
   }

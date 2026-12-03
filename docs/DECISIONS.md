@@ -381,13 +381,42 @@ other way, and was turned down because every fix would then wait for a release.
 `tools/mods/arcana-bases-manifest.mjs`, which writes and signs the manifest in one step and refuses a
 key that is not the pinned one's pair.
 
-### Nothing is collected, and that is enforced by review rather than by a setting
+### Anonymous usage statistics, on by default, with the switch and the JSON in plain sight
 
-There is no telemetry, no analytics, no crash reporting and no opt-out to configure, because
-there is nothing to opt out of. `PRIVACY.md` lists every address the app can contact and what it
-stores on disk.
+Until December 2026 this entry said the app collects nothing and has no opt-out because there is nothing to
+opt out of. That held while the people asking for help could also say what broke. By the end of
+2026 most complaints in Discord came without a version, a screenshot or a report, and nobody could
+say how many people still ran a version with a known bug. The maintainers asked in
+#dev-mod-manager on 2026-11-24, and the thread that followed raised no objection.
 
-*Check:* `PRIVACY.md`, and grep the source for an outbound call: `grep -rn "fetch\|https.get" crates/mm-core/src/`.
+So the app now sends one small JSON a day (`crates/mm-core/src/app/telemetry.rs`): a random install
+number, version, system, language, mod counts, the public keys of catalog mods that are on, item
+builder picks per hero, and calls per function by name. It names nobody: no Discord ID, no paths,
+no names of the user's own mods, no log. The server keeps a keyed hash of the address only for its
+rate limit.
+
+What makes this acceptable rather than a quiet phone-home:
+
+- one switch per kind in Settings → Privacy, named on the one-time notice after the update. The
+  notice has one button, *Continue*, and does not close on Escape: it is read once and says where
+  the switches are, rather than asking a question with only one answer;
+- *What is sent* shows the exact JSON that goes next;
+- only builds the release workflow makes send anything, never a self-built one or the sandbox;
+- the signed remote config can switch it off for everybody;
+- the daily totals are public (`report.dota2modmanager.com/stats`).
+
+Opt-in was turned down: a statistic only the most engaged users switch on describes them and not
+the people whose problems it is meant to find.
+
+The full problem report stays manual: *Report a problem* sends only when the user presses *Send*
+(`crates/mm-core/src/owner/owner_report.rs`). A crash of the app sends a short report on its own at
+the next start (the error, the statistics' JSON, the end of the log without the home folder), on by
+default and off in Settings → Privacy. It carries no game path, settings or screenshots: those are
+what the user decides to send, the crash is what we need to fix.
+
+*Check:* `PRIVACY.md`, the field list in `telemetry.rs`'s `payload` and its test
+`the_ping_has_exactly_these_fields`, and `readPing` in `tools/ops/report-worker/worker.mjs`, which
+drops any field it does not know.
 
 ### The catalog's preview images live in the R2 bucket, not in git
 

@@ -27,8 +27,11 @@ use crate::png_paint::{decode_rgba, encode_rgba};
 /// normal pictures; 10: the copies' tints whole and the export's as `copyTint`, the props' tint masks;
 /// 11: the props' specular pictures; 12: the overlays' tints in the space their draw calls keep;
 /// 13: the glows' colour pictures; 14: no world layer the map starts with off; 15: the water's flow;
-/// 16: the world node's material swaps, the Dire pit's haze; 17: the overlays back on what they lie on).
-pub const LIGHT_FILE: &str = "world-17.glb";
+/// 16: the world node's material swaps, the Dire pit's haze; 17: the overlays back on what they lie on;
+/// 18: the trees and props of the world layers the map starts with on, map_layers.rs; 19: the
+/// entities' tints linear once; 20: each entity's copy its own tint; 21: an overlay's draw call tint
+/// beside a tint of its own).
+pub const LIGHT_FILE: &str = "world-21.glb";
 
 /// The toolchain's arguments for the world of `map_vpk` into `out` (a .glb), with its materials.
 pub fn export_args(map_vpk: &str, out: &str) -> Vec<String> {
@@ -383,12 +386,14 @@ pub fn slim_glb(
             .and_then(Value::as_str)
             .unwrap_or("");
         // a masked tint is the window's to lay (map-tint.ts), only where the mask is; the export's
-        // colour of a material with a tint of its own is that tint again, not a copy's
+        // colour of a material with a tint of its own is that tint again, not a copy's. An overlay's
+        // is its draw call's alone (the export's 0.008 for TI10's cliff rims, whose own tint is a
+        // pale blue): it stays the copy's, or the rims glow white where the game draws them near black
         let own_tint = tint_of(m, image);
         if let Some(t) = own_tint.filter(|_| prop_mask.is_none()) {
             pbr.insert("baseColorFactor".into(), json!([t[0], t[1], t[2], 1]));
         }
-        if let (Some(t), None) = (copy_tint, own_tint) {
+        if let Some(t) = copy_tint.filter(|_| overlay || own_tint.is_none()) {
             if let Some(e) = out.entry("extras").or_insert_with(|| json!({})).as_object_mut() {
                 e.insert("copyTint".into(), json!(t.map(|c| (c * 10000.0).round() / 10000.0)));
             }
@@ -903,10 +908,13 @@ pub fn hide_layers(json: &mut Value, layers: &BTreeMap<String, String>, hidden: 
 /// The light copy of the toolchain's GLB at `world`, its pictures read beside it, each copy of a
 /// model in the tint `vwnod` (the map's world node) gives it, and nothing of the world layers in
 /// `hidden` (the ones the map starts with off), its material swaps with the `materials` read for
-/// them (map_swaps.rs), the map's `own` pictures inside (slim_glb).
+/// them (map_swaps.rs), the trees and props of the shown layers among the map's entity `lumps`
+/// (map_layers.rs), the map's `own` pictures inside (slim_glb).
+#[allow(clippy::too_many_arguments)]
 pub fn slim(
     world: &Path,
     vwnod: Option<&[u8]>,
+    lumps: &[Vec<u8>],
     hidden: &BTreeSet<String>,
     materials: &BTreeMap<String, (Value, String)>,
     own: &[(&str, &[u8])],
@@ -919,6 +927,7 @@ pub fn slim(
         hide_layers(&mut json, &model_layers(v), hidden);
         crate::map_swaps::swap_materials(&mut json, &crate::map_swaps::material_swaps(v), materials);
     }
+    crate::map_layers::add_layers(&mut json, lumps, hidden);
     let dir = world.parent().map(Path::to_path_buf).unwrap_or_default();
     let picture = |uri: &str| -> Option<Vec<u8>> {
         let plain = crate::installer_downloads::decode_uri_component(uri)?;
@@ -949,7 +958,7 @@ mod real {
     fn the_real_world_comes_out_light() {
         let Ok(p) = std::env::var("MM_TEST_WORLD") else { return };
         let t = std::time::Instant::now();
-        let out = super::slim(std::path::Path::new(&p), None, &Default::default(), &Default::default(), &[], 256)
+        let out = super::slim(std::path::Path::new(&p), None, &[], &Default::default(), &Default::default(), &[], 256)
             .expect("slim");
         eprintln!("light copy: {:.1} MB in {:?}", out.len() as f64 / 1e6, t.elapsed());
         if let Ok(to) = std::env::var("MM_TEST_WORLD_OUT") {

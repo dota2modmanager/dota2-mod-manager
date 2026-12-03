@@ -22,7 +22,7 @@
   <a href="https://scorecard.dev/viewer/?uri=github.com/dota2modmanager/dota2-mod-manager">
     <img src="https://img.shields.io/ossf-scorecard/github.com/dota2modmanager/dota2-mod-manager?style=flat-square&label=openssf%20scorecard&labelColor=211f26" alt="Оценка OpenSSF Scorecard"></a>
   <a href="https://www.bestpractices.dev/en/projects/14721">
-    <img src="https://img.shields.io/cii/level/14721?style=flat-square&label=openssf%20best%20practices&labelColor=211f26&color=2bffa3" alt="Значок OpenSSF Best Practices, уровень silver"></a>
+    <img src="https://img.shields.io/cii/level/14721?style=flat-square&label=openssf%20best%20practices&labelColor=211f26&color=2bffa3" alt="Значок OpenSSF Best Practices"></a>
   <a href="https://dota2modmanager.betteruptime.com">
     <img src="https://uptime.betterstack.com/status-badges/v1/monitor/2y6jv.svg" alt="Статус фида обновлений"></a>
   <img src="https://img.shields.io/github/last-commit/dota2modmanager/dota2-mod-manager?style=flat-square&label=%D0%BF%D0%BE%D1%81%D0%BB%D0%B5%D0%B4%D0%BD%D0%B8%D0%B9%20%D0%BA%D0%BE%D0%BC%D0%BC%D0%B8%D1%82&labelColor=211f26&color=8b6ff0" alt="Последний коммит">
@@ -99,7 +99,7 @@
 <tr><td><b>Свои файлы</b></td><td>Импортируй <code>.vpk</code> или подхвати то, что оставила в папке чужая программа. Приложение сверит отпечаток с каталогом и скажет, что это</td></tr>
 <tr><td><b>Автообновление</b></td><td>Приложение само смотрит GitHub Releases и ставит новые версии. На macOS, где неподписанная сборка не может поставить себе обновление, оно открывает страницу релиза</td></tr>
 <tr><td><b>Windows, Linux и macOS</b></td><td>Все три в каждом релизе: установщик и портативная сборка под Windows; .deb, .rpm и AppImage под Linux; .dmg под Apple Silicon на macOS 12 или новее. Steam находится сам, включая flatpak</td></tr>
-<tr><td><b>Без аккаунта и слежки</b></td><td>Ничего о тебе не собирается и никуда не уходит. Установка мода из каталога прибавляет единицу к его счётчику скачиваний, и это можно выключить. Вход через Discord необязателен и нужен только чтобы подписать сборку, которой делишься</td></tr>
+<tr><td><b>Без аккаунта и без того, что тебя называет</b></td><td>Раз в день приложение отправляет анонимную статистику, а если упадёт, короткий отчёт: без имени, Discord ID, путей и названий твоих модов, и то и другое выключается в Настройки → Приватность (4.7.1 и раньше не отправляют ничего). Установка мода из каталога прибавляет единицу к его счётчику скачиваний, и это тоже выключается. Вход через Discord необязателен и нужен только чтобы подписать сборку, которой делишься</td></tr>
 </table>
 </details>
 

@@ -65,12 +65,12 @@ export interface CreatorApi {
   /** a new draft around a mod in My mods that this app made or the user brought in, its VPK in style 1 */
   fromRecord: (id: string) => Promise<Reply<{ draft: CreatorDraft }>>;
   remove: (id: string) => Promise<Reply<object>>;
-  /** the draft as PreMod's archive, saved where the user says; previews are each style's picture as 854x480 WebP */
-  export: (id: string, previews: (Uint8Array | null)[]) => Promise<Reply<{ path?: string; size?: number; cancelled?: true }>>;
+  /** the draft as PreMod's archive, saved where the user says; each style's picture goes in as 854x480 WebP */
+  export: (id: string) => Promise<Reply<{ path?: string; size?: number; cancelled?: true }>>;
   /** record the upload terms; formal, and the app's own record of the agreement */
   accept: () => Promise<Reply<{ consent: CreatorConsent }>>;
-  /** send the draft to the catalog's upload API; previews are each style's picture as 854x480 WebP */
-  upload: (id: string, previews: (Uint8Array | null)[]) => Promise<Reply<{ url?: string; id?: string }>>;
+  /** send the draft to the catalog's upload API; each style's picture goes as 854x480 WebP */
+  upload: (id: string) => Promise<Reply<{ url?: string; id?: string }>>;
   /** the upload history from the catalog's API, for the key the app is configured with */
   history: () => Promise<Reply<{ items: CreatorHistoryItem[] }>>;
 }

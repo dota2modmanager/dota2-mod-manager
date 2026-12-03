@@ -16,10 +16,14 @@ use crate::vpk::Index;
 pub struct PakLook {
     /// drawn as nothing
     pub hidden: Vec<String>,
-    /// a picture (as the material names it) and a tint, linear
-    pub plain: IndexMap<String, (Option<String>, [f64; 3])>,
+    /// a picture (as the material names it), a tint (linear) and how many times the picture goes
+    /// into one of the mesh's UV units (g_vTexCoordScale)
+    pub plain: IndexMap<String, (Option<String>, [f64; 3], f64)>,
     /// a terrain blend's layers: picture, tint, scale
     pub grounds: IndexMap<String, Vec<(String, [f64; 3], f64)>>,
+    /// a water's numbers, for the window's water to take in place of the map's own: LowPoly's
+    /// river is the bright blue of its surface colour in the game
+    pub waters: IndexMap<String, crate::loadout_material::NativeMaterial>,
 }
 
 impl PakLook {
@@ -29,7 +33,7 @@ impl PakLook {
         let all = self
             .plain
             .values()
-            .filter_map(|(t, _)| t.clone())
+            .filter_map(|(t, _, _)| t.clone())
             .chain(self.grounds.values().flatten().map(|l| l.0.clone()));
         for t in all {
             if !out.contains(&t) {
@@ -57,8 +61,13 @@ pub fn pak_look(pak: &Index) -> PakLook {
         let file = pak.read(&p).ok().flatten();
         let Some(m) = crate::loadout_material::read_loadout_material(file.as_deref()) else { continue };
         let shader = m.shader.to_lowercase();
-        if shader.contains("dota_fow") {
+        // a see-through material at no opacity draws nothing in the game either: LowPoly's puddles
+        let unseen = m.ints.get("F_TRANSLUCENT").is_some_and(|x| *x != 0.0)
+            && m.floats.get("g_flOpacityScale").is_some_and(|x| *x == 0.0);
+        if shader.contains("dota_fow") || unseen {
             out.hidden.push(name);
+        } else if shader.contains("water") {
+            out.waters.insert(name, m);
         } else if shader.contains("multiblend") {
             let layers = crate::map_ground::layers_of(&m);
             if !layers.is_empty() {
@@ -71,7 +80,9 @@ pub fn pak_look(pak: &Index) -> PakLook {
                 .get("g_vColorTint")
                 .filter(|v| v.len() >= 3)
                 .map_or([1.0; 3], |v| [linear(v[0]), linear(v[1]), linear(v[2])]);
-            out.plain.insert(name, (tex, tint));
+            let uv =
+                m.vectors.get("g_vTexCoordScale").and_then(|v| v.first().copied()).filter(|x| *x > 0.0).unwrap_or(1.0);
+            out.plain.insert(name, (tex, tint, uv));
         }
     }
     out

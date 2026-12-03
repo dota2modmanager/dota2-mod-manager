@@ -351,6 +351,9 @@ pub fn window_settings() -> &'static HashMap<&'static str, Check> {
         HashMap::from([
             ("discordPresence", bool_()),
             ("countDownloads", bool_()),
+            ("telemetry", bool_()),
+            ("telemetryNoticeSeen", bool_()),
+            ("crashAutoSend", bool_()),
             ("autoPack", bool_()),
             ("modPreview3d", bool_()),
             ("everyoneWearsMine", bool_()),
@@ -467,6 +470,12 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "misc:clearCache",
             "misc:cacheList",
             "diag:export",
+            "diag:sent",
+            "telemetry:preview",
+            "telemetry:newId",
+            "crash:unseen",
+            "crash:seen",
+            "crash:send",
             "uninstall:plan",
             "uninstall:cancel",
             "cosmetics:undressAll",
@@ -791,6 +800,15 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ("misc:runTool", vec![str_(260, 1)]),
             ("pumpkin:redeem", vec![str_(80, 0)]),
             ("diag:rendererError", vec![str_(4 * 1024 * 1024, 0)]),
+            (
+                "diag:send",
+                vec![shape(vec![
+                    ("note", str_(4000, 3)),
+                    ("shots", optional(list(str_(6 * 1024 * 1024, 0), 3))),
+                    ("discord", optional(bool_())),
+                ])],
+            ),
+            ("diag:forget", vec![str_(6, 6)]),
             (
                 "uninstall:run",
                 vec![optional(shape(vec![

@@ -320,6 +320,7 @@
 ["не больше {0} стилей","{0} styles at most"],
 ["название стиля не длиннее {0} символов","style names of {0} characters at most"],
 ["Каталогу нужна картинка-превью, а не видео: {0}","The catalog needs a preview picture, not a clip: {0}"],
+["Не удалось прочитать картинку-превью: {0}","Could not read the preview picture: {0}"],
 ["Это не VPK-файл","This is not a VPK file"],
 ["Картинка должна быть PNG, JPG, WebP, GIF или видео MP4/WebM","The picture has to be a PNG, JPG, WebP, GIF or an MP4/WebM video"],
 ["название","the name"],
