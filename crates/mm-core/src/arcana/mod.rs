@@ -11,6 +11,7 @@ pub mod arcana_bases;
 pub mod arcana_notes;
 pub mod arcana_service;
 pub mod emblem_ring;
+pub mod game_base;
 pub mod gem_colors;
 pub mod persona_base_effects;
 pub mod rank_look;

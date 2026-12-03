@@ -31,5 +31,11 @@
 {"id":"morphling_automaton_persona","hero":"morphling","item":"36193","parts":["36193"],"persona":true},
 {"id":"oracle_automaton_persona","hero":"oracle","item":"31357","parts":["31357"],"persona":true},
 {"id":"the_disciples_path","hero":"antimage","item":"13783","parts":["13783"],"persona":true},
-{"id":"the_toy_butcher","hero":"pudge","item":"13786","parts":["13786"],"persona":true}
+{"id":"the_toy_butcher","hero":"pudge","item":"13786","parts":["13786"],"persona":true},
+{"id":"exile_unveiled","hero":"phantom_assassin","item":"22723","parts":["22723"],"persona":true,"game":true},
+{"id":"lifestealer_automaton_persona","hero":"life_stealer","item":"31136","parts":["31136"],"persona":true,"game":true},
+{"id":"tidehunter_automaton_persona","hero":"tidehunter","item":"31356","parts":["31356"],"persona":true,"game":true},
+{"id":"pugna_automaton_persona","hero":"pugna","item":"33977","parts":["33977"],"persona":true,"game":true},
+{"id":"lich_automaton_persona","hero":"lich","item":"36192","parts":["36192"],"persona":true,"game":true},
+{"id":"sven_automaton_persona","hero":"sven","item":"36258","parts":["36258"],"persona":true,"game":true}
 ]

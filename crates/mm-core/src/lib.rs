@@ -29,6 +29,7 @@ pub(crate) use app::{
 pub use app::{cli, crash_log, host_env, i18n, main_window, media_plugins, portable_update, tray, updater, write_jail};
 pub use arcana::arcana_base_store;
 pub use arcana::build_arcana;
+pub use arcana::game_base;
 pub(crate) use arcana::{
     arcana_base_color, arcana_bases, arcana_notes, arcana_service, emblem_ring, gem_colors, persona_base_effects,
     rank_look, rank_look_service,
