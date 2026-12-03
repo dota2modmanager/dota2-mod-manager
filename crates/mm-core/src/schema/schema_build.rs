@@ -21,7 +21,7 @@ use crate::arcana_bases::{
 };
 use crate::courier_models::{look_patch, LookPick};
 use crate::i18n::t;
-use crate::item_builder::{effect_key, item_effect_patch, item_voices};
+use crate::item_builder::{effect_key, item_effect_patch, item_voices, worn_item_patch};
 use crate::item_builder_ability_fx::{fx_slot_of, merge_fx_patches, FxJoin};
 use crate::item_builder_assets::{game_asset_entries, ItemAssets, PortraitSwap, SpriteSwap, Summons};
 use crate::item_builder_fx_patch::ability_fx_patch;
@@ -205,6 +205,11 @@ fn persona_of(rec: &Value) -> Option<&Value> {
     rec.get("persona").filter(|p| crate::js::truthy(p))
 }
 
+/// A persona's slot with nothing picked, wearing the game's own item for it (persona_records).
+fn given_of(rec: &Value) -> bool {
+    persona_of(rec).and_then(|p| p.get("given")).is_some_and(crate::js::truthy)
+}
+
 /// The same-slot wearable a pick is written over instead of the hero's default (#679), if any.
 fn replaced_of(rec: &Value) -> Option<&str> {
     rec.get("targetItemId").and_then(Value::as_str).filter(|t| !t.is_empty())
@@ -252,6 +257,9 @@ fn pick_key(rec: &Value, ready: &[ReadyBase], refit: Option<&str>, scale: Option
     }
     if let Some(p) = persona_of(rec) {
         key += &format!("@{}", p.get("target").map(crate::js::string).unwrap_or_else(|| "undefined".into()));
+        if given_of(rec) {
+            key += "+given";
+        }
     }
     if let Some(t) = replaced_of(rec) {
         key += &format!("@replace:{t}");
@@ -440,7 +448,10 @@ impl TableBuild {
             }
         } else {
             let target = persona_of(rec).and_then(|p| p.get("target")).and_then(Value::as_str).or(replaced_of(rec));
-            let p = item_effect_patch(vanilla, &item_id, &ids, target, Some(&mut resolve), refit)?;
+            // the game's own item of a persona's slot is worn over its host, where a pick of it
+            // would empty the slot
+            let patch = if given_of(rec) { worn_item_patch } else { item_effect_patch };
+            let p = patch(vanilla, &item_id, &ids, target, Some(&mut resolve), refit)?;
             ItemPick {
                 id: p.id,
                 block: p.block,
