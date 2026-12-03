@@ -29,8 +29,22 @@ export interface CatalogApi {
   terrainAges: () => Promise<{ mapAt: number | null; ages: Record<string, number>; stale: Record<string, boolean>; error?: string }>;
   /** downloads per catalog mod, keyed "category/group/mod" or "category/group/mod/look"; {} when the counter cannot be reached */
   downloadCounts: () => Promise<Record<string, number>>;
+  /** the sounds inside a sound mod, its archive downloaded the first time: those it brings, or else
+   * the game's its events name (`game`), up to 400 (crates/mm-core/src/catalog/mod_sounds.rs) */
+  modSounds: (category: string, file: string) => Promise<{ sounds: ModSoundListed[] } | { error: string }>;
+  /** one of those sounds as the page plays it (formats/vsnd.rs); `{error: 'ADPCM'}` for a format no webview plays */
+  modSound: (category: string, file: string, path: string) => Promise<
+    | { mime: string; seconds: number; silent: boolean; bytes: Uint8Array }
+    | { error: string }
+  >;
   /** a d2mm://mod/ link clicked outside the app: the mod it names, or null when it names none */
   onModLink: (cb: (link: ModLink | null) => void) => void;
+}
+
+/** One sound of a sound mod's list: its compiled path, and whether it is read out of the game's pak01. */
+export interface ModSoundListed {
+  path: string;
+  game: boolean;
 }
 
 /** What a d2mm://mod/ link names (crates/mm-core/src/catalog/deep_links.rs parses it). */

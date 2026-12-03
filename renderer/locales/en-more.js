@@ -646,6 +646,16 @@ const EN = {
   "Продолжить": "Continue",
   "Рассказать подробнее": "Add details",
   "К отчёту о падении #{0}:": "About crash report #{0}:",
-  "Если приложение упадёт, при следующем запуске уйдёт короткий отчёт: текст ошибки, версия, система, моды из каталога и конец журнала без путей к твоей папке. Выключишь - будем спрашивать.": "If the app crashes, the next start sends a short report: the error, version, system, catalog mods and the end of the log without your home folder. Switch it off and we will ask instead."
+  "Если приложение упадёт, при следующем запуске уйдёт короткий отчёт: текст ошибки, версия, система, моды из каталога и конец журнала без путей к твоей папке. Выключишь - будем спрашивать.": "If the app crashes, the next start sends a short report: the error, version, system, catalog mods and the end of the log without your home folder. Switch it off and we will ask instead.",
+  "Послушать звуки мода": "Listen to the mod's sounds",
+  "Скачиваю мод, чтобы достать из него звуки…": "Downloading the mod to get its sounds out…",
+  "Не удалось достать звуки: {0}": "Could not get the sounds out: {0}",
+  "Ещё раз": "Try again",
+  "Звуки мода": "The mod's sounds",
+  "Звуки игры, которые включает мод": "The game's sounds the mod switches to",
+  "Своих звуков в моде нет, а звуков игры, на которые он ссылается, нет в папке игры.": "The mod brings no sounds of its own, and the game's sounds it points to are not in the game folder.",
+  "тишина: мод убирает этот звук": "silence: the mod takes this sound away",
+  "этот формат звука здесь не проигрывается": "this sound's format cannot be played here",
+  "Послушать": "Listen"
 };
 window.EN_MORE = EN;

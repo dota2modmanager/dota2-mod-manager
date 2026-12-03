@@ -43,14 +43,14 @@ else, and the window e2e fails on any refusal in the app's log.
 |---|---|---|
 | `app/` | 23 | The app itself: settings, language, its window and tray, updates, logs, support and Discord. |
 | `arcana/` | 12 | Arcanas, personas and their bases, gems and the rank look. |
-| `catalog/` | 17 | The mod catalog and everything fetched over the network: mirrors, the remote config, pictures, counters, links. |
-| `formats/` | 22 | File formats the game and the tools speak: KeyValues, VPK, compiled resources, textures, images, archives. |
+| `catalog/` | 18 | The mod catalog and everything fetched over the network: mirrors, the remote config, pictures, counters, links, a sound mod heard before it goes in. |
+| `formats/` | 23 | File formats the game and the tools speak: KeyValues, VPK, compiled resources, textures, sounds, images, archives. |
 | `game/` | 20 | Dota on this machine: finding it, its language folders, gameinfo and signatures, watching it run and patch. |
 | `install/` | 24 | Putting mods into the game and keeping the record of them: the installer, the library, imports and removal. |
 | `item_builder/` | 33 | The item builder: what a pick writes, its effects, styles, sets, sounds and the look on everybody. |
 | `looks/` | 43 | Looks beyond items: the menu, the map, the HUD, cursors, recolours, effect edits. |
 | `models/` | 34 | Models, particles and the 3D preview. |
-| `owner/` | 33 | The state the window talks to: one owner of settings, the library and the services, and its channels. |
+| `owner/` | 34 | The state the window talks to: one owner of settings, the library and the services, and its channels. |
 | `presets/` | 9 | Presets: links, .d2mm files, the plan, ready-made sets, the ones the community publishes. |
 | `schema/` | 15 | The item table (items_game): reading, merging, building and deploying it, and undoing a build. |
 | `tools/` | 9 | Valve's tools and the programs the app runs: the resource compiler, Wine, Workshop Tools, the creator. |
