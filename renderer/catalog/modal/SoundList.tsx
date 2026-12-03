@@ -23,13 +23,18 @@ export function SoundList({ category, file }: { category: string; file: string }
   // the last row clicked: a sound that arrives after another was clicked is not played over it
   const asked = useRef<string | null>(null);
   const key = `${category}|${file}`;
+  // the mod this list is of now: an answer for a mod the window has left (or a window that closed)
+  // is dropped, not shown under the next one
+  const current = useRef<string | null>(key);
 
   useEffect(() => {
+    current.current = key;
     setList({ kind: 'idle' });
     setRows({});
     setPlaying(null);
     const made = urls.current;
     return () => {
+      current.current = null;
       asked.current = null;
       audio.current?.pause();
       for (const u of made.values()) URL.revokeObjectURL(u);
@@ -40,11 +45,14 @@ export function SoundList({ category, file }: { category: string; file: string }
   const setRow = (path: string, row: Row) => setRows((r) => ({ ...r, [path]: row }));
 
   const load = async () => {
+    const of = key;
     setList({ kind: 'wait' });
     try {
       const r = await window.api.catalog.modSounds(category, file);
+      if (current.current !== of) return;
       setList('error' in r ? { kind: 'failed', text: r.error } : { kind: 'shown', sounds: r.sounds });
     } catch (err) {
+      if (current.current !== of) return;
       setList({ kind: 'failed', text: String((err as Error)?.message || err) });
     }
   };
@@ -61,9 +69,11 @@ export function SoundList({ category, file }: { category: string; file: string }
     asked.current = path;
     let url = urls.current.get(path);
     if (!url) {
+      const of = key;
       setRow(path, { state: 'loading' });
       try {
         const r = await window.api.catalog.modSound(category, file, path);
+        if (current.current !== of) return;
         if ('error' in r) {
           setRow(path, { state: 'failed', text: r.error === 'ADPCM' ? L`этот формат звука здесь не проигрывается` : r.error });
           return;
@@ -73,7 +83,7 @@ export function SoundList({ category, file }: { category: string; file: string }
         urls.current.set(path, url);
         setRow(path, { state: 'ready', seconds: r.seconds });
       } catch (err) {
-        setRow(path, { state: 'failed', text: String((err as Error)?.message || err) });
+        if (current.current === of) setRow(path, { state: 'failed', text: String((err as Error)?.message || err) });
         return;
       }
     }

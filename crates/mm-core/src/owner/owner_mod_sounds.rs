@@ -12,10 +12,38 @@ use crate::mod_sounds::{Opened, CATEGORIES};
 use crate::owner::{arg, Owner, R};
 use crate::owner_preview3d::pack;
 
+/// The longest track of the catalog's music packs is under 20 MB.
+const MOST_BYTES: usize = 64 << 20;
+
 pub const CHANNELS: &[&str] = &["catalog:modSounds", "catalog:modSound"];
 
 /// The mod open now, by its key; the list and its sounds are asked for one after the other.
+/// Held only to look and to swap, never across a download, so the open mod's sounds keep
+/// playing while another mod's archive comes.
 static OPEN: Mutex<Option<(String, Arc<Opened>)>> = Mutex::new(None);
+
+/// One unpacking into `mod-sounds` at a time: two would write the same folder.
+static UNPACKING: Mutex<()> = Mutex::new(());
+
+const FOLDER: &str = "mod-sounds";
+
+fn held(key: &str) -> Option<Arc<Opened>> {
+    let open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+    open.as_ref().filter(|(k, _)| k == key).map(|(_, o)| o.clone())
+}
+
+/// Bytes the last mod heard keeps in the app's data; counted with the download cache.
+pub fn folder_size(user_data: &std::path::Path) -> u64 {
+    crate::installer_downloads::folder_size(&user_data.join(FOLDER))
+}
+
+/// Close the mod and take its VPKs away, as clearing the download cache does.
+pub fn forget(user_data: &std::path::Path) {
+    let _unpacking = UNPACKING.lock().unwrap_or_else(|e| e.into_inner());
+    // its indexes hold the VPKs open, and Windows will not delete an open file
+    *OPEN.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    let _ = std::fs::remove_dir_all(user_data.join(FOLDER));
+}
 
 pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
     CHANNELS.contains(&channel).then(|| Ok(answer(o, channel, args)))
@@ -26,9 +54,13 @@ fn opened(o: &Owner, category: &str, file: &str) -> Result<Arc<Opened>, String> 
         return Err(format!("no sounds for {category}"));
     }
     let key = format!("{category}/{file}");
-    let mut held = OPEN.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((_, open)) = held.as_ref().filter(|(k, _)| *k == key) {
-        return Ok(open.clone());
+    if let Some(open) = held(&key) {
+        return Ok(open);
+    }
+    let _unpacking = UNPACKING.lock().unwrap_or_else(|e| e.into_inner());
+    // another call may have opened it while this one waited
+    if let Some(open) = held(&key) {
+        return Ok(open);
     }
     let got = crate::owner_mods::download(o, category, file, file);
     // the download's bar is the install's, which only an install closes (owner_mod_look.rs)
@@ -37,12 +69,15 @@ fn opened(o: &Owner, category: &str, file: &str) -> Result<Arc<Opened>, String> 
         Err(e) => o.progress(json!({ "type": "error", "label": file, "message": e })),
     }
     let zip = got?;
-    let root: PathBuf = o.core().user_data.join("mod-sounds");
+    let root: PathBuf = o.core().user_data.join(FOLDER);
+    // the folder is about to be replaced: a mod left open over it would read nothing, and a
+    // failed unpacking must not leave the window hearing a half-written folder as the old mod
+    *OPEN.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let open = Arc::new(
         crate::mod_sounds::open(&zip, &root, &key)
             .map_err(|e| crate::i18n::t("Не удалось открыть архив мода: {0}", &[json!(e)]))?,
     );
-    *held = Some((key, open.clone()));
+    *OPEN.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, open.clone()));
     Ok(open)
 }
 
@@ -78,12 +113,22 @@ fn sound(o: &Owner, args: &[Value]) -> Value {
         return json!({ "error": "not a sound" });
     }
     let bytes = match opened(o, &category, &file) {
-        Ok(open) => open.read(&path).or_else(|| pak01(o).and_then(|i| i.read(&path).ok().flatten())),
+        // the game's own copy only stands in for a mod that brings no sounds and names the game's:
+        // for a mod that brings its own, the game's file at that path is the sound it replaces
+        Ok(open) => match open.read(&path) {
+            Some(b) => Some(b),
+            None if open.sounds().is_empty() => pak01(o).and_then(|i| i.read(&path).ok().flatten()),
+            None => None,
+        },
         Err(e) => return json!({ "error": e }),
     };
     let Some(bytes) = bytes else {
         return json!({ "error": crate::i18n::t("Звука нет ни в моде, ни в папке игры", &[]) });
     };
+    // a whole album in one file would be several copies of itself on its way to the page
+    if bytes.len() > MOST_BYTES {
+        return json!({ "error": crate::i18n::t("Звук слишком большой, чтобы его послушать здесь", &[]) });
+    }
     match crate::vsnd::playable(&bytes) {
         Ok(p) => pack(
             o,
