@@ -18,7 +18,7 @@ import type { CreatorModel, CreatorTab, PublishedMod } from '../creator/CreatorM
 import type { CreatorDraft } from '../api/creator.ts';
 import type { CategoryData, Mod } from '../catalog/types.ts';
 import { ensureHero, HERO_CATEGORIES, nameFor, swapHero } from '../creator/naming.ts';
-import { startingAuthor, updateDraftOf, type PublishedFilter } from '../creator/published.ts';
+import { draftAuthor, startingAuthor, updateDraftOf, type PublishedFilter } from '../creator/published.ts';
 import { authorMods } from '../catalog/author-mods.ts';
 import { previewUrl } from '../ui/media.ts';
 import { heroOf } from './hero-grid.ts';
@@ -278,9 +278,10 @@ async function acceptTerms(): Promise<void> {
 }
 
 async function create(): Promise<void> {
-  // the author is who signed in, until they pick a listed one or write another name
-  const name = state.settings?.account?.username || '';
-  const r = await window.api.creator.save(null, name ? { author: name, authorMode: 'new' } : { authorMode: 'skip' });
+  // the author named in the window's head, or who signed in; credited as the catalog's own author
+  // when it knows the name, as a new one when it does not
+  const listed = catalogLoaded() ? options([]).authors : [];
+  const r = await window.api.creator.save(null, draftAuthor(m.author || state.settings?.account?.username || '', listed));
   if (r.error) { toast(r.error, 'error'); return; }
   put(r.draft);
   m = { ...m, open: r.draft.id };

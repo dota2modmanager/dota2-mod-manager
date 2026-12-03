@@ -99,9 +99,10 @@ export function MyMods({ m, actions }: { m: CreatorModel; actions: CreatorAction
       ) : (
         <div className="creator-history-empty big">
           <span className="ms">inventory_2</span>
-          <b>{L`В каталоге нет модов автора «${m.author}»`}</b>
+          <b>{L`Модов в каталоге пока нет`}</b>
           <span>{L`Новый мод собирается на вкладке «Черновики»: после модерации он появится здесь.`}</span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => actions.tab('drafts')}><span className="ms">edit_note</span>{L`К черновикам`}</button>
+          <button type="button" className="btn btn-primary btn-sm" id="creatorPubNew" disabled={m.busy}
+            onClick={() => { actions.tab('drafts'); actions.create(); }}><span className="ms">add</span>{L`Новый мод`}</button>
         </div>
       )}
     </>

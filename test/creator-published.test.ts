@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { categoryCounts, filterPublished, knownAuthor, publishedStats, recentSubmission, sameMod, startingAuthor, updateDraftOf } from '../renderer/creator/published.ts';
+import { AUTHOR_MAX, authorAsTyped, categoryCounts, draftAuthor, filterPublished, knownAuthor, publishedStats, recentSubmission, sameMod, startingAuthor, updateDraftOf } from '../renderer/creator/published.ts';
 import type { CreatorDraft } from '../renderer/api/creator.ts';
 
 const NOW = Date.parse('2026-12-04T12:00:00Z');
@@ -15,17 +15,35 @@ test('a mod name matches the history however the worker spaced a hero name', () 
   assert.ok(!sameMod(undefined, 'x'));
 });
 
-test('the author is the catalog\'s own spelling, the saved one first, then the account', () => {
+test('the author is the name kept before, else the Discord name, in the catalog\'s spelling when it has one', () => {
   const authors = ['Alice', 'bob'];
   assert.equal(knownAuthor('BOB', authors), 'bob');
   assert.equal(knownAuthor('nobody', authors), '');
   assert.equal(knownAuthor('', authors), '');
   assert.equal(startingAuthor('alice', 'bob', authors), 'Alice');
-  // a saved name the catalog stopped listing gives way to the account
-  assert.equal(startingAuthor('gone', 'Bob', authors), 'bob');
-  assert.equal(startingAuthor(null, 'stranger', authors), '');
-  // with no catalog loaded nothing can be checked, so the saved pick stands
-  assert.equal(startingAuthor('gone', 'bob', []), 'gone');
+  // a name the catalog does not list is still the author's own: a new author
+  assert.equal(startingAuthor('Newcomer', 'Bob', authors), 'Newcomer');
+  assert.equal(startingAuthor(null, 'stranger', authors), 'stranger');
+  assert.equal(startingAuthor('', 'Bob', authors), 'bob');
+  assert.equal(startingAuthor('  ', null, authors), '');
+  assert.equal(startingAuthor(null, undefined, []), '');
+});
+
+test('a typed author is kept as typed, trimmed and cut to 80, or in the catalog\'s spelling', () => {
+  const authors = ['Alice', 'bob'];
+  assert.equal(authorAsTyped('  ALICE ', authors), 'Alice');
+  assert.equal(authorAsTyped('  Brand New  ', authors), 'Brand New');
+  assert.equal(authorAsTyped('', authors), '');
+  assert.equal(authorAsTyped(null, authors), '');
+  assert.equal(authorAsTyped('x'.repeat(100), authors), 'x'.repeat(AUTHOR_MAX));
+  assert.equal(authorAsTyped('Brand New', []), 'Brand New');
+});
+
+test('a new draft credits the catalog\'s author, a new one, or nobody', () => {
+  const authors = ['Alice', 'bob'];
+  assert.deepEqual(draftAuthor('alice', authors), { author: 'Alice', authorMode: 'existing' });
+  assert.deepEqual(draftAuthor(' Newcomer ', authors), { author: 'Newcomer', authorMode: 'new' });
+  assert.deepEqual(draftAuthor('', authors), { authorMode: 'skip' });
 });
 
 test('the draft that updates a mod is found by its category and name', () => {

@@ -720,9 +720,7 @@ const EN = {
   "обновлений на модерации": "updates on moderation",
   "Каталог ещё не загружен: открой «Каталог», и здесь появятся твои моды": "The catalog is not loaded yet: open the Catalog and your mods will appear here",
   "Выбери своё имя автора, чтобы увидеть свои моды": "Pick your author name to see your mods",
-  "В каталоге нет модов автора «{0}»": "The catalog has no mods by {0}",
   "Новый мод собирается на вкладке «Черновики»: после модерации он появится здесь.": "A new mod is put together on the Drafts tab: once it passes moderation, it appears here.",
-  "К черновикам": "To drafts",
   "В этой сборке нет ключа загрузки в каталог": "This build has no catalog upload key",
   "Сначала прими условия загрузки": "Accept the upload terms first",
   "Сначала прикрепи то, чего не хватает": "Attach what is missing first",
@@ -742,9 +740,12 @@ const EN = {
   "Автор в каталоге:": "Author in the catalog:",
   "Имя автора совпадает с аккаунтом Discord": "The author name matches the Discord account",
   "связан": "linked",
-  "выбран на этом компьютере": "picked on this computer",
-  "выбери, чтобы увидеть свои моды": "pick one to see your mods",
   "Не выполнен вход": "Not signed in",
-  "из них обновлений": "of them updates"
+  "из них обновлений": "of them updates",
+  "изменить": "change",
+  "Такого автора в каталоге ещё нет: он появится с первым принятым модом": "The catalog has no such author yet: it appears with the first accepted mod",
+  "новый автор": "new author",
+  "впиши имя автора": "type the author name",
+  "Модов в каталоге пока нет": "No mods in the catalog yet"
 };
 window.EN_MORE = EN;
