@@ -21,11 +21,14 @@ interface Layer { texture: number; tint: [number, number, number]; scale: number
 /** A blended ground's uniforms, by layer, and what they held as the map has them. */
 interface Painted {
   pictures: { value: THREE.Texture }[]; tints: { value: THREE.Vector3 }[]; tintsB: { value: THREE.Vector3 }[]; scales: { value: number }[];
+  /** 1 while a plain shader's picture stands in: the painted colour left out */
+  plain: { value: number };
   own: { picture: THREE.Texture; tint: THREE.Vector3; tintB: THREE.Vector3; scale: number }[]; base: number;
 }
 
-/** Every blended ground by its material's path, for another map's ground to go in. */
-const painted = new Map<string, Painted>();
+/** Every blended ground with its material's path, for another map's ground to go in: by the material, as
+ * a map can have two of one path (the Radiant base's ground has two mod_radiant_000), and each takes it */
+const painted = new Map<THREE.Material, { name: string; p: Painted }>();
 
 /** How much of its colour the ground keeps, shared by every ground: 1 in the game's own light. */
 export const groundLight = { value: 1 };
@@ -80,11 +83,12 @@ export async function paintGround(mat: THREE.MeshStandardMaterial, parser: GLTFP
     tints: layers.map((l) => ({ value: new THREE.Vector3(...l.tint) })),
     tintsB: layers.map((_, k) => ({ value: tintB(k) })),
     scales: layers.map((l) => ({ value: base / (l.scale || 1) })),
+    plain: { value: 0 },
     own: layers.map((l, k) => ({ picture: pictures[k] as THREE.Texture, tint: new THREE.Vector3(...l.tint), tintB: tintB(k), scale: base / (l.scale || 1) })),
     base,
   };
   const name = String(data.vmat?.Name || '').toLowerCase();
-  if (name) painted.set(name, p);
+  if (name) painted.set(mat, { name, p });
   mat.color.setRGB(1, 1, 1);
   // each layer's pictures turned by its own angle, about the middle of the picture
   const turn = layers.map((_, k) => THREE.MathUtils.degToRad(data.vmat?.FloatParams?.[`g_flTexCoordRotate${k}`] ?? 0));
@@ -98,6 +102,7 @@ export async function paintGround(mat: THREE.MeshStandardMaterial, parser: GLTFP
     `vec3 ground = rest * c0.rgb * mix(uTintB0, uTint0, ${channel(0)})${layers.slice(1).map((_, i) => ` + g${i + 1}`).join('')};`,
     // the painted colour is sRGB, as the game's vertex shader reads it
     'vec3 paint = mix(vPaint.rgb / 12.92, pow((vPaint.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, vPaint.rgb));',
+    'paint = mix(paint, vec3(1.0), uOnePicture);',
   ].join('\n');
   mat.onBeforeCompile = (sh) => {
     layers.forEach((_, k) => {
@@ -108,12 +113,13 @@ export async function paintGround(mat: THREE.MeshStandardMaterial, parser: GLTFP
     });
     sh.uniforms.uGround = groundLight;
     sh.uniforms.uMask = { value: mask };
+    sh.uniforms.uOnePicture = p.plain;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 _texcoord_1;\nattribute vec4 _texcoord_2;\nattribute vec4 _texcoord_3;\nvarying vec4 vBlend;\nvarying vec3 vSoft;\nvarying vec4 vPaint;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlend = _texcoord_1;\nvSoft = max(_texcoord_2.xyz * 0.5, vec3(0.0001));\nvPaint = _texcoord_3;');
     const decl = layers.map((_, k) => `uniform sampler2D uLayer${k}; uniform vec3 uTint${k}, uTintB${k}; uniform float uScale${k};`).join('\n');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${decl}\nuniform sampler2D uMask;\nuniform float uGround;\nvarying vec4 vBlend;\nvarying vec3 vSoft;\nvarying vec4 vPaint;\n${EDGE}`)
+      .replace('#include <common>', `#include <common>\n${decl}\nuniform sampler2D uMask;\nuniform float uGround, uOnePicture;\nvarying vec4 vBlend;\nvarying vec3 vSoft;\nvarying vec4 vPaint;\n${EDGE}`)
       .replace('#include <map_fragment>', `${blend}\ndiffuseColor.rgb *= ground * paint * uGround;`);
     litShader(sh);
   };
@@ -145,8 +151,9 @@ export async function pictureOf(png: Uint8Array): Promise<THREE.Texture | null> 
  * it has: the shader was built for this ground's number of layers.
  */
 export async function setGround(materials: Record<string, GroundLayer[]> | null, changed: () => void): Promise<void> {
-  for (const [name, p] of painted) {
+  for (const { name, p } of painted.values()) {
     const other = materials?.[name];
+    p.plain.value = other?.[0]?.plain ? 1 : 0;
     for (let k = 0; k < p.pictures.length; k++) {
       const l = other?.[Math.min(k, other.length - 1)];
       const picture = l ? await pictureOf(l.png) : null;

@@ -7,7 +7,8 @@ export type DecorGroup = 'critters' | 'grass' | 'stains' | 'rocks' | 'waterfalls
   | 'towerFx' | 'courierFx' | 'eventFx' | 'weather' | 'treesSimple' | 'trees' | 'dusk' | 'dark';
 
 /** A layer of a terrain blend: its picture as PNG bytes, its tint (linear) and its UV scale. */
-export interface GroundLayer { png: Uint8Array; tint: [number, number, number]; scale: number }
+/** plain: a terrain's one picture on a plain shader, which the game draws without the blend's painted colour */
+export interface GroundLayer { png: Uint8Array; tint: [number, number, number]; scale: number; plain?: boolean }
 
 /** What the window's 3D scene stands for a group, as source paths: the map's models it takes away (for the trees the heavy ones, and `after`, the one they become) and a few of its effects. */
 export interface DecorSample { models: string[]; particles: string[]; after?: string; materials?: string[]; swaps?: [string, string][] }
@@ -17,8 +18,11 @@ export interface DecorSample { models: string[]; particles: string[]; after?: st
 export interface TerrainPaint {
   kind: 'pak';
   hidden: string[];
-  plain: Record<string, { png: Uint8Array | null; tint: [number, number, number] }>;
+  /** uv: how many times the picture goes into one of the mesh's UV units (g_vTexCoordScale) */
+  plain: Record<string, { png: Uint8Array | null; tint: [number, number, number]; uv?: number }>;
   grounds: Record<string, GroundLayer[]>;
+  /** a water's numbers, by the names the map's own material carries them (map-water.ts waterLook) */
+  waters?: Record<string, { FloatParams?: Record<string, number>; IntParams?: Record<string, number>; VectorParams?: Record<string, number[]> }>;
 }
 
 /** A lighting zone of the default map as the window's light reads it (crates/mm-core/src/looks/map_build.rs weather_lights):
@@ -89,8 +93,9 @@ export interface DecorApi {
   map: (map?: string) => Promise<Uint8Array | null>;
   /** a catalog Trees mod's tree models (downloaded as an install would), or why not */
   modTrees: (file: string) => Promise<{ models?: string[]; error?: string } | null>;
-  /** a catalog terrain for the 3D map: a whole map, or a pak whose materials go on the default map */
-  paint: (file: string) => Promise<TerrainPaint | { kind: 'map' } | { error: string } | null>;
+  /** a catalog terrain for the 3D map: a whole map with its zones' light (each weather's, as
+   * weatherLight; null when unread), or a pak whose materials go on the default map */
+  paint: (file: string) => Promise<TerrainPaint | { kind: 'map'; light?: Record<string, ZoneLight> | null } | { error: string } | null>;
   /** one of them as a GLB */
   modModel: (file: string, model: string) => Promise<Uint8Array | null>;
   /** another map's ground for the 3D view: for each of this map's grounds (its material, no _c) that map's layers */

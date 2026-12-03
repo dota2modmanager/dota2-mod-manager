@@ -288,7 +288,8 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             Some(b) => b64(&b),
             None => Value::Null,
         },
-        // a catalog terrain for the map's 3D view: a whole map ({kind: "map"}, decor:scene draws it), or
+        // a catalog terrain for the map's 3D view: a whole map ({kind: "map", light}, decor:scene draws
+        // it, lit by its own zones), or
         // a pak of materials put on the default map in place: what it hides, each other material's
         // picture and tint, the ground's layers (map_paint.rs). Its pictures come out side by side.
         "decor:paint" => {
@@ -308,7 +309,8 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             }
             let pak = crate::map_base::catalog_pak(&ud, &file);
             if !pak.is_file() {
-                return json!({ "kind": "map" });
+                let light = crate::owner_studios::map_lights(&crate::map_base::catalog_map(&ud, &file));
+                return json!({ "kind": "map", "light": light });
             }
             crate::map_base::point_at_game(&game, &ud, &file);
             let Ok(ix) = crate::vpk::Index::open(&pak) else { return Value::Null };
@@ -320,7 +322,9 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             let plain: Map<String, Value> = look
                 .plain
                 .iter()
-                .map(|(n, (t, tint))| (n.clone(), json!({ "png": t.as_deref().and_then(png), "tint": tint })))
+                .map(|(n, (t, tint, uv))| {
+                    (n.clone(), json!({ "png": t.as_deref().and_then(png), "tint": tint, "uv": uv }))
+                })
                 .collect();
             let grounds: Map<String, Value> = look
                 .grounds
@@ -333,7 +337,18 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
                     (list.len() == layers.len()).then(|| (n.clone(), Value::Array(list)))
                 })
                 .collect();
-            pack(o, json!({ "kind": "pak", "hidden": look.hidden, "plain": plain, "grounds": grounds }))
+            // under the names the map's own materials carry their numbers (map-water.ts waterOf)
+            let waters: Map<String, Value> = look
+                .waters
+                .iter()
+                .map(|(n, m)| {
+                    (n.clone(), json!({ "FloatParams": m.floats, "VectorParams": m.vectors, "IntParams": m.ints }))
+                })
+                .collect();
+            pack(
+                o,
+                json!({ "kind": "pak", "hidden": look.hidden, "plain": plain, "grounds": grounds, "waters": waters }),
+            )
         }
         // a catalog Trees mod for the map's 3D view: its archive downloaded as an install would,
         // its models unpacked (map_mod_trees.rs), and the tree models it brings
