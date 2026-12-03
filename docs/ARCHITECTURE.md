@@ -574,10 +574,14 @@ load order, packs, the schema patch and language folders are tested there rather
 anybody's actual installation. See [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 Every launch against it is held to it. `npm run start:sandbox`, the e2e and the simulator start
-the app with `--write-jail=sandbox`, and `crates/mm-core/src/app/write_jail.rs` then refuses every Node call that
-would change the disk anywhere else (a write, either end of a rename, a delete, a folder, a file
-opened for writing), judged by the real path, so `..` or a junction inside the sandbox pointing
-out of it does not get past. Steam's detection is held to the same folders, so the app never sees
+the app with `--write-jail=sandbox`. `crates/mm-core/src/app/write_jail.rs` judges a path by its real
+path, so `..` or a junction inside the sandbox pointing out of it does not get past. The Electron
+shell held every Node call to it. The Rust core asks `write_jail::guard` before each write into
+the game: the patcher's files, the item table, and the file transaction that installs, renames
+and removes mods. Before that, only the game path and the user data folder were checked. On
+2026-12-04 a jailed run with the real game's `dota` and `bin` junctioned in (the way
+`tools/site/site-shots.mjs` builds its folder) wrote the search-path patch into the real game.
+`crates/mm-core/tests/write_jail_links.rs` replays that run. Steam's detection is held to the same folders, so the app never sees
 the real game in the first place. On 2026-10-03 a sandbox whose saved path had gone stale wrote
 into the real game; `crates/mm-core/src/app/write_jail.rs` replays that with the folder check broken on purpose
 and checks that the real game stays byte for byte as it was, and the e2e fails unless every launch

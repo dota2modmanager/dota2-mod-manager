@@ -143,6 +143,7 @@ fn backup_once(
 /// Write through a temp file and a rename (a half-written gameinfo means the game will not
 /// start); Windows refuses to rename over a file Steam holds open, so then in place.
 pub fn write_atomic(file: &Path, buf: &[u8]) -> Result<(), String> {
+    crate::write_jail::guard(file)?;
     let tmp = crate::installer::with_suffix(file, ".mmtmp");
     fs::write(&tmp, buf).map_err(io)?;
     match fs::rename(&tmp, file) {
@@ -200,6 +201,7 @@ pub fn apply(game: &Path, folder: &str, backup_dir: &Path) -> Result<PatchState,
         let text = format!("{}\r\n{line}\r\n", sig_orig.trim_end_matches(crate::js::is_space));
         write_atomic(&p.signatures, &to_latin1(&text))?;
     }
+    crate::write_jail::guard(&game.join(folder))?;
     fs::create_dir_all(game.join(folder)).map_err(io)?;
     state(game, Some(folder))
 }
@@ -228,6 +230,7 @@ pub fn revert(game: &Path, folder: Option<&str>, backup_dir: &Path) -> Result<Pa
     if let Some(f) = folder.filter(|f| !f.is_empty()) {
         let dir = game.join(f);
         if dir.exists() && fs::read_dir(&dir).is_ok_and(|mut d| d.next().is_none()) {
+            crate::write_jail::guard(&dir)?;
             fs::remove_dir(&dir).map_err(io)?;
         }
     }
