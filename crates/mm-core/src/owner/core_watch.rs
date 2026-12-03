@@ -121,7 +121,12 @@ mod tests {
     fn a_holder_kept_too_long_is_told_once_and_a_let_go_one_never() {
         let held = Held::default();
         let _turn = answering("library:list");
-        held.set(Some(Holder { channel: "library:list".into(), thread: "w".into(), since: Instant::now() - TOO_LONG, told: false }));
+        held.set(Some(Holder {
+            channel: "library:list".into(),
+            thread: "w".into(),
+            since: Instant::now() - TOO_LONG,
+            told: false,
+        }));
         let h = held.overdue(TOO_LONG).expect("overdue");
         assert!(line(&h).contains("by library:list on thread w"), "{}", line(&h));
         assert!(held.overdue(TOO_LONG).is_none(), "told twice");
