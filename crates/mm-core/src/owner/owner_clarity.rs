@@ -134,7 +134,10 @@ fn apply(o: &Owner) -> Value {
                     Some(d) => d.before,
                     None => now.map(|(_, g, on)| (g, on)),
                 };
-                note.decor = Some(DecorChange { before, after: groups });
+                // the groups as the record keeps them: map_decor.rs expands the old names and drops
+                // the dark look, and going back compares with the record, not with what was asked
+                let after = crate::clarity::decor_record(o.core().library.list()).map_or(groups, |(_, g, _)| g);
+                note.decor = Some(DecorChange { before, after });
             }
             Err(e) => errors.push(format!("{}: {e}", t("Оптимизация", &[]))),
         }
@@ -163,7 +166,20 @@ fn revert(o: &Owner) -> Value {
     let Some(mut note) = Note::read(&ud) else {
         return json!({ "error": t("Профиль не применён: возвращать нечего", &[]) });
     };
-    let (steps, left) = crate::clarity::going_back(&note, o.core().library.list());
+    let (steps, mut left) = crate::clarity::going_back(&note, o.core().library.list());
+    // a later install may have folded a mod the profile put on into the shared pack: it is still
+    // in the game, the note's id is gone, and only My mods can take it out of the pack now
+    let lost = {
+        let c = o.core();
+        let lib = c.library.list();
+        let gone = note.installed.iter().any(|i| !lib.iter().any(|r| r.get("id").and_then(Value::as_str) == Some(i)));
+        gone && MODS
+            .iter()
+            .any(|(cat, name)| crate::owner_packs::packed(&c.library, &json!(cat), &json!(name), None).is_some())
+    };
+    if lost {
+        left.push("pack".into());
+    }
     let mut errors = Vec::<String>::new();
     for step in steps {
         let r = match &step {

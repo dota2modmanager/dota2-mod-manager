@@ -50,7 +50,7 @@ export function ClarityCard({ v, index, actions }: { v: NonNullable<PresetsModel
         {v.applied && <span className="preset-on"><span className="ms">check_circle</span>{L`Включён`}</span>}
         <span className="text-meta">{v.count}</span>
         {v.applied && !v.complete && revert}
-        {v.complete && v.applied ? revert : apply}
+        {v.complete ? (v.applied ? revert : <span className="text-meta" id="clarityDone">{L`Всё уже включено`}</span>) : apply}
       </div>
       <div className="preset-about">{L`Убирает с карты то, что тяжело рисовать и что мешает видеть бой, и ставит лёгкие моды из каталога. Добавляется к тому, что уже включено, ничего не выключает, а «Вернуть как было» убирает только то, что добавил профиль.`}</div>
       <div className="preset-strip">

@@ -683,6 +683,8 @@ const EN = {
   "Dota {0} ({1}) поменяла файлы интерфейса, которые подменяет этот мод: {2}. Мод загружен раньше ({3}). Многие такие моды работают и дальше; если меню выглядит не так или Dota не запускается с ним, причина может быть в этом, и автору стоит об этом знать.": "Dota {0} ({1}) changed interface files this mod replaces: {2}. The mod was uploaded earlier ({3}). Many such mods keep working; if the menu looks wrong or Dota does not start with it, this may be why, and the author would want to know.",
   "Сообщить автору": "Tell the author",
   "Скопировать текст для автора и открыть Discord каталога": "Copy a note for the author and open the catalog's Discord",
-  "Текст для автора скопирован: вставь его в Discord каталога": "Note for the author copied: paste it in the catalog's Discord"
+  "Текст для автора скопирован: вставь его в Discord каталога": "Note for the author copied: paste it in the catalog's Discord",
+  "Часть модов профиля уже в общем паке: убери их в «Моих модах»": "Some of the profile's mods are in the shared pack now: remove them in My mods",
+  "Всё уже включено": "All of it is on already"
 };
 window.EN_MORE = EN;

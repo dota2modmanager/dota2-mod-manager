@@ -246,8 +246,12 @@ pub fn going_back(note: &Note, lib: &[Value]) -> (Vec<Back>, Vec<String>) {
     if let Some(d) = &note.decor {
         match decor_record(lib) {
             Some((rid, now, _)) if same_groups(&now, &d.after) => match &d.before {
-                Some((groups, enabled)) => steps.push(Back::Decor { groups: groups.clone(), enabled: *enabled }),
-                None => steps.push(Back::DecorRemove(rid)),
+                // a record of only the dark look (from before it moved to the map) has nothing
+                // Optimization can be put back to: decor:install refuses it, so the profile's goes
+                Some((groups, enabled)) if groups.iter().any(|g| !crate::map_make::LOOKS.contains(&g.as_str())) => {
+                    steps.push(Back::Decor { groups: groups.clone(), enabled: *enabled })
+                }
+                _ => steps.push(Back::DecorRemove(rid)),
             },
             // set by hand since, or removed: the player's now
             Some(_) => left.push("decor".into()),
@@ -367,5 +371,17 @@ mod tests {
         assert_eq!(left, vec!["decor".to_string()]);
         let (steps, left) = going_back(&note, &[]);
         assert!(steps.is_empty() && left.is_empty(), "removed by the player: nothing to do");
+    }
+
+    #[test]
+    fn optimization_of_only_the_dark_look_is_removed_rather_than_put_back() {
+        // decor:install refuses a record of looks alone, so putting it back would fail every time
+        let note = Note {
+            decor: Some(DecorChange { before: Some((s(&["dark"]), true)), after: s(&GROUPS) }),
+            ..Note::default()
+        };
+        let (steps, left) = going_back(&note, &[decor("d", &GROUPS, true)]);
+        assert_eq!(steps, vec![Back::DecorRemove("d".into())]);
+        assert!(left.is_empty());
     }
 }
