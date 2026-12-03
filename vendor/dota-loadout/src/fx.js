@@ -314,6 +314,8 @@ const INIT = {
       p.vel.add(v);
     };
   },
+  // A model's sequence by name (Invoker Kid's loadout orbs start on game_spawn_orbs_loadout).
+  C_INIT_RandomNamedModelSequence(d) { const names = d.m_names || []; return (p) => { if (names.length) { p.seqName = names[Math.floor(rnd() * names.length) % names.length]; p.seqStart = 0; } }; },
   C_INIT_RandomSequence(d) { const a = d.m_nSequenceMin ?? 0, b = d.m_nSequenceMax ?? 0; return (p) => { p.seq = b > a ? Math.min(a + Math.floor(rnd() * (b - a + 1)), b) : a; }; },
   C_INIT_RandomYawFlip(d) { const pc = d.m_flPercent ?? 0.5; return (p) => { if (rnd() < pc) p.rot.x += Math.PI; }; },
   C_INIT_RingWave(d) {
@@ -1018,6 +1020,18 @@ const OP = {
   },
   // The system's own control points on its particles (each child takes them as its own): Bane's
   // Slumbering Terror puts its orbs' CP 3 on each arm's streak.
+  // Once a particle is this old, its named sequence turns into another (the orbs' spawn into their idle).
+  C_OP_RemapNamedModelSequenceOnceTimed(d) {
+    const ins = d.m_inNames || [], outs = d.m_outNames || [], at = d.m_flRemapTime ?? 0;
+    return (ps) => { for (const p of ps) { if (p.seqRemapped || p.age < at) continue; const k = ins.indexOf(p.seqName); if (k >= 0 && outs[k]) { p.seqName = outs[k]; p.seqStart = at; } p.seqRemapped = true; } };
+  },
+  // The system's control points on the models its particles draw: on an attachment of each (the
+  // orbs of Invoker Kid's loadout follow attach_orb1 of the model that throws them).
+  C_OP_SetControlPointsToModelParticles(d) {
+    const first = d.m_nFirstControlPoint ?? 0, count = d.m_nNumControlPoints ?? 1, src = d.m_nFirstSourcePoint ?? 0, name = d.m_bAttachment !== false ? d.m_AttachmentName : null;
+    return (ps, dt, s) => { for (let i = 0; i < count; i++) { const p = ps[src + i]; if (!p) continue; const m = name && s.sim.modelAttachment?.(p, name);
+      if (!m) { s.setCP(first + i, p.pos); continue; } const pos = new THREE.Vector3(), q = new THREE.Quaternion(); m.decompose(pos, q, new THREE.Vector3()); s.setCP(first + i, pos); s.setCPRotation(first + i, q); } };
+  },
   C_OP_SetControlPointsToParticle(d) {
     const first = d.m_nFirstControlPoint ?? 1, count = d.m_nNumControlPoints ?? 1, src = d.m_nFirstSourcePoint ?? 0, orient = d.m_bSetOrientation;
     return (ps, dt, s) => { for (let i = 0; i < count; i++) { const p = ps[src + i]; if (!p) continue; s.setCP(first + i, p.pos); if (orient) s.setCPRotation(first + i, forwardBasis(p.normal)); } };
@@ -1852,9 +1866,10 @@ class RopeRenderer {
 // C_OP_RenderModels: a model per particle at its position, turned by its orientation (or yaw,
 // pitch, roll), scaled by its radius (1 is the model's own size), animated by its age.
 const GLTF_TO_SOURCE = SOURCE_TO_GLTF.clone().invert();
+const UP_Z = new THREE.Vector3(0, 0, 1);
 class ModelRenderer {
   constructor(r, lib, sim) {
-    this.lib = lib; this.list = (r.m_ModelList || []).map((m) => m.m_model).filter(Boolean); this.activity = r.m_ActivityName || null; this.animated = r.m_bAnimated;
+    this.lib = lib; this.list = (r.m_ModelList || []).map((m) => m.m_model).filter(Boolean); this.activity = r.m_ActivityName || null; this.animated = r.m_bAnimated; this.orientZ = r.m_bOrientZ;
     // The material the renderer draws the model in instead of its own (by name, as the build keys them).
     this.override = r.m_hOverrideMaterial ? r.m_hOverrideMaterial.split('/').pop().replace(/\.vmat$/, '') : null;
     this.rate = (r.m_flAnimationRate ?? 30) / 30; this.instances = new Map(); this.free = [];
@@ -1868,16 +1883,26 @@ class ModelRenderer {
       if (!inst) {
         const path = this.list[p.uid % Math.max(1, this.list.length)], m = this.lib.models.get(path, this.activity, s.sim.def._path, this.override); if (!m) continue;
         const mixer = this.animated && m.clip ? new THREE.AnimationMixer(m.scene) : null; if (mixer) mixer.clipAction(m.clip).play();
-        m.scene.matrixAutoUpdate = false; this.lib.group.add(m.scene); inst = { path, scene: m.scene, mixer, materials: m.materials || [] }; this.instances.set(p, inst);
+        m.scene.matrixAutoUpdate = false; this.lib.group.add(m.scene); inst = { path, scene: m.scene, mixer, clip: m.clip, clips: m.clips || [], attachments: m.attachments || {}, materials: m.materials || [] }; this.instances.set(p, inst);
       }
+      // a sequence asked by name plays in place of the guessed one
+      if (inst.mixer && p.seqName && inst.seqName !== p.seqName) { const want = p.seqName.toLowerCase(), clip = inst.clips.find((c) => c.name.toLowerCase() === want) || inst.clips.find((c) => c.name.toLowerCase().endsWith(want));
+        if (clip && clip !== inst.clip) { inst.mixer.stopAllAction(); inst.mixer.clipAction(clip).play(); inst.clip = clip; } inst.seqName = p.seqName; }
       // The particle's colour tints the model; its alpha fades those that blend (glows, glass).
       const [cr, cg, cb] = scaled(this.colorScale, p, s);
       for (const mat of inst.materials) { mat.userData.studioParticleBaseColor??=mat.color.clone();mat.userData.studioParticleBaseOpacity??=mat.opacity;const base=mat.userData.studioParticleBaseColor;mat.color.setRGB(base.r*cr,base.g*cg,base.b*cb); if (mat.transparent) mat.opacity = mat.userData.studioParticleBaseOpacity*saturate(p.alpha); }
       alive.add(p);
-      const q = p.orient || qangle(p.rot.y, p.rot.x, p.rot.z), r = Math.max(1e-4, p.radius);
+      // m_bOrientZ: the model's Z along the particle's normal, its rotations left aside (Invoker Kid's
+      // loadout orbs stay in their row across the hero, whatever turn the point gives them)
+      const q = this.orientZ ? new THREE.Quaternion().setFromUnitVectors(UP_Z, p.normal && p.normal.lengthSq() > 1e-8 ? p.normal.clone().normalize() : UP_Z) : p.orient || qangle(p.rot.y, p.rot.x, p.rot.z), r = Math.max(1e-4, p.radius);
       inst.scene.matrix.compose(p.pos, q, new THREE.Vector3(r, r, r)).multiply(GLTF_TO_SOURCE); inst.scene.matrixWorldNeedsUpdate = true; inst.scene.visible = p.alpha > 0.01;
-      if (inst.mixer) inst.mixer.setTime(p.age * this.rate);
+      if (inst.mixer) inst.mixer.setTime(Math.max(0, p.age - (p.seqName ? p.seqStart || 0 : 0)) * this.rate);
     }
+    // an attachment of the model a particle draws, in the particles' space
+    s.sim.modelAttachment = (p, name) => { const inst = this.instances.get(p), at = inst?.attachments?.[name]; if (!at) return null; let bone = null;
+      inst.scene.updateMatrixWorld(true); inst.scene.traverse((o) => { if (!bone && o.isBone && o.name.toLowerCase() === at.bones[0].toLowerCase()) bone = o; }); if (!bone) return null;
+      const local = new THREE.Matrix4().compose(new THREE.Vector3(...at.offsets[0]).multiplyScalar(0.0254), new THREE.Quaternion(...at.rotations[0]), new THREE.Vector3(1, 1, 1));
+      return this.lib.group.matrixWorld.clone().invert().multiply(bone.matrixWorld).multiply(local); };
     for (const [p, inst] of this.instances) if (!alive.has(p)) { this.instances.delete(p); inst.scene.visible = false; if (this.free.length < 256) this.free.push(inst); else this.drop(inst); }
   }
   drop(inst) { this.lib.group.remove(inst.scene); for (const m of inst.materials) m.dispose(); }
