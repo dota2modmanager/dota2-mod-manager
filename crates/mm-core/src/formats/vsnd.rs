@@ -112,7 +112,8 @@ fn info_of_ctrl(ctrl: &[u8]) -> Result<(Codec, u32, u32, f64, usize), String> {
         Some("ADPCM") => Codec::Adpcm,
         f => return Err(format!("unknown sound format {}", f.unwrap_or("(none)"))),
     };
-    let rate = whole(num("m_nRate").ok_or("no m_nRate")?, f64::from(u32::MAX)).ok_or("a rate that is no number")? as u32;
+    let rate =
+        whole(num("m_nRate").ok_or("no m_nRate")?, f64::from(u32::MAX)).ok_or("a rate that is no number")? as u32;
     let channels =
         whole(num("m_nChannels").unwrap_or(1.0), f64::from(u32::MAX)).ok_or("channels that are no number")? as u32;
     let seconds = num("m_flDuration").unwrap_or(0.0);
