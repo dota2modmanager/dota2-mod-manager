@@ -103,6 +103,8 @@ function drawModal(): void {
     mod,
     styles,
     styleIdx,
+    // a look with its own picture shows it in the look list; one without is shown by its colour
+    styleThumbs: styles ? styles.map((x) => (x.preview ? previewUrl(categoryId, x.preview) : null)) : null,
     mediaUrl: previewUrl(categoryId, preview),
     fallbackIcon: catIcon(categoryId),
     playable,

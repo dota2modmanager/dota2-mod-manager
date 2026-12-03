@@ -18,6 +18,8 @@ export interface ModModalModel {
   mod: Mod;
   styles: ModStyle[] | null;
   styleIdx: number;
+  /** each look's own picture for the look list, null where the look has none */
+  styleThumbs: (string | null)[] | null;
   mediaUrl: string | null;
   fallbackIcon: string;
   /** a clip or sound the built-in player can show */

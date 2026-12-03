@@ -687,6 +687,11 @@ const EN = {
   "Скопировать текст для автора и открыть Discord каталога": "Copy a note for the author and open the catalog's Discord",
   "Текст для автора скопирован: вставь его в Discord каталога": "Note for the author copied: paste it in the catalog's Discord",
   "Часть модов профиля уже в общем паке: убери их в «Моих модах»": "Some of the profile's mods are in the shared pack now: remove them in My mods",
-  "Всё уже включено": "All of it is on already"
+  "Всё уже включено": "All of it is on already",
+  "Выберите стиль": "Pick a style",
+  "Стилей: {0}": "Styles: {0}",
+  "Основной": "Default",
+  "Группа": "Group",
+  "свой пак": "your pack"
 };
 window.EN_MORE = EN;

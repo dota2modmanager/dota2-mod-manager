@@ -839,26 +839,67 @@ audio::-webkit-media-controls-panel { background: var(--surface-solid); }
 .uninstall-total.is-error { color: var(--danger); }
 .uninstall-actions { display: flex; gap: var(--space-2); flex-shrink: 0; }
 
-/* A hero's mod (catalog/modal/ModStage.tsx): the hero in 3D on the left, the window's text on the
-   right; the mod's picture stands on the stage until the hero comes, dimmed under the note. */
-.modal-content:has(> .modal-layer > .modal-split) { width: min(1180px, calc(94vw / var(--content-zoom))); overflow: hidden; }
-.modal-split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); height: min(640px, calc(84vh / var(--content-zoom))); }
-.modal-stage { position: relative; min-height: 0; border-radius: var(--radius-lg) 0 0 var(--radius-lg); overflow: hidden; }
+/* A mod's window, laid out as its page (catalog/modal/ModModal.tsx): the name and what can be done
+   with it across the top, the picture or the hero in 3D with the list of looks beside it, and what
+   the catalog wrote below, next to who made it and the numbers. */
+.modal-content:has(> .modal-layer > .mod-page) { width: min(1180px, calc(94vw / var(--content-zoom))); }
+.mod-page { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5); }
+.mod-head { display: flex; align-items: center; gap: var(--space-3); padding-right: var(--space-7); }
+.mod-head-icon { flex-shrink: 0; width: 52px; height: 52px; border-radius: var(--radius-md); display: grid; place-items: center; color: var(--primary); background: color-mix(in srgb, var(--md-primary) 16%, var(--surface)); border: 1px solid color-mix(in srgb, var(--md-primary) 35%, transparent); }
+.mod-head-icon .ms { font-size: 28px; }
+.mod-head-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.mod-head .modal-title { font-size: 24px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mod-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: var(--radius-full); background: var(--surface); border: 1px solid var(--border); color: var(--text-muted); }
+.mod-chip .ms { font-size: 14px; }
+.mod-head-actions { flex-shrink: 0; display: flex; align-items: center; gap: var(--space-2); }
+.mod-head-actions .modal-title-row { gap: var(--space-2); }
+.mod-head-actions .modal-actions { flex-wrap: nowrap; }
+.mod-head-actions .modal-actions .btn { height: 40px; padding: 0 var(--space-5); }
+.mod-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+.mod-main.has-styles { grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); }
+.mod-view { position: relative; min-width: 0; border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--border); background: var(--bg-elev); }
+.mod-page .modal-media { border-radius: 0; height: 100%; min-height: 300px; }
+/* alone in its row the picture would be as tall as the window is wide, and push all below off screen */
+.mod-main:not(.has-styles) .modal-media { aspect-ratio: auto; height: min(460px, calc(56vh / var(--content-zoom))); }
+.mod-page .modal-media::after { display: none; }
+.mod-page.staged .mod-view { height: min(460px, calc(56vh / var(--content-zoom))); }
+.mod-page .modal-stage { position: absolute; inset: 0; }
+/* the list of looks: each a row with its picture, its name and a mark for the chosen one */
+.mod-styles { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.mod-styles-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); font-weight: 700; padding: 0 var(--space-1); }
+.mod-styles-count { font-size: var(--text-xs); font-weight: 500; color: var(--text-muted); }
+.style-list { display: flex; flex-direction: column; gap: var(--space-2); overflow-y: auto; max-height: min(420px, calc(52vh / var(--content-zoom))); padding: 2px; }
+.mod-page .style-btn { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: 6px var(--space-3) 6px 6px; border-radius: var(--radius-md); text-align: left; flex-shrink: 0; }
+.mod-page .style-btn::before { display: none; }
+.style-thumb { flex-shrink: 0; width: 72px; height: 44px; border-radius: var(--radius-sm); object-fit: cover; display: grid; place-items: center; background: var(--bg-elev); overflow: hidden; }
+.style-swatch { background: radial-gradient(circle at 35% 35%, color-mix(in srgb, var(--c, var(--md-primary)) 70%, #fff), var(--c, var(--md-primary)) 60%, color-mix(in srgb, var(--c, var(--md-primary)) 40%, #000)); box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.35); }
+.style-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.style-default { flex-shrink: 0; padding: 1px 8px; border-radius: var(--radius-full); font-size: var(--text-xs); color: var(--primary); background: var(--primary-dim); }
+.style-check { flex-shrink: 0; font-size: 20px; color: var(--text-faint); }
+.style-btn.active .style-check { color: var(--c, var(--md-primary)); }
+.mod-lower { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: var(--space-4); align-items: start; }
+.mod-page .mod-about { padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.mod-page .mod-about:not(:has(> :not(.modal-layer))):not(:has(> .modal-layer > *)) { display: none; }
+.mod-lower-main { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.mod-lower-main:empty { display: none; }
+.mod-lower .mod-facts { grid-column: -2 / -1; }
+.mod-facts { display: flex; flex-direction: column; gap: 6px; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.mod-fact { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-muted); }
+.mod-fact .ms { font-size: 18px; color: var(--text-faint); }
+.mod-fact b { margin-left: auto; color: var(--text); font-weight: 600; text-align: right; }
+@media (max-width: 860px) {
+  .mod-main.has-styles, .mod-lower { grid-template-columns: 1fr; }
+  .mod-head { flex-wrap: wrap; }
+}
+/* A hero's mod (catalog/modal/ModStage.tsx): the hero in 3D; the mod's picture stands on the stage
+   until the hero comes, dimmed under the note. */
+.modal-stage { position: relative; min-height: 0; overflow: hidden; }
 .modal-stage .preview3d { position: absolute; inset: 0; height: auto; margin: 0; border: 0; border-radius: 0; }
 .modal-stage-picture { position: absolute; inset: 0; }
 .modal-stage-picture img, .modal-stage-picture video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .modal-stage .preview3d:not([data-status='shown']):not([data-status='failed']) .modal-stage-picture { opacity: 0.35; filter: blur(2px); }
 .modal-stage .preview3d-missing { left: var(--space-3); right: var(--space-3); bottom: var(--space-3); z-index: 2; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: rgba(10, 14, 20, 0.7); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modal-stage .preview3d-note { z-index: 2; color: #e6edf5; }
-.modal-side { position: relative; min-width: 0; overflow-y: auto; border-left: 1px solid var(--border); }
-.modal-side .modal-body { padding-top: var(--space-5); }
-.modal-side .preview-toggle { position: static; margin: 0 22px 22px; }
-@media (max-width: 760px) {
-  .modal-split { grid-template-columns: 1fr; grid-template-rows: 320px auto; height: auto; }
-  .modal-content:has(> .modal-layer > .modal-split) { overflow-y: auto; }
-  .modal-stage { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
-  .modal-side { border-left: 0; overflow: visible; }
-}
 
 /* who made the mod (catalog/modal/Creator.tsx) */
 .mod-creator { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
@@ -868,7 +909,6 @@ audio::-webkit-media-controls-panel { background: var(--surface-solid); }
 .mod-creator-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mod-creator-count { font-size: var(--text-xs); color: var(--text-muted); }
 .mod-creator .btn { flex-shrink: 0; }
-.modal-side .modal-title-row { padding-right: var(--space-7); }
 
 /* ============ Reporting a problem ============
    The toolchain box's head, then the form in the order it is filled: words, a picture, the name to
