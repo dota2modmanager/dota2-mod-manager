@@ -173,9 +173,9 @@ fn revert(o: &Owner) -> Value {
         let c = o.core();
         let lib = c.library.list();
         let gone = note.installed.iter().any(|i| !lib.iter().any(|r| r.get("id").and_then(Value::as_str) == Some(i)));
-        gone && MODS.iter().any(|(cat, name)| {
-            crate::owner_packs::packed(&c.library, &json!(cat), &json!(name), None).is_some()
-        })
+        gone && MODS
+            .iter()
+            .any(|(cat, name)| crate::owner_packs::packed(&c.library, &json!(cat), &json!(name), None).is_some())
     };
     if lost {
         left.push("pack".into());
