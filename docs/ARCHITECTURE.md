@@ -45,7 +45,7 @@ else, and the window e2e fails on any refusal in the app's log.
 | `arcana/` | 12 | Arcanas, personas and their bases, gems and the rank look. |
 | `catalog/` | 20 | The mod catalog and everything fetched over the network: mirrors, the remote config, pictures, counters, links, a sound mod heard before it goes in. |
 | `formats/` | 23 | File formats the game and the tools speak: KeyValues, VPK, compiled resources, textures, sounds, images, archives. |
-| `game/` | 20 | Dota on this machine: finding it, its language folders, gameinfo and signatures, watching it run and patch. |
+| `game/` | 21 | Dota on this machine: finding it, its language folders, gameinfo and signatures, watching it run and patch, and the match report Dota posts to match mode. |
 | `install/` | 24 | Putting mods into the game and keeping the record of them: the installer, the library, imports and removal. |
 | `item_builder/` | 33 | The item builder: what a pick writes, its effects, styles, sets, sounds and the look on everybody. |
 | `looks/` | 43 | Looks beyond items: the menu, the map, the HUD, cursors, recolours, effect edits. |
@@ -349,24 +349,53 @@ The item builder's looks are written over each hero's stock item paths, so every
 the player dressed shows the player's look instead of the cosmetics they chose. With match mode on,
 the build leaves those looks out.
 
-**The library is not touched.** `crates/mm-core/src/schema/match_hold.rs` takes the held picks off in
-the copy of the records a build works from, and only there: the ticks, the looks and the presets
-see every pick as it was, and turning match mode off builds them all again. A look that dresses no
-hero (a courier, wards, the HUD) is never held, and a held pick's build is kept, so switching back
-is quick.
+**The library is not touched.** Nothing is switched off in it. When the item table is built,
+`crates/mm-core/src/schema/match_hold.rs` leaves the paused picks out of what goes into the pak, and
+only there. The ticks, My looks and the presets still show everything as equipped, and turning match
+mode off builds the pak with all of it again. A look that dresses no hero (a courier, wards, the HUD)
+is never paused. What was built for a paused pick is kept, so switching back is quick.
+
+**Which hero is played.** With match mode on and no hero known, no hero's looks go into the game.
+With a hero known (settings `matchHero`), that hero's looks go in and every other hero's stay out.
 
 **Never under a running game.** `crates/mm-core/src/owner/owner_match.rs` keeps the switch while Dota
 runs and builds when it closes, or at the next Play or start of the app (`schemaPending`). What else
 reacts to Dota opening and closing, and why that rule holds, is in
 [the audit](audits/2026-12-03-dota-lifecycle-and-match-mode.md).
 
+**Knowing the hero.** Dota can tell a program on the same machine which hero the player picked. That
+feed is Game State Integration, and `crates/mm-core/src/game/gsi.rs` is all of the app's side of it.
+It is part of match mode and of nothing else in the app. With match mode on the app listens on
+127.0.0.1 only, on the first free port from 53176 to 53185, and writes one file for Dota,
+`game/dota/cfg/gamestate_integration/gamestate_integration_dota2modmanager.cfg`, that names that port.
+The listener is opened first and the file written second, so the file never names a port nobody
+listens on. The file asks for the match state and the hero and never for the player, whose section
+carries the Steam id and the account name, and it carries a token that every post must send back.
+The match id is never written to the log. Dota reads the file only when it starts, so a file written
+under a running Dota is read at its next start, and the pill says so.
+
+The file is taken out when match mode is switched off, by the uninstaller, and by "Remove everything"
+in Settings (`crates/mm-core/src/install/remove_everything.rs`), which also switches match mode off so
+the next start does not write it back. Steam's own settings are only read, never written: Play adds
+`-gamestateintegration` to the start itself, and the pill says so when Dota was started from Steam
+without it.
+
+**Restart & play.** Dota reads its paks when it starts, so a hero's looks need a restart. The button in
+the status bar asks first, because the game closes and the player has to reconnect, and it never runs
+on its own. It closes Dota (`taskkill` on Windows, `pkill` on Linux and macOS, ending it only when
+the player presses Force close after five seconds), builds only that hero's looks, and starts Dota
+through Play. When Dota closes any other way, the looks go back to none, and never because of a report
+alone. While it runs, installs, switches and Play are refused by the same gate that refuses them while
+Dota is open (`Owner::blocked`), and the crash watch does not count its own close as a crash.
+
 **The switch** is in the status bar (`renderer/shell/MatchPill.tsx`): the first time, a click opens a
 dialog (`renderer/shell/MatchDialog.tsx`) that only explains, and the next click turns it on, which
 marks it seen (`matchNoticeSeen`); after that one click turns it on and one turns it off, and the
-status words, while it is on, open the dialog again. The Hero builder's pause marks, on the heroes whose looks are held,
-read `renderer/shell/match-state.ts`.
+status words, while it is on, open the dialog again. Beside the words the pill shows the hero Dota
+named and what is on, and the Restart & play button when a restart would change something. The paused
+marks in the Hero builder and in a hero's window read `renderer/shell/match-state.ts`.
 
-Imported paks and arcana recolours are their own paks and are not held yet.
+Imported paks and arcana recolours are their own paks and are not paused yet.
 
 ## The catalog is somebody else's
 

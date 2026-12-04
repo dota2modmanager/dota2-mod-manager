@@ -47,7 +47,9 @@ Reading the list above against that sequence found two things to handle, and two
    it writes, and the newest builds from the library as it is then. The restart waits for the answer
    of whichever build took over, and Play waits for all of them.
 4. **What comes off after the match waits for Dota to close.** It never acts on a Game State
-   Integration post alone, and the restart's own close does not count as the match ending.
+   Integration post alone, and the restart's own close does not count as the match ending, whether the
+   game watch tells of it while the restart runs or a second later, once the restart is over: the
+   restart marks that close as its own when it asks for it.
 
 ## Auto close
 
