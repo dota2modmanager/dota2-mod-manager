@@ -330,25 +330,37 @@ html[data-platform="macos"] .tb-controls { display: none; }
 .tb-user img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
 .tb-user-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 96px; }
 
-.tb-controls { display: flex; height: 100%; flex-shrink: 0; margin-left: auto; }
+/* The window buttons sit in a capsule of their own, like the account chip beside them, so
+   they read as the window's controls rather than three loose glyphs at the edge. */
+.tb-controls {
+  display: flex; align-items: center; gap: 2px;
+  height: 32px; padding: 0 3px; flex-shrink: 0;
+  margin: 0 10px 0 auto;
+  border-radius: var(--radius-full); border: 1px solid var(--border);
+  background: var(--surface);
+}
 
 /* a cramped bar drops the wordmark before the tabs */
 #titlebar.narrow .tb-sub { display: none; }
 #titlebar.tight .tb-search { width: 140px; }
 #titlebar.tiny .tb-title { display: none; }
 .tb-ctl {
-  width: 44px;
-  height: 100%;
+  width: 34px;
+  height: 26px;
   border: none;
+  border-radius: var(--radius-full);
   background: none;
   color: var(--text-muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.15s, color 0.15s;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
 }
+.tb-ctl svg * { stroke-width: 1.5; }
 .tb-ctl:hover { background: var(--surface-hover); color: var(--text); }
-.tb-close:hover { background: #e81123; color: #fff; }
+.tb-ctl:active { transform: scale(0.94); }
+.tb-close { color: color-mix(in srgb, var(--danger) 70%, var(--text-muted)); }
+.tb-close:hover { background: var(--danger); color: #fff; box-shadow: 0 0 12px color-mix(in srgb, var(--danger) 45%, transparent); }
 
 /* ============ Category rail ============ */
 .cat-rail {
@@ -625,7 +637,8 @@ body.top-folded .tb-search,
 body.top-folded .tb-account,
 body.top-folded .tb-spacer { display: none; }
 body.top-folded .tb-brand { margin-right: auto; }
-body.top-folded .tb-ctl { width: 40px; }
+body.top-folded .tb-controls { height: 24px; margin-right: 6px; }
+body.top-folded .tb-ctl { width: 30px; height: 18px; }
 
 /* while a grip is being dragged it holds the pointer capture, so the page must not also
    try to select text under it */
