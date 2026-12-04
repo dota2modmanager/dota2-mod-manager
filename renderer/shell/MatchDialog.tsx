@@ -46,7 +46,11 @@ export function MatchDialog({ state, onSteam }: { state: MatchState | null; onSt
       {flag === 'found' && (
         <div className="md-flag">
           <span className="md-label">{L`Флаг параметра запуска`}</span>
-          <span className="md-flag-pill md-flag-static"><span className="md-flag-text">{LAUNCH_FLAG}</span></span>
+          <button type="button" className="md-flag-pill" title={L`Скопировать и открыть Steam`} aria-label={`${LAUNCH_FLAG}. ${L`Скопировать и открыть Steam`}`} onClick={onSteam}>
+            <span className="md-flag-text">{LAUNCH_FLAG}</span>
+            <span className="ms" aria-hidden="true">content_copy</span>
+            <span className="ms" aria-hidden="true">open_in_new</span>
+          </button>
           <p className="md-ok">
             <span className="ms" aria-hidden="true">check_circle</span>
             <span>{L`Флаг найден в параметрах запуска`}</span>
