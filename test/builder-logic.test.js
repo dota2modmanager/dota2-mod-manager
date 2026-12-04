@@ -163,3 +163,16 @@ test("an effect sits on its shelf: the courier unusuals, the game's seasonal one
   assert.equal(rarityName('mythical'), 'Mythical', 'as the game prints it in every language');
   assert.equal(rarityName(undefined), '');
 });
+
+// A Rubick Arcana mod from the catalog read as "Стандартный" in Rubick's window (Discord, 2026-12-04):
+// the window now names the hero's catalog mods, found by this.
+test('a catalog mod is told to be about a hero by the words of its name', async () => {
+  const { namesHero } = await import('../renderer/catalog/builder/logic.ts');
+  assert.equal(namesHero('Rubick Arcana', 'Rubick'), true);
+  assert.equal(namesHero('Natures Prophet Allfather', "Nature's Prophet"), true);
+  assert.equal(namesHero('Anti Mage Benandanti Blade', 'Anti-Mage'), true);
+  assert.equal(namesHero('IO Purple', 'Io'), true);
+  assert.equal(namesHero('Nude Lina', 'Lina'), true);
+  assert.equal(namesHero('Linas Fire', 'Lina'), false);
+  assert.equal(namesHero('Rubick Arcana', ''), false);
+});

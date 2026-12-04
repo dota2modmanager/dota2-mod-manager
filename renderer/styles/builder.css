@@ -203,6 +203,10 @@
 .ward-off:hover { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 50%, var(--border)); }
 .ward-off:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .ward-rail-row:has(.ward-off) .ward-rail-text { padding-right: var(--space-6); }
+/* a catalog mod over the slots: not a tab, and its switch is always shown, since it is the answer */
+.ward-rail-over .ward-rail-tab { cursor: default; }
+.ward-rail-over .ward-thumb-icon { color: var(--warning); }
+.ward-rail-over .ward-off { opacity: 1; }
 .ward-tab-count {
   padding: 0 var(--space-2);
   border-radius: var(--radius-full);

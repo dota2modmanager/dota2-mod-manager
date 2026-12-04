@@ -173,6 +173,9 @@ export interface HeroModalModel {
   slots: SlotRow[];
   /** how many slots carry a pick */
   changed: number;
+  /** catalog mods on this hero, switched on: the game shows them over whatever the slots say, so the
+   * window names them and offers to switch them off (a Rubick Arcana mod read as "Стандартный") */
+  over: { id: string; name: string }[];
   /** at least one of those picks is kept out of the game by match mode: the window says so by its name */
   held: boolean;
   /** a take-off, reset or look is on its way to the game */
@@ -199,6 +202,8 @@ export interface HeroModalActions {
   openPaint: () => void;
   takeOff: (slot: string) => void;
   resetAll: () => void;
+  /** switch one of `over` off; it stays in My mods */
+  switchOff: (id: string) => void;
   /** the menu of random looks, opened under the button that asked */
   random: (from: HTMLElement) => void;
   saveLook: () => void;

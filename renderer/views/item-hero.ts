@@ -11,7 +11,7 @@ import { gemSetOf } from '../catalog/builder/gems.ts';
 import { state } from '../core/store.ts';
 import { firstCosmeticSlots, pickedIn } from '../core/installed.ts';
 import { showHeroModal } from '../catalog/modal/root.tsx';
-import { heroesOf, setIsOn } from '../catalog/builder/logic.ts';
+import { heroesOf, namesHero, setIsOn } from '../catalog/builder/logic.ts';
 import { loadCosmeticIcons } from '../ui/cosmetic-icons.ts';
 import { cosmeticName } from '../ui/cosmetic-name.ts';
 import { confirmDialog, promptDialog } from '../ui/dialog.ts';
@@ -196,6 +196,7 @@ function drawHero(key: number, st: HeroState): void {
     pane = p ? { kind: 'slot', ...p } : { kind: 'looks', looks: [], canSave: false };
   }
   const worn = sets.find((s) => setIsOn(s, pickedIn));
+  const over = catalogModsOn(heroName);
   prefetchSlot(slots, st.tab);
   showHeroModal(key, {
     hero: heroName,
@@ -211,6 +212,7 @@ function drawHero(key: number, st: HeroState): void {
       held: !!pickedIn(s.slot) && heldSlot(s.slot, matchNow()),
     })),
     changed: slots.filter((s) => pickedIn(s.slot)).length,
+    over: over.map((r) => ({ id: r.id, name: r.name })),
     held: slots.some((s) => pickedIn(s.slot) && heldSlot(s.slot, matchNow())),
     busy: st.busy,
     sets: sets.length ? { count: sets.length, on: worn ? worn.name : null } : null,
@@ -237,12 +239,26 @@ function drawHero(key: number, st: HeroState): void {
     }),
     resetAll: () => void busy(async () => {
       const ids = slots.map((s) => pickedIn(s.slot)?.id).filter((id): id is string => !!id);
-      if (!ids.length) return;
-      const r = await window.api.mods.removeMany(ids);
-      if (r.error) { toast(r.error, 'error'); return; }
+      const off = catalogModsOn(heroName).map((r) => r.id);
+      if (!ids.length && !off.length) return;
+      if (ids.length) {
+        const r = await window.api.mods.removeMany(ids);
+        if (r.error) { toast(r.error, 'error'); return; }
+      }
+      // the hero's catalog mods are switched off, not deleted: My mods turns them back on
+      if (off.length) {
+        const r = await window.api.mods.setEnabledMany(off, false);
+        if (r.error) { toast(r.error, 'error'); return; }
+      }
       toast(L`Вернули как в игре`);
       await afterPick();
       if (st.slot) st.slot = slotState(st.slot.slot);
+    }),
+    switchOff: (id) => void busy(async () => {
+      const r = await window.api.mods.setEnabled(id, false);
+      if (r.error) { toast(r.error, 'error'); return; }
+      toast(L`Мод выключен, он остался в «Моих модах»`);
+      await afterPick();
     }),
     saveLook: () => void (async () => {
       const picks = wornPicks(slots);
@@ -305,3 +321,11 @@ function drawHero(key: number, st: HeroState): void {
     })(),
   });
 }
+
+/** The catalog's mods for this hero that are on: a model or arcana mod from the Heroes category is
+ * drawn over the slots, so the window would say "Стандартный" while the game shows the mod. A mod
+ * inside a pack is left out: it is switched through its pack in My mods. */
+function catalogModsOn(hero: string) {
+  return [...state.installedIndex.values()].filter((r) => r.categoryId === 'heroes' && r.enabled !== false && !r.packId && namesHero(r.name, hero));
+}
+

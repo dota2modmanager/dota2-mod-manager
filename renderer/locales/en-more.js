@@ -785,5 +785,10 @@ const EN = {
   "Образы остаются включёнными, пока ты не перезапустишь игру для своего героя. Потом в игре будут образы только этого героя.": "Your looks stay on until you restart for your hero. Then only that hero's looks are in the game.",
   "Образы остаются включёнными, пока ты не перезапустишь игру для своего героя. Тогда образы остаются только у твоего героя. Остальные на паузе, поэтому все видят те предметы, которые надели сами.": "Your looks stay on until you restart for your hero. Then only your hero keeps its looks. The others are paused, so everyone sees the items they equipped.",
   "Образов других героев нет, перезапуск не нужен.": "No other hero's looks to pause, so no restart is needed.",
+  "Мод выключен, он остался в «Моих модах»": "Mod switched off. It stays in My mods",
+  "Мод из каталога. Пока он включён, игра показывает его поверх слотов ниже": "A catalog mod. While it is on, the game shows it over the slots below",
+  "Мод из каталога": "Catalog mod",
+  "Выключить мод": "Switch the mod off",
+  "Поверх стоит мод из каталога": "A catalog mod is on top",
 };
 window.EN_MORE = EN;

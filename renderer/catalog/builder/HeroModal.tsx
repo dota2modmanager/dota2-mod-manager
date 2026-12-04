@@ -64,7 +64,7 @@ export function HeroModal({ m, actions }: { m: HeroModalModel; actions: HeroModa
       <div className="ward-head">
         <span className="hub-attr" aria-hidden="true" />
         <div className="modal-title">{name}</div>
-        <span className="ward-state">{m.changed ? L`Изменено ${m.changed} из ${m.slots.length}` : L`Всё стандартное`}</span>
+        <span className="ward-state">{m.changed ? L`Изменено ${m.changed} из ${m.slots.length}` : m.over.length ? L`Поверх стоит мод из каталога` : L`Всё стандартное`}</span>
         {m.held && (
           <span className="ward-paused" id="wardPaused" title={L`Приостановлено матч-режимом`}>
             <span className="ms" aria-hidden="true">pause_circle</span>{L`Приостановлено матч-режимом`}
@@ -94,11 +94,26 @@ export function HeroModal({ m, actions }: { m: HeroModalModel; actions: HeroModa
             title={L`Надеть случайные предметы из того, что есть у героя`} onClick={(e) => actions.random(e.currentTarget)}>
             <span className="ms">casino</span>{L`Случайный образ`}
           </button>
-          <button className="btn btn-sm btn-ghost ward-reset" id="dressReset" disabled={!m.changed || m.busy} onClick={actions.resetAll}>
+          <button className="btn btn-sm btn-ghost ward-reset" id="dressReset" disabled={(!m.changed && !m.over.length) || m.busy} onClick={actions.resetAll}>
             <span className="ms">restart_alt</span>{L`Вернуть всё стандартное`}
           </button>
         </aside>
         <nav className="ward-rail" role="tablist" aria-orientation="vertical" aria-label={name}>
+          {m.over.map((o) => (
+            <div key={o.id} className="ward-rail-row ward-rail-over" data-over-mod={o.id}>
+              <div className="ward-rail-tab" title={L`Мод из каталога. Пока он включён, игра показывает его поверх слотов ниже`}>
+                <span className="ward-thumb ward-thumb-icon"><span className="ms">layers</span></span>
+                <span className="ward-rail-text">
+                  <span className="ward-rail-label card-name">{o.name}</span>
+                  <span className="ward-rail-sub">{L`Мод из каталога`}</span>
+                </span>
+              </div>
+              <button className="ward-off" disabled={m.busy} title={L`Выключить мод`} aria-label={L`Выключить мод`} onClick={() => actions.switchOff(o.id)}>
+                <span className="ms">power_settings_new</span>
+              </button>
+            </div>
+          ))}
+          {m.over.length > 0 && <div className="ward-rail-sep" />}
           {m.sets && (
             <RailTab id="sets" tab={m.tab} actions={actions} icon="inventory_2" label={L`Наборы`} count={m.sets.count}
               sub={m.sets.on ? cosmeticName(m.sets.on) : `${m.sets.count} ${plural(m.sets.count, 'набор', 'набора', 'наборов')}`} on={!!m.sets.on} data={{ 'data-item-sets': 'true' }} />
