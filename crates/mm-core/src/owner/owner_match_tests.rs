@@ -295,6 +295,33 @@ fn a_game_folder_that_is_not_set_still_turns_it_on_and_the_pill_says_why() {
 }
 
 #[test]
+fn a_setup_that_failed_is_tried_again_when_the_dialog_refreshes_and_the_warning_clears() {
+    let f = fixture(Arc::new(AtomicBool::new(false)));
+    let game = f.game.to_string_lossy().into_owned();
+    f.o.core().settings.set("dotaGamePath", json!("")).unwrap();
+    assert!(set_enabled(&f.o, true)["error"].is_string());
+    // the cause goes away: only a refresh from the dialog looks again
+    f.o.core().settings.set("dotaGamePath", json!(game)).unwrap();
+    assert!(state(&f.o, false)["error"].is_string(), "a plain state read does not retry");
+    assert!(cfg(&f.game).is_none());
+    let again = state(&f.o, true);
+    assert_eq!((again["error"].clone(), again["listening"].clone()), (Value::Null, json!(true)));
+    assert!(cfg(&f.game).unwrap().contains(&format!(":{}/", port(&f.o))), "the file is written with the port it got");
+    // nothing more to try once it works: the same listener stays
+    let kept = port(&f.o);
+    state(&f.o, true);
+    assert_eq!(port(&f.o), kept);
+}
+
+#[test]
+fn a_failed_setup_is_not_retried_with_match_mode_off() {
+    let f = fixture(Arc::new(AtomicBool::new(false)));
+    f.o.core().match_watch.error = Some("left over".into());
+    state(&f.o, true);
+    assert!(f.o.core().match_watch.stop.is_none() && cfg(&f.game).is_none());
+}
+
+#[test]
 fn two_switches_at_once_open_one_listener_and_the_file_names_it() {
     let f = fixture(Arc::new(AtomicBool::new(false)));
     let handles: Vec<_> = (0..4)

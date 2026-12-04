@@ -185,6 +185,7 @@ fn refresh_flag(o: &Owner) {
 fn state(o: &Owner, check: bool) -> Value {
     if check {
         refresh_flag(o);
+        retry_set_up(o);
     }
     let (running, now) = ((o.opts.dota_running)(), (o.opts.now)());
     let mut c = o.core();
@@ -320,10 +321,24 @@ fn set_up(o: &Owner) {
         Ok(None) => return,
         Err(e) => Err(e),
     };
+    // a retry that fails the same way says nothing new
+    let before = o.core().match_watch.error.clone();
     if let Err(e) = &result {
-        o.diag(&format!("match mode: {e}"));
+        if before.as_deref() != Some(e.as_str()) {
+            o.diag(&format!("match mode: {e}"));
+        }
     }
     o.core().match_watch.error = result.err();
+}
+
+/// Detection that failed to set up (the ports taken, the file not writable) tried again, so a port
+/// let go of, or a game path set, clears the warning without switching match mode off and on. Called
+/// from the dialog's refresh, which runs only while the dialog is open.
+fn retry_set_up(o: &Owner) {
+    let owed = is_on(o) && o.core().match_watch.error.is_some();
+    if owed {
+        set_up(o);
+    }
 }
 
 /// The listener, unless one runs: the port it has. None while another call is still binding it.
