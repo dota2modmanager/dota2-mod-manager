@@ -378,7 +378,9 @@ carries the Steam id and the account name, and it carries a token that every pos
 The match id is never written to the log. One thread serves the port, and a post has five seconds in
 total to arrive, not five per read, so a client that trickles bytes cannot hold it, and stopping the
 listener waits no longer than that. Dota reads the file only when it starts, so a file written
-under a running Dota is read at its next start, and the pill says so.
+under a running Dota is read at its next start, and the pill says so. While the dialog is open it asks every
+3 seconds whether Steam's launch options changed, by the size and modified time of the files and not by
+reading them, and a setup that failed (the ports taken) is tried again at most every 15 seconds.
 
 The file is taken out when match mode is switched off, by the uninstaller, and by "Remove everything"
 in Settings (`crates/mm-core/src/install/remove_everything.rs`), which also switches match mode off so

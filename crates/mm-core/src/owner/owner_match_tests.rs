@@ -351,6 +351,25 @@ fn a_setup_that_failed_is_tried_again_when_the_dialog_refreshes_and_the_warning_
 }
 
 #[test]
+fn a_failed_retry_is_not_followed_by_another_at_once() {
+    let f = fixture(Arc::new(AtomicBool::new(false)));
+    let game = f.game.to_string_lossy().into_owned();
+    f.o.core().settings.set("dotaGamePath", json!("")).unwrap();
+    assert!(set_enabled(&f.o, true)["error"].is_string());
+    // the first refresh from the dialog tries again and fails the same way
+    assert!(state(&f.o, true)["error"].is_string());
+    assert!(f.o.core().match_watch.retry_at.is_some(), "the next try waits");
+    // the cause goes away at once, but the dialog's next refresh, seconds later, must not try yet
+    f.o.core().settings.set("dotaGamePath", json!(game)).unwrap();
+    assert!(state(&f.o, true)["error"].is_string(), "too soon to try again");
+    assert!(cfg(&f.game).is_none());
+    // once the wait is over it does
+    f.o.core().match_watch.retry_at = Some(0.0);
+    assert_eq!(state(&f.o, true)["error"], Value::Null);
+    assert!(cfg(&f.game).is_some());
+}
+
+#[test]
 fn a_failed_setup_is_not_retried_with_match_mode_off() {
     let f = fixture(Arc::new(AtomicBool::new(false)));
     f.o.core().match_watch.error = Some("left over".into());

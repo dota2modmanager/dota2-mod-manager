@@ -54,6 +54,9 @@ const REVERT_MS: u64 = 60_000;
 /// seconds and a full one a couple of minutes; one that takes longer has hung, and the restart holds
 /// the gate that refuses Play and installs until it ends.
 const BUILD_MAX_MS: u64 = 5 * 60 * 1000;
+/// The least time between two tries to set detection up again while the dialog is open: a port that is
+/// taken stays taken for a while, and each try binds up to ten of them.
+const RETRY_MS: f64 = if cfg!(test) { 60_000.0 } else { 15_000.0 };
 /// After Dota is gone, before it is started again: Steam can still count a game it just saw end
 /// as running for a moment, and drop the start.
 const SETTLE_MS: u64 = if cfg!(test) { 20 } else { 1500 };
@@ -98,6 +101,10 @@ pub struct MatchWatch {
     revert_gen: u64,
     /// whether Steam starts Dota with -gamestateintegration, as last read (None: not known)
     flag: Option<bool>,
+    /// what Steam's files looked like (gamelang::launch_options_stamp) when `flag` was last read
+    flag_stamp: Option<u64>,
+    /// the earliest moment detection is tried again (ms), after a try that failed
+    retry_at: Option<f64>,
     /// held by the two calls that decide what match mode does next (the switch and Restart & play) for
     /// as long as they take, so one cannot begin in the middle of the other
     serial: Arc<Mutex<()>>,
@@ -218,9 +225,16 @@ fn set_building(o: &Owner, on: bool) {
 fn refresh_flag(o: &Owner) {
     let game = o.core().game();
     let g = game.as_deref();
+    // the dialog asks every few seconds: the files are read again only if they changed
+    let stamp = crate::gamelang::launch_options_stamp(g);
+    if o.core().match_watch.flag_stamp == Some(stamp) {
+        return;
+    }
     let options = crate::gamelang::launch_options(g);
     let flag = crate::gsi::launch_flag(options.as_deref(), crate::gamelang::steam_account_dir(g).is_some());
-    o.core().match_watch.flag = flag;
+    let mut c = o.core();
+    c.match_watch.flag = flag;
+    c.match_watch.flag_stamp = Some(stamp);
 }
 
 fn state(o: &Owner, check: bool) -> Value {
@@ -423,7 +437,17 @@ fn set_up(o: &Owner) {
 /// let go of, or a game path set, clears the warning without switching match mode off and on. Called
 /// from the dialog's refresh, which runs only while the dialog is open.
 fn retry_set_up(o: &Owner) {
-    let owed = is_on(o) && o.core().match_watch.error.is_some();
+    let now = (o.opts.now)();
+    let owed = {
+        let mut c = o.core();
+        let on = crate::match_hold::on(&c.settings);
+        let due = c.match_watch.retry_at.is_none_or(|at| now >= at);
+        let owed = on && due && c.match_watch.error.is_some();
+        if owed {
+            c.match_watch.retry_at = Some(now + RETRY_MS);
+        }
+        owed
+    };
     if owed {
         set_up(o);
     }
