@@ -1,24 +1,24 @@
-/* "Profile" on an author's page in the catalog: shown when the author has a profile page on the
- * account service (profile/lookup.ts). A closed profile gets the button too, with a lock. */
+/* "Profile" beside an author's name in the catalog: every author has a page (views/person.ts), with
+ * an account or without. The service is asked only to pick the lock for a closed profile
+ * (profile/lookup.ts). */
 import { useEffect, useState } from 'react';
 import { state } from '../core/store.ts';
 import { lookupPerson } from './lookup.ts';
 import { isMyAuthor } from './identity.ts';
-import type { PersonProfile } from '../api/app.ts';
 
-export function PersonButton({ author, onOpen }: { author: string; onOpen: (name: string, from: HTMLElement) => void }) {
-  const [person, setPerson] = useState<PersonProfile | null>(null);
+export function PersonButton({ author, onOpen }: { author: string; onOpen: (name: string) => void }) {
+  const [closed, setClosed] = useState(false);
   useEffect(() => {
     let live = true;
-    setPerson(null);
-    if (author && !isMyAuthor(state.settings?.account, author)) void lookupPerson(author).then((p) => { if (live) setPerson(p); });
+    setClosed(false);
+    if (author && !isMyAuthor(state.settings?.account, author)) void lookupPerson(author).then((p) => { if (live) setClosed(!!p?.private); });
     return () => { live = false; };
   }, [author]);
-  if (!person) return null;
+  if (!author.trim()) return null;
   return (
-    <button type="button" className="btn btn-sm person-btn" id="authorProfile" onClick={(e) => onOpen(author, e.currentTarget)}
-      title={person.private ? L`Профиль закрыт` : L`Открыть профиль`}>
-      <span className="ms">{person.private ? 'lock' : 'account_circle'}</span>{L`Профиль`}
+    <button type="button" className="btn btn-sm person-btn" id="authorProfile" onClick={() => onOpen(author)}
+      title={closed ? L`Профиль закрыт` : L`Открыть профиль`}>
+      <span className="ms">{closed ? 'lock' : 'account_circle'}</span>{L`Профиль`}
     </button>
   );
 }

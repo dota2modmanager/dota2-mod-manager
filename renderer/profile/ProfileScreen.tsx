@@ -245,7 +245,7 @@ function Following({ m, a }: { m: ProfileModel; a: ProfileActions }) {
       {m.following.map((f, i) => (
         <motion.li key={f.name} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
           transition={{ duration: dur('--dur-medium'), ease: ease('--ease-out'), delay: Math.min(i, 10) * 0.03 }}>
-          <button type="button" className="home-dest profile-follow" onClick={() => a.openAuthor(f.name)}>
+          <button type="button" className="home-dest profile-follow" onClick={() => a.openPerson(f.name)}>
             <span className="ms home-dest-icon" aria-hidden="true">person</span>
             <span className="home-dest-body">
               <span className="home-dest-title">{f.name}</span>

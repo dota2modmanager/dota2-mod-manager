@@ -27,7 +27,6 @@ import { HeroModal } from '../builder/HeroModal.tsx';
 import { PortraitStudio } from '../portraits/PortraitStudio.tsx';
 import type { PortraitStudioActions, PortraitStudioModel } from '../portraits/model.ts';
 import { MusicModal, type MusicModalActions, type MusicModalModel } from '../music/MusicModal.tsx';
-import { PersonModal, type PersonActions, type PersonModel } from '../../profile/PersonModal.tsx';
 import type * as B from '../builder/model.ts';
 
 const panel = document.getElementById('modalContent') as HTMLElement;
@@ -57,7 +56,6 @@ export const showHudModal = (model: HudModalModel, actions: HudModalActions): vo
 export const showCursorModal = (model: CursorModalModel, actions: CursorModalActions): void => show(<CursorModal m={model} actions={actions} />);
 export const showEffectModal = (model: EffectModalModel, actions: EffectModalActions): void => show(<EffectModal m={model} actions={actions} />);
 export const showCreatorModal = (model: CreatorModel, actions: CreatorActions): void => show(<CreatorModal m={model} actions={actions} />);
-export const showPersonModal = (model: PersonModel, actions: PersonActions): void => show(<PersonModal m={model} a={actions} />);
 export const showRankModal = (model: RankModalModel, actions: RankModalActions): void => show(<RankModal m={model} actions={actions} />);
 export const showDecorModal = (model: DecorModalModel, actions: DecorModalActions): void => show(<DecorModal m={model} actions={actions} />);
 export const showPortraitStudio = (model: PortraitStudioModel, actions: PortraitStudioActions): void => show(<PortraitStudio m={model} actions={actions} />);

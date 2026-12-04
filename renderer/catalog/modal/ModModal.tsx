@@ -48,8 +48,8 @@ export function ModModal({ m, actions }: { m: ModModalModel; actions: ModModalAc
       <div className="mod-lower">
         <div className="mod-lower-main">
           <About m={m} actions={actions} />
-          {m.creator && <Creator c={m.creator} onAll={() => actions.showAuthor(m.creator!.name)} onPage={() => actions.authorPage(m.creator!.name)}
-            onPerson={(from) => actions.openPerson(m.creator!.name, from)} />}
+          {m.creator && <Creator c={m.creator} onAll={() => actions.showAuthor(m.creator!.name)}
+            onPerson={actions.openPerson} />}
         </div>
         <Facts m={m} />
       </div>

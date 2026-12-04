@@ -24,11 +24,9 @@ import { modStage } from '../../catalog/modal/stage.ts';
 import { creatorOf } from '../../catalog/modal/creator-of.ts';
 import { doInstall, installPack, onInstalling, packMemberName } from './install.ts';
 import { closeOverlay, openOverlay, sharesOverlay, takeOverlay } from './overlay.ts';
-import { installing, remember, screen, startFilters, view } from './state.ts';
-import { AUTHOR_PREFIX } from '../../catalog/author-mods.ts';
+import { installing, remember, screen, view } from './state.ts';
 import { modIssue } from '../../ui/notice.ts';
 import { catalogOnShow, switchView } from '../../core/router.ts';
-import { isMyAuthor } from '../../profile/identity.ts';
 import { openPerson } from '../person.ts';
 import { modStates } from '../../catalog/modal/status.ts';
 import { onPatchImpact, patchMarkOf } from '../../core/patch-impact.ts';
@@ -218,25 +216,10 @@ function drawModal(): void {
       if (u) window.api.misc.openExternal(u);
     },
     // a name opens the person in the app: the signed-in author their own profile, anybody else
-    // their page in the catalog; the link the catalog gives them is the small button beside it
-    bindCredits: (el) => bindCreditChips(el, credits, (url: string) => window.api.misc.openExternal(url), (c) => {
-      if (isMyAuthor(state.settings?.account, c.name)) { closeOverlay(); void switchView('profile'); return; }
-      state.activeCategory = AUTHOR_PREFIX + c.name;
-      view.filters = startFilters();
-      closeOverlay();
-      if (catalogOnShow()) void screen.redraw(); else void switchView('catalog');
-    }),
+    // their profile page; the link the catalog gives them is the small button beside it
+    bindCredits: (el) => bindCreditChips(el, credits, (url: string) => window.api.misc.openExternal(url), (c) => openPerson(c.name)),
     bindGuides: (el) => bindGuides(el),
-    authorPage: (name) => {
-      state.activeCategory = AUTHOR_PREFIX + name;
-      view.filters = startFilters();
-      closeOverlay();
-      void screen.redraw();
-    },
-    openPerson: (name, from) => {
-      if (isMyAuthor(state.settings?.account, name)) { closeOverlay(); void switchView('profile'); return; }
-      void openPerson(name, from);
-    },
+    openPerson,
     showAuthor: (name) => {
       view.filters.author = name;
       remember({ author: name });

@@ -78,8 +78,6 @@ export interface ModModalActions {
   bindGuides: (el: HTMLElement) => void;
   /** this category narrowed to the author's mods */
   showAuthor: (name: string) => void;
-  /** the author's page: their mods from every category */
-  authorPage: (name: string) => void;
-  /** the author's profile in the app: a window for anybody, the profile page for the signed-in author's own name */
-  openPerson: (name: string, from: HTMLElement) => void;
+  /** the author's profile page in the app; the signed-in author's own name opens their own profile */
+  openPerson: (name: string) => void;
 }
