@@ -372,6 +372,10 @@ mod close_linux {
         else {
             return;
         };
+        // a bare container has no procps, and then there is no `pkill` to try
+        if Command::new("pkill").arg("--version").output().is_err() {
+            return;
+        }
         for force in [false, true] {
             let name = format!("mm-so-{}", &uuid::Uuid::new_v4().simple().to_string()[..9]);
             let link = std::env::temp_dir().join(&name);
