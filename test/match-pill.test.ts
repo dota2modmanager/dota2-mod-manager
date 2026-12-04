@@ -12,7 +12,7 @@ g.L = (strings: TemplateStringsArray | string, ...values: unknown[]) => (typeof 
   : strings.reduce((out, part, i) => out + part + (i < values.length ? String(values[i]) : ''), ''));
 
 const { pillModel, phaseWords, builtWords } = await import('../renderer/shell/match-pill.ts');
-const { slotHeroes, heldSlot } = await import('../renderer/shell/match-state.ts');
+const { slotHeroes, heldSlot, matchKey } = await import('../renderer/shell/match-state.ts');
 
 const state = (over: Partial<MatchState> = {}): MatchState => ({
   on: false, pending: false, seen: false, listening: false, error: null, flag: null, restart: false, heard: false,
@@ -112,6 +112,38 @@ test('once the game has the hero looks and no others, it says so and offers noth
   assert.equal(m.paused, false);
   assert.equal(m.action, null);
   assert.match(m.title, /больше ничей/);
+});
+
+test('after Restart & play the pill names the hero the game is built for, before Dota says anything', () => {
+  // the Dota the restart started is still loading: nothing heard yet
+  const loading = pillModel(state({ on: true, dotaRunning: true, applied: 'queenofpain', appliedName: 'Queen of Pain' }));
+  assert.equal(loading.text, 'Queen of Pain');
+  assert.equal(loading.heroId, 'queenofpain', 'with their portrait');
+  assert.equal(loading.done, true);
+  assert.equal(loading.paused, false, 'not "every hero is paused"');
+  assert.match(loading.title, /В игре образ Queen of Pain и больше ничей/);
+  // its menu: Dota is heard but names no hero
+  const menu = pillModel(draft({ heroId: null, heroName: null, phase: null, applied: 'queenofpain', appliedName: 'Queen of Pain' }));
+  assert.equal(menu.text, 'Queen of Pain · В меню');
+  assert.equal(menu.done, true);
+  // and the pause still owed is not a hero applied
+  const owed = pillModel(state({ on: true, pending: true, dotaRunning: true, applied: 'queenofpain', appliedName: 'Queen of Pain' }));
+  assert.equal(owed.done, false);
+  assert.equal(owed.text, 'Пауза после закрытия Dota');
+  // a Dota that names another hero is the swap: that hero, and the offer to restart for them
+  const swapped = pillModel(draft({ applied: 'queenofpain', appliedName: 'Queen of Pain' }));
+  assert.equal(swapped.heroId, 'luna');
+  assert.equal(swapped.action?.kind, 'restart');
+  // closed again, nothing applied: back to the paused words
+  assert.equal(pillModel(state({ on: true })).text, 'Образы героев на паузе');
+});
+
+test('the Hero builder and a hero window draw again when match mode or the hero it is built for changes, and not for a phase', () => {
+  const on = state({ on: true });
+  assert.notEqual(matchKey(on), matchKey(state({ on: false })));
+  assert.notEqual(matchKey(on), matchKey(state({ on: true, applied: 'queenofpain' })), 'Restart & play moved the pause');
+  assert.equal(matchKey(state({ on: true, applied: 'queenofpain' })), matchKey(state({ on: true, applied: 'npc_dota_hero_queenofpain' })));
+  assert.equal(matchKey(draft({ phase: 'DOTA_GAMERULES_STATE_HERO_SELECTION' })), matchKey(draft({ phase: 'DOTA_GAMERULES_STATE_STRATEGY_TIME', heard: true })));
 });
 
 test('a hero with nothing equipped needs no restart, unless the pause is still owed', () => {

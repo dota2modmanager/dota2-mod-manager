@@ -105,6 +105,13 @@ export function pillModel(s: MatchState | null): PillModel {
 
   // Dota has not named a hero yet
   if (!s.heard || !s.heroId || !s.heroName) {
+    // but the game has a hero's looks: from the restart that was just made, while the Dota it started
+    // is loading or on its menu. The pill says so, not that every hero is paused.
+    if (s.applied && s.appliedName && !s.pending) {
+      const named = heroName(s.appliedName);
+      return { ...m, heroId: s.applied, paused: false, done: true, text: s.heard ? `${named} · ${phaseWords(s.phase)}` : named,
+        title: L`В игре образ ${named} и больше ничей: у остальных героев их собственные предметы.` };
+    }
     return s.heard ? { ...m, title: L`Dota на связи. Герой появится здесь, когда ты его выберешь.` } : m;
   }
   // Dota has named the hero

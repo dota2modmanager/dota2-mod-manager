@@ -21,7 +21,7 @@ import { loadSetIcons, setsPane, type SetsState } from './item-sets.ts';
 import { afterPick, heroSets, isOpen, itemCosmeticSlots, openWindow, slotPane, slotState, takeOff, tryOnPick, type SlotState } from './item-builder.ts';
 import { deleteLook, heroKey, lookIsOn, looksOf, renameLook, saveLook, wornPicks } from './item-looks.ts';
 import { heroPortrait } from './item-hub.ts';
-import { heldSlot, matchNow, onMatch } from '../shell/match-state.ts';
+import { heldSlot, matchKey, matchNow, onMatch } from '../shell/match-state.ts';
 import { closeOverlay } from './catalog/overlay.ts';
 import { loadSlotEffects } from './catalog/lists.ts';
 import { openMenu } from '../ui/menu.ts';
@@ -36,9 +36,16 @@ interface HeroState { heroName: string; busy: boolean; tab: HeroTab; slot: SlotS
 /** The tab a hero's window was left on, for the next hero: a person going through sets keeps going through sets. */
 let lastTab: 'sets' | 'looks' | 'slot' = 'sets';
 
-/** Draws the open hero window again; match mode turned on or off while it is open moves its pauses. */
+/** Draws the open hero window again; match mode turned on or off, or the game built for another hero,
+ * while it is open moves its pauses. Not for a report that changes nothing of that. */
 let redrawOpen: (() => void) | null = null;
-onMatch(() => redrawOpen?.());
+let heldKey = '';
+onMatch((s) => {
+  const key = matchKey(s);
+  if (key === heldKey) return;
+  heldKey = key;
+  redrawOpen?.();
+});
 
 /**
  * @param opts.slot  open on this slot's tab, with `query` typed into its search and `select` chosen

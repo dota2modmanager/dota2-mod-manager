@@ -48,8 +48,10 @@ const CLOSE_MS: u64 = if cfg!(test) { 300 } else { 5000 };
 /// as running for a moment, and drop the start.
 const SETTLE_MS: u64 = if cfg!(test) { 20 } else { 1500 };
 /// A Dota that has run this long without a report is called silent: the launch option is missing,
-/// or Dota was started before the file was there. Dota takes some seconds to reach its menu.
-const SILENT_MS: f64 = 60_000.0;
+/// or Dota was started before the file was there. Dota takes a while to reach its menu and send its
+/// first report: 64 and 94 seconds after Play on the machine this was built on, so a minute called
+/// a Dota that was only loading silent.
+const SILENT_MS: f64 = 180_000.0;
 /// How often the listener looks for a post, and so how long stopping it can take.
 const LOOK_MS: u64 = 100;
 
@@ -614,7 +616,7 @@ pub fn on_running(o: &Owner, open: bool) {
         }
         if is_on(o) {
             tell(o);
-            // a minute without a report from a running Dota is called silent: told when it is
+            // three minutes without a report from a running Dota is called silent: told when it is
             let me = o.me.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_millis(SILENT_MS as u64 + 500));

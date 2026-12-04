@@ -39,6 +39,11 @@ export function watchMatch(): void {
 
 const short = (hero: string): string => hero.replace(/^npc_dota_hero_/, '');
 
+/** What the pause marks of the Hero builder and of a hero's window depend on: whether match mode is
+ * on, and for which hero the game is built. A screen draws again when this changes, and not for the
+ * phase of a match or a report that says the same. */
+export const matchKey = (s: MatchState): string => `${s.on}:${s.applied ? short(s.applied) : ''}`;
+
 /** The heroes a builder slot dresses: item:luna:head is luna's, item:axe+lina:weapon both's, and
  * item::courier or hud nobody's (crates/mm-core/src/schema/match_hold.rs slot_heroes). */
 export function slotHeroes(slot: string): string[] {
