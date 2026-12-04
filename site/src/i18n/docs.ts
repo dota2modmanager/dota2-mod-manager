@@ -448,10 +448,6 @@ const en: Record<CoreSlug, Doc> = {
             'Not that we know of, in the eight years these mods have existed. Valve bans for cheats, and a cosmetic mod gives no advantage.',
           ],
           [
-            'What about the ban wave over Overplus?',
-            'In February 2024 Valve permanently banned players who used Overplus. It was sold as a skin changer, but it also suggested counter-picks during the draft and pulled the camera further out than the game allows, and that is a cheat. The bans were for the advantage, not for the skins: no report from that wave names a player banned for cosmetic file mods alone. This app installs files and runs nothing inside the game. <a href="https://hawk.live/posts/what-is-overplus-dota-2">Hawk Live on what Overplus did</a>.',
-          ],
-          [
             'Can I use mods in ranked?',
             'They work there, and nothing in them touches the match. Whether you want an unsigned change to your client during a ranked game is your call.',
           ],
@@ -985,10 +981,6 @@ const ru: Record<CoreSlug, Doc> = {
           [
             'Кого-нибудь банили за косметические моды?',
             'Мы не знаем ни одного случая за восемь лет, что существуют эти моды. Valve банит за читы, а косметический мод не даёт преимущества.',
-          ],
-          [
-            'А волна банов за Overplus?',
-            'В феврале 2024 Valve навсегда забанила игроков, которые пользовались Overplus. Его продавали как скинченджер, но он ещё подсказывал контрпики на драфте и отодвигал камеру дальше, чем разрешает игра, а это чит. Банили за преимущество, а не за скины: ни в одном сообщении о той волне нет игрока, забаненного только за косметические моды файлов. Это приложение ставит файлы и ничего не запускает внутри игры. <a href="https://hawk.live/ru/posts/chto-takoe-overplus-dota-2">Hawk Live о том, что делал Overplus</a>.',
           ],
           [
             'Можно с модами в ранкед?',
