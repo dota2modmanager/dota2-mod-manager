@@ -20,9 +20,12 @@ once SignPath has reviewed that setup and issued the release certificate.
 
 **A signed and notarized macOS build.** The .dmg ships unsigned, which costs two things: the first
 launch needs Open from the context menu, and the app cannot install its own update, so it offers
-the release page instead. Both go away with an Apple Developer ID certificate, a hardened-runtime
-build and a notarization step in `release.yml`, and the certificate belongs to a person rather
-than to the project, the same problem the Windows signature goes through SignPath to solve.
+the release page instead. `release.yml` signs it with a Developer ID, hardened runtime included,
+and notarizes it once the repository holds the certificate's secrets. Apple gives a Developer ID
+only to a person or a company, so the certificate is that of a contributor, Andrii Lynnyk, who
+publishes the macOS build under his name ([code-signing-policy.md](code-signing-policy.md)). The
+app installing its own update on macOS comes after that: it needs the update feed to carry a
+macOS archive, signed with the updater key like the others.
 
 What stays missing on macOS whatever happens here is Valve's own part: the Workshop Tools that
 compile a model, a custom sound or a texture pack are Windows only, so on a Mac a mod built from

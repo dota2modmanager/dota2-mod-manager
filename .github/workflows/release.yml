@@ -337,7 +337,7 @@ jobs:
     needs: gate
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 90
     permissions:
       contents: write
     steps:
@@ -370,23 +370,61 @@ jobs:
           UPLOADER_APP_TOKEN: ${{ secrets.UPLOADER_APP_TOKEN }}
 
       # One stable name, so the site and the window can link releases/latest/download/<name>.
+      #
+      # With the Apple secrets, the app and the .dmg are signed with the Developer ID below, hardened
+      # runtime included, and notarized; Apple gives a Developer ID only to a person, and this one is
+      # the contributor who publishes the macOS build (docs/code-signing-policy.md, "The macOS
+      # build"). Tauri imports APPLE_CERTIFICATE into a throwaway keychain and notarizes the app; the
+      # .dmg around it is signed, notarized and stapled here. Without the secrets the build is ad-hoc
+      # signed as before, so a fork builds the same way.
       - name: Build and upload the .dmg to the draft
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
         run: |
           set -euo pipefail
+          signed=
+          if [ -n "$APPLE_CERTIFICATE" ] && [ -n "$APPLE_API_KEY_P8" ]; then
+            signed=1
+            export APPLE_SIGNING_IDENTITY="Developer ID Application: Andrii Lynnyk (2ZPJ5UJULK)"
+            export APPLE_API_KEY="$APPLE_API_KEY_ID" APPLE_API_ISSUER="$APPLE_API_ISSUER_ID"
+            export APPLE_API_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+            printf '%s' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY_PATH"
+          else
+            echo "::notice::no Apple secrets: the .dmg is ad-hoc signed and not notarized"
+            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD
+          fi
           npx tauri build --bundles app,dmg
           shopt -s nullglob
           dmgs=(target/release/bundle/dmg/*.dmg)
           [ "${#dmgs[@]}" -eq 1 ] || { echo "::error::expected one .dmg, found ${#dmgs[@]}"; exit 1; }
           mkdir -p dist
-          cp "${dmgs[0]}" dist/Dota-2-Mod-Manager-macOS-arm64.dmg
+          dmg=dist/Dota-2-Mod-Manager-macOS-arm64.dmg
+          cp "${dmgs[0]}" "$dmg"
+          app=(target/release/bundle/macos/*.app)
           bin=$(find "target/release/bundle/macos" -path '*/Contents/MacOS/*' -type f | head -1)
           [ "$(lipo -archs "$bin")" = "arm64" ] || { echo "::error::$bin is not arm64"; exit 1; }
-          codesign --verify --deep --strict "target/release/bundle/macos/"*.app
-          gh release upload "$TAG" --repo "$REPO" --clobber dist/Dota-2-Mod-Manager-macOS-arm64.dmg
+          codesign --verify --deep --strict "${app[0]}"
+          if [ -n "$signed" ]; then
+            codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$dmg"
+            xcrun notarytool submit "$dmg" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" \
+              --issuer "$APPLE_API_ISSUER" --wait --timeout 40m
+            xcrun stapler staple "$dmg"
+            # what a downloaded copy is checked against: Gatekeeper's verdict on both, and the ticket
+            for verdict in "$(spctl -a -vv -t exec "${app[0]}" 2>&1)" \
+              "$(spctl -a -vv -t open --context context:primary-signature "$dmg" 2>&1)"; do
+              echo "$verdict"
+              grep -q 'source=Notarized Developer ID' <<<"$verdict" || { echo "::error::Gatekeeper refused it"; exit 1; }
+            done
+            xcrun stapler validate "$dmg"
+          fi
+          gh release upload "$TAG" --repo "$REPO" --clobber "$dmg"
 
       - name: Check the .dmg is on the draft
         env:
