@@ -161,6 +161,10 @@ pub fn material_group(m: &str) -> Option<&'static str> {
     if re(r"^materials/overlays/(blood|petals|leaves)").is_match(m) {
         return Some("stains");
     }
+    // the neutral camps' ruins are no debris: one is the rim of Roshan's lair, which went with it
+    if m.starts_with("materials/models/props_debris/neutral_creep_camp") {
+        return None;
+    }
     if re(r"^materials/models/(props_debris|props_bones|props_rock|props_magic)/").is_match(m) {
         return Some("rocks");
     }
@@ -503,6 +507,8 @@ mod tests {
         assert_eq!(material_group("materials/nature/card_flowers_01.vmat"), Some("critters"));
         assert_eq!(material_group("materials/models/props_wildlife/frog.vmat"), Some("critters"));
         assert_eq!(material_group("materials/models/props_rock/rock_01.vmat"), Some("rocks"));
+        assert_eq!(material_group("materials/models/props_debris/neutral_creep_camp001.vmat"), None);
+        assert_eq!(material_group("materials/models/props_debris/candles001.vmat"), Some("rocks"));
         assert_eq!(material_group("materials/overlays/blood001.vmat"), Some("stains"));
         assert_eq!(material_group("materials/models/effects/riverflow.vmat"), Some("river"));
         assert_eq!(material_group("materials/models/effects/waterfall_00.vmat"), Some("waterfalls"));
