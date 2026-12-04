@@ -27,7 +27,7 @@ export function MatchDialog({ state, busy, onSteam, onRefresh }: {
   state: MatchState | null; busy: boolean; onSteam: () => void; onRefresh: () => void;
 }) {
   const flag = launchFlagState(state);
-  const counting = !!state && (state.closeAt !== null || state.revertAt !== null || (!state.silent && state.silentAt !== null));
+  const counting = !!state && (state.closeAt !== null || state.revertAt !== null || state.restartAt !== null);
   const now = useAppClock(state, counting);
   const waits = waitLines(state, now());
   const refresh = refreshButton(state);
@@ -35,14 +35,12 @@ export function MatchDialog({ state, busy, onSteam, onRefresh }: {
     <div className="match-dialog" role="dialog" aria-label={L`Матч-режим`}>
       <span className="md-title">{L`Матч-режим`}</span>
       <p className="md-note">{L`Образы остаются только у твоего героя. Остальные на паузе, поэтому все видят те предметы, которые надели сами.`}</p>
-      {(refresh !== 'hidden' || waits.close || waits.revert || waits.silent) && (
+      {refresh !== 'hidden' && (
         <div className="md-state">
-          {refresh !== 'hidden' && (
-            <button type="button" className="md-refresh" disabled={refresh === 'disabled' || busy} onClick={onRefresh}>
-              <span className="ms" aria-hidden="true">refresh</span>{L`Обновить состояние`}
-            </button>
-          )}
-          {([['revert', waits.revert], ['close', waits.close], ['silent', waits.silent]] as const).map(([key, words]) => words && (
+          <button type="button" className="md-refresh" disabled={refresh === 'disabled' || busy} onClick={onRefresh}>
+            <span className="ms" aria-hidden="true">refresh</span>{L`Обновить состояние`}
+          </button>
+          {([['revert', waits.revert], ['close', waits.close], ['restart', waits.restart]] as const).map(([key, words]) => words && (
             <p key={key} className="md-timer">
               <span className="ms" aria-hidden="true">timer</span>
               <span>{words}</span>

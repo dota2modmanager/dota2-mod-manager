@@ -633,7 +633,7 @@ fn refresh_state_does_nothing_in_the_middle_of_a_restart_and_with_match_mode_off
 }
 
 #[test]
-fn the_dialog_is_told_when_each_wait_ends() {
+fn the_dialog_is_told_when_force_close_is_offered() {
     let (f, _running) = stuck_at_force_close(30_000);
     let o = &f.o;
     // the wait for Dota to close, counted to the moment Force close is offered, and only while closing
@@ -645,14 +645,116 @@ fn the_dialog_is_told_when_each_wait_ends() {
     assert_eq!(state(o, false)["closeAt"], json!(1_000_005.0));
     o.core().match_watch.step = Some("building");
     assert!(state(o, false)["closeAt"].is_null());
-    // a Dota that is open and has said nothing since it started is called silent at this moment
-    {
-        let mut c = o.core();
-        c.match_watch.step = None;
-        c.match_watch.last = None;
-        c.match_watch.dota_since = Some(5_000.0);
-    }
-    assert_eq!(state(o, false)["silentAt"], json!(5_000.0 + SILENT_MS));
+}
+
+/// A restart for luna from a match she was reported in, run to the end of the sequence; Dota is not
+/// running yet.
+fn restarted_from_a_match() -> (Fixture, Arc<AtomicBool>) {
+    let (f, running, _asked) = restart_fixture(true);
+    let o = &f.o;
+    set_enabled(o, true);
+    post(port(o), &report(&token_of(o), "luna", "DOTA_GAMERULES_STATE_HERO_SELECTION"));
+    wait_for("the report", || state(o, false)["heard"] == json!(true));
+    restart(o, false);
+    wait_for("the restart", || step_of(o).is_null() && builds_asked(o) > 0);
+    (f, running)
+}
+
+#[test]
+fn the_whole_restart_is_timed_from_the_confirmation_to_the_match_joined_again() {
+    let (f, running) = restarted_from_a_match();
+    let o = &f.o;
+    let under_way = state(o, false);
+    assert!(under_way["restartAt"].is_number(), "counted while it runs");
+    assert!(under_way["lastRestart"].is_null());
+    // the new Dota is seen, and sits on its menu: a report with no match in it does not end the cycle
+    running.store(true, Ordering::SeqCst);
+    on_running(o, true);
+    assert!(state(o, false)["restartAt"].is_number(), "Dota being there is not the match joined");
+    let menu = json!({ "provider": { "name": "Dota 2", "appid": 570 }, "auth": { "token": token_of(o) } });
+    post(port(o), &menu);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(state(o, false)["restartAt"].is_number());
+    // the player reconnects
+    std::thread::sleep(Duration::from_millis(50));
+    post(port(o), &report(&token_of(o), "luna", "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS"));
+    wait_for("the match to be joined", || state(o, false)["restartAt"].is_null());
+    let done = state(o, false)["lastRestart"].clone();
+    assert_eq!(done["result"], json!("done"));
+    assert!(done["ms"].as_f64().is_some_and(|ms| ms >= 350.0), "the whole time, not the build's: {done}");
+    // a later report changes nothing
+    post(port(o), &report(&token_of(o), "luna", "DOTA_GAMERULES_STATE_POST_GAME"));
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(state(o, false)["lastRestart"], done);
+}
+
+#[test]
+fn a_restart_with_no_match_to_return_to_is_over_when_dota_is_there() {
+    let (f, running, _asked) = restart_fixture(true);
+    let o = &f.o;
+    set_enabled(o, true);
+    restart(o, false);
+    wait_for("the restart", || step_of(o).is_null() && builds_asked(o) > 0);
+    assert!(state(o, false)["restartAt"].is_number());
+    running.store(true, Ordering::SeqCst);
+    on_running(o, true);
+    let s = state(o, false);
+    assert!(s["restartAt"].is_null());
+    assert_eq!(s["lastRestart"]["result"], json!("done"));
+}
+
+#[test]
+fn a_restart_that_does_not_finish_is_remembered_as_it_ended() {
+    // Dota never starts
+    let (f, _running, _asked) = restart_fixture(true);
+    let o = &f.o;
+    o.core().match_watch.revert_ms = Some(300);
+    set_enabled(o, true);
+    post(port(o), &report(&token_of(o), "luna", "DOTA_GAMERULES_STATE_HERO_SELECTION"));
+    wait_for("the report", || state(o, false)["heard"] == json!(true));
+    restart(o, false);
+    wait_for("the give up", || state(o, false)["lastRestart"]["result"] == json!("noStart"));
+    assert!(state(o, false)["restartAt"].is_null());
+
+    // Dota starts and closes again before the match is joined
+    let (f2, running2) = restarted_from_a_match();
+    running2.store(true, Ordering::SeqCst);
+    on_running(&f2.o, true);
+    running2.store(false, Ordering::SeqCst);
+    on_running(&f2.o, false);
+    assert_eq!(state(&f2.o, false)["lastRestart"]["result"], json!("unfinished"));
+
+    // switched off, or refreshed, while it is under way
+    let (f3, _r3) = restarted_from_a_match();
+    revert(&f3.o);
+    assert_eq!(state(&f3.o, false)["lastRestart"]["result"], json!("unfinished"));
+    let (f4, _r4) = restarted_from_a_match();
+    set_enabled(&f4.o, false);
+    assert_eq!(state(&f4.o, false)["lastRestart"]["result"], json!("unfinished"));
+
+    // a Dota that is never back in a match is not counted for ever
+    let (f5, _r5) = restarted_from_a_match();
+    f5.o.core().match_watch.cycle.as_mut().unwrap().at = ((f5.o.opts.now)() - CYCLE_MAX_MS) - 1_000.0;
+    let s = state(&f5.o, false);
+    assert!(s["restartAt"].is_null());
+    assert_eq!(s["lastRestart"]["result"], json!("unfinished"));
+}
+
+#[test]
+fn force_close_keeps_the_start_of_the_cycle_and_a_new_press_begins_another() {
+    let (f, _running) = stuck_at_force_close(30_000);
+    let o = &f.o;
+    let first = state(o, false)["restartAt"].as_f64().unwrap();
+    std::thread::sleep(Duration::from_millis(30));
+    restart(o, true);
+    wait_for("the end of it", || step_of(o).is_null() && builds_asked(o) > 0);
+    assert_eq!(state(o, false)["restartAt"].as_f64(), Some(first), "the same cycle");
+    // pressed again with the first not over: that one is let go and this is a new one
+    std::thread::sleep(Duration::from_millis(30));
+    restart(o, false);
+    let s = state(o, false);
+    assert!(s["restartAt"].as_f64().unwrap() > first);
+    assert_eq!(s["lastRestart"]["result"], json!("unfinished"));
 }
 
 #[test]
