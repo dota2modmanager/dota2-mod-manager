@@ -20,13 +20,21 @@ either. Call it what you like, as long as somebody looking for this program does
 mistake, and as long as you do not suggest this project endorses or maintains it.
 
 **The logo and the artwork.** `.github/banner.svg`, the application icon and the images on the
-site are not covered by the code licence and are not yours to reuse. Draw your own.
+site are not covered by the code licence and are not yours to reuse. Draw your own. A video
+about this app is the exception, see below.
 
 **The domain and the channels.** `dota2modmanager.com`, the update feed, the Discord server and
 the accounts that publish releases belong to this project. A fork publishes from its own.
 
 **The impression that this is us.** You may not say your build is this one, sign or present it as
 coming from this project, or use the name of this project or its maintainer to recommend yours.
+
+## Videos, reviews and guides
+
+A video, a stream, an article or a guide about this app may show its name, its icon and its logo,
+thumbnail included, and may use screenshots of the app and of the site.
+Two limits: they stay on this app, never on another program or a fork, and the video does not
+present itself as made by this project unless it is.
 
 ## Why it is written like this
 
