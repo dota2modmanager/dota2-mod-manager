@@ -375,7 +375,9 @@ It is part of match mode and of nothing else in the app. With match mode on the 
 The listener is opened first and the file written second, so the file never names a port nobody
 listens on. The file asks for the match state and the hero and never for the player, whose section
 carries the Steam id and the account name, and it carries a token that every post must send back.
-The match id is never written to the log. Dota reads the file only when it starts, so a file written
+The match id is never written to the log. One thread serves the port, and a post has five seconds in
+total to arrive, not five per read, so a client that trickles bytes cannot hold it, and stopping the
+listener waits no longer than that. Dota reads the file only when it starts, so a file written
 under a running Dota is read at its next start, and the pill says so.
 
 The file is taken out when match mode is switched off, by the uninstaller, and by "Remove everything"

@@ -32,6 +32,9 @@ pub const PORT_SPAN: u16 = 10;
 const HOST: &str = "127.0.0.1";
 /// A post with `map`, `hero` and Dota's `previously`/`added` diffs runs to a few KB; the sign-in's
 /// 4 KB cap would drop some of them.
+/// All the time one post has to arrive in. The listener serves one connection at a time, so a slow
+/// client holds it for this long at most, and stopping it waits no longer than this.
+const READ_MAX: std::time::Duration = std::time::Duration::from_millis(if cfg!(test) { 800 } else { 5000 });
 const BODY_MAX: usize = 64 * 1024;
 /// Dota loads every file in the folder whose name starts with `gamestate_integration_`.
 pub const FILE_NAME: &str = "gamestate_integration_dota2modmanager.cfg";
@@ -197,7 +200,7 @@ pub fn parse(body: &[u8], token: &str) -> Option<Report> {
 /// One connection: the post read and answered at once, so Dota never waits on the app. Its body,
 /// or None for anything that is not a post or does not fit.
 pub fn take_post(sock: &mut TcpStream) -> Option<Vec<u8>> {
-    let request = crate::discord_auth::read_request(sock, BODY_MAX);
+    let request = crate::discord_auth::read_request(sock, BODY_MAX, READ_MAX);
     let _ = sock.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
     let (method, _, body) = request?;
     (method == "POST").then_some(body)
@@ -273,6 +276,28 @@ mod tests {
         assert_eq!(launch_flag(None, true), Some(false));
         assert_eq!(launch_flag(None, false), None);
         assert_eq!(launch_flag(Some("-gamestateintegrations"), true), Some(false), "a word, not a prefix");
+    }
+
+    #[test]
+    fn a_client_that_trickles_bytes_cannot_hold_the_listener() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        // one byte every 100 ms for three seconds: each read is quick, the request never ends
+        let client = std::thread::spawn(move || {
+            let mut sock = TcpStream::connect(("127.0.0.1", port)).unwrap();
+            for b in b"POST / HTTP/1.1\r\nx-slow: ".iter().chain(std::iter::repeat_n(&b'a', 40)) {
+                if sock.write_all(&[*b]).is_err() {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        });
+        let (mut sock, _) = listener.accept().unwrap();
+        let started = std::time::Instant::now();
+        assert!(take_post(&mut sock).is_none());
+        assert!(started.elapsed() < std::time::Duration::from_millis(1800), "gave up after {:?}", started.elapsed());
+        drop(sock);
+        let _ = client.join();
     }
 
     #[test]

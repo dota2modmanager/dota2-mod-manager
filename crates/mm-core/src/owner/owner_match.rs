@@ -469,7 +469,8 @@ fn open(o: &Owner) -> Result<Option<u16>, String> {
     Ok(Some(port))
 }
 
-/// The listener stopped, and the port let go of before this returns.
+/// The listener stopped, and the port let go of before this returns: at most one post's time
+/// (gsi.rs READ_MAX) after it was told to.
 fn stop(o: &Owner) {
     let (flag, thread) = {
         let mut c = o.core();
