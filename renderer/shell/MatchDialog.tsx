@@ -25,10 +25,10 @@ function useAppClock(state: MatchState | null, counting: boolean): () => number 
 
 export function MatchDialog({ state, onSteam }: { state: MatchState | null; onSteam: () => void }) {
   const flag = launchFlagState(state);
-  const counting = !!state && (state.closeAt !== null || state.revertAt !== null || state.restartAt !== null);
+  const counting = !!state && (state.closeAt !== null || state.revertAt !== null);
   const now = useAppClock(state, counting);
   const waits = waitLines(state, now());
-  const lines = ([['revert', waits.revert], ['close', waits.close], ['restart', waits.restart]] as const).filter(([, words]) => words);
+  const lines = ([['revert', waits.revert], ['close', waits.close]] as const).filter(([, words]) => words);
   return (
     <div className="match-dialog" role="dialog" aria-label={L`Матч-режим`}>
       <span className="md-title">{L`Матч-режим`}</span>

@@ -57,35 +57,8 @@ const SETTLE_MS: u64 = if cfg!(test) { 20 } else { 1500 };
 /// first report: 64 and 94 seconds after Play on the machine this was built on, so a minute called
 /// a Dota that was only loading silent.
 const SILENT_MS: f64 = 180_000.0;
-/// A restart that has not got Dota back into its match after this long is no longer counted: the
-/// player did not come back, or there was no match to come back to.
-const CYCLE_MAX_MS: f64 = 10.0 * 60.0 * 1000.0;
 /// How often the listener looks for a post, and so how long stopping it can take.
 const LOOK_MS: u64 = 100;
-
-/// Restart & play from the player's confirmation to Dota being back in its match: the whole cycle of
-/// a restart, as the dialog counts it. Joining the match again is the player's click; the cycle ends
-/// when Dota reports the match, and is only timed, never waited on.
-#[derive(Debug, Clone, Copy)]
-struct Cycle {
-    at: f64,
-    /// a match was reported when the restart began, so the cycle ends when Dota reports one again;
-    /// without one it ends when the new Dota is seen
-    rejoin: bool,
-    /// Dota has been started (the sequence's last step)
-    launched: bool,
-}
-
-/// How the last cycle ended.
-#[derive(Debug, Clone, Copy)]
-enum Ended {
-    /// back in the match (or, with no match to return to, Dota seen), after this many ms
-    Done(f64),
-    /// Dota never showed up
-    NoStart,
-    /// switched off, given up, closed again or not back within `CYCLE_MAX_MS`
-    Unfinished,
-}
 
 /// What the owner keeps between Dota's posts.
 #[derive(Debug, Default)]
@@ -114,10 +87,6 @@ pub struct MatchWatch {
     dota_since: Option<f64>,
     /// when the pill offers Force close (ms), while the app waits for Dota to close
     close_until: Option<f64>,
-    /// the restart under way, from the confirmation to the match joined again
-    cycle: Option<Cycle>,
-    /// how the one before it ended, for the dialog to show when nothing is being counted
-    last_cycle: Option<Ended>,
     /// when the hero's looks are let go if Dota has not started (ms); the thread that does it only
     /// acts while `revert_gen` still is the number it was started with
     revert_at: Option<f64>,
@@ -198,12 +167,6 @@ fn state_of(w: &MatchWatch, s: &Seen, now: f64) -> Value {
         "now": now,
         "closeAt": if w.step == Some("closing") { w.close_until } else { None },
         "revertAt": w.revert_at,
-        "restartAt": w.cycle.map(|c| c.at),
-        "lastRestart": w.last_cycle.map(|e| match e {
-            Ended::Done(ms) => json!({ "result": "done", "ms": ms }),
-            Ended::NoStart => json!({ "result": "noStart", "ms": 0 }),
-            Ended::Unfinished => json!({ "result": "unfinished", "ms": 0 }),
-        }),
         "dotaRunning": s.running,
         "silent": s.running && last.is_none() && w.dota_since.is_some_and(|since| now - since >= SILENT_MS),
     })
@@ -250,9 +213,6 @@ fn state(o: &Owner, check: bool) -> Value {
     }
     let (running, now) = ((o.opts.dota_running)(), (o.opts.now)());
     let mut c = o.core();
-    if c.match_watch.cycle.is_some_and(|y| now - y.at > CYCLE_MAX_MS) {
-        end_cycle(&mut c.match_watch, now, Ended::Unfinished);
-    }
     if !running {
         c.match_watch.dota_since = None;
     } else if c.match_watch.dota_since.is_none() {
@@ -319,15 +279,6 @@ fn disarm_revert(w: &mut MatchWatch) -> bool {
     w.revert_at.take().is_some()
 }
 
-/// The cycle over, however it ended. Whoever ends it first decides; a second call changes nothing.
-fn end_cycle(w: &mut MatchWatch, now: f64, how: Ended) {
-    let Some(c) = w.cycle.take() else { return };
-    w.last_cycle = Some(match how {
-        Ended::Done(_) => Ended::Done((now - c.at).max(0.0)),
-        other => other,
-    });
-}
-
 fn revert_due(o: &Owner, gen: u64) {
     {
         let mut c = o.core();
@@ -342,7 +293,6 @@ fn revert_due(o: &Owner, gen: u64) {
         return;
     }
     o.diag("match mode: Dota did not start in time");
-    end_cycle(&mut o.core().match_watch, (o.opts.now)(), Ended::NoStart);
     release(o);
     tell(o);
 }
@@ -354,12 +304,7 @@ fn release(o: &Owner) {
         o.diag(&format!("match mode: {hero}'s looks come off"));
         set_applied(o, None);
     }
-    {
-        let now = (o.opts.now)();
-        let mut c = o.core();
-        disarm_revert(&mut c.match_watch);
-        end_cycle(&mut c.match_watch, now, Ended::Unfinished);
-    }
+    disarm_revert(&mut o.core().match_watch);
     rebuild(o);
 }
 
@@ -561,17 +506,7 @@ fn run(me: &Weak<Owner>, listener: &TcpListener, stop: &AtomicBool, token: &str)
 
 fn took(o: &Owner, r: Report) {
     let line = r.log_line();
-    let in_match = r.phase.is_some();
-    let now = (o.opts.now)();
-    let changed = {
-        let mut c = o.core();
-        // the restarted Dota is back in the match: the cycle is over, the player's click on
-        // Reconnect and all
-        if in_match && c.match_watch.cycle.is_some_and(|y| y.launched && y.rejoin) {
-            end_cycle(&mut c.match_watch, now, Ended::Done(0.0));
-        }
-        take(&mut c.match_watch, r)
-    };
+    let changed = take(&mut o.core().match_watch, r);
     if changed {
         o.diag(&line);
         tell(o);
@@ -589,7 +524,6 @@ fn set_enabled(o: &Owner, on: bool) -> Value {
         let mut c = o.core();
         c.match_watch.step = None;
         c.match_watch.own_close = false;
-        end_cycle(&mut c.match_watch, (o.opts.now)(), Ended::Unfinished);
     }
     if on {
         {
@@ -611,7 +545,6 @@ fn set_enabled(o: &Owner, on: bool) -> Value {
 /// Everything match mode keeps outside the settings let go of: the listener, the file in the game,
 /// what Dota said. The settings and the build are the caller's.
 fn take_down(o: &Owner) {
-    let now = (o.opts.now)();
     stop(o);
     if let Some(game) = o.core().game() {
         match crate::gsi::remove_cfg(&game) {
@@ -626,7 +559,6 @@ fn take_down(o: &Owner) {
     let _ = c.settings.set("matchBuilding", json!(false));
     c.match_watch.error = None;
     disarm_revert(&mut c.match_watch);
-    end_cycle(&mut c.match_watch, now, Ended::Unfinished);
     closed(&mut c.match_watch);
 }
 
@@ -638,7 +570,6 @@ pub fn removed_everything(o: &Owner) {
         let mut c = o.core();
         c.match_watch.error = None;
         disarm_revert(&mut c.match_watch);
-        end_cycle(&mut c.match_watch, (o.opts.now)(), Ended::Unfinished);
         closed(&mut c.match_watch);
         c.match_watch.owed = false;
     }
@@ -670,8 +601,6 @@ fn restart(o: &Owner, force: bool) -> Value {
     };
     set_applied(o, hero.as_deref());
     set_building(o, hero.is_some());
-    let now = (o.opts.now)();
-    let forced_again = o.core().match_watch.step == Some("force");
     o.diag(&format!(
         "match mode: restart and play as {}{}",
         hero.as_deref().unwrap_or("no hero"),
@@ -679,15 +608,7 @@ fn restart(o: &Owner, force: bool) -> Value {
     ));
     {
         let mut c = o.core();
-        // Force close is the same restart again and keeps its start; any other press is a new cycle
-        if forced_again {
-            c.match_watch.step = Some("closing");
-        } else {
-            end_cycle(&mut c.match_watch, now, Ended::Unfinished);
-            let rejoin = c.match_watch.last.as_ref().is_some_and(|l| l.phase.is_some());
-            c.match_watch.cycle = Some(Cycle { at: now, rejoin, launched: false });
-            c.match_watch.step = Some("closing");
-        }
+        c.match_watch.step = Some("closing");
         // this restart is the build the switch was waiting for
         c.match_watch.owed = false;
         disarm_revert(&mut c.match_watch);
@@ -784,9 +705,6 @@ fn build_and_start(o: &Owner, hero: Option<&str>) {
         })],
     );
     set_step(o, Some("starting"));
-    if let Some(c) = o.core().match_watch.cycle.as_mut() {
-        c.launched = true;
-    }
     crate::owner_app::launch(o);
     set_step(o, None);
     arm_revert(o);
@@ -805,11 +723,6 @@ pub fn on_running(o: &Owner, open: bool) {
             c.match_watch.own_close = false;
             // it started: the wait for it is over
             disarm_revert(&mut c.match_watch);
-            // a restart with no match to return to is over once the new Dota is there
-            let now = (o.opts.now)();
-            if c.match_watch.cycle.is_some_and(|y| y.launched && !y.rejoin) {
-                end_cycle(&mut c.match_watch, now, Ended::Done(0.0));
-            }
         }
         if is_on(o) {
             tell(o);
@@ -846,12 +759,7 @@ pub fn on_running(o: &Owner, open: bool) {
         return;
     }
     // a Dota that started and closed again within the wait is a close like any other
-    {
-        let now = (o.opts.now)();
-        let mut c = o.core();
-        disarm_revert(&mut c.match_watch);
-        end_cycle(&mut c.match_watch, now, Ended::Unfinished);
-    }
+    disarm_revert(&mut o.core().match_watch);
     let mut build = owed;
     if is_on(o) {
         if let Some(hero) = applied(o) {

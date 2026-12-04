@@ -3,9 +3,6 @@
 //! that core: what it wrote to disk older copies still read, so the Rust keeps its formats. How a
 //! module came to be is in the tag: `git show v3.8.0:src/patcher.ts`.
 
-// The settings' defaults are one `json!` literal, and each key it lists is a level of the macro.
-#![recursion_limit = "256"]
-
 // The crate's public API is what the shell (src-tauri), mm-cli and the tests in tests/ call, and
 // nothing more: everything else is crate-private, so rustc reports code nobody calls. A module the
 // shell needs moves from `pub(crate) use` to `pub use` below.

@@ -174,8 +174,6 @@ const mmss = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padS
 /** Minutes and seconds left of a wait, 0:27: a started second counts. */
 export const clock = (ms: number): string => mmss(Math.max(0, Math.ceil(ms / 1000)));
 
-/** Minutes and seconds gone, 0:27: a second counts when it is over. */
-export const elapsed = (ms: number): string => mmss(Math.max(0, Math.floor(ms / 1000)));
 
 /** The waits the dialog counts down, each in words, or null when it is not being waited for. `now` is
  * the app's clock in ms (the state carries it, so the window's own clock is never compared with it). */
@@ -184,28 +182,15 @@ export interface WaitLines {
   close: string | null;
   /** Dota was started or restarted and has not shown up; the hero's looks are let go when this runs out */
   revert: string | null;
-  /** Restart & play, the whole cycle: counted while it runs, and what the last one took after it. It
-   * is the one line that stays, so the section does not come and go */
-  restart: string | null;
 }
 
 export function waitLines(s: MatchState | null, now: number): WaitLines {
-  if (!s?.on) return { close: null, revert: null, restart: null };
+  if (!s?.on) return { close: null, revert: null };
   const left = (at: number | null | undefined): string | null => (at === null || at === undefined ? null : clock(at - now));
   return {
     close: s.step === 'closing' ? left(s.closeAt) && L`Жду, пока Dota закроется, принудительное закрытие через ${left(s.closeAt)}` : null,
     revert: left(s.revertAt) && L`Вернётся на паузу через ${left(s.revertAt)}`,
-    restart: restartLine(s, now),
   };
-}
-
-function restartLine(s: MatchState, now: number): string | null {
-  if (s.restartAt !== null && s.restartAt !== undefined) return L`Перезапуск идёт: ${elapsed(now - s.restartAt)}`;
-  const last = s.lastRestart;
-  if (!last) return null;
-  if (last.result === 'noStart') return L`Последний перезапуск: Dota не запустилась`;
-  if (last.result === 'unfinished') return L`Последний перезапуск: не завершён`;
-  return L`Последний перезапуск: ${elapsed(last.ms)}`;
 }
 
 /** The toast after a Restart & play build for a hero. A build that failed says nothing here: Dota starts all the same. */

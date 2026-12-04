@@ -395,9 +395,8 @@ window); if it never does, the hero's looks are let go and the build goes back t
 `matchHero` is what the build is for, not proof that the game has those looks, so Restart & play also
 sets `matchBuilding` until its build is done. An app that starts with it still set (it quit or
 crashed in the middle of the build) lets the hero go and owes the pause, and a build that fails does
-the same, so the pill never ticks looks that are not in the game. Switching match mode off and on does the same by hand. The dialog counts that wait down, and times the whole
-restart, from the confirmation to Dota reporting the match again (the player's click on Reconnect
-included), and shows what the last one took when nothing is under way.
+the same, so the pill never ticks looks that are not in the game. Switching match mode off and on does the same by hand. The dialog counts that wait down, and the wait
+before Force close is offered.
 
 **The switch** is in the status bar (`renderer/shell/MatchPill.tsx`): the first time, a click opens a
 dialog (`renderer/shell/MatchDialog.tsx`) that only explains, and the next click turns it on, which

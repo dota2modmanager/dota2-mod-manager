@@ -11,7 +11,7 @@ g.L = (strings: TemplateStringsArray | string, ...values: unknown[]) => (typeof 
   ? strings
   : strings.reduce((out, part, i) => out + part + (i < values.length ? String(values[i]) : ''), ''));
 
-const { pillModel, phaseWords, builtWords, switchClick, needsLaunchFlag, launchFlagState, clock, elapsed, waitLines } = await import('../renderer/shell/match-pill.ts');
+const { pillModel, phaseWords, builtWords, switchClick, needsLaunchFlag, launchFlagState, clock, waitLines } = await import('../renderer/shell/match-pill.ts');
 const { slotHeroes, heldSlot, matchKey } = await import('../renderer/shell/match-state.ts');
 
 const state = (over: Partial<MatchState> = {}): MatchState => ({
@@ -294,26 +294,8 @@ test('the dialog counts down to Force close only while Dota is asked to close', 
   assert.equal(waitLines({ ...closing, step: 'building' }, 1_001_000).close, null);
 });
 
-test('a stopwatch counts the seconds gone, and a countdown the seconds left', () => {
-  assert.equal(elapsed(26_900), '0:26', 'a second counts once it is over');
-  assert.equal(elapsed(65_000), '1:05');
-  assert.equal(elapsed(-3_000), '0:00');
-});
-
-test('the restart line is there all the time: the stopwatch while it runs, then what the last one took', () => {
-  const running = timed({ restartAt: 1_000_000 - 12_500 });
-  assert.equal(waitLines(running, 1_000_000).restart, 'Перезапуск идёт: 0:12');
-  const done = timed({ lastRestart: { result: 'done', ms: 38_400 } });
-  assert.equal(waitLines(done, 1_000_000).restart, 'Последний перезапуск: 0:38');
-  assert.equal(waitLines(timed({ lastRestart: { result: 'noStart', ms: 0 } }), 0).restart, 'Последний перезапуск: Dota не запустилась');
-  assert.equal(waitLines(timed({ lastRestart: { result: 'unfinished', ms: 0 } }), 0).restart, 'Последний перезапуск: не завершён');
-  // one under way wins over the one before it; no restart yet says nothing
-  assert.equal(waitLines(timed({ restartAt: 999_000, lastRestart: { result: 'done', ms: 5_000 } }), 1_000_000).restart, 'Перезапуск идёт: 0:01');
-  assert.equal(waitLines(timed(), 0).restart, null);
-});
-
 test('with match mode off nothing is counted', () => {
-  const off = state({ now: 1_000_000, revertAt: 1_027_000, closeAt: 1_005_000, restartAt: 990_000, lastRestart: { result: 'done', ms: 1 }, applied: 'luna' });
-  assert.deepEqual(waitLines(off, 1_000_000), { close: null, revert: null, restart: null });
+  const off = state({ now: 1_000_000, revertAt: 1_027_000, closeAt: 1_005_000, applied: 'luna' });
+  assert.deepEqual(waitLines(off, 1_000_000), { close: null, revert: null });
   assert.equal(waitLines(null, 0).revert, null);
 });

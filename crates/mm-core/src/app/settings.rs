@@ -9,7 +9,9 @@ use crate::js;
 
 /// Every setting and where it starts, in the order the file lists them.
 pub fn defaults() -> Map<String, Value> {
-    let v = json!({
+    // Two literals, joined in order: every key a `json!` lists is a level of the macro, and one literal
+    // for them all went past the compiler's default recursion limit.
+    let first = json!({
         "dotaGamePath": null,
         "langSuffix": "russian",
         "langFolderLock": null,
@@ -42,6 +44,8 @@ pub fn defaults() -> Map<String, Value> {
         "heroPortraitsStock": false,
         "everyoneExcluded": [],
         "everyoneLeftOut": [],
+    });
+    let second = json!({
         "matchMode": false,
         "matchNoticeSeen": false,
         "matchModeToken": null,
@@ -55,10 +59,13 @@ pub fn defaults() -> Map<String, Value> {
         "downloadProxy": "",
         "resourceCompilerPath": null,
     });
-    match v {
-        Value::Object(o) => o,
-        _ => Map::new(),
+    let mut all = Map::new();
+    for part in [first, second] {
+        if let Value::Object(o) = part {
+            all.extend(o);
+        }
     }
+    all
 }
 
 /// `{...DEFAULTS, ...parsed}`: a key the file has keeps its place among the defaults, a key it adds

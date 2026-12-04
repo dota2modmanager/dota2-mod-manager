@@ -336,11 +336,6 @@ export interface MatchState {
   closeAt: number | null;
   /** the hero's looks are let go at this moment if Dota has not started */
   revertAt: number | null;
-  /** Restart & play began at this moment and is not over: the cycle ends when Dota reports the match
-   * again (or, with no match to return to, when Dota is seen) */
-  restartAt: number | null;
-  /** how the restart before it ended, `ms` being the whole cycle for 'done'; null before any */
-  lastRestart: { result: 'done' | 'noStart' | 'unfinished'; ms: number } | null;
 }
 
 /** A Restart & play build done: how long it took, and why it failed if it did. heroId is null when
