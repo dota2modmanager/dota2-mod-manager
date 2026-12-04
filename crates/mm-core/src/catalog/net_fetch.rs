@@ -253,7 +253,16 @@ impl Net {
         // a method with a body, and one without; an unknown method is refused, never sent as GET
         macro_rules! with_headers {
             ($req:expr) => {{
-                let mut req = $req.config().timeout_global(timeout).build();
+                // the agent waits head_ms (10 s) for each step of a request, and the shorter bound
+                // wins: the call's own one replaces those, or the upload API, which answers only
+                // once it has opened the pull request, is cut off before it can
+                let mut req = $req
+                    .config()
+                    .timeout_global(timeout)
+                    .timeout_send_request(timeout)
+                    .timeout_send_body(timeout)
+                    .timeout_recv_response(timeout)
+                    .build();
                 for (k, v) in headers {
                     req = req.header(*k, *v);
                 }
@@ -727,6 +736,28 @@ Connection: close
         server.join().unwrap();
         assert_eq!(plain, (200, Some("\"v1\"".to_string())));
         assert_eq!(held.0, 304);
+    }
+
+    /// The catalog's upload API answers a mod with styles only after it has opened the pull request,
+    /// well past the agent's wait for a head; a call given its own bound waits that long.
+    #[test]
+    fn a_direct_call_waits_its_own_bound_for_the_answer_not_the_agents() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/api/submit", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 8192];
+            let _ = sock.read(&mut buf).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(600));
+            let reply = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+            sock.write_all(reply.as_bytes()).unwrap();
+        });
+        let net = super::Net::new(|| 0.0);
+        net.set_timing(Some(super::Timing { head_ms: 200, idle_ms: 30000 }));
+        let got = net.direct("POST", &url, &[], Some(b"form"), 5000);
+        server.join().unwrap();
+        assert_eq!(got.unwrap(), (200, b"{}".to_vec()));
     }
 
     #[test]
