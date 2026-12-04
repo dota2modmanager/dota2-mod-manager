@@ -3,7 +3,13 @@
 # Dota has a native macOS build (game/bin/osx64), the mods are the same files in the same folders,
 # and the parts of the app that were Windows-shaped - finding Steam, the frameless window, a link
 # handed over by the browser - now have a macOS branch. A branch nobody runs is a branch that rots,
-# so this builds the .app and the .dmg (the Tauri shell, src-tauri/) on every merge to main.
+# so this builds the .app and the .dmg (the Tauri shell, src-tauri/) once a night, and on a merge
+# that touches the shell itself.
+#
+# Not on every merge: the build takes some 13 minutes on a runner GitHub is short of (arm64
+# macOS queues for a long time, and once gave up on a job altogether), and each merge to main sat
+# yellow until it was done. A core change that breaks the macOS build is caught by the next night
+# and, at the latest, by the macOS job of the release.
 #
 # Nothing here is published. There is no release step: the release still ships Windows and Linux,
 # and no macOS build is signed yet, so a release would offer a download that macOS refuses to
@@ -16,11 +22,22 @@ name: macOS
 on:
   push:
     branches: [main]
+    paths:
+      - 'src-tauri/**'
+      - '.github/workflows/macos.yml'
+  schedule:
+    - cron: '30 2 * * *'
   workflow_dispatch:
 
 
 permissions:
   contents: read
+
+
+# only the newest main is worth a build: a run still queued for an older merge gives way to it
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
 
 
 jobs:
