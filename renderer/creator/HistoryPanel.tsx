@@ -1,5 +1,6 @@
 /* What became of the mods sent from the author's window: the catalog's own record for the upload
- * key, asked for when the panel opens and again on Refresh. Drawn above the author's window so it
+ * key and the pull requests that credit the author names confirmed on the profile, asked for when
+ * the panel opens and again on Refresh. Drawn above the author's window so it
  * works from the drafts list as well as from a draft.
  *
  * Laid out as a timeline: a tally on top that is also the filter (all, on moderation, accepted,
@@ -168,7 +169,9 @@ export function HistoryPanel({ m, actions }: { m: CreatorModel; actions: Creator
           <div className="creator-history-empty big">
             <span className="ms">rocket_launch</span>
             <b>{L`Загрузок еще нет`}</b>
-            <span>{L`Отправленные моды появятся здесь: на модерации, принятые и отклонённые с причиной.`}</span>
+            <span>{m.hasAuthors
+              ? L`Отправленные моды появятся здесь: на модерации, принятые и отклонённые с причиной.`
+              : L`История берётся по имени автора, подтверждённому в профиле: войди через Discord и подтверди имя в разделе «Профиль» → «Мои работы».`}</span>
           </div>
         )}
       </motion.div>
