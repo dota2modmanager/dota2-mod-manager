@@ -17,7 +17,11 @@ const RESTORE = '<svg viewBox="0 0 12 12" width="12" height="12"><rect x="2" y="
 const MAXIMIZE = '<svg viewBox="0 0 12 12" width="12" height="12"><rect x="2.5" y="2.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.2" rx="1"/></svg>';
 
 /** The maximize button draws what it will do: restore a maximized window, maximize one that is not. */
-export const paintMaximized = (maxed: boolean): void => { byId('winMax').innerHTML = maxed ? RESTORE : MAXIMIZE; };
+export const paintMaximized = (maxed: boolean): void => {
+  byId('winMax').innerHTML = maxed ? RESTORE : MAXIMIZE;
+  // a maximized window fills the screen edge to edge, so it loses its rounded corners (base.css)
+  document.documentElement.toggleAttribute('data-maximized', maxed);
+};
 
 byId('winMin').addEventListener('click', () => window.api.win.minimize());
 byId('winMax').addEventListener('click', () => window.api.win.maximize());

@@ -255,12 +255,27 @@ pub fn open(app: &tauri::App, owner: Arc<Backend>, o: Open) -> tauri::Result<Web
         .initialization_script("document.documentElement.dataset.platform = 'macos';");
     #[cfg(not(target_os = "macos"))]
     let builder = builder.decorations(false);
+    // Windows: the window is see-through and the page draws its own rounded corners
+    // (html[data-platform="windows"] in renderer/styles/base.css). Windows 10 has no rounded
+    // frameless windows of its own, and the shadow of an undecorated window is a square 1px
+    // frame that would show around the cut corners, so it goes. The script runs as the document
+    // is created, before it has an <html> element to mark, so it waits for that element.
+    #[cfg(windows)]
+    let builder = builder
+        .transparent(true)
+        .shadow(false)
+        .background_color(tauri::window::Color(0, 0, 0, 0))
+        .initialization_script(
+            "(() => { const mark = () => { const h = document.documentElement; if (h) h.dataset.platform = 'windows'; return !!h; }; \
+             if (!mark()) new MutationObserver((_, o) => { if (mark()) o.disconnect(); }).observe(document, { childList: true }); })();",
+        );
+    #[cfg(not(windows))]
+    let builder = builder.background_color(tauri::window::Color(5, 5, 6, 255));
     let win = builder
         .title("Dota 2 Mod Manager")
         .inner_size(fit.width, fit.height)
         .min_inner_size(fit.min_width, fit.min_height)
         .visible(!o.quiet)
-        .background_color(tauri::window::Color(5, 5, 6, 255))
         .initialization_script(&o.init_script)
         // The window shows one page and never another: a page it navigated to would inherit
         // window.api (crates/mm-core/src/app/main_window.rs has the whole reason). A link that wants a browser gets one.
