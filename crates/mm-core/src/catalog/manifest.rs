@@ -43,10 +43,18 @@ pub struct Entry {
 pub struct Manifest {
     by_name: HashMap<(String, String), Entry>,
     by_asset: HashMap<(String, String), Entry>,
+    /// both names with spaces as dots: GitHub writes a release asset's spaces as dots, and some
+    /// manifest entries carry that asset name as their `name` too, so mods.json's spaced name
+    /// would otherwise find nothing and every address would answer 404
+    by_dotted: HashMap<(String, String), Entry>,
 }
 
 fn key(category: &str, name: &str) -> (String, String) {
     (category.to_ascii_lowercase(), name.to_string())
+}
+
+fn dotted(category: &str, name: &str) -> (String, String) {
+    (category.to_ascii_lowercase(), name.replace(' ', "."))
 }
 
 impl Manifest {
@@ -86,13 +94,18 @@ impl Manifest {
                     out.by_asset.insert(asset_key, entry.clone());
                 }
             }
+            for dotted_key in [dotted(category, name), dotted(category, &entry.asset)] {
+                if out.by_dotted.get(&dotted_key).is_none_or(fresh) {
+                    out.by_dotted.insert(dotted_key, entry.clone());
+                }
+            }
         }
         Ok(out)
     }
 
     pub fn find(&self, category: &str, name: &str) -> Option<&Entry> {
         let k = key(category, name);
-        self.by_name.get(&k).or_else(|| self.by_asset.get(&k))
+        self.by_name.get(&k).or_else(|| self.by_asset.get(&k)).or_else(|| self.by_dotted.get(&dotted(category, name)))
     }
 }
 
@@ -183,6 +196,21 @@ mod tests {
         let m = Manifest::parse(text).unwrap();
         assert_eq!(m.find("x", "a.zip").unwrap().url, "https://example.test/new.zip");
         assert!(m.find("x", "b.zip").is_none());
+    }
+
+    #[test]
+    fn an_entry_named_like_its_asset_is_found_by_the_catalogs_spaced_name() {
+        // as the live manifest had Chaos Baby Roshan: name and asset both dotted, so the exact
+        // lookup missed, the dataset was asked for the spaced name and every address said 404
+        let text = r#"{"files":[
+          {"category":"couriers","name":"Chaos.Baby.Roshan.Style.I.zip","asset":"Chaos.Baby.Roshan.Style.I.zip",
+           "url":"https://github.com/h6rd/Dota2PornFx/releases/download/couriers/Chaos.Baby.Roshan.Style.I.zip",
+           "sha256":"aa","size":1,"date":1}
+        ]}"#;
+        let m = Manifest::parse(text).unwrap();
+        let e = m.find("couriers", "Chaos Baby Roshan Style I.zip").unwrap();
+        assert_eq!(e.name, "Chaos.Baby.Roshan.Style.I.zip");
+        assert!(m.find("heroes", "Chaos Baby Roshan Style I.zip").is_none());
     }
 
     #[test]
