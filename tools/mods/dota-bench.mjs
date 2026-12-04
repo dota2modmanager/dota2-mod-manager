@@ -22,12 +22,14 @@
  *                          Aghanim's Scepter and Shard by -item, -wtf, and -createhero for an enemy.
  *                          Pictures of the hero close and turned in the inspect, the attack on the
  *                          enemy and every ability; the console log tells which server it was.
- *   npm run dota:bench -- --loadout --vpk <mod_dir.vpk> --hero <hero> [--search <name>]
+ *   npm run dota:bench -- --loadout --vpk <mod_dir.vpk> --hero <hero> [--search <name>] [--tile <n>]
  *                          the hero on its pedestal in the main menu's Heroes page, as a player sees
  *                          a persona or a set: the demo map puts it among effects, a target dummy and
  *                          a second copy of the hero. The page is opened by typing --search (the
  *                          hero's name, its internal one by default) into the grid's search and
- *                          clicking the tile the grid lights (dota-bench/tile.ps1); then the model is
+ *                          clicking the tile the grid lights (dota-bench/tile.ps1); a search that
+ *                          lights several stops the run unless --tile names one ("axe" lights Axe
+ *                          and Drow Ranger: --tile 1); then the model is
  *                          turned by dragging, a picture each quarter.
  *   npm run dota:bench -- --loadout --persona-tab --hero <hero>
  *                          the game's own persona on the same page, for a picture to hold a built one
@@ -84,6 +86,7 @@ import { createRequire } from 'node:module';
 import { attackVerdict, readDiffs } from './dota-bench/verdict.mjs';
 import { placeSchema } from './dota-bench/schema.mjs';
 import { modsIn } from './dota-bench/mods.mjs';
+import { litTiles, tilePoints, pickTile } from './dota-bench/tiles.mjs';
 import { hear } from './dota-bench/hear.mjs';
 import { SPOTS, readFps, readBusy, mean, fpsChange } from './dota-bench/fps.mjs';
 import { readBars, bodyOf, spawned, follow, frame, readSkills, bindOf, unknownCommands, SCAN, SKILLS, DEFAULT_SKILLS } from './dota-bench/scene.mjs';
@@ -302,7 +305,8 @@ async function main() {
     // --menu: the game's own screens instead of the demo, for what a mod changes there (a menu
     // background, a medal, a hero badge). A picture once the menu is up, then one after each
     // click of --clicks "x,y;x,y" (points in the 1920x1080 window), three seconds apart; "wait:N"
-    // in the list is a picture N seconds on, with no click.
+    // in the list is a picture N seconds on, with no click, and "type:text" types into the field
+    // the last click focused (the Arsenal's hero search).
     if (process.argv.includes('--menu')) {
       launch([]);
       await until(() => /CResponseSystem/.test(logSince(log, started)), 240000, 'the game to load').catch(() => note('no word of the menu in console.log; taking the pictures anyway'));
@@ -311,6 +315,7 @@ async function main() {
       for (const [k, at] of (arg('--clicks') || '').split(';').filter(Boolean).entries()) {
         // "wait:20" is no click, only a picture twenty seconds later (a match loading)
         if (at.startsWith('wait:')) { await sleep(Number(at.slice(5)) * 1000); shot(`02-click-${k + 1}`); continue; }
+        if (at.startsWith('type:')) { input('text', at.slice(5)); await sleep(2000); shot(`02-click-${k + 1}`); continue; }
         // Panorama takes a click only on a panel the pointer is already over
         const p = at.split(',').map(Number);
         input('hover', p[0] - 6, p[1]);
@@ -340,9 +345,7 @@ async function main() {
       const grid = path.join(out, '02-grid.png');
       ps('shot.ps1', '-Out', grid);
       shots.push('02-grid');
-      const tile = ps('tile.ps1', '-In', grid);
-      if (tile === 'none') throw new Error(`bench: the Heroes page lit no tile for "${search}" (02-grid.png); give the name the game shows with --search`);
-      press(tile.split(' ').map(Number));
+      press(pickTile(litTiles(tilePoints(ps('tile.ps1', '-In', grid))), search, Number(arg('--tile', '0'))));
       await sleep(6000);
       // The switch is saved on the player's account: the first tab, where every player stands
       // unless they chose the persona, goes back after the pictures, and both states are kept.
@@ -360,6 +363,10 @@ async function main() {
         press(MENU.persona);
         await sleep(6000);
       }
+      // the cursor stays where the tile was, and on the hero page that can be an ability, whose
+      // tooltip covered half of Dragon Knight: it waits on the model, where the turns start anyway
+      input('hover', ...MENU.model);
+      await sleep(800);
       shot('03-loadout');
       for (let k = 1; k <= 3; k++) {
         input('drag', [MENU.model[0], MENU.model[1], MENU.model[0] + MENU.quarter, MENU.model[1]].join(','));
