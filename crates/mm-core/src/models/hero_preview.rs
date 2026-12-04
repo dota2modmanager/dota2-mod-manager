@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 
 use crate::hero_preview_picks as picks;
 use crate::item_builder_assets::normalize_asset_path as norm;
+use crate::model_bodygroups::hidden_meshes;
 use crate::model_loadout::{self as loadout, Motion};
 
 type R<T> = Result<T, String>;
@@ -179,7 +180,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
     let mut hides: IndexMap<String, IndexMap<String, f64>> = IndexMap::new();
     let (mut modifiers, mut body_fx): (Vec<String>, Vec<String>) = (vec![], vec![]);
     let mut replacements: IndexMap<String, String> = IndexMap::new();
-    let mut authored_body_skin: Option<f64> = None;
+    let (mut authored_body_skin, mut arcana_level): (Option<f64>, f64) = (None, 0.0);
     let mut body_skin_visuals: Vec<(Vec<u8>, String)> = vec![];
     let mut swaps: IndexMap<String, IndexMap<String, String>> = IndexMap::new();
     let layouts = crate::item_builder_slots::persona_layouts(text).map_err(err)?;
@@ -406,6 +407,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
                 .or_else(|| visuals.as_ref().map(|v| latin1(v)).filter(|v| !v.is_empty()))
                 .unwrap_or_else(|| worn.as_ref().map(|w| latin1(&text[w.start..w.end])).unwrap_or_default());
             let also = picks::worn_extras(&source);
+            arcana_level = arcana_level.max(also["arcana"].as_f64().unwrap_or(0.0));
             for extra in also["models"].as_array().into_iter().flatten() {
                 parts.push(PlanPart {
                     slot: slot.clone(),
@@ -464,14 +466,12 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
         let file = read(&compiled(&x.model));
         x.clip = loadout::wearable_clip(&loadout::model_sequences(file.as_deref()));
         if let Some(f) = &file {
-            x.hidden = crate::model_bodygroups::hidden_meshes(f, hides.get(&x.model).unwrap_or(&IndexMap::new()))?;
+            x.hidden = hidden_meshes(f, &picks::wearable_groups(hides.get(&x.model), arcana_level))?;
         }
     }
     let body_file = read(&compiled(&body));
-    let hidden = match &body_file {
-        Some(f) => crate::model_bodygroups::hidden_meshes(f, hides.get(&body).unwrap_or(&IndexMap::new()))?,
-        None => vec![],
-    };
+    let hidden = body_file.as_deref().map(|f| hidden_meshes(f, hides.get(&body).unwrap_or(&IndexMap::new())));
+    let hidden = hidden.transpose()?.unwrap_or_default();
     let seqs = loadout::model_sequences(body_file.as_deref());
     let clip = loadout::loadout_sequence(&seqs, &modifiers).or_else(|| {
         if hero == "npc_dota_hero_wisp" {

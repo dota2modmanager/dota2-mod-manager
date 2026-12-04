@@ -165,7 +165,7 @@ pub fn entity_model(block: &str, hero: &str) -> Option<String> {
 
 /// What an item wears besides its model, in the first style: second models, and the body groups it sets.
 pub fn worn_extras(visuals: &str) -> Value {
-    let (mut models, mut groups) = (Vec::new(), Vec::new());
+    let (mut models, mut groups, mut arcana) = (Vec::new(), Vec::new(), 0.0f64);
     for m in modifier_blocks(visuals) {
         let style = field(&m, "style").filter(|s| !s.is_empty()).map_or(0.0, |s| crate::js::to_number(&json!(s)));
         if style != 0.0 {
@@ -176,6 +176,10 @@ pub fn worn_extras(visuals: &str) -> Value {
         if let (Some("additional_wearable"), Some(a)) = (ty.as_deref(), &asset) {
             models.push(normalize_asset_path(a));
         }
+        if ty.as_deref() == Some("arcana_level") {
+            let level = field(&m, "level").map_or(f64::NAN, |v| crate::js::to_number(&json!(v)));
+            arcana = if level > arcana { level } else { arcana };
+        }
         let modifier = field(&m, "modifier").filter(|x| !x.is_empty());
         if let (Some("bodygroup_visibility"), Some(a), Some(md)) = (ty.as_deref(), &asset, modifier) {
             let value = field(&m, "value").map_or(f64::NAN, |v| crate::js::to_number(&json!(v)));
@@ -183,7 +187,15 @@ pub fn worn_extras(visuals: &str) -> Value {
             groups.push(json!({ "model": normalize_asset_path(a), "group": md.to_lowercase(), "value": crate::js::json_number(value) }));
         }
     }
-    json!({ "models": models, "groups": groups })
+    json!({ "models": models, "groups": groups, "arcana": crate::js::json_number(arcana) })
+}
+
+/// The groups a wearable is drawn with: the game sets every wearable's "arcana" group to the hero's
+/// arcana level (the worn style's `arcana_level`, 0 without one) before its own.
+pub fn wearable_groups(own: Option<&IndexMap<String, f64>>, arcana: f64) -> IndexMap<String, f64> {
+    let mut groups = IndexMap::from([("arcana".to_string(), arcana)]);
+    groups.extend(own.into_iter().flatten().map(|(k, v)| (k.clone(), *v)));
+    groups
 }
 
 fn item_text(text: &[u8], id: &str) -> R<Value> {
@@ -469,5 +481,17 @@ mod stock_slot_tests {
         let (swapped, alone) = (format!(r#""visuals" {{ {swap} {skin} }}"#), format!(r#""visuals" {{ {skin} }}"#));
         assert_eq!(body_skin_for(swapped.as_bytes(), pudge, "models/arcana.vmdl", false).unwrap(), Some(1.0));
         assert_eq!(body_skin_for(alone.as_bytes(), pudge, "models/heroes/pudge/pudge.vmdl", false).unwrap(), None);
+    }
+
+    /// The game sets a wearable's "arcana" group to the hero's arcana level, which the worn style's
+    /// `arcana_level` gives (Vengeful Spirit's wings, Monkey King's crowns); an item's own groups go over it.
+    #[test]
+    fn a_wearable_wears_the_arcana_level_of_the_worn_style() {
+        let level = r#""asset_modifier" { "type" "arcana_level" "level" "2" "style" "0" }"#;
+        assert_eq!(worn_extras(level)["arcana"], json!(2));
+        assert_eq!(worn_extras("")["arcana"], json!(0));
+        let own = IndexMap::from([("arcana".to_string(), 3.0), ("head".to_string(), 1.0)]);
+        assert_eq!(wearable_groups(None, 2.0), IndexMap::from([("arcana".to_string(), 2.0)]));
+        assert_eq!(wearable_groups(Some(&own), 2.0), own);
     }
 }
