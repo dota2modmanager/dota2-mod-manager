@@ -27,7 +27,7 @@ const EN = {
   "Что стоит по разделам": "Installed by section",
   "Свои файлы": "Your own files",
   "Модов пока нет.": "No mods yet.",
-  "Статистика считается только на этом компьютере и никуда не отправляется.": "These numbers are counted on this computer only and are never sent anywhere.",
+  "Статистика считается на этом компьютере. Раз в день она отправляется на сервер, пока не выключена в Настройки → Приватность. Цифры в профиле уходят на сервер, только пока вы их показываете.": "These numbers are counted on this computer. Once a day they are sent to our server unless you switch that off in Settings → Privacy. Profile numbers are sent only while you show them.",
   "В каталоге нет модов под именем «{0}». Моды ищутся по имени в Discord, так что если в каталоге ты подписан иначе, их здесь не будет.": "The catalog has no mods under the name “{0}”. Mods are found by your Discord name, so if the catalog credits you under another name, they will not show here.",
   "Открыть каталог": "Open the catalog",
   "скачиваний": "downloads",

@@ -154,7 +154,7 @@ function Overview({ m, a }: { m: ProfileModel; a: ProfileActions }) {
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => a.go('library')}>{L`Открыть «Мои моды»`}</button>
         </section>
       </div>
-      <p className="profile-note"><span className="ms" aria-hidden="true">lock</span>{L`Статистика считается только на этом компьютере и никуда не отправляется.`}</p>
+      <p className="profile-note"><span className="ms" aria-hidden="true">lock</span>{L`Статистика считается на этом компьютере. Раз в день она отправляется на сервер, пока не выключена в Настройки → Приватность. Цифры в профиле уходят на сервер, только пока вы их показываете.`}</p>
     </div>
   );
 }
