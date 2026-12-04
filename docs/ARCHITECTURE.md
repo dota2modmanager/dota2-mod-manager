@@ -395,7 +395,9 @@ the player presses Force close after five seconds), builds only that hero's look
 through Play. When Dota closes any other way, the looks go back to none, and never because of a report
 alone. While it runs, installs, switches and Play are refused by the same gate that refuses them while
 Dota is open (`Owner::blocked`), and the crash watch does not count its own close as a crash. A Dota
-that closes late, after Force close was offered, finishes the restart the same way. The check of a restart's
+that closes late, after Force close was offered, finishes the restart the same way. The restart's build has five
+minutes: past that it is asked to stop and the restart ends with Dota closed and not started, the
+hero's looks let go and the build owed, so a hung build cannot keep Play and installs refused. The check of a restart's
 step and the claim of it are one lock, and the switch and the button take one more lock between them,
 so two quick presses start one restart; and the move out of the Force close step is a single move that
 the late close and the sequence's own look at Dota cannot both make. After the start,

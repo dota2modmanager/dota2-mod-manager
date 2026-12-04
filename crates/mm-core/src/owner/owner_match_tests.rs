@@ -803,6 +803,27 @@ fn the_switch_and_the_restart_never_run_in_each_others_middle() {
 }
 
 #[test]
+fn a_build_that_hangs_ends_the_restart_and_frees_play() {
+    let (f, running, asked) = restart_fixture(true);
+    let o = &f.o;
+    o.core().match_watch.build_ms = Some(300);
+    set_enabled(o, true);
+    post(port(o), &report(&token_of(o), "luna", "DOTA_GAMERULES_STATE_HERO_SELECTION"));
+    wait_for("the report", || state(o, false)["heard"] == json!(true));
+    // a build that cannot start: the turn it waits for is held, as a hung build would hold it
+    let hung = o.build_turn.lock().unwrap();
+    restart(o, false);
+    wait_for("the restart to be given up", || step_of(o).is_null());
+    assert_eq!(*asked.lock().unwrap(), vec![false], "Dota was closed");
+    assert!(!running.load(Ordering::SeqCst));
+    assert_eq!(started_through_steam(&f), 0, "and not started under a build that may still be writing");
+    assert_eq!(applied(o), None, "the hero's looks are let go");
+    assert_eq!(o.core().settings.get("schemaPending"), Some(&json!(true)), "the build is owed");
+    assert!(restarting(o).is_none(), "Play and installs are no longer refused");
+    drop(hung);
+}
+
+#[test]
 fn only_one_caller_can_move_out_of_the_force_step() {
     let (f, _running) = stuck_at_force_close(30_000);
     let o = &f.o;

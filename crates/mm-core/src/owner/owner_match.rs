@@ -18,6 +18,7 @@
 
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, Mutex, Weak};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -49,6 +50,10 @@ const CLOSE_MS: u64 = if cfg!(test) { 300 } else { 5000 };
 /// exists, long before the window, so this is a wait for the start and not for the menu. A minute,
 /// so a slow machine, or a Steam that has to wake up first, is not given up on.
 const REVERT_MS: u64 = 60_000;
+/// How long the restart's build gets before the restart is given up. A build of a hero's looks takes
+/// seconds and a full one a couple of minutes; one that takes longer has hung, and the restart holds
+/// the gate that refuses Play and installs until it ends.
+const BUILD_MAX_MS: u64 = 5 * 60 * 1000;
 /// After Dota is gone, before it is started again: Steam can still count a game it just saw end
 /// as running for a moment, and drop the start.
 const SETTLE_MS: u64 = if cfg!(test) { 20 } else { 1500 };
@@ -105,6 +110,9 @@ pub struct MatchWatch {
     /// a test's own wait for Dota to show up, in place of `REVERT_MS`
     #[cfg(test)]
     revert_ms: Option<u64>,
+    /// a test's own wait for the build, in place of `BUILD_MAX_MS`
+    #[cfg(test)]
+    build_ms: Option<u64>,
 }
 
 /// A post taken in: true when it says something the last one did not. A post at all means Dota
@@ -724,7 +732,9 @@ fn build_and_start(o: &Owner, hero: Option<&str>) {
     // the restart is only Dota closed and started again
     let owed = o.core().settings.get("schemaPending").is_some_and(crate::js::truthy);
     if hero.is_some() || owed {
-        build_for_restart(o, hero);
+        if !build_for_restart(o, hero) {
+            return;
+        }
     } else {
         set_building(o, false);
         o.diag("match mode: nothing to build");
@@ -735,10 +745,23 @@ fn build_and_start(o: &Owner, hero: Option<&str>) {
     arm_revert(o);
 }
 
-fn build_for_restart(o: &Owner, hero: Option<&str>) {
+/// The hero's build, and what became of it. False when it ran past `BUILD_MAX_MS`: the restart ends
+/// there, with the game closed and not started, and the hero's looks let go.
+fn build_for_restart(o: &Owner, hero: Option<&str>) -> bool {
     set_step(o, Some("building"));
     let started = (o.opts.now)();
-    let out = o.refresh_schema_in_background().recv().unwrap_or(Value::Null);
+    #[cfg(test)]
+    let wait = o.core().match_watch.build_ms.unwrap_or(BUILD_MAX_MS);
+    #[cfg(not(test))]
+    let wait = BUILD_MAX_MS;
+    let out = match o.refresh_schema_in_background().recv_timeout(Duration::from_millis(wait)) {
+        Ok(out) => out,
+        Err(RecvTimeoutError::Timeout) => {
+            build_ran_long(o);
+            return false;
+        }
+        Err(RecvTimeoutError::Disconnected) => Value::Null,
+    };
     let ms = ((o.opts.now)() - started).max(0.0).round();
     // a build that failed or was cancelled still starts the game: a missed reconnect costs an
     // abandon, a missing look costs nothing
@@ -767,6 +790,23 @@ fn build_for_restart(o: &Owner, hero: Option<&str>) {
             "error": error,
         })],
     );
+    true
+}
+
+/// The build did not come back in time. It is asked to stop, and the restart ends here: Dota is not
+/// started under a pak that may still be written, and the pill stops saying a restart is under way
+/// (which holds Play and installs). The hero's looks are let go and the build owed, so the next Play
+/// or start of the app (or Dota closing) builds every look as it was.
+fn build_ran_long(o: &Owner) {
+    o.cancel_builds();
+    o.diag("match mode: the build ran too long, the restart ends here and Dota is not started");
+    set_applied(o, None);
+    {
+        let mut c = o.core();
+        c.match_watch.owed = true;
+        let _ = c.settings.set("schemaPending", json!(true));
+    }
+    set_step(o, None);
 }
 
 /// Dota opened or closed, as the game watch saw it (owner_watch.rs). Every close but Restart &
