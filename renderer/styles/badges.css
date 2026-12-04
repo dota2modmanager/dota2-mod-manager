@@ -1,0 +1,124 @@
+/* ============ Badges (renderer/profile/Badge.tsx, badges.ts) ============
+   One language for every badge: the category gives the icon and its motion, the tier the material.
+   I steel: a sheen across. II radiance: a turning ring of runes, a blue breath. III gold: embers
+   rising. IV legend: violet flame, a crown, sparks in orbit. The materials are the badge's own,
+   the same in every theme, as a medal is. Still in lists; moving in the profile, on hover and when
+   won; still everywhere when the system asks for less motion. */
+:root {
+  --bdg-t1a: #e9edf2; --bdg-t1b: #8c96a3; --bdg-t1c: #4b525c;
+  --bdg-t2a: #9fe0ff; --bdg-t2b: #2f8cff; --bdg-t2c: #10306a;
+  --bdg-t3a: #ffe39a; --bdg-t3b: #f2a417; --bdg-t3c: #7a3b00;
+  --bdg-t4a: #f1c6ff; --bdg-t4b: #a64dff; --bdg-t4c: #3a0f6b;
+}
+.bdg { --s: 56px; position: relative; width: var(--s); height: var(--s); flex: none; display: inline-grid; place-items: center; isolation: isolate; }
+.bdg-shape { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; z-index: 1; }
+.bdg-glyph { position: relative; z-index: 3; font-size: calc(var(--s) * .42); color: #fff; font-variation-settings: 'FILL' 1; text-shadow: 0 1px 2px rgba(0, 0, 0, .45); }
+.bdg-back { position: absolute; inset: -18%; z-index: 0; pointer-events: none; border-radius: 50%; }
+.bdg-fx { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.bdg-crown { position: absolute; z-index: 4; top: calc(var(--s) * -.26); left: 50%; transform: translateX(-50%); font-size: calc(var(--s) * .34); color: #ffd86b; font-variation-settings: 'FILL' 1; filter: drop-shadow(0 0 6px #c88bff); }
+.bdg-locked { filter: grayscale(1) brightness(.55); opacity: .65; }
+.bdg-locked .bdg-glyph { opacity: .6; }
+.bdg-locked .bdg-back, .bdg-locked .bdg-ring, .bdg-locked .bdg-fx, .bdg-locked .bdg-orbit, .bdg-locked .bdg-crown, .bdg-locked .bdg-sheen { display: none; }
+
+/* I steel */
+.bdg-sheen { position: absolute; inset: 8% 14%; z-index: 2; overflow: hidden; clip-path: polygon(50% 0, 100% 18%, 100% 62%, 50% 100%, 0 62%, 0 18%); }
+.bdg-sheen::after { content: ''; position: absolute; top: -20%; bottom: -20%; width: 35%; left: -60%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .55), transparent); }
+/* II radiance */
+.bdg-t2 .bdg-back { background: radial-gradient(circle, color-mix(in srgb, var(--bdg-t2b) 55%, transparent) 0%, transparent 62%); }
+.bdg-ring { position: absolute; inset: -9%; width: 118%; height: 118%; z-index: 0; }
+/* III gold */
+.bdg-t3 .bdg-back { background: radial-gradient(circle, color-mix(in srgb, var(--bdg-t3b) 50%, transparent) 0%, transparent 64%); }
+.bdg-ember { position: absolute; bottom: 12%; width: 4px; height: 4px; border-radius: 50%; background: #ffd27a; box-shadow: 0 0 6px #ff9d2e; opacity: 0; }
+/* IV legend */
+.bdg-t4 .bdg-back { inset: -34%; background: conic-gradient(from 0deg, transparent, var(--bdg-t4b), transparent 30%, #ff5cc8 45%, transparent 60%, var(--bdg-t4b) 80%, transparent); filter: blur(10px); opacity: .85; mask: radial-gradient(circle, #000 38%, transparent 70%); }
+.bdg-orbit { position: absolute; inset: -16%; z-index: 4; pointer-events: none; }
+.bdg-orbit i { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #f6d8ff; box-shadow: 0 0 8px #c77dff; }
+.bdg-orbit i:nth-child(1) { top: 0; left: 50%; }
+.bdg-orbit i:nth-child(2) { bottom: 8%; left: 10%; }
+.bdg-orbit i:nth-child(3) { bottom: 12%; right: 6%; }
+
+/* motion: only where a badge is meant to be looked at (.bdg-motion on the container), or when won */
+.bdg-motion .bdg-sheen::after, .bdg-live .bdg-sheen::after { animation: bdgSheen 4.5s ease-in-out infinite; }
+.bdg-motion .bdg-t2 .bdg-back, .bdg-live.bdg-t2 .bdg-back { animation: bdgBreathe 3s ease-in-out infinite; }
+.bdg-motion .bdg-ring, .bdg-live .bdg-ring { animation: bdgSpin 14s linear infinite; }
+.bdg-motion .bdg-t3 .bdg-back, .bdg-live.bdg-t3 .bdg-back { animation: bdgBreathe 2.4s ease-in-out infinite; }
+.bdg-motion .bdg-ember, .bdg-live .bdg-ember { animation: bdgRise 2.2s ease-out infinite; }
+.bdg-motion .bdg-t4 .bdg-back, .bdg-live.bdg-t4 .bdg-back { animation: bdgSpin 5s linear infinite; }
+.bdg-motion .bdg-orbit, .bdg-live .bdg-orbit { animation: bdgSpin 6s linear infinite; }
+.bdg-motion .bdg-locked *, .bdg-motion .bdg-locked .bdg-glyph { animation: none !important; }
+.bdg-motion .bdg:hover .bdg-glyph, .bdg-motion .profile-badge:hover .bdg-glyph, .bdg-motion :focus-visible > .bdg .bdg-glyph, .bdg-live .bdg-glyph { animation: var(--bdg-move, none); }
+.m-heart { --bdg-move: bdgBeat 1.1s ease-in-out infinite; }
+.m-quill { --bdg-move: bdgSway 2.4s ease-in-out infinite; }
+.m-chest { --bdg-move: bdgHop 1.6s ease-in-out infinite; }
+.m-hour { --bdg-move: bdgFlip 3s ease-in-out infinite; }
+.m-cal { --bdg-move: bdgTick 2s steps(2) infinite; }
+.m-star { --bdg-move: bdgTwinkle 2s ease-in-out infinite; }
+.m-dl { --bdg-move: bdgDrop 1.4s ease-in infinite; }
+@keyframes bdgSheen { 0%, 62% { left: -60%; } 100% { left: 130%; } }
+@keyframes bdgBreathe { 50% { opacity: .45; transform: scale(.92); } }
+@keyframes bdgSpin { to { transform: rotate(360deg); } }
+@keyframes bdgRise { 0% { transform: translateY(0) scale(1); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(calc(var(--s) * -1.05)) translateX(var(--dx, 0px)) scale(.3); opacity: 0; } }
+@keyframes bdgBeat { 0%, 60%, 100% { transform: scale(1); } 15% { transform: scale(1.18); } 30% { transform: scale(1.04); } 45% { transform: scale(1.14); } }
+@keyframes bdgSway { 50% { transform: rotate(-14deg) translateY(-2px); } }
+@keyframes bdgHop { 0%, 100% { transform: translateY(0); } 30% { transform: translateY(-5px) rotate(-4deg); } 60% { transform: translateY(0) rotate(3deg); } }
+@keyframes bdgFlip { 0%, 40% { transform: rotate(0); } 60%, 100% { transform: rotate(180deg); } }
+@keyframes bdgTick { 50% { transform: translateY(-2px); } }
+@keyframes bdgTwinkle { 50% { transform: scale(1.15) rotate(18deg); filter: brightness(1.4); } }
+@keyframes bdgDrop { 0% { transform: translateY(-4px); opacity: .4; } 60% { transform: translateY(2px); opacity: 1; } 100% { transform: translateY(2px); } }
+@keyframes bdgSwirl { 50% { transform: rotate(-12deg) scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .bdg, .bdg * { animation: none !important; } }
+
+/* ---------- on the profile ---------- */
+.profile-featured { display: inline-flex; align-items: center; gap: 4px; }
+.profile-featured .bdg-crown { display: none; }
+.profile-badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--space-3); }
+.profile-badge {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard);
+}
+.profile-badge:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+.profile-badge:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.profile-badge:disabled { cursor: default; opacity: 1; color: var(--text); }
+.profile-badge:disabled .profile-badge-name { color: var(--text-muted); }
+.profile-badge.pinned { border-color: color-mix(in srgb, var(--role) 60%, var(--border)); }
+.profile-badge-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding-top: 6px; }
+.profile-badge-name { display: flex; align-items: baseline; gap: var(--space-2); font-weight: var(--weight-bold); }
+.profile-badge-tier { font-size: var(--text-xs); color: var(--text-muted); font-weight: normal; white-space: nowrap; }
+.profile-badge-raised { font-size: 1em; margin-left: 4px; vertical-align: -2px; opacity: .8; }
+.profile-badge-line { font-size: var(--text-xs); color: var(--text-muted); }
+.profile-badge-bar { height: 4px; border-radius: 2px; background: var(--surface-hover); overflow: hidden; }
+.profile-badge-bar > span { display: block; height: 100%; border-radius: 2px; background: linear-gradient(90deg, var(--bdg-t3b), var(--bdg-t4b)); }
+.profile-badge-pin { position: absolute; top: 6px; right: 8px; font-size: 16px; color: var(--role); font-variation-settings: 'FILL' 1; }
+.profile-badges-note { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-sm); color: var(--text-faint); }
+.profile-badges-note .ms { font-size: var(--icon-sm); }
+
+/* a badge just won: a card at the top of the profile until it is closed */
+.profile-won {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--bdg-t4b) 45%, var(--border));
+  border-radius: var(--radius-md);
+  background: radial-gradient(120% 160% at 0% 50%, color-mix(in srgb, var(--bdg-t4b) 22%, transparent), transparent 60%), var(--surface);
+  animation: bdgPop .6s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+.profile-won .bdg { animation: bdgUnlock 1s ease-out both; }
+.profile-won-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.profile-won-text b { font-family: var(--font-head); }
+.profile-won-text span { font-size: var(--text-sm); color: var(--text-muted); }
+@keyframes bdgPop { from { transform: translateY(10px) scale(.96); opacity: 0; } }
+@keyframes bdgUnlock { 0% { filter: grayscale(1) brightness(.5); transform: scale(.6) rotate(-12deg); } 60% { filter: none; transform: scale(1.15); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .profile-won, .profile-won .bdg { animation: none; } }

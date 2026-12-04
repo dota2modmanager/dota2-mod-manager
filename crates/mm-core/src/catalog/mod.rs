@@ -20,6 +20,7 @@ pub mod patch_impact;
 pub mod preview_cache;
 pub mod remote_config;
 pub mod social;
+pub mod submissions;
 pub mod wiki_icons;
 
 use std::path::{Path, PathBuf};

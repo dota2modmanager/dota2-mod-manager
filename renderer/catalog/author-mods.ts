@@ -23,3 +23,19 @@ export function authorMods(name: string, categories: Iterable<[string, Mod[]]>):
   }
   return out.sort((a, b) => (b.meta?.date || 0) - (a.meta?.date || 0));
 }
+
+/** The mods of several author names (the account's confirmed ones), each mod once, newest first. */
+export function modsOfAuthors(names: string[], categories: Iterable<[string, Mod[]]>): Mod[] {
+  const cats = [...categories];
+  const out: Mod[] = [];
+  const seen = new Set<string>();
+  for (const name of names) {
+    for (const m of authorMods(name, cats)) {
+      const key = `${m._cat}/${String(m.name || '').toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(m);
+    }
+  }
+  return names.length > 1 ? out.sort((a, b) => (b.meta?.date || 0) - (a.meta?.date || 0)) : out;
+}

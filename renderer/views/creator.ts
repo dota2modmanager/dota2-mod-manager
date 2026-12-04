@@ -6,6 +6,8 @@
  * the user picks) and starts an update of one: a draft with `replaces` set, which the upload sends
  * as a new version of that mod rather than a new mod. */
 import { state } from '../core/store.ts';
+import { switchView } from '../core/router.ts';
+import { myAuthors } from '../profile/identity.ts';
 import { RAIL_SECTIONS } from '../core/constants.ts';
 import { railSections } from '../catalog/rail-sections.ts';
 import { catName } from '../core/categories.ts';
@@ -162,6 +164,7 @@ function draw(): void {
     setFilter: (patch) => { m = { ...m, filter: { ...m.filter, ...patch } }; draw(); },
     startUpdate: (key) => void startUpdate(key),
     openInCatalog,
+    profile: () => { closeOverlay(); void switchView('profile'); },
   });
 }
 
@@ -182,7 +185,7 @@ async function signIn(): Promise<void> {
 /** The author the window starts on for whoever is signed in now. */
 function defaultAuthor(): string {
   const listed = catalogLoaded() ? options([]).authors : [];
-  return startingAuthor(localStorage.getItem(AUTHOR_KEY), state.settings?.account?.username, listed);
+  return startingAuthor(localStorage.getItem(AUTHOR_KEY), myAuthors(state.settings?.account)[0] || state.settings?.account?.username, listed);
 }
 
 // signed in or out here, in the title bar or anywhere else: the head follows, and an author not

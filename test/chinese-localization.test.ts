@@ -16,6 +16,7 @@ function renderer(lang: string) {
     vm.runInContext(read(`renderer/locales/zh-CN-${name}.js`), context);
   }
   vm.runInContext(`{\n${read('renderer/locales/en-more.js')}\n}`, context);
+  vm.runInContext(`{\n${read('renderer/locales/en-profile.js')}\n}`, context);
   vm.runInContext(read('renderer/i18n.js') + '\nthis.english = { ...window.EN_MORE, ...EN };', context);
   return context;
 }

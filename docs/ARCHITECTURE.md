@@ -41,16 +41,16 @@ else, and the window e2e fails on any refusal in the app's log.
 
 | Folder | Files | What is in it |
 |---|---|---|
-| `app/` | 23 | The app itself: settings, language, its window and tray, updates, logs, support and Discord. |
+| `app/` | 27 | The app itself: settings, language, its window and tray, updates, logs, support, Discord and the profile's numbers of use. |
 | `arcana/` | 12 | Arcanas, personas and their bases, gems and the rank look. |
-| `catalog/` | 18 | The mod catalog and everything fetched over the network: mirrors, the remote config, pictures, counters, links, a sound mod heard before it goes in. |
+| `catalog/` | 20 | The mod catalog and everything fetched over the network: mirrors, the remote config, pictures, counters, links, a sound mod heard before it goes in. |
 | `formats/` | 23 | File formats the game and the tools speak: KeyValues, VPK, compiled resources, textures, sounds, images, archives. |
 | `game/` | 20 | Dota on this machine: finding it, its language folders, gameinfo and signatures, watching it run and patch. |
 | `install/` | 24 | Putting mods into the game and keeping the record of them: the installer, the library, imports and removal. |
 | `item_builder/` | 33 | The item builder: what a pick writes, its effects, styles, sets, sounds and the look on everybody. |
 | `looks/` | 43 | Looks beyond items: the menu, the map, the HUD, cursors, recolours, effect edits. |
 | `models/` | 34 | Models, particles and the 3D preview. |
-| `owner/` | 39 | The state the window talks to: one owner of settings, the library and the services, and its channels. |
+| `owner/` | 42 | The state the window talks to: one owner of settings, the library and the services, and its channels. |
 | `presets/` | 9 | Presets: links, .d2mm files, the plan, ready-made sets, the ones the community publishes. |
 | `schema/` | 16 | The item table (items_game): reading, merging, building and deploying it, undoing a build, and what match mode holds back. |
 | `tools/` | 9 | Valve's tools and the programs the app runs: the resource compiler, Wine, Workshop Tools, the creator. |
@@ -662,7 +662,7 @@ says what it owns. The rest:
 | `renderer/app.ts`, `renderer/shell/*` | The window's start, and its own elements every screen reaches: the title bar, search, the switches, progress, drops, updates |
 | `renderer/api/*` | What every channel the window calls takes and answers |
 | `renderer/i18n.js`, `renderer/locales/*` | Russian, English and Simplified Chinese for the window; the core's own strings are `crates/mm-core/src/app/i18n.rs` |
-| `renderer/catalog/*`, `renderer/library/*`, `renderer/presets/*`, `renderer/settings/*`, `renderer/studio/*`, `renderer/home/*` | The screens, in React; Home is where the window opens and where the name in the title bar leads; Items is the catalog screen with the game's looks (`renderer/views/catalog/sections.ts`), the Workshop gathers the tools built from the game's own files |
+| `renderer/catalog/*`, `renderer/library/*`, `renderer/presets/*`, `renderer/settings/*`, `renderer/studio/*`, `renderer/home/*`, `renderer/profile/*` | The screens, in React; Home is where the window opens and where the name in the title bar leads; the profile, opened from the account menu, shows the account's role, likes, follows and presets beside what this computer counted (`crates/mm-core/src/app/usage_stats.rs`, never sent anywhere); Items is the catalog screen with the game's looks (`renderer/views/catalog/sections.ts`), the Workshop gathers the tools built from the game's own files |
 | `renderer/creator/*` | The author's window: drafts of mods for the catalog, the upload terms, and the submissions the catalog reports back, opened from the account menu |
 | `tools/release/uploader-token.mjs` | The catalog uploader's token, encrypted into `build/stats/uploader-token.bin` for a release build and never committed |
 | `renderer/views/*` | What each screen reads and does around its components |

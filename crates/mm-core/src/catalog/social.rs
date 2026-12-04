@@ -27,6 +27,8 @@ const COUNTS_TTL_MS: f64 = 60_000.0;
 /// The service's own limits (d2pfx-api MAX_MOD_KEY, MAX_AUTHOR).
 pub const MAX_MOD_KEY: usize = 200;
 pub const MAX_AUTHOR: usize = 64;
+/// How many author names the account keeps.
+pub const MAX_ACCOUNT_AUTHORS: usize = 20;
 const TOKEN_FILE: &str = "cloud-session";
 
 /// What can be marked: a mod by its counter key, or an author by name.
@@ -84,6 +86,33 @@ fn is_token(s: &str) -> bool {
     (40..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
+/// A profile handle as the service writes it: ten of 0-9 and a-z.
+pub fn is_handle(s: &str) -> bool {
+    s.len() == 10 && s.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_lowercase())
+}
+
+/// An address a test may point the app at instead of a service: the bare origin of an https URL,
+/// or of an http one only when it is this machine (127.0.0.1, [::1], localhost). Anything else is None.
+pub fn accept_base(raw: &str) -> Option<String> {
+    let u = url::Url::parse(raw.trim()).ok()?;
+    let loopback = match u.host()? {
+        url::Host::Domain(d) => d.eq_ignore_ascii_case("localhost"),
+        url::Host::Ipv4(a) => a.is_loopback(),
+        url::Host::Ipv6(a) => a.is_loopback(),
+    };
+    let scheme = match u.scheme() {
+        "https" => true,
+        "http" => loopback,
+        _ => false,
+    };
+    let bare = u.username().is_empty()
+        && u.password().is_none()
+        && u.path() == "/"
+        && u.query().is_none()
+        && u.fragment().is_none();
+    (scheme && bare).then(|| u.origin().ascii_serialization())
+}
+
 /// A key or a name the service would take: trimmed, within its length, no control characters.
 pub fn clean_name(raw: &str, max: usize) -> Option<String> {
     let s = raw.trim();
@@ -124,6 +153,8 @@ struct State {
     counts_at: Option<f64>,
     /// the signed-in person's likes and follows, once asked
     mine: Option<Value>,
+    /// whether the account was asked of the service to be filled in, this run
+    account_tried: bool,
 }
 
 pub struct Social {
@@ -211,13 +242,14 @@ impl Social {
             return Err(t("Сервис каталога выдал не тот токен", &[]));
         }
         std::fs::write(&self.token_file, &token).map_err(|e| e.to_string())?;
-        let me = match self.call(api, "GET", "api/me") {
-            Ok(me) => me,
-            Err(e) => {
-                self.forget();
-                return Err(e);
-            }
-        };
+        self.fetch_account(api).inspect_err(|_| self.forget())
+    }
+
+    /// Who the session belongs to, as settings.account keeps it: the service's `/api/me`, with the
+    /// picture as a data URI (Discord's CDN only), the author names the person confirmed and the
+    /// public handle of their profile page.
+    pub fn fetch_account(&self, api: &str) -> Result<Value, String> {
+        let me = self.call(api, "GET", "api/me")?;
         let picture = me.get("avatar").and_then(Value::as_str).unwrap_or("");
         let avatar = if picture.starts_with("https://cdn.discordapp.com/") {
             discord_auth::picture_data_uri(&self.net, picture)
@@ -226,6 +258,8 @@ impl Social {
         };
         let name = me.get("name").and_then(Value::as_str).unwrap_or("");
         let text = |k: &str| me.get(k).and_then(Value::as_str).map(|s| crate::js::slice_utf16(s, 32));
+        let authors: Vec<Value> = names(me.get("authors"), MAX_AUTHOR).into_iter().take(MAX_ACCOUNT_AUTHORS).collect();
+        let handle = me.get("handle").and_then(Value::as_str).filter(|h| is_handle(h));
         Ok(json!({
             "id": crate::js::string(me.get("id").unwrap_or(&Value::Null)),
             "username": crate::js::slice_utf16(name, 80),
@@ -233,7 +267,20 @@ impl Social {
             "frame": text("frame"),
             "label": text("label"),
             "cloud": true,
+            "authors": authors,
+            "handle": handle,
         }))
+    }
+
+    /// Whether the settings' account is missing, or was written before the service named authors
+    /// and a handle, while a session is kept: `fetch_account` should be asked to fill it. True
+    /// once per run, so a service that is down is not asked at every call.
+    pub fn account_wanted(&self, account: Option<&Value>) -> bool {
+        let stale = account.and_then(Value::as_object).is_none_or(|a| !a.contains_key("handle"));
+        if !stale || !self.signed_in() {
+            return false;
+        }
+        !std::mem::replace(&mut self.state().account_tried, true)
     }
 
     /// End the session on the service too; it is forgotten here whatever the service says.
@@ -336,6 +383,23 @@ mod tests {
     }
 
     #[test]
+    fn a_test_address_is_https_or_this_machine() {
+        assert_eq!(accept_base("https://api.example.dev").as_deref(), Some("https://api.example.dev"));
+        assert_eq!(accept_base("https://api.example.dev/").as_deref(), Some("https://api.example.dev"));
+        assert_eq!(accept_base("http://127.0.0.1:8799").as_deref(), Some("http://127.0.0.1:8799"));
+        assert_eq!(accept_base("http://localhost:8799/").as_deref(), Some("http://localhost:8799"));
+        assert_eq!(accept_base("http://[::1]:8799").as_deref(), Some("http://[::1]:8799"));
+        assert_eq!(accept_base("http://example.com"), None);
+        assert_eq!(accept_base("http://127.0.0.1.example.com"), None);
+        assert_eq!(accept_base("ftp://127.0.0.1"), None);
+        assert_eq!(accept_base("https://u:p@example.com"), None);
+        assert_eq!(accept_base("https://example.com/x?y=1"), None);
+        assert_eq!(accept_base("not a url"), None);
+        assert!(is_handle("abc0123xyz"));
+        assert!(!is_handle("ABC0123xyz") && !is_handle("abc"));
+    }
+
+    #[test]
     fn a_token_names_and_counts_are_what_the_service_writes() {
         assert!(is_token(&"a".repeat(43)));
         assert!(!is_token("short"));
@@ -384,7 +448,7 @@ mod tests {
                 let (status, body) = match line.split(' ').take(2).collect::<Vec<_>>()[..] {
                     ["GET", "/api/counts"] => (200, format!(r#"{{"likes":{{"heroes/Jugg/Bare":{likes}}},"followers":{{"hrdq":3}}}}"#)),
                     [_, _] if !authed => (401, r#"{"error":"unauthorized"}"#.to_string()),
-                    ["GET", "/api/me"] => (200, r#"{"id":"123456789012345678","name":"Bob","avatar":"https://evil.example/x.png","frame":"modmanager","label":"Developer"}"#.into()),
+                    ["GET", "/api/me"] => (200, r#"{"id":"123456789012345678","name":"Bob","avatar":"https://evil.example/x.png","frame":"modmanager","label":"Developer","authors":["hrdq"],"handle":"abc0123xyz"}"#.into()),
                     ["GET", "/api/social"] => (200, r#"{"likes":[],"follows":["hrdq"]}"#.into()),
                     ["PUT", p] if p.starts_with("/api/likes?mod=heroes%2FJugg%2FBare") => {
                         likes += 1;
@@ -447,6 +511,8 @@ mod tests {
         assert_eq!(account["id"], "123456789012345678");
         assert_eq!(account["username"], "Bob");
         assert_eq!(account["label"], "Developer");
+        assert_eq!(account["authors"], json!(["hrdq"]));
+        assert_eq!(account["handle"], "abc0123xyz");
         assert_eq!(account["avatar"], Value::Null, "a picture off Discord's CDN only");
         assert!(s.signed_in());
 

@@ -38,10 +38,18 @@ export interface StoredSettings {
   modLabels?: Record<string, string>;
   /** read through ui/chrome.ts readPanels, which fills in and clamps whatever is missing */
   panels: Partial<Panels> | null;
+  /** who sees what of the profile (renderer/profile/privacy.ts), kept for the catalog's service */
+  profilePrivacy?: import('../profile/privacy.ts').Privacy;
+  /** links to the person elsewhere (renderer/profile/links.ts) */
+  profileLinks?: import('../profile/links.ts').ProfileLink[];
+  /** the works pinned to the top of the profile, by catalog key (renderer/profile/pins.ts) */
+  profilePinned?: string[];
   account: {
     id: string; username: string; avatar?: string | null;
     /** signed in through the catalog's account service: its frame for the server role, and the role's name */
     cloud?: boolean; frame?: string | null; label?: string | null;
+    /** the author names the person confirmed on the service, and their profile page's handle (null: none yet) */
+    authors?: string[]; handle?: string | null;
   } | null;
   discordPresence: boolean;
   /** start with Windows and hide in the tray on close (crates/mm-core/src/app/tray.rs); on unless false */
@@ -137,6 +145,85 @@ export interface SocialState {
   follows: string[];
   counts: { likes: Record<string, number>; followers: Record<string, number> };
 }
+
+/** One mod as the profile counts it: by its catalog identity, so a reinstall keeps its numbers. */
+export interface UsageMod {
+  categoryId: string;
+  name: string;
+  installs: number;
+  enables: number;
+  /** times Dota was started from Play with it on */
+  launches: number;
+  firstAt: number;
+  lastAt: number;
+  score: number;
+}
+
+/** One submission to the catalog: a pull request in its data repository that credits the author. */
+export interface Submission {
+  number: number;
+  name: string;
+  kind: 'new' | 'update';
+  state: 'accepted' | 'moderation' | 'rejected';
+  role: string;
+  createdAt: string | null;
+  closedAt: string | null;
+  category: string | null;
+  /** the picture sent with it, only from the catalog's repository */
+  preview: string | null;
+  url: string;
+}
+
+/** What crates/mm-core/src/app/usage_stats.rs counted on this machine. */
+export interface UsageStats {
+  since: number | null;
+  installs: number;
+  launches: number;
+  lastLaunchAt: number | null;
+  presetsApplied: number;
+  /** hours in Dota with mods on, measured by the game watch */
+  playedHours: number;
+  /** most used first */
+  mods: UsageMod[];
+}
+
+/** An answer of the account service's channels: its own error code beside the words. */
+export type AccountReply<T extends object = object> = Reply<T> & { code?: string | null };
+
+export interface AuthorClaim { author: string; status: 'pending' | 'approved' | 'rejected'; reason: string | null; created: number; decided: number | null }
+export interface PendingClaim extends AuthorClaim { discordId: string; discordName: string }
+
+export type PeopleLinkType = 'github' | 'telegram' | 'steam' | 'discord' | 'youtube' | 'twitch' | 'vk' | 'site';
+export type PeopleSection = 'works' | 'badges' | 'links' | 'presets' | 'likes' | 'follows' | 'stats';
+/** What a person chose to show on their profile page; every part may be left out when saving. */
+export interface PeopleChoice {
+  visibility: 'public' | 'private';
+  show: Record<PeopleSection, boolean>;
+  links: { type: PeopleLinkType; url: string }[];
+  pinned: { works: string[]; badges: string[] };
+}
+/** An event or an award; an award may have named levels (1 to 4), `tiers` is null for a single one. */
+export interface BadgeEvent { id: string; kind: 'event' | 'award'; name: string; about: string; icon: string; created: number; holders: number; tiers: string[] | null }
+/** A badge the service holds for a person; `tier` and `tierName` come with a multi-level award. */
+export interface EventBadge { id: string; kind?: 'event' | 'award'; name: string; about: string; icon: string; at: number; tier?: number; tierName?: string | null }
+/** The people a moderator names: Discord ids, author names, profile handles (fifty of each at most). */
+export interface BadgeTargets { ids?: string[]; authors?: string[]; handles?: string[] }
+/** One person, by exactly one of the three. */
+export type BadgeTarget = { id: string } | { handle: string } | { author: string };
+/** The badges the service works out, which a moderator may raise; `liked` is the likes badge. */
+export type LevelBadge = 'tenure' | 'liked' | 'author' | 'reach' | 'presets' | 'collector' | 'hours';
+/** The profile page's badges: tenure in days, published presets and their likes, event badges. */
+export interface ProfileBadges { tenureDays: number; presets: number; presetLikes: number; events: EventBadge[] }
+/** A profile as the service gives it; the parts a person hides are missing. `avatar` is a data URI, or null. */
+export interface PersonProfile {
+  handle: string; name: string; avatar: string | null; frame: string | null; label: string | null;
+  authors: string[]; private: boolean; pinnedBadges: string[]; events: EventBadge[];
+  /** the levels a moderator set on the computed badges, by the service's badge name */
+  levels?: Record<string, number>;
+  badges?: ProfileBadges; pinnedWorks?: string[]; links?: { type: PeopleLinkType; url: string }[]; statsId?: string | null;
+  presets?: unknown; likes?: unknown; follows?: unknown;
+}
+export interface ProfileNumbers { hours: number; installed: number; at: number | null }
 
 /** Which hero grids the app made: the kinds it can make, and what the account's file holds now. */
 export type GridKind = 'winrate' | 'attribute' | 'popular';
@@ -239,6 +326,43 @@ export interface AppApi {
   social: {
     state: () => Promise<SocialState>;
     mark: (kind: 'like' | 'follow', name: string, on: boolean) => Promise<Reply<{ on: boolean; count: number }>>;
+  };
+  /** the profile page's numbers, counted on this machine only (crates/mm-core/src/app/usage_stats.rs) */
+  profile: {
+    stats: () => Promise<UsageStats>;
+    /** the author's submissions to the catalog, from its data repository on GitHub (crates/mm-core/src/catalog/submissions.rs) */
+    submissions: (author: string) => Promise<Reply<{ items: Submission[] }>>;
+    /** push (or, when hidden, take down) the hours and installed count on the numbers store, at most every 30 minutes unless forced (crates/mm-core/src/owner/owner_account.rs) */
+    syncStats: (force?: boolean) => Promise<AccountReply<{ status: 'pushed' | 'removed' | 'skipped'; pushed: boolean; removed: boolean; skipped: boolean; statsId: string | null }>>;
+    /** somebody's numbers by their stats id, null when there are none */
+    readStats: (statsId: string) => Promise<ProfileNumbers | null>;
+  };
+  /** the author names a person claims on the catalog's account service; a moderator decides (crates/mm-core/src/owner/owner_account.rs) */
+  authors: {
+    list: () => Promise<AccountReply<{ authors: string[] }>>;
+    mine: () => Promise<AccountReply<{ claims: AuthorClaim[]; canClaim: boolean; moderator: boolean }>>;
+    claim: (name: string) => Promise<AccountReply>;
+    unclaim: (name: string) => Promise<AccountReply>;
+    pending: () => Promise<AccountReply<{ claims: PendingClaim[] }>>;
+    decide: (name: string, approve: boolean, reason?: string) => Promise<AccountReply>;
+  };
+  /** profile pages: your own choices, and anybody's public page by handle or author name */
+  people: {
+    mine: () => Promise<AccountReply<{ choice: PeopleChoice; profile: PersonProfile; statsKey: string | null; statsId: string | null }>>;
+    save: (choice: Partial<PeopleChoice>) => Promise<AccountReply>;
+    get: (who: string) => Promise<AccountReply<{ profile: PersonProfile }>>;
+  };
+  /** event badges; granting is for moderators */
+  badges: {
+    events: () => Promise<AccountReply<{ events: BadgeEvent[] }>>;
+    saveEvent: (event: { id: string; kind: 'event' | 'award'; name: string; about?: string; icon?: string; roleId?: string; tiers?: string[] }) => Promise<AccountReply>;
+    /** `tier` for an award with levels; giving again changes the level */
+    grant: (event: string, targets: BadgeTargets, tier?: number) => Promise<AccountReply<{ granted: number; unknown: string[] }>>;
+    revoke: (event: string, target: BadgeTarget) => Promise<AccountReply>;
+    /** raises a computed badge to a level for these people; 0 takes the raise away */
+    setLevel: (badge: LevelBadge, tier: number, targets: BadgeTargets) => Promise<AccountReply<{ changed: number; unknown: string[] }>>;
+    /** the Halloween badge for the key this install spent; the core reads the proof itself, `skipped` when there is none */
+    claimPumpkin: () => Promise<AccountReply<{ granted?: 0 | 1; skipped?: boolean }>>;
   };
   /** the beta channel: shown only to an account the signed list names (crates/mm-core/src/catalog/beta.rs) */
   beta: { state: () => Promise<{ eligible: boolean; on: boolean }>; set: (on: boolean) => Promise<{ eligible: boolean; on: boolean }> };

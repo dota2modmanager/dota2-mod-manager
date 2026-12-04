@@ -70,7 +70,10 @@ function Avatar({ m }: { m: CreatorModel }) {
 function Identity({ m, actions }: { m: CreatorModel; actions: CreatorActions }) {
   const acc = m.account;
   if (acc) {
-    return <span className="creator-studio-name">{acc.username}{acc.label && <span className="creator-role">{acc.label}</span>}</span>;
+    return <span className="creator-studio-name">{acc.username}{acc.label && <span className="creator-role">{acc.label}</span>}
+      <button type="button" className="btn btn-sm" id="creatorProfile" onClick={actions.profile}>
+        <span className="ms">account_circle</span>{L`Мой профиль`}</button>
+    </span>;
   }
   return (
     <span className="creator-studio-name">

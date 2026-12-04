@@ -377,6 +377,7 @@
 ["Слишком много оценок с одного аккаунта", "Too many votes from one account"],
 ["В пресете нет модов, которые донесёт ссылка", "The preset has no mods a link can carry"],
 ["Пресеты сообщества пока выключены", "Community presets are off for now"],
+["Аккаунт каталога пока выключен", "The catalog account is off for now"],
 ["Сервис каталога не ответил", "The catalog service did not answer"],
 ["Своё", "The author's own"],
 ["Пустой слот", "Empty slot"],

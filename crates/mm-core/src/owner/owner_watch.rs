@@ -15,13 +15,15 @@ use crate::owner::Owner;
 pub struct Watches {
     pub game: GameWatch,
     pub crash: CrashWatch,
+    /// time in Dota with mods on, for the profile (app/usage_stats.rs)
+    pub play: crate::usage_stats::PlayClock,
 }
 
 /// One turn: the system's answer taken in, what the window is to be told, and when to ask again.
 pub fn turn(o: &Owner, open: bool) -> u64 {
     let now = (o.opts.now)();
     let mut lines = Vec::new();
-    let (told, wait) = {
+    let (told, wait, played) = {
         let mut c = o.core();
         let c = &mut *c;
         let mods = c.library.list().to_vec();
@@ -29,10 +31,15 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
         let mut last_good = before;
         let told =
             tell(&mut c.watches.game, &mut c.watches.crash, open, now, &mut last_good, &mods, &mut |l| lines.push(l));
+        // the master switch is a look at the mods folder: asked only while Dota is or was just open
+        let with_mods = (open || c.watches.play.running())
+            && !crate::usage_stats::enabled_mods(&mods).is_empty()
+            && !c.installer.master_is_off().unwrap_or(false);
+        let played = c.watches.play.tick(open, with_mods, now);
         if last_good != before {
             let _ = c.settings.set("lastGoodGameAt", last_good.map_or(Value::Null, crate::js::json_number));
         }
-        (told, c.watches.game.wait_ms())
+        (told, c.watches.game.wait_ms(), played)
     };
     for l in lines {
         o.diag(&l);
@@ -47,6 +54,9 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
             crate::owner_match::on_running(o, value == Value::Bool(true));
         }
         o.shell.event(channel, vec![value]);
+    }
+    if let Some(ms) = played {
+        crate::owner_profile::count(o, crate::usage_stats::Event::Played { ms });
     }
     wait
 }

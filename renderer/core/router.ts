@@ -55,9 +55,15 @@ const stale = new Set<string>();
 // screen opens at whatever offset the previous one happened to be at.
 const scrolls = new Map<string, number>();
 
-/** Give a name a way to draw itself. Called once per screen, as it is loaded. */
-export function registerView(name: string, render: Draw): void {
+// screens whose numbers change behind them (the profile's counts): shown at once as they were left,
+// then redrawn in place on every visit, never only when another screen marked them stale
+const fresh = new Set<string>();
+
+/** Give a name a way to draw itself. Called once per screen, as it is loaded. `everyVisit`: the
+ *  screen catches up in place each time it is opened. */
+export function registerView(name: string, render: Draw, { everyVisit = false }: { everyVisit?: boolean } = {}): void {
   screens.set(name, render);
+  if (everyVisit) fresh.add(name);
 }
 
 /** The element a screen owns and draws into. Created on first ask, then kept. */
@@ -138,7 +144,7 @@ export function switchView(view: string, { fromHistory = false }: { fromHistory?
 
   const el = pane(view);
   const drawn = el.childElementCount > 0 && drawnAs.get(paneOf(view)) === view;
-  const kept = !stale.has(view) && drawn;
+  const kept = !stale.has(view) && !fresh.has(view) && drawn;
   stale.delete(view);
   drawnAs.set(paneOf(view), view);
   const settled = () => { if (state.view === view) main.scrollTop = scrolls.get(view) || 0; };

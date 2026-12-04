@@ -111,6 +111,8 @@ export interface CreatorActions {
   /** open the draft that updates this mod, or start one */
   startUpdate: (key: string) => void;
   openInCatalog: (key: string) => void;
+  /** the profile page, from the signed-in account's name in the head */
+  profile: () => void;
 }
 
 const when = (ms: number) => new Date(ms).toLocaleDateString(window.I18N_LANG === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'short' });

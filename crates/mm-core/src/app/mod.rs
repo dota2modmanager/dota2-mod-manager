@@ -24,4 +24,5 @@ pub mod telemetry;
 pub mod tray;
 pub mod ui_lang;
 pub mod updater;
+pub mod usage_stats;
 pub mod write_jail;

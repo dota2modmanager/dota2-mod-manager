@@ -45,6 +45,7 @@ import { openCursor } from './catalog/cursor.ts';
 import { openRank } from './catalog/rank.ts';
 import { openDecor } from './catalog/decor.ts';
 import { openCreator } from './creator.ts';
+import { openPerson } from './person.ts';
 import { remember, screen, startFilters, view } from './catalog/state.ts';
 import { onDownloadCounts } from '../core/download-counts.ts';
 import { tellFollowNews } from '../catalog/follow-news.ts';
@@ -167,6 +168,7 @@ const actions: ScreenActions = {
   openRank: (card) => void openRank(card),
   openDecor: (card, kind) => void openDecor(card, kind),
   openCreator: (card) => void openCreator(card),
+  openPerson: (name, from) => void openPerson(name, from),
 };
 
 async function renderCatalog(): Promise<void> {
@@ -277,7 +279,7 @@ const CATALOG_MAX_AGE = 30 * 60 * 1000;
 let followNewsTold = false;
 
 /** An author's page, from anywhere in the window. */
-async function openAuthorPage(name: string): Promise<void> {
+export async function openAuthorPage(name: string): Promise<void> {
   if (state.view !== 'catalog') await switchView('catalog');
   state.activeCategory = AUTHOR_PREFIX + name;
   view.filters = startFilters();

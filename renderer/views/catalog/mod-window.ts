@@ -28,6 +28,8 @@ import { installing, remember, screen, startFilters, view } from './state.ts';
 import { AUTHOR_PREFIX } from '../../catalog/author-mods.ts';
 import { modIssue } from '../../ui/notice.ts';
 import { catalogOnShow, switchView } from '../../core/router.ts';
+import { isMyAuthor } from '../../profile/identity.ts';
+import { openPerson } from '../person.ts';
 import { modStates } from '../../catalog/modal/status.ts';
 import { onPatchImpact, patchMarkOf } from '../../core/patch-impact.ts';
 import { patchNote, reportText } from '../../catalog/patch-mark.ts';
@@ -110,7 +112,7 @@ function drawModal(): void {
     playable,
     fav: isFav(categoryId, mod.name),
     date: mod.meta?.date ? fmtDate(mod.meta.date) : null,
-    creditsHtml: creditChipsHtml(credits),
+    creditsHtml: creditChipsHtml(credits, true),
     kind: categoryId === 'tools' ? 'tool' : isPack ? 'pack' : 'mod',
     target,
     installedId: installedRec?.id ?? null,
@@ -215,13 +217,25 @@ function drawModal(): void {
       const u = resolveUrl(links[index].url);
       if (u) window.api.misc.openExternal(u);
     },
-    bindCredits: (el) => bindCreditChips(el, credits, (url: string) => window.api.misc.openExternal(url)),
+    // a name opens the person in the app: the signed-in author their own profile, anybody else
+    // their page in the catalog; the link the catalog gives them is the small button beside it
+    bindCredits: (el) => bindCreditChips(el, credits, (url: string) => window.api.misc.openExternal(url), (c) => {
+      if (isMyAuthor(state.settings?.account, c.name)) { closeOverlay(); void switchView('profile'); return; }
+      state.activeCategory = AUTHOR_PREFIX + c.name;
+      view.filters = startFilters();
+      closeOverlay();
+      if (catalogOnShow()) void screen.redraw(); else void switchView('catalog');
+    }),
     bindGuides: (el) => bindGuides(el),
     authorPage: (name) => {
       state.activeCategory = AUTHOR_PREFIX + name;
       view.filters = startFilters();
       closeOverlay();
       void screen.redraw();
+    },
+    openPerson: (name, from) => {
+      if (isMyAuthor(state.settings?.account, name)) { closeOverlay(); void switchView('profile'); return; }
+      void openPerson(name, from);
     },
     showAuthor: (name) => {
       view.filters.author = name;

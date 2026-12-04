@@ -80,4 +80,6 @@ export interface ModModalActions {
   showAuthor: (name: string) => void;
   /** the author's page: their mods from every category */
   authorPage: (name: string) => void;
+  /** the author's profile in the app: a window for anybody, the profile page for the signed-in author's own name */
+  openPerson: (name: string, from: HTMLElement) => void;
 }
