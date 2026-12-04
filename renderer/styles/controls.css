@@ -95,14 +95,24 @@
   gap: var(--space-2);
   flex-wrap: wrap;
 }
-.tb-tags {
+.tb-tags,
+.tb-active {
   gap: var(--space-1);
   margin-top: 11px;
   padding-top: 11px;
   border-top: 1px solid var(--border);
 }
 .tb-tags .fchip { font-size: var(--text-xs); padding: 5px 12px; }
-.tb-line .sep { width: 1px; height: 20px; background: var(--border); margin: 0 var(--space-1); }
+/* the top row in parts: order | what to show | mine, and the view and the count at the far end */
+.tb-main { gap: var(--space-2) var(--space-3); }
+.tb-group { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.tb-line .sep { width: 1px; height: 22px; background: var(--border); }
+.tb-end { display: flex; align-items: center; gap: var(--space-3); margin-left: auto; }
+.tb-end .count { margin-left: 0; }
+/* a filter that is on, taken off with its own chip */
+.tb-off { padding: 5px 8px 5px 12px; font-size: var(--text-xs); }
+.tb-off .ms { font-size: 14px; }
+.tb-active .btn { margin-left: var(--space-1); }
 .tb-line .count {
   margin-left: auto;
   font-size: 12px;
@@ -185,6 +195,14 @@
   border-color: var(--primary);
   box-shadow: 0 0 14px color-mix(in srgb, var(--md-primary) 18%, transparent);
 }
+/* a dropdown with something picked is a filter that is on, as the chips are */
+.filter-on .custom-select-trigger {
+  background: var(--primary-dim);
+  border-color: var(--primary);
+  color: var(--primary-soft);
+}
+.filter-on .custom-select-icon,
+.filter-on .custom-select-arrow { color: var(--primary-soft); }
 .custom-select-trigger:disabled {
   opacity: var(--disabled-opacity);
   cursor: default;
@@ -237,6 +255,34 @@
   background: var(--surface-solid);
   box-shadow: var(--shadow-3);
   animation: customSelectIn var(--dur-fast) var(--ease-decelerate);
+}
+.custom-select-menu.searchable {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.custom-select-items {
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+}
+.custom-select-search {
+  flex-shrink: 0;
+  margin-bottom: var(--space-1);
+  padding: 6px var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--bg-elev);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.custom-select-search:focus { outline: none; border-color: var(--primary); }
+.custom-select-search::placeholder { color: var(--text-faint); }
+.custom-select-empty {
+  padding: 6px var(--space-3);
+  color: var(--text-faint);
+  font-size: var(--text-sm);
 }
 .custom-select-menu.upward {
   top: auto;

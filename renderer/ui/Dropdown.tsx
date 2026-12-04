@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   type DropdownOption,
+  filterOptions,
   findOptionIndex,
   resolveOptions,
   shouldOpenUpward,
@@ -10,6 +11,7 @@ import {
 } from './dropdown-logic.ts';
 
 export type { DropdownOption };
+export { SEARCH_FROM } from './dropdown-logic.ts';
 
 export interface DropdownProps {
   id?: string;
@@ -18,6 +20,10 @@ export interface DropdownProps {
   value: string;
   options: DropdownOption[];
   first?: string;
+  /** shown on the button in place of the picked option's label ("Автор: Harlord") */
+  display?: string;
+  /** a search field at the top of the menu, for a long list */
+  searchable?: boolean;
   onPick: (value: string) => void;
   disabled?: boolean;
   className?: string;
@@ -30,6 +36,8 @@ export function Dropdown({
   value,
   options,
   first,
+  display,
+  searchable = false,
   onPick,
   disabled = false,
   className = '',
@@ -37,15 +45,20 @@ export function Dropdown({
   const [open, setOpen] = useState(false);
   const [highlightIndex, setHighlightIndex] = useState(-1);
   const [upward, setUpward] = useState(false);
+  const [query, setQuery] = useState('');
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const itemsRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const allOptions = resolveOptions(options, first);
   const selectedIndex = findOptionIndex(allOptions, value);
   const current = selectedIndex >= 0 ? allOptions[selectedIndex] : allOptions[0];
-  const currentLabel = current ? current.label : (first ?? value);
+  const currentLabel = display ?? (current ? current.label : (first ?? value));
+  // what the open menu lists: a search narrows it, and the "all" row goes while it does
+  const shown = searchable && query.trim() ? filterOptions(options, query) : allOptions;
 
   const toggle = () => {
     if (disabled) return;
@@ -53,6 +66,7 @@ export function Dropdown({
       setUpward(shouldOpenUpward(triggerRef.current.getBoundingClientRect(), window.innerHeight));
       setHighlightIndex(selectedIndex >= 0 ? selectedIndex : 0);
     }
+    setQuery('');
     setOpen((prev) => !prev);
   };
 
@@ -106,22 +120,25 @@ export function Dropdown({
       return;
     }
 
+    const typing = e.target instanceof HTMLInputElement;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setHighlightIndex((prev) => stepIndex(prev, allOptions.length, 1, true));
+      setHighlightIndex((prev) => stepIndex(prev, shown.length, 1, true));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setHighlightIndex((prev) => stepIndex(prev, allOptions.length, -1, true));
+      setHighlightIndex((prev) => stepIndex(prev, shown.length, -1, true));
+    } else if ((e.key === 'Home' || e.key === 'End') && typing) {
+      // in the search field they move the caret
     } else if (e.key === 'Home') {
       e.preventDefault();
       setHighlightIndex(0);
     } else if (e.key === 'End') {
       e.preventDefault();
-      setHighlightIndex(allOptions.length - 1);
-    } else if (e.key === 'Enter' || e.key === ' ') {
+      setHighlightIndex(shown.length - 1);
+    } else if (e.key === 'Enter' || (e.key === ' ' && !typing)) {
       e.preventDefault();
-      if (highlightIndex >= 0 && highlightIndex < allOptions.length) {
-        pick(allOptions[highlightIndex].value);
+      if (highlightIndex >= 0 && highlightIndex < shown.length) {
+        pick(shown[highlightIndex].value);
       }
     } else if (e.key === 'Tab') {
       setOpen(false);
@@ -129,11 +146,15 @@ export function Dropdown({
   };
 
   useEffect(() => {
-    if (open && listRef.current && highlightIndex >= 0) {
-      const itemEl = listRef.current.children[highlightIndex] as HTMLElement | undefined;
+    if (open && itemsRef.current && highlightIndex >= 0) {
+      const itemEl = itemsRef.current.children[highlightIndex] as HTMLElement | undefined;
       itemEl?.scrollIntoView({ block: 'nearest' });
     }
   }, [open, highlightIndex]);
+
+  useEffect(() => {
+    if (open && searchable) searchRef.current?.focus();
+  }, [open, searchable]);
 
   useEffect(() => {
     if (!open) return;
@@ -184,11 +205,25 @@ export function Dropdown({
       {open && (
         <div
           ref={listRef}
-          className={`custom-select-menu ${upward ? 'upward' : ''}`}
-          role="listbox"
-          aria-label={label}
+          className={`custom-select-menu ${upward ? 'upward' : ''} ${searchable ? 'searchable' : ''}`}
         >
-          {allOptions.map((opt, i) => {
+          {searchable && (
+            <input
+              ref={searchRef}
+              type="text"
+              className="custom-select-search"
+              value={query}
+              placeholder={L`Поиск`}
+              aria-label={label ? `${L`Поиск`}: ${label}` : L`Поиск`}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => { setQuery(e.target.value); setHighlightIndex(0); }}
+              onKeyDown={onKeyDown}
+            />
+          )}
+          <div ref={itemsRef} className="custom-select-items" role="listbox" aria-label={label}>
+          {shown.length === 0 && <div className="custom-select-empty">{L`Ничего не найдено`}</div>}
+          {shown.map((opt, i) => {
             const isSelected = opt.value === value;
             const isHighlighted = i === highlightIndex;
             return (
@@ -214,6 +249,7 @@ export function Dropdown({
               </button>
             );
           })}
+          </div>
         </div>
       )}
     </div>
