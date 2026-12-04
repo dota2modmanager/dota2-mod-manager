@@ -217,7 +217,19 @@ fn applied(o: &Owner) -> Option<String> {
 }
 
 fn set_applied(o: &Owner, hero: Option<&str>) {
-    let _ = o.core().settings.set("matchHero", hero.map_or(Value::Null, |h| json!(h)));
+    let mut c = o.core();
+    let _ = c.settings.set("matchHero", hero.map_or(Value::Null, |h| json!(h)));
+    // with no hero there is no build of one's looks to wait for
+    if hero.is_none() {
+        let _ = c.settings.set("matchBuilding", json!(false));
+    }
+}
+
+/// The hero's build is under way (true) or done (false), kept in the settings: an app that quits or
+/// crashes in the middle of it must not, at its next start, take the hero for one whose looks are in
+/// the game (`matchHero` is what the build is for, which the build reads, so it is set before it).
+fn set_building(o: &Owner, on: bool) {
+    let _ = o.core().settings.set("matchBuilding", json!(on));
 }
 
 /// Steam's launch options read again for whether -gamestateintegration is among them, and kept for
@@ -610,6 +622,7 @@ fn take_down(o: &Owner) {
     let mut c = o.core();
     let _ = c.settings.set("matchMode", json!(false));
     let _ = c.settings.set("matchHero", Value::Null);
+    let _ = c.settings.set("matchBuilding", json!(false));
     c.match_watch.error = None;
     disarm_revert(&mut c.match_watch);
     end_cycle(&mut c.match_watch, now, Ended::Unfinished);
@@ -655,6 +668,7 @@ fn restart(o: &Owner, force: bool) -> Value {
         }
     };
     set_applied(o, hero.as_deref());
+    set_building(o, hero.is_some());
     let now = (o.opts.now)();
     let forced_again = o.core().match_watch.step == Some("force");
     o.diag(&format!(
@@ -744,6 +758,16 @@ fn build_and_start(o: &Owner, hero: Option<&str>) {
     // a build that failed or was cancelled still starts the game: a missed reconnect costs an
     // abandon, a missing look costs nothing
     let error = out.get("error").and_then(Value::as_str).map(String::from);
+    if let (Some(hero), Some(_)) = (applied(o), error.as_ref()) {
+        // but the game does not have this hero's looks, so the pill must not say it does: the hero is
+        // let go, and the build is owed for when Dota closes (or the next Play or start)
+        o.diag(&format!("match mode: {hero}'s looks are not in the game, they come off"));
+        set_applied(o, None);
+        let mut c = o.core();
+        c.match_watch.owed = true;
+        let _ = c.settings.set("schemaPending", json!(true));
+    }
+    set_building(o, false);
     o.diag(&format!(
         "match mode: built {} in {ms} ms{}",
         hero.unwrap_or("no hero"),
@@ -873,6 +897,17 @@ pub fn start(o: &Arc<Owner>) {
     }
     set_up(o);
     refresh_flag(o);
+    // a restart that was cut short (the app quit or crashed while it built): the hero's looks never
+    // went into the game, whether or not Dota runs now, so the hero is let go and the build is owed
+    let cut_short = applied(o).is_some() && o.core().settings.get("matchBuilding").is_some_and(crate::js::truthy);
+    if cut_short {
+        if let Some(hero) = applied(o) {
+            o.diag(&format!("match mode: the restart for {hero} was cut short, {hero}'s looks come off"));
+        }
+        set_applied(o, None);
+        rebuild(o);
+        return;
+    }
     if applied(o).is_some() && !(o.opts.dota_running)() {
         set_applied(o, None);
         drop(o.refresh_schema_in_background());

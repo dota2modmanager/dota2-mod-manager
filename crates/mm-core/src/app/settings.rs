@@ -47,6 +47,7 @@ pub fn defaults() -> Map<String, Value> {
         "matchModeToken": null,
         "matchPort": null,
         "matchHero": null,
+        "matchBuilding": false,
         "schemaPending": false,
         "toolsPromptSeen": false,
         "showAdult": null,

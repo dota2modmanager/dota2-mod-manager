@@ -380,6 +380,69 @@ fn a_hero_stays_at_the_apps_start_while_dota_still_runs() {
     assert_eq!(builds_asked(&f.o), 0);
 }
 
+#[test]
+fn a_hero_whose_restart_was_cut_short_is_not_trusted_at_the_apps_start() {
+    // the app quit while the build ran: matchHero says luna, the pak says nothing of her
+    let f = fixture_with(
+        Arc::new(AtomicBool::new(true)),
+        json!({ "matchMode": true, "matchHero": "luna", "matchBuilding": true, "matchNoticeSeen": true }),
+    );
+    start(&f.o);
+    assert_eq!(applied(&f.o), None, "the pill must not tick a hero the game does not have");
+    let s = state(&f.o, false);
+    assert_eq!(
+        (s["applied"].clone(), s["pending"].clone()),
+        (Value::Null, json!(true)),
+        "the pause is owed until Dota closes"
+    );
+    assert_eq!(f.o.core().settings.get("matchBuilding"), Some(&json!(false)));
+    assert_eq!(builds_asked(&f.o), 0, "nothing is written under the running Dota");
+    // with Dota closed the build is for no hero, at once
+    let g = fixture_with(
+        Arc::new(AtomicBool::new(false)),
+        json!({ "matchMode": true, "matchHero": "luna", "matchBuilding": true, "matchNoticeSeen": true }),
+    );
+    start(&g.o);
+    assert_eq!(applied(&g.o), None);
+    wait_for("the build", || builds_asked(&g.o) > 0);
+}
+
+#[test]
+fn the_hero_is_marked_until_its_build_is_done() {
+    let (f, running) = stuck_at_force_close(30_000);
+    let o = &f.o;
+    assert_eq!(o.core().settings.get("matchBuilding"), Some(&json!(true)), "pressed, not built: Dota did not close");
+    running.store(false, Ordering::SeqCst);
+    on_running(o, false);
+    wait_for("the restart", || step_of(o).is_null() && builds_asked(o) > 0);
+    assert_eq!(applied(o).as_deref(), Some("luna"));
+    assert_eq!(o.core().settings.get("matchBuilding"), Some(&json!(false)), "built: the hero is the game's now");
+    // and an app that starts now, with Dota running again, trusts her
+    running.store(true, Ordering::SeqCst);
+    start(o);
+    assert_eq!(applied(o).as_deref(), Some("luna"));
+}
+
+#[test]
+fn a_build_that_fails_does_not_leave_the_hero_ticked() {
+    let (f, running, _asked) = restart_fixture(true);
+    let o = &f.o;
+    set_enabled(o, true);
+    post(port(o), &report(&token_of(o), "luna", "DOTA_GAMERULES_STATE_HERO_SELECTION"));
+    wait_for("the report", || state(o, false)["heard"] == json!(true));
+    // a look the fixture's game cannot build: the build answers with an error
+    o.core().library.push_record(pick("item:luna:head"), None).unwrap();
+    restart(o, false);
+    wait_for("the restart", || step_of(o).is_null() && started_through_steam(&f) > 0);
+    assert_eq!(applied(o), None, "her looks are not in the game");
+    assert_eq!(o.core().settings.get("matchBuilding"), Some(&json!(false)));
+    assert_eq!(o.core().settings.get("schemaPending"), Some(&json!(true)), "the build is owed");
+    assert!(o.core().match_watch.owed);
+    // Dota is started all the same
+    assert!(!running.load(Ordering::SeqCst));
+    assert_eq!(started_through_steam(&f), 1);
+}
+
 /// Restart & play in a fixture whose Dota is open and whose close is a stand-in: it records how it
 /// was asked and, unless it is told not to, closes Dota the way the game watch will see.
 fn restart_fixture(closes: bool) -> (Fixture, Arc<AtomicBool>, Arc<Mutex<Vec<bool>>>) {
@@ -419,6 +482,11 @@ fn restart_and_play_closes_builds_the_hero_and_starts_dota_and_is_no_crash() {
         c.library.push_record(pick("item:axe:head"), None).unwrap();
     }
     assert_eq!(state(o, false)["looks"], json!(1));
+    // the fixture's game has no files to build a look from, and a build that fails lets the hero go
+    // (below): the restart that is meant to succeed builds with no picks in the way
+    for id in ["item:luna:head", "item:axe:head"] {
+        o.core().library.remove_record(&json!(id), None).unwrap();
+    }
 
     let answered = restart(o, false);
     assert_eq!(answered["step"], json!("closing"), "the answer is the first step, the rest runs on its own");
