@@ -3,10 +3,20 @@
 import type { Api } from './api/index.ts';
 
 declare global {
+  /** the window's language, as settings.json keeps it */
+  type UiLang = 'en' | 'ru' | 'zh-CN';
+
   interface Window {
     api: Api;
-    I18N_LANG: 'ru' | 'en' | 'zh-CN';
-    i18nLocale: () => 'ru' | 'en' | 'zh-CN';
+    I18N_LANG: UiLang;
+    i18nLocale: () => UiLang;
+    /** every language the window can be in, with its name in itself (i18n.js) */
+    UI_LANGS: { code: UiLang; name: string }[];
+    /** a code the window knows, or 'en' */
+    uiLang: (code: unknown) => UiLang;
+    /** further languages, by code: strings keyed by the Russian, and plural words keyed by
+     * the Russian "many" form, one per Intl.PluralRules category */
+    L10N: Partial<Record<UiLang, { strings: Record<string, string | undefined>; plural: Record<string, Partial<Record<Intl.LDMLPluralRule, string>> | undefined> }>>;
     ZH_CN: Record<string, string | undefined>;
     ZH_CN_PLURAL: Record<string, string | undefined>;
     /** English singular and plural, keyed by the Russian "many" form plural() is given */

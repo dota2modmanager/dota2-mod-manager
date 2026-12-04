@@ -14,7 +14,7 @@ import { pinKey } from './pins.ts';
 /** Months drawn before "Show all". */
 const MONTHS_SHOWN = 6;
 
-const locale = (): string => (window.I18N_LANG === 'en' ? 'en-GB' : window.I18N_LANG === 'zh-CN' ? 'zh-CN' : 'ru-RU');
+const locale = (): string => ({ en: 'en-GB', ru: 'ru-RU' } as Record<string, string>)[window.I18N_LANG] ?? window.I18N_LANG;
 /** "ноябрь 2026 г." with its first letter up: the locale writes Russian months in lower case */
 const monthName = (at: number): string => {
   const s = new Date(at).toLocaleDateString(locale(), { month: 'long', year: 'numeric', timeZone: 'UTC' });

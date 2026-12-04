@@ -218,8 +218,10 @@ fn slots_in(lib: &Library, game: &Path, text: &[u8], lang: &str) -> Result<Value
         }
     }
     let mut out = json!({ "slots": slots, "sets": sets, "heroAttrs": hero_attrs });
-    if lang == "zh-CN" {
-        out["names"] = json!(*crate::cosmetic_names::chinese_cosmetic_names(game, text));
+    // Russian and English keep the names the item table has; every other language reads the
+    // game's own translation of them
+    if lang != "en" && lang != "ru" {
+        out["names"] = json!(*crate::cosmetic_names::localized_cosmetic_names(game, text, lang));
     }
     Ok(out)
 }

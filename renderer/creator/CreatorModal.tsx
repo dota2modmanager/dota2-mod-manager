@@ -117,7 +117,7 @@ export interface CreatorActions {
   profile: () => void;
 }
 
-const when = (ms: number) => new Date(ms).toLocaleDateString(window.I18N_LANG === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'short' });
+const when = (ms: number) => new Date(ms).toLocaleDateString(window.I18N_LANG === 'en' ? 'en-GB' : window.i18nLocale(), { day: 'numeric', month: 'short' });
 
 /** The author's window: the drafts, or the form of the one open. */
 export function CreatorModal({ m, actions }: { m: CreatorModel; actions: CreatorActions }) {

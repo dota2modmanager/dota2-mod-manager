@@ -77,11 +77,7 @@ pub fn worn_of(items: &Value) -> Vec<String> {
 }
 
 fn lang_file(lang: &str) -> &'static str {
-    match lang {
-        "ru" => "russian",
-        "zh-CN" => "schinese",
-        _ => "english",
-    }
+    crate::i18n::valve_language(lang)
 }
 
 fn latin1(b: &[u8]) -> String {

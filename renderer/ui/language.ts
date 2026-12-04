@@ -35,7 +35,7 @@ export function applyStaticI18n(): void {
 // which is exactly what broke when Dota stopped mounting made-up folders — the folder now
 // follows the game's audio language and has nothing to do with the language of this app.
 export async function applyLanguage(want: unknown): Promise<void> {
-  const lang = want === 'ru' || want === 'zh-CN' ? want : 'en';
+  const lang = window.uiLang(want);
   window.I18N_LANG = lang;
   try { localStorage.setItem('uiLang', lang); } catch { /* ignore */ }
   await window.api.settings.set('uiLang', lang);
@@ -53,6 +53,20 @@ export async function applyLanguage(want: unknown): Promise<void> {
   render();
 }
 
+/** "App language only", in each language: the game's own language is not touched. */
+const ONLY_APP: Record<UiLang, string> = {
+  en: 'App language only',
+  ru: 'Только язык приложения',
+  'zh-CN': '仅更改程序界面语言',
+};
+
+const pickButton = ({ code, name }: { code: UiLang; name: string }): string => `
+          <button class="lang-pick-btn" data-lang="${code}" lang="${code}">
+            <span class="lp-flag">${code.slice(0, 2).toUpperCase()}</span>
+            <span class="lp-text"><b>${name}</b><small>${ONLY_APP[code]}</small></span>
+            <span class="ms lp-go">chevron_right</span>
+          </button>`;
+
 // one-time chooser shown on first launch and once after this release ships. English is the
 // default. Resolves once the user picks (the choice is applied by applyLanguage).
 export function showLanguagePicker(): Promise<void> {
@@ -66,22 +80,7 @@ export function showLanguagePicker(): Promise<void> {
         </div>
         <h2>Choose your language</h2>
         <p>Выберите язык · 可随时在设置中更改 · you can change this anytime in Settings</p>
-        <div class="lang-pick-opts">
-          <button class="lang-pick-btn" data-lang="en">
-            <span class="lp-flag">EN</span>
-            <span class="lp-text"><b>English</b><small>App language only</small></span>
-            <span class="ms lp-go">chevron_right</span>
-          </button>
-          <button class="lang-pick-btn" data-lang="ru">
-            <span class="lp-flag">RU</span>
-            <span class="lp-text"><b>Русский</b><small>Только язык приложения</small></span>
-            <span class="ms lp-go">chevron_right</span>
-          </button>
-          <button class="lang-pick-btn" data-lang="zh-CN">
-            <span class="lp-flag">ZH</span>
-            <span class="lp-text"><b>简体中文</b><small>仅更改程序界面语言</small></span>
-            <span class="ms lp-go">chevron_right</span>
-          </button>
+        <div class="lang-pick-opts">${window.UI_LANGS.map(pickButton).join('')}
         </div>
       </div>`;
     document.body.appendChild(overlay);

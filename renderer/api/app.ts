@@ -21,7 +21,7 @@ export interface StoredSettings {
   langSuffix: string;
   /** the mods folder kept whatever the game is set to, or null to follow the game (crates/mm-core/src/app/settings.rs) */
   langFolderLock?: string | null;
-  uiLang: 'en' | 'ru' | 'zh-CN';
+  uiLang: UiLang;
   /** the daily usage statistics (crates/mm-core/src/app/telemetry.rs); missing means on */
   telemetry?: boolean;
   /** the one-time word about them after the update was answered (renderer/ui/telemetry.ts) */

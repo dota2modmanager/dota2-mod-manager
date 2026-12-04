@@ -9,10 +9,19 @@
  *   tr(CAT_RU[id])                        -> plain lookup for data-driven labels
  */
 'use strict';
+// Every language the window can be in: its code as settings.json keeps it, and its name in its
+// own words for the pickers. crates/mm-core/src/app/i18n.rs (Lang) has the same list. Chinese keeps
+// its own tables (window.ZH_CN, locales/zh-CN-*.js); a further language is a table on window.L10N,
+// strings keyed by the Russian and plural words per Intl.PluralRules category. What it lacks shows in English.
+window.UI_LANGS = [{ code: 'en', name: 'English' }, { code: 'ru', name: 'Русский' }, { code: 'zh-CN', name: '简体中文' }];
+// a code the window knows, or English
+window.uiLang = (code) => (window.UI_LANGS.some((l) => l.code === code) ? code : 'en');
+window.L10N ||= {};
+
 // current UI language. Seeded synchronously from localStorage so a returning user sees the
 // right language with no flash; boot() reconciles it against settings.json (the source of truth).
 window.I18N_LANG = (() => {
-  try { const lang = localStorage.getItem('uiLang'); return lang === 'ru' || lang === 'zh-CN' ? lang : 'en'; } catch { return 'en'; }
+  try { return window.uiLang(localStorage.getItem('uiLang')); } catch { return 'en'; }
 })();
 
 // locale used for date/number formatting
@@ -850,7 +859,7 @@ const EN = {
   'Кэш очищен': 'Cache cleared', 'Архивы по одному': 'Archives one by one', 'Удалить {0}': 'Delete {0}', 'Архив уже удалён': 'That archive is already gone', 'Что делать?': 'What do I do?',
   'Язык переключён на 简体中文': 'Language switched to Simplified Chinese',
   'Язык переключён на English': 'Language switched to English',
-  'Язык переключён на Русский': 'Language switched to Russian',
+  'Язык переключён на Русский': 'Language switched to Russian', 'Язык переключён на {0}': 'Language switched to {0}',
 
   // ---------- status bar ----------
   'Dota 2 найдена': 'Dota 2 found', 'Dota 2 открыта: закрой её, чтобы ставить моды': 'Dota 2 is open: close it to install mods', 'Пока игра открыта, она держит свои файлы, и моды не ставятся и не переключаются. Каталог, избранное и пресеты работают.': 'While the game is open it holds its files, so mods cannot be installed or switched. The catalog, favourites and presets still work.',
@@ -952,24 +961,11 @@ const EN = {
   'Тема не подходит: {0}': 'This theme will not do: {0}', 'Тема «{0}» надета': 'Theme “{0}” is on', 'Моя тема': 'My theme',
   'Загрузить тему из файла…': 'Load a theme from a file…', 'Сохранить тему в файл…': 'Save the theme to a file…', 'Сохранить эти цвета как тему…': 'Save these colours as a theme…',
   'Убрать свою тему': 'Remove your theme',
-  // ---------- 3D preview ----------
-  'Посмотреть героя в 3D в том, что надето': 'See the hero in 3D wearing what you picked', 'Не найдена папка игры': 'Game folder not found', 'Не удалось достать модель героя из игры': 'Couldn’t get the hero’s model out of the game',
-  'Достаю модели из игры…': 'Getting the models out of the game…', 'Модели из игры достаёт ValveResourceFormat, его нужно один раз скачать.': 'ValveResourceFormat gets the models out of the game. Download it once.', 'Без модели: {0}': 'No model: {0}', 'Герой в 3D': 'The hero in 3D', 'Анимация': 'Animation', 'Вернуть вид': 'Reset the view', 'Способность {0}': 'Ability {0}', 'Стойка': 'Stance', 'Редкая стойка': 'Rare stance', 'Появление': 'Spawn', 'Покой': 'Idle', 'Редкий покой': 'Rare idle', 'Бег': 'Run', 'Атака': 'Attack', 'Насмешка': 'Taunt', 'Победа': 'Victory', 'Поражение': 'Defeat', 'Смерть': 'Death', 'В воздухе': 'Airborne', 'Оглушение': 'Stunned', 'Телепорт': 'Teleport', 'Конец телепорта': 'Teleport end', 'Каст с удержанием': 'Channeling', 'Портрет': 'Portrait', 'Перед боем': 'Before a fight', 'Не удалось достать анимации': 'Could not get the animations', 'Левая кнопка': 'Left button', 'вращать': 'turn', 'Правая': 'Right', 'двигать': 'move', 'Колесо': 'Wheel', 'ближе': 'closer', 'лететь': 'fly', 'быстрее': 'faster',
-  // ---------- another item's effect (catalog/builder) ----------
-  'эффект: {0}': 'effect: {0}', 'Эффект другого предмета': 'Another item’s effect', 'Частицы этого предмета на выбранном. Эффект, который держится на точке своей модели, может сесть иначе.': 'That item’s particles on the one you chose. An effect held on a point of its own model can sit differently.',
-  'Сначала выбери предмет выше.': 'Pick an item above first.', 'Свой эффект': 'Its own effect',
-  // ---------- Cancel on the item table's bar (shell/progress) ----------
-  'Эту сборку нельзя отменить: приложение не знает, что было в игре до неё': 'This build cannot be cancelled: the app does not know what the game had before it', 'Сборка отменена. Не вернулись: {0}': 'Build cancelled. Could not put back: {0}', 'Сборка отменена, моды как были': 'Build cancelled, your mods are as they were',
-  // ---------- a sound of your own (catalog/sounds) ----------
-  'Свой звук на способность': 'Your own sound on an ability', 'Героев со своими звуками: {0}': 'Heroes with your sounds: {0}', 'MP3, WAV или OGG': 'MP3, WAV or OGG', 'Твой файл вместо звука игры или поверх него': 'Your file in place of the game sound or over it',
-  'Выбери героя': 'Pick a hero', 'Найти: Attack, Death, название способности…': 'Find: Attack, Death, an ability name…', 'Ничего не нашлось': 'Nothing found', 'Другой файл…': 'Another file…',
-  'Выбрать файл…': 'Choose a file…', 'с': 's', 'Вместо звука игры': 'Instead of the game sound', 'Поверх звука игры': 'Over the game sound',
-  'Поставить': 'Put it on', 'Уже стоят': 'Already on', 'поверх': 'over', 'вместо': 'instead',
-  'Звук собирает компилятор Valve из Dota 2 Workshop Tools, бесплатного DLC в Steam. Один файл до 30 секунд, громкий приводится к уровню звуков игры.': 'Valve’s compiler from the Dota 2 Workshop Tools, a free DLC in Steam, builds the sound. One file up to 30 seconds; a loud one is brought down to the level of the game sounds.', 'Не удалось прочитать звуки игры': 'Could not read the game sounds', 'Этот файл не читается как звук': 'This file does not read as a sound', 'Изменить звуки': 'Change the sounds',
 };
 
 const english = (key) => EN[key] ?? window.EN_MORE?.[key]; // locales/en-more.js: the 3.0 screens
-const translation = (key) => window.I18N_LANG === 'zh-CN' ? (window.ZH_CN?.[key] ?? english(key)) : english(key);
+const own = (key) => (window.I18N_LANG === 'zh-CN' ? window.ZH_CN?.[key] : window.L10N[window.I18N_LANG]?.strings[key]);
+const translation = (key) => own(key) ?? english(key);
 function canonKey(strings) {
   let k = strings[0];
   for (let i = 1; i < strings.length; i++) k += '{' + (i - 1) + '}' + strings[i];

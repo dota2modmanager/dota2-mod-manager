@@ -505,6 +505,23 @@ change what is installed or where a link goes.
 *Check:* `translation` in `renderer/i18n.js` and `t` in `crates/mm-core/src/app/i18n.rs` for the fallback, and
 `crates/mm-core/src/app/i18n.rs`, whose tests check Chinese coverage and placeholders.
 
+### The window's languages are one list, and a further language falls back to English
+
+Since 2026-12-05. The languages are named once on each side, `UI_LANGS` in `renderer/i18n.js` and
+`Lang::ALL` in `crates/mm-core/src/app/i18n.rs`, and `test/languages.test.ts` holds the two to the
+same codes. The pickers, the settings list and what the core reads all come from those lists.
+`Lang::valve()` gives the game's own name for each language (`schinese`, and for later ones
+`latam` or `brazilian`, which are not the codes), so cosmetic names and the item builder's game
+words are read from the player's game in any window language, not only in Chinese.
+
+A further language is a table on `window.L10N` (strings keyed by the Russian, plural words per
+`Intl.PluralRules` category) and one in `util/data.rs` for the core. It follows the Chinese rule:
+what it has not translated shows in English, so a pull request is still written in Russian and
+English only. Which languages ship, and who keeps them current, is decided through the
+translation platform (CONTRIBUTING), not in a pull request that adds a language whole.
+
+*Check:* `node --test test/languages.test.ts`, and `cargo test -p mm-core i18n`.
+
 ### Hero items go in as files, and the item table keeps only what files cannot do
 
 Decided on 2026-11-06. A pick from the item builder is a pak in the language folder. The game reads that folder by itself, so nothing of the game's is edited and no permission is asked.
