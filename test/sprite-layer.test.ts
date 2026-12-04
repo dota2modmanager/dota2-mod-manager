@@ -40,3 +40,17 @@ test('a layer switched off is not drawn, and a layer blended other than by multi
   // the colour layer itself is never its own multiplied layer
   assert.equal(resolveSpriteTextures({ m_vecTexturesInput: [waves.m_vecTexturesInput[2]] }).multiply, null);
 });
+
+test('a later layer that names no blend multiplies the card fully, as the game takes it', () => {
+  // vengeful_arcana_ambient_wings_energy.vpcf: a caustic tile, its UV warp, and a glow masking both
+  const wings = {
+    m_vecTexturesInput: [
+      { m_hTexture: 'materials/particle/tile/tile_caustic_c.vtex' },
+      { m_hTexture: 'materials/particle/warp/uv_warp_01.vtex', m_nTextureType: 'SPRITECARD_TEXTURE_UVDISTORTION' },
+      { m_hTexture: 'materials/particle/particle_glow_08.vtex' },
+    ],
+  };
+  assert.deepEqual(resolveSpriteTextures(wings).multiply, {
+    path: 'materials/particle/particle_glow_08.vtex', blend: 1, scale: [1, 1], offset: [0, 0], rate: [0, 0], random: false, field: null,
+  });
+});
