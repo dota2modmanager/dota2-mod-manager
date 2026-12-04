@@ -69,14 +69,8 @@ pub fn run(kind: &str, out: &Path, args_file: &Path) -> Result<Value, String> {
 /// game's own files (arcana/game_base.rs) written under `out`, to look at or to compare with a base
 /// rebuilt by hand. Answers each file's path and size.
 pub fn game_base(pak01: &Path, id: &str, out: &Path) -> Result<Value, String> {
-    let base = mm_core::data::arcana_bases()
-        .iter()
-        .find(|b| b.id == id)
-        .ok_or_else(|| format!("game-base: no base {id} in data/arcana-bases.json"))?;
     let ix = vpk::Index::open(pak01).map_err(|e| e.to_string())?;
-    let read = |p: &str| ix.read(p).ok().flatten();
-    let text = read("scripts/items/items_game.txt").ok_or("game-base: no items_game.txt in the pak")?;
-    let entries = mm_core::game_base::game_base_entries(base, &text, &read)?;
+    let entries = mm_core::game_base::game_base_from(&ix, id, None)?;
     let mut files = Vec::new();
     for e in &entries {
         let at = out.join(e.path());

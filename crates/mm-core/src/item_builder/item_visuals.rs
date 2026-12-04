@@ -82,10 +82,15 @@ pub fn item_visuals(text: &[u8], id: &str) -> Result<Option<ItemVisuals>, KvErro
                     true
                 })?;
                 let get = |k: &str| f.get(k).cloned().unwrap_or_default();
+                // a material set is named by "skin", not "modifier"
+                let modifier = match get("modifier") {
+                    m if m.is_empty() && get("type") == "model_skin" => get("skin"),
+                    m => m,
+                };
                 modifiers.push(AssetModifier {
                     ty: get("type"),
                     asset: get("asset"),
-                    modifier: get("modifier"),
+                    modifier,
                     style: f.get("style").cloned(),
                 });
             } else if c.key.eq_ignore_ascii_case(b"styles") {

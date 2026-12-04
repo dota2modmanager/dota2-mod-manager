@@ -26,6 +26,10 @@ pub struct ArcanaBase {
     /// the repository.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game: Option<bool>,
+    /// The recolour set (data/recolor-sets.json) whose gem colour a base made from the game's
+    /// files has written in: in a mod the item brings no gem, and the arcana's own colour is the gem's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recolor: Option<String>,
 }
 
 /// A note as the table keeps it, untranslated: issues, broken or untested.
