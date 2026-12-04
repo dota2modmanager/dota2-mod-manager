@@ -1,5 +1,5 @@
-/* The match mode pill in the status bar (renderer/shell/match-pill.ts) and the Hero builder's
- * pause marks (renderer/shell/match-state.ts): what they say for each state Rust tells
+/* The match mode pill in the status bar (renderer/shell/match-pill.ts) and the pause marks of the Hero
+ * builder and a hero's window (renderer/shell/match-state.ts): what they say for each state Rust tells
  * (crates/mm-core/src/owner/owner_match.rs), and which slots they hold back. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,10 +11,19 @@ g.L = (strings: TemplateStringsArray | string, ...values: unknown[]) => (typeof 
   ? strings
   : strings.reduce((out, part, i) => out + part + (i < values.length ? String(values[i]) : ''), ''));
 
-const { pillModel } = await import('../renderer/shell/match-pill.ts');
+const { pillModel, phaseWords, builtWords } = await import('../renderer/shell/match-pill.ts');
 const { slotHeroes, heldSlot } = await import('../renderer/shell/match-state.ts');
 
-const state = (over: Partial<MatchState> = {}): MatchState => ({ on: false, pending: false, seen: false, ...over });
+const state = (over: Partial<MatchState> = {}): MatchState => ({
+  on: false, pending: false, seen: false, listening: false, error: null, flag: null, restart: false, heard: false,
+  phase: null, heroId: null, heroName: null, applied: null, appliedName: null, looks: 0, step: null,
+  dotaRunning: false, silent: false, ...over,
+});
+/** match mode on and Dota running, as it is in a draft */
+const draft = (over: Partial<MatchState> = {}): MatchState => state({
+  on: true, seen: true, listening: true, dotaRunning: true, heard: true,
+  phase: 'DOTA_GAMERULES_STATE_HERO_SELECTION', heroId: 'luna', heroName: 'Luna', looks: 2, ...over,
+});
 
 test('off and never turned on, the pill is the switch alone, and its click opens the dialog', () => {
   for (const s of [null, state()]) {
@@ -24,6 +33,7 @@ test('off and never turned on, the pill is the switch alone, and its click opens
     assert.equal(m.chevron, false);
     assert.equal(m.explain, true);
     assert.match(m.title, /подробности/);
+    assert.equal(m.action, null);
   }
 });
 
@@ -37,12 +47,14 @@ test('off after it has been turned on once, the switch just turns it on, and say
 });
 
 test('on, the words say the looks are paused, with a pause beside them and an arrow to the dialog', () => {
-  const m = pillModel(state({ on: true }));
+  const m = pillModel(state({ on: true, listening: true }));
   assert.equal(m.on, true);
   assert.equal(m.text, 'Образы героев на паузе');
   assert.equal(m.paused, true);
   assert.equal(m.chevron, true);
   assert.equal(m.pending, false);
+  assert.equal(m.action, null, 'nothing to press while Dota is closed');
+  assert.equal(m.warn, null);
 });
 
 test('on with Dota running, the words say the pause comes after it closes, and no pause icon yet', () => {
@@ -51,6 +63,92 @@ test('on with Dota running, the words say the pause comes after it closes, and n
   assert.equal(m.pending, true);
   assert.equal(m.paused, false);
   assert.match(m.title, /когда ты её закроешь/);
+});
+
+test('a file written under a running Dota offers the restart that makes Dota read it', () => {
+  const m = pillModel(state({ on: true, pending: true, dotaRunning: true, restart: true }));
+  assert.equal(m.action?.kind, 'restart');
+  assert.equal(m.action?.label, 'Перезапустить и играть');
+  assert.match(m.title, /прочитает его только при следующем запуске/);
+  assert.equal(m.text, 'Пауза после закрытия Dota', 'and the pause still comes after Dota closes');
+  // the file is there but Dota is closed: nothing to restart
+  assert.equal(pillModel(state({ on: true, restart: true })).action, null);
+});
+
+test('a minute of silence from a running Dota is a warning icon that names the launch option', () => {
+  const m = pillModel(state({ on: true, dotaRunning: true, silent: true }));
+  assert.match(m.warn ?? '', /-gamestateintegration/);
+  assert.equal(m.action, null);
+  // but one that has posted is not silent
+  assert.equal(pillModel(draft({ silent: true })).warn, null);
+});
+
+test('detection that could not be set up is said by the warning, and the pause words stay', () => {
+  const m = pillModel(state({ on: true, error: 'Порты заняты' }));
+  assert.equal(m.warn, 'Порты заняты');
+  assert.equal(m.text, 'Образы героев на паузе');
+});
+
+test('a hero named in the draft is shown with their phase, and offers Restart & play', () => {
+  const m = pillModel(draft());
+  assert.equal(m.heroId, 'luna');
+  assert.equal(m.text, 'Luna · Выбор героев');
+  assert.equal(m.action?.kind, 'restart');
+  assert.match(m.action?.title ?? '', /применить образ Luna/);
+  assert.equal(m.done, false);
+  assert.equal(m.paused, true);
+});
+
+test('Dota on the menu, before a pick, has no hero and no button', () => {
+  const m = pillModel(draft({ heroId: null, heroName: null, phase: null }));
+  assert.equal(m.heroId, null);
+  assert.equal(m.action, null);
+  assert.match(m.title, /Герой появится здесь/);
+});
+
+test('once the game has the hero looks and no others, it says so and offers nothing', () => {
+  const m = pillModel(draft({ applied: 'luna', appliedName: 'Luna' }));
+  assert.equal(m.done, true);
+  assert.equal(m.paused, false);
+  assert.equal(m.action, null);
+  assert.match(m.title, /больше ничей/);
+});
+
+test('a hero with nothing equipped needs no restart, unless the pause is still owed', () => {
+  const quiet = pillModel(draft({ looks: 0 }));
+  assert.equal(quiet.action, null);
+  assert.match(quiet.title, /ничего не надето, перезапуск не нужен/);
+  // match mode went on under a running Dota: the game still holds everyone's looks
+  const owed = pillModel(draft({ looks: 0, pending: true }));
+  assert.equal(owed.action?.kind, 'restart');
+  assert.match(owed.action?.title ?? '', /поставит на паузу образы всех героев/);
+  // and a game that holds another hero's looks needs the restart too, for them to come off
+  assert.equal(pillModel(draft({ looks: 0, applied: 'axe', appliedName: 'Axe' })).action?.kind, 'restart');
+});
+
+test('Restart & play shows each step and holds the switch, and asks to end a Dota that will not close', () => {
+  for (const [step, words] of [['closing', 'Закрываю Dota…'], ['building', 'Применяю образ Luna…'], ['starting', 'Запускаю Dota…']] as const) {
+    const m = pillModel(draft({ step, applied: 'luna', appliedName: 'Luna' }));
+    assert.equal(m.text, words);
+    assert.equal(m.busy, true);
+    assert.equal(m.action, null, 'no second press while it runs');
+  }
+  const stuck = pillModel(draft({ step: 'force', applied: 'luna', appliedName: 'Luna' }));
+  assert.equal(stuck.action?.kind, 'force');
+  assert.equal(stuck.busy, false);
+  assert.match(stuck.warn ?? '', /5 секунд/);
+});
+
+test('Dota states are shown in words, and one nobody listed as Dota named it', () => {
+  assert.equal(phaseWords(null), 'В меню');
+  assert.equal(phaseWords('DOTA_GAMERULES_STATE_HERO_SELECTION'), 'Выбор героев');
+  assert.equal(phaseWords('DOTA_GAMERULES_STATE_STRATEGY_TIME'), 'Стратегия');
+  assert.equal(phaseWords('DOTA_GAMERULES_STATE_SOMETHING_NEW'), 'something new');
+  assert.equal(phaseWords('weird'), 'weird');
+});
+
+test('the toast after a build names the hero and the seconds', () => {
+  assert.equal(builtWords({ heroName: 'Luna', ms: 2450 }), 'Образ Luna применён за 2.5 с');
 });
 
 test('a slot names its heroes as the Rust hold does (schema/match_hold.rs)', () => {
@@ -69,4 +167,16 @@ test('a hero look is held while match mode is on, and a look of no hero never is
   assert.equal(heldSlot('item:luna+axe:weapon', on), true);
   assert.equal(heldSlot('item::courier', on), false);
   assert.equal(heldSlot('hud', on), false);
+});
+
+test('the hero the game is built for is not held, and every other hero still is (match_hold.rs held)', () => {
+  const luna = state({ on: true, applied: 'luna' });
+  assert.equal(heldSlot('item:luna:head', luna), false, 'the hero played');
+  assert.equal(heldSlot('item:luna+axe:weapon', luna), false, 'an item of hers that another hero shares');
+  assert.equal(heldSlot('item:axe:head', luna), true);
+  assert.equal(heldSlot('item::courier', luna), false);
+  // a name the way the game spells it
+  assert.equal(heldSlot('item:luna:head', state({ on: true, applied: 'npc_dota_hero_luna' })), false);
+  // off, whoever was applied, holds nothing
+  assert.equal(heldSlot('item:axe:head', state({ on: false, applied: 'luna' })), false);
 });

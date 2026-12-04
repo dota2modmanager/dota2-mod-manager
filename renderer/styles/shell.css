@@ -537,6 +537,24 @@ html[data-platform="macos"] .tb-controls { display: none; }
 .match-chev { font-size: 17px; flex-shrink: 0; color: var(--text-faint); transition: transform var(--dur-fast) var(--ease-standard); }
 .match-chev.open { transform: rotate(180deg); }
 
+/* what Dota reported: the hero's portrait, a tick once the game has their looks, and a warning when
+   detection is not set up or Dota stays silent */
+.match-hero { height: 22px; width: auto; border-radius: 4px; flex-shrink: 0; }
+.match-done { font-size: 16px; flex-shrink: 0; color: var(--success); }
+.match-warn { font-size: 18px; flex-shrink: 0; color: var(--warning); }
+/* Restart & play, and Force close when Dota would not close: the pill's one thing to press */
+.match-action {
+  display: inline-flex; align-items: center; gap: var(--space-1); height: 100%;
+  padding: 0 var(--space-4); box-sizing: border-box; border: none; background: none;
+  font: inherit; font-size: var(--text-sm); font-weight: 700; white-space: nowrap;
+  color: var(--primary); cursor: pointer; -webkit-app-region: no-drag; --drag: 0;
+}
+.match-action .ms { font-size: 17px; }
+.match-action.force { color: var(--warning); }
+.match-action:hover { background: var(--surface-hover); }
+.match-action:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.match-action[disabled] { opacity: 0.5; cursor: default; }
+
 /* the dialog the pill opens: above the bar, outside the group that clips what overflows it */
 .sb-match { position: relative; display: inline-flex; align-items: center; }
 .match-dialog {
@@ -559,6 +577,11 @@ html[data-platform="macos"] .tb-controls { display: none; }
 /* a tip, beside the warning: the same shape, the accent colour */
 .md-tip { margin: 0; display: flex; gap: var(--space-2); align-items: flex-start; color: var(--text-muted); line-height: 1.45; }
 .md-tip .ms { font-size: 18px; flex-shrink: 0; margin-top: 1px; color: var(--primary-soft); }
+/* the launch option Dota needs to report the match, when Steam's list lacks it */
+.md-flag { display: flex; flex-direction: column; gap: var(--space-1); padding-top: var(--space-2); border-top: 1px solid var(--border); }
+.md-flag-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-1); }
+.md-flag-state { color: var(--text-muted); }
+.md-flag-state.warn { color: var(--warning); }
 /* the pause beside the words, the same grey-green as the pause on a paused hero (builder.css) */
 .match-pause { font-size: 17px; flex-shrink: 0; color: color-mix(in srgb, var(--installed) 45%, var(--text-faint)); }
 

@@ -1,22 +1,33 @@
-/* The status bar's match mode pill (crates/mm-core/src/owner/owner_match.rs): what it is doing, and
- * the switch to the right of it. It sits left of "Mods folder | Mods: on" in a pill of the same shape;
- * what it says is decided in match-pill.ts.
+/* The status bar's match mode pill (crates/mm-core/src/owner/owner_match.rs): what it is doing, the
+ * button to press when there is one, and the switch to the right of them. It sits left of "Mods
+ * folder | Mods: on" in a pill of the same shape; what it says is decided in match-pill.ts.
  *
  * Off, and never turned on, the first click on the switch opens the dialog (shell/MatchDialog.tsx) and
  * the next one turns match mode on; after that a click turns it on and a click turns it off. The words,
- * while it is on, open the same dialog. */
+ * while it is on, open the same dialog. Restart & play asks first, since the game closes and the player
+ * has to reconnect: it never runs on its own. */
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { MatchState } from '../api/app.ts';
+import { confirmDialog } from '../ui/dialog.ts';
 import { toast } from '../ui/toast.ts';
 import { MatchDialog } from './MatchDialog.tsx';
-import { pillModel } from './match-pill.ts';
+import { builtWords, pillModel } from './match-pill.ts';
 import { matchNow, onMatch, watchMatch } from './match-state.ts';
+
+/** What the dialog copies for Steam's launch options. */
+const LAUNCH_FLAG = '-gamestateintegration';
+
+/** Portraits already asked for, by hero id: null when the game has none. */
+const portraits = new Map<string, string | null>();
+
+const ICONS = { restart: 'restart_alt', force: 'cancel' } as const;
 
 function MatchPill() {
   const [state, setState] = useState<MatchState | null>(matchNow());
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
+  const [picture, setPicture] = useState<string | null>(null);
   // the words are drawn in the window's language, and a switch in Settings draws them again
   const [, setLang] = useState<string>(window.I18N_LANG);
   const m = pillModel(state);
@@ -24,10 +35,23 @@ function MatchPill() {
   useEffect(() => {
     onMatch(setState);
     watchMatch();
+    // a build that failed says nothing: Dota starts all the same
+    window.api.match.onBuilt((b) => { if (!b.error && b.heroName) toast(builtWords({ heroName: b.heroName, ms: b.ms }), 'ok', 5000); });
     const again = (e: Event) => setLang(String((e as CustomEvent<string>).detail));
     document.addEventListener('mm:language', again);
     return () => document.removeEventListener('mm:language', again);
   }, []);
+
+  useEffect(() => {
+    const id = m.heroId;
+    if (!id) { setPicture(null); return; }
+    if (portraits.has(id)) { setPicture(portraits.get(id) ?? null); return; }
+    let live = true;
+    void window.api.cosmetics.heroPortraits([id], false)
+      .then((got) => got[id] || null, () => null)
+      .then((src) => { portraits.set(id, src); if (live) setPicture(src); });
+    return () => { live = false; };
+  }, [m.heroId]);
 
   // the dialog goes away with a click outside it and with Escape
   useEffect(() => {
@@ -41,40 +65,67 @@ function MatchPill() {
     return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
   }, [open]);
 
-  const turn = async (on: boolean) => {
+  const run = async (call: () => Promise<{ error?: string }>) => {
     setBusy(true);
     try {
-      const r = await window.api.match.setEnabled(on);
+      const r = await call();
       if (r.error) toast(r.error, 'error');
     } finally {
       setBusy(false);
     }
   };
 
+  // the launch option goes on the clipboard and Steam's page for it opens: pasted, not typed
+  const toSteam = () => {
+    navigator.clipboard.writeText(LAUNCH_FLAG)
+      .then(() => toast(L`Скопировано: ${LAUNCH_FLAG}. Вставь в параметры запуска Dota 2.`), () => {});
+    void window.api.game.steamProperties();
+  };
+
+  // Restart & play closes the game and the player has to reconnect, so it asks first; Force close is
+  // the answer to a game that would not close and needs no second question
+  const act = async (kind: 'restart' | 'force', title: string, label: string) => {
+    if (kind === 'restart') {
+      const ok = await confirmDialog(`${title} ${L`Перезапуск занимает время, можно потерять игровое время.`}`, { okLabel: label, danger: false });
+      if (!ok) return;
+    }
+    await run(() => window.api.match.restart(kind === 'force'));
+  };
+
+  const action = m.action;
   return (
     <>
       <div className="sb-group">
         {m.on && (
-          <button type="button" className={`match-status${m.pending ? ' wait' : ''}`} title={m.title}
+          <button type="button" className={`match-status${m.pending || m.busy ? ' wait' : ''}`} title={m.warn ?? m.title}
             aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {picture && <img className="match-hero" src={picture} alt="" />}
+            {m.done && <span className="ms match-done" aria-hidden="true">check_circle</span>}
             {m.paused && <span className="ms match-pause" aria-hidden="true">pause_circle</span>}
             <span className="match-text">{m.text}</span>
+            {m.warn && <span className="ms match-warn" role="img" aria-label={m.warn}>warning</span>}
             <span className={`ms match-chev${open ? ' open' : ''}`} aria-hidden="true">expand_less</span>
           </button>
         )}
+        {m.on && action && (
+          <button type="button" className={`match-action ${action.kind}`} title={action.title} disabled={busy}
+            onClick={() => { void act(action.kind, action.title, action.label); }}>
+            <span className="ms" aria-hidden="true">{ICONS[action.kind]}</span>{action.label}
+          </button>
+        )}
         <button type="button" className={`mods-switch match-switch${m.on ? ' on' : ''}`} role="switch"
-          aria-checked={m.on} aria-haspopup={m.on || !m.explain ? undefined : 'dialog'} disabled={busy} title={m.title}
+          aria-checked={m.on} aria-haspopup={m.on || !m.explain ? undefined : 'dialog'} disabled={busy || m.busy} title={m.title}
           onClick={() => {
-            if (m.on || !m.explain) void turn(!m.on);
+            if (m.on || !m.explain) void run(() => window.api.match.setEnabled(!m.on));
             // the first time: one click explains, the next turns it on
-            else if (open) { setOpen(false); void turn(true); }
+            else if (open) { setOpen(false); void run(() => window.api.match.setEnabled(true)); }
             else setOpen(true);
           }}>
           <span className="mods-switch-txt">{L`Матч-режим`}</span>
           <span className="mods-switch-track"><span className="mods-switch-thumb" /></span>
         </button>
       </div>
-      {open && <MatchDialog />}
+      {open && <MatchDialog state={state} onSteam={toSteam} />}
     </>
   );
 }

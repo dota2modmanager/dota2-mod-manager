@@ -1,6 +1,15 @@
 /* What the status bar's match mode pill says (shell/MatchPill.tsx), from the state Rust tells
- * (crates/mm-core/src/owner/owner_match.rs). */
+ * (crates/mm-core/src/owner/owner_match.rs). Dota's own states are shown by name, so one nobody
+ * expected is still seen. */
 import type { MatchState } from '../api/app.ts';
+import { heroName } from '../ui/hero-name.ts';
+
+/** Restart & play, or Force close when Dota did not close when asked. */
+export interface PillAction {
+  kind: 'restart' | 'force';
+  label: string;
+  title: string;
+}
 
 export interface PillModel {
   on: boolean;
@@ -16,19 +25,111 @@ export interface PillModel {
   paused: boolean;
   /** off, and never turned on: the first click opens the dialog that explains it, the next turns it on */
   explain: boolean;
+  /** luna: the portrait beside the words, once Dota has named the hero */
+  heroId: string | null;
+  /** the game has this hero's looks and no other's: a tick beside the words */
+  done: boolean;
+  /** Restart & play is under way: the switch waits */
+  busy: boolean;
+  /** something the player has to look at: a warning icon beside the words, and this as its tooltip */
+  warn: string | null;
+  /** the button after the words */
+  action: PillAction | null;
 }
 
+const PREFIX = 'DOTA_GAMERULES_STATE_';
+
+/** Dota's state in words. One this list does not know is shown as Dota named it. */
+export function phaseWords(phase: string | null): string {
+  switch (phase) {
+    case null: return L`В меню`;
+    case 'DOTA_GAMERULES_STATE_INIT':
+    case 'DOTA_GAMERULES_STATE_WAIT_FOR_PLAYERS_TO_LOAD':
+    case 'DOTA_GAMERULES_STATE_WAIT_FOR_MAP_TO_LOAD': return L`Загрузка`;
+    case 'DOTA_GAMERULES_STATE_CUSTOM_GAME_SETUP': return L`Подготовка лобби`;
+    case 'DOTA_GAMERULES_STATE_HERO_SELECTION': return L`Выбор героев`;
+    case 'DOTA_GAMERULES_STATE_STRATEGY_TIME': return L`Стратегия`;
+    case 'DOTA_GAMERULES_STATE_TEAM_SHOWCASE': return L`Показ команд`;
+    case 'DOTA_GAMERULES_STATE_PRE_GAME': return L`До горна`;
+    case 'DOTA_GAMERULES_STATE_GAME_IN_PROGRESS': return L`Идёт игра`;
+    case 'DOTA_GAMERULES_STATE_POST_GAME': return L`Игра окончена`;
+    case 'DOTA_GAMERULES_STATE_DISCONNECT': return L`Отключение`;
+    default: return phase.startsWith(PREFIX) ? phase.slice(PREFIX.length).toLowerCase().replace(/_/g, ' ') : phase;
+  }
+}
+
+const restart = (title: string): PillAction => ({ kind: 'restart', label: L`Перезапустить и играть`, title });
+
 export function pillModel(s: MatchState | null): PillModel {
+  const rest = { heroId: null, done: false, busy: false, warn: null, action: null };
   if (!s?.on) {
     // the first time the switch explains itself; after that it just turns on
     const explain = !s?.seen;
-    return { on: false, text: '', chevron: false, pending: false, paused: false, explain,
+    return { ...rest, on: false, text: '', chevron: false, pending: false, paused: false, explain,
       title: explain ? L`Матч-режим: нажми, чтобы узнать подробности, нажми ещё раз, чтобы включить.` : L`Матч-режим: нажми, чтобы включить.` };
   }
-  if (s.pending) {
-    return { on: true, chevron: true, pending: true, paused: false, explain: false, text: L`Пауза после закрытия Dota`,
-      title: L`Dota открыта и держит свои файлы: пауза начнётся, когда ты её закроешь.` };
+  // the looks are paused, or will be once Dota closes: what the pill says when Dota has nothing to add
+  const base: PillModel = s.pending
+    ? { ...rest, on: true, chevron: true, explain: false, pending: true, paused: false, text: L`Пауза после закрытия Dota`,
+        title: L`Dota открыта и держит свои файлы: пауза начнётся, когда ты её закроешь.` }
+    : { ...rest, on: true, chevron: true, explain: false, pending: false, paused: true, text: L`Образы героев на паузе`,
+        title: L`Образы из Конструктора героев на паузе, у каждого героя в игре его собственные образы.` };
+
+  // Restart & play's steps, while one runs
+  const hero = heroName(s.appliedName || s.heroName || '');
+  switch (s.step) {
+    case 'closing':
+      return { ...base, busy: true, paused: false, text: L`Закрываю Dota…`, title: L`Dota закрывается, чтобы применить образ ${hero}.` };
+    case 'force':
+      return { ...base, paused: false, warn: L`Dota не закрылась за 5 секунд.`, text: L`Dota не закрылась`, title: L`Dota не закрылась за 5 секунд.`,
+        action: { kind: 'force', label: L`Закрыть принудительно`, title: L`Завершить Dota, как это делает диспетчер задач` } };
+    case 'building':
+      return { ...base, busy: true, paused: false, text: L`Применяю образ ${hero}…`, title: L`Применяю образ ${hero}, потом Dota запустится снова.` };
+    case 'starting':
+      return { ...base, busy: true, paused: false, text: L`Запускаю Dota…`, title: L`Когда Dota откроется, нажми «Переподключиться».` };
+    default:
+      break;
   }
-  return { on: true, chevron: true, pending: false, paused: true, explain: false, text: L`Образы героев на паузе`,
-    title: L`Образы из Конструктора героев на паузе, у каждого героя в игре его собственные образы.` };
+
+  // detection that is not set up, or not heard: said by an icon or a button; the paused words stay true
+  let m: PillModel = base;
+  if (s.error) {
+    m = { ...m, warn: s.error };
+  } else if (s.restart && !s.heard) {
+    // the file went in under a running Dota, which reads it only when it starts
+    m = { ...m, title: L`Файл для Dota на месте, но она прочитает его только при следующем запуске.`,
+      action: s.dotaRunning ? restart(L`Закрыть Dota и запустить её снова, чтобы она начала сообщать о матче. Затем нажми «Переподключиться».`) : null };
+  } else if (s.silent && !s.heard) {
+    m = { ...m, warn: L`Dota запущена, но не сообщает о матче. Нужен параметр «-gamestateintegration»: нажми, чтобы узнать, как его добавить.` };
+  }
+
+  // Dota has not named a hero yet
+  if (!s.heard || !s.heroId || !s.heroName) {
+    return s.heard ? { ...m, title: L`Dota на связи. Герой появится здесь, когда ты его выберешь.` } : m;
+  }
+  // Dota has named the hero
+  const phase = phaseWords(s.phase);
+  const named = heroName(s.heroName);
+  const live: PillModel = { ...m, heroId: s.heroId, text: `${named} · ${phase}` };
+  // the game already has this hero's looks and no other's
+  if (s.applied === s.heroId && !s.pending) {
+    return { ...live, paused: false, done: true, action: null,
+      title: L`В игре образ ${named} и больше ничей: у остальных героев их собственные предметы.` };
+  }
+  // nothing of the hero's to put on, no other hero's to take off, and no pause owed: the game is right as it is
+  if (!s.looks && !s.applied && !s.pending) {
+    return { ...live, action: null, title: L`Для ${named} в Конструкторе героев ничего не надето, перезапуск не нужен.` };
+  }
+  // with the pause still owed (Dota was open when match mode went on), a hero with nothing on still
+  // needs the restart, and the warning says what it will do
+  const what = !s.looks && s.pending
+    ? L`У ${named} ничего не надето: перезапуск поставит на паузу образы всех героев и запустит Dota снова. Затем нажми «Переподключиться».`
+    : L`Закрыть Dota, применить образ ${named} и запустить её снова. Затем нажми «Переподключиться».`;
+  return { ...live, title: L`Dota сообщила: ${named}, ${phase}.`, action: s.dotaRunning ? restart(what) : null };
+}
+
+/** The toast after a Restart & play build for a hero. A build that failed says nothing here: Dota starts all the same. */
+export function builtWords(b: { heroName: string; ms: number }): string {
+  const seconds = (b.ms / 1000).toFixed(1);
+  return L`Образ ${heroName(b.heroName)} применён за ${seconds} с`;
 }

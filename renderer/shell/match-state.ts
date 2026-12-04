@@ -1,6 +1,7 @@
 /* Match mode's state for the whole window (crates/mm-core/src/owner/owner_match.rs): the status
- * bar's pill draws it, and the Hero builder's grid marks the heroes whose looks it holds back
- * (catalog/screen/BuilderHub.tsx). Asked for once and kept as Rust tells it. */
+ * bar's pill draws it, and the Hero builder's grid and a hero's window mark the looks it holds back
+ * (catalog/screen/BuilderHub.tsx, catalog/builder/HeroModal.tsx). Asked for once and kept as Rust
+ * tells it. */
 import type { MatchState } from '../api/app.ts';
 
 let current: MatchState | null = null;
@@ -10,6 +11,12 @@ let watching = false;
 function set(s: MatchState): void {
   current = s;
   for (const cb of listeners) cb(s);
+}
+
+/** The state asked for again, with Steam's launch options read anew: when the window comes back in
+ * front (the player may have edited them in Steam). */
+export function refreshMatch(check = true): void {
+  void window.api.match.state(check).then(set).catch(() => {});
 }
 
 /** The last state Rust told, or null before the first. */
@@ -23,8 +30,11 @@ export function onMatch(cb: (s: MatchState) => void): void {
 export function watchMatch(): void {
   if (watching) return;
   watching = true;
-  void window.api.match.state().then(set).catch(() => {});
+  refreshMatch(true);
   window.api.match.onChanged(set);
+  const back = () => { if (current?.on) refreshMatch(true); };
+  window.addEventListener('focus', back);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) back(); });
 }
 
 const short = (hero: string): string => hero.replace(/^npc_dota_hero_/, '');
@@ -36,8 +46,10 @@ export function slotHeroes(slot: string): string[] {
   return m ? m[1].split('+').map(short).filter(Boolean) : [];
 }
 
-/** Whether match mode keeps this slot's pick out of the game: on, and the slot dresses a hero
- * (match_hold.rs held). The pick stays on in the app all the same. */
+/** Whether match mode keeps this slot's pick out of the game: on, and the slot dresses a hero that
+ * is not the one the game is built for (match_hold.rs held). The pick stays on in the app all the same. */
 export function heldSlot(slot: string, s: MatchState | null): boolean {
-  return !!s?.on && slotHeroes(slot).length > 0;
+  if (!s?.on) return false;
+  const heroes = slotHeroes(slot);
+  return heroes.length > 0 && (!s.applied || !heroes.includes(short(s.applied)));
 }
