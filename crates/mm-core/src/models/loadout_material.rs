@@ -22,6 +22,9 @@ pub struct NativeMaterial {
     /// the vectors an expression tints by the gem's colour
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gem_params: Option<Vec<String>>,
+    /// how far the detail texture moves a second, when an expression scrolls it with the clock
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail_scroll: Option<Vec<f64>>,
 }
 
 type R<T> = Result<T, String>;
@@ -249,6 +252,9 @@ pub fn read_loadout_material(file: Option<&[u8]>) -> Option<NativeMaterial> {
             out.gem_params = Some(gem);
         }
     }
+    let expressions = crate::material::material_expressions(file?).unwrap_or_default();
+    let scroll = expressions.iter().find(|e| e.name == "g_vDetailTexCoordOffset");
+    out.detail_scroll = scroll.and_then(|e| crate::material::time_rate(&e.code)).filter(|r| r.len() >= 2);
     Some(out)
 }
 
@@ -291,10 +297,19 @@ pub fn loadout_descriptor(m: &NativeMaterial) -> Value {
     }
     let cube = on(m.ints.get("F_SPECULAR_CUBE_MAP")) && m.textures.get("g_tCubeMap").is_some_and(|t| !t.is_empty());
     out.insert("expectsReflectionCube".into(), json!(cube));
+    // how strongly the cube reflects, and whether metalness (not the specular mask) says where:
+    // without its scale a material with a cube went black where it is metal
+    if cube {
+        out.insert("cubeScale".into(), f("g_flCubeMapScalar", 1.0));
+        out.insert("cubeByMetalness".into(), json!(on(m.ints.get("F_MASK_CUBE_MAP_BY_METALNESS"))));
+    }
     out.insert("detailMode".into(), num(*m.ints.get("F_DETAIL").unwrap_or(&0.0)));
     out.insert("detailBlend".into(), f("g_flDetailBlendFactor", 1.0));
     out.insert("detailScale".into(), v("g_vDetailTexCoordScale", &[1.0, 1.0]));
     out.insert("detailTint".into(), v("g_vDetail1ColorTint", &[1.0, 1.0, 1.0]));
+    if let Some(r) = &m.detail_scroll {
+        out.insert("detailScroll".into(), json!([num(r[0]), num(r[1])]));
+    }
     out.insert("rimColor".into(), v("g_vRimLightColor", &[1.0, 1.0, 1.0]));
     out.insert("rimScale".into(), f("g_flRimLightScale", 0.0));
     out.insert("specColor".into(), v("g_vSpecularColor", &[1.0, 1.0, 1.0]));

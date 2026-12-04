@@ -59,6 +59,15 @@ const FLOAT: u8 = 0x07;
 const ATTRIBUTE: u8 = 0x19;
 const FLOAT3: u8 = 0x19;
 const FLOAT4: u8 = 0x18;
+// functions FUNC calls, by number (FLOAT4 and FLOAT3 above are some), and the arithmetic opcodes
+const FLOAT2: u8 = 0x1a;
+const TIME: u8 = 0x1b;
+const FRAC: u8 = 0x03;
+const ADD: u8 = 0x13;
+const SUBTRACT: u8 = 0x14;
+const MULTIPLY: u8 = 0x15;
+const DIVIDE: u8 = 0x16;
+const NEGATE: u8 = 0x18;
 
 /// The code that puts a constant (three or four numbers) on the stack.
 fn constant_value(value: &[f64]) -> Vec<u8> {
@@ -128,6 +137,79 @@ pub fn with_constant(code: &[u8], token: u32, value: &[f64]) -> Result<Option<Ve
         }
     }
     Ok(Some(next.concat()))
+}
+
+/// One arithmetic opcode on two values, component by component (a single one stretched over the
+/// other), each `at + per_second * time`; None where the result would not be a line in time.
+fn pointwise(op: u8, a: &[(f64, f64)], b: &[(f64, f64)]) -> Option<Vec<(f64, f64)>> {
+    let n = a.len().max(b.len());
+    if a.is_empty() || b.is_empty() || a.len() != n && a.len() != 1 || b.len() != n && b.len() != 1 {
+        return None;
+    }
+    (0..n)
+        .map(|i| {
+            let (x, y) = (a[i.min(a.len() - 1)], b[i.min(b.len() - 1)]);
+            match op {
+                ADD => Some((x.0 + y.0, x.1 + y.1)),
+                SUBTRACT => Some((x.0 - y.0, x.1 - y.1)),
+                MULTIPLY if x.1 == 0.0 || y.1 == 0.0 => Some((x.0 * y.0, x.0 * y.1 + x.1 * y.0)),
+                DIVIDE if y.1 == 0.0 && y.0 != 0.0 => Some((x.0 / y.0, x.1 / y.0)),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// How fast an expression moves with the game's clock, per component and second, when it is a
+/// line in `time()`, maybe wrapped in `frac` (Vengeful Spirit's arcana wings scroll their detail by
+/// `frac(float2(-.05,-.08)*time())`). None for anything else, or for a value that stands still.
+pub fn time_rate(code: &[u8]) -> Option<Vec<f64>> {
+    // each value a list of components, each `at + per_second * time`
+    let mut stack: Vec<Vec<(f64, f64)>> = Vec::new();
+    let mut i = 0;
+    while i < code.len() {
+        let op = code[i];
+        let n = operands(op)?;
+        let arg = code.get(i + 1..i + 1 + n)?;
+        match op {
+            RETURN => {
+                let rate: Vec<f64> = stack.pop()?.iter().map(|c| c.1).collect();
+                return (stack.is_empty() && rate.iter().any(|r| *r != 0.0)).then_some(rate);
+            }
+            FLOAT => stack.push(vec![(f32::from_le_bytes(arg.try_into().ok()?) as f64, 0.0)]),
+            NEGATE => {
+                let v = stack.pop()?;
+                stack.push(v.into_iter().map(|(a, b)| (-a, -b)).collect());
+            }
+            ADD | SUBTRACT | MULTIPLY | DIVIDE => {
+                let (b, a) = (stack.pop()?, stack.pop()?);
+                stack.push(pointwise(op, &a, &b)?);
+            }
+            FUNC => match arg[0] {
+                // frac wraps the value, not its pace
+                FRAC => {}
+                TIME => stack.push(vec![(0.0, 1.0)]),
+                FLOAT2 | FLOAT3 | FLOAT4 => {
+                    // its arguments, from the last, until they hold its components
+                    let want = 4 - (arg[0] - FLOAT4) as usize;
+                    let mut parts = Vec::new();
+                    while parts.len() < want {
+                        let mut v = stack.pop()?;
+                        v.append(&mut parts);
+                        parts = v;
+                    }
+                    if parts.len() != want {
+                        return None;
+                    }
+                    stack.push(parts);
+                }
+                _ => return None,
+            },
+            _ => return None,
+        }
+        i += 1 + n;
+    }
+    None
 }
 
 /// A material parameter set by an expression: its name and bytecode.
@@ -333,4 +415,20 @@ pub fn rewrite_expressions(
     }
     let next = kv.encode().map_err(|e| e.to_string())?;
     Ok((resource::replace(file, "DATA", 0, &next).map_err(|e| e.to_string())?, changed))
+}
+
+#[cfg(test)]
+mod time_rate_tests {
+    /// Vengeful Spirit's arcana wings: `frac(float2(-.05,-.08)*time())`, as the game compiled it.
+    #[test]
+    fn a_detail_scrolled_by_the_clock_reads_as_its_pace() {
+        let code = [
+            0x07, 0xcd, 0xcc, 0x4c, 0x3d, 0x18, 0x07, 0x0a, 0xd7, 0xa3, 0x3d, 0x18, 0x06, 0x1a, 0x00, 0x06, 0x1b, 0x00,
+            0x15, 0x06, 0x03, 0x00, 0x00,
+        ];
+        let rate = super::time_rate(&code).unwrap();
+        assert!((rate[0] + 0.05).abs() < 1e-6 && (rate[1] + 0.08).abs() < 1e-6, "{rate:?}");
+        // a constant stands still
+        assert_eq!(super::time_rate(&super::constant_expression(&[1.0, 0.5, 0.0])), None);
+    }
 }
