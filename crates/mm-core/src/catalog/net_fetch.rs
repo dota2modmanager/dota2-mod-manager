@@ -297,6 +297,19 @@ impl Net {
         })
     }
 
+    /// One request to exactly this URL, never the mirrors: the status and the named header of the
+    /// answer, the body left unread. A 304 is an answer here, not a failure, and a mirror's
+    /// validators are its own, not GitHub's, so the chain would only confuse the comparison.
+    pub fn probe(
+        &self,
+        url: &str,
+        headers: &[(String, String)],
+        want: &str,
+    ) -> Result<(u16, Option<String>), NetError> {
+        let a = self.get(url, headers)?;
+        Ok((a.status, a.header(want).map(str::to_string)))
+    }
+
     /// The first mirror's answer that is not a failure. A 404 from the origin is the answer; from
     /// a mirror it only says that host has no copy yet, and the others are asked.
     pub fn fetch_mirrored(&self, url: &str, mut o: FetchOptions) -> Result<Answer, NetError> {
@@ -686,6 +699,34 @@ Connection: close
         let ranges = server.join().unwrap();
         assert_eq!(ranges, vec![None, Some(120_000)]);
         assert_eq!(bytes.as_deref(), Some(&file[..]));
+    }
+
+    /// The server answers 304 to a request that holds its validator, and 200 with the validator otherwise.
+    #[test]
+    fn a_probe_reports_the_status_and_the_header_and_takes_304_as_an_answer() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/mods.json", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            for _ in 0..2 {
+                let (mut sock, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 8192];
+                let n = sock.read(&mut buf).unwrap();
+                let head = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
+                let reply = if head.contains("if-none-match: \"v1\"") {
+                    "HTTP/1.1 304 Not Modified\r\nETag: \"v1\"\r\nConnection: close\r\n\r\n"
+                } else {
+                    "HTTP/1.1 200 OK\r\nETag: \"v1\"\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
+                };
+                sock.write_all(reply.as_bytes()).unwrap();
+            }
+        });
+        let net = super::Net::new(|| 0.0);
+        let plain = net.probe(&url, &[], "etag").unwrap();
+        let held = net.probe(&url, &[("If-None-Match".into(), "\"v1\"".into())], "etag").unwrap();
+        server.join().unwrap();
+        assert_eq!(plain, (200, Some("\"v1\"".to_string())));
+        assert_eq!(held.0, 304);
     }
 
     #[test]

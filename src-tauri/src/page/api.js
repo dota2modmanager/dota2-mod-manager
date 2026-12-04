@@ -45,6 +45,7 @@
     },
     catalog: {
       load: (force) => mm.invoke('catalog:load', force),
+      changed: () => mm.invoke('catalog:changed'),
       terrainAges: () => mm.invoke('catalog:terrainAges'),
       patchImpact: () => mm.invoke('catalog:patchImpact'),
       downloadCounts: () => mm.invoke('catalog:downloadCounts'),

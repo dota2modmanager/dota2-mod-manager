@@ -11,7 +11,7 @@ use crate::i18n::t;
 use crate::owner::{arg, Owner, R};
 
 pub const CHANNELS: &[&str] =
-    &["diag:rendererError", "diag:export", "catalog:load", "account:signIn", "settings:testProxy"];
+    &["diag:rendererError", "diag:export", "catalog:load", "catalog:changed", "account:signIn", "settings:testProxy"];
 
 /// The window's own errors kept for the report, newest last.
 const RENDERER_ERRORS_KEPT: usize = 50;
@@ -47,6 +47,16 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
                 // the kind of failure travels with the words: the screen says "you are offline"
                 // instead of printing a socket error at somebody who turned their wifi off
                 Err(e) => json!({ "error": e, "offline": offline(&e) }),
+            }
+        }
+        "catalog:changed" => {
+            let (catalog, net) = {
+                let c = o.core();
+                (c.catalog.clone(), c.net.clone())
+            };
+            match catalog.changed_upstream(&net) {
+                Ok(changed) => json!({ "changed": changed }),
+                Err(e) => json!({ "error": e }),
             }
         }
         "account:signIn" => sign_in(o).unwrap_or_else(|e| json!({ "error": e })),

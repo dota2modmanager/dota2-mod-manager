@@ -48,7 +48,7 @@ import { initTheme } from './ui/theme.ts';
 import { initPumpkin } from './ui/pumpkin.ts';
 import { initBrood } from './ui/brood.ts';
 import { initQueue } from './ui/queue.ts';
-import { loadCatalog } from './views/catalog.ts';
+import { loadCatalog, watchCatalog } from './views/catalog.ts';
 
 /* Fetching it is a download of somebody else's program, so it happens on a yes and never
  * otherwise. Either answer is remembered: the question is asked once and Settings carries it from
@@ -121,6 +121,7 @@ async function offerToolchain(): Promise<void> {
   // the catalog is drawn without waiting for them, and drawn again with them once they are here
   const looks = firstCosmeticSlots().then(() => { if (catalogOnShow()) render(); });
   await loadCatalog();
+  watchCatalog();
   await looks;
 
   // first launch, or first launch after this release: let the user pick a language
