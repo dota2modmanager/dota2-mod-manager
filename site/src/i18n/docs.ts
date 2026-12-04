@@ -405,7 +405,7 @@ const en: Record<CoreSlug, Doc> = {
       { k: 'h2', t: 'Why Windows warns you about the installer', id: 'smartscreen' },
       {
         k: 'p',
-        t: 'SmartScreen shows "Windows protected your PC" and calls the publisher unknown when an installer carries no paid code-signing certificate. It is a statement about paperwork, not about the file. A certificate runs a few hundred dollars a year, this program is free, and the free certificate programme for open-source projects turned the application down for not being well known enough yet.',
+        t: 'SmartScreen shows "Windows protected your PC" and calls the publisher unknown when an installer carries no paid code-signing certificate. It is a statement about paperwork, not about the file. A certificate runs a few hundred dollars a year and this program is free, so it goes through SignPath\'s free programme for open-source projects, which accepted it in November 2026. Releases are signed once the certificate is issued, and the warning goes away as signed installers build up a reputation with Windows.',
       },
       {
         k: 'p',
@@ -446,6 +446,10 @@ const en: Record<CoreSlug, Doc> = {
           [
             'Has anyone been banned for cosmetic mods?',
             'Not that we know of, in the eight years these mods have existed. Valve bans for cheats, and a cosmetic mod gives no advantage.',
+          ],
+          [
+            'What about the ban wave over Overplus?',
+            'In February 2024 Valve permanently banned players who used Overplus. It was sold as a skin changer, but it also suggested counter-picks during the draft and pulled the camera further out than the game allows, and that is a cheat. The bans were for the advantage, not for the skins: no report from that wave names a player banned for cosmetic file mods alone. This app installs files and runs nothing inside the game. <a href="https://hawk.live/posts/what-is-overplus-dota-2">Hawk Live on what Overplus did</a>.',
           ],
           [
             'Can I use mods in ranked?',
@@ -940,7 +944,7 @@ const ru: Record<CoreSlug, Doc> = {
       { k: 'h2', t: 'Почему Windows ругается на установщик', id: 'smartscreen' },
       {
         k: 'p',
-        t: 'SmartScreen пишет «Система Windows защитила ваш компьютер» и называет издателя неизвестным, когда у установщика нет платного сертификата подписи кода. Это утверждение про бумаги, а не про файл. Сертификат стоит несколько сотен долларов в год, программа бесплатная, а бесплатная программа подписи для открытых проектов заявку отклонила: проект пока недостаточно известен.',
+        t: 'SmartScreen пишет «Система Windows защитила ваш компьютер» и называет издателя неизвестным, когда у установщика нет платного сертификата подписи кода. Это утверждение про бумаги, а не про файл. Сертификат стоит несколько сотен долларов в год, а программа бесплатная, поэтому подпись идёт через бесплатную программу SignPath для открытых проектов, которая приняла проект в ноябре 2026. Релизы начнут подписываться, как только выпустят сертификат, а предупреждение уйдёт, когда подписанные установщики наберут репутацию у Windows.',
       },
       {
         k: 'p',
@@ -981,6 +985,10 @@ const ru: Record<CoreSlug, Doc> = {
           [
             'Кого-нибудь банили за косметические моды?',
             'Мы не знаем ни одного случая за восемь лет, что существуют эти моды. Valve банит за читы, а косметический мод не даёт преимущества.',
+          ],
+          [
+            'А волна банов за Overplus?',
+            'В феврале 2024 Valve навсегда забанила игроков, которые пользовались Overplus. Его продавали как скинченджер, но он ещё подсказывал контрпики на драфте и отодвигал камеру дальше, чем разрешает игра, а это чит. Банили за преимущество, а не за скины: ни в одном сообщении о той волне нет игрока, забаненного только за косметические моды файлов. Это приложение ставит файлы и ничего не запускает внутри игры. <a href="https://hawk.live/ru/posts/chto-takoe-overplus-dota-2">Hawk Live о том, что делал Overplus</a>.',
           ],
           [
             'Можно с модами в ранкед?',
