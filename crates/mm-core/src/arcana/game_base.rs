@@ -126,9 +126,31 @@ pub fn game_base_entries(
     let activities: Vec<String> = mods.iter().filter(|m| m.ty == "activity").map(|m| m.modifier.clone()).collect();
     moved_model(read, &persona, &plain, &activities, &mut put)?;
 
-    // a style's own models of the persona's pieces (Lifestealer's _alt arms) where the first style's are
+    let items = items_of(text).map_err(|e| e.to_string())?;
+    // the stock models in the slots an arcana's set fills: its pieces go there, not the stock
+    // model refitted to its body
+    let filled: Vec<String> = if base.persona == Some(true) {
+        Vec::new()
+    } else {
+        let slots: Vec<&str> = items
+            .iter()
+            .filter(|i| base.parts.contains(&i.id) && !i.slot.is_empty())
+            .map(|i| i.slot.as_str())
+            .collect();
+        items
+            .iter()
+            .filter(|i| i.prefab == "default_item" && !i.model.is_empty() && slots.contains(&i.slot.as_str()))
+            .map(|i| normalize_asset_path(&i.model))
+            .collect()
+    };
+
+    // a style's own models of the persona's pieces (Lifestealer's _alt arms) where the first style's
+    // are, and an arcana's refits of the items worn with it
     for m in mods.iter().filter(|m| m.ty == "model" && !m.asset.is_empty() && !m.modifier.is_empty()) {
         let (from, to) = (normalize_asset_path(&m.modifier), normalize_asset_path(&m.asset));
+        if filled.iter().any(|f| f.eq_ignore_ascii_case(&to)) {
+            continue;
+        }
         if read(&compiled_asset_path(&from)).is_some() {
             moved_model(read, &from, &to, &[], &mut put)?;
         }
@@ -136,9 +158,8 @@ pub fn game_base_entries(
 
     // the persona's units (Pugna's ward) where the plain unit's model is, and the forms it turns
     // into where the plain form's is, from the persona and the items it gives its own slots
-    let items = items_of(text).map_err(|e| e.to_string())?;
     let mut given: Vec<AssetModifier> = Vec::new();
-    for item in items.iter() {
+    for item in items.iter().filter(|_| base.persona == Some(true)) {
         if item.prefab != "default_item" || !is_persona_slot(&item.slot) || !item.has_visuals {
             continue;
         }
@@ -170,10 +191,12 @@ pub fn game_base_entries(
         }
     }
 
-    // the plain hero's wearables drawn as nothing: the persona's body has them on it
+    // the plain hero's wearables drawn as nothing: the persona's body has them on it. An arcana's
+    // body does not, and its set's pieces go where the stock ones are, which a base's file would
+    // take from them (without_base_files)
     let empty =
         read(&compiled_asset_path(EMPTY_MODEL)).ok_or_else(|| t("Не найден {0}", &[serde_json::json!(EMPTY_MODEL)]))?;
-    for item in items.iter() {
+    for item in items.iter().filter(|_| base.persona == Some(true)) {
         if item.prefab != "default_item" || item.model.is_empty() || is_persona_slot(&item.slot) {
             continue;
         }
@@ -255,6 +278,26 @@ mod tests {
                 "asset_modifier2" { "type" "entity_model" "asset" "npc_dota_hero_a" "modifier" "models/items/a/persona/persona_alt.vmdl" "style" "1" }
                 "asset_modifier3" { "type" "model" "asset" "models/items/a/persona/arms.vmdl" "modifier" "models/items/a/persona/arms_alt.vmdl" "style" "1" }
             }
+        }
+        "200"
+        {
+            "name" "Arcana"
+            "prefab" "wearable"
+            "item_slot" "hero_base"
+            "used_by_heroes" { "npc_dota_hero_a" "1" }
+            "visuals"
+            {
+                "asset_modifier0" { "type" "entity_model" "asset" "npc_dota_hero_a" "modifier" "models/items/a/persona/persona.vmdl" }
+                "asset_modifier1" { "type" "model" "asset" "models/heroes/a/a_head.vmdl" "modifier" "models/items/a/arcana/head_refit.vmdl" }
+            }
+        }
+        "201"
+        {
+            "name" "Arcana's head"
+            "prefab" "wearable"
+            "item_slot" "head"
+            "model_player" "models/items/a/arcana/head.vmdl"
+            "used_by_heroes" { "npc_dota_hero_a" "1" }
         }
         "101"
         {
@@ -343,6 +386,7 @@ mod tests {
             ("models/items/a/persona/arms_alt.vmdl_c", named("models/items/a/persona/arms_alt.vmdl")),
             ("models/items/a/persona/ward.vmdl_c", named("models/items/a/persona/ward.vmdl")),
             ("models/items/a/persona/dragon.vmdl_c", named("models/items/a/persona/dragon.vmdl")),
+            ("models/items/a/arcana/head_refit.vmdl_c", named("models/items/a/arcana/head_refit.vmdl")),
             ("models/items/a/persona/persona/m_vmorf.vtex_c", b"morph".to_vec()),
             ("models/development/invisiblebox.vmdl_c", b"empty".to_vec()),
             ("particles/a/persona.vpcf_c", b"fx".to_vec()),
@@ -379,6 +423,32 @@ mod tests {
         assert_eq!(get("models/heroes/a/a/m_vmorf.vtex_c"), b"morph");
         assert_eq!(get("models/heroes/a/a_head.vmdl_c"), b"empty");
         assert_eq!(get("particles/a/plain.vpcf_c"), b"fx");
+    }
+
+    #[test]
+    fn an_arcana_leaves_the_stock_wearables_to_its_set() {
+        let pak = pak();
+        let read = |p: &str| pak.get(p).cloned();
+        let arcana = |parts: &[&str]| ArcanaBase {
+            id: "arcana_a".into(),
+            item: "200".into(),
+            parts: parts.iter().map(|p| p.to_string()).collect(),
+            persona: None,
+            ..base()
+        };
+        let paths = |b: &ArcanaBase| {
+            let mut p: Vec<String> =
+                game_base_entries(b, ITEMS.as_bytes(), &read).unwrap().iter().map(|e| e.path()).collect();
+            p.sort();
+            p
+        };
+        // the set's head goes where the stock head is, so the base leaves that path to it, and
+        // the persona's ward and dragon are not the arcana's
+        assert_eq!(paths(&arcana(&["200", "201"])), ["models/heroes/a/a.vmdl_c", "models/heroes/a/a/m_vmorf.vtex_c"]);
+        // with no head in the set the stock head is worn, refitted to the arcana's body
+        let out = game_base_entries(&arcana(&["200"]), ITEMS.as_bytes(), &read).unwrap();
+        let head = out.iter().find(|e| e.path() == "models/heroes/a/a_head.vmdl_c").unwrap();
+        assert_eq!(m_name(&head.data).as_deref(), Some("models/heroes/a/a_head.vmdl"));
     }
 
     #[test]
