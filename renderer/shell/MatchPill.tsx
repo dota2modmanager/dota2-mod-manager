@@ -11,12 +11,9 @@ import { createRoot } from 'react-dom/client';
 import type { MatchState } from '../api/app.ts';
 import { confirmDialog } from '../ui/dialog.ts';
 import { toast } from '../ui/toast.ts';
-import { MatchDialog } from './MatchDialog.tsx';
+import { LAUNCH_FLAG, MatchDialog } from './MatchDialog.tsx';
 import { builtWords, pillModel } from './match-pill.ts';
 import { matchNow, onMatch, watchMatch } from './match-state.ts';
-
-/** What the dialog copies for Steam's launch options. */
-const LAUNCH_FLAG = '-gamestateintegration';
 
 /** Portraits already asked for, by hero id: null when the game has none. */
 const portraits = new Map<string, string | null>();

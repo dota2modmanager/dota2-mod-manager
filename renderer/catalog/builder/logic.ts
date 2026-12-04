@@ -52,7 +52,7 @@ export function liveStyle(live: LivePick | null | undefined): number {
 export function stagedItemAction(
   effects: ItemEffect[] | undefined,
   live: LivePick | null | undefined,
-  st: { busy: boolean; selectedId: string; effectIds: string[]; style?: number; donor?: string; targetItemId?: string },
+  st: { busy: boolean; selectedId: string; effectIds: string[]; style?: number; donor?: string; targetItemId?: string; held?: boolean },
 ): BuilderAction {
   if (st.busy) return { label: L`Надеваю…`, icon: 'hourglass_top', off: true };
   if (!st.selectedId) {
@@ -61,8 +61,9 @@ export function stagedItemAction(
   if (live?.itemId !== st.selectedId) return { label: L`Надеть`, icon: 'checkroom' };
   if ((live.targetItemId || '') !== (st.targetItemId || '')) return { label: L`Сохранить замену`, icon: 'swap_horiz' };
   if (effectKey(effects, st.effectIds, 0, st.donor) !== effectKey(effects, liveEffects(live), 0, liveDonor(live))) return { label: L`Сохранить эффекты`, icon: 'auto_awesome' };
+  // what is on is paused while match mode keeps it out of the game (shell/match-state.ts): said as such
   return (st.style || 0) === liveStyle(live)
-    ? { label: L`Надето`, icon: 'check', off: true }
+    ? (st.held ? { label: L`На паузе`, icon: 'pause_circle', off: true } : { label: L`Надето`, icon: 'check', off: true })
     : { label: L`Сохранить стиль`, icon: 'palette' };
 }
 

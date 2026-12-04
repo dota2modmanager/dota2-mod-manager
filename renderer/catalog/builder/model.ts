@@ -44,6 +44,8 @@ export interface SlotPaneModel {
   title: string;
   query: string;
   slotIcon: string;
+  /** match mode keeps the pick on this slot out of the game: its card says paused, not equipped (shell/match-state.ts) */
+  held: boolean;
   /** the card that wears the slot empty: the slot's stock item id, or '' where it has none */
   emptyId: string;
   view: SlotView;
@@ -78,6 +80,8 @@ interface SetCard extends Rarity {
   id: string;
   name: string;
   on: boolean;
+  /** match mode keeps the set that is on out of the game: its card says paused, not equipped */
+  held: boolean;
   meta: string;
 }
 
@@ -133,6 +137,8 @@ interface LookRow {
   name: string;
   pictures: string[];
   on: boolean;
+  /** match mode keeps the look that is on out of the game: it says paused, not worn */
+  held: boolean;
 }
 
 interface SlotRow {

@@ -87,7 +87,9 @@ export function SlotPane({ m, actions, gems, gemCount }: { m: SlotPaneModel; act
                 <div className="card-body">
                   <div className="card-name" title={o.name}>{cosmeticName(o.name)}</div>
                   <div className="card-meta">
-                    {m.view === 'replacement' ? null : o.on ? <span className="ward-on">{L`Надето`}</span>
+                    {m.view === 'replacement' ? null : o.on ? (m.held
+                      ? <span className="ward-on held" title={L`Приостановлено матч-режимом`}><span className="ms" aria-hidden="true">pause_circle</span>{L`На паузе`}</span>
+                      : <span className="ward-on">{L`Надето`}</span>)
                       : <>{o.rarityName && <span className="set-rarity">{o.rarityName}</span>}{o.year && <span>{o.year}</span>}</>}
                   </div>
                 </div>

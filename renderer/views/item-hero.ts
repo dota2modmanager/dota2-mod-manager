@@ -172,7 +172,10 @@ function drawHero(key: number, st: HeroState): void {
   else if (st.tab === 'looks') {
     pane = {
       kind: 'looks',
-      looks: looks.map((l) => ({ id: l.id, name: l.name, pictures: l.picks.map((p) => p.name).filter(Boolean), on: lookIsOn(l, slots) })),
+      looks: looks.map((l) => {
+        const on = lookIsOn(l, slots);
+        return { id: l.id, name: l.name, pictures: l.picks.map((p) => p.name).filter(Boolean), on, held: on && slots.some((s) => heldSlot(s.slot, matchNow())) };
+      }),
       canSave: slots.some((s) => pickedIn(s.slot)) && !looks.some((l) => lookIsOn(l, slots)),
     };
   } else {

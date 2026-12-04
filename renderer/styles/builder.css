@@ -279,6 +279,8 @@
 .wardrobe .set-toolbar { flex-wrap: wrap; }
 .ward-on { color: var(--installed); font-weight: var(--weight-semibold); display: inline-flex; align-items: center; gap: var(--space-1); }
 .ward-on .ms { font-size: var(--icon-sm); }
+/* match mode keeps this pick out of the game: the same grey-green as the pause on the hero's tile */
+.ward-on.held { color: color-mix(in srgb, var(--installed) 45%, var(--text-faint)); }
 .ward-shelf-note { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: var(--text-xs); color: var(--text-faint); }
 .ward-replacement { align-items: flex-start; flex-direction: column; }
 .ward-replacement-flow { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text); }
