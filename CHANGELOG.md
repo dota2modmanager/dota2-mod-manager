@@ -2,6 +2,110 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 4.8.0
+
+### Match mode
+
+- A new switch in the status bar pauses your Hero builder looks in the game, so the players you
+  meet see their own cosmetics. Catalog mods, VPKs, arcana recolours, couriers, wards and the HUD
+  stay as they are, and your looks stay picked in the app. The app writes nothing while Dota runs:
+  the change waits until Dota closes or you press Play.
+- With match mode on, the app learns which hero you picked through Dota's Game State Integration.
+  Press **Restart & play** in the status bar: the app closes Dota, builds that one hero's looks
+  and starts Dota again. Dota asks only for the match state and your hero, never your Steam name
+  or id. Switching the mode off removes the file it put in Dota's `cfg` folder. Tested on Windows.
+
+### Your profile
+
+- A new Profile screen with your mods, badges, likes, follows and presets. You choose whether
+  the page is public and which sections show, pin your best work and add links to your other
+  pages.
+- Claim the author names you publish under. A moderator confirms the claim.
+- Every author in the catalog opens as a full page with their mods, pinned ones first.
+- If you show the statistics section, your app sends the hours you played with mods on and how
+  many catalog mods you use. Hiding the section deletes those numbers from the server.
+
+### The author's window
+
+- The window follows the catalog site's upload page: drafts, a step-by-step form, a live card
+  and a review step before you send.
+- **My mods in the catalog** lists what you published, each with an **Update** button that fills
+  the form from the catalog.
+- The upload history shows each mod's status, a link to its pull request and the moderator's
+  reason when a mod was turned down. Before, the history stayed empty.
+- Type your author name in a plain field. Your Discord name fills it at first.
+- When the upload server does not answer, the app says your network may block workers.dev and
+  names what still works: the download proxy in Settings, a VPN, or the archive for the catalog
+  maintainer.
+
+### Catalog
+
+- A catalog mod's window reads as a mod page, with a **Pick a style** list, notes and the author
+  block.
+- Listen to a sound mod in its window before you install it.
+- A mod's window tells you when a Dota update changed the interface files the mod replaces.
+- The filter row groups its filters, shows active ones as chips with **Reset all**, and the author
+  list gets a search field.
+- The rail's sections fold, and the app remembers which ones you folded.
+- New catalog mods show up while the app is open, without a restart.
+
+### 3D previews
+
+- The 3D map looks like the game: its light, day and night, fog, clouds, shadows, the river and
+  its flow, lamps, glows and swaying trees. It follows your own Dota video settings, so cheap
+  water, shadows or still trees show up in the preview as they do in your game. The camera moves
+  as the game's camera does, and the preview runs smoother.
+- Catalog terrains, tree sets, Winter, tower sets and ground weather draw as the game draws them.
+- The 3D hero preview uses the hero page's backdrop, camera and lighting. Arcana gold shines,
+  arcana levels and material styles show on every item, and stray blobs and haze on wings and
+  arcana effects are gone.
+- All persona and arcana bases now come from your own game files, including the six persona
+  bases that were missing. The app no longer downloads hand-made bases.
+- A persona wears its own items over the host hero, and the plain hero's effects come off.
+
+### Problem reports and privacy
+
+- **Report a problem** (help menu or Settings → Diagnostics) sends your description, up to three
+  screenshots and the support report. You get a number to quote in Discord, and **My reports**
+  shows its status. Your Discord name goes along only when you tick the box.
+- Anonymous usage statistics go out once a day: app version, system, language and counts of what
+  you use. They never include names, Discord or Steam ids, paths or your own mod names.
+  Settings → Privacy shows the exact next message and switches them off. Switching off also
+  deletes your install's messages from the server; only daily totals that name no install stay.
+- After a crash, the app sends a short report at the next start: the error, the day's counts and
+  the end of the log with paths and your own mod names hidden. Switch auto-send off in
+  Settings → Privacy, and the app will ask first.
+
+### Presets and packs
+
+- **Low-end PC and a clean picture** leads the ready presets: one press adds optimization mods
+  and a shader, and **Put back as it was** removes only what it added.
+- **Items in the pack** in a pack's menu lists each item inside a hero pack with its own switch.
+- Hero grids can go into every Steam account on the computer, behind a new switch in Settings.
+
+### Window and systems
+
+- The app runs on macOS with Apple Silicon. The first start needs **Open Anyway** in System
+  Settings → Privacy & Security, and updates come from the release page.
+- Settings has a Themes section, with six new themes. RGB, Plasma and Toxic glow.
+- On Windows the window has round corners and capsule buttons.
+- If the window cannot open, the app offers to download its own WebView, checked by hash.
+- The Linux taskbar shows the app's icon.
+- Old Electron builds of the app show a notice that they are no longer supported.
+
+### Fixes
+
+- Opening Settings no longer freezes the app.
+- After a Dota update or a Steam file check, the app signs the search-path patch again, so you no
+  longer verify game files over and over. Safe mode takes any patch off.
+- Dropping VPKs, zips, folders and presets onto the window works again.
+- A `pakNN.vpk` you copied in by hand gets the name the game reads, `pakNN_dir.vpk`, so Dota no
+  longer reports it as corrupted.
+- A mod made of localization alone keeps its tables.
+- Optimization's Rocks slider keeps Roshan's lair.
+- Hero grids find your Steam account when Steam and Dota sit in different libraries.
+- Swapping out a set's piece removes it from My mods.
+
 ## 4.7.1
 
 ### Community presets
