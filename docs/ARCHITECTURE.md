@@ -378,7 +378,9 @@ The file is taken out when match mode is switched off, by the uninstaller, and b
 in Settings (`crates/mm-core/src/install/remove_everything.rs`), which also switches match mode off so
 the next start does not write it back. Steam's own settings are only read, never written: Play adds
 `-gamestateintegration` to the start itself, and the pill says so when Dota was started from Steam
-without it.
+without it and has not reported. Dota is documented to need that option, but on the Windows build this
+was written on it reported without it, so the dialog calls it something to add only if the match state
+is not recognized.
 
 **Restart & play.** Dota reads its paks when it starts, so a hero's looks need a restart. The button in
 the status bar asks first, because the game closes and the player has to reconnect, and it never runs

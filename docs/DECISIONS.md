@@ -580,9 +580,11 @@ the file, so the file never names a port nobody listens on.
 
 It is part of match mode and not of the app in general: the file and the listener exist only while
 match mode is on, and go with it (switching off, the uninstaller, "Remove everything"). Steam's
-`localconfig.vdf` is read and never edited. Dota only posts when it starts with
+`localconfig.vdf` is read and never edited. Dota is documented to post only when it starts with
 `-gamestateintegration`, so Play adds it to its own start, and when Dota was started from Steam
-without it the pill says why it is silent.
+without it and stays silent the pill says why. On the Windows build this was written on, Dota
+reported without the option, so it is a fallback the dialog offers, and not a requirement it claims.
+Only a Windows machine was tried: whether Linux and macOS need it is not known.
 
 *Check:* `cargo test -p mm-core --lib -- gsi owner_match`.
 

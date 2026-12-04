@@ -58,7 +58,7 @@ export function MatchDialog({ state, onSteam }: { state: MatchState | null; onSt
       {flag === 'missing' && (
         <div className="md-flag">
           <span className="md-label">{L`Флаг параметра запуска`}</span>
-          <p className="md-note">{L`Dota сообщает о состоянии матча, только если в параметрах запуска есть следующий флаг. При запуске прямо из Steam без параметров запуска приложение может не распознать состояние матча`}</p>
+          <p className="md-note">{L`Dota может сообщать о состоянии матча, только если в параметрах запуска есть следующий флаг. Если при запуске прямо из Steam приложение не распознаёт состояние матча, добавь его.`}</p>
           <button type="button" className="md-flag-pill" title={L`Скопировать и открыть Steam`} aria-label={`${LAUNCH_FLAG}. ${L`Скопировать и открыть Steam`}`} onClick={onSteam}>
             <span className="md-flag-text">{LAUNCH_FLAG}</span>
             <span className="ms" aria-hidden="true">content_copy</span>
@@ -67,7 +67,7 @@ export function MatchDialog({ state, onSteam }: { state: MatchState | null; onSt
           <p className="md-note">{L`Кнопка «Играть» добавляет его сама, а Steam просит подтвердить.`}</p>
           <p className="md-warn">
             <span className="ms" aria-hidden="true">warning</span>
-            <span>{L`Нет флага в параметрах запуска`}</span>
+            <span>{L`Нет флага в параметрах запуска. Добавь его, только если состояние матча не распознаётся.`}</span>
           </p>
         </div>
       )}
