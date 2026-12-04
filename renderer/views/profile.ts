@@ -17,6 +17,7 @@ import { confirmDialog } from '../ui/dialog.ts';
 import { categoryMods, visibleCategories } from './catalog/lists.ts';
 import { openModWindow } from './catalog/mod-window.ts';
 import { openAuthorPage } from './catalog.ts';
+import { openPerson } from './person.ts';
 import { showProfile } from '../profile/root.tsx';
 import { byCategory, likedMods, safeFrame, tabsFor, topMods, type ProfileTab } from '../profile/model.ts';
 import type { Frame } from '../profile/model.ts';
@@ -273,6 +274,7 @@ const actions = {
   pick: (t: ProfileTab) => { tab = t; void renderProfile(); },
   openMod: (mod: Mod, from: Element | null) => openModWindow(mod._cat || '', mod, from),
   openAuthor: (name: string) => void openAuthorPage(name),
+  openPerson: (name: string) => openPerson(name),
   go: (view: string) => void switchView(view),
   /** A badge picked to stand by the name, or put back; three at most, the oldest pick gives way. */
   pin: (id: string) => {

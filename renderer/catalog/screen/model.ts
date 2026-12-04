@@ -151,6 +151,6 @@ export interface ScreenActions {
   openRank: (card: HTMLElement) => void;
   openDecor: (card: HTMLElement, kind: 'map' | 'optimize') => void;
   openCreator: (card: HTMLElement) => void;
-  /** an author's profile page on the account service, in a window */
-  openPerson: (name: string, from: HTMLElement) => void;
+  /** an author's profile page */
+  openPerson: (name: string) => void;
 }

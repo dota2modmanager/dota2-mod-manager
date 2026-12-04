@@ -168,7 +168,7 @@ const actions: ScreenActions = {
   openRank: (card) => void openRank(card),
   openDecor: (card, kind) => void openDecor(card, kind),
   openCreator: (card) => void openCreator(card),
-  openPerson: (name, from) => void openPerson(name, from),
+  openPerson,
 };
 
 async function renderCatalog(): Promise<void> {

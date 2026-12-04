@@ -334,18 +334,6 @@ button.profile-top-name:hover { color: var(--primary-soft); text-decoration: und
 .profile-moderation { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
 .profile-moderation .profile-panel { min-width: 0; overflow-wrap: anywhere; }
 
-/* another person's profile window (profile/PersonModal.tsx) */
-.modal-content:has(.profile-person) { width: min(560px, calc(94vw / var(--content-zoom))); }
-.profile-person { --role: var(--primary-soft); display: flex; flex-direction: column; gap: var(--space-3); }
-.profile-person .profile-mini-body .profile-links { pointer-events: auto; }
-.profile-mini-mod.linked { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.profile-mini-mod.linked:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-sm); }
-.profile-person.profile-role--owner { --role: #d4a037; }
-.profile-person.profile-role--moderator { --role: #4caf64; }
-.profile-person.profile-role--booster { --role: #f06292; }
-.profile-person.profile-role--minify { --role: #22b8d6; }
-.profile-person.profile-role--modmanager { --role: #8b5cf6; }
-.profile-person.profile-role--modmaker { --role: #ba44ff; }
-.profile-person.profile-role--contributor { --role: #e0901a; }
-.profile-person.profile-role--contentcreator { --role: #16a394; }
-.profile-person.profile-role--member { --role: #a8906c; }
+/* an author without a picture: the first letter of the name (profile/PersonScreen.tsx) */
+.profile-avatar > span:not(.ms) { font-family: var(--font-head); font-weight: 800; font-size: 32px; color: var(--text); }
+.profile .hero-back { align-self: flex-start; }
