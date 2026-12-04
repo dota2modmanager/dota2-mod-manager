@@ -180,7 +180,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
     let mut hides: IndexMap<String, IndexMap<String, f64>> = IndexMap::new();
     let (mut modifiers, mut body_fx): (Vec<String>, Vec<String>) = (vec![], vec![]);
     let mut replacements: IndexMap<String, String> = IndexMap::new();
-    let (mut authored_body_skin, mut arcana_level): (Option<f64>, f64) = (None, 0.0);
+    let (mut authored_body_skin, mut arcana_level, mut worn_scale) = (None::<f64>, 0.0_f64, None::<Value>);
     let mut body_skin_visuals: Vec<(Vec<u8>, String)> = vec![];
     let mut swaps: IndexMap<String, IndexMap<String, String>> = IndexMap::new();
     let layouts = crate::item_builder_slots::persona_layouts(text).map_err(err)?;
@@ -408,6 +408,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
                 .unwrap_or_else(|| worn.as_ref().map(|w| latin1(&text[w.start..w.end])).unwrap_or_default());
             let also = picks::worn_extras(&source);
             arcana_level = arcana_level.max(also["arcana"].as_f64().unwrap_or(0.0));
+            worn_scale = also["scales"].get(&hero).filter(|s| s.is_number()).cloned().or(worn_scale);
             for extra in also["models"].as_array().into_iter().flatten() {
                 parts.push(PlanPart {
                     slot: slot.clone(),
@@ -431,9 +432,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
             swaps.insert(slot.clone(), made.map(|m| m.swaps).unwrap_or_default());
         }
     }
-    if let Some(to) = swaps.values().find_map(|made| made.get(&body).cloned()) {
-        body = to;
-    }
+    body = swaps.values().find_map(|made| made.get(&body).cloned()).unwrap_or(body);
     let head_slot = slots.iter().map(slot_of).find(|s| s.ends_with(":head"));
     let hat = head_slot.as_ref().is_some_and(|h| equipped.iter().any(|r| r.get("slot") == Some(&json!(h))));
     let stock_head = picks::preview_stock_head(text, &hero, &body, game.has, hat)?;
@@ -486,6 +485,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
     let portraits = crate::hero_showcase::portraits(read, &keys);
     let mut stage = crate::hero_showcase::hero_stage(portraits.as_deref(), script.as_deref(), &keys);
     stage["backdrop"] = crate::hero_backdrop::of(read, &hero);
+    stage["scale"] = worn_scale.unwrap_or(stage["scale"].take());
     let bindings: IndexMap<String, Value> = crate::unusual_effects::effects_of(text)
         .map_err(err)?
         .iter()

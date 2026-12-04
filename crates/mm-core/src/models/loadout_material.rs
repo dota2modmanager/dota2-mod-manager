@@ -303,6 +303,25 @@ pub fn loadout_descriptor(m: &NativeMaterial) -> Value {
         out.insert("cubeScale".into(), f("g_flCubeMapScalar", 1.0));
         out.insert("cubeByMetalness".into(), json!(on(m.ints.get("F_MASK_CUBE_MAP_BY_METALNESS"))));
     }
+    // hero.vfx takes each mask as at least its "blend to full", in the viewer's order: masks 1 R detail,
+    // A self-illum, (rim), G warp; masks 2 R specular, masks 1 B metalness, masks 2 B tint, A exponent.
+    // Vengeful Spirit's weapon has no detail mask but a detail blended to full: its glow runs all over
+    let full: Vec<f64> = [
+        "g_flDetailBlendToFull",
+        "g_flSelfIllumBlendToFull",
+        "",
+        "g_flDiffuseWarpBlendToFull",
+        "g_flSpecularBlendToFull",
+        "g_flMetalnessBlendToFull",
+        "g_flReflectionsTintByBaseBlendToNone",
+        "g_flSpecularExponentBlendToFull",
+    ]
+    .iter()
+    .map(|k| m.floats.get(*k).copied().filter(|x| x.is_finite()).unwrap_or(0.0))
+    .collect();
+    if full.iter().any(|x| *x > 0.0) {
+        out.insert("blendToFull".into(), Value::Array(full.into_iter().map(num).collect()));
+    }
     out.insert("detailMode".into(), num(*m.ints.get("F_DETAIL").unwrap_or(&0.0)));
     out.insert("detailBlend".into(), f("g_flDetailBlendFactor", 1.0));
     out.insert("detailScale".into(), v("g_vDetailTexCoordScale", &[1.0, 1.0]));
