@@ -11,7 +11,7 @@ g.L = (strings: TemplateStringsArray | string, ...values: unknown[]) => (typeof 
   ? strings
   : strings.reduce((out, part, i) => out + part + (i < values.length ? String(values[i]) : ''), ''));
 
-const { pillModel, phaseWords, builtWords, switchClick, needsLaunchFlag } = await import('../renderer/shell/match-pill.ts');
+const { pillModel, phaseWords, builtWords, switchClick, needsLaunchFlag, launchFlagState } = await import('../renderer/shell/match-pill.ts');
 const { slotHeroes, heldSlot, matchKey } = await import('../renderer/shell/match-state.ts');
 
 const state = (over: Partial<MatchState> = {}): MatchState => ({
@@ -77,6 +77,20 @@ test('the first time, the second click turns match mode on and the dialog stays 
   assert.equal(needsLaunchFlag(state({ on: true, flag: true })), false, 'on, and it is there');
   assert.equal(needsLaunchFlag(state({ on: true, flag: null })), false, 'Steam could not be read: no claim');
   assert.equal(needsLaunchFlag(null), false);
+});
+
+test('the dialog says whether the launch option is missing, detected, or not known', () => {
+  assert.equal(launchFlagState(state({ on: true, flag: false })), 'missing');
+  assert.equal(launchFlagState(state({ on: true, flag: true })), 'found', 'the answer a player waits for after adding it');
+  assert.equal(launchFlagState(state({ on: true, flag: null })), null, 'Steam could not be read: nothing is claimed');
+  assert.equal(launchFlagState(state({ on: false, flag: true })), null, 'off, the dialog only explains');
+  assert.equal(launchFlagState(state({ on: false, flag: false })), null);
+  assert.equal(launchFlagState(null), null);
+  // adding it while the dialog is open moves the state from missing to found
+  assert.deepEqual(
+    [state({ on: true, flag: false }), state({ on: true, flag: true })].map(launchFlagState),
+    ['missing', 'found'],
+  );
 });
 
 test('after the first time one click turns match mode on or off and the dialog is left as it was', () => {

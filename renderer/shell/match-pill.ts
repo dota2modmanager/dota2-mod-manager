@@ -158,7 +158,16 @@ export function switchClick(m: Pick<PillModel, 'on' | 'explain'>, open: boolean)
 /** Whether the dialog tells the player to add the launch option Dota needs to report the match: match
  * mode is on and Steam's launch options are known to lack it. Not before it is on, and not when Steam
  * could not be read, since nothing is known then. */
-export const needsLaunchFlag = (s: MatchState | null): boolean => !!s?.on && s.flag === false;
+export const needsLaunchFlag = (s: MatchState | null): boolean => launchFlagState(s) === 'missing';
+
+/** What the dialog says of the launch option Dota needs to report the match, once match mode is on:
+ * 'missing' (Steam's launch options lack it: the dialog tells the player to add it), 'found' (they
+ * have it: the dialog says so, which is the answer the player is waiting for after adding it), or null
+ * (off, or Steam could not be read, when nothing is known and nothing is claimed). */
+export function launchFlagState(s: MatchState | null): 'missing' | 'found' | null {
+  if (!s?.on || s.flag === null || s.flag === undefined) return null;
+  return s.flag ? 'found' : 'missing';
+}
 
 /** The toast after a Restart & play build for a hero. A build that failed says nothing here: Dota starts all the same. */
 export function builtWords(b: { heroName: string; ms: number }): string {

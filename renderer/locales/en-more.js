@@ -701,6 +701,7 @@ const EN = {
   "Совет": "Tip",
   "Матч-режим: нажми, чтобы включить.": "Match mode: click to turn it on.",
   "Матч-режим: нажми, чтобы узнать подробности, нажми ещё раз, чтобы включить.": "Match mode: click for details, click again to turn it on.",
+  "Флаг найден в параметрах запуска": "Flag detected in launch options",
   "Снятие паузы после закрытия Dota": "Unpauses after Dota closes",
   "Dota открыта и держит свои файлы: образы вернутся, когда ты её закроешь.": "Dota is open and holds its files: the looks come back once you close it.",
   "Флаг параметра запуска": "Launch Option Flag",

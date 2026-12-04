@@ -14,7 +14,10 @@ import { confirmDialog } from '../ui/dialog.ts';
 import { toast } from '../ui/toast.ts';
 import { LAUNCH_FLAG, MatchDialog } from './MatchDialog.tsx';
 import { builtWords, pillModel, switchClick } from './match-pill.ts';
-import { matchNow, onMatch, watchMatch } from './match-state.ts';
+import { matchNow, onMatch, refreshMatch, watchMatch } from './match-state.ts';
+
+/** How often Steam's launch options are read again while the dialog is open with match mode on. */
+const FLAG_EVERY_MS = 3000;
 
 /** Portraits already asked for, by hero id: null when the game has none. */
 const portraits = new Map<string, string | null>();
@@ -62,6 +65,18 @@ function MatchPill() {
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
   }, [open]);
+
+  // The dialog is open with match mode on: a player adding the flag in Steam saves it there first and
+  // Steam writes its file a moment later, so the dialog reads that file again every few seconds and the
+  // line turns to "detected" by itself, without a click or a change of window. It turns back the same
+  // way if the flag is taken out.
+  const watchingFlag = !!(open && state?.on);
+  useEffect(() => {
+    if (!watchingFlag) return;
+    refreshMatch(true);
+    const id = setInterval(() => refreshMatch(true), FLAG_EVERY_MS);
+    return () => clearInterval(id);
+  }, [watchingFlag]);
 
   const run = async (call: () => Promise<{ error?: string }>) => {
     setBusy(true);
