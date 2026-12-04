@@ -262,7 +262,11 @@ pub fn submit_mod<T: UploadTransport + ?Sized>(
     let (body, kind) = upload_form(draft, styles)?;
     let auth = bearer(token);
     let headers = [("Authorization", auth.as_str()), ("Content-Type", kind.as_str())];
-    let (status, bytes) = net.direct("POST", &format!("{api}/api/submit"), &headers, Some(&body), SUBMIT_TIMEOUT_MS)?;
+    // No answer at all (a timeout, a name that does not resolve, a reset) is most often a network
+    // that refuses workers.dev, which some providers block: say what still works.
+    let (status, bytes) = net
+        .direct("POST", &format!("{api}/api/submit"), &headers, Some(&body), SUBMIT_TIMEOUT_MS)
+        .map_err(|why| unreachable_said(&why))?;
     let data: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     let obj = data.as_object();
     let error = obj.and_then(|o| o.get("error")).filter(|v| crate::js::truthy(v));
@@ -276,6 +280,14 @@ pub fn submit_mod<T: UploadTransport + ?Sized>(
     }
     let id = obj.and_then(|o| o.get("id")).filter(|v| crate::js::truthy(v)).map(crate::js::string).unwrap_or_default();
     Ok(UploadReply { id, pr_url: pr.unwrap_or_default().to_string() })
+}
+
+/// The window's words for an upload that got no answer, with the network's own reason kept in.
+fn unreachable_said(why: &str) -> String {
+    t(
+        "Сервер загрузки не ответил ({0}). Похоже, твоя сеть не пускает на workers.dev: впиши «Прокси загрузок» в настройках или включи VPN. Или нажми «Сохранить архив» и отправь мод ведущему каталога.",
+        &[json!(why)],
+    )
 }
 
 /// GET /api/history, for the key's owner; a failure is an empty history, not an error the window
@@ -575,11 +587,12 @@ mod tests {
     }
 
     #[test]
-    fn a_transport_error_is_passed_through_and_nothing_is_parsed() {
-        let fake = Fake::broken("connection refused");
+    fn no_answer_says_what_still_works_and_keeps_the_networks_reason() {
+        let fake = Fake::broken("timeout: global");
         let err = submit_mod(&fake, &draft(json!({})), &[style("", 1, "RIFF....WEBP")], "d2pfx_x", "https://api.test")
             .unwrap_err();
-        assert_eq!(err, "connection refused");
+        assert_eq!(err, unreachable_said("timeout: global"));
+        assert!(err.contains("timeout: global"), "{err}");
     }
 
     #[test]
