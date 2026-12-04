@@ -513,8 +513,11 @@ impl SchemaService {
                         out.rebuild = true;
                     }
                 }
-                // safe mode still needs the game's own file to be the one Valve signed
-                if patcher::state(&game, Some(patcher::FOLDER))?.vanilla_ok {
+                // safe mode needs the game's own file, the one Valve signed: any patch left on from
+                // before goes, signed and current or not (an unsigned or outdated one fails Valve's
+                // check before going online, and a signed one is still not what safe mode promises)
+                let st = patcher::state(&game, Some(patcher::FOLDER))?;
+                if !st.patched && st.vanilla_ok {
                     return Ok(());
                 }
                 patcher::revert(&game, Some(patcher::FOLDER), &self.backup_dir)?;
@@ -524,8 +527,12 @@ impl SchemaService {
                 return Ok(());
             }
             let st = patcher::state(&game, Some(patcher::FOLDER))?;
-            if !st.patched || st.outdated || (st.signable && !st.signed) {
+            if !st.patched || st.outdated {
                 patcher::apply(&game, patcher::FOLDER, &self.backup_dir)?;
+                out.healed.push("patch");
+            } else if st.signable && !st.signed {
+                // a Dota update or Steam's check replaced dota.signatures: the line only, not gameinfo
+                patcher::resign(&game, patcher::FOLDER, &self.backup_dir)?;
                 out.healed.push("patch");
             }
             if schema_deploy::sweep_unfinished(&game, patcher::FOLDER, std::process::id()) > 0 {
@@ -567,8 +574,11 @@ impl SchemaService {
                 return Ok(json!(self.refresh(ctx, &|| false, &mut |_, _| {})));
             }
             ctx.set("schemaPatch", json!(false))?;
-            schema_deploy::undeploy(&game, patcher::FOLDER).map_err(|e| e.to_string())?;
-            patcher::revert(&game, Some(patcher::FOLDER), &self.backup_dir)?;
+            // the patch goes even when the table's pak cannot be taken away; the first error is told
+            let undone = schema_deploy::undeploy(&game, patcher::FOLDER).map_err(|e| e.to_string());
+            let reverted = patcher::revert(&game, Some(patcher::FOLDER), &self.backup_dir);
+            undone?;
+            reverted?;
             ctx.set("schemaStamp", Value::Null)?;
             Ok(json!({ "ok": true, "deployed": false }))
         })();
@@ -846,5 +856,144 @@ mod tests {
         let out = svc.finish(&mut ctx, older, &|| false);
         assert_eq!(out.superseded, Some(true), "{out:?}");
         assert_eq!(table_written(&s.game.0), None, "the older build wrote over the newer one");
+    }
+
+    const GAMEINFO: &str = "\"GameInfo\"\n{\n\tFileSystem\n\t{\n\t\tSearchPaths\n\t\t{\n\t\t\tGame\t\t\t\tdota\n\t\t\tGame\t\t\t\tcore\n\t\t\tMod\t\t\t\t\tdota\n\t\t\tWrite\t\t\t\tdota\n\t\t}\n\t}\n}\n";
+    const BRANCH: &str = "\"GameInfo\"\r\n{\r\n\tFileSystem\r\n\t{\r\n\t\tSteamAppId\t\t\t\t570\r\n\t}\r\n}\r\n";
+
+    /// The files the patch works on, as Valve ships them: the game's own gameinfo and a signature
+    /// list with an entry for the branch file.
+    fn valve_files(game: &Path) {
+        let p = patcher::paths(game);
+        std::fs::create_dir_all(p.signatures.parent().unwrap()).unwrap();
+        std::fs::write(&p.gameinfo, GAMEINFO).unwrap();
+        std::fs::write(&p.branch, BRANCH).unwrap();
+        let h = crate::patcher_signatures::file_hashes(BRANCH.as_bytes());
+        let list = format!(
+            "...\\..\\..\\dota\\gameinfo_branchspecific.gi~SHA1:{};CRC:{}\r\nDIGEST:{}\r\n",
+            h.sha1,
+            h.crc,
+            "c".repeat(64)
+        );
+        std::fs::write(&p.signatures, list).unwrap();
+    }
+
+    /// What a Dota update or Steam's check does to a patched game: Valve's list back, our line out.
+    fn lose_the_line(game: &Path) {
+        let sig = patcher::paths(game).signatures;
+        let text = String::from_utf8(std::fs::read(&sig).unwrap()).unwrap();
+        std::fs::write(&sig, crate::patcher_signatures::strip_signatures(&text)).unwrap();
+    }
+
+    fn heal_with(s: &mut Setup, svc: &mut SchemaService) -> Healed {
+        let (mut log, mut deployed) = (|_: String| {}, |_: std::collections::HashSet<String>| {});
+        let mut ctx = Ctx {
+            inst: &s.inst,
+            lib: &mut s.lib,
+            settings: &mut s.settings,
+            log: &mut log,
+            on_deployed: &mut deployed,
+        };
+        svc.heal(&mut ctx, true)
+    }
+
+    #[test]
+    fn safe_mode_takes_a_patch_whose_line_is_gone_off_the_game() {
+        let mut s = set_up("heal-safe-unsigned", &large(1200));
+        valve_files(&s.game.0);
+        let p = patcher::paths(&s.game.0);
+        let mut svc = SchemaService::new(&s._ud.0, false);
+        patcher::apply(&s.game.0, patcher::FOLDER, &svc.backup_dir).unwrap();
+        lose_the_line(&s.game.0);
+        s.settings.set("schemaPatch", json!(false)).unwrap();
+        let st = patcher::state(&s.game.0, Some(patcher::FOLDER)).unwrap();
+        assert!(st.patched && st.signable && !st.signed, "the setup is a patch left unsigned");
+
+        let out = heal_with(&mut s, &mut svc);
+        assert!(out.ok, "{out:?}");
+        assert_eq!(out.healed, vec!["vanilla"]);
+        assert_eq!(std::fs::read_to_string(&p.gameinfo).unwrap(), GAMEINFO, "the game's own gameinfo is back");
+        let sig = std::fs::read_to_string(&p.signatures).unwrap();
+        assert!(!crate::patcher_signatures::has_signature_patch(&sig), "no line of ours");
+    }
+
+    #[test]
+    fn safe_mode_leaves_a_vanilla_game_alone() {
+        let mut s = set_up("heal-safe-vanilla", &large(1200));
+        valve_files(&s.game.0);
+        let p = patcher::paths(&s.game.0);
+        let before = [&p.gameinfo, &p.branch, &p.signatures].map(|f| std::fs::read(f).unwrap());
+        s.settings.set("schemaPatch", json!(false)).unwrap();
+        let mut svc = SchemaService::new(&s._ud.0, false);
+
+        let out = heal_with(&mut s, &mut svc);
+        assert!(out.ok && out.healed.is_empty(), "{out:?}");
+        let after = [&p.gameinfo, &p.branch, &p.signatures].map(|f| std::fs::read(f).unwrap());
+        assert_eq!(before, after, "nothing written");
+        assert!(!svc.backup_dir.exists(), "not even a backup");
+    }
+
+    #[test]
+    fn patch_mode_signs_a_current_patch_again_without_rewriting_gameinfo() {
+        let mut s = set_up("heal-resign", &large(1200));
+        valve_files(&s.game.0);
+        let p = patcher::paths(&s.game.0);
+        let mut svc = SchemaService::new(&s._ud.0, false);
+        patcher::apply(&s.game.0, patcher::FOLDER, &svc.backup_dir).unwrap();
+        lose_the_line(&s.game.0);
+        let (gameinfo, branch) = (std::fs::read(&p.gameinfo).unwrap(), std::fs::read(&p.branch).unwrap());
+
+        let out = heal_with(&mut s, &mut svc);
+        assert!(out.ok, "{out:?}");
+        assert!(out.healed.contains(&"patch"), "{out:?}");
+        let st = patcher::state(&s.game.0, Some(patcher::FOLDER)).unwrap();
+        assert!(st.patched && st.signed);
+        assert_eq!(std::fs::read(&p.gameinfo).unwrap(), gameinfo, "gameinfo.gi not rewritten");
+        assert_eq!(std::fs::read(&p.branch).unwrap(), branch, "the branch file not rewritten");
+    }
+
+    #[test]
+    fn safe_mode_takes_even_a_signed_current_patch_off_the_game() {
+        let mut s = set_up("heal-safe-signed", &large(1200));
+        valve_files(&s.game.0);
+        let p = patcher::paths(&s.game.0);
+        let mut svc = SchemaService::new(&s._ud.0, false);
+        patcher::apply(&s.game.0, patcher::FOLDER, &svc.backup_dir).unwrap();
+        s.settings.set("schemaPatch", json!(false)).unwrap();
+        let st = patcher::state(&s.game.0, Some(patcher::FOLDER)).unwrap();
+        assert!(st.patched && st.signed && !st.outdated, "the setup is a patch in good order");
+
+        let out = heal_with(&mut s, &mut svc);
+        assert!(out.ok, "{out:?}");
+        assert_eq!(out.healed, vec!["vanilla"]);
+        assert_eq!(std::fs::read_to_string(&p.gameinfo).unwrap(), GAMEINFO);
+        let sig = std::fs::read_to_string(&p.signatures).unwrap();
+        assert!(!crate::patcher_signatures::has_signature_patch(&sig));
+    }
+
+    #[test]
+    fn turning_the_table_off_reverts_the_patch_even_when_the_pak_cannot_be_removed() {
+        let mut s = set_up("off-undeploy-fails", &large(1200));
+        valve_files(&s.game.0);
+        let p = patcher::paths(&s.game.0);
+        let mut svc = SchemaService::new(&s._ud.0, false);
+        patcher::apply(&s.game.0, patcher::FOLDER, &svc.backup_dir).unwrap();
+        // a folder where the pak should be: removing it as a file fails
+        let pak = s.game.0.join(patcher::FOLDER).join(SCHEMA_VPK);
+        std::fs::create_dir_all(pak.join("stuck")).unwrap();
+
+        let (mut log, mut deployed) = (|_: String| {}, |_: std::collections::HashSet<String>| {});
+        let mut ctx = Ctx {
+            inst: &s.inst,
+            lib: &mut s.lib,
+            settings: &mut s.settings,
+            log: &mut log,
+            on_deployed: &mut deployed,
+        };
+        let out = svc.set_enabled(&mut ctx, false);
+        assert!(out.get("error").is_some(), "the failure is still told: {out}");
+        assert_eq!(std::fs::read_to_string(&p.gameinfo).unwrap(), GAMEINFO, "the patch is off the game");
+        let sig = std::fs::read_to_string(&p.signatures).unwrap();
+        assert!(!crate::patcher_signatures::has_signature_patch(&sig));
     }
 }

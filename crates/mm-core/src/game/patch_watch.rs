@@ -57,6 +57,12 @@ fn search_path_outdated(game: &Path) -> bool {
     patcher::state(game, Some(patcher::FOLDER)).is_ok_and(|s| s.outdated)
 }
 
+/// Our line is gone from a signature list the patch is still on: Steam's file check or an update
+/// put Valve's list back, and the client's check of gameinfo_branchspecific.gi would fail.
+fn search_path_unsigned(game: &Path) -> bool {
+    patcher::state(game, Some(patcher::FOLDER)).is_ok_and(|s| s.patched && s.signable && !s.signed)
+}
+
 /// What the watcher reports: the build before and after, and why when the build is the same.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct PatchEvent {
@@ -74,6 +80,7 @@ struct State {
     running: bool,
     gone_reported: bool,
     outdated_reported: bool,
+    unsigned_reported: bool,
     /// bumped by stop and rearm, so an old polling thread knows to end
     generation: u64,
 }
@@ -133,7 +140,11 @@ impl PatchWatcher {
         let watched = stamp.is_some() && game.is_some() && (self.expects_patch)();
         let gone = watched && search_path_gone(game.unwrap());
         let outdated = watched && !gone && search_path_outdated(game.unwrap());
+        let unsigned = stamp.is_some() && game.is_some_and(search_path_unsigned);
         let mut st = self.st();
+        if !unsigned {
+            st.unsigned_reported = false;
+        }
         if !gone {
             st.gone_reported = false;
         }
@@ -153,6 +164,13 @@ impl PatchWatcher {
             let e = PatchEvent { from: st.known.clone(), to: stamp.unwrap(), reason: Some("search-path-outdated") };
             drop(st);
             (self.log)("the search path was built from an older gameinfo.gi");
+            return self.tell(e);
+        }
+        if same && unsigned && !st.unsigned_reported {
+            st.unsigned_reported = true;
+            let e = PatchEvent { from: st.known.clone(), to: stamp.unwrap(), reason: Some("signature-missing") };
+            drop(st);
+            (self.log)("the signature list lost the app's line at the same build");
             return self.tell(e);
         }
         let Some(stamp) = stamp.filter(|_| !same) else { return };
@@ -227,5 +245,117 @@ impl PatchWatcher {
     /// The stamp the watcher considers current.
     pub fn current(&self) -> Option<String> {
         self.st().known.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! The same-build reports against a throwaway game tree: the signature list loses our line while
+    //! everything the stamp reads stays put.
+
+    use super::*;
+    use crate::patcher_signatures::{file_hashes, strip_signatures};
+
+    const GAMEINFO: &str = "\"GameInfo\"\n{\n\tFileSystem\n\t{\n\t\tSearchPaths\n\t\t{\n\t\t\tGame\t\t\t\tdota\n\t\t\tGame\t\t\t\tcore\n\t\t\tMod\t\t\t\t\tdota\n\t\t\tWrite\t\t\t\tdota\n\t\t}\n\t}\n}\n";
+    const BRANCH: &str = "\"GameInfo\"\r\n{\r\n\tFileSystem\r\n\t{\r\n\t\tSteamAppId\t\t\t\t570\r\n\t}\r\n}\r\n";
+
+    struct Tree {
+        root: PathBuf,
+        game: PathBuf,
+        backups: PathBuf,
+    }
+
+    impl Drop for Tree {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    /// A patched game whose list is Valve's plus our line.
+    fn patched_tree(name: &str) -> Tree {
+        let root = std::env::temp_dir().join(format!("mm-patch-watch-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let game = root.join("game");
+        let p = patcher::paths(&game);
+        std::fs::create_dir_all(p.gameinfo.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(p.signatures.parent().unwrap()).unwrap();
+        std::fs::write(&p.gameinfo, GAMEINFO).unwrap();
+        std::fs::write(&p.branch, to_latin1(BRANCH)).unwrap();
+        let h = file_hashes(BRANCH.as_bytes());
+        let list = format!(
+            "...\\..\\..\\dota\\gameinfo_branchspecific.gi~SHA1:{};CRC:{}\r\n...\\client.dll~SHA1:{};CRC:{}\r\nDIGEST:{}\r\n",
+            h.sha1,
+            h.crc,
+            "a".repeat(40),
+            "b".repeat(8),
+            "c".repeat(64)
+        );
+        std::fs::write(&p.signatures, to_latin1(&list)).unwrap();
+        let t = Tree { backups: root.join("backups"), root, game };
+        patcher::apply(&t.game, patcher::FOLDER, &t.backups).unwrap();
+        t
+    }
+
+    fn watcher(game: &Path) -> (Arc<PatchWatcher>, Arc<Mutex<Vec<PatchEvent>>>) {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let (path, sink) = (game.to_path_buf(), Arc::clone(&seen));
+        let w = PatchWatcher::new(
+            Box::new(move || Some(path.clone())),
+            Box::new(move |e| {
+                sink.lock().unwrap().push(e.clone());
+                Ok(())
+            }),
+            Box::new(|| true),
+            Box::new(|_| {}),
+            Some(0),
+        );
+        // set by hand: `start` would also begin polling
+        w.st().known = game_stamp(Some(game));
+        (w, seen)
+    }
+
+    /// Valve's list back, our line out, at the build the stamp already reads.
+    fn lose_the_line(game: &Path) {
+        let sig = patcher::paths(game).signatures;
+        let stripped = strip_signatures(&latin1(&std::fs::read(&sig).unwrap()));
+        std::fs::write(&sig, to_latin1(&stripped)).unwrap();
+    }
+
+    #[test]
+    fn a_signed_patch_reports_nothing() {
+        let t = patched_tree("signed");
+        let (w, seen) = watcher(&t.game);
+        w.check();
+        assert!(seen.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_line_lost_at_the_same_build_is_reported_once_and_again_after_it_returns_and_goes() {
+        let t = patched_tree("lost");
+        let (w, seen) = watcher(&t.game);
+        let stamp = w.current();
+        lose_the_line(&t.game);
+        assert_eq!(game_stamp(Some(&t.game)), stamp, "the stamp cannot see our line");
+
+        w.check();
+        {
+            let got = seen.lock().unwrap();
+            assert_eq!(got.len(), 1);
+            assert_eq!(got[0].reason, Some("signature-missing"));
+            assert_eq!(got[0].from, stamp);
+            assert_eq!(Some(got[0].to.clone()), stamp);
+        }
+        w.check();
+        assert_eq!(seen.lock().unwrap().len(), 1, "one loss is reported once");
+
+        assert!(patcher::resign(&t.game, patcher::FOLDER, &t.backups).unwrap().signed);
+        w.check();
+        assert_eq!(seen.lock().unwrap().len(), 1, "signed again, nothing to say");
+
+        lose_the_line(&t.game);
+        w.check();
+        let got = seen.lock().unwrap();
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[1].reason, Some("signature-missing"));
     }
 }
