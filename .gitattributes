@@ -32,6 +32,7 @@ crates/mm-core/data/*.json text eol=lf
 *.jpg binary
 *.webp binary
 *.ico binary
+*.bmp binary
 *.icns binary
 *.mp4 binary
 *.webm binary

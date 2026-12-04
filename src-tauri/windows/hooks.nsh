@@ -11,6 +11,16 @@
 ; Anything unexpected - the exe missing, a crash - carries on with the uninstall: somebody
 ; removing a program that is already broken must not be stopped by the broken program.
 
+; The installer's look. installer.nsi must stay the CLI's own (test/nsis-template.test.ts), but it
+; includes this file before its first page, so Modern UI's interface settings can be given here.
+; The header and the welcome and finish pages take the app's default theme
+; (renderer/styles/themes.css): its surface and text colours, around the pictures
+; windows/sidebar.bmp and windows/header.bmp (tauri.conf.json); the logo stands at the header's
+; right end, away from its titles.
+!define MUI_BGCOLOR "141218"
+!define MUI_TEXTCOLOR "E6E0E9"
+!define MUI_HEADERIMAGE_RIGHT
+
 Var d2mmWipeData
 
 !macro NSIS_HOOK_PREUNINSTALL
