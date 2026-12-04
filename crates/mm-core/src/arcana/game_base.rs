@@ -134,8 +134,8 @@ pub fn game_base_entries(
         }
     }
 
-    // the persona's units (Pugna's ward), from the persona and the items it gives its own slots,
-    // where the plain unit's model is
+    // the persona's units (Pugna's ward) where the plain unit's model is, and the forms it turns
+    // into where the plain form's is, from the persona and the items it gives its own slots
     let items = items_of(text).map_err(|e| e.to_string())?;
     let mut given: Vec<AssetModifier> = Vec::new();
     for item in items.iter() {
@@ -151,6 +151,14 @@ pub fn game_base_entries(
         }
     }
     for m in mods.iter().copied().chain(given.iter()) {
+        // a form the hero turns into (Davion's dragon) where the plain form's model is
+        if m.ty == "hero_model_change" && !m.asset.is_empty() && !m.modifier.is_empty() {
+            let (from, to) = (normalize_asset_path(&m.modifier), normalize_asset_path(&m.asset));
+            if !from.eq_ignore_ascii_case(&to) && read(&compiled_asset_path(&from)).is_some() {
+                moved_model(read, &from, &to, &[], &mut put)?;
+            }
+            continue;
+        }
         if m.ty != "entity_model" || m.asset.is_empty() || m.asset.eq_ignore_ascii_case(&hero) || m.modifier.is_empty()
         {
             continue;
@@ -259,6 +267,17 @@ mod tests {
                 "asset_modifier0" { "type" "entity_model" "asset" "npc_dota_a_ward" "modifier" "models/items/a/persona/ward.vmdl" }
             }
         }
+        "102"
+        {
+            "name" "Persona dragon form"
+            "prefab" "default_item"
+            "item_slot" "shapeshift_persona_1"
+            "used_by_heroes" { "npc_dota_hero_a" "1" }
+            "visuals"
+            {
+                "asset_modifier0" { "type" "hero_model_change" "asset" "models/heroes/a/a_dragon.vmdl" "modifier" "models/items/a/persona/dragon.vmdl" }
+            }
+        }
     }
 }
 "#;
@@ -323,6 +342,7 @@ mod tests {
             ("models/items/a/persona/persona_alt.vmdl_c", named("models/items/a/persona/persona_alt.vmdl")),
             ("models/items/a/persona/arms_alt.vmdl_c", named("models/items/a/persona/arms_alt.vmdl")),
             ("models/items/a/persona/ward.vmdl_c", named("models/items/a/persona/ward.vmdl")),
+            ("models/items/a/persona/dragon.vmdl_c", named("models/items/a/persona/dragon.vmdl")),
             ("models/items/a/persona/persona/m_vmorf.vtex_c", b"morph".to_vec()),
             ("models/development/invisiblebox.vmdl_c", b"empty".to_vec()),
             ("particles/a/persona.vpcf_c", b"fx".to_vec()),
@@ -344,6 +364,7 @@ mod tests {
             [
                 "models/heroes/a/a.vmdl_c",
                 "models/heroes/a/a/m_vmorf.vtex_c",
+                "models/heroes/a/a_dragon.vmdl_c",
                 "models/heroes/a/a_head.vmdl_c",
                 "models/heroes/a/a_ward.vmdl_c",
                 "particles/a/plain.vpcf_c",
@@ -367,6 +388,15 @@ mod tests {
         let out = game_base_entries(&base(), ITEMS.as_bytes(), &read).unwrap();
         let ward = out.iter().find(|e| e.path() == "models/heroes/a/a_ward.vmdl_c").unwrap();
         assert_eq!(m_name(&ward.data).as_deref(), Some("models/heroes/a/a_ward.vmdl"));
+    }
+
+    #[test]
+    fn the_persona_dragon_is_drawn_where_the_plain_dragon_is() {
+        let pak = pak();
+        let read = |p: &str| pak.get(p).cloned();
+        let out = game_base_entries(&base(), ITEMS.as_bytes(), &read).unwrap();
+        let dragon = out.iter().find(|e| e.path() == "models/heroes/a/a_dragon.vmdl_c").unwrap();
+        assert_eq!(m_name(&dragon.data).as_deref(), Some("models/heroes/a/a_dragon.vmdl"));
     }
 
     #[test]
