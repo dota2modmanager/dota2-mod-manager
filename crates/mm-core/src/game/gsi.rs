@@ -11,9 +11,10 @@
 //! leave Dota posting to nothing. Dota only reads the file at its start, so a port that changes
 //! while it is open is picked up at its next one (`owner_match.rs` says so in the pill).
 //!
-//! Dota posts nothing unless Steam starts it with `-gamestateintegration`: the file alone stays
-//! silent, which reads exactly like a Dota that reports nothing during the draft. So whether the
-//! flag is there is asked too ([`launch_flag`]).
+//! The guides say Dota posts nothing unless Steam starts it with `-gamestateintegration`. On the
+//! Windows build this was written on it posted with the file alone, but a system that needs the
+//! option would be silent in a way that reads exactly like a Dota that reports nothing during the
+//! draft, so whether the flag is there is asked too ([`launch_flag`]), and the dialog offers it.
 //!
 //! Only `provider`, `map` and `hero` are asked for. `player` would bring the Steam id and the
 //! account's name, and match mode needs neither.
@@ -116,35 +117,6 @@ pub fn launch_flag(options: Option<&str>, steam_found: bool) -> Option<bool> {
     } else {
         None
     }
-}
-
-/// Dota through Steam with -gamestateintegration for this one start: match mode's Play, for a
-/// player whose launch options lack the flag. Steam asks before it starts a game with arguments
-/// from a link. Whether it adds them to the launch options saved in Steam or puts them in their
-/// place is written down nowhere, so the saved ones go in the link too: either way Dota starts with
-/// them and the flag, and a `-language` among them still picks the folder the mods are in
-/// (gamelang.rs).
-pub fn run_url(options: Option<&str>) -> String {
-    let saved = options.unwrap_or("");
-    // "VAR=1 %command% -novid" (Proton): only what follows %command% goes to the game
-    let saved = saved.rsplit_once("%command%").map_or(saved, |(_, after)| after);
-    let mut args: Vec<&str> = saved.split_whitespace().collect();
-    args.push("-gamestateintegration");
-    format!("steam://run/570//{}", encode(&args.join(" ")))
-}
-
-/// Percent-encoding of all but the unreserved characters: a `+` read as a space, or a space that
-/// ended the link, would hand Dota other arguments than the player's.
-fn encode(s: &str) -> String {
-    let mut out = String::new();
-    for b in s.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
 }
 
 /// What one post says of the match, as Dota wrote it: nothing is read into it here, so the log
@@ -301,25 +273,6 @@ mod tests {
         assert_eq!(launch_flag(None, true), Some(false));
         assert_eq!(launch_flag(None, false), None);
         assert_eq!(launch_flag(Some("-gamestateintegrations"), true), Some(false), "a word, not a prefix");
-    }
-
-    #[test]
-    fn plays_link_keeps_the_players_own_launch_options() {
-        assert_eq!(run_url(None), "steam://run/570//-gamestateintegration");
-        assert_eq!(
-            run_url(Some("-novid  -language russian")),
-            "steam://run/570//-novid%20-language%20russian%20-gamestateintegration"
-        );
-        assert_eq!(
-            run_url(Some("+fps_max 120 -map \"x y\"")),
-            "steam://run/570//%2Bfps_max%20120%20-map%20%22x%20y%22%20-gamestateintegration",
-            "a + stays a +, and a quote cannot end the link"
-        );
-        assert_eq!(
-            run_url(Some("PROTON_LOG=1 %command% -novid")),
-            "steam://run/570//-novid%20-gamestateintegration",
-            "what comes before %command% is not the game's"
-        );
     }
 
     #[test]

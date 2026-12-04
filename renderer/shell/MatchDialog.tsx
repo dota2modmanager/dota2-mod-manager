@@ -64,7 +64,6 @@ export function MatchDialog({ state, onSteam }: { state: MatchState | null; onSt
             <span className="ms" aria-hidden="true">content_copy</span>
             <span className="ms" aria-hidden="true">open_in_new</span>
           </button>
-          <p className="md-note">{L`Кнопка «Играть» добавляет его сама, а Steam просит подтвердить.`}</p>
           <p className="md-warn">
             <span className="ms" aria-hidden="true">warning</span>
             <span>{L`Нет флага в параметрах запуска. Добавь его, только если состояние матча не распознаётся.`}</span>

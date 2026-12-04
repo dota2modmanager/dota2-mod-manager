@@ -430,13 +430,8 @@ fn restart_and_play_closes_builds_the_hero_and_starts_dota_and_is_no_crash() {
     assert_eq!(t, Some(Some("luna".to_string())), "the build is for her");
     let started = f.told.requests.lock().unwrap().iter().filter(|(m, _)| m == "shell.openExternal").count();
     assert_eq!(started, 1, "Dota was started through Play's own link");
-    assert!(f
-        .told
-        .requests
-        .lock()
-        .unwrap()
-        .iter()
-        .any(|(_, a)| a[0].as_str().is_some_and(|u| u.starts_with("steam://"))));
+    let plain = f.told.requests.lock().unwrap().iter().any(|(_, a)| a[0].as_str() == Some("steam://rungameid/570"));
+    assert!(plain, "the plain link, whatever Steam's launch options hold");
     let built = f.told.events.lock().unwrap().iter().find(|(c, _)| c == "match:built").cloned().unwrap();
     assert_eq!((built.1["heroId"].clone(), built.1["heroName"].clone()), (json!("luna"), json!("Luna")));
 

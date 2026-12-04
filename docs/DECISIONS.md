@@ -581,10 +581,13 @@ the file, so the file never names a port nobody listens on.
 It is part of match mode and not of the app in general: the file and the listener exist only while
 match mode is on, and go with it (switching off, the uninstaller, "Remove everything"). Steam's
 `localconfig.vdf` is read and never edited. Dota is documented to post only when it starts with
-`-gamestateintegration`, so Play adds it to its own start, and when Dota was started from Steam
-without it and stays silent the pill says why. On the Windows build this was written on, Dota
-reported without the option, so it is a fallback the dialog offers, and not a requirement it claims.
-Only a Windows machine was tried: whether Linux and macOS need it is not known.
+`-gamestateintegration`, and when it stays silent the pill says why and the dialog offers the option
+to copy. On the Windows build this was written on, Dota reported without it (its command line had no
+such option, and no other program's file was in the folder), so it is a fallback the dialog offers,
+and not a requirement it claims. Play opens the plain Steam link: a link that carries the option makes
+Steam ask for confirmation at every start, which is a cost for a flag that was not needed. Only a
+Windows machine was tried: whether Linux and macOS need it is not known, and a player there whose Dota
+stays silent adds the option in Steam.
 
 *Check:* `cargo test -p mm-core --lib -- gsi owner_match`.
 

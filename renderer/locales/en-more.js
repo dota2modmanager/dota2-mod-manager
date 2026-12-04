@@ -706,7 +706,6 @@ const EN = {
   "Dota открыта и держит свои файлы: образы вернутся, когда ты её закроешь.": "Dota is open and holds its files: the looks come back once you close it.",
   "Флаг параметра запуска": "Launch Option Flag",
   "Dota может сообщать о состоянии матча, только если в параметрах запуска есть следующий флаг. Если при запуске прямо из Steam приложение не распознаёт состояние матча, добавь его.": "Dota may report match state only when the following flag exists in launch options. If the app does not recognize match state when Dota starts directly from Steam, add it.",
-  "Кнопка «Играть» добавляет его сама, а Steam просит подтвердить.": "Play button adds it by itself, and Steam asks to confirm.",
   "Нет флага в параметрах запуска. Добавь его, только если состояние матча не распознаётся.": "No flag in launch options. Add it only if the match state is not recognized.",
   "На паузе": "Paused",
   "Закрываю Dota…": "Closing Dota…",

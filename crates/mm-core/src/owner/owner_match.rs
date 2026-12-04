@@ -220,19 +220,13 @@ fn set_applied(o: &Owner, hero: Option<&str>) {
     let _ = o.core().settings.set("matchHero", hero.map_or(Value::Null, |h| json!(h)));
 }
 
-/// Dota's launch options as Steam keeps them, and whether -gamestateintegration is among them.
-/// Read off the lock: localconfig.vdf can run to a megabyte.
-fn launch_options(o: &Owner) -> (Option<String>, Option<bool>) {
+/// Steam's launch options read again for whether -gamestateintegration is among them, and kept for
+/// the state. Read off the lock: localconfig.vdf can run to a megabyte.
+fn refresh_flag(o: &Owner) {
     let game = o.core().game();
     let g = game.as_deref();
     let options = crate::gamelang::launch_options(g);
     let flag = crate::gsi::launch_flag(options.as_deref(), crate::gamelang::steam_account_dir(g).is_some());
-    (options, flag)
-}
-
-/// Steam's launch options read again, and kept for the state.
-fn refresh_flag(o: &Owner) {
-    let flag = launch_options(o).1;
     o.core().match_watch.flag = flag;
 }
 
@@ -256,23 +250,6 @@ fn state(o: &Owner, check: bool) -> Value {
     let looks = c.match_watch.last.as_ref().and_then(Report::short_hero).map_or(0, |h| looks_of(c.library.list(), h));
     let applied = c.settings.get("matchHero").and_then(Value::as_str).filter(|h| !h.is_empty()).map(String::from);
     state_of(&c.match_watch, &Seen { on, seen, applied, looks, running }, now)
-}
-
-/// What Play opens. With match mode on and the flag missing from Steam's launch options, Dota is
-/// started with it for this once (gsi.rs run_url): a Dota started from Steam itself still lacks it,
-/// which the pill says. Otherwise the plain link, as always.
-pub fn launch_url(o: &Owner) -> String {
-    const PLAIN: &str = "steam://rungameid/570";
-    if !is_on(o) {
-        return PLAIN.into();
-    }
-    match launch_options(o) {
-        (_, Some(true)) => PLAIN.into(),
-        (options, _) => {
-            o.diag("match mode: Play adds -gamestateintegration for this start");
-            crate::gsi::run_url(options.as_deref())
-        }
-    }
 }
 
 /// The answer to Play and to a second Restart & play while one is under way: Dota is closed and

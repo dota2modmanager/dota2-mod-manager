@@ -206,8 +206,7 @@ pub(crate) fn launch(o: &Owner) -> Value {
     // a close seconds from now is a crash worth naming
     crate::owner_watch::launched(o);
     crate::owner_profile::count_launch(o);
-    // with match mode on and the flag missing from Steam's launch options, it goes in for this start
-    let _ = o.shell.request("shell.openExternal", vec![json!(crate::owner_match::launch_url(o))]);
+    let _ = o.shell.request("shell.openExternal", vec![json!("steam://rungameid/570")]);
     let game = o.core().game();
     json!({ "ok": true, "warning": crate::steam_appstate::launch_warning(game.as_deref()) })
 }
