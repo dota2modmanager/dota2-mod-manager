@@ -34,8 +34,11 @@ const PER_PARTICLE = { SPRITECARD_TEXTURE_PP_SCALE_SHADER_EXTRA_DATA1: 39, SPRIT
 // divided by its scale times the particle's scale field (SHADER_EXTRA_DATA1 is field 39: 1.604, 1.661,
 // 1.311 gave spans of 1.038, 1.004, 1.272 at a scale of 0.6), then moved by its offset, a random one per
 // particle (m_bRandomizeOffsets) and the effect's age times its rate. Other blend modes are left out.
+// Multiply at a blend of 1 is what a layer does when it says nothing: across the 42,764 effects of
+// particles/econ/items neither is ever written out. Vengeful Spirit's arcana wings lay a soft glow over
+// a caustic tile that way; drawn without it, the tile was a square of lightning about her wings.
 function multiplyLayer(usable, taken) {
-  const found = usable.find(({ input, index }) => !taken.has(index) && input.m_flTextureBlend !== undefined);
+  const found = usable.find(({ index }) => !taken.has(index));
   if (!found) return null;
   const { input } = found, c = input.m_TextureControls || {};
   if (input.m_nTextureBlendMode && input.m_nTextureBlendMode !== 'SPRITECARD_TEXTURE_BLEND_MULTIPLY') return null;
