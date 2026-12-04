@@ -41,6 +41,57 @@ pub fn dota_is_running() -> bool {
     }
 }
 
+/// What the Dota client is called in the process table: the same name `dota_is_running` looks for.
+#[cfg(windows)]
+pub const DOTA_PROCESS: &str = "dota2.exe";
+#[cfg(not(windows))]
+pub const DOTA_PROCESS: &str = "dota2";
+
+/// The program and arguments that ask the process called `name` to close, or with `force` end it.
+/// Windows: `taskkill` without /F asks the program's windows to close, as their close button does.
+/// Elsewhere: `pkill` sends SIGTERM, or with `force` SIGKILL, to the processes of exactly that name
+/// (`-x` and never `-f`, as in `process_named`).
+pub fn close_command(windows: bool, name: &str, force: bool) -> (&'static str, Vec<String>) {
+    let strings = |args: &[&str]| args.iter().map(|a| (*a).to_string()).collect::<Vec<_>>();
+    match (windows, force) {
+        (true, false) => ("taskkill", strings(&["/IM", name])),
+        (true, true) => ("taskkill", strings(&["/F", "/IM", name])),
+        (false, false) => ("pkill", strings(&["-TERM", "-x", name])),
+        (false, true) => ("pkill", strings(&["-KILL", "-x", name])),
+    }
+}
+
+/// Ask the process called `name` to close, or with `force` end it: Ok when the system found one and
+/// signalled it, which is not the same as it being gone (the caller watches for that).
+pub fn close_process(name: &str, force: bool) -> Result<(), String> {
+    let (program, args) = close_command(cfg!(windows), name, force);
+    let mut cmd = Command::new(program);
+    cmd.args(&args);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    // from an AppImage the host's own pkill, as the app's other launchers do (app/host_env.rs)
+    #[cfg(not(windows))]
+    crate::host_env::apply(&mut cmd);
+    let out = cmd.output().map_err(|e| format!("{program}: {e}"))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        let said = String::from_utf8_lossy(if out.stderr.is_empty() { &out.stdout } else { &out.stderr });
+        Err(format!("{program}: {}", said.trim()))
+    }
+}
+
+/// Ask Dota to close, as its window's close button does; with `force`, end it as Task Manager
+/// does. Only match mode's Restart & play closes the game (owner/owner_match.rs), and only when
+/// the player presses it.
+pub fn close_dota(force: bool) -> Result<(), String> {
+    close_process(DOTA_PROCESS, force)
+}
+
 /// Whether a process with exactly this name runs. `-x` and never `-f`: the latter would also
 /// match the Steam command line that mentions the game.
 #[cfg(not(windows))]
@@ -173,6 +224,13 @@ impl CrashWatch {
         self.launched_at = Some(now);
     }
 
+    /// The app is about to close Dota itself (match mode's Restart & play): this run is over by
+    /// choice, so a close within the minute is not a crash, and no suspect is named for it. The next
+    /// Play arms the watch again for the Dota it starts.
+    pub fn expected_close(&mut self) {
+        self.from_play = false;
+    }
+
     /// The game watch's answer changed. A normal session sets `last_good` to now (the caller
     /// keeps it, settings `lastGoodGameAt`); a quick exit after Play comes back as what to tell.
     pub fn running(&mut self, open: bool, now: f64, last_good: &mut Option<f64>, mods: &[Value]) -> Option<Value> {
@@ -212,6 +270,127 @@ pub fn tell(
         out.push(("game:quickExit", exit));
     }
     out
+}
+
+#[cfg(test)]
+mod close_tests {
+    use super::*;
+
+    fn quick_exit(close_expected: bool) -> bool {
+        let mut w = CrashWatch::default();
+        let mut last_good = None;
+        w.launched(0.0);
+        assert!(w.running(true, 1_000.0, &mut last_good, &[]).is_none());
+        if close_expected {
+            w.expected_close();
+        }
+        w.running(false, 20_000.0, &mut last_good, &[]).is_some()
+    }
+
+    #[test]
+    fn a_close_the_app_asked_for_is_not_a_crash_and_the_next_play_is_watched_again() {
+        assert!(quick_exit(false), "a close 19 s after Play is a quick exit");
+        assert!(!quick_exit(true), "the same close, asked for by Restart & play, is not");
+        let mut w = CrashWatch::default();
+        let mut last_good = None;
+        w.launched(0.0);
+        w.running(true, 1_000.0, &mut last_good, &[]);
+        w.expected_close();
+        assert!(w.running(false, 20_000.0, &mut last_good, &[]).is_none());
+        // Restart & play's own Play: the Dota it starts is a launch from Play like any other
+        w.launched(25_000.0);
+        assert!(w.running(true, 26_000.0, &mut last_good, &[]).is_none());
+        assert!(w.running(false, 40_000.0, &mut last_good, &[]).is_some());
+    }
+
+    #[test]
+    fn each_system_asks_politely_and_ends_only_when_told_to() {
+        let args = |windows, name, force| close_command(windows, name, force);
+        assert_eq!(args(true, "dota2.exe", false), ("taskkill", vec!["/IM".to_string(), "dota2.exe".to_string()]));
+        assert_eq!(
+            args(true, "dota2.exe", true),
+            ("taskkill", vec!["/F".to_string(), "/IM".to_string(), "dota2.exe".to_string()])
+        );
+        assert_eq!(
+            args(false, "dota2", false),
+            ("pkill", vec!["-TERM".to_string(), "-x".to_string(), "dota2".to_string()])
+        );
+        assert_eq!(
+            args(false, "dota2", true),
+            ("pkill", vec!["-KILL".to_string(), "-x".to_string(), "dota2".to_string()])
+        );
+        // never `-f`: it would also match the Steam command line that names the game
+        assert!(!args(false, "dota2", false).1.contains(&"-f".to_string()));
+        assert_eq!(DOTA_PROCESS, if cfg!(windows) { "dota2.exe" } else { "dota2" });
+    }
+
+    #[test]
+    fn closing_what_is_not_running_is_an_error_and_touches_nothing() {
+        assert!(close_process("mm-no-such-process", false).is_err());
+        assert!(close_process("mm-no-such-process", true).is_err());
+    }
+}
+
+/// The close against a real process of a name of its own: not a system program under its own name,
+/// since ending those would take out whatever else runs under it.
+#[cfg(all(test, windows))]
+mod close_windows {
+    use super::*;
+    use std::os::windows::process::CommandExt;
+
+    #[test]
+    fn a_program_is_ended_by_its_image_name() {
+        let ping = std::path::PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into()))
+            .join("System32")
+            .join("ping.exe");
+        let name = format!("mm-standin-{}.exe", uuid::Uuid::new_v4().simple());
+        let copy = std::env::temp_dir().join(&name);
+        std::fs::copy(&ping, &copy).unwrap();
+        let mut child =
+            Command::new(&copy).args(["-n", "60", "127.0.0.1"]).creation_flags(0x0800_0000).spawn().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        assert_eq!(windows_process_named(&name), Some(true), "the stand-in runs under its own name");
+        // a console program has no window to ask, so it is ended outright, the way Force close does
+        close_process(&name, true).unwrap();
+        let status = child.wait().unwrap();
+        assert!(!status.success(), "it was ended, not finished");
+        assert_eq!(windows_process_named(&name), Some(false));
+        let _ = std::fs::remove_file(copy);
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod close_linux {
+    use super::*;
+
+    /// A link to `sleep` named for this test: the process takes the name it was started under,
+    /// which `pkill -x` matches (15 characters, the longest name the system keeps). macOS kills a
+    /// system program started from a copy or a link, so only Linux runs this.
+    #[test]
+    fn a_program_is_asked_to_close_by_its_name_and_ended_by_force() {
+        let Some(sleep) = ["/bin/sleep", "/usr/bin/sleep"].into_iter().find(|p| std::path::Path::new(p).exists())
+        else {
+            return;
+        };
+        for force in [false, true] {
+            let name = format!("mm-so-{}", &uuid::Uuid::new_v4().simple().to_string()[..9]);
+            let link = std::env::temp_dir().join(&name);
+            std::os::unix::fs::symlink(sleep, &link).unwrap();
+            let Ok(mut child) = Command::new(&link).arg("60").spawn() else { continue };
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            if !process_named(&name) {
+                // a system whose `sleep` answers to its own name only (busybox): nothing to prove here
+                let _ = child.kill();
+                let _ = std::fs::remove_file(&link);
+                continue;
+            }
+            close_process(&name, force).unwrap();
+            let status = child.wait().unwrap();
+            assert!(!status.success(), "it was ended by a signal, not finished (force: {force})");
+            assert!(!process_named(&name));
+            let _ = std::fs::remove_file(&link);
+        }
+    }
 }
 
 #[cfg(all(test, windows))]

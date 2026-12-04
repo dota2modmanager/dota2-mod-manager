@@ -5,6 +5,7 @@ pub mod game_repair;
 pub mod game_upkeep;
 pub mod game_watch;
 pub mod gamelang;
+pub mod gsi;
 pub mod hero_grid;
 pub mod hero_names;
 pub mod minify;

@@ -86,8 +86,9 @@ fn respond(sock: &mut TcpStream, code: u16, body: &str) {
     }
 }
 
-/// One request: its method, its path and its body, or None for one too big or broken.
-fn read_request(sock: &mut TcpStream) -> Option<(String, String, Vec<u8>)> {
+/// One request: its method, its path and its body, or None for one too big or broken. Dota's
+/// match reports come through here too (game/gsi.rs), with a cap of their own.
+pub(crate) fn read_request(sock: &mut TcpStream, body_max: usize) -> Option<(String, String, Vec<u8>)> {
     sock.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
     let mut buf = Vec::new();
     let mut chunk = [0u8; 2048];
@@ -113,7 +114,7 @@ fn read_request(sock: &mut TcpStream) -> Option<(String, String, Vec<u8>)> {
         .find(|(k, _)| k.trim().eq_ignore_ascii_case("content-length"))
         .and_then(|(_, v)| v.trim().parse().ok())
         .unwrap_or(0);
-    if length > BODY_MAX {
+    if length > body_max {
         return None;
     }
     let mut body = buf[head_end + 4..].to_vec();
@@ -157,7 +158,7 @@ pub fn await_token(listener: TcpListener, state: &str, timeout: Duration) -> Res
             Err(e) => return Err(e.to_string()),
         };
         let _ = sock.set_nonblocking(false);
-        let Some((method, path, body)) = read_request(&mut sock) else { continue };
+        let Some((method, path, body)) = read_request(&mut sock, BODY_MAX) else { continue };
         match (method.as_str(), path.as_str()) {
             ("GET", "/callback") => respond(&mut sock, 200, CALLBACK_PAGE),
             ("POST", "/token") => {

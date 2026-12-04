@@ -162,6 +162,8 @@ pub fn start_owner(app: &AppHandle, s: Start) -> Arc<Owned> {
             mm_core::owner_watch::start_patch(&owner);
             mm_core::owner_start::refresh(&owner);
             mm_core::owner_presence::start(&owner);
+            // with match mode on: the listener for Dota's match reports, and its file put right
+            mm_core::owner_match::start(&owner);
             if s.updates {
                 let it = crate::update::TauriUpdater::new(app_for_updates, Arc::downgrade(&owner));
                 mm_core::owner_update::start(&owner, Box::new(it));

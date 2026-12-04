@@ -3,7 +3,7 @@
 //! Everything goes through the code the app uses day to day, so a mod comes out the way removing
 //! it from My mods would and the patch the way the safe-mode switch would.
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::installer::Installer;
 use crate::library::Library;
@@ -80,6 +80,17 @@ pub fn remove_everything(
             }
             Err(e) => errors.push(format!("notice: {e}")),
         }
+    }
+    // match mode's file sends Dota's match to a port nothing answers once the app is gone, and while
+    // the app stays and the mode stays on it would be written back, so the mode goes off with it
+    if what.mods || what.notice {
+        if let Some(game) = inst.game.as_deref() {
+            if let Err(e) = crate::gsi::remove_cfg(game) {
+                errors.push(format!("match mode: {e}"));
+            }
+        }
+        let _ = settings.set("matchMode", json!(false));
+        let _ = settings.set("matchHero", Value::Null);
     }
     (errors, removed)
 }

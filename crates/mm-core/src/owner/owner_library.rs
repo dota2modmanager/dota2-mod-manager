@@ -252,6 +252,8 @@ fn remove_everything(o: &Owner) -> Value {
         crate::remove_everything::What { revert: true, mods: true, notice: false },
     );
     drop(c);
+    // the file for Dota went with the rest and match mode is off in the settings: its listener goes too
+    crate::owner_match::removed_everything(o);
     o.diag(&format!("removeEverything: removed={removed} errors={}", errors.len()));
     json!({ "ok": true, "removed": removed, "errors": errors })
 }
