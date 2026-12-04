@@ -393,7 +393,10 @@ the player presses Force close after five seconds), builds only that hero's look
 through Play. When Dota closes any other way, the looks go back to none, and never because of a report
 alone. While it runs, installs, switches and Play are refused by the same gate that refuses them while
 Dota is open (`Owner::blocked`), and the crash watch does not count its own close as a crash. A Dota
-that closes late, after Force close was offered, finishes the restart the same way. After the start,
+that closes late, after Force close was offered, finishes the restart the same way. The check of a restart's
+step and the claim of it are one lock, and the switch and the button take one more lock between them,
+so two quick presses start one restart; and the move out of the Force close step is a single move that
+the late close and the sequence's own look at Dota cannot both make. After the start,
 the app waits 60 seconds for the Dota process to appear (the game watch sees it long before the
 window); if it never does, the hero's looks are let go and the build goes back to every hero paused.
 `matchHero` is what the build is for, not proof that the game has those looks, so Restart & play also

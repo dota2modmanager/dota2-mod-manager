@@ -19,6 +19,15 @@ impl std::fmt::Debug for Closer {
     }
 }
 
+/// What runs in a test at a point the code marks (`MatchWatch::gap`).
+#[derive(Clone)]
+pub(super) struct Hook(pub(super) Arc<dyn Fn() + Send + Sync>);
+impl std::fmt::Debug for Hook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Hook")
+    }
+}
+
 #[derive(Default)]
 struct Told {
     events: Mutex<Vec<(String, Value)>>,
@@ -713,6 +722,123 @@ fn the_dialog_is_told_when_force_close_is_offered() {
     assert_eq!(state(o, false)["closeAt"], json!(1_000_005.0));
     o.core().match_watch.step = Some("building");
     assert!(state(o, false)["closeAt"].is_null());
+}
+
+/// A fixture whose Dota is open and closes `after_ms` after it is asked to, recording each ask.
+fn slow_closing_fixture(after_ms: u64) -> (Fixture, Arc<AtomicBool>, Arc<Mutex<Vec<bool>>>) {
+    let running = Arc::new(AtomicBool::new(true));
+    let f = fixture(running.clone());
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let (r, a) = (running.clone(), asked.clone());
+    f.o.core().match_watch.closer = Some(Closer(Arc::new(move |force| {
+        a.lock().unwrap().push(force);
+        std::thread::sleep(Duration::from_millis(after_ms));
+        r.store(false, Ordering::SeqCst);
+        Ok(())
+    })));
+    (f, running, asked)
+}
+
+#[test]
+fn quick_presses_start_one_restart_and_not_several() {
+    let (f, _running, asked) = slow_closing_fixture(200);
+    let o = &f.o;
+    set_enabled(o, true);
+    post(port(o), &report(&token_of(o), "luna", "DOTA_GAMERULES_STATE_HERO_SELECTION"));
+    wait_for("the report", || state(o, false)["heard"] == json!(true));
+    let gate = Arc::new(std::sync::Barrier::new(8));
+    let handles: Vec<_> = (0..8)
+        .map(|_| {
+            let (o, gate) = (f.o.clone(), gate.clone());
+            std::thread::spawn(move || {
+                gate.wait();
+                restart(&o, false)
+            })
+        })
+        .collect();
+    for h in handles {
+        h.join().unwrap();
+    }
+    wait_for("the one restart", || step_of(o).is_null() && started_through_steam(&f) > 0);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(asked.lock().unwrap().len(), 1, "Dota was asked to close once");
+    assert_eq!(started_through_steam(&f), 1, "and started once");
+    assert_eq!(builds_asked(o), 1, "and built once");
+}
+
+#[test]
+fn the_switch_and_the_restart_never_run_in_each_others_middle() {
+    for _ in 0..4 {
+        let (f, _running, asked) = slow_closing_fixture(50);
+        let o = &f.o;
+        set_enabled(o, true);
+        post(port(o), &report(&token_of(o), "luna", "DOTA_GAMERULES_STATE_HERO_SELECTION"));
+        wait_for("the report", || state(o, false)["heard"] == json!(true));
+        let gate = Arc::new(std::sync::Barrier::new(2));
+        let (a, b) = (f.o.clone(), f.o.clone());
+        let (ga, gb) = (gate.clone(), gate.clone());
+        let press = std::thread::spawn(move || {
+            ga.wait();
+            restart(&a, false)
+        });
+        let off = std::thread::spawn(move || {
+            gb.wait();
+            set_enabled(&b, false)
+        });
+        press.join().unwrap();
+        off.join().unwrap();
+        wait_for("the restart to end", || step_of(o).is_null());
+        std::thread::sleep(Duration::from_millis(150));
+        // either the switch went first (nothing was restarted), or the restart did (and the switch was
+        // refused under it): never a restart that went on for a mode that is off
+        let on = crate::match_hold::on(&o.core().settings);
+        if !on {
+            assert!(
+                asked.lock().unwrap().is_empty() || applied(o).is_none(),
+                "a hero left applied with match mode off"
+            );
+        }
+        assert!(asked.lock().unwrap().len() <= 1);
+    }
+}
+
+#[test]
+fn only_one_caller_can_move_out_of_the_force_step() {
+    let (f, _running) = stuck_at_force_close(30_000);
+    let o = &f.o;
+    let gate = Arc::new(std::sync::Barrier::new(8));
+    let handles: Vec<_> = (0..8)
+        .map(|_| {
+            let (o, gate) = (f.o.clone(), gate.clone());
+            std::thread::spawn(move || {
+                gate.wait();
+                take_force(&o)
+            })
+        })
+        .collect();
+    let winners = handles.into_iter().map(|h| h.join().unwrap()).filter(|won| *won).count();
+    assert_eq!(winners, 1);
+    assert_eq!(step_of(o), json!("building"));
+}
+
+#[test]
+fn a_dota_that_goes_as_force_close_is_offered_is_not_left_waiting() {
+    // Dota never closes when asked; it is gone in the moment between the app giving up and offering Force
+    // close, which the game watch would take for the app's own close and let pass
+    let running = Arc::new(AtomicBool::new(true));
+    let f = fixture(running.clone());
+    let o = &f.o;
+    f.o.core().match_watch.closer = Some(Closer(Arc::new(|_| Ok(()))));
+    let r = running.clone();
+    f.o.core().match_watch.gap = Some(Hook(Arc::new(move || r.store(false, Ordering::SeqCst))));
+    set_enabled(o, true);
+    post(port(o), &report(&token_of(o), "luna", "DOTA_GAMERULES_STATE_HERO_SELECTION"));
+    wait_for("the report", || state(o, false)["heard"] == json!(true));
+    restart(o, false);
+    // no close is ever told to on_running here: the sequence's own look at Dota is what finishes it
+    wait_for("the restart to finish", || step_of(o).is_null() && started_through_steam(&f) > 0);
+    assert_eq!(applied(o).as_deref(), Some("luna"));
+    assert_eq!(started_through_steam(&f), 1);
 }
 
 #[test]

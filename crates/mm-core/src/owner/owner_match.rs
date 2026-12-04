@@ -18,7 +18,7 @@
 
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, Mutex, Weak};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -93,9 +93,15 @@ pub struct MatchWatch {
     revert_gen: u64,
     /// whether Steam starts Dota with -gamestateintegration, as last read (None: not known)
     flag: Option<bool>,
+    /// held by the two calls that decide what match mode does next (the switch and Restart & play) for
+    /// as long as they take, so one cannot begin in the middle of the other
+    serial: Arc<Mutex<()>>,
     /// what stands in for closing Dota in a test: no test ever closes a real game
     #[cfg(test)]
     closer: Option<tests::Closer>,
+    /// run in a test between the app giving up on Dota closing and the step that offers Force close
+    #[cfg(test)]
+    gap: Option<tests::Hook>,
     /// a test's own wait for Dota to show up, in place of `REVERT_MS`
     #[cfg(test)]
     revert_ms: Option<u64>,
@@ -519,6 +525,8 @@ fn took(o: &Owner, r: Report) {
 }
 
 fn set_enabled(o: &Owner, on: bool) -> Value {
+    let serial = o.core().match_watch.serial.clone();
+    let _serial = serial.lock().unwrap_or_else(|e| e.into_inner());
     let step = o.core().match_watch.step;
     // a restart under way is not interrupted. One that waits on a Dota that would not close is let
     // go of by switching match mode off, which is how the player gives it up.
@@ -591,11 +599,14 @@ pub fn removed_everything(o: &Owner) {
 /// that is built (the file is read at the start). On its own thread, the state held for no more
 /// than a step; the pill follows it in `step`. With `force`, Dota is ended rather than asked.
 fn restart(o: &Owner, force: bool) -> Value {
+    let serial = o.core().match_watch.serial.clone();
+    let _serial = serial.lock().unwrap_or_else(|e| e.into_inner());
     if !is_on(o) {
         return answer(Err(t("Матч-режим выключен", &[])));
     }
+    // the check of the step and the claim of it are one lock: two quick presses cannot both pass
     let hero = {
-        let c = o.core();
+        let mut c = o.core();
         if c.match_watch.step.is_some_and(|s| s != "force") {
             drop(c);
             return answer(Ok(state(o, false)));
@@ -603,31 +614,24 @@ fn restart(o: &Owner, force: bool) -> Value {
         let reported = c.match_watch.last.as_ref().and_then(Report::short_hero).map(String::from);
         let kept = c.settings.get("matchHero").and_then(Value::as_str).filter(|h| !h.is_empty()).map(String::from);
         // pressing Force close is the same restart again: the hero it was for stays
-        if c.match_watch.step.is_some() {
-            reported.or(kept)
-        } else {
-            reported
+        let hero = if c.match_watch.step.is_some() { reported.or(kept.clone()) } else { reported };
+        c.match_watch.step = Some("closing");
+        // this restart is the build the switch was waiting for
+        c.match_watch.owed = false;
+        disarm_revert(&mut c.match_watch);
+        let _ = c.settings.set("matchHero", hero.as_deref().map_or(Value::Null, |h| json!(h)));
+        let _ = c.settings.set("matchBuilding", json!(hero.is_some()));
+        // a restart with no hero, after one that narrowed the build, has to widen it again
+        if hero.is_none() && kept.is_some() {
+            let _ = c.settings.set("schemaPending", json!(true));
         }
+        hero
     };
-    // a restart with no hero, after one that narrowed the build, has to widen it again
-    let widens = hero.is_none() && applied(o).is_some();
-    set_applied(o, hero.as_deref());
-    set_building(o, hero.is_some());
-    if widens {
-        let _ = o.core().settings.set("schemaPending", json!(true));
-    }
     o.diag(&format!(
         "match mode: restart and play as {}{}",
         hero.as_deref().unwrap_or("no hero"),
         if force { ", Dota ended" } else { "" }
     ));
-    {
-        let mut c = o.core();
-        c.match_watch.step = Some("closing");
-        // this restart is the build the switch was waiting for
-        c.match_watch.owed = false;
-        disarm_revert(&mut c.match_watch);
-    }
     let me = o.me.clone();
     std::thread::spawn(move || {
         if let Some(o) = me.upgrade() {
@@ -677,12 +681,39 @@ fn sequence(o: &Owner, hero: Option<&str>, force: bool) {
         tell(o);
         if !closes_within(o, CLOSE_MS) {
             o.diag("match mode: Dota did not close");
+            #[cfg(test)]
+            {
+                let hook = o.core().match_watch.gap.clone();
+                if let Some(h) = hook {
+                    (h.0)();
+                }
+            }
             set_step(o, Some("force"));
+            // Dota may have gone in the moment between giving up and this step: the game watch took
+            // that close for the app's own, while the step was still "closing", and let it pass. If
+            // it is gone, the restart goes on as for any late close
+            if !(o.opts.dota_running)() && take_force(o) {
+                o.diag("match mode: Dota closed as Force close was offered, the restart goes on");
+                tell(o);
+                std::thread::sleep(Duration::from_millis(SETTLE_MS));
+                build_and_start(o, hero);
+            }
             return;
         }
         std::thread::sleep(Duration::from_millis(SETTLE_MS));
     }
     build_and_start(o, hero);
+}
+
+/// The move out of the "force" step into the restart's build. The game watch's late close and the
+/// sequence's own look at Dota can both see it; only one of them can make the move.
+fn take_force(o: &Owner) -> bool {
+    let mut c = o.core();
+    if c.match_watch.step != Some("force") {
+        return false;
+    }
+    c.match_watch.step = Some("building");
+    true
 }
 
 /// The build of what the restart is for, then Dota started. Both the restart that closed Dota in
@@ -812,9 +843,13 @@ fn finish_late(o: &Owner, told: bool) {
     if told {
         o.diag("match mode: Dota closed");
     }
+    // the sequence may have seen it first
+    if !take_force(o) {
+        return;
+    }
     o.diag("match mode: Dota closed late, the restart goes on");
     let hero = applied(o);
-    set_step(o, Some("building"));
+    tell(o);
     let me = o.me.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(SETTLE_MS));
