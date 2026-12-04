@@ -156,13 +156,13 @@ mod tests {
     #[test]
     fn a_base_made_from_the_game_is_never_asked_of_the_store() {
         let store = Store(RefCell::new(vec![]));
-        // Pugna Automaton is made from the game; Legion Commander's persona has a hand-made base
-        let picks = [pick("33977"), pick("36191")];
+        // Pugna Automaton is made from the game; Terrorblade's arcana has a hand-made base
+        let picks = [pick("33977"), pick("5957")];
         let here = bases_here(&picks, &store, &mut |_| {});
-        assert_eq!(store.0.borrow().as_slice(), ["legion_commander_automaton_persona"]);
+        assert_eq!(store.0.borrow().as_slice(), ["fractal_horns_of_inner_abysm"]);
         assert!(here.iter().all(|r| r.base.game != Some(true)));
         assert!(wants_game_base(&picks));
-        assert!(!wants_game_base(&[pick("36191")]));
+        assert!(!wants_game_base(&[pick("5957")]));
     }
 
     #[test]
