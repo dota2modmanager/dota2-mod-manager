@@ -169,6 +169,41 @@ export function launchFlagState(s: MatchState | null): 'missing' | 'found' | nul
   return s.flag ? 'found' : 'missing';
 }
 
+/** Minutes and seconds of a wait, 0:27. */
+export function clock(ms: number): string {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** The waits the dialog counts down, each in words, or null when it is not being waited for. `now` is
+ * the app's clock in ms (the state carries it, so the window's own clock is never compared with it). */
+export interface WaitLines {
+  /** Dota has been asked to close; Force close is offered when this runs out */
+  close: string | null;
+  /** Dota was started or restarted and has not shown up; the hero's looks are let go when this runs out */
+  revert: string | null;
+  /** Dota runs and has not reported; the warning is shown when this runs out */
+  silent: string | null;
+}
+
+export function waitLines(s: MatchState | null, now: number): WaitLines {
+  if (!s?.on) return { close: null, revert: null, silent: null };
+  const left = (at: number | null | undefined): string | null => (at === null || at === undefined ? null : clock(at - now));
+  return {
+    close: s.step === 'closing' ? left(s.closeAt) && L`Жду, пока Dota закроется, принудительное закрытие через ${left(s.closeAt)}` : null,
+    revert: left(s.revertAt) && L`Вернётся на паузу через ${left(s.revertAt)}`,
+    // once it is called silent the warning says so, and the count is over
+    silent: s.silent ? null : left(s.silentAt) && L`От Dota пока нет отчёта, предупреждение через ${left(s.silentAt)}`,
+  };
+}
+
+/** The dialog's "Refresh state": the hero's looks off again, every hero paused. It is there while a
+ * hero's looks are on, and waits while a restart is under way. */
+export function refreshButton(s: MatchState | null): 'hidden' | 'enabled' | 'disabled' {
+  if (!s?.on || !s.applied) return 'hidden';
+  return s.step ? 'disabled' : 'enabled';
+}
+
 /** The toast after a Restart & play build for a hero. A build that failed says nothing here: Dota starts all the same. */
 export function builtWords(b: { heroName: string; ms: number }): string {
   const seconds = (b.ms / 1000).toFixed(1);

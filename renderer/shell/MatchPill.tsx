@@ -138,7 +138,7 @@ function MatchPill() {
           <span className="mods-switch-track"><span className="mods-switch-thumb" /></span>
         </button>
       </div>
-      {open && <MatchDialog state={state} onSteam={toSteam} />}
+      {open && <MatchDialog state={state} busy={busy} onSteam={toSteam} onRefresh={() => { void run(() => window.api.match.revert()); }} />}
     </>
   );
 }

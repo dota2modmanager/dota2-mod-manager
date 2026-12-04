@@ -326,9 +326,18 @@ export interface MatchState {
   step: 'closing' | 'force' | 'building' | 'starting' | null;
   /** Dota is running */
   dotaRunning: boolean;
-  /** Dota has run a minute without a report: the launch option is missing, or Dota was started
+  /** Dota has run three minutes without a report: the launch option is missing, or Dota was started
    * before the file was there */
   silent: boolean;
+  /** the app's clock (ms since 1970) and the moments it is counting to, for the dialog's countdowns;
+   * null when nothing is being waited for */
+  now: number;
+  /** Force close is offered at this moment, while Dota is asked to close */
+  closeAt: number | null;
+  /** the hero's looks are let go at this moment if Dota has not started */
+  revertAt: number | null;
+  /** Dota is called silent at this moment, while it runs and has not reported */
+  silentAt: number | null;
 }
 
 /** A Restart & play build done: how long it took, and why it failed if it did. heroId is null when
@@ -342,6 +351,8 @@ export interface MatchApi {
   setEnabled: (on: boolean) => Promise<Reply<Partial<MatchState>>>;
   /** close Dota (end it with force), build the reported hero's looks, start Dota again */
   restart: (force?: boolean) => Promise<Reply<Partial<MatchState>>>;
+  /** "Refresh state": the hero's looks off again, every hero paused; refused while a restart runs */
+  revert: () => Promise<Reply<Partial<MatchState>>>;
   onChanged: (cb: (s: MatchState) => void) => void;
   onBuilt: (cb: (b: MatchBuilt) => void) => void;
 }

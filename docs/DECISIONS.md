@@ -597,7 +597,10 @@ The sequence closes Dota, builds the hero's looks, and starts Dota through Play.
 in five seconds the pill offers Force close. A restart is a window in which Dota is closed and a pak
 may be written, so installs, switches and Play are refused while it runs, by the gate that already
 refuses them while Dota is open. The looks come off again only when Dota closes by itself, never
-because of a report, and the restart's own close is neither a crash nor the match ending.
+because of a report, and the restart's own close is neither a crash nor the match ending. A Dota that
+closes late, while Force close is offered, carries the restart on; and a Dota that does not start
+within 30 seconds of it gives the hero's looks up, so a start that Steam dropped does not leave one
+hero's looks on and the rest off.
 
 Closing Dota is one function for Windows, Linux and macOS. It is tested on stand-in programs and never
 on the game. What Dota does when it is asked to close on Linux and macOS has only been seen on Windows,

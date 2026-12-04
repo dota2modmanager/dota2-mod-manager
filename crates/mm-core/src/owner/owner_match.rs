@@ -28,13 +28,14 @@ use crate::gsi::Report;
 use crate::i18n::t;
 use crate::owner::{arg, Owner, R};
 
-pub const CHANNELS: &[&str] = &["match:state", "match:setEnabled", "match:restart"];
+pub const CHANNELS: &[&str] = &["match:state", "match:setEnabled", "match:restart", "match:revert"];
 
 pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
     CHANNELS.contains(&channel).then(|| {
         Ok(match channel {
             "match:setEnabled" => set_enabled(o, crate::js::truthy(&arg(args, 0))),
             "match:restart" => restart(o, crate::js::truthy(&arg(args, 0))),
+            "match:revert" => revert(o),
             // with `true`, Steam's launch options are read again: the dialog opening, the window
             // coming back to the front
             _ => state(o, crate::js::truthy(&arg(args, 0))),
@@ -44,6 +45,10 @@ pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
 
 /// How long Dota gets to close when asked, before the pill offers to end it.
 const CLOSE_MS: u64 = if cfg!(test) { 300 } else { 5000 };
+/// How long Dota gets to show up after the app started it, or after the player finished Restart &
+/// play by hand, before the hero's looks are let go. The game watch sees the process as soon as it
+/// exists, long before the window, so this is a wait for the start and not for the menu.
+const REVERT_MS: u64 = 30_000;
 /// After Dota is gone, before it is started again: Steam can still count a game it just saw end
 /// as running for a moment, and drop the start.
 const SETTLE_MS: u64 = if cfg!(test) { 20 } else { 1500 };
@@ -80,11 +85,20 @@ pub struct MatchWatch {
     own_close: bool,
     /// when Dota was first seen running (ms), for calling it silent
     dota_since: Option<f64>,
+    /// when the pill offers Force close (ms), while the app waits for Dota to close
+    close_until: Option<f64>,
+    /// when the hero's looks are let go if Dota has not started (ms); the thread that does it only
+    /// acts while `revert_gen` still is the number it was started with
+    revert_at: Option<f64>,
+    revert_gen: u64,
     /// whether Steam starts Dota with -gamestateintegration, as last read (None: not known)
     flag: Option<bool>,
     /// what stands in for closing Dota in a test: no test ever closes a real game
     #[cfg(test)]
     closer: Option<tests::Closer>,
+    /// a test's own wait for Dota to show up, in place of `REVERT_MS`
+    #[cfg(test)]
+    revert_ms: Option<u64>,
 }
 
 /// A post taken in: true when it says something the last one did not. A post at all means Dota
@@ -149,6 +163,11 @@ fn state_of(w: &MatchWatch, s: &Seen, now: f64) -> Value {
         "appliedName": s.applied.as_deref().map(crate::hero_names::display_name),
         "looks": s.looks,
         "step": w.step,
+        // the app's clock and the moments it is counting to (ms), for the dialog's countdowns
+        "now": now,
+        "closeAt": if w.step == Some("closing") { w.close_until } else { None },
+        "revertAt": w.revert_at,
+        "silentAt": if s.on && s.running && last.is_none() { w.dota_since.map(|since| since + SILENT_MS) } else { None },
         "dotaRunning": s.running,
         "silent": s.running && last.is_none() && w.dota_since.is_some_and(|since| now - since >= SILENT_MS),
     })
@@ -237,6 +256,79 @@ fn tell(o: &Owner) -> Value {
 fn set_step(o: &Owner, step: Option<&'static str>) {
     o.core().match_watch.step = step;
     tell(o);
+}
+
+/// The wait for Dota to show up begun: if it has not by `REVERT_MS`, the hero's looks are let go,
+/// so a Dota that never started (Steam closed, the start not confirmed) does not leave one hero's
+/// looks on and every other hero's off.
+fn arm_revert(o: &Owner) {
+    if applied(o).is_none() || (o.opts.dota_running)() {
+        return;
+    }
+    #[cfg(test)]
+    let wait = o.core().match_watch.revert_ms.unwrap_or(REVERT_MS);
+    #[cfg(not(test))]
+    let wait = REVERT_MS;
+    let gen = {
+        let mut c = o.core();
+        c.match_watch.revert_gen += 1;
+        c.match_watch.revert_at = Some((o.opts.now)() + wait as f64);
+        c.match_watch.revert_gen
+    };
+    tell(o);
+    let me = o.me.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(wait));
+        if let Some(o) = me.upgrade() {
+            revert_due(&o, gen);
+        }
+    });
+}
+
+/// The wait over, or no longer wanted: a thread still sleeping finds its number outdated.
+fn disarm_revert(w: &mut MatchWatch) -> bool {
+    w.revert_gen += 1;
+    w.revert_at.take().is_some()
+}
+
+fn revert_due(o: &Owner, gen: u64) {
+    {
+        let mut c = o.core();
+        if c.match_watch.revert_gen != gen || c.match_watch.revert_at.is_none() {
+            return;
+        }
+        c.match_watch.revert_at = None;
+    }
+    // it did start, only the watch has not told yet: that close or open is its to handle
+    if (o.opts.dota_running)() {
+        tell(o);
+        return;
+    }
+    o.diag("match mode: Dota did not start in time");
+    release(o);
+    tell(o);
+}
+
+/// The hero's looks let go: nothing is on for any hero, the build as match mode first leaves it.
+fn release(o: &Owner) {
+    if let Some(hero) = applied(o) {
+        o.diag(&format!("match mode: {hero}'s looks come off"));
+        set_applied(o, None);
+    }
+    disarm_revert(&mut o.core().match_watch);
+    rebuild(o);
+}
+
+/// "Refresh state": the hero's looks off again by the player's own word, while no restart is under
+/// way. With Dota open the build waits for it to close, as for any change.
+fn revert(o: &Owner) -> Value {
+    if !is_on(o) {
+        return answer(Err(t("Матч-режим выключен", &[])));
+    }
+    if o.core().match_watch.step.is_none() {
+        release(o);
+    }
+    answer(Ok(tell(o)))
 }
 
 /// `{ ok: true, ...state }`, or `{ error }`.
@@ -488,6 +580,7 @@ fn take_down(o: &Owner) {
     let _ = c.settings.set("matchMode", json!(false));
     let _ = c.settings.set("matchHero", Value::Null);
     c.match_watch.error = None;
+    disarm_revert(&mut c.match_watch);
     closed(&mut c.match_watch);
 }
 
@@ -498,6 +591,7 @@ pub fn removed_everything(o: &Owner) {
     {
         let mut c = o.core();
         c.match_watch.error = None;
+        disarm_revert(&mut c.match_watch);
         closed(&mut c.match_watch);
         c.match_watch.owed = false;
     }
@@ -538,6 +632,7 @@ fn restart(o: &Owner, force: bool) -> Value {
         c.match_watch.step = Some("closing");
         // this restart is the build the switch was waiting for
         c.match_watch.owed = false;
+        disarm_revert(&mut c.match_watch);
     }
     let me = o.me.clone();
     std::thread::spawn(move || {
@@ -584,6 +679,8 @@ fn sequence(o: &Owner, hero: Option<&str>, force: bool) {
         if let Err(e) = close_dota(o, force) {
             o.diag(&format!("match mode: closing Dota: {e}"));
         }
+        o.core().match_watch.close_until = Some((o.opts.now)() + CLOSE_MS as f64);
+        tell(o);
         if !closes_within(o, CLOSE_MS) {
             o.diag("match mode: Dota did not close");
             set_step(o, Some("force"));
@@ -591,6 +688,12 @@ fn sequence(o: &Owner, hero: Option<&str>, force: bool) {
         }
         std::thread::sleep(Duration::from_millis(SETTLE_MS));
     }
+    build_and_start(o, hero);
+}
+
+/// The build of what the restart is for, then Dota started. Both the restart that closed Dota in
+/// time and the one finished after a late close end here.
+fn build_and_start(o: &Owner, hero: Option<&str>) {
     set_step(o, Some("building"));
     let started = (o.opts.now)();
     let out = o.refresh_schema_in_background().recv().unwrap_or(Value::Null);
@@ -615,6 +718,7 @@ fn sequence(o: &Owner, hero: Option<&str>, force: bool) {
     set_step(o, Some("starting"));
     crate::owner_app::launch(o);
     set_step(o, None);
+    arm_revert(o);
 }
 
 /// Dota opened or closed, as the game watch saw it (owner_watch.rs). Every close but Restart &
@@ -628,6 +732,8 @@ pub fn on_running(o: &Owner, open: bool) {
             c.match_watch.dota_since = Some((o.opts.now)());
             // a close the watch never saw was over before this start
             c.match_watch.own_close = false;
+            // it started: the wait for it is over
+            disarm_revert(&mut c.match_watch);
         }
         if is_on(o) {
             tell(o);
@@ -648,24 +754,25 @@ pub fn on_running(o: &Owner, open: bool) {
         let mut c = o.core();
         let w = &mut c.match_watch;
         let step = w.step;
-        // closed by the player while the pill offered to end it: the hero's looks are built, and
-        // Play starts the game
-        if step == Some("force") {
-            w.step = None;
-        }
         let own = std::mem::take(&mut w.own_close);
         let owed = std::mem::take(&mut w.owed);
         (step, own, owed, closed(w))
     };
-    // Restart & play's own close: the sequence builds and starts the game itself, whether it is
-    // under way or already done when the game watch tells of the close
-    if (own && step != Some("force")) || step.is_some_and(|s| s != "force") {
+    // a close while the pill offered Force close: Dota took its time, or the player closed it. Either
+    // way it is Restart & play that goes on
+    if step == Some("force") {
+        finish_late(o, told);
         return;
     }
-    let mut build = owed || step == Some("force");
-    // a close while the pill offered Force close is the player finishing Restart & play by hand: the
-    // hero stays, and the build is for them
-    if is_on(o) && step != Some("force") {
+    // Restart & play's own close: the sequence builds and starts the game itself, whether it is
+    // under way or already done when the game watch tells of the close
+    if own || step.is_some() {
+        return;
+    }
+    // a Dota that started and closed again within the wait is a close like any other
+    disarm_revert(&mut o.core().match_watch);
+    let mut build = owed;
+    if is_on(o) {
         if let Some(hero) = applied(o) {
             o.diag(&format!("match mode: Dota closed, {hero}'s looks come off"));
             set_applied(o, None);
@@ -681,6 +788,24 @@ pub fn on_running(o: &Owner, open: bool) {
     if told || build {
         tell(o);
     }
+}
+
+/// Dota closed while the pill offered Force close: it was slow to close, or the player closed it. The
+/// restart goes on from there, the hero's looks built and Dota started, as if it had closed in time.
+fn finish_late(o: &Owner, told: bool) {
+    if told {
+        o.diag("match mode: Dota closed");
+    }
+    o.diag("match mode: Dota closed late, the restart goes on");
+    let hero = applied(o);
+    set_step(o, Some("building"));
+    let me = o.me.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(SETTLE_MS));
+        if let Some(o) = me.upgrade() {
+            build_and_start(&o, hero.as_deref());
+        }
+    });
 }
 
 /// At the app's start, with match mode on: the listener opened and the file put right (a new game

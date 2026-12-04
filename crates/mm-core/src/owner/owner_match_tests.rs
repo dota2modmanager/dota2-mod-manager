@@ -523,20 +523,136 @@ fn switching_match_mode_off_while_force_close_is_offered_gives_the_restart_up() 
     assert_eq!(applied(o), None);
 }
 
-#[test]
-fn closing_it_by_hand_while_force_close_is_offered_builds_the_hero_and_keeps_them() {
+fn started_through_steam(f: &Fixture) -> usize {
+    f.told.requests.lock().unwrap().iter().filter(|(m, _)| m == "shell.openExternal").count()
+}
+
+/// A restart for luna that is stuck at Force close, with her look on.
+fn stuck_at_force_close(wait_ms: u64) -> (Fixture, Arc<AtomicBool>) {
     let (f, running, _asked) = restart_fixture(false);
     let o = &f.o;
+    o.core().match_watch.revert_ms = Some(wait_ms);
     set_enabled(o, true);
     post(port(o), &report(&token_of(o), "luna", "DOTA_GAMERULES_STATE_HERO_SELECTION"));
     wait_for("the report", || state(o, false)["heard"] == json!(true));
     restart(o, false);
     wait_for("the offer to end it", || step_of(o) == json!("force"));
+    (f, running)
+}
+
+#[test]
+fn dota_closing_late_while_force_close_is_offered_finishes_the_restart() {
+    let (f, running) = stuck_at_force_close(30_000);
+    let o = &f.o;
+    assert_eq!(started_through_steam(&f), 0);
+    // the frozen Dota is let go of, and acts on the close it was asked for
     running.store(false, Ordering::SeqCst);
     on_running(o, false);
-    assert!(step_of(o).is_null());
-    assert_eq!(applied(o).as_deref(), Some("luna"), "the player finished it by hand: the hero stays");
-    assert_eq!(builds_asked(o), 1, "and their looks are built, for Play to start");
+    wait_for("the restart to go on", || step_of(o).is_null() && builds_asked(o) > 0);
+    assert_eq!(applied(o).as_deref(), Some("luna"), "the hero stays");
+    assert_eq!(started_through_steam(&f), 1, "and Dota is started, as for a close in time");
+    assert_eq!(events(&f.told, "game:quickExit"), 0);
+}
+
+#[test]
+fn a_dota_that_never_starts_is_given_up_and_the_looks_go_back_to_paused() {
+    let (f, running, _asked) = restart_fixture(true);
+    let o = &f.o;
+    o.core().match_watch.revert_ms = Some(300);
+    set_enabled(o, true);
+    post(port(o), &report(&token_of(o), "luna", "DOTA_GAMERULES_STATE_HERO_SELECTION"));
+    wait_for("the report", || state(o, false)["heard"] == json!(true));
+    restart(o, false);
+    wait_for("the restart", || step_of(o).is_null() && builds_asked(o) > 0);
+    let waiting = state(o, false);
+    assert!(
+        waiting["revertAt"].as_f64().is_some_and(|at| at > waiting["now"].as_f64().unwrap()),
+        "the wait is counted"
+    );
+    assert_eq!(applied(o).as_deref(), Some("luna"));
+    // Dota never shows up
+    let before = builds_asked(o);
+    wait_for("the hero to be let go", || applied(o).is_none());
+    assert!(state(o, false)["revertAt"].is_null());
+    wait_for("the build for no hero", || builds_asked(o) > before);
+    assert_eq!(crate::match_hold::target(&o.core().settings), Some(None), "every hero is held again");
+    assert!(!running.load(Ordering::SeqCst));
+}
+
+#[test]
+fn a_dota_that_starts_in_time_keeps_the_hero_and_ends_the_wait() {
+    let (f, running, _asked) = restart_fixture(true);
+    let o = &f.o;
+    o.core().match_watch.revert_ms = Some(400);
+    set_enabled(o, true);
+    post(port(o), &report(&token_of(o), "luna", "DOTA_GAMERULES_STATE_HERO_SELECTION"));
+    wait_for("the report", || state(o, false)["heard"] == json!(true));
+    restart(o, false);
+    wait_for("the restart", || step_of(o).is_null() && state(o, false)["revertAt"].is_number());
+    // the process is there, window or not
+    running.store(true, Ordering::SeqCst);
+    on_running(o, true);
+    assert!(state(o, false)["revertAt"].is_null());
+    std::thread::sleep(Duration::from_millis(800));
+    assert_eq!(applied(o).as_deref(), Some("luna"), "the wait is over, nothing lets her go");
+}
+
+#[test]
+fn refresh_state_lets_the_hero_go_and_is_refused_while_a_restart_runs() {
+    let (f, running, _asked) = restart_fixture(true);
+    let o = &f.o;
+    set_enabled(o, true);
+    post(port(o), &report(&token_of(o), "luna", "DOTA_GAMERULES_STATE_HERO_SELECTION"));
+    wait_for("the report", || state(o, false)["heard"] == json!(true));
+    restart(o, false);
+    wait_for("the restart", || step_of(o).is_null() && builds_asked(o) > 0);
+    assert!(state(o, false)["revertAt"].is_number());
+    let before = builds_asked(o);
+    let out = revert(o);
+    assert_eq!((out["applied"].clone(), out["revertAt"].clone()), (Value::Null, Value::Null));
+    assert_eq!(applied(o), None);
+    wait_for("the build for no hero", || builds_asked(o) > before);
+    // with Dota open the build is owed, as for any change
+    set_applied(o, Some("luna"));
+    running.store(true, Ordering::SeqCst);
+    let owed = builds_asked(o);
+    revert(o);
+    assert_eq!((applied(o), state(o, false)["pending"].clone()), (None, json!(true)));
+    assert_eq!(builds_asked(o), owed, "nothing is built under a running game");
+}
+
+#[test]
+fn refresh_state_does_nothing_in_the_middle_of_a_restart_and_with_match_mode_off() {
+    let (f, _running) = stuck_at_force_close(30_000);
+    let o = &f.o;
+    let out = revert(o);
+    assert_eq!(out["step"], json!("force"));
+    assert_eq!(applied(o).as_deref(), Some("luna"), "the restart is not undone from under itself");
+    set_enabled(o, false);
+    assert!(revert(o)["error"].is_string());
+}
+
+#[test]
+fn the_dialog_is_told_when_each_wait_ends() {
+    let (f, _running) = stuck_at_force_close(30_000);
+    let o = &f.o;
+    // the wait for Dota to close, counted to the moment Force close is offered, and only while closing
+    {
+        let mut c = o.core();
+        c.match_watch.step = Some("closing");
+        c.match_watch.close_until = Some(1_000_005.0);
+    }
+    assert_eq!(state(o, false)["closeAt"], json!(1_000_005.0));
+    o.core().match_watch.step = Some("building");
+    assert!(state(o, false)["closeAt"].is_null());
+    // a Dota that is open and has said nothing since it started is called silent at this moment
+    {
+        let mut c = o.core();
+        c.match_watch.step = None;
+        c.match_watch.last = None;
+        c.match_watch.dota_since = Some(5_000.0);
+    }
+    assert_eq!(state(o, false)["silentAt"], json!(5_000.0 + SILENT_MS));
 }
 
 #[test]

@@ -386,7 +386,11 @@ on its own. It closes Dota (`taskkill` on Windows, `pkill` on Linux and macOS, e
 the player presses Force close after five seconds), builds only that hero's looks, and starts Dota
 through Play. When Dota closes any other way, the looks go back to none, and never because of a report
 alone. While it runs, installs, switches and Play are refused by the same gate that refuses them while
-Dota is open (`Owner::blocked`), and the crash watch does not count its own close as a crash.
+Dota is open (`Owner::blocked`), and the crash watch does not count its own close as a crash. A Dota
+that closes late, after Force close was offered, finishes the restart the same way. After the start,
+the app waits 30 seconds for the Dota process to appear (the game watch sees it long before the
+window); if it never does, the hero's looks are let go and the build goes back to every hero paused.
+The dialog's "Refresh state" does the same on the player's word, and counts the waits down.
 
 **The switch** is in the status bar (`renderer/shell/MatchPill.tsx`): the first time, a click opens a
 dialog (`renderer/shell/MatchDialog.tsx`) that only explains, and the next click turns it on, which
