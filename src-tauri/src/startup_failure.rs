@@ -41,11 +41,12 @@ pub fn text(reason: &str, file: &std::path::Path) -> String {
 /// runtime", or WebView2 refusing to start). The portable exe has no installer to put it in, so
 /// the box then offers Microsoft's download page.
 fn needs_webview(reason: &str) -> bool {
-    reason.to_lowercase().contains("webview")
+    let reason = reason.to_lowercase();
+    reason.contains("webview") || reason.contains("webkit")
 }
 
 /// Microsoft's Evergreen bootstrapper for the WebView2 runtime.
-const WEBVIEW2: &str = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
+pub(crate) const WEBVIEW2: &str = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
 
 /// The panic's message, whichever way it was raised.
 fn reason(info: &std::panic::PanicHookInfo) -> String {
@@ -73,6 +74,11 @@ pub fn install() {
         let file = report_path();
         let body = text(&reason(info), &file);
         let _ = std::fs::write(&file, &body);
+        // our own WebView first (src/own_webview.rs); this box with Microsoft's link when ours is
+        // already in use, was refused at this start, or could not be installed
+        if needs_webview(&reason(info)) && crate::own_webview::after_failure() {
+            return;
+        }
         show(&body, needs_webview(&reason(info)));
     }));
 }

@@ -30,6 +30,12 @@ base64.workspace = true
 mm-core.workspace = true
 # the system's data and Downloads folders for the command line, which runs before any Tauri app exists
 dirs = "7"
+# our own WebView engine when the system's is missing or broken (src/own_webview.rs): the crate's
+# store, checks and start counter; the engine itself always comes from its newest release
+webview-runtime = { git = "https://github.com/dota2modmanager/webview-runtime", tag = "v1.0.0" }
+# the newest release's files, over rustls with its own roots: a stripped Windows' certificate
+# store is often cut along with WebView2
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 # the command line (src/command_line.rs): the single-instance plugin's lock, and the console it was started from
 [target.'cfg(windows)'.dependencies]

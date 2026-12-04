@@ -13,6 +13,7 @@ mod harness;
 mod host_open;
 mod icons;
 mod native;
+mod own_webview;
 mod ported;
 mod shell;
 mod startup_failure;
@@ -137,6 +138,8 @@ fn mm_send(window: tauri::WebviewWindow, owner: tauri::State<'_, Owner>, channel
 /// The page has loaded: Electron's 'did-finish-load' (the game watch, a cold link).
 #[tauri::command]
 fn mm_loaded(owner: tauri::State<'_, Owner>, window: tauri::WebviewWindow, harness: tauri::State<'_, Harnessed>) {
+    // the start reached its page: the WebView engine works (src/own_webview.rs)
+    own_webview::ready();
     owner.0.loaded();
     if let Some(h) = &harness.0 {
         harness::loaded(h, &window);
@@ -246,9 +249,13 @@ static OPENED_EARLY: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::
 
 fn main() {
     startup_failure::install();
-    // before anything else: the second start is the one that runs
+    // before anything else: the second start is the one that runs. Our own WebView engine first
+    // (src/own_webview.rs), when the system's is missing or broken: the app then starts again on
+    // its bundle, which must not take the host's libraries in
     #[cfg(target_os = "linux")]
-    host_libs_once();
+    if !own_webview::at_start() {
+        host_libs_once();
+    }
     // The window's class (X11 WM_CLASS, Wayland app id) comes from GLib's program name, which is
     // otherwise the binary's: dota-2-mod-manager in the AppImage and the packages. The menu
     // entries say StartupWMClass=dota2-mod-manager (linux/main.desktop, deep_links.rs), so the
@@ -263,6 +270,9 @@ fn main() {
             std::env::remove_var(name);
         }
     }
+    // after the cleanup: the one WEBVIEW2_* variable the app sets itself is its own engine's folder
+    #[cfg(windows)]
+    own_webview::at_start();
     let argv: Vec<String> = std::env::args().collect();
     // The bare exe is the portable build: its data lives beside it and it fetches a new version
     // beside itself rather than installing one (src/portable_update.rs). A checkout's build is not.
@@ -278,6 +288,10 @@ fn main() {
     if let Some(code) = command_line::run(&argv, portable.as_deref(), &context) {
         std::process::exit(code);
     }
+    // no engine that works and none of ours yet: the box offers ours before the window fails;
+    // then this start counts as one that may fail until its page is up
+    own_webview::offer_at_start();
+    own_webview::begin();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
@@ -298,6 +312,8 @@ fn main() {
             if let Some(owner) = app.try_state::<Owner>() {
                 owner.0.second(argv);
             }
+            // the second start counted itself as one that may fail, and only handed its line here
+            own_webview::ready();
         }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
