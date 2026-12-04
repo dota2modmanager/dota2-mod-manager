@@ -11,7 +11,7 @@ g.L = (strings: TemplateStringsArray | string, ...values: unknown[]) => (typeof 
   ? strings
   : strings.reduce((out, part, i) => out + part + (i < values.length ? String(values[i]) : ''), ''));
 
-const { pillModel, phaseWords, builtWords } = await import('../renderer/shell/match-pill.ts');
+const { pillModel, phaseWords, builtWords, switchClick, needsLaunchFlag } = await import('../renderer/shell/match-pill.ts');
 const { slotHeroes, heldSlot, matchKey } = await import('../renderer/shell/match-state.ts');
 
 const state = (over: Partial<MatchState> = {}): MatchState => ({
@@ -44,6 +44,29 @@ test('off after it has been turned on once, the switch just turns it on, and say
   // on, the dialog is never what the switch opens
   assert.equal(pillModel(state({ on: true, seen: true })).explain, false);
   assert.equal(pillModel(state({ on: true })).explain, false);
+});
+
+test('the first time, the second click turns match mode on and the dialog stays open for what it now has to say', () => {
+  const first = pillModel(state());
+  // the first click only explains
+  assert.deepEqual(switchClick(first, false), { turn: null, open: true });
+  // the second turns it on and does not close the dialog
+  assert.deepEqual(switchClick(first, true), { turn: true, open: true });
+  // and what the dialog says then: the launch option, once Steam is known to lack it
+  assert.equal(needsLaunchFlag(state({ flag: false })), false, 'off, nothing to say yet');
+  assert.equal(needsLaunchFlag(state({ on: true, flag: false })), true, 'on, and the flag is missing from Steam');
+  assert.equal(needsLaunchFlag(state({ on: true, flag: true })), false, 'on, and it is there');
+  assert.equal(needsLaunchFlag(state({ on: true, flag: null })), false, 'Steam could not be read: no claim');
+  assert.equal(needsLaunchFlag(null), false);
+});
+
+test('after the first time one click turns match mode on or off and the dialog is left as it was', () => {
+  const off = pillModel(state({ seen: true }));
+  const on = pillModel(state({ on: true, seen: true }));
+  assert.deepEqual(switchClick(off, false), { turn: true, open: false }, 'no dialog for a player who has seen it');
+  assert.deepEqual(switchClick(off, true), { turn: true, open: true }, 'one the player opened stays');
+  assert.deepEqual(switchClick(on, false), { turn: false, open: false });
+  assert.deepEqual(switchClick(on, true), { turn: false, open: true });
 });
 
 test('on, the words say the looks are paused, with a pause beside them and an arrow to the dialog', () => {

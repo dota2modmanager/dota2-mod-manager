@@ -3,16 +3,17 @@
  * folder | Mods: on" in a pill of the same shape; what it says is decided in match-pill.ts.
  *
  * Off, and never turned on, the first click on the switch opens the dialog (shell/MatchDialog.tsx) and
- * the next one turns match mode on; after that a click turns it on and a click turns it off. The words,
- * while it is on, open the same dialog. Restart & play asks first, since the game closes and the player
- * has to reconnect: it never runs on its own. */
+ * the next one turns match mode on and leaves the dialog open, so the launch option it then has to
+ * say is in front of the player (match-pill.ts switchClick); after that a click turns it on and a
+ * click turns it off. The words, while it is on, open the same dialog. Restart & play asks first, since
+ * the game closes and the player has to reconnect: it never runs on its own. */
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { MatchState } from '../api/app.ts';
 import { confirmDialog } from '../ui/dialog.ts';
 import { toast } from '../ui/toast.ts';
 import { LAUNCH_FLAG, MatchDialog } from './MatchDialog.tsx';
-import { builtWords, pillModel } from './match-pill.ts';
+import { builtWords, pillModel, switchClick } from './match-pill.ts';
 import { matchNow, onMatch, watchMatch } from './match-state.ts';
 
 /** Portraits already asked for, by hero id: null when the game has none. */
@@ -113,10 +114,10 @@ function MatchPill() {
         <button type="button" className={`mods-switch match-switch${m.on ? ' on' : ''}`} role="switch"
           aria-checked={m.on} aria-haspopup={m.on || !m.explain ? undefined : 'dialog'} disabled={busy || m.busy} title={m.title}
           onClick={() => {
-            if (m.on || !m.explain) void run(() => window.api.match.setEnabled(!m.on));
-            // the first time: one click explains, the next turns it on
-            else if (open) { setOpen(false); void run(() => window.api.match.setEnabled(true)); }
-            else setOpen(true);
+            // the first time: one click explains, the next turns it on and leaves the dialog open
+            const { turn, open: show } = switchClick(m, open);
+            setOpen(show);
+            if (turn !== null) void run(() => window.api.match.setEnabled(turn));
           }}>
           <span className="mods-switch-txt">{L`Матч-режим`}</span>
           <span className="mods-switch-track"><span className="mods-switch-thumb" /></span>

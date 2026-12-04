@@ -135,6 +135,24 @@ export function pillModel(s: MatchState | null): PillModel {
   return { ...live, title: L`Dota сообщила: ${named}, ${phase}.`, action: s.dotaRunning ? restart(what) : null };
 }
 
+/** What a click on the status bar's switch does, and whether the dialog is open afterwards.
+ *
+ * Off, and never turned on, the first click opens the dialog that explains the mode and the second
+ * turns it on. The dialog stays open then: with match mode on it has more to say, the launch option
+ * Dota needs, and a player who saw it close would never see that. Every other click just turns the mode
+ * on or off and leaves the dialog as it was.
+ *
+ * `turn` is what to switch match mode to, or null for a click that only opens the dialog. */
+export function switchClick(m: Pick<PillModel, 'on' | 'explain'>, open: boolean): { turn: boolean | null; open: boolean } {
+  if (m.on || !m.explain) return { turn: !m.on, open };
+  return open ? { turn: true, open: true } : { turn: null, open: true };
+}
+
+/** Whether the dialog tells the player to add the launch option Dota needs to report the match: match
+ * mode is on and Steam's launch options are known to lack it. Not before it is on, and not when Steam
+ * could not be read, since nothing is known then. */
+export const needsLaunchFlag = (s: MatchState | null): boolean => !!s?.on && s.flag === false;
+
 /** The toast after a Restart & play build for a hero. A build that failed says nothing here: Dota starts all the same. */
 export function builtWords(b: { heroName: string; ms: number }): string {
   const seconds = (b.ms / 1000).toFixed(1);

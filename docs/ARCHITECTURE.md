@@ -390,7 +390,9 @@ Dota is open (`Owner::blocked`), and the crash watch does not count its own clos
 
 **The switch** is in the status bar (`renderer/shell/MatchPill.tsx`): the first time, a click opens a
 dialog (`renderer/shell/MatchDialog.tsx`) that only explains, and the next click turns it on, which
-marks it seen (`matchNoticeSeen`); after that one click turns it on and one turns it off, and the
+marks it seen (`matchNoticeSeen`). The dialog stays open then, because with match mode on it has more
+to say, the launch option Dota needs, and a player who saw it close would never read that. After that
+one click turns it on and one turns it off, and the
 status words, while it is on, open the dialog again. Beside the words the pill shows the hero Dota
 named and what is on, and the Restart & play button when a restart would change something. The paused
 marks in the Hero builder and in a hero's window read `renderer/shell/match-state.ts`.

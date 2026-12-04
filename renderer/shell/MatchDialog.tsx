@@ -3,6 +3,7 @@
  * launch options lack the flag Dota needs to report the match, a section says so and offers the flag
  * to copy. It is a sibling of the pill's group, not inside it: the group clips what overflows it. */
 import type { MatchState } from '../api/app.ts';
+import { needsLaunchFlag } from './match-pill.ts';
 
 /** The launch option Dota needs to report the match. */
 export const LAUNCH_FLAG = '-gamestateintegration';
@@ -24,7 +25,7 @@ export function MatchDialog({ state, onSteam }: { state: MatchState | null; onSt
           <span>{L`Перезапускай сразу после выбора героя.`}</span>
         </p>
       </div>
-      {state?.on && state.flag === false && (
+      {needsLaunchFlag(state) && (
         <div className="md-flag">
           <span className="md-label">{L`Флаг параметра запуска`}</span>
           <p className="md-note">{L`Dota сообщает о состоянии матча, только если в параметрах запуска есть следующий флаг. При запуске прямо из Steam без параметров запуска приложение может не распознать состояние матча`}</p>
