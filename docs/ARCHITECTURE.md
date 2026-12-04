@@ -346,8 +346,10 @@ behind the adult question stays behind it.
 ## Match mode
 
 The item builder's looks are written over each hero's stock item paths, so every player on a hero
-the player dressed shows the player's look instead of the cosmetics they chose. With match mode on,
-the build leaves those looks out.
+the player dressed shows the player's look instead of the cosmetics they chose. Match mode narrows
+the build to the hero the player is in a match with: it leaves the other heroes' looks out. Outside a
+match every look stays on, as with match mode off, so they show in the menu, the showcase and demo
+games; the narrowing starts when the player restarts for their hero, and ends when Dota closes.
 
 **The library is not touched.** Nothing is switched off in it. When the item table is built,
 `crates/mm-core/src/schema/match_hold.rs` leaves the paused picks out of what goes into the pak, and
@@ -355,8 +357,10 @@ only there. The ticks, My looks and the presets still show everything as equippe
 mode off builds the pak with all of it again. A look that dresses no hero (a courier, wards, the HUD)
 is never paused. What was built for a paused pick is kept, so switching back is quick.
 
-**Which hero is played.** With match mode on and no hero known, no hero's looks go into the game.
-With a hero known (settings `matchHero`), that hero's looks go in and every other hero's stay out.
+**Which hero is played.** With match mode on and no hero applied, every look goes into the game.
+With a hero applied (settings `matchHero`, set by Restart & play), that hero's looks go in and every
+other hero's stay out. Switching match mode on builds nothing, and switching it off builds only if a
+hero was narrowing the build.
 
 **Never under a running game.** `crates/mm-core/src/owner/owner_match.rs` keeps the switch while Dota
 runs and builds when it closes, or at the next Play or start of the app (`schemaPending`). What else

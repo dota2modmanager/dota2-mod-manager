@@ -1,12 +1,12 @@
-//! Match mode: the item builder's looks left out of the game while it is on, so every other player
-//! keeps the cosmetics they chose (schema/match_hold.rs). The switch and what Dota reports are in
-//! the status bar (renderer/shell/MatchPill.tsx).
+//! Match mode: the item builder's looks narrowed to the player's own hero in a match, so every other
+//! player keeps the cosmetics they chose (schema/match_hold.rs). The switch and what Dota reports are
+//! in the status bar (renderer/shell/MatchPill.tsx).
 //!
-//! Switched on, no hero's looks go into the game. Dota reports the player's match to a listener
-//! here (game/gsi.rs), so the status bar can name the hero picked in the draft. Dota reads its paks
-//! only when it starts, so that hero's own looks need a restart: Restart & play closes Dota, builds
-//! that hero's looks and starts Dota again, and the player reconnects. It runs only when the
-//! player presses it. When Dota closes any other way, the looks go back to none.
+//! Switched on, nothing changes: every look stays on, as with match mode off. Dota reports the
+//! player's match to a listener here (game/gsi.rs), so the status bar can name the hero picked in the
+//! draft. Dota reads its paks only when it starts, so the narrowing needs a restart: Restart & play
+//! closes Dota, builds only that hero's looks and starts Dota again, and the player reconnects. It
+//! runs only when the player presses it. When Dota closes any other way, every look comes back.
 //!
 //! Dota holds its paks open while it runs, and a pak written under it is worse than a wrong look,
 //! so a rebuild never happens then. With Dota closed a change builds at once; with it open the change
@@ -139,6 +139,8 @@ struct Seen {
     applied: Option<String>,
     /// the reported hero's looks that are on
     looks: usize,
+    /// the looks of every other hero that are on: what a restart for the reported hero would pause
+    others: usize,
     /// Dota is running
     running: bool,
 }
@@ -162,6 +164,7 @@ fn state_of(w: &MatchWatch, s: &Seen, now: f64) -> Value {
         "applied": s.applied,
         "appliedName": s.applied.as_deref().map(crate::hero_names::display_name),
         "looks": s.looks,
+        "others": s.others,
         "step": w.step,
         // the app's clock and the moments it is counting to (ms), for the dialog's countdowns
         "now": now,
@@ -220,9 +223,11 @@ fn state(o: &Owner, check: bool) -> Value {
     }
     let seen = c.settings.get("matchNoticeSeen").is_some_and(crate::js::truthy);
     let on = crate::match_hold::on(&c.settings);
-    let looks = c.match_watch.last.as_ref().and_then(Report::short_hero).map_or(0, |h| looks_of(c.library.list(), h));
+    let reported = c.match_watch.last.as_ref().and_then(Report::short_hero);
+    let looks = reported.map_or(0, |h| looks_of(c.library.list(), h));
+    let others = reported.map_or(0, |h| crate::match_hold::held_count(c.library.list(), h));
     let applied = c.settings.get("matchHero").and_then(Value::as_str).filter(|h| !h.is_empty()).map(String::from);
-    state_of(&c.match_watch, &Seen { on, seen, applied, looks, running }, now)
+    state_of(&c.match_watch, &Seen { on, seen, applied, looks, others, running }, now)
 }
 
 /// The answer to Play and to a second Restart & play while one is under way: Dota is closed and
@@ -525,6 +530,9 @@ fn set_enabled(o: &Owner, on: bool) -> Value {
         c.match_watch.step = None;
         c.match_watch.own_close = false;
     }
+    // switched on, nothing is held back, so there is nothing to build; switched off, the build goes back
+    // to every look only if a hero was narrowing it
+    let narrowed = applied(o).is_some();
     if on {
         {
             let mut c = o.core();
@@ -538,7 +546,9 @@ fn set_enabled(o: &Owner, on: bool) -> Value {
         take_down(o);
     }
     o.diag(&format!("match mode: {}", if on { "on" } else { "off" }));
-    rebuild(o);
+    if !on && narrowed {
+        rebuild(o);
+    }
     answer(Ok(tell(o)))
 }
 
@@ -599,8 +609,13 @@ fn restart(o: &Owner, force: bool) -> Value {
             reported
         }
     };
+    // a restart with no hero, after one that narrowed the build, has to widen it again
+    let widens = hero.is_none() && applied(o).is_some();
     set_applied(o, hero.as_deref());
     set_building(o, hero.is_some());
+    if widens {
+        let _ = o.core().settings.set("schemaPending", json!(true));
+    }
     o.diag(&format!(
         "match mode: restart and play as {}{}",
         hero.as_deref().unwrap_or("no hero"),
@@ -673,6 +688,22 @@ fn sequence(o: &Owner, hero: Option<&str>, force: bool) {
 /// The build of what the restart is for, then Dota started. Both the restart that closed Dota in
 /// time and the one finished after a late close end here.
 fn build_and_start(o: &Owner, hero: Option<&str>) {
+    // with no hero, and no build owed, the pak the game has is already what the restart would make:
+    // the restart is only Dota closed and started again
+    let owed = o.core().settings.get("schemaPending").is_some_and(crate::js::truthy);
+    if hero.is_some() || owed {
+        build_for_restart(o, hero);
+    } else {
+        set_building(o, false);
+        o.diag("match mode: nothing to build");
+    }
+    set_step(o, Some("starting"));
+    crate::owner_app::launch(o);
+    set_step(o, None);
+    arm_revert(o);
+}
+
+fn build_for_restart(o: &Owner, hero: Option<&str>) {
     set_step(o, Some("building"));
     let started = (o.opts.now)();
     let out = o.refresh_schema_in_background().recv().unwrap_or(Value::Null);
@@ -704,10 +735,6 @@ fn build_and_start(o: &Owner, hero: Option<&str>) {
             "error": error,
         })],
     );
-    set_step(o, Some("starting"));
-    crate::owner_app::launch(o);
-    set_step(o, None);
-    arm_revert(o);
 }
 
 /// Dota opened or closed, as the game watch saw it (owner_watch.rs). Every close but Restart &

@@ -322,6 +322,8 @@ export interface MatchState {
   appliedName: string | null;
   /** the reported hero's Hero builder picks that are on */
   looks: number;
+  /** the picks of every other hero that are on: what a restart for the reported hero would pause */
+  others: number;
   /** where Restart & play is; force: Dota did not close when asked */
   step: 'closing' | 'force' | 'building' | 'starting' | null;
   /** Dota is running */

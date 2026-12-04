@@ -16,13 +16,13 @@ const { slotHeroes, heldSlot, matchKey } = await import('../renderer/shell/match
 
 const state = (over: Partial<MatchState> = {}): MatchState => ({
   on: false, pending: false, seen: false, listening: false, error: null, flag: null, restart: false, heard: false,
-  phase: null, heroId: null, heroName: null, applied: null, appliedName: null, looks: 0, step: null,
+  phase: null, heroId: null, heroName: null, applied: null, appliedName: null, looks: 0, others: 0, step: null,
   dotaRunning: false, silent: false, ...over,
 });
 /** match mode on and Dota running, as it is in a draft */
 const draft = (over: Partial<MatchState> = {}): MatchState => state({
   on: true, seen: true, listening: true, dotaRunning: true, heard: true,
-  phase: 'DOTA_GAMERULES_STATE_HERO_SELECTION', heroId: 'luna', heroName: 'Luna', looks: 2, ...over,
+  phase: 'DOTA_GAMERULES_STATE_HERO_SELECTION', heroId: 'luna', heroName: 'Luna', looks: 2, others: 1, ...over,
 });
 
 test('off and never turned on, the pill is the switch alone, and its click opens the dialog', () => {
@@ -61,8 +61,8 @@ test('switched off under a running Dota, the pill says the looks come back after
   assert.equal(pillModel(state({ seen: true })).text, '');
   assert.equal(pillModel(state({ seen: true })).switchTitle, undefined);
   assert.equal(pillModel(null).text, '');
-  // turned on again under the same Dota: the pause that comes after it closes, as ever
-  assert.equal(pillModel(state({ on: true, seen: true, pending: true, dotaRunning: true })).text, 'Пауза после закрытия Dota');
+  // turned on again under the same Dota, with a hero's narrowing still in the game: it comes off when Dota closes
+  assert.equal(pillModel(state({ on: true, seen: true, pending: true, dotaRunning: true })).text, 'Снятие паузы после закрытия Dota');
 });
 
 test('the first time, the second click turns match mode on and the dialog stays open for what it now has to say', () => {
@@ -102,23 +102,24 @@ test('after the first time one click turns match mode on or off and the dialog i
   assert.deepEqual(switchClick(on, true), { turn: false, open: true });
 });
 
-test('on, the words say the looks are paused, with a pause beside them and an arrow to the dialog', () => {
+test('on, outside a match, the words wait for the hero: every look is on, so no pause icon, and an arrow to the dialog', () => {
   const m = pillModel(state({ on: true, listening: true }));
   assert.equal(m.on, true);
-  assert.equal(m.text, 'Образы героев на паузе');
-  assert.equal(m.paused, true);
+  assert.equal(m.text, 'Жду твоего героя');
+  assert.match(m.title, /остаются включёнными/);
+  assert.equal(m.paused, false);
   assert.equal(m.chevron, true);
   assert.equal(m.pending, false);
   assert.equal(m.action, null, 'nothing to press while Dota is closed');
   assert.equal(m.warn, null);
 });
 
-test('on with Dota running, the words say the pause comes after it closes, and no pause icon yet', () => {
+test('on with a hero still narrowing the game under a running Dota, the words say the looks come back after it closes', () => {
   const m = pillModel(state({ on: true, pending: true }));
-  assert.equal(m.text, 'Пауза после закрытия Dota');
+  assert.equal(m.text, 'Снятие паузы после закрытия Dota');
   assert.equal(m.pending, true);
   assert.equal(m.paused, false);
-  assert.match(m.title, /когда ты её закроешь/);
+  assert.match(m.title, /образы вернутся, когда ты её закроешь/);
 });
 
 test('a file written under a running Dota offers the restart that makes Dota read it', () => {
@@ -126,7 +127,7 @@ test('a file written under a running Dota offers the restart that makes Dota rea
   assert.equal(m.action?.kind, 'restart');
   assert.equal(m.action?.label, 'Перезапустить и играть');
   assert.match(m.title, /прочитает его только при следующем запуске/);
-  assert.equal(m.text, 'Пауза после закрытия Dota', 'and the pause still comes after Dota closes');
+  assert.equal(m.text, 'Снятие паузы после закрытия Dota', 'and the looks still come back after Dota closes');
   // the file is there but Dota is closed: nothing to restart
   assert.equal(pillModel(state({ on: true, restart: true })).action, null);
 });
@@ -139,10 +140,10 @@ test('a minute of silence from a running Dota is a warning icon that names the l
   assert.equal(pillModel(draft({ silent: true })).warn, null);
 });
 
-test('detection that could not be set up is said by the warning, and the pause words stay', () => {
+test('detection that could not be set up is said by the warning, and the waiting words stay', () => {
   const m = pillModel(state({ on: true, error: 'Порты заняты' }));
   assert.equal(m.warn, 'Порты заняты');
-  assert.equal(m.text, 'Образы героев на паузе');
+  assert.equal(m.text, 'Жду твоего героя');
 });
 
 test('a hero named in the draft is shown with their phase, and offers Restart & play', () => {
@@ -152,7 +153,7 @@ test('a hero named in the draft is shown with their phase, and offers Restart & 
   assert.equal(m.action?.kind, 'restart');
   assert.match(m.action?.title ?? '', /применить образ Luna/);
   assert.equal(m.done, false);
-  assert.equal(m.paused, true);
+  assert.equal(m.paused, false, 'nothing is paused until the restart');
 });
 
 test('Dota on the menu, before a pick, has no hero and no button', () => {
@@ -185,13 +186,13 @@ test('after Restart & play the pill names the hero the game is built for, before
   // and the pause still owed is not a hero applied
   const owed = pillModel(state({ on: true, pending: true, dotaRunning: true, applied: 'queenofpain', appliedName: 'Queen of Pain' }));
   assert.equal(owed.done, false);
-  assert.equal(owed.text, 'Пауза после закрытия Dota');
+  assert.equal(owed.text, 'Снятие паузы после закрытия Dota');
   // a Dota that names another hero is the swap: that hero, and the offer to restart for them
   const swapped = pillModel(draft({ applied: 'queenofpain', appliedName: 'Queen of Pain' }));
   assert.equal(swapped.heroId, 'luna');
   assert.equal(swapped.action?.kind, 'restart');
-  // closed again, nothing applied: back to the paused words
-  assert.equal(pillModel(state({ on: true })).text, 'Образы героев на паузе');
+  // closed again, nothing applied: back to the waiting words
+  assert.equal(pillModel(state({ on: true })).text, 'Жду твоего героя');
 });
 
 test('the Hero builder and a hero window draw again when match mode or the hero it is built for changes, and not for a phase', () => {
@@ -202,16 +203,17 @@ test('the Hero builder and a hero window draw again when match mode or the hero 
   assert.equal(matchKey(draft({ phase: 'DOTA_GAMERULES_STATE_HERO_SELECTION' })), matchKey(draft({ phase: 'DOTA_GAMERULES_STATE_STRATEGY_TIME', heard: true })));
 });
 
-test('a hero with nothing equipped needs no restart, unless the pause is still owed', () => {
-  const quiet = pillModel(draft({ looks: 0 }));
+test('a restart is offered only when it would change what the game has', () => {
+  // no other hero's looks are on, and none of a hero's is in the game: nothing to pause
+  const quiet = pillModel(draft({ others: 0 }));
   assert.equal(quiet.action, null);
-  assert.match(quiet.title, /ничего не надето, перезапуск не нужен/);
-  // match mode went on under a running Dota: the game still holds everyone's looks
-  const owed = pillModel(draft({ looks: 0, pending: true }));
-  assert.equal(owed.action?.kind, 'restart');
-  assert.match(owed.action?.title ?? '', /поставит на паузу образы всех героев/);
-  // and a game that holds another hero's looks needs the restart too, for them to come off
-  assert.equal(pillModel(draft({ looks: 0, applied: 'axe', appliedName: 'Axe' })).action?.kind, 'restart');
+  assert.match(quiet.title, /Образов других героев нет/);
+  // a hero with nothing of their own equipped still needs it when other heroes' looks are on
+  assert.equal(pillModel(draft({ looks: 0, others: 2 })).action?.kind, 'restart');
+  // a looks of the previous hero is in the game: the restart for this one takes it out
+  assert.equal(pillModel(draft({ others: 0, applied: 'axe', appliedName: 'Axe' })).action?.kind, 'restart');
+  // and so does a narrowing that is still owed to come off
+  assert.equal(pillModel(draft({ others: 0, pending: true })).action?.kind, 'restart');
 });
 
 test('Restart & play shows each step and holds the switch, and asks to end a Dota that will not close', () => {
@@ -247,14 +249,17 @@ test('a slot names its heroes as the Rust hold does (schema/match_hold.rs)', () 
   assert.deepEqual(slotHeroes('hud'), []);
 });
 
-test('a hero look is held while match mode is on, and a look of no hero never is', () => {
-  const on = state({ on: true });
-  assert.equal(heldSlot('item:axe:head', null), false);
-  assert.equal(heldSlot('item:axe:head', state()), false);
-  assert.equal(heldSlot('item:axe:head', on), true);
-  assert.equal(heldSlot('item:luna+axe:weapon', on), true);
-  assert.equal(heldSlot('item::courier', on), false);
-  assert.equal(heldSlot('hud', on), false);
+test('no look is held outside a match, whether match mode is on or off', () => {
+  for (const s of [null, state(), state({ on: true })]) {
+    assert.equal(heldSlot('item:axe:head', s), false);
+    assert.equal(heldSlot('item:luna+axe:weapon', s), false);
+  }
+});
+
+test('a look of no hero is never held', () => {
+  const luna = state({ on: true, applied: 'luna' });
+  assert.equal(heldSlot('item::courier', luna), false);
+  assert.equal(heldSlot('hud', luna), false);
 });
 
 test('the hero the game is built for is not held, and every other hero still is (match_hold.rs held)', () => {

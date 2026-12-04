@@ -545,11 +545,17 @@ the uninstaller takes it out.
 
 *Check:* `node --test test/notice-text.test.ts`, and `crates/mm-core/src/app/notice_text.rs` for every word of it.
 
-### Match mode leaves the item builder's looks out of the build, and nothing else
+### Match mode narrows the item builder's looks to one hero in a match, and changes nothing else
 
 The item builder writes each hero's looks over his stock item paths, so in a match every player on
-a hero the player dressed wears the player's look, not what they chose. Match mode leaves those
-looks out of the game while it is on.
+a hero the player dressed wears the player's look, not what they chose. Match mode leaves every hero's
+looks but the player's own out of the game, once the player has restarted for their hero.
+
+Outside a match every look stays on, as with match mode off. The first version paused every look
+while match mode was on, which hid the player's looks in the menu, the hero showcase and demo and bot
+games, where people look at them, and left a player who forgot the button with their own look
+missing too. Now a player who forgets it gets what they had without match mode, and turning match
+mode on or off builds nothing unless a hero was narrowing the build.
 
 It does that in the build and nowhere else. Switching the picks off and on again would have moved
 the ticks, My looks and the presets with every match, and a crash in between would have left them

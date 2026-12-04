@@ -23,7 +23,7 @@ export interface PillModel {
   chevron: boolean;
   /** the looks are not paused yet: Dota is running and holds its files */
   pending: boolean;
-  /** the looks are paused: a pause icon stands beside the words */
+  /** the looks are paused: a pause icon stands beside the words (not while every look is on) */
   paused: boolean;
   /** off, and never turned on: the first click opens the dialog that explains it, the next turns it on */
   explain: boolean;
@@ -75,12 +75,13 @@ export function pillModel(s: MatchState | null): PillModel {
     }
     return { ...rest, on: false, text: '', chevron: false, pending: false, paused: false, explain, title: off };
   }
-  // the looks are paused, or will be once Dota closes: what the pill says when Dota has nothing to add
+  // every look is on, as with match mode off, until the player restarts for a hero; or a hero's
+  // narrowing is still in the game and goes when Dota closes: what the pill says when Dota has nothing to add
   const base: PillModel = s.pending
-    ? { ...rest, on: true, chevron: true, explain: false, pending: true, paused: false, text: L`Пауза после закрытия Dota`,
-        title: L`Dota открыта и держит свои файлы: пауза начнётся, когда ты её закроешь.` }
-    : { ...rest, on: true, chevron: true, explain: false, pending: false, paused: true, text: L`Образы героев на паузе`,
-        title: L`Образы из Конструктора героев на паузе, у каждого героя в игре его собственные образы.` };
+    ? { ...rest, on: true, chevron: true, explain: false, pending: true, paused: false, text: L`Снятие паузы после закрытия Dota`,
+        title: L`Dota открыта и держит свои файлы: образы вернутся, когда ты её закроешь.` }
+    : { ...rest, on: true, chevron: true, explain: false, pending: false, paused: false, text: L`Жду твоего героя`,
+        title: L`Образы остаются включёнными, пока ты не перезапустишь игру для своего героя. Потом в игре будут образы только этого героя.` };
 
   // Restart & play's steps, while one runs
   const hero = heroName(s.appliedName || s.heroName || '');
@@ -130,15 +131,11 @@ export function pillModel(s: MatchState | null): PillModel {
     return { ...live, paused: false, done: true, action: null,
       title: L`В игре образ ${named} и больше ничей: у остальных героев их собственные предметы.` };
   }
-  // nothing of the hero's to put on, no other hero's to take off, and no pause owed: the game is right as it is
-  if (!s.looks && !s.applied && !s.pending) {
-    return { ...live, action: null, title: L`Для ${named} в Конструкторе героев ничего не надето, перезапуск не нужен.` };
+  // no other hero's looks to pause, and none of a hero's still in the game: the game is right as it is
+  if (!s.others && !s.applied && !s.pending) {
+    return { ...live, action: null, title: L`Образов других героев нет, перезапуск не нужен.` };
   }
-  // with the pause still owed (Dota was open when match mode went on), a hero with nothing on still
-  // needs the restart, and the warning says what it will do
-  const what = !s.looks && s.pending
-    ? L`У ${named} ничего не надето: перезапуск поставит на паузу образы всех героев и запустит Dota снова. Затем нажми «Переподключиться».`
-    : L`Закрыть Dota, применить образ ${named} и запустить её снова. Затем нажми «Переподключиться».`;
+  const what = L`Закрыть Dota, применить образ ${named} и запустить её снова. Затем нажми «Переподключиться».`;
   return { ...live, title: L`Dota сообщила: ${named}, ${phase}.`, action: s.dotaRunning ? restart(what) : null };
 }
 

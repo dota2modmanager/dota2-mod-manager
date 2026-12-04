@@ -32,7 +32,7 @@ export function MatchDialog({ state, onSteam }: { state: MatchState | null; onSt
   return (
     <div className="match-dialog" role="dialog" aria-label={L`Матч-режим`}>
       <span className="md-title">{L`Матч-режим`}</span>
-      <p className="md-note">{L`Образы остаются только у твоего героя. Остальные на паузе, поэтому все видят те предметы, которые надели сами.`}</p>
+      <p className="md-note">{L`Образы остаются включёнными, пока ты не перезапустишь игру для своего героя. Тогда образы остаются только у твоего героя. Остальные на паузе, поэтому все видят те предметы, которые надели сами.`}</p>
       {lines.length > 0 && (
         <div className="md-state">
           {lines.map(([key, words]) => (

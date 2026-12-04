@@ -172,24 +172,35 @@ fn pick(slot: &str) -> Value {
 }
 
 #[test]
-fn the_switch_is_kept_and_the_build_waits_while_dota_runs() {
+fn switching_it_on_builds_nothing_and_off_under_a_running_dota_waits_for_it_to_close() {
     let running = Arc::new(AtomicBool::new(true));
     let f = fixture(running.clone());
     let (o, told) = (&f.o, &f.told);
     let before = listing(&f.game);
     let answered = set_enabled(o, true);
-    assert_eq!((answered["on"].clone(), answered["pending"].clone()), (json!(true), json!(true)));
-    assert_eq!(builds_asked(o), 0, "no build was asked for under a running game");
+    assert_eq!(
+        (answered["on"].clone(), answered["pending"].clone()),
+        (json!(true), json!(false)),
+        "nothing is held back"
+    );
+    assert_eq!(builds_asked(o), 0);
     // the file for Dota is the one thing written, and it is no pak
     let after = listing(&f.game);
     assert_eq!(after.len(), before.len() + 1, "only the file for Dota was added");
     assert!(after.iter().any(|(p, _)| p.ends_with(crate::gsi::FILE_NAME)));
-    assert_eq!(o.core().settings.get("schemaPending"), Some(&json!(true)), "the next Play or start builds it");
+    assert_eq!(o.core().settings.get("schemaPending"), Some(&json!(false)), "no build is owed");
     assert!(crate::match_hold::on(&o.core().settings));
-    // switched back before Dota closed: still nothing, and one build when it does
+    // switched off with no hero narrowing the build: still nothing to build
     set_enabled(o, false);
     assert_eq!(builds_asked(o), 0);
     assert_eq!(listing(&f.game), before, "and the file is gone again");
+    // switched off while a hero narrows the build under a running Dota: the looks come back when it closes
+    set_enabled(o, true);
+    set_applied(o, Some("luna"));
+    let answered = set_enabled(o, false);
+    assert_eq!((answered["on"].clone(), answered["pending"].clone()), (json!(false), json!(true)));
+    assert_eq!(builds_asked(o), 0, "no build was asked for under a running game");
+    assert_eq!(o.core().settings.get("schemaPending"), Some(&json!(true)), "the next Play or start builds it");
     // Dota closes: the build it waited for is asked for, once
     running.store(false, Ordering::SeqCst);
     on_running(o, false);
@@ -205,14 +216,19 @@ fn the_switch_is_kept_and_the_build_waits_while_dota_runs() {
 }
 
 #[test]
-fn with_dota_closed_the_build_is_asked_for_at_once() {
+fn with_dota_closed_a_build_is_asked_for_only_when_a_hero_was_narrowing_it() {
     let f = fixture(Arc::new(AtomicBool::new(false)));
     let answered = set_enabled(&f.o, true);
     assert_eq!((answered["on"].clone(), answered["pending"].clone()), (json!(true), json!(false)));
-    assert_eq!(builds_asked(&f.o), 1);
+    assert_eq!(builds_asked(&f.o), 0, "on: every look is on already");
     set_enabled(&f.o, false);
-    assert_eq!(builds_asked(&f.o), 2);
+    assert_eq!(builds_asked(&f.o), 0, "off, with no hero: nothing changed");
     assert!(!crate::match_hold::on(&f.o.core().settings));
+    set_enabled(&f.o, true);
+    set_applied(&f.o, Some("luna"));
+    set_enabled(&f.o, false);
+    assert_eq!(builds_asked(&f.o), 1, "off, with a hero narrowing the build: every look is built again");
+    assert_eq!(applied(&f.o), None);
 }
 
 #[test]
@@ -507,7 +523,7 @@ fn restart_and_play_closes_builds_the_hero_and_starts_dota_and_is_no_crash() {
     assert_eq!(*asked.lock().unwrap(), vec![false], "Dota was asked to close, once, and not forced");
     assert_eq!(applied(o).as_deref(), Some("luna"));
     let t = crate::match_hold::target(&o.core().settings);
-    assert_eq!(t, Some(Some("luna".to_string())), "the build is for her");
+    assert_eq!(t, Some("luna".to_string()), "the build is for her");
     let started = f.told.requests.lock().unwrap().iter().filter(|(m, _)| m == "shell.openExternal").count();
     assert_eq!(started, 1, "Dota was started through Play's own link");
     let plain = f.told.requests.lock().unwrap().iter().any(|(_, a)| a[0].as_str() == Some("steam://rungameid/570"));
@@ -530,7 +546,19 @@ fn restart_and_play_closes_builds_the_hero_and_starts_dota_and_is_no_crash() {
 }
 
 #[test]
-fn restart_and_play_with_no_hero_reported_builds_the_pause_of_every_hero() {
+fn restart_and_play_with_no_hero_reported_only_restarts_dota_when_nothing_is_owed() {
+    let (f, _running, asked) = restart_fixture(true);
+    let o = &f.o;
+    set_enabled(o, true);
+    restart(o, false);
+    wait_for("the restart", || step_of(o).is_null() && started_through_steam(&f) > 0);
+    assert_eq!(builds_asked(o), 0, "every look is on, and the game has them: nothing to build");
+    assert_eq!(*asked.lock().unwrap(), vec![false], "Dota was closed and started again, which is the point");
+    assert_eq!(applied(o), None);
+}
+
+#[test]
+fn restart_and_play_with_no_hero_after_one_narrowed_the_build_widens_it_again() {
     let (f, _running, asked) = restart_fixture(true);
     let o = &f.o;
     set_enabled(o, true);
@@ -538,7 +566,7 @@ fn restart_and_play_with_no_hero_reported_builds_the_pause_of_every_hero() {
     restart(o, false);
     wait_for("the restart", || step_of(o).is_null() && builds_asked(o) > 0);
     assert_eq!(applied(o), None);
-    assert_eq!(crate::match_hold::target(&o.core().settings), Some(None));
+    assert_eq!(crate::match_hold::target(&o.core().settings), None, "every look is built again");
     assert_eq!(asked.lock().unwrap().len(), 1);
 }
 
@@ -650,7 +678,7 @@ fn a_dota_that_never_starts_is_given_up_and_the_looks_go_back_to_paused() {
     wait_for("the hero to be let go", || applied(o).is_none());
     assert!(state(o, false)["revertAt"].is_null());
     wait_for("the build for no hero", || builds_asked(o) > before);
-    assert_eq!(crate::match_hold::target(&o.core().settings), Some(None), "every hero is held again");
+    assert_eq!(crate::match_hold::target(&o.core().settings), None, "every look is built again");
     assert!(!running.load(Ordering::SeqCst));
 }
 
