@@ -21,6 +21,7 @@ import { loadSetIcons, setsPane, type SetsState } from './item-sets.ts';
 import { afterPick, heroSets, isOpen, itemCosmeticSlots, openWindow, slotPane, slotState, takeOff, tryOnPick, type SlotState } from './item-builder.ts';
 import { deleteLook, heroKey, lookIsOn, looksOf, renameLook, saveLook, wornPicks } from './item-looks.ts';
 import { heroPortrait } from './item-hub.ts';
+import { heldSlot, matchNow, onMatch } from '../shell/match-state.ts';
 import { closeOverlay } from './catalog/overlay.ts';
 import { loadSlotEffects } from './catalog/lists.ts';
 import { openMenu } from '../ui/menu.ts';
@@ -34,6 +35,10 @@ interface HeroState { heroName: string; busy: boolean; tab: HeroTab; slot: SlotS
 
 /** The tab a hero's window was left on, for the next hero: a person going through sets keeps going through sets. */
 let lastTab: 'sets' | 'looks' | 'slot' = 'sets';
+
+/** Draws the open hero window again; match mode turned on or off while it is open moves its pauses. */
+let redrawOpen: (() => void) | null = null;
+onMatch(() => redrawOpen?.());
 
 /**
  * @param opts.slot  open on this slot's tab, with `query` typed into its search and `select` chosen
@@ -140,6 +145,7 @@ function drawHero(key: number, st: HeroState): void {
   const sets = heroSets(heroName);
   const hero = heroKey(slots);
   const again = () => { if (isOpen(key)) drawHero(key, st); };
+  redrawOpen = again;
   // one change at a time, then the window again with what is on
   const busy = async (work: () => Promise<void>) => {
     if (st.busy) return;
@@ -192,8 +198,10 @@ function drawHero(key: number, st: HeroState): void {
       icon: s.icon || 'checkroom',
       liveName: pickedIn(s.slot)?.name || null,
       options: s.options.length,
+      held: !!pickedIn(s.slot) && heldSlot(s.slot, matchNow()),
     })),
     changed: slots.filter((s) => pickedIn(s.slot)).length,
+    held: slots.some((s) => pickedIn(s.slot) && heldSlot(s.slot, matchNow())),
     busy: st.busy,
     sets: sets.length ? { count: sets.length, on: worn ? worn.name : null } : null,
     looks: looks.length,

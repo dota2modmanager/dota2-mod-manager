@@ -5,10 +5,10 @@ export function MatchDialog() {
   return (
     <div className="match-dialog" role="dialog" aria-label={L`Матч-режим`}>
       <span className="md-title">{L`Матч-режим`}</span>
-      <p className="md-note">{L`В общем, моды только на твоём герое: моды других героев ставятся на паузу, т. е. имитируется экипировка героев в игре.`}</p>
+      <p className="md-note">{L`Образы остаются только у твоего героя. Остальные на паузе, поэтому все видят те предметы, которые надели сами.`}</p>
       <div className="md-how">
         <span className="md-label">{L`Как это работает:`}</span>
-        <p className="md-steps">{L`Включи матч-режим → Выбери героя в матче → Перезапусти из приложения → Переподключись`}</p>
+        <p className="md-steps">{L`Включи матч-режим → выбери героя → перезапусти из приложения → переподключись`}</p>
       </div>
       <p className="md-warn">
         <span className="ms" role="img" aria-label={L`Предупреждение`} title={L`Предупреждение`}>warning</span>

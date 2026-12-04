@@ -143,6 +143,8 @@ interface SlotRow {
   liveName: string | null;
   /** how many items the slot offers */
   options: number;
+  /** match mode keeps this pick out of the game: it stays on here, shown with a pause (shell/match-state.ts) */
+  held: boolean;
 }
 
 /** The middle column: 'sets', 'looks', 'pedestal' or a slot's id. */
@@ -165,6 +167,8 @@ export interface HeroModalModel {
   slots: SlotRow[];
   /** how many slots carry a pick */
   changed: number;
+  /** at least one of those picks is kept out of the game by match mode: the window says so by its name */
+  held: boolean;
   /** a take-off, reset or look is on its way to the game */
   busy: boolean;
   /** the sets tab, null when the hero has none */

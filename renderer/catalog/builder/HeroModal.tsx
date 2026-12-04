@@ -65,6 +65,11 @@ export function HeroModal({ m, actions }: { m: HeroModalModel; actions: HeroModa
         <span className="hub-attr" aria-hidden="true" />
         <div className="modal-title">{name}</div>
         <span className="ward-state">{m.changed ? L`Изменено ${m.changed} из ${m.slots.length}` : L`Всё стандартное`}</span>
+        {m.held && (
+          <span className="ward-paused" id="wardPaused" title={L`Приостановлено матч-режимом`}>
+            <span className="ms" aria-hidden="true">pause_circle</span>{L`Приостановлено матч-режимом`}
+          </span>
+        )}
         <button className="modal-close" id="modalCloseBtn" aria-label={L`Закрыть`} onClick={actions.close}><span className="ms">close</span></button>
       </div>
       <div className="ward-body">
@@ -100,15 +105,18 @@ export function HeroModal({ m, actions }: { m: HeroModalModel; actions: HeroModa
           )}
           <div className="ward-rail-sep" />
           {m.slots.map((s) => (
-            <div key={s.slot} className={`ward-rail-row ${s.liveName ? 'on' : ''}`}>
+            <div key={s.slot} className={`ward-rail-row ${s.liveName ? 'on' : ''} ${s.held ? 'held' : ''}`}>
               <button role="tab" className={`ward-rail-tab ${m.tab === s.slot ? 'active' : ''}`} aria-selected={m.tab === s.slot}
-                data-item-slot={s.slot} onClick={() => actions.tab(s.slot)}>
+                data-item-slot={s.slot} title={s.held ? L`Приостановлено матч-режимом` : undefined} onClick={() => actions.tab(s.slot)}>
                 {s.liveName
                   ? <CosThumb name={s.liveName} fallback={s.icon} cls="ward-thumb" />
                   : <span className="ward-thumb"><div className="noimg"><span className="ms">{s.icon}</span></div></span>}
                 <span className="ward-rail-text">
                   <span className="ward-rail-label card-name">{s.label}</span>
-                  <span className="ward-rail-sub">{s.liveName ? cosmeticName(s.liveName) : (s.options ? `${L`Стандартный`} · ${s.options}` : L`Стандартный`)}</span>
+                  <span className="ward-rail-sub">
+                    {s.held && <span className="ms ward-rail-pause" aria-hidden="true">pause_circle</span>}
+                    {s.liveName ? cosmeticName(s.liveName) : (s.options ? `${L`Стандартный`} · ${s.options}` : L`Стандартный`)}
+                  </span>
                 </span>
               </button>
               {s.liveName && (
