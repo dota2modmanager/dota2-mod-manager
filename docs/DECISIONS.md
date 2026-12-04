@@ -604,7 +604,7 @@ may be written, so installs, switches and Play are refused while it runs, by the
 refuses them while Dota is open. The looks come off again only when Dota closes by itself, never
 because of a report, and the restart's own close is neither a crash nor the match ending. A Dota that
 closes late, while Force close is offered, carries the restart on; and a Dota that does not start
-within 30 seconds of it gives the hero's looks up, so a start that Steam dropped does not leave one
+within 60 seconds of it gives the hero's looks up, so a start that Steam dropped does not leave one
 hero's looks on and the rest off.
 
 Closing Dota is one function for Windows, Linux and macOS. It is tested on stand-in programs and never

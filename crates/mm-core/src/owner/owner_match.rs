@@ -46,8 +46,9 @@ pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
 const CLOSE_MS: u64 = if cfg!(test) { 300 } else { 5000 };
 /// How long Dota gets to show up after the app started it, or after the player finished Restart &
 /// play by hand, before the hero's looks are let go. The game watch sees the process as soon as it
-/// exists, long before the window, so this is a wait for the start and not for the menu.
-const REVERT_MS: u64 = 30_000;
+/// exists, long before the window, so this is a wait for the start and not for the menu. A minute,
+/// so a slow machine, or a Steam that has to wake up first, is not given up on.
+const REVERT_MS: u64 = 60_000;
 /// After Dota is gone, before it is started again: Steam can still count a game it just saw end
 /// as running for a moment, and drop the start.
 const SETTLE_MS: u64 = if cfg!(test) { 20 } else { 1500 };

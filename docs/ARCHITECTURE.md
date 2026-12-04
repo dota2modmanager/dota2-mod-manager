@@ -390,7 +390,7 @@ through Play. When Dota closes any other way, the looks go back to none, and nev
 alone. While it runs, installs, switches and Play are refused by the same gate that refuses them while
 Dota is open (`Owner::blocked`), and the crash watch does not count its own close as a crash. A Dota
 that closes late, after Force close was offered, finishes the restart the same way. After the start,
-the app waits 30 seconds for the Dota process to appear (the game watch sees it long before the
+the app waits 60 seconds for the Dota process to appear (the game watch sees it long before the
 window); if it never does, the hero's looks are let go and the build goes back to every hero paused.
 `matchHero` is what the build is for, not proof that the game has those looks, so Restart & play also
 sets `matchBuilding` until its build is done. An app that starts with it still set (it quit or
