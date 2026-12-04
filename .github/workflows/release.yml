@@ -328,7 +328,7 @@ jobs:
           done
           echo "the AppImage, the packages and their update files are on the draft"
 
-  # The Apple Silicon .dmg (macos.yml builds the same thing on every merge to main and checks the
+  # The Apple Silicon .dmg (macos.yml builds the same thing every night on main and checks the
   # image). It is ad-hoc signed and not notarized, so it carries no updater artifact: a mac copy
   # learns of a new version from the release page and the window offers this file
   # (src-tauri/src/update.rs, check_release_page). The checksums job below downloads every file on
