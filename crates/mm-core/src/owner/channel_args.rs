@@ -13,6 +13,8 @@ use std::sync::OnceLock;
 
 use serde_json::Value;
 
+use super::channel_profile_args as profile;
+
 /// Why a value does not fit, or None when it does.
 pub type Check = Box<dyn Fn(Option<&Value>) -> Option<String> + Send + Sync>;
 
@@ -22,7 +24,7 @@ pub const ARCANA_WINDOWS: [&str; 5] =
 
 const MB: f64 = 1024.0 * 1024.0;
 
-fn fail(what: &str) -> Option<String> {
+pub(super) fn fail(what: &str) -> Option<String> {
     Some(format!("expected {what}"))
 }
 
@@ -55,14 +57,14 @@ fn js_string(v: Option<&Value>) -> String {
     }
 }
 
-fn str_(max: usize, min: usize) -> Check {
+pub(super) fn str_(max: usize, min: usize) -> Check {
     Box::new(move |v| match v.and_then(Value::as_str) {
         Some(s) if (min..=max).contains(&len16(s)) => None,
         _ => fail(&format!("a string of {min}-{max} characters")),
     })
 }
 
-fn bool_() -> Check {
+pub(super) fn bool_() -> Check {
     Box::new(|v| if matches!(v, Some(Value::Bool(_))) { None } else { fail("true or false") })
 }
 
@@ -74,7 +76,7 @@ fn num(min: f64, max: f64) -> Check {
 }
 
 /// One of these values; `None` in the list stands for null.
-fn one_of(allowed: &'static [Option<&'static str>]) -> Check {
+pub(super) fn one_of(allowed: &'static [Option<&'static str>]) -> Check {
     Box::new(move |v| {
         let ok = allowed.iter().any(|a| match (a, v) {
             (None, Some(Value::Null)) => true,
@@ -88,7 +90,7 @@ fn one_of(allowed: &'static [Option<&'static str>]) -> Check {
     })
 }
 
-fn optional(c: Check) -> Check {
+pub(super) fn optional(c: Check) -> Check {
     Box::new(move |v| match v {
         None | Some(Value::Null) => None,
         _ => c(v),
@@ -104,7 +106,7 @@ fn either(cs: Vec<Check>) -> Check {
     })
 }
 
-fn list(of: Check, max: usize) -> Check {
+pub(super) fn list(of: Check, max: usize) -> Check {
     Box::new(move |v| {
         let Some(a) = v.and_then(Value::as_array) else { return fail("a list") };
         if a.len() > max {
@@ -115,7 +117,7 @@ fn list(of: Check, max: usize) -> Check {
 }
 
 /// A plain object with these keys and no others; a key whose check allows undefined may be missing.
-fn shape(fields: Vec<(&'static str, Check)>) -> Check {
+pub(super) fn shape(fields: Vec<(&'static str, Check)>) -> Check {
     Box::new(move |v| {
         let Some(o) = obj_view(v) else { return fail("an object") };
         if let Some(k) = o.keys().find(|k| !fields.iter().any(|(f, _)| f == k)) {
@@ -186,7 +188,7 @@ fn json(max: usize) -> Check {
     })
 }
 
-fn custom(f: fn(Option<&Value>) -> Option<String>) -> Check {
+pub(super) fn custom(f: fn(Option<&Value>) -> Option<String>) -> Check {
     Box::new(f)
 }
 
@@ -369,6 +371,32 @@ pub fn window_settings() -> &'static HashMap<&'static str, Check> {
             ("langFolderLock", one_of(&[None, Some("koreana"), Some("russian"), Some("schinese")])),
             ("modLabels", custom(mod_labels)),
             ("panels", either(vec![one_of(&[None]), json(64 * 1024)])),
+            // who sees what of the profile (renderer/profile/privacy.ts); kept for the catalog's service
+            (
+                "profilePrivacy",
+                shape(vec![
+                    ("profile", one_of(&[Some("public"), Some("private")])),
+                    (
+                        "show",
+                        shape(vec![
+                            ("works", bool_()),
+                            ("badges", bool_()),
+                            ("likes", bool_()),
+                            ("follows", bool_()),
+                            ("presets", bool_()),
+                            ("stats", bool_()),
+                            ("links", bool_()),
+                        ]),
+                    ),
+                ]),
+            ),
+            // the profile's links (renderer/profile/links.ts): a known service and an https address each
+            (
+                "profileLinks",
+                list(shape(vec![("type", profile::link_types()), ("url", custom(profile::https_link))]), 8),
+            ),
+            // the works pinned to the top of the profile (renderer/profile/pins.ts): catalog keys
+            ("profilePinned", list(str_(300, 3), 6)),
             ("pumpkin", bool_()),
             ("pumpkinLit", bool_()),
             ("runInBackground", bool_()),
@@ -421,6 +449,13 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "catalog:patchImpact",
             "catalog:downloadCounts",
             "social:state",
+            "profile:stats",
+            "authors:list",
+            "authors:mine",
+            "authors:pending",
+            "people:mine",
+            "badges:events",
+            "badges:claimPumpkin",
             "mods:list",
             "mods:switchOffStaleTerrains",
             "mods:importDialog",
@@ -499,6 +534,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ("settings:testProxy", vec![custom(download_proxy)]),
             ("settings:moveLangFiles", vec![optional(str_(64, 0))]),
             ("presence:view", vec![str_(64, 0)]),
+            ("profile:submissions", vec![str_(crate::submissions::MAX_AUTHOR, 1)]),
             ("support:choose", vec![one_of(&[Some("later"), Some("done")])]),
             ("catalog:load", vec![optional(bool_())]),
             (
@@ -575,6 +611,17 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ("community:unpublish", vec![ID()]),
             ("community:vote", vec![ID(), num(-1.0, 1.0)]),
             ("community:take", vec![ID()]),
+            ("authors:claim", vec![str_(crate::social::MAX_AUTHOR, 1)]),
+            ("authors:unclaim", vec![str_(crate::social::MAX_AUTHOR, 1)]),
+            ("authors:decide", vec![str_(crate::social::MAX_AUTHOR, 1), bool_(), optional(str_(300, 0))]),
+            ("people:save", vec![profile::people_choice()]),
+            ("people:get", vec![str_(crate::social::MAX_AUTHOR, 1)]),
+            ("badges:saveEvent", vec![profile::badge_event()]),
+            ("badges:grant", vec![profile::badge_id(), profile::targets(), optional(profile::level())]),
+            ("badges:revoke", vec![profile::badge_id(), profile::target()]),
+            ("badges:setLevel", vec![profile::level_badge(), profile::level(), profile::targets()]),
+            ("profile:syncStats", vec![optional(bool_())]),
+            ("profile:readStats", vec![str_(24, 24)]),
             ("config:noticeSeen", vec![str_(200, 1)]),
             ("patch:setEnabled", vec![bool_()]),
             ("cosmetics:heroPortraits", vec![list(str_or_num(100, 0), 1000), optional(bool_())]),

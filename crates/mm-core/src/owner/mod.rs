@@ -13,8 +13,10 @@
 // The state the window talks to: one owner of settings, the library and the services, and its channels.
 pub mod calls;
 pub mod channel_args;
+pub mod channel_profile_args;
 pub mod core_watch;
 pub mod large_answer;
+pub mod owner_account;
 pub mod owner_app;
 pub mod owner_clarity;
 pub mod owner_community;
@@ -37,6 +39,7 @@ pub mod owner_portraits;
 pub mod owner_presence;
 pub mod owner_presets;
 pub mod owner_preview3d;
+pub mod owner_profile;
 pub mod owner_report;
 pub mod owner_settings;
 pub mod owner_social;
@@ -214,6 +217,8 @@ const GROUPS: &[Group] = &[
     (crate::owner_mod_sounds::CHANNELS, crate::owner_mod_sounds::handle),
     (crate::owner_creator::CHANNELS, crate::owner_creator::handle),
     (crate::owner_social::CHANNELS, crate::owner_social::handle),
+    (crate::owner::owner_account::CHANNELS, crate::owner::owner_account::handle),
+    (crate::owner_profile::CHANNELS, crate::owner_profile::handle),
     (crate::owner_support::CHANNELS, crate::owner_support::handle),
     (crate::owner::owner_report::CHANNELS, crate::owner::owner_report::handle),
     (crate::owner::owner_telemetry::CHANNELS, crate::owner::owner_telemetry::handle),

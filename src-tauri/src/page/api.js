@@ -295,6 +295,35 @@
       state: () => mm.invoke('social:state'),
       mark: (kind, name, on) => mm.invoke('social:mark', kind, name, on),
     },
+    // the profile page's numbers, counted on this machine only (crates/mm-core/src/app/usage_stats.rs)
+    profile: {
+      stats: () => mm.invoke('profile:stats'),
+      submissions: (author) => mm.invoke('profile:submissions', author),
+      syncStats: (force) => mm.invoke('profile:syncStats', force),
+      readStats: (id) => mm.invoke('profile:readStats', id),
+    },
+    // author names, profile pages and event badges, through the account service (crates/mm-core/src/owner/owner_account.rs)
+    authors: {
+      list: () => mm.invoke('authors:list'),
+      mine: () => mm.invoke('authors:mine'),
+      claim: (name) => mm.invoke('authors:claim', name),
+      unclaim: (name) => mm.invoke('authors:unclaim', name),
+      pending: () => mm.invoke('authors:pending'),
+      decide: (name, approve, reason) => mm.invoke('authors:decide', name, approve, reason),
+    },
+    people: {
+      mine: () => mm.invoke('people:mine'),
+      save: (choice) => mm.invoke('people:save', choice),
+      get: (who) => mm.invoke('people:get', who),
+    },
+    badges: {
+      events: () => mm.invoke('badges:events'),
+      saveEvent: (event) => mm.invoke('badges:saveEvent', event),
+      grant: (event, targets, tier) => mm.invoke('badges:grant', event, targets, tier),
+      revoke: (event, target) => mm.invoke('badges:revoke', event, target),
+      setLevel: (badge, tier, targets) => mm.invoke('badges:setLevel', badge, tier, targets),
+      claimPumpkin: () => mm.invoke('badges:claimPumpkin'),
+    },
     // the beta channel: shown only to an account the signed list names (crates/mm-core/src/catalog/beta.rs)
     beta: {
       state: () => mm.invoke('beta:state'),

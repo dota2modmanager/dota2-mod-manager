@@ -1,0 +1,33 @@
+/* ============ Event badges (renderer/profile/EventBadge.tsx, event-art.tsx) ============
+   An event the catalog runs gets a badge of its own. Its own art where event-art.tsx has it;
+   otherwise the generic shield of the "event" material (teal to magenta, apart from the four tiers
+   of badges.css) with the event's icon. Motion: the candle in the pumpkin
+   at rest only on hover/focus; still when the system asks for less motion. */
+:root {
+  --evb-a: #8ff3d8; --evb-b: #2bb7a4; --evb-c: #5b1a6b; --evb-edge: #f7a8ff;
+}
+.evb { --s: 56px; position: relative; display: inline-grid; place-items: center; flex: none; width: var(--s); height: var(--s); isolation: isolate; }
+.evb-art { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.evb-glyph { position: relative; z-index: 2; font-size: calc(var(--s) * .42); color: #fff; font-variation-settings: 'FILL' 1; text-shadow: 0 1px 2px rgba(0, 0, 0, .45); }
+.evb-award { --evb-a: #ffe9a3; --evb-b: #d9a521; --evb-c: #5b3a06; --evb-edge: #fff3c4; }
+.evb-own { filter: drop-shadow(0 0 calc(var(--s) * .08) rgba(255, 122, 26, .45)); }
+.evb-own--verified { filter: drop-shadow(0 0 calc(var(--s) * .08) rgba(70, 160, 255, .5)); }
+.evb-own--hall-of-fame { filter: drop-shadow(0 0 calc(var(--s) * .08) rgba(255, 200, 60, .55)); }
+
+/* the candle inside: irregular, never the same twice in a row */
+.evb-own .evb-lit, .evb-own .evb-glow { animation: evbFlicker 3.7s linear infinite; transform-origin: 50px 58px; }
+.evb-own .evb-glow { animation-duration: 4.3s; }
+.evb-own .evb-bat1 { animation: evbDrift 9s ease-in-out infinite; }
+.evb-own .evb-bat2 { animation: evbDrift 12s ease-in-out -4s infinite reverse; }
+.evb-own .evb-w1 { animation: evbWisp 7s ease-in-out infinite; }
+.evb-own .evb-w2 { animation: evbWisp 9s ease-in-out -3s infinite; }
+.evb-own .evb-sheen { transform: translateX(-120%); }
+.evb-own:hover .evb-sheen, .evb-own:focus-visible .evb-sheen { animation: evbSheen 1.1s ease-in-out; }
+.evb-generic:hover .evb-glyph { animation: evbPulse 1.2s ease-in-out infinite; }
+
+@keyframes evbFlicker { 0% { opacity: 1; } 7% { opacity: .78; } 13% { opacity: .96; } 24% { opacity: .66; filter: brightness(.9); } 31% { opacity: 1; } 47% { opacity: .85; } 52% { opacity: 1; filter: brightness(1.15); } 68% { opacity: .72; } 74% { opacity: .98; } 89% { opacity: .82; } 100% { opacity: 1; } }
+@keyframes evbDrift { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(8px, 3px); } 50% { transform: translate(14px, -2px); } 75% { transform: translate(5px, 4px); } }
+@keyframes evbWisp { 0%, 100% { transform: translateY(0); opacity: .35; } 50% { transform: translateY(-5px); opacity: .85; } }
+@keyframes evbSheen { 0% { transform: translateX(-120%); opacity: 0; } 20% { opacity: .5; } 100% { transform: translateX(120%); opacity: 0; } }
+@keyframes evbPulse { 50% { transform: scale(1.14); } }
+@media (prefers-reduced-motion: reduce) { .evb, .evb * { animation: none !important; } }

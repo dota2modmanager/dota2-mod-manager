@@ -24,7 +24,7 @@ pub(crate) mod util;
 // Every module keeps the path it had before the folders: crate::kv, mm_core::vpk.
 pub(crate) use app::{
     app_info, app_log, diagnostics, discord_auth, discord_presence, disk_space, folder_size, mod_doctor, notice_text,
-    presence_status, settings, settings_view, support_prompt, telemetry, ui_lang,
+    presence_status, settings, settings_view, support_prompt, telemetry, ui_lang, usage_stats,
 };
 pub use app::{cli, crash_log, host_env, i18n, main_window, media_plugins, portable_update, tray, updater, write_jail};
 pub use arcana::build_arcana;
@@ -36,7 +36,7 @@ pub(crate) use arcana::{
 pub use catalog::{beta, catalog_signature, deep_links, net_fetch, preview_cache, remote_config};
 pub(crate) use catalog::{
     download_stats, feature_gate, fingerprints, icon_match, manifest, mod_preview, mod_preview_pick, mod_sounds,
-    net_mirrors, patch_impact, social, wiki_icons,
+    net_mirrors, patch_impact, social, submissions, wiki_icons,
 };
 pub use catalog::{Catalog, RAW_BASE};
 pub(crate) use formats::{
@@ -86,7 +86,7 @@ pub use owner::{
 pub(crate) use owner::{
     large_answer, owner_app, owner_compiler, owner_creator, owner_foreign, owner_game, owner_library, owner_match,
     owner_mod_look, owner_mod_sounds, owner_mods, owner_packs, owner_pictures, owner_presets, owner_preview3d,
-    owner_settings, owner_social, owner_studios, owner_support, owner_tools,
+    owner_profile, owner_settings, owner_social, owner_studios, owner_support, owner_tools,
 };
 pub(crate) use presets::{
     clarity, community_presets, preset_install, preset_link, preset_plan, preset_share, presets_service, ready_presets,

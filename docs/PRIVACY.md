@@ -104,9 +104,9 @@ the host it is sent to.
 | `cdn.jsdelivr.net`, `ghproxy.net`, `gh-proxy.com`, `ghfast.top` | Public GitHub mirrors, tried only when the ones above fail. The list itself is remote config, so a mirror that misbehaves can be dropped without a release | `crates/mm-core/src/catalog/net_fetch.rs` |
 | `dota2.fandom.com`, `liquipedia.net` | Item and hero pictures for the free-cosmetics screen, when the game's own files do not have one | `crates/mm-core/src/game/game_icons.rs` |
 | `d2pfx-counter.hrdqfck.workers.dev` | The catalog's download counter: the counts on the cards, and one hit per catalog install unless you switch counting off (see above). Through the download proxy when one is set | `crates/mm-core/src/catalog/download_stats.rs` |
-| `report.dota2modmanager.com` | The usage statistics once a day unless you switch them off; a problem report only when you press *Send*, and what became of the reports you sent | `crates/mm-core/src/owner/owner_report.rs`, `crates/mm-core/src/owner/owner_telemetry.rs` |
+| `report.dota2modmanager.com` | The usage statistics once a day unless you switch them off; a problem report only when you press *Send*, and what became of the reports you sent; and the numbers on your profile, only while you show them | `crates/mm-core/src/owner/owner_report.rs`, `crates/mm-core/src/owner/owner_telemetry.rs`, `crates/mm-core/src/owner/owner_account.rs` |
 | `discord.com`, `cdn.discordapp.com` | **Only** if you press *Sign in with Discord*, and only to read your name and avatar | `crates/mm-core/src/app/discord_auth.rs` |
-| `d2pfx-api.hrdq.workers.dev`, the catalog's account service | **Off** until the signed remote config names it (`cloud.api`). Then the Discord sign-in goes through it, and it keeps your likes and the authors you follow. The like and follower counts on the cards come from it too, without a sign-in | `config/app.json`, `crates/mm-core/src/catalog/social.rs` |
+| `d2pfx-api.hrdq.workers.dev`, the catalog's account service | **Off** until the signed remote config names it (`cloud.api`). Then the Discord sign-in goes through it, and it keeps your likes, the authors you follow and what you choose to show on your profile. The like and follower counts on the cards come from it too, without a sign-in | `config/app.json`, `crates/mm-core/src/catalog/social.rs` |
 
 **A download proxy, if you set one.** Settings has a field for an HTTP or HTTPS proxy, empty by
 default. When it is set, the catalog, the fingerprint map, mod archives, the remote config, the
@@ -163,6 +163,31 @@ the list is public and nothing about you goes with it. Publishing and voting use
 - Taking your preset down deletes it with its votes. The catalog's moderators can hide a preset.
 - The app keeps the last list in `community-presets.json`, so it is there offline.
 
+## Your profile
+
+With the catalog's account service on and a sign-in done, *Profile* in the app is a page of yours
+that you choose what to show on. None of what follows is part of the anonymous usage statistics
+above, and none of it goes up before you sign in.
+
+- **Your choices.** Whether the page is public, which links and pinned mods it shows and which
+  sections are on are saved to the catalog's account service (`d2pfx-api`) under your Discord id,
+  like likes and follows. Others see the page only while you have made it public, and only what
+  you left on.
+- **The numbers.** While the page is public and its statistics section is on, the app sends two
+  numbers to `report.dota2modmanager.com`: your hours with mods and how many catalog mods you
+  have installed, with a random id this install made once (`profile-device` in the app's folder).
+  They go under a random key made for your account that only you receive; the service shows it to
+  nobody else. Others see the numbers only while that section is on. Turning the section off, or
+  making the page private, takes them down from the Worker the next time the profile is opened.
+- **The Halloween badge.** *Claim* sends the pumpkin key this install spent and the install's
+  name to the account service, which checks them with the pumpkin service before it gives the
+  badge. Without a key nothing is sent.
+- **Badges.** What a badge says about you (a tier, an event, an award) is kept by the account
+  service with your Discord id; the app only reads it.
+
+The code is `crates/mm-core/src/owner/owner_account.rs`, `crates/mm-core/src/owner/owner_profile.rs`
+and `crates/mm-core/src/catalog/social.rs`.
+
 ## Your Discord status
 
 While the app is open, it tells the Discord client on your own computer what to put on your
@@ -193,6 +218,7 @@ Nothing leaves that folder unless you send it.
 | `settings.json` | Your preferences: game path, language, scale, theme, favourites, and the Discord name if you signed in |
 | `manifest.json` | Which mods you installed and which presets you saved |
 | `cloud-session` | The catalog service's session token, only while you are signed in to it (see *Likes and follows*) |
+| `profile-device`, `profile-stats-pushed` | A random id for the profile numbers, and a mark that they are up (see *Your profile*) |
 | `telemetry.json` | The random install number, and the function counts since the last daily send |
 | `reports-sent.json` | The numbers of the problem reports you sent, with the secret that lets you delete each one |
 | `crashes.json` | The app's last ten crashes: the error and where in its code, with your home folder taken out |

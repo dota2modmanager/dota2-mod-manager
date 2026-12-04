@@ -73,11 +73,12 @@ export function paintAccount(): void {
     state.settings = await window.api.settings.get();
     document.dispatchEvent(new Event('mm:account'));
   });
-  // the account's menu: the author's drafts (views/creator.ts), and signing out
+  // the account's menu: the profile (views/profile.ts), the author's drafts (views/creator.ts), and signing out
   document.getElementById('tbUserBtn')?.addEventListener('click', (e) => {
     const btn = e.currentTarget as HTMLElement;
     const r = btn.getBoundingClientRect();
     openMenu([
+      { label: L`Мой профиль`, icon: 'account_circle', onPick: () => void switchView('profile') },
       { label: L`Кабинет автора`, icon: 'edit_note', onPick: () => void openCreator(btn) },
       { separator: true },
       { label: L`Выйти`, icon: 'logout', onPick: async () => {

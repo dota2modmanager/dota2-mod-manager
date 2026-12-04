@@ -353,6 +353,8 @@ fn count_install(o: &Owner, cat: &str, name: &str, style: Option<&Value>) {
     let mods = crate::download_stats::CatalogModsReader::new(&c.catalog.cache_path("mods.json")).read();
     let keys = crate::download_stats::stat_keys_for(mods.as_ref(), cat, name, style);
     c.download_stats.track(&keys);
+    drop(c);
+    crate::owner_profile::count(o, crate::usage_stats::Event::Installed { category: cat, name });
 }
 
 /// A record as one self-contained VPK, its lifted item blocks put back: what it is on its own,

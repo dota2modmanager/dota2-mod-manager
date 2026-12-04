@@ -105,7 +105,11 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         }
         "presets:apply" => {
             let Some(p) = o.core().library.get_preset(&id).cloned() else { return no_preset() };
-            flow(o, &p, true)
+            let r = flow(o, &p, true);
+            if r.get("error").is_none() {
+                crate::owner_profile::count(o, crate::usage_stats::Event::PresetApplied);
+            }
+            r
         }
         "presets:exportPlan" => {
             let cat = catalog_index(o);

@@ -156,6 +156,9 @@ fn set_enabled(o: &Owner, id: &Value, enabled: bool) -> Value {
     drop(c);
     match replaced {
         Ok(replaced) => {
+            if enabled {
+                count_enabled(o, &rec);
+            }
             // not waited for: the switch stood still for the whole build; the bar says how far it is
             if touches_schema(&rec) {
                 drop(o.refresh_schema_in_background());
@@ -164,6 +167,15 @@ fn set_enabled(o: &Owner, id: &Value, enabled: bool) -> Value {
         }
         Err(e) => json!({ "error": e }),
     }
+}
+
+/// A mod switched on, for the profile page's numbers (app/usage_stats.rs).
+fn count_enabled(o: &Owner, rec: &Value) {
+    let text = |k: &str| rec.get(k).and_then(Value::as_str).unwrap_or("");
+    crate::owner_profile::count(
+        o,
+        crate::usage_stats::Event::Enabled { category: text("categoryId"), name: text("name") },
+    );
 }
 
 fn ids(v: &Value) -> Vec<Value> {

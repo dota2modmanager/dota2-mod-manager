@@ -203,6 +203,7 @@ fn launch(o: &Owner) -> Value {
     o.heal();
     // a close seconds from now is a crash worth naming
     crate::owner_watch::launched(o);
+    crate::owner_profile::count_launch(o);
     let _ = o.shell.request("shell.openExternal", vec![json!("steam://rungameid/570")]);
     let game = o.core().game();
     json!({ "ok": true, "warning": crate::steam_appstate::launch_warning(game.as_deref()) })
