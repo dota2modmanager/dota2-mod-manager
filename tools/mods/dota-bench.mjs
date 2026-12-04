@@ -37,6 +37,9 @@
  *                          is pressed before the pictures and the first tab after them, with a
  *                          picture of the switch before and after (02-tabs, 05-tabs-back) to show it
  *                          went back. The switch is the player's choice and the game keeps it.
+ *                          It shows only a persona the account owns; for one it does not, the
+ *                          Arsenal draws the game's persona on a row of its own: --menu with
+ *                          "type:<hero>" in --clicks.
  *   npm run dota:bench -- --direct --vpk <mod_dir.vpk> --hero <hero>
  *                          the demo started by dota2.exe itself rather than through Steam: Steam
  *                          drops the arguments of -applaunch (its log says ShowLaunchOption answered
