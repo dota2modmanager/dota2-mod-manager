@@ -29,6 +29,12 @@
  *                          hero's name, its internal one by default) into the grid's search and
  *                          clicking the tile the grid lights (dota-bench/tile.ps1); then the model is
  *                          turned by dragging, a picture each quarter.
+ *   npm run dota:bench -- --loadout --persona-tab --hero <hero>
+ *                          the game's own persona on the same page, for a picture to hold a built one
+ *                          against: the persona switch over the loadout (the second of its two tabs)
+ *                          is pressed before the pictures and the first tab after them, with a
+ *                          picture of the switch before and after (02-tabs, 05-tabs-back) to show it
+ *                          went back. The switch is the player's choice and the game keeps it.
  *   npm run dota:bench -- --direct --vpk <mod_dir.vpk> --hero <hero>
  *                          the demo started by dota2.exe itself rather than through Steam: Steam
  *                          drops the arguments of -applaunch (its log says ShowLaunchOption answered
@@ -110,7 +116,7 @@ const AT = Object.fromEntries(Object.entries(AT900).map(([k, v]) => [k, v.map((n
 const LOBBY = { dismiss: [960, 597], play: [1696, 1034], create: [1617, 709] };
 
 /** The Heroes tab of the menu's top bar, and where the hero page's model stands and how far a drag turns it a quarter. */
-const MENU = { heroes: [470, 30], model: [960, 560], quarter: 150 };
+const MENU = { heroes: [470, 30], model: [960, 560], quarter: 150, tabs: [1400, 330, 360, 50], classic: [1480, 352], persona: [1650, 352] };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const arg = (name, fallback = null) => { const i = process.argv.indexOf(name); return i === -1 ? fallback : process.argv[i + 1]; };
@@ -338,11 +344,32 @@ async function main() {
       if (tile === 'none') throw new Error(`bench: the Heroes page lit no tile for "${search}" (02-grid.png); give the name the game shows with --search`);
       press(tile.split(' ').map(Number));
       await sleep(6000);
+      // The switch is saved on the player's account: the first tab, where every player stands
+      // unless they chose the persona, goes back after the pictures, and both states are kept.
+      const tabs = process.argv.includes('--persona-tab');
+      const tabShot = (name) => {
+        const [x, y, w, h] = MENU.tabs;
+        const full = path.join(out, `${name}-full.png`);
+        ps('shot.ps1', '-Out', full);
+        ps('crop.ps1', '-In', full, '-Out', path.join(out, `${name}.png`), '-X', x, '-Y', y, '-W', w, '-H', h, '-Scale', 1);
+        fs.rmSync(full, { force: true });
+        shots.push(name);
+      };
+      if (tabs) {
+        tabShot('02-tabs');
+        press(MENU.persona);
+        await sleep(6000);
+      }
       shot('03-loadout');
       for (let k = 1; k <= 3; k++) {
         input('drag', [MENU.model[0], MENU.model[1], MENU.model[0] + MENU.quarter, MENU.model[1]].join(','));
         await sleep(1500);
         shot(`04-turn-${k}`);
+      }
+      if (tabs) {
+        press(MENU.classic);
+        await sleep(3000);
+        tabShot('05-tabs-back');
       }
       fs.writeFileSync(path.join(out, 'verdict.json'), JSON.stringify({ vpk: vpk ?? null, hero, loadout: true, notes }, null, 2));
       return;
