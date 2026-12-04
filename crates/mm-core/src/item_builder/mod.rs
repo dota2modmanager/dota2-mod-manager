@@ -529,3 +529,6 @@ mod costume_tests;
 #[cfg(test)]
 #[path = "persona_given_tests.rs"]
 mod persona_given_tests;
+#[cfg(test)]
+#[path = "persona_off_tests.rs"]
+mod persona_off_tests;
