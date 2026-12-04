@@ -257,10 +257,15 @@ impl ArcanaService {
         }
         let forms = strings(params.get("forms"));
         let base_id = window(set).and_then(|w| w.base);
-        let stored = base_id.and_then(|id| bases.and_then(|b| b.entries(id)));
+        // a base made from the game's files is made here; one rebuilt by hand comes from the store
+        let made = base_id.filter(|id| crate::data::arcana_bases().iter().any(|b| b.id == *id && b.game == Some(true)));
+        let stored = match made {
+            Some(id) => Some(crate::game_base::game_base_from(&index, id, Some(color))?),
+            None => base_id.and_then(|id| bases.and_then(|b| b.entries(id))),
+        };
         // with its models numbered as the game's (model_attachments.rs)
         let base = stored.map(|s| entries_attached_as(s, &|p| index.read(p).ok().flatten()));
-        if let (Some(id), Some(b)) = (base_id, bases) {
+        if let (Some(id), Some(b), None) = (base_id, bases, made) {
             b.want(id);
         }
         let Some(base) = base else {
@@ -268,7 +273,11 @@ impl ArcanaService {
         };
         // the base under the plain paths in the chosen colour, the arcana's pictures and swaps from the game
         let gem = recolor_set(set).ok_or_else(|| format!("recolor: no set {set}"))?.gem;
-        let (colored, _, failed) = crate::arcana_base_color::base_in_color(&base, color, gem);
+        // one made from the game's files is in the colour already
+        let (colored, _, failed) = match made {
+            Some(_) => (base, 0, Vec::new()),
+            None => crate::arcana_base_color::base_in_color(&base, color, gem),
+        };
         if let Some(first) = failed.first() {
             log(format!("arcana: {} files of the base kept their own colour, first {first}", failed.len()));
         }

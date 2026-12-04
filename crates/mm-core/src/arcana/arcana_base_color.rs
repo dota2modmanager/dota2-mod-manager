@@ -169,7 +169,10 @@ impl ColoredBases {
         ready
             .into_iter()
             .map(|r| {
-                let Some(color) = color.filter(|_| r.base.id == TERRORBLADE_BASE) else { return r };
+                // a base made from the game's files was made in the window's colour (game_bases)
+                let Some(color) = color.filter(|_| r.base.id == TERRORBLADE_BASE && r.base.game != Some(true)) else {
+                    return r;
+                };
                 let mut h = Sha1::new();
                 for e in &r.entries {
                     h.update(e.path().as_bytes());

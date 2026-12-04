@@ -236,15 +236,21 @@ at each stock wearable of the hero, and puts the persona's particles under the p
 replace. A row of `data/arcana-bases.json` marked `"game": true` gets its base this way at each
 build, from the user's own game: the app ships nothing of Valve's, and a patch that changes the
 persona changes the base with it. `bases_here` skips such a row, so the base store never asks the
-repository for it, and `game_bases` makes it beside the hand-made ones in `schema_build.rs`.
-Every persona uses it, and so does every arcana but three. Most hand-made arcana bases were the
-game's own files compiled again with a newer compiler, which changed nothing the game shows. The
-three left in the repository hold work the game's files lack: Legion Commander's sword built into
-her body and weapon models, Terrorblade's recoloured particles and materials, and the second
-Spectre style's own files. An arcana's base puts no empty model at the stock wearables, since the
-arcana's body does not have them on it and the pieces of its set go at their paths, where a base's
-file would win (`without_base_files`). For the same reason it leaves out the arcana's refit of a
-stock wearable whose slot the set fills, and it takes nothing from the persona's slots. A row's
+repository for it, and `game_bases` makes it in `schema_build.rs`.
+Every persona and every arcana uses it. An arcana that keeps the hero's own body (Legion
+Commander's) gets that body with the activities and the material set its style names. Its set's
+pieces go where the stock wearables of their slots are, refitted the way its `model` modifiers
+say, and in the style's material set. A look the game picks by the arcana's level (Phantom
+Advent's red style, a choice of mesh in each piece) needs nothing from the base: the pick wears
+the pieces with the style, and the game draws that look from them. An arcana's base puts no empty model at the stock
+wearables, since the arcana's body does not have them on it and the pieces of its set go at their
+paths, where a base's file would win (`without_base_files`). For the same reason it leaves out
+the arcana's refit of a stock wearable whose slot the set fills, and it takes nothing from the
+persona's slots. A row that names a `recolor` set (Terrorblade's) gets the set's gem colour baked
+into its own particles and materials, the hero's ability effects and materials, and the files
+beside its particles (`in_gem_color`): a mod's item brings no gem, so the game would draw the
+arcana in Valve's blue. The arcana window makes that base in the window's colour once instead of
+recolouring a finished one. A row's
 `styles` names the style it is made for, the first when it names none, and
 the generator takes only the modifiers worn in that style: Lifestealer has a row per style, and
 the second moves the `_alt` body and swaps its arms, gears and death model the way the game's

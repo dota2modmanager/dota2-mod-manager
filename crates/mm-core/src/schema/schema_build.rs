@@ -515,8 +515,10 @@ impl TableBuild {
         let here = if (here.is_empty() && !wants_game_base(&picks)) || !pak.exists() {
             here
         } else {
-            let read = reader(pak.index()?);
-            here.extend(game_bases(&picks, vanilla, &read, log));
+            let ix = pak.index()?;
+            let read = reader(ix.clone());
+            let paths = || ix.paths().map(String::from).collect();
+            here.extend(game_bases(&picks, vanilla, &read, &paths, window_color(records), log));
             bases_attached(here, &read)
         };
         // Terrorblade's in the arcana window's colour while its record is on, the persona bases

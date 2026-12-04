@@ -421,37 +421,63 @@ pub fn recolor_set(name: &str) -> Option<&'static RecolorSet> {
     crate::data::recolor_sets().iter().find(|(k, _)| k == name).map(|(_, s)| s)
 }
 
+/// Whether a set recolours the file at this path.
+pub fn covers(set: &RecolorSet, p: &str) -> bool {
+    let under = |prefixes: &[String]| prefixes.iter().any(|f| p.starts_with(f.as_str()));
+    (p.ends_with(".vpcf_c") && (under(&set.own) || under(&set.shared)))
+        || (p.ends_with(".vmat_c") && under(&set.materials))
+}
+
+/// One file of a set in the chosen colour (`bake`: as above), with how many colours changed; None
+/// for a file the set does not cover.
+pub fn recolor_one(
+    set: &RecolorSet,
+    p: &str,
+    file: &[u8],
+    target: Rgb,
+    bake: bool,
+) -> Option<Result<(Vec<u8>, Count), String>> {
+    let under = |prefixes: &[String]| prefixes.iter().any(|f| p.starts_with(f.as_str()));
+    if !covers(set, p) {
+        return None;
+    }
+    if p.ends_with(".vmat_c") {
+        return Some(recolor_material(file, target, bake).map(|(f, changed)| (f, Count { changed, skipped: 0 })));
+    }
+    // an ability's effect is baked: the game hands the gem to Sunder, not to Terror Wave
+    // or Demon Zeal, whose tint then never ran and left Valve's blue
+    let ability = under(&set.abilities);
+    let o = Options {
+        gem: if set.bake { None } else { Some(set.gem) },
+        own: Some(under(&set.own) || ability),
+        bake: bake || ability,
+        from: None,
+    };
+    Some(recolor_resource(file, target, &o))
+}
+
 /// The files of a set in the chosen colour, read from the game's pak01 (`bake`: as above). Files
 /// that fail to read are reported and left out, so a mod carries Valve's own version of them.
 pub fn recolor_files(index: &Index, set: &str, target: Rgb, bake: bool) -> Result<Recolored, String> {
+    recolor_paths(index.paths(), &|p| index.read(p).ok().flatten(), set, target, bake)
+}
+
+/// recolor_files over any list of paths and a reader of them.
+pub fn recolor_paths<'a>(
+    paths: impl Iterator<Item = &'a str>,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    set: &str,
+    target: Rgb,
+    bake: bool,
+) -> Result<Recolored, String> {
     let def = recolor_set(set).ok_or_else(|| format!("recolor: no set {set}"))?;
-    let under = |p: &str, prefixes: &[String]| prefixes.iter().any(|f| p.starts_with(f.as_str()));
     let mut out = Recolored::default();
-    for p in index.paths() {
-        let particle = p.ends_with(".vpcf_c") && (under(p, &def.own) || under(p, &def.shared));
-        let is_material = p.ends_with(".vmat_c") && under(p, &def.materials);
-        if !particle && !is_material {
-            continue;
-        }
-        let run = || -> Result<(Vec<u8>, Count), String> {
-            let file =
-                index.read(p).map_err(|e| e.to_string())?.ok_or("recolor: a file the index names is not there")?;
-            // an ability's effect is baked: the game hands the gem to Sunder, not to Terror Wave
-            // or Demon Zeal, whose tint then never ran and left Valve's blue
-            let ability = under(p, &def.abilities);
-            if particle {
-                let o = Options {
-                    gem: if def.bake { None } else { Some(def.gem) },
-                    own: Some(under(p, &def.own) || ability),
-                    bake: bake || ability,
-                    from: None,
-                };
-                recolor_resource(&file, target, &o)
-            } else {
-                recolor_material(&file, target, bake).map(|(f, changed)| (f, Count { changed, skipped: 0 }))
-            }
+    for p in paths.filter(|p| covers(def, p)) {
+        let r = match read(p) {
+            Some(file) => recolor_one(def, p, &file, target, bake).unwrap_or_else(|| Ok((file, Count::default()))),
+            None => Err("recolor: a file the index names is not there".to_string()),
         };
-        match run() {
+        match r {
             Ok((file, n)) => {
                 out.changed += n.changed;
                 out.skipped += n.skipped;

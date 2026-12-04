@@ -70,12 +70,15 @@ pub fn bases_here(picks: &[BasePick], store: &dyn BaseSource, log: &mut dyn FnMu
     out
 }
 
-/// The bases a set of picks puts on that are made from the game's files (arcana/game_base.rs).
-/// One that cannot be made is logged, and the build goes on without it.
+/// The bases a set of picks puts on that are made from the game's files (arcana/game_base.rs),
+/// Terrorblade's in the arcana window's colour when it has one (`window`). One that cannot be made
+/// is logged, and the build goes on without it.
 pub fn game_bases(
     picks: &[BasePick],
     text: &[u8],
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    paths: &dyn Fn() -> Vec<String>,
+    window: Option<crate::recolor::Rgb>,
     log: &mut dyn FnMut(String),
 ) -> Vec<ReadyBase> {
     let mut out = Vec::new();
@@ -83,7 +86,11 @@ pub fn game_bases(
         if base.game != Some(true) {
             continue;
         }
-        match crate::game_base::game_base_entries(base, text, read) {
+        let made = crate::game_base::game_base_entries(base, text, read).and_then(|e| {
+            let color = window.filter(|_| base.id == TERRORBLADE_BASE);
+            crate::game_base::in_gem_color(base, e, color, paths, read)
+        });
+        match made {
             Ok(e) => out.push(ReadyBase::new(base.clone(), e)),
             Err(e) => log(format!("schema: the base {} was not made from the game's files: {e}", base.id)),
         }
@@ -156,19 +163,23 @@ mod tests {
     #[test]
     fn a_base_made_from_the_game_is_never_asked_of_the_store() {
         let store = Store(RefCell::new(vec![]));
-        // Pugna Automaton is made from the game; Terrorblade's arcana has a hand-made base
+        // Pugna Automaton and Terrorblade's arcana are both made from the game
         let picks = [pick("33977"), pick("5957")];
         let here = bases_here(&picks, &store, &mut |_| {});
-        assert_eq!(store.0.borrow().as_slice(), ["fractal_horns_of_inner_abysm"]);
-        assert!(here.iter().all(|r| r.base.game != Some(true)));
+        assert!(store.0.borrow().is_empty());
+        assert!(here.is_empty());
         assert!(wants_game_base(&picks));
-        assert!(!wants_game_base(&[pick("5957")]));
+        assert!(wants_game_base(&[pick("5957")]));
+        assert!(!wants_game_base(&[pick("1")]));
     }
 
     #[test]
     fn a_game_base_that_cannot_be_made_is_logged_and_left_out() {
         let mut logged = Vec::new();
-        let out = game_bases(&[pick("33977")], b"\"items_game\" { \"items\" { } }", &|_| None, &mut |l| logged.push(l));
+        let out =
+            game_bases(&[pick("33977")], b"\"items_game\" { \"items\" { } }", &|_| None, &Vec::new, None, &mut |l| {
+                logged.push(l)
+            });
         assert!(out.is_empty());
         assert_eq!(logged.len(), 1);
         assert!(logged[0].contains("pugna_automaton_persona"), "{}", logged[0]);
