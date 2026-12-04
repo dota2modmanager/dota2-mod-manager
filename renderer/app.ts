@@ -14,6 +14,7 @@ import './locales/zh-CN-more.js';
 import './locales/en-more.js';
 import './locales/en-decor.js';
 import './locales/en-profile.js';
+import './locales/languages.ts';
 import './i18n.js';
 import './ui/gfx.ts';
 import './shell/errors.ts';
@@ -83,7 +84,7 @@ async function offerToolchain(): Promise<void> {
   state.favorites = new Set(Array.isArray(cfg.favorites) ? cfg.favorites : []);
   state.panels = readPanels(cfg.panels);
   applyContentZoom(Number(cfg.uiScale) || 1);
-  window.I18N_LANG = cfg.uiLang === 'ru' || cfg.uiLang === 'zh-CN' ? cfg.uiLang : 'en';
+  window.I18N_LANG = window.uiLang(cfg.uiLang);
   try { localStorage.setItem('uiLang', window.I18N_LANG); } catch { /* ignore */ }
   applyStaticI18n();
   mountMatchPill();

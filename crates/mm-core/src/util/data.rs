@@ -29,6 +29,10 @@ macro_rules! table {
 
 table!(i18n_en, "i18n-en.json");
 table!(i18n_zh_cn, "i18n-zh-CN.json");
+table!(i18n_uk, "i18n-uk.json");
+table!(i18n_es, "i18n-es.json");
+table!(i18n_pt_br, "i18n-pt-BR.json");
+table!(i18n_pl, "i18n-pl.json");
 table!(hero_display, "hero-display.json");
 table!(hero_alias, "hero-alias.json");
 

@@ -156,11 +156,7 @@ function SettingsScreen({ m, actions }: { m: SettingsModel; actions: SettingsAct
                 icon="translate"
                 label={L`Язык`}
                 value={m.uiLang}
-                options={[
-                  { value: 'en', label: 'English' },
-                  { value: 'ru', label: 'Русский' },
-                  { value: 'zh-CN', label: '简体中文' },
-                ]}
+                options={window.UI_LANGS.map((l) => ({ value: l.code, label: l.name }))}
                 onPick={(lang) => actions.language(lang)}
               />
             </Row>

@@ -505,6 +505,26 @@ change what is installed or where a link goes.
 *Check:* `translation` in `renderer/i18n.js` and `t` in `crates/mm-core/src/app/i18n.rs` for the fallback, and
 `crates/mm-core/src/app/i18n.rs`, whose tests check Chinese coverage and placeholders.
 
+### Ukrainian, Spanish, Brazilian Portuguese and Polish arrived translated, and fall back to English
+
+Added on 2026-12-04. Who reads the site says which languages: after Russia, Ukraine sends the most
+visitors from search (about 16% of clicks in [issue #3](https://github.com/dota2modmanager/dota2-mod-manager/issues/3)),
+and Dota is played in Peru, Brazil and Poland by many people the Russian and English pages do not
+reach. Each language is one file, `renderer/locales/<code>.json` for the window and
+`crates/mm-core/data/i18n-<code>.json` for the core, translated in one pass from the Russian and the
+English. Spanish is the Latin American one, as Dota's own `latam` text is.
+
+They follow the Chinese rule and not the English one: a string added later shows in English until
+somebody translates it, so a pull request is still written in Russian and English only.
+`test/languages.test.ts` checks that what a language has is right, its placeholders, tags and no
+Russian left, and not that it has everything. Cosmetic names, and the game words the item builder
+shows, come from the player's own game in that language, as they do for Chinese.
+
+The list of languages is in two places that test each other: `UI_LANGS` in `renderer/i18n.js` and
+`Lang` in `crates/mm-core/src/app/i18n.rs`.
+
+*Check:* `node --test test/languages.test.ts`, and `cargo test -p mm-core i18n`.
+
 ### Hero items go in as files, and the item table keeps only what files cannot do
 
 Decided on 2026-11-06. A pick from the item builder is a pak in the language folder. The game reads that folder by itself, so nothing of the game's is edited and no permission is asked.

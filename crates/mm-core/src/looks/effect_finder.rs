@@ -50,11 +50,7 @@ fn vpcf(p: &str) -> String {
 }
 
 fn lang_file(lang: &str) -> &'static str {
-    match lang {
-        "ru" => "russian",
-        "zh-CN" => "schinese",
-        _ => "english",
-    }
+    crate::i18n::valve_language(lang)
 }
 
 /// The files of a group that no other file of it brings along.

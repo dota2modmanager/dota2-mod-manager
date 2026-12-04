@@ -370,7 +370,7 @@ Imported paks and arcana recolours are their own paks and are not held yet.
 
 ## The catalog is somebody else's
 
-Chinese item labels are resolved from Valve's installed localization by `crates/mm-core/src/item_builder/cosmetic_names.rs`.
+Item labels in every window language but English and Russian are resolved from Valve's installed localization by `crates/mm-core/src/item_builder/cosmetic_names.rs` (`localized_cosmetic_names`).
 The renderer's `renderer/ui/cosmetic-name.ts` uses these labels for display and bilingual search,
 keeping canonical names for icon lookup, favourites and saved picks. Missing names keep English.
 
@@ -661,7 +661,7 @@ says what it owns. The rest:
 | `renderer/settings/PreviewCacheBlock.tsx` | Optional per-hero preparation of the GLB and particle-resource disk cache via `preview3d:warm` |
 | `renderer/app.ts`, `renderer/shell/*` | The window's start, and its own elements every screen reaches: the title bar, search, the switches, progress, drops, updates |
 | `renderer/api/*` | What every channel the window calls takes and answers |
-| `renderer/i18n.js`, `renderer/locales/*` | Russian, English and Simplified Chinese for the window; the core's own strings are `crates/mm-core/src/app/i18n.rs` |
+| `renderer/i18n.js`, `renderer/locales/*` | the window's languages: Russian, English, Simplified Chinese, and Ukrainian, Spanish, Brazilian Portuguese and Polish in `locales/<code>.json` (`locales/languages.ts`); the core's own strings are `crates/mm-core/src/app/i18n.rs` |
 | `renderer/catalog/*`, `renderer/library/*`, `renderer/presets/*`, `renderer/settings/*`, `renderer/studio/*`, `renderer/home/*`, `renderer/profile/*` | The screens, in React; Home is where the window opens and where the name in the title bar leads; the profile, opened from the account menu, shows the account's role, likes, follows and presets beside what this computer counted (`crates/mm-core/src/app/usage_stats.rs`, never sent anywhere); Items is the catalog screen with the game's looks (`renderer/views/catalog/sections.ts`), the Workshop gathers the tools built from the game's own files |
 | `renderer/creator/*` | The author's window: drafts of mods for the catalog, the upload terms, and the submissions the catalog reports back, opened from the account menu |
 | `tools/release/uploader-token.mjs` | The catalog uploader's token, encrypted into `build/stats/uploader-token.bin` for a release build and never committed |

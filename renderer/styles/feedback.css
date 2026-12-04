@@ -133,7 +133,7 @@ html[lang="ru"] body.dropping::after {
 }
 .lang-pick-overlay.show { opacity: 1; }
 .lang-pick-box {
-  width: min(420px, calc(90vw / var(--content-zoom)));
+  width: min(640px, calc(90vw / var(--content-zoom)));
   background: var(--surface-solid);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
@@ -158,7 +158,8 @@ html[lang="ru"] body.dropping::after {
 }
 .lang-pick-box h2 { font-size: 21px; font-weight: 800; margin-bottom: 6px; }
 .lang-pick-box > p { font-size: 12.5px; color: var(--text-muted); margin-bottom: 22px; }
-.lang-pick-opts { display: flex; flex-direction: column; gap: 11px; }
+/* seven languages: two columns where the window has room, one name per line in each */
+.lang-pick-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
 .lang-pick-btn {
   display: flex;
   align-items: center;
@@ -193,7 +194,8 @@ html[lang="ru"] body.dropping::after {
   background: color-mix(in srgb, var(--md-primary) 20%, transparent);
   border: 1px solid color-mix(in srgb, var(--md-primary) 25%, transparent);
 }
-.lp-text { flex: 1; display: flex; flex-direction: column; line-height: 1.35; }
+.lp-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.lp-text b, .lp-text small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lp-text b { font-size: 15px; font-weight: 700; }
 .lp-text small { font-size: 11.5px; color: var(--text-faint); }
 .lang-pick-btn .lp-go { color: var(--text-faint); transition: transform 0.2s var(--ease); }

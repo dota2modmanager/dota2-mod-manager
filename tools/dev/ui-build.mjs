@@ -24,7 +24,7 @@ export const OUT_DIR = path.join(root, 'out', 'renderer-tauri');
  * ipc.localhost, which the page's connect-src has to name, as vite.config.mjs does for the main page. */
 export const UNINSTALL_PAGE = [
   'uninstall.html', 'uninstall.js', 'i18n.js',
-  'locales/zh-CN-catalog.js', 'locales/zh-CN-library.js', 'locales/zh-CN-app.js',
+  'locales/zh-CN-catalog.js', 'locales/zh-CN-library.js', 'locales/zh-CN-app.js', 'locales/uninstall-langs.js',
   'styles/fonts.css', 'styles/themes.css', 'styles/tokens.css', 'styles/base.css', 'styles/controls.css', 'styles/modal.css',
   'fonts',
 ];

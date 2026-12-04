@@ -81,11 +81,7 @@ pub type Tokens = std::sync::Arc<IndexMap<String, String>>;
 pub type Names = std::sync::Arc<BTreeMap<String, String>>;
 
 fn lang_file(lang: &str) -> &'static str {
-    match lang {
-        "ru" => "russian",
-        "zh-CN" => "schinese",
-        _ => "english",
-    }
+    crate::i18n::valve_language(lang)
 }
 
 fn game_index(game: &std::path::Path) -> Option<crate::vpk::Index> {
@@ -132,13 +128,18 @@ pub fn style_name(tokens: &IndexMap<String, String>, token: &str, fallback: impl
     }
 }
 
-/// The cosmetics' names in Chinese, by schema name: read-only, offline and refreshed after a game
-/// update; a missing language file keeps English (the name is left out).
-pub fn chinese_cosmetic_names(game: &std::path::Path, schema_text: &[u8]) -> std::sync::Arc<BTreeMap<String, String>> {
+/// The cosmetics' names in the app's language `lang` (its code: "zh-CN", "uk"...), by schema name:
+/// read-only, offline and refreshed after a game update; a missing language file keeps English
+/// (the name is left out). One language is kept at a time, the one the window is in.
+pub fn localized_cosmetic_names(
+    game: &std::path::Path,
+    schema_text: &[u8],
+    lang: &str,
+) -> std::sync::Arc<BTreeMap<String, String>> {
     use std::sync::{Arc, Mutex};
     static CACHE: OnceLock<Mutex<Option<(String, String, Names)>>> = OnceLock::new();
     let Ok(stamp) = crate::pak_stamp::game_schema_stamp(game) else { return Arc::default() };
-    let at = game.display().to_string();
+    let at = format!("{}|{}", game.display(), lang_file(lang));
     let cache = CACHE.get_or_init(Default::default);
     if let Some((g, s, names)) = cache.lock().unwrap().as_ref() {
         if *g == at && *s == stamp {
@@ -148,7 +149,9 @@ pub fn chinese_cosmetic_names(game: &std::path::Path, schema_text: &[u8]) -> std
     let Some(index) = game_index(game) else { return Arc::default() };
     let mut tokens = IndexMap::new();
     for file in ["dota", "items"] {
-        let Ok(data) = index.read(&format!("resource/localization/{file}_schinese.txt")) else { return Arc::default() };
+        let Ok(data) = index.read(&format!("resource/localization/{file}_{}.txt", lang_file(lang))) else {
+            return Arc::default();
+        };
         tokens.extend(data.map(|d| localization_tokens(&d)).unwrap_or_default());
     }
     let Ok(items) = crate::schema::items_of(schema_text) else { return Arc::default() };

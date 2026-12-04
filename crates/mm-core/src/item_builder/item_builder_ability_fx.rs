@@ -128,11 +128,7 @@ pub fn fx_target(items: &[SchemaItem], n: u64) -> Option<&SchemaItem> {
 }
 
 fn lang_file(lang: &str) -> &'static str {
-    match lang {
-        "ru" => "russian",
-        "zh-CN" => "schinese",
-        _ => "english",
-    }
+    crate::i18n::valve_language(lang)
 }
 
 /// An ability effects slot's name: "Эффекты: Enchant Totem".

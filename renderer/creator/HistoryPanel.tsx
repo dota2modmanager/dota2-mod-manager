@@ -31,7 +31,7 @@ const STATE = (): Record<HistoryState, { label: string; icon: string }> => ({
 function stamped(iso?: string): string {
   if (!iso) return '';
   const d = new Date(iso);
-  return isNaN(d.getTime()) ? '' : d.toLocaleString(window.I18N_LANG === 'ru' ? 'ru-RU' : 'en-GB');
+  return isNaN(d.getTime()) ? '' : d.toLocaleString(window.I18N_LANG === 'en' ? 'en-GB' : window.i18nLocale());
 }
 
 function when(iso?: string): string {
