@@ -62,6 +62,9 @@ export function heroMaterial(m, texture, time, light, cube = null) {
     // along the lookup's colours (tintCycle: speed, by the angle to the eye, only in the mask)
     tTintMask: { value: m.tintMask ? texture(m.tintMask) : BLACK }, uTint: { value: srgb(m.tint?.length === 3 ? m.tint : [1, 1, 1]) },
     tTintLookup: { value: m.tintLookup ? texture(m.tintLookup, true) : BLACK }, uTintCycle: { value: new THREE.Vector3(...(m.tintCycle?.length === 3 ? m.tintCycle : [0, 0, 0])) },
+    // hero.vfx's "blend to full": each mask is at least its g_fl*BlendToFull (heroMasks, then heroSpec order)
+    uFull1: { value: new THREE.Vector4(...(m.blendToFull?.length === 8 ? m.blendToFull.slice(0, 4) : [0, 0, 0, 0])) },
+    uFull2: { value: new THREE.Vector4(...(m.blendToFull?.length === 8 ? m.blendToFull.slice(4) : [0, 0, 0, 0])) },
   };
   // The builder can inherit a prismatic color onto a cosmetic whose glow
   // is painted in the base texture rather than linked to $GemColor.
@@ -167,6 +170,7 @@ vec3 studioPaint(vec3 linear, vec2 uv, int zone) {
   else next = vec3(fract(t.x + (fract(uv.x) + fract(uv.y)) * 0.5), max(hsv.y, 0.6), min(1.0, hsv.z * max(t.z, 0.5) * 1.2));
   return pow(paintRgb(next), vec3(2.2));
 }
+uniform vec4 uFull1, uFull2;
 uniform vec3 uRimColor, uSpecColor, uDetailTint, uLightDir, uLightColor, uAmbientDir, uAmbientColor, uAmbientTint, uShadowColor, uUp;`)
       .replace('#include <opaque_fragment>', `${m.color ? '' : 'vec2 vMapUv = vec2(0.0);'}
 vec4 heroMasks = texture2D(tMasks, vMapUv), heroSpec = texture2D(tSpec, vMapUv);
@@ -175,7 +179,9 @@ ${m.workshopMasks ? `// the game's own masks, in the Workshop's layout: masks 1 
 // combo: it always mixes towards the albedo by masks 1 A (Invoker Kid's orbs light their faces that way)
 vec4 heroRaw1 = ${m.masks ? 'heroMasks' : 'vec4(0.0)'}, heroRaw2 = ${m.specular ? 'heroSpec' : 'vec4(0.0)'};
 heroMasks = vec4(heroRaw1.r, heroRaw1.a, heroRaw2.g, heroRaw1.g);
-heroSpec = vec4(heroRaw2.r, heroRaw1.b, heroRaw2.b, heroRaw2.a);` : ''}
+heroSpec = vec4(heroRaw2.r, heroRaw1.b, heroRaw2.b, heroRaw2.a);
+// each at least its g_fl*BlendToFull, as hero.vfx takes them (Vengeful Spirit's weapon is detailed all over)
+heroMasks = max(heroMasks, uFull1); heroSpec = max(heroSpec, uFull2);` : ''}
 vec4 heroDetailTex = texture2D(tDetail, vMapUv * uDetailScale + fract(uDetailScroll * uTime));
 // the recolour: each zone's paint and material by how much of the pixel is in it
 float heroW[9];

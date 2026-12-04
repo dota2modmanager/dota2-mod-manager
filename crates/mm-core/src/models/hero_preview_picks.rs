@@ -163,9 +163,13 @@ pub fn entity_model(block: &str, hero: &str) -> Option<String> {
     })
 }
 
-/// What an item wears besides its model, in the first style: second models, and the body groups it sets.
+/// What an item wears besides its model, in the first style: second models, the body groups it sets,
+/// its arcana level, and the hero's size on the loadout ("hero_scale", by unit): the game reads a
+/// modifier's `LoadoutScale` there, else its `ModelScale` (client.dll 0x181d819d1), as it does a
+/// hero's script, so Vengeful Spirit in her arcana stands at 0.9, not her own 0.98.
 pub fn worn_extras(visuals: &str) -> Value {
     let (mut models, mut groups, mut arcana) = (Vec::new(), Vec::new(), 0.0f64);
+    let mut scales = serde_json::Map::new();
     for m in modifier_blocks(visuals) {
         let style = field(&m, "style").filter(|s| !s.is_empty()).map_or(0.0, |s| crate::js::to_number(&json!(s)));
         if style != 0.0 {
@@ -180,6 +184,12 @@ pub fn worn_extras(visuals: &str) -> Value {
             let level = field(&m, "level").map_or(f64::NAN, |v| crate::js::to_number(&json!(v)));
             arcana = if level > arcana { level } else { arcana };
         }
+        if let (Some("hero_scale"), Some(a)) = (ty.as_deref(), &asset) {
+            let size = |k: &str| field(&m, k).map(|v| crate::js::to_number(&json!(v))).filter(|x| *x > 0.0);
+            if let Some(s) = size("LoadoutScale").or_else(|| size("ModelScale")) {
+                scales.insert(a.to_lowercase(), crate::js::json_number(s));
+            }
+        }
         let modifier = field(&m, "modifier").filter(|x| !x.is_empty());
         if let (Some("bodygroup_visibility"), Some(a), Some(md)) = (ty.as_deref(), &asset, modifier) {
             let value = field(&m, "value").map_or(f64::NAN, |v| crate::js::to_number(&json!(v)));
@@ -187,7 +197,7 @@ pub fn worn_extras(visuals: &str) -> Value {
             groups.push(json!({ "model": normalize_asset_path(a), "group": md.to_lowercase(), "value": crate::js::json_number(value) }));
         }
     }
-    json!({ "models": models, "groups": groups, "arcana": crate::js::json_number(arcana) })
+    json!({ "models": models, "groups": groups, "arcana": crate::js::json_number(arcana), "scales": scales })
 }
 
 /// The groups a wearable is drawn with: the game sets every wearable's "arcana" group to the hero's
@@ -493,5 +503,15 @@ mod stock_slot_tests {
         let own = IndexMap::from([("arcana".to_string(), 3.0), ("head".to_string(), 1.0)]);
         assert_eq!(wearable_groups(None, 2.0), IndexMap::from([("arcana".to_string(), 2.0)]));
         assert_eq!(wearable_groups(Some(&own), 2.0), own);
+    }
+
+    /// An item's "hero_scale" sizes its hero on the loadout: its LoadoutScale, else its ModelScale.
+    #[test]
+    fn a_worn_hero_scale_sizes_the_hero_on_the_loadout() {
+        let venge = r#""asset_modifier" { "type" "hero_scale" "asset" "npc_dota_hero_vengefulspirit" "LoadoutScale" "0.900000" }"#;
+        assert_eq!(worn_extras(venge)["scales"], json!({ "npc_dota_hero_vengefulspirit": 0.9 }));
+        let model = r#""asset_modifier" { "type" "hero_scale" "asset" "npc_dota_hero_tiny" "ModelScale" "1.2" }"#;
+        assert_eq!(worn_extras(model)["scales"], json!({ "npc_dota_hero_tiny": 1.2 }));
+        assert_eq!(worn_extras("")["scales"], json!({}));
     }
 }
