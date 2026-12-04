@@ -340,6 +340,7 @@
 ["У мода нет файлов для загрузки","The mod has no files to upload"],
 ["Обновить мод можно только одним стилем","An update can carry only one style"],
 ["Загрузка не удалась: HTTP {0}","Upload failed: HTTP {0}"],
+["Сервер загрузки не ответил ({0}). Похоже, твоя сеть не пускает на workers.dev: впиши «Прокси загрузок» в настройках или включи VPN. Или нажми «Сохранить архив» и отправь мод ведущему каталога.","The upload server didn’t answer ({0}). Your network may be blocking workers.dev: fill in “Download proxy” in Settings or turn on a VPN. Or press “Save the archive” and send the mod to the catalog maintainer."],
 ["Нет ключа загрузки","No upload key"],
 ["Не удалось узнать лимит загрузки","Couldn’t read the upload quota"],
 ["Сначала прими условия загрузки","Accept the upload terms first"],

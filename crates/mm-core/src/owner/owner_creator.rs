@@ -182,7 +182,10 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             };
             let (draft, styles) = store.upload_bundle(&id)?;
             let net = o.core().net.clone();
-            let sent = creator_upload::submit_mod(&net, &draft, &styles, &token, creator_upload::UPLOAD_API)?;
+            // the support report has only the log to go on when an author says publishing fails
+            let sent = creator_upload::submit_mod(&net, &draft, &styles, &token, creator_upload::UPLOAD_API)
+                .inspect_err(|e| o.diag(&format!("creator upload failed: {e}")))?;
+            o.diag(&format!("creator upload: sent, {}", sent.pr_url));
             Ok(json!({ "url": sent.pr_url, "id": sent.id }))
         })(),
         _ => Err(format!("no handler for {channel}")),
