@@ -5,7 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::{apply, paths, revert, state, FOLDER};
+use super::{apply, paths, resign, revert, state, FOLDER};
 use crate::kv::{latin1, to_latin1};
 use crate::patcher_gameinfo::MARKER;
 use crate::patcher_signatures::{file_hashes, signature_line};
@@ -173,4 +173,37 @@ fn a_tree_with_no_gameinfo_is_refused() {
     let t = tree("missing", None);
     fs::remove_file(paths(&t.game).gameinfo).unwrap();
     assert!(apply(&t.game, FOLDER, &t.backups).is_err());
+}
+
+#[test]
+fn a_patch_whose_line_an_update_took_from_the_list_is_signed_again_without_touching_gameinfo() {
+    let t = tree("resign", Some(&list_for('A', BRANCH.as_bytes())));
+    apply(&t.game, FOLDER, &t.backups).unwrap();
+    let p = paths(&t.game);
+    let branch_before = fs::read(&p.branch).unwrap();
+    // the update: Valve's list for build B, our line not in it, gameinfo_branchspecific.gi untouched
+    fs::write(&p.signatures, to_latin1(&list_for('B', BRANCH.as_bytes()))).unwrap();
+    let st = state(&t.game, Some(FOLDER)).unwrap();
+    assert!(st.patched && st.signable && !st.signed && !st.outdated);
+
+    let st = resign(&t.game, FOLDER, &t.backups).unwrap();
+    assert!(st.signed);
+    assert_eq!(fs::read(&p.branch).unwrap(), branch_before, "only the list was written");
+    let sig = read(&p.signatures);
+    assert_eq!(exe_hash(&sig).as_deref(), Some("B".repeat(40).as_str()), "after the new build's own content");
+    assert!(sig.trim_end().ends_with(&signature_line(&branch_before)));
+    assert_eq!(sig.matches("gameinfo_branchspecific").count(), 2, "Valve's entry and ours, once");
+}
+
+#[test]
+fn signing_again_is_a_no_op_for_a_signed_or_unpatched_install() {
+    let t = tree("resign-idle", Some(&list_for('A', BRANCH.as_bytes())));
+    let p = paths(&t.game);
+    let vanilla = read(&p.signatures);
+    resign(&t.game, FOLDER, &t.backups).unwrap();
+    assert_eq!(read(&p.signatures), vanilla, "nothing patched, nothing to sign");
+    apply(&t.game, FOLDER, &t.backups).unwrap();
+    let signed = read(&p.signatures);
+    assert!(resign(&t.game, FOLDER, &t.backups).unwrap().signed);
+    assert_eq!(read(&p.signatures), signed, "signed already, the list is left alone");
 }

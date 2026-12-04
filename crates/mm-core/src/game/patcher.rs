@@ -206,6 +206,23 @@ pub fn apply(game: &Path, folder: &str, backup_dir: &Path) -> Result<PatchState,
     state(game, Some(folder))
 }
 
+/// Write our line into the signature list again, for a patch that is on and current: a Dota update
+/// or Steam's file check replaces dota.signatures and takes the line with it, while the patched
+/// gameinfo_branchspecific.gi stays. Only the list is written, from the list the game has now.
+pub fn resign(game: &Path, folder: &str, backup_dir: &Path) -> Result<PatchState, String> {
+    let p = paths(game);
+    let now = state(game, Some(folder))?;
+    if !now.patched || !now.signable || now.signed {
+        return Ok(now);
+    }
+    backup_once(&p.signatures, backup_dir, &strip_signatures, &has_signature_patch, None)?;
+    let sig_orig = strip_signatures(&read_latin1(&p.signatures)?);
+    let line = signature_line(&fs::read(&p.branch).map_err(io)?);
+    let text = format!("{}\r\n{line}\r\n", sig_orig.trim_end_matches(crate::js::is_space));
+    write_atomic(&p.signatures, &to_latin1(&text))?;
+    state(game, Some(folder))
+}
+
 /// Put the originals back (the signature list first) and drop the folder if it is empty.
 pub fn revert(game: &Path, folder: Option<&str>, backup_dir: &Path) -> Result<PatchState, String> {
     let p = paths(game);
