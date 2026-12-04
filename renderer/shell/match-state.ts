@@ -51,11 +51,12 @@ export function slotHeroes(slot: string): string[] {
   return m ? m[1].split('+').map(short).filter(Boolean) : [];
 }
 
-/** Whether match mode keeps this slot's pick out of the game: on, the game is built for a hero, and the
- * slot dresses another (match_hold.rs held). Outside a match every look is on. The pick stays on in the
- * app all the same. */
+/** Whether the game keeps this slot's pick out: it is built for a hero, and the slot dresses another
+ * (match_hold.rs held). Outside a match every look is on. The pick stays on in the app all the same.
+ * Switched off under a running Dota, the game still has its build until it closes, so the hero is still
+ * applied then and the pauses stay with it. */
 export function heldSlot(slot: string, s: MatchState | null): boolean {
-  if (!s?.on || !s.applied) return false;
+  if (!s?.applied) return false;
   const heroes = slotHeroes(slot);
   return heroes.length > 0 && !heroes.includes(short(s.applied));
 }

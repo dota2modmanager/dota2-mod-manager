@@ -360,7 +360,9 @@ is never paused. What was built for a paused pick is kept, so switching back is 
 **Which hero is played.** With match mode on and no hero applied, every look goes into the game.
 With a hero applied (settings `matchHero`, set by Restart & play), that hero's looks go in and every
 other hero's stay out. Switching match mode on builds nothing, and switching it off builds only if a
-hero was narrowing the build.
+hero was narrowing the build. Switched off under a running
+Dota, the game still has the narrowed build until it closes, so the hero stays applied until then:
+the pauses stay on the tiles, and they go with the build that runs when Dota closes.
 
 **Never under a running game.** `crates/mm-core/src/owner/owner_match.rs` keeps the switch while Dota
 runs and builds when it closes, or at the next Play or start of the app (`schemaPending`). What else

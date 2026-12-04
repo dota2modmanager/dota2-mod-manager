@@ -270,8 +270,11 @@ test('the hero the game is built for is not held, and every other hero still is 
   assert.equal(heldSlot('item::courier', luna), false);
   // a name the way the game spells it
   assert.equal(heldSlot('item:luna:head', state({ on: true, applied: 'npc_dota_hero_luna' })), false);
-  // off, whoever was applied, holds nothing
-  assert.equal(heldSlot('item:axe:head', state({ on: false, applied: 'luna' })), false);
+  // switched off under a running Dota that still has her build: the pauses stay until it closes
+  assert.equal(heldSlot('item:axe:head', state({ on: false, applied: 'luna', pending: true })), true);
+  assert.equal(heldSlot('item:luna:head', state({ on: false, applied: 'luna', pending: true })), false);
+  // and with no hero applied (the game's build is every look), off holds nothing
+  assert.equal(heldSlot('item:axe:head', state({ on: false })), false);
 });
 
 const timed = (over: Partial<MatchState> = {}): MatchState => state({ on: true, seen: true, listening: true, now: 1_000_000, ...over });

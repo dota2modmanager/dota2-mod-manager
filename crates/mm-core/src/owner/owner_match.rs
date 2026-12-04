@@ -574,6 +574,11 @@ fn set_enabled(o: &Owner, on: bool) -> Value {
     // switched on, nothing is held back, so there is nothing to build; switched off, the build goes back
     // to every look only if a hero was narrowing it
     let narrowed = applied(o).is_some();
+    // and a Dota that is running still has that narrowed build (it holds its paks) until it closes: the
+    // hero stays what the game has, for the pauses on the tiles and for the build that is owed, so
+    // nothing changes on screen before the game does. A build that never finished is no such hero
+    let in_game =
+        narrowed && !o.core().settings.get("matchBuilding").is_some_and(crate::js::truthy) && (o.opts.dota_running)();
     if on {
         {
             let mut c = o.core();
@@ -584,7 +589,7 @@ fn set_enabled(o: &Owner, on: bool) -> Value {
         set_up(o);
         refresh_flag(o);
     } else {
-        take_down(o);
+        take_down(o, in_game);
     }
     o.diag(&format!("match mode: {}", if on { "on" } else { "off" }));
     if !on && narrowed {
@@ -594,8 +599,9 @@ fn set_enabled(o: &Owner, on: bool) -> Value {
 }
 
 /// Everything match mode keeps outside the settings let go of: the listener, the file in the game,
-/// what Dota said. The settings and the build are the caller's.
-fn take_down(o: &Owner) {
+/// what Dota said. The settings and the build are the caller's. `keep_hero`: the running game still has
+/// that hero's narrowed build, so the hero stays until Dota closes and the owed build runs.
+fn take_down(o: &Owner, keep_hero: bool) {
     stop(o);
     if let Some(game) = o.core().game() {
         match crate::gsi::remove_cfg(&game) {
@@ -606,7 +612,9 @@ fn take_down(o: &Owner) {
     }
     let mut c = o.core();
     let _ = c.settings.set("matchMode", json!(false));
-    let _ = c.settings.set("matchHero", Value::Null);
+    if !keep_hero {
+        let _ = c.settings.set("matchHero", Value::Null);
+    }
     let _ = c.settings.set("matchBuilding", json!(false));
     c.match_watch.error = None;
     disarm_revert(&mut c.match_watch);
@@ -883,13 +891,13 @@ pub fn on_running(o: &Owner, open: bool) {
     }
     // a Dota that started and closed again within the wait is a close like any other
     disarm_revert(&mut o.core().match_watch);
+    // the hero's looks come off with the game that had them, whether match mode is still on or was
+    // switched off while the game ran
     let mut build = owed;
-    if is_on(o) {
-        if let Some(hero) = applied(o) {
-            o.diag(&format!("match mode: Dota closed, {hero}'s looks come off"));
-            set_applied(o, None);
-            build = true;
-        }
+    if let Some(hero) = applied(o) {
+        o.diag(&format!("match mode: Dota closed, {hero}'s looks come off"));
+        set_applied(o, None);
+        build = true;
     }
     if told {
         o.diag("match mode: Dota closed");
@@ -929,6 +937,16 @@ fn finish_late(o: &Owner, told: bool) {
 /// whether that match ended cannot be known, and nobody should be left in the player's looks.
 pub fn start(o: &Arc<Owner>) {
     if !is_on(o) {
+        // switched off under a running Dota, and the app closed before it did: that game still has the
+        // hero's build, so its looks come back when it closes; with no game running they come back now
+        if applied(o).is_some() {
+            if (o.opts.dota_running)() {
+                o.core().match_watch.owed = true;
+            } else {
+                set_applied(o, None);
+                drop(o.refresh_schema_in_background());
+            }
+        }
         return;
     }
     set_up(o);
