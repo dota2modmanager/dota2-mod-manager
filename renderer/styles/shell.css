@@ -555,10 +555,12 @@ html[data-platform="macos"] .tb-controls { display: none; }
 .match-action:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .match-action[disabled] { opacity: 0.5; cursor: default; }
 
-/* the dialog the pill opens: above the bar, outside the group that clips what overflows it */
+/* the dialog the pill opens: above the bar, outside the group that clips what overflows it. It hangs
+   from the pill's right edge, the switch's, which does not move: the words beside the switch come and go
+   to its left, and a dialog anchored to the left edge shifted with them when match mode was turned on. */
 .sb-match { position: relative; display: inline-flex; align-items: center; }
 .match-dialog {
-  position: absolute; bottom: calc(100% + var(--space-2)); left: 0; z-index: var(--z-toast);
+  position: absolute; bottom: calc(100% + var(--space-2)); right: 0; z-index: var(--z-toast);
   width: 340px; max-width: calc(100vw - var(--space-6)); box-sizing: border-box;
   display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4);
   border: 1px solid var(--border); border-radius: var(--radius-md);

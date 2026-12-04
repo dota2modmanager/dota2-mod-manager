@@ -46,6 +46,25 @@ test('off after it has been turned on once, the switch just turns it on, and say
   assert.equal(pillModel(state({ on: true })).explain, false);
 });
 
+test('switched off under a running Dota, the pill says the looks come back after it closes', () => {
+  const m = pillModel(state({ on: false, seen: true, pending: true, dotaRunning: true }));
+  assert.equal(m.on, false);
+  assert.equal(m.text, 'Снятие паузы после закрытия Dota');
+  assert.match(m.title, /образы вернутся, когда ты её закроешь/);
+  assert.equal(m.pending, true);
+  assert.equal(m.paused, false, 'no pause icon: this is the pause going away');
+  assert.equal(m.chevron, true, 'the words open the dialog like the others');
+  assert.equal(m.action, null);
+  // hovering the switch still says what the switch does, not what the words say
+  assert.equal(m.switchTitle, 'Матч-режим: нажми, чтобы включить.');
+  // nothing owed, or never turned on: no words, as before
+  assert.equal(pillModel(state({ seen: true })).text, '');
+  assert.equal(pillModel(state({ seen: true })).switchTitle, undefined);
+  assert.equal(pillModel(null).text, '');
+  // turned on again under the same Dota: the pause that comes after it closes, as ever
+  assert.equal(pillModel(state({ on: true, seen: true, pending: true, dotaRunning: true })).text, 'Пауза после закрытия Dota');
+});
+
 test('the first time, the second click turns match mode on and the dialog stays open for what it now has to say', () => {
   const first = pillModel(state());
   // the first click only explains

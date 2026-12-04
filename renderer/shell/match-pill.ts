@@ -13,10 +13,12 @@ export interface PillAction {
 
 export interface PillModel {
   on: boolean;
-  /** the words beside the switch; empty while match mode is off */
+  /** the words beside the switch; empty while match mode is off, unless the looks it put back wait for Dota to close */
   text: string;
   /** what hovering the words says */
   title: string;
+  /** what hovering the switch says, where that is not what the words say: off, with the restore still owed */
+  switchTitle?: string;
   /** the words open the dialog, and say so with an arrow */
   chevron: boolean;
   /** the looks are not paused yet: Dota is running and holds its files */
@@ -65,8 +67,13 @@ export function pillModel(s: MatchState | null): PillModel {
   if (!s?.on) {
     // the first time the switch explains itself; after that it just turns on
     const explain = !s?.seen;
-    return { ...rest, on: false, text: '', chevron: false, pending: false, paused: false, explain,
-      title: explain ? L`Матч-режим: нажми, чтобы узнать подробности, нажми ещё раз, чтобы включить.` : L`Матч-режим: нажми, чтобы включить.` };
+    const off = explain ? L`Матч-режим: нажми, чтобы узнать подробности, нажми ещё раз, чтобы включить.` : L`Матч-режим: нажми, чтобы включить.`;
+    // switched off under a running Dota, which holds its files: the game keeps the pause it has until it closes
+    if (s?.pending) {
+      return { ...rest, on: false, text: L`Снятие паузы после закрытия Dota`, chevron: true, pending: true, paused: false, explain,
+        title: L`Dota открыта и держит свои файлы: образы вернутся, когда ты её закроешь.`, switchTitle: off };
+    }
+    return { ...rest, on: false, text: '', chevron: false, pending: false, paused: false, explain, title: off };
   }
   // the looks are paused, or will be once Dota closes: what the pill says when Dota has nothing to add
   const base: PillModel = s.pending

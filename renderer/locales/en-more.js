@@ -701,6 +701,8 @@ const EN = {
   "Совет": "Tip",
   "Матч-режим: нажми, чтобы включить.": "Match mode: click to turn it on.",
   "Матч-режим: нажми, чтобы узнать подробности, нажми ещё раз, чтобы включить.": "Match mode: click for details, click again to turn it on.",
+  "Снятие паузы после закрытия Dota": "Unpauses after Dota closes",
+  "Dota открыта и держит свои файлы: образы вернутся, когда ты её закроешь.": "Dota is open and holds its files: the looks come back once you close it.",
   "Флаг параметра запуска": "Launch Option Flag",
   "Dota сообщает о состоянии матча, только если в параметрах запуска есть следующий флаг. При запуске прямо из Steam без параметров запуска приложение может не распознать состояние матча": "Dota only reports match state when the following flag exists in launch options. When starting directly from Steam without launch options, app may not recognize match state",
   "Кнопка «Играть» добавляет его сама, а Steam просит подтвердить.": "Play button adds it by itself, and Steam asks to confirm.",

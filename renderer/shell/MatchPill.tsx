@@ -94,7 +94,7 @@ function MatchPill() {
   return (
     <>
       <div className="sb-group">
-        {m.on && (
+        {(m.on || m.text) && (
           <button type="button" className={`match-status${m.pending || m.busy ? ' wait' : ''}`} title={m.warn ?? m.title}
             aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
             {picture && <img className="match-hero" src={picture} alt="" />}
@@ -112,7 +112,7 @@ function MatchPill() {
           </button>
         )}
         <button type="button" className={`mods-switch match-switch${m.on ? ' on' : ''}`} role="switch"
-          aria-checked={m.on} aria-haspopup={m.on || !m.explain ? undefined : 'dialog'} disabled={busy || m.busy} title={m.title}
+          aria-checked={m.on} aria-haspopup={m.on || !m.explain ? undefined : 'dialog'} disabled={busy || m.busy} title={m.switchTitle ?? m.title}
           onClick={() => {
             // the first time: one click explains, the next turns it on and leaves the dialog open
             const { turn, open: show } = switchClick(m, open);
