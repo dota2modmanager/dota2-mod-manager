@@ -25,7 +25,7 @@ import { afterPick, catalogActions, heroSets, itemCosmeticSlots } from './item-b
 import { confirmDialog } from '../ui/dialog.ts';
 import { toast } from '../ui/toast.ts';
 import { catalogOnShow, invalidateViews } from '../core/router.ts';
-import { heldSlot, matchNow, onMatch } from '../shell/match-state.ts';
+import { heldSlot, matchKey, matchNow, onMatch } from '../shell/match-state.ts';
 
 const HUB = COSMETIC_PREFIX + 'items';
 
@@ -177,11 +177,12 @@ export async function refreshItemHub(): Promise<void> {
   drawHub();
 }
 
-// the paused ticks follow match mode: drawn again when it goes on or off, and a screen kept while the
-// player was elsewhere (turned off from My mods, say) draws again when it is shown
+// the paused ticks follow match mode: drawn again when it goes on or off or the game is built for
+// another hero (Restart & play), and a screen kept while the player was elsewhere (turned off from
+// My mods, say) draws again when it is shown
 let heldKey = '';
 onMatch((s) => {
-  const key = String(s.on);
+  const key = matchKey(s);
   if (key === heldKey) return;
   heldKey = key;
   invalidateViews();

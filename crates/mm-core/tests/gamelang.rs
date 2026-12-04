@@ -476,6 +476,17 @@ fn the_whole_launch_line_comes_back_unescaped_so_it_can_be_recognised() {
 }
 
 #[test]
+fn the_launch_options_stamp_moves_only_when_the_files_do() {
+    let _env = no_steam();
+    let g = fake_game(Setup { boot: Some(&boot_file("russian", "russian")), ..Default::default() });
+    fake_steam(&g.root, &[user(111, "-novid", 5)]);
+    let first = gamelang::launch_options_stamp(Some(&g.game));
+    assert_eq!(gamelang::launch_options_stamp(Some(&g.game)), first, "nothing changed");
+    fake_steam(&g.root, &[user(111, "-novid -console -gamestateintegration", 5)]);
+    assert_ne!(gamelang::launch_options_stamp(Some(&g.game)), first, "the options file changed");
+}
+
+#[test]
 fn plain_options_still_read_the_way_they_always_did() {
     let _env = no_steam();
     let g = fake_game(Setup { boot: Some(&boot_file("russian", "russian")), ..Default::default() });

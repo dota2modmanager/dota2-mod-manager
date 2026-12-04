@@ -545,11 +545,17 @@ the uninstaller takes it out.
 
 *Check:* `node --test test/notice-text.test.ts`, and `crates/mm-core/src/app/notice_text.rs` for every word of it.
 
-### Match mode leaves the item builder's looks out of the build, and nothing else
+### Match mode narrows the item builder's looks to one hero in a match, and changes nothing else
 
 The item builder writes each hero's looks over his stock item paths, so in a match every player on
-a hero the player dressed wears the player's look, not what they chose. Match mode leaves those
-looks out of the game while it is on.
+a hero the player dressed wears the player's look, not what they chose. Match mode leaves every hero's
+looks but the player's own out of the game, once the player has restarted for their hero.
+
+Outside a match every look stays on, as with match mode off. The first version paused every look
+while match mode was on, which hid the player's looks in the menu, the hero showcase and demo and bot
+games, where people look at them, and left a player who forgot the button with their own look
+missing too. Now a player who forgets it gets what they had without match mode, and turning match
+mode on or off builds nothing unless a hero was narrowing the build.
 
 It does that in the build and nowhere else. Switching the picks off and on again would have moved
 the ticks, My looks and the presets with every match, and a crash in between would have left them
@@ -564,6 +570,54 @@ else that writes into the game folder already keeps, which
 
 *Check:* `cargo test -p mm-core --lib -- match_hold owner_match schema_service` and
 `node --test test/match-pill.test.ts`.
+
+### Match mode learns the hero from Dota's own feed, and only match mode does
+
+The hero a player picked is the one thing match mode needs from the game. Dota already tells
+programs that ask: Game State Integration posts the match state to an address named in a small file.
+That is the only way match mode learns anything about a match; nothing here reads the game's memory
+or files (`docs/ROADMAP.md`). The file asks for `provider`, `map` and `hero` and never `player`, the
+section with the Steam id and the account name, and the match id never reaches the log.
+
+The listener is on 127.0.0.1 and takes the first free port from 53176. Dota reads the file once, at
+its start, so a port that moved between two runs would leave the game posting to nothing. The app
+tries the port it used last first, so the file stays as it was. It opens the listener before it writes
+the file, so the file never names a port nobody listens on.
+
+It is part of match mode and not of the app in general: the file and the listener exist only while
+match mode is on, and go with it (switching off, the uninstaller, "Remove everything"). Steam's
+`localconfig.vdf` is read and never edited. Dota is documented to post only when it starts with
+`-gamestateintegration`, and when it stays silent the pill says why and the dialog offers the option
+to copy. On the Windows build this was written on, Dota reported without it (its command line had no
+such option, and no other program's file was in the folder), so it is a fallback the dialog offers,
+and not a requirement it claims. Play opens the plain Steam link: a link that carries the option makes
+Steam ask for confirmation at every start, which is a cost for a flag that was not needed. Only a
+Windows machine was tried: whether Linux and macOS need it is not known, and a player there whose Dota
+stays silent adds the option in Steam.
+
+*Check:* `cargo test -p mm-core --lib -- gsi owner_match`.
+
+### Restart & play is a button the player presses, never an automatic restart
+
+Dota reads its paks when it starts, so the hero's looks need a restart in the middle of the draft. That
+closes the game, and the player has to reconnect and may lose some of the draft's time, so the app
+asks before it does it and it never does it on its own. The pill offers the button only when a restart
+would change what the game has.
+
+The sequence closes Dota, builds the hero's looks, and starts Dota through Play. If Dota does not close
+in five seconds the pill offers Force close. A restart is a window in which Dota is closed and a pak
+may be written, so installs, switches and Play are refused while it runs, by the gate that already
+refuses them while Dota is open. The looks come off again only when Dota closes by itself, never
+because of a report, and the restart's own close is neither a crash nor the match ending. A Dota that
+closes late, while Force close is offered, carries the restart on; and a Dota that does not start
+within 60 seconds of it gives the hero's looks up, so a start that Steam dropped does not leave one
+hero's looks on and the rest off.
+
+Closing Dota is one function for Windows, Linux and macOS. It is tested on stand-in programs and never
+on the game. What Dota does when it is asked to close on Linux and macOS has only been seen on Windows,
+which is why Force close exists.
+
+*Check:* `cargo test -p mm-core --lib -- owner_match game_watch`.
 
 ---
 

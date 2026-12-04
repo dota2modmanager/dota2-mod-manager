@@ -86,9 +86,22 @@ fn respond(sock: &mut TcpStream, code: u16, body: &str) {
     }
 }
 
-/// One request: its method, its path and its body, or None for one too big or broken.
-fn read_request(sock: &mut TcpStream) -> Option<(String, String, Vec<u8>)> {
-    sock.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
+/// One request: its method, its path and its body, or None for one too big, broken or too slow. The
+/// whole of it has `total` to arrive, not each read: a client that sends a byte every few seconds
+/// would otherwise hold whoever serves the port for as long as it likes. Dota's match reports come
+/// through here too (game/gsi.rs), with a cap of their own.
+pub(crate) fn read_request(
+    sock: &mut TcpStream,
+    body_max: usize,
+    total: Duration,
+) -> Option<(String, String, Vec<u8>)> {
+    let end = Instant::now() + total;
+    // one read, given only the time that is left
+    let read = |sock: &mut TcpStream, chunk: &mut [u8]| -> Option<usize> {
+        let left = end.checked_duration_since(Instant::now()).filter(|d| !d.is_zero())?;
+        sock.set_read_timeout(Some(left)).ok()?;
+        sock.read(chunk).ok()
+    };
     let mut buf = Vec::new();
     let mut chunk = [0u8; 2048];
     let head_end = loop {
@@ -98,7 +111,7 @@ fn read_request(sock: &mut TcpStream) -> Option<(String, String, Vec<u8>)> {
         if buf.len() > 16 * 1024 {
             return None;
         }
-        let n = sock.read(&mut chunk).ok()?;
+        let n = read(sock, &mut chunk)?;
         if n == 0 {
             return None;
         }
@@ -113,12 +126,12 @@ fn read_request(sock: &mut TcpStream) -> Option<(String, String, Vec<u8>)> {
         .find(|(k, _)| k.trim().eq_ignore_ascii_case("content-length"))
         .and_then(|(_, v)| v.trim().parse().ok())
         .unwrap_or(0);
-    if length > BODY_MAX {
+    if length > body_max {
         return None;
     }
     let mut body = buf[head_end + 4..].to_vec();
     while body.len() < length {
-        let n = sock.read(&mut chunk).ok()?;
+        let n = read(sock, &mut chunk)?;
         if n == 0 {
             break;
         }
@@ -157,7 +170,7 @@ pub fn await_token(listener: TcpListener, state: &str, timeout: Duration) -> Res
             Err(e) => return Err(e.to_string()),
         };
         let _ = sock.set_nonblocking(false);
-        let Some((method, path, body)) = read_request(&mut sock) else { continue };
+        let Some((method, path, body)) = read_request(&mut sock, BODY_MAX, Duration::from_secs(5)) else { continue };
         match (method.as_str(), path.as_str()) {
             ("GET", "/callback") => respond(&mut sock, 200, CALLBACK_PAGE),
             ("POST", "/token") => {

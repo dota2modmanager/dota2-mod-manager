@@ -1,6 +1,7 @@
 /* Match mode's state for the whole window (crates/mm-core/src/owner/owner_match.rs): the status
- * bar's pill draws it, and the Hero builder's grid marks the heroes whose looks it holds back
- * (catalog/screen/BuilderHub.tsx). Asked for once and kept as Rust tells it. */
+ * bar's pill draws it, and the Hero builder's grid and a hero's window mark the looks it holds back
+ * (catalog/screen/BuilderHub.tsx, catalog/builder/HeroModal.tsx). Asked for once and kept as Rust
+ * tells it. */
 import type { MatchState } from '../api/app.ts';
 
 let current: MatchState | null = null;
@@ -10,6 +11,12 @@ let watching = false;
 function set(s: MatchState): void {
   current = s;
   for (const cb of listeners) cb(s);
+}
+
+/** The state asked for again, with Steam's launch options read anew: when the window comes back in
+ * front (the player may have edited them in Steam). */
+export function refreshMatch(check = true): void {
+  void window.api.match.state(check).then(set).catch(() => {});
 }
 
 /** The last state Rust told, or null before the first. */
@@ -23,11 +30,19 @@ export function onMatch(cb: (s: MatchState) => void): void {
 export function watchMatch(): void {
   if (watching) return;
   watching = true;
-  void window.api.match.state().then(set).catch(() => {});
+  refreshMatch(true);
   window.api.match.onChanged(set);
+  const back = () => { if (current?.on) refreshMatch(true); };
+  window.addEventListener('focus', back);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) back(); });
 }
 
 const short = (hero: string): string => hero.replace(/^npc_dota_hero_/, '');
+
+/** What the pause marks of the Hero builder and of a hero's window depend on: whether match mode is
+ * on, and for which hero the game is built. A screen draws again when this changes, and not for the
+ * phase of a match or a report that says the same. */
+export const matchKey = (s: MatchState): string => `${s.on}:${s.applied ? short(s.applied) : ''}`;
 
 /** The heroes a builder slot dresses: item:luna:head is luna's, item:axe+lina:weapon both's, and
  * item::courier or hud nobody's (crates/mm-core/src/schema/match_hold.rs slot_heroes). */
@@ -36,8 +51,12 @@ export function slotHeroes(slot: string): string[] {
   return m ? m[1].split('+').map(short).filter(Boolean) : [];
 }
 
-/** Whether match mode keeps this slot's pick out of the game: on, and the slot dresses a hero
- * (match_hold.rs held). The pick stays on in the app all the same. */
+/** Whether the game keeps this slot's pick out: it is built for a hero, and the slot dresses another
+ * (match_hold.rs held). Outside a match every look is on. The pick stays on in the app all the same.
+ * Switched off under a running Dota, the game still has its build until it closes, so the hero is still
+ * applied then and the pauses stay with it. */
 export function heldSlot(slot: string, s: MatchState | null): boolean {
-  return !!s?.on && slotHeroes(slot).length > 0;
+  if (!s?.applied) return false;
+  const heroes = slotHeroes(slot);
+  return heroes.length > 0 && !heroes.includes(short(s.applied));
 }

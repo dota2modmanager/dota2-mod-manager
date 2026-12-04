@@ -27,7 +27,9 @@ export function SetsPane({ m, actions }: { m: SetsPaneModel; actions: SetsPaneAc
               <div className="card-body">
                 <div className="card-name" title={s.name}>{cosmeticName(s.name)}</div>
                 <div className="card-meta">
-                  {s.on ? <span className="ward-on">{L`Надето`}</span> : s.rarityName && <span className="set-rarity">{s.rarityName}</span>}
+                  {s.on ? (s.held
+                    ? <span className="ward-on held" title={L`Приостановлено матч-режимом`}><span className="ms" aria-hidden="true">pause_circle</span>{L`На паузе`}</span>
+                    : <span className="ward-on">{L`Надето`}</span>) : s.rarityName && <span className="set-rarity">{s.rarityName}</span>}
                   {s.year && <span>{s.year}</span>}
                   {!s.on && s.meta.trim() && <span>{s.meta}</span>}
                 </div>

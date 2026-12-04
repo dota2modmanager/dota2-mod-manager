@@ -31,7 +31,9 @@ export function LooksPane({ looks, canSave, busy, actions }: { looks: Looks; can
                   <div className="card-meta"><span>{`${l.pictures.length} ${plural(l.pictures.length, 'предмет', 'предмета', 'предметов')}`}</span></div>
                   <div className="look-actions">
                     {l.on
-                      ? <span className="ward-on"><span className="ms">check</span>{L`Надет`}</span>
+                      ? l.held
+                        ? <span className="ward-on held" title={L`Приостановлено матч-режимом`}><span className="ms" aria-hidden="true">pause_circle</span>{L`На паузе`}</span>
+                        : <span className="ward-on"><span className="ms">check</span>{L`Надет`}</span>
                       : <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => actions.wearLook(l.id)}>{L`Надеть`}</button>}
                     <button className="btn btn-sm btn-ghost btn-icon" title={L`Переименовать`} aria-label={L`Переименовать`} onClick={() => actions.renameLook(l.id)}>
                       <span className="ms">edit</span>

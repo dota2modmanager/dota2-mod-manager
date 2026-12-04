@@ -11,6 +11,7 @@
  * the credits of the program it goes into.
  */
 import { pickedIn } from '../core/installed.ts';
+import { heldSlot, matchNow } from '../shell/match-state.ts';
 import { liveStyle, matchingSets, rarityName, setCardMeta, setCount, setIsOn } from '../catalog/builder/logic.ts';
 import { SET_FILTERS, activeFilters, filterSets, readSetFilters, setFacets, writeSetFilters, type SetFilters } from '../catalog/builder/set-filters.ts';
 import { plural } from '../ui/format.ts';
@@ -26,6 +27,9 @@ export interface SetsState { query: string; set: SetState | null }
 interface SetState { set: CosmeticSet; busy: boolean; style: number }
 
 const storage = (): Storage | null => { try { return localStorage; } catch { return null; } };
+/** Whether match mode keeps the set's pieces out of the game: they dress a hero's slots (shell/match-state.ts). */
+const setHeld = (set: CosmeticSet): boolean => set.pieces.some((p) => p.fits && heldSlot(p.slot, matchNow()));
+
 /** The sets toolbar as it was left, for every hero (catalog/builder/set-filters.ts). */
 let filters: SetFilters | null = null;
 const setFilters = (): SetFilters => (filters ||= readSetFilters(storage()));
@@ -57,7 +61,7 @@ export function setsPane(heroName: string, st: SetsState, redraw: () => void, op
       query: st.query,
       sets: filterSets(matchingSets(sets, st.query), f).map((s) => {
         const on = setIsOn(s, pickedIn);
-        return { id: s.id, name: s.name, on, meta: setCardMeta(s, on), rarity: s.rarity || '', rarityName: s.rarityName || rarityName(s.rarity), year: (s.date || '').slice(0, 4) };
+        return { id: s.id, name: s.name, on, held: on && setHeld(s), meta: setCardMeta(s, on), rarity: s.rarity || '', rarityName: s.rarityName || rarityName(s.rarity), year: (s.date || '').slice(0, 4) };
       }),
       filters: f,
       facets: { ...facets, styled: sets.some((s) => (s.styles || 1) > 1) },
@@ -88,7 +92,8 @@ function setPane(list: SetsState, st: SetState, redraw: () => void, openPiece: (
       pieces: set.pieces.map((p, index) => {
         const on = p.fits && pickedIn(p.slot)?.itemId === p.itemId;
         const rarity = p.fits ? p.rarity || '' : '';
-        return { index, name: p.name, fits: p.fits, on, rarity, rarityName: rarityName(rarity), meta: !p.fits ? p.reason || '' : on ? `${p.slotLabel} · ${L`Надето`}` : p.slotLabel || '' };
+        const worn = heldSlot(p.slot, matchNow()) ? L`На паузе` : L`Надето`;
+        return { index, name: p.name, fits: p.fits, on, rarity, rarityName: rarityName(rarity), meta: !p.fits ? p.reason || '' : on ? `${p.slotLabel} · ${worn}` : p.slotLabel || '' };
       }),
       facts: { rarity: set.rarity || '', rarityName: set.rarityName || rarityName(set.rarity), date: set.date || '', event: set.eventName || '', description: set.description || '' },
       styles: (set.styleNames?.length || 0) > 1 ? (set.styleNames as string[]).map((name, index) => ({ index, name, picked: index === st.style })) : null,
@@ -105,7 +110,8 @@ function setPane(list: SetsState, st: SetState, redraw: () => void, openPiece: (
 
 const setAction = (st: SetState): BuilderAction => (st.busy ? { label: L`Надеваю…`, icon: 'hourglass_top', off: true }
   : !setIsOn(st.set, pickedIn) ? { label: L`Надеть весь набор`, icon: 'checkroom' }
-    : styleOn(st.set) === st.style ? { label: L`Надето`, icon: 'check', off: true } : { label: L`Надеть в этом стиле`, icon: 'palette' });
+    : styleOn(st.set) === st.style ? (setHeld(st.set) ? { label: L`На паузе`, icon: 'pause_circle', off: true } : { label: L`Надето`, icon: 'check', off: true })
+      : { label: L`Надеть в этом стиле`, icon: 'palette' });
 
 async function applySet(st: SetState, redraw: () => void): Promise<void> {
   if (setAction(st).off) return;

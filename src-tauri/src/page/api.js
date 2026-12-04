@@ -243,11 +243,15 @@
       // Dota closed seconds after Play (crates/mm-core/src/game/game_watch.rs)
       onQuickExit: (cb) => mm.on('game:quickExit', cb),
     },
-    // match mode: the item builder's looks left out of the game (crates/mm-core/src/owner/owner_match.rs)
+    // match mode: the item builder's looks left out of the game, and what Dota reports of the player's
+    // own match (crates/mm-core/src/owner/owner_match.rs)
     match: {
-      state: () => mm.invoke('match:state'),
+      // check: read Steam's launch options again (the window is back in front)
+      state: (check) => mm.invoke('match:state', check),
       setEnabled: (on) => mm.invoke('match:setEnabled', on),
+      restart: (force) => mm.invoke('match:restart', force),
       onChanged: (cb) => mm.on('match:changed', cb),
+      onBuilt: (cb) => mm.on('match:built', cb),
     },
     packs: {
       combine: (name, modIds) => mm.invoke('packs:combine', { name, modIds }),

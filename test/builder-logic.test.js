@@ -33,6 +33,20 @@ test('the button puts on only what differs from what the game shows', async () =
   assert.equal(stagedItemAction(effects, live, staged('42', ['fire'])).label, 'Сохранить эффекты');
 });
 
+test('what is on says paused while match mode keeps it out of the game, and a change still says what it is', async () => {
+  const { stagedItemAction } = await load();
+  const live = { itemId: '42', name: 'Helm', effectId: 'fire' };
+  const on = stagedItemAction(effects, live, staged('42', ['fire']));
+  assert.deepEqual([on.label, on.icon, on.off], ['Надето', 'check', true]);
+  const paused = stagedItemAction(effects, live, { ...staged('42', ['fire']), held: true });
+  assert.deepEqual([paused.label, paused.icon, paused.off], ['На паузе', 'pause_circle', true], 'nothing to press, and it says why it is not in the game');
+  // a change to save is still a change to save, held or not
+  assert.equal(stagedItemAction(effects, live, { ...staged('42', ['snow']), held: true }).label, 'Сохранить эффекты');
+  assert.equal(stagedItemAction(effects, live, { ...staged('7'), held: true }).label, 'Надеть');
+  // nothing on, so nothing to pause
+  assert.equal(stagedItemAction(effects, null, { ...staged(''), held: true }).label, 'Надето');
+});
+
 test('changing the target item is a staged replacement, including returning to the default', async () => {
   const { stagedItemAction } = await load();
   const live = { itemId: '42', effectId: 'fire', targetItemId: '100' };

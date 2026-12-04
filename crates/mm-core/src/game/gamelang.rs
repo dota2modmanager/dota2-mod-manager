@@ -437,6 +437,29 @@ pub fn launch_options(game: Option<&Path>) -> Option<String> {
     from_launch_options(game, &|raw| raw)
 }
 
+/// A number that changes when what `launch_options` reads may have: the size and the modified time of
+/// each account's localconfig.vdf (which can run to a megabyte) and who is signed in. A caller that
+/// asks often reads the files again only when this is not the number it saw last.
+pub fn launch_options_stamp(game: Option<&Path>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let stat = |file: &Path, h: &mut std::collections::hash_map::DefaultHasher| {
+        if let Ok(m) = std::fs::metadata(file) {
+            file.hash(h);
+            m.len().hash(h);
+            m.modified().ok().hash(h);
+        }
+    };
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for root in steam_roots(game) {
+        stat(&root.join("config").join("loginusers.vdf"), &mut h);
+        let userdata = root.join("userdata");
+        for id in account_ids(&userdata, false).unwrap_or_default() {
+            stat(&userdata.join(id).join("config").join("localconfig.vdf"), &mut h);
+        }
+    }
+    h.finish()
+}
+
 /// Language Steam has the game mounted as: the fallback before Dota has ever booted.
 pub fn steam_language(game: Option<&Path>) -> Option<String> {
     let acf = up(game?, 3).join("appmanifest_570.acf");

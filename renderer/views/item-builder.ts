@@ -19,6 +19,7 @@
 import { gemSetOf } from '../catalog/builder/gems.ts';
 import { state } from '../core/store.ts';
 import { pickedIn } from '../core/installed.ts';
+import { heldSlot, matchNow } from '../shell/match-state.ts';
 import { byName, effectGroup, effectKey, effectPicture, liveDonor, liveEffects, liveStyle, rarityName, replacementOptions, stagedItemAction, type EffectGroup } from '../catalog/builder/logic.ts';
 import { cosmeticName } from '../ui/cosmetic-name.ts';
 import { loadCosmeticIcons } from '../ui/cosmetic-icons.ts';
@@ -147,10 +148,13 @@ export function slotPane(st: SlotState, redraw: () => void): { m: SlotPaneModel;
     ...(styles && st.style ? [styles[st.style]] : [])];
   const q = st.query.trim().toLowerCase();
   const fx = effects.filter((e) => !q || st.view !== 'effects' || e.name.toLowerCase().includes(q));
+  // what is on this slot is kept out of the game by match mode: its card and button say paused
+  const held = !!live && heldSlot(st.slot, matchNow());
   const m: SlotPaneModel = {
     title: data.slotLabel || data.label || '',
     query: st.query,
     slotIcon: data.icon || 'checkroom',
+    held,
     emptyId: empty,
     view: st.view,
     gem: gem ? { set: gem, equipped: live?.itemId === st.selectedId } : undefined,
@@ -190,7 +194,7 @@ export function slotPane(st: SlotState, redraw: () => void): { m: SlotPaneModel;
       disabled: st.busy,
     } : undefined,
     summary: { name: chosen ? chosen.name : L`Стандартный`, effects: chosen && names.length ? names.join(', ') : '' },
-    action: stagedItemAction(data.effects, live, st),
+    action: stagedItemAction(data.effects, live, { ...st, held }),
   };
   return {
     m,

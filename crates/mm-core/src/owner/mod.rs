@@ -508,6 +508,11 @@ impl Owner {
     /// The answer when a feature may not run now: Dota is open and holds its files, or the remote
     /// config switched it off (catalog/feature_gate.rs).
     pub fn blocked(&self, name: &str) -> Option<Value> {
+        // Dota is closed between Restart & play's close and its start, and a pak written then would
+        // be under the build or the start: the same gate that holds for an open game holds for that
+        if let Some(stop) = crate::owner_match::restarting(self) {
+            return Some(stop);
+        }
         let open = (self.opts.dota_running)();
         let core = self.core();
         let lang = crate::feature_gate::note_lang(&Value::Object(core.settings.all()));

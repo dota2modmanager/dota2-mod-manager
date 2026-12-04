@@ -45,8 +45,8 @@ pub(crate) use formats::{
 pub use formats::{kv, kv3, pak_stamp, resource, safe_zip, vpk, vpk_analyze, vpk_pack, vpk_shared, vsnd, vtex};
 pub use game::game_icons::looks_without_pictures;
 pub(crate) use game::{
-    game_icons, game_repair, game_upkeep, hero_grid, minify, patch_watch, steam_appstate, terrain_age, update_impact,
-    video_settings,
+    game_icons, game_repair, game_upkeep, gsi, hero_grid, minify, patch_watch, steam_appstate, terrain_age,
+    update_impact, video_settings,
 };
 pub use game::{game_watch, gamelang, hero_names, patcher, patcher_gameinfo, patcher_signatures, steam};
 pub(crate) use install::{
@@ -81,12 +81,13 @@ pub(crate) use models::{
 };
 pub use models::{model_hitboxes, model_particles};
 pub use owner::{
-    calls, channel_args, owner_links, owner_presence, owner_start, owner_uninstall, owner_update, owner_watch,
+    calls, channel_args, owner_links, owner_match, owner_presence, owner_start, owner_uninstall, owner_update,
+    owner_watch,
 };
 pub(crate) use owner::{
-    large_answer, owner_app, owner_compiler, owner_creator, owner_foreign, owner_game, owner_library, owner_match,
-    owner_mod_look, owner_mod_sounds, owner_mods, owner_packs, owner_pictures, owner_presets, owner_preview3d,
-    owner_profile, owner_settings, owner_social, owner_studios, owner_support, owner_tools,
+    large_answer, owner_app, owner_compiler, owner_creator, owner_foreign, owner_game, owner_library, owner_mod_look,
+    owner_mod_sounds, owner_mods, owner_packs, owner_pictures, owner_presets, owner_preview3d, owner_profile,
+    owner_settings, owner_social, owner_studios, owner_support, owner_tools,
 };
 pub(crate) use presets::{
     clarity, community_presets, preset_install, preset_link, preset_plan, preset_share, presets_service, ready_presets,

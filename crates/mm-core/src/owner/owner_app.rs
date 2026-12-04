@@ -152,7 +152,8 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
                 Err(e) => json!({ "error": e.to_string() }),
             }
         }
-        "game:launch" => launch(o),
+        // not while Restart & play has Dota closed or is starting it: that sequence calls `launch` itself
+        "game:launch" => crate::owner_match::restarting(o).unwrap_or_else(|| launch(o)),
         "win:minimize" | "win:close" => {
             let _ = o.shell.request(if channel == "win:close" { "win.close" } else { "win.minimize" }, vec![]);
             Value::Null
@@ -197,8 +198,9 @@ fn is_maximized(o: &Owner) -> bool {
 }
 
 /// Dota started through Steam: the item table that is still building goes in first, and what a
-/// Dota update broke is put right before the game reads it.
-fn launch(o: &Owner) -> Value {
+/// Dota update broke is put right before the game reads it. Match mode's Restart & play starts the
+/// game through here too (owner_match.rs).
+pub(crate) fn launch(o: &Owner) -> Value {
     o.settled();
     o.heal();
     // a close seconds from now is a crash worth naming

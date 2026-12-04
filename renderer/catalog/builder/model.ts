@@ -44,6 +44,8 @@ export interface SlotPaneModel {
   title: string;
   query: string;
   slotIcon: string;
+  /** match mode keeps the pick on this slot out of the game: its card says paused, not equipped (shell/match-state.ts) */
+  held: boolean;
   /** the card that wears the slot empty: the slot's stock item id, or '' where it has none */
   emptyId: string;
   view: SlotView;
@@ -78,6 +80,8 @@ interface SetCard extends Rarity {
   id: string;
   name: string;
   on: boolean;
+  /** match mode keeps the set that is on out of the game: its card says paused, not equipped */
+  held: boolean;
   meta: string;
 }
 
@@ -133,6 +137,8 @@ interface LookRow {
   name: string;
   pictures: string[];
   on: boolean;
+  /** match mode keeps the look that is on out of the game: it says paused, not worn */
+  held: boolean;
 }
 
 interface SlotRow {
@@ -143,6 +149,8 @@ interface SlotRow {
   liveName: string | null;
   /** how many items the slot offers */
   options: number;
+  /** match mode keeps this pick out of the game: it stays on here, shown with a pause (shell/match-state.ts) */
+  held: boolean;
 }
 
 /** The middle column: 'sets', 'looks', 'pedestal' or a slot's id. */
@@ -165,6 +173,8 @@ export interface HeroModalModel {
   slots: SlotRow[];
   /** how many slots carry a pick */
   changed: number;
+  /** at least one of those picks is kept out of the game by match mode: the window says so by its name */
+  held: boolean;
   /** a take-off, reset or look is on its way to the game */
   busy: boolean;
   /** the sets tab, null when the hero has none */

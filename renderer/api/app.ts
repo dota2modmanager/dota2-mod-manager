@@ -293,19 +293,66 @@ interface UpdateApi {
 }
 
 /** Match mode (crates/mm-core/src/owner/owner_match.rs): the item builder's looks left out of the
- * game while it is on, so every other player keeps the cosmetics they chose. */
+ * game while it is on, so every other player keeps the cosmetics they chose; and what Dota reports of
+ * the player's own match through Game State Integration (crates/mm-core/src/game/gsi.rs), as Dota
+ * wrote it. */
 export interface MatchState {
   on: boolean;
   /** Dota is running: the build waits for it to close */
   pending: boolean;
   /** the player has turned it on before: the dialog that explains it opens only until then */
   seen: boolean;
+  /** the listener is open and the file for Dota is in place */
+  listening: boolean;
+  /** why detection is not set up: the ports are taken, no game folder, the file could not be written */
+  error: string | null;
+  /** Steam starts Dota with -gamestateintegration; null when Steam's settings could not be read */
+  flag: boolean | null;
+  /** the file went in while Dota was open: Dota reads it at its next start */
+  restart: boolean;
+  /** Dota has posted since it started */
+  heard: boolean;
+  /** `map.game_state`, DOTA_GAMERULES_STATE_HERO_SELECTION; null outside a match */
+  phase: string | null;
+  /** luna: what the builder's slots and the portraits go by; null before a pick */
+  heroId: string | null;
+  heroName: string | null;
+  /** the hero whose looks the game is built with (settings matchHero); null: no hero's */
+  applied: string | null;
+  appliedName: string | null;
+  /** the reported hero's Hero builder picks that are on */
+  looks: number;
+  /** the picks of every other hero that are on: what a restart for the reported hero would pause */
+  others: number;
+  /** where Restart & play is; force: Dota did not close when asked */
+  step: 'closing' | 'force' | 'building' | 'starting' | null;
+  /** Dota is running */
+  dotaRunning: boolean;
+  /** Dota has run three minutes without a report: the launch option is missing, or Dota was started
+   * before the file was there */
+  silent: boolean;
+  /** the app's clock (ms since 1970) and the moments it is counting to, for the dialog's countdowns;
+   * null when nothing is being waited for */
+  now: number;
+  /** Force close is offered at this moment, while Dota is asked to close */
+  closeAt: number | null;
+  /** the hero's looks are let go at this moment if Dota has not started */
+  revertAt: number | null;
 }
 
+/** A Restart & play build done: how long it took, and why it failed if it did. heroId is null when
+ * no hero was reported: every hero's looks were paused. */
+export interface MatchBuilt { heroId: string | null; heroName: string | null; ms: number; error: string | null }
+
 export interface MatchApi {
-  state: () => Promise<MatchState>;
+  /** with `check`, Steam's launch options are read again */
+  state: (check?: boolean) => Promise<MatchState>;
+  /** on writes the file Dota reads at its start and opens the listener; off takes both away */
   setEnabled: (on: boolean) => Promise<Reply<Partial<MatchState>>>;
+  /** close Dota (end it with force), build the reported hero's looks, start Dota again */
+  restart: (force?: boolean) => Promise<Reply<Partial<MatchState>>>;
   onChanged: (cb: (s: MatchState) => void) => void;
+  onBuilt: (cb: (b: MatchBuilt) => void) => void;
 }
 
 export interface AppApi {
