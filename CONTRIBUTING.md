@@ -238,8 +238,19 @@ numbered; they do not identify a particular ability. Use official terms such as 
 [workshop requirements](https://www.dota2.com/workshop/requirements/announcers?l=schinese);
 痛苦魔方 is also named in the [Chinese official update notes](https://www.dota2.com.cn/wapnews/article/details/20260325/220462.html).
 
-New languages are welcome. Say so in an issue first, so two people do not translate the same file
-in the same week.
+### Adding a language
+
+For now the window ships in Russian, English and Simplified Chinese, and we are not adding more yet.
+Every language has to keep up with each release, and today nobody would do that work. We first plan to
+set up a platform for community translation (Crowdin or Weblate), where people who speak a language
+can fix it and keep it current.
+
+Once that platform is up, a new language goes like this:
+
+1. Open an issue first, so two people do not translate the same thing in the same week.
+2. The language starts on the platform. A machine translation is fine as a first draft.
+3. It ships in the app once someone who speaks it has reviewed the whole draft, and someone has agreed
+   to keep it current.
 
 ## Open an issue before you build
 
