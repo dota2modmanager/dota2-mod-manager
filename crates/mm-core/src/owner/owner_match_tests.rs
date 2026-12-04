@@ -598,41 +598,6 @@ fn a_dota_that_starts_in_time_keeps_the_hero_and_ends_the_wait() {
 }
 
 #[test]
-fn refresh_state_lets_the_hero_go_and_is_refused_while_a_restart_runs() {
-    let (f, running, _asked) = restart_fixture(true);
-    let o = &f.o;
-    set_enabled(o, true);
-    post(port(o), &report(&token_of(o), "luna", "DOTA_GAMERULES_STATE_HERO_SELECTION"));
-    wait_for("the report", || state(o, false)["heard"] == json!(true));
-    restart(o, false);
-    wait_for("the restart", || step_of(o).is_null() && builds_asked(o) > 0);
-    assert!(state(o, false)["revertAt"].is_number());
-    let before = builds_asked(o);
-    let out = revert(o);
-    assert_eq!((out["applied"].clone(), out["revertAt"].clone()), (Value::Null, Value::Null));
-    assert_eq!(applied(o), None);
-    wait_for("the build for no hero", || builds_asked(o) > before);
-    // with Dota open the build is owed, as for any change
-    set_applied(o, Some("luna"));
-    running.store(true, Ordering::SeqCst);
-    let owed = builds_asked(o);
-    revert(o);
-    assert_eq!((applied(o), state(o, false)["pending"].clone()), (None, json!(true)));
-    assert_eq!(builds_asked(o), owed, "nothing is built under a running game");
-}
-
-#[test]
-fn refresh_state_does_nothing_in_the_middle_of_a_restart_and_with_match_mode_off() {
-    let (f, _running) = stuck_at_force_close(30_000);
-    let o = &f.o;
-    let out = revert(o);
-    assert_eq!(out["step"], json!("force"));
-    assert_eq!(applied(o).as_deref(), Some("luna"), "the restart is not undone from under itself");
-    set_enabled(o, false);
-    assert!(revert(o)["error"].is_string());
-}
-
-#[test]
 fn the_dialog_is_told_when_force_close_is_offered() {
     let (f, _running) = stuck_at_force_close(30_000);
     let o = &f.o;
@@ -724,10 +689,7 @@ fn a_restart_that_does_not_finish_is_remembered_as_it_ended() {
     on_running(&f2.o, false);
     assert_eq!(state(&f2.o, false)["lastRestart"]["result"], json!("unfinished"));
 
-    // switched off, or refreshed, while it is under way
-    let (f3, _r3) = restarted_from_a_match();
-    revert(&f3.o);
-    assert_eq!(state(&f3.o, false)["lastRestart"]["result"], json!("unfinished"));
+    // switched off while it is under way
     let (f4, _r4) = restarted_from_a_match();
     set_enabled(&f4.o, false);
     assert_eq!(state(&f4.o, false)["lastRestart"]["result"], json!("unfinished"));

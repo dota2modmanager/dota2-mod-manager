@@ -11,7 +11,7 @@ g.L = (strings: TemplateStringsArray | string, ...values: unknown[]) => (typeof 
   ? strings
   : strings.reduce((out, part, i) => out + part + (i < values.length ? String(values[i]) : ''), ''));
 
-const { pillModel, phaseWords, builtWords, switchClick, needsLaunchFlag, launchFlagState, clock, elapsed, waitLines, refreshButton } = await import('../renderer/shell/match-pill.ts');
+const { pillModel, phaseWords, builtWords, switchClick, needsLaunchFlag, launchFlagState, clock, elapsed, waitLines } = await import('../renderer/shell/match-pill.ts');
 const { slotHeroes, heldSlot, matchKey } = await import('../renderer/shell/match-state.ts');
 
 const state = (over: Partial<MatchState> = {}): MatchState => ({
@@ -279,11 +279,10 @@ test('a wait is told as minutes and seconds, and never below zero', () => {
   assert.equal(clock(-5_000), '0:00');
 });
 
-test('the dialog counts down the wait for Dota to start, under the button that gives it up', () => {
+test('the dialog counts down the wait for Dota to start', () => {
   const s = timed({ applied: 'luna', appliedName: 'Luna', revertAt: 1_027_000 });
   assert.equal(waitLines(s, 1_000_000).revert, 'Вернётся на паузу через 0:27');
   assert.equal(waitLines(s, 1_020_000).revert, 'Вернётся на паузу через 0:07');
-  assert.equal(refreshButton(s), 'enabled');
   // no wait under way: no line
   assert.equal(waitLines(timed({ applied: 'luna' }), 1_000_000).revert, null);
 });
@@ -291,7 +290,6 @@ test('the dialog counts down the wait for Dota to start, under the button that g
 test('the dialog counts down to Force close only while Dota is asked to close', () => {
   const closing = timed({ step: 'closing', applied: 'luna', closeAt: 1_005_000 });
   assert.equal(waitLines(closing, 1_001_000).close, 'Жду, пока Dota закроется, принудительное закрытие через 0:04');
-  assert.equal(refreshButton(closing), 'disabled', 'no giving up from under a restart');
   assert.equal(waitLines({ ...closing, step: 'force' }, 1_001_000).close, null);
   assert.equal(waitLines({ ...closing, step: 'building' }, 1_001_000).close, null);
 });
@@ -314,12 +312,8 @@ test('the restart line is there all the time: the stopwatch while it runs, then 
   assert.equal(waitLines(timed(), 0).restart, null);
 });
 
-test('with match mode off nothing is counted and there is no button', () => {
+test('with match mode off nothing is counted', () => {
   const off = state({ now: 1_000_000, revertAt: 1_027_000, closeAt: 1_005_000, restartAt: 990_000, lastRestart: { result: 'done', ms: 1 }, applied: 'luna' });
   assert.deepEqual(waitLines(off, 1_000_000), { close: null, revert: null, restart: null });
-  assert.equal(refreshButton(off), 'hidden');
   assert.equal(waitLines(null, 0).revert, null);
-  assert.equal(refreshButton(null), 'hidden');
-  // on, but no hero's looks to give up: the button stays, so the section does not come and go
-  assert.equal(refreshButton(timed()), 'disabled');
 });

@@ -28,14 +28,13 @@ use crate::gsi::Report;
 use crate::i18n::t;
 use crate::owner::{arg, Owner, R};
 
-pub const CHANNELS: &[&str] = &["match:state", "match:setEnabled", "match:restart", "match:revert"];
+pub const CHANNELS: &[&str] = &["match:state", "match:setEnabled", "match:restart"];
 
 pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
     CHANNELS.contains(&channel).then(|| {
         Ok(match channel {
             "match:setEnabled" => set_enabled(o, crate::js::truthy(&arg(args, 0))),
             "match:restart" => restart(o, crate::js::truthy(&arg(args, 0))),
-            "match:revert" => revert(o),
             // with `true`, Steam's launch options are read again: the dialog opening, the window
             // coming back to the front
             _ => state(o, crate::js::truthy(&arg(args, 0))),
@@ -358,7 +357,8 @@ fn revert_due(o: &Owner, gen: u64) {
     tell(o);
 }
 
-/// The hero's looks let go: nothing is on for any hero, the build as match mode first leaves it.
+/// The hero's looks let go after a Dota that never started: nothing is on for any hero, the build as
+/// match mode first leaves it. Switching match mode off and on does the same by the player's hand.
 fn release(o: &Owner) {
     if let Some(hero) = applied(o) {
         o.diag(&format!("match mode: {hero}'s looks come off"));
@@ -371,18 +371,6 @@ fn release(o: &Owner) {
         end_cycle(&mut c.match_watch, now, Ended::Unfinished);
     }
     rebuild(o);
-}
-
-/// "Refresh state": the hero's looks off again by the player's own word, while no restart is under
-/// way. With Dota open the build waits for it to close, as for any change.
-fn revert(o: &Owner) -> Value {
-    if !is_on(o) {
-        return answer(Err(t("Матч-режим выключен", &[])));
-    }
-    if o.core().match_watch.step.is_none() {
-        release(o);
-    }
-    answer(Ok(tell(o)))
 }
 
 /// `{ ok: true, ...state }`, or `{ error }`.

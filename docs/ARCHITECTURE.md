@@ -390,7 +390,7 @@ Dota is open (`Owner::blocked`), and the crash watch does not count its own clos
 that closes late, after Force close was offered, finishes the restart the same way. After the start,
 the app waits 30 seconds for the Dota process to appear (the game watch sees it long before the
 window); if it never does, the hero's looks are let go and the build goes back to every hero paused.
-The dialog's "Refresh state" does the same on the player's word. The dialog also times the whole
+Switching match mode off and on does the same by hand. The dialog counts that wait down, and times the whole
 restart, from the confirmation to Dota reporting the match again (the player's click on Reconnect
 included), and shows what the last one took when nothing is under way.
 

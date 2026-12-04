@@ -208,14 +208,6 @@ function restartLine(s: MatchState, now: number): string | null {
   return L`Последний перезапуск: ${elapsed(last.ms)}`;
 }
 
-/** The dialog's "Refresh state": the hero's looks off again, every hero paused. With match mode on it
- * is always there, so the section does not come and go; it works while a hero's looks are on, and
- * waits while a restart is under way. */
-export function refreshButton(s: MatchState | null): 'hidden' | 'enabled' | 'disabled' {
-  if (!s?.on) return 'hidden';
-  return s.applied && !s.step ? 'enabled' : 'disabled';
-}
-
 /** The toast after a Restart & play build for a hero. A build that failed says nothing here: Dota starts all the same. */
 export function builtWords(b: { heroName: string; ms: number }): string {
   const seconds = (b.ms / 1000).toFixed(1);

@@ -354,8 +354,6 @@ export interface MatchApi {
   setEnabled: (on: boolean) => Promise<Reply<Partial<MatchState>>>;
   /** close Dota (end it with force), build the reported hero's looks, start Dota again */
   restart: (force?: boolean) => Promise<Reply<Partial<MatchState>>>;
-  /** "Refresh state": the hero's looks off again, every hero paused; refused while a restart runs */
-  revert: () => Promise<Reply<Partial<MatchState>>>;
   onChanged: (cb: (s: MatchState) => void) => void;
   onBuilt: (cb: (b: MatchBuilt) => void) => void;
 }

@@ -562,7 +562,6 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ("mods:setMaster", vec![bool_()]),
             ("match:setEnabled", vec![bool_()]),
             ("match:restart", vec![optional(bool_())]),
-            ("match:revert", vec![]),
             ("match:state", vec![optional(bool_())]),
             ("mods:setEnabled", vec![ID(), bool_()]),
             ("mods:setEnabledMany", vec![IDS(), bool_()]),

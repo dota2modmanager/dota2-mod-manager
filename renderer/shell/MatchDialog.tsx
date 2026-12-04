@@ -5,7 +5,7 @@
  * sibling of the pill's group, not inside it: the group clips what overflows it. */
 import { useEffect, useRef, useState } from 'react';
 import type { MatchState } from '../api/app.ts';
-import { launchFlagState, refreshButton, waitLines } from './match-pill.ts';
+import { launchFlagState, waitLines } from './match-pill.ts';
 
 /** The launch option Dota needs to report the match. */
 export const LAUNCH_FLAG = '-gamestateintegration';
@@ -23,24 +23,19 @@ function useAppClock(state: MatchState | null, counting: boolean): () => number 
   return () => Date.now() + offset.current;
 }
 
-export function MatchDialog({ state, busy, onSteam, onRefresh }: {
-  state: MatchState | null; busy: boolean; onSteam: () => void; onRefresh: () => void;
-}) {
+export function MatchDialog({ state, onSteam }: { state: MatchState | null; onSteam: () => void }) {
   const flag = launchFlagState(state);
   const counting = !!state && (state.closeAt !== null || state.revertAt !== null || state.restartAt !== null);
   const now = useAppClock(state, counting);
   const waits = waitLines(state, now());
-  const refresh = refreshButton(state);
+  const lines = ([['revert', waits.revert], ['close', waits.close], ['restart', waits.restart]] as const).filter(([, words]) => words);
   return (
     <div className="match-dialog" role="dialog" aria-label={L`Матч-режим`}>
       <span className="md-title">{L`Матч-режим`}</span>
       <p className="md-note">{L`Образы остаются только у твоего героя. Остальные на паузе, поэтому все видят те предметы, которые надели сами.`}</p>
-      {refresh !== 'hidden' && (
+      {lines.length > 0 && (
         <div className="md-state">
-          <button type="button" className="md-refresh" disabled={refresh === 'disabled' || busy} onClick={onRefresh}>
-            <span className="ms" aria-hidden="true">refresh</span>{L`Обновить состояние`}
-          </button>
-          {([['revert', waits.revert], ['close', waits.close], ['restart', waits.restart]] as const).map(([key, words]) => words && (
+          {lines.map(([key, words]) => (
             <p key={key} className="md-timer">
               <span className="ms" aria-hidden="true">timer</span>
               <span>{words}</span>

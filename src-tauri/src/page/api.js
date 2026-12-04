@@ -250,7 +250,6 @@
       state: (check) => mm.invoke('match:state', check),
       setEnabled: (on) => mm.invoke('match:setEnabled', on),
       restart: (force) => mm.invoke('match:restart', force),
-      revert: () => mm.invoke('match:revert'),
       onChanged: (cb) => mm.on('match:changed', cb),
       onBuilt: (cb) => mm.on('match:built', cb),
     },

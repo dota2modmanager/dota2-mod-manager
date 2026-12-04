@@ -710,7 +710,6 @@ const EN = {
   "Нет флага в параметрах запуска": "No flag in launch options",
   "На паузе": "Paused",
   "Закрываю Dota…": "Closing Dota…",
-  "Обновить состояние": "Refresh state",
   "Вернётся на паузу через {0}": "Back to paused in {0}",
   "Жду, пока Dota закроется, принудительное закрытие через {0}": "Waiting for Dota to close, Force close in {0}",
   "Перезапуск идёт: {0}": "Restart under way: {0}",
