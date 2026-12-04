@@ -1,5 +1,5 @@
-# The centre of the hero tile the menu's hero grid lights up for a search (its teal border), as
-# "x y", or "none". Taken from the tool the loadout reference pictures were made with
+# The teal of the borders the menu's hero grid lights for a search, as "x,y x,y ...", or nothing;
+# tiles.mjs tells the tiles apart. Taken from the tool the loadout reference pictures were made with
 # (Preview 1to1 Plan): the border is the only teal of that shade on the page.
 param([string]$In)
 Add-Type -AssemblyName System.Drawing
@@ -17,6 +17,4 @@ for ($y = 150; $y -lt [Math]::Min(880, $rect.Height); $y += 2) {
     if ($g -gt 105 -and [Math]::Abs($g - $b) -lt 12 -and $r -lt 40 -and ($g - $r) -gt 80) { $xs.Add($x); $ys.Add($y) }
   }
 }
-if ($xs.Count -lt 40) { Write-Output 'none'; exit 0 }
-$xs.Sort(); $ys.Sort(); $m = [int]($xs.Count / 2)
-Write-Output "$($xs[$m]) $($ys[$m])"
+Write-Output ((0..($xs.Count - 1) | ForEach-Object { "$($xs[$_]),$($ys[$_])" }) -join ' ')
