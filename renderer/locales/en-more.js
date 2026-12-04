@@ -550,6 +550,7 @@ const EN = {
   "Фильтр истории": "History filter",
   "Принято {0} из {1} рассмотренных": "{0} of {1} reviewed were accepted",
   "Здесь пусто": "Nothing here",
+  "История берётся по имени автора, подтверждённому в профиле: войди через Discord и подтверди имя в разделе «Профиль» → «Мои работы».": "The history is found by the author name confirmed on your profile: sign in with Discord and confirm the name under Profile → My works.",
   "Отправленные моды появятся здесь: на модерации, принятые и отклонённые с причиной.": "Mods you send show up here: on moderation, accepted, and turned down with the reason.",
   "в теле героя": "in the hero's body",
   "отдельной моделью": "as a model of its own",

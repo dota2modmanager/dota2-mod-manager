@@ -1,4 +1,5 @@
-//! An author's submissions to the catalog, for the profile's publication history: every upload,
+//! An author's submissions to the catalog, for the profile's publication history and the author's
+//! window's upload history (history_row, merged_history): every upload,
 //! from the site or from the app, becomes a pull request in the catalog's data repository, and
 //! its description names who made the mod. GitHub's search finds the ones that name the author;
 //! the description says in which role, and the pull request's state says what became of it:
@@ -196,9 +197,52 @@ pub fn fetch(net: &Net, author: &str, now: f64) -> Result<Vec<Value>, String> {
     }
 }
 
+/// One submission as the author's window draws a history row (renderer/api/creator.ts): the
+/// state words are the same ones its panel reads, and the link is the pull request.
+pub fn history_row(s: &Value) -> Value {
+    json!({ "name": s["name"], "status": s["state"], "kind": s["kind"], "createdAt": s["createdAt"], "url": s["url"] })
+}
+
+/// The upload key's own record and the submissions found by author name, one row per pull
+/// request, newest first. The record goes first because it can carry the moderator's reason.
+pub fn merged_history(uploads: Vec<Value>, submissions: &[Value]) -> Vec<Value> {
+    let mut seen: std::collections::HashSet<String> =
+        uploads.iter().filter_map(|u| u["url"].as_str().map(str::to_string)).collect();
+    let mut out = uploads;
+    for s in submissions {
+        if s["url"].as_str().is_none_or(|u| seen.insert(u.to_string())) {
+            out.push(history_row(s));
+        }
+    }
+    // a stable sort: a row with no date goes last, in the order it came
+    out.sort_by(|a, b| b["createdAt"].as_str().unwrap_or("").cmp(a["createdAt"].as_str().unwrap_or("")));
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_history_has_one_row_per_pull_request_and_the_newest_first() {
+        let uploads = vec![
+            json!({ "name": "Old", "status": "rejected", "reason": "no", "createdAt": "2026-10-01T00:00:00Z", "url": "https://github.com/h6rd/Dota2PornFxData/pull/1" }),
+            json!({ "name": "Undated", "status": "moderation" }),
+        ];
+        let found = vec![
+            json!({ "name": "Old", "state": "rejected", "kind": "new", "createdAt": "2026-10-01T00:00:00Z", "url": "https://github.com/h6rd/Dota2PornFxData/pull/1" }),
+            json!({ "name": "Fresh", "state": "accepted", "kind": "update", "createdAt": "2026-11-01T00:00:00Z", "url": "https://github.com/h6rd/Dota2PornFxData/pull/2" }),
+        ];
+        let out = merged_history(uploads, &found);
+        let names: Vec<&str> = out.iter().map(|r| r["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["Fresh", "Old", "Undated"]);
+        assert_eq!(out[1]["reason"], "no", "the upload's own record wins over the search's row");
+        assert_eq!(
+            [out[0]["status"].clone(), out[0]["kind"].clone()],
+            [json!("accepted"), json!("update")],
+            "the search's state words are the ones the panel reads"
+        );
+    }
 
     #[test]
     fn both_shapes_of_description_name_the_author_and_a_source_does_not() {

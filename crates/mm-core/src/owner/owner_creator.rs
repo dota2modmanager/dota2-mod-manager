@@ -1,7 +1,9 @@
 //! The author's drafts: the drafts, one saved, one started from a mod in My mods, a style's VPK or picture
 //! picked, one deleted, one written out as an archive for the catalog's maintainer, and one sent
 //! to the catalog's upload API. The thinking is in creator.rs and creator_upload.rs; this asks
-//! the user for the files and where to save, and puts the request on the network.
+//! the user for the files and where to save, and puts the request on the network. The history of
+//! what was sent joins the upload key's record with the pull requests found by author name
+//! (catalog/submissions.rs).
 
 use serde_json::{json, Map, Value};
 
@@ -41,6 +43,21 @@ fn spread(r: Result<Value, String>) -> Value {
     }
 }
 
+/// The author names the account confirmed (settings.account.authors, written by catalog/social.rs),
+/// each once whatever its case.
+fn confirmed_authors(account: Option<&Value>) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    account
+        .and_then(|a| a["authors"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::trim)
+        .filter(|n| !n.is_empty() && seen.insert(n.to_lowercase()))
+        .map(str::to_string)
+        .collect()
+}
+
 /// The path a dialog answered with, or None when it was cancelled.
 fn picked(res: &Value, many: bool) -> Option<String> {
     if res.get("canceled") == Some(&Value::Bool(true)) {
@@ -68,15 +85,27 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         "creator:accept" => {
             store.accept_terms(UPLOAD_CONSENT_VERSION, &crate::mods_listing::iso_now()).map(|c| json!({ "consent": c }))
         }
-        "creator:history" => (|| {
-            let Some(token) = embedded_upload_token(&o.opts.app_root) else {
-                return Ok(json!({ "items": [] }));
+        // two sources, both asked off the lock: the upload key's own record (a release build only)
+        // and the pull requests that credit the author names confirmed on the profile (a signed-in
+        // account), so a source checkout and a key shared by the build still show a person's work
+        "creator:history" => {
+            let (net, authors) = {
+                let c = o.core();
+                let names =
+                    if c.social.signed_in() { confirmed_authors(c.settings.get("account")) } else { Vec::new() };
+                (c.net.clone(), names)
             };
-            let net = o.core().net.clone();
-            let items = creator_upload::history(&net, &token, creator_upload::UPLOAD_API);
+            let uploads = embedded_upload_token(&o.opts.app_root)
+                .map(|token| creator_upload::history(&net, &token, creator_upload::UPLOAD_API))
+                .unwrap_or_default();
+            let now = (o.opts.now)();
+            // one name that GitHub does not answer for is skipped, not the whole history
+            let found: Vec<Value> =
+                authors.iter().filter_map(|a| crate::submissions::fetch(&net, a, now).ok()).flatten().collect();
+            let items = crate::submissions::merged_history(uploads, &found);
             let notes = o.opts.user_data.join("creator-notes.json");
             Ok(json!({ "items": creator_upload::with_notes(&net, items, &notes) }))
-        })(),
+        }
         "creator:save" => {
             let fields = arg(args, 1);
             let fields = if crate::js::truthy(&fields) { fields } else { json!({}) };

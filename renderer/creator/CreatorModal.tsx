@@ -76,6 +76,8 @@ export interface CreatorModel {
   account: { username: string; avatar: string | null; frame: string | null; label: string | null } | null;
   /** the build can sign in through Discord at all */
   discord: boolean;
+  /** the account has an author name confirmed on the profile: the upload history is found by it */
+  hasAuthors: boolean;
   /** a sign-in is waiting for the browser */
   signingIn: boolean;
   /** the toolbar over the author's mods: search, category, order */

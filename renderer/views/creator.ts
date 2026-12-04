@@ -44,7 +44,7 @@ interface Options {
   authors: string[];
   sources: string[];
 }
-type Rest = Omit<CreatorModel, 'categories' | 'heroCats' | 'published' | 'target' | 'replacedPreviews' | 'account' | 'discord' | keyof Options>;
+type Rest = Omit<CreatorModel, 'categories' | 'heroCats' | 'published' | 'target' | 'replacedPreviews' | 'account' | 'discord' | 'hasAuthors' | keyof Options>;
 
 /** Where the window keeps who the author said they are in the catalog. */
 const AUTHOR_KEY = 'd2mm.creator.author';
@@ -145,6 +145,7 @@ function draw(): void {
       .map((d) => { const mod = modOf(`${d.replaces!.category}/${d.replaces!.name}`); return [d.id, mod ? published(mod).preview : null]; })),
     account: acc ? { username: acc.username, avatar: acc.avatar || null, frame: acc.frame || null, label: acc.label || null } : null,
     discord: !!state.settings?.discordConfigured,
+    hasAuthors: myAuthors(acc).length > 0,
   }, {
     close: closeOverlay,
     create: () => void create(),
@@ -266,8 +267,9 @@ export async function openCreator(from: Element | null, draftId: string | null =
     tab: authorsMods(author).length ? 'mods' : 'drafts', author, filter: author === m.author ? m.filter : NO_FILTER, signingIn: false,
   };
   openOverlay(draw, from);
-  // what became of the updates already sent, for the rows' chips; offline it just stays empty
-  if (r.uploader) void loadHistory(false);
+  // what became of the updates already sent, for the rows' chips; offline it just stays empty.
+  // Asked without a key too: the history also comes from the author names the account confirmed
+  void loadHistory(false);
 }
 
 /** The terms are formal: the app records the agreement through its own API, as the site's dialog does. */
