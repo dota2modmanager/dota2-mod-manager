@@ -428,8 +428,16 @@ fn took(o: &Owner, r: Report) {
 }
 
 fn set_enabled(o: &Owner, on: bool) -> Value {
-    if o.core().match_watch.step.is_some() {
+    let step = o.core().match_watch.step;
+    // a restart under way is not interrupted. One that waits on a Dota that would not close is let
+    // go of by switching match mode off, which is how the player gives it up.
+    if step.is_some_and(|s| s != "force" || on) {
         return answer(Ok(state(o, false)));
+    }
+    if step.is_some() {
+        let mut c = o.core();
+        c.match_watch.step = None;
+        c.match_watch.own_close = false;
     }
     if on {
         {

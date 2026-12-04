@@ -475,6 +475,28 @@ fn a_second_press_while_the_restart_is_closing_or_building_changes_nothing() {
 }
 
 #[test]
+fn switching_match_mode_off_while_force_close_is_offered_gives_the_restart_up() {
+    let (f, running, _asked) = restart_fixture(false);
+    let o = &f.o;
+    set_enabled(o, true);
+    post(port(o), &report(&token_of(o), "luna", "DOTA_GAMERULES_STATE_HERO_SELECTION"));
+    wait_for("the report", || state(o, false)["heard"] == json!(true));
+    restart(o, false);
+    wait_for("the offer to end it", || step_of(o) == json!("force"));
+    // switching it on again is not a way out of it
+    assert_eq!(set_enabled(o, true)["step"], json!("force"));
+    let answered = set_enabled(o, false);
+    assert_eq!((answered["on"].clone(), answered["step"].clone()), (json!(false), Value::Null));
+    assert_eq!(applied(o), None);
+    assert!(running.load(Ordering::SeqCst), "Dota is still open: nothing was closed or built under it");
+    assert!(cfg(&f.game).is_none());
+    // and Dota closing later is an ordinary close, with nothing left to put back
+    running.store(false, Ordering::SeqCst);
+    on_running(o, false);
+    assert_eq!(applied(o), None);
+}
+
+#[test]
 fn closing_it_by_hand_while_force_close_is_offered_builds_the_hero_and_keeps_them() {
     let (f, running, _asked) = restart_fixture(false);
     let o = &f.o;
