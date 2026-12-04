@@ -127,6 +127,16 @@ fn base_of(root: &Path, texture: &str) -> PathBuf {
     t.split(['/', '\\']).fold(root.to_path_buf(), |p, part| p.join(part))
 }
 
+/// A texture path the toolchain may be asked for: in a folder, any folder (Vengeful Spirit's arcana
+/// wings reflect a cube map kept under models/, which a materials/-only rule left out, and the wings
+/// drew black), and never above it.
+fn sprite_path(t: &str) -> bool {
+    t.strip_suffix(".vtex").is_some_and(|r| {
+        r.split_once('/').is_some_and(|(top, rest)| !top.is_empty() && !rest.is_empty())
+            && r.bytes().all(|c| c.is_ascii_alphanumeric() || b"_/.-".contains(&c))
+    }) && !t.contains("..")
+}
+
 fn names_in(dir: &Path) -> Option<Vec<String>> {
     Some(std::fs::read_dir(dir).ok()?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
 }
@@ -588,17 +598,11 @@ impl ModelGlb {
     }
 
     /// PNG textures plus every exported sheet frame, keyed by sequence and frame number; None for
-    /// one the game lacks. `textures` as a particle names them, "materials/particle/smoke/wispy.vtex".
+    /// one the game lacks. `textures` as a particle names them, "materials/particle/smoke/wispy.vtex",
+    /// or in any folder (`sprite_path`).
     pub fn sprites(&self, textures: &[String]) -> IndexMap<String, Option<Vec<u8>>> {
         let mut out: IndexMap<String, Option<Vec<u8>>> = textures.iter().map(|t| (t.clone(), None)).collect();
-        let valid: Vec<&String> = textures
-            .iter()
-            .filter(|t| {
-                t.strip_prefix("materials/").and_then(|r| r.strip_suffix(".vtex")).is_some_and(|r| {
-                    !r.is_empty() && r.bytes().all(|c| c.is_ascii_alphanumeric() || b"_/.-".contains(&c))
-                }) && !t.contains("..")
-            })
-            .collect();
+        let valid: Vec<&String> = textures.iter().filter(|t| sprite_path(t)).collect();
         let (Some(game), Some(exe)) = ((self.game)(), (self.vrf)()) else { return out };
         if valid.is_empty() {
             return out;
@@ -843,7 +847,17 @@ fn texture_png(run: &Run, exe: &Path, game: &Path, map: &Path, name: &str, dir: 
 
 #[cfg(test)]
 mod tests {
-    use super::model_file;
+    use super::{model_file, sprite_path};
+
+    #[test]
+    fn a_texture_may_lie_in_any_folder_but_never_above() {
+        assert!(sprite_path("materials/particle/smoke/wispy.vtex"));
+        assert!(sprite_path("models/items/mirana/ti8_wyvernmount/ti8_wyvernmoung_cube_psd_fb6383cc.vtex"));
+        assert!(!sprite_path("wispy.vtex"));
+        assert!(!sprite_path("materials/../x.vtex"));
+        assert!(!sprite_path("materials/a b.vtex"));
+        assert!(!sprite_path("materials/a.png"));
+    }
 
     #[test]
     fn a_model_may_lie_in_any_folder_but_never_above() {
