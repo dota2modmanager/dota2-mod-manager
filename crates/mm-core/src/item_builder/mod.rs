@@ -348,15 +348,30 @@ pub fn item_effect_patch(
     summon: Option<&mut SummonModels>,
     refit: Option<&str>,
 ) -> Result<Patch, String> {
+    // the slot's own stock item picked for it: the slot worn empty (empty_slot.rs)
+    if let Some(p) = crate::empty_slot::empty_slot_patch(base, item_id)? {
+        return Ok(p);
+    }
+    worn_item_patch(base, item_id, effect_ids, target_id, summon, refit)
+}
+
+/// The same as `item_effect_patch`, for a stock item worn as itself: the item a persona's own slot
+/// has in the game when nothing is picked for it, put over the plain hero's stock item that hosts
+/// the slot. Picked the other way it would empty the slot, and the persona would lose its claws,
+/// horns and weapon to models that draw nothing.
+pub fn worn_item_patch(
+    base: &[u8],
+    item_id: &str,
+    effect_ids: &[String],
+    target_id: Option<&str>,
+    summon: Option<&mut SummonModels>,
+    refit: Option<&str>,
+) -> Result<Patch, String> {
     let Some((source_start, source_end)) =
         crate::schema_merge::items_by_id(base).map_err(err)?.find(base, item_id).map_err(err)?
     else {
         return Err(t("items_game: предмет {0} не найден", &[json!(item_id)]));
     };
-    // the slot's own stock item picked for it: the slot worn empty (empty_slot.rs)
-    if let Some(p) = crate::empty_slot::empty_slot_patch(base, item_id)? {
-        return Ok(p);
-    }
     let target = match target_id.filter(|i| !i.is_empty()) {
         Some(id) => items_of(base).map_err(err)?.iter().find(|i| i.id == id).cloned(),
         None => default_item_for_wearable(base, item_id)?,
@@ -510,3 +525,7 @@ pub fn item_effect_patch(
 #[cfg(test)]
 #[path = "costume_tests.rs"]
 mod costume_tests;
+
+#[cfg(test)]
+#[path = "persona_given_tests.rs"]
+mod persona_given_tests;

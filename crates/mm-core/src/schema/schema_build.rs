@@ -21,13 +21,13 @@ use crate::arcana_bases::{
 };
 use crate::courier_models::{look_patch, LookPick};
 use crate::i18n::t;
-use crate::item_builder::{effect_key, item_effect_patch, item_voices};
+use crate::item_builder::{effect_key, item_effect_patch, item_voices, worn_item_patch};
 use crate::item_builder_ability_fx::{fx_slot_of, merge_fx_patches, FxJoin};
 use crate::item_builder_assets::{game_asset_entries, ItemAssets, PortraitSwap, SpriteSwap, Summons};
 use crate::item_builder_fx_patch::ability_fx_patch;
 use crate::item_builder_personas::{
-    is_selector_slot, left_out, persona_assets, persona_records, persona_scale_of, persona_scales, personas_on,
-    ReadyBase,
+    bodygroups_on_plain_body, is_selector_slot, left_out, persona_assets, persona_bodies, persona_records,
+    persona_scale_of, persona_scales, personas_on, ReadyBase,
 };
 use crate::item_builder_refits::{pick_models, refits_of};
 use crate::item_builder_styles::style_of;
@@ -205,6 +205,11 @@ fn persona_of(rec: &Value) -> Option<&Value> {
     rec.get("persona").filter(|p| crate::js::truthy(p))
 }
 
+/// A persona's slot with nothing picked, wearing the game's own item for it (persona_records).
+fn given_of(rec: &Value) -> bool {
+    persona_of(rec).and_then(|p| p.get("given")).is_some_and(crate::js::truthy)
+}
+
 /// The same-slot wearable a pick is written over instead of the hero's default (#679), if any.
 fn replaced_of(rec: &Value) -> Option<&str> {
     rec.get("targetItemId").and_then(Value::as_str).filter(|t| !t.is_empty())
@@ -252,6 +257,9 @@ fn pick_key(rec: &Value, ready: &[ReadyBase], refit: Option<&str>, scale: Option
     }
     if let Some(p) = persona_of(rec) {
         key += &format!("@{}", p.get("target").map(crate::js::string).unwrap_or_else(|| "undefined".into()));
+        if given_of(rec) {
+            key += "+given";
+        }
     }
     if let Some(t) = replaced_of(rec) {
         key += &format!("@replace:{t}");
@@ -440,7 +448,10 @@ impl TableBuild {
             }
         } else {
             let target = persona_of(rec).and_then(|p| p.get("target")).and_then(Value::as_str).or(replaced_of(rec));
-            let p = item_effect_patch(vanilla, &item_id, &ids, target, Some(&mut resolve), refit)?;
+            // the game's own item of a persona's slot is worn over its host, where a pick of it
+            // would empty the slot
+            let patch = if given_of(rec) { worn_item_patch } else { item_effect_patch };
+            let p = patch(vanilla, &item_id, &ids, target, Some(&mut resolve), refit)?;
             ItemPick {
                 id: p.id,
                 block: p.block,
@@ -555,11 +566,12 @@ impl TableBuild {
             let persona = selector.is_some_and(|s| !worn(s));
             voices.extend(cues.into_iter().map(|c| (c, persona)));
         }
-        let scales = if !on.is_empty() && pak.exists() {
+        let (scales, bodies) = if !on.is_empty() && pak.exists() {
             let ix = pak.index()?;
-            persona_scales(&on, &ready, &reader(ix.clone()))
+            let read = reader(ix.clone());
+            (persona_scales(&on, &ready, &read), persona_bodies(vanilla, &on, &ready, &read))
         } else {
-            IndexMap::new()
+            (IndexMap::new(), IndexMap::new())
         };
         let keys: Vec<Option<String>> = recs
             .iter()
@@ -600,10 +612,17 @@ impl TableBuild {
                         let based = persona_of(rec).is_none()
                             && !is_fx(rec)
                             && own_base(rec, &ready).is_some_and(|b| b.base.persona != Some(true));
+                        let mut block = pick.block.clone();
+                        if persona_of(rec).is_some() {
+                            let hero = slot_of(rec).split(':').nth(1).unwrap_or("").to_string();
+                            if let Some((from, to)) = bodies.get(&hero) {
+                                block = bodygroups_on_plain_body(&block, from, to).map_err(|e| e.to_string())?;
+                            }
+                        }
                         owned.push((out.len(), pick.own.clone()));
                         out.push(TablePatch {
                             id: pick.id.clone(),
-                            block: pick.block.clone(),
+                            block,
                             assets: Some(assets),
                             source: name.clone(),
                             own: pick.own.clone(),

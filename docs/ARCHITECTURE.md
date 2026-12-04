@@ -247,6 +247,15 @@ named in `npc_units.txt`. `mm-cli game-base <pak01> <base id> <dir>` writes one
 out to compare with a hand-made base, and the ignored test `every_game_base_is_made_from_the_real_game`
 builds all of them from `MM_PAK01` after a patch.
 
+The base is the body. The persona's own slots are items on top of it: with nothing picked in one,
+`persona_records` wears the game's own item for it over the plain stock item that hosts the slot.
+That item is a `default_item`, the same kind of item the window offers as the "Empty" card, so the
+build takes it through `worn_item_patch` and not `item_effect_patch`, which would draw the slot
+empty. Its model goes to the host's path, and its particles and sounds stay. A bodygroup it sets
+on the persona's body (Pugna's claw hides the body's hands) names Valve's persona model, which the
+plain hero never wears, so `bodygroups_on_plain_body` sets it on the plain hero's model instead,
+where the base put the body.
+
 Recompiling through ModelDoc would lose things here. It reorders the bones, regenerates the
 morphs, and in Legion Commander's hand-made base it turned on a mesh Valve keeps hidden (an LOD
 mask of 0 became 3).
