@@ -78,31 +78,6 @@ pub fn constant_expression(value: &[f64]) -> Vec<u8> {
     out
 }
 
-/// The numbers of an expression that is a constant and nothing else, as constant_expression writes
-/// one and as the Workshop Tools compile a colour typed in; None for anything else.
-pub fn constant_of(code: &[u8]) -> Option<Vec<f64>> {
-    for n in [3usize, 4] {
-        let kind = if n == 4 { FLOAT4 } else { FLOAT3 };
-        if code.len() != n * 5 + 4
-            || code[n * 5] != FUNC
-            || code[n * 5 + 1] != kind
-            || code[n * 5 + 2] != 0
-            || code[n * 5 + 3] != RETURN
-        {
-            continue;
-        }
-        let mut out = Vec::with_capacity(n);
-        for i in 0..n {
-            if code[i * 5] != FLOAT {
-                return None;
-            }
-            out.push(f32::from_le_bytes(code[i * 5 + 1..i * 5 + 5].try_into().unwrap()) as f64);
-        }
-        return Some(out);
-    }
-    None
-}
-
 /// An expression with every read of one attribute replaced by a constant (three or four numbers),
 /// its jumps moved to where their targets now are. None when it reads no such attribute or holds
 /// an opcode not known; an error where a jump would land past what two bytes can say.

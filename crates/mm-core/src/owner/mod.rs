@@ -16,7 +16,6 @@ pub mod channel_args;
 pub mod core_watch;
 pub mod large_answer;
 pub mod owner_app;
-pub mod owner_bases;
 pub mod owner_clarity;
 pub mod owner_community;
 pub mod owner_compiler;
@@ -112,8 +111,6 @@ pub struct Core {
     pub ready: Arc<crate::ready_presets::ReadyPresets>,
     /// the presets people published, from the last list kept until the Presets screen asks again
     pub community: Arc<crate::community_presets::CommunityPresets>,
-    /// the arcana bases the builds read, brought down when one is asked for (owner_bases.rs)
-    pub bases: Arc<crate::owner_bases::OwnerBases>,
     /// the studios' services with indexes of their own (owner_tools.rs)
     pub kept: crate::owner_tools::Kept,
     /// pictures out of the game, shared with the work done without the lock
@@ -335,7 +332,6 @@ impl Owner {
             catalog,
             ready: Arc::new(crate::ready_presets::ReadyPresets::new(&ud, None)),
             community: Arc::new(crate::community_presets::CommunityPresets::new(&ud)),
-            bases: crate::owner_bases::OwnerBases::new(&ud, net.clone(), now, log.clone()),
             kept: crate::owner_tools::Kept::default(),
             game_icons: Arc::new(crate::game_icons::GameIcons::new(&ud)),
             wiki: Arc::new(crate::wiki_icons::WikiIcons::new(&ud, net.clone(), now, &opts.app_version)),
@@ -379,8 +375,9 @@ impl Owner {
             telemetry,
             telemetry_on,
         });
-        let bases = owner.core().bases.clone();
-        bases.attach(Arc::downgrade(&owner));
+        // the arcana bases downloaded before the app made them all from the game's files
+        let old_bases = owner.opts.user_data.join("arcana-bases");
+        std::thread::spawn(move || std::fs::remove_dir_all(old_bases));
         owner.start_steps();
         owner.started.store(true, Ordering::SeqCst);
         crate::owner::owner_telemetry::start(Arc::downgrade(&owner));
@@ -402,20 +399,10 @@ impl Owner {
                 note: &note,
                 build: game.as_deref().and_then(crate::patch_watch::client_version),
             };
-            let (kept, user_data, bases) = (&mut c.kept, &c.user_data, &*c.bases);
+            let (kept, user_data) = (&mut c.kept, &c.user_data);
             let mut rebuild = |inst: &Installer, lib: &mut Library, ids: &[String]| {
                 let mut log = |m: String| rebuilt.push(m);
-                crate::owner_tools::rebuild_generated(
-                    kept,
-                    &game,
-                    user_data,
-                    Some(bases),
-                    inst,
-                    lib,
-                    ids,
-                    &mut later,
-                    &mut log,
-                )
+                crate::owner_tools::rebuild_generated(kept, &game, user_data, inst, lib, ids, &mut later, &mut log)
             };
             let mut log = |m: String| lines.push(m);
             let mut deployed = |f: std::collections::HashSet<String>| filled = Some(f);
@@ -423,7 +410,6 @@ impl Owner {
                 inst: &c.installer,
                 lib: &mut c.library,
                 settings: &mut c.settings,
-                bases: Some(&*c.bases),
                 log: &mut log,
                 on_deployed: &mut deployed,
             };
@@ -598,7 +584,6 @@ impl Owner {
                     inst: &c.installer,
                     lib: &mut c.library,
                     settings: &mut c.settings,
-                    bases: Some(&*c.bases),
                     log: &mut log,
                     on_deployed: &mut deployed,
                 };
@@ -628,7 +613,7 @@ impl Owner {
         let mut lines: Vec<String> = Vec::new();
         let mut filled = None;
         // what the build needs, taken
-        let (job, bases) = {
+        let job = {
             let mut core = self.core();
             let c = &mut *core;
             let mut log = |m: String| lines.push(m);
@@ -637,11 +622,10 @@ impl Owner {
                 inst: &c.installer,
                 lib: &mut c.library,
                 settings: &mut c.settings,
-                bases: Some(&*c.bases),
                 log: &mut log,
                 on_deployed: &mut deployed,
             };
-            (c.schema.begin(&mut ctx), c.bases.clone())
+            c.schema.begin(&mut ctx)
         };
         let out = match job {
             Begun::Done(out) => {
@@ -661,7 +645,7 @@ impl Owner {
                             json!({ "type": "count", "label": label, "done": done, "total": total, "cancel": "schema" }),
                         );
                     };
-                    SchemaService::make(job, Some(&*bases), stop, &mut progress, &mut log)
+                    SchemaService::make(job, stop, &mut progress, &mut log)
                 };
                 // and written
                 let mut core = self.core();
@@ -673,7 +657,6 @@ impl Owner {
                         inst: &c.installer,
                         lib: &mut c.library,
                         settings: &mut c.settings,
-                        bases: Some(&*c.bases),
                         log: &mut log,
                         on_deployed: &mut deployed,
                     };
@@ -700,7 +683,7 @@ fn after_deploys(c: &mut Core, filled: Option<std::collections::HashSet<String>>
     let game = c.game();
     let filled: std::collections::BTreeSet<String> = filled.into_iter().collect();
     let arcana = c.kept.arcana(&game);
-    arcana.give_way(&c.installer, &mut c.library, &filled, Some(&*c.bases), &mut |m| lines.push(m));
+    arcana.give_way(&c.installer, &mut c.library, &filled, &mut |m| lines.push(m));
     c.undo.mark(&c.installer, &c.library, &c.settings);
 }
 
@@ -745,8 +728,6 @@ fn other_step(name: &str, ctx: &mut crate::schema_service::Ctx) -> Result<(), St
             let read: &dyn Fn() -> Result<Vec<u8>, String> = &read;
             crate::schema_cosmetics::migrate_cosmetic_settings(ctx.lib, ctx.settings, Some(read));
         }
-        // the arcana bases come with the arcana window's port; until then the build goes on from
-        // the game's own files, as it does while a base downloads
         _ => {}
     }
     Ok(())

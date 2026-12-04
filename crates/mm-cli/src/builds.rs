@@ -86,7 +86,7 @@ pub fn game_base(pak01: &Path, id: &str, out: &Path) -> Result<Value, String> {
 /// `mm-cli config-rules <ops.json>`: the rules the app reads its remote config by, for
 /// tools/release/rollback.mjs to write one the app will honour. Each op is answered in turn:
 /// ["normalize", raw], ["cmp", a, b], ["idHash", id, salt], ["verify", file, signature, key],
-/// ["basesListing", manifest, signature], ["constants"].
+/// ["constants"].
 pub fn config_rules(ops_file: &Path) -> Result<Value, String> {
     use mm_core::{beta, catalog_signature, remote_config as rc};
     let ops: Vec<Vec<Value>> = serde_json::from_str(&std::fs::read_to_string(ops_file).map_err(|e| e.to_string())?)
@@ -101,11 +101,6 @@ pub fn config_rules(ops_file: &Path) -> Result<Value, String> {
             "verify" => {
                 let bytes = std::fs::read(st(op, 1)).map_err(|e| e.to_string())?;
                 json!(catalog_signature::verify(&bytes, &st(op, 2), &st(op, 3)))
-            }
-            // the arcana bases a signed manifest lists, as the app reads it, or null for a bad signature
-            "basesListing" => {
-                let key = mm_core::arcana_base_store::BASES_PUBLIC_KEY;
-                json!(mm_core::arcana_base_store::signed_listing(&st(op, 1), &st(op, 2), key))
             }
             "constants" => json!({
                 "SWITCHABLE": rc::SWITCHABLE, "BLOCKS_SINCE": rc::BLOCKS_SINCE, "MAX_TESTERS": rc::MAX_TESTERS,

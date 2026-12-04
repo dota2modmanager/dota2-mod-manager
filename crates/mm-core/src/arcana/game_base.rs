@@ -1,9 +1,9 @@
-//! A persona's base made from the user's own game files, for a persona nobody rebuilt by hand.
+//! A persona's or an arcana's base made from the user's own game files.
 //!
-//! A base rebuilt by hand (arcana_bases.rs) puts the persona at the plain hero's paths: Valve's
-//! persona model under the hero's model path with its morph texture beside it, an empty model at
-//! each of the hero's stock wearables, and the persona's particles under the plain ones they
-//! replace. Taken apart, the hand-made body is Valve's persona model compiled again with three
+//! A base (arcana_bases.rs) puts the persona at the plain hero's paths: Valve's persona model
+//! under the hero's model path with its morph texture beside it, an empty model at each of the
+//! hero's stock wearables, and the persona's particles under the plain ones they replace. Taken
+//! apart, the bases once rebuilt by hand were Valve's persona model compiled again with three
 //! names changed: its own, and the folder its morph texture sits in, which is named after the
 //! model. Its meshes, bones, sequences and materials are Valve's, in Valve's order. So the same
 //! base is made here with no compiler: the compiled model is read out of pak01, every path it

@@ -396,9 +396,9 @@ GPL — в [NOTICE](NOTICE).
 
 **[J0nathan550](https://github.com/J0nathan550)** добавил арканы в конструктор предметов, прогнал
 через него каждую и заново собрал вручную те, что ломаются на файлах Valve: теперь Razor бегает
-вперёд, а у Juggernaut на месте все анимации. Исправленные арканы, персоны и
-бессмертные лежат в [hero-base-fixes](https://github.com/dota2modmanager/hero-base-fixes),
-приложение скачивает их оттуда с подписью.
+вперёд, а у Juggernaut на месте все анимации. По его исправлениям в
+[hero-base-fixes](https://github.com/dota2modmanager/hero-base-fixes) видно, что нужно каждой, и
+теперь приложение так же собирает их все из файлов игры самого игрока.
 
 **[Harlord](https://discord.com/users/436420477511139329)** ([dota-studio.lol](https://dota-studio.lol/),
 [Telegram](https://t.me/harlord_mods)): отсюда многие идеи приложения. Посадка предметов на героя,

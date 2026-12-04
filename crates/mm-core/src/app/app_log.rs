@@ -24,11 +24,6 @@ impl AppLog {
         AppLog { file: user_data.join("logs").join("app.log"), lines: Mutex::new(Vec::new()) }
     }
 
-    /// The log file.
-    pub fn file(&self) -> &Path {
-        &self.file
-    }
-
     fn append(&self, text: &str) {
         let f = &self.file;
         if let Some(dir) = f.parent() {
@@ -91,9 +86,9 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("mm-app-log-{}", uuid::Uuid::new_v4().simple()));
         let log = AppLog::new(&dir);
         log.push("first");
-        std::fs::write(log.file(), vec![b'x'; LOG_MAX_BYTES as usize + 1]).unwrap();
+        std::fs::write(&log.file, vec![b'x'; LOG_MAX_BYTES as usize + 1]).unwrap();
         log.push("second");
-        let now = std::fs::read_to_string(log.file()).unwrap();
+        let now = std::fs::read_to_string(&log.file).unwrap();
         assert!(now.ends_with(" second\n") && !now.contains("first"));
         assert!(dir.join("logs").join("app.log.1").exists());
         log.prepend(vec!["zero".into()]);

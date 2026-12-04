@@ -1,7 +1,9 @@
-//! Arcana bases: an arcana rebuilt by hand so it works as the hero's own
-//! look. Which base a set of picks puts on, and how its files share the hero with the user's
-//! other picks: a pick of another item wins over the base, a pick of one of the set's own parts
-//! leaves the base's paths to the base.
+//! Arcana bases: the files that make an arcana or a persona work as the hero's own look, made
+//! from the game's files (arcana/game_base.rs). Which base a set of picks puts on, and how its
+//! files share the hero with the user's other picks: a pick of another item wins over the base, a
+//! pick of one of the set's own parts leaves the base's paths to the base.
+
+use serde_json::Value;
 
 use crate::arcana_notes::ArcanaBase;
 use crate::item_builder_personas::ReadyBase;
@@ -41,33 +43,21 @@ pub fn choose_bases<'a>(picks: &[BasePick], bases: &'a [ArcanaBase]) -> Vec<&'a 
     out
 }
 
-/// Where a build reads bases from (arcana/arcana_base_store.rs): the files of one that is here, and
-/// a wish for one (fetched or refreshed in the background).
-pub trait BaseSource {
-    fn entries(&self, id: &str) -> Option<Vec<Entry>>;
-    fn want(&self, id: &str);
+/// The set the arcana window builds, as its records carry it.
+pub const WINDOW_SET: &str = "terrorblade-arcana";
+
+/// Whether a record is the arcana window's.
+pub fn is_window_record(rec: &Value) -> bool {
+    rec.get("generated").and_then(|g| g.get("set")).and_then(Value::as_str) == Some(WINDOW_SET)
 }
 
-/// The bases a set of picks puts on that are here. One that is not is asked for, and the build
-/// goes on from the game's files.
-pub fn bases_here(picks: &[BasePick], store: &dyn BaseSource, log: &mut dyn FnMut(String)) -> Vec<ReadyBase> {
-    let mut out = Vec::new();
-    for base in choose_bases(picks, crate::data::arcana_bases()) {
-        // one made from the game's files is no file of the store's (game_bases)
-        if base.game == Some(true) {
-            continue;
-        }
-        let entries = store.entries(&base.id);
-        store.want(&base.id);
-        match entries {
-            Some(e) => out.push(ReadyBase::new(base.clone(), e)),
-            None => log(format!(
-                "schema: the arcana base {} is not here yet; built from the game's files until it is",
-                base.id
-            )),
-        }
-    }
-    out
+/// The colour the arcana window has Terrorblade in, while its record is on.
+pub fn window_color(records: &[Value]) -> Option<crate::recolor::Rgb> {
+    let rec = records.iter().find(|r| is_window_record(r) && r.get("enabled") != Some(&Value::Bool(false)))?;
+    let c = rec.get("generated")?.get("color")?.as_array()?;
+    let n: Vec<f64> =
+        c.iter().filter_map(Value::as_f64).filter(|n| n.fract() == 0.0 && (0.0..=255.0).contains(n)).collect();
+    (c.len() == 3 && n.len() == 3).then(|| [n[0], n[1], n[2]])
 }
 
 /// The bases a set of picks puts on that are made from the game's files (arcana/game_base.rs),
@@ -144,31 +134,16 @@ pub fn bases_attached(ready: Vec<ReadyBase>, read: &dyn Fn(&str) -> Option<Vec<u
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
-
-    struct Store(RefCell<Vec<String>>);
-    impl BaseSource for Store {
-        fn entries(&self, _: &str) -> Option<Vec<Entry>> {
-            Some(vec![])
-        }
-        fn want(&self, id: &str) {
-            self.0.borrow_mut().push(id.into());
-        }
-    }
 
     fn pick(item: &str) -> BasePick {
         BasePick { item_id: item.into(), style: 0 }
     }
 
     #[test]
-    fn a_base_made_from_the_game_is_never_asked_of_the_store() {
-        let store = Store(RefCell::new(vec![]));
-        // Pugna Automaton and Terrorblade's arcana are both made from the game
-        let picks = [pick("33977"), pick("5957")];
-        let here = bases_here(&picks, &store, &mut |_| {});
-        assert!(store.0.borrow().is_empty());
-        assert!(here.is_empty());
-        assert!(wants_game_base(&picks));
+    fn every_base_is_made_from_the_game() {
+        assert!(crate::data::arcana_bases().iter().all(|b| b.game == Some(true)));
+        // Pugna Automaton and Terrorblade's arcana
+        assert!(wants_game_base(&[pick("33977"), pick("5957")]));
         assert!(wants_game_base(&[pick("5957")]));
         assert!(!wants_game_base(&[pick("1")]));
     }

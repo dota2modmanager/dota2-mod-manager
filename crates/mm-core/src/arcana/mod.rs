@@ -5,8 +5,6 @@
 //! items' particles under the plain ones' names; and its colour written in, since there is no gem.
 
 // Arcanas, personas and their bases, gems and the rank look.
-pub mod arcana_base_color;
-pub mod arcana_base_store;
 pub mod arcana_bases;
 pub mod arcana_notes;
 pub mod arcana_service;

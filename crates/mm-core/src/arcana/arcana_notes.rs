@@ -1,5 +1,5 @@
 //! What an arcana does in the game once the item builder puts it on, as somebody played it, and
-//! which arcanas have a base rebuilt by hand. The tables are in data/arcana-*.json.
+//! which arcanas and personas have a base (arcana/game_base.rs). The tables are in data/arcana-*.json.
 //!
 //! The notes are in Russian, the app's source language, and translated where they are shown.
 

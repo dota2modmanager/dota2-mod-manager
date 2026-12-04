@@ -439,14 +439,13 @@ pub fn rebuild_generated(
     kept: &mut Kept,
     game: &Option<PathBuf>,
     user_data: &Path,
-    bases: Option<&dyn crate::arcana_bases::BaseSource>,
     inst: &crate::installer::Installer,
     lib: &mut crate::library::Library,
     ids: &[String],
     later: &mut Vec<String>,
     log: &mut dyn FnMut(String),
 ) -> Vec<String> {
-    let mut done = kept.arcana(game).rebuild(inst, lib, ids, bases, log);
+    let mut done = kept.arcana(game).rebuild(inst, lib, ids, log);
     done.extend(crate::map_looks_service::MapLooks::new(game.clone()).rebuild(inst, lib, ids, log));
     done.extend(
         crate::menu_background_service::MenuBackground::new(user_data, game.clone()).rebuild(inst, lib, ids, log),

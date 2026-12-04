@@ -7,8 +7,7 @@
 //! a Dota update that changes the files it was built from rebuilds it with the same colour.
 //!
 //! A build reads pak01 and recolours hundreds of files, seconds of work: the shell runs every
-//! call here off the main thread. A base the build wants and has not got is asked of the
-//! `BaseSource`, which brings it down in the background.
+//! call here off the main thread.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -18,7 +17,7 @@ use indexmap::IndexMap;
 use serde_json::{json, Map, Value};
 
 use crate::arcana::{arcana_forms, arcana_pictures, arcana_set, arcana_swaps, build_arcana};
-use crate::arcana_bases::{entries_attached_as, BaseSource, TERRORBLADE_BASE};
+use crate::arcana_bases::{entries_attached_as, TERRORBLADE_BASE};
 use crate::gem_colors::{gem_colors, prismatic_gem_art, prismatic_gem_pictures, GemArt, GemColor};
 use crate::generated_pak::{files_json, swap_pak, write_pak};
 use crate::i18n::t;
@@ -241,12 +240,7 @@ impl ArcanaService {
         self.probe.as_ref()
     }
 
-    fn build(
-        &self,
-        params: &Generated,
-        bases: Option<&dyn BaseSource>,
-        log: &mut dyn FnMut(String),
-    ) -> Result<Vec<u8>, String> {
+    fn build(&self, params: &Generated, log: &mut dyn FnMut(String)) -> Result<Vec<u8>, String> {
         let index = self.index()?;
         let under: BTreeSet<String> = strings(params.get("under")).into_iter().collect();
         let set = params.get("set").and_then(Value::as_str).unwrap_or("");
@@ -256,32 +250,15 @@ impl ArcanaService {
             return build_recolor(&index, set, color, skip).map(|(vpk, _)| vpk);
         }
         let forms = strings(params.get("forms"));
-        let base_id = window(set).and_then(|w| w.base);
-        // a base made from the game's files is made here; one rebuilt by hand comes from the store
-        let made = base_id.filter(|id| crate::data::arcana_bases().iter().any(|b| b.id == *id && b.game == Some(true)));
-        let stored = match made {
-            Some(id) => Some(crate::game_base::game_base_from(&index, id, Some(color))?),
-            None => base_id.and_then(|id| bases.and_then(|b| b.entries(id))),
-        };
-        // with its models numbered as the game's (model_attachments.rs)
-        let base = stored.map(|s| entries_attached_as(s, &|p| index.read(p).ok().flatten()));
-        if let (Some(id), Some(b), None) = (base_id, bases, made) {
-            b.want(id);
-        }
-        let Some(base) = base else {
+        // the base, made from the game's files in the chosen colour, under the plain paths
+        let Some(base_id) = window(set).and_then(|w| w.base) else {
             return build_arcana(&index, set, color, &skip, &forms).map(|b| b.vpk);
         };
-        // the base under the plain paths in the chosen colour, the arcana's pictures and swaps from the game
-        let gem = recolor_set(set).ok_or_else(|| format!("recolor: no set {set}"))?.gem;
-        // one made from the game's files is in the colour already
-        let (colored, _, failed) = match made {
-            Some(_) => (base, 0, Vec::new()),
-            None => crate::arcana_base_color::base_in_color(&base, color, gem),
-        };
-        if let Some(first) = failed.first() {
-            log(format!("arcana: {} files of the base kept their own colour, first {first}", failed.len()));
-        }
-        let mut files: IndexMap<String, Vec<u8>> = colored.iter().map(|e| (e.path(), e.data.to_vec())).collect();
+        let made = crate::game_base::game_base_from(&index, base_id, Some(color))?;
+        // with its models numbered as the game's (model_attachments.rs)
+        let base = entries_attached_as(made, &|p| index.read(p).ok().flatten());
+        // and the arcana's pictures and swaps from the game
+        let mut files: IndexMap<String, Vec<u8>> = base.iter().map(|e| (e.path(), e.data.to_vec())).collect();
         for (p, data) in arcana_pictures(&index, set)?.into_iter().chain(arcana_swaps(&index, set, color)?) {
             files.entry(p).or_insert(data);
         }
@@ -309,10 +286,9 @@ impl ArcanaService {
         inst: &Installer,
         lib: &mut Library,
         (rec, params, keep_off): (&Value, Generated, bool),
-        bases: Option<&dyn BaseSource>,
         log: &mut dyn FnMut(String),
     ) -> Result<Value, String> {
-        let vpk = self.build(&params, bases, log)?; // before anything on disk is touched
+        let vpk = self.build(&params, log)?; // before anything on disk is touched
         let off = keep_off && rec.get("enabled") == Some(&Value::Bool(false));
         let files = swap_pak(inst, rec, &vpk, off)?;
         let fields = json!({
@@ -329,7 +305,6 @@ impl ArcanaService {
         lib: &mut Library,
         rec: &Value,
         filled: &BTreeSet<String>,
-        bases: Option<&dyn BaseSource>,
         log: &mut dyn FnMut(String),
     ) -> bool {
         let Some(g) = generated(rec).cloned() else { return false };
@@ -365,7 +340,7 @@ impl ArcanaService {
         let mut params = g;
         with_list(&mut params, "under", under);
         with_list(&mut params, "forms", forms);
-        match self.replace(inst, lib, (rec, params, true), bases, log) {
+        match self.replace(inst, lib, (rec, params, true), log) {
             Ok(_) => {
                 log(format!(
                     "arcana: built again around the item builder's picks, {n_under} paths left to them, {n_forms} forms carried, in {} ms",
@@ -432,7 +407,6 @@ impl ArcanaService {
         inst: &Installer,
         lib: &mut Library,
         (set, color, mode): (&Value, &Value, &Value),
-        bases: Option<&dyn BaseSource>,
         log: &mut dyn FnMut(String),
     ) -> Result<Value, String> {
         let w = Self::known(set)?;
@@ -451,11 +425,11 @@ impl ArcanaService {
         }
         with_list(&mut params, "forms", forms);
         if let Some(old) = old {
-            let rec = self.replace(inst, lib, (&old, params, false), bases, log)?;
+            let rec = self.replace(inst, lib, (&old, params, false), log)?;
             log(format!("arcana: built again in {} ({mode})", hex(c)));
             return Ok(rec);
         }
-        let files = write_pak(inst, &self.build(&params, bases, log)?)?;
+        let files = write_pak(inst, &self.build(&params, log)?)?;
         let name = recolor_set(w.set).map(|d| d.name.clone());
         let new = json!({
             "name": name, "categoryId": CATEGORY, "styleLabel": hex(c), "fileRef": null, "preview": null,
@@ -477,13 +451,12 @@ impl ArcanaService {
         inst: &Installer,
         lib: &mut Library,
         filled: &BTreeSet<String>,
-        bases: Option<&dyn BaseSource>,
         log: &mut dyn FnMut(String),
     ) -> bool {
         let mut built = false;
         for w in WINDOWS {
             if let Some(rec) = Self::mine(lib, w.set) {
-                if self.give_way_one(inst, lib, &rec, filled, bases, log) {
+                if self.give_way_one(inst, lib, &rec, filled, log) {
                     built = true;
                 }
             }
@@ -498,7 +471,6 @@ impl ArcanaService {
         inst: &Installer,
         lib: &mut Library,
         ids: &[String],
-        bases: Option<&dyn BaseSource>,
         log: &mut dyn FnMut(String),
     ) -> Vec<String> {
         let mut done = Vec::new();
@@ -515,7 +487,7 @@ impl ArcanaService {
         for rec in todo {
             let Some(g) = generated(&rec).cloned() else { continue };
             let color = color_of(&g);
-            match self.replace(inst, lib, (&rec, g, true), bases, log) {
+            match self.replace(inst, lib, (&rec, g, true), log) {
                 Ok(_) => {
                     done.push(crate::js::string(&rec["id"]));
                     let name = rec.get("name").map(crate::js::string).unwrap_or_default();

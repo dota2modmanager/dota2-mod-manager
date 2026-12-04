@@ -94,26 +94,18 @@ pub fn repair_after_patch(o: &Owner, reason: Value) {
         let mut later = Vec::new();
         let mut built: Vec<String> = Vec::new();
         let after = {
-            let (kept, user_data, bases) = (&mut c.kept, &c.user_data, &*c.bases);
-            let mut rebuild =
-                |inst: &crate::installer::Installer, lib: &mut crate::library::Library, ids: &[String]| {
-                    crate::owner_tools::rebuild_generated(
-                        kept,
-                        &game,
-                        user_data,
-                        Some(bases),
-                        inst,
-                        lib,
-                        ids,
-                        &mut later,
-                        &mut |m| built.push(m),
-                    )
-                };
+            let (kept, user_data) = (&mut c.kept, &c.user_data);
+            let mut rebuild = |inst: &crate::installer::Installer,
+                               lib: &mut crate::library::Library,
+                               ids: &[String]| {
+                crate::owner_tools::rebuild_generated(kept, &game, user_data, inst, lib, ids, &mut later, &mut |m| {
+                    built.push(m)
+                })
+            };
             let mut ctx = crate::schema_service::Ctx {
                 inst: &c.installer,
                 lib: &mut c.library,
                 settings: &mut c.settings,
-                bases: Some(&*c.bases),
                 log: &mut log,
                 on_deployed: &mut deployed,
             };
@@ -271,7 +263,6 @@ fn set_enabled(o: &Owner, on: bool) -> Value {
             inst: &c.installer,
             lib: &mut c.library,
             settings: &mut c.settings,
-            bases: Some(&*c.bases),
             log: &mut log,
             on_deployed: &mut deployed,
         };
@@ -585,13 +576,8 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
                 let c = &mut *core;
                 let game = c.game();
                 let svc = c.kept.arcana(&game);
-                let r = svc.install(
-                    &c.installer,
-                    &mut c.library,
-                    (&a0, &arg(args, 1), &arg(args, 2)),
-                    Some(&*c.bases),
-                    &mut |m| lines.push(m),
-                );
+                let r = svc
+                    .install(&c.installer, &mut c.library, (&a0, &arg(args, 1), &arg(args, 2)), &mut |m| lines.push(m));
                 if r.is_ok() {
                     crate::owner_packs::after_deploy_master(c);
                 }

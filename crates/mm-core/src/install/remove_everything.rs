@@ -51,7 +51,7 @@ pub fn remove_everything(
     let mut removed = 0;
     if what.revert && settings.get("schemaPatch").is_some_and(crate::js::truthy) {
         let (mut log, mut deployed) = (|_: String| {}, |_| {});
-        let mut ctx = Ctx { inst, lib, settings, bases: None, log: &mut log, on_deployed: &mut deployed };
+        let mut ctx = Ctx { inst, lib, settings, log: &mut log, on_deployed: &mut deployed };
         // the switch answers {error} rather than failing, and an answer is not a thing left behind
         schema.set_enabled(&mut ctx, false);
     }
