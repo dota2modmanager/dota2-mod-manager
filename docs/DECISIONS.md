@@ -360,6 +360,10 @@ the day somebody reached for a switch and it did not work.
 
 ### The hero bases are signed, by a key of their own
 
+*Superseded on 2026-12-04:* the app makes every base from the player's own game files
+(`crates/mm-core/src/arcana/game_base.rs`) and downloads none. The store, its key and the manifest
+tool are gone; the app deletes the bases it downloaded before. What follows is how it worked.
+
 Since 2.13.0 the item builder puts on arcanas, personas and some immortals that J0nathan550
 compiled again by hand, downloaded the first time somebody picks one. Until 2026-10-30 the app
 listed them from his repository's git tree: each file was checked against its hash, but whatever
@@ -377,9 +381,7 @@ The key is not the catalog's. The catalog's author holds that one, and these fil
 to vouch for; J0nathan550 compiles them and holds this one. Pinning a commit in the app was the
 other way, and was turned down because every fix would then wait for a release.
 
-*Check:* `BASES_PUBLIC_KEY` in `crates/mm-core/src/arcana/arcana_base_store.rs`, `crates/mm-core/src/arcana/arcana_base_store.rs`, and
-`tools/mods/arcana-bases-manifest.mjs`, which writes and signs the manifest in one step and refuses a
-key that is not the pinned one's pair.
+*Check:* `crates/mm-core/data/arcana-bases.json`, where every row is `"game": true`.
 
 ### Anonymous usage statistics, on by default, with the switch and the JSON in plain sight
 

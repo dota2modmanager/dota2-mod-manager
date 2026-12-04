@@ -27,12 +27,11 @@ pub(crate) use app::{
     presence_status, settings, settings_view, support_prompt, telemetry, ui_lang,
 };
 pub use app::{cli, crash_log, host_env, i18n, main_window, media_plugins, portable_update, tray, updater, write_jail};
-pub use arcana::arcana_base_store;
 pub use arcana::build_arcana;
 pub use arcana::game_base;
 pub(crate) use arcana::{
-    arcana_base_color, arcana_bases, arcana_notes, arcana_service, emblem_ring, gem_colors, persona_base_effects,
-    rank_look, rank_look_service,
+    arcana_bases, arcana_notes, arcana_service, emblem_ring, gem_colors, persona_base_effects, rank_look,
+    rank_look_service,
 };
 pub use catalog::{beta, catalog_signature, deep_links, net_fetch, preview_cache, remote_config};
 pub(crate) use catalog::{
@@ -85,9 +84,9 @@ pub use owner::{
     calls, channel_args, owner_links, owner_presence, owner_start, owner_uninstall, owner_update, owner_watch,
 };
 pub(crate) use owner::{
-    large_answer, owner_app, owner_bases, owner_compiler, owner_creator, owner_foreign, owner_game, owner_library,
-    owner_match, owner_mod_look, owner_mod_sounds, owner_mods, owner_packs, owner_pictures, owner_presets,
-    owner_preview3d, owner_settings, owner_social, owner_studios, owner_support, owner_tools,
+    large_answer, owner_app, owner_compiler, owner_creator, owner_foreign, owner_game, owner_library, owner_match,
+    owner_mod_look, owner_mod_sounds, owner_mods, owner_packs, owner_pictures, owner_presets, owner_preview3d,
+    owner_settings, owner_social, owner_studios, owner_support, owner_tools,
 };
 pub(crate) use presets::{
     clarity, community_presets, preset_install, preset_link, preset_plan, preset_share, presets_service, ready_presets,

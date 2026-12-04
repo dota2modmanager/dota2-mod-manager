@@ -23,7 +23,7 @@ const EVERYONE: &str = "everyoneWearsMine";
 pub fn touches_schema(rec: &Value) -> bool {
     rec.get("categoryId").and_then(Value::as_str) == Some("cosmetic")
         || rec.get("schema").and_then(Value::as_array).is_some_and(|a| !a.is_empty())
-        || crate::arcana_base_color::is_window_record(rec)
+        || crate::arcana_bases::is_window_record(rec)
 }
 
 fn files_of(rec: &Value) -> Vec<LibFile> {

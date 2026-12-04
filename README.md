@@ -402,9 +402,9 @@ writing VPK archives is done by this repository's own code, which is why `crates
 - Community tools (VPKMerge, Background Changer, Compiler, ItemsFix) belong to their authors.
 - **[J0nathan550](https://github.com/J0nathan550)** brought the arcanas into the item builder,
   played every one of them through it, and compiled again by hand the ones Valve's files break
-  there, so Razor runs forward and Juggernaut keeps all his animations. The fixed arcanas, personas and
-  immortals live in [hero-base-fixes](https://github.com/dota2modmanager/hero-base-fixes), and the
-  app downloads them from there, signed.
+  there, so Razor runs forward and Juggernaut keeps all his animations. His fixes in
+  [hero-base-fixes](https://github.com/dota2modmanager/hero-base-fixes) showed what each one needs,
+  and the app now builds every one of them that way from the player's own game files.
 - **[Harlord](https://discord.com/users/436420477511139329)** ([dota-studio.lol](https://dota-studio.lol/),
   [Telegram](https://t.me/harlord_mods)) gave this app many of its ideas: how items sit on the hero,
   the look of the 3D preview, and building items as files with no item table. Harlord let us test

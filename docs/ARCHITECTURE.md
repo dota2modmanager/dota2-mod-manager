@@ -235,8 +235,8 @@ block (`resource::renamed`). It copies the morph textures to the new folder, put
 at each stock wearable of the hero, and puts the persona's particles under the plain ones they
 replace. A row of `data/arcana-bases.json` marked `"game": true` gets its base this way at each
 build, from the user's own game: the app ships nothing of Valve's, and a patch that changes the
-persona changes the base with it. `bases_here` skips such a row, so the base store never asks the
-repository for it, and `game_bases` makes it in `schema_build.rs`.
+persona changes the base with it. `game_bases` makes it in `schema_build.rs`, and the arcana
+window makes Terrorblade's the same way.
 Every persona and every arcana uses it. An arcana that keeps the hero's own body (Legion
 Commander's) gets that body with the activities and the material set its style names. Its set's
 pieces go where the stock wearables of their slots are, refitted the way its `model` modifiers
@@ -400,8 +400,6 @@ So each thing carries its own proof, and each has a different answer to a proof 
 | `config/app.json`, the switches and notices this project can change after a release | ed25519 signature by this project's own key, pinned in `crates/mm-core/src/catalog/remote_config.rs` | ignore the file, exactly as if it were unreachable |
 | `config/presets.json`, the ready-made presets the Presets screen offers | ed25519 signature by the same key, checked in `crates/mm-core/src/presets/ready_presets.rs` | keep the last good list, or show none |
 | The community presets, `GET /api/presets` on the catalog's account service | HTTPS straight to the service the signed config names, no mirror in between; a preset is only catalog identities and looks, resolved against the signed catalog when taken | keep the last list; a code that does not read is dropped |
-| The item builder's hero bases: `manifest.json` in `dota2modmanager/hero-base-fixes` | ed25519 signature by the bases' author, a key of its own pinned in `crates/mm-core/src/arcana/arcana_base_store.rs` | keep the last good list and the bases already here; a base not here yet is built from the game's files |
-| A hero base's file | git's hash of it, from that signed manifest | the base is not ready; asked for again in five minutes |
 | The Source 2 toolchain executable | version and sha256 pinned in `crates/mm-core/src/tools/toolchain.rs`, checked before anything is unpacked | do not unpack it; item icons fall back to the wiki |
 
 The three answers differ because what each file costs differs. Without a catalog there is nothing
@@ -679,9 +677,7 @@ says what it owns. The rest:
 | `tools/catalog/gen-fingerprints.js` | Regenerating the published fingerprint map, and `mod-paths.json`, the files each pak mod replaces |
 | `tools/mods/dota-diff.mjs`, `tools/ops/dota-watch.mjs` | What a Dota build changed, read from GameTracking-Dota2: by hand with `npm run dota:diff`, and twice an hour in the "Dota updates" issue |
 | `tools/mods/recolor.mjs` | `npm run recolor`: the recolour, or with `--arcana` the whole arcana, as a VPK to import, before the window offers it |
-| `tools/mods/clean-arcana-bases.mjs` | A compiled arcana base stripped to models, materials and particles, the editor's files, sounds, pictures and particles every hero shares moved aside |
 | `tools/mods/pack-arcana-vpks.mjs` | Every base in a folder packed into a VPK with VPKTool, one at a time, each checked against the files it was made from |
-| `tools/mods/arcana-bases-manifest.mjs` | manifest.json and its signature for the bases' repository: the only list of files and hashes the app takes, written and signed in one step |
 | `tools/mods/dota-bench.mjs`, `tools/mods/dota-bench/*.ps1` | `npm run dota:bench -- --vpk <mod_dir.vpk>`: a mod tried in the real game on Windows with nobody at the keyboard: hero demo started with the mod in a free slot, the hero levelled, set on a dummy, its abilities pressed, and pictures taken, a burst of them through the swing, and whether the attack swings (`tools/mods/dota-bench/verdict.mjs`); a build's item table tried through `dota_mods` (`schema.mjs`), and a sound heard in what the game played (`record.ps1`, `hear.mjs`) |
 | `tools/site/seo-report.mjs`, `tools/site/seo-state.mjs` | The weekly reach and search report posted to [issue #3](https://github.com/dota2modmanager/dota2-mod-manager/issues/3), and the numbers it carries from one week to the next inside the comment |
 | `tools/release/release-gate.mjs` | First job of every release: waits until the tagged commit has passed the checks in `.github/required-checks.json`, and refuses it otherwise |

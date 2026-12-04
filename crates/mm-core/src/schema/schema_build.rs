@@ -15,10 +15,7 @@ use indexmap::{IndexMap, IndexSet};
 use serde_json::{json, Value};
 use sha1::{Digest, Sha1};
 
-use crate::arcana_base_color::{window_color, ColoredBases};
-use crate::arcana_bases::{
-    bases_attached, bases_here, game_bases, wants_game_base, without_base_files, BasePick, BaseSource,
-};
+use crate::arcana_bases::{bases_attached, game_bases, wants_game_base, window_color, without_base_files, BasePick};
 use crate::courier_models::{look_patch, LookPick};
 use crate::i18n::t;
 use crate::item_builder::{effect_key, item_effect_patch, item_voices, worn_item_patch};
@@ -327,7 +324,6 @@ pub struct TableBuild {
     shared: HashMap<String, (String, Vec<Entry>)>,
     built_from: Option<(usize, u32)>,
     built_game: Option<PathBuf>,
-    colored: ColoredBases,
 }
 
 impl TableBuild {
@@ -493,7 +489,6 @@ impl TableBuild {
         vanilla: &[u8],
         game: &Path,
         records: &[Value],
-        bases: Option<&dyn BaseSource>,
         progress: &mut dyn FnMut(usize, usize),
         log: &mut dyn FnMut(String),
     ) -> Result<Built, String> {
@@ -505,26 +500,19 @@ impl TableBuild {
         }
         let mut pak = Pak { path: game.join("dota").join("pak01_dir.vpk"), index: None };
         let mut used: HashSet<String> = HashSet::new();
-        // the bases with their models' attachments numbered as the game's
-        // and the ones made from the game's files, which need no store
+        // the bases, made from the game's files (Terrorblade's in the arcana window's colour while
+        // its record is on), with their models' attachments numbered as the game's
         let picks = Self::picks(records);
-        let mut here = match bases {
-            Some(store) => bases_here(&picks, store, log),
-            None => Vec::new(),
-        };
-        let here = if (here.is_empty() && !wants_game_base(&picks)) || !pak.exists() {
-            here
+        let here = if !wants_game_base(&picks) || !pak.exists() {
+            Vec::new()
         } else {
             let ix = pak.index()?;
             let read = reader(ix.clone());
             let paths = || ix.paths().map(String::from).collect();
-            here.extend(game_bases(&picks, vanilla, &read, &paths, window_color(records), log));
-            bases_attached(here, &read)
+            bases_attached(game_bases(&picks, vanilla, &read, &paths, window_color(records), log), &read)
         };
-        // Terrorblade's in the arcana window's colour while its record is on, the persona bases
-        // without another item's effects
-        let colored = self.colored.apply(here, window_color(records), log);
-        let ready = crate::persona_base_effects::without_others_effects(vanilla, colored).map_err(|e| e.to_string())?;
+        // the persona bases without another item's effects
+        let ready = crate::persona_base_effects::without_others_effects(vanilla, here).map_err(|e| e.to_string())?;
         let mut sounds: Asked<SoundSwap> = Vec::new();
         let mut voices: Asked<VoiceCue> = Vec::new();
         let mut portraits: Asked<PortraitSwap> = Vec::new();

@@ -22,7 +22,7 @@ pub const SELECTOR: &str = "persona_selector";
 /// What a pick left out because of a persona says.
 pub const PLAIN: &str = "the hero has a persona on";
 
-/// A base with the files the store had for it, and the paths they fill (arcana/arcana_bases.rs).
+/// A base with the files made for it, and the paths they fill (arcana/arcana_bases.rs).
 pub struct ReadyBase {
     pub base: ArcanaBase,
     pub entries: Vec<Entry>,
@@ -207,7 +207,7 @@ fn empty_at(base: &ReadyBase, path: &str) -> bool {
 
 /// A persona slot's files over the persona's base. The base wins wherever it has a file, except at
 /// the slot's own model: there a pick wins, and the game's own item wins over an empty model but
-/// not over one rebuilt by hand.
+/// not over a whole model of the base's.
 pub fn persona_assets(rec: &Value, assets: Vec<Entry>, ready: &[ReadyBase]) -> Vec<Entry> {
     let Some((heroes, _)) = pick_slot(rec) else { return assets };
     let Some(base) = ready.iter().find(|r| r.base.persona == Some(true) && heroes.contains(&r.base.hero)) else {

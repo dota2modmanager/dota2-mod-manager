@@ -16,7 +16,6 @@ use std::sync::Arc;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
-use crate::arcana_bases::BaseSource;
 use crate::hero_pedestals::PedestalAsk;
 use crate::installer::Installer;
 use crate::item_builder_everyone::{everyone_wears_by_hero, SchemaPatch};
@@ -86,7 +85,6 @@ pub struct Ctx<'a> {
     pub inst: &'a Installer,
     pub lib: &'a mut Library,
     pub settings: &'a mut Settings,
-    pub bases: Option<&'a dyn BaseSource>,
     pub log: &'a mut dyn FnMut(String),
     /// the paths, lowercased, the written table's picks fill (none once it is taken off)
     pub on_deployed: &'a mut dyn FnMut(HashSet<String>),
@@ -261,7 +259,7 @@ impl SchemaService {
             Begun::Done(r) => return r,
             Begun::Job(job) => job,
         };
-        let made = Self::make(job, ctx.bases, stop, progress, ctx.log);
+        let made = Self::make(job, stop, progress, ctx.log);
         self.finish(ctx, made, stop)
     }
 
@@ -317,25 +315,23 @@ impl SchemaService {
     /// answering meanwhile.
     pub fn make(
         mut job: Box<Job>,
-        bases: Option<&dyn BaseSource>,
         stop: &dyn Fn() -> bool,
         progress: &mut dyn FnMut(usize, usize),
         log: &mut dyn FnMut(String),
     ) -> Made {
-        let out = Self::make_in(&mut job, bases, stop, progress, log);
+        let out = Self::make_in(&mut job, stop, progress, log);
         Made { job, out }
     }
 
     fn make_in(
         job: &mut Job,
-        bases: Option<&dyn BaseSource>,
         stop: &dyn Fn() -> bool,
         progress: &mut dyn FnMut(usize, usize),
         log: &mut dyn FnMut(String),
     ) -> Result<Making, String> {
         let Job { game, base, inputs, table, files, .. } = job;
         let records = &inputs.records;
-        let mut built = table.build(&base.0, game, records, bases, progress, log)?;
+        let mut built = table.build(&base.0, game, records, progress, log)?;
         if inputs.stock_portraits {
             crate::schema::stock_portraits::keep_stock_portraits(&mut built)?;
         }
@@ -778,12 +774,11 @@ mod tests {
             inst: &s.inst,
             lib: &mut s.lib,
             settings: &mut s.settings,
-            bases: None,
             log: &mut log,
             on_deployed: &mut deployed,
         };
         let Begun::Job(job) = svc.begin(&mut ctx) else { panic!("a mod with a block is a build to make") };
-        let made = SchemaService::make(job, None, &|| false, &mut |_, _| {}, &mut |_| {});
+        let made = SchemaService::make(job, &|| false, &mut |_, _| {}, &mut |_| {});
         let out = svc.finish(&mut ctx, made, &|| false);
         assert!(out.ok && out.deployed == Some(true), "{out:?}");
         assert_eq!(out.patches, Some(1));
@@ -804,7 +799,6 @@ mod tests {
                 inst: &s.inst,
                 lib: &mut s.lib,
                 settings: &mut s.settings,
-                bases: None,
                 log: &mut log,
                 on_deployed: &mut deployed,
             };
@@ -812,14 +806,13 @@ mod tests {
             job
         };
         // made with nothing held: the window turned the mod off meanwhile
-        let made = SchemaService::make(job, None, &|| false, &mut |_, _| {}, &mut |_| {});
+        let made = SchemaService::make(job, &|| false, &mut |_, _| {}, &mut |_| {});
         let id = s.lib.list()[0]["id"].clone();
         s.lib.update(&id, &json!({ "enabled": false }), None).unwrap();
         let mut ctx = Ctx {
             inst: &s.inst,
             lib: &mut s.lib,
             settings: &mut s.settings,
-            bases: None,
             log: &mut log,
             on_deployed: &mut deployed,
         };
@@ -841,12 +834,11 @@ mod tests {
             inst: &s.inst,
             lib: &mut s.lib,
             settings: &mut s.settings,
-            bases: None,
             log: &mut log,
             on_deployed: &mut deployed,
         };
         let Begun::Job(older) = svc.begin(&mut ctx) else { panic!("a build to make") };
-        let older = SchemaService::make(older, None, &|| false, &mut |_, _| {}, &mut |_| {});
+        let older = SchemaService::make(older, &|| false, &mut |_, _| {}, &mut |_| {});
         // a build in place (the patch switched, a repair) ran to the end meanwhile
         let newer = svc.refresh(&mut ctx, &|| false, &mut |_, _| {});
         assert_eq!(newer.deployed, Some(true), "{newer:?}");
