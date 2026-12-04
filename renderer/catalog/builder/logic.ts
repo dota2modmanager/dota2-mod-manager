@@ -181,3 +181,11 @@ export const effectGroup = (id: string): EffectGroup => (id.startsWith('kinetic-
 
 /** A rarity key as the game prints it in every language: "mythical" is "Mythical". */
 export const rarityName = (key: string | undefined): string => (key ? key.charAt(0).toUpperCase() + key.slice(1) : '');
+
+/** Whether a catalog mod's name carries the hero's: "Natures Prophet Allfather" for "Nature's Prophet",
+ * "Anti Mage ..." for "Anti-Mage", by words with the punctuation dropped. */
+export function namesHero(mod: string, hero: string): boolean {
+  const words = (s: string) => ` ${s.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()} `;
+  const h = words(hero);
+  return h.trim() !== '' && words(mod).includes(h);
+}
