@@ -130,8 +130,9 @@ fn with_persona(rec: &Value, target: &str, host: Option<String>, given: bool) ->
 }
 
 /// The enabled records a build takes, personas sorted out: a pick that cannot be worn with the
-/// personas on is left out, with why; a persona's pick names the stock item it goes over; and
-/// each slot of a persona on with nothing picked wears the game's own item for it.
+/// personas on is left out, with why; a persona's pick names the stock item it goes over;
+/// each slot of a persona on with nothing picked wears the game's own item for it; and the plain
+/// hero's stock effects the persona has no slot for go off ("off").
 pub fn persona_records(records: &[Value], text: &[u8]) -> Result<(Vec<Value>, Vec<LeftOut>), KvError> {
     let on = personas_on(records);
     let layouts = if on.is_empty() { None } else { Some(persona_layouts(text)?) };
@@ -181,6 +182,14 @@ pub fn persona_records(records: &[Value], text: &[u8]) -> Result<(Vec<Value>, Ve
                     "id": format!("persona:{hero}:{}", part.slot), "name": to_utf8(&given.name), "categoryId": "cosmetic", "files": [],
                     "enabled": true, "slot": format!("item:{hero}:{}", part.slot), "itemId": given.id,
                     "persona": { "target": part.host.id, "host": host, "given": true },
+                }));
+            }
+            for item in &layout.off {
+                let slot = crate::item_builder_slots::slot_of(item);
+                out.push(json!({
+                    "id": format!("persona:{hero}:off:{}", item.id), "name": to_utf8(&item.name), "categoryId": "cosmetic", "files": [],
+                    "enabled": true, "slot": format!("item:{hero}:{slot}"), "itemId": item.id,
+                    "persona": { "target": item.id, "host": null, "given": false, "off": true },
                 }));
             }
         }

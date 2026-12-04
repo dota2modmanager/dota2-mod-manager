@@ -210,6 +210,11 @@ fn given_of(rec: &Value) -> bool {
     persona_of(rec).and_then(|p| p.get("given")).is_some_and(crate::js::truthy)
 }
 
+/// A plain stock item a persona takes off, worn with its effects off (persona_records).
+fn off_of(rec: &Value) -> bool {
+    persona_of(rec).and_then(|p| p.get("off")).is_some_and(crate::js::truthy)
+}
+
 /// The same-slot wearable a pick is written over instead of the hero's default (#679), if any.
 fn replaced_of(rec: &Value) -> Option<&str> {
     rec.get("targetItemId").and_then(Value::as_str).filter(|t| !t.is_empty())
@@ -450,8 +455,12 @@ impl TableBuild {
             let target = persona_of(rec).and_then(|p| p.get("target")).and_then(Value::as_str).or(replaced_of(rec));
             // the game's own item of a persona's slot is worn over its host, where a pick of it
             // would empty the slot
-            let patch = if given_of(rec) { worn_item_patch } else { item_effect_patch };
-            let p = patch(vanilla, &item_id, &ids, target, Some(&mut resolve), refit)?;
+            let p = if off_of(rec) {
+                crate::empty_slot::effects_off_patch(vanilla, &item_id)?
+            } else {
+                let patch = if given_of(rec) { worn_item_patch } else { item_effect_patch };
+                patch(vanilla, &item_id, &ids, target, Some(&mut resolve), refit)?
+            };
             ItemPick {
                 id: p.id,
                 block: p.block,

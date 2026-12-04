@@ -49,6 +49,33 @@ pub fn empty_slot_patch(base: &[u8], item_id: &str) -> Result<Option<Patch>, Str
     }))
 }
 
+/// A stock item with no model, kept with no visuals: its effects off and nothing else changed.
+/// A persona takes off the plain hero's stock items, the ambient among them, and an ambient has
+/// no model for empty_slot_patch to empty.
+pub fn effects_off_patch(base: &[u8], item_id: &str) -> Result<Patch, String> {
+    let err = |e: crate::kv::KvError| e.to_string();
+    let items = items_of(base).map_err(err)?;
+    let Some(item) = items.iter().find(|i| i.id == item_id && i.prefab == "default_item") else {
+        return Err(t("items_game: предмет {0} не найден", &[json!(item_id)]));
+    };
+    Ok(Patch {
+        id: item.id.clone(),
+        block: set_visuals_block(
+            &base[item.start..item.end],
+            b"\"visuals\"
+{
+}",
+        )
+        .map_err(err)?,
+        own: None,
+        added: vec![],
+        unplaced: false,
+        kinetic: vec![],
+        heroes: item_heroes(base, item.start).map_err(err)?,
+        assets: ItemAssets { asset_copies: vec![], sounds: vec![], voices: vec![], portraits: vec![], sprites: vec![] },
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -73,6 +100,43 @@ mod tests {
         assert!(!block.contains("particles/a.vpcf"), "its own particle goes with it: {block}");
         assert!(block.contains("axe_belt.vmdl"), "the table keeps the path the file now stands at");
         assert_eq!(p.heroes, ["npc_dota_hero_axe"]);
+    }
+
+    const AMBIENT: &[u8] = b"\"items_game\"
+{
+	\"items\"
+	{
+		\"511\"
+		{
+			\"name\"		\"Pugna's Ambient Effects\"
+			\"prefab\"		\"default_item\"
+			\"item_slot\"		\"ambient_effects\"
+			\"used_by_heroes\"
+			{
+				\"npc_dota_hero_pugna\"		\"1\"
+			}
+			\"visuals\"
+			{
+				\"asset_modifier\"
+				{
+					\"type\"		\"particle_create\"
+					\"modifier\"		\"particles/units/heroes/hero_pugna/pugna_ambient.vpcf\"
+				}
+			}
+		}
+	}
+}
+";
+
+    #[test]
+    fn an_ambient_goes_off_with_no_file() {
+        assert!(empty_slot_patch(AMBIENT, "511").is_err(), "no model to empty");
+        let p = effects_off_patch(AMBIENT, "511").unwrap();
+        let block = String::from_utf8_lossy(&p.block);
+        assert!(!block.contains("pugna_ambient"), "{block}");
+        assert!(block.contains("Pugna's Ambient Effects"), "the item stays: {block}");
+        assert!(p.assets.asset_copies.is_empty());
+        assert!(effects_off_patch(AMBIENT, "999").is_err());
     }
 
     #[test]

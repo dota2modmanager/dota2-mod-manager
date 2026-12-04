@@ -400,9 +400,13 @@ pub struct PersonaLayout {
     pub personas: Vec<SchemaItem>,
     pub parts: Vec<PersonaPart>,
     pub voice: Option<SchemaItem>,
+    /// The plain hero's stock items that host no part and still make an effect with no model of
+    /// their own to empty (Pugna's, Morphling's and Lich's ambient): the game wears none of the
+    /// hero's stock items under a persona, so their effects go off with it.
+    pub off: Vec<SchemaItem>,
 }
 
-fn slot_of(item: &SchemaItem) -> String {
+pub fn slot_of(item: &SchemaItem) -> String {
     canonical_item_slot(&inferred_item_slot(item))
 }
 
@@ -528,7 +532,13 @@ fn layout_of(text: &[u8], hero: &str, items: &[SchemaItem]) -> Option<PersonaLay
         .collect();
     let voice =
         items.iter().find(|i| i.prefab == "default_item" && slot_of(i) == format!("voice_persona_{n}")).cloned();
-    Some(PersonaLayout { hero: hero.into(), selector, personas, parts, voice })
+    let off = free.into_iter().filter(|i| i.model.is_empty() && makes_effect(&text[i.start..i.end])).cloned().collect();
+    Some(PersonaLayout { hero: hero.into(), selector, personas, parts, voice, off })
+}
+
+/// Whether an item's block makes an effect of its own on the hero: a particle_create.
+fn makes_effect(block: &[u8]) -> bool {
+    block.windows(b"\"particle_create\"".len()).any(|w| w.eq_ignore_ascii_case(b"\"particle_create\""))
 }
 
 type Layouts = Arc<IndexMap<String, PersonaLayout>>;
