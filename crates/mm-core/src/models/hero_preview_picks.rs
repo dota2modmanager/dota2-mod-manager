@@ -111,8 +111,10 @@ fn modifiers(visuals: &[u8]) -> R<Vec<IndexMap<String, String>>> {
     }
 }
 
-/// A material group addressed to the hero's body, even on a wearable.
+/// A material group addressed to the hero's body, even on a wearable. An item that wears the hero's
+/// model in place of one of its own (Pudge's arcana) sets that model's with a model_skin naming no asset.
 pub fn body_skin_for(visuals: &[u8], hero: &str, model: &str, implicit_body: bool) -> R<Option<f64>> {
+    let implicit_body = implicit_body || entity_model(&latin1(visuals), hero).is_some();
     let mut skin = None;
     for f in modifiers(visuals)? {
         let target = normalize_asset_path(f.get("asset").map_or("", String::as_str));
@@ -457,5 +459,15 @@ mod stock_slot_tests {
         assert_eq!(slots[0], asked[0]);
         assert_eq!(slots[1..], [json!({ "slot": "item:terrorblade:ambient_effects", "stock": "540" })]);
         assert_eq!(with_stock_slots(TABLE, "npc_dota_hero_axe", &asked).unwrap(), asked);
+    }
+
+    #[test]
+    fn a_model_skin_without_an_asset_dresses_the_model_an_item_swaps_in() {
+        let pudge = "npc_dota_hero_pudge";
+        let skin = r#""asset_modifier" { "type" "model_skin" "style" "0" "skin" "1" }"#;
+        let swap = r#""asset_modifier" { "type" "entity_model" "asset" "npc_dota_hero_pudge" "modifier" "models/arcana.vmdl" }"#;
+        let (swapped, alone) = (format!(r#""visuals" {{ {swap} {skin} }}"#), format!(r#""visuals" {{ {skin} }}"#));
+        assert_eq!(body_skin_for(swapped.as_bytes(), pudge, "models/arcana.vmdl", false).unwrap(), Some(1.0));
+        assert_eq!(body_skin_for(alone.as_bytes(), pudge, "models/heroes/pudge/pudge.vmdl", false).unwrap(), None);
     }
 }
