@@ -444,6 +444,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "support:state",
             "account:signIn",
             "account:signOut",
+            "catalog:changed",
             "catalog:terrainAges",
             "catalog:patchImpact",
             "catalog:downloadCounts",

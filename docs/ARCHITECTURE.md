@@ -447,6 +447,12 @@ slow or blocked for a good part of the userbase, so `crates/mm-core/src/catalog/
 and a proxy is a stranger handing over bytes that claim to be GitHub's. TLS proves you reached
 the proxy. It says nothing about where the proxy got the file.
 
+The catalog's change check goes to GitHub itself, never to these proxies, whose validators are their
+own: while the window is open it asks every ten minutes for mods.json with `If-None-Match`
+(`Net::probe`, `Catalog::changed_upstream`), and only a changed ETag starts a refresh, which still
+checks the signature as always. Where GitHub is blocked the check fails quietly and the catalog is
+fetched as before, at start and when it is older than half an hour.
+
 So each thing carries its own proof, and each has a different answer to a proof that fails.
 
 | What | Proof | A failed check means |

@@ -37,6 +37,12 @@ pub const RAW_BASE: &str = "https://raw.githubusercontent.com/h6rd/Dota2PornFxWe
 const DATA_FILES: [&str; 3] = ["mods.json", "constants.json", "guides.json"];
 /// The published sha256 of every archive, signed like the data; the app can do without it.
 pub const HASH_FILE: &str = "mod-hashes.json";
+/// GitHub's ETag of mods.json as of the last refresh, in the cache directory.
+const ETAG_FILE: &str = "mods.etag";
+
+fn mods_url() -> String {
+    format!("{RAW_BASE}/assets/data/mods.json")
+}
 /// The site's own copy, which goes out in one deploy and so is never half-updated.
 pub const SNAPSHOT_BASE: &str = "https://dota2modmanager.com/mirror/";
 
@@ -232,7 +238,47 @@ impl Catalog {
         write(
             &self.cache_path("meta.json"),
             crate::js::stringify(&json!({ "fetchedAt": crate::js::json_number((self.now)()) }), ""),
-        )
+        )?;
+        self.remember_etag(net);
+        Ok(())
+    }
+
+    /// GitHub's validator for mods.json, kept beside the cache so a later check can ask "changed since
+    /// this?" for a few hundred bytes. Best effort: with none kept, the check just starts over.
+    fn remember_etag(&self, net: &Net) {
+        let stamp = self.cache_path(ETAG_FILE);
+        match net.probe(&mods_url(), &[], "etag") {
+            Ok((status, Some(etag))) if (200..300).contains(&status) => {
+                let _ = write(&stamp, etag);
+            }
+            _ => {
+                let _ = std::fs::remove_file(stamp);
+            }
+        }
+    }
+
+    /// Whether GitHub's mods.json is no longer the one the cache came from. Only decides whether to
+    /// refresh; the signature is still checked by the refresh itself. It does not take `turn`, so it
+    /// never waits on a load, and a refresh finishing meanwhile at worst makes the answer one tick late.
+    pub fn changed_upstream(&self, net: &Net) -> Result<bool, String> {
+        if !self.has_cache() {
+            return Ok(true);
+        }
+        let Some(stamp) = std::fs::read_to_string(self.cache_path(ETAG_FILE))
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+        else {
+            // a cache from before the stamp existed: take today's file as the one it matches
+            self.remember_etag(net);
+            return Ok(false);
+        };
+        let held = [("If-None-Match".to_string(), stamp.clone())];
+        match net.probe(&mods_url(), &held, "etag").map_err(|e| e.message)? {
+            (304, _) => Ok(false),
+            (200, etag) => Ok(etag.is_some_and(|e| e != stamp)),
+            (status, _) => Err(format!("HTTP {status}")),
+        }
     }
 
     /// The three files as the window is handed them; a catalog that could not be fetched is not

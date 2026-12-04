@@ -46,6 +46,8 @@ export interface PatchMark {
 
 export interface CatalogApi {
   load: (force?: boolean) => Promise<CatalogData & { stale?: boolean; fetchedAt?: number }>;
+  /** whether GitHub's catalog moved on since the cache was fetched, by a conditional request; `error` when it could not be asked */
+  changed: () => Promise<{ changed?: boolean; error?: string }>;
   /** which whole-map terrains were built for an older map than the game's */
   terrainAges: () => Promise<{ mapAt: number | null; ages: Record<string, number>; stale: Record<string, boolean>; error?: string }>;
   /** catalog mods a Dota update reached after their upload, by keyOf(category, name); {} offline with nothing kept */

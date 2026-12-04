@@ -311,14 +311,45 @@ export async function loadCatalog(force = false): Promise<void> {
   else if (force && !cat.error) toast(L`Каталог обновлён`);
 
   // cached catalog goes stale fast (new mods appear upstream) - refresh in the background
-  if (!force && !cat.error && Date.now() - (cat.fetchedAt || 0) > CATALOG_MAX_AGE) {
-    window.api.catalog.load(true).then((fresh: { error?: string }) => {
-      if (fresh.error) return;
-      state.catalog = fresh;
-      buildModIndex();
-      if (catalogOnShow()) renderCatalog();
-    });
+  if (!force && !cat.error && Date.now() - (cat.fetchedAt || 0) > CATALOG_MAX_AGE) void refreshInBackground();
+}
+
+// a load or a background refresh under way: the next check waits for it
+let catalogBusy = false;
+
+/** Fetch the catalog again behind the list on screen; true when it came. */
+async function refreshInBackground(): Promise<boolean> {
+  catalogBusy = true;
+  try {
+    const fresh = await window.api.catalog.load(true);
+    if (fresh.error) return false;
+    state.catalog = fresh;
+    buildModIndex();
+    if (catalogOnShow()) renderCatalog();
+    return true;
+  } catch {
+    return false;
+  } finally {
+    catalogBusy = false;
   }
+}
+
+const CATALOG_CHECK_EVERY = 10 * 60 * 1000;
+
+/** While the window is open, ask now and then whether GitHub's catalog moved on, and fetch it when it did. */
+export function watchCatalog(): void {
+  setInterval(async () => {
+    if (catalogBusy) return;
+    catalogBusy = true; // held across the question too, so a slow answer is not asked twice
+    let changed = false;
+    try {
+      changed = !!(await window.api.catalog.changed()).changed;
+    } catch { /* the next tick asks again */ }
+    catalogBusy = false;
+    if (!changed || !(await refreshInBackground())) return;
+    window.dispatchEvent(new Event('mm:catalog')); // Home and the profile redraw from the new list
+    toast(L`Каталог обновлён`);
+  }, CATALOG_CHECK_EVERY);
 }
 
 // ---------- a d2mm://mod/ link (crates/mm-core/src/catalog/deep_links.rs) ----------
