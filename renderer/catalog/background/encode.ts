@@ -5,9 +5,20 @@
  * The frames are fitted into 1920x1080 at most, in even sizes, and laid out as a file by webm.ts. */
 import { muxWebm, type Frame } from './webm.ts';
 
-/** The longest clip taken from a video, and the most a menu background may weigh. */
+/** The longest clip taken from a video, and the most a menu background may weigh: Dota plays a
+ * menu movie only up to its `panorama_movie_async_load_size_bytes`, 20 MB unless the player raised
+ * it, and shows a bigger one as a black screen. */
 export const MAX_SECONDS = 30;
-export const MAX_BYTES = 40 * 1024 * 1024;
+export const MAX_BYTES = 20 * 1024 * 1024;
+/** What the bitrate aims at, under MAX_BYTES: VP9 in quality mode runs over its bitrate at times. */
+const AIM_BYTES = 15 * 1024 * 1024;
+
+/** The bitrate for a clip: sharp enough for its size, and small enough for the menu to play it. */
+export function bitrateFor(width: number, height: number, motion: boolean, cover: boolean, seconds: number): number {
+  if (cover) return 1_500_000;
+  if (!motion) return 2_000_000;
+  return Math.min(8_000_000, Math.round(width * height * 2.4), Math.floor((AIM_BYTES * 8) / Math.max(seconds, 1)));
+}
 
 const STILL_SECONDS = 2;
 const KEY_EVERY_US = 2_000_000;
@@ -37,7 +48,7 @@ export function coverRect(sw: number, sh: number, w: number, h: number): [number
 }
 
 /** The encoder, fed frames drawn on one canvas; it hands back the file when told the clip is done. */
-async function encoder(width: number, height: number, motion: boolean, cover = false) {
+async function encoder(width: number, height: number, motion: boolean, cover = false, seconds = MAX_SECONDS) {
   const frames: Frame[] = [];
   let failed: Error | null = null;
   const enc = new VideoEncoder({
@@ -50,7 +61,7 @@ async function encoder(width: number, height: number, motion: boolean, cover = f
   });
   const config: VideoEncoderConfig = {
     codec: 'vp09.00.40.08', width, height, framerate: motion ? 30 : 1,
-    bitrate: cover ? 1_500_000 : motion ? Math.min(8_000_000, Math.round(width * height * 2.4)) : 2_000_000, latencyMode: 'quality',
+    bitrate: bitrateFor(width, height, motion, cover, seconds), latencyMode: 'quality',
   };
   if (!(await VideoEncoder.isConfigSupported(config)).supported) throw new Error(L`Этот компьютер не умеет кодировать VP9`);
   enc.configure(config);
@@ -124,9 +135,9 @@ async function fromVideo(file: Blob, progress: (p: number) => void, into?: Into)
   try {
     await new Promise<void>((ok, fail) => { video.onloadedmetadata = () => ok(); video.onerror = () => fail(new Error(L`Это видео окно открыть не смогло`)); });
     const { width, height } = into ?? fitSize(video.videoWidth, video.videoHeight);
-    const enc = await encoder(width, height, true, !!into);
     const most = into?.seconds ?? MAX_SECONDS;
     const end = Math.min(video.duration || most, most);
+    const enc = await encoder(width, height, true, !!into, end);
     let last = -1;
     await new Promise<void>((ok, fail) => {
       const take = (_now: number, meta: VideoFrameCallbackMetadata) => {
@@ -164,6 +175,6 @@ export async function encodeBackground(file: File, progress: (p: number) => void
   const kind = sourceKind(file.type);
   if (!kind) throw new Error(L`Нужна картинка, GIF или видео`);
   const out = kind === 'still' ? await fromStill(file, into) : kind === 'video' ? await fromVideo(file, progress, into) : await fromAnimation(file, file.type, progress, into);
-  if (out.webm.length > MAX_BYTES) throw new Error(L`Получилось больше 40 МБ: возьми ролик короче`);
+  if (out.webm.length > MAX_BYTES) throw new Error(L`Получилось больше 20 МБ: возьми ролик короче`);
   return out;
 }

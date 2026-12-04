@@ -231,8 +231,9 @@ pub fn webm_problem(webm: &[u8], max: usize) -> Option<String> {
     None
 }
 
-/// The largest movie the menu takes.
-pub const MAX: usize = 48 * 1024 * 1024;
+/// The largest movie the menu plays: Dota's `panorama_movie_async_load_size_bytes` is 20 MB unless
+/// the player raised it, and a bigger movie is a black screen behind the menu.
+pub const MAX: usize = 20 * 1024 * 1024;
 
 /// The pak: the three layouts and the movie.
 pub fn build_background(read: Read, webm: &[u8], look: Look) -> Result<Vec<u8>, String> {
