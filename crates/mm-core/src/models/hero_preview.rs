@@ -463,14 +463,14 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
         }
         let file = read(&compiled(&x.model));
         x.clip = loadout::wearable_clip(&loadout::model_sequences(file.as_deref()));
-        if let (Some(off), Some(f)) = (hides.get(&x.model), &file) {
-            x.hidden = crate::model_bodygroups::hidden_meshes(f, off)?;
+        if let Some(f) = &file {
+            x.hidden = crate::model_bodygroups::hidden_meshes(f, hides.get(&x.model).unwrap_or(&IndexMap::new()))?;
         }
     }
     let body_file = read(&compiled(&body));
-    let hidden = match (hides.get(&body), &body_file) {
-        (Some(off), Some(f)) => crate::model_bodygroups::hidden_meshes(f, off)?,
-        _ => vec![],
+    let hidden = match &body_file {
+        Some(f) => crate::model_bodygroups::hidden_meshes(f, hides.get(&body).unwrap_or(&IndexMap::new()))?,
+        None => vec![],
     };
     let seqs = loadout::model_sequences(body_file.as_deref());
     let clip = loadout::loadout_sequence(&seqs, &modifiers).or_else(|| {

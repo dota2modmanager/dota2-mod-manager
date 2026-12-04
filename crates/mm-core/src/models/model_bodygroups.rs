@@ -42,6 +42,13 @@ fn mask_with(kv: &Block, groups: &IndexMap<String, f64>) -> Option<i128> {
     did.then_some(mask)
 }
 
+/// The mask the model is drawn with when no one sets a group; None when it has no groups.
+fn default_mask(kv: &Block) -> Option<i128> {
+    let Value::Array { items, .. } = &kv.root.get("m_meshGroups")?.value else { return None };
+    let held = kv.root.get("m_nDefaultMeshGroupMask").filter(|n| matches!(n.value, Value::Number { .. }))?;
+    (!items.is_empty() && items.len() <= SAFE_BITS).then(|| round(kv.number_of(held).unwrap_or(0.0)) as i128)
+}
+
 fn placeholder() -> Node {
     Node::new(Value::Other { ty: 0, value: None })
 }
@@ -99,11 +106,12 @@ pub fn without_meshes(model: &[u8]) -> Result<Option<Vec<u8>>, String> {
 }
 
 /// The names of the meshes these groups turn off: the toolchain exports every mesh of a model
-/// whatever its mask, so the 3D preview hides them by name.
+/// whatever its mask, so the 3D preview hides them by name. A group no one sets wears the model's
+/// default choice (Monkey King's arcana head keeps its crowns off until the game turns them on).
 pub fn hidden_meshes(model: &[u8], groups: &IndexMap<String, f64>) -> Result<Vec<String>, String> {
     let e = |e: &dyn std::fmt::Display| e.to_string();
     let kv = kv3::read(crate::resource::data_block(model).map_err(|x| e(&x))?).map_err(|x| e(&x))?;
-    let made = mask_with(&kv, groups);
+    let made = mask_with(&kv, groups).or_else(|| default_mask(&kv));
     let masks = match kv.root.get("m_refMeshGroupMasks").map(|n| &n.value) {
         Some(Value::Array { items, .. }) => items,
         _ => return Ok(Vec::new()),
@@ -134,4 +142,23 @@ pub fn hidden_meshes(model: &[u8], groups: &IndexMap<String, f64>) -> Result<Vec
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    /// On the game's own files (MM_TEST_PAK01): Monkey King's arcana head draws none of its crowns
+    /// while no one sets its "arcana" group, and draws the one a choice names.
+    #[test]
+    fn a_group_no_one_sets_hides_all_but_its_default_choice() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let head = ix
+            .read("models/items/monkey_king/monkey_king_arcana_head/mesh/monkey_king_arcana.vmdl_c")
+            .unwrap()
+            .unwrap();
+        let unset = super::hidden_meshes(&head, &indexmap::IndexMap::new()).unwrap();
+        assert!(!unset.is_empty(), "the crowns are off by default");
+        let picked = super::hidden_meshes(&head, &[("arcana".to_string(), 1.0)].into_iter().collect()).unwrap();
+        assert_eq!(picked.len() + 1, unset.len(), "one crown on: {unset:?} / {picked:?}");
+    }
 }
