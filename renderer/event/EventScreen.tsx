@@ -11,7 +11,7 @@ import { EVENTS } from '../ui/season.ts';
 import { GameFrame } from './games/frame.tsx';
 import { gamesFor } from './games/games.ts';
 import { ago, attrName, clock, sideName, sideRole, type EventActions, type EventModel, type FeedRow, type Panel, type StashRow } from './model.ts';
-import { DAILY_GAME_CAP, HOLD_MS, MILESTONES, MIN_AGE_DAYS, REINFORCE_BONUS, SIDES, VOTES, WATCH_VOTES, type Join, type Side } from './source.ts';
+import { DAILY_GAME_CAP, HIDDEN, HOLD_MS, MILESTONES, MIN_AGE_DAYS, REINFORCE_BONUS, REINFORCE_SHARE, ROUND_MS, SIDES, VOTES, WATCH_VOTES, type Join, type Side } from './source.ts';
 
 const SIDE_ICON: Record<Side, string> = { keepers: 'shield', pranksters: 'theater_comedy' };
 const ATTR_ICON: Record<string, string> = { str: 'fitness_center', agi: 'bolt', int: 'psychology', all: 'stars' };
@@ -138,6 +138,7 @@ function Sides({ m, actions }: { m: EventModel; actions: EventActions }) {
           <b>{L`Твои очки: ${fmt(m.mine)}`}</b>
           <small>{L`Сегодня из игр: ${m.today} / ${DAILY_GAME_CAP}`}</small>
         </div>
+        <ScoreHelp />
       </section>
     );
   }
@@ -159,6 +160,47 @@ function Sides({ m, actions }: { m: EventModel; actions: EventActions }) {
         </div>
       ))}
     </section>
+  );
+}
+
+/** What the bar of rounds and the player's points count, and what the end of the event gives. */
+function ScoreHelp() {
+  const [open, setOpen] = useState(false);
+  const roundH = ROUND_MS / 3_600_000;
+  return (
+    <>
+      <button className="ev-score-q" aria-expanded={open} title={L`Как считаются очки и раунды`} aria-label={L`Как считаются очки и раунды`} onClick={() => setOpen(!open)}>
+        <span className="ms">{open ? 'close' : 'help'}</span>
+      </button>
+      {open && (
+        <div className="ev-score-help">
+          <section>
+            <h4><span className="ms">emoji_events</span>{L`Счёт сторон — раунды`}</h4>
+            <ul>
+              <li>{L`Раунд длится ${roundH} ч. В нём прячут ${HIDDEN} предмета.`}</li>
+              <li>{L`Раунд берут Проказники, если хоть один предмет не нашли дольше ${HOLD_MS / 60_000} мин. Если все нашли быстрее — раунд за Хранителями.`}</li>
+              <li>{L`Побеждает сторона, которая к концу ивента выиграла больше раундов. Очки на это не влияют.`}</li>
+            </ul>
+          </section>
+          <section>
+            <h4><span className="ms">stars</span>{L`Твои очки — личные`}</h4>
+            <ul>
+              <li><span className="ms keepers">{SIDE_ICON.keepers}</span>{L`Хранитель за находку получает от 400 очков сразу после пряток до 100 в конце раунда.`}</li>
+              <li><span className="ms pranksters">{SIDE_ICON.pranksters}</span>{L`Проказник за предмет, который не нашли до конца раунда, получает по очку за каждую минуту, пока он был спрятан, и ещё 100.`}</li>
+              <li><span className="ms">sports_esports</span>{L`Мини-игры дают очки по счёту игры, но не больше ${DAILY_GAME_CAP} в день.`}</li>
+              <li><span className="ms">add_moderator</span>{L`Встал в меньшую сторону, когда в другой больше ${Math.round(REINFORCE_SHARE * 100)}% игроков, — ещё ${REINFORCE_BONUS}.`}</li>
+            </ul>
+          </section>
+          <section>
+            <h4><span className="ms">redeem</span>{L`В конце ивента`}</h4>
+            <ul>
+              <li>{L`Скин получают все участники.`}</li>
+              <li>{L`Значок победителя получают все игроки победившей стороны.`}</li>
+            </ul>
+          </section>
+        </div>
+      )}
+    </>
   );
 }
 
