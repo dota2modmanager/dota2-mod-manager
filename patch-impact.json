@@ -1,7 +1,9 @@
 {
   "format": 1,
-  "last": {"build":7007,"sha":"5577b590ae307fbb2835fb52ce87bdfc78c8df8d"},
+  "last": {"build":7009,"sha":"9820fcb4ecdf620e9362c73737b82003d413f2fd"},
   "builds": [
+    {"build":7009,"date":"2026-12-05T00:38:17Z","mods":[["parts","Material You Interface 0.1",null,1,0,0,0]]},
+    {"build":7008,"date":"2026-12-04T21:04:28Z","mods":[["heroes","Bloody Dazzle",null,1,0,0,0],["heroes","Dazzle Darkclaw",null,1,0,0,0],["heroes","Faceless Void Arcana","Style I",1,0,0,0],["heroes","Phantom Assassin Arcana",null,1,0,0,0],["parts","Material You Interface 0.1",null,1,0,0,0]]},
     {
       "build": 7006,
       "date": "2026-12-04T01:44:13Z",
