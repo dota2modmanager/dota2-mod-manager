@@ -102,8 +102,15 @@ export interface Feed {
   id: number;
   who: string;
   side: Side | null;
-  kind: 'download' | 'game' | 'join' | 'hide' | 'find' | 'escape' | 'round';
+  /** Only what makes news is written: a join, a round's hiding, a find, an escape, a round won, a
+   *  personal record, the day's cap of the games reached, and the download that opened a milestone.
+   *  'download' and 'game' are lines of older saves, which the screen leaves out. */
+  kind: 'download' | 'game' | 'join' | 'hide' | 'find' | 'escape' | 'round' | 'record' | 'cap' | 'milestone';
   title?: string;
+  /** everything hidden in a round, for its one 'hide' line */
+  titles?: string[];
+  /** a round won: the winner's rounds and the other side's, after it */
+  tally?: [number, number];
   game?: string;
   score?: number;
   votes?: number;
@@ -194,7 +201,7 @@ export interface EventSource {
   /** a mod of the catalog came down through the app */
   download(key: string, title: string, me: Me | null): void;
   /** a game ended with `score`: personal points, up to the day's cap. Says how many were counted. */
-  score(game: string, score: number, me: Me | null): { counted: number };
+  score(game: string, score: number, me: Me | null, record: boolean): { counted: number };
   /** a prankster's vote for an item; a second vote for it takes the first back */
   vote(itemId: string, name: string, from: string, cat: string): VoteResult;
   /** a keeper's vote for a section; a second one takes it back */
@@ -272,7 +279,8 @@ function localSource(): EventSource {
     s.decided = true;
     s.rounds[win] += 1;
     s.rounds.last = { winner: win, at: when };
-    say({ who: win === 'keepers' ? L`Хранители` : L`Проказники`, side: win, kind: 'round', at: when });
+    const lose: Side = win === 'keepers' ? 'pranksters' : 'keepers';
+    say({ who: win === 'keepers' ? L`Хранители` : L`Проказники`, side: win, kind: 'round', tally: [s.rounds[win], s.rounds[lose]], at: when });
     return true;
   }
 
@@ -304,8 +312,9 @@ function localSource(): EventSource {
         id: `${ends}-${stashes.length}`, itemId: c.itemId, name: c.name, from: c.from, ...p, votes: c.votes,
         at: ends - len, watched: watched.includes(p.fromCat),
       });
-      say({ who: L`Проказники`, side: 'pranksters', kind: 'hide', title: c.name, votes: c.votes, at: ends - len });
     }
+    // one line for the whole round's hiding, not one per item
+    if (stashes.length) say({ who: L`Проказники`, side: 'pranksters', kind: 'hide', titles: stashes.map((t) => t.name), at: ends - len });
     s.stashes = stashes;
     s.round = { endsAt: ends, cands: [], myVotes: [], watch: [], myWatch: [] };
     changed();
@@ -356,18 +365,23 @@ function localSource(): EventSource {
     download(key, title, me) {
       if (!key) return;
       s.downloads += 1;
-      say({ who: name(me), side: s.side, kind: 'download', title });
+      // a download is news only when it opens a milestone of the road
+      const opened = MILESTONES.find((m) => m.at === s.downloads);
+      if (opened) say({ who: name(me), side: s.side, kind: 'milestone', title, score: opened.at });
       changed();
     },
-    score(game, score, me) {
+    score(game, score, me, record) {
       if (score <= 0) return { counted: 0 };
       const day = dayKey(Date.now());
       if (s.games.day !== day) s.games = { day, points: 0 };
       // past the cap the game is played but does not count
       const counted = Math.max(0, Math.min(score, DAILY_GAME_CAP - s.games.points));
+      const before = s.games.points;
       s.games.points += counted;
       s.mine += counted;
-      if (counted > 0) say({ who: name(me), side: s.side, kind: 'game', game, score: counted, capped: counted < score });
+      // a game is news when it beats the player's record, or when it fills the day's cap
+      if (record) say({ who: name(me), side: s.side, kind: 'record', game, score, ...(counted ? { points: counted } : {}) });
+      if (before < DAILY_GAME_CAP && s.games.points >= DAILY_GAME_CAP) say({ who: name(me), side: s.side, kind: 'cap', score: DAILY_GAME_CAP });
       changed();
       return { counted };
     },

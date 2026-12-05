@@ -52,18 +52,65 @@ function dates(): string {
   return `${day(e.from)} — ${day(e.to)}`;
 }
 
-function feedRow(e: Feed): FeedRow {
-  const title = e.title ? `«${e.kind === 'download' ? catalogName(e.title) : cosmeticName(e.title)}»` : '';
-  let text = '';
+/** One of a few ways to say a line, chosen by its id: the same line keeps its words on every redraw. */
+const pick = (id: number, ways: string[]): string => ways[id % ways.length];
+const num = (n: number) => n.toLocaleString(window.I18N_LANG === 'ru' ? 'ru-RU' : 'en-US');
+/** «A», «B» and «C» */
+function list(names: string[]): string {
+  const q = names.map((n) => `«${cosmeticName(n)}»`);
+  return q.length > 1 ? L`${q.slice(0, -1).join(', ')} и ${q[q.length - 1]}` : (q[0] ?? '');
+}
+
+/** A line of the feed in words, or null for one that is not news (the downloads and games of older saves). */
+function feedRow(e: Feed): FeedRow | null {
+  const title = e.title ? `«${e.kind === 'milestone' ? catalogName(e.title) : cosmeticName(e.title)}»` : '';
+  const m = e.minutes ?? 0;
+  const side = e.side ? sideName(e.side) : '';
+  let text: string;
   let points: number | null = null;
   switch (e.kind) {
-    case 'download': text = L`скачал ${title}`; break;
-    case 'game': text = e.capped ? L`сыграл в «${gameTitle(e.game || '')}» (дневной лимит игр)` : L`сыграл в «${gameTitle(e.game || '')}»`; points = e.score ?? null; break;
-    case 'join': text = e.reinforce ? L`встал на сторону: ${e.side ? sideName(e.side) : ''} · подкрепление` : L`встал на сторону: ${e.side ? sideName(e.side) : ''}`; points = e.points ?? null; break;
-    case 'hide': text = L`спрятали ${title}, голосов: ${e.votes ?? 0}`; break;
-    case 'find': text = L`нашёл ${title} за ${e.minutes ?? 0} мин`; points = e.points ?? null; break;
-    case 'round': text = e.side === 'keepers' ? L`Раунд за Хранителями` : L`Раунд за Проказниками`; break;
-    case 'escape': text = L`${title}: никто не нашёл за ${e.minutes ?? 0} мин, предмет вернулся сам`; points = e.held ?? null; break;
+    case 'join':
+      text = e.reinforce
+        ? pick(e.id, [L`приходит на подмогу: ${side}`, L`усиливает меньшую сторону — ${side}`, L`выравнивает силы и встаёт за сторону «${side}»`])
+        : pick(e.id, [L`теперь за сторону «${side}»`, L`вступает в ряды: ${side}`, L`делает выбор — ${side}`]);
+      points = e.points ?? null;
+      break;
+    case 'hide': {
+      const what = e.titles?.length ? list(e.titles) : title;
+      text = pick(e.id, [L`спрятали ${what}. Хранители, ищите`, L`растащили по чужим героям ${what}`, L`начали раунд: пропали ${what}`]);
+      break;
+    }
+    case 'find':
+      text = m < 10 ? pick(e.id, [L`моментально вычисляет ${title} — ${m} мин`, L`и пары минут не понадобилось: ${title}, ${m} мин`])
+        : m >= 45 ? pick(e.id, [L`в последний момент вытаскивает ${title} — ${m} мин`, L`успевает впритык: ${title}, ${m} мин`])
+        : pick(e.id, [L`находит ${title} за ${m} мин`, L`раскрывает тайник: ${title}, ${m} мин`, L`возвращает на место ${title} — ${m} мин поисков`]);
+      points = e.points ?? null;
+      break;
+    case 'escape':
+      text = pick(e.id, [L`уберегли ${title}: ${m} мин, и никто не нашёл`, L`смеются последними: ${title} так и не нашли за ${m} мин`, L`спрятали ${title} так, что ${m} мин поисков ничего не дали`]);
+      points = e.held ?? null;
+      break;
+    case 'round': {
+      const [a, b] = e.tally ?? [0, 0];
+      const how = e.side === 'keepers'
+        ? pick(e.id, [L`отстояли раунд`, L`закрыли все тайники вовремя`, L`забирают раунд`])
+        : pick(e.id, [L`перехитрили дозор`, L`продержались — раунд за ними`, L`забирают раунд`]);
+      const score = !e.tally ? '' : a > b ? L` и ведут ${a}:${b}` : a === b ? L` и сравнивают счёт: ${a}:${b}` : L` и сокращают отставание: ${a}:${b}`;
+      text = how + score;
+      break;
+    }
+    case 'record':
+      text = pick(e.id, [L`ставит личный рекорд в «${gameTitle(e.game || '')}»: ${e.score ?? 0}`, L`бьёт свой рекорд в «${gameTitle(e.game || '')}» — ${e.score ?? 0}`]);
+      points = e.points ?? null;
+      break;
+    case 'cap':
+      text = pick(e.id, [L`выжимает из мини-игр всё за сегодня: ${e.score ?? 0} очков`, L`добирает дневной максимум мини-игр — ${e.score ?? 0}`]);
+      break;
+    case 'milestone':
+      text = L`скачивает ${title}, и это ${num(e.score ?? 0)}-е скачивание: открыт новый этап дороги`;
+      break;
+    default:
+      return null;
   }
   return { id: e.id, who: e.who, side: e.side, text, points, at: e.at };
 }
@@ -117,7 +164,7 @@ function model(): EventModel {
     hidden: ev.stashes.length,
     found: ev.stashes.filter((t) => t.found).length,
     panel: panelOf(ev.side, ev),
-    feed: ev.feed.map(feedRow),
+    feed: ev.feed.map(feedRow).filter((r): r is FeedRow => r !== null),
     bests: winterPrefs().bests ?? {},
   };
 }
@@ -137,8 +184,10 @@ const actions: EventActions = {
     if (!r.ok && r.why === 'spent') toast(L`Голоса дозора потрачены: сними один из них`, 'warn');
   },
   finish: (game, score) => {
+    // a record is news only when there was one to beat
+    const before = winterPrefs().bests?.[game] ?? 0;
     const best = keepBest(game, score);
-    const { counted } = eventSource().score(game, score, eventMe().me);
+    const { counted } = eventSource().score(game, score, eventMe().me, before > 0 && score > before);
     if (score > 0 && counted < score) {
       toast(counted > 0 ? L`Засчитано ${counted} из ${score}: дневной лимит игр ${DAILY_GAME_CAP}` : L`Дневной лимит игр (${DAILY_GAME_CAP}) исчерпан: очки не засчитаны`, 'warn');
     }
