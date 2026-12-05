@@ -62,7 +62,7 @@ fn id_of(rec: &Value) -> Value {
 /// The service the icons:* channels call, over one item table (a new table is a new service).
 pub struct AbilityIconsService {
     pub game: Option<PathBuf>,
-    /// the app's language: ru, en or zh-CN
+    /// the app's language, as crate::i18n::Lang::code writes it
     pub lang: String,
     /// ValveResourceFormat is there
     pub vrf: bool,
@@ -113,11 +113,7 @@ impl AbilityIconsService {
     fn words(&self) -> IndexMap<String, String> {
         let mut out = IndexMap::new();
         let Ok(ix) = self.pak01() else { return out };
-        let first = match self.lang.as_str() {
-            "ru" => "russian",
-            "zh-CN" => "schinese",
-            _ => "english",
-        };
+        let first = crate::i18n::valve_language(&self.lang);
         let langs: Vec<&str> = if first == "english" { vec!["english"] } else { vec![first, "english"] };
         for language in langs {
             for file in ["abilities", "dota"] {

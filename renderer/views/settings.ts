@@ -110,7 +110,8 @@ const actions: SettingsActions = {
   // the app language, and only the app: what somebody reads Dota in was decided when they installed it
   language: async (lang) => {
     await applyLanguage(lang);
-    toast(lang === 'ru' ? L`Язык переключён на Русский` : lang === 'zh-CN' ? L`Язык переключён на 简体中文` : L`Язык переключён на English`);
+    toast(lang === 'ru' ? L`Язык переключён на Русский` : lang === 'zh-CN' ? L`Язык переключён на 简体中文` : lang === 'en' ? L`Язык переключён на English`
+      : L`Язык переключён на ${window.UI_LANGS.find((l) => l.code === lang)?.name ?? lang}`);
     renderSettings();
   },
   scale: (pct, live) => { if (live) paintScale(clampScale(pct)); else setEverything(pct); },

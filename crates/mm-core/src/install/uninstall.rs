@@ -64,11 +64,7 @@ pub fn plan(inst: &Installer, lib: &Library, settings: &Settings, user_data: &Pa
         patched: truthy("schemaPatch"),
         game_path: truthy("dotaGamePath").then(|| settings.get("dotaGamePath").cloned()).flatten(),
         data_bytes: crate::folder_size::folder_size(user_data),
-        lang: match settings.get("uiLang").and_then(serde_json::Value::as_str) {
-            Some("ru") => "ru",
-            Some("zh-CN") => "zh-CN",
-            _ => "en",
-        },
+        lang: crate::i18n::Lang::parse(settings.get("uiLang").and_then(serde_json::Value::as_str).unwrap_or("")).code(),
     }
 }
 
