@@ -24,6 +24,7 @@ import { moreDocs } from './docs-more.ts';
 import { toolDocs } from './docs-tools.ts';
 import { featureDocs } from './docs-features.ts';
 import { rivalDocs } from './docs-rivals.ts';
+import { creatorDocs } from './docs-creators.ts';
 
 export type Block =
   | { k: 'p'; t: string }
@@ -87,6 +88,7 @@ export const docSlugs = [
   'own-mods',
   'safe',
   'copies',
+  'creators',
   'ulibka-launcher',
   'catalog',
   'minify',
@@ -1181,6 +1183,6 @@ const ru: Record<CoreSlug, Doc> = {
 };
 
 export const docs: Record<'en' | 'ru', Record<DocSlug, Doc>> = {
-  en: { ...en, ...moreDocs.en, ...toolDocs.en, ...featureDocs.en, ...rivalDocs.en },
-  ru: { ...ru, ...moreDocs.ru, ...toolDocs.ru, ...featureDocs.ru, ...rivalDocs.ru },
+  en: { ...en, ...moreDocs.en, ...toolDocs.en, ...featureDocs.en, ...rivalDocs.en, ...creatorDocs.en },
+  ru: { ...ru, ...moreDocs.ru, ...toolDocs.ru, ...featureDocs.ru, ...rivalDocs.ru, ...creatorDocs.ru },
 };
