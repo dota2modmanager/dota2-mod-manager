@@ -2,6 +2,26 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 4.8.1
+
+### Fixes
+
+- The young Invoker persona (Acolyte of the Lost Arts) is its full size again. In 4.8.0 it came
+  out about a quarter smaller than in the game. Its animations grow with it.
+- 16 catalog mods failed to download with a 404: Chaos Baby Roshan, several Roshan hats, a few
+  HUDs and the Naga Siren recolours among them. They download again.
+- The Hero builder shows catalog hero mods such as Rubick Arcana in its slots, with a button
+  that switches them off. Before, every slot read "Default" and **Reset all** changed nothing.
+- A menu background stays under Dota's 20 MB movie limit, so a long or sharp clip no longer
+  turns the menu black. A ready WebM over 20 MB is refused with a message.
+- Sending a mod to the catalog waits for the server's answer. A mod with several styles gave up
+  after 10 seconds and said your network blocks workers.dev.
+- On Linux, the app no longer crashes when you hide it to the tray.
+- On Windows, the window opens on the second try when WebView2 refuses it for a moment right
+  after a restart.
+- A problem report sent after Dota closed seconds after **Play** lists Dota's crash dumps (name,
+  time and size; the dumps stay on your PC), so we can tell a crash from Dota being closed.
+
 ## 4.8.0
 
 ### Match mode
