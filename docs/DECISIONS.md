@@ -130,7 +130,7 @@ and `npm run typecheck`
 It is proprietary, and a project that bundles it is not open source in the sense a code-signing
 programme means. Reading and writing VPK archives is this repository's own code.
 
-*Check:* `crates/mm-core/src/formats/vpk.rs`, and `crates/mm-core/src/formats/vpk.rs`, which runs the writer against the reader.
+*Check:* `crates/mm-core/src/formats/vpk.rs`, and `crates/mm-core/tests/vpk.rs`, which runs the writer against the reader.
 
 ### The window is built by Vite, in TypeScript and React
 
@@ -488,7 +488,7 @@ are `.test.ts` importing it, because Node's coverage leaves out a `.ts` file tha
 loaded through `require`, and a module tested that way would drop out of the coverage baseline
 without anything else changing.
 
-*Check:* `test/tsconfig.json` and `test/tsconfig.json`, both strict and with nothing in the
+*Check:* `renderer/tsconfig.json` and `test/tsconfig.json`, both strict and with nothing in the
 baseline, run by `npm run typecheck`; `ls crates/mm-core/src/*.js` finds nothing.
 
 ### Simplified Chinese is kept by the people who wrote it, and falls back to English
@@ -663,9 +663,12 @@ Accepted in `osv-scanner.toml` until 2027-01-08.
 ### The installer is not signed
 
 Windows SmartScreen says "unknown publisher" on first run. SignPath Foundation, which signs open
-source for free, turned the application down in August 2026 for not having enough public
-visibility yet; a commercial certificate runs a few hundred dollars a year against a program
-nobody pays for. What stands in for a signature: every binary is built by a public workflow from
+source for free, turned the first application down in August 2026 for not having enough public
+visibility, and accepted the project on 2026-11-19. The Windows build already goes through
+SignPath (`code-signing.yml`, `.github/actions/signpath-windows`); releases start being signed once
+SignPath has reviewed that setup and issued the release certificate (`docs/ROADMAP.md`). A
+commercial certificate would have run a few hundred dollars a year against a program nobody pays
+for. Until the first signed release, what stands in for a signature: every binary is built by a public workflow from
 a public commit; every release carries `SHA256SUMS`, a Sigstore build-provenance attestation that
 `gh attestation verify` checks against this repository, and an SBOM; the update metadata beside the
 installer carries a SHA-512 of it; and the notes give the VirusTotal verdict for each file.
@@ -907,17 +910,8 @@ neither yet: the port is tested on the machine it was written on, not by a year 
 
 Weighed, not settled. Listed so nobody files them as an oversight.
 
-### Applying to SignPath again
-
-The first application was turned down for public visibility rather than for anything in the code.
-The picture has changed since: 57 releases, tens of thousands of installs, a community around the
-catalog, and a comparable tool in the same ecosystem already signed by the same programme. The
-maintainer's answer on 2026-10-11: apply again once the project is visibly more popular, not
-before.
-
-*Check:* download the installer from the latest release and ask Windows who signed it:
-`Get-AuthenticodeSignature .\Dota-2-Mod-Manager-Setup.exe`. It answers `NotSigned` today, and
-the day it stops, this entry is out of date.
+None right now. The last one, applying to SignPath again, was settled on 2026-11-19 when SignPath
+accepted the project; "The installer is not signed" above says where that stands.
 
 ---
 
