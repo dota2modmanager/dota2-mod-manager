@@ -6,7 +6,8 @@
     "Analyse JavaScript and TypeScript",
     "Rust crates",
     "Install a mod through the window",
-    "Install a mod through the window on Windows"
+    "Install a mod through the window on Windows",
+    "Contributor licence agreement"
   ],
   "pullRequestOnly": [],
   "release": [
@@ -16,6 +17,7 @@
     "Build the AppImage",
     "Rust crates",
     "Install a mod through the window",
-    "Install a mod through the window on Windows"
+    "Install a mod through the window on Windows",
+    "Contributor licence agreement"
   ]
 }

@@ -1,0 +1,33 @@
+name: CLA reminder
+
+# A failed CLA check on a pull request from a fork cannot comment: that run has a read-only token.
+# This runs after it, from main, and leaves one comment that says how to sign. It reads nothing
+# from the pull request's code.
+
+on:
+  workflow_run:
+    workflows: [CLA]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  remind:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # one comment on the pull request
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Tell the authors how to sign
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node tools/ops/cla.mjs remind
