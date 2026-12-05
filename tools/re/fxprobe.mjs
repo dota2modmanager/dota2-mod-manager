@@ -20,7 +20,8 @@ fs.mkdirSync(USER, { recursive: true });
 const HAVE = path.join(process.env.APPDATA, 'Dota 2 Mod Manager', 'toolchain');
 if (!fs.existsSync(path.join(USER, 'toolchain')) && fs.existsSync(HAVE)) fs.symlinkSync(HAVE, path.join(USER, 'toolchain'), 'junction');
 const settings = path.join(USER, 'settings.json');
-if (!fs.existsSync(settings)) fs.writeFileSync(settings, JSON.stringify({ dotaGamePath: GAME, uiLang: 'en', langPromptSeen: true, toolsPromptSeen: true }));
+// 'wx' writes only a file that is not there yet, in one step: no window between a check and the write
+try { fs.writeFileSync(settings, JSON.stringify({ dotaGamePath: GAME, uiLang: 'en', langPromptSeen: true, toolsPromptSeen: true }), { flag: 'wx' }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
 
 const app = await openWindow({ args: [`--user-data-dir=${USER}`, `--write-jail=${JAIL}`], size: { width: 1600, height: 1000 } });
 try {

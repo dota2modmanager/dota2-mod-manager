@@ -28,7 +28,7 @@ export function readProfile(text) {
 export function writeProfile(text, set) {
   let t = text;
   for (const [k, v] of Object.entries(set)) {
-    const re = new RegExp(`("setting\.${k}"\s+")[^"]*(")`);
+    const re = new RegExp(`("setting\\.${k}"\\s+")[^"]*(")`);
     t = re.test(t) ? t.replace(re, `$1${v}$2`) : t.replace(/\}\s*$/, `\t"setting.${k}"\t\t"${v}"\n}\n`);
   }
   return t;
