@@ -82,9 +82,10 @@ pub fn item_visuals(text: &[u8], id: &str) -> Result<Option<ItemVisuals>, KvErro
                     true
                 })?;
                 let get = |k: &str| f.get(k).cloned().unwrap_or_default();
-                // a material set is named by "skin", not "modifier"
+                // a material set is named by "skin", not "modifier"; a hero's size in a match by "ModelScale"
                 let modifier = match get("modifier") {
                     m if m.is_empty() && get("type") == "model_skin" => get("skin"),
+                    m if m.is_empty() && get("type") == "hero_scale" => get("modelscale"),
                     m => m,
                 };
                 modifiers.push(AssetModifier {

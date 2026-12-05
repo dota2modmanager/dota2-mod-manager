@@ -120,6 +120,11 @@ fn loadout_scale(script: &[u8]) -> f64 {
     ["loadoutscale", "modelscale"].iter().find_map(|k| key_number(&s, k)).unwrap_or(1.0)
 }
 
+/// The hero's size in a match, as its script gives it (Invoker 0.74): 1 where it names none.
+pub fn model_scale(script: &[u8]) -> f64 {
+    key_number(&kv::latin1(script), "modelscale").unwrap_or(1.0)
+}
+
 /// The first `"Key" "number"` of a script, its key given in lower case.
 fn key_number(s: &str, key: &str) -> Option<f64> {
     let lower = s.to_ascii_lowercase();

@@ -859,9 +859,6 @@ impl Block {
         let mut out = self.buffers.clone();
         let mut blob_part = self.blob_part.clone();
         if self.blobs != self.originals {
-            if self.method == ZSTD {
-                return err("blobs of a zstd block are not written back");
-            }
             if self.version < 2 {
                 let (c1, c4) = (self.field("c1").max(0) as usize, self.field("c4").max(0) as usize);
                 out = vec![relaid_inline(&self.buffers[0], c1, c4, &self.inline, &self.originals, &self.blobs)];
@@ -872,6 +869,10 @@ impl Block {
             } else {
                 let t = self.table.clone().ok_or_else(|| Kv3Error("blobs with no blob table".into()))?;
                 blob_part = rewrite_blobs(&t, &mut self.buffers[t.buf], &self.blobs)?;
+                if self.method == ZSTD {
+                    // from version 5 the blobs are one zstd frame of their bytes, the trailer after it
+                    blob_part = [zstd_pack(&blob_part[..blob_part.len() - 4]), TRAILER.to_le_bytes().to_vec()].concat();
+                }
                 out = self.buffers.clone();
                 put_i32(&mut head, self.field_at("blobs").unwrap(), self.blobs.iter().map(|b| b.len() as i64).sum());
             }
