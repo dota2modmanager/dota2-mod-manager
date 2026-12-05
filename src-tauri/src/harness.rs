@@ -97,7 +97,7 @@ pub fn loaded(h: &Harness, window: &WebviewWindow) {
             let _ = window.set_focus();
         }
         if let Err(e) = window.eval(&js) {
-            eprintln!("[mm-shell] harness: the page took no script ({e})");
+            mm_core::say!("[mm-shell] harness: the page took no script ({e})");
         }
     });
 }
@@ -120,7 +120,7 @@ pub fn done(h: &Harness, result: Option<String>, error: Option<String>) {
         }
     };
     if let Err(e) = written {
-        eprintln!("[mm-shell] harness: could not write beside {} ({e})", h.shot.display());
+        mm_core::say!("[mm-shell] harness: could not write beside {} ({e})", h.shot.display());
     }
 }
 

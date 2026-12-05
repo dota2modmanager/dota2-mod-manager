@@ -548,7 +548,7 @@ pub fn move_lang_folder(game: Option<&Path>, from: Option<&str>, to: Option<&str
         Ok(())
     };
     if let Err(err) = run(&mut moved) {
-        eprintln!("lang folder migration failed: {err}");
+        crate::say!("lang folder migration failed: {err}");
     }
     moved
 }

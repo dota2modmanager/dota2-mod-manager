@@ -74,6 +74,10 @@ pub fn install() {
         let file = report_path();
         let body = text(&reason(info), &file);
         let _ = std::fs::write(&file, &body);
+        // WebView2 still held by the copy before: one quiet start again (src/own_webview.rs)
+        if crate::own_webview::retry_after_failure(&reason(info)) {
+            return;
+        }
         // our own WebView first (src/own_webview.rs); this box with Microsoft's link when ours is
         // already in use, was refused at this start, or could not be installed
         if needs_webview(&reason(info)) && crate::own_webview::after_failure() {

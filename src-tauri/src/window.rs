@@ -90,7 +90,7 @@ impl Shell {
         match change {
             Icon::Make => match make_icon(app) {
                 Ok(i) => *icon = Some(i),
-                Err(e) => eprintln!("[mm-shell] no tray icon: {e}"),
+                Err(e) => mm_core::say!("[mm-shell] no tray icon: {e}"),
             },
             Icon::Destroy => {
                 if let Some(i) = icon.take() {
@@ -118,7 +118,7 @@ impl Shell {
                 auto.enable()
             };
             if let Err(e) = r {
-                eprintln!("[mm-shell] login item not set: {e}");
+                mm_core::say!("[mm-shell] login item not set: {e}");
             }
         }
     }
@@ -139,7 +139,7 @@ impl Shell {
         }
         // the owner marks the hint seen in settings.json, which it holds
         self.owner.hidden();
-        eprintln!("[mm-shell] window hidden in the tray");
+        mm_core::say!("[mm-shell] window hidden in the tray");
     }
 
     /// The app is quitting for real: the window's close is no longer turned into a hide.
@@ -283,12 +283,12 @@ pub fn open(app: &tauri::App, owner: Arc<Backend>, o: Open) -> tauri::Result<Web
             if is_own_page(url) {
                 return true;
             }
-            eprintln!("[mm-shell] blocked navigation to {}", url.as_str().chars().take(200).collect::<String>());
+            mm_core::say!("[mm-shell] blocked navigation to {}", url.as_str().chars().take(200).collect::<String>());
             leave_for_browser(url);
             false
         })
         .on_new_window(move |url, _| {
-            eprintln!("[mm-shell] blocked window.open to {}", url.as_str().chars().take(200).collect::<String>());
+            mm_core::say!("[mm-shell] blocked window.open to {}", url.as_str().chars().take(200).collect::<String>());
             leave_for_browser(&url);
             tauri::webview::NewWindowResponse::Deny
         })

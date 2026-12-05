@@ -6,6 +6,17 @@
 // The crate's public API is what the shell (src-tauri), mm-cli and the tests in tests/ call, and
 // nothing more: everything else is crate-private, so rustc reports code nobody calls. A module the
 // shell needs moves from `pub(crate) use` to `pub use` below.
+/// `eprintln!` that never panics. A copy started from a desktop menu on Linux, or with its console
+/// detached, can have a closed stderr; `eprintln!` then panics with "failed printing to stderr"
+/// and takes the window down over a line nobody would read.
+#[macro_export]
+macro_rules! say {
+    ($($arg:tt)*) => {{
+        use ::std::io::Write as _;
+        let _ = ::std::writeln!(::std::io::stderr(), $($arg)*);
+    }};
+}
+
 pub(crate) mod app;
 pub(crate) mod arcana;
 pub(crate) mod catalog;
