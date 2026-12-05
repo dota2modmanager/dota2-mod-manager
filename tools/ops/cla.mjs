@@ -15,7 +15,7 @@
  *   remind  on workflow_run, from main: a failed check leaves one comment on the pull request
  *           that says how to sign.
  *
- * Usage: GITHUB_TOKEN=... GITHUB_REPOSITORY=owner/name GITHUB_EVENT_PATH=... node tools/ops/cla.mjs <check|sign|remind>
+ * Usage: GITHUB_TOKEN=... GITHUB_REPOSITORY=owner/name GITHUB_EVENT_PATH=... node tools/ops/cla.mjs <check|sign|remind|backfill>
  */
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -98,34 +98,52 @@ async function sign(event) {
   const { comment, issue } = event;
   if (!isSignature(comment.body)) return;
   if (!issue.pull_request && issue.number !== SIGNING_ISSUE) return;
+  if (await record(comment, issue.number, event.repository.id)) {
+    await api('POST', `/issues/${issue.number}/comments`, { body: `@${comment.user.login} signed the CLA. Thank you.` });
+  }
+  if (issue.pull_request) await rerun(issue.number);
+}
+
+/** Every signature on the signing issue, for comments posted before the signing workflow ran. */
+async function backfill(event) {
+  for (let page = 1; ; page++) {
+    const batch = await api('GET', `/issues/${SIGNING_ISSUE}/comments?per_page=100&page=${page}`);
+    for (const c of batch) {
+      if (isSignature(c.body) && (await record(c, SIGNING_ISSUE, event.repository.id))) console.log(`recorded @${c.user.login}`);
+    }
+    if (batch.length < 100) return;
+  }
+}
+
+/** Adds the comment's author to the signatures; false when they were there already. */
+async function record(comment, number, repoId) {
   const user = comment.user;
   // a retry after a conflict reads the file again, so two people signing at once both land
   for (let attempt = 0; attempt < 3; attempt++) {
     const { sha, list } = await readSignatures();
-    if (list.some((s) => s.id === user.id)) break;
+    if (list.some((s) => s.id === user.id)) return false;
     list.push({
       name: user.login,
       id: user.id,
       comment_id: comment.id,
       created_at: comment.created_at,
-      repoId: event.repository.id,
-      pullRequestNo: issue.number,
+      repoId,
+      pullRequestNo: number,
     });
     const content = Buffer.from(`${JSON.stringify({ signedContributors: list }, null, 2)}\n`).toString('base64');
     try {
       await api('PUT', `/contents/${FILE}`, {
-        message: `@${user.login} signed the CLA in #${issue.number}`,
+        message: `@${user.login} signed the CLA in #${number}`,
         content,
         branch: BRANCH,
         ...(sha ? { sha } : {}),
       });
-      break;
+      return true;
     } catch (e) {
       if (attempt === 2 || !/\b409\b/.test(e.message)) throw e;
     }
   }
-  await api('POST', `/issues/${issue.number}/comments`, { body: `@${user.login} signed the CLA. Thank you.` });
-  if (issue.pull_request) await rerun(issue.number);
+  return false;
 }
 
 /** Runs the failed check of the pull request's newest commit again, now that a signature landed. */
@@ -157,11 +175,11 @@ async function remind(event) {
   }
 }
 
-const commands = { check, sign, remind };
+const commands = { check, sign, remind, backfill };
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const command = commands[process.argv[2]];
   if (!command) {
-    console.error('usage: cla.mjs <check|sign|remind>');
+    console.error('usage: cla.mjs <check|sign|remind|backfill>');
     process.exit(2);
   }
   const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
