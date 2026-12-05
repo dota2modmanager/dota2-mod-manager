@@ -43,7 +43,7 @@ function token() {
   if (fs.existsSync(f)) return fs.readFileSync(f, 'utf8').trim();
   die(`No token. Put the bot token into ${f} (one line) or set DISCORD_BOT_TOKEN.`);
 }
-function die(msg) { console.error(msg); process.exit(1); }
+function die(msg) { console.error(msg); return process.exit(1); } // returns never; lets `x || die(...)` read as an expression
 
 const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
 const writeJson = (f, v) => fs.writeFileSync(f, JSON.stringify(v, null, 2));
