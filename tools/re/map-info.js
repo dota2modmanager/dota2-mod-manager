@@ -1,0 +1,2 @@
+(() => { const m = globalThis.__mmMap; const b = m.box; const r = { min: b.min.toArray().map(x=>+x.toFixed(2)), max: b.max.toArray().map(x=>+x.toFixed(2)), cam: m.camera.position.toArray().map(x=>+x.toFixed(2)), fov: m.camera.fov, aspect: m.camera.aspect };
+  const names = []; m.scene.traverse(o => { if (/fountain|ancient|roshan/i.test(o.name) && names.length < 12) { const p = o.getWorldPosition(m.camera.position.clone()); names.push(o.name + ' ' + p.toArray().map(x=>x.toFixed(1)).join(',')); } }); r.names = names; return r; })()

@@ -1,0 +1,4 @@
+(() => { const v = globalThis.__mmViewer, V = v.scene.position.constructor, out = [];
+  const B = (o) => { let mn = [1e9,1e9,1e9], mx = [-1e9,-1e9,-1e9]; const p = new V(); o.traverse((m) => { if (!m.isMesh) return; const n = m.geometry.attributes.position.count; for (let i = 0; i < n; i += Math.max(1, n >> 8)) { m.getVertexPosition(i, p); p.applyMatrix4(m.matrixWorld); [p.x,p.y,p.z].forEach((x, k) => { mn[k] = Math.min(mn[k], x); mx[k] = Math.max(mx[k], x); }); } }); return [mn.map((x) => +x.toFixed(2)), mx.map((x) => +x.toFixed(2))]; };
+  v.scene.traverse((o) => { if (!o.isMesh) return; const n = (o.userData.material || '') + ''; if (/^fx|part-2/.test(n)) out.push({ name: o.name, mat: n, box: B(o), color: o.material?.color?.toArray?.().map((x) => +x.toFixed(2)), op: o.material?.opacity }); });
+  return out; })()
