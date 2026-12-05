@@ -248,6 +248,7 @@ const cmds = {
   },
   async download(o) {
     const id = o._[1] || die('download <messageId>');
+    if (!/^\d{15,22}$/.test(id)) die('download: messageId is a number');
     let chId = o.channel;
     if (!chId) for (const ch of channels() || []) if (loadMsgs(ch.id).some((m) => m.id === id)) { chId = ch.id; break; }
     if (!chId) die('Message not in cache; pass --channel <id>.');
