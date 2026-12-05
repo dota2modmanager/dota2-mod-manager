@@ -25,6 +25,8 @@ const ON_OWN: &str = "D2MM_ON_OWN_WEBVIEW";
 /// Set on the process started after the installer: the pid of the one that failed, which still
 /// holds the single-instance lock until it is gone.
 const AFTER: &str = "D2MM_AFTER_WEBVIEW_SETUP";
+/// Set on the one start the app makes again by itself after WebView2 refused for a moment.
+const RETRIED: &str = "D2MM_WEBVIEW_RETRIED";
 
 /// The box was shown in this process already: a failure after it says only what it always did.
 static OFFERED: AtomicBool = AtomicBool::new(false);
@@ -191,7 +193,7 @@ fn restart_on(launch: &webview_runtime::Launch) {
     let mut cmd = launch.command(exe.as_os_str(), std::env::args_os().skip(1));
     cmd.env(ON_OWN, "1");
     let err = cmd.exec();
-    eprintln!("could not start again on our own WebView engine: {err}");
+    mm_core::say!("could not start again on our own WebView engine: {err}");
 }
 
 /// The process started after the installer waits for the one that failed: its single-instance
@@ -211,6 +213,33 @@ fn wait_for_the_failed_one() {
     }
     #[cfg(not(windows))]
     let _ = pid;
+    // the failed start's WebView2 processes close a moment after it
+    if std::env::var_os(RETRIED).is_some() {
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+    }
+}
+
+/// WebView2 errors that pass: access denied and "server execution failed" come from a WebView2
+/// that the copy before this one (closed from the tray, or restarted by an update) has not let go
+/// of yet. Reports from 4.8.0 show both on machines where WebView2 works the rest of the time.
+fn passing(reason: &str) -> bool {
+    let r = reason.to_lowercase();
+    r.contains("webview") && (r.contains("0x80070005") || r.contains("0x80080005"))
+}
+
+/// A start WebView2 refused for a moment: start once more, quietly, after this process is gone.
+/// True when the new start is on its way; the second refusal shows the box as before.
+pub fn retry_after_failure(reason: &str) -> bool {
+    if !passing(reason) || std::env::var_os(RETRIED).is_some() {
+        return false;
+    }
+    let Ok(exe) = std::env::current_exe() else { return false };
+    std::process::Command::new(exe)
+        .args(std::env::args_os().skip(1))
+        .env(AFTER, std::process::id().to_string())
+        .env(RETRIED, "1")
+        .spawn()
+        .is_ok()
 }
 
 /// The start failed for want of a WebView (startup_failure.rs, on the main thread). Returns true
@@ -517,14 +546,14 @@ fn offer(after_failure: bool) -> Outcome {
          it goes into the app's folder, without root (about 170 MB)."
     );
     let Some(tool) = ask::tool() else {
-        eprintln!("{text}\n\n(no zenity or kdialog to ask with; run with D2MM_OWN_WEBVIEW=1 to fetch it)");
+        mm_core::say!("{text}\n\n(no zenity or kdialog to ask with; run with D2MM_OWN_WEBVIEW=1 to fetch it)");
         if forced() != Some(true) {
             return Outcome::Cancelled;
         }
         return match install_linux(None) {
             Ok(()) => Outcome::Installed,
             Err(e) => {
-                eprintln!("our WebView could not be installed: {e}");
+                mm_core::say!("our WebView could not be installed: {e}");
                 Outcome::Failed
             }
         };
@@ -616,6 +645,15 @@ fn offer(_after_failure: bool) -> Outcome {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_a_passing_webview2_refusal_is_tried_again() {
+        use super::passing;
+        assert!(passing("failed to create webview: WebView2 error: HRESULT 0x80070005 (Access denied)"));
+        assert!(passing("failed to create webview: WebView2 error: HRESULT 0x80080005"));
+        assert!(!passing("Could not find the webview runtime, make sure it is installed"));
+        assert!(!passing("Access denied (os error 5) 0x80070005"));
+    }
+
     use super::*;
 
     #[test]

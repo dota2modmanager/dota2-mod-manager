@@ -76,7 +76,7 @@ async fn mm_invoke(
     args: Value,
 ) -> Result<tauri::ipc::Response, String> {
     if !uninstall::allowed(window.label(), &channel) {
-        eprintln!("[mm-shell] ipc: refused {channel} from the removal window");
+        mm_core::say!("[mm-shell] ipc: refused {channel} from the removal window");
         return Err("refused: not the removal's".into());
     }
     let owner = owner.0.clone();
@@ -85,7 +85,7 @@ async fn mm_invoke(
         let list = args_of(args);
         // what the channel may be handed, before anything acts on it (mm-core's channel_args.rs)
         if let Some(why) = mm_core::channel_args::check_args(&channel, &list) {
-            eprintln!("[mm-shell] ipc: refused {channel}: {why}");
+            mm_core::say!("[mm-shell] ipc: refused {channel}: {why}");
             return Err(format!("refused: {why}"));
         }
         let res = match native::window(&app, &channel) {
@@ -100,7 +100,7 @@ async fn mm_invoke(
         after(&app, &channel, &list, res.is_ok());
         // MM_IPC_TRACE=1: every channel's time on stderr, for measuring the window's waits
         if trace_ipc() {
-            eprintln!("[mm-ipc] {channel} {:.1}ms", started.elapsed().as_secs_f64() * 1000.0);
+            mm_core::say!("[mm-ipc] {channel} {:.1}ms", started.elapsed().as_secs_f64() * 1000.0);
         }
         answer(res?)
     })
@@ -129,7 +129,7 @@ fn mm_send(window: tauri::WebviewWindow, owner: tauri::State<'_, Owner>, channel
     }
     let list = args_of(args);
     if let Some(why) = mm_core::channel_args::check_args(&channel, &list) {
-        eprintln!("[mm-shell] ipc: refused {channel}: {why}");
+        mm_core::say!("[mm-shell] ipc: refused {channel}: {why}");
         return;
     }
     owner.0.send(&channel, list);
@@ -240,7 +240,7 @@ fn host_libs_once() {
         };
     }
     let err = cmd.exec();
-    eprintln!("could not start again on the host's libraries, staying on the AppImage's: {err}");
+    mm_core::say!("could not start again on the host's libraries, staying on the AppImage's: {err}");
 }
 
 /// What macOS opened the app with before setup made the owner (RunEvent::Opened, main below).

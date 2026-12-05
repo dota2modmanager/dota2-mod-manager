@@ -107,7 +107,7 @@ pub fn watch(owner: Weak<Owner>, held: Arc<Held>) {
         let Some(o) = owner.upgrade() else { return };
         if let Some(h) = held.overdue(TOO_LONG) {
             let l = line(&h);
-            eprintln!("{l}");
+            crate::say!("{l}");
             o.diag(&l);
         }
     });

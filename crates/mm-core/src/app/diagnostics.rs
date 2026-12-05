@@ -96,6 +96,13 @@ pub fn folder_listing_text(dir: &Path, filter: Option<&dyn Fn(&Listed) -> bool>,
     format!("{shown}\n\n{body}")
 }
 
+/// Steam's crash dumps of Dota (`<Steam>/dumps`), by name, time and size; the dumps themselves
+/// hold the game's memory and stay on the machine. A quick exit after Play with a fresh dump
+/// beside it was a crash; one without was Dota closing by itself or by hand.
+pub fn dota_dump(f: &Listed) -> bool {
+    !f.dir && f.name.to_lowercase().contains("dota")
+}
+
 /// The last `max_bytes` of a log file, or None when it cannot be read.
 pub fn tail_log(file: &Path, max_bytes: u64) -> Option<String> {
     // the size from the open file, so a log replaced in between cannot hand over another's length
@@ -588,6 +595,10 @@ pub fn build_report(i: ReportInputs) -> (Value, IndexMap<String, String>) {
         if let Some(text) = tail_log(&g.join("dota").join("console.log"), 256 * 1024).filter(|t| !t.is_empty()) {
             files.insert("dota/console.log".into(), text);
         }
+    }
+    if let Some(steam) = crate::steam::steam_install_root() {
+        let dumps = Path::new(&steam).join("dumps");
+        files.insert("steam-dumps-listing.txt".into(), folder_listing_text(&dumps, Some(&dota_dump), home));
     }
     if let Some(log) = i.log_file.as_deref().filter(|l| !l.is_empty()) {
         if let Some(text) = tail_log(Path::new(log), 400 * 1024).filter(|t| !t.is_empty()) {
