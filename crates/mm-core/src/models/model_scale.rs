@@ -4,7 +4,9 @@
 //! Scaled: the vertices' positions, the translation of each bone's inverse bind pose, the
 //! skeleton's bone positions, and the bounds, hitboxes and attachment offsets. A meshopt-compressed
 //! vertex buffer is decoded, scaled and encoded again in version 0, as the TypeScript's
-//! `meshoptimizer` WebAssembly encodes it. Not scaled: the item's own animations, physics, morphs.
+//! `meshoptimizer` WebAssembly encodes it. The animations the model holds play its bones at the
+//! new size: each Position channel of their segments, the bind positions they decode against,
+//! their root motion and bounds (scaled_animations). Not scaled: physics, morphs.
 
 use crate::kv3::{self, Block, Node, Value};
 use crate::meshopt::{decode_vertex_buffer, encode_vertex_buffer_v0};
@@ -281,7 +283,160 @@ pub fn scale_model(file: &[u8], s: f64) -> Result<Vec<u8>, String> {
         out = resource::replace(&out, &at.name, k, &next).map_err(err)?;
     }
     let data = scaled_kv3(resource::data_block(&out).map_err(err)?, s)?;
-    resource::replace(&out, "DATA", 0, &data).map_err(err)
+    let out = resource::replace(&out, "DATA", 0, &data).map_err(err)?;
+    scaled_animations(&out, s)
+}
+
+/// A half float as a float.
+fn from_half(h: u16) -> f32 {
+    let sign = if h & 0x8000 != 0 { -1.0 } else { 1.0 };
+    let exp = (h >> 10) & 0x1f;
+    let frac = (h & 0x3ff) as f32;
+    sign * match exp {
+        0 => frac * 2f32.powi(-24),
+        0x1f if frac == 0.0 => f32::INFINITY,
+        0x1f => f32::NAN,
+        e => (1.0 + frac / 1024.0) * 2f32.powi(e as i32 - 15),
+    }
+}
+
+/// A float as the nearest half float (the largest one where it is bigger).
+fn to_half(v: f32) -> u16 {
+    let sign: u16 = if v.is_sign_negative() { 0x8000 } else { 0 };
+    let a = v.abs();
+    if a.is_nan() {
+        return 0x7e00;
+    }
+    if a >= 65504.0 {
+        return sign | 0x7bff;
+    }
+    if a < 2f32.powi(-14) {
+        return sign | (a / 2f32.powi(-24)).round() as u16;
+    }
+    let e = a.log2().floor() as i32;
+    let m = ((a / 2f32.powi(e) - 1.0) * 1024.0).round() as u32;
+    // a mantissa rounded up to 1024 is the next power of two
+    let (e, m) = if m == 1024 { (e + 1, 0) } else { (e, m) };
+    if e > 15 {
+        return sign | 0x7bff;
+    }
+    sign | (((e + 15) as u16) << 10) | m as u16
+}
+
+/// Each float of `b` times `s`.
+fn scale_floats(b: &mut [u8], s: f64) {
+    for x in b.as_chunks_mut::<4>().0 {
+        let v = f32::from_le_bytes(*x);
+        x.copy_from_slice(&((v as f64 * s) as f32).to_le_bytes());
+    }
+}
+
+/// Each half float of `b` times `s`.
+fn scale_halves(b: &mut [u8], s: f64) {
+    for x in b.as_chunks_mut::<2>().0 {
+        let v = from_half(u16::from_le_bytes(*x));
+        x.copy_from_slice(&to_half((v as f64 * s) as f32).to_le_bytes());
+    }
+}
+
+/// One animation segment of a Position channel with its positions times `s`, in place: a decoder
+/// index, two shorts, its length, an index per element, then its values (VRF's
+/// AnimationSegmentTable): float3 or half3 per element, once or per frame; a delta segment is a
+/// float3 per element and a half3 per element and frame added to it.
+fn scale_segment(container: &mut [u8], decoder: &str, s: f64) -> Result<(), String> {
+    let short = |at: usize| container.get(at..at + 2).map(|b| i16::from_le_bytes([b[0], b[1]]));
+    let elements = short(4).ok_or("model-scale: a short animation segment")?.max(0) as usize;
+    let data = container.get_mut(8 + elements * 2..).ok_or("model-scale: a short animation segment")?;
+    match decoder {
+        "CCompressedStaticFullVector3" | "CCompressedFullVector3" => scale_floats(data, s),
+        "CCompressedStaticVector3" | "CCompressedAnimVector3" => scale_halves(data, s),
+        "CCompressedDeltaVector3" => {
+            let base = (elements * 12).min(data.len());
+            let (base, deltas) = data.split_at_mut(base);
+            scale_floats(base, s);
+            scale_halves(deltas, s);
+        }
+        other => return Err(format!("model-scale: positions in an animation by {other}")),
+    }
+    Ok(())
+}
+
+/// A model's own animations playing its bones `s` times further apart: the decode key's bind
+/// positions in AGRP, and in each ANIM block every segment of a bone Position channel, each
+/// animation's root motion and bounds. A model with no animations of its own is as it was.
+fn scaled_animations(file: &[u8], s: f64) -> Result<Vec<u8>, String> {
+    let blocks = resource::blocks(file).map_err(err)?;
+    if !blocks.iter().any(|b| b.name == "AGRP") || !blocks.iter().any(|b| b.name == "ANIM") {
+        return Ok(file.to_vec());
+    }
+    let mut group = kv3::read(resource::data(file, "AGRP", 0).map_err(err)?).map_err(err)?;
+    let mut root = std::mem::replace(&mut group.root, Node::new(Value::Blob(0)));
+    let key = root.get_mut("m_decodeKey").ok_or("model-scale: an animation group with no decode key")?;
+    // the channels that are bones' positions, by their index
+    let positions: Vec<bool> = items(member(Some(key), "m_dataChannelArray"))
+        .iter()
+        .map(|c| {
+            c.get("m_szChannelClass").and_then(Node::as_str) == Some("BoneChannel")
+                && c.get("m_szVariableName").and_then(Node::as_str) == Some("Position")
+        })
+        .collect();
+    if let Some(Value::Array { items: bones, .. }) = key.get_mut("m_boneArray").map(|n| &mut n.value) {
+        for bone in bones {
+            if let Some(pos) = bone.get_mut("m_pos") {
+                scale_numbers(&mut group, pos, s, true)?;
+            }
+        }
+    }
+    group.root = root;
+    let mut out = resource::replace(file, "AGRP", 0, &group.encode().map_err(err)?).map_err(err)?;
+
+    let anims = blocks.iter().filter(|b| b.name == "ANIM").count();
+    for k in 0..anims {
+        let mut kv = kv3::read(resource::data(&out, "ANIM", k).map_err(err)?).map_err(err)?;
+        let mut root = std::mem::replace(&mut kv.root, Node::new(Value::Blob(0)));
+        let decoders: Vec<String> = items(member(Some(&root), "m_decoderArray"))
+            .iter()
+            .map(|d| d.get("m_szName").and_then(Node::as_str).unwrap_or("").to_string())
+            .collect();
+        for segment in items(member(Some(&root), "m_segmentArray")) {
+            let channel = num(&kv, segment.get("m_nLocalChannel"));
+            if channel < 0.0 || !positions.get(channel as usize).copied().unwrap_or(false) {
+                continue;
+            }
+            let Some(Value::Blob(i)) = segment.get("m_container").map(|n| &n.value) else {
+                return Err("model-scale: an animation segment with no data".into());
+            };
+            let container = kv.blobs.get_mut(*i).ok_or("model-scale: an animation segment with no data")?;
+            let at = container.get(0..2).map(|b| i16::from_le_bytes([b[0], b[1]])).unwrap_or(-1);
+            let decoder =
+                usize::try_from(at).ok().and_then(|d| decoders.get(d)).ok_or("model-scale: an unknown decoder")?;
+            scale_segment(container, decoder, s)?;
+        }
+        if let Some(Value::Array { items: list, .. }) = root.get_mut("m_animArray").map(|n| &mut n.value) {
+            for anim in list {
+                for bound in ["m_vecRootMin", "m_vecRootMax", "m_vecBoneWorldMin", "m_vecBoneWorldMax"] {
+                    if let Some(n) = anim.get_mut(bound) {
+                        scale_numbers(&mut kv, n, s, true)?;
+                    }
+                }
+                let Some(Value::Array { items: moves, .. }) = anim.get_mut("m_movementArray").map(|n| &mut n.value)
+                else {
+                    continue;
+                };
+                for m in moves {
+                    // "vector" is a direction (Source 1's mstudiomovement_t), the speeds and the way gone are lengths
+                    for length in ["position", "v0", "v1"] {
+                        if let Some(n) = m.get_mut(length) {
+                            scale_numbers(&mut kv, n, s, true)?;
+                        }
+                    }
+                }
+            }
+        }
+        kv.root = root;
+        out = resource::replace(&out, "ANIM", k, &kv.encode().map_err(err)?).map_err(err)?;
+    }
+    Ok(out)
 }
 
 /// A model's bones by name, each with its distance from its parent, in the skeleton's order.
@@ -332,4 +487,39 @@ pub fn scaled_models(entries: Vec<Entry>, scale: Option<f64>, skipped: &mut dyn 
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_half_float_goes_there_and_back() {
+        for v in [0.0f32, 1.0, -2.5, 0.000061, 4.698, 65504.0] {
+            let back = from_half(to_half(v));
+            assert!((back - v).abs() <= v.abs() / 1024.0 + 1e-7, "{v} came back {back}");
+        }
+        assert_eq!(to_half(1.0), 0x3c00);
+        assert_eq!(to_half(-2.0), 0xc000);
+    }
+
+    /// A delta segment of a bone's position: its base floats and its half deltas, each scaled, and
+    /// its header and element indices as they were.
+    #[test]
+    fn an_animation_segment_plays_its_positions_bigger() {
+        let mut seg: Vec<u8> = vec![5, 0, 3, 0, 1, 0, 32, 0, 7, 0];
+        for f in [2.0f32, -4.0, 8.0] {
+            seg.extend_from_slice(&f.to_le_bytes());
+        }
+        for h in [1.0f32, 0.5, -1.0, 2.0, 0.0, 0.25] {
+            seg.extend_from_slice(&to_half(h).to_le_bytes());
+        }
+        scale_segment(&mut seg, "CCompressedDeltaVector3", 2.0).unwrap();
+        assert_eq!(&seg[..10], &[5, 0, 3, 0, 1, 0, 32, 0, 7, 0]);
+        let f = |at: usize| f32::from_le_bytes(seg[at..at + 4].try_into().unwrap());
+        assert_eq!([f(10), f(14), f(18)], [4.0, -8.0, 16.0]);
+        let h = |at: usize| from_half(u16::from_le_bytes([seg[at], seg[at + 1]]));
+        assert_eq!((0..6).map(|k| h(22 + k * 2)).collect::<Vec<_>>(), [2.0, 1.0, -2.0, 4.0, 0.0, 0.5]);
+        assert!(scale_segment(&mut seg, "CCompressedAnimQuaternion", 2.0).is_err());
+    }
 }

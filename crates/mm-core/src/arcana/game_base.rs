@@ -107,18 +107,20 @@ type Put<'a> = dyn FnMut(String, Vec<u8>) + 'a;
 /// A compiled model `from` put at `to` the way the game would read it there: its own name and the
 /// folder named after it moved in every block, and the files it names in that folder (its morph
 /// textures) copied to the new one as they are. `activities`: what the hero's body is made to play;
-/// `skin`: the material set it is worn in.
+/// `skin`: the material set it is worn in; `scale`: how much bigger it is made (body_scale).
 fn moved_model(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
     from: &str,
     to: &str,
     activities: &[String],
     skin: usize,
+    scale: f64,
     put: &mut Put,
 ) -> Result<(), String> {
     let data = read(&compiled_asset_path(from)).ok_or_else(|| t("Не найден {0}", &[serde_json::json!(from)]))?;
     let data = if activities.is_empty() { data } else { hero_model_bytes(data, activities) };
     let data = if skin == 0 { data } else { with_skin(&data, skin).unwrap_or(data) };
+    let data = if scale == 1.0 { data } else { crate::model_scale::scale_model(&data, scale)? };
     let (a, b) = (without_extension(from).to_string(), without_extension(to).to_string());
     let rename = |s: &str| moved_to(s, &a, &b);
     let moved = crate::resource::renamed(&data, &rename);
@@ -133,6 +135,29 @@ fn moved_model(
     }
     put(compiled_asset_path(to), moved);
     Ok(())
+}
+
+/// How much bigger a persona's body is made than Valve's model: its size in a match (its
+/// `hero_scale`) over the plain hero's (the script's ModelScale). A match is played by the server,
+/// and it knows the plain hero alone: the young Invoker stands at Invoker's 0.74 there, not his own
+/// 1, unless his body is 1.351 times bigger. The table's `hero_scale` would then make him that much
+/// bigger again where the client plays him (the hero screen, Try out, bots), so the build leaves it
+/// out (item_builder::without_file_swaps), and persona_scales makes his items as big as his body.
+fn body_scale(read: &dyn Fn(&str) -> Option<Vec<u8>>, hero: &str, size: Option<&AssetModifier>) -> f64 {
+    let Some(own) = size.and_then(|m| m.modifier.trim().parse::<f64>().ok()).filter(|s| *s > 0.0) else {
+        return 1.0;
+    };
+    let plain = read(&format!("scripts/npc/heroes/{hero}.txt"))
+        .map(|s| crate::hero_showcase::model_scale(&s))
+        .filter(|s| *s > 0.0)
+        .unwrap_or(1.0);
+    let scale = own / plain;
+    // within a hundredth is Valve's own size
+    if (scale - 1.0).abs() > 0.01 {
+        scale
+    } else {
+        1.0
+    }
 }
 
 /// The files of a base the table marks `game`, made from pak01 for the style its row names (the
@@ -169,8 +194,10 @@ pub fn game_base_entries(
         }
     };
 
-    // the body: Valve's persona model with its own name and its folder moved to the plain hero's
-    moved_model(read, &persona, &plain, &activities, skin, &mut put)?;
+    // the body: Valve's persona model with its own name and its folder moved to the plain hero's,
+    // at the size the persona has in a match
+    let scale = body_scale(read, &hero, styled("hero_scale", true));
+    moved_model(read, &persona, &plain, &activities, skin, scale, &mut put)?;
 
     let items = items_of(text).map_err(|e| e.to_string())?;
     // the stock models in the slots an arcana's set fills: its pieces go there, not the stock
@@ -194,7 +221,7 @@ pub fn game_base_entries(
             continue;
         }
         if read(&compiled_asset_path(&from)).is_some() {
-            moved_model(read, &from, &to, &[], 0, &mut put)?;
+            moved_model(read, &from, &to, &[], 0, 1.0, &mut put)?;
         }
     }
 
@@ -248,7 +275,7 @@ pub fn game_base_entries(
         if m.ty == "hero_model_change" && !m.asset.is_empty() && !m.modifier.is_empty() {
             let (from, to) = (normalize_asset_path(&m.modifier), normalize_asset_path(&m.asset));
             if !from.eq_ignore_ascii_case(&to) && read(&compiled_asset_path(&from)).is_some() {
-                moved_model(read, &from, &to, &[], 0, &mut put)?;
+                moved_model(read, &from, &to, &[], 0, 1.0, &mut put)?;
             }
             continue;
         }
@@ -259,7 +286,7 @@ pub fn game_base_entries(
         let Some(unit) = unit_model(read, &m.asset) else { continue };
         let from = normalize_asset_path(&m.modifier);
         if !unit.eq_ignore_ascii_case(&from) && read(&compiled_asset_path(&from)).is_some() {
-            moved_model(read, &from, &unit, &[], 0, &mut put)?;
+            moved_model(read, &from, &unit, &[], 0, 1.0, &mut put)?;
         }
     }
 
@@ -357,6 +384,26 @@ pub fn game_base_from(index: &crate::vpk::Index, id: &str, color: Option<Rgb>) -
 mod tests {
     use super::*;
 
+    /// The young Invoker's body is made as big as he is in a match (1) over Invoker's 0.74, which
+    /// a match plays it at; a persona as big as its hero is left at Valve's size.
+    #[test]
+    fn a_persona_body_is_made_as_big_as_it_stands_in_a_match() {
+        let size = |s: &str| AssetModifier {
+            ty: "hero_scale".into(),
+            asset: "npc_dota_hero_invoker".into(),
+            modifier: s.into(),
+            style: None,
+        };
+        let read = |p: &str| {
+            (p == "scripts/npc/heroes/npc_dota_hero_invoker.txt").then(|| {
+                b"\"npc_dota_hero_invoker\" { \"ModelScale\"\t\t\"0.740000\" \"LoadoutScale\" \"0.74\" }".to_vec()
+            })
+        };
+        let s = body_scale(&read, "npc_dota_hero_invoker", Some(&size("1")));
+        assert!((s - 1.0 / 0.74).abs() < 1e-9, "{s}");
+        assert_eq!(body_scale(&read, "npc_dota_hero_invoker", Some(&size("0.745"))), 1.0);
+        assert_eq!(body_scale(&read, "npc_dota_hero_invoker", None), 1.0);
+    }
     #[test]
     fn moves_the_name_and_its_folder_only() {
         let (from, to) = ("models/items/a/persona_base", "models/heroes/a/a");
