@@ -1,6 +1,6 @@
 /* What the Event screen shows, worked out by views/event.ts from the event's state
  * (event/source.ts) and drawn by EventScreen.tsx. */
-import type { Join, Members, Rounds, Side } from './source.ts';
+import type { Days, Join, Members, Side } from './source.ts';
 
 export interface MilestoneRow { at: number; icon: string; reward: string; done: boolean }
 
@@ -44,18 +44,17 @@ export interface EventModel {
   test: string | null;
   downloads: number;
   milestones: MilestoneRow[];
-  /** rounds won by each side: this, not points, is the score of the sides */
-  rounds: Rounds;
+  /** days won by each side: the score of the sides */
+  days: Days;
+  /** today's points of each side so far, an average per player, and the midnight that ends the day */
+  dayAvg: Record<Side, number>;
+  dayEndsAt: number;
   /** the player's own points, and what the games gave today */
   mine: number;
   today: number;
   members: Members;
   /** the side a join is paid for now */
   reinforce: Side | null;
-  /** who took the round of the current stashes, when it is known */
-  verdict: Side | null;
-  /** when the freshest unfound stash turns an hour old */
-  holdEndsAt: number | null;
   side: Side | null;
   join: Join;
   stashes: StashRow[];

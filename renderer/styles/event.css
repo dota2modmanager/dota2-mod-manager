@@ -133,9 +133,12 @@
 .ev-score-help li .ms.keepers { color: var(--keepers); }
 .ev-score-help li .ms.pranksters { color: var(--pranksters); }
 .ev-reinforce { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--side); font-size: var(--text-sm); font-weight: 700; }
-.ev-lead { margin-left: var(--space-2); font-weight: 700; }
-.ev-lead.keepers { color: var(--keepers); }
-.ev-lead.pranksters { color: var(--pranksters); }
+.ev-v-today { display: flex; align-items: baseline; gap: var(--space-1); flex-wrap: wrap; color: var(--text-muted); font-size: var(--text-xs); }
+.ev-v-today b { font-size: var(--text-sm); }
+.ev-v-today b.keepers { color: var(--keepers); }
+.ev-v-today b.pranksters { color: var(--pranksters); }
+.ev-v-today > span { margin-left: var(--space-1); }
+.ev-v-today > span b { color: var(--text); font-size: var(--text-xs); }
 .ev-versus { display: flex; align-items: center; gap: var(--space-3); }
 .ev-v-score { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; font-weight: 700; }
 .ev-v-score.keepers { color: var(--keepers); }

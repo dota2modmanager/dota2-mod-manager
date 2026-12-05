@@ -10,16 +10,16 @@ export function seed(now: number, round: number): Saved {
     v: 1,
     downloads: 12840,
     mine: 0,
-    // rounds won so far, and about how many players each side has
-    rounds: { keepers: 4, pranksters: 3 },
+    // days won so far, and about how many players each side has
+    days: { keepers: 4, pranksters: 3 },
     members: { keepers: 620, pranksters: 380 },
     games: { day: '', points: 0 },
-    decided: false,
+    today: { day: '', mine: 0 },
     side: null,
     next: 6,
     feed: [
       { id: 5, who: 'mint_wolf', side: 'keepers', kind: 'record', game: 'catch', score: 58, points: 58, at: now - 4 * MIN },
-      { id: 4, who: L`Хранители`, side: 'keepers', kind: 'round', tally: [4, 3], at: now - 25 * MIN },
+      { id: 4, who: L`Хранители`, side: 'keepers', kind: 'day', tally: [4, 3], avg: [231, 204], at: now - 25 * MIN },
       { id: 3, who: 'frostbyte', side: 'keepers', kind: 'find', title: 'Frostiron Raider', minutes: 52, points: 313, at: now - 26 * MIN },
       { id: 2, who: L`Проказники`, side: 'pranksters', kind: 'hide', titles: ['Frostiron Raider', 'Belt of the Bleak', 'Sylvan Cascade'], at: now - 78 * MIN },
       { id: 1, who: 'kettle_of_tea', side: 'pranksters', kind: 'join', reinforce: true, points: 150, at: now - 90 * MIN },

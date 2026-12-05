@@ -6,18 +6,22 @@
  *
  * The rules are the real ones, and the checks here are only a hint: a server has to repeat them.
  *
- * The sides play by rounds, not by points: a round goes to the pranksters when any item hidden in it
- * outlasts HOLD_MS (found later than that, or never), and to the keepers when every one was found
- * inside it; the event ends on the count of rounds won. Points (games, finds, escapes) are personal and
- * decide nothing; games count for at most DAILY_GAME_CAP a day. Joining the smaller side when the other
- * holds over REINFORCE_SHARE of the members pays REINFORCE_BONUS.
+ * The sides play by days: every point a player earns (a find, an item that held, a game, the bonus for
+ * joining the smaller side) is the player's and counts for the player's side that day too. At midnight
+ * the sides' points of the day are compared as an average per player who earned any that day, so
+ * neither the larger side nor the one with fewer idle members wins by numbers alone, and the higher
+ * takes the day; the event ends on the count of days won. The rounds
+ * of the hide-and-seek are where points come from and decide nothing by themselves. Games count for at
+ * most DAILY_GAME_CAP a day. Joining the smaller side when the other holds over REINFORCE_SHARE of the
+ * members pays REINFORCE_BONUS.
  *
  * A round lasts three hours. Pranksters vote for the items of the builder to hide, three votes each,
  * one to an item; keepers vote for sections of the builder to watch, two votes each. When the round
  * ends the three top items are hidden in the slots of three other heroes, the watched sections are
  * told to the keepers by a hint, and the votes start again. A hidden item is found by a click in the
- * builder: the keepers get more points the sooner, the pranksters one a minute for as long as it
- * stayed hidden. That is why the count is by the clock and not by a click (`advance`).
+ * builder: the keeper who finds it gets more points the sooner; an item nobody found pays the
+ * pranksters who voted for it, one a minute for as long as it stayed hidden, and 100 more. Each item
+ * pays only the people behind it on both sides, so neither side's average swells by a whole side. That is why the count is by the clock and not by a click (`advance`).
  */
 import { seed } from './demo.ts';
 
@@ -33,8 +37,6 @@ export const HIDDEN = 3;
 export const VOTES = 3;
 export const WATCH_VOTES = 2;
 export const WATCHED = 2;
-/** A hidden item that stays unfound this long wins the round for the pranksters. */
-export const HOLD_MS = 60 * 60 * 1000;
 /** Most personal points the mini-games give in one calendar day. */
 export const DAILY_GAME_CAP = 300;
 /** A side with more than this share of the members is full; the smaller one is paid for joining. */
@@ -95,6 +97,8 @@ export interface Stash {
   fromHero: string;
   /** its section was under watch when it was hidden */
   watched: boolean;
+  /** the player voted for it to be hidden: only the voters are paid when it holds */
+  mine?: boolean;
   found?: { by: string; at: number };
 }
 
@@ -103,14 +107,16 @@ export interface Feed {
   who: string;
   side: Side | null;
   /** Only what makes news is written: a join, a round's hiding, a find, an escape, a round won, a
-   *  personal record, the day's cap of the games reached, and the download that opened a milestone.
-   *  'download' and 'game' are lines of older saves, which the screen leaves out. */
-  kind: 'download' | 'game' | 'join' | 'hide' | 'find' | 'escape' | 'round' | 'record' | 'cap' | 'milestone';
+   *  personal record, the day's cap of the games reached, the download that opened a milestone, and
+   *  a day won. 'download', 'game' and 'round' are lines of older saves, which the screen leaves out. */
+  kind: 'download' | 'game' | 'join' | 'hide' | 'find' | 'escape' | 'round' | 'record' | 'cap' | 'milestone' | 'day';
   title?: string;
   /** everything hidden in a round, for its one 'hide' line */
   titles?: string[];
-  /** a round won: the winner's rounds and the other side's, after it */
+  /** a day won: the winner's days and the other side's after it; a draw: the keepers' and the pranksters' */
   tally?: [number, number];
+  /** a day: the two averages per player, in the order of `tally` */
+  avg?: [number, number];
   game?: string;
   score?: number;
   votes?: number;
@@ -125,8 +131,8 @@ export interface Feed {
   at: number;
 }
 
-/** Rounds won by each side, and the last one. */
-export interface Rounds { keepers: number; pranksters: number; last?: { winner: Side; at: number } }
+/** Days won by each side. */
+export interface Days { keepers: number; pranksters: number }
 export type Members = Record<Side, number>;
 
 /** The side that is short of people (the other holds over REINFORCE_SHARE), or null when they are even enough. */
@@ -139,6 +145,24 @@ export function reinforcing(m: Members): Side | null {
 }
 
 const dayKey = (t: number): string => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+/** The midnight that starts the day of `t`, and the one that ends it. */
+const dayStart = (t: number): number => new Date(t).setHours(0, 0, 0, 0);
+const dayEnd = (t: number): number => new Date(t).setHours(24, 0, 0, 0);
+
+/** How many points a day the other players of a side bring on average, in this example: steady
+ *  through the day, a little different every day and for each side, the same on every look. */
+function exampleRate(side: Side, day: string): number {
+  let h = 2166136261;
+  for (const ch of `${side}/${day}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return 200 + ((h >>> 0) % 160);
+}
+
+/** The share of a side's members who earn anything on a day, in this example. */
+function exampleActive(side: Side, day: string): number {
+  let h = 2166136261;
+  for (const ch of `${day}/${side}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return 0.3 + ((h >>> 0) % 20) / 100;
+}
 
 /** What `place` says of the slot it picked for an item. */
 export interface Placed { to: string; toHero: string; toAttr: string; fromCat: string; fromHero: string }
@@ -151,12 +175,12 @@ export interface Saved {
   downloads: number;
   /** the player's own points */
   mine: number;
-  rounds: Rounds;
+  days: Days;
   members: Members;
   /** points the games gave on `day` */
   games: { day: string; points: number };
-  /** the round of the current stashes already has its winner */
-  decided: boolean;
+  /** the day being played, and the points the player earned in it; '' before the first look */
+  today: { day: string; mine: number };
   side: Side | null;
   next: number;
   feed: Feed[];
@@ -170,14 +194,14 @@ export interface EventState {
   mine: number;
   /** points the games gave today, of DAILY_GAME_CAP */
   today: number;
-  rounds: Rounds;
+  days: Days;
+  /** today's points of each side so far, as an average per player */
+  dayAvg: Record<Side, number>;
+  /** the midnight that ends today and gives its point */
+  dayEndsAt: number;
   members: Members;
   /** the side a join is paid for now, or null */
   reinforce: Side | null;
-  /** who took the round of the current stashes, once it is known */
-  verdict: Side | null;
-  /** when the freshest unfound stash turns HOLD_MS old; null when none is open */
-  holdEndsAt: number | null;
   feed: Feed[];
   stashes: Stash[];
   side: Side | null;
@@ -237,11 +261,13 @@ function read(): Saved | null {
     if (s && s.v === 1 && Array.isArray(s.feed) && s.round) {
       // an older save lacks the round count and the personal score: fill them in, keep the rest
       const base = seed(Date.now(), ROUND_MS);
-      s.rounds ??= base.rounds;
+      s.days ??= base.days;
+      s.today ??= base.today;
+      delete s.rounds;
+      delete s.decided;
       s.members ??= base.members;
       s.mine = typeof s.mine === 'number' ? s.mine : 0;
       s.games ??= base.games;
-      s.decided ??= false;
       delete s.points;
       return s as Saved;
     }
@@ -263,24 +289,40 @@ function localSource(): EventSource {
     s.feed.length = Math.min(s.feed.length, FEED_LIMIT);
   };
 
-  /** Decide the round of the current stashes once its winner is known: an item that outlasted HOLD_MS
-   *  (or is still open at the end of the round) is the pranksters', all found in time is the keepers'. */
-  function settle(at: number, final: boolean): boolean {
-    if (s.decided || !s.stashes.length) return false;
-    let win: Side | null = null;
-    let when = at;
-    for (const t of s.stashes) {
-      if ((t.found?.at ?? at) - t.at > HOLD_MS) { win = 'pranksters'; when = Math.min(when, t.at + HOLD_MS); break; }
+  /** Points the player earned: theirs, and their side's for today. */
+  function earn(points: number): void {
+    // a point earned after midnight belongs to the new day: close the old one first
+    rollDay(Date.now());
+    s.mine += points;
+    s.today.mine += points;
+  }
+
+  /** Today's points of a side as an average per player who earned any: the player's own, counted
+   *  once they earned something, and the active other players of the example, who earn at their
+   *  steady rate through the day (`frac` of it gone). */
+  function dayAvg(side: Side, day: string, frac: number): number {
+    const others = Math.max(1, Math.round((s.members[side] - (s.side === side ? 1 : 0)) * exampleActive(side, day)));
+    const mine = s.side === side ? s.today.mine : 0;
+    return Math.round((exampleRate(side, day) * frac * others + mine) / (others + (mine > 0 ? 1 : 0)));
+  }
+
+  /** Give the point of a day that is over to the side with the higher average, once; a draw gives none. */
+  function rollDay(now: number): boolean {
+    const day = dayKey(now);
+    if (s.today.day === day) return false;
+    if (s.today.day) {
+      const avg: Record<Side, number> = { keepers: dayAvg('keepers', s.today.day, 1), pranksters: dayAvg('pranksters', s.today.day, 1) };
+      const win: Side | null = avg.keepers > avg.pranksters ? 'keepers' : avg.pranksters > avg.keepers ? 'pranksters' : null;
+      const at = dayStart(now);
+      if (win) {
+        const lose: Side = win === 'keepers' ? 'pranksters' : 'keepers';
+        s.days[win] += 1;
+        say({ who: win === 'keepers' ? L`Хранители` : L`Проказники`, side: win, kind: 'day', tally: [s.days[win], s.days[lose]], avg: [avg[win], avg[lose]], at });
+      } else {
+        say({ who: L`День`, side: null, kind: 'day', tally: [s.days.keepers, s.days.pranksters], avg: [avg.keepers, avg.pranksters], at });
+      }
     }
-    const open = s.stashes.some((t) => !t.found);
-    if (!win && open && final) win = 'pranksters';
-    if (!win && !open) { win = 'keepers'; when = Math.max(...s.stashes.map((t) => t.found?.at ?? 0)); }
-    if (!win) return false;
-    s.decided = true;
-    s.rounds[win] += 1;
-    s.rounds.last = { winner: win, at: when };
-    const lose: Side = win === 'keepers' ? 'pranksters' : 'keepers';
-    say({ who: win === 'keepers' ? L`Хранители` : L`Проказники`, side: win, kind: 'round', tally: [s.rounds[win], s.rounds[lose]], at: when });
+    s.today = { day, mine: 0 };
     return true;
   }
 
@@ -293,11 +335,9 @@ function localSource(): EventSource {
       if (t.found) continue;
       const minutes = hiddenPoints(r.endsAt - t.at);
       // the points are the player's own: only a prankster gets them
-      if (s.side === 'pranksters') s.mine += minutes + 100;
+      if (s.side === 'pranksters' && t.mine) earn(minutes + 100);
       say({ who: L`Проказники`, side: 'pranksters', kind: 'escape', title: t.name, minutes, held: minutes + 100, at: r.endsAt });
     }
-    settle(r.endsAt, true);
-    s.decided = false;
     const watched = top(r.watch, WATCHED).map((w) => w.cat);
     // a round that was missed whole is skipped: the next end is the first one still to come
     const ends = r.endsAt + (Math.floor((at - r.endsAt) / len) + 1) * len;
@@ -310,7 +350,7 @@ function localSource(): EventSource {
       taken.heroes.push(p.toHero);
       stashes.push({
         id: `${ends}-${stashes.length}`, itemId: c.itemId, name: c.name, from: c.from, ...p, votes: c.votes,
-        at: ends - len, watched: watched.includes(p.fromCat),
+        at: ends - len, watched: watched.includes(p.fromCat), mine: r.myVotes.includes(c.itemId),
       });
     }
     // one line for the whole round's hiding, not one per item
@@ -322,20 +362,21 @@ function localSource(): EventSource {
 
   return {
     state(place) {
-      if (place) advance(place, Date.now());
-      if (settle(Date.now(), false)) changed();
+      const now = Date.now();
+      if (rollDay(now)) changed();
+      if (place) advance(place, now);
       const r = s.round;
-      const open = s.stashes.filter((t) => !t.found);
+      const frac = (now - dayStart(now)) / (dayEnd(now) - dayStart(now));
       return {
         downloads: s.downloads,
         milestones: MILESTONES.map((m) => ({ ...m, done: s.downloads >= m.at })),
         mine: s.mine,
         today: s.games.day === dayKey(Date.now()) ? s.games.points : 0,
-        rounds: { ...s.rounds },
+        days: { ...s.days },
+        dayAvg: { keepers: dayAvg('keepers', s.today.day, frac), pranksters: dayAvg('pranksters', s.today.day, frac) },
+        dayEndsAt: dayEnd(now),
         members: { ...s.members },
         reinforce: reinforcing(s.members),
-        verdict: s.decided ? (s.rounds.last?.winner ?? null) : null,
-        holdEndsAt: open.length ? Math.max(...open.map((t) => t.at)) + HOLD_MS : null,
         feed: s.feed.slice(),
         stashes: s.stashes.map((t) => ({ ...t })),
         side: s.side,
@@ -357,7 +398,7 @@ function localSource(): EventSource {
       const bonus = reinforcing(s.members) === side ? REINFORCE_BONUS : 0;
       s.side = side;
       s.members[side] += 1;
-      s.mine += bonus;
+      earn(bonus);
       say({ who: name(me), side, kind: 'join', ...(bonus ? { reinforce: true, points: bonus } : {}) });
       changed();
       return bonus ? { ok: true, bonus } : may;
@@ -378,7 +419,7 @@ function localSource(): EventSource {
       const counted = Math.max(0, Math.min(score, DAILY_GAME_CAP - s.games.points));
       const before = s.games.points;
       s.games.points += counted;
-      s.mine += counted;
+      earn(counted);
       // a game is news when it beats the player's record, or when it fills the day's cap
       if (record) say({ who: name(me), side: s.side, kind: 'record', game, score, ...(counted ? { points: counted } : {}) });
       if (before < DAILY_GAME_CAP && s.games.points >= DAILY_GAME_CAP) say({ who: name(me), side: s.side, kind: 'cap', score: DAILY_GAME_CAP });
@@ -434,9 +475,8 @@ function localSource(): EventSource {
       const minutes = hiddenPoints(at - t.at);
       const points = findPoints(at - t.at, roundMs());
       t.found = { by: name(me), at };
-      s.mine += points;
+      earn(points);
       say({ who: name(me), side: 'keepers', kind: 'find', title: t.name, minutes, points });
-      settle(at, false);
       changed();
       return { ok: true, points, minutes };
     },

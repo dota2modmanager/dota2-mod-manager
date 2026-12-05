@@ -90,13 +90,19 @@ function feedRow(e: Feed): FeedRow | null {
       text = pick(e.id, [L`уберегли ${title}: ${m} мин, и никто не нашёл`, L`смеются последними: ${title} так и не нашли за ${m} мин`, L`спрятали ${title} так, что ${m} мин поисков ничего не дали`]);
       points = e.held ?? null;
       break;
-    case 'round': {
+    case 'day': {
       const [a, b] = e.tally ?? [0, 0];
-      const how = e.side === 'keepers'
-        ? pick(e.id, [L`отстояли раунд`, L`закрыли все тайники вовремя`, L`забирают раунд`])
-        : pick(e.id, [L`перехитрили дозор`, L`продержались — раунд за ними`, L`забирают раунд`]);
-      const score = !e.tally ? '' : a > b ? L` и ведут ${a}:${b}` : a === b ? L` и сравнивают счёт: ${a}:${b}` : L` и сокращают отставание: ${a}:${b}`;
-      text = how + score;
+      const [x, y] = e.avg ?? [0, 0];
+      if (!e.side) {
+        text = L`закончился вничью: по ${x} очков на игрока, балл никому · счёт ${a}:${b}`;
+        break;
+      }
+      const how = pick(e.id, [
+        L`забирают день: ${x} очков на игрока против ${y}`,
+        L`берут балл дня — ${x} на игрока против ${y}`,
+        L`оказались сильнее за день: ${x} против ${y} в среднем`,
+      ]);
+      text = how + (a > b ? L` · ведут ${a}:${b}` : a === b ? L` · счёт сравнялся, ${a}:${b}` : L` · отстают ${a}:${b}`);
       break;
     }
     case 'record':
@@ -147,13 +153,13 @@ function model(): EventModel {
     test: test && me ? me.name : null,
     downloads: ev.downloads,
     milestones: ev.milestones.map((s) => ({ ...s, reward: REWARDS[s.at]?.() ?? '' })),
-    rounds: ev.rounds,
+    days: ev.days,
+    dayAvg: ev.dayAvg,
+    dayEndsAt: ev.dayEndsAt,
     mine: ev.mine,
     today: ev.today,
     members: ev.members,
     reinforce: ev.reinforce,
-    verdict: ev.verdict,
-    holdEndsAt: ev.holdEndsAt,
     side: ev.side,
     join: mayJoin(me),
     stashes: ev.stashes.map((t) => ({

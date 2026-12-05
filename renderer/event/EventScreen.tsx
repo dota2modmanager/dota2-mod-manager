@@ -11,7 +11,7 @@ import { EVENTS } from '../ui/season.ts';
 import { GameFrame } from './games/frame.tsx';
 import { gamesFor } from './games/games.ts';
 import { ago, attrName, clock, sideName, sideRole, type EventActions, type EventModel, type FeedRow, type Panel, type StashRow } from './model.ts';
-import { DAILY_GAME_CAP, HIDDEN, HOLD_MS, MILESTONES, MIN_AGE_DAYS, REINFORCE_BONUS, REINFORCE_SHARE, ROUND_MS, SIDES, VOTES, WATCH_VOTES, type Join, type Side } from './source.ts';
+import { DAILY_GAME_CAP, HIDDEN, MILESTONES, MIN_AGE_DAYS, REINFORCE_BONUS, REINFORCE_SHARE, ROUND_MS, SIDES, VOTES, WATCH_VOTES, type Join, type Side } from './source.ts';
 
 const SIDE_ICON: Record<Side, string> = { keepers: 'shield', pranksters: 'theater_comedy' };
 const ATTR_ICON: Record<string, string> = { str: 'fitness_center', agi: 'bolt', int: 'psychology', all: 'stars' };
@@ -31,6 +31,16 @@ function eventEnd(now: Date): number | null {
     if (now >= start && now < end) return end.getTime();
   }
   return null;
+}
+
+/** How many days the event lasts, both ends included: as many points of a day are played for. */
+function eventDays(): number {
+  const e = EVENTS.find((x) => x.look === 'winter');
+  if (!e) return 0;
+  const wraps = e.from[0] * 100 + e.from[1] > e.to[0] * 100 + e.to[1];
+  const start = Date.UTC(2001, e.from[0] - 1, e.from[1]);
+  const end = Date.UTC(wraps ? 2002 : 2001, e.to[0] - 1, e.to[1]);
+  return Math.round((end - start) / 86_400_000) + 1;
 }
 
 function TimeLeft() {
@@ -118,8 +128,8 @@ function whyBlocked(j: Join & { ok: false }): string {
 
 function Sides({ m, actions }: { m: EventModel; actions: EventActions }) {
   if (m.side) {
-    const total = m.rounds.keepers + m.rounds.pranksters;
-    const lead = total ? (m.rounds.keepers / total) * 100 : 50;
+    const total = m.days.keepers + m.days.pranksters;
+    const lead = total ? (m.days.keepers / total) * 100 : 50;
     return (
       <section className={`ev-card ev-mine ${m.side}`}>
         <div className="ev-you">
@@ -127,12 +137,17 @@ function Sides({ m, actions }: { m: EventModel; actions: EventActions }) {
           <b>{L`Ты — ${sideRole(m.side)}`}</b>
         </div>
         <div className="ev-versus-wrap">
-          <small className="ev-v-cap">{L`Выиграно раундов`}</small>
-          <div className="ev-versus" role="img" aria-label={L`Счёт раундов`}>
-            <span className="ev-v-score keepers"><span className="ms">{SIDE_ICON.keepers}</span>{sideName('keepers')}<b className="num">{m.rounds.keepers}</b></span>
+          <small className="ev-v-cap">{L`Выиграно дней`}</small>
+          <div className="ev-versus" role="img" aria-label={L`Счёт по дням: Хранители ${m.days.keepers}, Проказники ${m.days.pranksters}`}>
+            <span className="ev-v-score keepers"><span className="ms">{SIDE_ICON.keepers}</span>{sideName('keepers')}<b className="num">{m.days.keepers}</b></span>
             <div className="ev-v-bar"><i style={{ width: `${lead}%` }} /></div>
-            <span className="ev-v-score pranksters"><b className="num">{m.rounds.pranksters}</b>{sideName('pranksters')}<span className="ms">{SIDE_ICON.pranksters}</span></span>
+            <span className="ev-v-score pranksters"><b className="num">{m.days.pranksters}</b>{sideName('pranksters')}<span className="ms">{SIDE_ICON.pranksters}</span></span>
           </div>
+          <small className="ev-v-today">
+            {L`Сегодня, очков на игрока:`}
+            <b className="num keepers">{fmt(m.dayAvg.keepers)}</b>:<b className="num pranksters">{fmt(m.dayAvg.pranksters)}</b>
+            <span>· {L`итог дня через`} <Countdown endsAt={m.dayEndsAt} /></span>
+          </small>
         </div>
         <div className="ev-pts">
           <b>{L`Твои очки: ${fmt(m.mine)}`}</b>
@@ -163,30 +178,31 @@ function Sides({ m, actions }: { m: EventModel; actions: EventActions }) {
   );
 }
 
-/** What the bar of rounds and the player's points count, and what the end of the event gives. */
+/** What the bar of days and the player's points count, and what the end of the event gives. */
 function ScoreHelp() {
   const [open, setOpen] = useState(false);
   const roundH = ROUND_MS / 3_600_000;
   return (
     <>
-      <button className="ev-score-q" aria-expanded={open} title={L`Как считаются очки и раунды`} aria-label={L`Как считаются очки и раунды`} onClick={() => setOpen(!open)}>
+      <button className="ev-score-q" aria-expanded={open} title={L`Как считается счёт сторон`} aria-label={L`Как считается счёт сторон`} onClick={() => setOpen(!open)}>
         <span className="ms">{open ? 'close' : 'help'}</span>
       </button>
       {open && (
         <div className="ev-score-help">
           <section>
-            <h4><span className="ms">emoji_events</span>{L`Счёт сторон — раунды`}</h4>
+            <h4><span className="ms">emoji_events</span>{L`Счёт сторон — по дням`}</h4>
             <ul>
-              <li>{L`Раунд длится ${roundH} ч. В нём прячут ${HIDDEN} предмета.`}</li>
-              <li>{L`Раунд берут Проказники, если хоть один предмет не нашли дольше ${HOLD_MS / 60_000} мин. Если все нашли быстрее — раунд за Хранителями.`}</li>
-              <li>{L`Побеждает сторона, которая к концу ивента выиграла больше раундов. Очки на это не влияют.`}</li>
+              <li>{L`Все очки, которые игроки стороны набирают за день, идут в её счёт дня.`}</li>
+              <li>{L`В 00:00 сравнивается среднее на игрока, считая только тех, кто набрал за день хоть одно очко. У кого оно больше, тот получает балл. Ни размер стороны, ни её неактивные игроки не решают.`}</li>
+              <li>{L`Побеждает сторона, у которой к концу ивента больше баллов. Всего за ивент разыгрывается ${eventDays()}.`}</li>
             </ul>
           </section>
           <section>
-            <h4><span className="ms">stars</span>{L`Твои очки — личные`}</h4>
+            <h4><span className="ms">stars</span>{L`Откуда очки`}</h4>
             <ul>
+              <li><span className="ms">timer</span>{L`Раунд пряток длится ${roundH} ч, в нём прячут ${HIDDEN} предмета.`}</li>
               <li><span className="ms keepers">{SIDE_ICON.keepers}</span>{L`Хранитель за находку получает от 400 очков сразу после пряток до 100 в конце раунда.`}</li>
-              <li><span className="ms pranksters">{SIDE_ICON.pranksters}</span>{L`Проказник за предмет, который не нашли до конца раунда, получает по очку за каждую минуту, пока он был спрятан, и ещё 100.`}</li>
+              <li><span className="ms pranksters">{SIDE_ICON.pranksters}</span>{L`Предмет не нашли до конца раунда — Проказники, голосовавшие за него, получают по очку за каждую минуту, пока он был спрятан, и ещё 100.`}</li>
               <li><span className="ms">sports_esports</span>{L`Мини-игры дают очки по счёту игры, но не больше ${DAILY_GAME_CAP} в день.`}</li>
               <li><span className="ms">add_moderator</span>{L`Встал в меньшую сторону, когда в другой больше ${Math.round(REINFORCE_SHARE * 100)}% игроков, — ещё ${REINFORCE_BONUS}.`}</li>
             </ul>
@@ -213,21 +229,6 @@ function Countdown({ endsAt }: { endsAt: number }) {
   return <b className="num">{clock(endsAt - Date.now())}</b>;
 }
 
-/** Who leads the round: the clock to the hour of the freshest unfound stash, or the winner once it is known. */
-function Lead({ m }: { m: EventModel }) {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const t = window.setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(t);
-  }, []);
-  if (m.verdict) return <small className={`ev-lead ${m.verdict}`}>{m.verdict === 'keepers' ? L`Раунд за Хранителями` : L`Раунд за Проказниками`}</small>;
-  if (m.holdEndsAt === null) return null;
-  const left = m.holdEndsAt - Date.now();
-  return left > 0
-    ? <small className="ev-lead keepers">{L`Ведут Хранители · до часа ${clock(left)}`}</small>
-    : <small className="ev-lead pranksters">{L`Ведут Проказники`}</small>;
-}
-
 function Rules() {
   const [open, setOpen] = useState(false);
   return (
@@ -237,9 +238,9 @@ function Rules() {
       </button>
       {open && (
         <ul className="ev-rules-body">
-          <li><span className="ms">{SIDE_ICON.pranksters}</span>{L`Проказники голосуют, что спрятать, и получают очки за каждую минуту, пока предмет не нашли.`}</li>
+          <li><span className="ms">{SIDE_ICON.pranksters}</span>{L`Проказники голосуют, что спрятать, и получают очки за каждую минуту, пока не нашли предмет, за который они голосовали.`}</li>
           <li><span className="ms">{SIDE_ICON.keepers}</span>{L`Хранители ищут спрятанное в конструкторе: чем раньше находка, тем больше очков.`}</li>
-          <li><span className="ms">emoji_events</span>{L`Раунд берут Проказники, если хоть один предмет не найден дольше ${HOLD_MS / 60_000} мин; иначе его берут Хранители.`}</li>
+          <li><span className="ms">emoji_events</span>{L`Очки игроков идут в счёт их стороны. В 00:00 сторона с большим средним на игравшего за день берёт балл дня.`}</li>
           <li><span className="ms">visibility</span>{L`Дозор даёт подсказку, у героя какой силы спрятан предмет.`}</li>
         </ul>
       )}
@@ -318,7 +319,6 @@ function Hide({ m, actions }: { m: EventModel; actions: EventActions }) {
             <span className="ms">timer</span>
             <Countdown endsAt={m.panel.endsAt} />
             <small>{L`до конца раунда`}</small>
-            <Lead m={m} />
           </div>
         )}
         {m.hidden > 0 && <span className="ev-chip">{L`Найдено ${m.found} из ${m.hidden}`}</span>}
