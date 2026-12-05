@@ -10,7 +10,9 @@
  * `mm-look` in localStorage names a look outright, for trying one outside its dates.
  */
 
-export type Look = 'rainbow' | 'halloween';
+export type Look = 'rainbow' | 'halloween' | 'winter';
+// The site has no winter look: the event is in the table only so that the table stays equal to the
+// app's (renderer/ui/season.ts), and it is off, so no day ever wears it here.
 export const LOOKS: Look[] = ['rainbow', 'halloween'];
 
 /** Each event's look and the days it is worn, as [month, day], both ends included. `off` puts an
@@ -18,6 +20,7 @@ export const LOOKS: Look[] = ['rainbow', 'halloween'];
  *  and Halloween also keeps Axe in his cocoon, since the key he gives is for the pumpkin. */
 export const EVENTS: Array<{ look: Look; from: [number, number]; to: [number, number]; off?: boolean }> = [
   { look: 'halloween', from: [10, 15], to: [11, 10], off: true },
+  { look: 'winter', from: [12, 15], to: [1, 15], off: true },
 ];
 
 /** Whether an event is on this year at all, whatever the date. */

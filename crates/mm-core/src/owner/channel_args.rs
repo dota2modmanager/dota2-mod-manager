@@ -423,6 +423,8 @@ pub fn window_settings() -> &'static HashMap<&'static str, Check> {
             ("toolsPromptSeen", bool_()),
             ("downloadProxy", custom(download_proxy)),
             ("uiLang", custom(ui_lang)),
+            // the winter event: the snowfall and the best of each game (renderer/ui/winter.ts)
+            ("winter", either(vec![one_of(&[None]), json(1024)])),
         ])
     })
 }

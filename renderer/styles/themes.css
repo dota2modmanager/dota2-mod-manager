@@ -410,6 +410,27 @@
 }
 [data-theme='halloween'] .btn-primary { background-image: linear-gradient(180deg, #ffb35c, #ff7a1a); }
 
+/* Winter: the event's own theme (ui/season.ts, ui/winter.ts), a frosty night with ice blue for the
+   accent and a warm pink for the second colour. */
+[data-theme='winter'] {
+  --md-primary: #9fd4ff;
+  --md-accent: #5cb6ff;
+  --md-on-primary: #00263f;
+  --md-primary-container: #0f4468;
+  --md-on-primary-container: #d3ecff;
+  --md-secondary: #ff8f9c;
+  --md-surface: #0a1019;
+  --md-surface-low: #0f1722;
+  --md-surface-container: #14202d;
+  --md-surface-high: #1b2a3a;
+  --md-surface-highest: #233548;
+  --md-on-surface: #eaf3fb;
+  --md-on-surface-variant: #b6c8d8;
+  --md-outline: #7d92a6;
+  --md-error: #ffb4ab;
+}
+[data-theme='winter'] .btn-primary { background-image: linear-gradient(180deg, #c4e6ff, #6cbcff); }
+
 /* The bloody night: the tenth, opened by the pumpkin's key (ui/pumpkin.ts, ui/blood.ts). The floor
    is night with blood in it, the accent is fresh blood and the second colour is bone. */
 [data-theme='blood'] {

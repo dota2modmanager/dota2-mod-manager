@@ -63,6 +63,8 @@ export interface SlotPaneModel {
   replacement?: { sourceName: string; targetName: string; disabled: boolean };
   summary: { name: string; effects: string };
   action: BuilderAction;
+  /** the winter event's vote to hide the chosen item, for a prankster (event/hide.ts); absent for everyone else */
+  hide?: { label: string; icon: string; on: boolean; off: boolean };
 }
 
 export interface SlotPaneActions {
@@ -74,6 +76,7 @@ export interface SlotPaneActions {
   donor: (id: string) => void;
   replacement: (id: string) => void;
   apply: () => void;
+  hide?: () => void;
 }
 
 interface SetCard extends Rarity {

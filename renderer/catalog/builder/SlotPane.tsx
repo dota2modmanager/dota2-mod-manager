@@ -160,6 +160,11 @@ export function SlotPane({ m, actions, gems, gemCount }: { m: SlotPaneModel; act
       </div>
       <div className="item-picker-foot" id="itemPickFoot">
         <BuilderFoot action={m.action} onApply={actions.apply}
+          extra={m.hide && actions.hide && (
+            <button className={`btn event-hide ${m.hide.on ? 'on' : ''}`} id="itemHideBtn" disabled={m.hide.off} onClick={actions.hide}>
+              <span className="ms">{m.hide.icon}</span>{m.hide.label}
+            </button>
+          )}
           summary={<><b>{cosmeticName(m.summary.name)}</b>{m.summary.effects ? ` · ${m.summary.effects}` : ''}
             {noted && <span className="item-note" role="note"><span className="ms">warning</span>{noted.text}</span>}</>} />
       </div>

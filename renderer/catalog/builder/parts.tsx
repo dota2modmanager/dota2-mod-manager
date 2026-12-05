@@ -46,7 +46,7 @@ export function BuilderHead({ back, onBack, title, sub, onClose }: {
 export const WardrobeProgress = createContext<'pending' | 'failed' | null>(null);
 
 /** What goes along the window's bottom: what it will put on, and the one button that does it. */
-export function BuilderFoot({ summary, action, onApply }: { summary: ReactNode; action: BuilderAction; onApply: () => void }) {
+export function BuilderFoot({ summary, action, onApply, extra }: { summary: ReactNode; action: BuilderAction; onApply: () => void; extra?: ReactNode }) {
   const progress = useContext(WardrobeProgress);
   return (
     <>
@@ -54,6 +54,7 @@ export function BuilderFoot({ summary, action, onApply }: { summary: ReactNode; 
       <span className="ward-equip-progress" role="status">
         {progress === 'pending' ? <><span className="ms" aria-hidden="true">progress_activity</span>{L`Надеваю скин…`}</> : progress === 'failed' ? L`Не удалось обновить 3D` : ''}
       </span>
+      {extra}
       <button className="btn btn-primary" id="itemApplyBtn" disabled={action.off} onClick={onApply}>
         <span className="ms">{action.icon}</span>{action.label}
       </button>

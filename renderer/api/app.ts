@@ -124,6 +124,8 @@ export interface StoredSettings {
   pumpkinLit?: boolean;
   /** a key was spent: the bloody night is open (crates/mm-core/src/looks/pumpkin.rs) */
   blood?: boolean;
+  /** the winter event: how much snow falls (0-3) and the best score of each game (ui/winter.ts) */
+  winter?: { snow?: number; bests?: Record<string, number> } | null;
 }
 
 /** What main reports while it works, for the bar over the status bar (shell/progress.ts): bytes
