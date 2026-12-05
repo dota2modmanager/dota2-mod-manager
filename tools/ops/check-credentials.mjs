@@ -22,6 +22,7 @@
  *
  * Usage: node tools/ops/check-credentials.mjs   (with the secrets in the environment)
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -218,6 +219,45 @@ export const CHECKS = {
     return failed(`VirusTotal answers HTTP ${res.status}`);
   },
 
+  /* The macOS build's Developer ID (release.yml, docs/code-signing-policy.md). The certificate is
+     opened with its password, so one check covers both; it says when Apple's certificate runs out,
+     which is the date the .dmg stops being signable. */
+  async APPLE_CERTIFICATE(env, { p12 }) {
+    if (!env.APPLE_CERTIFICATE) return missing('APPLE_CERTIFICATE');
+    const cert = await p12(env.APPLE_CERTIFICATE, env.APPLE_CERTIFICATE_PASSWORD);
+    if (!cert) return failed('APPLE_CERTIFICATE does not open with APPLE_CERTIFICATE_PASSWORD as a .p12 with a certificate in it');
+    if (!/Developer ID Application/.test(cert.subject)) return failed(`APPLE_CERTIFICATE holds "${cert.subject}", not a Developer ID Application certificate`);
+    if (Date.parse(cert.notAfter) < Date.now()) return failed(`the Developer ID ran out on ${day(new Date(cert.notAfter).toISOString())}`);
+    return ok(cert.subject, new Date(cert.notAfter).toISOString());
+  },
+
+  async APPLE_CERTIFICATE_PASSWORD(env) {
+    if (!env.APPLE_CERTIFICATE_PASSWORD) return missing('APPLE_CERTIFICATE_PASSWORD');
+    return ok('checked together with APPLE_CERTIFICATE');
+  },
+
+  /* The notary key: the three secrets sign one App Store Connect request, the same key notarytool
+     uses, so one answer covers all three. */
+  async APPLE_API_KEY_P8(env, { http }) {
+    for (const name of ['APPLE_API_KEY_P8', 'APPLE_API_KEY', 'APPLE_API_ISSUER']) if (!env[name]) return missing(name);
+    let token;
+    try {
+      token = appStoreToken(env.APPLE_API_KEY_P8, env.APPLE_API_KEY, env.APPLE_API_ISSUER);
+    } catch {
+      return failed('APPLE_API_KEY_P8 is not the .p8 private key App Store Connect gave out');
+    }
+    const res = await http('https://api.appstoreconnect.apple.com/v1/certificates?limit=1', { headers: { authorization: `Bearer ${token}` } });
+    if (res.status === 200) return ok('App Store Connect accepts the notary key');
+    if (res.status === 401) return failed('App Store Connect rejects the notary key: it was revoked, or the key id or issuer do not match it');
+    return failed(`App Store Connect answers HTTP ${res.status}`);
+  },
+  async APPLE_API_KEY(env, io) {
+    return CHECKS.APPLE_API_KEY_P8(env, io);
+  },
+  async APPLE_API_ISSUER(env, io) {
+    return CHECKS.APPLE_API_KEY_P8(env, io);
+  },
+
   async FINGERPRINTS_DEPLOY_KEY(env, { ssh }) {
     if (!env.FINGERPRINTS_DEPLOY_KEY) return missing('FINGERPRINTS_DEPLOY_KEY');
     const said = await ssh(env.FINGERPRINTS_DEPLOY_KEY);
@@ -256,6 +296,39 @@ export async function checkAll(names, env, io) {
 }
 
 // ---------------------------------------------------------------------------------------------
+
+/** A 20-minute ES256 token for the App Store Connect API, as Apple describes it. */
+export function appStoreToken(p8, keyId, issuer, now = Math.floor(Date.now() / 1000)) {
+  const part = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const head = `${part({ alg: 'ES256', kid: keyId, typ: 'JWT' })}.${part({ iss: issuer, iat: now, exp: now + 1200, aud: 'appstoreconnect-v1' })}`;
+  const sig = crypto.sign('sha256', Buffer.from(head), { key: p8, dsaEncoding: 'ieee-p1363' });
+  return `${head}.${sig.toString('base64url')}`;
+}
+
+/** The certificate inside a base64 .p12: its subject and its end date, or null when it does not open. */
+async function realP12(base64, password) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'p12-'));
+  const file = path.join(dir, 'cert.p12');
+  try {
+    fs.writeFileSync(file, Buffer.from(base64.trim(), 'base64'), { mode: 0o600 });
+    const env = { ...process.env, P12_PASSWORD: password || '' };
+    // a .p12 exported by macOS Keychain uses the ciphers OpenSSL 3 calls legacy
+    for (const legacy of [[], ['-legacy']]) {
+      try {
+        const pem = execFileSync('openssl', ['pkcs12', ...legacy, '-in', file, '-passin', 'env:P12_PASSWORD', '-nokeys', '-clcerts'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+        const out = execFileSync('openssl', ['x509', '-noout', '-subject', '-enddate', '-nameopt', 'multiline'], { input: pem, encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] });
+        const subject = (/commonName\s*=\s*(.+)/.exec(out) || [])[1];
+        const notAfter = (/notAfter=(.+)/.exec(out) || [])[1];
+        if (subject && notAfter) return { subject: subject.trim(), notAfter: notAfter.trim() };
+      } catch {
+        // the next cipher set, or null below
+      }
+    }
+    return null;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 async function realHttp(url, { method = 'GET', headers = {}, body } = {}) {
   const res = await fetch(url, { method, headers, body });
@@ -313,6 +386,7 @@ if (invokedDirectly) {
     http: realHttp,
     google: (json) => googleAccessToken(json, 'https://www.googleapis.com/auth/webmasters.readonly'),
     ssh: realSsh,
+    p12: realP12,
     r2: () => {
       if (!r2Result) r2Result = checkR2(env);
       return r2Result;

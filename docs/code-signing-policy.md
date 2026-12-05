@@ -15,6 +15,33 @@ Only files this repository's release workflow builds from its own source are sen
 Nothing built on a developer's machine, and nothing written by somebody else, is signed under this
 project's name.
 
+## The macOS build
+
+The Apple Silicon `.dmg` is signed with an Apple Developer ID certificate and notarized by Apple,
+so macOS opens it without "Open Anyway" and names who published it:
+
+```
+Developer ID Application: Andrii Lynnyk (2ZPJ5UJULK)
+```
+
+Apple issues a Developer ID only to a person or a company, never to an open-source project, so the
+certificate is that of Andrii Lynnyk ([@andrey-tut](https://github.com/andrey-tut)), a contributor,
+who publishes the macOS build under his name. The certificate and its key are held as secrets of
+this repository and used only by the release workflow, from the same tagged commit as every other
+file; nothing built on his or anybody's machine is signed with it. Without those secrets the
+workflow builds the `.dmg` ad-hoc signed, as it did before, so a fork builds the same way.
+
+Anyone can check a downloaded copy:
+
+```
+codesign -dv --verbose=2 "/Applications/Dota 2 Mod Manager.app"
+spctl -a -vv -t exec "/Applications/Dota 2 Mod Manager.app"
+xcrun stapler validate Dota-2-Mod-Manager-macOS-arm64.dmg
+```
+
+The first names the authority above, the second answers `accepted` with `source=Notarized
+Developer ID`, and the third finds Apple's notarization ticket stapled to the disk image.
+
 ## Team roles
 
 | Role | Who | What they do |

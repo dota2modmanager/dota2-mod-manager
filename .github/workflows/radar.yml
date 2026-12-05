@@ -67,6 +67,11 @@ jobs:
           STATS_APP_TOKEN: ${{ secrets.STATS_APP_TOKEN }}
           UPLOADER_APP_TOKEN: ${{ secrets.UPLOADER_APP_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
         run: node tools/ops/check-credentials.mjs
 
       # The webhook address is a credential. The script never prints it, including in an error.
