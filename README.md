@@ -150,6 +150,12 @@ assistant you ran it with.
 
 ## Install
 
+> [!CAUTION]
+> Download the app only from the [releases page](https://github.com/dota2modmanager/dota2-mod-manager/releases)
+> or [dota2modmanager.com](https://dota2modmanager.com). A "Dota 2 Mod Manager" on Google Drive,
+> Mega or Telegram, or linked under a video, is a repack and has carried malware before.
+> [Unofficial copies](docs/UNOFFICIAL-COPIES.md) says how to check a file and report one.
+
 1. Download **[Dota 2 Mod Manager Setup](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-Setup.exe)** — direct link, always the latest version
 2. Run it. The app installs, creates a shortcut and starts
 3. It finds Dota on its own. No launch options, no Steam properties to edit
@@ -261,7 +267,7 @@ installed here survives its uninstall.
 | [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) · [SECURITY.md](SECURITY.md) | How to work on it, with or without an assistant, and how to report a hole |
 | [docs/assurance-case.md](docs/assurance-case.md) | What could go wrong, what stops it, and the test that proves each answer |
 | [docs/evidence.md](docs/evidence.md) | Every claim above with the CI job that runs it and the command that runs it on your machine |
-| [TRADEMARK.md](docs/TRADEMARK.md) · [Code signing policy](docs/code-signing-policy.md) | What the licence gives you and what it does not, and what is signed today |
+| [TRADEMARK.md](docs/TRADEMARK.md) · [Unofficial copies](docs/UNOFFICIAL-COPIES.md) · [Code signing policy](docs/code-signing-policy.md) | What the licence gives you and what it does not, how to spot a repack, and what is signed today |
 | [Status](https://dota2modmanager.betteruptime.com) | Whether the update feed, the mirror, the catalog and the site are answering right now |
 | [PRIVACY.md](docs/PRIVACY.md) | What is sent and kept, how to switch each part off, and every address the app can contact |
 | [DECISIONS.md](docs/DECISIONS.md) | What was decided on purpose, what is genuinely missing, and the command that checks each one |
@@ -366,7 +372,7 @@ what the project asks for in return.
 
 Everything third-party the app ships or fetches, and the one outside source this repository's
 checks read, with the licence each comes under. The [NOTICE](NOTICE) file has the full text and
-the two additional terms this project adds under section 7 of the GPL.
+the additional terms this project adds under section 7 of the GPL.
 
 | | What for | Licence |
 |---|---|---|
@@ -430,9 +436,12 @@ list of their own.
 [GPL-3.0](LICENSE). Copyright (C) 2026 TheFleece.
 
 Fork it, change it, ship your own. GPL-3.0 asks you to keep the copyright line, to say that you
-changed the code and when, and to open your version under the same license. Section 7 lets an
-author add two more, and this repository does: keep the credit the app shows, and pick your own
-name for your version. [NOTICE](NOTICE) puts all of it in plain words.
+changed the code and when, and to open your version under the same license, with its source.
+Section 7 lets an author add terms from a short list, and this repository adds them: keep the
+credit the app shows, give your build its own name and icon, say next to every download link that
+it is not an official build, and never present a repack as this app. Breaking them ends the
+licence under section 8, and the project reports such copies to the sites that host them.
+[NOTICE](NOTICE) has the binding text, [TRADEMARK.md](docs/TRADEMARK.md) explains it.
 
 Catalog content belongs to [h6rd](https://github.com/h6rd/Dota2PornFxWeb) and the mod authors,
 under the license in their repository.
