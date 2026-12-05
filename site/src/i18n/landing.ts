@@ -4,8 +4,8 @@
  * Most of this is carried over from the site the project already had rather than written
  * fresh: that copy has been in front of users for months, and rewriting working text to make
  * it new is how a page loses the phrasing that earned its trust. What changed is what became
- * untrue - the old footer promised a code-signing certificate from an application that has
- * since been turned down.
+ * untrue - the old footer promised a code-signing certificate from an application that was
+ * turned down, and the line that replaced it went stale when SignPath accepted a later one.
  *
  * No numbers live here any more. They were typed in on 2026-08-07 and had all drifted three
  * days later, so the build counts them instead: see src/lib/stats.ts. What stays here is the
@@ -274,7 +274,7 @@ export const landing: Record<'en' | 'ru', Landing> = {
       ['No account, nothing that names you', 'Signing in is optional and only puts your name on a setup you share. Anonymous statistics and crash reports carry no name or paths and switch off in Settings → Privacy; catalog installs are counted by mod, and that switches off too.'],
     ],
     smartscreenTitle: 'Windows will warn you, and here is why',
-    smartscreen: 'The installer is not signed with a paid certificate, so SmartScreen says "unknown publisher". Click <b>More info</b>, then <b>Run anyway</b>. A certificate costs a few hundred dollars a year, and this is free software; the free programme for open-source projects turned the application down for not being famous enough yet.',
+    smartscreen: 'The installer is not signed with a paid certificate, so SmartScreen says "unknown publisher". Click <b>More info</b>, then <b>Run anyway</b>. A certificate costs a few hundred dollars a year, and this is free software, so signing goes through SignPath\'s free programme for open-source projects, which accepted it in November 2026. Releases are signed once the certificate is issued.',
 
     copiesTitle: 'Copies of this app are going around',
     copies: 'Renamed, closed, sometimes for money: launchers built on this app\'s code that hide where they came from. The real one is free, has no paid version and never asks for your Steam login. Do not trust a launcher that shows no source code, names nobody it is built on, wants a subscription or a payment, or makes you sign in.',
@@ -433,7 +433,7 @@ export const landing: Record<'en' | 'ru', Landing> = {
       ['Без аккаунта и слежки', 'Вход нужен только чтобы подписать своим ником сборку, которой делишься. Анонимная статистика и отчёты о падениях без имени и путей, выключаются в Настройки → Приватность; установки из каталога считаются по названию мода, и это тоже выключается.'],
     ],
     smartscreenTitle: 'Windows будет ругаться, и вот почему',
-    smartscreen: 'Установщик не подписан платным сертификатом, поэтому SmartScreen пишет «неизвестный издатель». Нажми <b>Подробнее</b>, затем <b>Выполнить в любом случае</b>. Сертификат стоит несколько сотен долларов в год, а программа бесплатная; бесплатная программа подписи для открытых проектов заявку отклонила - проект пока недостаточно известен.',
+    smartscreen: 'Установщик не подписан платным сертификатом, поэтому SmartScreen пишет «неизвестный издатель». Нажми <b>Подробнее</b>, затем <b>Выполнить в любом случае</b>. Сертификат стоит несколько сотен долларов в год, а программа бесплатная, поэтому подпись идёт через бесплатную программу SignPath для открытых проектов, которая приняла проект в ноябре 2026. Релизы начнут подписываться, как только выпустят сертификат.',
 
     copiesTitle: 'По сети ходят копии этого приложения',
     copies: 'Переименованные, с закрытым кодом, иногда платные: лаунчеры на коде этого приложения, которые прячут, откуда взялись. Настоящий бесплатный, платной версии у него нет, и логин Steam он никогда не просит. Не доверяй лаунчеру, который не показывает исходный код, молчит, на чём сделан, просит подписку или деньги или требует войти.',

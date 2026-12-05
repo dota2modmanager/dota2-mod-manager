@@ -405,7 +405,7 @@ const en: Record<CoreSlug, Doc> = {
       { k: 'h2', t: 'Why Windows warns you about the installer', id: 'smartscreen' },
       {
         k: 'p',
-        t: 'SmartScreen shows "Windows protected your PC" and calls the publisher unknown when an installer carries no paid code-signing certificate. It is a statement about paperwork, not about the file. A certificate runs a few hundred dollars a year, this program is free, and the free certificate programme for open-source projects turned the application down for not being well known enough yet.',
+        t: 'SmartScreen shows "Windows protected your PC" and calls the publisher unknown when an installer carries no paid code-signing certificate. It is a statement about paperwork, not about the file. A certificate runs a few hundred dollars a year and this program is free, so it goes through SignPath\'s free programme for open-source projects, which accepted it in November 2026. Releases are signed once the certificate is issued, and the warning goes away as signed installers build up a reputation with Windows.',
       },
       {
         k: 'p',
@@ -940,7 +940,7 @@ const ru: Record<CoreSlug, Doc> = {
       { k: 'h2', t: 'Почему Windows ругается на установщик', id: 'smartscreen' },
       {
         k: 'p',
-        t: 'SmartScreen пишет «Система Windows защитила ваш компьютер» и называет издателя неизвестным, когда у установщика нет платного сертификата подписи кода. Это утверждение про бумаги, а не про файл. Сертификат стоит несколько сотен долларов в год, программа бесплатная, а бесплатная программа подписи для открытых проектов заявку отклонила: проект пока недостаточно известен.',
+        t: 'SmartScreen пишет «Система Windows защитила ваш компьютер» и называет издателя неизвестным, когда у установщика нет платного сертификата подписи кода. Это утверждение про бумаги, а не про файл. Сертификат стоит несколько сотен долларов в год, а программа бесплатная, поэтому подпись идёт через бесплатную программу SignPath для открытых проектов, которая приняла проект в ноябре 2026. Релизы начнут подписываться, как только выпустят сертификат, а предупреждение уйдёт, когда подписанные установщики наберут репутацию у Windows.',
       },
       {
         k: 'p',
