@@ -503,7 +503,7 @@ fn nothing_is_installed_or_started_while_a_restart_runs() {
     let o = &f.o;
     assert!(o.blocked("install").is_none(), "closed Dota, no restart: nothing in the way");
     assert!(restarting(o).is_none());
-    for step in ["closing", "force", "building", "starting"] {
+    for step in ["closing", "force", "building", "starting", "planning"] {
         o.core().match_watch.step = Some(step);
         let stop = o.blocked("install").unwrap_or_else(|| panic!("an install is refused while {step}"));
         assert!(stop["error"].as_str().is_some_and(|e| !e.is_empty()));

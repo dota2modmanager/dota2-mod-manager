@@ -563,6 +563,8 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ("mods:setMaster", vec![bool_()]),
             ("match:setEnabled", vec![bool_()]),
             ("match:restart", vec![optional(bool_())]),
+            // a hero's id, or nothing to clear the plan (owner_match_plan.rs)
+            ("match:plan", vec![optional(str_(64, 1))]),
             ("match:state", vec![optional(bool_())]),
             ("mods:setEnabled", vec![ID(), bool_()]),
             ("mods:setEnabledMany", vec![IDS(), bool_()]),

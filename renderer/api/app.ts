@@ -320,12 +320,17 @@ export interface MatchState {
   /** the hero whose looks the game is built with (settings matchHero); null: no hero's */
   applied: string | null;
   appliedName: string | null;
+  /** luna: the hero whose looks came off when Dota closed, until the player chooses again or presses
+   * Play (settings matchPlanEnded); null: nothing ended */
+  planEnded: string | null;
+  planEndedName: string | null;
   /** the reported hero's Hero builder picks that are on */
   looks: number;
   /** the picks of every other hero that are on: what a restart for the reported hero would pause */
   others: number;
-  /** where Restart & play is; force: Dota did not close when asked */
-  step: 'closing' | 'force' | 'building' | 'starting' | null;
+  /** where Restart & play is; force: Dota did not close when asked; planning: a chosen hero is being
+   * built, with Dota closed */
+  step: 'closing' | 'force' | 'building' | 'starting' | 'planning' | null;
   /** Dota is running */
   dotaRunning: boolean;
   /** Dota has run three minutes without a report: the launch option is missing, or Dota was started
@@ -351,6 +356,8 @@ export interface MatchApi {
   setEnabled: (on: boolean) => Promise<Reply<Partial<MatchState>>>;
   /** close Dota (end it with force), build the reported hero's looks, start Dota again */
   restart: (force?: boolean) => Promise<Reply<Partial<MatchState>>>;
+  /** with Dota closed, build only this hero's looks (luna); with none, every hero's again */
+  plan: (hero?: string | null) => Promise<Reply<Partial<MatchState>>>;
   onChanged: (cb: (s: MatchState) => void) => void;
   onBuilt: (cb: (b: MatchBuilt) => void) => void;
 }
