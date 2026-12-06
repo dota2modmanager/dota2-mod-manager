@@ -89,7 +89,7 @@ pub fn reconcile_cursors(inst: &Installer, lib: &mut Library, game_set: bool) {
         return;
     }
     let installed = |r: &Value| r.get("installedAt").and_then(Value::as_f64).unwrap_or(0.0);
-    cursors.sort_by(|a, b| installed(b).partial_cmp(&installed(a)).unwrap_or(std::cmp::Ordering::Equal));
+    cursors.sort_by(|a, b| installed(b).total_cmp(&installed(a)));
     let master_off = inst.master_is_off().unwrap_or(false);
     let mut live_claimed = false;
     for rec in cursors {

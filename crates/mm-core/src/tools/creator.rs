@@ -393,7 +393,7 @@ impl Creator {
         ids.sort();
         let mut drafts: Vec<Value> = ids.iter().filter_map(|id| self.read(id).ok()).collect();
         let at = |d: &Value| crate::js::to_number(field(d, "updatedAt"));
-        drafts.sort_by(|a, b| (at(b) - at(a)).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
+        drafts.sort_by(|a, b| at(b).total_cmp(&at(a)));
         drafts
     }
 

@@ -177,7 +177,7 @@ pub fn offered_unusual(text: &[u8], named: impl Fn(f64) -> bool) -> Result<Vec<O
                 && !own.contains(&e.system.to_lowercase())
         })
         .collect();
-    list.sort_by(|a, b| a.id.partial_cmp(&b.id).unwrap_or(std::cmp::Ordering::Equal));
+    list.sort_by(|a, b| a.id.total_cmp(&b.id));
     Ok(list
         .iter()
         .map(|e| OfferedEffect {

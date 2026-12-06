@@ -92,7 +92,7 @@ fn layout(bands: Vec<(String, Vec<Value>)>) -> Vec<Value> {
 }
 
 fn by_win_rate(a: &Value, b: &Value) -> Ordering {
-    (win_rate(b) - win_rate(a)).partial_cmp(&0.0).unwrap_or(Ordering::Equal)
+    win_rate(b).total_cmp(&win_rate(a))
 }
 
 /// The name a grid of this kind carries in the pick screen, in the app's language.
@@ -162,7 +162,7 @@ pub fn build_grid(stats: &[Value], kind: &str) -> Value {
         }
         _ => {
             let mut popular = heroes.clone();
-            popular.sort_by(|a, b| (totals(b).0 - totals(a).0).partial_cmp(&0.0).unwrap_or(Ordering::Equal));
+            popular.sort_by(|a, b| totals(b).0.total_cmp(&totals(a).0));
             let cut = |from: usize, to: usize| ids(&popular[from.min(popular.len())..to.min(popular.len())]);
             layout(vec![
                 (t("Топ {0}", &[json!(20)]), cut(0, 20)),

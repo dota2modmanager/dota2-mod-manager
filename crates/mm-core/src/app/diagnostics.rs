@@ -322,7 +322,7 @@ pub fn render_summary(r: &Value) -> String {
     l.push(format!("  Overruled        {}", if overlaps.is_null() { "?".into() } else { string(overlaps) }));
     if let Some(Value::Object(cats)) = lib.get("byCategory") {
         let mut cats: Vec<(&String, &Value)> = crate::js::keys(cats).into_iter().map(|k| (k, &cats[k])).collect();
-        cats.sort_by(|a, b| (to_number(b.1) - to_number(a.1)).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
+        cats.sort_by(|a, b| to_number(b.1).total_cmp(&to_number(a.1)));
         if !cats.is_empty() {
             let shown: Vec<String> = cats.iter().take(8).map(|(c, n)| format!("{c} {}", string(n))).collect();
             l.push(format!("  By category      {}", shown.join(", ")));
@@ -546,7 +546,7 @@ pub fn build_report(i: ReportInputs) -> (Value, IndexMap<String, String>) {
         })
         .collect();
     let slot_of = |m: &Value| m["slot"].as_f64().unwrap_or(1e9);
-    mods.sort_by(|a, b| (slot_of(a) - slot_of(b)).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
+    mods.sort_by(|a, b| slot_of(a).total_cmp(&slot_of(b)));
     for (k, m) in mods.iter_mut().enumerate() {
         m["i"] = json!(k + 1);
     }
