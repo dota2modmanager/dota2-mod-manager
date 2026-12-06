@@ -10,11 +10,15 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { MatchState } from '../api/app.ts';
+import { state as app } from '../core/store.ts';
+import { render as redraw, switchView } from '../core/router.ts';
+import { ITEMS_HOME } from '../views/catalog/sections.ts';
+import { closeOverlay } from '../views/catalog/overlay.ts';
 import { confirmDialog } from '../ui/dialog.ts';
 import { toast } from '../ui/toast.ts';
 import { LAUNCH_FLAG, MatchDialog } from './MatchDialog.tsx';
 import { builtWords, pillModel, switchClick } from './match-pill.ts';
-import { matchNow, onMatch, refreshMatch, watchMatch } from './match-state.ts';
+import { matchNow, onMatch, refreshMatch, setChoosing, watchMatch } from './match-state.ts';
 
 /** How often Steam's launch options are read again while the dialog is open with match mode on. */
 const FLAG_EVERY_MS = 3000;
@@ -88,6 +92,20 @@ function MatchPill() {
     }
   };
 
+  // "Plan to play as": the Hero builder's grid opens for the player to pick the hero in, and the
+  // dialog gets out of its way
+  const choose = () => {
+    setOpen(false);
+    // a hero's window left open would stay over the grid the player has to click in
+    closeOverlay();
+    const wasOnItems = app.view === 'items';
+    setChoosing(true);
+    app.activeCategory = ITEMS_HOME;
+    // a tab already on show is not drawn again by switching to it, so another category of Items (the
+    // weather, say) would stay as it is: it is drawn again, as the hub, once the switch is done
+    void switchView('items').then(() => { if (wasOnItems) redraw(); });
+  };
+
   // the launch option goes on the clipboard and Steam's page for it opens: pasted, not typed
   const toSteam = () => {
     navigator.clipboard.writeText(LAUNCH_FLAG)
@@ -138,7 +156,7 @@ function MatchPill() {
           <span className="mods-switch-track"><span className="mods-switch-thumb" /></span>
         </button>
       </div>
-      {open && <MatchDialog state={state} onSteam={toSteam} />}
+      {open && <MatchDialog state={state} busy={busy} onSteam={toSteam} onChoose={choose} onClear={() => { void run(() => window.api.match.plan(null)); }} />}
     </>
   );
 }

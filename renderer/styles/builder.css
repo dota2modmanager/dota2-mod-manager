@@ -17,6 +17,38 @@
 .hub-group[data-attr="all"], .wardrobe[data-attr="all"] { --attr: var(--attr-all); }
 /* a hero the game did not say the attribute of comes after the four, across the whole width */
 .hub-group[data-attr="other"] { grid-column: 1 / -1; }
+/* picking the hero to play (match mode's "Plan to play as"): the whole grid sits in one lit frame, so
+   it cannot be missed wherever the page is scrolled to, and the bar that says what to do is its top,
+   kept in view as the grid scrolls under it */
+.hub-choose-frame {
+  border: 2px solid var(--primary); border-radius: var(--radius-lg);
+  padding: 0 var(--space-4) var(--space-4);
+  background: color-mix(in srgb, var(--primary) 7%, transparent);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 14%, transparent), 0 0 36px color-mix(in srgb, var(--primary) 22%, transparent);
+}
+.hub-choosing {
+  position: sticky; top: 0; z-index: 3;
+  display: flex; align-items: center; gap: var(--space-3);
+  margin: 0 calc(var(--space-4) * -1) var(--space-4); padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid color-mix(in srgb, var(--primary) 45%, transparent);
+  border-radius: calc(var(--radius-lg) - 2px) calc(var(--radius-lg) - 2px) 0 0;
+  background: color-mix(in srgb, var(--primary) 20%, var(--surface-solid));
+}
+.hub-choosing .ms { font-size: 20px; color: var(--primary); }
+.hub-choosing-text { flex: 1; font-weight: 700; }
+/* and every portrait in it is a button now: a ring and a livelier picture at rest, a bright ring, a lift
+   and a glow under the pointer. An outline, so the green ring of a worn hero is kept */
+.hub-columns.choosing .hub-tile {
+  cursor: pointer;
+  outline: 1px solid color-mix(in srgb, var(--primary) 55%, transparent); outline-offset: -1px;
+}
+.hub-columns.choosing .hub-tile .hero-art img { filter: saturate(1.05) brightness(1.05); }
+.hub-columns.choosing .hub-tile:hover, .hub-columns.choosing .hub-tile:focus-visible {
+  outline: 2px solid var(--primary); outline-offset: 1px;
+  transform: translateY(-3px) scale(1.08);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--primary) 55%, transparent);
+}
+.hub-columns.choosing .hub-tile:hover .hero-art img { filter: saturate(1.15) brightness(1.12); }
 .hub-group-title {
   display: flex;
   align-items: center;

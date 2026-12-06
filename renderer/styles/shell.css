@@ -584,6 +584,19 @@ html[data-platform="macos"] .tb-controls { display: none; }
 .md-state { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
 .md-timer { margin: 0; display: flex; gap: var(--space-2); align-items: flex-start; color: var(--text-muted); line-height: 1.45; font-variant-numeric: tabular-nums; }
 .md-timer .ms { font-size: 18px; flex-shrink: 0; margin-top: 1px; }
+/* "Plan to play as": the hero named before Dota starts, and the buttons that choose or give it up */
+.md-plan { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.md-plan-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.md-plan-hero { font-weight: 700; }
+.md-plan-btn {
+  display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-full); background: var(--surface-hover);
+  color: var(--text); font: inherit; font-size: var(--text-sm); cursor: pointer;
+}
+.md-plan-btn .ms { font-size: 16px; color: var(--text-muted); }
+.md-plan-btn:hover:not([disabled]) { border-color: var(--primary); }
+.md-plan-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.md-plan-btn[disabled] { opacity: 0.5; cursor: default; }
 /* the launch option Dota needs to report the match, when Steam's list lacks it */
 .md-flag { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
 /* the flag itself, with a copy icon and a link out: one click does both */

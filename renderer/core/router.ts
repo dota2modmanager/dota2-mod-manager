@@ -134,6 +134,8 @@ export function switchView(view: string, { fromHistory = false }: { fromHistory?
   const home = document.getElementById('tbHome');
   if (view === 'home') home?.setAttribute('aria-current', 'page'); else home?.removeAttribute('aria-current');
   state.view = view;
+  // told to whatever waits on which tab is shown (shell/match-state.ts: choosing a hero ends on leaving)
+  document.dispatchEvent(new CustomEvent('mm:view', { detail: view }));
   const railOff = paneOf(view) !== 'catalog';
   $('#catRail').classList.toggle('hidden', railOff);
   $('#gripRail').classList.toggle('hidden', railOff); // nothing to resize without the rail

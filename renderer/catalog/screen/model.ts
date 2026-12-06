@@ -117,9 +117,14 @@ export type ScreenModel =
     dressing?: boolean;
     /** something "dress all" put on is still worn as it left it */
     dressed?: boolean;
+    /** the player is picking the hero they will play (match mode's "Plan to play as"): a click on a hero
+     * chooses it, and the search and the "worn" chip show what the choosing makes of them, not the
+     * player's own, which come back when it is over */
+    choosing?: boolean;
     /** the heroes in the four groups of the game's hero grid, then any the game did not say */
     /** held: wearing something match mode keeps out of the game (shell/match-state.ts), shown with a pause where the tick is */
-    groups: { attr: string; name: string; heroes: { hero: string; icon: string | null; installed: boolean; held: boolean; meta: string }[] }[];
+    /** id: luna, what match mode names a hero by; null when the game's table does not say */
+    groups: { attr: string; name: string; heroes: { hero: string; id: string | null; icon: string | null; installed: boolean; held: boolean; meta: string }[] }[];
   };
 
 /** What the screen can ask the catalog to do. */
@@ -142,6 +147,9 @@ export interface ScreenActions {
   /** the builder hub: a random whole set on every hero not wearing anything yet */
   dressAll?: () => void;
   undressAll?: () => void;
+  /** the builder hub while the player picks the hero they will play: this hero (luna), or no pick */
+  chooseHero?: (id: string) => void;
+  cancelChoosing?: () => void;
   openArcana: (set: string, card: HTMLElement) => void;
   openMapLooks: (kind: MapKind, card: HTMLElement) => void;
   openSounds: (card: HTMLElement) => void;

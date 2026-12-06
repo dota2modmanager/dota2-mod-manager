@@ -10,7 +10,26 @@ let watching = false;
 
 function set(s: MatchState): void {
   current = s;
+  // the hero is chosen with Dota closed and match mode on; a state that says otherwise ends the choosing
+  if (choosing && (!s.on || s.dotaRunning || s.step)) setChoosing(false);
   for (const cb of listeners) cb(s);
+}
+
+/** The player is picking the hero they will play, in the Hero builder's grid (dialog: "Plan to play
+ * as"). The grid asks; their own filters on it are not touched (screen/choose.ts). */
+let choosing = false;
+const choosers = new Set<(on: boolean) => void>();
+
+export const choosingNow = (): boolean => choosing;
+
+export function onChoosing(cb: (on: boolean) => void): void {
+  choosers.add(cb);
+}
+
+export function setChoosing(on: boolean): void {
+  if (choosing === on) return;
+  choosing = on;
+  for (const cb of choosers) cb(on);
 }
 
 /** The state asked for again, with Steam's launch options read anew: when the window comes back in
@@ -35,9 +54,15 @@ export function watchMatch(): void {
   const back = () => { if (current?.on) refreshMatch(true); };
   window.addEventListener('focus', back);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) back(); });
+  // leaving the Hero builder's tab ends the choosing (core/router.ts says which tab is shown; a
+  // category picked from the rail ends it in views/catalog.ts)
+  document.addEventListener('mm:view', (e) => { if ((e as CustomEvent<string>).detail !== 'items') setChoosing(false); });
 }
 
 const short = (hero: string): string => hero.replace(/^npc_dota_hero_/, '');
+
+/** A hero's id as a builder slot names it: npc_dota_hero_luna and luna are the same hero. */
+export const heroKey = short;
 
 /** What the pause marks of the Hero builder and of a hero's window depend on: whether match mode is
  * on, and for which hero the game is built. A screen draws again when this changes, and not for the

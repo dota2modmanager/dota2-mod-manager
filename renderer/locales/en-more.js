@@ -790,5 +790,13 @@ const EN = {
   "Мод из каталога": "Catalog mod",
   "Выключить мод": "Switch the mod off",
   "Поверх стоит мод из каталога": "A catalog mod is on top",
+  // match mode: "Plan to play as", the hero named before Dota starts (shell/MatchDialog.tsx, catalog/screen/BuilderHub.tsx)
+  "Планирую играть за": "Plan to play as",
+  "Ставит на паузу надетые предметы всех остальных героев, пока Dota не закроется или ты не сбросишь выбор.": "Pauses the equipped items of every other hero until Dota closes or you clear the choice.",
+  "Выбрать героя": "Choose a hero",
+  "Выбрать другого героя": "Choose another hero",
+  "Убрать выбор": "Clear the choice",
+  "Закрой Dota, чтобы выбрать героя.": "Close Dota to choose a hero.",
+  "Выбери героя, за которого будешь играть": "Pick the hero you will play",
 };
 window.EN_MORE = EN;
