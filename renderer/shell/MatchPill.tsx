@@ -36,6 +36,19 @@ function MatchPill() {
   // the words are drawn in the window's language, and a switch in Settings draws them again
   const [, setLang] = useState<string>(window.I18N_LANG);
   const m = pillModel(state);
+  // With Mods switched off in the status bar every mod pak in the game folder is renamed away, the Hero
+  // builder's with them, so match mode has nothing to narrow: the pill is drawn idle and out of reach.
+  // Only how it looks and answers changes; what match mode does underneath is left as it is.
+  const [modsOff, setModsOff] = useState(app.masterOff);
+  useEffect(() => {
+    const follow = (e: Event) => setModsOff(!!(e as CustomEvent<boolean>).detail);
+    document.addEventListener('mm:master', follow);
+    return () => document.removeEventListener('mm:master', follow);
+  }, []);
+  // a dialog or a choosing under way when the mods go off is put away
+  useEffect(() => {
+    if (modsOff) { setOpen(false); setChoosing(false); }
+  }, [modsOff]);
 
   useEffect(() => {
     onMatch(setState);
@@ -126,9 +139,9 @@ function MatchPill() {
   const action = m.action;
   return (
     <>
-      <div className="sb-group">
+      <div className={`sb-group${modsOff ? ' idle' : ''}`} title={modsOff ? L`Моды выключены, поэтому матч-режим ничего не меняет. Включи моды, чтобы им пользоваться.` : undefined}>
         {(m.on || m.text) && (
-          <button type="button" className={`match-status${m.pending || m.busy ? ' wait' : ''}`} title={m.warn ?? m.title}
+          <button type="button" className={`match-status${m.pending || m.busy ? ' wait' : ''}`} title={m.warn ?? m.title} disabled={modsOff}
             aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
             {picture && <img className={`match-hero${m.ended ? ' ended' : ''}`} src={picture} alt="" />}
             {m.done && <span className="ms match-done" aria-hidden="true">check_circle</span>}
@@ -139,13 +152,13 @@ function MatchPill() {
           </button>
         )}
         {m.on && action && (
-          <button type="button" className={`match-action ${action.kind}`} title={action.title} disabled={busy}
+          <button type="button" className={`match-action ${action.kind}`} title={action.title} disabled={busy || modsOff}
             onClick={() => { void act(action.kind, action.title, action.label); }}>
             <span className="ms" aria-hidden="true">{ICONS[action.kind]}</span>{action.label}
           </button>
         )}
         <button type="button" className={`mods-switch match-switch${m.on ? ' on' : ''}`} role="switch"
-          aria-checked={m.on} aria-haspopup={m.on || !m.explain ? undefined : 'dialog'} disabled={busy || m.busy} title={m.switchTitle ?? m.title}
+          aria-checked={m.on} aria-haspopup={m.on || !m.explain ? undefined : 'dialog'} disabled={busy || m.busy || modsOff} title={m.switchTitle ?? m.title}
           onClick={() => {
             // the first time: one click explains, the next turns it on and leaves the dialog open
             const { turn, open: show } = switchClick(m, open);
