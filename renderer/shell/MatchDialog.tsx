@@ -76,7 +76,12 @@ export function MatchDialog({ state, busy, onSteam, onChoose, onClear }: {
   return (
     <div className="match-dialog" role="dialog" aria-label={L`Матч-режим`}>
       <span className="md-title">{L`Матч-режим`}</span>
-      <p className="md-note">{L`Образы остаются включёнными, пока ты не перезапустишь игру для своего героя. Тогда образы остаются только у твоего героя. Остальные на паузе, поэтому все видят те предметы, которые надели сами.`}</p>
+      {/* what it does, what is true until the hero is chosen (in bold, so it is not read as a caveat), what everyone else sees */}
+      <p className="md-note">
+        {L`Образы остаются только у твоего героя.`}{' '}
+        <strong className="md-lead">{L`Ничего не приостановлено, пока ты не выберешь героя: сейчас или во время драфта.`}</strong>{' '}
+        {L`Тогда все остальные герои в матче показывают свои внутриигровые предметы, то есть без модов.`}
+      </p>
       {lines.length > 0 && (
         <div className="md-state">
           {lines.map(([key, words]) => (
@@ -89,7 +94,9 @@ export function MatchDialog({ state, busy, onSteam, onChoose, onClear }: {
       )}
       <div className="md-how">
         <span className="md-label">{L`Как это работает:`}</span>
-        <p className="md-steps">{L`Включи матч-режим → выбери героя → перезапусти из приложения → переподключись`}</p>
+        {/* two ways in: the hero named before Dota starts (no restart), or picked in the draft and restarted for */}
+        <p className="md-steps"><span className="md-path-label">{L`Заранее:`}</span> {L`Включи матч-режим → Выбери героя → Запусти Dota`}</p>
+        <p className="md-steps"><span className="md-path-label">{L`В драфте:`}</span> {L`Включи матч-режим → Выбери героя → Перезапусти из приложения → Переподключись`}</p>
         <p className="md-warn">
           <span className="ms" role="img" aria-label={L`Предупреждение`} title={L`Предупреждение`}>warning</span>
           <span>{L`Перезапуск занимает время, можно потерять игровое время.`}</span>
