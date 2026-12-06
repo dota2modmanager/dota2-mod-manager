@@ -533,6 +533,10 @@ html[data-platform="macos"] .tb-controls { display: none; }
 .match-status .match-text { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .match-status:hover { background: var(--surface-hover); }
 .match-status:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+/* Mods are switched off, so no mod pak is in the game, the Hero builder's included, and match mode has nothing to narrow:
+   the pill stays as it was, dimmed and out of reach, and the pill itself says why on hover (its parts let the pointer through) */
+.sb-group.idle { opacity: 0.5; }
+.sb-group.idle > button { pointer-events: none; opacity: 1; }
 /* an arrow beside the words says they open something, and turns over once they have */
 .match-chev { font-size: 17px; flex-shrink: 0; color: var(--text-faint); transition: transform var(--dur-fast) var(--ease-standard); }
 .match-chev.open { transform: rotate(180deg); }

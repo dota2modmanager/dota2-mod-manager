@@ -19,6 +19,8 @@ export function paintMasterSwitch(): void {
   btn.classList.toggle('on', on);
   btn.setAttribute('aria-checked', String(on));
   $('#modsMasterState').textContent = on ? L`вкл` : L`выкл`;
+  // told to whatever follows the switch: match mode's pill is idle while the mods are off (shell/MatchPill.tsx)
+  document.dispatchEvent(new CustomEvent('mm:master', { detail: !on }));
 }
 
 export async function refreshMasterSwitch(): Promise<void> {
