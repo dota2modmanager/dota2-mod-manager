@@ -130,7 +130,7 @@ function MatchPill() {
         {(m.on || m.text) && (
           <button type="button" className={`match-status${m.pending || m.busy ? ' wait' : ''}`} title={m.warn ?? m.title}
             aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {picture && <img className="match-hero" src={picture} alt="" />}
+            {picture && <img className={`match-hero${m.ended ? ' ended' : ''}`} src={picture} alt="" />}
             {m.done && <span className="ms match-done" aria-hidden="true">check_circle</span>}
             {m.paused && <span className="ms match-pause" aria-hidden="true">pause_circle</span>}
             <span className="match-text">{m.text}</span>

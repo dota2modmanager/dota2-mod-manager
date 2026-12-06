@@ -31,6 +31,8 @@ export interface PillModel {
   heroId: string | null;
   /** the game has this hero's looks and no other's: a tick beside the words */
   done: boolean;
+  /** the plan for `heroId` ended with Dota's close: the portrait is drawn greyed, and fades to it */
+  ended: boolean;
   /** Restart & play is under way: the switch waits */
   busy: boolean;
   /** something the player has to look at: a warning icon beside the words, and this as its tooltip */
@@ -63,7 +65,7 @@ export function phaseWords(phase: string | null): string {
 const restart = (title: string): PillAction => ({ kind: 'restart', label: L`Перезапустить и играть`, title });
 
 export function pillModel(s: MatchState | null): PillModel {
-  const rest = { heroId: null, done: false, busy: false, warn: null, action: null };
+  const rest = { heroId: null, done: false, ended: false, busy: false, warn: null, action: null };
   if (!s?.on) {
     // the first time the switch explains itself; after that it just turns on
     const explain = !s?.seen;
@@ -95,12 +97,23 @@ export function pillModel(s: MatchState | null): PillModel {
       return { ...base, busy: true, paused: false, text: L`Применяю образ ${hero}…`, title: L`Применяю образ ${hero}, потом Dota запустится снова.` };
     case 'starting':
       return { ...base, busy: true, paused: false, text: L`Запускаю Dota…`, title: L`Когда Dota откроется, нажми «Переподключиться».` };
+    case 'planning':
+      // a hero chosen with Dota closed is being built, or every hero is being put back: no Dota is started
+      return s.applied
+        ? { ...base, heroId: s.applied, busy: true, paused: false, text: L`Применяю предметы ${hero}…`, title: L`Применяю предметы ${hero}. Dota остаётся закрытой.` }
+        : { ...base, busy: true, paused: false, text: L`Возвращаю всё на место…`, title: L`Предметы всех героев возвращаются в игру.` };
     default:
       break;
   }
 
+  // the plan that ended when Dota closed is told until the player chooses again or presses Play, whether or
+  // not Dota has been started since, from Steam say: it is for the player who was not there to see it end
+  let m: PillModel = s.planEnded && s.planEndedName && !s.pending && !s.applied
+    ? { ...base, heroId: s.planEnded, ended: true, text: L`План завершён`,
+        title: L`План для ${heroName(s.planEndedName)} завершён. Выбери героя до следующего запуска Dota.` }
+    : base;
+
   // detection that is not set up, or not heard: said by an icon or a button; the paused words stay true
-  let m: PillModel = base;
   if (s.error) {
     m = { ...m, warn: s.error };
   } else if (s.restart && !s.heard) {
@@ -125,7 +138,7 @@ export function pillModel(s: MatchState | null): PillModel {
   // Dota has named the hero
   const phase = phaseWords(s.phase);
   const named = heroName(s.heroName);
-  const live: PillModel = { ...m, heroId: s.heroId, text: `${named} · ${phase}` };
+  const live: PillModel = { ...m, heroId: s.heroId, ended: false, text: `${named} · ${phase}` };
   // the game already has this hero's looks and no other's
   if (s.applied === s.heroId && !s.pending) {
     return { ...live, paused: false, done: true, action: null,
