@@ -99,7 +99,7 @@ pub fn file_in_force(
                 .map(move |f| (r, f.rel_path))
         })
         .collect();
-    paks.sort_by(|a, b| pak_number(&a.1).partial_cmp(&pak_number(&b.1)).unwrap_or(std::cmp::Ordering::Equal));
+    paks.sort_by(|a, b| pak_number(&a.1).total_cmp(&pak_number(&b.1)));
     for (r, rel) in paks {
         // a pak that cannot be read is not the one in force either
         let Ok(ix) = crate::vpk_shared::shared_index(&lang_folder.join(&rel)) else { continue };
