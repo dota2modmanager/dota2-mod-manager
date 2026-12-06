@@ -83,7 +83,7 @@ export function pillModel(s: MatchState | null): PillModel {
     ? { ...rest, on: true, chevron: true, explain: false, pending: true, paused: false, text: L`Снятие паузы после закрытия Dota`,
         title: L`Dota открыта и держит свои файлы: образы вернутся, когда ты её закроешь.` }
     : { ...rest, on: true, chevron: true, explain: false, pending: false, paused: false, text: L`Жду твоего героя`,
-        title: L`Образы остаются включёнными, пока ты не перезапустишь игру для своего героя. Потом в игре будут образы только этого героя.` };
+        title: L`Образы всех героев остаются включёнными, пока ты не выберешь героя. Потом в игре будут образы только этого героя.` };
 
   // Restart & play's steps, while one runs
   const hero = heroName(s.appliedName || s.heroName || '');
