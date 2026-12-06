@@ -600,13 +600,12 @@ html[data-platform="macos"] .tb-controls { display: none; }
 .md-timer .ms { font-size: 18px; flex-shrink: 0; margin-top: 1px; }
 /* "Plan to play as": the hero named before Dota starts, and the buttons that choose or give it up */
 .md-plan { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
-.md-plan-row { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .md-plan-portrait { height: 28px; width: auto; border-radius: 4px; flex-shrink: 0; }
 .md-plan-portrait.ms { display: inline-grid; place-items: center; width: 20px; font-size: 22px; color: var(--text-faint); }
-/* the hero's name in the choose pill takes the width it needs, up to a limit, and is cut with an ellipsis
+/* the hero's name on the title line takes the width it needs, up to a limit, and is cut with an ellipsis
    past it (the pill's tooltip has the whole name) */
 .md-plan-name { max-width: 130px; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 700; }
-/* the red button after the pill gives the choice up, in the app's red */
+/* the two icons after the name: choose another, and give the choice up, in the app's red */
 .md-plan-icon {
   flex-shrink: 0; display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0;
   border: 1px solid var(--border-strong); border-radius: var(--radius-full); background: var(--surface-hover);
@@ -618,6 +617,27 @@ html[data-platform="macos"] .tb-controls { display: none; }
 .md-plan-icon.danger:hover:not([disabled]) { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, var(--surface-hover)); }
 .md-plan-icon:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .md-plan-icon[disabled] { opacity: 0.5; cursor: default; }
+/* a section that folds: its title is the button that turns it over, and folded, what it is for sits at
+   the right of the title, smaller */
+/* The title and what the section is for share one line, in any language. The title keeps its natural width
+   but never more than 60% of the line (past that it wraps inside its own button); the rest of the line is the
+   pill's, and the pill gives way inside: its text is cut with an ellipsis, and its tooltip has it whole. */
+.md-fold-head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.md-fold-toggle {
+  flex: 0 1 auto; max-width: 60%; min-width: 0; display: inline-flex; align-items: center; gap: var(--space-1); padding: 0;
+  border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.md-fold-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--radius-xs); }
+.md-fold-chev { font-size: 18px; color: var(--text-muted); transition: transform var(--dur-fast) var(--ease-standard); }
+.md-fold-chev.folded { transform: rotate(-90deg); }
+.md-fold-aside { flex: 1 1 0; min-width: 0; margin-left: auto; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+.md-fold-aside .md-flag-pill, .md-fold-aside .md-plan-btn { flex: 0 1 auto; min-width: 0; white-space: nowrap; }
+.md-fold-aside .md-flag-text, .md-fold-aside .md-plan-name, .md-fold-aside .md-plan-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-fold-aside .md-plan-portrait, .md-fold-aside .md-plan-icon, .md-fold-aside .md-flag-pill .ms, .md-fold-aside .md-plan-btn .ms { flex-shrink: 0; }
+.md-fold-aside .md-plan-portrait { height: 24px; }
+.md-fold-aside .md-plan-icon { width: 28px; height: 28px; }
+.md-fold-aside .md-plan-btn { height: 28px; padding-top: 0; padding-bottom: 0; }
+.md-fold-aside .md-flag-pill { align-self: center; }
 .md-plan-btn {
   display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-3);
   border: 1px solid var(--border-strong); border-radius: var(--radius-full); background: var(--surface-hover);

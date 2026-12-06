@@ -1,10 +1,12 @@
 /* The match mode dialog, opened from the status bar's pill (shell/MatchPill.tsx): how it works, and
- * what a restart costs. The pill's own switch turns match mode on. With match mode on, "Plan to play
- * as" lets the player name their hero before Dota starts, in the Hero builder's grid, and a section
- * says whether Steam's launch options have the flag Dota needs to report the match: when they lack
- * it, it offers the flag to copy; when they have it, it says it was detected. It is a sibling of the
- * pill's group, not inside it: the group clips what overflows it. */
-import { useEffect, useRef, useState } from 'react';
+ * what a restart costs. The pill's own switch turns match mode on. With match mode on, two sections
+ * follow, each of which folds: "Plan to play as" lets the player name their hero before Dota starts,
+ * in the Hero builder's grid, and the launch option section says whether Steam's launch options have
+ * the flag Dota needs to report the match: when they lack it, it offers the flag to copy; when they
+ * have it, it says it was detected. What a section is for stays on its title line, folded or not (the
+ * hero with the buttons to choose and clear, or the flag itself); what folds is the text under it.
+ * It is a sibling of the pill's group, not inside it: the group clips what overflows it. */
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { MatchState } from '../api/app.ts';
 import { heroName } from '../ui/hero-name.ts';
 import { launchFlagState, waitLines } from './match-pill.ts';
@@ -12,6 +14,17 @@ import { useHeroPortrait } from './match-portrait.ts';
 
 /** The launch option Dota needs to report the match. */
 export const LAUNCH_FLAG = '-gamestateintegration';
+
+/** Which sections are folded: both start folded, since what each is for is on its title line, and the
+ * launch option is one Windows needs none of. Kept while the app runs, so a dialog closed and opened
+ * again is as it was left. */
+const folded = { plan: true, flag: true };
+
+/** A section's fold: whether it is open, and the click that turns it over. */
+function useFold(key: keyof typeof folded): [boolean, () => void] {
+  const [, draw] = useState(0);
+  return [!folded[key], () => { folded[key] = !folded[key]; draw((n) => n + 1); }];
+}
 
 /** The app's clock, kept from the last state: the window's own clock is never compared with it. */
 function useAppClock(state: MatchState | null, counting: boolean): () => number {
@@ -26,9 +39,29 @@ function useAppClock(state: MatchState | null, counting: boolean): () => number 
   return () => Date.now() + offset.current;
 }
 
+/** A section that folds: its title with an arrow, which turns it over, `aside` at the right of the
+ * title whether folded or not, and under it, when open, the text. */
+function Fold({ className, title, open, onToggle, aside, children }: {
+  className: string; title: string; open: boolean; onToggle: () => void; aside: ReactNode; children: ReactNode;
+}) {
+  return (
+    <div className={className}>
+      <div className="md-fold-head">
+        <button type="button" className="md-fold-toggle" aria-expanded={open} onClick={onToggle}>
+          <span className={`ms md-fold-chev${open ? '' : ' folded'}`} aria-hidden="true">expand_more</span>
+          <span className="md-label">{title}</span>
+        </button>
+        <div className="md-fold-aside">{aside}</div>
+      </div>
+      {open && children}
+    </div>
+  );
+}
+
 /** "Plan to play as": the hero the player will play, named before Dota starts. Choosing happens in the
  * Hero builder's grid (`onChoose`); with Dota open it waits, since the game holds its files. */
 function PlanRow({ state, busy, onChoose, onClear }: { state: MatchState; busy: boolean; onChoose: () => void; onClear: () => void }) {
+  const [open, toggle] = useFold('plan');
   const closed = !state.dotaRunning;
   const working = busy || !!state.step;
   const named = state.applied && state.appliedName ? heroName(state.appliedName) : null;
@@ -38,30 +71,62 @@ function PlanRow({ state, busy, onChoose, onClear }: { state: MatchState; busy: 
   // what the button says when hovered: why it waits; with a hero, who it is and that it picks another; with none its words say it
   const tip = !closed ? L`Закрой Dota, чтобы выбрать героя.` : named ? `${named}. ${another}` : undefined;
   const face = picture ? <img className="md-plan-portrait" src={picture} alt="" /> : <span className="ms md-plan-portrait" aria-hidden="true">person</span>;
-  return (
-    <div className="md-plan">
-      <span className="md-label">{L`Планирую играть за`}</span>
-      <p className="md-note">{L`Ставит на паузу надетые предметы всех остальных героев, пока Dota не закроется или ты не сбросишь выбор.`}</p>
-      {/* one line: one pill that chooses, with the hero in it and only the icon to say so, and a red button to give the choice up */}
-      <div className="md-plan-row">
-        <button type="button" className={`md-plan-btn${named ? ' has-hero' : ''}`} id="matchPlanChoose" title={tip}
-          aria-label={named ? `${named}. ${another}` : undefined} disabled={!closed || working} onClick={onChoose}>
-          {named ? <>{face}<span className="md-plan-name">{named}</span><span className="ms" aria-hidden="true">ads_click</span></>
-            : <><span className="ms" aria-hidden="true">ads_click</span>{L`Выбрать героя`}</>}
+  // on the title line: one pill that chooses, with the hero in it and only the icon to say so, and a red button to give the choice up
+  const aside = (
+    <>
+      <button type="button" className={`md-plan-btn${named ? ' has-hero' : ''}`} id="matchPlanChoose" title={tip}
+        aria-label={named ? `${named}. ${another}` : undefined} disabled={!closed || working} onClick={onChoose}>
+        {named ? <>{face}<span className="md-plan-name">{named}</span><span className="ms" aria-hidden="true">ads_click</span></>
+          : <><span className="ms" aria-hidden="true">ads_click</span><span className="md-plan-label">{L`Выбрать героя`}</span></>}
+      </button>
+      {named && (
+        <button type="button" className="md-plan-icon danger" id="matchPlanClear" title={clear} aria-label={clear} disabled={!closed || working} onClick={onClear}>
+          <span className="ms" aria-hidden="true">close</span>
         </button>
-        {named && (
-          <button type="button" className="md-plan-icon danger" id="matchPlanClear" title={clear} aria-label={clear} disabled={!closed || working} onClick={onClear}>
-            <span className="ms" aria-hidden="true">close</span>
-          </button>
-        )}
-      </div>
+      )}
+    </>
+  );
+  return (
+    <Fold className="md-plan" title={L`Планирую играть за`} open={open} onToggle={toggle} aside={aside}>
+      <p className="md-note">{L`Ставит на паузу надетые предметы всех остальных героев, пока Dota не закроется или ты не сбросишь выбор.`}</p>
       {!closed && (
         <p className="md-warn">
           <span className="ms" aria-hidden="true">warning</span>
           <span>{L`Закрой Dota, чтобы выбрать героя.`}</span>
         </p>
       )}
-    </div>
+    </Fold>
+  );
+}
+
+/** The launch option Dota needs: the flag, to copy, on the title line, and under it, when open, why and
+ * whether Steam has it. */
+function FlagSection({ flag, onSteam }: { flag: 'missing' | 'found'; onSteam: () => void }) {
+  const [open, toggle] = useFold('flag');
+  const pill = (
+    <button type="button" className="md-flag-pill" title={`${LAUNCH_FLAG}. ${L`Скопировать и открыть Steam`}`} aria-label={`${LAUNCH_FLAG}. ${L`Скопировать и открыть Steam`}`} onClick={onSteam}>
+      <span className="md-flag-text">{LAUNCH_FLAG}</span>
+      <span className="ms" aria-hidden="true">content_copy</span>
+      <span className="ms" aria-hidden="true">open_in_new</span>
+    </button>
+  );
+  return (
+    <Fold className="md-flag" title={L`Флаг параметра запуска`} open={open} onToggle={toggle} aside={pill}>
+      {flag === 'missing' && (
+        <p className="md-note">{L`Dota может сообщать о состоянии матча, только если в параметрах запуска есть следующий флаг. Если при запуске прямо из Steam приложение не распознаёт состояние матча, добавь его.`}</p>
+      )}
+      {flag === 'missing' ? (
+        <p className="md-warn">
+          <span className="ms" aria-hidden="true">warning</span>
+          <span>{L`Нет флага в параметрах запуска. Добавь его, только если состояние матча не распознаётся.`}</span>
+        </p>
+      ) : (
+        <p className="md-ok">
+          <span className="ms" aria-hidden="true">check_circle</span>
+          <span>{L`Флаг найден в параметрах запуска`}</span>
+        </p>
+      )}
+    </Fold>
   );
 }
 
@@ -107,35 +172,7 @@ export function MatchDialog({ state, busy, onSteam, onChoose, onClear }: {
         </p>
       </div>
       {state?.on && <PlanRow state={state} busy={busy} onChoose={onChoose} onClear={onClear} />}
-      {flag === 'missing' && (
-        <div className="md-flag">
-          <span className="md-label">{L`Флаг параметра запуска`}</span>
-          <p className="md-note">{L`Dota может сообщать о состоянии матча, только если в параметрах запуска есть следующий флаг. Если при запуске прямо из Steam приложение не распознаёт состояние матча, добавь его.`}</p>
-          <button type="button" className="md-flag-pill" title={L`Скопировать и открыть Steam`} aria-label={`${LAUNCH_FLAG}. ${L`Скопировать и открыть Steam`}`} onClick={onSteam}>
-            <span className="md-flag-text">{LAUNCH_FLAG}</span>
-            <span className="ms" aria-hidden="true">content_copy</span>
-            <span className="ms" aria-hidden="true">open_in_new</span>
-          </button>
-          <p className="md-warn">
-            <span className="ms" aria-hidden="true">warning</span>
-            <span>{L`Нет флага в параметрах запуска. Добавь его, только если состояние матча не распознаётся.`}</span>
-          </p>
-        </div>
-      )}
-      {flag === 'found' && (
-        <div className="md-flag">
-          <span className="md-label">{L`Флаг параметра запуска`}</span>
-          <button type="button" className="md-flag-pill" title={L`Скопировать и открыть Steam`} aria-label={`${LAUNCH_FLAG}. ${L`Скопировать и открыть Steam`}`} onClick={onSteam}>
-            <span className="md-flag-text">{LAUNCH_FLAG}</span>
-            <span className="ms" aria-hidden="true">content_copy</span>
-            <span className="ms" aria-hidden="true">open_in_new</span>
-          </button>
-          <p className="md-ok">
-            <span className="ms" aria-hidden="true">check_circle</span>
-            <span>{L`Флаг найден в параметрах запуска`}</span>
-          </p>
-        </div>
-      )}
+      {(flag === 'missing' || flag === 'found') && <FlagSection flag={flag} onSteam={onSteam} />}
     </div>
   );
 }
