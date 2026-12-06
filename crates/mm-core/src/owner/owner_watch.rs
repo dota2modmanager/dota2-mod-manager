@@ -112,6 +112,8 @@ pub fn page_loaded(o: &Owner) {
 pub fn launched(o: &Owner) {
     let now = (o.opts.now)();
     o.core().watches.crash.launched(now);
+    // and the pill's note that a plan ended has been seen
+    crate::owner_match::plan::played(o);
 }
 
 #[cfg(test)]

@@ -449,9 +449,17 @@ fn removing_everything_takes_the_file_out_stops_the_listener_and_turns_the_mode_
     set_enabled(o, true);
     o.settled();
     assert!(cfg(&f.game).is_some());
+    // a plan and the note of one that ended are match mode's, and go with it
+    {
+        let mut c = o.core();
+        let _ = c.settings.set("matchPlanned", json!(true));
+        let _ = c.settings.set("matchPlanEnded", json!("luna"));
+    }
     let told = events(&f.told, "match:changed");
     let answered = o.invoke("mods:removeEverything", &[]).unwrap().unwrap();
     assert_eq!(answered["ok"], json!(true), "{answered}");
+    assert_eq!(o.core().settings.get("matchPlanned"), Some(&json!(false)));
+    assert_eq!(o.core().settings.get("matchPlanEnded"), Some(&Value::Null));
     assert!(cfg(&f.game).is_none(), "the file for Dota went with the rest");
     assert_eq!(
         o.core().settings.get("matchMode"),
@@ -493,3 +501,6 @@ fn the_uninstall_runs_own_start_opens_no_listener() {
 
 #[path = "owner_match_restart_tests.rs"]
 mod restart;
+
+#[path = "owner_match_plan_tests.rs"]
+mod planned;

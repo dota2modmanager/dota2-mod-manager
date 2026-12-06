@@ -91,6 +91,8 @@ pub fn remove_everything(
         }
         let _ = settings.set("matchMode", json!(false));
         let _ = settings.set("matchHero", Value::Null);
+        let _ = settings.set("matchPlanned", json!(false));
+        let _ = settings.set("matchPlanEnded", Value::Null);
     }
     (errors, removed)
 }

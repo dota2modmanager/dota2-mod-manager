@@ -29,13 +29,14 @@ use crate::gsi::Report;
 use crate::i18n::t;
 use crate::owner::{arg, Owner, R};
 
-pub const CHANNELS: &[&str] = &["match:state", "match:setEnabled", "match:restart"];
+pub const CHANNELS: &[&str] = &["match:state", "match:setEnabled", "match:restart", "match:plan"];
 
 pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
     CHANNELS.contains(&channel).then(|| {
         Ok(match channel {
             "match:setEnabled" => set_enabled(o, crate::js::truthy(&arg(args, 0))),
             "match:restart" => restart(o, crate::js::truthy(&arg(args, 0))),
+            "match:plan" => plan::plan(o, arg(args, 0).as_str()),
             // with `true`, Steam's launch options are read again: the dialog opening, the window
             // coming back to the front
             _ => state(o, crate::js::truthy(&arg(args, 0))),
@@ -158,6 +159,8 @@ struct Seen {
     seen: bool,
     /// the hero whose looks the build takes (settings matchHero)
     applied: Option<String>,
+    /// the hero whose looks came off when Dota closed, until the player chooses again (matchPlanEnded)
+    ended: Option<String>,
     /// the reported hero's looks that are on
     looks: usize,
     /// the looks of every other hero that are on: what a restart for the reported hero would pause
@@ -184,6 +187,8 @@ fn state_of(w: &MatchWatch, s: &Seen, now: f64) -> Value {
         "heroName": hero_id.map(crate::hero_names::display_name),
         "applied": s.applied,
         "appliedName": s.applied.as_deref().map(crate::hero_names::display_name),
+        "planEnded": s.ended,
+        "planEndedName": s.ended.as_deref().map(crate::hero_names::display_name),
         "looks": s.looks,
         "others": s.others,
         "step": w.step,
@@ -207,9 +212,10 @@ fn applied(o: &Owner) -> Option<String> {
 fn set_applied(o: &Owner, hero: Option<&str>) {
     let mut c = o.core();
     let _ = c.settings.set("matchHero", hero.map_or(Value::Null, |h| json!(h)));
-    // with no hero there is no build of one's looks to wait for
+    // with no hero there is no build of one's looks to wait for, and no plan
     if hero.is_none() {
         let _ = c.settings.set("matchBuilding", json!(false));
+        let _ = c.settings.set("matchPlanned", json!(false));
     }
 }
 
@@ -255,17 +261,21 @@ fn state(o: &Owner, check: bool) -> Value {
     let looks = reported.map_or(0, |h| looks_of(c.library.list(), h));
     let others = reported.map_or(0, |h| crate::match_hold::held_count(c.library.list(), h));
     let applied = c.settings.get("matchHero").and_then(Value::as_str).filter(|h| !h.is_empty()).map(String::from);
-    state_of(&c.match_watch, &Seen { on, seen, applied, looks, others, running }, now)
+    let ended = c.settings.get("matchPlanEnded").and_then(Value::as_str).filter(|h| !h.is_empty()).map(String::from);
+    state_of(&c.match_watch, &Seen { on, seen, applied, ended, looks, others, running }, now)
 }
 
 /// The answer to Play and to a second Restart & play while one is under way: Dota is closed and
 /// started again by the app, and a second start, or a pak written meanwhile, would collide with it.
+/// A plan's build (plan.rs) holds the same gate, with its own words: no Dota is being restarted then.
 pub fn restarting(o: &Owner) -> Option<Value> {
-    o.core()
-        .match_watch
-        .step
-        .is_some()
-        .then(|| json!({ "error": t("Идёт перезапуск Dota: подожди, пока он закончится", &[]) }))
+    let step = o.core().match_watch.step?;
+    let error = if step == "planning" {
+        t("Строится образ героя: подожди, пока он закончится", &[])
+    } else {
+        t("Идёт перезапуск Dota: подожди, пока он закончится", &[])
+    };
+    Some(json!({ "error": error }))
 }
 
 fn tell(o: &Owner) -> Value {
@@ -616,6 +626,7 @@ fn take_down(o: &Owner, keep_hero: bool) {
         let _ = c.settings.set("matchHero", Value::Null);
     }
     let _ = c.settings.set("matchBuilding", json!(false));
+    plan::forget(&mut c.settings);
     c.match_watch.error = None;
     disarm_revert(&mut c.match_watch);
     closed(&mut c.match_watch);
@@ -654,8 +665,8 @@ fn restart(o: &Owner, force: bool) -> Value {
         }
         let reported = c.match_watch.last.as_ref().and_then(Report::short_hero).map(String::from);
         let kept = c.settings.get("matchHero").and_then(Value::as_str).filter(|h| !h.is_empty()).map(String::from);
-        // pressing Force close is the same restart again: the hero it was for stays
-        let hero = if c.match_watch.step.is_some() { reported.or(kept.clone()) } else { reported };
+        let forced = c.match_watch.step.is_some();
+        let hero = plan::restart_hero(&mut c.settings, reported, kept.clone(), forced);
         c.match_watch.step = Some("closing");
         // this restart is the build the switch was waiting for
         c.match_watch.owed = false;
@@ -764,7 +775,7 @@ fn build_and_start(o: &Owner, hero: Option<&str>) {
     // the restart is only Dota closed and started again
     let owed = o.core().settings.get("schemaPending").is_some_and(crate::js::truthy);
     if hero.is_some() || owed {
-        if !build_for_restart(o, hero) {
+        if !build_for_restart(o, hero, "building") {
             return;
         }
     } else {
@@ -778,9 +789,10 @@ fn build_and_start(o: &Owner, hero: Option<&str>) {
 }
 
 /// The hero's build, and what became of it. False when it ran past `BUILD_MAX_MS`: the restart ends
-/// there, with the game closed and not started, and the hero's looks let go.
-fn build_for_restart(o: &Owner, hero: Option<&str>) -> bool {
-    set_step(o, Some("building"));
+/// there, with the game closed and not started, and the hero's looks let go. `step` is what the pill
+/// says it is: "building" in a restart, "planning" in a plan (plan.rs), which starts no Dota.
+fn build_for_restart(o: &Owner, hero: Option<&str>, step: &'static str) -> bool {
+    set_step(o, Some(step));
     let started = (o.opts.now)();
     #[cfg(test)]
     let wait = o.core().match_watch.build_ms.unwrap_or(BUILD_MAX_MS);
@@ -897,6 +909,7 @@ pub fn on_running(o: &Owner, open: bool) {
     if let Some(hero) = applied(o) {
         o.diag(&format!("match mode: Dota closed, {hero}'s looks come off"));
         set_applied(o, None);
+        plan::ended(o, &hero);
         build = true;
     }
     if told {
@@ -962,11 +975,16 @@ pub fn start(o: &Arc<Owner>) {
         rebuild(o);
         return;
     }
-    if applied(o).is_some() && !(o.opts.dota_running)() {
+    if let Some(hero) = applied(o).filter(|_| !(o.opts.dota_running)()) {
         set_applied(o, None);
+        plan::ended(o, &hero);
         drop(o.refresh_schema_in_background());
     }
 }
+
+/// The player's own choice of hero, made before Dota starts (plan.rs).
+#[path = "owner_match_plan.rs"]
+pub mod plan;
 
 #[cfg(test)]
 #[path = "owner_match_tests.rs"]

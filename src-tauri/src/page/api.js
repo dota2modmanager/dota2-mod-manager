@@ -251,6 +251,8 @@
       state: (check) => mm.invoke('match:state', check),
       setEnabled: (on) => mm.invoke('match:setEnabled', on),
       restart: (force) => mm.invoke('match:restart', force),
+      // a hero's id to build for it with Dota closed; none gives the plan up
+      plan: (hero) => mm.invoke('match:plan', hero),
       onChanged: (cb) => mm.on('match:changed', cb),
       onBuilt: (cb) => mm.on('match:built', cb),
     },
