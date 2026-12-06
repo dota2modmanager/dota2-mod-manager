@@ -12,7 +12,7 @@
  * tick at a time, and it felt like somebody else had the wheel. The cause it was covering for is
  * fixed where it lived: the content zoom sat on #main, the box that scrolls (base.css), and the
  * pictures arrived as data URIs that stalled the page mid-scroll (src-tauri/src/icons.rs). The
- * watch only reports now, so a stuck pane that is still out there shows up in the log. A tick
+ * watch reports, so a stuck pane that is still out there shows up in the log, and after three stuck ticks in a row it scrolls the pane by what the wheel asked for, so the page is never left dead. A tick
  * something took on purpose (the 3D preview zooms on it) is left alone. */
 import { scrollerAt, transitioning } from './transitions.ts';
 import { stuck, type Tick } from '../core/scroll-stuck.ts';
@@ -47,6 +47,13 @@ document.addEventListener('wheel', (e) => {
   requestAnimationFrame(() => requestAnimationFrame(() => {
     const tick = { dy: e.deltaY, before, after: pane.scrollTop, max: pane.scrollHeight - pane.clientHeight };
     streak = !e.defaultPrevented && stuck(tick) ? streak + 1 : 0;
+    // Still stuck after a few ticks: the browser has lost this scroller (settings stopped below
+    // "Game" until something was clicked). This tick demonstrably moved nothing, so moving the
+    // pane by what it asked for cannot double up; a pane that works never gets here.
+    if (streak >= IN_A_ROW) {
+      const px = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? pane.clientHeight : 1;
+      pane.scrollBy({ top: e.deltaY * px, behavior: 'instant' });
+    }
     if (streak < IN_A_ROW || Date.now() - said < QUIET_MS) return;
     said = Date.now();
     report(pane, tick, e);

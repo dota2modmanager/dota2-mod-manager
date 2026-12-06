@@ -15,6 +15,7 @@
  * A crossfade there reads as a flicker, not as movement.
  */
 
+const STUCK_MS = 2000;
 const supported = typeof document.startViewTransition === 'function';
 const stillness = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -65,6 +66,11 @@ export function paint(update: () => void): Promise<void> {
   document.documentElement.classList.add('vt-screen');
   const vt = document.startViewTransition(run);
   current = vt;
+  // A transition the browser never finishes (a window hidden or minimised mid-change does not
+  // animate) would keep the page root over everything, and every click and wheel tick would
+  // land on it. The animation lasts a fraction of a second: past this it is cut short.
+  const watchdog = setTimeout(() => vt.skipTransition(), STUCK_MS);
+  void vt.finished.catch(() => {}).finally(() => clearTimeout(watchdog));
   // An abandoned or skipped transition rejects; that is a normal end here, not a fault to
   // report. Both promises: `ready` rejects too when a click cuts the animation short, and
   // uncaught it lands in the user's log through the unhandledrejection handler in app.js.
@@ -133,3 +139,9 @@ export function scrollerAt(x: number, y: number): HTMLElement | null {
 
 /** Whether a screen change is on show right now (ui/scroll-watch.ts reports it). */
 export const transitioning = (): boolean => current !== null;
+
+/* A window brought back from hidden or minimised: a transition it was left in the middle of will
+   not be drawn, so it ends now instead of holding the page. */
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) current?.skipTransition();
+});
