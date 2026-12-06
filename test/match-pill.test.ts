@@ -229,6 +229,66 @@ test('Restart & play shows each step and holds the switch, and asks to end a Dot
   assert.match(stuck.warn ?? '', /5 секунд/);
 });
 
+/** match mode on, Dota closed, and the plan for Luna ended with its close */
+const ended = (over: Partial<MatchState> = {}): MatchState => state({
+  on: true, seen: true, listening: true, planEnded: 'luna', planEndedName: 'Luna', ...over,
+});
+
+test('a plan that ended with Dota closing is told, with the hero greyed, until the player chooses or presses Play', () => {
+  const m = pillModel(ended());
+  assert.equal(m.text, 'План для Luna завершён');
+  assert.equal(m.heroId, 'luna', 'her portrait stays, and the pill draws it greyed');
+  assert.equal(m.ended, true);
+  assert.equal(m.done, false, 'no tick: the game no longer has her');
+  assert.equal(m.paused, false);
+  assert.equal(m.chevron, true, 'the words still open the dialog, where the hero is chosen again');
+  assert.match(m.title, /^План для Luna завершён\. Выбери героя/, 'true whether Dota closed while the app was open or before it started');
+  // a Dota started from Steam, and one that is listening, change nothing about it
+  assert.equal(pillModel(ended({ dotaRunning: true })).text, 'План для Luna завершён');
+  assert.equal(pillModel(ended({ dotaRunning: true, heard: true, phase: null })).ended, true);
+});
+
+test('the note that a plan ended gives way to a hero Dota names, a hero applied, a pause owed, and match mode off', () => {
+  // Dota names a hero: the hero is shown, in colour, and no restart is hidden by the note
+  const named = pillModel(ended({ dotaRunning: true, heard: true, phase: 'DOTA_GAMERULES_STATE_HERO_SELECTION', heroId: 'axe', heroName: 'Axe', looks: 1, others: 1 }));
+  assert.equal(named.text, 'Axe · Выбор героев');
+  assert.equal(named.ended, false);
+  assert.equal(named.heroId, 'axe');
+  assert.equal(named.action?.kind, 'restart');
+  // a hero is applied again (chosen or restarted for): the note is not drawn over it
+  const applied = pillModel(ended({ applied: 'axe', appliedName: 'Axe' }));
+  assert.equal(applied.text, 'Axe');
+  assert.equal(applied.ended, false);
+  // the looks are still to come off under a running Dota: that is what the pill says
+  assert.equal(pillModel(ended({ pending: true, dotaRunning: true })).ended, false);
+  // off, there is nothing to say about a hero
+  assert.equal(pillModel(ended({ on: false })).ended, false);
+  assert.equal(pillModel(state()).ended, false);
+});
+
+test('a hero chosen with Dota closed is shown while it is built, and so is putting every hero back', () => {
+  const building = pillModel(state({ on: true, seen: true, step: 'planning', applied: 'luna', appliedName: 'Luna' }));
+  assert.equal(building.text, 'Применяю предметы Luna…');
+  assert.equal(building.busy, true);
+  assert.equal(building.heroId, 'luna');
+  assert.equal(building.action, null);
+  assert.match(building.title, /Dota остаётся закрытой/, 'no Dota is started by a choice');
+  const back = pillModel(state({ on: true, seen: true, step: 'planning' }));
+  assert.equal(back.text, 'Возвращаю всё на место…');
+  assert.equal(back.busy, true);
+});
+
+test('a hero chosen before Dota starts is shown like one a restart applied, and a report of another offers the restart', () => {
+  const chosen = pillModel(state({ on: true, seen: true, applied: 'luna', appliedName: 'Luna' }));
+  assert.equal(chosen.text, 'Luna');
+  assert.equal(chosen.done, true);
+  assert.equal(chosen.ended, false);
+  // the one Dota names is the one chosen: nothing to restart for
+  assert.equal(pillModel(draft({ applied: 'luna', appliedName: 'Luna' })).action, null);
+  // another: the restart is offered, as it is for any hero the game was not built for
+  assert.equal(pillModel(draft({ heroId: 'axe', heroName: 'Axe', applied: 'luna', appliedName: 'Luna' })).action?.kind, 'restart');
+});
+
 test('Dota states are shown in words, and one nobody listed as Dota named it', () => {
   assert.equal(phaseWords(null), 'В меню');
   assert.equal(phaseWords('DOTA_GAMERULES_STATE_HERO_SELECTION'), 'Выбор героев');

@@ -798,5 +798,11 @@ const EN = {
   "Убрать выбор": "Clear the choice",
   "Закрой Dota, чтобы выбрать героя.": "Close Dota to choose a hero.",
   "Выбери героя, за которого будешь играть": "Pick the hero you will play",
+  "План для {0} завершён": "Plan for {0} ended",
+  "План для {0} завершён. Выбери героя до следующего запуска Dota.": "The plan for {0} ended. Choose a hero before you start Dota again.",
+  "Применяю предметы {0}…": "Applying {0}'s items…",
+  "Применяю предметы {0}. Dota остаётся закрытой.": "Applying {0}'s items. Dota stays closed.",
+  "Возвращаю всё на место…": "Putting everything back…",
+  "Предметы всех героев возвращаются в игру.": "Every hero's items are going back into the game.",
 };
 window.EN_MORE = EN;
