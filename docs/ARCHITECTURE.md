@@ -439,7 +439,9 @@ marks it seen (`matchNoticeSeen`). The dialog stays open then, because with matc
 to say, the launch option Dota needs, and a player who saw it close would never read that. After that
 one click turns it on and one turns it off, and the
 status words, while it is on, open the dialog again. Beside the words the pill shows the hero Dota
-named and what is on, and the Restart & play button when a restart would change something. The paused
+named and what is on, and the Restart & play button when a restart would change something. The dialog's
+two sections, "Plan to play as" and the launch option, are in it with match mode off too, their buttons
+disabled, so a player sees what turning it on adds. The paused
 marks in the Hero builder and in a hero's window read `renderer/shell/match-state.ts`.
 
 Imported paks and arcana recolours are their own paks and are not paused yet.

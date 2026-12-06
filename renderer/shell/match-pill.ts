@@ -179,6 +179,14 @@ export function launchFlagState(s: MatchState | null): 'missing' | 'found' | nul
   return s.flag ? 'found' : 'missing';
 }
 
+/** What the dialog's launch option section shows. With match mode off it is there all the same, so a
+ * player sees what turning it on adds: the flag and why, out of reach and with no word on whether Steam
+ * has it ('off'; nothing is read before match mode is on). On, it is launchFlagState's answer, and with
+ * Steam unreadable (null) there is no section. */
+export function flagSection(s: MatchState | null): 'off' | 'missing' | 'found' | null {
+  return s?.on ? launchFlagState(s) : 'off';
+}
+
 const mmss = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 /** Minutes and seconds left of a wait, 0:27: a started second counts. */

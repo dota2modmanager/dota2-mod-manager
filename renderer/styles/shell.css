@@ -658,8 +658,10 @@ html[data-platform="macos"] .tb-controls { display: none; }
   border: 1px solid var(--border-strong); border-radius: var(--radius-full); background: var(--surface-hover);
   color: var(--text); font: inherit; font-size: var(--text-sm); cursor: pointer;
 }
-.md-flag-pill:hover { border-color: var(--primary); }
+.md-flag-pill:hover:not([disabled]) { border-color: var(--primary); }
 .md-flag-pill:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* match mode off: the flag is shown, not usable */
+.md-flag-pill[disabled] { opacity: 0.5; cursor: default; }
 .md-flag-pill .md-flag-text { font-family: ui-monospace, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; }
 .md-flag-pill .ms { font-size: 16px; flex-shrink: 0; color: var(--text-muted); }
 /* the flag as found: the same pill, still there to copy, and the line under it in the success colour */

@@ -11,7 +11,7 @@ g.L = (strings: TemplateStringsArray | string, ...values: unknown[]) => (typeof 
   ? strings
   : strings.reduce((out, part, i) => out + part + (i < values.length ? String(values[i]) : ''), ''));
 
-const { pillModel, phaseWords, builtWords, switchClick, needsLaunchFlag, launchFlagState, clock, waitLines } = await import('../renderer/shell/match-pill.ts');
+const { pillModel, phaseWords, builtWords, switchClick, needsLaunchFlag, launchFlagState, flagSection, clock, waitLines } = await import('../renderer/shell/match-pill.ts');
 const { slotHeroes, heldSlot, matchKey } = await import('../renderer/shell/match-state.ts');
 
 const state = (over: Partial<MatchState> = {}): MatchState => ({
@@ -91,6 +91,15 @@ test('the dialog says whether the launch option is missing, detected, or not kno
     [state({ on: true, flag: false }), state({ on: true, flag: true })].map(launchFlagState),
     ['missing', 'found'],
   );
+});
+
+test('the launch option section is there with match mode off, out of reach and saying nothing of Steam', () => {
+  for (const s of [null, state(), state({ flag: true }), state({ flag: false })]) {
+    assert.equal(flagSection(s), 'off', 'a player sees what match mode adds before turning it on');
+  }
+  assert.equal(flagSection(state({ on: true, flag: false })), 'missing');
+  assert.equal(flagSection(state({ on: true, flag: true })), 'found');
+  assert.equal(flagSection(state({ on: true, flag: null })), null, 'on and Steam unreadable: no section, as before');
 });
 
 test('after the first time one click turns match mode on or off and the dialog is left as it was', () => {

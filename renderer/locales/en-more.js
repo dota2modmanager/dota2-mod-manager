@@ -803,6 +803,7 @@ const EN = {
   "Выбрать другого героя": "Choose another hero",
   "Убрать выбор": "Clear the choice",
   "Закрой Dota, чтобы выбрать героя.": "Close Dota to choose a hero.",
+  "Включи матч-режим, чтобы пользоваться этим.": "Turn on Match mode to use this.",
   "Выбери героя, за которого будешь играть": "Pick the hero you will play",
   "План завершён": "Plan Ended",
   "План для {0} завершён. Выбери героя до следующего запуска Dota.": "The plan for {0} ended. Choose a hero before you start Dota again.",
