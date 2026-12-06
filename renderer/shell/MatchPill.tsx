@@ -5,8 +5,10 @@
  * Off, and never turned on, the first click on the switch opens the dialog (shell/MatchDialog.tsx) and
  * the next one turns match mode on and leaves the dialog open, so the launch option it then has to
  * say is in front of the player (match-pill.ts switchClick); after that a click turns it on and a
- * click turns it off. The words, while it is on, open the same dialog. Restart & play asks first, since
- * the game closes and the player has to reconnect: it never runs on its own. */
+ * click turns it off. The words, while it is on, open the same dialog. While "Plan to play as" is new
+ * to the player an off pill does as it does the first time ever, and a dot on it says why: the first
+ * click opens the dialog and the next turns it on (shell/match-new.ts). Restart & play asks first,
+ * since the game closes and the player has to reconnect: it never runs on its own. */
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { MatchState } from '../api/app.ts';
@@ -17,6 +19,7 @@ import { closeOverlay } from '../views/catalog/overlay.ts';
 import { confirmDialog } from '../ui/dialog.ts';
 import { toast } from '../ui/toast.ts';
 import { LAUNCH_FLAG, MatchDialog } from './MatchDialog.tsx';
+import { onPlanSeen, planIsNew } from './match-new.ts';
 import { builtWords, pillModel, switchClick } from './match-pill.ts';
 import { useHeroPortrait } from './match-portrait.ts';
 import { matchNow, onMatch, refreshMatch, setChoosing, watchMatch } from './match-state.ts';
@@ -32,7 +35,11 @@ function MatchPill() {
   const [open, setOpen] = useState(false);
   // the words are drawn in the window's language, and a switch in Settings draws them again
   const [, setLang] = useState<string>(window.I18N_LANG);
-  const m = pillModel(state);
+  // "Plan to play as" is new until the dialog that holds it has been opened once: a dot says so, and
+  // while it is new a click on the pill opens that dialog first (match-pill.ts)
+  const [planNew, setPlanNew] = useState(planIsNew);
+  useEffect(() => onPlanSeen(() => setPlanNew(false)), []);
+  const m = pillModel(state, planNew);
   const picture = useHeroPortrait(m.heroId);
   // With Mods switched off in the status bar every mod pak in the game folder is renamed away, the Hero
   // builder's with them, so match mode has nothing to narrow: the pill is drawn idle and out of reach.
@@ -156,6 +163,7 @@ function MatchPill() {
           <span className="mods-switch-track"><span className="mods-switch-thumb" /></span>
         </button>
       </div>
+      {planNew && !modsOff && <span className="match-new-dot" aria-hidden="true" />}
       {open && <MatchDialog state={state} busy={busy} onSteam={toSteam} onChoose={choose} onClear={() => { void run(() => window.api.match.plan(null)); }} />}
     </>
   );

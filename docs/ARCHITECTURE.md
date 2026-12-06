@@ -438,7 +438,11 @@ dialog (`renderer/shell/MatchDialog.tsx`) that only explains, and the next click
 marks it seen (`matchNoticeSeen`). The dialog stays open then, because with match mode on it has more
 to say, the launch option Dota needs, and a player who saw it close would never read that. After that
 one click turns it on and one turns it off, and the
-status words, while it is on, open the dialog again. Beside the words the pill shows the hero Dota
+status words, while it is on, open the dialog again. One thing brings the first-time rule back for
+a player who has long had match mode: while "Plan to play as" is new, an off switch opens the dialog
+on its first click before it turns match mode on, and a dot on the pill and a "New" tag beside the
+section say why. It is seen when the dialog opens, kept in the window's storage
+(`renderer/shell/match-new.ts`). Beside the words the pill shows the hero Dota
 named and what is on, and the Restart & play button when a restart would change something. The dialog's
 two sections, "Plan to play as" and the launch option, are in it with match mode off too, their buttons
 disabled, so a player sees what turning it on adds. The paused

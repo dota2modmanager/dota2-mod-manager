@@ -64,11 +64,13 @@ export function phaseWords(phase: string | null): string {
 
 const restart = (title: string): PillAction => ({ kind: 'restart', label: L`Перезапустить и играть`, title });
 
-export function pillModel(s: MatchState | null): PillModel {
+/** `planNew`: "Plan to play as" is new to the player (shell/match-new.ts). Off, the switch then opens
+ * the dialog that holds it before it turns match mode on, as it does the first time ever. */
+export function pillModel(s: MatchState | null, planNew = false): PillModel {
   const rest = { heroId: null, done: false, ended: false, busy: false, warn: null, action: null };
   if (!s?.on) {
     // the first time the switch explains itself; after that it just turns on
-    const explain = !s?.seen;
+    const explain = !s?.seen || planNew;
     const off = explain ? L`Матч-режим: нажми, чтобы узнать подробности, нажми ещё раз, чтобы включить.` : L`Матч-режим: нажми, чтобы включить.`;
     // switched off under a running Dota, which holds its files: the game keeps the pause it has until it closes
     if (s?.pending) {

@@ -65,6 +65,22 @@ test('switched off under a running Dota, the pill says the looks come back after
   assert.equal(pillModel(state({ on: true, seen: true, pending: true, dotaRunning: true })).text, 'Снятие паузы после закрытия Dota');
 });
 
+test('while "Plan to play as" is new, an off pill opens the dialog first, and the click after that turns it on', () => {
+  // a player who has long had match mode off would otherwise never open the dialog that holds it
+  const seen = pillModel(state({ seen: true }), true);
+  assert.equal(seen.explain, true);
+  assert.equal(seen.title, 'Матч-режим: нажми, чтобы узнать подробности, нажми ещё раз, чтобы включить.');
+  assert.deepEqual(switchClick(seen, false), { turn: null, open: true });
+  assert.deepEqual(switchClick(seen, true), { turn: true, open: true });
+  // once the dialog has been opened it is not new, and the pill turns match mode on at a click again
+  assert.equal(pillModel(state({ seen: true }), false).explain, false);
+  assert.deepEqual(switchClick(pillModel(state({ seen: true }), false), false), { turn: true, open: false });
+  // on, a click on the switch turns it off whatever is new: the dialog opens from the words
+  const on = pillModel(state({ on: true, seen: true }), true);
+  assert.equal(on.explain, false);
+  assert.deepEqual(switchClick(on, false), { turn: false, open: false });
+});
+
 test('the first time, the second click turns match mode on and the dialog stays open for what it now has to say', () => {
   const first = pillModel(state());
   // the first click only explains

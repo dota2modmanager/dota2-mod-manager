@@ -11,6 +11,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { MatchState } from '../api/app.ts';
 import { heroName } from '../ui/hero-name.ts';
 import { flagSection, waitLines } from './match-pill.ts';
+import { markPlanSeen, planIsNew } from './match-new.ts';
 import { useHeroPortrait } from './match-portrait.ts';
 
 /** The launch option Dota needs to report the match. */
@@ -40,10 +41,10 @@ function useAppClock(state: MatchState | null, counting: boolean): () => number 
   return () => Date.now() + offset.current;
 }
 
-/** A section that folds: its title with an arrow, which turns it over, `aside` at the right of the
- * title whether folded or not, and under it, when open, the text. */
-function Fold({ className, title, open, onToggle, aside, children }: {
-  className: string; title: string; open: boolean; onToggle: () => void; aside: ReactNode; children: ReactNode;
+/** A section that folds: its title with an arrow, which turns it over, `badge` after the title, `aside`
+ * at the right of the title whether folded or not, and under it, when open, the text. */
+function Fold({ className, title, open, onToggle, badge, aside, children }: {
+  className: string; title: string; open: boolean; onToggle: () => void; badge?: ReactNode; aside: ReactNode; children: ReactNode;
 }) {
   return (
     <div className={className}>
@@ -51,6 +52,7 @@ function Fold({ className, title, open, onToggle, aside, children }: {
         <button type="button" className="md-fold-toggle" aria-expanded={open} onClick={onToggle}>
           <span className={`ms md-fold-chev${open ? '' : ' folded'}`} aria-hidden="true">expand_more</span>
           <span className="md-label">{title}</span>
+          {badge}
         </button>
         <div className="md-fold-aside">{aside}</div>
       </div>
@@ -64,8 +66,8 @@ const offTip = (): string => L`Включи матч-режим, чтобы по
 
 /** "Plan to play as": the hero the player will play, named before Dota starts. Choosing happens in the
  * Hero builder's grid (`onChoose`); with Dota open it waits, since the game holds its files. With match
- * mode off the section is shown with its controls out of reach. */
-function PlanRow({ state, busy, onChoose, onClear }: { state: MatchState | null; busy: boolean; onChoose: () => void; onClear: () => void }) {
+ * mode off the section is shown with its controls out of reach. `fresh`: it says "New" beside its title. */
+function PlanRow({ state, busy, fresh, onChoose, onClear }: { state: MatchState | null; busy: boolean; fresh: boolean; onChoose: () => void; onClear: () => void }) {
   const [open, toggle] = useFold('plan');
   const on = !!state?.on;
   const closed = !state?.dotaRunning;
@@ -93,7 +95,8 @@ function PlanRow({ state, busy, onChoose, onClear }: { state: MatchState | null;
     </>
   );
   return (
-    <Fold className="md-plan" title={L`Планирую играть за`} open={open} onToggle={toggle} aside={aside}>
+    <Fold className="md-plan" title={L`Планирую играть за`} open={open} onToggle={toggle} aside={aside}
+      badge={fresh && <span className="md-new">{L`Новое`}</span>}>
       <p className="md-note">{L`Ставит на паузу надетые предметы всех остальных героев, пока Dota не закроется или ты не сбросишь выбор.`}</p>
       {on && !closed && (
         <p className="md-warn">
@@ -144,6 +147,11 @@ export function MatchDialog({ state, busy, onSteam, onChoose, onClear }: {
   state: MatchState | null; busy: boolean; onSteam: () => void; onChoose: () => void; onClear: () => void;
 }) {
   const flag = flagSection(state);
+  // The dialog is where "Plan to play as" is, so opening it is seeing it: the dot on the pill goes at once,
+  // and the tag stays for this opening, since a tag that vanished as the player looked at it would not
+  // have been read.
+  const [fresh] = useState(planIsNew);
+  useEffect(markPlanSeen, []);
   const counting = !!state && (state.closeAt !== null || state.revertAt !== null);
   const now = useAppClock(state, counting);
   const waits = waitLines(state, now());
@@ -181,7 +189,7 @@ export function MatchDialog({ state, busy, onSteam, onChoose, onClear }: {
           <span>{L`Перезапускай сразу после выбора героя.`}</span>
         </p>
       </div>
-      <PlanRow state={state} busy={busy} onChoose={onChoose} onClear={onClear} />
+      <PlanRow state={state} busy={busy} fresh={fresh} onChoose={onChoose} onClear={onClear} />
       {flag && <FlagSection flag={flag} onSteam={onSteam} />}
     </div>
   );
