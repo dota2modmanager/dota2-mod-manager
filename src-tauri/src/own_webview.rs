@@ -25,8 +25,12 @@ const ON_OWN: &str = "D2MM_ON_OWN_WEBVIEW";
 /// Set on the process started after the installer: the pid of the one that failed, which still
 /// holds the single-instance lock until it is gone.
 const AFTER: &str = "D2MM_AFTER_WEBVIEW_SETUP";
-/// Set on the one start the app makes again by itself after WebView2 refused for a moment.
+/// Set on a start the app makes again by itself after WebView2 refused for a moment: which try
+/// this is, from 1.
 const RETRIED: &str = "D2MM_WEBVIEW_RETRIED";
+/// How long each quiet try waits for WebView2 before it starts: about half a minute in all, the
+/// length of the refusals in the 4.8.x reports.
+const TRY_WAITS_MS: [u64; 4] = [1500, 4000, 8000, 15000];
 
 /// The box was shown in this process already: a failure after it says only what it always did.
 static OFFERED: AtomicBool = AtomicBool::new(false);
@@ -125,7 +129,8 @@ fn decision(health: &Health) -> Start {
 /// After the command line's runs (which open no window and must not ask): the box, when ours is
 /// needed and not here yet. Installed, the start goes on with it.
 pub fn offer_at_start() {
-    if on_own() || !active() || decision(&health()) != Start::Offer {
+    // a quiet try after a passing refusal asks nothing: the last one that fails shows the box
+    if on_own() || !active() || quiet_try() > 0 || decision(&health()) != Start::Offer {
         return;
     }
     OFFERED.store(true, Ordering::Relaxed);
@@ -213,31 +218,49 @@ fn wait_for_the_failed_one() {
     }
     #[cfg(not(windows))]
     let _ = pid;
-    // the failed start's WebView2 processes close a moment after it
-    if std::env::var_os(RETRIED).is_some() {
-        std::thread::sleep(std::time::Duration::from_millis(1500));
+    // the failed start's WebView2 processes close a moment after it, and an update of WebView2
+    // takes longer: each try waits more
+    if let Some(ms) = wait_before(quiet_try()) {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
     }
 }
 
-/// WebView2 errors that pass: access denied and "server execution failed" come from a WebView2
-/// that the copy before this one (closed from the tray, or restarted by an update) has not let go
-/// of yet. Reports from 4.8.0 show both on machines where WebView2 works the rest of the time.
-fn passing(reason: &str) -> bool {
-    let r = reason.to_lowercase();
-    r.contains("webview") && (r.contains("0x80070005") || r.contains("0x80080005"))
+/// Which quiet try this process is (0: a start of the person's own).
+fn quiet_try() -> u32 {
+    std::env::var(RETRIED).ok().and_then(|n| n.parse().ok()).unwrap_or(0)
 }
 
-/// A start WebView2 refused for a moment: start once more, quietly, after this process is gone.
-/// True when the new start is on its way; the second refusal shows the box as before.
+fn wait_before(try_no: u32) -> Option<u64> {
+    try_no.checked_sub(1).and_then(|i| TRY_WAITS_MS.get(i as usize).copied())
+}
+
+/// WebView2 errors that pass. Access denied, "server execution failed", busy and timeout come from
+/// a WebView2 that the copy before this one (closed from the tray, or restarted by an update) has
+/// not let go of yet, or from WebView2 updating itself; "file not found" and "could not find the
+/// runtime" from that update too, when the folder of the old version is gone and the new one is
+/// not in place yet. An engine that is not there at all is caught before the window
+/// (`offer_at_start`), so here it is one in the middle of an update. The 4.8.x reports show each of
+/// them in runs of a few seconds to a minute at a start, mostly the one at Windows sign-in, on
+/// machines where WebView2 works the rest of the time.
+fn passing(reason: &str) -> bool {
+    let r = reason.to_lowercase();
+    const CODES: [&str; 6] = ["0x80070005", "0x80080005", "0x800700aa", "0x800705b4", "0x80070002", "0x80070003"];
+    r.contains("could not find the webview runtime") || (r.contains("webview") && CODES.iter().any(|c| r.contains(c)))
+}
+
+/// A start WebView2 refused for a moment: start again, quietly, after this process is gone, each
+/// try waiting longer (`TRY_WAITS_MS`). True when the new start is on its way; when the tries are
+/// used up, or the box was shown in this process already, the box shows as before.
 pub fn retry_after_failure(reason: &str) -> bool {
-    if !passing(reason) || std::env::var_os(RETRIED).is_some() {
+    let next = quiet_try() + 1;
+    if !passing(reason) || OFFERED.load(Ordering::Relaxed) || wait_before(next).is_none() {
         return false;
     }
     let Ok(exe) = std::env::current_exe() else { return false };
     std::process::Command::new(exe)
         .args(std::env::args_os().skip(1))
         .env(AFTER, std::process::id().to_string())
-        .env(RETRIED, "1")
+        .env(RETRIED, next.to_string())
         .spawn()
         .is_ok()
 }
@@ -650,8 +673,22 @@ mod tests {
         use super::passing;
         assert!(passing("failed to create webview: WebView2 error: HRESULT 0x80070005 (Access denied)"));
         assert!(passing("failed to create webview: WebView2 error: HRESULT 0x80080005"));
-        assert!(!passing("Could not find the webview runtime, make sure it is installed"));
+        // seen in 4.8.1 reports in runs that end on their own: a WebView2 updating itself
+        assert!(passing("failed to create webview: WebView2 error: WindowsError(Error { code: HRESULT(0x800700AA) })"));
+        assert!(passing("failed to create webview: WebView2 error: WindowsError(Error { code: HRESULT(0x80070002) })"));
+        assert!(passing("runtime error: Could not find the webview runtime, make sure it is installed"));
         assert!(!passing("Access denied (os error 5) 0x80070005"));
+        assert!(!passing("failed to create webview: WebView2 error: HRESULT 0x80004005"));
+    }
+
+    #[test]
+    fn quiet_tries_wait_longer_and_run_out() {
+        use super::wait_before;
+        assert_eq!(wait_before(0), None, "a start of the person's own waits for nothing");
+        let waits: Vec<u64> = (1..=4).map(|n| wait_before(n).unwrap()).collect();
+        assert!(waits.windows(2).all(|w| w[0] < w[1]));
+        assert!(waits.iter().sum::<u64>() <= 30_000, "the box comes within about half a minute");
+        assert_eq!(wait_before(5), None, "after the last try the box shows");
     }
 
     use super::*;
