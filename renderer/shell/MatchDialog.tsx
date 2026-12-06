@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { MatchState } from '../api/app.ts';
 import { heroName } from '../ui/hero-name.ts';
 import { launchFlagState, waitLines } from './match-pill.ts';
+import { useHeroPortrait } from './match-portrait.ts';
 
 /** The launch option Dota needs to report the match. */
 export const LAUNCH_FLAG = '-gamestateintegration';
@@ -31,18 +32,26 @@ function PlanRow({ state, busy, onChoose, onClear }: { state: MatchState; busy: 
   const closed = !state.dotaRunning;
   const working = busy || !!state.step;
   const named = state.applied && state.appliedName ? heroName(state.appliedName) : null;
+  const picture = useHeroPortrait(state.applied);
+  const clear = L`Убрать выбор`;
+  const another = L`Выбрать другого героя`;
+  // what the button says when hovered: why it waits; with a hero, who it is and that it picks another; with none its words say it
+  const tip = !closed ? L`Закрой Dota, чтобы выбрать героя.` : named ? `${named}. ${another}` : undefined;
+  const face = picture ? <img className="md-plan-portrait" src={picture} alt="" /> : <span className="ms md-plan-portrait" aria-hidden="true">person</span>;
   return (
     <div className="md-plan">
       <span className="md-label">{L`Планирую играть за`}</span>
       <p className="md-note">{L`Ставит на паузу надетые предметы всех остальных героев, пока Dota не закроется или ты не сбросишь выбор.`}</p>
+      {/* one line: one pill that chooses, with the hero in it and only the icon to say so, and a red button to give the choice up */}
       <div className="md-plan-row">
-        {named && <span className="md-plan-hero">{named}</span>}
-        <button type="button" className="md-plan-btn" id="matchPlanChoose" disabled={!closed || working} onClick={onChoose}>
-          <span className="ms" aria-hidden="true">ads_click</span>{named ? L`Выбрать другого героя` : L`Выбрать героя`}
+        <button type="button" className={`md-plan-btn${named ? ' has-hero' : ''}`} id="matchPlanChoose" title={tip}
+          aria-label={named ? `${named}. ${another}` : undefined} disabled={!closed || working} onClick={onChoose}>
+          {named ? <>{face}<span className="md-plan-name">{named}</span><span className="ms" aria-hidden="true">ads_click</span></>
+            : <><span className="ms" aria-hidden="true">ads_click</span>{L`Выбрать героя`}</>}
         </button>
         {named && (
-          <button type="button" className="md-plan-btn" id="matchPlanClear" disabled={!closed || working} onClick={onClear}>
-            <span className="ms" aria-hidden="true">close</span>{L`Убрать выбор`}
+          <button type="button" className="md-plan-icon danger" id="matchPlanClear" title={clear} aria-label={clear} disabled={!closed || working} onClick={onClear}>
+            <span className="ms" aria-hidden="true">close</span>
           </button>
         )}
       </div>

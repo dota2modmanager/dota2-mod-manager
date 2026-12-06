@@ -18,13 +18,11 @@ import { confirmDialog } from '../ui/dialog.ts';
 import { toast } from '../ui/toast.ts';
 import { LAUNCH_FLAG, MatchDialog } from './MatchDialog.tsx';
 import { builtWords, pillModel, switchClick } from './match-pill.ts';
+import { useHeroPortrait } from './match-portrait.ts';
 import { matchNow, onMatch, refreshMatch, setChoosing, watchMatch } from './match-state.ts';
 
 /** How often Steam's launch options are read again while the dialog is open with match mode on. */
 const FLAG_EVERY_MS = 3000;
-
-/** Portraits already asked for, by hero id: null when the game has none. */
-const portraits = new Map<string, string | null>();
 
 const ICONS = { restart: 'restart_alt', force: 'cancel' } as const;
 
@@ -32,10 +30,10 @@ function MatchPill() {
   const [state, setState] = useState<MatchState | null>(matchNow());
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
-  const [picture, setPicture] = useState<string | null>(null);
   // the words are drawn in the window's language, and a switch in Settings draws them again
   const [, setLang] = useState<string>(window.I18N_LANG);
   const m = pillModel(state);
+  const picture = useHeroPortrait(m.heroId);
   // With Mods switched off in the status bar every mod pak in the game folder is renamed away, the Hero
   // builder's with them, so match mode has nothing to narrow: the pill is drawn idle and out of reach.
   // Only how it looks and answers changes; what match mode does underneath is left as it is.
@@ -59,17 +57,6 @@ function MatchPill() {
     document.addEventListener('mm:language', again);
     return () => document.removeEventListener('mm:language', again);
   }, []);
-
-  useEffect(() => {
-    const id = m.heroId;
-    if (!id) { setPicture(null); return; }
-    if (portraits.has(id)) { setPicture(portraits.get(id) ?? null); return; }
-    let live = true;
-    void window.api.cosmetics.heroPortraits([id], false)
-      .then((got) => got[id] || null, () => null)
-      .then((src) => { portraits.set(id, src); if (live) setPicture(src); });
-    return () => { live = false; };
-  }, [m.heroId]);
 
   // the dialog goes away with a click outside it and with Escape
   useEffect(() => {
