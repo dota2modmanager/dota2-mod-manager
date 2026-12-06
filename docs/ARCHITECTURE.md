@@ -349,7 +349,8 @@ The item builder's looks are written over each hero's stock item paths, so every
 the player dressed shows the player's look instead of the cosmetics they chose. Match mode narrows
 the build to the hero the player is in a match with: it leaves the other heroes' looks out. Outside a
 match every look stays on, as with match mode off, so they show in the menu, the showcase and demo
-games; the narrowing starts when the player restarts for their hero, and ends when Dota closes.
+games; the narrowing starts when the player restarts for their hero, or names their hero before
+starting Dota, and ends when Dota closes.
 
 **The library is not touched.** Nothing is switched off in it. When the item table is built,
 `crates/mm-core/src/schema/match_hold.rs` leaves the paused picks out of what goes into the pak, and
@@ -358,11 +359,30 @@ mode off builds the pak with all of it again. A look that dresses no hero (a cou
 is never paused. What was built for a paused pick is kept, so switching back is quick.
 
 **Which hero is played.** With match mode on and no hero applied, every look goes into the game.
-With a hero applied (settings `matchHero`, set by Restart & play), that hero's looks go in and every
-other hero's stay out. Switching match mode on builds nothing, and switching it off builds only if a
-hero was narrowing the build. Switched off under a running
+With a hero applied (settings `matchHero`, set by Restart & play or by the player's own choice below),
+that hero's looks go in and every other hero's stay out. Switching match mode on builds nothing, and
+switching it off builds only if a hero was narrowing the build. Switched off under a running
 Dota, the game still has the narrowed build until it closes, so the hero stays applied until then:
 the pauses stay on the tiles, and they go with the build that runs when Dota closes.
+
+**Plan to play as.** A player who knows their hero before starting Dota names it in the dialog, and
+the build is narrowed to it at once, so no restart in the middle of the draft is needed and a Dota
+that reports nothing can be narrowed too. The dialog sends the player to the Hero builder's grid, where
+a click chooses the hero (`renderer/views/item-hub.ts`; the player's own search and "worn" chip are not
+written over while they choose, `renderer/catalog/builder/choose.ts`). `crates/mm-core/src/owner/owner_match_plan.rs`
+sets `matchHero` and builds, only with Dota closed, behind the gate Restart & play holds: Play and
+installs wait while it builds. The plan is the narrowing Restart & play makes, set by hand, and it ends
+the same ways: the player clears it, match mode goes off, Dota closes, or the app starts with Dota
+closed. A hero chosen by hand is remembered as such (`matchPlanned`), because one thing differs:
+Restart & play with nothing reported keeps it, where it takes back a hero a restart applied before.
+
+**When it ends by itself.** Dota also closes in the middle of a match, by a crash or a quit, and a Dota
+that reports nothing tells the app nothing about it, so the player would start again with every look on and
+no restart on offer. The hero is therefore kept as `matchPlanEnded`, and the pill says the plan for
+them ended, with their portrait greyed, until the player chooses again or presses Play in the app. A Dota
+started from Steam does not clear it. It is set for any hero whose looks came off with Dota's close or
+at the app's start, a restart's included, and not for one whose build failed or never finished, whose
+looks were never in the game.
 
 **Never under a running game.** `crates/mm-core/src/owner/owner_match.rs` keeps the switch while Dota
 runs and builds when it closes, or at the next Play or start of the app (`schemaPending`). What else

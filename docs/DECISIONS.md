@@ -574,6 +574,17 @@ games, where people look at them, and left a player who forgot the button with t
 missing too. Now a player who forgets it gets what they had without match mode, and turning match
 mode on or off builds nothing unless a hero was narrowing the build.
 
+The player can choose to pause ahead, though: "Plan to play as" in the dialog builds only the hero
+they name, with Dota closed, so a restart in the middle of the draft is not needed, and a Dota that
+reports nothing can be narrowed. That pauses before the match, which is what the first version did,
+and what keeps it from being the same mistake is who decides. Nothing is paused unless the player
+picks a hero; the dialog says what picking does and the status bar shows the hero; one click clears
+it; and it ends by itself when Dota closes, so a choice that was forgotten cannot outlast the next
+game. A close in the middle of a match, by a crash or a quit, ends it the same way, and a Dota that
+reports nothing tells the app nothing else, so the pill says the plan for the hero ended, until the
+player chooses again or presses Play. A Dota started from Steam does not clear that, because the
+player may not have seen it.
+
 It does that in the build and nowhere else. Switching the picks off and on again would have moved
 the ticks, My looks and the presets with every match, and a crash in between would have left them
 off. The hold lives in the copy of the records a build works from, so the library is as it was and
@@ -586,7 +597,7 @@ else that writes into the game folder already keeps, which
 [the audit](audits/2026-12-03-dota-lifecycle-and-match-mode.md) went through.
 
 *Check:* `cargo test -p mm-core --lib -- match_hold owner_match schema_service` and
-`node --test test/match-pill.test.ts`.
+`node --test test/match-pill.test.ts test/hero-choose.test.ts`.
 
 ### Match mode learns the hero from Dota's own feed, and only match mode does
 
