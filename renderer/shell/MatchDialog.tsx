@@ -1,10 +1,12 @@
 /* The match mode dialog, opened from the status bar's pill (shell/MatchPill.tsx): how it works, and
- * what a restart costs. It only explains; the pill's own switch turns match mode on. With match mode
- * on, a section says whether Steam's launch options have the flag Dota needs to report the match: when
- * they lack it, it offers the flag to copy; when they have it, it says it was detected. It is a
- * sibling of the pill's group, not inside it: the group clips what overflows it. */
+ * what a restart costs. The pill's own switch turns match mode on. With match mode on, "Plan to play
+ * as" lets the player name their hero before Dota starts, in the Hero builder's grid, and a section
+ * says whether Steam's launch options have the flag Dota needs to report the match: when they lack
+ * it, it offers the flag to copy; when they have it, it says it was detected. It is a sibling of the
+ * pill's group, not inside it: the group clips what overflows it. */
 import { useEffect, useRef, useState } from 'react';
 import type { MatchState } from '../api/app.ts';
+import { heroName } from '../ui/hero-name.ts';
 import { launchFlagState, waitLines } from './match-pill.ts';
 
 /** The launch option Dota needs to report the match. */
@@ -23,7 +25,40 @@ function useAppClock(state: MatchState | null, counting: boolean): () => number 
   return () => Date.now() + offset.current;
 }
 
-export function MatchDialog({ state, onSteam }: { state: MatchState | null; onSteam: () => void }) {
+/** "Plan to play as": the hero the player will play, named before Dota starts. Choosing happens in the
+ * Hero builder's grid (`onChoose`); with Dota open it waits, since the game holds its files. */
+function PlanRow({ state, busy, onChoose, onClear }: { state: MatchState; busy: boolean; onChoose: () => void; onClear: () => void }) {
+  const closed = !state.dotaRunning;
+  const working = busy || !!state.step;
+  const named = state.applied && state.appliedName ? heroName(state.appliedName) : null;
+  return (
+    <div className="md-plan">
+      <span className="md-label">{L`Планирую играть за`}</span>
+      <p className="md-note">{L`Ставит на паузу надетые предметы всех остальных героев, пока Dota не закроется или ты не сбросишь выбор.`}</p>
+      <div className="md-plan-row">
+        {named && <span className="md-plan-hero">{named}</span>}
+        <button type="button" className="md-plan-btn" id="matchPlanChoose" disabled={!closed || working} onClick={onChoose}>
+          <span className="ms" aria-hidden="true">ads_click</span>{named ? L`Выбрать другого героя` : L`Выбрать героя`}
+        </button>
+        {named && (
+          <button type="button" className="md-plan-btn" id="matchPlanClear" disabled={!closed || working} onClick={onClear}>
+            <span className="ms" aria-hidden="true">close</span>{L`Убрать выбор`}
+          </button>
+        )}
+      </div>
+      {!closed && (
+        <p className="md-warn">
+          <span className="ms" aria-hidden="true">warning</span>
+          <span>{L`Закрой Dota, чтобы выбрать героя.`}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function MatchDialog({ state, busy, onSteam, onChoose, onClear }: {
+  state: MatchState | null; busy: boolean; onSteam: () => void; onChoose: () => void; onClear: () => void;
+}) {
   const flag = launchFlagState(state);
   const counting = !!state && (state.closeAt !== null || state.revertAt !== null);
   const now = useAppClock(state, counting);
@@ -55,6 +90,7 @@ export function MatchDialog({ state, onSteam }: { state: MatchState | null; onSt
           <span>{L`Перезапускай сразу после выбора героя.`}</span>
         </p>
       </div>
+      {state?.on && <PlanRow state={state} busy={busy} onChoose={onChoose} onClear={onClear} />}
       {flag === 'missing' && (
         <div className="md-flag">
           <span className="md-label">{L`Флаг параметра запуска`}</span>

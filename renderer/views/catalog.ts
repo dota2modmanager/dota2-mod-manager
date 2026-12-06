@@ -11,7 +11,8 @@ import { railSections } from '../catalog/rail-sections.ts';
 import { state } from '../core/store.ts';
 import { tableOn } from '../ui/game-files.ts';
 import { registerView, switchView, catalogOnShow } from '../core/router.ts';
-import { enterSection, sectionOnShow } from './catalog/sections.ts';
+import { ITEMS_HOME, enterSection, sectionOnShow } from './catalog/sections.ts';
+import { setChoosing } from '../shell/match-state.ts';
 import { pickedIn } from '../core/installed.ts';
 import { catName, catIcon } from '../core/categories.ts';
 import { toast } from '../ui/toast.ts';
@@ -172,6 +173,8 @@ const actions: ScreenActions = {
 };
 
 async function renderCatalog(): Promise<void> {
+  // picking the hero to play (match mode's "Plan to play as") is a thing of the Hero builder's grid alone
+  if (state.activeCategory !== ITEMS_HOME) setChoosing(false);
   const cat = state.catalog;
   if (!cat || cat.error) {
     bannerLayer().replaceChildren();

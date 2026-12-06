@@ -25,21 +25,45 @@ import { afterPick, catalogActions, heroSets, itemCosmeticSlots } from './item-b
 import { confirmDialog } from '../ui/dialog.ts';
 import { toast } from '../ui/toast.ts';
 import { catalogOnShow, invalidateViews } from '../core/router.ts';
-import { heldSlot, matchKey, matchNow, onMatch } from '../shell/match-state.ts';
+import { choosingNow, heldSlot, matchKey, matchNow, onChoosing, onMatch, setChoosing } from '../shell/match-state.ts';
+import { heroIdOf, hubNarrowing } from '../catalog/builder/choose.ts';
 
 const HUB = COSMETIC_PREFIX + 'items';
+
+/** What the player types into the search while they pick the hero they will play: theirs is kept as it was. */
+let chooseSearch = '';
 
 // the search and "Надетые" narrow the hub in place, without reading the catalog again
 const hubActions = (): ScreenActions => ({
   ...catalogActions(),
   cosmeticFilter: ({ search, installedOnly }) => {
+    // while a hero is picked for match mode the player's own filters are not touched (catalog/builder/choose.ts)
+    if (choosingNow()) {
+      if (search !== undefined) chooseSearch = search;
+      drawHub();
+      return;
+    }
     if (search !== undefined) view.cosSearch = search;
     if (installedOnly !== undefined) { view.filters.installedOnly = installedOnly; remember({ installedOnly }); }
     drawHub();
   },
   dressAll: () => void dressAll(),
   undressAll: () => void undressAll(),
+  chooseHero: (id) => void planHero(id),
+  cancelChoosing: () => setChoosing(false),
 });
+
+/** The hero picked in the grid is the one to play: built for with Dota closed (match mode's plan). */
+async function planHero(id: string): Promise<void> {
+  setChoosing(false);
+  let r: { error?: string };
+  try {
+    r = await window.api.match.plan(id);
+  } catch (err) {
+    r = { error: String((err as Error)?.message || err) };
+  }
+  if (r.error) toast(r.error, 'error');
+}
 
 let dressing = false;
 
@@ -93,16 +117,18 @@ async function undressAll(): Promise<void> {
 const GROUP_NAMES = (): string[] => [L`Сила`, L`Ловкость`, L`Интеллект`, L`Универсальные`, L`Другие`];
 
 function hubModel(): ScreenModel {
-  const f = view.filters;
-  const q = view.cosSearch.trim().toLowerCase();
+  const choosing = choosingNow();
+  const narrow = hubNarrowing(choosing, { search: view.cosSearch, installedOnly: view.filters.installedOnly }, chooseSearch);
+  const q = narrow.search.trim().toLowerCase();
   const shown = heroesOf(itemCosmeticSlots(), state.heroAttrs).filter(([hero, slots]) =>
-    heroMatchesSearch(hero, q) && (!f.installedOnly || slots.some((s) => pickedIn(s.slot))));
+    heroMatchesSearch(hero, q) && (!narrow.installedOnly || slots.some((s) => pickedIn(s.slot))));
   const names = GROUP_NAMES();
   const groups = [...ATTRIBUTES, 'other'].map((attr, i) => ({
     attr,
     name: names[i],
     heroes: shown.filter(([, slots]) => attributeRank(slots, state.heroAttrs) === i).map(([hero, slots]) => ({
       hero,
+      id: heroIdOf(slots),
       icon: heroPortraits.get(hero) || null,
       installed: slots.some((s) => pickedIn(s.slot)),
       held: slots.some((s) => pickedIn(s.slot) && heldSlot(s.slot, matchNow())),
@@ -112,9 +138,10 @@ function hubModel(): ScreenModel {
   return {
     kind: 'builder' as const,
     title: L`Конструктор героев`,
-    search: view.cosSearch,
-    installedOnly: f.installedOnly,
-    count: (view.cosSearch || f.installedOnly) ? `${shown.length} ${plural(shown.length, 'герой', 'героя', 'героев')}` : '',
+    search: narrow.search,
+    installedOnly: narrow.installedOnly,
+    count: (narrow.search || narrow.installedOnly) ? `${shown.length} ${plural(shown.length, 'герой', 'героя', 'героев')}` : '',
+    choosing,
     dressing,
     dressed: [...state.cosmeticPicks.values()].some((r) => r.dressedAll),
     groups,
@@ -185,6 +212,17 @@ onMatch((s) => {
   const key = matchKey(s);
   if (key === heldKey) return;
   heldKey = key;
+  invalidateViews();
+  void refreshItemHub();
+});
+
+// picking the hero to play (the match mode dialog's "Plan to play as"): the grid is drawn for it while
+// it lasts and drawn as it was after; Escape gives it up
+const giveUp = (e: KeyboardEvent) => { if (e.key === 'Escape') setChoosing(false); };
+onChoosing((on) => {
+  chooseSearch = '';
+  if (on) document.addEventListener('keydown', giveUp);
+  else document.removeEventListener('keydown', giveUp);
   invalidateViews();
   void refreshItemHub();
 });
