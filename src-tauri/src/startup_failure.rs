@@ -74,7 +74,8 @@ pub fn install() {
         let file = report_path();
         let body = text(&reason(info), &file);
         let _ = std::fs::write(&file, &body);
-        // WebView2 still held by the copy before: one quiet start again (src/own_webview.rs)
+        // WebView2 still held by the copy before, or updating itself: quiet starts again, each
+        // waiting longer (src/own_webview.rs)
         if crate::own_webview::retry_after_failure(&reason(info)) {
             return;
         }
