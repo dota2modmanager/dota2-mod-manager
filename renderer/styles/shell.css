@@ -565,6 +565,8 @@ html[data-platform="macos"] .tb-controls { display: none; }
 .match-action:hover { background: var(--surface-hover); }
 .match-action:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .match-action[disabled] { opacity: 0.5; cursor: default; }
+/* pointed at by the notification: ringed, whether or not the browser counts the focus as visible */
+.match-action.called { outline: 2px solid var(--primary); outline-offset: -2px; background: var(--surface-hover); }
 
 /* the same dot as the Workshop's (studio.css .tb-new) on the pill's top right corner, over the clip of its group: while
    "Plan to play as" is new, it says there is something to see in the dialog the pill opens */

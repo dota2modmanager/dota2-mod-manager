@@ -448,6 +448,28 @@ two sections, "Plan to play as" and the launch option, are in it with match mode
 disabled, so a player sees what turning it on adds. The paused
 marks in the Hero builder and in a hero's window read `renderer/shell/match-state.ts`.
 
+**The heads-up** (`crates/mm-core/src/owner/owner_match_notify.rs`) is a system notification, "Luna is
+picked. Open the app and press Restart & play.", for a player who has Dota in front of them and the app
+behind it. It has a setting of its own (`matchNotify`), off until it is turned on,
+and only shows with match mode on. It is decided where a report is taken in (`took`), from the facts
+the pill draws: Dota running, a hero named, no restart under way, the draft (hero selection and
+strategy time) and the pill's own rule for offering Restart & play, which `wanted` repeats and
+`owner_match_notify_tests.rs` pins case by case. It is told once a match, by the report's match id (a
+game that sends none is one match until Dota closes); the restart's own close keeps that memory, any
+other close of Dota clears it.
+
+It stays on screen until the map has loaded and the player spawns (the pre-game report, or the horn
+where none comes), and is taken down sooner when the match is left, Dota closes, a restart starts, or it or
+match mode is switched off. Three minutes is the longest, for a mode that reports none of that. The
+owner asks the shell with `app.notify` and `app.notifyHide` (`src-tauri/src/backend.rs`); nothing is
+shown while the window is visible and focused, since the pill is in view then.
+
+On Windows it is a reminder sent by `src-tauri/src/toast_windows.rs`, with a Restart & play button and
+Dismiss. The button opens `d2mm://restart-and-play`, which Windows hands to the running app: it comes
+forward and presses its own Restart & play, so the player gets the usual question. A click elsewhere on
+the notification opens `d2mm://show-restart`, which only puts that button in focus (`owner_links.rs`). On Linux and macOS it is a plain notification through the plugin, which cannot be taken down
+and has no button.
+
 Imported paks and arcana recolours are their own paks and are not paused yet.
 
 ## The catalog is somebody else's

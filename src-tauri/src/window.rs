@@ -72,7 +72,7 @@ impl Shell {
         });
     }
 
-    fn show(app: &AppHandle) {
+    pub fn show(app: &AppHandle) {
         if let Some(w) = app.get_webview_window("main") {
             let _ = w.unminimize();
             let _ = w.show();

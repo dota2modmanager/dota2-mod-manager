@@ -209,6 +209,7 @@ const GROUPS: &[Group] = &[
     (crate::owner_app::CHANNELS, crate::owner_app::handle),
     (crate::owner_game::CHANNELS, crate::owner_game::handle),
     (crate::owner_match::CHANNELS, crate::owner_match::handle),
+    (crate::owner_match::notify::CHANNELS, crate::owner_match::notify::handle),
     (crate::owner_pictures::CHANNELS, crate::owner_pictures::handle),
     (crate::owner::owner_portraits::CHANNELS, crate::owner::owner_portraits::handle),
     (crate::owner::owner_cursor_maker::CHANNELS, crate::owner::owner_cursor_maker::handle),

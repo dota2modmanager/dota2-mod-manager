@@ -647,6 +647,31 @@ which is why Force close exists.
 
 *Check:* `cargo test -p mm-core --lib -- owner_match game_watch`.
 
+### The heads-up is a notification that points at the pill, once a match, and is off until asked for
+
+With Dota in front, the pill in the status bar is behind it, so a player who picked a hero has no way
+to know Restart & play is on offer without leaving the game to look. The heads-up is a system
+notification for that moment, and it never restarts anything by itself: its button brings the app
+forward and asks the same question the pill's button asks. A click on the rest of it only shows where
+that button is, since a banner is easy to click by accident.
+
+It has its own setting, off by default, and not in Settings, which has no switch for
+notifications. It appears only in hero selection and strategy time, because a restart later costs game
+time; once a match, because the first hero Dota names is the one to restart for; and only when the pill
+offers the restart. A hero swapped with another player keeps the cosmetics it came with, so a swap does
+not show a second notification (the maintainer's call).
+
+On Windows it is a reminder, not a plain notification. Windows turns Do not disturb on by itself while
+a game runs, borderless or not, and a plain notification then went to the panel unseen. The other ways
+were tried or checked: the player turning that rule off or adding the app to the priority list is a
+setting nobody finds; no app can add itself to the list; the "urgent" kind gets through only after the
+player answers a question from Windows. A reminder showed over borderless and full screen Dota with
+nothing to set. It asks Windows to treat it as more than it is, which is why it comes only from a
+switch the player turned on, and Windows' own settings still silence it. A reminder stays until
+dismissed, so the app takes it down when the player spawns. Windows 10 has not been tried.
+
+*Check:* `cargo test -p mm-core --lib -- owner_match::tests::heads_up`.
+
 ---
 
 ## Known gaps

@@ -42,6 +42,39 @@ impl Owned {
 /// What the owner asks of the shell and tells the window.
 struct TauriShell(AppHandle);
 
+/// The id of match mode's notification where the plugin shows it. A click on a notification of the app
+/// reaches one handler (main.rs), which tells this one from the tray's hint by it.
+#[cfg(not(windows))]
+pub const MATCH_NOTE_ID: i32 = 0x4D4D_0001;
+
+/// Match mode's notification, unless the player has the window in front of them: the status bar says
+/// the same there. Answers whether it was shown. `args`: title, body, the button's words, the button's
+/// link and the click's. All after the body are Windows' alone (toast_windows.rs): a desktop notification
+/// elsewhere carries no button.
+fn notify(app: &AppHandle, args: &[Value]) -> Result<bool, String> {
+    let in_front = app.get_webview_window("main").is_some_and(|w| {
+        w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) && !w.is_minimized().unwrap_or(false)
+    });
+    if in_front {
+        return Ok(false);
+    }
+    let text = |i: usize| args.get(i).and_then(Value::as_str).unwrap_or_default().to_string();
+    #[cfg(windows)]
+    let sent = crate::toast_windows::show(&app.config().identifier, &text(0), &text(1), &text(2), &text(3), &text(4));
+    #[cfg(not(windows))]
+    let sent = {
+        use tauri_plugin_notification::NotificationExt;
+        app.notification().builder().id(MATCH_NOTE_ID).title(text(0)).body(text(1)).show()
+    };
+    sent.map(|()| true).map_err(|e| e.to_string())
+}
+
+/// Take match mode's notification down. Only Windows can.
+fn notify_hide(_app: &AppHandle) {
+    #[cfg(windows)]
+    crate::toast_windows::hide(&_app.config().identifier);
+}
+
 impl mm_core::owner::Shell for TauriShell {
     fn event(&self, channel: &str, args: Vec<Value>) {
         let _ = self.0.emit("mm", json!({ "channel": channel, "args": args }));
@@ -53,6 +86,11 @@ impl mm_core::owner::Shell for TauriShell {
             "win.isMaximized" => Ok(json!(window()?.is_maximized().unwrap_or(false))),
             "win.report" => Ok(report(&self.0)),
             "app.updateInstall" => crate::update::install(&self.0),
+            "app.notify" => notify(&self.0, &args).map(|shown| json!(shown)),
+            "app.notifyHide" => {
+                notify_hide(&self.0);
+                Ok(Value::Null)
+            }
             _ => crate::shell::request(&self.0, method, &args),
         }
     }

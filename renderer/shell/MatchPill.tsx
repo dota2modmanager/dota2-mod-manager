@@ -60,6 +60,17 @@ function MatchPill() {
     watchMatch();
     // a build that failed says nothing: Dota starts all the same
     window.api.match.onBuilt((b) => { if (!b.error && b.heroName) toast(builtWords({ heroName: b.heroName, ms: b.ms }), 'ok', 5000); });
+    // the notification was used: Restart & play, when it is offered, takes the focus and is marked until
+    // it loses it (the window has only just come forward, hence the wait). Its button presses it too, as
+    // the player would, so the same question is asked; not a second time over one already open
+    window.api.match.onFocusRestart((press) => setTimeout(() => {
+      const button = document.querySelector<HTMLButtonElement>('#matchPill .match-action.restart');
+      if (!button) return;
+      button.classList.add('called');
+      button.addEventListener('blur', () => button.classList.remove('called'), { once: true });
+      button.focus();
+      if (press && !document.querySelector('.confirm-overlay')) button.click();
+    }, 150));
     const again = (e: Event) => setLang(String((e as CustomEvent<string>).detail));
     document.addEventListener('mm:language', again);
     return () => document.removeEventListener('mm:language', again);

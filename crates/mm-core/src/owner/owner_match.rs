@@ -83,6 +83,8 @@ pub struct MatchWatch {
     error: Option<String>,
     /// the file changed while Dota was open: Dota reads it at its next start
     restart: bool,
+    /// the notification that names the hero (owner_match_notify.rs)
+    heads_up: notify::Memory,
     /// the last report, while Dota is open
     last: Option<Report>,
     /// where Restart & play is: closing, force (Dota did not close), building, starting
@@ -262,7 +264,8 @@ fn state(o: &Owner, check: bool) -> Value {
     let others = reported.map_or(0, |h| crate::match_hold::held_count(c.library.list(), h));
     let applied = c.settings.get("matchHero").and_then(Value::as_str).filter(|h| !h.is_empty()).map(String::from);
     let ended = c.settings.get("matchPlanEnded").and_then(Value::as_str).filter(|h| !h.is_empty()).map(String::from);
-    state_of(&c.match_watch, &Seen { on, seen, applied, ended, looks, others, running }, now)
+    let said = state_of(&c.match_watch, &Seen { on, seen, applied, ended, looks, others, running }, now);
+    notify::in_state(said, &c.settings)
 }
 
 /// The answer to Play and to a second Restart & play while one is under way: Dota is closed and
@@ -279,6 +282,7 @@ pub fn restarting(o: &Owner) -> Option<Value> {
 }
 
 fn tell(o: &Owner) -> Value {
+    notify::settle(o);
     let s = state(o, false);
     o.shell.event("match:changed", vec![s.clone()]);
     s
@@ -564,6 +568,7 @@ fn took(o: &Owner, r: Report) {
     if changed {
         o.diag(&line);
         tell(o);
+        notify::consider(o);
     }
 }
 
@@ -903,6 +908,7 @@ pub fn on_running(o: &Owner, open: bool) {
     }
     // a Dota that started and closed again within the wait is a close like any other
     disarm_revert(&mut o.core().match_watch);
+    notify::forget(o);
     // the hero's looks come off with the game that had them, whether match mode is still on or was
     // switched off while the game ran
     let mut build = owed;
@@ -985,6 +991,9 @@ pub fn start(o: &Arc<Owner>) {
 /// The player's own choice of hero, made before Dota starts (plan.rs).
 #[path = "owner_match_plan.rs"]
 pub mod plan;
+
+#[path = "owner_match_notify.rs"]
+pub mod notify;
 
 #[cfg(test)]
 #[path = "owner_match_tests.rs"]

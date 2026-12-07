@@ -360,6 +360,9 @@ export interface MatchApi {
   plan: (hero?: string | null) => Promise<Reply<Partial<MatchState>>>;
   onChanged: (cb: (s: MatchState) => void) => void;
   onBuilt: (cb: (b: MatchBuilt) => void) => void;
+  /** match mode's notification was used: Restart & play takes the focus, and with `press` (its button,
+   * not a click elsewhere on it) is pressed */
+  onFocusRestart: (cb: (press: boolean) => void) => void;
 }
 
 export interface AppApi {

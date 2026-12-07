@@ -255,6 +255,7 @@
       plan: (hero) => mm.invoke('match:plan', hero),
       onChanged: (cb) => mm.on('match:changed', cb),
       onBuilt: (cb) => mm.on('match:built', cb),
+      onFocusRestart: (cb) => mm.on('match:focus-restart', cb),
     },
     packs: {
       combine: (name, modIds) => mm.invoke('packs:combine', { name, modIds }),

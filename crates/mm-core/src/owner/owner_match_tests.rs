@@ -504,3 +504,6 @@ mod restart;
 
 #[path = "owner_match_plan_tests.rs"]
 mod planned;
+
+#[path = "owner_match_notify_tests.rs"]
+mod heads_up;
