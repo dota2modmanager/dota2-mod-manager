@@ -655,7 +655,7 @@ notification for that moment, and it never restarts anything by itself: its butt
 forward and asks the same question the pill's button asks. A click on the rest of it only shows where
 that button is, since a banner is easy to click by accident.
 
-It has its own setting, off by default, and not in Settings, which has no switch for
+It has its own switch in the dialog, off by default, and not in Settings, which has no switch for
 notifications. It appears only in hero selection and strategy time, because a restart later costs game
 time; once a match, because the first hero Dota names is the one to restart for; and only when the pill
 offers the restart. A hero swapped with another player keeps the cosmetics it came with, so a swap does

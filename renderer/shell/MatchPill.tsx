@@ -141,6 +141,11 @@ function MatchPill() {
     await run(() => window.api.match.restart(kind === 'force'));
   };
 
+  // the heads-up's own switch; the answer comes back as the state, so the switch follows it
+  const toggleNotify = (on: boolean) => {
+    void window.api.match.setNotify(on).then((r) => { if (r.error) toast(r.error, 'error'); }, () => {});
+  };
+
   const action = m.action;
   return (
     <>
@@ -175,7 +180,7 @@ function MatchPill() {
         </button>
       </div>
       {planNew && !modsOff && <span className="match-new-dot" aria-hidden="true" />}
-      {open && <MatchDialog state={state} busy={busy} onSteam={toSteam} onChoose={choose} onClear={() => { void run(() => window.api.match.plan(null)); }} />}
+      {open && <MatchDialog state={state} busy={busy} onSteam={toSteam} onChoose={choose} onClear={() => { void run(() => window.api.match.plan(null)); }} onNotify={toggleNotify} />}
     </>
   );
 }

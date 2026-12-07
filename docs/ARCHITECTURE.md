@@ -450,7 +450,7 @@ marks in the Hero builder and in a hero's window read `renderer/shell/match-stat
 
 **The heads-up** (`crates/mm-core/src/owner/owner_match_notify.rs`) is a system notification, "Luna is
 picked. Open the app and press Restart & play.", for a player who has Dota in front of them and the app
-behind it. It has a setting of its own (`matchNotify`), off until it is turned on,
+behind it. It has a switch of its own in the dialog (`matchNotify`), off until the player turns it on,
 and only shows with match mode on. It is decided where a report is taken in (`took`), from the facts
 the pill draws: Dota running, a hero named, no restart under way, the draft (hero selection and
 strategy time) and the pill's own rule for offering Restart & play, which `wanted` repeats and
@@ -468,7 +468,7 @@ On Windows it is a reminder sent by `src-tauri/src/toast_windows.rs`, with a Res
 Dismiss. The button opens `d2mm://restart-and-play`, which Windows hands to the running app: it comes
 forward and presses its own Restart & play, so the player gets the usual question. A click elsewhere on
 the notification opens `d2mm://show-restart`, which only puts that button in focus (`owner_links.rs`). On Linux and macOS it is a plain notification through the plugin, which cannot be taken down
-and has no button.
+and has no button; the dialog says what it needs there.
 
 Imported paks and arcana recolours are their own paks and are not paused yet.
 

@@ -333,6 +333,8 @@ export interface MatchState {
   step: 'closing' | 'force' | 'building' | 'starting' | 'planning' | null;
   /** Dota is running */
   dotaRunning: boolean;
+  /** the heads-up notification is on: a system notification when Dota names the player's hero in the draft */
+  notify: boolean;
   /** Dota has run three minutes without a report: the launch option is missing, or Dota was started
    * before the file was there */
   silent: boolean;
@@ -354,6 +356,8 @@ export interface MatchApi {
   state: (check?: boolean) => Promise<MatchState>;
   /** on writes the file Dota reads at its start and opens the listener; off takes both away */
   setEnabled: (on: boolean) => Promise<Reply<Partial<MatchState>>>;
+  /** the heads-up notification on or off; it only shows while match mode is on */
+  setNotify: (on: boolean) => Promise<Reply<Partial<MatchState>>>;
   /** close Dota (end it with force), build the reported hero's looks, start Dota again */
   restart: (force?: boolean) => Promise<Reply<Partial<MatchState>>>;
   /** with Dota closed, build only this hero's looks (luna); with none, every hero's again */

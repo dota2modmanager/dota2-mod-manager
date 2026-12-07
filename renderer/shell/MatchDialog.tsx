@@ -1,11 +1,13 @@
 /* The match mode dialog, opened from the status bar's pill (shell/MatchPill.tsx): how it works, and
- * what a restart costs. The pill's own switch turns match mode on. Two sections follow, each of which
+ * what a restart costs. The pill's own switch turns match mode on. Three sections follow, each of which
  * folds: "Plan to play as" lets the player name their hero before Dota starts, in the Hero builder's
- * grid, and the launch option section says whether Steam's launch options have the flag Dota needs to
- * report the match: when they lack it, it offers the flag to copy; when they have it, it says it was
- * detected. With match mode off both are shown all the same, their buttons out of reach, so a player
- * sees what turning it on adds. What a section is for stays on its title line, folded or not (the
- * hero with the buttons to choose and clear, or the flag itself); what folds is the text under it.
+ * grid; the notification section has the switch for a system notification when Dota names the player's
+ * hero, with what it is for (and what it needs to be seen, outside Windows); and the launch option section says whether Steam's launch
+ * options have the flag Dota needs to report the match: when they lack it, it offers the flag to copy;
+ * when they have it, it says it was detected. With match mode off all are shown all the same, their
+ * controls out of reach, so a player sees what turning it on adds. What a section is for stays on its
+ * title line, folded or not (the hero with the buttons to choose and clear, the switch, or the flag
+ * itself); what folds is the text under it.
  * It is a sibling of the pill's group, not inside it: the group clips what overflows it. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { MatchState } from '../api/app.ts';
@@ -17,10 +19,10 @@ import { useHeroPortrait } from './match-portrait.ts';
 /** The launch option Dota needs to report the match. */
 export const LAUNCH_FLAG = '-gamestateintegration';
 
-/** Which sections are folded: both start folded, since what each is for is on its title line, and the
+/** Which sections are folded: all start folded, since what each is for is on its title line, and the
  * launch option is one Windows needs none of. Kept while the app runs, so a dialog closed and opened
  * again is as it was left. */
-const folded = { plan: true, flag: true };
+const folded = { plan: true, notify: true, flag: true };
 
 /** A section's fold: whether it is open, and the click that turns it over. */
 function useFold(key: keyof typeof folded): [boolean, () => void] {
@@ -108,6 +110,49 @@ function PlanRow({ state, busy, fresh, onChoose, onClear }: { state: MatchState 
   );
 }
 
+/** The heads-up notification (a system notification when Dota names the player's hero): its switch on
+ * the title line, and under it, when open, what it needs to be seen. Turning it on opens the section,
+ * since that is when what it needs matters. With match mode off the switch is out of reach. */
+function NotifySection({ state, onNotify }: { state: MatchState | null; onNotify: (on: boolean) => void }) {
+  const [open, toggle] = useFold('notify');
+  const on = !!state?.on;
+  const wanted = !!state?.notify;
+  // the page is marked with its system (src-tauri/src/window.rs). On Windows the notification needs
+  // nothing of the player (toast_windows.rs), so only the line saying what it is for
+  const windows = document.documentElement.dataset.platform === 'windows';
+  const title = L`Уведомлять, когда выбран герой`;
+  const turn = () => {
+    if (!wanted && !open) toggle();
+    onNotify(!wanted);
+  };
+  const aside = (
+    <button type="button" className={`mods-switch match-switch md-switch${wanted ? ' on' : ''}`} id="matchNotify" role="switch" aria-checked={wanted}
+      aria-label={on ? title : `${title}. ${offTip()}`} title={on ? undefined : offTip()} disabled={!on} onClick={turn}>
+      <span className="mods-switch-track"><span className="mods-switch-thumb" /></span>
+    </button>
+  );
+  return (
+    <Fold className="md-notify" title={title} open={open} onToggle={toggle} aside={aside}>
+      <p className="md-note">{L`Говорит, когда выбран твой герой, чтобы перезапустить и играть, не следя за приложением.`}</p>
+      {!windows && (
+        <>
+        <span className="md-note">{L`Чтобы уведомление показалось:`}</span>
+        <ul className="md-points">
+          <li>
+            <span className="ms" aria-hidden="true">warning</span>
+            <span>{L`Запускай Dota в окне без рамки или в оконном режиме, не на весь экран.`}</span>
+          </li>
+          <li>
+            <span className="ms" aria-hidden="true">warning</span>
+            <span>{L`Держи режим «Не беспокоить» выключенным.`}</span>
+          </li>
+        </ul>
+        </>
+      )}
+    </Fold>
+  );
+}
+
 /** The launch option Dota needs: the flag, to copy, on the title line, and under it, when open, why and
  * whether Steam has it. With match mode off ('off') it is there out of reach, and says why but not
  * whether Steam has it: nothing is read before match mode is on. */
@@ -143,8 +188,8 @@ function FlagSection({ flag, onSteam }: { flag: 'off' | 'missing' | 'found'; onS
   );
 }
 
-export function MatchDialog({ state, busy, onSteam, onChoose, onClear }: {
-  state: MatchState | null; busy: boolean; onSteam: () => void; onChoose: () => void; onClear: () => void;
+export function MatchDialog({ state, busy, onSteam, onChoose, onClear, onNotify }: {
+  state: MatchState | null; busy: boolean; onSteam: () => void; onChoose: () => void; onClear: () => void; onNotify: (on: boolean) => void;
 }) {
   const flag = flagSection(state);
   // The dialog is where "Plan to play as" is, so opening it is seeing it: the dot on the pill goes at once,
@@ -190,6 +235,7 @@ export function MatchDialog({ state, busy, onSteam, onChoose, onClear }: {
         </p>
       </div>
       <PlanRow state={state} busy={busy} fresh={fresh} onChoose={onChoose} onClear={onClear} />
+      <NotifySection state={state} onNotify={onNotify} />
       {flag && <FlagSection flag={flag} onSteam={onSteam} />}
     </div>
   );
