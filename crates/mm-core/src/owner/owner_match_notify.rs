@@ -10,7 +10,7 @@
 //! (renderer/shell/match-pill.ts pillModel): a notification for a restart the pill does not offer would
 //! send the player to a button that is not there.
 //!
-//! It stays until the map has loaded, and is taken down sooner if the match is left, Dota
+//! It stays until a little after the player spawns, and is taken down sooner if the match is left, Dota
 //! closes, a restart starts or it is switched off. A mode that reports none of that is covered by a
 //! limit. Only Windows can be told to take it down (src-tauri/src/toast_windows.rs).
 
@@ -25,7 +25,9 @@ pub const RESTART_LINK: &str = "d2mm://restart-and-play";
 /// What a click elsewhere on it opens, easier to do by accident: forward, with the button in focus.
 pub const SHOW_LINK: &str = "d2mm://show-restart";
 
-/// The longest it stays, for a mode whose reports never say the map has loaded.
+/// How long it stays after the player spawns (or the horn, where no spawn is reported).
+const LINGER_MS: u64 = if cfg!(test) { 200 } else { 20_000 };
+/// The longest it stays, for a mode whose reports never say the player spawned.
 const MAX_MS: u64 = if cfg!(test) { 3000 } else { 3 * 60 * 1000 };
 
 /// What is kept of the heads-up between reports.
@@ -35,6 +37,8 @@ pub(super) struct Memory {
     pub told: Option<String>,
     /// the number of the one on screen, so a late timer cannot take down a newer one
     pub up: Option<u64>,
+    /// the player spawned: its last seconds are running
+    ending: bool,
     count: u64,
 }
 
@@ -82,22 +86,26 @@ pub(super) fn wanted(f: &Facts) -> bool {
     f.on && f.notify && f.running && f.step.is_none() && in_draft && !f.told && !has_it && !nothing_to_change
 }
 
-/// What a report means for the one on screen: it goes when the map has loaded and the player spawns,
-/// and when the match is left or another one starts.
+/// What a report means for the one on screen.
 fn follow(o: &Owner) {
-    let over = {
-        let c = o.core();
-        let w = &c.match_watch;
-        if w.heads_up.up.is_none() {
-            return;
-        }
+    let (id, gone) = {
+        let mut c = o.core();
+        let w = &mut c.match_watch;
+        let Some(id) = w.heads_up.up else { return };
         let phase = w.last.as_ref().and_then(|l| l.phase.as_deref());
         let key = w.last.as_ref().and_then(|l| l.match_id.clone()).unwrap_or_default();
-        let past = |p: &str| ["PRE_GAME", "GAME_IN_PROGRESS", "POST_GAME"].iter().any(|end| p.ends_with(end));
-        phase.is_none_or(past) || w.heads_up.told.as_ref() != Some(&key)
+        // out of the match, in another one, or past its end
+        let gone = phase.is_none_or(|p| p.ends_with("POST_GAME")) || w.heads_up.told.as_ref() != Some(&key);
+        let spawned = phase.is_some_and(|p| p.ends_with("PRE_GAME") || p.ends_with("GAME_IN_PROGRESS"));
+        if !gone && (!spawned || std::mem::replace(&mut w.heads_up.ending, true)) {
+            return;
+        }
+        (id, gone)
     };
-    if over {
+    if gone {
         hide(o);
+    } else {
+        hide_after(o, id, LINGER_MS);
     }
 }
 
@@ -167,6 +175,7 @@ pub(super) fn consider(o: &Owner) {
         memory.told = Some(key);
         memory.count += 1;
         memory.up = Some(memory.count);
+        memory.ending = false;
         (hero.unwrap_or_default(), memory.count)
     };
     // off the listener's thread: the shell asks the window, and the next post waits for the loop

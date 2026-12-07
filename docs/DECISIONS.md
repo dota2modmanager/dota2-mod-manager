@@ -668,7 +668,7 @@ setting nobody finds; no app can add itself to the list; the "urgent" kind gets 
 player answers a question from Windows. A reminder showed over borderless and full screen Dota with
 nothing to set. It asks Windows to treat it as more than it is, which is why it comes only from a
 switch the player turned on, and Windows' own settings still silence it. A reminder stays until
-dismissed, so the app takes it down when the player spawns. Windows 10 has not been tried.
+dismissed, so the app takes it down shortly after the spawn. Windows 10 has not been tried.
 
 *Check:* `cargo test -p mm-core --lib -- owner_match::tests::heads_up`.
 

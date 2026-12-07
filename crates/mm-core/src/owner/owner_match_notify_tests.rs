@@ -192,14 +192,14 @@ fn phase(f: &Fixture, token: &str, phase: &str) {
 }
 
 #[test]
-fn it_stays_until_the_map_has_loaded() {
+fn it_stays_until_a_little_after_the_player_spawns() {
     let (f, token) = up();
     phase(&f, &token, "DOTA_GAMERULES_STATE_TEAM_SHOWCASE");
     phase(&f, &token, "DOTA_GAMERULES_STATE_WAIT_FOR_MAP_TO_LOAD");
     std::thread::sleep(std::time::Duration::from_millis(400));
     assert_eq!(hidden(&f.told), 0, "still on screen between the draft and the spawn");
     phase(&f, &token, "DOTA_GAMERULES_STATE_PRE_GAME");
-    wait_for("taken down at the spawn", || hidden(&f.told) == 1);
+    wait_for("taken down after the spawn", || hidden(&f.told) == 1);
 }
 
 #[test]
