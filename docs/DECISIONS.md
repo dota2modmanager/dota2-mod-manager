@@ -659,7 +659,8 @@ It has its own switch in the dialog, off by default, and not in Settings, which 
 notifications. It appears only in hero selection and strategy time, because a restart later costs game
 time; once a match, because the first hero Dota names is the one to restart for; and only when the pill
 offers the restart. A hero swapped with another player keeps the cosmetics it came with, so a swap does
-not show a second notification (the maintainer's call).
+not show a second notification (the maintainer's call). The one still on screen takes the new hero's
+name, since the old one would be wrong, and goes when the new hero has nothing to restart for.
 
 On Windows it is a reminder, not a plain notification. Windows turns Do not disturb on by itself while
 a game runs, borderless or not, and a plain notification then went to the panel unseen. The other ways

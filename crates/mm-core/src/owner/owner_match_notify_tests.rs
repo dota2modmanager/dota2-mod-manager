@@ -242,3 +242,26 @@ fn its_button_presses_restart_and_play_a_click_only_shows_it_and_neither_imports
     assert_eq!(pressed, [json!(true), json!(false)]);
     assert_eq!(events(&f.told, "preset-link"), 0);
 }
+
+fn renamed(told: &Told) -> Vec<String> {
+    let asked = told.requests.lock().unwrap();
+    asked.iter().filter(|(m, _)| m == "app.notifyUpdate").map(|(_, a)| a[0].as_str().unwrap().to_string()).collect()
+}
+
+#[test]
+fn a_swap_renames_the_one_on_screen_and_shows_no_second_one() {
+    let (f, token) = up();
+    say(&f, &named("111", "lina", STRATEGY, &token), |s| s["heroId"] == json!("lina"));
+    wait_for("the new name", || renamed(&f.told).len() == 1);
+    assert!(renamed(&f.told)[0].contains("Lina"));
+    assert_eq!((notified(&f.told), hidden(&f.told)), (1, 0));
+}
+
+#[test]
+fn a_swap_to_a_hero_with_nothing_to_restart_for_takes_it_down() {
+    // axe's looks are the only ones on: a restart for axe would pause nothing
+    let (f, token) = up();
+    say(&f, &named("111", "axe", STRATEGY, &token), |s| s["heroId"] == json!("axe"));
+    wait_for("taken down", || hidden(&f.told) == 1);
+    assert!(renamed(&f.told).is_empty());
+}

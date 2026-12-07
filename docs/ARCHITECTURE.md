@@ -459,7 +459,7 @@ game that sends none is one match until Dota closes); the restart's own close ke
 other close of Dota clears it.
 
 It stays on screen until 20 seconds after the player spawns (the pre-game report, or the horn where
-none comes), and is taken down sooner when the match is left, Dota closes, a restart starts, or it or
+none comes), a hero swap renames it where it is (Windows), and it is taken down sooner when the match is left, Dota closes, a restart starts, or it or
 match mode is switched off. Three minutes is the longest, for a mode that reports none of that. The
 owner asks the shell with `app.notify` and `app.notifyHide` (`src-tauri/src/backend.rs`); nothing is
 shown while the window is visible and focused, since the pill is in view then.

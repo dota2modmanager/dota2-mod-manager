@@ -37,6 +37,8 @@ pub(super) struct Memory {
     pub told: Option<String>,
     /// the number of the one on screen, so a late timer cannot take down a newer one
     pub up: Option<u64>,
+    /// the hero it names, for a swap
+    hero: String,
     /// the player spawned: its last seconds are running
     ending: bool,
     count: u64,
@@ -74,16 +76,45 @@ pub(super) struct Facts<'a> {
     pub told: bool,
 }
 
-/// Whether the heads-up is shown now. The pill's rule for offering Restart & play, as match-pill.ts
-/// has it, with the draft, the switch and the once-a-match on top.
+/// The status bar's rule for offering Restart & play for this hero, as match-pill.ts has it.
+fn offered(hero: &str, applied: Option<&str>, pending: bool, others: usize) -> bool {
+    // the game has this hero's looks and no other's
+    let has_it = applied == Some(hero) && !pending;
+    // no other hero's looks to pause, and none of a hero's still in the game: it is right as it is
+    let nothing_to_change = others == 0 && applied.is_none() && !pending;
+    !has_it && !nothing_to_change
+}
+
+/// Whether the heads-up is shown now: the pill's rule, with the draft, the switch and the once-a-match
+/// on top.
 pub(super) fn wanted(f: &Facts) -> bool {
     let Some(hero) = f.hero else { return false };
     let in_draft = f.phase.is_some_and(|p| DRAFT.contains(&p));
-    // the game has this hero's looks and no other's
-    let has_it = f.applied == Some(hero) && !f.pending;
-    // no other hero's looks to pause, and none of a hero's still in the game: it is right as it is
-    let nothing_to_change = f.others == 0 && f.applied.is_none() && !f.pending;
-    f.on && f.notify && f.running && f.step.is_none() && in_draft && !f.told && !has_it && !nothing_to_change
+    let due = f.on && f.notify && f.running && f.step.is_none() && in_draft && !f.told;
+    due && offered(hero, f.applied, f.pending, f.others)
+}
+
+/// A swap while it is on screen: it is renamed where it is, not shown again. A new hero with nothing to
+/// restart for takes it down.
+fn rename(o: &Owner) {
+    let (hero, offer) = {
+        let mut c = o.core();
+        let w = &c.match_watch;
+        let Some(hero) = w.last.as_ref().and_then(Report::short_hero).map(String::from) else { return };
+        if w.heads_up.up.is_none() || w.heads_up.hero == hero {
+            return;
+        }
+        let applied = c.settings.get("matchHero").and_then(Value::as_str).filter(|h| !h.is_empty());
+        let others = crate::match_hold::held_count(c.library.list(), &hero);
+        let offer = offered(&hero, applied, w.owed, others);
+        c.match_watch.heads_up.hero.clone_from(&hero);
+        (hero, offer)
+    };
+    if !offer {
+        hide(o);
+    } else if let Err(e) = o.shell.request("app.notifyUpdate", vec![json!(words(&hero))]) {
+        o.diag(&format!("match: heads-up not renamed for {hero}: {e}"));
+    }
 }
 
 /// What a report means for the one on screen.
@@ -145,6 +176,7 @@ pub(super) fn settle(o: &Owner) {
 /// The match is the report's id; a game that sends none is one match until Dota closes.
 pub(super) fn consider(o: &Owner) {
     follow(o);
+    rename(o);
     let running = (o.opts.dota_running)();
     let (hero, id) = {
         let mut c = o.core();
@@ -176,6 +208,7 @@ pub(super) fn consider(o: &Owner) {
         memory.count += 1;
         memory.up = Some(memory.count);
         memory.ending = false;
+        memory.hero = hero.clone().unwrap_or_default();
         (hero.unwrap_or_default(), memory.count)
     };
     // off the listener's thread: the shell asks the window, and the next post waits for the loop
@@ -187,11 +220,16 @@ pub(super) fn consider(o: &Owner) {
     });
 }
 
+/// What the notification says of this hero.
+fn words(hero: &str) -> String {
+    let name = crate::hero_names::display_name(hero);
+    t("Выбран герой {0}. Открой приложение и нажми «Перезапустить и играть».", &[json!(name)])
+}
+
 /// The notification, as the shell shows it (src-tauri/src/backend.rs `app.notify`).
 fn show(o: &Owner, hero: &str, id: u64) {
     let title = t("Матч-режим", &[]);
-    let name = crate::hero_names::display_name(hero);
-    let body = t("Выбран герой {0}. Открой приложение и нажми «Перезапустить и играть».", &[json!(name)]);
+    let body = words(hero);
     let button = t("Перезапустить и играть", &[]);
     match o
         .shell

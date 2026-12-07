@@ -69,6 +69,14 @@ fn notify(app: &AppHandle, args: &[Value]) -> Result<bool, String> {
     sent.map(|()| true).map_err(|e| e.to_string())
 }
 
+/// Other words on the notification that is up (`args`: the body). Only Windows can.
+fn notify_update(_app: &AppHandle, _args: &[Value]) -> Result<(), String> {
+    #[cfg(windows)]
+    crate::toast_windows::update(&_app.config().identifier, _args.first().and_then(Value::as_str).unwrap_or_default())
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// Take match mode's notification down. Only Windows can.
 fn notify_hide(_app: &AppHandle) {
     #[cfg(windows)]
@@ -87,6 +95,7 @@ impl mm_core::owner::Shell for TauriShell {
             "win.report" => Ok(report(&self.0)),
             "app.updateInstall" => crate::update::install(&self.0),
             "app.notify" => notify(&self.0, &args).map(|shown| json!(shown)),
+            "app.notifyUpdate" => notify_update(&self.0, &args).map(|()| Value::Null),
             "app.notifyHide" => {
                 notify_hide(&self.0);
                 Ok(Value::Null)
