@@ -70,6 +70,80 @@ fn steam_busy(game: Option<&Path>) -> Option<&'static str> {
     crate::steam_appstate::steam_work(crate::steam_appstate::read_app_state(game).as_ref())
 }
 
+/// The app's pak over the menu background kept in step with the mods and the game
+/// (looks/background_fit.rs). Not while the game is held: the next start looks again.
+pub fn fit_background(o: &Owner) {
+    if o.blocked("install").is_some() {
+        return;
+    }
+    let done = {
+        let mut c = o.core();
+        let c = &mut *c;
+        let Some(game) = c.game() else { return };
+        if steam_busy(Some(&game)).is_some() || c.installer.master_is_off().unwrap_or(false) {
+            return;
+        }
+        crate::background_fit::sync(&c.installer, &mut c.library, &game)
+    };
+    match done {
+        Ok(true) => o.diag("menu background: fitted to the game as it is now"),
+        Ok(false) => {}
+        Err(e) => o.diag(&format!("menu background: could not fit it to the game: {e}")),
+    }
+    crate::owner_studios::refresh_menu_panels(o);
+}
+
+/// The catalog mods whose interface files are older than the game lose them
+/// (game/stale_interface.rs), and the window is told as after a patch. Not while Dota or Steam
+/// holds the game: the next start looks again.
+pub fn carry_stale_mods(o: &Owner, marks: Value) {
+    let Some(marks) = marks.get("marks").filter(|m| m.as_object().is_some_and(|m| !m.is_empty())) else { return };
+    if (o.opts.dota_running)() {
+        return;
+    }
+    let now = (o.opts.now)();
+    let mut lines: Vec<String> = Vec::new();
+    let sent = {
+        let mut core = o.core();
+        let c = &mut *core;
+        let Some(game) = c.game() else { return };
+        if steam_busy(Some(&game)).is_some() {
+            return;
+        }
+        let mut diag: Vec<String> = Vec::new();
+        let mut log = |m: String| lines.push(m);
+        let mut deployed = |_: std::collections::HashSet<String>| {};
+        let done = {
+            let mut ctx = crate::schema_service::Ctx {
+                inst: &c.installer,
+                lib: &mut c.library,
+                settings: &mut c.settings,
+                log: &mut log,
+                on_deployed: &mut deployed,
+            };
+            crate::stale_interface::carry_stale(&mut ctx, &game, marks, &mut |m| diag.push(m))
+        };
+        lines.extend(diag);
+        let mods: Vec<Value> = done.carried.iter().chain(&done.off).cloned().collect();
+        (!mods.is_empty()).then(|| {
+            let touched = json!({
+                "build": crate::patch_watch::client_version(&game), "mods": mods,
+                "carried": done.carried, "off": done.off,
+            });
+            c.upkeep.repair.set_patch_repair(json!({
+                "state": "done", "healed": [], "error": null,
+                "at": crate::js::json_number(now), "touched": touched,
+            }))
+        })
+    };
+    for l in lines {
+        o.diag(&l);
+    }
+    if let Some(sent) = sent {
+        o.shell.event("patch-repair", vec![sent]);
+    }
+}
+
 /// Repair after a patch (game/game_repair.rs repairAfterPatch): the window is told what came of it,
 /// and while Dota or Steam holds the game the repair looks again in a while.
 pub fn repair_after_patch(o: &Owner, reason: Value) {
@@ -131,6 +205,9 @@ pub fn repair_after_patch(o: &Owner, reason: Value) {
         o.shell.event("patch-repair", vec![sent.clone()]);
     }
     o.after_repair(later, after.rebuild);
+    if !after.retry {
+        fit_background(o);
+    }
     if after.retry {
         if let Some(me) = o.me() {
             std::thread::spawn(move || {

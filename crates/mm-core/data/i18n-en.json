@@ -397,5 +397,7 @@
 ["Матч-режим выключен", "Match mode is off"],
 ["Не удалось записать файл для Dota: {0}", "Could not write the file for Dota: {0}"],
 ["Сначала укажи путь к Dota 2 в настройках", "Set the path to Dota 2 in Settings first"],
-["Порты {0}-{1} заняты другими программами: Dota не сможет сообщить о матче", "Ports {0}-{1} are taken by other programs, so Dota cannot report the match"]
+["Порты {0}-{1} заняты другими программами: Dota не сможет сообщить о матче", "Ports {0}-{1} are taken by other programs, so Dota cannot report the match"],
+  ["Фон меню под текущий патч","Menu background fitted to the current patch"],
+  ["Плашки главного меню", "Main menu panels"]
 ]

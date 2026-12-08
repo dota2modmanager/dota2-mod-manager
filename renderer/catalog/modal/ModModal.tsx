@@ -2,7 +2,7 @@
  * be done with it across the top; the picture or the hero in 3D with the list of its looks beside
  * it; what the catalog wrote about it below, with who made it and the facts at the side. The ids
  * the simulation and the screenshot harness press are the ones they always pressed. */
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { ModModalActions, ModModalModel } from './model.ts';
 import { Media } from '../card/Media.tsx';
 import { LegacyHtml } from '../screen/LegacyHtml.tsx';
@@ -14,6 +14,7 @@ import { ModStage } from './ModStage.tsx';
 import { Creator } from './Creator.tsx';
 import { Thumb } from './Thumb.tsx';
 import { SoundList } from './SoundList.tsx';
+import { MenuStage, MenuSwitches } from './MenuPanels.tsx';
 import { LikeButton } from '../social/Social.tsx';
 import { likeKey } from '../../core/social.ts';
 import { useDownloads } from '../card/hooks.ts';
@@ -34,16 +35,22 @@ export function ModModal({ m, actions }: { m: ModModalModel; actions: ModModalAc
         {play}
       </div>
     )
-    : <div className="modal-media">{picture}{play}</div>;
+    // a menu background: the front page over its picture, here in the main view
+    : m.menuPanels
+      ? <div className="modal-media menu-media"><MenuStage p={m.menuPanels} picture={picture} />{play}</div>
+      : <div className="modal-media">{picture}{play}</div>;
+  const side = m.menuPanels && (
+    <MenuSwitches p={m.menuPanels} onToggle={actions.toggleMenuPanel} onApply={actions.applyMenuPanels} />
+  );
   return (
     <div className={`mod-page${m.stage ? ' staged' : ''}`}>
       <button className="modal-close" id="modalCloseBtn" aria-label={L`Закрыть`} onClick={actions.close}>
         <span className="ms">close</span>
       </button>
       <Head m={m} actions={actions} />
-      <div className={`mod-main${m.styles ? ' has-styles' : ''}`}>
+      <div className={`mod-main${m.styles || side ? ' has-styles' : ''}${side ? ' has-menu' : ''}`}>
         <div className="mod-view">{view}</div>
-        {m.styles && <Styles m={m} actions={actions} />}
+        {m.styles ? <Styles m={m} actions={actions}>{side}</Styles> : side && <aside className="mod-styles">{side}</aside>}
       </div>
       <div className="mod-lower">
         <div className="mod-lower-main">
@@ -88,7 +95,7 @@ function Head({ m, actions }: { m: ModModalModel; actions: ModModalActions }) {
 }
 
 /** The mod's looks as a list to pick from: each one's own picture, or its colour where it has none. */
-function Styles({ m, actions }: { m: ModModalModel; actions: ModModalActions }) {
+function Styles({ m, actions, children }: { m: ModModalModel; actions: ModModalActions; children?: ReactNode }) {
   const styles = m.styles!;
   return (
     <aside className="mod-styles">
@@ -111,6 +118,7 @@ function Styles({ m, actions }: { m: ModModalModel; actions: ModModalActions }) 
           );
         })}
       </div>
+      {children}
     </aside>
   );
 }

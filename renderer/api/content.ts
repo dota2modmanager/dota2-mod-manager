@@ -57,6 +57,8 @@ export interface CatalogApi {
   /** the sounds inside a sound mod, its archive downloaded the first time: those it brings, or else
    * the game's its events name (`game`), up to 400 (crates/mm-core/src/catalog/mod_sounds.rs) */
   modSounds: (category: string, file: string) => Promise<{ sounds: ModSoundListed[] } | { error: string }>;
+  /** a menu background's movie out of its archive; no `bytes` when it has none */
+  modMovie: (file: string) => Promise<{ bytes?: Uint8Array; error?: string }>;
   /** one of those sounds as the page plays it (formats/vsnd.rs); `{error: 'ADPCM'}` for a format no webview plays */
   modSound: (category: string, file: string, path: string) => Promise<
     | { mime: string; seconds: number; silent: boolean; bytes: Uint8Array }
@@ -259,6 +261,18 @@ export interface BackgroundApi {
   state: () => Promise<Reply<{ installed: { id: string; source: string; dim: number; blur: number; enabled: boolean } | null }>>;
   /** a WebM behind the menu (null: the one on now, with a new dimming and blur), put in My mods */
   install: (webm: Uint8Array | null, source: string | null, dim: number, blur: number) => Promise<Reply<{ record: LibRecord }>>;
+}
+
+/** One thing of the main menu that can be hidden: the event's art, its block of buttons, or a tile
+ * of the right column. The game's layout names them all; `title` is already in the app's language. */
+export interface MenuPanelItem { key: string; kind: 'art' | 'block' | 'tile'; title: string; shown: boolean }
+
+/** The main menu's event panels over a background (crates/mm-core/src/looks/menu_panels.rs). */
+export interface MenuPanelsApi {
+  /** what the game's menu has, each thing shown or hidden; the list is the game's, never a fixed one */
+  state: () => Promise<Reply<{ installed: boolean; items: MenuPanelItem[] }>>;
+  /** the menu with these keys hidden, put in My mods; the record goes when nothing is hidden */
+  apply: (hidden: string[]) => Promise<Reply<{ record: LibRecord | null }>>;
 }
 
 /** A hero recoloured part by part: its own file, renderer/api/paint.ts. */

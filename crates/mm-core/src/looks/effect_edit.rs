@@ -282,6 +282,14 @@ fn edit_root(kv: &mut Block, root: &mut Node, edit: &EffectEdit) -> Result<bool,
             &["m_fLifetimeMin", "m_fLifetimeMax"],
             k,
         )?;
+        // the game's particles now set the lifetime as a number put into field 1
+        for n in list_mut(root, "m_Initializers") {
+            let into_life =
+                class_of(n) == "C_INIT_InitFloat" && n.get_mut("m_nOutputField").is_some_and(|f| num(kv, f) == 1.0);
+            if into_life {
+                did |= scale(kv, Some(n), "m_InputValue", k)?;
+            }
+        }
     }
     if let Some(k) = pct(edit.speed) {
         let spheres = |c: &str| {
@@ -421,4 +429,40 @@ pub fn edited_entries(
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// On the game's own file: an effect whose lifetime is a number put into field 1 lives twice
+    /// as long at 200%.
+    #[test]
+    fn the_lifetime_put_into_its_field_is_scaled() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let file = ix
+            .read("particles/econ/items/abaddon/abaddon_2024_cc_wandering_poet_back/abaddon_2024_cc_wandering_poet_back_ambient_eyes_glow.vpcf_c")
+            .unwrap()
+            .unwrap();
+        let mut kv = crate::kv3::read(crate::resource::data(&file, "DATA", 0).unwrap()).unwrap();
+        // the longest roll of the initializer that puts a number into field 1
+        let longest = |kv: &mut Block| {
+            let mut root = kv.root.clone();
+            let n = list_mut(&mut root, "m_Initializers")
+                .iter_mut()
+                .filter(|n| class_of(n) == "C_INIT_InitFloat")
+                .find_map(|n| {
+                    let into_life = n.get_mut("m_nOutputField").is_some_and(|f| num(kv, f) == 1.0);
+                    into_life.then_some(n)
+                })
+                .expect("a lifetime");
+            let max = n.get_mut("m_InputValue").and_then(|v| v.get_mut("m_flRandomMax")).expect("a random lifetime");
+            num(kv, max)
+        };
+        let before = longest(&mut kv);
+        let edit = EffectEdit { size: None, count: None, life: Some(200.0), speed: None, tint: None };
+        assert!(edit_tree(&mut kv, &edit).unwrap());
+        assert_eq!(longest(&mut kv), before * 2.0);
+    }
 }

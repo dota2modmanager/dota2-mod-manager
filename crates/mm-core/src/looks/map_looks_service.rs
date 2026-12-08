@@ -245,7 +245,8 @@ impl MapLooks {
         for rec in lib.list().to_vec() {
             let g = rec.get("generated").cloned().unwrap_or(Value::Null);
             let id = rec.get("id").map(crate::js::string).unwrap_or_default();
-            if !g.get("map").is_some_and(crate::js::truthy) || !ids.contains(&id) {
+            // the map's decor keeps a list under "map" and is built again by its own service
+            if !g.get("map").and_then(Value::as_str).is_some_and(|k| KINDS.contains(&k)) || !ids.contains(&id) {
                 continue;
             }
             match self.replace(inst, lib, &rec, &g, true, log) {
@@ -259,6 +260,24 @@ impl MapLooks {
 
 #[cfg(test)]
 mod tests {
+    /// A patch once logged "towers: pick a look for Radiant or Dire" for a map's decor, whose
+    /// record keeps a list under "map".
+    #[test]
+    fn a_maps_decor_is_not_built_as_towers() {
+        use serde_json::json;
+        let ud = std::env::temp_dir().join(format!("mm-map-looks-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&ud).unwrap();
+        let mut lib = crate::library::Library::new(&ud);
+        let id = lib.add(&json!({ "name": "My map" }), None).unwrap()["id"].clone();
+        lib.update(&id, &json!({ "generated": { "map": ["ground:emerald"] } }), None).unwrap();
+        let inst = crate::installer::Installer::new(None, "russian");
+        let mut said = Vec::new();
+        let ids = [crate::js::string(&id)];
+        assert!(super::MapLooks::new(None).rebuild(&inst, &mut lib, &ids, &mut |m| said.push(m)).is_empty());
+        assert!(said.is_empty(), "{said:?}");
+        let _ = std::fs::remove_dir_all(ud);
+    }
+
     /// The 3D map changes the trees the set's pak changes: each default model of the side into the
     /// set's model in turn, and no tree of the other side's models.
     #[test]

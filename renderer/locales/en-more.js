@@ -790,5 +790,11 @@ const EN = {
   "Мод из каталога": "Catalog mod",
   "Выключить мод": "Switch the mod off",
   "Поверх стоит мод из каталога": "A catalog mod is on top",
+  "Главное меню": "Main menu",
+  "Арт и герои ивента": "Event art and heroes",
+  "Кнопки ивента внизу": "Event buttons at the bottom",
+  "Фон ивента закрывает мод": "The event background covers the mod",
+  "Настройка общая для всех фонов меню.": "This setting is shared by all menu backgrounds.",
+  "Настройки главного меню применены": "Main menu settings applied",
 };
 window.EN_MORE = EN;

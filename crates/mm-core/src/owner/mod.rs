@@ -192,6 +192,24 @@ pub type R = Result<Value, String>;
 type Group = (&'static [&'static str], fn(&Owner, &str, &[Value]) -> Option<R>);
 
 /// Every group the owner answers.
+/// The channels after which another menu background may be the one in force.
+const BACKGROUND_CHANGES: [&str; 14] = [
+    "mods:install",
+    "mods:update",
+    "mods:importDialog",
+    "mods:importPaths",
+    "mods:importBuffers",
+    "mods:setEnabled",
+    "mods:setEnabledMany",
+    "mods:remove",
+    "mods:removeMany",
+    "mods:move",
+    "mods:reorder",
+    "packs:combine",
+    "presets:apply",
+    "background:install",
+];
+
 const GROUPS: &[Group] = &[
     (crate::owner_settings::CHANNELS, crate::owner_settings::handle),
     (crate::owner_library::CHANNELS, crate::owner_library::handle),
@@ -495,6 +513,9 @@ impl Owner {
                 if self.telemetry_on.load(Ordering::SeqCst) {
                     self.telemetry.count(name);
                 }
+            }
+            if BACKGROUND_CHANGES.contains(&channel) {
+                crate::owner_game::fit_background(self);
             }
             Some(answer)
         })

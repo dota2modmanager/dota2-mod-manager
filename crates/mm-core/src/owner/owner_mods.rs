@@ -334,6 +334,8 @@ fn install(o: &Owner, payload: &Value) -> Value {
         if rebuild {
             let _ = o.refresh_schema_in_background().recv();
         }
+        // an old interface file of it would stop Dota (game/stale_interface.rs)
+        crate::owner_game::carry_stale_mods(o, patch_marks(o, false));
         o.progress(json!({ "type": "done", "label": name }));
         count_install(o, &cat, &name, payload.get("styleLabel"));
         Ok(json!({ "ok": true, "record": rec, "replaced": replaced, "folded": folded }))
@@ -550,18 +552,25 @@ fn list(o: &Owner) -> Value {
 /// asked for once a session; offline, the copy kept last time answers, and with none no card is
 /// marked. Never an error the window has to show: a missing mark is the quiet way to fail.
 fn patch_impact_for_catalog(o: &Owner) -> Value {
+    patch_marks(o, true)
+}
+
+/// The marks, from the file as published now (`fresh`) or the copy kept last time.
+pub(crate) fn patch_marks(o: &Owner, fresh: bool) -> Value {
     let run = || -> Result<Value, String> {
         let (net, store) = {
             let c = o.core();
             (c.net.clone(), crate::patch_impact::PatchImpact::new(&c.user_data))
         };
-        let fetched = net
-            .fetch_text(crate::patch_impact::PI_URL, crate::net_fetch::FetchOptions::default())
-            .map_err(|e| e.message)
-            .and_then(|t| store.store(&t));
+        let fetched = fresh.then(|| {
+            net.fetch_text(crate::patch_impact::PI_URL, crate::net_fetch::FetchOptions::default())
+                .map_err(|e| e.message)
+                .and_then(|t| store.store(&t))
+        });
         let (impact, error) = match fetched {
-            Ok(v) => (Some(v), None),
-            Err(e) => (store.load(), Some(e)),
+            Some(Ok(v)) => (Some(v), None),
+            Some(Err(e)) => (store.load(), Some(e)),
+            None => (store.load(), None),
         };
         let Some(impact) = impact else { return Ok(json!({ "marks": {}, "error": error })) };
         let cat = o.core().catalog.load(&net, false)?;

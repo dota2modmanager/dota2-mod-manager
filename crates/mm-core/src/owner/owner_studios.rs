@@ -14,6 +14,8 @@ pub const CHANNELS: &[&str] = &[
     "decor:install",
     "background:state",
     "background:install",
+    "menupanels:state",
+    "menupanels:apply",
     "pumpkin:redeem",
     "grid:state",
     "grid:apply",
@@ -61,6 +63,31 @@ fn installed(o: &Owner, build: impl FnOnce(&mut Core, &mut dyn FnMut(String)) ->
     match r {
         Ok(record) => json!({ "ok": true, "record": record }),
         Err(e) => json!({ "error": e }),
+    }
+}
+
+/// The menu's panels (looks/menu_panels.rs), titled in the app's language.
+fn menu_panels<T>(
+    settings: &crate::settings::Settings,
+    game: &std::path::Path,
+    f: impl FnOnce(crate::menu_panels::MenuPanels) -> T,
+) -> T {
+    let lang = if settings.get("uiLang").and_then(Value::as_str) == Some("ru") { "russian" } else { "english" };
+    f(crate::menu_panels::MenuPanels { game, lang })
+}
+
+/// The panels' pak built again: it starts from the copies of the menu's files the mods have, so it
+/// follows them. Called after the background's own pak is in step (owner_game.rs).
+pub fn refresh_menu_panels(o: &Owner) {
+    let mut lines = Vec::new();
+    {
+        let mut c = o.core();
+        let Some(game) = c.game() else { return };
+        let Core { installer, library, settings, .. } = &mut *c;
+        menu_panels(settings, &game, |svc| svc.refresh(installer, library, &mut |m| lines.push(m)));
+    }
+    for l in lines {
+        o.diag(&l);
     }
 }
 
@@ -121,6 +148,22 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             decor_install(o, args)
         }
         "background:state" => ok_with(Ok(crate::menu_background_service::MenuBackground::state(&o.core().library))),
+        "menupanels:state" => {
+            let c = o.core();
+            let Some(game) = c.game() else {
+                return json!({ "error": crate::i18n::t("Не указана папка игры", &[]) });
+            };
+            ok_with(menu_panels(&c.settings, &game, |svc| svc.state(&c.installer, &c.library)))
+        }
+        "menupanels:apply" => {
+            let hidden: Vec<String> =
+                a0.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+            installed(o, |c, log| {
+                let game = c.game().ok_or_else(|| crate::i18n::t("Не указана папка игры", &[]))?;
+                let Core { installer, library, settings, .. } = c;
+                menu_panels(settings, &game, |svc| svc.install(installer, library, &hidden, log))
+            })
+        }
         "background:install" => {
             let webm = match crate::owner::bytes_of(&a0) {
                 Ok(b) => b,

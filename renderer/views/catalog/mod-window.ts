@@ -18,6 +18,7 @@ import { playablePreview } from '../../catalog/preview.ts';
 import { redrawScreen } from '../../catalog/screen/root.tsx';
 import { showModModal } from '../../catalog/modal/root.tsx';
 import type { ModModalModel } from '../../catalog/modal/model.ts';
+import type { MenuPanelItem } from '../../api/content.ts';
 import type { Mod } from '../../catalog/types.ts';
 import { categoryMods, customPacks, saveCustomPacks } from './lists.ts';
 import { modStage } from '../../catalog/modal/stage.ts';
@@ -40,18 +41,65 @@ interface ModWindow {
   styleIdx: number;
   /** a pack's members dropped for this install */
   packExcluded: Set<string>;
+  /** the main menu's event panels: the game's list and the pick not yet applied. Lives here, on
+   * the window, so a redraw (a look picked, an install behind) never loses the pick. */
+  panels: { items: MenuPanelItem[]; hidden: Set<string>; busy: boolean; fresh: boolean } | null;
+  /** a menu background's movie from its archive, for the file it was asked for: undefined while
+   * it comes, null when there is none */
+  movie: { file: string; url: string | null | undefined } | null;
 }
 
 let open: ModWindow | null = null;
-sharesOverlay(() => { open = null; });
+sharesOverlay(() => { dropMovie(open); open = null; });
+
+function dropMovie(st: ModWindow | null): void {
+  if (st?.movie?.url) URL.revokeObjectURL(st.movie.url);
+  if (st) st.movie = null;
+}
+
+/** The background's own movie: the catalog's picture of it carries a watermark on older mods. */
+async function loadMovie(st: ModWindow, file: string): Promise<void> {
+  const r = await window.api.catalog.modMovie(file).catch(() => null);
+  if (open !== st || st.movie?.file !== file) return;
+  st.movie.url = r?.bytes ? URL.createObjectURL(new Blob([r.bytes as Uint8Array<ArrayBuffer>], { type: 'video/webm' })) : null;
+  drawModal();
+}
 onInstalling(() => { if (open) drawModal(); });
 // no card asks for the patch marks, so the first window opened can come before the answer
 onPatchImpact(() => { if (open) drawModal(); });
 
 export function openModWindow(categoryId: string, mod: Mod, from: Element | null): void {
   takeOverlay();
-  open = { categoryId, mod, styleIdx: styleIndex(categoryId, mod), packExcluded: new Set() };
+  const st: ModWindow = { categoryId, mod, styleIdx: styleIndex(categoryId, mod), packExcluded: new Set(), panels: null, movie: null };
+  open = st;
   openOverlay(drawModal, from);
+  // the menu's panels are the game's own list, asked once per window; an error or an empty list
+  // leaves the block out
+  if (categoryId === 'backgrounds') void loadMenuPanels(st);
+}
+
+/** The game's front page list, into the window it was asked for; a later window drops the answer. */
+async function loadMenuPanels(st: ModWindow): Promise<void> {
+  const r = await window.api.menuPanels.state().catch(() => null);
+  if (open !== st || !r || r.error || !r.items?.length) return;
+  st.panels = { items: r.items, hidden: new Set(r.items.filter((i) => !i.shown).map((i) => i.key)), busy: false, fresh: !r.installed };
+  drawModal();
+}
+
+/** Apply the pick: the keys switched off go to the game, the pick stays either way. */
+async function applyMenuPanels(st: ModWindow): Promise<void> {
+  const p = st.panels;
+  if (!p || p.busy) return;
+  p.busy = true;
+  drawModal();
+  const r = await window.api.menuPanels.apply([...p.hidden]).catch((err) => ({ error: String(err?.message || err) }));
+  p.busy = false;
+  if (open !== st) return;
+  if (r.error) { toast(r.error, 'error'); drawModal(); return; }
+  toast(L`Настройки главного меню применены`);
+  await refreshInstalledIndex();
+  redrawScreen();
+  drawModal();
 }
 
 const LINK_LABEL: Record<string, string> = {
@@ -80,6 +128,17 @@ function drawModal(): void {
   const style = styles ? styles[styleIdx] : null;
   const fileRef = style ? style.file : mod.file;
   const target = fileRef && /\.(vpk|zip)$/i.test(fileRef) ? fileRef : null;
+  // with no pick of the player's yet, a movie mod keeps the event's parts away once installed
+  // (looks/background_fit.rs), so the preview starts that way
+  if (st.panels?.fresh && st.movie?.url) {
+    st.panels.fresh = false;
+    for (const i of st.panels.items) if (i.kind !== 'tile') st.panels.hidden.add(i.key);
+  }
+  if (categoryId === 'backgrounds' && target && st.movie?.file !== target) {
+    dropMovie(st);
+    st.movie = { file: target, url: undefined };
+    void loadMovie(st, target);
+  }
   const isPack = mod.type === 'pack';
   const styleLabel = style ? style.label : null;
   const preview = style?.preview || mod.preview;
@@ -135,6 +194,9 @@ function drawModal(): void {
     patch: patchText,
     stage: modStage(categoryId, mod, target, state.settings?.modPreview3d !== false),
     sounds: isPack ? null : modSounds(categoryId, target),
+    menuPanels: st.panels
+      ? { items: st.panels.items, hidden: [...st.panels.hidden], busy: st.panels.busy, movie: st.movie ? st.movie.url : null }
+      : null,
     creator: categoryId === 'tools' || isPack ? null : creatorOf(mod, [...state.modIndex.values()].map((x) => x.mod), categoryMods(categoryId)),
   };
 
@@ -159,6 +221,15 @@ function drawModal(): void {
       else excluded.add(name);
       redraw();
     },
+    toggleMenuPanel: (key) => {
+      const p = st.panels;
+      if (!p) return;
+      p.fresh = false;
+      if (p.hidden.has(key)) p.hidden.delete(key);
+      else p.hidden.add(key);
+      redraw();
+    },
+    applyMenuPanels: () => void applyMenuPanels(st),
     savePack: (name) => savePack(mod, name, members.filter((x) => !excluded.has(x.name)).map((x) => x.name)),
     deletePack: async () => {
       if (!await confirmDialog(L`Удалить пак «${catalogName(mod.name)}»?`)) return;
