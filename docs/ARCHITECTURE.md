@@ -45,7 +45,7 @@ else, and the window e2e fails on any refusal in the app's log.
 | `arcana/` | 12 | Arcanas, personas and their bases, gems and the rank look. |
 | `catalog/` | 20 | The mod catalog and everything fetched over the network: mirrors, the remote config, pictures, counters, links, a sound mod heard before it goes in. |
 | `formats/` | 23 | File formats the game and the tools speak: KeyValues, VPK, compiled resources, textures, sounds, images, archives. |
-| `game/` | 21 | Dota on this machine: finding it, its language folders, gameinfo and signatures, watching it run and patch, and the match report Dota posts to match mode. |
+| `game/` | 22 | Dota on this machine: finding it, its language folders, gameinfo and signatures, watching it run and patch, and the match report Dota posts to match mode. |
 | `install/` | 24 | Putting mods into the game and keeping the record of them: the installer, the library, imports and removal. |
 | `item_builder/` | 33 | The item builder: what a pick writes, its effects, styles, sets, sounds and the look on everybody. |
 | `looks/` | 45 | Looks beyond items: the menu, the map, the HUD, cursors, recolours, effect edits. |
