@@ -57,6 +57,8 @@ export interface CatalogApi {
   /** the sounds inside a sound mod, its archive downloaded the first time: those it brings, or else
    * the game's its events name (`game`), up to 400 (crates/mm-core/src/catalog/mod_sounds.rs) */
   modSounds: (category: string, file: string) => Promise<{ sounds: ModSoundListed[] } | { error: string }>;
+  /** a menu background's movie out of its archive; no `bytes` when it has none */
+  modMovie: (file: string) => Promise<{ bytes?: Uint8Array; error?: string }>;
   /** one of those sounds as the page plays it (formats/vsnd.rs); `{error: 'ADPCM'}` for a format no webview plays */
   modSound: (category: string, file: string, path: string) => Promise<
     | { mime: string; seconds: number; silent: boolean; bytes: Uint8Array }

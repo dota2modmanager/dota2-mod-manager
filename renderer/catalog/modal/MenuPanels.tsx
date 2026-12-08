@@ -25,7 +25,11 @@ export function MenuStage({ p, picture }: { p: Panels; picture: ReactNode }) {
   const tiles = p.items.filter((i) => i.kind === 'tile');
   return (
     <div className={art ? 'menu-stage covered' : 'menu-stage'}>
-      <div className="menu-stage-picture">{picture}</div>
+      {/* the mod's own movie; the catalog's picture only when the mod has none */}
+      <div className="menu-stage-picture">
+        {p.movie ? <video src={p.movie} autoPlay muted loop playsInline />
+          : p.movie === undefined ? <span className="ms menu-stage-wait">progress_activity</span> : picture}
+      </div>
       {art && <div className="menu-stage-art"><span>{L`Фон ивента закрывает мод`}</span></div>}
       <div className="menu-stage-chrome" aria-hidden="true">
         <div className="menu-stage-top"><i /><i /><i /><i /><i /></div>

@@ -53,7 +53,7 @@ export interface ModModalModel {
   sounds: { category: string; file: string } | null;
   /** the main menu's event panels over this background (MenuPanels.tsx); null when the game lists
    * none or could not be asked. `hidden` is the player's pick, kept until Apply takes it. */
-  menuPanels: { items: MenuPanelItem[]; hidden: string[]; busy: boolean } | null;
+  menuPanels: { items: MenuPanelItem[]; hidden: string[]; busy: boolean; movie: string | null | undefined } | null;
   /** who made it: the first author, with how many mods of theirs the catalog has, and in this category */
   creator: { name: string; mods: number; here: number } | null;
 }

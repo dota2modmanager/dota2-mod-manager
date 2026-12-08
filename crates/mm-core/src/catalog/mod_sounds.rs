@@ -83,6 +83,13 @@ impl Opened {
         self.indexes.iter().flat_map(Index::paths)
     }
 
+    /// The movie a menu background brings, when it is the one of its shape: exactly one WebM.
+    pub fn movie(&self) -> Option<Vec<u8>> {
+        let mut movies = self.paths().filter(|p| p.ends_with(".webm"));
+        let (Some(movie), None) = (movies.next(), movies.next()) else { return None };
+        self.read(movie)
+    }
+
     /// The compiled sounds the mod brings.
     pub fn sounds(&self) -> Vec<String> {
         let mut out: Vec<String> = self.paths().filter(|p| p.ends_with(".vsnd_c")).map(String::from).collect();
