@@ -70,6 +70,28 @@ fn steam_busy(game: Option<&Path>) -> Option<&'static str> {
     crate::steam_appstate::steam_work(crate::steam_appstate::read_app_state(game).as_ref())
 }
 
+/// The app's pak over the menu background kept in step with the mods and the game
+/// (looks/background_fit.rs). Not while the game is held: the next start looks again.
+pub fn fit_background(o: &Owner) {
+    if o.blocked("install").is_some() {
+        return;
+    }
+    let done = {
+        let mut c = o.core();
+        let c = &mut *c;
+        let Some(game) = c.game() else { return };
+        if steam_busy(Some(&game)).is_some() || c.installer.master_is_off().unwrap_or(false) {
+            return;
+        }
+        crate::background_fit::sync(&c.installer, &mut c.library, &game)
+    };
+    match done {
+        Ok(true) => o.diag("menu background: fitted to the game as it is now"),
+        Ok(false) => {}
+        Err(e) => o.diag(&format!("menu background: could not fit it to the game: {e}")),
+    }
+}
+
 /// Repair after a patch (game/game_repair.rs repairAfterPatch): the window is told what came of it,
 /// and while Dota or Steam holds the game the repair looks again in a while.
 pub fn repair_after_patch(o: &Owner, reason: Value) {
@@ -131,6 +153,9 @@ pub fn repair_after_patch(o: &Owner, reason: Value) {
         o.shell.event("patch-repair", vec![sent.clone()]);
     }
     o.after_repair(later, after.rebuild);
+    if !after.retry {
+        fit_background(o);
+    }
     if after.retry {
         if let Some(me) = o.me() {
             std::thread::spawn(move || {

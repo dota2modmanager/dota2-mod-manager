@@ -92,7 +92,7 @@ pub fn panels(root: &Node, name: &str) -> Vec<Vec<usize>> {
     out
 }
 
-fn at_mut<'a>(mut n: &'a mut Node, path: &[usize]) -> &'a mut Node {
+pub(crate) fn at_mut<'a>(mut n: &'a mut Node, path: &[usize]) -> &'a mut Node {
     for &i in path {
         n = match &mut n.value {
             Value::Object(m) => m.get_index_mut(i).expect("a path walk found").1,
@@ -114,7 +114,7 @@ pub fn set_attribute(panel: &mut Node, name: &str, value: &str) {
 }
 
 /// The compiled layout with its LaCo tree changed by `change`.
-fn rewrite(file: &[u8], change: impl FnOnce(&mut Node) -> Result<(), String>) -> Result<Vec<u8>, String> {
+pub(crate) fn rewrite(file: &[u8], change: impl FnOnce(&mut Node) -> Result<(), String>) -> Result<Vec<u8>, String> {
     let laco = crate::resource::data(file, "LaCo", 0).map_err(|e| e.0)?;
     let mut kv = crate::kv3::read(laco).map_err(|e| e.0)?;
     change(&mut kv.root)?;
@@ -128,7 +128,7 @@ pub fn veil(dim: f64) -> String {
 }
 
 /// The panels the last match's background gets: the movie, then the veil over it.
-fn movie_panels(look: Look, like: &Node) -> Vec<Node> {
+fn movie_panels(look: Look, like: &Node, movie: &str) -> Vec<Node> {
     let blur = look.blur.clamp(0.0, 20.0).round() as i64;
     let line = like.get("sourceLineColumn").cloned();
     let panel = |name: &str, attrs: Vec<Node>| {
@@ -145,7 +145,7 @@ fn movie_panels(look: Look, like: &Node) -> Vec<Node> {
             "MoviePanel",
             vec![
                 attribute("id", "D2MMBackground"),
-                attribute("src", &format!("s2r://{MOVIE}")),
+                attribute("src", &format!("s2r://{movie}")),
                 attribute("repeat", "true"),
                 attribute("autoplay", "onload"),
                 attribute("hittest", "false"),
@@ -168,6 +168,11 @@ pub type Read<'a> = &'a dyn Fn(&str) -> Result<Option<Vec<u8>>, String>;
 
 /// The three layouts with the movie in them, out of the game's own.
 pub fn background_layouts(read: Read, look: Look) -> Result<Vec<(String, Vec<u8>)>, String> {
+    background_layouts_for(read, look, MOVIE)
+}
+
+/// The same with the movie at `movie`, which the pak itself or another one holds.
+pub fn background_layouts_for(read: Read, look: Look, movie: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
     let get = |file: &str| -> Result<Vec<u8>, String> {
         read(file)?.ok_or_else(|| t("В игре нет файла {0}", &[json!(file)]))
     };
@@ -197,8 +202,8 @@ pub fn background_layouts(read: Read, look: Look) -> Result<Vec<(String, Vec<u8>
             set_attribute(&mut children(shown)[i], "style", "visibility: collapse;");
         }
         let made = match own.first() {
-            Some(&i) => movie_panels(look, &children(shown)[i]),
-            None => movie_panels(look, shown),
+            Some(&i) => movie_panels(look, &children(shown)[i], movie),
+            None => movie_panels(look, shown, movie),
         };
         let list = children(shown);
         let at = own.first().map_or(list.len(), |&i| i + 1);

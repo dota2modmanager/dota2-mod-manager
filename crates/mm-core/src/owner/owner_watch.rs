@@ -101,6 +101,13 @@ pub fn start_patch(o: &Arc<Owner>) {
     }
     let stamp = o.core().settings.get("gameStamp").and_then(Value::as_str).map(str::to_string);
     watcher.start(stamp);
+    // a game patched while the app was closed, or a background put on before this was here
+    let weak = Arc::downgrade(o);
+    std::thread::spawn(move || {
+        if let Some(o) = weak.upgrade() {
+            crate::owner_game::fit_background(&o);
+        }
+    });
 }
 
 /// A page loaded afresh has not heard the answer yet: the next turn tells it.
