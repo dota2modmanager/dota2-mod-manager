@@ -4,6 +4,15 @@
       "id": "hero-items",
       "mods": [
         {
+          "name": "Tinker Miku X Teto Slippers",
+          "styleLabel": null,
+          "group": "tinker",
+          "image": {"src":"/mods/tinker-miku-x-teto-slippers.webp","width":854,"height":480},
+          "author": "4d4mf",
+          "authorUrl": "https://discordapp.com/users/694961381354504285/",
+          "date": 1796676396
+        },
+        {
           "name": "Broodmother Basic Bee",
           "styleLabel": null,
           "group": "broodmother",
@@ -2683,6 +2692,18 @@
     {
       "id": "backgrounds",
       "mods": [
+        {
+          "name": "Origami Tobiichi World End",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/origami-tobiichi-world-end.webp","width":854,"height":480},
+          "author": "MAKCIKOVICH",
+          "authorUrl": "https://steamcommunity.com/id/makcikovich/",
+          "date": 1796676736
+        },
+        {"name":"Asian","styleLabel":null,"group":null,"image":{"src":"/mods/asian.webp","width":854,"height":480},"author":"dispxrsion","authorUrl":null,"date":1796676396},
+        {"name":"Mamulechka","styleLabel":null,"group":null,"image":{"src":"/mods/mamulechka.webp","width":854,"height":480},"author":"mtrv","authorUrl":null,"date":1796676396},
+        {"name":"Tcoaal Heart","styleLabel":null,"group":null,"image":{"src":"/mods/tcoaal-heart.webp","width":854,"height":480},"author":"NoName","authorUrl":null,"date":1796676396},
         {"name":"Aoi Mukou","styleLabel":null,"group":null,"image":{"src":"/mods/aoi-mukou.webp","width":854,"height":480},"author":"NoName","authorUrl":null,"date":1796580237},
         {"name":"Forest","styleLabel":null,"group":null,"image":{"src":"/mods/forest.webp","width":854,"height":480},"author":"quizor","authorUrl":null,"date":1796580237},
         {"name":"Mlp","styleLabel":null,"group":null,"image":{"src":"/mods/mlp.webp","width":854,"height":480},"author":"NoName","authorUrl":null,"date":1796580237},
@@ -2717,15 +2738,6 @@
           "author": "Swin-РукаBlood",
           "authorUrl": "https://discord.gg/SCnUSB4j6S",
           "date": 1795332202
-        },
-        {
-          "name": "Origami Tobiichi World End",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/origami-tobiichi-world-end.webp","width":854,"height":480},
-          "author": "MAKCIKOVICH",
-          "authorUrl": "https://steamcommunity.com/id/makcikovich/",
-          "date": 1795274794
         },
         {"name":"Ahegao","styleLabel":null,"group":null,"image":{"src":"/mods/ahegao.webp","width":854,"height":480},"author":"Anonymous","authorUrl":null,"date":1795162294},
         {
@@ -3726,6 +3738,25 @@
       "id": "hero-sounds",
       "mods": [
         {
+          "name": "Arc Warden Onda Ult Sound",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/arc-warden-onda-ult-sound.webp","width":854,"height":480},
+          "author": "exolure",
+          "authorUrl": null,
+          "date": 1796676396
+        },
+        {"name":"Axe Ult I Wont Wake Up","styleLabel":null,"group":null,"image":{"src":"/mods/axe-ult-i-wont-wake-up.webp","width":854,"height":480},"author":"exolure","authorUrl":null,"date":1796676396},
+        {
+          "name": "Bloodseeker Ult Ttfd Twice",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/bloodseeker-ult-ttfd-twice.webp","width":854,"height":480},
+          "author": "exolure",
+          "authorUrl": null,
+          "date": 1796676396
+        },
+        {
           "name": "Bristleback Automaton Ru",
           "styleLabel": null,
           "group": null,
@@ -4427,6 +4458,15 @@
       "id": "parts",
       "mods": [
         {
+          "name": "Hero Auto Pick",
+          "styleLabel": null,
+          "group": "misc",
+          "image": {"src":"/mods/hero-auto-pick.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1796677219
+        },
+        {
           "name": "Crystal Interface",
           "styleLabel": null,
           "group": "main-menu",
@@ -4582,15 +4622,6 @@
           "author": "YZT",
           "authorUrl": "https://t.me/YZTdota",
           "date": 1793620367
-        },
-        {
-          "name": "Hero Auto Pick",
-          "styleLabel": null,
-          "group": "misc",
-          "image": {"src":"/mods/hero-auto-pick.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1793169329
         },
         {
           "name": "Black Top Bar 2",
@@ -7661,7 +7692,7 @@
           "image": {"src":"/mods/carnival.webp","width":854,"height":480},
           "author": "hrdq",
           "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1796399738
+          "date": 1796687999
         },
         {
           "name": "Crownfall",
@@ -7670,7 +7701,7 @@
           "image": {"src":"/mods/crownfall.webp","width":854,"height":480},
           "author": "hrdq",
           "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1796399738
+          "date": 1796687999
         },
         {
           "name": "Dota+ Autumn",
@@ -7679,7 +7710,7 @@
           "image": {"src":"/mods/dota-autumn.webp","width":1280,"height":720},
           "author": "hrdq",
           "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1796399738
+          "date": 1796687999
         },
         {
           "name": "Dota+ Spring",
@@ -7688,7 +7719,7 @@
           "image": {"src":"/mods/dota-spring.webp","width":1280,"height":720},
           "author": "hrdq",
           "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1796399738
+          "date": 1796687999
         },
         {
           "name": "Dota+ Summer",
@@ -7697,7 +7728,7 @@
           "image": {"src":"/mods/dota-summer.webp","width":1280,"height":720},
           "author": "hrdq",
           "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1796399738
+          "date": 1796687999
         },
         {
           "name": "Dota+ Winter",
@@ -7706,7 +7737,7 @@
           "image": {"src":"/mods/dota-winter.webp","width":1280,"height":720},
           "author": "hrdq",
           "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1796399738
+          "date": 1796687999
         },
         {
           "name": "The Kings New Journey",
@@ -7715,7 +7746,7 @@
           "image": {"src":"/mods/the-kings-new-journey.webp","width":1280,"height":720},
           "author": "hrdq",
           "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1796399738
+          "date": 1796687999
         },
         {
           "name": "TI10 Sanctum of the Divine",
@@ -7724,7 +7755,7 @@
           "image": {"src":"/mods/ti10-sanctum-of-the-divine.webp","width":1280,"height":720},
           "author": "hrdq",
           "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1796399738
+          "date": 1796687999
         },
         {
           "name": "TI5 Desert Terrain",
@@ -7733,7 +7764,7 @@
           "image": {"src":"/mods/ti5-desert-terrain.webp","width":1280,"height":720},
           "author": "hrdq",
           "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1796399738
+          "date": 1796687999
         },
         {
           "name": "TI6 Immortal Gardens",
@@ -7742,7 +7773,7 @@
           "image": {"src":"/mods/ti6-immortal-gardens.webp","width":1280,"height":720},
           "author": "hrdq",
           "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1796399738
+          "date": 1796687999
         },
         {
           "name": "TI7 Reefs Edge",
@@ -7751,7 +7782,7 @@
           "image": {"src":"/mods/ti7-reefs-edge.webp","width":1280,"height":720},
           "author": "hrdq",
           "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1796399738
+          "date": 1796687999
         },
         {
           "name": "TI8 Emerald Abyss",
@@ -7760,7 +7791,7 @@
           "image": {"src":"/mods/ti8-emerald-abyss.webp","width":1280,"height":720},
           "author": "hrdq",
           "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1796399738
+          "date": 1796687999
         },
         {
           "name": "TI9 Overgrown Empire",
@@ -7769,7 +7800,7 @@
           "image": {"src":"/mods/ti9-overgrown-empire.webp","width":1280,"height":720},
           "author": "hrdq",
           "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1796399738
+          "date": 1796687999
         },
         {
           "name": "Bedrock",
