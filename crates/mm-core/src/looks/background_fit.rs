@@ -97,7 +97,10 @@ fn in_force(inst: &Installer, lib: &Library) -> Option<(Value, Mod)> {
         .list()
         .iter()
         .filter(|r| r.get("enabled") != Some(&Value::Bool(false)))
-        .filter(|r| r.get("generated").is_none_or(|g| g.get("backgroundFit").is_none()))
+        // the app's own paks over the menu: this one, and the panels' (menu_panels.rs)
+        .filter(|r| {
+            r.get("generated").is_none_or(|g| g.get("backgroundFit").is_none() && g.get("menuPanels").is_none())
+        })
         .filter_map(|r| {
             let rel = files_of(r.get("files").unwrap_or(&Value::Null))
                 .into_iter()
@@ -121,6 +124,15 @@ fn in_force(inst: &Installer, lib: &Library) -> Option<(Value, Mod)> {
         return look_at(&paths, &read).map(|m| (rec.clone(), m));
     }
     None
+}
+
+/// The movie behind the menu now: a mod's of this shape, or the player's own background's.
+pub fn movie_in_force(inst: &Installer, lib: &Library) -> Option<String> {
+    let own = lib.list().iter().any(|r| {
+        r.get("enabled") != Some(&Value::Bool(false))
+            && r.get("generated").and_then(|g| g.get("background")).is_some_and(crate::js::truthy)
+    });
+    in_force(inst, lib).map(|(_, m)| m.movie).or_else(|| own.then(|| crate::menu_background::MOVIE.to_string()))
 }
 
 fn remove(inst: &Installer, lib: &mut Library, rec: &Value) -> Result<(), String> {

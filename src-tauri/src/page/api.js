@@ -204,6 +204,8 @@
       modModel: (file, model) => mm.invoke('decor:modModel', file, model).then(wholeAnswer),
     },
     background: { state: () => mm.invoke('background:state'), install: (webm, source, dim, blur) => mm.invoke('background:install', webm, source, dim, blur) },
+    // the main menu's event panels, each shown or hidden (looks/menu_panels.rs)
+    menuPanels: { state: () => mm.invoke('menupanels:state'), apply: (hidden) => mm.invoke('menupanels:apply', hidden) },
     // a hero's portrait and movie in the hero picker of the user's own
     portraits: { state: () => mm.invoke('portraits:state'), hero: (h) => mm.invoke('portraits:hero', h), set: (h, stills, movie, drop, source) => mm.invoke('portraits:set', h, stills, movie, drop, source) },
     // a cursor set of the user's own, every cursor drawn by the window

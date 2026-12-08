@@ -33,6 +33,7 @@ pub mod map_scene;
 pub mod map_swaps;
 pub mod menu_background;
 pub mod menu_background_service;
+pub mod menu_panels;
 pub mod own_music;
 pub mod own_music_service;
 pub mod paint_recipe;

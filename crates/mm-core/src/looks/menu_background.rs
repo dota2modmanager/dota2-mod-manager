@@ -128,7 +128,7 @@ pub fn veil(dim: f64) -> String {
 }
 
 /// The panels the last match's background gets: the movie, then the veil over it.
-fn movie_panels(look: Look, like: &Node, movie: &str) -> Vec<Node> {
+pub(crate) fn movie_panels(look: Look, like: &Node, movie: &str) -> Vec<Node> {
     let blur = look.blur.clamp(0.0, 20.0).round() as i64;
     let line = like.get("sourceLineColumn").cloned();
     let panel = |name: &str, attrs: Vec<Node>| {

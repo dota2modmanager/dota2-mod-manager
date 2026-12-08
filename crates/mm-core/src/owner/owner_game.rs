@@ -90,6 +90,7 @@ pub fn fit_background(o: &Owner) {
         Ok(false) => {}
         Err(e) => o.diag(&format!("menu background: could not fit it to the game: {e}")),
     }
+    crate::owner_studios::refresh_menu_panels(o);
 }
 
 /// Repair after a patch (game/game_repair.rs repairAfterPatch): the window is told what came of it,

@@ -497,6 +497,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "clarity:apply",
             "clarity:revert",
             "background:state",
+            "menupanels:state",
             "music:state",
             "cursor:state",
             "icons:heroes",
@@ -770,6 +771,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
                 "background:install",
                 vec![optional(bytes(48.0 * MB)), optional(str_(200, 0)), num(0.0, 0.9), num(0.0, 20.0)],
             ),
+            ("menupanels:apply", vec![list(str_(120, 1), 40)]),
             ("music:keep", vec![bytes(112.0 * MB)]),
             (
                 "music:install",

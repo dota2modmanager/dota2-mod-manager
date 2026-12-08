@@ -193,7 +193,7 @@ type Group = (&'static [&'static str], fn(&Owner, &str, &[Value]) -> Option<R>);
 
 /// Every group the owner answers.
 /// The channels after which another menu background may be the one in force.
-const BACKGROUND_CHANGES: [&str; 12] = [
+const BACKGROUND_CHANGES: [&str; 14] = [
     "mods:install",
     "mods:update",
     "mods:importDialog",
@@ -203,7 +203,9 @@ const BACKGROUND_CHANGES: [&str; 12] = [
     "mods:setEnabledMany",
     "mods:remove",
     "mods:removeMany",
+    "mods:move",
     "mods:reorder",
+    "packs:combine",
     "presets:apply",
     "background:install",
 ];

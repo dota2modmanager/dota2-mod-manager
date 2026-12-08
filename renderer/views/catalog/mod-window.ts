@@ -18,6 +18,7 @@ import { playablePreview } from '../../catalog/preview.ts';
 import { redrawScreen } from '../../catalog/screen/root.tsx';
 import { showModModal } from '../../catalog/modal/root.tsx';
 import type { ModModalModel } from '../../catalog/modal/model.ts';
+import type { MenuPanelItem } from '../../api/content.ts';
 import type { Mod } from '../../catalog/types.ts';
 import { categoryMods, customPacks, saveCustomPacks } from './lists.ts';
 import { modStage } from '../../catalog/modal/stage.ts';
@@ -40,6 +41,9 @@ interface ModWindow {
   styleIdx: number;
   /** a pack's members dropped for this install */
   packExcluded: Set<string>;
+  /** the main menu's event panels: the game's list and the pick not yet applied. Lives here, on
+   * the window, so a redraw (a look picked, an install behind) never loses the pick. */
+  panels: { items: MenuPanelItem[]; hidden: Set<string>; busy: boolean } | null;
 }
 
 let open: ModWindow | null = null;
@@ -50,8 +54,36 @@ onPatchImpact(() => { if (open) drawModal(); });
 
 export function openModWindow(categoryId: string, mod: Mod, from: Element | null): void {
   takeOverlay();
-  open = { categoryId, mod, styleIdx: styleIndex(categoryId, mod), packExcluded: new Set() };
+  const st: ModWindow = { categoryId, mod, styleIdx: styleIndex(categoryId, mod), packExcluded: new Set(), panels: null };
+  open = st;
   openOverlay(drawModal, from);
+  // the menu's panels are the game's own list, asked once per window; an error or an empty list
+  // leaves the block out
+  if (categoryId === 'backgrounds') void loadMenuPanels(st);
+}
+
+/** The game's front page list, into the window it was asked for; a later window drops the answer. */
+async function loadMenuPanels(st: ModWindow): Promise<void> {
+  const r = await window.api.menuPanels.state().catch(() => null);
+  if (open !== st || !r || r.error || !r.items?.length) return;
+  st.panels = { items: r.items, hidden: new Set(r.items.filter((i) => !i.shown).map((i) => i.key)), busy: false };
+  drawModal();
+}
+
+/** Apply the pick: the keys switched off go to the game, the pick stays either way. */
+async function applyMenuPanels(st: ModWindow): Promise<void> {
+  const p = st.panels;
+  if (!p || p.busy) return;
+  p.busy = true;
+  drawModal();
+  const r = await window.api.menuPanels.apply([...p.hidden]).catch((err) => ({ error: String(err?.message || err) }));
+  p.busy = false;
+  if (open !== st) return;
+  if (r.error) { toast(r.error, 'error'); drawModal(); return; }
+  toast(L`Настройки главного меню применены`);
+  await refreshInstalledIndex();
+  redrawScreen();
+  drawModal();
 }
 
 const LINK_LABEL: Record<string, string> = {
@@ -135,6 +167,7 @@ function drawModal(): void {
     patch: patchText,
     stage: modStage(categoryId, mod, target, state.settings?.modPreview3d !== false),
     sounds: isPack ? null : modSounds(categoryId, target),
+    menuPanels: st.panels ? { items: st.panels.items, hidden: [...st.panels.hidden], busy: st.panels.busy } : null,
     creator: categoryId === 'tools' || isPack ? null : creatorOf(mod, [...state.modIndex.values()].map((x) => x.mod), categoryMods(categoryId)),
   };
 
@@ -159,6 +192,14 @@ function drawModal(): void {
       else excluded.add(name);
       redraw();
     },
+    toggleMenuPanel: (key) => {
+      const p = st.panels;
+      if (!p) return;
+      if (p.hidden.has(key)) p.hidden.delete(key);
+      else p.hidden.add(key);
+      redraw();
+    },
+    applyMenuPanels: () => void applyMenuPanels(st),
     savePack: (name) => savePack(mod, name, members.filter((x) => !excluded.has(x.name)).map((x) => x.name)),
     deletePack: async () => {
       if (!await confirmDialog(L`Удалить пак «${catalogName(mod.name)}»?`)) return;

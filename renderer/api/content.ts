@@ -261,6 +261,18 @@ export interface BackgroundApi {
   install: (webm: Uint8Array | null, source: string | null, dim: number, blur: number) => Promise<Reply<{ record: LibRecord }>>;
 }
 
+/** One thing of the main menu that can be hidden: the event's art, its block of buttons, or a tile
+ * of the right column. The game's layout names them all; `title` is already in the app's language. */
+export interface MenuPanelItem { key: string; kind: 'art' | 'block' | 'tile'; title: string; shown: boolean }
+
+/** The main menu's event panels over a background (crates/mm-core/src/looks/menu_panels.rs). */
+export interface MenuPanelsApi {
+  /** what the game's menu has, each thing shown or hidden; the list is the game's, never a fixed one */
+  state: () => Promise<Reply<{ installed: boolean; items: MenuPanelItem[] }>>;
+  /** the menu with these keys hidden, put in My mods; the record goes when nothing is hidden */
+  apply: (hidden: string[]) => Promise<Reply<{ record: LibRecord | null }>>;
+}
+
 /** A hero recoloured part by part: its own file, renderer/api/paint.ts. */
 export type { PaintApi, PaintLayer, PaintPart, PaintPartPicture } from './paint.ts';
 

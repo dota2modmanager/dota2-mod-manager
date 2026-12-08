@@ -1,0 +1,74 @@
+/* A menu background's window (catalog/modal/MenuPanels.tsx): Dota's front page over the mod's
+   picture in the main view, in shapes and theme colours, with the switches where a mod's looks are
+   listed. Places and sizes follow the game's menu at 16:9. Loaded after modal.css. */
+.mod-main.has-menu .mod-view { display: flex; align-items: center; }
+/* the view takes the front page's own shape instead of the picture's frame */
+.mod-page .menu-media, .mod-main.has-menu .menu-media { width: 100%; height: auto; min-height: 0; aspect-ratio: 16 / 9; }
+.menu-stage { position: absolute; inset: 0; overflow: hidden; background: var(--bg-deep); container-type: inline-size; }
+.menu-stage-picture, .menu-stage-art, .menu-stage-chrome { position: absolute; inset: 0; }
+.menu-stage-picture img, .menu-stage-picture video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.menu-stage-picture .noimg { width: 100%; height: 100%; }
+.menu-stage.covered .menu-stage-picture { opacity: 0.06; }
+/* the event's art covers the whole of the mod's picture, and says so */
+.menu-stage-art {
+  display: flex; align-items: flex-start; justify-content: center; padding-top: 26cqw;
+  background: radial-gradient(ellipse at 48% 40%, var(--surface-hover), var(--bg-deep) 75%);
+}
+.menu-stage-art span { font-size: 1.6cqw; font-weight: 700; color: var(--text-muted); }
+.menu-stage-chrome i { display: block; border-radius: 0.4cqw; background: color-mix(in srgb, var(--text) 16%, transparent); }
+.menu-stage-top {
+  position: absolute; left: 0; right: 0; top: 0; height: 7%;
+  display: flex; align-items: center; justify-content: center; gap: 4cqw;
+  background: color-mix(in srgb, var(--bg-deep) 92%, transparent);
+}
+.menu-stage-top i { width: 7cqw; height: 1cqw; }
+.menu-stage-left {
+  position: absolute; left: 1%; top: 10%; bottom: 2%; width: 19%;
+  display: flex; flex-direction: column; gap: 0.8cqw;
+}
+.menu-stage-profile, .menu-stage-friends { background: color-mix(in srgb, var(--bg-deep) 88%, transparent); border-radius: 0.5cqw; }
+.menu-stage-profile { height: 34%; }
+.menu-stage-friends { flex: 1; display: flex; flex-direction: column; gap: 1.2cqw; padding: 1.2cqw; overflow: hidden; }
+.menu-stage-friends i { flex: none; height: 2.6cqw; }
+.menu-stage-tiles {
+  position: absolute; right: 2%; top: 9%; bottom: 20%; width: 18%;
+  display: flex; flex-direction: column; gap: 1cqw;
+}
+.menu-stage-tile {
+  flex: 1; min-height: 0; overflow: hidden; padding: 1cqw 0.6cqw; text-align: center; line-height: 1.2;
+  font-size: 1.35cqw; font-weight: 700; text-transform: uppercase; color: var(--text);
+  background: linear-gradient(180deg, var(--surface-hover), color-mix(in srgb, var(--bg-deep) 92%, transparent));
+  border: 1px solid var(--border); border-radius: 0.5cqw;
+  transition: opacity var(--dur-base);
+}
+.menu-stage-tile.off { opacity: 0; }
+.menu-stage-block {
+  position: absolute; left: 27%; right: 27%; bottom: 10%; height: 19%;
+  display: flex; flex-direction: column; align-items: center; gap: 1.4cqw;
+}
+.menu-stage-widgets {
+  flex: 1; width: 100%; display: flex; gap: 0.8cqw; padding: 0.8cqw;
+  background: color-mix(in srgb, var(--bg-deep) 88%, transparent);
+  border: 1px solid var(--border); border-radius: 0.5cqw;
+}
+.menu-stage-widgets i { flex: 1; }
+.menu-stage-open {
+  width: 44%; height: 3.4cqw; border-radius: 0.5cqw;
+  background: color-mix(in srgb, var(--bg-deep) 88%, transparent); border: 1px solid var(--border);
+}
+.menu-stage-play {
+  position: absolute; right: 2%; bottom: 3%; width: 18%; height: 8%;
+  display: flex; align-items: center; justify-content: center; color: var(--text);
+  background: color-mix(in srgb, var(--primary) 55%, var(--bg-deep));
+  border-radius: 0.5cqw;
+}
+.menu-switches { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; padding: var(--space-2); }
+.menu-switch-list { display: flex; flex-direction: column; gap: var(--space-1); overflow: auto; min-height: 0; }
+.menu-switch {
+  display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2);
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  font-size: var(--text-sm); color: var(--text-muted); cursor: pointer;
+}
+.menu-switch.on { color: var(--text); background: var(--surface); }
+.menu-switch-note { font-size: var(--text-xs); color: var(--text-faint); }
+.menu-switches .ms.spin { animation: spin var(--dur-spin) linear infinite; }
