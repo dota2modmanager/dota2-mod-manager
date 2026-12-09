@@ -559,9 +559,11 @@ mod tests {
 
         // the same numbers without a NaN come out in the order the old comparator gave them
         let plain: Vec<f64> = v.iter().copied().filter(|n| !n.is_nan()).collect();
+        // through the merge sort: test/comparator-order.test.js forbids a slice sort on a
+        // comparator that is not a total order, and this one is the old broken one on purpose
         let was = |a: &f64, b: &f64| (a - b).partial_cmp(&0.0).unwrap_or(Ordering::Equal);
         let (mut old, mut new) = (plain.clone(), plain);
-        old.sort_by(was);
+        crate::item_builder_slots::stable_sort(&mut old, was);
         new.sort_by(asc);
         assert_eq!(old, new);
         // why it was not a total order: 0.0 and 1.0 both compared equal to the NaN between them
