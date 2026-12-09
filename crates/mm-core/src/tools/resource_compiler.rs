@@ -26,6 +26,16 @@ pub const COMPILER: &str = "resourcecompiler.exe";
 /// A hero model with its animations is minutes, not seconds.
 const COMPILE_TIMEOUT_MS: u64 = 10 * 60 * 1000;
 
+/// One run over a whole playlist ([`ResourceCompiler::compile_together`]'s -filelist) is not one
+/// hero model: its budget grows with the files in it, the model's 10 min floor plus 30 s a file,
+/// capped at an hour. Sized for one model, a big pack on a busy CPU passed it and was killed
+/// mid-build, so the own music never applied.
+fn filelist_timeout_ms(files: usize) -> u64 {
+    const PER_FILE_MS: u64 = 30 * 1000;
+    const CAP_MS: u64 = 60 * 60 * 1000;
+    COMPILE_TIMEOUT_MS.saturating_add((files as u64).saturating_mul(PER_FILE_MS)).min(CAP_MS)
+}
+
 /// The check Settings runs: the empty model a persona's base puts at each of the hero's slots.
 const EMPTY_MODEL: &str = "<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:modeldoc41:version{12fc9d44-453a-4ae4-b4d9-7e2ac0bbd4e0} -->
 {
@@ -327,7 +337,8 @@ impl ResourceCompiler {
                 None => p.to_string_lossy().into_owned(),
             };
             // one run over a list of every source, named after the first; or a run a source
-            let runs: Vec<(String, Vec<String>)> = if together && job.compile.len() > 1 {
+            let together_run = together && job.compile.len() > 1;
+            let runs: Vec<(String, Vec<String>)> = if together_run {
                 let list = content.join("d2mm_files.txt");
                 let lines: Vec<String> = job.compile.iter().map(|rel| in_tool(&content.join(rel))).collect();
                 std::fs::write(&list, lines.join("\r\n")).map_err(io)?;
@@ -340,15 +351,18 @@ impl ResourceCompiler {
                     })
                     .collect()
             };
+            // the single run over a whole playlist gets a budget that grows with it; a run a source
+            // keeps the one model's budget
+            let timeout = if together_run { filelist_timeout_ms(job.compile.len()) } else { COMPILE_TIMEOUT_MS };
             for (rel, args) in &runs {
                 let started = std::time::Instant::now();
                 let (code, said) = match &wine {
                     Some(w) => {
                         let mut all = vec![exe.to_string_lossy().into_owned()];
                         all.extend(args.iter().cloned());
-                        run(&w.to_string_lossy(), &all, cwd.as_deref(), &wine_env(&self.prefix()), COMPILE_TIMEOUT_MS)?
+                        run(&w.to_string_lossy(), &all, cwd.as_deref(), &wine_env(&self.prefix()), timeout)?
                     }
-                    None => run(&exe.to_string_lossy(), args, cwd.as_deref(), &[], COMPILE_TIMEOUT_MS)?,
+                    None => run(&exe.to_string_lossy(), args, cwd.as_deref(), &[], timeout)?,
                 };
                 log(format!(
                     "resourcecompiler: {rel} exited with {code} after {} s",
@@ -429,4 +443,20 @@ impl ResourceCompiler {
 /// What the player is told when Valve's compiler is not there, wherever a build needs it.
 pub fn need_workshop_tools() -> String {
     t("Нужны Dota 2 Workshop Tools, бесплатное дополнение в Steam. Открой свойства Dota 2, вкладку «Доп. контент», отметь Dota 2 Workshop Tools и дождись загрузки", &[])
+}
+
+#[cfg(test)]
+mod filelist_timeout_tests {
+    use super::{filelist_timeout_ms, COMPILE_TIMEOUT_MS};
+
+    #[test]
+    fn the_playlist_budget_grows_with_the_files_and_stops_at_an_hour() {
+        // the floor is the one model's budget, and each file adds 30 s on top of it
+        assert_eq!(filelist_timeout_ms(0), COMPILE_TIMEOUT_MS);
+        assert_eq!(filelist_timeout_ms(2), COMPILE_TIMEOUT_MS + 60_000);
+        assert_eq!(filelist_timeout_ms(60), COMPILE_TIMEOUT_MS + 60 * 30_000);
+        // a big pack (60 songs + 40 events) reaches the cap; past it the budget stays there
+        assert_eq!(filelist_timeout_ms(100), 60 * 60 * 1000);
+        assert_eq!(filelist_timeout_ms(500), 60 * 60 * 1000);
+    }
 }

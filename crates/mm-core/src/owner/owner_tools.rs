@@ -473,6 +473,25 @@ pub fn rebuild_generated(
     done
 }
 
+/// A restoration [`build_later`] runs in the background failed: tell the window through the same
+/// failed-repair banner a failed repair uses ([`crate::game_repair`]), but only over a `done` —
+/// never a newer repair's `waiting` or a failure already reported. The touched mods were already
+/// told with `done`, so they are not repeated; `at` and `reason` stay, the banner and the toast read
+/// them. `after_repair` sends the state this sets.
+fn fail_restoration(repair: &mut crate::game_repair::GameRepair, error: &str) {
+    let cur = repair.patch_repair();
+    if cur.get("state").and_then(Value::as_str) != Some("done") {
+        return;
+    }
+    let mut next = json!({ "state": "failed", "error": error });
+    for k in ["at", "reason"] {
+        if let Some(v) = cur.get(k) {
+            next[k] = v.clone();
+        }
+    }
+    repair.set_patch_repair(next);
+}
+
 /// The rest of [`rebuild_generated`], once the repair has answered: each of `ids` built again
 /// from the game's new files. Answers whether anything was.
 pub fn build_later(c: &mut Core, ids: &[String], log: &mut dyn FnMut(String)) -> bool {
@@ -549,10 +568,18 @@ pub fn build_later(c: &mut Core, ids: &[String], log: &mut dyn FnMut(String)) ->
         let mut compile = |job: &crate::resource_compiler::CompileJob| {
             rc.compile_together(job, k.as_ref(), &mut crate::run_process::run_low, &mut |_| {})
         };
-        let Core { installer, library, .. } = c;
-        match svc.rebuild(installer, library, &mut compile, log) {
+        let built = {
+            let Core { installer, library, .. } = c;
+            svc.rebuild(installer, library, &mut compile, log)
+        };
+        match built {
             Ok(_) => any = true,
-            Err(e) => log(format!("music: could not build again after the update: {e}")),
+            Err(e) => {
+                let msg = format!("music: could not build again after the update: {e}");
+                log(msg.clone());
+                // not only the log: the window's failed-repair banner carries it (after_repair sends)
+                fail_restoration(&mut c.upkeep.repair, &msg);
+            }
         }
     }
     if any {
@@ -574,5 +601,40 @@ mod tool_timeout_tests {
             .map(|s| s.to_string())
             .collect();
         assert_eq!(tool_timeout_ms(&model), 60_000);
+    }
+}
+
+#[cfg(test)]
+mod fail_restoration_tests {
+    use super::fail_restoration;
+    use crate::game_repair::GameRepair;
+    use serde_json::json;
+
+    #[test]
+    fn a_done_repair_becomes_failed_with_the_error_keeping_at_and_reason() {
+        let mut r = GameRepair::default();
+        r.set_patch_repair(json!({
+            "state": "done", "at": 5, "reason": "patch", "healed": ["a"], "touched": { "off": ["x"] }
+        }));
+        fail_restoration(&mut r, "music: boom");
+        let st = r.patch_repair();
+        assert_eq!(st["state"], "failed");
+        assert_eq!(st["error"], "music: boom");
+        assert_eq!(st["at"], 5);
+        assert_eq!(st["reason"], "patch");
+        // the touched mods were already told with done; repeating them would toast twice
+        assert!(st.get("touched").is_none());
+        assert!(st.get("healed").is_none());
+    }
+
+    #[test]
+    fn a_restoration_failure_leaves_waiting_idle_and_an_already_failed_repair_alone() {
+        for state in ["idle", "waiting", "failed"] {
+            let mut r = GameRepair::default();
+            r.set_patch_repair(json!({ "state": state, "error": "keep" }));
+            fail_restoration(&mut r, "new");
+            assert_eq!(r.patch_repair()["state"], state);
+            assert_eq!(r.patch_repair()["error"], "keep");
+        }
     }
 }
