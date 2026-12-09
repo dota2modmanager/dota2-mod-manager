@@ -150,7 +150,7 @@ pub fn outcome(o: &Owner, crashed: bool) {
     // the state goes first: if the switching dies halfway, the next verdict continues from here
     save(o, next.as_ref());
     let Some(me) = o.me() else { return };
-    std::thread::spawn(move || {
+    let _ = super::core_watch::spawn_named("bisect-step", move || {
         let errors = apply(&me, &step);
         me.diag(&format!(
             "bisect: Dota {} the step's run; {} switched off, {} back on{}",
