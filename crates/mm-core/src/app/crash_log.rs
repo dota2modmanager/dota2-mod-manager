@@ -172,7 +172,8 @@ fn frames() -> String {
         GetModuleFileNameW, GetModuleHandleExW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
         GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
     };
-    const MAX: usize = 48;
+    // the panic machinery takes the first dozen; 62 is the most the call takes
+    const MAX: usize = 62;
     let mut addrs = [std::ptr::null_mut(); MAX];
     // SAFETY: the buffer holds MAX pointers and the call writes at most that many
     let n = unsafe { RtlCaptureStackBackTrace(0, MAX as u32, addrs.as_mut_ptr(), std::ptr::null_mut()) } as usize;

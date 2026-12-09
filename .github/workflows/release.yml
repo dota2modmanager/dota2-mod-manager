@@ -178,7 +178,8 @@ jobs:
           name: symbols-windows-${{ github.ref_name }}
           path: target/release/*.pdb
           retention-days: 90
-          if-no-files-found: error
+          # a missing PDB must not stop a release: the symbols are a help, not a part of it
+          if-no-files-found: warn
 
       # Authenticode through SignPath Foundation (.github/actions/signpath-windows), once the
       # repository variable SIGNPATH_SIGNING_POLICY names the policy. Until the release certificate
