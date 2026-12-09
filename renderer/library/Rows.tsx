@@ -159,14 +159,14 @@ export function ExternalRow({ f, actions }: { f: ExternalRowModel; actions: Libr
         <div className="lib-meta">{f.fileName && <span>{f.fileName}</span>}{f.size && <span>{f.size}</span>}<span>{f.sub}</span></div>
       </div>
       <div className="lib-actions">
-        {!f.simple && <button className={`toggle ${f.enabled ? 'on' : ''}`} data-ext={f.key} role="switch" aria-checked={f.enabled}
+        {!f.simple && !f.own && <button className={`toggle ${f.enabled ? 'on' : ''}`} data-ext={f.key} role="switch" aria-checked={f.enabled}
           onClick={() => actions.external('toggle', f.key)} />}
         {f.adopt && (
           <button className="btn btn-sm btn-primary" data-adopt={f.key} title={f.adopt.title} disabled={busy} onClick={adopt}>
             <span className="ms">library_add_check</span>{L`Принять`}
           </button>
         )}
-        {!f.simple && (
+        {!f.simple && !f.own && (
           <button className="btn btn-sm btn-icon" data-extlabel={f.key} title={f.labelled ? L`Изменить подпись` : L`Подписать: своё название видно только здесь`}
             aria-label={L`Подписать`} onClick={() => actions.external('label', f.key)}>
             <span className="ms">edit</span>
@@ -178,7 +178,7 @@ export function ExternalRow({ f, actions }: { f: ExternalRowModel; actions: Libr
             <span className="ms">call_split</span>{L`Разобрать`}
           </button>
         )}
-        {!f.simple && <button className="btn btn-sm btn-danger" data-extdel={f.key} onClick={() => actions.external('remove', f.key)}>{L`Удалить`}</button>}
+        {!f.simple && !f.own && <button className="btn btn-sm btn-danger" data-extdel={f.key} onClick={() => actions.external('remove', f.key)}>{L`Удалить`}</button>}
       </div>
     </div>
   );

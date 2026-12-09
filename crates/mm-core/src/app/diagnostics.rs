@@ -278,6 +278,19 @@ pub fn find_problems(r: &Value, update_error: &Value) -> Vec<Value> {
             format!("{said}. The game loads them beside the app's mods; they can change what a hero wears or keep Dota from starting."),
         );
     }
+    let lost = field(r, "ownPaksMissing");
+    if truthy(lost) {
+        let names: Vec<String> = field(lost, "names").as_array().into_iter().flatten().map(string).collect();
+        add(
+            "note",
+            format!("{} of the app's own pak(s) were missing from dota_{} at the last start", names.len(), tpl(lang)),
+            format!(
+                "{} ({}). They are the app's files, built again from the library's records; a hand-deleted one is the usual cause.",
+                names.join(", "),
+                tpl(lost.get("at"))
+            ),
+        );
+    }
     let mirrors = field(r, "mirrors").as_array().cloned().unwrap_or_default();
     let bad: Vec<&Value> = mirrors.iter().filter(|m| to_number(field(m, "fails")) > 0.0).collect();
     let said = || {
@@ -446,6 +459,7 @@ pub fn render_detailed(r: &Value, files: &IndexMap<String, String>) -> String {
         ("toolchain", "Source 2 toolchain"),
         ("compiler", "resourcecompiler.exe"),
         ("foreignFiles", "Files in the mod folder the app did not install"),
+        ("ownPaksMissing", "The app's own paks found missing"),
     ] {
         if truthy(field(r, key)) {
             block(&mut l, title, field(r, key));
@@ -629,6 +643,7 @@ pub fn build_report(i: ReportInputs) -> (Value, IndexMap<String, String>) {
         "displays": extra("displays"),
         "gpu": extra("gpu"),
         "foreignFiles": extra("foreignFiles"),
+        "ownPaksMissing": extra("ownPaksMissing"),
     });
     let problems = find_problems(&report, &i.update_error);
     report["problems"] = Value::Array(problems);
@@ -696,6 +711,17 @@ mod tests {
             "settings": { "langSuffix": "russian" },
             "foreignFiles": foreign,
         })
+    }
+
+    #[test]
+    fn an_own_pak_found_missing_is_said_once() {
+        let mut r = report(json!([]));
+        assert!(find_problems(&r, &Value::Null).iter().all(|p| !tpl(p.get("what")).contains("own pak")));
+        r["ownPaksMissing"] = json!({ "at": "2026-12-09T10:00:00.000Z", "names": ["Map", "Music"] });
+        let p = find_problems(&r, &Value::Null);
+        let said: Vec<&Value> = p.iter().filter(|p| tpl(p.get("what")).contains("own pak")).collect();
+        assert_eq!(said.len(), 1);
+        assert!(tpl(said[0].get("detail")).contains("Map, Music"));
     }
 
     // a 4.3.0 report named pak06/pak07 only in a folder listing, and which hero they dressed had to
