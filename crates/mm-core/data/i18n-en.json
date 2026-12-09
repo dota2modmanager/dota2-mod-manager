@@ -139,6 +139,7 @@
 ["Не удалось скачать {0}: {1}","Could not download {0}: {1}"],
 ["{0}: скачанный файл не совпадает с тем, что опубликовал автор мода. Попробуй позже","{0}: what downloaded is not what the mod's author published. Try again later"],
 ["Эта возможность временно отключена","This is switched off for now"],
+["Идёт пересборка модов после обновления Dota 2. Подожди, пока она закончится","Rebuilding mods after a Dota 2 update. Wait for it to finish"],
 ["перекачиваю повреждённый файл","the cached file was damaged, downloading again"],
 ["Свободных слотов pakNN не осталось (30-99 заняты)","No free pakNN slots left (30-99 are taken)"],
 ["{0} из них заняли файлы, которых нет в «Моих модах» ({1}{2}): моды, поставленные руками или другой программой", "{0} of them hold files that are not in My mods ({1}{2}): mods put there by hand or by another tool"],
