@@ -355,6 +355,19 @@ export interface MatchApi {
   onBuilt: (cb: (b: MatchBuilt) => void) => void;
 }
 
+/** One step of the hunt for the mod that closes Dota (crates/mm-core/src/game/game_watch.rs Bisect). */
+export interface BisectState {
+  step: number;
+  /** mods left on for the run being tried */
+  on: number;
+  /** mods the culprit can still be */
+  pool: number;
+  /** mods that were on when the hunt started */
+  total: number;
+  /** the culprit, once a run left one mod: it is off and every other mod is back on */
+  found: { id: string; name: string } | null;
+}
+
 export interface AppApi {
   win: WinApi;
   settings: SettingsApi;
@@ -362,10 +375,19 @@ export interface AppApi {
   /** warning: Steam is still updating the game (crates/mm-core/src/game/steam_appstate.rs), said before it starts */
   game: {
     launch: () => Promise<Reply<{ warning?: string | null }>>; steamDownloads: () => Promise<Reply>; steamProperties: () => Promise<Reply>;
+    /** start the hunt: half of the mods that are on go off (crates/mm-core/src/owner/owner_bisect.rs) */
+    bisectStart: () => Promise<Reply<{ state: BisectState | null; errors?: string[] }>>;
+    /** the hunt over: the mods it started with back on; a found culprit stays off */
+    bisectRestore: () => Promise<Reply<{ state: BisectState | null; errors?: string[] }>>;
+    /** the hunt in flight, for a window that loaded after it started */
+    bisectState: () => Promise<Reply<{ state: BisectState | null }>>;
     /** Dota opened or closed; while it is open the channels that write the game answer with `gameOpen` */
     onRunning: (cb: (running: boolean) => void) => void;
-    /** Dota closed seconds after Play, with the enabled mods installed since it last ran normally (crates/mm-core/src/game/game_watch.rs) */
-    onQuickExit: (cb: (exit: { seconds: number; suspects: { id: string; name: string }[] }) => void) => void;
+    /** Dota closed seconds after Play, with the enabled mods installed since it last ran normally,
+     * and the files other programs put into the mod folder (crates/mm-core/src/game/game_watch.rs) */
+    onQuickExit: (cb: (exit: { seconds: number; suspects: { id: string; name: string }[]; foreignPaks?: string[] }) => void) => void;
+    /** the hunt's step now; null once it is over (owner_bisect.rs) */
+    onBisect: (cb: (state: BisectState | null) => void) => void;
   };
   match: MatchApi;
   account: { signIn: () => Promise<Reply<{ account: NonNullable<StoredSettings['account']> }>>; signOut: () => Promise<Reply> };
