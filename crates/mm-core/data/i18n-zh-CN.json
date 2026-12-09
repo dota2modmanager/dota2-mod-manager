@@ -233,6 +233,8 @@
 ["Для resourcecompiler.exe нужен Wine: поставь его из пакетов своей системы или Proton в Steam","resourcecompiler.exe 需要 Wine：请从系统软件包安装，或在 Steam 中安装 Proton"],
 ["Workshop Tools в игре от разных обновлений, и resourcecompiler.exe отказывается собирать. В Steam открой свойства Dota 2, «Установленные файлы», и проверь целостность файлов. Если не помогло, Valve ещё не обновили Workshop Tools под этот патч: подожди их обновления","游戏中的 Workshop Tools 来自不同的更新，resourcecompiler.exe 拒绝编译。在 Steam 中打开 Dota 2 的属性，“已安装文件”，验证游戏文件的完整性。如果仍不行，说明 Valve 还没有为此补丁更新 Workshop Tools，请等待其更新"],
 ["resourcecompiler.exe не собрал {0}: {1}","resourcecompiler.exe 无法编译 {0}：{1}"],
+["resourcecompiler.exe упал с нарушением доступа (access violation): это сбой самого инструмента Valve, а не твоего мода. Обнови драйвер видеокарты, проверь целостность файлов Dota 2 в Steam (свойства Dota 2, «Установленные файлы»), и если не помогло, переустанови Dota 2 Workshop Tools в «Доп. контенте».","resourcecompiler.exe 因访问冲突（access violation）崩溃：这是 Valve 工具本身的故障，不是你的模组的问题。请更新显卡驱动，在 Steam 中验证 Dota 2 游戏文件的完整性（Dota 2 属性，“已安装文件”），如果仍不行，请在 DLC 选项卡中重新安装 Dota 2 Workshop Tools"],
+["Минидамп: {0}","小型转储文件：{0}"],
 ["Выбери resourcecompiler.exe в папке game/bin/win64 игры с Workshop Tools","请选择装有 Workshop Tools 的游戏中 game/bin/win64 文件夹里的 resourcecompiler.exe"],
 ["Это не resourcecompiler.exe из папки game/bin/win64 установленной Dota 2","这不是已安装 Dota 2 的 game/bin/win64 文件夹中的 resourcecompiler.exe"],
 ["Проверка компилятора","正在检查编译器"],

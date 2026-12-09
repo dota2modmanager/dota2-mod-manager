@@ -125,6 +125,56 @@ fn tail(out: &str, n: usize) -> String {
     lines[lines.len().saturating_sub(n)..].join(" | ")
 }
 
+/// The exit code Windows gives a process that died of an access violation: 0xC0000005 as i32.
+const ACCESS_VIOLATION: i32 = 0xC000_0005u32 as i32;
+
+/// Whether the compiler died itself instead of refusing the sources: the access-violation exit
+/// code, or the crash banner it prints ("Encountered accessviolation.", "Wrote minidump to ...").
+/// The "Creating render device" line every run starts with does not count on its own.
+fn crashed(code: i32, said: &str) -> bool {
+    if code == ACCESS_VIOLATION {
+        return true;
+    }
+    if code == 0 {
+        return false;
+    }
+    let lower = said.to_lowercase();
+    lower.contains("accessviolation")
+        || lower.contains("access violation")
+        || lower.contains("minidump")
+        || lower.contains(".mdmp")
+}
+
+/// The dump the compiler names in "Wrote minidump to <path>", as it printed it; else any .mdmp
+/// file its output mentions.
+fn minidump_path(said: &str) -> Option<String> {
+    const MARK: &str = "minidump to ";
+    for line in said.lines() {
+        if let Some(at) = line.to_lowercase().find(MARK) {
+            let path = line[at + MARK.len()..].trim();
+            if !path.is_empty() {
+                return Some(path.to_string());
+            }
+        }
+    }
+    said.split_whitespace().find(|w| w.to_lowercase().ends_with(".mdmp")).map(|w| w.trim_matches('"').to_string())
+}
+
+/// What the person is told when Valve's compiler crashed: what it is and what to try. The dump,
+/// when the compiler named one, is resolved against the folder it ran in, where it was written.
+fn crash_error(said: &str, dir: Option<&Path>) -> String {
+    let mut msg = t("resourcecompiler.exe упал с нарушением доступа (access violation): это сбой самого инструмента Valve, а не твоего мода. Обнови драйвер видеокарты, проверь целостность файлов Dota 2 в Steam (свойства Dota 2, «Установленные файлы»), и если не помогло, переустанови Dota 2 Workshop Tools в «Доп. контенте».", &[]);
+    if let Some(dump) = minidump_path(said) {
+        let full = match dir.filter(|_| Path::new(&dump).is_relative()) {
+            Some(d) => d.join(&dump).display().to_string(),
+            None => dump,
+        };
+        msg.push(' ');
+        msg.push_str(&t("Минидамп: {0}", &[json!(full)]));
+    }
+    msg
+}
+
 fn walk(dir: &Path, base: &Path, out: &mut Vec<String>) {
     let Ok(rd) = crate::js::read_dir(dir) else { return };
     for e in rd {
@@ -372,6 +422,13 @@ impl ResourceCompiler {
                 if code != 0 && said.to_lowercase().contains("schema mismatches reported") {
                     return Err(t("Workshop Tools в игре от разных обновлений, и resourcecompiler.exe отказывается собирать. В Steam открой свойства Dota 2, «Установленные файлы», и проверь целостность файлов. Если не помогло, Valve ещё не обновили Workshop Tools под этот патч: подожди их обновления", &[]));
                 }
+                // the compiler died itself (an access violation while it creates the render
+                // device), not refused the sources: the raw tail would only frighten, so it goes
+                // to the log and the person gets what to try
+                if crashed(code, &said) {
+                    log(format!("resourcecompiler: {rel} crashed, its output:\n{said}"));
+                    return Err(crash_error(&said, cwd.as_deref()));
+                }
                 // in one run over a list, the source whose file did not come out is the one to name
                 let missing =
                     if together { job.compile.iter().find(|r| !out.join(compiled_of(r)).exists()) } else { None };
@@ -458,5 +515,114 @@ mod filelist_timeout_tests {
         // a big pack (60 songs + 40 events) reaches the cap; past it the budget stays there
         assert_eq!(filelist_timeout_ms(100), 60 * 60 * 1000);
         assert_eq!(filelist_timeout_ms(500), 60 * 60 * 1000);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What resourcecompiler.exe printed for kaka makaka (Discord support, 2026-12-07), verbatim:
+    /// a GTX 1050 Ti on driver 32.0.15.8278, the crash banner and the dump it wrote.
+    const CRASH_OUTPUT: &str = "Creating render device for graphics adapter 0 'NVIDIA GeForce GTX 1050 Ti' [VendorId 0x10DE / DeviceId 0x1C82]:\n32.0.15.8278\n\n\n---------------------------------------------------------\nEncountered accessviolation.\nWrote minidump to .\\resourcecompiler_2026_1207_235556_0_accessviolation.mdmp\n---------------------------------------------------------\n";
+    const DUMP: &str = ".\\resourcecompiler_2026_1207_235556_0_accessviolation.mdmp";
+
+    #[test]
+    fn the_discord_crash_classifies_by_banner_and_by_exit_code() {
+        assert_eq!(ACCESS_VIOLATION, -1073741819);
+        assert!(crashed(1, CRASH_OUTPUT), "the banner is a crash whatever exit code came with it");
+        assert!(crashed(ACCESS_VIOLATION, ""), "the access-violation exit code is a crash with no output");
+        assert!(crashed(ACCESS_VIOLATION, CRASH_OUTPUT));
+    }
+
+    #[test]
+    fn an_ordinary_refusal_is_not_a_crash() {
+        // the render-device line starts every run, even one that only refuses a source
+        let said = "Creating render device for graphics adapter 0 'NVIDIA GeForce GTX 1050 Ti':\nmodels/bad.vmdl: error: unknown node class\n";
+        assert!(!crashed(1, said));
+        assert!(!crashed(1, "schema mismatches reported"));
+        assert!(!crashed(0, CRASH_OUTPUT), "a run that exited 0 did not crash");
+    }
+
+    #[test]
+    fn the_minidump_is_the_path_the_compiler_named() {
+        assert_eq!(minidump_path(CRASH_OUTPUT).as_deref(), Some(DUMP));
+        assert_eq!(minidump_path("Wrote minidump to C:\\dumps\\x.mdmp").as_deref(), Some("C:\\dumps\\x.mdmp"));
+        assert_eq!(minidump_path("nothing about a dump"), None);
+    }
+
+    #[test]
+    fn the_crash_error_says_what_to_try_and_names_the_dump() {
+        let msg = crash_error(CRASH_OUTPUT, None);
+        assert!(msg.contains("access violation"));
+        assert!(msg.contains("driver"), "the advice to update the graphics driver");
+        assert!(msg.contains("Workshop Tools"));
+        assert!(msg.contains(DUMP));
+        assert!(!msg.contains("-----"), "the raw banner stays in the log, not in the error");
+        // a relative dump is resolved against the compiler's folder, where it was written
+        let dir = Path::new("C:/game/bin/win64");
+        let msg = crash_error(CRASH_OUTPUT, Some(dir));
+        assert!(msg.contains(&dir.join(DUMP).display().to_string()));
+    }
+
+    /// A compiler file in a throwaway install, the shape locate() accepts.
+    fn crash_tree(tag: &str) -> (PathBuf, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("mm-rc-{tag}-{}", uuid::Uuid::new_v4().simple()));
+        let win64 = dir.join("game").join("bin").join("win64");
+        std::fs::create_dir_all(&win64).unwrap();
+        std::fs::create_dir_all(dir.join("game").join("dota")).unwrap();
+        std::fs::write(dir.join("game").join("dota").join("gameinfo.gi"), "").unwrap();
+        let exe = win64.join(COMPILER);
+        std::fs::write(&exe, "").unwrap();
+        (dir, exe)
+    }
+
+    fn job() -> CompileJob {
+        CompileJob {
+            id: "crash".into(),
+            files: vec![SourceFile { path: "models/x.vmdl".into(), data: b"{}".to_vec() }],
+            compile: vec!["models/x.vmdl".into()],
+        }
+    }
+
+    #[test]
+    fn a_crashed_compile_returns_the_hint_and_logs_the_raw_output() {
+        let (dir, exe) = crash_tree("crash");
+        let rc =
+            ResourceCompiler { user_data: dir.clone(), game: None, chosen: Some(exe), needs_wine: false, wine: None };
+        let mut run = |_: &str,
+                       _: &[String],
+                       _: Option<&Path>,
+                       _: &[(String, String)],
+                       _: u64|
+         -> Result<(i32, String), String> { Ok((ACCESS_VIOLATION, CRASH_OUTPUT.to_string())) };
+        let mut lines = Vec::new();
+        let mut log = |s: String| lines.push(s);
+        let err = rc.compile(&job(), None, &mut run, &mut log).unwrap_err();
+        assert!(err.contains("resourcecompiler_2026_1207_235556_0_accessviolation.mdmp"), "the dump is named");
+        assert!(!err.contains("-----"), "not the raw tail of the output");
+        assert!(lines.iter().any(|l| l.contains("Encountered accessviolation.")), "the raw output is kept in the log");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_ordinary_failure_keeps_the_tail_in_the_error() {
+        let (dir, exe) = crash_tree("refusal");
+        let rc =
+            ResourceCompiler { user_data: dir.clone(), game: None, chosen: Some(exe), needs_wine: false, wine: None };
+        let mut run = |_: &str,
+                       _: &[String],
+                       _: Option<&Path>,
+                       _: &[(String, String)],
+                       _: u64|
+         -> Result<(i32, String), String> {
+            Ok((1, "models/x.vmdl: error: unknown node class".to_string()))
+        };
+        let mut log = |_: String| {};
+        let err = rc.compile(&job(), None, &mut run, &mut log).unwrap_err();
+        assert!(err.contains("models/x.vmdl"), "the source is named");
+        assert!(err.contains("unknown node class"), "the tail is kept");
+        assert!(!err.contains("Minidump"));
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
