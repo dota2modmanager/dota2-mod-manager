@@ -216,7 +216,7 @@ fn crash_facts(o: &Owner) -> Value {
 /// The end of the app's log with every absolute path and the names of the user's own mods taken
 /// out: the notice promises neither ever leaves, and a log line can hold both.
 fn log_tail(o: &Owner) -> String {
-    let log = std::fs::read_to_string(o.opts.user_data.join("logs").join("app.log")).unwrap_or_default();
+    let log = std::fs::read_to_string(o.opts.user_data.join("logs").join(crate::app_log::LOG_FILE)).unwrap_or_default();
     let lines: Vec<&str> = log.lines().collect();
     let from = lines.len().saturating_sub(CRASH_LOG_LINES);
     let own = crate::telemetry::own_names(&crate::owner::owner_telemetry::facts(o));
