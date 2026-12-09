@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 use crate::i18n::t;
 use crate::owner::{Core, Owner, R};
 use crate::resource_compiler::ResourceCompiler;
+use crate::wine::RunProcess;
 use crate::workshop_tools::ToolsKeeper;
 
 pub const CHANNELS: &[&str] = &[
@@ -124,46 +125,7 @@ fn answer(o: &Owner, channel: &str) -> Value {
             }
             json!({ "ok": true, "state": state(o) })
         }
-        "compiler:check" => {
-            let label = t("Проверка компилятора", &[]);
-            let wine = compiler(&o.core()).needs_wine;
-            let steps: Vec<&str> = if wine { vec!["wine", "compile"] } else { vec!["compile"] };
-            o.progress(json!({ "type": "count", "label": label, "done": 0, "total": steps.len() }));
-            let mut lines = Vec::new();
-            let result = {
-                let c = o.core();
-                let k = keeper(&c);
-                compiler(&c).check(
-                    k.as_ref(),
-                    &mut crate::run_process::run,
-                    &mut |step| {
-                        let what = if step == "wine" { t("подготовка Wine", &[]) } else { t("сборка пустой модели", &[]) };
-                        let done = steps.iter().position(|s| *s == step).map_or(-1, |i| i as i64);
-                        o.progress(json!({ "type": "count", "label": format!("{label}: {what}"), "done": done, "total": steps.len() }));
-                    },
-                    &mut |m| lines.push(m),
-                )
-            };
-            for l in lines {
-                o.diag(&l);
-            }
-            let ok = result.get("ok") == Some(&Value::Bool(true));
-            let message = result.get("message").filter(|m| crate::js::truthy(m)).cloned().unwrap_or(json!(""));
-            o.progress(if ok {
-                json!({ "type": "done", "label": label })
-            } else {
-                json!({ "type": "error", "label": label, "message": message })
-            });
-            let now = state(o);
-            if ok && now.get("source").and_then(Value::as_str) == Some("game") {
-                let _ = keep_tools(o, false);
-            }
-            if ok {
-                json!({ "ok": true, "state": now })
-            } else {
-                json!({ "error": result.get("message").cloned().unwrap_or(Value::Null), "state": now })
-            }
-        }
+        "compiler:check" => compiler_check(o, &mut crate::run_process::run),
         "compiler:keep" => match keep_tools(o, true) {
             Ok(_) => json!({ "ok": true, "state": state(o) }),
             Err(e) => json!({ "error": e, "state": state(o) }),
@@ -193,5 +155,153 @@ fn answer(o: &Owner, channel: &str) -> Value {
             }
         }
         _ => json!({ "error": format!("no handler for {channel}") }),
+    }
+}
+
+/// compiler:check, run so the window is not held behind the compiler: the check reads the compiler
+/// and its keeper under the core, runs the empty-model compile with the core let go (the long part,
+/// [`crate::owner_tools::compiled_turn`]), and re-reads the state Settings shows under the core again.
+/// `run` is the process runner the compile uses; the channel passes the real one, a test a stand-in
+/// that blocks to prove the core is free meanwhile. The kept-tools copy is made after the turn, off
+/// the core (keep_tools takes it only to read the keeper), so it never deadlocks the finish phase.
+pub(crate) fn compiler_check(o: &Owner, run: RunProcess) -> Value {
+    let label = t("Проверка компилятора", &[]);
+    let r = crate::owner_tools::compiled_turn(
+        o,
+        |c, _log| Ok((compiler(c), keeper(c))),
+        |(rc, k), log| {
+            let steps: Vec<&str> = if rc.needs_wine { vec!["wine", "compile"] } else { vec!["compile"] };
+            o.progress(json!({ "type": "count", "label": label, "done": 0, "total": steps.len() }));
+            let result = rc.check(
+                k.as_ref(),
+                run,
+                &mut |step| {
+                    let what = if step == "wine" { t("подготовка Wine", &[]) } else { t("сборка пустой модели", &[]) };
+                    let done = steps.iter().position(|s| *s == step).map_or(-1, |i| i as i64);
+                    o.progress(json!({ "type": "count", "label": format!("{label}: {what}"), "done": done, "total": steps.len() }));
+                },
+                log,
+            );
+            Ok(result)
+        },
+        |c, result, log| {
+            let ok = result.get("ok") == Some(&Value::Bool(true));
+            let message = result.get("message").filter(|m| crate::js::truthy(m)).cloned().unwrap_or(json!(""));
+            o.progress(if ok {
+                json!({ "type": "done", "label": label })
+            } else {
+                json!({ "type": "error", "label": label, "message": message })
+            });
+            let now = compiler(c).state(keeper(c).as_ref(), log);
+            Ok(if ok {
+                json!({ "ok": true, "state": now })
+            } else {
+                json!({ "error": result.get("message").cloned().unwrap_or(Value::Null), "state": now })
+            })
+        },
+    );
+    let answer = r.unwrap_or_else(|e| json!({ "error": e }));
+    if answer.get("ok") == Some(&Value::Bool(true))
+        && answer.get("state").and_then(|s| s.get("source")).and_then(Value::as_str) == Some("game")
+    {
+        let _ = keep_tools(o, false);
+    }
+    answer
+}
+
+// compiler:check runs its empty-model compile through `compiled_turn`: prepare under the core, the
+// compile with it let go, the state re-read under it again. The channel hardcodes run_process::run,
+// so the blocking stand-in runner is injected here at compiler_check, as owner_rebuild_tests injects
+// it into rebuild_later. Elsewhere the compiler needs Wine, which a CI runner has not.
+#[cfg(all(test, windows))]
+mod compiler_compile_tests {
+    use super::*;
+    use crate::owner::{Options, Shell};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    struct Told;
+    impl Shell for Told {
+        fn event(&self, _: &str, _: Vec<Value>) {}
+        fn request(&self, _: &str, _: Vec<Value>) -> Result<Value, String> {
+            Ok(Value::Null)
+        }
+    }
+
+    struct Fixture {
+        o: Arc<Owner>,
+        root: std::path::PathBuf,
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            self.o.settled();
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    /// An owner over a sandbox game with an empty pak01, a gameinfo.gi and a stand-in compiler.
+    fn fixture() -> Fixture {
+        let root = std::env::temp_dir().join(format!("mm-compiler-{}", uuid::Uuid::new_v4().simple()));
+        let (ud, game) = (root.join("ud"), root.join("game"));
+        std::fs::create_dir_all(game.join("dota")).unwrap();
+        std::fs::create_dir_all(game.join("bin").join("win64")).unwrap();
+        std::fs::write(game.join("dota").join("gameinfo.gi"), b"").unwrap();
+        std::fs::write(game.join("dota").join("pak01_dir.vpk"), crate::vpk::build(&[])).unwrap();
+        std::fs::write(game.join("bin").join("win64").join("resourcecompiler.exe"), b"").unwrap();
+        std::fs::create_dir_all(&ud).unwrap();
+        std::fs::write(ud.join("settings.json"), json!({ "dotaGamePath": game.to_string_lossy() }).to_string())
+            .unwrap();
+        let o = Owner::start(
+            Options {
+                user_data: ud.clone(),
+                app_version: "9.9.9".into(),
+                app_root: ud.clone(),
+                downloads: ud.clone(),
+                uninstall: false,
+                system_languages: None,
+                find_game: Box::new(|| None),
+                dota_running: Box::new(|| false),
+                now: crate::net_fetch::now_ms,
+            },
+            Arc::new(Told),
+        );
+        Fixture { o, root }
+    }
+
+    #[test]
+    fn the_core_is_free_while_the_compiler_check_compiles() {
+        let f = fixture();
+        let entered = Arc::new(AtomicBool::new(false));
+        let seen = entered.clone();
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        // the check's compile runner: blocks until the test lets go, standing in for the empty model
+        let mut run = move |_: &str, _: &[String], _: Option<&std::path::Path>, _: &[(String, String)], _: u64| {
+            seen.store(true, Ordering::SeqCst);
+            let _ = rx.recv();
+            Ok((0, String::new()))
+        };
+
+        let o = f.o.clone();
+        let worker = std::thread::spawn(move || compiler_check(&o, &mut run));
+
+        // wait until the compile is blocking
+        let until = Instant::now() + Duration::from_secs(10);
+        while !entered.load(Ordering::SeqCst) {
+            assert!(Instant::now() < until, "the compiler check never reached the compile");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+
+        // the core is free while the check compiles: the old channel held it here and this failed
+        assert!(f.o.core.try_lock().is_ok(), "compiler:check held the core across the compile");
+        // the one compile turn is held, so no install or rebuild compiles beside the check
+        assert!(crate::owner_tools::COMPILE_TURN.try_lock().is_err(), "the compile turn was not held");
+
+        tx.send(()).unwrap();
+        let answer = worker.join().unwrap();
+        // the stand-in compiler made no file, so the check fails, but it still answers with the state
+        assert!(answer.get("state").is_some(), "the check answered without the compiler state");
+        f.o.settled();
     }
 }

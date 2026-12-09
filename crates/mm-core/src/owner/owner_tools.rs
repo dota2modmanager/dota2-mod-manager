@@ -159,21 +159,19 @@ pub fn compile_turn() -> MutexGuard<'static, ()> {
     COMPILE_TURN.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// An install whose build compiles, run so the window is not held: `prepare` reads what the compile
-/// needs under the core, `compile` runs with the core let go (the long part), `install` writes the
-/// result under the core again. The whole turn takes [`COMPILE_TURN`], so it never compiles beside
-/// another install or the off-lock rebuild. `install` re-reads the record it updates: a record
-/// removed beside the compile drops the result. The gate ([`Owner::blocked`]) answers first, as for
-/// any install.
-fn compiled_install<A, B>(
+/// The prepare-compile-finish turn with the window free across the compile: `prepare` reads what the
+/// compile needs under the core, `compile` runs with the core let go (the long part), `finish` writes
+/// the result under the core again. The whole turn takes [`COMPILE_TURN`], so it never compiles beside
+/// another install or the off-lock rebuild, and the turn is taken before the core is ever locked
+/// (never the other way). The diag lines are sent once, after the turn. This is the one copy of the
+/// shape: [`compiled_install`] wraps it for the install channels, and the compiler's own check
+/// (owner_compiler.rs) wraps it for a run that is not an install.
+pub(crate) fn compiled_turn<A, B>(
     o: &Owner,
     prepare: impl FnOnce(&mut Core, &mut dyn FnMut(String)) -> Result<A, String>,
     compile: impl FnOnce(A, &mut dyn FnMut(String)) -> Result<B, String>,
-    install: impl FnOnce(&mut Core, B, &mut dyn FnMut(String)) -> Result<Value, String>,
-) -> Value {
-    if let Some(stop) = o.blocked("install") {
-        return stop;
-    }
+    finish: impl FnOnce(&mut Core, B, &mut dyn FnMut(String)) -> Result<Value, String>,
+) -> Result<Value, String> {
     let _turn = compile_turn();
     let mut lines = Vec::new();
     let r = (|| {
@@ -183,15 +181,34 @@ fn compiled_install<A, B>(
         };
         let b = compile(a, &mut |m| lines.push(m))?;
         let mut c = o.core();
-        let r = install(&mut c, b, &mut |m| lines.push(m));
-        if r.is_ok() {
-            crate::owner_packs::after_deploy_master(&c);
-        }
-        r
+        finish(&mut c, b, &mut |m| lines.push(m))
     })();
     for l in lines {
         o.diag(&l);
     }
+    r
+}
+
+/// An install whose build compiles, run so the window is not held (see [`compiled_turn`]). `install`
+/// re-reads the record it updates: a record removed beside the compile drops the result. The gate
+/// ([`Owner::blocked`]) answers first, as for any install, and a landed install puts the master
+/// switch back.
+fn compiled_install<A, B>(
+    o: &Owner,
+    prepare: impl FnOnce(&mut Core, &mut dyn FnMut(String)) -> Result<A, String>,
+    compile: impl FnOnce(A, &mut dyn FnMut(String)) -> Result<B, String>,
+    install: impl FnOnce(&mut Core, B, &mut dyn FnMut(String)) -> Result<Value, String>,
+) -> Value {
+    if let Some(stop) = o.blocked("install") {
+        return stop;
+    }
+    let r = compiled_turn(o, prepare, compile, |c, b, log| {
+        let r = install(c, b, log);
+        if r.is_ok() {
+            crate::owner_packs::after_deploy_master(c);
+        }
+        r
+    });
     match r {
         Ok(record) => json!({ "ok": true, "record": record }),
         Err(e) => json!({ "error": e }),
