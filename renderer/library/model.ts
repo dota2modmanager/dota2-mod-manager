@@ -91,6 +91,8 @@ export interface ExternalRowModel {
   /** a cursor or font set is adopted whole, never switched or deleted here */
   simple: boolean;
   adopt: { title: string } | null;
+  /** the app's own file: no switch, no label, no delete, nothing to adopt */
+  own: boolean;
   splittable: boolean;
   /** the user gave the file a name of their own (library/labels.ts) */
   labelled: boolean;

@@ -10,8 +10,11 @@ use std::sync::OnceLock;
 
 use crate::i18n::t;
 use crate::installer::{with_suffix, Installer};
-use crate::installer_files::{is_official_lang_file, staged_re, MASTER_MARK, MASTER_OFF, OWNERSHIP_FILE};
+use crate::installer_files::{
+    is_official_lang_file, is_own_note, staged_re, MASTER_MARK, MASTER_OFF, OWNERSHIP_FILE, README_BODY, README_FILE,
+};
 use crate::minify::{is_minify_file, is_minify_pak};
+use crate::slot_zones::is_app_pak;
 use crate::vpk_analyze::{analyze_vpk_paths, describe_analysis, name_from_analysis, subject_heroes, Analysis};
 
 /// Where fonts and cursors live under the game folder (install/overlays.rs).
@@ -45,6 +48,9 @@ pub struct ForeignItem {
     pub kind_tag: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fp: Option<String>,
+    /// the app's own file whose record is gone: never adopted, switched or deleted from the list
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub own: bool,
 }
 
 /// What a foreign VPK's index says of it (Installer::vpk_item), kept for each version of the file.
@@ -174,7 +180,7 @@ pub fn describe_paths(inst: &Installer, paths: &[String], a: &Analysis) -> (Stri
 impl Installer {
     /// What the master switch is allowed to rename: not the game's files, not Minify's, not our note.
     pub fn is_togglable_mod_file(&self, base_lower: &str) -> bool {
-        !is_official_lang_file(base_lower) && !is_minify_file(base_lower) && base_lower != OWNERSHIP_FILE
+        !is_official_lang_file(base_lower) && !is_minify_file(base_lower) && !is_own_note(base_lower)
     }
 
     /// Whether the master switch is off: any .moff file in the folder.
@@ -252,6 +258,19 @@ impl Installer {
             "files": files,
         });
         let _ = fs::write(lang.join(OWNERSHIP_FILE), crate::js::stringify(&body, "  "));
+        // beside the paks, for whoever opens the folder and wonders what pak64 is
+        let readme = lang.join(README_FILE);
+        if !files.is_empty() && fs::read(&readme).ok().as_deref() != Some(README_BODY.as_bytes()) {
+            let _ = fs::write(readme, README_BODY);
+        }
+    }
+
+    /// Whether `rel_path` is one of the app's own files, by the note it keeps on disk or by being
+    /// the notice pak: a file to leave alone whether or not the library still has its record.
+    pub fn is_own_file(&self, rel_path: &str) -> bool {
+        let base = rel_path.replace('\\', "/").to_lowercase();
+        let base = strip_off(&base);
+        is_app_pak(base) || is_own_note(base) || self.owns_file(base)
     }
 
     /// Whether this app installed the file at `rel_path`, according to the note on disk.
@@ -378,6 +397,7 @@ impl Installer {
             hero_names: None,
             kind_tag: None,
             fp: None,
+            own: false,
         };
         // what the file says of itself is read once for each version of it: the library is listed
         // on every visit, and a folder of hand-placed paks (170 MB of them) was read whole each time
@@ -494,7 +514,7 @@ impl Installer {
                     continue;
                 }
                 let base = strip_off(&lower);
-                if is_official_lang_file(base) || known_lang.contains(base) || base == OWNERSHIP_FILE {
+                if is_official_lang_file(base) || known_lang.contains(base) || is_own_note(base) {
                     continue;
                 }
                 if is_minify_file(base) || is_minify_pak(&full) {
@@ -503,7 +523,10 @@ impl Installer {
                 if part_re.captures(base).is_some_and(|m| indexed.contains(&m[1])) {
                     continue;
                 }
-                out.push(self.vpk_item(&full, f, f, true)?);
+                let mut item = self.vpk_item(&full, f, f, true)?;
+                // a pak the app built whose record was lost: shown as the app's, never offered for adoption
+                item.own = self.owns_file(base);
+                out.push(item);
             }
             let maps = lang.join("maps");
             if scan_extras && maps.exists() {
@@ -573,6 +596,7 @@ impl Installer {
                         hero_names: None,
                         kind_tag: None,
                         fp: Some(crate::vpk::fingerprint_files(&refs)),
+                        own: false,
                     });
                 }
                 *CURSOR_SEEN.lock().unwrap_or_else(|e| e.into_inner()) =

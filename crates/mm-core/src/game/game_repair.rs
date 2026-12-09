@@ -14,6 +14,10 @@ use crate::library::Library;
 use crate::schema_service::{Ctx, SchemaService};
 use crate::update_impact::{impact_mods, UpdateImpact};
 
+/// The settings key that keeps what the last start found missing among the app's own paks
+/// (`{ at, names }`), for the support report.
+pub const OWN_PAKS_MISSING: &str = "ownPaksMissing";
+
 /// How long a repair waits for Dota to close before it looks again.
 pub const REPAIR_RETRY_MS: u64 = 20000;
 
@@ -197,6 +201,21 @@ impl GameRepair {
                 ids.push(id);
             }
         }
+        // an own pak taken from the folder by hand: its record is all the app needs to build it again
+        let missing = crate::generated_pak::missing_generated(ctx.inst, ctx.lib);
+        if !missing.is_empty() {
+            let names: Vec<&str> = missing.iter().map(|(_, n)| n.as_str()).collect();
+            diag(format!("own pak missing from the mods folder: {}; built again", names.join(", ")));
+            let note = json!({ "at": crate::mods_listing::iso_now(), "names": names });
+            if let Err(e) = ctx.settings.set(OWN_PAKS_MISSING, note) {
+                diag(format!("own pak note not saved: {e}"));
+            }
+            for (id, _) in &missing {
+                if !ids.contains(id) {
+                    ids.push(id.clone());
+                }
+            }
+        }
         // with no patch to answer for, only the stale generated paks are a reason to build;
         // an empty list still goes through the rebuild when the patch reached the game: a
         // service's own stamp (ability sounds) rides the pass whatever the note says
@@ -207,6 +226,18 @@ impl GameRepair {
             Some(f) => f(ctx.inst, ctx.lib, &ids),
             None => vec![],
         };
+        // what no generator builds again goes the way a mod deleted by hand always went
+        for (id, name) in missing.iter().filter(|(id, _)| !rebuilt.contains(id)) {
+            let Some(rec) = ctx.lib.list().iter().find(|r| crate::js::string(&r["id"]) == *id).cloned() else {
+                continue;
+            };
+            if !ctx.inst.lang_primary_present(&rec) {
+                diag(format!("own pak {name} could not be built again, its record is dropped"));
+                if let Err(e) = ctx.lib.remove_record(&rec["id"], None) {
+                    diag(format!("record {name} not dropped: {e}"));
+                }
+            }
+        }
         for id in &rebuilt {
             if !patch_ids.contains(id) {
                 continue;

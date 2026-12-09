@@ -407,5 +407,6 @@
   ["Ландшафт собран под карту старше той, что сейчас в игре. С ним могут пропасть деревья, упасть FPS и заблокироваться поиск матча, пока автор его не обновит.", "This terrain was built for an older map than the one in the game. Until its author updates it, it can remove trees, cost frames and get matchmaking refused."],
   ["ValveResourceFormat не запускается ({0}): скорее всего, его файл заблокировал антивирус или системе не хватило памяти. Добавь папку Dota 2 Mod Manager в исключения антивируса и перезапусти приложение; если не помогло, перезагрузи компьютер или удали инструмент в Настройках и скачай его заново.", "ValveResourceFormat refuses to start ({0}): most likely an antivirus has locked its file, or the system ran out of memory. Add the Dota 2 Mod Manager folder to your antivirus exclusions and restart the app; if that does not help, restart the computer, or remove the tool in Settings and download it again."],
   ["Поиск виновника уже идёт", "The hunt for the culprit is already going"],
-  ["Включено меньше двух модов: делить пополам нечего", "Fewer than two mods are on: there is nothing to halve"]
+  ["Включено меньше двух модов: делить пополам нечего", "Fewer than two mods are on: there is nothing to halve"],
+  ["Это файл самого приложения: он нужен модам, удалять и менять его вручную нельзя", "This is the app's own file: mods need it, so it cannot be changed or deleted by hand"]
 ]

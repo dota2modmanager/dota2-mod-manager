@@ -89,6 +89,8 @@ export interface ExternalFile {
   enabled: boolean;
   /** the installed mod this is a byte-for-byte copy of */
   duplicateOf?: string;
+  /** a file the app built itself whose record is gone (core: installer_folder.rs ForeignItem.own) */
+  own?: boolean;
   match?: Match | null;
   info?: string;
   fileName?: string;

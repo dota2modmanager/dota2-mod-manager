@@ -20,6 +20,12 @@ import { configIssue, isDelisted } from './delisted.ts';
 
 /* Mods that carry item-schema changes: their model installs like any other, but the effects and
  * icons only exist once the schema patch is on. Say which of the two it is. */
+/* A pak the app built itself (a map, music, a menu look): what it is for is the row's own name. */
+function ownFileTag(rec: LibRecord): Tag | null {
+  if (!rec.generated) return null;
+  return { cls: '', icon: 'lock', text: L`файл менеджера`, title: L`Этот файл собрало приложение для «${rec.name}». Не удаляй его вручную: мод убирается здесь, а пропавший файл приложение соберёт заново при запуске.` };
+}
+
 function schemaTag(rec: LibRecord): Tag | null {
   if (!rec.schemaCount) return null;
   return rec.schemaLive
@@ -94,6 +100,7 @@ export function modRow(rec: LibRecord, index: number): RowModel {
     cosmetic: cosmetic ? { name: rec.name, icon: catIcon(COSMETIC_PREFIX + rec.slot) } : null,
     tags: known([
       rec.match ? { cls: 'match', text: matchLabel(rec.match) } : rec.info ? { cls: '', text: catalogLabel(rec.info) } : null,
+      ownFileTag(rec),
       schemaTag(rec),
       coveredTag(rec),
       staleMapTag(rec),
@@ -156,13 +163,16 @@ export function externalRow(f: ExternalFile): ExternalRowModel {
   const simple = f.kind === 'cursor' || f.kind === 'font'; // whole-folder sets: adopted, never switched
   const own = simple ? null : labelFor(fileLabelKey(f.key));
   const name = f.kind === 'cursor' ? L`Курсор в игре` : own || f.name;
-  const label: Tag | null = f.duplicateOf
+  const label: Tag | null = f.own
+    ? { cls: '', icon: 'lock', text: L`файл менеджера`, title: L`Этот файл собрало приложение, он нужен модам. Не удаляй его вручную: пропавший файл приложение соберёт заново при запуске.` }
+    : f.duplicateOf
     ? { cls: 'dup', icon: 'content_copy', text: L`копия`, title: L`Тот же файл уже стоит как «${f.duplicateOf}» — эта копия лишняя` }
     : f.match ? { cls: 'match', text: matchLabel(f.match) }
       : f.info ? { cls: '', text: f.info } : null;
   // what the row is, then where it lives: the file name is what the user sees in the folder
   const what = f.kind === 'cursor' ? 'resource/cursor'
     : f.kind === 'font' ? L`шрифт · panorama/fonts`
+      : f.own ? L`собран приложением, не удалять`
       : f.duplicateOf ? L`копия «${f.duplicateOf}»`
         : f.match ? L`мод из каталога` : f.info ? L`опознан по содержимому` : L`внешний файл`;
   // under the user's own name, the name the app found for the file is still worth reading
@@ -178,7 +188,8 @@ export function externalRow(f: ExternalFile): ExternalRowModel {
     size: simple ? null : `${fmtMB(f.size)} MB`,
     sub,
     simple,
-    adopt: f.duplicateOf ? null : {
+    own: Boolean(f.own),
+    adopt: f.duplicateOf || f.own ? null : {
       title: f.match ? L`Привязать к каталогу и управлять как обычным модом` : L`Взять файл к себе — дальше как у обычного мода`,
     },
     splittable: (f.subjects || 0) >= 2,
