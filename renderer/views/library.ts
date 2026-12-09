@@ -5,6 +5,7 @@
  * screen can ask for (actions.ts), what a row's menu does (record-actions.ts), the foreign files
  * (external.ts) and imports (import.ts). */
 import { state } from '../core/store.ts';
+import { onTerrainAges } from '../core/terrain-age.ts';
 import { registerView } from '../core/router.ts';
 import { applyInstalled, refreshInstalledIndex } from '../core/installed.ts';
 import { refreshPatchState, paintMasterSwitch } from '../ui/statusbar.ts';
@@ -26,6 +27,9 @@ export { handleImportResult } from './library/import.ts';
 registerView('library', (o) => renderLibrary(!o?.background));
 // Ctrl and Shift with a click, Ctrl+A, Escape and Delete over the rows
 bindRowSelect(() => actions.bulk('remove'));
+// the catalog's answer on the terrains' ages lands after a first draw: the stale pills on the
+// rows follow it in place (a fix on offer makes one clickable), the way the catalog's cards do
+onTerrainAges(() => { if (lib.records.some((r) => r.staleMap)) draw(); });
 
 /** Read the mods, the folder and the patch state from main again, and draw. */
 async function renderLibrary(fresh = false): Promise<void> {

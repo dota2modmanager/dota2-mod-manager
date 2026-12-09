@@ -137,11 +137,29 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             if let Some(crate::map_base::Base::Catalog(file)) = &choice.base {
                 let ud = o.core().user_data.clone();
                 let to = crate::map_base::catalog_map(&ud, file);
-                if !crate::map_base::catalog_kept(&ud, file) {
-                    let got = crate::owner_mods::download(o, "terrains", file, file)
-                        .and_then(|zip| crate::map_base::take_catalog_map(&zip, &to));
-                    if let Err(e) = got {
-                        return json!({ "error": e });
+                let kept = crate::map_base::catalog_kept(&ud, file);
+                // A kept copy is the upload it was taken from, and the author may have re-uploaded
+                // since — the terrains rebuilt for a new map are exactly that. The published hash
+                // says which upload the copy is; one kept before notes existed has no hash and is
+                // taken again once, to get one. The hash comes from the catalog's cached answer,
+                // so this costs no network until the download itself.
+                let published = o.core().catalog.published_hash("terrains", file);
+                let outdated = kept
+                    && published.as_deref().is_some_and(|p| {
+                        crate::map_base::kept_sha(&ud, file).is_none_or(|k| !k.eq_ignore_ascii_case(p))
+                    });
+                if !kept || outdated {
+                    let got = crate::owner_mods::download(o, "terrains", file, file).and_then(|zip| {
+                        let at = crate::terrain_age::map_time_in_archive(&zip);
+                        crate::map_base::take_catalog_map(&zip, &to)
+                            .map(|()| crate::map_base::note_kept(&ud, file, published.as_deref(), at))
+                    });
+                    match got {
+                        // the kept copy still builds a map: offline with a re-upload pending, the
+                        // old base is what there is, and the build says how old it is
+                        Err(e) if outdated => o.diag(&format!("decor: keeping the old map base for {file}: {e}")),
+                        Err(e) => return json!({ "error": e }),
+                        Ok(()) => {}
                     }
                 }
             }

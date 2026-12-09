@@ -67,8 +67,9 @@ export interface ModsApi {
   unpackToFolder: (id: string) => Promise<Dialog<{ path: string; files: number; bytes: number }>>;
   /** the pre-patch mark off one mod, once its owner checked it in the game */
   clearPrePatch: (id: string) => Promise<Reply>;
-  /** a catalog mod brought to the catalog's current version, in its own slot */
-  update: (id: string) => Promise<Reply<{ record: LibRecord }>>;
+  /** a catalog mod brought to the catalog's current version, in its own slot; `staleOff` names
+   * the whole-map terrains whose new file is still built for an older map (terrain_age.rs) */
+  update: (id: string) => Promise<Reply<{ record: LibRecord; staleOff?: string[] }>>;
   importDialog: () => Promise<ImportReply>;
   importFolderDialog: () => Promise<ImportReply>;
   importPaths: (paths: string[]) => Promise<ImportReply>;

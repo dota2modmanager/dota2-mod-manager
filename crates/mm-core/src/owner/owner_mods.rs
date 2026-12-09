@@ -212,14 +212,14 @@ fn update(o: &Owner, id: &Value) -> Value {
         None => return not_found(),
     };
     let name = text(rec.get("name"));
-    let run = || -> Result<Value, String> {
+    let run = || -> Result<(Value, Vec<String>), String> {
         if !crate::mod_update::updatable(&rec) {
             return Err(t("Этот мод нельзя обновить из каталога", &[]));
         }
         let local = download(o, &text(rec.get("categoryId")), &text(rec.get("fileRef")), &name)?;
         let mut lines = Vec::new();
         let had_schema = rec.get("schema").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
-        let rebuild = {
+        let (rebuild, stale_off) = {
             let mut c = o.core();
             let Core { installer, library, .. } = &mut *c;
             let updated = crate::mod_update::update_mod(installer, library, &rec, &local, &mut |m| lines.push(m))?;
@@ -232,11 +232,31 @@ fn update(o: &Owner, id: &Value) -> Value {
                         .map_err(io)?;
                 }
             }
+            // A whole-map terrain carries the date its map was built, and terrain_age.rs reads
+            // the stored date first: without replacing it here an updated terrain stayed marked
+            // stale forever. The new archive is at hand, which is the cheap moment to ask it.
+            let stale_off = if crate::terrain_age::has_map(&updated) {
+                let at = crate::terrain_age::map_time_in_archive(&local);
+                let built = json!({ "mapBuiltAt": at.map(crate::js::json_number).unwrap_or(Value::Null) });
+                c.library.update(id, &built, None).map_err(io)?;
+                // the author's current upload may itself be built for the old map: it stays off,
+                // the way the install and the once-per-map pass leave it
+                let made = c.library.find(id).cloned().unwrap_or(updated);
+                if terrain_ages(&c).is_stale_record(&made) {
+                    let Core { installer, library, .. } = &mut *c;
+                    let _ = switch_off(installer, library, &made);
+                    vec![crate::js::string(&made["name"])]
+                } else {
+                    Vec::new()
+                }
+            } else {
+                Vec::new()
+            };
             let lifted = harvest(&mut c, id);
             if c.installer.master_is_off().unwrap_or(false) {
                 let _ = c.installer.set_master_enabled(false);
             }
-            had_schema || lifted.is_some_and(|(d, _)| d > 0)
+            (had_schema || lifted.is_some_and(|(d, _)| d > 0), stale_off)
         };
         for l in lines {
             o.diag(&l);
@@ -244,12 +264,12 @@ fn update(o: &Owner, id: &Value) -> Value {
         if rebuild {
             let _ = o.refresh_schema_in_background().recv();
         }
-        Ok(o.core().library.find(id).cloned().unwrap_or(Value::Null))
+        Ok((o.core().library.find(id).cloned().unwrap_or(Value::Null), stale_off))
     };
     match run() {
-        Ok(record) => {
+        Ok((record, stale_off)) => {
             o.progress(json!({ "type": "done", "label": name }));
-            json!({ "ok": true, "record": record })
+            json!({ "ok": true, "record": record, "staleOff": stale_off })
         }
         Err(e) => {
             o.progress(json!({ "type": "error", "label": name, "message": e }));

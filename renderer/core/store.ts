@@ -47,7 +47,7 @@ export interface State {
   favorites: Set<string>;
   panels: Panels;
   /** which whole-map terrains are older than the game's map, asked once (core/terrain-age.ts) */
-  terrainAges: { stale?: Record<string, boolean> } | null;
+  terrainAges: { mapAt?: number | null; ages?: Record<string, number | null>; stale?: Record<string, boolean> } | null;
 }
 
 export const state: State = {
