@@ -289,14 +289,7 @@
       importDialog: () => mm.invoke('presets:importDialog'),
       importFile: (filePath) => mm.invoke('presets:importFile', filePath),
       resolve: (id) => mm.invoke('presets:resolve', id),
-      ready: () => mm.invoke('presets:ready'),
-      takeReady: (id) => mm.invoke('presets:takeReady', id),
       onLink: (cb) => mm.on('preset-link', cb),
-    },
-    clarity: {
-      state: () => mm.invoke('clarity:state'),
-      apply: () => mm.invoke('clarity:apply'),
-      revert: () => mm.invoke('clarity:revert'),
     },
     community: {
       list: (refresh) => mm.invoke('community:list', refresh),

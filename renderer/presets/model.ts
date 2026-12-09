@@ -1,6 +1,5 @@
 /* What the Presets screen shows, worked out by views/presets.ts and drawn beside this file. */
 import type { Thumb } from '../library/model.ts';
-import type { ClarityView } from './clarity.ts';
 
 /** A category of mods in a preset: its glyph, its name, how many. */
 interface PresetCategory {
@@ -63,19 +62,6 @@ export interface SharedPreset {
   warn: string | null;
 }
 
-/** A ready-made preset out of config/presets.json: a build to take in one press. */
-export interface ReadyPreset {
-  id: string;
-  name: string;
-  about: string;
-  count: string;
-  strip: Thumb[];
-  rest: number;
-  cats: PresetCategory[];
-  /** the preset it became when taken, and whether that one is on right now */
-  taken: { on: boolean } | null;
-}
-
 /** A preset somebody published: what it holds, who made it and what people thought of it. */
 export interface CommunityPreset {
   id: string;
@@ -121,10 +107,6 @@ export interface CommunityModel {
 export interface PresetsModel {
   key: number;
   presets: (OwnPreset | SharedPreset)[];
-  ready: ReadyPreset[];
-  /** the Clarity profile (presets/clarity.ts) with a ready preset's count and covers; null when the
-   * core could not say where it stands */
-  clarity: (ClarityView & { count: string; strip: Thumb[] }) | null;
   /** null while the catalog's account service is off */
   community: CommunityModel | null;
 }
@@ -135,8 +117,6 @@ export interface PresetsActions {
   apply: (id: string) => Promise<void>;
   share: (id: string) => void;
   resolve: (id: string) => Promise<void>;
-  takeReady: (id: string) => Promise<void>;
-  clarity: { apply: () => Promise<void>; revert: () => Promise<void> };
   remove: (id: string) => void;
   community: {
     signIn: () => Promise<void>;

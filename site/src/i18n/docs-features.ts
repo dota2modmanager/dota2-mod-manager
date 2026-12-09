@@ -192,7 +192,7 @@ export const featureDocs: Record<'en' | 'ru', { features: Doc }> = {
             ['Share', 'Share gives you a link. Whoever opens it gets the same setup, with any missing mods downloaded. A .d2mm file does the same offline.'],
           ],
         },
-        { k: 'p', t: 'Ready presets at the top of the screen are sets other people put together.' },
+        { k: 'p', t: 'Below your own presets are the community presets: sets other players published.' },
 
         { k: 'h2', t: 'Settings', id: 'settings' },
         {
@@ -405,7 +405,7 @@ export const featureDocs: Record<'en' | 'ru', { features: Doc }> = {
             ['Поделись', '«Поделиться» даёт ссылку. Кто её откроет, получит такую же сборку, недостающие моды скачаются. То же самое без интернета делает файл .d2mm.'],
           ],
         },
-        { k: 'p', t: 'Готовые пресеты вверху экрана собраны другими людьми.' },
+        { k: 'p', t: 'Под твоими пресетами есть пресеты сообщества: их публикуют другие игроки.' },
 
         { k: 'h2', t: 'Настройки', id: 'settings' },
         {

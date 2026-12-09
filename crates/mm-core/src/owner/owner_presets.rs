@@ -1,6 +1,6 @@
 //! The preset channels: saving the on/off state under a name, putting a preset
-//! back on (its gone catalog mods fetched again first), sending it as a .d2mm or a link, taking one
-//! in, and the ready-made presets. What a preset is lives in crates/mm-core/src/presets/presets_service.rs
+//! back on (its gone catalog mods fetched again first), sending it as a .d2mm or a link, and
+//! taking one in. What a preset is lives in crates/mm-core/src/presets/presets_service.rs
 //! and the flows that put one on in crates/mm-core/src/presets/preset_install.rs.
 
 use serde_json::{json, Map, Value};
@@ -28,8 +28,6 @@ pub const CHANNELS: &[&str] = &[
     "presets:importDialog",
     "presets:importFile",
     "presets:resolve",
-    "presets:ready",
-    "presets:takeReady",
 ];
 
 pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
@@ -59,10 +57,6 @@ fn catalog_index(o: &Owner) -> CatalogIndex {
     };
     let data = catalog.load(&net, false).ok();
     CatalogIndex::new(data.as_ref())
-}
-
-fn ru() -> bool {
-    crate::i18n::lang() == crate::i18n::Lang::Ru
 }
 
 fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
@@ -149,8 +143,6 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             };
             flow(o, &p, false)
         }
-        "presets:ready" => ready(o),
-        "presets:takeReady" => take_ready(o, &string(&id)),
         _ => json!({ "error": format!("no handler for {channel}") }),
     }
 }
@@ -296,98 +288,6 @@ pub fn share_link(o: &Owner, id: &Value) -> Value {
     let author = c.settings.get("account").and_then(|a| a.get("username")).cloned().unwrap_or(Value::Null);
     let link = crate::preset_link::encode_preset_link(&preset["name"], &author, &mods);
     json!({ "ok": true, "code": link.code, "web": link.web, "direct": link.direct, "count": mods.len(), "skipped": skipped })
-}
-
-/// The preset a ready-made one was taken as, by its id in the taken preset's source.
-fn taken_from(lib: &Library, id: &str) -> Option<Value> {
-    lib.list_presets()
-        .iter()
-        .find(|p| p.get("source").and_then(|s| s.get("ready")).and_then(Value::as_str) == Some(id))
-        .cloned()
-}
-
-fn ready(o: &Owner) -> Value {
-    let c = o.core();
-    let ru = ru();
-    let or = |a: &Value, b: &Value| if truthy(a) { a.clone() } else { b.clone() };
-    let list: Vec<Value> = c
-        .ready
-        .list()
-        .iter()
-        .map(|p| {
-            let about = p.get("about").cloned().unwrap_or(Value::Null);
-            let (r, e) =
-                (about.get("ru").cloned().unwrap_or(Value::Null), about.get("en").cloned().unwrap_or(Value::Null));
-            let pid = text(p.get("id"));
-            json!({
-                "id": p.get("id"), "name": p.get(if ru { "ru" } else { "en" }),
-                "about": if ru { or(&r, &e) } else { or(&e, &r) },
-                "mods": p.get("mods"), "taken": taken_from(&c.library, &pid).map(|t| t["id"].clone()),
-            })
-        })
-        .collect();
-    Value::Array(list)
-}
-
-fn take_ready(o: &Owner, id: &str) -> Value {
-    let preset = {
-        let mut c = o.core();
-        let Some(p) = c.ready.get(id) else { return no_preset() };
-        let ru = ru();
-        let pid = text(p.get("id"));
-        let made = match taken_from(&c.library, &pid) {
-            Some(t) => Ok(t),
-            None => {
-                let about = p.get("about").cloned().unwrap_or(Value::Null);
-                let wanted: Vec<Value> = p
-                    .get("mods")
-                    .and_then(Value::as_array)
-                    .map(|a| {
-                        a.iter()
-                            .map(|m| {
-                                let mut e = Map::new();
-                                e.insert("kind".into(), json!("catalog"));
-                                if let Some(o) = m.as_object() {
-                                    e.extend(o.clone());
-                                }
-                                e.insert("fp".into(), Value::Null);
-                                Value::Object(e)
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                c.library.add_shared_preset(
-                    &json!({
-                        "name": p.get(if ru { "ru" } else { "en" }),
-                        "note": about.get(if ru { "ru" } else { "en" }),
-                        "author": "Dota 2 Mod Manager", "wanted": wanted,
-                    }),
-                    None,
-                )
-            }
-        };
-        let made = match made {
-            Ok(m) => m,
-            Err(e) => return json!({ "error": e.to_string() }),
-        };
-        let made = match made.get("source").filter(|s| s.is_object()).cloned() {
-            Some(mut source) => {
-                source["ready"] = json!(pid);
-                match c.library.update_preset(&made["id"], &json!({ "source": source }), None) {
-                    Ok(Some(p)) => p,
-                    Ok(None) => made,
-                    Err(e) => return json!({ "error": e.to_string() }),
-                }
-            }
-            None => {
-                let _ = c.library.save(None);
-                made
-            }
-        };
-        made
-    };
-    let own = !preset.get("wanted").is_some_and(truthy);
-    flow(o, &preset, own)
 }
 
 /// A preset put on: an own one (`own`) or a received one resolved, over the catalog's downloads.

@@ -98,8 +98,6 @@
 
 /* a preset received from someone else, not installed yet */
 .preset-card.shared { border-color: var(--primary); background: var(--primary-dim); }
-.preset-ready-title { margin: var(--space-5) 0 var(--space-3); }
-.preset-ready-list { display: flex; flex-direction: column; gap: var(--space-3); }
 .preset-about { font-size: 12.5px; color: var(--text-muted); margin-top: 6px; line-height: 1.5; }
 .preset-note { font-size: 12.5px; color: var(--text); opacity: 0.85; margin-top: 8px; font-style: italic; }
 .preset-warn {
@@ -107,12 +105,6 @@
   margin-top: 9px; font-size: 12px; color: var(--warning);
 }
 .preset-warn .ms { font-size: 16px; }
-/* what a link would leave behind — a note, not a warning: the file share still carries it */
-.preset-hint {
-  display: flex; align-items: center; gap: 7px;
-  margin-top: 8px; font-size: 12px; color: var(--text-muted);
-}
-.preset-hint .ms { font-size: 15px; }
 
 /* share dialog: what travels as a link and what as bytes */
 .share-box { width: min(520px, calc(92vw / var(--content-zoom))); text-align: left; }
@@ -282,8 +274,3 @@
 .share-app textarea.input { width: 100%; resize: vertical; min-height: 52px; font: inherit; font-size: 13px; }
 .share-app .btn { margin-top: var(--space-2); }
 .community-table { font-family: var(--font-mono, monospace); font-size: 11px; }
-
-/* the Clarity profile is a ready-made preset's card; its chips say where each of its mods stands */
-.preset-cat.clarity-todo .ms { color: var(--text-muted); }
-.preset-cat.clarity-kept .ms { color: var(--warning); }
-.preset-hint b { color: var(--text); font-weight: 600; }
