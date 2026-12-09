@@ -100,9 +100,19 @@ pub fn line(h: &Holder) -> String {
     format!("core: held {}s {what} on thread {}", h.since.elapsed().as_secs(), h.thread)
 }
 
+/// A background thread with a name, so a holder this module reports is one anybody can find:
+/// the lines reports sent in read "held 34s outside a channel on thread unnamed", which points
+/// at nothing. Fire-and-forget workers drop the Result with `let _ =`: a thread Windows refuses
+/// under memory pressure is then work that does not happen, not a panic (the class of report
+/// WJFD9P). A worker that a waiter depends on calls `expect` instead, so the waiter hears of the
+/// failure rather than waiting on a thread that never started.
+pub fn spawn_named(name: &str, work: impl FnOnce() + Send + 'static) -> std::io::Result<std::thread::JoinHandle<()>> {
+    std::thread::Builder::new().name(name.to_string()).spawn(work)
+}
+
 /// Looks in on the core while the owner lives and logs a holder kept too long, once per turn.
 pub fn watch(owner: Weak<Owner>, held: Arc<Held>) {
-    let _ = std::thread::Builder::new().name("core-watch".into()).spawn(move || loop {
+    let _ = spawn_named("core-watch", move || loop {
         std::thread::sleep(LOOK_EVERY);
         let Some(o) = owner.upgrade() else { return };
         if let Some(h) = held.overdue(TOO_LONG) {
@@ -133,5 +143,46 @@ mod tests {
         held.set(None);
         assert!(held.overdue(Duration::ZERO).is_none());
         CHANNEL.with(|c| assert_eq!(*c.borrow(), "library:list"));
+    }
+
+    #[test]
+    fn a_named_worker_is_named_on_the_watchdogs_own_format() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let h = spawn_named("test-worker", move || {
+            // the Holder's thread field, built exactly as CoreGuard::new builds it
+            let t = std::thread::current();
+            let _ = tx.send(format!("{} {:?}", t.name().unwrap_or("unnamed"), t.id()));
+        })
+        .expect("the worker starts");
+        h.join().unwrap();
+        let named = rx.recv().unwrap();
+        assert!(named.starts_with("test-worker "), "the watchdog would print {named}");
+    }
+
+    /// The class guard: no shipped file of the owner starts a thread without a name, so a holder
+    /// the watchdog reports is always one anybody can find. The files named *_tests.rs are tests
+    /// whole; in the rest, what stands before the file's first test gate is what ships.
+    #[test]
+    fn no_owner_file_starts_an_unnamed_thread() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/owner");
+        let mut checked = 0;
+        for entry in std::fs::read_dir(&dir).expect("the owner's folder") {
+            let path = entry.expect("an entry").path();
+            let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            if !name.ends_with(".rs") || name.ends_with("_tests.rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).expect("a readable file");
+            assert!(!shipped_part(&text).contains("thread::spawn"), "{name} starts a thread without a name");
+            checked += 1;
+        }
+        assert!(checked > 20, "the owner's folder was not walked: {checked} file(s)");
+    }
+
+    /// What ships of a file: everything before its first test gate. The gates come in two shapes
+    /// here, #[cfg(test)] and the compiler tests' #[cfg(all(test, windows))].
+    pub(super) fn shipped_part(text: &str) -> &str {
+        let gate = ["#[cfg(test)]", "#[cfg(all(test"].iter().filter_map(|m| text.find(m)).min();
+        gate.map_or(text, |i| &text[..i])
     }
 }

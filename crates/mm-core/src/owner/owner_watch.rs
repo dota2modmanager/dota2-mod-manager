@@ -64,7 +64,7 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
 /// The loop, started once the window is up; it ends when the owner is gone.
 pub fn start(o: &Arc<Owner>) {
     let weak = Arc::downgrade(o);
-    std::thread::spawn(move || loop {
+    let _ = crate::owner::core_watch::spawn_named("game-watch", move || loop {
         let Some(o) = weak.upgrade() else { break };
         let open = (o.opts.dota_running)();
         let wait = turn(&o, open);
@@ -105,7 +105,7 @@ pub fn start_patch(o: &Arc<Owner>) {
     // files (game/stale_interface.rs, looks/background_fit.rs): the catalog's comparison is fetched,
     // so off the start's thread
     let weak = Arc::downgrade(o);
-    std::thread::spawn(move || {
+    let _ = crate::owner::core_watch::spawn_named("stale-carry", move || {
         if let Some(o) = weak.upgrade() {
             let marks = crate::owner_mods::patch_marks(&o, true);
             crate::owner_game::carry_stale_mods(&o, marks);
