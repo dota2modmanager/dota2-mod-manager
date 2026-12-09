@@ -129,36 +129,36 @@ mod held {
         // the gate is down once the rebuild is done (Dota is closed, no feature switched off)
         assert!(f.o.blocked("install").is_none());
     }
+}
 
-    #[test]
-    fn merge_writes_a_result_whose_record_is_unchanged() {
-        let ud = std::env::temp_dir().join(format!("mm-merge-{}", uuid::Uuid::new_v4().simple()));
-        std::fs::create_dir_all(&ud).unwrap();
-        let mut real = Library::new(&ud);
-        let made = real.add(&json!({ "name": "a", "files": [] }), None).unwrap();
-        let id = made["id"].clone();
-        let before = real.list().to_vec();
-        let mut rebuilt = real.clone();
-        rebuilt.update(&id, &json!({ "name": "a2" }), None).unwrap();
-        merge_library(&mut real, &before, &rebuilt);
-        assert_eq!(real.find(&id).unwrap()["name"], json!("a2"));
-        let _ = std::fs::remove_dir_all(ud);
-    }
+#[test]
+fn merge_writes_a_result_whose_record_is_unchanged() {
+    let ud = std::env::temp_dir().join(format!("mm-merge-{}", uuid::Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&ud).unwrap();
+    let mut real = Library::new(&ud);
+    let made = real.add(&json!({ "name": "a", "files": [] }), None).unwrap();
+    let id = made["id"].clone();
+    let before = real.list().to_vec();
+    let mut rebuilt = real.clone();
+    rebuilt.update(&id, &json!({ "name": "a2" }), None).unwrap();
+    merge_library(&mut real, &before, &rebuilt);
+    assert_eq!(real.find(&id).unwrap()["name"], json!("a2"));
+    let _ = std::fs::remove_dir_all(ud);
+}
 
-    #[test]
-    fn merge_drops_a_result_whose_record_changed_beside_the_rebuild() {
-        let ud = std::env::temp_dir().join(format!("mm-merge-{}", uuid::Uuid::new_v4().simple()));
-        std::fs::create_dir_all(&ud).unwrap();
-        let mut real = Library::new(&ud);
-        let made = real.add(&json!({ "name": "a", "files": [] }), None).unwrap();
-        let id = made["id"].clone();
-        let before = real.list().to_vec();
-        let mut rebuilt = real.clone();
-        rebuilt.update(&id, &json!({ "name": "a2" }), None).unwrap();
-        // beside the rebuild, the real record changed: its result is dropped, the change kept
-        real.update(&id, &json!({ "name": "a3" }), None).unwrap();
-        merge_library(&mut real, &before, &rebuilt);
-        assert_eq!(real.find(&id).unwrap()["name"], json!("a3"));
-        let _ = std::fs::remove_dir_all(ud);
-    }
+#[test]
+fn merge_drops_a_result_whose_record_changed_beside_the_rebuild() {
+    let ud = std::env::temp_dir().join(format!("mm-merge-{}", uuid::Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&ud).unwrap();
+    let mut real = Library::new(&ud);
+    let made = real.add(&json!({ "name": "a", "files": [] }), None).unwrap();
+    let id = made["id"].clone();
+    let before = real.list().to_vec();
+    let mut rebuilt = real.clone();
+    rebuilt.update(&id, &json!({ "name": "a2" }), None).unwrap();
+    // beside the rebuild, the real record changed: its result is dropped, the change kept
+    real.update(&id, &json!({ "name": "a3" }), None).unwrap();
+    merge_library(&mut real, &before, &rebuilt);
+    assert_eq!(real.find(&id).unwrap()["name"], json!("a3"));
+    let _ = std::fs::remove_dir_all(ud);
 }
