@@ -142,7 +142,7 @@ fn follow(o: &Owner) {
 
 fn hide_after(o: &Owner, id: u64, ms: u64) {
     let me = o.me.clone();
-    std::thread::spawn(move || {
+    let _ = crate::owner::core_watch::spawn_named("match-notify-hide", move || {
         std::thread::sleep(Duration::from_millis(ms));
         if let Some(o) = me.upgrade() {
             let still = o.core().match_watch.heads_up.up == Some(id);
@@ -213,7 +213,7 @@ pub(super) fn consider(o: &Owner) {
     };
     // off the listener's thread: the shell asks the window, and the next post waits for the loop
     let me = o.me.clone();
-    std::thread::spawn(move || {
+    let _ = crate::owner::core_watch::spawn_named("match-notify-show", move || {
         if let Some(o) = me.upgrade() {
             show(&o, &hero, id);
         }

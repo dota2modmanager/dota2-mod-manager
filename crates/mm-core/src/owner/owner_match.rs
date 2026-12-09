@@ -269,18 +269,7 @@ fn state(o: &Owner, check: bool) -> Value {
     notify::in_state(said, &c.settings)
 }
 
-/// The answer to Play and to a second Restart & play while one is under way: Dota is closed and
-/// started again by the app, and a second start, or a pak written meanwhile, would collide with it.
-/// A plan's build (plan.rs) holds the same gate, with its own words: no Dota is being restarted then.
-pub fn restarting(o: &Owner) -> Option<Value> {
-    let step = o.core().match_watch.step?;
-    let error = if step == "planning" {
-        t("Строится образ героя: подожди, пока он закончится", &[])
-    } else {
-        t("Идёт перезапуск Dota: подожди, пока он закончится", &[])
-    };
-    Some(json!({ "error": error }))
-}
+pub use plan::restarting;
 
 fn tell(o: &Owner) -> Value {
     notify::settle(o);

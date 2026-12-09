@@ -60,7 +60,7 @@ pub fn plan(o: &Owner, hero: Option<&str>) -> Value {
     // told before the build can finish: the answer is the first step, and the pill follows the rest
     let told = tell(o);
     let me = o.me.clone();
-    std::thread::spawn(move || {
+    let _ = crate::owner::core_watch::spawn_named("match-plan", move || {
         if let Some(o) = me.upgrade() {
             build(&o, hero.as_deref(), before);
         }
@@ -85,6 +85,19 @@ pub(super) fn build(o: &Owner, hero: Option<&str>, before: Option<String>) {
     if build_for_restart(o, hero, "planning") {
         set_step(o, None);
     }
+}
+
+/// The answer to Play and to a second Restart & play while one is under way: Dota is closed and
+/// started again by the app, and a second start, or a pak written meanwhile, would collide with it.
+/// A plan's build (plan.rs) holds the same gate, with its own words: no Dota is being restarted then.
+pub fn restarting(o: &Owner) -> Option<Value> {
+    let step = o.core().match_watch.step?;
+    let error = if step == "planning" {
+        t("Строится образ героя: подожди, пока он закончится", &[])
+    } else {
+        t("Идёт перезапуск Dota: подожди, пока он закончится", &[])
+    };
+    Some(json!({ "error": error }))
 }
 
 /// The hero a Restart & play is for. Pressing Force close is the same restart again, so the hero it
