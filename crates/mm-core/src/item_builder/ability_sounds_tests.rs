@@ -53,6 +53,10 @@ fn events(list: &[(&str, &[&str])]) -> IndexMap<String, Vec<String>> {
     list.iter().map(|(k, f)| (k.to_string(), f.iter().map(|s| s.to_string()).collect())).collect()
 }
 
+fn volumes(list: &[(&str, f64)]) -> IndexMap<String, f64> {
+    list.iter().map(|(k, v)| (k.to_string(), *v)).collect()
+}
+
 /// A sound in place of the game's goes in at the game's own files, every one of the event's, and
 /// leaves the events file alone: a pak that carried it would crash the game once Valve changed it.
 #[test]
@@ -61,12 +65,12 @@ fn a_replaced_sound_takes_the_games_files_and_writes_no_events_file() {
         "Hero_Pudge.AttackHookExtend",
         &["sounds/weapons/hero/pudge/hook_throw.vsnd", "sounds/weapons/hero/pudge/Hook_Throw_02.vsnd"],
     )]);
-    let plan = sound_plan(&ev, &[edit("Hero_Pudge.AttackHookExtend", "replace", 0.5, "aa")]);
+    let plan = sound_plan(&ev, &IndexMap::new(), &[edit("Hero_Pudge.AttackHookExtend", "replace", 0.5, "aa")]);
     assert_eq!(
         plan.files,
         vec![
-            ("sounds/weapons/hero/pudge/hook_throw".to_string(), "aa".to_string(), 0.5),
-            ("sounds/weapons/hero/pudge/hook_throw_02".to_string(), "aa".to_string(), 0.5),
+            ("sounds/weapons/hero/pudge/hook_throw".to_string(), "aa".to_string(), 0.5, 1.0),
+            ("sounds/weapons/hero/pudge/hook_throw_02".to_string(), "aa".to_string(), 0.5, 1.0),
         ]
     );
     assert!(plan.events.is_empty(), "no events file for a replaced sound");
@@ -80,6 +84,7 @@ fn only_a_layered_sound_or_an_odd_path_needs_the_events_file() {
     let ev = events(&[("A", &["sounds/a.vsnd"]), ("B", &["sounds/b.vsnd"]), ("C", &["../escape.vsnd"])]);
     let plan = sound_plan(
         &ev,
+        &IndexMap::new(),
         &[
             edit("A", "replace", 1.0, "s1"),
             edit("B", "layer", 1.0, "s2"),
@@ -87,7 +92,7 @@ fn only_a_layered_sound_or_an_odd_path_needs_the_events_file() {
             edit("Gone", "replace", 1.0, "s4"),
         ],
     );
-    assert_eq!(plan.files, vec![("sounds/a".to_string(), "s1".to_string(), 1.0)]);
+    assert_eq!(plan.files, vec![("sounds/a".to_string(), "s1".to_string(), 1.0, 1.0)]);
     assert_eq!(plan.events.iter().map(|e| e.event.as_str()).collect::<Vec<_>>(), ["B", "C"]);
     assert_eq!(plan.gone, ["Gone"]);
 }
@@ -96,8 +101,9 @@ fn only_a_layered_sound_or_an_odd_path_needs_the_events_file() {
 #[test]
 fn a_game_file_two_sounds_want_keeps_the_later_one() {
     let ev = events(&[("A", &["sounds/shared.vsnd"]), ("B", &["sounds/shared.vsnd"])]);
-    let plan = sound_plan(&ev, &[edit("A", "replace", 1.0, "first"), edit("B", "replace", 1.0, "second")]);
-    assert_eq!(plan.files, vec![("sounds/shared".to_string(), "second".to_string(), 1.0)]);
+    let plan =
+        sound_plan(&ev, &IndexMap::new(), &[edit("A", "replace", 1.0, "first"), edit("B", "replace", 1.0, "second")]);
+    assert_eq!(plan.files, vec![("sounds/shared".to_string(), "second".to_string(), 1.0, 1.0)]);
     assert_eq!(plan.shared, ["sounds/shared"]);
 }
 
@@ -119,11 +125,73 @@ fn the_volume_goes_into_the_samples() {
         wav.extend(s.to_le_bytes());
     }
     assert_eq!(wav_problem(&wav), None);
-    let half = wav_at_volume(&wav, 0.5);
+    let half = wav_at_volume(&wav, 0.5, 1.0);
     let samples: Vec<i16> = half[44..].as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b)).collect();
     assert_eq!(samples, [500, -1000, 16384]);
     assert_eq!(half[..44], wav[..44], "the header is left as it is");
-    assert_eq!(wav_at_volume(&wav, 1.0), wav);
+    assert_eq!(wav_at_volume(&wav, 1.0, 1.0), wav);
+}
+
+/// The event's own volume rides along with the replaced file so the WAV can compensate for it;
+/// an event the volumes map does not know reads as 1. Still no events file for a replace.
+#[test]
+fn a_replaced_file_carries_its_events_volume() {
+    let ev = events(&[("A", &["sounds/a.vsnd"]), ("B", &["sounds/b.vsnd"])]);
+    let plan =
+        sound_plan(&ev, &volumes(&[("A", 0.2)]), &[edit("A", "replace", 0.8, "s1"), edit("B", "replace", 1.0, "s2")]);
+    assert_eq!(
+        plan.files,
+        vec![
+            ("sounds/a".to_string(), "s1".to_string(), 0.8, 0.2),
+            ("sounds/b".to_string(), "s2".to_string(), 1.0, 1.0),
+        ]
+    );
+    assert!(plan.events.is_empty(), "no events file for a replaced sound");
+}
+
+/// The gain compensates the event's own volume but never past the headroom to ~-0.5 dBFS: a quiet
+/// file gets the full boost, a full-scale one keeps the slider, ev >= 1 needs no compensation.
+#[test]
+fn the_gain_compensates_the_event_volume_up_to_the_headroom() {
+    // ev=0.2, a quiet file: the full 5x, peak 1000 -> 5000, well under the ceiling
+    assert_eq!(replace_gain(1.0, 0.2, 1000), 5.0);
+    assert_eq!(replace_gain(0.5, 0.2, 1000), 2.5);
+    // a file already at full scale: headroom < 1, keeps the slider, no worse than before
+    assert_eq!(replace_gain(1.0, 0.2, 32767), 1.0);
+    assert_eq!(replace_gain(0.5, 0.2, 32767), 0.5);
+    // a file between: boosted only up to the ceiling (30934), never clipping
+    let g = replace_gain(1.0, 0.2, 20000);
+    assert!((20000.0 * g - 30934.0).abs() < 1.0, "{g}");
+    assert!(g > 1.0 && g < 5.0, "{g}");
+    // ev >= 1: the slider alone
+    assert_eq!(replace_gain(0.5, 1.0, 1000), 0.5);
+    assert_eq!(replace_gain(0.5, 1.6, 1000), 0.5);
+    // a silent file, or an unreadable event volume: the slider alone
+    assert_eq!(replace_gain(0.5, 0.2, 0), 0.5);
+    assert_eq!(replace_gain(0.5, 0.0, 1000), 0.5);
+    assert_eq!(replace_gain(0.5, f64::NAN, 1000), 0.5);
+}
+
+/// A quiet file on a quiet event is boosted in the samples; a full-scale one is left as it is.
+#[test]
+fn a_quiet_file_is_boosted_for_the_event_and_a_loud_one_is_not() {
+    let head = b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x44\xac\0\0\x88\x58\x01\0\x02\0\x10\0data\x06\0\0\0";
+    let mut quiet = head.to_vec();
+    for s in [1000i16, -2000, 6000] {
+        quiet.extend(s.to_le_bytes());
+    }
+    assert_eq!(wav_problem(&quiet), None);
+    // ev=0.2, peak 6000: headroom 30934/6000 = 5.16 > 5, so the full 5x
+    let boosted = wav_at_volume(&quiet, 1.0, 0.2);
+    let samples: Vec<i16> = boosted[44..].as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b)).collect();
+    assert_eq!(samples, [5000, -10000, 30000]);
+    assert_eq!(boosted[..44], quiet[..44], "the header is left as it is");
+    // a full-scale file on the same event: unchanged
+    let mut loud = head.to_vec();
+    for s in [1000i16, -2000, 32767] {
+        loud.extend(s.to_le_bytes());
+    }
+    assert_eq!(wav_at_volume(&loud, 1.0, 0.2), loud);
 }
 
 /// MM_PAK01: the game's pak01_dir.vpk. Every hero's replaced sound has a plain file of the game's
