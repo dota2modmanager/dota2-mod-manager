@@ -150,6 +150,16 @@ struct Probe {
     gem_art: Option<GemArt>,
 }
 
+/// What [`ArcanaService::prepare_install`] gathers under the core's lock, carried to
+/// [`ArcanaService::build_plan`] off the lock and then back to [`ArcanaService::install_built`].
+pub struct InstallPlan {
+    game: Option<PathBuf>,
+    set: &'static str,
+    color: [u8; 3],
+    mode: &'static str,
+    params: Generated,
+}
+
 /// The arcana window's service over one game folder.
 pub struct ArcanaService {
     game: Option<PathBuf>,
@@ -164,12 +174,16 @@ impl ArcanaService {
         ArcanaService { game, code, probe: None }
     }
 
-    fn pak01(&self) -> Option<PathBuf> {
-        self.game.as_ref().map(|g| g.join("dota").join("pak01_dir.vpk"))
+    fn pak01_in(game: &Option<PathBuf>) -> Option<PathBuf> {
+        game.as_ref().map(|g| g.join("dota").join("pak01_dir.vpk"))
     }
 
-    fn index(&self) -> Result<Arc<Index>, String> {
-        let pak = self.pak01().ok_or_else(|| t("Не указана папка игры", &[]))?;
+    fn pak01(&self) -> Option<PathBuf> {
+        Self::pak01_in(&self.game)
+    }
+
+    fn index_in(game: &Option<PathBuf>) -> Result<Arc<Index>, String> {
+        let pak = Self::pak01_in(game).ok_or_else(|| t("Не указана папка игры", &[]))?;
         crate::vpk_shared::shared_index(&pak).map_err(|e| e.to_string())
     }
 
@@ -241,7 +255,11 @@ impl ArcanaService {
     }
 
     fn build(&self, params: &Generated, log: &mut dyn FnMut(String)) -> Result<Vec<u8>, String> {
-        let index = self.index()?;
+        Self::build_for(&self.game, params, log)
+    }
+
+    fn build_for(game: &Option<PathBuf>, params: &Generated, log: &mut dyn FnMut(String)) -> Result<Vec<u8>, String> {
+        let index = Self::index_in(game)?;
         let under: BTreeSet<String> = strings(params.get("under")).into_iter().collect();
         let set = params.get("set").and_then(Value::as_str).unwrap_or("");
         let color = rgb(color_of(params));
@@ -401,14 +419,12 @@ impl ArcanaService {
         json!({ "arcanas": arcanas, "gems": gems, "gemArt": gem_art })
     }
 
-    /// Build one of the arcanas (or its colour) and install it, in place of the one built before.
-    pub fn install(
+    /// Validate an install request and gather the owned inputs the off-lock pak build needs.
+    pub fn prepare_install(
         &self,
-        inst: &Installer,
-        lib: &mut Library,
+        lib: &Library,
         (set, color, mode): (&Value, &Value, &Value),
-        log: &mut dyn FnMut(String),
-    ) -> Result<Value, String> {
+    ) -> Result<InstallPlan, String> {
         let w = Self::known(set)?;
         let c = valid_color(color).ok_or_else(|| t("Не тот цвет", &[]))?;
         let old = Self::mine(lib, w.set);
@@ -424,19 +440,43 @@ impl ArcanaService {
             params.insert("under".into(), u);
         }
         with_list(&mut params, "forms", forms);
-        if let Some(old) = old {
-            let rec = self.replace(inst, lib, (&old, params, false), log)?;
-            log(format!("arcana: built again in {} ({mode})", hex(c)));
+        Ok(InstallPlan { game: self.game.clone(), set: w.set, color: c, mode, params })
+    }
+
+    /// Build the arcana pak from `plan` with no lock held: reads pak01 and recolours in memory.
+    pub fn build_plan(plan: &InstallPlan, log: &mut dyn FnMut(String)) -> Result<Vec<u8>, String> {
+        Self::build_for(&plan.game, &plan.params, log)
+    }
+
+    /// Land a built arcana pak into the installer and library as they are now, replacing the
+    /// existing record for that set in place if one is still present.
+    pub fn install_built(
+        &self,
+        inst: &Installer,
+        lib: &mut Library,
+        plan: InstallPlan,
+        vpk: &[u8],
+        log: &mut dyn FnMut(String),
+    ) -> Result<Value, String> {
+        let InstallPlan { set, color, mode, params, .. } = plan;
+        if let Some(old) = Self::mine(lib, set) {
+            let files = swap_pak(inst, &old, vpk, false)?;
+            let fields = json!({
+                "files": files_json(&files), "styleLabel": hex(color), "generated": self.stamped(params),
+                "enabled": true, "updatedAt": crate::js::json_number(crate::library::now()),
+            });
+            let rec = lib.update(&old["id"], &fields, None).map_err(io)?.unwrap_or(Value::Null);
+            log(format!("arcana: built again in {} ({mode})", hex(color)));
             return Ok(rec);
         }
-        let files = write_pak(inst, &self.build(&params, log)?)?;
-        let name = recolor_set(w.set).map(|d| d.name.clone());
+        let files = write_pak(inst, vpk)?;
+        let name = recolor_set(set).map(|d| d.name.clone());
         let new = json!({
-            "name": name, "categoryId": CATEGORY, "styleLabel": hex(c), "fileRef": null, "preview": null,
+            "name": name, "categoryId": CATEGORY, "styleLabel": hex(color), "fileRef": null, "preview": null,
             "files": files_json(&files),
         });
         let made = lib.add(&new, None).map_err(io)?;
-        log(format!("arcana: built in {} ({mode})", hex(c)));
+        log(format!("arcana: built in {} ({mode})", hex(color)));
         Ok(lib
             .update(&made["id"], &json!({ "generated": self.stamped(params) }), None)
             .map_err(io)?

@@ -51,6 +51,17 @@ struct Table {
     towers: Vec<Value>,
 }
 
+/// What [`MapLooks::build_install`] produced off the lock, carried to
+/// [`MapLooks::install_built`] under the core's lock.
+pub struct Built {
+    kind: &'static str,
+    radiant: Option<String>,
+    dire: Option<String>,
+    g: Value,
+    vpk: Vec<u8>,
+    name: String,
+}
+
 /// The service the map:* channels call, over the game folder, the installer and the library.
 pub struct MapLooks {
     game: Option<PathBuf>,
@@ -202,34 +213,52 @@ impl MapLooks {
         json!({ "towers": self.options("towers", log), "trees": self.options("trees", log), "installed": installed, "own": own })
     }
 
-    /// Build a kind with a look per side and install it, in place of the one built before.
-    pub fn install(
+    /// Validate the pick and build the map look pak with no lock held: reads pak01 (and
+    /// items_game.txt for towers) and packs the VPK in memory.
+    pub fn build_install(
         &self,
-        inst: &Installer,
-        lib: &mut Library,
         (kind, radiant, dire): (&Value, &Value, &Value),
         log: &mut dyn FnMut(String),
-    ) -> Result<Value, String> {
-        let kind = match kind.as_str() {
-            Some(k @ ("towers" | "trees")) => k,
+    ) -> Result<Built, String> {
+        let kind: &'static str = match kind.as_str() {
+            Some("towers") => "towers",
+            Some("trees") => "trees",
             _ => return Err(t("Такого вида нет в игре", &[])),
         };
         let (r, d) = (self.pick(kind, "radiant", radiant, log)?, self.pick(kind, "dire", dire, log)?);
         if r.is_none() && d.is_none() {
             return Err(t("Выбери вид хотя бы для одной стороны", &[]));
         }
-        let said = |s: &Option<String>| s.clone().unwrap_or_else(|| "as is".into());
         let g = json!({ "map": kind, "radiant": r, "dire": d });
+        let (vpk, name) = self.build(&g, log)?;
+        Ok(Built { kind, radiant: r, dire: d, g, vpk, name })
+    }
+
+    /// Land a built map look pak into the installer and library as they are now, replacing the
+    /// existing record for that kind in place if one is present.
+    pub fn install_built(
+        &self,
+        inst: &Installer,
+        lib: &mut Library,
+        built: Built,
+        log: &mut dyn FnMut(String),
+    ) -> Result<Value, String> {
+        let said = |s: &Option<String>| s.clone().unwrap_or_else(|| "as is".into());
+        let Built { kind, radiant, dire, g, vpk, name } = built;
         if let Some(old) = mine(lib, kind).cloned() {
-            let rec = self.replace(inst, lib, &old, &g, false, log)?;
-            log(format!("map looks: {kind} built again, Radiant {}, Dire {}", said(&r), said(&d)));
+            let files = swap_pak(inst, &old, &vpk, false)?;
+            let fields = json!({
+                "name": name, "files": files_json(&files), "generated": g, "enabled": true,
+                "updatedAt": crate::js::json_number(crate::library::now()),
+            });
+            let rec = lib.update(&old["id"], &fields, None).map_err(io)?.unwrap_or(Value::Null);
+            log(format!("map looks: {kind} built again, Radiant {}, Dire {}", said(&radiant), said(&dire)));
             return Ok(rec);
         }
-        let (vpk, name) = self.build(&g, log)?;
         let files = write_pak(inst, &vpk)?;
         let new = json!({ "name": name, "categoryId": kind, "styleLabel": null, "fileRef": null, "preview": null, "files": files_json(&files) });
         let made = lib.add(&new, None).map_err(io)?;
-        log(format!("map looks: {kind} built, Radiant {}, Dire {}", said(&r), said(&d)));
+        log(format!("map looks: {kind} built, Radiant {}, Dire {}", said(&radiant), said(&dire)));
         Ok(lib.update(&made["id"], &json!({ "generated": g }), None).map_err(io)?.unwrap_or(Value::Null))
     }
 
