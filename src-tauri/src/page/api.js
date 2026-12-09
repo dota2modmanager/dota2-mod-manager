@@ -260,9 +260,13 @@
       // check: read Steam's launch options again (the window is back in front)
       state: (check) => mm.invoke('match:state', check),
       setEnabled: (on) => mm.invoke('match:setEnabled', on),
+      setNotify: (on) => mm.invoke('match:setNotify', on),
       restart: (force) => mm.invoke('match:restart', force),
+      // a hero's id to build for it with Dota closed; none gives the plan up
+      plan: (hero) => mm.invoke('match:plan', hero),
       onChanged: (cb) => mm.on('match:changed', cb),
       onBuilt: (cb) => mm.on('match:built', cb),
+      onFocusRestart: (cb) => mm.on('match:focus-restart', cb),
     },
     packs: {
       combine: (name, modIds) => mm.invoke('packs:combine', { name, modIds }),

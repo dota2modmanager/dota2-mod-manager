@@ -349,7 +349,8 @@ The item builder's looks are written over each hero's stock item paths, so every
 the player dressed shows the player's look instead of the cosmetics they chose. Match mode narrows
 the build to the hero the player is in a match with: it leaves the other heroes' looks out. Outside a
 match every look stays on, as with match mode off, so they show in the menu, the showcase and demo
-games; the narrowing starts when the player restarts for their hero, and ends when Dota closes.
+games; the narrowing starts when the player restarts for their hero, or names their hero before
+starting Dota, and ends when Dota closes.
 
 **The library is not touched.** Nothing is switched off in it. When the item table is built,
 `crates/mm-core/src/schema/match_hold.rs` leaves the paused picks out of what goes into the pak, and
@@ -358,11 +359,30 @@ mode off builds the pak with all of it again. A look that dresses no hero (a cou
 is never paused. What was built for a paused pick is kept, so switching back is quick.
 
 **Which hero is played.** With match mode on and no hero applied, every look goes into the game.
-With a hero applied (settings `matchHero`, set by Restart & play), that hero's looks go in and every
-other hero's stay out. Switching match mode on builds nothing, and switching it off builds only if a
-hero was narrowing the build. Switched off under a running
+With a hero applied (settings `matchHero`, set by Restart & play or by the player's own choice below),
+that hero's looks go in and every other hero's stay out. Switching match mode on builds nothing, and
+switching it off builds only if a hero was narrowing the build. Switched off under a running
 Dota, the game still has the narrowed build until it closes, so the hero stays applied until then:
 the pauses stay on the tiles, and they go with the build that runs when Dota closes.
+
+**Plan to play as.** A player who knows their hero before starting Dota names it in the dialog, and
+the build is narrowed to it at once, so no restart in the middle of the draft is needed and a Dota
+that reports nothing can be narrowed too. The dialog sends the player to the Hero builder's grid, where
+a click chooses the hero (`renderer/views/item-hub.ts`; the player's own search and "worn" chip are not
+written over while they choose, `renderer/catalog/builder/choose.ts`). `crates/mm-core/src/owner/owner_match_plan.rs`
+sets `matchHero` and builds, only with Dota closed, behind the gate Restart & play holds: Play and
+installs wait while it builds. The plan is the narrowing Restart & play makes, set by hand, and it ends
+the same ways: the player clears it, match mode goes off, Dota closes, or the app starts with Dota
+closed. A hero chosen by hand is remembered as such (`matchPlanned`), because one thing differs:
+Restart & play with nothing reported keeps it, where it takes back a hero a restart applied before.
+
+**When it ends by itself.** Dota also closes in the middle of a match, by a crash or a quit, and a Dota
+that reports nothing tells the app nothing about it, so the player would start again with every look on and
+no restart on offer. The hero is therefore kept as `matchPlanEnded`, and the pill says the plan for
+them ended, with their portrait greyed, until the player chooses again or presses Play in the app. A Dota
+started from Steam does not clear it. It is set for any hero whose looks came off with Dota's close or
+at the app's start, a restart's included, and not for one whose build failed or never finished, whose
+looks were never in the game.
 
 **Never under a running game.** `crates/mm-core/src/owner/owner_match.rs` keeps the switch while Dota
 runs and builds when it closes, or at the next Play or start of the app (`schemaPending`). What else
@@ -418,9 +438,37 @@ dialog (`renderer/shell/MatchDialog.tsx`) that only explains, and the next click
 marks it seen (`matchNoticeSeen`). The dialog stays open then, because with match mode on it has more
 to say, the launch option Dota needs, and a player who saw it close would never read that. After that
 one click turns it on and one turns it off, and the
-status words, while it is on, open the dialog again. Beside the words the pill shows the hero Dota
-named and what is on, and the Restart & play button when a restart would change something. The paused
+status words, while it is on, open the dialog again. One thing brings the first-time rule back for
+a player who has long had match mode: while "Plan to play as" is new, an off switch opens the dialog
+on its first click before it turns match mode on, and a dot on the pill and a "New" tag beside the
+section say why. It is seen when the dialog opens, kept in the window's storage
+(`renderer/shell/match-new.ts`). Beside the words the pill shows the hero Dota
+named and what is on, and the Restart & play button when a restart would change something. The dialog's
+two sections, "Plan to play as" and the launch option, are in it with match mode off too, their buttons
+disabled, so a player sees what turning it on adds. The paused
 marks in the Hero builder and in a hero's window read `renderer/shell/match-state.ts`.
+
+**The heads-up** (`crates/mm-core/src/owner/owner_match_notify.rs`) is a system notification, "Luna is
+picked. Open the app and press Restart & play.", for a player who has Dota in front of them and the app
+behind it. It has a switch of its own in the dialog (`matchNotify`), off until the player turns it on,
+and only shows with match mode on. It is decided where a report is taken in (`took`), from the facts
+the pill draws: Dota running, a hero named, no restart under way, the draft (hero selection and
+strategy time) and the pill's own rule for offering Restart & play, which `wanted` repeats and
+`owner_match_notify_tests.rs` pins case by case. It is told once a match, by the report's match id (a
+game that sends none is one match until Dota closes); the restart's own close keeps that memory, any
+other close of Dota clears it.
+
+It stays on screen until 20 seconds after the player spawns (the pre-game report, or the horn where
+none comes), a hero swap renames it where it is (Windows), and it is taken down sooner when the match is left, Dota closes, a restart starts, or it or
+match mode is switched off. Three minutes is the longest, for a mode that reports none of that. The
+owner asks the shell with `app.notify` and `app.notifyHide` (`src-tauri/src/backend.rs`); nothing is
+shown while the window is visible and focused, since the pill is in view then.
+
+On Windows it is a reminder sent by `src-tauri/src/toast_windows.rs`, with a Restart & play button and
+Dismiss. The button opens `d2mm://restart-and-play`, which Windows hands to the running app: it comes
+forward and presses its own Restart & play, so the player gets the usual question. A click elsewhere on
+the notification opens `d2mm://show-restart`, which only puts that button in focus (`owner_links.rs`). On Linux and macOS it is a plain notification through the plugin, which cannot be taken down
+and has no button; the dialog says what it needs there.
 
 Imported paks and arcana recolours are their own paks and are not paused yet.
 

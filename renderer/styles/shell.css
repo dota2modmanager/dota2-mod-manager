@@ -533,13 +533,24 @@ html[data-platform="macos"] .tb-controls { display: none; }
 .match-status .match-text { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .match-status:hover { background: var(--surface-hover); }
 .match-status:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+/* Mods are switched off, so no mod pak is in the game, the Hero builder's included, and match mode has nothing to narrow:
+   the pill stays as it was, dimmed and out of reach, and the pill itself says why on hover (its parts let the pointer through) */
+.sb-group.idle { opacity: 0.5; }
+.sb-group.idle > button { pointer-events: none; opacity: 1; }
+/* the pill is round at both ends and its parts are not, so a focus ring drawn on a part came out as a
+   rectangle cut by the pill's edge: the ends take the pill's curve, and the ring follows it */
+.sb-group > .match-status { border-radius: var(--radius-full) 0 0 var(--radius-full); }
+.sb-group > .match-switch:last-child { border-radius: 0 var(--radius-full) var(--radius-full) 0; }
+.sb-group > .match-switch:first-child { border-radius: var(--radius-full); }
 /* an arrow beside the words says they open something, and turns over once they have */
 .match-chev { font-size: 17px; flex-shrink: 0; color: var(--text-faint); transition: transform var(--dur-fast) var(--ease-standard); }
 .match-chev.open { transform: rotate(180deg); }
 
 /* what Dota reported: the hero's portrait, a tick once the game has their looks, and a warning when
    detection is not set up or Dota stays silent */
-.match-hero { height: 22px; width: auto; border-radius: 4px; flex-shrink: 0; }
+.match-hero { height: 22px; width: auto; border-radius: 4px; flex-shrink: 0; transition: filter var(--dur-slow) var(--ease-standard); }
+/* the plan for this hero ended with Dota's close: the portrait loses its colour, so it reads as over at a glance */
+.match-hero.ended { filter: grayscale(1) opacity(0.7); }
 .match-done { font-size: 16px; flex-shrink: 0; color: var(--success); }
 .match-warn { font-size: 18px; flex-shrink: 0; color: var(--warning); }
 /* Restart & play, and Force close when Dota would not close: the pill's one thing to press */
@@ -554,14 +565,22 @@ html[data-platform="macos"] .tb-controls { display: none; }
 .match-action:hover { background: var(--surface-hover); }
 .match-action:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .match-action[disabled] { opacity: 0.5; cursor: default; }
+/* pointed at by the notification: ringed, whether or not the browser counts the focus as visible */
+.match-action.called { outline: 2px solid var(--primary); outline-offset: -2px; background: var(--surface-hover); }
 
+/* the same dot as the Workshop's (studio.css .tb-new) on the pill's top right corner, over the clip of its group: while
+   "Plan to play as" is new, it says there is something to see in the dialog the pill opens */
+.match-new-dot {
+  position: absolute; top: -3px; right: -2px; width: 8px; height: 8px; border-radius: var(--radius-full);
+  background: var(--primary); box-shadow: 0 0 8px var(--primary-glow); pointer-events: none;
+}
 /* the dialog the pill opens: above the bar, outside the group that clips what overflows it. It hangs
    from the pill's right edge, the switch's, which does not move: the words beside the switch come and go
    to its left, and a dialog anchored to the left edge shifted with them when match mode was turned on. */
 .sb-match { position: relative; display: inline-flex; align-items: center; }
 .match-dialog {
   position: absolute; bottom: calc(100% + var(--space-2)); right: 0; z-index: var(--z-toast);
-  width: 340px; max-width: calc(100vw - var(--space-6)); box-sizing: border-box;
+  width: 420px; max-width: calc(100vw - var(--space-6)); box-sizing: border-box;
   display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4);
   border: 1px solid var(--border); border-radius: var(--radius-md);
   background: var(--surface-solid); box-shadow: var(--shadow-3);
@@ -570,6 +589,8 @@ html[data-platform="macos"] .tb-controls { display: none; }
 }
 .md-title { font-weight: 700; font-size: 15px; }
 .md-note { margin: 0; color: var(--text-muted); line-height: 1.45; }
+/* the sentence of a note that must not be skimmed past: in the text colour, bold */
+.md-lead { color: var(--text); font-weight: 700; }
 /* what a restart costs: a warning icon and the note in the warning colour */
 .md-warn { margin: 0; display: flex; gap: var(--space-2); align-items: flex-start; color: var(--warning); line-height: 1.45; }
 .md-warn .ms { font-size: 18px; flex-shrink: 0; margin-top: 1px; }
@@ -577,6 +598,7 @@ html[data-platform="macos"] .tb-controls { display: none; }
 .md-how { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
 .md-label { font-weight: 700; }
 .md-steps { margin: 0; color: var(--text); line-height: 1.5; }
+.md-path-label { font-weight: 700; }
 /* a tip, beside the warning: the same shape, the accent colour */
 .md-tip { margin: 0; display: flex; gap: var(--space-2); align-items: flex-start; color: var(--text-muted); line-height: 1.45; }
 .md-tip .ms { font-size: 18px; flex-shrink: 0; margin-top: 1px; color: var(--primary-soft); }
@@ -584,6 +606,75 @@ html[data-platform="macos"] .tb-controls { display: none; }
 .md-state { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
 .md-timer { margin: 0; display: flex; gap: var(--space-2); align-items: flex-start; color: var(--text-muted); line-height: 1.45; font-variant-numeric: tabular-nums; }
 .md-timer .ms { font-size: 18px; flex-shrink: 0; margin-top: 1px; }
+/* "Plan to play as": the hero named before Dota starts, and the buttons that choose or give it up */
+.md-plan { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.md-plan-portrait { height: 28px; width: auto; border-radius: 4px; flex-shrink: 0; }
+.md-plan-portrait.ms { display: inline-grid; place-items: center; width: 20px; font-size: 22px; color: var(--text-faint); }
+/* the hero's name on the title line takes the width it needs, up to a limit, and is cut with an ellipsis
+   past it (the pill's tooltip has the whole name) */
+.md-plan-name { max-width: 130px; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 700; }
+/* the two icons after the name: choose another, and give the choice up, in the app's red */
+.md-plan-icon {
+  flex-shrink: 0; display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-full); background: var(--surface-hover);
+  color: var(--text); cursor: pointer;
+}
+.md-plan-icon .ms { font-size: 18px; }
+.md-plan-icon:hover:not([disabled]) { border-color: var(--primary); }
+.md-plan-icon.danger { color: var(--danger); }
+.md-plan-icon.danger:hover:not([disabled]) { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, var(--surface-hover)); }
+.md-plan-icon:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.md-plan-icon[disabled] { opacity: 0.5; cursor: default; }
+/* a section that folds: its title is the button that turns it over, and folded, what it is for sits at
+   the right of the title, smaller */
+/* The title and what the section is for share one line, in any language. The title keeps its natural width
+   but never more than 60% of the line (past that it wraps inside its own button); the rest of the line is the
+   pill's, and the pill gives way inside: its text is cut with an ellipsis, and its tooltip has it whole. */
+.md-fold-head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.md-fold-toggle {
+  flex: 0 1 auto; max-width: 60%; min-width: 0; display: inline-flex; align-items: center; gap: var(--space-1); padding: 0;
+  border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.md-fold-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--radius-xs); }
+/* "Plan to play as" is new to the player: a tag after its title (the Workshop's tag, studio.css) */
+.md-new {
+  flex-shrink: 0; margin-left: var(--space-1); padding: 0 var(--space-2); border-radius: var(--radius-full);
+  background: var(--primary); color: var(--on-primary); font-size: var(--text-xs); font-weight: var(--weight-semibold);
+  line-height: 18px; white-space: nowrap;
+}
+.md-fold-chev { font-size: 18px; color: var(--text-muted); transition: transform var(--dur-fast) var(--ease-standard); }
+.md-fold-chev.folded { transform: rotate(-90deg); }
+.md-fold-aside { flex: 1 1 0; min-width: 0; margin-left: auto; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+.md-fold-aside .md-flag-pill, .md-fold-aside .md-plan-btn { flex: 0 1 auto; min-width: 0; white-space: nowrap; }
+.md-fold-aside .md-flag-text, .md-fold-aside .md-plan-name, .md-fold-aside .md-plan-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-fold-aside .md-plan-portrait, .md-fold-aside .md-plan-icon, .md-fold-aside .md-flag-pill .ms, .md-fold-aside .md-plan-btn .ms { flex-shrink: 0; }
+.md-fold-aside .md-plan-portrait { height: 24px; }
+.md-fold-aside .md-plan-icon { width: 28px; height: 28px; }
+.md-fold-aside .md-plan-btn { height: 28px; padding-top: 0; padding-bottom: 0; }
+.md-fold-aside .md-flag-pill { align-self: center; }
+.md-plan-btn {
+  display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-full); background: var(--surface-hover);
+  color: var(--text); font: inherit; font-size: var(--text-sm); cursor: pointer;
+}
+.md-plan-btn .ms { font-size: 16px; color: var(--text-muted); }
+/* with a hero chosen the pill holds the hero, and the icon alone says that it chooses */
+.md-plan-btn.has-hero { gap: var(--space-2); padding-left: var(--space-2); }
+.md-plan-btn:hover:not([disabled]) { border-color: var(--primary); }
+.md-plan-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.md-plan-btn[disabled] { opacity: 0.5; cursor: default; }
+/* the heads-up notification: its title with the switch at the right, and what it needs to be seen */
+.md-notify { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+/* the switch is small enough to leave the title the line: no 60% limit here */
+.md-notify .md-fold-toggle { max-width: none; }
+.md-notify .md-fold-aside { flex: 0 0 auto; }
+/* the switch without the status bar's pill around it */
+.mods-switch.md-switch { height: auto; padding: var(--space-1) 0; border: none; background: none; }
+.mods-switch.md-switch:hover { background: none; }
+/* what the notification needs, as bullets: plain words, a small yellow warning mark for each */
+.md-points { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2); color: var(--text-muted); line-height: 1.45; }
+.md-points li { display: flex; gap: var(--space-2); align-items: flex-start; }
+.md-points .ms { font-size: 16px; flex-shrink: 0; margin-top: 2px; color: var(--warning); }
 /* the launch option Dota needs to report the match, when Steam's list lacks it */
 .md-flag { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
 /* the flag itself, with a copy icon and a link out: one click does both */
@@ -593,8 +684,10 @@ html[data-platform="macos"] .tb-controls { display: none; }
   border: 1px solid var(--border-strong); border-radius: var(--radius-full); background: var(--surface-hover);
   color: var(--text); font: inherit; font-size: var(--text-sm); cursor: pointer;
 }
-.md-flag-pill:hover { border-color: var(--primary); }
+.md-flag-pill:hover:not([disabled]) { border-color: var(--primary); }
 .md-flag-pill:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* match mode off: the flag is shown, not usable */
+.md-flag-pill[disabled] { opacity: 0.5; cursor: default; }
 .md-flag-pill .md-flag-text { font-family: ui-monospace, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; }
 .md-flag-pill .ms { font-size: 16px; flex-shrink: 0; color: var(--text-muted); }
 /* the flag as found: the same pill, still there to copy, and the line under it in the success colour */

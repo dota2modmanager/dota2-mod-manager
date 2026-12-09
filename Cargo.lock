@@ -1095,6 +1095,7 @@ dependencies = [
  "ureq",
  "webkit2gtk",
  "webview-runtime",
+ "windows",
  "windows-sys 0.101.0",
  "zbus 6.5.0",
 ]

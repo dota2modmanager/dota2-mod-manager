@@ -11,6 +11,18 @@ use crate::owner::Owner;
 /// link (or null, which the window says it could not read). Anything that is neither a d2mm://
 /// link nor a preset file is dropped.
 pub fn take(o: &Owner, url: Option<&str>) {
+    // match mode's notification (owner_match_notify.rs): forward, and Restart & play pressed or only put
+    // in focus. Any page may open these links, and the most they do is ask: the app confirms a restart
+    use crate::owner_match::notify::{RESTART_LINK, SHOW_LINK};
+    let link = url.map(|u| u.trim_end_matches('/'));
+    if link == Some(RESTART_LINK) || link == Some(SHOW_LINK) {
+        let press = link == Some(RESTART_LINK);
+        o.diag(if press { "link handed over: restart and play" } else { "link handed over: show restart" });
+        let _ = o.shell.request("win.show", vec![]);
+        let _ = o.shell.request("win.focus", vec![]);
+        o.shell.event("match:focus-restart", vec![json!(press)]);
+        return;
+    }
     let routed = {
         let mut c = o.core();
         match url.filter(|u| is_preset_file(u)) {

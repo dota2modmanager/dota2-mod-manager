@@ -11,13 +11,13 @@ g.L = (strings: TemplateStringsArray | string, ...values: unknown[]) => (typeof 
   ? strings
   : strings.reduce((out, part, i) => out + part + (i < values.length ? String(values[i]) : ''), ''));
 
-const { pillModel, phaseWords, builtWords, switchClick, needsLaunchFlag, launchFlagState, clock, waitLines } = await import('../renderer/shell/match-pill.ts');
+const { pillModel, phaseWords, builtWords, switchClick, needsLaunchFlag, launchFlagState, flagSection, clock, waitLines } = await import('../renderer/shell/match-pill.ts');
 const { slotHeroes, heldSlot, matchKey } = await import('../renderer/shell/match-state.ts');
 
 const state = (over: Partial<MatchState> = {}): MatchState => ({
   on: false, pending: false, seen: false, listening: false, error: null, flag: null, restart: false, heard: false,
-  phase: null, heroId: null, heroName: null, applied: null, appliedName: null, looks: 0, others: 0, step: null,
-  dotaRunning: false, silent: false, ...over,
+  phase: null, heroId: null, heroName: null, applied: null, appliedName: null, planEnded: null, planEndedName: null,
+  looks: 0, others: 0, step: null, dotaRunning: false, silent: false, ...over,
 });
 /** match mode on and Dota running, as it is in a draft */
 const draft = (over: Partial<MatchState> = {}): MatchState => state({
@@ -65,6 +65,22 @@ test('switched off under a running Dota, the pill says the looks come back after
   assert.equal(pillModel(state({ on: true, seen: true, pending: true, dotaRunning: true })).text, 'Снятие паузы после закрытия Dota');
 });
 
+test('while "Plan to play as" is new, an off pill opens the dialog first, and the click after that turns it on', () => {
+  // a player who has long had match mode off would otherwise never open the dialog that holds it
+  const seen = pillModel(state({ seen: true }), true);
+  assert.equal(seen.explain, true);
+  assert.equal(seen.title, 'Матч-режим: нажми, чтобы узнать подробности, нажми ещё раз, чтобы включить.');
+  assert.deepEqual(switchClick(seen, false), { turn: null, open: true });
+  assert.deepEqual(switchClick(seen, true), { turn: true, open: true });
+  // once the dialog has been opened it is not new, and the pill turns match mode on at a click again
+  assert.equal(pillModel(state({ seen: true }), false).explain, false);
+  assert.deepEqual(switchClick(pillModel(state({ seen: true }), false), false), { turn: true, open: false });
+  // on, a click on the switch turns it off whatever is new: the dialog opens from the words
+  const on = pillModel(state({ on: true, seen: true }), true);
+  assert.equal(on.explain, false);
+  assert.deepEqual(switchClick(on, false), { turn: false, open: false });
+});
+
 test('the first time, the second click turns match mode on and the dialog stays open for what it now has to say', () => {
   const first = pillModel(state());
   // the first click only explains
@@ -91,6 +107,15 @@ test('the dialog says whether the launch option is missing, detected, or not kno
     [state({ on: true, flag: false }), state({ on: true, flag: true })].map(launchFlagState),
     ['missing', 'found'],
   );
+});
+
+test('the launch option section is there with match mode off, out of reach and saying nothing of Steam', () => {
+  for (const s of [null, state(), state({ flag: true }), state({ flag: false })]) {
+    assert.equal(flagSection(s), 'off', 'a player sees what match mode adds before turning it on');
+  }
+  assert.equal(flagSection(state({ on: true, flag: false })), 'missing');
+  assert.equal(flagSection(state({ on: true, flag: true })), 'found');
+  assert.equal(flagSection(state({ on: true, flag: null })), null, 'on and Steam unreadable: no section, as before');
 });
 
 test('after the first time one click turns match mode on or off and the dialog is left as it was', () => {
@@ -227,6 +252,66 @@ test('Restart & play shows each step and holds the switch, and asks to end a Dot
   assert.equal(stuck.action?.kind, 'force');
   assert.equal(stuck.busy, false);
   assert.match(stuck.warn ?? '', /5 секунд/);
+});
+
+/** match mode on, Dota closed, and the plan for Luna ended with its close */
+const ended = (over: Partial<MatchState> = {}): MatchState => state({
+  on: true, seen: true, listening: true, planEnded: 'luna', planEndedName: 'Luna', ...over,
+});
+
+test('a plan that ended with Dota closing is told, with the hero greyed, until the player chooses or presses Play', () => {
+  const m = pillModel(ended());
+  assert.equal(m.text, 'План завершён');
+  assert.equal(m.heroId, 'luna', 'her portrait stays, and the pill draws it greyed');
+  assert.equal(m.ended, true);
+  assert.equal(m.done, false, 'no tick: the game no longer has her');
+  assert.equal(m.paused, false);
+  assert.equal(m.chevron, true, 'the words still open the dialog, where the hero is chosen again');
+  assert.match(m.title, /^План для Luna завершён\. Выбери героя/, 'true whether Dota closed while the app was open or before it started');
+  // a Dota started from Steam, and one that is listening, change nothing about it
+  assert.equal(pillModel(ended({ dotaRunning: true })).text, 'План завершён');
+  assert.equal(pillModel(ended({ dotaRunning: true, heard: true, phase: null })).ended, true);
+});
+
+test('the note that a plan ended gives way to a hero Dota names, a hero applied, a pause owed, and match mode off', () => {
+  // Dota names a hero: the hero is shown, in colour, and no restart is hidden by the note
+  const named = pillModel(ended({ dotaRunning: true, heard: true, phase: 'DOTA_GAMERULES_STATE_HERO_SELECTION', heroId: 'axe', heroName: 'Axe', looks: 1, others: 1 }));
+  assert.equal(named.text, 'Axe · Выбор героев');
+  assert.equal(named.ended, false);
+  assert.equal(named.heroId, 'axe');
+  assert.equal(named.action?.kind, 'restart');
+  // a hero is applied again (chosen or restarted for): the note is not drawn over it
+  const applied = pillModel(ended({ applied: 'axe', appliedName: 'Axe' }));
+  assert.equal(applied.text, 'Axe');
+  assert.equal(applied.ended, false);
+  // the looks are still to come off under a running Dota: that is what the pill says
+  assert.equal(pillModel(ended({ pending: true, dotaRunning: true })).ended, false);
+  // off, there is nothing to say about a hero
+  assert.equal(pillModel(ended({ on: false })).ended, false);
+  assert.equal(pillModel(state()).ended, false);
+});
+
+test('a hero chosen with Dota closed is shown while it is built, and so is putting every hero back', () => {
+  const building = pillModel(state({ on: true, seen: true, step: 'planning', applied: 'luna', appliedName: 'Luna' }));
+  assert.equal(building.text, 'Применяю предметы Luna…');
+  assert.equal(building.busy, true);
+  assert.equal(building.heroId, 'luna');
+  assert.equal(building.action, null);
+  assert.match(building.title, /Dota остаётся закрытой/, 'no Dota is started by a choice');
+  const back = pillModel(state({ on: true, seen: true, step: 'planning' }));
+  assert.equal(back.text, 'Возвращаю всё на место…');
+  assert.equal(back.busy, true);
+});
+
+test('a hero chosen before Dota starts is shown like one a restart applied, and a report of another offers the restart', () => {
+  const chosen = pillModel(state({ on: true, seen: true, applied: 'luna', appliedName: 'Luna' }));
+  assert.equal(chosen.text, 'Luna');
+  assert.equal(chosen.done, true);
+  assert.equal(chosen.ended, false);
+  // the one Dota names is the one chosen: nothing to restart for
+  assert.equal(pillModel(draft({ applied: 'luna', appliedName: 'Luna' })).action, null);
+  // another: the restart is offered, as it is for any hero the game was not built for
+  assert.equal(pillModel(draft({ heroId: 'axe', heroName: 'Axe', applied: 'luna', appliedName: 'Luna' })).action?.kind, 'restart');
 });
 
 test('Dota states are shown in words, and one nobody listed as Dota named it', () => {

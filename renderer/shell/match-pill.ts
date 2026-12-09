@@ -31,6 +31,8 @@ export interface PillModel {
   heroId: string | null;
   /** the game has this hero's looks and no other's: a tick beside the words */
   done: boolean;
+  /** the plan for `heroId` ended with Dota's close: the portrait is drawn greyed, and fades to it */
+  ended: boolean;
   /** Restart & play is under way: the switch waits */
   busy: boolean;
   /** something the player has to look at: a warning icon beside the words, and this as its tooltip */
@@ -62,11 +64,13 @@ export function phaseWords(phase: string | null): string {
 
 const restart = (title: string): PillAction => ({ kind: 'restart', label: L`Перезапустить и играть`, title });
 
-export function pillModel(s: MatchState | null): PillModel {
-  const rest = { heroId: null, done: false, busy: false, warn: null, action: null };
+/** `planNew`: "Plan to play as" is new to the player (shell/match-new.ts). Off, the switch then opens
+ * the dialog that holds it before it turns match mode on, as it does the first time ever. */
+export function pillModel(s: MatchState | null, planNew = false): PillModel {
+  const rest = { heroId: null, done: false, ended: false, busy: false, warn: null, action: null };
   if (!s?.on) {
     // the first time the switch explains itself; after that it just turns on
-    const explain = !s?.seen;
+    const explain = !s?.seen || planNew;
     const off = explain ? L`Матч-режим: нажми, чтобы узнать подробности, нажми ещё раз, чтобы включить.` : L`Матч-режим: нажми, чтобы включить.`;
     // switched off under a running Dota, which holds its files: the game keeps the pause it has until it closes
     if (s?.pending) {
@@ -81,7 +85,7 @@ export function pillModel(s: MatchState | null): PillModel {
     ? { ...rest, on: true, chevron: true, explain: false, pending: true, paused: false, text: L`Снятие паузы после закрытия Dota`,
         title: L`Dota открыта и держит свои файлы: образы вернутся, когда ты её закроешь.` }
     : { ...rest, on: true, chevron: true, explain: false, pending: false, paused: false, text: L`Жду твоего героя`,
-        title: L`Образы остаются включёнными, пока ты не перезапустишь игру для своего героя. Потом в игре будут образы только этого героя.` };
+        title: L`Образы всех героев остаются включёнными, пока ты не выберешь героя. Потом в игре будут образы только этого героя.` };
 
   // Restart & play's steps, while one runs
   const hero = heroName(s.appliedName || s.heroName || '');
@@ -95,12 +99,23 @@ export function pillModel(s: MatchState | null): PillModel {
       return { ...base, busy: true, paused: false, text: L`Применяю образ ${hero}…`, title: L`Применяю образ ${hero}, потом Dota запустится снова.` };
     case 'starting':
       return { ...base, busy: true, paused: false, text: L`Запускаю Dota…`, title: L`Когда Dota откроется, нажми «Переподключиться».` };
+    case 'planning':
+      // a hero chosen with Dota closed is being built, or every hero is being put back: no Dota is started
+      return s.applied
+        ? { ...base, heroId: s.applied, busy: true, paused: false, text: L`Применяю предметы ${hero}…`, title: L`Применяю предметы ${hero}. Dota остаётся закрытой.` }
+        : { ...base, busy: true, paused: false, text: L`Возвращаю всё на место…`, title: L`Предметы всех героев возвращаются в игру.` };
     default:
       break;
   }
 
+  // the plan that ended when Dota closed is told until the player chooses again or presses Play, whether or
+  // not Dota has been started since, from Steam say: it is for the player who was not there to see it end
+  let m: PillModel = s.planEnded && s.planEndedName && !s.pending && !s.applied
+    ? { ...base, heroId: s.planEnded, ended: true, text: L`План завершён`,
+        title: L`План для ${heroName(s.planEndedName)} завершён. Выбери героя до следующего запуска Dota.` }
+    : base;
+
   // detection that is not set up, or not heard: said by an icon or a button; the paused words stay true
-  let m: PillModel = base;
   if (s.error) {
     m = { ...m, warn: s.error };
   } else if (s.restart && !s.heard) {
@@ -125,7 +140,7 @@ export function pillModel(s: MatchState | null): PillModel {
   // Dota has named the hero
   const phase = phaseWords(s.phase);
   const named = heroName(s.heroName);
-  const live: PillModel = { ...m, heroId: s.heroId, text: `${named} · ${phase}` };
+  const live: PillModel = { ...m, heroId: s.heroId, ended: false, text: `${named} · ${phase}` };
   // the game already has this hero's looks and no other's
   if (s.applied === s.heroId && !s.pending) {
     return { ...live, paused: false, done: true, action: null,
@@ -164,6 +179,14 @@ export const needsLaunchFlag = (s: MatchState | null): boolean => launchFlagStat
 export function launchFlagState(s: MatchState | null): 'missing' | 'found' | null {
   if (!s?.on || s.flag === null || s.flag === undefined) return null;
   return s.flag ? 'found' : 'missing';
+}
+
+/** What the dialog's launch option section shows. With match mode off it is there all the same, so a
+ * player sees what turning it on adds: the flag and why, out of reach and with no word on whether Steam
+ * has it ('off'; nothing is read before match mode is on). On, it is launchFlagState's answer, and with
+ * Steam unreadable (null) there is no section. */
+export function flagSection(s: MatchState | null): 'off' | 'missing' | 'found' | null {
+  return s?.on ? launchFlagState(s) : 'off';
 }
 
 const mmss = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;

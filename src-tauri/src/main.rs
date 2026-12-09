@@ -17,6 +17,8 @@ mod own_webview;
 mod ported;
 mod shell;
 mod startup_failure;
+#[cfg(windows)]
+mod toast_windows;
 mod uninstall;
 mod update;
 mod window;
@@ -395,6 +397,19 @@ fn main() {
         })
         .setup(move |app| {
             let handle = app.handle().clone();
+            // a click on match mode's notification brings the window forward (on Windows its own link does,
+            // toast_windows.rs). Registered before anything is shown: the plugin reports a click only for
+            // notifications shown after a handler exists
+            #[cfg(not(windows))]
+            {
+                use tauri_plugin_notification::NotificationExt;
+                let shown = handle.clone();
+                let _ = app.notification().on_action(move |a| {
+                    if a.action_id() == "tap" && a.notification().is_some_and(|n| n.id() == backend::MATCH_NOTE_ID) {
+                        window::Shell::show(&shown);
+                    }
+                });
+            }
             // the same folder the command line finds (src/command_line.rs)
             let user_data = command_line::user_data_dir(&argv, portable.as_deref(), &app.config().identifier);
             app.manage(ported::UserData(user_data.clone()));

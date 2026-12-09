@@ -574,6 +574,17 @@ games, where people look at them, and left a player who forgot the button with t
 missing too. Now a player who forgets it gets what they had without match mode, and turning match
 mode on or off builds nothing unless a hero was narrowing the build.
 
+The player can choose to pause ahead, though: "Plan to play as" in the dialog builds only the hero
+they name, with Dota closed, so a restart in the middle of the draft is not needed, and a Dota that
+reports nothing can be narrowed. That pauses before the match, which is what the first version did,
+and what keeps it from being the same mistake is who decides. Nothing is paused unless the player
+picks a hero; the dialog says what picking does and the status bar shows the hero; one click clears
+it; and it ends by itself when Dota closes, so a choice that was forgotten cannot outlast the next
+game. A close in the middle of a match, by a crash or a quit, ends it the same way, and a Dota that
+reports nothing tells the app nothing else, so the pill says the plan for the hero ended, until the
+player chooses again or presses Play. A Dota started from Steam does not clear that, because the
+player may not have seen it.
+
 It does that in the build and nowhere else. Switching the picks off and on again would have moved
 the ticks, My looks and the presets with every match, and a crash in between would have left them
 off. The hold lives in the copy of the records a build works from, so the library is as it was and
@@ -586,7 +597,7 @@ else that writes into the game folder already keeps, which
 [the audit](audits/2026-12-03-dota-lifecycle-and-match-mode.md) went through.
 
 *Check:* `cargo test -p mm-core --lib -- match_hold owner_match schema_service` and
-`node --test test/match-pill.test.ts`.
+`node --test test/match-pill.test.ts test/hero-choose.test.ts`.
 
 ### Match mode learns the hero from Dota's own feed, and only match mode does
 
@@ -635,6 +646,32 @@ on the game. What Dota does when it is asked to close on Linux and macOS has onl
 which is why Force close exists.
 
 *Check:* `cargo test -p mm-core --lib -- owner_match game_watch`.
+
+### The heads-up is a notification that points at the pill, once a match, and is off until asked for
+
+With Dota in front, the pill in the status bar is behind it, so a player who picked a hero has no way
+to know Restart & play is on offer without leaving the game to look. The heads-up is a system
+notification for that moment, and it never restarts anything by itself: its button brings the app
+forward and asks the same question the pill's button asks. A click on the rest of it only shows where
+that button is, since a banner is easy to click by accident.
+
+It has its own switch in the dialog, off by default, and not in Settings, which has no switch for
+notifications. It appears only in hero selection and strategy time, because a restart later costs game
+time; once a match, because the first hero Dota names is the one to restart for; and only when the pill
+offers the restart. A hero swapped with another player keeps the cosmetics it came with, so a swap does
+not show a second notification (the maintainer's call). The one still on screen takes the new hero's
+name, since the old one would be wrong, and goes when the new hero has nothing to restart for.
+
+On Windows it is a reminder, not a plain notification. Windows turns Do not disturb on by itself while
+a game runs, borderless or not, and a plain notification then went to the panel unseen. The other ways
+were tried or checked: the player turning that rule off or adding the app to the priority list is a
+setting nobody finds; no app can add itself to the list; the "urgent" kind gets through only after the
+player answers a question from Windows. A reminder showed over borderless and full screen Dota with
+nothing to set. It asks Windows to treat it as more than it is, which is why it comes only from a
+switch the player turned on, and Windows' own settings still silence it. A reminder stays until
+dismissed, so the app takes it down shortly after the spawn. Windows 10 has not been tried.
+
+*Check:* `cargo test -p mm-core --lib -- owner_match::tests::heads_up`.
 
 ---
 
