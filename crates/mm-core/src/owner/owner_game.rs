@@ -246,7 +246,7 @@ pub fn repair_after_patch(o: &Owner, reason: Value) {
     }
     if after.retry {
         if let Some(me) = o.me() {
-            std::thread::spawn(move || {
+            let _ = crate::owner::core_watch::spawn_named("repair-retry", move || {
                 std::thread::sleep(std::time::Duration::from_millis(crate::game_repair::REPAIR_RETRY_MS));
                 // a repair asked for since then took this one's place
                 if me.core().repair_gen == gen {

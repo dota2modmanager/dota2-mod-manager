@@ -90,7 +90,7 @@ pub fn loaded(h: &Harness, window: &WebviewWindow) {
         return;
     }
     let (window, js, quiet) = (window.clone(), script(h), h.quiet);
-    std::thread::spawn(move || {
+    let _ = mm_core::owner::core_watch::spawn_named("mm-harness", move || {
         std::thread::sleep(std::time::Duration::from_millis(7000));
         if !quiet {
             let _ = window.show();

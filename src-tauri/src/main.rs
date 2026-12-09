@@ -66,6 +66,49 @@ fn trace_ipc() -> bool {
     *ON.get_or_init(|| std::env::var_os("MM_IPC_TRACE").is_some_and(|v| v == "1"))
 }
 
+/// The bound on the pool every IPC call lands on. One `spawn_blocking` per call, and a channel of
+/// the owner's can hold its thread for seconds while the page keeps asking; tokio's default bound
+/// is 512 threads, each reserving 2 MB of stack, and under memory pressure Windows refuses that
+/// commit — which made tokio panic with "OS can't spawn worker thread: the paging file is too
+/// small" on the runtime's own worker (report WJFD9P). 64 threads (128 MB reserved, and only the
+/// busiest seconds use a fraction of them) is above anything the page asks at once; past the bound
+/// a call waits in the pool's queue instead of asking for a thread. The stack stays the default:
+/// this pool runs the owner's heavy work, items_game.txt's parse among it.
+const MAX_BLOCKING_THREADS: usize = 64;
+
+/// The runtime the shell hands to tauri: its own default shape (multi-thread, every driver the
+/// updater's requests need), with the bounded blocking pool.
+fn build_runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .max_blocking_threads(MAX_BLOCKING_THREADS)
+        .build()
+        .expect("no tokio runtime for the shell")
+}
+
+/// Gives tauri the bounded runtime before anything can ask it for one. tauri keeps the handle
+/// only, so the runtime must not be dropped while the app lives — forgotten, as its own docs say.
+fn install_runtime() {
+    let runtime = build_runtime();
+    tauri::async_runtime::set(runtime.handle().clone());
+    std::mem::forget(runtime);
+}
+
+/// What the page hears when the system refused a thread for its call.
+const NO_THREAD: &str = "the system refused a thread for this call: out of memory";
+
+/// `spawn_blocking` that answers instead of crashing the app. tokio panics on the calling thread
+/// when Windows refuses the new pool thread's stack (report WJFD9P) — here that thread is the
+/// runtime's own worker, and a panic on it took the process down mid-call. The panic is raised
+/// while scheduling, before the task exists, so there is nothing half-done behind it: catching it
+/// turns the one refused call into an error the page shows.
+fn spawn_ipc<R: Send + 'static>(
+    work: impl FnOnce() -> R + Send + 'static,
+) -> Result<tauri::async_runtime::JoinHandle<R>, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tauri::async_runtime::spawn_blocking(work)))
+        .map_err(|_| NO_THREAD.to_string())
+}
+
 /// ipcRenderer.invoke: the title bar's buttons answered here, everything else by the owner.
 #[tauri::command]
 async fn mm_invoke(
@@ -80,7 +123,7 @@ async fn mm_invoke(
         return Err("refused: not the removal's".into());
     }
     let owner = owner.0.clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    spawn_ipc(move || {
         let started = std::time::Instant::now();
         let list = args_of(args);
         // what the channel may be handed, before anything acts on it (mm-core's channel_args.rs)
@@ -103,7 +146,7 @@ async fn mm_invoke(
             mm_core::say!("[mm-ipc] {channel} {:.1}ms", started.elapsed().as_secs_f64() * 1000.0);
         }
         answer(res?)
-    })
+    })?
     .await
     .map_err(|e| e.to_string())?
 }
@@ -273,6 +316,9 @@ fn main() {
     // after the cleanup: the one WEBVIEW2_* variable the app sets itself is its own engine's folder
     #[cfg(windows)]
     own_webview::at_start();
+    // before anything can ask tauri for a runtime: every IPC call and the updater's requests then
+    // land on the bounded pool, not on tauri's default of 512 threads (report WJFD9P)
+    install_runtime();
     let argv: Vec<String> = std::env::args().collect();
     // The bare exe is the portable build: its data lives beside it and it fetches a new version
     // beside itself rather than installing one (src/portable_update.rs). A checkout's build is not.
@@ -296,25 +342,27 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            // the uninstaller's run: a copy in the tray gives way to it (crates/mm-core/src/app/tray.rs)
-            if argv.iter().any(|a| a == "--uninstall") {
-                if let Some(shell) = app.try_state::<Arc<window::Shell>>() {
-                    shell.quitting();
+            // this callback runs inside tao's message dispatch (the plugin's hidden window's
+            // wndproc): showing the window from here pumps messages that re-enter the dispatch and
+            // panic with "event handler is re-entrant" (report 4AAZQH). Nothing here may touch the
+            // window; all of it goes to the next turn of the loop (src/window.rs).
+            window::defer_window_work(app, move |app| {
+                // the uninstaller's run: a copy in the tray gives way to it (crates/mm-core/src/app/tray.rs)
+                if argv.iter().any(|a| a == "--uninstall") {
+                    if let Some(shell) = app.try_state::<Arc<window::Shell>>() {
+                        shell.quitting();
+                    }
+                    app.exit(0);
+                    return;
                 }
-                app.exit(0);
-                return;
-            }
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.show();
-                let _ = w.set_focus();
-            }
-            // a preset or mod link clicked while the app runs (crates/mm-core/src/catalog/deep_links.rs)
-            if let Some(owner) = app.try_state::<Owner>() {
-                owner.0.second(argv);
-            }
-            // the second start counted itself as one that may fail, and only handed its line here
-            own_webview::ready();
+                window::Shell::show(app);
+                // a preset or mod link clicked while the app runs (crates/mm-core/src/catalog/deep_links.rs)
+                if let Some(owner) = app.try_state::<Owner>() {
+                    owner.0.second(argv);
+                }
+                // the second start counted itself as one that may fail, and only handed its line here
+                own_webview::ready();
+            });
         }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
@@ -331,7 +379,8 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol(mm_core::preview_cache::SCHEME, |ctx, req, responder| {
             let app = ctx.app_handle().clone();
             let path = req.uri().path().to_string();
-            std::thread::spawn(move || {
+            // named as every background thread is (mm-core owner/core_watch.rs)
+            let _ = mm_core::owner::core_watch::spawn_named("scheme-picture", move || {
                 let ud = app.state::<ported::UserData>().0.clone();
                 responder.respond(app.state::<ported::Shared>().picture(&ud, &path));
             });
@@ -340,7 +389,9 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol(icons::SCHEME, |ctx, req, responder| {
             let app = ctx.app_handle().clone();
             let path = req.uri().path().to_string();
-            std::thread::spawn(move || responder.respond(app.state::<icons::Icons>().respond(&path)));
+            let _ = mm_core::owner::core_watch::spawn_named("scheme-icon", move || {
+                responder.respond(app.state::<icons::Icons>().respond(&path));
+            });
         })
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -490,20 +541,20 @@ fn main() {
                     })
                     .collect();
                 if !args.is_empty() {
-                    if let Some(w) = app.get_webview_window("main") {
-                        let _ = w.unminimize();
-                        let _ = w.show();
-                        let _ = w.set_focus();
-                    }
-                    match app.try_state::<Owner>() {
-                        // shaped as a command line, whose first word is the program and never a link
-                        Some(owner) => {
-                            owner.0.second(std::iter::once(String::from("dota2-mod-manager")).chain(args).collect())
+                    // an opened event arrives inside the loop's own dispatch: the window is raised
+                    // on the next turn, not from here (src/window.rs, report 4AAZQH)
+                    window::defer_window_work(app, move |app| {
+                        window::Shell::show(app);
+                        match app.try_state::<Owner>() {
+                            // shaped as a command line, whose first word is the program and never a link
+                            Some(owner) => {
+                                owner.0.second(std::iter::once(String::from("dota2-mod-manager")).chain(args).collect())
+                            }
+                            // A file the app is started by arrives before setup has made the owner (a
+                            // link arrives after); setup hands it over once the owner exists.
+                            None => OPENED_EARLY.lock().unwrap_or_else(|e| e.into_inner()).extend(args),
                         }
-                        // A file the app is started by arrives before setup has made the owner (a
-                        // link arrives after); setup hands it over once the owner exists.
-                        None => OPENED_EARLY.lock().unwrap_or_else(|e| e.into_inner()).extend(args),
-                    }
+                    });
                 }
             }
             _ => {}
@@ -544,5 +595,69 @@ mod tests {
         );
         assert!(matches!(body(Answer::Json("[1,2]".into())), InvokeResponseBody::Json(ref s) if s == "[1,2]"));
         assert!(answer(Answer::Bytes(r#"{"$b64":"not base64!"}"#.into())).is_err());
+    }
+
+    /// Report WJFD9P's fix as behaviour: past MAX_BLOCKING_THREADS busy calls the pool queues the
+    /// next one instead of asking the system for another thread — tokio's default bound is 512,
+    /// and the ask is what Windows refused.
+    #[test]
+    fn the_blocking_pool_queues_instead_of_growing_past_its_bound() {
+        let rt = build_runtime();
+        let park = Arc::new((std::sync::Mutex::new(false), std::sync::Condvar::new()));
+        for _ in 0..MAX_BLOCKING_THREADS {
+            let park = Arc::clone(&park);
+            rt.spawn_blocking(move || {
+                let (done, cv) = &*park;
+                let mut done = done.lock().unwrap_or_else(|e| e.into_inner());
+                while !*done {
+                    done = cv.wait(done).unwrap_or_else(|e| e.into_inner());
+                }
+            });
+        }
+        // let the pool fill: every thread started from here would be one past the bound
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let (tx, rx) = std::sync::mpsc::channel();
+        rt.spawn_blocking(move || {
+            let _ = tx.send(());
+        });
+        assert!(rx.recv_timeout(std::time::Duration::from_millis(500)).is_err(), "the pool grew past its bound");
+        let (done, cv) = &*park;
+        *done.lock().unwrap_or_else(|e| e.into_inner()) = true;
+        cv.notify_all();
+        assert!(
+            rx.recv_timeout(std::time::Duration::from_secs(60)).is_ok(),
+            "a queued call never ran after the pool drained"
+        );
+    }
+
+    /// The wrapper keeps the ordinary road ordinary: the work runs on the pool and its answer
+    /// comes back through the await.
+    #[test]
+    fn an_ipc_call_still_runs_and_answers() {
+        let got = tauri::async_runtime::block_on(async { spawn_ipc(|| 41 + 1).unwrap().await.unwrap() });
+        assert_eq!(got, 42);
+    }
+
+    /// The class's guard: no shipped file of this crate starts an unnamed thread. The name is what
+    /// the watchdog's line shows when a thread holds the owner's core for long (mm-core
+    /// owner/core_watch.rs), and the lines reports sent in read "on thread unnamed".
+    #[test]
+    fn no_shell_file_starts_an_unnamed_thread() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut checked = 0;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let p = entry.unwrap().path();
+            if p.extension().and_then(|e| e.to_str()) != Some("rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&p).unwrap();
+            // tests may spawn as they like; shipped code goes through spawn_named. What ships is
+            // what stands before the file's first test gate, #[cfg(test)] or #[cfg(all(test, ..))]
+            let gate = ["#[cfg(test)]", "#[cfg(all(test"].iter().filter_map(|m| text.find(m)).min();
+            let shipped = gate.map_or(text.as_str(), |i| &text[..i]);
+            checked += 1;
+            assert!(!shipped.contains("thread::spawn"), "{} starts an unnamed thread", p.display());
+        }
+        assert!(checked > 10, "the walk found {checked} files, not the crate's sources");
     }
 }

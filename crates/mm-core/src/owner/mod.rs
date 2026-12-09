@@ -406,7 +406,9 @@ impl Owner {
         });
         // the arcana bases downloaded before the app made them all from the game's files
         let old_bases = owner.opts.user_data.join("arcana-bases");
-        std::thread::spawn(move || std::fs::remove_dir_all(old_bases));
+        let _ = core_watch::spawn_named("drop-old-bases", move || {
+            let _ = std::fs::remove_dir_all(old_bases);
+        });
         owner.start_steps();
         owner.started.store(true, Ordering::SeqCst);
         crate::owner::owner_telemetry::start(Arc::downgrade(&owner));
@@ -481,7 +483,9 @@ impl Owner {
         me.builds.lock().unwrap_or_else(|e| e.into_inner()).pending += 1;
         // set before the thread starts, so a repair asked for in between already waits for it
         self.rebuilding.store(true, Ordering::SeqCst);
-        std::thread::spawn(move || {
+        // a thread the OS refuses would leave the build counter up, the install gate closed and
+        // every waiter stuck: put both back and say so instead
+        if let Err(e) = core_watch::spawn_named("rebuild-after-repair", move || {
             let mut lines = Vec::new();
             me.rebuild_later(
                 &later,
@@ -495,7 +499,13 @@ impl Owner {
             let mut b = me.builds.lock().unwrap_or_else(|e| e.into_inner());
             b.pending -= 1;
             me.builds_done.notify_all();
-        });
+        }) {
+            let mut b = self.builds.lock().unwrap_or_else(|p| p.into_inner());
+            b.pending -= 1;
+            drop(b);
+            self.rebuilding.store(false, Ordering::SeqCst);
+            self.diag(&format!("no thread for the rebuild after the repair: {e}"));
+        }
     }
 
     /// The mods a Dota update left to build again, built off the core's lock: the state is held only
@@ -615,7 +625,9 @@ impl Owner {
         };
         let (tx, rx) = std::sync::mpsc::channel();
         let Some(me) = self.me.upgrade() else { return rx };
-        std::thread::spawn(move || {
+        // a thread the OS refused would leave the build counter up and every waiter on it stuck;
+        // the sender went with it, so this call's receiver reads the failure as a disconnect
+        if let Err(e) = core_watch::spawn_named("schema-build", move || {
             let turn = me.build_turn.lock().unwrap_or_else(|e| e.into_inner());
             let newest = |o: &Owner| o.builds.lock().unwrap_or_else(|e| e.into_inner()).generation;
             let out = if newest(&me) != gen {
@@ -628,7 +640,12 @@ impl Owner {
             let mut b = me.builds.lock().unwrap_or_else(|e| e.into_inner());
             b.pending -= 1;
             me.builds_done.notify_all();
-        });
+        }) {
+            let mut b = self.builds.lock().unwrap_or_else(|p| p.into_inner());
+            b.pending -= 1;
+            drop(b);
+            self.diag(&format!("no thread for the item table's build: {e}"));
+        }
         rx
     }
 

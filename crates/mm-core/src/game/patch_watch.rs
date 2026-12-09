@@ -186,7 +186,8 @@ impl PatchWatcher {
         let me = Arc::clone(self);
         // taken here, not on the thread: a change made right after arming is a change
         let mut last = (me.game_path)().map(|g| snapshot(&g));
-        std::thread::spawn(move || {
+        // named, as the closures this thread runs take the owner's core (owner/core_watch.rs)
+        let _ = crate::owner::core_watch::spawn_named("patch-watch", move || {
             let mut changed_at: Option<std::time::Instant> = None;
             loop {
                 std::thread::sleep(Duration::from_millis(POLL_MS).min(me.debounce));
