@@ -32,8 +32,6 @@ const MIRRORED: &[(&str, &str)] = &[
     ("dota2modmanager/dota2-mod-manager/main/fingerprints.json", "fingerprints.json"),
     ("dota2modmanager/dota2-mod-manager/main/config/app.json", "app.json"),
     ("dota2modmanager/dota2-mod-manager/main/config/app.json.sig", "app.json.sig"),
-    ("dota2modmanager/dota2-mod-manager/main/config/presets.json", "presets.json"),
-    ("dota2modmanager/dota2-mod-manager/main/config/presets.json.sig", "presets.json.sig"),
     ("h6rd/Dota2PornFxWeb/main/assets/signatures/mods.json.sig", "mods.json.sig"),
     ("h6rd/Dota2PornFxWeb/main/assets/signatures/constants.json.sig", "constants.json.sig"),
     ("h6rd/Dota2PornFxWeb/main/assets/signatures/guides.json.sig", "guides.json.sig"),

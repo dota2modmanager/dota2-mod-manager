@@ -54,13 +54,12 @@ pub const TOOLS_AFTER: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// The same, on this thread (the test's way in).
 pub fn refresh_now(o: &Owner) {
-    let (net, remote, ready) = {
+    let (net, remote) = {
         let c = o.core();
-        (c.net.clone(), c.remote.clone(), c.ready.clone())
+        (c.net.clone(), c.remote.clone())
     };
     remote.refresh(&net, &mut |m| o.diag(m));
     net.chain().apply_mirrors(&remote.mirrors());
-    ready.refresh(&net, &mut |m| o.diag(m));
     // no hosted map, or offline: the cached one stays
     if let Ok(text) = net.fetch_text(crate::fingerprints::FP_URL, FetchOptions::default()) {
         if let Err(e) = o.core().fingerprints.store(&text) {

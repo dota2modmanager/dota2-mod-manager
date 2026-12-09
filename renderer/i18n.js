@@ -585,7 +585,6 @@ const EN = {
   'Применён': 'Applied',
   'Пресет применён · доустановлено {0} {1}': 'Preset applied · installed {0} {1} it was missing',
   'Пресет применён · установлено {0} {1}': 'Preset applied · installed {0} {1}',
-  'Готовые пресеты': 'Ready-made presets',
   'Аккаунт': 'Account',
   'Архив сохранён · {0} МБ': 'Archive saved · {0} MB',
   'Без названия': 'Untitled',

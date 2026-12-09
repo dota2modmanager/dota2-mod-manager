@@ -51,7 +51,7 @@ else, and the window e2e fails on any refusal in the app's log.
 | `looks/` | 45 | Looks beyond items: the menu, the map, the HUD, cursors, recolours, effect edits. |
 | `models/` | 34 | Models, particles and the 3D preview. |
 | `owner/` | 42 | The state the window talks to: one owner of settings, the library and the services, and its channels. |
-| `presets/` | 9 | Presets: links, .d2mm files, the plan, ready-made sets, the ones the community publishes. |
+| `presets/` | 9 | Presets: links, .d2mm files, the plan, the ones the community publishes. |
 | `schema/` | 16 | The item table (items_game): reading, merging, building and deploying it, undoing a build, and what match mode holds back. |
 | `tools/` | 9 | Valve's tools and the programs the app runs: the resource compiler, Wine, Workshop Tools, the creator. |
 | `util/` | 4 | Small helpers shared by everything: JavaScript-compatible behaviour, memoising, bundled data. |
@@ -317,7 +317,7 @@ dropped whole rather than half trusted, and a buffer is validated as a VPK befor
 game folder.
 
 **To everybody.** A preset can be published to the community presets, which the Presets screen
-lists under the ready-made ones with a search, three orders (the Wilson lower bound of the share
+lists with a search, three orders (the Wilson lower bound of the share
 of likes, the most likes, the newest), an items_game filter, and likes and dislikes. They live on
 the catalog's account service, next to the likes and follows (`crates/mm-core/src/catalog/social.rs`):
 the same sign-in, the same session, the catalog's moderators. What is published is the link's own
@@ -326,7 +326,7 @@ from there is a received preset like a link's, resolved against the signed catal
 `crates/mm-core/src/presets/community_presets.rs` reads and keeps the list; the channels are
 `owner/owner_community.rs`.
 
-**The Clarity profile** sits with the ready-made presets and is not one. A preset is the whole
+**The Clarity profile** sits on the Presets screen and is not a preset. A preset is the whole
 state, so a "lighter game" preset would switch off the player's HUD and courier with everything
 else; the profile adds instead: the catalog's optimization mods and plain shader, and Optimization
 at its "minimal" level. `crates/mm-core/src/presets/clarity.rs` decides what to do and keeps a note
@@ -460,7 +460,7 @@ So each thing carries its own proof, and each has a different answer to a proof 
 | Catalog data: `mods.json`, `constants.json`, `guides.json`, `mod-hashes.json` | ed25519 signature by the catalog's author, public key pinned in `crates/mm-core/src/catalog/catalog_signature.rs` | keep the last good copy; on a first run, no catalog and an error |
 | A mod archive | sha256 from the signed `mod-hashes.json` | drop that mirror's copy, delete the part file and ask the next mirror; refuse the mod only when every mirror fails the same check |
 | `config/app.json`, the switches and notices this project can change after a release | ed25519 signature by this project's own key, pinned in `crates/mm-core/src/catalog/remote_config.rs` | ignore the file, exactly as if it were unreachable |
-| `config/presets.json`, the ready-made presets the Presets screen offers | ed25519 signature by the same key, checked in `crates/mm-core/src/presets/ready_presets.rs` | keep the last good list, or show none |
+| `config/presets.json`, kept only for older versions of the app, which read it; the current app does not | ed25519 signature by the same key | older copies keep the last good list, or show none |
 | The community presets, `GET /api/presets` on the catalog's account service | HTTPS straight to the service the signed config names, no mirror in between; a preset is only catalog identities and looks, resolved against the signed catalog when taken | keep the last list; a code that does not read is dropped |
 | The Source 2 toolchain executable | version and sha256 pinned in `crates/mm-core/src/tools/toolchain.rs`, checked before anything is unpacked | do not unpack it; item icons fall back to the wiki |
 

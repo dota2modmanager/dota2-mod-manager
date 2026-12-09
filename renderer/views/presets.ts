@@ -21,8 +21,8 @@ import { recThumb } from '../library/thumbs.ts';
 import type { LibRecord } from '../library/types.ts';
 import type { Thumb } from '../library/model.ts';
 import { showPresets } from '../presets/PresetsScreen.tsx';
-import type { OwnPreset, PresetsActions, ReadyPreset, SharedPreset } from '../presets/model.ts';
-import type { PresetRecord, ReadyPresetRecord } from '../api/content.ts';
+import type { OwnPreset, PresetsActions, SharedPreset } from '../presets/model.ts';
+import type { PresetRecord } from '../api/content.ts';
 import { shareDialog, shareSheet } from './presets/share.ts';
 import { recPreviewUrl } from '../ui/thumb.ts';
 import { isVideo } from '../ui/media.ts';
@@ -35,7 +35,6 @@ import type { ClarityState } from '../api/clarity.ts';
 type Preset = PresetRecord;
 
 let presets: Preset[] = [];
-let ready: ReadyPresetRecord[] = [];
 let clarity: ClarityState | null = null;
 let byId = new Map<string, LibRecord>();
 let key = 0;
@@ -116,27 +115,8 @@ function sharedCard(p: Preset): SharedPreset {
   };
 }
 
-// A ready-made preset (config/presets.json): the catalog's covers for its mods, its categories
-// counted, and whether it was taken already and is the one on now
-function readyCard(p: ReadyPresetRecord): ReadyPreset {
-  const thumbs = p.mods.map((m) => recThumb({ ...m, id: '', files: [] } as unknown as LibRecord));
-  const counts = new Map<string, number>();
-  for (const m of p.mods) counts.set(m.categoryId, (counts.get(m.categoryId) || 0) + 1);
-  const own = p.taken ? presets.find((x) => x.id === p.taken) : null;
-  return {
-    id: p.id,
-    name: p.name,
-    about: p.about,
-    count: mods(p.mods.length),
-    strip: thumbs.slice(0, STRIP),
-    rest: Math.max(0, thumbs.length - STRIP),
-    cats: [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id, n]) => ({ id, icon: catIcon(id), name: catName(id), n })),
-    taken: own && !own.wanted ? { on: own.on === 'active' } : null,
-  };
-}
-
-// The Clarity profile drawn as a ready-made preset is: its mods' covers from the catalog, and
-// Optimization, which has no cover, as its category's glyph
+// The Clarity profile: its mods' covers from the catalog, and Optimization, which has no cover,
+// as its category's glyph
 function clarityCard(s: ClarityState): ReturnType<typeof clarityView> & { count: string; strip: Thumb[] } {
   const v = clarityView(s);
   const strip = s.mods.map((m) => recThumb({ ...m, id: '', files: [] } as unknown as LibRecord));
@@ -146,8 +126,8 @@ function clarityCard(s: ClarityState): ReturnType<typeof clarityView> & { count:
 
 async function renderPresets(fresh = false): Promise<void> {
   let installed: unknown[];
-  [presets, ready, { installed }, clarity] = await Promise.all([
-    window.api.presets.list(), window.api.presets.ready().catch(() => []), window.api.mods.list(),
+  [presets, { installed }, clarity] = await Promise.all([
+    window.api.presets.list(), window.api.mods.list(),
     window.api.clarity.state().catch(() => null),
   ]);
   byId = new Map<string, LibRecord>((installed as LibRecord[]).map((m) => [m.id, m]));
@@ -159,11 +139,9 @@ async function renderPresets(fresh = false): Promise<void> {
 
 /** The screen again from what was read last: a vote or a sign-in changes nothing else on it. */
 async function draw(): Promise<void> {
-  // a ready preset taken is one of yours as well: renamed, shared or deleted from your list
   await paint(() => showPresets({
     key,
     presets: presets.map((p) => (p.wanted ? sharedCard(p) : ownCard(p, byId))),
-    ready: ready.map(readyCard),
     clarity: clarity && clarityCard(clarity),
     community: communityModel(presets),
   }, actions));
@@ -241,16 +219,6 @@ const actions: PresetsActions = {
     if (r.error) toast(r.error, 'error', 7000);
     else {
       toast(L`Установлено и применено: ${r.installed} ${plural(r.installed, 'мод', 'мода', 'модов')}`);
-      for (const err of (r.errors || []).slice(0, 3)) toast(err, 'warn', 7000);
-    }
-    await refreshInstalledIndex();
-    await renderPresets();
-  },
-  takeReady: async (id) => {
-    const r = await window.api.presets.takeReady(id);
-    if (r.error) toast(r.error, 'error', 7000);
-    else {
-      toast(r.installed ? L`Пресет применён · установлено ${r.installed} ${plural(r.installed, 'мод', 'мода', 'модов')}` : L`Пресет применён`);
       for (const err of (r.errors || []).slice(0, 3)) toast(err, 'warn', 7000);
     }
     await refreshInstalledIndex();

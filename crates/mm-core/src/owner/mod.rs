@@ -114,8 +114,6 @@ pub struct Core {
     pub net: Arc<crate::net_fetch::Net>,
     /// shared, so a load (a fetch at worst) runs without the lock
     pub catalog: Arc<crate::catalog::Catalog>,
-    /// the ready-made presets, from the last good copy until the start's fetch lands
-    pub ready: Arc<crate::ready_presets::ReadyPresets>,
     /// the presets people published, from the last list kept until the Presets screen asks again
     pub community: Arc<crate::community_presets::CommunityPresets>,
     /// the studios' services with indexes of their own (owner_tools.rs)
@@ -360,7 +358,6 @@ impl Owner {
             presence_view: "catalog".into(),
             net: net.clone(),
             catalog,
-            ready: Arc::new(crate::ready_presets::ReadyPresets::new(&ud, None)),
             community: Arc::new(crate::community_presets::CommunityPresets::new(&ud)),
             kept: crate::owner_tools::Kept::default(),
             game_icons: Arc::new(crate::game_icons::GameIcons::new(&ud)),
@@ -875,7 +872,6 @@ fn snapshot_core(c: &Core) -> Core {
         remote: c.remote.clone(),
         net: c.net.clone(),
         catalog: c.catalog.clone(),
-        ready: c.ready.clone(),
         community: c.community.clone(),
         game_icons: c.game_icons.clone(),
         wiki: c.wiki.clone(),
