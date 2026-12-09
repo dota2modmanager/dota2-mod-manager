@@ -1,7 +1,7 @@
 /* The Optimization window's levels of detail and sliders (renderer/catalog/decor/levels.ts). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_GROUPS, LEVELS, groupsOf, levelOf, lookOfRecord, stepOf, withStep } from '../renderer/catalog/decor/levels.ts';
+import { ALL_GROUPS, LEVELS, fromRecord, groupsOf, levelOf, lookOfRecord, stepOf, withStep } from '../renderer/catalog/decor/levels.ts';
 
 test('each level takes out more than the one before, and the last takes out everything', () => {
   for (let i = 1; i < LEVELS.length; i++) {
@@ -36,4 +36,19 @@ test('a dark map read back from its record opens on the step it was put on with'
   assert.equal(stepOf('dark', lookOfRecord(['dusk'])), 1);
   assert.equal(stepOf('dark', lookOfRecord(['weather:snow'])), 0);
   assert.deepEqual(lookOfRecord(['dark']), withStep([], 'dark', 2), 'and the same groups as the slider put there');
+});
+
+test('the debris slider keeps path-blocking rocks on its middle step and opens old records as before', () => {
+  const keepBlocking = withStep(groupsOf('original'), 'debris', 2);
+  assert.deepEqual(keepBlocking, ['stains', 'smallRocks']);
+  assert.equal(stepOf('debris', keepBlocking), 2);
+  const all = withStep(keepBlocking, 'debris', 3);
+  assert.deepEqual(all, ['stains', 'smallRocks', 'rocks']);
+  assert.equal(stepOf('debris', all), 3);
+  // records saved before smallRocks existed ("debris" or "stains" + "rocks") still open at max
+  assert.deepEqual(fromRecord(['debris']), ['stains', 'smallRocks', 'rocks']);
+  assert.deepEqual(fromRecord(['stains', 'rocks']), ['stains', 'smallRocks', 'rocks']);
+  assert.equal(stepOf('debris', fromRecord(['stains', 'rocks'])), 3);
+  assert.deepEqual(fromRecord(['stains', 'smallRocks']), ['stains', 'smallRocks']);
+  assert.equal(stepOf('debris', fromRecord(['stains', 'smallRocks'])), 2);
 });
