@@ -289,7 +289,7 @@ fn install(o: &Owner, payload: &Value) -> Value {
         }
         let local = download(o, &cat, &text(payload.get("fileRef")), &name)?;
         o.progress(json!({ "type": "stage", "label": name, "stage": t("установка", &[]) }));
-        let (rec, rebuild, folded) = {
+        let (rec, rebuild, folded, bg_off) = {
             let mut c = o.core();
             let on = crate::owner_packs::auto_pack_on(&c.settings);
             let Core { installer, library, .. } = &mut *c;
@@ -329,7 +329,19 @@ fn install(o: &Owner, payload: &Value) -> Value {
                 let _ = c.installer.set_master_enabled(false);
                 crate::cursors::apply_master_to_cursors(&c.installer, &c.library, false);
             }
-            (c.library.find(&id).cloned().unwrap_or(rec), lifted.is_some_and(|(d, _)| d > 0), folded)
+            // only one menu background shows: the one just installed takes the place of the others
+            let bg_off = if cat == "backgrounds" {
+                let Core { installer, library, .. } = &mut *c;
+                let made = library.find(&id).cloned().unwrap_or_else(|| rec.clone());
+                if crate::background_fit::is_menu_background(installer, &made) {
+                    crate::background_fit::disable_other_backgrounds(installer, library, Some(&id))
+                } else {
+                    Vec::new()
+                }
+            } else {
+                Vec::new()
+            };
+            (c.library.find(&id).cloned().unwrap_or(rec), lifted.is_some_and(|(d, _)| d > 0), folded, bg_off)
         };
         if rebuild {
             let _ = o.refresh_schema_in_background().recv();
@@ -338,7 +350,7 @@ fn install(o: &Owner, payload: &Value) -> Value {
         crate::owner_game::carry_stale_mods(o, patch_marks(o, false));
         o.progress(json!({ "type": "done", "label": name }));
         count_install(o, &cat, &name, payload.get("styleLabel"));
-        Ok(json!({ "ok": true, "record": rec, "replaced": replaced, "folded": folded }))
+        Ok(json!({ "ok": true, "record": rec, "replaced": replaced, "replacedBackgrounds": bg_off, "folded": folded }))
     };
     match run() {
         Ok(v) => v,

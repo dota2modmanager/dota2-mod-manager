@@ -22,6 +22,8 @@ interface InstallResult {
   already?: boolean;
   /** the cursors switched off, since the game shows one */
   replaced?: string[];
+  /** the menu backgrounds switched off, since the game shows one */
+  replacedBackgrounds?: string[];
   cancelled?: boolean;
   /** the mods the shared pack took in to make room for this one */
   folded?: string[];
@@ -102,6 +104,7 @@ export async function doInstall(categoryId: string, mod: Mod, styleLabel: string
     const hint = isNetworkDownloadError(r.error) ? ` — ${L`Возможно, нужно настроить прокси или включить VPN`}` : '';
     toast(`${catalogName(mod.name)}: ${r.error}${hint}`, 'error', 7000);
   }
+  else if (r.replacedBackgrounds?.length) toast(L`${catalogName(mod.name)} установлен — «${r.replacedBackgrounds.map(n => catalogName(n)).join(', ')}» выключен: фон меню может быть только один`, 'warn', 7000);
   else if (r.replaced?.length) toast(L`${catalogName(mod.name)} установлен — «${r.replaced.map(n => catalogName(n)).join(', ')}» выключен: курсор в игре может быть только один`, 'warn', 7000);
   // a tool is not installed into anything: it is downloaded, unpacked and waiting in a folder
   else if (!r.error) toast(categoryId === 'tools' ? L`${catalogName(mod.name)} готов` : L`${catalogName(mod.name)} установлен`);

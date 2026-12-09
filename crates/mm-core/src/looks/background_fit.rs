@@ -193,6 +193,53 @@ pub fn sync(inst: &Installer, lib: &mut Library, game: &Path) -> Result<bool, St
     Ok(!same)
 }
 
+/// A record that puts a menu background in force: the player's own (generated.background), or a
+/// catalog or imported mod whose pak carries the manager layout. The app's fit and panels paks and
+/// the music are not a background the player chose. Only one can show: the game reads the first
+/// copy of the layouts, so the others have to step aside when one is picked (as cursors do).
+pub fn is_menu_background(inst: &Installer, rec: &Value) -> bool {
+    if let Some(g) = rec.get("generated") {
+        return g.get("background").is_some_and(crate::js::truthy);
+    }
+    // only these categories can hold a chosen background; reading every mod's pak would be costly
+    let cat = rec.get("categoryId").and_then(Value::as_str).unwrap_or("");
+    if cat != "backgrounds" && cat != "imported" {
+        return false;
+    }
+    let Ok(lang) = inst.lang_folder() else { return false };
+    let Some(rel) = files_of(rec.get("files").unwrap_or(&Value::Null))
+        .into_iter()
+        .find(|f| f.root == "lang" && f.rel_path.to_lowercase().ends_with("_dir.vpk"))
+        .map(|f| f.rel_path)
+    else {
+        return false;
+    };
+    let Ok(ix) = crate::vpk_shared::shared_index(&lang.join(&rel)) else { return false };
+    matches!(ix.read(MANAGER), Ok(Some(_)))
+}
+
+/// Switch off every menu background but one; the names of those that gave way.
+pub fn disable_other_backgrounds(inst: &Installer, lib: &mut Library, except_id: Option<&Value>) -> Vec<Value> {
+    let others: Vec<Value> = lib
+        .list()
+        .iter()
+        .filter(|r| {
+            r.get("id") != except_id && r.get("enabled") != Some(&Value::Bool(false)) && is_menu_background(inst, r)
+        })
+        .cloned()
+        .collect();
+    let mut off = Vec::new();
+    for rec in others {
+        let id = crate::js::string(&rec["id"]);
+        if inst.set_enabled(&files_of(rec.get("files").unwrap_or(&Value::Null)), false, Some(&id)).is_ok()
+            && lib.set_enabled(&rec["id"], false, None).is_ok()
+        {
+            off.push(rec.get("name").cloned().unwrap_or(Value::Null));
+        }
+    }
+    off
+}
+
 #[cfg(test)]
 #[path = "background_fit_tests.rs"]
 mod tests;

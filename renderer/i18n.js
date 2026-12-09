@@ -373,6 +373,8 @@ const EN = {
   '{0} установлен': '{0} installed',
   '{0} установлен — «{1}» выключен: курсор в игре может быть только один':
     '{0} installed — «{1}» switched off: the game can only show one cursor',
+  '{0} установлен — «{1}» выключен: фон меню может быть только один':
+    '{0} installed — «{1}» switched off: the menu can only show one background',
   'Пак «{0}»: установлено {1}, пропущено {2}{3}': 'Pack «{0}»: {1} installed, {2} skipped{3}',
   ', ошибок {0}': ', {0} failed',
 
@@ -395,6 +397,7 @@ const EN = {
   'Курсор в игре может быть только один — этот выключит остальные':
     'The game can only show one cursor — this one switches the others off',
   'Курсор заменён — «{0}» выключен': 'Cursor replaced — «{0}» switched off',
+  'Фон заменён — «{0}» выключен': 'Background replaced — «{0}» switched off',
   'Курсоры в пак не входят — они лежат не в паках, а в resource\\cursor':
     'Cursors cannot go into a pak — they live in resource\\cursor, not in a pak file',
   'Привязать к каталогу': 'Adopt into the catalog',

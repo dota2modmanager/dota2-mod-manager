@@ -50,6 +50,71 @@ fn a_pak_that_is_not_a_movie_background_is_left_alone() {
     assert_eq!(look_at(&["a.webm".into()], &none), None);
 }
 
+/// The app's fit and panels paks and the music are not a background the player chose; the player's
+/// own is. A non-background category is never read.
+#[test]
+fn only_a_chosen_background_counts_as_one() {
+    let inst = Installer::new(None, "russian");
+    assert!(is_menu_background(&inst, &json!({ "generated": { "background": "sha" } })));
+    assert!(!is_menu_background(&inst, &json!({ "generated": { "backgroundFit": "id" } })));
+    assert!(!is_menu_background(&inst, &json!({ "generated": { "menuPanels": true } })));
+    assert!(!is_menu_background(&inst, &json!({ "generated": { "music": true } })));
+    assert!(!is_menu_background(&inst, &json!({ "categoryId": "hud" })));
+}
+
+/// Only one menu background shows: the game reads the first copy of the layouts. Picking a new one
+/// turns the others off — the player's own background and an older catalog mod both step aside — so
+/// the new one is the background in force, not the one that happened to load first.
+#[test]
+fn choosing_a_background_switches_the_others_off() {
+    let ud = std::env::temp_dir().join(format!("mm-bg-choice-{}", uuid::Uuid::new_v4().simple()));
+    let game = ud.join("game");
+    std::fs::create_dir_all(game.join("dota")).unwrap();
+    let inst = Installer::new(Some(game.clone()), "russian");
+    let folder = inst.lang_folder().unwrap();
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut lib = Library::new(&ud);
+
+    // a catalog movie background: the manager layout points the menu at the last match's background
+    let manager =
+        crate::resource::made(&[("LaCo", crate::resource::made_kv3(&[("name", "DOTADashboardBackgroundLastMatch")]))]);
+    let bg = |movie: &str| {
+        crate::vpk::build(&[
+            crate::vpk::entry_at(MANAGER, manager.clone().into()),
+            crate::vpk::entry_at(movie, b"webm".to_vec().into()),
+        ])
+    };
+    for (slot, movie) in [("pak02", "d2mm/own.webm"), ("pak30", "d2mm/old.webm"), ("pak31", "d2mm/new.webm")] {
+        std::fs::write(folder.join(format!("{slot}_dir.vpk")), bg(movie)).unwrap();
+    }
+    let add = |lib: &mut Library, name: &str, rel: &str| {
+        let rec = json!({ "name": name, "categoryId": "backgrounds", "files": [{ "root": "lang", "relPath": rel }] });
+        lib.add(&rec, None).unwrap()["id"].clone()
+    };
+    let own = add(&mut lib, "Own", "pak02_dir.vpk");
+    lib.update(&own, &json!({ "generated": { "background": "sha" } }), None).unwrap();
+    let old = add(&mut lib, "Old", "pak30_dir.vpk");
+    let new = add(&mut lib, "New", "pak31_dir.vpk");
+
+    assert!(is_menu_background(&inst, lib.find(&own).unwrap()));
+    assert!(is_menu_background(&inst, lib.find(&old).unwrap()));
+    // the player's own background loads first, so it is the one the game shows and nothing is fitted
+    assert!(in_force(&inst, &lib).is_none());
+
+    // choosing the new catalog background turns the own and the older one off
+    let off = disable_other_backgrounds(&inst, &mut lib, Some(&new));
+    assert_eq!(off, vec![json!("Own"), json!("Old")]);
+    assert_eq!(lib.find(&own).unwrap()["enabled"], json!(false));
+    assert_eq!(lib.find(&old).unwrap()["enabled"], json!(false));
+    assert_ne!(lib.find(&new).unwrap()["enabled"], json!(false));
+    // now the new one is the background in force
+    let (force, m) = in_force(&inst, &lib).unwrap();
+    assert_eq!(force["id"], new);
+    assert_eq!(m.movie, "d2mm/new.webm");
+
+    let _ = std::fs::remove_dir_all(ud);
+}
+
 #[test]
 fn with_no_background_on_nothing_is_written() {
     let ud = std::env::temp_dir().join(format!("mm-bg-fit-{}", uuid::Uuid::new_v4().simple()));
