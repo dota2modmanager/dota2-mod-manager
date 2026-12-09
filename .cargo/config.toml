@@ -2,3 +2,9 @@
 # needed) would otherwise need libunwind.dll beside the exe. CI builds with MSVC and ignores this.
 [target.x86_64-pc-windows-gnullvm]
 rustflags = ["-C", "target-feature=+crt-static"]
+
+# The release exe keeps no symbols, but a crash's frames are module+offset (app/crash_log.rs):
+# the PDB the MSVC build leaves beside it names them (tools/dev/symbolize-crash.mjs). strip=none
+# keeps the linker's debug info even though [profile.release] says strip = true.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "debuginfo=line-tables-only", "-C", "strip=none"]

@@ -186,7 +186,7 @@ fn send_crash(o: &Owner) -> Result<Value, String> {
     if o.core().remote.feature("report", &lang).0 {
         return Err("off".into());
     }
-    let crashes = crate::crash_log::unseen(&o.opts.user_data);
+    let crashes = crate::crash_log::unseen_full(&o.opts.user_data);
     let Some(last) = crashes.last() else { return Ok(json!({ "ok": false })) };
     let text = last["text"].as_str().unwrap_or("").to_string();
     let entries = vec![

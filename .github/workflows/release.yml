@@ -168,6 +168,18 @@ jobs:
           npx tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":true}}'
           node tools/release/tauri-release.mjs windows dist "${TAG#v}"
 
+      # A crash report's frames are module+offset (crates/mm-core/src/app/crash_log.rs); the PDBs
+      # this build leaves beside the exes turn them back into files and lines
+      # (tools/dev/symbolize-crash.mjs). Kept for a season, never shipped in the release itself.
+      - name: Keep the Windows symbols
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: symbols-windows-${{ github.ref_name }}
+          path: target/release/*.pdb
+          retention-days: 90
+          if-no-files-found: error
+
       # Authenticode through SignPath Foundation (.github/actions/signpath-windows), once the
       # repository variable SIGNPATH_SIGNING_POLICY names the policy. Until the release certificate
       # is issued it stays unset and a release goes out unsigned, as before: an exe signed with the
