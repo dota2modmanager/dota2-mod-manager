@@ -21,8 +21,10 @@ pub fn first_style_skin(visuals: &[u8]) -> Result<Option<Vec<u8>>, KvError> {
     let mut skin: Option<Vec<u8>> = None;
     let mut styles = Vec::new();
     kv::each_child(visuals, kv::block_bounds(visuals, 0)?, |c| {
-        if c.is_block() && c.key.eq_ignore_ascii_case(b"styles") {
-            styles.push(c.body.unwrap());
+        if c.key.eq_ignore_ascii_case(b"styles") {
+            if let Some(body) = c.body {
+                styles.push(body);
+            }
         }
         true
     })?;
@@ -31,7 +33,7 @@ pub fn first_style_skin(visuals: &[u8]) -> Result<Option<Vec<u8>>, KvError> {
             if !st.is_block() || st.key != b"0" {
                 continue;
             }
-            kv::each_child(visuals, st.body.unwrap(), |f| {
+            kv::each_child(visuals, st.block_body()?, |f| {
                 if !f.is_block() && f.key.eq_ignore_ascii_case(b"skin") && skin.is_none() {
                     skin = Some(f.value.unwrap_or(b"").to_vec());
                 }

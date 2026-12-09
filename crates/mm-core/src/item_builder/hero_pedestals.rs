@@ -95,7 +95,7 @@ type Modifier = (usize, usize, String, Option<String>);
 fn pedestal_modifiers(block: &[u8]) -> Result<Vec<Modifier>, KvError> {
     let Some(visuals) = first_child(block, kv::block_bounds(block, 0)?, "visuals")? else { return Ok(vec![]) };
     let mut out = Vec::new();
-    for c in kv::children(block, visuals.body.expect("a block"))? {
+    for c in kv::children(block, visuals.block_body()?)? {
         let Some(body) = c.body else { continue };
         if !c.key.eq_ignore_ascii_case(b"asset_modifier") {
             continue;
@@ -308,7 +308,7 @@ pub fn with_base_hidden(block: &[u8]) -> Result<Vec<u8>, KvError> {
     let item = kv::block_bounds(&out, 0)?;
     match first_child(&out, item, "visuals")? {
         Some(v) => {
-            let close = v.body.expect("a block").1 - 1;
+            let close = v.block_body()?.1 - 1;
             out.splice(close..close, modifier.bytes().chain("\n\t\t\t".bytes()));
         }
         None => {
