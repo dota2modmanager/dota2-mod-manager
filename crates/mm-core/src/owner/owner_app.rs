@@ -128,11 +128,9 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             )
         }
         "misc:clearCache" => {
-            // The core is let go before forget takes the unpacking lock. A sound mod opening holds
+            // the core is let go before forget takes the unpacking lock: a sound mod opening holds
             // that lock across its download and waits for the core (owner_mod_sounds::opened), so
-            // `forget(&o.core().user_data)` — the guard living to the end of the statement — held the
-            // core while waiting for the unpacking lock and deadlocked every channel: the hard freeze
-            // a 4.8.1 user hit hearing a sound mod after clearing the cache.
+            // holding the core here while waiting for it deadlocked every channel
             let user_data = {
                 let c = o.core();
                 c.installer.clear_download_cache();
