@@ -94,25 +94,6 @@ fn vrf(c: &Core) -> Option<PathBuf> {
     crate::toolchain::Toolchain::new(&c.user_data, None).path_of("vrf")
 }
 
-/// How long a ValveResourceFormat run may take. A model or a picture is seconds, but the whole
-/// map (a `.vwrld_c`, the decor window's 3D) is minutes on a slow disk: at one minute it never
-/// finished for somebody on an HDD, ten times running, and the window only said it failed.
-pub fn tool_timeout_ms(args: &[String]) -> u64 {
-    if args.iter().any(|a| a.ends_with(".vwrld_c")) {
-        10 * 60_000
-    } else {
-        60_000
-    }
-}
-
-/// A ValveResourceFormat run: the exit code 0 or the error.
-pub fn run_tool(exe: &str, args: &[String]) -> Result<(), String> {
-    match crate::run_process::run(exe, args, None, &[], tool_timeout_ms(args))? {
-        (0, _) => Ok(()),
-        (code, out) => Err(format!("{exe} exited {code}: {}", out.trim())),
-    }
-}
-
 /// The game's item table as text, for the services that read it.
 fn table(c: &mut Core) -> Option<Arc<(Vec<u8>, String)>> {
     let game = c.game()?;
@@ -492,7 +473,8 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             let r = {
                 let mut c = o.core();
                 let exe = vrf(&c).map(|p| p.to_string_lossy().into_owned());
-                rank(&mut c).pictures(exe.as_deref(), &mut run_tool, &std::env::temp_dir(), &mut |m| lines.push(m))
+                rank(&mut c)
+                    .pictures(exe.as_deref(), &mut crate::vrf::run, &std::env::temp_dir(), &mut |m| lines.push(m))
             };
             for l in lines {
                 o.diag(&l);
@@ -519,7 +501,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             let svc = crate::hero_paint_service::HeroPaintService::new(game, lang());
             let tmp = std::env::temp_dir();
             let mut decode = |f: &[u8]| match &exe {
-                Some(exe) => crate::hero_paint_service::vrf_png(&exe.to_string_lossy(), f, &tmp, &mut run_tool),
+                Some(exe) => crate::hero_paint_service::vrf_png(&exe.to_string_lossy(), f, &tmp, &mut crate::vrf::run),
                 None => Err("no ValveResourceFormat".to_string()),
             };
             let mut lines = Vec::new();
@@ -608,7 +590,8 @@ impl PaintKit {
             self.compiler.compile(job, self.keeper.as_ref(), &mut crate::run_process::run, &mut |_| {})
         };
         let tmp = std::env::temp_dir();
-        let mut decode = |exe: &str, vtex: &[u8]| crate::hero_paint_service::vrf_png(exe, vtex, &tmp, &mut run_tool);
+        let mut decode =
+            |exe: &str, vtex: &[u8]| crate::hero_paint_service::vrf_png(exe, vtex, &tmp, &mut crate::vrf::run);
         let mut tools = crate::hero_paint_service::Tools {
             vrf: self.vrf.clone(),
             repaint: &crate::png_paint::repaint,
@@ -761,22 +744,6 @@ pub fn build_later(
         crate::owner_packs::after_deploy_master(c);
     }
     any
-}
-
-#[cfg(test)]
-mod tool_timeout_tests {
-    use super::tool_timeout_ms;
-
-    #[test]
-    fn the_whole_map_is_given_ten_minutes_and_a_model_one() {
-        let map = crate::map_scene::export_args("dota.vpk", "world.glb");
-        assert_eq!(tool_timeout_ms(&map), 600_000);
-        let model: Vec<String> = ["-i", "pak01_dir.vpk", "-f", "models/heroes/axe/axe.vmdl_c", "-o", "x"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
-        assert_eq!(tool_timeout_ms(&model), 60_000);
-    }
 }
 
 // sounds:add, sounds:remove and paint:install all run through `compiled_install`: prepare under the

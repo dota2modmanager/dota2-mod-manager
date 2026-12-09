@@ -13,7 +13,6 @@ use sha1::{Digest, Sha1};
 
 /// Enough to fill a screen of tiles in one go; the window asks in batches of 24.
 const MAX_PER_CALL: usize = 60;
-const TOOL_TIMEOUT_MS: u64 = 60_000;
 
 /// The pictures, over the game folder and the decoder when there is one.
 pub struct GameIcons {
@@ -406,9 +405,10 @@ impl GameIcons {
             "-f".into(),
             filter,
         ];
-        let ran = crate::run_process::run(&exe.to_string_lossy(), &args, None, &[], TOOL_TIMEOUT_MS);
-        let r = match ran {
-            Ok((0, _)) => {
+        // the shared runner (tools/vrf.rs): the retry over a start the machine refused and the
+        // limit that knows the batch's size are the same here as everywhere the tool runs
+        let r = match crate::vrf::run(&exe.to_string_lossy(), &args) {
+            Ok(()) => {
                 let _ = std::fs::create_dir_all(&self.root);
                 for p in &left {
                     let mut from = tmp.join("panorama").join("images");
@@ -424,7 +424,6 @@ impl GameIcons {
                 }
                 Ok(())
             }
-            Ok((code, out)) => Err(format!("vrf exited {code}: {}", out.trim())),
             Err(e) => Err(e),
         };
         let _ = std::fs::remove_dir_all(&tmp);

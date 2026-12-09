@@ -809,7 +809,7 @@ fn model_glb(
         ud,
         Box::new(move || crate::toolchain::Toolchain::new(&tools, None).path_of("vrf")),
         Box::new(move || game.read().unwrap_or_else(|e| e.into_inner()).clone()),
-        Box::new(|exe, args| crate::owner_tools::run_tool(&exe.to_string_lossy(), args)),
+        Box::new(|exe, args| crate::vrf::run(&exe.to_string_lossy(), args)),
         Box::new(move |m| log.push(m)),
     )
 }
