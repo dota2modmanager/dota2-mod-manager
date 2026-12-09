@@ -17,12 +17,20 @@ fn io(e: std::io::Error) -> String {
 /// initializer a patch had taken away — and the next repair pass builds the old ones again.
 pub const GENERATOR_VERSION: u64 = 1;
 
+/// Whether a `generated` field was written by the current generators. A field without a stamp
+/// counts as version 1: the stamp came with version 1, and calling every record built before it
+/// stale would rebuild every generated pak (own music recompiles for minutes) on the first start
+/// after the upgrade, for nothing.
+pub fn is_current(generated: &Value) -> bool {
+    generated.get("v").and_then(Value::as_u64).unwrap_or(1) >= GENERATOR_VERSION
+}
+
 /// The ids of the app's own records built by an older version of its generators.
 pub fn stale_generated(lib: &crate::library::Library) -> Vec<String> {
     lib.list()
         .iter()
         .filter(|r| r.get("generated").is_some_and(Value::is_object))
-        .filter(|r| r["generated"].get("v").and_then(Value::as_u64) != Some(GENERATOR_VERSION))
+        .filter(|r| !is_current(&r["generated"]))
         .map(|r| crate::js::string(&r["id"]))
         .filter(|id| !id.is_empty())
         .collect()
@@ -149,8 +157,11 @@ mod tests {
         assert_eq!(lib.find(&id).unwrap()["generated"]["v"], json!(GENERATOR_VERSION));
         assert!(stale_generated(&lib).is_empty());
 
-        // a record an older version of the app wrote: its stamp is missing or behind
-        lib.push_record(json!({ "id": "old", "name": "Old", "generated": { "map": true } }), None).unwrap();
+        // a record written before the stamp existed counts as version 1: no rebuild storm
+        lib.push_record(json!({ "id": "pre", "name": "Pre", "generated": { "map": true } }), None).unwrap();
+        assert!(stale_generated(&lib).is_empty());
+        // a record an older version of the generators wrote: its stamp is behind
+        lib.push_record(json!({ "id": "old", "name": "Old", "generated": { "map": true, "v": 0 } }), None).unwrap();
         assert_eq!(stale_generated(&lib), vec!["old".to_string()]);
         // built again by this version: the write stamps it current
         lib.update(&json!("old"), &json!({ "generated": { "map": true } }), None).unwrap();

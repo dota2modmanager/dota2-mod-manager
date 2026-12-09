@@ -183,9 +183,7 @@ pub fn sync(inst: &Installer, lib: &mut Library, game: &Path) -> Result<bool, St
         Some(old) if same => {
             // the pak on disk is right, but a record stamped by an older version of the app gets
             // the current stamp only here: left out, every repair pass would rebuild it forever
-            if old.get("generated").and_then(|g| g.get("v")).and_then(Value::as_u64)
-                == Some(crate::generated_pak::GENERATOR_VERSION)
-            {
+            if old.get("generated").is_some_and(crate::generated_pak::is_current) {
                 old
             } else {
                 lib.update(&old["id"], &json!({ "generated": g }), None).map_err(io)?.unwrap_or(Value::Null)

@@ -167,10 +167,10 @@ fn a_backgrounds_old_play_page_gives_way_to_the_games() {
     assert_eq!(ours["generated"]["v"], json!(crate::generated_pak::GENERATOR_VERSION));
     assert_eq!(sync(&inst, &mut lib, &game), Ok(false), "nothing to do the second time");
 
-    // a record an older version of the app left, with no generator stamp on it: the pak needs no
-    // build, but the record gets the current stamp, so the repair pass stops asking for one
+    // a record an older version of the generators left: the pak needs no build, but the record
+    // gets the current stamp, so the repair pass stops asking for one
     let mut old_rec = mine(&lib).unwrap();
-    old_rec["generated"] = json!({ "backgroundFit": id });
+    old_rec["generated"] = json!({ "backgroundFit": id, "v": 0 });
     lib.remove_record(&old_rec["id"], None).unwrap();
     lib.push_record(old_rec, None).unwrap();
     assert_eq!(sync(&inst, &mut lib, &game), Ok(false));

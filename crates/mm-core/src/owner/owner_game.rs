@@ -110,7 +110,7 @@ pub fn check_particles(o: &Owner) {
         }
         (game, c.user_data.clone(), c.installer.lang_folder().ok(), c.library.list().to_vec())
     };
-    std::thread::spawn(move || {
+    let _ = std::thread::Builder::new().name("particle-check".into()).spawn(move || {
         let Some(lang) = lang else { return };
         let check = crate::particle_check::ParticleCheck {
             game: Some(game),
