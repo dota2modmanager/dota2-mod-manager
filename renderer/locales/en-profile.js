@@ -280,6 +280,10 @@ const EN = {
   "Через запятую, до четырёх; необязательно": "Comma-separated, up to four; optional",
   "Роль Discord": "Discord role",
   "Номер роли, необязательно": "Role number, optional",
-  "Имя автора, профиль или номер Discord; несколько через запятую": "Author name, profile or Discord number; several separated by commas"
+  "Имя автора, профиль или номер Discord; несколько через запятую": "Author name, profile or Discord number; several separated by commas",
+  "файл менеджера": "manager's file",
+  "Этот файл собрало приложение для «{0}». Не удаляй его вручную: мод убирается здесь, а пропавший файл приложение соберёт заново при запуске.": "The app built this file for “{0}”. Do not delete it by hand: remove the mod here, and the app builds a missing file again at start.",
+  "Этот файл собрало приложение, он нужен модам. Не удаляй его вручную: пропавший файл приложение соберёт заново при запуске.": "The app built this file and mods need it. Do not delete it by hand: the app builds a missing file again at start.",
+  "собран приложением, не удалять": "built by the app, do not delete"
 };
 window.EN_MORE = Object.assign(window.EN_MORE || {}, EN);

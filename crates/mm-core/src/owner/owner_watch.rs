@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::game_watch::{tell, CrashWatch, GameWatch};
 use crate::owner::Owner;
@@ -23,14 +23,41 @@ pub struct Watches {
 pub fn turn(o: &Owner, open: bool) -> u64 {
     let now = (o.opts.now)();
     let mut lines = Vec::new();
-    let (told, wait, played) = {
+    let (told, wait, played, hunt) = {
         let mut c = o.core();
         let c = &mut *c;
         let mods = c.library.list().to_vec();
         let before = c.settings.get("lastGoodGameAt").and_then(Value::as_f64);
         let mut last_good = before;
-        let told =
+        let mut told =
             tell(&mut c.watches.game, &mut c.watches.crash, open, now, &mut last_good, &mods, &mut |l| lines.push(l));
+        // the verdict for a hunt in flight: a quick exit blames the half that stayed on, a run of
+        // a minute or more clears it (owner_bisect.rs)
+        let hunt = if told.iter().any(|(ch, _)| *ch == "game:quickExit") {
+            Some(true)
+        } else if last_good != before {
+            Some(false)
+        } else {
+            None
+        };
+        // files other programs put into the mod folder, named for the banner: with no new mods to
+        // point at they are the first suspects of a quick exit (report A7GHVM: 10 foreign vpks;
+        // YPA6JR: an 80 MB pak10 beside 0 mods of the app)
+        if let Some((_, exit)) = told.iter_mut().find(|(ch, _)| *ch == "game:quickExit") {
+            let known = c.library.known_files().unwrap_or_default();
+            let foreign: Vec<String> = c
+                .installer
+                .external_files(&known, false)
+                .unwrap_or_default()
+                .iter()
+                .filter(|f| f.enabled)
+                .map(|f| f.file_name.clone().unwrap_or_else(|| f.key.clone()))
+                .collect();
+            if !foreign.is_empty() {
+                exit["foreignPaks"] = json!(foreign);
+                lines.push(format!("foreign files loaded beside the mods: {}", foreign.join(", ")));
+            }
+        }
         // the master switch is a look at the mods folder: asked only while Dota is or was just open
         let with_mods = (open || c.watches.play.running())
             && !crate::usage_stats::enabled_mods(&mods).is_empty()
@@ -39,7 +66,7 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
         if last_good != before {
             let _ = c.settings.set("lastGoodGameAt", last_good.map_or(Value::Null, crate::js::json_number));
         }
-        (told, c.watches.game.wait_ms(), played)
+        (told, c.watches.game.wait_ms(), played, hunt)
     };
     for l in lines {
         o.diag(&l);
@@ -55,6 +82,10 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
         }
         o.shell.event(channel, vec![value]);
     }
+    // after the quick-exit event: the hunt's own step lands as "game:bisect" and takes the bar over
+    if let Some(crashed) = hunt {
+        crate::owner_bisect::outcome(o, crashed);
+    }
     if let Some(ms) = played {
         crate::owner_profile::count(o, crate::usage_stats::Event::Played { ms });
     }
@@ -64,7 +95,7 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
 /// The loop, started once the window is up; it ends when the owner is gone.
 pub fn start(o: &Arc<Owner>) {
     let weak = Arc::downgrade(o);
-    std::thread::spawn(move || loop {
+    let _ = crate::owner::core_watch::spawn_named("game-watch", move || loop {
         let Some(o) = weak.upgrade() else { break };
         let open = (o.opts.dota_running)();
         let wait = turn(&o, open);
@@ -101,6 +132,18 @@ pub fn start_patch(o: &Arc<Owner>) {
     }
     let stamp = o.core().settings.get("gameStamp").and_then(Value::as_str).map(str::to_string);
     watcher.start(stamp);
+    // a game patched while the app was closed, and mods put on after the patch that changed their
+    // files (game/stale_interface.rs, looks/background_fit.rs, game/particle_check.rs): the
+    // catalog's comparison is fetched, so off the start's thread
+    let weak = Arc::downgrade(o);
+    let _ = crate::owner::core_watch::spawn_named("stale-carry", move || {
+        if let Some(o) = weak.upgrade() {
+            let marks = crate::owner_mods::patch_marks(&o, true);
+            crate::owner_game::carry_stale_mods(&o, marks);
+            crate::owner_game::fit_background(&o);
+            crate::owner_game::check_particles(&o);
+        }
+    });
 }
 
 /// A page loaded afresh has not heard the answer yet: the next turn tells it.

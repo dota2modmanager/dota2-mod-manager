@@ -27,6 +27,7 @@ use serde_json::{json, Map, Value};
 
 use crate::gsi::Report;
 use crate::i18n::t;
+use crate::owner::core_watch::spawn_named;
 use crate::owner::{arg, Owner, R};
 
 pub const CHANNELS: &[&str] = &["match:state", "match:setEnabled", "match:restart", "match:plan"];
@@ -312,7 +313,7 @@ fn arm_revert(o: &Owner) {
     };
     tell(o);
     let me = o.me.clone();
-    std::thread::spawn(move || {
+    let _ = spawn_named("match-revert", move || {
         std::thread::sleep(Duration::from_millis(wait));
         if let Some(o) = me.upgrade() {
             revert_due(&o, gen);
@@ -501,7 +502,10 @@ fn open(o: &Owner) -> Result<Option<u16>, String> {
     let me = o.me.clone();
     let thread = {
         let stop = stop.clone();
-        std::thread::spawn(move || run(&me, &listener, &stop, &token))
+        // the watch keeps this handle to end the listener with; without a thread there is
+        // nothing to listen and the mode must not say it is on
+        spawn_named("match-listen", move || run(&me, &listener, &stop, &token))
+            .expect("no thread for the match listener")
     };
     {
         let mut c = o.core();
@@ -690,11 +694,13 @@ fn restart(o: &Owner, force: bool) -> Value {
         if force { ", Dota ended" } else { "" }
     ));
     let me = o.me.clone();
-    std::thread::spawn(move || {
+    // a silent no-start would tell the window the restart is on its way while nothing runs
+    spawn_named("match-sequence", move || {
         if let Some(o) = me.upgrade() {
             sequence(&o, hero.as_deref(), force);
         }
-    });
+    })
+    .expect("no thread for the match sequence");
     answer(Ok(tell(o)))
 }
 
@@ -876,7 +882,7 @@ pub fn on_running(o: &Owner, open: bool) {
             tell(o);
             // three minutes without a report from a running Dota is called silent: told when it is
             let me = o.me.clone();
-            std::thread::spawn(move || {
+            let _ = spawn_named("match-silent", move || {
                 std::thread::sleep(Duration::from_millis(SILENT_MS as u64 + 500));
                 if let Some(o) = me.upgrade() {
                     if is_on(&o) {
@@ -943,12 +949,15 @@ fn finish_late(o: &Owner, told: bool) {
     let hero = applied(o);
     tell(o);
     let me = o.me.clone();
-    std::thread::spawn(move || {
+    // on a watcher's thread here: a thread the OS refuses is said in the log, not a panic
+    if let Err(e) = spawn_named("match-restart", move || {
         std::thread::sleep(Duration::from_millis(SETTLE_MS));
         if let Some(o) = me.upgrade() {
             build_and_start(&o, hero.as_deref());
         }
-    });
+    }) {
+        o.diag(&format!("match mode: no thread for the restart: {e}"));
+    }
 }
 
 /// At the app's start, with match mode on: the listener opened and the file put right (a new game

@@ -97,6 +97,7 @@ fn spread(onto: &mut Map<String, Value>, parsed: Value) {
 }
 
 /// The settings store.
+#[derive(Clone)]
 pub struct Settings {
     pub file: PathBuf,
     pub data: Map<String, Value>,

@@ -140,7 +140,7 @@ pub fn list_items(text: &[u8]) -> kv::Result<Vec<SchemaItem>> {
 }
 
 fn read_item(text: &[u8], c: &Child<'_>, ends: Ends<'_>) -> kv::Result<SchemaItem> {
-    let body = c.body.expect("a block");
+    let body = c.block_body()?;
     // the last value of a repeated key wins, as Map.set does in the TypeScript
     let mut fields: [Option<&[u8]>; 9] = [None; 9];
     let mut has_visuals = false;

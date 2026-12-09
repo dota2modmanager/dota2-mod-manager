@@ -25,8 +25,20 @@ const ON_OWN: &str = "D2MM_ON_OWN_WEBVIEW";
 /// Set on the process started after the installer: the pid of the one that failed, which still
 /// holds the single-instance lock until it is gone.
 const AFTER: &str = "D2MM_AFTER_WEBVIEW_SETUP";
-/// Set on the one start the app makes again by itself after WebView2 refused for a moment.
+/// Set on a start the app makes again by itself after WebView2 refused for a moment: which try
+/// this is, from 1.
 const RETRIED: &str = "D2MM_WEBVIEW_RETRIED";
+/// Set on a quiet try after another one: the WebView2 codes the incident has seen, comma
+/// separated, so its one crash record (crates/mm-core/src/app/crash_log.rs) can list them all.
+const CODES: &str = "D2MM_WEBVIEW_CODES";
+/// How long each quiet try waits for WebView2 before it starts: about a minute in all. The 4.8.x
+/// reports show refusals that long at a start (report 3RC9V7: six failures over 44 s at logon),
+/// so half a minute of tries ran out inside the incident.
+const TRY_WAITS_MS: [u64; 5] = [1500, 4000, 8000, 15000, 30000];
+/// How long a fetch of our engine waits for the internet to come up before it fails: at logon
+/// the machine is often still offline (os error 11001 in the reports).
+const NETWORK_BUDGET_MS: u64 = 60_000;
+const NETWORK_POLL_MS: u64 = 2_000;
 
 /// The box was shown in this process already: a failure after it says only what it always did.
 static OFFERED: AtomicBool = AtomicBool::new(false);
@@ -123,15 +135,77 @@ fn decision(health: &Health) -> Start {
 }
 
 /// After the command line's runs (which open no window and must not ask): the box, when ours is
-/// needed and not here yet. Installed, the start goes on with it.
-pub fn offer_at_start() {
-    if on_own() || !active() || decision(&health()) != Start::Offer {
+/// needed and not here yet. Installed, the start goes on with it. A start Windows made at logon
+/// (`--background`) asks nothing: it waits for the network, fetches ours quietly, and gives up
+/// without a word when that does not work. `portable` and `identifier` name the data folder for
+/// that one crash record (the same way main.rs finds it).
+pub fn offer_at_start(argv: &[String], portable: Option<&Path>, identifier: &str) {
+    // a quiet try after a passing refusal asks nothing: the last one that fails shows the box
+    if on_own() || !active() || quiet_try() > 0 || decision(&health()) != Start::Offer {
+        return;
+    }
+    if mm_core::tray::started_hidden(argv) {
+        quiet_offer(argv, portable, identifier);
         return;
     }
     OFFERED.store(true, Ordering::Relaxed);
     if offer(false) == Outcome::Installed {
         use_own(false);
     }
+}
+
+/// The logon start: no box on a desktop nobody is at. Wait for the internet (offline at logon in
+/// the reports), fetch our engine quietly when it comes up, and when that does not work either,
+/// leave the incident's one crash record and go without a word. Returns only when the start goes
+/// on with our engine; otherwise the process is replaced (Linux) or exited (Windows).
+fn quiet_offer(argv: &[String], portable: Option<&Path>, identifier: &str) {
+    let why = match quiet_install() {
+        // Windows: the environment is set and the start goes on; Linux: exec replaces this
+        // process and returns only when that failed
+        Outcome::Installed if use_own(false) => {
+            return;
+        }
+        Outcome::Installed => "our WebView engine installed, but the app could not start again on it",
+        _ => {
+            "our WebView engine could not be fetched: the internet did not come up in a minute, or the download failed"
+        }
+    };
+    let dir = crate::command_line::user_data_dir(argv, portable, identifier);
+    mm_core::crash_log::record_now(
+        &dir,
+        env!("CARGO_PKG_VERSION"),
+        "main",
+        &format!("a quiet start at logon gave up: {why}"),
+    );
+    std::process::exit(1);
+}
+
+/// The fetch of our engine with no asking and no progress box: what a start at logon runs.
+#[cfg(windows)]
+fn quiet_install() -> Outcome {
+    match run_setup() {
+        Ok(outcome) => outcome,
+        Err(e) => {
+            mm_core::say!("our WebView could not be installed: {e}");
+            Outcome::Failed
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn quiet_install() -> Outcome {
+    match install_linux(None) {
+        Ok(()) => Outcome::Installed,
+        Err(e) => {
+            mm_core::say!("our WebView could not be installed: {e}");
+            Outcome::Failed
+        }
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn quiet_install() -> Outcome {
+    Outcome::Failed
 }
 
 /// Counted before the window is built, after the command line's runs (which open none).
@@ -213,33 +287,161 @@ fn wait_for_the_failed_one() {
     }
     #[cfg(not(windows))]
     let _ = pid;
-    // the failed start's WebView2 processes close a moment after it
-    if std::env::var_os(RETRIED).is_some() {
-        std::thread::sleep(std::time::Duration::from_millis(1500));
+    // the failed start's WebView2 processes close a moment after it, and an update of WebView2
+    // takes longer: each try waits more
+    if let Some(ms) = wait_before(quiet_try()) {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
     }
 }
 
-/// WebView2 errors that pass: access denied and "server execution failed" come from a WebView2
-/// that the copy before this one (closed from the tray, or restarted by an update) has not let go
-/// of yet. Reports from 4.8.0 show both on machines where WebView2 works the rest of the time.
-fn passing(reason: &str) -> bool {
-    let r = reason.to_lowercase();
-    r.contains("webview") && (r.contains("0x80070005") || r.contains("0x80080005"))
+/// Which quiet try this process is (0: a start of the person's own).
+fn quiet_try() -> u32 {
+    std::env::var(RETRIED).ok().and_then(|n| n.parse().ok()).unwrap_or(0)
 }
 
-/// A start WebView2 refused for a moment: start once more, quietly, after this process is gone.
-/// True when the new start is on its way; the second refusal shows the box as before.
+fn wait_before(try_no: u32) -> Option<u64> {
+    try_no.checked_sub(1).and_then(|i| TRY_WAITS_MS.get(i as usize).copied())
+}
+
+/// WebView2 refusals that pass. Nearly every refusal at a start is a momentary one: the engine is
+/// still held by the copy before this one (closed from the tray, or restarted by an update), is
+/// updating itself, or the whole Windows session is still coming up at logon. The 4.8.x reports
+/// show runs of refusals up to a minute long, mostly at Windows sign-in, on machines where
+/// WebView2 works the rest of the time, and under half a dozen different codes - a list of the
+/// codes seen so far always misses the next one (0x80010108 after #1036). So every creation
+/// refusal is tried again, except the ones that cannot pass on a second try that changes nothing:
+/// - `0x80070057` (E_INVALIDARG): the arguments the app itself gives the engine are wrong; every
+///   try gives the same ones.
+/// - `0x800700c1` (ERROR_BAD_EXE_FORMAT): the engine's files are broken or of the wrong
+///   architecture; every try reads the same files.
+///
+/// An engine that is not there at all is caught before the window (`offer_at_start`), so a
+/// "could not find the webview runtime" that gets this far is one in the middle of an update.
+fn passing(reason: &str) -> bool {
+    let r = reason.to_lowercase();
+    if !r.contains("webview") {
+        return false;
+    }
+    const PERMANENT: [&str; 2] = ["0x80070057", "0x800700c1"];
+    !PERMANENT.iter().any(|c| r.contains(c))
+}
+
+/// The first HRESULT-shaped code in the reason, lowercase ("0x80070005").
+fn code_of(reason: &str) -> Option<String> {
+    let r = reason.to_lowercase();
+    let mut at = 0;
+    while let Some(i) = r[at..].find("0x") {
+        let from = at + i + 2;
+        let hex: String = r[from..].chars().take(8).collect();
+        if hex.len() == 8 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Some(format!("0x{hex}"));
+        }
+        at = from;
+    }
+    None
+}
+
+/// The incident's codes as "0x80070005 x4, 0x80010108": each code once, in the order first seen,
+/// with how many tries answered it.
+fn summarize_codes(codes: &[&str]) -> String {
+    let mut seen: Vec<(&str, usize)> = Vec::new();
+    for code in codes {
+        match seen.iter_mut().find(|(s, _)| s == code) {
+            Some((_, n)) => *n += 1,
+            None => seen.push((code, 1)),
+        }
+    }
+    seen.iter()
+        .map(|(code, n)| if *n > 1 { format!("{code} x{n}") } else { (*code).to_string() })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The last start of a quiet chain adds the codes all of them saw to its one crash record
+/// (crates/mm-core/src/app/crash_log.rs): the record of an incident says what WebView2 answered
+/// across the whole minute, not just the last refusal.
+pub fn annotate_incident(reason: &str) {
+    let chain: Vec<String> =
+        std::env::var(CODES).unwrap_or_default().split(',').filter(|s| !s.is_empty()).map(str::to_string).collect();
+    // a first, lonely failure carries its own code in the panic text already
+    if chain.is_empty() || !reason.to_lowercase().contains("webview") {
+        return;
+    }
+    let mut codes = chain;
+    if let Some(code) = code_of(reason) {
+        codes.push(code);
+    }
+    let list: Vec<&str> = codes.iter().map(String::as_str).collect();
+    let word = if codes.len() == 1 { "refusal" } else { "refusals" };
+    mm_core::crash_log::annotate(&format!(
+        "webview startup: {} {word} in a row: {}",
+        codes.len(),
+        summarize_codes(&list)
+    ));
+}
+
+/// A start WebView2 refused for a moment: start again, quietly, after this process is gone, each
+/// try waiting longer (`TRY_WAITS_MS`). True when the new start is on its way; when the tries are
+/// used up, or the box was shown in this process already, the box shows as before.
 pub fn retry_after_failure(reason: &str) -> bool {
-    if !passing(reason) || std::env::var_os(RETRIED).is_some() {
+    let next = quiet_try() + 1;
+    if !passing(reason) || OFFERED.load(Ordering::Relaxed) || wait_before(next).is_none() {
         return false;
     }
     let Ok(exe) = std::env::current_exe() else { return false };
-    std::process::Command::new(exe)
-        .args(std::env::args_os().skip(1))
-        .env(AFTER, std::process::id().to_string())
-        .env(RETRIED, "1")
-        .spawn()
-        .is_ok()
+    // the incident's codes travel with the try, so its last one can list them all
+    let mut codes = std::env::var(CODES).unwrap_or_default();
+    if let Some(code) = code_of(reason) {
+        if !codes.is_empty() {
+            codes.push(',');
+        }
+        codes.push_str(&code);
+    }
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(std::env::args_os().skip(1)).env(AFTER, std::process::id().to_string()).env(RETRIED, next.to_string());
+    if !codes.is_empty() {
+        cmd.env(CODES, &codes);
+    }
+    cmd.spawn().is_ok()
+}
+
+/// What the wait for the internet does next (pure, for the tests): go on when it is up, sleep one
+/// poll, or give up when the budget is through.
+#[derive(Debug, PartialEq, Eq)]
+enum Wait {
+    Go,
+    Sleep(u64),
+    GiveUp,
+}
+
+fn network_wait(online: bool, elapsed_ms: u64, budget_ms: u64, poll_ms: u64) -> Wait {
+    if online {
+        return Wait::Go;
+    }
+    if elapsed_ms >= budget_ms {
+        return Wait::GiveUp;
+    }
+    Wait::Sleep(poll_ms.min(budget_ms - elapsed_ms))
+}
+
+/// Whether the internet answers: at logon the DNS itself is what is not up yet (os error 11001 in
+/// the reports), and a name that resolves means the download can be tried.
+fn online() -> bool {
+    use std::net::ToSocketAddrs;
+    ("api.github.com", 443).to_socket_addrs().is_ok_and(|mut addrs| addrs.next().is_some())
+}
+
+/// Waits for the internet within the budget. True when it came up, false when the budget ran out.
+fn wait_for_network() -> bool {
+    let start = std::time::Instant::now();
+    loop {
+        let elapsed = start.elapsed().as_millis() as u64;
+        match network_wait(online(), elapsed, NETWORK_BUDGET_MS, NETWORK_POLL_MS) {
+            Wait::Go => return true,
+            Wait::GiveUp => return false,
+            Wait::Sleep(ms) => std::thread::sleep(std::time::Duration::from_millis(ms)),
+        }
+    }
 }
 
 /// The start failed for want of a WebView (startup_failure.rs, on the main thread). Returns true
@@ -386,7 +588,14 @@ use crate::startup_failure::WEBVIEW2;
 #[cfg(windows)]
 fn offer(after_failure: bool) -> Outcome {
     use windows_sys::Win32::UI::WindowsAndMessaging::{IDNO, IDYES, MB_ICONWARNING, MB_YESNOCANCEL};
-    let lead = if after_failure {
+    let lead = if system::engine_present() {
+        // the engine is there and refused to start (logon, an update in progress): "missing or
+        // broken" would send the person reinstalling what they have
+        "Dota 2 Mod Manager не запустился: Microsoft Edge WebView2 установлен, но не запустился, \
+         хотя приложение пробовало снова около минуты.\n\
+         Dota 2 Mod Manager could not start: Microsoft Edge WebView2 is installed but did not \
+         start, though the app kept trying for about a minute."
+    } else if after_failure {
         "Dota 2 Mod Manager не запустился: Microsoft Edge WebView2 не найден или сломан.\n\
          Dota 2 Mod Manager could not start: Microsoft Edge WebView2 is missing or broken."
     } else {
@@ -422,6 +631,10 @@ fn offer(after_failure: bool) -> Outcome {
 /// Fetches webview2-setup.exe from the newest release and runs it.
 #[cfg(windows)]
 fn run_setup() -> Result<Outcome, String> {
+    // a start at logon is offline while the machine comes up: wait for the internet before failing
+    if !wait_for_network() {
+        return Err("the internet did not come up in a minute".into());
+    }
     let agent = agent();
     let (tag, asset) = latest_asset(&agent)?;
     let dir = std::env::temp_dir().join(format!("d2mm-webview-{tag}"));
@@ -445,10 +658,20 @@ fn run_setup() -> Result<Outcome, String> {
     })
 }
 
-/// Ours did not help: Microsoft's page, as before.
+/// Ours did not help: Microsoft's page, as before - unless the system's engine is installed, in
+/// which case there is nothing to install and the honest advice is to try again later (this is
+/// mostly a start at logon with the internet not up yet).
 #[cfg(windows)]
 fn microsoft_after_ours_failed() {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{IDYES, MB_ICONERROR, MB_YESNO};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{IDYES, MB_ICONERROR, MB_ICONWARNING, MB_OK, MB_YESNO};
+    if system::engine_present() {
+        let text = "Системный WebView2 установлен, но не запустился, а наш WebView скачать не удалось \
+                    (возможно, нет интернета). Попробуй запустить приложение позже.\n\
+                    The system's WebView2 is installed but did not start, and our own WebView could not \
+                    be downloaded (the internet may be down). Try starting the app again later.";
+        message(text, MB_OK | MB_ICONWARNING);
+        return;
+    }
     let text = "Наш WebView поставить не удалось. Установи Microsoft Edge WebView2 отсюда:\n\
                 Our WebView could not be installed. Install Microsoft Edge WebView2 from here:\n"
         .to_string()
@@ -582,6 +805,10 @@ fn offer(after_failure: bool) -> Outcome {
 #[cfg(target_os = "linux")]
 fn install_linux(tool: Option<&str>) -> Result<(), String> {
     use std::io::Write;
+    // a start at logon is offline while the machine comes up: wait for the internet before failing
+    if !wait_for_network() {
+        return Err("the internet did not come up in a minute".into());
+    }
     let agent = agent();
     let (tag, asset) = latest_asset(&agent)?;
     let manifest_file = std::env::temp_dir().join(format!("d2mm-webview-{tag}-runtime.json"));
@@ -644,75 +871,8 @@ fn offer(_after_failure: bool) -> Outcome {
 }
 
 #[cfg(test)]
-mod tests {
-    #[test]
-    fn only_a_passing_webview2_refusal_is_tried_again() {
-        use super::passing;
-        assert!(passing("failed to create webview: WebView2 error: HRESULT 0x80070005 (Access denied)"));
-        assert!(passing("failed to create webview: WebView2 error: HRESULT 0x80080005"));
-        assert!(!passing("Could not find the webview runtime, make sure it is installed"));
-        assert!(!passing("Access denied (os error 5) 0x80070005"));
-    }
-
-    use super::*;
-
-    #[test]
-    fn the_system_engine_while_it_works() {
-        assert_eq!(start(true, 0, false, None), Start::System);
-        assert_eq!(start(true, 0, true, None), Start::System, "ours is there, but the system's works");
-        assert_eq!(start(true, 1, false, None), Start::System, "one failed start may be a closed app");
-    }
-
-    #[test]
-    fn ours_when_the_system_has_none_or_failed() {
-        assert_eq!(start(false, 0, true, None), Start::Own);
-        assert_eq!(start(true, 1, true, None), Start::Own);
-        assert_eq!(start(false, 0, false, None), Start::Offer);
-        assert_eq!(start(true, 2, false, None), Start::Offer);
-    }
-
-    #[test]
-    fn the_switch_wins() {
-        assert_eq!(start(true, 0, true, Some(true)), Start::Own);
-        assert_eq!(start(true, 0, false, Some(true)), Start::Offer);
-        assert_eq!(start(false, 5, true, Some(false)), Start::System);
-    }
-
-    fn asset(name: &str, digest: Option<&str>) -> Asset {
-        Asset {
-            name: name.into(),
-            size: 1,
-            digest: digest.map(String::from),
-            browser_download_url: format!("https://x/{name}"),
-        }
-    }
-
-    #[test]
-    fn the_newest_release_gives_this_systems_file_with_its_hash() {
-        let release = || Release {
-            tag_name: "v9.9.9".into(),
-            assets: vec![
-                asset("webview2-setup.exe", Some("sha256:aa")),
-                asset("runtime.json", Some("sha256:bb")),
-                asset("webview-runtime-linux-x64", Some("sha256:cc")),
-            ],
-        };
-        match asset_name() {
-            Some(name) => {
-                let (tag, a) = pick(release()).unwrap();
-                assert_eq!((tag.as_str(), a.name.as_str()), ("v9.9.9", name));
-                assert!(a.sha256().is_some());
-            }
-            None => assert!(pick(release()).is_err()),
-        }
-        let unhashed = Release {
-            tag_name: "v1".into(),
-            assets: vec![asset("webview2-setup.exe", None), asset("runtime.json", None)],
-        };
-        assert!(pick(unhashed).is_err(), "a file without a hash is not run");
-        assert!(pick(Release { tag_name: "v1".into(), assets: vec![] }).is_err());
-    }
-}
+#[path = "own_webview_tests.rs"]
+mod tests;
 
 /// The newest release over the network, and its file for this system checked by its hash:
 /// `cargo test -p dota2-mod-manager --bin dota2-mod-manager -- --ignored newest_release`.

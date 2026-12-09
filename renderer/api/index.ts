@@ -6,7 +6,7 @@
  * crates/mm-core/src/owner/owner_*.rs; a change to what a handler answers changes the type beside
  * the others of its group here. */
 import type { AppApi } from './app.ts';
-import type { ArcanaApi, BackgroundApi, CatalogApi, HudApi, RankApi, DecorApi, PaintApi, MapLooksApi, SoundsApi, CompilerApi, ConfigApi, CosmeticsApi, PatchApi, PresetsApi, CommunityApi, PreviewApi, ToolsApi } from './content.ts';
+import type { ArcanaApi, BackgroundApi, MenuPanelsApi, CatalogApi, HudApi, RankApi, DecorApi, PaintApi, MapLooksApi, SoundsApi, CompilerApi, ConfigApi, CosmeticsApi, PatchApi, PresetsApi, CommunityApi, PreviewApi, ToolsApi } from './content.ts';
 import type { FxApi } from './fx.ts';
 import type { IconsApi } from './icons.ts';
 import type { PortraitsApi } from './portraits.ts';
@@ -38,6 +38,8 @@ export interface Api extends AppApi {
   decor: DecorApi;
   /** a movie of the user's own behind the main menu */
   background: BackgroundApi;
+  /** the main menu's event panels, each shown or hidden over any background */
+  menuPanels: MenuPanelsApi;
   portraits: PortraitsApi;
   music: MusicApi;
   paint: PaintApi;

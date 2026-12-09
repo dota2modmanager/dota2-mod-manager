@@ -162,7 +162,7 @@ jobs:
           # and a start that finds the name taken hands its arguments over and exits quietly
           ( dbus-run-session -- xvfb-run -a "$exe"; echo "exited with $?" ) > deb-start.log 2>&1 &
           pid=$!
-          log="$HOME/.local/share/com.dota2modmanager.app/logs/app.log"
+          log="$HOME/.local/share/com.dota2modmanager.app/logs/tauri.log"
           for _ in $(seq 1 60); do
             grep -q 'installed from a system package' "$log" 2>/dev/null && break
             sleep 1

@@ -181,7 +181,9 @@ pub fn start_owner(app: &AppHandle, s: Start) -> Arc<Owned> {
     let owned = Arc::new(Owned::default());
     *owned.1.lock().unwrap_or_else(|e| e.into_inner()) = mm_core::owner_links::first(&s.argv);
     let (cell, app, app_for_updates) = (owned.clone(), app.clone(), app.clone());
-    std::thread::spawn(move || {
+    // named as every thread that takes the core is (mm-core owner/core_watch.rs); without it the
+    // window has no owner at all, so a refused thread is a failure the start hears of, not a skip
+    mm_core::owner::core_watch::spawn_named("owner-start", move || {
         let opts = mm_core::owner::Options {
             user_data: s.user_data,
             app_version: s.app_version,
@@ -217,7 +219,8 @@ pub fn start_owner(app: &AppHandle, s: Start) -> Arc<Owned> {
             }
         }
         let _ = cell.0.set(owner);
-    });
+    })
+    .expect("no thread for the owner's start");
     owned
 }
 

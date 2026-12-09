@@ -68,6 +68,45 @@ pub fn catalog_kept(user_data: &Path, file: &str) -> bool {
     catalog_map(user_data, file).is_file() || catalog_pak(user_data, file).is_file()
 }
 
+/* The note beside a kept copy: which upload it was taken from and when that upload's map was
+ * built. A kept copy was never looked at again, so an author's re-upload (the terrains rebuilt
+ * for a new map) passed it by: the build kept the old geometry while the record claimed the new
+ * upload's date (terrain_age.rs dates "Своя карта" by the catalog's answer). */
+fn base_note(user_data: &Path, file: &str) -> PathBuf {
+    catalog_map(user_data, file).with_file_name("base.json")
+}
+
+/// Remember what the kept copy was taken from. Both parts are optional; with neither there is
+/// nothing to remember and no note is written.
+pub fn note_kept(user_data: &Path, file: &str, sha: Option<&str>, built_at: Option<f64>) {
+    if sha.is_none() && built_at.is_none() {
+        return;
+    }
+    let note = base_note(user_data, file);
+    if let Some(d) = note.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    let v = serde_json::json!({ "sha256": sha, "builtAt": built_at });
+    let _ = std::fs::write(note, crate::js::stringify(&v, ""));
+}
+
+fn read_note(user_data: &Path, file: &str) -> Option<serde_json::Value> {
+    let s = std::fs::read_to_string(base_note(user_data, file)).ok()?;
+    serde_json::from_str(&s).ok()
+}
+
+/// The published hash the kept copy was taken from; None with no note (a copy kept before notes
+/// existed, or a download the catalog gave no hash for).
+pub fn kept_sha(user_data: &Path, file: &str) -> Option<String> {
+    read_note(user_data, file)?.get("sha256")?.as_str().map(str::to_string)
+}
+
+/// When the kept copy's map was built, as noted at its download: the date of the geometry the
+/// build actually uses, which the catalog's current answer is not once the author re-uploads.
+pub fn kept_built_at(user_data: &Path, file: &str) -> Option<f64> {
+    read_note(user_data, file)?.get("builtAt")?.as_f64().filter(|n| n.is_finite())
+}
+
 /// The archive a base's map is read from: None when it is not there (a catalog terrain not yet
 /// downloaded, a terrain this game has not got).
 pub fn base_file(game: &Path, user_data: &Path, base: Option<&Base>) -> Option<PathBuf> {
@@ -161,5 +200,27 @@ mod tests {
         assert_eq!(Base::parse("catalog:../x.zip"), None);
         assert_eq!(Base::parse("winter"), None);
         assert_eq!(Base::parse("catalog:LowPoly.zip").unwrap().name(), "catalog:LowPoly.zip");
+    }
+
+    /// The note beside a kept copy says which upload it is and when that upload's map was built;
+    /// without it a re-upload passes the copy by and the build dates itself by the wrong upload.
+    #[test]
+    fn the_note_beside_a_kept_copy_says_what_it_was_taken_from() {
+        let ud = std::env::temp_dir().join(format!("mm-base-note-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&ud).unwrap();
+        assert_eq!(kept_sha(&ud, "T.zip"), None);
+        assert_eq!(kept_built_at(&ud, "T.zip"), None);
+        note_kept(&ud, "T.zip", Some("ab12"), Some(1000.0));
+        assert_eq!(kept_sha(&ud, "T.zip").as_deref(), Some("ab12"));
+        assert_eq!(kept_built_at(&ud, "T.zip"), Some(1000.0));
+        // a re-upload noted over it: the copy is now that upload's
+        note_kept(&ud, "T.zip", Some("cd34"), Some(2000.0));
+        assert_eq!(kept_sha(&ud, "T.zip").as_deref(), Some("cd34"));
+        assert_eq!(kept_built_at(&ud, "T.zip"), Some(2000.0));
+        // a download the catalog gave no hash for still carries the date
+        note_kept(&ud, "T.zip", None, Some(3000.0));
+        assert_eq!(kept_sha(&ud, "T.zip"), None);
+        assert_eq!(kept_built_at(&ud, "T.zip"), Some(3000.0));
+        let _ = std::fs::remove_dir_all(&ud);
     }
 }

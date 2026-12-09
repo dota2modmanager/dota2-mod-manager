@@ -38,12 +38,12 @@ pub fn style_tokens(visuals: Option<&[u8]>) -> Result<Vec<Vec<u8>>, KvError> {
     let Some(visuals) = visuals.filter(|v| !v.is_empty()) else { return Ok(vec![]) };
     let Some(block) = styles_block(visuals)? else { return Ok(vec![]) };
     let mut out: Vec<Vec<u8>> = Vec::new();
-    for s in kv::children(visuals, block.body.unwrap())? {
+    for s in kv::children(visuals, block.block_body()?)? {
         if !s.is_block() || s.key.is_empty() || !s.key.iter().all(u8::is_ascii_digit) {
             continue;
         }
         let mut name: &[u8] = b"";
-        kv::each_child(visuals, s.body.unwrap(), |f| {
+        kv::each_child(visuals, s.block_body()?, |f| {
             if !f.is_block() && f.key.eq_ignore_ascii_case(b"name") {
                 name = f.value.unwrap_or(b"");
             }
@@ -114,7 +114,7 @@ pub fn block_in_every_style(block: &[u8], worn: &[u8]) -> Result<Vec<u8>, KvErro
 fn style_child<'a>(visuals: &'a [u8], block: &Child, style: u64) -> Result<Option<Child<'a>>, KvError> {
     let want = style.to_string();
     let mut own = None;
-    kv::each_child(visuals, block.body.unwrap(), |s| {
+    kv::each_child(visuals, block.block_body()?, |s| {
         if s.is_block() && s.key == want.as_bytes() {
             own = Some(s);
             return false;
@@ -162,7 +162,7 @@ fn only_style(
     let mut fields: Vec<&[u8]> = Vec::new();
     let mut model = None;
     if let Some(ch) = chosen {
-        for f in kv::children(visuals, ch.body.unwrap())? {
+        for f in kv::children(visuals, ch.block_body()?)? {
             if OWNER_ONLY.iter().any(|o| f.key.eq_ignore_ascii_case(o.as_bytes())) {
                 continue;
             }
@@ -185,7 +185,7 @@ fn only_style(
             continue;
         }
         let mut at = None;
-        kv::each_child(visuals, c.body.unwrap(), |f| {
+        kv::each_child(visuals, c.block_body()?, |f| {
             if !f.is_block() && f.key.eq_ignore_ascii_case(b"style") {
                 at = Some(f);
             }

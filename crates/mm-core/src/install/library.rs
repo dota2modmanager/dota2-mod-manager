@@ -63,6 +63,7 @@ pub struct Member {
 }
 
 /// The library.
+#[derive(Clone)]
 pub struct Library {
     pub file: PathBuf,
     pub data: Map<String, Value>,
@@ -214,7 +215,13 @@ impl Library {
     pub fn update(&mut self, id: &Value, fields: &Value, tx: Option<&mut FileTx>) -> std::io::Result<Option<Value>> {
         let Some(i) = self.index_of(id) else { return Ok(None) };
         if let (Some(rec), Some(f)) = (self.installed_mut()[i].as_object_mut(), fields.as_object()) {
-            rec.extend(f.clone());
+            let mut f = f.clone();
+            // a pak the app generated carries its generators' version, so one an older app built
+            // is found and built again (generated_pak.rs); stamped here, where every write goes
+            if f.get("generated").is_some_and(Value::is_object) {
+                f["generated"]["v"] = json!(crate::generated_pak::GENERATOR_VERSION);
+            }
+            rec.extend(f);
         }
         self.save(tx)?;
         Ok(Some(self.installed()[i].clone()))

@@ -8,22 +8,24 @@
 use std::sync::Arc;
 
 use crate::net_fetch::FetchOptions;
+use crate::owner::core_watch::spawn_named;
 use crate::owner::Owner;
 
 /// The fetches, one after another on a thread of their own, and the tools' catch-up after them.
+/// A thread the OS refuses leaves its warm-up undone, not a panic: the window answers either way.
 pub fn refresh(o: &Arc<Owner>) {
     let me = o.clone();
-    std::thread::spawn(move || refresh_now(&me));
+    let _ = spawn_named("start-refresh", move || refresh_now(&me));
     // what the window's first screens ask for, read while the window is still coming up
     let me = o.clone();
-    std::thread::spawn(move || warm(&me));
+    let _ = spawn_named("start-warm", move || warm(&me));
     let me = o.clone();
-    std::thread::spawn(move || {
+    let _ = spawn_named("start-slots", move || {
         let _ = crate::owner_game::slots(&me);
     });
     // after the table, not on top of it: both are long writes to the game's language folder
     let me = o.clone();
-    std::thread::spawn(move || {
+    let _ = spawn_named("start-settled", move || {
         me.settled();
         rank_script(&me);
         // the map windows' reading of the map and their 3D view, so their first opening is not a wait
@@ -31,7 +33,7 @@ pub fn refresh(o: &Arc<Owner>) {
     });
     // the tools wait until the start's own downloads are done
     let me = Arc::downgrade(o);
-    std::thread::spawn(move || {
+    let _ = spawn_named("start-tools", move || {
         std::thread::sleep(TOOLS_AFTER);
         if let Some(o) = me.upgrade() {
             crate::owner_game::catch_up_tools(&o);

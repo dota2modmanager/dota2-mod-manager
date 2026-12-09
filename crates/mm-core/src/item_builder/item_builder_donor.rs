@@ -50,7 +50,7 @@ fn effect_modifiers(visuals: &[u8]) -> Result<Vec<Modifier>, kv::KvError> {
             continue;
         }
         let mut f: HashMap<Vec<u8>, &[u8]> = HashMap::new();
-        kv::each_child(visuals, c.body.unwrap(), |x| {
+        kv::each_child(visuals, c.block_body()?, |x| {
             if !x.is_block() {
                 f.insert(lower(x.key), x.value.unwrap_or(b""));
             }

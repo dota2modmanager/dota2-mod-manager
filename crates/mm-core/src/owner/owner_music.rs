@@ -32,35 +32,60 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             }
         }
         "music:install" => {
-            if let Some(stop) = o.blocked("install") {
-                return stop;
-            }
             let songs = arg(args, 0).as_array().cloned().unwrap_or_default();
             let on = |i: usize| arg(args, i) == Value::Bool(true);
             let places = crate::own_music_service::Places { menu: on(1), game: on(2) };
-            let mut lines = Vec::new();
-            let r = {
-                let mut c = o.core();
-                let svc = OwnMusic::new(&c.user_data, c.game());
-                let (rc, k) = (crate::owner_compiler::compiler(&c), crate::owner_compiler::keeper(&c));
-                let mut compile = |job: &crate::resource_compiler::CompileJob| {
-                    rc.compile_together(job, k.as_ref(), &mut crate::run_process::run_low, &mut |_| {})
-                };
-                let Core { installer, library, .. } = &mut *c;
-                let r = svc.install(installer, library, &songs, places, &mut compile, &mut |m| lines.push(m));
-                if r.is_ok() {
-                    crate::owner_packs::after_deploy_master(&c);
-                }
-                r
-            };
-            for l in lines {
-                o.diag(&l);
-            }
-            match r {
-                Ok(record) => json!({ "ok": true, "record": record }),
-                Err(e) => json!({ "error": e }),
-            }
+            install(o, &songs, places, &mut crate::run_process::run_low)
         }
         _ => json!({ "error": "unknown channel" }),
     }
 }
+
+/// music:install, split so the compile runs with the core's lock let go: a build can take an hour,
+/// and holding the lock across it froze every other channel (the window hung). The service, the
+/// compiler and the keeper are taken under the lock, the songs compiled with nothing held, and the
+/// result installed under the lock again over the record as it is then. `run_low` is the compile's
+/// process runner; a test passes a blocking one.
+pub fn install(
+    o: &Owner,
+    songs: &[Value],
+    places: crate::own_music_service::Places,
+    run_low: crate::wine::RunProcess,
+) -> Value {
+    if let Some(stop) = o.blocked("install") {
+        return stop;
+    }
+    let mut lines = Vec::new();
+    // prepare under the lock: owned values the compile needs, then the guard is let go
+    let (svc, rc, k) = {
+        let c = o.core();
+        (OwnMusic::new(&c.user_data, c.game()), crate::owner_compiler::compiler(&c), crate::owner_compiler::keeper(&c))
+    };
+    // the compile, with nothing held: the compiler writes its own scratch addon, never the library
+    let mut compile =
+        |job: &crate::resource_compiler::CompileJob| rc.compile_together(job, k.as_ref(), &mut *run_low, &mut |_| {});
+    let built = svc.compile_songs(songs, places, &mut compile, &mut |m| lines.push(m));
+    // install under the lock again: the record re-read as it is now
+    let r = {
+        let mut c = o.core();
+        let r = built.and_then(|b| {
+            let Core { installer, library, .. } = &mut *c;
+            svc.install_built(installer, library, b, false, &mut |m| lines.push(m))
+        });
+        if r.is_ok() {
+            crate::owner_packs::after_deploy_master(&c);
+        }
+        r
+    };
+    for l in lines {
+        o.diag(&l);
+    }
+    match r {
+        Ok(record) => json!({ "ok": true, "record": record }),
+        Err(e) => json!({ "error": e }),
+    }
+}
+
+#[cfg(test)]
+#[path = "owner_music_tests.rs"]
+mod tests;

@@ -70,6 +70,9 @@ const FIXTURES = path.join(root, 'test', 'fixtures', 'e2e');
 const OUT = path.join(root, 'e2e-output');
 // the app's note of which files in the language folder are its own, rewritten on every change
 const OWNERSHIP = 'dota2modmanager.json';
+// the plain-text note the app keeps beside its paks once it has any (installer_folder.rs, README_FILE);
+// like the ownership note it is bookkeeping, not a mod, and it stays after the last mod goes
+const README = 'dota2modmanager-readme.txt';
 // --app <path>: a packaged build instead of this source tree's debug build (cargo build -p
 // dota2-mod-manager). release.yml passes the installed exe and the unpacked AppImage from the
 // draft release, so what gets clicked is what goes out.
@@ -146,7 +149,7 @@ export function snapshot(dir) {
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return {}; }
   const out = {};
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (entry.name === OWNERSHIP || !entry.isFile()) continue;
+    if (entry.name === OWNERSHIP || entry.name === README || !entry.isFile()) continue;
     // read once, no stat before it: a check and then a read is two looks at a file that can change between them
     const data = readIfThere(path.join(dir, entry.name), null);
     if (data) out[entry.name] = crypto.createHash('sha256').update(data).digest('hex');
@@ -638,7 +641,7 @@ if (invokedDirectly) {
     }) && passed;
   }
 
-  const appLog = path.join(USERDATA, 'logs', 'app.log');
+  const appLog = path.join(USERDATA, 'logs', 'tauri.log');
   const logText = readIfThere(appLog);
   const { unresolved, refused, escaped, jailed } = logProblems(logText);
   passed = check('every launch was held to the sandbox', jailed, 'the app log never said "write jail: writes held to"') && passed;

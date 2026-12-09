@@ -12,6 +12,71 @@ let asked = false;
 
 const why = () => L`Ландшафт собран под карту старше той, что сейчас в игре. С ним могут пропасть деревья, упасть FPS и заблокироваться поиск матча, пока автор его не обновит.`;
 
+/** The catalog's answer, as owner_mods.rs catalog:terrainAges sends it: per archive name, the
+ * build date of the catalog's current upload and whether that upload is itself old. */
+export interface Ages {
+  mapAt?: number | null;
+  ages?: Record<string, number | null>;
+  stale?: Record<string, boolean>;
+}
+
+/** What the fix for a stale row is decided from: a slice of LibRecord, so the rule is testable. */
+export interface StaleRec {
+  staleMap?: boolean;
+  categoryId?: string;
+  fileRef?: string | null;
+  generated?: { map?: unknown } | null;
+}
+
+export type StaleFix = 'update' | 'rebuild' | 'none' | 'awaiting' | null;
+
+const CATALOG_BASE = 'base:catalog:';
+
+/**
+ * What can be done about a record the game's new map left behind:
+ * 'update' — the author published a build for the new map, and the ordinary update brings it;
+ * 'rebuild' — "Своя карта" can be built again on its saved settings (its catalog base, if any,
+ * is refreshed by the build); 'none' — the catalog's current upload is still built for the old
+ * map, or nothing is known of a newer one: the author has not updated yet; 'awaiting' — the
+ * catalog's answer has not arrived; null — not a stale whole-map record.
+ */
+export function staleFixOf(rec: StaleRec, ages: Ages | null): StaleFix {
+  if (!rec.staleMap) return null;
+  const names = rec.generated?.map;
+  // "Своя карта" keeps its settings as a list of names; a MapLooks record's `map` is a word
+  const own = Array.isArray(names);
+  if (!own && (rec.categoryId !== 'terrains' || !/\.zip$/i.test(rec.fileRef || ''))) return null;
+  const file = own
+    ? (names as unknown[]).find((n): n is string => typeof n === 'string' && n.startsWith(CATALOG_BASE))?.slice(CATALOG_BASE.length) ?? null
+    : rec.fileRef || null;
+  // one's own map on the game's map needs no news from the catalog: a rebuild fixes it
+  if (own && !file) return 'rebuild';
+  if (!ages) return 'awaiting';
+  if (ages.stale?.[file!]) return 'none';
+  // a current, not-old build of the archive: the fix brings it in
+  if (typeof ages.ages?.[file!] === 'number') return own ? 'rebuild' : 'update';
+  // nothing known of this archive (a materials pak has no map to date, a fetch may have failed):
+  // one's own map can still be rebuilt, a catalog terrain has no newer build on offer
+  return own ? 'rebuild' : 'none';
+}
+
+/** The same, against the store's answer; asks the catalog while a stale row waits on it. */
+export function staleFix(rec: StaleRec): StaleFix {
+  const fix = staleFixOf(rec, state.terrainAges);
+  if (fix === 'awaiting') askCatalog();
+  return fix;
+}
+
+/** What the stale pill on a My mods row says, per the fix on offer (views/library/rows.ts). */
+export function staleTerrainText(rec: StaleRec): string {
+  switch (staleFix(rec)) {
+    case 'update': return L`Автор выложил сборку для новой карты. Открой метку, чтобы обновить ландшафт.`;
+    case 'rebuild': return L`Карту можно пересобрать под новую. Открой метку, чтобы пересобрать с теми же настройками.`;
+    case 'none': return L`Новой сборки пока нет: автор не обновил ландшафт под новую карту. Он остаётся выключенным.`;
+    default: return why();
+  }
+}
+
 /* Asked once, a few kilobytes per terrain archive. Until the answer comes, each whole-map card
  * holds its mark hidden, marked data-awaiting, and the answer shows or drops it in place: the
  * cards follow it through onTerrainAges (catalog/card/hooks.ts). Redrawing the grid instead would
@@ -29,7 +94,7 @@ export function onTerrainAges(fn: () => void): () => void {
 function askCatalog(): void {
   if (asked) return;
   asked = true;
-  const answer = (r: { stale?: Record<string, boolean> } | null) => {
+  const answer = (r: Ages | null) => {
     state.terrainAges = r || { stale: {} };
     for (const fn of listeners) fn();
   };

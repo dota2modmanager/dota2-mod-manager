@@ -76,6 +76,11 @@ pub fn list_mods(inst: &Installer, lib: &mut Library, deps: ListingDeps) -> (Val
                     lib.remove_record(&rec["id"], None).map_err(err_text)?;
                 }
             } else if !inst.lang_primary_present(&rec) {
+                // the app's own pak is built again from its record at the next start or repair
+                // (game_repair.rs touched); only what no generator can build again drops out there
+                if rec.get("generated").is_some_and(Value::is_object) {
+                    continue;
+                }
                 lib.remove_record(&rec["id"], None).map_err(err_text)?;
             }
         }

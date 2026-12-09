@@ -52,6 +52,7 @@
       // a sound mod heard before it goes in (crates/mm-core/src/owner/owner_mod_sounds.rs)
       modSounds: (category, file) => mm.invoke('catalog:modSounds', category, file),
       modSound: (category, file, path) => mm.invoke('catalog:modSound', category, file, path).then(wholeAnswer),
+      modMovie: (file) => mm.invoke('catalog:modMovie', file).then(wholeAnswer),
       // a d2mm://mod/ link clicked outside the app (crates/mm-core/src/catalog/deep_links.rs)
       onModLink: (cb) => mm.on('mod-link', cb),
     },
@@ -204,6 +205,8 @@
       modModel: (file, model) => mm.invoke('decor:modModel', file, model).then(wholeAnswer),
     },
     background: { state: () => mm.invoke('background:state'), install: (webm, source, dim, blur) => mm.invoke('background:install', webm, source, dim, blur) },
+    // the main menu's event panels, each shown or hidden (looks/menu_panels.rs)
+    menuPanels: { state: () => mm.invoke('menupanels:state'), apply: (hidden) => mm.invoke('menupanels:apply', hidden) },
     // a hero's portrait and movie in the hero picker of the user's own
     portraits: { state: () => mm.invoke('portraits:state'), hero: (h) => mm.invoke('portraits:hero', h), set: (h, stills, movie, drop, source) => mm.invoke('portraits:set', h, stills, movie, drop, source) },
     // a cursor set of the user's own, every cursor drawn by the window
@@ -239,10 +242,17 @@
       launch: () => mm.invoke('game:launch'),
       steamDownloads: () => mm.invoke('game:steamDownloads'),
       steamProperties: () => mm.invoke('game:steamProperties'),
+      // the hunt for the mod that closes Dota: half the mods go off, every run narrows the pool
+      // (crates/mm-core/src/owner/owner_bisect.rs)
+      bisectStart: () => mm.invoke('game:bisectStart'),
+      bisectRestore: () => mm.invoke('game:bisectRestore'),
+      bisectState: () => mm.invoke('game:bisectState'),
       // Dota opened or closed: while it is open nothing is written to the game (crates/mm-core/src/game/game_watch.rs)
       onRunning: (cb) => mm.on('game:running', (running) => cb(!!running)),
       // Dota closed seconds after Play (crates/mm-core/src/game/game_watch.rs)
       onQuickExit: (cb) => mm.on('game:quickExit', cb),
+      // the hunt's step now, null once it is over (owner_bisect.rs)
+      onBisect: (cb) => mm.on('game:bisect', (st) => cb(st ?? null)),
     },
     // match mode: the item builder's looks left out of the game, and what Dota reports of the player's
     // own match (crates/mm-core/src/owner/owner_match.rs)

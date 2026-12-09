@@ -59,20 +59,36 @@ pub fn is_own_page(url: &tauri::Url) -> bool {
     url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost")
 }
 
+/// Window work asked for inside a callback of the event loop itself: the tray's menu and clicks,
+/// the single-instance plugin, macOS's reopen. Those callbacks run while tao has its event handler
+/// taken out of the runner, and the Win32 calls behind unminimize/show/set_focus send messages
+/// that pump the loop again — the nested dispatch finds the handler gone and panics ("event
+/// handler is re-entrant", report 4AAZQH). Posting the work runs it on the next turn of the loop,
+/// with the handler back in place, so nothing a callback starts may touch the window directly.
+pub fn defer_window_work(app: &AppHandle, work: impl FnOnce(&AppHandle) + Send + 'static) {
+    let posted = app.clone();
+    if let Err(e) = app.run_on_main_thread(move || work(&posted)) {
+        mm_core::say!("[mm-shell] window work not posted: {e}");
+    }
+}
+
 impl Shell {
     /// Ask the owner something and forget the answer, off the calling thread.
     fn tell_owner(&self, channel: &'static str, args: Value) {
         let owner = self.owner.clone();
-        std::thread::spawn(move || {
+        // named as every thread that takes the core is (mm-core owner/core_watch.rs)
+        if let Err(e) = mm_core::owner::core_watch::spawn_named("shell-tell", move || {
             let list = match args {
                 Value::Array(a) => a,
                 other => vec![other],
             };
             let _ = owner.invoke(channel, list);
-        });
+        }) {
+            mm_core::say!("[mm-shell] no thread for {channel}: {e}");
+        }
     }
 
-    pub fn show(app: &AppHandle) {
+    pub(crate) fn show(app: &AppHandle) {
         if let Some(w) = app.get_webview_window("main") {
             let _ = w.unminimize();
             let _ = w.show();
@@ -180,19 +196,19 @@ fn make_icon(app: &AppHandle) -> tauri::Result<TrayIcon> {
         .menu(&build_menu(app)?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, e| match e.id().as_ref() {
-            "open" => Shell::show(app),
+            "open" => defer_window_work(app, Shell::show),
             "play" => app.state::<Arc<Shell>>().tell_owner("game:launch", json!([])),
-            "quit" => {
+            "quit" => defer_window_work(app, |app| {
                 app.state::<Arc<Shell>>().quitting();
                 app.exit(0);
-            }
+            }),
             _ => {}
         })
         .on_tray_icon_event(|icon, e| {
             let left_up =
                 matches!(e, TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. });
             if left_up || matches!(e, TrayIconEvent::DoubleClick { .. }) {
-                Shell::show(icon.app_handle());
+                defer_window_work(icon.app_handle(), Shell::show);
             }
         });
     if let Some(i) = app.default_window_icon() {
