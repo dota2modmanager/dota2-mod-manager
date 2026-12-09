@@ -645,6 +645,67 @@ pub fn one_size_trees(file: &[u8]) -> Result<(Vec<u8>, usize), String> {
     Ok((crate::resource::replace(file, "DATA", 0, &data).map_err(|e| e.to_string())?, n))
 }
 
+/// Whether a tree model path is a Dire tree (`Some(true)`), a Radiant tree (`Some(false)`), or not
+/// a `models/props_tree/` model (`None`).
+fn tree_model_is_dire(model: &str) -> Option<bool> {
+    let low = model.replace('\\', "/").to_ascii_lowercase();
+    let rest = low.strip_prefix("models/props_tree/")?;
+    Some(rest.contains("dire_"))
+}
+
+/// Deterministic pick from `set` by FNV-1a over quantized origin: same map, same result every build.
+fn pick_tree_for_origin(set: &[&'static str], origin: &[f64]) -> &'static str {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &c in origin.iter().take(3) {
+        for b in (c.round() as i64).to_le_bytes() {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x100000001b3);
+        }
+    }
+    set[(h as usize) % set.len()]
+}
+
+/// An entity lump with every tree on its side's model: Dire half (`origin.x + origin.y > 0`) uses
+/// `DEFAULT_DIRE`, Radiant half `DEFAULT_RADIANT`. The default map mixes them, so a tree mod with
+/// a look per side shows the wrong side's look on those trees. The lump, and how many trees changed.
+pub fn side_trees(file: &[u8]) -> Result<(Vec<u8>, usize), String> {
+    let mut kv =
+        kv3::read(crate::resource::data(file, "DATA", 0).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let mut root = std::mem::replace(&mut kv.root, kv3::Node::new(kv3::Value::Other { ty: 1, value: None }));
+    let mut n = 0;
+    if let Some(kv3::Value::Array { items, .. }) = root.get_mut("m_entityKeyValues").map(|n| &mut n.value) {
+        for e in items.iter_mut() {
+            let Some(values) = e.get_mut("keyValues3Data").and_then(|d| d.get_mut("values")) else { continue };
+            if values.get("classname").and_then(kv3::Node::as_str) != Some("ent_dota_tree") {
+                continue;
+            }
+            let at: Vec<f64> = match values.get("origin").map(|n| &n.value) {
+                Some(kv3::Value::Array { items, .. }) => items.iter().filter_map(|i| kv.number_of(i)).collect(),
+                Some(kv3::Value::Str(t)) => t.split_whitespace().filter_map(|x| x.parse().ok()).collect(),
+                _ => Vec::new(),
+            };
+            if at.len() < 2 {
+                continue;
+            }
+            let dire = at[0] + at[1] > 0.0;
+            let Some(kv3::Value::Str(model)) = values.get_mut("model").map(|n| &mut n.value) else { continue };
+            let Some(model_is_dire) = tree_model_is_dire(model) else { continue };
+            if model_is_dire == dire {
+                continue;
+            }
+            let set: &[&str] = if dire { &crate::tree_sets::DEFAULT_DIRE } else { &crate::tree_sets::DEFAULT_RADIANT };
+            *model = pick_tree_for_origin(set, &at).to_string();
+            n += 1;
+        }
+    }
+    kv.root = root;
+    if n == 0 {
+        return Ok((file.to_vec(), 0));
+    }
+    let data = kv3::write(&kv).map_err(|e| e.to_string())?;
+    Ok((crate::resource::replace(file, "DATA", 0, &data).map_err(|e| e.to_string())?, n))
+}
+
 /// What a map is built with.
 #[derive(Debug, Clone, Default)]
 pub struct MapLook {
@@ -656,6 +717,8 @@ pub struct MapLook {
     pub light: Option<f64>,
     /// every tree at its model's own size: the map scales some of them down (one_size_trees)
     pub one_size: bool,
+    /// every tree on its side's model: Dire trees on Dire, Radiant trees on Radiant (side_trees)
+    pub trees_by_side: bool,
 }
 
 impl MapLook {
@@ -664,6 +727,7 @@ impl MapLook {
             && self.weather.is_none()
             && self.light.is_none_or(|k| (k - 1.0).abs() < 1e-9)
             && !self.one_size
+            && !self.trees_by_side
     }
 }
 
@@ -683,7 +747,7 @@ pub fn build_map(base: &Index, default_map: &Index, look: &MapLook) -> Result<(V
         None => IndexMap::new(),
     };
     let mut entries: Vec<Entry> = Vec::new();
-    let (mut zones, mut lit, mut sized) = (0, 0, 0);
+    let (mut zones, mut lit, mut sized, mut sided) = (0, 0, 0, 0);
     let paths: Vec<String> = base.paths().map(str::to_string).collect();
     // a map with no everyday zone anywhere takes the weather in copies of its own first weather's
     let fallback = if look.weather.is_some() {
@@ -730,6 +794,11 @@ pub fn build_map(base: &Index, default_map: &Index, look: &MapLook) -> Result<(V
                 data = d;
                 sized += n;
             }
+            if look.trees_by_side {
+                let (d, n) = side_trees(&data)?;
+                data = d;
+                sided += n;
+            }
         }
         entries.push(crate::vpk::entry_at(&name, data.into()));
     }
@@ -737,7 +806,7 @@ pub fn build_map(base: &Index, default_map: &Index, look: &MapLook) -> Result<(V
         return Err("no lighting zone of this map takes a weather".into());
     }
     let said = format!(
-        "map: terrain {}, weather in {zones} zones, light in {lit} zones, {sized} trees to their own size",
+        "map: terrain {}, weather in {zones} zones, light in {lit} zones, {sized} trees to their own size, {sided} trees to their side",
         word.unwrap_or("default")
     );
     Ok((crate::vpk::build(&entries), said))
@@ -828,6 +897,52 @@ mod tests {
         assert_eq!(one_size_trees(&out).unwrap().1, 0);
     }
 
+    /// The real map's trees sorted by side (MM_TEST_MAP is maps/dota.vpk): after `side_trees`
+    /// every tree wears a model of its half, a second pass changes 0, and >300 trees moved.
+    #[test]
+    fn the_maps_trees_go_by_side() {
+        let Ok(map) = std::env::var("MM_TEST_MAP") else { return };
+        let ix = Index::open(std::path::Path::new(&map)).unwrap();
+        let lump = ix.read("maps/dota/entities/default_ents.vents_c").unwrap().unwrap();
+        let (out, n) = side_trees(&lump).unwrap();
+        assert!(n > 300, "{n}");
+        assert_eq!(side_trees(&out).unwrap().1, 0);
+        // deterministic: a second run on the original lump produces identical bytes
+        let (out2, n2) = side_trees(&lump).unwrap();
+        assert_eq!(n, n2);
+        assert_eq!(out, out2);
+        // verify every ent_dota_tree in the output is on its side's model
+        let kv = kv3::read(crate::resource::data(&out, "DATA", 0).unwrap()).unwrap();
+        if let Some(kv3::Value::Array { items, .. }) = kv.root.get("m_entityKeyValues").map(|n| &n.value) {
+            for e in items {
+                let Some(values) = e.get("keyValues3Data").and_then(|d| d.get("values")) else { continue };
+                if values.get("classname").and_then(kv3::Node::as_str) != Some("ent_dota_tree") {
+                    continue;
+                }
+                let at: Vec<f64> = match values.get("origin").map(|n| &n.value) {
+                    Some(kv3::Value::Array { items, .. }) => items.iter().filter_map(|i| kv.number_of(i)).collect(),
+                    Some(kv3::Value::Str(t)) => t.split_whitespace().filter_map(|x| x.parse().ok()).collect(),
+                    _ => Vec::new(),
+                };
+                if at.len() < 2 {
+                    continue;
+                }
+                let dire = at[0] + at[1] > 0.0;
+                let model = values.get("model").and_then(kv3::Node::as_str).unwrap_or("");
+                if let Some(is_dire) = tree_model_is_dire(model) {
+                    assert_eq!(is_dire, dire, "tree at {:?} kept wrong side model {model}", at);
+                }
+            }
+        }
+        // both switches compose in either order
+        let (both_a, _) = side_trees(&one_size_trees(&lump).unwrap().0).unwrap();
+        let (both_b, _) = one_size_trees(&out).unwrap();
+        assert_eq!(one_size_trees(&both_a).unwrap().1, 0);
+        assert_eq!(side_trees(&both_a).unwrap().1, 0);
+        assert_eq!(one_size_trees(&both_b).unwrap().1, 0);
+        assert_eq!(side_trees(&both_b).unwrap().1, 0);
+    }
+
     /// The winter map built on the real game (MM_TEST_MAP is maps/dota.vpk): every file at the
     /// default map's name, no path of the winter map left in the world, snow in its zones.
     #[test]
@@ -841,6 +956,7 @@ mod tests {
             weather: Some(WEATHERS[0].into()),
             light: Some(0.5),
             one_size: false,
+            trees_by_side: false,
         };
         let (bytes, said) = build_map(&winter, &default_map, &look).unwrap();
         eprintln!("{said}");

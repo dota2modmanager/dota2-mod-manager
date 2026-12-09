@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { propTintMaskOf, treeModelOf } from '../renderer/catalog/decor/map-trees.ts';
+import { propTintMaskOf, treeModelForSide, treeModelOf } from '../renderer/catalog/decor/map-trees.ts';
 
 test('a tree node names its model, with or without the dot three takes out', () => {
   assert.equal(treeModelOf('dire_tree004.dire_tree004_model'), 'dire_tree004');
@@ -39,4 +39,14 @@ test("a set's model finds its tint mask in its own export, so the map's tint sta
   // without the switch the game tints all of it, and a mask the export left out names none
   assert.equal(propTintMaskOf(mat({ IntParams: {}, TextureParams: { g_tTintMask: 'x/tower_dire_rock_golem_tintmask_png_5e6f7a8b.vtex' } }), json), null);
   assert.equal(propTintMaskOf(mat({ IntParams: { F_TINT_MASK: 1 }, TextureParams: { g_tTintMask: 'x/other.vtex' } }), json), null);
+});
+
+test('trees:by-side moves wrong-side trees to their side model and leaves towers untouched', () => {
+  assert.deepEqual(treeModelForSide('tree_pine_01', 'dire', true), { model: 'dire_tree004', shifted: true });
+  assert.deepEqual(treeModelForSide('dire_tree004', 'radiant', true), { model: 'tree_pine_01', shifted: true });
+  assert.deepEqual(treeModelForSide('dire_tree004', 'dire', true), { model: 'dire_tree004', shifted: false });
+  assert.deepEqual(treeModelForSide('tree_pine_01', 'radiant', true), { model: 'tree_pine_01', shifted: false });
+  assert.deepEqual(treeModelForSide('tree_pine_01', 'dire', false), { model: 'tree_pine_01', shifted: false });
+  assert.deepEqual(treeModelForSide('radiant_tower002', 'dire', true), { model: 'radiant_tower002', shifted: false });
+  assert.deepEqual(treeModelForSide(null, 'dire', true), { model: null, shifted: false });
 });

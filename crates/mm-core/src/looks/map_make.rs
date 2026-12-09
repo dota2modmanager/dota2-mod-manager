@@ -7,7 +7,8 @@
 //!
 //! The record keeps what it was made of as names, `generated.map`: "base:game:winter",
 //! "weather:snow", "dusk" or "dark", "facets:small", "tint:rrggbb", "trees:one-size" (every tree
-//! at its model's own size, map_build.rs one_size_trees).
+//! at its model's own size, map_build.rs one_size_trees), "trees:by-side" (every tree on its
+//! side's model, map_build.rs side_trees).
 
 use std::path::{Path, PathBuf};
 
@@ -25,6 +26,22 @@ pub const MAP_REL: &str = "maps/dota.vpk";
 
 /// The name of every tree at one size.
 pub const ONE_SIZE: &str = "trees:one-size";
+
+/// The name of every tree on its side's model.
+pub const BY_SIDE: &str = "trees:by-side";
+
+fn tree_options(names: &[String]) -> (bool, bool) {
+    (names.iter().any(|n| n == ONE_SIZE), names.iter().any(|n| n == BY_SIDE))
+}
+
+fn push_tree_options(kept: &mut Vec<String>, one_size: bool, trees_by_side: bool) {
+    if one_size {
+        kept.push(ONE_SIZE.to_string());
+    }
+    if trees_by_side {
+        kept.push(BY_SIDE.to_string());
+    }
+}
 
 /// The names a map is made of that are not the map's base or weather: the dark look.
 pub const LOOKS: [&str; 2] = ["dusk", "dark"];
@@ -218,8 +235,8 @@ impl MapMake {
         } else {
             None
         };
-        let one_size = names.iter().any(|n| n == ONE_SIZE);
-        if choice.is_plain() && style.is_plain() && light.is_none() && !one_size {
+        let (one_size, trees_by_side) = tree_options(names);
+        if choice.is_plain() && style.is_plain() && light.is_none() && !one_size && !trees_by_side {
             return Err(t("Выбери ландшафт, погоду или вид карты", &[]));
         }
         let old = mine(lib);
@@ -228,6 +245,7 @@ impl MapMake {
             weather: choice.weather.map(|w| crate::map_build::WEATHERS[w].to_string()),
             light,
             one_size,
+            trees_by_side,
         };
         // a catalog terrain that is a pak of materials needs no map of its own: it goes into the pak
         let under = crate::map_base::catalog_entries(&self.user_data, choice.base.as_ref());
@@ -299,9 +317,7 @@ impl MapMake {
         if let Some(w) = choice.weather {
             kept.push(format!("weather:{}", WEATHER_KEYS[w]));
         }
-        if one_size {
-            kept.push(ONE_SIZE.to_string());
-        }
+        push_tree_options(&mut kept, one_size, trees_by_side);
         let g = json!({ "map": kept });
         let name = t("Своя карта", &[]);
         if let Some(old) = old {
@@ -433,11 +449,37 @@ mod tests {
 
     #[test]
     fn the_map_names_are_told_from_the_groups() {
-        for n in ["dusk", "dark", "base:game:winter", "weather:snow", "facets:small", "tint:ff0000", "trees:one-size"] {
+        for n in [
+            "dusk",
+            "dark",
+            "base:game:winter",
+            "weather:snow",
+            "facets:small",
+            "tint:ff0000",
+            "trees:one-size",
+            "trees:by-side",
+        ] {
             assert!(super::is_map_name(n), "{n}");
         }
         for n in ["grass", "rocks", "weather", "mapFx"] {
             assert!(!super::is_map_name(n), "{n}");
+        }
+    }
+
+    #[test]
+    fn tree_option_names_round_trip() {
+        assert_eq!(super::ONE_SIZE, "trees:one-size");
+        assert_eq!(super::BY_SIDE, "trees:by-side");
+        for names in [vec![super::BY_SIDE], vec![super::ONE_SIZE, super::BY_SIDE]] {
+            let owned: Vec<String> = names.iter().map(|s| (*s).to_string()).collect();
+            let (one_size, trees_by_side) = super::tree_options(&owned);
+            let look = crate::map_build::MapLook { one_size, trees_by_side, ..Default::default() };
+            assert!(!look.is_plain());
+            assert!(look.trees_by_side);
+            let mut kept = Vec::new();
+            super::push_tree_options(&mut kept, one_size, trees_by_side);
+            assert_eq!(kept, owned);
+            assert!(kept.iter().all(|n| super::is_map_name(n)));
         }
     }
 
