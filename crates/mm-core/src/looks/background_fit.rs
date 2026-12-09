@@ -5,6 +5,8 @@
 //! copies: after a patch such a copy is of an older game (a crash risk), and a mod without
 //! `dashboard.vxml` is covered by whatever the game's own now forces, the event's background. So a
 //! pak of the app's sits above the mod with the game's current layouts and the mod's movie in them.
+//! A play page the mod ships is the old game's too and hides what a patch put on it — the event's
+//! banner — so the game's current one goes over it as well.
 //! The mod's own pak is not touched, and after a patch this one is built again.
 
 use std::path::Path;
@@ -21,13 +23,16 @@ use crate::vpk::Entry;
 
 const HOME: &str = "panorama/layout/dashboard_page_home.vxml_c";
 const MANAGER: &str = "panorama/layout/dashboard_background_manager.vxml_c";
+const PLAY: &str = "panorama/layout/play.vxml_c";
 const COLUMN: &[u8] = b"DOTAFrontpageContents";
 
-/// A mod this can fit: its movie, and whether it takes the right column off the home page.
+/// A mod this can fit: its movie, whether it takes the right column off the home page, and whether
+/// it ships a play page of its own.
 #[derive(Debug, PartialEq)]
 struct Mod {
     movie: String,
     bare_home: bool,
+    old_play: bool,
 }
 
 fn layout_holds(file: &[u8], what: &[u8]) -> bool {
@@ -56,11 +61,13 @@ fn look_at(paths: &[String], read: Read) -> Option<Mod> {
     let mut movies = paths.iter().filter(|p| p.ends_with(".webm"));
     let (Some(movie), None) = (movies.next(), movies.next()) else { return None };
     let bare_home = read(HOME).ok().flatten().is_some_and(|home| !layout_holds(&home, COLUMN));
-    Some(Mod { movie: movie.clone(), bare_home })
+    let old_play = read(PLAY).ok().flatten().is_some();
+    Some(Mod { movie: movie.clone(), bare_home, old_play })
 }
 
-/// The pak's files: the game's layouts with the mod's movie, and its home page without the right
-/// column when the mod has none.
+/// The pak's files: the game's layouts with the mod's movie, its home page without the right
+/// column when the mod has none, and the game's current play page when the mod ships one of its
+/// own, which after a patch is the old game's.
 fn entries(game: Read, m: &Mod) -> Result<Vec<Entry>, String> {
     let mut out: Vec<Entry> = background_layouts_for(game, Look { dim: 0.0, blur: 0.0 }, &m.movie)?
         .into_iter()
@@ -79,6 +86,13 @@ fn entries(game: Read, m: &Mod) -> Result<Vec<Entry>, String> {
                 Ok(())
             })?;
             out.push(crate::vpk::entry_at(HOME, bare.into()));
+        }
+    }
+    // the mod's own play page is the pre-patch game's: the game's current one over it (the app's
+    // pak loads first) keeps what a patch put on that page, the event's banner among it
+    if m.old_play {
+        if let Some(play) = game(PLAY)? {
+            out.push(crate::vpk::entry_at(PLAY, play.into()));
         }
     }
     Ok(out)
@@ -166,7 +180,15 @@ pub fn sync(inst: &Installer, lib: &mut Library, game: &Path) -> Result<bool, St
             .is_some_and(|p| std::fs::read(p).is_ok_and(|on_disk| on_disk == vpk))
     });
     let rec = match old {
-        Some(old) if same => old,
+        Some(old) if same => {
+            // the pak on disk is right, but a record stamped by an older version of the app gets
+            // the current stamp only here: left out, every repair pass would rebuild it forever
+            if old.get("generated").is_some_and(crate::generated_pak::is_current) {
+                old
+            } else {
+                lib.update(&old["id"], &json!({ "generated": g }), None).map_err(io)?.unwrap_or(Value::Null)
+            }
+        }
         Some(old) => {
             let files = swap_pak(inst, &old, &vpk, false)?;
             let fields = json!({ "files": files_json(&files), "generated": g });

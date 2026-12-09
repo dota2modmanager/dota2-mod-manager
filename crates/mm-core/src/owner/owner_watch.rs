@@ -102,14 +102,15 @@ pub fn start_patch(o: &Arc<Owner>) {
     let stamp = o.core().settings.get("gameStamp").and_then(Value::as_str).map(str::to_string);
     watcher.start(stamp);
     // a game patched while the app was closed, and mods put on after the patch that changed their
-    // files (game/stale_interface.rs, looks/background_fit.rs): the catalog's comparison is fetched,
-    // so off the start's thread
+    // files (game/stale_interface.rs, looks/background_fit.rs, game/particle_check.rs): the
+    // catalog's comparison is fetched, so off the start's thread
     let weak = Arc::downgrade(o);
     std::thread::spawn(move || {
         if let Some(o) = weak.upgrade() {
             let marks = crate::owner_mods::patch_marks(&o, true);
             crate::owner_game::carry_stale_mods(&o, marks);
             crate::owner_game::fit_background(&o);
+            crate::owner_game::check_particles(&o);
         }
     });
 }

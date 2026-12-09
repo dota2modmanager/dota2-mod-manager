@@ -93,6 +93,41 @@ pub fn fit_background(o: &Owner) {
     crate::owner_studios::refresh_menu_panels(o);
 }
 
+/// The mods whose particles name a function the current game no longer has, marked
+/// (game/particle_check.rs). The scan reads every particle the game has and then the mods', so it
+/// runs off the lock: only the snapshot and the marks take the core. No game file is written, so
+/// Dota running is no reason to skip; a Steam write over pak01 is, and the next pass looks again.
+pub fn check_particles(o: &Owner) {
+    if o.blocked("install").is_some() {
+        return;
+    }
+    let Some(me) = o.me() else { return };
+    let (game, user_data, lang, records) = {
+        let c = o.core();
+        let Some(game) = c.game() else { return };
+        if steam_busy(Some(&game)).is_some() || c.installer.master_is_off().unwrap_or(false) {
+            return;
+        }
+        (game, c.user_data.clone(), c.installer.lang_folder().ok(), c.library.list().to_vec())
+    };
+    let _ = std::thread::Builder::new().name("particle-check".into()).spawn(move || {
+        let Some(lang) = lang else { return };
+        let check = crate::particle_check::ParticleCheck {
+            game: Some(game),
+            store_file: Some(user_data.join("particle-classes.json")),
+        };
+        let Some(known) = check.known() else { return };
+        let flags = crate::particle_check::flag_records(&records, &lang, &known);
+        let newly = {
+            let mut c = me.core();
+            crate::particle_check::mark(&mut c.library, &flags)
+        };
+        for name in newly {
+            me.diag(&format!("particle check: {name} names a function this game no longer has; it is marked"));
+        }
+    });
+}
+
 /// The catalog mods whose interface files are older than the game lose them
 /// (game/stale_interface.rs), and the window is told as after a patch. Not while Dota or Steam
 /// holds the game: the next start looks again.
@@ -207,6 +242,7 @@ pub fn repair_after_patch(o: &Owner, reason: Value) {
     o.after_repair(later, after.rebuild);
     if !after.retry {
         fit_background(o);
+        check_particles(o);
     }
     if after.retry {
         if let Some(me) = o.me() {
