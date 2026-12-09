@@ -638,7 +638,7 @@ if (invokedDirectly) {
     }) && passed;
   }
 
-  const appLog = path.join(USERDATA, 'logs', 'app.log');
+  const appLog = path.join(USERDATA, 'logs', 'tauri.log');
   const logText = readIfThere(appLog);
   const { unresolved, refused, escaped, jailed } = logProblems(logText);
   passed = check('every launch was held to the sandbox', jailed, 'the app log never said "write jail: writes held to"') && passed;

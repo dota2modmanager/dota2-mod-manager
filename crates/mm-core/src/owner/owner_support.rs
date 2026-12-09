@@ -185,7 +185,7 @@ fn inputs(o: &Owner) -> crate::diagnostics::ReportInputs {
     extra.insert("foreignFiles".into(), Value::Array(foreign));
     extra.insert("toolchain".into(), crate::toolchain::Toolchain::new(&c.user_data, None).state());
     extra.insert("compiler".into(), compiler);
-    let log_file = c.user_data.join("logs").join("app.log");
+    let log_file = c.user_data.join("logs").join(crate::app_log::LOG_FILE);
     let mirrors = json!(c.net.chain().mirror_health(now));
     crate::diagnostics::ReportInputs {
         presets: c.library.list_presets().len(),
