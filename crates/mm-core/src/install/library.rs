@@ -63,6 +63,7 @@ pub struct Member {
 }
 
 /// The library.
+#[derive(Clone)]
 pub struct Library {
     pub file: PathBuf,
     pub data: Map<String, Value>,

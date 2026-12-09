@@ -11,6 +11,7 @@ use crate::effect_edit_service::{EffectEdit, Finder};
 use crate::effect_finder::EffectFinder;
 use crate::owner::{arg, Core, Owner, R};
 use crate::rank_look_service::RankLookService;
+use crate::wine::RunProcess;
 
 pub const CHANNELS: &[&str] = &[
     "sounds:heroes",
@@ -475,7 +476,18 @@ pub fn rebuild_generated(
 
 /// The rest of [`rebuild_generated`], once the repair has answered: each of `ids` built again
 /// from the game's new files. Answers whether anything was.
-pub fn build_later(c: &mut Core, ids: &[String], log: &mut dyn FnMut(String)) -> bool {
+///
+/// The caller runs this over a snapshot of the state with the core let go (owner/mod.rs
+/// `rebuild_later`), so the compiles and map builds here never hold the window's lock. `run` and
+/// `run_low` are the process runners the compiles use; the shell passes the real ones, a test a
+/// stand-in that can block to prove the core is free meanwhile.
+pub fn build_later(
+    c: &mut Core,
+    ids: &[String],
+    log: &mut dyn FnMut(String),
+    run: RunProcess,
+    run_low: RunProcess,
+) -> bool {
     if ids.is_empty() {
         return false;
     }
@@ -530,9 +542,8 @@ pub fn build_later(c: &mut Core, ids: &[String], log: &mut dyn FnMut(String)) ->
     if !heroes.is_empty() {
         let svc = sounds(c);
         let (rc, k) = (crate::owner_compiler::compiler(c), crate::owner_compiler::keeper(c));
-        let mut compile = |job: &crate::resource_compiler::CompileJob| {
-            rc.compile(job, k.as_ref(), &mut crate::run_process::run, &mut |_| {})
-        };
+        let mut compile =
+            |job: &crate::resource_compiler::CompileJob| rc.compile(job, k.as_ref(), &mut *run, &mut |_| {});
         let Core { installer, library, .. } = c;
         for (_, hero) in &heroes {
             match svc.rebuild(installer, library, hero, &mut compile, log) {
@@ -547,7 +558,7 @@ pub fn build_later(c: &mut Core, ids: &[String], log: &mut dyn FnMut(String)) ->
         let svc = crate::own_music_service::OwnMusic::new(&c.user_data, game.clone());
         let (rc, k) = (crate::owner_compiler::compiler(c), crate::owner_compiler::keeper(c));
         let mut compile = |job: &crate::resource_compiler::CompileJob| {
-            rc.compile_together(job, k.as_ref(), &mut crate::run_process::run_low, &mut |_| {})
+            rc.compile_together(job, k.as_ref(), &mut *run_low, &mut |_| {})
         };
         let Core { installer, library, .. } = c;
         match svc.rebuild(installer, library, &mut compile, log) {

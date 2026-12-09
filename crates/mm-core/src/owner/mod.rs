@@ -40,6 +40,9 @@ pub mod owner_presence;
 pub mod owner_presets;
 pub mod owner_preview3d;
 pub mod owner_profile;
+#[cfg(test)]
+#[path = "owner_rebuild_tests.rs"]
+mod owner_rebuild_tests;
 pub mod owner_report;
 pub mod owner_settings;
 pub mod owner_social;
@@ -178,6 +181,8 @@ pub struct Owner {
     /// the usage statistics (app/telemetry.rs, owner/owner_telemetry.rs) and Settings' switch for them
     pub telemetry: crate::telemetry::Telemetry,
     pub telemetry_on: AtomicBool,
+    /// a rebuild after a Dota update runs off the lock (rebuild_later); install-like channels wait
+    rebuilding: AtomicBool,
 }
 
 #[derive(Default)]
@@ -397,6 +402,7 @@ impl Owner {
             updater: OnceLock::new(),
             telemetry,
             telemetry_on,
+            rebuilding: AtomicBool::new(false),
         });
         // the arcana bases downloaded before the app made them all from the game's files
         let old_bases = owner.opts.user_data.join("arcana-bases");
@@ -471,13 +477,55 @@ impl Owner {
             return;
         }
         let Some(me) = self.me.upgrade() else { return };
+        // settled waits for this rebuild too, not only the item table's
+        me.builds.lock().unwrap_or_else(|e| e.into_inner()).pending += 1;
         std::thread::spawn(move || {
             let mut lines = Vec::new();
-            crate::owner_tools::build_later(&mut me.core(), &later, &mut |m| lines.push(m));
+            me.rebuild_later(
+                &later,
+                &mut |m| lines.push(m),
+                &mut crate::run_process::run,
+                &mut crate::run_process::run_low,
+            );
             for l in lines {
                 me.diag(&l);
             }
+            let mut b = me.builds.lock().unwrap_or_else(|e| e.into_inner());
+            b.pending -= 1;
+            me.builds_done.notify_all();
         });
+    }
+
+    /// The mods a Dota update left to build again, built off the core's lock: the state is held only
+    /// to take a snapshot and to write the results back, never across the compiles and map builds
+    /// (one music run is up to an hour). Install-like channels are gated meanwhile ([`Owner::blocked`]),
+    /// so nothing else writes the game's files beside this, and each record is re-checked before its
+    /// result lands. `run`/`run_low` are the compiles' process runners; a test passes a blocking one.
+    fn rebuild_later(
+        &self,
+        ids: &[String],
+        log: &mut dyn FnMut(String),
+        run: crate::wine::RunProcess,
+        run_low: crate::wine::RunProcess,
+    ) -> bool {
+        struct Busy<'a>(&'a AtomicBool);
+        impl Drop for Busy<'_> {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::SeqCst);
+            }
+        }
+        self.rebuilding.store(true, Ordering::SeqCst);
+        let _busy = Busy(&self.rebuilding);
+        let (mut snap, before) = {
+            let c = self.core();
+            (snapshot_core(&c), c.library.list().to_vec())
+        };
+        // the long work, with nothing held
+        let any = crate::owner_tools::build_later(&mut snap, ids, log, run, run_low);
+        // and the results written, re-checking each record the rebuild touched
+        let mut c = self.core();
+        merge_library(&mut c.library, &before, &snap.library);
+        any
     }
 
     /// The state, for one channel's turn.
@@ -529,6 +577,14 @@ impl Owner {
     /// The answer when a feature may not run now: Dota is open and holds its files, or the remote
     /// config switched it off (catalog/feature_gate.rs).
     pub fn blocked(&self, name: &str) -> Option<Value> {
+        // a rebuild after a Dota update writes the game's files off the lock (rebuild_later); an
+        // install beside it would race for the same pak slots, so the gated channels wait for it
+        if self.rebuilding.load(Ordering::SeqCst) {
+            return Some(json!({
+                "error": crate::i18n::t("Идёт пересборка модов после обновления Dota 2. Подожди, пока она закончится", &[]),
+                "rebuilding": true,
+            }));
+        }
         // Dota is closed between Restart & play's close and its start, and a pak written then would
         // be under the build or the start: the same gate that holds for an open game holds for that
         if let Some(stop) = crate::owner_match::restarting(self) {
@@ -762,6 +818,92 @@ fn other_step(name: &str, ctx: &mut crate::schema_service::Ctx) -> Result<(), St
         _ => {}
     }
     Ok(())
+}
+
+/// A copy of the state for [`Owner::rebuild_later`] to build over with the core let go: the settings
+/// and library cloned (the library's writes deferred to the merge), the installer made again over the
+/// same game, and the studios' services fresh. Only what `build_later` reads is real; the rest is
+/// carried along so the snapshot is a whole Core. The shared `Arc`s are the same ones the window uses.
+fn snapshot_core(c: &Core) -> Core {
+    let ud = c.user_data.clone();
+    let mut library = c.library.clone();
+    library.deferred = true;
+    Core {
+        installer: make_installer(&c.made_for, &ud, &c.mod_id, &c.log),
+        settings: c.settings.clone(),
+        library,
+        schema: crate::schema_service::SchemaService::new(&ud, true),
+        upkeep: Default::default(),
+        kept: Default::default(),
+        large: Default::default(),
+        notice: Default::default(),
+        undo: Default::default(),
+        watches: Default::default(),
+        match_watch: Default::default(),
+        fingerprints: crate::fingerprints::Fingerprints::new(&ud),
+        renderer_errors: Vec::new(),
+        launch_counted: false,
+        presence_view: String::new(),
+        repair_gen: 0,
+        user_data: ud,
+        remote: c.remote.clone(),
+        net: c.net.clone(),
+        catalog: c.catalog.clone(),
+        ready: c.ready.clone(),
+        community: c.community.clone(),
+        game_icons: c.game_icons.clone(),
+        wiki: c.wiki.clone(),
+        hero_preview: c.hero_preview.clone(),
+        glb: c.glb.clone(),
+        game_now: c.game_now.clone(),
+        download_stats: c.download_stats.clone(),
+        social: c.social.clone(),
+        counting: c.counting.clone(),
+        mod_id: c.mod_id.clone(),
+        log: c.log.clone(),
+        made_for: c.made_for.clone(),
+    }
+}
+
+/// What the off-lock rebuild changed in the library, written to the real one: each record it touched,
+/// but only while the real one still matches what the snapshot was taken from (`before`). A record
+/// changed beside the rebuild keeps that change and the rebuild's result is dropped. Installs are
+/// gated meanwhile, so this is the rare case, not the rule.
+fn merge_library(real: &mut Library, before: &[Value], rebuilt: &Library) {
+    let after = rebuilt.list();
+    let _ = real.batch(|lib| {
+        for rec in after {
+            let id = &rec["id"];
+            let was = before.iter().find(|r| &r["id"] == id);
+            if was == Some(rec) {
+                continue;
+            }
+            let now = lib.find(id);
+            let unchanged = match (now, was) {
+                (Some(n), Some(w)) => n == w,
+                (None, None) => true,
+                _ => false,
+            };
+            let exists = now.is_some();
+            if !unchanged {
+                continue;
+            }
+            if exists {
+                let _ = lib.update(id, rec, None);
+            } else if let Some(arr) = lib.data.get_mut("installed").and_then(Value::as_array_mut) {
+                arr.push(rec.clone());
+            }
+        }
+        for was in before {
+            let id = &was["id"];
+            if after.iter().any(|r| &r["id"] == id) {
+                continue;
+            }
+            if lib.find(id) == Some(was) {
+                let _ = lib.remove_record(id, None);
+            }
+        }
+    });
 }
 
 /// The installer over a game folder and language folder, asking the game's item table what a mod's
