@@ -117,10 +117,24 @@ export interface Trees {
    * Gives how many of the map's trees the trees picked stand in for, or null with none picked:
    * a whole map of another kind (a desert) grows trees of its own models, which a set leaves as
    * they are, in the game too. */
-  show(mode: TreeMode, set: Swaps, mod?: Record<string, string>, oneSize?: boolean): number | null;
+  show(mode: TreeMode, set: Swaps, mod?: Record<string, string>, oneSize?: boolean, bySide?: boolean): number | null;
 }
 
 const TOWER_MODEL = /^(?:radiant|dire)_tower\d+$/;
+const SIDE_MODEL: Record<Side, string> = { radiant: 'tree_pine_01', dire: 'dire_tree004' };
+const SIDE_PATH: Record<Side, string> = {
+  radiant: 'models/props_tree/tree_pine_01.vmdl',
+  dire: 'models/props_tree/dire_tree004.vmdl',
+};
+
+/** Effective tree model stem after `trees:by-side`: wrong-side trees move to their side's default
+ * stem so the preview draws that side's mod or default tree; towers and merged trees stay untouched. */
+export function treeModelForSide(model: string | null, side: Side, bySide: boolean): { model: string | null; shifted: boolean } {
+  if (!bySide || !model || TOWER_MODEL.test(model)) return { model, shifted: false };
+  const isDire = model.includes('dire_');
+  if ((side === 'dire') === isDire) return { model, shifted: false };
+  return { model: SIDE_MODEL[side], shifted: true };
+}
 
 interface Place { at: THREE.Matrix4; model: string | null; side: Side; tint?: [number, number, number] }
 
@@ -155,14 +169,19 @@ export async function mapTrees(scene: THREE.Scene, trees: THREE.Mesh[], kind: Ma
   let set: Swaps = {};
   let mod: Record<string, string> = {};
 
+  let oneSize = false;
+  let bySide = false;
+
   /** what the tree at a place becomes now, or null for itself */
   // with every tree the same size a tree left as it is changes too: the map built with the switch
   // sets the size and turn of every tree entity, whatever its model (map_build.rs one_size_trees)
-  const targetOf = (p: { model: string | null; side: Side }): string | null =>
-    (p.model ? mod[p.model] ?? set[p.model] : undefined) ?? (mode === 'map' ? everyTo ?? null : mode === 'kind' && p.model ? kind.get(p.model) ?? null : null)
-    ?? (oneSize && p.model ? pathOf.get(p.model) ?? null : null);
-
-  let oneSize = false;
+  const targetOf = (p: { model: string | null; side: Side }): string | null => {
+    const { model, shifted } = treeModelForSide(p.model, p.side, bySide);
+    return (model ? mod[model] ?? set[model] : undefined)
+      ?? (mode === 'map' ? everyTo ?? null : mode === 'kind' && model ? kind.get(model) ?? null : null)
+      ?? (shifted && model ? pathOf.get(model) ?? SIDE_PATH[p.side] : null)
+      ?? (oneSize && model ? pathOf.get(model) ?? null : null);
+  };
   // a tree's place scales its model by the map's unit and the tree's own size, 1 for six trees in
   // seven (the map's lump, 2026-11-28): the middle one is a tree at its model's size
   const scaleOf = (m: THREE.Matrix4) => new THREE.Vector3(m.elements[0], m.elements[1], m.elements[2]).length();
@@ -194,7 +213,7 @@ export async function mapTrees(scene: THREE.Scene, trees: THREE.Mesh[], kind: Ma
       const to = targetOf(p);
       if (to) by.set(to, [...(by.get(to) ?? []), p]);
     }
-    const keyOf = (to: string) => `${to}#${by.get(to)?.length ?? 0}${oneSize ? '#one' : ''}`;
+    const keyOf = (to: string) => `${to}#${by.get(to)?.length ?? 0}${oneSize ? '#one' : ''}${bySide ? '#side' : ''}`;
     const wanted = new Map([...by.keys()].map((to) => [keyOf(to), to]));
     for (const [key, g] of built) if (g) g.visible = wanted.has(key);
     for (const [key, to] of wanted) {
@@ -222,12 +241,15 @@ export async function mapTrees(scene: THREE.Scene, trees: THREE.Mesh[], kind: Ma
   };
 
   return {
-    show(nextMode, nextSet, nextMod, nextOneSize) {
-      mode = nextMode; set = nextSet; mod = nextMod ?? {}; oneSize = !!nextOneSize; apply();
+    show(nextMode, nextSet, nextMod, nextOneSize, nextBySide) {
+      mode = nextMode; set = nextSet; mod = nextMod ?? {}; oneSize = !!nextOneSize; bySide = !!nextBySide; apply();
       // a tower set swaps a tower by the same table: it is not a tree
       const tree = (model: string) => !TOWER_MODEL.test(model);
       if (![...Object.keys(set), ...Object.keys(mod)].some(tree)) return null;
-      return [...places.values()].filter((p) => p.model && tree(p.model) && (mod[p.model] ?? set[p.model])).length;
+      return [...places.values()].filter((p) => {
+        const m = treeModelForSide(p.model, p.side, bySide).model;
+        return m && tree(m) && (mod[m] ?? set[m]);
+      }).length;
     },
   };
 }

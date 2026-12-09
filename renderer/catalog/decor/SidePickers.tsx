@@ -74,6 +74,11 @@ export function TreesPicker({ m, actions }: { m: DecorModalModel; actions: Decor
         <span>{L`Все деревья одного размера и ровно`}</span>
       </label>
       {m.oneSize && <span className="opt-slider-step">{L`Карта рисует часть деревьев меньше и поворачивает каждое по-своему. С этим все деревья в полный размер и без поворота: пеньки, кубы и другие моды из одной модели встают по квадратам карты. Где деревья стоят и что загораживают, не меняется`}</span>}
+      <label className="opt-check">
+        <input type="checkbox" className="lib-check" checked={m.treesBySide} onChange={(e) => actions.treesBySide(e.currentTarget.checked)} />
+        <span>{L`Деревья по сторонам`}</span>
+      </label>
+      {m.treesBySide && <span className="opt-slider-step">{L`На каждой половине карты будут модели деревьев своей стороны: свои у Света и свои у Тьмы. Полезно для модов на деревья с разным видом для сторон`}</span>}
       <span className="opt-slider-step">
         {m.modTreeNote ?? (none ? L`В этом моде нет деревьев, которые видно на карте` : L`Наборы деревьев из игры, свои на каждой стороне, и моды из каталога. Мод скачивается, как при установке`)}
       </span>
