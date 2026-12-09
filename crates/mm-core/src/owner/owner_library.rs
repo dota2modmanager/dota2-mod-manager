@@ -56,6 +56,11 @@ fn files(rec: &Value) -> Vec<crate::overlays::LibFile> {
     files_of(rec.get("files").unwrap_or(&Value::Null))
 }
 
+/// Why a whole-map terrain older than the game's map will not go on (terrain_age.rs, issue #122).
+fn stale_terrain_refusal() -> String {
+    t("Ландшафт собран под карту старше той, что сейчас в игре. С ним могут пропасть деревья, упасть FPS и заблокироваться поиск матча, пока автор его не обновит.", &[])
+}
+
 /// A mod's files and its record go together, or neither does.
 pub fn remove_one(inst: &Installer, lib: &mut Library, rec: &Value) -> Result<(), String> {
     FileTx::run(inst.journal_dir.as_deref(), inst.tx_log(), |tx| {
@@ -138,6 +143,11 @@ fn set_enabled(o: &Owner, id: &Value, enabled: bool) -> Value {
     }
     let mut c = o.core();
     let Some(rec) = c.library.find(id).cloned() else { return not_found() };
+    // A whole-map terrain older than the game's map must not go back on: the once-per-map pass
+    // switched such terrains off, and turning one on again would serve the old map (issue #122).
+    if enabled && crate::owner_mods::terrain_ages(&c).is_stale_record(&rec) {
+        return json!({ "error": stale_terrain_refusal() });
+    }
     let Core { installer, library, .. } = &mut *c;
     // one change: the other set switched off, this one on, and both records
     let replaced = FileTx::run(installer.journal_dir.as_deref(), installer.tx_log(), |tx| {
@@ -231,6 +241,9 @@ fn set_enabled_many(o: &Owner, list: &Value, enabled: bool) -> Value {
     let (changed, errors) = batch(o, list, |c, rec| {
         if rec.get("enabled") == Some(&Value::Bool(enabled)) {
             return None;
+        }
+        if enabled && crate::owner_mods::terrain_ages(c).is_stale_record(rec) {
+            return Some(Err(stale_terrain_refusal()));
         }
         let Core { installer, library, .. } = c;
         Some(FileTx::run(installer.journal_dir.as_deref(), installer.tx_log(), |tx| {

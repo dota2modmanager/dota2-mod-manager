@@ -27,6 +27,8 @@ interface InstallResult {
   cancelled?: boolean;
   /** the mods the shared pack took in to make room for this one */
   folded?: string[];
+  /** a whole-map terrain older than the game's map, installed but switched off (terrain_age.rs) */
+  staleOff?: string[];
 }
 
 /** What the shared pack took in, said once: for one install, or for a whole list at its end. */
@@ -106,6 +108,8 @@ export async function doInstall(categoryId: string, mod: Mod, styleLabel: string
   }
   else if (r.replacedBackgrounds?.length) toast(L`${catalogName(mod.name)} установлен — «${r.replacedBackgrounds.map(n => catalogName(n)).join(', ')}» выключен: фон меню может быть только один`, 'warn', 7000);
   else if (r.replaced?.length) toast(L`${catalogName(mod.name)} установлен — «${r.replaced.map(n => catalogName(n)).join(', ')}» выключен: курсор в игре может быть только один`, 'warn', 7000);
+  // a whole-map terrain built for an older map goes in off, the same word the once-per-map pass uses
+  else if (r.staleOff?.length) toast(L`Выключено: ${r.staleOff.join(', ')}. Игра обновила карту, а этот ландшафт собран под прежнюю: с ним пропадают деревья и может не работать поиск матча.`, 'warn', 10000);
   // a tool is not installed into anything: it is downloaded, unpacked and waiting in a folder
   else if (!r.error) toast(categoryId === 'tools' ? L`${catalogName(mod.name)} готов` : L`${catalogName(mod.name)} установлен`);
   await refreshInstalledIndex();

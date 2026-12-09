@@ -402,5 +402,6 @@
 ["Сначала укажи путь к Dota 2 в настройках", "Set the path to Dota 2 in Settings first"],
 ["Порты {0}-{1} заняты другими программами: Dota не сможет сообщить о матче", "Ports {0}-{1} are taken by other programs, so Dota cannot report the match"],
   ["Фон меню под текущий патч","Menu background fitted to the current patch"],
-  ["Плашки главного меню", "Main menu panels"]
+  ["Плашки главного меню", "Main menu panels"],
+  ["Ландшафт собран под карту старше той, что сейчас в игре. С ним могут пропасть деревья, упасть FPS и заблокироваться поиск матча, пока автор его не обновит.", "This terrain was built for an older map than the one in the game. Until its author updates it, it can remove trees, cost frames and get matchmaking refused."]
 ]

@@ -168,6 +168,24 @@ impl TerrainAges {
         map_time_in_archive(&dir.join(cat).join(file_ref))
     }
 
+    /// When a catalog terrain's map was built, by archive name: the answer cached for the catalog,
+    /// else its archive in the download cache. None when neither knows. "Своя карта" dates the map
+    /// it builds on a catalog base by this (map_make.rs), so the base's old geometry is marked.
+    pub fn catalog_built_at(&self, file: &str) -> Option<f64> {
+        if let Some(n) =
+            self.load().get("catalog").and_then(|c| c.get(file)).and_then(|k| k.get("builtAt")).and_then(finite)
+        {
+            return Some(n);
+        }
+        map_time_in_archive(&self.downloads_dir.as_ref()?.join("terrains").join(file))
+    }
+
+    /// Whether a record is a whole-map terrain older than the game's current map. Turning one on or
+    /// installing it after the once-per-map pass must not leave the old map serving (issue #122).
+    pub fn is_stale_record(&self, rec: &Value) -> bool {
+        map_file_of(rec).is_some() && is_stale(self.built_at_of(rec), self.map_at())
+    }
+
     /// For each whole-map terrain in the list, by record id.
     pub fn for_records(&self, records: &[Value]) -> indexmap::IndexMap<String, Age> {
         let map_at = self.map_at();
@@ -229,13 +247,18 @@ impl TerrainAges {
                 ages.insert(file, k.get("builtAt").and_then(Value::as_f64));
                 continue;
             }
-            let built_at = match fetch_tail("terrains", &file) {
-                Ok(Some(b)) => map_time_in_zip(&b),
+            let fetched = fetch_tail("terrains", &file);
+            let built_at = match &fetched {
+                Ok(Some(b)) => map_time_in_zip(b),
                 _ => None,
             };
-            known.insert(file.clone(), json!({ "hash": hash, "builtAt": built_at }));
+            // Remember only a successful read: a failed fetch (offline, a mirror down) is retried
+            // next time, not cached as "no map" forever and the card left unmarked (issue #122).
+            if matches!(&fetched, Ok(Some(_))) {
+                known.insert(file.clone(), json!({ "hash": hash, "builtAt": built_at }));
+                changed = true;
+            }
             ages.insert(file, built_at);
-            changed = true;
         }
         if changed {
             let mut now = self.load();
@@ -246,5 +269,163 @@ impl TerrainAges {
         let stale: serde_json::Map<String, Value> =
             ages.iter().filter(|(_, b)| is_stale(**b, map_at)).map(|(f, _)| (f.clone(), Value::Bool(true))).collect();
         json!({ "mapAt": map_at, "ages": ages, "stale": stale })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn temp(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("mm-terrain-{tag}-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// A zip's table of contents holding one entry packed at the DOS date/time given: enough for
+    /// map_time_in_zip, which reads only the central directory at the end.
+    fn zip_with(name: &str, date: u16, time: u16) -> Vec<u8> {
+        let name = name.as_bytes();
+        let mut cd = Vec::new();
+        cd.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
+        cd.extend_from_slice(&[0u8; 8]); // versions, flags, compression
+        cd.extend_from_slice(&time.to_le_bytes());
+        cd.extend_from_slice(&date.to_le_bytes());
+        cd.extend_from_slice(&[0u8; 12]); // crc, sizes
+        cd.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes()); // extra
+        cd.extend_from_slice(&0u16.to_le_bytes()); // comment
+        cd.extend_from_slice(&[0u8; 12]); // disk, attrs, offset
+        cd.extend_from_slice(name);
+        let mut eocd = Vec::new();
+        eocd.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
+        eocd.extend_from_slice(&[0u8; 4]);
+        eocd.extend_from_slice(&1u16.to_le_bytes());
+        eocd.extend_from_slice(&1u16.to_le_bytes());
+        eocd.extend_from_slice(&(cd.len() as u32).to_le_bytes());
+        eocd.extend_from_slice(&0u32.to_le_bytes());
+        eocd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&eocd);
+        cd
+    }
+
+    /// A game whose own map is dated now, and a store beside the downloads.
+    fn ages_in(root: &Path) -> TerrainAges {
+        let game = root.join("game");
+        std::fs::create_dir_all(game.join("dota").join("maps")).unwrap();
+        std::fs::write(game.join("dota").join("maps").join("dota.vpk"), b"map").unwrap();
+        TerrainAges {
+            downloads_dir: Some(root.join("downloads")),
+            game: Some(game),
+            store_file: Some(root.join("terrain-ages.json")),
+        }
+    }
+
+    const OLD_DATE: u16 = ((2020 - 1980) << 9) | (1 << 5) | 1; // 2020-01-01
+
+    /// A fetch that failed (offline, a mirror down) is asked again next time, not remembered as
+    /// "no map" forever with the card left unmarked (issue #122).
+    #[test]
+    fn a_failed_catalog_fetch_is_retried_not_cached_as_no_map() {
+        let root = temp("retry");
+        let ages = ages_in(&root);
+        let terrains = vec![json!({ "file": "T.zip" })];
+        let hash_of = |_: &str| Some("h".to_string());
+        let mut fail = |_: &str, _: &str| -> Result<Option<Vec<u8>>, String> { Err("offline".into()) };
+        let r1 = ages.for_catalog(&terrains, &hash_of, &mut fail);
+        assert_eq!(r1["ages"]["T.zip"], Value::Null);
+        let store = std::fs::read_to_string(root.join("terrain-ages.json")).unwrap_or_default();
+        assert!(!store.contains("T.zip"), "a failed fetch was cached: {store}");
+        // reachable next time: the old map is read, dated and marked
+        let zip = zip_with("maps/dota.vpk", OLD_DATE, 0);
+        let mut ok = |_: &str, _: &str| -> Result<Option<Vec<u8>>, String> { Ok(Some(zip.clone())) };
+        let r2 = ages.for_catalog(&terrains, &hash_of, &mut ok);
+        assert!(r2["ages"]["T.zip"].as_f64().is_some(), "not retried after the failure");
+        assert_eq!(r2["stale"]["T.zip"], Value::Bool(true));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A server answer that was not ok is a failure too: retried, not cached.
+    #[test]
+    fn a_not_ok_answer_is_retried_too() {
+        let root = temp("notok");
+        let ages = ages_in(&root);
+        let terrains = vec![json!({ "file": "T.zip" })];
+        let hash_of = |_: &str| Some("h".to_string());
+        let mut none = |_: &str, _: &str| -> Result<Option<Vec<u8>>, String> { Ok(None) };
+        ages.for_catalog(&terrains, &hash_of, &mut none);
+        let store = std::fs::read_to_string(root.join("terrain-ages.json")).unwrap_or_default();
+        assert!(!store.contains("T.zip"), "a not-ok answer was cached: {store}");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A successful read of an archive with no map (a pak of materials) is cached null: the next
+    /// call answers from the cache without fetching again.
+    #[test]
+    fn a_successful_read_with_no_map_is_cached_null() {
+        let root = temp("nomap");
+        let ages = ages_in(&root);
+        let terrains = vec![json!({ "file": "P.zip" })];
+        let hash_of = |_: &str| Some("h".to_string());
+        let zip = zip_with("pak01_dir.vpk", OLD_DATE, 0);
+        let mut ok = |_: &str, _: &str| -> Result<Option<Vec<u8>>, String> { Ok(Some(zip.clone())) };
+        let r1 = ages.for_catalog(&terrains, &hash_of, &mut ok);
+        assert_eq!(r1["ages"]["P.zip"], Value::Null);
+        let mut never = |_: &str, _: &str| -> Result<Option<Vec<u8>>, String> { panic!("fetched a cached answer") };
+        let r2 = ages.for_catalog(&terrains, &hash_of, &mut never);
+        assert_eq!(r2["ages"]["P.zip"], Value::Null);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_whole_map_terrain_older_than_the_game_is_stale() {
+        let root = temp("stale");
+        let ages = ages_in(&root);
+        let old = json!({ "id": "x", "name": "Old", "enabled": true,
+            "files": [{ "root": "lang", "relPath": "maps/dota.vpk" }], "mapBuiltAt": 1000.0 });
+        assert!(ages.is_stale_record(&old));
+        let current = json!({ "id": "y", "name": "New", "enabled": true,
+            "files": [{ "root": "lang", "relPath": "maps/dota.vpk" }], "mapBuiltAt": crate::library::now() });
+        assert!(!ages.is_stale_record(&current));
+        // a pak with no map file is not a whole-map terrain
+        let pak = json!({ "id": "p", "files": [{ "root": "lang", "relPath": "pak02_dir.vpk" }], "mapBuiltAt": 1000.0 });
+        assert!(!ages.is_stale_record(&pak));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The once-per-map pass will not fire again for a map it has seen, but a terrain turned on or
+    /// installed afterwards is still stale by the check those paths use, so it cannot stay on
+    /// serving the old map (issue #122).
+    #[test]
+    fn a_terrain_turned_on_after_the_map_pass_is_still_caught() {
+        let root = temp("afterpass");
+        let ages = ages_in(&root);
+        let rec = json!({ "id": "x", "name": "Old", "enabled": true,
+            "files": [{ "root": "lang", "relPath": "maps/dota.vpk" }], "mapBuiltAt": 1000.0 });
+        let mut off = |_: &Value| {};
+        let names = ages.switch_off_stale(std::slice::from_ref(&rec), &mut off);
+        assert_eq!(names, vec!["Old".to_string()]);
+        // a second pass does nothing: once per map
+        assert!(ages.switch_off_stale(std::slice::from_ref(&rec), &mut off).is_empty());
+        // yet the enable/install check still flags it
+        assert!(ages.is_stale_record(&rec));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_catalog_base_is_dated_by_the_cache_then_its_archive() {
+        let root = temp("catdate");
+        let ages = ages_in(&root);
+        let dir = root.join("downloads").join("terrains");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("T.zip"), zip_with("maps/dota.vpk", OLD_DATE, 0)).unwrap();
+        assert!(ages.catalog_built_at("T.zip").is_some());
+        // the cached answer wins, and works with the archive gone
+        let cached = json!({ "catalog": { "T.zip": { "hash": "h", "builtAt": 12345.0 } } });
+        std::fs::write(root.join("terrain-ages.json"), serde_json::to_string(&cached).unwrap()).unwrap();
+        std::fs::remove_file(dir.join("T.zip")).unwrap();
+        assert_eq!(ages.catalog_built_at("T.zip"), Some(12345.0));
+        let _ = std::fs::remove_dir_all(root);
     }
 }
