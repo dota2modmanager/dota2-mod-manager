@@ -123,7 +123,9 @@ impl GameRepair {
     }
 
     /// Which installed mods the patch reached, by name, for the banner. A mod the app built out of
-    /// the game's files is built again out of the new ones and gets no mark.
+    /// the game's files is built again out of the new ones and gets no mark. The paks an older
+    /// version of the app generated (generated_pak.rs) are built again on the same pass — an app
+    /// upgrade alone reaches them — but they are not the patch's and never show on the banner.
     fn touched(
         &self,
         ctx: &mut Ctx,
@@ -150,32 +152,56 @@ impl GameRepair {
             }
         };
         let reached = match impact.note.check(&mods, impact.build.clone(), &mut *diag) {
-            Ok(v) if !v.is_null() => v,
-            Ok(_) if !map_owners.is_empty() => json!({ "to": impact.build.clone(), "ids": [] }),
-            Ok(_) => return None,
+            Ok(v) if !v.is_null() => Some(v),
+            Ok(_) if !map_owners.is_empty() => Some(json!({ "to": impact.build.clone(), "ids": [] })),
+            Ok(_) => None,
             Err(e) => {
                 diag(format!("update impact skipped: {e}"));
                 return None;
             }
         };
-        let mut ids: Vec<String> = reached["ids"].as_array().into_iter().flatten().map(crate::js::string).collect();
+        let mut ids: Vec<String> = reached
+            .as_ref()
+            .and_then(|r| r["ids"].as_array())
+            .map(|a| a.iter().map(crate::js::string).collect())
+            .unwrap_or_default();
         for id in map_owners {
             if !ids.contains(&id) {
                 diag(format!("update impact: the game's map changed, {id} is built again on it"));
                 ids.push(id);
             }
         }
+        // what the patch reached, for the note and the banner; the rest only rebuilds
+        let patch_ids = ids.clone();
+        let stale = crate::generated_pak::stale_generated(ctx.lib);
+        if !stale.is_empty() {
+            diag(format!("built by an older version of the app: {} pak(s) built again", stale.len()));
+        }
+        for id in stale {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        // with no patch to answer for, only the stale generated paks are a reason to build;
+        // an empty list still goes through the rebuild when the patch reached the game: a
+        // service's own stamp (ability sounds) rides the pass whatever the note says
+        if reached.is_none() && ids.is_empty() {
+            return None;
+        }
         let rebuilt: Vec<String> = match rebuild {
             Some(f) => f(ctx.inst, ctx.lib, &ids),
             None => vec![],
         };
         for id in &rebuilt {
+            if !patch_ids.contains(id) {
+                continue;
+            }
             if let Err(e) = impact.note.clear(id) {
                 diag(format!("update impact skipped: {e}"));
                 return None;
             }
         }
-        let ids: Vec<&String> = ids.iter().filter(|id| !rebuilt.contains(id)).collect();
+        let ids: Vec<&String> = patch_ids.iter().filter(|id| !rebuilt.contains(id)).collect();
         if ids.is_empty() {
             return None;
         }
@@ -195,7 +221,8 @@ impl GameRepair {
         let (off, carried) = self.switch_off_crashing(ctx, impact, &mods_of(&ids), diag);
         let off: Vec<Value> = off.iter().map(|id| name_of(id)).collect();
         let carried: Vec<Value> = carried.iter().map(|id| name_of(id)).collect();
-        let mut out = json!({ "build": reached.get("to").cloned().unwrap_or(Value::Null), "mods": mods });
+        let build = reached.as_ref().and_then(|r| r.get("to").cloned()).unwrap_or(Value::Null);
+        let mut out = json!({ "build": build, "mods": mods });
         if !off.is_empty() {
             out["off"] = json!(off);
         }

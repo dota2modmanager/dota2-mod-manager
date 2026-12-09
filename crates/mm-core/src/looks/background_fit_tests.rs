@@ -25,7 +25,7 @@ fn catalog_backgrounds_are_fitted_to_the_game() {
             continue;
         };
         let made = entries(&read, &m).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        assert_eq!(made.len(), if m.bare_home { 4 } else { 3 });
+        assert_eq!(made.len(), 3 + usize::from(m.bare_home) + usize::from(m.old_play));
         let manager = made.iter().find(|e| e.path() == MANAGER).unwrap();
         assert!(layout_holds(&manager.data, b"DOTADashboardBackgroundLastMatch"));
         let main = made.iter().find(|e| e.path() == "panorama/layout/dashboard.vxml_c").unwrap();
@@ -111,6 +111,70 @@ fn choosing_a_background_switches_the_others_off() {
     let (force, m) = in_force(&inst, &lib).unwrap();
     assert_eq!(force["id"], new);
     assert_eq!(m.movie, "d2mm/new.webm");
+
+    let _ = std::fs::remove_dir_all(ud);
+}
+
+/// On a made game folder: a catalog background that ships its own play page loses it to the
+/// game's current one — the fit pak holds the game's copy, so what a patch put on that page (the
+/// event's banner) survives. A record an older version of the app left gets its generator stamp.
+#[test]
+fn a_backgrounds_old_play_page_gives_way_to_the_games() {
+    let ud = std::env::temp_dir().join(format!("mm-bg-play-{}", uuid::Uuid::new_v4().simple()));
+    let game = ud.join("game");
+    std::fs::create_dir_all(game.join("dota")).unwrap();
+
+    // a panel the fitter's rewrites walk — eType, name and its children — as LaCo holds one
+    let panel = |name: &str| {
+        use crate::kv3::{Block, Node, Value as Kv};
+        let mut m = indexmap::IndexMap::new();
+        m.insert("eType".into(), Node::new(Kv::Str("PANEL".into())));
+        m.insert("name".into(), Node::new(Kv::Str(name.into())));
+        m.insert("vecChildren".into(), Node::new(Kv::Array { items: Vec::new(), element: None, ty: 8 }));
+        crate::resource::made(&[("LaCo", crate::kv3::write(&Block::made(Node::new(Kv::Object(m)))).unwrap())])
+    };
+    let marked = |what: &str| crate::resource::made(&[("LaCo", crate::resource::made_kv3(&[("name", what)]))]);
+    let layouts = [
+        (crate::menu_background::DASHBOARD, panel("DOTADashboardBackgroundManager")),
+        (MANAGER, panel("DOTADashboardBackgroundManager")),
+        (crate::menu_background::LAST_MATCH, panel("DOTADashboardBackgroundLastMatch")),
+        (PLAY, marked("NEW_EVENT_BANNER")),
+    ];
+    let layouts: Vec<_> = layouts.iter().map(|(p, d)| crate::vpk::entry_at(p, d.clone().into())).collect();
+    std::fs::write(game.join("dota").join("pak01_dir.vpk"), crate::vpk::build(&layouts)).unwrap();
+
+    let inst = Installer::new(Some(game.clone()), "russian");
+    let folder = inst.lang_folder().unwrap();
+    std::fs::create_dir_all(&folder).unwrap();
+    // the mod: the manager shape, one movie, and a play page of the game before the patch
+    let theirs = crate::vpk::build(&[
+        crate::vpk::entry_at(MANAGER, marked("DOTADashboardBackgroundLastMatch").into()),
+        crate::vpk::entry_at("d2mm/bg.webm", b"webm".to_vec().into()),
+        crate::vpk::entry_at(PLAY, marked("OLD_PLAY_PAGE").into()),
+    ]);
+    std::fs::write(folder.join("pak30_dir.vpk"), &theirs).unwrap();
+    let mut lib = Library::new(&ud);
+    let rec = json!({ "name": "Doll", "categoryId": "backgrounds", "files": [{ "root": "lang", "relPath": "pak30_dir.vpk" }] });
+    let id = lib.add(&rec, None).unwrap()["id"].clone();
+
+    assert_eq!(sync(&inst, &mut lib, &game), Ok(true));
+    let ours = mine(&lib).unwrap();
+    let rel = files_of(ours.get("files").unwrap_or(&Value::Null)).remove(0);
+    let ix = crate::vpk::Index::open(&inst.lang_file_on_disk(&rel.rel_path).unwrap()).unwrap();
+    let play = ix.read(PLAY).unwrap().expect("the fit pak holds the play page");
+    assert!(layout_holds(&play, b"NEW_EVENT_BANNER"), "the game's current play page wins");
+    assert!(!layout_holds(&play, b"OLD_PLAY_PAGE"));
+    assert_eq!(ours["generated"]["v"], json!(crate::generated_pak::GENERATOR_VERSION));
+    assert_eq!(sync(&inst, &mut lib, &game), Ok(false), "nothing to do the second time");
+
+    // a record an older version of the app left, with no generator stamp on it: the pak needs no
+    // build, but the record gets the current stamp, so the repair pass stops asking for one
+    let mut old_rec = mine(&lib).unwrap();
+    old_rec["generated"] = json!({ "backgroundFit": id });
+    lib.remove_record(&old_rec["id"], None).unwrap();
+    lib.push_record(old_rec, None).unwrap();
+    assert_eq!(sync(&inst, &mut lib, &game), Ok(false));
+    assert_eq!(mine(&lib).unwrap()["generated"]["v"], json!(crate::generated_pak::GENERATOR_VERSION));
 
     let _ = std::fs::remove_dir_all(ud);
 }

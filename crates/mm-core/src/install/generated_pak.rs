@@ -11,6 +11,23 @@ fn io(e: std::io::Error) -> String {
     e.to_string()
 }
 
+/// The version of the app's generators, stamped as `v` into every `generated` field the library
+/// writes (library.rs update). Raise it when this version builds a generated file the game loads
+/// and an older version built one it does not — the pedestal particles of #1045, which named an
+/// initializer a patch had taken away — and the next repair pass builds the old ones again.
+pub const GENERATOR_VERSION: u64 = 1;
+
+/// The ids of the app's own records built by an older version of its generators.
+pub fn stale_generated(lib: &crate::library::Library) -> Vec<String> {
+    lib.list()
+        .iter()
+        .filter(|r| r.get("generated").is_some_and(Value::is_object))
+        .filter(|r| r["generated"].get("v").and_then(Value::as_u64) != Some(GENERATOR_VERSION))
+        .map(|r| crate::js::string(&r["id"]))
+        .filter(|id| !id.is_empty())
+        .collect()
+}
+
 /// A record's files, as the installer takes them.
 pub fn files_of(rec: &Value) -> Vec<LibFile> {
     rec.get("files")
@@ -112,4 +129,39 @@ pub fn file_in_force(
     }
     let ix = crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
     Ok(ix.read(file).map_err(|e| e.to_string())?.map(|d| (d, None)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::library::Library;
+
+    /// The generator's version is stamped where every write of a record goes (library.rs update),
+    /// so one an older version of the app built is found — and nothing else is.
+    #[test]
+    fn a_generated_record_carries_its_generators_version() {
+        let ud = std::env::temp_dir().join(format!("mm-gen-stamp-{}", uuid::Uuid::new_v4().simple()));
+        let mut lib = Library::new(&ud);
+        let id = lib.add(&json!({ "name": "Music" }), None).unwrap()["id"].clone();
+        assert!(stale_generated(&lib).is_empty());
+
+        lib.update(&id, &json!({ "generated": { "music": true } }), None).unwrap();
+        assert_eq!(lib.find(&id).unwrap()["generated"]["v"], json!(GENERATOR_VERSION));
+        assert!(stale_generated(&lib).is_empty());
+
+        // a record an older version of the app wrote: its stamp is missing or behind
+        lib.push_record(json!({ "id": "old", "name": "Old", "generated": { "map": true } }), None).unwrap();
+        assert_eq!(stale_generated(&lib), vec!["old".to_string()]);
+        // built again by this version: the write stamps it current
+        lib.update(&json!("old"), &json!({ "generated": { "map": true } }), None).unwrap();
+        assert!(stale_generated(&lib).is_empty());
+
+        // a record that is not generated is never asked for a stamp
+        let plain = lib.add(&json!({ "name": "Plain" }), None).unwrap()["id"].clone();
+        lib.update(&plain, &json!({ "enabled": false }), None).unwrap();
+        assert!(lib.find(&plain).unwrap().get("generated").is_none());
+        assert!(stale_generated(&lib).is_empty());
+
+        let _ = std::fs::remove_dir_all(&ud);
+    }
 }
