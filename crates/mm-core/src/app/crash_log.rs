@@ -8,7 +8,9 @@
 //! ticked "send these without asking" once.
 //!
 //! The text is the panic's message and where in our code it was raised, with the home folder taken
-//! out, the same as everything else in the support report.
+//! out, the same as everything else in the support report. On Windows each crash also keeps the
+//! stack as `module+offset` frames (`frames`): a release is built without symbols, and the PDB its
+//! build leaves in CI turns them into our files and lines (tools/dev/symbolize-crash.mjs).
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -32,7 +34,8 @@ pub fn install(dir: PathBuf, version: String) {
     std::panic::set_hook(Box::new(move |info| {
         before(info);
         let thread = std::thread::current().name().unwrap_or("worker").to_string();
-        record(&dir, &version, &thread, &message(info), &crate::mods_listing::iso_now());
+        let at = crate::mods_listing::iso_now();
+        record_with(&dir, &version, &thread, &message(info), &frames(), &at);
     }));
 }
 
@@ -144,10 +147,58 @@ fn write(dir: &Path, list: &[Value]) {
 
 /// One panic, added to the file. Never panics itself: it runs inside the panic hook.
 pub fn record(dir: &Path, version: &str, thread: &str, text: &str, at: &str) {
+    record_with(dir, version, thread, text, "", at);
+}
+
+/// `record` with the stack's frames, which the window does not show (only the report carries them).
+pub fn record_with(dir: &Path, version: &str, thread: &str, text: &str, frames: &str, at: &str) {
     let text: String = scrub(text, None).chars().take(TEXT_MAX).collect();
+    let mut entry = json!({ "at": at, "version": version, "thread": thread, "text": text });
+    if !frames.is_empty() {
+        entry["frames"] = json!(frames);
+    }
     let mut list = read(dir);
-    list.push(json!({ "at": at, "version": version, "thread": thread, "text": text }));
+    list.push(entry);
     write(dir, &list);
+}
+
+/// The stack where the panic was raised, as `module+0xoffset` from the innermost frame out: the
+/// return addresses Windows unwinds to, relative to their module's base, so the same build gives
+/// the same numbers on every machine. Only file names, never a folder.
+#[cfg(windows)]
+fn frames() -> String {
+    use windows_sys::Win32::System::Diagnostics::Debug::RtlCaptureStackBackTrace;
+    use windows_sys::Win32::System::LibraryLoader::{
+        GetModuleFileNameW, GetModuleHandleExW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+        GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+    };
+    // the panic machinery takes the first dozen; 62 is the most the call takes
+    const MAX: usize = 62;
+    let mut addrs = [std::ptr::null_mut(); MAX];
+    // SAFETY: the buffer holds MAX pointers and the call writes at most that many
+    let n = unsafe { RtlCaptureStackBackTrace(0, MAX as u32, addrs.as_mut_ptr(), std::ptr::null_mut()) } as usize;
+    let mut out = Vec::with_capacity(n);
+    for &a in &addrs[..n] {
+        let mut module = std::ptr::null_mut();
+        let flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
+        // SAFETY: with FROM_ADDRESS the "name" is any address; the refcount is left alone
+        if unsafe { GetModuleHandleExW(flags, a as *const u16, &mut module) } == 0 {
+            out.push(format!("?+{:#x}", a as usize));
+            continue;
+        }
+        let mut name = [0u16; 260];
+        // SAFETY: the buffer is as long as the size passed
+        let len = unsafe { GetModuleFileNameW(module, name.as_mut_ptr(), name.len() as u32) } as usize;
+        let path = String::from_utf16_lossy(&name[..len]);
+        let file = path.rsplit(['\\', '/']).next().unwrap_or("?").to_string();
+        out.push(format!("{file}+{:#x}", a as usize - module as usize));
+    }
+    out.join(" ")
+}
+
+#[cfg(not(windows))]
+fn frames() -> String {
+    String::new()
 }
 
 /// The crashes the statistics have not counted yet, marked counted.
@@ -166,13 +217,17 @@ pub fn count_new(dir: &Path) -> usize {
     n
 }
 
-/// The crashes the window has not offered a report about yet.
+/// The crashes the window has not offered a report about yet: only what the user reads.
 pub fn unseen(dir: &Path) -> Vec<Value> {
-    read(dir)
+    unseen_full(dir)
         .into_iter()
-        .filter(|c| c.get("seen") != Some(&Value::Bool(true)))
         .map(|c| json!({ "at": c["at"], "version": c["version"], "thread": c["thread"], "text": c["text"] }))
         .collect()
+}
+
+/// The same crashes as written, frames and all: the report carries them, the window does not.
+pub fn unseen_full(dir: &Path) -> Vec<Value> {
+    read(dir).into_iter().filter(|c| c.get("seen") != Some(&Value::Bool(true))).collect()
 }
 
 /// After the window asked (or sent on its own): the next start does not ask about these again.
@@ -190,6 +245,30 @@ pub fn mark_seen(dir: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn the_stack_is_kept_as_module_offsets() {
+        let f = frames();
+        let first = f.split(' ').next().unwrap_or("");
+        assert!(first.contains(".exe+0x") || first.contains(".dll+0x"), "{f}");
+        assert!(f.split(' ').any(|x| x.contains(".exe+0x")), "this test's own exe is on the stack: {f}");
+        assert!(!f.contains('\\') && !f.contains(':'), "file names only: {f}");
+    }
+
+    #[test]
+    fn frames_go_beside_the_text_not_into_it() {
+        let d = tmp("frames");
+        record_with(&d, "1.0.0", "main", "boom", "app.exe+0x10 ntdll.dll+0x20", "2026-12-06T00:00:00Z");
+        record(&d, "1.0.0", "main", "again", "2026-12-06T00:00:01Z");
+        let list = read(&d);
+        assert_eq!(list[0]["text"], "boom");
+        assert_eq!(list[0]["frames"], "app.exe+0x10 ntdll.dll+0x20");
+        assert!(list[1].get("frames").is_none());
+        assert_eq!(unseen_full(&d)[0]["frames"], "app.exe+0x10 ntdll.dll+0x20", "the report carries the frames");
+        assert!(unseen(&d)[0].get("frames").is_none(), "the window does not");
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("mm-crash-{name}-{}", std::process::id()));
