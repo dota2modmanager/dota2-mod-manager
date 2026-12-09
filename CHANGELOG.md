@@ -2,6 +2,72 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 4.9.0
+
+### Match mode
+
+- Choose your hero before Dota starts. **Plan to play as** in the Match mode dialog takes you to
+  the Hero builder: click a hero, and the game starts with only that hero's looks. The plan ends
+  when you clear it, switch match mode off or close Dota.
+- A notification when your hero is picked, so you see that **Restart & play** is on offer while
+  Dota is in front. Off by default, with its own switch in the dialog. On Windows it has a
+  **Restart & play** button.
+- The dialog's sections fold, the chosen hero sits in one pill with a button to clear it, and
+  the pill in the status bar rests while your mods are off.
+
+### Menu backgrounds
+
+- Menu backgrounds work on the current patch. The event's own background no longer covers a
+  movie background from the catalog.
+- A background's window has switches for the main menu's panels: the tiles of the right column
+  one by one, the event's art and its buttons, with a preview.
+- Installing or switching on a background switches the old one off. Before, the old one kept
+  showing, even after you deleted it.
+
+### After a Dota patch
+
+- Mods whose particles name something the patched game no longer loads are marked, instead of
+  turning invisible or crashing the game.
+- Whole-map terrains that the December map patch broke (tango and Quelling Blade sent heroes
+  walking off) are marked and switched off. The mark opens a window with the fix: it updates a
+  catalog terrain once its author has re-uploaded it.
+- The app's own paks (pak64 and the others) show as the manager's files in the library and can
+  no longer be deleted from there. If you delete one by hand, the app builds it again. A readme
+  next to them in the mods folder says what they are.
+
+### When Dota closes right after Play
+
+- The early-exit bar offers a hunt by halves: it switches off half of your mods, watches the
+  next game, and narrows it down to the one mod to blame.
+- Diagnostics no longer say nothing looks wrong while a stale schema, match mode or "everyone
+  wears mine" can explain what the game does.
+
+### Fixes
+
+- The window no longer freezes while the app compiles: own music, the map's ground, sound sets,
+  recolours, arcanas, map looks, the compiler check and the rebuild after a Dota update all let
+  the window work meanwhile.
+- A custom sound that replaces a game sound plays as loud as its slider says. It played very
+  quietly.
+- A large own music playlist gets enough time to compile.
+- Moving the event feed in the HUD editor no longer turns its text upside down in game.
+- A Techies arcana built in the app colours the cart and the ability effects with the chosen
+  gem, as the real one does.
+- Hero loadout pedestals load on the current patch.
+- **Clear cache** in Settings no longer hangs the app while a mod window unpacks sounds.
+- The profile opens and Settings scrolls after the app has been open for a long time.
+- On Windows, the app retries for up to a minute when WebView2 refuses to start, mostly at
+  sign-in, and no longer tells people to install WebView2 when they have it.
+- Fewer crashes: a malformed game file or a sort over a missing number now gives an error
+  instead of closing the app.
+- When Valve's resourcecompiler crashes, the error says what to try.
+- Exports through Source2Viewer retry a refused start.
+
+### Removed
+
+- The ready-made presets and the Clarity profile. Nobody kept them up to date. Your own presets
+  and shared links stay.
+
 ## 4.8.1
 
 ### Fixes
