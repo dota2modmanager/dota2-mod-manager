@@ -508,3 +508,43 @@ pub fn build_recolor(
         r.files.iter().map(|(p, f)| vpk::entry_at(p, std::sync::Arc::from(f.clone()))).collect();
     Ok((vpk::build(&entries), r))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::kv3::{Block, Element, Node, Value};
+
+    /// A compiled particle whose only colour is one written into it, with no gem tint: the shape of
+    /// the cart's and the abilities' effects, which the game never hands the gem to.
+    fn written_particle(rgb: [i32; 3]) -> Vec<u8> {
+        let items = rgb
+            .iter()
+            .map(|v| {
+                Node::new(Value::Number { ty: 11, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec()) })
+            })
+            .collect();
+        let color = Node::new(Value::Array { items, element: Some(Element { ty: 11, flag: 0 }), ty: 10 });
+        let mut root = IndexMap::new();
+        root.insert("m_ConstantColor".to_string(), color);
+        let data = kv3::write(&Block::made(Node::new(Value::Object(root)))).unwrap();
+        resource::made(&[("DATA", data)])
+    }
+
+    /// Techies' arcana colours the cart and the abilities, not only the hero's ambient: their effects
+    /// are the hero's own particles with colours written in and no gem tint, so the set must bake them
+    /// (its `abilities`) rather than leave them as the shared files the gem never reaches.
+    #[test]
+    fn techies_arcana_bakes_the_cart_and_ability_particles() {
+        let cart = "particles/units/heroes/hero_techies/techies_remote_cart_wheels.vpcf_c";
+        let blast = "particles/units/heroes/hero_techies/techies_blast_off_fire.vpcf_c";
+        let minefield = "particles/units/heroes/hero_techies/techies_minefield_pole_rope.vpcf_c";
+        let paths = [cart, blast, minefield];
+        let file = written_particle([255, 175, 0]);
+        let read = |_: &str| Some(file.clone());
+        let r = recolor_paths(paths.iter().copied(), &read, "techies-arcana", [64.0, 128.0, 255.0], true).unwrap();
+        for p in paths {
+            assert!(r.files.contains_key(p), "{p} took the chosen colour");
+        }
+        assert!(r.changed >= paths.len(), "every effect changed at least one colour");
+    }
+}
