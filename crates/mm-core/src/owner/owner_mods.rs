@@ -149,7 +149,7 @@ fn chosen(res: &Value) -> Option<Vec<PathBuf>> {
     (res.get("canceled") != Some(&Value::Bool(true)) && !paths.is_empty()).then_some(paths)
 }
 
-fn terrain_ages(c: &Core) -> crate::terrain_age::TerrainAges {
+pub(crate) fn terrain_ages(c: &Core) -> crate::terrain_age::TerrainAges {
     let downloads = c.installer.downloads_dir();
     crate::terrain_age::TerrainAges {
         store_file: downloads.parent().map(|p| p.join("terrain-ages.json")),
@@ -158,7 +158,7 @@ fn terrain_ages(c: &Core) -> crate::terrain_age::TerrainAges {
     }
 }
 
-fn switch_off(inst: &Installer, lib: &mut Library, rec: &Value) -> Result<(), String> {
+pub(crate) fn switch_off(inst: &Installer, lib: &mut Library, rec: &Value) -> Result<(), String> {
     FileTx::run(inst.journal_dir.as_deref(), inst.tx_log(), |tx| {
         inst.set_enabled(&files(rec), false, rec.get("id").and_then(Value::as_str))?;
         lib.set_enabled(rec.get("id").unwrap_or(&Value::Null), false, Some(tx)).map_err(io).map(|_| ())
@@ -289,7 +289,7 @@ fn install(o: &Owner, payload: &Value) -> Value {
         }
         let local = download(o, &cat, &text(payload.get("fileRef")), &name)?;
         o.progress(json!({ "type": "stage", "label": name, "stage": t("установка", &[]) }));
-        let (rec, rebuild, folded, bg_off) = {
+        let (rec, rebuild, folded, bg_off, stale_off) = {
             let mut c = o.core();
             let on = crate::owner_packs::auto_pack_on(&c.settings);
             let Core { installer, library, .. } = &mut *c;
@@ -320,6 +320,18 @@ fn install(o: &Owner, payload: &Value) -> Value {
             if let Some(at) = terrain_ages(&c).built_at_of(&rec) {
                 c.library.update(&id, &json!({ "mapBuiltAt": crate::js::json_number(at) }), None).map_err(io)?;
             }
+            // A whole-map terrain older than the game's map goes in off: installing it after the
+            // once-per-map pass must not leave the old map serving (terrain_age.rs, issue #122).
+            let stale_off = {
+                let made = c.library.find(&id).cloned().unwrap_or_else(|| rec.clone());
+                if terrain_ages(&c).is_stale_record(&made) {
+                    let Core { installer, library, .. } = &mut *c;
+                    let _ = switch_off(installer, library, &made);
+                    vec![crate::js::string(&made["name"])]
+                } else {
+                    Vec::new()
+                }
+            };
             let lifted = harvest(&mut c, &id);
             if cat == "cursors" {
                 let _ = c.installer.ensure_cursor_store(id.as_str(), &files(&rec));
@@ -341,7 +353,7 @@ fn install(o: &Owner, payload: &Value) -> Value {
             } else {
                 Vec::new()
             };
-            (c.library.find(&id).cloned().unwrap_or(rec), lifted.is_some_and(|(d, _)| d > 0), folded, bg_off)
+            (c.library.find(&id).cloned().unwrap_or(rec), lifted.is_some_and(|(d, _)| d > 0), folded, bg_off, stale_off)
         };
         if rebuild {
             let _ = o.refresh_schema_in_background().recv();
@@ -350,7 +362,9 @@ fn install(o: &Owner, payload: &Value) -> Value {
         crate::owner_game::carry_stale_mods(o, patch_marks(o, false));
         o.progress(json!({ "type": "done", "label": name }));
         count_install(o, &cat, &name, payload.get("styleLabel"));
-        Ok(json!({ "ok": true, "record": rec, "replaced": replaced, "replacedBackgrounds": bg_off, "folded": folded }))
+        Ok(
+            json!({ "ok": true, "record": rec, "replaced": replaced, "replacedBackgrounds": bg_off, "folded": folded, "staleOff": stale_off }),
+        )
     };
     match run() {
         Ok(v) => v,

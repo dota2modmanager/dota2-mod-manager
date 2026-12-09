@@ -47,7 +47,7 @@ export interface ModPart {
 
 export interface ModsApi {
   /** `folded`: the mods the shared pack took in to make room (crates/mm-core/src/owner/owner_packs.rs make_room) */
-  install: (payload: InstallRequest) => Promise<Reply<{ record: LibRecord; replaced?: string[]; replacedBackgrounds?: string[]; already?: boolean; folded?: string[] }>>;
+  install: (payload: InstallRequest) => Promise<Reply<{ record: LibRecord; replaced?: string[]; replacedBackgrounds?: string[]; already?: boolean; folded?: string[]; staleOff?: string[] }>>;
   list: () => Promise<ModsList>;
   switchOffStaleTerrains: () => Promise<Reply<{ names: string[] }>>;
   setEnabled: (id: string, enabled: boolean) => Promise<Reply<{ replaced?: string[]; replacedBackgrounds?: string[] }>>;
