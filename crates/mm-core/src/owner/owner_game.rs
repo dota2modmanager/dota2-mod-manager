@@ -680,33 +680,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             spread(Ok(s))
         }
         "arcana:install" => {
-            if let Some(stop) = o.blocked("install") {
-                return stop;
-            }
-            let mut lines = Vec::new();
-            let r = {
-                let mut core = o.core();
-                let c = &mut *core;
-                let game = c.game();
-                let svc = c.kept.arcana(&game);
-                let r = svc
-                    .install(&c.installer, &mut c.library, (&a0, &arg(args, 1), &arg(args, 2)), &mut |m| lines.push(m));
-                if r.is_ok() {
-                    crate::owner_packs::after_deploy_master(c);
-                }
-                r
-            };
-            for l in lines {
-                o.diag(&l);
-            }
-            match r {
-                Ok(record) => {
-                    // the window does not wait on the table, the bar at the bottom counts it
-                    drop(o.refresh_schema_in_background());
-                    json!({ "ok": true, "record": record })
-                }
-                Err(e) => json!({ "error": e }),
-            }
+            arcana_install(o, (&a0, &arg(args, 1), &arg(args, 2)), crate::arcana_service::ArcanaService::build_plan)
         }
         "map:state" => {
             let mut lines = Vec::new();
@@ -720,30 +694,89 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             spread(Ok(s))
         }
         "map:install" => {
-            if let Some(stop) = o.blocked("install") {
-                return stop;
-            }
-            let mut lines = Vec::new();
-            let r = {
-                let mut core = o.core();
-                let c = &mut *core;
-                let svc = crate::map_looks_service::MapLooks::new(c.game());
-                let r = svc
-                    .install(&c.installer, &mut c.library, (&a0, &arg(args, 1), &arg(args, 2)), &mut |m| lines.push(m));
-                if r.is_ok() {
-                    crate::owner_packs::after_deploy_master(c);
-                }
-                r
-            };
-            for l in lines {
-                o.diag(&l);
-            }
-            match r {
-                Ok(record) => json!({ "ok": true, "record": record }),
-                Err(e) => json!({ "error": e }),
-            }
+            map_install(o, (&a0, &arg(args, 1), &arg(args, 2)), |svc, args, log| svc.build_install(args, log))
         }
         _ => json!({ "error": format!("no handler for {channel}") }),
+    }
+}
+
+/// arcana:install, split so the pak build runs with the core's lock let go: recolouring hundreds
+/// of files out of pak01 takes seconds, and holding the lock froze every other channel. `build` is
+/// the off-lock step; the channel passes `ArcanaService::build_plan`, a test a blocking stand-in.
+pub(crate) fn arcana_install(
+    o: &Owner,
+    args: (&Value, &Value, &Value),
+    build: impl FnOnce(&crate::arcana_service::InstallPlan, &mut dyn FnMut(String)) -> Result<Vec<u8>, String>,
+) -> Value {
+    if let Some(stop) = o.blocked("install") {
+        return stop;
+    }
+    let mut lines = Vec::new();
+    let r = (|| {
+        let plan = {
+            let mut core = o.core();
+            let c = &mut *core;
+            let game = c.game();
+            c.kept.arcana(&game).prepare_install(&c.library, args)?
+        };
+        let vpk = build(&plan, &mut |m| lines.push(m))?;
+        let mut core = o.core();
+        let c = &mut *core;
+        let game = c.game();
+        let svc = c.kept.arcana(&game);
+        let r = svc.install_built(&c.installer, &mut c.library, plan, &vpk, &mut |m| lines.push(m));
+        if r.is_ok() {
+            crate::owner_packs::after_deploy_master(c);
+        }
+        r
+    })();
+    for l in lines {
+        o.diag(&l);
+    }
+    match r {
+        Ok(record) => {
+            // the window does not wait on the table, the bar at the bottom counts it
+            drop(o.refresh_schema_in_background());
+            json!({ "ok": true, "record": record })
+        }
+        Err(e) => json!({ "error": e }),
+    }
+}
+
+/// map:install, split so reading pak01/items_game and building the pak run with the core's lock
+/// let go: parsing the 50 MB item table and packing tower or tree assets held every other channel
+/// behind it. `build` is the off-lock step; the channel passes `MapLooks::build_install`, a test a
+/// blocking stand-in.
+pub(crate) fn map_install(
+    o: &Owner,
+    args: (&Value, &Value, &Value),
+    build: impl FnOnce(
+        &crate::map_looks_service::MapLooks,
+        (&Value, &Value, &Value),
+        &mut dyn FnMut(String),
+    ) -> Result<crate::map_looks_service::Built, String>,
+) -> Value {
+    if let Some(stop) = o.blocked("install") {
+        return stop;
+    }
+    let mut lines = Vec::new();
+    let r = (|| {
+        let svc = crate::map_looks_service::MapLooks::new(o.core().game());
+        let built = build(&svc, args, &mut |m| lines.push(m))?;
+        let mut core = o.core();
+        let c = &mut *core;
+        let r = svc.install_built(&c.installer, &mut c.library, built, &mut |m| lines.push(m));
+        if r.is_ok() {
+            crate::owner_packs::after_deploy_master(c);
+        }
+        r
+    })();
+    for l in lines {
+        o.diag(&l);
+    }
+    match r {
+        Ok(record) => json!({ "ok": true, "record": record }),
+        Err(e) => json!({ "error": e }),
     }
 }
 
@@ -950,3 +983,7 @@ mod slots_tests {
         assert_eq!(slim["heroAttrs"], whole["heroAttrs"]);
     }
 }
+
+#[cfg(test)]
+#[path = "owner_game_tests.rs"]
+mod install_tests;

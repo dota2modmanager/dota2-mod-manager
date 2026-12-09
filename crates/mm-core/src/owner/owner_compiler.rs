@@ -137,22 +137,7 @@ fn answer(o: &Owner, channel: &str) -> Value {
             json!({ "ok": true, "state": state(o) })
         }
         "compiler:prepare" => {
-            let mut lines = Vec::new();
-            let r = {
-                let c = o.core();
-                let k = keeper(&c);
-                compiler(&c).prepare(k.as_ref(), &mut crate::run_process::run, &mut |m| lines.push(m))
-            };
-            for l in lines {
-                o.diag(&l);
-            }
-            match r {
-                Ok(_) => json!({ "ok": true, "state": state(o) }),
-                Err(e) => {
-                    o.diag(&format!("compiler: not ready: {e}"));
-                    json!({ "error": e, "state": state(o) })
-                }
-            }
+            compiler_prepare(o, |rc, k, log| rc.prepare(k.as_ref(), &mut crate::run_process::run, log).map(|_| ()))
         }
         _ => json!({ "error": format!("no handler for {channel}") }),
     }
@@ -207,6 +192,33 @@ pub(crate) fn compiler_check(o: &Owner, run: RunProcess) -> Value {
         let _ = keep_tools(o, false);
     }
     answer
+}
+
+/// compiler:prepare, run so the window is not held behind Wine's prefix setup: it reads the
+/// compiler and its keeper under the core, runs [`ResourceCompiler::prepare`] with the core let
+/// go under [`crate::owner_tools::compiled_turn`], and re-reads Settings' state under the core
+/// again. `prep` is the off-lock step; the channel passes [`ResourceCompiler::prepare`], a test
+/// blocks inside it to prove the core is free meanwhile.
+pub(crate) fn compiler_prepare(
+    o: &Owner,
+    prep: impl FnOnce(ResourceCompiler, Option<ToolsKeeper>, &mut dyn FnMut(String)) -> Result<(), String>,
+) -> Value {
+    let r = crate::owner_tools::compiled_turn(
+        o,
+        |c, _log| Ok((compiler(c), keeper(c))),
+        |(rc, k), log| Ok(prep(rc, k, log)),
+        |c, result, log| {
+            let now = compiler(c).state(keeper(c).as_ref(), log);
+            Ok(match result {
+                Ok(()) => json!({ "ok": true, "state": now }),
+                Err(e) => {
+                    log(format!("compiler: not ready: {e}"));
+                    json!({ "error": e, "state": now })
+                }
+            })
+        },
+    );
+    r.unwrap_or_else(|e| json!({ "error": e }))
 }
 
 // compiler:check runs its empty-model compile through `compiled_turn`: prepare under the core, the
@@ -302,6 +314,46 @@ mod compiler_compile_tests {
         let answer = worker.join().unwrap();
         // the stand-in compiler made no file, so the check fails, but it still answers with the state
         assert!(answer.get("state").is_some(), "the check answered without the compiler state");
+        f.o.settled();
+    }
+
+    #[test]
+    fn the_core_is_free_while_compiler_prepare_runs() {
+        let f = fixture();
+        let entered = Arc::new(AtomicBool::new(false));
+        let seen = entered.clone();
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        // the prepare runner: blocks until the test lets go, standing in for wineboot --init
+        let mut run = move |_: &str, _: &[String], _: Option<&std::path::Path>, _: &[(String, String)], _: u64| {
+            seen.store(true, Ordering::SeqCst);
+            let _ = rx.recv();
+            Ok((0, String::new()))
+        };
+
+        let o = f.o.clone();
+        let worker = std::thread::spawn(move || {
+            compiler_prepare(&o, |mut rc, k, log| {
+                // force the Wine prefix path so prepare calls `run` on Windows too
+                rc.needs_wine = true;
+                rc.wine = Some(PathBuf::from("wine"));
+                rc.prepare(k.as_ref(), &mut run, log).map(|_| ())
+            })
+        });
+
+        let until = Instant::now() + Duration::from_secs(10);
+        while !entered.load(Ordering::SeqCst) {
+            assert!(Instant::now() < until, "compiler:prepare never reached its runner");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+
+        // the core is free while prepare runs: the old channel held it here and this failed
+        assert!(f.o.core.try_lock().is_ok(), "compiler:prepare held the core across prepare");
+        // the one compile turn is held, so no compile runs beside prefix setup
+        assert!(crate::owner_tools::COMPILE_TURN.try_lock().is_err(), "the compile turn was not held");
+
+        tx.send(()).unwrap();
+        let answer = worker.join().unwrap();
+        assert!(answer.get("state").is_some(), "compiler:prepare answered without the compiler state");
         f.o.settled();
     }
 }
