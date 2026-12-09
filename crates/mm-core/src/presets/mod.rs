@@ -1,6 +1,5 @@
 //! Presets: links, .d2mm files, the plan, the ones the community publishes.
 
-pub mod clarity;
 pub mod community_presets;
 pub mod preset_install;
 pub mod preset_link;

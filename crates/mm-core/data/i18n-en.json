@@ -392,8 +392,6 @@
 ["{0} · персона", "{0} · persona"],
 ["Не удалось открыть архив мода: {0}", "Could not open the mod's archive: {0}"],
 ["Звука нет ни в моде, ни в папке игры", "The sound is in neither the mod nor the game folder"],
-["Мода «{0}» нет в каталоге", "The catalog has no mod called “{0}”"],
-["Профиль не применён: возвращать нечего", "The profile is not on: there is nothing to put back"],
 ["Звук слишком большой, чтобы его послушать здесь", "The sound is too big to hear here"],
 ["Нет предмета {0} в таблице игры", "Item {0} is not in the game's item table"],
 ["Персона {0} не меняет модель героя", "Persona {0} does not change the hero's model"],

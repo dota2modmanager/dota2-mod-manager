@@ -15,7 +15,6 @@ import type { Preview3dApi } from './preview3d.ts';
 import type { CreatorApi } from './creator.ts';
 import type { CursorApi } from './cursor.ts';
 import type { ModsApi, PacksApi } from './mods.ts';
-import type { ClarityApi } from './clarity.ts';
 
 export interface Api extends AppApi {
   catalog: CatalogApi;
@@ -58,6 +57,5 @@ export interface Api extends AppApi {
   cursor: CursorApi;
   packs: PacksApi;
   presets: PresetsApi;
-  clarity: ClarityApi;
   community: CommunityApi;
 }

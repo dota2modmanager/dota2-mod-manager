@@ -101,9 +101,7 @@ pub(crate) use owner::{
     owner_mod_look, owner_mod_sounds, owner_mods, owner_packs, owner_pictures, owner_presets, owner_preview3d,
     owner_profile, owner_settings, owner_social, owner_studios, owner_support, owner_tools,
 };
-pub(crate) use presets::{
-    clarity, community_presets, preset_install, preset_link, preset_plan, preset_share, presets_service,
-};
+pub(crate) use presets::{community_presets, preset_install, preset_link, preset_plan, preset_share, presets_service};
 pub(crate) use schema::{
     build_undo, item_files, item_files_service, item_in_body, item_replacement, match_hold, schema_build,
     schema_cosmetics, schema_harvest,

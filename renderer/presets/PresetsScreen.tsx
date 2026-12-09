@@ -9,7 +9,6 @@ import { bindContextMenu } from '../ui/menu.ts';
 import type { PresetsActions, PresetsModel } from './model.ts';
 import { OwnPresetCard, SharedPresetCard } from './PresetCard.tsx';
 import { CommunitySection } from './CommunitySection.tsx';
-import { ClarityCard } from './ClarityCard.tsx';
 
 function PresetsScreen({ m, actions }: { m: PresetsModel; actions: PresetsActions }) {
   const name = useRef<HTMLInputElement>(null);
@@ -49,13 +48,6 @@ function PresetsScreen({ m, actions }: { m: PresetsModel; actions: PresetsAction
           </div>
         )}
       </div>
-      {m.clarity && (
-        <>
-          <div className="preset-ready-list">
-            <ClarityCard v={m.clarity} index={0} actions={actions.clarity} />
-          </div>
-        </>
-      )}
       {m.community && <CommunitySection c={m.community} actions={actions} />}
     </>
   );
