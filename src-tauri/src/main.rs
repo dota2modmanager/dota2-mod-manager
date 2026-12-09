@@ -288,9 +288,10 @@ fn main() {
     if let Some(code) = command_line::run(&argv, portable.as_deref(), &context) {
         std::process::exit(code);
     }
-    // no engine that works and none of ours yet: the box offers ours before the window fails;
-    // then this start counts as one that may fail until its page is up
-    own_webview::offer_at_start();
+    // no engine that works and none of ours yet: the box offers ours before the window fails (a
+    // start at logon fetches ours quietly instead); then this start counts as one that may fail
+    // until its page is up
+    own_webview::offer_at_start(&argv, portable.as_deref(), &context.config().identifier);
     own_webview::begin();
 
     tauri::Builder::default()

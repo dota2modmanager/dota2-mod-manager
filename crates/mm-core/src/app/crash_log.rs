@@ -13,7 +13,8 @@
 //! build leaves in CI turns them into our files and lines (tools/dev/symbolize-crash.mjs).
 
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 use serde_json::{json, Value};
 
@@ -23,6 +24,31 @@ const KEPT: usize = 10;
 const TEXT_MAX: usize = 4000;
 
 static INSTALLED: OnceLock<()> = OnceLock::new();
+static SKIP: AtomicBool = AtomicBool::new(false);
+static NOTE: Mutex<Option<String>> = Mutex::new(None);
+
+/// The next recorded crash is dropped: the shell starts the app again quietly after a WebView
+/// refusal, and the incident's one record is written by the last try in the chain, not by every
+/// one of them (a logon incident used to leave six identical records behind).
+pub fn skip_next() {
+    SKIP.store(true, Ordering::Relaxed);
+}
+
+/// A line added to the next recorded crash's text: the shell says what a chain of quiet starts
+/// saw (the WebView2 codes of the whole incident) before the last of them writes its record.
+pub fn annotate(line: &str) {
+    if let Ok(mut note) = NOTE.lock() {
+        *note = Some(line.to_string());
+    }
+}
+
+fn take_skip() -> bool {
+    SKIP.swap(false, Ordering::Relaxed)
+}
+
+fn take_note() -> Option<String> {
+    NOTE.lock().ok().and_then(|mut note| note.take())
+}
 
 /// Chains a panic hook that writes each panic to `dir/crashes.json`. Once per process; the hook
 /// before it (the shell's failed-start box) still runs first.
@@ -150,9 +176,23 @@ pub fn record(dir: &Path, version: &str, thread: &str, text: &str, at: &str) {
     record_with(dir, version, thread, text, "", at);
 }
 
+/// `record` with the current time, for a failure the shell reports outside a panic (a start at
+/// logon that gave up quietly, src-tauri/src/own_webview.rs).
+pub fn record_now(dir: &Path, version: &str, thread: &str, text: &str) {
+    let at = crate::mods_listing::iso_now();
+    record(dir, version, thread, text, &at);
+}
+
 /// `record` with the stack's frames, which the window does not show (only the report carries them).
 pub fn record_with(dir: &Path, version: &str, thread: &str, text: &str, frames: &str, at: &str) {
-    let text: String = scrub(text, None).chars().take(TEXT_MAX).collect();
+    if take_skip() {
+        return;
+    }
+    let mut text: String = scrub(text, None).chars().take(TEXT_MAX).collect();
+    if let Some(note) = take_note() {
+        text.push('\n');
+        text.push_str(&note);
+    }
     let mut entry = json!({ "at": at, "version": version, "thread": thread, "text": text });
     if !frames.is_empty() {
         entry["frames"] = json!(frames);
@@ -275,6 +315,29 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn a_quiet_retry_chain_leaves_one_record_and_it_names_the_incident() {
+        let d = tmp("chain");
+        // every try but the last is dropped: the app started again quietly instead of failing
+        for _ in 0..5 {
+            skip_next();
+            record(&d, "4.8.2", "main", "failed to create webview: 0x80070005", "2026-12-09T10:00:00Z");
+        }
+        assert!(read(&d).is_empty(), "the tries that started the next one leave no record");
+        // the last try writes the incident's one record, with what all of them saw
+        annotate("webview startup: 6 refusals in a row: 0x80070005 x6");
+        record(&d, "4.8.2", "main", "failed to create webview: 0x80070005", "2026-12-09T10:01:00Z");
+        let list = read(&d);
+        assert_eq!(list.len(), 1, "one crash per incident");
+        let text = list[0]["text"].as_str().unwrap();
+        assert!(text.contains("failed to create webview"), "{text}");
+        assert!(text.contains("0x80070005 x6"), "the record lists the codes of the chain: {text}");
+        record(&d, "4.8.2", "main", "an ordinary crash", "2026-12-09T10:02:00Z");
+        assert_eq!(read(&d).len(), 2, "the skip and the note are each used once");
+        assert_eq!(read(&d)[1]["text"], "an ordinary crash");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
