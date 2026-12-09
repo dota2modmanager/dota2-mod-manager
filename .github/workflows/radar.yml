@@ -67,6 +67,8 @@ jobs:
           STATS_APP_TOKEN: ${{ secrets.STATS_APP_TOKEN }}
           UPLOADER_APP_TOKEN: ${{ secrets.UPLOADER_APP_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          MERGE_APP_ID: ${{ secrets.MERGE_APP_ID }}
+          MERGE_APP_PRIVATE_KEY: ${{ secrets.MERGE_APP_PRIVATE_KEY }}
         run: node tools/ops/check-credentials.mjs
 
       # The webhook address is a credential. The script never prints it, including in an error.

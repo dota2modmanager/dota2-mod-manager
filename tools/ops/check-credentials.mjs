@@ -22,6 +22,7 @@
  *
  * Usage: node tools/ops/check-credentials.mjs   (with the secrets in the environment)
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -64,6 +65,18 @@ async function webhook(name, url, { http }) {
   const res = await http(url);
   if (res.status === 200 && res.json && res.json.id) return ok('the webhook exists');
   return failed(`Discord answers HTTP ${res.status}: the webhook was deleted or the address is wrong`);
+}
+
+function githubAppJwt(appId, privateKeyPem, now = Math.floor(Date.now() / 1000)) {
+  const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({ iat: now - 60, exp: now + 540, iss: String(appId).trim() })).toString('base64url');
+  const signingInput = `${header}.${payload}`;
+  const key = crypto.createPrivateKey(privateKeyPem);
+  if (key.asymmetricKeyType !== 'rsa') {
+    throw new Error(`expected an RSA private key, got ${key.asymmetricKeyType || 'unknown'}`);
+  }
+  const signature = crypto.sign('RSA-SHA256', Buffer.from(signingInput), key).toString('base64url');
+  return `${signingInput}.${signature}`;
 }
 
 /**
@@ -223,6 +236,34 @@ export const CHECKS = {
     const said = await ssh(env.FINGERPRINTS_DEPLOY_KEY);
     if (String(said).includes(`Hi ${REPO}!`)) return ok('opens this repository over SSH');
     return failed('GitHub does not accept the key over SSH: it was removed from the repository, or the secret holds something else');
+  },
+
+  async MERGE_APP_PRIVATE_KEY(env, { http }) {
+    if (!env.MERGE_APP_PRIVATE_KEY) return missing('MERGE_APP_PRIVATE_KEY');
+    if (!env.MERGE_APP_ID || !String(env.MERGE_APP_ID).trim()) {
+      return failed('MERGE_APP_ID is not set, so the GitHub App private key could not be verified');
+    }
+    let jwt;
+    try {
+      jwt = githubAppJwt(env.MERGE_APP_ID, env.MERGE_APP_PRIVATE_KEY);
+    } catch (err) {
+      return failed(`MERGE_APP_PRIVATE_KEY could not be parsed as an RSA PEM private key: ${err.message}`);
+    }
+    const res = await http('https://api.github.com/app', {
+      headers: {
+        Authorization: `Bearer ${jwt}`,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'dota2-mod-manager-radar',
+      },
+    });
+    if (res.status === 200 && res.json && res.json.slug) return ok(`GitHub accepts the key (${res.json.slug})`);
+    if (res.status === 401) return failed('GitHub rejects the JWT (HTTP 401): the private key was deleted or does not match MERGE_APP_ID');
+    return failed(`GitHub answers HTTP ${res.status}`);
+  },
+
+  async MERGE_APP_ID(env) {
+    return env.MERGE_APP_ID ? ok('set; used by the merge app check above') : missing('MERGE_APP_ID');
   },
 };
 

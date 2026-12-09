@@ -4,6 +4,13 @@
 # `gh pr merge --auto` waits for every required check, so an update that breaks the suite on
 # either system, CodeQL, the Linux build or installing a mod through the window never lands.
 #
+# Auto-merge enabled by GITHUB_TOKEN is never picked up by the merge queue (Dependabot pull
+# requests sat for days until a person enqueued them), so the merge step uses an installation
+# token from the merge bot GitHub App, scoped to this repository, and falls back to github.token
+# when the app secrets are not set. Workflows triggered by Dependabot pull requests read secrets
+# from the Dependabot secret store rather than the Actions one, so MERGE_APP_ID and
+# MERGE_APP_PRIVATE_KEY are set in both stores (Dependabot for this job, Actions for radar.yml).
+#
 # Anything else waits for a person, with the major-update label, and the radar lists it among
 # the pull requests waiting on a decision. Majors changed the runtime and the site generator
 # under this project twice in a month (Electron 43 to 44, Astro 5 to 7), and the Astro one built
@@ -32,10 +39,20 @@ jobs:
         id: meta
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
 
+      - name: Mint a merge-bot token for minor and patch updates
+        id: app
+        if: steps.meta.outputs.update-type == 'version-update:semver-minor' || steps.meta.outputs.update-type == 'version-update:semver-patch'
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.MERGE_APP_ID }}
+          private-key: ${{ secrets.MERGE_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+
       - name: Minor and patch merge themselves once the required checks pass
         if: steps.meta.outputs.update-type == 'version-update:semver-minor' || steps.meta.outputs.update-type == 'version-update:semver-patch'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
           PR: ${{ github.event.pull_request.html_url }}
         run: gh pr merge --auto --squash "$PR"
 
