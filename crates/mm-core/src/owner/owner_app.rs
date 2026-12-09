@@ -128,9 +128,18 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             )
         }
         "misc:clearCache" => {
-            o.core().installer.clear_download_cache();
+            // The core is let go before forget takes the unpacking lock. A sound mod opening holds
+            // that lock across its download and waits for the core (owner_mod_sounds::opened), so
+            // `forget(&o.core().user_data)` — the guard living to the end of the statement — held the
+            // core while waiting for the unpacking lock and deadlocked every channel: the hard freeze
+            // a 4.8.1 user hit hearing a sound mod after clearing the cache.
+            let user_data = {
+                let c = o.core();
+                c.installer.clear_download_cache();
+                c.user_data.clone()
+            };
             // the sounds a mod window unpacked come out of those downloads, and go with them
-            crate::owner_mod_sounds::forget(&o.core().user_data);
+            crate::owner_mod_sounds::forget(&user_data);
             json!({ "ok": true })
         }
         "misc:openCacheFolder" => {

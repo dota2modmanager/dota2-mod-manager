@@ -184,3 +184,86 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         _ => Value::Null,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::owner::{Options, Shell};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    struct Quiet;
+    impl Shell for Quiet {
+        fn event(&self, _channel: &str, _args: Vec<Value>) {}
+        fn request(&self, _method: &str, _args: Vec<Value>) -> Result<Value, String> {
+            Ok(Value::Null)
+        }
+    }
+
+    /// Clearing the cache must let the core go before it takes the unpacking lock. A sound mod
+    /// opening holds that lock across its download and waits for the core (`opened`), so a clear
+    /// that holds the core while `forget` waits for the unpacking lock deadlocks the two: every
+    /// channel then waits on the core forever, the hard freeze reported on 4.8.1. The open here is
+    /// stood in for by holding the unpacking lock; the probe is the core the open would wait on.
+    #[test]
+    fn clearing_the_cache_does_not_hold_the_core_while_it_waits_for_the_unpacking_lock() {
+        let ud = std::env::temp_dir().join(format!("mm-clear-cache-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&ud).unwrap();
+        std::fs::write(ud.join("settings.json"), r#"{"uiLang":"en"}"#).unwrap();
+        let o = Owner::start(
+            Options {
+                user_data: ud.clone(),
+                app_version: "9.9.9".into(),
+                app_root: ud.clone(),
+                downloads: ud.clone(),
+                uninstall: false,
+                system_languages: None,
+                find_game: Box::new(|| None),
+                dota_running: Box::new(|| false),
+                now: crate::net_fetch::now_ms,
+            },
+            Arc::new(Quiet),
+        );
+
+        // an open in progress holds the unpacking lock across its download
+        let unpacking = UNPACKING.lock().unwrap_or_else(|e| e.into_inner());
+
+        let worker = {
+            let o = o.clone();
+            let cleared = Arc::new(AtomicBool::new(false));
+            let done = cleared.clone();
+            let h = std::thread::spawn(move || {
+                o.invoke("misc:clearCache", &[]);
+                done.store(true, Ordering::SeqCst);
+            });
+            // let it reach forget() and block on the unpacking lock the open holds
+            std::thread::sleep(Duration::from_millis(500));
+            assert!(!cleared.load(Ordering::SeqCst), "the clear should wait for the open to finish");
+            h
+        };
+
+        // while the clear waits, the core must be free for the open to take
+        let (tx, rx) = mpsc::channel();
+        let probe = {
+            let o = o.clone();
+            std::thread::spawn(move || {
+                let _core = o.core();
+                let _ = tx.send(());
+            })
+        };
+        let core_free = rx.recv_timeout(Duration::from_secs(3)).is_ok();
+
+        // let the open finish so the clear completes and both threads can be joined
+        drop(unpacking);
+        worker.join().unwrap();
+        probe.join().unwrap();
+        assert!(
+            core_free,
+            "clearCache held the core while waiting for the unpacking lock: a sound mod opening deadlocks it"
+        );
+
+        drop(o);
+        let _ = std::fs::remove_dir_all(&ud);
+    }
+}
