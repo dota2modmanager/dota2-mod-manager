@@ -31,6 +31,11 @@ fn map_file_of(rec: &Value) -> Option<LibFile> {
         .find(|f| f.root == "lang" && f.rel_path.to_lowercase() == MAP_REL)
 }
 
+/// Whether the record replaces the whole map (<language>/maps/dota.vpk).
+pub fn has_map(rec: &Value) -> bool {
+    map_file_of(rec).is_some()
+}
+
 /// The file's modified time in milliseconds, as Node's `mtimeMs` has it.
 pub fn mtime_ms(p: &Path) -> Option<f64> {
     let t = fs::metadata(p).ok()?.modified().ok()?;
@@ -183,7 +188,7 @@ impl TerrainAges {
     /// Whether a record is a whole-map terrain older than the game's current map. Turning one on or
     /// installing it after the once-per-map pass must not leave the old map serving (issue #122).
     pub fn is_stale_record(&self, rec: &Value) -> bool {
-        map_file_of(rec).is_some() && is_stale(self.built_at_of(rec), self.map_at())
+        has_map(rec) && is_stale(self.built_at_of(rec), self.map_at())
     }
 
     /// For each whole-map terrain in the list, by record id.

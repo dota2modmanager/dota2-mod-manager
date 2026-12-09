@@ -10,8 +10,9 @@ export interface Tag {
   icon?: string;
   title?: string;
   /** the pill opens a window: 'covers' is the list of who covers the row (views/library/covers.ts),
-   * 'prePatch' what a Dota update changed under the mod (views/library/pre-patch.ts) */
-  opens?: 'covers' | 'prePatch';
+   * 'prePatch' what a Dota update changed under the mod (views/library/pre-patch.ts),
+   * 'staleMap' the fix for a terrain the game's new map left behind (views/library/stale-map.ts) */
+  opens?: 'covers' | 'prePatch' | 'staleMap';
 }
 
 /** A row's picture: a preview, a picture fetched by name when it scrolls near, or only a glyph. */
@@ -169,6 +170,8 @@ export interface LibraryActions {
   covers: (key: string) => void;
   /** the window that lists what a Dota update changed under a mod, and what to do about it */
   prePatch: (id: string) => void;
+  /** the window that fixes a terrain the game's new map left behind (views/library/stale-map.ts) */
+  staleMap: (id: string) => void;
   banner: (id: string, data?: string) => Promise<void>;
   enableAll: (on: boolean) => void;
   disableCosmetics: () => void;

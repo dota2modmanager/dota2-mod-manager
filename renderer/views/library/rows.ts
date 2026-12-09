@@ -3,7 +3,7 @@ import { COSMETIC_PREFIX } from '../../core/constants.ts';
 import { matchLabel } from '../../core/installed.ts';
 import { catName, catIcon } from '../../core/categories.ts';
 import { isCursorRec, isFontRec, isCosmeticRec, effectNames } from '../../core/records.ts';
-import { staleTerrainWhy } from '../../core/terrain-age.ts';
+import { staleFix, staleTerrainText } from '../../core/terrain-age.ts';
 import { fmtMB } from '../../ui/format.ts';
 import { cosmeticName } from '../../ui/cosmetic-name.ts';
 import { catalogName, catalogLabel } from '../../ui/catalog-name.ts';
@@ -36,6 +36,17 @@ function coveredTag(x: { coveredBy?: Cover[]; enabled: boolean }): Tag | null {
   const who = by.map((c) => `«${catalogName(c.name)}» (${c.files})`).join(', ');
   return { cls: 'covered', icon: 'layers', text: L`перекрыт`, opens: 'covers',
     title: L`Файлов перекрыто: ${total} — ${who}. Побеждает мод, который загружается раньше; порядок меняется правой кнопкой.` };
+}
+
+/* A whole-map terrain the game's new map left behind (core/terrain-age.ts). Clickable when a fix
+ * is on offer — the author's new build or a rebuild of one's own map; when the author has not
+ * updated yet, the pill is not a promise: it just says so in its title. */
+function staleMapTag(rec: LibRecord): Tag | null {
+  if (!rec.staleMap) return null;
+  const fix = staleFix(rec);
+  const tag: Tag = { cls: 'stale', icon: 'history', text: L`старая карта`, title: staleTerrainText(rec) };
+  if (fix === 'update' || fix === 'rebuild') tag.opens = 'staleMap';
+  return tag;
 }
 
 /* A Dota update changed files this mod replaces, so the mod now puts the old versions back over
@@ -85,7 +96,7 @@ export function modRow(rec: LibRecord, index: number): RowModel {
       rec.match ? { cls: 'match', text: matchLabel(rec.match) } : rec.info ? { cls: '', text: catalogLabel(rec.info) } : null,
       schemaTag(rec),
       coveredTag(rec),
-      rec.staleMap ? { cls: 'stale', icon: 'history', text: L`старая карта`, title: staleTerrainWhy() } : null,
+      staleMapTag(rec),
       prePatchTag(rec),
       rec.updateAvailable ? { cls: 'update', icon: 'upgrade', text: L`новая версия`, title: L`Автор выложил новую версию мода. Обнови его правой кнопкой: файл скачается заново, а место в порядке загрузки и включённость останутся.` } : null,
       issueTag(rec),

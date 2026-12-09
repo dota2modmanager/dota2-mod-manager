@@ -131,5 +131,21 @@ const EN = {
   'Выбрать файл…': 'Choose a file…', 'с': 's', 'Вместо звука игры': 'Instead of the game sound', 'Поверх звука игры': 'Over the game sound',
   'Поставить': 'Put it on', 'Уже стоят': 'Already on', 'поверх': 'over', 'вместо': 'instead',
   'Звук собирает компилятор Valve из Dota 2 Workshop Tools, бесплатного DLC в Steam. Один файл до 30 секунд, громкий приводится к уровню звуков игры.': 'Valve’s compiler from the Dota 2 Workshop Tools, a free DLC in Steam, builds the sound. One file up to 30 seconds; a loud one is brought down to the level of the game sounds.', 'Не удалось прочитать звуки игры': 'Could not read the game sounds', 'Этот файл не читается как звук': 'This file does not read as a sound', 'Изменить звуки': 'Change the sounds',
+  // ---------- a terrain the game's new map left behind (library rows, views/library/stale-map) ----------
+  'Автор выложил сборку для новой карты. Открой метку, чтобы обновить ландшафт.': 'The author published a build for the new map. Open the mark to update the terrain.',
+  'Карту можно пересобрать под новую. Открой метку, чтобы пересобрать с теми же настройками.': 'The map can be rebuilt for the new one. Open the mark to rebuild it with the same settings.',
+  'Новой сборки пока нет: автор не обновил ландшафт под новую карту. Он остаётся выключенным.': 'No new build yet: the author has not updated the terrain for the new map. It stays switched off.',
+  'Карта в игре новее ландшафта «{0}»': 'The map in the game is newer than the terrain «{0}»',
+  'Dota обновила карту, а ландшафт собран под прежнюю: с ним пропадают деревья, падает FPS и может не работать поиск матча. Он выключен.': 'Dota updated its map, and the terrain was built for the old one: with it the trees go missing, the frames drop and matchmaking may refuse you. It is switched off.',
+  'Автор выложил сборку для новой карты: обнови ландшафт, и он включится обратно.': 'The author published a build for the new map: update the terrain and it comes back on.',
+  'Карту можно пересобрать под новую с теми же настройками — и она включится обратно.': 'The map can be rebuilt for the new one with the same settings — and it comes back on.',
+  'Обновить и включить': 'Update and switch on', 'Пересобрать': 'Rebuild',
+  'Обновить под новую карту': 'Update for the new map', 'Пересобрать под новую карту': 'Rebuild for the new map',
+  'Обновлён, но остался выключенным: новый файл всё ещё собран под прежнюю карту.': 'Updated, but it stayed off: the new file is still built for the old map.',
+  'Пересобрана, но осталась выключенной: её основа всё ещё собрана под прежнюю карту.': 'Rebuilt, but it stayed off: its base is still built for the old map.',
+  '«{0}» обновлён под новую карту и включён': '«{0}» updated for the new map and switched on',
+  '«{0}» пересобрана под новую карту и включена': '«{0}» rebuilt for the new map and switched on',
+  'Пересобираю «{0}»…': 'Rebuilding «{0}»…',
+  'Пересобрать не выйдет: запись потеряла свои настройки': 'No rebuild: the record lost its settings',
 };
 window.EN_MORE = Object.assign(window.EN_MORE || {}, EN);

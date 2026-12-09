@@ -14,7 +14,7 @@ import type { LibraryActions } from '../../library/model.ts';
 import { external } from './external.ts';
 import { handleImportResult } from './import.ts';
 import { pickModsDialog } from './pick-mods.ts';
-import { combineSelection, deleteRecord, menuFor, standalonePackable, updateRecord } from './record-actions.ts';
+import { combineSelection, deleteRecord, fixStaleMap, menuFor, standalonePackable, updateRecord } from './record-actions.ts';
 import { lib, recById, screen } from './state.ts';
 import { showCovers } from './covers.ts';
 import { showPrePatch } from './pre-patch.ts';
@@ -258,6 +258,7 @@ export const actions: LibraryActions = {
     if (res && 'error' in res && res.error) toast(res.error, 'error', 6000);
     await screen.reload();
   },
+  staleMap: (id) => { fixStaleMap(id); },
   banner,
   enableAll: (on) => { enableAll(on); },
   disableCosmetics: async () => {

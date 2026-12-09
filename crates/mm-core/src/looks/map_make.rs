@@ -255,6 +255,12 @@ impl MapMake {
             store_file: Some(self.user_data.join("terrain-ages.json")),
         };
         let map_built_at = self.map_built_at(&ages, &choice, base_file.as_deref(), old.as_ref(), map_bytes.is_some());
+        // A map built on a base older than the game's map is stale as it lands: it goes in off,
+        // the way a catalog terrain older than the game's map does (terrain_age.rs). Without this
+        // the window's "apply" switched a stale map on, and owner_library.rs refusing to enable
+        // stale records was moot.
+        let built_stale = map_bytes.is_some()
+            && crate::terrain_age::is_stale(map_built_at, crate::terrain_age::game_map_time(Some(game.as_path())));
         // the pak: the terrain's materials, the ground darkened with the map, the ground in polygons
         let pak =
             crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
@@ -299,7 +305,7 @@ impl MapMake {
         let g = json!({ "map": kept });
         let name = t("Своя карта", &[]);
         if let Some(old) = old {
-            let off = keep_off && old.get("enabled") == Some(&Value::Bool(false));
+            let off = built_stale || (keep_off && old.get("enabled") == Some(&Value::Bool(false)));
             let id = crate::js::string(&old["id"]);
             let had_pak = rec_files(&old).iter().any(|f| !is_map_file(f));
             let mut files = match &vpk {
@@ -332,15 +338,17 @@ impl MapMake {
             None => vec![],
         };
         if let Some(bytes) = &map_bytes {
-            files.push(self.put_map(inst, lib, bytes, "", false)?);
+            files.push(self.put_map(inst, lib, bytes, "", built_stale)?);
         }
         let new = json!({
             "name": name, "categoryId": "terrains", "styleLabel": null, "fileRef": null, "preview": null,
             "files": files_json(&files),
         });
         let made = lib.add(&new, None).map_err(io)?;
-        let fields =
-            json!({ "generated": g, "mapBuiltAt": map_built_at.map(crate::js::json_number).unwrap_or(Value::Null) });
+        let fields = json!({
+            "generated": g, "enabled": !built_stale,
+            "mapBuiltAt": map_built_at.map(crate::js::json_number).unwrap_or(Value::Null),
+        });
         Ok(lib.update(&made["id"], &fields, None).map_err(io)?.unwrap_or(Value::Null))
     }
 
@@ -362,8 +370,9 @@ impl MapMake {
             // a pak of materials draws on the current default map, not on a kept copy
             if !crate::map_base::catalog_pak(&self.user_data, f).is_file() {
                 return match base_file {
-                    // the kept copy: dated by its terrain's archive (or the catalog's cached answer)
-                    Some(_) => ages.catalog_built_at(f),
+                    // the kept copy: dated by the note taken when it was downloaded (that is the
+                    // geometry the build uses), else by the catalog's answer for the archive
+                    Some(_) => crate::map_base::kept_built_at(&self.user_data, f).or_else(|| ages.catalog_built_at(f)),
                     // not kept: the map built before was reused, keep its date
                     None => old.and_then(|r| r.get("mapBuiltAt")).and_then(Value::as_f64).filter(|n| n.is_finite()),
                 };
@@ -469,6 +478,10 @@ mod tests {
         let kept = ud.join("map-bases").join("abc").join("dota.vpk");
         let at = mm.map_built_at(&ages, &choice, Some(kept.as_path()), None, true);
         assert_eq!(at, Some(1000.0), "the catalog base's old build date");
+        // the note taken at the download wins: the kept copy is that upload's geometry, and the
+        // catalog's answer may be for a re-upload the copy was not refreshed to yet
+        crate::map_base::note_kept(&ud, "T.zip", Some("h2"), Some(500.0));
+        assert_eq!(mm.map_built_at(&ages, &choice, Some(kept.as_path()), None, true), Some(500.0));
         let rec = serde_json::json!({ "id": "m", "name": "Своя карта", "enabled": true,
             "files": [{ "root": "lang", "relPath": "maps/dota.vpk" }], "mapBuiltAt": at });
         assert!(ages.is_stale_record(&rec), "an old base leaves the own map marked");
