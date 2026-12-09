@@ -60,7 +60,7 @@ pub fn item_visuals(text: &[u8], id: &str) -> Result<Option<ItemVisuals>, KvErro
     let body = kv::block_bounds(text, start)?;
     let mut heroes = Vec::new();
     if let Some(used) = block_of(text, body, "used_by_heroes")? {
-        kv::each_child(text, used.body.unwrap(), |c| {
+        kv::each_child(text, used.block_body()?, |c| {
             if c.value == Some(b"1") {
                 heroes.push(latin1(c.key));
             }
@@ -69,13 +69,13 @@ pub fn item_visuals(text: &[u8], id: &str) -> Result<Option<ItemVisuals>, KvErro
     }
     let (mut modifiers, mut styles) = (Vec::new(), Vec::new());
     if let Some(visuals) = block_of(text, body, "visuals")? {
-        for c in kv::children(text, visuals.body.unwrap())? {
+        for c in kv::children(text, visuals.block_body()?)? {
             if !c.is_block() {
                 continue;
             }
             if is_modifier(c.key) {
                 let mut f: HashMap<String, String> = HashMap::new();
-                kv::each_child(text, c.body.unwrap(), |x| {
+                kv::each_child(text, c.block_body()?, |x| {
                     if let Some(v) = x.value {
                         f.insert(latin1(x.key).to_lowercase(), latin1(v));
                     }
@@ -95,12 +95,12 @@ pub fn item_visuals(text: &[u8], id: &str) -> Result<Option<ItemVisuals>, KvErro
                     style: f.get("style").cloned(),
                 });
             } else if c.key.eq_ignore_ascii_case(b"styles") {
-                for s in kv::children(text, c.body.unwrap())? {
+                for s in kv::children(text, c.block_body()?)? {
                     if !s.is_block() {
                         continue;
                     }
                     let mut name = String::new();
-                    kv::each_child(text, s.body.unwrap(), |x| {
+                    kv::each_child(text, s.block_body()?, |x| {
                         if !x.is_block() && x.key.eq_ignore_ascii_case(b"name") {
                             name = latin1(x.value.unwrap_or(b""));
                         }

@@ -49,7 +49,7 @@ pub fn append_item_effect(visuals: &[u8], effect: &ItemEffect) -> Result<Vec<u8>
             continue;
         }
         let mut ty: &[u8] = b"";
-        kv::each_child(visuals, c.body.unwrap(), |f| {
+        kv::each_child(visuals, c.block_body()?, |f| {
             if !f.is_block() && f.key.eq_ignore_ascii_case(b"type") {
                 ty = f.value.unwrap_or(b"");
             }

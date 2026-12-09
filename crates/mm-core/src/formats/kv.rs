@@ -36,6 +36,13 @@ impl Child<'_> {
     pub fn is_block(&self) -> bool {
         self.body.is_some()
     }
+
+    /// The child's braces, an error rather than a panic where the table has no block. Walks
+    /// filter on is_block first, but the table has the last word: an `expect("a block")` after
+    /// such a filter took the app down once (a crash report out of the blue, schema/mod.rs).
+    pub fn block_body(&self) -> Result<Bounds> {
+        self.body.ok_or(KvError::NoOpen)
+    }
 }
 
 /// What /\s/ matches in a latin1 table: tab to carriage return, space, no-break space.
@@ -268,6 +275,14 @@ mod tests {
         for i in 0..t.len() {
             assert_eq!(braces.bounds(t, i), block_bounds(t, i), "at {i}");
         }
+    }
+
+    #[test]
+    fn a_child_that_is_no_block_answers_an_error_not_a_panic() {
+        let t = br#""root" { "a" "1" "blk" { } }"#;
+        let kids = children(t, block_bounds(t, 0).unwrap()).unwrap();
+        assert_eq!(kids[0].block_body(), Err(KvError::NoOpen), "a value child is no block");
+        assert!(kids[1].block_body().is_ok(), "and a block child answers its braces");
     }
 
     #[test]

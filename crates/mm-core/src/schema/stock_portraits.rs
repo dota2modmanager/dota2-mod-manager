@@ -29,7 +29,7 @@ pub fn without_portrait_swaps(block: &[u8]) -> Result<Vec<u8>, KvError> {
         return Ok(block.to_vec());
     };
     let mut cut = Vec::new();
-    for c in kv::children(block, visuals.body.expect("a block"))? {
+    for c in kv::children(block, visuals.block_body()?)? {
         let Some(body) = c.body else { continue };
         // "asset_modifier" and "asset_modifier0".."N": the table has both
         if !c.key.to_ascii_lowercase().starts_with(b"asset_modifier") {

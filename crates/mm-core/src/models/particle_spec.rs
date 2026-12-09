@@ -327,8 +327,10 @@ pub fn hero_loadout_particles(script: &[u8]) -> Result<Vec<String>, kv::KvError>
     let Some(m) = portrait_re().find(script) else { return Ok(vec![]) };
     let mut bodies = Vec::new();
     kv::each_child(script, kv::block_bounds(script, m.end() - 1)?, |f| {
-        if f.is_block() && f.key.eq_ignore_ascii_case(b"particles") {
-            bodies.push(f.body.unwrap());
+        if f.key.eq_ignore_ascii_case(b"particles") {
+            if let Some(body) = f.body {
+                bodies.push(body);
+            }
         }
         true
     })?;
