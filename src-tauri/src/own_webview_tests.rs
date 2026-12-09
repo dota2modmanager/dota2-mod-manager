@@ -1,4 +1,3 @@
-
 #[test]
 fn every_creation_refusal_is_tried_again_except_the_permanent_ones() {
     use super::passing;
