@@ -2,7 +2,7 @@
 //! keeping between calls, so [`Kept`] holds them until the game folder or the language changes.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde_json::{json, Map, Value};
 
@@ -146,6 +146,58 @@ fn built(o: &Owner, build: impl FnOnce(&mut Core, &mut dyn FnMut(String)) -> Res
     }
 }
 
+/// The one compile turn. Every resourcecompiler run writes the install's asset list and its own
+/// addon folder (resource_compiler.rs), so only one may run at a time. The channels that compile
+/// take it across their whole prepare-compile-install turn ([`compiled_install`]) and the off-lock
+/// rebuild takes it across [`build_later`]; both take it with the core let go, so the window stays
+/// free during a compile. This is the compiler's one-at-a-time rule, not a second install gate:
+/// [`Owner::blocked`] remains the only gate.
+pub static COMPILE_TURN: Mutex<()> = Mutex::new(());
+
+/// Take the compile turn; the caller must not hold the core while it waits.
+pub fn compile_turn() -> MutexGuard<'static, ()> {
+    COMPILE_TURN.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// An install whose build compiles, run so the window is not held: `prepare` reads what the compile
+/// needs under the core, `compile` runs with the core let go (the long part), `install` writes the
+/// result under the core again. The whole turn takes [`COMPILE_TURN`], so it never compiles beside
+/// another install or the off-lock rebuild. `install` re-reads the record it updates: a record
+/// removed beside the compile drops the result. The gate ([`Owner::blocked`]) answers first, as for
+/// any install.
+fn compiled_install<A, B>(
+    o: &Owner,
+    prepare: impl FnOnce(&mut Core, &mut dyn FnMut(String)) -> Result<A, String>,
+    compile: impl FnOnce(A, &mut dyn FnMut(String)) -> Result<B, String>,
+    install: impl FnOnce(&mut Core, B, &mut dyn FnMut(String)) -> Result<Value, String>,
+) -> Value {
+    if let Some(stop) = o.blocked("install") {
+        return stop;
+    }
+    let _turn = compile_turn();
+    let mut lines = Vec::new();
+    let r = (|| {
+        let a = {
+            let mut c = o.core();
+            prepare(&mut c, &mut |m| lines.push(m))?
+        };
+        let b = compile(a, &mut |m| lines.push(m))?;
+        let mut c = o.core();
+        let r = install(&mut c, b, &mut |m| lines.push(m));
+        if r.is_ok() {
+            crate::owner_packs::after_deploy_master(&c);
+        }
+        r
+    })();
+    for l in lines {
+        o.diag(&l);
+    }
+    match r {
+        Ok(record) => json!({ "ok": true, "record": record }),
+        Err(e) => json!({ "error": e }),
+    }
+}
+
 /// The icon service, made once per game and language over the game's item table.
 fn icons(c: &mut Core) -> Result<&mut AbilityIconsService, String> {
     let game = c.game();
@@ -209,6 +261,46 @@ fn with_effects<T>(
     f(effect, finder, installer, library)
 }
 
+/// What a sounds install reads under the core, and what its compile made: the service, the hero's
+/// edits, the record they replace, and the pak (none when the last sound was taken off).
+struct SoundsPrep {
+    svc: crate::ability_sounds_service::AbilitySoundsService,
+    edits: Vec<crate::ability_sounds::SoundEdit>,
+    old: Option<Value>,
+    sound: String,
+    rc: crate::resource_compiler::ResourceCompiler,
+    keeper: Option<crate::workshop_tools::ToolsKeeper>,
+}
+
+struct SoundsBuilt {
+    svc: crate::ability_sounds_service::AbilitySoundsService,
+    edits: Vec<crate::ability_sounds::SoundEdit>,
+    old: Option<Value>,
+    sound: String,
+    vpk: Option<Vec<u8>>,
+}
+
+/// What a paint install reads under the core (the library is a snapshot for the off-lock build),
+/// and what its compile made.
+struct PaintPrep {
+    svc: crate::hero_paint_service::HeroPaintService,
+    vanilla: Vec<u8>,
+    lib: crate::library::Library,
+    hero: String,
+    label: String,
+    colors: Map<String, Value>,
+    worn: Vec<String>,
+    old: Option<Value>,
+    kit: PaintKit,
+}
+
+struct PaintBuilt {
+    svc: crate::hero_paint_service::HeroPaintService,
+    build: crate::hero_paint_service::PaintBuild,
+    hero: String,
+    old: Option<Value>,
+}
+
 fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
     let a = |i: usize| arg(args, i);
     let s = |i: usize| crate::js::string(&arg(args, i));
@@ -225,28 +317,77 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             };
             let label = if crate::js::truthy(&a(5)) { s(5) } else { String::new() };
             let volume = crate::js::to_number(&a(3));
-            installed(o, |c, log| {
-                let svc = sounds(c);
-                let keep = |cc: &Core| (crate::owner_compiler::compiler(cc), crate::owner_compiler::keeper(cc));
-                let (rc, k) = keep(c);
-                let mut compile = |job: &crate::resource_compiler::CompileJob| {
-                    rc.compile(job, k.as_ref(), &mut crate::run_process::run, &mut |_| {})
-                };
-                let Core { installer, library, .. } = c;
-                svc.add(installer, library, (&s(0), &s(1), &s(2), volume, &wav, &label), &mut compile, log)
-            })
+            let (hero, event, mode) = (s(0), s(1), s(2));
+            compiled_install(
+                o,
+                |c, _log| {
+                    let svc = sounds(c);
+                    let (edits, old, sound) =
+                        svc.prepare_add(&c.library, (&hero, &event, &mode, volume, &wav, &label))?;
+                    Ok(SoundsPrep {
+                        svc,
+                        edits,
+                        old,
+                        sound,
+                        rc: crate::owner_compiler::compiler(c),
+                        keeper: crate::owner_compiler::keeper(c),
+                    })
+                },
+                |p, log| {
+                    let mut compile = |job: &crate::resource_compiler::CompileJob| {
+                        p.rc.compile(job, p.keeper.as_ref(), &mut crate::run_process::run, &mut |_| {})
+                    };
+                    let vpk = p.svc.build(&hero, &p.edits, &mut compile, log)?;
+                    Ok(SoundsBuilt { svc: p.svc, edits: p.edits, old: p.old, sound: p.sound, vpk: Some(vpk) })
+                },
+                |c, b, log| {
+                    // removed or changed beside the compile: the edits it built are stale, drop them
+                    if crate::ability_sounds_service::AbilitySoundsService::record_of(&c.library, &hero) != b.old {
+                        return Ok(Value::Null);
+                    }
+                    let n = b.edits.len();
+                    let Core { installer, library, .. } = c;
+                    let rec = b.svc.install_build(installer, library, &hero, b.edits, b.vpk)?;
+                    log(format!("sounds: {hero}: {event} {mode} with {}, {n} in all", &b.sound[..8]));
+                    Ok(rec)
+                },
+            )
         }
         "sounds:remove" => {
-            let r = built(o, |c, log| {
-                let svc = sounds(c);
-                let (rc, k) = (crate::owner_compiler::compiler(c), crate::owner_compiler::keeper(c));
-                let mut compile = |job: &crate::resource_compiler::CompileJob| {
-                    rc.compile(job, k.as_ref(), &mut crate::run_process::run, &mut |_| {})
-                };
-                let Core { installer, library, .. } = c;
-                svc.remove(installer, library, &s(0), &s(1), &mut compile, log)
-            });
-            r
+            let (hero, event) = (s(0), s(1));
+            compiled_install(
+                o,
+                |c, _log| {
+                    let svc = sounds(c);
+                    let (edits, old) = svc.prepare_remove(&c.library, &hero, &event);
+                    Ok(SoundsPrep {
+                        svc,
+                        edits,
+                        old,
+                        sound: String::new(),
+                        rc: crate::owner_compiler::compiler(c),
+                        keeper: crate::owner_compiler::keeper(c),
+                    })
+                },
+                |p, log| {
+                    let vpk = if p.edits.is_empty() {
+                        None
+                    } else {
+                        let mut compile = |job: &crate::resource_compiler::CompileJob| {
+                            p.rc.compile(job, p.keeper.as_ref(), &mut crate::run_process::run, &mut |_| {})
+                        };
+                        Some(p.svc.build(&hero, &p.edits, &mut compile, log)?)
+                    };
+                    Ok(SoundsBuilt { svc: p.svc, edits: p.edits, old: p.old, sound: p.sound, vpk })
+                },
+                |c, b, _log| {
+                    if crate::ability_sounds_service::AbilitySoundsService::record_of(&c.library, &hero) != b.old {
+                        return Ok(Value::Null);
+                    }
+                    let Core { installer, library, .. } = c;
+                    b.svc.install_build(installer, library, &hero, b.edits, b.vpk)
+                },
+            )
         }
         "icons:heroes" => {
             let mut c = o.core();
@@ -371,13 +512,44 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             }
             out
         }
-        "paint:install" => installed(o, |c, log| {
-            let base = table(c).map(|b| b.0.clone()).unwrap_or_default();
-            let svc = crate::hero_paint_service::HeroPaintService::new(c.game(), lang());
-            let kit = PaintKit::of(c);
-            let Core { installer, library, .. } = c;
-            kit.with(|tools| svc.install(installer, library, &base, (&a(0), &a(1), &a(2), &a(3)), tools, log))
-        }),
+        "paint:install" => {
+            let (hero, colors, label, items) = (a(0), a(1), a(2), a(3));
+            compiled_install(
+                o,
+                |c, _log| {
+                    let svc = crate::hero_paint_service::HeroPaintService::new(c.game(), lang());
+                    let plan = svc.prepare_install(&c.library, (&hero, &colors, &label, &items))?;
+                    Ok(PaintPrep {
+                        svc,
+                        vanilla: table(c).map(|b| b.0.clone()).unwrap_or_default(),
+                        lib: c.library.clone(),
+                        hero: plan.hero,
+                        label: plan.label,
+                        colors: plan.colors,
+                        worn: plan.worn,
+                        old: plan.old,
+                        kit: PaintKit::of(c),
+                    })
+                },
+                |p, log| {
+                    let build = p.kit.with(|tools| {
+                        p.svc.build_vp(&p.lib, &p.vanilla, &p.hero, &p.label, &p.colors, &p.worn, tools, log)
+                    })?;
+                    Ok(PaintBuilt { svc: p.svc, build, hero: p.hero, old: p.old })
+                },
+                |c, b, log| {
+                    // the record removed beside the compile: nothing to update, and the window
+                    // reads the record off the answer, so say so rather than hand back a null one
+                    if crate::hero_paint_service::HeroPaintService::mine(&c.library, &b.hero).is_none()
+                        && b.old.is_some()
+                    {
+                        return Err(crate::i18n::t("Запись перекраски удалена, пока шла сборка", &[]));
+                    }
+                    let Core { installer, library, .. } = c;
+                    b.svc.install_vp(installer, library, &b.hero, b.build, false, log)
+                },
+            )
+        }
         _ => json!({ "error": format!("no handler for {channel}") }),
     }
 }
@@ -491,6 +663,8 @@ pub fn build_later(
     if ids.is_empty() {
         return false;
     }
+    // the same compile turn the install channels take, so a rebuild never compiles beside one
+    let _turn = compile_turn();
     let game = c.game();
     c.kept.fit(&game);
     let mut any = false;
@@ -585,5 +759,119 @@ mod tool_timeout_tests {
             .map(|s| s.to_string())
             .collect();
         assert_eq!(tool_timeout_ms(&model), 60_000);
+    }
+}
+
+// sounds:add, sounds:remove and paint:install all run through `compiled_install`: prepare under the
+// core, the compile with it let go, install under it again. The channels hardcode run_process::run,
+// so the blocking stand-in compile is injected here at the shared helper, as owner_rebuild_tests
+// injects it into rebuild_later. Elsewhere the compiler needs Wine, which a CI runner has not.
+#[cfg(all(test, windows))]
+mod tool_compile_tests {
+    use super::*;
+    use crate::owner::{Options, Shell};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration, Instant};
+
+    struct Told;
+    impl Shell for Told {
+        fn event(&self, _: &str, _: Vec<Value>) {}
+        fn request(&self, _: &str, _: Vec<Value>) -> Result<Value, String> {
+            Ok(Value::Null)
+        }
+    }
+
+    struct Fixture {
+        o: Arc<Owner>,
+        root: std::path::PathBuf,
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            self.o.settled();
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    /// An owner over a sandbox game with an empty pak01, a gameinfo.gi and a stand-in compiler.
+    fn fixture() -> Fixture {
+        let root = std::env::temp_dir().join(format!("mm-tool-{}", uuid::Uuid::new_v4().simple()));
+        let (ud, game) = (root.join("ud"), root.join("game"));
+        std::fs::create_dir_all(game.join("dota")).unwrap();
+        std::fs::create_dir_all(game.join("bin").join("win64")).unwrap();
+        std::fs::write(game.join("dota").join("gameinfo.gi"), b"").unwrap();
+        std::fs::write(game.join("dota").join("pak01_dir.vpk"), crate::vpk::build(&[])).unwrap();
+        std::fs::write(game.join("bin").join("win64").join("resourcecompiler.exe"), b"").unwrap();
+        std::fs::create_dir_all(&ud).unwrap();
+        std::fs::write(ud.join("settings.json"), json!({ "dotaGamePath": game.to_string_lossy() }).to_string())
+            .unwrap();
+        let o = Owner::start(
+            Options {
+                user_data: ud.clone(),
+                app_version: "9.9.9".into(),
+                app_root: ud.clone(),
+                downloads: ud.clone(),
+                uninstall: false,
+                system_languages: None,
+                find_game: Box::new(|| None),
+                dota_running: Box::new(|| false),
+                now: crate::net_fetch::now_ms,
+            },
+            Arc::new(Told),
+        );
+        Fixture { o, root }
+    }
+
+    #[test]
+    fn the_core_is_free_while_a_tool_install_compiles() {
+        let f = fixture();
+        let entered = Arc::new(AtomicBool::new(false));
+        let seen = entered.clone();
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+
+        let o = f.o.clone();
+        let worker = std::thread::spawn(move || {
+            compiled_install(
+                &o,
+                // prepare: read under the core what the compile needs
+                |c, _log| Ok(c.library.list().len()),
+                // compile: the long part, the core let go; blocks until the test lets go
+                move |n: usize, _log| {
+                    seen.store(true, Ordering::SeqCst);
+                    let _ = rx.recv();
+                    Ok(vec![n as u8])
+                },
+                // install: write the result under the core again
+                |c, vpk: Vec<u8>, _log| {
+                    let made =
+                        c.library.add(&json!({ "name": "tool", "files": [] }), None).map_err(|e| e.to_string())?;
+                    c.library
+                        .update(&made["id"], &json!({ "generated": { "built": vpk.len() } }), None)
+                        .map_err(|e| e.to_string())?;
+                    Ok(made)
+                },
+            )
+        });
+
+        // wait until the compile is blocking
+        let until = Instant::now() + Duration::from_secs(10);
+        while !entered.load(Ordering::SeqCst) {
+            assert!(Instant::now() < until, "the tool install never reached the compile");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+
+        // the core is free while the compile blocks: the old `built` held it here and this failed
+        assert!(f.o.core.try_lock().is_ok(), "the tool install held the core across the compile");
+        // the one compile turn is held, so no second compile runs beside it
+        assert!(COMPILE_TURN.try_lock().is_err(), "the compile turn was not held");
+        // a tool install is not the rebuild gate: other installs are not told to wait
+        assert!(f.o.blocked("install").is_none());
+
+        tx.send(()).unwrap();
+        let answer = worker.join().unwrap();
+        assert_eq!(answer["ok"], json!(true));
+        f.o.settled();
+        let c = f.o.core();
+        assert!(c.library.list().iter().any(|r| r["name"] == json!("tool")), "the install never landed");
     }
 }

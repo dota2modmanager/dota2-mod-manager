@@ -107,6 +107,25 @@ struct Built {
     compressed: Vec<Picture>,
 }
 
+/// The pak a paint build made and what its record carries, before anything is written: the compile
+/// half of [`HeroPaintService::put`], so the channel can run it with the core let go.
+pub struct PaintBuild {
+    pub vpk: Vec<u8>,
+    pub generated: Map<String, Value>,
+    pub icons: Vec<String>,
+    pub name: String,
+}
+
+/// What [`HeroPaintService::prepare_install`] reads under the core before the compile: the validated
+/// hero, label, colours and worn items, and the record they replace.
+pub struct PaintPlan {
+    pub hero: String,
+    pub label: String,
+    pub colors: Map<String, Value>,
+    pub worn: Vec<String>,
+    pub old: Option<Value>,
+}
+
 /// The inputs of the hero shader a mask is packed from, channel by channel, and a short name for each.
 const MASK_INPUTS: [[(&str, &str); 4]; 2] = [
     [
@@ -155,7 +174,7 @@ impl HeroPaintService {
         crate::vpk_shared::shared_index(&g.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())
     }
 
-    fn mine(lib: &Library, hero: &str) -> Option<Value> {
+    pub fn mine(lib: &Library, hero: &str) -> Option<Value> {
         lib.list().iter().find(|r| r["generated"]["paint"].as_str() == Some(hero)).cloned()
     }
 
@@ -520,6 +539,25 @@ impl HeroPaintService {
         tools: &mut Tools,
         log: &mut dyn FnMut(String),
     ) -> Result<Value, String> {
+        let built = self.build_vp(lib, vanilla, hero, label, colors, worn, tools, log)?;
+        self.install_vp(inst, lib, hero, built, keep_off, log)
+    }
+
+    /// The compile half of [`Self::put`]: the pak and the record's fields, with no installer or
+    /// library write. The channel runs this with the core let go (the VRF reads and the compiler
+    /// are the long part); `lib` is the snapshot it read under the core.
+    #[allow(clippy::too_many_arguments)]
+    pub fn build_vp(
+        &self,
+        lib: &Library,
+        vanilla: &[u8],
+        hero: &str,
+        label: &str,
+        colors: &Map<String, Value>,
+        worn: &[String],
+        tools: &mut Tools,
+        log: &mut dyn FnMut(String),
+    ) -> Result<PaintBuild, String> {
         let Built { mut entries, compressed } =
             self.build_files(lib, vanilla, hero, colors, worn, tools.repaint, log)?;
         let (pictures, why) = Self::pictures(&compressed, tools, log);
@@ -553,6 +591,21 @@ impl HeroPaintService {
         log(format!("hero paint: {hero}, {} layer(s), {count} file(s)", colors.len()));
         let icons: Vec<String> =
             entries.keys().filter(|p| p.starts_with("panorama/images/spellicons/")).cloned().collect();
+        Ok(PaintBuild { vpk, generated: g, icons, name })
+    }
+
+    /// The install half of [`Self::put`]: the pak [`Self::build_vp`] made written and the record
+    /// updated. The caller re-reads the record before this when the compile ran with the core let go.
+    pub fn install_vp(
+        &self,
+        inst: &Installer,
+        lib: &mut Library,
+        hero: &str,
+        built: PaintBuild,
+        keep_off: bool,
+        log: &mut dyn FnMut(String),
+    ) -> Result<Value, String> {
+        let PaintBuild { vpk, generated: g, icons, name } = built;
         let rec = if let Some(old) = Self::mine(lib, hero) {
             let off = keep_off && old.get("enabled") == Some(&Value::Bool(false));
             let files = swap_pak(inst, &old, &vpk, off)?;
@@ -639,19 +692,14 @@ impl HeroPaintService {
         Ok(json!({ "layers": views, "installed": installed, "vrf": vrf }))
     }
 
-    /// The hero in the colours given, one '#rrggbb' or '#rrggbb:mode' per layer that is on, in
-    /// place of the record before: (hero, colours, the hero's name as the window shows it, the items
-    /// he wears).
-    #[allow(clippy::too_many_arguments)]
-    pub fn install(
+    /// What the paint:install channel reads before the compile: the hero, his label, the colours
+    /// that parse (one '#rrggbb' or '#rrggbb:mode' per layer on), the items he wears, and the record
+    /// they replace. No installer or library write.
+    pub fn prepare_install(
         &self,
-        inst: &Installer,
-        lib: &mut Library,
-        vanilla: &[u8],
+        lib: &Library,
         (hero, colors, label, items): (&Value, &Value, &Value, &Value),
-        tools: &mut Tools,
-        log: &mut dyn FnMut(String),
-    ) -> Result<Value, String> {
+    ) -> Result<PaintPlan, String> {
         let Some(hero) = hero.as_str().filter(|h| is_hero(h)) else {
             return Err(t("Нет такого героя: {0}", &[json!(crate::js::string(hero))]));
         };
@@ -669,7 +717,13 @@ impl HeroPaintService {
             Some(l) => crate::js::slice_utf16(l, 80),
             None => hero.to_string(),
         };
-        self.put(inst, lib, vanilla, (hero, &label, &picked), false, &worn_of(items), tools, log)
+        Ok(PaintPlan {
+            hero: hero.to_string(),
+            label,
+            colors: picked,
+            worn: worn_of(items),
+            old: Self::mine(lib, hero),
+        })
     }
 
     /// The model's colour textures named in `files` as small pictures with their colour zones
