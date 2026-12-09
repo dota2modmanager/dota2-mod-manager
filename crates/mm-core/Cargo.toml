@@ -53,4 +53,4 @@ jiff = "1.0"
 # how much Discord sent on its pipe, so one thread can read and write it (discord_presence.rs),
 # and the process table read in place, where starting tasklist.exe cost a quarter second (game_watch.rs)
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_System_Pipes", "Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Diagnostics_Debug", "Win32_System_LibraryLoader"] }
+windows-sys = { version = "0.101", features = ["Win32_System_Pipes", "Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Diagnostics_Debug", "Win32_System_LibraryLoader"] }
