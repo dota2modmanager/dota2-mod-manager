@@ -115,6 +115,21 @@ impl GameRepair {
     ) -> (Vec<String>, Option<String>, bool) {
         // in the background: this runs at start and when a patch lands, with the window up (issue #286)
         let res = schema.heal(ctx, true);
+        // A repair that failed stays named in the support report (app/diagnostics.rs) until one
+        // succeeds: the failure was only a log line, and reports said "nothing looks wrong" while
+        // the log said EBUSY on the game's own gameinfo (reports YWQHXD, YPA6JR, 5FA4DT)
+        match res.error.as_deref().filter(|e| !e.is_empty()) {
+            Some(e) => {
+                let _ = ctx
+                    .settings
+                    .set("schemaHealError", json!({ "at": crate::install::mods_listing::iso_now(), "error": e }));
+            }
+            None => {
+                if ctx.settings.get("schemaHealError").is_some_and(crate::js::truthy) {
+                    let _ = ctx.settings.set("schemaHealError", Value::Null);
+                }
+            }
+        }
         let mut healed: Vec<String> = res.healed.iter().map(|s| s.to_string()).collect();
         if self.restore_after_verify(ctx.inst, ctx.lib, diag) > 0 {
             healed.push("files".into());

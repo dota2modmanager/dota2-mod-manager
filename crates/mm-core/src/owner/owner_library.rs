@@ -234,7 +234,9 @@ fn remove_many(o: &Owner, list: &Value) -> Value {
     json!({ "ok": true, "removed": removed, "errors": errors })
 }
 
-fn set_enabled_many(o: &Owner, list: &Value, enabled: bool) -> Value {
+// pub(crate): the hunt for the mod that closes Dota switches halves of the library through the
+// same batch (owner_bisect.rs), so the item table is rebuilt once per step here too
+pub(crate) fn set_enabled_many(o: &Owner, list: &Value, enabled: bool) -> Value {
     if let Some(stop) = o.blocked("toggle") {
         return stop;
     }

@@ -242,10 +242,17 @@
       launch: () => mm.invoke('game:launch'),
       steamDownloads: () => mm.invoke('game:steamDownloads'),
       steamProperties: () => mm.invoke('game:steamProperties'),
+      // the hunt for the mod that closes Dota: half the mods go off, every run narrows the pool
+      // (crates/mm-core/src/owner/owner_bisect.rs)
+      bisectStart: () => mm.invoke('game:bisectStart'),
+      bisectRestore: () => mm.invoke('game:bisectRestore'),
+      bisectState: () => mm.invoke('game:bisectState'),
       // Dota opened or closed: while it is open nothing is written to the game (crates/mm-core/src/game/game_watch.rs)
       onRunning: (cb) => mm.on('game:running', (running) => cb(!!running)),
       // Dota closed seconds after Play (crates/mm-core/src/game/game_watch.rs)
       onQuickExit: (cb) => mm.on('game:quickExit', cb),
+      // the hunt's step now, null once it is over (owner_bisect.rs)
+      onBisect: (cb) => mm.on('game:bisect', (st) => cb(st ?? null)),
     },
     // match mode: the item builder's looks left out of the game, and what Dota reports of the player's
     // own match (crates/mm-core/src/owner/owner_match.rs)
