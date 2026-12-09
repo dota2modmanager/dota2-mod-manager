@@ -48,7 +48,7 @@ pub fn previews(c: &Core, lines: &Lines) -> ModPreviews {
         Box::new(move || tool.clone()),
         Box::new(move |rel| files.get(rel).cloned()),
         Box::new(crate::mod_preview::PngImages),
-        Box::new(|exe, args| crate::owner_tools::run_tool(&exe.to_string_lossy(), args)),
+        Box::new(|exe, args| crate::vrf::run(&exe.to_string_lossy(), args)),
         Box::new(move |m| out.lock().unwrap_or_else(|e| e.into_inner()).push(m.to_string())),
     )
 }

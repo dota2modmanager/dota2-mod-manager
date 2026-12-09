@@ -14,7 +14,7 @@ import type { LibraryActions } from '../../library/model.ts';
 import { external } from './external.ts';
 import { handleImportResult } from './import.ts';
 import { pickModsDialog } from './pick-mods.ts';
-import { combineSelection, deleteRecord, menuFor, standalonePackable, updateRecord } from './record-actions.ts';
+import { combineSelection, deleteRecord, fixStaleMap, menuFor, standalonePackable, updateRecord } from './record-actions.ts';
 import { lib, recById, screen } from './state.ts';
 import { showCovers } from './covers.ts';
 import { showPrePatch } from './pre-patch.ts';
@@ -205,7 +205,8 @@ export const actions: LibraryActions = {
     screen.draw();
     const r = await window.api.mods.setEnabled(rec.id, want);
     if (r.error) { rec.enabled = !want; screen.draw(); toast(r.error, 'error', 6000); }
-    // a cursor that goes on takes the place of the one that was on
+    // a cursor or a menu background that goes on takes the place of the one that was on
+    else if (r.replacedBackgrounds?.length) toast(L`Фон заменён — «${r.replacedBackgrounds.join(', ')}» выключен`, 'warn', 6000);
     else if (r.replaced?.length) toast(L`Курсор заменён — «${r.replaced.join(', ')}» выключен`, 'warn', 6000);
     await screen.reload();
   },
@@ -257,6 +258,7 @@ export const actions: LibraryActions = {
     if (res && 'error' in res && res.error) toast(res.error, 'error', 6000);
     await screen.reload();
   },
+  staleMap: (id) => { fixStaleMap(id); },
   banner,
   enableAll: (on) => { enableAll(on); },
   disableCosmetics: async () => {

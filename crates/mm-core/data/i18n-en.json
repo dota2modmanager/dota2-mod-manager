@@ -139,6 +139,7 @@
 ["Не удалось скачать {0}: {1}","Could not download {0}: {1}"],
 ["{0}: скачанный файл не совпадает с тем, что опубликовал автор мода. Попробуй позже","{0}: what downloaded is not what the mod's author published. Try again later"],
 ["Эта возможность временно отключена","This is switched off for now"],
+["Идёт пересборка модов после обновления Dota 2. Подожди, пока она закончится","Rebuilding mods after a Dota 2 update. Wait for it to finish"],
 ["перекачиваю повреждённый файл","the cached file was damaged, downloading again"],
 ["Свободных слотов pakNN не осталось (30-99 заняты)","No free pakNN slots left (30-99 are taken)"],
 ["{0} из них заняли файлы, которых нет в «Моих модах» ({1}{2}): моды, поставленные руками или другой программой", "{0} of them hold files that are not in My mods ({1}{2}): mods put there by hand or by another tool"],
@@ -234,6 +235,8 @@
 ["Для resourcecompiler.exe нужен Wine: поставь его из пакетов своей системы или Proton в Steam","resourcecompiler.exe needs Wine: install it from your system's packages, or install Proton in Steam"],
 ["Workshop Tools в игре от разных обновлений, и resourcecompiler.exe отказывается собирать. В Steam открой свойства Dota 2, «Установленные файлы», и проверь целостность файлов. Если не помогло, Valve ещё не обновили Workshop Tools под этот патч: подожди их обновления","The Workshop Tools in the game come from different updates, and resourcecompiler.exe refuses to compile. In Steam, open the properties of Dota 2, Installed Files, and verify the integrity of the game files. If that does not help, Valve has not updated the Workshop Tools for this patch yet: wait for their update"],
 ["resourcecompiler.exe не собрал {0}: {1}","resourcecompiler.exe could not compile {0}: {1}"],
+["resourcecompiler.exe упал с нарушением доступа (access violation): это сбой самого инструмента Valve, а не твоего мода. Обнови драйвер видеокарты, проверь целостность файлов Dota 2 в Steam (свойства Dota 2, «Установленные файлы»), и если не помогло, переустанови Dota 2 Workshop Tools в «Доп. контенте».","resourcecompiler.exe crashed with an access violation: Valve's tool itself failed, not your mod. Update your graphics driver, verify the integrity of Dota 2's files in Steam (Dota 2 properties, Installed Files), and if that does not help, reinstall Dota 2 Workshop Tools from the DLC tab."],
+["Минидамп: {0}","Minidump: {0}"],
 ["Выбери resourcecompiler.exe в папке game/bin/win64 игры с Workshop Tools","Pick resourcecompiler.exe in game/bin/win64 of a game with the Workshop Tools"],
 ["Это не resourcecompiler.exe из папки game/bin/win64 установленной Dota 2","This is not resourcecompiler.exe from game/bin/win64 of an installed Dota 2"],
 ["Проверка компилятора","Checking the compiler"],
@@ -309,6 +312,7 @@
 ["Нет такого героя: {0}","No such hero: {0}"],
 ["Ни один файл не взял цвет","None of the files took the colour"],
 ["Ни один файл не взял цвет: {0}","None of the files took the colour: {0}"],
+["Запись перекраски удалена, пока шла сборка","The recolor record was removed while it was building"],
 ["Не скачался ValveResourceFormat, он нужен, чтобы перекрасить картинки","ValveResourceFormat did not download, and repainting pictures needs it"],
 ["Перекраска: {0}","Recolor: {0}"],
 ["Выбери цвет хотя бы для одного слоя","Pick a colour for at least one layer"],
@@ -397,5 +401,12 @@
 ["Матч-режим выключен", "Match mode is off"],
 ["Не удалось записать файл для Dota: {0}", "Could not write the file for Dota: {0}"],
 ["Сначала укажи путь к Dota 2 в настройках", "Set the path to Dota 2 in Settings first"],
-["Порты {0}-{1} заняты другими программами: Dota не сможет сообщить о матче", "Ports {0}-{1} are taken by other programs, so Dota cannot report the match"]
+["Порты {0}-{1} заняты другими программами: Dota не сможет сообщить о матче", "Ports {0}-{1} are taken by other programs, so Dota cannot report the match"],
+  ["Фон меню под текущий патч","Menu background fitted to the current patch"],
+  ["Плашки главного меню", "Main menu panels"],
+  ["Ландшафт собран под карту старше той, что сейчас в игре. С ним могут пропасть деревья, упасть FPS и заблокироваться поиск матча, пока автор его не обновит.", "This terrain was built for an older map than the one in the game. Until its author updates it, it can remove trees, cost frames and get matchmaking refused."],
+  ["ValveResourceFormat не запускается ({0}): скорее всего, его файл заблокировал антивирус или системе не хватило памяти. Добавь папку Dota 2 Mod Manager в исключения антивируса и перезапусти приложение; если не помогло, перезагрузи компьютер или удали инструмент в Настройках и скачай его заново.", "ValveResourceFormat refuses to start ({0}): most likely an antivirus has locked its file, or the system ran out of memory. Add the Dota 2 Mod Manager folder to your antivirus exclusions and restart the app; if that does not help, restart the computer, or remove the tool in Settings and download it again."],
+  ["Поиск виновника уже идёт", "The hunt for the culprit is already going"],
+  ["Включено меньше двух модов: делить пополам нечего", "Fewer than two mods are on: there is nothing to halve"],
+  ["Это файл самого приложения: он нужен модам, удалять и менять его вручную нельзя", "This is the app's own file: mods need it, so it cannot be changed or deleted by hand"]
 ]

@@ -1,6 +1,14 @@
 //! The app's own log: a small file every install keeps, so a support report does
-//! not depend on reproducing the problem live. Past a megabyte the file moves aside to app.log.1
-//! and a new one starts. Nothing here fails: logging is never the reason the app stops.
+//! not depend on reproducing the problem live. Past a megabyte the file moves aside to
+//! tauri.log.1 and a new one starts. Nothing here fails: logging is never the reason the app
+//! stops.
+//!
+//! The file is named for this app alone because the data folder is not ours alone: a pre-4.0
+//! Electron copy on the same machine keeps its data in the same place and writes logs/app.log
+//! there. While both wrote one file, a 4.8.1 crash report carried the other copy's lines as this
+//! app's own, and its polling of the Electron feed that ended on 2026-12-03 (docs/DECISIONS.md,
+//! "The Electron builds are no longer supported, and stopped being fed") read as a latest.yml bug
+//! of this app: it never asks for latest.yml, its feed is latest.json.
 //!
 //! The lines are also kept in memory, the newest few thousand, for the harness that compares two
 //! processes' logs (test/rust-owner.test.ts) to take.
@@ -9,7 +17,9 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-/// Past this size the log moves to app.log.1 and starts again.
+/// This app's log, in <user data>/logs. Not app.log: see the top of this file.
+pub const LOG_FILE: &str = "tauri.log";
+/// Past this size the log moves to tauri.log.1 and starts again.
 pub const LOG_MAX_BYTES: u64 = 1024 * 1024;
 /// The lines kept in memory when nobody takes them.
 const KEPT: usize = 5000;
@@ -21,7 +31,7 @@ pub struct AppLog {
 
 impl AppLog {
     pub fn new(user_data: &Path) -> AppLog {
-        AppLog { file: user_data.join("logs").join("app.log"), lines: Mutex::new(Vec::new()) }
+        AppLog { file: user_data.join("logs").join(LOG_FILE), lines: Mutex::new(Vec::new()) }
     }
 
     fn append(&self, text: &str) {
@@ -82,6 +92,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_log_never_shares_a_file_with_an_electron_copy_in_the_same_data_folder() {
+        let dir = std::env::temp_dir().join(format!("mm-app-log-{}", uuid::Uuid::new_v4().simple()));
+        let electron = dir.join("logs").join("app.log");
+        std::fs::create_dir_all(electron.parent().unwrap()).unwrap();
+        std::fs::write(
+            &electron,
+            "old copy line
+",
+        )
+        .unwrap();
+        AppLog::new(&dir).push("ours");
+        assert_eq!(
+            std::fs::read_to_string(&electron).unwrap(),
+            "old copy line
+"
+        );
+        assert!(std::fs::read_to_string(dir.join("logs").join(LOG_FILE)).unwrap().contains("ours"));
+    }
+
+    #[test]
     fn a_full_log_moves_aside_and_starts_again() {
         let dir = std::env::temp_dir().join(format!("mm-app-log-{}", uuid::Uuid::new_v4().simple()));
         let log = AppLog::new(&dir);
@@ -90,7 +120,7 @@ mod tests {
         log.push("second");
         let now = std::fs::read_to_string(&log.file).unwrap();
         assert!(now.ends_with(" second\n") && !now.contains("first"));
-        assert!(dir.join("logs").join("app.log.1").exists());
+        assert!(dir.join("logs").join("tauri.log.1").exists());
         log.prepend(vec!["zero".into()]);
         assert_eq!(log.take(), vec!["zero", "first", "second"]);
         assert!(log.take().is_empty());

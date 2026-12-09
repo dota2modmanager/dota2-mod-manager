@@ -54,6 +54,15 @@ pub struct Places {
     pub game: bool,
 }
 
+/// What the compile half of an install produced, carried to the install half with the core's lock
+/// let go in between: the pak built and the songs it carries, or nothing left to play.
+pub enum Built {
+    /// No song plays anywhere: the record goes.
+    Remove,
+    /// The compiled pak, its song list, their ids and where the calm songs play.
+    Pak { vpk: Vec<u8>, list: Vec<Value>, ids: Vec<String>, places: Places },
+}
+
 /// The service the music:* channels call, over the user's folder and the game.
 pub struct OwnMusic {
     store: PathBuf,
@@ -160,20 +169,6 @@ impl OwnMusic {
         Ok(crate::vpk::build(&kept))
     }
 
-    /// `songs` ([{ id, name, seconds, role }] in the window's order) put on: role "fight" in the
-    /// fights, "roshan" in Roshan's fight, the rest ("calm") where `places` says. Nothing left to play takes the record off.
-    pub fn install(
-        &self,
-        inst: &Installer,
-        lib: &mut Library,
-        songs: &[Value],
-        places: Places,
-        compile: Compile,
-        log: &mut dyn FnMut(String),
-    ) -> Result<Value, String> {
-        self.put(inst, lib, songs, places, false, compile, log)
-    }
-
     /// The music record, by id, when a Dota update leaves it to build again: the update reached
     /// it (`ids`), or it was built before RULE.
     pub fn due(lib: &Library, ids: &[String]) -> Option<String> {
@@ -199,17 +194,19 @@ impl OwnMusic {
         self.put(inst, lib, &songs, places, off, compile, log)
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn put(
+    /// The compile half of an install, run with the core's lock let go: the songs parsed and the
+    /// pak built with Valve's compiler. It reads the game's events and the kept songs and writes
+    /// nothing to the library, so the window's other channels are not held behind the compile.
+    /// `songs` ([{ id, name, seconds, role }] in the window's order): role "fight" in the fights,
+    /// "roshan" in Roshan's fight, the rest ("calm") where `places` says. Nothing left to play is
+    /// [`Built::Remove`], which takes the record off when installed.
+    pub fn compile_songs(
         &self,
-        inst: &Installer,
-        lib: &mut Library,
         songs: &[Value],
         places: Places,
-        off: bool,
         compile: Compile,
         log: &mut dyn FnMut(String),
-    ) -> Result<Value, String> {
+    ) -> Result<Built, String> {
         let mut list: Vec<Value> = Vec::new();
         for s in songs.iter().take(MAX_SONGS) {
             let id = s["id"].as_str().unwrap_or_default();
@@ -229,17 +226,37 @@ impl OwnMusic {
         };
         let (fights, roshan) = (of_role("fight"), of_role("roshan"));
         let calm_plays = list.len() > fights.len() + roshan.len() && (places.menu || places.game);
-        let old = record_of(lib);
         if !calm_plays && fights.is_empty() && roshan.is_empty() {
-            if let Some(old) = old {
-                inst.remove(&files_of(&old), old["id"].as_str(), true)?;
-                lib.remove_record(&old["id"], None).map_err(io)?;
-            }
-            log("music: back to the game's".into());
-            return Ok(Value::Null);
+            return Ok(Built::Remove);
         }
         let ids: Vec<String> = list.iter().map(|s| s["id"].as_str().unwrap_or_default().to_string()).collect();
         let vpk = self.build(&ids, &fights, &roshan, places, compile, log)?;
+        Ok(Built::Pak { vpk, list, ids, places })
+    }
+
+    /// The install half, under the core's lock again: the record re-read as it is now (it may have
+    /// changed while the compile ran), the pak swapped or written, the songs no record uses tidied.
+    /// `off` keeps a record that was switched off off.
+    pub fn install_built(
+        &self,
+        inst: &Installer,
+        lib: &mut Library,
+        built: Built,
+        off: bool,
+        log: &mut dyn FnMut(String),
+    ) -> Result<Value, String> {
+        let old = record_of(lib);
+        let (vpk, list, ids, places) = match built {
+            Built::Remove => {
+                if let Some(old) = old {
+                    inst.remove(&files_of(&old), old["id"].as_str(), true)?;
+                    lib.remove_record(&old["id"], None).map_err(io)?;
+                }
+                log("music: back to the game's".into());
+                return Ok(Value::Null);
+            }
+            Built::Pak { vpk, list, ids, places } => (vpk, list, ids, places),
+        };
         let name = t("Своя музыка: {0}", &[json!(list.len())]);
         let generated = json!({ "music": true, "songs": list, "menu": places.menu, "game": places.game, "rule": RULE });
         let rec = if let Some(old) = old {
@@ -260,6 +277,21 @@ impl OwnMusic {
         };
         self.tidy(&ids);
         Ok(rec)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn put(
+        &self,
+        inst: &Installer,
+        lib: &mut Library,
+        songs: &[Value],
+        places: Places,
+        off: bool,
+        compile: Compile,
+        log: &mut dyn FnMut(String),
+    ) -> Result<Value, String> {
+        let built = self.compile_songs(songs, places, compile, log)?;
+        self.install_built(inst, lib, built, off, log)
     }
 
     /// Songs no record uses any more.

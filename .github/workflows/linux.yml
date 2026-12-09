@@ -35,7 +35,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: npm
@@ -162,7 +162,7 @@ jobs:
           # and a start that finds the name taken hands its arguments over and exits quietly
           ( dbus-run-session -- xvfb-run -a "$exe"; echo "exited with $?" ) > deb-start.log 2>&1 &
           pid=$!
-          log="$HOME/.local/share/com.dota2modmanager.app/logs/app.log"
+          log="$HOME/.local/share/com.dota2modmanager.app/logs/tauri.log"
           for _ in $(seq 1 60); do
             grep -q 'installed from a system package' "$log" 2>/dev/null && break
             sleep 1

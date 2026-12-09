@@ -1,0 +1,31 @@
+diff --git a/vendor/dota-loadout/src/viewer.js b/vendor/dota-loadout/src/viewer.js
+index e7f4b774..26b48523 100644
+--- a/vendor/dota-loadout/src/viewer.js
++++ b/vendor/dota-loadout/src/viewer.js
+@@ -46,7 +46,7 @@ export class HeroViewer {
+   // 0.5 by default on phones and machines of 4 GB or less); bloom (its strength, 0.35, or false);
+   // assets (where load('pudge') and wear('weapon', 6058) find them: loadout.nyan.cafe by default);
+   // onProgress(loaded, total); onAnimation(name). Set paused to stand the hero and his effects still.
+-  constructor(canvas, options = {}) {
++  constructor(canvas, options = {}) { globalThis.__probeViewer = this; // PROBE
+     this.canvas = canvas; this.options = { controls: true, wheel: 'zoom', framing: 'hero', ...options };
+     // Where heroes and items are found by id (load('pudge'), wear('weapon', 6058)): the site's own.
+     this.assets = this.options.assets ?? DEFAULT_ASSETS;
+@@ -557,7 +557,7 @@ export async function buildHero(manifest, url, manager, time, light, textureScal
+     modifiers = [...(a.defaults?.hero || []), ...[...worn].flatMap(([slot, w]) => (w.item ? w.style.activities || [] : a.defaults?.[slot] || [])), ...[...kinetics.values()].flat()];
+     if (current?.isRunning() && pick(currentBase) !== currentName) start(currentBase, 0.2);
+   };
+-  remodify();
++  remodify(); globalThis.__probeAnim = () => ({ currentName, currentBase, modifiers, idleName, variants: variants.map((v) => [v.name, v.activity, v.modifiers]), clips: [...clips.keys()] }); // PROBE
+   // Bounds in the idle pose (for framing, shadows and the drag area); then the entry, if any.
+   if (idle) start(idleName, 0);
+   mixer.update(0); turntable.updateMatrixWorld(true);
+@@ -793,7 +793,7 @@ export async function buildHero(manifest, url, manager, time, light, textureScal
+       }
+     });
+   };
+-  ambient();
++  ambient(); globalThis.__probeFx = () => effects.map((e) => [e.system, e.color]); // PROBE
+ 
+   // Effects the animations start and stop by their events, at their moments in the animation.
+   const events = manifest.events || [], live = [];

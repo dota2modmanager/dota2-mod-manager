@@ -55,11 +55,22 @@ fn exists(p: &Path) -> bool {
     p.exists()
 }
 
+/// The answer for a file that is the app's own: its paks are built and used by the app, so the
+/// list never adopts, switches or deletes one (deleting pak64 or a generated pak breaks mods).
+fn own_file(c: &Core, file_name: &str) -> Option<Value> {
+    c.installer.is_own_file(file_name).then(|| {
+        json!({ "error": t("Это файл самого приложения: он нужен модам, удалять и менять его вручную нельзя", &[]) })
+    })
+}
+
 fn answer(o: &Owner, channel: &str, args: &[Value]) -> R {
     let run = || -> Result<Value, String> {
         match channel {
             "mods:externalSetEnabled" => {
                 let c = o.core();
+                if let Some(refused) = own_file(&c, &text(&arg(args, 0))) {
+                    return Ok(refused);
+                }
                 let lang = c.installer.lang_folder()?;
                 let on = lang.join(base_of(&text(&arg(args, 0))));
                 let off = crate::installer::with_suffix(&on, ".off");
@@ -74,6 +85,9 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> R {
             }
             "mods:externalRemove" => {
                 let c = o.core();
+                if let Some(refused) = own_file(&c, &text(&arg(args, 0))) {
+                    return Ok(refused);
+                }
                 let lang = c.installer.lang_folder()?;
                 let base = base_of(&text(&arg(args, 0)));
                 // the index alone leaves its data volumes behind as orphans listed as more foreign
@@ -194,6 +208,9 @@ fn adopt_external(o: &Owner, file_name: &str, preview: &Value) -> Result<Value, 
     let rebuild;
     let out = {
         let mut c = o.core();
+        if let Some(refused) = own_file(&c, file_name) {
+            return Ok(refused);
+        }
         let lang = c.installer.lang_folder()?;
         let base = base_of(file_name);
         let Some(on_disk) = ["", ".off"].iter().map(|s| lang.join(format!("{base}{s}"))).find(|p| exists(p)) else {

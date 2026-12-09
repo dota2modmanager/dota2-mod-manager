@@ -108,7 +108,7 @@ pub fn start(owner: Weak<Owner>) {
         }
     }
     drop(o);
-    std::thread::spawn(move || {
+    let _ = crate::owner::core_watch::spawn_named("telemetry", move || {
         // a test run (MM_TELEMETRY_URL) does not wait for the start to settle
         std::thread::sleep(if crate::telemetry::pointed_elsewhere() { Duration::from_secs(5) } else { FIRST_WAIT });
         loop {
@@ -139,7 +139,7 @@ fn forget_remote(o: &Owner, id: String) {
     let net = o.core().net.clone();
     let url = format!("{}/{id}", crate::telemetry::api());
     let log = o.log.clone();
-    std::thread::spawn(move || {
+    let _ = crate::owner::core_watch::spawn_named("telemetry-forget", move || {
         let line = match net.direct("DELETE", &url, &[], None, TIMEOUT_MS) {
             Ok((status, _)) => format!("stats: asked to forget this install's pings: HTTP {status}"),
             Err(e) => format!("stats: could not ask to forget this install's pings: {}", e.message),

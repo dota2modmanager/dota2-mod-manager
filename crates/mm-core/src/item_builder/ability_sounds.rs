@@ -185,6 +185,18 @@ pub fn event_files(kv: &Block) -> IndexMap<String, Vec<String>> {
         .collect()
 }
 
+/// Each event's own volume, the factor the game applies to the file's samples when it plays.
+/// An event without a readable positive volume is left out; `sound_plan` reads it as 1.
+pub fn event_volumes(kv: &Block) -> IndexMap<String, f64> {
+    let Value::Object(m) = &kv.root.value else { return IndexMap::new() };
+    m.iter()
+        .filter_map(|(name, ev)| {
+            let v = kv.number_of(ev.get("volume")?)?;
+            (v.is_finite() && v > 0.0).then(|| (name.clone(), v))
+        })
+        .collect()
+}
+
 /// A sound file of the game's as an events file names it, without its extension: where the user's
 /// sound goes in its place (`<stem>.wav` in, `<stem>.vsnd_c` out). None for a name that is not a
 /// plain path under sounds/.
@@ -211,8 +223,9 @@ pub fn game_sound_stem(file: &str) -> Option<String> {
 /// plain paths.
 #[derive(Debug, Default, PartialEq)]
 pub struct SoundPlan {
-    /// (the game's file, as game_sound_stem gives it; the user's sound; its volume), one per file
-    pub files: Vec<(String, String, f64)>,
+    /// (the game's file, as game_sound_stem gives it; the user's sound; its volume; the volume of
+    /// the event it takes the place of, which the game applies on top), one per file
+    pub files: Vec<(String, String, f64, f64)>,
     /// the edits that still need the events file
     pub events: Vec<SoundEdit>,
     /// edits on events the game no longer has
@@ -227,8 +240,13 @@ impl PartialEq for SoundEdit {
     }
 }
 
-/// The edits split by `sound_plan`'s rule over the game's events and their files.
-pub fn sound_plan(events: &IndexMap<String, Vec<String>>, edits: &[SoundEdit]) -> SoundPlan {
+/// The edits split by `sound_plan`'s rule over the game's events and their files. `volumes` is
+/// `event_volumes`: the event's own volume rides along so the WAV can compensate for it.
+pub fn sound_plan(
+    events: &IndexMap<String, Vec<String>>,
+    volumes: &IndexMap<String, f64>,
+    edits: &[SoundEdit],
+) -> SoundPlan {
     let mut plan = SoundPlan::default();
     for e in edits {
         let Some(files) = events.get(&e.event).filter(|f| !f.is_empty()) else {
@@ -240,24 +258,44 @@ pub fn sound_plan(events: &IndexMap<String, Vec<String>>, edits: &[SoundEdit]) -
             plan.events.push(e.clone());
             continue;
         };
+        let ev = volumes.get(&e.event).copied().unwrap_or(1.0);
         for stem in stems {
-            if let Some(at) = plan.files.iter().position(|(s, _, _)| *s == stem) {
+            if let Some(at) = plan.files.iter().position(|(s, _, _, _)| *s == stem) {
                 plan.files.remove(at);
                 if !plan.shared.contains(&stem) {
                     plan.shared.push(stem.clone());
                 }
             }
-            plan.files.push((stem, e.sound.clone(), e.volume));
+            plan.files.push((stem, e.sound.clone(), e.volume, ev));
         }
     }
     plan
 }
 
+/// The loudest a compensated file may reach: ~-0.5 dBFS of 32767, so the game's event volume on
+/// top of it never clips.
+const PEAK_CEILING: f64 = 30_934.0;
+
+/// The gain a replaced file's samples get. The game's event applies its own volume `ev` on top of
+/// the file, so the slider alone leaves a custom sound at slider x ev of its loudness (the chat
+/// wheel's ev is 0.2: a fifth). Compensate by 1/ev, capped at the headroom to PEAK_CEILING so the
+/// boost never clips; a file already at that ceiling keeps the slider alone, no worse than before.
+/// ev >= 1 needs no compensation. `peak` is the file's loudest sample, `slider` the user's 0..1.
+pub fn replace_gain(slider: f64, ev: f64, peak: u16) -> f64 {
+    if !(0.0..=1.0).contains(&slider) || !ev.is_finite() || ev <= 0.0 || ev >= 1.0 || peak == 0 {
+        return slider;
+    }
+    let headroom = PEAK_CEILING / f64::from(peak);
+    slider * (1.0 / ev).min(headroom.max(1.0))
+}
+
 /// A WAV played at `volume` (0..1) of its own loudness, for a sound that takes a game file's place
-/// and so has no event of ours to carry a volume. 16-bit PCM only, as wav_problem asks.
-pub fn wav_at_volume(wav: &[u8], volume: f64) -> Vec<u8> {
+/// and so has no event of ours to carry a volume. The game's event applies `event_volume` on top,
+/// so the samples are boosted to compensate, never past PEAK_CEILING (`replace_gain`). 16-bit PCM
+/// only, as wav_problem asks.
+pub fn wav_at_volume(wav: &[u8], volume: f64, event_volume: f64) -> Vec<u8> {
     let mut out = wav.to_vec();
-    if !(0.0..1.0).contains(&volume) || wav.len() < 12 {
+    if !(0.0..=1.0).contains(&volume) || wav.len() < 12 {
         return out;
     }
     let mut at = 12usize;
@@ -265,9 +303,15 @@ pub fn wav_at_volume(wav: &[u8], volume: f64) -> Vec<u8> {
         let size = u32::from_le_bytes([out[at + 4], out[at + 5], out[at + 6], out[at + 7]]) as usize;
         if &out[at..at + 4] == b"data" {
             let end = (at + 8 + size).min(out.len());
-            for s in out[at + 8..end].as_chunks_mut::<2>().0 {
-                let v = (i16::from_le_bytes([s[0], s[1]]) as f64 * volume).round() as i16;
-                *s = v.to_le_bytes();
+            let data = &mut out[at + 8..end];
+            let peak = data.as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s).unsigned_abs()).max().unwrap_or(0);
+            let gain = replace_gain(volume, event_volume, peak);
+            // the cap keeps every sample within i16, so the cast below cannot saturate
+            if gain != 1.0 {
+                for s in data.as_chunks_mut::<2>().0 {
+                    let v = (i16::from_le_bytes([s[0], s[1]]) as f64 * gain).round() as i16;
+                    *s = v.to_le_bytes();
+                }
             }
             break;
         }

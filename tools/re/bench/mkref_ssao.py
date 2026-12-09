@@ -1,0 +1,33 @@
+# mkref.py: game reference frames out of the RenderDoc captures, at the capture's own settings and
+# without the fog of war: deferred_post_process.vfx minus its fog-of-war grey and noise:
+#   x = max(scene, 0) + bloom; x = mix(x, fog colour, min(saturate(distance * 0.000308 - 0.3846)^2, 1)); tonemap(x)
+# Writes rdlowref/spot-<name>.png (1920x1080), the layout err.py crops.
+import os
+import numpy as np
+from PIL import Image
+
+lin = lambda s: np.where(s <= 0.04045, s / 12.92, ((s + 0.055) / 1.055) ** 2.4)
+srgb = lambda x: np.where(x <= 0.0031308, x * 12.92, 1.055 * np.clip(x, 0, None) ** (1 / 2.4) - 0.055)
+FOG = {'rune': [0.584079, 0.254152, 0.201556], 'mid': [0.371238, 0.630757, 0.672443],
+       'base': [0.610496, 0.242281, 0.184475], 'river': [0.304987, 0.814847, 0.930111]}
+NOFOG = os.environ.get('NOFOG')
+os.makedirs('rdssaoref', exist_ok=True)
+LATE = {'base': (2698, 4340)}
+for cap, name in [('base', 'dire_base')]:
+    s = np.frombuffer(open(f'rdssao/ref/{cap}_scene.bin', 'rb').read(), np.float16).reshape(1080, 1920, 4).astype(np.float32)[..., :3]
+    x = np.maximum(s, 0)  # no bloom on low settings
+    if not NOFOG:
+        dep = (np.frombuffer(open(f'rdssao/ref/{cap}_depth.bin', 'rb').read(), np.uint32).reshape(1080, 1920) & 0xFFFFFF) / 16777215.0
+        z = np.abs(17500 / (2493 * dep - 2500))
+        xs = ((np.arange(1920) + 0.5) / 960 - 1) / 0.865815
+        ys = (1 - (np.arange(1080) + 0.5) / 540) / 1.539226
+        ray = np.sqrt(1 + xs[None, :] ** 2 + ys[:, None] ** 2)
+        f = np.minimum(np.clip(z * ray * 0.000308 - 0.384615, 0, 1) ** 2, 1)[..., None]
+        x = x + f * (np.array(FOG[cap], np.float32) - x)
+    t = 0.6 * x * (9.48 * x + 2.12) / (0.6 * x * (0.72 * x + 5.92) + 1.9)
+    # what the game draws over its post pass (glows, light rays, smoke): added as it adds it, in linear
+    p0, p1 = (np.frombuffer(open(f'rdssao/ref/{cap}_post{e}.bin', 'rb').read(), np.uint8).reshape(1080, 1920, 4)[..., :3] / 255.0 for e in LATE[cap])
+    t = np.clip(t, 0, 1) + lin(p1) - lin(p0)
+    out = np.clip(srgb(np.clip(t, 0, 1)), 0, 1)
+    Image.fromarray((out * 255 + 0.5).astype(np.uint8)).save(f'rdssaoref/spot-{name}.png')
+    print(name, 'mean', round(float(out.mean() * 255), 2), 'fog max', 0 if NOFOG else round(float(f.max()), 3))

@@ -14,8 +14,8 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 
 use crate::ability_sounds::{
-    edited_events, event_files, events_file, hero_events, heroes_with_sounds, sound_hero, sound_path, sound_plan,
-    wav_at_volume, wav_problem, SoundEdit,
+    edited_events, event_files, event_volumes, events_file, hero_events, heroes_with_sounds, sound_hero, sound_path,
+    sound_plan, wav_at_volume, wav_problem, SoundEdit,
 };
 use crate::generated_pak::{files_json, files_of, swap_pak, write_pak};
 use crate::i18n::t;
@@ -61,7 +61,7 @@ impl AbilitySoundsService {
         crate::kv3::read(data).map_err(|e| e.to_string())
     }
 
-    fn record_of(lib: &Library, hero: &str) -> Option<Value> {
+    pub fn record_of(lib: &Library, hero: &str) -> Option<Value> {
         lib.list().iter().find(|r| r["generated"]["sounds"].as_str() == Some(hero)).cloned()
     }
 
@@ -73,7 +73,7 @@ impl AbilitySoundsService {
 
     /// The hero's pak: the user's sounds compiled in place of the game's own files, and the events
     /// file only for what has no file to take (ability_sounds.rs `SoundPlan`).
-    fn build(
+    pub fn build(
         &self,
         hero: &str,
         edits: &[SoundEdit],
@@ -81,7 +81,7 @@ impl AbilitySoundsService {
         log: &mut dyn FnMut(String),
     ) -> Result<Vec<u8>, String> {
         let kv = self.events_of(hero)?;
-        let plan = sound_plan(&event_files(&kv), edits);
+        let plan = sound_plan(&event_files(&kv), &event_volumes(&kv), edits);
         if let Some(first) = plan.gone.first() {
             log(format!("sounds: {hero}: {} events are not in the game any more, first {first}", plan.gone.len()));
         }
@@ -94,8 +94,8 @@ impl AbilitySoundsService {
         let wav = |sound: &str| std::fs::read(self.store.join(format!("{sound}.wav"))).map_err(io);
         let mut files = Vec::new();
         let mut want: Vec<String> = Vec::new();
-        for (stem, sound, volume) in &plan.files {
-            files.push(SourceFile { path: format!("{stem}.wav"), data: wav_at_volume(&wav(sound)?, *volume) });
+        for (stem, sound, volume, ev) in &plan.files {
+            files.push(SourceFile { path: format!("{stem}.wav"), data: wav_at_volume(&wav(sound)?, *volume, *ev) });
             want.push(format!("{stem}.vsnd_c"));
         }
         if !plan.events.is_empty() {
@@ -139,6 +139,21 @@ impl AbilitySoundsService {
         compile: Compile,
         log: &mut dyn FnMut(String),
     ) -> Result<Value, String> {
+        let vpk = if edits.is_empty() { None } else { Some(self.build(hero, &edits, compile, log)?) };
+        self.install_build(inst, lib, hero, edits, vpk)
+    }
+
+    /// The install half of [`Self::apply`]: the pak the compile made (`None` when `edits` is empty)
+    /// written and the record updated, with no compile of its own. The caller re-reads the record
+    /// before this when the compile ran with the core let go.
+    pub fn install_build(
+        &self,
+        inst: &Installer,
+        lib: &mut Library,
+        hero: &str,
+        edits: Vec<SoundEdit>,
+        vpk: Option<Vec<u8>>,
+    ) -> Result<Value, String> {
         let old = Self::record_of(lib, hero);
         if edits.is_empty() {
             if let Some(old) = old {
@@ -147,7 +162,7 @@ impl AbilitySoundsService {
             }
             return Ok(Value::Null);
         }
-        let vpk = self.build(hero, &edits, compile, log)?;
+        let vpk = vpk.ok_or_else(|| t("resourcecompiler.exe не собрал звуки", &[]))?;
         let name = t("Свои звуки: {0}", &[json!(crate::ability_sounds::sounds_label(hero))]);
         let generated = json!({ "sounds": hero, "edits": edits, "rule": RULE });
         if let Some(old) = old {
@@ -191,16 +206,14 @@ impl AbilitySoundsService {
         }))
     }
 
-    /// The user's sound on `event`, in place of one already there: (hero, event, mode, volume, the
-    /// WAV, its label).
-    pub fn add(
+    /// What the sounds:add channel reads and keeps before the compile: the hero's edits with the new
+    /// sound on `event`, the record they replace, and the WAV's sha1. The WAV is kept in the app's
+    /// store here, so the compile needs nothing but this. No installer or library write.
+    pub fn prepare_add(
         &self,
-        inst: &Installer,
-        lib: &mut Library,
+        lib: &Library,
         (hero, event, mode, volume, wav, label): (&str, &str, &str, f64, &[u8], &str),
-        compile: Compile,
-        log: &mut dyn FnMut(String),
-    ) -> Result<Value, String> {
+    ) -> Result<(Vec<SoundEdit>, Option<Value>, String), String> {
         if let Some(why) = wav_problem(wav) {
             return Err(t("Этот звук не подходит: {0}", &[json!(why)]));
         }
@@ -218,24 +231,15 @@ impl AbilitySoundsService {
             sound: sound.clone(),
             name: crate::js::slice_utf16(label, 120),
         });
-        let n = edits.len();
-        let rec = self.apply(inst, lib, hero, edits, compile, log)?;
-        log(format!("sounds: {hero}: {event} {mode} with {}, {n} in all", &sound[..8]));
-        Ok(rec)
+        Ok((edits, Self::record_of(lib, hero), sound))
     }
 
-    /// The user's sound off `event`; the last one off takes the record with it.
-    pub fn remove(
-        &self,
-        inst: &Installer,
-        lib: &mut Library,
-        hero: &str,
-        event: &str,
-        compile: Compile,
-        log: &mut dyn FnMut(String),
-    ) -> Result<Value, String> {
+    /// What the sounds:remove channel reads before the compile: the hero's edits without `event`,
+    /// and the record they replace. Empty edits need no compile; the install takes the record with
+    /// them (the last sound off removes it).
+    pub fn prepare_remove(&self, lib: &Library, hero: &str, event: &str) -> (Vec<SoundEdit>, Option<Value>) {
         let edits = Self::edits_of(lib, hero).into_iter().filter(|e| e.event != event).collect();
-        self.apply(inst, lib, hero, edits, compile, log)
+        (edits, Self::record_of(lib, hero))
     }
 
     /// The records that hold a hero's own sounds, with the hero, that a Dota update leaves to build

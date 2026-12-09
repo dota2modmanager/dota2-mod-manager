@@ -13,42 +13,133 @@ License before you rely on it.
 
 If you build on this code
 
-GPL-3.0 asks four things of anyone who ships a version of this program
-(sections 4 and 5 spell them out):
+GPL-3.0 asks these things of anyone who ships a version of this program
+(sections 4, 5 and 6 spell them out, and the additional terms below add the
+rest):
 
   keep this file and the copyright line at the top of it;
   say in your project that you changed the code, and give the date you did;
   release your version under GPL-3.0 too, with its source;
   keep the notice the interface itself shows, in Settings under "About", so the
-    people using your build can find out where the program came from.
+    people using your build can find out where the program came from;
+  ship the License text with it, and the source, or a written way to get it;
+  give your version its own name and icon, and say on every download page
+    that it is not an official build.
 
-Fork it, rename it, sell it. Just leave the line that says who wrote it.
+Fork it, rename it, sell it. Leave the line that says who wrote it, and do
+not pass your file off as ours.
 
 
 Additional terms, under section 7 of the License
 
-Section 7 lets an author supplement the GPL with a short list of terms, and two
-of them are here. They apply to every file in this repository as of 12 August
-2026 and after. They take nothing away from what you may do with the code, and
-the program stays free software under an OSI-approved licence. What they cover
-is credit, not use.
+Section 7 of the GPL lets an author add terms from a closed list, (a) to (f).
+This program uses four of them: 7(b), 7(c), 7(d) and 7(e), and one more,
+7(f), for anyone who makes promises of their own. They apply to every file in
+this repository as of 5 December 2026 and after. Copies you received earlier
+keep the terms they came with: the terms of 12 August 2026, which asked for
+the credit in term 1 and the name in term 4.
 
-  7(b) and 7(c). Keep the copyright line above, and keep the notice the program
-  shows in Settings under "About", where a user can reach it without being told
-  how. Carry that same credit wherever you offer the program to anyone: the
-  readme, every release page, and any website or page an installer of yours can
-  be downloaded from. Mark your version as changed and as yours, with a date, in
-  those same places. Do not present it as the original.
+None of these terms limits running the program, reading its source, changing
+it, or sharing your changes. You can fork it, rebuild it, rename it and
+publish your version, free or paid. The program stays free software under
+GPL-3.0, an OSI-approved licence. The terms cover two things: credit, and
+telling the people who download your file the truth about where it came from.
 
-  Burying the credit is the thing this term exists to stop. A line no user finds
-  is not a notice, and neither is a download page that names everyone except the
-  people whose work is inside the file.
+Two words used below:
 
-  7(e). The name "Dota 2 Mod Manager", the icon and the domain
-  dota2modmanager.com are not licensed here. Whatever rights they carry stay
-  with the author. Give your version a name of its own.
+  An official build is a file that the release workflow of this project
+  published on https://github.com/dota2modmanager/dota2-mod-manager/releases,
+  byte for byte as it was published there.
 
-Copies you received under an earlier version keep the terms they came with.
+  Your build is any other file you convey that contains this program or a
+  part of it: a fork, a rebuild from this source, a patched or repacked
+  installer, an installer, archive or launcher that carries this program
+  together with anything else, or a copy of an official build that somebody
+  altered along the way.
+
+1. Credit, 7(b)
+
+  Keep the copyright line above, and keep the notice the program shows in
+  Settings under "About", where a user can reach it without being told how.
+  Carry that same credit wherever you offer your build: the readme, every
+  release page, and any website or page your installer can be downloaded
+  from. A line no user finds is not a notice, and neither is a download page
+  that names everyone except the people whose work is inside the file.
+
+2. Your build is marked as yours, 7(c)
+
+  Your build is a modified version under section 7(c), and you mark it as
+  different from the original in these places:
+
+  a) its name: in the window title, the installer, the file names and the
+     product name and publisher in the file's version information. Not
+     "Dota 2 Mod Manager", and not a name a user can mistake for it;
+  b) its icon: the application icon and the installer icon are your own;
+  c) every page, post, video description or message that offers your build
+     for download says, next to the link, that it is not an official build,
+     that this project did not make or check it, and where the official
+     builds are: https://github.com/dota2modmanager/dota2-mod-manager/releases
+  d) a note in the build itself, in its own "About" or equivalent, with the
+     date you changed it and what you changed.
+
+3. No false origin, 7(c)
+
+  Do not misrepresent where this program, or your build of it, comes from.
+  Each of these misrepresents it:
+
+  a) offering a file under this program's name or icon when the file is not
+     an official build, including a link labelled with this program's name
+     that leads to a file host, an archive or a shortened link;
+  b) packing this program into one installer, archive or launcher with other
+     executable code, and offering the result under this program's name or
+     icon;
+  c) saying, in words, pictures or file metadata, that your build is
+     official, signed, verified, checked for viruses or approved by this
+     project or its authors;
+  d) presenting this project's code signature, Sigstore attestations,
+     SHA256SUMS or certificate as if they covered your file.
+
+4. Names and marks, 7(e)
+
+  This License grants no rights under trademark law in the name "Dota 2 Mod
+  Manager", the application icon, the logo, the banner, the domain
+  dota2modmanager.com, or the names under which the authors publish. The
+  icon files sit in this repository under GPL-3.0 like everything else, so you
+  may copy and study them, but using them to identify your own build is a use
+  as a mark, and this License does not grant it. docs/TRADEMARK.md says where
+  the line sits, including what videos and reviews about this program may
+  show.
+
+5. Authors' names, 7(d)
+
+  Do not use the names of this project or its authors (TheFleece, Nersaa,
+  h6rd, and every author in the git history) to promote, recommend or vouch
+  for your build. Crediting them as term 1 asks is not promotion.
+
+6. Your own promises, 7(f)
+
+  If you convey this program or your build with promises of your own to the
+  people who get it, for example that it is safe, clean of viruses, cannot
+  get an account banned or will keep working, those promises are yours
+  alone. You indemnify the licensors and authors of this program against any
+  liability those promises place on them.
+
+What breaking these terms means
+
+  Section 8 of the License ends the rights of anyone who conveys the program
+  outside its terms, the right to convey it included. A file offered after
+  that is a copy made without a licence, and the project reports such copies
+  to the services that host them, under the DMCA or the equivalent law where
+  the service sits: file hosts, video platforms, messengers, app stores. A
+  build without the source the License requires (section 6), or without the
+  License text (section 4), is in the same position whatever its name.
+  Section 8 also says how rights come back after a first violation that
+  ends within 30 days of a notice.
+  docs/UNOFFICIAL-COPIES.md describes how the project handles reports.
+
+Under the last paragraph of section 7, a term that goes beyond 7(a) to 7(f)
+can be removed by whoever receives the program. None of the terms above is
+meant to go beyond them; read each one as narrowly as its section allows.
 
 
 The item builder

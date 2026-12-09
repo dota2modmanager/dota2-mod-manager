@@ -171,6 +171,7 @@ fn inputs(o: &Owner) -> crate::diagnostics::ReportInputs {
         .external_files(&known, false)
         .unwrap_or_default()
         .into_iter()
+        .filter(|f| !f.own)
         .map(|f| {
             json!({
                 "file": f.file_name.clone().unwrap_or_else(|| f.key.clone()),
@@ -183,9 +184,13 @@ fn inputs(o: &Owner) -> crate::diagnostics::ReportInputs {
         })
         .collect();
     extra.insert("foreignFiles".into(), Value::Array(foreign));
+    extra.insert(
+        "ownPaksMissing".into(),
+        settings.get(crate::game_repair::OWN_PAKS_MISSING).cloned().unwrap_or(Value::Null),
+    );
     extra.insert("toolchain".into(), crate::toolchain::Toolchain::new(&c.user_data, None).state());
     extra.insert("compiler".into(), compiler);
-    let log_file = c.user_data.join("logs").join("app.log");
+    let log_file = c.user_data.join("logs").join(crate::app_log::LOG_FILE);
     let mirrors = json!(c.net.chain().mirror_health(now));
     crate::diagnostics::ReportInputs {
         presets: c.library.list_presets().len(),

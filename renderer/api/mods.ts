@@ -47,10 +47,10 @@ export interface ModPart {
 
 export interface ModsApi {
   /** `folded`: the mods the shared pack took in to make room (crates/mm-core/src/owner/owner_packs.rs make_room) */
-  install: (payload: InstallRequest) => Promise<Reply<{ record: LibRecord; replaced?: string[]; already?: boolean; folded?: string[] }>>;
+  install: (payload: InstallRequest) => Promise<Reply<{ record: LibRecord; replaced?: string[]; replacedBackgrounds?: string[]; already?: boolean; folded?: string[]; staleOff?: string[] }>>;
   list: () => Promise<ModsList>;
   switchOffStaleTerrains: () => Promise<Reply<{ names: string[] }>>;
-  setEnabled: (id: string, enabled: boolean) => Promise<Reply<{ replaced?: string[] }>>;
+  setEnabled: (id: string, enabled: boolean) => Promise<Reply<{ replaced?: string[]; replacedBackgrounds?: string[] }>>;
   remove: (id: string) => Promise<Reply>;
   /** a selection at once: one rebuild of the item schema for the batch, not one per mod */
   removeMany: (ids: string[]) => Promise<Reply<{ removed: number; errors: string[] }>>;
@@ -67,8 +67,9 @@ export interface ModsApi {
   unpackToFolder: (id: string) => Promise<Dialog<{ path: string; files: number; bytes: number }>>;
   /** the pre-patch mark off one mod, once its owner checked it in the game */
   clearPrePatch: (id: string) => Promise<Reply>;
-  /** a catalog mod brought to the catalog's current version, in its own slot */
-  update: (id: string) => Promise<Reply<{ record: LibRecord }>>;
+  /** a catalog mod brought to the catalog's current version, in its own slot; `staleOff` names
+   * the whole-map terrains whose new file is still built for an older map (terrain_age.rs) */
+  update: (id: string) => Promise<Reply<{ record: LibRecord; staleOff?: string[] }>>;
   importDialog: () => Promise<ImportReply>;
   importFolderDialog: () => Promise<ImportReply>;
   importPaths: (paths: string[]) => Promise<ImportReply>;

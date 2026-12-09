@@ -24,8 +24,10 @@ import { cursorFromLibrary } from '../catalog/cursor.ts';
 import { rankFromLibrary } from '../catalog/rank.ts';
 import { openCreator } from '../creator.ts';
 import { labelFor, recLabelKey } from '../../library/labels.ts';
+import { staleFix } from '../../core/terrain-age.ts';
 import { askLabel, clearLabel } from './label.ts';
 import { modPartsDialog } from './mod-parts.ts';
+import { showStaleMap } from './stale-map.ts';
 import { lib, recById, screen } from './state.ts';
 
 async function moveRecord(id: string, dir: number) {
@@ -151,14 +153,46 @@ export async function combineSelection(ids: string[] | null): Promise<void> {
 }
 
 /* The catalog's new version of a mod, in its own slot and with its own switch (crates/mm-core/src/install/mod_update.rs).
- * The download shows on the bar at the bottom like an install. */
-export async function updateRecord(id: string): Promise<boolean> {
+ * The download shows on the bar at the bottom like an install. The reply is handed back for what
+ * only the caller knows: a whole-map terrain that came back old is switched off again (fixStaleMap). */
+export async function updateRecord(id: string) {
   const rec = recById(id);
-  if (!rec) return false;
+  if (!rec) return null;
   const r = await window.api.mods.update(id);
-  if (r.error) { toast(`${catalogName(rec.name)}: ${r.error}`, 'error', 6000); return false; }
-  toast(L`«${catalogName(rec.name)}» обновлён`, 'ok');
-  return true;
+  if (r.error) { toast(`${catalogName(rec.name)}: ${r.error}`, 'error', 6000); return null; }
+  if (r.staleOff?.length) toast(L`Обновлён, но остался выключенным: новый файл всё ещё собран под прежнюю карту.`, 'warn', 8000);
+  else toast(L`«${catalogName(rec.name)}» обновлён`, 'ok');
+  return r;
+}
+
+/* A terrain the game's new map left behind, fixed in one click (core/terrain-age.ts staleFix):
+ * the catalog's current build downloaded into the record's slot, or "Своя карта" built again on
+ * its saved settings. The point is the recovery, so a terrain the patch switched off and the fix
+ * brought back current comes back on. */
+export async function fixStaleMap(id: string): Promise<void> {
+  const rec = recById(id);
+  if (!rec) return;
+  const choice = await showStaleMap(id);
+  if (!choice) return;
+  if (choice === 'update') {
+    const r = await updateRecord(id);
+    if (r && !r.staleOff?.length && r.record?.enabled === false) {
+      const e = await window.api.mods.setEnabled(id, true);
+      if (e.error) toast(e.error, 'error', 6000);
+      else toast(L`«${catalogName(rec.name)}» обновлён под новую карту и включён`, 'ok', 6000);
+    }
+  } else {
+    const names = (rec.generated as { map?: unknown } | undefined)?.map;
+    if (!Array.isArray(names) || !names.length) { toast(L`Пересобрать не выйдет: запись потеряла свои настройки`, 'warn', 6000); }
+    else {
+      toast(L`Пересобираю «${catalogName(rec.name)}»…`);
+      const r = await window.api.decor.install(names as string[], '', '', 'map');
+      if (r.error) toast(`${catalogName(rec.name)}: ${r.error}`, 'error', 6000);
+      else if (r.record?.enabled === false) toast(L`Пересобрана, но осталась выключенной: её основа всё ещё собрана под прежнюю карту.`, 'warn', 8000);
+      else toast(L`«${catalogName(rec.name)}» пересобрана под новую карту и включена`, 'ok', 6000);
+    }
+  }
+  await screen.reload();
 }
 
 /* The pre-patch mark off one mod: whoever owns it looked in the game and it works. A later patch
@@ -189,6 +223,12 @@ export function menuFor(id: string): MenuItem[] | null {
   const gen = rec.generated as { set?: string; map?: string; sounds?: string; abilityIcons?: string; background?: string; hud?: number; rank?: object; cursor?: object } | undefined;
   const remove: MenuItem = { label: L`Удалить`, icon: 'delete', danger: true, onPick: () => deleteRecord(rec.id) };
   const key = recLabelKey(rec.id);
+  // a terrain the game's new map left behind, when a fix is on offer (the pill opens the same)
+  const fix = rec.staleMap ? staleFix(rec) : null;
+  const staleItem = (fix === 'update' || fix === 'rebuild') && {
+    label: fix === 'update' ? L`Обновить под новую карту` : L`Пересобрать под новую карту`,
+    icon: 'history', onPick: () => fixStaleMap(rec.id),
+  };
   const naming: (MenuItem | false)[] = [
     { label: L`Подписать`, icon: 'edit', onPick: () => askLabel(key, catalogName(rec.name)) },
     Boolean(labelFor(key)) && { label: L`Убрать подпись`, icon: 'label_off', onPick: () => clearLabel(key) },
@@ -205,8 +245,9 @@ export function menuFor(id: string): MenuItem[] | null {
     { separator: true },
     remove,
   ] : [
+    staleItem,
     rec.updateAvailable && { label: L`Обновить до новой версии`, icon: 'upgrade', onPick: async () => { await updateRecord(rec.id); await screen.reload(); } },
-    rec.updateAvailable && { separator: true },
+    (Boolean(staleItem) || rec.updateAvailable) && { separator: true },
     // what the app built: another colour or look is chosen in its window, not here
     Boolean(gen?.set) && { label: L`Перекрасить`, icon: 'palette', onPick: () => void recolorFromLibrary(String(gen?.set)) },
     Boolean(gen?.sounds) && { label: L`Изменить звуки`, icon: 'graphic_eq', onPick: () => void soundsFromLibrary(String(gen?.sounds)) },

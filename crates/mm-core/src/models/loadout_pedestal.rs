@@ -257,10 +257,12 @@ pub fn pedestal_particle(base: &[u8], pedestal: &str, seconds: f64, lift: f64) -
     let initializers = vec![
         object(vec![("_class", text("C_INIT_CreateWithinSphere")), ("m_nControlPointNumber", int32(0))]),
         object(vec![("_class", text("C_INIT_PositionOffset")), ("m_OffsetMin", up()), ("m_OffsetMax", up())]),
+        // the lifetime (field 1): the game no longer has C_INIT_RandomLifeTime, and a particle
+        // that names it does not load
         object(vec![
-            ("_class", text("C_INIT_RandomLifeTime")),
-            ("m_fLifetimeMin", double(life)),
-            ("m_fLifetimeMax", double(life)),
+            ("_class", text("C_INIT_InitFloat")),
+            ("m_InputValue", object(vec![("m_nType", text("PF_TYPE_LITERAL")), ("m_flLiteralValue", double(life))])),
+            ("m_nOutputField", int32(1)),
         ]),
     ];
     let objects =
@@ -394,6 +396,10 @@ mod tests {
         let kv = kv3::read(resource::data(&particle, "DATA", 0).unwrap()).unwrap();
         let p = kv.tree();
         assert_eq!(number_of(get(&p, "m_nMaxParticles")), 1.0);
+        let life = items(get(&p, "m_Initializers").unwrap()).last().unwrap();
+        assert_eq!(string_of(get(life, "_class")), "C_INIT_InitFloat");
+        assert_eq!(number_of(get(life, "m_nOutputField")), 1.0);
+        assert_eq!(number_of(get(get(life, "m_InputValue").unwrap(), "m_flLiteralValue")), 10.0 + OVERLAP);
         assert!(resource::references(&particle).unwrap().iter().any(|r| r.contains("shadow_fiend_arcana_pedestal")));
     }
 }

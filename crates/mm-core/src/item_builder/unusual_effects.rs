@@ -105,7 +105,7 @@ pub fn unusual_effects(text: &[u8], english: &str) -> Result<Vec<UnusualEffect>,
             entity: None,
             points: vec![],
         };
-        for f in kv::children(text, c.body.unwrap())? {
+        for f in kv::children(text, c.block_body()?)? {
             let val = || latin1(f.value.unwrap_or(b""));
             match (f.key, f.is_block()) {
                 (b"system", false) => e.system = val(),
@@ -113,7 +113,7 @@ pub fn unusual_effects(text: &[u8], english: &str) -> Result<Vec<UnusualEffect>,
                 (b"attach_entity", false) => e.entity = Some(val()),
                 (b"attachment", false) => e.attachment = Some(val()),
                 (b"control_points", true) => {
-                    for p in kv::children(text, f.body.unwrap())? {
+                    for p in kv::children(text, f.block_body()?)? {
                         if !p.is_block() {
                             continue;
                         }
@@ -123,7 +123,7 @@ pub fn unusual_effects(text: &[u8], english: &str) -> Result<Vec<UnusualEffect>,
                             attachment: None,
                             entity: None,
                         };
-                        for v in kv::children(text, p.body.unwrap())? {
+                        for v in kv::children(text, p.block_body()?)? {
                             if v.is_block() {
                                 continue;
                             }
@@ -177,7 +177,7 @@ pub fn offered_unusual(text: &[u8], named: impl Fn(f64) -> bool) -> Result<Vec<O
                 && !own.contains(&e.system.to_lowercase())
         })
         .collect();
-    list.sort_by(|a, b| a.id.partial_cmp(&b.id).unwrap_or(std::cmp::Ordering::Equal));
+    list.sort_by(|a, b| a.id.total_cmp(&b.id));
     Ok(list
         .iter()
         .map(|e| OfferedEffect {

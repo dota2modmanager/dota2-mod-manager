@@ -149,7 +149,7 @@ fn chosen(res: &Value) -> Option<Vec<PathBuf>> {
     (res.get("canceled") != Some(&Value::Bool(true)) && !paths.is_empty()).then_some(paths)
 }
 
-fn terrain_ages(c: &Core) -> crate::terrain_age::TerrainAges {
+pub(crate) fn terrain_ages(c: &Core) -> crate::terrain_age::TerrainAges {
     let downloads = c.installer.downloads_dir();
     crate::terrain_age::TerrainAges {
         store_file: downloads.parent().map(|p| p.join("terrain-ages.json")),
@@ -158,7 +158,7 @@ fn terrain_ages(c: &Core) -> crate::terrain_age::TerrainAges {
     }
 }
 
-fn switch_off(inst: &Installer, lib: &mut Library, rec: &Value) -> Result<(), String> {
+pub(crate) fn switch_off(inst: &Installer, lib: &mut Library, rec: &Value) -> Result<(), String> {
     FileTx::run(inst.journal_dir.as_deref(), inst.tx_log(), |tx| {
         inst.set_enabled(&files(rec), false, rec.get("id").and_then(Value::as_str))?;
         lib.set_enabled(rec.get("id").unwrap_or(&Value::Null), false, Some(tx)).map_err(io).map(|_| ())
@@ -212,14 +212,14 @@ fn update(o: &Owner, id: &Value) -> Value {
         None => return not_found(),
     };
     let name = text(rec.get("name"));
-    let run = || -> Result<Value, String> {
+    let run = || -> Result<(Value, Vec<String>), String> {
         if !crate::mod_update::updatable(&rec) {
             return Err(t("Этот мод нельзя обновить из каталога", &[]));
         }
         let local = download(o, &text(rec.get("categoryId")), &text(rec.get("fileRef")), &name)?;
         let mut lines = Vec::new();
         let had_schema = rec.get("schema").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
-        let rebuild = {
+        let (rebuild, stale_off) = {
             let mut c = o.core();
             let Core { installer, library, .. } = &mut *c;
             let updated = crate::mod_update::update_mod(installer, library, &rec, &local, &mut |m| lines.push(m))?;
@@ -232,11 +232,31 @@ fn update(o: &Owner, id: &Value) -> Value {
                         .map_err(io)?;
                 }
             }
+            // A whole-map terrain carries the date its map was built, and terrain_age.rs reads
+            // the stored date first: without replacing it here an updated terrain stayed marked
+            // stale forever. The new archive is at hand, which is the cheap moment to ask it.
+            let stale_off = if crate::terrain_age::has_map(&updated) {
+                let at = crate::terrain_age::map_time_in_archive(&local);
+                let built = json!({ "mapBuiltAt": at.map(crate::js::json_number).unwrap_or(Value::Null) });
+                c.library.update(id, &built, None).map_err(io)?;
+                // the author's current upload may itself be built for the old map: it stays off,
+                // the way the install and the once-per-map pass leave it
+                let made = c.library.find(id).cloned().unwrap_or(updated);
+                if terrain_ages(&c).is_stale_record(&made) {
+                    let Core { installer, library, .. } = &mut *c;
+                    let _ = switch_off(installer, library, &made);
+                    vec![crate::js::string(&made["name"])]
+                } else {
+                    Vec::new()
+                }
+            } else {
+                Vec::new()
+            };
             let lifted = harvest(&mut c, id);
             if c.installer.master_is_off().unwrap_or(false) {
                 let _ = c.installer.set_master_enabled(false);
             }
-            had_schema || lifted.is_some_and(|(d, _)| d > 0)
+            (had_schema || lifted.is_some_and(|(d, _)| d > 0), stale_off)
         };
         for l in lines {
             o.diag(&l);
@@ -244,12 +264,12 @@ fn update(o: &Owner, id: &Value) -> Value {
         if rebuild {
             let _ = o.refresh_schema_in_background().recv();
         }
-        Ok(o.core().library.find(id).cloned().unwrap_or(Value::Null))
+        Ok((o.core().library.find(id).cloned().unwrap_or(Value::Null), stale_off))
     };
     match run() {
-        Ok(record) => {
+        Ok((record, stale_off)) => {
             o.progress(json!({ "type": "done", "label": name }));
-            json!({ "ok": true, "record": record })
+            json!({ "ok": true, "record": record, "staleOff": stale_off })
         }
         Err(e) => {
             o.progress(json!({ "type": "error", "label": name, "message": e }));
@@ -289,7 +309,7 @@ fn install(o: &Owner, payload: &Value) -> Value {
         }
         let local = download(o, &cat, &text(payload.get("fileRef")), &name)?;
         o.progress(json!({ "type": "stage", "label": name, "stage": t("установка", &[]) }));
-        let (rec, rebuild, folded) = {
+        let (rec, rebuild, folded, bg_off, stale_off) = {
             let mut c = o.core();
             let on = crate::owner_packs::auto_pack_on(&c.settings);
             let Core { installer, library, .. } = &mut *c;
@@ -320,6 +340,18 @@ fn install(o: &Owner, payload: &Value) -> Value {
             if let Some(at) = terrain_ages(&c).built_at_of(&rec) {
                 c.library.update(&id, &json!({ "mapBuiltAt": crate::js::json_number(at) }), None).map_err(io)?;
             }
+            // A whole-map terrain older than the game's map goes in off: installing it after the
+            // once-per-map pass must not leave the old map serving (terrain_age.rs, issue #122).
+            let stale_off = {
+                let made = c.library.find(&id).cloned().unwrap_or_else(|| rec.clone());
+                if terrain_ages(&c).is_stale_record(&made) {
+                    let Core { installer, library, .. } = &mut *c;
+                    let _ = switch_off(installer, library, &made);
+                    vec![crate::js::string(&made["name"])]
+                } else {
+                    Vec::new()
+                }
+            };
             let lifted = harvest(&mut c, &id);
             if cat == "cursors" {
                 let _ = c.installer.ensure_cursor_store(id.as_str(), &files(&rec));
@@ -329,14 +361,30 @@ fn install(o: &Owner, payload: &Value) -> Value {
                 let _ = c.installer.set_master_enabled(false);
                 crate::cursors::apply_master_to_cursors(&c.installer, &c.library, false);
             }
-            (c.library.find(&id).cloned().unwrap_or(rec), lifted.is_some_and(|(d, _)| d > 0), folded)
+            // only one menu background shows: the one just installed takes the place of the others
+            let bg_off = if cat == "backgrounds" {
+                let Core { installer, library, .. } = &mut *c;
+                let made = library.find(&id).cloned().unwrap_or_else(|| rec.clone());
+                if crate::background_fit::is_menu_background(installer, &made) {
+                    crate::background_fit::disable_other_backgrounds(installer, library, Some(&id))
+                } else {
+                    Vec::new()
+                }
+            } else {
+                Vec::new()
+            };
+            (c.library.find(&id).cloned().unwrap_or(rec), lifted.is_some_and(|(d, _)| d > 0), folded, bg_off, stale_off)
         };
         if rebuild {
             let _ = o.refresh_schema_in_background().recv();
         }
+        // an old interface file of it would stop Dota (game/stale_interface.rs)
+        crate::owner_game::carry_stale_mods(o, patch_marks(o, false));
         o.progress(json!({ "type": "done", "label": name }));
         count_install(o, &cat, &name, payload.get("styleLabel"));
-        Ok(json!({ "ok": true, "record": rec, "replaced": replaced, "folded": folded }))
+        Ok(
+            json!({ "ok": true, "record": rec, "replaced": replaced, "replacedBackgrounds": bg_off, "folded": folded, "staleOff": stale_off }),
+        )
     };
     match run() {
         Ok(v) => v,
@@ -550,18 +598,25 @@ fn list(o: &Owner) -> Value {
 /// asked for once a session; offline, the copy kept last time answers, and with none no card is
 /// marked. Never an error the window has to show: a missing mark is the quiet way to fail.
 fn patch_impact_for_catalog(o: &Owner) -> Value {
+    patch_marks(o, true)
+}
+
+/// The marks, from the file as published now (`fresh`) or the copy kept last time.
+pub(crate) fn patch_marks(o: &Owner, fresh: bool) -> Value {
     let run = || -> Result<Value, String> {
         let (net, store) = {
             let c = o.core();
             (c.net.clone(), crate::patch_impact::PatchImpact::new(&c.user_data))
         };
-        let fetched = net
-            .fetch_text(crate::patch_impact::PI_URL, crate::net_fetch::FetchOptions::default())
-            .map_err(|e| e.message)
-            .and_then(|t| store.store(&t));
+        let fetched = fresh.then(|| {
+            net.fetch_text(crate::patch_impact::PI_URL, crate::net_fetch::FetchOptions::default())
+                .map_err(|e| e.message)
+                .and_then(|t| store.store(&t))
+        });
         let (impact, error) = match fetched {
-            Ok(v) => (Some(v), None),
-            Err(e) => (store.load(), Some(e)),
+            Some(Ok(v)) => (Some(v), None),
+            Some(Err(e)) => (store.load(), Some(e)),
+            None => (store.load(), None),
         };
         let Some(impact) = impact else { return Ok(json!({ "marks": {}, "error": error })) };
         let cat = o.core().catalog.load(&net, false)?;

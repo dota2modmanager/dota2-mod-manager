@@ -44,7 +44,7 @@ fn outside_the_image(target: &str) -> Result<(), String> {
                 }
                 // xdg-open may wait for the browser it started: handed off, reaped when it ends
                 Ok(None) if start.elapsed() >= Duration::from_millis(250) => {
-                    std::thread::spawn(move || {
+                    let _ = mm_core::owner::core_watch::spawn_named("reap-opened", move || {
                         let _ = child.wait();
                     });
                     return Ok(());

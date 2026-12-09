@@ -218,6 +218,132 @@ pub fn suspects(since: Option<f64>, mods: &[Value]) -> Vec<Value> {
         .collect()
 }
 
+/// The hunt for the mod that closes Dota right after Play (owner/owner_bisect.rs). With no new
+/// mods to point at, the answer left is to halve the mods that are on: every run says which half
+/// the culprit is in, and the pool shrinks until one mod is left. The machine is pure - it only
+/// says what to switch; the switching itself and what the window shows live in the owner and the
+/// renderer. Kept in settings between runs of the app, so a hunt survives a restart.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bisect {
+    /// every mod that was on when the hunt started; "restore" gives exactly these back
+    original: Vec<String>,
+    /// the mods the culprit can still be
+    pool: Vec<String>,
+    /// the half of the pool left on for the run being tried
+    on: Vec<String>,
+    step: usize,
+    /// the culprit, once a run left one mod: it is off and every other mod is back on
+    found: Option<String>,
+}
+
+/// What one step switches: these ids off, these on (library records).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct BisectStep {
+    pub on: Vec<String>,
+    pub off: Vec<String>,
+}
+
+impl Bisect {
+    /// A hunt over these enabled mods (library order), or none when there are not two to split.
+    pub fn start(enabled: Vec<String>) -> Option<(Bisect, BisectStep)> {
+        if enabled.len() < 2 {
+            return None;
+        }
+        let pool = enabled.clone();
+        // the tried half is rounded up, so the pool shrinks on every answer, including a crash
+        // that keeps the tried half
+        let on = pool[..pool.len().div_ceil(2)].to_vec();
+        let b = Bisect { original: enabled, pool, on, step: 1, found: None };
+        // everything was on already, so the first step only switches the other half off
+        let off = b.original.iter().filter(|id| !b.on.contains(id)).cloned().collect();
+        Some((b, BisectStep { on: vec![], off }))
+    }
+
+    /// The run this state set up came back: `crashed` is whether Dota closed early again. The
+    /// answer is the next state (kept until restore) and what to switch for it.
+    pub fn outcome(&self, crashed: bool) -> (Option<Bisect>, BisectStep) {
+        if self.found.is_some() {
+            // the hunt is over and the mods stand as its last step left them: nothing to switch
+            return (Some(self.clone()), BisectStep::default());
+        }
+        let pool: Vec<String> = if crashed {
+            self.on.clone()
+        } else {
+            self.pool.iter().filter(|id| !self.on.contains(id)).cloned().collect()
+        };
+        if pool.len() == 1 {
+            // one mod left to blame: it goes off and everything else comes back on
+            let found = pool[0].clone();
+            let next = Bisect { pool, found: Some(found.clone()), ..self.clone() };
+            let on = self.original.iter().filter(|id| **id != found).cloned().collect();
+            return (Some(next), BisectStep { on, off: vec![found] });
+        }
+        if pool.is_empty() {
+            // nothing left to blame - mods were switched behind the hunt's back. Give up and
+            // hand back what the hunt started with.
+            return (None, self.restore());
+        }
+        let on = pool[..pool.len().div_ceil(2)].to_vec();
+        let off = self.original.iter().filter(|id| !on.contains(id)).cloned().collect();
+        let next = Bisect { pool, on: on.clone(), step: self.step + 1, ..self.clone() };
+        (Some(next), BisectStep { on, off })
+    }
+
+    /// The hunt over: the mods it started with back on, nothing off.
+    pub fn restore(&self) -> BisectStep {
+        BisectStep { on: self.original.clone(), off: vec![] }
+    }
+
+    pub fn step(&self) -> usize {
+        self.step
+    }
+    pub fn on(&self) -> &[String] {
+        &self.on
+    }
+    pub fn pool(&self) -> &[String] {
+        &self.pool
+    }
+    pub fn original(&self) -> &[String] {
+        &self.original
+    }
+    pub fn found(&self) -> Option<&str> {
+        self.found.as_deref()
+    }
+
+    /// The shape kept in settings ("bisect").
+    pub fn to_json(&self) -> Value {
+        json!({
+            "original": self.original,
+            "pool": self.pool,
+            "on": self.on,
+            "step": self.step,
+            "found": self.found,
+        })
+    }
+
+    /// That shape back. Anything else - a hand-edited settings file, an older app - reads as no
+    /// hunt at all: a state that could never end would switch the user's mods around forever.
+    pub fn from_json(v: &Value) -> Option<Bisect> {
+        let ids =
+            |k: &str| -> Option<Vec<String>> { Some(v.get(k)?.as_array()?.iter().map(crate::js::string).collect()) };
+        let original = ids("original")?;
+        let pool = ids("pool")?;
+        let on = ids("on")?;
+        let step = v.get("step").map(crate::js::to_number).filter(|n| *n >= 1.0)? as usize;
+        let found = match v.get("found") {
+            None | Some(Value::Null) => None,
+            Some(f) => Some(crate::js::string(f)),
+        };
+        if found.is_none() && pool.len() < 2 {
+            return None;
+        }
+        if found.is_some() && pool.len() != 1 {
+            return None;
+        }
+        Some(Bisect { original, pool, on, step, found })
+    }
+}
+
 impl CrashWatch {
     /// Play was pressed.
     pub fn launched(&mut self, now: f64) {
@@ -436,5 +562,124 @@ mod process_table_unix {
         let _ = child.wait();
         assert!(found, "pgrep -x finds a running process by its name");
         assert!(!absent, "and answers no for one that is not there");
+    }
+}
+
+#[cfg(test)]
+mod bisect_tests {
+    use super::*;
+
+    fn ids(n: usize) -> Vec<String> {
+        (1..=n).map(|i| format!("m{i}")).collect()
+    }
+
+    #[test]
+    fn one_mod_or_none_has_nothing_to_split() {
+        assert!(Bisect::start(vec![]).is_none());
+        assert!(Bisect::start(ids(1)).is_none());
+    }
+
+    #[test]
+    fn the_first_step_keeps_the_bigger_half_on_and_switches_the_rest_off() {
+        let all = ids(5);
+        let (b, step) = Bisect::start(all.clone()).unwrap();
+        assert_eq!(b.on(), &all[..3]);
+        assert_eq!(step.off, all[3..], "the second half goes off for the first run");
+        assert!(step.on.is_empty(), "everything was on already: the first step only switches off");
+        assert_eq!(b.step(), 1);
+        assert_eq!(b.found(), None);
+    }
+
+    #[test]
+    fn two_mods_are_over_after_one_run_either_way() {
+        // the tried half of two is one mod, so any answer leaves exactly one to blame
+        let (b, _) = Bisect::start(ids(2)).unwrap();
+        let (next, step) = b.outcome(true);
+        let next = next.unwrap();
+        assert_eq!(next.found(), Some("m1"), "it crashed with m1 on: m1 is the culprit");
+        assert_eq!(step.off, vec!["m1".to_string()]);
+        assert_eq!(step.on, vec!["m2".to_string()], "the other mod goes back on");
+
+        let (b, _) = Bisect::start(ids(2)).unwrap();
+        let (next, step) = b.outcome(false);
+        assert_eq!(next.unwrap().found(), Some("m2"), "it ran clean without m2... m2 is the culprit");
+        assert_eq!((step.off, step.on), (vec!["m2".to_string()], vec!["m1".to_string()]));
+    }
+
+    #[test]
+    fn every_answer_shrinks_the_pool_until_one_is_left() {
+        let all = ids(7);
+        let (mut b, _) = Bisect::start(all.clone()).unwrap();
+
+        // crash: the culprit is in the tried half
+        let (n, step) = b.outcome(true);
+        b = n.unwrap();
+        assert_eq!(b.pool(), &all[..4]);
+        assert_eq!(b.on(), &all[..2]);
+        assert_eq!(b.step(), 2);
+        assert_eq!(step.off, all[2..], "everything outside the new tried half goes off");
+
+        // clean: the culprit is in the rest of the pool
+        let (n, _) = b.outcome(false);
+        b = n.unwrap();
+        assert_eq!(b.pool(), &all[2..4]);
+        assert_eq!(b.on(), &all[2..3]);
+
+        let (n, step) = b.outcome(true);
+        b = n.unwrap();
+        assert_eq!(b.found(), Some("m3"), "one mod left in the pool is the culprit");
+        assert_eq!(step.off, vec!["m3".to_string()]);
+        let back: Vec<String> = all.iter().filter(|id| id.as_str() != "m3").cloned().collect();
+        assert_eq!(step.on, back, "every other mod goes back on");
+
+        // the hunt stays over: further answers switch nothing
+        let (n, step) = b.outcome(true);
+        assert_eq!(n.unwrap(), b);
+        assert_eq!(step, BisectStep::default());
+    }
+
+    #[test]
+    fn restore_gives_back_what_the_hunt_started_with() {
+        let all = ids(4);
+        let (b, _) = Bisect::start(all.clone()).unwrap();
+        let step = b.restore();
+        assert_eq!((step.on, step.off), (all, vec![]));
+    }
+
+    #[test]
+    fn a_pool_that_came_back_empty_ends_the_hunt_and_restores() {
+        // no honest transition empties the pool; a state that no longer fits the library can
+        // (mods switched outside the hunt). The defensive answer is: hunt over, mods restored.
+        let b = Bisect::from_json(&json!({
+            "original": ["m1", "m2", "m3"], "pool": ["m1", "m2"], "on": ["m1", "m2"], "step": 2, "found": null
+        }))
+        .unwrap();
+        let (next, step) = b.outcome(false);
+        assert!(next.is_none());
+        assert_eq!(step.off, Vec::<String>::new());
+        assert_eq!(step.on, ids(3), "the hunt hands back what it started with");
+    }
+
+    #[test]
+    fn the_state_survives_a_restart_of_the_app() {
+        let (b, _) = Bisect::start(ids(5)).unwrap();
+        let b = b.outcome(true).0.unwrap();
+        assert_eq!(Bisect::from_json(&b.to_json()), Some(b));
+        let (b, _) = Bisect::start(ids(2)).unwrap();
+        let b = b.outcome(false).0.unwrap();
+        assert_eq!(Bisect::from_json(&b.to_json()), Some(b), "the found state round-trips too");
+    }
+
+    #[test]
+    fn a_hunt_that_could_never_end_is_not_a_hunt() {
+        // a hand-edited settings file: one mod in the pool and no culprit would switch forever
+        let bad = json!({"original": ["m1"], "pool": ["m1"], "on": ["m1"], "step": 1, "found": null});
+        assert!(Bisect::from_json(&bad).is_none());
+        assert!(Bisect::from_json(&json!("nope")).is_none());
+        assert!(Bisect::from_json(&json!({})).is_none());
+        assert!(Bisect::from_json(
+            &json!({"original": ["m1","m2"], "pool": ["m1","m2"], "on": ["m1"], "step": 0, "found": null})
+        )
+        .is_none());
     }
 }

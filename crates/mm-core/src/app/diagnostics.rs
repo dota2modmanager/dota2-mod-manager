@@ -182,16 +182,71 @@ pub fn find_problems(r: &Value, update_error: &Value) -> Vec<Value> {
                 "Search paths are untouched, so the item table is not mounted.".into(),
             );
         }
+        // Pending counts picked cosmetics too, not only schema-editing mods: report 5FA4DT had
+        // 0 mods and 2 picks with no table deployed, and the note stayed quiet
         if truthy(field(&ps, "enabled"))
-            && truthy(field(&ps, "mods"))
-            && (!truthy(field(&ps, "deployed")) || truthy(field(&ps, "stale")))
+            && !truthy(field(&ps, "deployed"))
+            && (to_number(field(&ps, "mods")) > 0.0 || to_number(field(&ps, "cosmeticsPicked")) > 0.0)
         {
             add(
                 "note",
                 "Item-table edits are pending".into(),
-                "Mods that add effects or icons will show the model only.".into(),
+                "Mods that add effects or icons, and picked cosmetics, will show the model only until the table is built."
+                    .into(),
             );
         }
+        // The deployed table is from before the game's current build (reports VVX284, AMUXHR:
+        // stale:true with 0 mods editing it, so the pending note above stays quiet by design)
+        if truthy(field(&ps, "enabled")) && truthy(field(&ps, "deployed")) && truthy(field(&ps, "stale")) {
+            add(
+                "note",
+                "The deployed item table is older than the game".into(),
+                "It was built for a previous Dota build; effects, icons and picked cosmetics from it can be wrong or missing until it is built again.".into(),
+            );
+        }
+        // The patch off with mods installed (reports X89ACZ, PX8F5N, 6M2VQA, BCNXSZ, TJJYEA):
+        // everything the item table carries is invisible, which reads as broken mods
+        if field(&ps, "enabled") == &json!(false)
+            && truthy(field(dota, "pathValid"))
+            && to_number(field(field(r, "library"), "totalRecords")) > 0.0
+        {
+            add(
+                "note",
+                "The item-table patch is off".into(),
+                "Mods that add effects or icons, and picked cosmetics, show the model only. Turn the patch on in Settings to mount them.".into(),
+            );
+        }
+    }
+    // A repair of the game files that failed and did not succeed since (recorded in
+    // game/game_repair.rs): reports YWQHXD, YPA6JR and 5FA4DT said "nothing looks wrong" while
+    // the log said the game's own gameinfo could not be written
+    let heal = field(settings, "schemaHealError");
+    if truthy(field(heal, "error")) {
+        add(
+            "note",
+            format!("A repair of the game files failed ({})", tpl(heal.get("at"))),
+            format!(
+                "{} The game's search paths may be missing the app's folder. Close Dota and Steam, then run the repair in Settings.",
+                string(field(heal, "error"))
+            ),
+        );
+    }
+    // Settings that change what everybody wears or when the table is rebuilt: with one of them
+    // on, "the game looks wrong" can be the setting and not a broken mod (report UJBNZ4 asked
+    // why Pudge's shoulders were on everybody, with the switch on and 868 cosmetics built)
+    if truthy(field(settings, "everyoneWearsMine")) {
+        add(
+            "note",
+            "Everyone wears your looks is on".into(),
+            "Every hero in the game wears the look the item builder made for it. Switch it off in Settings if that is not what you asked for.".into(),
+        );
+    }
+    if truthy(field(settings, "matchMode")) {
+        add(
+            "note",
+            "Match mode is on".into(),
+            "Item-builder looks apply to your own hero only, and Restart & play rebuilds the table for the picked hero between runs.".into(),
+        );
     }
     let overlaps = field(field(r, "library"), "fileOverlaps");
     if truthy(overlaps) {
@@ -220,7 +275,20 @@ pub fn find_problems(r: &Value, update_error: &Value) -> Vec<Value> {
         add(
             "note",
             format!("{} file(s) in dota_{} were not installed by the app", loaded.len(), tpl(lang)),
-            format!("{said}. The game loads them beside the app's mods, and they can change what a hero wears."),
+            format!("{said}. The game loads them beside the app's mods; they can change what a hero wears or keep Dota from starting."),
+        );
+    }
+    let lost = field(r, "ownPaksMissing");
+    if truthy(lost) {
+        let names: Vec<String> = field(lost, "names").as_array().into_iter().flatten().map(string).collect();
+        add(
+            "note",
+            format!("{} of the app's own pak(s) were missing from dota_{} at the last start", names.len(), tpl(lang)),
+            format!(
+                "{} ({}). They are the app's files, built again from the library's records; a hand-deleted one is the usual cause.",
+                names.join(", "),
+                tpl(lost.get("at"))
+            ),
         );
     }
     let mirrors = field(r, "mirrors").as_array().cloned().unwrap_or_default();
@@ -322,7 +390,7 @@ pub fn render_summary(r: &Value) -> String {
     l.push(format!("  Overruled        {}", if overlaps.is_null() { "?".into() } else { string(overlaps) }));
     if let Some(Value::Object(cats)) = lib.get("byCategory") {
         let mut cats: Vec<(&String, &Value)> = crate::js::keys(cats).into_iter().map(|k| (k, &cats[k])).collect();
-        cats.sort_by(|a, b| (to_number(b.1) - to_number(a.1)).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
+        cats.sort_by(|a, b| to_number(b.1).total_cmp(&to_number(a.1)));
         if !cats.is_empty() {
             let shown: Vec<String> = cats.iter().take(8).map(|(c, n)| format!("{c} {}", string(n))).collect();
             l.push(format!("  By category      {}", shown.join(", ")));
@@ -391,6 +459,7 @@ pub fn render_detailed(r: &Value, files: &IndexMap<String, String>) -> String {
         ("toolchain", "Source 2 toolchain"),
         ("compiler", "resourcecompiler.exe"),
         ("foreignFiles", "Files in the mod folder the app did not install"),
+        ("ownPaksMissing", "The app's own paks found missing"),
     ] {
         if truthy(field(r, key)) {
             block(&mut l, title, field(r, key));
@@ -546,7 +615,7 @@ pub fn build_report(i: ReportInputs) -> (Value, IndexMap<String, String>) {
         })
         .collect();
     let slot_of = |m: &Value| m["slot"].as_f64().unwrap_or(1e9);
-    mods.sort_by(|a, b| (slot_of(a) - slot_of(b)).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
+    mods.sort_by(|a, b| slot_of(a).total_cmp(&slot_of(b)));
     for (k, m) in mods.iter_mut().enumerate() {
         m["i"] = json!(k + 1);
     }
@@ -574,6 +643,7 @@ pub fn build_report(i: ReportInputs) -> (Value, IndexMap<String, String>) {
         "displays": extra("displays"),
         "gpu": extra("gpu"),
         "foreignFiles": extra("foreignFiles"),
+        "ownPaksMissing": extra("ownPaksMissing"),
     });
     let problems = find_problems(&report, &i.update_error);
     report["problems"] = Value::Array(problems);
@@ -643,6 +713,17 @@ mod tests {
         })
     }
 
+    #[test]
+    fn an_own_pak_found_missing_is_said_once() {
+        let mut r = report(json!([]));
+        assert!(find_problems(&r, &Value::Null).iter().all(|p| !tpl(p.get("what")).contains("own pak")));
+        r["ownPaksMissing"] = json!({ "at": "2026-12-09T10:00:00.000Z", "names": ["Map", "Music"] });
+        let p = find_problems(&r, &Value::Null);
+        let said: Vec<&Value> = p.iter().filter(|p| tpl(p.get("what")).contains("own pak")).collect();
+        assert_eq!(said.len(), 1);
+        assert!(tpl(said[0].get("detail")).contains("Map, Music"));
+    }
+
     // a 4.3.0 report named pak06/pak07 only in a folder listing, and which hero they dressed had to
     // be guessed
     #[test]
@@ -666,5 +747,82 @@ mod tests {
             let p = find_problems(&r, &Value::Null);
             assert!(!p.iter().any(|p| tpl(p.get("what")).contains("not installed by the app")), "{p:?}");
         }
+    }
+
+    /// find_problems over the report, and the summary it feeds (render_summary reads "problems").
+    fn judged(r: &mut Value) -> Vec<Value> {
+        let p = find_problems(r, &Value::Null);
+        r["problems"] = json!(p);
+        p
+    }
+
+    #[test]
+    fn a_stale_deployed_table_is_a_note_even_with_no_mods_editing_it() {
+        // report VVX284: stale:true with mods:0 and deployed:true - the old gate on "mods" let
+        // the summary say "nothing looks wrong" while the game's own table disagreed
+        let mut r = report(json!([]));
+        r["patchAndSchema"] = json!({ "enabled": true, "patched": true, "deployed": true, "stale": true, "mods": 0, "cosmeticsPicked": 0 });
+        let p = judged(&mut r);
+        assert!(p.iter().any(|p| tpl(p.get("what")).contains("older than the game")), "{p:?}");
+        assert!(!render_summary(&r).contains("NOTHING LOOKS WRONG"));
+    }
+
+    #[test]
+    fn pending_edits_count_picked_cosmetics_without_schema_mods() {
+        // report 5FA4DT: 0 schema-editing mods, 2 picked cosmetics, no table deployed
+        let mut r = report(json!([]));
+        r["patchAndSchema"] = json!({ "enabled": true, "patched": true, "deployed": false, "stale": false, "mods": 0, "cosmeticsPicked": 2 });
+        let p = judged(&mut r);
+        assert!(p.iter().any(|p| tpl(p.get("what")) == "Item-table edits are pending"), "{p:?}");
+    }
+
+    #[test]
+    fn the_patch_off_with_mods_installed_is_a_note() {
+        // reports X89ACZ, PX8F5N: the patch off, 20 and 39 mods installed, nothing else wrong
+        let mut r = report(json!([]));
+        r["patchAndSchema"] =
+            json!({ "enabled": false, "patched": false, "deployed": false, "mods": 0, "cosmeticsPicked": 0 });
+        r["library"] = json!({ "totalRecords": 20 });
+        let p = judged(&mut r);
+        assert!(p.iter().any(|p| tpl(p.get("what")).contains("patch is off")), "{p:?}");
+        assert!(!render_summary(&r).contains("NOTHING LOOKS WRONG"));
+        // with no game and no mods there is nothing to mount and nothing to say
+        let mut r = report(json!([]));
+        r["patchAndSchema"] = json!({ "enabled": false });
+        assert!(judged(&mut r).is_empty(), "an empty install with the patch off is not a note");
+    }
+
+    #[test]
+    fn a_failed_repair_of_the_game_files_is_a_note() {
+        // report YWQHXD: the log said EBUSY on the game's gameinfo; the report itself said nothing
+        let mut r = report(json!([]));
+        r["settings"]["schemaHealError"] = json!({ "at": "2026-11-30T10:03:11.123Z", "error": "EBUSY: resource busy or locked, gameinfo_branchspecific.gi" });
+        let p = judged(&mut r);
+        let hit = p.iter().find(|p| tpl(p.get("what")).contains("repair of the game files failed")).expect("a verdict");
+        assert!(tpl(hit.get("detail")).contains("EBUSY"));
+        assert!(tpl(hit.get("what")).contains("2026-11-30"), "when it failed is in the note");
+        // a cleared record (a later repair succeeded) says nothing
+        r["settings"]["schemaHealError"] = Value::Null;
+        assert!(judged(&mut r).is_empty());
+    }
+
+    #[test]
+    fn settings_that_change_every_look_are_notes() {
+        // report UJBNZ4 asked why Pudge's shoulders were on everybody: everyoneWearsMine, on
+        let mut r = report(json!([]));
+        r["settings"]["everyoneWearsMine"] = json!(true);
+        r["settings"]["matchMode"] = json!(true);
+        let p = judged(&mut r);
+        assert!(p.iter().any(|p| tpl(p.get("what")).contains("Everyone wears")), "{p:?}");
+        assert!(p.iter().any(|p| tpl(p.get("what")).contains("Match mode is on")), "{p:?}");
+        assert!(!render_summary(&r).contains("NOTHING LOOKS WRONG"));
+    }
+
+    #[test]
+    fn a_foreign_file_can_also_be_why_the_game_will_not_start() {
+        let mut r = report(json!([{ "file": "pak10_dir.vpk", "enabled": true, "heroes": [] }]));
+        let p = judged(&mut r);
+        let hit = p.iter().find(|p| tpl(p.get("what")).contains("not installed by the app")).expect("a verdict");
+        assert!(tpl(hit.get("detail")).contains("keep Dota from starting"), "{hit:?}");
     }
 }

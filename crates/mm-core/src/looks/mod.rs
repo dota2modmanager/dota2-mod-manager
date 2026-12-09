@@ -1,5 +1,6 @@
 //! Looks beyond items: the menu, the map, the HUD, cursors, recolours, effect edits.
 
+pub mod background_fit;
 pub mod cursor_maker;
 pub mod cursors;
 pub mod effect_edit;
@@ -32,6 +33,7 @@ pub mod map_scene;
 pub mod map_swaps;
 pub mod menu_background;
 pub mod menu_background_service;
+pub mod menu_panels;
 pub mod own_music;
 pub mod own_music_service;
 pub mod paint_recipe;

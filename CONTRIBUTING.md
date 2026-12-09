@@ -374,10 +374,17 @@ Security problems go to [SECURITY.md](SECURITY.md) instead of a public issue.
 
 GPL-3.0. Opening a pull request means your change ships under it as part of this program.
 
-Two extra terms are allowed by section 7 of that licence and this repository uses both: keep the
-credit the app shows, and give your own version its own name. [NOTICE](NOTICE) says it in plain
-words. Neither one restricts what you may do with the code; they restrict passing it off as
-something else.
+Before your first pull request merges, a bot asks you to sign the
+[Contributor Licence Agreement](docs/CLA.md) with one comment. You keep your copyright. The
+agreement confirms the licence your code ships under, rules out any closed licence for it, and
+lets the maintainers send takedown notices for your code when somebody repacks or steals it,
+without asking you each time. One signature covers your earlier and later contributions too.
+
+Section 7 of that licence allows a short list of extra terms, and this repository uses them: keep
+the credit the app shows, give your own build its own name and icon, and say on its download pages
+that it is not an official build. [NOTICE](NOTICE) has the text.
+None of them restricts what you may do with the code; they restrict passing it off as something
+else.
 
 ## Where to ask
 

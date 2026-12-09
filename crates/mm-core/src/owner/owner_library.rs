@@ -56,6 +56,11 @@ fn files(rec: &Value) -> Vec<crate::overlays::LibFile> {
     files_of(rec.get("files").unwrap_or(&Value::Null))
 }
 
+/// Why a whole-map terrain older than the game's map will not go on (terrain_age.rs, issue #122).
+fn stale_terrain_refusal() -> String {
+    t("Ландшафт собран под карту старше той, что сейчас в игре. С ним могут пропасть деревья, упасть FPS и заблокироваться поиск матча, пока автор его не обновит.", &[])
+}
+
 /// A mod's files and its record go together, or neither does.
 pub fn remove_one(inst: &Installer, lib: &mut Library, rec: &Value) -> Result<(), String> {
     FileTx::run(inst.journal_dir.as_deref(), inst.tx_log(), |tx| {
@@ -138,6 +143,11 @@ fn set_enabled(o: &Owner, id: &Value, enabled: bool) -> Value {
     }
     let mut c = o.core();
     let Some(rec) = c.library.find(id).cloned() else { return not_found() };
+    // A whole-map terrain older than the game's map must not go back on: the once-per-map pass
+    // switched such terrains off, and turning one on again would serve the old map (issue #122).
+    if enabled && crate::owner_mods::terrain_ages(&c).is_stale_record(&rec) {
+        return json!({ "error": stale_terrain_refusal() });
+    }
     let Core { installer, library, .. } = &mut *c;
     // one change: the other set switched off, this one on, and both records
     let replaced = FileTx::run(installer.journal_dir.as_deref(), installer.tx_log(), |tx| {
@@ -149,13 +159,20 @@ fn set_enabled(o: &Owner, id: &Value, enabled: bool) -> Value {
         } else {
             Vec::new()
         };
+        // only one menu background shows: the game reads the first copy of the layouts
+        let backgrounds = if enabled && others.is_empty() && crate::background_fit::is_menu_background(installer, &rec)
+        {
+            crate::background_fit::disable_other_backgrounds(installer, library, Some(id))
+        } else {
+            Vec::new()
+        };
         installer.set_enabled(&files(&rec), enabled, rec.get("id").and_then(Value::as_str))?;
         library.set_enabled(id, enabled, Some(tx)).map_err(io)?;
-        Ok::<_, String>(others)
+        Ok::<_, String>((others, backgrounds))
     });
     drop(c);
     match replaced {
-        Ok(replaced) => {
+        Ok((replaced, backgrounds)) => {
             if enabled {
                 count_enabled(o, &rec);
             }
@@ -163,7 +180,7 @@ fn set_enabled(o: &Owner, id: &Value, enabled: bool) -> Value {
             if touches_schema(&rec) {
                 drop(o.refresh_schema_in_background());
             }
-            json!({ "ok": true, "replaced": replaced })
+            json!({ "ok": true, "replaced": replaced, "replacedBackgrounds": backgrounds })
         }
         Err(e) => json!({ "error": e }),
     }
@@ -217,13 +234,18 @@ fn remove_many(o: &Owner, list: &Value) -> Value {
     json!({ "ok": true, "removed": removed, "errors": errors })
 }
 
-fn set_enabled_many(o: &Owner, list: &Value, enabled: bool) -> Value {
+// pub(crate): the hunt for the mod that closes Dota switches halves of the library through the
+// same batch (owner_bisect.rs), so the item table is rebuilt once per step here too
+pub(crate) fn set_enabled_many(o: &Owner, list: &Value, enabled: bool) -> Value {
     if let Some(stop) = o.blocked("toggle") {
         return stop;
     }
     let (changed, errors) = batch(o, list, |c, rec| {
         if rec.get("enabled") == Some(&Value::Bool(enabled)) {
             return None;
+        }
+        if enabled && crate::owner_mods::terrain_ages(c).is_stale_record(rec) {
+            return Some(Err(stale_terrain_refusal()));
         }
         let Core { installer, library, .. } = c;
         Some(FileTx::run(installer.journal_dir.as_deref(), installer.tx_log(), |tx| {

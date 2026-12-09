@@ -152,7 +152,7 @@ pub fn effect_key(effect_ids: &[String]) -> String {
     }
     unusual.sort_by(|a, b| {
         let (x, y) = (unusual_number(a).unwrap(), unusual_number(b).unwrap());
-        x.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Equal)
+        x.total_cmp(&y)
     });
     let mut unknown: Vec<String> = want.iter().filter(|id| !known.contains(id)).map(|s| s.to_string()).collect();
     unknown.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
@@ -249,7 +249,7 @@ pub fn default_item_for_wearable(text: &[u8], source_id: &str) -> Result<Option<
             }
         }
         let num = |i: &SchemaItem| i.id.parse::<f64>().unwrap_or(f64::NAN);
-        found.sort_by(|a, b| (num(a) - num(b)).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
+        found.sort_by(|a, b| num(a).total_cmp(&num(b)));
         Ok(found.first().map(|i| (*i).clone()))
     };
     if let Some(i) = pick(&|i| canonical_item_slot(&inferred_item_slot(i)) == slot)? {
@@ -532,3 +532,47 @@ mod persona_given_tests;
 #[cfg(test)]
 #[path = "persona_off_tests.rs"]
 mod persona_off_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cmp::Ordering;
+
+    /// The comparators ported from JS answered `Equal` for a NaN, and a NaN "equal" to everything
+    /// is not a total order: since Rust 1.81 `slice::sort_by` panics on one, which is what took a
+    /// worker thread down (QSTPEM). `total_cmp` is total, and it keeps the order every input that
+    /// is not a NaN already had.
+    #[test]
+    fn number_comparators_are_total_orders() {
+        let asc = |a: &f64, b: &f64| a.total_cmp(b); // how the default_item ids are sorted here
+        let desc = |a: &f64, b: &f64| b.total_cmp(a); // how the report and the draft list sort
+        let mut v: Vec<f64> = (0..40).map(|i| i as f64 * 7.5 - 150.0).collect();
+        v.extend([f64::NAN, -f64::NAN, f64::INFINITY, f64::NEG_INFINITY, f64::MIN, f64::MAX, 0.0, -0.0]);
+
+        let mut up = v.clone();
+        up.sort_by(asc);
+        assert!(up.windows(2).all(|w| asc(&w[0], &w[1]) != Ordering::Greater), "{up:?}");
+        let mut down = v.clone();
+        down.sort_by(desc);
+        assert!(down.windows(2).all(|w| desc(&w[0], &w[1]) != Ordering::Greater), "{down:?}");
+        assert!(up.first().is_some_and(|n| n.is_nan()) && up.last().is_some_and(|n| n.is_nan()), "{up:?}");
+
+        // the same numbers without a NaN come out in the order the old comparator gave them
+        let plain: Vec<f64> = v.iter().copied().filter(|n| !n.is_nan()).collect();
+        // through the merge sort: test/comparator-order.test.js forbids a slice sort on a
+        // comparator that is not a total order, and this one is the old broken one on purpose
+        let was = |a: &f64, b: &f64| (a - b).partial_cmp(&0.0).unwrap_or(Ordering::Equal);
+        let (mut old, mut new) = (plain.clone(), plain);
+        crate::item_builder_slots::stable_sort(&mut old, was);
+        new.sort_by(asc);
+        assert_eq!(old, new);
+        // why it was not a total order: 0.0 and 1.0 both compared equal to the NaN between them
+        assert_eq!(was(&f64::NAN, &0.0), was(&f64::NAN, &1.0));
+        assert_eq!(was(&f64::NAN, &0.0), Ordering::Equal);
+        assert_eq!(was(&0.0, &1.0), Ordering::Less);
+
+        // a token whose digits overflow an f64 is +inf, and still sorts after every finite one
+        let digits = "1".repeat(400);
+        assert_eq!(unusual_number(&format!("unusual-{digits}")), Some(f64::INFINITY));
+    }
+}

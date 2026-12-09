@@ -49,7 +49,7 @@ pub fn start(o: &Arc<Owner>, inner: Box<dyn UpdaterLike + Send>) {
     }
     with(o, |u| u.start());
     let weak = Arc::downgrade(o);
-    std::thread::spawn(move || rounds(weak));
+    let _ = crate::owner::core_watch::spawn_named("update-rounds", move || rounds(weak));
 }
 
 fn rounds(o: Weak<Owner>) {
@@ -74,7 +74,7 @@ pub fn recheck(o: &Owner) {
         return;
     }
     let Some(me) = o.me() else { return };
-    std::thread::spawn(move || {
+    let _ = crate::owner::core_watch::spawn_named("update-recheck", move || {
         with(&me, |u| {
             u.recheck();
         });

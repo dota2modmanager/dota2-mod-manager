@@ -89,6 +89,8 @@ module.exports = [
     ignores: [
       'node_modules/**', 'dist/**', 'out/**', 'sandbox/**', 'site/**', 'coverage/**',
       '.claude/**', 'assets/**', 'target/**', 'src-tauri/gen/**',
+      // research scripts kept as they were run (docs/reverse-engineering.md); not shipped, not linted
+      'tools/re/**',
     ],
   },
   {

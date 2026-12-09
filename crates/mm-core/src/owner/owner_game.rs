@@ -70,6 +70,115 @@ fn steam_busy(game: Option<&Path>) -> Option<&'static str> {
     crate::steam_appstate::steam_work(crate::steam_appstate::read_app_state(game).as_ref())
 }
 
+/// The app's pak over the menu background kept in step with the mods and the game
+/// (looks/background_fit.rs). Not while the game is held: the next start looks again.
+pub fn fit_background(o: &Owner) {
+    if o.blocked("install").is_some() {
+        return;
+    }
+    let done = {
+        let mut c = o.core();
+        let c = &mut *c;
+        let Some(game) = c.game() else { return };
+        if steam_busy(Some(&game)).is_some() || c.installer.master_is_off().unwrap_or(false) {
+            return;
+        }
+        crate::background_fit::sync(&c.installer, &mut c.library, &game)
+    };
+    match done {
+        Ok(true) => o.diag("menu background: fitted to the game as it is now"),
+        Ok(false) => {}
+        Err(e) => o.diag(&format!("menu background: could not fit it to the game: {e}")),
+    }
+    crate::owner_studios::refresh_menu_panels(o);
+}
+
+/// The mods whose particles name a function the current game no longer has, marked
+/// (game/particle_check.rs). The scan reads every particle the game has and then the mods', so it
+/// runs off the lock: only the snapshot and the marks take the core. No game file is written, so
+/// Dota running is no reason to skip; a Steam write over pak01 is, and the next pass looks again.
+pub fn check_particles(o: &Owner) {
+    if o.blocked("install").is_some() {
+        return;
+    }
+    let Some(me) = o.me() else { return };
+    let (game, user_data, lang, records) = {
+        let c = o.core();
+        let Some(game) = c.game() else { return };
+        if steam_busy(Some(&game)).is_some() || c.installer.master_is_off().unwrap_or(false) {
+            return;
+        }
+        (game, c.user_data.clone(), c.installer.lang_folder().ok(), c.library.list().to_vec())
+    };
+    let _ = std::thread::Builder::new().name("particle-check".into()).spawn(move || {
+        let Some(lang) = lang else { return };
+        let check = crate::particle_check::ParticleCheck {
+            game: Some(game),
+            store_file: Some(user_data.join("particle-classes.json")),
+        };
+        let Some(known) = check.known() else { return };
+        let flags = crate::particle_check::flag_records(&records, &lang, &known);
+        let newly = {
+            let mut c = me.core();
+            crate::particle_check::mark(&mut c.library, &flags)
+        };
+        for name in newly {
+            me.diag(&format!("particle check: {name} names a function this game no longer has; it is marked"));
+        }
+    });
+}
+
+/// The catalog mods whose interface files are older than the game lose them
+/// (game/stale_interface.rs), and the window is told as after a patch. Not while Dota or Steam
+/// holds the game: the next start looks again.
+pub fn carry_stale_mods(o: &Owner, marks: Value) {
+    let Some(marks) = marks.get("marks").filter(|m| m.as_object().is_some_and(|m| !m.is_empty())) else { return };
+    if (o.opts.dota_running)() {
+        return;
+    }
+    let now = (o.opts.now)();
+    let mut lines: Vec<String> = Vec::new();
+    let sent = {
+        let mut core = o.core();
+        let c = &mut *core;
+        let Some(game) = c.game() else { return };
+        if steam_busy(Some(&game)).is_some() {
+            return;
+        }
+        let mut diag: Vec<String> = Vec::new();
+        let mut log = |m: String| lines.push(m);
+        let mut deployed = |_: std::collections::HashSet<String>| {};
+        let done = {
+            let mut ctx = crate::schema_service::Ctx {
+                inst: &c.installer,
+                lib: &mut c.library,
+                settings: &mut c.settings,
+                log: &mut log,
+                on_deployed: &mut deployed,
+            };
+            crate::stale_interface::carry_stale(&mut ctx, &game, marks, &mut |m| diag.push(m))
+        };
+        lines.extend(diag);
+        let mods: Vec<Value> = done.carried.iter().chain(&done.off).cloned().collect();
+        (!mods.is_empty()).then(|| {
+            let touched = json!({
+                "build": crate::patch_watch::client_version(&game), "mods": mods,
+                "carried": done.carried, "off": done.off,
+            });
+            c.upkeep.repair.set_patch_repair(json!({
+                "state": "done", "healed": [], "error": null,
+                "at": crate::js::json_number(now), "touched": touched,
+            }))
+        })
+    };
+    for l in lines {
+        o.diag(&l);
+    }
+    if let Some(sent) = sent {
+        o.shell.event("patch-repair", vec![sent]);
+    }
+}
+
 /// Repair after a patch (game/game_repair.rs repairAfterPatch): the window is told what came of it,
 /// and while Dota or Steam holds the game the repair looks again in a while.
 pub fn repair_after_patch(o: &Owner, reason: Value) {
@@ -131,9 +240,13 @@ pub fn repair_after_patch(o: &Owner, reason: Value) {
         o.shell.event("patch-repair", vec![sent.clone()]);
     }
     o.after_repair(later, after.rebuild);
+    if !after.retry {
+        fit_background(o);
+        check_particles(o);
+    }
     if after.retry {
         if let Some(me) = o.me() {
-            std::thread::spawn(move || {
+            let _ = crate::owner::core_watch::spawn_named("repair-retry", move || {
                 std::thread::sleep(std::time::Duration::from_millis(crate::game_repair::REPAIR_RETRY_MS));
                 // a repair asked for since then took this one's place
                 if me.core().repair_gen == gen {
@@ -567,33 +680,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             spread(Ok(s))
         }
         "arcana:install" => {
-            if let Some(stop) = o.blocked("install") {
-                return stop;
-            }
-            let mut lines = Vec::new();
-            let r = {
-                let mut core = o.core();
-                let c = &mut *core;
-                let game = c.game();
-                let svc = c.kept.arcana(&game);
-                let r = svc
-                    .install(&c.installer, &mut c.library, (&a0, &arg(args, 1), &arg(args, 2)), &mut |m| lines.push(m));
-                if r.is_ok() {
-                    crate::owner_packs::after_deploy_master(c);
-                }
-                r
-            };
-            for l in lines {
-                o.diag(&l);
-            }
-            match r {
-                Ok(record) => {
-                    // the window does not wait on the table, the bar at the bottom counts it
-                    drop(o.refresh_schema_in_background());
-                    json!({ "ok": true, "record": record })
-                }
-                Err(e) => json!({ "error": e }),
-            }
+            arcana_install(o, (&a0, &arg(args, 1), &arg(args, 2)), crate::arcana_service::ArcanaService::build_plan)
         }
         "map:state" => {
             let mut lines = Vec::new();
@@ -607,30 +694,89 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             spread(Ok(s))
         }
         "map:install" => {
-            if let Some(stop) = o.blocked("install") {
-                return stop;
-            }
-            let mut lines = Vec::new();
-            let r = {
-                let mut core = o.core();
-                let c = &mut *core;
-                let svc = crate::map_looks_service::MapLooks::new(c.game());
-                let r = svc
-                    .install(&c.installer, &mut c.library, (&a0, &arg(args, 1), &arg(args, 2)), &mut |m| lines.push(m));
-                if r.is_ok() {
-                    crate::owner_packs::after_deploy_master(c);
-                }
-                r
-            };
-            for l in lines {
-                o.diag(&l);
-            }
-            match r {
-                Ok(record) => json!({ "ok": true, "record": record }),
-                Err(e) => json!({ "error": e }),
-            }
+            map_install(o, (&a0, &arg(args, 1), &arg(args, 2)), |svc, args, log| svc.build_install(args, log))
         }
         _ => json!({ "error": format!("no handler for {channel}") }),
+    }
+}
+
+/// arcana:install, split so the pak build runs with the core's lock let go: recolouring hundreds
+/// of files out of pak01 takes seconds, and holding the lock froze every other channel. `build` is
+/// the off-lock step; the channel passes `ArcanaService::build_plan`, a test a blocking stand-in.
+pub(crate) fn arcana_install(
+    o: &Owner,
+    args: (&Value, &Value, &Value),
+    build: impl FnOnce(&crate::arcana_service::InstallPlan, &mut dyn FnMut(String)) -> Result<Vec<u8>, String>,
+) -> Value {
+    if let Some(stop) = o.blocked("install") {
+        return stop;
+    }
+    let mut lines = Vec::new();
+    let r = (|| {
+        let plan = {
+            let mut core = o.core();
+            let c = &mut *core;
+            let game = c.game();
+            c.kept.arcana(&game).prepare_install(&c.library, args)?
+        };
+        let vpk = build(&plan, &mut |m| lines.push(m))?;
+        let mut core = o.core();
+        let c = &mut *core;
+        let game = c.game();
+        let svc = c.kept.arcana(&game);
+        let r = svc.install_built(&c.installer, &mut c.library, plan, &vpk, &mut |m| lines.push(m));
+        if r.is_ok() {
+            crate::owner_packs::after_deploy_master(c);
+        }
+        r
+    })();
+    for l in lines {
+        o.diag(&l);
+    }
+    match r {
+        Ok(record) => {
+            // the window does not wait on the table, the bar at the bottom counts it
+            drop(o.refresh_schema_in_background());
+            json!({ "ok": true, "record": record })
+        }
+        Err(e) => json!({ "error": e }),
+    }
+}
+
+/// map:install, split so reading pak01/items_game and building the pak run with the core's lock
+/// let go: parsing the 50 MB item table and packing tower or tree assets held every other channel
+/// behind it. `build` is the off-lock step; the channel passes `MapLooks::build_install`, a test a
+/// blocking stand-in.
+pub(crate) fn map_install(
+    o: &Owner,
+    args: (&Value, &Value, &Value),
+    build: impl FnOnce(
+        &crate::map_looks_service::MapLooks,
+        (&Value, &Value, &Value),
+        &mut dyn FnMut(String),
+    ) -> Result<crate::map_looks_service::Built, String>,
+) -> Value {
+    if let Some(stop) = o.blocked("install") {
+        return stop;
+    }
+    let mut lines = Vec::new();
+    let r = (|| {
+        let svc = crate::map_looks_service::MapLooks::new(o.core().game());
+        let built = build(&svc, args, &mut |m| lines.push(m))?;
+        let mut core = o.core();
+        let c = &mut *core;
+        let r = svc.install_built(&c.installer, &mut c.library, built, &mut |m| lines.push(m));
+        if r.is_ok() {
+            crate::owner_packs::after_deploy_master(c);
+        }
+        r
+    })();
+    for l in lines {
+        o.diag(&l);
+    }
+    match r {
+        Ok(record) => json!({ "ok": true, "record": record }),
+        Err(e) => json!({ "error": e }),
     }
 }
 
@@ -837,3 +983,7 @@ mod slots_tests {
         assert_eq!(slim["heroAttrs"], whole["heroAttrs"]);
     }
 }
+
+#[cfg(test)]
+#[path = "owner_game_tests.rs"]
+mod install_tests;

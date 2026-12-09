@@ -14,6 +14,8 @@ pub const CHANNELS: &[&str] = &[
     "decor:install",
     "background:state",
     "background:install",
+    "menupanels:state",
+    "menupanels:apply",
     "pumpkin:redeem",
     "grid:state",
     "grid:apply",
@@ -64,6 +66,31 @@ fn installed(o: &Owner, build: impl FnOnce(&mut Core, &mut dyn FnMut(String)) ->
     }
 }
 
+/// The menu's panels (looks/menu_panels.rs), titled in the app's language.
+fn menu_panels<T>(
+    settings: &crate::settings::Settings,
+    game: &std::path::Path,
+    f: impl FnOnce(crate::menu_panels::MenuPanels) -> T,
+) -> T {
+    let lang = if settings.get("uiLang").and_then(Value::as_str) == Some("ru") { "russian" } else { "english" };
+    f(crate::menu_panels::MenuPanels { game, lang })
+}
+
+/// The panels' pak built again: it starts from the copies of the menu's files the mods have, so it
+/// follows them. Called after the background's own pak is in step (owner_game.rs).
+pub fn refresh_menu_panels(o: &Owner) {
+    let mut lines = Vec::new();
+    {
+        let mut c = o.core();
+        let Some(game) = c.game() else { return };
+        let Core { installer, library, settings, .. } = &mut *c;
+        menu_panels(settings, &game, |svc| svc.refresh(installer, library, &mut |m| lines.push(m)));
+    }
+    for l in lines {
+        o.diag(&l);
+    }
+}
+
 fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
     let a0 = arg(args, 0);
     match channel {
@@ -110,17 +137,56 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             if let Some(crate::map_base::Base::Catalog(file)) = &choice.base {
                 let ud = o.core().user_data.clone();
                 let to = crate::map_base::catalog_map(&ud, file);
-                if !crate::map_base::catalog_kept(&ud, file) {
-                    let got = crate::owner_mods::download(o, "terrains", file, file)
-                        .and_then(|zip| crate::map_base::take_catalog_map(&zip, &to));
-                    if let Err(e) = got {
-                        return json!({ "error": e });
+                let kept = crate::map_base::catalog_kept(&ud, file);
+                // A kept copy is the upload it was taken from, and the author may have re-uploaded
+                // since — the terrains rebuilt for a new map are exactly that. The published hash
+                // says which upload the copy is; one kept before notes existed has no hash and is
+                // taken again once, to get one. The hash comes from the catalog's cached answer,
+                // so this costs no network until the download itself.
+                let published = o.core().catalog.published_hash("terrains", file);
+                let outdated = kept
+                    && published.as_deref().is_some_and(|p| {
+                        crate::map_base::kept_sha(&ud, file).is_none_or(|k| !k.eq_ignore_ascii_case(p))
+                    });
+                if !kept || outdated {
+                    let got = crate::owner_mods::download(o, "terrains", file, file).and_then(|zip| {
+                        let at = crate::terrain_age::map_time_in_archive(&zip);
+                        crate::map_base::take_catalog_map(&zip, &to)
+                            .map(|()| crate::map_base::note_kept(&ud, file, published.as_deref(), at))
+                    });
+                    match got {
+                        // the kept copy still builds a map: offline with a re-upload pending, the
+                        // old base is what there is, and the build says how old it is
+                        Err(e) if outdated => o.diag(&format!("decor: keeping the old map base for {file}: {e}")),
+                        Err(e) => return json!({ "error": e }),
+                        Ok(()) => {}
                     }
                 }
             }
-            decor_install(o, args)
+            decor_install(o, args, |g, log| {
+                let mut compile = |job: &crate::resource_compiler::CompileJob| {
+                    g.rc.compile(job, g.keeper.as_ref(), &mut crate::run_process::run, &mut |_| {})
+                };
+                crate::ground_build::faceted(&g.pak, &g.grounds, g.facets, &|t| g.glb.sprites(t), &mut compile, log)
+            })
         }
         "background:state" => ok_with(Ok(crate::menu_background_service::MenuBackground::state(&o.core().library))),
+        "menupanels:state" => {
+            let c = o.core();
+            let Some(game) = c.game() else {
+                return json!({ "error": crate::i18n::t("Не указана папка игры", &[]) });
+            };
+            ok_with(menu_panels(&c.settings, &game, |svc| svc.state(&c.installer, &c.library)))
+        }
+        "menupanels:apply" => {
+            let hidden: Vec<String> =
+                a0.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+            installed(o, |c, log| {
+                let game = c.game().ok_or_else(|| crate::i18n::t("Не указана папка игры", &[]))?;
+                let Core { installer, library, settings, .. } = c;
+                menu_panels(settings, &game, |svc| svc.install(installer, library, &hidden, log))
+            })
+        }
         "background:install" => {
             let webm = match crate::owner::bytes_of(&a0) {
                 Ok(b) => b,
@@ -220,59 +286,136 @@ fn pumpkin(o: &Owner, typed: &Value) -> Value {
     out
 }
 
+/// What the ground's compile reads, gathered under the lock and carried to the off-lock compile:
+/// the game's pak01, the map's grounds, the toolchain's pictures, the compiler and its keeper, and
+/// the facet size asked for.
+pub struct Ground {
+    pak: std::sync::Arc<crate::vpk::Index>,
+    grounds: Vec<String>,
+    glb: std::sync::Arc<crate::model_glb::ModelGlb>,
+    rc: crate::resource_compiler::ResourceCompiler,
+    keeper: Option<crate::workshop_tools::ToolsKeeper>,
+    facets: crate::ground_facets::Facets,
+}
+
 /// The Optimization pak and the map built (map_decor.rs), the ground's pictures in polygons
 /// compiled first when they are asked for (ground_build.rs).
 /// decor:install: Optimization's groups (map_decor.rs), or with "map" fourth the map of one's own
 /// (map_make.rs). A map built anew is a new map under Optimization, which is built again on it.
-fn decor_install(o: &Owner, args: &[Value]) -> Value {
+/// The ground's compile runs with the core's lock let go (`compile`), so the window is not held
+/// behind the compiler; the channel passes the real compile over Valve's compiler, a test a
+/// blocking stand-in. The map record is re-read when the result is installed.
+pub fn decor_install(
+    o: &Owner,
+    args: &[Value],
+    compile: impl FnOnce(&Ground, &mut dyn FnMut(String)) -> Result<Vec<crate::vpk::Entry>, String>,
+) -> Value {
     let a0 = arg(args, 0);
     let is_map = args.get(3).and_then(Value::as_str) == Some("map");
-    installed(o, |c, log| {
+    if !is_map {
+        // Optimization's groups: no compile, under the lock as before
+        return installed(o, |c, log| {
+            let ud = c.user_data.clone();
+            let make = crate::map_make::MapMake::new(c.game(), &ud);
+            let decor = crate::map_decor::MapDecor::new(c.game()).with_user_data(&ud);
+            {
+                let Core { installer, library, .. } = &mut *c;
+                make.adopt_legacy(installer, library, log)?;
+            }
+            let Core { installer, library, .. } = c;
+            decor.install(installer, library, &a0, log)
+        });
+    }
+    if let Some(stop) = o.blocked("install") {
+        return stop;
+    }
+    // the ground's look: its tint ("rrggbb") and polygons, kept in the record beside the rest
+    let mut names: Vec<String> =
+        a0.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+    for (k, i) in [("tint", 1), ("facets", 2)] {
+        let v = args.get(i).and_then(Value::as_str).unwrap_or("");
+        if !v.is_empty() {
+            names.push(format!("{k}:{v}"));
+        }
+    }
+    let style = crate::ground_facets::Style::of(names.iter().map(String::as_str));
+    let mut lines = Vec::new();
+    // prepare under the lock: the legacy record adopted, and what the ground's compile reads
+    let prep: Result<(crate::map_make::MapMake, crate::map_decor::MapDecor, Option<Ground>), String> = (|| {
+        let mut c = o.core();
         let ud = c.user_data.clone();
         let make = crate::map_make::MapMake::new(c.game(), &ud);
         let decor = crate::map_decor::MapDecor::new(c.game()).with_user_data(&ud);
         {
             let Core { installer, library, .. } = &mut *c;
-            make.adopt_legacy(installer, library, log)?;
+            make.adopt_legacy(installer, library, &mut |m| lines.push(m))?;
         }
-        if !is_map {
-            let Core { installer, library, .. } = c;
-            return decor.install(installer, library, &a0, log);
-        }
-        // the ground's look: its tint ("rrggbb") and polygons, kept in the record beside the rest
-        let mut names: Vec<String> =
-            a0.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
-        for (k, i) in [("tint", 1), ("facets", 2)] {
-            let v = args.get(i).and_then(Value::as_str).unwrap_or("");
-            if !v.is_empty() {
-                names.push(format!("{k}:{v}"));
-            }
-        }
-        let style = crate::ground_facets::Style::of(names.iter().map(String::as_str));
-        // the ground in polygons: its pictures cut and compiled before the build (ground_build.rs)
-        let extra = match style.facets {
+        let ground = match style.facets {
             Some(f) => {
                 let pak = c
                     .game()
                     .and_then(|g| crate::vpk_shared::shared_index(&g.join("dota").join("pak01_dir.vpk")).ok())
                     .ok_or_else(|| crate::i18n::t("Не указана папка игры", &[]))?;
-                let grounds = make.grounds(&a0);
-                let glb = c.glb.clone();
-                let (rc, k) = (crate::owner_compiler::compiler(c), crate::owner_compiler::keeper(c));
-                let mut compile = |job: &crate::resource_compiler::CompileJob| {
-                    rc.compile(job, k.as_ref(), &mut crate::run_process::run, &mut |_| {})
-                };
-                crate::ground_build::faceted(&pak, &grounds, f, &|t| glb.sprites(t), &mut compile, log)?
+                Some(Ground {
+                    pak,
+                    grounds: make.grounds(&a0),
+                    glb: c.glb.clone(),
+                    rc: crate::owner_compiler::compiler(&c),
+                    keeper: crate::owner_compiler::keeper(&c),
+                    facets: f,
+                })
             }
-            None => vec![],
+            None => None,
         };
-        let Core { installer, library, .. } = c;
-        let rec = make.put(installer, library, &names, extra, false)?;
-        // Optimization took its files off the map that was on: it is built again on this one
-        decor.rebuild_now(installer, library, log);
-        Ok(rec)
-    })
+        Ok((make, decor, ground))
+    })();
+    let (make, decor, ground) = match prep {
+        Ok(p) => p,
+        Err(e) => {
+            for l in lines {
+                o.diag(&l);
+            }
+            return json!({ "error": e });
+        }
+    };
+    // the ground in polygons, compiled with nothing held (ground_build.rs)
+    let extra = match ground {
+        Some(g) => match compile(&g, &mut |m| lines.push(m)) {
+            Ok(x) => x,
+            Err(e) => {
+                for l in lines {
+                    o.diag(&l);
+                }
+                return json!({ "error": e });
+            }
+        },
+        None => vec![],
+    };
+    // install under the lock again: the map record re-read as it is now, Optimization built on it
+    let r = {
+        let mut c = o.core();
+        let Core { installer, library, .. } = &mut *c;
+        let r = make.put(installer, library, &names, extra, false).inspect(|_| {
+            // Optimization took its files off the map that was on: it is built again on this one
+            decor.rebuild_now(installer, library, &mut |m| lines.push(m));
+        });
+        if r.is_ok() {
+            crate::owner_packs::after_deploy_master(&c);
+        }
+        r
+    };
+    for l in lines {
+        o.diag(&l);
+    }
+    match r {
+        Ok(record) => json!({ "ok": true, "record": record }),
+        Err(e) => json!({ "error": e }),
+    }
 }
+
+#[cfg(test)]
+#[path = "owner_studios_tests.rs"]
+mod tests;
 
 /// The light of each weather in a map's zones (map_build.rs weather_lights), by the map's path,
 /// read once per map file: the window lights its 3D map from them.

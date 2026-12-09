@@ -1,5 +1,6 @@
 /* What the mod window shows, worked out by views/catalog/mod-window.ts and drawn by ModModal.tsx. */
 import type { Mod, ModStyle } from '../types.ts';
+import type { MenuPanelItem } from '../../api/content.ts';
 import type { ModState } from './status.ts';
 import type { ModStage } from './stage.ts';
 
@@ -50,6 +51,9 @@ export interface ModModalModel {
   stage: ModStage | null;
   /** the archive a sound mod's sounds are heard from before it goes in (sounds.ts) */
   sounds: { category: string; file: string } | null;
+  /** the main menu's event panels over this background (MenuPanels.tsx); null when the game lists
+   * none or could not be asked. `hidden` is the player's pick, kept until Apply takes it. */
+  menuPanels: { items: MenuPanelItem[]; hidden: string[]; busy: boolean; movie: string | null | undefined } | null;
   /** who made it: the first author, with how many mods of theirs the catalog has, and in this category */
   creator: { name: string; mods: number; here: number } | null;
 }
@@ -60,6 +64,10 @@ export interface ModModalActions {
   playPreview: () => void;
   pickStyle: (index: number) => void;
   togglePackMember: (name: string) => void;
+  /** one main menu thing shown or hidden, by its key; the preview follows at once */
+  toggleMenuPanel: (key: string) => void;
+  /** the menu with the picked things hidden, put in My mods */
+  applyMenuPanels: () => void;
   savePack: (name: string) => void;
   deletePack: () => void;
   install: () => void;

@@ -98,18 +98,25 @@ let pushing = false;
 let pushBlocked = false;
 let latestLocal: PeopleChoice | null = null;
 
+/** What a call gives, or `fallback` if it has not answered in `ms`. A request that never returns
+ *  must not freeze the profile: every tab and every redraw waits on these. */
+function bounded<T>(p: Promise<T>, fallback: T, ms = 15_000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([p, new Promise<T>((done) => { timer = setTimeout(() => done(fallback), ms); })]).finally(() => clearTimeout(timer));
+}
+
 async function loadServer(cloud: boolean): Promise<void> {
   if (!cloud) { server = { mine: null, claims: null }; return; }
   if (!serverStale) return;
   serverStale = false;
   pushBlocked = false;
   let [mine, claims] = await Promise.all([
-    window.api.people.mine().catch(() => null),
-    window.api.authors.mine().catch(() => null),
+    bounded(window.api.people.mine().catch(() => null), null),
+    bounded(window.api.authors.mine().catch(() => null), null),
   ]);
   // the Halloween badge the pumpkin's key earned: asked for quietly, and the page read again when it was given
   if (mine && !mine.error && !hasPumpkin(mine.profile.events)) {
-    const claimed = await window.api.badges.claimPumpkin().catch(() => null);
+    const claimed = await bounded(window.api.badges.claimPumpkin().catch(() => null), null);
     if (claimed && !claimed.error && claimed.granted === 1) mine = await window.api.people.mine().catch(() => mine);
   }
   server = { mine: mine && !mine.error ? mine : null, claims: claims && !claims.error ? claims : null };
@@ -174,7 +181,7 @@ function catalogIndex(): { byKey: Map<string, Mod>; byName: Map<string, Mod>; ca
 }
 
 async function model(): Promise<ProfileModel> {
-  await refreshSocial();
+  await bounded(refreshSocial(), undefined);
   const s = social();
   const cloud = s.enabled && s.signedIn;
   const acc = state.settings?.account || null;
@@ -185,11 +192,11 @@ async function model(): Promise<ProfileModel> {
   const claim = cloud && server.claims ? { canClaim: server.claims.canClaim, moderator: server.claims.moderator, view: claimView(server.claims.claims) } : null;
   const asAuthor = cloud && acc ? names : [];
   const [stats, mods, presets, community, subs] = await Promise.all([
-    window.api.profile.stats().catch(() => null),
-    window.api.mods.list().catch(() => null),
-    window.api.presets.list().catch(() => [] as PresetRecord[]),
-    cloud ? window.api.community.list(false).catch(() => null) : Promise.resolve(null),
-    asAuthor.length ? Promise.all(asAuthor.map((n) => window.api.profile.submissions(n).catch(() => null))) : Promise.resolve(null),
+    bounded(window.api.profile.stats().catch(() => null), null),
+    bounded(window.api.mods.list().catch(() => null), null),
+    bounded(window.api.presets.list().catch(() => [] as PresetRecord[]), [] as PresetRecord[]),
+    cloud ? bounded(window.api.community.list(false).catch(() => null), null) : Promise.resolve(null),
+    asAuthor.length ? bounded(Promise.all(asAuthor.map((n) => window.api.profile.submissions(n).catch(() => null))), null) : Promise.resolve(null),
   ]);
   const installed = (mods?.installed || []).filter((r) => r.categoryId !== 'cosmetic');
   const { byKey, byName, cats } = catalogIndex();
@@ -350,9 +357,13 @@ const actions = {
 };
 export type ProfileActions = typeof actions;
 
+let drawing = 0;
 export async function renderProfile(): Promise<void> {
+  // Tabs pressed in a row start overlapping draws; only the last one may paint, or an older,
+  // slower one lands over the tab the user is on.
+  const mine = ++drawing;
   const m = await model();
-  if (state.view !== 'profile') return;
+  if (mine !== drawing || state.view !== 'profile') return;
   await paint(() => showProfile(m, actions));
 }
 
