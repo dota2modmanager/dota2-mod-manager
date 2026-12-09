@@ -149,13 +149,20 @@ fn set_enabled(o: &Owner, id: &Value, enabled: bool) -> Value {
         } else {
             Vec::new()
         };
+        // only one menu background shows: the game reads the first copy of the layouts
+        let backgrounds = if enabled && others.is_empty() && crate::background_fit::is_menu_background(installer, &rec)
+        {
+            crate::background_fit::disable_other_backgrounds(installer, library, Some(id))
+        } else {
+            Vec::new()
+        };
         installer.set_enabled(&files(&rec), enabled, rec.get("id").and_then(Value::as_str))?;
         library.set_enabled(id, enabled, Some(tx)).map_err(io)?;
-        Ok::<_, String>(others)
+        Ok::<_, String>((others, backgrounds))
     });
     drop(c);
     match replaced {
-        Ok(replaced) => {
+        Ok((replaced, backgrounds)) => {
             if enabled {
                 count_enabled(o, &rec);
             }
@@ -163,7 +170,7 @@ fn set_enabled(o: &Owner, id: &Value, enabled: bool) -> Value {
             if touches_schema(&rec) {
                 drop(o.refresh_schema_in_background());
             }
-            json!({ "ok": true, "replaced": replaced })
+            json!({ "ok": true, "replaced": replaced, "replacedBackgrounds": backgrounds })
         }
         Err(e) => json!({ "error": e }),
     }
