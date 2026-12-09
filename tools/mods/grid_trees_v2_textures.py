@@ -26,12 +26,14 @@ SIDE_SIZE = 256
 SUPERSAMPLE = 4
 WORK_SIZE = TOP_SIZE * SUPERSAMPLE  # 4096
 
-# Proportions tuned from trunk.png while remaining crisp at ~60 px in-game.
-FRAME_RATIO = 0.0165        # ~1.65% of width (~17 px at 1024, ~1 px at 60 px)
-CORNER_RATIO = 0.116        # ~11.6% of width (~119 px at 1024)
-CORNER_WALL_RATIO = 0.0085  # inner border of corner square (~8.7 px at 1024)
-TRUNK_DIAM_RATIO = 0.372    # ~37.2% diameter (~381 px at 1024)
-SIDE_RIM_PX = 10            # exact 10-px rim along top and bottom of 256 side
+# Proportions tuned for crisp readability at ~48 px in-game while keeping trunk.png's motif.
+FRAME_RATIO = 0.034         # ~3.4% of width (~35 px at 1024, ~1.6 px at 48 px)
+CORNER_RATIO = 0.190        # ~19.0% of width (~195 px at 1024, ~9.1 px at 48 px)
+CORNER_WALL_RATIO = 0.020   # inner border of corner square (~20 px at 1024, ~1.0 px at 48 px)
+TRUNK_DIAM_RATIO = 0.420    # ~42.0% diameter (~430 px at 1024, ~20.2 px at 48 px)
+TRUNK_RING_RATIO = 0.021    # bold dark outline around trunk circle (~21.5 px at 1024, ~1.0 px at 48 px)
+SIDE_TOP_BAND_PX = 18       # prominent frame-color top edge band on 256 side
+SIDE_BOTTOM_RIM_PX = 8      # subtle matching bottom rim on 256 side
 
 
 @dataclass(frozen=True)
@@ -55,74 +57,76 @@ class Style:
 STYLES: tuple[Style, ...] = (
     Style(
         name="light",
-        top_fill=(228, 221, 200),         # calm warm ivory / pale stone
-        top_mottle=9,
-        side_fill=(201, 192, 168),        # slightly darker pale stone
-        side_mottle=6,
-        frame=(154, 114, 38),             # warm antique gold
-        ornament=(146, 106, 33),
-        trunk_fill=(196, 155, 100),       # light oak
-        trunk_edge_shade=(166, 125, 74),
-        trunk_ring=(126, 90, 28),
-        trunk_ink=(78, 52, 24),           # deep walnut detail
+        top_fill=(248, 236, 198),         # warm bright ivory / sunlit parchment
+        top_mottle=10,
+        side_fill=(218, 204, 164),        # warm matching pale stone
+        side_mottle=7,
+        frame=(142, 98, 18),              # rich antique gold, clearly darker than field
+        ornament=(130, 88, 14),
+        trunk_fill=(186, 138, 82),        # warm oak brown
+        trunk_edge_shade=(148, 102, 52),
+        trunk_ring=(48, 28, 12),          # crisp dark walnut outline
+        trunk_ink=(54, 34, 16),
         seed=101,
     ),
     Style(
         name="dark",
-        top_fill=(26, 21, 34),            # near-black violet/charcoal
-        top_mottle=6,
-        side_fill=(18, 14, 25),           # deeper charcoal-violet
-        side_mottle=4,
-        frame=(144, 38, 84),              # dark crimson-violet (Dire)
-        ornament=(136, 35, 79),
-        trunk_fill=(92, 63, 55),          # scorched dark wood
-        trunk_edge_shade=(62, 41, 36),
-        trunk_ring=(144, 38, 84),
-        trunk_ink=(20, 13, 17),           # charred soot markings
+        top_fill=(54, 40, 72),            # lifted twilight violet-charcoal (never crushed black)
+        top_mottle=9,
+        side_fill=(42, 30, 56),           # matching lifted dark violet
+        side_mottle=6,
+        frame=(228, 40, 126),             # bright glowing crimson-violet (Dire)
+        ornament=(222, 38, 122),
+        trunk_fill=(142, 94, 70),         # lifted scorched redwood brown
+        trunk_edge_shade=(102, 64, 46),
+        trunk_ring=(16, 10, 22),          # clear dark charcoal-black outline
+        trunk_ink=(26, 15, 20),
+        glow_color=(204, 24, 108),
+        glow_strength=0.58,
         seed=202,
     ),
     Style(
         name="wood",
-        top_fill=(124, 139, 94),          # natural forest moss
-        top_mottle=11,
-        side_fill=(96, 110, 71),          # deeper moss
+        top_fill=(146, 166, 104),         # fresh natural forest moss
+        top_mottle=12,
+        side_fill=(112, 130, 76),         # deeper moss
         side_mottle=8,
-        frame=(56, 37, 24),               # dark bark brown
-        ornament=(52, 34, 22),
-        trunk_fill=(152, 113, 84),        # warm chestnut wood
-        trunk_edge_shade=(124, 88, 62),
-        trunk_ring=(56, 37, 24),
-        trunk_ink=(44, 29, 19),           # espresso wood grain
+        frame=(40, 23, 13),               # deep dark bark brown
+        ornament=(36, 20, 11),
+        trunk_fill=(176, 124, 76),        # warm chestnut wood
+        trunk_edge_shade=(138, 92, 52),
+        trunk_ring=(30, 17, 9),           # crisp dark bark outline
+        trunk_ink=(36, 21, 11),
         seed=303,
     ),
     Style(
         name="green",
-        top_fill=(108, 178, 72),          # v1 grass green (matches grass_top.png)
-        top_mottle=12,
-        side_fill=(80, 136, 52),          # darker grass green
+        top_fill=(118, 192, 76),          # vivid v1 grass green
+        top_mottle=13,
+        side_fill=(84, 148, 54),          # darker grass green
         side_mottle=8,
-        frame=(27, 32, 38),               # v1 charcoal-slate border
-        ornament=(27, 32, 38),
-        trunk_fill=(166, 122, 74),        # warm natural timber
-        trunk_edge_shade=(136, 96, 54),
-        trunk_ring=(27, 32, 38),
-        trunk_ink=(32, 37, 42),
+        frame=(18, 22, 28),               # crisp dark charcoal-slate border
+        ornament=(16, 20, 26),
+        trunk_fill=(186, 136, 76),        # warm natural timber
+        trunk_edge_shade=(146, 100, 50),
+        trunk_ring=(16, 20, 24),          # clear dark outline
+        trunk_ink=(22, 26, 30),
         seed=404,
     ),
     Style(
         name="blue",
-        top_fill=(21, 69, 139),           # deep royal blue (matches misha_1204_a)
-        top_mottle=9,
-        side_fill=(14, 48, 100),          # deeper navy
+        top_fill=(22, 72, 148),           # deep royal blue (matches misha_1204_a)
+        top_mottle=10,
+        side_fill=(15, 50, 108),          # deeper navy
         side_mottle=6,
-        frame=(142, 246, 255),            # glowing bright cyan
-        ornament=(132, 238, 255),
-        trunk_fill=(32, 95, 152),         # cool luminous slate-blue wood
-        trunk_edge_shade=(22, 72, 122),
-        trunk_ring=(142, 246, 255),
-        trunk_ink=(176, 248, 255),        # icy cyan markings
-        glow_color=(56, 192, 255),
-        glow_strength=0.65,
+        frame=(166, 250, 255),            # glowing bright cyan
+        ornament=(156, 246, 255),
+        trunk_fill=(168, 124, 84),        # warm wood trunk contrasting against royal blue
+        trunk_edge_shade=(130, 90, 58),
+        trunk_ring=(12, 22, 42),          # clear dark navy-charcoal outline
+        trunk_ink=(34, 23, 16),
+        glow_color=(56, 198, 255),
+        glow_strength=0.58,
         seed=505,
     ),
 )
@@ -288,7 +292,7 @@ def draw_rosette(
     angle_offset: float = 0.0,
 ) -> None:
     """Draw a small 6-petal botanical flower with a solid center disc."""
-    center_r = radius * 0.27
+    center_r = radius * 0.34
     for k in range(petals):
         ang = angle_offset + k * (360.0 / petals)
         draw_almond_petal(
@@ -296,11 +300,11 @@ def draw_rosette(
             cx,
             cy,
             length=radius,
-            half_width=radius * 0.23,
+            half_width=radius * 0.27,
             angle_deg=ang,
             outline=color,
             stroke=stroke,
-            start_offset=center_r * 0.55,
+            start_offset=center_r * 0.50,
         )
     draw.ellipse(
         (cx - center_r, cy - center_r, cx + center_r, cy + center_r),
@@ -359,15 +363,15 @@ def build_corner_ornament(
     def pt(u: float, v: float) -> tuple[float, float]:
         return (x0 + u * span, y0 + v * span)
 
-    vine_w = span * 0.044
-    thin_w = span * 0.032
+    vine_w = span * 0.076
+    thin_w = span * 0.054
 
     # Main sweeping diagonal vine from bottom-left to top-right (mirrors trunk.png).
     main_vine = sample_cubic_bezier(
-        pt(0.06, 0.94),
+        pt(0.05, 0.95),
         pt(0.32, 0.62),
         pt(0.62, 0.34),
-        pt(0.94, 0.06),
+        pt(0.95, 0.05),
         steps=44,
     )
     draw_smooth_polyline(draw, main_vine, oc, vine_w)
@@ -377,14 +381,14 @@ def build_corner_ornament(
         pt(0.42, 0.54),
         pt(0.32, 0.52),
         pt(0.24, 0.60),
-        pt(0.12, 0.63),
+        pt(0.12, 0.64),
         steps=24,
     )
     branch_b = sample_cubic_bezier(
         pt(0.54, 0.42),
         pt(0.52, 0.32),
         pt(0.60, 0.24),
-        pt(0.63, 0.12),
+        pt(0.64, 0.12),
         steps=24,
     )
     draw_smooth_polyline(draw, branch_a, oc, thin_w)
@@ -393,75 +397,75 @@ def build_corner_ornament(
     # Curled vine tendrils tucked beside the rosettes.
     draw_spiral_tendril(
         draw,
-        *pt(0.12, 0.63),
-        scale=span * 0.072,
+        *pt(0.12, 0.64),
+        scale=span * 0.078,
         start_angle_deg=110.0,
         turns=0.78,
         direction=1.0,
         color=oc,
-        stroke=thin_w * 0.85,
+        stroke=thin_w * 0.88,
     )
     draw_spiral_tendril(
         draw,
-        *pt(0.63, 0.12),
-        scale=span * 0.072,
+        *pt(0.64, 0.12),
+        scale=span * 0.078,
         start_angle_deg=-20.0,
         turns=0.78,
         direction=-1.0,
         color=oc,
-        stroke=thin_w * 0.85,
+        stroke=thin_w * 0.88,
     )
     draw_spiral_tendril(
         draw,
-        *pt(0.86, 0.35),
-        scale=span * 0.068,
+        *pt(0.87, 0.35),
+        scale=span * 0.074,
         start_angle_deg=200.0,
         turns=0.75,
         direction=1.0,
         color=oc,
-        stroke=thin_w * 0.85,
+        stroke=thin_w * 0.88,
     )
     draw_spiral_tendril(
         draw,
-        *pt(0.35, 0.86),
-        scale=span * 0.068,
+        *pt(0.35, 0.87),
+        scale=span * 0.074,
         start_angle_deg=70.0,
         turns=0.75,
         direction=-1.0,
         color=oc,
-        stroke=thin_w * 0.85,
+        stroke=thin_w * 0.88,
     )
 
-    # Two 6-petal flowers in the opposing sub-quadrants (matches trunk.png).
+    # Two bold 6-petal flowers in the opposing sub-quadrants (matches trunk.png).
     draw_rosette(
         draw,
         *pt(0.27, 0.27),
-        radius=span * 0.215,
+        radius=span * 0.238,
         color=oc,
-        stroke=thin_w * 0.92,
+        stroke=thin_w * 0.85,
         petals=6,
         angle_offset=18.0,
     )
     draw_rosette(
         draw,
         *pt(0.73, 0.73),
-        radius=span * 0.210,
+        radius=span * 0.234,
         color=oc,
-        stroke=thin_w * 0.92,
+        stroke=thin_w * 0.85,
         petals=6,
         angle_offset=-12.0,
     )
 
-    # Bold filled teardrop leaves along the vine and edges so the motif holds at 60 px.
+    # Bold filled teardrop leaves along the vine and edges so the motif reads at 48 px.
     leaves = (
-        (0.50, 0.45, 0.088, 0.038, -22.0),
-        (0.45, 0.52, 0.088, 0.038, -68.0),
-        (0.24, 0.75, 0.086, 0.038, -18.0),
-        (0.75, 0.24, 0.086, 0.038, -72.0),
-        (0.83, 0.14, 0.078, 0.036, -30.0),
-        (0.14, 0.83, 0.078, 0.036, -60.0),
-        (0.88, 0.54, 0.068, 0.032, 72.0),
-        (0.54, 0.88, 0.068, 0.032, 18.0),
+        (0.50, 0.45, 0.102, 0.046, -22.0),
+        (0.45, 0.52, 0.102, 0.046, -68.0),
+        (0.24, 0.76, 0.098, 0.044, -18.0),
+        (0.76, 0.24, 0.098, 0.044, -72.0),
+        (0.84, 0.14, 0.090, 0.042, -30.0),
+        (0.14, 0.84, 0.090, 0.042, -60.0),
+        (0.89, 0.54, 0.078, 0.038, 72.0),
+        (0.54, 0.89, 0.078, 0.038, 18.0),
     )
     for u, v, rx, ry, ang in leaves:
         draw_rotated_ellipse(
@@ -475,14 +479,14 @@ def build_corner_ornament(
 
     # Accent botanical berry dots filling negative corners.
     dots = (
-        (0.09, 0.10, 0.034),
-        (0.90, 0.90, 0.034),
-        (0.45, 0.09, 0.030),
-        (0.09, 0.45, 0.030),
-        (0.91, 0.43, 0.028),
-        (0.43, 0.91, 0.028),
-        (0.34, 0.66, 0.026),
-        (0.66, 0.34, 0.026),
+        (0.09, 0.10, 0.046),
+        (0.90, 0.90, 0.046),
+        (0.45, 0.09, 0.042),
+        (0.09, 0.45, 0.042),
+        (0.91, 0.43, 0.038),
+        (0.43, 0.91, 0.038),
+        (0.34, 0.66, 0.036),
+        (0.66, 0.34, 0.036),
     )
     for u, v, r in dots:
         cx, cy = pt(u, v)
@@ -528,28 +532,28 @@ def draw_trunk_medallion(
     ring_col = (*style.trunk_ring, 255)
     tdraw = ImageDraw.Draw(trunk_layer)
 
-    # 1. Wavy organic growth ring (~63% radius, 7 irregular lobes like trunk.png).
+    # 1. Wavy organic growth ring (~58% radius, 7 irregular lobes like trunk.png).
     wavy_pts: list[tuple[float, float]] = []
     wavy_steps = 360
     for i in range(wavy_steps + 1):
         theta = (2.0 * math.pi * i) / wavy_steps
         rad_wave = r * (
-            0.625
-            + 0.042 * math.sin(7.0 * theta + 0.85)
-            + 0.018 * math.cos(3.0 * theta - 0.70)
-            + 0.010 * math.sin(10.0 * theta + 1.1)
+            0.585
+            + 0.040 * math.sin(7.0 * theta + 0.85)
+            + 0.017 * math.cos(3.0 * theta - 0.70)
+            + 0.009 * math.sin(10.0 * theta + 1.1)
         )
         wavy_pts.append((cx + rad_wave * math.cos(theta), cy + rad_wave * math.sin(theta)))
-    draw_smooth_polyline(tdraw, wavy_pts, ink, width=size * 0.0044)
+    draw_smooth_polyline(tdraw, wavy_pts, ink, width=size * 0.0068)
 
-    # 2. Outer ring of 6 dark elongated seeds/leaves seated cleanly outside the wavy ring.
+    # 2. Outer ring of 6 dark elongated seeds/leaves seated cleanly inside the thick outline.
     outer_seeds = (
-        (294.0, 0.815, 0.118, 0.046, 6.0),     # top-right
-        (12.0,  0.825, 0.118, 0.046, 56.0),    # right
-        (68.0,  0.820, 0.118, 0.046, -58.0),   # bottom-right
-        (126.0, 0.815, 0.118, 0.046, 8.0),     # bottom-left
-        (184.0, 0.825, 0.118, 0.046, 58.0),    # left
-        (244.0, 0.815, 0.118, 0.046, -56.0),   # top-left
+        (294.0, 0.765, 0.126, 0.054, 6.0),     # top-right
+        (12.0,  0.775, 0.126, 0.054, 56.0),    # right
+        (68.0,  0.770, 0.126, 0.054, -58.0),   # bottom-right
+        (126.0, 0.765, 0.126, 0.054, 8.0),     # bottom-left
+        (184.0, 0.775, 0.126, 0.054, 58.0),    # left
+        (244.0, 0.765, 0.126, 0.054, -56.0),   # top-left
     )
     for pos_deg, dist, rx, ry, rot_deg in outer_seeds:
         rad = math.radians(pos_deg)
@@ -560,14 +564,14 @@ def draw_trunk_medallion(
     # 3. Inner ring of 6 seeds each paired with a round bud/dot inside the wavy ring.
     # Tuple: (pos_deg, dist, rx, ry, rot_deg, dot_side +1/-1)
     inner_seeds = (
-        (274.0, 0.478, 0.106, 0.044, 44.0,  +1.0),  # top
-        (342.0, 0.478, 0.106, 0.044, 94.0,  +1.0),  # upper-right
-        (36.0,  0.478, 0.106, 0.044, -24.0, -1.0),  # lower-right
-        (96.0,  0.478, 0.106, 0.044, 40.0,  -1.0),  # bottom
-        (162.0, 0.478, 0.106, 0.044, 94.0,  -1.0),  # lower-left
-        (214.0, 0.478, 0.106, 0.044, -22.0, +1.0),  # upper-left
+        (274.0, 0.455, 0.114, 0.050, 44.0,  +1.0),  # top
+        (342.0, 0.455, 0.114, 0.050, 94.0,  +1.0),  # upper-right
+        (36.0,  0.455, 0.114, 0.050, -24.0, -1.0),  # lower-right
+        (96.0,  0.455, 0.114, 0.050, 40.0,  -1.0),  # bottom
+        (162.0, 0.455, 0.114, 0.050, 94.0,  -1.0),  # lower-left
+        (214.0, 0.455, 0.114, 0.050, -22.0, +1.0),  # upper-left
     )
-    dot_r = r * 0.043
+    dot_r = r * 0.048
     for pos_deg, dist, rx, ry, rot_deg, dot_side in inner_seeds:
         rad = math.radians(pos_deg)
         sx = cx + r * dist * math.cos(rad)
@@ -575,15 +579,15 @@ def draw_trunk_medallion(
         draw_rotated_ellipse(tdraw, sx, sy, r * rx, r * ry, rot_deg, fill=ink)
         # Place the small circular bud just off one end of the seed axis.
         rot_rad = math.radians(rot_deg)
-        offset = dot_side * r * (rx + 0.056)
+        offset = dot_side * r * (rx + 0.058)
         dx = sx + offset * math.cos(rot_rad)
         dy = sy + offset * math.sin(rot_rad)
         tdraw.ellipse((dx - dot_r, dy - dot_r, dx + dot_r, dy + dot_r), fill=ink)
 
     # 4. Center 6-petal flower with horizontal petals and solid dark core.
-    petal_len = r * 0.315
-    petal_hw = r * 0.072
-    core_r = r * 0.095
+    petal_len = r * 0.310
+    petal_hw = r * 0.082
+    core_r = r * 0.110
     for k in range(6):
         draw_almond_petal(
             tdraw,
@@ -593,13 +597,13 @@ def draw_trunk_medallion(
             half_width=petal_hw,
             angle_deg=k * 60.0,
             outline=ink,
-            stroke=size * 0.0044,
-            start_offset=core_r * 0.55,
+            stroke=size * 0.0068,
+            start_offset=core_r * 0.50,
         )
     tdraw.ellipse((cx - core_r, cy - core_r, cx + core_r, cy + core_r), fill=ink)
 
-    # 5. Crisp outer boundary ring of the trunk circle.
-    ring_w = max(2, int(round(size * 0.010)))
+    # 5. Bold dark outer boundary ring of the trunk circle so it reads cleanly at 48 px.
+    ring_w = max(4, int(round(size * TRUNK_RING_RATIO)))
     tdraw.ellipse(
         (cx - r, cy - r, cx + r, cy + r),
         outline=ring_col,
@@ -665,21 +669,21 @@ def render_top(style: Style) -> Image.Image:
 
     if style.glow_color is not None and style.glow_strength > 0:
         frame_mask = lines_layer.getchannel("A")
-        canvas = apply_glow(canvas, frame_mask, style.glow_color, radius=s * 0.015, strength=style.glow_strength)
+        canvas = apply_glow(canvas, frame_mask, style.glow_color, radius=s * 0.012, strength=style.glow_strength)
 
     canvas = Image.alpha_composite(canvas, lines_layer)
 
-    # Center trunk medallion (with optional subtle halo on glowing styles).
+    # Center trunk medallion (with optional soft outer halo around the dark outline on glowing styles).
     if style.glow_color is not None and style.glow_strength > 0:
-        r = s * (TRUNK_DIAM_RATIO / 2.0)
+        r = s * (TRUNK_DIAM_RATIO / 2.0) + s * 0.004
         cx = cy = s / 2.0
         pre_mask = Image.new("L", (s, s), 0)
         ImageDraw.Draw(pre_mask).ellipse(
             (cx - r, cy - r, cx + r, cy + r),
             outline=255,
-            width=int(round(s * 0.014)),
+            width=int(round(s * 0.018)),
         )
-        canvas = apply_glow(canvas, pre_mask, style.glow_color, radius=s * 0.014, strength=style.glow_strength * 0.8)
+        canvas = apply_glow(canvas, pre_mask, style.glow_color, radius=s * 0.018, strength=style.glow_strength * 0.85)
 
     draw_trunk_medallion(canvas, style, s)
 
@@ -687,23 +691,32 @@ def render_top(style: Style) -> Image.Image:
 
 
 def render_side(style: Style) -> Image.Image:
-    """Render a 256x256 RGB side texture with 10-px frame-color rims top & bottom."""
+    """Render a 256x256 RGB side texture with a bold frame-color top edge band."""
     s = SIDE_SIZE
     img = make_mottled_surface(s, style.side_fill, style.side_mottle, style.seed + 999)
     canvas = img.convert("RGBA")
 
-    # Optional subtle cyan bloom next to the top and bottom rims on glowing styles.
+    # Subtle vertical shading gives cube sides depth from the isometric camera.
+    shade = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    sdraw = ImageDraw.Draw(shade)
+    for y in range(s):
+        t = y / max(1, s - 1)
+        alpha = clamp_byte(t * 48)
+        sdraw.line((0, y, s - 1, y), fill=(0, 0, 0, alpha))
+    canvas = Image.alpha_composite(canvas, shade)
+
+    # Optional bloom beneath the top and bottom edge bands on glowing styles.
     if style.glow_color is not None and style.glow_strength > 0:
         rim_mask = Image.new("L", (s, s), 0)
         mdraw = ImageDraw.Draw(rim_mask)
-        mdraw.rectangle((0, 0, s - 1, SIDE_RIM_PX - 1), fill=255)
-        mdraw.rectangle((0, s - SIDE_RIM_PX, s - 1, s - 1), fill=255)
-        canvas = apply_glow(canvas, rim_mask, style.glow_color, radius=5.0, strength=style.glow_strength * 0.75)
+        mdraw.rectangle((0, 0, s - 1, SIDE_TOP_BAND_PX - 1), fill=255)
+        mdraw.rectangle((0, s - SIDE_BOTTOM_RIM_PX, s - 1, s - 1), fill=200)
+        canvas = apply_glow(canvas, rim_mask, style.glow_color, radius=7.0, strength=style.glow_strength * 0.8)
 
     draw = ImageDraw.Draw(canvas)
     fc = (*style.frame, 255)
-    draw.rectangle((0, 0, s - 1, SIDE_RIM_PX - 1), fill=fc)
-    draw.rectangle((0, s - SIDE_RIM_PX, s - 1, s - 1), fill=fc)
+    draw.rectangle((0, 0, s - 1, SIDE_TOP_BAND_PX - 1), fill=fc)
+    draw.rectangle((0, s - SIDE_BOTTOM_RIM_PX, s - 1, s - 1), fill=fc)
     return canvas.convert("RGB")
 
 
@@ -724,17 +737,24 @@ def load_label_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
 
 
 def render_contact_sheet(tops: Iterable[tuple[str, Image.Image]]) -> Image.Image:
-    """Arrange all style tops in a single row at 256x256 each with style labels."""
+    """Arrange style tops at 256x256 with a second row at 48x48 (in-game size)."""
     items = list(tops)
     tile = 256
+    small_tile = 48
     pad = 16
     label_h = 34
+    small_header_h = 26
     w = pad + len(items) * (tile + pad)
-    h = pad + tile + label_h + pad // 2
+    h = pad + tile + label_h + small_header_h + small_tile + pad
 
-    sheet = Image.new("RGB", (w, h), (26, 28, 34))
+    sheet = Image.new("RGB", (w, h), (38, 41, 48))
     draw = ImageDraw.Draw(sheet)
     font = load_label_font(22)
+    small_font = load_label_font(15)
+
+    small_row_label_y = pad + tile + label_h + 2
+    small_row_y = pad + tile + label_h + small_header_h
+    draw.text((pad, small_row_label_y), "48 px (in-game size)", fill=(182, 188, 198), font=small_font)
 
     for idx, (name, img) in enumerate(items):
         x = pad + idx * (tile + pad)
@@ -747,7 +767,11 @@ def render_contact_sheet(tops: Iterable[tuple[str, Image.Image]]) -> Image.Image
         th = bbox[3] - bbox[1]
         tx = x + (tile - tw) // 2
         ty = y + tile + (label_h - th) // 2 - bbox[1]
-        draw.text((tx, ty), name, fill=(232, 235, 242), font=font)
+        draw.text((tx, ty), name, fill=(236, 239, 245), font=font)
+
+        mini = img.resize((small_tile, small_tile), Image.Resampling.LANCZOS)
+        mx = x + (tile - small_tile) // 2
+        sheet.paste(mini, (mx, small_row_y))
 
     return sheet
 
