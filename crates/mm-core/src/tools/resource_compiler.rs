@@ -364,6 +364,10 @@ impl ResourceCompiler {
         if let Some(c) = job.compile.iter().find(|c| !job.files.iter().any(|f| &f.path == *c)) {
             return Err(format!("{c} is to be compiled and is not among the sources"));
         }
+        // one compile at a time in the whole app: each writes the install's asset list and an addon
+        // of its job's name, and the channels now run their compiles with the core's lock let go
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         let (exe, install, wine) = self.prepare(keeper, &mut *run, log)?;
         log(format!("resourcecompiler: {} with {}", job.id, exe.display()));
         let addon = format!("d2mm_{}", job.id);
