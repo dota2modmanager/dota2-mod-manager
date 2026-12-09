@@ -1435,6 +1435,7 @@
     {
       "id": "backgrounds",
       "mods": [
+        {"name":"Kimimaro Kaguya","styleLabel":null,"group":null,"image":{"src":"/mods/kimimaro-kaguya.webp","width":854,"height":480},"author":"dispxrsion","authorUrl":null,"date":1796826058},
         {"name":"Crona","styleLabel":null,"group":null,"image":{"src":"/mods/crona.webp","width":854,"height":480},"author":"dispxrsion","authorUrl":null,"date":1796762486},
         {"name":"Doll Doll Doll","styleLabel":null,"group":null,"image":{"src":"/mods/doll-doll-doll.webp","width":854,"height":480},"author":"dispxrsion","authorUrl":null,"date":1796762486},
         {"name":"Pitou","styleLabel":null,"group":null,"image":{"src":"/mods/pitou.webp","width":854,"height":480},"author":"dispxrsion","authorUrl":null,"date":1796762486},
@@ -1452,7 +1453,7 @@
         {"name":"Mamulechka","styleLabel":null,"group":null,"image":{"src":"/mods/mamulechka.webp","width":854,"height":480},"author":"mtrv","authorUrl":null,"date":1796676396},
         {"name":"Tcoaal Heart","styleLabel":null,"group":null,"image":{"src":"/mods/tcoaal-heart.webp","width":854,"height":480},"author":"NoName","authorUrl":null,"date":1796676396},
         {"name":"Aoi Mukou","styleLabel":null,"group":null,"image":{"src":"/mods/aoi-mukou.webp","width":854,"height":480},"author":"NoName","authorUrl":null,"date":1796580237},
-        {"name":"Forest","styleLabel":null,"group":null,"image":{"src":"/mods/forest.webp","width":854,"height":480},"author":"quizor","authorUrl":null,"date":1796580237},
+        {"name":"Forest","styleLabel":null,"group":null,"image":{"src":"/mods/forest.webp","width":854,"height":480},"author":"dispxrsion","authorUrl":null,"date":1796580237},
         {"name":"Mlp","styleLabel":null,"group":null,"image":{"src":"/mods/mlp.webp","width":854,"height":480},"author":"NoName","authorUrl":null,"date":1796580237},
         {"name":"Senpai","styleLabel":null,"group":null,"image":{"src":"/mods/senpai.webp","width":854,"height":480},"author":"NoName","authorUrl":null,"date":1796580237},
         {"name":"Tokyo Ghoul","styleLabel":null,"group":null,"image":{"src":"/mods/tokyo-ghoul.webp","width":854,"height":480},"author":"NoName","authorUrl":null,"date":1796580237},
@@ -3742,6 +3743,24 @@
       "id": "hero-sounds",
       "mods": [
         {
+          "name": "Lich Automaton Ru",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/lich-automaton-ru.webp","width":854,"height":480},
+          "author": "Swin-РукаBlood",
+          "authorUrl": "https://discord.gg/SCnUSB4j6S",
+          "date": 1796826058
+        },
+        {
+          "name": "Troll Warlord Seregapirat Ult",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/troll-warlord-seregapirat-ult.webp","width":298,"height":171},
+          "author": "krinj",
+          "authorUrl": "https://steamcommunity.com/id/xkrinj/",
+          "date": 1796826058
+        },
+        {
           "name": "Arc Warden Onda Ult Sound",
           "styleLabel": null,
           "group": null,
@@ -4462,6 +4481,15 @@
       "id": "parts",
       "mods": [
         {
+          "name": "White Match Finding",
+          "styleLabel": null,
+          "group": "misc",
+          "image": {"src":"/mods/white-match-finding.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1796795809
+        },
+        {
           "name": "Hero Auto Pick",
           "styleLabel": null,
           "group": "misc",
@@ -4603,15 +4631,6 @@
           "styleLabel": null,
           "group": "misc",
           "image": {"src":"/mods/white-match-accept-popup.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1794775254
-        },
-        {
-          "name": "White Match Finding",
-          "styleLabel": null,
-          "group": "misc",
-          "image": {"src":"/mods/white-match-finding.webp","width":854,"height":480},
           "author": "cursedseizures",
           "authorUrl": "https://t.me/cvrsxdseizures",
           "date": 1794775254
@@ -6425,6 +6444,7 @@
     {
       "id": "huds",
       "mods": [
+        {"name":"Crystal Hud","styleLabel":null,"group":null,"image":{"src":"/mods/crystal-hud.webp","width":854,"height":480},"author":"YZT","authorUrl":"https://t.me/YZTdota","date":1796826058},
         {"name":"Void Hud","styleLabel":null,"group":null,"image":{"src":"/mods/void-hud.webp","width":854,"height":480},"author":"lssqqqq","authorUrl":"https://t.me/lssqqqq","date":1796126441},
         {"name":"Crimson Hud","styleLabel":null,"group":null,"image":{"src":"/mods/crimson-hud.webp","width":854,"height":480},"author":"lssqqqq","authorUrl":"https://t.me/lssqqqq","date":1796126419},
         {"name":"Twilight Hud","styleLabel":null,"group":null,"image":{"src":"/mods/twilight-hud.webp","width":854,"height":480},"author":"lssqqqq","authorUrl":"https://t.me/lssqqqq","date":1796126383},
