@@ -473,28 +473,9 @@ impl Owner {
         let Some(me) = self.me.upgrade() else { return };
         std::thread::spawn(move || {
             let mut lines = Vec::new();
-            // a restoration build_later fails (the music's build) is told through the repair's
-            // failed banner; send it only when this thread set it, not a failure already reported
-            let before = me
-                .core()
-                .upkeep
-                .repair
-                .patch_repair()
-                .get("state")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string();
             crate::owner_tools::build_later(&mut me.core(), &later, &mut |m| lines.push(m));
-            let sent = {
-                let c = me.core();
-                let st = c.upkeep.repair.patch_repair();
-                (before != "failed" && st.get("state").and_then(Value::as_str) == Some("failed")).then(|| st.clone())
-            };
             for l in lines {
                 me.diag(&l);
-            }
-            if let Some(sent) = sent {
-                me.shell.event("patch-repair", vec![sent]);
             }
         });
     }
