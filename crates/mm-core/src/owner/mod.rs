@@ -479,6 +479,8 @@ impl Owner {
         let Some(me) = self.me.upgrade() else { return };
         // settled waits for this rebuild too, not only the item table's
         me.builds.lock().unwrap_or_else(|e| e.into_inner()).pending += 1;
+        // set before the thread starts, so a repair asked for in between already waits for it
+        self.rebuilding.store(true, Ordering::SeqCst);
         std::thread::spawn(move || {
             let mut lines = Vec::new();
             me.rebuild_later(
@@ -526,6 +528,11 @@ impl Owner {
         let mut c = self.core();
         merge_library(&mut c.library, &before, &snap.library);
         any
+    }
+
+    /// Whether a rebuild after a Dota update is writing the game's files off the lock.
+    pub fn rebuilding(&self) -> bool {
+        self.rebuilding.load(Ordering::SeqCst)
     }
 
     /// The state, for one channel's turn.
