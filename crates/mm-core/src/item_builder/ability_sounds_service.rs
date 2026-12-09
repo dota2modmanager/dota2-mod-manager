@@ -14,8 +14,8 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 
 use crate::ability_sounds::{
-    edited_events, event_files, events_file, hero_events, heroes_with_sounds, sound_hero, sound_path, sound_plan,
-    wav_at_volume, wav_problem, SoundEdit,
+    edited_events, event_files, event_volumes, events_file, hero_events, heroes_with_sounds, sound_hero, sound_path,
+    sound_plan, wav_at_volume, wav_problem, SoundEdit,
 };
 use crate::generated_pak::{files_json, files_of, swap_pak, write_pak};
 use crate::i18n::t;
@@ -81,7 +81,7 @@ impl AbilitySoundsService {
         log: &mut dyn FnMut(String),
     ) -> Result<Vec<u8>, String> {
         let kv = self.events_of(hero)?;
-        let plan = sound_plan(&event_files(&kv), edits);
+        let plan = sound_plan(&event_files(&kv), &event_volumes(&kv), edits);
         if let Some(first) = plan.gone.first() {
             log(format!("sounds: {hero}: {} events are not in the game any more, first {first}", plan.gone.len()));
         }
@@ -94,8 +94,8 @@ impl AbilitySoundsService {
         let wav = |sound: &str| std::fs::read(self.store.join(format!("{sound}.wav"))).map_err(io);
         let mut files = Vec::new();
         let mut want: Vec<String> = Vec::new();
-        for (stem, sound, volume) in &plan.files {
-            files.push(SourceFile { path: format!("{stem}.wav"), data: wav_at_volume(&wav(sound)?, *volume) });
+        for (stem, sound, volume, ev) in &plan.files {
+            files.push(SourceFile { path: format!("{stem}.wav"), data: wav_at_volume(&wav(sound)?, *volume, *ev) });
             want.push(format!("{stem}.vsnd_c"));
         }
         if !plan.events.is_empty() {
