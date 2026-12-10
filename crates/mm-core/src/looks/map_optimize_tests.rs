@@ -11,12 +11,15 @@ fn materials_go_to_their_groups() {
     assert_eq!(material_group("materials/models/props_tree/tree_oak_leaves_05.vmat"), None);
     assert_eq!(material_group("materials/nature/card_flowers_01.vmat"), Some("critters"));
     assert_eq!(material_group("materials/models/props_wildlife/frog.vmat"), Some("critters"));
-    // Roshan pit walls, crystals, rim sticks and camp ruins stay untouched on every step
+    // Roshan pit walls, crystals and rim sticks stay untouched on every step
     assert_eq!(material_group("materials/models/props_nature/cliff_wall003.vmat"), None);
     assert_eq!(material_group("materials/models/props_nature/cliff_wall003_snow.vmat"), None);
     assert_eq!(material_group("materials/models/props_rock/crystal_01_color.vmat"), None);
-    assert_eq!(material_group("materials/models/props_debris/neutral_creep_camp001.vmat"), None);
     assert_eq!(material_group("materials/models/props_debris/bad_sticks001.vmat"), None);
+    // Pathing-blocking fences and camp frames stay untouched
+    assert_eq!(material_group("materials/models/props_debris/wood_fence001_tintable.vmat"), None);
+    assert_eq!(material_group("materials/models/props_structures/leanto_sticks_color.vmat"), None);
+    assert_eq!(material_group("materials/models/props_structures/leanto_fur_color.vmat"), None);
     // non-pit rock and cliff materials stay until "rocks"
     assert_eq!(material_group("materials/models/props_nature/cliff_wall001.vmat"), Some("rocks"));
     assert_eq!(material_group("materials/models/props_nature/cliff_wall002.vmat"), Some("rocks"));
@@ -28,9 +31,13 @@ fn materials_go_to_their_groups() {
     assert_eq!(material_group("materials/models/props_rock/crystal_02.vmat"), Some("rocks"));
     assert_eq!(material_group("materials/models/props_rock/riveredge_rock001a.vmat"), Some("rocks"));
     assert_eq!(material_group("materials/models/props_rock/rock_01.vmat"), Some("rocks"));
-    // small debris, bones, magic vapours, team war banners, camp torches and dead fish go in "smallRocks"
+    // small debris, neutral camp clutter (94% walkable), river gifts, bones, magic vapours,
+    // team war banners, camp torches and dead fish go in "smallRocks"
     assert_eq!(material_group("materials/models/props_bones/bones_tintable_002.vmat"), Some("smallRocks"));
     assert_eq!(material_group("materials/models/props_debris/candles001.vmat"), Some("smallRocks"));
+    assert_eq!(material_group("materials/models/props_debris/neutral_creep_camp001.vmat"), Some("smallRocks"));
+    assert_eq!(material_group("materials/models/props_winter/present_color.vmat"), Some("smallRocks"));
+    assert_eq!(material_group("materials/models/props_winter/present_color_red.vmat"), Some("smallRocks"));
     assert_eq!(
         material_group("materials/models/props_debris/water_creep_camp/water_creep_camp_torch.vmat"),
         Some("smallRocks")
@@ -205,11 +212,23 @@ fn real_map_keeps_every_rock_out_of_grass_and_small_rocks() {
     for m in [
         "materials/models/props_nature/cliff_wall003.vmat",
         "materials/models/props_rock/crystal_01_color.vmat",
-        "materials/models/props_debris/neutral_creep_camp001.vmat",
         "materials/models/props_debris/bad_sticks001.vmat",
     ] {
         assert!(mats.contains(m), "expected pit material on map: {m}");
         assert_eq!(material_group(m), None, "pit material must never be hidden: {m}");
+    }
+    for m in
+        ["materials/models/props_debris/neutral_creep_camp001.vmat", "materials/models/props_winter/present_color.vmat"]
+    {
+        assert!(mats.contains(m), "expected walkable clutter material on map: {m}");
+        assert_eq!(material_group(m), Some("smallRocks"), "expected smallRocks: {m}");
+    }
+    for m in [
+        "materials/models/props_debris/wood_fence001_tintable.vmat",
+        "materials/models/props_structures/leanto_sticks_color.vmat",
+    ] {
+        assert!(mats.contains(m), "expected blocking prop material on map: {m}");
+        assert_eq!(material_group(m), None, "blocking prop must never be hidden: {m}");
     }
     let rock_word = re(r"(cliff|rock|boulder|stone)");
     let small: Vec<&String> = mats.iter().filter(|m| material_group(m) == Some("smallRocks")).collect();
@@ -252,7 +271,6 @@ fn real_map_keeps_roshan_pits_and_hides_marked_clutter() {
     for pit_asset in [
         "materials/models/props_nature/cliff_wall003.vmat_c",
         "materials/models/props_rock/crystal_01_color.vmat_c",
-        "materials/models/props_debris/neutral_creep_camp001.vmat_c",
         "materials/models/props_debris/bad_sticks001.vmat_c",
         "materials/models/props_structures/temple_stairs001.vmat_c",
         "materials/models/props_structures/torch001.vmat_c",
@@ -260,7 +278,6 @@ fn real_map_keeps_roshan_pits_and_hides_marked_clutter() {
         "materials/models/props_structures/waterfall_bridge_statue002_tintable.vmat_c",
         "maps/dota/worldnodes/n0_lr0_agg_prop_cliff_wall003_0.vmdl_c",
         "maps/dota/worldnodes/n0_lr0_agg_prop_crystal_01_color_0.vmdl_c",
-        "maps/dota/worldnodes/n0_lr0_agg_prop_neutral_creep_camp001_0.vmdl_c",
         "maps/dota/worldnodes/n0_lr0_agg_prop_bad_sticks001_0.vmdl_c",
         "maps/dota/worldnodes/n0_lr0_agg_prop_temple_stairs001_0.vmdl_c",
         "maps/dota/worldnodes/n0_lr0_agg_prop_torch001_0.vmdl_c",
@@ -336,6 +353,8 @@ fn real_map_keeps_roshan_pits_and_hides_marked_clutter() {
         "tree_oak_leaves_05 is shared with cuttable oak trees and must not be hidden"
     );
     for small_mat in [
+        "materials/models/props_debris/neutral_creep_camp001.vmat_c",
+        "materials/models/props_winter/present_color.vmat_c",
         "materials/models/props_structures/dead_fish.vmat_c",
         "materials/models/props_teams/bannerbase_dire.vmat_c",
         "materials/models/props_teams/team_banner_dire.vmat_c",
@@ -500,5 +519,149 @@ fn a_ground_material_comes_out_darker() {
     assert!(!before.is_empty());
     for (a, b) in before.iter().zip(&after) {
         assert!((a * 0.5 - b).abs() < 1e-6, "{a} -> {b}");
+    }
+}
+
+#[test]
+fn walkability_rule_protects_blocking_and_promotes_walkable_clutter() {
+    let blocking_ground = WalkStats { in_bounds: 11, walkable: 3, all_3x3: 1, ground_total: 11, ground_walkable: 3 };
+    let overhead = WalkStats { in_bounds: 70, walkable: 13, all_3x3: 3, ground_total: 0, ground_walkable: 0 };
+    let walkable_clutter = WalkStats { in_bounds: 6, walkable: 6, all_3x3: 6, ground_total: 6, ground_walkable: 6 };
+    let cliff_edge = WalkStats { in_bounds: 17, walkable: 10, all_3x3: 0, ground_total: 15, ground_walkable: 10 };
+
+    assert!(blocking_ground.blocks_pathing());
+    assert!(!blocking_ground.is_walkable_clutter());
+    assert!(!overhead.blocks_pathing());
+    assert!(!walkable_clutter.blocks_pathing());
+    assert!(walkable_clutter.is_walkable_clutter());
+    assert!(!cliff_edge.is_walkable_clutter());
+
+    let mut walk = MapWalk::default();
+    let custom_blocking = "materials/models/props_debris/custom_barrier.vmat";
+    let custom_overhead = "materials/models/props_debris/dire_chain001_tint.vmat";
+    let seasonal_prop = "materials/models/props_frostivus/snow_pile.vmat";
+    let seasonal_foliage = "materials/models/props_foliage/fern01.vmat";
+    let protected_prop = "materials/models/props_frostivus/shop_gift.vmat";
+    let landmark = "materials/models/props_structures/ancient_giant_skeleton.vmat";
+    let pit_sticks = "materials/models/props_debris/bad_sticks001.vmat";
+    let outpost_water = "materials/models/effects/waterfall_00.vmat";
+
+    walk.stats.insert(custom_blocking.into(), blocking_ground);
+    walk.stats.insert(custom_overhead.into(), overhead);
+    walk.stats.insert(seasonal_prop.into(), walkable_clutter);
+    walk.stats.insert(seasonal_foliage.into(), walkable_clutter);
+    walk.stats.insert(protected_prop.into(), walkable_clutter);
+    walk.stats.insert(landmark.into(), walkable_clutter);
+    walk.stats.insert(pit_sticks.into(), walkable_clutter);
+    walk.protected_mats.insert(protected_prop.into());
+    walk.protected_mats.insert(outpost_water.into());
+
+    assert_eq!(resolved_material_group(custom_blocking, Some(&walk)), None);
+    assert_eq!(resolved_material_group(custom_overhead, Some(&walk)), Some("smallRocks"));
+    assert_eq!(resolved_material_group(seasonal_prop, Some(&walk)), Some("smallRocks"));
+    assert_eq!(resolved_material_group(seasonal_foliage, Some(&walk)), Some("grass"));
+    assert_eq!(resolved_material_group(protected_prop, Some(&walk)), None);
+    assert_eq!(resolved_material_group(landmark, Some(&walk)), None);
+    assert_eq!(resolved_material_group(pit_sticks, Some(&walk)), None);
+    // Entity protection guards grass/smallRocks only, leaving the waterfalls step intact
+    assert_eq!(resolved_material_group(outpost_water, Some(&walk)), Some("waterfalls"));
+}
+
+/// Real-map walkability check against `dota.vpk` + `pak01-props.vpk`: walkable clutter marked on
+/// the screenshots (Dire camp props, skull poles, lantern posts, river gift boxes, Radiant bushes)
+/// is hidden in `smallRocks`/`grass`, while pathing-blocking props (camp lean-to frames, Radiant
+/// jungle fences, urns, walls, statues) and entity-protected assets stay untouched.
+#[test]
+fn real_map_walkability_hides_marked_clutter_and_keeps_blocking_props() {
+    let (Ok(map_path), Ok(pak_path)) = (std::env::var("MM_TEST_MAP"), std::env::var("MM_TEST_PAK01_PROPS")) else {
+        return;
+    };
+    let map = Index::open(std::path::Path::new(&map_path)).expect("map");
+    let pak = Index::open(std::path::Path::new(&pak_path)).expect("pak01-props");
+    let walk = map_walkability(&map, &pak).expect("maps/dota.gnv must parse");
+    let plan = plan(&map, &pak).expect("plan");
+
+    let all_planned: BTreeSet<&str> = plan.values().flatten().map(|(p, _)| p.as_str()).collect();
+    let in_group = |g: &str, p: &str| plan[g].iter().any(|(x, _)| x == p);
+    let mat_re = BytesRegex::new(r"(?-u)materials/[A-Za-z0-9_/.-]+?\.vmat").expect("a fixed pattern");
+
+    // Walkable marked clutter: every material on the camp clutter and gift-box models lands in
+    // smallRocks as a pak01 material override (not baked inside maps/dota.vpk)
+    let camp_st = walk.stats.get("materials/models/props_debris/neutral_creep_camp001.vmat").expect("camp stats");
+    assert!(camp_st.ground_total > 100 && camp_st.ground_walkable * 100 >= camp_st.ground_total * 90);
+    assert!(!camp_st.blocks_pathing());
+
+    let gift_st = walk.stats.get("materials/models/props_winter/present_color.vmat").expect("present stats");
+    assert_eq!((gift_st.in_bounds, gift_st.walkable, gift_st.all_3x3), (6, 6, 6));
+    assert!(!gift_st.blocks_pathing());
+
+    for model_c in [
+        "maps/dota/worldnodes/n0_lr0_agg_prop_present_color_0.vmdl_c",
+        "maps/dota/worldnodes/n0_lr0_agg_prop_neutral_creep_camp001_0.vmdl_c",
+        "models/props_debris/neutral_creep_camp001b.vmdl_c",
+        "models/props_debris/neutral_creep_camp001e.vmdl_c",
+        "models/props_debris/neutral_creep_camp001h.vmdl_c",
+    ] {
+        let bytes = map.read(model_c).ok().flatten().or_else(|| pak.read(model_c).ok().flatten()).expect(model_c);
+        let mats: BTreeSet<String> =
+            mat_re.find_iter(&bytes).map(|h| String::from_utf8_lossy(h.as_bytes()).to_lowercase()).collect();
+        assert!(!mats.is_empty(), "expected materials on {model_c}");
+        for m in mats {
+            let p = format!("{m}_c");
+            assert!(in_group("smallRocks", &p), "{model_c} material missing from smallRocks: {p}");
+            assert!(!map.has(&p), "{p} must live in pak01 rather than maps/dota.vpk");
+        }
+    }
+
+    // Overhead chains remain hidden in smallRocks (ground_total == 0)
+    let chain_st = walk.stats.get("materials/models/props_debris/dire_chain001_tint.vmat").expect("chain stats");
+    assert_eq!(chain_st.ground_total, 0);
+    assert!(in_group("smallRocks", "materials/models/props_debris/dire_chain001_tint.vmat_c"));
+
+    // Pathing-blocking camp frames and jungle fences stay untouched in every group
+    let leanto_st = walk.stats.get("materials/models/props_structures/leanto_sticks_color.vmat").expect("leanto stats");
+    assert!(leanto_st.ground_total > 0 && leanto_st.ground_walkable == 0 && leanto_st.blocks_pathing());
+    let fence_st = walk.stats.get("materials/models/props_debris/wood_fence001_tintable.vmat").expect("fence stats");
+    assert!(fence_st.ground_total > 0 && fence_st.blocks_pathing());
+
+    for blocking in [
+        "materials/models/props_structures/leanto_sticks_color.vmat_c",
+        "materials/models/props_structures/leanto_fur_color.vmat_c",
+        "materials/models/props_debris/wood_fence001_tintable.vmat_c",
+        "materials/models/props_debris/bad_sticks001.vmat_c",
+        "materials/models/props_structures/urn001.vmat_c",
+        "materials/models/props_structures/urn002.vmat_c",
+        "materials/models/props_structures/urn002b.vmat_c",
+        "materials/models/props_structures/torch001.vmat_c",
+        "materials/models/props_tree/tree_gnarly001.vmat_c",
+        "materials/models/props_structures/stone_wall001.vmat_c",
+        "materials/models/props_structures/stone_wall002.vmat_c",
+        "materials/models/props_structures/stone_wall003.vmat_c",
+        "materials/models/props_structures/statue001.vmat_c",
+        "materials/models/props_structures/universal_vines001.vmat_c",
+    ] {
+        assert!(!all_planned.contains(blocking), "blocking prop must stay untouched: {blocking}");
+    }
+
+    // Global invariants: no blocking ground prop in smallRocks, no protected-entity material in grass/smallRocks
+    for (p, fill) in &plan["smallRocks"] {
+        if *fill != Fill::Material {
+            continue;
+        }
+        let m = p.strip_suffix("_c").unwrap_or(p);
+        assert!(
+            walk.stats.get(m).is_none_or(|st| !st.blocks_pathing()),
+            "pathing-blocking material leaked into smallRocks: {m} ({:?})",
+            walk.stats.get(m)
+        );
+    }
+    for step in ["grass", "smallRocks"] {
+        for (p, fill) in &plan[step] {
+            if *fill != Fill::Material {
+                continue;
+            }
+            let m = p.strip_suffix("_c").unwrap_or(p);
+            assert!(!walk.protected_mats.contains(m), "protected entity material leaked into {step}: {m}");
+        }
     }
 }

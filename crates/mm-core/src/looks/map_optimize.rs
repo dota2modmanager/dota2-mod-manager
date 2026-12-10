@@ -19,38 +19,59 @@
 //! split) still open into all of theirs.
 //!
 //! Both Roshan pits stay untouched on every step, including `rocks`. Measured on stock
-//! `maps/dota.vpk` (`n0.vwnod_c` + `dota.gnv` + `default_ents.vents`):
+//! `maps/dota.vpk` (`n0.vwnod_c` + `dota.gnv` + `dota.vhcg` + `.vents_c`):
 //! - Pit exclusions (always `None`): `props_nature/cliff_wall003*` (259 total: 13 Top + 14 Bot pit
-//!   walls/rim rocks, 247/259 = 95% blocked, single aggregate model in `dota.vpk`),
-//!   `props_rock/crystal_01*` (5/5 = 100% Bot pit crystals, 4/5 blocked),
-//!   `props_debris/neutral_creep_camp*` (186 total: 3 Top + 3 Bot pit ruins),
-//!   `props_debris/bad_sticks001*` (3/3 blocked: 1 Top + 1 Bot pit rim). Pit structures
-//!   (`temple_stairs001`, `torch001`, `universal_vines001`, `waterfall_bridge_statue002_tintable`)
-//!   are already `None`.
-//! - Added clutter: `props_tree/tree_oak_leaves_08.vmat` -> `grass` (1,055 Dire/riverbank bush
-//!   instances, 0 trees); Radiant bushes (`n0_lr0_agg_prop_tree_oak_leaves_05_0.vmdl`, 1,319
-//!   instances) share `props_tree/tree_oak_leaves_05.vmat` with 97 cuttable oak trees
+//!   walls/rim rocks, 12/111 = 11% walkable in-bounds, 247/259 = 95% blocked overall, single
+//!   aggregate model in `dota.vpk`), `props_rock/crystal_01*` (5/5 = 100% Bot pit crystals, 1/5 =
+//!   20% walkable), `props_debris/bad_sticks001*` (0/3 = 0% walkable: 1 Top + 1 Bot pit rim). Pit
+//!   structures (`temple_stairs001`, `torch001`, `universal_vines001`,
+//!   `waterfall_bridge_statue002_tintable`) are already `None`.
+//! - Walkability rule (GridNav `maps/dota.gnv`, excluding out-of-bounds `0x14` void cells): props
+//!   a hero can walk through are clutter; props that block pathing stay (`None`), with Roshan pits,
+//!   towers, buildings, shops, fountains, cuttable trees, water, ground, stairs and cliffs always
+//!   winning. When `maps/dota.gnv` is present, `plan` enforces this gate on `smallRocks` (keeping
+//!   ground-level materials with < 50% walkable in-bounds instances, such as
+//!   `props_debris/wood_fence001_tintable.vmat` at 3/11 = 27% walkable / 73% blocked, while
+//!   overhead sky props > 180 u above terrain like `dire_chain001_tint` stay hidden) and
+//!   auto-classifies walkable seasonal/decorative folder materials (>= 60% walkable and >= 1 fully
+//!   walkable 3x3 instance, never touching protected entities or `props_structures/`).
+//! - Added clutter: `props_debris/neutral_creep_camp001.vmat` -> `smallRocks` (186 total, 185
+//!   in-bounds, 174/185 = 94% walkable, 150/186 all-3x3 walkable: 107 camp buckets/vases/crates in
+//!   `n0_lr0_agg_prop_neutral_creep_camp001_0.vmdl` + 28 hanging lantern posts `001e` + 35 skull
+//!   poles `001h` + 16 bone racks `001b`; the 6 pit-area instances are LV-removable decorative
+//!   skull poles/bone racks with `solid=0`/`CreateNavObstacle=false`, not pit walls or ruins),
+//!   `props_winter/present*` (`present_color.vmat`: 6/6 = 100% walkable river gift boxes) ->
+//!   `smallRocks`; `props_tree/tree_oak_leaves_08.vmat` -> `grass` (1,055 Dire/riverbank bush
+//!   instances, 423/639 = 66% walkable in-bounds, 0 trees); Radiant bushes
+//!   (`n0_lr0_agg_prop_tree_oak_leaves_05_0.vmdl`, 1,319 instances, 622/832 = 75% walkable
+//!   in-bounds) share `props_tree/tree_oak_leaves_05.vmat` with 97 cuttable oak trees
 //!   (`tree_oak_01`/`01b`, skin 5 across all entity lumps; 77 in `default_ents`), so the material
 //!   stays `None` and `plan` instead retargets the world-node bush aggregate (and any non-tree
 //!   `props_nature/` world-node bush model carrying it) to `materials/dev/transparent.vmat` in
 //!   `grass` via `Fill::Bytes`, keeping all 4 aggregate draw calls (`0..3`) and every cuttable tree
 //!   intact; `props_nature/grass_clump_cliffedge_green.vmat` -> `grass` (was caught by `cliff` in
 //!   `is_nature_rock`); `props_teams/{bannerbase_*,team_banner_*,team_diretide_banner_*}` and
-//!   `promotional/team_banner*` -> `smallRocks` (43 war banners: 18 Dire + 25 Radiant, 8/43 = 19%
-//!   blocked); `props_structures/dead_fish.vmat` -> `smallRocks` (26 water-camp pot/trap instances,
-//!   5/26 = 19% blocked, previously left floating when pots/traps hid); water-camp braziers/torches
-//!   (`props_debris/water_creep_camp/water_creep_camp_torch{,_dire}.vmat`, 7 + 9 = 16 instances)
-//!   are already in `smallRocks` while their `lamp_flame_tintable.vpcf` flames go with `fires`.
+//!   `promotional/team_banner*` -> `smallRocks` (43 war banners: 18 Dire + 25 Radiant, 35/41 = 85%
+//!   walkable in-bounds); `props_structures/dead_fish.vmat` -> `smallRocks` (26 water-camp
+//!   pot/trap instances, 21/26 = 81% walkable, previously left floating when pots/traps hid);
+//!   water-camp braziers/torches (`props_debris/water_creep_camp/water_creep_camp_torch{,_dire}.vmat`,
+//!   7 + 9 = 16 instances, 13/16 = 81% walkable) are in `smallRocks` while their
+//!   `lamp_flame_tintable.vpcf` flames go with `fires`.
+//! - Kept blocking camp/map props (`None`): `leanto_sticks_color.vmat` (0/12 = 0% walkable),
+//!   `leanto_fur_color.vmat` (0/1 = 0%), `wood_fence001_tintable.vmat` (3/11 = 27%), `urn001.vmat`
+//!   (1/34 = 3%), `urn002.vmat` (15/66 = 23%), `urn002b.vmat` (10/17 = 59%, 0/17 all-3x3),
+//!   `torch001.vmat` (2/4, 2 at Top pit), `tree_gnarly001.vmat` (22% AABB walkable, cliff roots).
 //!
 //! The map's groups are read off the map in force each time (materials, particles and models it
 //! names); the others off pak01 by their folders. Nothing is added: every path is one the game has.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use indexmap::IndexMap;
 use regex::bytes::Regex as BytesRegex;
 use regex::Regex;
 
+use crate::highground::{GridNav, HeightGrid};
 use crate::kv3;
 use crate::resource;
 use crate::vpk::Index;
@@ -195,36 +216,49 @@ fn is_nature_rock(m: &str) -> bool {
         && re(r"(cliff|rock|boulder|stone)").is_match(m)
 }
 
-/// Materials that build or rim the two Roshan pits, plus neutral camp ruins (shared with pit
-/// rims), kept out of every optimization group including `rocks`.
+/// Materials that build or rim the two Roshan pits, kept out of every optimization group including
+/// `rocks`.
 ///
-/// Measured on stock `maps/dota.vpk` (`n0.vwnod_c` + `dota.gnv` + `default_ents.vents`):
+/// Measured on stock `maps/dota.vpk` (`n0.vwnod_c` + `dota.gnv` + `.vents_c`):
 /// - `props_nature/cliff_wall003*`: 259 total (13 Top + 14 Bot pit walls, 247/259 = 95% blocked),
 ///   baked into one aggregate model inside `dota.vpk` so material exclusion is the cleanest rule;
 /// - `props_rock/crystal_01*`: 5/5 (100%) are Bot pit crystals (4/5 = 80% blocked);
-/// - `props_debris/neutral_creep_camp*`: 186 total (3 Top + 3 Bot pit ruins);
 /// - `props_debris/bad_sticks001*`: 3/3 (100%) blocked, 2/3 symmetrically on Top/Bot pit rims.
+///
+/// `props_debris/neutral_creep_camp001` is intentionally NOT excluded here: 174/185 (94%) of its
+/// in-bounds instances are walkable neutral-camp clutter (skull poles, hanging lantern posts, bone
+/// racks, buckets, vases, crates), and its 6 pit-area instances are LV-removable skull poles and
+/// bone racks (`solid=0`, `CreateNavObstacle=false`), not pit walls or ruins.
 fn is_roshan_pit(m: &str) -> bool {
     m.starts_with("materials/models/props_nature/cliff_wall003")
         || m.starts_with("materials/models/props_rock/crystal_01")
-        || m.starts_with("materials/models/props_debris/neutral_creep_camp")
         || m.starts_with("materials/models/props_debris/bad_sticks001")
+}
+
+/// Pathing-blocking debris materials excluded from `smallRocks` even when no GridNav is read
+/// (also enforced dynamically by `MapWalk` whenever `maps/dota.gnv` is present).
+///
+/// `props_debris/wood_fence001*`: 11 ground-level Radiant jungle fences (`z=96..273`), 8/11 (73%)
+/// on GridNav-blocked cells.
+fn is_blocking_debris(m: &str) -> bool {
+    m.starts_with("materials/models/props_debris/wood_fence001")
 }
 
 /// The group a material of the map belongs to, if any.
 ///
-/// Both Roshan pits (`is_roshan_pit`) stay out of every group. Every remaining rock or cliff
-/// material (`props_rock/`, and `props_nature/` matching `cliff|rock|boulder|stone` except grass)
-/// stays until `rocks` (stock `maps/dota.vpk` instance counts across all layers: `campfire_rocks001`
-/// 1351/2243 blocked, `river_rocks001` 511/902, `cliff_wall001` 90/103, `cliff_wall002` 59/60,
-/// `crystal_02` 49/52, `ground_rock001` 2/24). `props_debris/` (except pit/camp ruins),
-/// `props_bones/`, `props_magic/`, team war banners (`props_teams/bannerbase_*` and
-/// `team_*banner*`, 8/43 blocked) and water-camp `props_structures/dead_fish.vmat` (5/26 blocked)
-/// go earlier in `smallRocks`. `props_tree/tree_oak_leaves_08.vmat` (1,055 bush instances, 0 trees)
-/// goes to `grass`, while `tree_oak_leaves_05.vmat` stays `None` because 77 cuttable oak trees also
-/// use it as skin 5.
+/// Both Roshan pits (`is_roshan_pit`) and blocking debris (`is_blocking_debris`) stay out of every
+/// group. Every remaining rock or cliff material (`props_rock/`, and `props_nature/` matching
+/// `cliff|rock|boulder|stone` except grass) stays until `rocks` (stock `maps/dota.vpk` in-bounds
+/// walkable share: `campfire_rocks001` 63%, `river_rocks001` 45%, `cliff_wall001` 36%,
+/// `cliff_wall002` 5%, `crystal_02` 7%, `ground_rock001` 96%). `props_debris/` (except pit sticks
+/// and blocking fences; includes `neutral_creep_camp001` at 94% walkable), `props_bones/`,
+/// `props_magic/`, `props_winter/present*` (river gift boxes, 6/6 = 100% walkable), team war
+/// banners (`props_teams/bannerbase_*` and `team_*banner*`, 85% walkable) and water-camp
+/// `props_structures/dead_fish.vmat` (81% walkable) go earlier in `smallRocks`.
+/// `props_tree/tree_oak_leaves_08.vmat` (1,055 bush instances, 0 trees) goes to `grass`, while
+/// `tree_oak_leaves_05.vmat` stays `None` because 97 cuttable oak trees also use it as skin 5.
 pub fn material_group(m: &str) -> Option<&'static str> {
-    if is_roshan_pit(m) {
+    if is_roshan_pit(m) || is_blocking_debris(m) {
         return None;
     }
     if re(r"^materials/(models/props_wildlife/|nature/card_flowers)").is_match(m) {
@@ -247,6 +281,7 @@ pub fn material_group(m: &str) -> Option<&'static str> {
     if re(r"^materials/models/(props_debris|props_bones|props_magic)/").is_match(m)
         || re(r"^materials/models/(props_teams/(bannerbase|team_(diretide_)?banner)|promotional/team_banner)")
             .is_match(m)
+        || m.starts_with("materials/models/props_winter/present")
         || m == "materials/models/props_structures/dead_fish.vmat"
     {
         return Some("smallRocks");
@@ -454,12 +489,259 @@ fn shared_bush_models(map: &Index, pak: &Index) -> Result<Vec<(String, Fill)>, S
     Ok(out)
 }
 
+/// Minimum share (%) of ground-level in-bounds instances on GridNav-walkable cells for a
+/// `smallRocks` prop material to stay hidden rather than be protected as a pathing obstacle.
+pub const WALKABLE_MIN_PCT: usize = 50;
+/// Minimum walkable share (%) to auto-classify an unmapped decorative-folder prop material as
+/// clutter on maps with GridNav (also requires at least one fully walkable 3x3 instance).
+pub const AUTO_CLUTTER_MIN_PCT: usize = 60;
+/// Instances more than this far above terrain height are overhead ambience (e.g. Dire base chains
+/// suspended at z=500..1500), not ground pathing obstacles.
+const GROUND_Z_MARGIN: f32 = 180.0;
+/// GridNav flag byte marking out-of-bounds map void (`0x10 | 0x04`): skipped when computing
+/// playable-area walkability so cliff-edge skybox copies do not skew in-play percentages.
+const GNV_OOB_VOID: u8 = 0x14;
+
+/// GridNav walkability counts for one material's placed prop instances on a map.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct WalkStats {
+    pub in_bounds: usize,
+    pub walkable: usize,
+    pub all_3x3: usize,
+    pub ground_total: usize,
+    pub ground_walkable: usize,
+}
+
+impl WalkStats {
+    /// True when the material sits at ground level inside the playable area and blocks hero
+    /// pathing on more than half of its instances (the player's "not clutter" rule).
+    pub fn blocks_pathing(&self) -> bool {
+        self.ground_total > 0 && self.ground_walkable * 100 < self.ground_total * WALKABLE_MIN_PCT
+    }
+
+    /// True when a decorative prop material is clearly walkable in playable space (and not solely
+    /// perched along cliff corners with zero open 3x3 footprints).
+    pub fn is_walkable_clutter(&self) -> bool {
+        self.in_bounds > 0
+            && self.walkable * 100 >= self.in_bounds * AUTO_CLUTTER_MIN_PCT
+            && self.all_3x3 > 0
+            && !self.blocks_pathing()
+    }
+}
+
+/// Per-material GridNav walkability and entity-protected materials extracted from a map VPK.
+#[derive(Debug, Default)]
+pub struct MapWalk {
+    pub stats: BTreeMap<String, WalkStats>,
+    pub protected_mats: BTreeSet<String>,
+}
+
+/// Decorative prop folders eligible for dynamic GridNav auto-classification when a map (e.g. a
+/// seasonal terrain) carries walkable clutter not already named in `material_group`.
+/// Structural/gameplay folders (`props_structures/`, `props_mines/`, `props_gameplay/`,
+/// `props_rock/`, `props_tree/`, `props_teams/`) stay excluded so shops, bridges, stairs, trees
+/// and logos on any terrain can never be swept by GridNav alone.
+fn auto_clutter_folder(m: &str) -> Option<&'static str> {
+    if m.starts_with("materials/models/props_foliage/") || m.starts_with("materials/models/props_garden/") {
+        Some("grass")
+    } else if m.starts_with("materials/models/props_winter/")
+        || m.starts_with("materials/models/props_frostivus/")
+        || m.starts_with("materials/models/props_diretide/")
+        || m.starts_with("materials/models/props_carnival/")
+        || m.starts_with("materials/models/props_farm/")
+    {
+        Some("smallRocks")
+    } else {
+        None
+    }
+}
+
+fn kv_vec3(kv: &kv3::Block, n: Option<&kv3::Node>) -> Option<[f64; 3]> {
+    match n.map(|n| &n.value) {
+        Some(kv3::Value::Array { items, .. }) if items.len() >= 3 => {
+            Some([kv.number_of(&items[0])?, kv.number_of(&items[1])?, kv.number_of(&items[2])?])
+        }
+        Some(kv3::Value::Str(s)) => {
+            let v: Vec<f64> = s.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+            (v.len() >= 3).then(|| [v[0], v[1], v[2]])
+        }
+        _ => None,
+    }
+}
+
+fn kv_transform_xyz(kv: &kv3::Block, tf: &kv3::Node) -> Option<[f64; 3]> {
+    let items = tf.items();
+    if items.len() == 3 && !items[0].items().is_empty() {
+        Some([
+            kv.number_of(items[0].items().get(3)?)?,
+            kv.number_of(items[1].items().get(3)?)?,
+            kv.number_of(items[2].items().get(3)?)?,
+        ])
+    } else if items.len() >= 12 {
+        Some([kv.number_of(&items[3])?, kv.number_of(&items[7])?, kv.number_of(&items[11])?])
+    } else {
+        None
+    }
+}
+
+/// Whether a `prop_dynamic_clientside` model path is a protected map structure/marker rather than
+/// disposable clutter (shop flags, ground team logos, statues, neutral stash).
+fn is_protected_prop_model(m: &str) -> bool {
+    re(r"(secretshop|logo_|statue|neutral_stash|fountain|tower|barracks|ancient|outpost|portal|shrine|lantern_of_sight|divine_sentinel|roshans_banner)")
+        .is_match(m)
+}
+
+/// Measure GridNav walkability for every placed prop material on `map`, and collect every material
+/// bound to a gameplay/structural entity (`ent_dota_tree`, towers, buildings, shops, fountains,
+/// watchers, outposts, portals, shrines, tormentor, lotus pools, team logos). Returns `None` when
+/// `map` carries no `maps/dota.gnv`.
+pub fn map_walkability(map: &Index, pak: &Index) -> Option<MapWalk> {
+    let gnv = GridNav::parse(&map.read("maps/dota.gnv").ok()??).ok()?;
+    let vhcg = map.read("maps/dota.vhcg").ok().flatten().and_then(|b| HeightGrid::parse(&b).ok());
+    let mat_re = BytesRegex::new(r"(?-u)materials/[A-Za-z0-9_/.-]+?\.vmat").expect("a fixed pattern");
+    let mut mats_cache: HashMap<String, Vec<String>> = HashMap::new();
+    let mut model_mats = |model: &str| -> Vec<String> {
+        if let Some(v) = mats_cache.get(model) {
+            return v.clone();
+        }
+        let path_c = format!("{model}_c");
+        let bytes = map.read(&path_c).ok().flatten().or_else(|| pak.read(&path_c).ok().flatten());
+        let mut set = BTreeSet::new();
+        if let Some(b) = bytes {
+            for hit in mat_re.find_iter(&b) {
+                set.insert(String::from_utf8_lossy(hit.as_bytes()).to_lowercase());
+            }
+        }
+        let v: Vec<String> = set.into_iter().collect();
+        mats_cache.insert(model.to_string(), v.clone());
+        v
+    };
+
+    let mut out = MapWalk::default();
+    let record = |stats: &mut BTreeMap<String, WalkStats>, mats: &[String], x: f64, y: f64, z: f64| {
+        let gx = (x as f32 / gnv.cell_size).floor() as i32;
+        let gy = (y as f32 / gnv.cell_size).floor() as i32;
+        let Some(flags) = gnv.flags_at_cell(gx, gy) else { return };
+        if flags == GNV_OOB_VOID {
+            return;
+        }
+        let walk = flags & 1 != 0;
+        let all3 = walk
+            && (-1..=1).all(|dx| (-1..=1).all(|dy| gnv.flags_at_cell(gx + dx, gy + dy).is_some_and(|f| f & 1 != 0)));
+        let at_ground = match &vhcg {
+            Some(h) => h
+                .height_at(x as f32, y as f32)
+                .or_else(|| h.highest_near(x as f32, y as f32, 128.0))
+                .is_some_and(|gz| (z as f32) <= gz + GROUND_Z_MARGIN),
+            None => true,
+        };
+        for m in mats {
+            let st = stats.entry(m.clone()).or_default();
+            st.in_bounds += 1;
+            if walk {
+                st.walkable += 1;
+            }
+            if all3 {
+                st.all_3x3 += 1;
+            }
+            if at_ground {
+                st.ground_total += 1;
+                if walk {
+                    st.ground_walkable += 1;
+                }
+            }
+        }
+    };
+
+    for p in map.paths().filter(|p| p.ends_with(".vwnod_c")).map(str::to_string).collect::<Vec<_>>() {
+        let Ok(Some(bytes)) = map.read(&p) else { continue };
+        let Ok(data) = resource::data(&bytes, "DATA", 0) else { continue };
+        let Ok(kv) = kv3::read(data) else { continue };
+        for o in kv.root.get("m_sceneObjects").map(|n| n.items()).unwrap_or(&[]) {
+            let Some(m) = o.get("m_renderableModel").and_then(kv3::Node::as_str) else { continue };
+            let Some([x, y, z]) = o.get("m_vTransform").and_then(|tf| kv_transform_xyz(&kv, tf)) else { continue };
+            let m = m.to_lowercase();
+            let m = m.strip_suffix("_c").unwrap_or(&m);
+            let mats = model_mats(m);
+            record(&mut out.stats, &mats, x, y, z);
+        }
+        for o in kv.root.get("m_aggregateSceneObjects").map(|n| n.items()).unwrap_or(&[]) {
+            let Some(m) = o.get("m_renderableModel").and_then(kv3::Node::as_str) else { continue };
+            let fts = o.get("m_fragmentTransforms").map(|n| n.items()).unwrap_or(&[]);
+            if fts.is_empty() {
+                continue;
+            }
+            let m = m.to_lowercase();
+            let m = m.strip_suffix("_c").unwrap_or(&m);
+            let mats = model_mats(m);
+            for ft in fts {
+                if let Some([x, y, z]) = kv_transform_xyz(&kv, ft) {
+                    record(&mut out.stats, &mats, x, y, z);
+                }
+            }
+        }
+    }
+
+    for p in map.paths().filter(|p| p.ends_with(".vents_c")).map(str::to_string).collect::<Vec<_>>() {
+        let Ok(Some(bytes)) = map.read(&p) else { continue };
+        let Ok(data) = resource::data(&bytes, "DATA", 0) else { continue };
+        let Ok(kv) = kv3::read(data) else { continue };
+        for e in kv.root.get("m_entityKeyValues").map(|n| n.items()).unwrap_or(&[]) {
+            let Some(vals) = e.get("keyValues3Data").and_then(|d| d.get("values")) else { continue };
+            let cls = vals.get("classname").and_then(kv3::Node::as_str).unwrap_or("");
+            let Some(raw_m) = vals.get("model").and_then(kv3::Node::as_str) else { continue };
+            let m = raw_m.trim_start_matches("resource_name:").trim().to_lowercase();
+            let m = m.strip_suffix("_c").unwrap_or(&m);
+            if !m.ends_with(".vmdl") {
+                continue;
+            }
+            let mats = model_mats(m);
+            let is_clutter_cls =
+                cls == "ambient_creatures" || (cls == "prop_dynamic_clientside" && !is_protected_prop_model(m));
+            if !is_clutter_cls {
+                if !cls.starts_with("trigger_") {
+                    out.protected_mats.extend(mats);
+                }
+                continue;
+            }
+            if let Some([x, y, z]) = kv_vec3(&kv, vals.get("origin")) {
+                record(&mut out.stats, &mats, x, y, z);
+            }
+        }
+    }
+    Some(out)
+}
+
+/// Resolve a material's group on `map`, combining `material_group` with GridNav walkability and
+/// entity protections when `walk` is available.
+fn resolved_material_group(m: &str, walk: Option<&MapWalk>) -> Option<&'static str> {
+    let mut group = material_group(m);
+    let Some(w) = walk else {
+        return group;
+    };
+    if matches!(group, Some("grass" | "smallRocks")) && w.protected_mats.contains(m) {
+        return None;
+    }
+    if group == Some("smallRocks") && w.stats.get(m).is_some_and(WalkStats::blocks_pathing) {
+        return None;
+    }
+    if group.is_none() && !is_roshan_pit(m) && !is_blocking_debris(m) && !w.protected_mats.contains(m) {
+        if let Some(cand) = auto_clutter_folder(m) {
+            if w.stats.get(m).is_some_and(WalkStats::is_walkable_clutter) {
+                group = Some(cand);
+            }
+        }
+    }
+    group
+}
+
 /// Each group's files on `map`, with what goes in place of each.
 pub fn plan(map: &Index, pak: &Index) -> Result<Plan, String> {
     let (mats, fx, models) = map_names(map, pak)?;
+    let walk = map_walkability(map, pak);
     let mut out: Plan = GROUPS.iter().map(|g| (*g, Vec::new())).collect();
     for m in mats {
-        if let Some(g) = material_group(&m) {
+        if let Some(g) = resolved_material_group(&m, walk.as_ref()) {
             let p = format!("{m}_c");
             if pak.has(&p) {
                 out[g].push((p, Fill::Material));
