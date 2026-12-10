@@ -2,14 +2,15 @@
 /**
  * Grid Blocks Trees v2: every tree on the map as a low square block over the cells it blocks.
  *
- *   node tools/mods/grid-trees-v2.mjs --textures <dir> [--out out/grid-trees-v2] [--height 16] [--game "<...>\dota 2 beta\game"]
+ *   node tools/mods/grid-trees-v2.mjs --textures <dir> [--out out/grid-trees-v2] [--height 24] [--game "<...>\dota 2 beta\game"]
  *
  * <dir> holds <style>_top.png and <style>_side.png (tools/mods/grid_trees_v2_textures.py draws them).
  * A tree blocks 2x2 cells of 64 units around its origin whatever its look, so the block is 127 units
  * square, flat on the ground, and as low as reads from the game camera: a tall box hides the ground a
  * teleport is aimed at. The "Radiant & Dire" style gives the Dire trees (the dire_tree models the map
  * puts on that side, crates/mm-core/src/looks/tree_sets.rs) the Dire block and every other tree the
- * Radiant one.
+ * Radiant one. 24 units tall: river trees stand on z 0 under water whose surface is z 16, so a
+ * 16-unit block sat level with the water and flickered through it.
  *
  * The sources go into a throwaway addon under content/ and game/dota_addons/ (the Workshop Tools'
  * resourcecompiler compiles only there), which is removed afterwards. One zip per style, each with a
@@ -164,7 +165,7 @@ async function main(argv) {
   const textures = opt('--textures');
   if (!textures) throw new Error('--textures <dir with <style>_top.png and <style>_side.png>');
   const out = path.resolve(opt('--out') || 'out/grid-trees-v2');
-  const height = Number(opt('--height') || 16);
+  const height = Number(opt('--height') || 24);
   const game = opt('--game') || appGame();
   if (!game) throw new Error('no game folder: pass --game "<...>\\dota 2 beta\\game"');
   const compiler = path.join(game, 'bin', 'win64', 'resourcecompiler.exe');
