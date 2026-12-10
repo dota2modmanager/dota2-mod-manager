@@ -298,6 +298,7 @@ mod tests {
 
     #[test]
     fn frames_go_beside_the_text_not_into_it() {
+        let _serial = serial();
         let d = tmp("frames");
         record_with(&d, "1.0.0", "main", "boom", "app.exe+0x10 ntdll.dll+0x20", "2026-12-06T00:00:00Z");
         record(&d, "1.0.0", "main", "again", "2026-12-06T00:00:01Z");
@@ -310,6 +311,13 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// `record` reads the process-wide skip flag and note, so tests that record run one at a time:
+    /// otherwise one test's `record` takes the note another test just left.
+    fn serial() -> std::sync::MutexGuard<'static, ()> {
+        static SERIAL: Mutex<()> = Mutex::new(());
+        SERIAL.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("mm-crash-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
@@ -319,6 +327,7 @@ mod tests {
 
     #[test]
     fn a_quiet_retry_chain_leaves_one_record_and_it_names_the_incident() {
+        let _serial = serial();
         let d = tmp("chain");
         // every try but the last is dropped: the app started again quietly instead of failing
         for _ in 0..5 {
@@ -342,6 +351,7 @@ mod tests {
 
     #[test]
     fn a_crash_is_kept_counted_once_and_asked_about_once() {
+        let _serial = serial();
         let d = tmp("once");
         record(&d, "4.1.0", "main", "index out of bounds\n  at crates/mm-core/src/x.rs:3", "2026-12-02T10:00:00Z");
         assert_eq!(count_new(&d), 1);
@@ -359,6 +369,7 @@ mod tests {
 
     #[test]
     fn only_the_newest_ten_stay() {
+        let _serial = serial();
         let d = tmp("kept");
         for i in 0..14 {
             record(&d, "4.1.0", "main", &format!("crash {i}"), "2026-12-02T10:00:00Z");
@@ -397,6 +408,7 @@ mod tests {
 
     #[test]
     fn a_broken_file_reads_as_no_crashes() {
+        let _serial = serial();
         let d = tmp("broken");
         std::fs::write(d.join(FILE), b"{not json").unwrap();
         assert!(read(&d).is_empty());
