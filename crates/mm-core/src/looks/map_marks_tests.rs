@@ -616,3 +616,15 @@ fn real_map_extracts_all_marks_and_injects_layers() {
     let _ = std::fs::remove_file(&tmp_hg);
     let _ = std::fs::remove_file(&tmp_all);
 }
+
+/// A mark on the river bed (z 0) stands above the river's water (z 16), where it can be seen.
+#[test]
+fn marks_on_the_river_bed_stay_above_the_water() {
+    let vhcg = flat_height_grid(0.0);
+    let circle = circle_polyline([0.0, 0.0, 0.0], 90.0, 24);
+    let mesh = build_polylines_ribbon(&[circle], &vhcg, WARD_STYLE);
+    assert!(!mesh.positions.is_empty());
+    for p in &mesh.positions {
+        assert!((p[2] - (crate::highground::RIVER_WATER_Z + WARD_STYLE.z_lift)).abs() < 1e-3, "z {}", p[2]);
+    }
+}
