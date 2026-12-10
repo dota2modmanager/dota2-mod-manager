@@ -59,7 +59,7 @@ const EN = {
   "Без водопадов": "Without waterfalls",
   "Без дождя, снега и прочей погоды": "Without rain, snow and other weather",
   "Без всех камней, костей и обломков": "Without all rocks, bones and debris",
-  "Без мелкого мусора и костей: все камни остаются": "Without small debris and bones: every rock stays",
+  "Без мелкого декора, флагов и костей: все камни остаются": "Without small props, banners and bones: every rock stays",
   "Без лучей света и светлячков": "Without light rays and fireflies",
   "Без огней фонарей, факелов и свечей": "Without the flames of lamps, torches and candles",
   "Без огня, искр и следов у курьеров": "Without couriers’ fire, sparks and trails",

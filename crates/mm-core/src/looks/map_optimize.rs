@@ -11,11 +11,29 @@
 //!   tree of the whole map (trees), the one whose compiled model is the smallest.
 //!
 //! The window sets each kind of thing by a slider of steps, and each step is a group of its own, so
-//! grass can stay while the trees go simple: plants are critters (flowers, creatures) and grass,
-//! debris is stains, smallRocks (small debris, bones and magic vapours; every rock stays) and rocks
-//! (rocks and cliffs), water is waterfalls and the river, light is rays and fires. The groups the
+//! grass can stay while the trees go simple: plants are critters (flowers, creatures) and grass
+//! (grass, flowers, plants and Dire/riverbank bushes), debris is stains, smallRocks (small props,
+//! team war banners, camp dead fish, bones and magic vapours; every rock stays) and rocks (rocks
+//! and non-pit cliffs), water is waterfalls and the river, light is rays and fires. The groups the
 //! app wrote before the steps (plants, debris, water, lights, or rocks before it split) still open
 //! into all of theirs.
+//!
+//! Both Roshan pits stay untouched on every step, including `rocks`. Measured on stock
+//! `maps/dota.vpk` (`n0.vwnod_c` + `dota.gnv` + `default_ents.vents`):
+//! - Pit exclusions (always `None`): `props_nature/cliff_wall003*` (259 total: 13 Top + 14 Bot pit
+//!   walls/rim rocks, 247/259 = 95% blocked, single aggregate model in `dota.vpk`),
+//!   `props_rock/crystal_01*` (5/5 = 100% Bot pit crystals, 4/5 blocked),
+//!   `props_debris/neutral_creep_camp*` (186 total: 3 Top + 3 Bot pit ruins),
+//!   `props_debris/bad_sticks001*` (3/3 blocked: 1 Top + 1 Bot pit rim). Pit structures
+//!   (`temple_stairs001`, `torch001`, `universal_vines001`, `waterfall_bridge_statue002_tintable`)
+//!   are already `None`.
+//! - Added clutter: `props_tree/tree_oak_leaves_08.vmat` -> `grass` (1,055 bush instances, 0 trees;
+//!   `tree_oak_leaves_05` stays `None` because 77 cuttable oak trees also use it as skin 5);
+//!   `props_nature/grass_clump_cliffedge_green.vmat` -> `grass` (was caught by `cliff` in
+//!   `is_nature_rock`); `props_teams/{bannerbase_*,team_banner_*,team_diretide_banner_*}` and
+//!   `promotional/team_banner*` -> `smallRocks` (43 war banners: 18 Dire + 25 Radiant, 8/43 = 19%
+//!   blocked); `props_structures/dead_fish.vmat` -> `smallRocks` (26 water-camp pot/trap instances,
+//!   5/26 = 19% blocked, previously left floating when pots/traps hid).
 //!
 //! The map's groups are read off the map in force each time (materials, particles and models it
 //! names); the others off pak01 by their folders. Nothing is added: every path is one the game has.
@@ -158,43 +176,69 @@ fn re(p: &str) -> Regex {
 
 /// Whether a material under `props_nature/` is a rock or cliff rather than grass/plants.
 /// Valve puts dota's cliff walls and river/campfire rocks under `models/props_nature/`, so the
-/// blanket `props_nature/` match for `grass` used to hide Roshan's pit walls (`cliff_wall003`)
-/// and mid's cliffs (`cliff_wall002`, `cliff_wall003`, `river_rocks001`) on the Plants slider.
+/// blanket `props_nature/` match for `grass` used to hide cliffs (`cliff_wall001..003`,
+/// `river_rocks001`) on the Plants slider. Exclude `grass` so `grass_clump_cliffedge_green` stays
+/// in `grass`.
 fn is_nature_rock(m: &str) -> bool {
-    m.starts_with("materials/models/props_nature/") && re(r"(cliff|rock|boulder|stone)").is_match(m)
+    m.starts_with("materials/models/props_nature/")
+        && !m.contains("grass")
+        && re(r"(cliff|rock|boulder|stone)").is_match(m)
+}
+
+/// Materials that build or rim the two Roshan pits, plus neutral camp ruins (shared with pit
+/// rims), kept out of every optimization group including `rocks`.
+///
+/// Measured on stock `maps/dota.vpk` (`n0.vwnod_c` + `dota.gnv` + `default_ents.vents`):
+/// - `props_nature/cliff_wall003*`: 259 total (13 Top + 14 Bot pit walls, 247/259 = 95% blocked),
+///   baked into one aggregate model inside `dota.vpk` so material exclusion is the cleanest rule;
+/// - `props_rock/crystal_01*`: 5/5 (100%) are Bot pit crystals (4/5 = 80% blocked);
+/// - `props_debris/neutral_creep_camp*`: 186 total (3 Top + 3 Bot pit ruins);
+/// - `props_debris/bad_sticks001*`: 3/3 (100%) blocked, 2/3 symmetrically on Top/Bot pit rims.
+fn is_roshan_pit(m: &str) -> bool {
+    m.starts_with("materials/models/props_nature/cliff_wall003")
+        || m.starts_with("materials/models/props_rock/crystal_01")
+        || m.starts_with("materials/models/props_debris/neutral_creep_camp")
+        || m.starts_with("materials/models/props_debris/bad_sticks001")
 }
 
 /// The group a material of the map belongs to, if any.
 ///
-/// Every rock or cliff material (`props_rock/`, and `props_nature/` matching
-/// `cliff|rock|boulder|stone`) stays until `rocks`, while `props_debris/` (except
-/// `neutral_creep_camp*`, which stays out of every group), `props_bones/` and `props_magic/` go
-/// earlier in `smallRocks`. Hiding a material hides every instance of it on the map, and even
-/// small rock materials have many instances on blocked cells in `maps/dota.vpk` (`dota.gnv` +
-/// `n0.vwnod_c`): `campfire_rocks001` 527/1419 (37%) blocked, `river_rocks001` 478/869 (55%),
-/// `cliff_wall003` 99/111 (89%, incl. 27 Roshan pit rim rocks), `cliff_wall002` 19/20 (95%),
-/// `cliff_wall001` 22/35 (63%), `crystal_01_color` 4/5 (80%, Bot Roshan pit).
+/// Both Roshan pits (`is_roshan_pit`) stay out of every group. Every remaining rock or cliff
+/// material (`props_rock/`, and `props_nature/` matching `cliff|rock|boulder|stone` except grass)
+/// stays until `rocks` (stock `maps/dota.vpk` instance counts across all layers: `campfire_rocks001`
+/// 1351/2243 blocked, `river_rocks001` 511/902, `cliff_wall001` 90/103, `cliff_wall002` 59/60,
+/// `crystal_02` 49/52, `ground_rock001` 2/24). `props_debris/` (except pit/camp ruins),
+/// `props_bones/`, `props_magic/`, team war banners (`props_teams/bannerbase_*` and
+/// `team_*banner*`, 8/43 blocked) and water-camp `props_structures/dead_fish.vmat` (5/26 blocked)
+/// go earlier in `smallRocks`. `props_tree/tree_oak_leaves_08.vmat` (1,055 bush instances, 0 trees)
+/// goes to `grass`, while `tree_oak_leaves_05.vmat` stays `None` because 77 cuttable oak trees also
+/// use it as skin 5.
 pub fn material_group(m: &str) -> Option<&'static str> {
+    if is_roshan_pit(m) {
+        return None;
+    }
     if re(r"^materials/(models/props_wildlife/|nature/card_flowers)").is_match(m) {
         return Some("critters");
     }
     if is_nature_rock(m) {
         return Some("rocks");
     }
-    if re(r"^materials/(models/props_nature/|nature/card_grass)").is_match(m) {
+    if re(r"^materials/(models/props_nature/|nature/card_grass)").is_match(m)
+        || m == "materials/models/props_tree/tree_oak_leaves_08.vmat"
+    {
         return Some("grass");
     }
     if re(r"^materials/overlays/(blood|petals|leaves)").is_match(m) {
         return Some("stains");
     }
-    // the neutral camps' ruins are no debris: one is the rim of Roshan's lair, which went with it
-    if m.starts_with("materials/models/props_debris/neutral_creep_camp") {
-        return None;
-    }
     if m.starts_with("materials/models/props_rock/") {
         return Some("rocks");
     }
-    if re(r"^materials/models/(props_debris|props_bones|props_magic)/").is_match(m) {
+    if re(r"^materials/models/(props_debris|props_bones|props_magic)/").is_match(m)
+        || re(r"^materials/models/(props_teams/(bannerbase|team_(diretide_)?banner)|promotional/team_banner)")
+            .is_match(m)
+        || m == "materials/models/props_structures/dead_fish.vmat"
+    {
         return Some("smallRocks");
     }
     if re(r"^materials/models/effects/(waterfall|fountain_waterfall|liquid_pour)").is_match(m) {
@@ -448,8 +492,8 @@ pub fn samples(map: &Index, pak: &Index, plan: &Plan) -> Result<IndexMap<&'stati
     }
     // what reads as the group at a glance first: bushes before cliffs, bones before crystals
     let typical = [
-        "bush", "grass", "flower", "fern", "plant", "bones", "debris", "rock", "stone", "cliff", "water", "lamp",
-        "torch", "lantern",
+        "bush", "grass", "flower", "fern", "plant", "bones", "banner", "debris", "rock", "stone", "cliff", "water",
+        "lamp", "torch", "lantern",
     ];
     let rank = |m: &String| typical.iter().position(|w| m.contains(w)).unwrap_or(typical.len());
     for s in out.values_mut() {
@@ -535,25 +579,53 @@ mod tests {
         assert_eq!(material_group("materials/nature/card_grass_01.vmat"), Some("grass"));
         assert_eq!(material_group("materials/models/props_nature/plants001.vmat"), Some("grass"));
         assert_eq!(material_group("materials/models/props_nature/flowers_00.vmat"), Some("grass"));
+        assert_eq!(material_group("materials/models/props_nature/grass_clump_cliffedge_green.vmat"), Some("grass"));
+        // Dire/riverbank bushes use tree_oak_leaves_08 (0 trees); tree_oak_leaves_05 is shared with cuttable oaks
+        assert_eq!(material_group("materials/models/props_tree/tree_oak_leaves_08.vmat"), Some("grass"));
+        assert_eq!(material_group("materials/models/props_tree/tree_oak_leaves_05.vmat"), None);
         assert_eq!(material_group("materials/nature/card_flowers_01.vmat"), Some("critters"));
         assert_eq!(material_group("materials/models/props_wildlife/frog.vmat"), Some("critters"));
-        // every rock or cliff material (including those stored in props_nature/) stays until "rocks"
+        // Roshan pit walls, crystals, rim sticks and camp ruins stay untouched on every step
+        assert_eq!(material_group("materials/models/props_nature/cliff_wall003.vmat"), None);
+        assert_eq!(material_group("materials/models/props_nature/cliff_wall003_snow.vmat"), None);
+        assert_eq!(material_group("materials/models/props_rock/crystal_01_color.vmat"), None);
+        assert_eq!(material_group("materials/models/props_debris/neutral_creep_camp001.vmat"), None);
+        assert_eq!(material_group("materials/models/props_debris/bad_sticks001.vmat"), None);
+        // non-pit rock and cliff materials stay until "rocks"
         assert_eq!(material_group("materials/models/props_nature/cliff_wall001.vmat"), Some("rocks"));
         assert_eq!(material_group("materials/models/props_nature/cliff_wall002.vmat"), Some("rocks"));
-        assert_eq!(material_group("materials/models/props_nature/cliff_wall003.vmat"), Some("rocks"));
         assert_eq!(material_group("materials/models/props_nature/river_rocks001.vmat"), Some("rocks"));
         assert_eq!(material_group("materials/models/props_nature/campfire_rocks001.vmat"), Some("rocks"));
         assert_eq!(material_group("materials/models/props_nature/ground_rock001.vmat"), Some("rocks"));
         assert_eq!(material_group("materials/models/props_nature/boulder_01.vmat"), Some("rocks"));
         assert_eq!(material_group("materials/models/props_nature/stone_01.vmat"), Some("rocks"));
-        assert_eq!(material_group("materials/models/props_rock/crystal_01_color.vmat"), Some("rocks"));
+        assert_eq!(material_group("materials/models/props_rock/crystal_02.vmat"), Some("rocks"));
         assert_eq!(material_group("materials/models/props_rock/riveredge_rock001a.vmat"), Some("rocks"));
         assert_eq!(material_group("materials/models/props_rock/rock_01.vmat"), Some("rocks"));
-        // small debris, bones and magic vapours go in "smallRocks" before "rocks"
+        // small debris, bones, magic vapours, team war banners and water-camp dead fish go in "smallRocks"
         assert_eq!(material_group("materials/models/props_bones/bones_tintable_002.vmat"), Some("smallRocks"));
         assert_eq!(material_group("materials/models/props_debris/candles001.vmat"), Some("smallRocks"));
         assert_eq!(material_group("materials/models/props_magic/vapors_white_001.vmat"), Some("smallRocks"));
-        assert_eq!(material_group("materials/models/props_debris/neutral_creep_camp001.vmat"), None);
+        assert_eq!(material_group("materials/models/props_teams/bannerbase_dire.vmat"), Some("smallRocks"));
+        assert_eq!(material_group("materials/models/props_teams/bannerbase_radiant.vmat"), Some("smallRocks"));
+        assert_eq!(material_group("materials/models/props_teams/team_banner_dire.vmat"), Some("smallRocks"));
+        assert_eq!(material_group("materials/models/props_teams/team_banner_radiant.vmat"), Some("smallRocks"));
+        assert_eq!(material_group("materials/models/props_teams/team_banner_dire_winter.vmat"), Some("smallRocks"));
+        assert_eq!(material_group("materials/models/props_teams/team_diretide_banner_dire.vmat"), Some("smallRocks"));
+        assert_eq!(material_group("materials/models/promotional/team_banner_artifact.vmat"), Some("smallRocks"));
+        assert_eq!(material_group("materials/models/props_structures/dead_fish.vmat"), Some("smallRocks"));
+        // ground team logos, guild banners, Roshan's Banner and ramp/pit torches stay untouched
+        assert_eq!(material_group("materials/models/props_teams/team_logo_dire.vmat"), None);
+        assert_eq!(material_group("materials/models/props_teams/team_logo_radiant.vmat"), None);
+        assert_eq!(material_group("materials/models/props_teams/logo_plate_round_00.vmat"), None);
+        assert_eq!(
+            material_group("materials/models/props_teams/guilds/banner_guild_fabric0/banner_guild_fabric0.vmat"),
+            None
+        );
+        assert_eq!(material_group("materials/models/props_gameplay/roshans_banner/roshans_banner.vmat"), None);
+        assert_eq!(material_group("materials/models/props_structures/torch001.vmat"), None);
+        assert_eq!(material_group("materials/models/props_structures/urn001.vmat"), None);
+        assert_eq!(material_group("materials/models/props_structures/urn002.vmat"), None);
         assert_eq!(material_group("materials/overlays/blood001.vmat"), Some("stains"));
         assert_eq!(material_group("materials/models/effects/riverflow.vmat"), Some("river"));
         assert_eq!(material_group("materials/models/effects/waterfall_00.vmat"), Some("waterfalls"));
@@ -626,8 +698,9 @@ mod tests {
     }
 
     /// Conservative rock vs. small-debris split on the real map VPK, when `MM_TEST_MAP` points at
-    /// `dota.vpk`: every rock/cliff material stays in `rocks` (none in `grass` or `smallRocks`),
-    /// while debris/bones/magic go to `smallRocks` (neutral camp ruins still untouched).
+    /// `dota.vpk`: non-pit rock/cliff materials stay in `rocks` (none in `grass` or `smallRocks`),
+    /// Roshan pit walls/crystals/ruins stay `None`, and debris/bones/magic/banners/dead_fish go to
+    /// `smallRocks`.
     #[test]
     fn real_map_keeps_every_rock_out_of_grass_and_small_rocks() {
         let Ok(path) = std::env::var("MM_TEST_MAP") else { return };
@@ -644,16 +717,23 @@ mod tests {
         for m in [
             "materials/models/props_nature/cliff_wall001.vmat",
             "materials/models/props_nature/cliff_wall002.vmat",
-            "materials/models/props_nature/cliff_wall003.vmat",
             "materials/models/props_nature/river_rocks001.vmat",
             "materials/models/props_nature/campfire_rocks001.vmat",
             "materials/models/props_nature/ground_rock001.vmat",
-            "materials/models/props_rock/crystal_01_color.vmat",
             "materials/models/props_rock/riveredge_rock001a.vmat",
             "materials/models/props_rock/riveredge_rocks_small.vmat",
         ] {
             assert!(mats.contains(m), "expected map material: {m}");
             assert_eq!(material_group(m), Some("rocks"), "expected rocks: {m}");
+        }
+        for m in [
+            "materials/models/props_nature/cliff_wall003.vmat",
+            "materials/models/props_rock/crystal_01_color.vmat",
+            "materials/models/props_debris/neutral_creep_camp001.vmat",
+            "materials/models/props_debris/bad_sticks001.vmat",
+        ] {
+            assert!(mats.contains(m), "expected pit material on map: {m}");
+            assert_eq!(material_group(m), None, "pit material must never be hidden: {m}");
         }
         let rock_word = re(r"(cliff|rock|boulder|stone)");
         let small: Vec<&String> = mats.iter().filter(|m| material_group(m) == Some("smallRocks")).collect();
@@ -661,15 +741,135 @@ mod tests {
         for m in &mats {
             let g = material_group(m);
             if g == Some("grass") {
-                assert!(!rock_word.is_match(m), "rock material leaked into grass: {m}");
+                assert!(!is_nature_rock(m), "nature rock leaked into grass: {m}");
+                assert!(
+                    !rock_word.is_match(m) || m == "materials/models/props_nature/grass_clump_cliffedge_green.vmat",
+                    "rock material leaked into grass: {m}"
+                );
             }
             if g == Some("smallRocks") {
                 assert!(!m.starts_with("materials/models/props_rock/"), "props_rock leaked into smallRocks: {m}");
                 assert!(!is_nature_rock(m), "nature rock leaked into smallRocks: {m}");
             }
-            if m.starts_with("materials/models/props_debris/neutral_creep_camp") {
-                assert_eq!(g, None, "neutral camp ruins must not be hidden: {m}");
+            if is_roshan_pit(m) {
+                assert_eq!(g, None, "Roshan pit material must not be hidden: {m}");
             }
+        }
+    }
+
+    /// Real-map plan check against `dota.vpk` + `pak01-props.vpk`: neither Roshan pit loses any
+    /// wall, crystal, rim rock or structure in any group, while the new bush, war-banner and
+    /// water-camp dead-fish rules populate `grass` and `smallRocks`.
+    #[test]
+    fn real_map_keeps_roshan_pits_and_hides_marked_clutter() {
+        let (Ok(map_path), Ok(pak_path)) = (std::env::var("MM_TEST_MAP"), std::env::var("MM_TEST_PAK01_PROPS")) else {
+            return;
+        };
+        let map = Index::open(std::path::Path::new(&map_path)).expect("map");
+        let pak = Index::open(std::path::Path::new(&pak_path)).expect("pak01-props");
+        let plan = plan(&map, &pak).expect("plan");
+
+        let all_planned: BTreeSet<&str> = plan.values().flatten().map(|(p, _)| p.as_str()).collect();
+        let in_group = |g: &str, p: &str| plan[g].iter().any(|(x, _)| x == p);
+
+        // No Roshan pit material or model in any group (including `rocks`)
+        for pit_mat in [
+            "materials/models/props_nature/cliff_wall003.vmat_c",
+            "materials/models/props_rock/crystal_01_color.vmat_c",
+            "materials/models/props_debris/neutral_creep_camp001.vmat_c",
+            "materials/models/props_debris/bad_sticks001.vmat_c",
+            "materials/models/props_structures/temple_stairs001.vmat_c",
+            "materials/models/props_structures/torch001.vmat_c",
+            "materials/models/props_structures/universal_vines001.vmat_c",
+            "materials/models/props_structures/waterfall_bridge_statue002_tintable.vmat_c",
+        ] {
+            assert!(!all_planned.contains(pit_mat), "pit material must not appear in any group: {pit_mat}");
+        }
+
+        // Cross-check the world node: nothing placed within 700 units of either Roshan pit is in `rocks`
+        let vwnod = map.read("maps/dota/worldnodes/n0.vwnod_c").expect("read vwnod").expect("n0.vwnod_c");
+        let kv = kv3::read(resource::data(&vwnod, "DATA", 0).expect("DATA")).expect("kv3");
+        let pit_pts = [[-3192.0_f64, 2712.0], [-3194.28, 2394.62], [2991.28, -3142.03], [2830.50, -2740.01]];
+        let near_pit =
+            |x: f64, y: f64| pit_pts.iter().any(|p| ((x - p[0]).powi(2) + (y - p[1]).powi(2)).sqrt() <= 700.0);
+        let extract_xy = |tf: &kv3::Node| -> Option<[f64; 2]> {
+            let items = tf.items();
+            if items.len() == 3 && !items[0].items().is_empty() {
+                Some([kv.number_of(items[0].items().get(3)?)?, kv.number_of(items[1].items().get(3)?)?])
+            } else if items.len() >= 12 {
+                Some([kv.number_of(&items[3])?, kv.number_of(&items[7])?])
+            } else {
+                None
+            }
+        };
+        let mat_re = BytesRegex::new(r"(?-u)materials/[A-Za-z0-9_/.-]+?\.vmat").expect("a fixed pattern");
+        let mut pit_models = BTreeSet::new();
+        for o in kv.root.get("m_sceneObjects").map(|n| n.items()).unwrap_or(&[]) {
+            let Some(m) = o.get("m_renderableModel").and_then(kv3::Node::as_str) else { continue };
+            if let Some([x, y]) = o.get("m_vTransform").and_then(extract_xy) {
+                if near_pit(x, y) {
+                    pit_models.insert(m.to_lowercase());
+                }
+            }
+        }
+        for o in kv.root.get("m_aggregateSceneObjects").map(|n| n.items()).unwrap_or(&[]) {
+            let Some(m) = o.get("m_renderableModel").and_then(kv3::Node::as_str) else { continue };
+            let fts = o.get("m_fragmentTransforms").map(|n| n.items()).unwrap_or(&[]);
+            if fts.iter().filter_map(extract_xy).any(|[x, y]| near_pit(x, y)) {
+                pit_models.insert(m.to_lowercase());
+            }
+        }
+        assert!(!pit_models.is_empty(), "expected pit models near Roshan centers");
+        for model in &pit_models {
+            if model.starts_with("models/props_tree/") {
+                continue;
+            }
+            let path_c = format!("{model}_c");
+            assert!(!all_planned.contains(path_c.as_str()), "pit model must not be swapped in plan: {path_c}");
+            let bytes = map.read(&path_c).ok().flatten().or_else(|| pak.read(&path_c).ok().flatten());
+            if let Some(data) = bytes {
+                for hit in mat_re.find_iter(&data) {
+                    let mat_c = format!("{}_c", String::from_utf8_lossy(hit.as_bytes()).to_lowercase());
+                    assert!(!in_group("rocks", &mat_c), "pit model {model} uses material in rocks: {mat_c}");
+                }
+            }
+        }
+
+        // New clutter rules populate `grass` and `smallRocks`, while keeping cuttable trees and non-banners safe
+        assert!(!plan["grass"].is_empty() && !plan["smallRocks"].is_empty() && !plan["rocks"].is_empty());
+        assert!(in_group("grass", "materials/models/props_tree/tree_oak_leaves_08.vmat_c"));
+        assert!(in_group("grass", "materials/models/props_nature/grass_clump_cliffedge_green.vmat_c"));
+        assert!(
+            !all_planned.contains("materials/models/props_tree/tree_oak_leaves_05.vmat_c"),
+            "tree_oak_leaves_05 is shared with 77 cuttable oak trees and must not be hidden"
+        );
+        for small_mat in [
+            "materials/models/props_structures/dead_fish.vmat_c",
+            "materials/models/props_teams/bannerbase_dire.vmat_c",
+            "materials/models/props_teams/team_banner_dire.vmat_c",
+            "materials/models/props_teams/bannerbase_radiant.vmat_c",
+            "materials/models/props_teams/team_banner_radiant.vmat_c",
+        ] {
+            assert!(in_group("smallRocks", small_mat), "expected in smallRocks: {small_mat}");
+        }
+        for keep_mat in [
+            "materials/models/props_teams/team_logo_dire.vmat_c",
+            "materials/models/props_teams/team_logo_radiant.vmat_c",
+            "materials/models/props_teams/logo_plate_round_00.vmat_c",
+            "materials/models/props_structures/urn001.vmat_c",
+            "materials/models/props_structures/urn002.vmat_c",
+            "materials/models/props_structures/urn002b.vmat_c",
+        ] {
+            assert!(!all_planned.contains(keep_mat), "must stay untouched: {keep_mat}");
+        }
+        for rock_mat in [
+            "materials/models/props_nature/cliff_wall001.vmat_c",
+            "materials/models/props_nature/cliff_wall002.vmat_c",
+            "materials/models/props_nature/campfire_rocks001.vmat_c",
+            "materials/models/props_nature/river_rocks001.vmat_c",
+            "materials/models/props_rock/crystal_02.vmat_c",
+        ] {
+            assert!(in_group("rocks", rock_mat), "expected non-pit rock in rocks: {rock_mat}");
         }
     }
 
