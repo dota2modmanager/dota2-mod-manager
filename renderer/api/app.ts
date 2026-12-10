@@ -74,6 +74,10 @@ export interface StoredSettings {
   stockLookExcluded: string[];
   /** the heroes the last stock-look build left out to stay under the pak budget */
   stockLookLeftOut: string[];
+  /** every paid ward looks and works like the game's Default Ward (crates/mm-core/src/item_builder/stock_props.rs) */
+  stockWards: boolean;
+  /** every paid courier looks like the game's Default Courier (crates/mm-core/src/item_builder/stock_props.rs) */
+  stockCouriers: boolean;
   /** each hero's own pedestal on the loadout screen, hero id to model (crates/mm-core/src/item_builder/hero_pedestals.rs) */
   heroPedestals?: Record<string, string>;
   /** each hero's pedestal moved up or down from its feet, in the game's units (-64 to 64) */

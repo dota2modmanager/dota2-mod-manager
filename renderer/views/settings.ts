@@ -72,6 +72,8 @@ async function renderSettings(fresh = false): Promise<void> {
       excluded: s.stockLookExcluded ?? [],
       leftOut: s.stockLookLeftOut ?? [],
     },
+    stockWards: s.stockWards === true,
+    stockCouriers: s.stockCouriers === true,
     beta,
     dotaPath: s.dotaGamePath || '',
     dotaValid: Boolean(s.dotaPathValid),
@@ -95,7 +97,7 @@ function draw(): void {
 }
 
 /** A switch that shows its new position at once and tells main after. */
-function flip(field: 'presence' | 'adult' | 'countDownloads' | 'autoPack' | 'preview3d' | 'stockPortraits'): boolean {
+function flip(field: 'presence' | 'adult' | 'countDownloads' | 'autoPack' | 'preview3d' | 'stockPortraits' | 'stockWards' | 'stockCouriers'): boolean {
   if (!model) return false;
   model = { ...model, [field]: !model[field] };
   draw();
@@ -165,6 +167,12 @@ const actions: SettingsActions = {
     model = { ...model, stockLook: { ...model.stockLook, excluded } };
     draw();
     state.settings = await window.api.settings.set('stockLookExcluded', excluded);
+  },
+  stockWards: async () => {
+    state.settings = await window.api.settings.set('stockWards', flip('stockWards'));
+  },
+  stockCouriers: async () => {
+    state.settings = await window.api.settings.set('stockCouriers', flip('stockCouriers'));
   },
   beta: async () => {
     if (!model) return;

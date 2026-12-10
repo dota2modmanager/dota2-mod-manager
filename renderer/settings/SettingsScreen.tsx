@@ -44,6 +44,10 @@ export interface SettingsModel {
   everyone: EveryoneModel;
   /** default game items on every hero except the excluded ones */
   stockLook: StockLookModel;
+  /** default game ward on everyone */
+  stockWards: boolean;
+  /** default game courier on everyone */
+  stockCouriers: boolean;
   beta: { eligible: boolean; on: boolean };
   dotaPath: string;
   dotaValid: boolean;
@@ -78,6 +82,8 @@ export interface SettingsActions extends CompilerActions {
   stockLook: () => void;
   /** a hero left with its paid cosmetics when default cosmetics on everyone is on */
   stockLookHero: (id: string) => void;
+  stockWards: () => void;
+  stockCouriers: () => void;
   beta: () => void;
   detect: () => void;
   browse: () => void;
@@ -201,6 +207,8 @@ function SettingsScreen({ m, actions }: { m: SettingsModel; actions: SettingsAct
             <GameFilesRows
               everyone={m.everyone} onEveryone={actions.everyone} onHero={actions.everyoneHero}
               stockLook={m.stockLook} onStockLook={actions.stockLook} onStockLookHero={actions.stockLookHero}
+              stockWards={m.stockWards} onStockWards={actions.stockWards}
+              stockCouriers={m.stockCouriers} onStockCouriers={actions.stockCouriers}
               stock={m.stockPortraits} onStock={actions.stockPortraits}
             />
             <GridRows />
