@@ -719,6 +719,10 @@ pub struct MapLook {
     pub one_size: bool,
     /// every tree on its side's model: Dire trees on Dire, Radiant trees on Radiant (side_trees)
     pub trees_by_side: bool,
+    /// draw high-ground boundary ribbons along walkable ramps (highground.rs)
+    pub highground_line: bool,
+    /// prepared material for the high-ground ribbon mesh (from pak01 when available)
+    pub line_material: Option<crate::highground::LineMaterial>,
 }
 
 impl MapLook {
@@ -728,6 +732,7 @@ impl MapLook {
             && self.light.is_none_or(|k| (k - 1.0).abs() < 1e-9)
             && !self.one_size
             && !self.trees_by_side
+            && !self.highground_line
     }
 }
 
@@ -805,8 +810,13 @@ pub fn build_map(base: &Index, default_map: &Index, look: &MapLook) -> Result<(V
     if look.weather.is_some() && zones == 0 {
         return Err("no lighting zone of this map takes a weather".into());
     }
+    let hg_lines = if look.highground_line {
+        crate::highground::add_highground_line(&mut entries, default_map, look.line_material.as_ref())?
+    } else {
+        0
+    };
     let said = format!(
-        "map: terrain {}, weather in {zones} zones, light in {lit} zones, {sized} trees to their own size, {sided} trees to their side",
+        "map: terrain {}, weather in {zones} zones, light in {lit} zones, {sized} trees to their own size, {sided} trees to their side, {hg_lines} high-ground lines",
         word.unwrap_or("default")
     );
     Ok((crate::vpk::build(&entries), said))
@@ -957,6 +967,7 @@ mod tests {
             light: Some(0.5),
             one_size: false,
             trees_by_side: false,
+            ..Default::default()
         };
         let (bytes, said) = build_map(&winter, &default_map, &look).unwrap();
         eprintln!("{said}");

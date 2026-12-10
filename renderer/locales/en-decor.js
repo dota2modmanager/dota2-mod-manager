@@ -119,6 +119,8 @@ const EN = {
   "Карта рисует часть деревьев меньше и поворачивает каждое по-своему. С этим все деревья в полный размер и без поворота: пеньки, кубы и другие моды из одной модели встают по квадратам карты. Где деревья стоят и что загораживают, не меняется": "The map draws some trees smaller and turns each its own way. With this every tree is at its full size and unturned: stumps, blocks and other one-model mods sit on the map's squares. Where trees stand and what they block does not change",
   "Деревья по сторонам": "Trees by side",
   "На каждой половине карты будут модели деревьев своей стороны: свои у Света и свои у Тьмы. Полезно для модов на деревья с разным видом для сторон": "Each side of the map gets its own tree models: Radiant trees on Radiant, Dire trees on Dire. Useful for tree mods with a separate look per side",
+  "Линия границы возвышенности": "High-ground edge line",
+  "Рисует на земле полосу на границе хайграунда, где меняется обзор и промах снизу вверх. Удобно на ландшафтах без ступенек": "Draws a line on the ground along the high-ground edge where vision and uphill miss chance switch. Useful on terrains without stairs",
   // moved from i18n.js, which keeps under the thousand-line cap (test/repo-shape.test.js)
   // ---------- 3D preview ----------
   'Посмотреть героя в 3D в том, что надето': 'See the hero in 3D wearing what you picked', 'Не найдена папка игры': 'Game folder not found', 'Не удалось достать модель героя из игры': 'Couldn’t get the hero’s model out of the game',

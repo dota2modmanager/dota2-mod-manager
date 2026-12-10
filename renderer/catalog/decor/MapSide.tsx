@@ -10,7 +10,7 @@ import { DARK, Slider } from './OptSide.tsx';
 export function MapSide({ m, actions }: { m: DecorModalModel; actions: DecorModalActions }) {
   return (
     <>
-      {m.catalogTerrains.length > 0 && <TerrainPicker m={m} actions={actions} />}
+      <TerrainPicker m={m} actions={actions} />
       {m.weathers.length > 0 && <WeatherPicker m={m} actions={actions} />}
       <Slider s={DARK} m={m} actions={actions} />
       <GroundStylePicker m={m} actions={actions} />

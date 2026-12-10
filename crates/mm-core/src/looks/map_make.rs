@@ -26,6 +26,8 @@ pub const MAP_REL: &str = "maps/dota.vpk";
 
 /// The name of every tree at one size.
 pub const ONE_SIZE: &str = "trees:one-size";
+/// The name of the high-ground boundary line on walkable ramps (highground.rs).
+pub const HIGHGROUND_LINE: &str = "terrain:highground-line";
 
 /// The name of every tree on its side's model.
 pub const BY_SIDE: &str = "trees:by-side";
@@ -58,7 +60,7 @@ pub fn mine(lib: &Library) -> Option<Value> {
 /// A name a map record keeps, as against one of Optimization's groups.
 pub fn is_map_name(n: &str) -> bool {
     LOOKS.contains(&n)
-        || ["base:", "weather:", "facets:", "tint:", "ground:", "trees:"].iter().any(|p| n.starts_with(p))
+        || ["base:", "weather:", "facets:", "tint:", "ground:", "trees:", "terrain:"].iter().any(|p| n.starts_with(p))
 }
 
 fn names_of(raw: &Value) -> Vec<String> {
@@ -236,16 +238,22 @@ impl MapMake {
             None
         };
         let (one_size, trees_by_side) = tree_options(names);
-        if choice.is_plain() && style.is_plain() && light.is_none() && !one_size && !trees_by_side {
+        let highground_line = names.iter().any(|n| n == HIGHGROUND_LINE);
+        if choice.is_plain() && style.is_plain() && light.is_none() && !one_size && !trees_by_side && !highground_line {
             return Err(t("Выбери ландшафт, погоду или вид карты", &[]));
         }
         let old = mine(lib);
+        let pak =
+            crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
+        let line_material = if highground_line { crate::highground::pick_line_material(&pak) } else { None };
         let map_look = crate::map_build::MapLook {
             terrain: choice.base.as_ref().and_then(|b| b.word().map(str::to_string)),
             weather: choice.weather.map(|w| crate::map_build::WEATHERS[w].to_string()),
             light,
             one_size,
             trees_by_side,
+            highground_line,
+            line_material: line_material.clone(),
         };
         // a catalog terrain that is a pak of materials needs no map of its own: it goes into the pak
         let under = crate::map_base::catalog_entries(&self.user_data, choice.base.as_ref());
@@ -280,8 +288,6 @@ impl MapMake {
         let built_stale = map_bytes.is_some()
             && crate::terrain_age::is_stale(map_built_at, crate::terrain_age::game_map_time(Some(game.as_path())));
         // the pak: the terrain's materials, the ground darkened with the map, the ground in polygons
-        let pak =
-            crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
         let base = self.base_index(&choice)?;
         let plan = crate::map_optimize::plan(&base, &pak)?;
         let groups: Vec<&str> = if dark {
@@ -292,10 +298,15 @@ impl MapMake {
             vec![]
         };
         // a build with nothing compiled (the one after a Dota update) keeps the pictures it had
-        let extra = match (&old, extra.is_empty() && style.facets.is_some()) {
+        let mut extra = match (&old, extra.is_empty() && style.facets.is_some()) {
             (Some(r), true) => Self::kept_pictures(inst, r),
             _ => extra,
         };
+        // Bundle the dedicated line material in the companion pak too so higher-priority terrain
+        // paks cannot shadow it even if mounted after maps/dota.vpk.
+        if let Some(bytes) = line_material.as_ref().and_then(|m| m.bytes.as_ref()) {
+            extra.push(crate::vpk::entry_at(crate::highground::LINE_MATERIAL_COMPILED, bytes.clone().into()));
+        }
         let look = Look {
             tint: style.tint,
             grounds: if style.tint.is_some() { crate::map_ground::blends_of(&base) } else { vec![] },
@@ -318,6 +329,9 @@ impl MapMake {
             kept.push(format!("weather:{}", WEATHER_KEYS[w]));
         }
         push_tree_options(&mut kept, one_size, trees_by_side);
+        if highground_line {
+            kept.push(HIGHGROUND_LINE.to_string());
+        }
         let g = json!({ "map": kept });
         let name = t("Своя карта", &[]);
         if let Some(old) = old {
@@ -458,6 +472,7 @@ mod tests {
             "tint:ff0000",
             "trees:one-size",
             "trees:by-side",
+            "terrain:highground-line",
         ] {
             assert!(super::is_map_name(n), "{n}");
         }
