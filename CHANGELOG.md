@@ -2,6 +2,32 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 4.10.0
+
+### Map
+
+- New switches under Terrain in the map window. Each one draws thin lines on the ground:
+  - **High-ground edge**: where the high ground starts and vision changes.
+  - **Neutral camp borders**: the spawn box of every camp, so you see where you block a camp
+    and where to pull for a stack.
+  - **Ward spots on cliffs**: a green circle on each cliff pillar you can put a ward on.
+  - **No-ward zones**: a red outline where the game won't let you place a ward (fountains,
+    Roshan's pits).
+- **Trees by side**: every tree uses its own side's model, Radiant trees on Radiant and Dire
+  trees on Dire.
+- Optimization's Rocks slider has a new step that takes small debris and bones but keeps every
+  rock and cliff, so Roshan's pit and the mid cliffs stay. The Plants slider no longer hides
+  rocks.
+- Grid Blocks Trees v2 gives each side's blocks that side's colours.
+
+### Game
+
+- **Default cosmetics on everyone**: every hero in the match wears the default items, so you
+  read the game by silhouette and not by skin. Your own picks in the item builder still win.
+- **Default wards and courier on everyone**: paid ward and courier skins show as the stock ones.
+- **Ward vision rings**: a thin ring on the ground around every ward you can see, yellow at the
+  Observer's vision range and blue at the Sentry's true sight range.
+
 ## 4.9.0
 
 ### Match mode
