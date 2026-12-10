@@ -3,9 +3,10 @@
  * The bench: a mod tried in the real game, by the machine, with pictures to read afterwards.
  *
  *   npm run dota:bench -- --vpk <mod_dir.vpk> [--hero terrorblade] [--out <folder>] [--camera 900]
- *                          [--skills "q,w,r@enemy,e@self"] [--console-key "\\"] [--short] [--now]
+ *                          [--skills "q,w,r@enemy,e@self"] [--console-key "\\"] [--short] [--wait-idle]
  *                          [--idle-seconds 12] [--spawn] [--death] [--map small|full]
  *   npm run dota:bench -- --vpk towers_dir.vpk --towers     the demo's two towers, for tower looks
+ *   npm run dota:bench -- --vpk trees.vpk --trees --map full  only the forest of both sides, for tree looks
  *   npm run dota:bench -- --hero terrorblade                the game as it is, for comparison
  *   npm run dota:bench -- --vpk pick.vpk --schema items_game.txt --hero juggernaut
  *                          a build that changes the item table too (tools/mods/dota-bench/schema.mjs)
@@ -72,7 +73,7 @@
  * batch of commands starts with a mark, a command the game does not know: its "Unknown command"
  * in console.log (-condebug) says the console took them (what echo prints never reaches the log); without it Esc closes whatever opened and the bench goes on without the console. It
  * refuses to start when Dota is already running, or when somebody touched the mouse or keyboard
- * in the last two minutes (--now overrides that, when the computer's owner agrees), and every
+ * in the last two minutes (only with --wait-idle; by default it says so and goes on), and every
  * click, key and picture first checks that Dota's window is in front: once it clicked into a video
  * playing over the game.
  *
@@ -202,10 +203,13 @@ async function main() {
   const out = given ? path.resolve(given) : fs.mkdtempSync(path.join(os.tmpdir(), 'd2mm-bench-'));
   fs.mkdirSync(out, { recursive: true });
   if (dotaRunning()) throw new Error('bench: Dota is running; close it first, the bench does not take over a game');
-  // it fills the screen and clicks: once it clicked into a video somebody was watching
+  // it fills the screen and clicks: once it clicked into a video somebody was watching. The owner
+  // wants it run at once all the same (2026-12-10): a busy computer is only said, not waited on;
+  // --wait-idle brings the refusal back
   const idle = Number(ps('idle.ps1'));
-  if (idle < 120 && !process.argv.includes('--now')) {
-    throw new Error(`bench: somebody used this computer ${idle} s ago; the bench takes the screen and clicks, so run it when the computer is free, or with --now when its owner says so`);
+  if (idle < 120) {
+    if (process.argv.includes('--wait-idle')) throw new Error(`bench: somebody used this computer ${idle} s ago; run it when the computer is free`);
+    console.log(`bench: somebody used this computer ${idle} s ago; taking the screen anyway`);
   }
   const settings = appSettings();
   const game = settings.dotaGamePath;
@@ -616,6 +620,20 @@ async function main() {
     launch([...(demoMap ? ['+dota_hero_demo_map', demoMap] : []), '+dota_demo_hero', `npc_dota_hero_${hero}`, '+dota_camera_distance', camera]);
     await until(() => /OnAddNewHeroEntry/.test(logSince(log, started)), 240000, 'the demo to start');
     await sleep(4000);
+    // --trees: only the forest, for tree looks: the camera over each wooded spot of the full map
+    // (use --map full), all vision on so the fog does not grey the trees out, and nothing else
+    if (process.argv.includes('--trees')) {
+      await command('dota_all_vision 1', 'dota_camera_lock 0');
+      await sleep(1500);
+      const spots = { rad_jungle: SPOTS.rad_jungle, rad_forest: SPOTS.rad_forest, dire_jungle: SPOTS.dire_jungle, dire_forest: [4200, 1200] };
+      for (const [spot, [x, y]] of Object.entries(spots)) {
+        await command(`dota_camera_set_lookatpos ${x} ${y}`);
+        await sleep(2500);
+        shot(`10-trees-${spot}`);
+      }
+      fs.writeFileSync(path.join(out, 'verdict.json'), JSON.stringify({ vpk: vpk ?? null, trees: Object.keys(spots), notes }, null, 2));
+      return;
+    }
     const centre = { x: AT.hero[0] + AT.hero[2] / 2, y: AT.hero[1] + AT.hero[3] / 3 };
     let bars = shot('01-idle', [centre.x, centre.y + 80]);
     let heroBar = me(bars, centre);
