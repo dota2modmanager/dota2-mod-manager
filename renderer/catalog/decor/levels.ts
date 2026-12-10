@@ -11,7 +11,7 @@ export type SliderId = 'plants' | 'debris' | 'water' | 'lights' | 'mapFx' | 'cou
 /** Each slider's groups in the order its steps take them out. */
 export const SLIDER_GROUPS: Record<SliderId, DecorGroup[]> = {
   plants: ['critters', 'grass'],
-  debris: ['stains', 'rocks'],
+  debris: ['stains', 'smallRocks', 'rocks'],
   water: ['waterfalls', 'river'],
   lights: ['rays', 'fires'],
   mapFx: ['mapFx'],
@@ -24,7 +24,7 @@ export const SLIDER_GROUPS: Record<SliderId, DecorGroup[]> = {
 /** The look of the map, not what it costs: a level of detail leaves it as it is. */
 export const LOOK_GROUPS: DecorGroup[] = ['dusk', 'dark'];
 
-export const ALL_GROUPS: DecorGroup[] = ['critters', 'grass', 'stains', 'rocks', 'waterfalls', 'river', 'mapFx', 'rays', 'fires',
+export const ALL_GROUPS: DecorGroup[] = ['critters', 'grass', 'stains', 'smallRocks', 'rocks', 'waterfalls', 'river', 'mapFx', 'rays', 'fires',
   'courierFx', 'eventFx', 'weather', 'dusk', 'dark'];
 
 /** Each level as a step per slider (a slider left out stays at 0). */
@@ -33,7 +33,7 @@ const STEPS: Record<LevelId, Partial<Record<SliderId, number>>> = {
   high: { weather: 1, eventFx: 1 },
   medium: { weather: 1, eventFx: 1, courierFx: 1, plants: 1, debris: 1, lights: 1 },
   low: { weather: 1, eventFx: 1, courierFx: 1, plants: 1, debris: 2, lights: 2, mapFx: 1, water: 1 },
-  minimal: { weather: 1, eventFx: 1, courierFx: 1, plants: 2, debris: 2, lights: 2, mapFx: 1, water: 2 },
+  minimal: { weather: 1, eventFx: 1, courierFx: 1, plants: 2, debris: 3, lights: 2, mapFx: 1, water: 2 },
 };
 
 export const LEVELS: LevelId[] = ['original', 'high', 'medium', 'low', 'minimal'];
@@ -79,7 +79,13 @@ export function lookOfRecord(names: readonly string[]): DecorGroup[] {
 }
 
 export function fromRecord(names: readonly string[]): DecorGroup[] {
-  const old: Record<string, DecorGroup[]> = { plants: ['critters', 'grass'], debris: ['stains', 'rocks'], water: ['waterfalls', 'river'], lights: ['rays', 'fires'] };
+  const old: Record<string, DecorGroup[]> = {
+    plants: ['critters', 'grass'],
+    debris: ['stains', 'smallRocks', 'rocks'],
+    rocks: ['smallRocks', 'rocks'],
+    water: ['waterfalls', 'river'],
+    lights: ['rays', 'fires'],
+  };
   const want = new Set<string>(names.flatMap((n) => old[n] ?? [n]));
   return ALL_GROUPS.filter((g) => want.has(g));
 }

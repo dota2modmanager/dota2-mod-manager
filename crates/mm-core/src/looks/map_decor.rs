@@ -332,7 +332,7 @@ impl MapDecor {
         let vpk = decor_pak(&pak, &plan, &groups, &[], &Look::default())?;
         let g = json!({ "decor": groups });
         // the decor alone keeps the name it always had; anything more is Optimization
-        let name = if groups.iter().all(|g| ["critters", "grass", "stains", "rocks"].contains(g)) {
+        let name = if groups.iter().all(|g| ["critters", "grass", "stains", "smallRocks", "rocks"].contains(g)) {
             t("Карта без декора", &[])
         } else {
             t("Оптимизация", &[])

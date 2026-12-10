@@ -3,7 +3,7 @@ import type { LibRecord } from '../library/types.ts';
 import type { Reply } from './reply.ts';
 
 /** A group the Optimization window takes out of the game (crates/mm-core/src/looks/map_optimize.rs). */
-export type DecorGroup = 'critters' | 'grass' | 'stains' | 'rocks' | 'waterfalls' | 'river' | 'mapFx' | 'rays' | 'fires'
+export type DecorGroup = 'critters' | 'grass' | 'stains' | 'smallRocks' | 'rocks' | 'waterfalls' | 'river' | 'mapFx' | 'rays' | 'fires'
   | 'towerFx' | 'courierFx' | 'eventFx' | 'weather' | 'treesSimple' | 'trees' | 'dusk' | 'dark';
 
 /** A layer of a terrain blend: its picture as PNG bytes, its tint (linear) and its UV scale. */
