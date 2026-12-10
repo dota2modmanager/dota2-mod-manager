@@ -10,7 +10,7 @@ import { LookTiles } from './LookTiles.tsx';
 export const mapOf = (m: DecorModalModel): string | null => (m.terrainLook?.kind === 'map' ? m.terrain : null);
 
 export function TerrainPicker({ m, actions }: { m: DecorModalModel; actions: DecorModalActions }) {
-  const anyMark = m.highgroundLine || m.campBorders || m.wardSpots || m.noWardZones;
+  const anyMark = m.highgroundLine || m.campBorders || m.wardSpots || m.noWardZones || m.runeSpots || m.watcherRadius || m.roshanPit || m.tormentorArea;
   return (
     <div className={`opt-slider ${m.terrain || anyMark ? 'active' : ''}`}>
       <div className="opt-slider-head"><b>{L`Ландшафт`}</b></div>
@@ -40,6 +40,26 @@ export function TerrainPicker({ m, actions }: { m: DecorModalModel; actions: Dec
         <span>{L`Зоны, где нельзя ставить варды`}</span>
       </label>
       {m.noWardZones && <span className="opt-slider-step">{L`Обводит красным области, где игра не даёт поставить вард: фонтаны, логова Рошана и другие запретные зоны`}</span>}
+      <label className="opt-check">
+        <input type="checkbox" className="lib-check" checked={m.runeSpots} onChange={(e) => actions.runeSpots(e.currentTarget.checked)} />
+        <span>{L`Места рун`}</span>
+      </label>
+      {m.runeSpots && <span className="opt-slider-step">{L`Обводит бирюзовыми кругами точки появления рун в реке и лесу`}</span>}
+      <label className="opt-check">
+        <input type="checkbox" className="lib-check" checked={m.watcherRadius} onChange={(e) => actions.watcherRadius(e.currentTarget.checked)} />
+        <span>{L`Радиус обзора Watcher`}</span>
+      </label>
+      {m.watcherRadius && <span className="opt-slider-step">{L`Обводит фиолетовыми кругами радиус обзора захваченных Watcher (800)`}</span>}
+      <label className="opt-check">
+        <input type="checkbox" className="lib-check" checked={m.roshanPit} onChange={(e) => actions.roshanPit(e.currentTarget.checked)} />
+        <span>{L`Границы ямы Рошана`}</span>
+      </label>
+      {m.roshanPit && <span className="opt-slider-step">{L`Обводит оранжевым границы обеих ям Рошана: видно, откуда его можно бить и видеть`}</span>}
+      <label className="opt-check">
+        <input type="checkbox" className="lib-check" checked={m.tormentorArea} onChange={(e) => actions.tormentorArea(e.currentTarget.checked)} />
+        <span>{L`Зона Tormentor`}</span>
+      </label>
+      {m.tormentorArea && <span className="opt-slider-step">{L`Обводит пурпурными кругами зону отражения урона вокруг обоих Tormentor (1200)`}</span>}
       {m.catalogTerrains.length > 0 && <span className="opt-slider-step">{L`Целая карта берётся основой; ландшафт из материалов ложится на стандартную. Погода и всё остальное строятся на ней`}</span>}
     </div>
   );

@@ -127,6 +127,14 @@ const EN = {
   "Обводит зелёными кругами возвышенности-столбы, на которые можно поставить вард": "Draws bright green circles around the cliff pillars where wards can be placed",
   "Зоны, где нельзя ставить варды": "No-ward zones",
   "Обводит красным области, где игра не даёт поставить вард: фонтаны, логова Рошана и другие запретные зоны": "Draws red outlines around areas where wards cannot be placed: fountains, Roshan pits and other blocked zones",
+  "Места рун": "Rune spots",
+  "Обводит бирюзовыми кругами точки появления рун в реке и лесу": "Draws cyan circles around the power and bounty rune spawn spots",
+  "Радиус обзора Watcher": "Watcher vision radius",
+  "Обводит фиолетовыми кругами радиус обзора захваченных Watcher (800)": "Draws violet circles showing the vision radius of captured Watchers (800)",
+  "Границы ямы Рошана": "Roshan pit border",
+  "Обводит оранжевым границы обеих ям Рошана: видно, откуда его можно бить и видеть": "Draws orange outlines around both Roshan pits where Roshan can be seen and attacked",
+  "Зона Tormentor": "Tormentor area",
+  "Обводит пурпурными кругами зону отражения урона вокруг обоих Tormentor (1200)": "Draws magenta circles around both Tormentor spawns showing the damage-reflection radius (1200)",
   // moved from i18n.js, which keeps under the thousand-line cap (test/repo-shape.test.js)
   // ---------- 3D preview ----------
   'Посмотреть героя в 3D в том, что надето': 'See the hero in 3D wearing what you picked', 'Не найдена папка игры': 'Game folder not found', 'Не удалось достать модель героя из игры': 'Couldn’t get the hero’s model out of the game',

@@ -403,6 +403,10 @@ pub struct RibbonPolyline {
     pub closed: bool,
 }
 
+/// The river's water surface on the default map: every `water_generic` model there is flat at
+/// z 16 over a bed at z 0, so a mark drawn on the river bed would sit under the water and vanish.
+pub const RIVER_WATER_Z: f32 = 16.0;
+
 /// Visual geometry parameters for a generalized ribbon mesh layer.
 #[derive(Debug, Clone, Copy)]
 pub struct RibbonStyle {
@@ -529,8 +533,12 @@ pub fn build_polylines_ribbon(lines: &[RibbonPolyline], vhcg: &HeightGrid, style
             };
             let (lx, ly) = (p[0] + ox, p[1] + oy);
             let (rx, ry) = (p[0] - ox, p[1] - oy);
-            let lz = vhcg.highest_near(lx, ly, style.clear_radius).unwrap_or(line.fallback_z) + style.z_lift;
-            let rz = vhcg.highest_near(rx, ry, style.clear_radius).unwrap_or(line.fallback_z) + style.z_lift;
+            // never under the river: its bed is at z 0 and its water surface at RIVER_WATER_Z
+            let floor = RIVER_WATER_Z + style.z_lift;
+            let lz =
+                (vhcg.highest_near(lx, ly, style.clear_radius).unwrap_or(line.fallback_z) + style.z_lift).max(floor);
+            let rz =
+                (vhcg.highest_near(rx, ry, style.clear_radius).unwrap_or(line.fallback_z) + style.z_lift).max(floor);
             let u = (dist / 64.0).fract();
             positions.push([lx, ly, lz]);
             uvs.push([u, 0.25]);

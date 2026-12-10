@@ -34,6 +34,14 @@ pub const CAMP_BORDERS: &str = "terrain:camp-borders";
 pub const WARD_SPOTS: &str = "terrain:ward-spots";
 /// The name of no-ward trigger zone outlines (map_marks.rs).
 pub const NO_WARD_ZONES: &str = "terrain:no-ward-zones";
+/// The name of rune spawn circles (map_marks.rs).
+pub const RUNE_SPOTS: &str = "terrain:rune-spots";
+/// The name of captured Watcher vision radius circles (map_marks.rs).
+pub const WATCHER_RADIUS: &str = "terrain:watcher-radius";
+/// The name of Roshan pit border outlines (map_marks.rs).
+pub const ROSHAN_PIT: &str = "terrain:roshan-pit";
+/// The name of Tormentor area circles (map_marks.rs).
+pub const TORMENTOR_AREA: &str = "terrain:tormentor-area";
 
 /// The name of every tree on its side's model.
 pub const BY_SIDE: &str = "trees:by-side";
@@ -48,6 +56,35 @@ fn push_tree_options(kept: &mut Vec<String>, one_size: bool, trees_by_side: bool
     }
     if trees_by_side {
         kept.push(BY_SIDE.to_string());
+    }
+}
+
+fn mark_options(names: &[String]) -> crate::map_marks::MapMarksFlags {
+    let has = |k: &str| names.iter().any(|n| n == k);
+    crate::map_marks::MapMarksFlags {
+        camp_borders: has(CAMP_BORDERS),
+        ward_spots: has(WARD_SPOTS),
+        no_ward_zones: has(NO_WARD_ZONES),
+        rune_spots: has(RUNE_SPOTS),
+        watcher_radius: has(WATCHER_RADIUS),
+        roshan_pit: has(ROSHAN_PIT),
+        tormentor_area: has(TORMENTOR_AREA),
+    }
+}
+
+fn push_mark_options(kept: &mut Vec<String>, flags: crate::map_marks::MapMarksFlags) {
+    for (on, key) in [
+        (flags.camp_borders, CAMP_BORDERS),
+        (flags.ward_spots, WARD_SPOTS),
+        (flags.no_ward_zones, NO_WARD_ZONES),
+        (flags.rune_spots, RUNE_SPOTS),
+        (flags.watcher_radius, WATCHER_RADIUS),
+        (flags.roshan_pit, ROSHAN_PIT),
+        (flags.tormentor_area, TORMENTOR_AREA),
+    ] {
+        if on {
+            kept.push(key.to_string());
+        }
     }
 }
 
@@ -245,18 +282,14 @@ impl MapMake {
         };
         let (one_size, trees_by_side) = tree_options(names);
         let highground_line = names.iter().any(|n| n == HIGHGROUND_LINE);
-        let camp_borders = names.iter().any(|n| n == CAMP_BORDERS);
-        let ward_spots = names.iter().any(|n| n == WARD_SPOTS);
-        let no_ward_zones = names.iter().any(|n| n == NO_WARD_ZONES);
+        let mark_flags = mark_options(names);
         if choice.is_plain()
             && style.is_plain()
             && light.is_none()
             && !one_size
             && !trees_by_side
             && !highground_line
-            && !camp_borders
-            && !ward_spots
-            && !no_ward_zones
+            && !mark_flags.any()
         {
             return Err(t("Выбери ландшафт, погоду или вид карты", &[]));
         }
@@ -264,7 +297,7 @@ impl MapMake {
         let pak =
             crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
         let line_material = if highground_line { crate::highground::pick_line_material(&pak) } else { None };
-        let mark_materials = crate::map_marks::pick_mark_materials(&pak, camp_borders, ward_spots, no_ward_zones);
+        let mark_materials = crate::map_marks::pick_mark_materials(&pak, mark_flags);
         let map_look = crate::map_build::MapLook {
             terrain: choice.base.as_ref().and_then(|b| b.word().map(str::to_string)),
             weather: choice.weather.map(|w| crate::map_build::WEATHERS[w].to_string()),
@@ -273,9 +306,13 @@ impl MapMake {
             trees_by_side,
             highground_line,
             line_material: line_material.clone(),
-            camp_borders,
-            ward_spots,
-            no_ward_zones,
+            camp_borders: mark_flags.camp_borders,
+            ward_spots: mark_flags.ward_spots,
+            no_ward_zones: mark_flags.no_ward_zones,
+            rune_spots: mark_flags.rune_spots,
+            watcher_radius: mark_flags.watcher_radius,
+            roshan_pit: mark_flags.roshan_pit,
+            tormentor_area: mark_flags.tormentor_area,
             mark_materials: mark_materials.clone(),
         };
         // a catalog terrain that is a pak of materials needs no map of its own: it goes into the pak
@@ -332,6 +369,10 @@ impl MapMake {
             (crate::map_marks::CAMP_MATERIAL_COMPILED, mark_materials.camp_borders.as_ref()),
             (crate::map_marks::WARD_MATERIAL_COMPILED, mark_materials.ward_spots.as_ref()),
             (crate::map_marks::NO_WARD_MATERIAL_COMPILED, mark_materials.no_ward_zones.as_ref()),
+            (crate::map_marks::RUNE_MATERIAL_COMPILED, mark_materials.rune_spots.as_ref()),
+            (crate::map_marks::WATCHER_MATERIAL_COMPILED, mark_materials.watcher_radius.as_ref()),
+            (crate::map_marks::ROSHAN_MATERIAL_COMPILED, mark_materials.roshan_pit.as_ref()),
+            (crate::map_marks::TORMENTOR_MATERIAL_COMPILED, mark_materials.tormentor_area.as_ref()),
         ] {
             if let Some(bytes) = mat.and_then(|m| m.bytes.as_ref()) {
                 extra.push(crate::vpk::entry_at(path, bytes.clone().into()));
@@ -362,15 +403,7 @@ impl MapMake {
         if highground_line {
             kept.push(HIGHGROUND_LINE.to_string());
         }
-        if camp_borders {
-            kept.push(CAMP_BORDERS.to_string());
-        }
-        if ward_spots {
-            kept.push(WARD_SPOTS.to_string());
-        }
-        if no_ward_zones {
-            kept.push(NO_WARD_ZONES.to_string());
-        }
+        push_mark_options(&mut kept, mark_flags);
         let g = json!({ "map": kept });
         let name = t("Своя карта", &[]);
         if let Some(old) = old {
@@ -515,12 +548,59 @@ mod tests {
             "terrain:camp-borders",
             "terrain:ward-spots",
             "terrain:no-ward-zones",
+            "terrain:rune-spots",
+            "terrain:watcher-radius",
+            "terrain:roshan-pit",
+            "terrain:tormentor-area",
         ] {
             assert!(super::is_map_name(n), "{n}");
         }
         for n in ["grass", "rocks", "weather", "mapFx"] {
             assert!(!super::is_map_name(n), "{n}");
         }
+    }
+
+    #[test]
+    fn mark_option_names_gate_and_round_trip() {
+        assert!(crate::map_build::MapLook::default().is_plain());
+        assert!(!super::mark_options(&[]).any());
+        for key in [
+            super::CAMP_BORDERS,
+            super::WARD_SPOTS,
+            super::NO_WARD_ZONES,
+            super::RUNE_SPOTS,
+            super::WATCHER_RADIUS,
+            super::ROSHAN_PIT,
+            super::TORMENTOR_AREA,
+        ] {
+            let owned = vec![key.to_string()];
+            assert!(super::is_map_name(key), "{key}");
+            let flags = super::mark_options(&owned);
+            assert!(flags.any(), "{key} must trip MapMarksFlags::any");
+            let look = crate::map_build::MapLook {
+                camp_borders: flags.camp_borders,
+                ward_spots: flags.ward_spots,
+                no_ward_zones: flags.no_ward_zones,
+                rune_spots: flags.rune_spots,
+                watcher_radius: flags.watcher_radius,
+                roshan_pit: flags.roshan_pit,
+                tormentor_area: flags.tormentor_area,
+                ..Default::default()
+            };
+            assert!(!look.is_plain(), "{key} must make MapLook non-plain");
+            assert_eq!(look.mark_flags(), flags);
+            let mut kept = Vec::new();
+            super::push_mark_options(&mut kept, flags);
+            assert_eq!(kept, owned);
+        }
+        // Empty option list is rejected by MapMake::put before touching the game tree.
+        let ud = std::env::temp_dir().join(format!("mm-marks-gate-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&ud).unwrap();
+        let mm = super::MapMake::new(Some(ud.clone()), &ud);
+        let inst = crate::installer::Installer::new(Some(ud.clone()), "english");
+        let mut lib = crate::library::Library::new(&ud);
+        assert!(mm.put(&inst, &mut lib, &[], vec![], false).is_err());
+        let _ = std::fs::remove_dir_all(ud);
     }
 
     #[test]

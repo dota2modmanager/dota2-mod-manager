@@ -55,7 +55,7 @@ fn closed_ribbon_rectangle_and_circle_geometry() {
     }
 
     // 24-segment ward spot circle centered at (0, 0), radius 64.
-    let circle = ward_spot_circle([0.0, 0.0, 400.0], WARD_SPOT_RADIUS, WARD_SPOT_SEGMENTS);
+    let circle = circle_polyline([0.0, 0.0, 400.0], WARD_SPOT_RADIUS, WARD_SPOT_SEGMENTS);
     assert_eq!(circle.points.len(), 24);
     let cmesh = build_polylines_ribbon(&[circle], &vhcg, WARD_STYLE);
     assert_eq!(cmesh.positions.len(), (24 + 1) * 2);
@@ -96,16 +96,44 @@ fn pick_mark_materials_clones_distinct_paths_and_tints() {
     );
     let data = kv3::write(&Block::made(Node::new(Value::Object(mat_map)))).unwrap();
     let vmat = resource::made(&[("DATA", data)]);
-    let pak_bytes = crate::vpk::build(&[entry_at("materials/dev/white.vmat_c", vmat.into())]);
+    let units_txt = br#""DOTAUnits"
+{
+    // comment with { brace }
+    "npc_dota_lantern"
+    {
+        "BaseClass"            "npc_dota_lantern"
+        "VisionDaytimeRange"   "800" // daytime range
+        "VisionNighttimeRange" "450"
+    }
+}
+"#;
+    let pak_bytes = crate::vpk::build(&[
+        entry_at("materials/dev/white.vmat_c", vmat.into()),
+        entry_at(UNITS_SCRIPT_PATH, units_txt.as_slice().into()),
+    ]);
     let tmp = std::env::temp_dir().join(format!("mm-marks-mat-{}.vpk", std::process::id()));
     std::fs::write(&tmp, &pak_bytes).unwrap();
     let pak = Index::open(&tmp).unwrap();
 
-    let mats = pick_mark_materials(&pak, true, true, true);
+    let all_flags = MapMarksFlags {
+        camp_borders: true,
+        ward_spots: true,
+        no_ward_zones: true,
+        rune_spots: true,
+        watcher_radius: true,
+        roshan_pit: true,
+        tormentor_area: true,
+    };
+    let mats = pick_mark_materials(&pak, all_flags);
+    assert_eq!(mats.watcher_vision_radius, Some(800.0));
     for (mat, path, srgb) in [
         (mats.camp_borders.as_ref().unwrap(), CAMP_MATERIAL, CAMP_SRGB),
         (mats.ward_spots.as_ref().unwrap(), WARD_MATERIAL, WARD_SRGB),
         (mats.no_ward_zones.as_ref().unwrap(), NO_WARD_MATERIAL, NO_WARD_SRGB),
+        (mats.rune_spots.as_ref().unwrap(), RUNE_MATERIAL, RUNE_SRGB),
+        (mats.watcher_radius.as_ref().unwrap(), WATCHER_MATERIAL, WATCHER_SRGB),
+        (mats.roshan_pit.as_ref().unwrap(), ROSHAN_MATERIAL, ROSHAN_SRGB),
+        (mats.tormentor_area.as_ref().unwrap(), TORMENTOR_MATERIAL, TORMENTOR_SRGB),
     ] {
         assert_eq!(mat.path, path);
         assert_eq!(mat.tint_linear, [1.0, 1.0, 1.0]);
@@ -115,6 +143,47 @@ fn pick_mark_materials_clones_distinct_paths_and_tints() {
             assert!((tint[c] - srgb[c]).abs() < 1e-4, "{path} channel {c}: {} vs {}", tint[c], srgb[c]);
         }
     }
+    let _ = std::fs::remove_file(&tmp);
+}
+
+#[test]
+fn watcher_radius_script_parser_and_is_plain_gating() {
+    let script = br#""DOTAUnits"
+{
+    "other_unit" { "VisionDaytimeRange" "1800" }
+    // inline { brace } in comment
+    "npc_dota_lantern"
+    {
+        "VisionDaytimeRange" "800"
+        "VisionNighttimeRange" "450"
+    }
+}
+"#;
+    assert_eq!(parse_unit_property(script, b"npc_dota_lantern", b"VisionDaytimeRange"), Some(800.0));
+    assert_eq!(parse_unit_property(script, b"npc_dota_lantern", b"MissingKey"), None);
+
+    assert!(crate::map_build::MapLook::default().is_plain());
+    for (label, look) in [
+        ("camp_borders", crate::map_build::MapLook { camp_borders: true, ..Default::default() }),
+        ("ward_spots", crate::map_build::MapLook { ward_spots: true, ..Default::default() }),
+        ("no_ward_zones", crate::map_build::MapLook { no_ward_zones: true, ..Default::default() }),
+        ("rune_spots", crate::map_build::MapLook { rune_spots: true, ..Default::default() }),
+        ("watcher_radius", crate::map_build::MapLook { watcher_radius: true, ..Default::default() }),
+        ("roshan_pit", crate::map_build::MapLook { roshan_pit: true, ..Default::default() }),
+        ("tormentor_area", crate::map_build::MapLook { tormentor_area: true, ..Default::default() }),
+    ] {
+        assert!(!look.is_plain(), "{label} must make MapLook::is_plain false");
+        assert!(look.mark_flags().any(), "{label} must set MapMarksFlags::any");
+    }
+
+    // All flags off must short-circuit without touching maps/dota.vhcg.
+    let empty_vpk = crate::vpk::build(&[]);
+    let tmp = std::env::temp_dir().join(format!("mm-marks-empty-{}.vpk", std::process::id()));
+    std::fs::write(&tmp, &empty_vpk).unwrap();
+    let ix = Index::open(&tmp).unwrap();
+    let mut entries = Vec::new();
+    let counts = add_map_marks(&mut entries, &ix, MapMarksFlags::default(), &MapMarksMaterials::default()).unwrap();
+    assert_eq!(counts.rune_spots + counts.watchers + counts.roshan_pits + counts.tormentors, 0);
     let _ = std::fs::remove_file(&tmp);
 }
 
@@ -316,10 +385,105 @@ fn real_map_extracts_all_marks_and_injects_layers() {
         assert!(gnv.walkable(spot.pos[0], spot.pos[1]), "{label} not walkable in GNV");
         let z = vhcg.height_at(spot.pos[0], spot.pos[1]).unwrap();
         assert!(z >= 390.0, "{label} height {z} too low for cliff pillar");
-        let circle = ward_spot_circle(spot.pos, WARD_SPOT_RADIUS, WARD_SPOT_SEGMENTS);
+        let circle = circle_polyline(spot.pos, WARD_SPOT_RADIUS, WARD_SPOT_SEGMENTS);
         for &[cx, cy] in &circle.points {
             let cz = vhcg.highest_near(cx, cy, WARD_STYLE.clear_radius).unwrap();
             assert!((cz - z).abs() < 12.0, "{label} ring vertex ({cx},{cy}) drifted off cliff top: {cz} vs {z}");
+        }
+    }
+
+    // 4. Rune spawn spots (`dota_item_rune_spawner*`): 2 power/water river + 2 jungle bounty = 4.
+    let runes = extract_rune_spots(&[], &ix).unwrap();
+    assert_eq!(runes.len(), 4, "expected 4 rune spots, got {}", runes.len());
+    for (label, ex, ey) in [
+        ("Top river power/water rune", -1640.0f32, 1112.0f32),
+        ("Bot river power/water rune", 1180.0, -1216.0),
+        ("Dire jungle bounty rune", -996.5, 4431.4),
+        ("Radiant jungle bounty rune", 595.0, -4660.0),
+    ] {
+        let spot = runes
+            .iter()
+            .find(|r| (r.pos[0] - ex).hypot(r.pos[1] - ey) < 32.0)
+            .unwrap_or_else(|| panic!("missing {label} near ({ex},{ey})"));
+        assert!(!spot.name.is_empty(), "{label} missing entity name");
+        assert!(gnv.walkable(spot.pos[0], spot.pos[1]), "{label} not walkable in GNV");
+        let circle = circle_polyline(spot.pos, RUNE_SPOT_RADIUS, RUNE_SPOT_SEGMENTS);
+        for &[cx, cy] in &circle.points {
+            assert!(
+                vhcg.highest_near(cx, cy, RUNE_STYLE.clear_radius).is_some(),
+                "{label} ring vertex ({cx},{cy}) off height grid"
+            );
+        }
+    }
+
+    // 5. Capturable Watchers (`npc_dota_lantern`): 10 lanterns, each r = 800 ring on height grid.
+    let watchers = extract_watchers(&[], &ix).unwrap();
+    assert_eq!(watchers.len(), 10, "expected 10 Watchers, got {}", watchers.len());
+    let watcher_r = std::path::Path::new(&map_path)
+        .parent()
+        .and_then(|p| p.parent())
+        .map(|p| p.join("pak01-props.vpk"))
+        .filter(|p| p.is_file())
+        .and_then(|p| Index::open(&p).ok())
+        .map(|pak| {
+            let r = read_watcher_vision_radius(&pak);
+            assert_eq!(r, WATCHER_VISION_RADIUS, "npc_units.txt lantern vision changed from {WATCHER_VISION_RADIUS}");
+            r
+        })
+        .unwrap_or(WATCHER_VISION_RADIUS);
+    for w in &watchers {
+        assert!(!w.name.is_empty(), "watcher {:?} missing entity name", w.pos);
+        assert!(vhcg.height_at(w.pos[0], w.pos[1]).is_some(), "watcher {:?} off height grid", w.pos);
+        let circle = circle_polyline(w.pos, watcher_r, WATCHER_SEGMENTS);
+        for &[cx, cy] in &circle.points {
+            assert!(
+                vhcg.highest_near(cx, cy, WATCHER_STYLE.clear_radius).is_some(),
+                "watcher {:?} ring vertex ({cx},{cy}) off height grid",
+                w.pos
+            );
+        }
+    }
+
+    // 6. Roshan pit borders (`trigger_boss_attackable`): 2 pits enclosing both Roshan spawn centers.
+    let roshan_pits = extract_roshan_pits(&[], &ix).unwrap();
+    assert_eq!(roshan_pits.len(), 2, "expected 2 Roshan pits, got {}", roshan_pits.len());
+    for pit in &roshan_pits {
+        assert!(pit.points.len() >= 6, "roshan pit {} has {} verts", pit.name, pit.points.len());
+        let area = pit.area();
+        assert!((350_000.0..=550_000.0).contains(&area), "roshan pit {} area {area:.0}", pit.name);
+        for &[x, y] in &pit.points {
+            assert!(
+                vhcg.highest_near(x, y, ROSHAN_STYLE.clear_radius).is_some(),
+                "roshan pit {} vertex ({x},{y}) off height grid",
+                pit.name
+            );
+        }
+    }
+    for (label, rx, ry) in [("Bot Roshan pit", 2859.8f32, -2764.8f32), ("Top Roshan pit", -3194.3, 2394.6)] {
+        assert!(
+            roshan_pits.iter().any(|p| point_in_poly([rx, ry], &p.points)),
+            "{label} spawn ({rx},{ry}) not enclosed by any Roshan pit polygon"
+        );
+    }
+
+    // 7. Tormentor areas (`npc_dota_miniboss_spawner` + `miniboss_location_*`): 2 corner spawns, r = 1200.
+    let tormentors = extract_tormentors(&[], &ix).unwrap();
+    assert_eq!(tormentors.len(), 2, "expected 2 Tormentor spawns, got {}", tormentors.len());
+    for (label, tx, ty) in
+        [("Radiant corner Tormentor", 7744.0f32, -6208.0f32), ("Dire corner Tormentor", -7680.0, 6336.0)]
+    {
+        let spot = tormentors
+            .iter()
+            .find(|t| (t.pos[0] - tx).hypot(t.pos[1] - ty) < 32.0)
+            .unwrap_or_else(|| panic!("missing {label} near ({tx},{ty})"));
+        assert!(!spot.name.is_empty(), "{label} missing entity name");
+        assert!(vhcg.height_at(spot.pos[0], spot.pos[1]).is_some(), "{label} off height grid");
+        let circle = circle_polyline(spot.pos, TORMENTOR_AREA_RADIUS, TORMENTOR_SEGMENTS);
+        for &[cx, cy] in &circle.points {
+            assert!(
+                vhcg.highest_near(cx, cy, TORMENTOR_STYLE.clear_radius).is_some(),
+                "{label} ring vertex ({cx},{cy}) off height grid"
+            );
         }
     }
 
@@ -335,9 +499,32 @@ fn real_map_extracts_all_marks_and_injects_layers() {
             NO_WARD_STYLE,
         );
         let ward_mesh = build_polylines_ribbon(
-            &spots.iter().map(|s| ward_spot_circle(s.pos, WARD_SPOT_RADIUS, WARD_SPOT_SEGMENTS)).collect::<Vec<_>>(),
+            &spots.iter().map(|s| circle_polyline(s.pos, WARD_SPOT_RADIUS, WARD_SPOT_SEGMENTS)).collect::<Vec<_>>(),
             &vhcg,
             WARD_STYLE,
+        );
+        let rune_mesh = build_polylines_ribbon(
+            &runes.iter().map(|r| circle_polyline(r.pos, RUNE_SPOT_RADIUS, RUNE_SPOT_SEGMENTS)).collect::<Vec<_>>(),
+            &vhcg,
+            RUNE_STYLE,
+        );
+        let watcher_mesh = build_polylines_ribbon(
+            &watchers.iter().map(|w| circle_polyline(w.pos, watcher_r, WATCHER_SEGMENTS)).collect::<Vec<_>>(),
+            &vhcg,
+            WATCHER_STYLE,
+        );
+        let roshan_mesh = build_polylines_ribbon(
+            &roshan_pits.iter().map(MarkPolygon::to_polyline).collect::<Vec<_>>(),
+            &vhcg,
+            ROSHAN_STYLE,
+        );
+        let tormentor_mesh = build_polylines_ribbon(
+            &tormentors
+                .iter()
+                .map(|t| circle_polyline(t.pos, TORMENTOR_AREA_RADIUS, TORMENTOR_SEGMENTS))
+                .collect::<Vec<_>>(),
+            &vhcg,
+            TORMENTOR_STYLE,
         );
         render_overview_png(
             std::path::Path::new(&png_path),
@@ -349,11 +536,15 @@ fn real_map_extracts_all_marks_and_injects_layers() {
                 (&camp_mesh, [250, 204, 72]),
                 (&no_ward_mesh, [240, 38, 62]),
                 (&ward_mesh, [42, 245, 90]),
+                (&tormentor_mesh, [245, 62, 199]),
+                (&watcher_mesh, [163, 92, 250]),
+                (&roshan_mesh, [250, 122, 31]),
+                (&rune_mesh, [31, 224, 245]),
             ],
         );
     }
 
-    // 4. End-to-end build_map with all 4 layers vs high-ground alone (byte-identity check).
+    // 8. End-to-end build_map with all 8 layers vs high-ground alone (byte-identity check).
     let hg_only_look = crate::map_build::MapLook { highground_line: true, ..Default::default() };
     let (hg_only_bytes, _) = crate::map_build::build_map(&ix, &ix, &hg_only_look).unwrap();
     let all_look = crate::map_build::MapLook {
@@ -361,12 +552,20 @@ fn real_map_extracts_all_marks_and_injects_layers() {
         camp_borders: true,
         ward_spots: true,
         no_ward_zones: true,
+        rune_spots: true,
+        watcher_radius: true,
+        roshan_pit: true,
+        tormentor_area: true,
         ..Default::default()
     };
     let (all_bytes, said) = crate::map_build::build_map(&ix, &ix, &all_look).unwrap();
     assert!(said.contains("28 camps"), "{said}");
     assert!(said.contains("4 ward spots"), "{said}");
     assert!(said.contains("5 no-ward zones"), "{said}");
+    assert!(said.contains("4 runes"), "{said}");
+    assert!(said.contains("10 watchers"), "{said}");
+    assert!(said.contains("2 roshan pits"), "{said}");
+    assert!(said.contains("2 tormentors"), "{said}");
 
     let pid = std::process::id();
     let tmp_hg = std::env::temp_dir().join(format!("mm-marks-hg-{pid}.vpk"));
@@ -381,7 +580,16 @@ fn real_map_extracts_all_marks_and_injects_layers() {
         built_all.read(HG_MODEL_COMPILED).unwrap().unwrap(),
         "high-ground ribbon model must stay byte-identical"
     );
-    for compiled in [HG_MODEL_COMPILED, CAMP_MODEL_COMPILED, WARD_MODEL_COMPILED, NO_WARD_MODEL_COMPILED] {
+    for compiled in [
+        HG_MODEL_COMPILED,
+        CAMP_MODEL_COMPILED,
+        WARD_MODEL_COMPILED,
+        NO_WARD_MODEL_COMPILED,
+        RUNE_MODEL_COMPILED,
+        WATCHER_MODEL_COMPILED,
+        ROSHAN_MODEL_COMPILED,
+        TORMENTOR_MODEL_COMPILED,
+    ] {
         assert!(built_all.has(compiled), "missing {compiled} in built map");
     }
 
@@ -393,16 +601,30 @@ fn real_map_extracts_all_marks_and_injects_layers() {
     let vwnod_refs = resource::references(&vwnod).unwrap();
     let vmap = built_all.read("maps/dota.vmap_c").unwrap().unwrap();
     let vmap_refs = resource::references(&vmap).unwrap();
-    for path in [HG_MODEL_PATH, CAMP_MODEL, WARD_MODEL, NO_WARD_MODEL] {
+    for path in
+        [HG_MODEL_PATH, CAMP_MODEL, WARD_MODEL, NO_WARD_MODEL, RUNE_MODEL, WATCHER_MODEL, ROSHAN_MODEL, TORMENTOR_MODEL]
+    {
         assert!(vwnod_refs.iter().any(|r| r == path), "n0.vwnod_c missing ref {path}");
         assert!(vmap_refs.iter().any(|r| r == path), "dota.vmap_c missing ref {path}");
     }
     let kv = kv3::read(resource::data(&vwnod, "DATA", 0).unwrap()).unwrap();
     let so_len = kv.root.get("m_sceneObjects").unwrap().items().len();
     let li_len = kv.root.get("m_sceneObjectLayerIndices").unwrap().items().len();
-    assert_eq!(so_len, orig_so_len + 4);
+    assert_eq!(so_len, orig_so_len + 8);
     assert_eq!(so_len, li_len);
 
     let _ = std::fs::remove_file(&tmp_hg);
     let _ = std::fs::remove_file(&tmp_all);
+}
+
+/// A mark on the river bed (z 0) stands above the river's water (z 16), where it can be seen.
+#[test]
+fn marks_on_the_river_bed_stay_above_the_water() {
+    let vhcg = flat_height_grid(0.0);
+    let circle = circle_polyline([0.0, 0.0, 0.0], 90.0, 24);
+    let mesh = build_polylines_ribbon(&[circle], &vhcg, WARD_STYLE);
+    assert!(!mesh.positions.is_empty());
+    for p in &mesh.positions {
+        assert!((p[2] - (crate::highground::RIVER_WATER_Z + WARD_STYLE.z_lift)).abs() < 1e-3, "z {}", p[2]);
+    }
 }
