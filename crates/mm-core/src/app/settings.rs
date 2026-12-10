@@ -46,6 +46,9 @@ pub fn defaults() -> Map<String, Value> {
         "everyoneLeftOut": [],
     });
     let second = json!({
+        "stockLookOn": false,
+        "stockLookExcluded": [],
+        "stockLookLeftOut": [],
         "matchMode": false,
         "matchNoticeSeen": false,
         "matchModeToken": null,

@@ -5,8 +5,8 @@
 import { useState } from 'react';
 import { heroSuggestions, type HeroChoice } from './hero-suggest.ts';
 
-export function HeroPicker({ built, chosen, names, onPick }: {
-  built: HeroChoice[]; chosen: string[]; names: Map<string, string>; onPick: (id: string) => void;
+export function HeroPicker({ built, chosen, names, onPick, idPrefix = 'everyoneHero' }: {
+  built: HeroChoice[]; chosen: string[]; names: Map<string, string>; onPick: (id: string) => void; idPrefix?: string;
 }) {
   const [query, setQuery] = useState('');
   const [hi, setHi] = useState(0);
@@ -24,10 +24,10 @@ export function HeroPicker({ built, chosen, names, onPick }: {
   return (
     <div className={`select-wrap custom-select-wrap hero-picker ${open ? 'open' : ''}`}>
       <input
-        className="input" id="everyoneHeroInput" type="text" spellCheck={false} autoComplete="off"
+        className="input" id={`${idPrefix}Input`} type="text" spellCheck={false} autoComplete="off"
         placeholder={L`Имя героя…`} aria-label={L`Исключить героя`}
-        role="combobox" aria-expanded={open} aria-controls="everyoneHeroList" aria-autocomplete="list"
-        aria-activedescendant={open ? `everyoneHero-${found[Math.min(hi, found.length - 1)].id}` : undefined}
+        role="combobox" aria-expanded={open} aria-controls={`${idPrefix}List`} aria-autocomplete="list"
+        aria-activedescendant={open ? `${idPrefix}-${found[Math.min(hi, found.length - 1)].id}` : undefined}
         value={query}
         onChange={(e) => { setQuery(e.target.value); setHi(0); setShut(false); }}
         onFocus={() => setShut(false)}
@@ -41,9 +41,9 @@ export function HeroPicker({ built, chosen, names, onPick }: {
         }}
       />
       {open && (
-        <ul className="custom-select-menu" id="everyoneHeroList" role="listbox">
+        <ul className="custom-select-menu" id={`${idPrefix}List`} role="listbox">
           {found.map((h, i) => (
-            <li key={h.id} id={`everyoneHero-${h.id}`} role="option" aria-selected={i === hi}
+            <li key={h.id} id={`${idPrefix}-${h.id}`} role="option" aria-selected={i === hi}
               className={`custom-select-option ${i === hi ? 'highlighted' : ''}`}
               onMouseDown={(e) => { e.preventDefault(); pick(h); }} onMouseEnter={() => setHi(i)}>
               <span className="option-label">{names.get(h.id) ?? h.name}</span>

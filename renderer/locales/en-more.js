@@ -807,5 +807,8 @@ const EN = {
   "Фон ивента закрывает мод": "The event background covers the mod",
   "Настройка общая для всех фонов меню.": "This setting is shared by all menu backgrounds.",
   "Настройки главного меню применены": "Main menu settings applied",
+  "Стандартная косметика у всех": "Default cosmetics on everyone",
+  "Только у тебя: все герои в стандартных предметах. Персоны и арканы, меняющие героя, не трогаются.": "Only on your screen: every hero in the game's default items. Personas and hero-changing arcanas stay as they are.",
+  "Оставить косметику у героев": "Keep cosmetics on these heroes",
 };
 window.EN_MORE = EN;

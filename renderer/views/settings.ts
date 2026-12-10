@@ -66,6 +66,12 @@ async function renderSettings(fresh = false): Promise<void> {
       excluded: s.everyoneExcluded ?? [],
       leftOut: s.everyoneLeftOut ?? [],
     },
+    stockLook: {
+      on: s.stockLookOn === true,
+      heroes: s.stockLookHeroes ?? [],
+      excluded: s.stockLookExcluded ?? [],
+      leftOut: s.stockLookLeftOut ?? [],
+    },
     beta,
     dotaPath: s.dotaGamePath || '',
     dotaValid: Boolean(s.dotaPathValid),
@@ -145,6 +151,20 @@ const actions: SettingsActions = {
     model = { ...model, everyone: { ...model.everyone, excluded } };
     draw();
     state.settings = await window.api.settings.set('everyoneExcluded', excluded);
+  },
+  stockLook: async () => {
+    if (!model) return;
+    model = { ...model, stockLook: { ...model.stockLook, on: !model.stockLook.on } };
+    draw();
+    state.settings = await window.api.settings.set('stockLookOn', model.stockLook.on);
+  },
+  stockLookHero: async (id) => {
+    if (!model) return;
+    const was = model.stockLook.excluded;
+    const excluded = was.includes(id) ? was.filter((h) => h !== id) : [...was, id];
+    model = { ...model, stockLook: { ...model.stockLook, excluded } };
+    draw();
+    state.settings = await window.api.settings.set('stockLookExcluded', excluded);
   },
   beta: async () => {
     if (!model) return;

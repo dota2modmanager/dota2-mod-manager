@@ -16,6 +16,8 @@ pub struct ViewInput<'a> {
     pub settings: Map<String, Value>,
     /// the library's records
     pub records: &'a [Value],
+    /// every hero in the game's item table, sorted (item_builder_everyone::heroes_in_table)
+    pub table_heroes: &'a [String],
     pub discord_configured: bool,
     /// the folder the app keeps its mods in now
     pub lang_folder: &'a str,
@@ -83,6 +85,10 @@ pub fn settings_view(v: ViewInput) -> Value {
         .map(|id| json!({ "name": crate::hero_names::display_name(&id), "id": id }))
         .collect();
     out.insert("everyoneBuilt".into(), json!(built));
+    // every hero of the game's table, for "default cosmetics on everyone"
+    let stock_heroes: Vec<Value> =
+        v.table_heroes.iter().map(|id| json!({ "name": crate::hero_names::display_name(id), "id": id })).collect();
+    out.insert("stockLookHeroes".into(), json!(stock_heroes));
     out.insert("minify".into(), json!(m));
     out.insert("discordConfigured".into(), json!(v.discord_configured));
     out.insert(
