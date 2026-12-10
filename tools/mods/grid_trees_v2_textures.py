@@ -2,7 +2,7 @@
 """Procedural texture generator for the Dota 2 mod 'Grid Blocks Trees v2'.
 
 Generates 1024x1024 top textures, 256x256 side textures, and a 5-up contact
-sheet for five visual styles (light, dark, wood, green, blue). All vector
+sheet for five visual styles (radiant, dire, wood, green, blue). All vector
 elements are drawn at 4x supersampling and downscaled with Lanczos filtering.
 """
 
@@ -52,38 +52,50 @@ class Style:
     glow_color: RGB | None = None
     glow_strength: float = 0.0
     seed: int = 1
+    # surface pattern under the frame: "grass" (blades) or "cracks" (scorched ground with embers)
+    pattern: str = ""
+    pattern_dark: RGB = (0, 0, 0)
+    pattern_light: RGB = (0, 0, 0)
 
 
 STYLES: tuple[Style, ...] = (
     Style(
-        name="light",
-        top_fill=(248, 236, 198),         # warm bright ivory / sunlit parchment
-        top_mottle=10,
-        side_fill=(218, 204, 164),        # warm matching pale stone
-        side_mottle=7,
-        frame=(142, 98, 18),              # rich antique gold, clearly darker than field
-        ornament=(130, 88, 14),
-        trunk_fill=(186, 138, 82),        # warm oak brown
-        trunk_edge_shade=(148, 102, 52),
-        trunk_ring=(48, 28, 12),          # crisp dark walnut outline
-        trunk_ink=(54, 34, 16),
+        # Radiant: the side's grass under daylight, its gold stone for the lines
+        name="radiant",
+        top_fill=(92, 134, 50),           # sunlit Radiant grass
+        top_mottle=14,
+        side_fill=(62, 96, 36),           # the same grass in shade
+        side_mottle=9,
+        frame=(236, 204, 104),            # Radiant gold (the Ancient, the towers' trim)
+        ornament=(232, 198, 96),
+        trunk_fill=(184, 134, 78),        # warm oak brown
+        trunk_edge_shade=(146, 100, 50),
+        trunk_ring=(38, 30, 12),
+        trunk_ink=(48, 34, 14),
         seed=101,
+        pattern="grass",
+        pattern_dark=(50, 86, 28),
+        pattern_light=(150, 190, 82),
     ),
     Style(
-        name="dark",
-        top_fill=(54, 40, 72),            # lifted twilight violet-charcoal (never crushed black)
-        top_mottle=9,
-        side_fill=(42, 30, 56),           # matching lifted dark violet
-        side_mottle=6,
-        frame=(228, 40, 126),             # bright glowing crimson-violet (Dire)
-        ornament=(222, 38, 122),
-        trunk_fill=(142, 94, 70),         # lifted scorched redwood brown
-        trunk_edge_shade=(102, 64, 46),
-        trunk_ring=(16, 10, 22),          # clear dark charcoal-black outline
-        trunk_ink=(26, 15, 20),
-        glow_color=(204, 24, 108),
-        glow_strength=0.58,
+        # Dire: scorched dark-red ground split by glowing cracks, as around the Dire Ancient
+        name="dire",
+        top_fill=(72, 12, 18),            # deep blood red
+        top_mottle=12,
+        side_fill=(50, 8, 12),            # darker red
+        side_mottle=8,
+        frame=(178, 34, 28),              # dark ember red
+        ornament=(172, 32, 26),
+        trunk_fill=(150, 98, 70),         # scorched redwood brown, lifted to read on the red
+        trunk_edge_shade=(108, 64, 44),
+        trunk_ring=(20, 6, 6),
+        trunk_ink=(30, 10, 8),
+        glow_color=(150, 24, 12),
+        glow_strength=0.35,
         seed=202,
+        pattern="cracks",
+        pattern_dark=(34, 6, 8),
+        pattern_light=(236, 84, 30),
     ),
     Style(
         name="wood",
@@ -171,6 +183,67 @@ def make_mottled_surface(size: int, base: RGB, amplitude: int, seed: int) -> Ima
         lut = [clamp_byte(c + ((i - 128) / 127.0) * amplitude) for i in range(256)]
         channels.append(noise.point(lut))
     return Image.merge("RGB", tuple(channels))
+
+
+def draw_pattern(canvas: Image.Image, style: Style, seed: int) -> Image.Image:
+    """Lay the style's surface pattern over an RGBA canvas and return it."""
+    if not style.pattern:
+        return canvas
+    size = canvas.width
+    k = size / (TOP_SIZE if size >= TOP_SIZE else SIDE_SIZE * 4)
+    rng = random.Random(seed)
+    layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    if style.pattern == "grass":
+        # short tufts of blades, darker ones first, lit tips over them
+        for col, n, alpha in ((style.pattern_dark, 900, 170), (style.pattern_light, 520, 120)):
+            for _ in range(n * 4):
+                x, y = rng.uniform(0, size), rng.uniform(0, size)
+                for _ in range(rng.randint(2, 4)):
+                    ang = math.radians(rng.uniform(-115, -65))
+                    ln = rng.uniform(14, 30) * k
+                    bend = rng.uniform(-6, 6) * k
+                    pts = sample_cubic_bezier(
+                        (x, y),
+                        (x + math.cos(ang) * ln * 0.4, y + math.sin(ang) * ln * 0.4),
+                        (x + math.cos(ang) * ln * 0.8 + bend, y + math.sin(ang) * ln * 0.8),
+                        (x + math.cos(ang) * ln + bend * 1.6, y + math.sin(ang) * ln),
+                        steps=8,
+                    )
+                    draw_smooth_polyline(draw, pts, (*col, alpha), max(1.0, 2.6 * k))
+        return Image.alpha_composite(canvas, layer)
+    if style.pattern == "cracks":
+        # branching cracks: a soft ember glow, then the dark split, then a hot thin core
+        paths: list[list[tuple[float, float]]] = []
+
+        def crack(x: float, y: float, ang: float, ln: float, depth: int) -> None:
+            pts = [(x, y)]
+            for _ in range(int(ln / (18 * k)) + 1):
+                ang += rng.uniform(-0.55, 0.55)
+                x += math.cos(ang) * 18 * k
+                y += math.sin(ang) * 18 * k
+                pts.append((x, y))
+                if depth < 2 and rng.random() < 0.10:
+                    crack(x, y, ang + rng.choice((-1, 1)) * rng.uniform(0.6, 1.2), ln * 0.45, depth + 1)
+            paths.append(pts)
+
+        cells = 4
+        for i in range(cells * cells):
+            # one crack per cell of a jittered grid, so they spread over the whole face
+            cx = (i % cells + rng.uniform(0.1, 0.9)) * size / cells
+            cy = (i // cells + rng.uniform(0.1, 0.9)) * size / cells
+            crack(cx, cy, rng.uniform(0, 2 * math.pi), rng.uniform(160, 340) * k, 0)
+        glow = Image.new("L", canvas.size, 0)
+        gdraw = ImageDraw.Draw(glow)
+        for pts in paths:
+            draw_smooth_polyline(gdraw, pts, 255, 14 * k)
+        canvas = apply_glow(canvas, glow, style.pattern_light, radius=10 * k, strength=0.55)
+        for pts in paths:
+            draw_smooth_polyline(draw, pts, (*style.pattern_dark, 255), 9 * k)
+        for pts in paths:
+            draw_smooth_polyline(draw, pts, (*style.pattern_light, 235), 3.2 * k)
+        return Image.alpha_composite(canvas, layer)
+    raise ValueError(f"unknown pattern {style.pattern}")
 
 
 def sample_cubic_bezier(
@@ -647,7 +720,7 @@ def render_top(style: Style) -> Image.Image:
     bg = make_mottled_surface(TOP_SIZE, style.top_fill, style.top_mottle, style.seed).resize(
         (s, s), Image.Resampling.BILINEAR
     )
-    canvas = bg.convert("RGBA")
+    canvas = draw_pattern(bg.convert("RGBA"), style, style.seed + 11)
 
     # Build frame + corner geometry layer so optional glow can sit beneath crisp lines.
     lines_layer = Image.new("RGBA", (s, s), (0, 0, 0, 0))
@@ -691,33 +764,37 @@ def render_top(style: Style) -> Image.Image:
 
 
 def render_side(style: Style) -> Image.Image:
-    """Render a 256x256 RGB side texture with a bold frame-color top edge band."""
-    s = SIDE_SIZE
-    img = make_mottled_surface(s, style.side_fill, style.side_mottle, style.seed + 999)
-    canvas = img.convert("RGBA")
+    """Render a 256x256 RGB side texture with a bold frame-color top edge band (4x supersampled)."""
+    ss = SUPERSAMPLE
+    s = SIDE_SIZE * ss
+    top_band = SIDE_TOP_BAND_PX * ss
+    bottom_rim = SIDE_BOTTOM_RIM_PX * ss
+    img = make_mottled_surface(SIDE_SIZE, style.side_fill, style.side_mottle, style.seed + 999).resize(
+        (s, s), Image.Resampling.BILINEAR
+    )
+    canvas = draw_pattern(img.convert("RGBA"), style, style.seed + 999)
 
     # Subtle vertical shading gives cube sides depth from the isometric camera.
     shade = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     sdraw = ImageDraw.Draw(shade)
     for y in range(s):
         t = y / max(1, s - 1)
-        alpha = clamp_byte(t * 48)
-        sdraw.line((0, y, s - 1, y), fill=(0, 0, 0, alpha))
+        sdraw.line((0, y, s - 1, y), fill=(0, 0, 0, clamp_byte(t * 48)))
     canvas = Image.alpha_composite(canvas, shade)
 
     # Optional bloom beneath the top and bottom edge bands on glowing styles.
     if style.glow_color is not None and style.glow_strength > 0:
         rim_mask = Image.new("L", (s, s), 0)
         mdraw = ImageDraw.Draw(rim_mask)
-        mdraw.rectangle((0, 0, s - 1, SIDE_TOP_BAND_PX - 1), fill=255)
-        mdraw.rectangle((0, s - SIDE_BOTTOM_RIM_PX, s - 1, s - 1), fill=200)
-        canvas = apply_glow(canvas, rim_mask, style.glow_color, radius=7.0, strength=style.glow_strength * 0.8)
+        mdraw.rectangle((0, 0, s - 1, top_band - 1), fill=255)
+        mdraw.rectangle((0, s - bottom_rim, s - 1, s - 1), fill=200)
+        canvas = apply_glow(canvas, rim_mask, style.glow_color, radius=7.0 * ss, strength=style.glow_strength * 0.8)
 
     draw = ImageDraw.Draw(canvas)
     fc = (*style.frame, 255)
-    draw.rectangle((0, 0, s - 1, SIDE_TOP_BAND_PX - 1), fill=fc)
-    draw.rectangle((0, s - SIDE_BOTTOM_RIM_PX, s - 1, s - 1), fill=fc)
-    return canvas.convert("RGB")
+    draw.rectangle((0, 0, s - 1, top_band - 1), fill=fc)
+    draw.rectangle((0, s - bottom_rim, s - 1, s - 1), fill=fc)
+    return canvas.convert("RGB").resize((SIDE_SIZE, SIDE_SIZE), Image.Resampling.LANCZOS)
 
 
 def load_label_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:

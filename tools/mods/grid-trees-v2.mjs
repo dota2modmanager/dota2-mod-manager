@@ -8,8 +8,8 @@
  * A tree blocks 2x2 cells of 64 units around its origin whatever its look, so the block is 127 units
  * square, flat on the ground, and as low as reads from the game camera: a tall box hides the ground a
  * teleport is aimed at. The "Radiant & Dire" style gives the Dire trees (the dire_tree models the map
- * puts on that side, crates/mm-core/src/looks/tree_sets.rs) the dark block and every other tree the
- * light one.
+ * puts on that side, crates/mm-core/src/looks/tree_sets.rs) the Dire block and every other tree the
+ * Radiant one.
  *
  * The sources go into a throwaway addon under content/ and game/dota_addons/ (the Workshop Tools'
  * resourcecompiler compiles only there), which is removed afterwards. One zip per style, each with a
@@ -34,7 +34,7 @@ const OTHERS = ['tree_bamboo_01', 'tree_bamboo_02', 'tree_cine_00_low', 'tree_ci
 
 /** Zip name -> which look each side's trees get. */
 const STYLES = [
-  { zip: 'Grid Blocks Trees v2', radiant: 'light', dire: 'dark' },
+  { zip: 'Grid Blocks Trees v2', radiant: 'radiant', dire: 'dire' },
   { zip: 'Grid Blocks Trees v2 Wood', radiant: 'wood', dire: 'wood' },
   { zip: 'Grid Blocks Trees v2 Green', radiant: 'green', dire: 'green' },
   { zip: 'Grid Blocks Trees v2 Blue', radiant: 'blue', dire: 'blue' },
