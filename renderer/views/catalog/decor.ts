@@ -18,7 +18,7 @@ import { screen } from './state.ts';
 let open = false;
 let m: DecorModalModel = { kind: 'optimize', groups: groupsOf('medium'), installed: null, counts: null, samples: null, looks: null, installedDark: [], installedAny: false,
   groundFacets: null, installedGroundFacets: null, terrains: [], catalogTerrains: [], terrainLook: null, terrain: null, installedTerrain: null, weathers: [], weather: null, installedWeather: null,
-  catalogTrees: [], modTree: null, installedModTree: null, oneSize: false, installedOneSize: false, treesBySide: false, installedTreesBySide: false, modTreeModels: null, modTreeNote: null, weatherLight: null, video: null, mapName: null, busy: false };
+  catalogTrees: [], modTree: null, installedModTree: null, oneSize: false, installedOneSize: false, treesBySide: false, installedTreesBySide: false, highgroundLine: false, installedHighgroundLine: false, modTreeModels: null, modTreeNote: null, weatherLight: null, video: null, mapName: null, busy: false };
 
 /** The catalog's mods of a category with a file of their own, grouped or not. */
 function catalogMods(category: 'trees' | 'terrains'): (Mod & { file: string })[] {
@@ -115,7 +115,7 @@ export async function openDecor(from: Element | null, kind: 'map' | 'optimize' =
     catalogTrees: kind === 'map' ? catalogMods('trees').map((x) => ({ name: x.name, file: x.file, preview: x.preview })) : [],
     modTree: modTreeRecord()?.fileRef ?? null, installedModTree: modTreeRecord()?.fileRef ?? null,
     oneSize: mapNames.includes(ONE_SIZE), installedOneSize: mapNames.includes(ONE_SIZE),
-    treesBySide: mapNames.includes(BY_SIDE), installedTreesBySide: mapNames.includes(BY_SIDE), modTreeModels: null, modTreeNote: null,
+    treesBySide: mapNames.includes(BY_SIDE), installedTreesBySide: mapNames.includes(BY_SIDE), highgroundLine: mapNames.includes(HIGHGROUND_LINE), installedHighgroundLine: mapNames.includes(HIGHGROUND_LINE), modTreeModels: null, modTreeNote: null,
     weatherLight: r.weatherLight ?? null, video: r.video ?? null, mapName: baseName ?? (mapOn ? L`своя карта` : null), busy: false };
   takeOverlay();
   open = true;
@@ -142,6 +142,7 @@ function draw(): void {
     modTree: (file) => void pickModTree(file),
     oneSize: (on) => { m = { ...m, oneSize: on }; draw(); },
     treesBySide: (on) => { m = { ...m, treesBySide: on }; draw(); },
+    highgroundLine: (on) => { m = { ...m, highgroundLine: on }; draw(); },
     install: () => void install(),
   });
 }
@@ -150,6 +151,8 @@ function draw(): void {
 const ONE_SIZE = 'trees:one-size';
 /** The map's name for every tree on its side's model (crates/mm-core/src/looks/map_make.rs BY_SIDE). */
 const BY_SIDE = 'trees:by-side';
+/** The map's name for the high-ground ramp boundary line (crates/mm-core/src/looks/map_make.rs HIGHGROUND_LINE). */
+const HIGHGROUND_LINE = 'terrain:highground-line';
 const sameSides = (a: Sides, b: Sides) => a.radiant === b.radiant && a.dire === b.dire;
 const fail = (err: unknown) => ({ error: String((err as Error)?.message || err) });
 const sameGroups = () => m.installed !== null && m.installed.length === m.groups.length && m.groups.every((g) => m.installed?.includes(g));
@@ -157,18 +160,19 @@ const sameGroups = () => m.installed !== null && m.installed.length === m.groups
 /** The map's own: its file and pak, then the trees and towers that changed, each a mod of its own. */
 async function installMap(): Promise<string | null> {
   const changed = !sameGroups() || m.groundFacets !== m.installedGroundFacets || m.terrain !== m.installedTerrain || m.weather !== m.installedWeather
-    || m.oneSize !== m.installedOneSize || m.treesBySide !== m.installedTreesBySide;
+    || m.oneSize !== m.installedOneSize || m.treesBySide !== m.installedTreesBySide || m.highgroundLine !== m.installedHighgroundLine;
   const names = [
     ...m.groups,
     ...(m.terrain ? [`base:${m.terrain}`] : []),
     ...(m.weather ? [`weather:${m.weather}`] : []),
     ...(m.oneSize ? [ONE_SIZE] : []),
     ...(m.treesBySide ? [BY_SIDE] : []),
+    ...(m.highgroundLine ? [HIGHGROUND_LINE] : []),
   ];
   if (changed && (names.length || m.groundFacets)) {
     const r = await window.api.decor.install(names, '', m.groundFacets ?? '', 'map').catch(fail);
     if (r.error) return r.error;
-    m = { ...m, installed: m.groups, installedAny: true, installedGroundFacets: m.groundFacets, installedTerrain: m.terrain, installedWeather: m.weather, installedOneSize: m.oneSize, installedTreesBySide: m.treesBySide };
+    m = { ...m, installed: m.groups, installedAny: true, installedGroundFacets: m.groundFacets, installedTerrain: m.terrain, installedWeather: m.weather, installedOneSize: m.oneSize, installedTreesBySide: m.treesBySide, installedHighgroundLine: m.highgroundLine };
     for (const p of slotPicks()) await window.api.mods.setEnabled(p.id, false).catch(fail);
   }
   // a catalog Trees mod: put on as from the catalog, the one it replaces switched off

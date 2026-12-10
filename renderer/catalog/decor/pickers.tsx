@@ -11,13 +11,20 @@ export const mapOf = (m: DecorModalModel): string | null => (m.terrainLook?.kind
 
 export function TerrainPicker({ m, actions }: { m: DecorModalModel; actions: DecorModalActions }) {
   return (
-    <div className={`opt-slider ${m.terrain ? 'active' : ''}`}>
+    <div className={`opt-slider ${m.terrain || m.highgroundLine ? 'active' : ''}`}>
       <div className="opt-slider-head"><b>{L`Ландшафт`}</b></div>
-      <LookTiles label={L`Ландшафт`} value={m.terrain} onPick={actions.terrain} wide
-        tiles={[
-          ...m.catalogTerrains.map((t) => ({ id: `catalog:${t.file}`, name: t.name, picture: previewUrl('terrains', t.preview) })),
-        ]} />
-      <span className="opt-slider-step">{L`Целая карта берётся основой; ландшафт из материалов ложится на стандартную. Погода и всё остальное строятся на ней`}</span>
+      {m.catalogTerrains.length > 0 && (
+        <LookTiles label={L`Ландшафт`} value={m.terrain} onPick={actions.terrain} wide
+          tiles={[
+            ...m.catalogTerrains.map((t) => ({ id: `catalog:${t.file}`, name: t.name, picture: previewUrl('terrains', t.preview) })),
+          ]} />
+      )}
+      <label className="opt-check">
+        <input type="checkbox" className="lib-check" checked={m.highgroundLine} onChange={(e) => actions.highgroundLine(e.currentTarget.checked)} />
+        <span>{L`Линия границы возвышенности`}</span>
+      </label>
+      {m.highgroundLine && <span className="opt-slider-step">{L`Рисует на земле полосу на границе хайграунда, где меняется обзор и промах снизу вверх. Удобно на ландшафтах без ступенек`}</span>}
+      {m.catalogTerrains.length > 0 && <span className="opt-slider-step">{L`Целая карта берётся основой; ландшафт из материалов ложится на стандартную. Погода и всё остальное строятся на ней`}</span>}
     </div>
   );
 }

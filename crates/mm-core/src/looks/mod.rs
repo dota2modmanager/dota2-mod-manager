@@ -12,6 +12,8 @@ pub mod ground_facets;
 pub mod hero_paint_parts;
 pub mod hero_paint_service;
 pub mod hero_portrait_service;
+pub mod highground;
+pub mod highground_vmdl;
 pub mod hud_repatch;
 pub mod hud_scale;
 pub mod hud_scale_service;
