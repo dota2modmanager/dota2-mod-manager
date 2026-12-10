@@ -59,6 +59,15 @@ export interface DecorModalModel {
   /** line on the ground along high-ground ramp edges (the map's name terrain:highground-line) */
   highgroundLine: boolean;
   installedHighgroundLine: boolean;
+  /** neutral camp spawn-box borders on the ground (the map's name terrain:camp-borders) */
+  campBorders: boolean;
+  installedCampBorders: boolean;
+  /** cliff ward-spot circles on the ground (the map's name terrain:ward-spots) */
+  wardSpots: boolean;
+  installedWardSpots: boolean;
+  /** no-ward trigger zone outlines on the ground (the map's name terrain:no-ward-zones) */
+  noWardZones: boolean;
+  installedNoWardZones: boolean;
   /** the tree models the picked mod brings, null until they are read; a note while they are fetched */
   modTreeModels: string[] | null;
   modTreeNote: string | null;
@@ -86,6 +95,9 @@ export interface DecorModalActions {
   oneSize: (on: boolean) => void;
   treesBySide: (on: boolean) => void;
   highgroundLine: (on: boolean) => void;
+  campBorders: (on: boolean) => void;
+  wardSpots: (on: boolean) => void;
+  noWardZones: (on: boolean) => void;
   install: () => void;
 }
 
@@ -156,7 +168,8 @@ export function DecorModal({ m, actions }: { m: DecorModalModel; actions: DecorM
   const same = m.installed !== null && m.installed.length === m.groups.length && m.groups.every((g) => m.installed?.includes(g));
   // the sets picked are mods of their own: a changed one is something to put on as well
   const groundSame = m.terrain === m.installedTerrain && m.weather === m.installedWeather && m.groundFacets === m.installedGroundFacets
-    && m.oneSize === m.installedOneSize && m.treesBySide === m.installedTreesBySide && m.highgroundLine === m.installedHighgroundLine;
+    && m.oneSize === m.installedOneSize && m.treesBySide === m.installedTreesBySide && m.highgroundLine === m.installedHighgroundLine
+    && m.campBorders === m.installedCampBorders && m.wardSpots === m.installedWardSpots && m.noWardZones === m.installedNoWardZones;
   const setsSame = groundSame && m.modTree === m.installedModTree
     && (!m.looks || (['trees', 'towers'] as MapKind[]).every((k) => m.looks!.chosen[k].radiant === m.looks!.installed[k].radiant && m.looks!.chosen[k].dire === m.looks!.installed[k].dire));
   const isMap = m.kind === 'map';
@@ -171,7 +184,7 @@ export function DecorModal({ m, actions }: { m: DecorModalModel; actions: DecorM
   const particles = isMap || !m.groups.includes('weather');
   // the dark look is the map's: Optimization draws the one on, beside the groups it takes out
   const shown = isMap ? m.groups : [...m.groups.filter((g) => !LOOK_GROUPS.includes(g)), ...m.installedDark];
-  const nothing = isMap ? !m.groups.length && !m.terrain && !m.weather && !m.groundFacets && !m.oneSize && !m.installedOneSize && !m.treesBySide && !m.installedTreesBySide && !m.highgroundLine && !m.installedHighgroundLine : !m.groups.length;
+  const nothing = isMap ? !m.groups.length && !m.terrain && !m.weather && !m.groundFacets && !m.oneSize && !m.installedOneSize && !m.treesBySide && !m.installedTreesBySide && !m.highgroundLine && !m.installedHighgroundLine && !m.campBorders && !m.installedCampBorders && !m.wardSpots && !m.installedWardSpots && !m.noWardZones && !m.installedNoWardZones : !m.groups.length;
   const unchanged = isMap ? same && setsSame : same;
   return (
     <div className="modal-body wardrobe opt">

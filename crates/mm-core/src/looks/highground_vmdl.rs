@@ -11,6 +11,7 @@ use crate::vpk::{entry_at, Entry, Index};
 /// Path of the generated ribbon model inside `maps/dota.vpk` (without `_c`).
 pub const MODEL_PATH: &str = "maps/dota/worldnodes/mm_highground_line.vmdl";
 /// Compiled path of the generated ribbon model inside `maps/dota.vpk`.
+#[cfg(test)]
 pub const MODEL_COMPILED: &str = "maps/dota/worldnodes/mm_highground_line.vmdl_c";
 /// Dedicated material path written when cloning a solid stock material from pak01, so neither
 /// custom terrain paks nor Optimization's decor groups overwrite or hide it.
@@ -399,9 +400,14 @@ pub fn inject_into_worldnode(vwnod: &[u8], model_path: &str, overlay: bool) -> R
     resource::with_references(&out, &[model_path]).map_err(|e| e.to_string())
 }
 
+/// Convert sRGB (0..1) to linear RGB for MDAT `m_vTintColor`.
+pub fn srgb_to_linear(srgb: [f64; 3]) -> [f64; 3] {
+    srgb.map(|c| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) })
+}
+
 /// Set every `g_vColorTint` parameter of a material to `srgb` (0..1), returning `Ok(true)` if a
 /// tint parameter was written.
-fn set_material_color(file: &[u8], srgb: [f64; 3]) -> Result<(Vec<u8>, bool), String> {
+fn set_material_color(file: &[u8], mat_name: &str, srgb: [f64; 3]) -> Result<(Vec<u8>, bool), String> {
     if resource::blocks(file).map_err(|e| e.to_string())?.iter().any(|b| b.name == "NTRO") {
         let mut data = resource::data(file, "DATA", 0).map_err(|e| e.to_string())?.to_vec();
         let mut any = false;
@@ -439,14 +445,14 @@ fn set_material_color(file: &[u8], srgb: [f64; 3]) -> Result<(Vec<u8>, bool), St
         }
     }
     if let Some(n) = root.get_mut("m_materialName") {
-        n.value = Value::Str(LINE_MATERIAL.to_string());
+        n.value = Value::Str(mat_name.to_string());
     }
     kv.root = root;
     let data = kv3::write(&kv).map_err(|e| e.to_string())?;
     Ok((resource::replace(file, "DATA", 0, &data).map_err(|e| e.to_string())?, any))
 }
 
-/// Prepared material for the high-ground ribbon mesh.
+/// Prepared material for a ground ribbon mesh.
 #[derive(Debug, Clone)]
 pub struct LineMaterial {
     /// Material path referenced by the ribbon `.vmdl_c` (without `_c`).
@@ -459,9 +465,14 @@ pub struct LineMaterial {
     pub tint_linear: [f64; 3],
 }
 
-/// Pick a solid opaque white/neutral stock material from `pak01_dir.vpk` and clone it to our own
-/// path (`materials/d2mm_highground_line.vmat_c`) tinted to high-contrast crimson-red.
-pub fn pick_line_material(pak: &Index) -> Option<LineMaterial> {
+/// Pick a solid opaque white/neutral stock material from `pak01_dir.vpk` and clone it to
+/// `mat_path` (without `_c`) tinted to `srgb`.
+pub fn pick_tinted_material(
+    pak: &Index,
+    mat_path: &str,
+    srgb: [f64; 3],
+    fallback_linear: [f64; 3],
+) -> Option<LineMaterial> {
     let accept = |raw: &[u8]| -> Option<(bool, bool)> {
         let m = crate::loadout_material::read_loadout_material(Some(raw))?;
         let shader = m.shader.to_lowercase();
@@ -507,13 +518,74 @@ pub fn pick_line_material(pak: &Index) -> Option<LineMaterial> {
         }
     }
     let (raw, overlay) = chosen?;
-    let (tinted_bytes, tinted_in_mat) = set_material_color(&raw, LINE_SRGB).unwrap_or((raw, false));
+    let (tinted_bytes, tinted_in_mat) = set_material_color(&raw, mat_path, srgb).unwrap_or((raw, false));
     Some(LineMaterial {
-        path: LINE_MATERIAL.to_string(),
+        path: mat_path.to_string(),
         bytes: Some(tinted_bytes),
         overlay,
-        tint_linear: if tinted_in_mat { [1.0, 1.0, 1.0] } else { LINE_LINEAR },
+        tint_linear: if tinted_in_mat { [1.0, 1.0, 1.0] } else { fallback_linear },
     })
+}
+
+/// Pick a solid opaque white/neutral stock material from `pak01_dir.vpk` and clone it to our own
+/// path (`materials/d2mm_highground_line.vmat_c`) tinted to high-contrast crimson-red.
+pub fn pick_line_material(pak: &Index) -> Option<LineMaterial> {
+    pick_tinted_material(pak, LINE_MATERIAL, LINE_SRGB, LINE_LINEAR)
+}
+
+/// Inject any `RibbonMesh` as its own compiled `.vmdl_c` static worldnode mesh into `entries`,
+/// registering it in `maps/dota/worldnodes/n0.vwnod_c` and `maps/dota.vmap_c`.
+pub fn inject_ribbon_layer(
+    entries: &mut Vec<Entry>,
+    mesh: &RibbonMesh,
+    model_path: &str,
+    material: Option<&LineMaterial>,
+    fallback_linear: [f64; 3],
+) -> Result<(), String> {
+    let template = entries
+        .iter()
+        .filter(|e| {
+            e.path().starts_with("maps/dota/worldnodes/")
+                && e.path().contains("mesh_overlay")
+                && e.path().ends_with(".vmdl_c")
+        })
+        .find(|e| is_good_template(&e.data))
+        .or_else(|| {
+            entries
+                .iter()
+                .filter(|e| e.path().starts_with("maps/dota/worldnodes/") && e.path().ends_with(".vmdl_c"))
+                .find(|e| is_good_template(&e.data))
+        })
+        .map(|e| e.data.to_vec())
+        .ok_or("highground: no compatible worldnode mesh template found in map")?;
+
+    let fallback =
+        LineMaterial { path: FALLBACK_MATERIAL.to_string(), bytes: None, overlay: true, tint_linear: fallback_linear };
+    let mat = material.unwrap_or(&fallback);
+    let vmdl = make_line_vmdl(&template, mesh, model_path, &mat.path, mat.tint_linear, UP_NORMAL_BYTES)?;
+
+    let vwnod_idx = entries
+        .iter()
+        .position(|e| e.path().eq_ignore_ascii_case("maps/dota/worldnodes/n0.vwnod_c"))
+        .ok_or("highground: maps/dota/worldnodes/n0.vwnod_c not found")?;
+    let patched_vwnod = inject_into_worldnode(&entries[vwnod_idx].data, model_path, mat.overlay)?;
+    entries[vwnod_idx] = entry_at("maps/dota/worldnodes/n0.vwnod_c", patched_vwnod.into());
+
+    if let Some(vmap_idx) = entries.iter().position(|e| e.path().eq_ignore_ascii_case("maps/dota.vmap_c")) {
+        if let Ok(patched_vmap) = resource::with_references(&entries[vmap_idx].data, &[model_path]) {
+            entries[vmap_idx] = entry_at("maps/dota.vmap_c", patched_vmap.into());
+        }
+    }
+
+    let model_compiled = format!("{model_path}_c");
+    entries.retain(|e| !e.path().eq_ignore_ascii_case(&model_compiled));
+    entries.push(entry_at(&model_compiled, vmdl.into()));
+    if let Some(mat_bytes) = &mat.bytes {
+        let compiled_mat = format!("{}_c", mat.path);
+        entries.retain(|e| !e.path().eq_ignore_ascii_case(&compiled_mat));
+        entries.push(entry_at(&compiled_mat, mat_bytes.clone().into()));
+    }
+    Ok(())
 }
 
 /// Inject the derived high-ground boundary ribbons into the map entries being built by `build_map`.
@@ -541,48 +613,6 @@ pub fn add_highground_line(
         return Ok(0);
     }
     let mesh = build_ribbon_mesh(&lines, &vhcg);
-
-    let template = entries
-        .iter()
-        .filter(|e| {
-            e.path().starts_with("maps/dota/worldnodes/")
-                && e.path().contains("mesh_overlay")
-                && e.path().ends_with(".vmdl_c")
-        })
-        .find(|e| is_good_template(&e.data))
-        .or_else(|| {
-            entries
-                .iter()
-                .filter(|e| e.path().starts_with("maps/dota/worldnodes/") && e.path().ends_with(".vmdl_c"))
-                .find(|e| is_good_template(&e.data))
-        })
-        .map(|e| e.data.to_vec())
-        .ok_or("highground: no compatible worldnode mesh template found in map")?;
-
-    let fallback =
-        LineMaterial { path: FALLBACK_MATERIAL.to_string(), bytes: None, overlay: true, tint_linear: LINE_LINEAR };
-    let mat = material.unwrap_or(&fallback);
-    let vmdl = make_line_vmdl(&template, &mesh, MODEL_PATH, &mat.path, mat.tint_linear, UP_NORMAL_BYTES)?;
-
-    let vwnod_idx = entries
-        .iter()
-        .position(|e| e.path().eq_ignore_ascii_case("maps/dota/worldnodes/n0.vwnod_c"))
-        .ok_or("highground: maps/dota/worldnodes/n0.vwnod_c not found")?;
-    let patched_vwnod = inject_into_worldnode(&entries[vwnod_idx].data, MODEL_PATH, mat.overlay)?;
-    entries[vwnod_idx] = entry_at("maps/dota/worldnodes/n0.vwnod_c", patched_vwnod.into());
-
-    if let Some(vmap_idx) = entries.iter().position(|e| e.path().eq_ignore_ascii_case("maps/dota.vmap_c")) {
-        if let Ok(patched_vmap) = resource::with_references(&entries[vmap_idx].data, &[MODEL_PATH]) {
-            entries[vmap_idx] = entry_at("maps/dota.vmap_c", patched_vmap.into());
-        }
-    }
-
-    entries.retain(|e| !e.path().eq_ignore_ascii_case(MODEL_COMPILED));
-    entries.push(entry_at(MODEL_COMPILED, vmdl.into()));
-    if let Some(mat_bytes) = &mat.bytes {
-        let compiled_mat = format!("{}_c", mat.path);
-        entries.retain(|e| !e.path().eq_ignore_ascii_case(&compiled_mat));
-        entries.push(entry_at(&compiled_mat, mat_bytes.clone().into()));
-    }
+    inject_ribbon_layer(entries, &mesh, MODEL_PATH, material, LINE_LINEAR)?;
     Ok(lines.len())
 }

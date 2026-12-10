@@ -6,7 +6,10 @@
 
 use std::collections::HashMap;
 
-pub use super::highground_vmdl::{add_highground_line, pick_line_material, LineMaterial, LINE_MATERIAL_COMPILED};
+pub use super::highground_vmdl::{
+    add_highground_line, inject_ribbon_layer, pick_line_material, pick_tinted_material, srgb_to_linear, LineMaterial,
+    LINE_MATERIAL_COMPILED,
+};
 
 /// Dota's elevation step height (`_dotatilegrid_stepheight` in worldspawn) and the offset below
 /// each plateau where high-ground vision and uphill miss chance switch.
@@ -389,6 +392,174 @@ pub struct RibbonMesh {
     pub max: [f32; 3],
 }
 
+/// One world-space open or closed polyline to extrude into a terrain-hugging flat ribbon strip.
+#[derive(Debug, Clone)]
+pub struct RibbonPolyline {
+    /// XY vertices along the strip (for `closed = true`, do not repeat the first point at the end).
+    pub points: Vec<[f32; 2]>,
+    /// Fallback ground Z used when a vertex lies outside `HeightGrid`.
+    pub fallback_z: f32,
+    /// Connect the last point back to the first with mitered corners.
+    pub closed: bool,
+}
+
+/// Visual geometry parameters for a generalized ribbon mesh layer.
+#[derive(Debug, Clone, Copy)]
+pub struct RibbonStyle {
+    pub half_width: f32,
+    pub z_lift: f32,
+    pub clear_radius: f32,
+    /// Subdivide segments longer than this (world units) so straight borders hug terrain slopes;
+    /// `0.0` disables subdivision.
+    pub max_segment_len: f32,
+}
+
+fn subdivide_xy(pts: &[[f32; 2]], closed: bool, max_len: f32) -> Vec<[f32; 2]> {
+    let mut clean: Vec<[f32; 2]> = Vec::with_capacity(pts.len());
+    for &p in pts {
+        if clean.last().is_none_or(|&q| (p[0] - q[0]).hypot(p[1] - q[1]) > 1e-3) {
+            clean.push(p);
+        }
+    }
+    if closed && clean.len() > 1 {
+        let first = clean[0];
+        let last = *clean.last().unwrap();
+        if (first[0] - last[0]).hypot(first[1] - last[1]) <= 1e-3 {
+            clean.pop();
+        }
+    }
+    if max_len <= 0.0 || clean.len() < 2 {
+        return clean;
+    }
+    let seg_count = if closed { clean.len() } else { clean.len() - 1 };
+    let mut out = Vec::with_capacity(clean.len() * 2);
+    for i in 0..seg_count {
+        let a = clean[i];
+        let b = clean[(i + 1) % clean.len()];
+        out.push(a);
+        let len = (b[0] - a[0]).hypot(b[1] - a[1]);
+        let steps = (len / max_len).ceil().max(1.0) as usize;
+        for s in 1..steps {
+            let t = s as f32 / steps as f32;
+            out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+    }
+    if !closed {
+        out.push(*clean.last().unwrap());
+    }
+    out
+}
+
+fn emit_upward_quad(positions: &[[f32; 3]], indices: &mut Vec<u32>, a: u32, b: u32, c: u32, d: u32) {
+    // Source 2 world meshes face +Z with CCW winding in XY (verified against Valve's flat
+    // overlays via Source2Viewer-CLI). Ensure each triangle faces upward even on tight bends.
+    for [i0, i1, i2] in [[a, b, c], [b, d, c]] {
+        let (p0, p1, p2) = (positions[i0 as usize], positions[i1 as usize], positions[i2 as usize]);
+        let cross_z = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0]);
+        if cross_z >= 0.0 {
+            indices.extend_from_slice(&[i0, i1, i2]);
+        } else {
+            indices.extend_from_slice(&[i0, i2, i1]);
+        }
+    }
+}
+
+fn finalize_ribbon(positions: Vec<[f32; 3]>, uvs: Vec<[f32; 2]>, indices: Vec<u32>) -> RibbonMesh {
+    let (mut min, mut max) = ([f32::MAX; 3], [f32::MIN; 3]);
+    for p in &positions {
+        for k in 0..3 {
+            min[k] = min[k].min(p[k]);
+            max[k] = max[k].max(p[k]);
+        }
+    }
+    if positions.is_empty() {
+        min = [0.0; 3];
+        max = [0.0; 3];
+    }
+    RibbonMesh { positions, uvs, indices, min, max }
+}
+
+/// Extrude arbitrary open or closed world-space polylines (rectangles, polygons, circles) into a
+/// single terrain-hugging flat ribbon strip with mitered corners.
+pub fn build_polylines_ribbon(lines: &[RibbonPolyline], vhcg: &HeightGrid, style: RibbonStyle) -> RibbonMesh {
+    let mut positions: Vec<[f32; 3]> = Vec::new();
+    let mut uvs: Vec<[f32; 2]> = Vec::new();
+    let mut indices: Vec<u32> = Vec::new();
+
+    for line in lines {
+        let pts = subdivide_xy(&line.points, line.closed, style.max_segment_len);
+        let n = pts.len();
+        if (line.closed && n < 3) || (!line.closed && n < 2) {
+            continue;
+        }
+        let base_v = positions.len() as u32;
+        let mut dist = 0.0f32;
+        for i in 0..n {
+            let p = pts[i];
+            if i > 0 {
+                dist += (p[0] - pts[i - 1][0]).hypot(p[1] - pts[i - 1][1]);
+            }
+            let (ox, oy) = if !line.closed && i == 0 {
+                let (bx, by) = (pts[1][0] - p[0], pts[1][1] - p[1]);
+                let bl = bx.hypot(by).max(1e-6);
+                (-by / bl * style.half_width, bx / bl * style.half_width)
+            } else if !line.closed && i + 1 == n {
+                let (ax, ay) = (p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
+                let al = ax.hypot(ay).max(1e-6);
+                (-ay / al * style.half_width, ax / al * style.half_width)
+            } else {
+                let prev = pts[(i + n - 1) % n];
+                let next = pts[(i + 1) % n];
+                let (ax, ay) = (p[0] - prev[0], p[1] - prev[1]);
+                let al = ax.hypot(ay).max(1e-6);
+                let (bx, by) = (next[0] - p[0], next[1] - p[1]);
+                let bl = bx.hypot(by).max(1e-6);
+                let (nax, nay) = (-ay / al, ax / al);
+                let (nbx, nby) = (-by / bl, bx / bl);
+                let (mx, my) = (nax + nbx, nay + nby);
+                let mlen = mx.hypot(my);
+                if mlen < 1e-4 {
+                    (nax * style.half_width, nay * style.half_width)
+                } else {
+                    let (ux, uy) = (mx / mlen, my / mlen);
+                    let denom = (ux * nax + uy * nay).max(0.5);
+                    let miter = style.half_width / denom;
+                    (ux * miter, uy * miter)
+                }
+            };
+            let (lx, ly) = (p[0] + ox, p[1] + oy);
+            let (rx, ry) = (p[0] - ox, p[1] - oy);
+            let lz = vhcg.highest_near(lx, ly, style.clear_radius).unwrap_or(line.fallback_z) + style.z_lift;
+            let rz = vhcg.highest_near(rx, ry, style.clear_radius).unwrap_or(line.fallback_z) + style.z_lift;
+            let u = (dist / 64.0).fract();
+            positions.push([lx, ly, lz]);
+            uvs.push([u, 0.25]);
+            positions.push([rx, ry, rz]);
+            uvs.push([u, 0.75]);
+            if i > 0 {
+                let a = base_v + ((i - 1) * 2) as u32;
+                emit_upward_quad(&positions, &mut indices, a, a + 1, a + 2, a + 3);
+            }
+        }
+        if line.closed {
+            // Duplicate the first vertex pair at the closing UV so texture coordinates stay
+            // continuous across the seam back to corner 0.
+            dist += (pts[0][0] - pts[n - 1][0]).hypot(pts[0][1] - pts[n - 1][1]);
+            let u = (dist / 64.0).fract();
+            let first_l = positions[base_v as usize];
+            let first_r = positions[base_v as usize + 1];
+            positions.push(first_l);
+            uvs.push([u, 0.25]);
+            positions.push(first_r);
+            uvs.push([u, 0.75]);
+            let a = base_v + ((n - 1) * 2) as u32;
+            emit_upward_quad(&positions, &mut indices, a, a + 1, a + 2, a + 3);
+        }
+    }
+
+    finalize_ribbon(positions, uvs, indices)
+}
+
 /// Extrude each high-ground polyline into a terrain-hugging flat ribbon strip.
 pub fn build_ribbon_mesh(lines: &[EdgeLine], vhcg: &HeightGrid) -> RibbonMesh {
     let mut positions: Vec<[f32; 3]> = Vec::new();
@@ -434,37 +605,12 @@ pub fn build_ribbon_mesh(lines: &[EdgeLine], vhcg: &HeightGrid) -> RibbonMesh {
             uvs.push([u, 0.75]);
             if i > 0 {
                 let a = base_v + ((i - 1) * 2) as u32;
-                let b = a + 1;
-                let c = a + 2;
-                let d = a + 3;
-                // Source 2 world meshes face +Z with CCW winding in XY (verified against Valve's
-                // flat overlays via Source2Viewer-CLI). Ensure each triangle faces upward even on
-                // tight bends where offset edges can cross.
-                for [i0, i1, i2] in [[a, b, c], [b, d, c]] {
-                    let (p0, p1, p2) = (positions[i0 as usize], positions[i1 as usize], positions[i2 as usize]);
-                    let cross_z = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0]);
-                    if cross_z >= 0.0 {
-                        indices.extend_from_slice(&[i0, i1, i2]);
-                    } else {
-                        indices.extend_from_slice(&[i0, i2, i1]);
-                    }
-                }
+                emit_upward_quad(&positions, &mut indices, a, a + 1, a + 2, a + 3);
             }
         }
     }
 
-    let (mut min, mut max) = ([f32::MAX; 3], [f32::MIN; 3]);
-    for p in &positions {
-        for k in 0..3 {
-            min[k] = min[k].min(p[k]);
-            max[k] = max[k].max(p[k]);
-        }
-    }
-    if positions.is_empty() {
-        min = [0.0; 3];
-        max = [0.0; 3];
-    }
-    RibbonMesh { positions, uvs, indices, min, max }
+    finalize_ribbon(positions, uvs, indices)
 }
 
 #[cfg(test)]
