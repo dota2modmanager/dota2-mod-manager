@@ -38,11 +38,11 @@ test('a dark map read back from its record opens on the step it was put on with'
   assert.deepEqual(lookOfRecord(['dark']), withStep([], 'dark', 2), 'and the same groups as the slider put there');
 });
 
-test('the debris slider keeps path-blocking rocks on its middle step and opens old records as before', () => {
-  const keepBlocking = withStep(groupsOf('original'), 'debris', 2);
-  assert.deepEqual(keepBlocking, ['stains', 'smallRocks']);
-  assert.equal(stepOf('debris', keepBlocking), 2);
-  const all = withStep(keepBlocking, 'debris', 3);
+test('the debris slider keeps every rock on its middle step and opens old records as before', () => {
+  const keepRocks = withStep(groupsOf('original'), 'debris', 2);
+  assert.deepEqual(keepRocks, ['stains', 'smallRocks']);
+  assert.equal(stepOf('debris', keepRocks), 2);
+  const all = withStep(keepRocks, 'debris', 3);
   assert.deepEqual(all, ['stains', 'smallRocks', 'rocks']);
   assert.equal(stepOf('debris', all), 3);
   // records saved before smallRocks existed ("debris" or "stains" + "rocks") still open at max

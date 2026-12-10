@@ -12,8 +12,8 @@
 //!
 //! The window sets each kind of thing by a slider of steps, and each step is a group of its own, so
 //! grass can stay while the trees go simple: plants are critters (flowers, creatures) and grass,
-//! debris is stains, smallRocks (decorative debris, bones and small stones) and rocks (path-blocking
-//! cliffs and boulders), water is waterfalls and the river, light is rays and fires. The groups the
+//! debris is stains, smallRocks (small debris, bones and magic vapours; every rock stays) and rocks
+//! (rocks and cliffs), water is waterfalls and the river, light is rays and fires. The groups the
 //! app wrote before the steps (plants, debris, water, lights, or rocks before it split) still open
 //! into all of theirs.
 //!
@@ -56,8 +56,8 @@ pub const GROUPS: [&str; 18] = [
 pub const DUSK: f64 = 0.65;
 pub const DARK: f64 = 0.4;
 
-/// The groups before the steps (or before rocks split into decorative and path-blocking), each the
-/// steps it covers.
+/// The groups before the steps (or before rocks split into small debris and rocks), each the steps
+/// it covers.
 pub const ALIASES: [(&str, &[&str]); 5] = [
     ("plants", &["critters", "grass"]),
     ("debris", &["stains", "smallRocks", "rocks"]),
@@ -164,32 +164,22 @@ fn is_nature_rock(m: &str) -> bool {
     m.starts_with("materials/models/props_nature/") && re(r"(cliff|rock|boulder|stone)").is_match(m)
 }
 
-/// Rock/cliff materials whose blocking vs. decorative role is refined from the map's GridNav.
-fn is_rock_material(m: &str) -> bool {
-    m.starts_with("materials/models/props_rock/") || is_nature_rock(m)
-}
-
 /// The group a material of the map belongs to, if any.
 ///
-/// For rock materials, `plan()` refines this against the map's GridNav (in-play static aggregate
-/// instances sitting on interior-blocked cells >= 50% -> `rocks`, else `smallRocks`).
-/// Measured on `maps/dota.vpk` (`dota.gnv` + `n0.vwnod_c`):
-/// - blocking (`rocks`, >=50%): `cliff_wall002` 19/20 (95%), `cliff_wall003` 99/111 (89%, incl.
-///   27 Roshan pit rim rocks), `crystal_01_color` 4/5 (80%, Bot Roshan pit), `cliff_wall001`
-///   22/35 (63%), `river_rocks001` 478/869 (55%, mid & Radiant safe lane river banks),
-///   `riveredge_rock001a` 1/2 (50%), `riveredge_rocks_small` 1/2 (50%).
-/// - decorative (`smallRocks`, <50%): `campfire_rocks001` 527/1419 (37%), `ground_rock001`
-///   1/23 (4%), plus `props_bones/` (1%), `props_debris/` (candles 7%, clay pots 13%, water camp
-///   0-33%, hanging chains at z~800-900) and `props_magic/` (ground vapors).
+/// Every rock or cliff material (`props_rock/`, and `props_nature/` matching
+/// `cliff|rock|boulder|stone`) stays until `rocks`, while `props_debris/` (except
+/// `neutral_creep_camp*`, which stays out of every group), `props_bones/` and `props_magic/` go
+/// earlier in `smallRocks`. Hiding a material hides every instance of it on the map, and even
+/// small rock materials have many instances on blocked cells in `maps/dota.vpk` (`dota.gnv` +
+/// `n0.vwnod_c`): `campfire_rocks001` 527/1419 (37%) blocked, `river_rocks001` 478/869 (55%),
+/// `cliff_wall003` 99/111 (89%, incl. 27 Roshan pit rim rocks), `cliff_wall002` 19/20 (95%),
+/// `cliff_wall001` 22/35 (63%), `crystal_01_color` 4/5 (80%, Bot Roshan pit).
 pub fn material_group(m: &str) -> Option<&'static str> {
     if re(r"^materials/(models/props_wildlife/|nature/card_flowers)").is_match(m) {
         return Some("critters");
     }
     if is_nature_rock(m) {
-        if re(r"(cliff|river_rock)").is_match(m) {
-            return Some("rocks");
-        }
-        return Some("smallRocks");
+        return Some("rocks");
     }
     if re(r"^materials/(models/props_nature/|nature/card_grass)").is_match(m) {
         return Some("grass");
@@ -217,135 +207,6 @@ pub fn material_group(m: &str) -> Option<&'static str> {
         return Some("rays");
     }
     None
-}
-
-/// Dota 2 GridNav (`.gnv`): 32-byte header (magic `0xFADEBEAD`, f32 cell edge, f32 x/y offsets,
-/// i32 width, height, min_x, min_y) followed by `width * height` cell bytes. Bit 0 is walkable;
-/// bit 2 marks out-of-bounds cells outside the playable map.
-struct GridNav<'a> {
-    edge: f32,
-    width: i32,
-    height: i32,
-    min_x: i32,
-    min_y: i32,
-    cells: &'a [u8],
-}
-
-impl<'a> GridNav<'a> {
-    fn parse(bytes: &'a [u8]) -> Option<Self> {
-        if bytes.len() < 32 {
-            return None;
-        }
-        let u32_at = |o: usize| bytes.get(o..o + 4).and_then(|b| b.try_into().ok()).map(u32::from_le_bytes);
-        let i32_at = |o: usize| bytes.get(o..o + 4).and_then(|b| b.try_into().ok()).map(i32::from_le_bytes);
-        let f32_at = |o: usize| bytes.get(o..o + 4).and_then(|b| b.try_into().ok()).map(f32::from_le_bytes);
-        if u32_at(0)? != 0xFADE_BEAD {
-            return None;
-        }
-        let edge = f32_at(4)?;
-        let width = i32_at(16)?;
-        let height = i32_at(20)?;
-        let min_x = i32_at(24)?;
-        let min_y = i32_at(28)?;
-        if !(edge > 0.0 && width > 0 && height > 0) {
-            return None;
-        }
-        let need = (width as usize).checked_mul(height as usize)?;
-        let cells = bytes.get(32..32 + need)?;
-        Some(Self { edge, width, height, min_x, min_y, cells })
-    }
-
-    fn cell(&self, x: f64, y: f64) -> Option<u8> {
-        let gx = (x / f64::from(self.edge)).floor() as i32 - self.min_x;
-        let gy = (y / f64::from(self.edge)).floor() as i32 - self.min_y;
-        if gx < 0 || gx >= self.width || gy < 0 || gy >= self.height {
-            return None;
-        }
-        self.cells.get(gy as usize * self.width as usize + gx as usize).copied()
-    }
-}
-
-/// World (x, y) translation of a 3x4 fragment transform in a compiled world node.
-fn transform_xy(kv: &kv3::Block, tf: &kv3::Node) -> Option<(f64, f64)> {
-    let items = tf.items();
-    if items.len() == 12 {
-        return Some((kv.number_of(&items[3])?, kv.number_of(&items[7])?));
-    }
-    if items.len() >= 2 && items[0].items().len() == 4 && items[1].items().len() == 4 {
-        return Some((kv.number_of(&items[0].items()[3])?, kv.number_of(&items[1].items()[3])?));
-    }
-    None
-}
-
-/// For each rock material placed as a static aggregate prop in `map`, whether at least half of
-/// its in-play instances sit on interior-blocked GridNav cells (bit 0 clear, bit 2 clear).
-/// Empty when `map` carries no GridNav or world node, leaving `material_group` in charge.
-pub fn gridnav_blocking_rocks(map: &Index) -> std::collections::HashMap<String, bool> {
-    let mut out = std::collections::HashMap::new();
-    let Some(gnv_path) = map.paths().find(|p| p.ends_with(".gnv")).map(str::to_string) else {
-        return out;
-    };
-    let Ok(Some(gnv_bytes)) = map.read(&gnv_path) else { return out };
-    let Some(gnv) = GridNav::parse(&gnv_bytes) else { return out };
-    let vwnods: Vec<String> = map.paths().filter(|p| p.ends_with(".vwnod_c")).map(str::to_string).collect();
-    if vwnods.is_empty() {
-        return out;
-    }
-    let material_re = BytesRegex::new(r"(?-u)materials/[A-Za-z0-9_/.-]+?\.vmat").expect("a fixed pattern");
-    let mut counts: std::collections::HashMap<String, (usize, usize)> = std::collections::HashMap::new();
-    for vwnod_path in vwnods {
-        let Ok(Some(vwnod_bytes)) = map.read(&vwnod_path) else { continue };
-        let Ok(data) = resource::data(&vwnod_bytes, "DATA", 0) else { continue };
-        let Ok(kv) = kv3::read(data) else { continue };
-        for agg in kv.root.get("m_aggregateSceneObjects").map(|n| n.items()).unwrap_or(&[]) {
-            let Some(model) = agg.get("m_renderableModel").and_then(kv3::Node::as_str) else { continue };
-            let model_c = format!("{}_c", model.to_lowercase());
-            let Ok(Some(vmdl_bytes)) = map.read(&model_c) else { continue };
-            let mats: BTreeSet<String> = material_re
-                .find_iter(&vmdl_bytes)
-                .map(|m| String::from_utf8_lossy(m.as_bytes()).to_lowercase())
-                .filter(|m| is_rock_material(m))
-                .collect();
-            if mats.is_empty() {
-                continue;
-            }
-            let Some(tfs) = agg.get("m_fragmentTransforms").map(|n| n.items()) else { continue };
-            let (mut in_play, mut blocked) = (0usize, 0usize);
-            for tf in tfs {
-                let Some((x, y)) = transform_xy(&kv, tf) else { continue };
-                let Some(cell) = gnv.cell(x, y) else { continue };
-                let walkable = (cell & 1) != 0;
-                let oob = (cell & 4) != 0;
-                if !walkable && oob {
-                    continue;
-                }
-                in_play += 1;
-                if !walkable {
-                    blocked += 1;
-                }
-            }
-            if in_play > 0 {
-                for m in mats {
-                    let e = counts.entry(m).or_default();
-                    e.0 += in_play;
-                    e.1 += blocked;
-                }
-            }
-        }
-    }
-    for (m, (in_play, blocked)) in counts {
-        out.insert(m, blocked * 2 >= in_play);
-    }
-    out
-}
-
-fn material_group_on(m: &str, blocking: &std::collections::HashMap<String, bool>) -> Option<&'static str> {
-    if is_rock_material(m) {
-        if let Some(&is_blocking) = blocking.get(m) {
-            return Some(if is_blocking { "rocks" } else { "smallRocks" });
-        }
-    }
-    material_group(m)
 }
 
 /// The group a particle the map names belongs to: fire, glow and light, or the rest of its ambience.
@@ -452,10 +313,9 @@ pub fn map_names(map: &Index, pak: &Index) -> Result<MapNames, String> {
 /// Each group's files on `map`, with what goes in place of each.
 pub fn plan(map: &Index, pak: &Index) -> Result<Plan, String> {
     let (mats, fx, models) = map_names(map, pak)?;
-    let blocking = gridnav_blocking_rocks(map);
     let mut out: Plan = GROUPS.iter().map(|g| (*g, Vec::new())).collect();
     for m in mats {
-        if let Some(g) = material_group_on(&m, &blocking) {
+        if let Some(g) = material_group(&m) {
             let p = format!("{m}_c");
             if pak.has(&p) {
                 out[g].push((p, Fill::Material));
@@ -563,14 +423,6 @@ pub fn samples(map: &Index, pak: &Index, plan: &Plan) -> Result<IndexMap<&'stati
     let mut out: IndexMap<&'static str, Sample> = GROUPS.iter().map(|g| (*g, Sample::default())).collect();
     let lamp = re(r"(lamp|torch|lantern|brazier|candle)");
     let plain = |p: &str| p.strip_suffix("_c").unwrap_or(p).to_string();
-    let mut by_mat: std::collections::HashMap<String, &'static str> = std::collections::HashMap::new();
-    for (g, list) in plan {
-        for (p, f) in list {
-            if *f == Fill::Material {
-                by_mat.insert(p.strip_suffix("_c").unwrap_or(p).to_string(), *g);
-            }
-        }
-    }
     for m in &models {
         let p = format!("{m}_c");
         if m.starts_with("models/props_tree/") {
@@ -583,10 +435,7 @@ pub fn samples(map: &Index, pak: &Index, plan: &Plan) -> Result<IndexMap<&'stati
             let Some(data) = pak.read(&p).ok().flatten() else { continue };
             let groups: BTreeSet<Option<&str>> = material
                 .find_iter(&data)
-                .map(|x| {
-                    let k = String::from_utf8_lossy(x.as_bytes()).to_lowercase();
-                    by_mat.get(&k).copied().or_else(|| material_group(&k))
-                })
+                .map(|x| material_group(&String::from_utf8_lossy(x.as_bytes()).to_lowercase()))
                 .collect();
             match groups.into_iter().collect::<Vec<_>>().as_slice() {
                 [Some(g)] => Some(*g),
@@ -688,17 +537,19 @@ mod tests {
         assert_eq!(material_group("materials/models/props_nature/flowers_00.vmat"), Some("grass"));
         assert_eq!(material_group("materials/nature/card_flowers_01.vmat"), Some("critters"));
         assert_eq!(material_group("materials/models/props_wildlife/frog.vmat"), Some("critters"));
-        // path-blocking cliffs & river rocks (including those stored in props_nature/) stay until "rocks"
+        // every rock or cliff material (including those stored in props_nature/) stays until "rocks"
         assert_eq!(material_group("materials/models/props_nature/cliff_wall001.vmat"), Some("rocks"));
         assert_eq!(material_group("materials/models/props_nature/cliff_wall002.vmat"), Some("rocks"));
         assert_eq!(material_group("materials/models/props_nature/cliff_wall003.vmat"), Some("rocks"));
         assert_eq!(material_group("materials/models/props_nature/river_rocks001.vmat"), Some("rocks"));
+        assert_eq!(material_group("materials/models/props_nature/campfire_rocks001.vmat"), Some("rocks"));
+        assert_eq!(material_group("materials/models/props_nature/ground_rock001.vmat"), Some("rocks"));
+        assert_eq!(material_group("materials/models/props_nature/boulder_01.vmat"), Some("rocks"));
+        assert_eq!(material_group("materials/models/props_nature/stone_01.vmat"), Some("rocks"));
         assert_eq!(material_group("materials/models/props_rock/crystal_01_color.vmat"), Some("rocks"));
         assert_eq!(material_group("materials/models/props_rock/riveredge_rock001a.vmat"), Some("rocks"));
         assert_eq!(material_group("materials/models/props_rock/rock_01.vmat"), Some("rocks"));
-        // decorative small rocks, bones, debris and vapors go in "smallRocks" before "rocks"
-        assert_eq!(material_group("materials/models/props_nature/campfire_rocks001.vmat"), Some("smallRocks"));
-        assert_eq!(material_group("materials/models/props_nature/ground_rock001.vmat"), Some("smallRocks"));
+        // small debris, bones and magic vapours go in "smallRocks" before "rocks"
         assert_eq!(material_group("materials/models/props_bones/bones_tintable_002.vmat"), Some("smallRocks"));
         assert_eq!(material_group("materials/models/props_debris/candles001.vmat"), Some("smallRocks"));
         assert_eq!(material_group("materials/models/props_magic/vapors_white_001.vmat"), Some("smallRocks"));
@@ -709,36 +560,6 @@ mod tests {
         assert_eq!(material_group("materials/blends/dire_lava.vmat"), Some("river"));
         assert_eq!(material_group("materials/models/effects/radiant_lightrays.vmat"), Some("rays"));
         assert_eq!(material_group("materials/models/props_tree/tree_oak_leaves_00.vmat"), None);
-    }
-
-    #[test]
-    fn gridnav_parser_reads_walkable_blocked_and_oob_cells() {
-        let mut buf = Vec::new();
-        buf.extend_from_slice(&0xFADE_BEADu32.to_le_bytes());
-        buf.extend_from_slice(&64.0f32.to_le_bytes());
-        buf.extend_from_slice(&32.0f32.to_le_bytes());
-        buf.extend_from_slice(&32.0f32.to_le_bytes());
-        buf.extend_from_slice(&2i32.to_le_bytes()); // width
-        buf.extend_from_slice(&2i32.to_le_bytes()); // height
-        buf.extend_from_slice(&(-1i32).to_le_bytes()); // min_x -> x in [-64, 64)
-        buf.extend_from_slice(&(-1i32).to_le_bytes()); // min_y -> y in [-64, 64)
-                                                       // cells: (0,0)=walkable 0x01, (1,0)=blocked 0x10, (0,1)=oob 0x14, (1,1)=walkable 0x11
-        buf.extend_from_slice(&[0x01, 0x10, 0x14, 0x11]);
-        let gnv = GridNav::parse(&buf).expect("valid gnv");
-        assert_eq!(gnv.cell(-10.0, -10.0), Some(0x01));
-        assert_eq!(gnv.cell(10.0, -10.0), Some(0x10));
-        assert_eq!(gnv.cell(-10.0, 10.0), Some(0x14));
-        assert_eq!(gnv.cell(10.0, 10.0), Some(0x11));
-        assert_eq!(gnv.cell(200.0, 0.0), None);
-
-        let mut map_blocking = std::collections::HashMap::new();
-        map_blocking.insert("materials/models/props_rock/pebble_01.vmat".into(), false);
-        map_blocking.insert("materials/models/props_nature/campfire_rocks001.vmat".into(), true);
-        assert_eq!(material_group_on("materials/models/props_rock/pebble_01.vmat", &map_blocking), Some("smallRocks"));
-        assert_eq!(
-            material_group_on("materials/models/props_nature/campfire_rocks001.vmat", &map_blocking),
-            Some("rocks")
-        );
     }
 
     #[test]
@@ -767,7 +588,7 @@ mod tests {
         );
         // old records saved at the former last step ("stains", "rocks") still hide both steps
         assert_eq!(expand(["stains", "rocks"]), vec!["stains", "smallRocks", "rocks"]);
-        // the new middle step keeps path-blocking rocks
+        // the new middle step keeps every rock
         assert_eq!(expand(["stains", "smallRocks"]), vec!["stains", "smallRocks"]);
         assert_eq!(expand(["grass", "grass", "nope"]), vec!["grass"]);
     }
@@ -804,28 +625,51 @@ mod tests {
         }
     }
 
-    /// GridNav-based split on the real map VPK, when `MM_TEST_MAP` points at `dota.vpk`.
+    /// Conservative rock vs. small-debris split on the real map VPK, when `MM_TEST_MAP` points at
+    /// `dota.vpk`: every rock/cliff material stays in `rocks` (none in `grass` or `smallRocks`),
+    /// while debris/bones/magic go to `smallRocks` (neutral camp ruins still untouched).
     #[test]
-    fn real_map_gridnav_splits_blocking_from_decorative_rocks() {
+    fn real_map_keeps_every_rock_out_of_grass_and_small_rocks() {
         let Ok(path) = std::env::var("MM_TEST_MAP") else { return };
         let map = Index::open(std::path::Path::new(&path)).expect("map");
-        let blocking = gridnav_blocking_rocks(&map);
+        let material_re = BytesRegex::new(r"(?-u)materials/[A-Za-z0-9_/.-]+?\.vmat").expect("a fixed pattern");
+        let mut mats = BTreeSet::new();
+        for p in map.paths().map(str::to_string).collect::<Vec<_>>() {
+            if let Ok(Some(bytes)) = map.read(&p) {
+                mats.extend(
+                    material_re.find_iter(&bytes).map(|m| String::from_utf8_lossy(m.as_bytes()).to_lowercase()),
+                );
+            }
+        }
         for m in [
             "materials/models/props_nature/cliff_wall001.vmat",
             "materials/models/props_nature/cliff_wall002.vmat",
             "materials/models/props_nature/cliff_wall003.vmat",
             "materials/models/props_nature/river_rocks001.vmat",
+            "materials/models/props_nature/campfire_rocks001.vmat",
+            "materials/models/props_nature/ground_rock001.vmat",
             "materials/models/props_rock/crystal_01_color.vmat",
             "materials/models/props_rock/riveredge_rock001a.vmat",
             "materials/models/props_rock/riveredge_rocks_small.vmat",
         ] {
-            assert_eq!(blocking.get(m), Some(&true), "expected blocking: {m}");
+            assert!(mats.contains(m), "expected map material: {m}");
+            assert_eq!(material_group(m), Some("rocks"), "expected rocks: {m}");
         }
-        for m in [
-            "materials/models/props_nature/campfire_rocks001.vmat",
-            "materials/models/props_nature/ground_rock001.vmat",
-        ] {
-            assert_eq!(blocking.get(m), Some(&false), "expected decorative: {m}");
+        let rock_word = re(r"(cliff|rock|boulder|stone)");
+        let small: Vec<&String> = mats.iter().filter(|m| material_group(m) == Some("smallRocks")).collect();
+        assert!(!small.is_empty(), "expected debris/bones/magic in smallRocks");
+        for m in &mats {
+            let g = material_group(m);
+            if g == Some("grass") {
+                assert!(!rock_word.is_match(m), "rock material leaked into grass: {m}");
+            }
+            if g == Some("smallRocks") {
+                assert!(!m.starts_with("materials/models/props_rock/"), "props_rock leaked into smallRocks: {m}");
+                assert!(!is_nature_rock(m), "nature rock leaked into smallRocks: {m}");
+            }
+            if m.starts_with("materials/models/props_debris/neutral_creep_camp") {
+                assert_eq!(g, None, "neutral camp ruins must not be hidden: {m}");
+            }
         }
     }
 
