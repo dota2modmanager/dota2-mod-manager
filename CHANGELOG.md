@@ -2,6 +2,26 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 4.11.0
+
+### Map
+
+- Four more switches under Terrain in the map window:
+  - **Rune spots**: a cyan ring around every rune spawn.
+  - **Watcher vision**: a violet circle showing how far each Watcher sees in the day.
+  - **Roshan's pit**: an orange outline of the area where Roshan can be attacked.
+  - **Tormentor area**: a magenta circle around each Tormentor.
+- Lines on the map no longer sink under the river, so the river rune rings show.
+- Optimization keeps both Roshan's pits whatever you pick.
+- Optimization's grass step also hides the Radiant bushes and the cliff-edge grass, and keeps
+  every tree you can cut. The small-rocks step also hides team banners and dead fish.
+- Grid Blocks Trees v2 blocks in the river stand above the water instead of flickering
+  through it.
+
+### Settings
+
+- **Forced Dota Plus** and **All chat emoticons** switches under Settings, Game.
+
 ## 4.10.0
 
 ### Map
