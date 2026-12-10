@@ -68,6 +68,18 @@ export interface DecorModalModel {
   /** no-ward trigger zone outlines on the ground (the map's name terrain:no-ward-zones) */
   noWardZones: boolean;
   installedNoWardZones: boolean;
+  /** rune spawn circles on the ground (the map's name terrain:rune-spots) */
+  runeSpots: boolean;
+  installedRuneSpots: boolean;
+  /** captured Watcher vision circles on the ground (the map's name terrain:watcher-radius) */
+  watcherRadius: boolean;
+  installedWatcherRadius: boolean;
+  /** Roshan pit border outlines on the ground (the map's name terrain:roshan-pit) */
+  roshanPit: boolean;
+  installedRoshanPit: boolean;
+  /** Tormentor area circles on the ground (the map's name terrain:tormentor-area) */
+  tormentorArea: boolean;
+  installedTormentorArea: boolean;
   /** the tree models the picked mod brings, null until they are read; a note while they are fetched */
   modTreeModels: string[] | null;
   modTreeNote: string | null;
@@ -98,6 +110,10 @@ export interface DecorModalActions {
   campBorders: (on: boolean) => void;
   wardSpots: (on: boolean) => void;
   noWardZones: (on: boolean) => void;
+  runeSpots: (on: boolean) => void;
+  watcherRadius: (on: boolean) => void;
+  roshanPit: (on: boolean) => void;
+  tormentorArea: (on: boolean) => void;
   install: () => void;
 }
 
@@ -169,7 +185,8 @@ export function DecorModal({ m, actions }: { m: DecorModalModel; actions: DecorM
   // the sets picked are mods of their own: a changed one is something to put on as well
   const groundSame = m.terrain === m.installedTerrain && m.weather === m.installedWeather && m.groundFacets === m.installedGroundFacets
     && m.oneSize === m.installedOneSize && m.treesBySide === m.installedTreesBySide && m.highgroundLine === m.installedHighgroundLine
-    && m.campBorders === m.installedCampBorders && m.wardSpots === m.installedWardSpots && m.noWardZones === m.installedNoWardZones;
+    && m.campBorders === m.installedCampBorders && m.wardSpots === m.installedWardSpots && m.noWardZones === m.installedNoWardZones
+    && m.runeSpots === m.installedRuneSpots && m.watcherRadius === m.installedWatcherRadius && m.roshanPit === m.installedRoshanPit && m.tormentorArea === m.installedTormentorArea;
   const setsSame = groundSame && m.modTree === m.installedModTree
     && (!m.looks || (['trees', 'towers'] as MapKind[]).every((k) => m.looks!.chosen[k].radiant === m.looks!.installed[k].radiant && m.looks!.chosen[k].dire === m.looks!.installed[k].dire));
   const isMap = m.kind === 'map';
@@ -184,7 +201,7 @@ export function DecorModal({ m, actions }: { m: DecorModalModel; actions: DecorM
   const particles = isMap || !m.groups.includes('weather');
   // the dark look is the map's: Optimization draws the one on, beside the groups it takes out
   const shown = isMap ? m.groups : [...m.groups.filter((g) => !LOOK_GROUPS.includes(g)), ...m.installedDark];
-  const nothing = isMap ? !m.groups.length && !m.terrain && !m.weather && !m.groundFacets && !m.oneSize && !m.installedOneSize && !m.treesBySide && !m.installedTreesBySide && !m.highgroundLine && !m.installedHighgroundLine && !m.campBorders && !m.installedCampBorders && !m.wardSpots && !m.installedWardSpots && !m.noWardZones && !m.installedNoWardZones : !m.groups.length;
+  const nothing = isMap ? !m.groups.length && !m.terrain && !m.weather && !m.groundFacets && !m.oneSize && !m.installedOneSize && !m.treesBySide && !m.installedTreesBySide && !m.highgroundLine && !m.installedHighgroundLine && !m.campBorders && !m.installedCampBorders && !m.wardSpots && !m.installedWardSpots && !m.noWardZones && !m.installedNoWardZones && !m.runeSpots && !m.installedRuneSpots && !m.watcherRadius && !m.installedWatcherRadius && !m.roshanPit && !m.installedRoshanPit && !m.tormentorArea && !m.installedTormentorArea : !m.groups.length;
   const unchanged = isMap ? same && setsSame : same;
   return (
     <div className="modal-body wardrobe opt">

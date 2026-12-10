@@ -729,11 +729,31 @@ pub struct MapLook {
     pub ward_spots: bool,
     /// draw no-ward trigger zone outlines on the ground (map_marks.rs)
     pub no_ward_zones: bool,
-    /// prepared materials for the camp, ward-spot and no-ward ribbon layers
+    /// draw rune spawn circles on the ground (map_marks.rs)
+    pub rune_spots: bool,
+    /// draw captured Watcher vision circles on the ground (map_marks.rs)
+    pub watcher_radius: bool,
+    /// draw Roshan pit border outlines on the ground (map_marks.rs)
+    pub roshan_pit: bool,
+    /// draw Tormentor area circles on the ground (map_marks.rs)
+    pub tormentor_area: bool,
+    /// prepared materials (and Watcher vision radius) for the ground-mark ribbon layers
     pub mark_materials: crate::map_marks::MapMarksMaterials,
 }
 
 impl MapLook {
+    pub fn mark_flags(&self) -> crate::map_marks::MapMarksFlags {
+        crate::map_marks::MapMarksFlags {
+            camp_borders: self.camp_borders,
+            ward_spots: self.ward_spots,
+            no_ward_zones: self.no_ward_zones,
+            rune_spots: self.rune_spots,
+            watcher_radius: self.watcher_radius,
+            roshan_pit: self.roshan_pit,
+            tormentor_area: self.tormentor_area,
+        }
+    }
+
     pub fn is_plain(&self) -> bool {
         self.terrain.is_none()
             && self.weather.is_none()
@@ -741,9 +761,7 @@ impl MapLook {
             && !self.one_size
             && !self.trees_by_side
             && !self.highground_line
-            && !self.camp_borders
-            && !self.ward_spots
-            && !self.no_ward_zones
+            && !self.mark_flags().any()
     }
 }
 
@@ -826,20 +844,17 @@ pub fn build_map(base: &Index, default_map: &Index, look: &MapLook) -> Result<(V
     } else {
         0
     };
-    let marks = crate::map_marks::add_map_marks(
-        &mut entries,
-        default_map,
-        look.camp_borders,
-        look.ward_spots,
-        look.no_ward_zones,
-        &look.mark_materials,
-    )?;
+    let marks = crate::map_marks::add_map_marks(&mut entries, default_map, look.mark_flags(), &look.mark_materials)?;
     let said = format!(
-        "map: terrain {}, weather in {zones} zones, light in {lit} zones, {sized} trees to their own size, {sided} trees to their side, {hg_lines} high-ground lines, {} camps, {} ward spots, {} no-ward zones",
+        "map: terrain {}, weather in {zones} zones, light in {lit} zones, {sized} trees to their own size, {sided} trees to their side, {hg_lines} high-ground lines, {} camps, {} ward spots, {} no-ward zones, {} runes, {} watchers, {} roshan pits, {} tormentors",
         word.unwrap_or("default"),
         marks.camps,
         marks.ward_spots,
         marks.no_ward_zones,
+        marks.rune_spots,
+        marks.watchers,
+        marks.roshan_pits,
+        marks.tormentors,
     );
     Ok((crate::vpk::build(&entries), said))
 }

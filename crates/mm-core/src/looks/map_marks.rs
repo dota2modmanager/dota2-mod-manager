@@ -7,6 +7,17 @@
 //!   `info_target` `ward_spot_*` entities are stale bot hints, most sitting on flat low ground).
 //! - No-ward zones (`terrain:no-ward-zones`): brush footprints of `trigger_no_wards` entities
 //!   (fountains, Roshan pits, Dire secret shop). `world_physics.vmdl_c` carries no no-ward brushes.
+//! - Rune spots (`terrain:rune-spots`): `r = 90` circles centered on `dota_item_rune_spawner*`
+//!   entities (power/water river spawns and jungle bounty spawns, plus wisdom/water spawners if a
+//!   map carries them; current 7.38+ replaces Wisdom Runes with `npc_dota_xp_fountain` shrines).
+//! - Watcher vision radius (`terrain:watcher-radius`): circles at captured Watcher vision range
+//!   around `npc_dota_lantern` entities (`VisionDaytimeRange = 800` in `scripts/npc/npc_units.txt`;
+//!   `npc_dota_watch_tower` are Outposts and excluded).
+//! - Roshan pit border (`terrain:roshan-pit`): brush footprints of `trigger_boss_attackable`
+//!   volumes defining both Roshan pits' playable/attackable interior and entrance line.
+//! - Tormentor area (`terrain:tormentor-area`): `r = 1200` circles around both Tormentor spawns
+//!   (`npc_dota_miniboss_spawner` and `info_player_start_dota` `miniboss_location_*`), matching
+//!   Unyielding Shield's damage-reflection split radius (`miniboss_reflect`) and unit vision range.
 
 use std::collections::BTreeSet;
 use std::f32::consts::TAU;
@@ -15,6 +26,7 @@ use crate::highground::{
     build_polylines_ribbon, inject_ribbon_layer, pick_tinted_material, srgb_to_linear, HeightGrid, LineMaterial,
     RibbonPolyline, RibbonStyle,
 };
+use crate::kv;
 use crate::kv3;
 use crate::resource;
 use crate::vpk::{Entry, Index};
@@ -46,6 +58,52 @@ pub const NO_WARD_MATERIAL_COMPILED: &str = "materials/d2mm_no_ward_zones.vmat_c
 /// High-contrast red for no-ward trigger zones.
 pub const NO_WARD_SRGB: [f64; 3] = [0.92, 0.14, 0.22];
 
+pub const RUNE_MODEL: &str = "maps/dota/worldnodes/mm_rune_spots.vmdl";
+#[cfg(test)]
+pub const RUNE_MODEL_COMPILED: &str = "maps/dota/worldnodes/mm_rune_spots.vmdl_c";
+pub const RUNE_MATERIAL: &str = "materials/d2mm_rune_spots.vmat";
+pub const RUNE_MATERIAL_COMPILED: &str = "materials/d2mm_rune_spots.vmat_c";
+/// Bright cyan for rune spawn circles.
+pub const RUNE_SRGB: [f64; 3] = [0.12, 0.88, 0.96];
+pub const RUNE_SPOT_RADIUS: f32 = 90.0;
+pub const RUNE_SPOT_SEGMENTS: usize = 24;
+
+pub const WATCHER_MODEL: &str = "maps/dota/worldnodes/mm_watcher_radius.vmdl";
+#[cfg(test)]
+pub const WATCHER_MODEL_COMPILED: &str = "maps/dota/worldnodes/mm_watcher_radius.vmdl_c";
+pub const WATCHER_MATERIAL: &str = "materials/d2mm_watcher_radius.vmat";
+pub const WATCHER_MATERIAL_COMPILED: &str = "materials/d2mm_watcher_radius.vmat_c";
+/// Vivid violet for captured Watcher vision circles.
+pub const WATCHER_SRGB: [f64; 3] = [0.64, 0.36, 0.98];
+/// Captured Watcher vision radius from `scripts/npc/npc_units.txt` (`npc_dota_lantern`:
+/// `VisionDaytimeRange = 800`, `VisionNighttimeRange = 450`). Overridden at build time when the
+/// script is readable from `pak01_dir.vpk`.
+pub const WATCHER_VISION_RADIUS: f32 = 800.0;
+pub const WATCHER_SEGMENTS: usize = 64;
+
+pub const ROSHAN_MODEL: &str = "maps/dota/worldnodes/mm_roshan_pit.vmdl";
+#[cfg(test)]
+pub const ROSHAN_MODEL_COMPILED: &str = "maps/dota/worldnodes/mm_roshan_pit.vmdl_c";
+pub const ROSHAN_MATERIAL: &str = "materials/d2mm_roshan_pit.vmat";
+pub const ROSHAN_MATERIAL_COMPILED: &str = "materials/d2mm_roshan_pit.vmat_c";
+/// Vivid orange for Roshan pit boundaries (distinct from amber camps and red no-ward zones).
+pub const ROSHAN_SRGB: [f64; 3] = [0.98, 0.48, 0.12];
+
+pub const TORMENTOR_MODEL: &str = "maps/dota/worldnodes/mm_tormentor_area.vmdl";
+#[cfg(test)]
+pub const TORMENTOR_MODEL_COMPILED: &str = "maps/dota/worldnodes/mm_tormentor_area.vmdl_c";
+pub const TORMENTOR_MATERIAL: &str = "materials/d2mm_tormentor_area.vmat";
+pub const TORMENTOR_MATERIAL_COMPILED: &str = "materials/d2mm_tormentor_area.vmat_c";
+/// Vivid magenta for Tormentor areas.
+pub const TORMENTOR_SRGB: [f64; 3] = [0.96, 0.24, 0.78];
+/// Tormentor Unyielding Shield damage-reflection split radius (`miniboss_reflect = 1200`), which
+/// also equals `npc_dota_miniboss` `VisionDaytimeRange`/`VisionNighttimeRange` (1200) in
+/// `scripts/npc/npc_units.txt` — heroes inside this circle split reflected damage.
+pub const TORMENTOR_AREA_RADIUS: f32 = 1200.0;
+pub const TORMENTOR_SEGMENTS: usize = 72;
+
+const UNITS_SCRIPT_PATH: &str = "scripts/npc/npc_units.txt";
+
 /// Thin lines (half width 4.5) that mark the ground without hiding it; distinct z-lifts per layer (high-ground uses 8.0) prevent Z-fighting where outlines cross.
 pub const CAMP_STYLE: RibbonStyle =
     RibbonStyle { half_width: 4.5, z_lift: 8.5, clear_radius: 32.0, max_segment_len: 64.0 };
@@ -55,6 +113,14 @@ pub const NO_WARD_STYLE: RibbonStyle =
 /// sagging down the vertical cliff sides.
 pub const WARD_STYLE: RibbonStyle =
     RibbonStyle { half_width: 4.5, z_lift: 9.5, clear_radius: 40.0, max_segment_len: 0.0 };
+pub const ROSHAN_STYLE: RibbonStyle =
+    RibbonStyle { half_width: 4.5, z_lift: 10.0, clear_radius: 32.0, max_segment_len: 64.0 };
+pub const TORMENTOR_STYLE: RibbonStyle =
+    RibbonStyle { half_width: 4.5, z_lift: 10.5, clear_radius: 32.0, max_segment_len: 64.0 };
+pub const WATCHER_STYLE: RibbonStyle =
+    RibbonStyle { half_width: 4.5, z_lift: 11.0, clear_radius: 32.0, max_segment_len: 64.0 };
+pub const RUNE_STYLE: RibbonStyle =
+    RibbonStyle { half_width: 4.5, z_lift: 11.5, clear_radius: 32.0, max_segment_len: 0.0 };
 
 /// One extracted 2D footprint polygon in Source 2 world XY coordinates.
 #[derive(Debug, Clone)]
@@ -82,12 +148,50 @@ pub struct WardSpot {
     pub pos: [f32; 3],
 }
 
+/// One point-based map marker (rune spawn, Watcher, Tormentor) in Source 2 world coordinates.
+#[derive(Debug, Clone)]
+pub struct MarkSpot {
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub name: String,
+    pub pos: [f32; 3],
+}
+
+/// Toggle flags for every map ground-mark layer.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct MapMarksFlags {
+    pub camp_borders: bool,
+    pub ward_spots: bool,
+    pub no_ward_zones: bool,
+    pub rune_spots: bool,
+    pub watcher_radius: bool,
+    pub roshan_pit: bool,
+    pub tormentor_area: bool,
+}
+
+impl MapMarksFlags {
+    pub fn any(&self) -> bool {
+        self.camp_borders
+            || self.ward_spots
+            || self.no_ward_zones
+            || self.rune_spots
+            || self.watcher_radius
+            || self.roshan_pit
+            || self.tormentor_area
+    }
+}
+
 /// Prepared tinted materials for each map-mark layer (cloned from pak01 when available).
 #[derive(Debug, Clone, Default)]
 pub struct MapMarksMaterials {
     pub camp_borders: Option<LineMaterial>,
     pub ward_spots: Option<LineMaterial>,
     pub no_ward_zones: Option<LineMaterial>,
+    pub rune_spots: Option<LineMaterial>,
+    pub watcher_radius: Option<LineMaterial>,
+    pub roshan_pit: Option<LineMaterial>,
+    pub tormentor_area: Option<LineMaterial>,
+    /// Captured Watcher vision radius read from `scripts/npc/npc_units.txt` when available.
+    pub watcher_vision_radius: Option<f32>,
 }
 
 /// Number of features injected per mark layer, for build logs and tests.
@@ -96,26 +200,122 @@ pub struct MapMarksCounts {
     pub camps: usize,
     pub ward_spots: usize,
     pub no_ward_zones: usize,
+    pub rune_spots: usize,
+    pub watchers: usize,
+    pub roshan_pits: usize,
+    pub tormentors: usize,
+}
+
+fn script_block_bounds(text: &[u8], from: usize) -> Option<kv::Bounds> {
+    let mut i = kv::skip_gap(text, from);
+    while i < text.len() && text[i] != b'{' {
+        if text[i] == b'"' {
+            let end = memchr::memchr(b'"', &text[i + 1..])?;
+            i += end + 2;
+        } else {
+            i += 1;
+        }
+        i = kv::skip_gap(text, i);
+    }
+    if i >= text.len() || text[i] != b'{' {
+        return None;
+    }
+    let open = i;
+    let mut depth = 0i32;
+    while i < text.len() {
+        i = kv::skip_gap(text, i);
+        if i >= text.len() {
+            break;
+        }
+        match text[i] {
+            b'"' => {
+                let end = memchr::memchr(b'"', &text[i + 1..])?;
+                i += end + 2;
+            }
+            b'{' => {
+                depth += 1;
+                i += 1;
+            }
+            b'}' => {
+                depth -= 1;
+                i += 1;
+                if depth == 0 {
+                    return Some((open, i));
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    None
+}
+
+fn script_find_child<'a>(
+    text: &'a [u8],
+    bounds: kv::Bounds,
+    want: &[u8],
+) -> Option<(Option<&'a [u8]>, Option<kv::Bounds>)> {
+    let mut i = bounds.0 + 1;
+    let limit = bounds.1.saturating_sub(1);
+    while i < limit {
+        let Some((key, _, next)) = kv::read_token(text, i).ok()? else { break };
+        let j = kv::skip_gap(text, next);
+        if j >= limit {
+            break;
+        }
+        if text[j] == b'{' {
+            let body = script_block_bounds(text, j)?;
+            if key.eq_ignore_ascii_case(want) {
+                return Some((None, Some(body)));
+            }
+            i = body.1;
+        } else {
+            let Some((val, _, after)) = kv::read_token(text, j).ok()? else { break };
+            if key.eq_ignore_ascii_case(want) {
+                return Some((Some(val), None));
+            }
+            i = after;
+        }
+    }
+    None
+}
+
+/// Read a positive numeric property of a unit block in `scripts/npc/npc_units.txt`.
+pub(crate) fn parse_unit_property(text: &[u8], unit_key: &[u8], prop_key: &[u8]) -> Option<f32> {
+    let root = script_block_bounds(text, 0)?;
+    let (_, unit) = script_find_child(text, root, unit_key)?;
+    let (val, _) = script_find_child(text, unit?, prop_key)?;
+    let v: f32 = std::str::from_utf8(val?).ok()?.split_whitespace().next()?.parse().ok()?;
+    (v.is_finite() && v > 0.0).then_some(v)
+}
+
+/// Read captured Watcher vision radius from `pak01`'s `scripts/npc/npc_units.txt` (`npc_dota_lantern`
+/// `VisionDaytimeRange`), falling back to [`WATCHER_VISION_RADIUS`] when unavailable.
+pub fn read_watcher_vision_radius(pak: &Index) -> f32 {
+    pak.read(UNITS_SCRIPT_PATH)
+        .ok()
+        .flatten()
+        .and_then(|bytes| parse_unit_property(&bytes, b"npc_dota_lantern", b"VisionDaytimeRange"))
+        .unwrap_or(WATCHER_VISION_RADIUS)
 }
 
 /// Prepare tinted solid materials from `pak01_dir.vpk` for the enabled mark layers.
-pub fn pick_mark_materials(pak: &Index, camps: bool, wards: bool, no_wards: bool) -> MapMarksMaterials {
+pub fn pick_mark_materials(pak: &Index, flags: MapMarksFlags) -> MapMarksMaterials {
+    let pick = |on: bool, path: &str, srgb: [f64; 3]| {
+        if on {
+            pick_tinted_material(pak, path, srgb, srgb_to_linear(srgb))
+        } else {
+            None
+        }
+    };
     MapMarksMaterials {
-        camp_borders: if camps {
-            pick_tinted_material(pak, CAMP_MATERIAL, CAMP_SRGB, srgb_to_linear(CAMP_SRGB))
-        } else {
-            None
-        },
-        ward_spots: if wards {
-            pick_tinted_material(pak, WARD_MATERIAL, WARD_SRGB, srgb_to_linear(WARD_SRGB))
-        } else {
-            None
-        },
-        no_ward_zones: if no_wards {
-            pick_tinted_material(pak, NO_WARD_MATERIAL, NO_WARD_SRGB, srgb_to_linear(NO_WARD_SRGB))
-        } else {
-            None
-        },
+        camp_borders: pick(flags.camp_borders, CAMP_MATERIAL, CAMP_SRGB),
+        ward_spots: pick(flags.ward_spots, WARD_MATERIAL, WARD_SRGB),
+        no_ward_zones: pick(flags.no_ward_zones, NO_WARD_MATERIAL, NO_WARD_SRGB),
+        rune_spots: pick(flags.rune_spots, RUNE_MATERIAL, RUNE_SRGB),
+        watcher_radius: pick(flags.watcher_radius, WATCHER_MATERIAL, WATCHER_SRGB),
+        roshan_pit: pick(flags.roshan_pit, ROSHAN_MATERIAL, ROSHAN_SRGB),
+        tormentor_area: pick(flags.tormentor_area, TORMENTOR_MATERIAL, TORMENTOR_SRGB),
+        watcher_vision_radius: flags.watcher_radius.then(|| read_watcher_vision_radius(pak)),
     }
 }
 
@@ -388,10 +588,11 @@ fn extract_camps_from_lumps(
     Ok(out)
 }
 
-fn extract_no_wards_from_lumps(
+fn extract_brush_class_from_lumps(
     lumps: &[Vec<u8>],
     entries: &[Entry],
     default_map: &Index,
+    classname: &str,
 ) -> Result<Vec<MarkPolygon>, String> {
     let mut out = Vec::new();
     for lump in lumps {
@@ -399,7 +600,7 @@ fn extract_no_wards_from_lumps(
         let Ok(kv) = kv3::read(data) else { continue };
         for e in kv.root.get("m_entityKeyValues").map(kv3::Node::items).unwrap_or(&[]) {
             let Some(v) = e.get("keyValues3Data").and_then(|d| d.get("values")) else { continue };
-            if get_ci(v, "classname").and_then(kv3::Node::as_str) != Some("trigger_no_wards") {
+            if !get_ci(v, "classname").and_then(kv3::Node::as_str).is_some_and(|c| c.eq_ignore_ascii_case(classname)) {
                 continue;
             }
             if is_truthy(&kv, get_ci(v, "startdisabled")) {
@@ -418,24 +619,100 @@ fn extract_no_wards_from_lumps(
     Ok(out)
 }
 
+fn extract_spots_from_lumps(
+    lumps: &[Vec<u8>],
+    dedup_dist: f32,
+    matches: impl Fn(&kv3::Block, &kv3::Node, &str, &str) -> bool,
+) -> Vec<MarkSpot> {
+    let mut out: Vec<MarkSpot> = Vec::new();
+    for lump in lumps {
+        let Ok(data) = resource::data(lump, "DATA", 0) else { continue };
+        let Ok(kv) = kv3::read(data) else { continue };
+        for e in kv.root.get("m_entityKeyValues").map(kv3::Node::items).unwrap_or(&[]) {
+            let Some(v) = e.get("keyValues3Data").and_then(|d| d.get("values")) else { continue };
+            let Some(cn) = get_ci(v, "classname").and_then(kv3::Node::as_str) else { continue };
+            if is_truthy(&kv, get_ci(v, "startdisabled")) || is_truthy(&kv, get_ci(v, "disabled")) {
+                continue;
+            }
+            let tn = get_ci(v, "targetname").and_then(kv3::Node::as_str).unwrap_or("");
+            if !matches(&kv, v, cn, tn) {
+                continue;
+            }
+            let o = read_vec3(&kv, get_ci(v, "origin"), [0.0; 3]);
+            let pos = [o[0] as f32, o[1] as f32, o[2] as f32];
+            if !out.iter().any(|s| (s.pos[0] - pos[0]).hypot(s.pos[1] - pos[1]) < dedup_dist) {
+                let label = if tn.is_empty() { cn } else { tn };
+                out.push(MarkSpot { name: label.to_string(), pos });
+            }
+        }
+    }
+    out
+}
+
+fn with_lump_fallback<T>(
+    entries: &[Entry],
+    default_map: &Index,
+    extract: impl Fn(&[Vec<u8>]) -> Result<Vec<T>, String>,
+) -> Result<Vec<T>, String> {
+    let (primary, fallback) = vents_blobs(entries, default_map);
+    let found = extract(&primary)?;
+    if !found.is_empty() {
+        return Ok(found);
+    }
+    extract(&fallback)
+}
+
 /// Extract all neutral camp spawn box outlines from the built map (falling back to `default_map`).
 pub fn extract_camp_borders(entries: &[Entry], default_map: &Index) -> Result<Vec<MarkPolygon>, String> {
-    let (primary, fallback) = vents_blobs(entries, default_map);
-    let camps = extract_camps_from_lumps(&primary, entries, default_map)?;
-    if !camps.is_empty() {
-        return Ok(camps);
-    }
-    extract_camps_from_lumps(&fallback, entries, default_map)
+    with_lump_fallback(entries, default_map, |lumps| extract_camps_from_lumps(lumps, entries, default_map))
 }
 
 /// Extract all `trigger_no_wards` zone outlines from the built map (falling back to `default_map`).
 pub fn extract_no_ward_zones(entries: &[Entry], default_map: &Index) -> Result<Vec<MarkPolygon>, String> {
-    let (primary, fallback) = vents_blobs(entries, default_map);
-    let zones = extract_no_wards_from_lumps(&primary, entries, default_map)?;
-    if !zones.is_empty() {
-        return Ok(zones);
-    }
-    extract_no_wards_from_lumps(&fallback, entries, default_map)
+    with_lump_fallback(entries, default_map, |lumps| {
+        extract_brush_class_from_lumps(lumps, entries, default_map, "trigger_no_wards")
+    })
+}
+
+/// Extract both Roshan pit boundaries from `trigger_boss_attackable` brushes (the exact playable
+/// pit volume where Roshan can be seen and attacked, sitting inside the larger `trigger_no_wards`
+/// and `trigger_roshan_obstruction` brushes).
+pub fn extract_roshan_pits(entries: &[Entry], default_map: &Index) -> Result<Vec<MarkPolygon>, String> {
+    with_lump_fallback(entries, default_map, |lumps| {
+        extract_brush_class_from_lumps(lumps, entries, default_map, "trigger_boss_attackable")
+    })
+}
+
+/// Extract rune spawn spots from `dota_item_rune_spawner*` entities (power/water river spawns,
+/// jungle bounty spawns, plus wisdom/water spawners if present on older or custom maps; current
+/// 7.38+ replaced Wisdom Runes with `npc_dota_xp_fountain` shrines).
+pub fn extract_rune_spots(entries: &[Entry], default_map: &Index) -> Result<Vec<MarkSpot>, String> {
+    with_lump_fallback(entries, default_map, |lumps| {
+        Ok(extract_spots_from_lumps(lumps, 16.0, |_, _, cn, _| {
+            cn.to_ascii_lowercase().starts_with("dota_item_rune_spawner")
+        }))
+    })
+}
+
+/// Extract capturable Watcher (`npc_dota_lantern`) positions (`npc_dota_watch_tower` are Outposts
+/// and are intentionally excluded).
+pub fn extract_watchers(entries: &[Entry], default_map: &Index) -> Result<Vec<MarkSpot>, String> {
+    with_lump_fallback(entries, default_map, |lumps| {
+        Ok(extract_spots_from_lumps(lumps, 16.0, |_, _, cn, _| cn.eq_ignore_ascii_case("npc_dota_lantern")))
+    })
+}
+
+/// Extract Tormentor spawn positions. Dota 7.38+ alternates a single Tormentor across two corner
+/// pads (`info_player_start_dota` `miniboss_location_1`/`2`, with one `npc_dota_miniboss_spawner`
+/// sharing pad 2); older maps carry two `npc_dota_miniboss_spawner` entities.
+pub fn extract_tormentors(entries: &[Entry], default_map: &Index) -> Result<Vec<MarkSpot>, String> {
+    with_lump_fallback(entries, default_map, |lumps| {
+        Ok(extract_spots_from_lumps(lumps, 64.0, |_, _, cn, tn| {
+            cn.eq_ignore_ascii_case("npc_dota_miniboss_spawner")
+                || (cn.eq_ignore_ascii_case("info_player_start_dota")
+                    && tn.to_ascii_lowercase().contains("miniboss_location"))
+        }))
+    })
 }
 
 fn ward_spots_from_worldnode(vwnod: &[u8]) -> Result<Vec<WardSpot>, String> {
@@ -490,8 +767,8 @@ pub fn extract_ward_spots(entries: &[Entry], default_map: &Index) -> Result<Vec<
     ward_spots_from_worldnode(&vwnod)
 }
 
-/// Build a closed circular polyline centered on a cliff ward spot.
-pub fn ward_spot_circle(center: [f32; 3], radius: f32, segments: usize) -> RibbonPolyline {
+/// Build a closed circular polyline centered on a world point.
+pub fn circle_polyline(center: [f32; 3], radius: f32, segments: usize) -> RibbonPolyline {
     let segs = segments.max(8);
     let points = (0..segs)
         .map(|k| {
@@ -502,61 +779,122 @@ pub fn ward_spot_circle(center: [f32; 3], radius: f32, segments: usize) -> Ribbo
     RibbonPolyline { points, fallback_z: center[2], closed: true }
 }
 
+fn inject_polylines(
+    entries: &mut Vec<Entry>,
+    vhcg: &HeightGrid,
+    polylines: &[RibbonPolyline],
+    style: RibbonStyle,
+    model_path: &str,
+    material: Option<&LineMaterial>,
+    srgb: [f64; 3],
+) -> Result<usize, String> {
+    if polylines.is_empty() {
+        return Ok(0);
+    }
+    let mesh = build_polylines_ribbon(polylines, vhcg, style);
+    inject_ribbon_layer(entries, &mesh, model_path, material, srgb_to_linear(srgb))?;
+    Ok(polylines.len())
+}
+
 /// Inject the selected map-mark layers into `entries`, each as its own worldnode mesh & material.
 pub fn add_map_marks(
     entries: &mut Vec<Entry>,
     default_map: &Index,
-    camp_borders: bool,
-    ward_spots: bool,
-    no_ward_zones: bool,
+    flags: MapMarksFlags,
     materials: &MapMarksMaterials,
 ) -> Result<MapMarksCounts, String> {
-    if !camp_borders && !ward_spots && !no_ward_zones {
+    if !flags.any() {
         return Ok(MapMarksCounts::default());
     }
     let vhcg_bytes = read_entry(entries, default_map, "maps/dota.vhcg").ok_or("map marks: maps/dota.vhcg not found")?;
     let vhcg = HeightGrid::parse(&vhcg_bytes)?;
     let mut counts = MapMarksCounts::default();
 
-    if camp_borders {
-        let camps = extract_camp_borders(entries, default_map)?;
-        if !camps.is_empty() {
-            let polylines: Vec<RibbonPolyline> = camps.iter().map(MarkPolygon::to_polyline).collect();
-            let mesh = build_polylines_ribbon(&polylines, &vhcg, CAMP_STYLE);
-            inject_ribbon_layer(
-                entries,
-                &mesh,
-                CAMP_MODEL,
-                materials.camp_borders.as_ref(),
-                srgb_to_linear(CAMP_SRGB),
-            )?;
-            counts.camps = camps.len();
-        }
+    if flags.camp_borders {
+        let polys: Vec<RibbonPolyline> =
+            extract_camp_borders(entries, default_map)?.iter().map(MarkPolygon::to_polyline).collect();
+        counts.camps = inject_polylines(
+            entries,
+            &vhcg,
+            &polys,
+            CAMP_STYLE,
+            CAMP_MODEL,
+            materials.camp_borders.as_ref(),
+            CAMP_SRGB,
+        )?;
     }
-    if ward_spots {
-        let spots = extract_ward_spots(entries, default_map)?;
-        if !spots.is_empty() {
-            let polylines: Vec<RibbonPolyline> =
-                spots.iter().map(|s| ward_spot_circle(s.pos, WARD_SPOT_RADIUS, WARD_SPOT_SEGMENTS)).collect();
-            let mesh = build_polylines_ribbon(&polylines, &vhcg, WARD_STYLE);
-            inject_ribbon_layer(entries, &mesh, WARD_MODEL, materials.ward_spots.as_ref(), srgb_to_linear(WARD_SRGB))?;
-            counts.ward_spots = spots.len();
-        }
+    if flags.ward_spots {
+        let polys: Vec<RibbonPolyline> = extract_ward_spots(entries, default_map)?
+            .iter()
+            .map(|s| circle_polyline(s.pos, WARD_SPOT_RADIUS, WARD_SPOT_SEGMENTS))
+            .collect();
+        counts.ward_spots =
+            inject_polylines(entries, &vhcg, &polys, WARD_STYLE, WARD_MODEL, materials.ward_spots.as_ref(), WARD_SRGB)?;
     }
-    if no_ward_zones {
-        let zones = extract_no_ward_zones(entries, default_map)?;
-        if !zones.is_empty() {
-            let polylines: Vec<RibbonPolyline> = zones.iter().map(MarkPolygon::to_polyline).collect();
-            let mesh = build_polylines_ribbon(&polylines, &vhcg, NO_WARD_STYLE);
-            inject_ribbon_layer(
-                entries,
-                &mesh,
-                NO_WARD_MODEL,
-                materials.no_ward_zones.as_ref(),
-                srgb_to_linear(NO_WARD_SRGB),
-            )?;
-            counts.no_ward_zones = zones.len();
-        }
+    if flags.no_ward_zones {
+        let polys: Vec<RibbonPolyline> =
+            extract_no_ward_zones(entries, default_map)?.iter().map(MarkPolygon::to_polyline).collect();
+        counts.no_ward_zones = inject_polylines(
+            entries,
+            &vhcg,
+            &polys,
+            NO_WARD_STYLE,
+            NO_WARD_MODEL,
+            materials.no_ward_zones.as_ref(),
+            NO_WARD_SRGB,
+        )?;
+    }
+    if flags.rune_spots {
+        let polys: Vec<RibbonPolyline> = extract_rune_spots(entries, default_map)?
+            .iter()
+            .map(|s| circle_polyline(s.pos, RUNE_SPOT_RADIUS, RUNE_SPOT_SEGMENTS))
+            .collect();
+        counts.rune_spots =
+            inject_polylines(entries, &vhcg, &polys, RUNE_STYLE, RUNE_MODEL, materials.rune_spots.as_ref(), RUNE_SRGB)?;
+    }
+    if flags.watcher_radius {
+        let radius = materials.watcher_vision_radius.unwrap_or(WATCHER_VISION_RADIUS);
+        let polys: Vec<RibbonPolyline> = extract_watchers(entries, default_map)?
+            .iter()
+            .map(|s| circle_polyline(s.pos, radius, WATCHER_SEGMENTS))
+            .collect();
+        counts.watchers = inject_polylines(
+            entries,
+            &vhcg,
+            &polys,
+            WATCHER_STYLE,
+            WATCHER_MODEL,
+            materials.watcher_radius.as_ref(),
+            WATCHER_SRGB,
+        )?;
+    }
+    if flags.roshan_pit {
+        let polys: Vec<RibbonPolyline> =
+            extract_roshan_pits(entries, default_map)?.iter().map(MarkPolygon::to_polyline).collect();
+        counts.roshan_pits = inject_polylines(
+            entries,
+            &vhcg,
+            &polys,
+            ROSHAN_STYLE,
+            ROSHAN_MODEL,
+            materials.roshan_pit.as_ref(),
+            ROSHAN_SRGB,
+        )?;
+    }
+    if flags.tormentor_area {
+        let polys: Vec<RibbonPolyline> = extract_tormentors(entries, default_map)?
+            .iter()
+            .map(|s| circle_polyline(s.pos, TORMENTOR_AREA_RADIUS, TORMENTOR_SEGMENTS))
+            .collect();
+        counts.tormentors = inject_polylines(
+            entries,
+            &vhcg,
+            &polys,
+            TORMENTOR_STYLE,
+            TORMENTOR_MODEL,
+            materials.tormentor_area.as_ref(),
+            TORMENTOR_SRGB,
+        )?;
     }
 
     Ok(counts)
