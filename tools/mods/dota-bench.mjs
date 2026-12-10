@@ -4,6 +4,7 @@
  *
  *   npm run dota:bench -- --vpk <mod_dir.vpk> [--hero terrorblade] [--out <folder>] [--camera 900]
  *                          [--skills "q,w,r@enemy,e@self"] [--console-key "\\"] [--short] [--wait-idle]
+ *                          [--console "cmd;cmd"] (with --look: run once the map is up, output in console.log)
  *                          [--idle-seconds 12] [--spawn] [--death] [--map small|full]
  *   npm run dota:bench -- --vpk towers_dir.vpk --towers     the demo's two towers, for tower looks
  *   npm run dota:bench -- --vpk trees.vpk --trees --map full  only the forest of both sides, for tree looks
@@ -628,6 +629,13 @@ async function main() {
     if (process.argv.includes('--trees') || looks) {
       await command('dota_all_vision 1', 'dota_camera_lock 0');
       await sleep(1500);
+      // --console "cmd;cmd": the player's console commands once the map is up (lookups such as
+      // ent_list); their output lands in console.log, which the bench copies next to the pictures
+      const extra = (arg('--console') || '').split(';').map((c) => c.trim()).filter(Boolean);
+      if (extra.length) {
+        for (const c of extra) await command(c);
+        await sleep(1500);
+      }
       const spots = looks
         ? Object.fromEntries(looks.split(';').map((s) => { const [n, xy] = s.split(':'); return [n, xy.split(',').map(Number)]; }))
         : { rad_jungle: SPOTS.rad_jungle, rad_forest: SPOTS.rad_forest, dire_jungle: SPOTS.dire_jungle, dire_forest: [4200, 1200] };
