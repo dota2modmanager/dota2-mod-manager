@@ -26,9 +26,13 @@ pub fn view(core: &mut Core, consume_migration: bool) -> Value {
     let migration = if consume_migration { core.upkeep.take_lang_migration() } else { None };
     let slots = if consume_migration { core.upkeep.take_slot_migration() } else { None };
     let lang_folder = core.upkeep.lang_folder().to_string();
+    let stock_on = core.settings.all().get("stockLookOn") == Some(&Value::Bool(true));
+    let game = core.game();
+    let table_heroes = core.schema.table_heroes(game.as_deref(), stock_on);
     crate::settings_view::settings_view(crate::settings_view::ViewInput {
         settings: core.settings.all(),
         records: core.library.list(),
+        table_heroes: &table_heroes,
         discord_configured: crate::discord_auth::is_configured(),
         lang_folder: &lang_folder,
         migration: migration.unwrap_or(Value::Null),
@@ -94,6 +98,8 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> R {
                         "everyoneWearsMine"
                             | "heroPortraitsStock"
                             | "everyoneExcluded"
+                            | "stockLookOn"
+                            | "stockLookExcluded"
                             | "heroPedestals"
                             | "heroPedestalHeights"
                             | "pedestalHideBase"

@@ -361,6 +361,8 @@ pub fn window_settings() -> &'static HashMap<&'static str, Check> {
             ("everyoneWearsMine", bool_()),
             ("heroPortraitsStock", bool_()),
             ("everyoneExcluded", list(str_(64, 0), 300)),
+            ("stockLookOn", bool_()),
+            ("stockLookExcluded", list(str_(64, 0), 300)),
             ("heroPedestals", custom(hero_pedestals)),
             ("heroPedestalHeights", custom(hero_pedestal_heights)),
             ("pedestalHideBase", bool_()),

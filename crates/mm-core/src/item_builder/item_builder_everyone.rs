@@ -10,7 +10,7 @@
 
 use indexmap::IndexSet;
 use regex::bytes::Regex;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::OnceLock;
 
 use crate::item_builder::as_item;
@@ -143,6 +143,51 @@ pub fn everyone_wears_by_hero(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
     heroes: Option<&[String]>,
 ) -> Result<Vec<(String, SchemaPatch)>, KvError> {
+    build(text, list, beneath, read, heroes, false)
+}
+
+/// Every hero in `heroes` (short names like `skywrath_mage`) wears the game's own default items
+/// in place of paid cosmetics.
+pub fn stock_on_everyone(
+    text: &[u8],
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    heroes: &[String],
+) -> Result<Vec<(String, SchemaPatch)>, KvError> {
+    build(text, &[], &[], read, Some(heroes), true)
+}
+
+/// Every hero that has a stock item in `items_game.txt`, as sorted short names (`skywrath_mage`).
+pub fn heroes_in_table(text: &[u8]) -> Vec<String> {
+    let Ok(items) = items_of(text) else { return Vec::new() };
+    let mut out: BTreeSet<String> = BTreeSet::new();
+    for i in items.iter() {
+        if i.prefab != "default_item" || is_persona_item(i) {
+            continue;
+        }
+        let Some(first) = first_hero(&text[i.start..i.end]) else { continue };
+        let short = first.strip_prefix("npc_dota_hero_").unwrap_or(&first);
+        if out.contains(short) {
+            continue;
+        }
+        if let Ok(h) = item_heroes(text, i.start) {
+            if h.len() == 1 {
+                if let Some(id) = h[0].strip_prefix("npc_dota_hero_") {
+                    out.insert(id.to_string());
+                }
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
+fn build(
+    text: &[u8],
+    list: &[SchemaPatch],
+    beneath: &[Entry],
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    heroes: Option<&[String]>,
+    every_hero: bool,
+) -> Result<Vec<(String, SchemaPatch)>, KvError> {
     let mut files: HashMap<String, &Entry> = HashMap::new();
     for en in list.iter().flat_map(|p| p.assets.iter()).chain(beneath) {
         files.entry(en.path().to_lowercase()).or_insert(en);
@@ -159,16 +204,21 @@ pub fn everyone_wears_by_hero(
     };
     let slot_key = |hero: &str, i: &SchemaItem| format!("{hero}|{}", canonical_item_slot(&inferred_item_slot(i)));
 
-    // the heroes the build dresses, found by path first
+    // the heroes the build dresses: every asked hero in stock mode, else found by path first
     let stocks: Vec<&SchemaItem> = items.iter().filter(|i| i.prefab == "default_item").collect();
-    let mut wanted: HashSet<String> = HashSet::new();
-    for i in &stocks {
-        if !i.model.is_empty() && files.contains_key(&compiled(&i.model).to_lowercase()) {
-            if let Some(h) = hero_of(i)? {
-                wanted.insert(h);
+    let wanted: HashSet<String> = if every_hero {
+        only.clone().unwrap_or_default()
+    } else {
+        let mut w: HashSet<String> = HashSet::new();
+        for i in &stocks {
+            if !i.model.is_empty() && files.contains_key(&compiled(&i.model).to_lowercase()) {
+                if let Some(h) = hero_of(i)? {
+                    w.insert(h);
+                }
             }
         }
-    }
+        w
+    };
     if wanted.is_empty() {
         return Ok(vec![]);
     }
@@ -213,6 +263,7 @@ pub fn everyone_wears_by_hero(
             .clone()
     };
 
+    let tag = if every_hero { "stock on everyone" } else { "everybody's" };
     let mut out = Vec::new();
     for item in items.iter() {
         if item.prefab == "default_item" || blocks.contains_key(item.id.as_str()) {
@@ -256,10 +307,117 @@ pub fn everyone_wears_by_hero(
         let base = blocks.get(stock.id.as_str()).copied().unwrap_or(&text[stock.start..stock.end]);
         let model = Some(item.model.as_str()).filter(|m| !m.is_empty());
         let block = block_in_every_style(&as_item(base, text, &item.id, item.start, model)?, raw)?;
-        out.push((
-            hero,
-            SchemaPatch { id: item.id.clone(), block, assets, source: format!("{}: everybody's", stock.name) },
-        ));
+        out.push((hero, SchemaPatch { id: item.id.clone(), block, assets, source: format!("{}: {tag}", stock.name) }));
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TABLE: &[u8] = br#""items_game"
+{
+	"items"
+	{
+		"100"
+		{
+			"name"		"Axe Default Weapon"
+			"prefab"		"default_item"
+			"item_slot"		"weapon"
+			"model_player"		"models/heroes/axe/axe_weapon.vmdl"
+			"used_by_heroes"
+			{
+				"npc_dota_hero_axe"		"1"
+			}
+		}
+		"200"
+		{
+			"name"		"Paid Axe One"
+			"prefab"		"wearable"
+			"item_slot"		"weapon"
+			"model_player"		"models/items/axe/paid_one/paid_one.vmdl"
+			"used_by_heroes"
+			{
+				"npc_dota_hero_axe"		"1"
+			}
+		}
+		"201"
+		{
+			"name"		"Paid Axe Two"
+			"prefab"		"wearable"
+			"item_slot"		"weapon"
+			"model_player"		"models/items/axe/paid_two/paid_two.vmdl"
+			"used_by_heroes"
+			{
+				"npc_dota_hero_axe"		"1"
+			}
+		}
+		"202"
+		{
+			"name"		"Axe Persona Weapon"
+			"prefab"		"wearable"
+			"item_slot"		"weapon"
+			"model_player"		"models/items/axe/persona/persona.vmdl"
+			"used_by_heroes"
+			{
+				"npc_dota_hero_axe"		"1"
+			}
+		}
+		"300"
+		{
+			"name"		"Lina Default Head"
+			"prefab"		"default_item"
+			"item_slot"		"head"
+			"model_player"		"models/heroes/lina/lina_head.vmdl"
+			"used_by_heroes"
+			{
+				"npc_dota_hero_lina"		"1"
+			}
+		}
+		"301"
+		{
+			"name"		"Paid Lina Head"
+			"prefab"		"wearable"
+			"item_slot"		"head"
+			"model_player"		"models/items/lina/paid_head.vmdl"
+			"used_by_heroes"
+			{
+				"npc_dota_hero_lina"		"1"
+			}
+		}
+	}
+}
+"#;
+
+    #[test]
+    fn stock_on_everyone_replaces_paid_items_with_default_model_and_skips_unwanted_and_persona() {
+        let stock_bytes = b"STOCK-AXE-WEAPON".to_vec();
+        let read = |p: &str| match p {
+            "models/heroes/axe/axe_weapon.vmdl_c" => Some(stock_bytes.clone()),
+            "models/heroes/lina/lina_head.vmdl_c" => Some(b"STOCK-LINA-HEAD".to_vec()),
+            _ => None,
+        };
+        let patches = stock_on_everyone(TABLE, &read, &["axe".to_string()]).unwrap();
+        assert_eq!(patches.len(), 2);
+        let ids: Vec<&str> = patches.iter().map(|(_, p)| p.id.as_str()).collect();
+        assert_eq!(ids, ["200", "201"]);
+        for (hero, p) in &patches {
+            assert_eq!(hero, "npc_dota_hero_axe");
+            assert_eq!(p.source, "Axe Default Weapon: stock on everyone");
+            assert_eq!(p.assets.len(), 1);
+            assert_eq!(p.assets[0].data.as_ref(), stock_bytes.as_slice());
+        }
+        assert_eq!(patches[0].1.assets[0].path(), "models/items/axe/paid_one/paid_one.vmdl_c");
+        assert_eq!(patches[1].1.assets[0].path(), "models/items/axe/paid_two/paid_two.vmdl_c");
+
+        // everyone_wears_by_hero with empty picks still produces nothing
+        let mine = everyone_wears_by_hero(TABLE, &[], &[], &read, Some(&["axe".to_string()])).unwrap();
+        assert!(mine.is_empty());
+    }
+
+    #[test]
+    fn heroes_in_table_lists_short_names_sorted() {
+        assert_eq!(heroes_in_table(TABLE), ["axe", "lina"]);
+    }
 }

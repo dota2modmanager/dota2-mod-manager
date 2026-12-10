@@ -24,6 +24,12 @@ use crate::vpk::Entry;
 /// Entries the mod folder's paks may hold with everybody's look in them: 5,462 was seen working.
 pub const EVERYONE_ENTRY_BUDGET: usize = 4500;
 
+/// Entries the whole table pak (own picks + everybody's look + stock on everyone) may hold when
+/// default cosmetics on everyone is on. On the 2026-12-10 game build, stock on everyone for all
+/// 125 heroes produced 10,038 items and 9,826 entries and ran in hero demo on Skywrath Mage across
+/// every ability with no wrong models; the #414 limit above hit only the user's own models.
+pub const STOCK_ENTRY_BUDGET: usize = 10_500;
+
 /// The heroes of the user's item builder picks (skywrath_mage), the one picked most lately first.
 /// A switched-off pick does not count; ties go by name.
 pub fn heroes_by_recency(records: &[Value]) -> Vec<String> {
@@ -167,5 +173,38 @@ mod tests {
         let b = within_budget(all, &[], &[], &["lina".into()], 3);
         assert_eq!(ids(&b), ["3", "1"]);
         assert_eq!(b.left, ["axe"]);
+    }
+
+    #[test]
+    fn stock_budget_keeps_whole_heroes_alphabetically_beside_own_and_everyone_entries() {
+        // own picks + everyone already occupy 3 paths (+ table = 4); budget 7 leaves room for 3
+        let own = [patch("pick", &["pick/1.vmdl_c"]), patch("ev", &["ev/1.vmdl_c", "ev/2.vmdl_c"])];
+        let all = vec![
+            hero("pudge", "30", &["s/p1.vmdl_c"]),
+            hero("axe", "10", &["s/a1.vmdl_c", "s/a2.vmdl_c"]),
+            hero("lina", "20", &["s/l1.vmdl_c", "s/l2.vmdl_c"]),
+        ];
+        let alpha = vec!["axe".into(), "lina".into(), "pudge".into()];
+        let b = within_budget(all, &own, &[], &alpha, 7);
+        // axe (2) fits -> 6, lina (2) would make 8 -> left out, pudge (1) fits -> 7
+        assert_eq!(ids(&b), ["10", "30"]);
+        assert_eq!(b.left, ["lina"]);
+    }
+
+    #[test]
+    fn stock_entry_budget_fits_full_roster_and_caps_overflow() {
+        const { assert!(STOCK_ENTRY_BUDGET > EVERYONE_ENTRY_BUDGET) };
+        // table (1) + 10,498 own entries = 10,499; budget 10,500 leaves room for 1 more path
+        let own_files: Vec<String> = (0..STOCK_ENTRY_BUDGET - 2).map(|i| format!("own/{i}.vmdl_c")).collect();
+        let own = [SchemaPatch {
+            id: "own".into(),
+            block: Vec::new(),
+            assets: own_files.iter().map(|f| entry_at(f, empty())).collect(),
+            source: String::new(),
+        }];
+        let all = vec![hero("axe", "1", &["s/a.vmdl_c"]), hero("lina", "2", &["s/l.vmdl_c"])];
+        let b = within_budget(all, &own, &[], &["axe".into(), "lina".into()], STOCK_ENTRY_BUDGET);
+        assert_eq!(ids(&b), ["1"]);
+        assert_eq!(b.left, ["lina"]);
     }
 }

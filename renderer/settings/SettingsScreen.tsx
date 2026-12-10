@@ -21,7 +21,7 @@ import { Diagnostics } from './Diagnostics.tsx';
 import { CompilerRows, type CompilerActions } from './CompilerBlock.tsx';
 import { PreviewCacheRow } from './PreviewCacheBlock.tsx';
 import { GridRows } from './GridBlock.tsx';
-import { GameFilesRows, type EveryoneModel } from './GameFilesBlock.tsx';
+import { GameFilesRows, type EveryoneModel, type StockLookModel } from './GameFilesBlock.tsx';
 import { BackgroundRow } from './BackgroundBlock.tsx';
 import { ThemesRows } from './ThemesBlock.tsx';
 import { Toggle } from './Toggle.tsx';
@@ -42,6 +42,8 @@ export interface SettingsModel {
   stockPortraits: boolean;
   /** the item builder's look on everybody playing the hero */
   everyone: EveryoneModel;
+  /** default game items on every hero except the excluded ones */
+  stockLook: StockLookModel;
   beta: { eligible: boolean; on: boolean };
   dotaPath: string;
   dotaValid: boolean;
@@ -73,6 +75,9 @@ export interface SettingsActions extends CompilerActions {
   everyone: () => void;
   /** a hero excluded from the look on everybody, or let back in */
   everyoneHero: (id: string) => void;
+  stockLook: () => void;
+  /** a hero left with its paid cosmetics when default cosmetics on everyone is on */
+  stockLookHero: (id: string) => void;
   beta: () => void;
   detect: () => void;
   browse: () => void;
@@ -193,7 +198,11 @@ function SettingsScreen({ m, actions }: { m: SettingsModel; actions: SettingsAct
               hint={L`Dota читает не больше 99 паков, и примерно на шестидесятом моде место кончается. Тогда приложение само сложит выключенные и самые новые моды в «Общий пак»: он занимает один слот, а каждый мод в нём включается и выключается по отдельности в «Моих модах». Выключи, если следишь за слотами сам.`}>
               <Toggle id="autoPackToggle" on={m.autoPack} label={L`Общий пак, когда кончаются слоты`} onClick={actions.autoPack} />
             </Row>
-            <GameFilesRows everyone={m.everyone} onEveryone={actions.everyone} onHero={actions.everyoneHero} stock={m.stockPortraits} onStock={actions.stockPortraits} />
+            <GameFilesRows
+              everyone={m.everyone} onEveryone={actions.everyone} onHero={actions.everyoneHero}
+              stockLook={m.stockLook} onStockLook={actions.stockLook} onStockLookHero={actions.stockLookHero}
+              stock={m.stockPortraits} onStock={actions.stockPortraits}
+            />
             <GridRows />
           </Section>
 

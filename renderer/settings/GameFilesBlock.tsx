@@ -29,6 +29,16 @@ export interface EveryoneModel {
   leftOut: string[];
 }
 
+export interface StockLookModel {
+  on: boolean;
+  /** every hero in the game's item table */
+  heroes: { id: string; name: string }[];
+  /** the heroes left in their paid cosmetics */
+  excluded: string[];
+  /** who the last build left out */
+  leftOut: string[];
+}
+
 /** The edit fell off or half-landed: a Dota update, Steam's file check, another patcher. */
 function trouble(): boolean {
   const st = state.patchState;
@@ -37,8 +47,9 @@ function trouble(): boolean {
   return Boolean(st.stale || !st.patched || (st.signable && !st.signed) || st.foreign);
 }
 
-export function GameFilesRows({ everyone, onEveryone, onHero, stock, onStock }: {
+export function GameFilesRows({ everyone, onEveryone, onHero, stockLook, onStockLook, onStockLookHero, stock, onStock }: {
   everyone: EveryoneModel; onEveryone: () => void; onHero: (id: string) => void;
+  stockLook: StockLookModel; onStockLook: () => void; onStockLookHero: (id: string) => void;
   /** hero portraits as Valve drew them, whatever arcana or persona the builder put on */
   stock: boolean; onStock: () => void;
 }) {
@@ -62,6 +73,7 @@ export function GameFilesRows({ everyone, onEveryone, onHero, stock, onStock }: 
   };
 
   const everyoneLabel = L`Мой вид на всех, кто играет этим героем`;
+  const stockLookLabel = L`Стандартная косметика у всех`;
   return (
     <>
       <Row label={L`Таблица предметов`}
@@ -77,7 +89,31 @@ export function GameFilesRows({ everyone, onEveryone, onHero, stock, onStock }: 
         hint={L`Кто бы ни играл героем, которого ты собрал в конструкторе, союзник или враг, у тебя на экране он будет в твоих предметах. Видишь это только ты.`}>
         <Toggle id="everyoneToggle" on={everyone.on} label={everyoneLabel} disabled={!on} onClick={onEveryone} />
       </Row>
-      {on && everyone.on && everyone.built.length > 0 && <EveryoneHeroes m={everyone} onHero={onHero} />}
+      {on && everyone.on && everyone.built.length > 0 && (
+        <ExcludedHeroes
+          heroes={everyone.built}
+          excluded={everyone.excluded}
+          leftOut={everyone.leftOut}
+          label={L`Кроме героев`}
+          hint={L`Все собранные герои, начиная с тех, что ты собирал последними, сколько выдержит игра. Исключи тех, кто не нужен.`}
+          idPrefix="everyoneHero"
+          onHero={onHero}
+        />
+      )}
+      <Row label={stockLookLabel}
+        hint={L`Только у тебя: все герои в стандартных предметах. Персоны и арканы, меняющие героя, не трогаются.`}>
+        <Toggle id="stockLookToggle" on={stockLook.on} label={stockLookLabel} disabled={!on} onClick={onStockLook} />
+      </Row>
+      {on && stockLook.on && stockLook.heroes.length > 0 && (
+        <ExcludedHeroes
+          heroes={stockLook.heroes}
+          excluded={stockLook.excluded}
+          leftOut={stockLook.leftOut}
+          label={L`Оставить косметику у героев`}
+          idPrefix="stockLookHero"
+          onHero={onStockLookHero}
+        />
+      )}
       <Row label={L`Обычные портреты героев`}
         hint={L`Аркана или личность в конструкторе меняет портрет героя в сетке выбора, на верхней панели и в таблице счёта. Включи, и портреты останутся как у Valve, а сам образ в матче не изменится.`}>
         <Toggle id="stockPortraitsToggle" on={stock} label={L`Обычные портреты героев`} onClick={onStock} />
@@ -87,22 +123,29 @@ export function GameFilesRows({ everyone, onEveryone, onHero, stock, onStock }: 
   );
 }
 
-/** Which heroes the look on everybody leaves alone, and who the last build could not fit. */
-function EveryoneHeroes({ m, onHero }: { m: EveryoneModel; onHero: (id: string) => void }) {
-  const names = new Map(m.built.map((h) => [h.id, heroName(h.name)]));
-  const leftNames = m.leftOut.map((id) => names.get(id) ?? id);
+/** Heroes excluded from a look-on-everyone setting, plus who the last build could not fit. */
+function ExcludedHeroes({ heroes, excluded, leftOut, label, hint, idPrefix, onHero }: {
+  heroes: { id: string; name: string }[];
+  excluded: string[];
+  leftOut: string[];
+  label: string;
+  hint?: string;
+  idPrefix: string;
+  onHero: (id: string) => void;
+}) {
+  const names = new Map(heroes.map((h) => [h.id, heroName(h.name)]));
+  const leftNames = leftOut.map((id) => names.get(id) ?? id);
   // a library of a hundred heroes leaves out dozens: the first few, and how many more
   const left = leftNames.length > 10 ? `${leftNames.slice(0, 10).join(', ')} ${L`и ещё ${leftNames.length - 10}`}` : leftNames.join(', ');
   return (
     <>
-      {/* a hundred heroes built is a hundred chips: only the excluded ones are drawn, the rest are typed */}
-      <Row sub label={L`Кроме героев`}
-        hint={L`Все собранные герои, начиная с тех, что ты собирал последними, сколько выдержит игра. Исключи тех, кто не нужен.`}>
-        <HeroPicker built={m.built} chosen={m.excluded} names={names} onPick={onHero} />
+      {/* a hundred heroes is a hundred chips: only the excluded ones are drawn, the rest are typed */}
+      <Row sub label={label} hint={hint}>
+        <HeroPicker built={heroes} chosen={excluded} names={names} idPrefix={idPrefix} onPick={onHero} />
       </Row>
-      {m.excluded.length > 0 && (
-        <div className="settings-heroes" role="group" aria-label={L`Кроме героев`}>
-          {m.excluded.map((id) => (
+      {excluded.length > 0 && (
+        <div className="settings-heroes" role="group" aria-label={label}>
+          {excluded.map((id) => (
             <button key={id} className="fchip" data-hero={id} aria-label={L`Вернуть ${names.get(id) ?? id}`} onClick={() => onHero(id)}>
               {names.get(id) ?? id}<span className="ms">close</span>
             </button>

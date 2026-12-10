@@ -68,6 +68,12 @@ export interface StoredSettings {
   everyoneExcluded: string[];
   /** the heroes the last build left out to stay under that limit */
   everyoneLeftOut: string[];
+  /** every hero wears the game's default items instead of paid cosmetics (crates/mm-core/src/item_builder/item_builder_everyone.rs) */
+  stockLookOn: boolean;
+  /** the heroes left with their paid cosmetics when stockLookOn is on */
+  stockLookExcluded: string[];
+  /** the heroes the last stock-look build left out to stay under the pak budget */
+  stockLookLeftOut: string[];
   /** each hero's own pedestal on the loadout screen, hero id to model (crates/mm-core/src/item_builder/hero_pedestals.rs) */
   heroPedestals?: Record<string, string>;
   /** each hero's pedestal moved up or down from its feet, in the game's units (-64 to 64) */
@@ -115,6 +121,8 @@ export interface AppSettings extends StoredSettings {
   dotaPathValid: boolean;
   /** the heroes the user built with the item builder, picked last first */
   everyoneBuilt: { id: string; name: string }[];
+  /** every hero in the game's item table, for "default cosmetics on everyone" */
+  stockLookHeroes: { id: string; name: string }[];
   minify: MinifyState | null;
   discordConfigured: boolean;
   gameLang: {
