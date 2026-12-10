@@ -59,7 +59,9 @@ pub(crate) use game::{
     game_icons, game_repair, game_upkeep, gsi, hero_grid, minify, particle_check, patch_watch, stale_interface,
     steam_appstate, terrain_age, update_impact, video_settings,
 };
-pub use game::{game_watch, gamelang, hero_names, patcher, patcher_gameinfo, patcher_signatures, steam};
+pub use game::{
+    game_watch, gameinfo_convars, gamelang, hero_names, patcher, patcher_gameinfo, patcher_signatures, steam,
+};
 pub(crate) use install::{
     adopt, atomic_file, generated_pak, import, installer_downloads, installer_files, installer_folder, installer_slots,
     installer_write, library, mod_id, mod_parts, mod_update, mods_listing, overlays, remove_everything, slot_zones,

@@ -80,6 +80,10 @@ export interface StoredSettings {
   stockCouriers: boolean;
   /** ground vision / true-sight rings around placed Observer and Sentry wards (crates/mm-core/src/looks/ward_rings.rs) */
   wardRings: boolean;
+  /** Dota Plus ConVars written into the game's gameinfo.gi at every start (crates/mm-core/src/game/gameinfo_convars.rs) */
+  forceDotaPlus: boolean;
+  /** dota_hud_chat_enable_all_emoticons written into gameinfo.gi the same way */
+  allEmoticons: boolean;
   /** each hero's own pedestal on the loadout screen, hero id to model (crates/mm-core/src/item_builder/hero_pedestals.rs) */
   heroPedestals?: Record<string, string>;
   /** each hero's pedestal moved up or down from its feet, in the game's units (-64 to 64) */
