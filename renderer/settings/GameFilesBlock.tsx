@@ -47,9 +47,11 @@ function trouble(): boolean {
   return Boolean(st.stale || !st.patched || (st.signable && !st.signed) || st.foreign);
 }
 
-export function GameFilesRows({ everyone, onEveryone, onHero, stockLook, onStockLook, onStockLookHero, stock, onStock }: {
+export function GameFilesRows({ everyone, onEveryone, onHero, stockLook, onStockLook, onStockLookHero, stockWards, onStockWards, stockCouriers, onStockCouriers, stock, onStock }: {
   everyone: EveryoneModel; onEveryone: () => void; onHero: (id: string) => void;
   stockLook: StockLookModel; onStockLook: () => void; onStockLookHero: (id: string) => void;
+  stockWards: boolean; onStockWards: () => void;
+  stockCouriers: boolean; onStockCouriers: () => void;
   /** hero portraits as Valve drew them, whatever arcana or persona the builder put on */
   stock: boolean; onStock: () => void;
 }) {
@@ -74,6 +76,8 @@ export function GameFilesRows({ everyone, onEveryone, onHero, stockLook, onStock
 
   const everyoneLabel = L`Мой вид на всех, кто играет этим героем`;
   const stockLookLabel = L`Стандартная косметика у всех`;
+  const stockWardsLabel = L`Стандартные варды у всех`;
+  const stockCouriersLabel = L`Стандартный курьер у всех`;
   return (
     <>
       <Row label={L`Таблица предметов`}
@@ -114,6 +118,14 @@ export function GameFilesRows({ everyone, onEveryone, onHero, stockLook, onStock
           onHero={onStockLookHero}
         />
       )}
+      <Row label={stockWardsLabel}
+        hint={L`Только у тебя: каждый вард как обычный, той же модели и размера, без эффектов.`}>
+        <Toggle id="stockWardsToggle" on={stockWards} label={stockWardsLabel} disabled={!on} onClick={onStockWards} />
+      </Row>
+      <Row label={stockCouriersLabel}
+        hint={L`Только у тебя: каждый курьер как ослик по умолчанию, без эффектов.`}>
+        <Toggle id="stockCouriersToggle" on={stockCouriers} label={stockCouriersLabel} disabled={!on} onClick={onStockCouriers} />
+      </Row>
       <Row label={L`Обычные портреты героев`}
         hint={L`Аркана или личность в конструкторе меняет портрет героя в сетке выбора, на верхней панели и в таблице счёта. Включи, и портреты останутся как у Valve, а сам образ в матче не изменится.`}>
         <Toggle id="stockPortraitsToggle" on={stock} label={L`Обычные портреты героев`} onClick={onStock} />

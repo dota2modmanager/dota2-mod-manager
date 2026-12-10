@@ -810,5 +810,9 @@ const EN = {
   "Стандартная косметика у всех": "Default cosmetics on everyone",
   "Только у тебя: все герои в стандартных предметах. Персоны и арканы, меняющие героя, не трогаются.": "Only on your screen: every hero in the game's default items. Personas and hero-changing arcanas stay as they are.",
   "Оставить косметику у героев": "Keep cosmetics on these heroes",
+  "Стандартные варды у всех": "Default wards on everyone",
+  "Только у тебя: каждый вард как обычный, той же модели и размера, без эффектов.": "Only on your screen: every ward looks like the default one, same model and size, no effects.",
+  "Стандартный курьер у всех": "Default courier on everyone",
+  "Только у тебя: каждый курьер как ослик по умолчанию, без эффектов.": "Only on your screen: every courier looks like the default donkey, no effects.",
 };
 window.EN_MORE = EN;

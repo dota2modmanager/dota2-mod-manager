@@ -100,6 +100,8 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> R {
                             | "everyoneExcluded"
                             | "stockLookOn"
                             | "stockLookExcluded"
+                            | "stockWards"
+                            | "stockCouriers"
                             | "heroPedestals"
                             | "heroPedestalHeights"
                             | "pedestalHideBase"

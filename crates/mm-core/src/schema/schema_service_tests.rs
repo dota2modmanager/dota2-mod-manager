@@ -317,3 +317,32 @@ fn stock_look_yields_to_existing_ids_and_paths_and_budgets_alphabetically() {
     assert_eq!(kept.patches[0].assets[0].path(), "axe/keep.vmdl_c");
     assert_eq!(kept.left, ["lina"]);
 }
+
+#[test]
+fn stock_props_yields_to_existing_ids_and_paths_while_keeping_visuals_only_patches() {
+    use crate::vpk::{empty, entry_at};
+    let mk = |id: &str, files: &[&str]| SchemaPatch {
+        id: id.into(),
+        block: Vec::new(),
+        assets: files.iter().map(|f| entry_at(f, empty())).collect(),
+        source: String::new(),
+    };
+    let list = [mk("200", &["own/taken.vmdl_c"])];
+    let beneath = [entry_at("under/base.vmdl_c", empty())];
+    let patches = vec![
+        mk("200", &["ward/other.vmdl_c"]),                    // same id as list -> dropped
+        mk("201", &["Own/Taken.vmdl_c", "ward/keep.vmdl_c"]), // colliding asset dropped
+        mk("301", &["under/base.vmdl_c"]),                    // asset in beneath, block kept
+        mk("302", &["courier/shared.vmdl_c"]),                // kept with asset
+        mk("303", &["courier/shared.vmdl_c"]),                // duplicate asset dropped, block kept
+    ];
+    let (kept, wards, couriers) = filter_stock_props(patches, 2, &list, &beneath);
+    assert_eq!(wards, 1);
+    assert_eq!(couriers, 3);
+    let ids: Vec<&str> = kept.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(ids, ["201", "301", "302", "303"]);
+    assert_eq!(kept[0].assets.iter().map(|e| e.path()).collect::<Vec<_>>(), ["ward/keep.vmdl_c"]);
+    assert!(kept[1].assets.is_empty());
+    assert_eq!(kept[2].assets.iter().map(|e| e.path()).collect::<Vec<_>>(), ["courier/shared.vmdl_c"]);
+    assert!(kept[3].assets.is_empty());
+}

@@ -40,6 +40,7 @@ pub mod item_portraits;
 pub mod item_skin;
 pub mod item_sounds;
 pub mod item_visuals;
+pub mod stock_props;
 pub mod unusual_effects;
 
 use regex::bytes::Regex;

@@ -29,6 +29,7 @@ use crate::schema_build::{is_item_pick, TableBuild};
 use crate::schema_deploy;
 use crate::schema_merge::{Conflict, Patch};
 use crate::settings::Settings;
+use crate::stock_props::{stock_couriers, stock_wards};
 
 /// The app's own code, as a stamp: a build the item builder made is only as right as the code
 /// that made it, so a new build of the app builds the picks again. The TypeScript hashes its
@@ -143,6 +144,8 @@ pub struct Inputs {
     schema_patch: bool,
     everyone: bool,
     stock_look: bool,
+    stock_wards: bool,
+    stock_couriers: bool,
     stock_portraits: bool,
     excluded: HashSet<String>,
     stock_excluded: HashSet<String>,
@@ -165,6 +168,8 @@ impl Inputs {
             schema_patch: ctx.on("schemaPatch"),
             everyone: ctx.on("everyoneWearsMine"),
             stock_look: ctx.on("stockLookOn"),
+            stock_wards: ctx.on("stockWards"),
+            stock_couriers: ctx.on("stockCouriers"),
             stock_portraits: ctx.on("heroPortraitsStock"),
             excluded: hero_set("everyoneExcluded"),
             stock_excluded: hero_set("stockLookExcluded"),
@@ -424,6 +429,12 @@ impl SchemaService {
             list.extend(more);
             stock_left_out = Some(left);
         }
+        // every paid ward and/or courier as the game's default, yielding to picks above
+        if inputs.stock_wards || inputs.stock_couriers {
+            let more =
+                Self::stock_props(inputs.stock_wards, inputs.stock_couriers, &base.0, &list, &beneath, game, log)?;
+            list.extend(more);
+        }
         if list.is_empty() {
             return Ok(Making::Nothing { left_out, stock_left_out });
         }
@@ -570,6 +581,32 @@ impl SchemaService {
             ));
         }
         Ok((kept.patches, kept.left))
+    }
+
+    /// Default ward and/or courier for every paid one in the table, yielding to patches and paths
+    /// already in `list` or `beneath`.
+    fn stock_props(
+        wards: bool,
+        couriers: bool,
+        text: &[u8],
+        list: &[SchemaPatch],
+        beneath: &[crate::vpk::Entry],
+        game: &std::path::Path,
+        log: &mut dyn FnMut(String),
+    ) -> Result<Vec<SchemaPatch>, String> {
+        let ix =
+            crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let ward_patches = if wards { stock_wards(text, &read).map_err(|e| e.to_string())? } else { Vec::new() };
+        let courier_patches =
+            if couriers { stock_couriers(text, &read).map_err(|e| e.to_string())? } else { Vec::new() };
+        let ward_split = ward_patches.len();
+        let mut combined = ward_patches;
+        combined.extend(courier_patches);
+        let (kept, ward_kept, courier_kept) = filter_stock_props(combined, ward_split, list, beneath);
+        let assets: usize = kept.iter().map(|p| p.assets.len()).sum();
+        log(format!("schema: default props added {ward_kept} ward(s), {courier_kept} courier(s), {assets} model(s)"));
+        Ok(kept)
     }
 
     /// A Dota update overwrites the patched gameinfo and moves the item table underneath our
@@ -770,6 +807,35 @@ fn budget_stock_patches(
         !p.assets.is_empty()
     });
     within_budget(all, list, beneath, heroes, budget)
+}
+
+/// Drop stock-prop patches whose id is already in `list` and any asset whose path is already in
+/// `list`, `beneath`, or an earlier kept patch. Keeps patches with zero remaining assets so
+/// visuals-only overrides (e.g. skin or particle stripping) still apply.
+fn filter_stock_props(
+    patches: Vec<SchemaPatch>,
+    ward_split: usize,
+    list: &[SchemaPatch],
+    beneath: &[crate::vpk::Entry],
+) -> (Vec<SchemaPatch>, usize, usize) {
+    let mut existing_ids: HashSet<String> = list.iter().map(|p| p.id.clone()).collect();
+    let mut existing_paths: HashSet<String> =
+        list.iter().flat_map(|p| p.assets.iter()).chain(beneath).map(|e| e.path().to_lowercase()).collect();
+    let mut out = Vec::with_capacity(patches.len());
+    let (mut wards, mut couriers) = (0usize, 0usize);
+    for (i, mut p) in patches.into_iter().enumerate() {
+        if !existing_ids.insert(p.id.clone()) {
+            continue;
+        }
+        p.assets.retain(|e| existing_paths.insert(e.path().to_lowercase()));
+        if i < ward_split {
+            wards += 1;
+        } else {
+            couriers += 1;
+        }
+        out.push(p);
+    }
+    (out, wards, couriers)
 }
 
 #[cfg(test)]
