@@ -46,15 +46,15 @@ pub const NO_WARD_MATERIAL_COMPILED: &str = "materials/d2mm_no_ward_zones.vmat_c
 /// High-contrast red for no-ward trigger zones.
 pub const NO_WARD_SRGB: [f64; 3] = [0.92, 0.14, 0.22];
 
-/// Distinct z-lifts per layer (high-ground uses 8.0) prevent Z-fighting where outlines cross.
+/// Thin lines (half width 4.5) that mark the ground without hiding it; distinct z-lifts per layer (high-ground uses 8.0) prevent Z-fighting where outlines cross.
 pub const CAMP_STYLE: RibbonStyle =
-    RibbonStyle { half_width: 8.0, z_lift: 8.5, clear_radius: 32.0, max_segment_len: 64.0 };
+    RibbonStyle { half_width: 4.5, z_lift: 8.5, clear_radius: 32.0, max_segment_len: 64.0 };
 pub const NO_WARD_STYLE: RibbonStyle =
-    RibbonStyle { half_width: 8.0, z_lift: 9.0, clear_radius: 32.0, max_segment_len: 64.0 };
+    RibbonStyle { half_width: 4.5, z_lift: 9.0, clear_radius: 32.0, max_segment_len: 64.0 };
 /// Clear radius 40 matches high-ground and keeps the ring lip at the cliff-top height instead of
 /// sagging down the vertical cliff sides.
 pub const WARD_STYLE: RibbonStyle =
-    RibbonStyle { half_width: 7.0, z_lift: 9.5, clear_radius: 40.0, max_segment_len: 0.0 };
+    RibbonStyle { half_width: 4.5, z_lift: 9.5, clear_radius: 40.0, max_segment_len: 0.0 };
 
 /// One extracted 2D footprint polygon in Source 2 world XY coordinates.
 #[derive(Debug, Clone)]

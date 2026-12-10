@@ -29,7 +29,7 @@ export function TerrainPicker({ m, actions }: { m: DecorModalModel; actions: Dec
         <input type="checkbox" className="lib-check" checked={m.campBorders} onChange={(e) => actions.campBorders(e.currentTarget.checked)} />
         <span>{L`Границы нейтральных кемпов`}</span>
       </label>
-      {m.campBorders && <span className="opt-slider-step">{L`Рисует на земле рамки спавна нейтральных кемпов — видно, где блокируется и стакается лагерь`}</span>}
+      {m.campBorders && <span className="opt-slider-step">{L`Рисует на земле рамки спавна нейтральных кемпов: видно, где блокируется и стакается лагерь`}</span>}
       <label className="opt-check">
         <input type="checkbox" className="lib-check" checked={m.wardSpots} onChange={(e) => actions.wardSpots(e.currentTarget.checked)} />
         <span>{L`Места для вардов на клифах`}</span>

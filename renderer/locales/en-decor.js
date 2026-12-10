@@ -122,7 +122,7 @@ const EN = {
   "Линия границы возвышенности": "High-ground edge line",
   "Рисует на земле полосу на границе хайграунда, где меняется обзор и промах снизу вверх. Удобно на ландшафтах без ступенек": "Draws a line on the ground along the high-ground edge where vision and uphill miss chance switch. Useful on terrains without stairs",
   "Границы нейтральных кемпов": "Neutral camp borders",
-  "Рисует на земле рамки спавна нейтральных кемпов — видно, где блокируется и стакается лагерь": "Draws each neutral camp's spawn box on the ground so you can see where blocking and stacking work",
+  "Рисует на земле рамки спавна нейтральных кемпов: видно, где блокируется и стакается лагерь": "Draws each neutral camp's spawn box on the ground so you can see where blocking and stacking work",
   "Места для вардов на клифах": "Ward spots on cliffs",
   "Обводит зелёными кругами возвышенности-столбы, на которые можно поставить вард": "Draws bright green circles around the cliff pillars where wards can be placed",
   "Зоны, где нельзя ставить варды": "No-ward zones",
