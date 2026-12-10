@@ -7,6 +7,7 @@
  *                          [--idle-seconds 12] [--spawn] [--death] [--map small|full]
  *   npm run dota:bench -- --vpk towers_dir.vpk --towers     the demo's two towers, for tower looks
  *   npm run dota:bench -- --vpk trees.vpk --trees --map full  only the forest of both sides, for tree looks
+ *   npm run dota:bench -- --with-mods --look mid:-544,-400;base:-4100,-3700 --map full  the camera over the spots given
  *   npm run dota:bench -- --hero terrorblade                the game as it is, for comparison
  *   npm run dota:bench -- --vpk pick.vpk --schema items_game.txt --hero juggernaut
  *                          a build that changes the item table too (tools/mods/dota-bench/schema.mjs)
@@ -622,14 +623,18 @@ async function main() {
     await sleep(4000);
     // --trees: only the forest, for tree looks: the camera over each wooded spot of the full map
     // (use --map full), all vision on so the fog does not grey the trees out, and nothing else
-    if (process.argv.includes('--trees')) {
+    // --look name:x,y;name:x,y does the same over the spots given, for any map look
+    const looks = arg('--look');
+    if (process.argv.includes('--trees') || looks) {
       await command('dota_all_vision 1', 'dota_camera_lock 0');
       await sleep(1500);
-      const spots = { rad_jungle: SPOTS.rad_jungle, rad_forest: SPOTS.rad_forest, dire_jungle: SPOTS.dire_jungle, dire_forest: [4200, 1200] };
+      const spots = looks
+        ? Object.fromEntries(looks.split(';').map((s) => { const [n, xy] = s.split(':'); return [n, xy.split(',').map(Number)]; }))
+        : { rad_jungle: SPOTS.rad_jungle, rad_forest: SPOTS.rad_forest, dire_jungle: SPOTS.dire_jungle, dire_forest: [4200, 1200] };
       for (const [spot, [x, y]] of Object.entries(spots)) {
         await command(`dota_camera_set_lookatpos ${x} ${y}`);
         await sleep(2500);
-        shot(`10-trees-${spot}`);
+        shot(`10-${looks ? 'look' : 'trees'}-${spot}`);
       }
       fs.writeFileSync(path.join(out, 'verdict.json'), JSON.stringify({ vpk: vpk ?? null, trees: Object.keys(spots), notes }, null, 2));
       return;
