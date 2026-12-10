@@ -365,6 +365,7 @@ pub fn window_settings() -> &'static HashMap<&'static str, Check> {
             ("stockLookExcluded", list(str_(64, 0), 300)),
             ("stockWards", bool_()),
             ("stockCouriers", bool_()),
+            ("wardRings", bool_()),
             ("heroPedestals", custom(hero_pedestals)),
             ("heroPedestalHeights", custom(hero_pedestal_heights)),
             ("pedestalHideBase", bool_()),

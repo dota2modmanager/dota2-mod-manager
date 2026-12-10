@@ -93,6 +93,7 @@ pub fn remove_everything(
         let _ = settings.set("matchHero", Value::Null);
         let _ = settings.set("matchPlanned", json!(false));
         let _ = settings.set("matchPlanEnded", Value::Null);
+        let _ = settings.set("wardRings", json!(false));
     }
     (errors, removed)
 }

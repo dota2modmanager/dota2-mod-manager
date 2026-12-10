@@ -47,11 +47,12 @@ function trouble(): boolean {
   return Boolean(st.stale || !st.patched || (st.signable && !st.signed) || st.foreign);
 }
 
-export function GameFilesRows({ everyone, onEveryone, onHero, stockLook, onStockLook, onStockLookHero, stockWards, onStockWards, stockCouriers, onStockCouriers, stock, onStock }: {
+export function GameFilesRows({ everyone, onEveryone, onHero, stockLook, onStockLook, onStockLookHero, stockWards, onStockWards, stockCouriers, onStockCouriers, wardRings, onWardRings, stock, onStock }: {
   everyone: EveryoneModel; onEveryone: () => void; onHero: (id: string) => void;
   stockLook: StockLookModel; onStockLook: () => void; onStockLookHero: (id: string) => void;
   stockWards: boolean; onStockWards: () => void;
   stockCouriers: boolean; onStockCouriers: () => void;
+  wardRings: boolean; onWardRings: () => void;
   /** hero portraits as Valve drew them, whatever arcana or persona the builder put on */
   stock: boolean; onStock: () => void;
 }) {
@@ -78,6 +79,7 @@ export function GameFilesRows({ everyone, onEveryone, onHero, stockLook, onStock
   const stockLookLabel = L`Стандартная косметика у всех`;
   const stockWardsLabel = L`Стандартные варды у всех`;
   const stockCouriersLabel = L`Стандартный курьер у всех`;
+  const wardRingsLabel = L`Кольца обзора у вардов`;
   return (
     <>
       <Row label={L`Таблица предметов`}
@@ -125,6 +127,10 @@ export function GameFilesRows({ everyone, onEveryone, onHero, stockLook, onStock
       <Row label={stockCouriersLabel}
         hint={L`Только у тебя: каждый курьер как ослик по умолчанию, без эффектов.`}>
         <Toggle id="stockCouriersToggle" on={stockCouriers} label={stockCouriersLabel} disabled={!on} onClick={onStockCouriers} />
+      </Row>
+      <Row label={wardRingsLabel}
+        hint={L`Жёлтое кольцо - обзор Observer (1600), синее - где Sentry видит невидимых (1050). Видно у всех вардов, которые ты видишь.`}>
+        <Toggle id="wardRingsToggle" on={wardRings} label={wardRingsLabel} onClick={onWardRings} />
       </Row>
       <Row label={L`Обычные портреты героев`}
         hint={L`Аркана или личность в конструкторе меняет портрет героя в сетке выбора, на верхней панели и в таблице счёта. Включи, и портреты останутся как у Valve, а сам образ в матче не изменится.`}>

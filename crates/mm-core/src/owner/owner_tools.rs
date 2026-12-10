@@ -623,6 +623,7 @@ pub fn rebuild_generated(
     done.extend(
         crate::menu_background_service::MenuBackground::new(user_data, game.clone()).rebuild(inst, lib, ids, log),
     );
+    done.extend(crate::ward_rings::rebuild(game.as_deref(), inst, lib, ids, log));
     if let Some(game) = game {
         let panels = crate::menu_panels::MenuPanels { game, lang: if lang() == "ru" { "russian" } else { "english" } };
         done.extend(panels.rebuild(inst, lib, ids, log));

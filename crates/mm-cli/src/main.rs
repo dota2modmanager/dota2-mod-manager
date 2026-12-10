@@ -138,6 +138,7 @@ fn run(args: &[String]) -> Result<Value, String> {
         "find-dota" => Ok(json!(mm_core::steam::find_dota_game_path())),
         "content-root" => Ok(json!(mm_core::vpk_pack::find_content_root(Path::new(arg(1)?), 0))),
         "game-base" => builds::game_base(Path::new(arg(1)?), arg(2)?, Path::new(arg(3)?)),
+        "ward-rings" => builds::ward_rings(Path::new(arg(1)?), Path::new(arg(2)?)),
         "bench-install" => builds::bench_install(Path::new(arg(1)?), arg(2)?, Path::new(arg(3)?)),
         "parse-each" => parse_each::run(arg(1)?, Path::new(arg(2)?)),
         "config-rules" => builds::config_rules(Path::new(arg(1)?)),

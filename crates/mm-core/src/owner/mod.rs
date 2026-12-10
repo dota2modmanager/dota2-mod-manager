@@ -837,6 +837,10 @@ fn other_step(name: &str, ctx: &mut crate::schema_service::Ctx) -> Result<(), St
             let read: &dyn Fn() -> Result<Vec<u8>, String> = &read;
             crate::schema_cosmetics::migrate_cosmetic_settings(ctx.lib, ctx.settings, Some(read));
         }
+        "ward rings" => {
+            let on = ctx.settings.get("wardRings") == Some(&Value::Bool(true));
+            crate::ward_rings::reconcile(game.as_deref(), ctx.inst, ctx.lib, on, ctx.log)?;
+        }
         _ => {}
     }
     Ok(())

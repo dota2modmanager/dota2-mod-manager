@@ -78,6 +78,8 @@ export interface StoredSettings {
   stockWards: boolean;
   /** every paid courier looks like the game's Default Courier (crates/mm-core/src/item_builder/stock_props.rs) */
   stockCouriers: boolean;
+  /** ground vision / true-sight rings around placed Observer and Sentry wards (crates/mm-core/src/looks/ward_rings.rs) */
+  wardRings: boolean;
   /** each hero's own pedestal on the loadout screen, hero id to model (crates/mm-core/src/item_builder/hero_pedestals.rs) */
   heroPedestals?: Record<string, string>;
   /** each hero's pedestal moved up or down from its feet, in the game's units (-64 to 64) */
