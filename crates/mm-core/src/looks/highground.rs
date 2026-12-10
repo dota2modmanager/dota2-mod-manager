@@ -7,8 +7,8 @@
 use std::collections::HashMap;
 
 pub use super::highground_vmdl::{
-    add_highground_line, inject_ribbon_layer, pick_line_material, pick_tinted_material, srgb_to_linear, LineMaterial,
-    LINE_MATERIAL_COMPILED,
+    add_highground_line, dim_srgb, inject_ribbon_layer, pick_line_material, pick_tinted_material, srgb_to_linear,
+    LineMaterial, LINE_MATERIAL_COMPILED,
 };
 
 /// Dota's elevation step height (`_dotatilegrid_stepheight` in worldspawn) and the offset below
@@ -23,9 +23,9 @@ pub const LEVELS: [f32; 4] = [
     4.0 * STEP_HEIGHT - THRESHOLD_OFFSET,
 ];
 
-/// Ribbon visual geometry: 12 units wide (clearly readable at standard camera distance) and lifted
-/// slightly off the heightfield so neither dirt slopes nor stair steps poke through it.
-const RIBBON_HALF_WIDTH: f32 = 10.0;
+/// Ribbon visual geometry: 6 units wide (matching the other map marks so lines stay quiet) and
+/// lifted slightly off the heightfield so neither dirt slopes nor stair steps poke through it.
+pub const RIBBON_HALF_WIDTH: f32 = 3.0;
 const RIBBON_Z_LIFT: f32 = 8.0;
 /// How far around a ribbon point the highest ground is looked for: stair steps and props rise above
 /// the coarse height grid, and a ribbon at the grid's height hid under them in game (2026-12-10).

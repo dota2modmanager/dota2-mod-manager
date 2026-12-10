@@ -36,11 +36,14 @@ pub const ITEMS_SCRIPT_PATH: &str = "scripts/npc/items.txt";
 pub const DEFAULT_OBSERVER_RADIUS: f64 = 1600.0;
 pub const DEFAULT_SENTRY_RADIUS: f64 = 1050.0;
 
-pub const OBSERVER_COLOR: [i32; 4] = [255, 214, 40, 115];
-pub const SENTRY_COLOR: [i32; 4] = [60, 150, 255, 115];
+pub const OBSERVER_COLOR: [i32; 4] = [255, 214, 40, 85];
+pub const SENTRY_COLOR: [i32; 4] = [60, 150, 255, 85];
 
 /// Full width of the rope in world units (stock `C_OP_RenderRopes` keeps `m_flRadiusScale = 0.5`).
-pub const RING_THICKNESS: f64 = 10.0;
+pub const RING_THICKNESS: f64 = 7.0;
+/// Height above the ground so the depth-tested rope clears terrain bumps and map marks (8..11.5)
+/// while staying below units and tree blocks.
+pub const RING_GROUND_OFFSET: f64 = 12.0;
 
 /// KV3 type tags matching Valve's compiled `vpcf45` particles.
 const KV3_DOUBLE: u8 = 5;
@@ -258,7 +261,9 @@ pub fn build_ring(template: &[u8], radius: f64, color: [i32; 4]) -> Result<Vec<u
             for op in items.iter_mut() {
                 if class_of(op) == "C_OP_MovementPlaceOnGround" {
                     if let Value::Object(m) = &mut op.value {
-                        // Reach from high ward cliffs all the way down to river elevation.
+                        // Reach from high ward cliffs all the way down to river elevation, sitting
+                        // just above ground bumps and map marks so depth testing keeps units on top.
+                        m.insert("m_flOffset".into(), kv_f64(RING_GROUND_OFFSET));
                         m.insert("m_flMaxTraceLength".into(), kv_f64(1536.0));
                         m.insert("m_flTraceOffset".into(), kv_f64(768.0));
                     }
@@ -266,12 +271,14 @@ pub fn build_ring(template: &[u8], radius: f64, color: [i32; 4]) -> Result<Vec<u
             }
         }
 
-        // The template darkens the ground (MOD2X), which leaves a coloured ring all but invisible: drawn
-        // with the default alpha blend, the line shows in its own colour.
+        // The template darkens the ground (MOD2X) with Z-buffering disabled so it draws on top of
+        // everything. Clearing both gives an alpha-blended ring that depth-tests under heroes and
+        // props (matching stock ground rings like `sentry_ward_range` and `ward_true_sight_b`).
         if let Some(Node { value: Value::Array { items, .. }, .. }) = map.get_mut("m_Renderers") {
             for r in items.iter_mut() {
                 if let Value::Object(m) = &mut r.value {
                     m.shift_remove("m_nOutputBlendMode");
+                    m.shift_remove("m_bDisableZBuffering");
                 }
             }
         }
@@ -555,6 +562,8 @@ mod tests {
         let mut renderer = IndexMap::new();
         renderer.insert("_class".into(), Node::new(Value::Str("C_OP_RenderRopes".into())));
         renderer.insert("m_flRadiusScale".into(), kv_f64(0.5));
+        renderer.insert("m_bDisableZBuffering".into(), kv_bool_true());
+        renderer.insert("m_nOutputBlendMode".into(), Node::new(Value::Str("PARTICLE_OUTPUT_BLEND_MODE_MOD2X".into())));
 
         let obj_arr = |items: Vec<Node>| {
             Node::new(Value::Array { items, element: Some(Element { ty: KV3_OBJECT, flag: 0 }), ty: KV3_ARRAY_TYPED })
@@ -616,15 +625,23 @@ mod tests {
 
         assert_eq!(kv.number_of(kv.root.get("m_nMaxParticles").unwrap()), Some(f64::from(points)));
         let thickness = kv.number_of(kv.root.get("m_flConstantRadius").unwrap()).unwrap();
-        assert!((8.0..=12.0).contains(&thickness), "unexpected thickness {thickness}");
+        assert!((6.0..=8.0).contains(&thickness), "unexpected thickness {thickness}");
         let color: Vec<i32> =
             kv.root.get("m_ConstantColor").unwrap().items().iter().map(|n| kv.number_of(n).unwrap() as i32).collect();
         assert_eq!(color, expected_color);
         assert_eq!(kv.number_of(kv.root.get("m_flCullRadius").unwrap()), Some(-1.0));
 
+        let renderers = kv.root.get("m_Renderers").unwrap().items();
+        assert!(!renderers.is_empty(), "ring must keep its renderer");
+        for r in renderers {
+            assert!(r.get("m_bDisableZBuffering").is_none(), "ring renderer must depth-test under units");
+            assert!(r.get("m_nOutputBlendMode").is_none(), "ring renderer must clear MOD2X blend");
+        }
+
         let ops = kv.root.get("m_Operators").unwrap().items();
         assert!(!ops.iter().any(is_decay_operator), "ring must have no decay operator");
-        assert!(ops.iter().any(|o| class_of(o) == "C_OP_MovementPlaceOnGround"));
+        let ground = ops.iter().find(|o| class_of(o) == "C_OP_MovementPlaceOnGround").expect("MovementPlaceOnGround");
+        assert_eq!(kv.number_of(ground.get("m_flOffset").unwrap()), Some(RING_GROUND_OFFSET));
 
         let inits = kv.root.get("m_Initializers").unwrap().items();
         assert!(!inits.iter().any(|i| is_lifespan_initializer(&kv, i)), "ring must have no lifespan initializer");

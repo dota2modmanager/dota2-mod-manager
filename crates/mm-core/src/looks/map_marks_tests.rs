@@ -54,20 +54,72 @@ fn closed_ribbon_rectangle_and_circle_geometry() {
         assert!(cross_z >= -1e-4, "triangle must face +Z, got {cross_z}");
     }
 
-    // 24-segment ward spot circle centered at (0, 0), radius 64.
-    let circle = circle_polyline([0.0, 0.0, 400.0], WARD_SPOT_RADIUS, WARD_SPOT_SEGMENTS);
+    // All 7 map-mark styles use the thinner 3.0 half-width; rune spots hug the spawn glow (~40-48).
+    for style in [CAMP_STYLE, NO_WARD_STYLE, WARD_STYLE, ROSHAN_STYLE, TORMENTOR_STYLE, WATCHER_STYLE, RUNE_STYLE] {
+        assert!((style.half_width - 3.0).abs() < 1e-4, "unexpected half width {}", style.half_width);
+    }
+    assert!((40.0..=48.0).contains(&RUNE_SPOT_RADIUS), "unexpected rune radius {RUNE_SPOT_RADIUS}");
+
+    // 24-segment circle centered at (0, 0), radius 44.
+    let circle = circle_polyline([0.0, 0.0, 400.0], RUNE_SPOT_RADIUS, RUNE_SPOT_SEGMENTS);
     assert_eq!(circle.points.len(), 24);
-    let cmesh = build_polylines_ribbon(&[circle], &vhcg, WARD_STYLE);
+    let cmesh = build_polylines_ribbon(&[circle], &vhcg, RUNE_STYLE);
     assert_eq!(cmesh.positions.len(), (24 + 1) * 2);
     assert_eq!(cmesh.indices.len(), 24 * 6);
     for p in &cmesh.positions {
         let r = p[0].hypot(p[1]);
         assert!(
-            (r - (WARD_SPOT_RADIUS + WARD_STYLE.half_width)).abs() < 1.0
-                || (r - (WARD_SPOT_RADIUS - WARD_STYLE.half_width)).abs() < 1.0,
+            (r - (RUNE_SPOT_RADIUS + RUNE_STYLE.half_width)).abs() < 1.0
+                || (r - (RUNE_SPOT_RADIUS - RUNE_STYLE.half_width)).abs() < 1.0,
             "unexpected circle vertex radius {r}"
         );
     }
+}
+
+#[test]
+fn ward_spot_outline_traces_non_circular_gridnav_and_vhcg_shapes() {
+    let make_gnv = |walkable: &[(i32, i32)]| -> GridNav {
+        let (gw, gh) = (12usize, 12usize);
+        let mut raw = vec![0u8; 32 + gw * gh];
+        raw[0..4].copy_from_slice(&0xfade_beadu32.to_le_bytes());
+        raw[4..8].copy_from_slice(&64.0f32.to_le_bytes());
+        raw[8..12].copy_from_slice(&32.0f32.to_le_bytes());
+        raw[12..16].copy_from_slice(&32.0f32.to_le_bytes());
+        raw[16..20].copy_from_slice(&(gw as i32).to_le_bytes());
+        raw[20..24].copy_from_slice(&(gh as i32).to_le_bytes());
+        raw[24..28].copy_from_slice(&(-6i32).to_le_bytes());
+        raw[28..32].copy_from_slice(&(-6i32).to_le_bytes());
+        raw[32..].fill(0x10);
+        for &(gx, gy) in walkable {
+            let (ix, iy) = ((gx + 6) as usize, (gy + 6) as usize);
+            raw[32 + iy * gw + ix] = 0x01;
+        }
+        GridNav::parse(&raw).unwrap()
+    };
+    let vhcg = flat_height_grid(528.0);
+
+    // 2x2 walkable square centered at (0, 0): 4 corners, area 128*128, non-circular, contains center.
+    let sq_gnv = make_gnv(&[(-1, -1), (0, -1), (-1, 0), (0, 0)]);
+    let sq = ward_spot_outline(WardSpot { pos: [0.0, 0.0, 528.0] }, Some(&sq_gnv), &vhcg);
+    assert!(sq.closed);
+    assert_eq!(sq.points.len(), 4);
+    assert!((polygon_area(&sq.points) - 16_384.0).abs() < 1e-2);
+    assert!(point_in_poly([0.0, 0.0], &sq.points));
+    assert!(point_in_poly([60.0, 60.0], &sq.points), "corner outside r=64 circle must be inside");
+    assert!(!point_in_poly([70.0, 0.0], &sq.points), "point outside cardinal edge must be outside");
+
+    // Non-convex L-shaped 3-cell pillar: 6 corners, excludes missing (+x,+y) quadrant, contains center.
+    let l_gnv = make_gnv(&[(-1, -1), (0, -1), (-1, 0)]);
+    let l_poly = ward_spot_outline(WardSpot { pos: [-32.0, -32.0, 528.0] }, Some(&l_gnv), &vhcg);
+    assert!(l_poly.closed);
+    assert_eq!(l_poly.points.len(), 6);
+    assert!((polygon_area(&l_poly.points) - 3.0 * 64.0 * 64.0).abs() < 1e-2);
+    assert!(point_in_poly([-32.0, -32.0], &l_poly.points));
+    assert!(!point_in_poly([32.0, 32.0], &l_poly.points));
+
+    // When GridNav is absent and HeightGrid is an unbounded flat plane, falls back cleanly to a circle.
+    let fb = ward_spot_outline(WardSpot { pos: [0.0, 0.0, 528.0] }, None, &vhcg);
+    assert!(fb.closed && fb.points.len() == WARD_SPOT_SEGMENTS);
 }
 
 #[test]
@@ -139,8 +191,9 @@ fn pick_mark_materials_clones_distinct_paths_and_tints() {
         assert_eq!(mat.tint_linear, [1.0, 1.0, 1.0]);
         let parsed = crate::loadout_material::read_loadout_material(mat.bytes.as_deref()).unwrap();
         let tint = parsed.vectors.get("g_vColorTint").unwrap();
+        let want = crate::highground::dim_srgb(srgb);
         for c in 0..3 {
-            assert!((tint[c] - srgb[c]).abs() < 1e-4, "{path} channel {c}: {} vs {}", tint[c], srgb[c]);
+            assert!((tint[c] - want[c]).abs() < 1e-4, "{path} channel {c}: {} vs {}", tint[c], want[c]);
         }
     }
     let _ = std::fs::remove_file(&tmp);
@@ -369,7 +422,8 @@ fn real_map_extracts_all_marks_and_injects_layers() {
         assert!(checked >= 5, "no-ward {} covered only {checked} walkable cells", z.name);
     }
 
-    // 3. Cliff ward spots (models/effects/wardspot_00.vmdl in n0.vwnod_c): 4 pillars on stock map.
+    // 3. Cliff ward spots (models/effects/wardspot_00.vmdl in n0.vwnod_c): 4 pillars on stock map,
+    //    each outlined by its walkable, non-no-ward GridNav plateau (128x128 square on stock map).
     let spots = extract_ward_spots(&[], &ix).unwrap();
     assert_eq!(spots.len(), 4, "expected 4 cliff ward spots, got {}", spots.len());
     for (label, ex, ey) in [
@@ -385,10 +439,21 @@ fn real_map_extracts_all_marks_and_injects_layers() {
         assert!(gnv.walkable(spot.pos[0], spot.pos[1]), "{label} not walkable in GNV");
         let z = vhcg.height_at(spot.pos[0], spot.pos[1]).unwrap();
         assert!(z >= 390.0, "{label} height {z} too low for cliff pillar");
-        let circle = circle_polyline(spot.pos, WARD_SPOT_RADIUS, WARD_SPOT_SEGMENTS);
-        for &[cx, cy] in &circle.points {
+        let outline = ward_spot_outline(*spot, Some(&gnv), &vhcg);
+        assert!(outline.closed, "{label} outline must be closed");
+        assert_eq!(outline.points.len(), 4, "{label} expected 4-corner 2x2 GridNav square");
+        assert!(point_in_poly([spot.pos[0], spot.pos[1]], &outline.points), "{label} outline must contain center");
+        let area = polygon_area(&outline.points);
+        assert!((area - 16_384.0).abs() < 1.0, "{label} area {area:.1} != 128x128");
+        // Non-circular: corners reach ~90.5u while edge midpoints sit at 64u.
+        let corner_r = (outline.points[0][0] - spot.pos[0]).hypot(outline.points[0][1] - spot.pos[1]);
+        assert!(corner_r > 85.0, "{label} corner radius {corner_r:.1} looks circular");
+        // HeightGrid-only fallback traces the same 128x128 flat cliff top.
+        let vhcg_only = ward_spot_outline(*spot, None, &vhcg);
+        assert!(vhcg_only.closed && (polygon_area(&vhcg_only.points) - 16_384.0).abs() < 1.0);
+        for &[cx, cy] in &outline.points {
             let cz = vhcg.highest_near(cx, cy, WARD_STYLE.clear_radius).unwrap();
-            assert!((cz - z).abs() < 12.0, "{label} ring vertex ({cx},{cy}) drifted off cliff top: {cz} vs {z}");
+            assert!((cz - z).abs() < 12.0, "{label} outline vertex ({cx},{cy}) drifted off cliff top: {cz} vs {z}");
         }
     }
 
@@ -499,7 +564,7 @@ fn real_map_extracts_all_marks_and_injects_layers() {
             NO_WARD_STYLE,
         );
         let ward_mesh = build_polylines_ribbon(
-            &spots.iter().map(|s| circle_polyline(s.pos, WARD_SPOT_RADIUS, WARD_SPOT_SEGMENTS)).collect::<Vec<_>>(),
+            &spots.iter().map(|s| ward_spot_outline(*s, Some(&gnv), &vhcg)).collect::<Vec<_>>(),
             &vhcg,
             WARD_STYLE,
         );

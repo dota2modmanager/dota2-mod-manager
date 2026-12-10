@@ -65,6 +65,9 @@ fn synthetic_ramp_derives_edge_at_96_and_skips_cliff() {
     assert!(lines[0].points.iter().all(|p| (p[0] - 448.0).abs() < 1e-3 && p[1] <= 512.0));
     let mesh = build_ribbon_mesh(&lines, &vhcg);
     assert!(!mesh.positions.is_empty() && mesh.indices.len().is_multiple_of(3));
+    assert!((RIBBON_HALF_WIDTH - 3.0).abs() < 1e-4, "unexpected highground half width {RIBBON_HALF_WIDTH}");
+    assert!((mesh.min[0] - (448.0 - RIBBON_HALF_WIDTH)).abs() < 1e-3);
+    assert!((mesh.max[0] - (448.0 + RIBBON_HALF_WIDTH)).abs() < 1e-3);
 }
 
 /// Real-map verification (MM_TEST_MAP = maps/dota.vpk): proves the derived edges sit where the
@@ -165,6 +168,10 @@ fn pick_line_material_clones_and_tints_stock_white() {
     assert_eq!(picked.tint_linear, [1.0, 1.0, 1.0]);
     let m = crate::loadout_material::read_loadout_material(picked.bytes.as_deref()).unwrap();
     let tint = m.vectors.get("g_vColorTint").unwrap();
-    assert!((tint[0] - LINE_SRGB[0]).abs() < 1e-4 && (tint[1] - LINE_SRGB[1]).abs() < 1e-4);
+    let want = dim_srgb(LINE_SRGB);
+    for c in 0..3 {
+        assert!((tint[c] - want[c]).abs() < 1e-4, "channel {c}: {} vs {}", tint[c], want[c]);
+    }
+    assert!(tint[0] < LINE_SRGB[0] * 0.8 && tint[0] > LINE_SRGB[0] * 0.6);
     let _ = std::fs::remove_file(&tmp);
 }

@@ -21,9 +21,16 @@ pub const LINE_MATERIAL_COMPILED: &str = "materials/d2mm_highground_line.vmat_c"
 /// Fallback material guaranteed to exist in the game's default map when pak01 is absent (tests).
 const FALLBACK_MATERIAL: &str = "materials/overlays/ground_edge001_tintable.vmat";
 
-/// High-contrast red-orange tint (sRGB 0..1 for material `g_vColorTint`, linear for MDAT).
+/// Red-orange hue for high-ground ramps (sRGB 0..1 before `LINE_TINT_SCALE` dimming).
 pub(super) const LINE_SRGB: [f64; 3] = [0.95, 0.16, 0.12];
-const LINE_LINEAR: [f64; 3] = [0.89, 0.022, 0.013];
+/// Uniform brightness factor applied to every map-line colour so lines blend into the terrain
+/// without washing it out (the cloned stock white materials are opaque and ignore alpha).
+pub const LINE_TINT_SCALE: f64 = 0.70;
+
+/// Scale an sRGB colour uniformly by [`LINE_TINT_SCALE`], preserving its hue.
+pub fn dim_srgb(srgb: [f64; 3]) -> [f64; 3] {
+    srgb.map(|c| c * LINE_TINT_SCALE)
+}
 
 /// Source 2 `OptionallyCompressedTangentFram` (DXGI_FORMAT_R8G8B8A8_UNORM, 4 bytes) for an
 /// upward-facing normal `(0, 0, +1)` — read directly from Valve's flat map overlays
@@ -518,7 +525,8 @@ pub fn pick_tinted_material(
         }
     }
     let (raw, overlay) = chosen?;
-    let (tinted_bytes, tinted_in_mat) = set_material_color(&raw, mat_path, srgb).unwrap_or((raw, false));
+    let dimmed = dim_srgb(srgb);
+    let (tinted_bytes, tinted_in_mat) = set_material_color(&raw, mat_path, dimmed).unwrap_or((raw, false));
     Some(LineMaterial {
         path: mat_path.to_string(),
         bytes: Some(tinted_bytes),
@@ -528,9 +536,9 @@ pub fn pick_tinted_material(
 }
 
 /// Pick a solid opaque white/neutral stock material from `pak01_dir.vpk` and clone it to our own
-/// path (`materials/d2mm_highground_line.vmat_c`) tinted to high-contrast crimson-red.
+/// path (`materials/d2mm_highground_line.vmat_c`) tinted to muted crimson-red.
 pub fn pick_line_material(pak: &Index) -> Option<LineMaterial> {
-    pick_tinted_material(pak, LINE_MATERIAL, LINE_SRGB, LINE_LINEAR)
+    pick_tinted_material(pak, LINE_MATERIAL, LINE_SRGB, srgb_to_linear(dim_srgb(LINE_SRGB)))
 }
 
 /// Inject any `RibbonMesh` as its own compiled `.vmdl_c` static worldnode mesh into `entries`,
@@ -613,6 +621,6 @@ pub fn add_highground_line(
         return Ok(0);
     }
     let mesh = build_ribbon_mesh(&lines, &vhcg);
-    inject_ribbon_layer(entries, &mesh, MODEL_PATH, material, LINE_LINEAR)?;
+    inject_ribbon_layer(entries, &mesh, MODEL_PATH, material, srgb_to_linear(dim_srgb(LINE_SRGB)))?;
     Ok(lines.len())
 }
