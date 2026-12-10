@@ -22,8 +22,11 @@ pub const LEVELS: [f32; 4] = [
 
 /// Ribbon visual geometry: 12 units wide (clearly readable at standard camera distance) and lifted
 /// slightly off the heightfield so neither dirt slopes nor stair steps poke through it.
-const RIBBON_HALF_WIDTH: f32 = 6.0;
-const RIBBON_Z_LIFT: f32 = 3.5;
+const RIBBON_HALF_WIDTH: f32 = 10.0;
+const RIBBON_Z_LIFT: f32 = 8.0;
+/// How far around a ribbon point the highest ground is looked for: stair steps and props rise above
+/// the coarse height grid, and a ribbon at the grid's height hid under them in game (2026-12-10).
+const RIBBON_CLEAR_RADIUS: f32 = 40.0;
 /// Discard isolated ramp-corner stubs shorter than one gridnav cell (64 units).
 const MIN_POLYLINE_LEN: f32 = 64.0;
 /// Distance along the uphill/downhill slope tested for walkability to exclude steep cliff walls.
@@ -174,6 +177,19 @@ impl HeightGrid {
     }
 
     /// Bilinearly interpolated terrain Z at world `(wx, wy)`, or `None` outside valid terrain.
+    /// The highest ground within `r` of a point, sampled on a 5x5 grid.
+    pub fn highest_near(&self, wx: f32, wy: f32, r: f32) -> Option<f32> {
+        let mut best: Option<f32> = None;
+        for i in -2..=2 {
+            for j in -2..=2 {
+                if let Some(z) = self.height_at(wx + i as f32 * r / 2.0, wy + j as f32 * r / 2.0) {
+                    best = Some(best.map_or(z, |b: f32| b.max(z)));
+                }
+            }
+        }
+        best
+    }
+
     pub fn height_at(&self, wx: f32, wy: f32) -> Option<f32> {
         let cx = ((wx - self.min_x) / self.cell_size).floor() as isize;
         let cy = ((wy - self.min_y) / self.cell_size).floor() as isize;
@@ -408,9 +424,9 @@ pub fn build_ribbon_mesh(lines: &[EdgeLine], vhcg: &HeightGrid) -> RibbonMesh {
             let ly = p[1] + py * RIBBON_HALF_WIDTH;
             let rx = p[0] - px * RIBBON_HALF_WIDTH;
             let ry = p[1] - py * RIBBON_HALF_WIDTH;
-            // Sample vhcg at each ribbon edge so the strip lies parallel to the ramp slope.
-            let lz = vhcg.height_at(lx, ly).unwrap_or(line.z_threshold) + RIBBON_Z_LIFT;
-            let rz = vhcg.height_at(rx, ry).unwrap_or(line.z_threshold) + RIBBON_Z_LIFT;
+            // the highest ground around each ribbon edge, so the strip clears the stair steps
+            let lz = vhcg.highest_near(lx, ly, RIBBON_CLEAR_RADIUS).unwrap_or(line.z_threshold) + RIBBON_Z_LIFT;
+            let rz = vhcg.highest_near(rx, ry, RIBBON_CLEAR_RADIUS).unwrap_or(line.z_threshold) + RIBBON_Z_LIFT;
             let u = (dist / 64.0).fract();
             positions.push([lx, ly, lz]);
             uvs.push([u, 0.25]);
