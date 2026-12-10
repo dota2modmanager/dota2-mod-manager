@@ -27,6 +27,7 @@ pub mod map_layers;
 pub mod map_light;
 pub mod map_looks_service;
 pub mod map_make;
+pub mod map_marks;
 pub mod map_mod_trees;
 pub mod map_optimize;
 pub mod map_overlays;

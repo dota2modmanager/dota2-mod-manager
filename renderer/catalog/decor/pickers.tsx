@@ -10,8 +10,9 @@ import { LookTiles } from './LookTiles.tsx';
 export const mapOf = (m: DecorModalModel): string | null => (m.terrainLook?.kind === 'map' ? m.terrain : null);
 
 export function TerrainPicker({ m, actions }: { m: DecorModalModel; actions: DecorModalActions }) {
+  const anyMark = m.highgroundLine || m.campBorders || m.wardSpots || m.noWardZones;
   return (
-    <div className={`opt-slider ${m.terrain || m.highgroundLine ? 'active' : ''}`}>
+    <div className={`opt-slider ${m.terrain || anyMark ? 'active' : ''}`}>
       <div className="opt-slider-head"><b>{L`Ландшафт`}</b></div>
       {m.catalogTerrains.length > 0 && (
         <LookTiles label={L`Ландшафт`} value={m.terrain} onPick={actions.terrain} wide
@@ -24,6 +25,21 @@ export function TerrainPicker({ m, actions }: { m: DecorModalModel; actions: Dec
         <span>{L`Линия границы возвышенности`}</span>
       </label>
       {m.highgroundLine && <span className="opt-slider-step">{L`Рисует на земле полосу на границе хайграунда, где меняется обзор и промах снизу вверх. Удобно на ландшафтах без ступенек`}</span>}
+      <label className="opt-check">
+        <input type="checkbox" className="lib-check" checked={m.campBorders} onChange={(e) => actions.campBorders(e.currentTarget.checked)} />
+        <span>{L`Границы нейтральных кемпов`}</span>
+      </label>
+      {m.campBorders && <span className="opt-slider-step">{L`Рисует на земле рамки спавна нейтральных кемпов — видно, где блокируется и стакается лагерь`}</span>}
+      <label className="opt-check">
+        <input type="checkbox" className="lib-check" checked={m.wardSpots} onChange={(e) => actions.wardSpots(e.currentTarget.checked)} />
+        <span>{L`Места для вардов на клифах`}</span>
+      </label>
+      {m.wardSpots && <span className="opt-slider-step">{L`Обводит зелёными кругами возвышенности-столбы, на которые можно поставить вард`}</span>}
+      <label className="opt-check">
+        <input type="checkbox" className="lib-check" checked={m.noWardZones} onChange={(e) => actions.noWardZones(e.currentTarget.checked)} />
+        <span>{L`Зоны, где нельзя ставить варды`}</span>
+      </label>
+      {m.noWardZones && <span className="opt-slider-step">{L`Обводит красным области, где игра не даёт поставить вард: фонтаны, логова Рошана и другие запретные зоны`}</span>}
       {m.catalogTerrains.length > 0 && <span className="opt-slider-step">{L`Целая карта берётся основой; ландшафт из материалов ложится на стандартную. Погода и всё остальное строятся на ней`}</span>}
     </div>
   );

@@ -28,6 +28,12 @@ pub const MAP_REL: &str = "maps/dota.vpk";
 pub const ONE_SIZE: &str = "trees:one-size";
 /// The name of the high-ground boundary line on walkable ramps (highground.rs).
 pub const HIGHGROUND_LINE: &str = "terrain:highground-line";
+/// The name of neutral camp spawn-box borders (map_marks.rs).
+pub const CAMP_BORDERS: &str = "terrain:camp-borders";
+/// The name of cliff ward-spot circles (map_marks.rs).
+pub const WARD_SPOTS: &str = "terrain:ward-spots";
+/// The name of no-ward trigger zone outlines (map_marks.rs).
+pub const NO_WARD_ZONES: &str = "terrain:no-ward-zones";
 
 /// The name of every tree on its side's model.
 pub const BY_SIDE: &str = "trees:by-side";
@@ -239,13 +245,26 @@ impl MapMake {
         };
         let (one_size, trees_by_side) = tree_options(names);
         let highground_line = names.iter().any(|n| n == HIGHGROUND_LINE);
-        if choice.is_plain() && style.is_plain() && light.is_none() && !one_size && !trees_by_side && !highground_line {
+        let camp_borders = names.iter().any(|n| n == CAMP_BORDERS);
+        let ward_spots = names.iter().any(|n| n == WARD_SPOTS);
+        let no_ward_zones = names.iter().any(|n| n == NO_WARD_ZONES);
+        if choice.is_plain()
+            && style.is_plain()
+            && light.is_none()
+            && !one_size
+            && !trees_by_side
+            && !highground_line
+            && !camp_borders
+            && !ward_spots
+            && !no_ward_zones
+        {
             return Err(t("Выбери ландшафт, погоду или вид карты", &[]));
         }
         let old = mine(lib);
         let pak =
             crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
         let line_material = if highground_line { crate::highground::pick_line_material(&pak) } else { None };
+        let mark_materials = crate::map_marks::pick_mark_materials(&pak, camp_borders, ward_spots, no_ward_zones);
         let map_look = crate::map_build::MapLook {
             terrain: choice.base.as_ref().and_then(|b| b.word().map(str::to_string)),
             weather: choice.weather.map(|w| crate::map_build::WEATHERS[w].to_string()),
@@ -254,6 +273,10 @@ impl MapMake {
             trees_by_side,
             highground_line,
             line_material: line_material.clone(),
+            camp_borders,
+            ward_spots,
+            no_ward_zones,
+            mark_materials: mark_materials.clone(),
         };
         // a catalog terrain that is a pak of materials needs no map of its own: it goes into the pak
         let under = crate::map_base::catalog_entries(&self.user_data, choice.base.as_ref());
@@ -302,10 +325,17 @@ impl MapMake {
             (Some(r), true) => Self::kept_pictures(inst, r),
             _ => extra,
         };
-        // Bundle the dedicated line material in the companion pak too so higher-priority terrain
-        // paks cannot shadow it even if mounted after maps/dota.vpk.
-        if let Some(bytes) = line_material.as_ref().and_then(|m| m.bytes.as_ref()) {
-            extra.push(crate::vpk::entry_at(crate::highground::LINE_MATERIAL_COMPILED, bytes.clone().into()));
+        // Bundle the dedicated line and mark materials in the companion pak too so higher-priority
+        // terrain paks cannot shadow them even if mounted after maps/dota.vpk.
+        for (path, mat) in [
+            (crate::highground::LINE_MATERIAL_COMPILED, line_material.as_ref()),
+            (crate::map_marks::CAMP_MATERIAL_COMPILED, mark_materials.camp_borders.as_ref()),
+            (crate::map_marks::WARD_MATERIAL_COMPILED, mark_materials.ward_spots.as_ref()),
+            (crate::map_marks::NO_WARD_MATERIAL_COMPILED, mark_materials.no_ward_zones.as_ref()),
+        ] {
+            if let Some(bytes) = mat.and_then(|m| m.bytes.as_ref()) {
+                extra.push(crate::vpk::entry_at(path, bytes.clone().into()));
+            }
         }
         let look = Look {
             tint: style.tint,
@@ -331,6 +361,15 @@ impl MapMake {
         push_tree_options(&mut kept, one_size, trees_by_side);
         if highground_line {
             kept.push(HIGHGROUND_LINE.to_string());
+        }
+        if camp_borders {
+            kept.push(CAMP_BORDERS.to_string());
+        }
+        if ward_spots {
+            kept.push(WARD_SPOTS.to_string());
+        }
+        if no_ward_zones {
+            kept.push(NO_WARD_ZONES.to_string());
         }
         let g = json!({ "map": kept });
         let name = t("Своя карта", &[]);
@@ -473,6 +512,9 @@ mod tests {
             "trees:one-size",
             "trees:by-side",
             "terrain:highground-line",
+            "terrain:camp-borders",
+            "terrain:ward-spots",
+            "terrain:no-ward-zones",
         ] {
             assert!(super::is_map_name(n), "{n}");
         }

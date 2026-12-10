@@ -121,6 +121,12 @@ const EN = {
   "На каждой половине карты будут модели деревьев своей стороны: свои у Света и свои у Тьмы. Полезно для модов на деревья с разным видом для сторон": "Each side of the map gets its own tree models: Radiant trees on Radiant, Dire trees on Dire. Useful for tree mods with a separate look per side",
   "Линия границы возвышенности": "High-ground edge line",
   "Рисует на земле полосу на границе хайграунда, где меняется обзор и промах снизу вверх. Удобно на ландшафтах без ступенек": "Draws a line on the ground along the high-ground edge where vision and uphill miss chance switch. Useful on terrains without stairs",
+  "Границы нейтральных кемпов": "Neutral camp borders",
+  "Рисует на земле рамки спавна нейтральных кемпов — видно, где блокируется и стакается лагерь": "Draws each neutral camp's spawn box on the ground so you can see where blocking and stacking work",
+  "Места для вардов на клифах": "Ward spots on cliffs",
+  "Обводит зелёными кругами возвышенности-столбы, на которые можно поставить вард": "Draws bright green circles around the cliff pillars where wards can be placed",
+  "Зоны, где нельзя ставить варды": "No-ward zones",
+  "Обводит красным области, где игра не даёт поставить вард: фонтаны, логова Рошана и другие запретные зоны": "Draws red outlines around areas where wards cannot be placed: fountains, Roshan pits and other blocked zones",
   // moved from i18n.js, which keeps under the thousand-line cap (test/repo-shape.test.js)
   // ---------- 3D preview ----------
   'Посмотреть героя в 3D в том, что надето': 'See the hero in 3D wearing what you picked', 'Не найдена папка игры': 'Game folder not found', 'Не удалось достать модель героя из игры': 'Couldn’t get the hero’s model out of the game',
