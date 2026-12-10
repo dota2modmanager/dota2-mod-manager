@@ -36,8 +36,8 @@ pub const ITEMS_SCRIPT_PATH: &str = "scripts/npc/items.txt";
 pub const DEFAULT_OBSERVER_RADIUS: f64 = 1600.0;
 pub const DEFAULT_SENTRY_RADIUS: f64 = 1050.0;
 
-pub const OBSERVER_COLOR: [i32; 4] = [255, 214, 40, 255];
-pub const SENTRY_COLOR: [i32; 4] = [60, 150, 255, 255];
+pub const OBSERVER_COLOR: [i32; 4] = [255, 214, 40, 115];
+pub const SENTRY_COLOR: [i32; 4] = [60, 150, 255, 115];
 
 /// Full width of the rope in world units (stock `C_OP_RenderRopes` keeps `m_flRadiusScale = 0.5`).
 pub const RING_THICKNESS: f64 = 10.0;
@@ -262,6 +262,16 @@ pub fn build_ring(template: &[u8], radius: f64, color: [i32; 4]) -> Result<Vec<u
                         m.insert("m_flMaxTraceLength".into(), kv_f64(1536.0));
                         m.insert("m_flTraceOffset".into(), kv_f64(768.0));
                     }
+                }
+            }
+        }
+
+        // The template darkens the ground (MOD2X), which leaves a coloured ring all but invisible: drawn
+        // with the default alpha blend, the line shows in its own colour.
+        if let Some(Node { value: Value::Array { items, .. }, .. }) = map.get_mut("m_Renderers") {
+            for r in items.iter_mut() {
+                if let Value::Object(m) = &mut r.value {
+                    m.shift_remove("m_nOutputBlendMode");
                 }
             }
         }

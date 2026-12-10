@@ -115,7 +115,7 @@ const W = 1920;
 const H = 1080;
 /** The demo panel, the ability bar and the hero on screen, measured in a 1600x900 window: they scale with the height. */
 const AT900 = {
-  level30: [170, 270], scepter: [117, 303], shard: [193, 303], dummy: [189, 213], enemy: [117, 213], mana: [18, 393], refresh: [126, 446], decline: [908, 563], towers: [15, 417], towerGood: [98, 819], towerBad: [168, 773],
+  level30: [170, 270], scepter: [117, 303], shard: [193, 303], dummy: [189, 213], enemy: [117, 213], mana: [18, 393], refresh: [126, 446], decline: [908, 563], towers: [15, 417], towerGood: [98, 819], towerBad: [168, 773], slot1: [977, 808], wardWalk: [50, 833],
   icons: [583, 771, 467, 96], hero: [500, 40, 600, 600], fight: [630, 200, 290, 310],
 };
 const AT = Object.fromEntries(Object.entries(AT900).map(([k, v]) => [k, v.map((n) => Math.round(n * H / 900))]));
@@ -651,6 +651,34 @@ async function main() {
       heroBar = me(bars, centre);
     }
     if (!heroBar) throw new Error('bench: the hero\'s health bar is not on screen');
+    // --wards: an Observer and a Sentry from the demo's cheats (they stack into the ward dispenser
+    // in the first slot, Observer on top). The fountain is a no-ward zone, so the hero walks out
+    // first (a right click on the minimap, then a left one there for the camera); each ward then
+    // goes down by a click on the slot and one on the ground beside the hero, and a last picture,
+    // the camera pulled back, shows both rings
+    if (process.argv.includes('--wards')) {
+      await command('dota_create_item item_ward_observer', 'dota_create_item item_ward_sentry');
+      await sleep(1500);
+      const spot = AT.wardWalk;
+      input('rclick', ...spot);
+      await sleep(Number(arg('--ward-walk', '14')) * 1000);
+      click(spot);
+      await sleep(1500);
+      heroBar = me(shot('10-ward-0'), centre) ?? heroBar;
+      const side = Math.round(300 * 700 / cam);
+      for (const [k, dx] of [-side, side].entries()) {
+        click(AT.slot1);
+        await sleep(500);
+        click([heroBar.x + dx, heroBar.y + Math.round(120 * 700 / cam)]);
+        await sleep(2500);
+        shot(`10-ward-${k + 1}`);
+      }
+      await command(`dota_camera_distance ${arg('--ward-camera', '1600')}`);
+      await sleep(2000);
+      shot('11-wards');
+      fs.writeFileSync(path.join(out, 'verdict.json'), JSON.stringify({ vpk: vpk ?? null, wards: true, notes }, null, 2));
+      return;
+    }
     // --towers: hero demo's "Towers" box puts up a Radiant and a Dire tower, and keeps its state
     // from the last demo, so the box is read by its colour (light when ticked) before a click. A
     // click on the minimap takes the camera to each tower. Towers named with --units are killed
