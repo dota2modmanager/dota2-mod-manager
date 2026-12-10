@@ -112,6 +112,7 @@ pub fn decor_pak(
                         d
                     }
                 },
+                Fill::Bytes(data) => data.clone(),
             };
             entries.insert(p.clone(), crate::vpk::entry_at(p, data));
         }

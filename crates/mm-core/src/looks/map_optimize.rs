@@ -12,11 +12,11 @@
 //!
 //! The window sets each kind of thing by a slider of steps, and each step is a group of its own, so
 //! grass can stay while the trees go simple: plants are critters (flowers, creatures) and grass
-//! (grass, flowers, plants and Dire/riverbank bushes), debris is stains, smallRocks (small props,
-//! team war banners, camp dead fish, bones and magic vapours; every rock stays) and rocks (rocks
-//! and non-pit cliffs), water is waterfalls and the river, light is rays and fires. The groups the
-//! app wrote before the steps (plants, debris, water, lights, or rocks before it split) still open
-//! into all of theirs.
+//! (grass, flowers, plants and Radiant/Dire bushes), debris is stains, smallRocks (small props,
+//! team war banners, camp torches and dead fish, bones and magic vapours; every rock stays) and
+//! rocks (rocks and non-pit cliffs), water is waterfalls and the river, light is rays and fires.
+//! The groups the app wrote before the steps (plants, debris, water, lights, or rocks before it
+//! split) still open into all of theirs.
 //!
 //! Both Roshan pits stay untouched on every step, including `rocks`. Measured on stock
 //! `maps/dota.vpk` (`n0.vwnod_c` + `dota.gnv` + `default_ents.vents`):
@@ -27,13 +27,20 @@
 //!   `props_debris/bad_sticks001*` (3/3 blocked: 1 Top + 1 Bot pit rim). Pit structures
 //!   (`temple_stairs001`, `torch001`, `universal_vines001`, `waterfall_bridge_statue002_tintable`)
 //!   are already `None`.
-//! - Added clutter: `props_tree/tree_oak_leaves_08.vmat` -> `grass` (1,055 bush instances, 0 trees;
-//!   `tree_oak_leaves_05` stays `None` because 77 cuttable oak trees also use it as skin 5);
-//!   `props_nature/grass_clump_cliffedge_green.vmat` -> `grass` (was caught by `cliff` in
+//! - Added clutter: `props_tree/tree_oak_leaves_08.vmat` -> `grass` (1,055 Dire/riverbank bush
+//!   instances, 0 trees); Radiant bushes (`n0_lr0_agg_prop_tree_oak_leaves_05_0.vmdl`, 1,319
+//!   instances) share `props_tree/tree_oak_leaves_05.vmat` with 97 cuttable oak trees
+//!   (`tree_oak_01`/`01b`, skin 5 across all entity lumps; 77 in `default_ents`), so the material
+//!   stays `None` and `plan` instead retargets the world-node bush aggregate (and any non-tree
+//!   `props_nature/` world-node bush model carrying it) to `materials/dev/transparent.vmat` in
+//!   `grass` via `Fill::Bytes`, keeping all 4 aggregate draw calls (`0..3`) and every cuttable tree
+//!   intact; `props_nature/grass_clump_cliffedge_green.vmat` -> `grass` (was caught by `cliff` in
 //!   `is_nature_rock`); `props_teams/{bannerbase_*,team_banner_*,team_diretide_banner_*}` and
 //!   `promotional/team_banner*` -> `smallRocks` (43 war banners: 18 Dire + 25 Radiant, 8/43 = 19%
 //!   blocked); `props_structures/dead_fish.vmat` -> `smallRocks` (26 water-camp pot/trap instances,
-//!   5/26 = 19% blocked, previously left floating when pots/traps hid).
+//!   5/26 = 19% blocked, previously left floating when pots/traps hid); water-camp braziers/torches
+//!   (`props_debris/water_creep_camp/water_creep_camp_torch{,_dire}.vmat`, 7 + 9 = 16 instances)
+//!   are already in `smallRocks` while their `lamp_flame_tintable.vpcf` flames go with `fires`.
 //!
 //! The map's groups are read off the map in force each time (materials, particles and models it
 //! names); the others off pak01 by their folders. Nothing is added: every path is one the game has.
@@ -110,6 +117,9 @@ pub enum Fill {
     Model(String),
     /// the material itself with its colour tints times this
     Darken(f64),
+    /// compiled bytes built from a file of the map/game (used to hide world-node bush models whose
+    /// material is shared with cuttable trees without touching the material or any tree model)
+    Bytes(std::sync::Arc<[u8]>),
 }
 
 /// A material with every g_vColorTint (g_vColorTint0..3 of a terrain blend) times `k`, the alpha
@@ -354,6 +364,96 @@ pub fn map_names(map: &Index, pak: &Index) -> Result<MapNames, String> {
     Ok((mats, fx, models))
 }
 
+/// Material shared between Radiant bushes (world-node aggregate/nature props) and cuttable
+/// `ent_dota_tree` oaks (`tree_oak_01`/`01b`, skin 5). Kept out of `material_group` so trees keep
+/// their leaves; world-node bush models carrying it are instead rewritten in `grass` to bind
+/// `TRANSPARENT_MAT`.
+pub const SHARED_BUSH_MATERIAL: &str = "materials/models/props_tree/tree_oak_leaves_05.vmat";
+const TRANSPARENT_MAT: &str = "materials/dev/transparent.vmat";
+
+/// Rewrite a compiled model so every reference to `mat` (RERL + KV3 blocks such as MDAT/DATA)
+/// points at `materials/dev/transparent.vmat`, keeping its draw-call table and geometry intact.
+pub fn hide_model_material(file: &[u8], mat: &str) -> Vec<u8> {
+    resource::renamed(file, &|s| s.eq_ignore_ascii_case(mat).then(|| TRANSPARENT_MAT.to_string()))
+}
+
+/// Model paths placed on `ent_dota_tree` entities across every entity lump of `map` (lowercased,
+/// without `_c`), so non-tree optimization steps never rewrite or swap a cuttable tree model.
+fn tree_entity_models(map: &Index) -> std::collections::HashSet<String> {
+    let mut out = std::collections::HashSet::new();
+    for p in map.paths().filter(|p| p.ends_with(".vents_c")).map(str::to_string).collect::<Vec<_>>() {
+        let Ok(Some(bytes)) = map.read(&p) else { continue };
+        let Ok(data) = resource::data(&bytes, "DATA", 0) else { continue };
+        let Ok(kv) = kv3::read(data) else { continue };
+        for e in kv.root.get("m_entityKeyValues").map(|n| n.items()).unwrap_or(&[]) {
+            let Some(vals) = e.get("keyValues3Data").and_then(|d| d.get("values")) else { continue };
+            if vals.get("classname").and_then(kv3::Node::as_str) != Some("ent_dota_tree") {
+                continue;
+            }
+            if let Some(m) = vals.get("model").and_then(kv3::Node::as_str) {
+                let m = m.to_lowercase();
+                let m = m.strip_suffix("_c").unwrap_or(&m).to_string();
+                if !m.is_empty() {
+                    out.insert(m);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// World-node bush models (aggregates or `models/props_nature/` scene objects, never
+/// `ent_dota_tree` models) that bind `SHARED_BUSH_MATERIAL`, rewritten to bind `TRANSPARENT_MAT`.
+/// Keeping the aggregate model's geometry and draw-call count avoids draw-call index mismatches
+/// with `m_aggregateMeshes` (`m_nDrawCallIndex` 0..3 on stock `dota.vpk`).
+fn shared_bush_models(map: &Index, pak: &Index) -> Result<Vec<(String, Fill)>, String> {
+    let tree_models = tree_entity_models(map);
+    let mut candidates = BTreeSet::new();
+    for p in map.paths().filter(|p| p.ends_with(".vwnod_c")).map(str::to_string).collect::<Vec<_>>() {
+        let Some(bytes) = map.read(&p).map_err(|e| e.to_string())? else { continue };
+        let Ok(data) = resource::data(&bytes, "DATA", 0) else { continue };
+        let Ok(kv) = kv3::read(data) else { continue };
+        for o in kv.root.get("m_aggregateSceneObjects").map(|n| n.items()).unwrap_or(&[]) {
+            if let Some(m) = o.get("m_renderableModel").and_then(kv3::Node::as_str) {
+                let m = m.to_lowercase();
+                candidates.insert(m.strip_suffix("_c").unwrap_or(&m).to_string());
+            }
+        }
+        for o in kv.root.get("m_sceneObjects").map(|n| n.items()).unwrap_or(&[]) {
+            if let Some(m) = o.get("m_renderableModel").and_then(kv3::Node::as_str) {
+                let m = m.to_lowercase();
+                let m = m.strip_suffix("_c").unwrap_or(&m);
+                if m.starts_with("models/props_nature/") {
+                    candidates.insert(m.to_string());
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for m in candidates {
+        if m.starts_with("models/props_tree/") || tree_models.contains(&m) {
+            continue;
+        }
+        let path_c = format!("{m}_c");
+        let bytes = match map.read(&path_c).map_err(|e| e.to_string())? {
+            Some(b) => b,
+            None => match pak.read(&path_c).map_err(|e| e.to_string())? {
+                Some(b) => b,
+                None => continue,
+            },
+        };
+        let Ok(refs) = resource::references(&bytes) else { continue };
+        if !refs.iter().any(|r| r.eq_ignore_ascii_case(SHARED_BUSH_MATERIAL)) {
+            continue;
+        }
+        let rewritten = hide_model_material(&bytes, SHARED_BUSH_MATERIAL);
+        if rewritten != bytes {
+            out.push((path_c, Fill::Bytes(rewritten.into())));
+        }
+    }
+    Ok(out)
+}
+
 /// Each group's files on `map`, with what goes in place of each.
 pub fn plan(map: &Index, pak: &Index) -> Result<Plan, String> {
     let (mats, fx, models) = map_names(map, pak)?;
@@ -366,6 +466,7 @@ pub fn plan(map: &Index, pak: &Index) -> Result<Plan, String> {
             }
         }
     }
+    out["grass"].extend(shared_bush_models(map, pak)?);
     for f in fx {
         let p = format!("{f}_c");
         // a building's fall is what its destruction effect shows: silent, a tower just vanished
@@ -571,356 +672,5 @@ pub fn silent_from(pak: &Index, plan: &Plan) -> Result<Vec<u8>, String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn materials_go_to_their_groups() {
-        assert_eq!(material_group("materials/nature/card_grass_01.vmat"), Some("grass"));
-        assert_eq!(material_group("materials/models/props_nature/plants001.vmat"), Some("grass"));
-        assert_eq!(material_group("materials/models/props_nature/flowers_00.vmat"), Some("grass"));
-        assert_eq!(material_group("materials/models/props_nature/grass_clump_cliffedge_green.vmat"), Some("grass"));
-        // Dire/riverbank bushes use tree_oak_leaves_08 (0 trees); tree_oak_leaves_05 is shared with cuttable oaks
-        assert_eq!(material_group("materials/models/props_tree/tree_oak_leaves_08.vmat"), Some("grass"));
-        assert_eq!(material_group("materials/models/props_tree/tree_oak_leaves_05.vmat"), None);
-        assert_eq!(material_group("materials/nature/card_flowers_01.vmat"), Some("critters"));
-        assert_eq!(material_group("materials/models/props_wildlife/frog.vmat"), Some("critters"));
-        // Roshan pit walls, crystals, rim sticks and camp ruins stay untouched on every step
-        assert_eq!(material_group("materials/models/props_nature/cliff_wall003.vmat"), None);
-        assert_eq!(material_group("materials/models/props_nature/cliff_wall003_snow.vmat"), None);
-        assert_eq!(material_group("materials/models/props_rock/crystal_01_color.vmat"), None);
-        assert_eq!(material_group("materials/models/props_debris/neutral_creep_camp001.vmat"), None);
-        assert_eq!(material_group("materials/models/props_debris/bad_sticks001.vmat"), None);
-        // non-pit rock and cliff materials stay until "rocks"
-        assert_eq!(material_group("materials/models/props_nature/cliff_wall001.vmat"), Some("rocks"));
-        assert_eq!(material_group("materials/models/props_nature/cliff_wall002.vmat"), Some("rocks"));
-        assert_eq!(material_group("materials/models/props_nature/river_rocks001.vmat"), Some("rocks"));
-        assert_eq!(material_group("materials/models/props_nature/campfire_rocks001.vmat"), Some("rocks"));
-        assert_eq!(material_group("materials/models/props_nature/ground_rock001.vmat"), Some("rocks"));
-        assert_eq!(material_group("materials/models/props_nature/boulder_01.vmat"), Some("rocks"));
-        assert_eq!(material_group("materials/models/props_nature/stone_01.vmat"), Some("rocks"));
-        assert_eq!(material_group("materials/models/props_rock/crystal_02.vmat"), Some("rocks"));
-        assert_eq!(material_group("materials/models/props_rock/riveredge_rock001a.vmat"), Some("rocks"));
-        assert_eq!(material_group("materials/models/props_rock/rock_01.vmat"), Some("rocks"));
-        // small debris, bones, magic vapours, team war banners and water-camp dead fish go in "smallRocks"
-        assert_eq!(material_group("materials/models/props_bones/bones_tintable_002.vmat"), Some("smallRocks"));
-        assert_eq!(material_group("materials/models/props_debris/candles001.vmat"), Some("smallRocks"));
-        assert_eq!(material_group("materials/models/props_magic/vapors_white_001.vmat"), Some("smallRocks"));
-        assert_eq!(material_group("materials/models/props_teams/bannerbase_dire.vmat"), Some("smallRocks"));
-        assert_eq!(material_group("materials/models/props_teams/bannerbase_radiant.vmat"), Some("smallRocks"));
-        assert_eq!(material_group("materials/models/props_teams/team_banner_dire.vmat"), Some("smallRocks"));
-        assert_eq!(material_group("materials/models/props_teams/team_banner_radiant.vmat"), Some("smallRocks"));
-        assert_eq!(material_group("materials/models/props_teams/team_banner_dire_winter.vmat"), Some("smallRocks"));
-        assert_eq!(material_group("materials/models/props_teams/team_diretide_banner_dire.vmat"), Some("smallRocks"));
-        assert_eq!(material_group("materials/models/promotional/team_banner_artifact.vmat"), Some("smallRocks"));
-        assert_eq!(material_group("materials/models/props_structures/dead_fish.vmat"), Some("smallRocks"));
-        // ground team logos, guild banners, Roshan's Banner and ramp/pit torches stay untouched
-        assert_eq!(material_group("materials/models/props_teams/team_logo_dire.vmat"), None);
-        assert_eq!(material_group("materials/models/props_teams/team_logo_radiant.vmat"), None);
-        assert_eq!(material_group("materials/models/props_teams/logo_plate_round_00.vmat"), None);
-        assert_eq!(
-            material_group("materials/models/props_teams/guilds/banner_guild_fabric0/banner_guild_fabric0.vmat"),
-            None
-        );
-        assert_eq!(material_group("materials/models/props_gameplay/roshans_banner/roshans_banner.vmat"), None);
-        assert_eq!(material_group("materials/models/props_structures/torch001.vmat"), None);
-        assert_eq!(material_group("materials/models/props_structures/urn001.vmat"), None);
-        assert_eq!(material_group("materials/models/props_structures/urn002.vmat"), None);
-        assert_eq!(material_group("materials/overlays/blood001.vmat"), Some("stains"));
-        assert_eq!(material_group("materials/models/effects/riverflow.vmat"), Some("river"));
-        assert_eq!(material_group("materials/models/effects/waterfall_00.vmat"), Some("waterfalls"));
-        assert_eq!(material_group("materials/blends/dire_lava.vmat"), Some("river"));
-        assert_eq!(material_group("materials/models/effects/radiant_lightrays.vmat"), Some("rays"));
-        assert_eq!(material_group("materials/models/props_tree/tree_oak_leaves_00.vmat"), None);
-    }
-
-    #[test]
-    fn particles_go_to_their_groups() {
-        assert_eq!(map_particle_group("particles/addons_gameplay/lamp_flame_new.vpcf"), "fires");
-        assert!(is_destruction("particles/dire_fx/dire_tower002_destruction.vpcf"));
-        assert!(is_destruction("particles/radiant_fx2/radiant_tower002_dest_lvl1.vpcf"));
-        assert!(!is_destruction("particles/dire_fx/bad_ancient_ambient.vpcf"));
-        assert_eq!(map_particle_group("particles/world_creature_fx/fireflies.vpcf"), "rays");
-        assert_eq!(map_particle_group("particles/dire_fx/dire_lfr_glow_13sec.vpcf"), "rays");
-        assert_eq!(map_particle_group("particles/world_environmental_fx/radiant_ambient_dust.vpcf"), "mapFx");
-        assert_eq!(pak_particle_group("particles/base_attacks/ranged_tower_bad.vpcf_c"), Some("towerFx"));
-        assert_eq!(pak_particle_group("particles/econ/courier/x/y.vpcf_c"), Some("courierFx"));
-        assert_eq!(pak_particle_group("particles/econ/events/ti10/a.vpcf_c"), Some("eventFx"));
-        assert_eq!(pak_particle_group("particles/econ/events/ti10/a.vmat_c"), None);
-        assert_eq!(pak_particle_group("particles/rain_fx/snow.vpcf_c"), Some("weather"));
-        assert_eq!(pak_particle_group("particles/units/heroes/hero_axe/axe_beserkers_call.vpcf_c"), None);
-    }
-
-    #[test]
-    fn old_group_names_open_into_their_steps() {
-        assert_eq!(expand(["plants", "trees"]), vec!["critters", "grass", "trees"]);
-        assert_eq!(
-            expand(["debris", "water", "lights"]),
-            vec!["stains", "smallRocks", "rocks", "waterfalls", "river", "rays", "fires"]
-        );
-        // old records saved at the former last step ("stains", "rocks") still hide both steps
-        assert_eq!(expand(["stains", "rocks"]), vec!["stains", "smallRocks", "rocks"]);
-        // the new middle step keeps every rock
-        assert_eq!(expand(["stains", "smallRocks"]), vec!["stains", "smallRocks"]);
-        assert_eq!(expand(["grass", "grass", "nope"]), vec!["grass"]);
-    }
-
-    #[test]
-    fn a_tree_s_kind_leaves_out_its_variant() {
-        assert_eq!(tree_kind("models/props_tree/dire_tree004b.vmdl_c"), "dire_tree");
-        assert_eq!(tree_kind("models/props_tree/dire_tree007.vmdl"), "dire_tree");
-        assert_eq!(tree_kind("models/props_tree/tree_oak_02.vmdl"), "tree_oak");
-        assert_eq!(tree_kind("models/props_tree/tree_cine_02_low.vmdl"), "tree_cine_low");
-        assert_eq!(tree_kind("models/props_tree/tree_gnarly001.vmdl"), "tree_gnarly");
-    }
-
-    #[test]
-    fn a_tree_is_a_standing_tree() {
-        assert!(is_tree("models/props_tree/dire_tree001.vmdl"));
-        assert!(!is_tree("models/props_tree/tree_stump_01.vmdl"));
-        assert!(!is_tree("models/props_tree/dire_tree002_grow.vmdl"));
-        assert!(!is_tree("models/props_structures/tower.vmdl"));
-    }
-
-    /// The game's own particles made silent, when the game is on this computer.
-    #[test]
-    fn a_game_particle_made_silent_reads_back_empty() {
-        let Ok(dir) = std::env::var("MM_TEST_PAK01") else { return };
-        let pak = Index::open(std::path::Path::new(&dir)).expect("pak01");
-        for p in ["particles/rain_fx/autumn_terrain.vpcf_c", "particles/base_attacks/ranged_tower_bad.vpcf_c"] {
-            let file = pak.read(p).unwrap().unwrap();
-            let out = silent_particle(&file).expect(p);
-            let kv = kv3::read(resource::data(&out, "DATA", 0).unwrap()).unwrap();
-            for key in ["m_Renderers", "m_Emitters", "m_Children"] {
-                assert!(kv.root.get(key).is_none_or(|n| n.items().is_empty()), "{p} {key}");
-            }
-        }
-    }
-
-    /// Conservative rock vs. small-debris split on the real map VPK, when `MM_TEST_MAP` points at
-    /// `dota.vpk`: non-pit rock/cliff materials stay in `rocks` (none in `grass` or `smallRocks`),
-    /// Roshan pit walls/crystals/ruins stay `None`, and debris/bones/magic/banners/dead_fish go to
-    /// `smallRocks`.
-    #[test]
-    fn real_map_keeps_every_rock_out_of_grass_and_small_rocks() {
-        let Ok(path) = std::env::var("MM_TEST_MAP") else { return };
-        let map = Index::open(std::path::Path::new(&path)).expect("map");
-        let material_re = BytesRegex::new(r"(?-u)materials/[A-Za-z0-9_/.-]+?\.vmat").expect("a fixed pattern");
-        let mut mats = BTreeSet::new();
-        for p in map.paths().map(str::to_string).collect::<Vec<_>>() {
-            if let Ok(Some(bytes)) = map.read(&p) {
-                mats.extend(
-                    material_re.find_iter(&bytes).map(|m| String::from_utf8_lossy(m.as_bytes()).to_lowercase()),
-                );
-            }
-        }
-        for m in [
-            "materials/models/props_nature/cliff_wall001.vmat",
-            "materials/models/props_nature/cliff_wall002.vmat",
-            "materials/models/props_nature/river_rocks001.vmat",
-            "materials/models/props_nature/campfire_rocks001.vmat",
-            "materials/models/props_nature/ground_rock001.vmat",
-            "materials/models/props_rock/riveredge_rock001a.vmat",
-            "materials/models/props_rock/riveredge_rocks_small.vmat",
-        ] {
-            assert!(mats.contains(m), "expected map material: {m}");
-            assert_eq!(material_group(m), Some("rocks"), "expected rocks: {m}");
-        }
-        for m in [
-            "materials/models/props_nature/cliff_wall003.vmat",
-            "materials/models/props_rock/crystal_01_color.vmat",
-            "materials/models/props_debris/neutral_creep_camp001.vmat",
-            "materials/models/props_debris/bad_sticks001.vmat",
-        ] {
-            assert!(mats.contains(m), "expected pit material on map: {m}");
-            assert_eq!(material_group(m), None, "pit material must never be hidden: {m}");
-        }
-        let rock_word = re(r"(cliff|rock|boulder|stone)");
-        let small: Vec<&String> = mats.iter().filter(|m| material_group(m) == Some("smallRocks")).collect();
-        assert!(!small.is_empty(), "expected debris/bones/magic in smallRocks");
-        for m in &mats {
-            let g = material_group(m);
-            if g == Some("grass") {
-                assert!(!is_nature_rock(m), "nature rock leaked into grass: {m}");
-                assert!(
-                    !rock_word.is_match(m) || m == "materials/models/props_nature/grass_clump_cliffedge_green.vmat",
-                    "rock material leaked into grass: {m}"
-                );
-            }
-            if g == Some("smallRocks") {
-                assert!(!m.starts_with("materials/models/props_rock/"), "props_rock leaked into smallRocks: {m}");
-                assert!(!is_nature_rock(m), "nature rock leaked into smallRocks: {m}");
-            }
-            if is_roshan_pit(m) {
-                assert_eq!(g, None, "Roshan pit material must not be hidden: {m}");
-            }
-        }
-    }
-
-    /// Real-map plan check against `dota.vpk` + `pak01-props.vpk`: neither Roshan pit loses any
-    /// wall, crystal, rim rock or structure in any group, while the new bush, war-banner and
-    /// water-camp dead-fish rules populate `grass` and `smallRocks`.
-    #[test]
-    fn real_map_keeps_roshan_pits_and_hides_marked_clutter() {
-        let (Ok(map_path), Ok(pak_path)) = (std::env::var("MM_TEST_MAP"), std::env::var("MM_TEST_PAK01_PROPS")) else {
-            return;
-        };
-        let map = Index::open(std::path::Path::new(&map_path)).expect("map");
-        let pak = Index::open(std::path::Path::new(&pak_path)).expect("pak01-props");
-        let plan = plan(&map, &pak).expect("plan");
-
-        let all_planned: BTreeSet<&str> = plan.values().flatten().map(|(p, _)| p.as_str()).collect();
-        let in_group = |g: &str, p: &str| plan[g].iter().any(|(x, _)| x == p);
-
-        // No Roshan pit material or model in any group (including `rocks`)
-        for pit_mat in [
-            "materials/models/props_nature/cliff_wall003.vmat_c",
-            "materials/models/props_rock/crystal_01_color.vmat_c",
-            "materials/models/props_debris/neutral_creep_camp001.vmat_c",
-            "materials/models/props_debris/bad_sticks001.vmat_c",
-            "materials/models/props_structures/temple_stairs001.vmat_c",
-            "materials/models/props_structures/torch001.vmat_c",
-            "materials/models/props_structures/universal_vines001.vmat_c",
-            "materials/models/props_structures/waterfall_bridge_statue002_tintable.vmat_c",
-        ] {
-            assert!(!all_planned.contains(pit_mat), "pit material must not appear in any group: {pit_mat}");
-        }
-
-        // Cross-check the world node: nothing placed within 700 units of either Roshan pit is in `rocks`
-        let vwnod = map.read("maps/dota/worldnodes/n0.vwnod_c").expect("read vwnod").expect("n0.vwnod_c");
-        let kv = kv3::read(resource::data(&vwnod, "DATA", 0).expect("DATA")).expect("kv3");
-        let pit_pts = [[-3192.0_f64, 2712.0], [-3194.28, 2394.62], [2991.28, -3142.03], [2830.50, -2740.01]];
-        let near_pit =
-            |x: f64, y: f64| pit_pts.iter().any(|p| ((x - p[0]).powi(2) + (y - p[1]).powi(2)).sqrt() <= 700.0);
-        let extract_xy = |tf: &kv3::Node| -> Option<[f64; 2]> {
-            let items = tf.items();
-            if items.len() == 3 && !items[0].items().is_empty() {
-                Some([kv.number_of(items[0].items().get(3)?)?, kv.number_of(items[1].items().get(3)?)?])
-            } else if items.len() >= 12 {
-                Some([kv.number_of(&items[3])?, kv.number_of(&items[7])?])
-            } else {
-                None
-            }
-        };
-        let mat_re = BytesRegex::new(r"(?-u)materials/[A-Za-z0-9_/.-]+?\.vmat").expect("a fixed pattern");
-        let mut pit_models = BTreeSet::new();
-        for o in kv.root.get("m_sceneObjects").map(|n| n.items()).unwrap_or(&[]) {
-            let Some(m) = o.get("m_renderableModel").and_then(kv3::Node::as_str) else { continue };
-            if let Some([x, y]) = o.get("m_vTransform").and_then(extract_xy) {
-                if near_pit(x, y) {
-                    pit_models.insert(m.to_lowercase());
-                }
-            }
-        }
-        for o in kv.root.get("m_aggregateSceneObjects").map(|n| n.items()).unwrap_or(&[]) {
-            let Some(m) = o.get("m_renderableModel").and_then(kv3::Node::as_str) else { continue };
-            let fts = o.get("m_fragmentTransforms").map(|n| n.items()).unwrap_or(&[]);
-            if fts.iter().filter_map(extract_xy).any(|[x, y]| near_pit(x, y)) {
-                pit_models.insert(m.to_lowercase());
-            }
-        }
-        assert!(!pit_models.is_empty(), "expected pit models near Roshan centers");
-        for model in &pit_models {
-            if model.starts_with("models/props_tree/") {
-                continue;
-            }
-            let path_c = format!("{model}_c");
-            assert!(!all_planned.contains(path_c.as_str()), "pit model must not be swapped in plan: {path_c}");
-            let bytes = map.read(&path_c).ok().flatten().or_else(|| pak.read(&path_c).ok().flatten());
-            if let Some(data) = bytes {
-                for hit in mat_re.find_iter(&data) {
-                    let mat_c = format!("{}_c", String::from_utf8_lossy(hit.as_bytes()).to_lowercase());
-                    assert!(!in_group("rocks", &mat_c), "pit model {model} uses material in rocks: {mat_c}");
-                }
-            }
-        }
-
-        // New clutter rules populate `grass` and `smallRocks`, while keeping cuttable trees and non-banners safe
-        assert!(!plan["grass"].is_empty() && !plan["smallRocks"].is_empty() && !plan["rocks"].is_empty());
-        assert!(in_group("grass", "materials/models/props_tree/tree_oak_leaves_08.vmat_c"));
-        assert!(in_group("grass", "materials/models/props_nature/grass_clump_cliffedge_green.vmat_c"));
-        assert!(
-            !all_planned.contains("materials/models/props_tree/tree_oak_leaves_05.vmat_c"),
-            "tree_oak_leaves_05 is shared with 77 cuttable oak trees and must not be hidden"
-        );
-        for small_mat in [
-            "materials/models/props_structures/dead_fish.vmat_c",
-            "materials/models/props_teams/bannerbase_dire.vmat_c",
-            "materials/models/props_teams/team_banner_dire.vmat_c",
-            "materials/models/props_teams/bannerbase_radiant.vmat_c",
-            "materials/models/props_teams/team_banner_radiant.vmat_c",
-        ] {
-            assert!(in_group("smallRocks", small_mat), "expected in smallRocks: {small_mat}");
-        }
-        for keep_mat in [
-            "materials/models/props_teams/team_logo_dire.vmat_c",
-            "materials/models/props_teams/team_logo_radiant.vmat_c",
-            "materials/models/props_teams/logo_plate_round_00.vmat_c",
-            "materials/models/props_structures/urn001.vmat_c",
-            "materials/models/props_structures/urn002.vmat_c",
-            "materials/models/props_structures/urn002b.vmat_c",
-        ] {
-            assert!(!all_planned.contains(keep_mat), "must stay untouched: {keep_mat}");
-        }
-        for rock_mat in [
-            "materials/models/props_nature/cliff_wall001.vmat_c",
-            "materials/models/props_nature/cliff_wall002.vmat_c",
-            "materials/models/props_nature/campfire_rocks001.vmat_c",
-            "materials/models/props_nature/river_rocks001.vmat_c",
-            "materials/models/props_rock/crystal_02.vmat_c",
-        ] {
-            assert!(in_group("rocks", rock_mat), "expected non-pit rock in rocks: {rock_mat}");
-        }
-    }
-
-    /// Every group of the real map built into one pak, when the game is on this computer.
-    #[test]
-    fn the_real_map_plans_every_group_and_builds() {
-        let Ok(dir) = std::env::var("MM_TEST_PAK01") else { return };
-        let pak = Index::open(std::path::Path::new(&dir)).expect("pak01");
-        let map = std::path::Path::new(&dir).parent().unwrap().join("maps").join("dota.vpk");
-        let plan = plan(&Index::open(&map).expect("map"), &pak).expect("plan");
-        for (g, l) in &plan {
-            eprintln!("{g}: {} {:?}", l.len(), l.iter().take(3).map(|x| &x.0).collect::<Vec<_>>());
-        }
-        assert!(GROUPS.iter().all(|g| plan.contains_key(g)));
-        assert!(!plan["grass"].is_empty() && !plan["towerFx"].is_empty() && !plan["trees"].is_empty());
-        assert!(!plan["treesSimple"].is_empty() && plan["treesSimple"].len() < plan["trees"].len() + 1);
-        let groups: Vec<&str> = GROUPS.to_vec();
-        let vpk = crate::map_decor::decor_pak(&pak, &plan, &groups, &[], &Default::default()).expect("pak");
-        let map = Index::open(&map).expect("map");
-        for (g, s) in samples(&map, &pak, &plan).expect("samples") {
-            eprintln!("sample {g}: {:?}", s);
-        }
-        eprintln!("pak: {} bytes", vpk.len());
-    }
-}
-
-#[cfg(test)]
-mod dark_tests {
-    /// The game's own terrain blend made darker reads back with its tints times the factor.
-    #[test]
-    fn a_ground_material_comes_out_darker() {
-        let Ok(dir) = std::env::var("MM_TEST_PAK01") else { return };
-        let pak = crate::vpk::Index::open(std::path::Path::new(&dir)).unwrap();
-        let file = pak.read("materials/blends/mod_radiant_000.vmat_c").unwrap().unwrap();
-        let tints = |f: &[u8]| -> Vec<f64> {
-            let kv = crate::kv3::read(crate::resource::data(f, "DATA", 0).unwrap()).unwrap();
-            let mut out = vec![];
-            for p in kv.root.get("m_vectorParams").unwrap().items() {
-                if p.get("m_name").and_then(crate::kv3::Node::as_str).is_some_and(|n| n.starts_with("g_vColorTint")) {
-                    for x in p.get("m_value").unwrap().items().iter().take(3) {
-                        out.push(kv.number_of(x).unwrap());
-                    }
-                }
-            }
-            out
-        };
-        let before = tints(&file);
-        let after = tints(&super::darken_material(&file, 0.5).unwrap());
-        assert!(!before.is_empty());
-        for (a, b) in before.iter().zip(&after) {
-            assert!((a * 0.5 - b).abs() < 1e-6, "{a} -> {b}");
-        }
-    }
-}
+#[path = "map_optimize_tests.rs"]
+mod tests;
