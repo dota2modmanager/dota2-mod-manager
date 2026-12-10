@@ -200,6 +200,23 @@ fn settings_set(o: &Owner, args: &[Value]) -> R {
         }
         return Ok(out);
     }
+    if crate::gameinfo_convars::SETTINGS.contains(&key.as_str()) {
+        let mut lines: Vec<String> = Vec::new();
+        if (o.opts.dota_running)() {
+            lines.push("gameinfo convars: Dota is running, applying on next start".into());
+        } else {
+            let game = c.game();
+            if let Err(e) = crate::gameinfo_convars::reconcile(game.as_deref(), &c.settings, &mut |m| lines.push(m)) {
+                lines.push(format!("gameinfo convars: {e}"));
+            }
+        }
+        let out = view(&mut c, false);
+        drop(c);
+        for l in lines {
+            o.diag(&l);
+        }
+        return Ok(out);
+    }
     if key == "langFolderLock" {
         let running = &o.opts.dota_running;
         let mut lines: Vec<String> = Vec::new();

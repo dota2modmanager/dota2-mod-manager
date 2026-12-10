@@ -47,12 +47,14 @@ function trouble(): boolean {
   return Boolean(st.stale || !st.patched || (st.signable && !st.signed) || st.foreign);
 }
 
-export function GameFilesRows({ everyone, onEveryone, onHero, stockLook, onStockLook, onStockLookHero, stockWards, onStockWards, stockCouriers, onStockCouriers, wardRings, onWardRings, stock, onStock }: {
+export function GameFilesRows({ everyone, onEveryone, onHero, stockLook, onStockLook, onStockLookHero, stockWards, onStockWards, stockCouriers, onStockCouriers, wardRings, onWardRings, forceDotaPlus, onForceDotaPlus, allEmoticons, onAllEmoticons, stock, onStock }: {
   everyone: EveryoneModel; onEveryone: () => void; onHero: (id: string) => void;
   stockLook: StockLookModel; onStockLook: () => void; onStockLookHero: (id: string) => void;
   stockWards: boolean; onStockWards: () => void;
   stockCouriers: boolean; onStockCouriers: () => void;
   wardRings: boolean; onWardRings: () => void;
+  forceDotaPlus: boolean; onForceDotaPlus: () => void;
+  allEmoticons: boolean; onAllEmoticons: () => void;
   /** hero portraits as Valve drew them, whatever arcana or persona the builder put on */
   stock: boolean; onStock: () => void;
 }) {
@@ -80,6 +82,8 @@ export function GameFilesRows({ everyone, onEveryone, onHero, stockLook, onStock
   const stockWardsLabel = L`Стандартные варды у всех`;
   const stockCouriersLabel = L`Стандартный курьер у всех`;
   const wardRingsLabel = L`Кольца обзора у вардов`;
+  const forceDotaPlusLabel = L`Dota Plus принудительно`;
+  const allEmoticonsLabel = L`Все смайлики в чате`;
   return (
     <>
       <Row label={L`Таблица предметов`}
@@ -131,6 +135,14 @@ export function GameFilesRows({ everyone, onEveryone, onHero, stockLook, onStock
       <Row label={wardRingsLabel}
         hint={L`Жёлтое кольцо - обзор Observer (1600), синее - где Sentry видит невидимых (1050). Видно у всех вардов, которые ты видишь.`}>
         <Toggle id="wardRingsToggle" on={wardRings} label={wardRingsLabel} onClick={onWardRings} />
+      </Row>
+      <Row label={forceDotaPlusLabel}
+        hint={L`Игра показывает всё, что открывает Dota Plus, как при подписке. Приложение прописывает это в gameinfo.gi игры при каждом запуске. Заработает после перезапуска Dota.`}>
+        <Toggle id="forceDotaPlusToggle" on={forceDotaPlus} label={forceDotaPlusLabel} onClick={onForceDotaPlus} />
+      </Row>
+      <Row label={allEmoticonsLabel}
+        hint={L`Любой смайлик в чате, а не только твои. Приложение прописывает это в gameinfo.gi игры при каждом запуске. Заработает после перезапуска Dota.`}>
+        <Toggle id="allEmoticonsToggle" on={allEmoticons} label={allEmoticonsLabel} onClick={onAllEmoticons} />
       </Row>
       <Row label={L`Обычные портреты героев`}
         hint={L`Аркана или личность в конструкторе меняет портрет героя в сетке выбора, на верхней панели и в таблице счёта. Включи, и портреты останутся как у Valve, а сам образ в матче не изменится.`}>

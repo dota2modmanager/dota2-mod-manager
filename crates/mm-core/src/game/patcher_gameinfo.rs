@@ -32,7 +32,7 @@ fn scan_from(text: &str, at: usize) -> usize {
 }
 
 /// The end of the {...} block that opens at `open`: braces counted, nothing else.
-fn block_end(text: &str, open: usize) -> Option<usize> {
+pub(crate) fn block_end(text: &str, open: usize) -> Option<usize> {
     let mut depth = 0i64;
     for (i, c) in text[open..].char_indices() {
         match c {

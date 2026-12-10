@@ -203,6 +203,7 @@ impl GameUpkeep {
             "schema migrate",
             "cosmetic migrate",
             "ward rings",
+            "gameinfo convars",
             "repair at start",
             "arcana bases",
         ];
@@ -223,6 +224,15 @@ impl GameUpkeep {
                         Ok(())
                     } else {
                         other("ward rings", ctx)
+                    }
+                }
+                "gameinfo convars" => {
+                    // Dota holds gameinfo.gi open while it runs; the next start writes it
+                    if running() {
+                        (ctx.log)("gameinfo convars: Dota is running, trying on the next start".into());
+                        Ok(())
+                    } else {
+                        crate::gameinfo_convars::reconcile(game_of(ctx.settings).as_deref(), ctx.settings, ctx.log)
                     }
                 }
                 "repair at start" => {

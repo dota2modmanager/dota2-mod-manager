@@ -52,6 +52,8 @@ pub fn defaults() -> Map<String, Value> {
         "stockWards": false,
         "stockCouriers": false,
         "wardRings": false,
+        "forceDotaPlus": false,
+        "allEmoticons": false,
         "matchMode": false,
         "matchNoticeSeen": false,
         "matchModeToken": null,

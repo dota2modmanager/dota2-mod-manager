@@ -75,6 +75,8 @@ async function renderSettings(fresh = false): Promise<void> {
     stockWards: s.stockWards === true,
     stockCouriers: s.stockCouriers === true,
     wardRings: s.wardRings === true,
+    forceDotaPlus: s.forceDotaPlus === true,
+    allEmoticons: s.allEmoticons === true,
     beta,
     dotaPath: s.dotaGamePath || '',
     dotaValid: Boolean(s.dotaPathValid),
@@ -98,7 +100,7 @@ function draw(): void {
 }
 
 /** A switch that shows its new position at once and tells main after. */
-function flip(field: 'presence' | 'adult' | 'countDownloads' | 'autoPack' | 'preview3d' | 'stockPortraits' | 'stockWards' | 'stockCouriers' | 'wardRings'): boolean {
+function flip(field: 'presence' | 'adult' | 'countDownloads' | 'autoPack' | 'preview3d' | 'stockPortraits' | 'stockWards' | 'stockCouriers' | 'wardRings' | 'forceDotaPlus' | 'allEmoticons'): boolean {
   if (!model) return false;
   model = { ...model, [field]: !model[field] };
   draw();
@@ -177,6 +179,12 @@ const actions: SettingsActions = {
   },
   wardRings: async () => {
     state.settings = await window.api.settings.set('wardRings', flip('wardRings'));
+  },
+  forceDotaPlus: async () => {
+    state.settings = await window.api.settings.set('forceDotaPlus', flip('forceDotaPlus'));
+  },
+  allEmoticons: async () => {
+    state.settings = await window.api.settings.set('allEmoticons', flip('allEmoticons'));
   },
   beta: async () => {
     if (!model) return;

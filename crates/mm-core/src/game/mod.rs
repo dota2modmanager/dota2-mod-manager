@@ -4,6 +4,7 @@ pub mod game_icons;
 pub mod game_repair;
 pub mod game_upkeep;
 pub mod game_watch;
+pub mod gameinfo_convars;
 pub mod gamelang;
 pub mod gsi;
 pub mod hero_grid;

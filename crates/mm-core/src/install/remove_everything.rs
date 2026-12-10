@@ -94,6 +94,15 @@ pub fn remove_everything(
         let _ = settings.set("matchPlanned", json!(false));
         let _ = settings.set("matchPlanEnded", Value::Null);
         let _ = settings.set("wardRings", json!(false));
+        // the ConVars lines would only be written back on the next start, so their switches go too
+        if let Some(game) = inst.game.as_deref() {
+            if let Err(e) = crate::gameinfo_convars::sync(game, &[]) {
+                errors.push(format!("gameinfo convars: {e}"));
+            }
+        }
+        for key in crate::gameinfo_convars::SETTINGS {
+            let _ = settings.set(key, json!(false));
+        }
     }
     (errors, removed)
 }

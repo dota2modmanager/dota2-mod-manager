@@ -816,5 +816,9 @@ const EN = {
   "Только у тебя: каждый курьер как ослик по умолчанию, без эффектов.": "Only on your screen: every courier looks like the default donkey, no effects.",
   "Кольца обзора у вардов": "Ward vision rings",
   "Жёлтое кольцо - обзор Observer (1600), синее - где Sentry видит невидимых (1050). Видно у всех вардов, которые ты видишь.": "Yellow ring - Observer vision (1600), blue - Sentry true sight (1050). Shown on every ward you can see.",
+  "Dota Plus принудительно": "Forced Dota Plus",
+  "Игра показывает всё, что открывает Dota Plus, как при подписке. Приложение прописывает это в gameinfo.gi игры при каждом запуске. Заработает после перезапуска Dota.": "The game shows everything Dota Plus unlocks as if you were subscribed. The app writes this into the game's gameinfo.gi at every start. Takes effect after Dota restarts.",
+  "Все смайлики в чате": "All chat emoticons",
+  "Любой смайлик в чате, а не только твои. Приложение прописывает это в gameinfo.gi игры при каждом запуске. Заработает после перезапуска Dota.": "Any emoticon in chat, not only the ones you own. The app writes this into the game's gameinfo.gi at every start. Takes effect after Dota restarts.",
 };
 window.EN_MORE = EN;

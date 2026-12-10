@@ -50,6 +50,10 @@ export interface SettingsModel {
   stockCouriers: boolean;
   /** ground vision / true-sight rings around placed wards */
   wardRings: boolean;
+  /** Dota Plus convars in gameinfo.gi */
+  forceDotaPlus: boolean;
+  /** every chat emoticon, through gameinfo.gi */
+  allEmoticons: boolean;
   beta: { eligible: boolean; on: boolean };
   dotaPath: string;
   dotaValid: boolean;
@@ -87,6 +91,8 @@ export interface SettingsActions extends CompilerActions {
   stockWards: () => void;
   stockCouriers: () => void;
   wardRings: () => void;
+  forceDotaPlus: () => void;
+  allEmoticons: () => void;
   beta: () => void;
   detect: () => void;
   browse: () => void;
@@ -213,6 +219,8 @@ function SettingsScreen({ m, actions }: { m: SettingsModel; actions: SettingsAct
               stockWards={m.stockWards} onStockWards={actions.stockWards}
               stockCouriers={m.stockCouriers} onStockCouriers={actions.stockCouriers}
               wardRings={m.wardRings} onWardRings={actions.wardRings}
+              forceDotaPlus={m.forceDotaPlus} onForceDotaPlus={actions.forceDotaPlus}
+              allEmoticons={m.allEmoticons} onAllEmoticons={actions.allEmoticons}
               stock={m.stockPortraits} onStock={actions.stockPortraits}
             />
             <GridRows />

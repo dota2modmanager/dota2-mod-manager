@@ -11,6 +11,8 @@ use crate::js;
 use crate::kv::to_latin1;
 
 const SIG_PREFIX: &str = r"...\..\..\dota\gameinfo_branchspecific.gi";
+/// gameinfo.gi's own entry: the ConVars switches (game/gameinfo_convars.rs) edit that file too.
+const GAMEINFO_PREFIX: &str = r"...\..\..\dota\gameinfo.gi";
 
 /// A file's hashes as the signature list writes them, uppercase hex.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,6 +93,33 @@ pub fn strip_signatures(text: &str) -> String {
         lines.iter().enumerate().filter(|(i, l)| *i <= digest || !l.starts_with(&ours)).map(|(_, l)| *l).collect();
     while kept.last().is_some_and(|l| js::trim(l).is_empty()) {
         kept.pop();
+    }
+    kept.join("\r\n") + "\r\n"
+}
+
+/// The signature list with our own line for gameinfo.gi replaced: the one after the DIGEST line
+/// taken off, and one for `buf` appended when there is a `buf`. Valve's entry before the DIGEST
+/// stays, and so does our line for the branch file. A list with nothing to change comes back as
+/// it was, and one with no DIGEST is not touched at all: nothing in it could be told apart as ours.
+pub fn with_gameinfo_line(text: &str, buf: Option<&[u8]>) -> String {
+    let lines = js::lines(text);
+    let Some(digest) = digest_at(&lines) else { return text.to_string() };
+    let ours = format!("{GAMEINFO_PREFIX}~");
+    let want = buf.map(|b| {
+        let Hashes { sha1, crc } = file_hashes(b);
+        format!("{GAMEINFO_PREFIX}~SHA1:{sha1};CRC:{crc}")
+    });
+    let had: Vec<&str> = lines[digest + 1..].iter().filter(|l| l.starts_with(&ours)).copied().collect();
+    if had.iter().map(|l| js::trim(l)).collect::<Vec<_>>() == want.iter().map(String::as_str).collect::<Vec<_>>() {
+        return text.to_string();
+    }
+    let mut kept: Vec<&str> =
+        lines.iter().enumerate().filter(|(i, l)| *i <= digest || !l.starts_with(&ours)).map(|(_, l)| *l).collect();
+    while kept.last().is_some_and(|l| js::trim(l).is_empty()) {
+        kept.pop();
+    }
+    if let Some(line) = want.as_deref() {
+        kept.push(line);
     }
     kept.join("\r\n") + "\r\n"
 }
