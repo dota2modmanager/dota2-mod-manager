@@ -181,6 +181,25 @@ fn settings_set(o: &Owner, args: &[Value]) -> R {
         c.counting
             .store(c.settings.get("countDownloads") != Some(&Value::Bool(false)), std::sync::atomic::Ordering::SeqCst);
     }
+    if key == "wardRings" {
+        let on = c.settings.get("wardRings") == Some(&Value::Bool(true));
+        let mut lines: Vec<String> = Vec::new();
+        if (o.opts.dota_running)() {
+            lines.push("ward rings: Dota is running, applying on next start".into());
+        } else {
+            let game = c.game();
+            let Core { installer, library, .. } = &mut *c;
+            if let Err(e) = crate::ward_rings::sync(game.as_deref(), installer, library, on, &mut |m| lines.push(m)) {
+                lines.push(format!("ward rings: {e}"));
+            }
+        }
+        let out = view(&mut c, false);
+        drop(c);
+        for l in lines {
+            o.diag(&l);
+        }
+        return Ok(out);
+    }
     if key == "langFolderLock" {
         let running = &o.opts.dota_running;
         let mut lines: Vec<String> = Vec::new();

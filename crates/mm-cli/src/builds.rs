@@ -133,3 +133,24 @@ pub fn bench_install(game: &Path, lang: &str, vpk_file: &Path) -> Result<Value, 
     mm_core::file_tx::write_into(&bytes, &to, None).map_err(|e| e.to_string())?;
     Ok(json!(to))
 }
+
+/// `mm-cli ward-rings <pak01_dir.vpk or unpacked dir> <out dir>`: build the two ward ring
+/// particles and the two patched ward parents under `out`, printing each path and size.
+pub fn ward_rings(src: &Path, out: &Path) -> Result<Value, String> {
+    let entries = if src.is_dir() {
+        mm_core::ward_rings::build_files(&|rel| std::fs::read(src.join(rel)).ok())?
+    } else {
+        let ix = vpk::Index::open(src).map_err(|e| e.to_string())?;
+        mm_core::ward_rings::build_files(&|rel| ix.read(rel).ok().flatten())?
+    };
+    let mut files = Vec::new();
+    for (rel, data) in &entries {
+        let at = out.join(rel);
+        if let Some(dir) = at.parent() {
+            std::fs::create_dir_all(dir).map_err(|x| format!("{}: {x}", dir.display()))?;
+        }
+        std::fs::write(&at, data).map_err(|x| format!("{}: {x}", at.display()))?;
+        files.push(json!({ "path": rel, "size": data.len() }));
+    }
+    Ok(json!({ "files": files }))
+}

@@ -202,6 +202,7 @@ impl GameUpkeep {
             "staged sweep",
             "schema migrate",
             "cosmetic migrate",
+            "ward rings",
             "repair at start",
             "arcana bases",
         ];
@@ -216,6 +217,13 @@ impl GameUpkeep {
                         (ctx.log)(format!("staged files: {restored} restored, {dropped} dropped"));
                     }
                     Ok(())
+                }
+                "ward rings" => {
+                    if running() {
+                        Ok(())
+                    } else {
+                        other("ward rings", ctx)
+                    }
                 }
                 "repair at start" => {
                     // the repair's lines go to the same log, after the step's own

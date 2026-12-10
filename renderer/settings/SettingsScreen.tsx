@@ -48,6 +48,8 @@ export interface SettingsModel {
   stockWards: boolean;
   /** default game courier on everyone */
   stockCouriers: boolean;
+  /** ground vision / true-sight rings around placed wards */
+  wardRings: boolean;
   beta: { eligible: boolean; on: boolean };
   dotaPath: string;
   dotaValid: boolean;
@@ -84,6 +86,7 @@ export interface SettingsActions extends CompilerActions {
   stockLookHero: (id: string) => void;
   stockWards: () => void;
   stockCouriers: () => void;
+  wardRings: () => void;
   beta: () => void;
   detect: () => void;
   browse: () => void;
@@ -209,6 +212,7 @@ function SettingsScreen({ m, actions }: { m: SettingsModel; actions: SettingsAct
               stockLook={m.stockLook} onStockLook={actions.stockLook} onStockLookHero={actions.stockLookHero}
               stockWards={m.stockWards} onStockWards={actions.stockWards}
               stockCouriers={m.stockCouriers} onStockCouriers={actions.stockCouriers}
+              wardRings={m.wardRings} onWardRings={actions.wardRings}
               stock={m.stockPortraits} onStock={actions.stockPortraits}
             />
             <GridRows />

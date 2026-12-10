@@ -74,6 +74,7 @@ async function renderSettings(fresh = false): Promise<void> {
     },
     stockWards: s.stockWards === true,
     stockCouriers: s.stockCouriers === true,
+    wardRings: s.wardRings === true,
     beta,
     dotaPath: s.dotaGamePath || '',
     dotaValid: Boolean(s.dotaPathValid),
@@ -97,7 +98,7 @@ function draw(): void {
 }
 
 /** A switch that shows its new position at once and tells main after. */
-function flip(field: 'presence' | 'adult' | 'countDownloads' | 'autoPack' | 'preview3d' | 'stockPortraits' | 'stockWards' | 'stockCouriers'): boolean {
+function flip(field: 'presence' | 'adult' | 'countDownloads' | 'autoPack' | 'preview3d' | 'stockPortraits' | 'stockWards' | 'stockCouriers' | 'wardRings'): boolean {
   if (!model) return false;
   model = { ...model, [field]: !model[field] };
   draw();
@@ -173,6 +174,9 @@ const actions: SettingsActions = {
   },
   stockCouriers: async () => {
     state.settings = await window.api.settings.set('stockCouriers', flip('stockCouriers'));
+  },
+  wardRings: async () => {
+    state.settings = await window.api.settings.set('wardRings', flip('wardRings'));
   },
   beta: async () => {
     if (!model) return;

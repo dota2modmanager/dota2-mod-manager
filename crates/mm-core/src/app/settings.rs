@@ -51,6 +51,7 @@ pub fn defaults() -> Map<String, Value> {
         "stockLookLeftOut": [],
         "stockWards": false,
         "stockCouriers": false,
+        "wardRings": false,
         "matchMode": false,
         "matchNoticeSeen": false,
         "matchModeToken": null,

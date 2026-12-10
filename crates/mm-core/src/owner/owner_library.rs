@@ -170,6 +170,9 @@ fn set_enabled(o: &Owner, id: &Value, enabled: bool) -> Value {
         library.set_enabled(id, enabled, Some(tx)).map_err(io)?;
         Ok::<_, String>((others, backgrounds))
     });
+    if replaced.is_ok() && crate::ward_rings::is_record(&rec) {
+        let _ = c.settings.set("wardRings", json!(enabled));
+    }
     drop(c);
     match replaced {
         Ok((replaced, backgrounds)) => {
@@ -230,7 +233,13 @@ fn remove_many(o: &Owner, list: &Value) -> Value {
     if let Some(stop) = o.blocked("toggle") {
         return stop;
     }
-    let (removed, errors) = batch(o, list, |c, rec| Some(remove_one(&c.installer, &mut c.library, rec)));
+    let (removed, errors) = batch(o, list, |c, rec| {
+        let r = remove_one(&c.installer, &mut c.library, rec);
+        if r.is_ok() && crate::ward_rings::is_record(rec) {
+            let _ = c.settings.set("wardRings", json!(false));
+        }
+        Some(r)
+    });
     json!({ "ok": true, "removed": removed, "errors": errors })
 }
 
@@ -248,10 +257,14 @@ pub(crate) fn set_enabled_many(o: &Owner, list: &Value, enabled: bool) -> Value 
             return Some(Err(stale_terrain_refusal()));
         }
         let Core { installer, library, .. } = c;
-        Some(FileTx::run(installer.journal_dir.as_deref(), installer.tx_log(), |tx| {
+        let r = FileTx::run(installer.journal_dir.as_deref(), installer.tx_log(), |tx| {
             installer.set_enabled(&files(rec), enabled, rec.get("id").and_then(Value::as_str))?;
             library.set_enabled(&id_of(rec), enabled, Some(tx)).map_err(io).map(|_| ())
-        }))
+        });
+        if r.is_ok() && crate::ward_rings::is_record(rec) {
+            let _ = c.settings.set("wardRings", json!(enabled));
+        }
+        Some(r)
     });
     json!({ "ok": true, "changed": changed, "errors": errors })
 }
@@ -288,7 +301,11 @@ fn remove(o: &Owner, id: &Value) -> Value {
         let mut c = o.core();
         let Some(rec) = c.library.find(id).cloned() else { return not_found() };
         let Core { installer, library, .. } = &mut *c;
-        remove_one(installer, library, &rec).map(|()| touches_schema(&rec))
+        let res = remove_one(installer, library, &rec).map(|()| touches_schema(&rec));
+        if res.is_ok() && crate::ward_rings::is_record(&rec) {
+            let _ = c.settings.set("wardRings", json!(false));
+        }
+        res
     };
     match r {
         Ok(schema) => {

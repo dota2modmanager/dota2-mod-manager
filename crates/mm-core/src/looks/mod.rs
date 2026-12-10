@@ -45,3 +45,4 @@ pub mod recolor_layers;
 pub mod recolor_modes;
 pub mod tower_looks;
 pub mod tree_sets;
+pub mod ward_rings;

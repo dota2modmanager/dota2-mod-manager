@@ -83,7 +83,7 @@ pub(crate) use looks::{
     menu_background, menu_background_service, menu_panels, own_music, own_music_service, paint_recipe, pumpkin,
     recolor_layers, recolor_modes,
 };
-pub use looks::{recolor, tower_looks, tree_sets};
+pub use looks::{recolor, tower_looks, tree_sets, ward_rings};
 pub(crate) use models::{
     courier_models, hero_backdrop, hero_companions, hero_particle_styles, hero_preview, hero_preview_fx,
     hero_preview_picks, hero_showcase, loadout_material, loadout_pedestal, loadout_resources, loadout_sheet, mod_look,

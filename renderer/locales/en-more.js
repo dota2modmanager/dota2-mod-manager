@@ -814,5 +814,7 @@ const EN = {
   "Только у тебя: каждый вард как обычный, той же модели и размера, без эффектов.": "Only on your screen: every ward looks like the default one, same model and size, no effects.",
   "Стандартный курьер у всех": "Default courier on everyone",
   "Только у тебя: каждый курьер как ослик по умолчанию, без эффектов.": "Only on your screen: every courier looks like the default donkey, no effects.",
+  "Кольца обзора у вардов": "Ward vision rings",
+  "Жёлтое кольцо - обзор Observer (1600), синее - где Sentry видит невидимых (1050). Видно у всех вардов, которые ты видишь.": "Yellow ring - Observer vision (1600), blue - Sentry true sight (1050). Shown on every ward you can see.",
 };
 window.EN_MORE = EN;
