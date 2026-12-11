@@ -155,7 +155,7 @@ function Sides({ m, actions }: { m: EventModel; actions: EventActions }) {
         </div>
         <div className="ev-versus-wrap">
           <small className="ev-v-cap">{L`Выиграно дней`}</small>
-          <div className="ev-versus" role="img" aria-label={L`Счёт по дням: Хранители ${m.days.keepers}, Проказники ${m.days.pranksters}`}>
+          <div className="ev-versus" role="img" aria-label={L`Счёт по дням: Дозорные ${m.days.keepers}, Проказники ${m.days.pranksters}`}>
             <span className="ev-v-score keepers"><span className="ms">{SIDE_ICON.keepers}</span>{sideName('keepers')}<b className="num">{m.days.keepers}</b></span>
             <div className="ev-v-bar"><i style={{ width: `${lead}%` }} /></div>
             <span className="ev-v-score pranksters"><b className="num">{m.days.pranksters}</b>{sideName('pranksters')}<span className="ms">{SIDE_ICON.pranksters}</span></span>
@@ -218,7 +218,7 @@ function ScoreHelp() {
             <h4><span className="ms">stars</span>{L`Откуда очки`}</h4>
             <ul>
               <li><span className="ms">timer</span>{L`Раунд пряток длится ${roundH} ч, в нём прячут ${HIDDEN} предмета.`}</li>
-              <li><span className="ms keepers">{SIDE_ICON.keepers}</span>{L`Хранитель за находку получает от 400 очков сразу после пряток до 100 в конце раунда.`}</li>
+              <li><span className="ms keepers">{SIDE_ICON.keepers}</span>{L`Дозорный за находку получает от 400 очков сразу после пряток до 100 в конце раунда.`}</li>
               <li><span className="ms pranksters">{SIDE_ICON.pranksters}</span>{L`Предмет не нашли до конца раунда — Проказники, голосовавшие за него, получают по очку за каждую минуту, пока он был спрятан, и ещё 100.`}</li>
               <li><span className="ms">sports_esports</span>{L`Мини-игры дают очки по счёту игры, но не больше ${DAILY_GAME_CAP} в день.`}</li>
               <li><span className="ms">add_moderator</span>{L`Встал в меньшую сторону, когда в другой больше ${Math.round(REINFORCE_SHARE * 100)}% игроков, — ещё ${REINFORCE_BONUS}.`}</li>
@@ -256,7 +256,7 @@ function Rules() {
       {open && (
         <ul className="ev-rules-body">
           <li><span className="ms">{SIDE_ICON.pranksters}</span>{L`Проказники голосуют, что спрятать, и получают очки за каждую минуту, пока не нашли предмет, за который они голосовали.`}</li>
-          <li><span className="ms">{SIDE_ICON.keepers}</span>{L`Хранители ищут спрятанное в конструкторе: чем раньше находка, тем больше очков.`}</li>
+          <li><span className="ms">{SIDE_ICON.keepers}</span>{L`Дозорные ищут спрятанное в конструкторе: чем раньше находка, тем больше очков.`}</li>
           <li><span className="ms">emoji_events</span>{L`Очки игроков идут в счёт их стороны. В 00:00 сторона с большим средним на игравшего за день берёт балл дня.`}</li>
           <li><span className="ms">visibility</span>{L`Дозор даёт подсказку, у героя какой силы спрятан предмет.`}</li>
         </ul>
@@ -309,7 +309,7 @@ function SidePanel({ panel, actions }: { panel: Panel; actions: EventActions }) 
   return (
     <section className="ev-card ev-panel keepers">
       <div className="ev-row-head">
-        <h3 className="ev-h"><span className="ms">{SIDE_ICON.keepers}</span>{L`Дозор хранителей`}</h3>
+        <h3 className="ev-h"><span className="ms">{SIDE_ICON.keepers}</span>{L`Дозор`}</h3>
         <span className="ev-chip">{L`Голосов: ${panel.used} из ${WATCH_VOTES}`}</span>
       </div>
       {panel.cats.length > 0 && (

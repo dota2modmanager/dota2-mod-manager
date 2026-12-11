@@ -180,7 +180,7 @@ export interface EventSource {
 const equipOf = (slot: string): string => slot.split(':')[2] ?? '';
 /** A line the Worker says on a side's behalf (a hiding, an escape, a day) names the side by its id, or `draw`: in words. */
 const named = (f: Feed): Feed => {
-  const who = f.who === 'keepers' ? L`Хранители` : f.who === 'pranksters' ? L`Проказники` : f.who === 'draw' ? L`День` : null;
+  const who = f.who === 'keepers' ? L`Дозорные` : f.who === 'pranksters' ? L`Проказники` : f.who === 'draw' ? L`День` : null;
   return who ? { ...f, who } : f;
 };
 const hex = (b: ArrayBuffer): string => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');

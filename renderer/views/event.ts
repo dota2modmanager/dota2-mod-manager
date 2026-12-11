@@ -69,7 +69,7 @@ function feedRow(e: Feed): FeedRow | null {
       break;
     case 'hide': {
       const what = e.titles?.length ? list(e.titles) : title;
-      text = pick(e.id, [L`спрятали ${what}. Хранители, ищите`, L`растащили по чужим героям ${what}`, L`начали раунд: пропали ${what}`]);
+      text = pick(e.id, [L`спрятали ${what}. Дозорные, ищите`, L`растащили по чужим героям ${what}`, L`начали раунд: пропали ${what}`]);
       break;
     }
     case 'find':
