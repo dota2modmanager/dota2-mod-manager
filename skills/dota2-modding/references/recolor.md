@@ -83,6 +83,8 @@ starts only effects it knows.
   can stream.
 - **Textures of your own.** Put a PNG in your addon with a `.vtex` beside it that names it, and point
   the renderer's `m_hTexture` at `materials/particle/<yours>/<name>.vtex`; `modkit compile` builds it.
+- **Or write them from Python.** `scripts/particles.py` writes simple sprite systems and the `.vtex`,
+  and refuses a stream that would never stop.
 - **Start quiet.** Large additive sprites with a high overbright turn into white sheets on a bright
   map, and an ability stops reading. Begin small and dim, and judge it in the game.
 - **An item's version for every player.** Decompile the immortal's top-level effect for the ability

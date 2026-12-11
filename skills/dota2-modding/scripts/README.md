@@ -15,6 +15,9 @@ run it in its first lines. Blender scripts run with `blender -b <file.blend> --p
 | `pose.py` | Blender | a Blender action as the local bone transforms a clip holds | [animations.md](../references/animations.md) |
 | `rig.py` | Python | skeleton, forward kinematics, blending, rotation helpers for clips written in code | [animations.md](../references/animations.md) |
 | `prepare_vmdl.py` | Python | the hero's decompiled vmdl ready to compile with your clips (modifiers, bind pose, bone order, sounds) | [animations.md](../references/animations.md) |
+| `particles.py` | Python | particle systems of your own as KV3 text; a stream must say how long it lasts | [recolor.md](../references/recolor.md) |
+| `bone_use.py` | Blender | which bones and materials each model's meshes use, to find the file that holds a part | [custom-models.md](../references/custom-models.md) |
+| `garment.py` | Blender | a trim painted and swelled on the cloth itself; parks the UVs of new geometry before a bake | [custom-models.md](../references/custom-models.md) |
 
 All of them were used on the Necrophos "Scream" set and checked again for this skill: the clip
 round trip through Blender reproduces Valve's idle to 0.0001 inch, and `prepare_vmdl.py`

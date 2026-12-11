@@ -45,7 +45,7 @@ prints it) and replace that file. Keep the attachment points the hero's abilitie
 
 **The pieces of a pair can live in different slots.** A hero that holds two weapons may carry only
 one in the weapon's model; the other is part of another item, weighted to the other wrist. Before
-replacing "the weapon", list which bones each default model weights. A vmdl can also be named
+replacing "the weapon", list which bones each default model weights (`scripts/bone_use.py`). A vmdl can also be named
 differently from the FBX it takes, so a script that adds material remaps by the part's name skips
 it in silence: compile and doctor stay clean and the part wears its old texture. After a build,
 check that every model you meant to change names your new vmat.
@@ -98,7 +98,7 @@ A trim along a garment's edge (fur, piping, a hem) belongs **on the cloth itself
 swept along the edge and weighted from the nearest cloth, it stood away from the garment in the
 game like hoses, in front of the face and as a strip across the back. Paint the band into the
 texture by distance to the edge curve and swell the vertices under it along their normals: it
-bends with the cloth because it is the cloth.
+bends with the cloth because it is the cloth. `scripts/garment.py` does the swelling and marks the band for the bake.
 
 ### A head inside a hood, a mask on the face
 
@@ -250,7 +250,7 @@ Baking a new atlas often samples the part's old texture through its old UVs. A m
 Blender has none that mean anything: a UV layer added to it lays **every face over the whole 0..1
 square**, so each face samples the entire old sheet, dark areas included. A new coat came out
 covered in black speckles that looked like a noisy bake. Mark new parts (park their old UVs far
-outside the sheet), paint them from a flat colour, and look at the finished atlas zoomed in
+outside the sheet) with `park_uvs` from `scripts/garment.py`, paint them from a flat colour, and look at the finished atlas zoomed in
 before blaming the bake.
 
 ## 6. Materials
