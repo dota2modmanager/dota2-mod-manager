@@ -1,8 +1,8 @@
 //! The fog of war's edge for the Optimization window (map_optimize.rs, group "fowEdge"): the frame's
 //! last pass swapped for the game's own pass that draws the fog's edge as a line, its blur at 0.
 
-use crate::{kv3, resource};
 use crate::vpk::Index;
+use crate::{kv3, resource};
 
 /// The material the game draws the frame's last pass with, the fog of war among it: on
 /// deferred_post_process.vfx, whose fog's edge is fixed in the shader.
@@ -79,7 +79,8 @@ pub fn sharp_fow(pak: &Index) -> Result<Vec<u8>, String> {
     let mut gone: Vec<String> = Vec::new();
     if let Some(kv3::Value::Array { items, .. }) = root.get_mut("m_textureParams").map(|n| &mut n.value) {
         for p in items.iter_mut() {
-            let Some(to) = name_of(p).and_then(|n| FOW_TEXTURES.iter().find(|(t, _)| *t == n).map(|(_, to)| *to)) else {
+            let Some(to) = name_of(p).and_then(|n| FOW_TEXTURES.iter().find(|(t, _)| *t == n).map(|(_, to)| *to))
+            else {
                 continue;
             };
             for key in ["m_pValue", "m_value"] {
