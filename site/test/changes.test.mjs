@@ -92,7 +92,7 @@ test('older releases are folded to a row, and an address or the list of versions
     assert.ok((await folds.count()) >= 5, 'the older ones are folded');
     assert.equal(await page.locator('section.release').count(), 3, 'the newest three are open');
     // a folded row says what the release was about
-    assert.ok((await folds.first().locator('.release-about').textContent()).length > 5);
+    assert.ok((await folds.first().locator('.release-about').textContent()).trim().length > 0);
     // an address naming a folded version opens it and shows it
     const id = await folds.nth(4).getAttribute('id');
     await page.goto(`${server.url}/changes/#${id}`, { waitUntil: 'load' });

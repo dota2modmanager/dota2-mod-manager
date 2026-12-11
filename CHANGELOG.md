@@ -2,6 +2,32 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 4.12.0
+
+### Map
+
+- Ward spots on cliffs now trace the real area where the game lets you place a ward, instead
+  of a circle that was too big in some places and too small in others.
+- Rune rings are tighter and match where the rune actually spawns.
+- All map lines are thinner and a little dimmer, and the ward vision line draws under heroes.
+- Optimization hides more clutter: gifts, bushes, poles, skull posts near camps, buckets, vases
+  and bones. Anything that blocks pathing stays.
+- Bushes also disappear when you use a map built by the app.
+- Two Grid Blocks Trees tiles standing in the same spot no longer flicker.
+
+### Recolour
+
+- **Three colours** mode: coloured parts take the accent at their own brightness, and metal and
+  greys split between a dark and a light colour. Four ready sets turn every layer on in one click.
+- **Draw on the texture**: open a part's texture in the recolour window and paint on it with a
+  brush, eraser and pipette, or drop in your own picture. Colours and material settings apply
+  on top, and the 3D preview shows it.
+
+### Skins
+
+- Skins no longer leave a hero's weapon standing on the map (an axe on the mid stairs, for
+  example). Rebuild your skins once after updating to clear it.
+
 ## 4.11.0
 
 ### Map
