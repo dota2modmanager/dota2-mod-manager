@@ -13,6 +13,7 @@ at the top of `worker.mjs`; what it means for users is in `docs/PRIVACY.md`, *Re
 | R2 | `d2mm-reports` | `reports/<id>.zip`, `profile-stats/<id>.json` |
 | Secrets | `ADDR_SALT`, `ADMIN_TOKEN` | random, 32 bytes each |
 | Secret, optional | `DISCORD_WEBHOOK` | a line per new report in a private channel |
+| Secret, optional | `GITHUB_TOKEN` | Bearer token for GitHub REST snapshots (raises rate limit) |
 
 ## Profile statistics
 
@@ -32,6 +33,21 @@ stored nowhere. Rules:
   new device per object per 24 h once it has any (`device_fast`).
 
 Refusals are `422 {error: "implausible", why}`.
+
+## Nightly snapshots
+
+After folding yesterday's pings into `daily`, the nightly cron (`17 0 * * *`) takes a point-in-time snapshot of live external counters and writes rows `(day, metric, key, value)` into `daily` with `INSERT OR REPLACE`. Each source is fetched independently with an 8 s timeout; failures are logged and never abort the cron.
+
+| Metric | Keys | Source |
+| --- | --- | --- |
+| `gh:downloads` | release tag (newest 30) | GitHub REST releases (`dota2modmanager/dota2-mod-manager`), sum of asset `download_count` |
+| `gh:repo` | `stars`, `forks`, `watchers`, `openIssues` | GitHub REST repo (`subscribers_count` for `watchers`, falling back to `watchers_count`) |
+| `discord:members` | `total`, `online` | Discord invite `PBvG8D9MxT?with_counts=true` (`approximate_member_count` / `approximate_presence_count`) |
+| `mods:downloads` | `total`, `mods` | `d2pfx-counter.hrdqfck.workers.dev/downloads.json` (sum of downloads and mod count) |
+| `cloud:counts` | `likes`, `likedMods`, `follows` | `d2pfx-api.hrdq.workers.dev/api/counts` |
+| `cloud:presets` | `total` | `d2pfx-api.hrdq.workers.dev/api/presets` (preset count) |
+
+GitHub requests send `User-Agent: d2mm-report-worker` and use `GITHUB_TOKEN` as a Bearer token when set.
 
 ## Reading the reports
 

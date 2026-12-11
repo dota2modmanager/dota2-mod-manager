@@ -194,7 +194,8 @@ test('the nightly job folds a day into counts, drops old pings, and /stats reads
   put.run(at(day), 'a'.repeat(32), '4.9.0', 1);
   put.run(at(day), 'b'.repeat(32), '4.8.0', 0);
   put.run(at(day - 100 * 86400000), 'c'.repeat(32), '3.0.0', 0);
-  await nightly(e, day + 86400000);
+  const noNet = { fetch: async () => new Response('null', { status: 200 }) };
+  await nightly(e, day + 86400000, noNet);
   const left = e.DB.raw.prepare('SELECT COUNT(*) AS n FROM pings').get() as { n: number };
   assert.equal(left.n, 2);
   const res = await worker.fetch(new Request('https://report.test/stats'), e, {});
@@ -207,7 +208,7 @@ test('the nightly job folds a day into counts, drops old pings, and /stats reads
   assert.equal(m['usage-users/mods:list'], 2);
   assert.equal(res.status, 200);
   // the nightly job can run twice without counting twice
-  await nightly(e, day + 86400000);
+  await nightly(e, day + 86400000, noNet);
   const again = e.DB.raw.prepare("SELECT value FROM daily WHERE day = ? AND metric = 'users'").get(at(day)) as { value: number };
   assert.equal(again.value, 2);
 });
