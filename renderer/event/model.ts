@@ -106,7 +106,7 @@ export function clock(ms: number): string {
 }
 
 /** What a side is called. */
-export const sideName = (s: Side): string => (s === 'keepers' ? L`Хранители` : L`Проказники`);
+export const sideName = (s: Side): string => (s === 'keepers' ? L`Дозорные` : L`Проказники`);
 /** What one player of a side is called ("You are a keeper"). */
-export const sideRole = (s: Side): string => (s === 'keepers' ? L`Хранитель` : L`Проказник`);
+export const sideRole = (s: Side): string => (s === 'keepers' ? L`Дозорный` : L`Проказник`);
 export const attrName = (a: string): string => (a === 'str' ? L`силы` : a === 'agi' ? L`ловкости` : a === 'int' ? L`интеллекта` : a === 'all' ? L`универсала` : '');

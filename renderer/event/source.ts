@@ -178,6 +178,11 @@ export interface EventSource {
 }
 
 const equipOf = (slot: string): string => slot.split(':')[2] ?? '';
+/** A line the Worker says on a side's behalf (a hiding, an escape, a day) names the side by its id, or `draw`: in words. */
+const named = (f: Feed): Feed => {
+  const who = f.who === 'keepers' ? L`Дозорные` : f.who === 'pranksters' ? L`Проказники` : f.who === 'draw' ? L`День` : null;
+  return who ? { ...f, who } : f;
+};
 const hex = (b: ArrayBuffer): string => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 /** The Worker's key of a stash in a slot: the first 8 bytes of sha256("<id>:<slot>"), hex. */
 export async function stashKey(id: string, slot: string): Promise<string> {
@@ -237,10 +242,12 @@ function workerSource(): EventSource {
   let asking: Promise<void> | null = null;
   const refresh = (): Promise<void> => (asking ??= ask().finally(() => { asking = null; }));
 
-  /** One move, then the game asked again so everybody's part of it is drawn. */
+  /** One move, then the game asked again so everybody's part of it is drawn; returns once it is. */
   async function act(action: Act, body: Record<string, unknown>): Promise<Answer> {
     const r: Answer = await window.api.event.act(action, body).catch(() => ({ error: 'offline' }));
-    void refresh();
+    // the caller redraws on return: the state asked before the move would draw it undone
+    await (asking ?? Promise.resolve());
+    await refresh();
     return r;
   }
   /** the error codes every move shares */
@@ -262,12 +269,14 @@ function workerSource(): EventSource {
 
   // the game moves by the clock (rounds, days) even when nobody plays: asked again while the window is seen
   window.setInterval(() => { if (!document.hidden) void refresh(); }, POLL_MS);
+  // a sign-in or a sign-out changes the personal part at once, not at the next tick
+  document.addEventListener('mm:account', () => { void (asking ?? Promise.resolve()).then(refresh); });
 
   return {
     state() {
       const me = g.me;
       const hints = me?.hints ?? {};
-      const feed = [...local, ...(g.feed as unknown as Feed[])].sort((a, b) => b.at - a.at).slice(0, FEED_LIMIT);
+      const feed = [...local, ...(g.feed as unknown as Feed[]).map(named)].sort((a, b) => b.at - a.at).slice(0, FEED_LIMIT);
       const join: Join = !me ? { ok: false, why: live ? 'signin' : 'offline', days: 0 }
         : me.join.ok ? { ok: true }
           // the Worker says how many days are left; the screen tells the account's age
