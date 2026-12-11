@@ -69,7 +69,8 @@ export default defineConfig({
   /* A content security policy on every page, with the hashes of the page's own scripts and styles
      worked out by Astro at build time, so nothing but those runs. The rest is what the pages really
      load: their own files, the catalog's pictures from wherever a preview lives (the shared-build
-     page shows any catalog mod), and two addresses the shared-build page and nothing else fetches.
+     page shows any catalog mod), two addresses the shared-build page and nothing else fetches, and the event Worker the gift game
+     starts and finishes its runs on (src/scripts/gift.ts).
      frame-ancestors cannot go in a <meta>; it is in public/_headers with the other headers. */
   security: {
     csp: {
@@ -77,7 +78,7 @@ export default defineConfig({
         "default-src 'self'",
         "img-src 'self' data: https:",
         "media-src 'self' https:",
-        "connect-src 'self' https://raw.githubusercontent.com https://api.github.com https://pumpkin.dota2modmanager.com https://d2pfx-counter.hrdqfck.workers.dev https://cloudflareinsights.com",
+        "connect-src 'self' https://raw.githubusercontent.com https://api.github.com https://pumpkin.dota2modmanager.com https://d2pfx-counter.hrdqfck.workers.dev https://d2pfx-event.u2777052587.workers.dev https://cloudflareinsights.com",
         "font-src 'self'",
         "object-src 'none'",
         "base-uri 'self'",
