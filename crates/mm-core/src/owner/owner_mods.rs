@@ -587,6 +587,14 @@ fn list(o: &Owner) -> Value {
             Err(e) => lines.borrow_mut().push(format!("autoexec not written: {e}")),
         }
     }
+    // a tree mod drawn smaller than the game's one box for every tree is clicked by its own models' boxes
+    if let (Some(on), Some(game)) = (after.tree_boxes_on, game.as_deref()) {
+        match crate::tree_hitboxes::keep(game, on) {
+            Ok(Some(did)) => lines.borrow_mut().push(format!("autoexec: tree click-box line {did}")),
+            Ok(None) => {}
+            Err(e) => lines.borrow_mut().push(format!("autoexec not written: {e}")),
+        }
+    }
     drop(c);
     for l in lines.into_inner() {
         o.diag(&l);
