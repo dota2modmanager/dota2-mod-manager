@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dota 2 Mod Manager: статистика</title>
+<style>
+:root{
+  --bg:#0b0d12;--panel:#12161e;--panel2:#171c26;--line:#232a37;--text:#e6e9ef;--muted:#8a93a6;--dim:#5b6475;
+  --red:#e5484d;--gold:#f5a524;--green:#3ecf8e;--blue:#4c9aff;--violet:#a371f7;--cyan:#22c3d6;--pink:#f06aa5;--lime:#a3d95b;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(1200px 600px at 80% -10%,#1d1220 0,transparent 60%),radial-gradient(900px 500px at -10% 10%,#0f1a24 0,transparent 55%),var(--bg);color:var(--text);font:14px/1.5 "Segoe UI Variable","Segoe UI",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--blue)}
+header{padding:36px 40px 18px;max-width:1440px;margin:0 auto}
+header h1{margin:0;font-size:30px;font-weight:700;letter-spacing:-.02em}
+header h1 span{background:linear-gradient(90deg,var(--red),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent}
+header p{margin:6px 0 0;color:var(--muted)}
+nav{position:sticky;top:0;z-index:20;background:rgba(11,13,18,.86);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+nav .nin{max-width:1440px;margin:0 auto;padding:10px 40px;display:flex;gap:6px;flex-wrap:wrap}
+nav a{color:var(--muted);text-decoration:none;padding:6px 12px;border-radius:999px;font-size:13px;border:1px solid transparent}
+nav a:hover{color:var(--text);border-color:var(--line);background:var(--panel)}
+main{max-width:1440px;margin:0 auto;padding:10px 40px 80px}
+section{margin-top:44px;scroll-margin-top:64px}
+section>h2{font-size:21px;margin:0 0 4px;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+section>h2 i{width:10px;height:10px;border-radius:3px;display:inline-block}
+section>.lead{color:var(--muted);margin:0 0 16px;max-width:980px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(12,1fr)}
+.c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:span 12}
+@media(max-width:1100px){.c3,.c4,.c5{grid-column:span 6}.c6,.c7,.c8{grid-column:span 12}}
+@media(max-width:700px){.c3,.c4,.c5,.c6{grid-column:span 12}header,main,nav .nin{padding-left:16px;padding-right:16px}}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:14px;padding:16px 18px;min-width:0}
+.card h3{margin:0 0 2px;font-size:14px;font-weight:600}
+.card .sub{color:var(--muted);font-size:12px;margin-bottom:10px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:12px}
+.kpi{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:14px;padding:14px 16px;position:relative;overflow:hidden}
+.kpi:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--a,var(--blue))}
+.kpi .l{color:var(--muted);font-size:12px}
+.kpi .v{font-size:27px;font-weight:700;letter-spacing:-.02em;margin-top:2px;font-variant-numeric:tabular-nums}
+.kpi .n{color:var(--dim);font-size:11.5px;margin-top:2px}
+svg{display:block;width:100%;overflow:visible}
+svg text{fill:var(--muted);font-size:11px;font-family:inherit}
+.tip{position:fixed;pointer-events:none;z-index:50;background:#0a0c10f2;border:1px solid #2f3746;border-radius:8px;padding:7px 10px;font-size:12px;color:var(--text);box-shadow:0 8px 30px #0008;opacity:0;transition:opacity .08s;max-width:340px}
+.tip b{font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:12px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:9px;height:9px;border-radius:2px;display:inline-block}
+table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600;cursor:pointer;user-select:none;position:sticky;top:0;background:var(--panel2);white-space:nowrap}
+th:hover{color:var(--text)}
+td.r,th.r{text-align:right}
+tr:hover td{background:#ffffff06}
+.tw{max-height:440px;overflow:auto;border-radius:8px}
+.tools{display:flex;gap:8px;margin:0 0 8px;align-items:center}
+.tools input{flex:1;background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 10px;font:inherit;font-size:12.5px}
+.btn{background:var(--panel2);border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer}
+.btn:hover{color:var(--text)}
+.bar-in{height:6px;border-radius:3px;background:var(--blue);opacity:.75}
+.pill{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;border:1px solid var(--line);color:var(--muted)}
+.pill.crash{color:#ff8b8e;border-color:#5a2a2c}.pill.user{color:#9cc3ff;border-color:#24395c}
+.ins{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
+.in{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:14px;padding:14px 16px;border-top:3px solid var(--a)}
+.in .t{font-weight:600;margin-bottom:4px}
+.in .x{color:var(--muted);font-size:13px}
+.in .tag{font-size:11px;color:var(--a);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;font-weight:600}
+.note{color:var(--dim);font-size:12px;margin-top:8px}
+.big{font-size:40px;font-weight:700;letter-spacing:-.03em}
+.src li{margin:4px 0;color:var(--muted)}
+.src b{color:var(--text);font-weight:600}
+.cohort td{text-align:center;font-size:12px;border:1px solid var(--bg);padding:5px 4px}
+.cohort th{text-align:center;position:static}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1><span>Dota 2 Mod Manager</span> — статистика</h1>
+  <p id="gen"></p>
+</header>
+<nav><div class="nin">
+  <a href="#overview">Обзор</a><a href="#insights">Выводы</a><a href="#audience">Аудитория</a><a href="#when">Когда пользуются</a>
+  <a href="#features">Что делают</a><a href="#mods">Моды</a><a href="#community">Сообщество</a><a href="#stability">Краши и отчёты</a>
+  <a href="#history" id="nav-history" hidden>История</a><a href="#downloads">Скачивания и GitHub</a><a href="#site">Сайт</a><a href="#sources">Источники</a>
+</div></nav>
+<main>
+
+<section id="overview"><div class="kpis" id="kpis"></div></section>
+
+<section id="insights">
+  <h2><i style="background:var(--gold)"></i>Главное</h2>
+  <p class="lead">Что видно из данных и на что стоит посмотреть. Всё посчитано из тех же цифр, что на графиках ниже.</p>
+  <div class="ins" id="ins"></div>
+</section>
+
+<section id="audience">
+  <h2><i style="background:var(--blue)"></i>Аудитория</h2>
+  <p class="lead">Анонимная телеметрия приложения: одна запись на установку в день. Считаются <b>установки</b>, а не люди: один человек на двух компьютерах даёт две. Телеметрия появилась в 4.8.0 (4 декабря), поэтому рост в первые дни — это в основном обновление существующих пользователей, а не новые люди.</p>
+  <div class="grid">
+    <div class="card c8"><h3>Активные установки по дням</h3><div class="sub">DAU и сколько из них вошли через Discord. Сегодняшний день неполный.</div><div id="ch-dau"></div></div>
+    <div class="card c4"><h3>Впервые увидели в телеметрии</h3><div class="sub">Новые установки + обновившиеся старые пользователи</div><div id="ch-first"></div></div>
+    <div class="card c4"><h3>Операционные системы</h3><div class="sub">По последней записи каждой установки</div><div id="ch-os"></div></div>
+    <div class="card c4"><h3>Язык интерфейса</h3><div class="sub">&nbsp;</div><div id="ch-lang"></div></div>
+    <div class="card c4"><h3>Вход через Discord</h3><div class="sub">Доля установок, где выполнен вход</div><div id="ch-discord"></div></div>
+    <div class="card c6"><h3>Страны</h3><div class="sub">По IP-стране Cloudflare, топ-20</div><div id="ch-country"></div></div>
+    <div class="card c6"><h3>Сколько дней из 8 установка была активна</h3><div class="sub">Липкость: 1 день — зашли и пропали, 6–8 — пользуются каждый день</div><div id="ch-days"></div></div>
+    <div class="card c12"><h3>Удержание по когортам</h3><div class="sub">Строка — день, когда установку впервые увидели; ячейка — какая доля этой когорты была активна в следующий день. Первые когорты смешаны с обновлением, честнее смотреть с 7–8 декабря.</div><div id="ch-cohort"></div></div>
+    <div class="card c12"><h3>Версии по дням</h3><div class="sub">Как быстро обновляются: сколько активных установок на каждой версии</div><div id="ch-ver"></div></div>
+  </div>
+</section>
+
+<section id="when">
+  <h2><i style="background:var(--violet)"></i>Когда пользуются</h2>
+  <p class="lead">Время по Москве (большинство аудитории в UTC+2…+5). Час берётся из последнего пинга установки за день, поэтому это скорее «когда закрывают/последний раз трогают», чем «когда открывают». По дням недели — телеметрия покрывает всего 8 дней (каждый день недели 1–2 раза), поэтому рядом график сайта за 30 дней.</p>
+  <div class="grid">
+    <div class="card c6"><h3>По часам (МСК)</h3><div class="sub">Все записи за 8 дней</div><div id="ch-hour"></div></div>
+    <div class="card c6"><h3>Сайт по дням недели</h3><div class="sub">Средние просмотры страниц людьми за 30 дней</div><div id="ch-sitewd"></div></div>
+    <div class="card c12"><h3>Тепловая карта: день недели × час (МСК)</h3><div class="sub">Среднее число записей на один такой день недели</div><div id="ch-heat"></div></div>
+  </div>
+</section>
+
+<section id="features">
+  <h2><i style="background:var(--green)"></i>Что делают в приложении</h2>
+  <p class="lead">Сколько установок хоть раз за 8 дней пользовались функцией (доля от всех уникальных) и сколько всего было вызовов. Ниже полная таблица всех 237 каналов.</p>
+  <div class="grid">
+    <div class="card c7"><h3>Охват функций</h3><div class="sub">% установок, которые пользовались функцией</div><div id="ch-feat"></div></div>
+    <div class="card c5"><h3>Сколько модов включено</h3><div class="sub" id="mods-sub"></div><div id="ch-modsb"></div></div>
+    <div class="card c5"><h3>Герои в сборщике предметов</h3><div class="sub">Сколько установок выбирали героя, топ-20</div><div id="ch-heroes"></div></div>
+    <div class="card c7"><h3>Все каналы приложения</h3><div class="sub">Сырые счётчики IPC. Сортировка по клику на заголовок</div><div id="t-usage"></div></div>
+  </div>
+</section>
+
+<section id="mods">
+  <h2><i style="background:var(--cyan)"></i>Моды</h2>
+  <p class="lead">Скачивания модов — общий счётчик каталога за всё время. «Включено сейчас» — у скольких установок мод из каталога включён (по телеметрии).</p>
+  <div class="grid">
+    <div class="card c5"><h3>Скачивания по категориям</h3><div class="sub" id="dl-sub"></div><div id="ch-dlcat"></div></div>
+    <div class="card c7"><h3>Топ-25 модов по скачиваниям</h3><div class="sub">За всё время</div><div id="ch-dltop"></div></div>
+    <div class="card c6"><h3>Скачивания всех модов</h3><div class="sub">Поиск и сортировка</div><div id="t-dl"></div></div>
+    <div class="card c6"><h3>Что включено у людей сейчас</h3><div class="sub">Число установок с включённым модом (топ-300)</div><div id="t-on"></div></div>
+  </div>
+</section>
+
+<section id="community">
+  <h2><i style="background:var(--pink)"></i>Сообщество: Discord, лайки, пресеты, свои моды</h2>
+  <p class="lead">Лайки и подписки требуют входа через Discord. Пресеты сообщества — публичный список. Загрузка своих модов — функция «Создать мод».</p>
+  <div class="kpis" id="kpis2" style="margin-bottom:14px"></div>
+  <div class="grid">
+    <div class="card c6"><h3>Самые лайкнутые моды</h3><div class="sub">Топ-20</div><div id="ch-likes"></div></div>
+    <div class="card c6"><h3>Авторы с подписчиками</h3><div class="sub">Топ-20</div><div id="ch-follow"></div></div>
+    <div class="card c7"><h3>Пресеты сообщества</h3><div class="sub">Все опубликованные</div><div id="t-presets"></div></div>
+    <div class="card c5"><h3>Воронка «свой мод»</h3><div class="sub">Установки, дошедшие до шага, за 8 дней</div><div id="ch-creator"></div></div>
+    <div class="card c6"><h3>Пресеты в приложении</h3><div class="sub">Установки, которые пользовались функцией</div><div id="ch-presetf"></div></div>
+    <div class="card c6"><h3>Пресеты по дням публикации</h3><div class="sub">&nbsp;</div><div id="ch-presetd"></div></div>
+  </div>
+</section>
+
+<section id="stability">
+  <h2><i style="background:var(--red)"></i>Краши и отчёты</h2>
+  <p class="lead">Отчёты, которые люди отправили сами (окно «Сообщить о проблеме»), и отчёты после краша приложения. Плюс ошибки, которые приложение ловит само и шлёт только счётчиком в телеметрии.</p>
+  <div class="kpis" id="kpis3" style="margin-bottom:14px"></div>
+  <div class="grid">
+    <div class="card c8"><h3>Отчёты по дням</h3><div class="sub">Краши и ручные отчёты</div><div id="ch-rep"></div></div>
+    <div class="card c4"><h3>Краши по сигнатурам</h3><div class="sub">Одна сигнатура — один баг</div><div id="ch-sig"></div></div>
+    <div class="card c6"><h3>Отчёты по версиям</h3><div class="sub">&nbsp;</div><div id="ch-repver"></div></div>
+    <div class="card c6"><h3>Частота крашей на 1000 активных</h3><div class="sub">Отчёты о краше за день / DAU × 1000</div><div id="ch-rate"></div></div>
+    <div class="card c12" id="rerr-card" hidden><h3>Ошибки окна по ключам</h3><div class="sub">Откуда пришла ошибка, сумма за все дни</div><div id="t-rerr"></div></div>
+    <div class="card c12"><h3>Сигнатуры крашей</h3><div class="sub">Сгруппировано; первые слова первого отчёта</div><div id="t-sig"></div></div>
+    <div class="card c12"><h3>Все отчёты</h3><div class="sub">Поиск по тексту, версии, стране</div><div id="t-rep"></div></div>
+  </div>
+</section>
+
+<section id="history" hidden>
+  <h2><i style="background:var(--cyan)"></i>История</h2>
+  <p class="lead">Ночные снимки: показатели, которые иначе видны только на сегодня.</p>
+  <div class="grid" id="hist-grid"></div>
+</section>
+
+<section id="downloads">
+  <h2><i style="background:var(--gold)"></i>Скачивания и GitHub</h2>
+  <p class="lead">GitHub считает каждое скачивание файла релиза. Установщик Windows качают и новые люди, и автообновление, поэтому это не число людей. Файл latest.json — проверка обновлений.</p>
+  <div class="grid">
+    <div class="card c8"><h3>Скачивания установщика по релизам</h3><div class="sub">Windows Setup на каждый релиз, по дате выхода</div><div id="ch-rel"></div></div>
+    <div class="card c4"><h3>Платформы</h3><div class="sub">Все релизы, только сами программы</div><div id="ch-plat"></div></div>
+    <div class="card c6"><h3>Звёзды на GitHub</h3><div class="sub">Накопительно</div><div id="ch-stars"></div></div>
+    <div class="card c6"><h3>Просмотры репозитория (14 дней)</h3><div class="sub">GitHub traffic</div><div id="ch-ghv"></div></div>
+    <div class="card c6"><h3>Откуда приходят на GitHub</h3><div class="sub">14 дней</div><div id="ch-ghref"></div></div>
+    <div class="card c6"><h3>Все релизы</h3><div class="sub">&nbsp;</div><div id="t-rel"></div></div>
+  </div>
+</section>
+
+<section id="site">
+  <h2><i style="background:var(--lime)"></i>Сайт dota2modmanager.com</h2>
+  <p class="lead">Просмотры HTML-страниц из логов Cloudflare, только настоящие браузеры (боты и запросы без браузера отброшены). Cloudflare их сэмплирует, цифры приблизительные. Web Analytics (визиты) работала до 11 октября — дальше маячок почти перестал слать данные.</p>
+  <div class="grid">
+    <div class="card c8"><h3>Просмотры страниц людьми, 30 дней</h3><div class="sub">&nbsp;</div><div id="ch-site"></div></div>
+    <div class="card c4"><h3>Устройства</h3><div class="sub">&nbsp;</div><div id="ch-sitedev"></div></div>
+    <div class="card c6"><h3>Страны посетителей</h3><div class="sub">30 дней, топ-20</div><div id="ch-sitec"></div></div>
+    <div class="card c6"><h3>Популярные страницы</h3><div class="sub">30 дней</div><div id="ch-sitep"></div></div>
+    <div class="card c8"><h3>Визиты по Web Analytics (история)</h3><div class="sub">Сентябрь—ноябрь. Провал после 11 октября — сломанный маячок, а не отток</div><div id="ch-rum"></div></div>
+    <div class="card c4"><h3>Откуда пришли (Web Analytics)</h3><div class="sub">13 сентября — 11 октября</div><div id="ch-rumref"></div></div>
+  </div>
+</section>
+
+<section id="sources">
+  <h2><i style="background:var(--muted)"></i>Источники и оговорки</h2>
+  <div class="card"><ul class="src" id="src"></ul></div>
+</section>
+</main>
+<div class="tip" id="tip"></div>
+
+<script>
+const D=/*DATA*/null;
+const C=["#4c9aff","#f5a524","#3ecf8e","#e5484d","#a371f7","#22c3d6","#f06aa5","#a3d95b","#ff8a4c","#8a93a6","#6e7bff","#d4b05a"];
+const fmt=n=>n==null?"—":Math.round(n).toLocaleString("ru-RU");
+const fmt1=n=>(Math.round(n*10)/10).toLocaleString("ru-RU");
+const pct=(a,b)=>b?fmt1(a/b*100)+"%":"—";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const tip=$("tip");
+const TIPS=[];const T=h=>TIPS.push(h)-1;
+// tips are rebuilt from a small whitelist (b, br, span color) instead of assigning HTML
+function tipNodes(src){const out=[];for(const n of src.childNodes){if(n.nodeType===3){out.push(document.createTextNode(n.textContent));continue;}
+  if(n.nodeType!==1)continue;const t=n.tagName;
+  if(t==="BR"){out.push(document.createElement("br"));continue;}
+  if(t==="B"||t==="SPAN"){const e=document.createElement(t.toLowerCase());const c=n.style&&n.style.color;if(t==="SPAN"&&c&&/^[#a-z0-9(),. ]+$/i.test(c))e.style.color=c;e.append(...tipNodes(n));out.push(e);}
+  else out.push(...tipNodes(n));}return out;}
+function showTip(e,html){tip.replaceChildren(...tipNodes(new DOMParser().parseFromString(html,"text/html").body));tip.style.opacity=1;const w=tip.offsetWidth,h=tip.offsetHeight;let x=e.clientX+14,y=e.clientY+14;if(x+w>innerWidth-8)x=e.clientX-w-14;if(y+h>innerHeight-8)y=e.clientY-h-14;tip.style.left=x+"px";tip.style.top=y+"px";}
+function hideTip(){tip.style.opacity=0;}
+document.addEventListener("mousemove",e=>{const t=e.target.closest("[data-tip]");if(t)showTip(e,TIPS[+t.getAttribute("data-tip")]??"");else hideTip();});
+const NS="http://www.w3.org/2000/svg";
+function svg(w,h){const s=document.createElementNS(NS,"svg");s.setAttribute("viewBox",`0 0 ${w} ${h}`);s.setAttribute("preserveAspectRatio","none");return s;}
+function el(p,tag,a,txt){const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;p.appendChild(e);return e;}
+function axis(v){if(v<=0)v=1;const raw=v/4;const p=Math.pow(10,Math.floor(Math.log10(raw)));const m=raw/p;const step=(m<=1?1:m<=2?2:m<=5?5:10)*p;const st=Math.max(step,v<8?1:step);return {mx:st*Math.ceil(v/st),step:st};}
+function niceMax(v){if(v<=0)return 1;const p=Math.pow(10,Math.floor(Math.log10(v)));const m=v/p;return (m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*p;}
+const short=n=>n>=1e6?fmt1(n/1e6)+" млн":n>=1e4?Math.round(n/1e3)+"k":n>=1e3?fmt1(n/1e3)+"k":fmt(n);
+const dlab=d=>{const [,m,dd]=d.split("-");return `${+dd}.${m}`;};
+function legend(host,items){const l=document.createElement("div");l.className="legend";l.innerHTML=items.map(([n,c])=>`<span><i style="background:${c}"></i>${esc(n)}</span>`).join("");host.appendChild(l);}
+
+// column chart, optionally stacked, plus optional line series
+function columns(host,{labels,series,h=240,stack=false,lines=[],yfmt=short,xEvery=1,tipLabel}){
+  const W=host.clientWidth||600,H=h,pl=44,pr=10,pt=10,pb=26;const s=svg(W,H);host.appendChild(s);
+  const n=labels.length;const tot=i=>stack?series.reduce((a,x)=>a+(x.values[i]||0),0):Math.max(...series.map(x=>x.values[i]||0));
+  const A=axis(Math.max(...labels.map((_,i)=>tot(i)),...lines.flatMap(l=>l.values))*1.03);const mx=A.mx;
+  const y=v=>pt+(H-pt-pb)*(1-v/mx);const bw=(W-pl-pr)/n;
+  for(let v=0;v<=mx+1e-9;v+=A.step){el(s,"line",{x1:pl,x2:W-pr,y1:y(v),y2:y(v),stroke:"#232a37","stroke-dasharray":v?"2 4":""});el(s,"text",{x:pl-6,y:y(v)+4,"text-anchor":"end"},yfmt(v));}
+  labels.forEach((lb,i)=>{let base=0;const x=pl+i*bw;const gw=stack?1:series.length;const inner=Math.max(2,bw*.72);
+    series.forEach((se,j)=>{const v=se.values[i]||0;if(!v&&stack)return;const bx=stack?x+(bw-inner)/2:x+(bw-inner)/2+inner/gw*j;const ww=stack?inner:inner/gw;
+      const y0=y(base+v),y1=y(base);el(s,"rect",{x:bx,y:y0,width:Math.max(1,ww-1),height:Math.max(0,y1-y0),rx:Math.min(3,ww/4),fill:se.color,opacity:se.opacity??.92});if(stack)base+=v;});
+    const tt=`<b>${esc(tipLabel?tipLabel(i):lb)}</b><br>`+series.map(se=>`<span style="color:${se.color}">■</span> ${esc(se.name)}: ${fmt(se.values[i])}`).join("<br>")+lines.map(l=>`<br><span style="color:${l.color}">●</span> ${esc(l.name)}: ${(l.fmt||fmt)(l.values[i])}`).join("");
+    el(s,"rect",{x,y:pt,width:bw,height:H-pt-pb,fill:"transparent","data-tip":T(tt)});
+    if(i%xEvery===0)el(s,"text",{x:x+bw/2,y:H-8,"text-anchor":"middle"},lb);});
+  lines.forEach(l=>{const pts=l.values.map((v,i)=>[pl+i*bw+bw/2,y(v)]);el(s,"polyline",{points:pts.map(p=>p.join(",")).join(" "),fill:"none",stroke:l.color,"stroke-width":2.2,"pointer-events":"none"});pts.forEach(p=>el(s,"circle",{cx:p[0],cy:p[1],r:3,fill:l.color,"pointer-events":"none"}));});
+  const lg=[...series.map(x=>[x.name,x.color]),...lines.map(x=>[x.name,x.color])];if(lg.length>1)legend(host,lg);
+}
+// area/line chart over many points
+function lineChart(host,{labels,series,h=220,yfmt=short,area=true,xEvery}){
+  const W=host.clientWidth||600,H=h,pl=44,pr=12,pt=10,pb=26;const s=svg(W,H);host.appendChild(s);const n=labels.length;
+  const A=axis(Math.max(...series.flatMap(x=>x.values))*1.03);const mx=A.mx;const x=i=>pl+(W-pl-pr)*(n===1?.5:i/(n-1));const y=v=>pt+(H-pt-pb)*(1-v/mx);
+  for(let v=0;v<=mx+1e-9;v+=A.step){el(s,"line",{x1:pl,x2:W-pr,y1:y(v),y2:y(v),stroke:"#232a37","stroke-dasharray":v?"2 4":""});el(s,"text",{x:pl-6,y:y(v)+4,"text-anchor":"end"},yfmt(v));}
+  xEvery=xEvery||Math.ceil(n/10);labels.forEach((lb,i)=>{if(i%xEvery===0)el(s,"text",{x:x(i),y:H-8,"text-anchor":"middle"},lb);});
+  series.forEach((se,j)=>{const pts=se.values.map((v,i)=>[x(i),y(v)]);
+    if(area){const g=el(s,"defs",{});const lg=el(g,"linearGradient",{id:"g"+host.id+j,x1:0,x2:0,y1:0,y2:1});el(lg,"stop",{offset:0,"stop-color":se.color,"stop-opacity":.35});el(lg,"stop",{offset:1,"stop-color":se.color,"stop-opacity":0});
+      el(s,"path",{d:`M${pts[0][0]},${y(0)} `+pts.map(p=>"L"+p.join(",")).join(" ")+` L${pts[n-1][0]},${y(0)}Z`,fill:`url(#g${host.id}${j})`});}
+    el(s,"polyline",{points:pts.map(p=>p.join(",")).join(" "),fill:"none",stroke:se.color,"stroke-width":2});});
+  const bw=(W-pl-pr)/Math.max(1,n-1);labels.forEach((lb,i)=>el(s,"rect",{x:x(i)-bw/2,y:pt,width:bw,height:H-pt-pb,fill:"transparent","data-tip":T(`<b>${esc(lb)}</b><br>`+series.map(se=>`<span style="color:${se.color}">●</span> ${esc(se.name)}: ${fmt(se.values[i])}`).join("<br>"))}));
+  if(series.length>1)legend(host,series.map(x=>[x.name,x.color]));
+}
+// horizontal bars
+function hbars(host,items,{color="#4c9aff",max,valFmt=fmt,sub,labelW=170,colorOf}={}){
+  const mx=max||Math.max(...items.map(x=>x[1]));const w=document.createElement("div");
+  w.innerHTML=items.map((it,i)=>{const c=colorOf?colorOf(it,i):color;const p=mx?it[1]/mx*100:0;
+    return `<div data-tip="${T(`<b>${esc(it[0])}</b><br>${esc(valFmt(it[1]))}${sub?"<br>"+esc(sub(it)):""}`)}" style="display:grid;grid-template-columns:${labelW}px 1fr 70px;gap:10px;align-items:center;padding:3px 0;font-size:12.5px">
+      <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)">${esc(it[0])}</div>
+      <div style="background:#1c2230;border-radius:4px;height:14px;overflow:hidden"><div style="width:${p}%;height:100%;background:linear-gradient(90deg,${c}cc,${c});border-radius:4px"></div></div>
+      <div style="text-align:right;color:var(--muted);font-variant-numeric:tabular-nums">${esc(valFmt(it[1]))}</div></div>`;}).join("");host.appendChild(w);}
+// donut
+function donut(host,items,{center,centerSub,size=180}={}){
+  const tot=items.reduce((a,x)=>a+x[1],0);const wrap=document.createElement("div");wrap.style.cssText="display:flex;gap:18px;align-items:center;flex-wrap:wrap";host.appendChild(wrap);
+  const s=svg(size,size);s.style.width=size+"px";s.style.flex="none";wrap.appendChild(s);const r=size/2-6,ri=r*.62,cx=size/2,cy=size/2;let a0=-Math.PI/2;
+  items.forEach((it,i)=>{const f=it[1]/tot;if(!f)return;const a1=a0+f*Math.PI*2-(f<1?0.004:0);const lg=a1-a0>Math.PI?1:0;const c=it[2]||C[i%C.length];
+    const P=(a,rr)=>[cx+rr*Math.cos(a),cy+rr*Math.sin(a)];const [x0,y0]=P(a0,r),[x1,y1]=P(a1,r),[x2,y2]=P(a1,ri),[x3,y3]=P(a0,ri);
+    const d=f>=.9999?`M${cx-r},${cy}a${r},${r} 0 1,0 ${2*r},0a${r},${r} 0 1,0 ${-2*r},0M${cx-ri},${cy}a${ri},${ri} 0 1,1 ${2*ri},0a${ri},${ri} 0 1,1 ${-2*ri},0`:`M${x0},${y0}A${r},${r} 0 ${lg} 1 ${x1},${y1}L${x2},${y2}A${ri},${ri} 0 ${lg} 0 ${x3},${y3}Z`;
+    el(s,"path",{d,fill:c,"fill-rule":"evenodd","data-tip":T(`<b>${esc(it[0])}</b><br>${fmt(it[1])} · ${pct(it[1],tot)}`)});a0+=f*Math.PI*2;});
+  if(center){el(s,"text",{x:cx,y:cy+2,"text-anchor":"middle",style:"font-size:22px;font-weight:700;fill:#e6e9ef"},center);if(centerSub)el(s,"text",{x:cx,y:cy+20,"text-anchor":"middle"},centerSub);}
+  const lg=document.createElement("div");lg.style.cssText="flex:1;min-width:150px;font-size:12.5px";
+  lg.innerHTML=items.map((it,i)=>`<div style="display:flex;align-items:center;gap:8px;padding:3px 0"><i style="width:10px;height:10px;border-radius:3px;background:${it[2]||C[i%C.length]}"></i><span style="flex:1">${esc(it[0])}</span><b style="font-variant-numeric:tabular-nums">${pct(it[1],tot)}</b><span style="color:var(--dim);width:64px;text-align:right">${fmt(it[1])}</span></div>`).join("");wrap.appendChild(lg);}
+// sortable, searchable table with CSV export
+function table(host,cols,rows,{search=true,max=440,name="table"}={}){
+  let sortI=-1,dir=-1,q="";const t=document.createElement("div");
+  t.innerHTML=(search?`<div class="tools"><input placeholder="Поиск..."><span class="pill cnt"></span><button class="btn">CSV</button></div>`:"")+`<div class="tw" style="max-height:${max}px"><table><thead><tr>${cols.map((c,i)=>`<th class="${c.r?"r":""}" data-i="${i}">${esc(c.t)}</th>`).join("")}</tr></thead><tbody></tbody></table></div>`;
+  host.appendChild(t);const tb=t.querySelector("tbody");
+  const draw=()=>{let rs=rows.filter(r=>!q||r.some(v=>String(v??"").toLowerCase().includes(q)));
+    if(sortI>=0)rs=[...rs].sort((a,b)=>{const x=a[sortI],y=b[sortI];return (typeof x==="number"&&typeof y==="number"?x-y:String(x??"").localeCompare(String(y??""),"ru",{numeric:true}))*dir;});
+    tb.innerHTML=rs.slice(0,1500).map(r=>`<tr>${r.map((v,i)=>`<td class="${cols[i].r?"r":""}">${cols[i].f?cols[i].f(v,r):typeof v==="number"?fmt(v):esc(v)}</td>`).join("")}</tr>`).join("");
+    const cn=t.querySelector(".cnt");if(cn)cn.textContent=fmt(rs.length)+" строк";};
+  t.querySelectorAll("th").forEach(th=>th.onclick=()=>{const i=+th.dataset.i;dir=sortI===i?-dir:-1;sortI=i;draw();});
+  if(search){t.querySelector("input").oninput=e=>{q=e.target.value.toLowerCase();draw();};
+    t.querySelector(".btn").onclick=()=>{const csv="﻿"+[cols.map(c=>c.t),...rows].map(r=>r.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(";")).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download=name+".csv";a.click();};}
+  draw();}
+function heatmap(host,rows,cols,vals){
+  const mx=Math.max(...vals.flat());const w=document.createElement("div");w.style.overflowX="auto";
+  w.innerHTML=`<table style="border-collapse:separate;border-spacing:3px;font-size:11px"><tr><th style="position:static;background:none"></th>${cols.map(c=>`<th style="position:static;background:none;text-align:center;padding:0;font-weight:500">${c}</th>`).join("")}</tr>`+
+    rows.map((r,i)=>`<tr><td style="border:0;color:var(--muted);padding:0 8px 0 0;white-space:nowrap">${r}</td>${vals[i].map((v,j)=>{const t=v/mx;return `<td data-tip="${T(`<b>${r}, ${cols[j]}:00</b><br>${fmt(v)} в среднем`)}" style="border:0;padding:0;height:26px;min-width:26px;border-radius:5px;background:rgba(163,113,247,${(.06+t*.94).toFixed(3)})"></td>`;}).join("")}</tr>`).join("")+`</table>`;
+  host.appendChild(w);}
+
+// ---------- data shortcuts ----------
+const U=D.unique,dau=D.dau,full=dau.filter(x=>!x.partial),last=full[full.length-1];
+const use=Object.fromEntries(D.usage.map(r=>[r.k,r]));const uu=k=>use[k]?.users||0,uc=k=>use[k]?.calls||0;
+const reps=D.reports,crashes=reps.filter(r=>r.kind==="crash"),userReps=reps.filter(r=>r.kind==="user");
+const sigs={};for(const r of crashes){const s=sigs[r.signature||"—"]||={sig:r.signature||"—",n:0,first:r.at,last:r.at,vers:new Set(),note:r.note,countries:new Set()};s.n++;s.last=Math.max(s.last,r.at);s.vers.add(r.version);s.countries.add(r.country);}
+const sigList=Object.values(sigs).sort((a,b)=>b.n-a.n);
+const likesTot=D.likes.reduce((a,x)=>a+x[1],0),follTot=D.followers.reduce((a,x)=>a+x[1],0);
+const siteDaily=D.site.daily,siteAvg=siteDaily.reduce((a,x)=>a+x[1],0)/siteDaily.length;
+const relLast=D.releases.slice(-12);
+$("gen").textContent=`Собрано ${new Date(D.generated).toLocaleString("ru-RU")} · телеметрия ${dau[0].day} — ${dau[dau.length-1].day} · GitHub, Cloudflare, Discord и каталог — на текущий момент`;
+
+// ---------- KPIs ----------
+function kpis(host,list){$(host).innerHTML=list.map(([l,v,n,a])=>`<div class="kpi" style="--a:${a}"><div class="l">${l}</div><div class="v">${v}</div><div class="n">${n||""}</div></div>`).join("");}
+kpis("kpis",[
+ ["Уникальных установок",fmt(U),`за ${dau.length} дней телеметрии`,"var(--blue)"],
+ ["Активных за день",fmt(last.users),`${dlab(last.day)}, последний полный день`,"var(--blue)"],
+ ["Вошли через Discord",fmt(D.discordEver),`${pct(D.discordEver,U)} установок хоть раз`,"var(--violet)"],
+ ["Участников Discord",fmt(D.discordServer.members),`${fmt(D.discordServer.online)} онлайн сейчас`,"var(--violet)"],
+ ["Скачиваний программы",fmt(D.binTotal),"все релизы GitHub, вкл. автообновления","var(--gold)"],
+ ["Скачиваний модов",short(D.modDownloadsTotal),`${fmt(D.modDownloads.length)} модов в счётчике`,"var(--cyan)"],
+ ["Просмотров сайта в день","~"+fmt(siteAvg),"браузеры, среднее за 30 дней (оценка сверху)","var(--lime)"],
+ ["Лайков модов",fmt(likesTot),`${D.likes.length} модов · ${fmt(follTot)} подписок на авторов`,"var(--pink)"],
+ ["Пресетов сообщества",fmt(D.presets.length),`${new Set(D.presets.map(p=>p.author)).size} авторов · ${fmt(D.presets.reduce((a,p)=>a+p.likes,0))} лайков`,"var(--pink)"],
+ ["Отчётов о проблемах",fmt(reps.length),`${crashes.length} после краша · ${userReps.length} вручную`,"var(--red)"],
+ ["Звёзд на GitHub",fmt(D.repo.stars),`${D.repo.forks} форков · ${D.gh.prs} PR`,"var(--gold)"],
+ ["Модов в среднем",fmt(D.modsMean),`медиана ${D.modsMedian} включённых модов`,"var(--green)"],
+]);
+
+// ---------- insights ----------
+const c5=D.cohort.find(c=>c.f===full[1]?.day);const ret5=c5?c5.cells[c5.cells.length-2]/c5.size:0;
+const oneDay=D.daysPerId.find(x=>x[0]===1)?.[1]||0;const daily=D.daysPerId.filter(x=>x[0]>=6).reduce((a,x)=>a+x[1],0);
+const pk=D.hourMsk.indexOf(Math.max(...D.hourMsk));const lo=D.hourMsk.indexOf(Math.min(...D.hourMsk));
+const v481=D.versionDay.series.find(s=>s.name==="4.8.1"),v480=D.versionDay.series.find(s=>s.name==="4.8.0");const di=D.versionDay.days.indexOf(last.day);
+const oldShare=((v481?.values[di]||0)+(v480?.values[di]||0))/last.users;
+const ru=D.latest.lang.find(x=>x[0]==="ru")?.[1]||0;const win=D.latest.os.find(x=>x[0]==="Windows")?.[1]||0;
+const ins=[
+ ["Рост","var(--blue)",`${fmt(U)} установок за ${dau.length} дней`,`Активных в день: с ${fmt(full[1].users)} (${dlab(full[1].day)}) до ${fmt(last.users)} (${dlab(last.day)}), +${pct(last.users-full[1].users,full[1].users)}. Часть роста — люди, которые позже обновились до версии с телеметрией; новых «впервые увиденных» стабильно ~${fmt((D.first.slice(-3,-1).reduce((a,x)=>a+x.n,0))/2)} в день.`],
+ ["Удержание","var(--green)",`${pct(daily,U)} установок пользуются почти каждый день`,`${fmt(daily)} установок были активны 6–8 дней из 8. Зато ${fmt(oneDay)} (${pct(oneDay,U)}) появились один раз и пропали. Из когорты ${dlab(full[1].day)} к ${dlab(last.day)} осталось ${pct(ret5,1)}.`],
+ ["Аудитория","var(--violet)",`${pct(ru,U)} — русский интерфейс, ${pct(win,U)} — Windows`,`Linux — ${fmt(D.latest.os.find(x=>x[0]==="Linux")?.[1])} установок, macOS — ${fmt(D.latest.os.find(x=>x[0]==="macOS")?.[1])}. Основные страны: ${D.latest.country.slice(0,4).map(x=>esc(x[0])+" "+pct(x[1],U)).join(", ")}.`],
+ ["Пиковое время","var(--violet)",`Пик в ${pk}:00–${pk+1}:00 по Москве`,`Меньше всего — в ${lo}:00. Пик в ${Math.round(Math.max(...D.hourMsk)/Math.min(...D.hourMsk))} раз выше ночного минимума. Выкатывать релизы лучше утром по МСК, до подъёма.`],
+ ["Обновления","var(--gold)",`${pct(oldShare,1)} активных ${dlab(last.day)} всё ещё на 4.8.x`,`4.9.0 вышла ${dlab("2026-12-09")}, а на 4.8.1/4.8.0 к концу ${dlab(last.day)} сидело ${fmt((v481?.values[di]||0)+(v480?.values[di]||0))} установок. Стоит проверить, что автообновление с 4.8.x срабатывает и не требует ручного действия.`],
+ ["Ошибки интерфейса","var(--red)",`У ${pct(uu("diag:rendererError"),U)} установок была ошибка в окне`,`diag:rendererError: ${fmt(uc("diag:rendererError"))} ошибок у ${fmt(uu("diag:rendererError"))} установок. Отчётов о краше при этом всего ${crashes.length} — большая часть ошибок тихая, люди о них не пишут.`],
+ ["Главный краш","var(--red)",`${pct(sigList[0]?.n||0,crashes.length)} крашей — одна причина`,`Сигнатура ${esc(sigList[0]?.sig)}: «${esc((sigList[0]?.note||"").slice(0,90))}…» — ${sigList[0]?.n} отчётов. Это WebView2: если его нет или он сломан, окно не открывается. Починка одной этой ветки снимает большую часть крашей.`],
+ ["Падения Доты","var(--red)",`Приложение поймало падение Доты у ${fmt(uu("crash:dota"))} установок`,`${pct(uu("crash:dota"),U)} всех установок. Поиском сломанного мода (game:bisectState) пользовались ${fmt(uu("game:bisectState"))}. Стоит сравнить, после каких модов падает чаще всего.`],
+ ["Discord","var(--violet)",`${pct(D.discordEver,U)} установок вошли через Discord`,`Каждый день вход есть у ~${pct(last.discord,last.users)} активных. Лайкали/подписывались ${fmt(uu("social:mark"))} установок — меньше 1%: кнопка лайка почти не используется.`],
+ ["Свои моды","var(--pink)",`Загрузили мод в каталог: ${fmt(uu("creator:upload"))} установок`,`Воронка «Создать мод»: открыли ${fmt(uu("creator:list"))} → сохранили ${fmt(uu("creator:save"))} → загрузили ${fmt(uu("creator:upload"))} (${fmt(uc("creator:upload"))} загрузок). Узкое место — между открытием и сохранением.`],
+ ["Пресеты","var(--pink)",`${D.presets.length} публичных пресетов, но публикуют мало`,`Список пресетов сообщества открывали ${fmt(uu("community:list"))} установок, голосовали ${fmt(uu("community:vote"))}, опубликовали за неделю ${fmt(uu("community:publish"))}. Готовые пресеты взяли ${fmt(uu("presets:takeReady"))}.`],
+ ["Отчёты","var(--gold)",`${fmt(reps.filter(r=>r.status==="new").length)} из ${reps.length} отчётов не разобраны`,`Почти у всех статус new. ${userReps.filter(r=>r.hasDiscord).length} человек оставили Discord для ответа — им можно написать напрямую. Ручных отчётов со скриншотом: ${userReps.filter(r=>r.shots>0).length}.`],
+ ["Сайт","var(--lime)",`До ~${fmt(siteAvg)} просмотров страниц в день`,`Главные страницы — главная и /ru/, затем каталог и «Решение проблем» (/docs/troubleshooting). Web Analytics сломалась 11 октября: стоит вернуть маячок, иначе нет визитов и источников.`],
+];
+$("ins").innerHTML=ins.map(([tag,a,t,x])=>`<div class="in" style="--a:${a}"><div class="tag">${tag}</div><div class="t">${t}</div><div class="x">${x}</div></div>`).join("");
+
+// ---------- audience ----------
+columns($("ch-dau"),{labels:dau.map(x=>dlab(x.day)+(x.partial?"*":"")),series:[{name:"Активные установки",values:dau.map(x=>x.users),color:"#4c9aff"}],lines:[{name:"Из них с Discord",values:dau.map(x=>x.discord),color:"#a371f7"}],h:260});
+columns($("ch-first"),{labels:D.first.map(x=>dlab(x.day)),series:[{name:"Впервые увидели",values:D.first.map(x=>x.n),color:"#3ecf8e"}],h:240});
+const osC={Windows:"#4c9aff",Linux:"#f5a524",macOS:"#e6e9ef"};
+donut($("ch-os"),D.latest.os.map(x=>[x[0],x[1],osC[x[0]]]),{center:pct(win,U),centerSub:"Windows"});
+const langN={ru:"Русский",en:"English","zh-CN":"中文"};donut($("ch-lang"),D.latest.lang.map(x=>[langN[x[0]]||x[0],x[1]]),{center:pct(ru,U),centerSub:"русский"});
+donut($("ch-discord"),[["Вошли через Discord",D.latest.discord,"#a371f7"],["Без входа",U-D.latest.discord,"#2a3140"]],{center:pct(D.latest.discord,U),centerSub:"с Discord"});
+const cn=new Intl.DisplayNames(["ru"],{type:"region"});const cname=c=>{try{return c&&c!=="??"&&c!=="T1"&&c!=="XX"?cn.of(c):"Неизвестно";}catch{return c;}};
+hbars($("ch-country"),D.latest.country.slice(0,20).map(x=>[cname(x[0]),x[1]]),{color:"#4c9aff",sub:it=>pct(it[1],U)+" установок",labelW:130});
+columns($("ch-days"),{labels:D.daysPerId.map(x=>x[0]+" дн"),series:[{name:"Установок",values:D.daysPerId.map(x=>x[1]),color:"#22c3d6"}],h:240,tipLabel:i=>`Активны ${D.daysPerId[i][0]} дн.`});
+// cohort
+{const days=dau.map(x=>x.day);let h=`<div style="overflow-x:auto"><table class="cohort"><tr><th>Когорта</th><th>Размер</th>${days.map((_,i)=>`<th>День ${i}</th>`).join("")}</tr>`;
+ for(const c of D.cohort){h+=`<tr><td style="text-align:left;color:var(--muted)">${dlab(c.f)}</td><td>${fmt(c.size)}</td>`+days.map((_,i)=>{const v=c.cells[i];if(v==null)return "<td></td>";const p=c.size?v/c.size:0;return `<td data-tip="${T(`<b>Когорта ${dlab(c.f)}, день ${i}</b><br>${fmt(v)} из ${fmt(c.size)}`)}" style="background:rgba(62,207,142,${(.07+p*.85).toFixed(3)});color:${p>.55?"#0b0d12":"var(--text)"}">${i===0?"100%":fmt1(p*100)+"%"}</td>`;}).join("")+`</tr>`;}
+ $("ch-cohort").innerHTML=h+`</table></div><div class="note">Последний столбец — сегодняшний неполный день, он всегда ниже.</div>`;}
+{const vs=D.versionDay.series.filter(s=>s.values.some(v=>v>50));const vc={"4.8.0":"#5b6475","4.8.1":"#8a93a6","4.9.0":"#22c3d6","4.10.0":"#4c9aff","4.11.0":"#a371f7","4.12.0":"#3ecf8e"};
+ columns($("ch-ver"),{labels:D.versionDay.days.map(dlab),series:vs.map((s,i)=>({name:s.name,values:s.values,color:vc[s.name]||C[i]})),stack:true,h:260});}
+
+// ---------- when ----------
+columns($("ch-hour"),{labels:D.hourMsk.map((_,h)=>String(h)),series:[{name:"Записей",values:D.hourMsk,color:"#a371f7"}],h:240,tipLabel:i=>`${i}:00–${i+1}:00 МСК`});
+{const wd=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];const sum=Array(7).fill(0),cnt=Array(7).fill(0);for(const [d,v] of siteDaily){const w=(new Date(d+"T00:00Z").getUTCDay()+6)%7;sum[w]+=v;cnt[w]++;}
+ const avg=sum.map((s,i)=>cnt[i]?s/cnt[i]:0);columns($("ch-sitewd"),{labels:wd,series:[{name:"Просмотров в среднем",values:avg,color:"#a3d95b"}],h:240});
+ heatmap($("ch-heat"),wd,Array.from({length:24},(_,i)=>i),D.heat.map((r,i)=>r.map(v=>D.weekdayDays[i]?v/D.weekdayDays[i]:0)));}
+
+// ---------- features ----------
+const FEAT=[["mods:install","Ставили мод из каталога"],["game:launch","Запускали Доту из приложения"],["preview3d:slice","Смотрели 3D-превью"],["mods:setEnabled","Включали / выключали моды"],["mods:remove","Удаляли моды"],["cosmetics:pick","Выбирали косметику героям"],["arcana:state","Открывали раздел арканы"],["music:state","Открывали раздел музыки"],["portraits:state","Открывали раздел портретов"],["map:state","Открывали ландшафты / карту"],["game:bisectState","Поиск сломанного мода"],["tools:state","Инструменты"],["catalog:modSound","Слушали звуки модов"],["community:list","Пресеты сообщества"],["presets:ready","Готовые пресеты"],["presets:apply","Применяли пресет"],["presets:save","Сохраняли пресет"],["social:mark","Лайк / подписка"],["creator:list","«Создать мод»"],["creator:upload","Загрузили свой мод"],["crash:send","Отправили отчёт о краше"]];
+hbars($("ch-feat"),FEAT.map(([k,n])=>[n,uu(k),k]).sort((a,b)=>b[1]-a[1]),{max:U,valFmt:v=>pct(v,U),sub:it=>`${fmt(it[1])} установок · ${fmt(uc(it[2]))} вызовов · ${it[2]}`,color:"#3ecf8e",labelW:210});
+$("mods-sub").textContent=`Медиана ${D.modsMedian}, среднее ${D.modsMean} включённых модов на установку`;
+columns($("ch-modsb"),{labels:D.modsBuckets.map(x=>x[0]),series:[{name:"Установок",values:D.modsBuckets.map(x=>x[1]),color:"#3ecf8e"}],h:240,tipLabel:i=>`${D.modsBuckets[i][0]} модов`});
+const HN={nevermore:"Shadow Fiend",furion:"Nature's Prophet",obsidian_destroyer:"Outworld Destroyer",queenofpain:"Queen of Pain",magnataur:"Magnus",shredder:"Timbersaw",windrunner:"Windranger",zuus:"Zeus",skeleton_king:"Wraith King",necrolyte:"Necrophos",wisp:"Io",rattletrap:"Clockwerk",doom_bringer:"Doom",abyssal_underlord:"Underlord",treant:"Treant Protector",vengefulspirit:"Vengeful Spirit",life_stealer:"Lifestealer",centaur:"Centaur Warrunner",antimage:"Anti-Mage",monkey_king:"Monkey King",keeper_of_the_light:"Keeper of the Light",sand_king:"Sand King",storm_spirit:"Storm Spirit",ember_spirit:"Ember Spirit",void_spirit:"Void Spirit",earth_spirit:"Earth Spirit",phantom_assassin:"Phantom Assassin",phantom_lancer:"Phantom Lancer",drow_ranger:"Drow Ranger",faceless_void:"Faceless Void",arc_warden:"Arc Warden",templar_assassin:"Templar Assassin",crystal_maiden:"Crystal Maiden",skywrath_mage:"Skywrath Mage",ogre_magi:"Ogre Magi",dark_willow:"Dark Willow",nyx_assassin:"Nyx Assassin",troll_warlord:"Troll Warlord"};
+const hero=s=>HN[s]||s.replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());
+hbars($("ch-heroes"),[...D.heroes].sort((a,b)=>b.users-a.users).slice(0,20).map(x=>[hero(x.k),x.users,x.picks]),{color:"#f5a524",sub:it=>`${fmt(it[2])} выборов предметов`,labelW:140});
+table($("t-usage"),[{t:"Канал"},{t:"Установок",r:1},{t:"% от всех",r:1,f:v=>fmt1(v)+"%"},{t:"Вызовов",r:1},{t:"На установку",r:1,f:v=>fmt1(v)}],D.usage.map(r=>[r.k,r.users,r.users/U*100,r.calls,r.calls/r.users]),{name:"usage"});
+
+// ---------- mods ----------
+const CATN={"hero-sounds":"Звуки героев","hero-items":"Предметы героев",other:"Другое",heroes:"Герои",music:"Музыка",trees:"Деревья",terrains:"Ландшафты",backgrounds:"Фоны","item-effects":"Эффекты предметов",optimization:"Оптимизация",parts:"Части интерфейса",announcers:"Комментаторы",cursors:"Курсоры",fonts:"Шрифты","mega-kill":"Мега-киллы",shaders:"Шейдеры",tormentor:"Терзатель",packs:"Паки",couriers:"Курьеры",wards:"Варды",towers:"Башни",weather:"Погода",emblems:"Эмблемы",creeps:"Крипы",roshan:"Рошан",sounds:"Звуки",effects:"Эффекты",huds:"HUD",hud:"HUD",ancients:"Древние",icons:"Иконки",pets:"Питомцы",loading:"Загрузочные экраны"};
+$("dl-sub").textContent=`Всего ${fmt(D.modDownloadsTotal)} скачиваний`;
+donut($("ch-dlcat"),[...D.modDlByCat.slice(0,9).map(x=>[CATN[x[0]]||x[0],x[1]]),["Остальное",D.modDlByCat.slice(9).reduce((a,x)=>a+x[1],0),"#2a3140"]],{center:short(D.modDownloadsTotal),centerSub:"скачиваний",size:170});
+const mn=k=>{const r=k.split("/").slice(1);return r[r.length-1]||k;};const mc=k=>CATN[k.split("/")[0]]||k.split("/")[0];
+hbars($("ch-dltop"),D.modDownloads.slice(0,25).map(x=>[mn(x[0]),x[1],x[0]]),{color:"#22c3d6",sub:it=>mc(it[2]),labelW:210});
+table($("t-dl"),[{t:"Мод"},{t:"Категория"},{t:"Скачиваний",r:1}],D.modDownloads.map(([k,v])=>[mn(k),mc(k),v]),{name:"mod-downloads"});
+table($("t-on"),[{t:"Мод"},{t:"Категория"},{t:"Установок",r:1},{t:"% от всех",r:1,f:v=>fmt1(v)+"%"}],D.catalogOn.map(r=>[mn(r.k),mc(r.k),r.users,r.users/U*100]),{name:"mods-enabled"});
+
+// ---------- community ----------
+kpis("kpis2",[
+ ["Вошли через Discord",fmt(D.discordEver),`${pct(D.discordEver,U)} установок`,"var(--violet)"],
+ ["Сервер Discord",fmt(D.discordServer.members),`участников · ${fmt(D.discordServer.online)} онлайн`,"var(--violet)"],
+ ["Лайков модов",fmt(likesTot),`на ${D.likes.length} модах`,"var(--pink)"],
+ ["Подписок на авторов",fmt(follTot),`на ${D.followers.length} авторов`,"var(--pink)"],
+ ["Пресетов опубликовано",fmt(D.presets.length),`${fmt(D.presets.reduce((a,p)=>a+p.likes,0))} лайков · ${fmt(D.presets.reduce((a,p)=>a+p.dislikes,0))} дизлайков`,"var(--pink)"],
+ ["Своих модов загружено",fmt(uc("creator:upload")),`${fmt(uu("creator:upload"))} установок за 8 дней`,"var(--gold)"],
+]);
+hbars($("ch-likes"),D.likes.slice(0,20).map(x=>[mn(x[0]),x[1],x[0]]),{color:"#f06aa5",sub:it=>mc(it[2]),labelW:200});
+hbars($("ch-follow"),D.followers.slice(0,20),{color:"#a371f7",labelW:170});
+table($("t-presets"),[{t:"Название"},{t:"Автор"},{t:"Модов",r:1},{t:"👍",r:1},{t:"👎",r:1},{t:"Дата"}],D.presets.map(p=>[p.name,p.author,p.mods,p.likes,p.dislikes,p.created]),{name:"presets",max:360});
+hbars($("ch-creator"),[["Открыли «Создать мод»",uu("creator:list")],["Смотрели историю",uu("creator:history")],["Приняли условия",uu("creator:accept")],["Сохранили мод",uu("creator:save")],["Прикрепили файлы",uu("creator:attach")],["Загрузили в каталог",uu("creator:upload")]],{color:"#f5a524",labelW:170,sub:it=>pct(it[1],uu("creator:list"))+" от открывших"});
+hbars($("ch-presetf"),[["Видели список пресетов",uu("presets:list")],["Пресеты сообщества",uu("community:list")],["Готовые пресеты",uu("presets:ready")],["Взяли готовый",uu("presets:takeReady")],["Импорт пресета",uu("presets:resolve")],["Применили",uu("presets:apply")],["Сохранили свой",uu("presets:save")],["Удаляли",uu("presets:delete")],["Поделились ссылкой",uu("presets:shareLink")],["Голосовали",uu("community:vote")],["Опубликовали",uu("community:publish")]],{color:"#f06aa5",labelW:170});
+{const m={};for(const p of D.presets)m[p.created]=(m[p.created]||0)+1;const ks=Object.keys(m).sort();columns($("ch-presetd"),{labels:ks.map(dlab),series:[{name:"Пресетов",values:ks.map(k=>m[k]),color:"#f06aa5"}],h:220,yfmt:fmt});}
+
+// ---------- history ----------
+if(D.history&&D.history.days.length){
+  $("history").hidden=false;$("nav-history").hidden=false;
+  const pal=["#4c9aff","#f5a524","#a3d95b","#f06aa5","#b48cff","#38d0e0"],titles={gh:"GitHub",discord:"Discord",mods:"Скачивания модов",cloud:"Лайки и пресеты"};
+  const groups={};for(const s of D.history.series)(groups[s.group]||=[]).push(s);
+  const labels=D.history.days.map(dlab);
+  Object.entries(groups).forEach(([g,ss],gi)=>{
+    const card=document.createElement("div");card.className="card c6";card.innerHTML=`<h3>${esc(titles[g]||g)}</h3><div class="sub">${ss.map(s=>esc(s.name)).join(", ")}</div><div id="ch-hist${gi}"></div>`;
+    $("hist-grid").appendChild(card);
+    let last=0;const series=ss.map((s,i)=>({name:s.name,color:pal[i%pal.length],values:s.values.map(v=>v==null?last:(last=v))}));
+    lineChart($("ch-hist"+gi),{labels,series,h:220,area:series.length===1});
+  });
+}
+// ---------- stability ----------
+if(D.rerr&&D.rerr.length){$("rerr-card").hidden=false;table($("t-rerr"),[{t:"Ключ"},{t:"Всего",r:1},{t:"Дней",r:1},{t:"Последний"}],D.rerr.map(r=>[r.key.replace(/^rerr:/,""),r.total,r.days,r.last]),{name:"window-errors",max:320});}
+kpis("kpis3",[
+ ["Отчётов после краша",fmt(crashes.length),`${sigList.length} разных сигнатур`,"var(--red)"],
+ ["Ручных отчётов",fmt(userReps.length),`${userReps.filter(r=>r.shots>0).length} со скриншотом · ${userReps.filter(r=>r.hasDiscord).length} с Discord`,"var(--blue)"],
+ ["Не разобрано",fmt(reps.filter(r=>r.status==="new").length),"статус new","var(--gold)"],
+ ["Ошибки окна (тихие)",fmt(uc("diag:rendererError")),`у ${fmt(uu("diag:rendererError"))} установок`,"var(--red)"],
+ ["Падения Доты",fmt(uc("crash:dota")),`поймано у ${fmt(uu("crash:dota"))} установок`,"var(--red)"],
+ ["Крашей приложения",fmt(uc("crash:app")),`у ${fmt(uu("crash:app"))} установок, отправили ${fmt(uu("crash:send"))}`,"var(--red)"],
+]);
+{const ds=[...new Set(reps.map(r=>r.day))].sort();const all=[];let d=new Date(ds[0]+"T00:00Z");while(d.toISOString().slice(0,10)<=ds[ds.length-1]){all.push(d.toISOString().slice(0,10));d=new Date(+d+864e5);}
+ columns($("ch-rep"),{labels:all.map(dlab),series:[{name:"Краш",values:all.map(x=>crashes.filter(r=>r.day===x).length),color:"#e5484d"},{name:"Ручной отчёт",values:all.map(x=>userReps.filter(r=>r.day===x).length),color:"#4c9aff"}],stack:true,h:250,yfmt:fmt,xEvery:Math.ceil(all.length/14)});
+ const rd=dau.map(x=>x.day);columns($("ch-rate"),{labels:rd.map(dlab),series:[{name:"Крашей на 1000 DAU",values:rd.map((x,i)=>crashes.filter(r=>r.day===x).length/dau[i].users*1000),color:"#e5484d"}],h:220,yfmt:v=>fmt1(v)});}
+donut($("ch-sig"),[...sigList.slice(0,4).map((s,i)=>[s.sig,s.n,["#e5484d","#f5a524","#a371f7","#22c3d6"][i]]),["Остальные",sigList.slice(4).reduce((a,s)=>a+s.n,0),"#2a3140"]],{center:String(crashes.length),centerSub:"крашей",size:160});
+{const vv={};for(const r of reps){const v=vv[r.version]||={c:0,u:0};r.kind==="crash"?v.c++:v.u++;}const ks=Object.keys(vv).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ columns($("ch-repver"),{labels:ks,series:[{name:"Краш",values:ks.map(k=>vv[k].c),color:"#e5484d"},{name:"Ручной отчёт",values:ks.map(k=>vv[k].u),color:"#4c9aff"}],stack:true,h:220,yfmt:fmt});}
+const dt=t=>new Date(t).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+table($("t-sig"),[{t:"Сигнатура"},{t:"Отчётов",r:1},{t:"Первый"},{t:"Последний"},{t:"Версии"},{t:"Страны"},{t:"Начало текста",f:v=>`<span style="color:var(--muted)">${esc(v)}</span>`}],sigList.map(s=>[s.sig,s.n,dt(s.first),dt(s.last),[...s.vers].join(", "),[...s.countries].join(", "),s.note||""]),{name:"crash-signatures",max:320});
+table($("t-rep"),[{t:"ID"},{t:"Когда"},{t:"Тип",f:v=>`<span class="pill ${v}">${v==="crash"?"краш":"вручную"}</span>`},{t:"Версия"},{t:"Страна"},{t:"Статус"},{t:"Скрин.",r:1},{t:"Текст",f:v=>`<span style="color:var(--muted)">${esc(v)}</span>`}],[...reps].reverse().map(r=>[r.id,dt(r.at),r.kind,r.version,r.country,r.status,r.shots,r.note||""]),{name:"reports"});
+
+// ---------- downloads ----------
+{const R=D.releases.filter(r=>r.setup>0);columns($("ch-rel"),{labels:R.map(r=>r.tag.replace(/^v/,"")),series:[{name:"Windows Setup",values:R.map(r=>r.setup),color:"#f5a524"}],h:270,xEvery:Math.ceil(R.length/16),tipLabel:i=>`${R[i].tag} · ${dlab(R[i].date)}`});}
+const pc={"Windows Setup":"#4c9aff","Windows Portable":"#22c3d6","Linux AppImage":"#f5a524","Linux .deb":"#ff8a4c","Linux .rpm":"#d4b05a",macOS:"#e6e9ef"};
+donut($("ch-plat"),D.platforms.map(x=>[x[0],x[1],pc[x[0]]]),{center:short(D.binTotal),centerSub:"скачиваний",size:170});
+lineChart($("ch-stars"),{labels:D.stars.map(x=>dlab(x[0])),series:[{name:"Звёзды",values:D.stars.map(x=>x[1]),color:"#f5a524"}],h:220});
+columns($("ch-ghv"),{labels:D.ghViews.views.map(v=>dlab(v.timestamp.slice(0,10))),series:[{name:"Просмотры",values:D.ghViews.views.map(v=>v.count),color:"#8a93a6",opacity:.6},{name:"Уникальные",values:D.ghViews.views.map(v=>v.uniques),color:"#f5a524"}],h:220});
+hbars($("ch-ghref"),D.ghRef.map(r=>[r.referrer,r.uniques,r.count]),{color:"#f5a524",sub:it=>`${fmt(it[2])} просмотров`,labelW:150});
+table($("t-rel"),[{t:"Релиз"},{t:"Дата"},{t:"Win Setup",r:1},{t:"Portable",r:1},{t:"Linux",r:1},{t:"macOS",r:1},{t:"Проверок обновл.",r:1}],[...D.releases].reverse().map(r=>[r.tag,r.date,r.setup,r.portable,r.linux,r.mac,r.manifest]),{name:"releases",max:330});
+
+// ---------- site ----------
+columns($("ch-site"),{labels:siteDaily.map(x=>dlab(x[0])),series:[{name:"Просмотры страниц",values:siteDaily.map(x=>x[1]),color:"#a3d95b"}],h:250,xEvery:3,tipLabel:i=>{const d=new Date(siteDaily[i][0]+"T00:00Z");return d.toLocaleDateString("ru-RU",{weekday:"short",day:"numeric",month:"long",timeZone:"UTC"});}});
+const devN={desktop:"Компьютер",mobile:"Телефон",tablet:"Планшет"};donut($("ch-sitedev"),D.site.device.map(x=>[devN[x[0]]||x[0],x[1]]),{size:160});
+hbars($("ch-sitec"),D.site.country.slice(0,20).map(x=>[cname(x[0]),x[1]]),{color:"#a3d95b",labelW:130});
+hbars($("ch-sitep"),D.site.path.slice(0,20),{color:"#a3d95b",labelW:220});
+lineChart($("ch-rum"),{labels:D.rum.date.map(x=>dlab(x[0])),series:[{name:"Визиты",values:D.rum.date.map(x=>x[1]),color:"#a3d95b"},{name:"Просмотры",values:D.rum.date.map(x=>x[2]),color:"#5b6475"}],h:230});
+hbars($("ch-rumref"),D.rum.ref.filter(x=>x[1]>0).slice(0,12).map(x=>[x[0]||"Прямой заход",x[1]]),{color:"#a3d95b",labelW:140});
+
+// ---------- sources ----------
+$("src").innerHTML=[
+ ["Телеметрия приложения","Cloudflare D1 <code>d2mm-reports</code>, таблица <code>pings</code> (сырые данные за 90 дней, одна строка на установку в день). Запущена в 4.8.0, данные с 4 декабря. Только установочная версия шлёт пинги регулярно; portable — 3 установки."],
+ ["Отчёты и краши","Та же база, таблица <code>reports</code>: всё, что отправили через окно отчёта и после краша приложения."],
+ ["Лайки и подписки","Публичный <code>/api/counts</code> облачного API (база лайков на другом аккаунте Cloudflare, сырых данных по людям нет). Сколько человек вошло через Discord — по флагу в телеметрии."],
+ ["Пресеты сообщества","Публичный <code>/api/presets</code>: сейчас опубликованные. Удалённые не видны."],
+ ["Скачивания модов","Счётчик каталога <code>downloads.json</code> — за всё время, по ключу мода."],
+ ["Скачивания программы","GitHub Releases API, <code>download_count</code> по файлам. Установщик Windows качают и новые пользователи, и автообновление."],
+ ["GitHub","Звёзды, PR, issues — API репозитория. Просмотры, клоны и источники — GitHub Traffic, только последние 14 дней."],
+ ["Сайт","Cloudflare: HTML-ответы dota2modmanager.com за 30 дней (бесплатный план больше не хранит), только браузеры. Значения сэмплированы, и часть ботов притворяется браузером, поэтому это оценка сверху: до поломки Web Analytics она показывала ~1,5–2 тыс. настоящих просмотров в день. Web Analytics — до 90 дней, но маячок молчит с 11 октября."],
+ ["Discord","Число участников и онлайн сервера — Discord API через бота."],
+ ["Чего нет","Кто именно залогинился (список аккаунтов) — база входа на чужом аккаунте Cloudflare. Уникальных посетителей сайта — Cloudflare на бесплатном плане их не отдаёт по хосту. Телеметрия до 4 декабря не существует."],
+].map(([b,t])=>`<li><b>${b}.</b> ${t}</li>`).join("");
+</script>
+</body>
+</html>
