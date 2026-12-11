@@ -76,3 +76,16 @@ fn the_games_feed_flip_is_what_a_move_preserves() {
     let body = rule_body(&laid, "combat_events");
     assert!(body.contains("scaleY(-1)"), "a move keeps the flip the game has: {body}");
 }
+
+/// wash-color multiplies the panel's own colours, so a tint over the green health bar stayed
+/// green under white and went dark under blue. The panel is taken to grey first, then washed.
+#[test]
+fn a_tint_greys_the_panel_before_washing_it() {
+    let css = with_layout("", &json!([{ "id": "lower_hud", "tint": "#3080ff" }]));
+    let body = rule_body(&css, "lower_hud");
+    let grey = body.find("saturation: 0;").expect("the panel goes grey");
+    let wash = body.find("wash-color: #3080ff;").expect("the tint is written");
+    assert!(grey < wash, "grey first, then the colour: {body}");
+    let plain = rule_body(&with_layout("", &json!([{ "id": "lower_hud", "scale": 110 }])), "lower_hud");
+    assert!(!plain.contains("saturation"), "no tint leaves the colours alone: {plain}");
+}
