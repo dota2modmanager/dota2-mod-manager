@@ -20,6 +20,8 @@ use tauri_plugin_updater::UpdaterExt;
 #[derive(Default)]
 pub struct Pending(Mutex<Option<Fetched>>);
 
+// macOS keeps the release page and never fills it
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub struct Fetched {
     update: tauri_plugin_updater::Update,
     bytes: Vec<u8>,
@@ -204,6 +206,10 @@ pub fn at_quit(app: &AppHandle) {
     }
 }
 
+/// macOS updates through the release page; when_to_install never picks it.
+#[cfg(target_os = "macos")]
+fn install_alone(_app: &AppHandle, _how: mm_core::updater::How) {}
+
 fn decide(app: &AppHandle, quitting: bool) -> Option<mm_core::updater::How> {
     let owner = OWNER.get()?.upgrade()?;
     let pending_for =
@@ -227,6 +233,7 @@ fn decide(app: &AppHandle, quitting: bool) -> Option<mm_core::updater::How> {
 /// a start at sign-in does; NoRestart leaves it closed. The update is rebuilt with those installer
 /// arguments from its manifest (restore_update), since they are fixed when an updater is built.
 /// On success the plugin ends this process; on failure the version stays for the window's button.
+#[cfg(not(target_os = "macos"))]
 fn install_alone(app: &AppHandle, how: mm_core::updater::How) {
     let Some(f) = app.state::<Pending>().0.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
     let mut args = vec!["/S"];
