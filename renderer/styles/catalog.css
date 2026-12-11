@@ -92,12 +92,15 @@
    off screen and remember how tall it was, so the scrollbar does not lie. Measured on that
    category: 15.8ms average frame and 74 frames over 20ms became 7.0ms and none.
    On the grid only - the "recently added" strip snaps as it scrolls, and skipping the
-   rendering of a snap target is asking for an argument between the two. */
-.grid .card {
+   rendering of a snap target is asking for an argument between the two.
+   Cosmetics only now: a mod card is drawn only near the screen (catalog/card/ModGrid.tsx),
+   and one skipped would be measured at the guessed 250px instead of its own height. */
+.grid .card[data-cos] {
   content-visibility: auto;
   contain-intrinsic-size: auto 250px;
 }
-/* where the next page of a long list joins (ui/growing.ts): a whole row, and nothing to see */
+/* where the next page of a long list joins (ui/growing.ts): a whole row, and nothing to see;
+   in a windowed list (ui/windowed.ts) the same element, as tall as the rows it stands in for */
 .grid-more { grid-column: 1 / -1; height: 1px; margin-top: -1px; }
 .group-title {
   grid-column: 1 / -1;

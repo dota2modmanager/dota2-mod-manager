@@ -1,8 +1,8 @@
 /* The rows of My mods: a mod (or a cosmetic pick, or a font), a pack that folds open into its
  * members, and a file somebody dropped into the mods folder by hand. Each draws the markup the
  * string templates wrote, so the styles, the simulation and the drag find what they always did. */
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { AnimatePresence, motion, useIsPresent } from 'motion/react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { AnimatePresence, motion, useIsPresent, usePresenceData } from 'motion/react';
 import { plural } from '../ui/format.ts';
 import { catalogName, catalogLabel } from '../ui/catalog-name.ts';
 import { rowMotion } from './row-motion.ts';
@@ -13,6 +13,23 @@ interface RowProps { masterOff: boolean; actions: LibraryActions }
 /** Bumped by the screen on every redraw but the one after a drop (row-motion.ts). */
 interface Moves { motionKey: number }
 
+/* Leaving because the list scrolled away from it rather than because it left the list
+ * (LibraryScreen.tsx says which, as the presence's custom): then it is gone at once. Folding
+ * away, it would still hold its height while the spacer standing in for it already did, and the
+ * rows under it would jump by a row and back. Decided when it starts to leave: a redraw while it
+ * folds out must not cut the fold short. */
+function useScrolledAway(): boolean {
+  const present = useIsPresent();
+  const why: unknown = usePresenceData();
+  const latched = useRef<unknown>(null);
+  if (present) latched.current = null;
+  else if (latched.current === null) latched.current = why ?? 'fold';
+  return !present && latched.current === 'out';
+}
+
+const GONE: CSSProperties = { display: 'none' };
+const AT_ONCE = { opacity: 0, transition: { duration: 0 } };
+
 /* The row's own box, which travels to a new place in the order and folds away when it goes. While
  * it folds it is .leaving: no CSS transition of its own, and nothing spilling out of it. The row
  * moved from its menu is .lifting until it arrives, so it passes over its neighbour rather than
@@ -21,6 +38,7 @@ function RowBox({ className, motionKey, lift, children, ...data }: {
   className: string; motionKey: number; lift: boolean; children: ReactNode; 'data-row': string; 'data-order'?: number; style: CSSProperties;
 }) {
   const present = useIsPresent();
+  const away = useScrolledAway();
   const [up, setUp] = useState(false);
   useEffect(() => {
     if (!lift) return undefined;
@@ -33,7 +51,8 @@ function RowBox({ className, motionKey, lift, children, ...data }: {
   const cls = `${className}${up ? ' lifting' : ''}${present ? '' : ' leaving'}`;
   return (
     <motion.div className={cls} layout="position" layoutDependency={motionKey}
-      transition={m.transition} exit={m.leave} onLayoutAnimationComplete={() => setUp(false)} {...data}>
+      transition={m.transition} exit={away ? AT_ONCE : m.leave} onLayoutAnimationComplete={() => setUp(false)} {...data}
+      style={away ? { ...data.style, ...GONE } : data.style}>
       {children}
     </motion.div>
   );
@@ -85,6 +104,7 @@ export function ModRow({ r, masterOff, actions, motionKey }: RowProps & Moves & 
 export function PackRow({ p, masterOff, actions, motionKey }: RowProps & Moves & { p: PackRowModel }) {
   const n = p.members.length;
   const on = p.enabled && !masterOff;
+  const away = useScrolledAway();
   return (
     <>
       <RowBox className={rowClass('lib-row pack-row', on, p.selected)} motionKey={motionKey} lift={p.lift} data-row={p.id} data-order={p.order ?? undefined} style={stagger(p.index)}>
@@ -110,7 +130,7 @@ export function PackRow({ p, masterOff, actions, motionKey }: RowProps & Moves &
       <AnimatePresence initial={false}>
         {p.open && (
           <motion.div key="fold" className="pack-fold" layout="position" layoutDependency={motionKey} transition={rowMotion().transition}
-            initial={rowMotion().fold} animate={rowMotion().unfold} exit={rowMotion().fold}>
+            initial={rowMotion().fold} animate={rowMotion().unfold} exit={rowMotion().fold} style={away ? GONE : undefined}>
             <div className="pack-members open" data-members={p.id}>
               {p.members.map((m) => <MemberRow key={m.key} packId={p.id} m={m} masterOff={masterOff} actions={actions} />)}
             </div>

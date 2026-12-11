@@ -21,7 +21,7 @@ const AHEAD = '1600px 0px';
 /* The list scrolls inside #main, not the window. Watched against the window, the margin above is
  * cut away by #main's own clip, and the next page only came once the end was already on screen:
  * a fast flick ran into the bottom. So the marker is watched against the box that scrolls it. */
-function scroller(el: HTMLElement): HTMLElement | null {
+export function scroller(el: HTMLElement): HTMLElement | null {
   for (let p = el.parentElement; p; p = p.parentElement) {
     if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p;
   }
@@ -55,7 +55,9 @@ export function useGrowing(total: number, resetKey: unknown, ahead: string = AHE
   return { limit: Math.min(limit, total), marker, more };
 }
 
-/** The marker itself: the place the next page goes, with the list's whole length on it. */
-export function GrowMarker({ marker, total, className }: { marker: RefObject<HTMLDivElement | null>; total: number; className: string }) {
-  return createElement('div', { ref: marker, className, 'data-total': total, 'aria-hidden': 'true' });
+/** The marker itself: the place the next page goes, with the list's whole length on it. Given a
+ *  height it is a windowed list's spacer (ui/windowed.ts), standing in for the rows not drawn. */
+export function GrowMarker({ marker, total, className, height }: { marker?: RefObject<HTMLDivElement | null>; total: number; className: string; height?: number }) {
+  const style = height === undefined ? undefined : { height, marginTop: 0 };
+  return createElement('div', { ref: marker, className, style, 'data-total': total, 'aria-hidden': 'true' });
 }
