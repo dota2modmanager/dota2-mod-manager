@@ -22,7 +22,7 @@ import { gameTitle } from '../event/games/games.ts';
 import { sideName, type EventActions, type EventModel, type FeedRow, type Panel } from '../event/model.ts';
 import { eventMe } from '../event/me.ts';
 import { slotRefs } from '../event/place.ts';
-import { DAILY_GAME_CAP, eventSource, HIDDEN, WATCHED, type Feed, type Side } from '../event/source.ts';
+import { DAILY_GAME_CAP, eventSource, HIDDEN, watchEvent, WATCHED, type Feed, type Side } from '../event/source.ts';
 import { GIFT_AT, REWARD_LIST, ensureRewardMods, giftRefusal, giftReward, redeemGift, rewardId, syncUnlocked } from '../event/rewards.ts';
 import { showReveal } from '../event/reveal.ts';
 import { installReward } from './library/rewards.ts';
@@ -227,17 +227,23 @@ export function initEventTab(): void {
   const src = eventSource();
   // a round may have ended while the app was shut: counted now, when the slots are there to hide in.
   // The marks the count has reached are kept for good (event/rewards.ts), the shelf in My mods pays them out.
-  // the road's count is the event Worker's: asked again every half minute, as long as its cache lives
+  // the road's count is the event Worker's, which has a daily request quota: asked again every two minutes
+  // while the event screen is open, every ten otherwise, never while the window is hidden
   src.useSlots(slotsForEvent);
   void src.refresh();
   const count = () => { void src.refreshRoad().then(() => syncUnlocked(src.state().downloads)); };
+  let lastRoad = Date.now();
   count();
-  window.setInterval(count, 30_000);
+  window.setInterval(() => {
+    if (document.hidden || Date.now() - lastRoad < (state.view === 'event' ? 120_000 : 600_000)) return;
+    lastRoad = Date.now();
+    count();
+  }, 30_000);
   if (hooked) return;
   hooked = true;
   const el = pane('event');
   // the router shows a kept screen as it was left; this one has moved on since
-  new MutationObserver(() => { if (!el.hidden && Date.now() - lastDraw > 400) void draw(); }).observe(el, { attributes: true, attributeFilter: ['hidden'] });
+  new MutationObserver(() => { watchEvent(!el.hidden); if (!el.hidden && Date.now() - lastDraw > 400) void draw(); }).observe(el, { attributes: true, attributeFilter: ['hidden'] });
   window.setInterval(() => { if (state.view === 'event' && !document.hidden) void draw(); }, 30_000);
   src.onEvent(() => { if (state.view === 'event') void draw(); });
 }
