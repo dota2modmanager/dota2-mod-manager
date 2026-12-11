@@ -294,7 +294,7 @@
 }
 /* the trims and glows are only a theme's own: without this a card would inherit the worn one's from
    <html>. :where() keeps it below the [data-theme] rule a card of one of those themes carries. */
-:where(.theme-card) { --theme-trim: initial; --theme-btn: initial; --theme-glow: initial; --rainbow: initial; --glow-anim: initial; }
+:where(.theme-card) { --theme-trim: initial; --theme-btn: initial; --theme-glow: initial; --rainbow: initial; --glow-a: initial; --glow-b: initial; --glow-dur: initial; }
 .theme-card {
   display: flex; flex-direction: column; gap: var(--space-2);
   padding: var(--space-2);

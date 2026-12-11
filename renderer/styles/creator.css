@@ -362,13 +362,14 @@
 .creator-history-empty.big > .ms { font-size: 40px; color: var(--primary-soft); }
 .creator-history-empty.big b { color: var(--text); font-family: var(--font-head); }
 .creator-history-skeleton { display: flex; gap: var(--space-3); padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); }
-.creator-history-skeleton span { height: 50px; border-radius: var(--radius-sm); background: linear-gradient(90deg, var(--bg-elev) 25%, var(--surface-hover) 50%, var(--bg-elev) 75%) 0 0 / 200% 100%; animation: creatorShimmer 1.2s linear infinite; }
+.creator-history-skeleton span { position: relative; overflow: hidden; height: 50px; border-radius: var(--radius-sm); background: var(--bg-elev); }
+.creator-history-skeleton span::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 0%, var(--surface-hover) 50%, transparent 100%); transform: translateX(-100%); animation: creatorShimmer 1.2s linear infinite; }
 .creator-history-skeleton span:first-child { width: 88px; flex: none; }
 .creator-history-skeleton span:last-child { flex: 1; }
 .creator-spin { animation: creatorSpin .9s linear infinite; }
-@keyframes creatorShimmer { to { background-position: -200% 0; } }
+@keyframes creatorShimmer { to { transform: translateX(100%); } }
 @keyframes creatorSpin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .creator-history-skeleton span, .creator-spin { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .creator-history-skeleton span::after, .creator-spin { animation: none; } }
 
 /* the list's tabs (CreatorModal.tsx Tabs): the author's mods in the catalog, and the drafts */
 .creator-tabs { display: flex; gap: var(--space-1); border-bottom: 1px solid var(--border); }
@@ -432,6 +433,7 @@
   content: '';
   position: absolute;
   inset: -40%;
+  top: calc(-40% - 150px);
   z-index: -1;
   background-image: var(--role-rain);
   background-size: 150px 150px;
@@ -441,7 +443,7 @@
   animation: creatorRain 1.8s linear infinite;
 }
 .creator-head.rain::after { background-position: 75px 40px; opacity: .2; animation-duration: 2.8s; }
-@keyframes creatorRain { from { background-position-y: 0; } to { background-position-y: 150px; } }
+@keyframes creatorRain { from { transform: rotate(7deg) translateY(0); } to { transform: rotate(7deg) translateY(150px); } }
 @media (prefers-reduced-motion: reduce) { .creator-head.rain::before, .creator-head.rain::after { animation: none; } }
 .creator-avatar.framed { box-shadow: 0 0 0 2px var(--bg-deep), 0 0 0 4px var(--role), 0 0 16px color-mix(in srgb, var(--role) 60%, transparent); }
 .creator-studio-name .btn { font-family: var(--font-body); }

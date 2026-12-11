@@ -91,9 +91,9 @@
 .rv-card::after {
   content: ''; position: absolute; inset: 0; border-radius: 16px; pointer-events: none; z-index: 1;
   background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.18) 48%, transparent 60%);
-  background-size: 250% 100%; animation: rv-glint 3.4s ease-in-out infinite;
+  transform: translateX(-120%); animation: rv-glint 3.4s ease-in-out infinite;
 }
-@keyframes rv-glint { 0% { background-position: 130% 0; } 60%, 100% { background-position: -60% 0; } }
+@keyframes rv-glint { 0% { transform: translateX(-120%); } 60%, 100% { transform: translateX(120%); } }
 .rv-card-title {
   font-size: var(--text-sm); color: #ffe7b0; letter-spacing: 0.5px;
   text-shadow: 0 0 14px rgba(255, 214, 140, 0.55);
