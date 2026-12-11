@@ -864,6 +864,7 @@ const EN = {
   "Dota Plus и чат": "Dota Plus and chat",
   "Всё из Dota Plus без подписки и любые смайлики в чате.": "Everything in Dota Plus without a subscription, and every chat emoticon.",
   "Нужна таблица предметов: включи её в Настройках": "Needs the item table: turn it on in Settings",
+  "«Мой вид на всех» работает только с таблицей предметов: включи её в Настройках": "“My look on everyone” works only with the item table: turn it on in Settings",
   "Открыть настройки": "Open Settings",
 };
 window.EN_MORE = EN;
