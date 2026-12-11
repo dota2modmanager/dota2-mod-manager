@@ -13,6 +13,23 @@ export function hubNarrowing(choosing: boolean, own: HubNarrowing, typed: string
   return choosing ? { search: typed, installedOnly: false } : own;
 }
 
+/** Maximum heroes a "Plan to play as" list can hold (schema/match_hold.rs MAX_PLAN_HEROES). */
+export const MAX_PLAN_HEROES = 5;
+
+/** Append a hero to the plan list, deduplicating and capping at MAX_PLAN_HEROES. */
+export function addPlannedHero(current: string[], id: string): string[] {
+  const clean = heroKey(id);
+  const list = current.map(heroKey);
+  if (!clean || list.includes(clean) || list.length >= MAX_PLAN_HEROES) return list;
+  return [...list, clean];
+}
+
+/** Remove one hero from the plan list. */
+export function removePlannedHero(current: string[], id: string): string[] {
+  const clean = heroKey(id);
+  return current.map(heroKey).filter((h) => h !== clean);
+}
+
 /** The id match mode names a hero by (luna), from the builder slots the hub groups under it. It is
  * taken from the slot's own name, item:luna:head, the way the pause marks and the Rust hold read a slot
  * (shell/match-state.ts slotHeroes, schema/match_hold.rs slot_heroes): the hero a tile chooses is then

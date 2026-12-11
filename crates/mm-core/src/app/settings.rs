@@ -59,9 +59,11 @@ pub fn defaults() -> Map<String, Value> {
         "matchModeToken": null,
         "matchPort": null,
         "matchHero": null,
+        "matchPlanHeroes": [],
         "matchBuilding": false,
         "matchPlanned": false,
         "matchPlanEnded": null,
+        "matchPlanStockOthers": false,
         "matchNotify": false,
         "schemaPending": false,
         "toolsPromptSeen": false,
@@ -128,6 +130,7 @@ impl Settings {
         match serde_json::from_str::<Value>(text) {
             Ok(parsed) => {
                 spread(&mut data, parsed);
+                migrate(&mut data);
                 self.data = data;
             }
             Err(_) => self.data = defaults(),
@@ -155,5 +158,64 @@ impl Settings {
     /// Every setting, a copy.
     pub fn all(&self) -> Map<String, Value> {
         self.data.clone()
+    }
+}
+
+/// Migrate a saved single-hero plan (`matchPlanned: true`, `matchHero: "luna"`, empty
+/// `matchPlanHeroes`) into `matchPlanHeroes`. Restart & play's single `matchHero` stays as is.
+fn migrate(data: &mut Map<String, Value>) {
+    let planned = data.get("matchPlanned").is_some_and(js::truthy);
+    let empty_list = data.get("matchPlanHeroes").and_then(Value::as_array).is_none_or(Vec::is_empty);
+    if planned && empty_list {
+        if let Some(hero) = data
+            .get("matchHero")
+            .and_then(Value::as_str)
+            .map(|h| h.trim().strip_prefix("npc_dota_hero_").unwrap_or(h.trim()))
+            .filter(|h| !h.is_empty())
+            .map(String::from)
+        {
+            data.insert("matchPlanHeroes".into(), json!([hero]));
+            data.insert("matchHero".into(), Value::Null);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn load_from(raw: Value) -> Settings {
+        let dir = std::env::temp_dir().join(format!("mm-settings-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("settings.json"), raw.to_string()).unwrap();
+        let s = Settings::new(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        s
+    }
+
+    #[test]
+    fn saved_single_hero_plan_migrates_to_one_hero_list() {
+        let s = load_from(json!({ "matchMode": true, "matchHero": "npc_dota_hero_luna", "matchPlanned": true }));
+        assert_eq!(s.get("matchPlanHeroes"), Some(&json!(["luna"])));
+        assert_eq!(s.get("matchHero"), Some(&Value::Null));
+        assert_eq!(s.get("matchPlanned"), Some(&json!(true)));
+    }
+
+    #[test]
+    fn restart_and_play_single_match_hero_is_not_migrated_to_plan_list() {
+        let s = load_from(json!({ "matchMode": true, "matchHero": "luna", "matchPlanned": false }));
+        assert_eq!(s.get("matchHero"), Some(&json!("luna")));
+        assert_eq!(s.get("matchPlanHeroes"), Some(&json!([])));
+    }
+
+    #[test]
+    fn existing_multi_hero_plan_is_kept_as_is() {
+        let s = load_from(json!({
+            "matchMode": true,
+            "matchPlanHeroes": ["luna", "axe", "lina"],
+            "matchHero": "pudge",
+            "matchPlanned": true
+        }));
+        assert_eq!(s.get("matchPlanHeroes"), Some(&json!(["luna", "axe", "lina"])));
     }
 }

@@ -8,7 +8,7 @@ const g = globalThis as unknown as Record<string, unknown>;
 g.window = { I18N_LANG: 'ru' };
 g.L = (strings: TemplateStringsArray | string) => (typeof strings === 'string' ? strings : strings.join(''));
 
-const { hubNarrowing, heroIdOf } = await import('../renderer/catalog/builder/choose.ts');
+const { hubNarrowing, heroIdOf, addPlannedHero, removePlannedHero, MAX_PLAN_HEROES } = await import('../renderer/catalog/builder/choose.ts');
 const { choosingNow, onChoosing, setChoosing, slotHeroes } = await import('../renderer/shell/match-state.ts');
 
 const own = { search: 'luna', installedOnly: true };
@@ -62,4 +62,19 @@ test('choosing is a flag the grid is told about once, and ending it twice says n
   setChoosing(false);
   assert.equal(choosingNow(), false);
   assert.deepEqual(told, [true, false]);
+});
+
+test('planned hero list adds up to 5 unique heroes and removes individually', () => {
+  assert.equal(MAX_PLAN_HEROES, 5);
+  let list: string[] = [];
+  list = addPlannedHero(list, 'npc_dota_hero_luna');
+  list = addPlannedHero(list, 'axe');
+  list = addPlannedHero(list, 'luna'); // duplicate ignored
+  list = addPlannedHero(list, 'lina');
+  assert.deepEqual(list, ['luna', 'axe', 'lina']);
+  list = addPlannedHero(list, 'pudge');
+  list = addPlannedHero(list, 'invoker');
+  list = addPlannedHero(list, 'juggernaut'); // past 5 ignored
+  assert.deepEqual(list, ['luna', 'axe', 'lina', 'pudge', 'invoker']);
+  assert.deepEqual(removePlannedHero(list, 'npc_dota_hero_axe'), ['luna', 'lina', 'pudge', 'invoker']);
 });

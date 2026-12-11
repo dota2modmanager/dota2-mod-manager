@@ -19,10 +19,11 @@ import { closeOverlay } from '../views/catalog/overlay.ts';
 import { confirmDialog } from '../ui/dialog.ts';
 import { toast } from '../ui/toast.ts';
 import { LAUNCH_FLAG, MatchDialog } from './MatchDialog.tsx';
+import { removePlannedHero } from '../catalog/builder/choose.ts';
 import { onPlanSeen, planIsNew } from './match-new.ts';
 import { builtWords, pillModel, switchClick } from './match-pill.ts';
 import { useHeroPortrait } from './match-portrait.ts';
-import { matchNow, onMatch, refreshMatch, setChoosing, watchMatch } from './match-state.ts';
+import { appliedIds, matchNow, onMatch, refreshMatch, setChoosing, watchMatch } from './match-state.ts';
 
 /** How often Steam's launch options are read again while the dialog is open with match mode on. */
 const FLAG_EVERY_MS = 3000;
@@ -59,7 +60,7 @@ function MatchPill() {
     onMatch(setState);
     watchMatch();
     // a build that failed says nothing: Dota starts all the same
-    window.api.match.onBuilt((b) => { if (!b.error && b.heroName) toast(builtWords({ heroName: b.heroName, ms: b.ms }), 'ok', 5000); });
+    window.api.match.onBuilt((b) => { if (!b.error && b.heroName) toast(builtWords({ heroName: b.heroName, heroNames: b.heroNames, ms: b.ms }), 'ok', 5000); });
     // the notification was used: Restart & play, when it is offered, takes the focus and is marked until
     // it loses it (the window has only just come forward, hence the wait). Its button presses it too, as
     // the player would, so the same question is asked; not a second time over one already open
@@ -180,7 +181,13 @@ function MatchPill() {
         </button>
       </div>
       {planNew && !modsOff && <span className="match-new-dot" aria-hidden="true" />}
-      {open && <MatchDialog state={state} busy={busy} onSteam={toSteam} onChoose={choose} onClear={() => { void run(() => window.api.match.plan(null)); }} onNotify={toggleNotify} />}
+      {open && (
+        <MatchDialog state={state} busy={busy} onSteam={toSteam} onChoose={choose}
+          onRemove={(id) => { void run(() => window.api.match.plan(removePlannedHero(appliedIds(state), id))); }}
+          onClear={() => { void run(() => window.api.match.plan([])); }}
+          onPlanStock={(on) => { void run(() => window.api.match.setPlanStock(on)); }}
+          onNotify={toggleNotify} />
+      )}
     </>
   );
 }

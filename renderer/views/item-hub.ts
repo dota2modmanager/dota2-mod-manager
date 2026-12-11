@@ -25,8 +25,8 @@ import { afterPick, catalogActions, heroSets, itemCosmeticSlots } from './item-b
 import { confirmDialog } from '../ui/dialog.ts';
 import { toast } from '../ui/toast.ts';
 import { catalogOnShow, invalidateViews } from '../core/router.ts';
-import { choosingNow, heldSlot, matchKey, matchNow, onChoosing, onMatch, setChoosing } from '../shell/match-state.ts';
-import { heroIdOf, hubNarrowing } from '../catalog/builder/choose.ts';
+import { appliedIds, choosingNow, heldSlot, matchKey, matchNow, onChoosing, onMatch, setChoosing } from '../shell/match-state.ts';
+import { addPlannedHero, heroIdOf, hubNarrowing } from '../catalog/builder/choose.ts';
 
 const HUB = COSMETIC_PREFIX + 'items';
 
@@ -53,12 +53,16 @@ const hubActions = (): ScreenActions => ({
   cancelChoosing: () => setChoosing(false),
 });
 
-/** The hero picked in the grid is the one to play: built for with Dota closed (match mode's plan). */
+/** The hero picked in the grid is added to the plan (up to 5 heroes): built with Dota closed. */
 async function planHero(id: string): Promise<void> {
   setChoosing(false);
+  const now = matchNow();
+  const current = now?.planned ? appliedIds(now) : [];
+  const next = addPlannedHero(current, id);
+  if (next.length === current.length) return;
   let r: { error?: string };
   try {
-    r = await window.api.match.plan(id);
+    r = await window.api.match.plan(next);
   } catch (err) {
     r = { error: String((err as Error)?.message || err) };
   }

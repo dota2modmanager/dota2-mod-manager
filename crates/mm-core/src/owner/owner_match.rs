@@ -30,14 +30,15 @@ use crate::i18n::t;
 use crate::owner::core_watch::spawn_named;
 use crate::owner::{arg, Owner, R};
 
-pub const CHANNELS: &[&str] = &["match:state", "match:setEnabled", "match:restart", "match:plan"];
+pub const CHANNELS: &[&str] = &["match:state", "match:setEnabled", "match:restart", "match:plan", "match:setPlanStock"];
 
 pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
     CHANNELS.contains(&channel).then(|| {
         Ok(match channel {
             "match:setEnabled" => set_enabled(o, crate::js::truthy(&arg(args, 0))),
             "match:restart" => restart(o, crate::js::truthy(&arg(args, 0))),
-            "match:plan" => plan::plan(o, arg(args, 0).as_str()),
+            "match:plan" => plan::plan_arg(o, &arg(args, 0)),
+            "match:setPlanStock" => plan::set_stock_others(o, crate::js::truthy(&arg(args, 0))),
             // with `true`, Steam's launch options are read again: the dialog opening, the window
             // coming back to the front
             _ => state(o, crate::js::truthy(&arg(args, 0))),
@@ -208,14 +209,18 @@ fn is_on(o: &Owner) -> bool {
     crate::match_hold::on(&o.core().settings)
 }
 
+fn applied_heroes(o: &Owner) -> Vec<String> {
+    crate::match_hold::stored_targets(&o.core().settings)
+}
+
 fn applied(o: &Owner) -> Option<String> {
-    o.core().settings.get("matchHero").and_then(Value::as_str).filter(|h| !h.is_empty()).map(String::from)
+    applied_heroes(o).into_iter().next()
 }
 
 fn set_applied(o: &Owner, hero: Option<&str>) {
     let mut c = o.core();
     let _ = c.settings.set("matchHero", hero.map_or(Value::Null, |h| json!(h)));
-    // with no hero there is no build of one's looks to wait for, and no plan
+    let _ = c.settings.set("matchPlanHeroes", json!([]));
     if hero.is_none() {
         let _ = c.settings.set("matchBuilding", json!(false));
         let _ = c.settings.set("matchPlanned", json!(false));
@@ -263,10 +268,10 @@ fn state(o: &Owner, check: bool) -> Value {
     let reported = c.match_watch.last.as_ref().and_then(Report::short_hero);
     let looks = reported.map_or(0, |h| looks_of(c.library.list(), h));
     let others = reported.map_or(0, |h| crate::match_hold::held_count(c.library.list(), h));
-    let applied = c.settings.get("matchHero").and_then(Value::as_str).filter(|h| !h.is_empty()).map(String::from);
-    let ended = c.settings.get("matchPlanEnded").and_then(Value::as_str).filter(|h| !h.is_empty()).map(String::from);
+    let applied = crate::match_hold::stored_targets(&c.settings).into_iter().next();
+    let ended = plan::ended_heroes(&c.settings).into_iter().next();
     let said = state_of(&c.match_watch, &Seen { on, seen, applied, ended, looks, others, running }, now);
-    notify::in_state(said, &c.settings)
+    notify::in_state(plan::in_state(said, &c.settings), &c.settings)
 }
 
 pub use plan::restarting;
@@ -337,8 +342,9 @@ fn revert_due(o: &Owner, gen: u64) {
 /// The hero's looks let go after a Dota that never started: nothing is on for any hero, the build as
 /// match mode first leaves it. Switching match mode off and on does the same by the player's hand.
 fn release(o: &Owner) {
-    if let Some(hero) = applied(o) {
-        o.diag(&format!("match mode: {hero}'s looks come off"));
+    let heroes = applied_heroes(o);
+    if !heroes.is_empty() {
+        o.diag(&format!("match mode: {}'s looks come off", heroes.join(", ")));
         set_applied(o, None);
     }
     disarm_revert(&mut o.core().match_watch);
@@ -622,6 +628,7 @@ fn take_down(o: &Owner, keep_hero: bool) {
     let _ = c.settings.set("matchMode", json!(false));
     if !keep_hero {
         let _ = c.settings.set("matchHero", Value::Null);
+        let _ = c.settings.set("matchPlanHeroes", json!([]));
     }
     let _ = c.settings.set("matchBuilding", json!(false));
     plan::forget(&mut c.settings);
@@ -655,38 +662,31 @@ fn restart(o: &Owner, force: bool) -> Value {
         return answer(Err(t("Матч-режим выключен", &[])));
     }
     // the check of the step and the claim of it are one lock: two quick presses cannot both pass
-    let hero = {
+    let heroes = {
         let mut c = o.core();
         if c.match_watch.step.is_some_and(|s| s != "force") {
             drop(c);
             return answer(Ok(state(o, false)));
         }
         let reported = c.match_watch.last.as_ref().and_then(Report::short_hero).map(String::from);
-        let kept = c.settings.get("matchHero").and_then(Value::as_str).filter(|h| !h.is_empty()).map(String::from);
+        let kept = crate::match_hold::stored_targets(&c.settings);
         let forced = c.match_watch.step.is_some();
-        let hero = plan::restart_hero(&mut c.settings, reported, kept.clone(), forced);
+        let heroes = plan::restart_heroes(&mut c.settings, reported, &kept, forced);
         c.match_watch.step = Some("closing");
-        // this restart is the build the switch was waiting for
         c.match_watch.owed = false;
         disarm_revert(&mut c.match_watch);
-        let _ = c.settings.set("matchHero", hero.as_deref().map_or(Value::Null, |h| json!(h)));
-        let _ = c.settings.set("matchBuilding", json!(hero.is_some()));
-        // a restart with no hero, after one that narrowed the build, has to widen it again
-        if hero.is_none() && kept.is_some() {
+        let _ = c.settings.set("matchBuilding", json!(!heroes.is_empty()));
+        if heroes.is_empty() && !kept.is_empty() {
             let _ = c.settings.set("schemaPending", json!(true));
         }
-        hero
+        heroes
     };
-    o.diag(&format!(
-        "match mode: restart and play as {}{}",
-        hero.as_deref().unwrap_or("no hero"),
-        if force { ", Dota ended" } else { "" }
-    ));
+    let label = if heroes.is_empty() { "no hero".to_string() } else { heroes.join(", ") };
+    o.diag(&format!("match mode: restart and play as {label}{}", if force { ", Dota ended" } else { "" }));
     let me = o.me.clone();
-    // a silent no-start would tell the window the restart is on its way while nothing runs
     spawn_named("match-sequence", move || {
         if let Some(o) = me.upgrade() {
-            sequence(&o, hero.as_deref(), force);
+            sequence(&o, &heroes, force);
         }
     })
     .expect("no thread for the match sequence");
@@ -716,7 +716,7 @@ fn closes_within(o: &Owner, ms: u64) -> bool {
     true
 }
 
-fn sequence(o: &Owner, hero: Option<&str>, force: bool) {
+fn sequence(o: &Owner, heroes: &[String], force: bool) {
     if (o.opts.dota_running)() {
         set_step(o, Some("closing"));
         {
@@ -748,13 +748,13 @@ fn sequence(o: &Owner, hero: Option<&str>, force: bool) {
                 o.diag("match mode: Dota closed as Force close was offered, the restart goes on");
                 tell(o);
                 std::thread::sleep(Duration::from_millis(SETTLE_MS));
-                build_and_start(o, hero);
+                build_and_start(o, heroes);
             }
             return;
         }
         std::thread::sleep(Duration::from_millis(SETTLE_MS));
     }
-    build_and_start(o, hero);
+    build_and_start(o, heroes);
 }
 
 /// The move out of the "force" step into the restart's build. The game watch's late close and the
@@ -770,12 +770,10 @@ fn take_force(o: &Owner) -> bool {
 
 /// The build of what the restart is for, then Dota started. Both the restart that closed Dota in
 /// time and the one finished after a late close end here.
-fn build_and_start(o: &Owner, hero: Option<&str>) {
-    // with no hero, and no build owed, the pak the game has is already what the restart would make:
-    // the restart is only Dota closed and started again
+fn build_and_start(o: &Owner, heroes: &[String]) {
     let owed = o.core().settings.get("schemaPending").is_some_and(crate::js::truthy);
-    if hero.is_some() || owed {
-        if !build_for_restart(o, hero, "building") {
+    if !heroes.is_empty() || owed {
+        if !build_for_restart(o, heroes, "building") {
             return;
         }
     } else {
@@ -788,10 +786,7 @@ fn build_and_start(o: &Owner, hero: Option<&str>) {
     arm_revert(o);
 }
 
-/// The hero's build, and what became of it. False when it ran past `BUILD_MAX_MS`: the restart ends
-/// there, with the game closed and not started, and the hero's looks let go. `step` is what the pill
-/// says it is: "building" in a restart, "planning" in a plan (plan.rs), which starts no Dota.
-fn build_for_restart(o: &Owner, hero: Option<&str>, step: &'static str) -> bool {
+fn build_for_restart(o: &Owner, heroes: &[String], step: &'static str) -> bool {
     set_step(o, Some(step));
     let started = (o.opts.now)();
     #[cfg(test)]
@@ -807,29 +802,29 @@ fn build_for_restart(o: &Owner, hero: Option<&str>, step: &'static str) -> bool 
         Err(RecvTimeoutError::Disconnected) => Value::Null,
     };
     let ms = ((o.opts.now)() - started).max(0.0).round();
-    // a build that failed or was cancelled still starts the game: a missed reconnect costs an
-    // abandon, a missing look costs nothing
     let error = out.get("error").and_then(Value::as_str).map(String::from);
-    if let (Some(hero), Some(_)) = (applied(o), error.as_ref()) {
-        // but the game does not have this hero's looks, so the pill must not say it does: the hero is
-        // let go, and the build is owed for when Dota closes (or the next Play or start)
-        o.diag(&format!("match mode: {hero}'s looks are not in the game, they come off"));
+    let now_applied = applied_heroes(o);
+    if !now_applied.is_empty() && error.is_some() {
+        o.diag(&format!("match mode: {}'s looks are not in the game, they come off", now_applied.join(", ")));
         set_applied(o, None);
         let mut c = o.core();
         c.match_watch.owed = true;
         let _ = c.settings.set("schemaPending", json!(true));
     }
     set_building(o, false);
+    let label = if heroes.is_empty() { "no hero".to_string() } else { heroes.join(", ") };
+    let names: Vec<String> = heroes.iter().map(|h| crate::hero_names::display_name(h)).collect();
     o.diag(&format!(
-        "match mode: built {} in {ms} ms{}",
-        hero.unwrap_or("no hero"),
+        "match mode: built {label} in {ms} ms{}",
         error.as_deref().map(|e| format!(", {e}")).unwrap_or_default()
     ));
     o.shell.event(
         "match:built",
         vec![json!({
-            "heroId": hero,
-            "heroName": hero.map(crate::hero_names::display_name),
+            "heroId": heroes.first(),
+            "heroName": names.first(),
+            "heroIds": heroes,
+            "heroNames": names,
             "ms": ms,
             "error": error,
         })],
@@ -907,10 +902,11 @@ pub fn on_running(o: &Owner, open: bool) {
     // the hero's looks come off with the game that had them, whether match mode is still on or was
     // switched off while the game ran
     let mut build = owed;
-    if let Some(hero) = applied(o) {
-        o.diag(&format!("match mode: Dota closed, {hero}'s looks come off"));
+    let heroes = applied_heroes(o);
+    if !heroes.is_empty() {
+        o.diag(&format!("match mode: Dota closed, {}'s looks come off", heroes.join(", ")));
         set_applied(o, None);
-        plan::ended(o, &hero);
+        plan::ended(o, &heroes);
         build = true;
     }
     if told {
@@ -935,14 +931,14 @@ fn finish_late(o: &Owner, told: bool) {
         return;
     }
     o.diag("match mode: Dota closed late, the restart goes on");
-    let hero = applied(o);
+    let heroes = applied_heroes(o);
     tell(o);
     let me = o.me.clone();
     // on a watcher's thread here: a thread the OS refuses is said in the log, not a panic
     if let Err(e) = spawn_named("match-restart", move || {
         std::thread::sleep(Duration::from_millis(SETTLE_MS));
         if let Some(o) = me.upgrade() {
-            build_and_start(&o, hero.as_deref());
+            build_and_start(&o, &heroes);
         }
     }) {
         o.diag(&format!("match mode: no thread for the restart: {e}"));
@@ -968,20 +964,18 @@ pub fn start(o: &Arc<Owner>) {
     }
     set_up(o);
     refresh_flag(o);
-    // a restart that was cut short (the app quit or crashed while it built): the hero's looks never
-    // went into the game, whether or not Dota runs now, so the hero is let go and the build is owed
-    let cut_short = applied(o).is_some() && o.core().settings.get("matchBuilding").is_some_and(crate::js::truthy);
+    let heroes = applied_heroes(o);
+    let cut_short = !heroes.is_empty() && o.core().settings.get("matchBuilding").is_some_and(crate::js::truthy);
     if cut_short {
-        if let Some(hero) = applied(o) {
-            o.diag(&format!("match mode: the restart for {hero} was cut short, {hero}'s looks come off"));
-        }
+        let label = heroes.join(", ");
+        o.diag(&format!("match mode: the restart for {label} was cut short, {label}'s looks come off"));
         set_applied(o, None);
         rebuild(o);
         return;
     }
-    if let Some(hero) = applied(o).filter(|_| !(o.opts.dota_running)()) {
+    if !heroes.is_empty() && !(o.opts.dota_running)() {
         set_applied(o, None);
-        plan::ended(o, &hero);
+        plan::ended(o, &heroes);
         drop(o.refresh_schema_in_background());
     }
 }

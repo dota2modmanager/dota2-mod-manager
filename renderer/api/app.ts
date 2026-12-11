@@ -335,13 +335,25 @@ export interface MatchState {
   /** luna: what the builder's slots and the portraits go by; null before a pick */
   heroId: string | null;
   heroName: string | null;
-  /** the hero whose looks the game is built with (settings matchHero); null: no hero's */
+  /** the first hero whose looks the game is built with; null: every hero's */
   applied: string | null;
   appliedName: string | null;
-  /** luna: the hero whose looks came off when Dota closed, until the player chooses again or presses
+  /** every hero whose looks the game is built with (up to 5 for a plan, 1 for Restart & play) */
+  appliedHeroes?: string[];
+  appliedNames?: string[];
+  /** whether the active narrowing came from "Plan to play as" rather than Restart & play */
+  planned?: boolean;
+  /** luna: the first hero whose looks came off when Dota closed, until the player chooses again or presses
    * Play (settings matchPlanEnded); null: nothing ended */
   planEnded: string | null;
   planEndedName: string | null;
+  /** every hero of the plan that ended when Dota closed */
+  planEndedHeroes?: string[];
+  planEndedNames?: string[];
+  /** while a plan is active, everyone else wears stock looks, including heroes the player dresses */
+  planStockOthers?: boolean;
+  /** whether the item table patch is enabled in Settings (needed for planStockOthers) */
+  schemaPatch?: boolean;
   /** the reported hero's Hero builder picks that are on */
   looks: number;
   /** the picks of every other hero that are on: what a restart for the reported hero would pause */
@@ -365,9 +377,16 @@ export interface MatchState {
   revertAt: number | null;
 }
 
-/** A Restart & play build done: how long it took, and why it failed if it did. heroId is null when
- * no hero was reported: every hero's looks were paused. */
-export interface MatchBuilt { heroId: string | null; heroName: string | null; ms: number; error: string | null }
+/** A Restart & play or plan build done: how long it took, and why it failed if it did. heroId is null
+ * when no hero was narrowed: every hero's looks were restored. */
+export interface MatchBuilt {
+  heroId: string | null;
+  heroName: string | null;
+  heroIds?: string[];
+  heroNames?: string[];
+  ms: number;
+  error: string | null;
+}
 
 export interface MatchApi {
   /** with `check`, Steam's launch options are read again */
@@ -378,8 +397,10 @@ export interface MatchApi {
   setNotify: (on: boolean) => Promise<Reply<Partial<MatchState>>>;
   /** close Dota (end it with force), build the reported hero's looks, start Dota again */
   restart: (force?: boolean) => Promise<Reply<Partial<MatchState>>>;
-  /** with Dota closed, build only this hero's looks (luna); with none, every hero's again */
-  plan: (hero?: string | null) => Promise<Reply<Partial<MatchState>>>;
+  /** with Dota closed, build only these heroes' looks (up to 5, or one); with none or [], every hero's again */
+  plan: (heroes?: string | string[] | null) => Promise<Reply<Partial<MatchState>>>;
+  /** while a plan is active, everyone else wears stock looks, including heroes the player dresses */
+  setPlanStock: (on: boolean) => Promise<Reply<Partial<MatchState>>>;
   onChanged: (cb: (s: MatchState) => void) => void;
   onBuilt: (cb: (b: MatchBuilt) => void) => void;
   /** match mode's notification was used: Restart & play takes the focus, and with `press` (its button,

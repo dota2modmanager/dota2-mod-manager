@@ -66,8 +66,8 @@ pub(super) struct Facts<'a> {
     pub phase: Option<&'a str>,
     /// the hero Dota named, as the builder's slots go by it: luna
     pub hero: Option<&'a str>,
-    /// the hero whose looks the game is built with (settings matchHero)
-    pub applied: Option<&'a str>,
+    /// the heroes whose looks the game is built with (settings matchPlanHeroes / matchHero)
+    pub applied: &'a [&'a str],
     /// a build waits for Dota to close
     pub pending: bool,
     /// the picks of every other hero that are on: what a restart for this hero would pause
@@ -77,11 +77,11 @@ pub(super) struct Facts<'a> {
 }
 
 /// The status bar's rule for offering Restart & play for this hero, as match-pill.ts has it.
-fn offered(hero: &str, applied: Option<&str>, pending: bool, others: usize) -> bool {
-    // the game has this hero's looks and no other's
-    let has_it = applied == Some(hero) && !pending;
+fn offered(hero: &str, applied: &[&str], pending: bool, others: usize) -> bool {
+    // the game has this hero's looks (alone or as part of a plan)
+    let has_it = applied.contains(&hero) && !pending;
     // no other hero's looks to pause, and none of a hero's still in the game: it is right as it is
-    let nothing_to_change = others == 0 && applied.is_none() && !pending;
+    let nothing_to_change = others == 0 && applied.is_empty() && !pending;
     !has_it && !nothing_to_change
 }
 
@@ -104,9 +104,10 @@ fn rename(o: &Owner) {
         if w.heads_up.up.is_none() || w.heads_up.hero == hero {
             return;
         }
-        let applied = c.settings.get("matchHero").and_then(Value::as_str).filter(|h| !h.is_empty());
+        let applied = crate::match_hold::stored_targets(&c.settings);
+        let applied_refs: Vec<&str> = applied.iter().map(String::as_str).collect();
         let others = crate::match_hold::held_count(c.library.list(), &hero);
-        let offer = offered(&hero, applied, w.owed, others);
+        let offer = offered(&hero, &applied_refs, w.owed, others);
         c.match_watch.heads_up.hero.clone_from(&hero);
         (hero, offer)
     };
@@ -184,7 +185,8 @@ pub(super) fn consider(o: &Owner) {
         let Some(last) = w.last.as_ref() else { return };
         let key = last.match_id.clone().unwrap_or_default();
         let hero = last.short_hero().map(String::from);
-        let applied = c.settings.get("matchHero").and_then(Value::as_str).filter(|h| !h.is_empty()).map(String::from);
+        let applied = crate::match_hold::stored_targets(&c.settings);
+        let applied_refs: Vec<&str> = applied.iter().map(String::as_str).collect();
         let others = hero.as_deref().map_or(0, |h| crate::match_hold::held_count(c.library.list(), h));
         let facts = Facts {
             on: crate::match_hold::on(&c.settings),
@@ -193,7 +195,7 @@ pub(super) fn consider(o: &Owner) {
             step: w.step,
             phase: last.phase.as_deref(),
             hero: hero.as_deref(),
-            applied: applied.as_deref(),
+            applied: &applied_refs,
             pending: w.owed,
             others,
             told: w.heads_up.told.as_deref() == Some(key.as_str()),
