@@ -12,11 +12,12 @@ const placeholders = (value: string) => (value.match(/\{\d+\}/g) || []).sort();
 
 function renderer(lang: string) {
   const context = vm.createContext({ window: {}, console, localStorage: { getItem: () => lang } });
-  for (const name of ['catalog', 'library', 'app', 'more']) {
+  for (const name of ['catalog', 'library', 'app', 'more', 'event']) {
     vm.runInContext(read(`renderer/locales/zh-CN-${name}.js`), context);
   }
   vm.runInContext(`{\n${read('renderer/locales/en-more.js')}\n}`, context);
   vm.runInContext(`{\n${read('renderer/locales/en-profile.js')}\n}`, context);
+  vm.runInContext(`{\n${read('renderer/locales/en-event.js')}\n}`, context);
   vm.runInContext(read('renderer/i18n.js') + '\nthis.english = { ...window.EN_MORE, ...EN };', context);
   return context;
 }
