@@ -5,16 +5,23 @@
  * folded under "Read more"), its control on the right. Every switch on the page sits in that one
  * right-hand column, where before they stood wherever their label happened to end. A wide row puts
  * its control under the text instead: a path, a proxy field, a list. */
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 
 export interface SectionDef { id: string; icon: string; title: string }
 
+/* How many sections have their rows drawn (SettingsScreen.tsx, ui/staged.ts). Settings is some
+ * six hundred elements, and drawn in one frame it held the window for about 110 ms on opening;
+ * the first sections come with the screen and the rest join a couple a frame. Every heading is
+ * there from the start, so the list down the left has somewhere to go. */
+export const SectionsDrawn = createContext(Infinity);
+
 export function Section({ def, i, children }: { def: SectionDef; i: number; children: ReactNode }) {
+  const drawn = useContext(SectionsDrawn);
   return (
     <section className="settings-block set-section" id={`set-${def.id}`} data-section={def.id}
       style={{ '--i': i } as CSSProperties} aria-labelledby={`set-${def.id}-title`}>
       <h2 className="set-title" id={`set-${def.id}-title`}><span className="ms" aria-hidden="true">{def.icon}</span>{def.title}</h2>
-      {children}
+      {i < drawn ? children : <div className="set-later" aria-busy="true" />}
     </section>
   );
 }

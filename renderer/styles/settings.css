@@ -217,6 +217,9 @@
 
 .set-body { min-width: 0; }
 .set-section.settings-block { max-width: none; padding: var(--space-4) var(--space-5) var(--space-2); scroll-margin-top: var(--space-4); }
+/* a section whose rows join a frame or two after the screen (settings/parts.tsx): about as tall
+   as one, so the page does not grow under the reader as they arrive */
+.set-later { min-height: 260px; }
 .set-title {
   display: flex;
   align-items: center;
