@@ -20,8 +20,7 @@ import type { RepairRun } from './RepairSteps.tsx';
 import { Diagnostics } from './Diagnostics.tsx';
 import { CompilerRows, type CompilerActions } from './CompilerBlock.tsx';
 import { PreviewCacheRow } from './PreviewCacheBlock.tsx';
-import { GridRows } from './GridBlock.tsx';
-import { GameFilesRows, type EveryoneModel, type StockLookModel } from './GameFilesBlock.tsx';
+import { GameFilesRows } from './GameFilesBlock.tsx';
 import { BackgroundRow } from './BackgroundBlock.tsx';
 import { ThemesRows } from './ThemesBlock.tsx';
 import { Toggle } from './Toggle.tsx';
@@ -38,22 +37,6 @@ export interface SettingsModel {
   countDownloads: boolean;
   autoPack: boolean;
   preview3d: boolean;
-  /** hero pictures as Valve drew them, whatever the hero wears */
-  stockPortraits: boolean;
-  /** the item builder's look on everybody playing the hero */
-  everyone: EveryoneModel;
-  /** default game items on every hero except the excluded ones */
-  stockLook: StockLookModel;
-  /** default game ward on everyone */
-  stockWards: boolean;
-  /** default game courier on everyone */
-  stockCouriers: boolean;
-  /** ground vision / true-sight rings around placed wards */
-  wardRings: boolean;
-  /** Dota Plus convars in gameinfo.gi */
-  forceDotaPlus: boolean;
-  /** every chat emoticon, through gameinfo.gi */
-  allEmoticons: boolean;
   beta: { eligible: boolean; on: boolean };
   dotaPath: string;
   dotaValid: boolean;
@@ -81,18 +64,6 @@ export interface SettingsActions extends CompilerActions {
   countDownloads: () => void;
   autoPack: () => void;
   preview3d: () => void;
-  stockPortraits: () => void;
-  everyone: () => void;
-  /** a hero excluded from the look on everybody, or let back in */
-  everyoneHero: (id: string) => void;
-  stockLook: () => void;
-  /** a hero left with its paid cosmetics when default cosmetics on everyone is on */
-  stockLookHero: (id: string) => void;
-  stockWards: () => void;
-  stockCouriers: () => void;
-  wardRings: () => void;
-  forceDotaPlus: () => void;
-  allEmoticons: () => void;
   beta: () => void;
   detect: () => void;
   browse: () => void;
@@ -213,17 +184,7 @@ function SettingsScreen({ m, actions }: { m: SettingsModel; actions: SettingsAct
               hint={L`Dota читает не больше 99 паков, и примерно на шестидесятом моде место кончается. Тогда приложение само сложит выключенные и самые новые моды в «Общий пак»: он занимает один слот, а каждый мод в нём включается и выключается по отдельности в «Моих модах». Выключи, если следишь за слотами сам.`}>
               <Toggle id="autoPackToggle" on={m.autoPack} label={L`Общий пак, когда кончаются слоты`} onClick={actions.autoPack} />
             </Row>
-            <GameFilesRows
-              everyone={m.everyone} onEveryone={actions.everyone} onHero={actions.everyoneHero}
-              stockLook={m.stockLook} onStockLook={actions.stockLook} onStockLookHero={actions.stockLookHero}
-              stockWards={m.stockWards} onStockWards={actions.stockWards}
-              stockCouriers={m.stockCouriers} onStockCouriers={actions.stockCouriers}
-              wardRings={m.wardRings} onWardRings={actions.wardRings}
-              forceDotaPlus={m.forceDotaPlus} onForceDotaPlus={actions.forceDotaPlus}
-              allEmoticons={m.allEmoticons} onAllEmoticons={actions.allEmoticons}
-              stock={m.stockPortraits} onStock={actions.stockPortraits}
-            />
-            <GridRows />
+            <GameFilesRows />
           </Section>
 
           <Section def={catalog} i={3}>

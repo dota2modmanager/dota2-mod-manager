@@ -238,7 +238,7 @@ pub fn find_problems(r: &Value, update_error: &Value) -> Vec<Value> {
         add(
             "note",
             "Everyone wears your looks is on".into(),
-            "Every hero in the game wears the look the item builder made for it. Switch it off in Settings if that is not what you asked for.".into(),
+            "Every hero in the game wears the look the item builder made for it. Switch it off in the Workshop if that is not what you asked for.".into(),
         );
     }
     if truthy(field(settings, "matchMode")) {
@@ -813,7 +813,8 @@ mod tests {
         r["settings"]["everyoneWearsMine"] = json!(true);
         r["settings"]["matchMode"] = json!(true);
         let p = judged(&mut r);
-        assert!(p.iter().any(|p| tpl(p.get("what")).contains("Everyone wears")), "{p:?}");
+        let everyone = p.iter().find(|p| tpl(p.get("what")).contains("Everyone wears")).expect("everyone note");
+        assert!(tpl(everyone.get("detail")).contains("Workshop"), "{everyone:?}");
         assert!(p.iter().any(|p| tpl(p.get("what")).contains("Match mode is on")), "{p:?}");
         assert!(!render_summary(&r).contains("NOTHING LOOKS WRONG"));
     }

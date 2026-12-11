@@ -30,7 +30,9 @@ import { openCreator } from './creator.ts';
 import { ITEMS_HOME } from './catalog/sections.ts';
 import { showStudio } from '../studio/root.tsx';
 import type { StudioGroup, StudioTile } from '../studio/StudioScreen.tsx';
+import { matchLooksOn, matchPlusOn, matchWardsOn } from '../studio/match-options.ts';
 import { isNew, markSeen, paintStudioDot } from './studio-seen.ts';
+import { openGrids, openMatchOptions } from './studio-options.ts';
 
 registerView('studio', () => renderStudio());
 
@@ -40,12 +42,6 @@ const aiGuide = () => (window.I18N_LANG === 'ru' ? 'https://dota2modmanager.com/
 async function goItems(): Promise<void> {
   state.activeCategory = ITEMS_HOME;
   await switchView('items');
-}
-
-/** Settings, scrolled to the hero grids' switches and ringed: the block draws once the account is read. */
-async function goGrids(): Promise<void> {
-  await switchView('settings');
-  await spotlight('#gridBlock');
 }
 
 /** The first hero's window in Items, its "Recolour" button ringed: the recolour lives there, per hero. */
@@ -67,7 +63,12 @@ const on = (text: string) => ({ text, on: true });
 async function groups(): Promise<StudioGroup[]> {
   // the game's towers and trees are picked in "Своя карта" now, a side each: no tiles, and no
   // reading of the game's looks each time the Workshop is drawn
-  const arcanas = await arcanaLeads().catch(() => []);
+  const [arcanas, s, grids] = await Promise.all([
+    arcanaLeads().catch(() => []),
+    window.api.settings.get().catch(() => state.settings),
+    window.api.grids.state().catch(() => null),
+  ]);
+  if (s) state.settings = s;
   const sounds = soundLead('hero-sounds');
   const icons = iconsPicked();
   await readPortraits();
@@ -87,6 +88,14 @@ async function groups(): Promise<StudioGroup[]> {
         status: icons ? on(L`Героев со своими иконками: ${icons}`) : undefined, open: (el) => openAbilityIcons(el) }),
       tile({ id: 'portraits', icon: 'portrait', title: L`Портреты героев`, text: L`Своя картинка и свой ролик героя в выборе героя: было и стало рядом, ролик играет при наведении.`,
         status: portraits ? on(L`Героев со своими портретами: ${portraits}`) : undefined, open: (el) => openPortraits(el) }),
+    ] },
+    { id: 'match', title: L`Матч`, tiles: [
+      tile({ id: 'match-looks', icon: 'groups', title: L`Вид героев у всех`, text: L`Твой вид на всех, кто играет твоим героем, стандартная косметика у всех и обычные портреты.`,
+        status: matchLooksOn(s) ? on(L`Включено`) : undefined, open: (el) => openMatchOptions('match-looks', el) }),
+      tile({ id: 'match-wards', icon: 'visibility', title: L`Варды и курьеры`, text: L`Обычные варды и курьер у всех, кольца обзора вардов.`,
+        status: matchWardsOn(s) ? on(L`Включено`) : undefined, open: (el) => openMatchOptions('match-wards', el) }),
+      tile({ id: 'match-plus', icon: 'workspace_premium', title: L`Dota Plus и чат`, text: L`Всё из Dota Plus без подписки и любые смайлики в чате.`,
+        status: matchPlusOn(s) ? on(L`Включено`) : undefined, open: (el) => openMatchOptions('match-plus', el) }),
     ] },
     // arcanas and the immortals whose colour is baked into their effects, one tile each
     { id: 'colors', title: L`Свой цвет предмета`, tiles: arcanas.map((a) => tile({ id: `arcana:${a.set}`, icon: 'palette', picture: a.picture, title: a.name,
@@ -112,7 +121,8 @@ async function groups(): Promise<StudioGroup[]> {
         status: rankLead('ranks')?.installed ? on(L`Стоит`) : undefined, open: (el) => openRank(el) }),
       tile({ id: 'cursor', icon: 'arrow_selector_tool', title: L`Свой курсор`, text: L`Одна картинка — и все курсоры игры дорисуются сами: на враге, атака, прицел, магазин. Любой можно заменить.`,
         status: cursorOn() ? on(L`Стоит`) : undefined, open: (el) => openCursor(el) }),
-      tile({ id: 'grids', icon: 'grid_view', title: L`Сетки героев`, text: L`Герои по проценту побед, по атрибутам и по частоте пиков этого патча, прямо в выборе героя.`, open: () => goGrids() }),
+      tile({ id: 'grids', icon: 'grid_view', title: L`Сетки героев`, text: L`Герои по проценту побед, по атрибутам и по частоте пиков этого патча, прямо в выборе героя.`,
+        status: grids?.kinds.length ? on(L`Включено`) : undefined, open: (el) => openGrids(el) }),
     ] },
     { id: 'make', title: L`Своё`, tiles: [
       tile({ id: 'creator', icon: 'edit_note', title: L`Кабинет автора`, text: L`Собери свой мод в архив по правилам каталога: стили, обложка, описание.`, open: (el) => openCreator(el) }),

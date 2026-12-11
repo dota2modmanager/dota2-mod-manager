@@ -93,3 +93,21 @@
 .music-fight:hover { color: var(--text); border-color: var(--border-strong); }
 .music-fight.on { color: #ffb4a2; border-color: color-mix(in srgb, #e5533d 60%, var(--border)); background: color-mix(in srgb, #e5533d 14%, transparent); }
 .music-fight.roshan.on { color: #c9b8ff; border-color: color-mix(in srgb, #8a63ff 60%, var(--border)); background: color-mix(in srgb, #8a63ff 16%, transparent); }
+
+/* match options and hero grids windows (renderer/studio/MatchOptionsModal.tsx, GridsModal.tsx) */
+.studio-opts-rows > .set-row:first-child { border-top: none; }
+.studio-opts-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--warning) 40%, var(--border));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--warning) 10%, var(--surface));
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--text);
+}
+.studio-opts-note .btn { flex-shrink: 0; }

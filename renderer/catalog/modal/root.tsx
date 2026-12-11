@@ -27,6 +27,10 @@ import { HeroModal } from '../builder/HeroModal.tsx';
 import { PortraitStudio } from '../portraits/PortraitStudio.tsx';
 import type { PortraitStudioActions, PortraitStudioModel } from '../portraits/model.ts';
 import { MusicModal, type MusicModalActions, type MusicModalModel } from '../music/MusicModal.tsx';
+import { MatchOptionsModal, type MatchOptionsActions } from '../../studio/MatchOptionsModal.tsx';
+import type { MatchOptionsModel } from '../../studio/match-options.ts';
+import { GridsModal } from '../../studio/GridsModal.tsx';
+import type { GridState } from '../../api/app.ts';
 import type * as B from '../builder/model.ts';
 
 const panel = document.getElementById('modalContent') as HTMLElement;
@@ -65,3 +69,7 @@ export const showArcanaModal = (model: ArcanaModalModel, actions: ArcanaModalAct
 
 export const showHeroModal = (key: number, m: B.HeroModalModel, actions: B.HeroModalActions): void =>
   show(<HeroModal key={key} m={m} actions={actions} />);
+export const showMatchOptionsModal = (model: MatchOptionsModel, actions: MatchOptionsActions): void =>
+  show(<MatchOptionsModal m={model} actions={actions} />);
+export const showGridsModal = (key: number, initial: GridState | null | undefined, onClose: () => void, onChange?: (st: GridState) => void): void =>
+  show(<GridsModal key={key} initial={initial} onClose={onClose} onChange={onChange} />);
