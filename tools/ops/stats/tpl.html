@@ -219,6 +219,7 @@ const pct=(a,b)=>b?fmt1(a/b*100)+"%":"—";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const tip=$("tip");
+const TIPS=[];const T=h=>TIPS.push(h)-1;
 // tips are rebuilt from a small whitelist (b, br, span color) instead of assigning HTML
 function tipNodes(src){const out=[];for(const n of src.childNodes){if(n.nodeType===3){out.push(document.createTextNode(n.textContent));continue;}
   if(n.nodeType!==1)continue;const t=n.tagName;
@@ -227,7 +228,7 @@ function tipNodes(src){const out=[];for(const n of src.childNodes){if(n.nodeType
   else out.push(...tipNodes(n));}return out;}
 function showTip(e,html){tip.replaceChildren(...tipNodes(new DOMParser().parseFromString(html,"text/html").body));tip.style.opacity=1;const w=tip.offsetWidth,h=tip.offsetHeight;let x=e.clientX+14,y=e.clientY+14;if(x+w>innerWidth-8)x=e.clientX-w-14;if(y+h>innerHeight-8)y=e.clientY-h-14;tip.style.left=x+"px";tip.style.top=y+"px";}
 function hideTip(){tip.style.opacity=0;}
-document.addEventListener("mousemove",e=>{const t=e.target.closest("[data-tip]");if(t)showTip(e,t.getAttribute("data-tip"));else hideTip();});
+document.addEventListener("mousemove",e=>{const t=e.target.closest("[data-tip]");if(t)showTip(e,TIPS[+t.getAttribute("data-tip")]??"");else hideTip();});
 const NS="http://www.w3.org/2000/svg";
 function svg(w,h){const s=document.createElementNS(NS,"svg");s.setAttribute("viewBox",`0 0 ${w} ${h}`);s.setAttribute("preserveAspectRatio","none");return s;}
 function el(p,tag,a,txt){const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;p.appendChild(e);return e;}
@@ -248,7 +249,7 @@ function columns(host,{labels,series,h=240,stack=false,lines=[],yfmt=short,xEver
     series.forEach((se,j)=>{const v=se.values[i]||0;if(!v&&stack)return;const bx=stack?x+(bw-inner)/2:x+(bw-inner)/2+inner/gw*j;const ww=stack?inner:inner/gw;
       const y0=y(base+v),y1=y(base);el(s,"rect",{x:bx,y:y0,width:Math.max(1,ww-1),height:Math.max(0,y1-y0),rx:Math.min(3,ww/4),fill:se.color,opacity:se.opacity??.92});if(stack)base+=v;});
     const tt=`<b>${esc(tipLabel?tipLabel(i):lb)}</b><br>`+series.map(se=>`<span style="color:${se.color}">■</span> ${esc(se.name)}: ${fmt(se.values[i])}`).join("<br>")+lines.map(l=>`<br><span style="color:${l.color}">●</span> ${esc(l.name)}: ${(l.fmt||fmt)(l.values[i])}`).join("");
-    el(s,"rect",{x,y:pt,width:bw,height:H-pt-pb,fill:"transparent","data-tip":tt});
+    el(s,"rect",{x,y:pt,width:bw,height:H-pt-pb,fill:"transparent","data-tip":T(tt)});
     if(i%xEvery===0)el(s,"text",{x:x+bw/2,y:H-8,"text-anchor":"middle"},lb);});
   lines.forEach(l=>{const pts=l.values.map((v,i)=>[pl+i*bw+bw/2,y(v)]);el(s,"polyline",{points:pts.map(p=>p.join(",")).join(" "),fill:"none",stroke:l.color,"stroke-width":2.2,"pointer-events":"none"});pts.forEach(p=>el(s,"circle",{cx:p[0],cy:p[1],r:3,fill:l.color,"pointer-events":"none"}));});
   const lg=[...series.map(x=>[x.name,x.color]),...lines.map(x=>[x.name,x.color])];if(lg.length>1)legend(host,lg);
@@ -263,14 +264,14 @@ function lineChart(host,{labels,series,h=220,yfmt=short,area=true,xEvery}){
     if(area){const g=el(s,"defs",{});const lg=el(g,"linearGradient",{id:"g"+host.id+j,x1:0,x2:0,y1:0,y2:1});el(lg,"stop",{offset:0,"stop-color":se.color,"stop-opacity":.35});el(lg,"stop",{offset:1,"stop-color":se.color,"stop-opacity":0});
       el(s,"path",{d:`M${pts[0][0]},${y(0)} `+pts.map(p=>"L"+p.join(",")).join(" ")+` L${pts[n-1][0]},${y(0)}Z`,fill:`url(#g${host.id}${j})`});}
     el(s,"polyline",{points:pts.map(p=>p.join(",")).join(" "),fill:"none",stroke:se.color,"stroke-width":2});});
-  const bw=(W-pl-pr)/Math.max(1,n-1);labels.forEach((lb,i)=>el(s,"rect",{x:x(i)-bw/2,y:pt,width:bw,height:H-pt-pb,fill:"transparent","data-tip":`<b>${esc(lb)}</b><br>`+series.map(se=>`<span style="color:${se.color}">●</span> ${esc(se.name)}: ${fmt(se.values[i])}`).join("<br>")}));
+  const bw=(W-pl-pr)/Math.max(1,n-1);labels.forEach((lb,i)=>el(s,"rect",{x:x(i)-bw/2,y:pt,width:bw,height:H-pt-pb,fill:"transparent","data-tip":T(`<b>${esc(lb)}</b><br>`+series.map(se=>`<span style="color:${se.color}">●</span> ${esc(se.name)}: ${fmt(se.values[i])}`).join("<br>"))}));
   if(series.length>1)legend(host,series.map(x=>[x.name,x.color]));
 }
 // horizontal bars
 function hbars(host,items,{color="#4c9aff",max,valFmt=fmt,sub,labelW=170,colorOf}={}){
   const mx=max||Math.max(...items.map(x=>x[1]));const w=document.createElement("div");
   w.innerHTML=items.map((it,i)=>{const c=colorOf?colorOf(it,i):color;const p=mx?it[1]/mx*100:0;
-    return `<div data-tip="<b>${esc(it[0])}</b><br>${esc(valFmt(it[1]))}${sub?"<br>"+esc(sub(it)):""}" style="display:grid;grid-template-columns:${labelW}px 1fr 70px;gap:10px;align-items:center;padding:3px 0;font-size:12.5px">
+    return `<div data-tip="${T(`<b>${esc(it[0])}</b><br>${esc(valFmt(it[1]))}${sub?"<br>"+esc(sub(it)):""}`)}" style="display:grid;grid-template-columns:${labelW}px 1fr 70px;gap:10px;align-items:center;padding:3px 0;font-size:12.5px">
       <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)">${esc(it[0])}</div>
       <div style="background:#1c2230;border-radius:4px;height:14px;overflow:hidden"><div style="width:${p}%;height:100%;background:linear-gradient(90deg,${c}cc,${c});border-radius:4px"></div></div>
       <div style="text-align:right;color:var(--muted);font-variant-numeric:tabular-nums">${esc(valFmt(it[1]))}</div></div>`;}).join("");host.appendChild(w);}
@@ -281,7 +282,7 @@ function donut(host,items,{center,centerSub,size=180}={}){
   items.forEach((it,i)=>{const f=it[1]/tot;if(!f)return;const a1=a0+f*Math.PI*2-(f<1?0.004:0);const lg=a1-a0>Math.PI?1:0;const c=it[2]||C[i%C.length];
     const P=(a,rr)=>[cx+rr*Math.cos(a),cy+rr*Math.sin(a)];const [x0,y0]=P(a0,r),[x1,y1]=P(a1,r),[x2,y2]=P(a1,ri),[x3,y3]=P(a0,ri);
     const d=f>=.9999?`M${cx-r},${cy}a${r},${r} 0 1,0 ${2*r},0a${r},${r} 0 1,0 ${-2*r},0M${cx-ri},${cy}a${ri},${ri} 0 1,1 ${2*ri},0a${ri},${ri} 0 1,1 ${-2*ri},0`:`M${x0},${y0}A${r},${r} 0 ${lg} 1 ${x1},${y1}L${x2},${y2}A${ri},${ri} 0 ${lg} 0 ${x3},${y3}Z`;
-    el(s,"path",{d,fill:c,"fill-rule":"evenodd","data-tip":`<b>${esc(it[0])}</b><br>${fmt(it[1])} · ${pct(it[1],tot)}`});a0+=f*Math.PI*2;});
+    el(s,"path",{d,fill:c,"fill-rule":"evenodd","data-tip":T(`<b>${esc(it[0])}</b><br>${fmt(it[1])} · ${pct(it[1],tot)}`)});a0+=f*Math.PI*2;});
   if(center){el(s,"text",{x:cx,y:cy+2,"text-anchor":"middle",style:"font-size:22px;font-weight:700;fill:#e6e9ef"},center);if(centerSub)el(s,"text",{x:cx,y:cy+20,"text-anchor":"middle"},centerSub);}
   const lg=document.createElement("div");lg.style.cssText="flex:1;min-width:150px;font-size:12.5px";
   lg.innerHTML=items.map((it,i)=>`<div style="display:flex;align-items:center;gap:8px;padding:3px 0"><i style="width:10px;height:10px;border-radius:3px;background:${it[2]||C[i%C.length]}"></i><span style="flex:1">${esc(it[0])}</span><b style="font-variant-numeric:tabular-nums">${pct(it[1],tot)}</b><span style="color:var(--dim);width:64px;text-align:right">${fmt(it[1])}</span></div>`).join("");wrap.appendChild(lg);}
@@ -301,7 +302,7 @@ function table(host,cols,rows,{search=true,max=440,name="table"}={}){
 function heatmap(host,rows,cols,vals){
   const mx=Math.max(...vals.flat());const w=document.createElement("div");w.style.overflowX="auto";
   w.innerHTML=`<table style="border-collapse:separate;border-spacing:3px;font-size:11px"><tr><th style="position:static;background:none"></th>${cols.map(c=>`<th style="position:static;background:none;text-align:center;padding:0;font-weight:500">${c}</th>`).join("")}</tr>`+
-    rows.map((r,i)=>`<tr><td style="border:0;color:var(--muted);padding:0 8px 0 0;white-space:nowrap">${r}</td>${vals[i].map((v,j)=>{const t=v/mx;return `<td data-tip="<b>${r}, ${cols[j]}:00</b><br>${fmt(v)} в среднем" style="border:0;padding:0;height:26px;min-width:26px;border-radius:5px;background:rgba(163,113,247,${(.06+t*.94).toFixed(3)})"></td>`;}).join("")}</tr>`).join("")+`</table>`;
+    rows.map((r,i)=>`<tr><td style="border:0;color:var(--muted);padding:0 8px 0 0;white-space:nowrap">${r}</td>${vals[i].map((v,j)=>{const t=v/mx;return `<td data-tip="${T(`<b>${r}, ${cols[j]}:00</b><br>${fmt(v)} в среднем`)}" style="border:0;padding:0;height:26px;min-width:26px;border-radius:5px;background:rgba(163,113,247,${(.06+t*.94).toFixed(3)})"></td>`;}).join("")}</tr>`).join("")+`</table>`;
   host.appendChild(w);}
 
 // ---------- data shortcuts ----------
@@ -368,7 +369,7 @@ hbars($("ch-country"),D.latest.country.slice(0,20).map(x=>[cname(x[0]),x[1]]),{c
 columns($("ch-days"),{labels:D.daysPerId.map(x=>x[0]+" дн"),series:[{name:"Установок",values:D.daysPerId.map(x=>x[1]),color:"#22c3d6"}],h:240,tipLabel:i=>`Активны ${D.daysPerId[i][0]} дн.`});
 // cohort
 {const days=dau.map(x=>x.day);let h=`<div style="overflow-x:auto"><table class="cohort"><tr><th>Когорта</th><th>Размер</th>${days.map((_,i)=>`<th>День ${i}</th>`).join("")}</tr>`;
- for(const c of D.cohort){h+=`<tr><td style="text-align:left;color:var(--muted)">${dlab(c.f)}</td><td>${fmt(c.size)}</td>`+days.map((_,i)=>{const v=c.cells[i];if(v==null)return "<td></td>";const p=c.size?v/c.size:0;return `<td data-tip="<b>Когорта ${dlab(c.f)}, день ${i}</b><br>${fmt(v)} из ${fmt(c.size)}" style="background:rgba(62,207,142,${(.07+p*.85).toFixed(3)});color:${p>.55?"#0b0d12":"var(--text)"}">${i===0?"100%":fmt1(p*100)+"%"}</td>`;}).join("")+`</tr>`;}
+ for(const c of D.cohort){h+=`<tr><td style="text-align:left;color:var(--muted)">${dlab(c.f)}</td><td>${fmt(c.size)}</td>`+days.map((_,i)=>{const v=c.cells[i];if(v==null)return "<td></td>";const p=c.size?v/c.size:0;return `<td data-tip="${T(`<b>Когорта ${dlab(c.f)}, день ${i}</b><br>${fmt(v)} из ${fmt(c.size)}`)}" style="background:rgba(62,207,142,${(.07+p*.85).toFixed(3)});color:${p>.55?"#0b0d12":"var(--text)"}">${i===0?"100%":fmt1(p*100)+"%"}</td>`;}).join("")+`</tr>`;}
  $("ch-cohort").innerHTML=h+`</table></div><div class="note">Последний столбец — сегодняшний неполный день, он всегда ниже.</div>`;}
 {const vs=D.versionDay.series.filter(s=>s.values.some(v=>v>50));const vc={"4.8.0":"#5b6475","4.8.1":"#8a93a6","4.9.0":"#22c3d6","4.10.0":"#4c9aff","4.11.0":"#a371f7","4.12.0":"#3ecf8e"};
  columns($("ch-ver"),{labels:D.versionDay.days.map(dlab),series:vs.map((s,i)=>({name:s.name,values:s.values,color:vc[s.name]||C[i]})),stack:true,h:260});}
