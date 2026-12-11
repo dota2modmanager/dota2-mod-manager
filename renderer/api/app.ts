@@ -15,6 +15,16 @@ export interface SentReport {
   fixedIn: string | null;
 }
 
+/** Custom appearance for map ground lines (`mapLineStyle` in settings.json; crates/mm-core/src/looks/map_line_style.rs). */
+export interface MapLineStyle {
+  /** Uniform sRGB brightness factor (0.3..1.0, default 0.7). */
+  opacity: number;
+  /** Scale factor on every line's half-width (0.5..2.0, default 1.0). */
+  width: number;
+  /** Per-mark hex colours (`#rrggbb`) keyed by `terrain:*` map names. */
+  colors: Record<string, string>;
+}
+
 /** What settings.json holds (crates/mm-core/src/app/settings.rs DEFAULTS, and the few keys main adds later). */
 export interface StoredSettings {
   dotaGamePath: string | null;
@@ -80,6 +90,8 @@ export interface StoredSettings {
   stockCouriers: boolean;
   /** ground vision / true-sight rings around placed Observer and Sentry wards (crates/mm-core/src/looks/ward_rings.rs) */
   wardRings: boolean;
+  /** custom colour, brightness and width scale for map ground marks (crates/mm-core/src/looks/map_line_style.rs) */
+  mapLineStyle?: MapLineStyle;
   /** Dota Plus ConVars written into the game's gameinfo.gi at every start (crates/mm-core/src/game/gameinfo_convars.rs) */
   forceDotaPlus: boolean;
   /** dota_hud_chat_enable_all_emoticons written into gameinfo.gi the same way */

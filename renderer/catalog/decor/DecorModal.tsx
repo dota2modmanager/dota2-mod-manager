@@ -5,9 +5,11 @@
  * "Оптимизация" (kind 'optimize', OptSide.tsx) takes things off whatever map is on: its level of
  * detail and sliders (crates/mm-core/src/looks/map_decor.rs, map_optimize.rs). Each is a record of its own. */
 import { useEffect, useRef, useState } from 'react';
+import type { MapLineStyle } from '../../api/app.ts';
 import type { DecorGroup, DecorSample, MapKind, MapOption } from '../../api/content.ts';
 import type { TerrainPaint, VideoSettings, ZoneLight } from '../../api/decor.ts';
 import type { GroundLook, MapLooks } from './map-view.ts';
+import { sameLineStyle } from './line-style.ts';
 import { mapOf } from './pickers.tsx';
 import { stemOf } from './map-names.ts';
 import { LOOK_GROUPS, type LevelId, type SliderId } from './levels.ts';
@@ -80,6 +82,10 @@ export interface DecorModalModel {
   /** Tormentor area circles on the ground (the map's name terrain:tormentor-area) */
   tormentorArea: boolean;
   installedTormentorArea: boolean;
+  /** custom colour, brightness and width scale for map ground lines (`mapLineStyle` setting) */
+  lineStyle: MapLineStyle;
+  /** line style baked into the currently installed map record */
+  installedLineStyle: MapLineStyle;
   /** the tree models the picked mod brings, null until they are read; a note while they are fetched */
   modTreeModels: string[] | null;
   modTreeNote: string | null;
@@ -114,6 +120,9 @@ export interface DecorModalActions {
   wardVision: (on: boolean) => void;
   roshanPit: (on: boolean) => void;
   tormentorArea: (on: boolean) => void;
+  lineStyle: (next: MapLineStyle, commit?: boolean) => void;
+  commitLineStyle: () => void;
+  resetLineStyle: () => void;
   install: () => void;
 }
 
@@ -182,11 +191,14 @@ function looksOf(m: DecorModalModel): MapLooks {
 
 export function DecorModal({ m, actions }: { m: DecorModalModel; actions: DecorModalActions }) {
   const same = m.installed !== null && m.installed.length === m.groups.length && m.groups.every((g) => m.installed?.includes(g));
+  const anyMark = m.highgroundLine || m.campBorders || m.wardSpots || m.noWardZones || m.runeSpots || m.wardVision || m.roshanPit || m.tormentorArea;
+  const lineStyleSame = !anyMark || sameLineStyle(m.lineStyle, m.installedLineStyle);
   // the sets picked are mods of their own: a changed one is something to put on as well
   const groundSame = m.terrain === m.installedTerrain && m.weather === m.installedWeather && m.groundFacets === m.installedGroundFacets
     && m.oneSize === m.installedOneSize && m.treesBySide === m.installedTreesBySide && m.highgroundLine === m.installedHighgroundLine
     && m.campBorders === m.installedCampBorders && m.wardSpots === m.installedWardSpots && m.noWardZones === m.installedNoWardZones
-    && m.runeSpots === m.installedRuneSpots && m.wardVision === m.installedWardVision && m.roshanPit === m.installedRoshanPit && m.tormentorArea === m.installedTormentorArea;
+    && m.runeSpots === m.installedRuneSpots && m.wardVision === m.installedWardVision && m.roshanPit === m.installedRoshanPit && m.tormentorArea === m.installedTormentorArea
+    && lineStyleSame;
   const setsSame = groundSame && m.modTree === m.installedModTree
     && (!m.looks || (['trees', 'towers'] as MapKind[]).every((k) => m.looks!.chosen[k].radiant === m.looks!.installed[k].radiant && m.looks!.chosen[k].dire === m.looks!.installed[k].dire));
   const isMap = m.kind === 'map';

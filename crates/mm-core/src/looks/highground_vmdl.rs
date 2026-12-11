@@ -3,8 +3,9 @@
 //! needing Valve's Workshop Tools compiler, clones and tints a solid stock material from pak01
 //! when available, and registers the model in `maps/dota/worldnodes/n0.vwnod_c` and `dota.vmap_c`.
 
-use super::highground::{build_ribbon_mesh, derive_edges, GridNav, HeightGrid, RibbonMesh};
+use super::highground::{build_ribbon_mesh, derive_edges, GridNav, HeightGrid, RibbonMesh, RIBBON_HALF_WIDTH};
 use crate::kv3::{self, Block, Node, Value};
+use crate::map_line_style::LineStyle;
 use crate::resource;
 use crate::vpk::{entry_at, Entry, Index};
 
@@ -28,6 +29,7 @@ pub(super) const LINE_SRGB: [f64; 3] = [0.95, 0.16, 0.12];
 pub const LINE_TINT_SCALE: f64 = 0.70;
 
 /// Scale an sRGB colour uniformly by [`LINE_TINT_SCALE`], preserving its hue.
+#[cfg(test)]
 pub fn dim_srgb(srgb: [f64; 3]) -> [f64; 3] {
     srgb.map(|c| c * LINE_TINT_SCALE)
 }
@@ -473,11 +475,11 @@ pub struct LineMaterial {
 }
 
 /// Pick a solid opaque white/neutral stock material from `pak01_dir.vpk` and clone it to
-/// `mat_path` (without `_c`) tinted to `srgb`.
+/// `mat_path` (without `_c`) tinted to already-scaled `tinted_srgb`.
 pub fn pick_tinted_material(
     pak: &Index,
     mat_path: &str,
-    srgb: [f64; 3],
+    tinted_srgb: [f64; 3],
     fallback_linear: [f64; 3],
 ) -> Option<LineMaterial> {
     let accept = |raw: &[u8]| -> Option<(bool, bool)> {
@@ -525,8 +527,7 @@ pub fn pick_tinted_material(
         }
     }
     let (raw, overlay) = chosen?;
-    let dimmed = dim_srgb(srgb);
-    let (tinted_bytes, tinted_in_mat) = set_material_color(&raw, mat_path, dimmed).unwrap_or((raw, false));
+    let (tinted_bytes, tinted_in_mat) = set_material_color(&raw, mat_path, tinted_srgb).unwrap_or((raw, false));
     Some(LineMaterial {
         path: mat_path.to_string(),
         bytes: Some(tinted_bytes),
@@ -536,9 +537,10 @@ pub fn pick_tinted_material(
 }
 
 /// Pick a solid opaque white/neutral stock material from `pak01_dir.vpk` and clone it to our own
-/// path (`materials/d2mm_highground_line.vmat_c`) tinted to muted crimson-red.
-pub fn pick_line_material(pak: &Index) -> Option<LineMaterial> {
-    pick_tinted_material(pak, LINE_MATERIAL, LINE_SRGB, srgb_to_linear(dim_srgb(LINE_SRGB)))
+/// path (`materials/d2mm_highground_line.vmat_c`) tinted per `style` (muted crimson-red by default).
+pub fn pick_line_material(pak: &Index, style: &LineStyle) -> Option<LineMaterial> {
+    let tinted = style.tint(crate::map_make::HIGHGROUND_LINE, LINE_SRGB);
+    pick_tinted_material(pak, LINE_MATERIAL, tinted, srgb_to_linear(tinted))
 }
 
 /// Inject any `RibbonMesh` as its own compiled `.vmdl_c` static worldnode mesh into `entries`,
@@ -604,6 +606,7 @@ pub fn add_highground_line(
     entries: &mut Vec<Entry>,
     default_map: &Index,
     material: Option<&LineMaterial>,
+    style: &LineStyle,
 ) -> Result<usize, String> {
     let read_entry = |entries: &[Entry], path: &str| -> Option<Vec<u8>> {
         entries
@@ -620,7 +623,8 @@ pub fn add_highground_line(
     if lines.is_empty() {
         return Ok(0);
     }
-    let mesh = build_ribbon_mesh(&lines, &vhcg);
-    inject_ribbon_layer(entries, &mesh, MODEL_PATH, material, srgb_to_linear(dim_srgb(LINE_SRGB)))?;
+    let mesh = build_ribbon_mesh(&lines, &vhcg, style.half_width(RIBBON_HALF_WIDTH));
+    let fallback_linear = srgb_to_linear(style.tint(crate::map_make::HIGHGROUND_LINE, LINE_SRGB));
+    inject_ribbon_layer(entries, &mesh, MODEL_PATH, material, fallback_linear)?;
     Ok(lines.len())
 }

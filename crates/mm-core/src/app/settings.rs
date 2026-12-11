@@ -52,6 +52,7 @@ pub fn defaults() -> Map<String, Value> {
         "stockWards": false,
         "stockCouriers": false,
         "wardRings": false,
+        "mapLineStyle": crate::map_line_style::default_json(),
         "forceDotaPlus": false,
         "allEmoticons": false,
         "matchMode": false,

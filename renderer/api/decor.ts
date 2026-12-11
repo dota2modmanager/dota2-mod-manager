@@ -1,5 +1,6 @@
 /* The Optimization window's channels (crates/mm-core/src/looks/map_decor.rs, owner_studios.rs, owner_preview3d.rs). */
 import type { LibRecord } from '../library/types.ts';
+import type { MapLineStyle } from './app.ts';
 import type { Reply } from './reply.ts';
 
 /** A group the Optimization window takes out of the game (crates/mm-core/src/looks/map_optimize.rs). */
@@ -72,7 +73,9 @@ export interface DecorApi {
   /** the groups taken out now, how many files each takes on this map, and what the scene stands for each */
   state: () => Promise<Reply<{ installed: { id: string; groups: string[]; enabled: boolean } | null;
     /** the map of one's own (crates/mm-core/src/looks/map_make.rs): what it is made of (base:game:winter, weather:snow, dark, facets:small) */
-    map?: { id: string; names: string[]; enabled: boolean } | null;
+    map?: { id: string; names: string[]; lineStyle?: MapLineStyle | null; enabled: boolean } | null;
+    /** current `mapLineStyle` setting (crates/mm-core/src/looks/map_line_style.rs) */
+    lineStyle?: MapLineStyle;
     /** the everyday zone's light ("plain") and each weather's, by its key ("rain") */
     weatherLight?: Record<string, ZoneLight> | null;
     counts: Partial<Record<DecorGroup, number>> | null; samples?: Partial<Record<DecorGroup, DecorSample>> | null;

@@ -170,7 +170,7 @@ fn pick_mark_materials_clones_distinct_paths_and_tints() {
         roshan_pit: true,
         tormentor_area: true,
     };
-    let mats = pick_mark_materials(&pak, all_flags);
+    let mats = pick_mark_materials(&pak, all_flags, &crate::map_line_style::LineStyle::default());
     assert_eq!(mats.ward_vision_radius, Some(1500.0));
     for (mat, path, srgb) in [
         (mats.camp_borders.as_ref().unwrap(), CAMP_MATERIAL, CAMP_SRGB),
@@ -229,7 +229,14 @@ fn unit_script_parser_and_is_plain_gating() {
     std::fs::write(&tmp, &empty_vpk).unwrap();
     let ix = Index::open(&tmp).unwrap();
     let mut entries = Vec::new();
-    let counts = add_map_marks(&mut entries, &ix, MapMarksFlags::default(), &MapMarksMaterials::default()).unwrap();
+    let counts = add_map_marks(
+        &mut entries,
+        &ix,
+        MapMarksFlags::default(),
+        &MapMarksMaterials::default(),
+        &crate::map_line_style::LineStyle::default(),
+    )
+    .unwrap();
     assert_eq!(counts.rune_spots + counts.ward_hills + counts.roshan_pits + counts.tormentors, 0);
     let _ = std::fs::remove_file(&tmp);
 }
@@ -536,7 +543,7 @@ fn real_map_extracts_all_marks_and_injects_layers() {
     // Optional visual review PNG for the reviewer.
     if let Ok(png_path) = std::env::var("MM_MARKS_PNG") {
         let hg_lines = derive_edges(&vhcg, &gnv);
-        let hg_mesh = build_ribbon_mesh(&hg_lines, &vhcg);
+        let hg_mesh = build_ribbon_mesh(&hg_lines, &vhcg, crate::highground::RIBBON_HALF_WIDTH);
         let camp_mesh =
             build_polylines_ribbon(&camps.iter().map(MarkPolygon::to_polyline).collect::<Vec<_>>(), &vhcg, CAMP_STYLE);
         let no_ward_mesh = build_polylines_ribbon(

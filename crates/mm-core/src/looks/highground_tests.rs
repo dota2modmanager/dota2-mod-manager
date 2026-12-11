@@ -63,7 +63,7 @@ fn synthetic_ramp_derives_edge_at_96_and_skips_cliff() {
     assert_eq!(lines.len(), 1, "expected only the walkable ramp, got {lines:?}");
     assert!((lines[0].z_threshold - 96.0).abs() < 1e-4);
     assert!(lines[0].points.iter().all(|p| (p[0] - 448.0).abs() < 1e-3 && p[1] <= 512.0));
-    let mesh = build_ribbon_mesh(&lines, &vhcg);
+    let mesh = build_ribbon_mesh(&lines, &vhcg, RIBBON_HALF_WIDTH);
     assert!(!mesh.positions.is_empty() && mesh.indices.len().is_multiple_of(3));
     assert!((mesh.min[0] - (448.0 - RIBBON_HALF_WIDTH)).abs() < 1e-3);
     assert!((mesh.max[0] - (448.0 + RIBBON_HALF_WIDTH)).abs() < 1e-3);
@@ -161,7 +161,8 @@ fn pick_line_material_clones_and_tints_stock_white() {
     let tmp = std::env::temp_dir().join(format!("mm-hg-mat-{}.vpk", std::process::id()));
     std::fs::write(&tmp, &pak_bytes).unwrap();
     let pak = Index::open(&tmp).unwrap();
-    let picked = pick_line_material(&pak).expect("should pick materials/dev/white.vmat_c");
+    let picked = pick_line_material(&pak, &crate::map_line_style::LineStyle::default())
+        .expect("should pick materials/dev/white.vmat_c");
     assert_eq!(picked.path, LINE_MATERIAL);
     assert!(!picked.overlay);
     assert_eq!(picked.tint_linear, [1.0, 1.0, 1.0]);

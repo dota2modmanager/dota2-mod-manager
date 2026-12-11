@@ -25,6 +25,7 @@ pub mod map_global_light;
 pub mod map_ground;
 pub mod map_layers;
 pub mod map_light;
+pub mod map_line_style;
 pub mod map_looks_service;
 pub mod map_make;
 pub mod map_marks;

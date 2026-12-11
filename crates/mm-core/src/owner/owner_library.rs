@@ -62,7 +62,8 @@ fn bushes_follow(c: &mut Core, before: bool) {
     if crate::map_decor::hides_bushes(&c.library) == before {
         return;
     }
-    let make = crate::map_make::MapMake::new(c.game(), &c.user_data);
+    let line_style = crate::map_line_style::LineStyle::of(c.settings.get(crate::map_line_style::SETTING));
+    let make = crate::map_make::MapMake::new(c.game(), &c.user_data).with_line_style(line_style);
     let Core { installer, library, .. } = c;
     make.rebuild_now(installer, library, &mut |_| {});
 }

@@ -116,10 +116,13 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
                 None => (vec![], vec![], Value::Null),
             };
             let map = crate::map_make::MapMake::state(&c.library);
+            let line_style =
+                crate::map_line_style::LineStyle::of(c.settings.get(crate::map_line_style::SETTING)).to_json();
             // the player's video settings, for the 3D map to draw what their Dota draws
             let video = crate::video_settings::video_settings(c.game().as_deref()).map_or(Value::Null, Value::Object);
             ok_with(crate::map_decor::MapDecor::new(c.game()).state(&c.installer, &c.library).map(|mut v| {
                 v["map"] = map;
+                v["lineStyle"] = line_style;
                 v["weatherLight"] = lights;
                 v["terrains"] = Value::Array(terrains);
                 v["weathers"] = Value::Array(weathers);
@@ -316,7 +319,8 @@ pub fn decor_install(
         // Optimization's groups: no compile, under the lock as before
         return installed(o, |c, log| {
             let ud = c.user_data.clone();
-            let make = crate::map_make::MapMake::new(c.game(), &ud);
+            let line_style = crate::map_line_style::LineStyle::of(c.settings.get(crate::map_line_style::SETTING));
+            let make = crate::map_make::MapMake::new(c.game(), &ud).with_line_style(line_style);
             let decor = crate::map_decor::MapDecor::new(c.game()).with_user_data(&ud);
             {
                 let Core { installer, library, .. } = &mut *c;
@@ -350,7 +354,8 @@ pub fn decor_install(
     let prep: Result<(crate::map_make::MapMake, crate::map_decor::MapDecor, Option<Ground>), String> = (|| {
         let mut c = o.core();
         let ud = c.user_data.clone();
-        let make = crate::map_make::MapMake::new(c.game(), &ud);
+        let line_style = crate::map_line_style::LineStyle::of(c.settings.get(crate::map_line_style::SETTING));
+        let make = crate::map_make::MapMake::new(c.game(), &ud).with_line_style(line_style);
         let decor = crate::map_decor::MapDecor::new(c.game()).with_user_data(&ud);
         {
             let Core { installer, library, .. } = &mut *c;
