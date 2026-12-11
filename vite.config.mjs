@@ -48,6 +48,8 @@ export default defineConfig({
     // the page only ever runs in WebView2 or WebKitGTK, both current
     target: 'esnext',
     modulePreload: { polyfill: false },
+    // MM_NOMINIFY=1 keeps the names, for reading a CPU profile (tools/dev/perf-stress.mjs --profile)
+    minify: !process.env.MM_NOMINIFY,
     // the licences of every package compiled into the page, written beside it and shipped with it
     // (NOTICE points here): the bundle itself keeps none of their headers
     license: { fileName: 'THIRD-PARTY-LICENSES.md' },

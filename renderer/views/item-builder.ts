@@ -51,9 +51,30 @@ export function itemCosmeticSlots(): CosmeticSlot[] {
   return cosmeticSlotList().filter((s) => s.kind === 'item-effect' || String(s.slot || '').startsWith('item:'));
 }
 
-/** A hero's sets: none with a persona on, whose own items are all it wears (crates/mm-core/src/item_builder/item_builder_personas.rs). */
-export const heroSets = (heroName: string): CosmeticSet[] => (cosmeticSlotList().some((s) => s.heroLabel === heroName && s.persona && !s.persona.part && pickedIn(s.slot))
-  ? [] : (state.cosmeticSets || []).filter((s) => s.heroLabel === heroName));
+/* The sets by hero, worked out once per set list and per reading of the slots (which follows the
+ * picks, views/catalog/lists.ts). Asked afresh, the Items screen went over every slot and every set
+ * once per hero card: 126 heroes times a few thousand entries at each draw of the hub, 120 ms of a
+ * press on the tab on a slow machine (tools/dev/perf-stress.mjs, 2026-12-11). */
+let setsIndex: { sets: CosmeticSet[] | null | undefined; slots: CosmeticSlot[]; byHero: Map<string, CosmeticSet[]>; persona: Set<string> } | null = null;
+
+/** A hero's sets: none with a persona on, whose own items are all it wears (crates/mm-core/src/item_builder/item_builder_personas.rs).
+ *  The list is shared: copy it before changing it. */
+export const heroSets = (heroName: string): CosmeticSet[] => {
+  const slots = cosmeticSlotList();
+  const sets = state.cosmeticSets;
+  if (!setsIndex || setsIndex.sets !== sets || setsIndex.slots !== slots) {
+    const byHero = new Map<string, CosmeticSet[]>();
+    for (const set of sets || []) {
+      const list = byHero.get(set.heroLabel);
+      if (list) list.push(set); else byHero.set(set.heroLabel, [set]);
+    }
+    const persona = new Set<string>();
+    for (const s of slots) if (s.persona && !s.persona.part && s.heroLabel && pickedIn(s.slot)) persona.add(s.heroLabel);
+    setsIndex = { sets, slots, byHero, persona };
+  }
+  const index = setsIndex;
+  return index.persona.has(heroName) ? [] : (index.byHero.get(heroName) || []);
+};
 
 /* The hero's window on show (views/item-hero.ts). Each open counts up: the count is the window's
  * key, so opening draws it fresh (its cards play their entrance) and a change inside it updates in place. */

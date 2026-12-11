@@ -1,0 +1,158 @@
+/* The window's ambient motion: the loops that run for looks only (the garland, the glows, the
+ * badges, the event's twinkles, the snow) and how often and when they may move.
+ *
+ * In WebView2 a running CSS animation, even one the compositor could turn alone, costs a full
+ * frame of the page at every display refresh: style, paint and commit for the whole document,
+ * 60 to 180 times a second. Measured on the sandbox with the processor slowed four times
+ * (tools/dev/perf-stress.mjs, 2026-12-11), an untouched window spent 400-600 ms of every second
+ * on them in the plain themes and 700-1000 ms in the winter one: the page's thread was busy almost
+ * all the time, so a click, a key or a press on the title bar waited behind frames nobody needed.
+ * A press on the title bar that reached Windows after the button was up left the window following
+ * the mouse with nothing to let go of.
+ *
+ * So the loops do not run on the display's clock. Every loop that repeats forever is taken over
+ * here: paused, then moved on by hand STEP_MS at a time. A glow or a slow swing looks the same at
+ * 20 steps a second and costs a third to a ninth of what it did. And they stop whenever they are
+ * in the way, and nothing about them is lost:
+ * - the window is hidden, minimised or in the tray: nobody sees them;
+ * - the window is not the one in front (the game is): they wait until it is again;
+ * - the user is doing something (a wheel, a press, a key): they hold still until a moment after.
+ * A loop that shows work going on (a loading ring) keeps its own clock: it is how the user knows.
+ * So does a card's glow, which runs only while the card is under the pointer by its own rule.
+ *
+ * Code with its own loop (ui/snow.ts) asks ambientState() and listens with onAmbient(). */
+
+/** what holds the loops still: 'hidden', 'away' (another window in front), 'busy' (the user acts) */
+type Reason = 'hidden' | 'away' | 'busy';
+const reasons = new Set<Reason>();
+/** how long after the last wheel, press or key the loops stay still, ms */
+const BUSY_MS = 650;
+/** one step of the ambient clock, ms: 20 steps a second */
+const STEP_MS = 50;
+/** how often the page is looked over for loops that started since, ms */
+const SCAN_MS = 1000;
+/** loops that show work going on, left on the display's clock: the loading rings of base.css,
+ *  catalog.css (the 3D preview's) and creator.css */
+const WORKING = new Set(['spin', 'preview3dSpin', 'creatorSpin']);
+
+export type AmbientState = 'run' | 'busy' | 'off';
+const listeners = new Set<(s: AmbientState) => void>();
+
+/** 'run': loops may run; 'busy': the user is acting, loops hold still; 'off': nobody sees the window. */
+export function ambientState(): AmbientState {
+  if (reasons.has('hidden') || reasons.has('away')) return 'off';
+  return reasons.size ? 'busy' : 'run';
+}
+/** Call `cb` whenever ambientState() changes; returns the way to stop listening. */
+export function onAmbient(cb: (s: AmbientState) => void): () => void {
+  listeners.add(cb);
+  return () => { listeners.delete(cb); };
+}
+
+/** Whether an animation is a loop this clock should drive. */
+export function isAmbientLoop(name: string, iterations: number, target: Element | null): boolean {
+  if (iterations !== Infinity || WORKING.has(name)) return false;
+  // a card's glow is run and stopped by its own :hover rule (themes.css); a paused-by-hand
+  // animation no longer listens to that rule
+  return !target?.closest('.card');
+}
+
+/** the loops taken over, each with where its timeline started, in performance.now() time */
+const driven = new Map<Animation, number>();
+let lastScan = -Infinity;
+
+function scan(now: number): void {
+  lastScan = now;
+  for (const a of document.getAnimations()) {
+    if (driven.has(a) || a.playState !== 'running') continue;
+    const timing = a.effect?.getTiming();
+    const target = (a.effect as KeyframeEffect | null)?.target ?? null;
+    if (!timing || !isAmbientLoop((a as CSSAnimation).animationName || '', Number(timing.iterations), target)) continue;
+    const at = Number(a.currentTime) || 0;
+    a.pause();
+    driven.set(a, now - at);
+  }
+}
+
+function step(now: number): void {
+  for (const [a, from] of driven) {
+    const target = (a.effect as KeyframeEffect | null)?.target;
+    // a loop whose rule went away (the element left, the class changed) is done
+    if (a.playState === 'idle' || !target?.isConnected) { driven.delete(a); continue; }
+    a.currentTime = now - from;
+  }
+}
+
+let timer: ReturnType<typeof setTimeout> | null = null;
+let held = 0;
+function tick(): void {
+  timer = null;
+  requestAnimationFrame((now) => {
+    if (ambientState() !== 'run') return;
+    if (now - lastScan >= SCAN_MS) scan(now);
+    step(now);
+    schedule();
+  });
+}
+function schedule(): void {
+  if (!timer) timer = setTimeout(tick, STEP_MS);
+}
+
+let last: AmbientState = 'run';
+function apply(): void {
+  const now = ambientState();
+  if (now === last) return;
+  const was = last;
+  last = now;
+  document.documentElement.dataset.ambient = now;
+  const t = performance.now();
+  if (was === 'run') {
+    // whatever runs on its own goes under the clock before the clock stops
+    scan(t);
+    held = t;
+  } else if (now === 'run') {
+    // the loops go on from where they stood, not from where they would be
+    const gap = t - held;
+    for (const [a, from] of driven) driven.set(a, from + gap);
+    schedule();
+  }
+  for (const cb of listeners) cb(now);
+}
+
+function set(r: Reason, on: boolean): void {
+  if (on === reasons.has(r)) return;
+  if (on) reasons.add(r); else reasons.delete(r);
+  apply();
+}
+
+let busyTimer: ReturnType<typeof setTimeout> | null = null;
+let pressed = false;
+function busy(): void {
+  set('busy', true);
+  if (busyTimer) clearTimeout(busyTimer);
+  busyTimer = setTimeout(() => { busyTimer = null; if (!pressed) set('busy', false); }, BUSY_MS);
+}
+
+if (typeof document !== 'undefined') {
+  const hidden = () => set('hidden', document.hidden);
+  document.addEventListener('visibilitychange', hidden);
+  window.addEventListener('blur', () => set('away', true));
+  window.addEventListener('focus', () => set('away', false));
+  hidden();
+  if (!document.hasFocus()) set('away', true);
+  const opts = { capture: true, passive: true } as const;
+  for (const type of ['wheel', 'keydown', 'touchmove'] as const) document.addEventListener(type, busy, opts);
+  // a scroll from a scrollbar or the keyboard: wheel alone misses those
+  document.addEventListener('scroll', busy, opts);
+  document.addEventListener('pointerdown', (e) => {
+    // a press on the title bar moves the window and the snow follows that move (ui/snow.ts); a
+    // press on the winter layer is the shovel, the snowman or the sack: those are the motion itself
+    if (e.target instanceof Element && e.target.closest('#titlebar, .wsn')) return;
+    pressed = true;
+    busy();
+  }, opts);
+  const up = () => { if (pressed) { pressed = false; busy(); } };
+  document.addEventListener('pointerup', up, opts);
+  document.addEventListener('pointercancel', up, opts);
+  if (ambientState() === 'run') schedule();
+}

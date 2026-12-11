@@ -217,6 +217,14 @@ fn mm_key(app: tauri::AppHandle, key: String, control: bool, alt: bool) {
 #[tauri::command]
 fn mm_drag(window: tauri::WebviewWindow, toggle: bool) -> Result<(), String> {
     let res = if !toggle {
+        // The press reaches here after the page has handled it. A page busy drawing can hand it
+        // over after the button is already up, and Windows' move loop then waits for a release
+        // that has happened: the window followed the mouse with nothing to let go of and every
+        // other window ignored clicks until one more press. A move asked for with the button up
+        // is dropped.
+        if !primary_down() {
+            return Ok(());
+        }
         window.start_dragging()
     } else if window.is_maximized().unwrap_or(false) {
         window.unmaximize()
@@ -224,6 +232,24 @@ fn mm_drag(window: tauri::WebviewWindow, toggle: bool) -> Result<(), String> {
         window.maximize()
     };
     res.map_err(|e| e.to_string())
+}
+
+/// Whether the primary mouse button is down right now (the left one, or the right one when the
+/// user swapped them).
+#[cfg(windows)]
+fn primary_down() -> bool {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON};
+    // SAFETY: both read global input state and take no pointers
+    unsafe {
+        let key = if GetSystemMetrics(SM_SWAPBUTTON) != 0 { VK_RBUTTON } else { VK_LBUTTON };
+        (GetAsyncKeyState(key as i32) as u16 & 0x8000) != 0
+    }
+}
+/// Elsewhere the window system starts a move only while the button is held: nothing to check.
+#[cfg(not(windows))]
+fn primary_down() -> bool {
+    true
 }
 
 /// `--name=value` from the command line.

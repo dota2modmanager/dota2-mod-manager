@@ -18,6 +18,7 @@ import './locales/en-profile.js';
 import './locales/en-event.js';
 import './i18n.js';
 import './ui/gfx.ts';
+import './ui/ambient.ts';
 import './shell/errors.ts';
 import './ui/scroll-watch.ts';
 import './ui/scroll-idle.ts';
