@@ -894,6 +894,8 @@ fn snapshot_core(c: &Core) -> Core {
         game_now: c.game_now.clone(),
         download_stats: c.download_stats.clone(),
         social: c.social.clone(),
+        event_rewards: c.event_rewards.clone(),
+        app_token: c.app_token.clone(),
         counting: c.counting.clone(),
         mod_id: c.mod_id.clone(),
         log: c.log.clone(),

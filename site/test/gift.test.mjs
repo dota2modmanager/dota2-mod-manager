@@ -85,6 +85,7 @@ test('the page draws by the worker\'s own simulation file', () => {
   const here = fs.readFileSync(new URL('../src/scripts/gift-sim.js', import.meta.url));
   let there;
   try { there = fs.readFileSync(new URL('../../../d2pfx-event-work/src/gift-sim.js', import.meta.url)); } catch { return; }
-  const hash = (b) => createHash('sha256').update(b).digest('hex');
+  // line endings aside: git may check either copy out with CRLF on Windows
+  const hash = (b) => createHash('sha256').update(String(b).replace(/\r\n/g, '\n')).digest('hex');
   assert.equal(hash(here), hash(there), 'gift-sim.js differs from the worker copy');
 });
