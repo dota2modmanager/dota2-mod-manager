@@ -6,7 +6,7 @@
 import type { DecorGroup } from '../../api/content.ts';
 
 export type LevelId = 'original' | 'high' | 'medium' | 'low' | 'minimal';
-export type SliderId = 'plants' | 'debris' | 'water' | 'lights' | 'mapFx' | 'courierFx' | 'eventFx' | 'weather' | 'dark';
+export type SliderId = 'plants' | 'debris' | 'water' | 'lights' | 'mapFx' | 'courierFx' | 'eventFx' | 'weather' | 'fowEdge' | 'dark';
 
 /** Each slider's groups in the order its steps take them out. */
 export const SLIDER_GROUPS: Record<SliderId, DecorGroup[]> = {
@@ -18,14 +18,18 @@ export const SLIDER_GROUPS: Record<SliderId, DecorGroup[]> = {
   courierFx: ['courierFx'],
   eventFx: ['eventFx'],
   weather: ['weather'],
+  fowEdge: ['fowEdge'],
   dark: ['dusk', 'dark'],
 };
+
+/** How the fog of war looks, not what it costs: a level of detail keeps it as it was. */
+export const KEPT_GROUPS: DecorGroup[] = ['fowEdge'];
 
 /** The look of the map, not what it costs: a level of detail leaves it as it is. */
 export const LOOK_GROUPS: DecorGroup[] = ['dusk', 'dark'];
 
 export const ALL_GROUPS: DecorGroup[] = ['critters', 'grass', 'stains', 'smallRocks', 'rocks', 'waterfalls', 'river', 'mapFx', 'rays', 'fires',
-  'courierFx', 'eventFx', 'weather', 'dusk', 'dark'];
+  'courierFx', 'eventFx', 'weather', 'fowEdge', 'dusk', 'dark'];
 
 /** Each level as a step per slider (a slider left out stays at 0). */
 const STEPS: Record<LevelId, Partial<Record<SliderId, number>>> = {
@@ -47,6 +51,10 @@ export function groupsOfSteps(steps: Partial<Record<SliderId, number>>): DecorGr
 
 export const groupsOf = (id: LevelId): DecorGroup[] => groupsOfSteps(STEPS[id]);
 
+/** A level picked with the groups a level keeps (KEPT_GROUPS) as they were. */
+export const withLevel = (id: LevelId, groups: readonly DecorGroup[]): DecorGroup[] =>
+  ALL_GROUPS.filter((g) => groupsOf(id).includes(g) || (KEPT_GROUPS.includes(g) && groups.includes(g)));
+
 /** A slider's step for these groups: how many of its groups, from the first, are taken out. */
 export function stepOf(id: SliderId, groups: readonly DecorGroup[]): number {
   const list = SLIDER_GROUPS[id];
@@ -64,7 +72,7 @@ export function withStep(groups: readonly DecorGroup[], id: SliderId, step: numb
 
 /** The level whose groups are exactly these (the look aside), or 'custom'. */
 export function levelOf(groups: readonly DecorGroup[]): LevelId | 'custom' {
-  const set = new Set(groups.filter((g) => !LOOK_GROUPS.includes(g)));
+  const set = new Set(groups.filter((g) => !LOOK_GROUPS.includes(g) && !KEPT_GROUPS.includes(g)));
   const hit = LEVELS.find((l) => { const g = groupsOf(l); return g.length === set.size && g.every((x) => set.has(x)); });
   return hit ?? 'custom';
 }

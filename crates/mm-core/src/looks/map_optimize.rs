@@ -77,7 +77,7 @@ use crate::resource;
 use crate::vpk::Index;
 
 /// Every group, in the order the window lists them; the trees' two last, the whole map's winning.
-pub const GROUPS: [&str; 18] = [
+pub const GROUPS: [&str; 19] = [
     "critters",
     "grass",
     "stains",
@@ -92,6 +92,7 @@ pub const GROUPS: [&str; 18] = [
     "courierFx",
     "eventFx",
     "weather",
+    "fowEdge",
     "treesSimple",
     "trees",
     "dusk",
@@ -800,6 +801,10 @@ pub fn plan(map: &Index, pak: &Index) -> Result<Plan, String> {
             out["dusk"].push((p.clone(), Fill::Darken(DUSK)));
             out["dark"].push((p, Fill::Darken(DARK)));
         }
+    }
+    // the fog of war's edge, sharp: one material of the game's, whatever the map
+    if let Ok(d) = super::map_fow::sharp_fow(pak) {
+        out["fowEdge"].push((super::map_fow::FOW_MATERIAL.to_string(), Fill::Bytes(d.into())));
     }
     for list in out.values_mut() {
         list.sort_by(|a, b| a.0.cmp(&b.0));
