@@ -2,6 +2,25 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 4.14.0
+
+### Match
+
+- **Default cosmetics on everyone works without the item table.** With the table off, the app now
+  puts the default models and effects into a pak of its own, so every other hero wears stock
+  items. Heroes you keep in "Keep cosmetics on" and personas stay as they are.
+
+### Map
+
+- **Your own line colours.** Each kind of map line takes a colour from eight presets or any hex,
+  plus brightness and width sliders.
+
+### Settings
+
+- **Any language folder for mods.** Settings → Mods folder now lists every language folder on
+  disk that Dota can mount, so mods kept in, say, dota_dutch are no longer moved back into
+  dota_russian at every start.
+
 ## 4.13.0
 
 ### Match mode
