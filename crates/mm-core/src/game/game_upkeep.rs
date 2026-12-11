@@ -113,7 +113,8 @@ impl GameUpkeep {
             diag(format!("launch option -language {folder}: following it instead of setting the voice language"));
         } else if let (true, Some(l)) = (locked, &launched) {
             diag(format!("mods kept in dota_{folder}; launch option -language {l} mounts dota_{l} while it is set"));
-        } else if lang.suffix.as_deref() != Some(folder.as_str()) {
+        } else if lang.suffix.as_deref() != Some(folder.as_str()) && gamelang::MOD_FOLDERS.contains(&folder.as_str()) {
+            // a folder of the user's own is no voice language: the audio setting is left as it is
             if running() {
                 diag(format!(
                     "audio language is {}, Dota is running - leaving boot.vcfg alone",

@@ -83,7 +83,7 @@ pub struct ModFolder {
 /// The folder the game is going to mount, which is where mods have to go. `launched`: a
 /// `-language` value; `audio`: the voice language; `lock`: the folder the user keeps in Settings.
 pub fn mod_folder_for(launched: Option<&str>, audio: Option<&str>, lock: Option<&str>) -> ModFolder {
-    if let Some(lock) = lock.filter(|l| MOD_FOLDERS.contains(l)) {
+    if let Some(lock) = lock.filter(|l| keepable_folder(l)) {
         return ModFolder { suffix: lock.to_string(), followed: false, locked: Some(true) };
     }
     let forced = launched.filter(|l| !l.is_empty()).map(str::to_lowercase);
@@ -95,6 +95,24 @@ pub fn mod_folder_for(launched: Option<&str>, audio: Option<&str>, lock: Option<
         return ModFolder { suffix: forced, followed: true, locked: None };
     }
     ModFolder { suffix: folder_for(audio).to_string(), followed: false, locked: None }
+}
+
+/// A dota_<suffix> folder the user may keep the mods in: any language Dota knows but English, which
+/// is never read. Valve's three mount by the voice setting, the rest with a `-language` of that name
+/// (Minify's dota_dutch). A made-up name like dota_123 the game does not mount at all (VPK Format).
+pub fn keepable_folder(suffix: &str) -> bool {
+    suffix != "english" && DOTA_LANGUAGES.contains(&suffix)
+}
+
+/// The folders offered in Settings: Valve's three, then every other one on disk that may be kept.
+pub fn keepable_folders(game: Option<&Path>) -> Vec<String> {
+    // in the order Settings always listed them
+    let mut out: Vec<String> = ["russian", "schinese", "koreana"].iter().map(|s| s.to_string()).collect();
+    let mut own: Vec<String> =
+        lang_folders(game).into_iter().map(|f| f.suffix).filter(|s| keepable_folder(s) && !out.contains(s)).collect();
+    own.sort();
+    out.extend(own);
+    out
 }
 
 /// Where mods have to live for a given audio language: English borrows the Russian folder.

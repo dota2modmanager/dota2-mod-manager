@@ -79,6 +79,8 @@ pub fn settings_view(v: ViewInput) -> Value {
         .collect();
     let mut out = v.settings;
     out.insert("dotaPathValid".into(), json!(game.is_some_and(crate::installer::validate_game_path)));
+    // the folders the mods may be kept in (Settings, Mods folder): Valve's three and the user's own
+    out.insert("modFolders".into(), json!(gamelang::keepable_folders(game)));
     // the heroes the look on everybody can be for: those the user built, picked last first
     let built: Vec<Value> = crate::item_builder_everyone_budget::heroes_by_recency(v.records)
         .into_iter()

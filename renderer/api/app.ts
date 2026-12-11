@@ -129,6 +129,8 @@ type UpdateEvent = { type: 'available' | 'portable' | 'download' | 'downloaded';
 /** What the window calls settings: the stored values plus a few facts only main can answer (crates/mm-core/src/app/settings_view.rs). */
 export interface AppSettings extends StoredSettings {
   dotaPathValid: boolean;
+  /** the dota_<suffix> folders the mods may be kept in: Valve's three, then the user's own on disk */
+  modFolders?: string[];
   /** the heroes the user built with the item builder, picked last first */
   everyoneBuilt: { id: string; name: string }[];
   /** every hero in the game's item table, for "default cosmetics on everyone" */
