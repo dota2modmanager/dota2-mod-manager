@@ -23,6 +23,8 @@ declare global {
     EN_PLURAL: Record<string, [string, string] | undefined>;
     /** Linux: the GStreamer packages missing, when the shell turned WebKit's media off */
     __mmMediaOff?: string[];
+    /** dev only (localStorage['mm-dev-reveal']==='1'): open the reward handing-over for any id */
+    __mmReveal?: (id: string) => void;
   }
 
   /** L`Текст ${x}`: the English for a Russian source string, or the Russian when there is none. */

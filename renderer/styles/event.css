@@ -79,6 +79,9 @@
   background: var(--surface-solid); box-shadow: 0 0 0 2px var(--border-strong); color: var(--text-muted);
 }
 .ev-gift .ms { font-size: 26px; }
+/* the manifest's preview instead of the icon, kept inside the same circle */
+.ev-gift.pic { overflow: hidden; }
+.ev-gift img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ev-stop.done .ev-gift {
   background: linear-gradient(135deg, var(--primary), var(--accent)); color: var(--md-on-primary, #fff);
   box-shadow: 0 0 0 2px var(--primary-soft), 0 0 18px var(--primary-glow);

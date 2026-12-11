@@ -312,6 +312,13 @@
       state: () => mm.invoke('social:state'),
       mark: (kind, name, on) => mm.invoke('social:mark', kind, name, on),
     },
+    // the winter event's gift: a key won on the catalog site, spent on the account (crates/mm-core/src/catalog/event_gift.rs)
+    event: {
+      giftRedeem: (key) => mm.invoke('event:giftRedeem', key),
+      // the rewards manifest from the project's CDN, and one reward's install (crates/mm-core/src/catalog/event_rewards.rs)
+      rewardsManifest: () => mm.invoke('event:rewardsManifest'),
+      rewardInstall: (id) => mm.invoke('event:rewardInstall', { id }),
+    },
     // the profile page's numbers, counted on this machine only (crates/mm-core/src/app/usage_stats.rs)
     profile: {
       stats: () => mm.invoke('profile:stats'),

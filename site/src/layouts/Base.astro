@@ -154,6 +154,8 @@ const searchWords = {
         </a>
         <nav class="nav" aria-label={t('foot.nav')}>
           {navLinks.map((l) => <a href={l.href} aria-current={section === l.id ? 'page' : undefined}>{l.label}</a>)}
+          {/* the gift game, while the winter event is in season (scripts/gift-link.ts shows it) */}
+          <a href={pathIn(lang, '/gift/')} data-gift-link hidden>{t('nav.gift')}</a>
           <span class="nav-sep" aria-hidden="true"></span>
           <a href={GITHUB} rel="noopener">{t('nav.github')}</a>
           <a href={DISCORD} rel="noopener">{t('nav.discord')}</a>
@@ -177,6 +179,7 @@ const searchWords = {
         <nav aria-label={t('menu.open')}>
           <button class="menu-search" type="button" data-search-open><Icon name="search" size={20} />{t('search.open')}</button>
           {navLinks.map((l) => <a href={l.href}>{l.label}<small>{l.note}</small></a>)}
+          <a href={pathIn(lang, '/gift/')} data-gift-link hidden>{t('nav.gift')}<small>{t('menu.gift')}</small></a>
           <div class="menu-foot">
             <a href={GITHUB} rel="noopener">{t('nav.github')}</a>
             <a href={DISCORD} rel="noopener">{t('nav.discord')}</a>
@@ -234,6 +237,7 @@ const searchWords = {
             <h3>{t('foot.colProject')}</h3>
             <ul>
               <li><a href={pathIn(lang, '/changes/')}>{t('nav.changes')}</a></li>
+              <li><a href={pathIn(lang, '/gift/')} data-gift-link hidden>{t('nav.gift')}</a></li>
               <li><a href={GITHUB} rel="noopener">{t('nav.github')}</a></li>
               <li><a href={`${GITHUB}/releases`} rel="noopener">{t('foot.releases')}</a></li>
               <li><a href={DISCORD} rel="noopener">{t('nav.discord')}</a></li>
@@ -259,7 +263,7 @@ const searchWords = {
             <a href={pathIn(lang, '/code-signing/')}>{t('foot.codesigning')}</a>
           </p>
           <p class="foot-rainbow" hidden>
-            <button class="clear-btn" type="button" id="rainbowSwitch" data-on={t('foot.rainbowOn')} data-off={t('foot.rainbowOff')} data-hon={t('foot.halloweenOn')} data-hoff={t('foot.halloweenOff')}></button>
+            <button class="clear-btn" type="button" id="rainbowSwitch" data-on={t('foot.rainbowOn')} data-off={t('foot.rainbowOff')} data-hon={t('foot.halloweenOn')} data-hoff={t('foot.halloweenOff')} data-won={t('foot.winterOn')} data-woff={t('foot.winterOff')}></button>
           </p>
         </div>
       </div>
@@ -287,9 +291,11 @@ const searchWords = {
 </script>
 
 <script>
-  import { wearing, wear, lookNow } from '../scripts/look';
+  import { wearing, wear, lookNow, winterOff, wearWinter } from '../scripts/look';
   import { mountHalloween } from '../scripts/halloween';
+  import { mountWinter } from '../scripts/winter';
   import { mountHuntNotes } from '../scripts/hunt-notes';
+  import { mountGiftLink } from '../scripts/gift-link';
   import { mountDread } from '../scripts/dread';
   import { mountHeart } from '../scripts/heart';
 
@@ -338,23 +344,35 @@ const searchWords = {
     }
   }
 
-  // The reward's switch, shown to somebody who has earned it (Hunt.astro sets the flag), in the
-  // words of today's look (scripts/look.ts): the rainbow, or the event that is on.
+  // The look's switch, in the words of today's look (scripts/look.ts). For the reward it is shown
+  // to somebody who has earned it (Hunt.astro sets the flag); while winter is the look of the day
+  // it is the season's own switch, shown to every visitor, and kept in `mm-winter`.
   const sw = document.getElementById('rainbowSwitch') as HTMLButtonElement | null;
   const read = () => { try { return localStorage.getItem('mm-rainbow'); } catch { return null; } };
   if (sw) {
     const paint = () => {
-      const halloween = lookNow() === 'halloween';
-      sw.textContent = wearing()
-        ? (halloween ? sw.dataset.hon! : sw.dataset.on!)
-        : (halloween ? sw.dataset.hoff! : sw.dataset.off!);
+      const look = lookNow();
+      if (look === 'winter') {
+        sw.textContent = winterOff() ? sw.dataset.woff! : sw.dataset.won!;
+      } else {
+        const halloween = look === 'halloween';
+        sw.textContent = wearing()
+          ? (halloween ? sw.dataset.hon! : sw.dataset.on!)
+          : (halloween ? sw.dataset.hoff! : sw.dataset.off!);
+      }
       sw.parentElement!.hidden = false;
     };
-    if (read() !== null) paint();
+    if (read() !== null || lookNow() === 'winter') paint();
     sw.addEventListener('click', () => {
-      const on = !wearing();
-      try { localStorage.setItem('mm-rainbow', on ? '1' : '0'); } catch { /* private mode */ }
-      wear(on);
+      if (lookNow() === 'winter') {
+        const on = winterOff();
+        try { localStorage.setItem('mm-winter', on ? '1' : '0'); } catch { /* private mode */ }
+        wearWinter(on);
+      } else {
+        const on = !wearing();
+        try { localStorage.setItem('mm-rainbow', on ? '1' : '0'); } catch { /* private mode */ }
+        wear(on);
+      }
       paint();
     });
     // earned on this very page: the switch has to appear with its words, not empty until a reload
@@ -363,8 +381,12 @@ const searchWords = {
 
   // what an event's look adds to the page beyond its colours: Halloween's webs and spiders
   mountHalloween();
+  // and winter's snow, garland, frost and snowman, for everybody wearing it
+  mountWinter();
   // the hunt's order, a line to a page, while Halloween is in season (for everyone, earned or not)
   mountHuntNotes();
+  // the way into the gift game, while the winter event is in season
+  mountGiftLink();
   // and what the season does to the page itself, also for everyone: the way into the hunt's other half
   mountDread();
   // and on the page that is not here, the end of the night for whoever knows what to type

@@ -48,6 +48,7 @@ import { applyStaticI18n, showLanguagePicker } from './ui/language.ts';
 import { initTheme } from './ui/theme.ts';
 import { initPumpkin } from './ui/pumpkin.ts';
 import { initEventTab } from './views/event.ts';
+import { initReveal } from './event/reveal.ts';
 import { initBrood } from './ui/brood.ts';
 import { initQueue } from './ui/queue.ts';
 import { loadCatalog, watchCatalog } from './views/catalog.ts';
@@ -92,6 +93,7 @@ async function offerToolchain(): Promise<void> {
   initTheme();
   initPumpkin();
   initEventTab();
+  initReveal();
   initBrood();
   initQueue();
   bindPanels();

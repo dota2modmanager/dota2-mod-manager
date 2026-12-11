@@ -7,7 +7,7 @@ import { flushSync } from 'react-dom';
 import { MotionConfig } from 'motion/react';
 import { pane } from '../core/router.ts';
 import { cosmeticName } from '../ui/cosmetic-name.ts';
-import { EVENTS } from '../ui/season.ts';
+import { EVENTS, eventEnds } from '../ui/season.ts';
 import { GameFrame } from './games/frame.tsx';
 import { gamesFor } from './games/games.ts';
 import { ago, attrName, clock, sideName, sideRole, type EventActions, type EventModel, type FeedRow, type Panel, type StashRow } from './model.ts';
@@ -22,6 +22,9 @@ type Tab = 'hide' | 'games' | 'feed';
 
 /** The moment the event ends (the end of its last day), or null when it is not running by the calendar. */
 function eventEnd(now: Date): number | null {
+  // the exact end the event's worker keeps, when there is one
+  const exact = eventEnds('winter');
+  if (exact !== null) return now.getTime() < exact ? exact : null;
   const e = EVENTS.find((x) => x.look === 'winter');
   if (!e) return null;
   const wraps = e.from[0] * 100 + e.from[1] > e.to[0] * 100 + e.to[1];
@@ -80,6 +83,9 @@ function Banner({ m, actions }: { m: EventModel; actions: EventActions }) {
         <button className="btn" disabled={m.wearing} onClick={actions.wear}>
           <span className="ms">palette</span>{m.wearing ? L`Зимняя тема надета` : L`Надеть зимнюю тему`}
         </button>
+        <button className="btn" onClick={actions.giftCode}>
+          <span className="ms">redeem</span>{L`Код с сайта`}
+        </button>
       </div>
     </header>
   );
@@ -96,6 +102,16 @@ function roadFill(downloads: number): number {
   return 100;
 }
 
+/* The stop's gift: the manifest's webp once the mark is done and the picture loads, the category's
+ * icon otherwise. A mark not reached gets no <img> at all, so its preview cannot leak through the DOM. */
+function StopGift({ s }: { s: EventModel['milestones'][number] }) {
+  const [broken, setBroken] = useState(false);
+  if (s.done && s.preview && !broken) {
+    return <span className="ev-gift pic"><img src={s.preview} alt="" loading="lazy" onError={() => setBroken(true)} /></span>;
+  }
+  return <span className="ev-gift"><span className="ms">{s.icon || 'help'}</span></span>;
+}
+
 function Road({ m }: { m: EventModel }) {
   const next = m.milestones.findIndex((s) => !s.done);
   return (
@@ -109,7 +125,7 @@ function Road({ m }: { m: EventModel }) {
         <div className="ev-track"><div className="ev-track-fill" style={{ width: `${roadFill(m.downloads)}%` }} /></div>
         {m.milestones.map((s, i) => (
           <div key={s.at} className={`ev-stop ${s.done ? 'done' : ''} ${i === next ? 'next' : ''}`} style={{ left: `${((i + 1) / m.milestones.length) * 100}%` }}>
-            <span className="ev-gift"><span className="ms">{s.icon}</span></span>
+            <StopGift s={s} />
             <b>{s.reward}</b>
             <small className="num">{fmt(s.at)}</small>
           </div>

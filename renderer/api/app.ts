@@ -5,6 +5,7 @@ import type { Dialog, Reply } from './reply.ts';
 import type { MinifyState } from '../core/minify-notice.ts';
 import type { Panels } from '../core/constants.ts';
 import type { ItemLook } from '../catalog/types.ts';
+import type { LibRecord } from '../library/types.ts';
 
 /** A report sent from this install, and what became of it (tools/ops/report-worker statuses). */
 export interface SentReport {
@@ -139,6 +140,19 @@ type ProgressEvent =
 
 /** A new version of the app (crates/mm-core/src/app/updater.rs): found, to fetch beside a portable copy, or ready. */
 type UpdateEvent = { type: 'available' | 'portable' | 'download' | 'downloaded'; version: string };
+
+/** One reward of the event's manifest (crates/mm-core/src/catalog/event_rewards.rs): the window
+ *  gets no file address and no hash, those stay in the core. `preview` is the CDN's own webp. */
+export interface EventRewardMod {
+  id: string;
+  name: { en: string; ru?: string };
+  kind: string;
+  hero?: string;
+  /** which mark or prize this entry pays (event/rewards.ts); absent = not shown by the shelf */
+  slot?: string;
+  preview: string | null;
+  size: number;
+}
 
 /** What the window calls settings: the stored values plus a few facts only main can answer (crates/mm-core/src/app/settings_view.rs). */
 export interface AppSettings extends StoredSettings {
@@ -464,6 +478,14 @@ export interface AppApi {
   social: {
     state: () => Promise<SocialState>;
     mark: (kind: 'like' | 'follow', name: string, on: boolean) => Promise<Reply<{ on: boolean; count: number }>>;
+  };
+  /** the winter event's gift: a key won on the catalog site, spent on the account (crates/mm-core/src/catalog/event_gift.rs) */
+  event: {
+    giftRedeem: (key: string) => Promise<Reply<{ reward: 'gift' }>>;
+    /** the rewards manifest from the project's CDN; offline with no cached copy it answers an error */
+    rewardsManifest: () => Promise<Reply<{ mods: EventRewardMod[] }>>;
+    /** one reward installed as a catalog mod, its record marked `event:<id>` for the shelf */
+    rewardInstall: (id: string) => Promise<Reply<{ record: LibRecord; already?: boolean; replaced?: string[]; folded?: string[] }>>;
   };
   /** the profile page's numbers, counted on this machine only (crates/mm-core/src/app/usage_stats.rs) */
   profile: {

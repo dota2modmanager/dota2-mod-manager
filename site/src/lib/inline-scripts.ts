@@ -47,19 +47,22 @@ export const NIGHT_AGAIN = [
 ].join('');
 
 /**
- * The hunt's reward, put on before the first paint so the page does not flash its plain colours
- * first (Hunt.astro sets mm-rainbow when it is earned). Which look it wears is scripts/look.ts
- * lookNow written small: `mm-look` if it names one, else the event of the day, else the rainbow.
- * It goes in the head ahead of the policy's <meta>, so it needs no hash; test/look.test.mjs runs
- * it against look.ts on every day of a year.
+ * The look of the day, put on before the first paint so the page does not flash its plain colours
+ * first. Which look it is is scripts/look.ts lookNow written small: `mm-look` if it names one,
+ * else the event of the day, else the rainbow. The hunt's reward (Hunt.astro sets mm-rainbow when
+ * it is earned) wears any of them; winter besides is the season's own look, worn by every visitor
+ * in its dates unless their footer switch turned it off (`mm-winter` "0", scripts/look.ts
+ * winterOff). It goes in the head ahead of the policy's <meta>, so it needs no hash;
+ * test/look.test.mjs runs it against look.ts on every day of a year.
  *
  * EVENT_DAYS is look.ts eventDays() copied out (this file is read by plain node, which cannot
- * follow look.ts's own imports): the events that are on, and none while Halloween is put away.
+ * follow look.ts's own imports): the events that are on. An event that crosses the turn of the
+ * year (winter) is written as "from or to", not "from and to".
  */
-export const EVENT_DAYS: Array<{ look: string; from: number; to: number }> = [];
+export const EVENT_DAYS: Array<{ look: string; from: number; to: number }> = [{ look: 'winter', from: 1211, to: 115 }];
 export const EARLY_LOOK = [
-  "try{if(localStorage.getItem('mm-rainbow')==='1'){",
-  "var a=localStorage.getItem('mm-look'),d=new Date(),n=(d.getMonth()+1)*100+d.getDate();",
-  `var l=a==='rainbow'||a==='halloween'?a:${EVENT_DAYS.map((e) => `n>=${e.from}&&n<=${e.to}?'${e.look}':`).join('')}'rainbow';`,
-  'document.documentElement.classList.add(l)}}catch(e){}',
+  "try{var a=localStorage.getItem('mm-look'),d=new Date(),n=(d.getMonth()+1)*100+d.getDate();",
+  `var l=a==='rainbow'||a==='halloween'||a==='winter'?a:${EVENT_DAYS.map((e) => (e.from <= e.to ? `n>=${e.from}&&n<=${e.to}` : `(n>=${e.from}||n<=${e.to})`) + `?'${e.look}':`).join('')}'rainbow';`,
+  "if(l==='winter'){if(localStorage.getItem('mm-winter')!=='0')document.documentElement.classList.add(l)}",
+  "else if(localStorage.getItem('mm-rainbow')==='1')document.documentElement.classList.add(l)}catch(e){}",
 ].join('');

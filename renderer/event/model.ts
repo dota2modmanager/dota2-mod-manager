@@ -2,7 +2,15 @@
  * (event/source.ts) and drawn by EventScreen.tsx. */
 import type { Days, Join, Members, Side } from './source.ts';
 
-export interface MilestoneRow { at: number; icon: string; reward: string; done: boolean }
+export interface MilestoneRow {
+  at: number;
+  icon: string;
+  /** the manifest's name once the mark is done, the category's own name while it is not */
+  reward: string;
+  done: boolean;
+  /** the manifest's webp for the mark's reward: only once the mark is done and the manifest is here */
+  preview: string | null;
+}
 
 /** One hidden item, as the screen lists it. `attr` is the hint, only for a keeper and only for a watched section. */
 export interface StashRow {
@@ -75,6 +83,8 @@ export interface EventActions {
   watch: (cat: string) => void;
   /** a game ended: keeps the record, gives the player points (within the day cap), returns the best */
   finish: (game: string, score: number) => number;
+  /** the key the site's gift game gave: a small dialog, then the worker spends it on the account */
+  giftCode: () => void;
 }
 
 /** "5 min ago" and the like, for the feed. */

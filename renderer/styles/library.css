@@ -397,6 +397,54 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
 /* Room under the last row so the floating bulk bar never covers it. */
 .bulk-bar-gap { height: 72px; }
 
+/* ============ The event's rewards shelf ============ */
+/* five cards in a row over the list, wrapping when the pane is narrow (library/RewardsShelf.tsx) */
+.lib-rewards { margin-bottom: var(--space-4); }
+.lib-reward-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-2); }
+.lib-reward {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  text-align: center; padding: var(--space-3) var(--space-2);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+/* a mark the road has not reached yet */
+.lib-reward.locked { opacity: 0.5; }
+.lib-reward-gift {
+  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
+  background: var(--surface-solid); box-shadow: 0 0 0 2px var(--border-strong); color: var(--text-muted);
+}
+.lib-reward-gift .ms { font-size: 22px; }
+/* the manifest's preview instead of the icon, kept inside the same circle */
+.lib-reward-gift.pic { overflow: hidden; }
+.lib-reward-gift img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lib-reward-size { opacity: 0.8; }
+/* a reached mark wears the road's colours, as the event tab's own stops do (event.css .ev-stop.done) */
+.lib-reward:not(.locked) .lib-reward-gift {
+  background: linear-gradient(135deg, var(--primary), var(--accent)); color: var(--md-on-primary, #fff);
+  box-shadow: 0 0 0 2px var(--primary-soft), 0 0 14px var(--primary-glow);
+}
+.lib-reward-name { font-size: var(--text-sm); }
+.lib-reward small { font-size: var(--text-xs); color: var(--text-muted); }
+.lib-reward-installed { display: inline-flex; align-items: center; gap: 4px; color: var(--success); }
+.lib-reward-installed .ms { font-size: 14px; }
+/* the same reason as a row's buttons: nothing to see through under them, only a blur per frame */
+.lib-reward .btn { backdrop-filter: none; }
+/* a secret prize keeps its origin to itself: a question mark instead of any preview, the name is "???" */
+.lib-reward.secret.locked { opacity: 0.75; }
+.lib-reward-gift.secret { filter: grayscale(1); }
+.lib-reward.secret.locked .lib-reward-name { letter-spacing: 2px; color: var(--text-muted); }
+/* the gift code field: a compact input and its button under the cards */
+.lib-gift-code {
+  display: flex; align-items: center; gap: var(--space-2);
+  margin-top: var(--space-2); max-width: 360px;
+}
+.lib-gift-code .ms { color: var(--text-muted); font-size: 18px; }
+.lib-gift-code input {
+  flex: 1; min-width: 0; padding: 6px 10px; font-size: var(--text-sm);
+  background: var(--surface-solid); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  color: var(--text); letter-spacing: 1px;
+}
+.lib-gift-code input:focus { outline: none; border-color: var(--primary); }
+
 /* The "Check" window: what was looked at, one line each (views/library/check.ts). */
 .check-list { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: grid; gap: var(--space-2); }
 .check-line { display: flex; gap: var(--space-2); align-items: flex-start; line-height: 1.45; }

@@ -3,7 +3,7 @@
  * This file reads what the screen shows out of main and hands it to React (library/). Its parts
  * live beside it in views/library/: the state (state.ts), the model (build.ts, rows.ts), what the
  * screen can ask for (actions.ts), what a row's menu does (record-actions.ts), the foreign files
- * (external.ts) and imports (import.ts). */
+ * (external.ts), imports (import.ts) and the event's rewards shelf (rewards.ts). */
 import { state } from '../core/store.ts';
 import { onTerrainAges } from '../core/terrain-age.ts';
 import { registerView } from '../core/router.ts';
@@ -20,6 +20,7 @@ import { actions } from './library/actions.ts';
 import { libraryModel } from './library/build.ts';
 import { lib, screen } from './library/state.ts';
 import { bindRowSelect } from './library/row-select.ts';
+import { onInstalling } from './catalog/install.ts';
 
 export { handleImportResult } from './library/import.ts';
 
@@ -30,6 +31,9 @@ bindRowSelect(() => actions.bulk('remove'));
 // the catalog's answer on the terrains' ages lands after a first draw: the stale pills on the
 // rows follow it in place (a fix on offer makes one clickable), the way the catalog's cards do
 onTerrainAges(() => { if (lib.records.some((r) => r.staleMap)) draw(); });
+// the rewards shelf follows a download in flight; a catalog install can land a reward's mod too
+onInstalling(() => { if (state.view === 'library') screen.draw(); });
+window.addEventListener('mm:catalog', () => { if (state.view === 'library') screen.draw(); });
 
 /** Read the mods, the folder and the patch state from main again, and draw. */
 async function renderLibrary(fresh = false): Promise<void> {

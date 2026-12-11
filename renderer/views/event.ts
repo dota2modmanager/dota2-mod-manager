@@ -10,7 +10,7 @@
 import { state } from '../core/store.ts';
 import { pane, registerView, switchView } from '../core/router.ts';
 import { toast } from '../ui/toast.ts';
-import { confirmDialog } from '../ui/dialog.ts';
+import { confirmDialog, promptDialog } from '../ui/dialog.ts';
 import { paint } from '../ui/transitions.ts';
 import { catalogName } from '../ui/catalog-name.ts';
 import { eventToday, EVENTS } from '../ui/season.ts';
@@ -23,17 +23,12 @@ import { sideName, type EventActions, type EventModel, type FeedRow, type Panel 
 import { eventMe } from '../event/me.ts';
 import { placeIn, watchable } from '../event/place.ts';
 import { DAILY_GAME_CAP, eventSource, HIDDEN, mayJoin, WATCHED, type Feed, type Place, type Side } from '../event/source.ts';
+import { GIFT_AT, REWARD_LIST, ensureRewardMods, giftRefusal, giftReward, redeemGift, rewardId, syncUnlocked } from '../event/rewards.ts';
+import { showReveal } from '../event/reveal.ts';
+import { installReward } from './library/rewards.ts';
 import { itemCosmeticSlots } from './item-builder.ts';
 
 registerView('event', () => draw());
-
-const REWARDS: Record<number, () => string> = {
-  5000: () => L`вид вардов`,
-  15000: () => L`карта`,
-  30000: () => L`курьер`,
-  50000: () => L`вид Рошана`,
-  80000: () => L`набор героя`,
-};
 
 let key = 0;
 let hooked = false;
@@ -143,6 +138,7 @@ function panelOf(side: Side | null, ev: ReturnType<ReturnType<typeof eventSource
 
 function model(): EventModel {
   const ev = eventSource().state(counter());
+  syncUnlocked(ev.downloads);
   const { me, test } = eventMe();
   const keeper = ev.side === 'keepers';
   return {
@@ -152,7 +148,12 @@ function model(): EventModel {
     wearing: wearingWinter(),
     test: test && me ? me.name : null,
     downloads: ev.downloads,
-    milestones: ev.milestones.map((s) => ({ ...s, reward: REWARDS[s.at]?.() ?? '' })),
+    milestones: ev.milestones.map((s) => {
+      const r = REWARD_LIST.find((x) => x.at === s.at);
+      // the road never shows what a reward is, reached or not: the category's name and icon only.
+      // The skin itself is seen when it is handed over, and in the collection in My mods.
+      return { ...s, reward: r ? r.label() : '', preview: null };
+    }),
     days: ev.days,
     dayAvg: ev.dayAvg,
     dayEndsAt: ev.dayEndsAt,
@@ -199,10 +200,23 @@ const actions: EventActions = {
     }
     return best;
   },
+  giftCode: async () => {
+    const code = await promptDialog(L`Введи код, который выдала игра на сайте`, { placeholder: 'XXXX-XXXX-XXXX-XXXX', okLabel: L`Открыть подарок` });
+    if (!code) return;
+    const r = await redeemGift(code);
+    if (r.error) { toast(giftRefusal(r.error), 'warn'); return; }
+    // the gift is the account's for good (redeemGift kept the flag); hand it over.
+    // The id comes from the manifest by slot, never from the code.
+    const id = rewardId(giftReward());
+    if (id) void showReveal(id, () => installReward(GIFT_AT));
+    void draw();
+  },
 };
 
 async function draw(): Promise<void> {
   lastDraw = Date.now();
+  // the road wears the manifest's pictures once they arrive; a changed answer redraws once
+  void ensureRewardMods().then((changed) => { if (changed) void draw(); });
   await paint(() => showEvent(model(), actions));
 }
 
@@ -212,8 +226,10 @@ export function initEventTab(): void {
   if (!tab || !eventToday('winter')) return;
   tab.hidden = false;
   const src = eventSource();
-  // a round may have ended while the app was shut: counted now, when the slots are there to hide in
-  const count = () => { if (counter()) src.state(counter()); };
+  // a round may have ended while the app was shut: counted now, when the slots are there to hide in.
+  // The marks the count has reached are kept for good (event/rewards.ts), the shelf in My mods pays them out.
+  const count = () => { syncUnlocked(src.state(counter()).downloads); };
+  count();
   window.setInterval(count, 30_000);
   if (hooked) return;
   hooked = true;

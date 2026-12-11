@@ -1,0 +1,117 @@
+/* The handing-over of a special prize (event/reveal.ts): a full-window layer inside #app, over
+   everything else. The tree, the gift and the light are drawn on the canvas; this styles the layer,
+   the hint, the cross and the reward card (its 3D tilt, sheen, rays and entrance and exit). */
+.rv {
+  position: fixed; inset: 0; z-index: 2000;
+  display: grid; place-items: center;
+  background: radial-gradient(120% 90% at 50% 30%, #0e2038, #04070f);
+  opacity: 1; transition: opacity 0.24s ease;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.rv.out { opacity: 0; }
+.rv-fx { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rv-x {
+  position: absolute; top: 14px; right: 16px; z-index: 3;
+  width: 36px; height: 36px; display: grid; place-items: center;
+  border-radius: 50%; border: 1px solid rgba(159, 212, 255, 0.3);
+  background: rgba(15, 23, 34, 0.6); color: #eaf3fb; cursor: pointer;
+}
+.rv-x:hover { background: rgba(92, 182, 255, 0.25); }
+.rv-stage {
+  position: relative; z-index: 2; width: 100%; height: 100%;
+  display: grid; place-items: center; pointer-events: none;
+}
+.rv-stage > * { pointer-events: auto; }
+
+/* ---- the hint ---- */
+.rv-hint {
+  position: absolute; bottom: 7vh; left: 50%; transform: translateX(-50%);
+  padding: 8px 18px; border-radius: 999px; pointer-events: none;
+  background: rgba(10, 18, 30, 0.72); border: 1px solid rgba(159, 212, 255, 0.25);
+  color: #d3ecff; font-size: var(--text-sm); letter-spacing: 0.3px;
+  animation: rv-hint 2.2s ease-in-out infinite;
+}
+@keyframes rv-hint { 0%, 100% { opacity: 0.7; } 50% { opacity: 1; } }
+
+/* ---- the reward card ---- */
+.rv-card-wrap {
+  position: relative; display: grid; place-items: center;
+  opacity: 0; transform: translateY(90px) scale(0.55); filter: brightness(2.6) blur(8px);
+  transition: opacity 0.7s ease, transform 0.8s cubic-bezier(0.2, 0.9, 0.3, 1.15), filter 0.9s ease;
+}
+.rv-card-wrap.in { opacity: 1; transform: none; filter: none; }
+.rv-card-wrap.fly {
+  opacity: 0; filter: none;
+  transform: translate(var(--fly-x, 30vw), var(--fly-y, -40vh)) scale(0.2);
+  transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.4, 0, 0.7, 1);
+}
+/* the turning rays behind the card: two counter-rotating fans over a soft glow */
+.rv-rays {
+  position: absolute; width: 700px; height: 700px; border-radius: 50%; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg,
+    rgba(255, 226, 160, 0.34) 0deg, rgba(255, 226, 160, 0) 7deg, rgba(255, 226, 160, 0) 20deg);
+  -webkit-mask: radial-gradient(circle, transparent 18%, #000 30%, transparent 70%);
+  mask: radial-gradient(circle, transparent 18%, #000 30%, transparent 70%);
+  animation: rv-spin 26s linear infinite;
+}
+.rv-rays::before {
+  content: ''; position: absolute; inset: 0; border-radius: 50%;
+  background: repeating-conic-gradient(from 10deg,
+    rgba(159, 212, 255, 0.3) 0deg, rgba(159, 212, 255, 0) 5deg, rgba(159, 212, 255, 0) 30deg);
+  animation: rv-spin 38s linear infinite reverse;
+}
+.rv-rays::after {
+  content: ''; position: absolute; inset: 14%; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 224, 160, 0.4), rgba(255, 224, 160, 0) 65%);
+  animation: rv-pulse 3.2s ease-in-out infinite;
+}
+@keyframes rv-spin { to { transform: rotate(360deg); } }
+@keyframes rv-pulse { 0%, 100% { opacity: 0.6; transform: scale(0.94); } 50% { opacity: 1; transform: scale(1.06); } }
+
+.rv-card {
+  position: relative; width: min(320px, 82vw); padding: 22px 22px 20px;
+  display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center;
+  background: linear-gradient(160deg, #15233a, #0a1019);
+  border: 1px solid rgba(159, 212, 255, 0.4); border-radius: 16px;
+  box-shadow: 0 0 0 1px rgba(159, 212, 255, 0.15), 0 0 46px rgba(255, 214, 140, 0.28), 0 0 40px rgba(92, 182, 255, 0.3), 0 24px 60px rgba(0, 0, 0, 0.6);
+  overflow: hidden; will-change: transform;
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+}
+/* the holographic sheen: a bright spot under the pointer and a rainbow band that slides with it */
+.rv-card::before {
+  content: ''; position: absolute; inset: 0; border-radius: 16px; pointer-events: none; z-index: 1;
+  background:
+    radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 45%),
+    linear-gradient(115deg, rgba(255, 90, 160, 0) 20%, rgba(110, 200, 255, 0.28) 38%, rgba(255, 220, 120, 0.26) 50%, rgba(140, 255, 190, 0.24) 62%, rgba(110, 200, 255, 0) 80%);
+  background-size: 100% 100%, 220% 100%;
+  background-position: 0 0, calc(var(--mx, 50%) * -1 + 100%) 0;
+  mix-blend-mode: screen; opacity: 0.8;
+}
+/* a glint sweeping the card's edge */
+.rv-card::after {
+  content: ''; position: absolute; inset: 0; border-radius: 16px; pointer-events: none; z-index: 1;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.18) 48%, transparent 60%);
+  background-size: 250% 100%; animation: rv-glint 3.4s ease-in-out infinite;
+}
+@keyframes rv-glint { 0% { background-position: 130% 0; } 60%, 100% { background-position: -60% 0; } }
+.rv-card-title {
+  font-size: var(--text-sm); color: #ffe7b0; letter-spacing: 0.5px;
+  text-shadow: 0 0 14px rgba(255, 214, 140, 0.55);
+}
+.rv-pic {
+  width: 180px; height: 180px; border-radius: 12px; overflow: hidden;
+  display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 40%, #1b2a3a, #0a1019);
+  box-shadow: 0 0 26px rgba(255, 214, 140, 0.3), 0 0 0 1px rgba(255, 226, 160, 0.4);
+}
+.rv-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rv-pic .ms { font-size: 64px; color: #9fd4ff; }
+.rv-name { font-size: var(--text-lg); font-weight: 600; color: #eaf3fb; }
+.rv-btns { display: flex; gap: 10px; margin-top: 4px; position: relative; z-index: 2; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rv, .rv-card-wrap { transition: none; }
+  .rv-hint, .rv-rays, .rv-rays::before, .rv-rays::after, .rv-card::after { animation: none; }
+  .rv-card-wrap { opacity: 1; transform: none; filter: none; }
+  .rv-card { transform: none; }
+}

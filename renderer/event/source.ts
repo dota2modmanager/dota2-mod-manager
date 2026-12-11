@@ -24,6 +24,7 @@
  * pays only the people behind it on both sides, so neither side's average swells by a whole side. That is why the count is by the clock and not by a click (`advance`).
  */
 import { seed } from './demo.ts';
+import { REWARD_LIST } from './rewards.ts';
 
 export type Side = 'keepers' | 'pranksters';
 export const SIDES: Side[] = ['keepers', 'pranksters'];
@@ -48,14 +49,9 @@ const ROUND_KEY = 'mm-event-round';
 const FEED_LIMIT = 80;
 const SHOWN = 6;
 
-/** The road: the count of downloads, and the mod everyone gets on reaching it (an example until the owner decides). */
-export const MILESTONES = [
-  { at: 5000, icon: 'visibility' },
-  { at: 15000, icon: 'map' },
-  { at: 30000, icon: 'pets' },
-  { at: 50000, icon: 'local_fire_department' },
-  { at: 80000, icon: 'person' },
-] as const;
+/** The road: the count of downloads and the mark's gift. The one table, with the mod each mark
+ *  pays and the marks kept for good, lives in event/rewards.ts. */
+export const MILESTONES = REWARD_LIST.map(({ at, icon }) => ({ at, icon }));
 
 /** Who is at the screen: a signed-in account, or the test one the event alone knows. */
 export interface Me { id: string; name: string }

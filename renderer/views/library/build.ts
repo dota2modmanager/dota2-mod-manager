@@ -10,6 +10,7 @@ import { bulkOffer, selectableCosmetics, selectableMods, tristate } from '../../
 import type { BannersModel, LibraryModel } from '../../library/model.ts';
 import type { AppSettings } from '../../api/app.ts';
 import { externalRow, modRow, packRow } from './rows.ts';
+import { rewardsShelf } from './rewards.ts';
 import { lib } from './state.ts';
 import { configIssue, isDelisted } from './delisted.ts';
 
@@ -60,6 +61,7 @@ export function libraryModel(): LibraryModel {
     motion: lib.motion,
     noticeHtml: noticeBannerHtml(),
     banners: banners(),
+    rewards: rewardsShelf(),
     search: lib.search,
     stats: `${all.length} ${plural(all.length, 'мод', 'мода', 'модов')} · ${enabled} ${L`вкл`} · ${lib.slots}/${lib.slotCeil} ${plural(lib.slots, 'слот', 'слота', 'слотов')}`,
     listHead: all.some((r) => !isCosmeticRec(r)),
