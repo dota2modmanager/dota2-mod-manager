@@ -311,7 +311,16 @@ pub fn renderer_error_key(text: &str) -> String {
     if text.starts_with("scroll stuck") {
         return "rerr:scrollStuck".into();
     }
-    for kind in ["TypeError", "ReferenceError", "RangeError", "SyntaxError", "SecurityError", "AbortError", "NotAllowedError", "QuotaExceededError"] {
+    for kind in [
+        "TypeError",
+        "ReferenceError",
+        "RangeError",
+        "SyntaxError",
+        "SecurityError",
+        "AbortError",
+        "NotAllowedError",
+        "QuotaExceededError",
+    ] {
         if text.contains(kind) {
             return format!("rerr:{kind}");
         }
