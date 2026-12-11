@@ -91,12 +91,18 @@ struct Picture {
     file: Vec<u8>,
     recipe: Recipe,
     masks: Vec<(String, Vec<u8>, u8)>,
+    /// the player's drawing on the game's picture, under the paint (paint_art.rs)
+    art: Option<Vec<u8>>,
 }
 
 impl Picture {
+    fn painted(&self) -> bool {
+        self.recipe.has_color() || self.art.is_some()
+    }
+
     /// The files it should come back as.
     fn outputs(&self) -> Vec<&str> {
-        let own = self.recipe.has_color().then_some(self.path.as_str());
+        let own = self.painted().then_some(self.path.as_str());
         own.into_iter().chain(self.masks.iter().map(|m| m.0.as_str())).collect()
     }
 }
@@ -162,11 +168,19 @@ pub struct HeroPaintService {
     pub game: Option<PathBuf>,
     /// the app's language, for the ability names
     pub lang: String,
+    /// the app's data, where the player's drawings are; none: no drawings
+    data: Option<PathBuf>,
 }
 
 impl HeroPaintService {
     pub fn new(game: Option<PathBuf>, lang: &str) -> Self {
-        HeroPaintService { game, lang: lang.into() }
+        HeroPaintService { game, lang: lang.into(), data: None }
+    }
+
+    /// With the drawings kept under the app's data (paint_art.rs).
+    pub fn with_art(mut self, data: &Path) -> Self {
+        self.data = Some(data.to_path_buf());
+        self
     }
 
     fn pak01(&self) -> Result<Arc<Index>, String> {
@@ -331,20 +345,23 @@ impl HeroPaintService {
         let index = self.pak01()?;
         let mut built = Built { entries: IndexMap::new(), compressed: Vec::new() };
         // what each file gets; a later layer's wins, as an item's own colour over the body's
-        let mut plans: IndexMap<String, Recipe> = IndexMap::new();
+        let mut plans: IndexMap<String, (Recipe, Option<Vec<u8>>)> = IndexMap::new();
         let (layers, from) = self.layers_from(lib, vanilla, hero, worn)?;
         for layer in layers {
             let model = layer.kind == "body" || layer.kind == "itemModel";
             for p in &layer.files {
-                let r = Recipe::of(colors, &layer.id, &if model { part_of(p) } else { String::new() });
-                if !r.is_empty() {
-                    plans.insert(p.clone(), r);
+                let part = if model { part_of(p) } else { String::new() };
+                let r = Recipe::of(colors, &layer.id, &part);
+                let art = self.data.as_ref().filter(|_| model);
+                let art = art.and_then(|d| crate::paint_art::load(d, hero, &format!("{}@{part}", layer.id)));
+                if !r.is_empty() || art.is_some() {
+                    plans.insert(p.clone(), (r, art));
                 }
             }
         }
-        let with_mats: Vec<String> = plans.iter().filter(|(_, r)| r.has_mats()).map(|(p, _)| p.clone()).collect();
+        let with_mats: Vec<String> = plans.iter().filter(|(_, (r, _))| r.has_mats()).map(|(p, _)| p.clone()).collect();
         let mats = if with_mats.is_empty() { IndexMap::new() } else { materials_by_color(&index, &with_mats) };
-        for (p, recipe) in plans {
+        for (p, (recipe, art)) in plans {
             let Some(file) = index.read(from.get(&p).unwrap_or(&p)).ok().flatten() else { continue };
             let made = (|| -> Result<(), String> {
                 if p.ends_with(".vpcf_c") {
@@ -355,9 +372,12 @@ impl HeroPaintService {
                         built.entries.insert(p.clone(), crate::vpk::entry_at(&p, out.into()));
                     }
                 } else if let Some(png) = crate::vtex::png_from_vtex(&file) {
-                    if recipe.has_color() {
+                    if recipe.has_color() || art.is_some() {
                         let mut out = file[..file.len() - png.len()].to_vec();
-                        out.extend(repaint(png, &recipe)?);
+                        out.extend(match &art {
+                            Some(a) => repaint(&crate::paint_art::compose(png, a)?, &recipe)?,
+                            None => repaint(png, &recipe)?,
+                        });
                         built.entries.insert(p.clone(), crate::vpk::entry_at(&p, out.into()));
                     }
                 } else {
@@ -375,8 +395,8 @@ impl HeroPaintService {
                     if recipe.has_mats() && masks.is_empty() {
                         log(format!("hero paint: {p}: no material with masks is drawn from it, its material stays"));
                     }
-                    if recipe.has_color() || !masks.is_empty() {
-                        built.compressed.push(Picture { path: p.clone(), file, recipe, masks });
+                    if recipe.has_color() || art.is_some() || !masks.is_empty() {
+                        built.compressed.push(Picture { path: p.clone(), file, recipe, masks, art });
                     }
                 }
                 Ok(())
@@ -416,9 +436,13 @@ impl HeroPaintService {
             // a material's mask comes back under the name of its first channel: put it under the game's
             let mut masks: IndexMap<String, String> = IndexMap::new();
             for pic in list {
-                let decoded = (tools.decode)(&exe, &pic.file)?;
+                let mut decoded = (tools.decode)(&exe, &pic.file)?;
+                // the drawing first: the paint, the zones and the masks all see the picture with it
+                if let Some(art) = &pic.art {
+                    decoded = crate::paint_art::compose(&decoded, art)?;
+                }
                 Self::masks_of(pic, &decoded, &exe, &mut *tools.decode, &mut masks, &mut files, &mut compile_list)?;
-                if !pic.recipe.has_color() {
+                if !pic.painted() {
                     continue;
                 }
                 let p = &pic.path;
@@ -710,7 +734,8 @@ impl HeroPaintService {
             .filter(|(k, v)| split_key(k).is_some() && parse_look(v).is_some())
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
-        if picked.is_empty() {
+        let drawn = self.data.as_ref().is_some_and(|d| !crate::paint_art::all(d, hero).is_empty());
+        if picked.is_empty() && !drawn {
             return Err(t("Выбери цвет хотя бы для одного слоя", &[]));
         }
         let label = match label.as_str().map(crate::js::trim).filter(|l| !l.is_empty()) {
@@ -726,18 +751,37 @@ impl HeroPaintService {
         })
     }
 
+    /// One part's texture whole, as the game has it: what the window draws on (paint_art.rs).
+    pub fn art_base(&self, file: &str, decode: &mut crate::hero_paint_parts::DecodeOne<'_>) -> Result<String, String> {
+        if !file.starts_with("materials/") || !file.ends_with(".vtex_c") {
+            return Err("not a texture".into());
+        }
+        let data = self.pak01()?.read(file).map_err(|e| e.to_string())?.ok_or("not in the game")?;
+        let png = match crate::vtex::png_from_vtex(&data) {
+            Some(p) => p.to_vec(),
+            None => decode(&data)?,
+        };
+        Ok(crate::vtex::data_url(&png))
+    }
+
     /// The model's colour textures named in `files` as small pictures with their colour zones
     /// (hero_paint_parts.rs); `decode` reads out a compressed one.
     pub fn part_pictures(
         &self,
         files: &Value,
+        drawn: (&str, &str),
         decode: &mut crate::hero_paint_parts::DecodeOne<'_>,
         log: &mut dyn FnMut(String),
     ) -> Value {
         let Ok(index) = self.pak01() else { return json!({}) };
         let files: Vec<String> =
             files.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
-        crate::hero_paint_parts::part_pictures(&index, &files, decode, log)
+        let (hero, layer) = drawn;
+        let art = |file: &str| {
+            let data = self.data.as_ref()?;
+            crate::paint_art::load(data, hero, &format!("{layer}@{}", part_of(file)))
+        };
+        crate::hero_paint_parts::part_pictures(&index, &files, &art, decode, log)
     }
 
     /// After a Dota update: the records among `ids` to build again, which the app does with
@@ -805,6 +849,7 @@ mod tests {
             file: vec![1, 2, 3],
             recipe: Recipe::plain([1.0, 0.0, 0.0], "tint"),
             masks: vec![],
+            art: None,
         }]
     }
 

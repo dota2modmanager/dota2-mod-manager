@@ -222,7 +222,10 @@
     paint: {
       state: (hero, items) => mm.invoke('paint:state', hero, items),
       icons: (abilities) => mm.invoke('paint:icons', abilities),
-      parts: (files) => mm.invoke('paint:parts', files),
+      parts: (files, hero, layer) => mm.invoke('paint:parts', files, hero, layer),
+      art: (hero) => mm.invoke('paint:art', hero),
+      artBase: (file) => mm.invoke('paint:art:base', file),
+      artSave: (hero, key, png) => mm.invoke('paint:art:save', hero, key, png),
       install: (hero, colors, label, items) => mm.invoke('paint:install', hero, colors, label, items),
     },
     map: {

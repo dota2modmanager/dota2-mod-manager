@@ -82,8 +82,8 @@ pub(crate) use looks::{
     ground_facets, hero_paint_parts, hero_paint_service, hero_portrait_service, highground, hud_repatch, hud_scale,
     hud_scale_service, icon_paint, map_base, map_build, map_decor, map_ground, map_layers, map_light,
     map_looks_service, map_make, map_marks, map_mod_trees, map_optimize, map_overlays, map_paint, map_scene, map_swaps,
-    menu_background, menu_background_service, menu_panels, own_music, own_music_service, paint_recipe, pumpkin,
-    recolor_layers, recolor_modes,
+    menu_background, menu_background_service, menu_panels, own_music, own_music_service, paint_art, paint_recipe,
+    pumpkin, recolor_layers, recolor_modes,
 };
 pub use looks::{recolor, tower_looks, tree_sets, ward_rings};
 pub(crate) use models::{

@@ -167,3 +167,12 @@ span.paint-stage-fallback { font-size: var(--icon-xl); color: var(--text-faint);
 .paint-theme { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font: inherit; font-size: var(--text-xs); color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; }
 .paint-theme:hover { background: var(--surface-hover); }
 .paint-theme i { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--border); }
+
+.paint-draw { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.paint-draw-head { display: flex; align-items: center; gap: 10px; }
+.paint-draw-color { width: 34px; height: 28px; padding: 0; border: 0; background: none; cursor: pointer; }
+.paint-draw-open { align-self: flex-start; }
+.paint-draw-view { position: relative; overflow: auto; height: 52vh; border-radius: 8px; background: rgba(0, 0, 0, .35); flex: none; }
+.paint-draw-sheet { position: relative; margin: 0 auto; max-width: none; }
+.paint-draw-sheet img, .paint-draw-sheet canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.paint-draw-sheet canvas { cursor: crosshair; touch-action: none; }

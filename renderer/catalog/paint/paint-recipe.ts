@@ -132,7 +132,9 @@ export const emptyRecipe = (r: Recipe): boolean => !r.base && r.zones.every((z) 
  * asked for the colour itself, so its greys take it too; 5 a gradient map), the light end of the
  * gradient as sRGB 0-1 with where its two colours meet (0-1), and [metalness, gloss, shine, rim, detail] in 0-1, -1 where the material's own stays.
  */
-export interface ShaderPaint { tones: number[][]; mats: number[][]; tos: number[][]; darks: number[][] }
+export interface ShaderPaint {
+  /** a drawing that goes into the texture before the paint */
+  art?: string; tones: number[][]; mats: number[][]; tos: number[][]; darks: number[][] }
 
 export function shaderPaint(r: Recipe): ShaderPaint {
   const tones: number[][] = [], mats: number[][] = [], tos: number[][] = [], darks: number[][] = [];

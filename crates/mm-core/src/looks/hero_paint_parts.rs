@@ -89,6 +89,7 @@ pub fn parts_view(files: &[String], mats: &IndexMap<String, Vec<MaterialOf>>) ->
 pub fn part_pictures(
     index: &Index,
     files: &[String],
+    art: &dyn Fn(&str) -> Option<Vec<u8>>,
     decode: &mut DecodeOne<'_>,
     log: &mut dyn FnMut(String),
 ) -> Value {
@@ -99,6 +100,11 @@ pub fn part_pictures(
             let png = match crate::vtex::png_from_vtex(&file) {
                 Some(p) => p.to_vec(),
                 None => decode(&file)?,
+            };
+            // the player's drawing is part of the picture: its colours get zones too
+            let png = match art(f) {
+                Some(a) => crate::paint_art::compose(&png, &a)?,
+                None => png,
             };
             let small = crate::png_paint::shrink(&png, 256).unwrap_or(png);
             let (px, _, _) = crate::png_paint::decode_rgba(&small)?;

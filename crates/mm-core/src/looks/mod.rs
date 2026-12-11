@@ -39,6 +39,7 @@ pub mod menu_background_service;
 pub mod menu_panels;
 pub mod own_music;
 pub mod own_music_service;
+pub mod paint_art;
 pub mod paint_recipe;
 pub mod pumpkin;
 pub mod recolor;

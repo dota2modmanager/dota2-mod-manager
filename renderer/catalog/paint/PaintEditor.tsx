@@ -156,7 +156,7 @@ const THEME_NAMES: Record<string, () => string> = {
   blood: () => L`Чёрно-красный`, gold: () => L`Чёрно-золотой`, ice: () => L`Бело-синий`, toxic: () => L`Тёмный яд`,
 };
 
-export function PaintEditor({ m, actions }: { m: PaintEditorModel; actions: PaintEditorActions }) {
+export function PaintEditor({ m, actions, onDraw }: { m: PaintEditorModel; actions: PaintEditorActions; onDraw: () => void }) {
   const gem = m.gems.find((g) => g.hex.toLowerCase() === m.color.toLowerCase());
   const lower = m.color.toLowerCase();
   return (
@@ -232,6 +232,9 @@ export function PaintEditor({ m, actions }: { m: PaintEditorModel; actions: Pain
         </label>
       )}
 
+      {m.model && m.model.parts.length > 0 && (
+        <button className="btn btn-sm paint-draw-open" id="paintDrawOpen" onClick={onDraw}><span className="ms">brush</span>{L`Рисовать на текстуре`}</button>
+      )}
       {m.model && <ModelEditor m={m.model} actions={actions} />}
 
       {m.picture && (
