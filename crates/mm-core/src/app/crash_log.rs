@@ -101,7 +101,11 @@ pub fn exception_name(code: u32) -> Option<&'static str> {
 /// Keeps only the file name of a module path so crash records never carry folders.
 fn module_file_name(path: &str) -> &str {
     let name = path.rsplit(['\\', '/']).next().unwrap_or("");
-    if name.is_empty() { "?" } else { name }
+    if name.is_empty() {
+        "?"
+    } else {
+        name
+    }
 }
 
 /// Formats the crash text for a Windows native exception.
@@ -160,11 +164,7 @@ unsafe extern "system" fn unhandled_exception_filter(
     let text = native_text(code, &module, offset);
     let fault_frame = format!("{module}+{offset:#x}");
     // On stack overflow the remaining guard stack is tiny: avoid walking frames.
-    let stack = if code == EXCEPTION_STACK_OVERFLOW {
-        fault_frame
-    } else {
-        native_frames(&fault_frame)
-    };
+    let stack = if code == EXCEPTION_STACK_OVERFLOW { fault_frame } else { native_frames(&fault_frame) };
     let at = crate::mods_listing::iso_now();
     record_with(&target.dir, &target.version, "native", &text, &stack, &at);
     match PREV_FILTER.get().copied().flatten() {
