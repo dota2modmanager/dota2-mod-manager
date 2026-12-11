@@ -75,6 +75,18 @@ starts only effects it knows.
 - **Bursts for a cast, not a stream.** A continuous emitter in a child of an ability's charge effect
   runs as long as that effect does, and left particles lying round the hero after the cast. Give a cast
   an instantaneous emitter, short lives and few particles.
+- **A one-shot effect is never destroyed for you.** The game starts a cast's effect and lets it go.
+  A `C_OP_ContinuousEmitter` in it, root or child, with no `m_flEmissionDuration` then emits for the
+  rest of the match: rings stayed on the ground everywhere the ability had been cast. Read the stock
+  root's emitters first (such effects use `C_OP_InstantaneousEmitter` only) and give every
+  continuous emitter a duration. An effect the game ends itself (a toggle, a channel, an ambient)
+  can stream.
+- **Textures of your own.** Put a PNG in your addon with a `.vtex` beside it that names it, and point
+  the renderer's `m_hTexture` at `materials/particle/<yours>/<name>.vtex`; `modkit compile` builds it.
+- **Or write them from Python.** `scripts/particles.py` writes simple sprite systems and the `.vtex`,
+  and refuses a stream that would never stop.
+- **Start quiet.** Large additive sprites with a high overbright turn into white sheets on a bright
+  map, and an ability stops reading. Begin small and dim, and judge it in the game.
 - **An item's version for every player.** Decompile the immortal's top-level effect for the ability
   and compile it under the plain effect's name; its children stay at their own paths. Recolour them
   with `--include particles/econ/items/<hero>/<item>/` and ship them too. Items' top-level files often

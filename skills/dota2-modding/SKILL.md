@@ -43,6 +43,7 @@ describe mods by how they look ("blood red", "like the TI arcana", "Ghostface"),
 | "he should pull a knife", "new idle / attack / spawn" | animation clips | [animations.md](references/animations.md) | + Workshop Tools, Blender, VRF, Python |
 | "scream when he casts", "new voice" | sounds | [sounds.md](references/sounds.md) | + Workshop Tools |
 | "red ability icons", "my own portrait", "hover video" | UI pictures | [ui-pictures.md](references/ui-pictures.md) | + Workshop Tools, VRF, Python |
+| "a new ward / courier / Roshan", "change the map" | models and maps outside a hero's set | [beyond-heroes.md](references/beyond-heroes.md) | + Blender, Workshop Tools, VRF |
 
 Then pin down: the hero; every change, as a list they confirm; what it should look like
 (pictures, an existing skin to start from); where it must look right (in a match, close up in the
@@ -101,6 +102,7 @@ motion, then sound and pictures, each one shown and approved before the next.
 - [custom-models.md](references/custom-models.md): Blender to the game, slots, materials, hiding
   parts of the hero, cloth over the body, cloth that hangs and sways, faces and expressions,
   no holes and no clipping.
+- [beyond-heroes.md](references/beyond-heroes.md): wards, couriers, creatures and the map.
 - [animations.md](references/animations.md): clips out of the game, edited, compiled and put back.
 - [sounds.md](references/sounds.md): new sounds and sound events, in a match and in the hero picker.
 - [ui-pictures.md](references/ui-pictures.md): ability icons, portraits, minimap, hover video.
