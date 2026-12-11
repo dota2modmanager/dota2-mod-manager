@@ -46,6 +46,8 @@ pub struct ListingDeps<'a> {
 pub struct After {
     /// the ring line belongs in autoexec (an emblem is on and the master switch is not off)
     pub ring_on: Option<bool>,
+    /// the tree click-box line belongs in autoexec (game/tree_hitboxes.rs)
+    pub tree_boxes_on: Option<bool>,
 }
 
 fn s(v: &Value, k: &str) -> String {
@@ -256,6 +258,21 @@ pub fn list_mods(inst: &Installer, lib: &mut Library, deps: ListingDeps) -> (Val
             })
     });
 
+    let tree_boxes_on = inst.game.as_ref().map(|_| {
+        let paks: Vec<std::path::PathBuf> = if inst.master_is_off().unwrap_or(false) {
+            Vec::new()
+        } else {
+            installed
+                .iter()
+                .filter(|r| r.get("enabled") != Some(&Value::Bool(false)))
+                .flat_map(|r| files_of(r.get("files").unwrap_or(&Value::Null)))
+                .filter(|f| f.rel_path.to_ascii_lowercase().ends_with(".vpk"))
+                .filter_map(|f| inst.root_abs(&f.root).ok().map(|d| d.join(&f.rel_path)))
+                .collect()
+        };
+        crate::tree_hitboxes::wanted(paks.iter().map(|p| p.as_path()))
+    });
+
     let listed: Vec<Value> = installed
         .into_iter()
         .map(|rec| {
@@ -290,5 +307,5 @@ pub fn list_mods(inst: &Installer, lib: &mut Library, deps: ListingDeps) -> (Val
         })
         .collect();
     let answer = json!({ "installed": listed, "external": external, "slots": slots, "slotCeil": 98, "verifyStuck": verify_stuck });
-    (answer, After { ring_on })
+    (answer, After { ring_on, tree_boxes_on })
 }

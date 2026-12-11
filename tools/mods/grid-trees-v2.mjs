@@ -47,6 +47,8 @@ const HALF = 63.5;
 /** Height gained per unit along x and along y: unequal, so no offset of the 64-unit grid leaves two tops level. */
 const SLOPE = [0.03, 0.017];
 const DIR = 'd2mm_grid2';
+/** The block's one bone, which its click box sits on. */
+const BONE = 'block_root';
 
 /** The block as a keyvalues2 DMX: a top and four sides, each its own 0..1 UV square, faces counter-clockwise seen from outside. */
 export function blockDmx(look, height) {
@@ -80,6 +82,8 @@ export function blockDmx(look, height) {
   const transform = (name) => `"DmeTransform" { "id" "elementid" "${uid()}" "name" "string" "${name}" "position" "vector3" "0 0 0" "orientation" "quaternion" "0 0 0 1" }`;
   const faceSet = (m) => `"DmeFaceSet" { "id" "elementid" "${uid()}" "name" "string" "${m}" "faces" "int_array" [ ${ints(faces[m])} ] "material" "DmeMaterial" { "id" "elementid" "${uid()}" "name" "string" "${m}" "mtlName" "string" "materials/${DIR}/${look}_${m}.vmat" } }`;
   const vdId = uid();
+  // one bone the block hangs from: a hitbox needs a bone to sit on, and a mesh without one compiles with none
+  const jointId = uid();
   return `<!-- dmx encoding keyvalues2 1 format model 22 -->
 "DmElement"
 {
@@ -94,6 +98,15 @@ export function blockDmx(look, height) {
     "visible" "bool" "1"
     "children" "element_array"
     [
+      "DmeJoint"
+      {
+        "id" "elementid" "${jointId}"
+        "name" "string" "${BONE}"
+        "transform" ${transform(BONE)}
+        "shape" "element" ""
+        "visible" "bool" "1"
+        "children" "element_array"
+        [
       "DmeDag"
       {
         "id" "elementid" "${uid()}"
@@ -128,7 +141,10 @@ export function blockDmx(look, height) {
           "faceSets" "element_array" [ ${faceSet('top')}, ${faceSet('side')} ]
         }
       }
+        ]
+      }
     ]
+    "jointList" "element_array" [ "element" "${jointId}" ]
     "axisSystem" "DmeAxisSystem" { "id" "elementid" "${uid()}" "name" "string" "axisSystem" "upAxis" "int" "3" "forwardParity" "int" "1" "coordSys" "int" "0" }
   }
   "model" "element" ""
@@ -143,7 +159,16 @@ const vmat = (look, part) => `"Layer0"
 }
 `;
 
-const vmdl = (look) => `<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:modeldoc28:version{fb63b6ca-f435-4aa0-a2c7-c66ddc651dca} -->
+/**
+ * The block's click box, as the game's own trees carry one (a `select_low` hitbox set, the box the
+ * game picks a tree by): the size of the block, so a click lands on the tree only where the block is
+ * drawn. A stock tree's box is about 160 across and 266 tall, far past a 127-unit block.
+ */
+export const hitbox = (height) => ({ mins: [-HALF, -HALF, 0], maxs: [HALF, HALF, Math.ceil(height + (SLOPE[0] + SLOPE[1]) * HALF)] });
+
+const vmdl = (look, height) => {
+  const box = hitbox(height);
+  return `<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:modeldoc28:version{fb63b6ca-f435-4aa0-a2c7-c66ddc651dca} -->
 {
 \trootNode =
 \t{
@@ -161,10 +186,33 @@ const vmdl = (look) => `<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a
 \t\t\t\t\t},
 \t\t\t\t]
 \t\t\t},
+\t\t\t{
+\t\t\t\t_class = "HitboxSetList"
+\t\t\t\tchildren =
+\t\t\t\t[
+\t\t\t\t\t{
+\t\t\t\t\t\t_class = "HitboxSet"
+\t\t\t\t\t\tname = "select_low"
+\t\t\t\t\t\tchildren =
+\t\t\t\t\t\t[
+\t\t\t\t\t\t\t{
+\t\t\t\t\t\t\t\t_class = "Hitbox"
+\t\t\t\t\t\t\t\tparent_bone = "${BONE}"
+\t\t\t\t\t\t\t\tsurface_property = "default"
+\t\t\t\t\t\t\t\ttranslation_only = false
+\t\t\t\t\t\t\t\tgroup_id = 0
+\t\t\t\t\t\t\t\thitbox_mins = [ ${box.mins.join(', ')} ]
+\t\t\t\t\t\t\t\thitbox_maxs = [ ${box.maxs.join(', ')} ]
+\t\t\t\t\t\t\t},
+\t\t\t\t\t\t]
+\t\t\t\t\t},
+\t\t\t\t]
+\t\t\t},
 \t\t]
 \t}
 }
 `;
+};
 
 function write(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -205,7 +253,7 @@ async function main(argv) {
       for (const [names, look] of [[DIRE, style.dire], [OTHERS, style.radiant]]) {
         for (const name of names) {
           const f = path.join(content, 'models', 'props_tree', `${name}.vmdl`);
-          write(f, vmdl(look));
+          write(f, vmdl(look, height));
           sources.push(f);
         }
       }
