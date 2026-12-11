@@ -15,6 +15,7 @@ export const EXTRA = ['sunset', 'abyss', 'neon', 'rgb', 'plasma', 'toxic'] as co
 export const CUSTOM = 'custom';
 export const SECRET = 'secret';
 export const BLOOD = 'blood';
+export const WINTER = 'winter';
 
 /** whose face the mascot shows while one of the app's own themes is worn */
 export const MASCOT: Record<string, string> = { sunset: 'axe', abyss: 'storm', neon: 'meepo', rgb: 'invoker', plasma: 'ursa', toxic: 'fura' };
@@ -24,8 +25,9 @@ const HERO_NAMES: Record<string, string> = {
   invoker: 'Invoker', meepo: 'Meepo', bh: 'Bounty Hunter', axe: 'Axe',
 };
 
-type Has = { custom: boolean; secret: boolean; blood: boolean };
-const optional = (has: Has) => [...(has.custom ? [CUSTOM] : []), ...(has.secret ? [SECRET] : []), ...(has.blood ? [BLOOD] : [])];
+/** `winter` is the winter event's own, there only while the event runs (ui/season.ts). */
+type Has = { custom: boolean; secret: boolean; blood: boolean; winter?: boolean };
+const optional = (has: Has) => [...(has.custom ? [CUSTOM] : []), ...(has.secret ? [SECRET] : []), ...(has.blood ? [BLOOD] : []), ...(has.winter ? [WINTER] : [])];
 
 /** The themes the mascot goes round: the ones it always had. The app's own are worn from Settings
  * only, so a click on the mascot still means what it meant before they came. */
@@ -51,6 +53,7 @@ export function themeName(id: string): string {
     case CUSTOM: return L`Моя тема`;
     case SECRET: return L`Секретная`;
     case BLOOD: return L`Кровавая ночь`;
+    case WINTER: return L`Зима`;
     default: return id;
   }
 }

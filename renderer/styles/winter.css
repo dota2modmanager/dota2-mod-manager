@@ -1,0 +1,96 @@
+/* ============ The winter dressing (ui/winter.ts, ui/snow.ts) ============
+   Worn with the winter theme while the event runs; the colours of the theme are themes.css. As with
+   the pumpkin's, the drawings here keep their own colours: snow is white whatever else is going on.
+   Nothing here is called `hidden`: base.css has a global .hidden that wins over everything. */
+
+.wsn {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-bar) + 5);
+  pointer-events: none;
+  --top: 46px;
+  --bottom: 30px;
+}
+
+/* the snow lies between the two bars */
+.wsn-snow {
+  position: absolute;
+  left: 0;
+  top: var(--top);
+  width: 100%;
+  height: calc(100% - var(--top) - var(--bottom));
+}
+
+/* the garland under the title bar */
+.wsn-garland { position: absolute; left: 0; right: 0; top: var(--top); height: 0; }
+.wsn-garland::before {
+  content: '';
+  position: absolute; left: 0; right: 0; top: -1px; height: 2px;
+  background: linear-gradient(90deg, transparent, rgb(190 225 255 / 0.55) 12%, rgb(190 225 255 / 0.55) 88%, transparent);
+}
+.wsn-hang { position: absolute; left: var(--x); top: 0; width: 22px; margin-left: -11px; transform-origin: 50% 0; animation: wsnSwing var(--t) ease-in-out var(--d) infinite alternate; }
+.wsn-thread { margin: 0 auto; width: 1px; height: var(--len); background: color-mix(in srgb, var(--md-on-surface) 50%, transparent); }
+.wsn-bob { width: 22px; height: 22px; }
+.wsn-flake { display: block; width: 100%; height: 100%; overflow: visible; animation: wsnSpin calc(var(--t) * 3) linear var(--d) infinite; filter: drop-shadow(0 0 3px rgb(160 210 255 / 0.8)); }
+.wsn-flake path { fill: none; stroke: #e6f4ff; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes wsnSwing { from { rotate: -6deg; } to { rotate: 6deg; } }
+@keyframes wsnSpin { to { rotate: 360deg; } }
+
+/* the snowman, over the status bar on the left */
+.wsn-snowman { position: absolute; left: 14px; bottom: var(--bottom); width: 62px; height: 87px; pointer-events: auto; cursor: pointer; }
+.wsn-man { display: block; overflow: visible; }
+.sm-body, .sm-head { fill: #f6faff; stroke: #9db8d0; stroke-width: 1.4; }
+.sm-felt { fill: #1e2630; }
+.sm-band { fill: #d8283c; }
+.sm-eye { fill: #ffffff; stroke: #9db8d0; stroke-width: 0.8; }
+.sm-pupil { fill: #1e2630; transition: transform 90ms linear; }
+.sm-nose { fill: #ff8a1f; }
+.sm-scarf { fill: #d8283c; stroke: #a41b2d; stroke-width: 0.8; stroke-linejoin: round; }
+.sm-button { fill: #1e2630; }
+.sm-hat { transform-box: fill-box; transform-origin: 50% 100%; }
+.wsn-snowman.jump .sm-hat { animation: wsnHat 520ms cubic-bezier(0.3, 0, 0.4, 1); }
+@keyframes wsnHat {
+  0% { transform: translateY(0) rotate(0); }
+  40% { transform: translateY(-16px) rotate(-14deg); }
+  70% { transform: translateY(2px) rotate(4deg); }
+  100% { transform: translateY(0) rotate(0); }
+}
+
+/* the sack of sweets, on the right */
+.wsn-bag { position: absolute; right: 16px; bottom: var(--bottom); width: 60px; height: 64px; pointer-events: auto; cursor: pointer; }
+.wsn-sack { display: block; overflow: visible; transform-origin: 50% 100%; }
+.sk-body { fill: #b98650; stroke: #7a5430; stroke-width: 1.4; }
+.sk-neck { fill: #a5733f; stroke: #7a5430; stroke-width: 1.2; }
+.sk-rope { fill: none; stroke: #d8283c; stroke-width: 3; stroke-linecap: round; }
+.sk-dot { fill: #ffd34d; }
+.sk-dot.b { fill: #ff5a6e; }
+.sk-dot.c { fill: #6fd16f; }
+.wsn-bag.rock .wsn-sack { animation: wsnRock 600ms ease-in-out; }
+@keyframes wsnRock { 0%, 100% { rotate: 0; } 20% { rotate: -9deg; } 45% { rotate: 7deg; } 70% { rotate: -4deg; } }
+.wsn-candy {
+  position: absolute; left: 24px; top: 6px; width: 10px; height: 6px; border-radius: 3px;
+  background: var(--c); pointer-events: none;
+  animation: wsnCandy 1100ms cubic-bezier(0.3, 0.6, 0.6, 1) forwards;
+}
+@keyframes wsnCandy {
+  0% { translate: 0 0; rotate: 0; opacity: 1; }
+  35% { translate: calc(var(--dx) * 0.5) calc(var(--hop) * -1); }
+  100% { translate: var(--dx) 52px; rotate: var(--rot); opacity: 0; }
+}
+
+/* the shovel's button, by the snowman: there only while the drift is deep or the shovel is held */
+.wsn-spade {
+  position: absolute; left: 82px; bottom: calc(var(--bottom) + 6px);
+  display: none; align-items: center; justify-content: center;
+  width: 34px; height: 34px; padding: 0;
+  border: 1px solid color-mix(in srgb, var(--md-primary) 40%, transparent);
+  border-radius: var(--radius-full);
+  background: var(--md-surface-container); color: var(--md-primary);
+  cursor: pointer; pointer-events: auto;
+}
+.wsn-spade[data-show='1'] { display: inline-flex; }
+.wsn-spade.on { background: var(--md-primary); color: var(--md-on-primary); }
+
+@media (prefers-reduced-motion: reduce) {
+  .wsn-hang, .wsn-flake, .wsn-snowman.jump .sm-hat, .wsn-bag.rock .wsn-sack { animation: none; }
+}

@@ -15,6 +15,7 @@ import { findModByName } from './lists.ts';
 import { installing } from './state.ts';
 import { isNetworkDownloadError } from '../../catalog/download-error.ts';
 import { refreshDownloadCounts } from '../../core/download-counts.ts';
+import { eventDownload } from '../event.ts';
 
 interface InstallResult {
   ok?: boolean;
@@ -113,7 +114,10 @@ export async function doInstall(categoryId: string, mod: Mod, styleLabel: string
   // a tool is not installed into anything: it is downloaded, unpacked and waiting in a folder
   else if (!r.error) toast(categoryId === 'tools' ? L`${catalogName(mod.name)} готов` : L`${catalogName(mod.name)} установлен`);
   await refreshInstalledIndex();
-  if (r.ok) refreshDownloadCounts(); // this install shows in the mod's number
+  if (r.ok) {
+    refreshDownloadCounts(); // this install shows in the mod's number
+    eventDownload(categoryId, mod.name, mod._groupId); // and on the winter event's road, while it runs
+  }
   redrawScreen(); // the "Установлен" badges follow the library, drawn again in place
   changed();
   return r;

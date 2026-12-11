@@ -10,6 +10,7 @@ import { bindNotice } from '../ui/notice.ts';
 import { LegacyHtml } from '../catalog/screen/LegacyHtml.tsx';
 import type { LibraryActions, LibraryModel } from './model.ts';
 import { Banners } from './Banners.tsx';
+import { RewardsShelf } from './RewardsShelf.tsx';
 import { BulkBar, CosmeticsHead, LibToolbar, ListHead } from './Toolbar.tsx';
 import { ExternalRow, ModRow, PackRow } from './Rows.tsx';
 import { useOrderDrag } from './drag.ts';
@@ -24,6 +25,7 @@ export function LibraryScreen({ m, actions }: { m: LibraryModel; actions: Librar
       {m.noticeHtml && <LegacyHtml html={m.noticeHtml} bind={bindBanner} />}
       <Banners b={m.banners} actions={actions} />
       <LibToolbar m={m} actions={actions} />
+      {m.rewards && <RewardsShelf shelf={m.rewards} actions={actions} />}
       {m.listHead && <ListHead m={m} actions={actions} />}
       <LibList m={m} actions={actions} />
       {m.external && (

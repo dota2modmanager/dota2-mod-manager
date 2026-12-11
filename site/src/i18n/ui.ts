@@ -45,6 +45,8 @@ export const ui = {
     'menu.heroes': 'Every hero, every set',
     'menu.features': 'Every function and how to use it',
     'menu.guides': 'How modding works',
+    'nav.gift': 'Gift',
+    'menu.gift': 'A minute of snow, a gift in the app',
 
     'foot.about': 'A free desktop app that installs Dota 2 mods from the D2PFX catalog, and takes them back out.',
     'foot.colMods': 'Mods',
@@ -54,6 +56,8 @@ export const ui = {
     'foot.rainbowOff': 'Turn the rainbow back on',
     'foot.halloweenOn': 'Halloween is on. Turn it off',
     'foot.halloweenOff': 'Turn Halloween back on',
+    'foot.winterOn': 'Winter is on. Turn it off',
+    'foot.winterOff': 'Turn winter back on',
 
     'hero.title': 'Dota 2 mods, installed properly',
     'hero.lead': 'A free desktop app that installs skins, terrains, announcers and music from the community catalog, unlocks the cosmetics your account already owns, and lets you share a whole setup as one link.',
@@ -118,6 +122,8 @@ export const ui = {
     'menu.heroes': 'Все герои и их сеты',
     'menu.features': 'Все функции и как ими пользоваться',
     'menu.guides': 'Как устроены моды',
+    'nav.gift': 'Подарок',
+    'menu.gift': 'Минута снегопада — подарок в приложении',
 
     'foot.about': 'Бесплатная программа: ставит моды для Доты 2 из каталога D2PFX и убирает их обратно.',
     'foot.colMods': 'Моды',
@@ -127,6 +133,8 @@ export const ui = {
     'foot.rainbowOff': 'Включить радугу обратно',
     'foot.halloweenOn': 'Хеллоуин включён. Выключить',
     'foot.halloweenOff': 'Включить Хеллоуин обратно',
+    'foot.winterOn': 'Зимний вид включён. Выключить',
+    'foot.winterOff': 'Включить зимний вид обратно',
 
     'hero.title': 'Моды для Dota 2, поставленные по-человечески',
     'hero.lead': 'Бесплатная программа: ставит скины, ландшафты, комментаторов и музыку из общего каталога, открывает косметику, которая у тебя и так есть, и позволяет поделиться всей сборкой одной ссылкой.',

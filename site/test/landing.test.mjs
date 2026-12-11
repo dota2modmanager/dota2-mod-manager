@@ -445,7 +445,7 @@ test('until the build says Axe runs, he is found like the other seven', async ()
     await done.waitFor();
     assert.match(await done.textContent(), /8\/8/);
     // the reward, in whichever look the day has (scripts/look.ts)
-    assert.equal(await page.evaluate(() => ['rainbow', 'halloween'].some((l) => document.documentElement.classList.contains(l))), true);
+    assert.equal(await page.evaluate(() => ['rainbow', 'halloween', 'winter'].some((l) => document.documentElement.classList.contains(l))), true);
     await done.locator('.hunt-close').click();
     assert.equal(await done.isHidden(), true);
   }

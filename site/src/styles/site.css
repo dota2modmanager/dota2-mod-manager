@@ -1632,7 +1632,84 @@ article.lost { position: relative; }
 @media (prefers-reduced-motion: reduce) {
   .hw-web:is(.tl, .tr, .bl, .br), .hw-garland span, .hw-lantern .pk-face, .hw-blood i, .hw-blood i::after { animation: none; }
   .hw-blood i::after { display: none; }
+  .wt-garland span, .wt-snowman .arm.wave, .wt-snowman .eyes { animation: none; }
 }
+
+/* ---------- Winter: the season's look for every visitor (scripts/look.ts, scripts/winter.ts) ----------
+ * A frosty night in the app's own winter palette (renderer/styles/themes.css [data-theme='winter']):
+ * ice-blue where the page had lavender, headings lit like frost, buttons with an icy gradient, and
+ * the dressing scripts/winter.ts builds: snow, a garland under the header, frost on the cards,
+ * a snowman by the footer. */
+html.winter {
+  --primary: #9fd4ff;
+  --on-primary: #00263f;
+  --primary-deep: #5cb6ff;
+  --surface: #0a1019;
+  --surface-low: #0f1722;
+  --surface-container: #14202d;
+  --surface-high: #1b2a3a;
+  --surface-top: #233548;
+  --text: #eaf3fb;
+  --text-dim: #b6c8d8;
+  --text-faint: #7d92a6;
+  --outline: #3d5166;
+  --border: rgb(234 243 251 / 0.09);
+  --border-strong: rgb(234 243 251 / 0.16);
+}
+html.winter :is(h1, h2, .wordmark) {
+  background: linear-gradient(180deg, #f2faff 0%, #9fd4ff 55%, #5cb6ff 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+html.winter .wordmark { opacity: 0.2; }
+html.winter :is(.btn:not(.ghost), .badge b, .show-tab[aria-selected='true']) {
+  background: linear-gradient(180deg, #c4e6ff, #6cbcff);
+  color: #00263f;
+}
+html.winter :is(.card, .tile, .mcard, .htile, .panel, .final-box, .trust-grid, .compare-wrap, .link-card) {
+  border-color: color-mix(in srgb, #5cb6ff 30%, transparent);
+}
+html.winter .topbar { border-bottom-color: #0f4468; }
+@media (forced-colors: active) {
+  html.winter :is(h1, h2, .wordmark) { background: none; color: CanvasText; }
+}
+
+/* snow: one canvas over the page, under the header (scripts/winter.ts draws it) */
+.wt-snow { position: fixed; inset: 0; z-index: 37; pointer-events: none; }
+
+/* the garland under the header: snowflakes on a sagging thread, stirring a little */
+.wt-garland { position: absolute; left: 0; right: 0; top: 100%; height: 60px; pointer-events: none; }
+.wt-string { position: absolute; inset: 0 0 auto; width: 100%; height: 54px; }
+.wt-string path { fill: none; stroke: #3d5a78; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.wt-garland span {
+  position: absolute; left: var(--x); top: 20px; width: 24px; height: 24px; translate: -50% 0;
+  transform-origin: 50% -14px; animation: wt-sway 4.4s ease-in-out calc(var(--i) * -0.5s) infinite alternate;
+}
+.wt-garland span:nth-of-type(even) { top: 8px; }
+@keyframes wt-sway { from { rotate: -7deg; } to { rotate: 7deg; } }
+.wt-flake { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 5px rgb(159 212 255 / 0.5)); }
+.wt-flake line { stroke: #cfe9ff; stroke-width: 1.4; stroke-linecap: round; }
+
+/* frost growing out of a card's corner (the hero block and a few hero tiles) */
+.wt-frost { position: absolute; z-index: 3; pointer-events: none; opacity: 0.5; }
+.wt-frost svg { display: block; overflow: visible; }
+.wt-frost line { stroke: #cfe9ff; stroke-width: 1; stroke-linecap: round; }
+.wt-frost.tl { left: 0; top: 0; }
+.wt-frost.tr { right: 0; top: 0; scale: -1 1; }
+.wt-frost.br { right: 0; bottom: 0; scale: -1 -1; }
+
+/* the snowman on the footer's edge: he blinks, and waves now and then */
+.wt-snowman { position: absolute; z-index: 2; width: 90px; height: 112px; pointer-events: none; }
+.wt-snowman svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.wt-snowman .ball { fill: #eef6ff; stroke: #a9c6de; stroke-width: 1; }
+.wt-snowman .arm path { fill: none; stroke: #7a5a3a; stroke-width: 2.4; stroke-linecap: round; }
+.wt-snowman .arm.wave { transform-origin: 58px 62px; animation: wt-wave 4.6s ease-in-out infinite; }
+.wt-snowman .eyes { fill: #1b2a3a; transform-origin: 45px 35px; animation: wt-blink 5.2s linear infinite; }
+.wt-snowman .coal { fill: #1b2a3a; }
+.wt-snowman .nose { fill: #ff8f5c; }
+.wt-snowman .scarf { fill: #5cb6ff; }
+.wt-snowman .hat { fill: #233548; stroke: #3d5166; stroke-width: 1; }
+@keyframes wt-wave { 0%, 52%, 100% { rotate: 0deg; } 62% { rotate: -26deg; } 72% { rotate: -6deg; } 82% { rotate: -26deg; } 90% { rotate: 0deg; } }
+@keyframes wt-blink { 0%, 93%, 100% { scale: 1 1; } 95%, 97% { scale: 1 0.12; } }
 
 /* ---------- the downloads map (/map/) ----------
  *
@@ -1679,5 +1756,6 @@ article.lost { position: relative; }
   html.rainbow :is(h1, h2, .wordmark, .btn:not(.ghost), .badge b, .show-tab[aria-selected='true']) { animation: none; }
   .hw-web:is(.tl, .tr, .bl, .br), .hw-garland span, .hw-lantern .pk-face, .hw-blood i, .hw-blood i::after { animation: none; }
   .hw-blood i::after { display: none; }
+  .wt-garland span, .wt-snowman .arm.wave, .wt-snowman .eyes { animation: none; }
   .topbar { -webkit-backdrop-filter: none; backdrop-filter: none; background: color-mix(in srgb, var(--surface) 96%, transparent); }
 }

@@ -78,6 +78,8 @@ export interface LibRecord {
   publish?: string;
   fileRef?: string;
   preview?: string;
+  /** where the record came from: `event:<id>` for a reward of the event's manifest (owner_event.rs) */
+  source?: string;
   [key: string]: unknown;
 }
 

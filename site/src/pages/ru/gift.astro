@@ -1,0 +1,11 @@
+---
+import Base from '../../layouts/Base.astro';
+import Gift from '../../components/Gift.astro';
+import { gift } from '../../i18n/gift';
+
+const page = gift.ru;
+---
+
+<Base title={page.title} description={page.description} path="/gift/">
+  <Gift lang="ru" />
+</Base>

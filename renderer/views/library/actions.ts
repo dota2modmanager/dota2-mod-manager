@@ -15,6 +15,7 @@ import { external } from './external.ts';
 import { handleImportResult } from './import.ts';
 import { pickModsDialog } from './pick-mods.ts';
 import { combineSelection, deleteRecord, fixStaleMap, menuFor, standalonePackable, updateRecord } from './record-actions.ts';
+import { installReward, redeemGiftCode } from './rewards.ts';
 import { lib, recById, screen } from './state.ts';
 import { showCovers } from './covers.ts';
 import { showPrePatch } from './pre-patch.ts';
@@ -228,6 +229,8 @@ export const actions: LibraryActions = {
     await screen.reload();
   },
   remove: (id) => { deleteRecord(id); },
+  rewardInstall: (at) => { void installReward(at); },
+  giftRedeem: (code) => redeemGiftCode(code),
   adopt: async (id) => {
     const rec = recById(id);
     const r = await window.api.mods.adoptMod(id, catalogPreviewFor(rec && rec.match));

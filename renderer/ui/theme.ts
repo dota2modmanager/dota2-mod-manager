@@ -28,9 +28,10 @@
 import { state } from '../core/store.ts';
 import { RAW_BASE } from '../core/constants.ts';
 import { tokenMs } from '../core/css-time.ts';
-import { eventOn, lookOn } from './season.ts';
+import { eventOn, eventToday, lookOn } from './season.ts';
 import { dressHalloween } from './halloween.ts';
 import { pumpkinMascot } from './pumpkin-art.ts';
+import { dressWinter, snowmanMascot } from './winter.ts';
 
 // The bloody night's dressing is asked for the first time it is worn, not with every start:
 // nearly nobody has it, and its drawings were code each start had to compile.
@@ -40,7 +41,7 @@ function dressBlood(on: boolean): void {
   (blood ||= import('./blood.ts')).then((m) => m.dressBlood(on));
 }
 import { bindThemeMenu, customCss, hasCustom } from './theme-menu.ts';
-import { BLOOD, CUSTOM, HEROES as HERO_LIST, MASCOT, SECRET, themeChoices as choices, themeRound } from './theme-list.ts';
+import { BLOOD, CUSTOM, HEROES as HERO_LIST, MASCOT, SECRET, themeChoices as choices, themeRound, WINTER } from './theme-list.ts';
 
 const HEROES: string[] = [...HERO_LIST];
 /** knocks on the mascot that bring the pumpkin out */
@@ -52,7 +53,8 @@ const unlocked = () => state.settings?.secret === true;
 // The bloody night is Halloween's and is put away with it (ui/season.ts `off`): out of the round,
 // and a window that was wearing it starts in the first hero's. The setting itself is kept.
 const bled = () => state.settings?.blood === true && eventOn('halloween');
-const has = () => ({ custom: hasCustom(), secret: unlocked(), blood: bled() });
+// The winter theme is the event's: in the round while it runs, whoever has opened what.
+const has = () => ({ custom: hasCustom(), secret: unlocked(), blood: bled(), winter: eventToday('winter') });
 /** every theme there is to wear; the mascot goes round only `round()` */
 const themes = () => choices(has());
 const round = () => themeRound(has());
@@ -76,6 +78,12 @@ const setMascot = (hero: string) => {
 const setPumpkin = (bloody: boolean) => {
   const img = document.querySelector<HTMLImageElement>('#themeMascot img');
   if (img) img.src = pumpkinMascot(bloody);
+};
+
+/* The winter theme wears a snowman, drawn here rather than fetched: it has no GIF in the catalog. */
+const setSnowman = () => {
+  const img = document.querySelector<HTMLImageElement>('#themeMascot img');
+  if (img) img.src = snowmanMascot();
 };
 
 // ---- the rainbow's round of the eight ----
@@ -106,10 +114,12 @@ function applyTheme(name: unknown): string {
   if (look === 'rainbow') startHues();
   else {
     stopHues();
-    if (look === 'halloween' || theme === BLOOD) setPumpkin(theme === BLOOD);
+    if (theme === WINTER) setSnowman();
+    else if (look === 'halloween' || theme === BLOOD) setPumpkin(theme === BLOOD);
     else setMascot(look ? HEROES[0] : MASCOT[theme] ?? theme);
   }
   dressHalloween(look === 'halloween');
+  dressWinter(theme === WINTER || look === 'winter');
   dressBlood(theme === BLOOD);
   // the cards in Settings follow, whichever way the theme was changed
   document.dispatchEvent(new CustomEvent('mm-theme', { detail: theme }));
@@ -140,6 +150,14 @@ export function wearCustom(on: boolean): void {
 export function wearSecret(): void {
   window.api.settings.set('theme', applyTheme(SECRET));
 }
+
+/** Wear the winter theme now: the event's tab and its first start call this. */
+export function wearWinter(): void {
+  window.api.settings.set('theme', applyTheme(WINTER));
+}
+
+/** Whether the window is wearing the winter theme. */
+export const wearingWinter = (): boolean => current === WINTER;
 
 /** Wear the bloody night now: the pumpkin calls this the moment it takes a key. */
 export function wearBlood(): void {

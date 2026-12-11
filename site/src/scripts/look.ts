@@ -8,16 +8,19 @@
  * too (lib/inline-scripts.ts EARLY_LOOK).
  *
  * `mm-look` in localStorage names a look outright, for trying one outside its dates.
+ * Winter is the exception to the reward: in its dates every visitor wears it, earned or not
+ * (winterOff below is their own switch).
  */
 
-export type Look = 'rainbow' | 'halloween';
-export const LOOKS: Look[] = ['rainbow', 'halloween'];
+export type Look = 'rainbow' | 'halloween' | 'winter';
+export const LOOKS: Look[] = ['rainbow', 'halloween', 'winter'];
 
 /** Each event's look and the days it is worn, as [month, day], both ends included. `off` puts an
  *  event away without losing its dates: off, its look never comes round (`mm-look` still tries it),
  *  and Halloween also keeps Axe in his cocoon, since the key he gives is for the pumpkin. */
 export const EVENTS: Array<{ look: Look; from: [number, number]; to: [number, number]; off?: boolean }> = [
   { look: 'halloween', from: [10, 15], to: [11, 10], off: true },
+  { look: 'winter', from: [12, 11], to: [1, 15] },
 ];
 
 /** Whether an event is on this year at all, whatever the date. */
@@ -57,5 +60,18 @@ export function wear(on: boolean): void {
   const html = document.documentElement;
   for (const l of LOOKS) html.classList.remove(l);
   if (on) html.classList.add(lookNow());
+  document.dispatchEvent(new Event('mm-look'));
+}
+
+/** Winter is the season's own look: every visitor wears it in its dates, earned or not, unless
+ *  the footer's switch turned it off for them (`mm-winter` "0"; anything else keeps it on).
+ *  The line in the head (lib/inline-scripts.ts EARLY_LOOK) reads the same key. */
+export function winterOff(): boolean {
+  try { return localStorage.getItem('mm-winter') === '0'; } catch { return false; }
+}
+
+/** Put winter on or take it off for the visitor who asked. Tells the page with an 'mm-look' event. */
+export function wearWinter(on: boolean): void {
+  document.documentElement.classList.toggle('winter', on);
   document.dispatchEvent(new Event('mm-look'));
 }

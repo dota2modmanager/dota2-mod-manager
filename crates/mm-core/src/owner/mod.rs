@@ -23,6 +23,7 @@ pub mod owner_community;
 pub mod owner_compiler;
 pub mod owner_creator;
 pub mod owner_cursor_maker;
+pub mod owner_event;
 pub mod owner_foreign;
 pub mod owner_game;
 pub mod owner_library;
@@ -133,6 +134,11 @@ pub struct Core {
     pub notice: crate::notice_text::NoticeText,
     /// how many times each catalog mod was downloaded
     pub download_stats: Arc<crate::download_stats::DownloadStats>,
+    /// the event's rewards: the manifest on the project's CDN and its archives (catalog/event_rewards.rs)
+    pub event_rewards: Arc<crate::event_rewards::EventRewards>,
+    /// the build's app token (the counter's, written beside the build by CI): the gift redeem
+    /// proves it is the app with the same one. None in a build that carries no token.
+    pub app_token: Option<String>,
     /// likes and follows, through the catalog's account service once the remote config names it
     pub social: Arc<crate::social::Social>,
     /// whether the download counter may count (settings countDownloads), read off the settings' thread
@@ -239,6 +245,7 @@ const GROUPS: &[Group] = &[
     (crate::owner_mod_sounds::CHANNELS, crate::owner_mod_sounds::handle),
     (crate::owner_creator::CHANNELS, crate::owner_creator::handle),
     (crate::owner_social::CHANNELS, crate::owner_social::handle),
+    (crate::owner_event::CHANNELS, crate::owner_event::handle),
     (crate::owner::owner_account::CHANNELS, crate::owner::owner_account::handle),
     (crate::owner_profile::CHANNELS, crate::owner_profile::handle),
     (crate::owner_support::CHANNELS, crate::owner_support::handle),
@@ -332,6 +339,7 @@ impl Owner {
             .map(|t| t.trim().to_string())
             .filter(|t| !t.is_empty());
         let stats_log = log.clone();
+        let app_token = token.clone();
         let download_stats = crate::download_stats::DownloadStats::new(
             &ud.join("download-counts.json"),
             Box::new(move || on.load(Ordering::SeqCst)),
@@ -341,6 +349,7 @@ impl Owner {
             Box::new(now),
             Box::new(move |m: &str| stats_log.push(m)),
         );
+        let event_rewards = Arc::new(crate::event_rewards::EventRewards::new(&ud, None, Box::new(now)));
         let social_log = log.clone();
         let social =
             crate::social::Social::new(&ud, net.clone(), Box::new(now), Box::new(move |m: &str| social_log.push(m)));
@@ -368,6 +377,8 @@ impl Owner {
             fingerprints: crate::fingerprints::Fingerprints::new(&ud),
             notice: crate::notice_text::NoticeText::default(),
             download_stats,
+            event_rewards,
+            app_token,
             social,
             counting,
             mod_id,
@@ -883,6 +894,8 @@ fn snapshot_core(c: &Core) -> Core {
         game_now: c.game_now.clone(),
         download_stats: c.download_stats.clone(),
         social: c.social.clone(),
+        event_rewards: c.event_rewards.clone(),
+        app_token: c.app_token.clone(),
         counting: c.counting.clone(),
         mod_id: c.mod_id.clone(),
         log: c.log.clone(),

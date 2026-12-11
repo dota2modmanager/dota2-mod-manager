@@ -183,6 +183,12 @@ impl Social {
         self.token().is_some()
     }
 
+    /// The session token itself, for another service that signs in through the same account
+    /// (the event's gift redeem, catalog/event_gift.rs). None when no session is kept.
+    pub fn session_token(&self) -> Option<String> {
+        self.token()
+    }
+
     fn forget(&self) {
         let _ = std::fs::remove_file(&self.token_file);
         self.state().mine = None;

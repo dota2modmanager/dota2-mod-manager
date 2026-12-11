@@ -28,6 +28,7 @@ import { openOverlay, sharesOverlay, takeOverlay } from './catalog/overlay.ts';
 import type { CosmeticOption, CosmeticSet, CosmeticSlot } from '../catalog/types.ts';
 import type { SlotPaneActions, SlotPaneModel, SlotView } from '../catalog/builder/model.ts';
 import type { ScreenActions } from '../catalog/screen/model.ts';
+import { castHide, eventNow, hideVote, isStashId, seizeItem, withStashes } from '../event/hide.ts';
 
 /** What the catalog hands over, once, before anything here runs (views/catalog.ts). */
 interface BuilderCtx {
@@ -146,8 +147,10 @@ export function slotPane(st: SlotState, redraw: () => void): { m: SlotPaneModel;
   const donor = hasItem && st.donor ? data.options.find((o) => o.id === st.donor) : null;
   const names = [...effects.filter((e) => st.effectIds.includes(e.id)).map((e) => e.name), ...(donor ? [L`эффект: ${cosmeticName(donor.name)}`] : []),
     ...(styles && st.style ? [styles[st.style]] : [])];
+  // while the event hides things, a slot's items are not quite the catalog's (event/hide.ts)
+  const items = withStashes(st.slot, data.options, slotData);
   const q = st.query.trim().toLowerCase();
-  const fx = effects.filter((e) => !q || st.view !== 'effects' || e.name.toLowerCase().includes(q));
+  const fx =  effects.filter((e) => !q || st.view !== 'effects' || e.name.toLowerCase().includes(q));
   // what is on this slot is kept out of the game by match mode: its card and button say paused
   const held = !!live && heldSlot(st.slot, matchNow());
   const m: SlotPaneModel = {
@@ -161,13 +164,13 @@ export function slotPane(st: SlotState, redraw: () => void): { m: SlotPaneModel;
     // the hero's own item first: choosing it is how a pick comes off
     options: (st.view === 'replacement'
       ? replacementOptions([{ id: '', name: L`Стандартный предмет`, tags: [] }, ...data.options], st.selectedId, st.query)
-      : byName([{ id: '', name: L`Стандартный`, tags: [] }, ...emptyOption(data) as typeof data.options, ...data.options], st.view === 'items' ? st.query : '')).map((o) => ({
+      : byName([{ id: '', name: L`Стандартный`, tags: [] }, ...emptyOption(data) as typeof data.options, ...items], st.view === 'items' ? st.query : '')).map((o) => ({
       id: o.id, name: o.name, picked: st.view === 'replacement' ? o.id === st.targetItemId : o.id === st.selectedId,
       on: st.view !== 'replacement' && (o.id ? live?.itemId === o.id : !live), ...facts(o),
       // the notes say how a pick plays through the item table; built as files alone it is another look, unnoted
       ...('note' in o && o.note && state.settings?.schemaPatch ? { note: o.note } : {}),
     })),
-    optionsCount: data.options.length,
+    optionsCount: items.length,
     styles: styles ? styles.map((name, index) => ({ index, name, picked: index === st.style })) : null,
     effects: effects.length ? {
       none: hasItem && !st.effectIds.length,
@@ -195,6 +198,7 @@ export function slotPane(st: SlotState, redraw: () => void): { m: SlotPaneModel;
     } : undefined,
     summary: { name: chosen ? chosen.name : L`Стандартный`, effects: chosen && names.length ? names.join(', ') : '' },
     action: stagedItemAction(data.effects, live, { ...st, held }),
+    hide: hideVote(data, st.selectedId, empty),
   };
   return {
     m,
@@ -203,6 +207,11 @@ export function slotPane(st: SlotState, redraw: () => void): { m: SlotPaneModel;
       search: (text) => { st.query = text; redraw(); },
       choose: (id) => {
         if (st.busy) return;
+        // a hidden item looks like any other card; only a keeper's click finds it
+        if (isStashId(id)) {
+          if (eventNow()?.side === 'keepers') seizeItem(id, redraw);
+          return;
+        }
         st.selectedId = id;
         if (!id || id === st.targetItemId) st.targetItemId = '';
         if (!id || id === empty) st.effectIds = []; // the stock item takes no effects, nor does an empty slot
@@ -232,6 +241,7 @@ export function slotPane(st: SlotState, redraw: () => void): { m: SlotPaneModel;
         redraw();
       },
       apply: () => void applySlot(st, chosen, redraw),
+      hide: () => { castHide(data, st.selectedId, chosen?.name ?? ''); redraw(); },
     },
   };
 }

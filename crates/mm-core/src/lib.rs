@@ -46,8 +46,8 @@ pub(crate) use arcana::{
 };
 pub use catalog::{beta, catalog_signature, deep_links, net_fetch, preview_cache, remote_config};
 pub(crate) use catalog::{
-    download_stats, feature_gate, fingerprints, icon_match, manifest, mod_preview, mod_preview_pick, mod_sounds,
-    net_mirrors, patch_impact, social, submissions, wiki_icons,
+    download_stats, event_gift, event_rewards, feature_gate, fingerprints, icon_match, manifest, mod_preview,
+    mod_preview_pick, mod_sounds, net_mirrors, patch_impact, social, submissions, wiki_icons,
 };
 pub use catalog::{Catalog, RAW_BASE};
 pub(crate) use formats::{
@@ -99,9 +99,9 @@ pub use owner::{
     owner_watch,
 };
 pub(crate) use owner::{
-    large_answer, owner_app, owner_bisect, owner_compiler, owner_creator, owner_foreign, owner_game, owner_library,
-    owner_mod_look, owner_mod_sounds, owner_mods, owner_packs, owner_pictures, owner_presets, owner_preview3d,
-    owner_profile, owner_settings, owner_social, owner_studios, owner_support, owner_tools,
+    large_answer, owner_app, owner_bisect, owner_compiler, owner_creator, owner_event, owner_foreign, owner_game,
+    owner_library, owner_mod_look, owner_mod_sounds, owner_mods, owner_packs, owner_pictures, owner_presets,
+    owner_preview3d, owner_profile, owner_settings, owner_social, owner_studios, owner_support, owner_tools,
 };
 pub(crate) use presets::{community_presets, preset_install, preset_link, preset_plan, preset_share, presets_service};
 pub(crate) use schema::{

@@ -423,6 +423,8 @@ pub fn window_settings() -> &'static HashMap<&'static str, Check> {
             ("toolsPromptSeen", bool_()),
             ("downloadProxy", custom(download_proxy)),
             ("uiLang", custom(ui_lang)),
+            // the winter event: the snowfall and the best of each game (renderer/ui/winter.ts)
+            ("winter", either(vec![one_of(&[None]), json(1024)])),
         ])
     })
 }
@@ -476,6 +478,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "people:mine",
             "badges:events",
             "badges:claimPumpkin",
+            "event:rewardsManifest",
             "mods:list",
             "mods:switchOffStaleTerrains",
             "mods:importDialog",
@@ -558,6 +561,10 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
                 "social:mark",
                 vec![one_of(&[Some("like"), Some("follow")]), str_(crate::social::MAX_MOD_KEY, 1), bool_()],
             ),
+            // the gift key as typed: dashes, spaces and a wrong layout are read by the handler
+            ("event:giftRedeem", vec![str_(64, 1)]),
+            // a reward of the event's manifest, by the id the manifest names it with
+            ("event:rewardInstall", vec![shape(vec![("id", str_(100, 1))])]),
             (
                 "mods:install",
                 vec![shape(vec![
