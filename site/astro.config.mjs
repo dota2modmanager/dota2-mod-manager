@@ -77,14 +77,15 @@ export default defineConfig({
         "default-src 'self'",
         "img-src 'self' data: https:",
         "media-src 'self' https:",
-        "connect-src 'self' https://raw.githubusercontent.com https://api.github.com https://pumpkin.dota2modmanager.com https://d2pfx-counter.hrdqfck.workers.dev",
+        "connect-src 'self' https://raw.githubusercontent.com https://api.github.com https://pumpkin.dota2modmanager.com https://d2pfx-counter.hrdqfck.workers.dev https://cloudflareinsights.com",
         "font-src 'self'",
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",
       ],
       // the scripts written into the page itself, which Astro does not hash (src/lib/inline-scripts.ts)
-      scriptDirective: { hashes: [sha256(LANG_OFFER)] },
+      // and Cloudflare Web Analytics' beacon (layouts/Base.astro)
+      scriptDirective: { hashes: [sha256(LANG_OFFER)], resources: ["'self'", 'https://static.cloudflareinsights.com'] },
     },
   },
   /* No colouring of code in markdown. Shiki colours a block with style="" on every element, and the

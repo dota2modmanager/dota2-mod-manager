@@ -123,6 +123,9 @@ const searchWords = {
     <script is:inline set:html={NIGHT_AGAIN} />
     <script is:inline set:html={EARLY_LOOK} />
     <slot name="head" />
+    {/* Cloudflare Web Analytics: page views without cookies. Cloudflare used to put this tag in by
+        itself; once the policy in astro.config.mjs went in, nothing counted. The token is public. */}
+    <script is:inline defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"9ba3813e169e4713a8bb17eacd3dfae8"}'></script>
   </head>
   <body>
     <Backdrop />
