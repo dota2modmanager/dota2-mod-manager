@@ -59,24 +59,6 @@ async function renderSettings(fresh = false): Promise<void> {
     countDownloads: s.countDownloads !== false,
     autoPack: s.autoPack !== false,
     preview3d: s.modPreview3d !== false,
-    stockPortraits: s.heroPortraitsStock === true,
-    everyone: {
-      on: s.everyoneWearsMine === true,
-      built: s.everyoneBuilt ?? [],
-      excluded: s.everyoneExcluded ?? [],
-      leftOut: s.everyoneLeftOut ?? [],
-    },
-    stockLook: {
-      on: s.stockLookOn === true,
-      heroes: s.stockLookHeroes ?? [],
-      excluded: s.stockLookExcluded ?? [],
-      leftOut: s.stockLookLeftOut ?? [],
-    },
-    stockWards: s.stockWards === true,
-    stockCouriers: s.stockCouriers === true,
-    wardRings: s.wardRings === true,
-    forceDotaPlus: s.forceDotaPlus === true,
-    allEmoticons: s.allEmoticons === true,
     beta,
     dotaPath: s.dotaGamePath || '',
     dotaValid: Boolean(s.dotaPathValid),
@@ -100,7 +82,7 @@ function draw(): void {
 }
 
 /** A switch that shows its new position at once and tells main after. */
-function flip(field: 'presence' | 'adult' | 'countDownloads' | 'autoPack' | 'preview3d' | 'stockPortraits' | 'stockWards' | 'stockCouriers' | 'wardRings' | 'forceDotaPlus' | 'allEmoticons'): boolean {
+function flip(field: 'presence' | 'adult' | 'countDownloads' | 'autoPack' | 'preview3d'): boolean {
   if (!model) return false;
   model = { ...model, [field]: !model[field] };
   draw();
@@ -138,53 +120,6 @@ const actions: SettingsActions = {
   },
   preview3d: async () => {
     state.settings = await window.api.settings.set('modPreview3d', flip('preview3d'));
-  },
-  stockPortraits: async () => {
-    state.settings = await window.api.settings.set('heroPortraitsStock', flip('stockPortraits'));
-  },
-  everyone: async () => {
-    if (!model) return;
-    model = { ...model, everyone: { ...model.everyone, on: !model.everyone.on } };
-    draw();
-    state.settings = await window.api.settings.set('everyoneWearsMine', model.everyone.on);
-  },
-  // the build runs in the background; what it left out shows the next time Settings is drawn
-  everyoneHero: async (id) => {
-    if (!model) return;
-    const was = model.everyone.excluded;
-    const excluded = was.includes(id) ? was.filter((h) => h !== id) : [...was, id];
-    model = { ...model, everyone: { ...model.everyone, excluded } };
-    draw();
-    state.settings = await window.api.settings.set('everyoneExcluded', excluded);
-  },
-  stockLook: async () => {
-    if (!model) return;
-    model = { ...model, stockLook: { ...model.stockLook, on: !model.stockLook.on } };
-    draw();
-    state.settings = await window.api.settings.set('stockLookOn', model.stockLook.on);
-  },
-  stockLookHero: async (id) => {
-    if (!model) return;
-    const was = model.stockLook.excluded;
-    const excluded = was.includes(id) ? was.filter((h) => h !== id) : [...was, id];
-    model = { ...model, stockLook: { ...model.stockLook, excluded } };
-    draw();
-    state.settings = await window.api.settings.set('stockLookExcluded', excluded);
-  },
-  stockWards: async () => {
-    state.settings = await window.api.settings.set('stockWards', flip('stockWards'));
-  },
-  stockCouriers: async () => {
-    state.settings = await window.api.settings.set('stockCouriers', flip('stockCouriers'));
-  },
-  wardRings: async () => {
-    state.settings = await window.api.settings.set('wardRings', flip('wardRings'));
-  },
-  forceDotaPlus: async () => {
-    state.settings = await window.api.settings.set('forceDotaPlus', flip('forceDotaPlus'));
-  },
-  allEmoticons: async () => {
-    state.settings = await window.api.settings.set('allEmoticons', flip('allEmoticons'));
   },
   beta: async () => {
     if (!model) return;

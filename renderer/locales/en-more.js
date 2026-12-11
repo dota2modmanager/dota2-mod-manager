@@ -846,5 +846,14 @@ const EN = {
   "Shift — прямая линия, Alt — взять цвет. Нарисованное хранится на этом компьютере; перекраска и материал накладываются и на него.": "Shift for a straight line, Alt to pick a color. The drawing stays on this computer; the recolor and material apply to it too.",
   "Не удалось прочитать текстуру": "Could not read the texture",
   "Не удалось сохранить рисунок": "Could not save the drawing",
+  "Матч": "Match",
+  "Вид героев у всех": "Everyone's hero looks",
+  "Твой вид на всех, кто играет твоим героем, стандартная косметика у всех и обычные портреты.": "Your look on everyone playing your hero, default cosmetics on everyone, and stock portraits.",
+  "Варды и курьеры": "Wards and couriers",
+  "Обычные варды и курьер у всех, кольца обзора вардов.": "Default wards and courier on everyone, and ward vision rings.",
+  "Dota Plus и чат": "Dota Plus and chat",
+  "Всё из Dota Plus без подписки и любые смайлики в чате.": "Everything in Dota Plus without a subscription, and every chat emoticon.",
+  "Нужна таблица предметов: включи её в Настройках": "Needs the item table: turn it on in Settings",
+  "Открыть настройки": "Open Settings",
 };
 window.EN_MORE = EN;

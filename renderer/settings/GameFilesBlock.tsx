@@ -1,13 +1,12 @@
-/* "Game files" in Settings (3.0): the two ways the app puts mods into Dota, and the one switch that
- * replaced safe mode. On means the game reads the item table (the looks from the game, the builder,
- * mods' effects); off puts gameinfo and dota.signatures back byte for byte. Turning it on asks the
- * same question the first look picked asks (ui/game-files.ts), so there is one place it is
- * explained and one place it is undone.
+/* "Game files" in Settings (3.0) and the match option rows opened from the Workshop: the two ways
+ * the app puts mods into Dota, and the one switch that replaced safe mode. On means the game reads
+ * the item table (the looks from the game, the builder, mods' effects); off puts gameinfo and
+ * dota.signatures back byte for byte. Turning it on asks the same question the first look picked
+ * asks (ui/game-files.ts), so there is one place it is explained and one place it is undone.
  *
- * Under it, the look on everybody (crates/mm-core/src/item_builder/item_builder_everyone.rs): every hero the user
- * built, the one built most lately first, but those excluded here. The game takes only so many of
- * its files before it hands out wrong models (#414, item_builder_everyone_budget.rs), so a hero
- * that did not fit is named here rather than dropped in silence. */
+ * The match toggles (look on everybody, default cosmetics/wards/couriers, ward rings, Dota Plus,
+ * chat emoticons, stock portraits) live in Workshop windows now (renderer/studio/MatchOptionsModal.tsx)
+ * so Settings stays about the app itself. */
 import { useState } from 'react';
 import { state } from '../core/store.ts';
 import { allowItemTable, setItemTable } from '../ui/game-files.ts';
@@ -47,17 +46,7 @@ function trouble(): boolean {
   return Boolean(st.stale || !st.patched || (st.signable && !st.signed) || st.foreign);
 }
 
-export function GameFilesRows({ everyone, onEveryone, onHero, stockLook, onStockLook, onStockLookHero, stockWards, onStockWards, stockCouriers, onStockCouriers, wardRings, onWardRings, forceDotaPlus, onForceDotaPlus, allEmoticons, onAllEmoticons, stock, onStock }: {
-  everyone: EveryoneModel; onEveryone: () => void; onHero: (id: string) => void;
-  stockLook: StockLookModel; onStockLook: () => void; onStockLookHero: (id: string) => void;
-  stockWards: boolean; onStockWards: () => void;
-  stockCouriers: boolean; onStockCouriers: () => void;
-  wardRings: boolean; onWardRings: () => void;
-  forceDotaPlus: boolean; onForceDotaPlus: () => void;
-  allEmoticons: boolean; onAllEmoticons: () => void;
-  /** hero portraits as Valve drew them, whatever arcana or persona the builder put on */
-  stock: boolean; onStock: () => void;
-}) {
+export function GameFilesRows() {
   // read from the settings on every draw, not kept here: a screen drawn again (a language change
   // remounts it) from a copy taken mid-switch showed the table off while it was on (2026-11-04)
   const on = Boolean(state.settings?.schemaPatch);
@@ -77,13 +66,6 @@ export function GameFilesRows({ everyone, onEveryone, onHero, stockLook, onStock
     }
   };
 
-  const everyoneLabel = L`Мой вид на всех, кто играет этим героем`;
-  const stockLookLabel = L`Стандартная косметика у всех`;
-  const stockWardsLabel = L`Стандартные варды у всех`;
-  const stockCouriersLabel = L`Стандартный курьер у всех`;
-  const wardRingsLabel = L`Кольца обзора у вардов`;
-  const forceDotaPlusLabel = L`Dota Plus принудительно`;
-  const allEmoticonsLabel = L`Все смайлики в чате`;
   return (
     <>
       <Row label={L`Таблица предметов`}
@@ -95,11 +77,28 @@ export function GameFilesRows({ everyone, onEveryone, onHero, stockLook, onStock
         <Toggle id="itemTableSwitch" on={on} label={L`Таблица предметов`} disabled={busy} onClick={() => { void flip(); }} />
       </Row>
       {trouble() && <div className="settings-hint warn set-warn">{L`Правку в файлах игры стёрло обновление Dota или проверка файлов Steam. Приложение впишет её заново при запуске игры кнопкой «Играть» или по кнопке «Починить приложение» ниже.`}</div>}
+      <ModFolderRow redraw={() => redraw((n) => n + 1)} />
+    </>
+  );
+}
+
+/** Hero look options opened from the Workshop's "Вид героев у всех" tile. */
+export function MatchLooksRows({ tableOn, everyone, onEveryone, onHero, stockLook, onStockLook, onStockLookHero, stock, onStock }: {
+  tableOn: boolean;
+  everyone: EveryoneModel; onEveryone: () => void; onHero: (id: string) => void;
+  stockLook: StockLookModel; onStockLook: () => void; onStockLookHero: (id: string) => void;
+  /** hero portraits as Valve drew them, whatever arcana or persona the builder put on */
+  stock: boolean; onStock: () => void;
+}) {
+  const everyoneLabel = L`Мой вид на всех, кто играет этим героем`;
+  const stockLookLabel = L`Стандартная косметика у всех`;
+  return (
+    <>
       <Row label={everyoneLabel}
         hint={L`Кто бы ни играл героем, которого ты собрал в конструкторе, союзник или враг, у тебя на экране он будет в твоих предметах. Видишь это только ты.`}>
-        <Toggle id="everyoneToggle" on={everyone.on} label={everyoneLabel} disabled={!on} onClick={onEveryone} />
+        <Toggle id="everyoneToggle" on={everyone.on} label={everyoneLabel} disabled={!tableOn} onClick={onEveryone} />
       </Row>
-      {on && everyone.on && everyone.built.length > 0 && (
+      {tableOn && everyone.on && everyone.built.length > 0 && (
         <ExcludedHeroes
           heroes={everyone.built}
           excluded={everyone.excluded}
@@ -112,9 +111,9 @@ export function GameFilesRows({ everyone, onEveryone, onHero, stockLook, onStock
       )}
       <Row label={stockLookLabel}
         hint={L`Только у тебя: все герои в стандартных предметах. Персоны и арканы, меняющие героя, не трогаются.`}>
-        <Toggle id="stockLookToggle" on={stockLook.on} label={stockLookLabel} disabled={!on} onClick={onStockLook} />
+        <Toggle id="stockLookToggle" on={stockLook.on} label={stockLookLabel} disabled={!tableOn} onClick={onStockLook} />
       </Row>
-      {on && stockLook.on && stockLook.heroes.length > 0 && (
+      {tableOn && stockLook.on && stockLook.heroes.length > 0 && (
         <ExcludedHeroes
           heroes={stockLook.heroes}
           excluded={stockLook.excluded}
@@ -124,18 +123,51 @@ export function GameFilesRows({ everyone, onEveryone, onHero, stockLook, onStock
           onHero={onStockLookHero}
         />
       )}
+      <Row label={L`Обычные портреты героев`}
+        hint={L`Аркана или личность в конструкторе меняет портрет героя в сетке выбора, на верхней панели и в таблице счёта. Включи, и портреты останутся как у Valve, а сам образ в матче не изменится.`}>
+        <Toggle id="stockPortraitsToggle" on={stock} label={L`Обычные портреты героев`} onClick={onStock} />
+      </Row>
+    </>
+  );
+}
+
+/** Ward and courier options opened from the Workshop's "Варды и курьеры" tile. */
+export function MatchWardsRows({ tableOn, stockWards, onStockWards, stockCouriers, onStockCouriers, wardRings, onWardRings }: {
+  tableOn: boolean;
+  stockWards: boolean; onStockWards: () => void;
+  stockCouriers: boolean; onStockCouriers: () => void;
+  wardRings: boolean; onWardRings: () => void;
+}) {
+  const stockWardsLabel = L`Стандартные варды у всех`;
+  const stockCouriersLabel = L`Стандартный курьер у всех`;
+  const wardRingsLabel = L`Кольца обзора у вардов`;
+  return (
+    <>
       <Row label={stockWardsLabel}
         hint={L`Только у тебя: каждый вард как обычный, той же модели и размера, без эффектов.`}>
-        <Toggle id="stockWardsToggle" on={stockWards} label={stockWardsLabel} disabled={!on} onClick={onStockWards} />
+        <Toggle id="stockWardsToggle" on={stockWards} label={stockWardsLabel} disabled={!tableOn} onClick={onStockWards} />
       </Row>
       <Row label={stockCouriersLabel}
         hint={L`Только у тебя: каждый курьер как ослик по умолчанию, без эффектов.`}>
-        <Toggle id="stockCouriersToggle" on={stockCouriers} label={stockCouriersLabel} disabled={!on} onClick={onStockCouriers} />
+        <Toggle id="stockCouriersToggle" on={stockCouriers} label={stockCouriersLabel} disabled={!tableOn} onClick={onStockCouriers} />
       </Row>
       <Row label={wardRingsLabel}
         hint={L`Жёлтое кольцо - обзор Observer (1600), синее - где Sentry видит невидимых (1050). Видно у всех вардов, которые ты видишь.`}>
         <Toggle id="wardRingsToggle" on={wardRings} label={wardRingsLabel} onClick={onWardRings} />
       </Row>
+    </>
+  );
+}
+
+/** Dota Plus and chat options opened from the Workshop's "Dota Plus и чат" tile. */
+export function MatchPlusRows({ forceDotaPlus, onForceDotaPlus, allEmoticons, onAllEmoticons }: {
+  forceDotaPlus: boolean; onForceDotaPlus: () => void;
+  allEmoticons: boolean; onAllEmoticons: () => void;
+}) {
+  const forceDotaPlusLabel = L`Dota Plus принудительно`;
+  const allEmoticonsLabel = L`Все смайлики в чате`;
+  return (
+    <>
       <Row label={forceDotaPlusLabel}
         hint={L`Игра показывает всё, что открывает Dota Plus, как при подписке. Приложение прописывает это в gameinfo.gi игры при каждом запуске. Заработает после перезапуска Dota.`}>
         <Toggle id="forceDotaPlusToggle" on={forceDotaPlus} label={forceDotaPlusLabel} onClick={onForceDotaPlus} />
@@ -144,11 +176,6 @@ export function GameFilesRows({ everyone, onEveryone, onHero, stockLook, onStock
         hint={L`Любой смайлик в чате, а не только твои. Приложение прописывает это в gameinfo.gi игры при каждом запуске. Заработает после перезапуска Dota.`}>
         <Toggle id="allEmoticonsToggle" on={allEmoticons} label={allEmoticonsLabel} onClick={onAllEmoticons} />
       </Row>
-      <Row label={L`Обычные портреты героев`}
-        hint={L`Аркана или личность в конструкторе меняет портрет героя в сетке выбора, на верхней панели и в таблице счёта. Включи, и портреты останутся как у Valve, а сам образ в матче не изменится.`}>
-        <Toggle id="stockPortraitsToggle" on={stock} label={L`Обычные портреты героев`} onClick={onStock} />
-      </Row>
-      <ModFolderRow redraw={() => redraw((n) => n + 1)} />
     </>
   );
 }

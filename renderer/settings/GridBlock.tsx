@@ -1,6 +1,6 @@
-/* Hero grids in Settings (crates/mm-core/src/game/hero_grid.rs, issue #428): a switch per grid, on when the grid is in
- * the account's file. A switch writes at once, so the state is always the file's. The numbers are
- * OpenDota's, and the line under the switches says from when. */
+/* Hero grids in the Workshop (crates/mm-core/src/game/hero_grid.rs, issue #428): a switch per grid,
+ * on when the grid is in the account's file. A switch writes at once, so the state is always the
+ * file's. The numbers are OpenDota's, and the line under the switches says from when. */
 import { useEffect, useState } from 'react';
 import { toast } from '../ui/toast.ts';
 import { Toggle } from './Toggle.tsx';
@@ -13,10 +13,13 @@ const KINDS: Array<{ kind: GridKind; label: () => string }> = [
   { kind: 'popular', label: () => L`Чаще всего берут` },
 ];
 
-export function GridRows() {
-  const [st, setSt] = useState<GridState | null>(null);
+export function GridRows({ initial, onChange }: { initial?: GridState | null; onChange?: (st: GridState) => void } = {}) {
+  const [st, setSt] = useState<GridState | null>(initial ?? null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { void window.api.grids.state().then(setSt).catch(() => setSt(null)); }, []);
+  useEffect(() => {
+    if (initial !== undefined) return;
+    void window.api.grids.state().then(setSt).catch(() => setSt(null));
+  }, [initial]);
   if (!st) return null;
 
   const flip = async (kind: GridKind) => {
@@ -26,7 +29,11 @@ export function GridRows() {
     try {
       const r = next.length ? await window.api.grids.apply(next) : await window.api.grids.remove();
       if (r.error) toast(r.error, 'error', 7000);
-      else setSt(await window.api.grids.state());
+      else {
+        const updated = await window.api.grids.state();
+        setSt(updated);
+        onChange?.(updated);
+      }
     } finally {
       setBusy(false);
     }
@@ -38,7 +45,9 @@ export function GridRows() {
     try {
       const r = await window.api.grids.setAll(!st.all);
       if (r.error) toast(r.error, 'error', 7000);
-      setSt(await window.api.grids.state());
+      const updated = await window.api.grids.state();
+      setSt(updated);
+      onChange?.(updated);
     } finally {
       setBusy(false);
     }
