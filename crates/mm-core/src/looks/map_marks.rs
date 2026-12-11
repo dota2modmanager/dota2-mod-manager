@@ -12,9 +12,12 @@
 //!   `dota_item_rune_spawner*` entities (power/water river spawns and jungle bounty spawns, plus
 //!   wisdom/water spawners if a map carries them; current 7.38+ replaces Wisdom Runes with
 //!   `npc_dota_xp_fountain` shrines).
-//! - Watcher vision radius (`terrain:watcher-radius`): circles at captured Watcher vision range
-//!   around `npc_dota_lantern` entities (`VisionDaytimeRange = 800` in `scripts/npc/npc_units.txt`;
-//!   `npc_dota_watch_tower` are Outposts and excluded).
+//! - Ward vision from cliffs (`terrain:ward-vision`): a dashed pale circle of an Observer Ward's
+//!   vision (`npc_dota_observer_wards` `VisionDaytimeRange = 1600`) around each hill of cliff ward
+//!   spots: what a ward placed there would see. Dashed, so it reads as a preview, not a ward.
+//!   A Watcher circle was here until 2026-12-11. Its vision is 800 by day and 450 by night, a
+//!   static mark cannot switch, and world effects copied into the map's entity lumps spawned but
+//!   never drew, so the mark was dropped rather than left wrong half the game.
 //! - Roshan pit border (`terrain:roshan-pit`): brush footprints of `trigger_boss_attackable`
 //!   volumes defining both Roshan pits' playable/attackable interior and entrance line.
 //! - Tormentor area (`terrain:tormentor-area`): `r = 1200` circles around both Tormentor spawns
@@ -71,18 +74,21 @@ pub const RUNE_SRGB: [f64; 3] = [0.12, 0.88, 0.96];
 pub const RUNE_SPOT_RADIUS: f32 = 44.0;
 pub const RUNE_SPOT_SEGMENTS: usize = 24;
 
-pub const WATCHER_MODEL: &str = "maps/dota/worldnodes/mm_watcher_radius.vmdl";
+pub const WARD_VISION_MODEL: &str = "maps/dota/worldnodes/mm_ward_vision.vmdl";
 #[cfg(test)]
-pub const WATCHER_MODEL_COMPILED: &str = "maps/dota/worldnodes/mm_watcher_radius.vmdl_c";
-pub const WATCHER_MATERIAL: &str = "materials/d2mm_watcher_radius.vmat";
-pub const WATCHER_MATERIAL_COMPILED: &str = "materials/d2mm_watcher_radius.vmat_c";
-/// Vivid violet for captured Watcher vision circles.
-pub const WATCHER_SRGB: [f64; 3] = [0.64, 0.36, 0.98];
-/// Captured Watcher vision radius from `scripts/npc/npc_units.txt` (`npc_dota_lantern`:
-/// `VisionDaytimeRange = 800`, `VisionNighttimeRange = 450`). Overridden at build time when the
-/// script is readable from `pak01_dir.vpk`.
-pub const WATCHER_VISION_RADIUS: f32 = 800.0;
-pub const WATCHER_SEGMENTS: usize = 64;
+pub const WARD_VISION_MODEL_COMPILED: &str = "maps/dota/worldnodes/mm_ward_vision.vmdl_c";
+pub const WARD_VISION_MATERIAL: &str = "materials/d2mm_ward_vision.vmat";
+pub const WARD_VISION_MATERIAL_COMPILED: &str = "materials/d2mm_ward_vision.vmat_c";
+/// Pale white: a hint of where a ward could see, apart from every coloured mark of what is there.
+pub const WARD_VISION_SRGB: [f64; 3] = [0.86, 0.9, 1.0];
+/// An Observer Ward's vision from `scripts/npc/npc_units.txt` (`npc_dota_observer_wards`
+/// `VisionDaytimeRange = 1600`, the same at night). Overridden at build time when the script is
+/// readable from `pak01_dir.vpk`.
+pub const WARD_VISION_RADIUS: f32 = 1600.0;
+/// The circle in this many dashes, each as long as the gap after it.
+pub const WARD_VISION_DASHES: usize = 72;
+/// Ward spots closer than this are the one hill: one circle from its middle.
+pub const WARD_HILL_GAP: f32 = 400.0;
 
 pub const ROSHAN_MODEL: &str = "maps/dota/worldnodes/mm_roshan_pit.vmdl";
 #[cfg(test)]
@@ -122,7 +128,7 @@ pub const ROSHAN_STYLE: RibbonStyle =
     RibbonStyle { half_width: MARK_HALF_WIDTH, z_lift: 10.0, clear_radius: 32.0, max_segment_len: 64.0 };
 pub const TORMENTOR_STYLE: RibbonStyle =
     RibbonStyle { half_width: MARK_HALF_WIDTH, z_lift: 10.5, clear_radius: 32.0, max_segment_len: 64.0 };
-pub const WATCHER_STYLE: RibbonStyle =
+pub const WARD_VISION_STYLE: RibbonStyle =
     RibbonStyle { half_width: MARK_HALF_WIDTH, z_lift: 11.0, clear_radius: 32.0, max_segment_len: 64.0 };
 pub const RUNE_STYLE: RibbonStyle =
     RibbonStyle { half_width: MARK_HALF_WIDTH, z_lift: 11.5, clear_radius: 32.0, max_segment_len: 0.0 };
@@ -153,7 +159,7 @@ pub struct WardSpot {
     pub pos: [f32; 3],
 }
 
-/// One point-based map marker (rune spawn, Watcher, Tormentor) in Source 2 world coordinates.
+/// One point-based map marker (rune spawn, Tormentor) in Source 2 world coordinates.
 #[derive(Debug, Clone)]
 pub struct MarkSpot {
     #[cfg_attr(not(test), allow(dead_code))]
@@ -168,7 +174,7 @@ pub struct MapMarksFlags {
     pub ward_spots: bool,
     pub no_ward_zones: bool,
     pub rune_spots: bool,
-    pub watcher_radius: bool,
+    pub ward_vision: bool,
     pub roshan_pit: bool,
     pub tormentor_area: bool,
 }
@@ -179,7 +185,7 @@ impl MapMarksFlags {
             || self.ward_spots
             || self.no_ward_zones
             || self.rune_spots
-            || self.watcher_radius
+            || self.ward_vision
             || self.roshan_pit
             || self.tormentor_area
     }
@@ -192,11 +198,11 @@ pub struct MapMarksMaterials {
     pub ward_spots: Option<LineMaterial>,
     pub no_ward_zones: Option<LineMaterial>,
     pub rune_spots: Option<LineMaterial>,
-    pub watcher_radius: Option<LineMaterial>,
+    pub ward_vision: Option<LineMaterial>,
     pub roshan_pit: Option<LineMaterial>,
     pub tormentor_area: Option<LineMaterial>,
-    /// Captured Watcher vision radius read from `scripts/npc/npc_units.txt` when available.
-    pub watcher_vision_radius: Option<f32>,
+    /// An Observer Ward's vision read from `scripts/npc/npc_units.txt` when available.
+    pub ward_vision_radius: Option<f32>,
 }
 
 /// Number of features injected per mark layer, for build logs and tests.
@@ -206,7 +212,7 @@ pub struct MapMarksCounts {
     pub ward_spots: usize,
     pub no_ward_zones: usize,
     pub rune_spots: usize,
-    pub watchers: usize,
+    pub ward_hills: usize,
     pub roshan_pits: usize,
     pub tormentors: usize,
 }
@@ -293,14 +299,59 @@ pub(crate) fn parse_unit_property(text: &[u8], unit_key: &[u8], prop_key: &[u8])
     (v.is_finite() && v > 0.0).then_some(v)
 }
 
-/// Read captured Watcher vision radius from `pak01`'s `scripts/npc/npc_units.txt` (`npc_dota_lantern`
-/// `VisionDaytimeRange`), falling back to [`WATCHER_VISION_RADIUS`] when unavailable.
-pub fn read_watcher_vision_radius(pak: &Index) -> f32 {
+/// Read an Observer Ward's vision from `pak01`'s `scripts/npc/npc_units.txt`
+/// (`npc_dota_observer_wards` `VisionDaytimeRange`), falling back to [`WARD_VISION_RADIUS`].
+pub fn read_ward_vision_radius(pak: &Index) -> f32 {
     pak.read(UNITS_SCRIPT_PATH)
         .ok()
         .flatten()
-        .and_then(|bytes| parse_unit_property(&bytes, b"npc_dota_lantern", b"VisionDaytimeRange"))
-        .unwrap_or(WATCHER_VISION_RADIUS)
+        .and_then(|bytes| parse_unit_property(&bytes, b"npc_dota_observer_wards", b"VisionDaytimeRange"))
+        .unwrap_or(WARD_VISION_RADIUS)
+}
+
+/// The cliffs a ward stands on, one per hill: ward spots closer than [`WARD_HILL_GAP`] to each
+/// other (or through a chain of them) are one hill, its middle where a ward would see from.
+pub fn ward_hills(spots: &[WardSpot]) -> Vec<[f32; 3]> {
+    let mut hills: Vec<Vec<[f32; 3]>> = Vec::new();
+    for s in spots {
+        let near: Vec<usize> = hills
+            .iter()
+            .enumerate()
+            .filter(|(_, h)| h.iter().any(|p| (p[0] - s.pos[0]).hypot(p[1] - s.pos[1]) < WARD_HILL_GAP))
+            .map(|(i, _)| i)
+            .collect();
+        let mut hill = vec![s.pos];
+        for i in near.into_iter().rev() {
+            hill.extend(hills.remove(i));
+        }
+        hills.push(hill);
+    }
+    hills
+        .iter()
+        .map(|h| {
+            let n = h.len() as f32;
+            let sum = h.iter().fold([0.0f32; 3], |a, p| [a[0] + p[0], a[1] + p[1], a[2] + p[2]]);
+            [sum[0] / n, sum[1] / n, sum[2] / n]
+        })
+        .collect()
+}
+
+/// A circle as `dashes` open arcs, each as long as the gap after it.
+pub fn dashed_circle(center: [f32; 3], radius: f32, dashes: usize) -> Vec<RibbonPolyline> {
+    let n = dashes.max(4);
+    let step = TAU / n as f32;
+    (0..n)
+        .map(|k| {
+            let a0 = k as f32 * step;
+            let points = (0..=4)
+                .map(|j| {
+                    let a = a0 + step * 0.5 * j as f32 / 4.0;
+                    [center[0] + radius * a.cos(), center[1] + radius * a.sin()]
+                })
+                .collect();
+            RibbonPolyline { points, fallback_z: center[2], closed: false }
+        })
+        .collect()
 }
 
 /// Prepare tinted solid materials from `pak01_dir.vpk` for the enabled mark layers.
@@ -317,10 +368,10 @@ pub fn pick_mark_materials(pak: &Index, flags: MapMarksFlags) -> MapMarksMateria
         ward_spots: pick(flags.ward_spots, WARD_MATERIAL, WARD_SRGB),
         no_ward_zones: pick(flags.no_ward_zones, NO_WARD_MATERIAL, NO_WARD_SRGB),
         rune_spots: pick(flags.rune_spots, RUNE_MATERIAL, RUNE_SRGB),
-        watcher_radius: pick(flags.watcher_radius, WATCHER_MATERIAL, WATCHER_SRGB),
+        ward_vision: pick(flags.ward_vision, WARD_VISION_MATERIAL, WARD_VISION_SRGB),
         roshan_pit: pick(flags.roshan_pit, ROSHAN_MATERIAL, ROSHAN_SRGB),
         tormentor_area: pick(flags.tormentor_area, TORMENTOR_MATERIAL, TORMENTOR_SRGB),
-        watcher_vision_radius: flags.watcher_radius.then(|| read_watcher_vision_radius(pak)),
+        ward_vision_radius: flags.ward_vision.then(|| read_ward_vision_radius(pak)),
     }
 }
 
@@ -699,14 +750,6 @@ pub fn extract_rune_spots(entries: &[Entry], default_map: &Index) -> Result<Vec<
     })
 }
 
-/// Extract capturable Watcher (`npc_dota_lantern`) positions (`npc_dota_watch_tower` are Outposts
-/// and are intentionally excluded).
-pub fn extract_watchers(entries: &[Entry], default_map: &Index) -> Result<Vec<MarkSpot>, String> {
-    with_lump_fallback(entries, default_map, |lumps| {
-        Ok(extract_spots_from_lumps(lumps, 16.0, |_, _, cn, _| cn.eq_ignore_ascii_case("npc_dota_lantern")))
-    })
-}
-
 /// Extract Tormentor spawn positions. Dota 7.38+ alternates a single Tormentor across two corner
 /// pads (`info_player_start_dota` `miniboss_location_1`/`2`, with one `npc_dota_miniboss_spawner`
 /// sharing pad 2); older maps carry two `npc_dota_miniboss_spawner` entities.
@@ -862,21 +905,21 @@ pub fn add_map_marks(
         counts.rune_spots =
             inject_polylines(entries, &vhcg, &polys, RUNE_STYLE, RUNE_MODEL, materials.rune_spots.as_ref(), RUNE_SRGB)?;
     }
-    if flags.watcher_radius {
-        let radius = materials.watcher_vision_radius.unwrap_or(WATCHER_VISION_RADIUS);
-        let polys: Vec<RibbonPolyline> = extract_watchers(entries, default_map)?
-            .iter()
-            .map(|s| circle_polyline(s.pos, radius, WATCHER_SEGMENTS))
-            .collect();
-        counts.watchers = inject_polylines(
+    if flags.ward_vision {
+        let radius = materials.ward_vision_radius.unwrap_or(WARD_VISION_RADIUS);
+        let hills = ward_hills(&extract_ward_spots(entries, default_map)?);
+        let polys: Vec<RibbonPolyline> =
+            hills.iter().flat_map(|h| dashed_circle(*h, radius, WARD_VISION_DASHES)).collect();
+        inject_polylines(
             entries,
             &vhcg,
             &polys,
-            WATCHER_STYLE,
-            WATCHER_MODEL,
-            materials.watcher_radius.as_ref(),
-            WATCHER_SRGB,
+            WARD_VISION_STYLE,
+            WARD_VISION_MODEL,
+            materials.ward_vision.as_ref(),
+            WARD_VISION_SRGB,
         )?;
+        counts.ward_hills = hills.len();
     }
     if flags.roshan_pit {
         let polys: Vec<RibbonPolyline> =

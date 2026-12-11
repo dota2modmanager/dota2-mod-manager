@@ -10,7 +10,7 @@ import { LookTiles } from './LookTiles.tsx';
 export const mapOf = (m: DecorModalModel): string | null => (m.terrainLook?.kind === 'map' ? m.terrain : null);
 
 export function TerrainPicker({ m, actions }: { m: DecorModalModel; actions: DecorModalActions }) {
-  const anyMark = m.highgroundLine || m.campBorders || m.wardSpots || m.noWardZones || m.runeSpots || m.watcherRadius || m.roshanPit || m.tormentorArea;
+  const anyMark = m.highgroundLine || m.campBorders || m.wardSpots || m.noWardZones || m.runeSpots || m.wardVision || m.roshanPit || m.tormentorArea;
   return (
     <div className={`opt-slider ${m.terrain || anyMark ? 'active' : ''}`}>
       <div className="opt-slider-head"><b>{L`Ландшафт`}</b></div>
@@ -36,6 +36,11 @@ export function TerrainPicker({ m, actions }: { m: DecorModalModel; actions: Dec
       </label>
       {m.wardSpots && <span className="opt-slider-step">{L`Обводит зелёными кругами возвышенности-столбы, на которые можно поставить вард`}</span>}
       <label className="opt-check">
+        <input type="checkbox" className="lib-check" checked={m.wardVision} onChange={(e) => actions.wardVision(e.currentTarget.checked)} />
+        <span>{L`Обзор варда с клифа`}</span>
+      </label>
+      {m.wardVision && <span className="opt-slider-step">{L`Бледный пунктирный круг вокруг каждой возвышенности: сколько увидел бы вард, поставленный туда. Это подсказка, а не настоящий вард`}</span>}
+      <label className="opt-check">
         <input type="checkbox" className="lib-check" checked={m.noWardZones} onChange={(e) => actions.noWardZones(e.currentTarget.checked)} />
         <span>{L`Зоны, где нельзя ставить варды`}</span>
       </label>
@@ -45,11 +50,6 @@ export function TerrainPicker({ m, actions }: { m: DecorModalModel; actions: Dec
         <span>{L`Места рун`}</span>
       </label>
       {m.runeSpots && <span className="opt-slider-step">{L`Обводит бирюзовыми кругами точки появления рун в реке и лесу`}</span>}
-      <label className="opt-check">
-        <input type="checkbox" className="lib-check" checked={m.watcherRadius} onChange={(e) => actions.watcherRadius(e.currentTarget.checked)} />
-        <span>{L`Радиус обзора Watcher`}</span>
-      </label>
-      {m.watcherRadius && <span className="opt-slider-step">{L`Обводит фиолетовыми кругами радиус обзора захваченных Watcher (800)`}</span>}
       <label className="opt-check">
         <input type="checkbox" className="lib-check" checked={m.roshanPit} onChange={(e) => actions.roshanPit(e.currentTarget.checked)} />
         <span>{L`Границы ямы Рошана`}</span>

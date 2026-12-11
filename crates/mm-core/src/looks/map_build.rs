@@ -731,13 +731,13 @@ pub struct MapLook {
     pub no_ward_zones: bool,
     /// draw rune spawn circles on the ground (map_marks.rs)
     pub rune_spots: bool,
-    /// draw captured Watcher vision circles on the ground (map_marks.rs)
-    pub watcher_radius: bool,
+    /// draw an Observer Ward's vision from each cliff, dashed (map_marks.rs)
+    pub ward_vision: bool,
     /// draw Roshan pit border outlines on the ground (map_marks.rs)
     pub roshan_pit: bool,
     /// draw Tormentor area circles on the ground (map_marks.rs)
     pub tormentor_area: bool,
-    /// prepared materials (and Watcher vision radius) for the ground-mark ribbon layers
+    /// prepared materials (and the ward vision radius) for the ground-mark ribbon layers
     pub mark_materials: crate::map_marks::MapMarksMaterials,
     /// Optimization takes the grass off (map_decor.rs hides_bushes): the map's world-node bush
     /// models bind the transparent material (hidden_bushes). Not a look of its own: it never
@@ -764,7 +764,7 @@ impl MapLook {
             ward_spots: self.ward_spots,
             no_ward_zones: self.no_ward_zones,
             rune_spots: self.rune_spots,
-            watcher_radius: self.watcher_radius,
+            ward_vision: self.ward_vision,
             roshan_pit: self.roshan_pit,
             tormentor_area: self.tormentor_area,
         }
@@ -868,13 +868,13 @@ pub fn build_map(base: &Index, default_map: &Index, look: &MapLook) -> Result<(V
     };
     let marks = crate::map_marks::add_map_marks(&mut entries, default_map, look.mark_flags(), &look.mark_materials)?;
     let said = format!(
-        "map: terrain {}, weather in {zones} zones, light in {lit} zones, {sized} trees to their own size, {sided} trees to their side, {bushes} bush models hidden, {hg_lines} high-ground lines, {} camps, {} ward spots, {} no-ward zones, {} runes, {} watchers, {} roshan pits, {} tormentors",
+        "map: terrain {}, weather in {zones} zones, light in {lit} zones, {sized} trees to their own size, {sided} trees to their side, {bushes} bush models hidden, {hg_lines} high-ground lines, {} camps, {} ward spots, {} no-ward zones, {} runes, {} ward hills, {} roshan pits, {} tormentors",
         word.unwrap_or("default"),
         marks.camps,
         marks.ward_spots,
         marks.no_ward_zones,
         marks.rune_spots,
-        marks.watchers,
+        marks.ward_hills,
         marks.roshan_pits,
         marks.tormentors,
     );

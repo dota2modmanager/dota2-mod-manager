@@ -18,7 +18,7 @@ import { screen } from './state.ts';
 let open = false;
 let m: DecorModalModel = { kind: 'optimize', groups: groupsOf('medium'), installed: null, counts: null, samples: null, looks: null, installedDark: [], installedAny: false,
   groundFacets: null, installedGroundFacets: null, terrains: [], catalogTerrains: [], terrainLook: null, terrain: null, installedTerrain: null, weathers: [], weather: null, installedWeather: null,
-  catalogTrees: [], modTree: null, installedModTree: null, oneSize: false, installedOneSize: false, treesBySide: false, installedTreesBySide: false, highgroundLine: false, installedHighgroundLine: false, campBorders: false, installedCampBorders: false, wardSpots: false, installedWardSpots: false, noWardZones: false, installedNoWardZones: false, runeSpots: false, installedRuneSpots: false, watcherRadius: false, installedWatcherRadius: false, roshanPit: false, installedRoshanPit: false, tormentorArea: false, installedTormentorArea: false, modTreeModels: null, modTreeNote: null, weatherLight: null, video: null, mapName: null, busy: false };
+  catalogTrees: [], modTree: null, installedModTree: null, oneSize: false, installedOneSize: false, treesBySide: false, installedTreesBySide: false, highgroundLine: false, installedHighgroundLine: false, campBorders: false, installedCampBorders: false, wardSpots: false, installedWardSpots: false, noWardZones: false, installedNoWardZones: false, runeSpots: false, installedRuneSpots: false, wardVision: false, installedWardVision: false, roshanPit: false, installedRoshanPit: false, tormentorArea: false, installedTormentorArea: false, modTreeModels: null, modTreeNote: null, weatherLight: null, video: null, mapName: null, busy: false };
 
 /** The catalog's mods of a category with a file of their own, grouped or not. */
 function catalogMods(category: 'trees' | 'terrains'): (Mod & { file: string })[] {
@@ -120,7 +120,7 @@ export async function openDecor(from: Element | null, kind: 'map' | 'optimize' =
     wardSpots: mapNames.includes(WARD_SPOTS), installedWardSpots: mapNames.includes(WARD_SPOTS),
     noWardZones: mapNames.includes(NO_WARD_ZONES), installedNoWardZones: mapNames.includes(NO_WARD_ZONES),
     runeSpots: mapNames.includes(RUNE_SPOTS), installedRuneSpots: mapNames.includes(RUNE_SPOTS),
-    watcherRadius: mapNames.includes(WATCHER_RADIUS), installedWatcherRadius: mapNames.includes(WATCHER_RADIUS),
+    wardVision: mapNames.includes(WARD_VISION), installedWardVision: mapNames.includes(WARD_VISION),
     roshanPit: mapNames.includes(ROSHAN_PIT), installedRoshanPit: mapNames.includes(ROSHAN_PIT),
     tormentorArea: mapNames.includes(TORMENTOR_AREA), installedTormentorArea: mapNames.includes(TORMENTOR_AREA), modTreeModels: null, modTreeNote: null,
     weatherLight: r.weatherLight ?? null, video: r.video ?? null, mapName: baseName ?? (mapOn ? L`своя карта` : null), busy: false };
@@ -154,7 +154,7 @@ function draw(): void {
     wardSpots: (on) => { m = { ...m, wardSpots: on }; draw(); },
     noWardZones: (on) => { m = { ...m, noWardZones: on }; draw(); },
     runeSpots: (on) => { m = { ...m, runeSpots: on }; draw(); },
-    watcherRadius: (on) => { m = { ...m, watcherRadius: on }; draw(); },
+    wardVision: (on) => { m = { ...m, wardVision: on }; draw(); },
     roshanPit: (on) => { m = { ...m, roshanPit: on }; draw(); },
     tormentorArea: (on) => { m = { ...m, tormentorArea: on }; draw(); },
     install: () => void install(),
@@ -175,8 +175,8 @@ const WARD_SPOTS = 'terrain:ward-spots';
 const NO_WARD_ZONES = 'terrain:no-ward-zones';
 /** The map's name for rune spawn circles (crates/mm-core/src/looks/map_make.rs RUNE_SPOTS). */
 const RUNE_SPOTS = 'terrain:rune-spots';
-/** The map's name for captured Watcher vision radius circles (crates/mm-core/src/looks/map_make.rs WATCHER_RADIUS). */
-const WATCHER_RADIUS = 'terrain:watcher-radius';
+/** The map's name for the vision a ward on each cliff would have (map_make.rs WARD_VISION). */
+const WARD_VISION = 'terrain:ward-vision';
 /** The map's name for Roshan pit border outlines (crates/mm-core/src/looks/map_make.rs ROSHAN_PIT). */
 const ROSHAN_PIT = 'terrain:roshan-pit';
 /** The map's name for Tormentor area circles (crates/mm-core/src/looks/map_make.rs TORMENTOR_AREA). */
@@ -190,7 +190,7 @@ async function installMap(): Promise<string | null> {
   const changed = !sameGroups() || m.groundFacets !== m.installedGroundFacets || m.terrain !== m.installedTerrain || m.weather !== m.installedWeather
     || m.oneSize !== m.installedOneSize || m.treesBySide !== m.installedTreesBySide || m.highgroundLine !== m.installedHighgroundLine
     || m.campBorders !== m.installedCampBorders || m.wardSpots !== m.installedWardSpots || m.noWardZones !== m.installedNoWardZones
-    || m.runeSpots !== m.installedRuneSpots || m.watcherRadius !== m.installedWatcherRadius || m.roshanPit !== m.installedRoshanPit || m.tormentorArea !== m.installedTormentorArea;
+    || m.runeSpots !== m.installedRuneSpots || m.wardVision !== m.installedWardVision || m.roshanPit !== m.installedRoshanPit || m.tormentorArea !== m.installedTormentorArea;
   const names = [
     ...m.groups,
     ...(m.terrain ? [`base:${m.terrain}`] : []),
@@ -202,14 +202,14 @@ async function installMap(): Promise<string | null> {
     ...(m.wardSpots ? [WARD_SPOTS] : []),
     ...(m.noWardZones ? [NO_WARD_ZONES] : []),
     ...(m.runeSpots ? [RUNE_SPOTS] : []),
-    ...(m.watcherRadius ? [WATCHER_RADIUS] : []),
+    ...(m.wardVision ? [WARD_VISION] : []),
     ...(m.roshanPit ? [ROSHAN_PIT] : []),
     ...(m.tormentorArea ? [TORMENTOR_AREA] : []),
   ];
   if (changed && (names.length || m.groundFacets)) {
     const r = await window.api.decor.install(names, '', m.groundFacets ?? '', 'map').catch(fail);
     if (r.error) return r.error;
-    m = { ...m, installed: m.groups, installedAny: true, installedGroundFacets: m.groundFacets, installedTerrain: m.terrain, installedWeather: m.weather, installedOneSize: m.oneSize, installedTreesBySide: m.treesBySide, installedHighgroundLine: m.highgroundLine, installedCampBorders: m.campBorders, installedWardSpots: m.wardSpots, installedNoWardZones: m.noWardZones, installedRuneSpots: m.runeSpots, installedWatcherRadius: m.watcherRadius, installedRoshanPit: m.roshanPit, installedTormentorArea: m.tormentorArea };
+    m = { ...m, installed: m.groups, installedAny: true, installedGroundFacets: m.groundFacets, installedTerrain: m.terrain, installedWeather: m.weather, installedOneSize: m.oneSize, installedTreesBySide: m.treesBySide, installedHighgroundLine: m.highgroundLine, installedCampBorders: m.campBorders, installedWardSpots: m.wardSpots, installedNoWardZones: m.noWardZones, installedRuneSpots: m.runeSpots, installedWardVision: m.wardVision, installedRoshanPit: m.roshanPit, installedTormentorArea: m.tormentorArea };
     for (const p of slotPicks()) await window.api.mods.setEnabled(p.id, false).catch(fail);
   }
   // a catalog Trees mod: put on as from the catalog, the one it replaces switched off
