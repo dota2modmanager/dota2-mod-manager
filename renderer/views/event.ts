@@ -21,8 +21,8 @@ import { showEvent } from '../event/EventScreen.tsx';
 import { gameTitle } from '../event/games/games.ts';
 import { sideName, type EventActions, type EventModel, type FeedRow, type Panel } from '../event/model.ts';
 import { eventMe } from '../event/me.ts';
-import { placeIn, watchable } from '../event/place.ts';
-import { DAILY_GAME_CAP, eventSource, HIDDEN, mayJoin, WATCHED, type Feed, type Place, type Side } from '../event/source.ts';
+import { slotRefs } from '../event/place.ts';
+import { DAILY_GAME_CAP, eventSource, HIDDEN, WATCHED, type Feed, type Side } from '../event/source.ts';
 import { GIFT_AT, REWARD_LIST, ensureRewardMods, giftRefusal, giftReward, redeemGift, rewardId, syncUnlocked } from '../event/rewards.ts';
 import { showReveal } from '../event/reveal.ts';
 import { installReward } from './library/rewards.ts';
@@ -34,11 +34,8 @@ let key = 0;
 let hooked = false;
 let lastDraw = 0;
 
-/** `place` for a round that is over, once the builder's slots are loaded: without them nothing can be hidden, so nothing is counted. */
-function counter(): Place | undefined {
-  if (!state.cosmeticSlots?.length) return undefined;
-  return placeIn(itemCosmeticSlots(), state.heroAttrs || {});
-}
+/** The builder's slots for the event's source, once they are loaded: the sections' titles, and where hidden items went. */
+const slotsForEvent = () => (state.cosmeticSlots?.length ? slotRefs(itemCosmeticSlots()) : []);
 
 function dates(): string {
   const e = EVENTS.find((x) => x.look === 'winter');
@@ -125,19 +122,18 @@ function panelOf(side: Side | null, ev: ReturnType<ReturnType<typeof eventSource
     };
   }
   if (side === 'keepers') {
-    const votes = new Map(r.watch.map((w) => [w.cat, w.votes]));
-    const top = new Set(r.watch.slice(0, WATCHED).map((w) => w.cat));
-    const cats = [...new Set([...watchable(itemCosmeticSlots()), ...votes.keys()])];
+    // the sections are the Worker's, most votes first; the two on top are watched if the round ended now
+    const top = new Set(r.watch.filter((w) => w.votes > 0).slice(0, WATCHED).map((w) => w.cat));
     return {
       kind: 'keepers', endsAt: r.endsAt, used: r.myWatch.length,
-      cats: cats.map((cat) => ({ cat, votes: votes.get(cat) ?? 0, mine: r.myWatch.includes(cat), top: top.has(cat) })),
+      cats: r.watch.map((w) => ({ cat: w.cat, votes: w.votes, mine: r.myWatch.includes(w.cat), top: top.has(w.cat) })),
     };
   }
   return null;
 }
 
 function model(): EventModel {
-  const ev = eventSource().state(counter());
+  const ev = eventSource().state();
   syncUnlocked(ev.downloads);
   const { me, test } = eventMe();
   const keeper = ev.side === 'keepers';
@@ -162,7 +158,7 @@ function model(): EventModel {
     members: ev.members,
     reinforce: ev.reinforce,
     side: ev.side,
-    join: mayJoin(me),
+    join: me ? ev.join : { ok: false, why: 'signin', days: 0 },
     stashes: ev.stashes.map((t) => ({
       id: t.id, name: t.name, cat: t.fromCat, hero: t.fromHero,
       // the one hint: only for a keeper, and only for an item taken from a watched section
@@ -181,23 +177,25 @@ const actions: EventActions = {
   wear: () => { wearWinter(); void draw(); },
   join: async (side) => {
     if (!await confirmDialog(L`Встать на сторону «${sideName(side)}»? Сторона выбирается один раз за весь ивент.`, { okLabel: L`Встать`, danger: false })) return;
-    const r = eventSource().join(side, eventMe().me);
-    if (!r.ok) toast(r.why === 'chosen' ? L`Сторона уже выбрана` : L`Сторону сейчас выбрать нельзя`, 'warn');
+    const r = await eventSource().join(side, eventMe().me);
+    if (!r.ok) toast(r.why === 'chosen' ? L`Сторона уже выбрана` : r.why === 'offline' ? L`Сервер ивента не отвечает, попробуй позже` : L`Сторону сейчас выбрать нельзя`, 'warn');
     else if (r.bonus) toast(L`Подкрепление: +${r.bonus} очков`, 'ok');
   },
   toBuilder: () => { void switchView('items'); },
   watch: (cat) => {
-    const r = eventSource().watch(cat);
-    if (!r.ok && r.why === 'spent') toast(L`Голоса дозора потрачены: сними один из них`, 'warn');
+    void eventSource().watch(cat).then((r) => {
+      if (!r.ok && r.why === 'spent') toast(L`Голоса дозора потрачены: сними один из них`, 'warn');
+      else if (!r.ok && r.why !== 'side') toast(L`Голос не принят: сервер ивента не отвечает`, 'warn');
+    });
   },
   finish: (game, score) => {
-    // a record is news only when there was one to beat
-    const before = winterPrefs().bests?.[game] ?? 0;
+    // the record is this window's; the points are the Worker's, which caps them by the day
     const best = keepBest(game, score);
-    const { counted } = eventSource().score(game, score, eventMe().me, before > 0 && score > before);
-    if (score > 0 && counted < score) {
-      toast(counted > 0 ? L`Засчитано ${counted} из ${score}: дневной лимит игр ${DAILY_GAME_CAP}` : L`Дневной лимит игр (${DAILY_GAME_CAP}) исчерпан: очки не засчитаны`, 'warn');
-    }
+    void eventSource().score(game, score).then(({ counted }) => {
+      if (score > 0 && counted < score && eventSource().state().side) {
+        toast(counted > 0 ? L`Засчитано ${counted} из ${score}: дневной лимит игр ${DAILY_GAME_CAP}` : L`Дневной лимит игр (${DAILY_GAME_CAP}) исчерпан: очки не засчитаны`, 'warn');
+      }
+    });
     return best;
   },
   giftCode: async () => {
@@ -229,7 +227,9 @@ export function initEventTab(): void {
   // a round may have ended while the app was shut: counted now, when the slots are there to hide in.
   // The marks the count has reached are kept for good (event/rewards.ts), the shelf in My mods pays them out.
   // the road's count is the event Worker's: asked again every half minute, as long as its cache lives
-  const count = () => { void src.refreshRoad().then(() => syncUnlocked(src.state(counter()).downloads)); };
+  src.useSlots(slotsForEvent);
+  void src.refresh();
+  const count = () => { void src.refreshRoad().then(() => syncUnlocked(src.state().downloads)); };
   count();
   window.setInterval(count, 30_000);
   if (hooked) return;

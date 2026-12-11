@@ -1,7 +1,7 @@
 /* Who plays the event: the account signed in to the app, or, when there is none, the test account
  * kept in `localStorage['mm-event-test-account']` (`{"id": "<Discord id>", "username": "..."}`).
- * The test one is for trying the sides before the catalog's worker exists; it never touches the
- * real sign-in. */
+ * The test one only shows the screen as a signed-in player would see it: every move goes to the
+ * event's Worker, which needs the real sign-in. It never touches the real sign-in. */
 import { state } from '../core/store.ts';
 import type { Me } from './source.ts';
 

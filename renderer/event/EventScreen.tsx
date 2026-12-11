@@ -139,6 +139,7 @@ function whyBlocked(j: Join & { ok: false }): string {
   if (j.why === 'signin') return L`Войди через Discord, чтобы выбрать сторону`;
   if (j.why === 'young') return L`Сторону выбирают аккаунты старше ${MIN_AGE_DAYS} дн., твоему ${j.days} дн.`;
   if (j.why === 'unknown') return L`Не удалось узнать возраст аккаунта, сторона закрыта`;
+  if (j.why === 'offline') return L`Сервер ивента не отвечает, стороны появятся, когда он ответит`;
   return '';
 }
 

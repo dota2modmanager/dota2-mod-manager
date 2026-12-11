@@ -173,6 +173,11 @@ const EN = {
   "Потяни за ленты": "Pull the ribbons",
   "Новый скин в коллекции!": "A new skin in your collection!",
   "Новый скин в коллекции: {0}": "A new skin in your collection: {0}",
-  "Скачать сейчас": "Download now"
+  "Скачать сейчас": "Download now",
+  "Сервер ивента не отвечает, стороны появятся, когда он ответит": "The event's server is not answering; the sides will show once it does",
+  "Войди через Discord, чтобы искать": "Sign in with Discord to search",
+  "Сервер ивента не отвечает, попробуй позже": "The event's server is not answering, try again later",
+  "Голоса потрачены: сними один из них": "Your votes are spent: take one of them back",
+  "Голос не принят: сервер ивента не отвечает": "The vote did not go through: the event's server is not answering"
 };
 window.EN_MORE = Object.assign(window.EN_MORE || {}, EN);

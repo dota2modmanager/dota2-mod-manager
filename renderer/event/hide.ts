@@ -12,8 +12,6 @@ import { toast } from '../ui/toast.ts';
 import { cosmeticName } from '../ui/cosmetic-name.ts';
 import { eventToday } from '../ui/season.ts';
 import type { CosmeticOption, CosmeticSlot } from '../catalog/types.ts';
-import { eventMe } from './me.ts';
-import { slotCat } from './place.ts';
 import { eventSource, VOTES, type EventState, type Stash } from './source.ts';
 
 const PREFIX = 'stash:';
@@ -52,11 +50,16 @@ export function stashOf(id: string): Stash | null {
 }
 
 /** A keeper's click on a hidden card: found, back in its own place for everybody. Redraws on success. */
-export function seizeItem(id: string, redraw: () => void): void {
+export async function seizeItem(id: string, redraw: () => void): Promise<void> {
   const t = stashOf(id);
   if (!t) return;
-  const r = eventSource().seize(t.id, eventMe().me);
-  if (!r.ok) { if (r.why === 'gone') redraw(); return; }
+  const r = await eventSource().seize(t.id);
+  if (!r.ok) {
+    if (r.why === 'signin') toast(L`Войди через Discord, чтобы искать`, 'warn');
+    else if (r.why === 'offline') toast(L`Сервер ивента не отвечает, попробуй позже`, 'warn');
+    redraw();
+    return;
+  }
   toast(L`Нашёл! «${cosmeticName(t.name)}» вернулся на место у всех · +${r.points}`, 'ok', 6000);
   redraw();
 }
@@ -77,7 +80,10 @@ export function hideVote(data: CosmeticSlot, itemId: string, emptyId: string): H
     : { label: L`Голос: спрятать`, icon: 'visibility_off', on: false, off: false };
 }
 
-/** Cast or take back the vote for an item of a slot. */
-export function castHide(data: CosmeticSlot, itemId: string, name: string): void {
-  eventSource().vote(itemId, name, data.slot, slotCat(data));
+/** Cast or take back the vote for an item of a slot; redraws once the Worker has answered. */
+export async function castHide(data: CosmeticSlot, itemId: string, name: string, redraw: () => void): Promise<void> {
+  const r = await eventSource().vote(itemId, name, data.slot);
+  if (!r.ok && r.why === 'spent') toast(L`Голоса потрачены: сними один из них`, 'warn');
+  else if (!r.ok && r.why !== 'side') toast(L`Голос не принят: сервер ивента не отвечает`, 'warn');
+  redraw();
 }
