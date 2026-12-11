@@ -73,7 +73,8 @@ function feedRow(e: Feed): FeedRow | null {
       break;
     }
     case 'find':
-      text = m < 10 ? pick(e.id, [L`моментально вычисляет ${title} — ${m} мин`, L`и пары минут не понадобилось: ${title}, ${m} мин`])
+      text = m < 2 ? L`и пары минут не понадобилось: ${title}`
+        : m < 10 ? L`моментально вычисляет ${title} — ${m} мин`
         : m >= 45 ? pick(e.id, [L`в последний момент вытаскивает ${title} — ${m} мин`, L`успевает впритык: ${title}, ${m} мин`])
         : pick(e.id, [L`находит ${title} за ${m} мин`, L`раскрывает тайник: ${title}, ${m} мин`, L`возвращает на место ${title} — ${m} мин поисков`]);
       points = e.points ?? null;

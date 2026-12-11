@@ -122,7 +122,7 @@ const EN = {
   "растащили по чужим героям {0}": "scattered {0} across other heroes",
   "начали раунд: пропали {0}": "opened the round: {0} went missing",
   "моментально вычисляет {0} — {1} мин": "spots {0} in a flash — {1} min",
-  "и пары минут не понадобилось: {0}, {1} мин": "barely needed a moment: {0}, {1} min",
+  "и пары минут не понадобилось: {0}": "barely needed a moment: {0}",
   "в последний момент вытаскивает {0} — {1} мин": "pulls out {0} at the last moment — {1} min",
   "успевает впритык: {0}, {1} мин": "makes it just in time: {0}, {1} min",
   "находит {0} за {1} мин": "finds {0} in {1} min",
