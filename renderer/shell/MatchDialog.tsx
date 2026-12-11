@@ -166,7 +166,7 @@ function PlanStockSection({ state, busy, onPlanStock }: { state: MatchState | nu
   );
   return (
     <Fold className="md-notify" title={title} open={open} onToggle={toggle} aside={aside}>
-      <p className="md-note">{L`Пока активен план, все герои кроме выбранных отображаются в стандартных предметах — даже те, кого ты одел в конструкторе.`}</p>
+      <p className="md-note">{L`Пока активен план, все герои кроме выбранных отображаются в стандартных предметах, даже те, кого ты одел в конструкторе.`}</p>
       {on && !hasTable && (
         <p className="md-warn">
           <span className="ms" aria-hidden="true">warning</span>

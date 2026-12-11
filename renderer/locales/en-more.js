@@ -798,7 +798,7 @@ const EN = {
   "Убрать {0}": "Remove {0}",
   "Можно выбрать до {0} героев.": "You can choose up to {0} heroes.",
   "Остальные в стандартной косметике, включая моих одетых": "Everyone else in stock looks, my dressed heroes too",
-  "Пока активен план, все герои кроме выбранных отображаются в стандартных предметах — даже те, кого ты одел в конструкторе.": "While a plan is active, every hero except your planned ones wears stock items — even heroes you dressed in the builder.",
+  "Пока активен план, все герои кроме выбранных отображаются в стандартных предметах, даже те, кого ты одел в конструкторе.": "While a plan is active, every hero except your planned ones wears stock items — even heroes you dressed in the builder.",
   "Для этого нужна включённая «Таблица предметов» в настройках.": "Requires \"Item table\" turned on in Settings.",
   "В игре образы {0} и больше ничьи: у остальных героев их собственные предметы.": "The game has {0}'s looks and no other hero's: everyone else wears their own items.",
   "Образы {0} применены за {1} с": "{0}'s looks applied in {1} s",
