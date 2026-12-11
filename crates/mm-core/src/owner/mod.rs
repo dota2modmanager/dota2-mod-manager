@@ -19,6 +19,7 @@ pub mod large_answer;
 pub mod owner_account;
 pub mod owner_app;
 pub mod owner_bisect;
+mod owner_busy;
 pub mod owner_community;
 pub mod owner_compiler;
 pub mod owner_creator;
@@ -55,7 +56,6 @@ pub mod owner_tools;
 pub mod owner_uninstall;
 pub mod owner_update;
 pub mod owner_watch;
-mod owner_busy;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

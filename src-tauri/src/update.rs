@@ -206,7 +206,8 @@ pub fn at_quit(app: &AppHandle) {
 
 fn decide(app: &AppHandle, quitting: bool) -> Option<mm_core::updater::How> {
     let owner = OWNER.get()?.upgrade()?;
-    let pending_for = app.state::<Pending>().0.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|f| f.at.elapsed());
+    let pending_for =
+        app.state::<Pending>().0.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|f| f.at.elapsed());
     pending_for?;
     let visible = app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(true));
     let facts = mm_core::updater::InstallFacts {
@@ -241,7 +242,9 @@ fn install_alone(app: &AppHandle, how: mm_core::updater::How) {
             .installer_args(args)
             .build()
             .map_err(|e| e.to_string())?;
-        up.restore_update(f.update.raw_json.clone()).map_err(|e| e.to_string())?.ok_or_else(|| "no update in the manifest".to_string())
+        up.restore_update(f.update.raw_json.clone())
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "no update in the manifest".to_string())
     })();
     let update = match rebuilt {
         Ok(u) => u.restart_after_install(false),
