@@ -9,8 +9,9 @@
  * square, flat on the ground, and as low as reads from the game camera: a tall box hides the ground a
  * teleport is aimed at. The "Radiant & Dire" style gives the Dire trees (the dire_tree models the map
  * puts on that side, crates/mm-core/src/looks/tree_sets.rs) the Dire block and every other tree the
- * Radiant one. 24 units tall: river trees stand on z 0 under water whose surface is z 16, so a
- * 16-unit block sat level with the water and flickered through it.
+ * Radiant one. 24 units tall at the middle: river trees stand on z 0 under water whose surface is z 16, so a
+ * 16-unit block sat level with the water and flickered through it. The top leans by about 3 units
+ * corner to corner (SLOPE) so neighbouring blocks, which overlap, never share a plane.
  *
  * The sources go into a throwaway addon under content/ and game/dota_addons/ (the Workshop Tools'
  * resourcecompiler compiles only there), which is removed afterwards. One zip per style, each with a
@@ -42,17 +43,26 @@ const STYLES = [
 ];
 
 const HALF = 63.5;
+/** Height gained per unit along x and along y: unequal, so no offset of the 64-unit grid leaves two tops level. */
+const SLOPE = [0.03, 0.017];
 const DIR = 'd2mm_grid2';
 
 /** The block as a keyvalues2 DMX: a top and four sides, each its own 0..1 UV square, faces counter-clockwise seen from outside. */
 export function blockDmx(look, height) {
-  const H = height;
+  // the top leans a little (SLOPE units of height per unit across): trees stand 64 units apart and
+  // their 127-unit blocks overlap, so two level tops at one height fought over the same pixels and
+  // flickered; leaning, one of any two overlapping tops is always the higher there
+  const z = (x, y) => height + SLOPE[0] * x + SLOPE[1] * y;
+  const c = [[-HALF, -HALF], [HALF, -HALF], [HALF, HALF], [-HALF, HALF]];
+  const top = c.map(([x, y]) => [x, y, z(x, y)]);
+  const wall = (i, j, n) => ({ mat: 'side', n, p: [[...c[i], 0], [...c[j], 0], top[j], top[i]] });
+  const lean = Math.hypot(SLOPE[0], SLOPE[1], 1);
   const quads = [
-    { mat: 'top', n: [0, 0, 1], p: [[-HALF, -HALF, H], [HALF, -HALF, H], [HALF, HALF, H], [-HALF, HALF, H]] },
-    { mat: 'side', n: [0, -1, 0], p: [[-HALF, -HALF, 0], [HALF, -HALF, 0], [HALF, -HALF, H], [-HALF, -HALF, H]] },
-    { mat: 'side', n: [1, 0, 0], p: [[HALF, -HALF, 0], [HALF, HALF, 0], [HALF, HALF, H], [HALF, -HALF, H]] },
-    { mat: 'side', n: [0, 1, 0], p: [[HALF, HALF, 0], [-HALF, HALF, 0], [-HALF, HALF, H], [HALF, HALF, H]] },
-    { mat: 'side', n: [-1, 0, 0], p: [[-HALF, HALF, 0], [-HALF, -HALF, 0], [-HALF, -HALF, H], [-HALF, HALF, H]] },
+    { mat: 'top', n: [-SLOPE[0] / lean, -SLOPE[1] / lean, 1 / lean], p: top },
+    wall(0, 1, [0, -1, 0]),
+    wall(1, 2, [1, 0, 0]),
+    wall(2, 3, [0, 1, 0]),
+    wall(3, 0, [-1, 0, 0]),
   ];
   const uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
   const pos = []; const tex = []; const nrm = []; const faces = { top: [], side: [] };
