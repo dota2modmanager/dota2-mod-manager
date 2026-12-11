@@ -28,6 +28,9 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             let text: String =
                 crate::js::string(&if crate::js::truthy(&a0) { a0 } else { json!("") }).chars().take(2000).collect();
             o.diag(&format!("renderer: {text}"));
+            if o.telemetry_on.load(std::sync::atomic::Ordering::SeqCst) {
+                o.telemetry.count_renderer_error(&text);
+            }
             // kept apart as well: in the log they are twenty lines among two thousand
             let mut c = o.core();
             c.renderer_errors.push(json!({ "at": crate::mods_listing::iso_now(), "text": text }));
