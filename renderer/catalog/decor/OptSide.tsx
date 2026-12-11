@@ -34,6 +34,9 @@ export const SECTIONS: { title: () => string; sliders: SliderText[] }[] = [
   { title: () => L`Погода`, sliders: [
     { id: 'weather', name: () => L`Погода`, steps: [() => L`Как в игре`, () => L`Без дождя, снега и прочей погоды`] },
   ] },
+  { title: () => L`Туман войны`, sliders: [
+    { id: 'fowEdge', name: () => L`Граница тумана`, steps: [() => L`Как в игре`, () => L`Чёткая: без размытия и колебаний, с тонкой линией`] },
+  ] },
 ];
 
 const LEVEL_NAMES: Record<LevelId, () => string> = {

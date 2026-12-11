@@ -10,7 +10,7 @@ import type { DecorCardModel } from '../../catalog/decor/DecorCard.tsx';
 import type { DecorModalModel, Sides } from '../../catalog/decor/DecorModal.tsx';
 import type { MapLineStyle } from '../../api/app.ts';
 import type { DecorGroup, MapKind } from '../../api/content.ts';
-import { LOOK_GROUPS, fromRecord, groupsOf, lookOfRecord, withStep } from '../../catalog/decor/levels.ts';
+import { LOOK_GROUPS, fromRecord, groupsOf, lookOfRecord, withLevel, withStep } from '../../catalog/decor/levels.ts';
 import { DEFAULT_LINE_STYLE, normalizeLineStyle, sameLineStyle } from '../../catalog/decor/line-style.ts';
 import { catalogData } from '../../catalog/data.ts';
 import type { Mod } from '../../catalog/types.ts';
@@ -159,7 +159,7 @@ function draw(): void {
   showDecorModal(m, {
     close: closeOverlay,
     step: (id, n) => { m = { ...m, groups: withStep(m.groups, id, n) }; draw(); },
-    level: (id) => { m = { ...m, groups: groupsOf(id) }; draw(); },
+    level: (id) => { m = { ...m, groups: withLevel(id, m.groups) }; draw(); },
     look: (kind, side, id) => {
       if (!m.looks) return;
       m = { ...m, looks: { ...m.looks, chosen: { ...m.looks.chosen, [kind]: { ...m.looks.chosen[kind], [side]: id } } } };

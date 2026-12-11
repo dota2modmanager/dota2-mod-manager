@@ -5,7 +5,7 @@ import type { Reply } from './reply.ts';
 
 /** A group the Optimization window takes out of the game (crates/mm-core/src/looks/map_optimize.rs). */
 export type DecorGroup = 'critters' | 'grass' | 'stains' | 'smallRocks' | 'rocks' | 'waterfalls' | 'river' | 'mapFx' | 'rays' | 'fires'
-  | 'towerFx' | 'courierFx' | 'eventFx' | 'weather' | 'treesSimple' | 'trees' | 'dusk' | 'dark';
+  | 'towerFx' | 'courierFx' | 'eventFx' | 'weather' | 'fowEdge' | 'treesSimple' | 'trees' | 'dusk' | 'dark';
 
 /** A layer of a terrain blend: its picture as PNG bytes, its tint (linear) and its UV scale. */
 /** plain: a terrain's one picture on a plain shader, which the game draws without the blend's painted colour */
