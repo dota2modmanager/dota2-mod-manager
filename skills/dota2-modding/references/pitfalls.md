@@ -18,6 +18,7 @@ before trying a fix.
 | Aghanim's blue sparks on a red hero | Valve's shared Scepter effect, the same on every hero | Leave it: changing it changes every hero |
 | Your new effect never shows; `console.log` says "invalid particle definition" | It uses `C_INIT_CreateWithinSphere`, which compiles but the game no longer takes | `C_INIT_CreateWithinSphereTransform` with a transform input; copy operators from a recent Valve file ([recolor.md](recolor.md)) |
 | Particles stay round the hero after a cast | A continuous emitter in a child of a long-lived effect | An instantaneous burst with short lives |
+| Rings or sparks stay on the map for the rest of the match | A continuous emitter with no `m_flEmissionDuration` in an effect the game never destroys | A duration, or an instantaneous burst ([recolor.md](recolor.md)) |
 | An ability no longer reads as itself | Swapped-in models at the old size and number cover the hero and the effect | Fewer and smaller, and keep the plain effect's signature part (its dark cloud) as a child |
 | A model swapped into an effect wears the old one's skin | `m_hOverrideMaterial` on the renderer | Remove it |
 | A trail or a ring you wrote draws nothing, and the log is clean | `C_OP_RenderTrails` and the flat ring renderer, written by hand | The same particles as sprites ([recolor.md](recolor.md)) |
@@ -55,6 +56,11 @@ before trying a fix.
 | A wide cloth surface crumples in poses | Cloth chains have no links between them and drift apart | Hold them firmly, or keep the surface on the skeleton |
 | A fitted beard from another hero shows facets and spikes | Its low mesh was shaped for another face | An item made for your hero, in your material |
 | Item effects hang in the air | They are bound to attachment points of the item's own model, which your model lacks | Leave them out, or hang them on a particle the hero always has ([items-from-game.md](items-from-game.md)) |
+| Black speckles all over a new garment | New faces sample the whole old texture through default UVs | Paint new parts from a flat colour ([custom-models.md](custom-models.md)) |
+| A trim stands off a garment like hoses, a strip crosses the back | The trim is separate geometry swept along the edge | Paint it on the cloth and swell the vertices under it |
+| A cloth hat floats or hangs loose | The chain's parent bone has no vertices, so the compiler dropped it | Weight the part's base to the hero's bone |
+| One of two held weapons is still the old one | The other is part of another slot's model | List the bones each default model weights ([custom-models.md](custom-models.md)) |
+| A part wears the old texture; compile and doctor are clean | Its vmdl is named differently from the part, and no remap was added | Check that the compiled model names your vmat |
 
 ## Animations
 
@@ -94,3 +100,4 @@ before trying a fix.
 | The doctor and the bench checked an old VPK | `Select-Object -First 1` after the pack in PowerShell stopped the pipeline and killed the packer | Never cut the output of a step that writes |
 | A part from an earlier test build came back | A partial rebuild left the stage as the test left it | Rebuild with the whole build script every time |
 | A confident report turned out wrong | The bench's attack verdict on a dark model | Look at the frames; the verdict is a hint |
+| Clean renders and a clean doctor, broken in the game | A Blender render shows neither particles nor cloth | Effects and cloth are not done until seen in the game |

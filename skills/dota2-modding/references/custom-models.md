@@ -43,6 +43,13 @@ its chain stayed. Read the default item's `model_player` in `items_game.txt` (`n
 prints it) and replace that file. Keep the attachment points the hero's abilities use on it
 (`attach_chain` and the like): an ability effect starts from them.
 
+**The pieces of a pair can live in different slots.** A hero that holds two weapons may carry only
+one in the weapon's model; the other is part of another item, weighted to the other wrist. Before
+replacing "the weapon", list which bones each default model weights. A vmdl can also be named
+differently from the FBX it takes, so a script that adds material remaps by the part's name skips
+it in silence: compile and doctor stay clean and the part wears its old texture. After a build,
+check that every model you meant to change names your new vmat.
+
 **A slot can be a whole limb.** Some heroes have an arm or a leg as an item. Replace it with your
 own (a mirrored copy of the other hand, a sleeve), and hide what of the body is under it with the
 translucency map.
@@ -86,6 +93,12 @@ hands in the bind pose.
 
 A long cape over spread arms in the bind pose crumples when the arms come down. Keep capes over
 the shoulders short, or give their front edges spine weights.
+
+A trim along a garment's edge (fur, piping, a hem) belongs **on the cloth itself**. Built as tubes
+swept along the edge and weighted from the nearest cloth, it stood away from the garment in the
+game like hoses, in front of the face and as a strip across the back. Paint the band into the
+texture by distance to the edge curve and swell the vertices under it along their normals: it
+bends with the cloth because it is the cloth.
 
 ### A head inside a hood, a mask on the face
 
@@ -199,6 +212,11 @@ python scripts/cloth.py "<addon>/models/heroes/<hero>/hat.vmdl" \
   cloth took. An empty block compiles without a word.
 - Bones the game simulates as cloth ignore clips ([animations.md](animations.md)).
 
+**A cloth chain on an item hangs from a hero bone the mesh really uses.** The chain's first bone
+needs a parent among the hero's bones, and some vertex of the part must be weighted to that parent.
+With none, the compiler drops the unused bone and the chain hangs unattached: a hat floated beside
+the head until its lowest ring was weighted to the head bone.
+
 ### A face: expressions, teeth, a beard
 
 - **An expression is in the hero's morphs.** A hero's head carries facial morph targets (FACS:
@@ -225,6 +243,15 @@ in the game: each UV island got its own blur. Compute the shading per vertex ins
 occlusion, distance to the trims and straps, 3D noise), store it in a vertex colour, and bake that
 through an emission shader to a non-colour float image with a 16 px margin. Neighbouring islands
 then agree along every seam.
+
+### New geometry has no old texture
+
+Baking a new atlas often samples the part's old texture through its old UVs. A mesh you made in
+Blender has none that mean anything: a UV layer added to it lays **every face over the whole 0..1
+square**, so each face samples the entire old sheet, dark areas included. A new coat came out
+covered in black speckles that looked like a noisy bake. Mark new parts (park their old UVs far
+outside the sheet), paint them from a flat colour, and look at the finished atlas zoomed in
+before blaming the bake.
 
 ## 6. Materials
 
