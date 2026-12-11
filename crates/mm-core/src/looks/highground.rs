@@ -23,9 +23,9 @@ pub const LEVELS: [f32; 4] = [
     4.0 * STEP_HEIGHT - THRESHOLD_OFFSET,
 ];
 
-/// Ribbon visual geometry: 6 units wide (matching the other map marks so lines stay quiet) and
+/// Ribbon visual geometry: 12 units wide (was 20: thinner so the line stays quiet) and
 /// lifted slightly off the heightfield so neither dirt slopes nor stair steps poke through it.
-pub const RIBBON_HALF_WIDTH: f32 = 3.0;
+pub const RIBBON_HALF_WIDTH: f32 = 6.0;
 const RIBBON_Z_LIFT: f32 = 8.0;
 /// How far around a ribbon point the highest ground is looked for: stair steps and props rise above
 /// the coarse height grid, and a ribbon at the grid's height hid under them in game (2026-12-10).

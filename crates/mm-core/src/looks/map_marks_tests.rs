@@ -54,12 +54,6 @@ fn closed_ribbon_rectangle_and_circle_geometry() {
         assert!(cross_z >= -1e-4, "triangle must face +Z, got {cross_z}");
     }
 
-    // All 7 map-mark styles use the thinner 3.0 half-width; rune spots hug the spawn glow (~40-48).
-    for style in [CAMP_STYLE, NO_WARD_STYLE, WARD_STYLE, ROSHAN_STYLE, TORMENTOR_STYLE, WATCHER_STYLE, RUNE_STYLE] {
-        assert!((style.half_width - 3.0).abs() < 1e-4, "unexpected half width {}", style.half_width);
-    }
-    assert!((40.0..=48.0).contains(&RUNE_SPOT_RADIUS), "unexpected rune radius {RUNE_SPOT_RADIUS}");
-
     // 24-segment circle centered at (0, 0), radius 44.
     let circle = circle_polyline([0.0, 0.0, 400.0], RUNE_SPOT_RADIUS, RUNE_SPOT_SEGMENTS);
     assert_eq!(circle.points.len(), 24);

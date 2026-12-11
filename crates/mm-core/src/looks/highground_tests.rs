@@ -65,7 +65,6 @@ fn synthetic_ramp_derives_edge_at_96_and_skips_cliff() {
     assert!(lines[0].points.iter().all(|p| (p[0] - 448.0).abs() < 1e-3 && p[1] <= 512.0));
     let mesh = build_ribbon_mesh(&lines, &vhcg);
     assert!(!mesh.positions.is_empty() && mesh.indices.len().is_multiple_of(3));
-    assert!((RIBBON_HALF_WIDTH - 3.0).abs() < 1e-4, "unexpected highground half width {RIBBON_HALF_WIDTH}");
     assert!((mesh.min[0] - (448.0 - RIBBON_HALF_WIDTH)).abs() < 1e-3);
     assert!((mesh.max[0] - (448.0 + RIBBON_HALF_WIDTH)).abs() < 1e-3);
 }

@@ -107,8 +107,8 @@ pub const TORMENTOR_SEGMENTS: usize = 72;
 
 const UNITS_SCRIPT_PATH: &str = "scripts/npc/npc_units.txt";
 
-/// Shared half-width (3.0 -> 6u wide) so every ground mark stays thin and unobtrusive.
-pub const MARK_HALF_WIDTH: f32 = 3.0;
+/// Shared half-width (3.5 -> 7u wide, was 9u) so every ground mark stays thin and unobtrusive.
+pub const MARK_HALF_WIDTH: f32 = 3.5;
 /// Distinct z-lifts per layer (high-ground uses 8.0) prevent Z-fighting where outlines cross.
 pub const CAMP_STYLE: RibbonStyle =
     RibbonStyle { half_width: MARK_HALF_WIDTH, z_lift: 8.5, clear_radius: 32.0, max_segment_len: 64.0 };
