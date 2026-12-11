@@ -486,7 +486,8 @@ fn real_map_extracts_all_marks_and_injects_layers() {
         .and_then(|p| Index::open(&p).ok())
         .map(|pak| read_ward_vision_radius(&pak))
         .unwrap_or(WARD_VISION_RADIUS);
-    let dashes: Vec<RibbonPolyline> = hills.iter().flat_map(|h| dashed_circle(*h, ward_r, WARD_VISION_DASHES)).collect();
+    let dashes: Vec<RibbonPolyline> =
+        hills.iter().flat_map(|h| dashed_circle(*h, ward_r, WARD_VISION_DASHES)).collect();
     assert_eq!(dashes.len(), hills.len() * WARD_VISION_DASHES);
 
     // 6. Roshan pit borders (`trigger_boss_attackable`): 2 pits enclosing both Roshan spawn centers.
@@ -642,9 +643,16 @@ fn real_map_extracts_all_marks_and_injects_layers() {
     let vwnod_refs = resource::references(&vwnod).unwrap();
     let vmap = built_all.read("maps/dota.vmap_c").unwrap().unwrap();
     let vmap_refs = resource::references(&vmap).unwrap();
-    for path in
-        [HG_MODEL_PATH, CAMP_MODEL, WARD_MODEL, NO_WARD_MODEL, RUNE_MODEL, WARD_VISION_MODEL, ROSHAN_MODEL, TORMENTOR_MODEL]
-    {
+    for path in [
+        HG_MODEL_PATH,
+        CAMP_MODEL,
+        WARD_MODEL,
+        NO_WARD_MODEL,
+        RUNE_MODEL,
+        WARD_VISION_MODEL,
+        ROSHAN_MODEL,
+        TORMENTOR_MODEL,
+    ] {
         assert!(vwnod_refs.iter().any(|r| r == path), "n0.vwnod_c missing ref {path}");
         assert!(vmap_refs.iter().any(|r| r == path), "dota.vmap_c missing ref {path}");
     }
