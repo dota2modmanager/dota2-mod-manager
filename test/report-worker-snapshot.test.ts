@@ -274,7 +274,7 @@ test('snapshot isolates source failures, HTTP errors, bad JSON, and timeouts wit
     const mockFetch = (url: string, init?: RequestInit) => {
       if (url.includes('/releases')) return Promise.reject(new Error('network down'));
       if (url.includes('api.github.com/repos/')) return Promise.resolve(new Response('rate limit', { status: 403 }));
-      if (url.includes('discord.com')) return Promise.resolve(new Response('not json{', { status: 200 }));
+      if (new URL(url).hostname.endsWith('discord.com')) return Promise.resolve(new Response('not json{', { status: 200 }));
       if (url.includes('downloads.json')) {
         // hangs until aborted by timeout
         return new Promise<Response>((_, reject) => {
