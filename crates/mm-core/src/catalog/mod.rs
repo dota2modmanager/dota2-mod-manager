@@ -9,6 +9,7 @@ pub mod deep_links;
 pub mod download_stats;
 pub mod event_gift;
 pub mod event_rewards;
+pub mod event_road;
 pub mod feature_gate;
 pub mod fingerprints;
 pub mod icon_match;

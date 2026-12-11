@@ -13,7 +13,8 @@ use crate::i18n::t;
 use crate::installer::Installer;
 use crate::owner::{arg, Owner, R};
 
-pub const CHANNELS: &[&str] = &["event:giftRedeem", "event:rewardsManifest", "event:rewardInstall"];
+pub const CHANNELS: &[&str] =
+    &["event:giftRedeem", "event:rewardsManifest", "event:rewardInstall", "event:road", "event:download"];
 
 pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
     CHANNELS.contains(&channel).then(|| answer(o, channel, args))
@@ -28,6 +29,19 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> R {
                 (c.net.clone(), c.social.session_token(), c.app_token.clone())
             };
             crate::event_gift::redeem(&net, crate::event_gift::EVENT_API, session.as_deref(), token.as_deref(), &typed)
+        }
+        // the road's count from the event's Worker (catalog/event_road.rs); the call is off the lock
+        "event:road" => {
+            let net = o.core().net.clone();
+            crate::event_road::road(&net, crate::event_gift::EVENT_API)
+        }
+        "event:download" => {
+            let key = crate::js::string(&arg(args, 0));
+            let (net, session, token) = {
+                let c = o.core();
+                (c.net.clone(), c.social.session_token(), c.app_token.clone())
+            };
+            crate::event_road::hit(&net, crate::event_gift::EVENT_API, session.as_deref(), token.as_deref(), &key)
         }
         "event:rewardsManifest" => {
             let (net, rewards) = {

@@ -143,6 +143,9 @@ type UpdateEvent = { type: 'available' | 'portable' | 'download' | 'downloaded';
 
 /** One reward of the event's manifest (crates/mm-core/src/catalog/event_rewards.rs): the window
  *  gets no file address and no hash, those stay in the core. `preview` is the CDN's own webp. */
+/** one download on the event's road: who, which mod, its category, when (ms) */
+export interface EventRoadDownload { who: string; title: string; cat: string; at: number }
+
 export interface EventRewardMod {
   id: string;
   name: { en: string; ru?: string };
@@ -482,6 +485,10 @@ export interface AppApi {
   /** the winter event's gift: a key won on the catalog site, spent on the account (crates/mm-core/src/catalog/event_gift.rs) */
   event: {
     giftRedeem: (key: string) => Promise<Reply<{ reward: 'gift' }>>;
+    /** the road: everybody's downloads from the app while the event runs, and the last of them (crates/mm-core/src/catalog/event_road.rs) */
+    road: () => Promise<Reply<{ downloads: number; feed: EventRoadDownload[]; startsAt: string | null; endsAt: string | null }>>;
+    /** one catalog mod downloaded by the signed-in account; a mod counts once per account */
+    download: (key: string) => Promise<Reply<{ counted: boolean; downloads: number | null }>>;
     /** the rewards manifest from the project's CDN; offline with no cached copy it answers an error */
     rewardsManifest: () => Promise<Reply<{ mods: EventRewardMod[] }>>;
     /** one reward installed as a catalog mod, its record marked `event:<id>` for the shelf */

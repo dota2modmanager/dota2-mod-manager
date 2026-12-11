@@ -228,7 +228,8 @@ export function initEventTab(): void {
   const src = eventSource();
   // a round may have ended while the app was shut: counted now, when the slots are there to hide in.
   // The marks the count has reached are kept for good (event/rewards.ts), the shelf in My mods pays them out.
-  const count = () => { syncUnlocked(src.state(counter()).downloads); };
+  // the road's count is the event Worker's: asked again every half minute, as long as its cache lives
+  const count = () => { void src.refreshRoad().then(() => syncUnlocked(src.state(counter()).downloads)); };
   count();
   window.setInterval(count, 30_000);
   if (hooked) return;
