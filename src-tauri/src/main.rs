@@ -542,6 +542,10 @@ fn main() {
         .expect("the Tauri shell failed to build")
         .run(|app, event| match event {
             tauri::RunEvent::Exit => {
+                // the person quit for real: a fetched version installs on the way out
+                if app.try_state::<std::sync::Arc<window::Shell>>().is_some_and(|s| s.is_quitting()) {
+                    update::at_quit(app);
+                }
                 if let Some(owner) = app.try_state::<Owner>() {
                     owner.0.stop();
                 }

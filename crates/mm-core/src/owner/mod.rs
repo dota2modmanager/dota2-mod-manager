@@ -19,6 +19,7 @@ pub mod large_answer;
 pub mod owner_account;
 pub mod owner_app;
 pub mod owner_bisect;
+mod owner_busy;
 pub mod owner_community;
 pub mod owner_compiler;
 pub mod owner_creator;
@@ -57,7 +58,7 @@ pub mod owner_update;
 pub mod owner_watch;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
 
 use serde_json::{json, Value};
@@ -187,6 +188,8 @@ pub struct Owner {
     pub telemetry_on: AtomicBool,
     /// a rebuild after a Dota update runs off the lock (rebuild_later); install-like channels wait
     rebuilding: AtomicBool,
+    /// turns of channels that write the game being answered now ([`writes_game`])
+    writing: AtomicUsize,
 }
 
 #[derive(Default)]
@@ -412,6 +415,7 @@ impl Owner {
             telemetry,
             telemetry_on,
             rebuilding: AtomicBool::new(false),
+            writing: AtomicUsize::new(0),
         });
         // the arcana bases downloaded before the app made them all from the game's files
         let old_bases = owner.opts.user_data.join("arcana-bases");
@@ -580,6 +584,7 @@ impl Owner {
     /// One of the window's channels, when it is the owner's.
     pub fn invoke(&self, channel: &str, args: &[Value]) -> Option<R> {
         let _turn = core_watch::answering(channel);
+        let _writing = owner_busy::writes_game(channel).then(|| owner_busy::Writing::start(&self.writing));
         GROUPS.iter().find_map(|(names, handle)| {
             let answer = handle(self, channel, args)?;
             // the name as the owner spells it, never the window's string, and never an argument

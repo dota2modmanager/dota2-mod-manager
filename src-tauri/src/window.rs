@@ -163,6 +163,11 @@ impl Shell {
         self.keeper.lock().unwrap_or_else(|e| e.into_inner()).quitting = true;
     }
 
+    /// Whether the quit under way is the person's own (`quitting`), not a restart.
+    pub fn is_quitting(&self) -> bool {
+        self.keeper.lock().unwrap_or_else(|e| e.into_inner()).quitting
+    }
+
     /// The scale the page shows, as the window last set it.
     pub fn set_zoom(&self, z: f64) {
         *self.zoom.lock().unwrap_or_else(|e| e.into_inner()) = z;

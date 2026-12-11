@@ -137,6 +137,13 @@ impl Telemetry {
         }
     }
 
+    /// The counts on disk now, not at the next SAVE_EVERY: the process is about to end (an update
+    /// installing itself exits from inside the updater).
+    pub fn save_now(&self) {
+        let s = self.state().0.clone();
+        self.save(&s);
+    }
+
     /// Off: what was counted goes, so switching back on does not send the time it was off.
     pub fn forget_counts(&self) {
         let mut st = self.state();
