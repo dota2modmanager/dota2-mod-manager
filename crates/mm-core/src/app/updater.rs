@@ -10,6 +10,8 @@
 //! events come in through [`Updater::available`], [`Updater::downloaded`] and [`Updater::error`],
 //! and the shell runs [`Updater::round`] every [`EVERY`] ms.
 
+use std::time::Duration;
+
 use crate::beta::BETA_CHANNEL;
 use serde::Serialize;
 
@@ -17,6 +19,56 @@ use serde::Serialize;
 pub const MIRROR: &str = "https://cdn.dota2modmanager.com/updates/";
 /// How often an open window looks again.
 pub const EVERY: u64 = 4 * 60 * 60 * 1000;
+/// How long a fetched version waits, with the window in the tray, before it installs itself.
+pub const IDLE_WAIT: Duration = Duration::from_secs(10 * 60);
+/// How often the shell asks [`when_to_install`] while a version waits.
+pub const IDLE_LOOK: Duration = Duration::from_secs(2 * 60);
+
+/// What [`when_to_install`] weighs. Telemetry two days after a release: most installs still ran
+/// the old version, because the app lives in the tray and nobody clicks "restart".
+#[derive(Debug, Clone, Default)]
+pub struct InstallFacts {
+    /// How long the fetched version has waited; None when nothing is fetched for an unattended install.
+    pub pending_for: Option<Duration>,
+    /// The window is on screen (a minimised one counts: its owner comes back to it).
+    pub visible: bool,
+    /// An install, apply, removal, pack or item table build is running.
+    pub busy: bool,
+    /// Dota is open: the tray copy serves the match, and a restart then is the riskiest moment.
+    pub game_open: bool,
+    pub portable: bool,
+    pub macos: bool,
+    /// The build replaces itself without asking anything (Windows' installer, run silent).
+    pub silent_install: bool,
+    /// The person quit for real: the tray's Quit, or the last window closed with the tray off.
+    pub quitting: bool,
+}
+
+/// How an unattended install goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum How {
+    /// Install and start again hidden in the tray, as a start at sign-in is.
+    RestartHidden,
+    /// Install and stay closed: the person had quit.
+    NoRestart,
+}
+
+/// Whether a fetched version installs itself now, without the person. Never in front of them,
+/// never under an operation, never for a build that cannot replace itself quietly.
+pub fn when_to_install(f: &InstallFacts) -> Option<How> {
+    let waited = f.pending_for?;
+    if f.portable || f.macos || !f.silent_install || f.busy {
+        return None;
+    }
+    // the window is going away and the person asked for it: nothing left on screen to interrupt
+    if f.quitting {
+        return Some(How::NoRestart);
+    }
+    if f.visible || f.game_open || waited < IDLE_WAIT {
+        return None;
+    }
+    Some(How::RestartHidden)
+}
 
 /// One address for both channels: the updater asks for latest or beta by itself.
 pub fn mirror_for() -> &'static str {
@@ -205,5 +257,52 @@ impl<U: UpdaterLike> Updater<U> {
 
     pub fn channel(&self) -> String {
         (self.channel)()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// In the tray on Windows, the version fetched long enough ago, nothing running.
+    fn idle() -> InstallFacts {
+        InstallFacts { pending_for: Some(IDLE_WAIT), silent_install: true, ..InstallFacts::default() }
+    }
+
+    #[test]
+    fn a_version_waiting_in_the_tray_installs_and_starts_again_hidden() {
+        assert_eq!(when_to_install(&idle()), Some(How::RestartHidden));
+        let fresh = InstallFacts { pending_for: Some(IDLE_WAIT - Duration::from_secs(1)), ..idle() };
+        assert_eq!(when_to_install(&fresh), None, "fetched under ten minutes ago");
+    }
+
+    #[test]
+    fn nothing_installs_in_front_of_the_person_or_under_an_operation() {
+        assert_eq!(when_to_install(&InstallFacts { visible: true, ..idle() }), None);
+        assert_eq!(when_to_install(&InstallFacts { busy: true, ..idle() }), None);
+        assert_eq!(when_to_install(&InstallFacts { game_open: true, ..idle() }), None);
+        assert_eq!(when_to_install(&InstallFacts { pending_for: None, ..idle() }), None);
+    }
+
+    #[test]
+    fn a_build_that_cannot_replace_itself_quietly_never_installs_alone() {
+        for f in [
+            InstallFacts { portable: true, ..idle() },
+            InstallFacts { macos: true, ..idle() },
+            InstallFacts { silent_install: false, ..idle() },
+        ] {
+            assert_eq!(when_to_install(&f), None, "{f:?}");
+            assert_eq!(when_to_install(&InstallFacts { quitting: true, ..f.clone() }), None, "{f:?} at quit");
+        }
+    }
+
+    #[test]
+    fn a_real_quit_installs_at_once_and_does_not_start_again() {
+        // the window may still be up as the person quits, and the wait does not apply
+        let quit = InstallFacts { quitting: true, visible: true, pending_for: Some(Duration::ZERO), ..idle() };
+        assert_eq!(when_to_install(&quit), Some(How::NoRestart));
+        assert_eq!(when_to_install(&InstallFacts { game_open: true, ..quit.clone() }), Some(How::NoRestart));
+        assert_eq!(when_to_install(&InstallFacts { busy: true, ..quit.clone() }), None);
+        assert_eq!(when_to_install(&InstallFacts { pending_for: None, ..quit }), None);
     }
 }

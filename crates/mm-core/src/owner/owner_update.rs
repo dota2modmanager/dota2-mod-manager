@@ -4,12 +4,13 @@
 //! testers and the setting, so a tester taken off the list is back on stable at the next look.
 //! Only the shell starts it, and only in a packaged build that is not held to a sandbox.
 
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, Weak};
 
 use serde_json::json;
 
 use crate::owner::Owner;
-use crate::updater::{Updater, UpdaterLike, EVERY};
+use crate::updater::{How, Updater, UpdaterLike, EVERY};
 
 /// The driver, around the shell's updater.
 pub type Driver = Mutex<Updater<Box<dyn UpdaterLike + Send>>>;
@@ -99,6 +100,25 @@ pub fn report(o: &Owner) -> Option<serde_json::Value> {
     with(o, |u| json!({ "available": true, "lastError": u.last_error() }))
 }
 
+/// The usage key of an update installing itself.
+pub fn usage_key(how: How) -> &'static str {
+    match how {
+        How::RestartHidden => "update:idleInstall",
+        How::NoRestart => "update:quitInstall",
+    }
+}
+
+/// An update about to install itself without the person: logged, and counted on disk at once,
+/// because the updater ends the process before any later save.
+pub fn installing_alone(o: &Owner, how: How) {
+    let key = usage_key(how);
+    o.diag(&format!("update: installing without the window ({key})"));
+    if o.telemetry_on.load(Ordering::SeqCst) {
+        o.telemetry.count(key);
+        o.telemetry.save_now();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,6 +180,7 @@ mod tests {
             told.clone(),
         );
         assert!(report(&o).is_none(), "no updater until the shell starts one");
+        assert!(!o.busy(), "nothing runs at start, so an update may install itself");
         let seen = Arc::new(Mutex::new(Vec::new()));
         start(&o, Box::new(Seen(seen.clone())));
         // a build that cannot install an update over itself fetches nothing either
@@ -178,5 +199,26 @@ mod tests {
         assert_eq!(seen.lock().unwrap().iter().filter(|s| *s == "github false").count(), 1);
         drop(o);
         let _ = std::fs::remove_dir_all(&ud);
+    }
+
+    #[test]
+    fn the_usage_keys_of_an_update_installing_itself_pass_the_services_filter() {
+        // tools/ops/report-worker/worker.mjs keeps only ^[a-z][A-Za-z0-9]{0,30}:[A-Za-z0-9]{1,40}$
+        for how in [How::RestartHidden, How::NoRestart] {
+            let (head, tail) = usage_key(how).split_once(':').unwrap();
+            assert!(head.starts_with(|c: char| c.is_ascii_lowercase()) && head.len() <= 31);
+            assert!(head.chars().chain(tail.chars()).all(|c| c.is_ascii_alphanumeric()));
+            assert!((1..=40).contains(&tail.len()));
+        }
+    }
+
+    #[test]
+    fn the_channels_that_write_the_game_hold_an_update_back() {
+        for ch in ["mods:install", "mods:removeMany", "packs:combine", "presets:apply", "hud:install", "grid:apply"] {
+            assert!(crate::owner::owner_busy::writes_game(ch), "{ch}");
+        }
+        for ch in ["update:install", "mods:list", "settings:get"] {
+            assert!(!crate::owner::owner_busy::writes_game(ch), "{ch}");
+        }
     }
 }

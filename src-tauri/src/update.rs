@@ -15,9 +15,17 @@ use tauri::{AppHandle, Manager};
 #[cfg(not(target_os = "macos"))]
 use tauri_plugin_updater::UpdaterExt;
 
-/// The version fetched and waiting for the restart that installs it.
+/// The version fetched and waiting for the restart that installs it: the update, its bytes, the
+/// manifest it came from, and when it was fetched.
 #[derive(Default)]
-pub struct Pending(Mutex<Option<(tauri_plugin_updater::Update, Vec<u8>)>>);
+pub struct Pending(Mutex<Option<Fetched>>);
+
+pub struct Fetched {
+    update: tauri_plugin_updater::Update,
+    bytes: Vec<u8>,
+    url: String,
+    at: std::time::Instant,
+}
 
 /// Where one look goes: the manifest for this channel on this feed.
 pub fn manifest_url(feed: &Feed, channel: &str) -> String {
@@ -101,7 +109,8 @@ impl TauriUpdater {
             }
             match update.download(|_, _| {}, || {}).await {
                 Ok(bytes) => {
-                    *app.state::<Pending>().0.lock().unwrap_or_else(|e| e.into_inner()) = Some((update, bytes));
+                    *app.state::<Pending>().0.lock().unwrap_or_else(|e| e.into_inner()) =
+                        Some(Fetched { update, bytes, url: url.clone(), at: std::time::Instant::now() });
                     mm_core::owner_update::downloaded(&o, &version);
                 }
                 Err(e) => mm_core::owner_update::error(&o, &e.to_string()),
@@ -156,11 +165,99 @@ impl TauriUpdater {
 /// The window's "restart and update": the fetched version installs (on Windows its installer
 /// takes over and this process ends) and the app starts again.
 pub fn install(app: &AppHandle) -> Result<serde_json::Value, String> {
-    let Some((update, bytes)) = app.state::<Pending>().0.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+    let Some(Fetched { update, bytes, .. }) = app.state::<Pending>().0.lock().unwrap_or_else(|e| e.into_inner()).take()
+    else {
         return Err("no update has been fetched".into());
     };
     update.install(bytes).map_err(|e| e.to_string())?;
     app.restart();
+}
+
+/// The owner the unattended install asks whether it is busy (set when the updater starts).
+static OWNER: std::sync::OnceLock<Weak<Owner>> = std::sync::OnceLock::new();
+
+/// Telemetry: two days after a release most installs still ran the old version, because the app
+/// lives in the tray and nobody clicks "restart". On Windows a fetched version now installs itself
+/// when nobody is looking (mm_core::updater::when_to_install): in the tray for a while with
+/// nothing running, or at a real quit. Started with the updater (src/backend.rs).
+pub fn watch_idle(app: AppHandle, owner: Weak<Owner>) {
+    let _ = OWNER.set(owner);
+    if !cfg!(windows) {
+        return;
+    }
+    let spawned = std::thread::Builder::new().name("update-idle".into()).spawn(move || loop {
+        std::thread::sleep(mm_core::updater::IDLE_LOOK);
+        if let Some(how) = decide(&app, false) {
+            install_alone(&app, how);
+        }
+    });
+    if let Err(e) = spawned {
+        mm_core::say!("[mm-shell] no thread for the idle update: {e}");
+    }
+}
+
+/// A real quit (the tray's Quit, the window's Quit): a fetched version installs on the way out.
+/// Called from RunEvent::Exit; does nothing unless the shell marked the quit as the person's own.
+pub fn at_quit(app: &AppHandle) {
+    if let Some(how) = decide(app, true) {
+        install_alone(app, how);
+    }
+}
+
+fn decide(app: &AppHandle, quitting: bool) -> Option<mm_core::updater::How> {
+    let owner = OWNER.get()?.upgrade()?;
+    let pending_for = app.state::<Pending>().0.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|f| f.at.elapsed());
+    pending_for?;
+    let visible = app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(true));
+    let facts = mm_core::updater::InstallFacts {
+        pending_for,
+        visible,
+        busy: owner.busy(),
+        game_open: (owner.opts.dota_running)(),
+        portable: mm_core::portable_update::portable_dir().is_some(),
+        macos: cfg!(target_os = "macos"),
+        silent_install: cfg!(windows),
+        quitting,
+    };
+    mm_core::updater::when_to_install(&facts)
+}
+
+/// Runs the installer silently. RestartHidden asks it to start the app again in the tray, the way
+/// a start at sign-in does; NoRestart leaves it closed. The update is rebuilt with those installer
+/// arguments from its manifest (restore_update), since they are fixed when an updater is built.
+/// On success the plugin ends this process; on failure the version stays for the window's button.
+fn install_alone(app: &AppHandle, how: mm_core::updater::How) {
+    let Some(f) = app.state::<Pending>().0.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
+    let mut args = vec!["/S"];
+    if how == mm_core::updater::How::RestartHidden {
+        args.extend(["/R", "/ARGS", mm_core::tray::BACKGROUND_ARG]);
+    }
+    let rebuilt = (|| {
+        let endpoint = f.url.parse::<tauri::Url>().map_err(|e| e.to_string())?;
+        let up = app
+            .updater_builder()
+            .endpoints(vec![endpoint])
+            .map_err(|e| e.to_string())?
+            .installer_args(args)
+            .build()
+            .map_err(|e| e.to_string())?;
+        up.restore_update(f.update.raw_json.clone()).map_err(|e| e.to_string())?.ok_or_else(|| "no update in the manifest".to_string())
+    })();
+    let update = match rebuilt {
+        Ok(u) => u.restart_after_install(false),
+        Err(e) => {
+            mm_core::say!("[mm-shell] the unattended update was not prepared: {e}");
+            *app.state::<Pending>().0.lock().unwrap_or_else(|e| e.into_inner()) = Some(f);
+            return;
+        }
+    };
+    if let Some(owner) = OWNER.get().and_then(Weak::upgrade) {
+        mm_core::owner_update::installing_alone(&owner, how);
+    }
+    if let Err(e) = update.install(&f.bytes) {
+        mm_core::say!("[mm-shell] the unattended update did not install: {e}");
+        *app.state::<Pending>().0.lock().unwrap_or_else(|e| e.into_inner()) = Some(f);
+    }
 }
 
 #[cfg(test)]
