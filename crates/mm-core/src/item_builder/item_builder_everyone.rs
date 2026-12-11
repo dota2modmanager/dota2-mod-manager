@@ -125,6 +125,13 @@ fn model_swaps(list: &[SchemaPatch]) -> HashMap<String, String> {
 const NOTHING: [&str; 2] =
     ["models/heroes/monkey_king/transform_invisiblebox.vmdl_c", "models/development/invisiblebox.vmdl_c"];
 
+/// A model the pak may dress: only a hero's or an item's own. Some items wear a shared model
+/// (`models/development/invisiblebox.vmdl` hides a slot), and the world places those too: written
+/// over, the hero's weapon stood on the map wherever the game put the box.
+fn worn_only(path: &str) -> bool {
+    path.starts_with("models/heroes/") || path.starts_with("models/items/")
+}
+
 /// The same bytes under another path: the pak writes them once.
 fn under(path: &str, en: &Entry) -> Entry {
     Entry { data: en.data.clone(), crc: en.crc, preload: en.preload.clone(), ..entry_at(path, crate::vpk::empty()) }
@@ -282,12 +289,8 @@ fn build(
         let mut paths: IndexSet<String> = IndexSet::new();
         for m in models_re().captures_iter(raw) {
             let p = compiled(&latin1(&m[1])).to_lowercase();
-            if let Some(s) = swaps.get(&p) {
-                paths.insert(p);
-                paths.insert(s.clone());
-            } else {
-                paths.insert(p);
-            }
+            let swapped = swaps.get(&p).cloned();
+            paths.extend(std::iter::once(p).chain(swapped).filter(|p| worn_only(p)));
         }
         let mut assets: Vec<Entry> = Vec::new();
         if let Some(o) = &ours {
@@ -414,6 +417,17 @@ mod tests {
         // everyone_wears_by_hero with empty picks still produces nothing
         let mine = everyone_wears_by_hero(TABLE, &[], &[], &read, Some(&["axe".to_string()])).unwrap();
         assert!(mine.is_empty());
+    }
+
+    #[test]
+    fn an_item_wearing_the_shared_invisible_box_leaves_the_box_alone() {
+        // the world places the box too: dressed as the hero's weapon, it stood on the map
+        let table = String::from_utf8_lossy(TABLE)
+            .replace("models/items/axe/paid_two/paid_two.vmdl", "models/development/invisiblebox.vmdl");
+        let read = |p: &str| (p == "models/heroes/axe/axe_weapon.vmdl_c").then(|| b"STOCK-AXE-WEAPON".to_vec());
+        let patches = stock_on_everyone(table.as_bytes(), &read, &["axe".to_string()]).unwrap();
+        let paths: Vec<String> = patches.iter().flat_map(|(_, p)| p.assets.iter().map(Entry::path)).collect();
+        assert_eq!(paths, ["models/items/axe/paid_one/paid_one.vmdl_c"]);
     }
 
     #[test]
