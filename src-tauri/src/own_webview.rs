@@ -31,6 +31,9 @@ const RETRIED: &str = "D2MM_WEBVIEW_RETRIED";
 /// Set on a quiet try after another one: the WebView2 codes the incident has seen, comma
 /// separated, so its one crash record (crates/mm-core/src/app/crash_log.rs) can list them all.
 const CODES: &str = "D2MM_WEBVIEW_CODES";
+/// Set on a quiet try that builds the window on the app's own WebView data folder
+/// (`data_folder`) instead of the default one.
+const OWN_DATA: &str = "D2MM_WEBVIEW_OWN_DATA";
 /// How long each quiet try waits for WebView2 before it starts: about a minute in all. The 4.8.x
 /// reports show refusals that long at a start (report 3RC9V7: six failures over 44 s at logon),
 /// so half a minute of tries ran out inside the incident.
@@ -115,6 +118,11 @@ fn start(system_ok: bool, failed_starts: u32, installed: bool, forced: Option<bo
 /// host's libraries in.
 pub fn at_start() -> bool {
     wait_for_the_failed_one();
+    // read here, before any thread starts, like every variable this file changes
+    if std::env::var_os(OWN_DATA).is_some() {
+        std::env::remove_var(OWN_DATA);
+        ASKED_OWN_DATA.store(true, Ordering::Relaxed);
+    }
     if std::env::var_os(ON_OWN).is_some() {
         std::env::remove_var(ON_OWN);
         ON_OWN_ENGINE.store(true, Ordering::Relaxed);
@@ -218,6 +226,85 @@ pub fn begin() {
 /// The page's first message: this start worked.
 pub fn ready() {
     let _ = health().ready();
+    // the folder that got the page up is the one every later start uses
+    if ON_OWN_DATA.load(Ordering::Relaxed) {
+        let _ = std::fs::write(own_data_marker(), b"1");
+    }
+}
+
+/// This start is a quiet try that was told to move to the app's own data folder.
+static ASKED_OWN_DATA: AtomicBool = AtomicBool::new(false);
+/// This process builds its window on the app's own data folder.
+static ON_OWN_DATA: AtomicBool = AtomicBool::new(false);
+
+/// The app's own WebView data folder, beside our engine: `<local data>/dota2-mod-manager/webview-data`.
+fn own_data_dir() -> PathBuf {
+    base().with_file_name("webview-data")
+}
+
+/// Present once a start on the app's own data folder got its page up.
+fn own_data_marker() -> PathBuf {
+    base().with_file_name("webview-data.use")
+}
+
+/// Whether the quiet try `try_no` (from 1) builds its window on the app's own data folder.
+///
+/// The default folder (`%LOCALAPPDATA%\<identifier>\EBWebView`) is where most refusals that do
+/// not pass live: left behind by a copy run as administrator, locked by an antivirus, half
+/// written by a crash, or still held by a WebView2 process of the copy before. 0x80070005 (access
+/// denied) made up a fifth of the 4.8.x incidents, and a minute of tries on the same folder ended
+/// in the same refusal. So the tries change something: the first one waits on the same folder
+/// (the copy before may simply still be closing), later ones move to a folder of the app's own.
+/// A refusal that names the folder (access denied, file not found) moves at the second try.
+fn own_data_for(try_no: u32, code: Option<&str>) -> bool {
+    const FOLDER: [&str; 2] = ["0x80070005", "0x80070002"];
+    match try_no {
+        0 | 1 => false,
+        2 => code.is_some_and(|c| FOLDER.contains(&c)),
+        _ => true,
+    }
+}
+
+/// The data folder the window is built on, when it is not WebView2's default: the app's own once
+/// a start on it worked, or on a quiet try that moved there (`own_data_for`). The first move
+/// carries the page's saved settings (its Local Storage) over from the default folder, as far as
+/// that folder can still be read. None on a portable copy (its folder sits beside it), off
+/// Windows, and in a checkout's build unless forced.
+pub fn data_folder(identifier: &str) -> Option<PathBuf> {
+    if !cfg!(windows) || !active() {
+        return None;
+    }
+    if !ASKED_OWN_DATA.load(Ordering::Relaxed) && !own_data_marker().exists() {
+        return None;
+    }
+    let dir = own_data_dir();
+    if !dir.exists() {
+        let from = dirs::data_local_dir().unwrap_or_default().join(identifier).join("EBWebView");
+        carry_settings(&from, &dir);
+    }
+    ON_OWN_DATA.store(true, Ordering::Relaxed);
+    Some(dir)
+}
+
+/// Copies the page's Local Storage from one WebView2 data folder to another, best effort: a file
+/// that cannot be read is left behind.
+fn carry_settings(from: &Path, to: &Path) {
+    let part = Path::new("Default").join("Local Storage");
+    let _ = copy_tree(&from.join(&part), &to.join(&part));
+}
+
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)?.flatten() {
+        let path = entry.path();
+        let dest = to.join(entry.file_name());
+        if path.is_dir() {
+            let _ = copy_tree(&path, &dest);
+        } else {
+            let _ = std::fs::copy(&path, &dest);
+        }
+    }
+    Ok(())
 }
 
 /// The engine named in current.json, for this process.
@@ -401,6 +488,10 @@ pub fn retry_after_failure(reason: &str) -> bool {
     cmd.args(std::env::args_os().skip(1)).env(AFTER, std::process::id().to_string()).env(RETRIED, next.to_string());
     if !codes.is_empty() {
         cmd.env(CODES, &codes);
+    }
+    // once a try has moved to the app's own folder, the ones after it stay there
+    if ON_OWN_DATA.load(Ordering::Relaxed) || own_data_for(next, code_of(reason).as_deref()) {
+        cmd.env(OWN_DATA, "1");
     }
     cmd.spawn().is_ok()
 }

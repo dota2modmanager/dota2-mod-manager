@@ -116,3 +116,34 @@ fn the_newest_release_gives_this_systems_file_with_its_hash() {
     assert!(pick(unhashed).is_err(), "a file without a hash is not run");
     assert!(pick(Release { tag_name: "v1".into(), assets: vec![] }).is_err());
 }
+
+#[test]
+fn quiet_tries_move_off_the_default_data_folder_instead_of_repeating_it() {
+    use super::own_data_for;
+    assert!(!own_data_for(0, Some("0x80070005")), "a start of the person's own keeps its folder");
+    assert!(!own_data_for(1, Some("0x80070005")), "the first try waits on the same folder");
+    assert!(own_data_for(2, Some("0x80070005")), "access denied names the folder: move at the second try");
+    assert!(own_data_for(2, Some("0x80070002")));
+    assert!(!own_data_for(2, Some("0x800705b4")), "a timeout gets one more try where it was");
+    assert!(!own_data_for(2, None));
+    for try_no in 3..=5 {
+        assert!(own_data_for(try_no, Some("0x800705b4")), "try {try_no} has moved");
+    }
+}
+
+#[test]
+fn the_move_carries_the_pages_settings_and_leaves_the_rest() {
+    let root = std::env::temp_dir().join(format!("d2mm-own-data-{}", std::process::id()));
+    let (from, to) = (root.join("EBWebView"), root.join("webview-data"));
+    let ls = std::path::Path::new("Default").join("Local Storage").join("leveldb");
+    std::fs::create_dir_all(from.join(&ls)).unwrap();
+    std::fs::write(from.join(&ls).join("000003.log"), b"customPacks").unwrap();
+    std::fs::create_dir_all(from.join("Default").join("Cache")).unwrap();
+    std::fs::write(from.join("Default").join("Cache").join("data_0"), b"x").unwrap();
+    super::carry_settings(&from, &to);
+    assert_eq!(std::fs::read(to.join(&ls).join("000003.log")).unwrap(), b"customPacks");
+    assert!(!to.join("Default").join("Cache").exists(), "only the settings move");
+    // a default folder that cannot be read leaves an empty start, not a failure
+    super::carry_settings(&root.join("missing"), &root.join("other"));
+    let _ = std::fs::remove_dir_all(&root);
+}
