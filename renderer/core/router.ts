@@ -140,8 +140,6 @@ export function switchView(view: string, { fromHistory = false }: { fromHistory?
   $('#catRail').classList.toggle('hidden', railOff);
   $('#gripRail').classList.toggle('hidden', railOff); // nothing to resize without the rail
   document.body.classList.toggle('rail-off', railOff || !!state.panels.railFolded);
-  // a scrolled-away tab must not stay out of sight once it is the active one
-  document.querySelector('.tb-tab.active')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   window.api.presence.view(view); // what Discord shows the user is doing
 
   const el = pane(view);
@@ -149,7 +147,14 @@ export function switchView(view: string, { fromHistory = false }: { fromHistory?
   const kept = !stale.has(view) && !fresh.has(view) && drawn;
   stale.delete(view);
   drawnAs.set(paneOf(view), view);
-  const settled = () => { if (state.view === view) main.scrollTop = scrolls.get(view) || 0; };
+  // Both read layout, so they run together after the swap: one layout of the new screen, not
+  // one of the old screen first. A scrolled-away tab must not stay out of sight once it is the
+  // active one.
+  const settled = () => {
+    if (state.view !== view) return;
+    main.scrollTop = scrolls.get(view) || 0;
+    document.querySelector('.tb-tab.active')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  };
   const draw = screens.get(view);
   if (kept || (drawn && draw)) {
     // the swap is the whole visible update and gets the transition to itself; a stale screen

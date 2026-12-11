@@ -17,6 +17,8 @@
  * only the shovel changes it.
  */
 
+import { ambientState, onAmbient } from './ambient.ts';
+
 /** cell size, CSS px */
 const CELL = 4;
 /** units of snow a full cell holds */
@@ -597,13 +599,22 @@ export function startSnow(host: HTMLElement, onChange: () => void): Snow {
   let raf = 0;
   let last = performance.now();
   let acc = 0;
+  /** The snow draws no more often than this, ms: a 144 or 180 Hz screen asked for every frame of
+   *  the canvas at its own rate, two or three times the work for no snow anyone can tell apart. */
+  const FRAME_MS = 1000 / 60 - 1.5;
+  let drawn = 0;
   function frame(now: number): void {
-    raf = requestAnimationFrame(frame);
-    if (document.hidden) {
+    raf = 0;
+    // nobody sees the window, or the user is busy in it (ui/ambient.ts): the snow holds still and
+    // asks for no frames at all until it may run again
+    if (document.hidden || ambientState() !== 'run') {
       last = now;
       lastX = window.screenX; lastY = window.screenY; lastW = window.outerWidth; lastH = window.outerHeight;
       return;
     }
+    raf = requestAnimationFrame(frame);
+    if (now - drawn < FRAME_MS) return;
+    drawn = now;
     if (!W) { size(); last = now; return; }
     const real = (now - last) / 1000;
     const dt = Math.min(0.05, Math.max(0.001, real));
@@ -648,6 +659,9 @@ export function startSnow(host: HTMLElement, onChange: () => void): Snow {
   motion.addEventListener('change', onMotion);
   size();
   raf = requestAnimationFrame(frame);
+  const offAmbient = onAmbient((st) => {
+    if (st === 'run' && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+  });
 
   return {
     setAmount(n: number): void { level = clamp(Math.round(n), 0, 3); windAt = 0; },
@@ -656,6 +670,7 @@ export function startSnow(host: HTMLElement, onChange: () => void): Snow {
     depth: () => maxH,
     stop(): void {
       cancelAnimationFrame(raf);
+      offAmbient();
       clearInterval(saveTimer);
       save();
       removeEventListener('beforeunload', save);
