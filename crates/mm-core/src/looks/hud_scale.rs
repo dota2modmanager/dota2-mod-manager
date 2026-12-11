@@ -122,6 +122,9 @@ fn rule_of(p: &Value) -> String {
         lines.push(format!("opacity: {};", crate::js::number(num(p, "opacity") / 100.0)));
     }
     if let Some(tint) = p.get("tint").and_then(Value::as_str).filter(|t| !t.is_empty()) {
+        // wash-color multiplies: over the game's green health bar a white or blue tint leaves it
+        // green or near black. Taken to grey first, the panel then takes the picked colour itself.
+        lines.push("saturation: 0;".into());
         lines.push(format!("wash-color: {tint};"));
     }
     let body: Vec<String> = lines.iter().map(|l| format!("\t{l}")).collect();
