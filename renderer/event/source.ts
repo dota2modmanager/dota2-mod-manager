@@ -40,7 +40,14 @@ export const REINFORCE_BONUS = 150;
 
 const FEED_LIMIT = 80;
 const SHOWN = 6;
-const POLL_MS = 30_000;
+// The Worker is on a daily request quota shared by every open app, so a window asks rarely:
+// often while the event screen is open, seldom otherwise, never while the window is hidden.
+const POLL_TICK_MS = 30_000;
+const POLL_WATCHED_MS = 60_000;
+const POLL_IDLE_MS = 600_000;
+let watching = false;
+/** The event screen is on (true) or left (false): the game is asked for more often while it is seen. */
+export const watchEvent = (on: boolean): void => { watching = on; };
 
 /** The road: the count of downloads and the mark's gift. The one table, with the mod each mark
  *  pays and the marks kept for good, lives in event/rewards.ts. */
@@ -230,7 +237,9 @@ function workerSource(): EventSource {
     return any;
   }
 
+  let lastAsk = 0;
   async function ask(): Promise<void> {
+    lastAsk = Date.now();
     const r = await window.api.event.state().catch(() => null);
     if (!r || r.error) return;
     g = r;
@@ -268,7 +277,10 @@ function workerSource(): EventSource {
   };
 
   // the game moves by the clock (rounds, days) even when nobody plays: asked again while the window is seen
-  window.setInterval(() => { if (!document.hidden) void refresh(); }, POLL_MS);
+  window.setInterval(() => {
+    if (document.hidden) return;
+    if (Date.now() - lastAsk >= (watching ? POLL_WATCHED_MS : POLL_IDLE_MS)) void refresh();
+  }, POLL_TICK_MS);
   // a sign-in or a sign-out changes the personal part at once, not at the next tick
   document.addEventListener('mm:account', () => { void (asking ?? Promise.resolve()).then(refresh); });
 
