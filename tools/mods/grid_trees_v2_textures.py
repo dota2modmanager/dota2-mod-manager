@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Procedural texture generator for the Dota 2 mod 'Grid Blocks Trees v2'.
 
-Generates 1024x1024 top textures, 256x256 side textures, and a 5-up contact
-sheet for five visual styles (radiant, dire, wood, green, blue). All vector
-elements are drawn at 4x supersampling and downscaled with Lanczos filtering.
+Generates 1024x1024 top textures, 256x256 side textures, and a contact sheet
+for the visual styles (radiant, dire, wood, green, blue, radiant_frame,
+dire_frame). All vector elements are drawn at 4x supersampling and downscaled
+with Lanczos filtering.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ import math
 import os
 import random
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Iterable
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
@@ -34,6 +35,12 @@ TRUNK_DIAM_RATIO = 0.420    # ~42.0% diameter (~430 px at 1024, ~20.2 px at 48 p
 TRUNK_RING_RATIO = 0.021    # bold dark outline around trunk circle (~21.5 px at 1024, ~1.0 px at 48 px)
 SIDE_TOP_BAND_PX = 18       # prominent frame-color top edge band on 256 side
 SIDE_BOTTOM_RIM_PX = 8      # subtle matching bottom rim on 256 side
+
+# Thin-frame look: narrower border, compact corner squares, finer ornament, open center.
+FRAME_STYLE_FRAME_RATIO = 0.020        # ~20 px at 1024, ~1.0 px at 48 px
+FRAME_STYLE_CORNER_RATIO = 0.155       # ~159 px at 1024, ~7.4 px at 48 px
+FRAME_STYLE_CORNER_WALL_RATIO = 0.012  # ~12 px at 1024, ~0.6 px at 48 px
+FRAME_STYLE_STROKE_SCALE = 0.80        # crisper botanical strokes for the thinner frame
 
 
 @dataclass(frozen=True)
@@ -56,9 +63,14 @@ class Style:
     pattern: str = ""
     pattern_dark: RGB = (0, 0, 0)
     pattern_light: RGB = (0, 0, 0)
+    has_trunk: bool = True
+    frame_ratio: float = FRAME_RATIO
+    corner_ratio: float = CORNER_RATIO
+    corner_wall_ratio: float = CORNER_WALL_RATIO
+    ornament_stroke_scale: float = 1.0
 
 
-STYLES: tuple[Style, ...] = (
+_BASE_STYLES: tuple[Style, ...] = (
     Style(
         # Radiant: the side's grass under daylight, its gold stone for the lines
         name="radiant",
@@ -141,6 +153,19 @@ STYLES: tuple[Style, ...] = (
         glow_strength=0.58,
         seed=505,
     ),
+)
+
+_FRAME_OVERRIDES = dict(
+    has_trunk=False,
+    frame_ratio=FRAME_STYLE_FRAME_RATIO,
+    corner_ratio=FRAME_STYLE_CORNER_RATIO,
+    corner_wall_ratio=FRAME_STYLE_CORNER_WALL_RATIO,
+    ornament_stroke_scale=FRAME_STYLE_STROKE_SCALE,
+)
+
+STYLES: tuple[Style, ...] = _BASE_STYLES + (
+    replace(_BASE_STYLES[0], name="radiant_frame", **_FRAME_OVERRIDES),
+    replace(_BASE_STYLES[1], name="dire_frame", **_FRAME_OVERRIDES),
 )
 
 
@@ -417,6 +442,7 @@ def build_corner_ornament(
     wall_px: int,
     frame_color: RGB,
     ornament_color: RGB,
+    stroke_scale: float = 1.0,
 ) -> Image.Image:
     """Build the top-left corner ornament square on a transparent RGBA canvas."""
     tile = Image.new("RGBA", (corner_px, corner_px), (0, 0, 0, 0))
@@ -436,8 +462,8 @@ def build_corner_ornament(
     def pt(u: float, v: float) -> tuple[float, float]:
         return (x0 + u * span, y0 + v * span)
 
-    vine_w = span * 0.076
-    thin_w = span * 0.054
+    vine_w = span * 0.076 * stroke_scale
+    thin_w = span * 0.054 * stroke_scale
 
     # Main sweeping diagonal vine from bottom-left to top-right (mirrors trunk.png).
     main_vine = sample_cubic_bezier(
@@ -712,9 +738,9 @@ def apply_glow(
 def render_top(style: Style) -> Image.Image:
     """Render a 1024x1024 RGB top texture using 4x supersampling."""
     s = WORK_SIZE
-    frame_px = int(round(s * FRAME_RATIO))
-    corner_px = int(round(s * CORNER_RATIO))
-    wall_px = int(round(s * CORNER_WALL_RATIO))
+    frame_px = int(round(s * style.frame_ratio))
+    corner_px = int(round(s * style.corner_ratio))
+    wall_px = int(round(s * style.corner_wall_ratio))
 
     # Build mottled surface at 1024 and smoothly scale to 4096 for vector compositing.
     bg = make_mottled_surface(TOP_SIZE, style.top_fill, style.top_mottle, style.seed).resize(
@@ -728,7 +754,9 @@ def render_top(style: Style) -> Image.Image:
     fc = (*style.frame, 255)
 
     # Four mirrored corner ornaments.
-    tl = build_corner_ornament(corner_px, frame_px, wall_px, style.frame, style.ornament)
+    tl = build_corner_ornament(
+        corner_px, frame_px, wall_px, style.frame, style.ornament, style.ornament_stroke_scale
+    )
     lines_layer.alpha_composite(tl, (0, 0))
     lines_layer.alpha_composite(tl.transpose(Image.Transpose.FLIP_LEFT_RIGHT), (s - corner_px, 0))
     lines_layer.alpha_composite(tl.transpose(Image.Transpose.FLIP_TOP_BOTTOM), (0, s - corner_px))
@@ -746,19 +774,20 @@ def render_top(style: Style) -> Image.Image:
 
     canvas = Image.alpha_composite(canvas, lines_layer)
 
-    # Center trunk medallion (with optional soft outer halo around the dark outline on glowing styles).
-    if style.glow_color is not None and style.glow_strength > 0:
-        r = s * (TRUNK_DIAM_RATIO / 2.0) + s * 0.004
-        cx = cy = s / 2.0
-        pre_mask = Image.new("L", (s, s), 0)
-        ImageDraw.Draw(pre_mask).ellipse(
-            (cx - r, cy - r, cx + r, cy + r),
-            outline=255,
-            width=int(round(s * 0.018)),
-        )
-        canvas = apply_glow(canvas, pre_mask, style.glow_color, radius=s * 0.018, strength=style.glow_strength * 0.85)
+    if style.has_trunk:
+        # Center trunk medallion (with optional soft outer halo around the dark outline on glowing styles).
+        if style.glow_color is not None and style.glow_strength > 0:
+            r = s * (TRUNK_DIAM_RATIO / 2.0) + s * 0.004
+            cx = cy = s / 2.0
+            pre_mask = Image.new("L", (s, s), 0)
+            ImageDraw.Draw(pre_mask).ellipse(
+                (cx - r, cy - r, cx + r, cy + r),
+                outline=255,
+                width=int(round(s * 0.018)),
+            )
+            canvas = apply_glow(canvas, pre_mask, style.glow_color, radius=s * 0.018, strength=style.glow_strength * 0.85)
 
-    draw_trunk_medallion(canvas, style, s)
+        draw_trunk_medallion(canvas, style, s)
 
     return canvas.convert("RGB").resize((TOP_SIZE, TOP_SIZE), Image.Resampling.LANCZOS)
 
