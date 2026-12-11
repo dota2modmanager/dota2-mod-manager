@@ -11,6 +11,7 @@ import { rankLead } from './rank.ts';
 import { decorLead } from './decor.ts';
 import { toolsForSearch } from '../../catalog/screen/tool-search.ts';
 import { RAW_BASE, COSMETIC_PREFIX, cosmeticMeta } from '../../core/constants.ts';
+import { tileSized } from '../../ui/media.ts';
 import { state } from '../../core/store.ts';
 import { pickedIn, firstCosmeticSlots } from '../../core/installed.ts';
 import { catName, catIcon } from '../../core/categories.ts';
@@ -90,7 +91,7 @@ export async function renderHome(actions: ScreenActions): Promise<void> {
   const tiles = visibleCategories().map((c) => ({
     id: c.id,
     name: catName(c.id),
-    preview: c.preview ? `${RAW_BASE}/assets/previews/categories/${encodeURIComponent(c.preview)}` : null,
+    preview: tileSized(c.preview ? `${RAW_BASE}/assets/previews/categories/${encodeURIComponent(c.preview)}` : null),
   }));
   await paint(() => showScreen({ kind: 'home', recent, recentTotal, tiles }, actions));
 }

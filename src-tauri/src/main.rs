@@ -381,10 +381,11 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol(mm_core::preview_cache::SCHEME, |ctx, req, responder| {
             let app = ctx.app_handle().clone();
             let path = req.uri().path().to_string();
+            let query = req.uri().query().map(str::to_string);
             // named as every background thread is (mm-core owner/core_watch.rs)
             let _ = mm_core::owner::core_watch::spawn_named("scheme-picture", move || {
                 let ud = app.state::<ported::UserData>().0.clone();
-                responder.respond(app.state::<ported::Shared>().picture(&ud, &path));
+                responder.respond(app.state::<ported::Shared>().picture(&ud, &path, query.as_deref()));
             });
         })
         // the pictures src/icons.rs took out of the picture channels' answers

@@ -11,6 +11,25 @@ export function previewUrl(categoryId: string, preview: string | null | undefine
   return `${RAW_BASE}/assets/previews/${encodeURIComponent(categoryId)}/${encodeURIComponent(preview)}`;
 }
 
+/** How wide a picture drawn as a category tile is asked for, and one drawn as a row's or a
+ *  preset's thumbnail (about 76x47 on screen): the app keeps a copy each size
+ *  (preview_cache.rs, get_small), and the mirror and GitHub ignore the query. Mod previews are
+ *  854x480 and up to 4619x2598, and every one was decoded whole for a box a few dozen pixels
+ *  wide: twelve of them arriving together held the Presets screen for 68 ms. */
+export const TILE_WIDTH = 480;
+export const THUMB_WIDTH = 160;
+
+/** A catalog picture's address asking for its copy `width` wide; anything else is left as it
+ *  is: a clip or a sound, and a picture from anywhere but the catalog, which only the catalog's
+ *  own store knows how to shrink. */
+export function sized(url: string | null, width: number): string | null {
+  if (!url || isMedia(url) || !url.startsWith(`${RAW_BASE}/assets/previews/`)) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}w=${width}`;
+}
+
+export const tileSized = (url: string | null): string | null => sized(url, TILE_WIDTH);
+export const thumbSized = (url: string | null): string | null => sized(url, THUMB_WIDTH);
+
 /**
  * The same address on the mirror, or null when the picture did not come from the catalog.
  *
