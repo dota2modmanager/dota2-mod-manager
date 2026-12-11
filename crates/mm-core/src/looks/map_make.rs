@@ -36,8 +36,10 @@ pub const WARD_SPOTS: &str = "terrain:ward-spots";
 pub const NO_WARD_ZONES: &str = "terrain:no-ward-zones";
 /// The name of rune spawn circles (map_marks.rs).
 pub const RUNE_SPOTS: &str = "terrain:rune-spots";
-/// The name of captured Watcher vision radius circles (map_marks.rs).
-pub const WATCHER_RADIUS: &str = "terrain:watcher-radius";
+/// The name of the vision a ward on each cliff would have, dashed (map_marks.rs). It took the
+/// place of Watcher vision circles (`terrain:watcher-radius`), which a record may still carry and
+/// which now draws nothing.
+pub const WARD_VISION: &str = "terrain:ward-vision";
 /// The name of Roshan pit border outlines (map_marks.rs).
 pub const ROSHAN_PIT: &str = "terrain:roshan-pit";
 /// The name of Tormentor area circles (map_marks.rs).
@@ -66,7 +68,7 @@ fn mark_options(names: &[String]) -> crate::map_marks::MapMarksFlags {
         ward_spots: has(WARD_SPOTS),
         no_ward_zones: has(NO_WARD_ZONES),
         rune_spots: has(RUNE_SPOTS),
-        watcher_radius: has(WATCHER_RADIUS),
+        ward_vision: has(WARD_VISION),
         roshan_pit: has(ROSHAN_PIT),
         tormentor_area: has(TORMENTOR_AREA),
     }
@@ -78,7 +80,7 @@ fn push_mark_options(kept: &mut Vec<String>, flags: crate::map_marks::MapMarksFl
         (flags.ward_spots, WARD_SPOTS),
         (flags.no_ward_zones, NO_WARD_ZONES),
         (flags.rune_spots, RUNE_SPOTS),
-        (flags.watcher_radius, WATCHER_RADIUS),
+        (flags.ward_vision, WARD_VISION),
         (flags.roshan_pit, ROSHAN_PIT),
         (flags.tormentor_area, TORMENTOR_AREA),
     ] {
@@ -310,7 +312,7 @@ impl MapMake {
             ward_spots: mark_flags.ward_spots,
             no_ward_zones: mark_flags.no_ward_zones,
             rune_spots: mark_flags.rune_spots,
-            watcher_radius: mark_flags.watcher_radius,
+            ward_vision: mark_flags.ward_vision,
             roshan_pit: mark_flags.roshan_pit,
             tormentor_area: mark_flags.tormentor_area,
             mark_materials: mark_materials.clone(),
@@ -371,7 +373,7 @@ impl MapMake {
             (crate::map_marks::WARD_MATERIAL_COMPILED, mark_materials.ward_spots.as_ref()),
             (crate::map_marks::NO_WARD_MATERIAL_COMPILED, mark_materials.no_ward_zones.as_ref()),
             (crate::map_marks::RUNE_MATERIAL_COMPILED, mark_materials.rune_spots.as_ref()),
-            (crate::map_marks::WATCHER_MATERIAL_COMPILED, mark_materials.watcher_radius.as_ref()),
+            (crate::map_marks::WARD_VISION_MATERIAL_COMPILED, mark_materials.ward_vision.as_ref()),
             (crate::map_marks::ROSHAN_MATERIAL_COMPILED, mark_materials.roshan_pit.as_ref()),
             (crate::map_marks::TORMENTOR_MATERIAL_COMPILED, mark_materials.tormentor_area.as_ref()),
         ] {
@@ -550,7 +552,7 @@ mod tests {
             "terrain:ward-spots",
             "terrain:no-ward-zones",
             "terrain:rune-spots",
-            "terrain:watcher-radius",
+            "terrain:ward-vision",
             "terrain:roshan-pit",
             "terrain:tormentor-area",
         ] {
@@ -570,7 +572,7 @@ mod tests {
             super::WARD_SPOTS,
             super::NO_WARD_ZONES,
             super::RUNE_SPOTS,
-            super::WATCHER_RADIUS,
+            super::WARD_VISION,
             super::ROSHAN_PIT,
             super::TORMENTOR_AREA,
         ] {
@@ -583,7 +585,7 @@ mod tests {
                 ward_spots: flags.ward_spots,
                 no_ward_zones: flags.no_ward_zones,
                 rune_spots: flags.rune_spots,
-                watcher_radius: flags.watcher_radius,
+                ward_vision: flags.ward_vision,
                 roshan_pit: flags.roshan_pit,
                 tormentor_area: flags.tormentor_area,
                 ..Default::default()

@@ -145,11 +145,11 @@ fn pick_mark_materials_clones_distinct_paths_and_tints() {
     let units_txt = br#""DOTAUnits"
 {
     // comment with { brace }
-    "npc_dota_lantern"
+    "npc_dota_observer_wards"
     {
-        "BaseClass"            "npc_dota_lantern"
-        "VisionDaytimeRange"   "800" // daytime range
-        "VisionNighttimeRange" "450"
+        "BaseClass"            "npc_dota_ward_base"
+        "VisionDaytimeRange"   "1500" // daytime range
+        "VisionNighttimeRange" "1500"
     }
 }
 "#;
@@ -166,18 +166,18 @@ fn pick_mark_materials_clones_distinct_paths_and_tints() {
         ward_spots: true,
         no_ward_zones: true,
         rune_spots: true,
-        watcher_radius: true,
+        ward_vision: true,
         roshan_pit: true,
         tormentor_area: true,
     };
     let mats = pick_mark_materials(&pak, all_flags);
-    assert_eq!(mats.watcher_vision_radius, Some(800.0));
+    assert_eq!(mats.ward_vision_radius, Some(1500.0));
     for (mat, path, srgb) in [
         (mats.camp_borders.as_ref().unwrap(), CAMP_MATERIAL, CAMP_SRGB),
         (mats.ward_spots.as_ref().unwrap(), WARD_MATERIAL, WARD_SRGB),
         (mats.no_ward_zones.as_ref().unwrap(), NO_WARD_MATERIAL, NO_WARD_SRGB),
         (mats.rune_spots.as_ref().unwrap(), RUNE_MATERIAL, RUNE_SRGB),
-        (mats.watcher_radius.as_ref().unwrap(), WATCHER_MATERIAL, WATCHER_SRGB),
+        (mats.ward_vision.as_ref().unwrap(), WARD_VISION_MATERIAL, WARD_VISION_SRGB),
         (mats.roshan_pit.as_ref().unwrap(), ROSHAN_MATERIAL, ROSHAN_SRGB),
         (mats.tormentor_area.as_ref().unwrap(), TORMENTOR_MATERIAL, TORMENTOR_SRGB),
     ] {
@@ -194,7 +194,7 @@ fn pick_mark_materials_clones_distinct_paths_and_tints() {
 }
 
 #[test]
-fn watcher_radius_script_parser_and_is_plain_gating() {
+fn unit_script_parser_and_is_plain_gating() {
     let script = br#""DOTAUnits"
 {
     "other_unit" { "VisionDaytimeRange" "1800" }
@@ -215,7 +215,7 @@ fn watcher_radius_script_parser_and_is_plain_gating() {
         ("ward_spots", crate::map_build::MapLook { ward_spots: true, ..Default::default() }),
         ("no_ward_zones", crate::map_build::MapLook { no_ward_zones: true, ..Default::default() }),
         ("rune_spots", crate::map_build::MapLook { rune_spots: true, ..Default::default() }),
-        ("watcher_radius", crate::map_build::MapLook { watcher_radius: true, ..Default::default() }),
+        ("ward_vision", crate::map_build::MapLook { ward_vision: true, ..Default::default() }),
         ("roshan_pit", crate::map_build::MapLook { roshan_pit: true, ..Default::default() }),
         ("tormentor_area", crate::map_build::MapLook { tormentor_area: true, ..Default::default() }),
     ] {
@@ -230,7 +230,7 @@ fn watcher_radius_script_parser_and_is_plain_gating() {
     let ix = Index::open(&tmp).unwrap();
     let mut entries = Vec::new();
     let counts = add_map_marks(&mut entries, &ix, MapMarksFlags::default(), &MapMarksMaterials::default()).unwrap();
-    assert_eq!(counts.rune_spots + counts.watchers + counts.roshan_pits + counts.tormentors, 0);
+    assert_eq!(counts.rune_spots + counts.ward_hills + counts.roshan_pits + counts.tormentors, 0);
     let _ = std::fs::remove_file(&tmp);
 }
 
@@ -475,33 +475,20 @@ fn real_map_extracts_all_marks_and_injects_layers() {
         }
     }
 
-    // 5. Capturable Watchers (`npc_dota_lantern`): 10 lanterns, each r = 800 ring on height grid.
-    let watchers = extract_watchers(&[], &ix).unwrap();
-    assert_eq!(watchers.len(), 10, "expected 10 Watchers, got {}", watchers.len());
-    let watcher_r = std::path::Path::new(&map_path)
+    // 5. Ward vision: one dashed Observer Ward circle per hill of ward spots, on the height grid.
+    let hills = ward_hills(&spots);
+    assert!(!hills.is_empty() && hills.len() <= spots.len(), "{} hills from {} spots", hills.len(), spots.len());
+    let ward_r = std::path::Path::new(&map_path)
         .parent()
         .and_then(|p| p.parent())
         .map(|p| p.join("pak01-props.vpk"))
         .filter(|p| p.is_file())
         .and_then(|p| Index::open(&p).ok())
-        .map(|pak| {
-            let r = read_watcher_vision_radius(&pak);
-            assert_eq!(r, WATCHER_VISION_RADIUS, "npc_units.txt lantern vision changed from {WATCHER_VISION_RADIUS}");
-            r
-        })
-        .unwrap_or(WATCHER_VISION_RADIUS);
-    for w in &watchers {
-        assert!(!w.name.is_empty(), "watcher {:?} missing entity name", w.pos);
-        assert!(vhcg.height_at(w.pos[0], w.pos[1]).is_some(), "watcher {:?} off height grid", w.pos);
-        let circle = circle_polyline(w.pos, watcher_r, WATCHER_SEGMENTS);
-        for &[cx, cy] in &circle.points {
-            assert!(
-                vhcg.highest_near(cx, cy, WATCHER_STYLE.clear_radius).is_some(),
-                "watcher {:?} ring vertex ({cx},{cy}) off height grid",
-                w.pos
-            );
-        }
-    }
+        .map(|pak| read_ward_vision_radius(&pak))
+        .unwrap_or(WARD_VISION_RADIUS);
+    let dashes: Vec<RibbonPolyline> =
+        hills.iter().flat_map(|h| dashed_circle(*h, ward_r, WARD_VISION_DASHES)).collect();
+    assert_eq!(dashes.len(), hills.len() * WARD_VISION_DASHES);
 
     // 6. Roshan pit borders (`trigger_boss_attackable`): 2 pits enclosing both Roshan spawn centers.
     let roshan_pits = extract_roshan_pits(&[], &ix).unwrap();
@@ -567,11 +554,7 @@ fn real_map_extracts_all_marks_and_injects_layers() {
             &vhcg,
             RUNE_STYLE,
         );
-        let watcher_mesh = build_polylines_ribbon(
-            &watchers.iter().map(|w| circle_polyline(w.pos, watcher_r, WATCHER_SEGMENTS)).collect::<Vec<_>>(),
-            &vhcg,
-            WATCHER_STYLE,
-        );
+        let vision_mesh = build_polylines_ribbon(&dashes, &vhcg, WARD_VISION_STYLE);
         let roshan_mesh = build_polylines_ribbon(
             &roshan_pits.iter().map(MarkPolygon::to_polyline).collect::<Vec<_>>(),
             &vhcg,
@@ -596,7 +579,7 @@ fn real_map_extracts_all_marks_and_injects_layers() {
                 (&no_ward_mesh, [240, 38, 62]),
                 (&ward_mesh, [42, 245, 90]),
                 (&tormentor_mesh, [245, 62, 199]),
-                (&watcher_mesh, [163, 92, 250]),
+                (&vision_mesh, [219, 230, 255]),
                 (&roshan_mesh, [250, 122, 31]),
                 (&rune_mesh, [31, 224, 245]),
             ],
@@ -612,7 +595,7 @@ fn real_map_extracts_all_marks_and_injects_layers() {
         ward_spots: true,
         no_ward_zones: true,
         rune_spots: true,
-        watcher_radius: true,
+        ward_vision: true,
         roshan_pit: true,
         tormentor_area: true,
         ..Default::default()
@@ -622,7 +605,7 @@ fn real_map_extracts_all_marks_and_injects_layers() {
     assert!(said.contains("4 ward spots"), "{said}");
     assert!(said.contains("5 no-ward zones"), "{said}");
     assert!(said.contains("4 runes"), "{said}");
-    assert!(said.contains("10 watchers"), "{said}");
+    assert!(said.contains(&format!("{} ward hills", hills.len())), "{said}");
     assert!(said.contains("2 roshan pits"), "{said}");
     assert!(said.contains("2 tormentors"), "{said}");
 
@@ -645,7 +628,7 @@ fn real_map_extracts_all_marks_and_injects_layers() {
         WARD_MODEL_COMPILED,
         NO_WARD_MODEL_COMPILED,
         RUNE_MODEL_COMPILED,
-        WATCHER_MODEL_COMPILED,
+        WARD_VISION_MODEL_COMPILED,
         ROSHAN_MODEL_COMPILED,
         TORMENTOR_MODEL_COMPILED,
     ] {
@@ -660,9 +643,16 @@ fn real_map_extracts_all_marks_and_injects_layers() {
     let vwnod_refs = resource::references(&vwnod).unwrap();
     let vmap = built_all.read("maps/dota.vmap_c").unwrap().unwrap();
     let vmap_refs = resource::references(&vmap).unwrap();
-    for path in
-        [HG_MODEL_PATH, CAMP_MODEL, WARD_MODEL, NO_WARD_MODEL, RUNE_MODEL, WATCHER_MODEL, ROSHAN_MODEL, TORMENTOR_MODEL]
-    {
+    for path in [
+        HG_MODEL_PATH,
+        CAMP_MODEL,
+        WARD_MODEL,
+        NO_WARD_MODEL,
+        RUNE_MODEL,
+        WARD_VISION_MODEL,
+        ROSHAN_MODEL,
+        TORMENTOR_MODEL,
+    ] {
         assert!(vwnod_refs.iter().any(|r| r == path), "n0.vwnod_c missing ref {path}");
         assert!(vmap_refs.iter().any(|r| r == path), "dota.vmap_c missing ref {path}");
     }
@@ -685,5 +675,28 @@ fn marks_on_the_river_bed_stay_above_the_water() {
     assert!(!mesh.positions.is_empty());
     for p in &mesh.positions {
         assert!((p[2] - (crate::highground::RIVER_WATER_Z + WARD_STYLE.z_lift)).abs() < 1e-3, "z {}", p[2]);
+    }
+}
+
+#[test]
+fn ward_spots_close_together_are_one_hill() {
+    let at = |x: f32, y: f32| WardSpot { pos: [x, y, 128.0] };
+    // a chain 300 apart is one hill even though its ends are 600 apart; the far spot is its own
+    let hills = ward_hills(&[at(0.0, 0.0), at(5000.0, 0.0), at(600.0, 0.0), at(300.0, 0.0)]);
+    assert_eq!(hills.len(), 2, "{hills:?}");
+    assert!(hills.iter().any(|h| (h[0] - 300.0).abs() < 1e-3 && h[1].abs() < 1e-3), "{hills:?}");
+    assert!(hills.iter().any(|h| (h[0] - 5000.0).abs() < 1e-3), "{hills:?}");
+}
+
+#[test]
+fn dashed_circle_is_open_arcs_on_the_radius() {
+    let arcs = dashed_circle([100.0, -50.0, 0.0], 1600.0, WARD_VISION_DASHES);
+    assert_eq!(arcs.len(), WARD_VISION_DASHES);
+    for a in &arcs {
+        assert!(!a.closed);
+        for p in &a.points {
+            let d = (p[0] - 100.0).hypot(p[1] + 50.0);
+            assert!((d - 1600.0).abs() < 0.5, "{d}");
+        }
     }
 }
