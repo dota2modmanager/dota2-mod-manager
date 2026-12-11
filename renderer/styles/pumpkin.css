@@ -83,18 +83,26 @@
   background-clip: padding-box, border-box;
 }
 .pk-box.lit .pk-face path { animation: pkHue 4s linear infinite; }
-.pk-box.lit .pk-big { animation: pkGlow 4s linear infinite; }
+.pk-box.lit .pk-big { position: relative; isolation: isolate; filter: none; }
+.pk-box.lit .pk-big::after {
+  content: '';
+  position: absolute;
+  inset: -16px;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+  background: conic-gradient(from 0deg, rgb(208 188 255 / 0.65), rgb(177 249 164 / 0.65), rgb(255 176 200 / 0.65), rgb(241 215 131 / 0.65), rgb(208 188 255 / 0.65));
+  -webkit-mask: radial-gradient(circle, #000 32%, transparent 70%);
+  mask: radial-gradient(circle, #000 32%, transparent 70%);
+  will-change: transform;
+  animation: pkGlow 4s linear infinite;
+}
 .pk-box.burst .pk-big svg { animation: pkPop 760ms var(--ease-spring); }
 @keyframes pkHue {
   0%, 100% { fill: #d0bcff; } 12.5% { fill: #fac898; } 25% { fill: #b1f9a4; } 37.5% { fill: #c7dbf0; }
   50% { fill: #ffffff; } 62.5% { fill: #ffb0c8; } 75% { fill: #f1d783; } 87.5% { fill: #ffb4a9; }
 }
-@keyframes pkGlow {
-  0%, 100% { filter: drop-shadow(0 0 20px rgb(208 188 255 / 0.6)); }
-  25% { filter: drop-shadow(0 0 20px rgb(177 249 164 / 0.6)); }
-  50% { filter: drop-shadow(0 0 20px rgb(255 176 200 / 0.6)); }
-  75% { filter: drop-shadow(0 0 20px rgb(241 215 131 / 0.6)); }
-}
+@keyframes pkGlow { to { transform: rotate(360deg); } }
 @keyframes pkPop {
   0% { transform: scale(1); }
   30% { transform: scale(1.4) rotate(-10deg); }
@@ -107,10 +115,18 @@
 }
 .pk-box.lit.halloween .pk-face path { animation: none; fill: #ffe08a; }
 .pk-box.lit.halloween .pk-face { animation: pkFlicker 1.4s linear infinite; }
-.pk-box.lit.halloween .pk-big { animation: pkHaunt 2.4s ease-in-out infinite; }
+.pk-box.lit.halloween .pk-big { filter: drop-shadow(0 0 22px rgb(255 120 30 / 0.7)); }
+.pk-box.lit.halloween .pk-big::after {
+  inset: -14px;
+  background: radial-gradient(circle, rgb(200 20 30 / 0.75) 0%, rgb(200 20 30 / 0.35) 45%, transparent 72%);
+  -webkit-mask: none;
+  mask: none;
+  will-change: auto;
+  animation: pkHaunt 2.4s ease-in-out infinite;
+}
 @keyframes pkHaunt {
-  0%, 100% { filter: drop-shadow(0 0 22px rgb(255 120 30 / 0.7)); }
-  50% { filter: drop-shadow(0 0 30px rgb(200 20 30 / 0.7)); }
+  0%, 100% { opacity: 0; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.12); }
 }
 
 /* ---- cold: the candle is out until a spider is thrown in (ui/spiders.ts) ---- */
@@ -140,10 +156,18 @@
 }
 .pk-box.lit.blood .pk-face path { animation: none; fill: #ff3b3b; }
 .pk-box.lit.blood .pk-face { animation: pkFlicker 1.2s linear infinite; }
-.pk-box.lit.blood .pk-big { animation: pkBleed 2.2s ease-in-out infinite; }
+.pk-box.lit.blood .pk-big { filter: drop-shadow(0 0 22px rgb(220 20 40 / 0.7)); }
+.pk-box.lit.blood .pk-big::after {
+  inset: -18px;
+  background: radial-gradient(circle, rgb(140 0 10 / 0.9) 0%, rgb(140 0 10 / 0.45) 45%, transparent 72%);
+  -webkit-mask: none;
+  mask: none;
+  will-change: auto;
+  animation: pkBleed 2.2s ease-in-out infinite;
+}
 @keyframes pkBleed {
-  0%, 100% { filter: drop-shadow(0 0 22px rgb(220 20 40 / 0.7)); }
-  50% { filter: drop-shadow(0 0 34px rgb(140 0 10 / 0.9)); }
+  0%, 100% { opacity: 0; transform: scale(0.88); }
+  50% { opacity: 1; transform: scale(1.16); }
 }
 
 /* ---- a wrong key: the face lunges out of the window at you ---- */
@@ -157,7 +181,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pk-box.scream .pk-big, .tb-pumpkin.chomp svg, .tb-pumpkin.kindled { animation: none; }
+  .pk-box.scream .pk-big, .pk-box.lit .pk-big::after, .tb-pumpkin.chomp svg, .tb-pumpkin.kindled { animation: none; }
 }
 
 /* the pumpkin's last words once it has a key: where on the site to go next (ui/pumpkin.ts) */

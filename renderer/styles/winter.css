@@ -30,11 +30,12 @@
 }
 .wsn-hang { position: absolute; left: var(--x); top: 0; width: 22px; margin-left: -11px; transform-origin: 50% 0; animation: wsnSwing var(--t) ease-in-out var(--d) infinite alternate; }
 .wsn-thread { margin: 0 auto; width: 1px; height: var(--len); background: color-mix(in srgb, var(--md-on-surface) 50%, transparent); }
-.wsn-bob { width: 22px; height: 22px; }
-.wsn-flake { display: block; width: 100%; height: 100%; overflow: visible; animation: wsnSpin calc(var(--t) * 3) linear var(--d) infinite; filter: drop-shadow(0 0 3px rgb(160 210 255 / 0.8)); }
+/* the glow is a still gradient behind the flake: a drop-shadow over a turning flake is a repaint per step */
+.wsn-bob { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle, rgb(160 210 255 / 0.32) 0%, rgb(160 210 255 / 0.12) 45%, transparent 70%); }
+.wsn-flake { display: block; width: 100%; height: 100%; overflow: visible; will-change: transform; animation: wsnSpin calc(var(--t) * 3) linear var(--d) infinite; }
 .wsn-flake path { fill: none; stroke: #e6f4ff; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 @keyframes wsnSwing { from { rotate: -6deg; } to { rotate: 6deg; } }
-@keyframes wsnSpin { to { rotate: 360deg; } }
+@keyframes wsnSpin { to { transform: rotate(360deg); } }
 
 /* the snowman, over the status bar on the left */
 .wsn-snowman { position: absolute; left: 14px; bottom: var(--bottom); width: 62px; height: 87px; pointer-events: auto; cursor: pointer; }

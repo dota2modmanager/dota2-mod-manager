@@ -6,7 +6,7 @@
   "scripts": {
     "start": "npm run build:app && cargo run -p dota2-mod-manager",
     "build:app": "node tools/dev/ui-build.mjs && cargo build -p dota2-mod-manager",
-    "test": "node --import ./test/helpers/tmp-cleanup.mjs --test \"test/**/*.test.js\" \"test/**/*.test.ts\"",
+    "test": "node --import ./test/helpers/tmp-cleanup.mjs --test \"test/**/*.test.js\" \"test/**/*.test.ts\" \"test/**/*.test.mjs\"",
     "lint": "eslint .",
     "typecheck": "node tools/dev/typecheck.mjs",
     "verify": "npm run lint && npm run typecheck && npm test",

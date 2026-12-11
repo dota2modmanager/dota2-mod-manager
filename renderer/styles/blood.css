@@ -109,9 +109,9 @@
 }
 
 /* a severed hand dragging itself along the status bar */
-.bn-crawl { position: absolute; left: 0; bottom: calc(var(--bottom) - 5px); width: 96px; animation: bnCrawl 16s linear forwards; }
+.bn-crawl { position: absolute; left: 0; bottom: calc(var(--bottom) - 5px); width: 96px; animation: bnCrawl 16s linear forwards; filter: drop-shadow(0 3px 2px rgb(0 0 0 / 0.55)); }
 .bn-crawl.back { animation-name: bnCrawlBack; scale: -1 1; }
-.bn-hand { display: block; width: 100%; overflow: visible; animation: bnHeave 760ms ease-in-out infinite; filter: drop-shadow(0 3px 2px rgb(0 0 0 / 0.55)); }
+.bn-hand { display: block; width: 100%; overflow: visible; animation: bnHeave 760ms ease-in-out infinite; }
 .bn-hand .skin { fill: #cfab98; stroke: #4a2c27; stroke-width: 0.9; stroke-linejoin: round; }
 .bn-hand .shade { fill: rgb(90 40 32 / 0.28); }
 .bn-hand .tendon { fill: none; stroke: rgb(120 76 64 / 0.45); stroke-width: 0.7; stroke-linecap: round; }
@@ -170,7 +170,7 @@
 }
 
 /* the mask at the edge of the window, there while nobody moves (ui/blood.ts) */
-.bn-peek { position: absolute; left: -20px; width: 78px; --dx: -120px; --tilt: 24deg; animation: bnPeekIn 1.4s var(--ease-out) both; }
+.bn-peek { position: absolute; left: -20px; width: 78px; --dx: -120px; --tilt: 24deg; animation: bnPeekIn 1.4s var(--ease-out) both; filter: drop-shadow(0 0 10px rgb(0 0 0 / 0.9)); }
 .bn-peek.right { left: auto; right: -20px; --dx: 120px; --tilt: -24deg; }
 .bn-peek.right .bn-mask { scale: -1 1; }
 .bn-peek.gone { animation: bnPeekOut 700ms var(--ease-in) forwards; }
@@ -187,7 +187,7 @@
   100% { translate: var(--dx) 0; rotate: calc(var(--tilt) * 1.6); }
 }
 @keyframes bnBreathe { from { translate: 0 0; } to { translate: 0 3px; } }
-.bn-mask { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 0 10px rgb(0 0 0 / 0.9)); }
+.bn-mask { display: block; width: 100%; overflow: visible; }
 .bn-mask .hood { fill: #050304; }
 .bn-mask .face { fill: #ece6dc; }
 .bn-mask .hole { fill: #070506; }

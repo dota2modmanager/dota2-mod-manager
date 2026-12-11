@@ -87,11 +87,17 @@
   box-shadow: 0 0 0 2px var(--primary-soft), 0 0 18px var(--primary-glow);
 }
 .ev-stop.done small { color: var(--primary-soft); }
+.ev-stop.next { isolation: isolate; }
 .ev-stop.next .ev-gift { box-shadow: 0 0 0 2px var(--primary-soft); color: var(--primary-soft); }
 @media (prefers-reduced-motion: no-preference) {
-  .ev-stop.next .ev-gift { animation: ev-pulse 2.4s ease-in-out infinite; }
+  /* static glow disc behind the circle so the pulse stays compositor-only */
+  .ev-stop.next::before {
+    content: ''; position: absolute; top: 0; left: 50%; width: 52px; height: 52px; margin-left: -26px;
+    border-radius: 50%; background: var(--primary-glow); pointer-events: none; z-index: -1;
+    animation: ev-pulse 2.4s ease-in-out infinite;
+  }
 }
-@keyframes ev-pulse { 0%, 100% { box-shadow: 0 0 0 2px var(--primary-soft), 0 0 0 0 var(--primary-glow); } 50% { box-shadow: 0 0 0 2px var(--primary-soft), 0 0 0 9px transparent; } }
+@keyframes ev-pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.35); opacity: 0; } }
 
 /* the sides: two cards to pick from, then a plate with the score */
 .ev-lock { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); color: var(--warning); font-size: var(--text-sm); }
