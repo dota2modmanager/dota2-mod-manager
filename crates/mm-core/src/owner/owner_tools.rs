@@ -1,6 +1,7 @@
 //! The studios that read the game's own pictures, sounds and effects. Their services keep indexes worth
 //! keeping between calls, so [`Kept`] holds them until the game folder or the language changes.
 
+use base64::Engine;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -36,6 +37,9 @@ pub const CHANNELS: &[&str] = &[
     "paint:icons",
     "paint:parts",
     "paint:install",
+    "paint:art",
+    "paint:art:base",
+    "paint:art:save",
 ];
 
 /// The services with indexes of their own, for one game folder and one language.
@@ -494,6 +498,29 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             spread(svc.state(&c.library, &base, &s(0), &a(1), has_vrf))
         }
         "paint:parts" => {
+            let (game, exe, data) = {
+                let c = o.core();
+                (c.game(), vrf(&c), c.user_data.clone())
+            };
+            let svc = crate::hero_paint_service::HeroPaintService::new(game, lang()).with_art(&data);
+            let tmp = std::env::temp_dir();
+            let mut decode = |f: &[u8]| match &exe {
+                Some(exe) => crate::hero_paint_service::vrf_png(&exe.to_string_lossy(), f, &tmp, &mut crate::vrf::run),
+                None => Err("no ValveResourceFormat".to_string()),
+            };
+            let mut lines = Vec::new();
+            let out = svc.part_pictures(&a(0), (&s(1), &s(2)), &mut decode, &mut |m| lines.push(m));
+            for l in lines {
+                o.diag(&l);
+            }
+            out
+        }
+        "paint:art" => {
+            let data = o.core().user_data.clone();
+            Value::Object(crate::paint_art::all(&data, &s(0)))
+        }
+        // a part's texture whole: what the window draws on
+        "paint:art:base" => {
             let (game, exe) = {
                 let c = o.core();
                 (c.game(), vrf(&c))
@@ -504,19 +531,30 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
                 Some(exe) => crate::hero_paint_service::vrf_png(&exe.to_string_lossy(), f, &tmp, &mut crate::vrf::run),
                 None => Err("no ValveResourceFormat".to_string()),
             };
-            let mut lines = Vec::new();
-            let out = svc.part_pictures(&a(0), &mut decode, &mut |m| lines.push(m));
-            for l in lines {
-                o.diag(&l);
-            }
-            out
+            spread(svc.art_base(&s(0), &mut decode).map(|p| json!({ "picture": p })))
+        }
+        "paint:art:save" => {
+            let data = o.core().user_data.clone();
+            let url = a(2);
+            let png = match url.as_str() {
+                Some(u) => u
+                    .strip_prefix("data:image/png;base64,")
+                    .and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok())
+                    .map(Some)
+                    .ok_or_else(|| "not a PNG".to_string()),
+                None => Ok(None),
+            };
+            spread(
+                png.and_then(|p| crate::paint_art::save(&data, &s(0), &s(1), p.as_deref()))
+                    .map(|()| json!({ "ok": true })),
+            )
         }
         "paint:install" => {
             let (hero, colors, label, items) = (a(0), a(1), a(2), a(3));
             compiled_install(
                 o,
                 |c, _log| {
-                    let svc = crate::hero_paint_service::HeroPaintService::new(c.game(), lang());
+                    let svc = crate::hero_paint_service::HeroPaintService::new(c.game(), lang()).with_art(&c.user_data);
                     let plan = svc.prepare_install(&c.library, (&hero, &colors, &label, &items))?;
                     Ok(PaintPrep {
                         svc,
@@ -682,7 +720,7 @@ pub fn build_later(
     if !rank.due(library, ids).is_empty() {
         any |= rank.rebuild_now(installer, library, log);
     }
-    let paint = crate::hero_paint_service::HeroPaintService::new(game.clone(), lang());
+    let paint = crate::hero_paint_service::HeroPaintService::new(game.clone(), lang()).with_art(&c.user_data);
     let painted = paint.due(&c.library, ids);
     if !painted.is_empty() {
         let base = table(c).map(|b| b.0.clone()).unwrap_or_default();

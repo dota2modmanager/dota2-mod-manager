@@ -106,7 +106,27 @@ export function heroMaterial(m, texture, time, light, cube = null) {
   uniforms.uPaintTo = { value: Array.from({ length: 9 }, () => new THREE.Vector4(0, 0, 0, 0.5)) };
   uniforms.uPaintMat = { value: Array.from({ length: 9 }, () => new THREE.Vector4(-1, -1, -1, -1)) };
   uniforms.uPaintDetail = { value: Array.from({ length: 9 }, () => -1) };
+  uniforms.uPaintDark = { value: Array.from({ length: 9 }, () => new THREE.Vector3(0, 0, 0)) };
+  uniforms.tHandPaint = { value: null };
+  uniforms.uHandOn = { value: 0 };
+  let hand = null;
+  const drawn = (url) => {
+    if (url !== hand) {
+      hand = url;
+      // the drawing before stays up until the new one is read, so a stroke does not blink
+      if (!url) { uniforms.tHandPaint.value?.dispose(); uniforms.tHandPaint.value = null; }
+      else new THREE.TextureLoader().load(url, (t) => {
+        if (url !== hand) return t.dispose();
+        uniforms.tHandPaint.value?.dispose();
+        // as the glTF's own textures: not flipped, its bytes as they are
+        t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        uniforms.tHandPaint.value = t;
+      });
+    }
+    uniforms.uHandOn.value = uniforms.tHandPaint.value ? 1 : 0;
+  };
   material.userData.paint = (p) => {
+    drawn(p?.art ?? null);
     for (let z = 0; z < 9; z++) {
       const t = p?.tones?.[z], m = p?.mats?.[z];
       if (t) uniforms.uPaintTone.value[z].set(t[0], t[1], t[2], t[3]); else uniforms.uPaintTone.value[z].set(0, 0, 0, 0);
@@ -114,6 +134,8 @@ export function heroMaterial(m, texture, time, light, cube = null) {
       uniforms.uPaintDetail.value[z] = m?.[4] ?? -1;
       const to = p?.tos?.[z];
       uniforms.uPaintTo.value[z].set(to?.[0] ?? 0, to?.[1] ?? 0, to?.[2] ?? 0, to?.[3] ?? 0.5);
+      const dark = p?.darks?.[z];
+      uniforms.uPaintDark.value[z].set(dark?.[0] ?? 0, dark?.[1] ?? 0, dark?.[2] ?? 0);
     }
   };
   material.onBeforeCompile = (shader) => {
@@ -125,7 +147,8 @@ uniform sampler2D tExponent, tMasks, tSpec, tDetail, tFresnel, tDiffuseWarp; uni
 uniform float uMetalness, uPreviewLighting;
 uniform mat3 uToSource;${useCube ? '\nuniform samplerCube tCube;' : ''}
 uniform float uGlowMix; uniform vec3 uGlowTint;
-uniform vec4 uPaintTone[9], uPaintMat[9]; uniform float uPaintDetail[9]; uniform vec4 uPaintTo[9];
+uniform sampler2D tHandPaint; uniform float uHandOn;
+uniform vec4 uPaintTone[9], uPaintMat[9]; uniform float uPaintDetail[9]; uniform vec4 uPaintTo[9]; uniform vec3 uPaintDark[9];
 uniform sampler2D tTintMask, tTintLookup; uniform vec3 uTint, uTintCycle;
 vec3 paintHsv(vec3 c) {
   vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
@@ -155,6 +178,16 @@ vec3 studioPaint(vec3 linear, vec2 uv, int zone) {
   bool forced = tone.w > 7.5;
   float mode = forced ? tone.w - 8.0 : tone.w;
   vec3 own = pow(max(linear, vec3(0.0)), vec3(1.0 / 2.2));
+  if (mode > 5.5) {
+    // a set in three colours (paint_recipe.rs trio_pixel): coloured pixels take the accent at
+    // their own brightness, the rest go from the dark colour to the light one
+    vec4 light = uPaintTo[zone];
+    vec3 was = paintHsv(own);
+    float coloured = smoothstep(0.22, 0.48, was.y) * smoothstep(0.04, 0.14, was.z);
+    float lum = clamp((dot(own, vec3(0.299, 0.587, 0.114)) - (light.w - 0.35)) / 0.7, 0.0, 1.0);
+    vec3 hot = paintRgb(vec3(tone.xy, min(1.0, was.z * tone.z)));
+    return pow(mix(mix(uPaintDark[zone], light.rgb, lum), hot, coloured), vec3(2.2));
+  }
   if (mode > 4.5) {
     // a gradient map: the pixel's brightness between the zone's colour and its light one
     vec4 light = uPaintTo[zone];
@@ -184,6 +217,11 @@ heroSpec = vec4(heroRaw2.r, heroRaw1.b, heroRaw2.b, heroRaw2.a);
 heroMasks = max(heroMasks, uFull1); heroSpec = max(heroSpec, uFull2);` : ''}
 vec4 heroDetailTex = texture2D(tDetail, vMapUv * uDetailScale + fract(uDetailScroll * uTime));
 // the recolour: each zone's paint and material by how much of the pixel is in it
+// the player's drawing goes into the texture first: the zones, paint and material see it
+if (uHandOn > 0.5) {
+  vec4 hand = texture2D(tHandPaint, vMapUv);
+  diffuseColor.rgb = pow(mix(pow(max(diffuseColor.rgb, vec3(0.0)), vec3(1.0 / 2.2)), hand.rgb, hand.a), vec3(2.2));
+}
 float heroW[9];
 paintWeights(diffuseColor.rgb, heroW);
 vec3 heroOwnColor = diffuseColor.rgb, heroPainted = vec3(0.0);

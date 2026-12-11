@@ -37,8 +37,14 @@ export interface PaintApi {
    * @param items the items the hero wears, stock ones too, whose own colours the window offers
    */
   install: (hero: string, colors: Record<string, string>, label: string, items?: string[]) => Promise<Reply<{ record: LibRecord }>>;
-  /** the model's colour textures as small pictures with their colour zones, by file; one it could not read is left out */
-  parts: (files: string[]) => Promise<Record<string, PaintPartPicture>>;
+  /** the model's colour textures as small pictures with their colour zones, by file; one it could not read is left out; with the hero and layer, as drawn on */
+  parts: (files: string[], hero?: string, layer?: string) => Promise<Record<string, PaintPartPicture>>;
+  /** the player's own drawings on the hero's parts' textures, as PNG data URLs by part key (`body@<part>`); kept on this computer */
+  art: (hero: string) => Promise<Record<string, string>>;
+  /** a part's texture whole, as the game has it: what the player draws on */
+  artBase: (file: string) => Promise<Reply<{ picture: string }>>;
+  /** keeps a part's drawing; null drops it */
+  artSave: (hero: string, key: string, png: string | null) => Promise<Reply<{ ok: true }>>;
   /** the abilities' icons out of the game, by ability name; the ones it could not read are left out */
   icons: (abilities: string[]) => Promise<Record<string, string>>;
 }

@@ -20,9 +20,11 @@ export interface PreviewPaint {
   items: Record<string, string>;
   /** by particle (no _c), the colour its effect layer gives it */
   effects: Record<string, Rgb>;
+  /** the drawings on the parts' textures, by part key, as PNG data URLs (PaintCanvas.tsx) */
+  art: Record<string, string>;
 }
 
-export const NO_PAINT: PreviewPaint = { values: {}, parts: {}, items: {}, effects: {} };
+export const NO_PAINT: PreviewPaint = { values: {}, parts: {}, items: {}, effects: {}, art: {} };
 
 const vmat = (path: string) => path.toLowerCase().replace(/\\/g, '/').replace(/_c$/, '');
 
@@ -30,8 +32,8 @@ const vmat = (path: string) => path.toLowerCase().replace(/\\/g, '/').replace(/_
  * @param values  by key, the values that are on, as the window would send them
  * @param items   by preview slot, the item worn there
  */
-export function previewPaint(layers: readonly PaintLayer[], values: Readonly<Record<string, string>>, items: Record<string, string>): PreviewPaint {
-  const out: PreviewPaint = { values: { ...values }, parts: {}, items: { ...items }, effects: {} };
+export function previewPaint(layers: readonly PaintLayer[], values: Readonly<Record<string, string>>, items: Record<string, string>, art: Readonly<Record<string, string>> = {}): PreviewPaint {
+  const out: PreviewPaint = { values: { ...values }, parts: {}, items: { ...items }, effects: {}, art: { ...art } };
   for (const l of layers) {
     if (l.parts?.length) out.parts[l.id] = Object.fromEntries(l.parts.flatMap((p) => p.materials.map((m) => [vmat(m), p.id])));
     const v = values[l.id];
@@ -60,9 +62,11 @@ export function materialPaint(owner: string, path: string, slot: string | undefi
   }
   const used = new Set(Object.keys(paint.values).map((k) => splitKey(k).layer));
   for (const layer of layers) {
-    if (!used.has(layer)) continue;
-    const recipe = recipeOf(paint.values, layer, paint.parts[layer]?.[file] ?? '');
-    if (!emptyRecipe(recipe)) return shaderPaint(recipe);
+    const part = paint.parts[layer]?.[file] ?? '';
+    const art = paint.art[`${layer}@${part}`];
+    if (!used.has(layer) && !art) continue;
+    const recipe = recipeOf(paint.values, layer, part);
+    if (!emptyRecipe(recipe) || art) return { ...shaderPaint(recipe), art };
   }
   return null;
 }

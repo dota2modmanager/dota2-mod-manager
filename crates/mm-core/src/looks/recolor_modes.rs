@@ -6,6 +6,7 @@
 //!   full   every pixel takes the hue and the colour's saturation, greys too
 //!   rgb    greys stay; the hue runs once round the wheel across the texture
 //!   grad   a gradient map: dark to the colour, light to a second one (paint_recipe.rs)
+//!   trio   a set in three colours: coloured pixels take the colour, the rest go dark to light
 //!
 //! A layer's colour travels as '#rrggbb' or '#rrggbb:mode'; the plain form is tint.
 
@@ -15,12 +16,14 @@ use serde_json::Value;
 use crate::recolor::Rgb;
 
 /// The modes in the order the window offers them.
-pub const PAINT_MODES: [&str; 5] = ["tint", "keep", "full", "rgb", "grad"];
+pub const PAINT_MODES: [&str; 6] = ["tint", "keep", "full", "rgb", "grad", "trio"];
 
 /// A layer's colour and mode out of '#rrggbb[:mode]'; None for anything else.
 pub fn parse_paint(value: &Value) -> Option<(String, &'static str)> {
     let s = value.as_str()?;
-    let c = Regex::new(r"(?i)^(#[0-9a-f]{6})(?::(tint|keep|full|rgb|grad))?$").expect("a fixed pattern").captures(s)?;
+    let c = Regex::new(r"(?i)^(#[0-9a-f]{6})(?::(tint|keep|full|rgb|grad|trio))?$")
+        .expect("a fixed pattern")
+        .captures(s)?;
     let mode = c.get(2).map(|m| m.as_str().to_ascii_lowercase());
     let mode = PAINT_MODES.iter().find(|&&m| Some(m) == mode.as_deref()).copied().unwrap_or("tint");
     Some((c[1].to_ascii_lowercase(), mode))
