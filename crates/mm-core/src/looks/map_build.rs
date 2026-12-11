@@ -739,6 +739,22 @@ pub struct MapLook {
     pub tormentor_area: bool,
     /// prepared materials (and Watcher vision radius) for the ground-mark ribbon layers
     pub mark_materials: crate::map_marks::MapMarksMaterials,
+    /// Optimization takes the grass off (map_decor.rs hides_bushes): the map's world-node bush
+    /// models bind the transparent material (hidden_bushes). Not a look of its own: it never
+    /// makes a map be built.
+    pub hide_bushes: bool,
+}
+
+/// A world-node model of the map with `SHARED_BUSH_MATERIAL` pointed at the transparent material,
+/// or None when it does not use it. World nodes hold no tree a hero can cut: those are
+/// `ent_dota_tree` entities with `models/props_tree/` models, which keep their leaves.
+pub fn hidden_bushes(name: &str, file: &[u8]) -> Option<Vec<u8>> {
+    use crate::map_optimize::{hide_model_material, SHARED_BUSH_MATERIAL};
+    if !(name.contains("/worldnodes/") && name.ends_with(".vmdl_c")) {
+        return None;
+    }
+    let out = hide_model_material(file, SHARED_BUSH_MATERIAL);
+    (out != file).then_some(out)
 }
 
 impl MapLook {
@@ -781,7 +797,7 @@ pub fn build_map(base: &Index, default_map: &Index, look: &MapLook) -> Result<(V
         None => IndexMap::new(),
     };
     let mut entries: Vec<Entry> = Vec::new();
-    let (mut zones, mut lit, mut sized, mut sided) = (0, 0, 0, 0);
+    let (mut zones, mut lit, mut sized, mut sided, mut bushes) = (0, 0, 0, 0, 0);
     let paths: Vec<String> = base.paths().map(str::to_string).collect();
     // a map with no everyday zone anywhere takes the weather in copies of its own first weather's
     let fallback = if look.weather.is_some() {
@@ -834,6 +850,12 @@ pub fn build_map(base: &Index, default_map: &Index, look: &MapLook) -> Result<(V
                 sided += n;
             }
         }
+        if look.hide_bushes {
+            if let Some(d) = hidden_bushes(&name, &data) {
+                data = d;
+                bushes += 1;
+            }
+        }
         entries.push(crate::vpk::entry_at(&name, data.into()));
     }
     if look.weather.is_some() && zones == 0 {
@@ -846,7 +868,7 @@ pub fn build_map(base: &Index, default_map: &Index, look: &MapLook) -> Result<(V
     };
     let marks = crate::map_marks::add_map_marks(&mut entries, default_map, look.mark_flags(), &look.mark_materials)?;
     let said = format!(
-        "map: terrain {}, weather in {zones} zones, light in {lit} zones, {sized} trees to their own size, {sided} trees to their side, {hg_lines} high-ground lines, {} camps, {} ward spots, {} no-ward zones, {} runes, {} watchers, {} roshan pits, {} tormentors",
+        "map: terrain {}, weather in {zones} zones, light in {lit} zones, {sized} trees to their own size, {sided} trees to their side, {bushes} bush models hidden, {hg_lines} high-ground lines, {} camps, {} ward spots, {} no-ward zones, {} runes, {} watchers, {} roshan pits, {} tormentors",
         word.unwrap_or("default"),
         marks.camps,
         marks.ward_spots,

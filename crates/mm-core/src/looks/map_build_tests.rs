@@ -153,3 +153,25 @@ fn the_winter_map_with_snow() {
     assert!(said.contains("weather in 4 zones"), "{said}");
     let _ = std::fs::remove_file(&tmp);
 }
+
+/// With Optimization taking the grass off, the built map's world-node bush model binds the
+/// transparent material in place of the leaves it shares with cuttable oaks; a tree's own model,
+/// outside the world nodes, keeps them.
+#[test]
+fn a_built_map_hides_the_bushes_itself() {
+    use crate::map_optimize::SHARED_BUSH_MATERIAL;
+    use crate::resource;
+    let other = "materials/models/props_nature/bush_spring_01.vmat";
+    let mut rerl = 8u32.to_le_bytes().to_vec();
+    rerl.extend_from_slice(&0u32.to_le_bytes());
+    let raw = resource::made(&[
+        ("RERL", rerl),
+        ("MDAT", resource::made_kv3(&[("m_material", SHARED_BUSH_MATERIAL), ("m_other", other)])),
+    ]);
+    let raw = resource::set_references(&raw, &[SHARED_BUSH_MATERIAL.to_string(), other.to_string()]).unwrap();
+    let agg = "maps/dota/worldnodes/n0_lr0_agg_prop_tree_oak_leaves_05_0.vmdl_c";
+    let out = hidden_bushes(agg, &raw).expect("the aggregate uses the shared leaves");
+    assert_eq!(resource::references(&out).unwrap(), vec!["materials/dev/transparent.vmat", other]);
+    assert_eq!(hidden_bushes("models/props_tree/tree_oak_01.vmdl_c", &raw), None);
+    assert_eq!(hidden_bushes(agg, &out), None);
+}

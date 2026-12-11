@@ -143,6 +143,17 @@ fn mine(lib: &Library) -> Option<Value> {
     lib.list().iter().find(|r| r.get("generated").and_then(|g| g.get("decor")).is_some_and(Value::is_array)).cloned()
 }
 
+/// Optimization is on and takes the grass off: the map of one's own then hides the Radiant bushes
+/// itself (map_build.rs MapLook::hide_bushes). A built `maps/dota.vpk` carries every world-node
+/// model, and the game reads those from it ahead of any pak, so the bush model rewritten in
+/// Optimization's pak never showed over a built map (2026-12-11).
+pub fn hides_bushes(lib: &Library) -> bool {
+    mine(lib).is_some_and(|r| {
+        r.get("enabled") != Some(&Value::Bool(false))
+            && r["generated"]["decor"].as_array().is_some_and(|a| a.iter().any(|g| g.as_str() == Some("grass")))
+    })
+}
+
 /// The VPKs of every other mod in My mods, on or off: Optimization's pak loads early and would win
 /// over a file of theirs, so the particles they bring and name are not silenced (fx_in_use.rs).
 fn other_mods_paks(inst: &Installer, lib: &Library) -> Vec<std::path::PathBuf> {
@@ -421,5 +432,28 @@ impl MapDecor {
                 None
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod bush_tests {
+    use serde_json::json;
+
+    /// The map hides the bushes only while an Optimization record that takes the grass off is on.
+    #[test]
+    fn the_map_hides_the_bushes_while_optimization_takes_the_grass() {
+        let ud = std::env::temp_dir().join(format!("mm-bushes-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&ud).unwrap();
+        let mut lib = crate::library::Library::new(&ud);
+        assert!(!super::hides_bushes(&lib));
+        let rec = lib.add(&json!({ "name": "Optimization" }), None).unwrap();
+        lib.update(&rec["id"], &json!({ "generated": { "decor": ["critters", "grass"] } }), None).unwrap();
+        assert!(super::hides_bushes(&lib));
+        lib.set_enabled(&rec["id"], false, None).unwrap();
+        assert!(!super::hides_bushes(&lib));
+        lib.set_enabled(&rec["id"], true, None).unwrap();
+        lib.update(&rec["id"], &json!({ "generated": { "decor": ["critters"] } }), None).unwrap();
+        assert!(!super::hides_bushes(&lib));
+        let _ = std::fs::remove_dir_all(&ud);
     }
 }

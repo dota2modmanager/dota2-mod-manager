@@ -314,6 +314,7 @@ impl MapMake {
             roshan_pit: mark_flags.roshan_pit,
             tormentor_area: mark_flags.tormentor_area,
             mark_materials: mark_materials.clone(),
+            hide_bushes: crate::map_decor::hides_bushes(lib),
         };
         // a catalog terrain that is a pak of materials needs no map of its own: it goes into the pak
         let under = crate::map_base::catalog_entries(&self.user_data, choice.base.as_ref());
