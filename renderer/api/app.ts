@@ -530,6 +530,8 @@ export interface AppApi {
     setLevel: (badge: LevelBadge, tier: number, targets: BadgeTargets) => Promise<AccountReply<{ changed: number; unknown: string[] }>>;
     /** the Halloween badge for the key this install spent; the core reads the proof itself, `skipped` when there is none */
     claimPumpkin: () => Promise<AccountReply<{ granted?: 0 | 1; skipped?: boolean }>>;
+    /** a badge of the running event; the service asks the event Worker what this account earned, `tier` is the level held */
+    claimEvent: (event: string) => Promise<AccountReply<{ granted?: 0 | 1; tier?: number | null }>>;
   };
   /** the beta channel: shown only to an account the signed list names (crates/mm-core/src/catalog/beta.rs) */
   beta: { state: () => Promise<{ eligible: boolean; on: boolean }>; set: (on: boolean) => Promise<{ eligible: boolean; on: boolean }> };

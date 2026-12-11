@@ -24,6 +24,9 @@
 .evb-own .evb-sheen { transform: translateX(-120%); }
 .evb-own:hover .evb-sheen, .evb-own:focus-visible .evb-sheen { animation: evbSheen 1.1s ease-in-out; }
 .evb-generic:hover .evb-glyph { animation: evbPulse 1.2s ease-in-out infinite; }
+/* the level of a badge with levels, at its foot */
+.evb-tier { position: absolute; z-index: 3; bottom: calc(var(--s) * -.06); left: 50%; transform: translateX(-50%); min-width: calc(var(--s) * .34); padding: 0 calc(var(--s) * .06); border-radius: 999px; font: 700 calc(var(--s) * .2)/1.35 var(--font-head); text-align: center; color: #fff; background: var(--evb-c); border: 1px solid var(--evb-edge); }
+.evb-sm .evb-tier { display: none; }
 
 @keyframes evbFlicker { 0% { opacity: 1; } 7% { opacity: .78; } 13% { opacity: .96; } 24% { opacity: .66; filter: brightness(.9); } 31% { opacity: 1; } 47% { opacity: .85; } 52% { opacity: 1; filter: brightness(1.15); } 68% { opacity: .72; } 74% { opacity: .98; } 89% { opacity: .82; } 100% { opacity: 1; } }
 @keyframes evbDrift { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(8px, 3px); } 50% { transform: translate(14px, -2px); } 75% { transform: translate(5px, 4px); } }

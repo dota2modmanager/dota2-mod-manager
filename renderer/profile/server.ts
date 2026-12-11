@@ -83,3 +83,15 @@ export function stampDate(n: number | null | undefined, lang = 'ru-RU'): string 
 /** The Halloween badge is held when the account's page lists it. */
 export const PUMPKIN_EVENT = 'halloween-2026';
 export const hasPumpkin = (events: readonly { id: string }[] | undefined): boolean => !!events?.some((e) => e.id === PUMPKIN_EVENT);
+
+/** The running event's own badges: the road's, everybody's, with its level, and the sides', for who took one. */
+export const EVENT_BADGES = ['season-2-road', 'season-2-sides'] as const;
+let eventClaim: Promise<boolean> | null = null;
+
+/** Ask for the event's badges: once a run unless `again`; quiet either way. True when one was given now. */
+export function claimEventBadges(again = false): Promise<boolean> {
+  if (eventClaim && !again) return eventClaim;
+  eventClaim = Promise.all(EVENT_BADGES.map((id) => window.api.badges.claimEvent(id).catch(() => null)))
+    .then((rs) => rs.some((r) => !!r && !r.error && r.granted === 1));
+  return eventClaim;
+}

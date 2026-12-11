@@ -48,11 +48,11 @@ pub(super) fn badge_event() -> Check {
     ])
 }
 
-/// The names of a multi-level award's levels: one to four.
+/// The names of a multi-level award's levels: one to six.
 fn tier_names() -> Check {
-    let names = list(str_(30, 1), 4);
+    let names = list(str_(30, 1), 6);
     Box::new(move |v| match v.and_then(Value::as_array) {
-        Some(a) if a.is_empty() => fail("1-4 level names"),
+        Some(a) if a.is_empty() => fail("1-6 level names"),
         _ => names(v),
     })
 }
@@ -62,6 +62,14 @@ pub(super) fn level() -> Check {
     Box::new(|v| match v.and_then(Value::as_f64) {
         Some(x) if x.fract() == 0.0 && (0.0..=4.0).contains(&x) => None,
         _ => fail("a whole number from 0 to 4"),
+    })
+}
+
+/// The level an award with levels is given at: a whole number up to six, 0 for its first.
+pub(super) fn award_level() -> Check {
+    Box::new(|v| match v.and_then(Value::as_f64) {
+        Some(x) if x.fract() == 0.0 && (0.0..=6.0).contains(&x) => None,
+        _ => fail("a whole number from 0 to 6"),
     })
 }
 
@@ -159,7 +167,7 @@ mod tests {
             vec![json!("hall-of-fame"), json!({ "ids": ["123456789012345678"], "authors": ["Name"] }), json!(3)]
         ));
         assert!(bad("badges:grant", vec![json!("verified"), json!({ "nick": ["x"] })]));
-        assert!(bad("badges:grant", vec![json!("verified"), json!({}), json!(5)]));
+        assert!(bad("badges:grant", vec![json!("verified"), json!({}), json!(7)]));
         assert!(bad("badges:grant", vec![json!("verified"), json!({}), json!(1.5)]));
         let many: Vec<String> = (0..51).map(|i| format!("name{i}")).collect();
         assert!(bad("badges:grant", vec![json!("verified"), json!({ "authors": many })]));
@@ -184,7 +192,7 @@ mod tests {
     }
 
     #[test]
-    fn an_award_carries_one_to_four_level_names() {
+    fn an_award_carries_one_to_six_level_names() {
         let event = |extra: Value| {
             let mut e = json!({ "id": "verified", "kind": "award", "name": "Проверенный" });
             e.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
@@ -193,7 +201,12 @@ mod tests {
         assert!(!bad("badges:saveEvent", vec![event(json!({}))]));
         assert!(!bad("badges:saveEvent", vec![event(json!({ "tiers": ["A", "B"] }))]));
         assert!(bad("badges:saveEvent", vec![event(json!({ "tiers": [] }))]));
-        assert!(bad("badges:saveEvent", vec![event(json!({ "tiers": ["1", "2", "3", "4", "5"] }))]));
+        assert!(!bad("badges:saveEvent", vec![event(json!({ "tiers": ["1", "2", "3", "4", "5", "6"] }))]));
+        assert!(bad("badges:saveEvent", vec![event(json!({ "tiers": ["1", "2", "3", "4", "5", "6", "7"] }))]));
+        assert!(!bad("badges:grant", vec![json!("verified"), json!({ "ids": ["123456"] }), json!(6)]));
+        assert!(bad("badges:grant", vec![json!("verified"), json!({ "ids": ["123456"] }), json!(7)]));
+        assert!(!bad("badges:claimEvent", vec![json!("season-2-road")]));
+        assert!(bad("badges:claimEvent", vec![json!("Season 2")]));
         assert!(bad("badges:saveEvent", vec![event(json!({ "kind": "medal" }))]));
     }
 }

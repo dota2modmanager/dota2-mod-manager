@@ -210,6 +210,6 @@ export function remember(states: BadgeState[], seen: Record<string, number> | nu
   return out;
 }
 
-/** Roman numerals for the four tiers. */
-export const ROMAN = ['', 'I', 'II', 'III', 'IV'];
+/** Roman numerals for the tiers: four for the counted badges, six for an award's levels. */
+export const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
 export const TIER_NAME = (): string[] => ['', L`Сталь`, L`Сияние`, L`Золото`, L`Легенда`];

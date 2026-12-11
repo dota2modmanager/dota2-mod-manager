@@ -23,7 +23,7 @@ import { byCategory, likedMods, safeFrame, tabsFor, topMods, type ProfileTab } f
 import type { Frame } from '../profile/model.ts';
 import { allBadges, featuredId, featuredItems, remember, risen, togglePicked, withLevels, type BadgeState, type FeaturedItem } from '../profile/badges.ts';
 import { hasConfirmed, myAuthors } from '../profile/identity.ts';
-import { accountErrorText, claimView, hasPumpkin, pickable, sameChoice, toChoice, type ClaimView } from '../profile/server.ts';
+import { accountErrorText, claimEventBadges, claimView, hasPumpkin, pickable, sameChoice, toChoice, type ClaimView } from '../profile/server.ts';
 import { readPrivacy, type Privacy } from '../profile/privacy.ts';
 import { readLinks, type ProfileLink } from '../profile/links.ts';
 import { readPins, togglePin, MAX_PINS } from '../profile/pins.ts';
@@ -110,10 +110,13 @@ async function loadServer(cloud: boolean): Promise<void> {
   if (!serverStale) return;
   serverStale = false;
   pushBlocked = false;
-  let [mine, claims] = await Promise.all([
+  let [mine, claims, eventGiven] = await Promise.all([
     bounded(window.api.people.mine().catch(() => null), null),
     bounded(window.api.authors.mine().catch(() => null), null),
+    bounded(claimEventBadges(true), false),
   ]);
+  // a badge of the event given just now is not on the page read beside it
+  if (eventGiven && mine && !mine.error) mine = await window.api.people.mine().catch(() => mine);
   // the Halloween badge the pumpkin's key earned: asked for quietly, and the page read again when it was given
   if (mine && !mine.error && !hasPumpkin(mine.profile.events)) {
     const claimed = await bounded(window.api.badges.claimPumpkin().catch(() => null), null);

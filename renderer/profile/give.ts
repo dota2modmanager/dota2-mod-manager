@@ -94,5 +94,5 @@ export function parseTiers(text: string): string[] | undefined {
     const t = raw.trim().slice(0, 30);
     if (t && !names.includes(t)) names.push(t);
   }
-  return names.length ? names.slice(0, 4) : undefined;
+  return names.length ? names.slice(0, 6) : undefined;
 }
