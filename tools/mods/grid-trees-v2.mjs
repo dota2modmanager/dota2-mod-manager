@@ -37,6 +37,7 @@ const OTHERS = ['tree_bamboo_01', 'tree_bamboo_02', 'tree_cine_00_low', 'tree_ci
 /** Zip name -> which look each side's trees get. */
 const STYLES = [
   { zip: 'Grid Blocks Trees v2', radiant: 'radiant', dire: 'dire' },
+  { zip: 'Grid Blocks Trees v2 Frame', radiant: 'radiant_frame', dire: 'dire_frame' },
   { zip: 'Grid Blocks Trees v2 Wood', radiant: 'wood', dire: 'wood' },
   { zip: 'Grid Blocks Trees v2 Green', radiant: 'green', dire: 'green' },
   { zip: 'Grid Blocks Trees v2 Blue', radiant: 'blue', dire: 'blue' },
