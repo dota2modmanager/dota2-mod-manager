@@ -6,7 +6,7 @@
 import type { CSSProperties } from 'react';
 import { Swatch } from './PaintTiles.tsx';
 import type { PaintMode } from './paint-mode.ts';
-import { MATERIAL_PRESETS, type Mats, type Zone } from './paint-recipe.ts';
+import { MATERIAL_PRESETS, SET_THEMES, TRIO_DARK, TRIO_LIGHT, type Mats, type Zone } from './paint-recipe.ts';
 
 /** A model layer's parts, its texture's zones and the material, as the editor shows them. */
 export interface PaintModelEditor {
@@ -39,6 +39,8 @@ export interface PaintEditorModel {
   keep: boolean;
   /** the light end of a gradient map (mode grad), and where its colours meet, 0-100 */
   to?: string;
+  /** the dark end of a three-colour set (mode trio) */
+  dark?: string;
   at?: number;
   /** a part or a zone, not a whole layer */
   sub?: boolean;
@@ -55,6 +57,10 @@ export interface PaintEditorActions {
   keep: () => void;
   /** the light end of a gradient map */
   to: (hex: string) => void;
+  /** the dark end of a three-colour set */
+  dark: (hex: string) => void;
+  /** a ready three-colour set over every layer */
+  theme: (key: string) => void;
   /** where the gradient's two colours meet, 0-100 */
   at: (n: number) => void;
   /** a material channel, 0-100; null: the game's own */
@@ -142,8 +148,13 @@ const MODES: { mode: PaintMode; icon: string; label: () => string; hint: () => s
   { mode: 'keep', icon: 'texture', label: () => L`Сохранить детали`, hint: () => L`Меняется только тон: яркость и насыщенность каждой детали остаются свои` },
   { mode: 'full', icon: 'imagesearch_roller', label: () => L`Целиком`, hint: () => L`Красится всё, серое и металл тоже` },
   { mode: 'rgb', icon: 'gradient', label: () => L`Радуга`, hint: () => L`Тон бежит по кругу цветов вдоль текстуры` },
+  { mode: 'trio', icon: 'palette', label: () => L`Три цвета`, hint: () => L`Цветные части берут первый цвет, металл и серое расходятся на тёмный и светлый` },
   { mode: 'grad', icon: 'contrast', label: () => L`Градиент`, hint: () => L`Тёмное — в первый цвет, светлое и блики — во второй: рисунок текстуры остаётся` },
 ];
+
+const THEME_NAMES: Record<string, () => string> = {
+  blood: () => L`Чёрно-красный`, gold: () => L`Чёрно-золотой`, ice: () => L`Бело-синий`, toxic: () => L`Тёмный яд`,
+};
 
 export function PaintEditor({ m, actions }: { m: PaintEditorModel; actions: PaintEditorActions }) {
   const gem = m.gems.find((g) => g.hex.toLowerCase() === m.color.toLowerCase());
@@ -156,6 +167,12 @@ export function PaintEditor({ m, actions }: { m: PaintEditorModel; actions: Pain
           <span className="paint-grad" title={L`Цвет светлого`}>
             <span className="ms" aria-hidden="true">arrow_forward</span>
             <Swatch color={m.to ?? '#ffb020'} label={L`Цвет светлого`} onColor={actions.to} id="paintTo" cls="lg" />
+          </span>
+        )}
+        {m.mode === 'trio' && (m.model || m.id === null) && (
+          <span className="paint-grad">
+            <Swatch color={m.to ?? TRIO_LIGHT} label={L`Цвет светлого`} onColor={actions.to} id="paintTo" cls="lg" />
+            <Swatch color={m.dark ?? TRIO_DARK} label={L`Цвет тёмного`} onColor={actions.dark} id="paintDark" cls="lg" />
           </span>
         )}
         <div className="paint-editor-text">
@@ -195,11 +212,23 @@ export function PaintEditor({ m, actions }: { m: PaintEditorModel; actions: Pain
         ))}
       </div>
 
-      {m.mode === 'grad' && m.model && (
+      {m.id === null && (
+        <div className="paint-themes" role="group" aria-label={L`Готовые наборы`}>
+          <span className="paint-model-h">{L`Набор`}</span>
+          {SET_THEMES.map((t) => (
+            <button key={t.key} className="paint-theme" data-theme={t.key} onClick={() => actions.theme(t.key)}>
+              {[t.accent, t.light, t.dark].map((c) => <i key={c} aria-hidden="true" style={{ background: c }} />)}
+              {THEME_NAMES[t.key]?.() ?? t.key}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {(m.mode === 'grad' || m.mode === 'trio') && m.model && (
         <label className="paint-slider paint-grad-at" title={L`Где тёмный цвет переходит в светлый: правее — больше первого цвета`}>
           <span className="paint-slider-name">{L`Порог`}</span>
-          <input type="range" min={0} max={100} step={1} value={m.at ?? 50} aria-label={L`Порог`} onChange={(e) => actions.at(Number(e.currentTarget.value))} />
-          <span className="paint-slider-value">{m.at ?? 50}</span>
+          <input type="range" min={0} max={100} step={1} value={m.at ?? (m.mode === 'trio' ? 55 : 50)} aria-label={L`Порог`} onChange={(e) => actions.at(Number(e.currentTarget.value))} />
+          <span className="paint-slider-value">{m.at ?? (m.mode === 'trio' ? 55 : 50)}</span>
         </label>
       )}
 
@@ -207,7 +236,7 @@ export function PaintEditor({ m, actions }: { m: PaintEditorModel; actions: Pain
 
       {m.picture && (
         <div className="paint-modes" role="radiogroup" aria-label={L`Как красить`}>
-          {MODES.filter((x) => x.mode !== 'grad' || m.model).map((x) => (
+          {MODES.filter((x) => (x.mode !== 'grad' || m.model) && (x.mode !== 'trio' || m.model || m.id === null)).map((x) => (
             <button key={x.mode} role="radio" aria-checked={m.mode === x.mode} className={`paint-mode ${m.mode === x.mode ? 'active' : ''}`} data-mode={x.mode}
               title={x.hint()} onClick={() => actions.mode(x.mode)}>
               <span className="ms">{x.icon}</span>

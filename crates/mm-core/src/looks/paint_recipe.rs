@@ -26,6 +26,11 @@
 //! is where between dark and light the two meet (50 by default):
 //! '#101014:grad;t=ffb020' is black with gold where the texture is light.
 //!
+//! The mode `trio` is a set in three colours: what has a colour of its own takes the colour (an
+//! accent, keeping its brightness), the greys and metals go from `k=rrggbb` (dark) to `t=rrggbb`
+//! (light), `b` saying where (55 by default):
+//! '#c8101e:trio;t=e8e4e0;k=17171d' is black steel, white highlights and red where there was colour.
+//!
 //! Zones meet softly: a pixel near a border belongs to both by a weight (zone_weights), so a
 //! gradient across a border does not break into patches of two colours.
 //!
@@ -101,6 +106,28 @@ pub fn gradient_pixel(from: Rgb, dark: Rgb, light: Rgb, at: f64) -> Rgb {
     [0, 1, 2].map(|c| dark[c] + (light[c] - dark[c]) * t)
 }
 
+/// The ends of a `trio` look's neutrals when the value names none.
+const TRIO_DARK: Rgb = [23.0, 23.0, 29.0];
+const TRIO_LIGHT: Rgb = [232.0, 228.0, 224.0];
+
+/// A pixel of a `trio` look: how coloured it is picks between the `accent` (HSV), at the pixel's
+/// brightness, and the neutral from `dark` to `light`. The shader (material.js, studioPaint)
+/// draws by the same rule.
+pub fn trio_pixel(from: Rgb, accent: Rgb, dark: Rgb, light: Rgb, at: f64) -> Rgb {
+    let [_, s, v] = hsv(from);
+    let step = |a: f64, b: f64, x: f64| {
+        let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    let own = step(0.22, 0.48, s) * step(0.04, 0.14, v);
+    // a wide, straight ramp: the metal keeps its shades instead of falling into the two ends
+    let lum = (0.299 * from[0] + 0.587 * from[1] + 0.114 * from[2]) / 255.0;
+    let t = ((lum - (at - 0.35)) / 0.7).clamp(0.0, 1.0);
+    let neutral = [0, 1, 2].map(|c| dark[c] + (light[c] - dark[c]) * t);
+    let hot = crate::recolor_modes::from_hsv([accent[0], accent[1], 1f64.min(v * accent[2])]);
+    [0, 1, 2].map(|c| neutral[c] + (hot[c] - neutral[c]) * own)
+}
+
 /// A colour and how it is taken, and the material: what one key gives.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Look {
@@ -108,6 +135,8 @@ pub struct Look {
     /// the light end of a gradient map (mode grad), and where its two colours meet, 0-100
     pub to: Option<Rgb>,
     pub at: Option<u8>,
+    /// the dark end of a `trio` look's neutrals
+    pub dark: Option<Rgb>,
     /// metalness, gloss, shine, rim light and detail, 0 to 100; None: the game's own
     pub mats: [Option<u8>; 5],
 }
@@ -123,6 +152,7 @@ impl Look {
             self.color = other.color;
             self.to = other.to;
             self.at = other.at;
+            self.dark = other.dark;
         }
         for (a, b) in self.mats.iter_mut().zip(other.mats) {
             if b.is_some() {
@@ -148,9 +178,14 @@ pub fn parse_look(value: &Value) -> Option<Look> {
     }
     for p in pieces {
         let (k, n) = p.split_once('=')?;
-        if k == "t" {
+        if k == "t" || k == "k" {
             let ok = n.len() == 6 && n.bytes().all(|c| c.is_ascii_hexdigit());
-            look.to = Some(rgb_of_hex(&format!("#{}", ok.then_some(n)?)));
+            let rgb = Some(rgb_of_hex(&format!("#{}", ok.then_some(n)?)));
+            if k == "t" {
+                look.to = rgb;
+            } else {
+                look.dark = rgb;
+            }
             continue;
         }
         if k == "b" {
@@ -209,7 +244,10 @@ impl Recipe {
     /// A colour alone, for the whole picture.
     #[cfg(test)]
     pub fn plain(color: Rgb, mode: &'static str) -> Recipe {
-        Recipe { base: Look { color: Some((color, mode)), to: None, at: None, mats: [None; 5] }, ..Default::default() }
+        Recipe {
+            base: Look { color: Some((color, mode)), to: None, at: None, dark: None, mats: [None; 5] },
+            ..Default::default()
+        }
     }
 
     /// What the window's values give the texture `part` of `layer`.
@@ -263,11 +301,14 @@ impl Recipe {
         }
     }
 
-    /// The light end of the gradient a pixel in zone `z` takes (its zone's, or the layer's), and
-    /// where its colours meet, 0-1.
-    pub fn to_at(&self, z: usize) -> (Option<Rgb>, f64) {
-        let l = if self.zones[z].color.is_some() { &self.zones[z] } else { &self.base };
-        (l.to, l.at.unwrap_or(50) as f64 / 100.0)
+    /// The look that gives a pixel in zone `z` its colour: the zone's, or the layer's. It carries
+    /// the other colours of a `grad` or a `trio`.
+    pub fn look_at(&self, z: usize) -> &Look {
+        if self.zones[z].color.is_some() {
+            &self.zones[z]
+        } else {
+            &self.base
+        }
     }
 
     /// A material channel of a pixel in zone `z`, 0 to 100.
@@ -277,8 +318,8 @@ impl Recipe {
 }
 
 /// What a zone paints a pixel with: its colour, that colour as HSV, the mode, whether the zone
-/// asked for it, and the light end of a gradient.
-type Target = (Rgb, Rgb, &'static str, bool, (Option<Rgb>, f64));
+/// asked for it, and the look it came from.
+type Target<'a> = (Rgb, Rgb, &'static str, bool, &'a Look);
 
 /// A colour texture (four bytes a pixel, RGBA) painted by the recipe, in place. Answers how many
 /// pixels changed.
@@ -286,7 +327,7 @@ pub fn paint_texture(pixels: &mut [u8], width: usize, recipe: &Recipe) -> usize 
     let w = width.max(1);
     let height = ((pixels.len() / 4) / w).max(1);
     let targets: Vec<Option<Target>> =
-        (0..ZONES.len()).map(|z| recipe.color_at(z).map(|(c, m, f)| (c, hsv(c), m, f, recipe.to_at(z)))).collect();
+        (0..ZONES.len()).map(|z| recipe.color_at(z).map(|(c, m, f)| (c, hsv(c), m, f, recipe.look_at(z)))).collect();
     if targets.iter().all(Option::is_none) {
         return 0;
     }
@@ -307,7 +348,15 @@ pub fn paint_texture(pixels: &mut [u8], width: usize, recipe: &Recipe) -> usize 
                 continue;
             }
             let own = match targets[z] {
-                Some((rgb, _, "grad", _, (light, at))) => Some(gradient_pixel(from, rgb, light.unwrap_or(rgb), at)),
+                Some((rgb, _, "grad", _, look)) => {
+                    let at = look.at.unwrap_or(50) as f64 / 100.0;
+                    Some(gradient_pixel(from, rgb, look.to.unwrap_or(rgb), at))
+                }
+                Some((_, accent, "trio", _, look)) => {
+                    let at = look.at.unwrap_or(55) as f64 / 100.0;
+                    let (dark, light) = (look.dark.unwrap_or(TRIO_DARK), look.to.unwrap_or(TRIO_LIGHT));
+                    Some(trio_pixel(from, accent, dark, light, at))
+                }
                 Some((_, target, mode, forced, _)) => paint_pixel(from, target, mode, u, v)
                     .or_else(|| forced.then(|| paint_pixel(from, target, "full", u, v)).flatten()),
                 None => None,
@@ -399,6 +448,19 @@ pub fn zone_shares(pixels: &[u8]) -> Vec<(usize, f64, String)> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_trio_darkens_the_metal_lights_the_highlights_and_colours_the_rest() {
+        let look = parse_look(&json!("#c8101e:trio;t=f0f0f0;k=101014")).unwrap();
+        assert_eq!(look.color.unwrap().1, "trio");
+        let recipe = Recipe { base: look, ..Default::default() };
+        // grey metal, a white highlight and a blue cloth, one pixel each
+        let mut px = [90, 90, 92, 255, 245, 245, 245, 255, 40, 80, 220, 255];
+        assert_eq!(paint_texture(&mut px, 3, &recipe), 3);
+        assert!(px[0] < 80 && px[1] < 80 && px[2] < 85, "metal goes darker and keeps its shade: {px:?}");
+        assert!(px[4] > 200 && px[5] > 200, "light stays light: {px:?}");
+        assert!(px[8] > 150 && px[9] < 60 && px[10] < 60, "colour takes the accent: {px:?}");
+    }
 
     #[test]
     fn a_value_carries_colour_mode_and_material() {

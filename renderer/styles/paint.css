@@ -161,3 +161,9 @@ span.paint-stage-fallback { font-size: var(--icon-xl); color: var(--text-faint);
 .paint-slider input { width: 100%; accent-color: var(--primary); }
 .paint-slider.own input { opacity: .45; }
 .paint-slider-value { color: var(--text-muted); text-align: right; white-space: nowrap; }
+
+/* ready three-colour sets, over every layer at once */
+.paint-themes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.paint-theme { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font: inherit; font-size: var(--text-xs); color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; }
+.paint-theme:hover { background: var(--surface-hover); }
+.paint-theme i { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--border); }

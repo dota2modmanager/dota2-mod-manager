@@ -5,9 +5,9 @@
  * A layer's colour goes to the main process as '#rrggbb' (tint) or '#rrggbb:mode'. */
 import type { Rgb } from '../arcana/tint.ts';
 
-export type PaintMode = 'tint' | 'keep' | 'full' | 'rgb' | 'grad';
+export type PaintMode = 'tint' | 'keep' | 'full' | 'rgb' | 'grad' | 'trio';
 /** grad, a gradient map between two colours, is for a model's textures (paint-recipe.ts) */
-export const PAINT_MODES: readonly PaintMode[] = ['tint', 'keep', 'full', 'rgb', 'grad'];
+export const PAINT_MODES: readonly PaintMode[] = ['tint', 'keep', 'full', 'rgb', 'grad', 'trio'];
 
 /** The shader's number for a mode: 0 is off. */
 export const modeNumber = (mode: PaintMode): number => PAINT_MODES.indexOf(mode) + 1;

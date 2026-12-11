@@ -16,6 +16,7 @@ import { toHex } from '../catalog/arcana/tint.ts';
 import type { PaintMode } from '../catalog/paint/paint-mode.ts';
 import { MATERIAL_PRESETS, parseLook, splitKey, type Look } from '../catalog/paint/paint-recipe.ts';
 import { previewPaint } from '../catalog/paint/preview-paint.ts';
+import { SET_THEMES } from '../catalog/paint/paint-recipe.ts';
 import { editorOf, isModel, keyLabel, lookOf, moveKey, paintSummary, wantedValues } from './hero-paint-model.ts';
 
 /** What the hero wears, as the hero's window shows him: the 3D stage's slots, and the item in each. */
@@ -34,6 +35,8 @@ export interface PaintState {
   installed: Record<string, string> | null;
   all: string;
   allMode: PaintMode;
+  allTo?: string;
+  allDark?: string;
   /** the key the editor works on; null: all layers that are on */
   selected: string | null;
   busy: boolean;
@@ -186,12 +189,42 @@ function draw(key: number, st: PaintState): void {
       mode: (mode) => {
         if (st.selected) { change(st.selected, (l) => ({ ...l, mode, hex: l.hex ?? st.all, to: mode === 'grad' ? l.to ?? '#ffb020' : l.to })); return; }
         st.allMode = mode;
-        for (const id of st.on) if (!splitKey(id).part && !splitKey(id).zone) st.looks.set(id, { ...lookOf(st, id), mode });
+        // a layer with a look of its own takes the mode too; a layer's three colours are a model's
+        for (const id of st.on) {
+          const k = splitKey(id), layer = st.layers.find((l) => l.id === k.layer);
+          if (k.part || k.zone || !layer) continue;
+          const own = st.looks.get(id);
+          if (own) st.looks.set(id, { ...own, mode: mode === 'trio' && !isModel(layer) ? 'tint' : mode });
+        }
         redraw();
       },
       keep: () => { if (st.selected) change(st.selected, (l) => ({ ...l, hex: null })); },
-      at: (n) => { if (st.selected) change(st.selected, (l) => ({ ...l, at: n, mode: 'grad', hex: l.hex ?? st.all })); },
-      to: (hex) => { if (st.selected) change(st.selected, (l) => ({ ...l, to: hex, mode: 'grad', hex: l.hex ?? st.all })); },
+      at: (n) => { if (st.selected) change(st.selected, (l) => ({ ...l, at: n, mode: l.mode === 'trio' ? 'trio' : 'grad', hex: l.hex ?? st.all })); },
+      to: (hex) => {
+        if (st.selected) { change(st.selected, (l) => ({ ...l, to: hex, mode: l.mode === 'trio' ? 'trio' : 'grad', hex: l.hex ?? st.all })); return; }
+        st.allTo = hex;
+        for (const [id, l] of st.looks) if (l.mode === 'trio') st.looks.set(id, { ...l, to: hex });
+        redraw();
+      },
+      dark: (hex) => {
+        if (st.selected) { change(st.selected, (l) => ({ ...l, dark: hex, mode: 'trio', hex: l.hex ?? st.all })); return; }
+        st.allDark = hex;
+        for (const [id, l] of st.looks) if (l.mode === 'trio') st.looks.set(id, { ...l, dark: hex });
+        redraw();
+      },
+      // a ready set: every layer on, in these three colours and nothing of its own
+      theme: (name) => {
+        const t = SET_THEMES.find((x) => x.key === name);
+        if (!t) return;
+        st.selected = null;
+        st.looks.clear();
+        st.on = new Set(st.layers.map((l) => l.id));
+        st.all = t.accent;
+        st.allMode = 'trio';
+        st.allTo = t.light;
+        st.allDark = t.dark;
+        redraw();
+      },
       mat: (i, n) => { if (st.selected) change(st.selected, (l) => ({ ...l, mats: l.mats.map((x, j) => (j === i ? n : x)) })); },
       preset: (name) => {
         const p = MATERIAL_PRESETS.find((x) => x.key === name);

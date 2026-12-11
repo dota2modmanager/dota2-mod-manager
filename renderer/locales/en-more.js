@@ -820,5 +820,14 @@ const EN = {
   "Игра показывает всё, что открывает Dota Plus, как при подписке. Приложение прописывает это в gameinfo.gi игры при каждом запуске. Заработает после перезапуска Dota.": "The game shows everything Dota Plus unlocks as if you were subscribed. The app writes this into the game's gameinfo.gi at every start. Takes effect after Dota restarts.",
   "Все смайлики в чате": "All chat emoticons",
   "Любой смайлик в чате, а не только твои. Приложение прописывает это в gameinfo.gi игры при каждом запуске. Заработает после перезапуска Dota.": "Any emoticon in chat, not only the ones you own. The app writes this into the game's gameinfo.gi at every start. Takes effect after Dota restarts.",
+  "Три цвета": "Three colours",
+  "Цветные части берут первый цвет, металл и серое расходятся на тёмный и светлый": "Coloured parts take the first colour, metal and greys split into the dark and the light one",
+  "Цвет тёмного": "Dark colour",
+  "Готовые наборы": "Ready sets",
+  "Набор": "Set",
+  "Чёрно-красный": "Black and red",
+  "Чёрно-золотой": "Black and gold",
+  "Бело-синий": "White and blue",
+  "Тёмный яд": "Dark venom",
 };
 window.EN_MORE = EN;

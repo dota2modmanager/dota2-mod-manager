@@ -57,6 +57,9 @@ export interface EditorSource {
   looks: ReadonlyMap<string, Look>;
   all: string;
   allMode: PaintMode;
+  /** the light and dark ends of a `trio` over every model */
+  allTo?: string;
+  allDark?: string;
   selected: string | null;
   gems: { key: string; name: string; hex: string }[];
   /** the model's textures as pictures with their zones, by file, as they come */
@@ -66,17 +69,19 @@ export interface EditorSource {
 const GREY = '#8a8a8a';
 
 /** What a key gives now: its own look, or for a layer the window's colour. A part or zone has no colour of its own until one is picked. */
-export function lookOf(st: Pick<EditorSource, 'layers' | 'looks' | 'all' | 'allMode'>, key: string): Look {
+export function lookOf(st: Pick<EditorSource, 'layers' | 'looks' | 'all' | 'allMode' | 'allTo' | 'allDark'>, key: string): Look {
   const own = st.looks.get(key);
   if (own) return own;
   const k = splitKey(key);
   if (k.part || k.zone) return { hex: null, mode: 'full', mats: [...NO_MATS] };
   const layer = st.layers.find((l) => l.id === key);
-  return { hex: st.all, mode: layer && isPicture(layer) ? st.allMode : 'tint', mats: [...NO_MATS] };
+  // three colours are a model's; an effect, an icon and a portrait take the accent alone
+  if (st.allMode === 'trio' && layer && isModel(layer)) return { hex: st.all, mode: 'trio', to: st.allTo, dark: st.allDark, mats: [...NO_MATS] };
+  return { hex: st.all, mode: layer && isPicture(layer) && st.allMode !== 'trio' ? st.allMode : 'tint', mats: [...NO_MATS] };
 }
 
 /** The values the button would put on: one per key that is on, of a layer the hero has. */
-export function wantedValues(st: Pick<EditorSource, 'layers' | 'on' | 'looks' | 'all' | 'allMode'>): Record<string, string> {
+export function wantedValues(st: Pick<EditorSource, 'layers' | 'on' | 'looks' | 'all' | 'allMode' | 'allTo' | 'allDark'>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const key of st.on) {
     const k = splitKey(key);
@@ -93,7 +98,7 @@ export function wantedValues(st: Pick<EditorSource, 'layers' | 'on' | 'looks' | 
 export function editorOf(st: EditorSource): PaintEditorModel {
   const key = st.selected ? splitKey(st.selected) : null;
   const layer = key ? st.layers.find((l) => l.id === key.layer) : undefined;
-  if (!key || !layer || !st.selected) return { id: null, title: L`Все включённые`, color: st.all, mode: st.allMode, picture: true, on: st.on.size > 0, gems: st.gems, keep: false };
+  if (!key || !layer || !st.selected) return { id: null, title: L`Все включённые`, color: st.all, mode: st.allMode, to: st.allTo, dark: st.allDark, picture: true, on: st.on.size > 0, gems: st.gems, keep: false };
   const picture = isPicture(layer);
   const own = layer.kind === 'body' ? L`Тело` : layer.kind === 'portrait' ? L`Иконка и портрет` : layer.kind === 'effects' ? L`Атака и прочее` : null;
   const part = layer.kind === 'itemModel' ? L`цвет` : layer.kind === 'abilityIcon' ? L`иконка` : layer.kind === 'item' || layer.kind === 'ability' ? L`эффект` : null;
@@ -105,6 +110,7 @@ export function editorOf(st: EditorSource): PaintEditorModel {
     color: look.hex ?? GREY,
     keep: !look.hex,
     to: look.to ?? undefined,
+    dark: look.dark ?? undefined,
     at: look.at ?? undefined,
     mode: picture ? look.mode : 'tint',
     picture,
