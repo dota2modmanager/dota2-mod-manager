@@ -1,15 +1,17 @@
 //! Map ground mark overlays built alongside the high-ground line (`highground.rs`):
 //! - Neutral camp spawn boxes (`terrain:camp-borders`): brush footprints of `trigger_multiple`
 //!   volumes referenced by `npc_dota_neutral_spawner.VolumeName`.
-//! - Cliff ward spots (`terrain:ward-spots`): `r = 64` circles centered on the carved-eye cliff
-//!   markers (`models/effects/wardspot_00.vmdl` in `maps/dota/worldnodes/n0.vwnod_c`), which match
-//!   the isolated walkable high-ground 2x2 pillars and `bad_result_position` triggers (the map's
-//!   `info_target` `ward_spot_*` entities are stale bot hints, most sitting on flat low ground).
+//! - Cliff ward spots (`terrain:ward-spots`): walkable, wardable cliff-top outlines around the
+//!   carved-eye markers (`models/effects/wardspot_00.vmdl` in `maps/dota/worldnodes/n0.vwnod_c`),
+//!   flood-filled from `maps/dota.gnv` (walkable bit `0x01`, no-ward bit `0x10` clear; falls back
+//!   to `maps/dota.vhcg` flat-top cells if `gnv` is absent). The map's `info_target` `ward_spot_*`
+//!   entities are stale bot hints, most sitting on flat low ground.
 //! - No-ward zones (`terrain:no-ward-zones`): brush footprints of `trigger_no_wards` entities
 //!   (fountains, Roshan pits, Dire secret shop). `world_physics.vmdl_c` carries no no-ward brushes.
-//! - Rune spots (`terrain:rune-spots`): `r = 90` circles centered on `dota_item_rune_spawner*`
-//!   entities (power/water river spawns and jungle bounty spawns, plus wisdom/water spawners if a
-//!   map carries them; current 7.38+ replaces Wisdom Runes with `npc_dota_xp_fountain` shrines).
+//! - Rune spots (`terrain:rune-spots`): `r = 44` circles hugging the spawn glow around
+//!   `dota_item_rune_spawner*` entities (power/water river spawns and jungle bounty spawns, plus
+//!   wisdom/water spawners if a map carries them; current 7.38+ replaces Wisdom Runes with
+//!   `npc_dota_xp_fountain` shrines).
 //! - Watcher vision radius (`terrain:watcher-radius`): circles at captured Watcher vision range
 //!   around `npc_dota_lantern` entities (`VisionDaytimeRange = 800` in `scripts/npc/npc_units.txt`;
 //!   `npc_dota_watch_tower` are Outposts and excluded).
@@ -23,8 +25,8 @@ use std::collections::BTreeSet;
 use std::f32::consts::TAU;
 
 use crate::highground::{
-    build_polylines_ribbon, inject_ribbon_layer, pick_tinted_material, srgb_to_linear, HeightGrid, LineMaterial,
-    RibbonPolyline, RibbonStyle,
+    build_polylines_ribbon, dim_srgb, inject_ribbon_layer, pick_tinted_material, srgb_to_linear, GridNav, HeightGrid,
+    LineMaterial, RibbonPolyline, RibbonStyle,
 };
 use crate::kv;
 use crate::kv3;
@@ -63,9 +65,10 @@ pub const RUNE_MODEL: &str = "maps/dota/worldnodes/mm_rune_spots.vmdl";
 pub const RUNE_MODEL_COMPILED: &str = "maps/dota/worldnodes/mm_rune_spots.vmdl_c";
 pub const RUNE_MATERIAL: &str = "materials/d2mm_rune_spots.vmat";
 pub const RUNE_MATERIAL_COMPILED: &str = "materials/d2mm_rune_spots.vmat_c";
-/// Bright cyan for rune spawn circles.
+/// Bright cyan for rune spawn circles (dimmed uniformly by `LINE_TINT_SCALE`).
 pub const RUNE_SRGB: [f64; 3] = [0.12, 0.88, 0.96];
-pub const RUNE_SPOT_RADIUS: f32 = 90.0;
+/// Hugs the rune spawn glow (~40-46u in game; `rune_haste01` `select_low` hitbox half-width 37.5u).
+pub const RUNE_SPOT_RADIUS: f32 = 44.0;
 pub const RUNE_SPOT_SEGMENTS: usize = 24;
 
 pub const WATCHER_MODEL: &str = "maps/dota/worldnodes/mm_watcher_radius.vmdl";
@@ -104,23 +107,25 @@ pub const TORMENTOR_SEGMENTS: usize = 72;
 
 const UNITS_SCRIPT_PATH: &str = "scripts/npc/npc_units.txt";
 
-/// Thin lines (half width 4.5) that mark the ground without hiding it; distinct z-lifts per layer (high-ground uses 8.0) prevent Z-fighting where outlines cross.
+/// Shared half-width (3.5 -> 7u wide, was 9u) so every ground mark stays thin and unobtrusive.
+pub const MARK_HALF_WIDTH: f32 = 3.5;
+/// Distinct z-lifts per layer (high-ground uses 8.0) prevent Z-fighting where outlines cross.
 pub const CAMP_STYLE: RibbonStyle =
-    RibbonStyle { half_width: 4.5, z_lift: 8.5, clear_radius: 32.0, max_segment_len: 64.0 };
+    RibbonStyle { half_width: MARK_HALF_WIDTH, z_lift: 8.5, clear_radius: 32.0, max_segment_len: 64.0 };
 pub const NO_WARD_STYLE: RibbonStyle =
-    RibbonStyle { half_width: 4.5, z_lift: 9.0, clear_radius: 32.0, max_segment_len: 64.0 };
-/// Clear radius 40 matches high-ground and keeps the ring lip at the cliff-top height instead of
-/// sagging down the vertical cliff sides.
+    RibbonStyle { half_width: MARK_HALF_WIDTH, z_lift: 9.0, clear_radius: 32.0, max_segment_len: 64.0 };
+/// Clear radius 40 matches high-ground and keeps the outline at cliff-top height instead of sagging
+/// down the vertical cliff sides.
 pub const WARD_STYLE: RibbonStyle =
-    RibbonStyle { half_width: 4.5, z_lift: 9.5, clear_radius: 40.0, max_segment_len: 0.0 };
+    RibbonStyle { half_width: MARK_HALF_WIDTH, z_lift: 9.5, clear_radius: 40.0, max_segment_len: 32.0 };
 pub const ROSHAN_STYLE: RibbonStyle =
-    RibbonStyle { half_width: 4.5, z_lift: 10.0, clear_radius: 32.0, max_segment_len: 64.0 };
+    RibbonStyle { half_width: MARK_HALF_WIDTH, z_lift: 10.0, clear_radius: 32.0, max_segment_len: 64.0 };
 pub const TORMENTOR_STYLE: RibbonStyle =
-    RibbonStyle { half_width: 4.5, z_lift: 10.5, clear_radius: 32.0, max_segment_len: 64.0 };
+    RibbonStyle { half_width: MARK_HALF_WIDTH, z_lift: 10.5, clear_radius: 32.0, max_segment_len: 64.0 };
 pub const WATCHER_STYLE: RibbonStyle =
-    RibbonStyle { half_width: 4.5, z_lift: 11.0, clear_radius: 32.0, max_segment_len: 64.0 };
+    RibbonStyle { half_width: MARK_HALF_WIDTH, z_lift: 11.0, clear_radius: 32.0, max_segment_len: 64.0 };
 pub const RUNE_STYLE: RibbonStyle =
-    RibbonStyle { half_width: 4.5, z_lift: 11.5, clear_radius: 32.0, max_segment_len: 0.0 };
+    RibbonStyle { half_width: MARK_HALF_WIDTH, z_lift: 11.5, clear_radius: 32.0, max_segment_len: 0.0 };
 
 /// One extracted 2D footprint polygon in Source 2 world XY coordinates.
 #[derive(Debug, Clone)]
@@ -302,7 +307,7 @@ pub fn read_watcher_vision_radius(pak: &Index) -> f32 {
 pub fn pick_mark_materials(pak: &Index, flags: MapMarksFlags) -> MapMarksMaterials {
     let pick = |on: bool, path: &str, srgb: [f64; 3]| {
         if on {
-            pick_tinted_material(pak, path, srgb, srgb_to_linear(srgb))
+            pick_tinted_material(pak, path, srgb, srgb_to_linear(dim_srgb(srgb)))
         } else {
             None
         }
@@ -767,6 +772,10 @@ pub fn extract_ward_spots(entries: &[Entry], default_map: &Index) -> Result<Vec<
     ward_spots_from_worldnode(&vwnod)
 }
 
+#[path = "map_marks_ward.rs"]
+mod ward;
+pub use ward::ward_spot_outline;
+
 /// Build a closed circular polyline centered on a world point.
 pub fn circle_polyline(center: [f32; 3], radius: f32, segments: usize) -> RibbonPolyline {
     let segs = segments.max(8);
@@ -792,7 +801,7 @@ fn inject_polylines(
         return Ok(0);
     }
     let mesh = build_polylines_ribbon(polylines, vhcg, style);
-    inject_ribbon_layer(entries, &mesh, model_path, material, srgb_to_linear(srgb))?;
+    inject_ribbon_layer(entries, &mesh, model_path, material, srgb_to_linear(dim_srgb(srgb)))?;
     Ok(polylines.len())
 }
 
@@ -824,9 +833,10 @@ pub fn add_map_marks(
         )?;
     }
     if flags.ward_spots {
+        let gnv = read_entry(entries, default_map, "maps/dota.gnv").and_then(|b| GridNav::parse(&b).ok());
         let polys: Vec<RibbonPolyline> = extract_ward_spots(entries, default_map)?
             .iter()
-            .map(|s| circle_polyline(s.pos, WARD_SPOT_RADIUS, WARD_SPOT_SEGMENTS))
+            .map(|s| ward_spot_outline(*s, gnv.as_ref(), &vhcg))
             .collect();
         counts.ward_spots =
             inject_polylines(entries, &vhcg, &polys, WARD_STYLE, WARD_MODEL, materials.ward_spots.as_ref(), WARD_SRGB)?;
