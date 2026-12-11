@@ -336,7 +336,8 @@ impl SchemaService {
                 return Self::drop_table(ctx, &game).map(Err);
             }
             if !ctx.on("schemaPatch") {
-                if self.files.is_none() || ctx.looks_on() == 0 {
+                // without the table the picks' pak also carries the default cosmetics (stock_files.rs)
+                if self.files.is_none() || (ctx.looks_on() == 0 && !stock_look_inputs(ctx.settings).0) {
                     if self.files.is_some() {
                         ItemFilesPak::clear(ctx.inst, ctx.lib)?;
                     }
@@ -394,7 +395,27 @@ impl SchemaService {
                 crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
             let read = |p: &str| ix.read(p).ok().flatten();
             let files = files.as_mut().expect("begin keeps the pak only with picks to put in it");
-            let filled = files.build(&built, &read, inputs.picks, &inputs.pedestals, log)?;
+            let said = std::cell::RefCell::new(None);
+            let stock = |taken: &HashSet<String>| -> Result<Vec<crate::vpk::Entry>, String> {
+                if !inputs.stock_look {
+                    return Ok(Vec::new());
+                }
+                let heroes: Vec<String> =
+                    heroes_in_table(&base.0).into_iter().filter(|h| !inputs.stock_excluded.contains(h)).collect();
+                let made = crate::schema::stock_files::stock_files(&base.0, &read, &heroes, taken)?;
+                *said.borrow_mut() = Some(format!(
+                    "item files: default cosmetics on {} heroes without the table: {} models, {} effects off, {} effects swapped",
+                    heroes.len(),
+                    made.models,
+                    made.effects_off,
+                    made.effects_swapped
+                ));
+                Ok(made.entries)
+            };
+            let filled = files.build(&built, &read, inputs.picks, &inputs.pedestals, &stock, log)?;
+            if let Some(line) = said.take() {
+                log(line);
+            }
             return Ok(Making::Files { filled });
         }
         let mut list: Vec<SchemaPatch> = built
@@ -501,6 +522,8 @@ impl SchemaService {
                         files.commit(ctx.inst, ctx.lib, ctx.log)?;
                     }
                     ctx.set("schemaStamp", json!(Self::stamp_of(Some(&base.1))))?;
+                    // files have no budget: every hero asked for is dressed stock
+                    ctx.set("stockLookLeftOut", json!([]))?;
                     (ctx.on_deployed)(filled);
                     Ok(Refreshed { deployed: Some(true), patches: Some(inputs.picks), ..out })
                 }

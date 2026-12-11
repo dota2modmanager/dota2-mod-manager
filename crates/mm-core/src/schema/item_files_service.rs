@@ -1,4 +1,5 @@
-//! The picks' pak: the item builder's looks in the language folder, for
+//! The picks' pak: the item builder's looks in the language folder (and the default cosmetics of
+//! every other hero when asked, stock_files.rs), for
 //! the game to read with nothing of its own changed (item_files.rs says what goes in). One record in
 //! My mods, marked `generated`, so its slot, its switch and the master switch work as for any mod;
 //! built again in its slot when a pick changes, and taken away with the last pick.
@@ -29,6 +30,10 @@ fn mine(lib: &Library) -> Option<Value> {
     lib.list().iter().find(|r| is_item_files_record(r)).cloned()
 }
 
+/// The default cosmetics put in with the picks: told the paths the picks fill, it gives the files
+/// that go under them.
+pub type StockFill<'a> = dyn Fn(&HashSet<String>) -> Result<Vec<Entry>, String> + 'a;
+
 /// The pak's one record over the installer and the library, and what the last build made.
 #[derive(Default)]
 pub struct ItemFilesPak {
@@ -49,6 +54,7 @@ impl ItemFilesPak {
         read: &dyn Fn(&str) -> Option<Vec<u8>>,
         picks: usize,
         pedestals: &PedestalAsk,
+        stock: &StockFill,
         log: &mut dyn FnMut(String),
     ) -> Result<HashSet<String>, String> {
         let made = item_files(&built.list, &built.beneath, read, Some(&built.files_shared))?;
@@ -60,6 +66,9 @@ impl ItemFilesPak {
             let sewn = hero_pedestals::pedestal_files(&all, &pedestals.lifts, &current, read, pedestals.hide_base, log);
             entries = hero_pedestals::put_over(entries, sewn.entries);
         }
+        // the default cosmetics of the other heroes, under what the picks fill
+        let picked: HashSet<String> = entries.iter().map(|e| e.path().to_lowercase()).collect();
+        entries.extend(stock(&picked)?);
         let paths = entries.iter().map(|e| e.path().to_lowercase()).collect();
         self.built = Some((entries, picks, made.left));
         Ok(paths)
@@ -84,7 +93,11 @@ impl ItemFilesPak {
     ) -> Result<(), String> {
         let vpk = crate::vpk::build(entries);
         let generated = json!({ "itemFiles": true, "picks": picks, "left": left });
-        let name = t("Предметы героев: {0}", &[json!(picks)]);
+        let name = if picks == 0 {
+            t("Стандартная косметика у всех", &[])
+        } else {
+            t("Предметы героев: {0}", &[json!(picks)])
+        };
         match mine(lib) {
             Some(rec) => {
                 let off = rec.get("enabled") == Some(&Value::Bool(false));

@@ -50,7 +50,9 @@ export function MatchOptionsModal({ m, actions }: { m: MatchOptionsModel; action
       <div className="modal-sub"><span>{head.sub}</span></div>
       {needsItemTable(m.kind) && !m.tableOn && (
         <div className="studio-opts-note" id="itemTableNeededNote">
-          <span>{L`Нужна таблица предметов: включи её в Настройках`}</span>
+          <span>{m.kind === 'match-looks'
+            ? L`«Мой вид на всех» работает только с таблицей предметов: включи её в Настройках`
+            : L`Нужна таблица предметов: включи её в Настройках`}</span>
           <button type="button" className="btn btn-sm btn-primary" id="openItemTableSettingsBtn" onClick={actions.openSettings}>
             {L`Открыть настройки`}
           </button>

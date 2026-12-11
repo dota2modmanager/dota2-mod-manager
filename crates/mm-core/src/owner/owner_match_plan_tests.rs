@@ -333,6 +333,10 @@ fn multi_hero_plan_keeps_up_to_five_heroes_dedupes_and_ends_all_on_close() {
 fn plan_stock_others_switch_persists_and_rebuilds_only_while_plan_is_active() {
     let (f, running) = on_fixture(false);
     let o = &f.o;
+    // stock looks on the others read the game's table, even without the patch (stock_files.rs)
+    let table = br#""items_game" { "items" { } }"#;
+    let pak = crate::schema_deploy::build_schema_vpk(table, &[]);
+    std::fs::write(f.game.join("dota").join("pak01_dir.vpk"), pak).unwrap();
     assert_eq!(state(o, false)["planStockOthers"], json!(false));
 
     // toggling with no active plan saves the switch without triggering a build

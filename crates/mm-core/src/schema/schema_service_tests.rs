@@ -384,3 +384,37 @@ fn plan_stock_others_switch_overrides_stock_look_excluded_only_while_plan_is_act
 
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn stock_look_without_the_table_writes_the_default_cosmetics_as_a_pak_of_files() {
+    use crate::schema_service::{Begun, Ctx, SchemaService};
+    let table = include_str!("stock_files_tests.rs");
+    let text = table.split("const TABLE: &str = r#\"").nth(1).unwrap().split("\"#;").next().unwrap().as_bytes();
+    let empty = crate::vpk::entry_at("particles/dev/empty_particle.vpcf_c", b"EMPTY".to_vec().into());
+    let game = TempDir::new("stockfiles");
+    std::fs::create_dir_all(game.0.join("dota")).unwrap();
+    std::fs::write(game.0.join("dota").join("pak01_dir.vpk"), schema_deploy::build_schema_vpk(text, &[empty])).unwrap();
+    let ud = TempDir::new("stockfiles-ud");
+    let inst = crate::installer::Installer::new(Some(game.0.clone()), "russian");
+    let mut lib = crate::library::Library::new(&ud.0);
+    let mut settings = crate::settings::Settings::new(&ud.0);
+    settings.set("dotaGamePath", json!(game.0.to_string_lossy())).unwrap();
+    settings.set("schemaPatch", json!(false)).unwrap();
+    settings.set("stockLookOn", json!(true)).unwrap();
+    settings.set("stockLookExcluded", json!(["lina"])).unwrap();
+    let mut svc = SchemaService::new(&ud.0, true);
+    let (mut log, mut deployed) = (|_: String| {}, |_: std::collections::HashSet<String>| {});
+    let mut ctx =
+        Ctx { inst: &inst, lib: &mut lib, settings: &mut settings, log: &mut log, on_deployed: &mut deployed };
+    let Begun::Job(job) = svc.begin(&mut ctx) else { panic!("stock look with no picks is still a build") };
+    let made = SchemaService::make(job, &|| false, &mut |_, _| {}, &mut |_| {});
+    let out = svc.finish(&mut ctx, made, &|| false);
+    assert!(out.ok, "{out:?}");
+    assert!(table_written(&game.0).is_none(), "the table stays off");
+    let rec = lib.list().iter().find(|r| crate::item_files_service::is_item_files_record(r)).cloned().expect("a pak");
+    let rel = rec["files"][0]["relPath"].as_str().expect("a file in the language folder").to_string();
+    let lang = inst.ensure_lang_folder().unwrap();
+    let pak = std::fs::read(lang.join(&rel)).unwrap();
+    assert!(has(&pak, "paid_flame"), "axe's paid effect is in the pak");
+    assert!(!has(&pak, "hair_fire"), "an excluded hero keeps their cosmetics");
+}

@@ -111,9 +111,9 @@ export function MatchLooksRows({ tableOn, everyone, onEveryone, onHero, stockLoo
       )}
       <Row label={stockLookLabel}
         hint={L`Только у тебя: все герои в стандартных предметах. Персоны и арканы, меняющие героя, не трогаются.`}>
-        <Toggle id="stockLookToggle" on={stockLook.on} label={stockLookLabel} disabled={!tableOn} onClick={onStockLook} />
+        <Toggle id="stockLookToggle" on={stockLook.on} label={stockLookLabel} onClick={onStockLook} />
       </Row>
-      {tableOn && stockLook.on && stockLook.heroes.length > 0 && (
+      {stockLook.on && stockLook.heroes.length > 0 && (
         <ExcludedHeroes
           heroes={stockLook.heroes}
           excluded={stockLook.excluded}
