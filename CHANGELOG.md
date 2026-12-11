@@ -2,7 +2,7 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
-## 4.11.1
+## 4.12.0
 
 ### Map
 
@@ -14,6 +14,14 @@ What changed in each release. The app updates itself, so you get all of this wit
   and bones. Anything that blocks pathing stays.
 - Bushes also disappear when you use a map built by the app.
 - Two Grid Blocks Trees tiles standing in the same spot no longer flicker.
+
+### Recolour
+
+- **Three colours** mode: coloured parts take the accent at their own brightness, and metal and
+  greys split between a dark and a light colour. Four ready sets turn every layer on in one click.
+- **Draw on the texture**: open a part's texture in the recolour window and paint on it with a
+  brush, eraser and pipette, or drop in your own picture. Colours and material settings apply
+  on top, and the 3D preview shows it.
 
 ### Skins
 
