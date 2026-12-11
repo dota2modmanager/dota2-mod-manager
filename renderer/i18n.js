@@ -75,7 +75,7 @@ const EN = {
   'Вид': 'View', 'Сеткой героев': 'Hero grid', 'Все моды списком': 'All mods as a list',
   'Все башни': 'All towers', 'Все типы': 'All types', 'Все группы': 'All groups',
   'Все категории': 'All categories', 'Все слоты': 'All slots', 'Все авторы': 'All authors',
-  'Герой: {0}': 'Hero: {0}', 'Слот: {0}': 'Slot: {0}', 'Сбросить всё': 'Clear all', 'Убрать фильтр: {0}': 'Remove filter: {0}', 'Поиск': 'Search',
+  'Герой: {0}': 'Hero: {0}', 'Слот: {0}': 'Slot: {0}', 'Сбросить всё': 'Clear all', 'Сбросить фильтры': 'Clear filters', 'Убрать фильтр: {0}': 'Remove filter: {0}', 'Поиск': 'Search',
 
   // ---------- tags: what a mod changes, and which slot an item goes in ----------
   // The catalog ships these in English; these are our own words for them. 'Эффекты' and

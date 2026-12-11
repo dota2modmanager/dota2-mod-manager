@@ -133,6 +133,8 @@ export interface ScreenActions {
   /** everything recently added, past the front page's strip */
   openRecent: () => void;
   filter: (patch: Partial<Filters>) => void;
+  /** every filter of the toolbar off, the sort kept (an empty list's button) */
+  resetFilters: () => void;
   toggleTag: (tag: string) => void;
   allHeroes: () => void;
   layout: (v: 'grid' | 'list') => void;

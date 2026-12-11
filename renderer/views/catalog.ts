@@ -121,6 +121,11 @@ const actions: ScreenActions = {
     remember(patch);
     renderCatalog();
   },
+  resetFilters: () => {
+    view.filters = { ...startFilters(), sort: view.filters.sort, author: '' };
+    remember({ author: '' });
+    renderCatalog();
+  },
   toggleTag: (tag) => {
     const tags = view.filters.tags;
     if (tags.has(tag)) tags.delete(tag);

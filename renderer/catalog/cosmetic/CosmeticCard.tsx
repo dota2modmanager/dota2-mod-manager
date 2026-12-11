@@ -9,6 +9,7 @@ import { cosmeticIcon, prefetchIcons, subscribeIcon, watchIconFor } from '../../
 import { toggleFavorite, isFavKey } from '../favorites.ts';
 import { cosmeticName } from '../../ui/cosmetic-name.ts';
 import { CardName } from '../card/CardName.tsx';
+import { EmptyNote } from '../card/ModGrid.tsx';
 
 export interface CosmeticItem {
   slot: string;
@@ -79,8 +80,8 @@ export function CosmeticCard({ item, index, onOpen, onFavChanged }: Props) {
 /** The cards of a list of looks, or what an empty one says. A page at a time, as the mods are
  * (ui/growing.ts): the loading screens are over two thousand cards, and drawn whole they held
  * the window for the moment the slot opened and made every star and filter redraw all of them. */
-export function CosmeticGrid({ items, emptyText, onOpen, onFavChanged }: {
-  items: CosmeticItem[]; emptyText?: string; onOpen: Props['onOpen']; onFavChanged: () => void;
+export function CosmeticGrid({ items, emptyText, onReset, onOpen, onFavChanged }: {
+  items: CosmeticItem[]; emptyText?: string; onReset?: () => void; onOpen: Props['onOpen']; onFavChanged: () => void;
 }) {
   const first = items[0], last = items[items.length - 1];
   // another slot, filter or search starts at the top again; a star changes none of these
@@ -90,7 +91,7 @@ export function CosmeticGrid({ items, emptyText, onOpen, onFavChanged }: {
   const { limit, marker, more } = useGrowing(items.length, listKey, '3600px 0px');
   // the slot's pictures come in its order while the user looks at the first ones
   useEffect(() => prefetchIcons(items.map((it) => it.name)), [listKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!items.length) return emptyText ? <div className="empty-note">{emptyText}</div> : null;
+  if (!items.length) return emptyText ? <EmptyNote text={emptyText} onReset={onReset} /> : null;
   return (
     <>
       {items.slice(0, limit).map((it, i) => <CosmeticCard key={`${it.slot}|${it.id}`} item={it} index={i} onOpen={onOpen} onFavChanged={onFavChanged} />)}

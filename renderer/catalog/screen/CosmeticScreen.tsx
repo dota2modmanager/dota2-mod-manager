@@ -45,7 +45,7 @@ export function CosmeticScreen({ m, actions }: { m: Model; actions: ScreenAction
         </div>
       </div>
       <div className="grid" id="cosGrid">
-        <CosmeticGrid items={m.items} emptyText={L`Ничего не найдено — сбрось фильтры`}
+        <CosmeticGrid items={m.items} emptyText={L`Ничего не найдено — сбрось фильтры`} onReset={actions.resetFilters}
           onOpen={actions.openCosmetic} onFavChanged={actions.cosmeticFavChanged} />
       </div>
     </>

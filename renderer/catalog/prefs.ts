@@ -1,6 +1,10 @@
-/* What the catalog remembers of how you look at it: the sort, the author, the "Installed" and
- * "Favorites" chips, and the search in the title bar. Every category used to start over at the
- * catalog's own order, so a sort by newest had to be picked again on each one, and on each start.
+/* What the catalog remembers of how you look at it: the sort, the author and the search in the
+ * title bar. Every category used to start over at the catalog's own order, so a sort by newest had
+ * to be picked again on each one, and on each start.
+ *
+ * The "Installed" and "Favorites" chips are not carried: kept on, they emptied every category with
+ * nothing installed or liked in it, after a restart too, and the catalog looked empty everywhere
+ * (a user's report, 2026-12-11). The author is set aside where they have no mods (filters.ts).
  *
  * The rest of the toolbar is the category's own (its tags, slots, groups and heroes mean nothing in
  * another one) and still starts empty. Kept in the window's storage, like the hero grid's layout:
@@ -9,13 +13,13 @@
 import type { Filters } from './types.ts';
 
 /** What is remembered. */
-export interface CatalogPrefs { sort: string; author: string; installedOnly: boolean; favOnly: boolean; search: string }
+export interface CatalogPrefs { sort: string; author: string; search: string }
 
 /** The toolbar's part of it, which every category starts from. */
-export const REMEMBERED = ['sort', 'author', 'installedOnly', 'favOnly'] as const;
+export const REMEMBERED = ['sort', 'author'] as const;
 
 const KEY = 'catalogPrefs';
-const NONE: CatalogPrefs = { sort: 'default', author: '', installedOnly: false, favOnly: false, search: '' };
+const NONE: CatalogPrefs = { sort: 'default', author: '', search: '' };
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -34,8 +38,6 @@ export function readPrefs(store: Store | null, sorts: string[]): CatalogPrefs {
   return {
     sort: sorts.includes(text('sort')) ? text('sort') : NONE.sort,
     author: text('author'),
-    installedOnly: raw.installedOnly === true,
-    favOnly: raw.favOnly === true,
     search: text('search'),
   };
 }
@@ -56,5 +58,5 @@ export function rememberedOf(patch: Partial<Filters>): Partial<CatalogPrefs> | n
 
 /** A category's toolbar to start from: empty, with what is remembered put back. */
 export function startingFilters(fresh: Filters, prefs: CatalogPrefs): Filters {
-  return { ...fresh, sort: prefs.sort, author: prefs.author, installedOnly: prefs.installedOnly, favOnly: prefs.favOnly };
+  return { ...fresh, sort: prefs.sort, author: prefs.author };
 }

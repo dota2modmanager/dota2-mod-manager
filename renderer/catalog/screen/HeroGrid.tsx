@@ -14,6 +14,7 @@
 import { useState, type CSSProperties } from 'react';
 import { heroName } from '../../ui/hero-name.ts';
 import type { HeroTileModel, ScreenActions } from './model.ts';
+import { EmptyNote } from '../card/ModGrid.tsx';
 
 const ORDER: HeroTileModel['attr'][] = ['str', 'agi', 'int', 'all', 'other'];
 /** The groups' names, as the game's hero grid heads them (views/item-hub.ts says the same). */
@@ -24,7 +25,7 @@ const fold = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
 export function HeroGrid({ tiles, actions }: { tiles: HeroTileModel[]; actions: ScreenActions }) {
   const [search, setSearch] = useState('');
-  if (!tiles.length) return <div className="empty-note">{L`Ничего не найдено — сбрось фильтры`}</div>;
+  if (!tiles.length) return <EmptyNote text={L`Ничего не найдено — сбрось фильтры`} onReset={actions.resetFilters} />;
   const flat = tiles.every((t) => t.attr === 'other');
   const q = fold(search);
   // the mods that name no hero are not a hero: they stay in the list, not as a tile among portraits

@@ -82,7 +82,7 @@ function List({ model: m, actions }: { model: Extract<ScreenModel, { kind: 'list
             {m.decorLead && <DecorCard m={m.decorLead} onOpen={actions.openDecor} />}
             {m.creatorLead && <CreatorCard onOpen={actions.openCreator} />}
             <ModGrid listKey={m.key} mods={m.mods.mods} grouped={m.mods.grouped} withCat={m.mods.withCat} emptyText={m.lead?.length || m.mapLead || m.soundLead || m.backgroundLead || m.hudLead || m.cursorLead || m.rankLead || m.decorLead || m.creatorLead ? undefined : m.mods.emptyText}
-              onOpen={actions.openMod} onFavChanged={actions.favChanged} />
+              onReset={actions.resetFilters} onOpen={actions.openMod} onFavChanged={actions.favChanged} />
           </div>
         </>
       )}
@@ -90,7 +90,7 @@ function List({ model: m, actions }: { model: Extract<ScreenModel, { kind: 'list
         <>
           <div className="section-h spaced"><span className="ms">auto_awesome</span>{L`Косметика`}</div>
           <div className="grid" id="cosGrid">
-            <CosmeticGrid items={m.cosmetics.items} emptyText={m.cosmetics.emptyText}
+            <CosmeticGrid items={m.cosmetics.items} emptyText={m.cosmetics.emptyText} onReset={actions.resetFilters}
               onOpen={actions.openCosmetic} onFavChanged={actions.cosmeticFavChanged} />
           </div>
           {m.cosmetics.more && <div className="search-more">{m.cosmetics.more}</div>}
