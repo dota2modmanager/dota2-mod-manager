@@ -12,7 +12,12 @@ const WRANGLER = join(ROOT, "site/node_modules/wrangler/bin/wrangler.js");
 const REPO = "dota2modmanager/dota2-mod-manager";
 const ZONE = "b1b7154350d99e0812859bbc6d775806", ACCOUNT = "ec5e23319254720ab206fe2ca6eccabc", SITE_TAG = "ce97babd32d34aa8a69ac053624eae3a";
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-const save = (name, data) => writeFileSync(join(RAW, name), JSON.stringify(data));
+const FILES = new Set(["repo", "releases", "issues", "views", "clones", "referrers", "stars", "counts", "presets", "downloads", "pubstats", "discord", "site_human", "d1", "history", "rerr", ...["date", "countryName", "refererHost", "userAgentOS", "userAgentBrowser", "deviceType", "requestPath"].map((d) => "rum_" + d)].map((n) => n + ".json"));
+// Only whitelisted file names and re-serialised JSON ever reach the disk.
+const save = (name, data) => {
+  if (!FILES.has(name)) throw new Error(`unexpected raw file name: ${name}`);
+  writeFileSync(join(RAW, name), JSON.stringify(JSON.parse(JSON.stringify(data))));
+};
 const warn = (what, e) => console.warn(`WARN ${what}: ${String(e?.message || e).split("\n")[0].slice(0, 200)} (keeping previous file if any)`);
 const ok = [], failed = [];
 const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7); // debugging: run just matching sources

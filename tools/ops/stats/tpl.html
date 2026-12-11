@@ -219,17 +219,23 @@ const pct=(a,b)=>b?fmt1(a/b*100)+"%":"—";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const tip=$("tip");
-function showTip(e,html){tip.innerHTML=html;tip.style.opacity=1;const w=tip.offsetWidth,h=tip.offsetHeight;let x=e.clientX+14,y=e.clientY+14;if(x+w>innerWidth-8)x=e.clientX-w-14;if(y+h>innerHeight-8)y=e.clientY-h-14;tip.style.left=x+"px";tip.style.top=y+"px"}
-function hideTip(){tip.style.opacity=0}
-document.addEventListener("mousemove",e=>{const t=e.target.closest("[data-tip]");if(t)showTip(e,t.getAttribute("data-tip"));else hideTip()});
+// tips are rebuilt from a small whitelist (b, br, span color) instead of assigning HTML
+function tipNodes(src){const out=[];for(const n of src.childNodes){if(n.nodeType===3){out.push(document.createTextNode(n.textContent));continue;}
+  if(n.nodeType!==1)continue;const t=n.tagName;
+  if(t==="BR"){out.push(document.createElement("br"));continue;}
+  if(t==="B"||t==="SPAN"){const e=document.createElement(t.toLowerCase());const c=n.style&&n.style.color;if(t==="SPAN"&&c&&/^[#a-z0-9(),. ]+$/i.test(c))e.style.color=c;e.append(...tipNodes(n));out.push(e);}
+  else out.push(...tipNodes(n));}return out;}
+function showTip(e,html){tip.replaceChildren(...tipNodes(new DOMParser().parseFromString(html,"text/html").body));tip.style.opacity=1;const w=tip.offsetWidth,h=tip.offsetHeight;let x=e.clientX+14,y=e.clientY+14;if(x+w>innerWidth-8)x=e.clientX-w-14;if(y+h>innerHeight-8)y=e.clientY-h-14;tip.style.left=x+"px";tip.style.top=y+"px";}
+function hideTip(){tip.style.opacity=0;}
+document.addEventListener("mousemove",e=>{const t=e.target.closest("[data-tip]");if(t)showTip(e,t.getAttribute("data-tip"));else hideTip();});
 const NS="http://www.w3.org/2000/svg";
-function svg(w,h){const s=document.createElementNS(NS,"svg");s.setAttribute("viewBox",`0 0 ${w} ${h}`);s.setAttribute("preserveAspectRatio","none");return s}
-function el(p,tag,a,txt){const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;p.appendChild(e);return e}
-function axis(v){if(v<=0)v=1;const raw=v/4;const p=Math.pow(10,Math.floor(Math.log10(raw)));const m=raw/p;const step=(m<=1?1:m<=2?2:m<=5?5:10)*p;const st=Math.max(step,v<8?1:step);return {mx:st*Math.ceil(v/st),step:st}}
-function niceMax(v){if(v<=0)return 1;const p=Math.pow(10,Math.floor(Math.log10(v)));const m=v/p;return (m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*p}
+function svg(w,h){const s=document.createElementNS(NS,"svg");s.setAttribute("viewBox",`0 0 ${w} ${h}`);s.setAttribute("preserveAspectRatio","none");return s;}
+function el(p,tag,a,txt){const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;p.appendChild(e);return e;}
+function axis(v){if(v<=0)v=1;const raw=v/4;const p=Math.pow(10,Math.floor(Math.log10(raw)));const m=raw/p;const step=(m<=1?1:m<=2?2:m<=5?5:10)*p;const st=Math.max(step,v<8?1:step);return {mx:st*Math.ceil(v/st),step:st};}
+function niceMax(v){if(v<=0)return 1;const p=Math.pow(10,Math.floor(Math.log10(v)));const m=v/p;return (m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*p;}
 const short=n=>n>=1e6?fmt1(n/1e6)+" млн":n>=1e4?Math.round(n/1e3)+"k":n>=1e3?fmt1(n/1e3)+"k":fmt(n);
-const dlab=d=>{const [y,m,dd]=d.split("-");return `${+dd}.${m}`};
-function legend(host,items){const l=document.createElement("div");l.className="legend";l.innerHTML=items.map(([n,c])=>`<span><i style="background:${c}"></i>${esc(n)}</span>`).join("");host.appendChild(l)}
+const dlab=d=>{const [,m,dd]=d.split("-");return `${+dd}.${m}`;};
+function legend(host,items){const l=document.createElement("div");l.className="legend";l.innerHTML=items.map(([n,c])=>`<span><i style="background:${c}"></i>${esc(n)}</span>`).join("");host.appendChild(l);}
 
 // column chart, optionally stacked, plus optional line series
 function columns(host,{labels,series,h=240,stack=false,lines=[],yfmt=short,xEvery=1,tipLabel}){
@@ -237,26 +243,26 @@ function columns(host,{labels,series,h=240,stack=false,lines=[],yfmt=short,xEver
   const n=labels.length;const tot=i=>stack?series.reduce((a,x)=>a+(x.values[i]||0),0):Math.max(...series.map(x=>x.values[i]||0));
   const A=axis(Math.max(...labels.map((_,i)=>tot(i)),...lines.flatMap(l=>l.values))*1.03);const mx=A.mx;
   const y=v=>pt+(H-pt-pb)*(1-v/mx);const bw=(W-pl-pr)/n;
-  for(let v=0;v<=mx+1e-9;v+=A.step){el(s,"line",{x1:pl,x2:W-pr,y1:y(v),y2:y(v),stroke:"#232a37","stroke-dasharray":v?"2 4":""});el(s,"text",{x:pl-6,y:y(v)+4,"text-anchor":"end"},yfmt(v))}
+  for(let v=0;v<=mx+1e-9;v+=A.step){el(s,"line",{x1:pl,x2:W-pr,y1:y(v),y2:y(v),stroke:"#232a37","stroke-dasharray":v?"2 4":""});el(s,"text",{x:pl-6,y:y(v)+4,"text-anchor":"end"},yfmt(v));}
   labels.forEach((lb,i)=>{let base=0;const x=pl+i*bw;const gw=stack?1:series.length;const inner=Math.max(2,bw*.72);
     series.forEach((se,j)=>{const v=se.values[i]||0;if(!v&&stack)return;const bx=stack?x+(bw-inner)/2:x+(bw-inner)/2+inner/gw*j;const ww=stack?inner:inner/gw;
-      const y0=y(base+v),y1=y(base);el(s,"rect",{x:bx,y:y0,width:Math.max(1,ww-1),height:Math.max(0,y1-y0),rx:Math.min(3,ww/4),fill:se.color,opacity:se.opacity??.92});if(stack)base+=v});
+      const y0=y(base+v),y1=y(base);el(s,"rect",{x:bx,y:y0,width:Math.max(1,ww-1),height:Math.max(0,y1-y0),rx:Math.min(3,ww/4),fill:se.color,opacity:se.opacity??.92});if(stack)base+=v;});
     const tt=`<b>${esc(tipLabel?tipLabel(i):lb)}</b><br>`+series.map(se=>`<span style="color:${se.color}">■</span> ${esc(se.name)}: ${fmt(se.values[i])}`).join("<br>")+lines.map(l=>`<br><span style="color:${l.color}">●</span> ${esc(l.name)}: ${(l.fmt||fmt)(l.values[i])}`).join("");
     el(s,"rect",{x,y:pt,width:bw,height:H-pt-pb,fill:"transparent","data-tip":tt});
-    if(i%xEvery===0)el(s,"text",{x:x+bw/2,y:H-8,"text-anchor":"middle"},lb)});
-  lines.forEach(l=>{const pts=l.values.map((v,i)=>[pl+i*bw+bw/2,y(v)]);el(s,"polyline",{points:pts.map(p=>p.join(",")).join(" "),fill:"none",stroke:l.color,"stroke-width":2.2,"pointer-events":"none"});pts.forEach(p=>el(s,"circle",{cx:p[0],cy:p[1],r:3,fill:l.color,"pointer-events":"none"}))});
+    if(i%xEvery===0)el(s,"text",{x:x+bw/2,y:H-8,"text-anchor":"middle"},lb);});
+  lines.forEach(l=>{const pts=l.values.map((v,i)=>[pl+i*bw+bw/2,y(v)]);el(s,"polyline",{points:pts.map(p=>p.join(",")).join(" "),fill:"none",stroke:l.color,"stroke-width":2.2,"pointer-events":"none"});pts.forEach(p=>el(s,"circle",{cx:p[0],cy:p[1],r:3,fill:l.color,"pointer-events":"none"}));});
   const lg=[...series.map(x=>[x.name,x.color]),...lines.map(x=>[x.name,x.color])];if(lg.length>1)legend(host,lg);
 }
 // area/line chart over many points
 function lineChart(host,{labels,series,h=220,yfmt=short,area=true,xEvery}){
   const W=host.clientWidth||600,H=h,pl=44,pr=12,pt=10,pb=26;const s=svg(W,H);host.appendChild(s);const n=labels.length;
   const A=axis(Math.max(...series.flatMap(x=>x.values))*1.03);const mx=A.mx;const x=i=>pl+(W-pl-pr)*(n===1?.5:i/(n-1));const y=v=>pt+(H-pt-pb)*(1-v/mx);
-  for(let v=0;v<=mx+1e-9;v+=A.step){el(s,"line",{x1:pl,x2:W-pr,y1:y(v),y2:y(v),stroke:"#232a37","stroke-dasharray":v?"2 4":""});el(s,"text",{x:pl-6,y:y(v)+4,"text-anchor":"end"},yfmt(v))}
-  xEvery=xEvery||Math.ceil(n/10);labels.forEach((lb,i)=>{if(i%xEvery===0)el(s,"text",{x:x(i),y:H-8,"text-anchor":"middle"},lb)});
+  for(let v=0;v<=mx+1e-9;v+=A.step){el(s,"line",{x1:pl,x2:W-pr,y1:y(v),y2:y(v),stroke:"#232a37","stroke-dasharray":v?"2 4":""});el(s,"text",{x:pl-6,y:y(v)+4,"text-anchor":"end"},yfmt(v));}
+  xEvery=xEvery||Math.ceil(n/10);labels.forEach((lb,i)=>{if(i%xEvery===0)el(s,"text",{x:x(i),y:H-8,"text-anchor":"middle"},lb);});
   series.forEach((se,j)=>{const pts=se.values.map((v,i)=>[x(i),y(v)]);
     if(area){const g=el(s,"defs",{});const lg=el(g,"linearGradient",{id:"g"+host.id+j,x1:0,x2:0,y1:0,y2:1});el(lg,"stop",{offset:0,"stop-color":se.color,"stop-opacity":.35});el(lg,"stop",{offset:1,"stop-color":se.color,"stop-opacity":0});
-      el(s,"path",{d:`M${pts[0][0]},${y(0)} `+pts.map(p=>"L"+p.join(",")).join(" ")+` L${pts[n-1][0]},${y(0)}Z`,fill:`url(#g${host.id}${j})`})}
-    el(s,"polyline",{points:pts.map(p=>p.join(",")).join(" "),fill:"none",stroke:se.color,"stroke-width":2})});
+      el(s,"path",{d:`M${pts[0][0]},${y(0)} `+pts.map(p=>"L"+p.join(",")).join(" ")+` L${pts[n-1][0]},${y(0)}Z`,fill:`url(#g${host.id}${j})`});}
+    el(s,"polyline",{points:pts.map(p=>p.join(",")).join(" "),fill:"none",stroke:se.color,"stroke-width":2});});
   const bw=(W-pl-pr)/Math.max(1,n-1);labels.forEach((lb,i)=>el(s,"rect",{x:x(i)-bw/2,y:pt,width:bw,height:H-pt-pb,fill:"transparent","data-tip":`<b>${esc(lb)}</b><br>`+series.map(se=>`<span style="color:${se.color}">●</span> ${esc(se.name)}: ${fmt(se.values[i])}`).join("<br>")}));
   if(series.length>1)legend(host,series.map(x=>[x.name,x.color]));
 }
@@ -267,7 +273,7 @@ function hbars(host,items,{color="#4c9aff",max,valFmt=fmt,sub,labelW=170,colorOf
     return `<div data-tip="<b>${esc(it[0])}</b><br>${esc(valFmt(it[1]))}${sub?"<br>"+esc(sub(it)):""}" style="display:grid;grid-template-columns:${labelW}px 1fr 70px;gap:10px;align-items:center;padding:3px 0;font-size:12.5px">
       <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)">${esc(it[0])}</div>
       <div style="background:#1c2230;border-radius:4px;height:14px;overflow:hidden"><div style="width:${p}%;height:100%;background:linear-gradient(90deg,${c}cc,${c});border-radius:4px"></div></div>
-      <div style="text-align:right;color:var(--muted);font-variant-numeric:tabular-nums">${esc(valFmt(it[1]))}</div></div>`}).join("");host.appendChild(w)}
+      <div style="text-align:right;color:var(--muted);font-variant-numeric:tabular-nums">${esc(valFmt(it[1]))}</div></div>`;}).join("");host.appendChild(w);}
 // donut
 function donut(host,items,{center,centerSub,size=180}={}){
   const tot=items.reduce((a,x)=>a+x[1],0);const wrap=document.createElement("div");wrap.style.cssText="display:flex;gap:18px;align-items:center;flex-wrap:wrap";host.appendChild(wrap);
@@ -275,34 +281,34 @@ function donut(host,items,{center,centerSub,size=180}={}){
   items.forEach((it,i)=>{const f=it[1]/tot;if(!f)return;const a1=a0+f*Math.PI*2-(f<1?0.004:0);const lg=a1-a0>Math.PI?1:0;const c=it[2]||C[i%C.length];
     const P=(a,rr)=>[cx+rr*Math.cos(a),cy+rr*Math.sin(a)];const [x0,y0]=P(a0,r),[x1,y1]=P(a1,r),[x2,y2]=P(a1,ri),[x3,y3]=P(a0,ri);
     const d=f>=.9999?`M${cx-r},${cy}a${r},${r} 0 1,0 ${2*r},0a${r},${r} 0 1,0 ${-2*r},0M${cx-ri},${cy}a${ri},${ri} 0 1,1 ${2*ri},0a${ri},${ri} 0 1,1 ${-2*ri},0`:`M${x0},${y0}A${r},${r} 0 ${lg} 1 ${x1},${y1}L${x2},${y2}A${ri},${ri} 0 ${lg} 0 ${x3},${y3}Z`;
-    el(s,"path",{d,fill:c,"fill-rule":"evenodd","data-tip":`<b>${esc(it[0])}</b><br>${fmt(it[1])} · ${pct(it[1],tot)}`});a0+=f*Math.PI*2});
-  if(center){el(s,"text",{x:cx,y:cy+2,"text-anchor":"middle",style:"font-size:22px;font-weight:700;fill:#e6e9ef"},center);if(centerSub)el(s,"text",{x:cx,y:cy+20,"text-anchor":"middle"},centerSub)}
+    el(s,"path",{d,fill:c,"fill-rule":"evenodd","data-tip":`<b>${esc(it[0])}</b><br>${fmt(it[1])} · ${pct(it[1],tot)}`});a0+=f*Math.PI*2;});
+  if(center){el(s,"text",{x:cx,y:cy+2,"text-anchor":"middle",style:"font-size:22px;font-weight:700;fill:#e6e9ef"},center);if(centerSub)el(s,"text",{x:cx,y:cy+20,"text-anchor":"middle"},centerSub);}
   const lg=document.createElement("div");lg.style.cssText="flex:1;min-width:150px;font-size:12.5px";
-  lg.innerHTML=items.map((it,i)=>`<div style="display:flex;align-items:center;gap:8px;padding:3px 0"><i style="width:10px;height:10px;border-radius:3px;background:${it[2]||C[i%C.length]}"></i><span style="flex:1">${esc(it[0])}</span><b style="font-variant-numeric:tabular-nums">${pct(it[1],tot)}</b><span style="color:var(--dim);width:64px;text-align:right">${fmt(it[1])}</span></div>`).join("");wrap.appendChild(lg)}
+  lg.innerHTML=items.map((it,i)=>`<div style="display:flex;align-items:center;gap:8px;padding:3px 0"><i style="width:10px;height:10px;border-radius:3px;background:${it[2]||C[i%C.length]}"></i><span style="flex:1">${esc(it[0])}</span><b style="font-variant-numeric:tabular-nums">${pct(it[1],tot)}</b><span style="color:var(--dim);width:64px;text-align:right">${fmt(it[1])}</span></div>`).join("");wrap.appendChild(lg);}
 // sortable, searchable table with CSV export
 function table(host,cols,rows,{search=true,max=440,name="table"}={}){
   let sortI=-1,dir=-1,q="";const t=document.createElement("div");
   t.innerHTML=(search?`<div class="tools"><input placeholder="Поиск..."><span class="pill cnt"></span><button class="btn">CSV</button></div>`:"")+`<div class="tw" style="max-height:${max}px"><table><thead><tr>${cols.map((c,i)=>`<th class="${c.r?"r":""}" data-i="${i}">${esc(c.t)}</th>`).join("")}</tr></thead><tbody></tbody></table></div>`;
   host.appendChild(t);const tb=t.querySelector("tbody");
   const draw=()=>{let rs=rows.filter(r=>!q||r.some(v=>String(v??"").toLowerCase().includes(q)));
-    if(sortI>=0)rs=[...rs].sort((a,b)=>{const x=a[sortI],y=b[sortI];return (typeof x==="number"&&typeof y==="number"?x-y:String(x??"").localeCompare(String(y??""),"ru",{numeric:true}))*dir});
+    if(sortI>=0)rs=[...rs].sort((a,b)=>{const x=a[sortI],y=b[sortI];return (typeof x==="number"&&typeof y==="number"?x-y:String(x??"").localeCompare(String(y??""),"ru",{numeric:true}))*dir;});
     tb.innerHTML=rs.slice(0,1500).map(r=>`<tr>${r.map((v,i)=>`<td class="${cols[i].r?"r":""}">${cols[i].f?cols[i].f(v,r):typeof v==="number"?fmt(v):esc(v)}</td>`).join("")}</tr>`).join("");
-    const cn=t.querySelector(".cnt");if(cn)cn.textContent=fmt(rs.length)+" строк"};
-  t.querySelectorAll("th").forEach(th=>th.onclick=()=>{const i=+th.dataset.i;dir=sortI===i?-dir:-1;sortI=i;draw()});
-  if(search){t.querySelector("input").oninput=e=>{q=e.target.value.toLowerCase();draw()};
-    t.querySelector(".btn").onclick=()=>{const csv="﻿"+[cols.map(c=>c.t),...rows].map(r=>r.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(";")).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download=name+".csv";a.click()}}
-  draw()}
+    const cn=t.querySelector(".cnt");if(cn)cn.textContent=fmt(rs.length)+" строк";};
+  t.querySelectorAll("th").forEach(th=>th.onclick=()=>{const i=+th.dataset.i;dir=sortI===i?-dir:-1;sortI=i;draw();});
+  if(search){t.querySelector("input").oninput=e=>{q=e.target.value.toLowerCase();draw();};
+    t.querySelector(".btn").onclick=()=>{const csv="﻿"+[cols.map(c=>c.t),...rows].map(r=>r.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(";")).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download=name+".csv";a.click();};}
+  draw();}
 function heatmap(host,rows,cols,vals){
   const mx=Math.max(...vals.flat());const w=document.createElement("div");w.style.overflowX="auto";
   w.innerHTML=`<table style="border-collapse:separate;border-spacing:3px;font-size:11px"><tr><th style="position:static;background:none"></th>${cols.map(c=>`<th style="position:static;background:none;text-align:center;padding:0;font-weight:500">${c}</th>`).join("")}</tr>`+
-    rows.map((r,i)=>`<tr><td style="border:0;color:var(--muted);padding:0 8px 0 0;white-space:nowrap">${r}</td>${vals[i].map((v,j)=>{const t=v/mx;return `<td data-tip="<b>${r}, ${cols[j]}:00</b><br>${fmt(v)} в среднем" style="border:0;padding:0;height:26px;min-width:26px;border-radius:5px;background:rgba(163,113,247,${(.06+t*.94).toFixed(3)})"></td>`}).join("")}</tr>`).join("")+`</table>`;
-  host.appendChild(w)}
+    rows.map((r,i)=>`<tr><td style="border:0;color:var(--muted);padding:0 8px 0 0;white-space:nowrap">${r}</td>${vals[i].map((v,j)=>{const t=v/mx;return `<td data-tip="<b>${r}, ${cols[j]}:00</b><br>${fmt(v)} в среднем" style="border:0;padding:0;height:26px;min-width:26px;border-radius:5px;background:rgba(163,113,247,${(.06+t*.94).toFixed(3)})"></td>`;}).join("")}</tr>`).join("")+`</table>`;
+  host.appendChild(w);}
 
 // ---------- data shortcuts ----------
 const U=D.unique,dau=D.dau,full=dau.filter(x=>!x.partial),last=full[full.length-1];
 const use=Object.fromEntries(D.usage.map(r=>[r.k,r]));const uu=k=>use[k]?.users||0,uc=k=>use[k]?.calls||0;
 const reps=D.reports,crashes=reps.filter(r=>r.kind==="crash"),userReps=reps.filter(r=>r.kind==="user");
-const sigs={};for(const r of crashes){const s=sigs[r.signature||"—"]||={sig:r.signature||"—",n:0,first:r.at,last:r.at,vers:new Set(),note:r.note,countries:new Set()};s.n++;s.last=Math.max(s.last,r.at);s.vers.add(r.version);s.countries.add(r.country)}
+const sigs={};for(const r of crashes){const s=sigs[r.signature||"—"]||={sig:r.signature||"—",n:0,first:r.at,last:r.at,vers:new Set(),note:r.note,countries:new Set()};s.n++;s.last=Math.max(s.last,r.at);s.vers.add(r.version);s.countries.add(r.country);}
 const sigList=Object.values(sigs).sort((a,b)=>b.n-a.n);
 const likesTot=D.likes.reduce((a,x)=>a+x[1],0),follTot=D.followers.reduce((a,x)=>a+x[1],0);
 const siteDaily=D.site.daily,siteAvg=siteDaily.reduce((a,x)=>a+x[1],0)/siteDaily.length;
@@ -310,7 +316,7 @@ const relLast=D.releases.slice(-12);
 $("gen").textContent=`Собрано ${new Date(D.generated).toLocaleString("ru-RU")} · телеметрия ${dau[0].day} — ${dau[dau.length-1].day} · GitHub, Cloudflare, Discord и каталог — на текущий момент`;
 
 // ---------- KPIs ----------
-function kpis(host,list){$(host).innerHTML=list.map(([l,v,n,a])=>`<div class="kpi" style="--a:${a}"><div class="l">${l}</div><div class="v">${v}</div><div class="n">${n||""}</div></div>`).join("")}
+function kpis(host,list){$(host).innerHTML=list.map(([l,v,n,a])=>`<div class="kpi" style="--a:${a}"><div class="l">${l}</div><div class="v">${v}</div><div class="n">${n||""}</div></div>`).join("");}
 kpis("kpis",[
  ["Уникальных установок",fmt(U),`за ${dau.length} дней телеметрии`,"var(--blue)"],
  ["Активных за день",fmt(last.users),`${dlab(last.day)}, последний полный день`,"var(--blue)"],
@@ -336,11 +342,11 @@ const ru=D.latest.lang.find(x=>x[0]==="ru")?.[1]||0;const win=D.latest.os.find(x
 const ins=[
  ["Рост","var(--blue)",`${fmt(U)} установок за ${dau.length} дней`,`Активных в день: с ${fmt(full[1].users)} (${dlab(full[1].day)}) до ${fmt(last.users)} (${dlab(last.day)}), +${pct(last.users-full[1].users,full[1].users)}. Часть роста — люди, которые позже обновились до версии с телеметрией; новых «впервые увиденных» стабильно ~${fmt((D.first.slice(-3,-1).reduce((a,x)=>a+x.n,0))/2)} в день.`],
  ["Удержание","var(--green)",`${pct(daily,U)} установок пользуются почти каждый день`,`${fmt(daily)} установок были активны 6–8 дней из 8. Зато ${fmt(oneDay)} (${pct(oneDay,U)}) появились один раз и пропали. Из когорты ${dlab(full[1].day)} к ${dlab(last.day)} осталось ${pct(ret5,1)}.`],
- ["Аудитория","var(--violet)",`${pct(ru,U)} — русский интерфейс, ${pct(win,U)} — Windows`,`Linux — ${fmt(D.latest.os.find(x=>x[0]==="Linux")?.[1])} установок, macOS — ${fmt(D.latest.os.find(x=>x[0]==="macOS")?.[1])}. Основные страны: ${D.latest.country.slice(0,4).map(x=>x[0]+" "+pct(x[1],U)).join(", ")}.`],
+ ["Аудитория","var(--violet)",`${pct(ru,U)} — русский интерфейс, ${pct(win,U)} — Windows`,`Linux — ${fmt(D.latest.os.find(x=>x[0]==="Linux")?.[1])} установок, macOS — ${fmt(D.latest.os.find(x=>x[0]==="macOS")?.[1])}. Основные страны: ${D.latest.country.slice(0,4).map(x=>esc(x[0])+" "+pct(x[1],U)).join(", ")}.`],
  ["Пиковое время","var(--violet)",`Пик в ${pk}:00–${pk+1}:00 по Москве`,`Меньше всего — в ${lo}:00. Пик в ${Math.round(Math.max(...D.hourMsk)/Math.min(...D.hourMsk))} раз выше ночного минимума. Выкатывать релизы лучше утром по МСК, до подъёма.`],
  ["Обновления","var(--gold)",`${pct(oldShare,1)} активных ${dlab(last.day)} всё ещё на 4.8.x`,`4.9.0 вышла ${dlab("2026-12-09")}, а на 4.8.1/4.8.0 к концу ${dlab(last.day)} сидело ${fmt((v481?.values[di]||0)+(v480?.values[di]||0))} установок. Стоит проверить, что автообновление с 4.8.x срабатывает и не требует ручного действия.`],
  ["Ошибки интерфейса","var(--red)",`У ${pct(uu("diag:rendererError"),U)} установок была ошибка в окне`,`diag:rendererError: ${fmt(uc("diag:rendererError"))} ошибок у ${fmt(uu("diag:rendererError"))} установок. Отчётов о краше при этом всего ${crashes.length} — большая часть ошибок тихая, люди о них не пишут.`],
- ["Главный краш","var(--red)",`${pct(sigList[0]?.n||0,crashes.length)} крашей — одна причина`,`Сигнатура ${sigList[0]?.sig}: «${esc((sigList[0]?.note||"").slice(0,90))}…» — ${sigList[0]?.n} отчётов. Это WebView2: если его нет или он сломан, окно не открывается. Починка одной этой ветки снимает большую часть крашей.`],
+ ["Главный краш","var(--red)",`${pct(sigList[0]?.n||0,crashes.length)} крашей — одна причина`,`Сигнатура ${esc(sigList[0]?.sig)}: «${esc((sigList[0]?.note||"").slice(0,90))}…» — ${sigList[0]?.n} отчётов. Это WebView2: если его нет или он сломан, окно не открывается. Починка одной этой ветки снимает большую часть крашей.`],
  ["Падения Доты","var(--red)",`Приложение поймало падение Доты у ${fmt(uu("crash:dota"))} установок`,`${pct(uu("crash:dota"),U)} всех установок. Поиском сломанного мода (game:bisectState) пользовались ${fmt(uu("game:bisectState"))}. Стоит сравнить, после каких модов падает чаще всего.`],
  ["Discord","var(--violet)",`${pct(D.discordEver,U)} установок вошли через Discord`,`Каждый день вход есть у ~${pct(last.discord,last.users)} активных. Лайкали/подписывались ${fmt(uu("social:mark"))} установок — меньше 1%: кнопка лайка почти не используется.`],
  ["Свои моды","var(--pink)",`Загрузили мод в каталог: ${fmt(uu("creator:upload"))} установок`,`Воронка «Создать мод»: открыли ${fmt(uu("creator:list"))} → сохранили ${fmt(uu("creator:save"))} → загрузили ${fmt(uu("creator:upload"))} (${fmt(uc("creator:upload"))} загрузок). Узкое место — между открытием и сохранением.`],
@@ -357,21 +363,21 @@ const osC={Windows:"#4c9aff",Linux:"#f5a524",macOS:"#e6e9ef"};
 donut($("ch-os"),D.latest.os.map(x=>[x[0],x[1],osC[x[0]]]),{center:pct(win,U),centerSub:"Windows"});
 const langN={ru:"Русский",en:"English","zh-CN":"中文"};donut($("ch-lang"),D.latest.lang.map(x=>[langN[x[0]]||x[0],x[1]]),{center:pct(ru,U),centerSub:"русский"});
 donut($("ch-discord"),[["Вошли через Discord",D.latest.discord,"#a371f7"],["Без входа",U-D.latest.discord,"#2a3140"]],{center:pct(D.latest.discord,U),centerSub:"с Discord"});
-const cn=new Intl.DisplayNames(["ru"],{type:"region"});const cname=c=>{try{return c&&c!=="??"&&c!=="T1"&&c!=="XX"?cn.of(c):"Неизвестно"}catch{return c}};
+const cn=new Intl.DisplayNames(["ru"],{type:"region"});const cname=c=>{try{return c&&c!=="??"&&c!=="T1"&&c!=="XX"?cn.of(c):"Неизвестно";}catch{return c;}};
 hbars($("ch-country"),D.latest.country.slice(0,20).map(x=>[cname(x[0]),x[1]]),{color:"#4c9aff",sub:it=>pct(it[1],U)+" установок",labelW:130});
 columns($("ch-days"),{labels:D.daysPerId.map(x=>x[0]+" дн"),series:[{name:"Установок",values:D.daysPerId.map(x=>x[1]),color:"#22c3d6"}],h:240,tipLabel:i=>`Активны ${D.daysPerId[i][0]} дн.`});
 // cohort
 {const days=dau.map(x=>x.day);let h=`<div style="overflow-x:auto"><table class="cohort"><tr><th>Когорта</th><th>Размер</th>${days.map((_,i)=>`<th>День ${i}</th>`).join("")}</tr>`;
- for(const c of D.cohort){h+=`<tr><td style="text-align:left;color:var(--muted)">${dlab(c.f)}</td><td>${fmt(c.size)}</td>`+days.map((_,i)=>{const v=c.cells[i];if(v==null)return "<td></td>";const p=c.size?v/c.size:0;return `<td data-tip="<b>Когорта ${dlab(c.f)}, день ${i}</b><br>${fmt(v)} из ${fmt(c.size)}" style="background:rgba(62,207,142,${(.07+p*.85).toFixed(3)});color:${p>.55?"#0b0d12":"var(--text)"}">${i===0?"100%":fmt1(p*100)+"%"}</td>`}).join("")+`</tr>`}
- $("ch-cohort").innerHTML=h+`</table></div><div class="note">Последний столбец — сегодняшний неполный день, он всегда ниже.</div>`}
+ for(const c of D.cohort){h+=`<tr><td style="text-align:left;color:var(--muted)">${dlab(c.f)}</td><td>${fmt(c.size)}</td>`+days.map((_,i)=>{const v=c.cells[i];if(v==null)return "<td></td>";const p=c.size?v/c.size:0;return `<td data-tip="<b>Когорта ${dlab(c.f)}, день ${i}</b><br>${fmt(v)} из ${fmt(c.size)}" style="background:rgba(62,207,142,${(.07+p*.85).toFixed(3)});color:${p>.55?"#0b0d12":"var(--text)"}">${i===0?"100%":fmt1(p*100)+"%"}</td>`;}).join("")+`</tr>`;}
+ $("ch-cohort").innerHTML=h+`</table></div><div class="note">Последний столбец — сегодняшний неполный день, он всегда ниже.</div>`;}
 {const vs=D.versionDay.series.filter(s=>s.values.some(v=>v>50));const vc={"4.8.0":"#5b6475","4.8.1":"#8a93a6","4.9.0":"#22c3d6","4.10.0":"#4c9aff","4.11.0":"#a371f7","4.12.0":"#3ecf8e"};
- columns($("ch-ver"),{labels:D.versionDay.days.map(dlab),series:vs.map((s,i)=>({name:s.name,values:s.values,color:vc[s.name]||C[i]})),stack:true,h:260})}
+ columns($("ch-ver"),{labels:D.versionDay.days.map(dlab),series:vs.map((s,i)=>({name:s.name,values:s.values,color:vc[s.name]||C[i]})),stack:true,h:260});}
 
 // ---------- when ----------
 columns($("ch-hour"),{labels:D.hourMsk.map((_,h)=>String(h)),series:[{name:"Записей",values:D.hourMsk,color:"#a371f7"}],h:240,tipLabel:i=>`${i}:00–${i+1}:00 МСК`});
-{const wd=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];const sum=Array(7).fill(0),cnt=Array(7).fill(0);for(const [d,v] of siteDaily){const w=(new Date(d+"T00:00Z").getUTCDay()+6)%7;sum[w]+=v;cnt[w]++}
+{const wd=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];const sum=Array(7).fill(0),cnt=Array(7).fill(0);for(const [d,v] of siteDaily){const w=(new Date(d+"T00:00Z").getUTCDay()+6)%7;sum[w]+=v;cnt[w]++;}
  const avg=sum.map((s,i)=>cnt[i]?s/cnt[i]:0);columns($("ch-sitewd"),{labels:wd,series:[{name:"Просмотров в среднем",values:avg,color:"#a3d95b"}],h:240});
- heatmap($("ch-heat"),wd,Array.from({length:24},(_,i)=>i),D.heat.map((r,i)=>r.map(v=>D.weekdayDays[i]?v/D.weekdayDays[i]:0)))}
+ heatmap($("ch-heat"),wd,Array.from({length:24},(_,i)=>i),D.heat.map((r,i)=>r.map(v=>D.weekdayDays[i]?v/D.weekdayDays[i]:0)));}
 
 // ---------- features ----------
 const FEAT=[["mods:install","Ставили мод из каталога"],["game:launch","Запускали Доту из приложения"],["preview3d:slice","Смотрели 3D-превью"],["mods:setEnabled","Включали / выключали моды"],["mods:remove","Удаляли моды"],["cosmetics:pick","Выбирали косметику героям"],["arcana:state","Открывали раздел арканы"],["music:state","Открывали раздел музыки"],["portraits:state","Открывали раздел портретов"],["map:state","Открывали ландшафты / карту"],["game:bisectState","Поиск сломанного мода"],["tools:state","Инструменты"],["catalog:modSound","Слушали звуки модов"],["community:list","Пресеты сообщества"],["presets:ready","Готовые пресеты"],["presets:apply","Применяли пресет"],["presets:save","Сохраняли пресет"],["social:mark","Лайк / подписка"],["creator:list","«Создать мод»"],["creator:upload","Загрузили свой мод"],["crash:send","Отправили отчёт о краше"]];
@@ -387,7 +393,7 @@ table($("t-usage"),[{t:"Канал"},{t:"Установок",r:1},{t:"% от в�
 const CATN={"hero-sounds":"Звуки героев","hero-items":"Предметы героев",other:"Другое",heroes:"Герои",music:"Музыка",trees:"Деревья",terrains:"Ландшафты",backgrounds:"Фоны","item-effects":"Эффекты предметов",optimization:"Оптимизация",parts:"Части интерфейса",announcers:"Комментаторы",cursors:"Курсоры",fonts:"Шрифты","mega-kill":"Мега-киллы",shaders:"Шейдеры",tormentor:"Терзатель",packs:"Паки",couriers:"Курьеры",wards:"Варды",towers:"Башни",weather:"Погода",emblems:"Эмблемы",creeps:"Крипы",roshan:"Рошан",sounds:"Звуки",effects:"Эффекты",huds:"HUD",hud:"HUD",ancients:"Древние",icons:"Иконки",pets:"Питомцы",loading:"Загрузочные экраны"};
 $("dl-sub").textContent=`Всего ${fmt(D.modDownloadsTotal)} скачиваний`;
 donut($("ch-dlcat"),[...D.modDlByCat.slice(0,9).map(x=>[CATN[x[0]]||x[0],x[1]]),["Остальное",D.modDlByCat.slice(9).reduce((a,x)=>a+x[1],0),"#2a3140"]],{center:short(D.modDownloadsTotal),centerSub:"скачиваний",size:170});
-const mn=k=>{const [c,...r]=k.split("/");return r[r.length-1]||k};const mc=k=>CATN[k.split("/")[0]]||k.split("/")[0];
+const mn=k=>{const r=k.split("/").slice(1);return r[r.length-1]||k;};const mc=k=>CATN[k.split("/")[0]]||k.split("/")[0];
 hbars($("ch-dltop"),D.modDownloads.slice(0,25).map(x=>[mn(x[0]),x[1],x[0]]),{color:"#22c3d6",sub:it=>mc(it[2]),labelW:210});
 table($("t-dl"),[{t:"Мод"},{t:"Категория"},{t:"Скачиваний",r:1}],D.modDownloads.map(([k,v])=>[mn(k),mc(k),v]),{name:"mod-downloads"});
 table($("t-on"),[{t:"Мод"},{t:"Категория"},{t:"Установок",r:1},{t:"% от всех",r:1,f:v=>fmt1(v)+"%"}],D.catalogOn.map(r=>[mn(r.k),mc(r.k),r.users,r.users/U*100]),{name:"mods-enabled"});
@@ -406,7 +412,7 @@ hbars($("ch-follow"),D.followers.slice(0,20),{color:"#a371f7",labelW:170});
 table($("t-presets"),[{t:"Название"},{t:"Автор"},{t:"Модов",r:1},{t:"👍",r:1},{t:"👎",r:1},{t:"Дата"}],D.presets.map(p=>[p.name,p.author,p.mods,p.likes,p.dislikes,p.created]),{name:"presets",max:360});
 hbars($("ch-creator"),[["Открыли «Создать мод»",uu("creator:list")],["Смотрели историю",uu("creator:history")],["Приняли условия",uu("creator:accept")],["Сохранили мод",uu("creator:save")],["Прикрепили файлы",uu("creator:attach")],["Загрузили в каталог",uu("creator:upload")]],{color:"#f5a524",labelW:170,sub:it=>pct(it[1],uu("creator:list"))+" от открывших"});
 hbars($("ch-presetf"),[["Видели список пресетов",uu("presets:list")],["Пресеты сообщества",uu("community:list")],["Готовые пресеты",uu("presets:ready")],["Взяли готовый",uu("presets:takeReady")],["Импорт пресета",uu("presets:resolve")],["Применили",uu("presets:apply")],["Сохранили свой",uu("presets:save")],["Удаляли",uu("presets:delete")],["Поделились ссылкой",uu("presets:shareLink")],["Голосовали",uu("community:vote")],["Опубликовали",uu("community:publish")]],{color:"#f06aa5",labelW:170});
-{const m={};for(const p of D.presets)m[p.created]=(m[p.created]||0)+1;const ks=Object.keys(m).sort();columns($("ch-presetd"),{labels:ks.map(dlab),series:[{name:"Пресетов",values:ks.map(k=>m[k]),color:"#f06aa5"}],h:220,yfmt:fmt})}
+{const m={};for(const p of D.presets)m[p.created]=(m[p.created]||0)+1;const ks=Object.keys(m).sort();columns($("ch-presetd"),{labels:ks.map(dlab),series:[{name:"Пресетов",values:ks.map(k=>m[k]),color:"#f06aa5"}],h:220,yfmt:fmt});}
 
 // ---------- history ----------
 if(D.history&&D.history.days.length){
@@ -422,7 +428,7 @@ if(D.history&&D.history.days.length){
   });
 }
 // ---------- stability ----------
-if(D.rerr&&D.rerr.length){$("rerr-card").hidden=false;table($("t-rerr"),[{t:"Ключ"},{t:"Всего",r:1},{t:"Дней",r:1},{t:"Последний"}],D.rerr.map(r=>[r.key.replace(/^rerr:/,""),r.total,r.days,r.last]),{name:"window-errors",max:320})}
+if(D.rerr&&D.rerr.length){$("rerr-card").hidden=false;table($("t-rerr"),[{t:"Ключ"},{t:"Всего",r:1},{t:"Дней",r:1},{t:"Последний"}],D.rerr.map(r=>[r.key.replace(/^rerr:/,""),r.total,r.days,r.last]),{name:"window-errors",max:320});}
 kpis("kpis3",[
  ["Отчётов после краша",fmt(crashes.length),`${sigList.length} разных сигнатур`,"var(--red)"],
  ["Ручных отчётов",fmt(userReps.length),`${userReps.filter(r=>r.shots>0).length} со скриншотом · ${userReps.filter(r=>r.hasDiscord).length} с Discord`,"var(--blue)"],
@@ -431,18 +437,18 @@ kpis("kpis3",[
  ["Падения Доты",fmt(uc("crash:dota")),`поймано у ${fmt(uu("crash:dota"))} установок`,"var(--red)"],
  ["Крашей приложения",fmt(uc("crash:app")),`у ${fmt(uu("crash:app"))} установок, отправили ${fmt(uu("crash:send"))}`,"var(--red)"],
 ]);
-{const ds=[...new Set(reps.map(r=>r.day))].sort();const all=[];let d=new Date(ds[0]+"T00:00Z");while(d.toISOString().slice(0,10)<=ds[ds.length-1]){all.push(d.toISOString().slice(0,10));d=new Date(+d+864e5)}
+{const ds=[...new Set(reps.map(r=>r.day))].sort();const all=[];let d=new Date(ds[0]+"T00:00Z");while(d.toISOString().slice(0,10)<=ds[ds.length-1]){all.push(d.toISOString().slice(0,10));d=new Date(+d+864e5);}
  columns($("ch-rep"),{labels:all.map(dlab),series:[{name:"Краш",values:all.map(x=>crashes.filter(r=>r.day===x).length),color:"#e5484d"},{name:"Ручной отчёт",values:all.map(x=>userReps.filter(r=>r.day===x).length),color:"#4c9aff"}],stack:true,h:250,yfmt:fmt,xEvery:Math.ceil(all.length/14)});
- const rd=dau.map(x=>x.day);columns($("ch-rate"),{labels:rd.map(dlab),series:[{name:"Крашей на 1000 DAU",values:rd.map((x,i)=>crashes.filter(r=>r.day===x).length/dau[i].users*1000),color:"#e5484d"}],h:220,yfmt:v=>fmt1(v)})}
+ const rd=dau.map(x=>x.day);columns($("ch-rate"),{labels:rd.map(dlab),series:[{name:"Крашей на 1000 DAU",values:rd.map((x,i)=>crashes.filter(r=>r.day===x).length/dau[i].users*1000),color:"#e5484d"}],h:220,yfmt:v=>fmt1(v)});}
 donut($("ch-sig"),[...sigList.slice(0,4).map((s,i)=>[s.sig,s.n,["#e5484d","#f5a524","#a371f7","#22c3d6"][i]]),["Остальные",sigList.slice(4).reduce((a,s)=>a+s.n,0),"#2a3140"]],{center:String(crashes.length),centerSub:"крашей",size:160});
-{const vv={};for(const r of reps){const v=vv[r.version]||={c:0,u:0};r.kind==="crash"?v.c++:v.u++}const ks=Object.keys(vv).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
- columns($("ch-repver"),{labels:ks,series:[{name:"Краш",values:ks.map(k=>vv[k].c),color:"#e5484d"},{name:"Ручной отчёт",values:ks.map(k=>vv[k].u),color:"#4c9aff"}],stack:true,h:220,yfmt:fmt})}
+{const vv={};for(const r of reps){const v=vv[r.version]||={c:0,u:0};r.kind==="crash"?v.c++:v.u++;}const ks=Object.keys(vv).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ columns($("ch-repver"),{labels:ks,series:[{name:"Краш",values:ks.map(k=>vv[k].c),color:"#e5484d"},{name:"Ручной отчёт",values:ks.map(k=>vv[k].u),color:"#4c9aff"}],stack:true,h:220,yfmt:fmt});}
 const dt=t=>new Date(t).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
 table($("t-sig"),[{t:"Сигнатура"},{t:"Отчётов",r:1},{t:"Первый"},{t:"Последний"},{t:"Версии"},{t:"Страны"},{t:"Начало текста",f:v=>`<span style="color:var(--muted)">${esc(v)}</span>`}],sigList.map(s=>[s.sig,s.n,dt(s.first),dt(s.last),[...s.vers].join(", "),[...s.countries].join(", "),s.note||""]),{name:"crash-signatures",max:320});
 table($("t-rep"),[{t:"ID"},{t:"Когда"},{t:"Тип",f:v=>`<span class="pill ${v}">${v==="crash"?"краш":"вручную"}</span>`},{t:"Версия"},{t:"Страна"},{t:"Статус"},{t:"Скрин.",r:1},{t:"Текст",f:v=>`<span style="color:var(--muted)">${esc(v)}</span>`}],[...reps].reverse().map(r=>[r.id,dt(r.at),r.kind,r.version,r.country,r.status,r.shots,r.note||""]),{name:"reports"});
 
 // ---------- downloads ----------
-{const R=D.releases.filter(r=>r.setup>0);columns($("ch-rel"),{labels:R.map(r=>r.tag.replace(/^v/,"")),series:[{name:"Windows Setup",values:R.map(r=>r.setup),color:"#f5a524"}],h:270,xEvery:Math.ceil(R.length/16),tipLabel:i=>`${R[i].tag} · ${dlab(R[i].date)}`})}
+{const R=D.releases.filter(r=>r.setup>0);columns($("ch-rel"),{labels:R.map(r=>r.tag.replace(/^v/,"")),series:[{name:"Windows Setup",values:R.map(r=>r.setup),color:"#f5a524"}],h:270,xEvery:Math.ceil(R.length/16),tipLabel:i=>`${R[i].tag} · ${dlab(R[i].date)}`});}
 const pc={"Windows Setup":"#4c9aff","Windows Portable":"#22c3d6","Linux AppImage":"#f5a524","Linux .deb":"#ff8a4c","Linux .rpm":"#d4b05a",macOS:"#e6e9ef"};
 donut($("ch-plat"),D.platforms.map(x=>[x[0],x[1],pc[x[0]]]),{center:short(D.binTotal),centerSub:"скачиваний",size:170});
 lineChart($("ch-stars"),{labels:D.stars.map(x=>dlab(x[0])),series:[{name:"Звёзды",values:D.stars.map(x=>x[1]),color:"#f5a524"}],h:220});
@@ -451,7 +457,7 @@ hbars($("ch-ghref"),D.ghRef.map(r=>[r.referrer,r.uniques,r.count]),{color:"#f5a5
 table($("t-rel"),[{t:"Релиз"},{t:"Дата"},{t:"Win Setup",r:1},{t:"Portable",r:1},{t:"Linux",r:1},{t:"macOS",r:1},{t:"Проверок обновл.",r:1}],[...D.releases].reverse().map(r=>[r.tag,r.date,r.setup,r.portable,r.linux,r.mac,r.manifest]),{name:"releases",max:330});
 
 // ---------- site ----------
-columns($("ch-site"),{labels:siteDaily.map(x=>dlab(x[0])),series:[{name:"Просмотры страниц",values:siteDaily.map(x=>x[1]),color:"#a3d95b"}],h:250,xEvery:3,tipLabel:i=>{const d=new Date(siteDaily[i][0]+"T00:00Z");return d.toLocaleDateString("ru-RU",{weekday:"short",day:"numeric",month:"long",timeZone:"UTC"})}});
+columns($("ch-site"),{labels:siteDaily.map(x=>dlab(x[0])),series:[{name:"Просмотры страниц",values:siteDaily.map(x=>x[1]),color:"#a3d95b"}],h:250,xEvery:3,tipLabel:i=>{const d=new Date(siteDaily[i][0]+"T00:00Z");return d.toLocaleDateString("ru-RU",{weekday:"short",day:"numeric",month:"long",timeZone:"UTC"});}});
 const devN={desktop:"Компьютер",mobile:"Телефон",tablet:"Планшет"};donut($("ch-sitedev"),D.site.device.map(x=>[devN[x[0]]||x[0],x[1]]),{size:160});
 hbars($("ch-sitec"),D.site.country.slice(0,20).map(x=>[cname(x[0]),x[1]]),{color:"#a3d95b",labelW:130});
 hbars($("ch-sitep"),D.site.path.slice(0,20),{color:"#a3d95b",labelW:220});
