@@ -218,8 +218,10 @@ export interface EventSource {
   /** The event as it stands. With `place`, a round that is over is counted first. */
   state(place?: Place): EventState;
   join(side: Side, me: Me | null): Join;
-  /** a mod of the catalog came down through the app */
+  /** a mod of the catalog came down through the app: it goes up to the road's Worker */
   download(key: string, title: string, me: Me | null): void;
+  /** the road's count and its last downloads, asked of the event's Worker again */
+  refreshRoad(): Promise<void>;
   /** a game ended with `score`: personal points, up to the day's cap. Says how many were counted. */
   score(game: string, score: number, me: Me | null, record: boolean): { counted: number };
   /** a prankster's vote for an item; a second vote for it takes the first back */
@@ -356,6 +358,20 @@ function localSource(): EventSource {
     changed();
   }
 
+  // The road's count is the Worker's (catalog/event_road.rs), never this window's. A mark the count
+  // crossed while this window watched is news, said in the name of the download that crossed it;
+  // the first answer of a run only sets the count, so an old mark is not announced again.
+  let roadSeen = false;
+  const take = (downloads: number, last: { who: string; title: string } | null) => {
+    const was = s.downloads;
+    if (downloads === was && roadSeen) return;
+    s.downloads = downloads;
+    const opened = roadSeen ? MILESTONES.filter((m) => was < m.at && downloads >= m.at).pop() : undefined;
+    roadSeen = true;
+    if (opened && last) say({ who: last.who, side: null, kind: 'milestone', title: last.title, score: opened.at });
+    changed();
+  };
+
   return {
     state(place) {
       const now = Date.now();
@@ -401,11 +417,17 @@ function localSource(): EventSource {
     },
     download(key, title, me) {
       if (!key) return;
-      s.downloads += 1;
-      // a download is news only when it opens a milestone of the road
-      const opened = MILESTONES.find((m) => m.at === s.downloads);
-      if (opened) say({ who: name(me), side: s.side, kind: 'milestone', title, score: opened.at });
-      changed();
+      // the Worker counts a mod once per account; its answer is the road's count right after it.
+      // Nothing waits on it and a failure is dropped: the install has already happened.
+      void window.api.event.download(key).then((r) => {
+        if ('error' in r || typeof r.downloads !== 'number') return;
+        if (r.counted) take(r.downloads, { who: name(me), title });
+      }).catch(() => {});
+    },
+    async refreshRoad() {
+      const r = await window.api.event.road().catch(() => null);
+      if (!r || 'error' in r) return;
+      take(r.downloads, r.feed[0] ?? null);
     },
     score(game, score, me, record) {
       if (score <= 0) return { counted: 0 };

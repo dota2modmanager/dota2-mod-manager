@@ -315,6 +315,9 @@
     // the winter event's gift: a key won on the catalog site, spent on the account (crates/mm-core/src/catalog/event_gift.rs)
     event: {
       giftRedeem: (key) => mm.invoke('event:giftRedeem', key),
+      // the road's count of downloads, and one download added to it (crates/mm-core/src/catalog/event_road.rs)
+      road: () => mm.invoke('event:road'),
+      download: (key) => mm.invoke('event:download', key),
       // the rewards manifest from the project's CDN, and one reward's install (crates/mm-core/src/catalog/event_rewards.rs)
       rewardsManifest: () => mm.invoke('event:rewardsManifest'),
       rewardInstall: (id) => mm.invoke('event:rewardInstall', { id }),

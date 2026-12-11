@@ -479,6 +479,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "badges:events",
             "badges:claimPumpkin",
             "event:rewardsManifest",
+            "event:road",
             "mods:list",
             "mods:switchOffStaleTerrains",
             "mods:importDialog",
@@ -563,6 +564,8 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ),
             // the gift key as typed: dashes, spaces and a wrong layout are read by the handler
             ("event:giftRedeem", vec![str_(64, 1)]),
+            // a catalog mod's key as the counter writes it: categoryId/groupId/name
+            ("event:download", vec![str_(crate::social::MAX_MOD_KEY, 1)]),
             // a reward of the event's manifest, by the id the manifest names it with
             ("event:rewardInstall", vec![shape(vec![("id", str_(100, 1))])]),
             (
