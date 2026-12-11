@@ -209,7 +209,7 @@ export function slotPane(st: SlotState, redraw: () => void): { m: SlotPaneModel;
         if (st.busy) return;
         // a hidden item looks like any other card; only a keeper's click finds it
         if (isStashId(id)) {
-          if (eventNow()?.side === 'keepers') seizeItem(id, redraw);
+          if (eventNow()?.side === 'keepers') void seizeItem(id, redraw);
           return;
         }
         st.selectedId = id;
@@ -241,7 +241,7 @@ export function slotPane(st: SlotState, redraw: () => void): { m: SlotPaneModel;
         redraw();
       },
       apply: () => void applySlot(st, chosen, redraw),
-      hide: () => { castHide(data, st.selectedId, chosen?.name ?? ''); redraw(); },
+      hide: () => { void castHide(data, st.selectedId, chosen?.name ?? '', redraw); },
     },
   };
 }

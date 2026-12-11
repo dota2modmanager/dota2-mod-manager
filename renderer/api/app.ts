@@ -146,6 +146,34 @@ type UpdateEvent = { type: 'available' | 'portable' | 'download' | 'downloaded';
 /** one download on the event's road: who, which mod, its category, when (ms) */
 export interface EventRoadDownload { who: string; title: string; cat: string; at: number }
 
+/** the event's game from the Worker (d2pfx-event /api/event/state) */
+export interface EventGameState {
+  active: boolean;
+  startsAt: string;
+  endsAt: string;
+  day: number;
+  dayEndsAt: string;
+  roundEndsAt: string;
+  days: { keepers: number; pranksters: number };
+  today: { keepers: number; pranksters: number };
+  members: { keepers: number; pranksters: number };
+  reinforce: 'keepers' | 'pranksters' | null;
+  watchable: string[];
+  stashes: { id: string; itemId?: string; from?: string; name: string; fromEquip: string; fromHero: string; found: string | null; toKey: string }[];
+  feed: ({ id: number; kind: string; who: string; side: 'keepers' | 'pranksters' | null; at: number } & Record<string, unknown>)[];
+  me: null | {
+    side: 'keepers' | 'pranksters' | null;
+    mine: number;
+    todayGames: number;
+    join: { ok: true } | { ok: false; why: 'chosen' | 'young'; days?: number };
+    myVotes?: string[];
+    candidates?: { itemId: string; name: string; fromEquip: string; votes: number; mine: boolean }[];
+    myWatch?: string[];
+    watch?: { equip: string; votes: number; mine: boolean }[];
+    hints?: Record<string, string>;
+  };
+}
+
 export interface EventRewardMod {
   id: string;
   name: { en: string; ru?: string };
@@ -489,6 +517,10 @@ export interface AppApi {
     road: () => Promise<Reply<{ downloads: number; feed: EventRoadDownload[]; startsAt: string | null; endsAt: string | null }>>;
     /** one catalog mod downloaded by the signed-in account; a mod counts once per account */
     download: (key: string) => Promise<Reply<{ counted: boolean; downloads: number | null }>>;
+    /** the event's game as the Worker keeps it: sides, rounds, hidden items, the sides' feed; `me` with a session (crates/mm-core/src/catalog/event_game.rs) */
+    state: () => Promise<Reply<EventGameState>>;
+    /** one move of the game: side, vote, watch, seize, score; the Worker's answer, or its error code */
+    act: (action: 'side' | 'vote' | 'watch' | 'seize' | 'score', body: Record<string, unknown>) => Promise<Reply<Record<string, unknown>>>;
     /** the rewards manifest from the project's CDN; offline with no cached copy it answers an error */
     rewardsManifest: () => Promise<Reply<{ mods: EventRewardMod[] }>>;
     /** one reward installed as a catalog mod, its record marked `event:<id>` for the shelf */

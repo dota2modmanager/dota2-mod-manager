@@ -480,6 +480,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "badges:claimPumpkin",
             "event:rewardsManifest",
             "event:road",
+            "event:state",
             "mods:list",
             "mods:switchOffStaleTerrains",
             "mods:importDialog",
@@ -566,6 +567,9 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ("event:giftRedeem", vec![str_(64, 1)]),
             // a catalog mod's key as the counter writes it: categoryId/groupId/name
             ("event:download", vec![str_(crate::social::MAX_MOD_KEY, 1)]),
+            // one move of the game: its name, and the small object the Worker reads; event_game.rs
+            // refuses a body that is not an object, so the size check here is the JSON one
+            ("event:act", vec![str_(16, 1), json(2048)]),
             // a reward of the event's manifest, by the id the manifest names it with
             ("event:rewardInstall", vec![shape(vec![("id", str_(100, 1))])]),
             (

@@ -7,6 +7,7 @@ pub mod beta;
 pub mod catalog_signature;
 pub mod deep_links;
 pub mod download_stats;
+pub mod event_game;
 pub mod event_gift;
 pub mod event_rewards;
 pub mod event_road;

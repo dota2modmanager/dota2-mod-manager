@@ -1,5 +1,7 @@
 //! The event's channels for the window: the gift key from the site's mini game
 //! (catalog/event_gift.rs), the rewards manifest (catalog/event_rewards.rs) and a reward's install.
+//! The road's count (catalog/event_road.rs) and the game itself — its state and one move at a time
+//! (catalog/event_game.rs) — are the event Worker's; these channels only carry the window's asks.
 //!
 //! The calls reach the network off the lock: the lock is held only to copy the session, the
 //! build's app token, the network client and the rewards service out of Core. A reward's install
@@ -13,8 +15,15 @@ use crate::i18n::t;
 use crate::installer::Installer;
 use crate::owner::{arg, Owner, R};
 
-pub const CHANNELS: &[&str] =
-    &["event:giftRedeem", "event:rewardsManifest", "event:rewardInstall", "event:road", "event:download"];
+pub const CHANNELS: &[&str] = &[
+    "event:giftRedeem",
+    "event:rewardsManifest",
+    "event:rewardInstall",
+    "event:road",
+    "event:download",
+    "event:state",
+    "event:act",
+];
 
 pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
     CHANNELS.contains(&channel).then(|| answer(o, channel, args))
@@ -42,6 +51,30 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> R {
                 (c.net.clone(), c.social.session_token(), c.app_token.clone())
             };
             crate::event_road::hit(&net, crate::event_gift::EVENT_API, session.as_deref(), token.as_deref(), &key)
+        }
+        // the game's state and one move, from the event's Worker (catalog/event_game.rs); off the lock
+        "event:state" => {
+            let (net, session) = {
+                let c = o.core();
+                (c.net.clone(), c.social.session_token())
+            };
+            crate::event_game::state(&net, crate::event_gift::EVENT_API, session.as_deref())
+        }
+        "event:act" => {
+            let action = crate::js::string(&arg(args, 0));
+            let body = arg(args, 1);
+            let (net, session, token) = {
+                let c = o.core();
+                (c.net.clone(), c.social.session_token(), c.app_token.clone())
+            };
+            crate::event_game::act(
+                &net,
+                crate::event_gift::EVENT_API,
+                session.as_deref(),
+                token.as_deref(),
+                &action,
+                &body,
+            )
         }
         "event:rewardsManifest" => {
             let (net, rewards) = {
