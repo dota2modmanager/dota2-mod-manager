@@ -28,13 +28,15 @@ interface GridProps {
   withCat?: boolean;
   /** what an empty list says; nothing at all when left out */
   emptyText?: string;
+  /** a button under the empty text that takes the toolbar's filters off */
+  onReset?: () => void;
   onOpen: (mod: Mod, card: HTMLElement) => void;
   onFavChanged: () => void;
   /** the screen's key: another screen starts again from the first page */
   listKey?: string;
 }
 
-export function ModGrid({ mods, grouped = false, withCat = false, emptyText, onOpen, onFavChanged, listKey = '' }: GridProps) {
+export function ModGrid({ mods, grouped = false, withCat = false, emptyText, onReset, onOpen, onFavChanged, listKey = '' }: GridProps) {
   const { limit, marker, more } = useGrowing(mods.length, listKey);
   const [whole, setWhole] = useState(mods.length <= FIRST_PASS);
   // A list that grows by more than a screenful at once - a chip turned off, taking Heroes from 60
@@ -48,7 +50,7 @@ export function ModGrid({ mods, grouped = false, withCat = false, emptyText, onO
     if (!whole) startTransition(() => setWhole(true));
   }, [whole]);
 
-  if (!mods.length) return emptyText ? <div className="empty-note">{emptyText}</div> : null;
+  if (!mods.length) return emptyText ? <EmptyNote text={emptyText} onReset={onReset} /> : null;
   const shown = mods.slice(0, whole ? limit : Math.min(FIRST_PASS, limit));
   /* The first screenful moves: a chip that narrows the list slides the cards that stay into their
    * new places and fades out the ones that go (popLayout: a leaving card stops holding its place,
@@ -79,5 +81,21 @@ export function ModGrid({ mods, grouped = false, withCat = false, emptyText, onO
       {still}
       {more && <GrowMarker marker={marker} total={mods.length} className="grid-more" />}
     </>
+  );
+}
+
+/** What an empty list says, with a way out when the toolbar's filters are what emptied it. */
+export function EmptyNote({ text, onReset }: { text: string; onReset?: () => void }) {
+  return (
+    <div className="empty-note">
+      {text}
+      {onReset && (
+        <div>
+          <button className="btn btn-sm btn-ghost" id="emptyReset" onClick={onReset}>
+            <span className="ms">filter_alt_off</span>{L`Сбросить фильтры`}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
