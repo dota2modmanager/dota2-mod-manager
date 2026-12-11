@@ -272,6 +272,15 @@ fn mod_labels(v: Option<&Value>) -> Option<String> {
     None
 }
 
+/// The mods folder kept in Settings: null to follow the game, or a folder gamelang allows.
+fn lang_folder_lock(v: Option<&Value>) -> Option<String> {
+    match v {
+        Some(Value::Null) => None,
+        Some(Value::String(s)) if crate::gamelang::keepable_folder(s) => None,
+        _ => fail("null or a Dota language other than english"),
+    }
+}
+
 /// Each hero's pedestal: a hero id to a model path (hero_pedestals.rs takes only model paths).
 fn hero_pedestals(v: Option<&Value>) -> Option<String> {
     let Some(o) = obj_view(v) else { return fail("an object") };
@@ -375,7 +384,7 @@ pub fn window_settings() -> &'static HashMap<&'static str, Check> {
             ("itemLooks", list(item_look, 2000)),
             ("langPromptSeen", bool_()),
             ("russianVoiceSeen", bool_()),
-            ("langFolderLock", one_of(&[None, Some("koreana"), Some("russian"), Some("schinese")])),
+            ("langFolderLock", custom(lang_folder_lock)),
             ("modLabels", custom(mod_labels)),
             ("panels", either(vec![one_of(&[None]), json(64 * 1024)])),
             // who sees what of the profile (renderer/profile/privacy.ts); kept for the catalog's service

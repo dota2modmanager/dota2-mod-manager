@@ -336,6 +336,22 @@ fn a_made_up_language_folder_is_reported_but_flagged_as_unofficial() {
 }
 
 #[test]
+fn settings_offer_valves_three_then_other_language_folders_on_disk() {
+    let g = fake_game(Setup {
+        folders: &[
+            ("dota_dutch", &[]),
+            ("dota_123", &[]),
+            ("dota_english", &[]),
+            ("dota_russian", &[]),
+            ("dota_mods", &[]),
+        ],
+        ..Default::default()
+    });
+    assert_eq!(gamelang::keepable_folders(Some(&g.game)), ["russian", "schinese", "koreana", "dutch"]);
+    assert_eq!(gamelang::keepable_folders(None), ["russian", "schinese", "koreana"]);
+}
+
+#[test]
 fn no_game_folder_has_no_language_folders() {
     assert!(gamelang::lang_folders(None).is_empty());
 }
@@ -598,8 +614,16 @@ fn without_a_launch_option_the_voice_language_decides_as_before() {
     );
     assert_eq!(
         gamelang::mod_folder_for(Some("english"), Some("russian"), Some("dutch")),
-        folder("russian", false, None)
+        folder("dutch", false, Some(true)),
+        "any language Dota knows can be kept, Minify's dota_dutch say"
     );
+    for not_mounted in ["english", "123", "russian123", "mods", "../russian"] {
+        assert_eq!(
+            gamelang::mod_folder_for(None, Some("russian"), Some(not_mounted)),
+            folder("russian", false, None),
+            "{not_mounted}: the game never mounts it"
+        );
+    }
     // English has no folder of its own and borrows the Russian one
     assert_eq!(gamelang::mod_folder_for(None, Some("english"), None), folder("russian", false, None));
     // an empty launch option is no launch option
