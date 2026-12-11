@@ -10,6 +10,7 @@
  * and the app count the same mod the same way; follows go by the author's name as the catalog
  * writes it. */
 import type { SocialState } from '../api/app.ts';
+import { claimEventBadges } from '../profile/server.ts';
 import type { Mod } from '../catalog/types.ts';
 import { countKey } from './download-counts.ts';
 import { state } from './store.ts';
@@ -37,7 +38,7 @@ export function refreshSocial(): Promise<void> {
   if (asking) return asking;
   askedAt = Date.now();
   asking = window.api.social.state()
-    .then((s) => { if (s && typeof s === 'object') now = s; })
+    .then((s) => { if (s && typeof s === 'object') now = s; if (now.signedIn) void claimEventBadges(); })
     .catch(() => {})
     .finally(() => { asking = null; tell(); });
   return asking;

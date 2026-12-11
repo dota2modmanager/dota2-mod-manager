@@ -350,6 +350,7 @@
       revoke: (event, target) => mm.invoke('badges:revoke', event, target),
       setLevel: (badge, tier, targets) => mm.invoke('badges:setLevel', badge, tier, targets),
       claimPumpkin: () => mm.invoke('badges:claimPumpkin'),
+      claimEvent: (event) => mm.invoke('badges:claimEvent', event),
     },
     // the beta channel: shown only to an account the signed list names (crates/mm-core/src/catalog/beta.rs)
     beta: {

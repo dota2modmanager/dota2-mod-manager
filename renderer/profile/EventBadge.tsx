@@ -1,12 +1,13 @@
 /* A badge for one of the catalog's events (styles/event-badges.css). An event with its own art in
  * event-art.tsx is drawn from it; any other gets the shield of the "event" material with the icon
- * the catalog names, in Material Symbols. */
+ * the catalog names, in Material Symbols. A badge with levels wears its level's numeral. */
 import { useId } from 'react';
 import { EVENT_ART } from './event-art';
+import { ROMAN } from './badges.ts';
 
 const SIZE = { sm: 30, md: 56, lg: 96 } as const;
 
-export interface EventInfo { id: string; kind?: string; name: string; about?: string; icon?: string; tierName?: string | null }
+export interface EventInfo { id: string; kind?: string; name: string; about?: string; icon?: string; tier?: number | null; tierName?: string | null }
 
 export function EventBadge({ event, size = 'md' }: { event: EventInfo; size?: keyof typeof SIZE }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
@@ -29,6 +30,7 @@ export function EventBadge({ event, size = 'md' }: { event: EventInfo; size?: ke
           <span className="evb-glyph ms">{event.icon || (event.kind === 'award' ? 'workspace_premium' : 'celebration')}</span>
         </>
       )}
+      {event.tier && event.tierName ? <span className="evb-tier" aria-hidden="true">{ROMAN[event.tier] ?? event.tier}</span> : null}
     </span>
   );
 }

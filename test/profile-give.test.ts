@@ -67,6 +67,6 @@ test('a choice becomes the call it asks for, and a level is kept within the name
 
 test('level names are typed with commas: up to four, trimmed, no repeats', () => {
   assert.deepEqual(g.parseTiers('A, B ,, A, C'), ['A', 'B', 'C']);
-  assert.deepEqual(g.parseTiers('1,2,3,4,5'), ['1', '2', '3', '4']);
+  assert.deepEqual(g.parseTiers('1,2,3,4,5,6,7'), ['1', '2', '3', '4', '5', '6']);
   assert.equal(g.parseTiers(' , '), undefined);
 });

@@ -1,6 +1,6 @@
 //! The account's channels beyond likes and follows: the author names a person claims, their public
-//! profile page and who may see what on it, the event badges, and the numbers (hours, installed
-//! mods) the profile shows when its owner chooses. The account lives on the catalog's account
+//! profile page and who may see what on it, the event badges (by hand, with a proof, or the event's
+//! own), and the numbers (hours, installed mods) the profile shows when its owner chooses. The account lives on the catalog's account
 //! service (catalog/social.rs); the numbers on the report worker, under a key the service hands out.
 //!
 //! Every call reaches the network off the lock. A refusal is the service's own error code, kept in
@@ -34,6 +34,7 @@ pub const CHANNELS: &[&str] = &[
     "badges:revoke",
     "badges:setLevel",
     "badges:claimPumpkin",
+    "badges:claimEvent",
     "profile:syncStats",
     "profile:readStats",
 ];
@@ -133,6 +134,8 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Result<Value, Refused> {
             call("POST", "api/badges/level", Some(level_body(&arg(args, 0), &arg(args, 1), &arg(args, 2))))
         }
         "badges:claimPumpkin" => claim_pumpkin(o, &api, &social),
+        // an event's own badge: the service asks the event Worker what this account earned
+        "badges:claimEvent" => call("POST", "api/badges/claim", Some(json!({ "event": string(&arg(args, 0)) }))),
         "profile:syncStats" => sync_stats(o, &api, &social, truthy(&arg(args, 0))),
         other => Err(plain(format!("no handler for {other}"))),
     }
