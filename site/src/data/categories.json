@@ -4515,6 +4515,15 @@
       "id": "parts",
       "mods": [
         {
+          "name": "Hero Auto Pick",
+          "styleLabel": null,
+          "group": "misc",
+          "image": {"src":"/mods/hero-auto-pick.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1796970295
+        },
+        {
           "name": "Milky Pink Match Accept Popup",
           "styleLabel": null,
           "group": "misc",
@@ -4551,15 +4560,6 @@
           "author": "cursedseizures",
           "authorUrl": "https://t.me/cvrsxdseizures",
           "date": 1796795809
-        },
-        {
-          "name": "Hero Auto Pick",
-          "styleLabel": null,
-          "group": "misc",
-          "image": {"src":"/mods/hero-auto-pick.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1796677219
         },
         {
           "name": "Crystal Interface",
