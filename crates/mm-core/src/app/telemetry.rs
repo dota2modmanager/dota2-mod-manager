@@ -106,11 +106,28 @@ impl Telemetry {
 
     /// One call of a window channel. Only the channel's name is kept, never its arguments.
     pub fn count(&self, channel: &'static str) {
+        self.count_key(channel.to_string());
+    }
+
+    /// One error of the window, counted under where it was raised (`renderer_error_key`): the
+    /// day's numbers then say which error it is, not only that there was one. At most
+    /// `MAX_ERROR_KEYS` such keys a day; the rest go to `rerr:more`.
+    pub fn count_renderer_error(&self, text: &str) {
+        let key = renderer_error_key(text);
+        let crowded = {
+            let st = self.state();
+            !st.0.usage.contains_key(&key)
+                && st.0.usage.keys().filter(|k| k.starts_with("rerr:")).count() >= MAX_ERROR_KEYS
+        };
+        self.count_key(if crowded { "rerr:more".into() } else { key });
+    }
+
+    fn count_key(&self, key: String) {
         let mut st = self.state();
-        if !st.0.usage.contains_key(channel) && st.0.usage.len() >= MAX_USAGE {
+        if !st.0.usage.contains_key(&key) && st.0.usage.len() >= MAX_USAGE {
             return;
         }
-        *st.0.usage.entry(channel.to_string()).or_insert(0) += 1;
+        *st.0.usage.entry(key).or_insert(0) += 1;
         st.1 += 1;
         if st.1 >= SAVE_EVERY {
             st.1 = 0;
@@ -272,8 +289,62 @@ pub fn payload(id: &str, f: &Facts, usage: &BTreeMap<String, u64>) -> Value {
     })
 }
 
+/// Distinct window errors kept in a day's usage.
+const MAX_ERROR_KEYS: usize = 20;
+
+/// Where a window error was raised, as a usage key the report worker takes
+/// (`[a-z][A-Za-z0-9]{0,30}:[A-Za-z0-9]{1,40}`): the bundle file's name and line, from
+/// "... @ http://tauri.localhost/assets/GLTFLoader-Dd9_szmU.js:4073:5711" -> `rerr:GLTFLoaderDd9szmU4073`.
+/// Only the app's own file and line leave the machine, never the message, which can carry a path
+/// or a mod's name. Without a location, the error's kind (`rerr:TypeError`), or `rerr:other`.
+pub fn renderer_error_key(text: &str) -> String {
+    let alnum = |s: &str| s.chars().filter(char::is_ascii_alphanumeric).collect::<String>();
+    let at = text.rfind("/assets/").map(|i| &text[i + "/assets/".len()..]);
+    if let Some(rest) = at {
+        let file = rest.split(".js").next().unwrap_or("");
+        let line = rest.split(".js:").nth(1).map(|l| l.chars().take_while(char::is_ascii_digit).collect::<String>());
+        let key: String = format!("{}{}", alnum(file), line.unwrap_or_default()).chars().take(40).collect();
+        if !key.is_empty() {
+            return format!("rerr:{key}");
+        }
+    }
+    if text.starts_with("scroll stuck") {
+        return "rerr:scrollStuck".into();
+    }
+    for kind in [
+        "TypeError",
+        "ReferenceError",
+        "RangeError",
+        "SyntaxError",
+        "SecurityError",
+        "AbortError",
+        "NotAllowedError",
+        "QuotaExceededError",
+    ] {
+        if text.contains(kind) {
+            return format!("rerr:{kind}");
+        }
+    }
+    "rerr:other".into()
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_window_error_is_counted_by_its_place_and_never_by_its_words() {
+        use super::renderer_error_key as k;
+        let key = k("window.onerror: Uncaught TypeError: Cannot read properties of undefined (reading 'length') @ http://tauri.localhost/assets/GLTFLoader-Dd9_szmU.js:4073:5711");
+        assert_eq!(key, "rerr:GLTFLoaderDd9szmU4073");
+        assert_eq!(k("unhandledrejection: TypeError: C:\\Users\\misha\\mods failed"), "rerr:TypeError");
+        assert_eq!(k("scroll stuck (#330): {\"pane\":\"ul\"}"), "rerr:scrollStuck");
+        assert_eq!(k("something odd"), "rerr:other");
+        let re = regex::Regex::new(r"^[a-z][A-Za-z0-9]{0,30}:[A-Za-z0-9]{1,40}$").unwrap();
+        let long = format!("x @ http://tauri.localhost/assets/{}-abc.js:99:1", "A".repeat(80));
+        for key in [key, k(&long), k("@ /assets/.js:"), k("TypeError")] {
+            assert!(re.is_match(&key), "the worker would refuse {key}");
+        }
+    }
+
     use super::*;
 
     #[test]

@@ -64,7 +64,9 @@ this project runs. Settings → Privacy → *What is sent* shows that JSON as it
   never who), how many mods are on and how many of them are your own, the catalog keys of the
   catalog mods that are on, how many item builder picks each hero has, and how many times each of
   the app's functions was called since the last day, by the function's internal name
-  (`mods:toggle`, `diag:send`). Never what you passed to it.
+  (`mods:toggle`, `diag:send`). Never what you passed to it. An error in the app's window is
+  counted by the app file and line it came from (`rerr:GLTFLoaderDd9szmU4073`), never by its
+  message, which can hold a path or a mod's name.
 - **Why.** To see how many people run an old version after an update, which screens nobody
   opens, which catalog mods people keep on, and which heroes get dressed. A Discord poll answers
   none of that.
