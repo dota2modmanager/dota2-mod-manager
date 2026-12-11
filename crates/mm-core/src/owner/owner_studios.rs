@@ -323,7 +323,13 @@ pub fn decor_install(
                 make.adopt_legacy(installer, library, log)?;
             }
             let Core { installer, library, .. } = c;
-            decor.install(installer, library, &a0, log)
+            let bushes = crate::map_decor::hides_bushes(library);
+            let r = decor.install(installer, library, &a0, log);
+            // the map of one's own hides the bushes itself (map_decor.rs hides_bushes): built again
+            if r.is_ok() && crate::map_decor::hides_bushes(library) != bushes {
+                make.rebuild_now(installer, library, log);
+            }
+            r
         });
     }
     if let Some(stop) = o.blocked("install") {

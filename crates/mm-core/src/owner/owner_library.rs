@@ -56,6 +56,17 @@ fn files(rec: &Value) -> Vec<crate::overlays::LibFile> {
     files_of(rec.get("files").unwrap_or(&Value::Null))
 }
 
+/// The map of one's own hides the Radiant bushes while Optimization takes the grass off
+/// (map_decor.rs hides_bushes): Optimization switched or taken away, the map is built again.
+fn bushes_follow(c: &mut Core, before: bool) {
+    if crate::map_decor::hides_bushes(&c.library) == before {
+        return;
+    }
+    let make = crate::map_make::MapMake::new(c.game(), &c.user_data);
+    let Core { installer, library, .. } = c;
+    make.rebuild_now(installer, library, &mut |_| {});
+}
+
 /// Why a whole-map terrain older than the game's map will not go on (terrain_age.rs, issue #122).
 fn stale_terrain_refusal() -> String {
     t("Ландшафт собран под карту старше той, что сейчас в игре. С ним могут пропасть деревья, упасть FPS и заблокироваться поиск матча, пока автор его не обновит.", &[])
@@ -148,6 +159,7 @@ fn set_enabled(o: &Owner, id: &Value, enabled: bool) -> Value {
     if enabled && crate::owner_mods::terrain_ages(&c).is_stale_record(&rec) {
         return json!({ "error": stale_terrain_refusal() });
     }
+    let bushes = crate::map_decor::hides_bushes(&c.library);
     let Core { installer, library, .. } = &mut *c;
     // one change: the other set switched off, this one on, and both records
     let replaced = FileTx::run(installer.journal_dir.as_deref(), installer.tx_log(), |tx| {
@@ -173,6 +185,7 @@ fn set_enabled(o: &Owner, id: &Value, enabled: bool) -> Value {
     if replaced.is_ok() && crate::ward_rings::is_record(&rec) {
         let _ = c.settings.set("wardRings", json!(enabled));
     }
+    bushes_follow(&mut c, bushes);
     drop(c);
     match replaced {
         Ok((replaced, backgrounds)) => {
@@ -256,7 +269,8 @@ pub(crate) fn set_enabled_many(o: &Owner, list: &Value, enabled: bool) -> Value 
         if enabled && crate::owner_mods::terrain_ages(c).is_stale_record(rec) {
             return Some(Err(stale_terrain_refusal()));
         }
-        let Core { installer, library, .. } = c;
+        let bushes = crate::map_decor::hides_bushes(&c.library);
+        let Core { installer, library, .. } = &mut *c;
         let r = FileTx::run(installer.journal_dir.as_deref(), installer.tx_log(), |tx| {
             installer.set_enabled(&files(rec), enabled, rec.get("id").and_then(Value::as_str))?;
             library.set_enabled(&id_of(rec), enabled, Some(tx)).map_err(io).map(|_| ())
@@ -264,6 +278,7 @@ pub(crate) fn set_enabled_many(o: &Owner, list: &Value, enabled: bool) -> Value 
         if r.is_ok() && crate::ward_rings::is_record(rec) {
             let _ = c.settings.set("wardRings", json!(enabled));
         }
+        bushes_follow(c, bushes);
         Some(r)
     });
     json!({ "ok": true, "changed": changed, "errors": errors })
@@ -300,11 +315,13 @@ fn remove(o: &Owner, id: &Value) -> Value {
     let r = {
         let mut c = o.core();
         let Some(rec) = c.library.find(id).cloned() else { return not_found() };
+        let bushes = crate::map_decor::hides_bushes(&c.library);
         let Core { installer, library, .. } = &mut *c;
         let res = remove_one(installer, library, &rec).map(|()| touches_schema(&rec));
         if res.is_ok() && crate::ward_rings::is_record(&rec) {
             let _ = c.settings.set("wardRings", json!(false));
         }
+        bushes_follow(&mut c, bushes);
         res
     };
     match r {
