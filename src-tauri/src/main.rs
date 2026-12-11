@@ -529,7 +529,11 @@ fn main() {
                     init_script: script,
                     media_off: !media_off.is_empty(),
                     // WebView2 keeps its cache beside the data too, not in %LOCALAPPDATA%
-                    webview_data: portable.as_ref().map(|_| user_data_for_webview.join("webview")),
+                    // or the app's own folder when WebView2's default one kept refusing (src/own_webview.rs)
+                    webview_data: match portable {
+                        Some(_) => Some(user_data_for_webview.join("webview")),
+                        None => own_webview::data_folder(&app.config().identifier),
+                    },
                 },
             )?;
             Ok(())
