@@ -478,13 +478,58 @@ jobs:
           sha256sum -- * > ../SHA256SUMS
           cat ../SHA256SUMS
 
+      # Sigstore's transparency log answers 500 now and then (4.13.0 and 4.14.0 both stayed drafts for
+      # it). Each attestation gets three tries, a few minutes apart, before the release gives up.
       - name: Attest where every file came from
-        id: provenance
+        id: provenance1
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: SHA256SUMS
+      - name: Wait out the transparency log
+        if: steps.provenance1.outcome == 'failure'
+        run: sleep 60
+      - name: Attest where every file came from (try 2)
+        id: provenance2
+        if: steps.provenance1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: SHA256SUMS
+      - name: Wait out the transparency log
+        if: steps.provenance1.outcome == 'failure' && steps.provenance2.outcome == 'failure'
+        run: sleep 180
+      - name: Attest where every file came from (try 3)
+        id: provenance3
+        if: steps.provenance1.outcome == 'failure' && steps.provenance2.outcome == 'failure'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-checksums: SHA256SUMS
 
       - name: Attest the SBOM for the same files
+        id: sbom1
+        continue-on-error: true
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: SHA256SUMS
+          sbom-path: release/dota2-mod-manager.cdx.json
+      - name: Wait out the transparency log
+        if: steps.sbom1.outcome == 'failure'
+        run: sleep 60
+      - name: Attest the SBOM for the same files (try 2)
+        id: sbom2
+        if: steps.sbom1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: SHA256SUMS
+          sbom-path: release/dota2-mod-manager.cdx.json
+      - name: Wait out the transparency log
+        if: steps.sbom1.outcome == 'failure' && steps.sbom2.outcome == 'failure'
+        run: sleep 180
+      - name: Attest the SBOM for the same files (try 3)
+        id: sbom3
+        if: steps.sbom1.outcome == 'failure' && steps.sbom2.outcome == 'failure'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-checksums: SHA256SUMS
@@ -497,7 +542,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
-          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+          BUNDLE: ${{ steps.provenance1.outputs.bundle-path || steps.provenance2.outputs.bundle-path || steps.provenance3.outputs.bundle-path }}
         run: |
           set -euo pipefail
           cp "$BUNDLE" SHA256SUMS.intoto.jsonl
