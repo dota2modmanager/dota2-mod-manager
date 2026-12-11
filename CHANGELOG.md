@@ -2,6 +2,50 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 4.15.0
+
+### Winter event
+
+- **Season two runs until January 16.** A new Event tab has a road of rewards that fills with
+  real downloads, two sides to join, hide-and-seek in the item builder, mini-games and a live
+  feed. Reached rewards wait on a shelf above My mods, where you can download them, remove them
+  and get them back. The theme round has a winter look with falling snow.
+- **Event badges on your profile.** Signed-in accounts get the road and side badges claimed
+  automatically, and awards now go up to level VI.
+
+### Updates
+
+- **Updates install themselves while the app waits in the tray.** On Windows, a downloaded
+  version installs silently once the window has been hidden for ten minutes with no install
+  running and Dota closed, and the app comes back in the tray. Quitting from the tray installs
+  it on the way out. The restart button still works as before.
+
+### Stability
+
+- **Fewer WebView2 start failures.** When the window fails to start twice in a row, the next
+  tries use a data folder of the app's own instead of the shared one that kept failing. Your
+  settings move with it.
+- **Native crashes are recorded on Windows**, so a crash report says what happened instead of
+  arriving empty.
+
+### Optimization
+
+- **Fog of war edge.** A new slider makes the edge of the fog sharp instead of blurred.
+
+### HUD editor
+
+- **Tints no longer black out a panel.** A tint greys the panel first, so white or blue stays
+  visible over the health bar.
+
+### Window
+
+- **The last titlebar tab fits** at the default window size.
+
+### Privacy
+
+- With usage statistics on, window errors are counted by the file and line they came from,
+  never by their text. See docs/PRIVACY.md.
+
 ## 4.14.0
 
 ### Match
