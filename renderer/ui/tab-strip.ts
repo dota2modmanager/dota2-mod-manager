@@ -26,11 +26,14 @@ export function bindNavScroll(): void {
     const nav = document.querySelector<HTMLElement>('#tbNav');
     const crowded = () => !!nav && nav.scrollWidth > nav.clientWidth + 1;
     const syncWidth = () => {
+      // the search animates its width, and a measure taken mid-animation still sees the old one
+      tb.classList.add('measuring');
       tb.classList.remove('narrow', 'tight', 'tiny');
       for (const step of ['narrow', 'tight', 'tiny']) {
         if (!crowded()) break;
         tb.classList.add(step);
       }
+      tb.classList.remove('measuring');
       syncNavOverflow();
     };
     // a frame later: the classes change the sizes being watched, and a change inside the

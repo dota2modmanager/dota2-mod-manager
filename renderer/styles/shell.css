@@ -343,6 +343,7 @@ html[data-platform="macos"] .tb-controls { display: none; }
 /* a cramped bar drops the wordmark before the tabs */
 #titlebar.narrow .tb-sub { display: none; }
 #titlebar.tight .tb-search { width: 140px; }
+#titlebar.measuring .tb-search { transition: none; }
 #titlebar.tiny .tb-title { display: none; }
 .tb-ctl {
   width: 34px;
