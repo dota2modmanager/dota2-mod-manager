@@ -37,11 +37,29 @@ after(async () => {
   await server?.close();
 });
 
-test('the page lists every released version of the changelog, newest first, in both languages', () => {
+/** The versions GitHub has published, every page of them; null when it cannot be asked. */
+async function publishedOnGitHub() {
+  const headers = { 'User-Agent': 'dota2modmanager-site', ...(process.env.GH_TOKEN ? { Authorization: `Bearer ${process.env.GH_TOKEN}` } : {}) };
+  const out = new Set();
+  for (let page = 1; page <= 10; page++) {
+    const r = await fetch(`https://api.github.com/repos/dota2modmanager/dota2-mod-manager/releases?per_page=100&page=${page}`, { headers }).catch(() => null);
+    if (!r?.ok) return null;
+    const list = await r.json();
+    for (const x of list) if (/^v\d+\.\d+\.\d+$/.test(x.tag_name) && !x.draft && !x.prerelease && x.published_at) out.add(x.tag_name.slice(1));
+    if (list.length < 100) break;
+  }
+  return out;
+}
+
+test('the page lists every released version of the changelog, newest first, in both languages', async (t) => {
+  // a build that reached GitHub dates its versions and leaves out any it never published (a draft)
+  const dated = /<time datetime=/.test(read('changes'));
+  const published = dated ? await publishedOnGitHub() : null;
+  if (dated && !published) return t.skip('GitHub is out of reach: which versions were published cannot be checked');
   for (const [lang, file] of [['en', 'CHANGELOG.md'], ['ru', 'CHANGELOG.ru.md']]) {
     const body = read(lang === 'ru' ? 'ru/changes' : 'changes');
     const shown = [...body.matchAll(/<h2 id="v[\d-]+-h">([^<]+)<\/h2>/g)].map((m) => m[1]);
-    const all = sections(file);
+    const all = sections(file).filter((s) => !published || published.has(s.version));
     assert.ok(shown.length >= 10, `${lang}: ${shown.length} versions`);
     // what is shown is the changelog from the newest released version down, nothing skipped
     const from = all.findIndex((s) => s.version === shown[0]);
