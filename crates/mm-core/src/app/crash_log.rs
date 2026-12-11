@@ -23,7 +23,21 @@ pub const FILE: &str = "crashes.json";
 const KEPT: usize = 10;
 const TEXT_MAX: usize = 4000;
 
-static INSTALLED: OnceLock<()> = OnceLock::new();
+struct Target {
+    dir: PathBuf,
+    version: String,
+}
+
+static TARGET: OnceLock<Target> = OnceLock::new();
+#[cfg(windows)]
+static NATIVE_INSTALLED: OnceLock<()> = OnceLock::new();
+#[cfg(windows)]
+static IN_NATIVE: AtomicBool = AtomicBool::new(false);
+/// The filter that was there before ours (WebView2 or the windowing library may set one): it
+/// still gets its turn after the record is written.
+#[cfg(windows)]
+static PREV_FILTER: OnceLock<windows_sys::Win32::System::Diagnostics::Debug::LPTOP_LEVEL_EXCEPTION_FILTER> =
+    OnceLock::new();
 static SKIP: AtomicBool = AtomicBool::new(false);
 static NOTE: Mutex<Option<String>> = Mutex::new(None);
 
@@ -47,22 +61,117 @@ fn take_skip() -> bool {
 }
 
 fn take_note() -> Option<String> {
-    NOTE.lock().ok().and_then(|mut note| note.take())
+    // Non-blocking: the unhandled exception filter also passes through `record_with`, and a
+    // crashing thread could already hold this lock.
+    NOTE.try_lock().ok().and_then(|mut note| note.take())
 }
 
-/// Chains a panic hook that writes each panic to `dir/crashes.json`. Once per process; the hook
-/// before it (the shell's failed-start box) still runs first.
+/// Chains a panic hook (and on Windows, a native unhandled exception filter) that writes each
+/// crash to `dir/crashes.json`. Once per process; the hook before it (the shell's failed-start
+/// box) still runs first.
 pub fn install(dir: PathBuf, version: String) {
-    if INSTALLED.set(()).is_err() {
+    if TARGET.set(Target { dir, version }).is_err() {
         return;
     }
     let before = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         before(info);
+        let Some(target) = TARGET.get() else { return };
         let thread = std::thread::current().name().unwrap_or("worker").to_string();
         let at = crate::mods_listing::iso_now();
-        record_with(&dir, &version, &thread, &message(info), &frames(), &at);
+        record_with(&target.dir, &target.version, &thread, &message(info), &frames(), &at);
     }));
+    #[cfg(windows)]
+    install_native();
+}
+
+/// Human-readable name for the common Windows native exception codes.
+pub fn exception_name(code: u32) -> Option<&'static str> {
+    match code {
+        0xC000_0005 => Some("access violation"),
+        0xC000_00FD => Some("stack overflow"),
+        0xC000_0409 => Some("stack buffer overrun / fail-fast"),
+        0x8000_0003 => Some("breakpoint"),
+        0xC000_001D => Some("illegal instruction"),
+        0xE06D_7363 => Some("C++ exception"),
+        _ => None,
+    }
+}
+
+/// Keeps only the file name of a module path so crash records never carry folders.
+fn module_file_name(path: &str) -> &str {
+    let name = path.rsplit(['\\', '/']).next().unwrap_or("");
+    if name.is_empty() { "?" } else { name }
+}
+
+/// Formats the crash text for a Windows native exception.
+pub fn native_text(code: u32, module: &str, offset: usize) -> String {
+    let file = module_file_name(module);
+    match exception_name(code) {
+        Some(name) => format!("native exception 0x{code:08X} ({name}) at {file}+{offset:#x}"),
+        None => format!("native exception 0x{code:08X} at {file}+{offset:#x}"),
+    }
+}
+
+/// Registers a Windows unhandled exception filter so native crashes (access violations, stack
+/// overflows, faults in WebView2 or injected DLLs) leave a record in `crashes.json` before
+/// handing control back to Windows Error Reporting. Once per process.
+#[cfg(windows)]
+pub fn install_native() {
+    use windows_sys::Win32::System::Diagnostics::Debug::SetUnhandledExceptionFilter;
+    if NATIVE_INSTALLED.set(()).is_err() {
+        return;
+    }
+    // SAFETY: `unhandled_exception_filter` matches the Windows callback ABI and lives for the process.
+    let prev = unsafe { SetUnhandledExceptionFilter(Some(unhandled_exception_filter)) };
+    let _ = PREV_FILTER.set(prev);
+    #[cfg(debug_assertions)]
+    if std::env::var_os("MM_CRASH_NATIVE").as_deref() == Some(std::ffi::OsStr::new("1")) {
+        // SAFETY: debug-only manual test trigger gated on MM_CRASH_NATIVE=1. Reads an aligned
+        // non-null unmapped address so Rust's debug null-pointer check does not panic before the fault.
+        unsafe {
+            let _ = std::ptr::read_volatile(0x10usize as *const u8);
+        }
+    }
+}
+
+#[cfg(windows)]
+const EXCEPTION_STACK_OVERFLOW: u32 = 0xC000_00FD;
+
+#[cfg(windows)]
+unsafe extern "system" fn unhandled_exception_filter(
+    info: *const windows_sys::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS,
+) -> i32 {
+    use windows_sys::Win32::System::Diagnostics::Debug::EXCEPTION_CONTINUE_SEARCH;
+
+    let Some(target) = TARGET.get() else {
+        return EXCEPTION_CONTINUE_SEARCH;
+    };
+    if info.is_null() || IN_NATIVE.swap(true, Ordering::SeqCst) {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+    // SAFETY: Windows provides a valid `EXCEPTION_POINTERS`; `ExceptionRecord` is null-checked.
+    let rec = unsafe { (*info).ExceptionRecord };
+    if rec.is_null() {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+    let (code, addr) = unsafe { ((*rec).ExceptionCode as u32, (*rec).ExceptionAddress) };
+    let (module, offset) = module_of(addr);
+    let text = native_text(code, &module, offset);
+    let fault_frame = format!("{module}+{offset:#x}");
+    // On stack overflow the remaining guard stack is tiny: avoid walking frames.
+    let stack = if code == EXCEPTION_STACK_OVERFLOW {
+        fault_frame
+    } else {
+        native_frames(&fault_frame)
+    };
+    let at = crate::mods_listing::iso_now();
+    record_with(&target.dir, &target.version, "native", &text, &stack, &at);
+    match PREV_FILTER.get().copied().flatten() {
+        // SAFETY: the filter Windows handed back, called with the pointers it gave us
+        Some(prev) => unsafe { prev(info) },
+        None => EXCEPTION_CONTINUE_SEARCH,
+    }
 }
 
 /// The panic's message and the line it came from.
@@ -202,16 +311,45 @@ pub fn record_with(dir: &Path, version: &str, thread: &str, text: &str, frames: 
     write(dir, &list);
 }
 
+/// Resolves an address to `(module_file_name, offset_from_base)` with no folder prefix.
+#[cfg(windows)]
+#[inline(never)]
+fn module_of(addr: *const core::ffi::c_void) -> (String, usize) {
+    use windows_sys::Win32::System::LibraryLoader::{
+        GetModuleFileNameW, GetModuleHandleExW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+        GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+    };
+    let mut module = std::ptr::null_mut();
+    let flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
+    // SAFETY: with FROM_ADDRESS the "name" is any address; the refcount is left alone
+    if unsafe { GetModuleHandleExW(flags, addr as *const u16, &mut module) } == 0 {
+        return ("?".to_string(), addr as usize);
+    }
+    let mut name = [0u16; 260];
+    // SAFETY: the buffer is as long as the size passed
+    let len = (unsafe { GetModuleFileNameW(module, name.as_mut_ptr(), name.len() as u32) } as usize).min(name.len());
+    let path = String::from_utf16_lossy(&name[..len]);
+    let file = module_file_name(&path).to_string();
+    (file, (addr as usize).saturating_sub(module as usize))
+}
+
+#[cfg(windows)]
+#[inline(never)]
+fn native_frames(fault_frame: &str) -> String {
+    let rest = frames();
+    if rest.is_empty() {
+        fault_frame.to_string()
+    } else {
+        format!("{fault_frame} {rest}")
+    }
+}
+
 /// The stack where the panic was raised, as `module+0xoffset` from the innermost frame out: the
 /// return addresses Windows unwinds to, relative to their module's base, so the same build gives
 /// the same numbers on every machine. Only file names, never a folder.
 #[cfg(windows)]
 fn frames() -> String {
     use windows_sys::Win32::System::Diagnostics::Debug::RtlCaptureStackBackTrace;
-    use windows_sys::Win32::System::LibraryLoader::{
-        GetModuleFileNameW, GetModuleHandleExW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
-        GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-    };
     // the panic machinery takes the first dozen; 62 is the most the call takes
     const MAX: usize = 62;
     let mut addrs = [std::ptr::null_mut(); MAX];
@@ -219,19 +357,8 @@ fn frames() -> String {
     let n = unsafe { RtlCaptureStackBackTrace(0, MAX as u32, addrs.as_mut_ptr(), std::ptr::null_mut()) } as usize;
     let mut out = Vec::with_capacity(n);
     for &a in &addrs[..n] {
-        let mut module = std::ptr::null_mut();
-        let flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
-        // SAFETY: with FROM_ADDRESS the "name" is any address; the refcount is left alone
-        if unsafe { GetModuleHandleExW(flags, a as *const u16, &mut module) } == 0 {
-            out.push(format!("?+{:#x}", a as usize));
-            continue;
-        }
-        let mut name = [0u16; 260];
-        // SAFETY: the buffer is as long as the size passed
-        let len = unsafe { GetModuleFileNameW(module, name.as_mut_ptr(), name.len() as u32) } as usize;
-        let path = String::from_utf16_lossy(&name[..len]);
-        let file = path.rsplit(['\\', '/']).next().unwrap_or("?").to_string();
-        out.push(format!("{file}+{:#x}", a as usize - module as usize));
+        let (file, offset) = module_of(a);
+        out.push(format!("{file}+{offset:#x}"));
     }
     out.join(" ")
 }
@@ -414,6 +541,47 @@ mod tests {
         assert!(read(&d).is_empty());
         record(&d, "4.1.0", "main", "x", "2026-12-02T10:00:00Z");
         assert_eq!(read(&d).len(), 1, "and is replaced by the next crash");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn native_exception_codes_map_to_names() {
+        assert_eq!(exception_name(0xC000_0005), Some("access violation"));
+        assert_eq!(exception_name(0xC000_00FD), Some("stack overflow"));
+        assert_eq!(exception_name(0xC000_0409), Some("stack buffer overrun / fail-fast"));
+        assert_eq!(exception_name(0x8000_0003), Some("breakpoint"));
+        assert_eq!(exception_name(0xC000_001D), Some("illegal instruction"));
+        assert_eq!(exception_name(0xE06D_7363), Some("C++ exception"));
+        assert_eq!(exception_name(0x1234_5678), None);
+    }
+
+    #[test]
+    fn native_text_formats_code_offset_and_strips_folders() {
+        let av = native_text(0xC000_0005, r"C:\Users\x\AppData\Local\Programs\foo.dll", 0x1a2b);
+        assert_eq!(av, "native exception 0xC0000005 (access violation) at foo.dll+0x1a2b");
+        assert!(!av.contains('\\') && !av.contains(':'));
+
+        let so = native_text(0xC000_00FD, "/opt/app/bar.dll", 0x40);
+        assert_eq!(so, "native exception 0xC00000FD (stack overflow) at bar.dll+0x40");
+
+        let unknown = native_text(0x1234_5678, "app.exe", 0x10);
+        assert_eq!(unknown, "native exception 0x12345678 at app.exe+0x10");
+
+        let empty = native_text(0x8000_0003, "", 0);
+        assert_eq!(empty, "native exception 0x80000003 (breakpoint) at ?+0x0");
+    }
+
+    #[test]
+    fn held_note_lock_does_not_block_recording() {
+        let _serial = serial();
+        let d = tmp("locked-note");
+        let guard = NOTE.lock().unwrap();
+        let text = native_text(0xC000_0005, "foo.dll", 0x10);
+        record_with(&d, "4.1.0", "native", &text, "foo.dll+0x10", "2026-12-11T10:00:00Z");
+        drop(guard);
+        let list = read(&d);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0]["text"], text);
         let _ = std::fs::remove_dir_all(&d);
     }
 }
