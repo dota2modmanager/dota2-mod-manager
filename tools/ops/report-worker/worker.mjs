@@ -20,7 +20,8 @@
  *                               (Authorization: Bearer statsKey, from the catalog account service)
  *   GET    /profile-stats/:id   anybody reads them; :id is the first 24 hex of sha256(statsKey)
  *   DELETE /profile-stats       the owner hides them again (Authorization: Bearer statsKey)
- *   (cron)                      folds yesterday's pings into `daily`, drops pings past RAW_DAYS
+ *   (cron)                      folds yesterday's pings into `daily`, drops pings past RAW_DAYS,
+ *                               and snapshots live external counters into `daily`
  *
  * Nothing is deleted on our side when a version ships: an old report is how a bug that comes back
  * gets recognised. A report is marked instead (status, fixed_in), and the list hides what is done.
@@ -326,7 +327,8 @@ export function fold(rows) {
 export async function rollup(env, day) {
   const { results = [] } = await env.DB.prepare('SELECT * FROM pings WHERE day = ?').bind(day).all();
   const folded = fold(results);
-  const stmts = [env.DB.prepare('DELETE FROM daily WHERE day = ?').bind(day)];
+  // keep external snapshot metrics (all namespaced with ':') if rollup is re-run for a day
+  const stmts = [env.DB.prepare("DELETE FROM daily WHERE day = ? AND metric NOT LIKE '%:%'").bind(day)];
   for (const [metric, keys] of Object.entries(folded)) {
     for (const [key, value] of Object.entries(keys)) {
       stmts.push(env.DB.prepare('INSERT INTO daily (day, metric, key, value) VALUES (?, ?, ?, ?)').bind(day, metric, key, value));
@@ -336,9 +338,225 @@ export async function rollup(env, day) {
   return results.length;
 }
 
-export async function nightly(env, now) {
-  await rollup(env, dayOf(now - DAY_MS));
+const SNAPSHOT_TIMEOUT_MS = 8000;
+const SNAPSHOT_UA = 'd2mm-report-worker';
+const GH_REPO = 'dota2modmanager/dota2-mod-manager';
+const GH_RELEASES_URL = `https://api.github.com/repos/${GH_REPO}/releases?per_page=30`;
+const GH_REPO_URL = `https://api.github.com/repos/${GH_REPO}`;
+const DISCORD_INVITE_URL = 'https://discord.com/api/v10/invites/PBvG8D9MxT?with_counts=true';
+const MODS_DOWNLOADS_URL = 'https://d2pfx-counter.hrdqfck.workers.dev/downloads.json';
+const CLOUD_COUNTS_URL = 'https://d2pfx-api.hrdq.workers.dev/api/counts';
+const CLOUD_PRESETS_URL = 'https://d2pfx-api.hrdq.workers.dev/api/presets';
+
+const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
+const nonNegInt = (v) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null);
+
+/** Pure parsers for the nightly snapshot sources: each returns `{metric, key, value}[]`, skipping bad input. */
+export function parseGhReleases(data) {
+  if (!Array.isArray(data)) return [];
+  const rows = [];
+  const seen = new Set();
+  for (const rel of data) {
+    if (rows.length >= 30) break;
+    if (!isObj(rel) || rel.draft === true) continue;
+    const tag = typeof rel.tag_name === 'string' ? rel.tag_name.trim() : '';
+    if (!tag || seen.has(tag)) continue;
+    seen.add(tag);
+    let sum = 0;
+    if (Array.isArray(rel.assets)) {
+      for (const a of rel.assets) {
+        const n = isObj(a) ? nonNegInt(a.download_count) : null;
+        if (n !== null) sum += n;
+      }
+    }
+    rows.push({ metric: 'gh:downloads', key: tag, value: sum });
+  }
+  return rows;
+}
+
+export function parseGhRepo(data) {
+  if (!isObj(data)) return [];
+  // GitHub's watchers_count is a legacy alias for stars; subscribers_count is the real watcher count.
+  const fields = [
+    ['stars', nonNegInt(data.stargazers_count)],
+    ['forks', nonNegInt(data.forks_count)],
+    ['watchers', nonNegInt(data.subscribers_count) ?? nonNegInt(data.watchers_count)],
+    ['openIssues', nonNegInt(data.open_issues_count)],
+  ];
+  const rows = [];
+  for (const [key, value] of fields) {
+    if (value !== null) rows.push({ metric: 'gh:repo', key, value });
+  }
+  return rows;
+}
+
+export function parseDiscordInvite(data) {
+  if (!isObj(data)) return [];
+  const rows = [];
+  const total = nonNegInt(data.approximate_member_count);
+  const online = nonNegInt(data.approximate_presence_count);
+  if (total !== null) rows.push({ metric: 'discord:members', key: 'total', value: total });
+  if (online !== null) rows.push({ metric: 'discord:members', key: 'online', value: online });
+  return rows;
+}
+
+export function parseModsDownloads(data) {
+  if (data == null || typeof data !== 'object') return [];
+  let target = data;
+  if (isObj(data)) {
+    const objKeys = Object.keys(data).filter((k) => data[k] != null && typeof data[k] === 'object');
+    if (objKeys.length === 1 && ['downloads', 'counts', 'mods', 'data', 'items'].includes(objKeys[0])) {
+      target = data[objKeys[0]];
+    }
+  }
+  let total = 0;
+  let mods = 0;
+  const pickCount = (o) => nonNegInt(o.downloads) ?? nonNegInt(o.count) ?? nonNegInt(o.total) ?? nonNegInt(o.value);
+  const walk = (node, depth) => {
+    if (depth > 4 || node == null || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        const n = nonNegInt(item) ?? (isObj(item) ? pickCount(item) : null);
+        if (n !== null) { total += n; mods += 1; }
+      }
+      return;
+    }
+    for (const v of Object.values(node)) {
+      const n = nonNegInt(v);
+      if (n !== null) {
+        total += n;
+        mods += 1;
+      } else if (isObj(v)) {
+        const c = pickCount(v);
+        if (c !== null) { total += c; mods += 1; }
+        else walk(v, depth + 1);
+      } else if (Array.isArray(v)) {
+        walk(v, depth + 1);
+      }
+    }
+  };
+  walk(target, 0);
+  if (mods === 0) return [];
+  return [
+    { metric: 'mods:downloads', key: 'total', value: total },
+    { metric: 'mods:downloads', key: 'mods', value: mods },
+  ];
+}
+
+function sumCountMap(obj) {
+  const keys = Object.keys(obj);
+  let sum = 0;
+  let positive = 0;
+  let valid = 0;
+  for (const v of Object.values(obj)) {
+    const n = nonNegInt(v) ?? (isObj(v) ? (nonNegInt(v.count) ?? nonNegInt(v.likes) ?? nonNegInt(v.follows) ?? nonNegInt(v.total)) : null);
+    if (n !== null) {
+      sum += n;
+      valid += 1;
+      if (n > 0) positive += 1;
+    }
+  }
+  if (keys.length > 0 && valid === 0) return null;
+  return { sum, positive };
+}
+
+export function parseCloudCounts(data) {
+  if (!isObj(data)) return [];
+  let obj = data;
+  if (data.likes === undefined && data.follows === undefined && data.followers === undefined && data.likedMods === undefined && data.liked_mods === undefined) {
+    if (isObj(data.counts)) obj = data.counts;
+    else if (isObj(data.data)) obj = data.data;
+  }
+  const rows = [];
+  const explicitLiked = nonNegInt(obj.likedMods) ?? nonNegInt(obj.liked_mods);
+  const directLikes = nonNegInt(obj.likes);
+  if (directLikes !== null) {
+    rows.push({ metric: 'cloud:counts', key: 'likes', value: directLikes });
+    if (explicitLiked !== null) rows.push({ metric: 'cloud:counts', key: 'likedMods', value: explicitLiked });
+  } else if (isObj(obj.likes)) {
+    const m = sumCountMap(obj.likes);
+    if (m) {
+      rows.push({ metric: 'cloud:counts', key: 'likes', value: m.sum });
+      rows.push({ metric: 'cloud:counts', key: 'likedMods', value: explicitLiked ?? m.positive });
+    }
+  } else if (explicitLiked !== null) {
+    rows.push({ metric: 'cloud:counts', key: 'likedMods', value: explicitLiked });
+  }
+  // the API names them followers: who follows whom, per author
+  const follows = obj.follows ?? obj.followers;
+  const directFollows = nonNegInt(follows);
+  if (directFollows !== null) {
+    rows.push({ metric: 'cloud:counts', key: 'follows', value: directFollows });
+  } else if (isObj(follows)) {
+    const m = sumCountMap(follows);
+    if (m) rows.push({ metric: 'cloud:counts', key: 'follows', value: m.sum });
+  }
+  return rows;
+}
+
+export function parseCloudPresets(data) {
+  if (Array.isArray(data)) return [{ metric: 'cloud:presets', key: 'total', value: data.length }];
+  if (!isObj(data)) return [];
+  for (const k of ['presets', 'items', 'data']) {
+    if (Array.isArray(data[k])) return [{ metric: 'cloud:presets', key: 'total', value: data[k].length }];
+  }
+  const total = nonNegInt(data.total);
+  return total !== null ? [{ metric: 'cloud:presets', key: 'total', value: total }] : [];
+}
+
+async function fetchJson(url, headers, fetchFn, timeoutMs) {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(new Error('timeout')), timeoutMs);
+  try {
+    const res = await fetchFn(url, { headers, signal: ac.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Snapshots live external counters into `daily`. Each source fails independently; never throws. */
+export async function snapshot(env, day, { fetch: fetchFn = globalThis.fetch, timeoutMs = SNAPSHOT_TIMEOUT_MS } = {}) {
+  const ghHeaders = { 'User-Agent': SNAPSHOT_UA, Accept: 'application/vnd.github+json' };
+  if (env?.GITHUB_TOKEN) ghHeaders.Authorization = `Bearer ${env.GITHUB_TOKEN}`;
+  const plainHeaders = { 'User-Agent': SNAPSHOT_UA };
+  const sources = [
+    ['gh:downloads', GH_RELEASES_URL, ghHeaders, parseGhReleases],
+    ['gh:repo', GH_REPO_URL, ghHeaders, parseGhRepo],
+    ['discord:members', DISCORD_INVITE_URL, plainHeaders, parseDiscordInvite],
+    ['mods:downloads', MODS_DOWNLOADS_URL, plainHeaders, parseModsDownloads],
+    ['cloud:counts', CLOUD_COUNTS_URL, plainHeaders, parseCloudCounts],
+    ['cloud:presets', CLOUD_PRESETS_URL, plainHeaders, parseCloudPresets],
+  ];
+  const settled = await Promise.all(sources.map(async ([name, url, headers, parseFn]) => {
+    try {
+      const data = await fetchJson(url, headers, fetchFn, timeoutMs);
+      return parseFn(data);
+    } catch (err) {
+      console.error(`snapshot ${name}:`, err);
+      return [];
+    }
+  }));
+  const rows = settled.flat();
+  if (!rows.length) return 0;
+  try {
+    const stmts = rows.map((r) =>
+      env.DB.prepare('INSERT OR REPLACE INTO daily (day, metric, key, value) VALUES (?, ?, ?, ?)')
+        .bind(day, r.metric, r.key, r.value));
+    await env.DB.batch(stmts);
+    return rows.length;
+  } catch (err) {
+    console.error('snapshot write:', err);
+    return 0;
+  }
+}
+
+export async function nightly(env, now, opts) {
+  const day = dayOf(now - DAY_MS);
+  await rollup(env, day);
   await env.DB.prepare('DELETE FROM pings WHERE day < ?').bind(dayOf(now - RAW_DAYS * DAY_MS)).run();
+  await snapshot(env, day, opts);
 }
 
 const top = (m, n = TOP) => Object.entries(m || {}).sort((a, b) => b[1] - a[1]).slice(0, n);
