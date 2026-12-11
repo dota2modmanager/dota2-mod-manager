@@ -32,6 +32,7 @@
 :root[data-gfx='lite'] .hero-tile,
 :root[data-gfx='lite'] .hub-tile {
   box-shadow: none !important;
+  will-change: auto !important;
   transition-property: border-color, background-color, opacity !important;
 }
 :root[data-gfx='lite'] .card:hover,
@@ -43,9 +44,13 @@
   transform: none !important;
   box-shadow: none !important;
 }
+:root[data-gfx='lite'] .cat-tile img {
+  will-change: auto !important;
+}
 :root[data-gfx='lite'] .card-media img,
 :root[data-gfx='lite'] .card-media video {
   transition: opacity var(--dur-base) linear !important;
+  will-change: auto !important;
   transform: none !important;
 }
 
