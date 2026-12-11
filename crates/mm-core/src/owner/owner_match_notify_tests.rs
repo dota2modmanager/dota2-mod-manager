@@ -21,7 +21,7 @@ fn due() -> Facts<'static> {
         step: None,
         phase: Some(DRAFT),
         hero: Some("luna"),
-        applied: None,
+        applied: &[],
         pending: false,
         others: 2,
         told: false,
@@ -62,15 +62,17 @@ fn it_is_not_for_a_match_it_was_told_for_nor_while_a_restart_runs() {
 
 #[test]
 fn it_follows_the_pills_rule_for_what_a_restart_would_change() {
-    // the game has this hero's looks and no other's: the pill says it is done
-    assert!(!wanted(&Facts { applied: Some("luna"), others: 0, ..due() }));
-    assert!(!wanted(&Facts { applied: Some("luna"), ..due() }));
+    // the game has this hero's looks (alone or in a multi-hero plan): the pill says it is done
+    assert!(!wanted(&Facts { applied: &["luna"], others: 0, ..due() }));
+    assert!(!wanted(&Facts { applied: &["luna"], ..due() }));
+    assert!(!wanted(&Facts { applied: &["axe", "luna", "lina"], ..due() }));
     // the same hero, but the pause is still owed until Dota closes: the pill offers it again
-    assert!(wanted(&Facts { applied: Some("luna"), pending: true, ..due() }));
+    assert!(wanted(&Facts { applied: &["luna"], pending: true, ..due() }));
     // no other hero's looks to pause and none of a hero's in the game: "no restart needed"
     assert!(!wanted(&Facts { others: 0, ..due() }));
     // nothing else to pause, but another hero's looks are what the game has: a restart takes them off
-    assert!(wanted(&Facts { others: 0, applied: Some("axe"), ..due() }));
+    assert!(wanted(&Facts { others: 0, applied: &["axe"], ..due() }));
+    assert!(wanted(&Facts { others: 0, applied: &["axe", "lina"], ..due() }));
     // nothing to pause, nothing applied, a build owed: the pill offers the restart
     assert!(wanted(&Facts { others: 0, pending: true, ..due() }));
 }

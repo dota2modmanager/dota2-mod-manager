@@ -11,8 +11,8 @@ g.L = (strings: TemplateStringsArray | string, ...values: unknown[]) => (typeof 
   ? strings
   : strings.reduce((out, part, i) => out + part + (i < values.length ? String(values[i]) : ''), ''));
 
-const { pillModel, phaseWords, builtWords, switchClick, needsLaunchFlag, launchFlagState, flagSection, clock, waitLines } = await import('../renderer/shell/match-pill.ts');
-const { slotHeroes, heldSlot, matchKey } = await import('../renderer/shell/match-state.ts');
+const { pillModel, phaseWords, builtWords, compactHeroNames, switchClick, needsLaunchFlag, launchFlagState, flagSection, clock, waitLines } = await import('../renderer/shell/match-pill.ts');
+const { slotHeroes, heldSlot, matchKey, appliedIds } = await import('../renderer/shell/match-state.ts');
 
 const state = (over: Partial<MatchState> = {}): MatchState => ({
   on: false, pending: false, seen: false, listening: false, error: null, flag: null, restart: false, heard: false,
@@ -391,4 +391,80 @@ test('with match mode off nothing is counted', () => {
   const off = state({ now: 1_000_000, revertAt: 1_027_000, closeAt: 1_005_000, applied: 'luna' });
   assert.deepEqual(waitLines(off, 1_000_000), { close: null, revert: null });
   assert.equal(waitLines(null, 0).revert, null);
+});
+
+test('multi-hero plan shows first hero +N on the pill, covers every planned hero in draft, and holds only others', () => {
+  assert.equal(compactHeroNames([]), '');
+  assert.equal(compactHeroNames(['Luna']), 'Luna');
+  assert.equal(compactHeroNames(['Luna', 'Axe', 'Lina']), 'Luna +2');
+
+  const multi = state({
+    on: true, seen: true, listening: true, planned: true,
+    applied: 'luna', appliedName: 'Luna',
+    appliedHeroes: ['luna', 'axe', 'lina'], appliedNames: ['Luna', 'Axe', 'Lina'],
+  });
+  // status bar pill before Dota starts
+  const idle = pillModel(multi);
+  assert.equal(idle.text, 'Luna +2');
+  assert.equal(idle.heroId, 'luna');
+  assert.equal(idle.done, true);
+  assert.match(idle.title, /Luna, Axe, Lina/);
+
+  // status bar pill while building the multi-hero plan
+  const building = pillModel({ ...multi, step: 'planning' });
+  assert.equal(building.text, 'Применяю предметы Luna +2…');
+  assert.match(building.title, /Luna, Axe, Lina/);
+  assert.equal(building.busy, true);
+
+  // status bar pill on Dota menu
+  const menu = pillModel({ ...multi, dotaRunning: true, heard: true, phase: null });
+  assert.equal(menu.text, 'Luna +2 · В меню');
+  assert.equal(menu.done, true);
+
+  // picking any hero in the plan in draft needs no restart
+  const gotAxe = pillModel(draft({
+    heroId: 'axe', heroName: 'Axe',
+    applied: 'luna', appliedName: 'Luna',
+    appliedHeroes: ['luna', 'axe', 'lina'], appliedNames: ['Luna', 'Axe', 'Lina'],
+  }));
+  assert.equal(gotAxe.done, true);
+  assert.equal(gotAxe.action, null);
+  assert.equal(gotAxe.text, 'Axe · Выбор героев');
+
+  // picking a hero outside the plan still offers Restart & play
+  const gotPudge = pillModel(draft({
+    heroId: 'pudge', heroName: 'Pudge',
+    applied: 'luna', appliedName: 'Luna',
+    appliedHeroes: ['luna', 'axe', 'lina'], appliedNames: ['Luna', 'Axe', 'Lina'],
+  }));
+  assert.equal(gotPudge.done, false);
+  assert.equal(gotPudge.action?.kind, 'restart');
+
+  // heldSlot keeps all 3 planned heroes (and slots shared with them) and holds every other hero
+  assert.deepEqual(appliedIds(multi), ['luna', 'axe', 'lina']);
+  assert.equal(heldSlot('item:luna:head', multi), false);
+  assert.equal(heldSlot('item:axe:weapon', multi), false);
+  assert.equal(heldSlot('item:lina:shoulder', multi), false);
+  assert.equal(heldSlot('item:pudge+axe:weapon', multi), false);
+  assert.equal(heldSlot('item:pudge:head', multi), true);
+  assert.equal(heldSlot('item::courier', multi), false);
+
+  // matchKey changes when the planned list changes
+  assert.notEqual(
+    matchKey(multi),
+    matchKey({ ...multi, appliedHeroes: ['luna', 'axe'], appliedNames: ['Luna', 'Axe'] }),
+  );
+
+  // builtWords for multiple heroes
+  assert.equal(builtWords({ heroName: 'Luna', heroNames: ['Luna', 'Axe', 'Lina'], ms: 2450 }), 'Образы Luna +2 применены за 2.5 с');
+
+  // ended multi-hero plan lists all hero names in tooltip and keeps first portrait
+  const multiEnded = pillModel(state({
+    on: true, seen: true, listening: true,
+    planEnded: 'luna', planEndedName: 'Luna',
+    planEndedHeroes: ['luna', 'axe', 'lina'], planEndedNames: ['Luna', 'Axe', 'Lina'],
+  }));
+  assert.equal(multiEnded.text, 'План завершён');
+  assert.equal(multiEnded.heroId, 'luna');
+  assert.match(multiEnded.title, /Luna, Axe, Lina/);
 });

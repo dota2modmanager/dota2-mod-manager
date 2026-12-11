@@ -346,3 +346,41 @@ fn stock_props_yields_to_existing_ids_and_paths_while_keeping_visuals_only_patch
     assert_eq!(kept[2].assets.iter().map(|e| e.path()).collect::<Vec<_>>(), ["courier/shared.vmdl_c"]);
     assert!(kept[3].assets.is_empty());
 }
+
+#[test]
+fn plan_stock_others_switch_overrides_stock_look_excluded_only_while_plan_is_active() {
+    let dir = std::env::temp_dir().join(format!("mm-schema-plan-stock-{}", uuid::Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = Settings::new(&dir);
+    s.set("matchMode", json!(true)).unwrap();
+    s.set("matchPlanned", json!(true)).unwrap();
+    s.set("matchPlanHeroes", json!(["luna", "axe"])).unwrap();
+    s.set("stockLookOn", json!(true)).unwrap();
+    s.set("stockLookExcluded", json!(["pudge", "lina"])).unwrap();
+
+    // switch off: Settings' stockLookOn + stockLookExcluded stay unchanged
+    let (on, excl) = stock_look_inputs(&s);
+    assert!(on);
+    assert_eq!(excl, HashSet::from(["pudge".into(), "lina".into()]));
+
+    // switch on while plan is active: excluded becomes ONLY the planned heroes
+    s.set("matchPlanStockOthers", json!(true)).unwrap();
+    let (on, excl) = stock_look_inputs(&s);
+    assert!(on);
+    assert_eq!(excl, HashSet::from(["luna".into(), "axe".into()]));
+
+    // even when global stockLookOn is off, switch on while plan is active runs stock_look with planned excluded
+    s.set("stockLookOn", json!(false)).unwrap();
+    let (on, excl) = stock_look_inputs(&s);
+    assert!(on);
+    assert_eq!(excl, HashSet::from(["luna".into(), "axe".into()]));
+
+    // once plan is cleared (or Restart & play), behaviour falls back to Settings
+    s.set("matchPlanHeroes", json!([])).unwrap();
+    s.set("matchPlanned", json!(false)).unwrap();
+    let (on, excl) = stock_look_inputs(&s);
+    assert!(!on);
+    assert_eq!(excl, HashSet::from(["pudge".into(), "lina".into()]));
+
+    let _ = std::fs::remove_dir_all(dir);
+}

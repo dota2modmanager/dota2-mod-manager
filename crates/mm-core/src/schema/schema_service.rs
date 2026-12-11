@@ -163,21 +163,38 @@ impl Inputs {
                 .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
                 .unwrap_or_default()
         };
+        let (stock_look, stock_excluded) = stock_look_inputs(ctx.settings);
         Inputs {
             mods_off: ctx.mods_off(),
             schema_patch: ctx.on("schemaPatch"),
             everyone: ctx.on("everyoneWearsMine"),
-            stock_look: ctx.on("stockLookOn"),
+            stock_look,
             stock_wards: ctx.on("stockWards"),
             stock_couriers: ctx.on("stockCouriers"),
             stock_portraits: ctx.on("heroPortraitsStock"),
             excluded: hero_set("everyoneExcluded"),
-            stock_excluded: hero_set("stockLookExcluded"),
+            stock_excluded,
             picks: ctx.picks_on(),
             records: ctx.records(),
             pedestals: PedestalAsk::of(ctx.settings),
         }
     }
+}
+
+/// Whether `stock_look` runs and which heroes it skips. Normally Settings' `stockLookOn` and
+/// `stockLookExcluded`; while a plan is active with `matchPlanStockOthers` on, `stock_look` runs
+/// with only the planned heroes excluded so even dressed non-planned heroes show stock.
+pub(crate) fn stock_look_inputs(settings: &Settings) -> (bool, HashSet<String>) {
+    if let Some(planned) = crate::match_hold::plan_stock_excluded(settings) {
+        return (true, planned);
+    }
+    let on = settings.get("stockLookOn").is_some_and(crate::js::truthy);
+    let excluded = settings
+        .get("stockLookExcluded")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
+        .unwrap_or_default();
+    (on, excluded)
 }
 
 /// A build begun: what it needs to be made away from the app's state.

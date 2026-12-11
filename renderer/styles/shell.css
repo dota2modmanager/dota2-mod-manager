@@ -606,8 +606,26 @@ html[data-platform="macos"] .tb-controls { display: none; }
 .md-state { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
 .md-timer { margin: 0; display: flex; gap: var(--space-2); align-items: flex-start; color: var(--text-muted); line-height: 1.45; font-variant-numeric: tabular-nums; }
 .md-timer .ms { font-size: 18px; flex-shrink: 0; margin-top: 1px; }
-/* "Plan to play as": the hero named before Dota starts, and the buttons that choose or give it up */
+/* "Plan to play as": the heroes named before Dota starts, and the buttons that add or clear them */
 .md-plan { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.md-plan-list { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.md-plan-pill {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 26px;
+  padding: 0 4px 0 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-full);
+  background: var(--surface-hover); font-size: var(--text-xs); color: var(--text);
+}
+.md-plan-pill-portrait { height: 18px; width: auto; border-radius: 3px; flex-shrink: 0; }
+.md-plan-pill-portrait.ms { display: inline-grid; place-items: center; width: 16px; font-size: 16px; color: var(--text-faint); }
+.md-plan-pill-name { max-width: 120px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.md-plan-pill-clear {
+  flex-shrink: 0; display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0;
+  border: none; border-radius: var(--radius-full); background: transparent;
+  color: var(--text-muted); cursor: pointer;
+}
+.md-plan-pill-clear .ms { font-size: 14px; }
+.md-plan-pill-clear:hover:not([disabled]) { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
+.md-plan-pill-clear:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.md-plan-pill-clear[disabled] { opacity: 0.45; cursor: default; }
 .md-plan-portrait { height: 28px; width: auto; border-radius: 4px; flex-shrink: 0; }
 .md-plan-portrait.ms { display: inline-grid; place-items: center; width: 20px; font-size: 22px; color: var(--text-faint); }
 /* the hero's name on the title line takes the width it needs, up to a limit, and is cut with an ellipsis

@@ -3,6 +3,7 @@
  * expected is still seen. */
 import type { MatchState } from '../api/app.ts';
 import { heroName } from '../ui/hero-name.ts';
+import { appliedIds, heroKey } from './match-state.ts';
 
 /** Restart & play, or Force close when Dota did not close when asked. */
 export interface PillAction {
@@ -64,6 +65,22 @@ export function phaseWords(phase: string | null): string {
 
 const restart = (title: string): PillAction => ({ kind: 'restart', label: L`Перезапустить и играть`, title });
 
+function appliedNamesOf(s: MatchState): string[] {
+  if (s.appliedNames?.length) return s.appliedNames.map((n) => heroName(n));
+  return s.appliedName ? [heroName(s.appliedName)] : [];
+}
+
+function endedNamesOf(s: MatchState): string[] {
+  if (s.planEndedNames?.length) return s.planEndedNames.map((n) => heroName(n));
+  return s.planEndedName ? [heroName(s.planEndedName)] : [];
+}
+
+/** First hero's name, with " +N" when more than one hero is planned (e.g. "Luna +2"). */
+export function compactHeroNames(names: string[]): string {
+  if (!names.length) return '';
+  return names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0];
+}
+
 /** `planNew`: "Plan to play as" is new to the player (shell/match-new.ts). Off, the switch then opens
  * the dialog that holds it before it turns match mode on, as it does the first time ever. */
 export function pillModel(s: MatchState | null, planNew = false): PillModel {
@@ -88,7 +105,10 @@ export function pillModel(s: MatchState | null, planNew = false): PillModel {
         title: L`Образы всех героев остаются включёнными, пока ты не выберешь героя. Потом в игре будут образы только этого героя.` };
 
   // Restart & play's steps, while one runs
-  const hero = heroName(s.appliedName || s.heroName || '');
+  const ids = appliedIds(s);
+  const names = appliedNamesOf(s);
+  const compact = compactHeroNames(names);
+  const hero = compact || heroName(s.heroName || '');
   switch (s.step) {
     case 'closing':
       return { ...base, busy: true, paused: false, text: L`Закрываю Dota…`, title: L`Dota закрывается, чтобы применить образ ${hero}.` };
@@ -99,20 +119,24 @@ export function pillModel(s: MatchState | null, planNew = false): PillModel {
       return { ...base, busy: true, paused: false, text: L`Применяю образ ${hero}…`, title: L`Применяю образ ${hero}, потом Dota запустится снова.` };
     case 'starting':
       return { ...base, busy: true, paused: false, text: L`Запускаю Dota…`, title: L`Когда Dota откроется, нажми «Переподключиться».` };
-    case 'planning':
-      // a hero chosen with Dota closed is being built, or every hero is being put back: no Dota is started
-      return s.applied
-        ? { ...base, heroId: s.applied, busy: true, paused: false, text: L`Применяю предметы ${hero}…`, title: L`Применяю предметы ${hero}. Dota остаётся закрытой.` }
+    case 'planning': {
+      // heroes chosen with Dota closed are being built, or every hero is being put back: no Dota is started
+      const full = names.length ? names.join(', ') : hero;
+      return ids.length
+        ? { ...base, heroId: ids[0], busy: true, paused: false, text: L`Применяю предметы ${hero}…`, title: L`Применяю предметы ${full}. Dota остаётся закрытой.` }
         : { ...base, busy: true, paused: false, text: L`Возвращаю всё на место…`, title: L`Предметы всех героев возвращаются в игру.` };
+    }
     default:
       break;
   }
 
   // the plan that ended when Dota closed is told until the player chooses again or presses Play, whether or
   // not Dota has been started since, from Steam say: it is for the player who was not there to see it end
-  let m: PillModel = s.planEnded && s.planEndedName && !s.pending && !s.applied
-    ? { ...base, heroId: s.planEnded, ended: true, text: L`План завершён`,
-        title: L`План для ${heroName(s.planEndedName)} завершён. Выбери героя до следующего запуска Dota.` }
+  const endedId = s.planEndedHeroes?.[0] || s.planEnded;
+  const endedNames = endedNamesOf(s);
+  let m: PillModel = endedId && endedNames.length && !s.pending && !ids.length
+    ? { ...base, heroId: endedId, ended: true, text: L`План завершён`,
+        title: L`План для ${endedNames.join(', ')} завершён. Выбери героя до следующего запуска Dota.` }
     : base;
 
   // detection that is not set up, or not heard: said by an icon or a button; the paused words stay true
@@ -128,12 +152,12 @@ export function pillModel(s: MatchState | null, planNew = false): PillModel {
 
   // Dota has not named a hero yet
   if (!s.heard || !s.heroId || !s.heroName) {
-    // but the game has a hero's looks: from the restart that was just made, while the Dota it started
-    // is loading or on its menu. The pill says so, not that every hero is paused.
-    if (s.applied && s.appliedName && !s.pending) {
-      const named = heroName(s.appliedName);
-      return { ...m, heroId: s.applied, paused: false, done: true, text: s.heard ? `${named} · ${phaseWords(s.phase)}` : named,
-        title: L`В игре образ ${named} и больше ничей: у остальных героев их собственные предметы.` };
+    // but the game has one or more planned/restarted heroes' looks: show first hero (+N)
+    if (ids.length && names.length && !s.pending) {
+      const title = names.length > 1
+        ? L`В игре образы ${names.join(', ')} и больше ничьи: у остальных героев их собственные предметы.`
+        : L`В игре образ ${names[0]} и больше ничей: у остальных героев их собственные предметы.`;
+      return { ...m, heroId: ids[0], paused: false, done: true, text: s.heard ? `${compact} · ${phaseWords(s.phase)}` : compact, title };
     }
     return s.heard ? { ...m, title: L`Dota на связи. Герой появится здесь, когда ты его выберешь.` } : m;
   }
@@ -141,13 +165,15 @@ export function pillModel(s: MatchState | null, planNew = false): PillModel {
   const phase = phaseWords(s.phase);
   const named = heroName(s.heroName);
   const live: PillModel = { ...m, heroId: s.heroId, ended: false, text: `${named} · ${phase}` };
-  // the game already has this hero's looks and no other's
-  if (s.applied === s.heroId && !s.pending) {
-    return { ...live, paused: false, done: true, action: null,
-      title: L`В игре образ ${named} и больше ничей: у остальных героев их собственные предметы.` };
+  // the game already has this hero's looks (alone or as part of a multi-hero plan)
+  if (ids.includes(heroKey(s.heroId)) && !s.pending) {
+    const title = names.length > 1
+      ? L`В игре образы ${names.join(', ')} и больше ничьи: у остальных героев их собственные предметы.`
+      : L`В игре образ ${named} и больше ничей: у остальных героев их собственные предметы.`;
+    return { ...live, paused: false, done: true, action: null, title };
   }
   // no other hero's looks to pause, and none of a hero's still in the game: the game is right as it is
-  if (!s.others && !s.applied && !s.pending) {
+  if (!s.others && !ids.length && !s.pending) {
     return { ...live, action: null, title: L`Образов других героев нет, перезапуск не нужен.` };
   }
   const what = L`Закрыть Dota, применить образ ${named} и запустить её снова. Затем нажми «Переподключиться».`;
@@ -213,8 +239,10 @@ export function waitLines(s: MatchState | null, now: number): WaitLines {
   };
 }
 
-/** The toast after a Restart & play build for a hero. A build that failed says nothing here: Dota starts all the same. */
-export function builtWords(b: { heroName: string; ms: number }): string {
+/** The toast after a Restart & play or plan build. A build that failed says nothing here: Dota starts all the same. */
+export function builtWords(b: { heroName: string; heroNames?: string[]; ms: number }): string {
   const seconds = (b.ms / 1000).toFixed(1);
-  return L`Образ ${heroName(b.heroName)} применён за ${seconds} с`;
+  const names = b.heroNames?.length ? b.heroNames.map((n) => heroName(n)) : [heroName(b.heroName)];
+  if (names.length > 1) return L`Образы ${compactHeroNames(names)} применены за ${seconds} с`;
+  return L`Образ ${names[0]} применён за ${seconds} с`;
 }

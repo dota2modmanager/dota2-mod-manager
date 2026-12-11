@@ -11,6 +11,7 @@
  * It is a sibling of the pill's group, not inside it: the group clips what overflows it. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { MatchState } from '../api/app.ts';
+import { MAX_PLAN_HEROES } from '../catalog/builder/choose.ts';
 import { heroName } from '../ui/hero-name.ts';
 import { flagSection, waitLines } from './match-pill.ts';
 import { markPlanSeen, planIsNew } from './match-new.ts';
@@ -22,7 +23,7 @@ export const LAUNCH_FLAG = '-gamestateintegration';
 /** Which sections are folded: all start folded, since what each is for is on its title line, and the
  * launch option is one Windows needs none of. Kept while the app runs, so a dialog closed and opened
  * again is as it was left. */
-const folded = { plan: true, notify: true, flag: true };
+const folded = { plan: true, stock: true, notify: true, flag: true };
 
 /** A section's fold: whether it is open, and the click that turns it over. */
 function useFold(key: keyof typeof folded): [boolean, () => void] {
@@ -44,9 +45,10 @@ function useAppClock(state: MatchState | null, counting: boolean): () => number 
 }
 
 /** A section that folds: its title with an arrow, which turns it over, `badge` after the title, `aside`
- * at the right of the title whether folded or not, and under it, when open, the text. */
-function Fold({ className, title, open, onToggle, badge, aside, children }: {
-  className: string; title: string; open: boolean; onToggle: () => void; badge?: ReactNode; aside: ReactNode; children: ReactNode;
+ * at the right of the title whether folded or not, optional `below` always shown under the title line,
+ * and under it, when open, the text. */
+function Fold({ className, title, open, onToggle, badge, aside, below, children }: {
+  className: string; title: string; open: boolean; onToggle: () => void; badge?: ReactNode; aside: ReactNode; below?: ReactNode; children: ReactNode;
 }) {
   return (
     <div className={className}>
@@ -58,6 +60,7 @@ function Fold({ className, title, open, onToggle, badge, aside, children }: {
         </button>
         <div className="md-fold-aside">{aside}</div>
       </div>
+      {below}
       {open && children}
     </div>
   );
@@ -66,44 +69,108 @@ function Fold({ className, title, open, onToggle, badge, aside, children }: {
 /** What hovering a control says while match mode is off: it is there to be seen, not used. */
 const offTip = (): string => L`Включи матч-режим, чтобы пользоваться этим.`;
 
-/** "Plan to play as": the hero the player will play, named before Dota starts. Choosing happens in the
- * Hero builder's grid (`onChoose`); with Dota open it waits, since the game holds its files. With match
- * mode off the section is shown with its controls out of reach. `fresh`: it says "New" beside its title. */
-function PlanRow({ state, busy, fresh, onChoose, onClear }: { state: MatchState | null; busy: boolean; fresh: boolean; onChoose: () => void; onClear: () => void }) {
+/** Planned heroes as id + display name pairs, reading the list first and falling back to the single field. */
+function plannedPairs(state: MatchState | null): { id: string; name: string }[] {
+  if (!state) return [];
+  if (state.appliedHeroes?.length) {
+    return state.appliedHeroes.map((id, i) => ({ id, name: state.appliedNames?.[i] || id }));
+  }
+  return state.applied && state.appliedName ? [{ id: state.applied, name: state.appliedName }] : [];
+}
+
+/** One planned hero pill with its portrait, name, and individual remove button. */
+function PlanHeroPill({ id, name, disabled, onRemove }: { id: string; name: string; disabled: boolean; onRemove: () => void }) {
+  const picture = useHeroPortrait(id);
+  const face = picture ? <img className="md-plan-pill-portrait" src={picture} alt="" /> : <span className="ms md-plan-pill-portrait" aria-hidden="true">person</span>;
+  const removeLabel = L`Убрать ${name}`;
+  return (
+    <span className="md-plan-pill" role="listitem">
+      {face}
+      <span className="md-plan-pill-name" title={name}>{name}</span>
+      <button type="button" className="md-plan-pill-clear" title={removeLabel} aria-label={removeLabel} disabled={disabled} onClick={onRemove}>
+        <span className="ms" aria-hidden="true">close</span>
+      </button>
+    </span>
+  );
+}
+
+/** "Plan to play as": up to 5 heroes the player may play, named before Dota starts. Choosing happens in
+ * the Hero builder's grid (`onChoose`); with Dota open it waits, since the game holds its files. With
+ * match mode off the section is shown with its controls out of reach. `fresh`: it says "New" beside its title. */
+function PlanRow({ state, busy, fresh, onChoose, onRemove, onClear }: {
+  state: MatchState | null; busy: boolean; fresh: boolean; onChoose: () => void; onRemove: (id: string) => void; onClear: () => void;
+}) {
   const [open, toggle] = useFold('plan');
   const on = !!state?.on;
   const closed = !state?.dotaRunning;
   const working = busy || !!state?.step;
-  const named = state?.applied && state.appliedName ? heroName(state.appliedName) : null;
-  const picture = useHeroPortrait(state?.applied ?? null);
-  const clear = L`Убрать выбор`;
-  const another = L`Выбрать другого героя`;
-  // what the button says when hovered: why it is out of reach (match mode off, or Dota open and holding its files); with a hero, who it is and that it picks another; with none its words say it
-  const tip = !on ? offTip() : !closed ? L`Закрой Dota, чтобы выбрать героя.` : named ? `${named}. ${another}` : undefined;
-  const face = picture ? <img className="md-plan-portrait" src={picture} alt="" /> : <span className="ms md-plan-portrait" aria-hidden="true">person</span>;
-  // on the title line: one pill that chooses, with the hero in it and only the icon to say so, and a red button to give the choice up
+  const heroes = plannedPairs(state);
+  const atLimit = heroes.length >= MAX_PLAN_HEROES;
+  const clearAll = heroes.length > 1 ? L`Убрать всех` : L`Убрать выбор`;
+  const addTip = `${L`Добавить героя`} (${heroes.length}/${MAX_PLAN_HEROES})`;
+  const tip = !on ? offTip() : !closed ? L`Закрой Dota, чтобы выбрать героя.` : atLimit ? L`Можно выбрать до ${MAX_PLAN_HEROES} героев.` : heroes.length > 0 ? addTip : undefined;
   const aside = (
     <>
-      <button type="button" className={`md-plan-btn${named ? ' has-hero' : ''}`} id="matchPlanChoose" title={tip}
-        aria-label={!on ? offTip() : named ? `${named}. ${another}` : undefined} disabled={!on || !closed || working} onClick={onChoose}>
-        {named ? <>{face}<span className="md-plan-name">{named}</span><span className="ms" aria-hidden="true">ads_click</span></>
+      <button type="button" className="md-plan-btn" id="matchPlanChoose" title={tip}
+        aria-label={!on ? offTip() : atLimit ? L`Можно выбрать до ${MAX_PLAN_HEROES} героев.` : heroes.length > 0 ? addTip : undefined}
+        disabled={!on || !closed || working || atLimit} onClick={onChoose}>
+        {heroes.length > 0
+          ? <><span className="ms" aria-hidden="true">add</span><span className="md-plan-label">{atLimit ? `${heroes.length}/${MAX_PLAN_HEROES}` : L`Добавить`}</span></>
           : <><span className="ms" aria-hidden="true">ads_click</span><span className="md-plan-label">{L`Выбрать героя`}</span></>}
       </button>
-      {named && (
-        <button type="button" className="md-plan-icon danger" id="matchPlanClear" title={on ? clear : offTip()} aria-label={on ? clear : offTip()} disabled={!on || !closed || working} onClick={onClear}>
+      {heroes.length > 0 && (
+        <button type="button" className="md-plan-icon danger" id="matchPlanClear" title={on ? clearAll : offTip()} aria-label={on ? clearAll : offTip()} disabled={!on || !closed || working} onClick={onClear}>
           <span className="ms" aria-hidden="true">close</span>
         </button>
       )}
     </>
   );
+  const pills = heroes.length > 0 ? (
+    <div className="md-plan-list" role="list">
+      {heroes.map((h) => (
+        <PlanHeroPill key={h.id} id={h.id} name={heroName(h.name)} disabled={!on || !closed || working} onRemove={() => onRemove(h.id)} />
+      ))}
+    </div>
+  ) : null;
   return (
-    <Fold className="md-plan" title={L`Планирую играть за`} open={open} onToggle={toggle} aside={aside}
+    <Fold className="md-plan" title={L`Планирую играть за`} open={open} onToggle={toggle} aside={aside} below={pills}
       badge={fresh && <span className="md-new">{L`Новое`}</span>}>
-      <p className="md-note">{L`Ставит на паузу надетые предметы всех остальных героев, пока Dota не закроется или ты не сбросишь выбор.`}</p>
+      <p className="md-note">{L`Ставит на паузу надетые предметы всех остальных героев (до 5 выбранных), пока Dota не закроется или ты не сбросишь выбор.`}</p>
       {on && !closed && (
         <p className="md-warn">
           <span className="ms" aria-hidden="true">warning</span>
           <span>{L`Закрой Dota, чтобы выбрать героя.`}</span>
+        </p>
+      )}
+    </Fold>
+  );
+}
+
+/** Switch: while a plan is active, put every other hero (even dressed ones) into stock looks. */
+function PlanStockSection({ state, busy, onPlanStock }: { state: MatchState | null; busy: boolean; onPlanStock: (on: boolean) => void }) {
+  const [open, toggle] = useFold('stock');
+  const on = !!state?.on;
+  const wanted = !!state?.planStockOthers;
+  const working = busy || !!state?.step;
+  const hasTable = state?.schemaPatch !== false;
+  const title = L`Остальные в стандартной косметике, включая моих одетых`;
+  const turn = () => {
+    if (!wanted && !open) toggle();
+    onPlanStock(!wanted);
+  };
+  const aside = (
+    <button type="button" className={`mods-switch match-switch md-switch${wanted ? ' on' : ''}`} id="matchPlanStock" role="switch" aria-checked={wanted}
+      aria-label={on ? title : `${title}. ${offTip()}`} title={on ? undefined : offTip()} disabled={!on || working} onClick={turn}>
+      <span className="mods-switch-track"><span className="mods-switch-thumb" /></span>
+    </button>
+  );
+  return (
+    <Fold className="md-notify" title={title} open={open} onToggle={toggle} aside={aside}>
+      <p className="md-note">{L`Пока активен план, все герои кроме выбранных отображаются в стандартных предметах, даже те, кого ты одел в конструкторе.`}</p>
+      {on && !hasTable && (
+        <p className="md-warn">
+          <span className="ms" aria-hidden="true">warning</span>
+          <span>{L`Для этого нужна включённая «Таблица предметов» в настройках.`}</span>
         </p>
       )}
     </Fold>
@@ -188,8 +255,8 @@ function FlagSection({ flag, onSteam }: { flag: 'off' | 'missing' | 'found'; onS
   );
 }
 
-export function MatchDialog({ state, busy, onSteam, onChoose, onClear, onNotify }: {
-  state: MatchState | null; busy: boolean; onSteam: () => void; onChoose: () => void; onClear: () => void; onNotify: (on: boolean) => void;
+export function MatchDialog({ state, busy, onSteam, onChoose, onRemove, onClear, onPlanStock, onNotify }: {
+  state: MatchState | null; busy: boolean; onSteam: () => void; onChoose: () => void; onRemove: (id: string) => void; onClear: () => void; onPlanStock: (on: boolean) => void; onNotify: (on: boolean) => void;
 }) {
   const flag = flagSection(state);
   // The dialog is where "Plan to play as" is, so opening it is seeing it: the dot on the pill goes at once,
@@ -234,7 +301,8 @@ export function MatchDialog({ state, busy, onSteam, onChoose, onClear, onNotify 
           <span>{L`Перезапускай сразу после выбора героя.`}</span>
         </p>
       </div>
-      <PlanRow state={state} busy={busy} fresh={fresh} onChoose={onChoose} onClear={onClear} />
+      <PlanRow state={state} busy={busy} fresh={fresh} onChoose={onChoose} onRemove={onRemove} onClear={onClear} />
+      <PlanStockSection state={state} busy={busy} onPlanStock={onPlanStock} />
       <NotifySection state={state} onNotify={onNotify} />
       {flag && <FlagSection flag={flag} onSteam={onSteam} />}
     </div>

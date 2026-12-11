@@ -1,15 +1,16 @@
-//! "Plan to play as": the player names the hero before Dota starts, and the game is built with that
-//! hero's looks and no other hero's, so a restart in the middle of the draft is not needed, and a
-//! Dota that reports nothing can still be narrowed. It is the narrowing Restart & play makes
-//! (`matchHero`, schema/match_hold.rs), set by hand and built here, with Dota closed, behind the
-//! same gate: Play and installs wait while it builds.
+//! "Plan to play as": the player names up to 5 heroes before Dota starts, and the game is built with
+//! those heroes' looks and no other hero's, so a restart in the middle of the draft is not needed,
+//! and a Dota that reports nothing can still be narrowed. It uses the same hold Restart & play uses
+//! (`matchPlanHeroes` / `matchHero`, schema/match_hold.rs), set by hand and built here, with Dota
+//! closed, behind the same gate: Play and installs wait while it builds.
 //!
 //! It ends the way a hero from Restart & play does: the player clears it, match mode goes off, Dota
 //! closes, or the app starts with no Dota running (owner_match.rs). Where Dota's close or the app's
-//! start ends it, the hero is kept as `matchPlanEnded`, so the pill says the plan is over until the
-//! player chooses again, or presses Play. Dota started from Steam does not say anything about it.
+//! start ends it, the heroes are kept as `matchPlanEnded`, so the pill says the plan is over until
+//! the player chooses again, or presses Play. Dota started from Steam does not say anything about it.
 
 use super::*;
+use crate::match_hold::MAX_PLAN_HEROES;
 use crate::settings::Settings;
 
 /// The hero as the build names it (luna, not npc_dota_hero_luna), or None for what is no hero's id.
@@ -21,28 +22,55 @@ fn clean(hero: &str) -> Option<String> {
     fits.then(|| hero.to_string())
 }
 
-/// Plan a hero, or with none clear the plan. The answer is the first step; the build runs on its own
-/// thread and the pill follows it in `step`.
-pub fn plan(o: &Owner, hero: Option<&str>) -> Value {
+/// Entry from IPC (`match:plan`): accepts null/empty to clear, a single hero id, or a list of up to 5.
+pub fn plan_arg(o: &Owner, v: &Value) -> Value {
+    match v {
+        Value::Null => plan(o, &[]),
+        Value::String(s) => plan(o, &[s.as_str()]),
+        Value::Array(arr) => {
+            let mut list = Vec::with_capacity(arr.len());
+            for item in arr {
+                let Some(s) = item.as_str() else {
+                    return answer(Err(t("Неизвестный герой", &[])));
+                };
+                list.push(s);
+            }
+            plan(o, &list)
+        }
+        _ => answer(Err(t("Неизвестный герой", &[]))),
+    }
+}
+
+/// Plan up to 5 heroes, or with an empty slice clear the plan. The answer is the first step; the
+/// build runs on its own thread and the pill follows it in `step`.
+pub fn plan(o: &Owner, heroes: &[&str]) -> Value {
     let serial = o.core().match_watch.serial.clone();
     let _serial = serial.lock().unwrap_or_else(|e| e.into_inner());
     if !is_on(o) {
         return answer(Err(t("Матч-режим выключен", &[])));
     }
-    let hero = match hero.map(clean) {
-        Some(None) => return answer(Err(t("Неизвестный герой", &[]))),
-        Some(some) => some,
-        None => None,
-    };
-    // the game holds its paks open while it runs: a hero is chosen with Dota closed
+    let mut cleaned: Vec<String> = Vec::with_capacity(heroes.len());
+    for raw in heroes {
+        let Some(id) = clean(raw) else {
+            return answer(Err(t("Неизвестный герой", &[])));
+        };
+        if !cleaned.contains(&id) {
+            cleaned.push(id);
+        }
+    }
+    if cleaned.len() > MAX_PLAN_HEROES {
+        return answer(Err(t("Можно выбрать не больше {0} героев", &[json!(MAX_PLAN_HEROES)])));
+    }
+    // the game holds its paks open while it runs: heroes are chosen with Dota closed
     if (o.opts.dota_running)() {
         return answer(Err(t("Dota открыта: выбери героя, когда закроешь её", &[])));
     }
-    let before = {
+    let (before, was_planned) = {
         let mut c = o.core();
-        let before = c.settings.get("matchHero").and_then(Value::as_str).filter(|h| !h.is_empty()).map(String::from);
-        // a restart or another plan is under way, or this is the hero the build is for already
-        if c.match_watch.step.is_some() || before == hero {
+        let before = crate::match_hold::stored_targets(&c.settings);
+        let was_planned = c.settings.get("matchPlanned").is_some_and(crate::js::truthy);
+        // a restart or another plan is under way, or this is the exact plan already active
+        if c.match_watch.step.is_some() || (before == cleaned && (cleaned.is_empty() || was_planned)) {
             drop(c);
             return answer(Ok(state(o, false)));
         }
@@ -50,19 +78,21 @@ pub fn plan(o: &Owner, hero: Option<&str>) -> Value {
         c.match_watch.step = Some("planning");
         c.match_watch.owed = false;
         disarm_revert(&mut c.match_watch);
-        let _ = c.settings.set("matchHero", hero.as_deref().map_or(Value::Null, |h| json!(h)));
-        let _ = c.settings.set("matchPlanned", json!(hero.is_some()));
-        let _ = c.settings.set("matchBuilding", json!(hero.is_some()));
+        let _ = c.settings.set("matchHero", Value::Null);
+        let _ = c.settings.set("matchPlanHeroes", json!(cleaned));
+        let _ = c.settings.set("matchPlanned", json!(!cleaned.is_empty()));
+        let _ = c.settings.set("matchBuilding", json!(!cleaned.is_empty()));
         let _ = c.settings.set("matchPlanEnded", Value::Null);
-        before
+        (before, was_planned)
     };
-    o.diag(&format!("match mode: plan to play as {}", hero.as_deref().unwrap_or("no hero")));
+    let label = if cleaned.is_empty() { "no hero".to_string() } else { cleaned.join(", ") };
+    o.diag(&format!("match mode: plan to play as {label}"));
     // told before the build can finish: the answer is the first step, and the pill follows the rest
     let told = tell(o);
     let me = o.me.clone();
     let _ = crate::owner::core_watch::spawn_named("match-plan", move || {
         if let Some(o) = me.upgrade() {
-            build(&o, hero.as_deref(), before);
+            build(&o, &cleaned, before, was_planned);
         }
     });
     answer(Ok(told))
@@ -70,21 +100,52 @@ pub fn plan(o: &Owner, hero: Option<&str>) -> Value {
 
 /// The build for the plan. A Dota that was started meanwhile keeps its paks, so nothing is written
 /// and the plan stays what it was.
-pub(super) fn build(o: &Owner, hero: Option<&str>, before: Option<String>) {
+pub(super) fn build(o: &Owner, heroes: &[String], before: Vec<String>, was_planned: bool) {
     if (o.opts.dota_running)() {
         o.diag("match mode: Dota started before the plan was built, the plan stays as it was");
         let mut c = o.core();
-        let _ = c.settings.set("matchHero", before.as_deref().map_or(Value::Null, |h| json!(h)));
-        let _ = c.settings.set("matchPlanned", json!(before.is_some()));
+        if was_planned {
+            let _ = c.settings.set("matchHero", Value::Null);
+            let _ = c.settings.set("matchPlanHeroes", json!(before));
+            let _ = c.settings.set("matchPlanned", json!(!before.is_empty()));
+        } else {
+            let _ = c.settings.set("matchHero", before.first().map_or(Value::Null, |h| json!(h)));
+            let _ = c.settings.set("matchPlanHeroes", json!([]));
+            let _ = c.settings.set("matchPlanned", json!(false));
+        }
         let _ = c.settings.set("matchBuilding", json!(false));
         drop(c);
         set_step(o, None);
         return;
     }
     // false: the build ran too long, and the plan was let go with the step
-    if build_for_restart(o, hero, "planning") {
+    if build_for_restart(o, heroes, "planning") {
         set_step(o, None);
     }
+}
+
+/// The dialog's switch: while a plan is active, everyone else wears stock looks, including heroes
+/// the player dresses (schema_service.rs `stock_look_inputs`). Rebuilds when a plan is active.
+pub fn set_stock_others(o: &Owner, on: bool) -> Value {
+    let serial = o.core().match_watch.serial.clone();
+    let _serial = serial.lock().unwrap_or_else(|e| e.into_inner());
+    let active_plan = {
+        let mut c = o.core();
+        let was = c.settings.get("matchPlanStockOthers").is_some_and(crate::js::truthy);
+        if c.match_watch.step.is_some() || was == on {
+            drop(c);
+            return answer(Ok(state(o, false)));
+        }
+        let _ = c.settings.set("matchPlanStockOthers", json!(on));
+        crate::match_hold::on(&c.settings)
+            && c.settings.get("matchPlanned").is_some_and(crate::js::truthy)
+            && !crate::match_hold::stored_targets(&c.settings).is_empty()
+    };
+    o.diag(&format!("match mode: stock looks on others while planned {}", if on { "on" } else { "off" }));
+    if active_plan {
+        rebuild(o);
+    }
+    answer(Ok(tell(o)))
 }
 
 /// The answer to Play and to a second Restart & play while one is under way: Dota is closed and
@@ -100,32 +161,73 @@ pub fn restarting(o: &Owner) -> Option<Value> {
     Some(json!({ "error": error }))
 }
 
-/// The hero a Restart & play is for. Pressing Force close is the same restart again, so the hero it
-/// was for stays; and a hero the player planned stays while Dota reports none, where a hero a
-/// restart applied before goes back to every hero's looks. Whatever the restart is for, the plan is
-/// over once Dota names another hero, and the note that it ended is no longer needed.
-pub(super) fn restart_hero(
+/// The heroes a Restart & play is for. Pressing Force close is the same restart again, so what it
+/// was for stays; and planned heroes stay while Dota reports none, where a hero a restart applied
+/// before goes back to every hero's looks. Once Dota names a hero, Restart & play narrows to that
+/// single `matchHero`, replacing any plan.
+pub(super) fn restart_heroes(
     settings: &mut Settings,
     reported: Option<String>,
-    kept: Option<String>,
+    kept: &[String],
     forced: bool,
-) -> Option<String> {
+) -> Vec<String> {
     let planned = settings.get("matchPlanned").is_some_and(crate::js::truthy);
-    let hero = if forced || planned { reported.or_else(|| kept.clone()) } else { reported };
-    let _ = settings.set("matchPlanned", json!(planned && hero.is_some() && hero == kept));
-    if hero.is_some() {
+    let (heroes, keep_plan) = match reported {
+        Some(h) => (vec![h], false),
+        None if planned && !kept.is_empty() => (kept.to_vec(), true),
+        None if forced => (kept.to_vec(), false),
+        None => (Vec::new(), false),
+    };
+    if keep_plan {
+        let _ = settings.set("matchHero", Value::Null);
+        let _ = settings.set("matchPlanHeroes", json!(heroes));
+        let _ = settings.set("matchPlanned", json!(true));
+    } else {
+        let _ = settings.set("matchHero", heroes.first().map_or(Value::Null, |h| json!(h)));
+        let _ = settings.set("matchPlanHeroes", json!([]));
+        let _ = settings.set("matchPlanned", json!(false));
+    }
+    if !heroes.is_empty() {
         let _ = settings.set("matchPlanEnded", Value::Null);
     }
-    hero
+    heroes
 }
 
-/// The hero's looks came off because Dota closed, or was not running when the app started: kept so
+/// The heroes whose plan ended when Dota closed (accepts both legacy string and list).
+pub(super) fn ended_heroes(settings: &Settings) -> Vec<String> {
+    match settings.get("matchPlanEnded") {
+        Some(Value::String(s)) if !s.is_empty() => vec![s.clone()],
+        Some(Value::Array(arr)) => {
+            arr.iter().filter_map(Value::as_str).filter(|s| !s.is_empty()).map(String::from).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Plan fields added to what the pill and the dialog draw from.
+pub(super) fn in_state(mut state: Value, settings: &Settings) -> Value {
+    let heroes = crate::match_hold::stored_targets(settings);
+    let names: Vec<String> = heroes.iter().map(|h| crate::hero_names::display_name(h)).collect();
+    let ended = ended_heroes(settings);
+    let ended_names: Vec<String> = ended.iter().map(|h| crate::hero_names::display_name(h)).collect();
+    state["appliedHeroes"] = json!(heroes);
+    state["appliedNames"] = json!(names);
+    state["planned"] = json!(settings.get("matchPlanned").is_some_and(crate::js::truthy));
+    state["planEndedHeroes"] = json!(ended);
+    state["planEndedNames"] = json!(ended_names);
+    state["planStockOthers"] = json!(settings.get("matchPlanStockOthers").is_some_and(crate::js::truthy));
+    state["schemaPatch"] = json!(settings.get("schemaPatch").is_some_and(crate::js::truthy));
+    state
+}
+
+/// The heroes' looks came off because Dota closed, or was not running when the app started: kept so
 /// the pill can say so. Not said with match mode off, which has nothing to say about a hero.
-pub(super) fn ended(o: &Owner, hero: &str) {
+pub(super) fn ended(o: &Owner, heroes: &[String]) {
     let mut c = o.core();
     let _ = c.settings.set("matchPlanned", json!(false));
-    if crate::match_hold::on(&c.settings) {
-        let _ = c.settings.set("matchPlanEnded", json!(hero));
+    if crate::match_hold::on(&c.settings) && !heroes.is_empty() {
+        let val = if heroes.len() == 1 { json!(heroes[0]) } else { json!(heroes) };
+        let _ = c.settings.set("matchPlanEnded", val);
     }
 }
 

@@ -37,19 +37,22 @@ fn dota_runs_and_closes(o: &Owner, running: &AtomicBool) {
 fn a_hero_planned_with_dota_closed_is_built_for_at_once_and_no_dota_is_started() {
     let (f, _running) = on_fixture(false);
     let o = &f.o;
-    let answered = plan::plan(o, Some("npc_dota_hero_luna"));
+    let answered = plan::plan(o, &["npc_dota_hero_luna"]);
     assert_eq!(answered["step"], json!("planning"), "the answer is the first step, the build runs on its own");
     wait_for("the build", || step_now(o).is_null() && builds_asked(o) > 0);
     assert_eq!(applied(o).as_deref(), Some("luna"), "named the way the build names it");
     assert_eq!(crate::match_hold::target(&o.core().settings), Some("luna".to_string()));
+    assert_eq!(crate::match_hold::targets(&o.core().settings), vec!["luna".to_string()]);
     assert_eq!(setting(o, "matchPlanned"), json!(true));
     assert_eq!(setting(o, "matchBuilding"), json!(false), "built: the hero is the game's now");
     let s = state(o, false);
     assert_eq!((s["applied"].clone(), s["appliedName"].clone()), (json!("luna"), json!("Luna")));
+    assert_eq!((s["appliedHeroes"].clone(), s["appliedNames"].clone()), (json!(["luna"]), json!(["Luna"])));
+    assert_eq!(s["planned"], json!(true));
     assert!(!started_dota(&f), "choosing a hero starts nothing");
     // the same hero again builds nothing more
     let built = builds_asked(o);
-    plan::plan(o, Some("luna"));
+    plan::plan(o, &["luna"]);
     assert_eq!(builds_asked(o), built);
 }
 
@@ -57,10 +60,10 @@ fn a_hero_planned_with_dota_closed_is_built_for_at_once_and_no_dota_is_started()
 fn clearing_the_plan_builds_every_hero_again_and_says_nothing_ended() {
     let (f, _running) = on_fixture(false);
     let o = &f.o;
-    plan::plan(o, Some("luna"));
+    plan::plan(o, &["luna"]);
     wait_for("the plan", || step_now(o).is_null() && applied(o).is_some());
     let built = builds_asked(o);
-    plan::plan(o, None);
+    plan::plan(o, &[]);
     wait_for("the build", || step_now(o).is_null() && builds_asked(o) > built);
     assert_eq!(applied(o), None);
     assert_eq!(crate::match_hold::target(&o.core().settings), None, "every look is built again");
@@ -72,16 +75,20 @@ fn clearing_the_plan_builds_every_hero_again_and_says_nothing_ended() {
 fn a_plan_is_refused_with_dota_open_with_match_mode_off_and_for_what_is_no_hero() {
     let (f, running) = on_fixture(true);
     let o = &f.o;
-    let answered = plan::plan(o, Some("luna"));
+    let answered = plan::plan(o, &["luna"]);
     assert!(answered["error"].is_string(), "Dota holds its paks open");
     assert_eq!((applied(o), builds_asked(o)), (None, 0));
     running.store(false, Ordering::SeqCst);
     for bad in ["", "Luna Moon", "../luna"] {
-        assert!(plan::plan(o, Some(bad))["error"].is_string(), "{bad:?}");
+        assert!(plan::plan(o, &[bad])["error"].is_string(), "{bad:?}");
     }
+    assert!(
+        plan::plan(o, &["luna", "axe", "lina", "pudge", "invoker", "juggernaut"])["error"].is_string(),
+        "more than 5 heroes are refused"
+    );
     assert_eq!(applied(o), None);
     set_enabled(o, false);
-    assert!(plan::plan(o, Some("luna"))["error"].is_string(), "match mode is off");
+    assert!(plan::plan(o, &["luna"])["error"].is_string(), "match mode is off");
     assert_eq!(applied(o), None);
 }
 
@@ -91,14 +98,14 @@ fn play_installs_and_a_second_plan_wait_while_a_plan_builds() {
     let o = &f.o;
     // a build that cannot start: the turn it waits for is held, as a slow build would hold it
     let slow = o.build_turn.lock().unwrap();
-    plan::plan(o, Some("luna"));
+    plan::plan(o, &["luna"]);
     assert_eq!(step_now(o), json!("planning"));
     assert!(restarting(o).is_some_and(|e| e["error"].is_string()));
     assert!(o.blocked("install").is_some(), "installs wait");
     assert!(o.invoke("game:launch", &[]).unwrap().unwrap()["error"].is_string(), "Play waits");
     assert!(!started_dota(&f));
     // a second choice meanwhile changes nothing
-    plan::plan(o, Some("axe"));
+    plan::plan(o, &["axe"]);
     assert_eq!(applied(o).as_deref(), Some("luna"));
     drop(slow);
     wait_for("the build", || step_now(o).is_null() && builds_asked(o) > 0);
@@ -112,7 +119,7 @@ fn a_plan_whose_build_hangs_is_given_up_and_frees_play() {
     let o = &f.o;
     o.core().match_watch.build_ms = Some(300);
     let hung = o.build_turn.lock().unwrap();
-    plan::plan(o, Some("luna"));
+    plan::plan(o, &["luna"]);
     wait_for("the plan to be given up", || step_now(o).is_null());
     assert_eq!(applied(o), None, "her looks never went in");
     assert_eq!(setting(o, "matchBuilding"), json!(false));
@@ -125,12 +132,12 @@ fn a_plan_whose_build_hangs_is_given_up_and_frees_play() {
 fn a_dota_started_before_the_build_began_leaves_the_plan_as_it_was() {
     let (f, running) = on_fixture(false);
     let o = &f.o;
-    plan::plan(o, Some("luna"));
+    plan::plan(o, &["luna"]);
     wait_for("the plan", || step_now(o).is_null() && applied(o).is_some());
     let built = builds_asked(o);
     // Dota started between the click and the build: nothing may be written under it
     running.store(true, Ordering::SeqCst);
-    plan::build(o, Some("axe"), Some("luna".to_string()));
+    plan::build(o, &["axe".to_string()], vec!["luna".to_string()], true);
     assert_eq!(applied(o).as_deref(), Some("luna"));
     assert_eq!((setting(o, "matchPlanned"), setting(o, "matchBuilding")), (json!(true), json!(false)));
     assert_eq!(builds_asked(o), built, "no pak was asked for");
@@ -141,7 +148,7 @@ fn a_dota_started_before_the_build_began_leaves_the_plan_as_it_was() {
 fn dota_closing_ends_the_plan_and_the_note_stays_until_the_player_chooses_or_presses_play() {
     let (f, running) = on_fixture(false);
     let o = &f.o;
-    plan::plan(o, Some("luna"));
+    plan::plan(o, &["luna"]);
     wait_for("the plan", || step_now(o).is_null() && applied(o).is_some());
     let built = builds_asked(o);
     dota_runs_and_closes(o, &running);
@@ -169,12 +176,12 @@ fn dota_closing_ends_the_plan_and_the_note_stays_until_the_player_chooses_or_pre
 fn choosing_again_clears_the_note_that_a_plan_ended() {
     let (f, running) = on_fixture(false);
     let o = &f.o;
-    plan::plan(o, Some("luna"));
+    plan::plan(o, &["luna"]);
     wait_for("the plan", || step_now(o).is_null() && applied(o).is_some());
     dota_runs_and_closes(o, &running);
     wait_for("the build", || step_now(o).is_null());
     assert_eq!(state(o, false)["planEnded"], json!("luna"));
-    plan::plan(o, Some("axe"));
+    plan::plan(o, &["axe"]);
     assert_eq!(state(o, false)["planEnded"], Value::Null, "chosen again, before the build is done");
     wait_for("the plan", || step_now(o).is_null() && applied(o).is_some());
     assert_eq!(applied(o).as_deref(), Some("axe"));
@@ -217,7 +224,7 @@ fn a_restart_that_was_cut_short_or_failed_leaves_no_note() {
 fn switching_match_mode_off_forgets_the_plan_and_the_note() {
     let (f, running) = on_fixture(false);
     let o = &f.o;
-    plan::plan(o, Some("luna"));
+    plan::plan(o, &["luna"]);
     wait_for("the plan", || step_now(o).is_null() && applied(o).is_some());
     let built = builds_asked(o);
     set_enabled(o, false);
@@ -239,7 +246,7 @@ fn switching_match_mode_off_forgets_the_plan_and_the_note() {
 fn a_hero_let_go_is_no_longer_a_plan() {
     let (f, _running) = on_fixture(false);
     let o = &f.o;
-    plan::plan(o, Some("luna"));
+    plan::plan(o, &["luna"]);
     wait_for("the plan", || step_now(o).is_null() && applied(o).is_some());
     assert_eq!(setting(o, "matchPlanned"), json!(true));
     set_applied(o, None);
@@ -253,11 +260,11 @@ fn restart_and_play_keeps_a_planned_hero_when_dota_reports_none() {
     // planned with Dota closed, then Dota started and has said nothing (a silent one)
     {
         let mut c = o.core();
-        let _ = c.settings.set("matchHero", json!("axe"));
+        let _ = c.settings.set("matchPlanHeroes", json!(["axe", "lina"]));
         let _ = c.settings.set("matchPlanned", json!(true));
     }
-    let hero = plan::restart_hero(&mut o.core().settings, None, Some("axe".into()), false);
-    assert_eq!(hero.as_deref(), Some("axe"), "her plan is not swapped for every hero's looks");
+    let heroes = plan::restart_heroes(&mut o.core().settings, None, &["axe".into(), "lina".into()], false);
+    assert_eq!(heroes, vec!["axe", "lina"], "the plan is not swapped for every hero's looks");
     assert_eq!(setting(o, "matchPlanned"), json!(true));
 }
 
@@ -267,12 +274,15 @@ fn restart_and_play_for_another_hero_replaces_the_plan() {
     let o = &f.o;
     {
         let mut c = o.core();
-        let _ = c.settings.set("matchHero", json!("axe"));
+        let _ = c.settings.set("matchPlanHeroes", json!(["axe", "lina"]));
         let _ = c.settings.set("matchPlanned", json!(true));
         let _ = c.settings.set("matchPlanEnded", json!("luna"));
     }
-    let hero = plan::restart_hero(&mut o.core().settings, Some("luna".into()), Some("axe".into()), false);
-    assert_eq!(hero.as_deref(), Some("luna"), "Dota named another hero");
+    let heroes =
+        plan::restart_heroes(&mut o.core().settings, Some("luna".into()), &["axe".into(), "lina".into()], false);
+    assert_eq!(heroes, vec!["luna"], "Dota named another hero");
+    assert_eq!(setting(o, "matchHero"), json!("luna"));
+    assert_eq!(setting(o, "matchPlanHeroes"), json!([]));
     assert_eq!((setting(o, "matchPlanned"), setting(o, "matchPlanEnded")), (json!(false), Value::Null));
 }
 
@@ -281,6 +291,74 @@ fn restart_and_play_with_no_plan_still_goes_back_to_every_hero_when_dota_reports
     let (f, _running) = on_fixture(true);
     let o = &f.o;
     let _ = o.core().settings.set("matchHero", json!("axe"));
-    let hero = plan::restart_hero(&mut o.core().settings, None, Some("axe".into()), false);
-    assert_eq!(hero, None, "a hero a restart applied is not kept without a report");
+    let heroes = plan::restart_heroes(&mut o.core().settings, None, &["axe".into()], false);
+    assert!(heroes.is_empty(), "a hero a restart applied is not kept without a report");
+}
+
+#[test]
+fn multi_hero_plan_keeps_up_to_five_heroes_dedupes_and_ends_all_on_close() {
+    let (f, running) = on_fixture(false);
+    let o = &f.o;
+    let answered = o.invoke("match:plan", &[json!(["npc_dota_hero_luna", "axe", "lina", "luna"])]).unwrap().unwrap();
+    assert_eq!(answered["step"], json!("planning"));
+    wait_for("the 3-hero plan", || step_now(o).is_null() && builds_asked(o) > 0);
+    let s = state(o, false);
+    assert_eq!(s["applied"], json!("luna"));
+    assert_eq!(s["appliedName"], json!("Luna"));
+    assert_eq!(s["appliedHeroes"], json!(["luna", "axe", "lina"]));
+    assert_eq!(s["appliedNames"], json!(["Luna", "Axe", "Lina"]));
+    assert_eq!(crate::match_hold::targets(&o.core().settings), vec!["luna", "axe", "lina"]);
+
+    // remove one hero
+    let built = builds_asked(o);
+    o.invoke("match:plan", &[json!(["luna", "lina"])]).unwrap().unwrap();
+    wait_for("the 2-hero update", || step_now(o).is_null() && builds_asked(o) > built);
+    assert_eq!(state(o, false)["appliedHeroes"], json!(["luna", "lina"]));
+
+    // up to 5 heroes are accepted
+    let built = builds_asked(o);
+    o.invoke("match:plan", &[json!(["luna", "axe", "lina", "pudge", "invoker"])]).unwrap().unwrap();
+    wait_for("the 5-hero plan", || step_now(o).is_null() && builds_asked(o) > built);
+    assert_eq!(state(o, false)["appliedHeroes"], json!(["luna", "axe", "lina", "pudge", "invoker"]));
+
+    // Dota closing ends the whole plan and records every hero in planEndedHeroes
+    dota_runs_and_closes(o, &running);
+    let s = state(o, false);
+    assert_eq!(s["appliedHeroes"], json!([]));
+    assert_eq!(s["planEnded"], json!("luna"));
+    assert_eq!(s["planEndedHeroes"], json!(["luna", "axe", "lina", "pudge", "invoker"]));
+}
+
+#[test]
+fn plan_stock_others_switch_persists_and_rebuilds_only_while_plan_is_active() {
+    let (f, running) = on_fixture(false);
+    let o = &f.o;
+    assert_eq!(state(o, false)["planStockOthers"], json!(false));
+
+    // toggling with no active plan saves the switch without triggering a build
+    let built = builds_asked(o);
+    let r = o.invoke("match:setPlanStock", &[json!(true)]).unwrap().unwrap();
+    assert_eq!(r["planStockOthers"], json!(true));
+    assert_eq!(builds_asked(o), built);
+
+    // plan 2 heroes: excluded for stock_look becomes those 2 heroes
+    plan::plan(o, &["luna", "axe"]);
+    wait_for("the plan", || step_now(o).is_null() && builds_asked(o) > built);
+    let (on, excl) = crate::schema_service::stock_look_inputs(&o.core().settings);
+    assert!(on);
+    assert_eq!(excl, std::collections::HashSet::from(["luna".into(), "axe".into()]));
+
+    // toggling off while plan is active with Dota closed rebuilds immediately
+    let built = builds_asked(o);
+    let r = o.invoke("match:setPlanStock", &[json!(false)]).unwrap().unwrap();
+    assert_eq!(r["planStockOthers"], json!(false));
+    wait_for("rebuild after toggling stock off", || builds_asked(o) > built);
+
+    // toggling on while plan is active with Dota running queues a rebuild instead of writing
+    running.store(true, Ordering::SeqCst);
+    let built = builds_asked(o);
+    let r = o.invoke("match:setPlanStock", &[json!(true)]).unwrap().unwrap();
+    assert_eq!(r["planStockOthers"], json!(true));
+    assert_eq!(r["pending"], json!(true));
+    assert_eq!(builds_asked(o), built);
 }

@@ -64,10 +64,17 @@ const short = (hero: string): string => hero.replace(/^npc_dota_hero_/, '');
 /** A hero's id as a builder slot names it: npc_dota_hero_luna and luna are the same hero. */
 export const heroKey = short;
 
+/** Short hero ids the game is currently built for (up to 5 for a plan, 1 for Restart & play). */
+export function appliedIds(s: MatchState | null): string[] {
+  if (!s) return [];
+  if (s.appliedHeroes?.length) return s.appliedHeroes.map(short);
+  return s.applied ? [short(s.applied)] : [];
+}
+
 /** What the pause marks of the Hero builder and of a hero's window depend on: whether match mode is
- * on, and for which hero the game is built. A screen draws again when this changes, and not for the
+ * on, and for which heroes the game is built. A screen draws again when this changes, and not for the
  * phase of a match or a report that says the same. */
-export const matchKey = (s: MatchState): string => `${s.on}:${s.applied ? short(s.applied) : ''}`;
+export const matchKey = (s: MatchState): string => `${s.on}:${appliedIds(s).join(',')}`;
 
 /** The heroes a builder slot dresses: item:luna:head is luna's, item:axe+lina:weapon both's, and
  * item::courier or hud nobody's (crates/mm-core/src/schema/match_hold.rs slot_heroes). */
@@ -76,12 +83,13 @@ export function slotHeroes(slot: string): string[] {
   return m ? m[1].split('+').map(short).filter(Boolean) : [];
 }
 
-/** Whether the game keeps this slot's pick out: it is built for a hero, and the slot dresses another
- * (match_hold.rs held). Outside a match every look is on. The pick stays on in the app all the same.
- * Switched off under a running Dota, the game still has its build until it closes, so the hero is still
- * applied then and the pauses stay with it. */
+/** Whether the game keeps this slot's pick out: it is built for one or more heroes, and the slot
+ * dresses none of them (match_hold.rs held). Outside a match every look is on. The pick stays on in
+ * the app all the same. Switched off under a running Dota, the game still has its build until it
+ * closes, so the heroes are still applied then and the pauses stay with them. */
 export function heldSlot(slot: string, s: MatchState | null): boolean {
-  if (!s?.applied) return false;
+  const kept = appliedIds(s);
+  if (!kept.length) return false;
   const heroes = slotHeroes(slot);
-  return heroes.length > 0 && !heroes.includes(short(s.applied));
+  return heroes.length > 0 && !heroes.some((h) => kept.includes(h));
 }

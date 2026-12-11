@@ -265,8 +265,10 @@
       setEnabled: (on) => mm.invoke('match:setEnabled', on),
       setNotify: (on) => mm.invoke('match:setNotify', on),
       restart: (force) => mm.invoke('match:restart', force),
-      // a hero's id to build for it with Dota closed; none gives the plan up
-      plan: (hero) => mm.invoke('match:plan', hero),
+      // up to 5 hero ids (or one) to build for with Dota closed; none or [] gives the plan up
+      plan: (heroes) => mm.invoke('match:plan', heroes),
+      // while a plan is active, everyone else wears stock looks, including dressed heroes
+      setPlanStock: (on) => mm.invoke('match:setPlanStock', on),
       onChanged: (cb) => mm.on('match:changed', cb),
       onBuilt: (cb) => mm.on('match:built', cb),
       onFocusRestart: (cb) => mm.on('match:focus-restart', cb),
