@@ -2,6 +2,38 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 4.13.0
+
+### Match mode
+
+- **Plan up to five heroes.** If you don't know which hero you'll get, plan two to five. Every
+  planned hero keeps its looks, and the rest of the heroes go back to their game items.
+- **Stock looks on everyone else.** A new switch in the Match mode window: while a plan is
+  active, every other hero wears stock items, even the ones you dressed in the builder.
+
+### Workshop and Settings
+
+- Settings now holds only app options. Default wards and couriers, ward rings, your look on
+  everyone, default cosmetics, Dota Plus and chat, and hero grids moved to a new **Match** group
+  in the Workshop.
+
+### Map
+
+- The Watcher circle is gone: a fixed map line can't change between day (800) and night (450).
+- New **Ward vision from cliffs** line: a pale dashed circle around each high spot shows what a
+  ward placed there would see.
+
+### Trees
+
+- A tree mod whose trees carry their own click box (Grid Blocks Trees after its catalog update)
+  is now clicked by the drawn block, not by the game's much bigger box for every tree. The app
+  adds `cl_dota_unified_tree_hitboxes 0` to autoexec.cfg while such a mod is on, and removes it
+  after.
+
+### Fixes
+
+- The catalog's Installed and Favorites chips no longer empty every category.
+
 ## 4.12.0
 
 ### Map
