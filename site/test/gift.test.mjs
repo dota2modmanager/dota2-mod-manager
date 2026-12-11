@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { serveDist, launch, openPage, findOverflow, isOffline, settle } from './harness.mjs';
 import { lookOn } from '../src/scripts/look.ts';
+import { GIFT_WORKER } from '../src/scripts/gift.ts';
 
 let server, browser;
 before(async () => {
@@ -21,6 +22,14 @@ before(async () => {
 after(async () => {
   await browser?.close();
   await server?.close();
+});
+
+test('the page may talk to the worker it plays against: its address is in connect-src', () => {
+  for (const file of ['dist/gift/index.html', 'dist/ru/gift/index.html']) {
+    const csp = /<meta http-equiv="content-security-policy" content="([^"]+)"/.exec(fs.readFileSync(file, 'utf8'))?.[1] ?? '';
+    const connect = csp.split(';').find((d) => d.trim().startsWith('connect-src')) ?? '';
+    assert.ok(connect.split(/\s+/).includes(GIFT_WORKER), `${file}: ${connect}`);
+  }
 });
 
 for (const [path, lang] of [['/gift/', 'en'], ['/ru/gift/', 'ru']]) {
