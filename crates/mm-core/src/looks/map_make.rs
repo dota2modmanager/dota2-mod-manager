@@ -125,11 +125,17 @@ fn is_map_file(f: &LibFile) -> bool {
 pub struct MapMake {
     game: Option<PathBuf>,
     user_data: PathBuf,
+    line_style: crate::map_line_style::LineStyle,
 }
 
 impl MapMake {
     pub fn new(game: Option<PathBuf>, user_data: &Path) -> Self {
-        MapMake { game, user_data: user_data.to_path_buf() }
+        MapMake { game, user_data: user_data.to_path_buf(), line_style: crate::map_line_style::LineStyle::default() }
+    }
+
+    pub fn with_line_style(mut self, line_style: crate::map_line_style::LineStyle) -> Self {
+        self.line_style = line_style;
+        self
     }
 
     fn game(&self) -> Result<&Path, String> {
@@ -140,7 +146,12 @@ impl MapMake {
     pub fn state(lib: &Library) -> Value {
         match mine(lib) {
             Some(rec) => {
-                json!({ "id": rec["id"], "names": rec["generated"]["map"], "enabled": rec.get("enabled") != Some(&Value::Bool(false)) })
+                json!({
+                    "id": rec["id"],
+                    "names": rec["generated"]["map"],
+                    "lineStyle": rec["generated"].get("lineStyle").cloned().unwrap_or(Value::Null),
+                    "enabled": rec.get("enabled") != Some(&Value::Bool(false)),
+                })
             }
             None => Value::Null,
         }
@@ -298,8 +309,9 @@ impl MapMake {
         let old = mine(lib);
         let pak =
             crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
-        let line_material = if highground_line { crate::highground::pick_line_material(&pak) } else { None };
-        let mark_materials = crate::map_marks::pick_mark_materials(&pak, mark_flags);
+        let line_material =
+            if highground_line { crate::highground::pick_line_material(&pak, &self.line_style) } else { None };
+        let mark_materials = crate::map_marks::pick_mark_materials(&pak, mark_flags, &self.line_style);
         let map_look = crate::map_build::MapLook {
             terrain: choice.base.as_ref().and_then(|b| b.word().map(str::to_string)),
             weather: choice.weather.map(|w| crate::map_build::WEATHERS[w].to_string()),
@@ -316,6 +328,7 @@ impl MapMake {
             roshan_pit: mark_flags.roshan_pit,
             tormentor_area: mark_flags.tormentor_area,
             mark_materials: mark_materials.clone(),
+            line_style: self.line_style.clone(),
             hide_bushes: crate::map_decor::hides_bushes(lib),
         };
         // a catalog terrain that is a pak of materials needs no map of its own: it goes into the pak
@@ -407,7 +420,11 @@ impl MapMake {
             kept.push(HIGHGROUND_LINE.to_string());
         }
         push_mark_options(&mut kept, mark_flags);
-        let g = json!({ "map": kept });
+        let g = if highground_line || mark_flags.any() {
+            json!({ "map": kept, "lineStyle": self.line_style.to_json() })
+        } else {
+            json!({ "map": kept })
+        };
         let name = t("Своя карта", &[]);
         if let Some(old) = old {
             let off = built_stale || (keep_off && old.get("enabled") == Some(&Value::Bool(false)));

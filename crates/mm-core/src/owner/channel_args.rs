@@ -375,6 +375,7 @@ pub fn window_settings() -> &'static HashMap<&'static str, Check> {
             ("stockWards", bool_()),
             ("stockCouriers", bool_()),
             ("wardRings", bool_()),
+            ("mapLineStyle", custom(crate::map_line_style::check)),
             ("forceDotaPlus", bool_()),
             ("allEmoticons", bool_()),
             ("heroPedestals", custom(hero_pedestals)),

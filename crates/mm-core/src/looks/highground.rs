@@ -6,9 +6,11 @@
 
 use std::collections::HashMap;
 
+#[cfg(test)]
+pub use super::highground_vmdl::dim_srgb;
 pub use super::highground_vmdl::{
-    add_highground_line, dim_srgb, inject_ribbon_layer, pick_line_material, pick_tinted_material, srgb_to_linear,
-    LineMaterial, LINE_MATERIAL_COMPILED,
+    add_highground_line, inject_ribbon_layer, pick_line_material, pick_tinted_material, srgb_to_linear, LineMaterial,
+    LINE_MATERIAL_COMPILED, LINE_TINT_SCALE,
 };
 
 /// Dota's elevation step height (`_dotatilegrid_stepheight` in worldspawn) and the offset below
@@ -569,7 +571,7 @@ pub fn build_polylines_ribbon(lines: &[RibbonPolyline], vhcg: &HeightGrid, style
 }
 
 /// Extrude each high-ground polyline into a terrain-hugging flat ribbon strip.
-pub fn build_ribbon_mesh(lines: &[EdgeLine], vhcg: &HeightGrid) -> RibbonMesh {
+pub fn build_ribbon_mesh(lines: &[EdgeLine], vhcg: &HeightGrid, half_width: f32) -> RibbonMesh {
     let mut positions: Vec<[f32; 3]> = Vec::new();
     let mut uvs: Vec<[f32; 2]> = Vec::new();
     let mut indices: Vec<u32> = Vec::new();
@@ -599,10 +601,10 @@ pub fn build_ribbon_mesh(lines: &[EdgeLine], vhcg: &HeightGrid) -> RibbonMesh {
             };
             let tlen = tx.hypot(ty).max(1e-6);
             let (px, py) = (-ty / tlen, tx / tlen);
-            let lx = p[0] + px * RIBBON_HALF_WIDTH;
-            let ly = p[1] + py * RIBBON_HALF_WIDTH;
-            let rx = p[0] - px * RIBBON_HALF_WIDTH;
-            let ry = p[1] - py * RIBBON_HALF_WIDTH;
+            let lx = p[0] + px * half_width;
+            let ly = p[1] + py * half_width;
+            let rx = p[0] - px * half_width;
+            let ry = p[1] - py * half_width;
             // the highest ground around each ribbon edge, so the strip clears the stair steps
             let lz = vhcg.highest_near(lx, ly, RIBBON_CLEAR_RADIUS).unwrap_or(line.z_threshold) + RIBBON_Z_LIFT;
             let rz = vhcg.highest_near(rx, ry, RIBBON_CLEAR_RADIUS).unwrap_or(line.z_threshold) + RIBBON_Z_LIFT;

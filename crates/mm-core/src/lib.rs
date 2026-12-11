@@ -80,7 +80,7 @@ pub use item_builder::{item_builder_details, item_builder_slots, unusual_effects
 pub(crate) use looks::{
     background_fit, cursor_maker, cursors, effect_edit, effect_edit_service, effect_finder, fx_in_use, ground_build,
     ground_facets, hero_paint_parts, hero_paint_service, hero_portrait_service, highground, hud_repatch, hud_scale,
-    hud_scale_service, icon_paint, map_base, map_build, map_decor, map_ground, map_layers, map_light,
+    hud_scale_service, icon_paint, map_base, map_build, map_decor, map_ground, map_layers, map_light, map_line_style,
     map_looks_service, map_make, map_marks, map_mod_trees, map_optimize, map_overlays, map_paint, map_scene, map_swaps,
     menu_background, menu_background_service, menu_panels, own_music, own_music_service, paint_art, paint_recipe,
     pumpkin, recolor_layers, recolor_modes,

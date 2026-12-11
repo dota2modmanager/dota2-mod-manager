@@ -744,7 +744,8 @@ pub fn build_later(
     }
     // the map first: Optimization reads whatever map is on
     if crate::map_make::MapMake::due(&c.library, ids).is_some() {
-        let make = crate::map_make::MapMake::new(game.clone(), &c.user_data);
+        let line_style = crate::map_line_style::LineStyle::of(c.settings.get(crate::map_line_style::SETTING));
+        let make = crate::map_make::MapMake::new(game.clone(), &c.user_data).with_line_style(line_style);
         any |= make.rebuild_now(&c.installer, &mut c.library, log).is_some();
     }
     if crate::map_decor::MapDecor::due(&c.library, ids).is_some() {

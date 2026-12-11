@@ -8,17 +8,36 @@ import { toast } from '../../ui/toast.ts';
 import { showDecorModal } from '../../catalog/modal/root.tsx';
 import type { DecorCardModel } from '../../catalog/decor/DecorCard.tsx';
 import type { DecorModalModel, Sides } from '../../catalog/decor/DecorModal.tsx';
+import type { MapLineStyle } from '../../api/app.ts';
 import type { DecorGroup, MapKind } from '../../api/content.ts';
 import { LOOK_GROUPS, fromRecord, groupsOf, lookOfRecord, withStep } from '../../catalog/decor/levels.ts';
+import { DEFAULT_LINE_STYLE, normalizeLineStyle, sameLineStyle } from '../../catalog/decor/line-style.ts';
 import { catalogData } from '../../catalog/data.ts';
 import type { Mod } from '../../catalog/types.ts';
 import { closeOverlay, openOverlay, sharesOverlay, takeOverlay } from './overlay.ts';
 import { screen } from './state.ts';
 
 let open = false;
+let lineStyleTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingLineStyle: MapLineStyle | null = null;
 let m: DecorModalModel = { kind: 'optimize', groups: groupsOf('medium'), installed: null, counts: null, samples: null, looks: null, installedDark: [], installedAny: false,
   groundFacets: null, installedGroundFacets: null, terrains: [], catalogTerrains: [], terrainLook: null, terrain: null, installedTerrain: null, weathers: [], weather: null, installedWeather: null,
-  catalogTrees: [], modTree: null, installedModTree: null, oneSize: false, installedOneSize: false, treesBySide: false, installedTreesBySide: false, highgroundLine: false, installedHighgroundLine: false, campBorders: false, installedCampBorders: false, wardSpots: false, installedWardSpots: false, noWardZones: false, installedNoWardZones: false, runeSpots: false, installedRuneSpots: false, wardVision: false, installedWardVision: false, roshanPit: false, installedRoshanPit: false, tormentorArea: false, installedTormentorArea: false, modTreeModels: null, modTreeNote: null, weatherLight: null, video: null, mapName: null, busy: false };
+  catalogTrees: [], modTree: null, installedModTree: null, oneSize: false, installedOneSize: false, treesBySide: false, installedTreesBySide: false, highgroundLine: false, installedHighgroundLine: false, campBorders: false, installedCampBorders: false, wardSpots: false, installedWardSpots: false, noWardZones: false, installedNoWardZones: false, runeSpots: false, installedRuneSpots: false, wardVision: false, installedWardVision: false, roshanPit: false, installedRoshanPit: false, tormentorArea: false, installedTormentorArea: false, lineStyle: DEFAULT_LINE_STYLE, installedLineStyle: DEFAULT_LINE_STYLE, modTreeModels: null, modTreeNote: null, weatherLight: null, video: null, mapName: null, busy: false };
+
+async function flushLineStyleSave(): Promise<void> {
+  if (lineStyleTimer) { clearTimeout(lineStyleTimer); lineStyleTimer = null; }
+  const next = pendingLineStyle;
+  if (!next) return;
+  pendingLineStyle = null;
+  const saved = await window.api.settings.set('mapLineStyle', next).catch(() => null);
+  if (saved) store.settings = saved;
+}
+
+function scheduleLineStyleSave(next: MapLineStyle): void {
+  pendingLineStyle = normalizeLineStyle(next);
+  if (lineStyleTimer) clearTimeout(lineStyleTimer);
+  lineStyleTimer = setTimeout(() => { void flushLineStyleSave(); }, 200);
+}
 
 /** The catalog's mods of a category with a file of their own, grouped or not. */
 function catalogMods(category: 'trees' | 'terrains'): (Mod & { file: string })[] {
@@ -64,7 +83,7 @@ async function pickModTree(file: string | null): Promise<void> {
 const slotPicks = () => records().filter((x) => ['terrain', 'weather'].includes(String((x as { slot?: string }).slot)) && on(x));
 // the window is as wide as the hero builder's, a class of its own on the overlay's panel
 const panel = () => document.getElementById('modalContent');
-sharesOverlay(() => { open = false; panel()?.classList.remove('opt-modal'); });
+sharesOverlay(() => { open = false; void flushLineStyleSave(); panel()?.classList.remove('opt-modal'); });
 
 const generated = (key: 'decor' | 'map') => records().some((r) => Array.isArray((r.generated as Record<string, unknown> | undefined)?.[key]));
 
@@ -108,6 +127,8 @@ export async function openDecor(from: Element | null, kind: 'map' | 'optimize' =
   const optWas = r.installed ? fromRecord(r.installed.groups).filter((g) => !LOOK_GROUPS.includes(g)) : null;
   const mapGroups: DecorGroup[] = lookOfRecord(mapNames);
   const baseName = base?.startsWith('catalog:') ? terrains.find((t) => `catalog:${t.file}` === base)?.name ?? null : null;
+  const lineStyle = normalizeLineStyle(r.lineStyle ?? store.settings?.mapLineStyle);
+  const installedLineStyle = normalizeLineStyle(r.map?.lineStyle);
   m = { kind, groups: kind === 'map' ? mapGroups : optWas ?? groupsOf('medium'), installed: kind === 'map' ? (r.map ? mapGroups : null) : optWas,
     counts: r.counts, samples: r.samples ?? null, looks: l, installedDark: mapOn ? mapGroups : [], installedAny: !!r.map,
     groundFacets: facets, installedGroundFacets: facets, terrains: r.terrains ?? [], catalogTerrains: terrains, terrainLook: null,
@@ -122,7 +143,8 @@ export async function openDecor(from: Element | null, kind: 'map' | 'optimize' =
     runeSpots: mapNames.includes(RUNE_SPOTS), installedRuneSpots: mapNames.includes(RUNE_SPOTS),
     wardVision: mapNames.includes(WARD_VISION), installedWardVision: mapNames.includes(WARD_VISION),
     roshanPit: mapNames.includes(ROSHAN_PIT), installedRoshanPit: mapNames.includes(ROSHAN_PIT),
-    tormentorArea: mapNames.includes(TORMENTOR_AREA), installedTormentorArea: mapNames.includes(TORMENTOR_AREA), modTreeModels: null, modTreeNote: null,
+    tormentorArea: mapNames.includes(TORMENTOR_AREA), installedTormentorArea: mapNames.includes(TORMENTOR_AREA),
+    lineStyle, installedLineStyle, modTreeModels: null, modTreeNote: null,
     weatherLight: r.weatherLight ?? null, video: r.video ?? null, mapName: baseName ?? (mapOn ? L`своя карта` : null), busy: false };
   takeOverlay();
   open = true;
@@ -157,6 +179,19 @@ function draw(): void {
     wardVision: (on) => { m = { ...m, wardVision: on }; draw(); },
     roshanPit: (on) => { m = { ...m, roshanPit: on }; draw(); },
     tormentorArea: (on) => { m = { ...m, tormentorArea: on }; draw(); },
+    lineStyle: (next, commit) => {
+      const clean = normalizeLineStyle(next);
+      m = { ...m, lineStyle: clean };
+      if (commit) scheduleLineStyleSave(clean);
+      draw();
+    },
+    commitLineStyle: () => { scheduleLineStyleSave(m.lineStyle); },
+    resetLineStyle: () => {
+      const clean = { ...DEFAULT_LINE_STYLE, colors: {} };
+      m = { ...m, lineStyle: clean };
+      scheduleLineStyleSave(clean);
+      draw();
+    },
     install: () => void install(),
   });
 }
@@ -187,10 +222,13 @@ const sameGroups = () => m.installed !== null && m.installed.length === m.groups
 
 /** The map's own: its file and pak, then the trees and towers that changed, each a mod of its own. */
 async function installMap(): Promise<string | null> {
+  const anyMark = m.highgroundLine || m.campBorders || m.wardSpots || m.noWardZones || m.runeSpots || m.wardVision || m.roshanPit || m.tormentorArea;
+  const lineStyleChanged = anyMark && !sameLineStyle(m.lineStyle, m.installedLineStyle);
   const changed = !sameGroups() || m.groundFacets !== m.installedGroundFacets || m.terrain !== m.installedTerrain || m.weather !== m.installedWeather
     || m.oneSize !== m.installedOneSize || m.treesBySide !== m.installedTreesBySide || m.highgroundLine !== m.installedHighgroundLine
     || m.campBorders !== m.installedCampBorders || m.wardSpots !== m.installedWardSpots || m.noWardZones !== m.installedNoWardZones
-    || m.runeSpots !== m.installedRuneSpots || m.wardVision !== m.installedWardVision || m.roshanPit !== m.installedRoshanPit || m.tormentorArea !== m.installedTormentorArea;
+    || m.runeSpots !== m.installedRuneSpots || m.wardVision !== m.installedWardVision || m.roshanPit !== m.installedRoshanPit || m.tormentorArea !== m.installedTormentorArea
+    || lineStyleChanged;
   const names = [
     ...m.groups,
     ...(m.terrain ? [`base:${m.terrain}`] : []),
@@ -207,9 +245,12 @@ async function installMap(): Promise<string | null> {
     ...(m.tormentorArea ? [TORMENTOR_AREA] : []),
   ];
   if (changed && (names.length || m.groundFacets)) {
+    // ensure any unsaved slider/hex edit lands in settings.json before MapMake reads it
+    pendingLineStyle = normalizeLineStyle(m.lineStyle);
+    await flushLineStyleSave();
     const r = await window.api.decor.install(names, '', m.groundFacets ?? '', 'map').catch(fail);
     if (r.error) return r.error;
-    m = { ...m, installed: m.groups, installedAny: true, installedGroundFacets: m.groundFacets, installedTerrain: m.terrain, installedWeather: m.weather, installedOneSize: m.oneSize, installedTreesBySide: m.treesBySide, installedHighgroundLine: m.highgroundLine, installedCampBorders: m.campBorders, installedWardSpots: m.wardSpots, installedNoWardZones: m.noWardZones, installedRuneSpots: m.runeSpots, installedWardVision: m.wardVision, installedRoshanPit: m.roshanPit, installedTormentorArea: m.tormentorArea };
+    m = { ...m, installed: m.groups, installedAny: true, installedGroundFacets: m.groundFacets, installedTerrain: m.terrain, installedWeather: m.weather, installedOneSize: m.oneSize, installedTreesBySide: m.treesBySide, installedHighgroundLine: m.highgroundLine, installedCampBorders: m.campBorders, installedWardSpots: m.wardSpots, installedNoWardZones: m.noWardZones, installedRuneSpots: m.runeSpots, installedWardVision: m.wardVision, installedRoshanPit: m.roshanPit, installedTormentorArea: m.tormentorArea, installedLineStyle: m.lineStyle };
     for (const p of slotPicks()) await window.api.mods.setEnabled(p.id, false).catch(fail);
   }
   // a catalog Trees mod: put on as from the catalog, the one it replaces switched off

@@ -28,11 +28,12 @@ use std::collections::BTreeSet;
 use std::f32::consts::TAU;
 
 use crate::highground::{
-    build_polylines_ribbon, dim_srgb, inject_ribbon_layer, pick_tinted_material, srgb_to_linear, GridNav, HeightGrid,
+    build_polylines_ribbon, inject_ribbon_layer, pick_tinted_material, srgb_to_linear, GridNav, HeightGrid,
     LineMaterial, RibbonPolyline, RibbonStyle,
 };
 use crate::kv;
 use crate::kv3;
+use crate::map_line_style::LineStyle;
 use crate::resource;
 use crate::vpk::{Entry, Index};
 
@@ -355,22 +356,24 @@ pub fn dashed_circle(center: [f32; 3], radius: f32, dashes: usize) -> Vec<Ribbon
 }
 
 /// Prepare tinted solid materials from `pak01_dir.vpk` for the enabled mark layers.
-pub fn pick_mark_materials(pak: &Index, flags: MapMarksFlags) -> MapMarksMaterials {
-    let pick = |on: bool, path: &str, srgb: [f64; 3]| {
+/// Prepare tinted solid materials from `pak01_dir.vpk` using custom `style` colours and brightness.
+pub fn pick_mark_materials(pak: &Index, flags: MapMarksFlags, style: &LineStyle) -> MapMarksMaterials {
+    let pick = |on: bool, key: &str, path: &str, srgb: [f64; 3]| {
         if on {
-            pick_tinted_material(pak, path, srgb, srgb_to_linear(dim_srgb(srgb)))
+            let tinted = style.tint(key, srgb);
+            pick_tinted_material(pak, path, tinted, srgb_to_linear(tinted))
         } else {
             None
         }
     };
     MapMarksMaterials {
-        camp_borders: pick(flags.camp_borders, CAMP_MATERIAL, CAMP_SRGB),
-        ward_spots: pick(flags.ward_spots, WARD_MATERIAL, WARD_SRGB),
-        no_ward_zones: pick(flags.no_ward_zones, NO_WARD_MATERIAL, NO_WARD_SRGB),
-        rune_spots: pick(flags.rune_spots, RUNE_MATERIAL, RUNE_SRGB),
-        ward_vision: pick(flags.ward_vision, WARD_VISION_MATERIAL, WARD_VISION_SRGB),
-        roshan_pit: pick(flags.roshan_pit, ROSHAN_MATERIAL, ROSHAN_SRGB),
-        tormentor_area: pick(flags.tormentor_area, TORMENTOR_MATERIAL, TORMENTOR_SRGB),
+        camp_borders: pick(flags.camp_borders, crate::map_make::CAMP_BORDERS, CAMP_MATERIAL, CAMP_SRGB),
+        ward_spots: pick(flags.ward_spots, crate::map_make::WARD_SPOTS, WARD_MATERIAL, WARD_SRGB),
+        no_ward_zones: pick(flags.no_ward_zones, crate::map_make::NO_WARD_ZONES, NO_WARD_MATERIAL, NO_WARD_SRGB),
+        rune_spots: pick(flags.rune_spots, crate::map_make::RUNE_SPOTS, RUNE_MATERIAL, RUNE_SRGB),
+        ward_vision: pick(flags.ward_vision, crate::map_make::WARD_VISION, WARD_VISION_MATERIAL, WARD_VISION_SRGB),
+        roshan_pit: pick(flags.roshan_pit, crate::map_make::ROSHAN_PIT, ROSHAN_MATERIAL, ROSHAN_SRGB),
+        tormentor_area: pick(flags.tormentor_area, crate::map_make::TORMENTOR_AREA, TORMENTOR_MATERIAL, TORMENTOR_SRGB),
         ward_vision_radius: flags.ward_vision.then(|| read_ward_vision_radius(pak)),
     }
 }
@@ -838,22 +841,24 @@ fn inject_polylines(
     style: RibbonStyle,
     model_path: &str,
     material: Option<&LineMaterial>,
-    srgb: [f64; 3],
+    tinted_srgb: [f64; 3],
 ) -> Result<usize, String> {
     if polylines.is_empty() {
         return Ok(0);
     }
     let mesh = build_polylines_ribbon(polylines, vhcg, style);
-    inject_ribbon_layer(entries, &mesh, model_path, material, srgb_to_linear(dim_srgb(srgb)))?;
+    inject_ribbon_layer(entries, &mesh, model_path, material, srgb_to_linear(tinted_srgb))?;
     Ok(polylines.len())
 }
 
 /// Inject the selected map-mark layers into `entries`, each as its own worldnode mesh & material.
+/// Inject the selected map-mark layers into `entries`, each as its own worldnode mesh & material, scaling ribbon widths and fallback tint colours with `line_style`.
 pub fn add_map_marks(
     entries: &mut Vec<Entry>,
     default_map: &Index,
     flags: MapMarksFlags,
     materials: &MapMarksMaterials,
+    line_style: &LineStyle,
 ) -> Result<MapMarksCounts, String> {
     if !flags.any() {
         return Ok(MapMarksCounts::default());
@@ -861,18 +866,20 @@ pub fn add_map_marks(
     let vhcg_bytes = read_entry(entries, default_map, "maps/dota.vhcg").ok_or("map marks: maps/dota.vhcg not found")?;
     let vhcg = HeightGrid::parse(&vhcg_bytes)?;
     let mut counts = MapMarksCounts::default();
+    let rs = |s: RibbonStyle| RibbonStyle { half_width: line_style.half_width(s.half_width), ..s };
 
     if flags.camp_borders {
         let polys: Vec<RibbonPolyline> =
             extract_camp_borders(entries, default_map)?.iter().map(MarkPolygon::to_polyline).collect();
+        let tint = line_style.tint(crate::map_make::CAMP_BORDERS, CAMP_SRGB);
         counts.camps = inject_polylines(
             entries,
             &vhcg,
             &polys,
-            CAMP_STYLE,
+            rs(CAMP_STYLE),
             CAMP_MODEL,
             materials.camp_borders.as_ref(),
-            CAMP_SRGB,
+            tint,
         )?;
     }
     if flags.ward_spots {
@@ -881,20 +888,22 @@ pub fn add_map_marks(
             .iter()
             .map(|s| ward_spot_outline(*s, gnv.as_ref(), &vhcg))
             .collect();
+        let tint = line_style.tint(crate::map_make::WARD_SPOTS, WARD_SRGB);
         counts.ward_spots =
-            inject_polylines(entries, &vhcg, &polys, WARD_STYLE, WARD_MODEL, materials.ward_spots.as_ref(), WARD_SRGB)?;
+            inject_polylines(entries, &vhcg, &polys, rs(WARD_STYLE), WARD_MODEL, materials.ward_spots.as_ref(), tint)?;
     }
     if flags.no_ward_zones {
         let polys: Vec<RibbonPolyline> =
             extract_no_ward_zones(entries, default_map)?.iter().map(MarkPolygon::to_polyline).collect();
+        let tint = line_style.tint(crate::map_make::NO_WARD_ZONES, NO_WARD_SRGB);
         counts.no_ward_zones = inject_polylines(
             entries,
             &vhcg,
             &polys,
-            NO_WARD_STYLE,
+            rs(NO_WARD_STYLE),
             NO_WARD_MODEL,
             materials.no_ward_zones.as_ref(),
-            NO_WARD_SRGB,
+            tint,
         )?;
     }
     if flags.rune_spots {
@@ -902,36 +911,39 @@ pub fn add_map_marks(
             .iter()
             .map(|s| circle_polyline(s.pos, RUNE_SPOT_RADIUS, RUNE_SPOT_SEGMENTS))
             .collect();
+        let tint = line_style.tint(crate::map_make::RUNE_SPOTS, RUNE_SRGB);
         counts.rune_spots =
-            inject_polylines(entries, &vhcg, &polys, RUNE_STYLE, RUNE_MODEL, materials.rune_spots.as_ref(), RUNE_SRGB)?;
+            inject_polylines(entries, &vhcg, &polys, rs(RUNE_STYLE), RUNE_MODEL, materials.rune_spots.as_ref(), tint)?;
     }
     if flags.ward_vision {
         let radius = materials.ward_vision_radius.unwrap_or(WARD_VISION_RADIUS);
         let hills = ward_hills(&extract_ward_spots(entries, default_map)?);
         let polys: Vec<RibbonPolyline> =
             hills.iter().flat_map(|h| dashed_circle(*h, radius, WARD_VISION_DASHES)).collect();
+        let tint = line_style.tint(crate::map_make::WARD_VISION, WARD_VISION_SRGB);
         inject_polylines(
             entries,
             &vhcg,
             &polys,
-            WARD_VISION_STYLE,
+            rs(WARD_VISION_STYLE),
             WARD_VISION_MODEL,
             materials.ward_vision.as_ref(),
-            WARD_VISION_SRGB,
+            tint,
         )?;
         counts.ward_hills = hills.len();
     }
     if flags.roshan_pit {
         let polys: Vec<RibbonPolyline> =
             extract_roshan_pits(entries, default_map)?.iter().map(MarkPolygon::to_polyline).collect();
+        let tint = line_style.tint(crate::map_make::ROSHAN_PIT, ROSHAN_SRGB);
         counts.roshan_pits = inject_polylines(
             entries,
             &vhcg,
             &polys,
-            ROSHAN_STYLE,
+            rs(ROSHAN_STYLE),
             ROSHAN_MODEL,
             materials.roshan_pit.as_ref(),
-            ROSHAN_SRGB,
+            tint,
         )?;
     }
     if flags.tormentor_area {
@@ -939,14 +951,15 @@ pub fn add_map_marks(
             .iter()
             .map(|s| circle_polyline(s.pos, TORMENTOR_AREA_RADIUS, TORMENTOR_SEGMENTS))
             .collect();
+        let tint = line_style.tint(crate::map_make::TORMENTOR_AREA, TORMENTOR_SRGB);
         counts.tormentors = inject_polylines(
             entries,
             &vhcg,
             &polys,
-            TORMENTOR_STYLE,
+            rs(TORMENTOR_STYLE),
             TORMENTOR_MODEL,
             materials.tormentor_area.as_ref(),
-            TORMENTOR_SRGB,
+            tint,
         )?;
     }
 

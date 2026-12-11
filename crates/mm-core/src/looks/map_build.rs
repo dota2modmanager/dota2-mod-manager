@@ -739,6 +739,8 @@ pub struct MapLook {
     pub tormentor_area: bool,
     /// prepared materials (and the ward vision radius) for the ground-mark ribbon layers
     pub mark_materials: crate::map_marks::MapMarksMaterials,
+    /// custom colour, brightness and width scale for all map line layers (`mapLineStyle`)
+    pub line_style: crate::map_line_style::LineStyle,
     /// Optimization takes the grass off (map_decor.rs hides_bushes): the map's world-node bush
     /// models bind the transparent material (hidden_bushes). Not a look of its own: it never
     /// makes a map be built.
@@ -862,11 +864,22 @@ pub fn build_map(base: &Index, default_map: &Index, look: &MapLook) -> Result<(V
         return Err("no lighting zone of this map takes a weather".into());
     }
     let hg_lines = if look.highground_line {
-        crate::highground::add_highground_line(&mut entries, default_map, look.line_material.as_ref())?
+        crate::highground::add_highground_line(
+            &mut entries,
+            default_map,
+            look.line_material.as_ref(),
+            &look.line_style,
+        )?
     } else {
         0
     };
-    let marks = crate::map_marks::add_map_marks(&mut entries, default_map, look.mark_flags(), &look.mark_materials)?;
+    let marks = crate::map_marks::add_map_marks(
+        &mut entries,
+        default_map,
+        look.mark_flags(),
+        &look.mark_materials,
+        &look.line_style,
+    )?;
     let said = format!(
         "map: terrain {}, weather in {zones} zones, light in {lit} zones, {sized} trees to their own size, {sided} trees to their side, {bushes} bush models hidden, {hg_lines} high-ground lines, {} camps, {} ward spots, {} no-ward zones, {} runes, {} ward hills, {} roshan pits, {} tormentors",
         word.unwrap_or("default"),
