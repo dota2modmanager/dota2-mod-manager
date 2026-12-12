@@ -140,7 +140,6 @@ const EN = {
   "Опубликованные пресеты": "Published presets",
   "Открыт": "Open",
   "По датам каталога. Заявки на модерации и отклонённые появятся здесь, когда сервер каталога начнёт связывать загрузки с аккаунтом Discord.": "By the catalog's dates. Submissions on moderation and turned down will show here once the catalog's server links uploads to a Discord account.",
-  "Показать всю историю": "Show the whole history",
   "Профиль закрыт: видны только ник, аватар, роль и значки у ника.": "The profile is closed: only the name, picture, role and the badges by the name show.",
   "Сервис": "Service",
   "Сохраняется сразу. Чужие профили пока не открываются: настройка заработает, когда сервер каталога начнёт их показывать.": "Saved at once. Other people's profiles do not open yet: this takes effect once the catalog's server shows them.",
