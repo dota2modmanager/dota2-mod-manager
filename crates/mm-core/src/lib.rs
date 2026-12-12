@@ -50,11 +50,9 @@ pub(crate) use catalog::{
     manifest, mod_preview, mod_preview_pick, mod_sounds, net_mirrors, patch_impact, social, submissions, wiki_icons,
 };
 pub use catalog::{Catalog, RAW_BASE};
-pub(crate) use formats::{
-    cursor_files, glb_embed, lz4, material, panorama_files, picture_shrink, png_paint, png_strip,
-};
+pub(crate) use formats::{cursor_files, glb_embed, panorama_files, picture_shrink, png_paint, png_strip};
 pub use formats::{
-    kv, kv3, meshopt, pak_stamp, resource, safe_zip, vpk, vpk_analyze, vpk_pack, vpk_shared, vsnd, vtex,
+    kv, kv3, lz4, material, meshopt, pak_stamp, resource, safe_zip, vpk, vpk_analyze, vpk_pack, vpk_shared, vsnd, vtex,
 };
 pub use game::game_icons::looks_without_pictures;
 pub(crate) use game::{
@@ -90,12 +88,12 @@ pub(crate) use looks::{
 pub use looks::{recolor, tower_looks, tree_sets, ward_rings};
 pub(crate) use models::{
     courier_models, hero_backdrop, hero_companions, hero_particle_styles, hero_preview, hero_preview_fx,
-    hero_preview_picks, hero_showcase, loadout_material, loadout_pedestal, loadout_resources, loadout_sheet, mod_look,
-    mod_props, model_attachments, model_bodygroups, model_cloth, model_glb, model_loadout, model_merge, model_parts,
-    model_scale, model_sequences, model_skin, model_snapshot_fallback, model_style_meshes, particle_snapshot,
-    particle_spec, particle_surface, razor_crest_preview,
+    hero_preview_picks, hero_showcase, loadout_pedestal, loadout_resources, loadout_sheet, mod_look, mod_props,
+    model_attachments, model_bodygroups, model_cloth, model_glb, model_loadout, model_merge, model_parts, model_scale,
+    model_sequences, model_skin, model_snapshot_fallback, model_style_meshes, particle_snapshot, particle_spec,
+    particle_surface, razor_crest_preview,
 };
-pub use models::{model_hitboxes, model_particles};
+pub use models::{loadout_material, model_hitboxes, model_particles};
 pub use owner::{
     calls, channel_args, owner_links, owner_match, owner_presence, owner_start, owner_uninstall, owner_update,
     owner_watch,

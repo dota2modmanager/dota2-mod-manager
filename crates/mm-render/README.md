@@ -19,6 +19,10 @@ crate yet: it can repeat one captured frame, and nothing here opens a window.
 | File | What it does |
 |---|---|
 | `crates/mm-render/src/vcs.rs` | One variant of a shader out of `shaders_vulkan_dir.vpk`, as SPIR-V |
+| `crates/mm-render/src/tables.rs` | What a shader file says besides the code: switches, rules, variables, places |
+| `crates/mm-render/src/material.rs` | A `.vmat_c` as its shader takes it: variant, constants, textures, samplers |
+| `crates/mm-render/src/expression.rs` | The small programs that work out a constant |
+| `crates/mm-render/src/texture.rs` | The mips of a `.vtex_c`, as the GPU stores them |
 | `crates/mm-render/src/model.rs` | The meshes, draw calls and skeleton of a `.vmdl_c` |
 | `crates/mm-render/src/scene.rs` | What to draw: buffers, pictures, shaders, draw calls |
 | `crates/mm-render/src/gpu.rs` | The device, its memory, running commands |
@@ -49,7 +53,7 @@ Source 2 resource with zstd frames after it.
 - The zstd dictionary (id 626914146 today) lies inside `bin/win64/materialsystem2.dll`. `vcs.rs`
   looks it up by the id the frame names, so a new dictionary after a patch is found too.
 - An unpacked frame holds, per shader: `u32` kind, `u32` length, SPIR-V 1.5, then about 350 bytes
-  that tie constants to registers. `vcs.rs` does not read that tail yet.
+  nobody here needs: DATA names the registers too.
 
 What the `hero` shader expects:
 
@@ -67,6 +71,25 @@ What the `hero` shader expects:
 
 Vertices: position, uv (half floats or snorm16), packed normal and tangent, four bone numbers, four
 weights, the instance number, and the morph number where there is one.
+
+## How the game's materials work
+
+`Material::program` turns a material into one stage of a draw. On seven draws of the capture (the
+hero, four items, the pedestal) it gave the game's SPIR-V, constants, texture bytes and samplers.
+It also builds both stages of every hero and item material, 31,176 in all.
+
+- A static switch `S_...` follows a material switch `F_...`, by its place in the list of
+  `<name>_vulkan_50_features.vcs`. The caller sets the rest: `S_MODE_FORWARD=1`,
+  `S_SHADER_QUALITY` (0 in the capture) and the `D_...` ones. `settle` in `tables.rs` then turns
+  off what the shader's rules forbid.
+- `m_indexAndRegisterOffsetArray` of a variant places its variables. An entry holds the descriptor
+  set in the top 4 bits, the variable in the next 12, and the register in the low 16. For a
+  constant the register is its offset in floats; texture slot n is binding 30 + n, sampler slot n
+  is binding 14 + n. Constants sit in binding 0 of set 0 (vertex) and set 1 (pixel).
+- A constant comes from the material, the shader's default, an expression over both, or the game's
+  code under a name such as `$cloakfactor`. Code names go into `Frame::values`. The expressions read
+  features, parameters and code names; the last two by `attribute_token`.
+- The low bit of a texture's `m_nTypeSpecificBits` asks for sRGB.
 
 ## How the game's models work
 
@@ -100,14 +123,16 @@ the draw that went wrong. For validation set `VK_INSTANCE_LAYERS=VK_LAYER_KHRONO
 
 Test the shader reader on your own game with
 `MM_TEST_GAME="<...>/dota 2 beta/game" cargo test -p mm-render`. Without the variable it skips.
+Add `MM_TEST_CAPTURE=<bundle folder>` to compare the materials with a capture of Tidehunter's
+loadout, and `--release -- --ignored` to build every material of the game.
 
 ## What is left
 
 1. **Build the scene from game files** (the capture supplies it today). `mm-core` already reads
    resources, KV3, vertex buffers, textures and materials under `crates/mm-core/src/formats`.
    - `Model` into `Draw::streams` and `attributes`.
-   - `.vmat` into shader switches and material constants, using the tail of each shader for the
-     registers. Compare the constants with the bundle's before looking at pixels.
+   - `Program` into `Draw::bindings`, with 1x1 pictures for the textures a material does not name.
+   - The blend and depth state of translucent materials: `m_dynamicComboRenderState`, not read yet.
    - The skeleton and one pose into the bone buffer.
    - The loadout's camera and light, with the bundle's values as the reference.
    - Done when Tidehunter built this way matches the same capture.

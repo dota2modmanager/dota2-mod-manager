@@ -15,10 +15,38 @@ pub struct Scene {
     pub draws: Vec<Draw>,
 }
 
-/// A 2D picture as the GPU stores it, the largest mip first.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum Shape {
+    #[default]
+    Flat,
+    /// Six faces of `width` by `height`, one after another in each mip.
+    Cube,
+    /// This many slices, halved with each mip like the sides.
+    Volume(u32),
+}
+
+impl Shape {
+    pub fn layers(self) -> u32 {
+        if self == Shape::Cube {
+            6
+        } else {
+            1
+        }
+    }
+
+    pub fn depth(self, level: usize) -> u32 {
+        match self {
+            Shape::Volume(slices) => (slices >> level).max(1),
+            _ => 1,
+        }
+    }
+}
+
+/// A picture as the GPU stores it, the largest mip first.
 #[derive(Debug, Clone)]
 pub struct Image {
     pub format: vk::Format,
+    pub shape: Shape,
     pub width: u32,
     pub height: u32,
     pub mips: Vec<Vec<u8>>,

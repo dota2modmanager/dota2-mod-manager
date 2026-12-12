@@ -44,7 +44,7 @@ fn shader(game: &Path, name: &str, stage: &str, out: &Path, switches: &[&str]) -
         let (name, value) = s.split_once('=').ok_or("a switch is NAME=value")?;
         on.push((name, value.parse()?));
     }
-    let words = mm_render::vcs::ShaderFile::read(file, &dll)?.spirv(&on)?;
+    let words = mm_render::vcs::ShaderFile::read(file, &dll)?.compiled(&on)?.spirv;
     std::fs::write(out, words.iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<_>>())?;
     println!("{} bytes", words.len() * 4);
     Ok(())
