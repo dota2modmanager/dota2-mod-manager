@@ -146,7 +146,7 @@ impl Stage {
     }
 
     /// Set 3, binding 1, for a picture of `size` drawn in its part `viewport` (x, y, width, height).
-    pub fn view(&self, size: [f32; 2], viewport: [f32; 4], seconds: f32) -> Vec<u8> {
+    pub fn view(&self, size: [f32; 2], viewport: [f32; 4], faces: [u32; 2], seconds: f32) -> Vec<u8> {
         let Camera { position: eye, angles, fov, far } = self.camera;
         let front = ahead(angles);
         let right = unit(cross(front, [0.0, 0.0, 1.0]));
@@ -184,6 +184,7 @@ impl Stage {
         put(&mut out, 432, &up);
         put(&mut out, 448, &[front[0], front[1], front[2], 1.0]);
         put(&mut out, 464, &[far * NEAR, far - NEAR, -far]);
+        put(&mut out, 480, &faces.map(|v| v as f32));
         put(&mut out, 528, &[1.0 / size[0], 1.0 / size[1], viewport[2] / size[0], viewport[3] / size[1]]);
         put(&mut out, 544, &away);
         put(&mut out, 560, onto.as_flattened());

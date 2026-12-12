@@ -27,6 +27,7 @@ behind a switch. From the command line it draws a hero as the loadout page shows
 | `crates/mm-render/src/animation.rs` | The sequences and clips inside a `.vmdl_c`, and the bones at a moment of one |
 | `crates/mm-render/src/pose.rs` | The matrices the vertex shader takes, for a hero and for what it wears |
 | `crates/mm-render/src/cloth.rs` | Capes, chains and tails: what the model says of them, and a step of their swing |
+| `crates/mm-render/src/face.rs` | Faces: the shapes of a mesh, and what a clip's controllers make of them |
 | `crates/mm-render/src/stage.rs` | The loadout's camera and light as the shaders take them |
 | `crates/mm-render/src/spirv.rs` | Entry point, input locations and picture shapes of a compiled shader |
 | `crates/mm-render/src/assembly.rs` | Models, poses and a stage into a scene |
@@ -79,9 +80,9 @@ What the `hero` shader expects:
 | 3, 0 | Light: direction at 0, colour at 16, the shadow matrix at 192 (320 bytes) |
 | 3, 1 | View: view-projection at 0, camera position at 416, direction at 448 (640 bytes) |
 | 3, 2 | Per layer, 16 bytes |
-| 3, 30 | Bones, a 3x4 matrix each. The first entry of an instance holds its scale |
+| 3, 30 | Bones, a 3x4 matrix each. The first entry of an instance holds its scale, the second its place in the faces |
 | 3, 40 | Instances, 32 bytes each: tint, then the bone offset in the low 24 bits |
-| 0, 33 | Morph atlas, on models with a face |
+| 0, 33 | Faces, for `D_MORPH`: what to add to each vertex. View holds its size at 480 |
 | 1, 30 to 34 | Colour, fresnel warp (32), masks. Masks are read without sRGB |
 | 3, 32 | Shadow map, 1x1 on the loadout screen |
 
@@ -129,6 +130,12 @@ four items and the pedestal came from these files, and we compared them.
   them through the game's own steps, 60 a second, read from `vphysics2.dll`. The hook hangs within a
   unit of the captured one at its first link and about seven at the second. A frame that does not
   follow the one before starts with the cloth settled, so the same moment gives the same picture.
+- **Faces.** The `MRPH` block of a mesh names its shapes; their vertex offsets lie in a picture,
+  `..._vmorf.vtex`. A clip moves controllers (`MorphChannel`), and `m_FlexRules` turn those into the
+  weights of the shapes. `face.rs` adds the weighted shapes up into one half-float picture, places on
+  the left and normals on the right, and the vertex shader reads the pixel with the vertex's number.
+  Numbers run on from one vertex buffer of a mesh to the next. Tidehunter's face is at rest in the
+  capture, so no captured frame has confirmed a moving one.
 - **Camera and light** come from the hero's entry in `scripts/npc/portraits_full_body_loadout.txt`,
   with client.dll's defaults for what it leaves out. Colours turn from sRGB into linear light;
   `r_dota_shadow_ambient_light` (1.5) multiplies the ambient scale and the ground shadow scale.
@@ -188,7 +195,7 @@ models: link the real game into a jailed folder, as `tools/site/site-shots.mjs` 
 1. **Open the first hero sooner:** it takes two seconds, the ones after it under one. Read the shaders
    before the player opens a hero. Then use it in the other windows that show a hero: the recolour
    window and a catalog mod's.
-2. **What the frame lacks:** faces (`D_MORPH`, the morph atlas), animations kept outside the model (`m_refAnimGroups`, `m_refAnimIncludeModels`),
+2. **What the frame lacks:** animations kept outside the model (`m_refAnimGroups`, `m_refAnimIncludeModels`),
    translucent materials compared with the game.
 3. **The rest of the preview:** attachments, particles, gems and recolours, then the map.
 4. **Without the add-on:** tell the player what to install. three.js stays until this is ready.

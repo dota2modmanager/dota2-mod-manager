@@ -1,6 +1,7 @@
 //! A hero as its loadout page shows it: on the pedestal, dressed, at a moment of an animation,
 //! under the page's camera and light. Everything is read from the game's files.
 
+use ash::vk;
 use mm_core::hero_preview::Plan;
 use mm_core::hero_showcase::{hero_stage, portraits, showcase_entry};
 use mm_core::item_builder_assets::hero_model_path;
@@ -11,10 +12,11 @@ use crate::animation::{Animations, Clip};
 use crate::assembly::{assemble, Figure, Files};
 use crate::cloth::{Cloth, Swing, STEP};
 use crate::library::Library;
-use crate::model::Model;
+use crate::model::{Mesh, Model};
 use crate::pose::{joined, playing, resting, skin, worn, Playing, Rows, STILL};
-use crate::scene::Scene;
+use crate::scene::{Image, Scene};
 use crate::stage::Stage;
+use crate::texture;
 use crate::{Error, Result};
 
 /// A model as it is worn.
@@ -114,6 +116,8 @@ struct Body {
     model: Model,
     motions: Animations,
     cloth: Option<Cloth>,
+    /// What the shapes of each mesh's face lie in.
+    pictures: Vec<Option<Image>>,
     worn: Worn,
 }
 
@@ -123,7 +127,13 @@ impl Body {
         let file = (files.game)(&format!("{path}_c")).ok_or_else(|| Error::Scene(format!("no {path}")))?;
         let wrong = |e| Error::Scene(format!("{path}: {e}"));
         let model = Model::read(&file).map_err(wrong)?;
+        let picture = |mesh: &Mesh| {
+            let face = mesh.face.as_ref().filter(|_| mesh.near())?;
+            let picture = texture::read(&(files.game)(&format!("{}_c", face.picture))?, false).ok()?;
+            (picture.format == vk::Format::R8G8B8A8_UNORM).then_some(picture)
+        };
         Ok(Body {
+            pictures: model.meshes.iter().map(picture).collect(),
             cloth: Cloth::read(&file, &model.bones).map_err(wrong)?,
             model,
             motions: Animations::read(&file).map_err(wrong)?,
@@ -146,9 +156,25 @@ impl Body {
         Some(Playing { motions: &self.motions, clip, seconds })
     }
 
-    fn figure(&self, stands: &[Rows], root: &Rows) -> Figure<'_> {
+    /// `plays` is what moves its face, the first that names a controller for that one.
+    fn figure(&self, stands: &[Rows], root: &Rows, plays: &[Option<Playing>]) -> Figure<'_> {
+        let faces = self.pictures.iter().any(Option::is_some);
+        let values: Vec<_> =
+            plays.iter().flatten().filter(|_| faces).map(|p| (&p.motions.shapes, p.shapes())).collect();
+        let value = |name: &String| {
+            let found =
+                |(names, values): &(&Vec<String>, Vec<f32>)| Some(values[names.iter().position(|n| n == name)?]);
+            values.iter().find_map(found).unwrap_or(0.0)
+        };
+        let moved = |(mesh, picture): (&Mesh, &Option<Image>)| {
+            let face = mesh.face.as_ref()?;
+            let weights = face.weights(&face.controllers.iter().map(value).collect::<Vec<_>>());
+            let moves = weights.iter().any(|w| *w != 0.0);
+            picture.as_ref().filter(|_| moves).map(|p| face.moved(&weights, p))
+        };
         Figure {
             model: &self.model,
+            faces: self.model.meshes.iter().zip(&self.pictures).map(moved).collect(),
             skins: self.model.meshes.iter().map(|m| skin(m, stands, root)).collect(),
             look: self.worn.look,
             hidden: self.worn.hidden.as_deref(),
@@ -289,10 +315,14 @@ impl Dressed {
         });
         let mut out = Vec::new();
         if let Some(p) = &self.pedestal {
-            out.push(p.figure(&resting(&p.model.bones), &turned));
+            out.push(p.figure(&resting(&p.model.bones), &turned, &[]));
         }
         let everyone = std::iter::once(&self.hero).chain(&self.items);
-        out.extend(everyone.zip(&stands).map(|(body, stands)| body.figure(stands, &turned)));
+        let lead = self.hero.playing(clip, seconds);
+        out.extend(everyone.zip(&stands).enumerate().map(|(i, (body, stands))| {
+            let own = if i == 0 { None } else { body.playing(None, seconds) };
+            body.figure(stands, &turned, &[own, lead])
+        }));
         out
     }
 }

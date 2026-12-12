@@ -111,6 +111,9 @@ struct ReadyDraw {
     viewport: [f32; 4],
 }
 
+/// A picture, the whole of it, and where in a buffer its parts lie.
+type Upload = (vk::Image, vk::ImageSubresourceRange, Vec<vk::BufferImageCopy>);
+
 pub struct Renderer {
     gpu: Arc<Gpu>,
     cmd: vk::CommandBuffer,
@@ -211,6 +214,16 @@ impl Renderer {
             _ => return scene_error("a buffer of another size"),
         }
         Ok(())
+    }
+
+    /// New contents for a flat picture of the scene with one mip, the same size.
+    pub fn set_image(&mut self, image: usize, size: [u32; 2], data: &[u8]) -> Result<()> {
+        let Some(&image) = self.images.get(image) else { return scene_error("no such picture") };
+        let color = vk::ImageAspectFlags::COLOR;
+        let region = vk::BufferImageCopy::default()
+            .image_subresource(vk::ImageSubresourceLayers::default().aspect_mask(color).layer_count(1))
+            .image_extent(vk::Extent3D { width: size[0], height: size[1], depth: 1 });
+        self.upload(data, &[(image, whole(color, 1, 1), vec![region])])
     }
 
     /// Draw the scene: RGBA rows from the top, sRGB, the colour already multiplied by alpha.
@@ -418,12 +431,17 @@ impl Renderer {
             }
             copies.push((image, whole(aspect_of(picture.format), mips, picture.shape.layers()), regions));
         }
+        self.upload(&staging, &copies)
+    }
+
+    /// Fills pictures, whatever they held before.
+    fn upload(&self, staging: &[u8], copies: &[Upload]) -> Result<()> {
         let host = vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
         let mut from = Mapped::new(&self.gpu, staging.len() as u64, vk::BufferUsageFlags::TRANSFER_SRC, &[host])?;
-        from.write(0, &staging);
+        from.write(0, staging);
         let ran = self.gpu.run(self.cmd, |d| {
             use vk::{AccessFlags as A, ImageLayout as L, PipelineStageFlags as S};
-            for (image, range, regions) in &copies {
+            for (image, range, regions) in copies {
                 let turn = vk::ImageMemoryBarrier::default().image(*image).subresource_range(*range);
                 let before = turn
                     .old_layout(L::UNDEFINED)
