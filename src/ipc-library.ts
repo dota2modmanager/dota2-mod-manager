@@ -17,6 +17,7 @@ import { FileTx } from './file-tx.ts';
 import { removeEverything } from './remove-everything.ts';
 import { isWardRings } from './ward-rings-service.ts';
 import { terrainAgesFor } from './terrain-age.ts';
+import { disableOtherBackgrounds, isMenuBackground } from './background-choice.ts';
 import type { AppContext } from './app-context.ts';
 import type { LibRecord } from './types.ts';
 
@@ -83,20 +84,21 @@ export function registerLibraryIpc({
       // One change: the other set switched off, this one on, and both records. A failure on the
       // last rename leaves the folder and the library as they were, not the old set off and the
       // new one still off too.
-      const replaced = FileTx.run(() => {
+      const [replaced, replacedBackgrounds] = FileTx.run(() => {
         // only one cursor set — and only one look per cosmetic slot — can be live at a time
         const others = enabled && isCursorRecord(rec) ? disableOtherCursors(id)
           : enabled && rec.categoryId === 'cosmetic' ? disableOtherCosmetics(rec)
             : [];
         installer.setEnabled(rec.files, enabled, rec.id);
         library.setEnabled(id, enabled);
-        return others;
+        // and one menu background: the game reads the first copy of its layouts (src/background-choice.ts)
+        return [others, enabled && isMenuBackground(installer, rec) ? disableOtherBackgrounds({ installer, library }, id) : []];
       }, installer.log);
       follow(rec, enabled);
       // not waited for: the switch stood still for the whole build, a 200 MB pak written, and looked
       // as if the click had not taken. The bar says how far it is, and Play waits for it
       if (touchesSchema(rec)) void schemaService.refreshInBackground();
-      return { ok: true, replaced };
+      return { ok: true, replaced, replacedBackgrounds };
     } catch (err) {
       return { error: errorText(err) };
     }

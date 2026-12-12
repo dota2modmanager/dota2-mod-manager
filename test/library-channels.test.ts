@@ -74,7 +74,7 @@ test('with the game open no switch, removal or master change touches a file, and
 test('switching a mod off renames it, switching it on puts it back, and a mod nobody has is an error', async (t) => {
   const s = stand(t);
   const rec = s.mod('pak30');
-  assert.deepEqual(await s.call('mods:setEnabled', rec.id, false), { ok: true, replaced: [] });
+  assert.deepEqual(await s.call('mods:setEnabled', rec.id, false), { ok: true, replaced: [], replacedBackgrounds: [] });
   assert.deepEqual(s.files(), ['pak30_dir.vpk.off']);
   assert.equal(s.library.find(rec.id)!.enabled, false);
   await s.call('mods:setEnabled', rec.id, true);
@@ -215,7 +215,7 @@ test("a look's switch answers at once, not after the item table is written", asy
   let wrote: () => void = () => {};
   s.refreshWith(() => new Promise((r) => { wrote = () => r({ ok: true }); }));
   const answer = await Promise.race([s.call('mods:setEnabled', look.id, false), new Promise((r) => setTimeout(() => r('waited'), 200))]);
-  assert.deepEqual(answer, { ok: true, replaced: [] }, 'it waited for a 200 MB pak, and the switch looked stuck');
+  assert.deepEqual(answer, { ok: true, replaced: [], replacedBackgrounds: [] }, 'it waited for a 200 MB pak, and the switch looked stuck');
   assert.equal(s.library.find(look.id)?.enabled, false);
   wrote();
 });
@@ -269,4 +269,20 @@ test('a whole-map terrain older than the game\'s map will not go back on, one at
   // rebuilt for the current map, it goes on as before
   s.library.update(old.id, { mapBuiltAt: Date.now() + 60_000 } as never);
   assert.equal((await s.call('mods:setEnabled', old.id, true) as { ok?: boolean }).ok, true);
+});
+
+test('a menu background switched on takes the place of the one that was on, and says which', async (t) => {
+  const s = stand(t);
+  const layout = 'panorama/layout/dashboard_background_manager.vxml_c';
+  const bg = (slot: string) => {
+    fs.writeFileSync(path.join(s.lang, `${slot}_dir.vpk`), buildVpk([entry(layout, slot)]));
+    return s.library.add({ name: `${slot} background`, categoryId: 'backgrounds', fileRef: slot, files: [{ root: 'lang', relPath: `${slot}_dir.vpk` }] } as never);
+  };
+  const old = bg('pak30');
+  const chosen = bg('pak31');
+  s.library.setEnabled(chosen.id, false);
+  fs.renameSync(path.join(s.lang, 'pak31_dir.vpk'), path.join(s.lang, 'pak31_dir.vpk.off'));
+  assert.deepEqual(await s.call('mods:setEnabled', chosen.id, true), { ok: true, replaced: [], replacedBackgrounds: ['pak30 background'] });
+  assert.equal(s.library.find(old.id)!.enabled, false);
+  assert.deepEqual(s.files(), ['pak30_dir.vpk.off', 'pak31_dir.vpk']);
 });

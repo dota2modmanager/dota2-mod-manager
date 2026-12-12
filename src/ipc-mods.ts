@@ -13,6 +13,7 @@ import { updateMod } from './mod-update.ts';
 import { fetchMirrored } from './net.ts';
 import { fileUrl } from './installer-downloads.ts';
 import { hasMap, terrainAgesFor, TAIL_BYTES } from './terrain-age.ts';
+import { disableOtherBackgrounds, isMenuBackground } from './background-choice.ts';
 import { createNoticeText } from './notice-text.ts';
 import { createModsListing } from './mods-listing.ts';
 import { screamGuardFor } from './scream-guard.ts';
@@ -126,6 +127,8 @@ export function registerModsIpc({
       // pass gives: installed after that pass, it would serve the old map (issue #122)
       const made = library.find(rec.id) || rec;
       const staleOff = terrainAges.isStaleRecord(made) ? (switchOff(made), [made.name]) : [];
+      // only one menu background shows: the one just installed takes the others' place (src/background-choice.ts)
+      const replacedBackgrounds = payload.categoryId === 'backgrounds' && isMenuBackground(installer, made) ? disableOtherBackgrounds({ installer, library }, rec.id) : [];
       // lift any item-schema changes out of the mod and rebuild the schema pak
       const harvest = schemaService.harvest(rec);
       if (harvest && harvest.deltas) schemaService.refresh();
@@ -140,7 +143,7 @@ export function registerModsIpc({
       sendProgress({ type: 'done', label: payload.name });
       // the catalog's download counter hears of it after the install is done, and never holds it up
       countInstall(payload.categoryId, payload.name, payload.styleLabel);
-      return { ok: true, record: library.find(rec.id) || rec, replaced, folded, staleOff };
+      return { ok: true, record: library.find(rec.id) || rec, replaced, replacedBackgrounds, folded, staleOff };
     } catch (err) {
       sendProgress({ type: 'error', label: payload.name, message: errorText(err) });
       return { error: errorText(err) };

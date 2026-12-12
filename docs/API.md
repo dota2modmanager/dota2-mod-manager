@@ -31,6 +31,7 @@ the code, not in this page.
 | [`src/arcana.ts`](#srcarcanats) | An arcana as a mod, built from the game's own files: the look of an item a player has not got, |
 | [`src/atomic-file.ts`](#srcatomic-filets) | Replace a small file so that whoever reads it next - this process, or the next start after |
 | [`src/background-builds.ts`](#srcbackground-buildsts) | Builds of the item table in the background, one at a time (src/schema-service.ts runs them, |
+| [`src/background-choice.ts`](#srcbackground-choicets) | One menu background at a time (issue #1054). |
 | [`src/background.ts`](#srcbackgroundts) | The tray icon and the sign-in entry over Electron, for src/tray.ts, which holds the logic. |
 | [`src/beta.ts`](#srcbetats) | The beta channel: who is let in, and which update feed this copy reads. |
 | [`src/build-bar.ts`](#srcbuild-barts) | The bar at the bottom of the window while the item table builds in the background |
@@ -1501,6 +1502,36 @@ export const SLOW_MS = 200
 ```
 
 A step longer than this goes to the log: the window's budget is 100 ms (issue #286).
+
+## src/background-choice.ts
+
+One menu background at a time (issue #1054).
+
+The game reads the first copy of the menu's background layouts in the load order, so only one
+background can show. Installing a new one changed everything but the background: an older
+catalog mod in an earlier slot, or the player's own background, kept covering it, even after
+the old mod was deleted. Cursors already step aside for a new set (src/cursors.ts); a
+background now does the same, when one is installed or switched on.
+
+A background is the player's own (src/menu-background-service.ts, generated.background), or a
+catalog or imported mod whose pak carries the background manager's layout. Only those two
+categories are opened: reading every mod's pak on each switch would cost more than it finds.
+
+### `isMenuBackground`
+
+```ts
+export function isMenuBackground(installer: Pick<BackgroundInstaller, 'langFolder'>, rec: Pick<LibRecord, 'categoryId' | 'files'> & { generated?: unknown }): boolean
+```
+
+Whether the record puts a menu background in force.
+
+### `disableOtherBackgrounds`
+
+```ts
+export function disableOtherBackgrounds({ installer, library }: { installer: BackgroundInstaller; library: BackgroundLibrary }, exceptId: string | null): string[]
+```
+
+Switch off every menu background but one; the names of those that gave way.
 
 ## src/background.ts
 

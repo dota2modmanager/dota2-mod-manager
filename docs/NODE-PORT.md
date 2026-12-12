@@ -102,6 +102,9 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
   - An updated terrain carries its new archive's map date (#1063): before, the stored date was
     read first and the row stayed marked stale for good. An update still built for the old map
     stays off and is named in `staleOff`. The row's one-click fix is the window's own.
+  - One menu background at a time (#1054, `src/background-choice.ts`): one installed from the
+    catalog or switched on switches the others off, the player's own included, and the answer
+    names them in `replacedBackgrounds`.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

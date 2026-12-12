@@ -396,3 +396,17 @@ test('an updated terrain carries its new map\'s date, and an upload still built 
   assert.deepEqual(old.staleOff, ['Dota+ Autumn']);
   assert.equal(old.record?.enabled, false);
 });
+
+test('a menu background installed from the catalog switches the one that was on off, and names it', async (t) => {
+  const s = stand(t);
+  const layout = 'panorama/layout/dashboard_background_manager.vxml_c';
+  const old = s.pak('pak30', [[layout, 'old']], { categoryId: 'backgrounds', name: 'Old background' })!;
+  s.installer.install = (async () => {
+    fs.writeFileSync(path.join(s.lang, 'pak31_dir.vpk'), buildVpk([entry(layout, 'new')]));
+    return [{ root: 'lang', relPath: 'pak31_dir.vpk' }];
+  }) as never;
+  const r = await s.call('mods:install', { categoryId: 'backgrounds', name: 'New background', fileRef: 'new.vpk' });
+  assert.deepEqual(r.replacedBackgrounds, ['Old background']);
+  assert.equal(s.library.find(old.id)!.enabled, false);
+  assert.equal(r.record.enabled, true);
+});
