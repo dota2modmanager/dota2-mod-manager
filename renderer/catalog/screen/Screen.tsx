@@ -23,6 +23,10 @@ import { PersonButton } from '../../profile/PersonButton.tsx';
 
 interface Props { model: ScreenModel; actions: ScreenActions }
 
+/** The screen's own cards that stand before the mods in the grid, each taking one cell. */
+const leadCount = (m: Extract<ScreenModel, { kind: 'list' }>) => (m.lead?.length ?? 0)
+  + [m.mapLead, m.soundLead, m.backgroundLead, m.hudLead, m.cursorLead, m.rankLead, m.decorLead, m.creatorLead].filter(Boolean).length;
+
 export function Screen({ model, actions }: Props) {
   switch (model.kind) {
     case 'loading':
@@ -81,7 +85,7 @@ function List({ model: m, actions }: { model: Extract<ScreenModel, { kind: 'list
             {m.rankLead && <RankCard m={m.rankLead} onOpen={actions.openRank} />}
             {m.decorLead && <DecorCard m={m.decorLead} onOpen={actions.openDecor} />}
             {m.creatorLead && <CreatorCard onOpen={actions.openCreator} />}
-            <ModGrid listKey={m.key} mods={m.mods.mods} grouped={m.mods.grouped} withCat={m.mods.withCat} emptyText={m.lead?.length || m.mapLead || m.soundLead || m.backgroundLead || m.hudLead || m.cursorLead || m.rankLead || m.decorLead || m.creatorLead ? undefined : m.mods.emptyText}
+            <ModGrid listKey={m.key} mods={m.mods.mods} grouped={m.mods.grouped} withCat={m.mods.withCat} lead={leadCount(m)} emptyText={leadCount(m) ? undefined : m.mods.emptyText}
               onReset={actions.resetFilters} onOpen={actions.openMod} onFavChanged={actions.favChanged} />
           </div>
         </>

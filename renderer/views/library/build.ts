@@ -6,7 +6,7 @@ import { minifyNotice } from '../../core/minify-notice.ts';
 import { plural } from '../../ui/format.ts';
 import { noticeBannerHtml } from '../../ui/notice.ts';
 import { listParts } from '../../library/order.ts';
-import { bulkOffer, selectableCosmetics, selectableMods, tristate } from '../../library/selection.ts';
+import { bulkOffer, memberKey, selectableCosmetics, selectableMods, tristate } from '../../library/selection.ts';
 import type { BannersModel, LibraryModel } from '../../library/model.ts';
 import type { AppSettings } from '../../api/app.ts';
 import { externalRow, modRow, packRow } from './rows.ts';
@@ -79,4 +79,17 @@ export function libraryModel(): LibraryModel {
     external: lib.external.length ? { rows: lib.external.map(externalRow), dupes } : null,
     bulk: bulkOffer(lib.sel, all),
   };
+}
+
+/** Every tick box of My mods in the order the screen shows them, top to bottom, drawn or not: the
+ *  mods, an open pack's members under it, then the cosmetics. The list draws only the rows near
+ *  the screen (ui/windowed.ts), so a Shift-click range (row-select.ts) cannot read it off the page. */
+export function tickOrder(): string[] {
+  const { mods, cosmetics } = listParts(lib.records, lib.search, lib.order);
+  const out: string[] = [];
+  for (const rec of [...mods, ...cosmetics]) {
+    out.push(rec.id);
+    if (rec.kind === 'pack' && lib.open.has(rec.id)) for (const m of rec.members || []) out.push(memberKey(rec.id, m.id));
+  }
+  return out;
 }

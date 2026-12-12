@@ -2,7 +2,9 @@
 .lib-toolbar { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
 .lib-stats { color: var(--text-muted); font-size: 13px; margin-right: auto; }
 .lib-list { display: flex; flex-direction: column; gap: var(--space-2); }
-/* where the next page of rows joins (ui/growing.ts): nothing to see, and no gap of its own */
+/* the rows' offsetParent: a windowed list measures them from its own top (ui/windowed.ts) */
+#libList { position: relative; }
+/* where the rows not drawn stand (ui/windowed.ts): as tall as they are, given that inline */
 .lib-more { height: 1px; margin-top: calc(-1 * var(--space-2)); }
 .lib-row {
   display: flex;
