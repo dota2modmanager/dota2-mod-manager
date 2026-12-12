@@ -7,12 +7,13 @@ import { previewUrl } from '../ui/media.ts';
 import { catName } from '../core/categories.ts';
 import { downloadsOf } from '../core/download-counts.ts';
 import { WorkCard, type WorkMark } from './WorkCard.tsx';
-import type { PubEntry, PubState, Publications } from './publications.ts';
+import type { PubEntry, PubMonth, PubState, Publications } from './publications.ts';
 import type { Mod } from '../catalog/types.ts';
 import { pinKey } from './pins.ts';
 
-/** Months drawn before "Show all". */
-const MONTHS_SHOWN = 6;
+/** Works drawn at first, and added by each "Show more". An author with hundreds of works in a month
+ *  (a card is a picture, a name and a line) froze the page when every one was drawn at once. */
+const PAGE = 36;
 
 const locale = (): string => ({ en: 'en-GB', ru: 'ru-RU' } as Record<string, string>)[window.I18N_LANG] ?? window.I18N_LANG;
 /** "ноябрь 2026 г." with its first letter up: the locale writes Russian months in lower case */
@@ -49,8 +50,18 @@ function Row({ e, onOpen, openLink, pins, onPin }: {
 export function PublicationHistory({ p, onOpen, openLink, pins, onPin }: {
   p: Publications; onOpen: (mod: Mod, from: Element | null) => void; openLink: (url: string) => void; pins: string[]; onPin: (key: string) => void;
 }) {
-  const [all, setAll] = useState(false);
-  const months = all ? p.months : p.months.slice(0, MONTHS_SHOWN);
+  const [budget, setBudget] = useState(PAGE);
+  // the newest works first, up to the budget: the last month drawn may be cut short
+  const months: PubMonth[] = [];
+  let left = budget;
+  for (const month of p.months) {
+    if (left <= 0) break;
+    months.push(month.entries.length <= left ? month : { ...month, entries: month.entries.slice(0, left) });
+    left -= month.entries.length;
+  }
+  const dated = p.months.reduce((n, month) => n + month.entries.length, 0);
+  const undatedShown = left > 0 ? p.undated.slice(0, left) : [];
+  const more = dated + p.undated.length - budget;
   const facts = [
     p.since ? L`Первая публикация: ${monthName(p.since)}` : '',
     p.recent > 0 ? L`за последние 30 дней: ${p.recent}` : '',
@@ -67,16 +78,16 @@ export function PublicationHistory({ p, onOpen, openLink, pins, onPin }: {
         {months.map((month) => (
           <li key={month.key} className="profile-history-month">
             <span className="profile-history-dot" aria-hidden="true" />
-            <h3 className="profile-history-label">{monthName(month.at)}<span>{month.entries.length}</span></h3>
+            <h3 className="profile-history-label">{monthName(month.at)}<span>{p.months.find((x) => x.key === month.key)?.entries.length ?? month.entries.length}</span></h3>
             <ul className="profile-pubs grid">{month.entries.map((e) => <Row key={e.key} e={e} onOpen={onOpen} openLink={openLink} pins={pins} onPin={onPin} />)}</ul>
           </li>
         ))}
-        {all && p.undated.length > 0 && (
+        {undatedShown.length > 0 && (
           <li className="profile-history-month">
             <span className="profile-history-dot" aria-hidden="true" />
             <h3 className="profile-history-label">{L`Без даты`}<span>{p.undated.length}</span></h3>
             <ul className="profile-pubs grid">
-              {p.undated.map((m) => (
+              {undatedShown.map((m) => (
                 <Row key={`${m._cat}/${m.name}`} onOpen={onOpen} openLink={openLink} pins={pins} onPin={onPin}
                   e={{ key: `${m._cat}/${m.name}`, name: m.name, at: 0, state: 'listed', kind: 'new', mod: m, preview: null, url: null, category: m._cat || null }} />
               ))}
@@ -84,10 +95,13 @@ export function PublicationHistory({ p, onOpen, openLink, pins, onPin }: {
           </li>
         )}
       </ol>
-      {(p.months.length > MONTHS_SHOWN || p.undated.length > 0) && (
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAll(!all)}>
-          {all ? L`Свернуть` : L`Показать всю историю`}
+      {more > 0 && (
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBudget(budget + PAGE * 2)}>
+          {L`Показать ещё`} ({Math.min(more, PAGE * 2)})
         </button>
+      )}
+      {budget > PAGE && more <= 0 && (
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBudget(PAGE)}>{L`Свернуть`}</button>
       )}
       <p className="profile-note"><span className="ms" aria-hidden="true">info</span>
         {p.fromSubmissions
