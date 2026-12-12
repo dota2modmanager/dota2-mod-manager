@@ -34,6 +34,7 @@ behind a switch. From the command line it draws a hero as the loadout page shows
 | `crates/mm-render/src/library.rs` | The shader files read so far, kept between heroes |
 | `crates/mm-render/src/loadout.rs` | A hero with its items, from the app's plan or by name, posed at a moment |
 | `crates/mm-render/src/viewer.rs` | A hero kept on the GPU, a frame for each moment, turn, camera and size |
+| `crates/mm-render/src/particle/` | Particle systems: what a `.vpcf_c` says, worked out step by step |
 | `crates/mm-render/src/scene.rs` | What to draw: buffers, pictures, shaders, draw calls |
 | `crates/mm-render/src/gpu.rs` | The device, its memory, running commands |
 | `crates/mm-render/src/renderer.rs` | A scene loaded once, `set_buffer` to move things, `render` for the pixels |
@@ -155,6 +156,16 @@ four items and the pedestal came from these files, and we compared them.
 - **Mesh groups.** A model without groups has 0 in every mask and draws all its meshes. For a dressed
   hero the app's plan names the meshes to hide.
 - **Smooth edges.** The game draws the loadout with one sample a pixel. `Viewer` asks for four.
+
+## How the game's particles work
+
+`mm-core` reads an effect's file with its children (`particle_spec::particle_def`), and
+`particle::Effect` runs it: emitters, initializers, operators, forces, constraints, control points.
+The rules come from `vendor/dota-loadout/src/fx.js`.
+
+The heroes and what they wear start 2,346 effects of 26,645 systems. The test in
+`crates/mm-render/tests/particles.rs` runs each for two seconds and lists the classes and values
+`Effect` skips. None of them sits in more than one system of a hundred. Nothing draws them yet.
 
 ## Drawing a hero
 
