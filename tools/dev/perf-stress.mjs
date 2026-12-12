@@ -13,6 +13,11 @@
  * the run beside --out (open it in DevTools' Performance panel), --profile=int of the presses and
  * keys only; build with MM_NOMINIFY=1 to read names in it. Always on the sandbox, always
  * with --write-jail=sandbox.
+ *
+ * --budget checks the run against tools/dev/perf-budget.json and exits 1 with what went over: a
+ * window busy while idle, a jerky scroll, a long task, a slow press. Run it before a release
+ * (node tools/dev/perf-stress.mjs --cpu=4 --theme=winter --budget); 4.15.0's idle loops would have
+ * failed it on every screen.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -189,3 +194,28 @@ if (opt.profile) {
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, JSON.stringify(report, null, 2));
 await w.close();
+
+if (opt.budget) {
+  const budget = JSON.parse(fs.readFileSync(path.join(root, 'tools', 'dev', 'perf-budget.json'), 'utf8'));
+  const over = overBudget(report, budget, cpu);
+  console.log(over.length ? `over budget (${over.length}):\n  ${over.join('\n  ')}` : 'within budget');
+  process.exitCode = over.length ? 1 : 0;
+}
+
+/** What in a run went past the budget, one line each. The millisecond limits are for --cpu=4 and scale
+ *  with it; a frame's time does not, since it is held to the screen's refresh whatever the CPU. */
+function overBudget(r, b, rate) {
+  const k = rate / 4;
+  const out = [];
+  const check = (what, got, limit, scale = true) => {
+    const at = scale ? Math.round(limit * k) : limit;
+    if (got > at) out.push(`${what}: ${got} > ${at}`);
+  };
+  for (const [tab, t] of Object.entries(r.tabs)) {
+    check(`${tab} idle ms/s`, t.idle.taskMsPerS, b.idleTaskMsPerS);
+    if (t.scroll?.frames?.n) check(`${tab} scroll p95 ms`, t.scroll.frames.p95, b.scrollP95Ms, false);
+    if (t.scroll) check(`${tab} scroll longest task ms`, t.scroll.longestTask, b.scrollLongestTaskMs);
+  }
+  for (const [label, i] of Object.entries(r.interactions || {})) check(`${label} ms`, i.worstMs, b.interactionWorstMs);
+  return out;
+}

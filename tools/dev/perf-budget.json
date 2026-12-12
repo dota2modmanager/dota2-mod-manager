@@ -1,0 +1,7 @@
+{
+  "$comment": "What tools/dev/perf-stress.mjs --budget allows, at --cpu=4 (a weak PC). At another --cpu the millisecond limits scale with it, except the scroll p95, which the screen refresh holds. Set well above what main measures (2026-12-12, sandbox, winter theme: idle 16-175 ms/s, scroll p95 7-35 ms (Presets is the slowest, its pictures arriving as the wheel spins 400 px every 16 ms), worst press 168 ms) and well below what 4.15.0 measured (idle 400-1000 ms/s), so a regression of that kind fails and noise does not.",
+  "idleTaskMsPerS": 250,
+  "scrollP95Ms": 50,
+  "scrollLongestTaskMs": 150,
+  "interactionWorstMs": 250
+}
