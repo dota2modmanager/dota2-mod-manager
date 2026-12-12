@@ -2,6 +2,42 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 4.15.1
+
+### Performance
+
+- **The window stays light when nothing changes.** Looping decorations (the winter garland and
+  snow, theme glows, event animations) no longer redraw the whole window at every refresh of
+  the screen. They step a few times a second instead, and stop entirely while you scroll, type
+  or click, and while the window is hidden or in the background. On a slow PC the idle load of
+  the winter theme drops to about a fifth.
+- **Clicks during a screen change are no longer lost.** Switching tabs used a full-page
+  animation that swallowed every click and scroll while it played. The new screen now fades in
+  and takes input at once. Typing in search and quick tab switching respond far faster.
+- **Long lists draw only what is on screen.** My mods and the catalog grid keep just the rows
+  near the window in the page, so a library of hundreds of mods or a big category scrolls as
+  lightly as a short one.
+- **Smooth wheel scrolling.** A mouse wheel notch now glides the page to its place instead of
+  jumping, at your monitor's full refresh rate. Touchpads, very weak PCs and the system's
+  reduce-motion setting keep the usual scrolling.
+- **Lighter pictures.** Category tiles, library thumbnails and catalog cards load a copy of the
+  picture sized for where it is shown instead of the full one.
+- **Presets and Settings open faster the first time**, drawn in parts over a few frames, and the
+  community presets list no longer stutters while you scroll it.
+- Loading rings out of sight stand still, and hovering a card no longer repaints it.
+
+### Event
+
+- **The app asks the event server far less often.** The server's shared daily request limit ran
+  out. Now the app checks the event every minute or two while the Event tab is open, every ten
+  minutes otherwise, and not at all while the window is hidden.
+
+### Fixes
+
+- **Dragging the window no longer gets stuck to the cursor.** When the app was busy, a released
+  mouse button could leave Windows still moving the window.
+- Bex Bogg is listed under Intelligence in the heroes grid.
+
 ## 4.15.0
 
 ### Winter event
