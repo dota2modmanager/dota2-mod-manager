@@ -102,7 +102,7 @@
       "name": "harvestSchema keeps the whole-game tables it was meant to strip",
       "file": "src/installer-repack.ts",
       "anchor": "export function harvestSchema(inst: Installer, records: LibFile[], vanillaText: string | null): { deltas: SchemaDelta[]; stripped: string[] } {",
-      "from": "const keep = entries.filter((e) => !drop(e));",
+      "from": "const keep = entries.filter((e) => !dropped(entryPath(e), e.data.length, textOnly));",
       "to": "const keep = entries;",
       "test": "test/import.test.ts"
     },
