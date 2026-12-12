@@ -15551,6 +15551,15 @@ export function createTerrainAges({ downloadsDir, gamePath, storeFile, fetchTail
 @param deps.fetchTail     the last bytes of a catalog archive, for a terrain nobody has downloaded yet
 ```
 
+### `terrainAgesFor`
+
+```ts
+export function terrainAgesFor(installer: { downloadsDir?: string; getGamePath?: () => string | null }, fetchTail?: (categoryId: string, fileRef: string) => Promise<Buffer | null>)
+```
+
+The ages for an installer: its download cache, its game, and the store beside the cache. The
+ install side passes `fetchTail` for the catalog's cards; the switches only read records.
+
 ## src/toolchain-bucket.ts
 
 The toolchain's copy in our bucket: where it is, what it is called, and when it is asked first.

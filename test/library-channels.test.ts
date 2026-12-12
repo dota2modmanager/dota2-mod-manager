@@ -248,3 +248,25 @@ test("the ward rings' setting follows their record: switched here, switched ther
   await s.call('mods:remove', rings.id);
   assert.equal(s.stored.get('wardRings'), false);
 });
+
+test('a whole-map terrain older than the game\'s map will not go back on, one at a time or in a selection', async (t) => {
+  const s = stand(t);
+  const gameMap = path.join(s.lang, '..', 'dota', 'maps', 'dota.vpk');
+  fs.mkdirSync(path.dirname(gameMap), { recursive: true });
+  fs.writeFileSync(gameMap, 'valve map');
+  fs.mkdirSync(path.join(s.lang, 'maps'));
+  fs.writeFileSync(path.join(s.lang, 'maps', 'dota.vpk.off'), 'old map');
+  const old = s.library.add({ name: 'Dota+ Autumn', categoryId: 'terrains', fileRef: 'Autumn.zip', files: [{ root: 'lang', relPath: 'maps/dota.vpk' }] } as never);
+  s.library.setEnabled(old.id, false);
+  s.library.update(old.id, { mapBuiltAt: Date.now() - 30 * 24 * 60 * 60 * 1000 } as never);
+  const refusal = say('Ландшафт собран под карту старше той, что сейчас в игре. С ним могут пропасть деревья, упасть FPS и заблокироваться поиск матча, пока автор его не обновит.');
+
+  assert.deepEqual(await s.call('mods:setEnabled', old.id, true), { error: refusal });
+  assert.deepEqual(await s.call('mods:setEnabledMany', [old.id], true), { ok: true, changed: 0, errors: [`Dota+ Autumn: ${refusal}`] });
+  assert.equal(s.library.find(old.id)!.enabled, false);
+  assert.ok(fs.existsSync(path.join(s.lang, 'maps', 'dota.vpk.off')), 'the old map stays off');
+
+  // rebuilt for the current map, it goes on as before
+  s.library.update(old.id, { mapBuiltAt: Date.now() + 60_000 } as never);
+  assert.equal((await s.call('mods:setEnabled', old.id, true) as { ok?: boolean }).ok, true);
+});

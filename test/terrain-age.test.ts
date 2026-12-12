@@ -133,3 +133,34 @@ test('the catalog is asked about each terrain once, and again when its archive c
   assert.equal(asked, 3);
   assert.deepEqual(rebuilt.stale, {}, 'the new build is not old');
 });
+
+test('a failed or refused catalog fetch is asked again next time, not kept as "no map"', async (t) => {
+  const { game, downloads, dir } = sandbox(t);
+  let answer: () => Promise<Buffer | null> = async () => { throw new Error('offline'); };
+  let asked = 0;
+  const ages = createTerrainAges({
+    downloadsDir: downloads, gamePath: () => game, storeFile: path.join(dir, 'store.json'),
+    fetchTail: async () => { asked++; return answer(); },
+  });
+  const catalog = [{ file: 'Autumn.zip' }];
+  assert.deepEqual((await ages.forCatalog(catalog, () => 'a1')).stale, {});
+  answer = async () => null; // a mirror that answered, but not with the file
+  assert.deepEqual((await ages.forCatalog(catalog, () => 'a1')).stale, {});
+  assert.equal(asked, 2, 'neither was remembered');
+  answer = async () => terrainZip(AUG19);
+  assert.deepEqual((await ages.forCatalog(catalog, () => 'a1')).stale, { 'Autumn.zip': true }, 'read once the network is back');
+  answer = async () => { throw new Error('not asked again'); };
+  assert.deepEqual((await ages.forCatalog(catalog, () => 'a1')).stale, { 'Autumn.zip': true });
+  assert.equal(asked, 3, 'a read that worked is kept');
+});
+
+test('a terrain turned on after the once-per-map pass is still caught by the check the switches use', (t) => {
+  const { game, downloads, dir } = sandbox(t);
+  const ages = createTerrainAges({ downloadsDir: downloads, gamePath: () => game, storeFile: path.join(dir, 'store.json') });
+  const rec = terrain({ mapBuiltAt: AUG19 });
+  assert.deepEqual(ages.switchOffStale([rec], () => {}), ['Dota+ Autumn']);
+  assert.deepEqual(ages.switchOffStale([rec], () => {}), [], 'once per map');
+  assert.equal(ages.isStaleRecord(rec), true);
+  assert.equal(ages.isStaleRecord(terrain({ mapBuiltAt: SEP3 + DAY })), false);
+  assert.equal(ages.isStaleRecord({ ...terrain({ mapBuiltAt: AUG19 }), files: [{ root: 'lang', relPath: 'pak12_dir.vpk' }] } as never), false, 'a pak terrain leaves the map alone');
+});

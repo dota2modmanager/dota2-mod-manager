@@ -35,7 +35,7 @@
     "src/channel-args.ts": 329,
     "src/i18n-en.ts": 313,
     "src/i18n-zh-CN.ts": 316,
-    "src/ipc-library.ts": 304,
+    "src/ipc-library.ts": 311,
     "src/hero-preview.ts": 307,
     "src/main.ts": 305,
     "src/page/api.js": 430,

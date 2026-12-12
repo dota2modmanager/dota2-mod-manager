@@ -12,7 +12,7 @@ import { t } from './i18n.ts';
 import { updateMod } from './mod-update.ts';
 import { fetchMirrored } from './net.ts';
 import { fileUrl } from './installer-downloads.ts';
-import { createTerrainAges, TAIL_BYTES } from './terrain-age.ts';
+import { terrainAgesFor, TAIL_BYTES } from './terrain-age.ts';
 import { createNoticeText } from './notice-text.ts';
 import { createModsListing } from './mods-listing.ts';
 import { screamGuardFor } from './scream-guard.ts';
@@ -35,15 +35,10 @@ export function registerModsIpc({
   // what win:isMaximized did on the first run after this file was split out.
 
   // whole-map terrains against the game's own map (src/terrain-age.ts)
-  const terrainAges = createTerrainAges({
-    downloadsDir: installer.downloadsDir,
-    gamePath: () => (installer.getGamePath ? installer.getGamePath() : null),
-    storeFile: installer.downloadsDir && path.join(path.dirname(installer.downloadsDir), 'terrain-ages.json'),
-    fetchTail: async (categoryId, file) => {
-      // the same address an install downloads from
-      const res = await fetchMirrored(fileUrl(categoryId, file), { headers: { Range: `bytes=-${TAIL_BYTES}` } });
-      return res.ok ? Buffer.from(await res.arrayBuffer()) : null;
-    },
+  const terrainAges = terrainAgesFor(installer, async (categoryId, file) => {
+    // the same address an install downloads from
+    const res = await fetchMirrored(fileUrl(categoryId, file), { headers: { Range: `bytes=-${TAIL_BYTES}` } });
+    return res.ok ? Buffer.from(await res.arrayBuffer()) : null;
   });
   const switchOff = (rec: LibRecord) => FileTx.run(() => {
     installer.setEnabled(rec.files, false, rec.id);
@@ -118,6 +113,10 @@ export function registerModsIpc({
       // a whole-map terrain keeps the date its map was built, while the archive is at hand
       const mapBuiltAt = terrainAges.builtAtOf(rec);
       if (Number.isFinite(mapBuiltAt)) library.update(rec.id, { mapBuiltAt });
+      // one built for an older map than the game's goes in off, with the toast the once-per-map
+      // pass gives: installed after that pass, it would serve the old map (issue #122)
+      const made = library.find(rec.id) || rec;
+      const staleOff = terrainAges.isStaleRecord(made) ? (switchOff(made), [made.name]) : [];
       // lift any item-schema changes out of the mod and rebuild the schema pak
       const harvest = schemaService.harvest(rec);
       if (harvest && harvest.deltas) schemaService.refresh();
@@ -132,7 +131,7 @@ export function registerModsIpc({
       sendProgress({ type: 'done', label: payload.name });
       // the catalog's download counter hears of it after the install is done, and never holds it up
       countInstall(payload.categoryId, payload.name, payload.styleLabel);
-      return { ok: true, record: rec, replaced, folded };
+      return { ok: true, record: library.find(rec.id) || rec, replaced, folded, staleOff };
     } catch (err) {
       sendProgress({ type: 'error', label: payload.name, message: errorText(err) });
       return { error: errorText(err) };

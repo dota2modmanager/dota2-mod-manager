@@ -16,6 +16,7 @@ import { errorText } from './error-text.ts';
 import { FileTx } from './file-tx.ts';
 import { removeEverything } from './remove-everything.ts';
 import { isWardRings } from './ward-rings-service.ts';
+import { terrainAgesFor } from './terrain-age.ts';
 import type { AppContext } from './app-context.ts';
 import type { LibRecord } from './types.ts';
 
@@ -66,6 +67,10 @@ export function registerLibraryIpc({
     } catch (err) { return { error: errorText(err) }; }
   });
 
+  /* A whole-map terrain older than the game's map stays off: the once-per-map pass switched it
+     off, and on again it would serve the old map (src/terrain-age.ts, issue #122). */
+  const terrainAges = terrainAgesFor(installer);
+  const staleRefusal = () => t('Ландшафт собран под карту старше той, что сейчас в игре. С ним могут пропасть деревья, упасть FPS и заблокироваться поиск матча, пока автор его не обновит.');
   ipcMain.handle('mods:setEnabled', async (e, id, enabled) => {
     const stop = blocked('toggle'); // Dota open: it holds the files
     if (stop) return stop;
@@ -73,6 +78,7 @@ export function registerLibraryIpc({
     if (!rec) return { error: t('Мод не найден') };
     // a copy of the pumpkin's mod this install did not earn stays off (src/scream-guard.ts)
     if (enabled && rec.cheat) return { error: t('Жульничество наказуемо гадостью') };
+    if (enabled && terrainAges.isStaleRecord(rec)) return { error: staleRefusal() };
     try {
       // One change: the other set switched off, this one on, and both records. A failure on the
       // last rename leaves the folder and the library as they were, not the old set off and the
@@ -154,6 +160,7 @@ export function registerLibraryIpc({
     for (const id of Array.isArray(ids) ? ids : []) {
       const rec = library.find(id);
       if (!rec || rec.enabled === !!enabled || (enabled && rec.cheat)) continue;
+      if (enabled && terrainAges.isStaleRecord(rec)) { errors.push(`${rec.name}: ${staleRefusal()}`); continue; }
       try {
         FileTx.run(() => {
           installer.setEnabled(rec.files, !!enabled, rec.id);

@@ -95,6 +95,10 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
   - The older binary KV3, `VKV\x03`, is read by `readKv3` itself (#800, `src/kv3-legacy.ts`): all
     338 such blocks in pak01 are particle snapshots, which the 3D preview read as nothing. A
     changed one is written back as a newer block.
+  - Stale whole-map terrains the once-per-map pass missed (#1057, `src/terrain-age.ts`): one
+    turned on afterwards is refused with the reason, one installed afterwards goes in off
+    (`staleOff`), and a failed catalog fetch is asked again instead of kept as "no map". The
+    "Own map" half waits for the map maker (`decor:*`).
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

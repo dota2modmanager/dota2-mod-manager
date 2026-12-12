@@ -143,6 +143,12 @@ export function createTerrainAges({ downloadsDir, gamePath, storeFile, fetchTail
     return out;
   }
 
+  /** Whether a record is a whole-map terrain older than the game's map. Turning one on, or
+   *  installing one, after the once-per-map pass must not leave the old map serving (issue #122). */
+  function isStaleRecord(rec: TerrainRecord): boolean {
+    return !!mapFileOf(rec) && isStale(builtAtOf(rec), gameMapTime(gamePath()));
+  }
+
   /**
    * Switch off the whole-map terrains that are older than the game's map, once per map: the
    * first time a map is seen, and again after Valve changes it. Somebody who turns one back on
@@ -182,11 +188,15 @@ export function createTerrainAges({ downloadsDir, gamePath, storeFile, fetchTail
       if (!/\.zip$/i.test(file)) continue;
       const hash = hashOf(file) || `name:${file}`;
       if (known[file] && known[file].hash === hash) { ages[file] = known[file].builtAt; continue; }
-      let builtAt: number | null = null;
-      try { builtAt = mapTimeInZip(await fetchTail('terrains', file)); } catch { /* unknown is not old */ }
-      // an archive with no map in it is remembered as such, and not asked about again
-      known[file] = { hash, builtAt };
+      let tail: Buffer | null = null;
+      try { tail = await fetchTail('terrains', file); } catch { /* unknown is not old */ }
+      const builtAt = mapTimeInZip(tail);
       ages[file] = builtAt;
+      // an archive read with no map in it is remembered as such, and not asked about again; a
+      // fetch that failed (offline, a mirror down) is asked again next time, not kept as "no map"
+      // with the card left unmarked for good (issue #122)
+      if (!tail) continue;
+      known[file] = { hash, builtAt };
       changed = true;
     }
     if (changed) save({ ...load(), catalog: known });
@@ -196,6 +206,17 @@ export function createTerrainAges({ downloadsDir, gamePath, storeFile, fetchTail
     return { mapAt, ages, stale };
   }
 
-  return { builtAtOf, forRecords, switchOffStale, forCatalog };
+  return { builtAtOf, forRecords, isStaleRecord, switchOffStale, forCatalog };
 }
 
+/** The ages for an installer: its download cache, its game, and the store beside the cache. The
+ *  install side passes `fetchTail` for the catalog's cards; the switches only read records. */
+export function terrainAgesFor(installer: { downloadsDir?: string; getGamePath?: () => string | null },
+  fetchTail?: (categoryId: string, fileRef: string) => Promise<Buffer | null>) {
+  return createTerrainAges({
+    downloadsDir: installer.downloadsDir,
+    gamePath: () => (installer.getGamePath ? installer.getGamePath() : null),
+    storeFile: installer.downloadsDir && path.join(path.dirname(installer.downloadsDir), 'terrain-ages.json'),
+    fetchTail,
+  });
+}

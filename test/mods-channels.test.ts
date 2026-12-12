@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import AdmZip from 'adm-zip';
 import { Installer } from '../src/installer.ts';
 import { Library } from '../src/library.ts';
 import { registerModsIpc } from '../src/ipc-mods.ts';
@@ -65,7 +66,7 @@ function stand(t: TestContext) {
   const fpOf = (slot: string) => fingerprintVpk(readVpkIndexFile(path.join(lang, `${slot}_dir.vpk`)));
   const list = async () => (await call('mods:list')) as { installed: Row[]; external: Row[]; slots: number };
   return {
-    lang, installer, library, matches, call, pak, fpOf, list, progress, calls,
+    game, lang, installer, library, matches, call, pak, fpOf, list, progress, calls,
     schema: (on: boolean) => { schemaOn = on; },
     harvestGives: (h: typeof harvest) => { harvest = h; },
     refreshed: () => refreshed,
@@ -330,4 +331,34 @@ test('item blocks lifted at install rebuild the table once; a failed install add
   assert.match(r.error, /the mirror said no/);
   assert.equal(s.library.list().some((x) => x.name === 'Broken'), false);
   assert.deepEqual(s.progress.at(-1), { type: 'error', label: 'Broken', message: 'the mirror said no' });
+});
+
+test('a whole-map terrain built for an older map than the game\'s goes in switched off, and says so', async (t) => {
+  const s = stand(t);
+  fs.mkdirSync(path.join(s.game, 'dota', 'maps'), { recursive: true });
+  fs.writeFileSync(path.join(s.game, 'dota', 'maps', 'dota.vpk'), 'valve map');
+  const dl = path.join(String(s.installer.downloadsDir), 'terrains');
+  fs.mkdirSync(dl, { recursive: true });
+  const archive = (name: string, at: number) => {
+    const zip = new AdmZip();
+    zip.addFile('maps/dota.vpk', Buffer.alloc(64, 7));
+    zip.getEntry('maps/dota.vpk')!.header.time = new Date(at);
+    fs.writeFileSync(path.join(dl, name), zip.toBuffer());
+  };
+  archive('Old.zip', Date.now() - 40 * 24 * 60 * 60 * 1000);
+  archive('New.zip', Date.now() + 2 * 24 * 60 * 60 * 1000);
+  s.installer.install = (async () => {
+    fs.mkdirSync(path.join(s.lang, 'maps'), { recursive: true });
+    fs.writeFileSync(path.join(s.lang, 'maps', 'dota.vpk'), 'a terrain');
+    return [{ root: 'lang', relPath: 'maps/dota.vpk' }];
+  }) as never;
+
+  const old = await s.call('mods:install', { categoryId: 'terrains', name: 'Dota+ Autumn', fileRef: 'Old.zip' });
+  assert.deepEqual(old.staleOff, ['Dota+ Autumn']);
+  assert.equal(old.record.enabled, false);
+  assert.ok(fs.existsSync(path.join(s.lang, 'maps', 'dota.vpk.off')), 'the old map is not served');
+
+  const fresh = await s.call('mods:install', { categoryId: 'terrains', name: 'Dota+ Winter', fileRef: 'New.zip' });
+  assert.deepEqual(fresh.staleOff, []);
+  assert.equal(fresh.record.enabled, true);
 });
