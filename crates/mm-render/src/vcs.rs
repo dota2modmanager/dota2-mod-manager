@@ -7,20 +7,19 @@
 
 use std::io::Read;
 
-use mm_core::kv3::{self, Node};
+use mm_core::kv3;
 use mm_core::resource;
 use ruzstd::decoding::{Dictionary, FrameDecoder, StreamingDecoder};
 
+use crate::tables::{self, err, Combo, Fields, Place, Rule, Variable};
 use crate::{Error, Result};
 
 const ZSTD_FRAME: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
 const ZSTD_DICTIONARY: [u8; 4] = [0x37, 0xa4, 0x30, 0xec];
 const DICTIONARY_SIZE: usize = 65536;
+/// Ahead of each frame: the packing (-5 for zstd with the dictionary), the size unpacked and packed.
+const FRAME_HEADER: usize = 12;
 const SPIRV_MAGIC: u32 = 0x0723_0203;
-
-fn err<T>(m: impl Into<String>) -> Result<T> {
-    Err(Error::Shader(m.into()))
-}
 
 fn u32_at(b: &[u8], at: usize) -> Result<u32> {
     match b.get(at..at.saturating_add(4)) {
@@ -45,32 +44,34 @@ fn find_dictionary(dll: &[u8], id: u32) -> Option<&[u8]> {
     dll.get(at..at + DICTIONARY_SIZE)
 }
 
-/// One switch: its name, the values it was compiled for and its weight in the variant's number.
-#[derive(Debug, Clone, PartialEq)]
-struct Combo {
-    name: String,
-    min: i64,
-    max: i64,
-    weight: i64,
-}
-
 /// A shader file with its metadata read, and the dictionary its variants are packed against.
 pub struct ShaderFile {
     file: Vec<u8>,
     dictionary: Vec<u8>,
-    /// Where the first frame starts: the metadata counts from there.
+    /// Where the compiled shaders start: the metadata counts from there.
     frames: usize,
     static_combos: Vec<Combo>,
     dynamic_combos: Vec<Combo>,
+    rules: Vec<Rule>,
+    variables: Vec<Variable>,
     static_ids: Vec<i64>,
     variants: Vec<Variant>,
     chunks: Vec<Chunk>,
 }
 
 struct Variant {
+    constants: usize,
+    places: Vec<Place>,
     chunk: usize,
     dynamic_ids: Vec<i64>,
     index: Vec<i64>,
+}
+
+/// One variant of a shader: its code, how many bytes its constants take and where its variables are.
+pub struct Compiled<'a> {
+    pub spirv: Vec<u32>,
+    pub constants: usize,
+    pub places: &'a [Place],
 }
 
 struct Chunk {
@@ -84,69 +85,76 @@ impl ShaderFile {
     pub fn read(file: Vec<u8>, material_system: &[u8]) -> Result<ShaderFile> {
         let data = resource::data_block(&file).map_err(|e| Error::Shader(e.to_string()))?;
         let kv = kv3::read(data).map_err(|e| Error::Shader(format!("{e:?}")))?;
-        let root = &kv.root;
-        let list = |n: &'static str| match root.get(n) {
-            Some(x) => Ok(x.items()),
-            None => err(format!("no {n}")),
-        };
-        let number = |n: &Node| kv.number_of(n).map(|v| v as i64);
-        let field = |n: &Node, k: &str| match n.get(k).and_then(number) {
-            Some(v) => Ok(v),
-            None => err(format!("no {k}")),
-        };
-        let numbers =
-            |n: &Node, k: &str| n.get(k).map_or(Vec::new(), |x| x.items().iter().filter_map(number).collect());
-        let combos = |n| -> Result<Vec<Combo>> {
-            list(n)?
-                .iter()
-                .map(|c| {
-                    Ok(Combo {
-                        name: c.get("m_szName").and_then(Node::as_str).unwrap_or_default().to_string(),
-                        min: field(c, "m_nMin")?,
-                        max: field(c, "m_nMax")?,
-                        weight: field(c, "m_nComboIndexValue")?,
-                    })
-                })
-                .collect()
-        };
-        let variants = list("m_staticComboData")?
-            .iter()
+        let root = Fields { kv: &kv, node: &kv.root };
+        let variants = root
+            .list("m_staticComboData")?
             .map(|v| {
+                let all = v.child("m_allVars").map_or(Vec::new(), |a| a.numbers("m_indexAndRegisterOffsetArray"));
                 Ok(Variant {
-                    chunk: field(v, "m_nByteCodeDataIdx")? as usize,
-                    dynamic_ids: numbers(v, "m_dynamicComboIDs"),
-                    index: numbers(v, "m_byteCodeIndex"),
+                    constants: v.number("m_nConstantBufferSize")? as usize,
+                    places: all.into_iter().map(Place::unpack).collect(),
+                    chunk: v.number("m_nByteCodeDataIdx")? as usize,
+                    dynamic_ids: v.numbers("m_dynamicComboIDs"),
+                    index: v.numbers("m_byteCodeIndex"),
                 })
             })
             .collect::<Result<Vec<_>>>()?;
-        let chunks = list("m_byteCodeData")?
-            .iter()
+        let chunks = root
+            .list("m_byteCodeData")?
             .map(|c| {
                 Ok(Chunk {
-                    at: field(c, "m_nOffs")? as usize,
-                    size: field(c, "m_nSize")? as usize,
-                    inner: numbers(c, "m_offs").into_iter().map(|x| x as usize).collect(),
+                    at: c.number("m_nOffs")? as usize,
+                    size: c.number("m_nSize")? as usize,
+                    inner: c.numbers("m_offs").into_iter().map(|x| x as usize).collect(),
                 })
             })
             .collect::<Result<Vec<_>>>()?;
-        let (static_combos, dynamic_combos) = (combos("m_staticComboArray")?, combos("m_dynamicComboArray")?);
-        let static_ids = numbers(root, "m_staticComboIDs");
+        let static_combos = tables::combos(root, "m_staticComboArray")?;
+        let dynamic_combos = tables::combos(root, "m_dynamicComboArray")?;
+        let mut rules = tables::rules(root, "m_staticComboRuleArray", &static_combos, &dynamic_combos)?;
+        rules.extend(tables::rules(root, "m_dynamicComboRuleArray", &static_combos, &dynamic_combos)?);
+        let variables = tables::variables(root)?;
+        let static_ids = root.numbers("m_staticComboIDs");
 
         let end = u32_at(&file, 0)? as usize;
-        let after = file.get(end..).unwrap_or_default();
-        let Some(frames) = after.windows(4).position(|w| w == ZSTD_FRAME).map(|p| p + end) else {
-            return err("no compiled shaders after the metadata");
+        let id = match file.get(end + FRAME_HEADER..) {
+            Some(b) if b.starts_with(&ZSTD_FRAME) => frame_dictionary(b),
+            _ => return err("no compiled shaders after the metadata"),
         };
-        let id = frame_dictionary(&file[frames..]);
         let Some(dictionary) = find_dictionary(material_system, id) else {
             return err(format!("no zstd dictionary {id} in materialsystem2.dll"));
         };
         let dictionary = dictionary.to_vec();
-        Ok(ShaderFile { file, dictionary, frames, static_combos, dynamic_combos, static_ids, variants, chunks })
+        Ok(ShaderFile {
+            file,
+            dictionary,
+            frames: end,
+            static_combos,
+            dynamic_combos,
+            rules,
+            variables,
+            static_ids,
+            variants,
+            chunks,
+        })
     }
 
-    /// The SPIR-V of the variant with these switches; one not named is at its lowest value.
-    pub fn spirv(&self, switches: &[(&str, i64)]) -> Result<Vec<u32>> {
+    pub fn variables(&self) -> &[Variable] {
+        &self.variables
+    }
+
+    /// The switches as the game would set them: `wanted` answers for each one, and the shader's own
+    /// rules turn off what does not go together.
+    pub fn switches(&self, wanted: impl Fn(&Combo) -> i64) -> Vec<(&str, i64)> {
+        let combos = || self.static_combos.iter().chain(&self.dynamic_combos);
+        let mut on: Vec<(&str, i64)> =
+            combos().map(|c| (c.name.as_str(), wanted(c).clamp(c.min, c.max.max(c.min)))).collect();
+        tables::settle(&mut on, &self.rules);
+        on
+    }
+
+    /// The variant with these switches; one not named is at its lowest value.
+    pub fn compiled(&self, switches: &[(&str, i64)]) -> Result<Compiled<'_>> {
         for (name, value) in switches {
             let known = self.static_combos.iter().chain(&self.dynamic_combos).find(|c| c.name == *name);
             match known {
@@ -182,12 +190,12 @@ impl ShaderFile {
         if words.first() != Some(&SPIRV_MAGIC) {
             return err("not SPIR-V: is this a shader of the Vulkan add-on?");
         }
-        Ok(words)
+        Ok(Compiled { spirv: words, constants: variant.constants, places: &variant.places })
     }
 
     fn unpack(&self, chunk: &Chunk) -> Result<Vec<u8>> {
         let at = self.frames.saturating_add(chunk.at);
-        let Some(packed) = self.file.get(at..at.saturating_add(chunk.size)) else {
+        let Some(packed) = self.file.get(at.saturating_add(FRAME_HEADER)..at.saturating_add(chunk.size)) else {
             return err("the byte code runs past the file");
         };
         let mut decoder = FrameDecoder::new();
@@ -200,6 +208,16 @@ impl ShaderFile {
             .map_err(|e| Error::Shader(e.to_string()))?;
         Ok(out)
     }
+}
+
+/// The names of the material's switches (`F_...`) in the order the other files count them, out of
+/// the shader's `_features.vcs`.
+pub fn features(file: &[u8]) -> Result<Vec<String>> {
+    let data = resource::data_block(file).map_err(|e| Error::Shader(e.to_string()))?;
+    let kv = kv3::read(data).map_err(|e| Error::Shader(format!("{e:?}")))?;
+    let root = Fields { kv: &kv, node: &kv.root };
+    let all = tables::combos(root.child("m_programData").unwrap_or(root), "m_staticComboArray")?;
+    Ok(all.into_iter().map(|c| c.name).collect())
 }
 
 #[cfg(test)]
@@ -243,7 +261,7 @@ mod tests {
             ("D_BLEND_WEIGHT_COUNT", 4),
             ("D_COMPRESSED_NORMALS_AND_TANGENTS", 1),
         ];
-        assert_eq!(shader.spirv(&on).unwrap().len(), 9704 / 4);
-        assert!(shader.spirv(&[("S_NO_SUCH", 1)]).is_err());
+        assert_eq!(shader.compiled(&on).unwrap().spirv.len(), 9704 / 4);
+        assert!(shader.compiled(&[("S_NO_SUCH", 1)]).is_err());
     }
 }

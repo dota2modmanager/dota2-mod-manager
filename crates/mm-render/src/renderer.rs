@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use ash::{vk, Device};
 
-use crate::scene::{Binding, Draw, Image, Resource, Sampler, Scene, Shader};
+use crate::scene::{Binding, Draw, Image, Resource, Sampler, Scene, Shader, Shape};
 use crate::{Error, Gpu, Result};
 
 const COLOR: vk::Format = vk::Format::R8G8B8A8_SRGB;
@@ -21,8 +21,8 @@ fn scene_error<T>(m: impl Into<String>) -> Result<T> {
     Err(Error::Scene(m.into()))
 }
 
-fn whole(aspect: vk::ImageAspectFlags, mips: u32) -> vk::ImageSubresourceRange {
-    vk::ImageSubresourceRange::default().aspect_mask(aspect).level_count(mips).layer_count(1)
+fn whole(aspect: vk::ImageAspectFlags, mips: u32, layers: u32) -> vk::ImageSubresourceRange {
+    vk::ImageSubresourceRange::default().aspect_mask(aspect).level_count(mips).layer_count(layers)
 }
 
 fn aspect_of(format: vk::Format) -> vk::ImageAspectFlags {
@@ -274,19 +274,25 @@ impl Renderer {
     fn image(
         &mut self,
         format: vk::Format,
+        shape: Shape,
         size: [u32; 2],
         mips: u32,
         usage: vk::ImageUsageFlags,
     ) -> Result<vk::Image> {
         // the game reads an sRGB picture as plain numbers too
         let mutable = aspect_of(format) == vk::ImageAspectFlags::COLOR;
+        let mut flags = if mutable { vk::ImageCreateFlags::MUTABLE_FORMAT } else { vk::ImageCreateFlags::empty() };
+        if shape == Shape::Cube {
+            flags |= vk::ImageCreateFlags::CUBE_COMPATIBLE;
+        }
+        let volume = matches!(shape, Shape::Volume(_));
         let info = vk::ImageCreateInfo::default()
-            .flags(if mutable { vk::ImageCreateFlags::MUTABLE_FORMAT } else { vk::ImageCreateFlags::empty() })
-            .image_type(vk::ImageType::TYPE_2D)
+            .flags(flags)
+            .image_type(if volume { vk::ImageType::TYPE_3D } else { vk::ImageType::TYPE_2D })
             .format(format)
-            .extent(vk::Extent3D { width: size[0], height: size[1], depth: 1 })
+            .extent(vk::Extent3D { width: size[0], height: size[1], depth: shape.depth(0) })
             .mip_levels(mips)
-            .array_layers(1)
+            .array_layers(shape.layers())
             .samples(vk::SampleCountFlags::TYPE_1)
             .usage(usage);
         // SAFETY: image and memory are kept in the lists Drop frees.
@@ -303,14 +309,25 @@ impl Renderer {
         }
     }
 
-    fn view(&mut self, image: vk::Image, format: vk::Format, mips: u32, opaque: bool) -> Result<vk::ImageView> {
+    fn view(
+        &mut self,
+        image: vk::Image,
+        shape: Shape,
+        format: vk::Format,
+        mips: u32,
+        opaque: bool,
+    ) -> Result<vk::ImageView> {
         let a = if opaque { vk::ComponentSwizzle::ONE } else { vk::ComponentSwizzle::IDENTITY };
         let info = vk::ImageViewCreateInfo::default()
             .image(image)
-            .view_type(vk::ImageViewType::TYPE_2D)
+            .view_type(match shape {
+                Shape::Flat => vk::ImageViewType::TYPE_2D,
+                Shape::Cube => vk::ImageViewType::CUBE,
+                Shape::Volume(_) => vk::ImageViewType::TYPE_3D,
+            })
             .format(format)
             .components(vk::ComponentMapping::default().a(a))
-            .subresource_range(whole(aspect_of(format), mips));
+            .subresource_range(whole(aspect_of(format), mips, shape.layers()));
         // SAFETY: the image is live, and the view is kept in the list Drop frees.
         let view = unsafe { self.gpu.device.create_image_view(&info, None) }?;
         self.views.push(view);
@@ -325,34 +342,36 @@ impl Renderer {
         let mut copies = Vec::new();
         for (i, picture) in images.iter().enumerate() {
             let mips = picture.mips.len() as u32;
-            if mips == 0 || mips > 32 - picture.width.max(picture.height).leading_zeros() {
+            if mips == 0 || mips > 32 - picture.width.max(picture.height).max(picture.shape.depth(0)).leading_zeros() {
                 return scene_error(format!("picture {i}: {mips} mips at {}x{}", picture.width, picture.height));
             }
             let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST;
-            let image = self.image(picture.format, [picture.width, picture.height], mips, usage)?;
+            let image = self.image(picture.format, picture.shape, [picture.width, picture.height], mips, usage)?;
             let mut regions = Vec::new();
             for (level, bytes) in picture.mips.iter().enumerate() {
                 let (w, h) = ((picture.width >> level).max(1), (picture.height >> level).max(1));
-                let Some(need) = level_size(picture.format, w, h) else {
+                let Some(slice) = level_size(picture.format, w, h) else {
                     return scene_error(format!("picture {i} is {:?}, which is not read yet", picture.format));
                 };
+                let depth = picture.shape.depth(level);
+                let need = slice * (picture.shape.layers() * depth) as usize;
                 if bytes.len() < need {
                     return scene_error(format!("picture {i}, mip {level}: {} bytes of {need}", bytes.len()));
                 }
                 let layer = vk::ImageSubresourceLayers::default()
                     .aspect_mask(aspect_of(picture.format))
                     .mip_level(level as u32)
-                    .layer_count(1);
+                    .layer_count(picture.shape.layers());
                 regions.push(
                     vk::BufferImageCopy::default()
                         .buffer_offset(staging.len() as u64)
                         .image_subresource(layer)
-                        .image_extent(vk::Extent3D { width: w, height: h, depth: 1 }),
+                        .image_extent(vk::Extent3D { width: w, height: h, depth }),
                 );
                 staging.extend(&bytes[..need]);
                 staging.resize(staging.len().next_multiple_of(16), 0);
             }
-            copies.push((image, whole(aspect_of(picture.format), mips), regions));
+            copies.push((image, whole(aspect_of(picture.format), mips, picture.shape.layers()), regions));
         }
         let host = vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
         let mut from = Mapped::new(&self.gpu, staging.len() as u64, vk::BufferUsageFlags::TRANSFER_SRC, &[host])?;
@@ -406,9 +425,10 @@ impl Renderer {
     fn make_target(&mut self) -> Result<()> {
         use vk::{AccessFlags as A, ImageLayout as L, ImageUsageFlags as U, PipelineStageFlags as S};
         let size = [self.width, self.height];
-        self.target = self.image(COLOR, size, 1, U::COLOR_ATTACHMENT | U::TRANSFER_SRC)?;
-        let depth = self.image(DEPTH, size, 1, U::DEPTH_STENCIL_ATTACHMENT)?;
-        let views = [self.view(self.target, COLOR, 1, false)?, self.view(depth, DEPTH, 1, false)?];
+        self.target = self.image(COLOR, Shape::Flat, size, 1, U::COLOR_ATTACHMENT | U::TRANSFER_SRC)?;
+        let depth = self.image(DEPTH, Shape::Flat, size, 1, U::DEPTH_STENCIL_ATTACHMENT)?;
+        let views =
+            [self.view(self.target, Shape::Flat, COLOR, 1, false)?, self.view(depth, Shape::Flat, DEPTH, 1, false)?];
         let attachment = |format, end| {
             vk::AttachmentDescription::default()
                 .format(format)
@@ -550,7 +570,7 @@ impl Renderer {
             Resource::Image { image: i, format, opaque } => {
                 let Some(picture) = scene.images.get(i) else { return scene_error(format!("no picture {i}")) };
                 // pictures were loaded first, so they sit at the same places
-                let view = self.view(self.images[i], format, picture.mips.len() as u32, opaque)?;
+                let view = self.view(self.images[i], picture.shape, format, picture.mips.len() as u32, opaque)?;
                 image[0] = vk::DescriptorImageInfo::default()
                     .image_view(view)
                     .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);

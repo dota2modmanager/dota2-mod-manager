@@ -4,10 +4,14 @@
 //! `vcs` takes a shader variant out of the game's files, `scene` says what to draw, `renderer`
 //! draws it and gives the pixels back. README.md says what is done and what is next.
 
+pub mod expression;
 mod gpu;
+pub mod material;
 pub mod model;
 pub mod renderer;
 pub mod scene;
+pub mod tables;
+pub mod texture;
 pub mod vcs;
 
 pub use ash::vk;
@@ -24,6 +28,10 @@ pub enum Error {
     Scene(String),
     #[error("shader: {0}")]
     Shader(String),
+    #[error("material: {0}")]
+    Material(String),
+    #[error("texture: {0}")]
+    Texture(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

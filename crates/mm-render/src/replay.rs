@@ -6,7 +6,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-use mm_render::scene::{Attribute, Binding, Blend, Draw, Image, Resource, Sampler, Scene, Shader, State, Stream};
+use mm_render::scene::{
+    Attribute, Binding, Blend, Draw, Image, Resource, Sampler, Scene, Shader, Shape, State, Stream,
+};
 use mm_render::{vk, Gpu, Renderer};
 use serde::Deserialize;
 
@@ -212,7 +214,7 @@ impl Loading<'_> {
             return Ok(i);
         }
         let mips = t.subs.iter().map(|s| std::fs::read(self.folder.join(&s.data))).collect::<Result<_, _>>()?;
-        self.scene.images.push(Image { format: format(&t.fmt)?, width: t.w, height: t.h, mips });
+        self.scene.images.push(Image { format: format(&t.fmt)?, shape: Shape::Flat, width: t.w, height: t.h, mips });
         self.images.insert(key, self.scene.images.len() - 1);
         Ok(self.scene.images.len() - 1)
     }
