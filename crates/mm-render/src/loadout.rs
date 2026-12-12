@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::animation::{Animations, Clip};
 use crate::assembly::{assemble, Figure, Files};
+use crate::cloth::{Cloth, Swing, STEP};
 use crate::library::Library;
 use crate::model::Model;
 use crate::pose::{joined, playing, resting, skin, worn, Playing, Rows, STILL};
@@ -104,7 +105,7 @@ impl Loadout<'_> {
     /// `viewport` is the part of the picture the hero's window takes: x, y, width, height.
     pub fn scene(&self, files: &Files, library: &mut Library, size: (u32, u32), viewport: [f32; 4]) -> Result<Scene> {
         let dressed = Dressed::read(files, &self.dress(files)?)?;
-        let figures = dressed.figures(None, self.seconds, 0.0);
+        let figures = dressed.figures(&mut Air::default(), None, self.seconds, 0.0);
         assemble(files, library, &figures, &dressed.stage, size, viewport)
     }
 }
@@ -112,6 +113,7 @@ impl Loadout<'_> {
 struct Body {
     model: Model,
     motions: Animations,
+    cloth: Option<Cloth>,
     worn: Worn,
 }
 
@@ -120,8 +122,10 @@ impl Body {
         let path = &worn.model;
         let file = (files.game)(&format!("{path}_c")).ok_or_else(|| Error::Scene(format!("no {path}")))?;
         let wrong = |e| Error::Scene(format!("{path}: {e}"));
+        let model = Model::read(&file).map_err(wrong)?;
         Ok(Body {
-            model: Model::read(&file).map_err(wrong)?,
+            cloth: Cloth::read(&file, &model.bones).map_err(wrong)?,
+            model,
             motions: Animations::read(&file).map_err(wrong)?,
             worn: worn.clone(),
         })
@@ -150,6 +154,23 @@ impl Body {
             hidden: self.worn.hidden.as_deref(),
         }
     }
+}
+
+/// How long the cloth falls before the first frame, in steps, and how much of its speed it keeps at
+/// each: a hook on a chain would swing for half a minute otherwise.
+const SETTLED: i64 = 120;
+const CALM: f32 = 0.9;
+/// A gap between two frames longer than this is not swung through, the cloth settles anew.
+const GAP: i64 = 30;
+
+/// The cloth of everyone in a dress between two frames.
+#[derive(Debug, Clone, Default)]
+pub struct Air {
+    clip: Option<String>,
+    /// The last step taken, counted from the start of the clip.
+    step: i64,
+    /// The hero's, then the items'; None for one without cloth.
+    swings: Vec<Option<Swing>>,
 }
 
 /// The models of a dress, read and ready to be posed.
@@ -189,26 +210,89 @@ impl Dressed {
         Some(clip.frames.saturating_sub(1) as f32 / clip.fps.max(1.0))
     }
 
-    /// Everyone's bones at a moment of one of the hero's clips, None for the one it stands in, with
-    /// the whole stage turned by `turn` radians.
-    pub fn figures(&self, clip: Option<&str>, seconds: f32, turn: f32) -> Vec<Figure<'_>> {
-        let (sin, cos) = turn.sin_cos();
-        let turned = [cos, -sin, 0.0, 0.0, sin, cos, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
-        let root = joined(&turned, &STILL.map(|v| v * self.scale));
+    /// Where the hero's bones are on the stage at a moment, then each item's. `swung` puts a model's cloth on its
+    /// bones, given its place among them all.
+    fn stands(
+        &self,
+        clip: Option<&str>,
+        seconds: f32,
+        mut swung: impl FnMut(usize, &Body, &mut Vec<Rows>),
+    ) -> Vec<Vec<Rows>> {
         let hero = &self.hero;
-        let stands = match hero.playing(clip, seconds) {
+        let size = STILL.map(|v| v * self.scale);
+        let mut own = match hero.playing(clip, seconds) {
             Some(now) => playing(&hero.model.bones, now),
             None => resting(&hero.model.bones),
         };
+        own.iter_mut().for_each(|bone| *bone = joined(&size, bone));
+        swung(0, hero, &mut own);
+        let mut out = vec![own];
+        for (i, item) in self.items.iter().enumerate() {
+            let now = item.playing(None, seconds);
+            let mut own = worn(&item.model.bones, &hero.model.bones, &out[0], now);
+            swung(i + 1, item, &mut own);
+            out.push(own);
+        }
+        out
+    }
+
+    /// One step of everyone's cloth; without a swing to go on it starts where the animation is.
+    fn swing(&self, swings: &mut [Option<Swing>], clip: Option<&str>, seconds: f32, keep: f32) {
+        self.stands(clip, seconds, |i, body, stands| {
+            let Some(cloth) = &body.cloth else { return };
+            match &mut swings[i] {
+                Some(swing) => cloth.step(swing, stands, keep),
+                none => *none = Some(cloth.still(stands)),
+            }
+            if let Some(swing) = &swings[i] {
+                cloth.bones(swing, stands, &body.model.bones, 1.0);
+            }
+        });
+    }
+
+    /// Takes the cloth to a moment. Going on from the frame before, it swings on; anywhere else it
+    /// settles first, so a frame out of the blue does not depend on the ones before it.
+    fn blow(&self, air: &mut Air, clip: Option<&str>, seconds: f32) {
+        if self.hero.cloth.is_none() && self.items.iter().all(|i| i.cloth.is_none()) {
+            return;
+        }
+        let to = (f64::from(seconds) / f64::from(STEP)).ceil() as i64;
+        let known = air.swings.len() == self.items.len() + 1;
+        let mut keep = 1.0;
+        let from = if known && air.clip.as_deref() != clip {
+            // another motion catches the cloth where it is
+            to - 1
+        } else if known && (air.step..=air.step + GAP).contains(&to) {
+            air.step
+        } else {
+            air.swings = vec![None; self.items.len() + 1];
+            keep = CALM;
+            to - SETTLED
+        };
+        for step in from + 1..=to {
+            self.swing(&mut air.swings, clip, step.max(0) as f32 * STEP, keep);
+        }
+        (air.clip, air.step) = (clip.map(String::from), to);
+    }
+
+    /// Everyone's bones at a moment of one of the hero's clips, None for the one it stands in, with
+    /// the whole stage turned by `turn` radians. `air` is the cloth as the frame before left it.
+    pub fn figures(&self, air: &mut Air, clip: Option<&str>, seconds: f32, turn: f32) -> Vec<Figure<'_>> {
+        let (sin, cos) = turn.sin_cos();
+        let turned = [cos, -sin, 0.0, 0.0, sin, cos, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+        self.blow(air, clip, seconds);
+        let part = 1.0 - (air.step as f32 - seconds / STEP).clamp(0.0, 1.0);
+        let stands = self.stands(clip, seconds, |i, body, stands| {
+            if let (Some(cloth), Some(Some(swing))) = (&body.cloth, air.swings.get(i)) {
+                cloth.bones(swing, stands, &body.model.bones, part);
+            }
+        });
         let mut out = Vec::new();
         if let Some(p) = &self.pedestal {
             out.push(p.figure(&resting(&p.model.bones), &turned));
         }
-        out.push(hero.figure(&stands, &root));
-        for item in &self.items {
-            let now = item.playing(None, seconds);
-            out.push(item.figure(&worn(&item.model.bones, &hero.model.bones, &stands, now), &root));
-        }
+        let everyone = std::iter::once(&self.hero).chain(&self.items);
+        out.extend(everyone.zip(&stands).map(|(body, stands)| body.figure(stands, &turned)));
         out
     }
 }

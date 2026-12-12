@@ -13,9 +13,12 @@ use mm_core::hero_preview_staged::staged;
 use mm_core::vpk::Index;
 use mm_render::animation::{Animations, Stand};
 use mm_render::assembly::Files;
+use mm_render::cloth::Cloth;
 use mm_render::library::Library;
 use mm_render::loadout::{dress, Loadout};
 use mm_render::material::{Frame, Material, Program, TextureFrom};
+use mm_render::model::Model;
+use mm_render::pose::{resting, Rows};
 use mm_render::scene::{Resource, Scene};
 use mm_render::vcs::{features, ShaderFile};
 use mm_render::viewer::{Shot, Viewer};
@@ -402,4 +405,35 @@ fn a_planned_hero_is_drawn_again_and_again() {
             std::fs::write(Path::new(&folder).join(format!("{hero}.rgba")), &frame).unwrap();
         }
     }
+}
+
+/// The cloth of every hero and item falls and comes to rest near its model, with no rod torn.
+#[test]
+#[ignore = "reads thousands of files, run with --release"]
+fn cloth_of_the_game_hangs() {
+    let Some((game, ..)) = at_hand() else { return };
+    let (mut read, mut off) = (0, Vec::new());
+    let ours = |p: &&str| p.ends_with(".vmdl_c") && (p.starts_with("models/heroes") || p.starts_with("models/items"));
+    for path in game.pak.paths().filter(ours) {
+        let file = game.file(path);
+        let bones = Model::read(&file).map(|m| m.bones).unwrap_or_default();
+        let Some(cloth) = Cloth::read(&file, &bones).unwrap() else { continue };
+        read += 1;
+        let made = resting(&bones);
+        let mut swing = cloth.still(&made);
+        for _ in 0..240 {
+            cloth.step(&mut swing, &made, 0.9);
+        }
+        let mut hung = made.clone();
+        cloth.bones(&swing, &mut hung, &bones, 1.0);
+        let far = |r: &Rows| (r[3] * r[3] + r[7] * r[7] + r[11] * r[11]).sqrt();
+        let size = made.iter().map(far).fold(50.0, f32::max);
+        let most = made.iter().zip(&hung).map(|(a, b)| far(&std::array::from_fn(|i| a[i] - b[i]))).fold(0.0, f32::max);
+        let whole = hung.iter().flatten().all(|v| v.is_finite());
+        if !whole || most > size * 2.0 || cloth.strain(&swing) > 0.5 {
+            off.push(format!("{path}: {whole}, moved {most:.0} of {size:.0}, strain {:.2}", cloth.strain(&swing)));
+        }
+    }
+    println!("{read} cloths, {} off\n{}", off.len(), off.join("\n"));
+    assert!(read > 2_000 && off.len() < read / 50);
 }

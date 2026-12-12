@@ -26,6 +26,7 @@ behind a switch. From the command line it draws a hero as the loadout page shows
 | `crates/mm-render/src/model.rs` | The meshes, draw calls and skeleton of a `.vmdl_c` |
 | `crates/mm-render/src/animation.rs` | The sequences and clips inside a `.vmdl_c`, and the bones at a moment of one |
 | `crates/mm-render/src/pose.rs` | The matrices the vertex shader takes, for a hero and for what it wears |
+| `crates/mm-render/src/cloth.rs` | Capes, chains and tails: what the model says of them, and a step of their swing |
 | `crates/mm-render/src/stage.rs` | The loadout's camera and light as the shaders take them |
 | `crates/mm-render/src/spirv.rs` | Entry point, input locations and picture shapes of a compiled shader |
 | `crates/mm-render/src/assembly.rs` | Models, poses and a stage into a scene |
@@ -44,8 +45,8 @@ items, particles. All 573,105 drawn pixels matched the game's, byte for byte, on
 
 The same hero built from the game's files takes seven of those draws: ground, body, four items.
 Against the game's 556,223 pixels, 96.05% are equal and 99.93% lie within 1 of 255. For that check
-the test puts the hanging fish and hook where the game had them, because the game swings them with a
-cloth simulation we do not have yet. Without it they hang as the model was made.
+the test puts the hanging fish and hook where the game had them: where they swing to depends on what
+the hero did before the frame.
 
 All 129 heroes become scenes. We drew 20 of them without items and looked at the pictures.
 
@@ -124,6 +125,10 @@ four items and the pedestal came from these files, and we compared them.
 - **Pose.** A clip gives each bone a stand within its parent. A worn item takes the hero's bones by
   name and keeps its own for the rest. The whole model is then scaled by the hero's `LoadoutScale`.
   The pedestal stays at 1. Bones of the capture came out within 0.02 units.
+- **Cloth.** `m_pFeModel` in the `PHYS` block holds nodes and the rules between them. `cloth.rs` takes
+  them through the game's own steps, 60 a second, read from `vphysics2.dll`. The hook hangs within a
+  unit of the captured one at its first link and about seven at the second. A frame that does not
+  follow the one before starts with the cloth settled, so the same moment gives the same picture.
 - **Camera and light** come from the hero's entry in `scripts/npc/portraits_full_body_loadout.txt`,
   with client.dll's defaults for what it leaves out. Colours turn from sRGB into linear light;
   `r_dota_shadow_ambient_light` (1.5) multiplies the ambient scale and the ground shadow scale.
@@ -183,8 +188,7 @@ models: link the real game into a jailed folder, as `tools/site/site-shots.mjs` 
 1. **Open the first hero sooner:** it takes two seconds, the ones after it under one. Read the shaders
    before the player opens a hero. Then use it in the other windows that show a hero: the recolour
    window and a catalog mod's.
-2. **What the frame lacks:** the cloth simulation, faces (`D_MORPH`, the morph atlas),
-   animations kept outside the model (`m_refAnimGroups`, `m_refAnimIncludeModels`),
+2. **What the frame lacks:** faces (`D_MORPH`, the morph atlas), animations kept outside the model (`m_refAnimGroups`, `m_refAnimIncludeModels`),
    translucent materials compared with the game.
 3. **The rest of the preview:** attachments, particles, gems and recolours, then the map.
 4. **Without the add-on:** tell the player what to install. three.js stays until this is ready.
