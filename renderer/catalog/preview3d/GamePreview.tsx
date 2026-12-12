@@ -1,5 +1,5 @@
 /* The item builder's hero drawn by Dota's own shaders (src-tauri/src/render3d.rs), in place of
- * Preview3d. It has no particles, cloth or gem colours yet, so the player turns it on with the
+ * Preview3d. It has no particles or gem colours yet, so the player turns it on with the
  * Vulkan button over the stage (HeroPreview.tsx). */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PreviewSlot } from '../../api/preview3d.ts';

@@ -189,14 +189,13 @@ animations.
 
 `src-tauri/src/render3d.rs` holds the GPU and the open heroes and answers the page;
 `renderer/catalog/preview3d/GamePreview.tsx` asks for frames and puts them on a canvas. The item
-builder shows a Vulkan button over the hero when the add-on is installed. The sandbox has no hero
+builder's list of heroes has the shaders read ahead, so the first hero opens as fast as the rest.
+The builder shows a Vulkan button over the hero when the add-on is installed. The sandbox has no hero
 models: link the real game into a jailed folder, as `tools/site/site-shots.mjs` does.
 
 ## What is left
 
-1. **Open the first hero sooner:** it takes two seconds, the ones after it under one. Read the shaders
-   before the player opens a hero. Then use it in the other windows that show a hero: the recolour
-   window and a catalog mod's.
+1. **The other windows that show a hero:** the recolour window and a catalog mod's.
 2. **What the frame lacks:** translucent materials compared with the game.
 3. **The rest of the preview:** attachments, particles, gems and recolours, then the map.
 4. **Without the add-on:** tell the player what to install. three.js stays until this is ready.
