@@ -927,8 +927,8 @@ fn slots_key(game: &Path, lib: &crate::library::Library, lang: &str) -> Option<S
 
 /// The shape of the answer the app makes: raised when a new version answers differently for the
 /// same table, so the answer kept on disk by the version before is made again (2: heroes with
-/// only stock items, Largo).
-const SLOTS_SHAPE: u32 = 2;
+/// only stock items, Largo; 3: the form of the hero a slot dresses, Tiny).
+const SLOTS_SHAPE: u32 = 3;
 
 #[cfg(test)]
 mod slots_kept {

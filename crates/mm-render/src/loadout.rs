@@ -5,10 +5,10 @@ use ash::vk;
 use mm_core::hero_preview::Plan;
 use mm_core::hero_showcase::{hero_stage, portraits, showcase_entry};
 use mm_core::item_builder_assets::hero_model_path;
-use mm_core::model_loadout::{idle_sequence, loadout_sequence, model_sequences, wearable_clip};
+use mm_core::model_loadout::{all_sequences, idle_sequence, included_models, loadout_sequence, wearable_clip};
 use serde_json::Value;
 
-use crate::animation::{included, Animations};
+use crate::animation::Animations;
 use crate::assembly::{assemble, Figure, Files};
 use crate::cloth::{Cloth, Swing, STEP};
 use crate::library::Library;
@@ -87,12 +87,7 @@ impl Loadout<'_> {
         let around = hero_stage(showcase.as_deref(), script.as_deref(), &keys);
         let entry = showcase.and_then(|s| showcase_entry(&s, &keys)).unwrap_or_default();
         let file = |model: &str| (files.game)(&format!("{model}_c"));
-        let sequences = |model: &str| {
-            let own = file(model);
-            let others = own.as_deref().map(included).unwrap_or_default();
-            let others = others.iter().flat_map(|m| model_sequences(file(m).as_deref()));
-            model_sequences(own.as_deref()).into_iter().chain(others).collect::<Vec<_>>()
-        };
+        let sequences = |model: &str| all_sequences(files.game, file(model).as_deref());
         let body = hero_model_path(files.game, self.hero).map_err(Error::Scene)?;
         let own = sequences(&body);
         let item =
@@ -134,7 +129,7 @@ impl Body {
         let file = (files.game)(&format!("{path}_c")).ok_or_else(|| Error::Scene(format!("no {path}")))?;
         let wrong = |e| Error::Scene(format!("{path}: {e}"));
         let model = Model::read(&file).map_err(wrong)?;
-        let others = included(&file).into_iter();
+        let others = included_models(&file).into_iter();
         let others = others.filter_map(|m| Animations::read(&(files.game)(&format!("{m}_c"))?).ok());
         let picture = |mesh: &Mesh| {
             let face = mesh.face.as_ref().filter(|_| mesh.near())?;

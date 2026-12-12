@@ -66,7 +66,7 @@ export interface Companion { model: string; clip: string | null; glb: Uint8Array
 export interface Motion { name: string; group: 'stance' | 'idle' | 'run' | 'attack' | 'ability' | 'emote' | 'other'; act: string; mods: string[]; once: boolean }
 
 /** The item builder's 3D preview (crates/mm-core/src/models/hero_preview.rs): the body with its loadout clip, each slot's model and the pedestal, as GLB bytes. */
-export interface PreviewSlot { slot: string; stock: string; tryOn?: { itemId: string; effectId: string; targetItemId?: string } }
+export interface PreviewSlot { slot: string; stock: string; /** the slot on show dresses this form of the hero (CosmeticSlot.form) */ form?: number; tryOn?: { itemId: string; effectId: string; targetItemId?: string } }
 
 export interface Preview3dApi {
   /** Prepare the disk cache for one hero without returning its large 3D data to the window. */

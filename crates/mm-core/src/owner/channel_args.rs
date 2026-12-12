@@ -552,6 +552,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             shape(vec![
                 ("slot", str_(120, 1)),
                 ("stock", str_(20, 1)),
+                ("form", optional(num(1.0, 9.0))),
                 (
                     "tryOn",
                     optional(shape(vec![

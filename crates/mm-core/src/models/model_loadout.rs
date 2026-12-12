@@ -57,6 +57,21 @@ pub fn model_sequences(model: Option<&[u8]>) -> Vec<Sequence> {
     read().unwrap_or_default()
 }
 
+/// The models whose clips a model plays besides its own, `models/....vmdl`: each of Tiny's sets is a
+/// body without a clip that names his.
+pub fn included_models(model: &[u8]) -> Vec<String> {
+    let kv = crate::resource::data(model, "DATA", 0).ok().and_then(|d| crate::kv3::read(d).ok());
+    let names = kv.as_ref().map_or(&[][..], |k| items(k.root.get("m_refAnimIncludeModels")));
+    names.iter().map(|n| text(Some(n))).filter(|n| !n.is_empty()).collect()
+}
+
+/// The sequences of the model, then those of the models it names for more.
+pub fn all_sequences(read: &dyn Fn(&str) -> Option<Vec<u8>>, model: Option<&[u8]>) -> Vec<Sequence> {
+    let others = model.map(included_models).unwrap_or_default();
+    let others = others.iter().flat_map(|m| model_sequences(read(&format!("{m}_c")).as_deref()));
+    model_sequences(model).into_iter().chain(others).collect()
+}
+
 fn re(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
     cell.get_or_init(|| Regex::new(pattern).expect("a valid pattern"))
 }

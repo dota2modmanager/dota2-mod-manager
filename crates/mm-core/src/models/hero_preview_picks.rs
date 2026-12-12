@@ -127,7 +127,7 @@ fn modifiers(visuals: &[u8]) -> R<Vec<IndexMap<String, String>>> {
 /// A material group addressed to the hero's body, even on a wearable. An item that wears the hero's
 /// model in place of one of its own (Pudge's arcana) sets that model's with a model_skin naming no asset.
 pub fn body_skin_for(visuals: &[u8], hero: &str, model: &str, implicit_body: bool) -> R<Option<f64>> {
-    let implicit_body = implicit_body || entity_model(&latin1(visuals), hero).is_some();
+    let implicit_body = implicit_body || entity_model(&latin1(visuals), hero, 0).is_some();
     let mut skin = None;
     for f in modifiers(visuals)? {
         let target = normalize_asset_path(f.get("asset").map_or("", String::as_str));
@@ -164,16 +164,29 @@ fn field(body: &str, k: &str) -> Option<String> {
 }
 
 /// The body an item's "entity_model" modifier puts the hero in: a persona's, which the item's own
-/// copies leave out because a persona goes on through its base.
-pub fn entity_model(block: &str, hero: &str) -> Option<String> {
+/// copies leave out because a persona goes on through its base. `form` is the one shown of a hero
+/// with several, whose items name theirs: "npc_dota_hero_tiny_variant_2".
+pub fn entity_model(block: &str, hero: &str, form: u64) -> Option<String> {
+    let grown = format!("{hero}_variant_{form}");
     modifier_blocks(block).into_iter().find_map(|m| {
         let modifier = field(&m, "modifier").unwrap_or_default();
         (field(&m, "type").is_some_and(|t| t.to_lowercase() == "entity_model")
             && field(&m, "style").as_deref().unwrap_or("0") == "0"
-            && field(&m, "asset").as_deref() == Some(hero)
+            && field(&m, "asset").is_some_and(|a| a == hero || a == grown)
             && modifier.to_lowercase().ends_with(".vmdl"))
         .then_some(modifier)
     })
+}
+
+/// Whether an item is the body of another form of the hero than the one shown.
+pub fn other_form(block: &str, hero: &str, form: u64) -> bool {
+    let any = format!("{hero}_variant_");
+    let forms: Vec<String> = modifier_blocks(block)
+        .iter()
+        .filter(|m| field(m, "type").is_some_and(|t| t.eq_ignore_ascii_case("entity_model")))
+        .filter_map(|m| field(m, "asset")?.strip_prefix(&any).map(String::from))
+        .collect();
+    !forms.is_empty() && !forms.contains(&form.to_string())
 }
 
 /// What an item wears besides its model, in the first style: second models, the body groups it sets,

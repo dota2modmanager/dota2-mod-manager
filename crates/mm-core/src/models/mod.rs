@@ -7,6 +7,7 @@ pub mod hero_particle_styles;
 pub mod hero_preview;
 pub mod hero_preview_fx;
 pub mod hero_preview_picks;
+pub mod hero_preview_prefetch;
 pub mod hero_preview_staged;
 pub mod hero_showcase;
 pub mod loadout_material;
