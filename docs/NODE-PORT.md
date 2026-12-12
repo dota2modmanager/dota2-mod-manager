@@ -79,8 +79,8 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
   - Mods whose particles name a function the patched game no longer has are marked
     (`staleParticles`) and named in the log, at start and after a patch (#1064,
     `src/particle-check.ts`). As on `main`, the window does not show the mark yet. `main`'s
-    generator version stamp and its background fit's `play.vxml_c` are not ported: this branch
-    has no background fit, and the stamp does nothing until the version is raised.
+    generator version stamp is not ported: it does nothing until the version is raised. The
+    background fit's `play.vxml_c` came with the fit (#1046, below).
   - The app's own paks can't be mistaken for unknown files (#1069): a pak named in the ownership
     note but with no record is listed `own`, and the foreign-file channels refuse it (and pak64);
     `dota2modmanager-readme.txt` sits beside the note. A generated pak deleted by hand keeps its
@@ -109,6 +109,13 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     one plays as a black screen. The encoder's 15 MB aim came with main's renderer.
   - The effect editor's lifetime reaches `C_INIT_InitFloat` into field 1 (from #1046), which the
     game's own particles now use: before, the slider changed nothing on them.
+  - A catalog movie background is fitted to the game as it is now (#1046,
+    `src/background-fit.ts`, `src/background-fit-service.ts`): the app's pak goes above the mod
+    with the game's current layouts and the mod's movie, the home page's column off when the mod
+    had it off, and the game's play page over the mod's old one. Kept in step at start, after a
+    patch's repair and after every channel that can change the background. The menu's panel
+    switches (`menu_panels.rs`) and the cut of old interface files from mods put on after a patch
+    (`stale_interface.rs`, which needs `catalog:patchImpact`) are not ported.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

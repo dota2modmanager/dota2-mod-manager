@@ -32,6 +32,8 @@ the code, not in this page.
 | [`src/atomic-file.ts`](#srcatomic-filets) | Replace a small file so that whoever reads it next - this process, or the next start after |
 | [`src/background-builds.ts`](#srcbackground-buildsts) | Builds of the item table in the background, one at a time (src/schema-service.ts runs them, |
 | [`src/background-choice.ts`](#srcbackground-choicets) | One menu background at a time (issue #1054). |
+| [`src/background-fit-service.ts`](#srcbackground-fit-servicets) | The app's pak over a catalog menu background (src/background-fit.ts), kept in step: at start, |
+| [`src/background-fit.ts`](#srcbackground-fitts) | A catalog menu background fitted to the game as it is now (#1046). |
 | [`src/background.ts`](#srcbackgroundts) | The tray icon and the sign-in entry over Electron, for src/tray.ts, which holds the logic. |
 | [`src/beta.ts`](#srcbetats) | The beta channel: who is let in, and which update feed this copy reads. |
 | [`src/build-bar.ts`](#srcbuild-barts) | The bar at the bottom of the window while the item table builds in the background |
@@ -1532,6 +1534,101 @@ export function disableOtherBackgrounds({ installer, library }: { installer: Bac
 ```
 
 Switch off every menu background but one; the names of those that gave way.
+
+## src/background-fit-service.ts
+
+The app's pak over a catalog menu background (src/background-fit.ts), kept in step: at start,
+after the repair a patch brings, and after every channel that can change which background is in
+force. Not while Dota or Steam holds the game, nor with the mods' master switch off: the next
+turn looks again.
+
+### `BACKGROUND_CHANGES`
+
+```ts
+export const BACKGROUND_CHANGES = new Set([ 'mods:install', 'mods:update', 'mods:importDialog', 'mods:importPaths', 'mods:importBuffers', 'mods:setEnabled', 'mods:setEnabledMany', 'mods:remove', 'mods:removeMany', 'mods:move', 'mods:reorder', 'packs:combine', 'presets:apply', 'background:install', ])
+```
+
+The channels after which another menu background may be the one in force.
+
+### `createBackgroundFit`
+
+```ts
+export function createBackgroundFit({ installer, library, settings, steamBusy = () => steamWork(readAppState(settings.get('dotaGamePath'))), diag }: { installer: Parameters<typeof syncBackgroundFit>[0]['installer'] & { masterIsOff(): boolean }; library: Pick<Library, 'list' | 'add' | 'update' | 'removeRecord'>; settings: Pick<Settings, 'get'>; steamBusy?: () => unknown; diag: (msg: string) => void; })
+```
+
+```
+@param deps.settings   read for the game folder
+@param deps.steamBusy  what Steam is doing to the game, or null: by default, its app state says
+```
+
+## src/background-fit.ts
+
+A catalog menu background fitted to the game as it is now (#1046).
+
+Most of them are one shape: a movie, the last match's background showing it, and the menu told to
+use that background. The telling is a line in the game's own layouts, which they ship as copies:
+after a patch such a copy is of an older game (a crash risk), and a mod without dashboard.vxml is
+covered by whatever the game's own now forces, the event's background. So a pak of the app's sits
+above the mod with the game's current layouts and the mod's movie in them. The mod's own pak is
+not touched, and after a patch this one is built again.
+
+A play page the mod ships is the old game's too and hides what a patch put on it, the event's
+banner, so the game's current one goes over it as well.
+
+### `FIT_NAME`
+
+```ts
+export const FIT_NAME = 'Фон меню под текущий патч'
+```
+
+The name the app's pak has in My mods.
+
+### `FitMod`
+
+```ts
+export interface FitMod { movie: string; bareHome: boolean; oldPlay: boolean }
+```
+
+A mod this can fit: its movie, whether it takes the right column off the home page, and
+ whether it ships a play page of its own.
+
+### `layoutHolds`
+
+```ts
+export function layoutHolds(file: Buffer, what: string): boolean
+```
+
+Whether a compiled layout's panel tree has this string anywhere in it.
+
+### `lookAt`
+
+```ts
+export function lookAt(paths: string[], read: Read): FitMod | null
+```
+
+What a pak says of itself: a movie background that points the menu at the last match's, or null.
+
+### `fitEntries`
+
+```ts
+export function fitEntries(game: Read, m: FitMod): VpkEntry[]
+```
+
+The pak's files: the game's layouts with the mod's movie, its home page without the right
+ column when the mod has none, and the game's current play page over the mod's old one.
+
+### `syncBackgroundFit`
+
+```ts
+export function syncBackgroundFit({ installer, library, game, readFile }: { installer: FitInstaller; library: Pick<Library, 'list' | 'add' | 'update' | 'removeRecord'>; game: string; readFile: (file: string) => Buffer; }): boolean
+```
+
+Bring the app's pak in step with the mods and the game: built over the background in force, taken
+away when there is none to fit.
+
+```
+@returns whether something changed on disk
+```
 
 ## src/background.ts
 
@@ -3580,7 +3677,7 @@ Run each step in order; one that throws is logged as skipped and the rest still 
 ### `createGameUpkeep`
 
 ```ts
-export function createGameUpkeep({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, particleCheck = null, isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now, }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed' | 'migrateLegacyPriorityPaks' | 'migrateSlotZones' | 'mergeMultiPartRecords' | 'sweepStaged'> & Partial<Pick<Installer, 'setEnabled' | 'log'>>; library: Library; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal' | 'migrate' | 'migrateCosmeticSettings' | 'askForBases'>
+export function createGameUpkeep({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, particleCheck = null, backgroundFit = null, isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now, }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed' | 'migrateLegacyPriorityPaks' | 'migrateSlotZones' | 'mergeMultiPartRecords' | 'sweepStaged'> & Partial<Pick<Installer, 'setEnabled' | 'log'>>; library: Library; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal' | 'migrate' | 'migrateCosmeticSettings' | 'askForBases'>
 ```
 
 _No description in the source._
@@ -9444,6 +9541,14 @@ export function setAttribute(panel: Obj, name: string, value: string): void
 
 The attribute `name` of a panel set to `value`, in place of the one it had.
 
+### `rewrite`
+
+```ts
+export function rewrite(file: Buffer, change: (kv: Kv3Block) => void): Buffer
+```
+
+The compiled layout with its LaCo tree changed by `change`.
+
 ### `veil`
 
 ```ts
@@ -9455,10 +9560,11 @@ The veil's colour: black, as opaque as the dimming.
 ### `backgroundLayouts`
 
 ```ts
-export function backgroundLayouts(read: (file: string) => Buffer | null, look: BackgroundLook): { path: string; data: Buffer }[]
+export function backgroundLayouts(read: (file: string) => Buffer | null, look: BackgroundLook, movie = MOVIE): { path: string; data: Buffer }[]
 ```
 
-The three layouts with the movie in them, out of the game's own.
+The three layouts with the movie in them, out of the game's own; the movie at `movie`, which
+ this pak or another one holds (src/background-fit.ts).
 
 ### `MAX_MOVIE`
 

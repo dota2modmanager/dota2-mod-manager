@@ -79,7 +79,7 @@ export function setAttribute(panel: Obj, name: string, value: string): void {
 }
 
 /** The compiled layout with its LaCo tree changed by `change`. */
-function rewrite(file: Buffer, change: (kv: Kv3Block) => void): Buffer {
+export function rewrite(file: Buffer, change: (kv: Kv3Block) => void): Buffer {
   const laco = resourceBlock(file, 'LaCo');
   const kv = readKv3(laco.data);
   change(kv);
@@ -90,7 +90,7 @@ function rewrite(file: Buffer, change: (kv: Kv3Block) => void): Buffer {
 export const veil = (dim: number): string => `#000000${Math.round(Math.min(Math.max(dim, 0), 0.9) * 255).toString(16).padStart(2, '0')}`;
 
 /** The panels the last match's background gets: the movie, then the veil over it. */
-function moviePanels(look: BackgroundLook, like: Obj): Obj[] {
+function moviePanels(look: BackgroundLook, like: Obj, movie: string): Obj[] {
   const blur = Math.round(Math.min(Math.max(look.blur, 0), 20));
   const panel = (name: string, attrs: Obj[]): Obj => obj({
     eType: str('PANEL'), name: str(name), vecChildren: { kind: 'array', items: attrs, type: 8 },
@@ -98,14 +98,15 @@ function moviePanels(look: BackgroundLook, like: Obj): Obj[] {
   });
   const fill = 'width: 100%; height: 100%; horizontal-align: center; vertical-align: center;';
   return [
-    panel('MoviePanel', [attribute('id', 'D2MMBackground'), attribute('src', `s2r://${MOVIE}`), attribute('repeat', 'true'),
+    panel('MoviePanel', [attribute('id', 'D2MMBackground'), attribute('src', `s2r://${movie}`), attribute('repeat', 'true'),
       attribute('autoplay', 'onload'), attribute('hittest', 'false'), attribute('style', `${fill}${blur ? ` blur: gaussian( ${blur} );` : ''}`)]),
     panel('Panel', [attribute('id', 'D2MMBackgroundDim'), attribute('hittest', 'false'), attribute('style', `${fill} background-color: ${veil(look.dim)};`)]),
   ];
 }
 
-/** The three layouts with the movie in them, out of the game's own. */
-export function backgroundLayouts(read: (file: string) => Buffer | null, look: BackgroundLook): { path: string; data: Buffer }[] {
+/** The three layouts with the movie in them, out of the game's own; the movie at `movie`, which
+ *  this pak or another one holds (src/background-fit.ts). */
+export function backgroundLayouts(read: (file: string) => Buffer | null, look: BackgroundLook, movie = MOVIE): { path: string; data: Buffer }[] {
   const get = (file: string) => {
     const b = read(file);
     if (!b) throw new Error(t('В игре нет файла {0}', file));
@@ -124,7 +125,7 @@ export function backgroundLayouts(read: (file: string) => Buffer | null, look: B
     // hidden rather than removed: the panel's code finds its children by id
     for (const c of own) setAttribute(c, 'style', 'visibility: collapse;');
     const first = own[0] ?? root;
-    list.splice(own.length ? list.indexOf(first) + 1 : list.length, 0, ...moviePanels(look, first));
+    list.splice(own.length ? list.indexOf(first) + 1 : list.length, 0, ...moviePanels(look, first, movie));
   });
   return [
     { path: LAYOUTS.dashboard, data: rewrite(get(LAYOUTS.dashboard), point) },

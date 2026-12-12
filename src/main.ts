@@ -48,6 +48,7 @@ import { matchModeForApp, type MatchMode } from './match-app.ts';
 import { createMainWindow, clampZoom, workAreaFrom } from './main-window.ts';
 import { attachDevHarness } from './dev-harness.ts';
 import { createGameUpkeep, dotaIsRunning } from './game-upkeep.ts';
+import { createBackgroundFit } from './background-fit-service.ts';
 import { watchGame } from './game-launch.ts';
 import type { AppContext, AppProgress } from './app-context.ts';
 import type { BrowserWindow } from 'electron';
@@ -158,11 +159,15 @@ async function start(): Promise<void> {
     remoteConfig, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana,
   } = services;
 
+  // the app's pak over a catalog menu background, after every channel that changes one (src/background-fit-service.ts)
+  const backgroundFit = createBackgroundFit({ installer, library, settings, diag });
+  backgroundFit.follow(ipcMain as never);
+
   // Put the game folder right before anything is shown: where mods go, what Steam's file check
   // and a patch took while the app was closed, and the migrations older versions left behind.
   const upkeep = createGameUpkeep({
     settings, installer, library, schemaService, updateImpact, reconcileCursors: cursors.reconcileCursors, diag,
-    rebuildGenerated: (ids) => [...arcana.rebuild(ids), ...services.mapLooks.rebuild(ids), ...services.menuBackground.rebuild(ids), ...services.hudScale.rebuild(ids), ...services.effectEdit.rebuild(ids), ...services.rankLook.rebuild(ids), ...services.mapDecor.rebuild(ids), ...services.heroPaint.rebuild(ids), ...services.abilityIcons.rebuild(ids), ...services.wardRings.rebuild(ids)], wardRings: services.wardRings, particleCheck: services.particleCheck,
+    rebuildGenerated: (ids) => [...arcana.rebuild(ids), ...services.mapLooks.rebuild(ids), ...services.menuBackground.rebuild(ids), ...services.hudScale.rebuild(ids), ...services.effectEdit.rebuild(ids), ...services.rankLook.rebuild(ids), ...services.mapDecor.rebuild(ids), ...services.heroPaint.rebuild(ids), ...services.abilityIcons.rebuild(ids), ...services.wardRings.rebuild(ids), ...backgroundFit.rebuild(ids)], wardRings: services.wardRings, particleCheck: services.particleCheck, backgroundFit,
     send: (repair) => windowOpen()?.webContents.send('patch-repair', repair),
     findGame: findDotaGamePath, validGame: validateGamePath,
   });
@@ -241,6 +246,7 @@ async function start(): Promise<void> {
     lastUpdateError: () => (updater ? updater.lastError() : null),
   };
 
+  backgroundFit.gateWith(() => ctx.blocked('install')); // Dota open: it holds the files
   registerIpc(ctx);
   void matchMode.start(); // the listener opened and the file put right, with match mode on
 

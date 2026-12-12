@@ -67,7 +67,7 @@ export async function runSteps(steps: Step[], diag: (msg: string) => void): Prom
 }
 
 export function createGameUpkeep({
-  settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, particleCheck = null,
+  settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, particleCheck = null, backgroundFit = null,
   isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now,
 }: {
   settings: Pick<Settings, 'get' | 'set'>;
@@ -82,6 +82,8 @@ export function createGameUpkeep({
   wardRings?: { reconcile(on: boolean): void } | null;
   /** marks the mods whose particles the game can no longer load (src/particle-check.ts) */
   particleCheck?: { run(): Promise<void> } | null;
+  /** the app's pak over a catalog menu background, fitted to the game (src/background-fit-service.ts) */
+  backgroundFit?: { sync(): unknown } | null;
   /** puts the switched-on cursor set back on disk (src/cursors.ts) */
   reconcileCursors: () => void;
   diag: (msg: string) => void;
@@ -248,6 +250,11 @@ export function createGameUpkeep({
       { name: 'ward rings', run: () => wardRings?.reconcile(settings.get('wardRings') === true) },
       // reads every particle once per build, so in the background: it writes nothing into the game
       { name: 'particle check', run: () => { void particleCheck?.run(); } },
+      // the app's pak over a catalog menu background, built over the game as it is now
+      {
+        name: 'menu background fit',
+        run: async () => { if (await isRunning()) diag('menu background: Dota is running, fitting it on the next start'); else backgroundFit?.sync(); },
+      },
       // the arcana bases the picks need, if the last run closed before one came or a newer one
       // was published: in the background, and what comes builds the table again
       { name: 'arcana bases', run: () => schemaService.askForBases() },
@@ -258,8 +265,8 @@ export function createGameUpkeep({
     atStart,
     keepModFolder,
     restoreAfterVerify: repair.restoreAfterVerify,
-    /** the repair after a patch, then the particle check on the new build */
-    repairAfterPatch: async (reason?: unknown) => { await repair.repairAfterPatch(reason); void particleCheck?.run(); },
+    /** the repair after a patch, then the menu background fitted and the particle check on the new build */
+    repairAfterPatch: async (reason?: unknown) => { await repair.repairAfterPatch(reason); backgroundFit?.sync(); void particleCheck?.run(); },
     setPatchRepair: repair.setPatchRepair,
     /** stop waiting for Dota to close, when the app is quitting */
     stop: repair.stop,

@@ -15,23 +15,9 @@ import { resourceBlock } from '../src/resource.ts';
 import { backgroundLayouts, buildBackground, LAYOUTS, MAX_MOVIE, MOVIE, veil, webmProblem } from '../src/menu-background.ts';
 import { createMenuBackground } from '../src/menu-background-service.ts';
 import { muxWebm } from '../renderer/catalog/background/webm.ts';
-import { encodeKv3, resource, type V } from './helpers/kv3-build.ts';
+import { at, GAME_LAYOUTS, layout, panel } from './helpers/menu-layouts.ts';
 
-const s = (str: string): V => ({ str });
-const at = (name: string, value: string): V => ({ obj: [['eType', s('PANEL_ATTRIBUTE')], ['name', s(name)], ['child', { obj: [['eType', s('PANEL_ATTRIBUTE_VALUE')], ['name', s(value)]] }]] });
-const panel = (name: string, kids: V[] = []): V => ({ obj: [['eType', s('PANEL')], ['name', s(name)],
-  ...(kids.length === 1 ? [['child', kids[0]] as [string, V]] : kids.length ? [['vecChildren', { arr: kids }] as [string, V]] : [])] });
-const layout = (...body: V[]): Buffer => resource([['RED2', Buffer.from('editor')], ['DATA', Buffer.alloc(6)],
-  ['LaCo', encodeKv3({ obj: [['m_AST', { obj: [['m_pRoot', { obj: [['eType', s('ROOT')], ['vecChildren', { arr: body }]] }]] }]] })]]);
-
-const GAME = new Map<string, Buffer>([
-  [LAYOUTS.dashboard, layout(panel('DOTADashboard', [panel('Panel', [at('id', 'DashboardCore'), panel('DOTADashboardBackgroundManager', [at('id', 'DashboardBackgroundManager')])])]))],
-  [LAYOUTS.manager, layout(panel('DOTADashboardBackgroundManager'))],
-  [LAYOUTS.lastMatch, layout(panel('DOTADashboardBackgroundLastMatch', [
-    panel('DOTAScenePanel', [at('id', 'BackgroundScene'), at('map', 'scenes/dashboard_background/last_match')]),
-    panel('Panel', [at('id', 'DetailsContainer')]),
-  ]))],
-]);
+const GAME = GAME_LAYOUTS;
 
 // a WebM as the window makes one: two frames of made-up VP9
 const WEBM = Buffer.from(muxWebm({ width: 64, height: 36, duration: 2_000_000, frames: [
