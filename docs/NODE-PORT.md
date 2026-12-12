@@ -72,6 +72,10 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     `src/import.ts`).
   - A pak copied in by hand as `pakNN.vpk` is renamed `pakNN_dir.vpk` before My mods is listed
     (#877, `src/dir-names.ts`).
+  - The search-path patch is signed again when an update or Steam's check takes our line out of
+    `dota.signatures`, without rewriting gameinfo (#991, `patcher.resign`); the watcher reports
+    that as `signature-missing`. Safe mode takes any patch left on off, signed or not, and
+    turning the patch off takes it off even when the table's pak cannot be removed.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

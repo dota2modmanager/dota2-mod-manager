@@ -189,6 +189,23 @@ export function apply({ gamePath, folder, backupDir }: { gamePath: string; folde
 }
 
 /**
+ * Write our line into the signature list again, for a patch that is on and current: a Dota update
+ * or Steam's file check replaces dota.signatures and takes the line with it, while the patched
+ * gameinfo_branchspecific.gi stays. Only the list is written, from the list the game has now.
+ * Ported from main's #991.
+ */
+export function resign({ gamePath, folder, backupDir }: { gamePath: string; folder: string; backupDir: string }): PatchState {
+  const p = paths(gamePath);
+  const now = state(gamePath, folder);
+  if (!now.patched || !now.signable || now.signed) return now;
+  backupOnce(p.signatures, backupDir, stripSignatures, hasSignaturePatch);
+  const sigOrig = stripSignatures(fs.readFileSync(p.signatures, 'latin1'));
+  const line = signatureLine(fs.readFileSync(p.branch));
+  writeAtomic(p.signatures, Buffer.from(sigOrig.replace(/\s+$/, '') + '\r\n' + line + '\r\n', 'latin1'));
+  return state(gamePath, folder);
+}
+
+/**
  * Put the originals back and drop the folder if it is empty.
  *
  * The signature list is restored first, so the hashes Valve recorded are on disk before the

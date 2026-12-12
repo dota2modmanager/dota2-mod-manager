@@ -151,6 +151,9 @@ const branchWith = (game: string, ours: boolean) => {
   const file = patcher.paths(game).branch;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, `"GameInfo"\r\n{\r\n\tFileSystem\r\n\t{\r\n${ours ? `\t\tGame dota_mods // ${patcher.MARKER}\r\n` : ''}\t}\r\n}\r\n`, 'latin1');
+  // as the patcher leaves it: our line in the list for a branch file that is ours, none otherwise
+  const list = patcher.stripSignatures(fs.readFileSync(patcher.paths(game).signatures, 'latin1'));
+  setSignatures(game, ours ? `${list.replace(/\s+$/, '')}\r\n${patcher.signatureLine(fs.readFileSync(file))}\r\n` : list);
 };
 
 test('Steam checking the files at the same build is reported once, while the app expects its search path', async (t) => {
@@ -207,6 +210,39 @@ test('a gameinfo.gi that lands after the repair is reported once, and the rebuil
   patcher.apply({ gamePath: game, folder: patcher.FOLDER, backupDir });
   watcher.check();
   assert.equal(seen.length, 1, 'the rebuilt patch is current, so there is nothing more to say');
+});
+
+test('a signature list that loses our line at the same build is reported once, and again after it returns and goes', (t) => {
+  // An update or Steam's check puts Valve's list back and leaves the patched branch file: the
+  // client then fails its check of that file before going online (main's #991).
+  const game = fakeGame(t);
+  fs.writeFileSync(patcher.paths(game).gameinfo, '"GameInfo"\r\n{\r\n\tFileSystem\r\n\t{\r\n\t\tSearchPaths\r\n\t\t{\r\n\t\t\tGame_AudioLanguage\tdota_*LANGUAGE*\r\n\t\t\tGame\t\t\t\tdota\r\n\t\t\tMod\t\t\t\t\tdota\r\n\t\t}\r\n\t}\r\n}\r\n');
+  branchWith(game, false);
+  const backupDir = path.join(game, '..', path.basename(game) + '-backups');
+  t.after(() => fs.rmSync(backupDir, { recursive: true, force: true }));
+  patcher.apply({ gamePath: game, folder: patcher.FOLDER, backupDir });
+  const loseTheLine = () => setSignatures(game, patcher.stripSignatures(fs.readFileSync(patcher.paths(game).signatures, 'latin1')));
+
+  const seen: { from: string | null; to: string; reason?: string }[] = [];
+  const watcher = createPatchWatcher({ getGamePath: () => game, onPatch: (e) => seen.push(e), expectsPatch: () => true });
+  t.after(() => watcher.stop());
+  watcher.start(gameStamp(game));
+  watcher.check();
+  assert.equal(seen.length, 0, 'a signed patch is nothing to report');
+
+  loseTheLine();
+  watcher.check();
+  assert.deepEqual(seen.map((e) => e.reason), ['signature-missing']);
+  assert.equal(seen[0].to, gameStamp(game), 'the stamp did not move: our line is not part of it');
+  watcher.check();
+  assert.equal(seen.length, 1, 'once, not on every look');
+
+  const back = patcher.resign({ gamePath: game, folder: patcher.FOLDER, backupDir });
+  assert.equal(back.signed, true);
+  watcher.check();
+  loseTheLine();
+  watcher.check();
+  assert.equal(seen.length, 2, 'lost again is told again');
 });
 
 test('with safe mode on, a branch file without our search path is how it should be', async (t) => {

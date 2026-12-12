@@ -11525,6 +11525,17 @@ export function apply({ gamePath, folder, backupDir }: { gamePath: string; folde
 Register the folder. Safe to call repeatedly: it rebuilds the patch from the current
 vanilla files (restoring the backup first), so a game update just means running it again.
 
+### `resign`
+
+```ts
+export function resign({ gamePath, folder, backupDir }: { gamePath: string; folder: string; backupDir: string }): PatchState
+```
+
+Write our line into the signature list again, for a patch that is on and current: a Dota update
+or Steam's file check replaces dota.signatures and takes the line with it, while the patched
+gameinfo_branchspecific.gi stays. Only the list is written, from the list the game has now.
+Ported from main's #991.
+
 ### `revert`
 
 ```ts

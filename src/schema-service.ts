@@ -183,14 +183,15 @@ export function createSchemaService({ settings, library, installer, userDataDir,
   function heal({ background = false } = {}) {
     const game = gamePath();
     if (!game) return { ok: true, healed: [] };
-    // Safe mode still needs a look: if the game's own file is not what Valve signed, the
-    // client refuses the install and nothing in the app is on to explain it. Putting the
-    // verified original back is the whole repair (see patcher.restoreBranch).
+    // Safe mode needs the game's own file, the one Valve signed: any patch left on from before
+    // goes, signed and current or not (main's #991). Putting the verified original back is the
+    // whole repair (see patcher.restoreBranch).
     if (!settings.get('schemaPatch')) {
       try {
         // a Dota update reaches the picks' pak as it reaches the table
         if (files && picksOn().length && !modsOff() && stampOf(vanillaBase().stamp) !== settings.get('schemaStamp')) void refreshInBackground();
-        if (patcher.state(game, patcher.FOLDER).vanillaOk) return { ok: true, healed: [] };
+        const was = patcher.state(game, patcher.FOLDER);
+        if (!was.patched && was.vanillaOk) return { ok: true, healed: [] };
         patcher.revert({ gamePath: game, folder: patcher.FOLDER, backupDir });
         return { ok: true, healed: patcher.state(game, patcher.FOLDER).vanillaOk ? ['vanilla'] : [] };
       } catch (err) {
@@ -204,8 +205,12 @@ export function createSchemaService({ settings, library, installer, userDataDir,
       // patch there is finished rather than half-done (Linux; see patcher.state). A patch built
       // from an older gameinfo.gi is rebuilt even when signed: Steam leaves the branch file alone
       // when a build does not change it, and the stale copy can unmount the language folder.
-      if (!st.patched || st.outdated || (st.signable && !st.signed)) {
+      if (!st.patched || st.outdated) {
         patcher.apply({ gamePath: game, folder: patcher.FOLDER, backupDir });
+        healed.push('patch');
+      } else if (st.signable && !st.signed) {
+        // a Dota update or Steam's check replaced dota.signatures: the line only, not gameinfo
+        patcher.resign({ gamePath: game, folder: patcher.FOLDER, backupDir });
         healed.push('patch');
       }
       if (schema.sweepUnfinished(game, patcher.FOLDER)) log('schema: a write another run left unfinished was taken away');
@@ -237,8 +242,11 @@ export function createSchemaService({ settings, library, installer, userDataDir,
       return refresh();
     }
     settings.set('schemaPatch', false);
-    schema.undeploy({ gamePath: game, folder: patcher.FOLDER });
+    // the patch goes even when the table's pak cannot be taken away; that error is still told
+    let undone: unknown = null;
+    try { schema.undeploy({ gamePath: game, folder: patcher.FOLDER }); } catch (err) { undone = err; }
     patcher.revert({ gamePath: game, folder: patcher.FOLDER, backupDir });
+    if (undone) throw undone;
     settings.set('schemaStamp', null);
     return { ok: true, deployed: false };
   }

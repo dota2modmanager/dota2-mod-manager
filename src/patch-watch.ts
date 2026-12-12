@@ -89,6 +89,15 @@ function searchPathOutdated(gamePath: string): boolean {
 }
 
 /**
+ * Our line is gone from a signature list the patch is still on: Steam's file check or an update
+ * put Valve's list back, and the client's check of gameinfo_branchspecific.gi would fail before
+ * it goes online (main's #991). The repair writes the line again (patcher.resign).
+ */
+function searchPathUnsigned(gamePath: string): boolean {
+  try { const s = patcher.state(gamePath, patcher.FOLDER); return s.patched && s.signable && !s.signed; } catch { return false; }
+}
+
+/**
  * Watches the game folder and says when Dota was patched, or its files checked, while the app is open.
  * @param deps.expectsPatch whether the app's search path should be in the game (safe mode off)
  * @param deps.debounceMs shortened by tests, which cannot wait out a real patch
@@ -104,6 +113,7 @@ export function createPatchWatcher({ getGamePath, onPatch, expectsPatch = () => 
   let running = false;
   let goneReported = false;
   let outdatedReported = false;
+  let unsignedReported = false;
 
   function look(): void {
     const game = getGamePath();
@@ -111,8 +121,10 @@ export function createPatchWatcher({ getGamePath, onPatch, expectsPatch = () => 
     const watched = Boolean(stamp) && !!game && expectsPatch();
     const gone = watched && searchPathGone(game!);
     const outdated = watched && !gone && searchPathOutdated(game!);
+    const unsigned = watched && !gone && !outdated && searchPathUnsigned(game!);
     if (!gone) goneReported = false;
     if (!outdated) outdatedReported = false;
+    if (!unsigned) unsignedReported = false;
     if (stamp && stamp === known && gone && !goneReported) {
       goneReported = true;
       log('the search path is gone at the same build: Steam checked the game\'s files');
@@ -123,6 +135,12 @@ export function createPatchWatcher({ getGamePath, onPatch, expectsPatch = () => 
       outdatedReported = true;
       log('the search path was built from an older gameinfo.gi');
       try { onPatch({ from: known, to: stamp, reason: 'search-path-outdated' }); } catch (err) { log('patch handler failed: ' + (err as Error).message); }
+      return;
+    }
+    if (stamp && stamp === known && unsigned && !unsignedReported) {
+      unsignedReported = true;
+      log('the signature list lost the app\'s line at the same build');
+      try { onPatch({ from: known, to: stamp, reason: 'signature-missing' }); } catch (err) { log('patch handler failed: ' + (err as Error).message); }
       return;
     }
     if (!stamp || stamp === known) return;

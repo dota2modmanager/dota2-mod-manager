@@ -291,6 +291,53 @@ test('in safe mode a branch file that is not what Valve signed is put back from 
   assert.deepEqual(s.svc.heal(), { ok: true, healed: [] }, 'nothing left to repair');
 });
 
+test('a patch whose line left the signature list is signed again, and gameinfo is not written', (t) => {
+  // A Dota update or Steam's check replaces dota.signatures and leaves the patched branch file:
+  // the line only goes back (main's #991).
+  const s = service(t, { values: { schemaPatch: true } });
+  modWith(s.library, 'Rifle mod', [riflePatch('models/mod/rifle.vmdl')]);
+  s.svc.setEnabled(true);
+  const p = patcher.paths(s.game);
+  fs.writeFileSync(p.signatures, patcher.stripSignatures(fs.readFileSync(p.signatures, 'latin1')), 'latin1');
+  const branch = bytes(p.branch);
+  const mtime = fs.statSync(p.branch).mtimeMs;
+  assert.equal(patcher.state(s.game, patcher.FOLDER).signed, false);
+
+  assert.deepEqual(s.svc.heal(), { ok: true, healed: ['patch'] });
+  assert.equal(patcher.state(s.game, patcher.FOLDER).signed, true);
+  assert.deepEqual(bytes(p.branch), branch);
+  assert.equal(fs.statSync(p.branch).mtimeMs, mtime, 'the branch file is left as it was');
+  assert.deepEqual(s.svc.heal(), { ok: true, healed: [] });
+  assert.equal(patcher.resign({ gamePath: s.game, folder: patcher.FOLDER, backupDir: s.svc.backupDir }).signed, true, 'a signed patch is left as it is');
+});
+
+test('safe mode takes a patch left on off the game, signed or not', (t) => {
+  const s = service(t);
+  const p = patcher.paths(s.game);
+  const before = [p.branch, p.signatures].map(bytes);
+  patcher.apply({ gamePath: s.game, folder: patcher.FOLDER, backupDir: s.svc.backupDir });
+  fs.writeFileSync(p.signatures, patcher.stripSignatures(fs.readFileSync(p.signatures, 'latin1')), 'latin1');
+  const st = patcher.state(s.game, patcher.FOLDER);
+  assert.equal(st.patched && !st.signed, true);
+
+  assert.deepEqual(s.svc.heal(), { ok: true, healed: ['vanilla'] });
+  assert.equal(patcher.state(s.game, patcher.FOLDER).patched, false);
+  assert.deepEqual([p.branch, p.signatures].map(bytes), before);
+  assert.deepEqual(s.svc.heal(), { ok: true, healed: [] }, 'a vanilla game is left alone');
+});
+
+test('turning the patch off takes it off even when the table\'s pak will not go', (t) => {
+  const s = service(t, { values: { schemaPatch: true } });
+  s.svc.setEnabled(true);
+  assert.equal(patcher.state(s.game, patcher.FOLDER).patched, true);
+  // a folder where the pak is: the remove fails as a locked file does
+  const pak = path.join(s.game, patcher.FOLDER, schema.SCHEMA_VPK);
+  fs.rmSync(pak, { force: true });
+  fs.mkdirSync(path.join(pak, 'inside'), { recursive: true });
+  assert.throws(() => s.svc.setEnabled(false));
+  assert.equal(patcher.state(s.game, patcher.FOLDER).patched, false, 'the patch went anyway');
+});
+
 // ---------- what goes into the table ----------
 
 test('two mods changing one item differently are a conflict; the same change twice is not', (t) => {
