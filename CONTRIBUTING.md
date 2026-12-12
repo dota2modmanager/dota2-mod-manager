@@ -22,7 +22,7 @@ cd dota2-mod-manager
 npm install
 npm start          # the app, against your real settings
 npm test           # the unit tests
-cargo test -p mm-core -p mm-cli   # the Rust tests
+cargo test -p mm-core -p mm-cli -p mm-render   # the Rust tests
 npm run dist       # the installer for this platform, if you need to check packaging
 ```
 

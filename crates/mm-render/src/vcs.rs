@@ -1,0 +1,249 @@
+//! A shader variant out of the game's `.vcs` files.
+//!
+//! A `.vcs` is a Source 2 resource whose DATA lists the switches ("combos") a shader was compiled
+//! for, followed by zstd frames of SPIR-V. A variant's number is the sum of each switch's value
+//! times its weight: the static number picks a frame, the dynamic one a shader inside it. The
+//! frames are packed against a dictionary that only materialsystem2.dll holds.
+
+use std::io::Read;
+
+use mm_core::kv3::{self, Node};
+use mm_core::resource;
+use ruzstd::decoding::{Dictionary, FrameDecoder, StreamingDecoder};
+
+use crate::{Error, Result};
+
+const ZSTD_FRAME: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
+const ZSTD_DICTIONARY: [u8; 4] = [0x37, 0xa4, 0x30, 0xec];
+const DICTIONARY_SIZE: usize = 65536;
+const SPIRV_MAGIC: u32 = 0x0723_0203;
+
+fn err<T>(m: impl Into<String>) -> Result<T> {
+    Err(Error::Shader(m.into()))
+}
+
+fn u32_at(b: &[u8], at: usize) -> Result<u32> {
+    match b.get(at..at.saturating_add(4)) {
+        Some(s) => Ok(u32::from_le_bytes([s[0], s[1], s[2], s[3]])),
+        None => err("read past the end"),
+    }
+}
+
+/// The id of the dictionary a zstd frame was packed against, 0 for none.
+fn frame_dictionary(frame: &[u8]) -> u32 {
+    let Some(&d) = frame.get(4) else { return 0 };
+    let at = if d & 0x20 != 0 { 5 } else { 6 };
+    let n = [0, 1, 2, 4][(d & 3) as usize];
+    frame.get(at..at + n).map_or(0, |b| b.iter().rev().fold(0, |v, &x| v << 8 | u32::from(x)))
+}
+
+/// The dictionary with that id out of `materialsystem2.dll`, the only copy of it in the game.
+fn find_dictionary(dll: &[u8], id: u32) -> Option<&[u8]> {
+    let mut head = ZSTD_DICTIONARY.to_vec();
+    head.extend(id.to_le_bytes());
+    let at = dll.windows(8).position(|w| w == head)?;
+    dll.get(at..at + DICTIONARY_SIZE)
+}
+
+/// One switch: its name, the values it was compiled for and its weight in the variant's number.
+#[derive(Debug, Clone, PartialEq)]
+struct Combo {
+    name: String,
+    min: i64,
+    max: i64,
+    weight: i64,
+}
+
+/// A shader file with its metadata read, and the dictionary its variants are packed against.
+pub struct ShaderFile {
+    file: Vec<u8>,
+    dictionary: Vec<u8>,
+    /// Where the first frame starts: the metadata counts from there.
+    frames: usize,
+    static_combos: Vec<Combo>,
+    dynamic_combos: Vec<Combo>,
+    static_ids: Vec<i64>,
+    variants: Vec<Variant>,
+    chunks: Vec<Chunk>,
+}
+
+struct Variant {
+    chunk: usize,
+    dynamic_ids: Vec<i64>,
+    index: Vec<i64>,
+}
+
+struct Chunk {
+    at: usize,
+    size: usize,
+    inner: Vec<usize>,
+}
+
+impl ShaderFile {
+    /// `material_system` is the player's own `bin/win64/materialsystem2.dll`.
+    pub fn read(file: Vec<u8>, material_system: &[u8]) -> Result<ShaderFile> {
+        let data = resource::data_block(&file).map_err(|e| Error::Shader(e.to_string()))?;
+        let kv = kv3::read(data).map_err(|e| Error::Shader(format!("{e:?}")))?;
+        let root = &kv.root;
+        let list = |n: &'static str| match root.get(n) {
+            Some(x) => Ok(x.items()),
+            None => err(format!("no {n}")),
+        };
+        let number = |n: &Node| kv.number_of(n).map(|v| v as i64);
+        let field = |n: &Node, k: &str| match n.get(k).and_then(number) {
+            Some(v) => Ok(v),
+            None => err(format!("no {k}")),
+        };
+        let numbers =
+            |n: &Node, k: &str| n.get(k).map_or(Vec::new(), |x| x.items().iter().filter_map(number).collect());
+        let combos = |n| -> Result<Vec<Combo>> {
+            list(n)?
+                .iter()
+                .map(|c| {
+                    Ok(Combo {
+                        name: c.get("m_szName").and_then(Node::as_str).unwrap_or_default().to_string(),
+                        min: field(c, "m_nMin")?,
+                        max: field(c, "m_nMax")?,
+                        weight: field(c, "m_nComboIndexValue")?,
+                    })
+                })
+                .collect()
+        };
+        let variants = list("m_staticComboData")?
+            .iter()
+            .map(|v| {
+                Ok(Variant {
+                    chunk: field(v, "m_nByteCodeDataIdx")? as usize,
+                    dynamic_ids: numbers(v, "m_dynamicComboIDs"),
+                    index: numbers(v, "m_byteCodeIndex"),
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let chunks = list("m_byteCodeData")?
+            .iter()
+            .map(|c| {
+                Ok(Chunk {
+                    at: field(c, "m_nOffs")? as usize,
+                    size: field(c, "m_nSize")? as usize,
+                    inner: numbers(c, "m_offs").into_iter().map(|x| x as usize).collect(),
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let (static_combos, dynamic_combos) = (combos("m_staticComboArray")?, combos("m_dynamicComboArray")?);
+        let static_ids = numbers(root, "m_staticComboIDs");
+
+        let end = u32_at(&file, 0)? as usize;
+        let after = file.get(end..).unwrap_or_default();
+        let Some(frames) = after.windows(4).position(|w| w == ZSTD_FRAME).map(|p| p + end) else {
+            return err("no compiled shaders after the metadata");
+        };
+        let id = frame_dictionary(&file[frames..]);
+        let Some(dictionary) = find_dictionary(material_system, id) else {
+            return err(format!("no zstd dictionary {id} in materialsystem2.dll"));
+        };
+        let dictionary = dictionary.to_vec();
+        Ok(ShaderFile { file, dictionary, frames, static_combos, dynamic_combos, static_ids, variants, chunks })
+    }
+
+    /// The SPIR-V of the variant with these switches; one not named is at its lowest value.
+    pub fn spirv(&self, switches: &[(&str, i64)]) -> Result<Vec<u32>> {
+        for (name, value) in switches {
+            let known = self.static_combos.iter().chain(&self.dynamic_combos).find(|c| c.name == *name);
+            match known {
+                Some(c) if (c.min..=c.max).contains(value) => {}
+                Some(c) => return err(format!("{name} goes from {} to {}", c.min, c.max)),
+                None => return err(format!("no switch {name}")),
+            }
+        }
+        let id = |combos: &[Combo]| -> i64 {
+            combos
+                .iter()
+                .map(|c| c.weight * switches.iter().find(|(n, _)| *n == c.name).map_or(c.min, |(_, v)| *v))
+                .sum()
+        };
+        let (fixed, dynamic) = (id(&self.static_combos), id(&self.dynamic_combos));
+        let found = self.static_ids.iter().position(|&x| x == fixed).and_then(|i| self.variants.get(i));
+        let Some(variant) = found else { return err(format!("static variant {fixed} was never compiled")) };
+        let slot = if variant.dynamic_ids.is_empty() {
+            usize::try_from(dynamic).ok()
+        } else {
+            variant.dynamic_ids.iter().position(|&x| x == dynamic)
+        };
+        let index = slot.and_then(|s| variant.index.get(s)).and_then(|&i| usize::try_from(i).ok());
+        let Some(index) = index else { return err(format!("dynamic variant {dynamic} was never compiled")) };
+        let Some(chunk) = self.chunks.get(variant.chunk) else { return err("no such byte code") };
+
+        let frame = self.unpack(chunk)?;
+        let Some(&at) = chunk.inner.get(index) else { return err("no such shader in the frame") };
+        // kind, length, SPIR-V, then the names of the constants, which nothing here reads yet
+        let size = u32_at(&frame, at + 4)? as usize;
+        let Some(code) = frame.get(at + 8..at + 8 + size) else { return err("the shader runs past its frame") };
+        let words: Vec<u32> = code.as_chunks::<4>().0.iter().map(|w| u32::from_le_bytes(*w)).collect();
+        if words.first() != Some(&SPIRV_MAGIC) {
+            return err("not SPIR-V: is this a shader of the Vulkan add-on?");
+        }
+        Ok(words)
+    }
+
+    fn unpack(&self, chunk: &Chunk) -> Result<Vec<u8>> {
+        let at = self.frames.saturating_add(chunk.at);
+        let Some(packed) = self.file.get(at..at.saturating_add(chunk.size)) else {
+            return err("the byte code runs past the file");
+        };
+        let mut decoder = FrameDecoder::new();
+        let dictionary = Dictionary::decode_dict(&self.dictionary).map_err(|e| Error::Shader(e.to_string()))?;
+        decoder.add_dict(dictionary).map_err(|e| Error::Shader(e.to_string()))?;
+        let mut out = Vec::new();
+        StreamingDecoder::new_with_decoder(packed, decoder)
+            .map_err(|e| Error::Shader(e.to_string()))?
+            .read_to_end(&mut out)
+            .map_err(|e| Error::Shader(e.to_string()))?;
+        Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dictionary_is_found_by_its_id() {
+        let mut dll = vec![7u8; 100];
+        for id in [5u32, 626_914_146] {
+            dll.extend(ZSTD_DICTIONARY);
+            dll.extend(id.to_le_bytes());
+            dll.extend(vec![id as u8; DICTIONARY_SIZE]);
+        }
+        let d = find_dictionary(&dll, 626_914_146).unwrap();
+        assert_eq!((d.len(), d[8]), (DICTIONARY_SIZE, 626_914_146u32 as u8));
+        assert!(find_dictionary(&dll, 6).is_none());
+    }
+
+    #[test]
+    fn frame_header_names_its_dictionary() {
+        assert_eq!(frame_dictionary(&[0x28, 0xb5, 0x2f, 0xfd, 0x23, 0xe2, 0xe7, 0x5d, 0x25]), 0x255d_e7e2);
+        assert_eq!(frame_dictionary(&[0x28, 0xb5, 0x2f, 0xfd, 0x03, 0x58, 1, 2, 0, 0]), 0x201);
+        assert_eq!(frame_dictionary(&[0x28, 0xb5, 0x2f, 0xfd, 0x00, 0x58]), 0);
+    }
+
+    /// On the player's own files (MM_TEST_GAME, the folder `game`): the variant the game draws
+    /// Tidehunter's items with, found by RenderDoc on 2026-12-12.
+    #[test]
+    fn hero_shader_from_the_game() {
+        let Ok(game) = std::env::var("MM_TEST_GAME") else { return };
+        let game = std::path::Path::new(&game);
+        let pak = mm_core::vpk::Index::open(&game.join("dota/shaders_vulkan_dir.vpk")).unwrap();
+        let file = pak.read("shaders/vfx/hero_vulkan_50_vs.vcs").unwrap().unwrap();
+        let dll = std::fs::read(game.join("bin/win64/materialsystem2.dll")).unwrap();
+        let shader = ShaderFile::read(file, &dll).unwrap();
+        let on = [
+            ("S_MODE_FORWARD", 1),
+            ("S_SHADER_QUALITY", 1),
+            ("S_USE_STATUS_EFFECTS_PROXY", 1),
+            ("D_BLEND_WEIGHT_COUNT", 4),
+            ("D_COMPRESSED_NORMALS_AND_TANGENTS", 1),
+        ];
+        assert_eq!(shader.spirv(&on).unwrap().len(), 9704 / 4);
+        assert!(shader.spirv(&[("S_NO_SUCH", 1)]).is_err());
+    }
+}

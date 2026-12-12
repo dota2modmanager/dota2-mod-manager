@@ -15,6 +15,7 @@ src-tauri/src/     the app around the core: the window, the tray, updates, dialo
        └─ crates/mm-core/src/    everything that touches disk, network or the game folder
 renderer/          the window: TypeScript and React, built by Vite into out/renderer-tauri
 crates/mm-cli/     the same Rust functions from the command line, for the tests and the tools
+crates/mm-render/  the Vulkan renderer that will draw the hero preview; not used by the app yet (its README.md)
 ```
 
 The core was TypeScript until 4.0. "The TypeScript" in a Rust comment means that code: what it

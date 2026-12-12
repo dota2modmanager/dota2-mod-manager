@@ -57,10 +57,10 @@ jobs:
           shared-key: debug
       # the same builds the checks make, so each of them finds its crates already compiled
       - name: Build what the checks build
-        run: cargo build -p mm-cli -p dota2-mod-manager && cargo test -p mm-core -p mm-cli --no-run
+        run: cargo build -p mm-cli -p dota2-mod-manager && cargo test -p mm-core -p mm-cli -p mm-render --no-run
       - name: Clippy
         if: runner.os == 'Linux'
-        run: cargo clippy -p mm-core -p mm-cli --all-targets -- -D warnings
+        run: cargo clippy -p mm-core -p mm-cli -p mm-render --all-targets -- -D warnings
       - name: Clippy on the shell
         if: runner.os == 'Windows'
         run: cargo clippy -p dota2-mod-manager --all-targets -- -D warnings

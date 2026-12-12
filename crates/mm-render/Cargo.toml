@@ -1,0 +1,17 @@
+[package]
+name = "mm-render"
+version = "0.1.0"
+description = "Off-screen Vulkan renderer for the hero preview, drawing with the shaders the player's own Dota 2 ships"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+mm-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+# Vulkan itself: the loader is opened at run time, so a machine without it only loses the 3D view
+ash = { version = "0.38", default-features = false, features = ["loaded", "std", "debug"] }
+ruzstd = "0.9.1"
+png = "0.18"

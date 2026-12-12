@@ -35,7 +35,7 @@ jobs:
           shared-key: debug
           save-if: false
       - name: Crate tests
-        run: cargo fmt --all -- --check && cargo test -p mm-core -p mm-cli
+        run: cargo fmt --all -- --check && cargo test -p mm-core -p mm-cli -p mm-render
       # the tests too: code that only a test reads is still code someone copies
       - name: Clippy
-        run: cargo clippy -p mm-core -p mm-cli --all-targets -- -D warnings
+        run: cargo clippy -p mm-core -p mm-cli -p mm-render --all-targets -- -D warnings

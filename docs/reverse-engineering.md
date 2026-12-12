@@ -239,6 +239,7 @@ renderdoccmd.exe capture -d "<game>/bin/win64" -c captures/dota_frame "<game>/bi
 | `rd_postvs.py`, `rd_vin.py`, `rd_vall.py`, `rd_inst.py` | вершины до и после VS, инстансы |
 | `rd_state.py`, `rd_depth.py`, `rd_rtfmt.py` | blend, depth, форматы целей |
 | `rd_match.py` | какой файл `.vcs` и какой его вариант выполнил каждый draw |
+| `rd_bundle.py` | захват на `-vulkan`: всё, что нужно, чтобы повторить выбранные draw своим рендером (`crates/mm-render/README.md`) |
 
 Так считаны камера (FOV 70 рисует 66 градусов по вертикали), свет зон карты «до цифры», туман,
 тонмап, SSAO. Эталонные кадры для сверки 3D-карты: `tools/re/bench/mkref*.py` делает их из захватов,

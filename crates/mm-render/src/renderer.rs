@@ -1,0 +1,748 @@
+//! A scene put on the GPU once and drawn as many times as asked, each frame given back as pixels.
+//!
+//! The target is what the game draws its loadout hero into: 8-bit sRGB with alpha, cleared to
+//! nothing, one sample. Buffers stay mapped, so moving a bone is a copy (`set_buffer`).
+
+use std::collections::BTreeMap;
+use std::ffi::CString;
+use std::sync::Arc;
+
+use ash::{vk, Device};
+
+use crate::scene::{Binding, Draw, Image, Resource, Sampler, Scene, Shader};
+use crate::{Error, Gpu, Result};
+
+const COLOR: vk::Format = vk::Format::R8G8B8A8_SRGB;
+const DEPTH: vk::Format = vk::Format::D32_SFLOAT;
+/// No device asks for a uniform or storage buffer to start on a larger step.
+const ALIGN: u64 = 256;
+
+fn scene_error<T>(m: impl Into<String>) -> Result<T> {
+    Err(Error::Scene(m.into()))
+}
+
+fn whole(aspect: vk::ImageAspectFlags, mips: u32) -> vk::ImageSubresourceRange {
+    vk::ImageSubresourceRange::default().aspect_mask(aspect).level_count(mips).layer_count(1)
+}
+
+fn aspect_of(format: vk::Format) -> vk::ImageAspectFlags {
+    if format == DEPTH {
+        vk::ImageAspectFlags::DEPTH
+    } else {
+        vk::ImageAspectFlags::COLOR
+    }
+}
+
+/// A buffer the CPU writes or reads through `at`.
+struct Mapped {
+    buffer: vk::Buffer,
+    memory: vk::DeviceMemory,
+    at: *mut u8,
+    size: usize,
+}
+
+impl Mapped {
+    const NONE: Mapped =
+        Mapped { buffer: vk::Buffer::null(), memory: vk::DeviceMemory::null(), at: std::ptr::null_mut(), size: 0 };
+
+    fn new(gpu: &Gpu, size: u64, usage: vk::BufferUsageFlags, kinds: &[vk::MemoryPropertyFlags]) -> Result<Mapped> {
+        let mut m = Mapped { size: size as usize, ..Mapped::NONE };
+        match m.fill(gpu, size, usage, kinds) {
+            Ok(()) => Ok(m),
+            Err(e) => {
+                // SAFETY: nothing uses a buffer that was never handed out.
+                unsafe { m.free(&gpu.device) };
+                Err(e)
+            }
+        }
+    }
+
+    fn fill(
+        &mut self,
+        gpu: &Gpu,
+        size: u64,
+        usage: vk::BufferUsageFlags,
+        kinds: &[vk::MemoryPropertyFlags],
+    ) -> Result<()> {
+        let d = &gpu.device;
+        // SAFETY: the memory is sized and typed by what the buffer asks for, and host visible by `kinds`.
+        unsafe {
+            self.buffer = d.create_buffer(&vk::BufferCreateInfo::default().size(size).usage(usage), None)?;
+            let need = d.get_buffer_memory_requirements(self.buffer);
+            self.memory = gpu.allocate(need.size, need.memory_type_bits, kinds)?;
+            d.bind_buffer_memory(self.buffer, self.memory, 0)?;
+            self.at = d.map_memory(self.memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty())?.cast();
+        }
+        Ok(())
+    }
+
+    fn write(&mut self, at: usize, data: &[u8]) {
+        assert!(at + data.len() <= self.size);
+        // SAFETY: in range by the assert; the mapping lives as long as the buffer.
+        unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), self.at.add(at), data.len()) }
+    }
+
+    /// SAFETY: the GPU is done with the buffer.
+    unsafe fn free(&self, d: &Device) {
+        d.destroy_buffer(self.buffer, None);
+        d.free_memory(self.memory, None);
+    }
+}
+
+struct ReadyDraw {
+    pipeline: vk::Pipeline,
+    layout: vk::PipelineLayout,
+    sets: Vec<vk::DescriptorSet>,
+    streams: Vec<(u32, u64)>,
+    index: u64,
+    index_count: u32,
+    instances: u32,
+    viewport: [f32; 4],
+}
+
+pub struct Renderer {
+    gpu: Arc<Gpu>,
+    width: u32,
+    height: u32,
+    cmd: vk::CommandBuffer,
+    /// Every buffer of the scene end to end, and where each starts and how long it is.
+    data: Mapped,
+    places: Vec<(u64, usize)>,
+    pixels: Mapped,
+    images: Vec<vk::Image>,
+    memory: Vec<vk::DeviceMemory>,
+    views: Vec<vk::ImageView>,
+    samplers: Vec<vk::Sampler>,
+    set_layouts: Vec<vk::DescriptorSetLayout>,
+    descriptors: vk::DescriptorPool,
+    pass: vk::RenderPass,
+    framebuffer: vk::Framebuffer,
+    target: vk::Image,
+    draws: Vec<ReadyDraw>,
+}
+
+impl Renderer {
+    pub fn new(gpu: Arc<Gpu>, scene: &Scene) -> Result<Renderer> {
+        if scene.width == 0 || scene.height == 0 {
+            return scene_error("an empty picture");
+        }
+        let cmd = gpu.command_buffer()?;
+        // filled step by step, so a failure halfway drops what was made by then
+        let mut r = Renderer {
+            gpu,
+            width: scene.width,
+            height: scene.height,
+            cmd,
+            data: Mapped::NONE,
+            places: Vec::new(),
+            pixels: Mapped::NONE,
+            images: Vec::new(),
+            memory: Vec::new(),
+            views: Vec::new(),
+            samplers: Vec::new(),
+            set_layouts: Vec::new(),
+            descriptors: vk::DescriptorPool::null(),
+            pass: vk::RenderPass::null(),
+            framebuffer: vk::Framebuffer::null(),
+            target: vk::Image::null(),
+            draws: Vec::new(),
+        };
+        r.load_buffers(&scene.buffers)?;
+        r.load_images(&scene.images)?;
+        for s in &scene.samplers {
+            let s = r.sampler(s)?;
+            r.samplers.push(s);
+        }
+        r.make_target()?;
+        r.make_descriptor_pool(&scene.draws)?;
+        for draw in &scene.draws {
+            let ready = r.ready(scene, draw)?;
+            r.draws.push(ready);
+        }
+        Ok(r)
+    }
+
+    /// New contents for a buffer of the scene, the same length: bones, light, camera.
+    pub fn set_buffer(&mut self, buffer: usize, data: &[u8]) -> Result<()> {
+        match self.places.get(buffer) {
+            Some(&(at, size)) if size == data.len() => self.data.write(at as usize, data),
+            _ => return scene_error("a buffer of another size"),
+        }
+        Ok(())
+    }
+
+    /// Draw the scene: RGBA rows from the top, sRGB, the colour already multiplied by alpha.
+    pub fn render(&mut self) -> Result<Vec<u8>> {
+        let area = vk::Rect2D::default().extent(vk::Extent2D { width: self.width, height: self.height });
+        self.gpu.run(self.cmd, |d| {
+            let clear = [
+                vk::ClearValue { color: vk::ClearColorValue { float32: [0.0; 4] } },
+                vk::ClearValue { depth_stencil: vk::ClearDepthStencilValue { depth: 1.0, stencil: 0 } },
+            ];
+            let begin = vk::RenderPassBeginInfo::default()
+                .render_pass(self.pass)
+                .framebuffer(self.framebuffer)
+                .render_area(area)
+                .clear_values(&clear);
+            // SAFETY: every handle is this renderer's own and lives until the run has ended.
+            unsafe {
+                d.cmd_begin_render_pass(self.cmd, &begin, vk::SubpassContents::INLINE);
+                for draw in &self.draws {
+                    self.record(d, draw);
+                }
+                d.cmd_end_render_pass(self.cmd);
+                self.copy_out(d);
+            }
+        })?;
+        // SAFETY: the GPU has finished writing, and the mapping is `size` bytes long.
+        Ok(unsafe { std::slice::from_raw_parts(self.pixels.at, self.pixels.size) }.to_vec())
+    }
+
+    /// SAFETY: `self.cmd` is recording inside the render pass.
+    unsafe fn record(&self, d: &Device, draw: &ReadyDraw) {
+        let cmd = self.cmd;
+        let [x, y, width, height] = draw.viewport;
+        let port = vk::Viewport { x, y, width, height, min_depth: 0.0, max_depth: 1.0 };
+        let left = x.clamp(0.0, self.width as f32);
+        let top = y.clamp(0.0, self.height as f32);
+        let cut = vk::Rect2D {
+            offset: vk::Offset2D { x: left as i32, y: top as i32 },
+            extent: vk::Extent2D {
+                width: ((x + width).clamp(left, self.width as f32) - left) as u32,
+                height: ((y + height).clamp(top, self.height as f32) - top) as u32,
+            },
+        };
+        d.cmd_set_viewport(cmd, 0, &[port]);
+        d.cmd_set_scissor(cmd, 0, &[cut]);
+        d.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, draw.pipeline);
+        if !draw.sets.is_empty() {
+            d.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::GRAPHICS, draw.layout, 0, &draw.sets, &[]);
+        }
+        for &(binding, at) in &draw.streams {
+            d.cmd_bind_vertex_buffers(cmd, binding, &[self.data.buffer], &[at]);
+        }
+        d.cmd_bind_index_buffer(cmd, self.data.buffer, draw.index, vk::IndexType::UINT16);
+        d.cmd_draw_indexed(cmd, draw.index_count, draw.instances, 0, 0, 0);
+    }
+
+    /// SAFETY: `self.cmd` is recording, past the render pass.
+    unsafe fn copy_out(&self, d: &Device) {
+        let color = vk::ImageSubresourceLayers::default().aspect_mask(vk::ImageAspectFlags::COLOR).layer_count(1);
+        let copy = vk::BufferImageCopy::default().image_subresource(color).image_extent(vk::Extent3D {
+            width: self.width,
+            height: self.height,
+            depth: 1,
+        });
+        let drawn = vk::ImageLayout::TRANSFER_SRC_OPTIMAL;
+        d.cmd_copy_image_to_buffer(self.cmd, self.target, drawn, self.pixels.buffer, &[copy]);
+        let done = vk::MemoryBarrier::default()
+            .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+            .dst_access_mask(vk::AccessFlags::HOST_READ);
+        d.cmd_pipeline_barrier(
+            self.cmd,
+            vk::PipelineStageFlags::TRANSFER,
+            vk::PipelineStageFlags::HOST,
+            vk::DependencyFlags::empty(),
+            &[done],
+            &[],
+            &[],
+        );
+    }
+
+    fn load_buffers(&mut self, buffers: &[Vec<u8>]) -> Result<()> {
+        use vk::{BufferUsageFlags as U, MemoryPropertyFlags as M};
+        let mut end = 0;
+        for b in buffers {
+            self.places.push((end, b.len()));
+            end += (b.len().max(1) as u64).next_multiple_of(ALIGN);
+        }
+        let host = M::HOST_VISIBLE | M::HOST_COHERENT;
+        self.data = Mapped::new(
+            &self.gpu,
+            end.max(ALIGN),
+            U::UNIFORM_BUFFER | U::STORAGE_BUFFER | U::VERTEX_BUFFER | U::INDEX_BUFFER,
+            // on the card when the CPU can write there (resizable BAR), else in RAM
+            &[host | M::DEVICE_LOCAL, host],
+        )?;
+        for (b, &(at, _)) in buffers.iter().zip(&self.places) {
+            self.data.write(at as usize, b);
+        }
+        Ok(())
+    }
+
+    /// An image with memory of its own, owned by the renderer.
+    fn image(
+        &mut self,
+        format: vk::Format,
+        size: [u32; 2],
+        mips: u32,
+        usage: vk::ImageUsageFlags,
+    ) -> Result<vk::Image> {
+        // the game reads an sRGB picture as plain numbers too
+        let mutable = aspect_of(format) == vk::ImageAspectFlags::COLOR;
+        let info = vk::ImageCreateInfo::default()
+            .flags(if mutable { vk::ImageCreateFlags::MUTABLE_FORMAT } else { vk::ImageCreateFlags::empty() })
+            .image_type(vk::ImageType::TYPE_2D)
+            .format(format)
+            .extent(vk::Extent3D { width: size[0], height: size[1], depth: 1 })
+            .mip_levels(mips)
+            .array_layers(1)
+            .samples(vk::SampleCountFlags::TYPE_1)
+            .usage(usage);
+        // SAFETY: image and memory are kept in the lists Drop frees.
+        unsafe {
+            let d = &self.gpu.device;
+            let image = d.create_image(&info, None)?;
+            self.images.push(image);
+            let need = d.get_image_memory_requirements(image);
+            let on_card = [vk::MemoryPropertyFlags::DEVICE_LOCAL];
+            let memory = self.gpu.allocate(need.size, need.memory_type_bits, &on_card)?;
+            self.memory.push(memory);
+            d.bind_image_memory(image, memory, 0)?;
+            Ok(image)
+        }
+    }
+
+    fn view(&mut self, image: vk::Image, format: vk::Format, mips: u32, opaque: bool) -> Result<vk::ImageView> {
+        let a = if opaque { vk::ComponentSwizzle::ONE } else { vk::ComponentSwizzle::IDENTITY };
+        let info = vk::ImageViewCreateInfo::default()
+            .image(image)
+            .view_type(vk::ImageViewType::TYPE_2D)
+            .format(format)
+            .components(vk::ComponentMapping::default().a(a))
+            .subresource_range(whole(aspect_of(format), mips));
+        // SAFETY: the image is live, and the view is kept in the list Drop frees.
+        let view = unsafe { self.gpu.device.create_image_view(&info, None) }?;
+        self.views.push(view);
+        Ok(view)
+    }
+
+    fn load_images(&mut self, images: &[Image]) -> Result<()> {
+        if images.is_empty() {
+            return Ok(());
+        }
+        let mut staging = Vec::new();
+        let mut copies = Vec::new();
+        for (i, picture) in images.iter().enumerate() {
+            let mips = picture.mips.len() as u32;
+            if mips == 0 || mips > 32 - picture.width.max(picture.height).leading_zeros() {
+                return scene_error(format!("picture {i}: {mips} mips at {}x{}", picture.width, picture.height));
+            }
+            let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST;
+            let image = self.image(picture.format, [picture.width, picture.height], mips, usage)?;
+            let mut regions = Vec::new();
+            for (level, bytes) in picture.mips.iter().enumerate() {
+                let (w, h) = ((picture.width >> level).max(1), (picture.height >> level).max(1));
+                let Some(need) = level_size(picture.format, w, h) else {
+                    return scene_error(format!("picture {i} is {:?}, which is not read yet", picture.format));
+                };
+                if bytes.len() < need {
+                    return scene_error(format!("picture {i}, mip {level}: {} bytes of {need}", bytes.len()));
+                }
+                let layer = vk::ImageSubresourceLayers::default()
+                    .aspect_mask(aspect_of(picture.format))
+                    .mip_level(level as u32)
+                    .layer_count(1);
+                regions.push(
+                    vk::BufferImageCopy::default()
+                        .buffer_offset(staging.len() as u64)
+                        .image_subresource(layer)
+                        .image_extent(vk::Extent3D { width: w, height: h, depth: 1 }),
+                );
+                staging.extend(&bytes[..need]);
+                staging.resize(staging.len().next_multiple_of(16), 0);
+            }
+            copies.push((image, whole(aspect_of(picture.format), mips), regions));
+        }
+        let host = vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
+        let mut from = Mapped::new(&self.gpu, staging.len() as u64, vk::BufferUsageFlags::TRANSFER_SRC, &[host])?;
+        from.write(0, &staging);
+        let ran = self.gpu.run(self.cmd, |d| {
+            use vk::{AccessFlags as A, ImageLayout as L, PipelineStageFlags as S};
+            for (image, range, regions) in &copies {
+                let turn = vk::ImageMemoryBarrier::default().image(*image).subresource_range(*range);
+                let before = turn
+                    .old_layout(L::UNDEFINED)
+                    .new_layout(L::TRANSFER_DST_OPTIMAL)
+                    .dst_access_mask(A::TRANSFER_WRITE);
+                let after = turn
+                    .old_layout(L::TRANSFER_DST_OPTIMAL)
+                    .new_layout(L::SHADER_READ_ONLY_OPTIMAL)
+                    .src_access_mask(A::TRANSFER_WRITE)
+                    .dst_access_mask(A::SHADER_READ);
+                let none = vk::DependencyFlags::empty();
+                // SAFETY: the images and the staging buffer live until the run has ended.
+                unsafe {
+                    d.cmd_pipeline_barrier(self.cmd, S::TOP_OF_PIPE, S::TRANSFER, none, &[], &[], &[before]);
+                    d.cmd_copy_buffer_to_image(self.cmd, from.buffer, *image, L::TRANSFER_DST_OPTIMAL, regions);
+                    d.cmd_pipeline_barrier(self.cmd, S::TRANSFER, S::ALL_GRAPHICS, none, &[], &[], &[after]);
+                }
+            }
+        });
+        // SAFETY: the run has ended.
+        unsafe { from.free(&self.gpu.device) };
+        ran
+    }
+
+    fn sampler(&self, s: &Sampler) -> Result<vk::Sampler> {
+        let aniso = s.anisotropy.min(self.gpu.max_anisotropy);
+        let info = vk::SamplerCreateInfo::default()
+            .mag_filter(s.filter)
+            .min_filter(s.filter)
+            .mipmap_mode(s.mip_filter)
+            .address_mode_u(s.address[0])
+            .address_mode_v(s.address[1])
+            .address_mode_w(s.address[2])
+            .anisotropy_enable(aniso >= 1.0)
+            .max_anisotropy(aniso.max(1.0))
+            .compare_enable(s.compare.is_some())
+            .compare_op(s.compare.unwrap_or(vk::CompareOp::NEVER))
+            .max_lod(vk::LOD_CLAMP_NONE)
+            .border_color(s.border);
+        // SAFETY: plain values, and the caller keeps the sampler in the list Drop frees.
+        Ok(unsafe { self.gpu.device.create_sampler(&info, None) }?)
+    }
+
+    fn make_target(&mut self) -> Result<()> {
+        use vk::{AccessFlags as A, ImageLayout as L, ImageUsageFlags as U, PipelineStageFlags as S};
+        let size = [self.width, self.height];
+        self.target = self.image(COLOR, size, 1, U::COLOR_ATTACHMENT | U::TRANSFER_SRC)?;
+        let depth = self.image(DEPTH, size, 1, U::DEPTH_STENCIL_ATTACHMENT)?;
+        let views = [self.view(self.target, COLOR, 1, false)?, self.view(depth, DEPTH, 1, false)?];
+        let attachment = |format, end| {
+            vk::AttachmentDescription::default()
+                .format(format)
+                .samples(vk::SampleCountFlags::TYPE_1)
+                .load_op(vk::AttachmentLoadOp::CLEAR)
+                .stencil_load_op(vk::AttachmentLoadOp::DONT_CARE)
+                .stencil_store_op(vk::AttachmentStoreOp::DONT_CARE)
+                .final_layout(end)
+        };
+        let attachments = [
+            attachment(COLOR, L::TRANSFER_SRC_OPTIMAL),
+            attachment(DEPTH, L::DEPTH_STENCIL_ATTACHMENT_OPTIMAL).store_op(vk::AttachmentStoreOp::DONT_CARE),
+        ];
+        let color = [vk::AttachmentReference { attachment: 0, layout: L::COLOR_ATTACHMENT_OPTIMAL }];
+        let depth = vk::AttachmentReference { attachment: 1, layout: L::DEPTH_STENCIL_ATTACHMENT_OPTIMAL };
+        let subpass = [vk::SubpassDescription::default()
+            .pipeline_bind_point(vk::PipelineBindPoint::GRAPHICS)
+            .color_attachments(&color)
+            .depth_stencil_attachment(&depth)];
+        // the copy to `pixels` waits for the last pixel drawn
+        let then_copy = [vk::SubpassDependency::default()
+            .src_subpass(0)
+            .dst_subpass(vk::SUBPASS_EXTERNAL)
+            .src_stage_mask(S::COLOR_ATTACHMENT_OUTPUT)
+            .src_access_mask(A::COLOR_ATTACHMENT_WRITE)
+            .dst_stage_mask(S::TRANSFER)
+            .dst_access_mask(A::TRANSFER_READ)];
+        let pass =
+            vk::RenderPassCreateInfo::default().attachments(&attachments).subpasses(&subpass).dependencies(&then_copy);
+        let d = &self.gpu.device;
+        // SAFETY: the views match the pass, and Drop frees both.
+        unsafe {
+            self.pass = d.create_render_pass(&pass, None)?;
+            let frame = vk::FramebufferCreateInfo::default()
+                .render_pass(self.pass)
+                .attachments(&views)
+                .width(self.width)
+                .height(self.height)
+                .layers(1);
+            self.framebuffer = d.create_framebuffer(&frame, None)?;
+        }
+        use vk::MemoryPropertyFlags as M;
+        let host = M::HOST_VISIBLE | M::HOST_COHERENT;
+        self.pixels = Mapped::new(
+            &self.gpu,
+            u64::from(self.width) * u64::from(self.height) * 4,
+            vk::BufferUsageFlags::TRANSFER_DST,
+            // reading back memory the CPU does not cache is many times slower
+            &[host | M::HOST_CACHED, host],
+        )?;
+        Ok(())
+    }
+
+    fn make_descriptor_pool(&mut self, draws: &[Draw]) -> Result<()> {
+        let mut counts: BTreeMap<i32, u32> = BTreeMap::new();
+        for b in draws.iter().flat_map(|d| &d.bindings) {
+            *counts.entry(kind(&b.resource).as_raw()).or_default() += 1;
+        }
+        let sets: u32 = draws.iter().map(set_count).sum();
+        if sets == 0 {
+            return Ok(());
+        }
+        let sizes: Vec<_> = counts
+            .into_iter()
+            .map(|(t, n)| vk::DescriptorPoolSize { ty: vk::DescriptorType::from_raw(t), descriptor_count: n })
+            .collect();
+        let info = vk::DescriptorPoolCreateInfo::default().max_sets(sets).pool_sizes(&sizes);
+        // SAFETY: plain values; Drop frees the pool.
+        self.descriptors = unsafe { self.gpu.device.create_descriptor_pool(&info, None) }?;
+        Ok(())
+    }
+
+    fn place(&self, buffer: usize) -> Result<(u64, usize)> {
+        self.places.get(buffer).copied().ok_or_else(|| Error::Scene(format!("no buffer {buffer}")))
+    }
+
+    fn ready(&mut self, scene: &Scene, draw: &Draw) -> Result<ReadyDraw> {
+        let (index, size) = self.place(draw.index_buffer)?;
+        if size < draw.index_count as usize * 2 {
+            return scene_error("the indices run past their buffer");
+        }
+        let streams =
+            draw.streams.iter().map(|s| Ok((s.binding, self.place(s.buffer)?.0))).collect::<Result<Vec<_>>>()?;
+        let mut layouts = Vec::new();
+        for set in 0..set_count(draw) {
+            let slots: Vec<_> = draw
+                .bindings
+                .iter()
+                .filter(|b| b.set == set)
+                .map(|b| {
+                    vk::DescriptorSetLayoutBinding::default()
+                        .binding(b.binding)
+                        .descriptor_type(kind(&b.resource))
+                        .descriptor_count(1)
+                        .stage_flags(vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT)
+                })
+                .collect();
+            let info = vk::DescriptorSetLayoutCreateInfo::default().bindings(&slots);
+            // SAFETY: kept in the list Drop frees.
+            let layout = unsafe { self.gpu.device.create_descriptor_set_layout(&info, None) }?;
+            self.set_layouts.push(layout);
+            layouts.push(layout);
+        }
+        let mut sets = Vec::new();
+        if !layouts.is_empty() {
+            let info = vk::DescriptorSetAllocateInfo::default().descriptor_pool(self.descriptors).set_layouts(&layouts);
+            // SAFETY: the pool was sized for every draw of the scene.
+            sets = unsafe { self.gpu.device.allocate_descriptor_sets(&info) }?;
+        }
+        for b in &draw.bindings {
+            self.bind(scene, sets[b.set as usize], b)?;
+        }
+        let (layout, pipeline) = self.pipeline(scene, draw, &layouts)?;
+        Ok(ReadyDraw {
+            pipeline,
+            layout,
+            sets,
+            streams,
+            index,
+            index_count: draw.index_count,
+            instances: draw.instances,
+            viewport: draw.state.viewport,
+        })
+    }
+
+    fn bind(&mut self, scene: &Scene, set: vk::DescriptorSet, b: &Binding) -> Result<()> {
+        let mut buffer = [vk::DescriptorBufferInfo::default()];
+        let mut image = [vk::DescriptorImageInfo::default()];
+        let write =
+            vk::WriteDescriptorSet::default().dst_set(set).dst_binding(b.binding).descriptor_type(kind(&b.resource));
+        let write = match b.resource {
+            Resource::Uniform(i) | Resource::Storage(i) => {
+                let (at, size) = self.place(i)?;
+                // rounded up to whole vectors; `ALIGN` left the room
+                let range = (size.max(1) as u64).next_multiple_of(16);
+                buffer[0] = vk::DescriptorBufferInfo { buffer: self.data.buffer, offset: at, range };
+                write.buffer_info(&buffer)
+            }
+            Resource::Image { image: i, format, opaque } => {
+                let Some(picture) = scene.images.get(i) else { return scene_error(format!("no picture {i}")) };
+                // pictures were loaded first, so they sit at the same places
+                let view = self.view(self.images[i], format, picture.mips.len() as u32, opaque)?;
+                image[0] = vk::DescriptorImageInfo::default()
+                    .image_view(view)
+                    .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);
+                write.image_info(&image)
+            }
+            Resource::Sampler(i) => {
+                let Some(&s) = self.samplers.get(i) else { return scene_error(format!("no sampler {i}")) };
+                image[0] = vk::DescriptorImageInfo::default().sampler(s);
+                write.image_info(&image)
+            }
+        };
+        // SAFETY: the set is not in use: nothing has been drawn yet.
+        unsafe { self.gpu.device.update_descriptor_sets(&[write], &[]) };
+        Ok(())
+    }
+
+    fn pipeline(
+        &self,
+        scene: &Scene,
+        draw: &Draw,
+        sets: &[vk::DescriptorSetLayout],
+    ) -> Result<(vk::PipelineLayout, vk::Pipeline)> {
+        let shader = |i: usize| scene.shaders.get(i).ok_or_else(|| Error::Scene(format!("no shader {i}")));
+        let (vs, ps) = (shader(draw.vertex_shader)?, shader(draw.pixel_shader)?);
+        let entry = |s: &Shader| CString::new(s.entry.as_str()).map_err(|_| Error::Scene("a bad entry point".into()));
+        let (vs_entry, ps_entry) = (entry(vs)?, entry(ps)?);
+        let d = &self.gpu.device;
+        // SAFETY: the create infos point at locals that outlive the calls; what fails is freed here,
+        // what is returned is freed by Drop.
+        unsafe {
+            let layout = d.create_pipeline_layout(&vk::PipelineLayoutCreateInfo::default().set_layouts(sets), None)?;
+            let module =
+                |s: &Shader| d.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&s.spirv), None);
+            let (v, p) = (module(vs), module(ps));
+            let made = match (v, p) {
+                (Ok(v), Ok(p)) => {
+                    let stage = vk::PipelineShaderStageCreateInfo::default();
+                    let stages = [
+                        stage.stage(vk::ShaderStageFlags::VERTEX).module(v).name(&vs_entry),
+                        stage.stage(vk::ShaderStageFlags::FRAGMENT).module(p).name(&ps_entry),
+                    ];
+                    self.graphics(draw, layout, &stages)
+                }
+                (Err(e), _) | (_, Err(e)) => Err(e),
+            };
+            for m in [v, p].into_iter().flatten() {
+                d.destroy_shader_module(m, None);
+            }
+            match made {
+                Ok(p) => Ok((layout, p)),
+                Err(e) => {
+                    d.destroy_pipeline_layout(layout, None);
+                    Err(e.into())
+                }
+            }
+        }
+    }
+
+    /// SAFETY: `layout` and the modules in `stages` are live.
+    unsafe fn graphics(
+        &self,
+        draw: &Draw,
+        layout: vk::PipelineLayout,
+        stages: &[vk::PipelineShaderStageCreateInfo],
+    ) -> std::result::Result<vk::Pipeline, vk::Result> {
+        let streams: Vec<_> = draw
+            .streams
+            .iter()
+            .map(|s| vk::VertexInputBindingDescription {
+                binding: s.binding,
+                stride: s.stride,
+                input_rate: if s.per_instance { vk::VertexInputRate::INSTANCE } else { vk::VertexInputRate::VERTEX },
+            })
+            .collect();
+        let attributes: Vec<_> = draw
+            .attributes
+            .iter()
+            .map(|a| vk::VertexInputAttributeDescription {
+                location: a.location,
+                binding: a.binding,
+                format: a.format,
+                offset: a.offset,
+            })
+            .collect();
+        let input = vk::PipelineVertexInputStateCreateInfo::default()
+            .vertex_binding_descriptions(&streams)
+            .vertex_attribute_descriptions(&attributes);
+        let assembly =
+            vk::PipelineInputAssemblyStateCreateInfo::default().topology(vk::PrimitiveTopology::TRIANGLE_LIST);
+        let viewport = vk::PipelineViewportStateCreateInfo::default().viewport_count(1).scissor_count(1);
+        let raster = vk::PipelineRasterizationStateCreateInfo::default()
+            .cull_mode(if draw.state.cull_back { vk::CullModeFlags::BACK } else { vk::CullModeFlags::NONE })
+            .front_face(vk::FrontFace::COUNTER_CLOCKWISE)
+            .line_width(1.0);
+        let samples =
+            vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(vk::SampleCountFlags::TYPE_1);
+        let depth = vk::PipelineDepthStencilStateCreateInfo::default()
+            .depth_test_enable(true)
+            .depth_write_enable(draw.state.depth_write)
+            .depth_compare_op(vk::CompareOp::LESS_OR_EQUAL);
+        let mut target =
+            vk::PipelineColorBlendAttachmentState::default().color_write_mask(vk::ColorComponentFlags::RGBA);
+        if let Some(b) = draw.state.blend {
+            target = target
+                .blend_enable(true)
+                .src_color_blend_factor(b.color[0])
+                .dst_color_blend_factor(b.color[1])
+                .src_alpha_blend_factor(b.alpha[0])
+                .dst_alpha_blend_factor(b.alpha[1]);
+        }
+        let targets = [target];
+        let blend = vk::PipelineColorBlendStateCreateInfo::default().attachments(&targets);
+        let dynamic = vk::PipelineDynamicStateCreateInfo::default()
+            .dynamic_states(&[vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR]);
+        let info = vk::GraphicsPipelineCreateInfo::default()
+            .stages(stages)
+            .vertex_input_state(&input)
+            .input_assembly_state(&assembly)
+            .viewport_state(&viewport)
+            .rasterization_state(&raster)
+            .multisample_state(&samples)
+            .depth_stencil_state(&depth)
+            .color_blend_state(&blend)
+            .dynamic_state(&dynamic)
+            .layout(layout)
+            .render_pass(self.pass);
+        match self.gpu.device.create_graphics_pipelines(vk::PipelineCache::null(), &[info], None) {
+            Ok(p) => Ok(p[0]),
+            Err((_, e)) => Err(e),
+        }
+    }
+}
+
+impl Drop for Renderer {
+    fn drop(&mut self) {
+        let d = &self.gpu.device;
+        // SAFETY: every run waits for its end, so nothing here is in use; null handles are allowed.
+        unsafe {
+            for x in &self.draws {
+                d.destroy_pipeline(x.pipeline, None);
+                d.destroy_pipeline_layout(x.layout, None);
+            }
+            d.destroy_descriptor_pool(self.descriptors, None);
+            self.set_layouts.iter().for_each(|&x| d.destroy_descriptor_set_layout(x, None));
+            d.destroy_framebuffer(self.framebuffer, None);
+            d.destroy_render_pass(self.pass, None);
+            self.samplers.iter().for_each(|&x| d.destroy_sampler(x, None));
+            self.views.iter().for_each(|&x| d.destroy_image_view(x, None));
+            self.images.iter().for_each(|&x| d.destroy_image(x, None));
+            self.memory.iter().for_each(|&x| d.free_memory(x, None));
+            self.data.free(d);
+            self.pixels.free(d);
+            d.free_command_buffers(self.gpu.pool, &[self.cmd]);
+        }
+    }
+}
+
+fn set_count(draw: &Draw) -> u32 {
+    draw.bindings.iter().map(|b| b.set + 1).max().unwrap_or(0)
+}
+
+fn kind(r: &Resource) -> vk::DescriptorType {
+    match r {
+        Resource::Uniform(_) => vk::DescriptorType::UNIFORM_BUFFER,
+        Resource::Storage(_) => vk::DescriptorType::STORAGE_BUFFER,
+        Resource::Image { .. } => vk::DescriptorType::SAMPLED_IMAGE,
+        Resource::Sampler(_) => vk::DescriptorType::SAMPLER,
+    }
+}
+
+/// Bytes in one mip of that size, None for a format nothing has needed yet.
+fn level_size(format: vk::Format, w: u32, h: u32) -> Option<usize> {
+    use vk::Format as F;
+    let (w, h) = (w as usize, h as usize);
+    let blocks = w.div_ceil(4) * h.div_ceil(4);
+    Some(match format {
+        F::BC1_RGBA_UNORM_BLOCK | F::BC1_RGBA_SRGB_BLOCK => blocks * 8,
+        F::BC3_UNORM_BLOCK | F::BC3_SRGB_BLOCK | F::BC7_UNORM_BLOCK | F::BC7_SRGB_BLOCK => blocks * 16,
+        F::R8G8B8A8_UNORM | F::R8G8B8A8_SRGB | F::D32_SFLOAT => w * h * 4,
+        F::R16G16B16A16_SFLOAT | F::R16G16B16A16_UNORM => w * h * 8,
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_block_picture_is_never_smaller_than_a_block() {
+        assert_eq!(level_size(vk::Format::BC1_RGBA_SRGB_BLOCK, 1, 1), Some(8));
+        assert_eq!(level_size(vk::Format::BC3_SRGB_BLOCK, 8, 4), Some(32));
+        assert_eq!(level_size(vk::Format::R8_UNORM, 8, 4), None);
+    }
+}
