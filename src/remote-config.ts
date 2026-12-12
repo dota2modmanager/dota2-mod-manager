@@ -18,8 +18,8 @@ import { fetchText } from './net.ts';
 import { verify } from './catalog-signature.ts';
 import { SWITCHABLE, applies, normalize, type RemoteConfig } from './remote-config-format.ts';
 
-/** The config every copy of the app reads, on main in this repository. */
-export const CONFIG_URL = 'https://raw.githubusercontent.com/dota2modmanager/dota2-mod-manager/main/config/app.json';
+/** The config this Electron line reads: its own branch, because main's config switches installing off in every copy below 4.0. */
+export const CONFIG_URL = 'https://raw.githubusercontent.com/dota2modmanager/dota2-mod-manager/node-electron/config/app.json';
 /** The signature, always the config's own address with .sig on the end. */
 export const CONFIG_SIG_URL = `${CONFIG_URL}.sig`;
 
