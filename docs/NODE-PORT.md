@@ -92,6 +92,9 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     Face dataset, then the old files tree (#769, #1013, `src/release-manifest.ts`); a manifest
     name written with dots for spaces is found by the catalog's spaced name. The manifest's hash
     counts only for an archive the signed list does not have.
+  - The older binary KV3, `VKV\x03`, is read by `readKv3` itself (#800, `src/kv3-legacy.ts`): all
+    338 such blocks in pak01 are particle snapshots, which the 3D preview read as nothing. A
+    changed one is written back as a newer block.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

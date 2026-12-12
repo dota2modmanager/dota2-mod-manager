@@ -133,6 +133,8 @@ the code, not in this page.
 | [`src/item-visuals.ts`](#srcitem-visualsts) | What an item does to the game, read from its block in items_game ("visuals"), and what a mod |
 | [`src/kv3-blobs.ts`](#srckv3-blobsts) | Binary blobs in a KV3 block (src/kv3.ts): where they lie, how they are read, and how they are |
 | [`src/kv3-cells.ts`](#srckv3-cellsts) | The numbers in a parsed KV3 block (src/kv3.ts): read one where it lies, change it there, and the |
+| [`src/kv3-legacy.ts`](#srckv3-legacyts) | The older binary KV3, magic `VKV\\x03`, which versions 1 to 5 replaced (main's #800). The game |
+| [`src/kv3-walk.ts`](#srckv3-walkts) | The walk over a binary KV3 block's lanes (src/kv3.ts reads the header and the buffers; the older |
 | [`src/kv3-write.ts`](#srckv3-writets) | A KV3 block written anew from its tree (src/kv3.ts), for changes that are more than a number: |
 | [`src/kv3.ts`](#srckv3ts) | Binary KV3, the format Source 2 compiles particles and most other resources into: read far |
 | [`src/large-answer.ts`](#srclarge-answerts) | An answer too big for one IPC message. |
@@ -7912,6 +7914,104 @@ every lane the length it was.
 
 ```
 @returns whether the value could be set
+```
+
+## src/kv3-legacy.ts
+
+The older binary KV3, magic `VKV\x03`, which versions 1 to 5 replaced (main's #800). The game
+still ships it: all 338 such blocks in pak01 are particle snapshots (`.vsnap_c`), and read as
+nothing they left an effect drawn along a snapshot (a weapon's glowing edge) out of the preview.
+
+After the magic come two GUIDs, the encoding and the format, then the data: block compressed (a
+24-bit size, then 16-bit masks of literal bytes and back references), LZ4, or stored as it is.
+The data is the strings (a count and each with its zero), then the tree in one stream: a value's
+type byte (and flag) and its bytes inline, an object member's name before its type, and in the
+game's files a trailer of four 0xff. That is the KV3 walk over a single lane (src/kv3-walk.ts,
+version 0), so every reader of readKv3 takes these blocks too, and a block changed in one is
+written back as a newer block (version 2, src/kv3-write.ts), which the game reads as well.
+The layout follows ValveResourceFormat's BinaryKV3.cs (MIT).
+
+### `OLDER_MAGIC`
+
+```ts
+export const OLDER_MAGIC = Buffer.from('VKV\x03', 'latin1')
+```
+
+The older block's magic, `VKV\x03`.
+
+### `blockDecompress`
+
+```ts
+export function blockDecompress(src: Buffer): Buffer
+```
+
+The older block compression: a 24-bit size (the top byte's high bit: stored as it is), then
+16-bit masks, each bit a literal byte or a back reference of 12-bit distance and 4-bit length.
+
+```
+@param src the data after the block's header
+```
+
+### `readOlderKv3`
+
+```ts
+export function readOlderKv3(block: Buffer): Kv3Block
+```
+
+Read an older KV3 block into the same tree a newer one gives (version 0).
+
+```
+@param block the resource's DATA block, magic included
+```
+
+## src/kv3-walk.ts
+
+The walk over a binary KV3 block's lanes (src/kv3.ts reads the header and the buffers; the older
+VKV3 of src/kv3-legacy.ts is the same walk over a single lane, version 0). It builds the tree,
+keeping where each number lies, and leaves the lanes where it stopped for the caller to check.
+
+### `Lane`
+
+```ts
+export interface Lane { buf: 0 | 1; at: number; end: number }
+```
+
+A run of one buffer the walk takes values of one width from.
+
+### `Lanes`
+
+```ts
+export type Lanes = { l1: Lane; l2: Lane; l4: Lane; l8: Lane }
+```
+
+The four widths' lanes.
+
+### `WalkInput`
+
+```ts
+export interface WalkInput
+```
+
+What the walk needs: the block's version, buffers, strings and lanes, and its blobs.
+
+### `WalkOutput`
+
+```ts
+export interface WalkOutput
+```
+
+What the walk built.
+
+### `walkKv3`
+
+```ts
+export function walkKv3({ version, buffers, strings, main, aux, types, objectLengths, blobLengths, typesBuf, blobData }: WalkInput): WalkOutput
+```
+
+Walk a block's tree from its root type, every value from its lane in order.
+
+```
+@param w the block's version, buffers, strings, lanes and blobs
 ```
 
 ## src/kv3-write.ts

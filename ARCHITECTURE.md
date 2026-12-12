@@ -551,6 +551,7 @@ that location is not writable.
 | `src/update-impact.ts` | Which installed mods a game update reached: Valve's files they replace that the patch changed or removed |
 | `src/mod-update.ts` | Whether the catalog has another version of an installed mod (its fingerprint is not among the catalog's), and replacing it in its own slot ([#171](https://github.com/dota2modmanager/dota2-mod-manager/issues/171)) |
 | `src/kv3.ts` | Binary KV3, versions 1 to 5, LZ4 or (version 5, a model's animations) zstd: every number in a compiled resource found where it lies, changed there, binary blobs given new bytes, and the block written back |
+| `src/kv3-walk.ts`, `src/kv3-legacy.ts` | The walk over a KV3 block's lanes, and the older binary KV3 (`VKV\x03`, the game's particle snapshots) read through the same walk as version 0 |
 | `src/kv3-blobs.ts` | Binary blobs in a KV3 block: read, and written back at a new length |
 | `src/kv3-cells.ts` | The numbers in a parsed KV3 block: read and changed where they lie |
 | `src/kv3-write.ts` | A KV3 block written anew from its tree, for changes bigger than a number (an array element added) |
