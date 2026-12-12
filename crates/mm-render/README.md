@@ -29,7 +29,9 @@ crate yet. From the command line it draws a hero as the loadout page shows it.
 | `crates/mm-render/src/stage.rs` | The loadout's camera and light as the shaders take them |
 | `crates/mm-render/src/spirv.rs` | Entry point, input locations and picture shapes of a compiled shader |
 | `crates/mm-render/src/assembly.rs` | Models, poses and a stage into a scene |
-| `crates/mm-render/src/loadout.rs` | A hero by name, with its items, into a scene |
+| `crates/mm-render/src/library.rs` | The shader files read so far, kept between heroes |
+| `crates/mm-render/src/loadout.rs` | A hero with its items, from the app's plan or by name, posed at a moment |
+| `crates/mm-render/src/viewer.rs` | A hero kept on the GPU, a frame for each moment, turn, camera and size |
 | `crates/mm-render/src/scene.rs` | What to draw: buffers, pictures, shaders, draw calls |
 | `crates/mm-render/src/gpu.rs` | The device, its memory, running commands |
 | `crates/mm-render/src/renderer.rs` | A scene loaded once, `set_buffer` to move things, `render` for the pixels |
@@ -136,6 +138,10 @@ four items and the pedestal came from these files, and we compared them.
   `m_dynamicComboRenderState` holds one value for all 68,740 variants of `hero`, so it does not
   help. No translucent material was in the capture: compare one before you trust this.
 
+- **Mesh groups.** A model without groups has 0 in every mask and draws all its meshes. For a dressed
+  hero the app's plan names the meshes to hide.
+- **Smooth edges.** The game draws the loadout with one sample a pixel. `Viewer` asks for four.
+
 ## Drawing a hero
 
 ```
@@ -168,10 +174,10 @@ animations.
 ## What is left
 
 1. **Show it in the app:** frames to the page at 60 a second at most, and only when something moved.
-   A hero with one shader took 1.2 seconds to read and those with two 2.4, whatever their textures:
-   keep the shader files between heroes.
-2. **What the frame lacks:** the cloth simulation, faces (`D_MORPH`, the morph atlas), an item's own
-   clips, animations kept outside the model (`m_refAnimGroups`, `m_refAnimIncludeModels`),
+   `Viewer` takes what `mm_core::hero_preview_staged::staged` plans. The first hero took two seconds to open,
+   Axe after it 0.1: read the shaders before the player opens a hero.
+2. **What the frame lacks:** the cloth simulation, faces (`D_MORPH`, the morph atlas),
+   animations kept outside the model (`m_refAnimGroups`, `m_refAnimIncludeModels`),
    translucent materials compared with the game.
 3. **The rest of the preview:** attachments, particles, gems and recolours, then the map.
 4. **Without the add-on:** tell the player what to install. three.js stays until this is ready.

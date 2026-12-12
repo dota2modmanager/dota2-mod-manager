@@ -52,14 +52,27 @@ fn hung(bones: &[Bone], place: impl Fn(&Bone) -> Option<Rows>, stand: impl Fn(&B
     out
 }
 
-/// Where the bones stand in the model at a moment of a clip.
-pub fn playing(bones: &[Bone], motions: &Animations, clip: &Clip, seconds: f32) -> Vec<Rows> {
-    let stands = motions.stand(clip, seconds);
-    let stand = |bone: &Bone| {
-        let at = motions.bones.iter().position(|b| b.name.eq_ignore_ascii_case(&bone.name))?;
+/// A clip of some animations at a moment, in seconds from its start.
+#[derive(Clone, Copy)]
+pub struct Playing<'a> {
+    pub motions: &'a Animations,
+    pub clip: &'a Clip,
+    pub seconds: f32,
+}
+
+/// Each bone's stand in what plays, None for a bone it does not move.
+fn moved<'a>(playing: Option<Playing<'a>>) -> impl Fn(&Bone) -> Option<Stand> + 'a {
+    let stands = playing.map(|p| (&p.motions.bones, p.motions.stand(p.clip, p.seconds)));
+    move |bone| {
+        let (bones, stands) = stands.as_ref()?;
+        let at = bones.iter().position(|b| b.name.eq_ignore_ascii_case(&bone.name))?;
         stands.get(at).copied()
-    };
-    hung(bones, |_| None, stand)
+    }
+}
+
+/// Where the bones stand in the model at a moment of a clip.
+pub fn playing(bones: &[Bone], now: Playing) -> Vec<Rows> {
+    hung(bones, |_| None, moved(Some(now)))
 }
 
 /// As the mesh was made.
@@ -67,13 +80,14 @@ pub fn resting(bones: &[Bone]) -> Vec<Rows> {
     hung(bones, |_| None, |_| None)
 }
 
-/// The bones of a worn item: those the hero has too stand where the hero's do.
-pub fn worn(bones: &[Bone], hero: &[Bone], stands: &[Rows]) -> Vec<Rows> {
+/// The bones of a worn item: those the hero has too stand where the hero's do, the rest as the
+/// item's own clip moves them.
+pub fn worn(bones: &[Bone], hero: &[Bone], stands: &[Rows], own: Option<Playing>) -> Vec<Rows> {
     let place = |bone: &Bone| {
         let at = hero.iter().position(|b| b.name.eq_ignore_ascii_case(&bone.name))?;
         stands.get(at).copied()
     };
-    hung(bones, place, |_| None)
+    hung(bones, place, moved(own))
 }
 
 /// The matrices the vertices of the mesh name by number, with the whole model placed by `root`.
@@ -101,7 +115,7 @@ mod tests {
         let item = [bone("hand_r", None, [9.0; 3]), bone("chain", Some(0), [0.0, 2.0, 0.0])];
         // the hand is raised by 5 and turned a quarter about z
         let turn = Stand { position: [0.0, 0.0, 5.0], rotation: [0.0, 0.0, 0.5f32.sqrt(), 0.5f32.sqrt()], scale: 1.0 };
-        let stands = worn(&item, &hero, &[STILL, rows(&turn)]);
+        let stands = worn(&item, &hero, &[STILL, rows(&turn)], None);
         assert_eq!(stands[0], rows(&turn));
         let place = [stands[1][3], stands[1][7], stands[1][11]];
         assert!(place.iter().zip([-2.0, 0.0, 5.0]).all(|(a, b)| (a - b).abs() < 1e-5), "{place:?}");

@@ -8,6 +8,7 @@ pub mod animation;
 pub mod assembly;
 pub mod expression;
 mod gpu;
+pub mod library;
 pub mod loadout;
 pub mod material;
 pub mod model;
@@ -19,6 +20,7 @@ pub mod stage;
 pub mod tables;
 pub mod texture;
 pub mod vcs;
+pub mod viewer;
 
 pub use ash::vk;
 pub use gpu::Gpu;

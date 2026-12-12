@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use ash::vk;
 
+use crate::library::Library;
 use crate::material::{Frame, Material, Program, TextureFrom};
 use crate::model::{Field, Mesh, MeshDraw, Model, VertexBuffer};
 use crate::pose::Rows;
@@ -12,7 +13,7 @@ use crate::scene::{Attribute, Binding, Blend, Draw, Image, Resource, Sampler, Sc
 use crate::spirv::Interface;
 use crate::stage::Stage;
 use crate::texture;
-use crate::vcs::{features, Input, ShaderFile};
+use crate::vcs::Input;
 use crate::{Error, Result};
 
 /// The sets the shaders expect: the vertex shader's own, the pixel shader's own, and the frame's.
@@ -33,6 +34,11 @@ const ZERO_AT: u32 = 16;
 const WHITE_AT: u32 = 32;
 const SHARED_SIZE: u32 = 48;
 
+/// The buffers of a scene that change from frame to frame: the camera's, and the bones of all
+/// figures, as `Stage::view` and `bones` give them.
+pub const VIEW_BUFFER: usize = 1;
+pub const BONES_BUFFER: usize = 3;
+
 /// Where the files come from. Paths are the game's own, with forward slashes.
 pub struct Files<'a> {
     pub game: &'a dyn Fn(&str) -> Option<Vec<u8>>,
@@ -49,18 +55,39 @@ pub struct Figure<'a> {
     pub skins: Vec<Vec<Rows>>,
     /// Which of the model's material groups it wears.
     pub look: usize,
+    /// The meshes not drawn, by name in lower case; None leaves it to the model's own choice.
+    pub hidden: Option<&'a [String]>,
 }
 
-struct Shaders {
-    features: Vec<String>,
-    vertex: ShaderFile,
-    pixel: ShaderFile,
+impl Figure<'_> {
+    fn shows(&self, mesh: &Mesh) -> bool {
+        match self.hidden {
+            Some(hidden) => mesh.near() && !hidden.contains(&mesh.name.to_lowercase()),
+            None => mesh.shown(self.model.mesh_groups),
+        }
+    }
+
+    /// The meshes that are drawn, each with its bones.
+    fn shown(&self) -> impl Iterator<Item = (&Mesh, &[Rows])> {
+        self.model.meshes.iter().zip(&self.skins).filter(|(m, _)| self.shows(m)).map(|(m, s)| (m, s.as_slice()))
+    }
+}
+
+/// The bones of every mesh drawn, as the shaders read them.
+pub fn bones(figures: &[Figure]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for (_, skin) in figures.iter().flat_map(Figure::shown) {
+        out.extend(floats(&[0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]));
+        out.resize(out.len() + (BEFORE_BONES - 1) * size_of::<Rows>(), 0);
+        out.extend(skin.iter().flat_map(|rows| floats(rows)));
+    }
+    out
 }
 
 struct Assembly<'a> {
     files: &'a Files<'a>,
+    library: &'a mut Library,
     scene: Scene,
-    shaders: HashMap<String, Shaders>,
     pictures: HashMap<(String, bool), usize>,
     /// Bound the same way in every draw.
     common: Vec<Binding>,
@@ -74,13 +101,14 @@ fn lacking<T>(what: impl Into<String>) -> Result<T> {
 /// The whole frame. `viewport` is the part of the picture to draw in: x, y, width, height.
 pub fn assemble(
     files: &Files,
+    library: &mut Library,
     figures: &[Figure],
     stage: &Stage,
     size: (u32, u32),
     viewport: [f32; 4],
 ) -> Result<Scene> {
     let scene = Scene { width: size.0, height: size.1, ..Scene::default() };
-    let mut a = Assembly { files, scene, shaders: HashMap::new(), pictures: HashMap::new(), common: vec![], viewport };
+    let mut a = Assembly { files, library, scene, pictures: HashMap::new(), common: vec![], viewport };
     let view = stage.view([size.0 as f32, size.1 as f32], viewport, 0.0);
     // the third is the layer's: its first number turns shadows on
     for (binding, bytes) in [stage.light(), view, floats(&[0.0, 0.0, 0.0, 1.0])].into_iter().enumerate() {
@@ -89,23 +117,16 @@ pub fn assemble(
     }
 
     let mut shown = Vec::new();
-    let (mut bones, mut instances) = (Vec::new(), Vec::new());
+    let (mut offset, mut instances) = (0, Vec::new());
     for figure in figures {
-        for (m, mesh) in figure.model.meshes.iter().enumerate() {
-            if !mesh.shown(figure.model.mesh_groups) {
-                continue;
-            }
-            let Some(skin) = figure.skins.get(m) else { return lacking("a mesh with no pose") };
-            let offset = (bones.len() / size_of::<Rows>()) as u32;
-            bones.extend(floats(&[0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]));
-            bones.resize(bones.len() + (BEFORE_BONES - 1) * size_of::<Rows>(), 0);
-            bones.extend(skin.iter().flat_map(|rows| floats(rows)));
+        for (mesh, skin) in figure.shown() {
             let words = [UNTOUCHED, OFFSET_MARK | offset, offset, UNTOUCHED, UNTOUCHED, 0, 0, 0];
             instances.extend(words.into_iter().flat_map(u32::to_le_bytes));
+            offset += (BEFORE_BONES + skin.len()) as u32;
             shown.push((figure, mesh));
         }
     }
-    for (binding, bytes) in [(BONES, bones), (INSTANCES, instances)] {
+    for (binding, bytes) in [(BONES, bones(figures)), (INSTANCES, instances)] {
         let buffer = a.buffer(bytes);
         a.common.push(Binding { set: FRAME, binding, resource: Resource::Storage(buffer) });
     }
@@ -204,24 +225,9 @@ impl Assembly<'_> {
         self.scene.shaders.len() - 1
     }
 
-    fn load_shaders(&mut self, name: &str) -> Result<()> {
-        if self.shaders.contains_key(name) {
-            return Ok(());
-        }
-        let read = |stage: &str| {
-            let path = format!("shaders/vfx/{name}_vulkan_50_{stage}.vcs");
-            (self.files.shaders)(&path).ok_or_else(|| Error::Shader(format!("no {path}")))
-        };
-        let open = |stage: &str| ShaderFile::read(read(stage)?, self.files.material_system);
-        let all = Shaders { features: features(&read("features")?)?, vertex: open("vs")?, pixel: open("ps")? };
-        self.shaders.insert(name.to_string(), all);
-        Ok(())
-    }
-
     /// Both stages of a material, for a mesh with so many bones to a vertex.
     fn programs(&mut self, material: &Material, weights: usize, packed: bool) -> Result<[Program; 2]> {
-        self.load_shaders(material.shader())?;
-        let Some(shaders) = self.shaders.get(material.shader()) else { return lacking("the shaders are gone") };
+        let shaders = self.library.shaders(material.shader(), self.files)?;
         let on = |name: &str, value: usize| (name.to_string(), value as i64);
         let frame = Frame {
             switches: vec![

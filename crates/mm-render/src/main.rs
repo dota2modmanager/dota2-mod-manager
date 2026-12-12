@@ -14,6 +14,7 @@ use std::time::Instant;
 
 use mm_core::vpk::Index;
 use mm_render::assembly::Files;
+use mm_render::library::Library;
 use mm_render::loadout::Loadout;
 use mm_render::{Gpu, Renderer};
 
@@ -58,9 +59,14 @@ fn hero(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
     let start = Instant::now();
     let (width, height) = (1920, 1020);
     let viewport = [0.0, 0.0, width as f32, height as f32];
-    let scene = Loadout { hero: name, items: &items, seconds }.scene(&files, (width, height), viewport)?;
+    let scene = Loadout { hero: name, items: &items, seconds }.scene(
+        &files,
+        &mut Library::default(),
+        (width, height),
+        viewport,
+    )?;
     println!("{} draws, {} pictures, read in {:.1?}", scene.draws.len(), scene.images.len(), start.elapsed());
-    let pixels = Renderer::new(Arc::new(Gpu::open()?), &scene)?.render()?;
+    let pixels = Renderer::new(Arc::new(Gpu::open()?), &scene, 1)?.render()?;
     write_png(out, width, height, &pixels)
 }
 

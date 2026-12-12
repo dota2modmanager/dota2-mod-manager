@@ -124,9 +124,10 @@ fn read_older(block: &[u8]) -> Result<Block, Kv3Error> {
         arrays: Vec::new(),
         blobs: Vec::new(),
         inline: Vec::new(),
+        path: String::new(),
     };
     let (rt, rat, rf) = w.read_type()?;
-    let root = w.value(rt, Some(rat), [0; 4], "", "", rf)?;
+    let root = w.value(rt, Some(rat), [0; 4], "", rf)?;
     // the stream ends with the tree, or with a trailer of four 0xff after it, as the game's do
     let left = &b0[w.lanes[0].at..];
     if !(left.is_empty() || left == [0xff; 4]) {
