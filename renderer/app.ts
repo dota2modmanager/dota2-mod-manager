@@ -20,7 +20,6 @@ import './i18n.js';
 import './ui/gfx.ts';
 import './ui/ambient.ts';
 import './shell/errors.ts';
-import './ui/scroll-watch.ts';
 import './ui/scroll-idle.ts';
 import './ui/smooth-scroll.ts';
 import { paintAccount, paintMaximized } from './shell/titlebar.ts';

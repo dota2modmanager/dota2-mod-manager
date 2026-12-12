@@ -7,7 +7,7 @@ import { glide, isWheelNotch, retarget, TAU_MS, wheelPixels } from '../renderer/
 test('a glide closes the same share of the way in the same time, whatever the frame rate', () => {
   const at60 = Array.from({ length: 6 }).reduce<number>((x) => glide(x, 100, 1000 / 60), 0);
   const at144 = Array.from({ length: 14.4 | 0 }).reduce<number>((x) => glide(x, 100, 1000 / 144), 0);
-  // a tenth of a second either way: 1 - e^(-100/160) of the way, about 46
+  // a tenth of a second either way: 1 - e^(-100/TAU_MS) of the way, about 46
   const want = 100 * (1 - Math.exp(-100 / TAU_MS));
   assert.ok(Math.abs(at60 - want) < 0.5, `${at60} at 60 Hz`);
   assert.ok(Math.abs(at144 - want) < 1.5, `${at144} at 144 Hz`);

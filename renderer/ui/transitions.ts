@@ -71,19 +71,8 @@ export function paint(update: () => void): Promise<void> {
   return Promise.resolve();
 }
 
-/** The nearest element under a point that can scroll up or down. */
-export function scrollerAt(x: number, y: number): HTMLElement | null {
-  for (let el = document.elementFromPoint(x, y); el instanceof HTMLElement; el = el.parentElement) {
-    if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el;
-  }
-  return null;
-}
-
 /* A mod's window used to grow out of the card it was clicked on, as one named box the
    browser moved and resized. It was one movement on paper and two on screen: the picture
    travelled across the window while the frame did something else, and no amount of matching
    the curves fixed the impression. The window now opens where windows open and the picture
    arrives inside it - plain CSS, see the top of modal.css for the clock. */
-
-/** Whether a screen's entrance is playing right now (ui/scroll-watch.ts reports it). */
-export const transitioning = (): boolean => entering !== null;
