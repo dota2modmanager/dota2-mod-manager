@@ -28,7 +28,10 @@
   cursor: pointer;
   aspect-ratio: 16 / 9;
   background: var(--surface-solid);
-  transition: transform 0.25s var(--ease), border-color 0.25s, box-shadow 0.25s var(--ease);
+  /* only the lift moves, on its own layer: WebKitGTK repaints a fading shadow and border on the
+     CPU every frame, which stuttered under the pointer, so those change in a single paint */
+  transition: transform 0.25s var(--ease);
+  will-change: transform;
   animation: cardIn 0.4s var(--ease) both;
   animation-delay: calc(var(--i) * 24ms);
 }
@@ -42,6 +45,7 @@
   object-fit: cover;
   display: block;
   transition: transform 0.4s var(--ease);
+  will-change: transform;
 }
 .cat-tile:hover img, .cat-tile:hover video { transform: scale(1.06); }
 .cat-tile .ct-shade {
@@ -364,7 +368,9 @@
      what a card in the first screenful slides on when a chip reorders the grid (ModGrid.tsx),
      and a stylesheet holding it would pin the card where it stood. The two compose, so a card
      can slide and lift at once. */
-  transition: translate 0.25s var(--ease), scale 0.25s var(--ease), border-color 0.25s, box-shadow 0.25s var(--ease), background 0.25s;
+  /* composited lift; border, background and shadow change in one paint (see .cat-tile) */
+  transition: translate 0.25s var(--ease), scale 0.25s var(--ease);
+  will-change: transform;
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -389,6 +395,7 @@
   object-fit: cover;
   display: block;
   transition: transform 0.45s var(--ease), opacity var(--dur-medium-long) var(--ease);
+  will-change: transform;
 }
 /* A picture on its way: the spinner (base.css) in the middle of the box, and the picture fading
    in over it once it has arrived, instead of the box sitting blank and the picture snapping in
@@ -775,7 +782,9 @@
   text-align: left;
   animation: cardIn 0.35s var(--ease) both;
   animation-delay: calc(var(--i) * 12ms);
-  transition: transform 0.2s var(--ease), border-color 0.2s, box-shadow 0.2s var(--ease);
+  /* composited lift only; border, shadow and the portrait's filter change in one paint (.cat-tile) */
+  transition: transform 0.2s var(--ease);
+  will-change: transform;
 }
 .hero-tile:hover {
   transform: translateY(-2px) scale(1.04);
@@ -798,7 +807,6 @@
   /* the selection portraits are taller than the tile: keep the face, lose the feet */
   object-position: center 22%;
   filter: saturate(0.85) brightness(0.9);
-  transition: filter 0.2s;
 }
 /* a mod's own picture standing in for a missing portrait is a scene, not a face */
 .hero-art img.stand-in { object-position: center 35%; }
