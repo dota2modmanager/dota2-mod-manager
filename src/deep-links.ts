@@ -11,6 +11,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 
 import { SCHEME } from './preset-link.ts';
+import { RESTART_LINK, SHOW_LINK } from './match-notify.ts';
 
 /** The first d2mm:// link on a command line, if there is one. */
 export function firstLink(argv: readonly unknown[] | null | undefined): string | undefined {
@@ -59,6 +60,10 @@ export function handleDeepLink(url: string | null | undefined, { importPresetLin
   win: () => LinkWindow | null | undefined;
 }): void {
   if (!url || !url.startsWith(`${SCHEME}://`)) return;
+  // match mode's heads-up (src/match-notify.ts): forward, and Restart & play pressed or only put in
+  // focus. Any page may open these links, and the most they do is ask: the app confirms a restart
+  const bare = url.replace(/\/+$/, '');
+  if (bare === RESTART_LINK || bare === SHOW_LINK) { focusRestart(win(), bare === RESTART_LINK); return; }
   // a mod link that names nothing still reaches the window, which says so: a click that does
   // nothing at all looks like an app that did not hear it
   const [channel, payload] = MOD_LINK.test(url)
@@ -70,6 +75,14 @@ export function handleDeepLink(url: string | null | undefined, { importPresetLin
     w.focus();
     w.webContents.send(channel, payload);
   }
+}
+
+/** The window forward with Restart & play in focus, and with `press` pressed (match:focus-restart). */
+export function focusRestart(w: LinkWindow | null | undefined, press: boolean): void {
+  if (!w || w.isDestroyed()) return;
+  w.show();
+  w.focus();
+  w.webContents.send('match:focus-restart', press);
 }
 
 /** The name of the .desktop file, its icon and the running window's class, all one word. */

@@ -23,6 +23,7 @@ import type { BaseStore } from './arcana-base-store.ts';
 import { entryPath, sharedVpkIndex } from './vpk.ts';
 import type { Settings } from './settings.ts';
 import type { Library } from './library.ts';
+import { buildingView } from './match-hold.ts';
 
 export type { SchemaInstaller } from './schema-harvest.ts';
 export type { CosmeticSlot } from './schema-cosmetics.ts';
@@ -82,10 +83,11 @@ export function createSchemaService({ settings, library, installer, userDataDir,
   const gamePath = () => settings.get('dotaGamePath');
   // what the deployed table was built from: the game's item table, and the code that built it
   const stampOf = (table: string | null) => (table ? [table, builderStamp()].filter(Boolean).join('|') : null);
+  const building = buildingView(library, settings); // in a match, every other hero's picks off
   // every pick built once, and the patches of everything else (src/schema-build.ts)
-  const table = createTableBuild({ library, bases, log });
+  const table = createTableBuild({ library: building, bases, log });
   // the picks without the table: a pak in the language folder
-  const files = pak && createItemFilesPak({ installer: pak, library, log });
+  const files = pak && createItemFilesPak({ installer: pak, library: building, log });
   const picksOn = () => library.list().filter((r) => r.enabled !== false && isItemPick(r));
 
   // The game's table is 50 MB, its 25k items ~300 ms to walk, and the picker asks about a dozen

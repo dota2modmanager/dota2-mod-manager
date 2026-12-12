@@ -52,6 +52,9 @@ export function createCrashWatch({ lastGood, setLastGood, mods, now = Date.now, 
   return {
     /** Play was pressed. */
     launched(): void { launchedAt = now(); },
+    /** The app is about to close Dota itself (match mode's Restart & play): a close within the minute is
+     *  no crash, and names no suspect. The next Play arms the watch again. */
+    expectedClose(): void { fromPlay = false; },
     /** The game watch's answer changed; a quick exit after Play comes back as what to tell. */
     running(open: boolean): QuickExit | null {
       const t = now();

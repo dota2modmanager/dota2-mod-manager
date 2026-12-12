@@ -250,7 +250,10 @@ export function createTableBuild({ library, bases, log }: {
     const mine = <T extends object>(swaps: T[]) => swaps.filter((x) => !fromPersona.has(x));
     const filesShared: FilesShared = { paths: made.map((e) => entryPath(e).toLowerCase()),
       entries: fromPersona.size ? yield* sharedFiles('-items', mine(sounds), mine(voices), mine(portraits), mine(sprites)) : made };
-    for (const key of built.keys()) if (!used.has(key)) built.delete(key); // a pick taken off lets its files go
+    // a pick taken off lets its files go; one match mode holds back keeps them (src/match-hold.ts), so
+    // the hero's next match and match mode going off are quick to build. A key starts with its item
+    const held = library.list().filter((r) => (r as { heldForMatch?: boolean }).heldForMatch).map((r) => `${r.itemId}|`);
+    for (const key of built.keys()) if (!used.has(key) && !held.some((h) => key.startsWith(h))) built.delete(key);
     let moves: VpkEntry[] = [];
     try {
       // eslint-disable-next-line require-yield

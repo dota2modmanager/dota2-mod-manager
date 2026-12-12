@@ -72,6 +72,26 @@ export interface StoredSettings {
   pedestalHideBase: boolean;
   /** the telemetry switch; this build sends none whatever it says */
   telemetry: boolean;
+  /** match mode (src/match-mode.ts): the switch, and whether its dialog has done its work once */
+  matchMode: boolean;
+  matchNoticeSeen: boolean;
+  /** the hero Restart & play built the game for, or null */
+  matchHero: string | null;
+  /** the heroes "Plan to play as" built the game for (src/match-hold.ts MAX_PLAN_HEROES) */
+  matchPlanHeroes: string[];
+  /** the narrowing is a plan, not Restart & play's */
+  matchPlanned: boolean;
+  /** a build for the hero is under way: an app that quit in it must not take the hero for one in the game */
+  matchBuilding: boolean;
+  /** the heroes whose looks came off when Dota closed, until the player chooses again or presses Play */
+  matchPlanEnded: string | string[] | null;
+  /** while a plan is on, everyone else in stock looks (kept; the stock look is not in this build yet) */
+  matchPlanStockOthers: boolean;
+  /** the heads-up notification in the draft */
+  matchNotify: boolean;
+  /** the token the file gives Dota, made once and kept, and the port the listener last got */
+  matchModeToken: string | null;
+  matchPort: number | null;
   showAdult: boolean | null;
   lastSeenVersion: string | null;
   /** HTTP/HTTPS proxy for app downloads; empty means direct connection */
@@ -196,6 +216,17 @@ const DEFAULTS: StoredSettings = {
   forceDotaPlus: false,
   allEmoticons: false,
   telemetry: false,
+  matchMode: false,
+  matchNoticeSeen: false,
+  matchHero: null,
+  matchPlanHeroes: [],
+  matchPlanned: false,
+  matchBuilding: false,
+  matchPlanEnded: null,
+  matchPlanStockOthers: false,
+  matchNotify: false,
+  matchModeToken: null,
+  matchPort: null,
   heroPedestals: {},
   heroPedestalHeights: {},
   pedestalHideBase: false,

@@ -13,13 +13,15 @@ import type { Library } from './library.ts';
  * @param send  to the window, when there is one
  * @returns the game watch, which the gate asks, and `launched`, which Play calls
  */
-export function watchGame({ settings, library, diag, send, isRunning = () => dotaIsRunning() }: {
+export function watchGame({ settings, library, diag, send, isRunning = () => dotaIsRunning(), onRunning = () => {} }: {
   settings: Pick<Settings, 'get' | 'set'>;
   library: Pick<Library, 'list'>;
   diag: (msg: string) => void;
   send: (channel: string, value: unknown) => void;
   isRunning?: () => Promise<boolean>;
-}): { gameWatch: GameWatch; launched: () => void } {
+  /** Dota opened or closed (match mode's onRunning), after the window is told */
+  onRunning?: (running: boolean) => void;
+}): { gameWatch: GameWatch; launched: () => void; expectedClose: () => void } {
   const crashWatch = createCrashWatch({
     lastGood: () => settings.get('lastGoodGameAt') ?? null, setLastGood: (at) => settings.set('lastGoodGameAt', at), mods: () => library.list(),
   });
@@ -27,6 +29,7 @@ export function watchGame({ settings, library, diag, send, isRunning = () => dot
     send('game:running', running);
     const exit = crashWatch.running(running);
     if (exit) { diag(`Dota closed ${exit.seconds}s after Play; new since the last game: ${exit.suspects.length}`); send('game:quickExit', exit); }
+    onRunning(running);
   } });
-  return { gameWatch, launched: () => crashWatch.launched() };
+  return { gameWatch, launched: () => crashWatch.launched(), expectedClose: () => crashWatch.expectedClose() };
 }

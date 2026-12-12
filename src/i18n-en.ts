@@ -295,6 +295,19 @@ const EN = {
   'Играть': 'Play',
   'Выйти': 'Quit',
   'Приложение работает в трее и вернёт моды после обновления Доты. Выйти можно правым кликом по значку, отключить в Настройках.': 'The app keeps running in the tray and puts your mods back after a Dota update. Right-click the icon to quit, or turn this off in Settings.',
+  // ---- match mode (src/match-mode.ts and its modules) ----
+  'Dota открыта: выбери героя, когда закроешь её': 'Dota is open: choose your hero once you close it',
+  'Выбран герой {0}. Открой приложение и нажми «Перезапустить и играть».': '{0} is picked. Open the app and press Restart & play.',
+  'Идёт перезапуск Dota: подожди, пока он закончится': 'Dota is restarting: wait until it is done',
+  'Матч-режим': 'Match mode',
+  'Матч-режим выключен': 'Match mode is off',
+  'Можно выбрать не больше {0} героев': 'You can choose at most {0} heroes',
+  'Не удалось записать файл для Dota: {0}': 'Could not write the file for Dota: {0}',
+  'Неизвестный герой': 'Unknown hero',
+  'Перезапустить и играть': 'Restart & play',
+  'Порты {0}-{1} заняты другими программами: Dota не сможет сообщить о матче': 'Ports {0}-{1} are taken by other programs, so Dota cannot report the match',
+  'Сначала укажи путь к Dota 2 в настройках': 'Set the path to Dota 2 in Settings first',
+  'Строится образ героя: подожди, пока он закончится': 'Building the hero\'s items: wait until it is done',
 } satisfies Record<string, string>;
 
 export default EN;

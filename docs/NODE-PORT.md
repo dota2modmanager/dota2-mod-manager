@@ -31,6 +31,21 @@ npm test
 `test/ipc-contract.test.js` and `test/window-guard.test.ts` then name any new channel that has
 no handler and no argument check. Add it to `src/unported-channels.ts` until it is ported.
 
+## Ported from `main`
+
+- **Match mode** (`src/match-*.ts`, `src/ipc-match.ts`): Dota's Game State Integration
+  (a cfg file in the game and a listener on 127.0.0.1, ports 53176 to 53185), Restart & play,
+  Force close, "Plan to play as" up to five heroes, and the heads-up notification in the draft
+  with its `d2mm://restart-and-play` and `d2mm://show-restart` links. Ported from
+  `crates/mm-core/src/owner/owner_match*.rs`, with its tests under `test/match-*.test.ts`.
+  Two things work differently from Tauri:
+  - On Windows the heads-up is the same "reminder" toast XML, sent through Electron's
+    `Notification`. Electron cannot update a notification in place, so a hero swap puts it up
+    again quietly instead of renaming it.
+  - The switch for stock looks on everyone else while a plan is on is kept and triggers a
+    rebuild, but the stock look itself is not built (it belongs with the other Match options
+    below).
+
 ## Known gaps
 
 The unported channels, by group, are in `src/unported-channels.ts`. Beyond those:

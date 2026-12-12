@@ -244,6 +244,10 @@ export const CHANNEL_ARGS: Record<string, Check[]> = {
   'cosmetics:slots': [],
   'cosmetics:heroPortraits': [list(either(str(100), num(0, 1e9)), 1000), optional(bool)],
   'cosmetics:heroPortraitsByName': [list(str(200), 1000)],
+  'match:state': [optional(bool)], 'match:setEnabled': [bool], 'match:setNotify': [bool], 'match:setPlanStock': [bool],
+  'match:restart': [optional(bool)],
+  // up to 5 hero ids (or one), or nothing/[] to clear the plan (src/match-plan.ts)
+  'match:plan': [optional(either(str(64, 1), list(str(64, 1), 5)))],
   'cosmetics:icons': [list(str(500), 20000), optional(bool)],
   'cosmetics:pick': [str(100, 1), either(str(100), num(0, 1e9)), optional(NAME), optional(either(str(100), num(0, 1e9))), optional(either(str(100), num(0, 1e9)))],
   'cosmetics:pickSet': [either(str(100, 1), num(0, 1e9)), optional(num(0, 64))],

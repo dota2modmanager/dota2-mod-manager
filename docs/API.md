@@ -139,6 +139,15 @@ the code, not in this page.
 | [`src/main-window.ts`](#srcmain-windowts) | The one window the app has: its size on the screen it opens on, the single page it may show, |
 | [`src/map-decor.ts`](#srcmap-decorts) | The map without its decor: grass, flowers, ferns and critters, or stones, bones, debris and the |
 | [`src/map-looks-service.ts`](#srcmap-looks-servicets) | Towers and trees from the game's own looks, per side, built in the app (issues #446, #421). |
+| [`src/match-app.ts`](#srcmatch-appts) | Match mode (src/match-mode.ts) handed what it needs of the running app: Dota closed and started, |
+| [`src/match-gsi.ts`](#srcmatch-gsits) | Game State Integration: Valve's feed of the player's own match, which Dota posts to a program that |
+| [`src/match-hold.ts`](#srcmatch-holdts) | Match mode's hold on the item builder's picks (src/match-mode.ts). Outside a match every look is on, |
+| [`src/match-listen.ts`](#srcmatch-listents) | Match mode's listener (src/match-mode.ts): the port Dota posts its reports to, and the file in the |
+| [`src/match-mode.ts`](#srcmatch-modets) | Match mode: the item builder's looks narrowed to the player's own hero in a match, so every other |
+| [`src/match-notify.ts`](#srcmatch-notifyts) | The heads-up of match mode (src/match-mode.ts): a system notification when Dota names the player's |
+| [`src/match-plan.ts`](#srcmatch-plants) | "Plan to play as": the player names up to 5 heroes before Dota starts, and the game is built with |
+| [`src/match-restart.ts`](#srcmatch-restartts) | Restart & play (src/match-mode.ts): Dota closed, only the chosen heroes' looks built, Dota started |
+| [`src/match-watch.ts`](#srcmatch-watchts) | What match mode keeps between Dota's posts, what it is handed, and the rules that need none of it |
 | [`src/material.ts`](#srcmaterialts) | Compiled resources at the block level, and a material's expressions: what an item's gem colours. |
 | [`src/menu-background-service.ts`](#srcmenu-background-servicets) | The main menu background of the user's own as a record in My mods (issue #418; the pak itself is |
 | [`src/menu-background.ts`](#srcmenu-backgroundts) | The main menu background of the user's own (issue #418): a WebM behind the menu, dimmed and |
@@ -2317,6 +2326,14 @@ export function handleDeepLink(url: string | null | undefined, { importPresetLin
 Take a link in: a preset is parked, a mod is looked up by the window, and the window comes
 forward and is told what arrived. Anything that is not a d2mm:// link is ignored.
 
+### `focusRestart`
+
+```ts
+export function focusRestart(w: LinkWindow | null | undefined, press: boolean): void
+```
+
+The window forward with Restart & play in focus, and with `press` pressed (match:focus-restart).
+
 ### `desktopEntry`
 
 ```ts
@@ -3297,7 +3314,7 @@ itself is src/ipc-launch.ts.
 ### `watchGame`
 
 ```ts
-export function watchGame({ settings, library, diag, send, isRunning = () => dotaIsRunning() }: { settings: Pick<Settings, 'get' | 'set'>; library: Pick<Library, 'list'>; diag: (msg: string) => void; send: (channel: string, value: unknown) => void; isRunning?: () => Promise<boolean>; }): { gameWatch: GameWatch; launched: () => void }
+export function watchGame({ settings, library, diag, send, isRunning = () => dotaIsRunning(), onRunning = () => {} }: { settings: Pick<Settings, 'get' | 'set'>; library: Pick<Library, 'list'>; diag: (msg: string) => void; send: (channel: string, value: unknown) => void; isRunning?: () => Promise<boolean>; /** Dota opened or closed (match mode's onRunning), after the window is told */ onRunning?: (running: boolean) => void
 ```
 
 Both watches over one process check.
@@ -7877,6 +7894,597 @@ export function createMapLooks({ gamePath, installer, library, log = () => {} }:
 ```
 
 The service the map:* channels call, over the game folder, the installer and the library.
+
+## src/match-app.ts
+
+Match mode (src/match-mode.ts) handed what it needs of the running app: Dota closed and started,
+the item builder's build, Steam's launch options, and the heads-up as a system notification.
+
+The Tauri build sends the heads-up on Windows as a "reminder" toast (src-tauri/src/toast_windows.rs):
+Windows turns Do not disturb on while a game runs, and a plain notification then goes to the panel
+without a banner, where a reminder still shows. Electron's Notification takes the same toast XML.
+Its button and a click open d2mm:// links, which Windows hands to the running app (src/deep-links.ts).
+Elsewhere a plain notification: a click puts Restart & play in focus, and macOS's button presses it.
+
+### `closeCommand`
+
+```ts
+export function closeCommand(platform: string, force: boolean): [string, string[]]
+```
+
+The command that asks Dota to close, as its window's close button does, or with `force` ends it.
+
+### `closeDota`
+
+```ts
+export function closeDota(force: boolean, { platform = process.platform, run = execFile as typeof execFile } = {}): Promise<void>
+```
+
+Ask Dota to close: resolves when the system signalled it, which is not the same as it being gone.
+
+### `toastXml`
+
+```ts
+export function toastXml(title: string, body: string, button: string): string
+```
+
+The Windows reminder: the words, the button that opens RESTART_LINK, Dismiss, and a click opening SHOW_LINK.
+
+### `createNotifier`
+
+```ts
+export function createNotifier({ win, focusRestart, diag, platform = process.platform }: { win: () => BrowserWindow | null; /** the link's work, for a click this process hears itself */ focusRestart: (press: boolean) => void; diag: (msg: string) => void; platform?: string; }): Notifier
+```
+
+The heads-up as a system notification; nothing is shown while the window is in front of the player.
+
+### `matchModeForApp`
+
+```ts
+export function matchModeForApp({ settings, library, diag, win, schemaService, isRunning, running, expectClose, launch, focusRestart }: Pick<MatchDeps, 'settings' | 'library' | 'diag' | 'isRunning' | 'running' | 'expectClose' | 'launch'> & { win: () => BrowserWindow | null; schemaService: { refreshInBackground(): Promise<{ error?: string | null }>; cancel(): unknown }; focusRestart: (press: boolean) => void; }): MatchMode
+```
+
+Match mode, built over the app. `game` is the game watch and the crash watch's part in it.
+
+## src/match-gsi.ts
+
+Game State Integration: Valve's feed of the player's own match, which Dota posts to a program that
+asks for it. It is the only way match mode (src/match-mode.ts) learns anything about a match:
+nothing here reads the game's memory or files.
+
+Two halves. A file in game/dota/cfg/gamestate_integration/ names an address on this machine; Dota
+reads it once, when it starts. A listener at that address takes the JSON Dota posts each time the
+match changes, and a heartbeat in between.
+
+The listener is opened first and the file written after it, with the port the listener really got:
+another program may hold the first port, and a file naming a port nobody listens on would leave
+Dota posting to nothing. Dota only reads the file at its start, so a port that changes while it is
+open is picked up at its next one (match mode says so in the pill).
+
+The guides say Dota posts nothing unless Steam starts it with -gamestateintegration, so whether the
+flag is there is asked too (launchFlag), and the dialog offers it.
+
+Only `provider`, `map` and `hero` are asked for. `player` would bring the Steam id and the account's
+name, and match mode needs neither.
+
+The Tauri build's crates/mm-core/src/game/gsi.rs, ported.
+
+### `PORT`
+
+```ts
+export const PORT = 53176
+```
+
+Where Dota posts, the first try. 53174 is the Discord sign-in's (src/discord-auth.ts).
+
+### `PORT_SPAN`
+
+```ts
+export const PORT_SPAN = 10
+```
+
+How many ports from PORT up are tried when another program holds the one before.
+
+### `FILE_NAME`
+
+```ts
+export const FILE_NAME = 'gamestate_integration_dota2modmanager.cfg'
+```
+
+Dota loads every file in the folder whose name starts with gamestate_integration_.
+
+### `cfgPath`
+
+```ts
+export function cfgPath(game: string): string
+```
+
+The file that tells Dota where to post.
+
+### `cfgText`
+
+```ts
+export function cfgText(port: number, token: string): string
+```
+
+The file's text. The token comes back in every post, so a post without it, from some other
+ program on this machine, is not taken for Dota's.
+
+### `writeCfg`
+
+```ts
+export function writeCfg(game: string, port: number, token: string): boolean
+```
+
+Put the file in, or leave it when it already says this: true when it was written.
+
+### `removeCfg`
+
+```ts
+export function removeCfg(game: string): boolean
+```
+
+Take the file out; true when there was one. The folder stays: other programs keep theirs there.
+
+### `ports`
+
+```ts
+export function ports(last: number | null | undefined): number[]
+```
+
+The ports to try, in order: the one used last time first, so the file stays as it was, then PORT
+ and the PORT_SPAN - 1 after it.
+
+### `launchFlag`
+
+```ts
+export function launchFlag(options: string | null | undefined, steamFound: boolean): boolean | null
+```
+
+Whether Steam starts Dota with -gamestateintegration: `options` is what Steam has, `steamFound`
+ whether Steam's own settings were found at all. null when they were not, so a machine whose Steam
+ cannot be read is not told the flag is missing.
+
+### `Report`
+
+```ts
+export interface Report
+```
+
+What one post says of the match, as Dota wrote it: nothing is read into it here, so the log shows
+ which states Dota really reports.
+
+### `shortId`
+
+```ts
+export function shortId(hero: string | null | undefined): string | null
+```
+
+npc_dota_hero_luna is luna; a name without the prefix, or with nothing after it, is no hero.
+
+### `shortHero`
+
+```ts
+export const shortHero = (r: Report | null | undefined): string | null => shortId(r?.hero)
+```
+
+The hero as the item builder's slots (item:luna:head) name him: luna.
+
+### `sameMatch`
+
+```ts
+export function sameMatch(a: Report, b: Report): boolean
+```
+
+The same match as `b` says it: the heartbeat in between changes nothing, and the sections a post
+ carries come and go with Dota's own diffs.
+
+### `logLine`
+
+```ts
+export function logLine(r: Report): string
+```
+
+One line for the app's log, every field verbatim but the match id, which says only whether there
+ was one: a match id with the hero played finds the player's account on OpenDota.
+
+### `parse`
+
+```ts
+export function parse(body: string | Buffer, token: string): Report | null
+```
+
+A post's report, or null when it is not JSON or does not carry the token the file gave Dota.
+
+### `Listener`
+
+```ts
+export interface Listener { port: number; close(): Promise<void> }
+```
+
+A listener that is open, and how to close it.
+
+### `listen`
+
+```ts
+export async function listen(tryPorts: number[], onPost: (body: Buffer) => void): Promise<Listener>
+```
+
+A listener on this machine only, on the first of `tryPorts` that is free, handing each post's body
+ to `onPost`. A port 0 asks the system for one, which is what the tests do. The error is the last
+ port's when none was free (its code EADDRINUSE).
+
+## src/match-hold.ts
+
+Match mode's hold on the item builder's picks (src/match-mode.ts). Outside a match every look is on,
+as with match mode off. Once the player has restarted for the hero they are in a match with, or
+planned up to five heroes, the game gets those heroes' looks and no other hero's, so every other
+player on a hero keeps the cosmetics they chose. When Dota closes, every look comes back.
+
+The library is not changed. A paused pick stays on in it, and its tick and the hero's looks say so;
+only the copy of the records a build works from has it off, marked heldForMatch so the build keeps
+what it made of it (src/schema-build.ts) and the hero's next match is quick to build. Turning match
+mode off builds every pick again, and nothing has to be put back.
+
+A look that dresses no hero (a courier, wards, the HUD, the weather) is never held.
+
+The Tauri build's crates/mm-core/src/schema/match_hold.rs, ported.
+
+### `MAX_PLAN_HEROES`
+
+```ts
+export const MAX_PLAN_HEROES = 5
+```
+
+Maximum heroes in a "Plan to play as" list.
+
+### `isOn`
+
+```ts
+export const isOn = (settings: Read): boolean => settings.get('matchMode') === true
+```
+
+Whether match mode is on (settings matchMode).
+
+### `storedTargets`
+
+```ts
+export function storedTargets(settings: Read): string[]
+```
+
+The heroes stored as the active narrowing, whether match mode is on or not: the planned list
+ (matchPlanHeroes, up to 5) or Restart & play's single matchHero.
+
+### `targets`
+
+```ts
+export const targets = (settings: Read): string[] => (isOn(settings) ? storedTargets(settings) : [])
+```
+
+The heroes the build is narrowed to. Empty with match mode off, or on with no hero applied.
+
+### `slotHeroes`
+
+```ts
+export function slotHeroes(slot: string | null | undefined): string[]
+```
+
+The heroes a builder slot dresses: item:luna:head is luna's, item:axe+lina:weapon both's, and a slot
+ of no hero (item::courier, hud) nobody's.
+
+### `held`
+
+```ts
+export function held(rec: LibRecord, kept: readonly string[]): boolean
+```
+
+Whether match mode leaves this record out of the build, for these targets (none: nothing held).
+
+### `heldCount`
+
+```ts
+export const heldCount = (records: readonly LibRecord[], hero: string): number
+```
+
+How many records a restart for `hero` would leave out: the looks of every other hero that are on.
+
+### `looksOf`
+
+```ts
+export const looksOf = (records: readonly LibRecord[], hero: string): number
+```
+
+The builder's picks that dress this hero and are on.
+
+### `asBuilt`
+
+```ts
+export function asBuilt<T extends LibRecord>(records: readonly T[], settings: Read): T[]
+```
+
+The records as a build sees them: the held picks off, and marked. The library's own are untouched.
+
+### `buildingView`
+
+```ts
+export function buildingView(library: Pick<Library, 'list' | 'add' | 'update' | 'removeRecord'>, settings: Read): Pick<Library, 'list' | 'add' | 'update' | 'removeRecord'>
+```
+
+What a build reads of the library: the records as built (asBuilt), while writes go to the library
+ itself as ever. The library's own records are never changed by a match.
+
+## src/match-listen.ts
+
+Match mode's listener (src/match-mode.ts): the port Dota posts its reports to, and the file in the
+game that tells Dota where it is (src/match-gsi.ts). Set up when match mode is switched on and at the
+app's start; an error is kept for the pill, and tried again from the dialog's refresh.
+
+The Tauri build's set_up and its helpers in crates/mm-core/src/owner/owner_match.rs, ported.
+
+### `createListener`
+
+```ts
+export function createListener({ deps, w, ms, now, onReport }: { deps: MatchDeps; w: Watch; ms: Timings; now: () => number; /** a report that carried the token */ onReport: (r: gsi.Report) => void; })
+```
+
+The listener and the file: set up, tried again, and stopped.
+
+## src/match-mode.ts
+
+Match mode: the item builder's looks narrowed to the player's own hero in a match, so every other
+player keeps the cosmetics they chose (src/match-hold.ts). The switch and what Dota reports are in
+the status bar (renderer/shell/MatchPill.tsx).
+
+Switched on, nothing changes: every look stays on. Dota reports the player's match to a listener
+here (src/match-gsi.ts), so the status bar can name the hero picked in the draft. Dota reads its
+paks only when it starts, so the narrowing needs a restart: Restart & play closes Dota, builds only
+that hero's looks and starts Dota again, and the player reconnects. It runs only when the player
+presses it. When Dota closes any other way, every look comes back.
+
+Dota holds its paks open while it runs, so a rebuild never happens then: the change is kept and the
+build waits for Dota to close (onRunning), or for the next Play or start of the app (schemaPending).
+
+The Tauri build's crates/mm-core/src/owner/owner_match.rs, ported; the listener, Restart & play, the
+plan and the heads-up are in src/match-listen.ts, -restart.ts, -plan.ts and -notify.ts.
+
+### `MatchState`
+
+```ts
+export type MatchState = Record<string, unknown>
+```
+
+What the pill and the dialog draw from (renderer/api/app.ts MatchState).
+
+### `MatchCore`
+
+```ts
+export interface MatchCore
+```
+
+What match-plan.ts, match-notify.ts and match-restart.ts share of the service.
+
+### `createMatchMode`
+
+```ts
+export function createMatchMode(deps: MatchDeps)
+```
+
+Match mode over the app's services: the channels' answers, and what the game watch and Play tell it.
+
+### `MatchMode`
+
+```ts
+export type MatchMode = ReturnType<typeof createMatchMode>
+```
+
+What src/ipc-match.ts and src/main.ts are handed.
+
+## src/match-notify.ts
+
+The heads-up of match mode (src/match-mode.ts): a system notification when Dota names the player's
+hero in the draft and Restart & play would change what the game has, for a player who has Dota in
+front of them and the app behind it. It restarts nothing by itself: its button opens
+d2mm://restart-and-play, which brings the app forward and presses Restart & play there, so the app
+asks as it always does; a click elsewhere opens d2mm://show-restart, which only puts that button in
+focus (src/deep-links.ts).
+
+It is off until the player turns it on (settings matchNotify), shows once per match, and appears
+only in hero selection and strategy time: a restart later costs game time. It stays until a little
+after the player spawns, and is taken down sooner if the match is left, Dota closes, a restart
+starts or it is switched off.
+
+The Tauri build's crates/mm-core/src/owner/owner_match_notify.rs, ported.
+
+### `RESTART_LINK`
+
+```ts
+export const RESTART_LINK = 'd2mm://restart-and-play'
+```
+
+What the notification's button opens: Restart & play pressed in the app.
+
+### `SHOW_LINK`
+
+```ts
+export const SHOW_LINK = 'd2mm://show-restart'
+```
+
+What a click elsewhere on it opens: Restart & play only put in focus.
+
+### `createHeadsUp`
+
+```ts
+export function createHeadsUp(core: MatchCore)
+```
+
+The heads-up over match mode's state: considered after each report, taken down when it is no longer due.
+
+## src/match-plan.ts
+
+"Plan to play as": the player names up to 5 heroes before Dota starts, and the game is built with
+those heroes' looks and no other hero's, so a restart in the middle of the draft is not needed, and
+a Dota that reports nothing can still be narrowed. It uses the same hold Restart & play uses
+(matchPlanHeroes / matchHero, src/match-hold.ts), set by hand and built here, with Dota closed,
+behind the same gate: Play waits while it builds.
+
+It ends the way a hero from Restart & play does: the player clears it, match mode goes off, Dota
+closes, or the app starts with no Dota running (src/match-mode.ts). Where Dota's close or the app's
+start ends it, the heroes are kept as matchPlanEnded, so the pill says the plan is over until the
+player chooses again, or presses Play.
+
+The Tauri build's crates/mm-core/src/owner/owner_match_plan.rs, ported.
+
+### `createPlanner`
+
+```ts
+export function createPlanner(core: MatchCore)
+```
+
+"Plan to play as", and the note that a plan ended.
+
+## src/match-restart.ts
+
+Restart & play (src/match-mode.ts): Dota closed, only the chosen heroes' looks built, Dota started
+again, one step after the other with the pill told of each. A Dota that will not close is offered
+Force close; a build that runs too long ends the restart without starting Dota on a half-written pak.
+
+The Tauri build's restart sequence in crates/mm-core/src/owner/owner_match.rs, ported.
+
+### `createRestarter`
+
+```ts
+export function createRestarter(core: MatchCore)
+```
+
+Restart & play, Force close, and the wait for Dota to start again.
+
+## src/match-watch.ts
+
+What match mode keeps between Dota's posts, what it is handed, and the rules that need none of it
+(src/match-mode.ts runs them). The Tauri build's owner_match.rs MatchWatch, with the pure halves
+of owner_match_plan.rs and owner_match_notify.rs.
+
+### `Step`
+
+```ts
+export type Step = 'closing' | 'force' | 'building' | 'starting' | 'planning'
+```
+
+Where Restart & play is; force: Dota did not close when asked; planning: a chosen hero is built.
+
+### `Timings`
+
+```ts
+export interface Timings
+```
+
+How long each wait is (ms). The defaults are the app's; a test hands its own.
+
+### `TIMINGS`
+
+```ts
+export const TIMINGS: Timings =
+```
+
+How long each wait lasts; a test makes them short.
+
+### `Notifier`
+
+```ts
+export interface Notifier
+```
+
+What a heads-up notification can do (the window's side, src/main.ts).
+
+### `MatchDeps`
+
+```ts
+export interface MatchDeps
+```
+
+What match mode is handed.
+
+### `HeadsUp`
+
+```ts
+export interface HeadsUp
+```
+
+The heads-up's memory between reports.
+
+### `Watch`
+
+```ts
+export interface Watch
+```
+
+What is kept between Dota's posts.
+
+### `newWatch`
+
+```ts
+export const newWatch = (): Watch => ({ listener: null, opening: false, error: null, restart: false, last: null, step: null, owed: false, ownClose: false, dotaSince: null, closeUntil: null, revertAt: null, revertGen: 0, flag: null, retryAt: null, headsUp: { told: null, up: null, hero: '', ending: false, count: 0 }, })
+```
+
+Nothing heard, nothing under way.
+
+### `cleanHero`
+
+```ts
+export function cleanHero(hero: string): string | null
+```
+
+The hero as the build names it (luna, not npc_dota_hero_luna), or null for what is no hero's id.
+
+### `endedHeroes`
+
+```ts
+export function endedHeroes(settings: Pick<Settings, 'get'>): string[]
+```
+
+The heroes whose plan ended when Dota closed (a single one is kept as a string).
+
+### `restartHeroes`
+
+```ts
+export function restartHeroes(settings: Pick<Settings, 'get' | 'set'>, reported: string | null, kept: string[], forced: boolean): string[]
+```
+
+The heroes a Restart & play is for. Force close is the same restart again, so what it was for
+ stays; planned heroes stay while Dota reports none. Once Dota names a hero, Restart & play narrows
+ to that single matchHero, replacing any plan. The settings are set to match.
+
+### `DRAFT`
+
+```ts
+export const DRAFT = ['DOTA_GAMERULES_STATE_HERO_SELECTION', 'DOTA_GAMERULES_STATE_STRATEGY_TIME']
+```
+
+The phases a hero is picked and changed in.
+
+### `offered`
+
+```ts
+export function offered(hero: string, applied: readonly string[], pending: boolean, others: number): boolean
+```
+
+The status bar's rule for offering Restart & play for this hero (renderer/shell/match-pill.ts).
+
+### `Facts`
+
+```ts
+export interface Facts
+```
+
+What decides whether the heads-up is shown.
+
+### `wanted`
+
+```ts
+export function wanted(f: Facts): boolean
+```
+
+Whether the heads-up is shown now: the pill's rule, with the draft, the switch and once a match on top.
 
 ## src/material.ts
 

@@ -18,6 +18,7 @@ import type { ToolProgress, createToolchain } from './toolchain.ts';
 import type { ResourceCompiler } from './resource-compiler.ts';
 import type { ToolsKeeper } from './workshop-tools.ts';
 import type { createSchemaService } from './schema-service.ts';
+import type { MatchMode } from './match-mode.ts';
 import type { createUpdateImpact } from './update-impact.ts';
 import type { createArcanaService } from './arcana-service.ts';
 import type { createMapLooks } from './map-looks-service.ts';
@@ -97,6 +98,8 @@ export interface AppContext {
   /** sounds of the user's own on a hero's events (src/ability-sounds-service.ts) */
   abilitySounds: ReturnType<typeof createAbilitySounds>;
   buildUndo: ReturnType<typeof createBuildUndo>;
+  /** the item builder's looks narrowed to the player's hero in a match (src/match-mode.ts) */
+  matchMode: MatchMode;
   heroPreview: ReturnType<typeof createHeroPreview>;
   icons: Icons;
   gameIcons: ReturnType<typeof createGameIcons>;

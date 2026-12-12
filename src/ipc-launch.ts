@@ -8,9 +8,10 @@ import type { AppContext } from './app-context.ts';
 type LaunchDeps = Pick<AppContext, 'schemaService' | 'settings' | 'gameLaunched'>;
 
 /** Register game:launch. */
-export function registerLaunchIpc({ schemaService, settings, gameLaunched }: Pick<AppContext, 'schemaService' | 'settings' | 'gameLaunched'>): void {
+export function registerLaunchIpc({ schemaService, settings, gameLaunched, matchMode }: Pick<AppContext, 'schemaService' | 'settings' | 'gameLaunched' | 'matchMode'>): void {
   const { ipcMain } = electron();
-  ipcMain.handle('game:launch', () => startDota({ schemaService, settings, gameLaunched }));
+  // while match mode closes, builds and starts Dota itself, Play waits for it (src/match-plan.ts)
+  ipcMain.handle('game:launch', () => matchMode.restarting() ?? startDota({ schemaService, settings, gameLaunched }));
 }
 
 /** Put the game right and start it; answers what Steam may still be doing. */

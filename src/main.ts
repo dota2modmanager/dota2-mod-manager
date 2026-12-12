@@ -43,7 +43,8 @@ import { PRIVILEGED_SCHEME, servePreviews } from './preview-cache.ts';
 import { jailLogTo, jailRoots, jailThisRun } from './write-jail.ts';
 import { createAppLog } from './app-log.ts';
 import { releaseNotes } from './release-notes.ts';
-import { firstLink, handleDeepLink, installDesktopEntry } from './deep-links.ts';
+import { firstLink, focusRestart, handleDeepLink, installDesktopEntry } from './deep-links.ts';
+import { matchModeForApp, type MatchMode } from './match-app.ts';
 import { createMainWindow, clampZoom, workAreaFrom } from './main-window.ts';
 import { attachDevHarness } from './dev-harness.ts';
 import { createGameUpkeep, dotaIsRunning } from './game-upkeep.ts';
@@ -184,13 +185,17 @@ async function start(): Promise<void> {
   // what the interface last said went wrong, for a report to list apart from the log (diag:rendererError)
   const rendererErrors: unknown[] = [];
   // Play, Dota open or not (the status bar and the gate), and closing seconds after Play
-  const { gameWatch, launched: gameLaunched } = watchGame({ settings, library, diag, send: (ch, v) => win?.webContents.send(ch, v) });
+  let matchMode: MatchMode | null = null; // Dota opening and closing, and Play, are match mode's to hear too
+  const { gameWatch, launched, expectedClose } = watchGame({ settings, library, diag, send: (ch, v) => win?.webContents.send(ch, v), onRunning: (open) => matchMode?.onRunning(open) });
+  const gameLaunched = () => { launched(); matchMode?.played(); };
+  matchMode = matchModeForApp({ settings, library, diag, win: windowOpen, schemaService, isRunning: () => dotaIsRunning(), running: () => gameWatch.running(),
+    expectClose: expectedClose, launch: () => startDota(ctx), focusRestart: (press) => focusRestart(windowOpen(), press) });
 
   /* Everything the IPC modules may ask for, in one place. What changes while the app runs (the
      window, the updater, the patch watcher, the upkeep's state) is a function read when needed. */
   const ctx: AppContext = {
     settings, catalog, previewStore: services.previewStore, installer, library, fingerprints, schemaService, updateImpact, icons, gameIcons, modPreviews,
-    toolchain, compiler, toolsKeeper, keepTools, remoteConfig, readyPresets: services.readyPresets, presets, arcana, mapLooks: services.mapLooks, menuBackground: services.menuBackground, hudScale: services.hudScale, effectEdit: services.effectEdit, effectFinder: services.effectFinder, rankLook: services.rankLook, mapDecor: services.mapDecor, heroPaint: services.heroPaint, abilityIcons: services.abilityIcons, abilitySounds: services.abilitySounds, buildUndo: services.buildUndo, heroPreview: services.heroPreview, discordAuth, portableUpdater, autoUpdater,
+    toolchain, compiler, toolsKeeper, keepTools, remoteConfig, readyPresets: services.readyPresets, presets, arcana, mapLooks: services.mapLooks, menuBackground: services.menuBackground, hudScale: services.hudScale, effectEdit: services.effectEdit, effectFinder: services.effectFinder, rankLook: services.rankLook, mapDecor: services.mapDecor, heroPaint: services.heroPaint, abilityIcons: services.abilityIcons, abilitySounds: services.abilitySounds, buildUndo: services.buildUndo, heroPreview: services.heroPreview, matchMode, discordAuth, portableUpdater, autoUpdater,
     // One gate, handed to every module that guards a channel with it. Two copies is how installing
     // broke once: the call went to one file and the helper stayed in the other.
     blocked: createGate({ remoteConfig, settings, gameOpen: () => gameWatch.running() }),
@@ -237,6 +242,7 @@ async function start(): Promise<void> {
   };
 
   registerIpc(ctx);
+  void matchMode.start(); // the listener opened and the file put right, with match mode on
 
   // only the installed build claims the scheme: a dev run must not point the system's d2mm://
   // handler at a local electron binary
@@ -254,7 +260,7 @@ async function start(): Promise<void> {
     quiet: !!process.env.MM_QUIET || startedHidden(process.argv), firstRun, // Windows starting it at sign-in: the tray only
   });
   win = opened;
-  applyBackground = startBackground({ win: opened, settings, appRoot, portable: IS_PORTABLE, diag, play: () => { void startDota(ctx); } });
+  applyBackground = startBackground({ win: opened, settings, appRoot, portable: IS_PORTABLE, diag, play: () => { if (!matchMode?.restarting()) void startDota(ctx); } });
   attachDevHarness(opened, { diag, appRoot, quit: () => app.quit() });
   diag('createWindow done');
   opened.webContents.on('did-finish-load', () => { gameWatch.stop(); gameWatch.start(); });
@@ -294,7 +300,6 @@ async function start(): Promise<void> {
   patchWatcher.start(settings.get('gameStamp'));
   const watcher = patchWatcher;
   app.on('before-quit', () => {
-    upkeep.stop();
-    watcher.stop();
+    upkeep.stop(); watcher.stop(); void matchMode.stop();
   });
 }

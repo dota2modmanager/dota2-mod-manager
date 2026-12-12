@@ -21,8 +21,8 @@ import type { LibRecord } from './types.ts';
 /** Register this module's channels, over the services and callbacks src/main.ts hands it. */
 export function registerLibraryIpc({
   applyMasterToCursors, blocked, disableOtherCosmetics, disableOtherCursors,
-  installer, isCursorRecord, library, refreshPresence, schemaService, settings,
-}: Pick<AppContext, 'applyMasterToCursors' | 'blocked' | 'disableOtherCosmetics' | 'disableOtherCursors' | 'installer' | 'isCursorRecord' | 'library' | 'refreshPresence' | 'schemaService' | 'settings'>): void {
+  installer, isCursorRecord, library, matchMode, refreshPresence, schemaService, settings,
+}: Pick<AppContext, 'applyMasterToCursors' | 'blocked' | 'disableOtherCosmetics' | 'disableOtherCursors' | 'installer' | 'isCursorRecord' | 'library' | 'matchMode' | 'refreshPresence' | 'schemaService' | 'settings'>): void {
   const { ipcMain } = electron();
   ipcMain.handle('mods:masterState', () => {
     try { return { off: installer.masterIsOff() }; } catch { return { off: false }; }
@@ -133,6 +133,8 @@ export function registerLibraryIpc({
       { revert: true, mods: true, notice: false },
     );
     installer.log(`removeEverything: removed=${removed} errors=${errors.length}`);
+    // match mode's file in the game goes too, and match mode with it
+    await matchMode.removedEverything();
     return { ok: true, removed, errors };
   });
 

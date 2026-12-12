@@ -23,11 +23,11 @@ test('every unported channel has a handler, and no channel is on the list twice'
 
 test('a call fails with a sentence naming the channel, and the log names it once', async () => {
   const { log, channels } = stand();
-  const call = channels.get('match:state');
+  const call = channels.get('event:road');
   assert.ok(call);
-  await assert.rejects(async () => call({}), (err: Error) => err.message === `match:state: ${UNPORTED_MESSAGE}`);
+  await assert.rejects(async () => call({}), (err: Error) => err.message === `event:road: ${UNPORTED_MESSAGE}`);
   await assert.rejects(async () => call({}));
-  assert.deepEqual(log, ['unported: match:state']);
+  assert.deepEqual(log, ['unported: event:road']);
 });
 
 test('the channels asked at every start answer "nothing here", a fresh copy each time', async () => {
