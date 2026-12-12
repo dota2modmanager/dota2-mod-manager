@@ -105,6 +105,8 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
   - One menu background at a time (#1054, `src/background-choice.ts`): one installed from the
     catalog or switched on switches the others off, the player's own included, and the answer
     names them in `replacedBackgrounds`.
+  - A menu background over Dota's 20 MB movie limit is refused (#1014, `MAX_MOVIE`): a bigger
+    one plays as a black screen. The encoder's 15 MB aim came with main's renderer.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

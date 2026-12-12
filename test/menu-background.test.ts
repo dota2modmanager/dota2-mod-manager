@@ -12,7 +12,7 @@ import { Library } from '../src/library.ts';
 import { buildVpk, entryAt, listVpkPathsFile, openVpkIndex } from '../src/vpk.ts';
 import { readKv3, type Kv3Node } from '../src/kv3.ts';
 import { resourceBlock } from '../src/resource.ts';
-import { backgroundLayouts, buildBackground, LAYOUTS, MOVIE, veil, webmProblem } from '../src/menu-background.ts';
+import { backgroundLayouts, buildBackground, LAYOUTS, MAX_MOVIE, MOVIE, veil, webmProblem } from '../src/menu-background.ts';
 import { createMenuBackground } from '../src/menu-background-service.ts';
 import { muxWebm } from '../renderer/catalog/background/webm.ts';
 import { encodeKv3, resource, type V } from './helpers/kv3-build.ts';
@@ -104,6 +104,8 @@ test('only a WebM with a VP8 or VP9 track goes in, and the pak holds it as it is
   assert.ok(webmProblem(Buffer.from('GIF89a........................................................................')));
   assert.ok(webmProblem(Buffer.concat([WEBM.subarray(0, 40), Buffer.alloc(200)])), 'a header with no video track');
   assert.ok(webmProblem(WEBM, 10), 'too large');
+  const big = Buffer.concat([WEBM, Buffer.alloc(MAX_MOVIE)]);
+  assert.match(String(webmProblem(big)), /20/, 'over the 20 MB Dota plays: black behind the menu');
   const vpk = buildBackground({ read: (f: string) => GAME.get(f) ?? null }, WEBM, { dim: 0.2, blur: 0 });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'd2mm-bg-'));
   fs.writeFileSync(path.join(dir, 'pak_dir.vpk'), vpk);

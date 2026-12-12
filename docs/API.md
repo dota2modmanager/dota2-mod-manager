@@ -9460,10 +9460,19 @@ export function backgroundLayouts(read: (file: string) => Buffer | null, look: B
 
 The three layouts with the movie in them, out of the game's own.
 
+### `MAX_MOVIE`
+
+```ts
+export const MAX_MOVIE = 20 * 1024 * 1024
+```
+
+The largest movie the menu plays: Dota's `panorama_movie_async_load_size_bytes` is 20 MB unless
+ the player raised it, and a bigger movie is a black screen behind the menu (#1014).
+
 ### `webmProblem`
 
 ```ts
-export function webmProblem(webm: Buffer, max = 48 * 1024 * 1024): string | null
+export function webmProblem(webm: Buffer, max = MAX_MOVIE): string | null
 ```
 
 Why these bytes cannot be the menu's movie, or null: a WebM, with a VP8 or VP9 track.

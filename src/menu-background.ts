@@ -135,8 +135,12 @@ export function backgroundLayouts(read: (file: string) => Buffer | null, look: B
 
 const EBML = Buffer.from([0x1a, 0x45, 0xdf, 0xa3]);
 
+/** The largest movie the menu plays: Dota's `panorama_movie_async_load_size_bytes` is 20 MB unless
+ *  the player raised it, and a bigger movie is a black screen behind the menu (#1014). */
+export const MAX_MOVIE = 20 * 1024 * 1024;
+
 /** Why these bytes cannot be the menu's movie, or null: a WebM, with a VP8 or VP9 track. */
-export function webmProblem(webm: Buffer, max = 48 * 1024 * 1024): string | null {
+export function webmProblem(webm: Buffer, max = MAX_MOVIE): string | null {
   if (webm.length < 64 || !webm.subarray(0, 4).equals(EBML)) return t('Это не WebM');
   if (!webm.subarray(0, 256).includes('webm')) return t('Это не WebM');
   if (webm.length > max) return t('Фон больше {0} МБ', Math.round(max / 1024 / 1024));
