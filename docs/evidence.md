@@ -12,7 +12,7 @@ install: the commands that need a game build a throwaway one first (`npm run san
 
 | Claim | Evidence | Runs in CI as | Run it yourself |
 |---|---|---|---|
-| The code does what its tests say: the Rust core's own tests beside its code, and the rest in 100 files | `crates/`, `test/` | Rust, Tests: `test` (Linux), `windows` | `cargo test -p mm-core -p mm-cli`, `npm test` |
+| The code does what its tests say: the Rust core's own tests beside its code, and the rest in 100 files | `crates/`, `test/` | Rust, Tests: `test` (Linux), `windows` | `cargo test -p mm-core -p mm-cli -p mm-render`, `npm test` |
 | Malformed archives and VPK files are refused, not trusted | `crates/mm-core/src/formats/safe_zip.rs`, `crates/mm-core/src/formats/vpk.rs` | Tests | `npm run fuzz` |
 
 ## The app as people use it
