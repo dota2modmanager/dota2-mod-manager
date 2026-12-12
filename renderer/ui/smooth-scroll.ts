@@ -94,4 +94,13 @@ function onWheel(e: WheelEvent): void {
   glides.set(el, { target: retarget(at, by, max), at, wrote: at, last: now, raf: requestAnimationFrame((t) => frame(el, t)) });
 }
 
-if (typeof window !== 'undefined') window.addEventListener('wheel', onWheel, { passive: false });
+/** A press on the page ends every glide where it stands, so the button under the pointer is the one
+ that was pressed and the click lands on it, not on whatever slid under it. */
+function onPress(): void {
+  for (const el of [...glides.keys()]) stop(el);
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('wheel', onWheel, { passive: false });
+  window.addEventListener('pointerdown', onPress, { capture: true, passive: true });
+}

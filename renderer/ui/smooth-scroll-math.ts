@@ -2,11 +2,12 @@
  * tested without one. */
 
 /** How long the glide takes to close most of the way to where the wheel asked, ms: the scroll
- *  closes 63% of what is left every TAU_MS, whatever the screen's refresh rate. 160 ms is what a
- *  lerp of 0.1 a frame comes to at 60 Hz, the feel of the usual smooth-scroll libraries. */
-export const TAU_MS = 160;
+ *  closes 63% of what is left every TAU_MS, whatever the screen's refresh rate. 80 ms keeps the
+ *  glide soft but over in about a third of a second, so a button under the pointer is not left
+ *  sliding away from the click. */
+export const TAU_MS = 80;
 /** Closer than this to the target, px, the glide lands on it and stops. */
-export const LAND_PX = 0.5;
+export const LAND_PX = 1;
 
 /** One frame of the glide: where the scroll stands `dt` ms after `current`, heading for `target`. */
 export function glide(current: number, target: number, dt: number, tau = TAU_MS): number {
