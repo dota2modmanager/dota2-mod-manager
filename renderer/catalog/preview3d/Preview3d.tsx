@@ -7,8 +7,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ModelsAnswer, Motion, PreviewSlot } from '../../api/preview3d.ts';
 import type { HeroScene, SceneOptions, SceneViewport } from './scene.ts';
-import { Dropdown } from '../../ui/Dropdown.tsx';
-import { motionLabels } from './motion-label.ts';
+import { HomeButton, MotionPicker, MoveHints } from './stage-tools.tsx';
 import type { StudioView } from './studio-settings.ts';
 
 import type { PreviewGem } from '../builder/gems.ts';
@@ -19,45 +18,16 @@ const gameModels = (hero: string, slots: PreviewSlot[]) => window.api.preview3d.
 
 type Status = { kind: 'loading' } | { kind: 'shown'; missing: string[] } | { kind: 'no-tool' } | { kind: 'failed'; text: string };
 
-const MOTION_ICON: Record<Motion['group'], string> = {
-  stance: 'accessibility_new', idle: 'self_improvement', run: 'directions_run', attack: 'swords', ability: 'auto_awesome', emote: 'celebration', other: 'more_horiz',
-};
-
-/** What the game calls an activity, in this window's language; null for one with no plain word. */
-function motionWord(act: string, ability: string | null): string | null {
-  if (ability) return L`Способность ${ability}`;
-  switch (act) {
-    case 'LOADOUT': return L`Стойка`;
-    case 'LOADOUT_RARE': return L`Редкая стойка`;
-    case 'SPAWN': return L`Появление`;
-    case 'IDLE': return L`Покой`;
-    case 'IDLE_RARE': return L`Редкий покой`;
-    case 'RUN': return L`Бег`;
-    case 'ATTACK': return L`Атака`;
-    case 'TAUNT': return L`Насмешка`;
-    case 'VICTORY': return L`Победа`;
-    case 'DEFEAT': return L`Поражение`;
-    case 'DIE': return L`Смерть`;
-    case 'FLAIL': return L`В воздухе`;
-    case 'DISABLED': return L`Оглушение`;
-    case 'TELEPORT': return L`Телепорт`;
-    case 'TELEPORT_END': return L`Конец телепорта`;
-    case 'GENERIC_CHANNEL': return L`Каст с удержанием`;
-    case 'CAPTURE': return L`Портрет`;
-    case 'VERSUS': return L`Перед боем`;
-    default: return null;
-  }
-}
-
 /**
  * @param fallback  what the stage shows when the models cannot be had (the hero window's portrait), the reason under it
  * @param paint     the recolour window's colours (catalog/paint/preview-paint.ts), drawn as they change
  * @param load      where the models come from: the game's (the item builder), or a catalog mod's over them (the mod window)
  * @param waiting   what the stage says while they come
+ * @param tools     more buttons for the row over the stage
  */
-export function Preview3d({ hero, slots, sig, gems = noGems, paint = NO_PAINT, still = false, fallback, onSettled, load = gameModels, waiting }: {
+export function Preview3d({ hero, slots, sig, gems = noGems, paint = NO_PAINT, still = false, fallback, onSettled, load = gameModels, waiting, tools }: {
   hero: string; slots: PreviewSlot[]; sig: string; gems?: readonly PreviewGem[]; paint?: PreviewPaint; still?: boolean; fallback?: ReactNode; onSettled?: (result: { sig: string; ok: boolean }) => void;
-  load?: (hero: string, slots: PreviewSlot[]) => Promise<ModelsAnswer>; waiting?: string;
+  load?: (hero: string, slots: PreviewSlot[]) => Promise<ModelsAnswer>; waiting?: string; tools?: ReactNode;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const savedView = useRef<{ hero: string; view: StudioView } | null>(null);
@@ -219,15 +189,9 @@ export function Preview3d({ hero, slots, sig, gems = noGems, paint = NO_PAINT, s
       <div className="preview3d-stage" ref={host} />
       {status.kind === 'shown' && (
         <div className="preview3d-tools" data-busy={busy}>
-          {motions.length > 0 && (
-            <Dropdown id="preview3dMotion" icon={busy ? 'progress_activity' : 'animation'} label={L`Анимация`} value={motion} first={L`Как в игре`}
-              options={motionLabels(motions, motionWord).map((label, i) => ({ value: motions[i].name, label, icon: MOTION_ICON[motions[i].group] }))}
-              onPick={(name) => void pickMotion(name)} />
-          )}
-          <button className="btn btn-sm btn-ghost preview3d-home" id="preview3dHome" title={L`Вернуть вид`} aria-label={L`Вернуть вид`}
-            onClick={() => scene.current?.resetView()}>
-            <span className="ms">center_focus_strong</span>
-          </button>
+          <MotionPicker motions={motions} value={motion} busy={busy} onPick={(name) => void pickMotion(name)} />
+          <HomeButton onClick={() => scene.current?.resetView()} />
+          {tools}
         </div>
       )}
       {status.kind === 'loading' && (
@@ -247,15 +211,7 @@ export function Preview3d({ hero, slots, sig, gems = noGems, paint = NO_PAINT, s
           {noMotions ? L`Не удалось достать анимации` : L`Без модели: ${status.missing.length}`}
         </div>
       )}
-      {status.kind === 'shown' && (
-        <div className="preview3d-hint" aria-hidden="true">
-          <span><b>{L`Левая кнопка`}</b> {L`вращать`}</span>
-          <span><b>{L`Правая`}</b> {L`двигать`}</span>
-          <span><b>{L`Колесо`}</b> {L`ближе`}</span>
-          <span><b>WASD, Q, E</b> {L`лететь`}</span>
-          <span><b>Shift</b> {L`быстрее`}</span>
-        </div>
-      )}
+      {status.kind === 'shown' && <MoveHints />}
     </div>
   );
 }

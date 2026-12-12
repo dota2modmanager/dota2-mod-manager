@@ -118,6 +118,26 @@ pub(crate) fn pack(o: &Owner, v: Value) -> Value {
     o.core().large.pack(v, now)
 }
 
+/// What the hero wears in `slots`, and the game's pak to read it from: for the renderer in the shell
+/// (src-tauri/src/render3d.rs), which needs no exported models.
+pub fn staged_for(
+    o: &Owner,
+    hero: &str,
+    slots: &[Value],
+) -> Result<(crate::hero_preview::Plan, Arc<crate::vpk::Index>), String> {
+    let i = inputs(o);
+    crate::hero_pedestals::set_preview_ask(crate::hero_pedestals::PedestalAsk::of(&o.core().settings));
+    let (Some(text), Some(ix)) = (i.text, i.index) else { return Err("no game".into()) };
+    let game = Game {
+        read: &|p| ix.read(p).ok().flatten(),
+        has: &|p| ix.has(p),
+        paths: &|| ix.paths().map(String::from).collect(),
+    };
+    let log = |m: &str| o.diag(m);
+    let (plan, _) = crate::hero_preview_staged::staged(&text.0, &game, &i.library, hero, slots, &log)?;
+    Ok((plan, ix))
+}
+
 /// The answer of preview3d:models before packing.
 fn models(o: &Owner, hero: &str, slots: &[Value], with_tool: Option<bool>) -> Result<HeroModels, String> {
     let i = inputs(o);

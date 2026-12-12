@@ -47,6 +47,11 @@ impl Viewer {
         &self.dressed.stage.camera
     }
 
+    /// Items left out, because their models could not be read.
+    pub fn missing(&self) -> &[String] {
+        &self.dressed.missing
+    }
+
     /// How many draw calls a frame takes.
     pub fn draws(&self) -> usize {
         self.renderer.draws()

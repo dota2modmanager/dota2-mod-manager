@@ -35,3 +35,7 @@ debug = "line-tables-only"
 # the hot loops (VPK, KeyValues, hashing) are worth optimising even in a debug build
 [profile.dev.package."*"]
 opt-level = 2
+
+# it skins meshes and unpacks textures for each frame of a hero
+[profile.dev.package.mm-render]
+opt-level = 2

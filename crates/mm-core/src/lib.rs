@@ -97,13 +97,13 @@ pub use models::{
     hero_preview, hero_preview_staged, hero_showcase, loadout_material, model_hitboxes, model_loadout, model_particles,
 };
 pub use owner::{
-    calls, channel_args, owner_links, owner_match, owner_presence, owner_start, owner_uninstall, owner_update,
-    owner_watch,
+    calls, channel_args, owner_links, owner_match, owner_presence, owner_preview3d, owner_start, owner_uninstall,
+    owner_update, owner_watch,
 };
 pub(crate) use owner::{
     large_answer, owner_app, owner_bisect, owner_compiler, owner_creator, owner_event, owner_foreign, owner_game,
     owner_library, owner_mod_look, owner_mod_sounds, owner_mods, owner_packs, owner_pictures, owner_presets,
-    owner_preview3d, owner_profile, owner_settings, owner_social, owner_studios, owner_support, owner_tools,
+    owner_profile, owner_settings, owner_social, owner_studios, owner_support, owner_tools,
 };
 pub(crate) use presets::{community_presets, preset_install, preset_link, preset_plan, preset_share, presets_service};
 pub(crate) use schema::{
