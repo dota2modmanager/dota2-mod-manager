@@ -3,7 +3,7 @@
  * the mirror once, then gives up to the placeholder and counts towards the one warning.
  * Give it key={url}: a new address is a new picture, with its own retry. */
 import { useState } from 'react';
-import { isVideo, isAudio, firstSrc, spareSrc, mediaGaveUp } from '../../ui/media.ts';
+import { isVideo, isAudio, firstSrc, spareSrc, mediaGaveUp, cardSrcset } from '../../ui/media.ts';
 
 interface Props {
   url: string | null;
@@ -13,9 +13,11 @@ interface Props {
   fallbackIcon?: string;
   /** fetched with the page, not when it nears the screen: a picture decoded ahead (ui/decode-ahead.ts) */
   eager?: boolean;
+  /** a card's picture: offered at the sizes a card needs (ui/media.ts cardSrcset) */
+  responsive?: boolean;
 }
 
-export function Media({ url, hoverPlay = false, autoplay = false, fallbackIcon = 'image', eager = false }: Props) {
+export function Media({ url, hoverPlay = false, autoplay = false, fallbackIcon = 'image', eager = false, responsive = false }: Props) {
   const [src, setSrc] = useState(firstSrc(url));
   const [gaveUp, setGaveUp] = useState(false);
 
@@ -41,7 +43,12 @@ export function Media({ url, hoverPlay = false, autoplay = false, fallbackIcon =
   if (isAudio(src)) {
     return <div className="audio-wrap"><span className="ms audio-icon">graphic_eq</span><audio src={src} controls preload="none" /></div>;
   }
+  // A card's picture at the size the card needs, and only for the first address: one that failed
+  // goes to the mirror whole, and a srcset left on it would keep asking the address that failed.
+  // sizes="auto" (the card's own laid-out width) works with loading="lazy" alone.
+  const zoom = Number(document.documentElement.style.getPropertyValue('--content-zoom')) || 1;
+  const set = responsive && !eager && src === firstSrc(url) ? cardSrcset(url, zoom) : null;
   // marked on arrival, so the card shows a spinner until then and fades the picture in (catalog.css)
-  return <img decoding="async" src={src} loading={eager ? 'eager' : 'lazy'} alt="" data-owned="react" onError={failed}
+  return <img decoding="async" loading={eager ? 'eager' : 'lazy'} sizes={set ? 'auto' : undefined} srcSet={set ?? undefined} src={src} alt="" data-owned="react" onError={failed}
     onLoad={(e) => { e.currentTarget.dataset.ready = '1'; }} />;
 }

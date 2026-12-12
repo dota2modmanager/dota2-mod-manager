@@ -23,12 +23,18 @@
   const RAW = 'https://raw.githubusercontent.com/h6rd/Dota2PornFxWeb/main/';
   const PICTURES = /Windows/.test(navigator.userAgent) ? 'http://mm-preview.localhost/' : 'mm-preview://catalog/';
   const local = (v) => (typeof v === 'string' && v.startsWith(`${RAW}assets/previews/`) ? PICTURES + v.slice(RAW.length) : v);
+  // a srcset (a card's picture at a few widths, renderer/ui/media.ts cardSrcset) is a list of
+  // addresses, each followed by its width: each address the same way
+  const localSet = (v) => (typeof v === 'string' ? v.split(',').map((c) => c.trim().replace(/^\S+/, local)).join(', ') : v);
   const img = window.HTMLImageElement && Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
   if (img && img.set) {
     Object.defineProperty(HTMLImageElement.prototype, 'src', { ...img, set(v) { img.set.call(this, local(v)); } });
+    const set = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'srcset');
+    if (set && set.set) Object.defineProperty(HTMLImageElement.prototype, 'srcset', { ...set, set(v) { set.set.call(this, localSet(v)); } });
     const setAttribute = Element.prototype.setAttribute;
     Element.prototype.setAttribute = function (name, value) {
-      return setAttribute.call(this, name, this instanceof HTMLImageElement && String(name).toLowerCase() === 'src' ? local(value) : value);
+      const n = this instanceof HTMLImageElement ? String(name).toLowerCase() : '';
+      return setAttribute.call(this, name, n === 'src' ? local(value) : n === 'srcset' ? localSet(value) : value);
     };
   }
 

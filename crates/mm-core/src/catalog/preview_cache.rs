@@ -81,7 +81,7 @@ pub fn picture_type(b: &[u8]) -> Option<&'static str> {
  * those decodes held frames for up to 100 ms (measured 2026-12-11). A mod's preview is as big or
  * bigger and its thumbnail in My mods and Presets is 76 px. Two sizes only (ui/media.ts names
  * them), so a page cannot fill the disk by asking for every width there is. */
-const WIDTHS: [u32; 2] = [160, 480];
+const WIDTHS: [u32; 3] = [160, 480, 720];
 
 /// The width a picture request's query asks for (`w=480`), when it is one the store makes.
 pub fn width_of(query: Option<&str>) -> Option<u32> {
@@ -459,6 +459,7 @@ mod tests {
         assert_eq!(width_of(Some("w=480")), Some(480));
         assert_eq!(width_of(Some("v=2&w=480")), Some(480));
         assert_eq!(width_of(Some("w=160")), Some(160));
+        assert_eq!(width_of(Some("w=720")), Some(720));
         assert_eq!(width_of(Some("w=481")), None, "any other width would be a new file on disk");
         assert_eq!(width_of(Some("w=abc")), None);
         assert_eq!(width_of(None), None);
