@@ -6,7 +6,7 @@ use std::sync::Arc;
 use crate::assembly::{assemble, bones, Files, BONES_BUFFER, VIEW_BUFFER};
 use crate::gpu::Gpu;
 use crate::library::Library;
-use crate::loadout::{Dress, Dressed};
+use crate::loadout::{Air, Dress, Dressed};
 use crate::renderer::Renderer;
 use crate::stage::Camera;
 use crate::Result;
@@ -26,6 +26,7 @@ pub struct Shot {
 
 pub struct Viewer {
     dressed: Dressed,
+    air: Air,
     renderer: Renderer,
     size: (u32, u32),
 }
@@ -35,11 +36,11 @@ impl Viewer {
         let dressed = Dressed::read(files, dress)?;
         // a frame brings the size it wants
         let size = (16, 16);
-        let figures = dressed.figures(None, 0.0, 0.0);
+        let figures = dressed.figures(&mut Air::default(), None, 0.0, 0.0);
         let scene = assemble(files, library, &figures, &dressed.stage, size, [0.0, 0.0, 16.0, 16.0])?;
         let renderer = Renderer::new(gpu, &scene, 4)?;
         drop(figures);
-        Ok(Viewer { dressed, renderer, size })
+        Ok(Viewer { dressed, air: Air::default(), renderer, size })
     }
 
     /// The camera the game gives this hero.
@@ -73,7 +74,7 @@ impl Viewer {
         self.dressed.stage.camera = shot.camera.clone();
         let view = self.dressed.stage.view([width, height], [0.0, 0.0, width, height], shot.seconds);
         self.renderer.set_buffer(VIEW_BUFFER, &view)?;
-        let figures = self.dressed.figures(shot.clip.as_deref(), shot.seconds, shot.turn);
+        let figures = self.dressed.figures(&mut self.air, shot.clip.as_deref(), shot.seconds, shot.turn);
         self.renderer.set_buffer(BONES_BUFFER, &bones(&figures))?;
         self.renderer.render()
     }

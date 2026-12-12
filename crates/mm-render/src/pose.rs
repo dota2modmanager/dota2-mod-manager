@@ -17,6 +17,19 @@ pub fn joined(a: &Rows, b: &Rows) -> Rows {
     })
 }
 
+/// The way back, for a matrix that turns, moves and scales evenly.
+pub fn undone(a: &Rows) -> Rows {
+    let size = a[0] * a[0] + a[4] * a[4] + a[8] * a[8];
+    let by = if size > 1e-12 { 1.0 / size } else { 0.0 };
+    std::array::from_fn(|i| {
+        let (row, column) = (i / 4, i % 4);
+        match column {
+            3 => -(0..3).map(|k| a[k * 4 + row] * a[k * 4 + 3]).sum::<f32>() * by,
+            _ => a[column * 4 + row] * by,
+        }
+    })
+}
+
 pub fn rows(stand: &Stand) -> Rows {
     let ([x, y, z, w], s, p) = (stand.rotation, stand.scale, stand.position);
     [

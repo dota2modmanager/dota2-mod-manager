@@ -6,6 +6,7 @@
 
 pub mod animation;
 pub mod assembly;
+pub mod cloth;
 pub mod expression;
 mod gpu;
 pub mod library;
