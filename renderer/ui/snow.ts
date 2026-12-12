@@ -597,24 +597,36 @@ export function startSnow(host: HTMLElement, onChange: () => void): Snow {
   }
 
   let raf = 0;
+  let wait = 0;
   let last = performance.now();
   let acc = 0;
   /** The snow draws no more often than this, ms: a 144 or 180 Hz screen asked for every frame of
    *  the canvas at its own rate, two or three times the work for no snow anyone can tell apart. */
   const FRAME_MS = 1000 / 60 - 1.5;
+  /** After a frame is drawn the next is not asked for until this has passed, ms. A frame asked for is one
+   *  the page is put together for whether or not the snow draws in it, so on a 180 Hz screen asking
+   *  at every refresh cost two whole frames for each one drawn. Under a 60 Hz refresh by enough
+   *  that a late timer still makes it. */
+  const REST_MS = 12;
+  /** A flake landing moves the drift by a pixel: at rest it is drawn anew this often at most, ms,
+   *  not on every frame. Its soft edge is the dearest thing here. */
+  const DRIFT_MS = 100;
   let drawn = 0;
+  let drifted = 0;
+  const ask = () => { wait = 0; raf = requestAnimationFrame(frame); };
   function frame(now: number): void {
     raf = 0;
-    // nobody sees the window, or the user is busy in it (ui/ambient.ts): the snow holds still and
-    // asks for no frames at all until it may run again
-    if (document.hidden || ambientState() !== 'run') {
+    // nobody sees the window (ui/ambient.ts): the snow holds still and asks for no frames at all
+    // until it may run again. A user busy in it does see it: snow that stopped in the air on every
+    // turn of the wheel and hung there for half a second after read as broken (4.15.1)
+    if (document.hidden || ambientState() === 'off') {
       last = now;
       lastX = window.screenX; lastY = window.screenY; lastW = window.outerWidth; lastH = window.outerHeight;
       return;
     }
-    raf = requestAnimationFrame(frame);
-    if (now - drawn < FRAME_MS) return;
+    if (now - drawn < FRAME_MS) { ask(); return; }
     drawn = now;
+    wait = window.setTimeout(ask, REST_MS);
     if (!W) { size(); last = now; return; }
     const real = (now - last) / 1000;
     const dt = Math.min(0.05, Math.max(0.001, real));
@@ -631,7 +643,9 @@ export function startSnow(host: HTMLElement, onChange: () => void): Snow {
       for (let n = 0; n < 600 && step(); n++);
     }
     if (changed || grains.length || flakes.length) {
-      if (changed) { paintGrid(); changed = false; }
+      // the shovel, a shake and a dragged window move all of it, and it follows them frame by frame
+      const stirred = holding || still || grains.length > 0 || wvx !== 0 || wvy !== 0;
+      if (changed && (stirred || now - drifted >= DRIFT_MS)) { paintGrid(); changed = false; drifted = now; }
       draw();
       const isTall = maxH >= SHOVEL_DEPTH;
       if (isTall !== tall) { tall = isTall; onChange(); }
@@ -660,7 +674,7 @@ export function startSnow(host: HTMLElement, onChange: () => void): Snow {
   size();
   raf = requestAnimationFrame(frame);
   const offAmbient = onAmbient((st) => {
-    if (st === 'run' && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    if (st !== 'off' && !raf && !wait) { last = performance.now(); raf = requestAnimationFrame(frame); }
   });
 
   return {
@@ -670,6 +684,7 @@ export function startSnow(host: HTMLElement, onChange: () => void): Snow {
     depth: () => maxH,
     stop(): void {
       cancelAnimationFrame(raf);
+      clearTimeout(wait);
       offAmbient();
       clearInterval(saveTimer);
       save();

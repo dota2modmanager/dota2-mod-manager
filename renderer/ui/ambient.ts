@@ -17,6 +17,9 @@
  * - the window is hidden, minimised or in the tray: nobody sees them;
  * - the window is not the one in front (the game is): they wait until it is again;
  * - the user is doing something (a wheel, a press, a key): they hold still until a moment after.
+ *   Not the winter dressing (.wsn): the snow falls over the whole window, and a snowfall that
+ *   hangs in the air on every turn of the wheel reads as broken (4.15.1). With the
+ *   processor slowed four times a catalog scroll went from 5.7 to 6.3 ms a frame at p95 for it.
  * A loop that shows work going on (a loading ring) keeps its own clock: it is how the user knows.
  * It holds still only while it is out of the window, where nobody sees it.
  * So does a card's glow, which runs only while the card is under the pointer by its own rule.
@@ -61,6 +64,10 @@ export function isAmbientLoop(name: string, iterations: number, target: Element 
 /** the loops taken over, each with where its timeline started, in performance.now() time */
 const driven = new Map<Animation, number>();
 let lastScan = -Infinity;
+/** when the loops were last moved on; `driven` is kept as of this moment */
+let stepped = 0;
+/** loops that go on while the user is busy */
+const WINTER = '.wsn';
 
 /* A loading ring keeps the display's clock only while it can be seen. The catalog's cards each
  * show one until their picture arrives, and a lazy picture below the fold does not start to load
@@ -95,6 +102,7 @@ function watchRing(a: Animation, target: Element | null): void {
   }
 }
 
+/** Take over the loops that started since; step() or the clock's return brings them to the present. */
 function scan(now: number): void {
   lastScan = now;
   for (const a of document.getAnimations()) {
@@ -105,25 +113,31 @@ function scan(now: number): void {
     if (!timing || !isAmbientLoop((a as CSSAnimation).animationName || '', Number(timing.iterations), target)) continue;
     const at = Number(a.currentTime) || 0;
     a.pause();
-    driven.set(a, now - at);
+    driven.set(a, stepped - at);
   }
 }
 
 function step(now: number): void {
+  const busyNow = ambientState() === 'busy';
+  const gap = now - stepped;
+  stepped = now;
   for (const [a, from] of driven) {
     const target = (a.effect as KeyframeEffect | null)?.target;
     // a loop whose rule went away (the element left, the class changed) is done
     if (a.playState === 'idle' || !target?.isConnected) { driven.delete(a); continue; }
+    // held still: its start moves along with the clock, so it goes on from where it stands
+    if (busyNow && !target.closest(WINTER)) { driven.set(a, from + gap); continue; }
     a.currentTime = now - from;
   }
 }
 
 let timer: ReturnType<typeof setTimeout> | null = null;
-let held = 0;
+/** Whether the clock goes in this state: for all the loops, or the winter's alone while the user is busy. */
+const ticks = (s: AmbientState) => s === 'run' || (s === 'busy' && document.querySelector(WINTER) !== null);
 function tick(): void {
   timer = null;
   requestAnimationFrame((now) => {
-    if (ambientState() !== 'run') return;
+    if (!ticks(ambientState())) return;
     if (now - lastScan >= SCAN_MS) scan(now);
     step(now);
     schedule();
@@ -144,13 +158,14 @@ function apply(): void {
   if (was === 'run') {
     // whatever runs on its own goes under the clock before the clock stops
     scan(t);
-    held = t;
-  } else if (now === 'run') {
-    // the loops go on from where they stood, not from where they would be
-    const gap = t - held;
-    for (const [a, from] of driven) driven.set(a, from + gap);
-    schedule();
   }
+  if (!ticks(was)) {
+    // the loops go on from where they stood, not from where they would be
+    const gap = t - stepped;
+    for (const [a, from] of driven) driven.set(a, from + gap);
+    stepped = t;
+  }
+  if (ticks(now)) schedule();
   for (const cb of listeners) cb(now);
 }
 

@@ -14,6 +14,11 @@
  * keys only; build with MM_NOMINIFY=1 to read names in it. Always on the sandbox, always
  * with --write-jail=sandbox.
  *
+ * Then the catalog's grid is walked the ways a list drawn only near the screen can go wrong, counting
+ * what the eye would: a card in sight that stays invisible, an empty stretch where rows should be, a card
+ * drawn twice. 4.15.1 went out with rows of cards at no opacity in every other
+ * category, and every number above was good.
+ *
  * --budget checks the run against tools/dev/perf-budget.json and exits 1 with what went over: a
  * window busy while idle, a jerky scroll, a long task, a slow press. Run it before a release
  * (node tools/dev/perf-stress.mjs --cpu=4 --theme=winter --budget); 4.15.0's idle loops would have
@@ -43,20 +48,36 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 await page.waitForSelector('[data-view]', { timeout: 30000 });
 await sleep(4000);
+// the theme is worn the way a user's is, from the settings at start: the name on <html> alone gives the
+// colours without the dressing, and the winter runs up to 4.15.1 were measured with no snow falling
+let woreBefore;
 if (opt.theme) {
-  await page.evaluate((t) => { document.documentElement.dataset.theme = t; window.__mmPerfTheme?.(t); }, opt.theme);
-  await sleep(1500);
+  woreBefore = await page.evaluate(async (t) => {
+    const was = (await window.api.settings.get()).theme;
+    await window.api.settings.set('theme', t);
+    return was;
+  }, opt.theme);
+  await page.reload();
+  await page.waitForSelector('[data-view]', { timeout: 30000 });
+  await sleep(4000);
+}
+// "what's new" opens over the window after a version bump and takes every wheel and press
+for (let i = 0; i < 3 && await page.evaluate(() => [...document.querySelectorAll('.modal, [role="dialog"]')].some((e) => e.checkVisibility())); i++) {
+  await page.keyboard.press('Escape');
+  await sleep(600);
 }
 
 // the page keeps its own tally: every frame's time and every long task
 await page.evaluate(() => {
-  const s = window.__perf = { frames: [], long: [], rafs: 0, on: false };
-  let last = performance.now();
-  const tick = (t) => { if (s.on) s.frames.push(t - last); last = t; requestAnimationFrame(tick); };
-  requestAnimationFrame(tick);
-  new PerformanceObserver((l) => { if (s.on) for (const e of l.getEntries()) s.long.push(Math.round(e.duration)); }).observe({ type: 'longtask', buffered: false });
-  // every requestAnimationFrame anyone asks for, ours above included
   const raf = window.requestAnimationFrame.bind(window);
+  const s = window.__perf = { frames: [], long: [], rafs: 0, on: false };
+  // asks for frames only while a scroll is measured: a tally that always ran kept the page drawing at
+  // the screen's full rate, and the idle numbers were partly its own
+  let last = 0;
+  const tick = (t) => { if (!s.on) { last = 0; return; } if (last) s.frames.push(t - last); last = t; raf(tick); };
+  new PerformanceObserver((l) => { if (s.on) for (const e of l.getEntries()) s.long.push(Math.round(e.duration)); }).observe({ type: 'longtask', buffered: false });
+  s.start = () => raf(tick);
+  // every requestAnimationFrame the app asks for
   window.requestAnimationFrame = (cb) => { s.rafs++; return raf(cb); };
 });
 
@@ -95,7 +116,7 @@ for (const tab of tabs) {
     styleMsPerS: Math.round((m1.RecalcStyleDuration - m0.RecalcStyleDuration) * 1000 / 3),
     taskMsPerS: Math.round((m1.TaskDuration - m0.TaskDuration) * 1000 / 3),
     layoutsPerS: Math.round((m1.LayoutCount - m0.LayoutCount) / 3),
-    rafsPerS: Math.round(idleRafs / 3) - 60,
+    rafsPerS: Math.round(idleRafs / 3),
   };
   r.nodes = m1.Nodes;
   r.ambient = await page.evaluate(() => `${document.documentElement.dataset.ambient || "run"} focus=${document.hasFocus()}`);
@@ -113,7 +134,7 @@ for (const tab of tabs) {
   if (box) {
     await page.mouse.move(box.x, box.y);
     const ms0 = await metrics();
-    await page.evaluate(() => { const p = window.__perf; p.frames = []; p.long = []; p.on = true; });
+    await page.evaluate(() => { const p = window.__perf; p.frames = []; p.long = []; p.on = true; p.start(); });
     for (let i = 0; i < 40; i++) { await page.mouse.wheel(0, 400); await sleep(16); }
     for (let i = 0; i < 40; i++) { await page.mouse.wheel(0, -400); await sleep(16); }
     await sleep(300);
@@ -175,6 +196,48 @@ await sleep(1000);
 // a burst: the tabs pressed as fast as a hand can, then what the page still owes
 await timed('tab burst', async () => { for (let i = 0; i < 3; i++) for (const tab of tabs) { const c = await centre(`[data-view="${tab}"]`); if (c) await page.mouse.click(c.x, c.y); } });
 
+// the grid, after each thing that moves its window of drawn rows or changes the list
+report.grid = {};
+const pane = `(() => { let e = [...document.querySelectorAll('.grid')].find((g) => g.checkVisibility()); while (e && !/(auto|scroll)/.test(getComputedStyle(e).overflowY)) e = e.parentElement; return e; })()`;
+const look = async (label) => {
+  await sleep(1300); // past the longest entrance (catalog.css cardIn)
+  const got = await page.evaluate((p) => {
+    const box = eval(p);
+    if (!box) return null;
+    const b = box.getBoundingClientRect();
+    const inSight = (el) => { const r = el.getBoundingClientRect(); return Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) > 4; };
+    const cards = [...box.querySelectorAll('.grid .card')].filter(inSight);
+    const keys = cards.map((c) => c.dataset.key).filter(Boolean); // a cosmetic's card has none
+    return {
+      cards: cards.length,
+      unseen: cards.filter((c) => Number(getComputedStyle(c).opacity) < 0.95).length,
+      twice: keys.length - new Set(keys).size,
+      empty: [...box.querySelectorAll('.grid-more')].filter((g) => g.checkVisibility() && inSight(g)).length,
+    };
+  }, pane);
+  report.grid[label] = got;
+  console.log('  ', label.padEnd(26), JSON.stringify(got));
+};
+const toCategory = (id) => page.evaluate((c) => document.querySelector(`.rail [data-cat="${c}"], [data-cat="${c}"]`)?.click(), id);
+const jump = (share) => page.evaluate(([p, k]) => { const e = eval(p); if (e) e.scrollTop = k * (e.scrollHeight - e.clientHeight); }, [pane, share]);
+console.log('grid');
+await press('[data-view="catalog"]'); await sleep(800);
+for (const id of ['terrains', 'hero-items', 'hero-sounds', 'music']) {
+  await toCategory(id); await look(`${id} open`);
+  await jump(1); await look(`${id} end`);
+  await jump(0.5); await look(`${id} middle`);
+  await jump(0); await look(`${id} top`);
+}
+for (const id of ['terrains', 'hero-items', 'hero-sounds', 'music', 'hero-items']) { await toCategory(id); await sleep(60); }
+await look('categories in a hurry');
+await jump(0.4); await sleep(100);
+await press('[data-view="library"]'); await sleep(400); await press('[data-view="catalog"]');
+await look('back from another tab');
+await press('#globalSearch'); await page.keyboard.type('a', { delay: 40 }); await look('search, one letter');
+await page.keyboard.type('xe', { delay: 40 }); await look('search, narrowed');
+await page.keyboard.press('Backspace'); await page.keyboard.press('Backspace'); await look('search, widened');
+await page.keyboard.press('Backspace'); await look('search cleared');
+
 if (opt.profile) {
   const { profile } = await cdp.send('Profiler.stop');
   fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -193,6 +256,7 @@ if (opt.profile) {
 
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, JSON.stringify(report, null, 2));
+if (woreBefore !== undefined) await page.evaluate((t) => window.api.settings.set('theme', t), woreBefore);
 await w.close();
 
 if (opt.budget) {
@@ -215,6 +279,9 @@ function overBudget(r, b, rate) {
     check(`${tab} idle ms/s`, t.idle.taskMsPerS, b.idleTaskMsPerS);
     if (t.scroll?.frames?.n) check(`${tab} scroll p95 ms`, t.scroll.frames.p95, b.scrollP95Ms, false);
     if (t.scroll) check(`${tab} scroll longest task ms`, t.scroll.longestTask, b.scrollLongestTaskMs);
+  }
+  for (const [label, g] of Object.entries(r.grid || {})) {
+    if (g && g.unseen + g.twice + g.empty > 0) out.push(`grid, ${label}: ${g.unseen} cards unseen, ${g.twice} drawn twice, ${g.empty} empty stretches in sight`);
   }
   for (const [label, i] of Object.entries(r.interactions || {})) check(`${label} ms`, i.worstMs, b.interactionWorstMs);
   return out;

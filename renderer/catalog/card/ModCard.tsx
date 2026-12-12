@@ -45,13 +45,17 @@ interface CardProps {
   onFavChanged: () => void;
   /** whether this card slides to its new place and fades out when it goes (the first screenful) */
   moves?: boolean;
+  /** whether it plays its entrance when drawn: not when a scroll brought it in */
+  enters?: boolean;
+  /** the list it stands in: a move is measured only when this changes */
+  list?: unknown;
   /** AnimatePresence holds a leaving card by this */
   ref?: Ref<HTMLDivElement>;
 }
 
 const stop = (e: MouseEvent) => e.stopPropagation();
 
-export function ModCard({ mod: m, index, withCat = false, moves = false, onOpen, onFavChanged, ref }: CardProps) {
+export function ModCard({ mod: m, index, withCat = false, moves = false, enters = true, list, onOpen, onFavChanged, ref }: CardProps) {
   const cat = m._cat || '';
   // read on every draw as well: the window can switch the look while the card stays put
   const look = styleIndex(cat, m);
@@ -98,7 +102,7 @@ export function ModCard({ mod: m, index, withCat = false, moves = false, onOpen,
   const addLabel = queued ? L`В списке установки` : L`Добавить в список`;
 
   return (
-    <CardShell moves={moves} ref={ref} installed={installed} dataKey={keyOf(cat, m.name, null)} index={index}
+    <CardShell moves={moves} enters={enters} list={list} ref={ref} installed={installed} dataKey={keyOf(cat, m.name, null)} index={index}
       onClick={(e) => onOpen(m, e.currentTarget)}>
       <div className="card-media">
         <Media key={prev || ''} url={prev} responsive hoverPlay fallbackIcon={catIcon(cat)} />

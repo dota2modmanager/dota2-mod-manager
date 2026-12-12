@@ -58,6 +58,24 @@ export function segments(n: number, spans: Span[]): Segment[] {
  */
 export const spacerHeight = (off: ArrayLike<number>, s: Span, gap: number): number => Math.max(0, off[s.end] - off[s.start] - gap);
 
+/**
+ * A list with one drawn run, as its ends: the run a spacer stands in for above it, the rows drawn,
+ * and the run below. Scrolled right past the list nothing is drawn and one run is all of it: that
+ * is the spacer above and nothing below, or the page would hold the list's length twice.
+ */
+export function ends(segs: Segment[]): { before: Segment | null; drawn: Span; after: Segment | null } {
+  const before = segs[0] && !segs[0].drawn ? segs[0] : null;
+  const last = segs[segs.length - 1];
+  return { before, drawn: segs.find((s) => s.drawn) ?? { start: 0, end: 0 }, after: last && !last.drawn && last !== before ? last : null };
+}
+
+/** The part of a span within rows [lo, hi). It never ends before it starts: slice() counts a
+ *  negative end from the back, and an empty window drew nearly every row of My mods. */
+export function within(s: Span, lo: number, hi: number): Span {
+  const start = Math.max(lo, s.start);
+  return { start, end: Math.max(start, Math.min(hi, s.end)) };
+}
+
 /** A line of a card grid: a group's heading on a line of its own, or up to a line's worth of cards. */
 export interface GridRow extends Span {
   /** a heading, for the group that item `start` opens; it holds no cards (start === end) */

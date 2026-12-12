@@ -11,7 +11,11 @@ import { CosmeticThumb, Grip, PackThumb, PakFile, Tags, Thumb } from './Thumb.ts
 
 interface RowProps { masterOff: boolean; actions: LibraryActions }
 /** Bumped by the screen on every redraw but the one after a drop (row-motion.ts). */
-interface Moves { motionKey: number }
+interface Moves {
+  motionKey: number;
+  /** whether a row drawn now plays its entrance: not when scrolling brought it in */
+  enters: boolean;
+}
 
 /* Leaving because the list scrolled away from it rather than because it left the list
  * (LibraryScreen.tsx says which, as the presence's custom): then it is gone at once. Folding
@@ -28,18 +32,22 @@ function useScrolledAway(): boolean {
 }
 
 const GONE: CSSProperties = { display: 'none' };
-const AT_ONCE = { opacity: 0, transition: { duration: 0 } };
+/* It changes nothing but the display: a row scrolled back before it was gone is the same row taken
+ * back, and an opacity it left on stayed 0 for good, a hole in the list. */
+const AT_ONCE = { transition: { duration: 0 } };
 
 /* The row's own box, which travels to a new place in the order and folds away when it goes. While
  * it folds it is .leaving: no CSS transition of its own, and nothing spilling out of it. The row
  * moved from its menu is .lifting until it arrives, so it passes over its neighbour rather than
  * through it. */
-function RowBox({ className, motionKey, lift, children, ...data }: {
-  className: string; motionKey: number; lift: boolean; children: ReactNode; 'data-row': string; 'data-order'?: number; style: CSSProperties;
+function RowBox({ className, motionKey, enters, lift, children, ...data }: {
+  className: string; motionKey: number; enters: boolean; lift: boolean; children: ReactNode; 'data-row': string; 'data-order'?: number; style: CSSProperties;
 }) {
   const present = useIsPresent();
   const away = useScrolledAway();
   const [up, setUp] = useState(false);
+  // settled when the row is drawn: an entrance switched on later would play then
+  const [entered] = useState(enters);
   useEffect(() => {
     if (!lift) return undefined;
     setUp(true);
@@ -52,7 +60,7 @@ function RowBox({ className, motionKey, lift, children, ...data }: {
   return (
     <motion.div className={cls} layout="position" layoutDependency={motionKey}
       transition={m.transition} exit={away ? AT_ONCE : m.leave} onLayoutAnimationComplete={() => setUp(false)} {...data}
-      style={away ? { ...data.style, ...GONE } : data.style}>
+      style={{ ...data.style, ...(entered ? null : { animation: 'none' }), ...(away ? GONE : null) }}>
       {children}
     </motion.div>
   );
@@ -65,11 +73,11 @@ const rowClass = (base: string, enabled: boolean, selected: boolean) => `${base}
    state underneath, and the switch turned on puts it back. */
 const masterTitle = () => L`Выключено мастер-переключателем внизу справа: включится вместе с ним`;
 
-export function ModRow({ r, masterOff, actions, motionKey }: RowProps & Moves & { r: RowModel }) {
+export function ModRow({ r, masterOff, actions, motionKey, enters }: RowProps & Moves & { r: RowModel }) {
   const [adopting, setAdopting] = useState(false);
   const on = r.enabled && !masterOff;
   return (
-    <RowBox className={rowClass('lib-row', on, r.selected)} motionKey={motionKey} lift={r.lift} data-row={r.id} data-order={r.order ?? undefined} style={stagger(r.index)}>
+    <RowBox className={rowClass('lib-row', on, r.selected)} motionKey={motionKey} enters={enters} lift={r.lift} data-row={r.id} data-order={r.order ?? undefined} style={stagger(r.index)}>
       <Grip id={r.id} order={r.order} />
       {r.selectable
         ? <input type="checkbox" className="lib-check" data-check={r.id} checked={r.selected} aria-label={L`Выбрать мод`}
@@ -101,13 +109,13 @@ export function ModRow({ r, masterOff, actions, motionKey }: RowProps & Moves & 
   );
 }
 
-export function PackRow({ p, masterOff, actions, motionKey }: RowProps & Moves & { p: PackRowModel }) {
+export function PackRow({ p, masterOff, actions, motionKey, enters }: RowProps & Moves & { p: PackRowModel }) {
   const n = p.members.length;
   const on = p.enabled && !masterOff;
   const away = useScrolledAway();
   return (
     <>
-      <RowBox className={rowClass('lib-row pack-row', on, p.selected)} motionKey={motionKey} lift={p.lift} data-row={p.id} data-order={p.order ?? undefined} style={stagger(p.index)}>
+      <RowBox className={rowClass('lib-row pack-row', on, p.selected)} motionKey={motionKey} enters={enters} lift={p.lift} data-row={p.id} data-order={p.order ?? undefined} style={stagger(p.index)}>
         <Grip id={p.id} order={p.order} />
         <input type="checkbox" className="lib-check" data-check={p.id} checked={p.selected} aria-label={L`Выбрать пак`}
           onChange={(e) => actions.select(p.id, e.target.checked)} />
