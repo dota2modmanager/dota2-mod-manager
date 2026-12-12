@@ -446,6 +446,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "win:maximize",
             "win:close",
             "win:isMaximized",
+            "render3d:ready",
             "app:version",
             "app:notesSeen",
             "app:stars",
@@ -545,6 +546,21 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             m.insert(c, vec![]);
         }
         let slot_stock = || shape(vec![("slot", str_(120, 1)), ("stock", str_(20, 1))]);
+        // a slot of a previewed hero: the stock item in it, and what is tried on
+        let slot_try_on = || {
+            shape(vec![
+                ("slot", str_(120, 1)),
+                ("stock", str_(20, 1)),
+                (
+                    "tryOn",
+                    optional(shape(vec![
+                        ("itemId", str_(20, 0)),
+                        ("effectId", str_(500, 0)),
+                        ("targetItemId", optional(str_(20, 0))),
+                    ])),
+                ),
+            ])
+        };
         let entries: Vec<(&'static str, Vec<Check>)> = vec![
             ("app:notes", vec![str_(16, 0)]),
             ("update:revealPortable", vec![PATH()]),
@@ -684,27 +700,24 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ("tools:remove", vec![str_(100, 1)]),
             ("preview3d:warm", vec![str_(80, 1), list(slot_stock(), 40)]),
             ("preview3d:prefetch", vec![str_(80, 1), list(slot_stock(), 40), str_(120, 1), list(str_(20, 1), 400)]),
+            ("preview3d:models", vec![str_(80, 1), list(slot_try_on(), 40)]),
+            ("render3d:open", vec![str_(80, 1), list(slot_try_on(), 40)]),
             (
-                "preview3d:models",
+                "render3d:frame",
                 vec![
-                    str_(80, 1),
-                    list(
-                        shape(vec![
-                            ("slot", str_(120, 1)),
-                            ("stock", str_(20, 1)),
-                            (
-                                "tryOn",
-                                optional(shape(vec![
-                                    ("itemId", str_(20, 0)),
-                                    ("effectId", str_(500, 0)),
-                                    ("targetItemId", optional(str_(20, 0))),
-                                ])),
-                            ),
-                        ]),
-                        40,
-                    ),
+                    num(1.0, 1e9),
+                    shape(vec![
+                        ("clip", str_(200, 0)),
+                        ("seconds", num(0.0, 1e6)),
+                        ("turn", num(-1e6, 1e6)),
+                        ("width", num(1.0, 4096.0)),
+                        ("height", num(1.0, 4096.0)),
+                        ("position", list(num(-1e6, 1e6), 3)),
+                        ("angles", list(num(-1e6, 1e6), 3)),
+                    ]),
                 ],
             ),
+            ("render3d:close", vec![num(1.0, 1e9)]),
             ("preview3d:modHero", vec![str_(40, 1), str_(200, 1), str_(200, 0)]),
             ("catalog:modSounds", vec![str_(40, 1), str_(200, 1)]),
             ("catalog:modMovie", vec![str_(200, 1)]),

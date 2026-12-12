@@ -33,6 +33,8 @@ serde.workspace = true
 serde_json.workspace = true
 base64.workspace = true
 mm-core.workspace = true
+# the hero preview drawn by the game's own shaders (src/render3d.rs)
+mm-render = { path = "../crates/mm-render" }
 # the system's data and Downloads folders for the command line, which runs before any Tauri app exists
 dirs = "7"
 # our own WebView engine when the system's is missing or broken (src/own_webview.rs): the crate's

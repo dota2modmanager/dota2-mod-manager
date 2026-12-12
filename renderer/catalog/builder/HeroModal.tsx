@@ -16,7 +16,7 @@ import { SlotPane } from './SlotPane.tsx';
 import { SetPane, SetsPane } from './SetsPane.tsx';
 import { LooksPane } from './LooksPane.tsx';
 import { PedestalPane, pedestalName } from './PedestalPane.tsx';
-import { Preview3d } from '../preview3d/Preview3d.tsx';
+import { HeroPreview } from '../preview3d/HeroPreview.tsx';
 
 export function HeroModal({ m, actions }: { m: HeroModalModel; actions: HeroModalActions }) {
   const [palette, setPalette] = useState<{ arcanas: ArcanaWindow[]; gems: GemColor[]; gemArt: GemArt | null } | null>(null);
@@ -75,7 +75,7 @@ export function HeroModal({ m, actions }: { m: HeroModalModel; actions: HeroModa
       <div className="ward-body">
         <aside className="ward-stage">
           {m.preview?.open
-            ? <Preview3d hero={m.preview.hero} slots={m.preview.slots} sig={m.preview.sig} gems={previewGems} fallback={portrait} onSettled={setFinished} />
+            ? <HeroPreview hero={m.preview.hero} slots={m.preview.slots} sig={m.preview.sig} gems={previewGems} fallback={portrait} onSettled={setFinished} />
             : portrait}
           <div className="ward-stage-tools">
             {m.preview && (

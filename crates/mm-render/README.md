@@ -1,8 +1,8 @@
 # mm-render
 
 The hero preview drawn through Vulkan with the shaders Dota 2 itself uses. It will replace the
-three.js preview (`vendor/dota-loadout`, `renderer/catalog/preview3d/`). The app does not call this
-crate yet. From the command line it draws a hero as the loadout page shows it.
+three.js preview (`vendor/dota-loadout`, `renderer/catalog/preview3d/`). The item builder uses it
+behind a switch. From the command line it draws a hero as the loadout page shows it.
 
 ## Decided
 
@@ -171,11 +171,18 @@ Add `MM_TEST_CAPTURE=<bundle folder>` to compare the materials and the whole fra
 Tidehunter's loadout, and `--release -- --ignored` to go through the game's materials, heroes and
 animations.
 
+## In the app
+
+`src-tauri/src/render3d.rs` holds the GPU and the open heroes and answers the page;
+`renderer/catalog/preview3d/GamePreview.tsx` asks for frames and puts them on a canvas. The item
+builder shows a Vulkan button over the hero when the add-on is installed. The sandbox has no hero
+models: link the real game into a jailed folder, as `tools/site/site-shots.mjs` does.
+
 ## What is left
 
-1. **Show it in the app:** frames to the page at 60 a second at most, and only when something moved.
-   `Viewer` takes what `mm_core::hero_preview_staged::staged` plans. The first hero took two seconds to open,
-   Axe after it 0.1: read the shaders before the player opens a hero.
+1. **Open the first hero sooner:** it takes two seconds, the ones after it under one. Read the shaders
+   before the player opens a hero. Then use it in the other windows that show a hero: the recolour
+   window and a catalog mod's.
 2. **What the frame lacks:** the cloth simulation, faces (`D_MORPH`, the morph atlas),
    animations kept outside the model (`m_refAnimGroups`, `m_refAnimIncludeModels`),
    translucent materials compared with the game.

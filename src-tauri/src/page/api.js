@@ -160,6 +160,13 @@
       modModels: (category, file, hero, slots) => mm.invoke('preview3d:modModels', category, file, hero, slots).then(wholeAnswer),
       modProps: (category, file, index) => mm.invoke('preview3d:modProps', category, file, index).then(wholeAnswer),
     },
+    // the same preview drawn by the game's own shaders (src-tauri/src/render3d.rs)
+    render3d: {
+      ready: () => mm.invoke('render3d:ready'),
+      open: (hero, slots) => mm.invoke('render3d:open', hero, slots),
+      frame: (id, shot) => mm.invoke('render3d:frame', id, shot),
+      close: (id) => mm.invoke('render3d:close', id),
+    },
     music: { state: () => mm.invoke('music:state'), keep: (song) => mm.invoke('music:keep', song), install: (songs, menu, game) => mm.invoke('music:install', songs, menu, game) },
     sounds: {
       heroes: () => mm.invoke('sounds:heroes'),

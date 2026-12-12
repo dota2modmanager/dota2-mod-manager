@@ -15,6 +15,7 @@ mod icons;
 mod native;
 mod own_webview;
 mod ported;
+mod render3d;
 mod shell;
 mod startup_failure;
 #[cfg(windows)]
@@ -49,6 +50,7 @@ fn args_of(v: Value) -> Vec<Value> {
 fn answer(a: Answer) -> Result<tauri::ipc::Response, String> {
     match a {
         Answer::Json(s) => Ok(tauri::ipc::Response::new(s)),
+        Answer::Raw(bytes) => Ok(tauri::ipc::Response::new(bytes)),
         Answer::Bytes(s) => {
             // JSON.stringify writes base64 without escapes, so the whole answer {"$b64":"..."} is plain
             if let Some(b64) = s.strip_prefix("{\"$b64\":\"").and_then(|r| r.strip_suffix("\"}")) {
@@ -135,6 +137,9 @@ async fn mm_invoke(
         }
         let res = match native::window(&app, &channel) {
             Some(res) => res.map(|v| Answer::Json(v.to_string())),
+            None if channel.starts_with("render3d:") => {
+                render3d::answer(&app, owner.owner(), &channel, &list).unwrap_or_else(|| Err("no such channel".into()))
+            }
             None => owner.invoke(&channel, list.clone()),
         };
         // item pictures go to the page as mm-icon addresses, not as data URIs (src/icons.rs)
@@ -401,6 +406,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(update::Pending::default())
+        .manage(render3d::Render3d::default())
         .manage(Harnessed(harness::wanted(flag(&argv, "write-jail").is_some(), |k| std::env::var(k).ok())))
         .invoke_handler(tauri::generate_handler![mm_invoke, mm_send, mm_loaded, mm_key, mm_drag, mm_shot_done])
         // the catalog's pictures, which bridge.js points the page's images at

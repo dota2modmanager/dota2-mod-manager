@@ -159,14 +159,24 @@ pub struct Dressed {
     pedestal: Option<Body>,
     scale: f32,
     pub stage: Stage,
+    /// Items left out, because their models could not be read.
+    pub missing: Vec<String>,
 }
 
 impl Dressed {
     pub fn read(files: &Files, dress: &Dress) -> Result<Dressed> {
         let pedestal = dress.pedestal.iter().map(|p| Worn { model: p.clone(), ..Worn::default() });
+        let (mut items, mut missing) = (vec![], vec![]);
+        for item in &dress.items {
+            match Body::read(files, item) {
+                Ok(body) => items.push(body),
+                Err(_) => missing.push(item.model.clone()),
+            }
+        }
         Ok(Dressed {
             hero: Body::read(files, &dress.hero)?,
-            items: dress.items.iter().map(|w| Body::read(files, w)).collect::<Result<_>>()?,
+            items,
+            missing,
             pedestal: pedestal.map(|w| Body::read(files, &w)).next().transpose()?,
             scale: dress.scale,
             stage: dress.stage.clone(),

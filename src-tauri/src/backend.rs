@@ -18,6 +18,8 @@ pub enum Answer {
     Json(String),
     /// bytes inside, as {$b64}: the window decodes it
     Bytes(String),
+    /// nothing but bytes
+    Raw(Vec<u8>),
 }
 
 /// The owner, once its start is over: it runs off the main thread, so the window opens at once
@@ -247,6 +249,11 @@ impl Backend {
     /// ipcRenderer.send: no answer.
     pub fn send(&self, channel: &str, args: Vec<Value>) {
         let _ = self.0.get().invoke(channel, &args);
+    }
+
+    /// The owner, for a channel the shell answers with what the owner knows.
+    pub fn owner(&self) -> &Owner {
+        self.0.get()
     }
 
     /// The page finished loading: the game watch tells it afresh, and a link the app was started

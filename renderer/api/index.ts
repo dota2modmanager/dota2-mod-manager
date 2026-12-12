@@ -12,6 +12,7 @@ import type { IconsApi } from './icons.ts';
 import type { PortraitsApi } from './portraits.ts';
 import type { MusicApi } from './music.ts';
 import type { Preview3dApi } from './preview3d.ts';
+import type { Render3dApi } from './render3d.ts';
 import type { CreatorApi } from './creator.ts';
 import type { CursorApi } from './cursor.ts';
 import type { ModsApi, PacksApi } from './mods.ts';
@@ -52,6 +53,7 @@ export interface Api extends AppApi {
   creator: CreatorApi;
   /** the item builder's 3D preview */
   preview3d: Preview3dApi;
+  render3d: Render3dApi;
   preview: PreviewApi;
   /** a cursor set of the user's own */
   cursor: CursorApi;
