@@ -3,6 +3,7 @@
 
 use mm_core::kv3::{Block, Node, Value};
 
+use crate::vcs::Input;
 use crate::{Error, Result};
 
 pub(crate) fn err<T>(m: impl Into<String>) -> Result<T> {
@@ -206,6 +207,17 @@ pub(crate) fn variables(root: Fields) -> Result<Vec<Variable>> {
             })
         })
         .collect()
+}
+
+/// The lists of vertex fields the variants of a vertex shader take.
+pub(crate) fn signatures(root: Fields) -> Vec<Vec<Input>> {
+    let lists = root.node.get("m_vsInputSignatureArray").map_or(&[][..], |n| n.items());
+    let input = |node| {
+        let field = Fields { kv: root.kv, node };
+        let index = field.number("m_nD3DSemanticIndex").unwrap_or(0);
+        Input { semantic: field.text("m_pD3DSemanticName").to_string(), index: index as u32 }
+    };
+    lists.iter().map(|list| list.items().iter().map(input).collect()).collect()
 }
 
 /// A variable a variant uses, its descriptor set, and its place there: a float's number in the

@@ -76,8 +76,9 @@ pub struct Draw {
     pub pixel_shader: usize,
     pub streams: Vec<Stream>,
     pub attributes: Vec<Attribute>,
-    /// 16-bit indices.
     pub index_buffer: usize,
+    /// 2 or 4 bytes an index.
+    pub index_width: u32,
     pub index_count: u32,
     pub instances: u32,
     pub bindings: Vec<Binding>,

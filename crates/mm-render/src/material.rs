@@ -8,7 +8,7 @@ use mm_core::material::{attribute_token, material_expressions, Expression};
 use crate::expression::{self, Inputs, Value};
 use crate::scene::Sampler;
 use crate::tables::{Combo, Register, Variable};
-use crate::vcs::ShaderFile;
+use crate::vcs::{Input, ShaderFile};
 use crate::{Error, Result};
 
 /// Where the shaders' texture and sampler slots start among the bindings of a descriptor set.
@@ -49,6 +49,8 @@ pub struct Program {
     pub constants: Vec<u8>,
     pub textures: Vec<TextureSlot>,
     pub samplers: Vec<(u32, u32, Sampler)>,
+    /// For a vertex shader, the fields it takes of a vertex.
+    pub inputs: Vec<Input>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -96,8 +98,13 @@ impl Material {
         let variant = shader.compiled(&switches)?;
         let given = Given { material: self, variables: shader.variables(), features, frame };
 
-        let mut out =
-            Program { spirv: variant.spirv, constants: vec![0; variant.constants], textures: vec![], samplers: vec![] };
+        let mut out = Program {
+            spirv: variant.spirv,
+            constants: vec![0; variant.constants],
+            textures: vec![],
+            samplers: vec![],
+            inputs: variant.inputs.to_vec(),
+        };
         for place in variant.places {
             let Some(v) = shader.variables().get(place.variable) else {
                 return Err(Error::Material("the shader uses a variable it does not list".into()));

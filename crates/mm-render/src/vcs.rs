@@ -57,6 +57,7 @@ pub struct ShaderFile {
     static_ids: Vec<i64>,
     variants: Vec<Variant>,
     chunks: Vec<Chunk>,
+    signatures: Vec<Vec<Input>>,
 }
 
 struct Variant {
@@ -65,10 +66,20 @@ struct Variant {
     chunk: usize,
     dynamic_ids: Vec<i64>,
     index: Vec<i64>,
+    signatures: Vec<i64>,
+}
+
+/// What a vertex shader takes of a vertex, by the name and number the mesh files use.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Input {
+    pub semantic: String,
+    pub index: u32,
 }
 
 /// One variant of a shader: its code, how many bytes its constants take and where its variables are.
 pub struct Compiled<'a> {
+    /// In the order of the list in the file, which is by name and says nothing of the locations.
+    pub inputs: &'a [Input],
     pub spirv: Vec<u32>,
     pub constants: usize,
     pub places: &'a [Place],
@@ -96,6 +107,7 @@ impl ShaderFile {
                     chunk: v.number("m_nByteCodeDataIdx")? as usize,
                     dynamic_ids: v.numbers("m_dynamicComboIDs"),
                     index: v.numbers("m_byteCodeIndex"),
+                    signatures: v.numbers("m_vsInputSignatureIndexArray"),
                 })
             })
             .collect::<Result<Vec<_>>>()?;
@@ -115,6 +127,7 @@ impl ShaderFile {
         rules.extend(tables::rules(root, "m_dynamicComboRuleArray", &static_combos, &dynamic_combos)?);
         let variables = tables::variables(root)?;
         let static_ids = root.numbers("m_staticComboIDs");
+        let signatures = tables::signatures(root);
 
         let end = u32_at(&file, 0)? as usize;
         let id = match file.get(end + FRAME_HEADER..) {
@@ -136,6 +149,7 @@ impl ShaderFile {
             static_ids,
             variants,
             chunks,
+            signatures,
         })
     }
 
@@ -177,6 +191,8 @@ impl ShaderFile {
         } else {
             variant.dynamic_ids.iter().position(|&x| x == dynamic)
         };
+        let signature = slot.and_then(|s| variant.signatures.get(s)).and_then(|&i| usize::try_from(i).ok());
+        let inputs = signature.and_then(|i| self.signatures.get(i)).map_or(&[][..], Vec::as_slice);
         let index = slot.and_then(|s| variant.index.get(s)).and_then(|&i| usize::try_from(i).ok());
         let Some(index) = index else { return err(format!("dynamic variant {dynamic} was never compiled")) };
         let Some(chunk) = self.chunks.get(variant.chunk) else { return err("no such byte code") };
@@ -190,7 +206,7 @@ impl ShaderFile {
         if words.first() != Some(&SPIRV_MAGIC) {
             return err("not SPIR-V: is this a shader of the Vulkan add-on?");
         }
-        Ok(Compiled { spirv: words, constants: variant.constants, places: &variant.places })
+        Ok(Compiled { inputs, spirv: words, constants: variant.constants, places: &variant.places })
     }
 
     fn unpack(&self, chunk: &Chunk) -> Result<Vec<u8>> {

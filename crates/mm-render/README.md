@@ -2,7 +2,7 @@
 
 The hero preview drawn through Vulkan with the shaders Dota 2 itself uses. It will replace the
 three.js preview (`vendor/dota-loadout`, `renderer/catalog/preview3d/`). The app does not call this
-crate yet: it can repeat one captured frame, and nothing here opens a window.
+crate yet. From the command line it draws a hero as the loadout page shows it.
 
 ## Decided
 
@@ -24,15 +24,28 @@ crate yet: it can repeat one captured frame, and nothing here opens a window.
 | `crates/mm-render/src/expression.rs` | The small programs that work out a constant |
 | `crates/mm-render/src/texture.rs` | The mips of a `.vtex_c`, as the GPU stores them |
 | `crates/mm-render/src/model.rs` | The meshes, draw calls and skeleton of a `.vmdl_c` |
+| `crates/mm-render/src/animation.rs` | The sequences and clips inside a `.vmdl_c`, and the bones at a moment of one |
+| `crates/mm-render/src/pose.rs` | The matrices the vertex shader takes, for a hero and for what it wears |
+| `crates/mm-render/src/stage.rs` | The loadout's camera and light as the shaders take them |
+| `crates/mm-render/src/spirv.rs` | Entry point, input locations and picture shapes of a compiled shader |
+| `crates/mm-render/src/assembly.rs` | Models, poses and a stage into a scene |
+| `crates/mm-render/src/loadout.rs` | A hero by name, with its items, into a scene |
 | `crates/mm-render/src/scene.rs` | What to draw: buffers, pictures, shaders, draw calls |
 | `crates/mm-render/src/gpu.rs` | The device, its memory, running commands |
 | `crates/mm-render/src/renderer.rs` | A scene loaded once, `set_buffer` to move things, `render` for the pixels |
-| `crates/mm-render/src/main.rs`, `crates/mm-render/src/replay.rs` | The command line: repeat a captured frame and compare it |
+| `crates/mm-render/src/main.rs`, `crates/mm-render/src/replay.rs` | The command line: draw a hero, repeat a captured frame and compare it |
 
 ## Where it stands
 
 On 2026-12-12 we captured the Tidehunter loadout screen and repeated its nine draws: ground, body,
 items, particles. All 573,105 drawn pixels matched the game's, byte for byte, on an RTX 4060.
+
+The same hero built from the game's files takes seven of those draws: ground, body, four items.
+Against the game's 556,223 pixels, 96.05% are equal and 99.93% lie within 1 of 255. For that check
+the test puts the hanging fish and hook where the game had them, because the game swings them with a
+cloth simulation we do not have yet. Without it they hang as the model was made.
+
+All 129 heroes become scenes. We drew 20 of them without items and looked at the pictures.
 
 | | Frame, with the copy back to the CPU (debug build) |
 |---|---|
@@ -104,6 +117,31 @@ four items and the pedestal came from these files, and we compared them.
 - A bone number in a vertex counts within the mesh. `m_remappingTable` in DATA turns it into a bone
   of the model, with -1 for bones that the model dropped.
 
+## How a frame comes together
+
+- **Pose.** A clip gives each bone a stand within its parent. A worn item takes the hero's bones by
+  name and keeps its own for the rest. The whole model is then scaled by the hero's `LoadoutScale`.
+  The pedestal stays at 1. Bones of the capture came out within 0.02 units.
+- **Camera and light** come from the hero's entry in `scripts/npc/portraits_full_body_loadout.txt`,
+  with client.dll's defaults for what it leaves out. Colours turn from sRGB into linear light;
+  `r_dota_shadow_ambient_light` (1.5) multiplies the ambient scale and the ground shadow scale.
+  Angles are pitch, yaw, roll. `PortraitAmbientDirection` is a vector.
+- **Vertex inputs.** A variant lists the fields it takes (`m_vsInputSignatureArray`) and its SPIR-V
+  lists locations, with no link between them. The shaders number the fields in one fixed order, so
+  `rank` in `assembly.rs` sorts the first list and pairs it with the second. The ground's shader
+  `multiblend` breaks that order.
+- **Switches** the mesh decides: `D_BLEND_WEIGHT_COUNT` is `m_nBoneWeightCount` of its skeleton,
+  `D_COMPRESSED_NORMALS_AND_TANGENTS` says the normal is packed in 32 bits.
+- **Blending** follows `F_ADDITIVE_BLEND`, `F_TRANSLUCENT` and `F_RENDER_BACKFACES` of the material.
+  `m_dynamicComboRenderState` holds one value for all 68,740 variants of `hero`, so it does not
+  help. No translucent material was in the capture: compare one before you trust this.
+
+## Drawing a hero
+
+```
+mm-render hero "<...>/dota 2 beta/game" npc_dota_hero_axe out.png [--at <seconds>] [--item models/....vmdl] ...
+```
+
 ## Repeating a frame
 
 ```
@@ -123,20 +161,18 @@ the draw that went wrong. For validation set `VK_INSTANCE_LAYERS=VK_LAYER_KHRONO
 
 Test the shader reader on your own game with
 `MM_TEST_GAME="<...>/dota 2 beta/game" cargo test -p mm-render`. Without the variable it skips.
-Add `MM_TEST_CAPTURE=<bundle folder>` to compare the materials with a capture of Tidehunter's
-loadout, and `--release -- --ignored` to build every material of the game.
+Add `MM_TEST_CAPTURE=<bundle folder>` to compare the materials and the whole frame with a capture of
+Tidehunter's loadout, and `--release -- --ignored` to go through the game's materials, heroes and
+animations.
 
 ## What is left
 
-1. **Build the scene from game files** (the capture supplies it today). `mm-core` already reads
-   resources, KV3, vertex buffers, textures and materials under `crates/mm-core/src/formats`.
-   - `Model` into `Draw::streams` and `attributes`.
-   - `Program` into `Draw::bindings`, with 1x1 pictures for the textures a material does not name.
-   - The blend and depth state of translucent materials: `m_dynamicComboRenderState`, not read yet.
-   - The skeleton and one pose into the bone buffer.
-   - The loadout's camera and light, with the bundle's values as the reference.
-   - Done when Tidehunter built this way matches the same capture.
-2. **Show it in the app:** frames to the page at 60 a second at most, and only when something moved.
-3. **The rest of the preview:** animations, attachments, particles, gems and recolours, then the map.
+1. **Show it in the app:** frames to the page at 60 a second at most, and only when something moved.
+   A hero with one shader took 1.2 seconds to read and those with two 2.4, whatever their textures:
+   keep the shader files between heroes.
+2. **What the frame lacks:** the cloth simulation, faces (`D_MORPH`, the morph atlas), an item's own
+   clips, animations kept outside the model (`m_refAnimGroups`, `m_refAnimIncludeModels`),
+   translucent materials compared with the game.
+3. **The rest of the preview:** attachments, particles, gems and recolours, then the map.
 4. **Without the add-on:** tell the player what to install. three.js stays until this is ready.
 5. Find `materialsystem2` on Linux and macOS, and try AMD and Intel cards.

@@ -5,12 +5,17 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use ash::vk;
 use mm_core::vpk::Index;
+use mm_render::animation::{Animations, Stand};
+use mm_render::assembly::Files;
+use mm_render::loadout::Loadout;
 use mm_render::material::{Frame, Material, Program, TextureFrom};
-use mm_render::texture;
+use mm_render::scene::{Resource, Scene};
 use mm_render::vcs::{features, ShaderFile};
+use mm_render::{texture, Gpu, Renderer};
 use serde_json::Value;
 
 struct Game {
@@ -204,4 +209,151 @@ fn materials_of_the_game_are_built() {
         println!("{n} {why} ({example})");
     }
     assert!(built > 10_000 && failed.is_empty());
+}
+
+fn floats(bytes: &[u8]) -> Vec<f32> {
+    bytes.as_chunks::<4>().0.iter().map(|w| f32::from_le_bytes(*w)).collect()
+}
+
+/// The buffer that every draw of the frame has at this place of set 3.
+fn shared(scene: &Scene, binding: u32) -> usize {
+    let at = scene.draws[0].bindings.iter().find(|b| (b.set, b.binding) == (3, binding)).unwrap();
+    match at.resource {
+        Resource::Uniform(i) | Resource::Storage(i) => i,
+        _ => panic!("not a buffer"),
+    }
+}
+
+/// Where the bones of each instance lie, out of the instances' records.
+fn bone_offsets(instances: &[u8]) -> Vec<usize> {
+    let mark = |record: &[u8; 32]| u32::from_le_bytes([record[4], record[5], record[6], 0]) as usize;
+    instances.as_chunks::<32>().0.iter().map(mark).collect()
+}
+
+/// The same hero out of the files alone: pose, camera, light, shaders, textures. The hanging fish and
+/// hook swing by the game's cloth simulation, which nothing here repeats yet, so the pixels are
+/// compared with those few bones put where the game had them.
+#[test]
+fn the_frame_matches_the_capture() {
+    let Some((game, capture, bundle)) = at_hand() else { return };
+    let dll = std::fs::read(game.root.join("bin/win64/materialsystem2.dll")).unwrap();
+    let files = Files {
+        game: &|p| game.pak.read(p).unwrap(),
+        shaders: &|p| game.shaders.read(p).unwrap(),
+        material_system: &dll,
+    };
+    let items = ["belt", "anchor", "fish", "bracer"].map(|n| format!("models/heroes/tidehunter/tidehunter_{n}.vmdl"));
+    let loadout = Loadout { hero: "npc_dota_hero_tidehunter", items: &items, seconds: 3.07321 };
+    let mut scene = loadout.scene(&files, (1920, 1080), [0.0, 60.0, 1920.0, 1020.0]).unwrap();
+    let draws = bundle.iter().filter(|d| !d["ib"].is_null() && d["eid"].as_u64().unwrap() <= 696);
+    assert_eq!(scene.draws.len(), draws.count());
+
+    let hero = &bundle.iter().find(|d| d["eid"] == 675).unwrap()["stages"];
+    let theirs = |stage: &str, kind: &str, bind| blob(&capture, &slot(&hero[stage][kind], 3, bind).unwrap()["data"]);
+    let light = floats(&theirs("ps", "ubo", 0));
+    for (i, (ours, want)) in floats(&scene.buffers[shared(&scene, 0)]).iter().zip(&light).enumerate() {
+        // 128 to 271 is the shadow map's and the fog's, which the loadout has none of
+        assert!((32..68).contains(&i) || (ours - want).abs() < 1e-5, "light {i}: {ours} for {want}");
+    }
+    let view = floats(&theirs("vs", "ubo", 1));
+    let ours = floats(&scene.buffers[shared(&scene, 1)]);
+    for i in (0..16).chain(32..64).chain(80..100).chain(104..119).chain(132..160) {
+        assert!((ours[i] - view[i]).abs() <= view[i].abs() * 1e-5 + 1e-4, "view {i}: {} for {}", ours[i], view[i]);
+    }
+
+    let want = std::fs::read(capture.join("ed50536f4e68e4e4.bin")).unwrap();
+    let (bones, instances) = (shared(&scene, 30), shared(&scene, 40));
+    let mut from = bone_offsets(&std::fs::read(capture.join("a2b581bd4ce594db.bin")).unwrap());
+    from.drain(..from.iter().position(|o| *o == 1).unwrap());
+    let offsets = bone_offsets(&scene.buffers[instances]);
+    let mut moved = Vec::new();
+    for (n, (&ours, &theirs)) in offsets.iter().zip(&from).enumerate() {
+        let end = offsets.get(n + 1).map_or(scene.buffers[bones].len(), |o| o * 48);
+        // the game leaves out the bones at the end that no vertex of this mesh names
+        let count = from.get(n + 1).map_or(usize::MAX, |next| next - theirs - 2);
+        for (bone, at) in (ours * 48 + 96..end).step_by(48).enumerate().take(count) {
+            let place = (theirs + 2 + bone) * 48;
+            let (a, b) = (floats(&scene.buffers[bones][at..at + 48]), floats(&want[place..place + 48]));
+            if a.iter().zip(&b).any(|(a, b)| (a - b).abs() > 0.02) {
+                moved.push((n, bone));
+                scene.buffers[bones][at..at + 48].copy_from_slice(&want[place..place + 48]);
+            }
+        }
+    }
+    // the fish's and the hook's on the hero and on each item that has them, and chain_1, which no
+    // vertex names
+    let simulated =
+        [(1, 17), (1, 24), (1, 27), (1, 37), (1, 40), (1, 58), (2, 20), (2, 27), (3, 3), (3, 6), (4, 2), (4, 3)]
+            .into_iter()
+            .chain([(4, 4), (4, 5), (5, 6), (5, 9)]);
+    assert!(simulated.eq(moved.iter().copied()), "(instance, bone) {moved:?}");
+
+    let Ok(gpu) = Gpu::open() else { return };
+    let ours = Renderer::new(Arc::new(gpu), &scene).unwrap().render().unwrap();
+    // what the same card draws of the captured calls themselves, which is the game's frame to the bit
+    let png = std::env::temp_dir().join(format!("mm-render-{}.png", std::process::id()));
+    let mut replay = std::process::Command::new(env!("CARGO_BIN_EXE_mm-render"));
+    assert!(replay.arg("replay").arg(&capture).arg(&png).args(["--until", "696"]).status().unwrap().success());
+    let mut reader =
+        png::Decoder::new(std::io::BufReader::new(std::fs::File::open(&png).unwrap())).read_info().unwrap();
+    let mut theirs = vec![0; reader.output_buffer_size().unwrap()];
+    reader.next_frame(&mut theirs).unwrap();
+    drop(reader);
+    std::fs::remove_file(&png).unwrap();
+    assert_eq!(ours.len(), theirs.len());
+    let off: Vec<u8> = (ours.as_chunks::<4>().0.iter().zip(theirs.as_chunks::<4>().0))
+        .filter(|(a, b)| a[3] != 0 || b[3] != 0)
+        .map(|(a, b)| (0..4).map(|i| a[i].abs_diff(b[i])).max().unwrap())
+        .collect();
+    let within = |n: u8| off.iter().filter(|d| **d <= n).count() as f64 / off.len() as f64;
+    println!("{} pixels: {:.5} the same, {:.5} within 1, {:.5} within 8", off.len(), within(0), within(1), within(8));
+    assert!(off.len() > 500_000 && within(1) > 0.99);
+}
+
+/// Every hero of the game stands on its pedestal.
+#[test]
+#[ignore = "reads thousands of files, run with --release"]
+fn every_hero_becomes_a_scene() {
+    let Some((game, ..)) = at_hand() else { return };
+    let dll = std::fs::read(game.root.join("bin/win64/materialsystem2.dll")).unwrap();
+    let files = Files {
+        game: &|p| game.pak.read(p).unwrap(),
+        shaders: &|p| game.shaders.read(p).unwrap(),
+        material_system: &dll,
+    };
+    let names = game.pak.paths().filter_map(|p| p.strip_prefix("scripts/npc/heroes/")?.strip_suffix(".txt"));
+    let heroes: Vec<&str> = names.filter(|n| n.starts_with("npc_dota_hero_") && *n != "npc_dota_hero_base").collect();
+    let mut failed = Vec::new();
+    for hero in &heroes {
+        let loadout = Loadout { hero, items: &[], seconds: 1.0 };
+        if let Err(e) = loadout.scene(&files, (1920, 1020), [0.0, 0.0, 1920.0, 1020.0]) {
+            failed.push(format!("{hero}: {e}"));
+        }
+    }
+    println!("{} heroes, {} failed\n{}", heroes.len(), failed.len(), failed.join("\n"));
+    assert!(heroes.len() > 100 && failed.is_empty());
+}
+
+/// Every model of the game with an animation in it gives a pose.
+#[test]
+#[ignore = "reads thousands of files, run with --release"]
+fn animations_of_the_game_are_read() {
+    let Some((game, ..)) = at_hand() else { return };
+    let (mut read, mut failed) = (0, BTreeMap::<String, (usize, String)>::new());
+    for path in game.pak.paths().filter(|p| p.ends_with(".vmdl_c")) {
+        match Animations::read(&game.file(path)) {
+            Ok(a) => {
+                for clip in &a.clips {
+                    read += 1;
+                    let whole = |s: &Stand| s.position.iter().chain(&s.rotation).all(|v| v.is_finite());
+                    if !a.stand(clip, 0.5).iter().all(whole) {
+                        failed.entry("a pose out of numbers".into()).or_insert((0, path.to_string())).0 += 1;
+                    }
+                }
+            }
+            Err(e) => failed.entry(e).or_insert((0, path.to_string())).0 += 1,
+        }
+    }
+    println!("{read} clips, {failed:#?}");
+    assert!(read > 10_000 && failed.is_empty());
 }

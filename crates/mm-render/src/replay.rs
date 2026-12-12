@@ -297,6 +297,7 @@ impl Loading<'_> {
             streams,
             attributes,
             index_buffer: self.buffer(&d.ib.data)?,
+            index_width: 2,
             index_count: d.indices,
             instances: d.instances,
             bindings,
@@ -360,11 +361,7 @@ pub fn run(folder: &Path, out: &Path, rest: &[&str]) -> Res<()> {
     let (median, slow) = (times[times.len() / 2], times[times.len() * 95 / 100]);
     println!("{width}x{height}, {} draws: frame {median:.2?} median, {slow:.2?} at 95%", draws.len());
 
-    let file = std::io::BufWriter::new(std::fs::File::create(out)?);
-    let mut png = png::Encoder::new(file, width, height);
-    png.set_color(png::ColorType::Rgba);
-    png.set_depth(png::BitDepth::Eight);
-    png.write_header()?.write_image_data(&ours)?;
+    crate::write_png(out, width, height, &ours)?;
     if (width, height) == (theirs.w, theirs.h) {
         println!("{}", compare(&ours, &std::fs::read(folder.join(&theirs.subs[0].data))?));
     }

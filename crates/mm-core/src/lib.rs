@@ -71,12 +71,12 @@ pub use item_builder::ability_sounds::{events_file as sound_events_file, GAME_SO
 pub use item_builder::item_effect_patch;
 pub(crate) use item_builder::{
     ability_icons, ability_icons_service, ability_sounds, ability_sounds_service, cosmetic_names, empty_slot,
-    hero_pedestals, item_builder_ability_fx, item_builder_assets, item_builder_donor, item_builder_effects,
-    item_builder_everyone, item_builder_everyone_budget, item_builder_fx_first, item_builder_fx_patch,
-    item_builder_kinetic, item_builder_personas, item_builder_refits, item_builder_sets, item_builder_styles,
-    item_builder_worth, item_portraits, item_skin, item_sounds, item_visuals, stock_props,
+    hero_pedestals, item_builder_ability_fx, item_builder_donor, item_builder_effects, item_builder_everyone,
+    item_builder_everyone_budget, item_builder_fx_first, item_builder_fx_patch, item_builder_kinetic,
+    item_builder_personas, item_builder_refits, item_builder_sets, item_builder_styles, item_builder_worth,
+    item_portraits, item_skin, item_sounds, item_visuals, stock_props,
 };
-pub use item_builder::{item_builder_details, item_builder_slots, unusual_effects};
+pub use item_builder::{item_builder_assets, item_builder_details, item_builder_slots, unusual_effects};
 pub(crate) use looks::{
     background_fit, cursor_maker, cursors, effect_edit, effect_edit_service, effect_finder, fx_in_use, ground_build,
     ground_facets, hero_paint_parts, hero_paint_service, hero_portrait_service, highground, hud_repatch, hud_scale,
@@ -88,12 +88,12 @@ pub(crate) use looks::{
 pub use looks::{recolor, tower_looks, tree_sets, ward_rings};
 pub(crate) use models::{
     courier_models, hero_backdrop, hero_companions, hero_particle_styles, hero_preview, hero_preview_fx,
-    hero_preview_picks, hero_showcase, loadout_pedestal, loadout_resources, loadout_sheet, mod_look, mod_props,
-    model_attachments, model_bodygroups, model_cloth, model_glb, model_loadout, model_merge, model_parts, model_scale,
-    model_sequences, model_skin, model_snapshot_fallback, model_style_meshes, particle_snapshot, particle_spec,
-    particle_surface, razor_crest_preview,
+    hero_preview_picks, loadout_pedestal, loadout_resources, loadout_sheet, mod_look, mod_props, model_attachments,
+    model_bodygroups, model_cloth, model_glb, model_merge, model_parts, model_scale, model_sequences, model_skin,
+    model_snapshot_fallback, model_style_meshes, particle_snapshot, particle_spec, particle_surface,
+    razor_crest_preview,
 };
-pub use models::{loadout_material, model_hitboxes, model_particles};
+pub use models::{hero_showcase, loadout_material, model_hitboxes, model_loadout, model_particles};
 pub use owner::{
     calls, channel_args, owner_links, owner_match, owner_presence, owner_start, owner_uninstall, owner_update,
     owner_watch,

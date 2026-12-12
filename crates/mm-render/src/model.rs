@@ -14,6 +14,8 @@ pub struct Model {
     pub bones: Vec<Bone>,
     /// The materials by look: the first list is the default, the others replace it place by place.
     pub material_groups: Vec<Vec<String>>,
+    /// Which mesh groups show by default, a bit each.
+    pub mesh_groups: u64,
     /// Meshes kept outside this file (`.vmesh`), which this reader leaves to the caller.
     pub outside: Vec<String>,
 }
@@ -40,6 +42,8 @@ pub struct Mesh {
     pub bones: Vec<Option<usize>>,
     /// From the model's space into each of the model's bones, rows of a 3x4 matrix.
     pub inverse_bind: Vec<Option<[f32; 12]>>,
+    /// How many bones pull at one vertex, 0 for a mesh without any.
+    pub weights: usize,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -81,24 +85,24 @@ pub struct MeshDraw {
 
 type Read<T> = std::result::Result<T, String>;
 
-fn items(node: Option<&Node>) -> &[Node] {
+pub(crate) fn items(node: Option<&Node>) -> &[Node] {
     node.map(Node::items).unwrap_or(&[])
 }
 
-fn text(node: Option<&Node>) -> String {
+pub(crate) fn text(node: Option<&Node>) -> String {
     node.and_then(Node::as_str).unwrap_or("").to_string()
 }
 
-fn truth(node: Option<&Node>) -> bool {
+pub(crate) fn truth(node: Option<&Node>) -> bool {
     matches!(node, Some(Node { value: Value::Other { ty: 13, .. }, .. }))
 }
 
-fn number(kv: &Block, node: Option<&Node>) -> Option<f64> {
+pub(crate) fn number(kv: &Block, node: Option<&Node>) -> Option<f64> {
     node.and_then(|n| kv.number_of(n))
 }
 
 /// A number that counts or places something; -1 and nothing at all are None.
-fn whole(kv: &Block, node: Option<&Node>) -> Option<usize> {
+pub(crate) fn whole(kv: &Block, node: Option<&Node>) -> Option<usize> {
     number(kv, node).filter(|n| *n >= 0.0 && n.fract() == 0.0).map(|n| n as usize)
 }
 
@@ -114,7 +118,7 @@ fn mask(kv: &Block, node: Option<&Node>) -> u64 {
     kv.number_of(node).map_or(u64::MAX, |n| n as u64)
 }
 
-fn floats<const N: usize>(kv: &Block, node: Option<&Node>) -> Option<[f32; N]> {
+pub(crate) fn floats<const N: usize>(kv: &Block, node: Option<&Node>) -> Option<[f32; N]> {
     let all: Vec<f32> = items(node).iter().filter_map(|n| kv.number_of(n)).map(|n| n as f32).collect();
     all.try_into().ok()
 }
@@ -136,6 +140,7 @@ impl Model {
                 .iter()
                 .map(|g| items(g.get("m_materials")).iter().map(|m| text(Some(m))).collect())
                 .collect(),
+            mesh_groups: mask(&data, data.root.get("m_nDefaultMeshGroupMask")),
             outside: items(data.root.get("m_refMeshes")).iter().map(|m| text(Some(m))).collect(),
             ..Model::default()
         };
@@ -161,6 +166,8 @@ impl Model {
                 draws: draws(&mesh_data),
                 bones: table.get(start..end).unwrap_or(&[]).to_vec(),
                 inverse_bind: inverse_bind(&mesh_data, &model.bones),
+                weights: whole(&mesh_data, mesh_data.root.get("m_skeleton").and_then(|s| s.get("m_nBoneWeightCount")))
+                    .unwrap_or(0),
                 ..Mesh::default()
             };
             for b in items(entry.get("m_vertexBuffers")) {
@@ -176,6 +183,21 @@ impl Model {
             model.meshes.push(mesh);
         }
         Ok(model)
+    }
+}
+
+impl Model {
+    /// What stands for a material of the default look in another one.
+    pub fn material<'a>(&'a self, name: &'a str, look: usize) -> &'a str {
+        let place = self.material_groups.first().and_then(|g| g.iter().position(|m| m == name));
+        place.and_then(|p| self.material_groups.get(look)?.get(p)).map_or(name, String::as_str)
+    }
+}
+
+impl Mesh {
+    /// In the closest level of detail, with these mesh groups on.
+    pub fn shown(&self, groups: u64) -> bool {
+        self.lod_mask & 1 != 0 && self.group_mask & groups != 0
     }
 }
 
