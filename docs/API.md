@@ -219,6 +219,7 @@ the code, not in this page.
 | [`src/recolor-modes.ts`](#srcrecolor-modests) | How a picture takes its layer's colour in the hero's recolour (issue #422): the window offers a |
 | [`src/recolor-sets.ts`](#srcrecolor-setsts) | What src/recolor.ts can recolour: each item's particle and material folders, the colour of the |
 | [`src/recolor.ts`](#srcrecolorts) | An item's effects in a colour of the user's choosing, built from the game's own files. |
+| [`src/release-manifest.ts`](#srcrelease-manifestts) | The release manifest (manifest.json of h6rd/Dota2PornFx): every archive the releases carry, with |
 | [`src/release-notes.ts`](#srcrelease-notests) | The changelog for the "What's new" window and Home. |
 | [`src/remote-config-format.ts`](#srcremote-config-formatts) | The remote config's format (src/remote-config.ts fetches it and answers from it): what the |
 | [`src/remote-config.ts`](#srcremote-configts) | The one thing the app can be told after it has shipped. |
@@ -5240,7 +5241,31 @@ and the cache of what was downloaded and what each file hashed to. Behind src/in
 export function fileUrl(categoryId: string, fileRef: string): string
 ```
 
-Where a catalog file is fetched from: its own URL, or the catalog's files folder.
+Where a catalog file is in the old files tree, or its own URL. Reads such as the terrain tail
+ still use it: a GitHub release asset refuses a range request (501). Downloads go through sourceUrls.
+
+### `HF_FILES_BASE`
+
+```ts
+export const HF_FILES_BASE = 'https://huggingface.co/datasets/hrdq/Dota2PornFx/resolve/main/assets/files'
+```
+
+The release files kept in the Hugging Face dataset, beside the manifest mirror.
+
+### `sourceUrls`
+
+```ts
+export function sourceUrls(categoryId: string, fileRef: string): string[]
+```
+
+Every address worth trying for one archive, best first: the release the manifest names, the
+same file on Hugging Face (under the manifest's own name), then the old files tree. An absolute
+fileRef is only itself. From main's #769.
+
+```
+@param categoryId the mod's category
+@param fileRef mods.json's file reference
+```
 
 ### `downloadIndex`
 
@@ -13114,6 +13139,125 @@ export function buildRecolor({ pak01, set, target, skip }: { pak01: string; set:
 ```
 
 A set recoloured into one VPK, from the game's pak01, for a hero whose item brings its gem (but the paths `skip` names).
+
+## src/release-manifest.ts
+
+The release manifest (manifest.json of h6rd/Dota2PornFx): every archive the releases carry, with
+its category, name, size and sha256. The catalog's mods.json still says what a mod is; this says
+where its archive is now. It is fetched from GitHub first, then the Hugging Face dataset, then
+jsDelivr, and kept in the catalog cache so an offline start still knows where the releases put
+things. Ported from main's #769 and #1013.
+
+The manifest is not signed, unlike mods.json, so it is never the only word: the archive's hash is
+checked against the catalog's own signed list when that list has one, and the old GitHub files
+tree stays as the last place a download can come from.
+
+### `MANIFEST_URLS`
+
+```ts
+export const MANIFEST_URLS = [
+```
+
+The manifest as the releases repository publishes it, best first.
+
+### `MANIFEST_CACHE_FILE`
+
+```ts
+export const MANIFEST_CACHE_FILE = 'manifest.json'
+```
+
+The file name in the catalog cache.
+
+### `ManifestEntry`
+
+```ts
+export type ManifestEntry = { category: string; name: string; asset: string; url: string; sha256: string; size: number; date: number }
+```
+
+One archive in the manifest.
+
+### `Manifest`
+
+```ts
+export type Manifest = { find(category: string, name: string): ManifestEntry | null }
+```
+
+Every release archive, looked up by category and the name mods.json uses.
+
+### `parseManifest`
+
+```ts
+export function parseManifest(text: string): Manifest
+```
+
+The manifest's text read into its lookups; a name repeated (a release rebuilt under another
+tag) is the newest one.
+
+```
+@param text manifest.json
+```
+
+### `rememberManifest`
+
+```ts
+export function rememberManifest(manifest: Manifest | null): void
+```
+
+Put a manifest in place for every later download; null forgets it (tests).
+
+```
+@param manifest the parsed manifest
+```
+
+### `loadCachedManifest`
+
+```ts
+export function loadCachedManifest(file: string): void
+```
+
+Read the cache once, so a start with no network still knows the release addresses.
+
+```
+@param file the cached manifest.json
+```
+
+### `fetchManifestText`
+
+```ts
+export async function fetchManifestText(urls: readonly string[] = MANIFEST_URLS): Promise<string>
+```
+
+The manifest text from the first source that answers with one that parses.
+
+```
+@param urls where to ask, best first
+```
+
+### `manifestEntry`
+
+```ts
+export function manifestEntry(category: string, name: string): ManifestEntry | null
+```
+
+The release entry for a catalog archive, by mods.json's category and file name.
+
+```
+@param category the mod's category
+@param name the archive's file name
+```
+
+### `manifestSha256`
+
+```ts
+export function manifestSha256(category: string, name: string): string | null
+```
+
+The hash the release manifest gives an archive, when it has a well-formed one.
+
+```
+@param category the mod's category
+@param name the archive's file name
+```
 
 ## src/release-notes.ts
 

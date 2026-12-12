@@ -23,6 +23,7 @@ import type { AddressInfo } from 'node:net';
 
 import * as net from '../src/net.ts';
 import { Catalog } from '../src/catalog.ts';
+import { fetchManifestText, manifestEntry, rememberManifest } from '../src/release-manifest.ts';
 
 const DATA_FILES = ['mods.json', 'constants.json', 'guides.json', 'mod-hashes.json'];
 
@@ -46,12 +47,13 @@ function userDir(t: TestContext) {
  * which is always internally consistent. Both are signed by the same key, and the test pins that
  * key so the real one is never involved.
  */
-async function publish(t: TestContext, { rawData, rawSig, snapData, snapSig }: Sides) {
+async function publish(t: TestContext, { rawData, rawSig, snapData, snapSig, manifest }: Sides & { manifest?: string }) {
   const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
   const pub = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
   const sign: Sign = (text) => crypto.sign(null, Buffer.from(text), privateKey).toString('base64');
 
   const bodies = new Map<string, string>();
+  if (manifest) bodies.set('/raw/manifest.json', manifest);
   for (const name of DATA_FILES) {
     bodies.set(`/raw/${name}`, rawData(name));
     bodies.set(`/raw/${name}.sig`, rawSig(name, sign));
@@ -94,7 +96,7 @@ test('a stale signature on one side is not a forgery, and the catalog still load
     snapSig: (n, sign) => sign(good(n)),
   });
 
-  const cat = new Catalog(userDir(t), { snapshotBase, publicKey });
+  const cat = new Catalog(userDir(t), { snapshotBase, publicKey, manifestUrls: [] });
   const out = await cat.load({ forceRefresh: true });
 
   const heroes = out.mods?.modsData?.heroes;
@@ -111,7 +113,7 @@ test('a rewritten catalog fails on both, and is not saved', async (t) => {
   });
 
   const dir = userDir(t);
-  const cat = new Catalog(dir, { snapshotBase, publicKey });
+  const cat = new Catalog(dir, { snapshotBase, publicKey, manifestUrls: [] });
   await assert.rejects(() => cat.load({ forceRefresh: true }), /signature does not match/);
   assert.ok(!fs.existsSync(cat.cachePath('mods.json')), 'nothing unverified may be written to disk');
 });
@@ -124,8 +126,29 @@ test('a matching pair never asks the snapshot at all', async (t) => {
     snapSig: (n, sign) => sign(good(n)),
   });
 
-  const cat = new Catalog(userDir(t), { snapshotBase, publicKey });
+  const cat = new Catalog(userDir(t), { snapshotBase, publicKey, manifestUrls: [] });
   await cat.load({ forceRefresh: true });
 
   assert.ok(!asked.some((u) => u.startsWith('/snap/')), 'the fallback is for the skew, not the normal path');
+});
+
+test('the releases\' manifest is fetched with the catalog and cached; one that will not come is no failure', async (t) => {
+  t.after(() => rememberManifest(null));
+  rememberManifest(null);
+  const text = JSON.stringify({ files: [{ category: 'heroes', name: 'A B.zip', asset: 'A.B.zip', url: 'https://github.com/x/releases/download/heroes/A.B.zip', sha256: '', size: 1, date: 1 }] });
+  const { snapshotBase, publicKey } = await publish(t, {
+    rawData: (n) => good(n), rawSig: (n, sign) => sign(good(n)), snapData: (n) => good(n), snapSig: (n, sign) => sign(good(n)), manifest: text,
+  });
+  const dir = userDir(t);
+  const urls = ['https://raw.githubusercontent.com/h6rd/Dota2PornFx/main/missing.json', 'https://raw.githubusercontent.com/h6rd/Dota2PornFx/main/manifest.json'];
+  const cat = new Catalog(dir, { snapshotBase, publicKey, manifestUrls: urls });
+  await cat.load({ forceRefresh: true });
+  assert.equal(manifestEntry('heroes', 'A B.zip')?.asset, 'A.B.zip', 'the second source answered');
+  assert.equal(fs.readFileSync(cat.cachePath('manifest.json'), 'utf8'), text);
+
+  rememberManifest(null);
+  const none = new Catalog(userDir(t), { snapshotBase, publicKey, manifestUrls: [urls[0]] });
+  await none.load({ forceRefresh: true });
+  assert.equal(manifestEntry('heroes', 'A B.zip'), null, 'no manifest: downloads fall back to the old tree');
+  await assert.rejects(fetchManifestText([]), /unreachable/);
 });

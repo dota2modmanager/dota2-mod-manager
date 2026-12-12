@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fetchText } from './net.ts';
 import * as signature from './catalog-signature.ts';
+import { MANIFEST_CACHE_FILE, MANIFEST_URLS, fetchManifestText, loadCachedManifest, parseManifest, rememberManifest } from './release-manifest.ts';
 
 /** The upstream catalog repository, read raw: where the data files and their signatures are fetched first. */
 export const RAW_BASE = 'https://raw.githubusercontent.com/h6rd/Dota2PornFxWeb/main';
@@ -82,6 +83,8 @@ export class Catalog {
   cacheDir: string;
   snapshotBase: string;
   publicKey: string;
+  /** where the releases' manifest is asked for */
+  manifestUrls: readonly string[];
   /** the published archive hashes: undefined until read, null when there are none */
   hashes: Record<string, unknown> | null | undefined;
 
@@ -90,8 +93,10 @@ export class Catalog {
    *   guaranteed to be from one moment; the site's own copy unless a test says otherwise
    * @param opts.publicKey  the key the catalog is signed with; the pinned one unless a
    *   test signs its own catalog
+   * @param opts.manifestUrls  where the releases' manifest is asked for, best first (src/release-manifest.ts)
    */
-  constructor(userDataDir: string, { snapshotBase = SNAPSHOT_BASE, publicKey = signature.CATALOG_PUBLIC_KEY }: { snapshotBase?: string; publicKey?: string } = {}) {
+  constructor(userDataDir: string, { snapshotBase = SNAPSHOT_BASE, publicKey = signature.CATALOG_PUBLIC_KEY, manifestUrls = MANIFEST_URLS }: { snapshotBase?: string; publicKey?: string; manifestUrls?: readonly string[] } = {}) {
+    this.manifestUrls = manifestUrls;
     this.cacheDir = path.join(userDataDir, 'catalog-cache');
     this.snapshotBase = snapshotBase;
     this.publicKey = publicKey;
@@ -183,6 +188,12 @@ export class Catalog {
     } catch {
       this.hashes = undefined; // re-read whatever is on disk next time it is asked
     }
+    // where the releases put each archive; without it downloads fall back to the old files tree
+    try {
+      const text = await fetchManifestText(this.manifestUrls);
+      rememberManifest(parseManifest(text));
+      fs.writeFileSync(this.cachePath(MANIFEST_CACHE_FILE), text);
+    } catch { /* best effort: an app that cannot get it still has the old files tree */ }
     fs.writeFileSync(this.cachePath('meta.json'), JSON.stringify({ fetchedAt: Date.now() }));
   }
 
@@ -200,6 +211,7 @@ export class Catalog {
         stale = e instanceof Error ? e.message : String(e);
       }
     }
+    loadCachedManifest(this.cachePath(MANIFEST_CACHE_FILE)); // a start with no network still knows the release addresses
     const read = (name: (typeof DATA_FILES)[number]) => JSON.parse(fs.readFileSync(this.cachePath(name), 'utf-8'));
     const out: CatalogFiles = {
       fetchedAt: this.cacheInfo().fetchedAt,

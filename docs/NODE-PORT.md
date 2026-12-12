@@ -88,6 +88,10 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
   - The shared pack (main's #755, `src/shared-pack.ts`): when an install would leave fewer than
     two pak slots, mods are folded into one "Shared pack" until ten are free (off ones first,
     then the newest; never priority, generated or preset-named mods). `autoPack` switches it off.
+  - Catalog archives come from the GitHub release the releases' manifest names, then the Hugging
+    Face dataset, then the old files tree (#769, #1013, `src/release-manifest.ts`); a manifest
+    name written with dots for spaces is found by the catalog's spaced name. The manifest's hash
+    counts only for an archive the signed list does not have.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

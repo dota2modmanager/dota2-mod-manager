@@ -6,15 +6,41 @@ import { RAW_BASE } from './catalog.ts';
 import { downloadFile } from './net.ts';
 import { t } from './i18n.ts';
 import { folderSize } from './folder-size.ts';
+import { manifestEntry, manifestSha256 } from './release-manifest.ts';
 import type { Installer } from './installer.ts';
 
 /** What a downloaded archive was when it arrived: its size and hash, and when. */
 type DownloadEntry = { size: number; sha256: string; at: number };
 
-/** Where a catalog file is fetched from: its own URL, or the catalog's files folder. */
+/** Where a catalog file is in the old files tree, or its own URL. Reads such as the terrain tail
+ *  still use it: a GitHub release asset refuses a range request (501). Downloads go through sourceUrls. */
 export function fileUrl(categoryId: string, fileRef: string): string {
   if (/^https?:\/\//i.test(fileRef)) return fileRef;
   return `${RAW_BASE}/assets/files/${categoryId}/${encodeURIComponent(fileRef)}`;
+}
+
+/** The release files kept in the Hugging Face dataset, beside the manifest mirror. */
+export const HF_FILES_BASE = 'https://huggingface.co/datasets/hrdq/Dota2PornFx/resolve/main/assets/files';
+
+/**
+ * Every address worth trying for one archive, best first: the release the manifest names, the
+ * same file on Hugging Face (under the manifest's own name), then the old files tree. An absolute
+ * fileRef is only itself. From main's #769.
+ * @param categoryId the mod's category
+ * @param fileRef mods.json's file reference
+ */
+export function sourceUrls(categoryId: string, fileRef: string): string[] {
+  if (/^https?:\/\//i.test(fileRef)) return [fileRef];
+  let name = fileRef.replace(/\\/g, '/').split('/').pop() || fileRef;
+  try { name = decodeURIComponent(name); } catch { /* a stray % is not an escape */ }
+  const out: string[] = [];
+  const entry = manifestEntry(categoryId, name);
+  if (entry) out.push(entry.url);
+  // even with no manifest, the dataset is a better first fallback than the old files tree
+  for (const url of [`${HF_FILES_BASE}/${encodeURIComponent(categoryId)}/${encodeURIComponent(entry?.name || name)}`, fileUrl(categoryId, fileRef)]) {
+    if (out.at(-1) !== url) out.push(url);
+  }
+  return out;
 }
 
 /* A name from the catalog is a name, never a path.
@@ -66,7 +92,9 @@ export async function download(inst: Installer, categoryId: string, fileRef: str
   // The catalog's own answer, keyed by the name upstream uses rather than the one this
   // machine is allowed to write: safeFileName can rewrite a character that a filesystem
   // dislikes, and the published list knows nothing about that.
-  const published = inst.publishedHash(categoryId, decoded);
+  // the release manifest's hash only for an archive the signed list does not have: a manifest
+  // that disagrees with the list is never believed (main's #783)
+  const published = inst.publishedHash(categoryId, decoded) || manifestSha256(categoryId, decoded);
 
   if (fs.existsSync(dest) && fs.statSync(dest).size > 0) {
     // A cached file is reused on its name alone, so a copy that was cut short by a crash
@@ -81,29 +109,35 @@ export async function download(inst: Installer, categoryId: string, fileRef: str
     fs.rmSync(dest, { force: true });
   }
 
-  try {
-    const res = await downloadFile(url, dest, {
-      // the catalog's published hash when it has one, and otherwise what this file was the
-      // first time it arrived here
-      expectSha256: published || (known ? known.sha256 : null),
-      /* Neither of those is a hash this project pinned. One is a list somebody else's bot
-         rebuilds, the other is a note about a file this machine saw weeks ago, and both go
-         out of date the moment a mod's author replaces the archive. So they outrank every
-         proxy and nothing else: see downloadFile. */
-      fromPublishedList: true,
-      onProgress: (loaded, total) => inst.onProgress({ type: 'download', label: label || safeName, loaded, total }),
-    });
-    inst.rememberDownload(key, { size: res.bytes, sha256: res.sha256, at: Date.now() });
-    return dest;
-  } catch (err) {
-    /* "checksum mismatch for Earthshaker Arcana.zip" is a sentence for whoever wrote the
-       downloader. What it means to the player is that every copy of this mod he can reach
-       is not the mod the catalog describes, and that this is not something he did or can
-       fix from here. Said in his own language, with the technical half kept for the
-       diagnostics report. */
-    if ((err as { checksum?: boolean }).checksum) throw new Error(t('{0}: скачанный файл не совпадает с тем, что опубликовал автор мода. Попробуй позже', safeName));
-    throw new Error(t('Не удалось скачать {0}: {1}', safeName, String((err as Error)?.message || err)));
+  let last: unknown = null;
+  let checksum = false;
+  for (const from of sourceUrls(categoryId, fileRef)) {
+    try {
+      const res = await downloadFile(from, dest, {
+        // the catalog's published hash when it has one, and otherwise what this file was the
+        // first time it arrived here
+        expectSha256: published || (known ? known.sha256 : null),
+        /* Neither of those is a hash this project pinned. One is a list somebody else's bot
+           rebuilds, the other is a note about a file this machine saw weeks ago, and both go
+           out of date the moment a mod's author replaces the archive. So they outrank every
+           proxy and nothing else: see downloadFile. */
+        fromPublishedList: true,
+        onProgress: (loaded, total) => inst.onProgress({ type: 'download', label: label || safeName, loaded, total }),
+      });
+      inst.rememberDownload(key, { size: res.bytes, sha256: res.sha256, at: Date.now() });
+      return dest;
+    } catch (err) {
+      last = err;
+      checksum ||= Boolean((err as { checksum?: boolean }).checksum);
+    }
   }
+  /* "checksum mismatch for Earthshaker Arcana.zip" is a sentence for whoever wrote the
+     downloader. What it means to the player is that every copy of this mod he can reach
+     is not the mod the catalog describes, and that this is not something he did or can
+     fix from here. Said in his own language, with the technical half kept for the
+     diagnostics report. */
+  if (checksum) throw new Error(t('{0}: скачанный файл не совпадает с тем, что опубликовал автор мода. Попробуй позже', safeName));
+  throw new Error(t('Не удалось скачать {0}: {1}', safeName, String((last as Error)?.message || last || 'no source answered')));
 }
 
 /** The archive this mod was installed from, if it is still in the download cache. */

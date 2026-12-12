@@ -605,6 +605,7 @@ that location is not writable.
 | `src/dir-names.ts` | A pak copied in by hand as `pakNN.vpk` renamed `pakNN_dir.vpk`, the name the game reads, before My mods is listed |
 | `src/particle-check.ts` | The particle classes the game's own pak01 still uses, cached per build, and the enabled mods whose particles name one it no longer has, marked `staleParticles` |
 | `src/shared-pack.ts` | When the pak slots run out, older mods folded into one shared pack before an install |
+| `src/release-manifest.ts` | The releases' manifest.json: where each catalog archive lives now, fetched with the catalog and cached; downloads try its release link, then Hugging Face, then the old files tree |
 | `src/mods-listing.ts` | What My mods is drawn from: the library squared with the folder, foreign files named, which mod hides whose files |
 | `src/minify.ts` | Living next to Minify: its paks, its marker, the folder it builds into |
 | `src/updater.ts`, `src/portable-update.ts` | Where an installed copy looks for a new version, and updating the portable build without self-overwrite |

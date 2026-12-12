@@ -29,7 +29,7 @@ function tmpDir(t: TestContext) {
 
 /** A catalog whose cache already holds the given hash list. */
 function catalogWith(t: TestContext, hashes: Record<string, unknown> | null) {
-  const cat = new Catalog(tmpDir(t));
+  const cat = new Catalog(tmpDir(t), { manifestUrls: [] });
   if (hashes) fs.writeFileSync(cat.cachePath(HASH_FILE), JSON.stringify(hashes));
   return cat;
 }
