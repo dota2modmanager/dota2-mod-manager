@@ -51,6 +51,7 @@ the code, not in this page.
 | [`src/diagnostics-files.ts`](#srcdiagnostics-filests) | What a support report reads off the disk: a folder's listing (names, sizes, dates, never the |
 | [`src/diagnostics-render.ts`](#srcdiagnostics-renderts) | A support report laid out as text (src/diagnostics.ts gathers it): the one-screen summary, |
 | [`src/diagnostics.ts`](#srcdiagnosticsts) | A support report a user can send instead of a round of screenshots: Dota's own path and |
+| [`src/dir-names.ts`](#srcdir-namests) | A mod copied into the language folder by hand as `pakNN.vpk`, its name missing the `_dir`: the |
 | [`src/discord-auth.ts`](#srcdiscord-authts) | Sign in with Discord, without a server of our own. |
 | [`src/discord-presence.ts`](#srcdiscord-presencets) | "Playing Dota 2 Mod Manager" in Discord, via Discord's local IPC socket. |
 | [`src/disk-space.ts`](#srcdisk-spacets) | Room on the disk, checked before a mod is written (issue #426). A disk that fills up halfway |
@@ -2504,6 +2505,29 @@ export function findProblems(r: Omit<Report, 'problems'>, { app }: { app?: { upd
 Every check answers one question a support conversation actually starts with, and each one
 carries what to do about it. Severity is only two levels on purpose: something is broken,
 or something is worth knowing. A third level would just be a place to hide things in.
+
+## src/dir-names.ts
+
+A mod copied into the language folder by hand as `pakNN.vpk`, its name missing the `_dir`: the
+game does not take it for a pak of its own, and with one in the folder Dota stopped at start on
+"pakNN is corrupted", file after file, until each was renamed (Discord, 2026-11-22 and 24). My
+mods listed it as a foreign mod and did nothing about it. Ported from main's #877
+(`Installer::fix_dir_names`).
+
+### `fixDirNames`
+
+```ts
+export function fixDirNames(lang: string, log: (msg: string) => void = () => {}): { from: string; to: string }[]
+```
+
+Every `pakNN.vpk` in the language folder (and one switched off, `.off` or `.moff`) named as the
+game reads a pak, `pakNN_dir.vpk`: only a real VPK, and only where that name is free in every
+state. Data volumes (`pakNN_000.vpk`) and every other name are left. The names it gave.
+
+```
+@param lang the language folder
+@param log where each rename is told
+```
 
 ## src/discord-auth.ts
 

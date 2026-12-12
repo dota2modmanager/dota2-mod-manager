@@ -602,6 +602,7 @@ that location is not writable.
 | `src/emblem-ring.ts` | The r_draw_selected_ring line in autoexec.cfg an emblem needs, kept while one is on |
 | `src/cursors.ts` | Which cursor set is live, which look a slot wears, and the repair at startup |
 | `src/adopt.ts` | What a VPK goes through before it counts as a mod: named, harvested, split |
+| `src/dir-names.ts` | A pak copied in by hand as `pakNN.vpk` renamed `pakNN_dir.vpk`, the name the game reads, before My mods is listed |
 | `src/mods-listing.ts` | What My mods is drawn from: the library squared with the folder, foreign files named, which mod hides whose files |
 | `src/minify.ts` | Living next to Minify: its paks, its marker, the folder it builds into |
 | `src/updater.ts`, `src/portable-update.ts` | Where an installed copy looks for a new version, and updating the portable build without self-overwrite |

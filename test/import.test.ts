@@ -298,6 +298,24 @@ test('a pack of localization alone keeps its tables, and a skin with the same ta
   assert.deepEqual(inside('pak44_dir.vpk'), [HOOK]);
 });
 
+test('a pack\'s file marked to load first takes a slot that loads first, and loses the mark in its name', async (t) => {
+  /* Dota2PornFx's pack builder marks a shader or optimization mod with `!`; in the next free slot
+     of the 30s it lost to the rest of the pack (main's #876). */
+  const { installer, source } = stand(t);
+  const pack = source('d2pfxPack', {
+    '!pak02_dir.vpk': mod([['materials/shader.vmat_c', 'x']]),
+    'pak13_dir.vpk': mod([['panorama/layout/hud.vxml_c', 'x']]),
+  });
+
+  const out = await importVpks(installer, [path.join(pack, '!pak02_dir.vpk'), path.join(pack, 'pak13_dir.vpk')]);
+
+  const slot = (i: number) => Number(/^pak(\d+)_dir\.vpk$/.exec(out[i].files![0].relPath)![1]);
+  assert.ok(slot(0) >= 2 && slot(0) <= 29, JSON.stringify(out));
+  assert.ok(slot(1) >= 30, JSON.stringify(out));
+  assert.equal(out[0].name, 'pak02');
+  assert.equal(out[1].name, 'pak13');
+});
+
 test('bytes dropped on the window go in through the same door as files', async (t) => {
   /* A drop cannot always resolve to a path on disk, so the bytes are staged and handed to the
      same importer. What it must not do is leave the staging folder behind. */

@@ -11,6 +11,7 @@
 import { errorText } from './error-text.ts';
 import { RING_CATEGORIES, keepRing } from './emblem-ring.ts';
 import * as zones from './slot-zones.ts';
+import { fixDirNames } from './dir-names.ts';
 import type { AppContext } from './app-context.ts';
 import type { ForeignItem } from './installer-folder.ts';
 import type { CatalogIdentity } from './fingerprints.ts';
@@ -48,6 +49,8 @@ export function createModsListing({ installer, library, fingerprints, schemaServ
   return function listMods() {
     // a mod still on the slot the notice text took moves off it (src/slot-zones.ts)
     try { if (zones.vacateAppPak(installer, library)) diag('a mod moved off the notice slot'); } catch (err) { diag(`notice slot not freed: ${errorText(err)}`); }
+    // a pak copied in by hand without its _dir stops the game at start: named right before it is listed
+    try { fixDirNames(installer.langFolder(), diag); } catch { /* no game path yet */ }
     // folder sync: a mod deleted straight from the game folder drops out of the library
     try {
       for (const rec of [...library.list()]) {

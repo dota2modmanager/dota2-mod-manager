@@ -121,6 +121,13 @@ function expandImportInputs(paths: string[], staged: string[]): { files: string[
   return { files, errors };
 }
 
+// Dota2PornFx's pack builder puts `!` before the file of a mod that has to load before the rest
+// of the pack (shaders, optimization, parts of the interface), and its guide says to give it a
+// lower number. Imported into the next free slot of the 30s, the marked mods lost to the rest of
+// the pack (Discord, 2026-11-26; main's #876): such a file takes a slot in 02-29, the part of the
+// load order kept for mods that load first, and its name in My mods loses the mark.
+const LOADS_FIRST = '!';
+
 // A VPK mod is either one self-contained "<base>_dir.vpk", or a multi-volume set:
 // "<base>_dir.vpk" (index) + "<base>_000.vpk", "<base>_001.vpk"... (data). Skinchanger
 // and Dota2Changer packs ship as the latter, so the volumes are grouped with their index
@@ -138,7 +145,7 @@ async function importVpkFiles(installer: Installer, paths: string[], onStep?: (d
   const results: ImportResult[] = [];
 
   // group selected files into sets keyed by source dir + base name
-  const sets = new Map<string, { srcDir: string; base: string; dirFile: string | null; sourceLabel: string; single?: boolean }>();
+  const sets = new Map<string, { srcDir: string; base: string; dirFile: string | null; sourceLabel: string; single?: boolean; priority: boolean }>();
   for (const src of paths) {
     const fileName = path.basename(src);
     if (!/\.vpk$/i.test(fileName)) {
@@ -150,7 +157,7 @@ async function importVpkFiles(installer: Installer, paths: string[], onStep?: (d
     const mPart = fileName.match(/^(.*)_\d{3}\.vpk$/i);
     const base = (mDir && mDir[1]) || (mPart && mPart[1]) || fileName.replace(/\.vpk$/i, '');
     const key = srcDir.toLowerCase() + '|' + base.toLowerCase();
-    const set = sets.get(key) || { srcDir, base, dirFile: null, sourceLabel: fileName };
+    const set = sets.get(key) || { srcDir, base, dirFile: null, sourceLabel: fileName, priority: fileName.startsWith(LOADS_FIRST) };
     if (mDir) { set.dirFile = src; set.sourceLabel = fileName; }
     else if (!mPart) { set.dirFile = src; set.single = true; set.sourceLabel = fileName; }
     // bare data parts (_NNN) need no explicit entry: discovered from disk below
@@ -167,13 +174,14 @@ async function importVpkFiles(installer: Installer, paths: string[], onStep?: (d
   let done = 0;
   const total = sets.size;
   for (const set of sets.values()) {
+    const name = set.priority ? set.base.slice(LOADS_FIRST.length) : set.base;
     try {
       FileTx.run((tx) => {
         // self-contained non-_dir vpk: copy as a fresh dir slot
         if (set.single) {
-          const pakName = installer.allocatePak(used, false);
+          const pakName = installer.allocatePak(used, set.priority);
           installer.copyInto(set.dirFile as string, path.join(lang, pakName), tx);
-          results.push({ source: set.sourceLabel, name: set.base, files: [{ root: 'lang', relPath: pakName }] });
+          results.push({ source: set.sourceLabel, name, files: [{ root: 'lang', relPath: pakName }] });
           return;
         }
         // find the _dir.vpk (selected, or sitting next to selected data parts)
@@ -186,7 +194,7 @@ async function importVpkFiles(installer: Installer, paths: string[], onStep?: (d
           results.push({ source: set.sourceLabel, error: t('нет {0}_dir.vpk рядом с data-частями', set.base) });
           return;
         }
-        const pakDir = installer.allocatePak(used, false);     // pakXX_dir.vpk
+        const pakDir = installer.allocatePak(used, set.priority);     // pakXX_dir.vpk
         const newBase = pakDir.replace(/_dir\.vpk$/i, '');     // pakXX
         // sibling data archives <base>_NNN.vpk that belong to this index
         const partRe = new RegExp(`^${set.base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}_(\\d{3})\\.vpk$`, 'i');
@@ -210,7 +218,7 @@ async function importVpkFiles(installer: Installer, paths: string[], onStep?: (d
           } catch { /* unreadable index or missing volume — copy the set as it is */ }
           if (merged) {
             results.push({
-              source: `${set.base}_dir.vpk`, name: set.base, merged: partFiles.length + 1,
+              source: `${set.base}_dir.vpk`, name, merged: partFiles.length + 1,
               files: [{ root: 'lang', relPath: pakDir }],
             });
             return;
@@ -224,7 +232,7 @@ async function importVpkFiles(installer: Installer, paths: string[], onStep?: (d
           installer.copyInto(path.join(set.srcDir, f), path.join(lang, partName), tx);
           files.push({ root: 'lang', relPath: partName });
         }
-        results.push({ source: `${set.base}_dir.vpk`, name: set.base, files });
+        results.push({ source: `${set.base}_dir.vpk`, name, files });
       }, installer.log);
     } catch (err) {
       results.push({ source: set.sourceLabel, error: String((err as Error)?.message || err) });

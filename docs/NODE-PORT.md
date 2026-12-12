@@ -68,6 +68,10 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     built again when the game's `maps/dota.vpk` changed (`mapMoved` in `src/update-impact.ts`).
   - A pack of localization alone keeps its tables on install (#874, `src/installer-repack.ts`):
     only a skin with the game's whole table baked in loses it.
+  - A pack's file marked to load first (`!pak02_dir.vpk`) takes a slot in 02-29 on import (#876,
+    `src/import.ts`).
+  - A pak copied in by hand as `pakNN.vpk` is renamed `pakNN_dir.vpk` before My mods is listed
+    (#877, `src/dir-names.ts`).
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 
