@@ -99,6 +99,9 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     turned on afterwards is refused with the reason, one installed afterwards goes in off
     (`staleOff`), and a failed catalog fetch is asked again instead of kept as "no map". The
     "Own map" half waits for the map maker (`decor:*`).
+  - An updated terrain carries its new archive's map date (#1063): before, the stored date was
+    read first and the row stayed marked stale for good. An update still built for the old map
+    stays off and is named in `staleOff`. The row's one-click fix is the window's own.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

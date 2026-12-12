@@ -12,7 +12,7 @@ import { t } from './i18n.ts';
 import { updateMod } from './mod-update.ts';
 import { fetchMirrored } from './net.ts';
 import { fileUrl } from './installer-downloads.ts';
-import { terrainAgesFor, TAIL_BYTES } from './terrain-age.ts';
+import { hasMap, terrainAgesFor, TAIL_BYTES } from './terrain-age.ts';
 import { createNoticeText } from './notice-text.ts';
 import { createModsListing } from './mods-listing.ts';
 import { screamGuardFor } from './scream-guard.ts';
@@ -72,13 +72,22 @@ export function registerModsIpc({
         const files = updated.files.map((f) => ({ ...f }));
         if (installer.dropItemIcons(files)) library.update(updated.id, { files, noItemIcons: true });
       }
+      // a whole-map terrain's stored date is read before its archive: left as it was, an updated
+      // terrain stayed marked stale for good. The new archive is at hand, so it is asked now, and
+      // an upload still built for the old map stays off, as on install (issue #122)
+      let staleOff: string[] = [];
+      if (updated && hasMap(updated)) {
+        library.update(updated.id, { mapBuiltAt: terrainAges.builtAtOf({ ...updated, mapBuiltAt: undefined }) });
+        const made = library.find(updated.id) || updated;
+        if (terrainAges.isStaleRecord(made)) { switchOff(made); staleOff = [made.name]; }
+      }
       const harvest = schemaService.harvest(updated);
       if (hadSchema || (harvest && harvest.deltas)) schemaService.refresh();
       if (installer.masterIsOff()) {
         try { installer.setMasterEnabled(false); } catch { /* noop */ }
       }
       sendProgress({ type: 'done', label: rec.name });
-      return { ok: true, record: library.find(rec.id) };
+      return { ok: true, record: library.find(rec.id), staleOff };
     } catch (err) {
       sendProgress({ type: 'error', label: rec.name, message: errorText(err) });
       return { error: errorText(err) };

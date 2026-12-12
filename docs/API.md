@@ -15513,6 +15513,14 @@ export const TAIL_BYTES = 64 * 1024
 The end of a zip holds its table of contents. A terrain archive has two or three files, so
  the table is a few hundred bytes; this much reaches it even behind a long archive comment.
 
+### `hasMap`
+
+```ts
+export function hasMap(rec: Pick<LibRecord, 'files'> | null | undefined): boolean
+```
+
+Whether the record replaces the whole map (<language>/maps/dota.vpk).
+
 ### `mapTimeInZip`
 
 ```ts

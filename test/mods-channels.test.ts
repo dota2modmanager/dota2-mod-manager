@@ -362,3 +362,37 @@ test('a whole-map terrain built for an older map than the game\'s goes in switch
   assert.deepEqual(fresh.staleOff, []);
   assert.equal(fresh.record.enabled, true);
 });
+
+test('an updated terrain carries its new map\'s date, and an upload still built for the old map stays off', async (t) => {
+  const s = stand(t);
+  fs.mkdirSync(path.join(s.game, 'dota', 'maps'), { recursive: true });
+  fs.writeFileSync(path.join(s.game, 'dota', 'maps', 'dota.vpk'), 'valve map');
+  fs.writeFileSync(path.join(s.game, 'dota', 'pak01_dir.vpk'), buildVpk([entry('scripts/items/items_game.txt', 'the game')]));
+  fs.mkdirSync(path.join(s.lang, 'maps'));
+  fs.writeFileSync(path.join(s.lang, 'maps', 'dota.vpk.off'), 'the old terrain');
+  const DAY = 24 * 60 * 60 * 1000;
+  const rec = s.library.add({ name: 'Dota+ Autumn', categoryId: 'terrains', fileRef: 'Autumn.zip', files: [{ root: 'lang', relPath: 'maps/dota.vpk' }] } as never);
+  s.library.setEnabled(rec.id, false);
+  s.library.update(rec.id, { mapBuiltAt: Date.now() - 40 * DAY } as never);
+  let at = Date.now() + 2 * DAY;
+  s.installer.download = (async (cat: string, file: string) => {
+    const zip = new AdmZip();
+    zip.addFile('maps/dota.vpk', Buffer.alloc(64, 7));
+    zip.getEntry('maps/dota.vpk')!.header.time = new Date(at);
+    const out = path.join(String(s.installer.downloadsDir), cat, file);
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(out, zip.toBuffer());
+    return out;
+  }) as never;
+
+  const fresh = await s.call('mods:update', rec.id) as { ok?: boolean; staleOff?: string[]; record?: { mapBuiltAt?: number } };
+  assert.equal(fresh.ok, true, JSON.stringify(fresh));
+  assert.deepEqual(fresh.staleOff, []);
+  assert.ok(Math.abs(Number(fresh.record?.mapBuiltAt) - at) < 2000, 'the new date, not the one the old file had');
+
+  s.library.setEnabled(rec.id, true);
+  at = Date.now() - 30 * DAY; // the author's upload is still built for the old map
+  const old = await s.call('mods:update', rec.id) as { staleOff?: string[]; record?: { enabled?: boolean } };
+  assert.deepEqual(old.staleOff, ['Dota+ Autumn']);
+  assert.equal(old.record?.enabled, false);
+});

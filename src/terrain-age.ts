@@ -42,6 +42,11 @@ function mapFileOf(rec: Pick<LibRecord, 'files'> | null | undefined): LibFile | 
   return (rec && rec.files || []).find((f) => f.root === 'lang' && String(f.relPath).toLowerCase() === MAP_REL) || null;
 }
 
+/** Whether the record replaces the whole map (<language>/maps/dota.vpk). */
+export function hasMap(rec: Pick<LibRecord, 'files'> | null | undefined): boolean {
+  return mapFileOf(rec) !== null;
+}
+
 /** When Steam last wrote the game's own map, or null with no game or no map. */
 function gameMapTime(gamePath: string | null | undefined): number | null {
   if (!gamePath) return null;
