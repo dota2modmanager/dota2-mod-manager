@@ -603,6 +603,7 @@ that location is not writable.
 | `src/cursors.ts` | Which cursor set is live, which look a slot wears, and the repair at startup |
 | `src/adopt.ts` | What a VPK goes through before it counts as a mod: named, harvested, split |
 | `src/dir-names.ts` | A pak copied in by hand as `pakNN.vpk` renamed `pakNN_dir.vpk`, the name the game reads, before My mods is listed |
+| `src/particle-check.ts` | The particle classes the game's own pak01 still uses, cached per build, and the enabled mods whose particles name one it no longer has, marked `staleParticles` |
 | `src/mods-listing.ts` | What My mods is drawn from: the library squared with the folder, foreign files named, which mod hides whose files |
 | `src/minify.ts` | Living next to Minify: its paks, its marker, the folder it builds into |
 | `src/updater.ts`, `src/portable-update.ts` | Where an installed copy looks for a new version, and updating the portable build without self-overwrite |

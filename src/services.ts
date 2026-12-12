@@ -31,6 +31,7 @@ import { createBaseStore } from './arcana-base-store.ts';
 import { createMapLooks } from './map-looks-service.ts';
 import { createMenuBackground } from './menu-background-service.ts';
 import { createHudScale } from './hud-scale-service.ts';
+import { createParticleCheck } from './particle-check.ts';
 import { createWardRings } from './ward-rings-service.ts';
 import { pedestalAsk } from './hero-pedestals.ts';
 import { createEffectEdit } from './effect-edit-service.ts';
@@ -195,6 +196,9 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
     onRebuilt: (id) => { updateImpact.clear(id); }, log: diag });
   // rings around placed wards, a pak the wardRings setting keeps (src/ward-rings-service.ts)
   const wardRings = createWardRings({ gamePath: () => settings.get('dotaGamePath'), installer, library, log: diag });
+  // the mods whose particles name a function the patched game no longer has (src/particle-check.ts)
+  const particleCheck = createParticleCheck({ gamePath: () => settings.get('dotaGamePath'), langFolder: () => installer.langFolder(), library,
+    storeFile: path.join(userData, 'particle-classes.json'), masterIsOff: () => installer.masterIsOff(), log: diag });
   // an effect of the game changed by hand (src/effect-edit-service.ts)
   const effectFinder = createEffectFinder({ index: () => sharedVpkIndex(path.join(settings.get('dotaGamePath') as string, 'dota', 'pak01_dir.vpk')), lang: getLang, heroes: () => abilitySounds.heroes(), table: () => schemaService.vanilla() });
   const effectEdit = createEffectEdit({ gamePath: () => settings.get('dotaGamePath'), installer, library, sprites: (defs) => heroPreview.sprites(defs), resources: (defs) => heroPreview.resources(defs), finder: effectFinder, onRebuilt: (id) => { updateImpact.clear(id); }, log: diag });
@@ -261,7 +265,7 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
 
   return {
     previewStore, settings, catalog, library, fingerprints, installer, presenceStatus, schemaService, updateImpact, cursors, adopt,
-    remoteConfig, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, hudScale, effectEdit, effectFinder, rankLook, mapDecor, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview, wardRings,
+    remoteConfig, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, hudScale, effectEdit, effectFinder, rankLook, mapDecor, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview, wardRings, particleCheck,
     afterDeployMaster, deployAndApply, presets, importVpkPaths, importVpkBuffers, downloadStats, countInstall,
   };
 }

@@ -67,7 +67,7 @@ export async function runSteps(steps: Step[], diag: (msg: string) => void): Prom
 }
 
 export function createGameUpkeep({
-  settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null,
+  settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, particleCheck = null,
   isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now,
 }: {
   settings: Pick<Settings, 'get' | 'set'>;
@@ -80,6 +80,8 @@ export function createGameUpkeep({
   rebuildGenerated?: (ids: string[]) => string[];
   /** the ward rings' pak, put in step with its setting at start (src/ward-rings-service.ts) */
   wardRings?: { reconcile(on: boolean): void } | null;
+  /** marks the mods whose particles the game can no longer load (src/particle-check.ts) */
+  particleCheck?: { run(): Promise<void> } | null;
   /** puts the switched-on cursor set back on disk (src/cursors.ts) */
   reconcileCursors: () => void;
   diag: (msg: string) => void;
@@ -244,6 +246,8 @@ export function createGameUpkeep({
       },
       // a switch of the ward rings made while Dota ran, or before the game folder was known
       { name: 'ward rings', run: () => wardRings?.reconcile(settings.get('wardRings') === true) },
+      // reads every particle once per build, so in the background: it writes nothing into the game
+      { name: 'particle check', run: () => { void particleCheck?.run(); } },
       // the arcana bases the picks need, if the last run closed before one came or a newer one
       // was published: in the background, and what comes builds the table again
       { name: 'arcana bases', run: () => schemaService.askForBases() },
@@ -254,7 +258,8 @@ export function createGameUpkeep({
     atStart,
     keepModFolder,
     restoreAfterVerify: repair.restoreAfterVerify,
-    repairAfterPatch: repair.repairAfterPatch,
+    /** the repair after a patch, then the particle check on the new build */
+    repairAfterPatch: async (reason?: unknown) => { await repair.repairAfterPatch(reason); void particleCheck?.run(); },
     setPatchRepair: repair.setPatchRepair,
     /** stop waiting for Dota to close, when the app is quitting */
     stop: repair.stop,

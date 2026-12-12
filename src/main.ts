@@ -162,7 +162,7 @@ async function start(): Promise<void> {
   // and a patch took while the app was closed, and the migrations older versions left behind.
   const upkeep = createGameUpkeep({
     settings, installer, library, schemaService, updateImpact, reconcileCursors: cursors.reconcileCursors, diag,
-    rebuildGenerated: (ids) => [...arcana.rebuild(ids), ...services.mapLooks.rebuild(ids), ...services.menuBackground.rebuild(ids), ...services.hudScale.rebuild(ids), ...services.effectEdit.rebuild(ids), ...services.rankLook.rebuild(ids), ...services.mapDecor.rebuild(ids), ...services.heroPaint.rebuild(ids), ...services.abilityIcons.rebuild(ids), ...services.wardRings.rebuild(ids)], wardRings: services.wardRings,
+    rebuildGenerated: (ids) => [...arcana.rebuild(ids), ...services.mapLooks.rebuild(ids), ...services.menuBackground.rebuild(ids), ...services.hudScale.rebuild(ids), ...services.effectEdit.rebuild(ids), ...services.rankLook.rebuild(ids), ...services.mapDecor.rebuild(ids), ...services.heroPaint.rebuild(ids), ...services.abilityIcons.rebuild(ids), ...services.wardRings.rebuild(ids)], wardRings: services.wardRings, particleCheck: services.particleCheck,
     send: (repair) => windowOpen()?.webContents.send('patch-repair', repair),
     findGame: findDotaGamePath, validGame: validateGamePath,
   });

@@ -188,6 +188,7 @@ the code, not in this page.
 | [`src/overlays.ts`](#srcoverlaysts) | Fonts and cursors: loose files written over the game's own. |
 | [`src/pak-stamp.ts`](#srcpak-stampts) | Whether the game's pak01 changed: a listing of its files' stats, which the app asks for before it |
 | [`src/panorama-files.ts`](#srcpanorama-filests) | Panorama's compiled styles (vcss_c) and scripts (vjs_c), read and written here rather than by |
+| [`src/particle-check.ts`](#srcparticle-checkts) | The particle functions the current game still has (report M8M75J; main's #1064). A compiled |
 | [`src/particle-snapshot.ts`](#srcparticle-snapshotts) |  |
 | [`src/particle-spec.ts`](#srcparticle-spects) | The particles an item or a hero shows on its loadout, read out of the game for the 3D preview |
 | [`src/particle-surface.ts`](#srcparticle-surfacets) | An effect made to spread over a wearable's surface. |
@@ -3535,7 +3536,7 @@ Run each step in order; one that throws is logged as skipped and the rest still 
 ### `createGameUpkeep`
 
 ```ts
-export function createGameUpkeep({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now, }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed' | 'migrateLegacyPriorityPaks' | 'migrateSlotZones' | 'mergeMultiPartRecords' | 'sweepStaged'> & Partial<Pick<Installer, 'setEnabled' | 'log'>>; library: Library; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal' | 'migrate' | 'migrateCosmeticSettings' | 'askForBases'>
+export function createGameUpkeep({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, particleCheck = null, isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now, }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed' | 'migrateLegacyPriorityPaks' | 'migrateSlotZones' | 'mergeMultiPartRecords' | 'sweepStaged'> & Partial<Pick<Installer, 'setEnabled' | 'log'>>; library: Library; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal' | 'migrate' | 'migrateCosmeticSettings' | 'askForBases'>
 ```
 
 _No description in the source._
@@ -11058,6 +11059,84 @@ export function imagesOf(styles: Buffer[]): (path: string) => StyleImage | null
 ```
 
 The pictures of several styles by path, for writeStyle's `known`.
+
+## src/particle-check.ts
+
+The particle functions the current game still has (report M8M75J; main's #1064). A compiled
+particle instantiates its initializers, operators and renderers by class name; a patch can take
+a class away (C_INIT_RandomLifeTime was one), and a particle that still names it stays invisible
+or crashes the game that loads it. The class names in the game's own particles say what is still
+there: an enabled mod whose particles name one outside that set is marked (`staleParticles` on
+its record: the file and the classes) and named in the log. Nothing is written into the game and
+nothing is switched off. The app's own generated paks are left out: their generators build them.
+
+### `MIN_VANILLA`
+
+```ts
+export const MIN_VANILLA = 1000
+```
+
+A scan that read fewer of the game's own particles than this is not trusted: an empty or
+ mid-update pak01 would flag every mod against a partial set, and the next pass looks again.
+
+### `StaleParticle`
+
+```ts
+export type StaleParticle = { file: string; classes: string[] }
+```
+
+What a mod's particle names that the game no longer has.
+
+### `classesIn`
+
+```ts
+export function classesIn(file: Buffer): string[] | null
+```
+
+The class names a compiled particle's functions instantiate, each once, list by list; null
+when the bytes are not a particle the readers know.
+
+```
+@param file the compiled particle's bytes
+```
+
+### `flagRecords`
+
+```ts
+export function flagRecords(records: readonly LibRecord[], lang: string, known: ReadonlySet<string>): Map<string, StaleParticle[]>
+```
+
+By record id, each enabled mod the player put on whose compiled particles name a class the game
+no longer has: the file and the classes. The app's own generated paks are left out.
+
+```
+@param records the library's records
+@param lang the language folder the mods are in
+@param known the classes the game's own particles use
+```
+
+### `markStale`
+
+```ts
+export function markStale(library: Pick<Library, 'list' | 'update'>, flags: ReadonlyMap<string, StaleParticle[]>): string[]
+```
+
+The library's marks brought in step with what was found: a flagged record carries its files and
+classes, a clean one loses the mark. The names of the newly flagged, for the log.
+
+```
+@param library the library the marks are kept in
+@param flags what flagRecords found
+```
+
+### `createParticleCheck`
+
+```ts
+export function createParticleCheck({ gamePath, langFolder, library, storeFile, masterIsOff = () => false, log = () => {} }: { gamePath: () => string | null; langFolder: () => string; library: Pick<Library, 'list' | 'update'>; /** particle-classes.json in the user data folder */ storeFile: string; /** the mods-off switch: with every mod off there is nothing to mark */ masterIsOff?: () => boolean
+```
+
+The check over the game, the library and a cache of the game's classes per build: the scan reads
+every particle the game has, so it runs once per patch.
 
 ## src/particle-snapshot.ts
 

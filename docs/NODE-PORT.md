@@ -76,6 +76,11 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     `dota.signatures`, without rewriting gameinfo (#991, `patcher.resign`); the watcher reports
     that as `signature-missing`. Safe mode takes any patch left on off, signed or not, and
     turning the patch off takes it off even when the table's pak cannot be removed.
+  - Mods whose particles name a function the patched game no longer has are marked
+    (`staleParticles`) and named in the log, at start and after a patch (#1064,
+    `src/particle-check.ts`). As on `main`, the window does not show the mark yet. `main`'s
+    generator version stamp and its background fit's `play.vxml_c` are not ported: this branch
+    has no background fit, and the stamp does nothing until the version is raised.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

@@ -40,7 +40,7 @@ function stand({ game = null as string | null, running = false, stored = {} as R
   failLegacy = false, slotsMoved = 0, findGame = async (): Promise<string | null> => null,
   reach = null as (() => { from: string | null; to: string | null; ids: string[] } | null) | null, mods = [] as Rec[],
   rebuild = undefined as ((ids: string[]) => string[]) | undefined, cleared = [] as string[],
-  impact = {} as { marked?: () => Map<string, { changed: string[] }>; mapMoved?: () => boolean }, switched = [] as string[], failSwitch = '' } = {}) {
+  impact = {} as { marked?: () => Map<string, { changed: string[] }>; mapMoved?: () => boolean }, switched = [] as string[], failSwitch = '', particleRuns = null as string[] | null } = {}) {
   const store = new Map<string, unknown>(Object.entries({ dotaGamePath: game, ...stored }));
   const said: string[] = [];
   const sent: PatchRepair[] = [];
@@ -69,6 +69,7 @@ function stand({ game = null as string | null, running = false, stored = {} as R
     rebuildGenerated: rebuild,
     reconcileCursors: () => { asked.push('cursors'); },
     wardRings: { reconcile: (on: boolean) => { asked.push(`rings ${on}`); } },
+    particleCheck: particleRuns ? { run: async () => { particleRuns.push('run'); } } : null,
     diag: (m) => said.push(m),
     send: (r) => sent.push(r),
     isRunning: async () => isRunning,
@@ -293,6 +294,16 @@ test('a patch that moves the game\'s map builds the own map again on it, even wh
   const broken = stand({ game, mods, impact: { mapMoved: () => { throw new Error('maps unreadable'); } }, reach: () => null });
   await broken.upkeep.repairAfterPatch();
   assert.ok(broken.said.includes('update impact: map check skipped: maps unreadable'));
+});
+
+test('the particle check runs at start and after the repair a patch starts', async (t) => {
+  const game = fakeGame(t, { build: '6946' });
+  const particleRuns: string[] = [];
+  const s = stand({ game, stored: { gameStamp: gameStamp(game) }, particleRuns });
+  await s.upkeep.atStart();
+  assert.deepEqual(particleRuns, ['run']);
+  await s.upkeep.repairAfterPatch();
+  assert.deepEqual(particleRuns, ['run', 'run']);
 });
 
 test('a step that fails at start is logged and the ones after it still run', async (t) => {
