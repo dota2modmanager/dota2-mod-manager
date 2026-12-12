@@ -2,6 +2,24 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 4.15.2
+
+### Fixed
+
+- **The snow falls again while you scroll.** In 4.15.1 the winter theme's snow and garland froze on
+  each turn of the wheel, click and key, and hung there for half a second after. They keep moving
+  now, and still stop when the window is hidden or in the background.
+- **No more empty places in the catalog.** After scrolling down and back, some cards stayed
+  invisible. Cards on screen could also flicker or show twice during a scroll, and new ones
+  arrived late on a fast one.
+- **My mods, in a long library:** rows could vanish the same way, and scrolling down to the
+  external files made the page twice as long.
+
+### Performance
+
+- The winter theme asks less of your PC while you are not touching the window, most of all on
+  monitors faster than 60 Hz.
+
 ## 4.15.1
 
 ### Performance
