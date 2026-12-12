@@ -95,6 +95,7 @@ struct ReadyDraw {
     sets: Vec<vk::DescriptorSet>,
     streams: Vec<(u32, u64)>,
     index: u64,
+    index_type: vk::IndexType,
     index_count: u32,
     instances: u32,
     viewport: [f32; 4],
@@ -221,7 +222,7 @@ impl Renderer {
         for &(binding, at) in &draw.streams {
             d.cmd_bind_vertex_buffers(cmd, binding, &[self.data.buffer], &[at]);
         }
-        d.cmd_bind_index_buffer(cmd, self.data.buffer, draw.index, vk::IndexType::UINT16);
+        d.cmd_bind_index_buffer(cmd, self.data.buffer, draw.index, draw.index_type);
         d.cmd_draw_indexed(cmd, draw.index_count, draw.instances, 0, 0, 0);
     }
 
@@ -507,7 +508,8 @@ impl Renderer {
 
     fn ready(&mut self, scene: &Scene, draw: &Draw) -> Result<ReadyDraw> {
         let (index, size) = self.place(draw.index_buffer)?;
-        if size < draw.index_count as usize * 2 {
+        let index_type = if draw.index_width == 4 { vk::IndexType::UINT32 } else { vk::IndexType::UINT16 };
+        if size < draw.index_count as usize * draw.index_width as usize {
             return scene_error("the indices run past their buffer");
         }
         let streams =
@@ -548,6 +550,7 @@ impl Renderer {
             sets,
             streams,
             index,
+            index_type,
             index_count: draw.index_count,
             instances: draw.instances,
             viewport: draw.state.viewport,

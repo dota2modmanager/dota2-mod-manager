@@ -1,0 +1,379 @@
+//! A `Scene` out of the game's files: the meshes of the hero and of what it wears, each drawn with
+//! the shaders, constants and pictures its material asks for.
+
+use std::collections::HashMap;
+
+use ash::vk;
+
+use crate::material::{Frame, Material, Program, TextureFrom};
+use crate::model::{Field, Mesh, MeshDraw, Model, VertexBuffer};
+use crate::pose::Rows;
+use crate::scene::{Attribute, Binding, Blend, Draw, Image, Resource, Sampler, Scene, Shader, Shape, State, Stream};
+use crate::spirv::Interface;
+use crate::stage::Stage;
+use crate::texture;
+use crate::vcs::{features, Input, ShaderFile};
+use crate::{Error, Result};
+
+/// The sets the shaders expect: the vertex shader's own, the pixel shader's own, and the frame's.
+const VERTEX: u32 = 0;
+const PIXEL: u32 = 1;
+const FRAME: u32 = 3;
+const BONES: u32 = 30;
+const INSTANCES: u32 = 40;
+/// Ahead of an instance's bones lie its scale and its place in the morph atlas.
+const BEFORE_BONES: usize = 2;
+/// The game marks the bone offsets so; the shaders read the 24 bits below.
+const OFFSET_MARK: u32 = 0x7f00_0000;
+const UNTOUCHED: u32 = 0xffff_ffff;
+/// The stream of what a whole instance shares: its number, then a zero and a white for the fields
+/// a shader asks for and a mesh does not have.
+const SHARED: u32 = 15;
+const ZERO_AT: u32 = 16;
+const WHITE_AT: u32 = 32;
+const SHARED_SIZE: u32 = 48;
+
+/// Where the files come from. Paths are the game's own, with forward slashes.
+pub struct Files<'a> {
+    pub game: &'a dyn Fn(&str) -> Option<Vec<u8>>,
+    /// `shaders/vfx/...` out of `shaders_vulkan_dir.vpk`.
+    pub shaders: &'a dyn Fn(&str) -> Option<Vec<u8>>,
+    /// The player's `materialsystem2.dll`.
+    pub material_system: &'a [u8],
+}
+
+/// A model where it stands.
+pub struct Figure<'a> {
+    pub model: &'a Model,
+    /// The bone matrices of each mesh, as `pose::skin` gives them.
+    pub skins: Vec<Vec<Rows>>,
+    /// Which of the model's material groups it wears.
+    pub look: usize,
+}
+
+struct Shaders {
+    features: Vec<String>,
+    vertex: ShaderFile,
+    pixel: ShaderFile,
+}
+
+struct Assembly<'a> {
+    files: &'a Files<'a>,
+    scene: Scene,
+    shaders: HashMap<String, Shaders>,
+    pictures: HashMap<(String, bool), usize>,
+    /// Bound the same way in every draw.
+    common: Vec<Binding>,
+    viewport: [f32; 4],
+}
+
+fn lacking<T>(what: impl Into<String>) -> Result<T> {
+    Err(Error::Scene(what.into()))
+}
+
+/// The whole frame. `viewport` is the part of the picture to draw in: x, y, width, height.
+pub fn assemble(
+    files: &Files,
+    figures: &[Figure],
+    stage: &Stage,
+    size: (u32, u32),
+    viewport: [f32; 4],
+) -> Result<Scene> {
+    let scene = Scene { width: size.0, height: size.1, ..Scene::default() };
+    let mut a = Assembly { files, scene, shaders: HashMap::new(), pictures: HashMap::new(), common: vec![], viewport };
+    let view = stage.view([size.0 as f32, size.1 as f32], viewport, 0.0);
+    // the third is the layer's: its first number turns shadows on
+    for (binding, bytes) in [stage.light(), view, floats(&[0.0, 0.0, 0.0, 1.0])].into_iter().enumerate() {
+        let buffer = a.buffer(bytes);
+        a.common.push(Binding { set: FRAME, binding: binding as u32, resource: Resource::Uniform(buffer) });
+    }
+
+    let mut shown = Vec::new();
+    let (mut bones, mut instances) = (Vec::new(), Vec::new());
+    for figure in figures {
+        for (m, mesh) in figure.model.meshes.iter().enumerate() {
+            if !mesh.shown(figure.model.mesh_groups) {
+                continue;
+            }
+            let Some(skin) = figure.skins.get(m) else { return lacking("a mesh with no pose") };
+            let offset = (bones.len() / size_of::<Rows>()) as u32;
+            bones.extend(floats(&[0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]));
+            bones.resize(bones.len() + (BEFORE_BONES - 1) * size_of::<Rows>(), 0);
+            bones.extend(skin.iter().flat_map(|rows| floats(rows)));
+            let words = [UNTOUCHED, OFFSET_MARK | offset, offset, UNTOUCHED, UNTOUCHED, 0, 0, 0];
+            instances.extend(words.into_iter().flat_map(u32::to_le_bytes));
+            shown.push((figure, mesh));
+        }
+    }
+    for (binding, bytes) in [(BONES, bones), (INSTANCES, instances)] {
+        let buffer = a.buffer(bytes);
+        a.common.push(Binding { set: FRAME, binding, resource: Resource::Storage(buffer) });
+    }
+    for (i, (figure, mesh)) in shown.into_iter().enumerate() {
+        for draw in &mesh.draws {
+            let name = figure.model.material(&draw.material, figure.look);
+            a.draw(mesh, draw, name, i as u32).map_err(|e| Error::Scene(format!("{name}: {e}")))?;
+        }
+    }
+    Ok(a.scene)
+}
+
+fn floats(values: &[f32]) -> Vec<u8> {
+    values.iter().flat_map(|v| v.to_le_bytes()).collect()
+}
+
+/// The `TEXCOORD` that carries the instance's number.
+const INSTANCE_FIELD: u32 = 13;
+
+/// The order the game's shaders declare the fields of a vertex in, which is the order of their
+/// locations. Read off the game's Vulkan vertex shaders on 2026-12-12; the ground's, `multiblend`,
+/// has its further coordinates ahead of the normal and does not fit.
+fn rank(input: &Input) -> usize {
+    const ORDER: [(&str, u32); 12] = [
+        ("POSITION", 0),
+        ("TEXCOORD", 0),
+        ("COLOR", 0),
+        ("NORMAL", 0),
+        ("TANGENT", 0),
+        ("TEXCOORD", 1),
+        ("TEXCOORD", 2),
+        ("TEXCOORD", 3),
+        ("BLENDINDICES", 0),
+        ("BLENDWEIGHT", 0),
+        ("TEXCOORD", INSTANCE_FIELD),
+        ("TEXCOORD", INSTANCE_FIELD + 1),
+    ];
+    ORDER.iter().position(|o| *o == (input.semantic.as_str(), input.index)).unwrap_or(ORDER.len())
+}
+
+fn format(dxgi: u32) -> Result<vk::Format> {
+    Ok(match dxgi {
+        2 => vk::Format::R32G32B32A32_SFLOAT,
+        6 => vk::Format::R32G32B32_SFLOAT,
+        10 => vk::Format::R16G16B16A16_SFLOAT,
+        11 => vk::Format::R16G16B16A16_UNORM,
+        12 => vk::Format::R16G16B16A16_UINT,
+        13 => vk::Format::R16G16B16A16_SNORM,
+        14 => vk::Format::R16G16B16A16_SINT,
+        16 => vk::Format::R32G32_SFLOAT,
+        28 => vk::Format::R8G8B8A8_UNORM,
+        30 => vk::Format::R8G8B8A8_UINT,
+        31 => vk::Format::R8G8B8A8_SNORM,
+        34 => vk::Format::R16G16_SFLOAT,
+        35 => vk::Format::R16G16_UNORM,
+        37 => vk::Format::R16G16_SNORM,
+        41 => vk::Format::R32_SFLOAT,
+        42 => vk::Format::R32_UINT,
+        other => return lacking(format!("a vertex field of DXGI format {other}")),
+    })
+}
+
+fn field<'a>(buffer: &'a VertexBuffer, input: &Input) -> Option<&'a Field> {
+    buffer.fields.iter().find(|f| {
+        let name = f.semantic.to_ascii_uppercase();
+        // some files write BLENDWEIGHTS
+        f.index == input.index && (name == input.semantic || name.strip_suffix('S') == Some(&input.semantic))
+    })
+}
+
+/// A picture of one pixel.
+fn pixel(format: vk::Format, bytes: [u8; 4], shape: Shape) -> Image {
+    Image { format, shape, width: 1, height: 1, mips: vec![bytes.repeat(shape.layers() as usize)] }
+}
+
+impl Assembly<'_> {
+    fn buffer(&mut self, bytes: Vec<u8>) -> usize {
+        self.scene.buffers.push(bytes);
+        self.scene.buffers.len() - 1
+    }
+
+    fn image(&mut self, image: Image) -> usize {
+        self.scene.images.push(image);
+        self.scene.images.len() - 1
+    }
+
+    fn sampler(&mut self, sampler: &Sampler) -> usize {
+        self.scene.samplers.iter().position(|s| s == sampler).unwrap_or_else(|| {
+            self.scene.samplers.push(sampler.clone());
+            self.scene.samplers.len() - 1
+        })
+    }
+
+    fn shader(&mut self, program: &Program, side: &Interface) -> usize {
+        self.scene.shaders.push(Shader { spirv: program.spirv.clone(), entry: side.entry.clone() });
+        self.scene.shaders.len() - 1
+    }
+
+    fn load_shaders(&mut self, name: &str) -> Result<()> {
+        if self.shaders.contains_key(name) {
+            return Ok(());
+        }
+        let read = |stage: &str| {
+            let path = format!("shaders/vfx/{name}_vulkan_50_{stage}.vcs");
+            (self.files.shaders)(&path).ok_or_else(|| Error::Shader(format!("no {path}")))
+        };
+        let open = |stage: &str| ShaderFile::read(read(stage)?, self.files.material_system);
+        let all = Shaders { features: features(&read("features")?)?, vertex: open("vs")?, pixel: open("ps")? };
+        self.shaders.insert(name.to_string(), all);
+        Ok(())
+    }
+
+    /// Both stages of a material, for a mesh with so many bones to a vertex.
+    fn programs(&mut self, material: &Material, weights: usize, packed: bool) -> Result<[Program; 2]> {
+        self.load_shaders(material.shader())?;
+        let Some(shaders) = self.shaders.get(material.shader()) else { return lacking("the shaders are gone") };
+        let on = |name: &str, value: usize| (name.to_string(), value as i64);
+        let frame = Frame {
+            switches: vec![
+                on("S_MODE_FORWARD", 1),
+                on("D_FORCE_FOG_IN_FORWARD", 1),
+                on("D_BLEND_WEIGHT_COUNT", weights),
+                on("D_COMPRESSED_NORMALS_AND_TANGENTS", usize::from(packed)),
+            ],
+            ..Frame::default()
+        };
+        Ok([
+            material.program(&shaders.vertex, &shaders.features, &frame)?,
+            material.program(&shaders.pixel, &shaders.features, &frame)?,
+        ])
+    }
+
+    fn draw(&mut self, mesh: &Mesh, draw: &MeshDraw, material: &str, instance: u32) -> Result<()> {
+        let Some(file) = (self.files.game)(&format!("{material}_c")) else { return lacking("no such file") };
+        let material = Material::read(&file)?;
+        let mut buffers = Vec::new();
+        for &(i, at) in &draw.vertex_buffers {
+            let Some(b) = mesh.vertex_buffers.get(i) else { return lacking("no vertices") };
+            let start = at as i64 + i64::from(draw.base_vertex) * i64::from(b.stride);
+            let bytes = usize::try_from(start).ok().and_then(|s| b.data.get(s..));
+            let Some(bytes) = bytes else { return lacking("the vertices run past their buffer") };
+            buffers.push((b, bytes));
+        }
+        let fields = || buffers.iter().flat_map(|b| &b.0.fields);
+        let packed = fields().any(|f| f.semantic.eq_ignore_ascii_case("NORMAL") && f.dxgi == 42);
+        let [vertex, pixel] = self.programs(&material, mesh.weights, packed)?;
+        let sides = [Interface::read(&vertex.spirv), Interface::read(&pixel.spirv)];
+
+        let attributes = attributes(&vertex, &sides[0], &buffers.iter().map(|b| b.0).collect::<Vec<_>>())?;
+        let mut streams = Vec::new();
+        for (binding, (b, bytes)) in buffers.iter().enumerate() {
+            let buffer = self.buffer(bytes.to_vec());
+            streams.push(Stream { binding: binding as u32, buffer, stride: b.stride, per_instance: false });
+        }
+        let mut shared = instance.to_le_bytes().to_vec();
+        shared.resize(WHITE_AT as usize, 0);
+        shared.extend(floats(&[1.0; 4]));
+        let buffer = self.buffer(shared);
+        streams.push(Stream { binding: SHARED, buffer, stride: SHARED_SIZE, per_instance: true });
+
+        let Some(indices) = mesh.index_buffers.get(draw.index_buffer) else { return lacking("no indices") };
+        let from = draw.first_index as usize * indices.width;
+        let Some(bytes) = indices.data.get(from..from + draw.index_count as usize * indices.width) else {
+            return lacking("the indices run past their buffer");
+        };
+        let index_buffer = self.buffer(bytes.to_vec());
+
+        let mut bindings = self.common.clone();
+        for (set, program, side) in [(VERTEX, &vertex, &sides[0]), (PIXEL, &pixel, &sides[1])] {
+            self.bind(&mut bindings, set, program, side)?;
+        }
+        let ready = Draw {
+            vertex_shader: self.shader(&vertex, &sides[0]),
+            pixel_shader: self.shader(&pixel, &sides[1]),
+            streams,
+            attributes,
+            index_buffer,
+            index_width: indices.width as u32,
+            index_count: draw.index_count,
+            instances: 1,
+            bindings,
+            state: state(&material, self.viewport),
+        };
+        self.scene.draws.push(ready);
+        Ok(())
+    }
+
+    fn bind(&mut self, out: &mut Vec<Binding>, own: u32, program: &Program, side: &Interface) -> Result<()> {
+        let free = |out: &[Binding], set, binding| !out.iter().any(|b| (b.set, b.binding) == (set, binding));
+        if !program.constants.is_empty() {
+            let buffer = self.buffer(program.constants.clone());
+            out.push(Binding { set: own, binding: 0, resource: Resource::Uniform(buffer) });
+        }
+        for &(set, binding, shape) in &side.pictures {
+            if !free(out, set, binding) {
+                continue;
+            }
+            let slot = program.textures.iter().find(|t| (t.set, t.binding) == (set, binding));
+            let image = match slot.map(|t| (&t.from, t.srgb)) {
+                Some((TextureFrom::File(name), srgb)) => self.picture(name, srgb)?,
+                Some((TextureFrom::Plain(color), _)) => {
+                    let bytes = color.map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8);
+                    self.image(pixel(vk::Format::R8G8B8A8_UNORM, bytes, shape))
+                }
+                // no shadow falls in the loadout: the game gives a map of one pixel, all light
+                _ if set == FRAME => self.image(pixel(vk::Format::D32_SFLOAT, 1f32.to_le_bytes(), shape)),
+                _ => self.image(pixel(vk::Format::R8G8B8A8_UNORM, [0; 4], shape)),
+            };
+            let format = self.scene.images[image].format;
+            out.push(Binding { set, binding, resource: Resource::Image { image, format, opaque: false } });
+        }
+        for (set, binding, sampler) in &program.samplers {
+            if free(out, *set, *binding) {
+                let resource = Resource::Sampler(self.sampler(sampler));
+                out.push(Binding { set: *set, binding: *binding, resource });
+            }
+        }
+        Ok(())
+    }
+
+    fn picture(&mut self, name: &str, srgb: bool) -> Result<usize> {
+        let key = (name.to_string(), srgb);
+        if let Some(&i) = self.pictures.get(&key) {
+            return Ok(i);
+        }
+        let Some(file) = (self.files.game)(&format!("{name}_c")) else {
+            return Err(Error::Texture(format!("the game has no {name}")));
+        };
+        let i = self.image(texture::read(&file, srgb)?);
+        self.pictures.insert(key, i);
+        Ok(i)
+    }
+}
+
+/// Where the vertex shader finds each field it takes.
+fn attributes(program: &Program, side: &Interface, buffers: &[&VertexBuffer]) -> Result<Vec<Attribute>> {
+    let mut inputs = program.inputs.clone();
+    inputs.sort_by_key(rank);
+    if inputs.len() != side.inputs.len() {
+        return lacking(format!("the shader names {inputs:?} and takes {:?}", side.inputs));
+    }
+    let place = |(input, &location): (&Input, &u32)| {
+        if (input.semantic.as_str(), input.index) == ("TEXCOORD", INSTANCE_FIELD) {
+            return Ok(Attribute { location, binding: SHARED, format: vk::Format::R32_UINT, offset: 0 });
+        }
+        let found = buffers.iter().enumerate().find_map(|(i, b)| Some((i as u32, field(b, input)?)));
+        Ok(match found {
+            Some((binding, f)) => Attribute { location, binding, format: format(f.dxgi)?, offset: f.offset },
+            None => {
+                let offset = if input.semantic == "COLOR" { WHITE_AT } else { ZERO_AT };
+                Attribute { location, binding: SHARED, format: vk::Format::R32G32B32A32_SFLOAT, offset }
+            }
+        })
+    };
+    inputs.iter().zip(&side.inputs).map(place).collect()
+}
+
+/// How the pixels of a material go over those behind them. The shader files hold one and the same
+/// state for every variant, so the game sets it by the material's switches.
+fn state(material: &Material, viewport: [f32; 4]) -> State {
+    let on = |name: &str| material.switch(name) != 0;
+    let over = |to| Blend { color: [vk::BlendFactor::SRC_ALPHA, to], alpha: [vk::BlendFactor::SRC_ALPHA, to] };
+    let blend = if on("F_ADDITIVE_BLEND") {
+        Some(over(vk::BlendFactor::ONE))
+    } else if on("F_TRANSLUCENT") {
+        Some(over(vk::BlendFactor::ONE_MINUS_SRC_ALPHA))
+    } else {
+        None
+    };
+    State { viewport, cull_back: !on("F_RENDER_BACKFACES"), depth_write: blend.is_none(), blend }
+}
