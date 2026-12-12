@@ -52,6 +52,8 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
   - Default ward and courier. These need the table, as on `main`.
   - Stock hero portraits (`src/stock-portraits.ts`): no picture swap and no portrait files, with
     the table or without it.
+  - Ward rings (`src/ward-rings.ts`, `src/ward-rings-service.ts`): a pak of their own in My mods,
+    put in step with the setting when it changes (or at the next start, if Dota was running).
 
 ## Known gaps
 
@@ -62,7 +64,7 @@ The unported channels, by group, are in `src/unported-channels.ts`. Beyond those
 - **Arguments the backend takes and does not use yet:** `cosmetics:icons` (`quick`),
   `cosmetics:pick` (`targetItemId`, an effect taken from another item), `decor:install` (`tint`,
   `facets`, `kind`). `creator:export` is called without the pictures it used to be handed.
-- **Settings the window keeps that nothing acts on yet:** the Match options' ward rings and
+- **Settings the window keeps that nothing acts on yet:** the Match options'
   pedestals, the map's line style, the
   profile's privacy, links and pins, `autoPack`, `modPreview3d`, `crashAutoSend`. This build
   sends no telemetry, whatever `telemetry` says.

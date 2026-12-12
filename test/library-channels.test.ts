@@ -35,6 +35,7 @@ function stand(t: TestContext) {
   let refreshed = 0;
   let gameOpen = false;
   let build: () => Promise<unknown> = async () => ({ ok: true });
+  const stored = new Map<string, unknown>();
   const channels = registerAgainst(() => registerLibraryIpc({
     applyMasterToCursors: (on: boolean) => calls.push(`master cursors ${on}`), blocked: (name: string) => (gameOpen ? { error: `blocked ${name}` } : null),
     disableOtherCosmetics: (rec: LibRecord) => { calls.push(`other looks off for ${rec.name}`); return ['Old look']; },
@@ -42,6 +43,7 @@ function stand(t: TestContext) {
     installer, isCursorRecord: (rec: LibRecord) => rec.categoryId === 'cursors', library,
     refreshPresence: () => calls.push('presence'),
     schemaService: { refreshInBackground: () => { refreshed++; return build(); } },
+    settings: { get: (k: string) => stored.get(k), set: (k: string, v: unknown) => { stored.set(k, v); } },
   } as never));
   const call = (ch: string, ...args: unknown[]) => channels.get(ch)!({}, ...args);
   /** A mod of ours in the language folder. */
@@ -53,7 +55,7 @@ function stand(t: TestContext) {
   const withBlocks = (rec: LibRecord) => { library.update(rec.id, { schema: ['"1" { }'] } as never); return library.find(rec.id)!; };
   const files = () => fs.readdirSync(lang).sort();
   const refreshWith = (b: () => Promise<unknown>) => { build = b; };
-  return { lang, installer, library, call, mod, withBlocks, files, calls, refreshed: () => refreshed, refreshWith, openGame: () => { gameOpen = true; } };
+  return { stored, lang, installer, library, call, mod, withBlocks, files, calls, refreshed: () => refreshed, refreshWith, openGame: () => { gameOpen = true; } };
 }
 
 test('with the game open no switch, removal or master change touches a file, and the answer says why', async (t) => {
@@ -230,4 +232,19 @@ test('a mod with its item pictures taken out keeps the rest, says how many went,
   assert.deepEqual(await s.call('mods:dropItemIcons', rec.id), { error: 'disk full' });
   s.openGame();
   assert.deepEqual(await s.call('mods:dropItemIcons', rec.id), { error: 'blocked toggle' });
+});
+
+test("the ward rings' setting follows their record: switched here, switched there; removed, off", async (t) => {
+  const s = stand(t);
+  const rings = s.mod('pak31');
+  s.library.update(rings.id, { generated: { wardRings: true } } as never);
+  const other = s.mod('pak32');
+  await s.call('mods:setEnabled', other.id, false);
+  assert.equal(s.stored.has('wardRings'), false, 'another mod leaves the setting alone');
+  await s.call('mods:setEnabled', rings.id, false);
+  assert.equal(s.stored.get('wardRings'), false);
+  await s.call('mods:setEnabledMany', [rings.id], true);
+  assert.equal(s.stored.get('wardRings'), true);
+  await s.call('mods:remove', rings.id);
+  assert.equal(s.stored.get('wardRings'), false);
 });

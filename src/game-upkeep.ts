@@ -67,7 +67,7 @@ export async function runSteps(steps: Step[], diag: (msg: string) => void): Prom
 }
 
 export function createGameUpkeep({
-  settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send,
+  settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null,
   isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now,
 }: {
   settings: Pick<Settings, 'get' | 'set'>;
@@ -78,6 +78,8 @@ export function createGameUpkeep({
   updateImpact?: Pick<ReturnType<typeof createUpdateImpact>, 'check' | 'clear'> | null;
   /** builds again, from the new files, the mods the app built out of the game's (src/arcana-service.ts) */
   rebuildGenerated?: (ids: string[]) => string[];
+  /** the ward rings' pak, put in step with its setting at start (src/ward-rings-service.ts) */
+  wardRings?: { reconcile(on: boolean): void } | null;
   /** puts the switched-on cursor set back on disk (src/cursors.ts) */
   reconcileCursors: () => void;
   diag: (msg: string) => void;
@@ -240,6 +242,8 @@ export function createGameUpkeep({
           else convars.reconcile(settings.get('dotaGamePath'), settings, diag);
         },
       },
+      // a switch of the ward rings made while Dota ran, or before the game folder was known
+      { name: 'ward rings', run: () => wardRings?.reconcile(settings.get('wardRings') === true) },
       // the arcana bases the picks need, if the last run closed before one came or a newer one
       // was published: in the background, and what comes builds the table again
       { name: 'arcana bases', run: () => schemaService.askForBases() },

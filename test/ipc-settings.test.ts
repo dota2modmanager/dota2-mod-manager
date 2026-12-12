@@ -45,6 +45,7 @@ function stand({ picked = [] as string[], signIn = async () => ({ id: '1', usern
     dotaIsRunning: async () => running,
     diag: (m: string) => log.push(m),
     schemaService: { refreshInBackground: async () => { log.push('build'); } },
+    wardRings: { sync: (on: boolean) => { if (store.get('wardRingsFail')) throw new Error('no game folder'); log.push(`rings ${on}`); } },
   } as never), {
     dialog: { showOpenDialog: async () => ({ canceled: picked.length === 0, filePaths: picked }) },
   });
@@ -170,4 +171,18 @@ test("the heroes left out of everybody's look build the table again", async () =
   const s = stand();
   await s.call('settings:set', 'everyoneExcluded', ['axe']);
   assert.ok(s.log.includes('build'));
+});
+
+test('the ward rings follow their switch with Dota closed, wait for the next start with it open, and say what stopped them', async () => {
+  const open = stand({ running: true });
+  assert.deepEqual(await open.call('settings:set', 'wardRings', true), { view: true });
+  assert.ok(open.log.includes('ward rings: Dota is running, applying on next start'));
+  assert.ok(!open.log.some((l) => l.startsWith('rings ')));
+  const closed = stand();
+  await closed.call('settings:set', 'wardRings', true);
+  await closed.call('settings:set', 'wardRings', false);
+  assert.deepEqual(closed.log.filter((l) => l.startsWith('rings ')), ['rings true', 'rings false']);
+  closed.store.set('wardRingsFail', true);
+  await closed.call('settings:set', 'wardRings', true);
+  assert.ok(closed.log.includes('ward rings: no game folder'));
 });

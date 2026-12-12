@@ -262,6 +262,8 @@ the code, not in this page.
 | [`src/vpk-write.ts`](#srcvpk-writets) | Writing a Source-engine VPK: one self-contained file from a list of entries, a multi-part index |
 | [`src/vpk.ts`](#srcvpkts) | The VPK format, in one place for everything that reads or writes one: the reader |
 | [`src/vtex.ts`](#srcvtexts) | The picture inside a compiled Source 2 texture, when it is already a picture. |
+| [`src/ward-rings-service.ts`](#srcward-rings-servicets) | The wardRings setting as a record in My mods: a pak of its own in the language folder |
+| [`src/ward-rings.ts`](#srcward-ringsts) | Rings on the ground around placed wards: yellow at the Observer's vision (1600), blue at the |
 | [`src/window-guard.ts`](#srcwindow-guardts) | Who may call the main process, and with what. |
 | [`src/wine.ts`](#srcwinets) | Running a Windows program on Linux, for the one that has no Linux build: resourcecompiler.exe, |
 | [`src/workshop-tools.ts`](#srcworkshop-toolsts) | A copy of the Workshop Tools kept in userData, for a Linux machine that plays the Linux build. |
@@ -3494,7 +3496,7 @@ Run each step in order; one that throws is logged as skipped and the rest still 
 ### `createGameUpkeep`
 
 ```ts
-export function createGameUpkeep({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now, }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed' | 'migrateLegacyPriorityPaks' | 'migrateSlotZones' | 'mergeMultiPartRecords' | 'sweepStaged'>; library: Library; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal' | 'migrate' | 'migrateCosmeticSettings' | 'askForBases'>
+export function createGameUpkeep({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now, }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed' | 'migrateLegacyPriorityPaks' | 'migrateSlotZones' | 'mergeMultiPartRecords' | 'sweepStaged'>; library: Library; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal' | 'migrate' | 'migrateCosmeticSettings' | 'askForBases'>
 ```
 
 _No description in the source._
@@ -15903,6 +15905,231 @@ export function pngFromVtex(buf: unknown): Buffer | null
 @param buf contents of a .vtex_c
 @returns the PNG file it carries, or null when it carries pixels instead
 ```
+
+## src/ward-rings-service.ts
+
+The wardRings setting as a record in My mods: a pak of its own in the language folder
+(src/ward-rings.ts makes what is in it), written when the setting goes on and taken away when it
+goes off. Switching the record on or off, or removing it, in My mods turns the setting with it
+(src/ipc-library.ts). A Dota update builds it again from the new particles.
+
+The Tauri build's sync, reconcile and rebuild in crates/mm-core/src/looks/ward_rings.rs, ported.
+
+### `isWardRings`
+
+```ts
+export const isWardRings = (rec: LibRecord | null | undefined): boolean => (rec?.generated as { wardRings?: unknown } | undefined)?.wardRings === true
+```
+
+Whether a record is the ward rings' pak.
+
+### `createWardRings`
+
+```ts
+export function createWardRings({ gamePath, installer, library, log = () => {} }: { gamePath: () => string | null | undefined; installer: PakInstaller; library: Pick<Library, 'list' | 'add' | 'update' | 'removeRecord'>; log?: (msg: string) => void; })
+```
+
+The ward rings kept in My mods as the setting says.
+
+## src/ward-rings.ts
+
+Rings on the ground around placed wards: yellow at the Observer's vision (1600), blue at the
+Sentry's true sight (1050), both read from the game's unit and item scripts.
+
+Each ward carries a stock ambient particle (ward.vpcf for the Observer, ward_true_sight.vpcf for
+the Sentry). The pak holds both as they are but for one more child in m_Children, a ring made
+from the game's range_display_grnd.vpcf_c. They are plain compiled particles, so they go in a
+pak of their own in the language folder (src/ward-rings-service.ts), with no item-table patch.
+
+The Tauri build's crates/mm-core/src/looks/ward_rings.rs, ported.
+
+### `OBSERVER_WARD_PATH`
+
+```ts
+export const OBSERVER_WARD_PATH = 'particles/items2_fx/ward.vpcf_c'
+```
+
+The Observer's stock particle, carried again with the ring as a child.
+
+### `SENTRY_WARD_PATH`
+
+```ts
+export const SENTRY_WARD_PATH = 'particles/items2_fx/ward_true_sight.vpcf_c'
+```
+
+The Sentry's stock particle, carried again with the ring as a child.
+
+### `RING_TEMPLATE_PATH`
+
+```ts
+export const RING_TEMPLATE_PATH = 'particles/ui_mouseactions/range_display_grnd.vpcf_c'
+```
+
+The game's ground range ring, which both rings are made from.
+
+### `OBSERVER_RING_REF`
+
+```ts
+export const OBSERVER_RING_REF = 'particles/d2mm/ward_ring_observer.vpcf'
+```
+
+The Observer's ring as its ward names it (no _c).
+
+### `OBSERVER_RING_PATH`
+
+```ts
+export const OBSERVER_RING_PATH = 'particles/d2mm/ward_ring_observer.vpcf_c'
+```
+
+The Observer's ring as the pak holds it.
+
+### `SENTRY_RING_REF`
+
+```ts
+export const SENTRY_RING_REF = 'particles/d2mm/ward_ring_sentry.vpcf'
+```
+
+The Sentry's ring as its ward names it (no _c).
+
+### `SENTRY_RING_PATH`
+
+```ts
+export const SENTRY_RING_PATH = 'particles/d2mm/ward_ring_sentry.vpcf_c'
+```
+
+The Sentry's ring as the pak holds it.
+
+### `UNITS_SCRIPT_PATH`
+
+```ts
+export const UNITS_SCRIPT_PATH = 'scripts/npc/npc_units.txt'
+```
+
+Where the Observer's vision radius is read from.
+
+### `ITEMS_SCRIPT_PATH`
+
+```ts
+export const ITEMS_SCRIPT_PATH = 'scripts/npc/items.txt'
+```
+
+Where the Sentry's true-sight radius is read from (and the Observer's, if the units say nothing).
+
+### `DEFAULT_OBSERVER_RADIUS`
+
+```ts
+export const DEFAULT_OBSERVER_RADIUS = 1600
+```
+
+The Observer's radius when no script says.
+
+### `DEFAULT_SENTRY_RADIUS`
+
+```ts
+export const DEFAULT_SENTRY_RADIUS = 1050
+```
+
+The Sentry's radius when no script says.
+
+### `OBSERVER_COLOR`
+
+```ts
+export const OBSERVER_COLOR = [255, 214, 40, 85]
+```
+
+RGBA of the Observer's ring.
+
+### `SENTRY_COLOR`
+
+```ts
+export const SENTRY_COLOR = [60, 150, 255, 85]
+```
+
+RGBA of the Sentry's ring.
+
+### `RING_THICKNESS`
+
+```ts
+export const RING_THICKNESS = 7
+```
+
+The rope's full width in world units (the stock C_OP_RenderRopes keeps m_flRadiusScale 0.5).
+
+### `RING_GROUND_OFFSET`
+
+```ts
+export const RING_GROUND_OFFSET = 12
+```
+
+Height above the ground: the depth-tested rope clears terrain bumps and map marks (8..11.5)
+ and stays below units and tree blocks.
+
+### `ringSegments`
+
+```ts
+export function ringSegments(radius: number): number
+```
+
+Orbit segments around a ring of `radius` units: about one ground-snapped point per 100 units.
+
+### `readRadii`
+
+```ts
+export function readRadii(read: (p: string) => Buffer | null): [number, number]
+```
+
+The Observer's vision radius and the Sentry's true-sight radius, as the game's scripts say, else the defaults.
+
+### `isDecay`
+
+```ts
+export const isDecay = (n: Kv3Node) => classOf(n).endsWith('Decay')
+```
+
+An operator that fades the particle out.
+
+### `isLifespan`
+
+```ts
+export function isLifespan(kv: Kv3Block, n: Kv3Node): boolean
+```
+
+An initializer that gives the particle a lifespan (InitFloat writing field 1 is one too).
+
+### `buildRing`
+
+```ts
+export function buildRing(template: Buffer, radius: number, color: number[]): Buffer
+```
+
+A ground ring made from the stock range_display_grnd.vpcf_c: a fixed radius and colour, enough
+ground-snapped points closed back onto the first, a rope that can be seen, bounds wide enough that
+the ring stays when the ward is off screen, and no decay or lifespan, so it lasts as long as the ward.
+
+### `attachChild`
+
+```ts
+export function attachChild(ward: Buffer, childRef: string): Buffer
+```
+
+The ward particle as it was but for `childRef` (no _c) among its children and its references.
+ Adding it twice adds it once.
+
+### `buildFiles`
+
+```ts
+export function buildFiles(read: (p: string) => Buffer | null): [string, Buffer][]
+```
+
+The four compiled particles, two rings and the two wards that carry them, made from `read`.
+
+### `buildWardRingsVpk`
+
+```ts
+export const buildWardRingsVpk = (read: (p: string) => Buffer | null): Buffer => buildVpk(buildFiles(read).map(([p, b]) => entryAt(p, b)))
+```
+
+The four files in one pak.
 
 ## src/window-guard.ts
 

@@ -65,6 +65,7 @@ function stand({ game = null as string | null, running = false, stored = {} as R
     updateImpact: reach ? { check: reach, clear: (id: string) => { cleared.push(id); return true; } } : null,
     rebuildGenerated: rebuild,
     reconcileCursors: () => { asked.push('cursors'); },
+    wardRings: { reconcile: (on: boolean) => { asked.push(`rings ${on}`); } },
     diag: (m) => said.push(m),
     send: (r) => sent.push(r),
     isRunning: async () => isRunning,
@@ -247,7 +248,7 @@ test('a step that fails at start is logged and the ones after it still run', asy
   const s = stand({ game: fakeGame(t), failLegacy: true, slotsMoved: 3 });
   await s.upkeep.atStart();
   assert.ok(s.said.includes('legacy pak migration skipped: boom'));
-  assert.deepEqual(s.asked, ['legacy', 'slots', 'merge', 'cursors', 'sweep', 'cosmetics', 'heal', 'bases']);
+  assert.deepEqual(s.asked, ['legacy', 'slots', 'merge', 'cursors', 'sweep', 'cosmetics', 'heal', 'rings false', 'bases']);
   assert.equal(s.store.get('slotZones'), 1);
   assert.deepEqual(s.upkeep.takeSlotMigration(), { moved: 3 });
   assert.equal(s.upkeep.takeSlotMigration(), null);

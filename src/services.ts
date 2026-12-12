@@ -31,6 +31,7 @@ import { createBaseStore } from './arcana-base-store.ts';
 import { createMapLooks } from './map-looks-service.ts';
 import { createMenuBackground } from './menu-background-service.ts';
 import { createHudScale } from './hud-scale-service.ts';
+import { createWardRings } from './ward-rings-service.ts';
 import { createEffectEdit } from './effect-edit-service.ts';
 import { createEffectFinder } from './effect-finder.ts';
 import { sharedVpkIndex } from './vpk.ts';
@@ -191,6 +192,8 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
   // the in-game HUD smaller or larger, its style written again by the app (src/hud-scale-service.ts)
   const hudScale = createHudScale({ gamePath: () => settings.get('dotaGamePath'), installer, library,
     onRebuilt: (id) => { updateImpact.clear(id); }, log: diag });
+  // rings around placed wards, a pak the wardRings setting keeps (src/ward-rings-service.ts)
+  const wardRings = createWardRings({ gamePath: () => settings.get('dotaGamePath'), installer, library, log: diag });
   // an effect of the game changed by hand (src/effect-edit-service.ts)
   const effectFinder = createEffectFinder({ index: () => sharedVpkIndex(path.join(settings.get('dotaGamePath') as string, 'dota', 'pak01_dir.vpk')), lang: getLang, heroes: () => abilitySounds.heroes(), table: () => schemaService.vanilla() });
   const effectEdit = createEffectEdit({ gamePath: () => settings.get('dotaGamePath'), installer, library, sprites: (defs) => heroPreview.sprites(defs), resources: (defs) => heroPreview.resources(defs), finder: effectFinder, onRebuilt: (id) => { updateImpact.clear(id); }, log: diag });
@@ -257,7 +260,7 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
 
   return {
     previewStore, settings, catalog, library, fingerprints, installer, presenceStatus, schemaService, updateImpact, cursors, adopt,
-    remoteConfig, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, hudScale, effectEdit, effectFinder, rankLook, mapDecor, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview,
+    remoteConfig, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, hudScale, effectEdit, effectFinder, rankLook, mapDecor, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview, wardRings,
     afterDeployMaster, deployAndApply, presets, importVpkPaths, importVpkBuffers, downloadStats, countInstall,
   };
 }

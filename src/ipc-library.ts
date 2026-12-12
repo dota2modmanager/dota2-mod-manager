@@ -15,6 +15,7 @@ import { electron } from './electron.ts';
 import { errorText } from './error-text.ts';
 import { FileTx } from './file-tx.ts';
 import { removeEverything } from './remove-everything.ts';
+import { isWardRings } from './ward-rings-service.ts';
 import type { AppContext } from './app-context.ts';
 import type { LibRecord } from './types.ts';
 
@@ -43,12 +44,14 @@ export function registerLibraryIpc({
     }
   });
 
+  // the ward rings' record and its setting say the same: switched or removed here, the setting follows
+  const follow = (rec: LibRecord, on: boolean) => { if (isWardRings(rec)) settings.set('wardRings', on); };
   /** A mod's files and its record go together, or neither does. */
-  const removeOne = (rec: LibRecord) => FileTx.run(() => {
+  const removeOne = (rec: LibRecord) => { FileTx.run(() => {
     if (rec.kind === 'pack') installer.removePackFully(rec);
     else installer.remove(rec.files, { recId: rec.id, deployed: rec.enabled !== false });
     library.removeRecord(rec.id);
-  }, installer.log);
+  }, installer.log); follow(rec, false); };
 
   // a mod's item pictures out of it, for good: an update takes them out again (src/ipc-mods.ts)
   ipcMain.handle('mods:dropItemIcons', (e, id) => {
@@ -83,6 +86,7 @@ export function registerLibraryIpc({
         library.setEnabled(id, enabled);
         return others;
       }, installer.log);
+      follow(rec, enabled);
       // not waited for: the switch stood still for the whole build, a 200 MB pak written, and looked
       // as if the click had not taken. The bar says how far it is, and Play waits for it
       if (touchesSchema(rec)) void schemaService.refreshInBackground();
@@ -155,6 +159,7 @@ export function registerLibraryIpc({
           installer.setEnabled(rec.files, !!enabled, rec.id);
           library.setEnabled(id, !!enabled);
         }, installer.log);
+        follow(rec, !!enabled);
         if (touchesSchema(rec)) schemaTouched = true;
         changed++;
       } catch (err) {

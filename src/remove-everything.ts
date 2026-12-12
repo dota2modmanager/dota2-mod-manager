@@ -77,7 +77,7 @@ export function removeEverything({ settings, library, installer, schemaService, 
       try { removeCfg(game); } catch (err) { errors.push(`match mode: ${(err as Error)?.message || err}`); }
       try { convars.sync(game, []); } catch (err) { errors.push(`gameinfo convars: ${(err as Error)?.message || err}`); }
     }
-    for (const [key, value] of [['matchMode', false], ['matchHero', null], ['matchPlanHeroes', []], ['matchPlanned', false], ['matchPlanEnded', null],
+    for (const [key, value] of [['matchMode', false], ['matchHero', null], ['matchPlanHeroes', []], ['matchPlanned', false], ['matchPlanEnded', null], ['wardRings', false],
       ...convars.SETTINGS.map((k) => [k, false] as const)] as const) settings.set(key, value);
   }
   return { errors, removed };
