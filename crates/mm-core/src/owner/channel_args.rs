@@ -447,6 +447,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "win:close",
             "win:isMaximized",
             "render3d:ready",
+            "render3d:prepare",
             "app:version",
             "app:notesSeen",
             "app:stars",

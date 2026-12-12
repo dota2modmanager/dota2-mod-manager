@@ -20,6 +20,8 @@ export interface GameShot { clip: string; seconds: number; turn: number; width: 
 export interface Render3dApi {
   /** whether the game's shaders for Vulkan are installed (a free add-on of Dota's on Steam) */
   ready: () => Promise<boolean>;
+  /** reads the shaders ahead of the first hero, which then opens a second sooner */
+  prepare: () => Promise<null>;
   open: (hero: string, slots: PreviewSlot[]) => Promise<OpenHero | { ok: false; error: string }>;
   /** RGBA rows from the top */
   frame: (id: number, shot: GameShot) => Promise<Uint8Array>;

@@ -5,14 +5,17 @@
  * wearing something. A hero opens its window (builder/HeroModal.tsx), except while the player picks
  * the hero they will play (match mode's "Plan to play as", views/item-hub.ts): then the grid is lit
  * in a frame with the prompt at its top, and a click on a hero chooses it. */
-import type { CSSProperties } from 'react';
+import { useEffect, type CSSProperties } from 'react';
 import { heroName } from '../../ui/hero-name.ts';
 import { cosmeticName } from '../../ui/cosmetic-name.ts';
+import { gameChosen } from '../preview3d/game-choice.ts';
 import type { ScreenActions, ScreenModel } from './model.ts';
 
 type Model = Extract<ScreenModel, { kind: 'builder' }>;
 
 export function BuilderHub({ m, actions }: { m: Model; actions: ScreenActions }) {
+  // the first hero then opens without a wait for the game's shaders
+  useEffect(() => { if (!m.choosing && gameChosen()) void window.api.render3d.prepare(); }, [m.choosing]);
   let i = 0;
   const grid = (
     <div id="itemHub" className={`hub-columns${m.choosing ? ' choosing' : ''}`}>

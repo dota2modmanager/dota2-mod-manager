@@ -1,5 +1,6 @@
 //! The hero preview drawn by Dota's own shaders (crates/mm-render): the page asks for a hero, then for
-//! one frame after another, and gets each as raw pixels. Nothing is loaded until the first hero.
+//! one frame after another, and gets each as raw pixels. Nothing is loaded until the list
+//! of heroes asks to prepare, or the first hero opens.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -21,8 +22,7 @@ use mm_render::Gpu;
 
 use crate::backend::Answer;
 
-/// How long the shaders stay read after the last hero is closed: they take two seconds to read and
-/// hold some hundred megabytes.
+/// How long the shaders stay read with no hero open: they hold some hundred megabytes.
 const KEPT: Duration = Duration::from_secs(60);
 /// A page that went away without closing its heroes leaves them here; the oldest go first.
 const MOST_OPEN: usize = 3;
@@ -55,6 +55,20 @@ fn parts(game: &Path) -> Option<(PathBuf, PathBuf)> {
 }
 
 impl Workshop {
+    /// The one for this game, made anew when there is none, with the usual shaders read.
+    fn at<'a>(held: &'a mut Option<Workshop>, game: &Path) -> Result<&'a mut Workshop, String> {
+        if held.as_ref().is_none_or(|w| w.game != game) {
+            *held = Some(Workshop::new(game)?);
+        }
+        let w = held.as_mut().ok_or("no workshop")?;
+        w.library.prepare(&Files {
+            game: &|_| None,
+            shaders: &|p| w.shaders.read(p).ok().flatten(),
+            material_system: &w.material_system,
+        });
+        Ok(w)
+    }
+
     fn new(game: &Path) -> Result<Workshop, String> {
         let (shaders, library) = parts(game).ok_or("no Vulkan shaders")?;
         Ok(Workshop {
@@ -74,6 +88,13 @@ pub fn answer(app: &tauri::AppHandle, owner: &Owner, channel: &str, args: &[Valu
     let id = || args.first().and_then(Value::as_u64).unwrap_or(0);
     Some(match channel {
         "render3d:ready" => Ok(Answer::Json(owner.core().game().is_some_and(|g| parts(&g).is_some()).to_string())),
+        "render3d:prepare" => {
+            match state().prepare(owner) {
+                Ok(()) => rest_later(app),
+                Err(e) => owner.diag(&format!("render 3d: prepare: {e}")),
+            }
+            Ok(Answer::Json("null".into()))
+        }
         "render3d:open" => {
             let hero = args.first().and_then(Value::as_str).unwrap_or_default();
             let slots = args.get(1).and_then(Value::as_array).cloned().unwrap_or_default();
@@ -86,12 +107,7 @@ pub fn answer(app: &tauri::AppHandle, owner: &Owner, channel: &str, args: &[Valu
         "render3d:frame" => state().frame(id(), args.get(1).unwrap_or(&Value::Null)).map(Answer::Raw),
         "render3d:close" => {
             if state().close(id()) {
-                let app = app.clone();
-                let last = state().last.load(Ordering::SeqCst);
-                let _ = core_watch::spawn_named("render3d-rest", move || {
-                    std::thread::sleep(KEPT);
-                    app.state::<Render3d>().rest(last);
-                });
+                rest_later(app);
             }
             Ok(Answer::Json("null".into()))
         }
@@ -99,9 +115,31 @@ pub fn answer(app: &tauri::AppHandle, owner: &Owner, channel: &str, args: &[Valu
     })
 }
 
+/// Lets go of everything in a while, unless somebody needs it by then.
+fn rest_later(app: &tauri::AppHandle) {
+    let last = app.state::<Render3d>().last.load(Ordering::SeqCst);
+    let app = app.clone();
+    let _ = core_watch::spawn_named("render3d-rest", move || {
+        std::thread::sleep(KEPT);
+        app.state::<Render3d>().rest(last);
+    });
+}
+
 impl Render3d {
     fn workshop(&self) -> MutexGuard<'_, Option<Workshop>> {
         self.workshop.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The GPU and the shaders most heroes need, ahead of the first hero.
+    fn prepare(&self, owner: &Owner) -> Result<(), String> {
+        let game = owner.core().game().filter(|g| parts(g).is_some()).ok_or("no Vulkan shaders")?;
+        let started = std::time::Instant::now();
+        let mut held = self.workshop();
+        // a hero or a later list of them puts off the rest
+        self.last.fetch_add(1, Ordering::SeqCst);
+        Workshop::at(&mut held, &game)?;
+        owner.diag(&format!("render 3d: prepared in {} ms", started.elapsed().as_millis()));
+        Ok(())
     }
 
     fn open(&self, owner: &Owner, hero: &str, slots: &[Value]) -> Result<Value, String> {
@@ -110,10 +148,7 @@ impl Render3d {
         let (plan, pak) = staged_for(owner, hero, slots)?;
         let planned = started.elapsed();
         let mut held = self.workshop();
-        if held.as_ref().is_none_or(|w| w.game != game) {
-            *held = Some(Workshop::new(&game)?);
-        }
-        let Some(w) = held.as_mut() else { return Err("no workshop".into()) };
+        let w = Workshop::at(&mut held, &game)?;
         let read = |p: &str| pak.read(p).ok().flatten();
         let files =
             Files { game: &read, shaders: &|p| w.shaders.read(p).ok().flatten(), material_system: &w.material_system };
