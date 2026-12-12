@@ -32,7 +32,7 @@
     "renderer/views/item-builder.ts": 303,
     "renderer/views/item-hero.ts": 332,
     "renderer/views/profile.ts": 375,
-    "src/channel-args.ts": 323,
+    "src/channel-args.ts": 329,
     "src/i18n-en.ts": 313,
     "src/i18n-zh-CN.ts": 316,
     "src/ipc-library.ts": 304,

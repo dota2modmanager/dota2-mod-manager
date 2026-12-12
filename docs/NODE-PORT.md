@@ -58,6 +58,10 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     loadout clips, with the picker's list and pictures (`src/ipc-pedestals.ts`) and the 3D
     preview's stage. As on `main`, Dawnbreaker and Kez keep the game's pedestal: their clips are
     too big for the KV3 writer.
+- **`main`'s TypeScript fixes from before its Rust core** (#624, #669, #679): a download is cut
+  only after 30 seconds of silence, not 10 seconds in all; a settings key that cannot be shown is
+  refused instead of crashing the guard; and an item builder pick can replace another item of
+  its slot (`targetItemId`, `src/item-replacement.ts`).
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 
@@ -67,8 +71,7 @@ The unported channels, by group, are in `src/unported-channels.ts`. Beyond those
 
 - **Hero paint:** the window has a gradient mode (`grad`) that `src/recolor-modes.ts` does not
   know.
-- **Arguments the backend takes and does not use yet:** `cosmetics:icons` (`quick`),
-  `cosmetics:pick` (`targetItemId`, an effect taken from another item), `decor:install` (`tint`,
+- **Arguments the backend takes and does not use yet:** `cosmetics:icons` (`quick`), `decor:install` (`tint`,
   `facets`, `kind`). `creator:export` is called without the pictures it used to be handed.
 - **Settings the window keeps that nothing acts on yet:** the map's line style, the profile's privacy, links and pins, `autoPack`, `modPreview3d`, `crashAutoSend`. This build
   sends no telemetry, whatever `telemetry` says.
