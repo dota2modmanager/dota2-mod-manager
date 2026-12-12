@@ -255,6 +255,24 @@ test('listing rewrites the ownership note with exactly the library\'s files, and
   assert.ok(s.calls.includes('presence'));
 });
 
+test('the app\'s own pak deleted by hand keeps its record for the repair; a pak whose record was lost is listed as the app\'s', async (t) => {
+  const s = stand(t);
+  s.pak('pak30', PUDGE);
+  const own = s.library.add({ name: 'Own map', categoryId: 'map', files: [{ root: 'lang', relPath: 'pak31_dir.vpk' }] } as never);
+  s.library.update(own.id, { generated: { map: 'terrain' } });
+  s.pak('pak50', [['models/heroes/axe/axe.vmdl_c', 'built by the app']], null as never);
+  s.installer.writeOwnership(['pak30_dir.vpk', 'pak50_dir.vpk']);
+
+  const { installed, external } = await s.list();
+  assert.ok(s.library.find(own.id), 'built again at the next start, not dropped');
+  assert.ok(installed.some((r) => r.id === own.id));
+  assert.deepEqual(external.map((r) => [r.fileName, r.own]), [['pak50_dir.vpk', true]], 'the notes beside the paks are not mods');
+  const readme = fs.readFileSync(path.join(s.lang, 'dota2modmanager-readme.txt'), 'utf8');
+  assert.match(readme, /PLEASE DO NOT DELETE THESE FILES BY HAND/);
+  await s.list();
+  assert.equal(fs.readFileSync(path.join(s.lang, 'dota2modmanager-readme.txt'), 'utf8'), readme);
+});
+
 test('install refuses while the feature is switched off remotely, and downloads nothing', async (t) => {
   const s = stand(t);
   let asked = 0;

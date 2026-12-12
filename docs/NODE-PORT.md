@@ -81,6 +81,10 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     `src/particle-check.ts`). As on `main`, the window does not show the mark yet. `main`'s
     generator version stamp and its background fit's `play.vxml_c` are not ported: this branch
     has no background fit, and the stamp does nothing until the version is raised.
+  - The app's own paks can't be mistaken for unknown files (#1069): a pak named in the ownership
+    note but with no record is listed `own`, and the foreign-file channels refuse it (and pak64);
+    `dota2modmanager-readme.txt` sits beside the note. A generated pak deleted by hand keeps its
+    record and is built again at the next start; the report notes it (`ownPaksMissing`).
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

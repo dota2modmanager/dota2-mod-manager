@@ -21,8 +21,13 @@ export function registerForeignIpc({
   fingerprints, installer, library, schemaService,
 }: Pick<AppContext, 'fingerprints' | 'installer' | 'library' | 'schemaService'>): void {
   const { ipcMain } = electron();
+  /* The answer for a file that is the app's own: its paks are built and used by the app, so the
+     list never adopts, switches or deletes one (deleting pak64 or a generated pak breaks mods). */
+  const ownFile = (fileName: string) => (installer.isOwnFile(fileName) ? { error: t('Это файл самого приложения: он нужен модам, удалять и менять его вручную нельзя') } : null);
   ipcMain.handle('mods:externalSetEnabled', (e, fileName, enabled) => {
     try {
+      const refused = ownFile(fileName);
+      if (refused) return refused;
       const lang = installer.langFolder();
       const base = fileName.replace(/\.off$/i, '');
       const on = path.join(lang, base);
@@ -37,6 +42,8 @@ export function registerForeignIpc({
 
   ipcMain.handle('mods:externalRemove', (e, fileName) => {
     try {
+      const refused = ownFile(fileName);
+      if (refused) return refused;
       const lang = installer.langFolder();
       const base = fileName.replace(/\.off$/i, '');
       // the index alone leaves its data volumes behind as orphans the app then lists as
@@ -100,6 +107,8 @@ export function registerForeignIpc({
    */
   ipcMain.handle('mods:adoptExternal', (e, fileName, preview) => {
     try {
+      const refused = ownFile(fileName);
+      if (refused) return refused;
       const lang = installer.langFolder();
       const base = fileName.replace(/\.off$/i, '');
       const onDisk = ['', '.off'].map((s) => path.join(lang, base + s)).find((p) => fs.existsSync(p));

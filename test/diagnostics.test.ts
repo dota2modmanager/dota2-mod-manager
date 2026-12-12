@@ -57,6 +57,16 @@ test('no game path is broken, not a note', () => {
   assert.match(p[0].what, /not found/i);
 });
 
+test('the app\'s own paks found missing at the last start are a note, once', () => {
+  const r = healthy();
+  r.settings.ownPaksMissing = { at: '2026-12-09T10:00:00.000Z', names: ['Map', 'Music'] };
+  const said = findProblems(r).filter((p) => p.what.includes('own pak'));
+  assert.equal(said.length, 1);
+  assert.equal(said[0].level, 'note');
+  assert.match(said[0].what, /^2 of the app's own pak\(s\) were missing from dota_/);
+  assert.match(said[0].detail, /Map, Music \(2026-12-09T10:00:00.000Z\)/);
+});
+
 test('installing into a folder the game does not mount is broken', () => {
   const r = healthy();
   r.dota.detectedLang = { suffix: 'english', source: 'boot', uiLanguage: 'english', audio: 'english' };

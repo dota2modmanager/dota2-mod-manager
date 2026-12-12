@@ -11,6 +11,7 @@ import { FileTx } from './file-tx.ts';
 import type { Settings } from './settings.ts';
 import type { Installer } from './installer.ts';
 import type { Library } from './library.ts';
+import type { LibRecord } from './types.ts';
 import type { createSchemaService } from './schema-service.ts';
 import type { createUpdateImpact } from './update-impact.ts';
 
@@ -38,6 +39,10 @@ export function breaksStart(changed: readonly string[]): boolean {
   return changed.some((p) => { const l = p.toLowerCase(); return l.startsWith('panorama/') && (l.endsWith('.vxml_c') || l.endsWith('.vjs_c')); });
 }
 
+/** The settings key that keeps what the last start found missing among the app's own paks
+ *  (`{ at, names }`), for the support report. */
+export const OWN_PAKS_MISSING = 'ownPaksMissing' as const;
+
 /** A mod Steam's file check took away that the app could not put back from what it holds. */
 export type Stuck = { id: string; name: string };
 
@@ -47,8 +52,8 @@ export const REPAIR_RETRY_MS = 20000;
 /** The repair, over the services src/game-upkeep.ts already holds. */
 export function createGameRepair({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, diag, send, isRunning, steamBusy = () => null, retryMs = REPAIR_RETRY_MS, now = Date.now }: {
   settings: Pick<Settings, 'get' | 'set'>;
-  installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed'> & Partial<Pick<Installer, 'setEnabled' | 'log'>>;
-  library: Pick<Library, 'list'> & Partial<Pick<Library, 'setEnabled'>>;
+  installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed'> & Partial<Pick<Installer, 'setEnabled' | 'log' | 'langPrimaryPresent'>>;
+  library: Pick<Library, 'list'> & Partial<Pick<Library, 'setEnabled' | 'removeRecord'>>;
   schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal'>;
   /** which mods the patch reached; left out, nobody is told */
   updateImpact?: Pick<ReturnType<typeof createUpdateImpact>, 'check' | 'clear'> & Partial<Pick<ReturnType<typeof createUpdateImpact>, 'marked' | 'mapMoved'>> | null;
@@ -114,35 +119,70 @@ export function createGameRepair({ settings, installer, library, schemaService, 
     return { healed, error };
   }
 
+  /** What the patch reached (src/update-impact.ts), with the own map's records when the game's map
+   *  moved; null when it reached nothing. */
+  function reachedByPatch(): { to: string | null; ids: string[] } | null {
+    if (!updateImpact) return null;
+    // the map is an archive of its own beside pak01, so a patch that moves it shows in no CRC
+    // of the note: the towers and trees built from it stayed the map from before 7.42
+    let mapOwners: string[] = [];
+    try {
+      if (updateImpact.mapMoved?.()) mapOwners = library.list().filter((r) => (r.generated as { map?: unknown } | undefined)?.map).map((r) => r.id);
+    } catch (err) { diag(`update impact: map check skipped: ${errorText(err)}`); }
+    const reached = updateImpact.check() ?? (mapOwners.length ? { from: null, to: null, ids: [] } : null);
+    if (!reached) return null;
+    for (const id of mapOwners) {
+      if (reached.ids.includes(id)) continue;
+      diag(`update impact: the game's map changed, ${id} is built again on it`);
+      reached.ids.push(id);
+    }
+    return { to: reached.to, ids: reached.ids };
+  }
+
+  /** The app's own records whose pak is gone from the mods folder (deleted by hand, or by a cleanup
+   *  that took it for an unknown file): built again from what the record says (main's #1069). */
+  function missingGenerated(): LibRecord[] {
+    if (!installer.langPrimaryPresent) return [];
+    return library.list().filter((r) => r.generated && typeof r.generated === 'object' && r.kind !== 'pack' && !installer.langPrimaryPresent!(r));
+  }
+
   /* Which of the installed mods the patch reached, by name, for the banner that reports the patch.
    * Read after the repair: it reads the game's new index, and nothing about it is worth failing the
-   * repair over. */
+   * repair over. The app's own paks found missing are built again on the same pass, and are not
+   * the patch's. */
   function touched(): PatchRepair['touched'] | undefined {
-    if (!updateImpact) return undefined;
+    let reached: ReturnType<typeof reachedByPatch> = null;
+    try { reached = reachedByPatch(); } catch (err) { diag(`update impact skipped: ${errorText(err)}`); }
     try {
-      // the map is an archive of its own beside pak01, so a patch that moves it shows in no CRC
-      // of the note: the towers and trees built from it stayed the map from before 7.42
-      let mapOwners: string[] = [];
-      try {
-        if (updateImpact.mapMoved?.()) mapOwners = library.list().filter((r) => (r.generated as { map?: unknown } | undefined)?.map).map((r) => r.id);
-      } catch (err) { diag(`update impact: map check skipped: ${errorText(err)}`); }
-      const reached = updateImpact.check() ?? (mapOwners.length ? { from: null, to: null, ids: [] } : null);
-      if (!reached) return undefined;
-      for (const id of mapOwners) {
-        if (reached.ids.includes(id)) continue;
-        diag(`update impact: the game's map changed, ${id} is built again on it`);
-        reached.ids.push(id);
+      const patchIds = reached ? [...reached.ids] : [];
+      const ids = [...patchIds];
+      const missing = missingGenerated();
+      if (missing.length) {
+        const names = missing.map((r) => r.name);
+        diag(`own pak missing from the mods folder: ${names.join(', ')}; built again`);
+        try { settings.set(OWN_PAKS_MISSING, { at: new Date(now()).toISOString(), names }); } catch (err) { diag(`own pak note not saved: ${errorText(err)}`); }
+        for (const r of missing) if (!ids.includes(r.id)) ids.push(r.id);
       }
+      if (!reached && !ids.length) return undefined;
       // a mod the app built out of the game's files is built again out of the new ones: it is
       // not behind the patch any more, so it gets no mark and no line in the banner
-      const rebuilt = new Set(rebuildGenerated ? rebuildGenerated(reached.ids) : []);
-      for (const id of rebuilt) updateImpact.clear(id);
-      const ids = reached.ids.filter((id) => !rebuilt.has(id));
-      if (!ids.length) return undefined;
+      const rebuilt = new Set(rebuildGenerated ? rebuildGenerated(ids) : []);
+      for (const id of rebuilt) if (patchIds.includes(id)) updateImpact?.clear(id);
+      // what no generator builds again goes the way a mod deleted by hand always went
+      for (const r of missing) {
+        if (rebuilt.has(r.id) || !library.removeRecord) continue;
+        const now = library.list().find((x) => x.id === r.id);
+        if (now && !installer.langPrimaryPresent!(now)) {
+          diag(`own pak ${r.name} could not be built again, its record is dropped`);
+          library.removeRecord(r.id);
+        }
+      }
+      const left = patchIds.filter((id) => !rebuilt.has(id));
+      if (!reached || !left.length) return undefined;
       const names = new Map(library.list().map((r) => [r.id, r.name]));
       const nameOf = (id: string) => names.get(id) || id;
-      const off = switchOffCrashing(ids).map(nameOf);
-      return { build: reached.to, mods: ids.map(nameOf), ...(off.length ? { off } : {}) };
+      const off = switchOffCrashing(left).map(nameOf);
+      return { build: reached.to, mods: left.map(nameOf), ...(off.length ? { off } : {}) };
     } catch (err) {
       diag(`update impact skipped: ${errorText(err)}`);
       return undefined;

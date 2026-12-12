@@ -60,6 +60,9 @@ export function createModsListing({ installer, library, fingerprints, schemaServ
             library.removeRecord(rec.id);
           }
         } else if (!installer.langPrimaryPresent(rec)) {
+          // the app's own pak is built again from its record by the repair at the next start
+          // (src/game-repair.ts); only what no generator can build again drops out there
+          if (rec.generated && typeof rec.generated === 'object') continue;
           library.removeRecord(rec.id);
         }
       }

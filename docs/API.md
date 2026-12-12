@@ -3473,6 +3473,15 @@ Whether the files a patch changed under a mod include the game's interface code:
  layouts (.vxml_c) and scripts (.vjs_c), which the game will not start without in a shape it
  expects. Its styles and images are left: an old one looks wrong, it does not stop the game.
 
+### `OWN_PAKS_MISSING`
+
+```ts
+export const OWN_PAKS_MISSING = 'ownPaksMissing' as const
+```
+
+The settings key that keeps what the last start found missing among the app's own paks
+ (`{ at, names }`), for the support report.
+
 ### `Stuck`
 
 ```ts
@@ -3492,7 +3501,7 @@ How long a repair waits for Dota to close before it looks again.
 ### `createGameRepair`
 
 ```ts
-export function createGameRepair({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, diag, send, isRunning, steamBusy = () => null, retryMs = REPAIR_RETRY_MS, now = Date.now }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed'> & Partial<Pick<Installer, 'setEnabled' | 'log'>>; library: Pick<Library, 'list'> & Partial<Pick<Library, 'setEnabled'>>; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal'>; /** which mods the patch reached; left out, nobody is told */ updateImpact?: Pick<ReturnType<typeof createUpdateImpact>, 'check' | 'clear'> & Partial<Pick<ReturnType<typeof createUpdateImpact>, 'marked' | 'mapMoved'>> | null; /** builds again the mods the app built out of the game's files; returns the ids it built */
+export function createGameRepair({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, diag, send, isRunning, steamBusy = () => null, retryMs = REPAIR_RETRY_MS, now = Date.now }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed'> & Partial<Pick<Installer, 'setEnabled' | 'log' | 'langPrimaryPresent'>>; library: Pick<Library, 'list'> & Partial<Pick<Library, 'setEnabled' | 'removeRecord'>>; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal'>; /** which mods the patch reached; left out, nobody is told */ updateImpact?: Pick<ReturnType<typeof createUpdateImpact>, 'check' | 'clear'> & Partial<Pick<ReturnType<typeof createUpdateImpact>, 'marked' | 'mapMoved'>> | null; /** builds again the mods the app built out of the game's files; returns the ids it built */
 ```
 
 The repair, over the services src/game-upkeep.ts already holds.
@@ -5366,6 +5375,31 @@ So the marker is one file beside the mods instead of a marker inside each one. A
 reading it learns which files in the folder belong to this app, which is the question a
 second mod manager actually needs answered before it deletes anything.
 
+### `README_FILE`
+
+```ts
+export const README_FILE = 'dota2modmanager-readme.txt'
+```
+
+A plain-text note beside the app's paks that says what they are, for whoever opens the folder.
+
+### `README_BODY`
+
+```ts
+export const README_BODY = 'DOTA 2 MOD MANAGER - PLEASE DO NOT DELETE THESE FILES BY HAND\r\n'
+```
+
+What the note says: the paks named in the ownership file are the app's, not leftovers. People
+ on Discord told each other to delete pak64 and the app's other paks as unknown files (#1069).
+
+### `isOwnNote`
+
+```ts
+export function isOwnNote(baseLower: string): boolean
+```
+
+Whether a lowercased file name in the language folder is a note of the app's own, not a mod.
+
 ### `isOfficialLangFile`
 
 ```ts
@@ -5447,6 +5481,14 @@ a note about installing.
 ```
 @param {string[]} relPaths every lang-root relPath the library holds
 ```
+
+### `isOwnFile`
+
+```ts
+export function isOwnFile(inst: Installer, relPath: string): boolean
+```
+
+Whether `relPath` is the app's own file (its note on disk, or the notice pak), record or not.
 
 ### `ownsFile`
 

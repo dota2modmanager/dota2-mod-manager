@@ -34,6 +34,27 @@ export const MASTER_MARK = `dota2modmanager${MASTER_OFF}`;
  * second mod manager actually needs answered before it deletes anything.
  */
 export const OWNERSHIP_FILE = 'dota2modmanager.json';
+
+/** A plain-text note beside the app's paks that says what they are, for whoever opens the folder. */
+export const README_FILE = 'dota2modmanager-readme.txt';
+
+/** What the note says: the paks named in the ownership file are the app's, not leftovers. People
+ *  on Discord told each other to delete pak64 and the app's other paks as unknown files (#1069). */
+export const README_BODY = 'DOTA 2 MOD MANAGER - PLEASE DO NOT DELETE THESE FILES BY HAND\r\n'
+  + '\r\n'
+  + 'The pakNN_dir.vpk files listed in dota2modmanager.json are made and used by Dota 2 Mod Manager\r\n'
+  + '(https://dota2modmanager.com). They are not unknown files or leftovers: that includes pak64_dir.vpk\r\n'
+  + '(the clearer anti-cheat notice) and the paks the app builds itself (maps, music, menu looks, item\r\n'
+  + 'table edits). Deleting one breaks the mod it belongs to.\r\n'
+  + '\r\n'
+  + 'To get rid of a mod, remove it in the app (My mods). A file of the app that went missing is built\r\n'
+  + 'again the next time the app starts.\r\n';
+
+/** Whether a lowercased file name in the language folder is a note of the app's own, not a mod. */
+export function isOwnNote(baseLower: string): boolean {
+  return baseLower === OWNERSHIP_FILE || baseLower === README_FILE;
+}
+
 /** The game's own files in the language folder, and our notice pak: never a mod to touch. */
 export function isOfficialLangFile(baseLower: string): boolean {
   return /^pak01_/.test(baseLower) || baseLower === 'gameinfo.gi' || isAppPak(baseLower);

@@ -107,6 +107,8 @@ export interface StoredSettings {
   slotZones?: number;
   /** the build of the game last seen on disk (src/patch-watch.ts gameStamp) */
   gameStamp?: string | null;
+  /** the app's own paks the last start found missing and built again (src/game-repair.ts), for the support report */
+  ownPaksMissing?: { at: string; names: string[] } | null;
   /** when Dota last ran a minute or more (src/crash-watch.ts) */
   lastGoodGameAt?: number | null;
   /** start with Windows and hide in the tray on close (src/tray.ts) */

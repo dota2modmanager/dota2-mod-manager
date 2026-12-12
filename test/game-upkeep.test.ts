@@ -40,7 +40,7 @@ function stand({ game = null as string | null, running = false, stored = {} as R
   failLegacy = false, slotsMoved = 0, findGame = async (): Promise<string | null> => null,
   reach = null as (() => { from: string | null; to: string | null; ids: string[] } | null) | null, mods = [] as Rec[],
   rebuild = undefined as ((ids: string[]) => string[]) | undefined, cleared = [] as string[],
-  impact = {} as { marked?: () => Map<string, { changed: string[] }>; mapMoved?: () => boolean }, switched = [] as string[], failSwitch = '', particleRuns = null as string[] | null } = {}) {
+  impact = {} as { marked?: () => Map<string, { changed: string[] }>; mapMoved?: () => boolean }, switched = [] as string[], failSwitch = '', particleRuns = null as string[] | null, present = null as ((r: Rec) => boolean) | null } = {}) {
   const store = new Map<string, unknown>(Object.entries({ dotaGamePath: game, ...stored }));
   const said: string[] = [];
   const sent: PatchRepair[] = [];
@@ -57,8 +57,12 @@ function stand({ game = null as string | null, running = false, stored = {} as R
       sweepStaged: () => { asked.push('sweep'); return { restored: 0, dropped: 0 }; },
       setEnabled: (_files: string[], on: boolean, id: string) => { if (id === failSwitch) throw new Error('pak locked'); switched.push(`installer ${id} ${on}`); },
       log: () => {},
+      ...(present ? { langPrimaryPresent: present } : {}),
     } as never,
-    library: { list: () => mods, setEnabled: (id: string, on: boolean) => { switched.push(`library ${id} ${on}`); } } as never,
+    library: {
+      list: () => mods, setEnabled: (id: string, on: boolean) => { switched.push(`library ${id} ${on}`); },
+      removeRecord: (id: string) => { switched.push(`dropped ${id}`); mods.splice(mods.findIndex((m) => m.id === id), 1); },
+    } as never,
     schemaService: {
       heal: () => { asked.push('heal'); return heal(); },
       migrate: () => ({ changed: 0 }),
@@ -304,6 +308,26 @@ test('the particle check runs at start and after the repair a patch starts', asy
   assert.deepEqual(particleRuns, ['run']);
   await s.upkeep.repairAfterPatch();
   assert.deepEqual(particleRuns, ['run', 'run']);
+});
+
+test('the app\'s own pak deleted by hand is built again at start, noted for the report, and dropped when nothing can build it', async (t) => {
+  const game = fakeGame(t, { build: '6946' });
+  const mods: Rec[] = [
+    { id: 'map', name: 'Own map', generated: { map: 'terrain' } },
+    { id: 'music', name: 'Old music', generated: { music: true } },
+    { id: 'here', name: 'Built and there', generated: { hud: 1 } },
+    { id: 'skin', name: 'A skin' },
+  ];
+  const asked: string[][] = [];
+  const switched: string[] = [];
+  const s = stand({ game, stored: { gameStamp: gameStamp(game) }, mods, switched, present: (r) => r.id === 'here' || r.id === 'skin',
+    reach: () => null, rebuild: (ids) => { asked.push([...ids]); return ids.filter((id) => id === 'map'); } });
+  await s.upkeep.atStart();
+  assert.deepEqual(asked, [['map', 'music']], 'the user\'s own mods are not the app\'s to build again');
+  assert.deepEqual(s.store.get('ownPaksMissing'), { at: new Date(1000).toISOString(), names: ['Own map', 'Old music'] });
+  assert.ok(s.said.includes('own pak missing from the mods folder: Own map, Old music; built again'));
+  assert.deepEqual(switched, ['dropped music'], 'what no generator built goes the way a deleted mod always went');
+  assert.equal('touched' in s.upkeep.patchRepair(), false, 'not the patch\'s: nothing on the banner');
 });
 
 test('a step that fails at start is logged and the ones after it still run', async (t) => {

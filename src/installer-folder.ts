@@ -9,7 +9,8 @@ import {
 import { isMinifyFile, isMinifyPak } from './minify.ts';
 import { FONTS_SUBDIR, CURSOR_SUBDIR } from './overlays.ts';
 import { t } from './i18n.ts';
-import { MASTER_MARK, MASTER_OFF, OWNERSHIP_FILE, STAGED_RE, isOfficialLangFile } from './installer-files.ts';
+import { MASTER_MARK, MASTER_OFF, OWNERSHIP_FILE, README_BODY, README_FILE, STAGED_RE, isOfficialLangFile, isOwnNote } from './installer-files.ts';
+import { isAppPak } from './slot-zones.ts';
 import type { Installer } from './installer.ts';
 import type { LibFile, LibRecord } from './types.ts';
 
@@ -18,10 +19,10 @@ export type ForeignItem = {
   kind: 'vpk' | 'cursor'; key: string; name: string; fileName?: string; primary: boolean; size: number;
   enabled: boolean; files: LibFile[]; info?: string; heroes?: number; subjects?: number; items?: string[];
   heroNames?: string[]; kindTag?: string; fp?: string;
+  /** the app's own file whose record is gone: never adopted, switched or deleted from the list */
+  own?: boolean;
 };
 
-// Is this base name a mod pak the master switch may toggle? (i.e. not the game's own
-// localization / gameinfo). Accepts a lowercased name without .off/.moff suffix.
 /* What the master switch is allowed to rename.
  *
  * Not the game's own files, and not Minify's: the switch sweeps the folder rather than
@@ -30,7 +31,7 @@ export type ForeignItem = {
  * its own work missing. Ours are the only mods this switch has any business touching.
  */
 export function isTogglableModFile(inst: Installer, baseLower: string): boolean {
-  return !isOfficialLangFile(baseLower) && !isMinifyFile(baseLower) && baseLower !== OWNERSHIP_FILE;
+  return !isOfficialLangFile(baseLower) && !isMinifyFile(baseLower) && !isOwnNote(baseLower);
 }
 
 // true when the master switch is currently "off" (any .moff file present in lang root)
@@ -97,7 +98,15 @@ export function writeOwnership(inst: Installer, relPaths: string[] | null | unde
       files,
     };
     fs.writeFileSync(path.join(lang, OWNERSHIP_FILE), JSON.stringify(body, null, 2));
+    const readme = path.join(lang, README_FILE); // for whoever opens the folder and wonders what pak64 is
+    if (files.length && !(fs.existsSync(readme) && fs.readFileSync(readme, 'utf8') === README_BODY)) fs.writeFileSync(readme, README_BODY);
   } catch { /* a note nobody can write is not worth failing an install over */ }
+}
+
+/** Whether `relPath` is the app's own file (its note on disk, or the notice pak), record or not. */
+export function isOwnFile(inst: Installer, relPath: string): boolean {
+  const base = String(relPath).replace(/\\/g, '/').toLowerCase().replace(/\.(off|moff)$/, '');
+  return isAppPak(base) || isOwnNote(base) || ownsFile(inst, base);
 }
 
 /** Whether this app installed the file at `relPath`, according to what is on disk. */
@@ -236,7 +245,7 @@ export function externalFiles(inst: Installer, knownFiles: LibFile[], { scanExtr
       if (STAGED_RE.test(f)) continue; // a file a transaction parked; sweepStaged deals with those
       const base = f.toLowerCase().replace(/\.off$/, '');
       if (isOfficialLangFile(base) || knownLang.has(base)) continue;
-      if (base === OWNERSHIP_FILE) continue; // our own note about which files are ours
+      if (isOwnNote(base)) continue; // our own notes about which files are ours
       // Minify's output, in a folder both apps share: listing it here would offer the user
       // buttons to adopt, disable and delete another program's files. By slot for the three
       // it reserves, and by the marker it packs into everything it builds, which covers a
@@ -244,7 +253,7 @@ export function externalFiles(inst: Installer, knownFiles: LibFile[], { scanExtr
       if (isMinifyFile(base) || isMinifyPak(full)) continue;
       const part = base.match(/^(.*)_\d{3}\.vpk$/);
       if (part && indexed.has(part[1])) continue;
-      out.push(inst.vpkItem(full, f, f, true));
+      out.push({ ...inst.vpkItem(full, f, f, true), ...(inst.ownsFile(base) ? { own: true } : {}) }); // own: never offered for adoption
     }
     // terrains ship as language\maps\dota.vpk (not a *_dir.vpk in the root)
     const mapsDir = path.join(lang, 'maps');

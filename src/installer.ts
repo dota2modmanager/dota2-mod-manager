@@ -266,6 +266,7 @@ export class Installer {
   setMasterEnabled(...a: Rest<typeof folder.setMasterEnabled>) { return folder.setMasterEnabled(this, ...a); }
   writeOwnership(...a: Rest<typeof folder.writeOwnership>) { return folder.writeOwnership(this, ...a); }
   ownsFile(...a: Rest<typeof folder.ownsFile>) { return folder.ownsFile(this, ...a); }
+  isOwnFile(...a: Rest<typeof folder.isOwnFile>) { return folder.isOwnFile(this, ...a); }
   sweepStaged(...a: Rest<typeof folder.sweepStaged>) { return folder.sweepStaged(this, ...a); }
   langPrimaryPresent(...a: Rest<typeof folder.langPrimaryPresent>) { return folder.langPrimaryPresent(this, ...a); }
   vpkItem(...a: Rest<typeof folder.vpkItem>) { return folder.vpkItem(this, ...a); }

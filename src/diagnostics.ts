@@ -286,6 +286,8 @@ export function findProblems(r: Omit<Report, 'problems'>, { app }: { app?: { upd
     add('note', `${bad.length} download mirror(s) failing`, bad.map((m) => `${m.host}: ${m.fails}`).join(', '));
   }
 
+  const lost = r.settings.ownPaksMissing as { at?: string; names?: string[] } | null | undefined; // src/game-repair.ts
+  if (lost?.names?.length) add('note', `${lost.names.length} of the app's own pak(s) were missing from dota_${r.settings.langSuffix} at the last start`, `${lost.names.join(', ')} (${lost.at}). They are the app's files, built again from the library's records; a hand-deleted one is the usual cause.`);
   if (r.dotaRunning) add('note', 'Dota 2 is running', 'The app does not write to the game folder while it is.');
   if (r.disk && r.disk.freeBytes != null && r.disk.freeBytes < 2 * 1024 ** 3) {
     add('broken', 'Less than 2 GB free on the game drive', `${(r.disk.freeBytes / 1024 ** 3).toFixed(1)} GB left.`);

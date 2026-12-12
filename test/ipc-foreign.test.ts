@@ -222,3 +222,22 @@ test('cutting a library mod by hero needs an index in the language folder, and m
   assert.equal(s.refreshed(), 1, 'a part that took item blocks with it rebuilds the table');
   assert.ok((await s.call('mods:splitMod', 'no-such-id')).error);
 });
+
+test('the app\'s own files are never switched, removed or taken in from the foreign list', async (t) => {
+  // pak64 and the app's other paks were deleted by hand as "unknown files" on Discord (main's #1069)
+  const s = stand(t);
+  s.put('pak64_dir.vpk', buildVpk([]));
+  s.put('pak50_dir.vpk', buildVpk([]));
+  s.put('pak51_dir.vpk.off', buildVpk([]));
+  s.installer.writeOwnership(['pak50_dir.vpk', 'pak51_dir.vpk']);
+  const before = s.files();
+  const refused = { error: 'This is the app\'s own file: mods need it, so it cannot be changed or deleted by hand' };
+
+  for (const name of ['pak64_dir.vpk', 'pak50_dir.vpk', 'pak51_dir.vpk.off', 'dota2modmanager-readme.txt']) {
+    assert.deepEqual(await s.call('mods:externalSetEnabled', name, false), refused, name);
+    assert.deepEqual(await s.call('mods:externalRemove', name), refused, name);
+    assert.deepEqual(await s.call('mods:adoptExternal', name, null), refused, name);
+  }
+  assert.deepEqual(s.files(), before);
+  assert.equal(s.library.list().length, 0);
+});
