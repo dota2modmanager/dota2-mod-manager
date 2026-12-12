@@ -6,10 +6,11 @@ import { watchIconFor } from '../ui/cosmetic-icons.ts';
 import { useCosmeticIcon } from '../catalog/cosmetic/CosmeticCard.tsx';
 import { gemOf, useArcanaPicture, useTinted } from '../catalog/arcana/tint.ts';
 import { Picture } from '../ui/Picture.tsx';
+import { thumbSized } from '../ui/media.ts';
 import type { PackRowModel, Tag, Thumb as ThumbModel } from './model.ts';
 
 export function Thumb({ thumb, cls }: { thumb: ThumbModel; cls: string }) {
-  if ('url' in thumb) return <Picture url={thumb.url} cls={cls} />;
+  if ('url' in thumb) return <Picture url={thumbSized(thumb.url) ?? thumb.url} cls={cls} />;
   if ('key' in thumb) return <Fetched name={thumb.key} icon={thumb.icon} cls={cls} />;
   if ('arcana' in thumb) return <ArcanaThumb color={thumb.arcana} set={thumb.set} cls={cls} />;
   return <div className={cls}>{thumb.icon && <span className="ms thumb-glyph">{thumb.icon}</span>}</div>;
@@ -18,7 +19,7 @@ export function Thumb({ thumb, cls }: { thumb: ThumbModel; cls: string }) {
 /** The arcana the app built, in its colour (catalog/arcana/). */
 function ArcanaThumb({ color, set, cls }: { color: [number, number, number]; set: string; cls: string }) {
   const src = useTinted(useArcanaPicture(set), color, gemOf(set));
-  return src ? <img decoding="async" className={cls} src={src} alt="" data-owned="react" /> : <div className={cls}><span className="ms thumb-glyph">palette</span></div>;
+  return src ? <img decoding="async" className={cls} src={src} loading="lazy" alt="" data-owned="react" /> : <div className={cls}><span className="ms thumb-glyph">palette</span></div>;
 }
 
 /* Asked for once it scrolls near. A lookup that came back with nothing leaves the tile as it was
@@ -56,7 +57,7 @@ export function PackThumb({ p }: { p: PackRowModel }) {
       {p.cells.map((c, i) => (
         !c ? <div key={i} className="pack-thumb-cell" />
           : 'icon' in c ? <div key={i} className="pack-thumb-cell"><span className="ms">{c.icon}</span></div>
-            : <Picture key={i} url={c.url} cls="pack-thumb-cell" />
+            : <Picture key={i} url={thumbSized(c.url) ?? c.url} cls="pack-thumb-cell" />
       ))}
     </div>
   );

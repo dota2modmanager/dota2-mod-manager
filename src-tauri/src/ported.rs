@@ -49,14 +49,19 @@ impl Shared {
         self.net.clone()
     }
 
-    /// The answer to one request on the scheme: the picture, or 502 when nobody has it.
-    pub fn picture(&self, ud: &Path, path: &str) -> tauri::http::Response<Vec<u8>> {
+    /// The answer to one request on the scheme: the picture, or 502 when nobody has it. A query
+    /// asking for a width (`?w=480`) gets the store's smaller copy.
+    pub fn picture(&self, ud: &Path, path: &str, query: Option<&str>) -> tauri::http::Response<Vec<u8>> {
         let net = self.net(ud);
         let store = self.previews.get_or_init(|| {
             mm_core::preview_cache::PreviewStore::new(&ud.join("preview-cache"), net, None, None, Box::new(|_| {}))
         });
+        let width = mm_core::preview_cache::width_of(query);
         let got =
-            mm_core::preview_cache::picture_of(&format!("mm-preview://catalog{path}")).and_then(|rel| store.get(&rel));
+            mm_core::preview_cache::picture_of(&format!("mm-preview://catalog{path}")).and_then(|rel| match width {
+                Some(w) => store.get_small(&rel, w),
+                None => store.get(&rel),
+            });
         let res = tauri::http::Response::builder();
         match got {
             Some(p) => res.header("Content-Type", p.kind).header("X-Content-Type-Options", "nosniff").body(p.bytes),

@@ -11,9 +11,11 @@ interface Props {
   /** a window's picture plays on its own, loaded whole rather than from its first frame */
   autoplay?: boolean;
   fallbackIcon?: string;
+  /** fetched with the page, not when it nears the screen: a picture decoded ahead (ui/decode-ahead.ts) */
+  eager?: boolean;
 }
 
-export function Media({ url, hoverPlay = false, autoplay = false, fallbackIcon = 'image' }: Props) {
+export function Media({ url, hoverPlay = false, autoplay = false, fallbackIcon = 'image', eager = false }: Props) {
   const [src, setSrc] = useState(firstSrc(url));
   const [gaveUp, setGaveUp] = useState(false);
 
@@ -40,6 +42,6 @@ export function Media({ url, hoverPlay = false, autoplay = false, fallbackIcon =
     return <div className="audio-wrap"><span className="ms audio-icon">graphic_eq</span><audio src={src} controls preload="none" /></div>;
   }
   // marked on arrival, so the card shows a spinner until then and fades the picture in (catalog.css)
-  return <img decoding="async" src={src} loading="lazy" alt="" data-owned="react" onError={failed}
+  return <img decoding="async" src={src} loading={eager ? 'eager' : 'lazy'} alt="" data-owned="react" onError={failed}
     onLoad={(e) => { e.currentTarget.dataset.ready = '1'; }} />;
 }

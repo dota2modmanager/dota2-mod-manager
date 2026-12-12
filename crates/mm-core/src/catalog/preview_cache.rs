@@ -75,6 +75,41 @@ pub fn picture_type(b: &[u8]) -> Option<&'static str> {
     }
 }
 
+/* A smaller copy of a picture for a box that never shows more than a few hundred pixels of it.
+ * The catalog's category pictures are 854x480 and its front page draws 43 of them about 230 px
+ * wide: each was decoded whole as it scrolled into view, and on the first pass down the page
+ * those decodes held frames for up to 100 ms (measured 2026-12-11). A mod's preview is as big or
+ * bigger and its thumbnail in My mods and Presets is 76 px. Two sizes only (ui/media.ts names
+ * them), so a page cannot fill the disk by asking for every width there is. */
+const WIDTHS: [u32; 2] = [160, 480];
+
+/// The width a picture request's query asks for (`w=480`), when it is one the store makes.
+pub fn width_of(query: Option<&str>) -> Option<u32> {
+    let w: u32 = query?.split('&').find_map(|p| p.strip_prefix("w="))?.parse().ok()?;
+    WIDTHS.contains(&w).then_some(w)
+}
+
+/// A still, opaque picture wider than `width`, scaled down to it and made a JPEG; None for
+/// anything to be served as it is: already small, animated (only its first frame would be
+/// kept), see-through (a JPEG has no alpha), or not a picture at all.
+pub fn shrink(bytes: &[u8], width: u32) -> Option<Vec<u8>> {
+    let kind = picture_type(bytes)?;
+    // an animated WebP carries an ANIM chunk; a GIF may move and is left to the browser
+    if kind == "image/gif" || kind == "image/x-icon" || (kind == "image/webp" && bytes.windows(4).any(|w| w == b"ANIM"))
+    {
+        return None;
+    }
+    let img = image::load_from_memory(bytes).ok()?;
+    if img.width() <= width || img.color().has_alpha() {
+        return None;
+    }
+    let height = ((u64::from(img.height()) * u64::from(width)) / u64::from(img.width())).max(1) as u32;
+    let small = img.resize_exact(width, height, image::imageops::FilterType::Triangle).to_rgb8();
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 86).encode_image(&small).ok()?;
+    Some(out)
+}
+
 /// Hosts that carry this picture, best first; `bases` are the picture folders of the hosts the
 /// signed config names (`Chain::picture_bases`).
 pub fn hosts_for(rel: &str, bases: &[String]) -> Vec<String> {
@@ -324,6 +359,33 @@ impl PreviewStore {
         got
     }
 
+    /// The picture at `width` (`shrink`), made once from the full one and kept beside it; the full
+    /// one when it has nothing to shrink. A copy older than its picture is made again: a recheck
+    /// may have brought a new one.
+    pub fn get_small(self: &Arc<Self>, rel: &str, width: u32) -> Option<Picture> {
+        let full = self.get(rel)?;
+        let file = self.file_of(&format!("{rel}?w={width}"));
+        let modified = |f: &Path| std::fs::metadata(f).and_then(|m| m.modified()).ok();
+        if let (Some(small_at), Some(full_at)) = (modified(&file), modified(&self.file_of(rel))) {
+            if small_at >= full_at {
+                if let Ok(bytes) = std::fs::read(&file) {
+                    if let Some(kind) = picture_type(&bytes) {
+                        return Some(Picture { bytes, kind });
+                    }
+                }
+            }
+        }
+        match shrink(&full.bytes, width) {
+            Some(bytes) => {
+                if let Err(e) = self.keep(&file, &bytes) {
+                    (self.log)(&format!("small picture not kept: {e}"));
+                }
+                Some(Picture { bytes, kind: "image/jpeg" })
+            }
+            None => Some(full),
+        }
+    }
+
     /// Fetches whatever of this list is not on disk, a few at a time, and stops after a run of
     /// misses (the network is down); how many it fetched.
     pub fn warm(self: &Arc<Self>, rels: &[String]) -> usize {
@@ -377,5 +439,52 @@ impl PreviewStore {
         }
         *self.warming.lock().unwrap_or_else(|e| e.into_inner()) = false;
         fetched
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{DynamicImage, ImageFormat, RgbImage, RgbaImage};
+    use std::io::Cursor;
+
+    fn encoded(img: DynamicImage, format: ImageFormat) -> Vec<u8> {
+        let mut out = Cursor::new(Vec::new());
+        img.write_to(&mut out, format).unwrap();
+        out.into_inner()
+    }
+
+    #[test]
+    fn only_the_one_width_the_store_makes_is_asked_for() {
+        assert_eq!(width_of(Some("w=480")), Some(480));
+        assert_eq!(width_of(Some("v=2&w=480")), Some(480));
+        assert_eq!(width_of(Some("w=160")), Some(160));
+        assert_eq!(width_of(Some("w=481")), None, "any other width would be a new file on disk");
+        assert_eq!(width_of(Some("w=abc")), None);
+        assert_eq!(width_of(None), None);
+    }
+
+    #[test]
+    fn a_category_picture_becomes_a_480_wide_jpeg_of_the_same_shape() {
+        let full = encoded(
+            DynamicImage::ImageRgb8(RgbImage::from_pixel(854, 480, image::Rgb([90, 40, 160]))),
+            ImageFormat::WebP,
+        );
+        let small = shrink(&full, 480).expect("shrunk");
+        assert_eq!(picture_type(&small), Some("image/jpeg"));
+        let back = image::load_from_memory(&small).unwrap();
+        assert_eq!((back.width(), back.height()), (480, 269));
+    }
+
+    #[test]
+    fn what_a_jpeg_would_spoil_or_cannot_shrink_is_served_as_it_is() {
+        let small = encoded(DynamicImage::ImageRgb8(RgbImage::new(300, 200)), ImageFormat::Png);
+        assert!(shrink(&small, 480).is_none(), "already narrower");
+        let see_through = encoded(DynamicImage::ImageRgba8(RgbaImage::new(900, 500)), ImageFormat::Png);
+        assert!(shrink(&see_through, 480).is_none(), "a JPEG has no alpha");
+        let gif = encoded(DynamicImage::ImageRgb8(RgbImage::new(900, 500)), ImageFormat::Gif);
+        assert!(shrink(&gif, 480).is_none(), "a GIF may move");
+        assert!(shrink(b"RIFF\0\0\0\0WEBPVP8X\0\0\0\0ANIM", 480).is_none(), "an animated WebP would keep one frame");
+        assert!(shrink(b"not a picture", 480).is_none());
     }
 }
