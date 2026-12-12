@@ -238,6 +238,7 @@ the code, not in this page.
 | [`src/steam.ts`](#srcsteamts) | Finding Steam, and then finding Dota inside it. |
 | [`src/steps.ts`](#srcstepsts) | Work a step at a time. |
 | [`src/stock-files.ts`](#srcstock-filests) | The game's default cosmetics on every hero without the item table (safe mode): files alone, for the |
+| [`src/stock-portraits.ts`](#srcstock-portraitsts) | Hero pictures as Valve drew them, whatever the hero wears: the heroPortraitsStock setting. |
 | [`src/stock-props.ts`](#srcstock-propsts) | Default ward and default courier on everyone (settings stockWards, stockCouriers): every paid ward |
 | [`src/support-prompt.ts`](#srcsupport-promptts) | When the window asking people to support the project comes up on its own. |
 | [`src/terrain-age.ts`](#srcterrain-agets) | Terrains that replace the whole map, and whether the game's own map has moved on since. |
@@ -13354,6 +13355,15 @@ Whether the stock look runs, and which heroes it skips. Normally Settings' stock
  stockLookExcluded; while a plan is on with matchPlanStockOthers, it runs with only the planned
  heroes left out, so even the user's dressed heroes who are not planned show stock.
 
+### `portraitsAsAsked`
+
+```ts
+export function portraitsAsAsked<T extends Parameters<typeof keepStockPortraits>[0]>(settings: Read, built: T): T
+```
+
+The picks' build with Valve's hero pictures kept when Settings asks (heroPortraitsStock): first,
+ before either path uses it, as the Tauri build does.
+
 ### `tableExtras`
 
 ```ts
@@ -14433,6 +14443,43 @@ export function stockFiles(text: string, read: (p: string) => Buffer | null, her
 
 The default look of every hero in `heroes` (short names) as files over the paid items' paths, none
  of them in `taken` (lowercase paths the picks already fill).
+
+## src/stock-portraits.ts
+
+Hero pictures as Valve drew them, whatever the hero wears: the heroPortraitsStock setting.
+
+An arcana or a persona changes the hero's picture in the pick grid, the top bar and the scoreboard.
+The game does it from the item's icon_replacement_hero modifier, and the item builder copies the
+item's picture over the plain one as well (src/item-builder-assets.ts). Someone who wants the look
+in the match but the grid they know asks for neither, so both go: the modifier out of every block,
+the copies out of the files. The minimap's icon stays: it is the hero on the map, not a portrait.
+
+The Tauri build's crates/mm-core/src/schema/stock_portraits.rs, ported.
+
+### `isPortrait`
+
+```ts
+export function isPortrait(file: string): boolean
+```
+
+A file the builder writes as the hero's picture: panorama/images/heroes/ and its selection folder,
+ not its minimap icons.
+
+### `withoutPortraitSwaps`
+
+```ts
+export function withoutPortraitSwaps(block: string): string
+```
+
+An item block without the asset modifiers that swap the hero's picture.
+
+### `keepStockPortraits`
+
+```ts
+export function keepStockPortraits<T extends { list: SchemaPatch[]; beneath: VpkEntry[]; filesShared?: FilesShared }>(built: T): T
+```
+
+The build with Valve's hero pictures kept: no block swaps them, no file covers them.
 
 ## src/stock-props.ts
 

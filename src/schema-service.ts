@@ -13,7 +13,7 @@ import * as patcher from './patcher.ts';
 import * as schema from './schema.ts';
 import { createHarvest, type SchemaInstaller } from './schema-harvest.ts';
 import { createCosmetics } from './schema-cosmetics.ts';
-import { heroesOfTable, safeModeStock, tableExtras } from './schema-extras.ts';
+import { heroesOfTable, portraitsAsAsked, safeModeStock, tableExtras } from './schema-extras.ts';
 import { createBackgroundBuilds, createTableBuild, isItemPick, type BuildStep, type BuildYield, type Refreshed } from './schema-build.ts';
 import { createItemFilesPak } from './item-files-service.ts';
 import type { PakInstaller } from './generated-pak.ts';
@@ -142,7 +142,7 @@ export function createSchemaService({ settings, library, installer, userDataDir,
         const stock = files && safeModeStock(settings, () => base().text, read, log); // the default cosmetics go in the picks' pak too
 
         if (!files || (!picks && !stock)) { files?.clear(); return drop(); }
-        const filled = yield* files.buildSteps(yield* table.buildSteps(base().text, game), game, picks, stock);
+        const filled = yield* files.buildSteps(portraitsAsAsked(settings, yield* table.buildSteps(base().text, game)), game, picks, stock);
         const out = drop(); // the table's, if one was up: the pak takes over after it
         files.commit();
         settings.set('schemaStamp', stampOf(base().stamp)); settings.set('stockLookLeftOut', []); // files have no budget
@@ -153,7 +153,7 @@ export function createSchemaService({ settings, library, installer, userDataDir,
       // through the cache, not around it: this runs on every mod removed, enabled or
       // switched off, and re-extracting 50 MB from the game's pak each time was the wait
       const base = vanillaBase();
-      const { list: own, beneath } = yield* table.buildSteps(base.text, game);
+      const { list: own, beneath } = portraitsAsAsked(settings, yield* table.buildSteps(base.text, game));
       // everybody's look, the stock look and the stock wards and couriers, as Settings asks (src/schema-extras.ts)
       const { list, everyoneLeft, stockLeft } = tableExtras({ settings, records: building.list(), text: base.text, own, beneath, read, log });
       if (everyoneLeft) settings.set('everyoneLeftOut', everyoneLeft);

@@ -14,6 +14,7 @@ import { budgetStockPatches, EVERYONE_ENTRY_BUDGET, filterStockProps, heroesByRe
 import { isOn, storedTargets } from './match-hold.ts';
 import { stockCouriers, stockWards } from './stock-props.ts';
 import { stockFiles } from './stock-files.ts';
+import { keepStockPortraits } from './stock-portraits.ts';
 import type { SchemaPatch } from './schema.ts';
 import type { VpkEntry } from './vpk.ts';
 
@@ -31,6 +32,12 @@ export function stockLookInputs(settings: Read): { on: boolean; excluded: Set<st
     if (planned.length) return { on: true, excluded: new Set(planned) };
   }
   return { on: settings.get('stockLookOn') === true, excluded: heroSet(settings.get('stockLookExcluded')) };
+}
+
+/** The picks' build with Valve's hero pictures kept when Settings asks (heroPortraitsStock): first,
+ *  before either path uses it, as the Tauri build does. */
+export function portraitsAsAsked<T extends Parameters<typeof keepStockPortraits>[0]>(settings: Read, built: T): T {
+  return settings.get('heroPortraitsStock') === true ? keepStockPortraits(built) : built;
 }
 
 /** What the table carries: the own patches and the extras after them, and whom each budget left out
