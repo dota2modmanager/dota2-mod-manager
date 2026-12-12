@@ -5,6 +5,11 @@
 import { useState } from 'react';
 import { isVideo, isAudio, firstSrc, spareSrc, mediaGaveUp, cardSrcset } from '../../ui/media.ts';
 
+/** Pictures that have arrived once since the start. A card is drawn anew each time the scroll comes
+ *  back to it (ModGrid.tsx), and its picture, which the browser still has, went through the
+ *  spinner and the fade again. */
+const arrived = new Set<string>();
+
 interface Props {
   url: string | null;
   hoverPlay?: boolean;
@@ -20,6 +25,7 @@ interface Props {
 export function Media({ url, hoverPlay = false, autoplay = false, fallbackIcon = 'image', eager = false, responsive = false }: Props) {
   const [src, setSrc] = useState(firstSrc(url));
   const [gaveUp, setGaveUp] = useState(false);
+  const [known] = useState(() => !!src && arrived.has(src));
 
   if (!src || gaveUp) {
     return <div className="noimg"><span className="ms">{gaveUp ? 'image_not_supported' : fallbackIcon}</span></div>;
@@ -49,6 +55,6 @@ export function Media({ url, hoverPlay = false, autoplay = false, fallbackIcon =
   const zoom = Number(document.documentElement.style.getPropertyValue('--content-zoom')) || 1;
   const set = responsive && !eager && src === firstSrc(url) ? cardSrcset(url, zoom) : null;
   // marked on arrival, so the card shows a spinner until then and fades the picture in (catalog.css)
-  return <img decoding="async" loading={eager ? 'eager' : 'lazy'} sizes={set ? 'auto' : undefined} srcSet={set ?? undefined} src={src} alt="" data-owned="react" onError={failed}
-    onLoad={(e) => { e.currentTarget.dataset.ready = '1'; }} />;
+  return <img decoding="async" loading={eager ? 'eager' : 'lazy'} sizes={set ? 'auto' : undefined} srcSet={set ?? undefined} src={src} alt="" data-owned="react" data-ready={known ? '1' : undefined} onError={failed}
+    onLoad={(e) => { e.currentTarget.dataset.ready = '1'; arrived.add(src); }} />;
 }

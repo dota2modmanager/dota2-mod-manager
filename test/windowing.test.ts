@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createElement, Fragment } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { covers, gridRows, offsetsOf, rangeAt, segments, spacerHeight } from '../renderer/ui/windowing.ts';
+import { covers, ends, gridRows, offsetsOf, rangeAt, segments, spacerHeight, within } from '../renderer/ui/windowing.ts';
 import { useWindowed } from '../renderer/ui/windowed.ts';
 import { GrowMarker } from '../renderer/ui/growing.ts';
 
@@ -24,6 +24,19 @@ test('range: the rows any part of which is between two heights', () => {
   assert.deepEqual(rangeAt(off, 450, 9000), { start: 4, end: 5 });
   assert.deepEqual(rangeAt(off, 9000, 9500), { start: 5, end: 5 });
   assert.deepEqual(rangeAt(offsetsOf([], 0), 0, 100), { start: 0, end: 0 });
+});
+
+test('ends: scrolled past the list, one spacer stands in for it and no row is drawn', () => {
+  const past = ends(segments(120, [{ start: 120, end: 120 }]));
+  assert.deepEqual(past.before, { drawn: false, start: 0, end: 120 });
+  assert.equal(past.after, null);
+  // the cosmetics start at row 2: a span ending before that drew all but the last two of them
+  assert.deepEqual(within(past.drawn, 2, 120), { start: 2, end: 2 });
+
+  const mid = ends(segments(120, [{ start: 30, end: 50 }]));
+  assert.deepEqual([mid.before?.end, mid.after?.start], [30, 50]);
+  assert.deepEqual(within(mid.drawn, 40, 120), { start: 40, end: 50 });
+  assert.deepEqual(within(mid.drawn, 60, 120), { start: 60, end: 60 });
 });
 
 test('segments: what is drawn, merged, and the stretches between', () => {

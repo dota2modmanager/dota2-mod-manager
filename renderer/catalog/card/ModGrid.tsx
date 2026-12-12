@@ -10,9 +10,9 @@
  * list (an arcana's colours, a map's looks) taking the start of the first line, which is why that
  * line is always drawn. A list in something other than a grid (the home screen's strip of new
  * mods) is one line, drawn whole. */
-import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { cardMotion } from './card-motion.ts';
+import { cardMotion, type Leaving } from './card-motion.ts';
 import type { Mod } from '../types.ts';
 import { keyOf } from '../../core/keys.ts';
 import { ModCard } from './ModCard.tsx';
@@ -88,46 +88,60 @@ export function ModGrid({ mods, grouped = false, withCat = false, emptyText, onR
     },
   });
 
+  // the same list drawn again is the window moving along it: what that brings in is simply there,
+  // and what it takes away is out of sight
+  const listed = useRef<Mod[] | null>(null);
+  const anew = listed.current !== mods;
+  useEffect(() => { listed.current = mods; });
+  const leaving: Leaving = anew ? 'list' : 'scroll';
+
   if (!n) return emptyText ? <EmptyNote text={emptyText} onReset={onReset} /> : null;
 
   /* The top of the list moves: a chip that narrows it slides the cards that stay into their new
    * places and fades out the ones that go (popLayout: a leaving card stops holding its place, so
-   * the rest move at once). That is the first cards, and only while the window still reaches up
-   * to them unbroken; everything else is plain markup, changed in place. A motion element per
+   * the rest move at once). That is the first cards; everything else is plain markup, changed in
+   * place. Which of the two a card is follows from its place in the list alone, never from where
+   * the window stands: React draws a card that changes kind from scratch, and while the kind
+   * depended on the first row still being drawn, a scroll redrew every card on screen, the old
+   * one fading out over the new one fading in (4.15.1). A motion element per
    * card cost up to 100 ms a chip on all 614 heroes, where the same change unanimated stayed
    * under 10 ms, and cards off screen are not seen moving anyway. */
   const moving: ReactElement[] = [];
   const still: ReactElement[] = [];
-  let top = true;
+  /* The spacer above the drawn rows is always in the page, boxless while there is nothing above
+   * them. AnimatePresence keeps a child that goes for one more frame, and a spacer three thousand
+   * pixels tall kept for a frame beside the rows it stood for threw the scroll that far. */
+  const above = (height: number) => <GrowMarker key="before" total={n} className="grid-more" height={height} />;
+  if (!w.segs.some((s) => !s.drawn && s.end < rows.length)) moving.push(above(0));
   for (const seg of w.segs) {
     if (!seg.drawn) {
-      top = false;
-      still.push(<GrowMarker key={seg.end === rows.length ? 'after' : 'before'} total={n} className="grid-more" height={w.spacer(seg)} />);
+      if (seg.end < rows.length) moving.push(above(w.spacer(seg)));
+      else still.push(<GrowMarker key="after" total={n} className="grid-more" height={w.spacer(seg)} />);
       continue;
     }
     for (let r = seg.start; r < seg.end; r++) {
       const row = rows[r];
-      const moves = top && row.start < FIRST_PASS;
-      const into = moves ? moving : still;
       if (row.title) {
+        const moves = row.start < FIRST_PASS;
         const g = mods[row.start]._group;
         const title = catalogLabel(heroName(g || '')) || tr('Прочее');
-        into.push(moves
-          ? <motion.div key={`group:${g ?? ''}`} ref={found} data-line={r} layout="position" exit={cardMotion().exit} transition={cardMotion().transition}
+        (moves ? moving : still).push(moves
+          ? <motion.div key={`group:${g ?? ''}`} ref={found} data-line={r} layout="position" layoutDependency={mods} {...cardMotion()}
             className="group-title">{title}</motion.div>
           : <div key={`group:${g ?? ''}`} ref={found} data-line={r} className="group-title">{title}</div>);
         continue;
       }
       for (let i = row.start; i < row.end; i++) {
         const m = mods[i];
-        into.push(<ModCard key={cardKey(m)} ref={found} mod={m} index={i} withCat={withCat} moves={moves && i < FIRST_PASS}
+        const moves = i < FIRST_PASS;
+        (moves ? moving : still).push(<ModCard key={cardKey(m)} ref={found} mod={m} index={i} withCat={withCat} moves={moves} enters={anew} list={mods}
           onOpen={onOpen} onFavChanged={onFavChanged} />);
       }
     }
   }
   return (
     <>
-      <AnimatePresence mode="popLayout" initial={false}>{moving}</AnimatePresence>
+      <AnimatePresence mode="popLayout" initial={false} custom={leaving}>{moving}</AnimatePresence>
       {still}
     </>
   );

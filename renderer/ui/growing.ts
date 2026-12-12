@@ -58,6 +58,7 @@ export function useGrowing(total: number, resetKey: unknown, ahead: string = AHE
 /** The marker itself: the place the next page goes, with the list's whole length on it. Given a
  *  height it is a windowed list's spacer (ui/windowed.ts), standing in for the rows not drawn. */
 export function GrowMarker({ marker, total, className, height }: { marker?: RefObject<HTMLDivElement | null>; total: number; className: string; height?: number }) {
-  const style = height === undefined ? undefined : { height, marginTop: 0 };
+  // nothing to stand in for: no box either, or a grid would put a gap around it
+  const style = height === undefined ? undefined : height <= 0 ? { display: 'none' } : { height, marginTop: 0 };
   return createElement('div', { ref: marker, className, style, 'data-total': total, 'aria-hidden': 'true' });
 }

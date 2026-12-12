@@ -17,6 +17,7 @@ import { useOrderDrag, type DragSource } from './drag.ts';
 import { plural } from '../ui/format.ts';
 import { GrowMarker } from '../ui/growing.ts';
 import { useWindowed } from '../ui/windowed.ts';
+import { ends, within } from '../ui/windowing.ts';
 
 export function LibraryScreen({ m, actions }: { m: LibraryModel; actions: LibraryActions }) {
   const bindBanner = useCallback((el: HTMLElement) => bindNotice(el, actions.noticeRead), [actions]);
@@ -102,29 +103,28 @@ function LibList({ m, actions }: { m: LibraryModel; actions: LibraryActions }) {
   const shownRows = useRef(m.rows);
   const shownCos = useRef(cos);
   const why = shownRows.current !== m.rows || shownCos.current !== cos ? 'fold' : 'out';
-  useEffect(() => { shownRows.current = m.rows; shownCos.current = cos; });
+  // rows come in with an entrance when the list opens or changes, never because it was scrolled
+  const opened = useRef(false);
+  const enters = why === 'fold' || !opened.current;
+  useEffect(() => { shownRows.current = m.rows; shownCos.current = cos; opened.current = true; });
 
   if (m.empty) return <div className="lib-list" id="libList" ref={ref}><div className="empty-note">{m.empty}</div></div>;
-  const drawn = w.segs.find((s) => s.drawn) ?? { start: 0, end: 0 };
-  const before = w.segs[0] && !w.segs[0].drawn ? w.segs[0] : null;
-  const last = w.segs[w.segs.length - 1];
-  const after = last && !last.drawn ? last : null;
-  const from = (lo: number, hi: number) => ({ start: Math.max(lo, drawn.start), end: Math.min(hi, drawn.end) });
-  const mods = from(0, m.rows.length);
+  const { before, drawn, after } = ends(w.segs);
+  const mods = within(drawn, 0, m.rows.length);
   const cosAt = m.rows.length + head;
-  const cosShown = from(cosAt, keys.length);
+  const cosShown = within(drawn, cosAt, keys.length);
   return (
     <div className="lib-list" id="libList" ref={ref}>
       {before && <GrowMarker total={m.rows.length} className="lib-more" height={w.spacer(before)} />}
       {/* a row that goes folds away before it leaves the page (row-motion.ts) */}
       <AnimatePresence initial={false} custom={why}>
         {m.rows.slice(mods.start, mods.end).map((r) => (r.kind === 'pack'
-          ? <PackRow key={r.id} p={r} masterOff={m.masterOff} actions={actions} motionKey={m.motion} />
-          : <ModRow key={r.id} r={r} masterOff={m.masterOff} actions={actions} motionKey={m.motion} />))}
+          ? <PackRow key={r.id} p={r} masterOff={m.masterOff} actions={actions} motionKey={m.motion} enters={enters} />
+          : <ModRow key={r.id} r={r} masterOff={m.masterOff} actions={actions} motionKey={m.motion} enters={enters} />))}
       </AnimatePresence>
       {head > 0 && drawn.start <= m.rows.length && drawn.end > m.rows.length && <CosmeticsHead m={m} actions={actions} />}
       <AnimatePresence initial={false} custom={why}>
-        {cos.slice(cosShown.start - cosAt, cosShown.end - cosAt).map((r) => <ModRow key={r.id} r={r} masterOff={m.masterOff} actions={actions} motionKey={m.motion} />)}
+        {cos.slice(cosShown.start - cosAt, cosShown.end - cosAt).map((r) => <ModRow key={r.id} r={r} masterOff={m.masterOff} actions={actions} motionKey={m.motion} enters={enters} />)}
       </AnimatePresence>
       {after && <GrowMarker total={m.rows.length} className="lib-more" height={w.spacer(after)} />}
     </div>
