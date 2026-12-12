@@ -7,6 +7,8 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 import { registerSettingsIpc } from '../src/ipc-settings.ts';
@@ -16,8 +18,8 @@ import { registerAgainst } from './helpers/fake-electron.ts';
 const BETA = path.join('C:', 'Steam', 'steamapps', 'common', 'dota 2 beta');
 const GAME = path.join(BETA, 'game');
 
-function stand({ picked = [] as string[], signIn = async () => ({ id: '1', username: 'misha' }) as unknown } = {}) {
-  const store = new Map<string, unknown>();
+function stand({ picked = [] as string[], signIn = async () => ({ id: '1', username: 'misha' }) as unknown, running = false, game = undefined as string | undefined } = {}) {
+  const store = new Map<string, unknown>(game ? [['dotaGamePath', game]] : []);
   const log: string[] = [];
   const window = { isDestroyed: () => false, show: () => log.push('show'), focus: () => log.push('focus') };
   const channels = registerAgainst(() => registerSettingsIpc({
@@ -40,6 +42,9 @@ function stand({ picked = [] as string[], signIn = async () => ({ id: '1', usern
     setPresenceView: (v: string) => log.push(`view ${v}`),
     updater: () => ({ recheck: () => log.push('recheck') }),
     win: () => window,
+    dotaIsRunning: async () => running,
+    diag: (m: string) => log.push(m),
+    schemaService: { refreshInBackground: async () => { log.push('build'); } },
   } as never), {
     dialog: { showOpenDialog: async () => ({ canceled: picked.length === 0, filePaths: picked }) },
   });
@@ -141,4 +146,28 @@ test('the support window counts a launch once per run, however often the window 
   assert.equal((s.store.get('supportPrompt') as { launches: number }).launches, 3);
   assert.deepEqual(await s.call('support:choose', 'done'), { ok: true });
   assert.deepEqual(await s.call('support:state'), { due: false });
+});
+
+test('the ConVars switches write gameinfo.gi with Dota closed, and wait for the next start with it open', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-settings-convars-'));
+  try {
+    fs.mkdirSync(path.join(root, 'dota'));
+    fs.writeFileSync(path.join(root, 'dota', 'gameinfo.gi'), '"GameInfo"\n{\n\tConVars\n\t{\n\t}\n}\n');
+    const open = stand({ running: true, game: root });
+    assert.deepEqual(await open.call('settings:set', 'allEmoticons', true), { view: true });
+    assert.ok(open.log.some((l) => l.includes('Dota is running')));
+    assert.ok(!fs.readFileSync(path.join(root, 'dota', 'gameinfo.gi'), 'latin1').includes('emoticons'));
+    const closed = stand({ game: root });
+    await closed.call('settings:set', 'allEmoticons', true);
+    assert.ok(fs.readFileSync(path.join(root, 'dota', 'gameinfo.gi'), 'latin1').includes('dota_hud_chat_enable_all_emoticons'));
+    fs.writeFileSync(path.join(root, 'dota', 'gameinfo.gi'), 'no brace');
+    await closed.call('settings:set', 'forceDotaPlus', true);
+    assert.ok(closed.log.some((l) => l.startsWith('gameinfo convars: gameinfo.gi')), 'a file it cannot edit is said in the log');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("the heroes left out of everybody's look build the table again", async () => {
+  const s = stand();
+  await s.call('settings:set', 'everyoneExcluded', ['axe']);
+  assert.ok(s.log.includes('build'));
 });

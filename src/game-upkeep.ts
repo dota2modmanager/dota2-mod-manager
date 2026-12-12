@@ -10,6 +10,7 @@
  * half-succeed, and the client has already read the files anyway. The app says it is waiting and
  * tries again after the game exits.
  */
+import * as convars from './gameinfo-convars.ts';
 import { execFile } from 'node:child_process';
 
 import * as gamelang from './gamelang.ts';
@@ -230,6 +231,15 @@ export function createGameUpkeep({
       // a Dota update overwrites the patched gameinfo and moves the item table: put both back
       // before the user gets a chance to launch the game with a half-applied setup
       { name: 'repair at start', run: repair.repairAtStart },
+      // Dota Plus and the emoticons (src/gameinfo-convars.ts): a patch or Steam's file check put
+      // Valve's gameinfo.gi back; Dota holds it open while it runs, and the next start writes it
+      {
+        name: 'gameinfo convars',
+        run: async () => {
+          if (await isRunning()) diag('gameinfo convars: Dota is running, trying on the next start');
+          else convars.reconcile(settings.get('dotaGamePath'), settings, diag);
+        },
+      },
       // the arcana bases the picks need, if the last run closed before one came or a newer one
       // was published: in the background, and what comes builds the table again
       { name: 'arcana bases', run: () => schemaService.askForBases() },

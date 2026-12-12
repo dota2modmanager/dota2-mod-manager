@@ -9,6 +9,8 @@
  * hand, so a mod comes out the way removing it from My mods would, and the patch comes out the
  * way the safe-mode switch would. */
 import { removeNotice } from './notice-text.ts';
+import { removeCfg } from './match-gsi.ts';
+import * as convars from './gameinfo-convars.ts';
 import type { LibFile, LibRecord } from './types.ts';
 
 /** What of the installer the removal asks. */
@@ -20,7 +22,7 @@ export interface RemovingInstaller {
 
 /** The app's services the removal borrows, so it removes the way the app does. */
 export interface RemoveEverythingDeps {
-  settings: { get(key: string): unknown };
+  settings: { get(key: string): unknown; set(key: string, value: unknown): unknown };
   library: { list(): LibRecord[]; removeRecord(id: string): unknown };
   installer: RemovingInstaller;
   schemaService: { setEnabled(on: boolean): unknown };
@@ -65,6 +67,18 @@ export function removeEverything({ settings, library, installer, schemaService, 
    * replaces the anti-cheat window's words. */
   if (notice && settings.get('dotaGamePath')) {
     try { removeNotice(installer.langFolder()); } catch (err) { errors.push(`notice: ${(err as Error)?.message || err}`); }
+  }
+  // match mode's file sends Dota's match to a port nothing answers once the app is gone, and while the
+  // app stays and the mode stays on it would be written back, so the mode goes off with it; the
+  // ConVars lines would be written back at the next start, so their switches go too
+  if (mods || notice) {
+    const game = settings.get('dotaGamePath');
+    if (typeof game === 'string' && game) {
+      try { removeCfg(game); } catch (err) { errors.push(`match mode: ${(err as Error)?.message || err}`); }
+      try { convars.sync(game, []); } catch (err) { errors.push(`gameinfo convars: ${(err as Error)?.message || err}`); }
+    }
+    for (const [key, value] of [['matchMode', false], ['matchHero', null], ['matchPlanHeroes', []], ['matchPlanned', false], ['matchPlanEnded', null],
+      ...convars.SETTINGS.map((k) => [k, false] as const)] as const) settings.set(key, value);
   }
   return { errors, removed };
 }

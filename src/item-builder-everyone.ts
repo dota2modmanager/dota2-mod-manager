@@ -48,6 +48,7 @@
  * on Juggernaut first (five slots, about 140 wearables), then every hero (2026-10-30). The table is
  * walked once whatever the number of heroes: a walk a hero was 118 ms each.
  */
+import { slotHeroes } from './match-hold.ts';
 import { listItems, inferredItemSlot, type SchemaItem, type SchemaPatch } from './schema.ts';
 import { canonicalItemSlot, isPersonaItem, itemHeroes } from './item-builder-slots.ts';
 import { asItem } from './item-builder.ts';
@@ -206,4 +207,16 @@ export function everyoneWears(text: string, list: SchemaPatch[], beneath: VpkEnt
     });
   }
   return out;
+}
+
+/** The heroes everybody's look is built for: none named (undefined) is every hero the picks dress;
+ *  with heroes left out in Settings (everyoneExcluded), the ones the switched-on picks dress but those. */
+export function everyoneHeroes(records: readonly { slot?: unknown; categoryId?: unknown; enabled?: unknown }[], excluded: unknown): string[] | undefined {
+  if (!Array.isArray(excluded) || !excluded.length) return undefined;
+  const out = new Set<string>();
+  for (const r of records) {
+    if (r.enabled === false || r.categoryId !== 'cosmetic') continue;
+    for (const h of slotHeroes(String(r.slot ?? ''))) if (!excluded.includes(h)) out.add(h);
+  }
+  return [...out];
 }

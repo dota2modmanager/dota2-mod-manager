@@ -13,7 +13,7 @@ import * as patcher from './patcher.ts';
 import * as schema from './schema.ts';
 import { createHarvest, type SchemaInstaller } from './schema-harvest.ts';
 import { createCosmetics } from './schema-cosmetics.ts';
-import { everyoneWears } from './item-builder-everyone.ts';
+import { everyoneHeroes, everyoneWears } from './item-builder-everyone.ts';
 import { createBackgroundBuilds, createTableBuild, isItemPick, type BuildStep, type BuildYield, type Refreshed } from './schema-build.ts';
 import { createItemFilesPak } from './item-files-service.ts';
 import type { PakInstaller } from './generated-pak.ts';
@@ -152,9 +152,9 @@ export function createSchemaService({ settings, library, installer, userDataDir,
       // switched off, and re-extracting 50 MB from the game's pak each time was the wait
       const base = vanillaBase();
       const { list: own, beneath } = yield* table.buildSteps(base.text, game);
-      // every other player of the hero in the user's look, when asked for (src/item-builder-everyone.ts)
-      const pak = () => sharedVpkIndex(path.join(game, 'dota', 'pak01_dir.vpk'));
-      const list = settings.get('everyoneWearsMine') ? [...own, ...everyoneWears(base.text, own, beneath, (p) => pak().read(p))] : own;
+      // every other player of the hero in the user's look, when asked for, but the heroes left out in Settings (src/item-builder-everyone.ts)
+      const pak = () => sharedVpkIndex(path.join(game, 'dota', 'pak01_dir.vpk')), heroes = everyoneHeroes(building.list(), settings.get('everyoneExcluded'));
+      const list = settings.get('everyoneWearsMine') && heroes?.length !== 0 ? [...own, ...everyoneWears(base.text, own, beneath, (p) => pak().read(p), heroes)] : own;
       if (!list.length) return drop();
       const res = yield* schema.deploySteps({ gamePath: game, folder: patcher.FOLDER, patches: list, base, beneath });
       settings.set('schemaStamp', stampOf(res.stamp)); settings.set('schemaPending', false);

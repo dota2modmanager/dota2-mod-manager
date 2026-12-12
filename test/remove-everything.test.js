@@ -16,8 +16,9 @@ function world({ patched = true, recs } = {}) {
     { id: 'p', name: 'Pack', kind: 'pack', files: [] },
     { id: 'off', name: 'Off', files: [{ dest: 'o' }], enabled: false },
   ];
+  const stored = { schemaPatch: patched, dotaGamePath: path.join(lang, 'no-game-here'), matchMode: true, matchHero: 'luna', forceDotaPlus: true, allEmoticons: true };
   const deps = {
-    settings: { get: (k) => ({ schemaPatch: patched, dotaGamePath: 'C:/dota' })[k] },
+    settings: { get: (k) => stored[k], set: (k, v) => { stored[k] = v; } },
     library: { list: () => list, removeRecord: (id) => { calls.push(`record:${id}`); list = list.filter((r) => r.id !== id); } },
     installer: {
       langFolder: () => lang,
@@ -26,7 +27,7 @@ function world({ patched = true, recs } = {}) {
     },
     schemaService: { setEnabled: (on) => calls.push(`patch:${on}`) },
   };
-  return { deps, calls, left: () => list };
+  return { deps, calls, stored, left: () => list };
 }
 
 test('the patch is reverted before any mod comes out, and every mod goes', async () => {
@@ -38,6 +39,8 @@ test('the patch is reverted before any mod comes out, and every mod goes', async
   assert.ok(w.calls.includes('pack:p'));
   assert.ok(w.calls.includes('remove:off:false'), 'a switched-off mod is taken out from where it sleeps');
   assert.deepEqual(w.left(), []);
+  // match mode, its hero, and the ConVars switches go with the mods: otherwise they come back at the next start
+  assert.deepEqual([w.stored.matchMode, w.stored.matchHero, w.stored.forceDotaPlus, w.stored.allEmoticons], [false, null, false, false]);
 });
 
 test('safe mode left on: nothing to revert', async () => {

@@ -4,6 +4,8 @@
 import crypto from 'node:crypto';
 
 const SIG_PREFIX = '...\\..\\..\\dota\\gameinfo_branchspecific.gi';
+/** gameinfo.gi's own entry: the ConVars switches (src/gameinfo-convars.ts) edit that file too. */
+const GAMEINFO_PREFIX = '...\\..\\..\\dota\\gameinfo.gi';
 
 /** A file's hashes as the signature list writes them, uppercase hex. */
 export interface Hashes { sha1: string; crc: string }
@@ -87,5 +89,29 @@ export function stripSignatures(text: string): string {
   if (digest === -1) return text;
   const kept = lines.filter((l, i) => i <= digest || !l.startsWith(SIG_PREFIX + '~'));
   while (kept.length && !kept[kept.length - 1].trim()) kept.pop();
+  return kept.join('\r\n') + '\r\n';
+}
+
+/**
+ * The signature list with our own line for gameinfo.gi replaced: the one after the DIGEST line taken
+ * off, and one for `buf` appended when there is a `buf`. Valve's entry before the DIGEST stays, and
+ * so does our line for the branch file. A list with nothing to change comes back as it was, and one
+ * with no DIGEST is not touched at all: nothing in it could be told apart as ours.
+ */
+export function withGameinfoLine(text: string, buf: Buffer | null): string {
+  const lines = text.split(/\r?\n/);
+  const digest = lines.findIndex((l) => l.startsWith('DIGEST:'));
+  if (digest === -1) return text;
+  const ours = GAMEINFO_PREFIX + '~';
+  let want: string | null = null;
+  if (buf) {
+    const { sha1, crc } = fileHashes(buf);
+    want = `${ours}SHA1:${sha1};CRC:${crc}`;
+  }
+  const had = lines.slice(digest + 1).filter((l) => l.startsWith(ours)).map((l) => l.trim());
+  if (had.length === (want ? 1 : 0) && (!want || had[0] === want)) return text;
+  const kept = lines.filter((l, i) => i <= digest || !l.startsWith(ours));
+  while (kept.length && !kept[kept.length - 1].trim()) kept.pop();
+  if (want) kept.push(want);
   return kept.join('\r\n') + '\r\n';
 }

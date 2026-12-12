@@ -3,6 +3,7 @@
  * Both settings handlers answer with the whole view rather than the bare store, because the
  * renderer caches whatever it is handed - see src/settings-view.ts for what that cost once.
  */
+import * as convars from './gameinfo-convars.ts';
 import { picturesIn } from './preview-cache.ts';
 import path from 'node:path';
 
@@ -14,14 +15,18 @@ import { choose, counted, due, readPrompt } from './support-prompt.ts';
 import { setDownloadProxy, testDownloadProxy, validateDownloadProxy } from './download-proxy.ts';
 import type { AppContext } from './app-context.ts';
 
+/** The settings the item table is built from: a change builds it again (the Tauri build's owner_settings.rs list,
+ *  as far as this build acts on them). */
+const REBUILDS = new Set(['everyoneWearsMine', 'everyoneExcluded']);
+
 /** Register this module's channels, over the services and callbacks src/main.ts hands it. */
 export function registerSettingsIpc({
   // The four read late are main-process state that changes while the app runs; setPresenceView
   // writes one back. Passing values here would freeze them at registration time.
   applyPresenceSetting, applyBackground, catalog, previewStore, discordAuth, findDotaGamePath, moveLangFolder,
   refreshPresence, remoteConfig, schemaService, settings, settingsView, validateGamePath,
-  langFolder, keepModFolder, patchWatcher, setPresenceView, updater, win,
-}: Pick<AppContext, 'applyPresenceSetting' | 'applyBackground' | 'catalog' | 'previewStore' | 'discordAuth' | 'findDotaGamePath' | 'moveLangFolder' | 'refreshPresence' | 'remoteConfig' | 'schemaService' | 'settings' | 'settingsView' | 'validateGamePath' | 'langFolder' | 'keepModFolder' | 'patchWatcher' | 'setPresenceView' | 'updater' | 'win'>): void {
+  langFolder, keepModFolder, patchWatcher, setPresenceView, updater, win, dotaIsRunning, diag,
+}: Pick<AppContext, 'dotaIsRunning' | 'diag' | 'applyPresenceSetting' | 'applyBackground' | 'catalog' | 'previewStore' | 'discordAuth' | 'findDotaGamePath' | 'moveLangFolder' | 'refreshPresence' | 'remoteConfig' | 'schemaService' | 'settings' | 'settingsView' | 'validateGamePath' | 'langFolder' | 'keepModFolder' | 'patchWatcher' | 'setPresenceView' | 'updater' | 'win'>): void {
   const { dialog, ipcMain } = electron();
   /* The beta channel, from the switch in settings and the list in the signed config.
    *
@@ -84,7 +89,17 @@ export function registerSettingsIpc({
     // the tray's menu speaks the language too, and the switch is the tray itself
     if (key === 'runInBackground' || key === 'uiLang') applyBackground();
     // the table is what the switch changes; the bar at the bottom counts the build
-    if (key === 'everyoneWearsMine') void schemaService.refreshInBackground();
+    if (REBUILDS.has(key)) void schemaService.refreshInBackground();
+    // Dota Plus and the emoticons are lines in gameinfo.gi, which Dota holds open while it runs
+    if ((convars.SETTINGS as readonly string[]).includes(key)) {
+      return dotaIsRunning().then((running) => {
+        if (running) diag('gameinfo convars: Dota is running, applying on next start');
+        else {
+          try { convars.reconcile(settings.get('dotaGamePath'), settings, diag); } catch (e) { diag(`gameinfo convars: ${errorText(e)}`); }
+        }
+        return settingsView();
+      });
+    }
     return settingsView();
   });
 

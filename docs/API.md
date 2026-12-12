@@ -72,6 +72,7 @@ the code, not in this page.
 | [`src/game-repair.ts`](#srcgame-repairts) | Putting the game back after something else changed it (src/game-upkeep.ts runs this at start |
 | [`src/game-upkeep.ts`](#srcgame-upkeepts) | Keeping the game folder the way the user left it, while other programs change it underneath. |
 | [`src/game-watch.ts`](#srcgame-watchts) | Is Dota open right now, asked every few seconds and told to the window when it changes. |
+| [`src/gameinfo-convars.ts`](#srcgameinfo-convarsts) | Console variables the game reads at start from the ConVars block of gameinfo.gi: two switches in |
 | [`src/gamelang-folders.ts`](#srcgamelang-foldersts) | Making and moving the dota_<lang> folders (src/gamelang.ts has the rule): whether a voice pack is |
 | [`src/gamelang-steam.ts`](#srcgamelang-steamts) | What Steam says about the game's language (src/gamelang.ts has the rule): the -language in the |
 | [`src/gamelang.ts`](#srcgamelangts) | Which dota_<lang> folder the game actually mounts. |
@@ -3445,6 +3446,97 @@ export function createGameWatch({ isRunning, send, everyMs = 5000, openMs = 1000
 @param openMs     how often to ask while it is open
 ```
 
+## src/gameinfo-convars.ts
+
+Console variables the game reads at start from the ConVars block of gameinfo.gi: two switches in
+Settings, one forcing Dota Plus on the client and one unlocking every chat emoticon.
+
+The lines go into the game's own gameinfo.gi, each ending in the marker the search-path patch uses,
+so taking them out again is dropping every line that carries it: the file is Valve's again byte for
+byte. A Dota update or Steam's file check puts Valve's file back, so the lines are written again at
+every start (src/game-upkeep.ts) and whenever a switch flips. Where the game keeps a signature list
+(Windows), it records gameinfo.gi too, so our line for the edited file goes after the DIGEST, the
+way src/patcher.ts signs the branch file.
+
+Texts here are the files as latin1: one char per byte. The Tauri build's
+crates/mm-core/src/game/gameinfo_convars.rs, ported.
+
+### `DOTA_PLUS`
+
+```ts
+export const DOTA_PLUS: readonly Pair[] = [
+```
+
+Dota Plus on the client: the Plus-only parts of the game shown as if subscribed.
+
+### `EMOTICONS`
+
+```ts
+export const EMOTICONS: readonly Pair[] = [['dota_hud_chat_enable_all_emoticons', '1']]
+```
+
+Every chat emoticon usable, not only the owned ones.
+
+### `SETTINGS`
+
+```ts
+export const SETTINGS = ['forceDotaPlus', 'allEmoticons'] as const
+```
+
+The settings that switch each group on.
+
+### `wanted`
+
+```ts
+export function wanted(settings: { get(key: string): unknown }): Pair[]
+```
+
+The variables the settings ask for, in a fixed order.
+
+### `strip`
+
+```ts
+export const strip = (text: string): string => (text.match(/[^\n]*\n|[^\n]+$/g) ?? []).filter((l) => !l.includes(MARKER)).join('')
+```
+
+The file without any line of ours.
+
+### `withConvars`
+
+```ts
+export function withConvars(base: string, convars: readonly Pair[]): string
+```
+
+Valve's file (no line of ours in it) with the variables added: at the end of its ConVars block, or
+ in a block of our own before the file's last brace when it has none. A variable Valve already sets
+ to the same value is left to Valve's line.
+
+### `target`
+
+```ts
+export function target(text: string, convars: readonly Pair[]): string
+```
+
+What gameinfo.gi should read with these variables in it.
+
+### `sync`
+
+```ts
+export function sync(game: string, convars: readonly Pair[]): boolean
+```
+
+Bring the game's gameinfo.gi, and its signature list where there is one, to what the settings ask
+ for. Writes nothing when both already agree. Answers whether a file was written.
+
+### `reconcile`
+
+```ts
+export function reconcile(game: string | null | undefined, settings: { get(key: string): unknown }, log: (msg: string) => void): void
+```
+
+At start and when a switch flips: the settings' variables written, a line to the log when anything
+ changed. No game path, nothing to do.
+
 ## src/gamelang-folders.ts
 
 Making and moving the dota_<lang> folders (src/gamelang.ts has the rule): whether a voice pack is
@@ -6130,6 +6222,15 @@ dressed. Merged after the build's own, whose files and blocks win where both nam
 @param read     a file of the game's pak01, for its stock items and the invisible box
 @param heroes   only these, as items_game names them without npc_dota_hero_; none: all of them
 ```
+
+### `everyoneHeroes`
+
+```ts
+export function everyoneHeroes(records: readonly { slot?: unknown; categoryId?: unknown; enabled?: unknown }[], excluded: unknown): string[] | undefined
+```
+
+The heroes everybody's look is built for: none named (undefined) is every hero the picks dress;
+ with heroes left out in Settings (everyoneExcluded), the ones the switched-on picks dress but those.
 
 ## src/item-builder-fx-patch.ts
 
@@ -10862,6 +10963,17 @@ export function stripSignatures(text: string): string
 Same for the signature list: our line is appended after the DIGEST line, so anything of
 ours past that point comes off and the file the game shipped is left behind.
 
+### `withGameinfoLine`
+
+```ts
+export function withGameinfoLine(text: string, buf: Buffer | null): string
+```
+
+The signature list with our own line for gameinfo.gi replaced: the one after the DIGEST line taken
+off, and one for `buf` appended when there is a `buf`. Valve's entry before the DIGEST stays, and
+so does our line for the branch file. A list with nothing to change comes back as it was, and one
+with no DIGEST is not touched at all: nothing in it could be told apart as ours.
+
 ## src/patcher.ts
 
 Search-path patch: registers an extra content folder ahead of the game's own, which
@@ -10918,6 +11030,16 @@ What the install looks like right now.
 ships no `dota.signatures`, so on Linux there is nothing to sign the patch into and nothing
 to check it against - which is not the same as an unsigned patch, and callers have to tell
 the two apart or a Linux user gets a permanent warning about a file that was never there.
+
+### `writeAtomic`
+
+```ts
+export function writeAtomic(file: string, buf: Buffer): void
+```
+
+Write via a temp file + rename: a half-written gameinfo means the game will not start.
+Windows refuses to rename over a file another process has open (Steam holds gameinfo
+while the app is up), so fall back to replacing the target in place.
 
 ### `apply`
 

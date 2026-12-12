@@ -115,7 +115,7 @@ function backupOnce(file: string, backupDir: string, clean: (text: string) => st
 // Write via a temp file + rename: a half-written gameinfo means the game will not start.
 // Windows refuses to rename over a file another process has open (Steam holds gameinfo
 // while the app is up), so fall back to replacing the target in place.
-function writeAtomic(file: string, buf: Buffer): void {
+export function writeAtomic(file: string, buf: Buffer): void {
   const tmp = file + '.mmtmp';
   fs.writeFileSync(tmp, buf);
   try {

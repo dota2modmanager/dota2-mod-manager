@@ -53,7 +53,7 @@ const UNINSTALL_WIPE_DATA = 4;
  * @param deps.appRoot       where preload-uninstall.js and renderer/ live
  */
 export function uninstallFlow({ settings, library, installer, schemaService, diag, appRoot }: {
-  settings: Pick<Settings, 'get'>; library: Pick<Library, 'list' | 'removeRecord'>; installer: UninstallInstaller;
+  settings: Pick<Settings, 'get' | 'set'>; library: Pick<Library, 'list' | 'removeRecord'>; installer: UninstallInstaller;
   schemaService: { setEnabled(on: boolean): unknown }; diag: (msg: string) => void; appRoot: string;
 }): { open: () => Electron.BrowserWindow } {
   const { app, BrowserWindow, ipcMain } = electron();

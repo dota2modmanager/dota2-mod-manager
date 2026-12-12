@@ -45,6 +45,11 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
   - The switch for stock looks on everyone else while a plan is on is kept and triggers a
     rebuild, but the stock look itself is not built (it belongs with the other Match options
     below).
+- **Dota Plus and every emoticon** (`src/gameinfo-convars.ts`): console variables in gameinfo.gi,
+  from `crates/mm-core/src/game/gameinfo_convars.rs`.
+- **Heroes left out of "everyone wears mine"** (`everyoneExcluded`). `main` also caps how many
+  models that adds (`item_builder_everyone_budget.rs`, issue #414). That cap is not here yet, so a
+  large look on many heroes can still run past the game's limit.
 
 ## Known gaps
 
@@ -56,7 +61,7 @@ The unported channels, by group, are in `src/unported-channels.ts`. Beyond those
   `cosmetics:pick` (`targetItemId`, an effect taken from another item), `decor:install` (`tint`,
   `facets`, `kind`). `creator:export` is called without the pictures it used to be handed.
 - **Settings the window keeps that nothing acts on yet:** the Match options (stock looks, wards,
-  couriers, ward rings, Dota Plus, emoticons, portraits), pedestals, the map's line style, the
+  couriers, ward rings, portraits), pedestals, the map's line style, the
   profile's privacy, links and pins, `autoPack`, `modPreview3d`, `crashAutoSend`. This build
   sends no telemetry, whatever `telemetry` says.
 - **Accessibility:** `main`'s window no longer has `renderer/ui/a11y.ts`. See the note in
