@@ -62,6 +62,7 @@ the code, not in this page.
 | [`src/electron.ts`](#srcelectronts) | Electron's main-process API, asked for at the moment it is used. |
 | [`src/emblem-ring.ts`](#srcemblem-ringts) | An emblem mod draws on the ring under the selected hero, and Dota hides that ring unless the |
 | [`src/error-text.ts`](#srcerror-textts) | What a caught error says, as one line of text. |
+| [`src/everyone-budget.ts`](#srceveryone-budgetts) | How much of everybody's look (src/item-builder-everyone.ts) the game can take, and whose. |
 | [`src/feature-gate.ts`](#srcfeature-gatets) | Is this feature switched off right now? |
 | [`src/file-tx-journal.ts`](#srcfile-tx-journalts) | The half of FileTx that outlives the process. |
 | [`src/file-tx.ts`](#srcfile-txts) | All of it, or none of it. |
@@ -221,6 +222,7 @@ the code, not in this page.
 | [`src/safe-zip.ts`](#srcsafe-zipts) | The one door every foreign archive comes through. |
 | [`src/schema-build.ts`](#srcschema-buildts) | Building the item table (src/schema-service.ts is the door: what goes into the table, when it is |
 | [`src/schema-cosmetics.ts`](#srcschema-cosmeticsts) | The free cosmetics (src/schema-service.ts): the slots the game has a free base item for and what |
+| [`src/schema-extras.ts`](#srcschema-extrasts) | What the item table carries beyond the user's own picks, from the Match options in Settings: the |
 | [`src/schema-harvest.ts`](#srcschema-harvestts) | A mod's own item tables (src/schema-service.ts): the blocks it changed, lifted out on install and |
 | [`src/schema-items.ts`](#srcschema-itemsts) | Reading items_game.txt (src/schema.ts): the items section, one item's fields, the list the |
 | [`src/schema-kv.ts`](#srcschema-kvts) | KeyValues navigation for items_game.txt (src/schema.ts): finding a block's braces and walking |
@@ -235,6 +237,8 @@ the code, not in this page.
 | [`src/steam-appstate.ts`](#srcsteam-appstatets) | What Steam's own manifest says about Dota right now (issue #427). Pressing Play while Steam is |
 | [`src/steam.ts`](#srcsteamts) | Finding Steam, and then finding Dota inside it. |
 | [`src/steps.ts`](#srcstepsts) | Work a step at a time. |
+| [`src/stock-files.ts`](#srcstock-filests) | The game's default cosmetics on every hero without the item table (safe mode): files alone, for the |
+| [`src/stock-props.ts`](#srcstock-propsts) | Default ward and default courier on everyone (settings stockWards, stockCouriers): every paid ward |
 | [`src/support-prompt.ts`](#srcsupport-promptts) | When the window asking people to support the project comes up on its own. |
 | [`src/terrain-age.ts`](#srcterrain-agets) | Terrains that replace the whole map, and whether the game's own map has moved on since. |
 | [`src/toolchain-bucket.ts`](#srctoolchain-bucketts) | The toolchain's copy in our bucket: where it is, what it is called, and when it is asked first. |
@@ -3033,6 +3037,90 @@ export function errorText(err: unknown): string
 ```
 
 The error's message, or the thrown value as text when it carries none.
+
+## src/everyone-budget.ts
+
+How much of everybody's look (src/item-builder-everyone.ts) the game can take, and whose.
+
+The look on everybody puts one of the user's models under the path of every other item of a hero's
+slot, so a big library writes thousands of paths over a few hundred models: 583 picks dressed 9,082
+items under 9,706 paths (reported 2026-11-03). Past somewhere between 5,462 and 6,574 entries in the
+mod folder's paks, the game started handing out wrong models: Skywrath Mage's Arcane Bolt and
+Concussive Shot flew with a stranger's hands or chest on them (#414). It is the count and not any
+one file, and not the pak: the same files spread over pak02 to pak05 broke the same way.
+
+So every hero the user built is dressed except those they leave out in Settings, and a hero goes in
+whole or not at all, the one built most lately first, while the table's whole pak stays under a
+budget a thousand entries short of the last count seen working. Those left out are named in
+Settings, so a long list never breaks the game in silence.
+
+The Tauri build's crates/mm-core/src/item_builder/item_builder_everyone_budget.rs, with
+budget_stock_patches and filter_stock_props from its schema_service.rs, ported.
+
+### `EVERYONE_ENTRY_BUDGET`
+
+```ts
+export const EVERYONE_ENTRY_BUDGET = 4500
+```
+
+Entries the mod folder's paks may hold with everybody's look in them: 5,462 was seen working.
+
+### `STOCK_ENTRY_BUDGET`
+
+```ts
+export const STOCK_ENTRY_BUDGET = 10_500
+```
+
+Entries the whole table pak (own picks, everybody's look and stock on everyone) may hold with
+ default cosmetics on everyone. Stock on all 125 heroes made 9,826 entries and ran in hero demo with
+ no wrong models: the #414 limit above hit only the user's own models.
+
+### `heroesByRecency`
+
+```ts
+export function heroesByRecency(records: readonly { slot?: unknown; enabled?: unknown; installedAt?: unknown }[]): string[]
+```
+
+The heroes of the user's item builder picks (skywrath_mage), the one picked most lately first. A
+ switched-off pick does not count; ties go by name.
+
+### `Budgeted`
+
+```ts
+export interface Budgeted
+```
+
+What the budget kept and whom it left out.
+
+### `withinBudget`
+
+```ts
+export function withinBudget(patches: [string, SchemaPatch][], own: readonly SchemaPatch[], beneath: readonly VpkEntry[], order: readonly string[], budget: number): Budgeted
+```
+
+Everybody's look as far as the budget goes: whole heroes in `order`, each taken only if the paths
+ it adds fit beside those already in. `own` and `beneath` are the build's own files, in the pak
+ whatever happens. A hero with something to dress that `order` does not name goes last, in the
+ table's order.
+
+### `budgetStockPatches`
+
+```ts
+export function budgetStockPatches(all: [string, SchemaPatch][], list: readonly SchemaPatch[], beneath: readonly VpkEntry[], heroes: readonly string[], budget: number): Budgeted
+```
+
+Stock patches and files already covered by own picks, the bases or everybody's look dropped, then
+ whole heroes kept in `heroes` order while the pak stays within `budget`.
+
+### `filterStockProps`
+
+```ts
+export function filterStockProps(patches: readonly SchemaPatch[], wardSplit: number, list: readonly SchemaPatch[], beneath: readonly VpkEntry[]): { kept: SchemaPatch[]; wards: number; couriers: number }
+```
+
+Stock-prop patches whose id is already in `list` dropped, and any file whose path is in `list`,
+ `beneath` or an earlier kept patch. A patch left with no file is kept: a visuals-only change (a skin
+ or particles taken off) still applies. Answers the kept patches and how many wards and couriers.
 
 ## src/feature-gate.ts
 
@@ -5838,6 +5926,14 @@ export function normalizeAssetPath(p: unknown): string
 
 _No description in the source._
 
+### `compiledAssetPath`
+
+```ts
+export function compiledAssetPath(p: unknown): string
+```
+
+A path as the game ships it compiled: its own, or with _c on the end.
+
 ### `itemAssets`
 
 ```ts
@@ -6223,14 +6319,31 @@ dressed. Merged after the build's own, whose files and blocks win where both nam
 @param heroes   only these, as items_game names them without npc_dota_hero_; none: all of them
 ```
 
-### `everyoneHeroes`
+### `everyoneWearsByHero`
 
 ```ts
-export function everyoneHeroes(records: readonly { slot?: unknown; categoryId?: unknown; enabled?: unknown }[], excluded: unknown): string[] | undefined
+export function everyoneWearsByHero(text: string, list: SchemaPatch[], beneath: VpkEntry[], read: (path: string) => Buffer | null, heroes?: string[]): [string, SchemaPatch][]
 ```
 
-The heroes everybody's look is built for: none named (undefined) is every hero the picks dress;
- with heroes left out in Settings (everyoneExcluded), the ones the switched-on picks dress but those.
+{@link everyoneWears}, each patch with the hero it dresses (npc_dota_hero_*), so the budget
+ (src/everyone-budget.ts) can take or leave a hero whole.
+
+### `stockOnEveryone`
+
+```ts
+export function stockOnEveryone(text: string, read: (path: string) => Buffer | null, heroes: string[]): [string, SchemaPatch][]
+```
+
+Every hero in `heroes` (short names like skywrath_mage) wears the game's own default items in place
+ of paid cosmetics: "default cosmetics on everyone" (settings stockLookOn).
+
+### `heroesInTable`
+
+```ts
+export function heroesInTable(text: string): string[]
+```
+
+Every hero that has a stock item in the table, as sorted short names (skywrath_mage).
 
 ## src/item-builder-fx-patch.ts
 
@@ -13218,6 +13331,55 @@ export function createCosmetics({ library, settings, gamePath, vanilla, refresh 
 
 Picks and the slots they go in, over the library, the game's table and the service's rebuild.
 
+## src/schema-extras.ts
+
+What the item table carries beyond the user's own picks, from the Match options in Settings: the
+user's look on everybody playing the hero (everyoneWearsMine, but the heroes left out), the game's
+default cosmetics on everyone else (stockLookOn, or a plan's "everyone else in stock looks"), and the
+default ward and courier in place of every paid one (stockWards, stockCouriers). Each takes what the
+ones before it left free, within the game's budget of entries (src/everyone-budget.ts).
+
+Without the table (safe mode) only the stock look can be had: as files in the picks' pak
+(src/stock-files.ts). Wards and couriers need their blocks changed, so they need the table.
+
+The Tauri build's Inputs and make_in in crates/mm-core/src/schema/schema_service.rs, ported.
+
+### `stockLookInputs`
+
+```ts
+export function stockLookInputs(settings: Read): { on: boolean; excluded: Set<string> }
+```
+
+Whether the stock look runs, and which heroes it skips. Normally Settings' stockLookOn and
+ stockLookExcluded; while a plan is on with matchPlanStockOthers, it runs with only the planned
+ heroes left out, so even the user's dressed heroes who are not planned show stock.
+
+### `tableExtras`
+
+```ts
+export function tableExtras({ settings, records, text, own, beneath, read, log }: { settings: Read; records: Records; text: string; own: SchemaPatch[]; beneath: VpkEntry[]; read: (p: string) => Buffer | null; log: (msg: string) => void; }): { list: SchemaPatch[]; everyoneLeft: string[] | null; stockLeft: string[] | null }
+```
+
+What the table carries: the own patches and the extras after them, and whom each budget left out
+ (null when that extra is off, for the setting to be left as it is).
+
+### `safeModeStock`
+
+```ts
+export function safeModeStock(settings: Read, text: () => string, read: (p: string) => Buffer | null, log: (msg: string) => void): ((taken: ReadonlySet<string>) => VpkEntry[]) | null
+```
+
+Without the table: the stock look's files for the picks' pak, given the paths the picks fill; null
+ when the stock look is off.
+
+### `heroesOfTable`
+
+```ts
+export function heroesOfTable(base: { text: string } | null): string[]
+```
+
+The heroes of a table, worked out once per table read (heroesInTable walks all 26,000 items).
+
 ## src/schema-harvest.ts
 
 A mod's own item tables (src/schema-service.ts): the blocks it changed, lifted out on install and
@@ -14242,6 +14404,82 @@ window waits on.
 With a signal, an abort stops it between two steps (issue #425): the generator is closed, so its
 `finally` blocks run and a write journal open inside it can roll back, and the promise rejects
 with the signal's reason. A step is never cut in half.
+
+## src/stock-files.ts
+
+The game's default cosmetics on every hero without the item table (safe mode): files alone, for the
+picks' pak (src/item-files-service.ts). Each paid item keeps its line in the game's table, so the
+game still loads its own paths; those paths get the default's files instead. Its models and model
+swaps become the default model they replace, its particle swaps the default particle, its snapshots
+the default snapshot, and the effects it adds become an empty particle. Paths a default item or any
+item's `asset` uses are the game's own and are never written: a paid item's effect that is also the
+default's (Terrorblade's sword glow) stays, and the shared null particle is not touched.
+
+The Tauri build's crates/mm-core/src/schema/stock_files.rs, ported.
+
+### `StockFiles`
+
+```ts
+export interface StockFiles { entries: VpkEntry[]; models: number; effectsOff: number; effectsSwapped: number }
+```
+
+What stockFiles made, with counts for the log.
+
+### `stockFiles`
+
+```ts
+export function stockFiles(text: string, read: (p: string) => Buffer | null, heroes: string[], taken: ReadonlySet<string>): StockFiles
+```
+
+The default look of every hero in `heroes` (short names) as files over the paid items' paths, none
+ of them in `taken` (lowercase paths the picks already fill).
+
+## src/stock-props.ts
+
+Default ward and default courier on everyone (settings stockWards, stockCouriers): every paid ward
+takes the game's Default Ward model, size and visuals, and every paid courier the Default Courier
+(the donkey).
+
+The server sets a ward's or courier's model path from its own item table, so the client loads
+whatever file sits at that path: the default model's bytes go under every model path each paid item
+names (every style, ground and flying), and its `visuals` block is replaced with the default item's,
+so client-side scale, particles, healthbar offsets and skins drop off.
+
+The Tauri build's crates/mm-core/src/item_builder/stock_props.rs, ported.
+
+### `visualsSlice`
+
+```ts
+export function visualsSlice(text: string, start: number): string | null
+```
+
+The last `visuals` child of the block starting at `start`, as its raw `"visuals" { ... }` text.
+
+### `replaceVisuals`
+
+```ts
+export function replaceVisuals(block: string, defaultVisuals: string): string
+```
+
+An item block with any `visuals` child replaced by `defaultVisuals`, or that added where it has none.
+
+### `stockWards`
+
+```ts
+export function stockWards(text: string, read: (p: string) => Buffer | null): SchemaPatch[]
+```
+
+Every paid ward in the game's Default Ward model and visuals.
+
+### `stockCouriers`
+
+```ts
+export function stockCouriers(text: string, read: (p: string) => Buffer | null): SchemaPatch[]
+```
+
+Every paid courier as the game's Default Courier, models and visuals. Each courier's modifiers tag
+their team with `asset` (radiant or dire): a path used only for dire takes the dire donkey, one used
+for radiant or shared by both teams (whatever the order) the radiant one.
 
 ## src/support-prompt.ts
 

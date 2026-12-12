@@ -31,9 +31,13 @@ export function createItemFilesPak({ installer, library, log = () => {} }: {
     /** What was left behind by the last build. */
     left: (): LeftBehind[] => ((mine()?.generated as ItemFilesGenerated | undefined)?.left ?? []),
 
-    /** The picks' files, ready for `commit`: the paths they fill, lowercased. */
-    * buildSteps({ list, beneath, filesShared }: { list: PickPatch[]; beneath: VpkEntry[]; filesShared?: { paths: string[]; entries: VpkEntry[] } }, game: string, picks: number): Generator<typeof PAUSE, Set<string>> {
-      const { entries, left } = yield* itemFilesSteps(list, beneath, game, filesShared);
+    /** The picks' files, ready for `commit`: the paths they fill, lowercased. `extra`: more files for the
+     *  pak given the paths the picks fill, which it does not write over (the stock look, src/stock-files.ts). */
+    * buildSteps({ list, beneath, filesShared }: { list: PickPatch[]; beneath: VpkEntry[]; filesShared?: { paths: string[]; entries: VpkEntry[] } }, game: string, picks: number,
+      extra?: ((taken: ReadonlySet<string>) => VpkEntry[]) | null): Generator<typeof PAUSE, Set<string>> {
+      const made = yield* itemFilesSteps(list, beneath, game, filesShared);
+      const { left } = made;
+      const entries = extra ? [...made.entries, ...extra(new Set(made.entries.map((e) => entryPath(e).toLowerCase())))] : made.entries;
       built = () => this.write(entries, picks, left);
       return new Set(entries.map((e) => entryPath(e).toLowerCase()));
     },

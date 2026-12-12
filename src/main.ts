@@ -203,7 +203,7 @@ async function start(): Promise<void> {
       settings, library, discordAuth, validateGamePath,
       langFolder: () => upkeep.langFolder(),
       takeMigration: () => upkeep.takeLangMigration(),
-      takeSlotMigration: () => upkeep.takeSlotMigration(),
+      takeSlotMigration: () => upkeep.takeSlotMigration(), tableHeroes: (read) => schemaService.tableHeroes(read),
     }),
 
     diag, sendProgress, clampZoom, afterDeployMaster: services.afterDeployMaster, deployAndApply: services.deployAndApply,

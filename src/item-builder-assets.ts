@@ -47,7 +47,8 @@ export function normalizeAssetPath(p: unknown): string {
   return String(p || '').toLowerCase().replace(/\\/g, '/').replace(/^\/+/, '');
 }
 
-function compiledAssetPath(p: unknown): string {
+/** A path as the game ships it compiled: its own, or with _c on the end. */
+export function compiledAssetPath(p: unknown): string {
   const clean = normalizeAssetPath(p);
   return clean.endsWith('_c') ? clean : `${clean}_c`;
 }

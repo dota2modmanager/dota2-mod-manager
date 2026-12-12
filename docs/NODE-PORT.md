@@ -42,14 +42,14 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
   - On Windows the heads-up is the same "reminder" toast XML, sent through Electron's
     `Notification`. Electron cannot update a notification in place, so a hero swap puts it up
     again quietly instead of renaming it.
-  - The switch for stock looks on everyone else while a plan is on is kept and triggers a
-    rebuild, but the stock look itself is not built (it belongs with the other Match options
-    below).
 - **Dota Plus and every emoticon** (`src/gameinfo-convars.ts`): console variables in gameinfo.gi,
   from `crates/mm-core/src/game/gameinfo_convars.rs`.
-- **Heroes left out of "everyone wears mine"** (`everyoneExcluded`). `main` also caps how many
-  models that adds (`item_builder_everyone_budget.rs`, issue #414). That cap is not here yet, so a
-  large look on many heroes can still run past the game's limit.
+- **The Match options' builds** (`src/schema-extras.ts` and the modules it names):
+  - "Everyone wears mine", with heroes left out and the cap that keeps it under the game's limit
+    (#414). The heroes it had to leave out show in the dialog.
+  - Default cosmetics on everyone else, including a plan's "everyone else in stock looks". Without
+    the table (safe mode), these are files in the picks' pak.
+  - Default ward and courier. These need the table, as on `main`.
 
 ## Known gaps
 
@@ -60,8 +60,8 @@ The unported channels, by group, are in `src/unported-channels.ts`. Beyond those
 - **Arguments the backend takes and does not use yet:** `cosmetics:icons` (`quick`),
   `cosmetics:pick` (`targetItemId`, an effect taken from another item), `decor:install` (`tint`,
   `facets`, `kind`). `creator:export` is called without the pictures it used to be handed.
-- **Settings the window keeps that nothing acts on yet:** the Match options (stock looks, wards,
-  couriers, ward rings, portraits), pedestals, the map's line style, the
+- **Settings the window keeps that nothing acts on yet:** the Match options' ward rings and stock
+  portraits, pedestals, the map's line style, the
   profile's privacy, links and pins, `autoPack`, `modPreview3d`, `crashAutoSend`. This build
   sends no telemetry, whatever `telemetry` says.
 - **Accessibility:** `main`'s window no longer has `renderer/ui/a11y.ts`. See the note in

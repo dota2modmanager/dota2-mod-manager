@@ -17,7 +17,7 @@ import type { AppContext } from './app-context.ts';
 
 /** The settings the item table is built from: a change builds it again (the Tauri build's owner_settings.rs list,
  *  as far as this build acts on them). */
-const REBUILDS = new Set(['everyoneWearsMine', 'everyoneExcluded']);
+const REBUILDS = new Set(['everyoneWearsMine', 'everyoneExcluded', 'stockLookOn', 'stockLookExcluded', 'stockWards', 'stockCouriers']);
 
 /** Register this module's channels, over the services and callbacks src/main.ts hands it. */
 export function registerSettingsIpc({

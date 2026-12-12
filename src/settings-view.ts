@@ -17,6 +17,10 @@ import path from 'node:path';
 import * as gamelang from './gamelang.ts';
 import { readMinify, isMinifyFile, isMinifyPak } from './minify.ts';
 import type { Settings } from './settings.ts';
+import { heroesByRecency } from './everyone-budget.ts';
+import { heroDisplayName } from './hero-names.ts';
+
+const named = (id: string) => ({ name: heroDisplayName(id), id });
 import type { Library } from './library.ts';
 
 /**
@@ -30,10 +34,12 @@ import type { Library } from './library.ts';
  * @param {() => object|null} [deps.takeSlotMigration]  the one-shot news about the load order being laid out, or null
  * @returns {(opts?: { consumeMigration?: boolean }) => object}
  */
-export function settingsViewFor({ settings, library, discordAuth, validateGamePath, langFolder, takeMigration, takeSlotMigration = () => null }: {
+export function settingsViewFor({ settings, library, discordAuth, validateGamePath, langFolder, takeMigration, takeSlotMigration = () => null, tableHeroes = () => [] }: {
   settings: Pick<Settings, 'get' | 'all'>; library: Pick<Library, 'list'>; discordAuth: { isConfigured(): boolean };
   validateGamePath: (game: string | null) => boolean; langFolder: () => string;
   takeMigration: () => unknown; takeSlotMigration?: () => unknown;
+  /** every hero of the game's item table; `read`: read the table if no build has yet (src/schema-service.ts) */
+  tableHeroes?: (read: boolean) => string[];
 }) {
   // ----- settings -----
   /**
@@ -111,6 +117,10 @@ export function settingsViewFor({ settings, library, discordAuth, validateGamePa
       },
       langMigration: migrated,
       slotMigration: slotsLaidOut,
+      // the heroes the look on everybody can be for: those the user built, picked last first
+      everyoneBuilt: heroesByRecency(library.list()).map(named),
+      // every hero of the game's table, for "default cosmetics on everyone"
+      stockLookHeroes: tableHeroes(settings.get('stockLookOn') === true).map(named),
     };
   };
 }

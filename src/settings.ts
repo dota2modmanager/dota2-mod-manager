@@ -59,6 +59,9 @@ export interface StoredSettings {
   /** Match options (renderer/views/studio-options.ts) */
   heroPortraitsStock: boolean;
   everyoneExcluded: string[];
+  /** the heroes the last build left out of everybody's look and the stock look, to stay under the game's limit */
+  everyoneLeftOut: string[];
+  stockLookLeftOut: string[];
   stockLookOn: boolean;
   stockLookExcluded: string[];
   stockWards: boolean;
@@ -208,6 +211,8 @@ const DEFAULTS: StoredSettings = {
   winter: null,
   heroPortraitsStock: false,
   everyoneExcluded: [],
+  everyoneLeftOut: [],
+  stockLookLeftOut: [],
   stockLookOn: false,
   stockLookExcluded: [],
   stockWards: false,

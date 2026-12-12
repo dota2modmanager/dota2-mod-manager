@@ -1,0 +1,45 @@
+"items_game"
+{
+	"items"
+	{
+		"100"
+		{
+			"name"		"Axe's Weapon"
+			"prefab"		"default_item"
+			"item_slot"		"weapon"
+			"model_player"		"models/heroes/axe/axe_weapon.vmdl"
+			"used_by_heroes"	{ "npc_dota_hero_axe"	"1" }
+			"visuals"
+			{
+				"asset_modifier0"	{ "type"	"particle_create"	"modifier"	"particles/units/heroes/hero_axe/axe_glow.vpcf" }
+			}
+		}
+		"200"
+		{
+			"name"		"Paid Axe Blade"
+			"prefab"		"wearable"
+			"item_slot"		"weapon"
+			"model_player"		"models/items/axe/paid_blade.vmdl"
+			"used_by_heroes"	{ "npc_dota_hero_axe"	"1" }
+			"visuals"
+			{
+				"asset_modifier0"	{ "type"	"particle_create"	"modifier"	"particles/econ/items/axe/paid_flame.vpcf" }
+				"asset_modifier1"	{ "type"	"particle_create"	"modifier"	"particles/units/heroes/hero_axe/axe_glow.vpcf" }
+				"asset_modifier2"	{ "type"	"particle"	"asset"	"particles/units/heroes/hero_axe/axe_glow.vpcf"	"modifier"	"particles/units/heroes/hero_axe/axe_glow_workshop.vpcf" }
+				"asset_modifier3"	{ "type"	"particle"	"asset"	"particles/units/heroes/hero_axe/axe_spin.vpcf"	"modifier"	"particles/error/null.vpcf" }
+				"asset_modifier4"	{ "type"	"particle_snapshot"	"asset"	"particles/models/heroes/axe/blade.vsnap"	"modifier"	"particles/models/items/axe/paid_blade.vsnap" }
+			}
+		}
+		"300"
+		{
+			"name"		"Paid Lina Hair"
+			"prefab"		"wearable"
+			"item_slot"		"head"
+			"used_by_heroes"	{ "npc_dota_hero_lina"	"1" }
+			"visuals"
+			{
+				"asset_modifier0"	{ "type"	"particle_create"	"modifier"	"particles/econ/items/lina/hair_fire.vpcf" }
+			}
+		}
+	}
+}

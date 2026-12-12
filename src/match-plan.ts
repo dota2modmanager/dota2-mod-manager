@@ -79,7 +79,7 @@ export function createPlanner(core: MatchCore) {
   }
 
   /** The dialog's switch: while a plan is on, everyone else in stock looks. Kept, and the build made
-   *  again while a plan is on; the stock look itself is not in this build yet. */
+   *  again while a plan is on (src/schema-extras.ts stockLookInputs). */
   const setStockOthers = (on: boolean) => core.serial(() => {
     const was = settings.get('matchPlanStockOthers') === true;
     if (w.step || was === on) return core.answer(core.snapshot());

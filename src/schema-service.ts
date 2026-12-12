@@ -13,7 +13,7 @@ import * as patcher from './patcher.ts';
 import * as schema from './schema.ts';
 import { createHarvest, type SchemaInstaller } from './schema-harvest.ts';
 import { createCosmetics } from './schema-cosmetics.ts';
-import { everyoneHeroes, everyoneWears } from './item-builder-everyone.ts';
+import { heroesOfTable, safeModeStock, tableExtras } from './schema-extras.ts';
 import { createBackgroundBuilds, createTableBuild, isItemPick, type BuildStep, type BuildYield, type Refreshed } from './schema-build.ts';
 import { createItemFilesPak } from './item-files-service.ts';
 import type { PakInstaller } from './generated-pak.ts';
@@ -136,14 +136,16 @@ export function createSchemaService({ settings, library, installer, userDataDir,
       // the master switch renames the language folder's paks; the table, in a folder of its own, stayed
       // while "mods off" said vanilla. It goes, and the switch builds it again (src/ipc-library.ts)
       if (modsOff()) return drop();
+      const pak = () => sharedVpkIndex(path.join(game, 'dota', 'pak01_dir.vpk')), read = (p: string) => pak().read(p);
       if (!settings.get('schemaPatch')) {
-        const picks = picksOn().length;
-        if (!files || !picks) { files?.clear(); return drop(); }
-        const base = vanillaBase();
-        const filled = yield* files.buildSteps(yield* table.buildSteps(base.text, game), game, picks);
+        const picks = picksOn().length, base = () => vanillaBase();
+        const stock = files && safeModeStock(settings, () => base().text, read, log); // the default cosmetics go in the picks' pak too
+
+        if (!files || (!picks && !stock)) { files?.clear(); return drop(); }
+        const filled = yield* files.buildSteps(yield* table.buildSteps(base().text, game), game, picks, stock);
         const out = drop(); // the table's, if one was up: the pak takes over after it
         files.commit();
-        settings.set('schemaStamp', stampOf(base.stamp));
+        settings.set('schemaStamp', stampOf(base().stamp)); settings.set('stockLookLeftOut', []); // files have no budget
         onDeployed(filled);
         return { ...out, deployed: true, patches: picks };
       }
@@ -152,9 +154,10 @@ export function createSchemaService({ settings, library, installer, userDataDir,
       // switched off, and re-extracting 50 MB from the game's pak each time was the wait
       const base = vanillaBase();
       const { list: own, beneath } = yield* table.buildSteps(base.text, game);
-      // every other player of the hero in the user's look, when asked for, but the heroes left out in Settings (src/item-builder-everyone.ts)
-      const pak = () => sharedVpkIndex(path.join(game, 'dota', 'pak01_dir.vpk')), heroes = everyoneHeroes(building.list(), settings.get('everyoneExcluded'));
-      const list = settings.get('everyoneWearsMine') && heroes?.length !== 0 ? [...own, ...everyoneWears(base.text, own, beneath, (p) => pak().read(p), heroes)] : own;
+      // everybody's look, the stock look and the stock wards and couriers, as Settings asks (src/schema-extras.ts)
+      const { list, everyoneLeft, stockLeft } = tableExtras({ settings, records: building.list(), text: base.text, own, beneath, read, log });
+      if (everyoneLeft) settings.set('everyoneLeftOut', everyoneLeft);
+      if (stockLeft) settings.set('stockLookLeftOut', stockLeft);
       if (!list.length) return drop();
       const res = yield* schema.deploySteps({ gamePath: game, folder: patcher.FOLDER, patches: list, base, beneath });
       settings.set('schemaStamp', stampOf(res.stamp)); settings.set('schemaPending', false);
@@ -291,12 +294,13 @@ export function createSchemaService({ settings, library, installer, userDataDir,
     library, settings, gamePath, vanilla, refresh,
   });
 
-  // At start: the bases the picks need, in case the last run closed before one came or a newer one
-  // was published. Whatever comes builds again (src/services.ts).
+  // At start: the bases the picks need, in case the last run closed before one came or a newer one was published, and whatever
+  // comes builds again (src/services.ts). For Settings, every hero of the table a build read; with `read` it is read if none was
   const askForBases = () => { if (bases && settings.get('schemaPatch')) for (const b of chooseBases(table.picks())) void bases.want(b.id); };
+  const tableHeroes = (read: boolean): string[] => heroesOfTable(cache.base ?? (read && gamePath() ? (() => { try { return vanillaBase(); } catch { return null; } })() : null));
 
   return {
     backupDir, patches, refresh, refreshInBackground, settled, busy, cancel, heal, setEnabled, harvest, split, migrate, state,
-    cosmeticSlots, cosmeticSlotsSteps, pickCosmetic, pickSet, wearLook, migrateCosmeticSettings, askForBases, vanilla,
+    cosmeticSlots, cosmeticSlotsSteps, pickCosmetic, pickSet, wearLook, migrateCosmeticSettings, askForBases, vanilla, tableHeroes,
   };
 }

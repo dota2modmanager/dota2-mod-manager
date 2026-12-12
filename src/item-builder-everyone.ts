@@ -48,7 +48,6 @@
  * on Juggernaut first (five slots, about 140 wearables), then every hero (2026-10-30). The table is
  * walked once whatever the number of heroes: a walk a hero was 118 ms each.
  */
-import { slotHeroes } from './match-hold.ts';
 import { listItems, inferredItemSlot, type SchemaItem, type SchemaPatch } from './schema.ts';
 import { canonicalItemSlot, isPersonaItem, itemHeroes } from './item-builder-slots.ts';
 import { asItem } from './item-builder.ts';
@@ -118,6 +117,42 @@ function under(path: string, en: VpkEntry): VpkEntry {
  * @param heroes   only these, as items_game names them without npc_dota_hero_; none: all of them
  */
 export function everyoneWears(text: string, list: SchemaPatch[], beneath: VpkEntry[], read: (path: string) => Buffer | null, heroes?: string[]): SchemaPatch[] {
+  return build(text, list, beneath, read, heroes, false).map(([, p]) => p);
+}
+
+/** {@link everyoneWears}, each patch with the hero it dresses (npc_dota_hero_*), so the budget
+ *  (src/everyone-budget.ts) can take or leave a hero whole. */
+export function everyoneWearsByHero(text: string, list: SchemaPatch[], beneath: VpkEntry[], read: (path: string) => Buffer | null, heroes?: string[]): [string, SchemaPatch][] {
+  return build(text, list, beneath, read, heroes, false);
+}
+
+/** Every hero in `heroes` (short names like skywrath_mage) wears the game's own default items in place
+ *  of paid cosmetics: "default cosmetics on everyone" (settings stockLookOn). */
+export function stockOnEveryone(text: string, read: (path: string) => Buffer | null, heroes: string[]): [string, SchemaPatch][] {
+  return build(text, [], [], read, heroes, true);
+}
+
+/** Every hero that has a stock item in the table, as sorted short names (skywrath_mage). */
+export function heroesInTable(text: string): string[] {
+  const out = new Set<string>();
+  for (const i of listItems(text)) {
+    if (i.prefab !== 'default_item' || isPersonaItem(i)) continue;
+    const first = FIRST_HERO.exec(text.slice(i.start, i.end))?.[1].toLowerCase();
+    if (!first || out.has(first.slice(PREFIX.length))) continue;
+    const h = itemHeroes(text, i);
+    if (h.length === 1 && h[0].startsWith(PREFIX)) out.add(h[0].slice(PREFIX.length));
+  }
+  return [...out].sort();
+}
+
+const PREFIX = 'npc_dota_hero_';
+
+/** A model the pak may dress: only a hero's or an item's own. Some items wear a shared model (the
+ *  invisible box hides a slot), and the world places those too: written over, the hero's weapon stood
+ *  on the map wherever the game put the box. */
+const wornOnly = (p: string) => p.startsWith('models/heroes/') || p.startsWith('models/items/');
+
+function build(text: string, list: SchemaPatch[], beneath: VpkEntry[], read: (path: string) => Buffer | null, heroes: string[] | undefined, everyHero: boolean): [string, SchemaPatch][] {
   const files = new Map<string, VpkEntry>();
   for (const en of [...list.flatMap((p) => p.assets || []), ...beneath]) {
     const key = entryPath(en).toLowerCase();
@@ -134,9 +169,11 @@ export function everyoneWears(text: string, list: SchemaPatch[], beneath: VpkEnt
   };
   const slotKey = (hero: string, i: SchemaItem) => `${hero}|${canonicalItemSlot(inferredItemSlot(i))}`;
 
-  // the heroes the build dresses, found by path first: a lookup, before any item's heroes are read
+  // the heroes the build dresses: every asked hero in stock mode, else found by path first, a lookup
+  // before any item's heroes are read
   const stocks = items.filter((i) => i.prefab === 'default_item');
-  const wanted = new Set(stocks.filter((i) => i.model && files.has(compiled(i.model).toLowerCase())).map(heroOf).filter((h) => h !== null));
+  const wanted = everyHero ? new Set(only ?? [])
+    : new Set(stocks.filter((i) => i.model && files.has(compiled(i.model).toLowerCase())).map(heroOf).filter((h) => h !== null));
   if (!wanted.size) return [];
   const stockOf = new Map<string, SchemaItem>();
   for (const i of stocks) {
@@ -175,7 +212,8 @@ export function everyoneWears(text: string, list: SchemaPatch[], beneath: VpkEnt
     return bodies.get(hero)!;
   };
 
-  const out: SchemaPatch[] = [];
+  const tag = everyHero ? 'stock on everyone' : "everybody's";
+  const out: [string, SchemaPatch][] = [];
   for (const item of items) {
     // a block somebody else's mod lifted is that mod's (src/schema-build.ts rec.schema)
     if (item.prefab === 'default_item' || blocks.has(item.id)) continue;
@@ -192,31 +230,20 @@ export function everyoneWears(text: string, list: SchemaPatch[], beneath: VpkEnt
     // its models, and the refits the user's arcana swaps them for: hovered in the loadout, the
     // Tectonic helm was drawn as its refit to Planetfall's body, a path nothing of ours filled
     const models = [...raw.matchAll(MODELS)].map((m) => compiled(m[1]).toLowerCase());
-    const paths = new Set(models.flatMap((p) => (swaps.has(p) ? [p, swaps.get(p)!] : [p])));
+    const paths = new Set(models.flatMap((p) => (swaps.has(p) ? [p, swaps.get(p)!] : [p])).filter(wornOnly));
     const assets = [
       ...(ours ? [...paths].map((p) => under(p, ours)) : []),
       ...(body ? [...new Set(bodies)].map((p) => under(p, body)) : []),
     ].filter((en) => !files.has(entryPath(en).toLowerCase()) && !(ours && entryPath(en) === entryPath(ours)));
     if (!assets.length) continue;
-    out.push({
+    out.push([hero, {
       id: item.id,
       // in whatever style its owner wears it: the server sends theirs, and ours is the first (#402)
       block: blockInEveryStyle(asItem(blocks.get(stock.id) ?? text.slice(stock.start, stock.end), text, item, item.model), raw),
       assets,
-      source: `${stock.name}: everybody's`,
-    });
+      source: `${stock.name}: ${tag}`,
+    }]);
   }
   return out;
 }
 
-/** The heroes everybody's look is built for: none named (undefined) is every hero the picks dress;
- *  with heroes left out in Settings (everyoneExcluded), the ones the switched-on picks dress but those. */
-export function everyoneHeroes(records: readonly { slot?: unknown; categoryId?: unknown; enabled?: unknown }[], excluded: unknown): string[] | undefined {
-  if (!Array.isArray(excluded) || !excluded.length) return undefined;
-  const out = new Set<string>();
-  for (const r of records) {
-    if (r.enabled === false || r.categoryId !== 'cosmetic') continue;
-    for (const h of slotHeroes(String(r.slot ?? ''))) if (!excluded.includes(h)) out.add(h);
-  }
-  return [...out];
-}
