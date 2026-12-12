@@ -22,6 +22,7 @@ import './ui/ambient.ts';
 import './shell/errors.ts';
 import './ui/scroll-watch.ts';
 import './ui/scroll-idle.ts';
+import './ui/smooth-scroll.ts';
 import { paintAccount, paintMaximized } from './shell/titlebar.ts';
 import './shell/switches.ts';
 import { mountMatchPill } from './shell/MatchPill.tsx';
