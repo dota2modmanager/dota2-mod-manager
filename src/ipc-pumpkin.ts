@@ -23,6 +23,4 @@ export function registerPumpkinIpc({
     log: diag,
   });
   ipcMain.handle('pumpkin:redeem', (e, typed) => pumpkin.redeem(typeof typed === 'string' ? typed.slice(0, 80) : ''));
-  ipcMain.handle('pumpkin:prizeAgain', () => pumpkin.prizeAgain());
-  ipcMain.handle('pumpkin:hasPrize', () => pumpkin.hasPrize());
 }

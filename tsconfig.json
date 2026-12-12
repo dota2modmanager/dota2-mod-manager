@@ -32,5 +32,5 @@
     "strict": false,
     "types": ["node"]
   },
-  "include": ["preload.js", "preload-uninstall.js", "renderer/uninstall.js", "renderer/uninstall-bridge.d.ts"]
+  "include": ["preload.js", "src/page/page.d.ts", "preload-uninstall.js", "renderer/uninstall.js", "renderer/uninstall-bridge.d.ts"]
 }

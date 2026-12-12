@@ -1,4 +1,4 @@
-/* The mods channels (src/ipc-mods.ts, ipc-library.ts, ipc-foreign.ts, ipc-packs.ts): what is
+/* The mods channels (crates/mm-core/src/owner/owner_mods.rs, ipc-library.ts, ipc-foreign.ts, ipc-packs.ts): what is
  * installed, putting mods in and out of the game, the load order, the files found in the mods
  * folder, and packs. */
 import type { ExternalFile, LibRecord } from '../library/types.ts';
@@ -26,11 +26,31 @@ interface ModsList {
 type Parts = Reply<{ count: number; names: string[] }>;
 type Adopted = Reply<{ name: string; matched?: boolean }>;
 
+/** An item inside an installed pack (crates/mm-core/src/install/mod_parts.rs Part). */
+export interface ModPart {
+  /** `item:<id>`, `mat:<folder>` for a piece of the author's own, `empty:<slot>` for a slot only emptied */
+  key: string;
+  itemId: string | null;
+  name: string;
+  slot: string;
+  slotLabel: string;
+  image: string;
+  hero: string;
+  /** sewn into the hero's body */
+  inBody: boolean;
+  /** a model of its own: at its slot's path, its item's, or one the pack adds */
+  inSlot: boolean;
+  /** the game's ability effects and icons it puts its own in place of */
+  fx: number;
+  on: boolean;
+}
+
 export interface ModsApi {
-  install: (payload: InstallRequest) => Promise<Reply<{ record: LibRecord; replaced?: string[]; already?: boolean }>>;
+  /** `folded`: the mods the shared pack took in to make room (crates/mm-core/src/owner/owner_packs.rs make_room) */
+  install: (payload: InstallRequest) => Promise<Reply<{ record: LibRecord; replaced?: string[]; replacedBackgrounds?: string[]; already?: boolean; folded?: string[]; staleOff?: string[] }>>;
   list: () => Promise<ModsList>;
   switchOffStaleTerrains: () => Promise<Reply<{ names: string[] }>>;
-  setEnabled: (id: string, enabled: boolean) => Promise<Reply<{ replaced?: string[] }>>;
+  setEnabled: (id: string, enabled: boolean) => Promise<Reply<{ replaced?: string[]; replacedBackgrounds?: string[] }>>;
   remove: (id: string) => Promise<Reply>;
   /** a selection at once: one rebuild of the item schema for the batch, not one per mod */
   removeMany: (ids: string[]) => Promise<Reply<{ removed: number; errors: string[] }>>;
@@ -47,8 +67,9 @@ export interface ModsApi {
   unpackToFolder: (id: string) => Promise<Dialog<{ path: string; files: number; bytes: number }>>;
   /** the pre-patch mark off one mod, once its owner checked it in the game */
   clearPrePatch: (id: string) => Promise<Reply>;
-  /** a catalog mod brought to the catalog's current version, in its own slot */
-  update: (id: string) => Promise<Reply<{ record: LibRecord }>>;
+  /** a catalog mod brought to the catalog's current version, in its own slot; `staleOff` names
+   * the whole-map terrains whose new file is still built for an older map (terrain_age.rs) */
+  update: (id: string) => Promise<Reply<{ record: LibRecord; staleOff?: string[] }>>;
   importDialog: () => Promise<ImportReply>;
   importFolderDialog: () => Promise<ImportReply>;
   importPaths: (paths: string[]) => Promise<ImportReply>;
@@ -58,6 +79,10 @@ export interface ModsApi {
   splitMod: (id: string) => Promise<Parts>;
   /** the mod's item pictures taken out of it, how many went */
   dropItemIcons: (id: string) => Promise<Reply<{ dropped: number }>>;
+  /** the items inside the mod's pack and which are on */
+  parts: (id: string) => Promise<Reply<{ parts: ModPart[] }>>;
+  /** the pack written again without the parts in `off`; none puts it back as installed */
+  setParts: (id: string, off: string[]) => Promise<Reply<{ parts: ModPart[] }>>;
   splitExternal: (fileName: string) => Promise<Parts>;
   adoptMod: (id: string, preview: string | null) => Promise<Adopted>;
   adoptExternal: (fileName: string, preview: string | null) => Promise<Adopted>;

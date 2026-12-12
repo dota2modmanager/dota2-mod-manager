@@ -2,7 +2,9 @@
 .lib-toolbar { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
 .lib-stats { color: var(--text-muted); font-size: 13px; margin-right: auto; }
 .lib-list { display: flex; flex-direction: column; gap: var(--space-2); }
-/* where the next page of rows joins (ui/growing.ts): nothing to see, and no gap of its own */
+/* the rows' offsetParent: a windowed list measures them from its own top (ui/windowed.ts) */
+#libList { position: relative; }
+/* where the rows not drawn stand (ui/windowed.ts): as tall as they are, given that inline */
 .lib-more { height: 1px; margin-top: calc(-1 * var(--space-2)); }
 .lib-row {
   display: flex;
@@ -19,10 +21,13 @@
      (library/drag.ts), and an entrance holding transform would pin it where it stood */
   animation: cardIn 0.35s var(--ease) backwards;
   animation-delay: calc(var(--i) * 18ms);
-  /* the frosted buttons on a row (.btn, backdrop-filter) blur the row itself, not the page under
-     it: while the entrance held opacity, that is what it did, and the buttons are drawn for it */
-  will-change: opacity;
 }
+/* A row's buttons are not frosted. A .btn blurs what is under it, and under a row's button is the
+   row: there is nothing to see through, only a blur drawn again on every frame of a scroll, a
+   few per row and hundreds in a long list. It also cost every row a layer of its own: the blur
+   saw through the row while its entrance held opacity, so the rows carried will-change: opacity
+   for good, and a list of six hundred was six hundred layers to move on each frame. */
+.lib-row .btn, .card .btn { backdrop-filter: none; }
 .lib-row:hover { border-color: var(--border-strong); background: var(--surface-hover); }
 /* a row moved in the order from its menu, on its way: over its neighbour, lifted the way a dragged
    one is, and solid, so the two names never print over each other (library/row-motion.ts) */
@@ -80,7 +85,7 @@
   border-color: rgba(74, 222, 128, 0.4);
 }
 /* mod carries item-schema changes: live (effects assembled) vs waiting for the patch; and a
-   catalog mod whose author has published a new version (src/mod-update.ts) */
+   catalog mod whose author has published a new version (crates/mm-core/src/install/mod_update.rs) */
 .lib-tag.schema,
 .lib-tag.update {
   color: var(--primary-soft);
@@ -93,8 +98,9 @@
   background: rgba(251, 191, 36, 0.12);
   border-color: rgba(251, 191, 36, 0.4);
 }
-/* the pill opens the list of who covers the row (renderer/views/library/covers.ts) */
-button.lib-tag.opens { font: inherit; cursor: pointer; }
+/* the pill opens the list of who covers the row (renderer/views/library/covers.ts); a button takes
+   the font's family and line from the row but keeps .lib-tag's small size, as the other pills do */
+button.lib-tag.opens { font-family: inherit; line-height: inherit; cursor: pointer; }
 button.lib-tag.opens:hover { border-color: var(--warning); }
 .cover-box { width: min(520px, calc(90vw / var(--content-zoom))); }
 .cover-list { display: flex; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-4); }
@@ -114,15 +120,6 @@ button.lib-tag.opens:hover { border-color: var(--warning); }
   background: rgba(251, 191, 36, 0.12);
   border-color: rgba(251, 191, 36, 0.4);
 }
-/* a copy of the pumpkin's mod nobody earned here (src/scream-guard.ts): said in red, in full */
-.lib-tag.cheat {
-  max-width: none;
-  color: #ff4d5e;
-  background: rgba(255, 40, 60, 0.12);
-  border-color: rgba(255, 60, 80, 0.5);
-}
-/* switched off like any other, but not quietly: the row keeps its full strength so the red reads */
-.lib-row.disabled:has(.lib-tag.cheat) { opacity: 1; border-color: rgba(255, 60, 80, 0.45); }
 .lib-tag .ms { font-size: 13px; line-height: 1; }
 /* foreign file that is byte-identical to an installed mod: nothing is wrong, there is
    just one copy too many — stated quietly, since deleting it is the user's call */
@@ -247,25 +244,6 @@ body.is-dragging-row .lib-row:not(.lib-dragging):hover { border-color: var(--bor
 .btn-icon { padding: 5px 7px; }
 .btn-icon .ms { margin: 0; font-size: 16px; }
 
-/* checkbox — themed to the lavender accent */
-.lib-check {
-  appearance: none; -webkit-appearance: none;
-  width: 18px; height: 18px; flex-shrink: 0; cursor: pointer;
-  border: 1.5px solid var(--border-strong); border-radius: 6px;
-  background: var(--surface); position: relative; transition: all 0.15s;
-}
-.lib-check:hover { border-color: var(--primary); }
-.lib-check:checked { background: var(--primary); border-color: var(--primary); }
-.lib-check:checked::after {
-  content: ''; position: absolute; left: 5px; top: 1.5px;
-  width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
-}
-.lib-check:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.lib-check:indeterminate { background: var(--primary); border-color: var(--primary); }
-.lib-check:indeterminate::after {
-  content: ''; position: absolute; left: 3px; top: 7px; width: 9px; height: 2px;
-  background: #fff; border: none; transform: none; border-radius: 1px;
-}
 .lib-row.selected { border-color: var(--primary); background: var(--primary-dim); }
 .member-row.selected { border-color: var(--primary); background: var(--primary-dim); }
 
@@ -351,6 +329,13 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
 .pick-row:hover { background: var(--surface); }
 .pick-name { flex: 1; font-size: 13px; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick-sub { font-size: 11px; color: var(--text-muted); flex-shrink: 0; }
+/* the items inside a pack (views/library/mod-parts.ts) */
+.parts-hint { margin-top: 6px; white-space: normal; }
+.parts-hero { font-size: 11.5px; font-weight: 600; color: var(--text-muted); margin: 8px 4px 2px; }
+.parts-icon { width: 44px; height: 29px; flex-shrink: 0; border-radius: 6px; background: var(--surface-solid); overflow: hidden; }
+.parts-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.parts-text .pick-sub { white-space: normal; }
+.parts-icon img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 /* ============ Pack contents ============ */
 .pack-list {
@@ -413,6 +398,54 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
 .lib-check-gap { width: 18px; flex-shrink: 0; }
 /* Room under the last row so the floating bulk bar never covers it. */
 .bulk-bar-gap { height: 72px; }
+
+/* ============ The event's rewards shelf ============ */
+/* five cards in a row over the list, wrapping when the pane is narrow (library/RewardsShelf.tsx) */
+.lib-rewards { margin-bottom: var(--space-4); }
+.lib-reward-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-2); }
+.lib-reward {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  text-align: center; padding: var(--space-3) var(--space-2);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+/* a mark the road has not reached yet */
+.lib-reward.locked { opacity: 0.5; }
+.lib-reward-gift {
+  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
+  background: var(--surface-solid); box-shadow: 0 0 0 2px var(--border-strong); color: var(--text-muted);
+}
+.lib-reward-gift .ms { font-size: 22px; }
+/* the manifest's preview instead of the icon, kept inside the same circle */
+.lib-reward-gift.pic { overflow: hidden; }
+.lib-reward-gift img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lib-reward-size { opacity: 0.8; }
+/* a reached mark wears the road's colours, as the event tab's own stops do (event.css .ev-stop.done) */
+.lib-reward:not(.locked) .lib-reward-gift {
+  background: linear-gradient(135deg, var(--primary), var(--accent)); color: var(--md-on-primary, #fff);
+  box-shadow: 0 0 0 2px var(--primary-soft), 0 0 14px var(--primary-glow);
+}
+.lib-reward-name { font-size: var(--text-sm); }
+.lib-reward small { font-size: var(--text-xs); color: var(--text-muted); }
+.lib-reward-installed { display: inline-flex; align-items: center; gap: 4px; color: var(--success); }
+.lib-reward-installed .ms { font-size: 14px; }
+/* the same reason as a row's buttons: nothing to see through under them, only a blur per frame */
+.lib-reward .btn { backdrop-filter: none; }
+/* a secret prize keeps its origin to itself: a question mark instead of any preview, the name is "???" */
+.lib-reward.secret.locked { opacity: 0.75; }
+.lib-reward-gift.secret { filter: grayscale(1); }
+.lib-reward.secret.locked .lib-reward-name { letter-spacing: 2px; color: var(--text-muted); }
+/* the gift code field: a compact input and its button under the cards */
+.lib-gift-code {
+  display: flex; align-items: center; gap: var(--space-2);
+  margin-top: var(--space-2); max-width: 360px;
+}
+.lib-gift-code .ms { color: var(--text-muted); font-size: 18px; }
+.lib-gift-code input {
+  flex: 1; min-width: 0; padding: 6px 10px; font-size: var(--text-sm);
+  background: var(--surface-solid); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  color: var(--text); letter-spacing: 1px;
+}
+.lib-gift-code input:focus { outline: none; border-color: var(--primary); }
 
 /* The "Check" window: what was looked at, one line each (views/library/check.ts). */
 .check-list { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: grid; gap: var(--space-2); }

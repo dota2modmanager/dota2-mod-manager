@@ -5,55 +5,29 @@
  * change of items, or plays once and hands back if it is a motion with an end; the clips come in
  * one file the first time one is asked for. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { Motion, Preview3dApi, PreviewSlot } from '../../api/preview3d.ts';
+import type { ModelsAnswer, Motion, PreviewSlot } from '../../api/preview3d.ts';
 import type { HeroScene, SceneOptions, SceneViewport } from './scene.ts';
-import { Dropdown } from '../../ui/Dropdown.tsx';
-import { motionLabels } from './motion-label.ts';
+import { HomeButton, MotionPicker, MoveHints } from './stage-tools.tsx';
 import type { StudioView } from './studio-settings.ts';
 
 import type { PreviewGem } from '../builder/gems.ts';
 import { NO_PAINT, type PreviewPaint } from '../paint/preview-paint.ts';
 
 const noGems: readonly PreviewGem[] = [];
+const gameModels = (hero: string, slots: PreviewSlot[]) => window.api.preview3d.models(hero, slots);
 
 type Status = { kind: 'loading' } | { kind: 'shown'; missing: string[] } | { kind: 'no-tool' } | { kind: 'failed'; text: string };
-
-const MOTION_ICON: Record<Motion['group'], string> = {
-  stance: 'accessibility_new', idle: 'self_improvement', run: 'directions_run', attack: 'swords', ability: 'auto_awesome', emote: 'celebration', other: 'more_horiz',
-};
-
-/** What the game calls an activity, in this window's language; null for one with no plain word. */
-function motionWord(act: string, ability: string | null): string | null {
-  if (ability) return L`Способность ${ability}`;
-  switch (act) {
-    case 'LOADOUT': return L`Стойка`;
-    case 'LOADOUT_RARE': return L`Редкая стойка`;
-    case 'SPAWN': return L`Появление`;
-    case 'IDLE': return L`Покой`;
-    case 'IDLE_RARE': return L`Редкий покой`;
-    case 'RUN': return L`Бег`;
-    case 'ATTACK': return L`Атака`;
-    case 'TAUNT': return L`Насмешка`;
-    case 'VICTORY': return L`Победа`;
-    case 'DEFEAT': return L`Поражение`;
-    case 'DIE': return L`Смерть`;
-    case 'FLAIL': return L`В воздухе`;
-    case 'DISABLED': return L`Оглушение`;
-    case 'TELEPORT': return L`Телепорт`;
-    case 'TELEPORT_END': return L`Конец телепорта`;
-    case 'GENERIC_CHANNEL': return L`Каст с удержанием`;
-    case 'CAPTURE': return L`Портрет`;
-    case 'VERSUS': return L`Перед боем`;
-    default: return null;
-  }
-}
 
 /**
  * @param fallback  what the stage shows when the models cannot be had (the hero window's portrait), the reason under it
  * @param paint     the recolour window's colours (catalog/paint/preview-paint.ts), drawn as they change
+ * @param load      where the models come from: the game's (the item builder), or a catalog mod's over them (the mod window)
+ * @param waiting   what the stage says while they come
+ * @param tools     more buttons for the row over the stage
  */
-export function Preview3d({ hero, slots, sig, gems = noGems, paint = NO_PAINT, still = false, fallback, onSettled }: {
+export function Preview3d({ hero, slots, sig, gems = noGems, paint = NO_PAINT, still = false, fallback, onSettled, load = gameModels, waiting, tools }: {
   hero: string; slots: PreviewSlot[]; sig: string; gems?: readonly PreviewGem[]; paint?: PreviewPaint; still?: boolean; fallback?: ReactNode; onSettled?: (result: { sig: string; ok: boolean }) => void;
+  load?: (hero: string, slots: PreviewSlot[]) => Promise<ModelsAnswer>; waiting?: string; tools?: ReactNode;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const savedView = useRef<{ hero: string; view: StudioView } | null>(null);
@@ -107,35 +81,36 @@ export function Preview3d({ hero, slots, sig, gems = noGems, paint = NO_PAINT, s
   };
 
   useEffect(() => {
-    let gone = false;
+    // an object, so a check after an await reads what the cleanup set since
+    const life = { gone: false };
     const session = lifetime.current!;
     motionRequest.current++;
     setBusy(false);
     setStatus(current => current.kind === 'shown' ? current : { kind: 'loading' });
     void (async () => {
       try {
-        const r: Awaited<ReturnType<Preview3dApi['models']>> = await window.api.preview3d.models(hero, slots);
-        if (gone) return;
+        const r = await load(hero, slots);
+        if (life.gone) return;
         if (!r.ok) {
           onSettled?.({ sig, ok: false });
           setStatus(r.reason === 'no-tool' ? { kind: 'no-tool' }
-            : { kind: 'failed', text: r.reason === 'no-game' ? L`Не найдена папка игры` : L`Не удалось достать модель героя из игры` });
+            : { kind: 'failed', text: r.reason === 'no-game' ? L`Не найдена папка игры` : r.reason === 'no-mod' ? r.error || L`Не удалось скачать мод` : L`Не удалось достать модель героя из игры` });
           return;
         }
         const { mountScene, createSceneViewport } = await import('./scene.ts');
-        if (gone || !host.current) return;
+        if (life.gone || !host.current) return;
         const update = mountQueue.current.catch(() => {}).then(async () => {
-          if (gone || session.signal.aborted || !host.current) return;
+          if (life.gone || session.signal.aborted || !host.current) return;
           const previous = scene.current;
           const initialGems = latestGems.current;
           const options: SceneOptions = {
             signal: session.signal, gems: initialGems, paint: latestPaint.current, partSlots: r.parts.map(p => p.slot),
             viewState: savedView.current?.hero === hero ? previous?.view() ?? savedView.current.view : undefined,
             still, label: L`Герой в 3D`, clip: r.clip, heroModel: r.model, stage: r.stage, pedestal: r.pedestal, hidden: { body: r.hidden, parts: r.parts.map((p) => p.hidden) },
-            attachments: { body: r.attachments, parts: r.parts.map((p) => p.attachments) }, particles: r.particles, sprites: r.sprites, resources: r.resources,
+            attachments: { body: r.attachments, parts: r.parts.map((p) => p.attachments) }, hitboxes: r.hitboxes, particles: r.particles, sprites: r.sprites, resources: r.resources, companions: r.companions,
           };
           const parts = r.parts.map(p => p.glb);
-          const current = () => !gone && !session.signal.aborted;
+          const current = () => !life.gone && !session.signal.aborted;
           const reused = savedView.current?.hero === hero && await previous?.replace(r.body, parts, options, current);
           if (!current()) return;
           let shown = previous!;
@@ -151,14 +126,14 @@ export function Preview3d({ hero, slots, sig, gems = noGems, paint = NO_PAINT, s
           if (initialGems !== latestGems.current) await shown.gems(latestGems.current);
           shown.paint(latestPaint.current);
           savedView.current = { hero, view: shown.view() };
-          if (gone) return;
+          if (life.gone) return;
           body.current = r.model;
           setMotions(r.motions);
           // an item that swaps the body takes the clips of the old one with it
           if (wanted.current && !r.motions.some((m) => m.name === wanted.current)) { wanted.current = ''; setMotion(''); }
           if (wanted.current && !reused) {
             void shown.play(wanted.current, motionFile, handBack(r.motions, wanted.current)).catch(() => {
-              if (!gone) setNoMotions(true);
+              if (!life.gone) setNoMotions(true);
             });
           }
           setStatus({ kind: 'shown', missing: r.missing });
@@ -167,13 +142,13 @@ export function Preview3d({ hero, slots, sig, gems = noGems, paint = NO_PAINT, s
         mountQueue.current = update;
         await update;
       } catch (err) {
-        if (!gone) {
+        if (!life.gone) {
           setStatus({ kind: 'failed', text: String((err as Error)?.message || err) });
           onSettled?.({ sig, ok: false });
         }
       }
     })();
-    return () => { gone = true; };
+    return () => { life.gone = true; };
     // the slots are what `sig` says; a new array each draw is not a new look
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hero, sig, attempt, still]);
@@ -214,19 +189,13 @@ export function Preview3d({ hero, slots, sig, gems = noGems, paint = NO_PAINT, s
       <div className="preview3d-stage" ref={host} />
       {status.kind === 'shown' && (
         <div className="preview3d-tools" data-busy={busy}>
-          {motions.length > 0 && (
-            <Dropdown id="preview3dMotion" icon={busy ? 'progress_activity' : 'animation'} label={L`Анимация`} value={motion} first={L`Как в игре`}
-              options={motionLabels(motions, motionWord).map((label, i) => ({ value: motions[i].name, label, icon: MOTION_ICON[motions[i].group] }))}
-              onPick={(name) => void pickMotion(name)} />
-          )}
-          <button className="btn btn-sm btn-ghost preview3d-home" id="preview3dHome" title={L`Вернуть вид`} aria-label={L`Вернуть вид`}
-            onClick={() => scene.current?.resetView()}>
-            <span className="ms">center_focus_strong</span>
-          </button>
+          <MotionPicker motions={motions} value={motion} busy={busy} onPick={(name) => void pickMotion(name)} />
+          <HomeButton onClick={() => scene.current?.resetView()} />
+          {tools}
         </div>
       )}
       {status.kind === 'loading' && (
-        <div className="preview3d-note"><span className="ms">progress_activity</span>{L`Достаю модели из игры…`}</div>
+        <div className="preview3d-note"><span className="ms">progress_activity</span>{waiting || L`Достаю модели из игры…`}</div>
       )}
       {status.kind === 'no-tool' && (
         <div className="preview3d-note">
@@ -242,15 +211,7 @@ export function Preview3d({ hero, slots, sig, gems = noGems, paint = NO_PAINT, s
           {noMotions ? L`Не удалось достать анимации` : L`Без модели: ${status.missing.length}`}
         </div>
       )}
-      {status.kind === 'shown' && (
-        <div className="preview3d-hint" aria-hidden="true">
-          <span><b>{L`Левая кнопка`}</b> {L`вращать`}</span>
-          <span><b>{L`Правая`}</b> {L`двигать`}</span>
-          <span><b>{L`Колесо`}</b> {L`ближе`}</span>
-          <span><b>WASD, Q, E</b> {L`лететь`}</span>
-          <span><b>Shift</b> {L`быстрее`}</span>
-        </div>
-      )}
+      {status.kind === 'shown' && <MoveHints />}
     </div>
   );
 }

@@ -15,7 +15,8 @@ import { GemsPane } from './GemsPane.tsx';
 import { SlotPane } from './SlotPane.tsx';
 import { SetPane, SetsPane } from './SetsPane.tsx';
 import { LooksPane } from './LooksPane.tsx';
-import { Preview3d } from '../preview3d/Preview3d.tsx';
+import { PedestalPane, pedestalName } from './PedestalPane.tsx';
+import { HeroPreview } from '../preview3d/HeroPreview.tsx';
 
 export function HeroModal({ m, actions }: { m: HeroModalModel; actions: HeroModalActions }) {
   const [palette, setPalette] = useState<{ arcanas: ArcanaWindow[]; gems: GemColor[]; gemArt: GemArt | null } | null>(null);
@@ -63,13 +64,18 @@ export function HeroModal({ m, actions }: { m: HeroModalModel; actions: HeroModa
       <div className="ward-head">
         <span className="hub-attr" aria-hidden="true" />
         <div className="modal-title">{name}</div>
-        <span className="ward-state">{m.changed ? L`Изменено ${m.changed} из ${m.slots.length}` : L`Всё стандартное`}</span>
+        <span className="ward-state">{m.changed ? L`Изменено ${m.changed} из ${m.slots.length}` : m.over.length ? L`Поверх стоит мод из каталога` : L`Всё стандартное`}</span>
+        {m.held && (
+          <span className="ward-paused" id="wardPaused" title={L`Приостановлено матч-режимом`}>
+            <span className="ms" aria-hidden="true">pause_circle</span>{L`Приостановлено матч-режимом`}
+          </span>
+        )}
         <button className="modal-close" id="modalCloseBtn" aria-label={L`Закрыть`} onClick={actions.close}><span className="ms">close</span></button>
       </div>
       <div className="ward-body">
         <aside className="ward-stage">
           {m.preview?.open
-            ? <Preview3d hero={m.preview.hero} slots={m.preview.slots} sig={m.preview.sig} gems={previewGems} fallback={portrait} onSettled={setFinished} />
+            ? <HeroPreview hero={m.preview.hero} slots={m.preview.slots} sig={m.preview.sig} gems={previewGems} fallback={portrait} onSettled={setFinished} />
             : portrait}
           <div className="ward-stage-tools">
             {m.preview && (
@@ -88,26 +94,44 @@ export function HeroModal({ m, actions }: { m: HeroModalModel; actions: HeroModa
             title={L`Надеть случайные предметы из того, что есть у героя`} onClick={(e) => actions.random(e.currentTarget)}>
             <span className="ms">casino</span>{L`Случайный образ`}
           </button>
-          <button className="btn btn-sm btn-ghost ward-reset" id="dressReset" disabled={!m.changed || m.busy} onClick={actions.resetAll}>
+          <button className="btn btn-sm btn-ghost ward-reset" id="dressReset" disabled={(!m.changed && !m.over.length) || m.busy} onClick={actions.resetAll}>
             <span className="ms">restart_alt</span>{L`Вернуть всё стандартное`}
           </button>
         </aside>
         <nav className="ward-rail" role="tablist" aria-orientation="vertical" aria-label={name}>
+          {m.over.map((o) => (
+            <div key={o.id} className="ward-rail-row ward-rail-over" data-over-mod={o.id}>
+              <div className="ward-rail-tab" title={L`Мод из каталога. Пока он включён, игра показывает его поверх слотов ниже`}>
+                <span className="ward-thumb ward-thumb-icon"><span className="ms">layers</span></span>
+                <span className="ward-rail-text">
+                  <span className="ward-rail-label card-name">{o.name}</span>
+                  <span className="ward-rail-sub">{L`Мод из каталога`}</span>
+                </span>
+              </div>
+              <button className="ward-off" disabled={m.busy} title={L`Выключить мод`} aria-label={L`Выключить мод`} onClick={() => actions.switchOff(o.id)}>
+                <span className="ms">power_settings_new</span>
+              </button>
+            </div>
+          ))}
+          {m.over.length > 0 && <div className="ward-rail-sep" />}
           {m.sets && (
             <RailTab id="sets" tab={m.tab} actions={actions} icon="inventory_2" label={L`Наборы`} count={m.sets.count}
               sub={m.sets.on ? cosmeticName(m.sets.on) : `${m.sets.count} ${plural(m.sets.count, 'набор', 'набора', 'наборов')}`} on={!!m.sets.on} data={{ 'data-item-sets': 'true' }} />
           )}
           <div className="ward-rail-sep" />
           {m.slots.map((s) => (
-            <div key={s.slot} className={`ward-rail-row ${s.liveName ? 'on' : ''}`}>
+            <div key={s.slot} className={`ward-rail-row ${s.liveName ? 'on' : ''} ${s.held ? 'held' : ''}`}>
               <button role="tab" className={`ward-rail-tab ${m.tab === s.slot ? 'active' : ''}`} aria-selected={m.tab === s.slot}
-                data-item-slot={s.slot} onClick={() => actions.tab(s.slot)}>
+                data-item-slot={s.slot} title={s.held ? L`Приостановлено матч-режимом` : undefined} onClick={() => actions.tab(s.slot)}>
                 {s.liveName
                   ? <CosThumb name={s.liveName} fallback={s.icon} cls="ward-thumb" />
                   : <span className="ward-thumb"><div className="noimg"><span className="ms">{s.icon}</span></div></span>}
                 <span className="ward-rail-text">
                   <span className="ward-rail-label card-name">{s.label}</span>
-                  <span className="ward-rail-sub">{s.liveName ? cosmeticName(s.liveName) : `${L`Стандартный`} · ${s.options}`}</span>
+                  <span className="ward-rail-sub">
+                    {s.held && <span className="ms ward-rail-pause" aria-hidden="true">pause_circle</span>}
+                    {s.liveName ? cosmeticName(s.liveName) : (s.options ? `${L`Стандартный`} · ${s.options}` : L`Стандартный`)}
+                  </span>
                 </span>
               </button>
               {s.liveName && (
@@ -118,6 +142,10 @@ export function HeroModal({ m, actions }: { m: HeroModalModel; actions: HeroModa
               )}
             </div>
           ))}
+          {m.pedestal && (
+            <RailTab id="pedestal" tab={m.tab} actions={actions} icon="podium" label={L`Пьедестал`} count={0}
+              sub={m.pedestal.model ? cosmeticName(pedestalName(m.pedestal.model)) : L`Как в игре`} on={!!m.pedestal.model} data={{ 'data-pedestal-tab': 'true' }} />
+          )}
           <div className="ward-rail-sep" />
           <RailTab id="looks" tab={m.tab} actions={actions} icon="bookmarks" label={L`Мои образы`} count={m.looks}
             sub={m.looks ? `${m.looks} ${plural(m.looks, 'образ', 'образа', 'образов')}` : L`Сохрани надетое`} on={false} data={{ 'data-looks-tab': 'true' }} />
@@ -151,6 +179,7 @@ function Pane({ pane, m, actions, gems, gemCount }: { pane: HeroPane; m: HeroMod
     case 'slot': return <SlotPane m={pane.m} actions={pane.actions} gems={gems} gemCount={gemCount} />;
     case 'sets': return <SetsPane m={pane.m} actions={pane.actions} />;
     case 'set': return <SetPane m={pane.m} actions={pane.actions} />;
+    case 'pedestal': return <PedestalPane hero={pane.hero} onChange={actions.redraw} />;
     default: return <LooksPane looks={pane.looks} canSave={pane.canSave} busy={m.busy} actions={actions} />;
   }
 }

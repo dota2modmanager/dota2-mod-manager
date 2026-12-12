@@ -65,6 +65,14 @@
 /* The note form: heading on top, body underneath, nothing to click. */
 .guide-note > .g-title { padding: var(--space-2) var(--space-3) 0; margin-bottom: 12px; }
 
+/* In the mod window the text already sits on a card: a frame and a dark box inside it made three
+   boxes around one sentence. A warning keeps its amber. */
+.mod-about .guide-note { border: 0; border-radius: 0; background: none; overflow: visible; }
+.mod-about .guide-note > .g-title { padding: 0; margin-bottom: var(--space-2); }
+.mod-about .guide-note > .guide-body > .guide-inner { padding: 0; }
+.mod-about .guide-note .g-note:not(.g-warn) { padding: 0; background: none; align-items: center; }
+.mod-about .guide-note .g-note:not(.g-warn) > .ms { align-self: center; }
+
 .g-title {
   display: flex;
   align-items: center;

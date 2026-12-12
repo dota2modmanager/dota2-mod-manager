@@ -8,9 +8,11 @@
   "extends": "../src/tsconfig.json",
   "compilerOptions": {
     "allowJs": true,
+    // the window's modules the tests import iterate the DOM's collections
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
     "resolveJsonModule": true,
     "checkJs": false
   },
-  "include": ["**/*.ts"]
+  "include": ["**/*.ts", "../renderer/globals.d.ts"]
 }

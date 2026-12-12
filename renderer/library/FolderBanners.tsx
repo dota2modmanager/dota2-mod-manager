@@ -3,12 +3,13 @@
  *
  * Dota mounts one language folder: the one the voice language names, or whatever `-language` in
  * Steam's launch options says. Minify is a neighbour to be exact about, never guessed at: each of
- * its cases says only what is known and the fix that belongs to it (src/minify.ts,
+ * its cases says only what is known and the fix that belongs to it (crates/mm-core/src/game/minify.rs,
  * core/minify-notice.ts). And after a Dota patch: done, waiting for the game to close, or failed. */
 import { useState } from 'react';
 import { plural } from '../ui/format.ts';
 import type { BannersModel, LibraryActions } from './model.ts';
 import { Banner, BannerButton } from './Banner.tsx';
+import type { RepairState } from './types.ts';
 
 type Minify = NonNullable<BannersModel['minify']>;
 
@@ -52,6 +53,14 @@ function minifyBody(m: Minify) {
  * language settings from it and mounts the folder it names. Worth saying even when it names our
  * folder, since it takes the choice of text language away and breaks the day either side changes. */
 function LaunchLang({ lang, followed }: { lang: string; followed: boolean }) {
+  // English has no folder of its own: the game falls back to its base files and never sees ours
+  if (lang.toLowerCase() === 'english' && !followed) {
+    return (
+      <Banner kind="warn" icon="warning">
+        <b>{L`В параметрах запуска Dota стоит -language english`}</b>{L`. У английского нет своей папки, с ним Дота не увидит моды. Убери параметр: английские текст и голоса останутся. Steam → Dota 2 → Свойства → Параметры запуска.`}
+      </Banner>
+    );
+  }
   return followed
     ? (
       <Banner kind="info" icon="info">
@@ -66,8 +75,34 @@ function LaunchLang({ lang, followed }: { lang: string; followed: boolean }) {
 
 /* The mods whose files the patch changed: they put the old versions back over the new ones, and
  * carry a "pre-patch" mark in the list. Three by name, the rest counted. */
-function touchedText(mods: string[] | undefined): string {
-  if (!mods || !mods.length) return '';
+function touchedText(touched: RepairState['touched']): string {
+  const off = touched?.off || [];
+  const carried = touched?.carried || [];
+  const mods = (touched?.mods || []).filter((n) => !off.includes(n) && !carried.includes(n));
+  return carriedText(carried) + offText(off) + markedText(mods);
+}
+
+/* A HUD built again on the patched game (looks/hud_repatch.rs): the game's new layout, the mod's styles. */
+function carriedText(carried: string[]): string {
+  if (!carried.length) return '';
+  const names = carried.map((n) => `«${n}»`).join(', ');
+  return carried.length === 1
+    ? L`. Мод ${names} перенесён на новый интерфейс игры: разметка теперь игровая, стили и картинки мода на месте`
+    : L`. Моды ${names} перенесены на новый интерфейс игры: разметка теперь игровая, стили и картинки модов на месте`;
+}
+
+/* A HUD that brings back the game's old interface stops the patched Dota at start (7.42:
+ * "Unable to load layout file hud_reborn.xml"), so the repair switched it off. */
+function offText(off: string[]): string {
+  if (!off.length) return '';
+  const names = off.map((n) => `«${n}»`).join(', ');
+  return off.length === 1
+    ? L`. Мод ${names} выключен: патч поменял интерфейс игры, а мод возвращает прежний, и с ним Dota не запускается. Включи его снова, когда автор обновит мод`
+    : L`. Моды ${names} выключены: патч поменял интерфейс игры, а они возвращают прежний, и с ними Dota не запускается. Включи их снова, когда авторы обновят моды`;
+}
+
+function markedText(mods: string[]): string {
+  if (!mods.length) return '';
   const shown = mods.slice(0, 3).map((n) => `«${n}»`).join(', ');
   const names = mods.length > 3 ? `${shown} ${L`и ещё ${mods.length - 3}`}` : shown;
   return mods.length === 1
@@ -82,7 +117,7 @@ function Repair({ b, actions }: { b: BannersModel; actions: LibraryActions }) {
     <BannerButton id="repairNowBtn" icon="refresh" label={label} disabled={busy} onClick={() => { setBusy(true); actions.banner('repairNow').finally(() => setBusy(false)); }} />
   );
   // Steam's file check (it can start one on its own after a crash) puts Valve's originals back;
-  // the repair waits for it to finish (src/game-repair.ts) and then says "done" as usual
+  // the repair waits for it to finish (crates/mm-core/src/game/game_repair.rs) and then says "done" as usual
   if (r.state === 'waiting' && r.steam) {
     return (
       <Banner kind="info" icon="sync">
@@ -110,8 +145,8 @@ function Repair({ b, actions }: { b: BannersModel; actions: LibraryActions }) {
     const what = (r.healed || []).length ? L`, моды и настройки вернули на место` : L`, менять ничего не пришлось`;
     return (
       <Banner kind="info" icon="update" action={<BannerButton id="repairSeenBtn" label={L`Понятно`} ghost onClick={() => actions.banner('repairSeen')} />}>
-        <b>{L`Dota обновилась`}</b>{`${what}${touchedText(r.touched?.mods) || L`. Можно играть.`}`}
-        {/* the patch came while the app was closed (src/game-repair.ts): a launch from Steam in
+        <b>{L`Dota обновилась`}</b>{`${what}${touchedText(r.touched) || L`. Можно играть.`}`}
+        {/* the patch came while the app was closed (crates/mm-core/src/game/game_repair.rs): a launch from Steam in
             between ran on the old table, which is the error people bring to Discord */}
         {r.whileClosed && ` ${L`Обновление пришло, пока приложение было закрыто. Если Dota с тех пор запускалась из Steam с ошибкой, причина в этом, и теперь всё исправлено. После обновлений Доты открывай приложение до игры или запускай её кнопкой «Играть» здесь.`}`}
       </Banner>
@@ -138,6 +173,11 @@ export function FolderBanners({ b, actions }: { b: BannersModel; actions: Librar
         </Banner>
       ))}
       {b.launchLang && <LaunchLang lang={b.launchLang.lang} followed={b.launchLang.followed} />}
+      {b.russianVoice && (
+        <Banner kind="info" icon="translate" action={<BannerButton id="russianVoiceSeenBtn" label={L`Понятно`} ghost onClick={() => actions.banner('russianVoiceSeen')} />}>
+          <b>{L`Голоса в игре будут русскими`}</b>{L`: у Dota скачана русская озвучка. Нужны английские - поставь в Steam английский язык игры: Dota 2 → Свойства → Язык. Моды останутся на месте.`}
+        </Banner>
+      )}
       {b.minify && (
         <Banner kind={b.minify.kind} icon={b.minify.kind === 'warn' ? 'warning' : 'handshake'}>{minifyBody(b.minify)}</Banner>
       )}

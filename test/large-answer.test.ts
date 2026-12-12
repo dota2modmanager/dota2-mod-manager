@@ -5,12 +5,22 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { createLargeAnswers } from '../src/large-answer.ts';
 
-/** preload.js as the window runs it, with its invoke answered by `invoke`. */
+type Api = Record<string, Record<string, (...args: unknown[]) => Promise<unknown>>>;
+
+/** preload.js as the window runs it, with its invoke answered by `invoke`: window.__mm over the
+ *  fake ipcRenderer, then src/page/api.js run in the page, which builds window.api on it. */
 function preloadApi(invoke: (channel: string, ...args: unknown[]) => Promise<unknown>) {
-  let api: Record<string, Record<string, (...args: unknown[]) => Promise<unknown>>> = {};
-  const electron = { contextBridge: { exposeInMainWorld: (_: string, value: typeof api) => { api = value; } }, ipcRenderer: { invoke, on() {}, send() {} }, webUtils: {} };
-  vm.runInNewContext(fs.readFileSync('preload.js', 'utf8'), { require: () => electron, Uint8Array, TextDecoder, Promise, Object, Array, ArrayBuffer, console });
-  return api;
+  const window: Record<string, unknown> = {};
+  const electron = {
+    contextBridge: {
+      exposeInMainWorld: (key: string, value: unknown) => { window[key] = value; },
+      executeInMainWorld: ({ func }: { func: () => void }) => func(),
+    },
+    ipcRenderer: { invoke, on() {}, send() {} },
+    webUtils: {},
+  };
+  vm.runInNewContext(fs.readFileSync('preload.js', 'utf8'), { require: () => electron, window, Uint8Array, TextDecoder, Promise, Object, Array, ArrayBuffer, console });
+  return window.api as Api;
 }
 
 test('a big answer is left behind and named, the small parts travel as they are', () => {

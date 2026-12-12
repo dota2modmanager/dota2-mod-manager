@@ -17,7 +17,11 @@ const RESTORE = '<svg viewBox="0 0 12 12" width="12" height="12"><rect x="2" y="
 const MAXIMIZE = '<svg viewBox="0 0 12 12" width="12" height="12"><rect x="2.5" y="2.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.2" rx="1"/></svg>';
 
 /** The maximize button draws what it will do: restore a maximized window, maximize one that is not. */
-export const paintMaximized = (maxed: boolean): void => { byId('winMax').innerHTML = maxed ? RESTORE : MAXIMIZE; };
+export const paintMaximized = (maxed: boolean): void => {
+  byId('winMax').innerHTML = maxed ? RESTORE : MAXIMIZE;
+  // a maximized window fills the screen edge to edge, so it loses its rounded corners (base.css)
+  document.documentElement.toggleAttribute('data-maximized', maxed);
+};
 
 byId('winMin').addEventListener('click', () => window.api.win.minimize());
 byId('winMax').addEventListener('click', () => window.api.win.maximize());
@@ -67,23 +71,26 @@ export function paintAccount(): void {
     if (r.error) toast(r.error, 'error', 7000);
     else toast(L`Привет, ${r.account.username}`);
     state.settings = await window.api.settings.get();
-    paintAccount();
+    document.dispatchEvent(new Event('mm:account'));
   });
-  // the account's menu: the author's drafts (views/creator.ts), and signing out
+  // the account's menu: the profile (views/profile.ts), the author's drafts (views/creator.ts), and signing out
   document.getElementById('tbUserBtn')?.addEventListener('click', (e) => {
     const btn = e.currentTarget as HTMLElement;
     const r = btn.getBoundingClientRect();
     openMenu([
+      { label: L`Мой профиль`, icon: 'account_circle', onPick: () => void switchView('profile') },
       { label: L`Кабинет автора`, icon: 'edit_note', onPick: () => void openCreator(btn) },
       { separator: true },
       { label: L`Выйти`, icon: 'logout', onPick: async () => {
         if (!await confirmDialog(L`Выйти из аккаунта «${acc?.username}»?`, { okLabel: L`Выйти`, danger: false })) return;
         await window.api.account.signOut();
         state.settings = await window.api.settings.get();
-        paintAccount();
+        document.dispatchEvent(new Event('mm:account'));
       } },
     ], r.left, r.bottom + 4);
   });
 }
 // drawn in whichever language was on when it was drawn (see applyLanguage in ui/language.ts)
 document.addEventListener('mm:language', () => paintAccount());
+// signed in from somewhere else in the window (core/social.ts: a like asks for an account)
+document.addEventListener('mm:account', () => paintAccount());

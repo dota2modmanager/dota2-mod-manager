@@ -1,7 +1,7 @@
 /* The window asking people to support the project: a star on GitHub first, because it is one
  * click, then a word about us somewhere, and why each one matters to us.
  *
- * It opens on its own from the third launch (src/support-prompt.ts decides when) and from
+ * It opens on its own from the third launch (crates/mm-core/src/app/support_prompt.rs decides when) and from
  * Settings at any time. On its own, its two closing buttons wait a few seconds before they
  * work: long enough for the eye to land on the text, short enough not to feel like a penalty.
  * Either action counts as an answer, so somebody who starred the project is not asked again.
@@ -37,7 +37,7 @@ function supportDialog({ auto }: { auto: boolean }): Promise<void> {
           <li class="support-step">
             <div class="support-step-title">${L`Расскажи о нас`}</div>
             <button class="btn" data-c="copy"><span class="ms">link</span>${L`Скопировать ссылку`}</button>
-            <p>${L`Пост на Reddit, сообщение в Discord, комментарий под видео про моды. Это помогает получить бесплатную подпись программы от SignPath: без неё Windows пугает «неизвестным издателем». Прошлую заявку отклонили, потому что о проекте мало кто знает.`}</p>
+            <p>${L`Пост на Reddit, сообщение в Discord, комментарий под видео про моды: так приложение находят новые люди.`}</p>
           </li>
         </ol>
         <div class="confirm-actions">

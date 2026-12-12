@@ -1,8 +1,8 @@
 /* The rows of My mods: a mod (or a cosmetic pick, or a font), a pack that folds open into its
  * members, and a file somebody dropped into the mods folder by hand. Each draws the markup the
  * string templates wrote, so the styles, the simulation and the drag find what they always did. */
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { AnimatePresence, motion, useIsPresent } from 'motion/react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { AnimatePresence, motion, useIsPresent, usePresenceData } from 'motion/react';
 import { plural } from '../ui/format.ts';
 import { catalogName, catalogLabel } from '../ui/catalog-name.ts';
 import { rowMotion } from './row-motion.ts';
@@ -11,17 +11,43 @@ import { CosmeticThumb, Grip, PackThumb, PakFile, Tags, Thumb } from './Thumb.ts
 
 interface RowProps { masterOff: boolean; actions: LibraryActions }
 /** Bumped by the screen on every redraw but the one after a drop (row-motion.ts). */
-interface Moves { motionKey: number }
+interface Moves {
+  motionKey: number;
+  /** whether a row drawn now plays its entrance: not when scrolling brought it in */
+  enters: boolean;
+}
+
+/* Leaving because the list scrolled away from it rather than because it left the list
+ * (LibraryScreen.tsx says which, as the presence's custom): then it is gone at once. Folding
+ * away, it would still hold its height while the spacer standing in for it already did, and the
+ * rows under it would jump by a row and back. Decided when it starts to leave: a redraw while it
+ * folds out must not cut the fold short. */
+function useScrolledAway(): boolean {
+  const present = useIsPresent();
+  const why: unknown = usePresenceData();
+  const latched = useRef<unknown>(null);
+  if (present) latched.current = null;
+  else if (latched.current === null) latched.current = why ?? 'fold';
+  return !present && latched.current === 'out';
+}
+
+const GONE: CSSProperties = { display: 'none' };
+/* It changes nothing but the display: a row scrolled back before it was gone is the same row taken
+ * back, and an opacity it left on stayed 0 for good, a hole in the list. */
+const AT_ONCE = { transition: { duration: 0 } };
 
 /* The row's own box, which travels to a new place in the order and folds away when it goes. While
  * it folds it is .leaving: no CSS transition of its own, and nothing spilling out of it. The row
  * moved from its menu is .lifting until it arrives, so it passes over its neighbour rather than
  * through it. */
-function RowBox({ className, motionKey, lift, children, ...data }: {
-  className: string; motionKey: number; lift: boolean; children: ReactNode; 'data-row': string; 'data-order'?: number; style: CSSProperties;
+function RowBox({ className, motionKey, enters, lift, children, ...data }: {
+  className: string; motionKey: number; enters: boolean; lift: boolean; children: ReactNode; 'data-row': string; 'data-order'?: number; style: CSSProperties;
 }) {
   const present = useIsPresent();
+  const away = useScrolledAway();
   const [up, setUp] = useState(false);
+  // settled when the row is drawn: an entrance switched on later would play then
+  const [entered] = useState(enters);
   useEffect(() => {
     if (!lift) return undefined;
     setUp(true);
@@ -33,7 +59,8 @@ function RowBox({ className, motionKey, lift, children, ...data }: {
   const cls = `${className}${up ? ' lifting' : ''}${present ? '' : ' leaving'}`;
   return (
     <motion.div className={cls} layout="position" layoutDependency={motionKey}
-      transition={m.transition} exit={m.leave} onLayoutAnimationComplete={() => setUp(false)} {...data}>
+      transition={m.transition} exit={away ? AT_ONCE : m.leave} onLayoutAnimationComplete={() => setUp(false)} {...data}
+      style={{ ...data.style, ...(entered ? null : { animation: 'none' }), ...(away ? GONE : null) }}>
       {children}
     </motion.div>
   );
@@ -46,11 +73,11 @@ const rowClass = (base: string, enabled: boolean, selected: boolean) => `${base}
    state underneath, and the switch turned on puts it back. */
 const masterTitle = () => L`Выключено мастер-переключателем внизу справа: включится вместе с ним`;
 
-export function ModRow({ r, masterOff, actions, motionKey }: RowProps & Moves & { r: RowModel }) {
+export function ModRow({ r, masterOff, actions, motionKey, enters }: RowProps & Moves & { r: RowModel }) {
   const [adopting, setAdopting] = useState(false);
   const on = r.enabled && !masterOff;
   return (
-    <RowBox className={rowClass('lib-row', on, r.selected)} motionKey={motionKey} lift={r.lift} data-row={r.id} data-order={r.order ?? undefined} style={stagger(r.index)}>
+    <RowBox className={rowClass('lib-row', on, r.selected)} motionKey={motionKey} enters={enters} lift={r.lift} data-row={r.id} data-order={r.order ?? undefined} style={stagger(r.index)}>
       <Grip id={r.id} order={r.order} />
       {r.selectable
         ? <input type="checkbox" className="lib-check" data-check={r.id} checked={r.selected} aria-label={L`Выбрать мод`}
@@ -61,7 +88,7 @@ export function ModRow({ r, masterOff, actions, motionKey }: RowProps & Moves & 
         <div className="lib-name">
           <span title={r.cosmetic?.name || r.name}>{catalogName(r.name)}</span>
           {r.styleLabel && <>{' '}<span className="lib-style-label" title={r.styleLabel}>({catalogLabel(r.styleLabel)})</span></>}
-          <Tags tags={r.tags} onOpen={(what) => (what === 'prePatch' ? actions.prePatch(r.id) : actions.covers(r.id))} />
+          <Tags tags={r.tags} onOpen={(what) => (what === 'prePatch' ? actions.prePatch(r.id) : what === 'staleMap' ? actions.staleMap(r.id) : actions.covers(r.id))} />
         </div>
         <div className="lib-meta"><span>{r.meta}</span>{r.pakFile && <PakFile name={r.pakFile} />}</div>
       </div>
@@ -82,12 +109,13 @@ export function ModRow({ r, masterOff, actions, motionKey }: RowProps & Moves & 
   );
 }
 
-export function PackRow({ p, masterOff, actions, motionKey }: RowProps & Moves & { p: PackRowModel }) {
+export function PackRow({ p, masterOff, actions, motionKey, enters }: RowProps & Moves & { p: PackRowModel }) {
   const n = p.members.length;
   const on = p.enabled && !masterOff;
+  const away = useScrolledAway();
   return (
     <>
-      <RowBox className={rowClass('lib-row pack-row', on, p.selected)} motionKey={motionKey} lift={p.lift} data-row={p.id} data-order={p.order ?? undefined} style={stagger(p.index)}>
+      <RowBox className={rowClass('lib-row pack-row', on, p.selected)} motionKey={motionKey} enters={enters} lift={p.lift} data-row={p.id} data-order={p.order ?? undefined} style={stagger(p.index)}>
         <Grip id={p.id} order={p.order} />
         <input type="checkbox" className="lib-check" data-check={p.id} checked={p.selected} aria-label={L`Выбрать пак`}
           onChange={(e) => actions.select(p.id, e.target.checked)} />
@@ -110,7 +138,7 @@ export function PackRow({ p, masterOff, actions, motionKey }: RowProps & Moves &
       <AnimatePresence initial={false}>
         {p.open && (
           <motion.div key="fold" className="pack-fold" layout="position" layoutDependency={motionKey} transition={rowMotion().transition}
-            initial={rowMotion().fold} animate={rowMotion().unfold} exit={rowMotion().fold}>
+            initial={rowMotion().fold} animate={rowMotion().unfold} exit={rowMotion().fold} style={away ? GONE : undefined}>
             <div className="pack-members open" data-members={p.id}>
               {p.members.map((m) => <MemberRow key={m.key} packId={p.id} m={m} masterOff={masterOff} actions={actions} />)}
             </div>
@@ -159,14 +187,14 @@ export function ExternalRow({ f, actions }: { f: ExternalRowModel; actions: Libr
         <div className="lib-meta">{f.fileName && <span>{f.fileName}</span>}{f.size && <span>{f.size}</span>}<span>{f.sub}</span></div>
       </div>
       <div className="lib-actions">
-        {!f.simple && <button className={`toggle ${f.enabled ? 'on' : ''}`} data-ext={f.key} role="switch" aria-checked={f.enabled}
+        {!f.simple && !f.own && <button className={`toggle ${f.enabled ? 'on' : ''}`} data-ext={f.key} role="switch" aria-checked={f.enabled}
           onClick={() => actions.external('toggle', f.key)} />}
         {f.adopt && (
           <button className="btn btn-sm btn-primary" data-adopt={f.key} title={f.adopt.title} disabled={busy} onClick={adopt}>
             <span className="ms">library_add_check</span>{L`Принять`}
           </button>
         )}
-        {!f.simple && (
+        {!f.simple && !f.own && (
           <button className="btn btn-sm btn-icon" data-extlabel={f.key} title={f.labelled ? L`Изменить подпись` : L`Подписать: своё название видно только здесь`}
             aria-label={L`Подписать`} onClick={() => actions.external('label', f.key)}>
             <span className="ms">edit</span>
@@ -178,7 +206,7 @@ export function ExternalRow({ f, actions }: { f: ExternalRowModel; actions: Libr
             <span className="ms">call_split</span>{L`Разобрать`}
           </button>
         )}
-        {!f.simple && <button className="btn btn-sm btn-danger" data-extdel={f.key} onClick={() => actions.external('remove', f.key)}>{L`Удалить`}</button>}
+        {!f.simple && !f.own && <button className="btn btn-sm btn-danger" data-extdel={f.key} onClick={() => actions.external('remove', f.key)}>{L`Удалить`}</button>}
       </div>
     </div>
   );

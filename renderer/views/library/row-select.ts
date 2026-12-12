@@ -14,12 +14,11 @@ import { pane } from '../../core/router.ts';
 import { overlayOpen } from '../../ui/hotkeys.ts';
 import { clickSelect, selectableCosmetics, selectableMods } from '../../library/selection.ts';
 import { lib, screen } from './state.ts';
+import { tickOrder } from './build.ts';
 
 let anchor = '';
 
 const CONTROLS = 'button, a, input, select, textarea, label, [role="switch"], [data-drag]';
-const order = (root: HTMLElement): string[] =>
-  [...root.querySelectorAll<HTMLInputElement>('.lib-check[data-check]')].map((b) => b.dataset.check || '');
 
 function rowKey(el: HTMLElement): string {
   const row = el.closest<HTMLElement>('.member-row, .lib-row');
@@ -52,7 +51,7 @@ export function bindRowSelect(remove: () => void): void {
     if (!onBox && target.closest(CONTROLS)) return;
     e.preventDefault();
     e.stopPropagation();
-    anchor = clickSelect(lib.sel, order(root), anchor, key, { ctrl, shift: e.shiftKey });
+    anchor = clickSelect(lib.sel, tickOrder(), anchor, key, { ctrl, shift: e.shiftKey });
     screen.draw();
   }, true);
 

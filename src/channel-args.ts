@@ -19,6 +19,7 @@
  */
 
 import { validateDownloadProxy } from './download-proxy.ts';
+import { UNPORTED_ARGS } from './unported-channels.ts';
 
 /** Why a value does not fit, or null when it does. */
 export type Check = (v: unknown) => string | null;
@@ -27,6 +28,8 @@ export type Check = (v: unknown) => string | null;
 export const ARCANA_WINDOWS = ['terrorblade-arcana', 'techies-arcana', 'terrorblade-span', 'terrorblade-scythes', 'razor-crest'];
 
 const fail = (what: string) => `expected ${what}`;
+/** Any value: an argument the Node build takes and does not use yet (the Tauri build's newer ones). */
+const ANYTHING: Check = () => null;
 
 const str = (max: number, min = 0): Check => (v) =>
   typeof v === 'string' && v.length >= min && v.length <= max ? null : fail(`a string of ${min}-${max} characters`);
@@ -60,6 +63,18 @@ const bytes = (max: number): Check => (v) => {
   return size >= 0 && size <= max ? null : fail(`bytes, at most ${max}`);
 };
 /** Anything JSON can say, up to a size: the window's own layout notes. */
+/** An object by hero id (a lowercase game name), at most 300 of them, each value checked. */
+const byHero = (of: Check): Check => (v) => {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return fail('an object');
+  const entries = Object.entries(v);
+  if (entries.length > 300) return fail('at most 300 heroes');
+  for (const [hero, value] of entries) {
+    if (!/^[a-z0-9_]{1,64}$/.test(hero)) return `hero ${hero.slice(0, 60)}: expected a hero id`;
+    const bad = of(value);
+    if (bad) return `${hero}: ${bad}`;
+  }
+  return null;
+};
 const json = (max: number): Check => (v) => {
   try {
     const text = JSON.stringify(v);
@@ -118,6 +133,47 @@ export const WINDOW_SETTINGS: Record<string, Check> = {
   showAdult: bool,
   theme: str(40, 1),
   toolsPromptSeen: bool,
+  // what the Tauri build's window sets (crates/mm-core/src/owner/channel_args.rs), kept as it checks them
+  russianVoiceSeen: bool,
+  telemetryNoticeSeen: bool,
+  crashAutoSend: bool,
+  autoPack: bool,
+  modPreview3d: bool,
+  mapLineStyle: (v) => {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return fail('an object');
+    const o = v as Record<string, unknown>;
+    const extra = Object.keys(o).find((k) => !['opacity', 'width', 'colors'].includes(k));
+    if (extra) return `unexpected key ${extra.slice(0, 60)}`;
+    if (o.opacity !== undefined && num(0.3, 1)(o.opacity)) return `opacity: ${num(0.3, 1)(o.opacity)}`;
+    if (o.width !== undefined && num(0.5, 2)(o.width)) return `width: ${num(0.5, 2)(o.width)}`;
+    if (o.colors === undefined) return null;
+    if (!o.colors || typeof o.colors !== 'object' || Array.isArray(o.colors)) return 'colors: expected an object';
+    for (const [k, hex] of Object.entries(o.colors)) {
+      if (!/^terrain:[\w-]{1,60}$/.test(k)) return `colors: unknown mark ${k.slice(0, 60)}`;
+      if (typeof hex !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(hex)) return `colors ${k}: expected #rrggbb`;
+    }
+    return null;
+  },
+  profilePrivacy: shape({
+    profile: oneOf('public', 'private'),
+    show: shape({ works: bool, badges: bool, likes: bool, follows: bool, presets: bool, stats: bool, links: bool }),
+  }),
+  profileLinks: list(shape({ type: str(40, 1), url: (v) => (typeof v === 'string' && v.length <= 300 && /^https:\/\/[^\s]+$/.test(v) ? null : fail('an https address')) }), 8),
+  profilePinned: list(str(300, 3), 6),
+  winter: either(oneOf(null), json(1024)),
+  heroPortraitsStock: bool,
+  everyoneExcluded: list(str(64), 300),
+  stockLookOn: bool,
+  stockLookExcluded: list(str(64), 300),
+  stockWards: bool,
+  stockCouriers: bool,
+  wardRings: bool,
+  forceDotaPlus: bool,
+  allEmoticons: bool,
+  telemetry: bool,
+  pedestalHideBase: bool,
+  heroPedestals: byHero(str(300, 1)),
+  heroPedestalHeights: byHero(num(-64, 64)),
   downloadProxy: (v) => {
     const result = validateDownloadProxy(v);
     return result.ok ? null : result.error;
@@ -138,6 +194,8 @@ const settingsSet: Check[] = [
 
 /** Each channel's arguments, in order. A channel that takes none has an empty list. */
 export const CHANNEL_ARGS: Record<string, Check[]> = {
+  // what the window calls that this build does not do yet (src/unported-channels.ts)
+  ...UNPORTED_ARGS,
   // the window and the app (src/ipc-window.ts, src/main.ts)
   'win:minimize': [], 'win:maximize': [], 'win:close': [], 'win:isMaximized': [],
   'app:version': [], 'app:notes': [str(16)], 'app:notesSeen': [], 'app:stars': [],
@@ -177,7 +235,7 @@ export const CHANNEL_ARGS: Record<string, Check[]> = {
   'presets:list': [], 'presets:save': [NAME], 'presets:update': [ID], 'presets:rename': [ID, NAME], 'presets:delete': [ID],
   'presets:apply': [ID], 'presets:resolve': [ID], 'presets:exportPlan': [ID], 'presets:shareLink': [ID],
   'presets:export': [ID, optional(shape({ skip: optional(list(str(1000), 10000)), author: optional(str(200)), note: optional(str(5000)) }))],
-  'presets:importDialog': [], 'presets:importFile': [PATH], 'presets:ready': [], 'presets:takeReady': [ID],
+  'presets:importDialog': [], 'presets:importFile': [PATH],
   // the game: its schema, cosmetics, pictures, tools (src/ipc-game.ts)
   'config:state': [], 'config:noticeSeen': [str(200, 1)],
   'patch:state': [], 'patch:repairState': [], 'patch:repairNow': [], 'patch:repairApp': [], 'patch:repairSeen': [], 'patch:setEnabled': [bool],
@@ -186,8 +244,8 @@ export const CHANNEL_ARGS: Record<string, Check[]> = {
   'cosmetics:slots': [],
   'cosmetics:heroPortraits': [list(either(str(100), num(0, 1e9)), 1000), optional(bool)],
   'cosmetics:heroPortraitsByName': [list(str(200), 1000)],
-  'cosmetics:icons': [list(str(500), 20000)],
-  'cosmetics:pick': [str(100, 1), either(str(100), num(0, 1e9)), optional(NAME), optional(either(str(100), num(0, 1e9)))],
+  'cosmetics:icons': [list(str(500), 20000), optional(bool)],
+  'cosmetics:pick': [str(100, 1), either(str(100), num(0, 1e9)), optional(NAME), optional(either(str(100), num(0, 1e9))), optional(either(str(100), num(0, 1e9)))],
   'cosmetics:pickSet': [either(str(100, 1), num(0, 1e9)), optional(num(0, 64))],
   'cosmetics:wearLook': [str(200, 1), list(LOOK_PICK, 40)],
   'preview:video': [str(500, 1)], 'preview:frame': [str(500, 1), bytes(32 * MB)],
@@ -214,7 +272,7 @@ export const CHANNEL_ARGS: Record<string, Check[]> = {
   'creator:attach': [ID, num(0, 11), oneOf('vpk', 'picture')],
   'rank:state': [], 'rank:pictures': [], 'rank:install': [json(64 * 1024)],
   // the map without its decor (src/ipc-decor.ts): the groups taken off
-  'decor:state': [], 'decor:install': [list(oneOf('plants', 'debris'), 2)],
+  'decor:state': [], 'decor:install': [list(oneOf('plants', 'debris'), 2), ANYTHING, ANYTHING, ANYTHING],
   'background:state': [], 'background:install': [optional(bytes(48 * MB)), optional(str(200)), num(0, 0.9), num(0, 20)],
   // a hero's ability icons from his own cosmetics' (src/ipc-icons.ts): his npc name, an ability, an icon under spellicons or null for the game's
   'icons:heroes': [], 'icons:hero': [str(40, 2)], 'icons:pictures': [list(str(160, 1), 200)],
@@ -231,7 +289,7 @@ export const CHANNEL_ARGS: Record<string, Check[]> = {
   })],
   'misc:cacheSize': [], 'misc:clearCache': [], 'misc:cacheList': [], 'misc:cacheRemove': [str(520, 1)], 'misc:runTool': [str(260, 1)],
   // the pumpkin's key (src/ipc-pumpkin.ts)
-  'pumpkin:redeem': [str(80)], 'pumpkin:prizeAgain': [], 'pumpkin:hasPrize': [],
+  'pumpkin:redeem': [str(80)],
   // diagnostics (src/ipc-diagnostics.ts)
   // the handler keeps the first 2000 characters: a long error is cut there, not refused here
   'diag:export': [], 'diag:rendererError': [str(4 * MB)],

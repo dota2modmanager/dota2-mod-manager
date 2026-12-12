@@ -273,7 +273,7 @@ groups use the display-only labels in `zh-CN-mod-names.json` and `zh-CN-catalog-
 `renderer/ui/catalog-name.ts`; original keys, file references and saved records stay unchanged.
 `zh-CN-guide-text.json` translates the inspected catalog's guide text by exact source string;
 changed instructions fall back to the source, and commands, paths and links remain intact.
-`test/chinese-catalog.test.ts` checks label coverage, bilingual search and guide integrity.
+`test/chinese-localization.test.ts` checks label coverage, bilingual search and guide integrity.
 Official item/set labels in Chinese resolve their `item_name` tokens from the installed
 game's `dota_schinese.txt` and `items_schinese.txt`. Original names remain icon/favourite/save keys;
 missing or ambiguous translations keep the original label. Guides and release notes use English

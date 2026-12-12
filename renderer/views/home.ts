@@ -48,6 +48,9 @@ async function dests(): Promise<HomeDest[]> {
       line: installed.length ? L`Стоит ${installed.length}, включено ${on}` : L`Пока ничего не стоит` },
     { view: 'presets', icon: 'bookmarks', title: L`Пресеты`,
       line: presets.length ? L`Сохранено: ${presets.length}` : L`Готовые наборы и свои` },
+    // the profile (views/profile.ts): reachable signed out too, for what this computer counted
+    { view: 'profile', icon: 'account_circle', title: L`Профиль`,
+      line: state.settings?.account ? state.settings.account.username : L`Статистика и аккаунт` },
   ];
 }
 

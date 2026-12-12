@@ -1,15 +1,20 @@
-/* window.api: the bridge preload.js exposes, typed for the window's TypeScript.
+/* window.api: the bridge src-tauri/src/page/api.js exposes, typed for the window's TypeScript.
  *
- * Every name here is a name in preload.js and the other way round (test/api-types.test.js), and
- * every channel behind them has a handler (test/ipc-contract.test.js). A reply's type is written
- * from its handler in src/ipc-*.js; a change to what a handler answers changes the type beside
+ * Every name here is a name in api.js and the other way round (test/api-types.test.ts), and
+ * every channel behind them has an entry in the argument table and a handler in Rust
+ * (test/rust-channels.test.ts). A reply's type is written from its handler in
+ * crates/mm-core/src/owner/owner_*.rs; a change to what a handler answers changes the type beside
  * the others of its group here. */
 import type { AppApi } from './app.ts';
-import type { ArcanaApi, BackgroundApi, CatalogApi, HudApi, RankApi, DecorApi, PaintApi, MapLooksApi, SoundsApi, CompilerApi, ConfigApi, CosmeticsApi, PatchApi, PresetsApi, PreviewApi, ToolsApi } from './content.ts';
+import type { ArcanaApi, BackgroundApi, MenuPanelsApi, CatalogApi, HudApi, RankApi, DecorApi, PaintApi, MapLooksApi, SoundsApi, CompilerApi, ConfigApi, CosmeticsApi, PatchApi, PresetsApi, CommunityApi, PreviewApi, ToolsApi } from './content.ts';
 import type { FxApi } from './fx.ts';
 import type { IconsApi } from './icons.ts';
+import type { PortraitsApi } from './portraits.ts';
+import type { MusicApi } from './music.ts';
 import type { Preview3dApi } from './preview3d.ts';
+import type { Render3dApi } from './render3d.ts';
 import type { CreatorApi } from './creator.ts';
+import type { CursorApi } from './cursor.ts';
 import type { ModsApi, PacksApi } from './mods.ts';
 
 export interface Api extends AppApi {
@@ -33,6 +38,10 @@ export interface Api extends AppApi {
   decor: DecorApi;
   /** a movie of the user's own behind the main menu */
   background: BackgroundApi;
+  /** the main menu's event panels, each shown or hidden over any background */
+  menuPanels: MenuPanelsApi;
+  portraits: PortraitsApi;
+  music: MusicApi;
   paint: PaintApi;
   /** a hero's ability icons picked from his own cosmetics' */
   icons: IconsApi;
@@ -44,7 +53,11 @@ export interface Api extends AppApi {
   creator: CreatorApi;
   /** the item builder's 3D preview */
   preview3d: Preview3dApi;
+  render3d: Render3dApi;
   preview: PreviewApi;
+  /** a cursor set of the user's own */
+  cursor: CursorApi;
   packs: PacksApi;
   presets: PresetsApi;
+  community: CommunityApi;
 }

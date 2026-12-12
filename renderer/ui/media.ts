@@ -11,6 +11,43 @@ export function previewUrl(categoryId: string, preview: string | null | undefine
   return `${RAW_BASE}/assets/previews/${encodeURIComponent(categoryId)}/${encodeURIComponent(preview)}`;
 }
 
+/** How wide a picture drawn as a category tile is asked for, and one drawn as a row's or a
+ *  preset's thumbnail (about 76x47 on screen): the app keeps a copy each size
+ *  (preview_cache.rs, get_small), and the mirror and GitHub ignore the query. Mod previews are
+ *  854x480 and up to 4619x2598, and every one was decoded whole for a box a few dozen pixels
+ *  wide: twelve of them arriving together held the Presets screen for 68 ms. */
+export const TILE_WIDTH = 480;
+export const THUMB_WIDTH = 160;
+
+/** A catalog picture's address asking for its copy `width` wide; anything else is left as it
+ *  is: a clip or a sound, and a picture from anywhere but the catalog, which only the catalog's
+ *  own store knows how to shrink. */
+export function sized(url: string | null, width: number): string | null {
+  if (!url || isMedia(url) || !url.startsWith(`${RAW_BASE}/assets/previews/`)) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}w=${width}`;
+}
+
+/** Widths a card's picture is offered at (`srcset`), smallest first; past the last, the picture as
+ *  it is. The browser takes the smallest that covers the card on this screen (`sizes="auto"`),
+ *  so a 4K laptop or a big card size still gets a sharp one. preview_cache.rs WIDTHS makes them. */
+export const CARD_WIDTHS = [480, 720] as const;
+
+/** A catalog picture's `srcset`: its copies at CARD_WIDTHS, then the picture itself, labelled
+ *  1920w so it is taken only past the last copy, whatever its real size; null for anything that is
+ *  not a catalog picture (sized() leaves it alone).
+ *  `zoom` is the content zoom (--content-zoom, ui/chrome.ts): sizes="auto" measures the card
+ *  before it, so a card drawn 1.43 times larger would be given a copy 1.43 times too small; each
+ *  width is told to the browser as that much smaller instead. */
+export function cardSrcset(url: string | null, zoom = 1): string | null {
+  if (!url || sized(url, CARD_WIDTHS[0]) === url) return null;
+  const z = zoom > 0 ? zoom : 1;
+  const at = (w: number) => Math.max(1, Math.round(w / z));
+  return [...CARD_WIDTHS.map((w) => `${sized(url, w)} ${at(w)}w`), `${url} ${at(1920)}w`].join(', ');
+}
+
+export const tileSized = (url: string | null): string | null => sized(url, TILE_WIDTH);
+export const thumbSized = (url: string | null): string | null => sized(url, THUMB_WIDTH);
+
 /**
  * The same address on the mirror, or null when the picture did not come from the catalog.
  *
@@ -30,7 +67,7 @@ export function isMedia(src: string | null | undefined): boolean { return isVide
 
 /**
  * The address a picture or clip starts from. The main process answers for catalog pictures
- * (src/preview-cache.ts) but a clip has to stream, so the window asks for it itself, and it asks
+ * (crates/mm-core/src/catalog/preview_cache.rs) but a clip has to stream, so the window asks for it itself, and it asks
  * the mirror first: a blocked GitHub hangs instead of failing, and nothing here would move on.
  */
 export function firstSrc<T extends string | null>(url: T): T | string {

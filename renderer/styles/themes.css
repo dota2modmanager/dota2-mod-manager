@@ -168,6 +168,284 @@
   --md-error: #ffb4ab;
 }
 
+/* The app's own (ui/theme-list.ts), after the eight heroes. The first three: not anybody's palette, so each
+   is a mood instead. Sunset is a plum dusk with a coral accent and a pink second colour; Abyss is
+   deep water with an aqua accent; Neon is a night street, hot pink on near-black with cyan.
+   Each carries a gradient trim (--theme-trim) along the title bar and on the main buttons, and a
+   faint glow of its colours behind the window, so they read as more than a recolour. */
+[data-theme='sunset'] {
+  --md-primary: #ffb59a;
+  --md-accent: #ff8a65;
+  --md-on-primary: #4a1500;
+  --md-primary-container: #7a2e1a;
+  --md-on-primary-container: #ffdbcf;
+  --md-secondary: #f5b8d0;
+  --md-surface: #160f17;
+  --md-surface-low: #1f1620;
+  --md-surface-container: #251a26;
+  --md-surface-high: #302331;
+  --md-surface-highest: #3b2d3c;
+  --md-on-surface: #f4e4ea;
+  --md-on-surface-variant: #d8c1cc;
+  --md-outline: #9c8592;
+  --md-error: #ffb4ab;
+  --theme-trim: linear-gradient(90deg, #ffc36b, #ff8a65, #ff6f91, #d77ad8, #9a7dff, #ffc36b);
+  --theme-btn: linear-gradient(135deg, #ffc9a3, #ff9e8f 55%, #f6a3c8);
+  --theme-glow: radial-gradient(ellipse 70% 55% at 100% 0%, rgb(255 122 92 / 0.13), transparent 70%), radial-gradient(ellipse 60% 50% at 0% 100%, rgb(154 125 255 / 0.10), transparent 70%);
+}
+
+[data-theme='abyss'] {
+  --md-primary: #7fe3e0;
+  --md-accent: #3fd0d4;
+  --md-on-primary: #00363a;
+  --md-primary-container: #0f4f5a;
+  --md-on-primary-container: #c4fbff;
+  --md-secondary: #9fc8ff;
+  --md-surface: #0b1218;
+  --md-surface-low: #111a22;
+  --md-surface-container: #152029;
+  --md-surface-high: #1d2a35;
+  --md-surface-highest: #273541;
+  --md-on-surface: #e1eef4;
+  --md-on-surface-variant: #bcd0da;
+  --md-outline: #7f96a3;
+  --md-error: #ffb4ab;
+  --theme-trim: linear-gradient(90deg, #5ff2d6, #3fd0d4, #4a90ff, #7c6cff, #3fd0d4, #5ff2d6);
+  --theme-btn: linear-gradient(135deg, #9ff5e6, #7fe3e0 50%, #8fc4ff);
+  --theme-glow: radial-gradient(ellipse 70% 55% at 100% 0%, rgb(63 208 212 / 0.12), transparent 70%), radial-gradient(ellipse 60% 50% at 0% 100%, rgb(74 144 255 / 0.11), transparent 70%);
+}
+
+[data-theme='neon'] {
+  --md-primary: #ff8be6;
+  --md-accent: #ff4fd8;
+  --md-on-primary: #3d0034;
+  --md-primary-container: #6b1a5c;
+  --md-on-primary-container: #ffd6f3;
+  --md-secondary: #6ef2ff;
+  --md-surface: #0d0b14;
+  --md-surface-low: #14111e;
+  --md-surface-container: #191526;
+  --md-surface-high: #221d33;
+  --md-surface-highest: #2c2640;
+  --md-on-surface: #efe8ff;
+  --md-on-surface-variant: #cbbfe6;
+  --md-outline: #8a7fa8;
+  --md-error: #ffb4ab;
+  --theme-trim: linear-gradient(90deg, #ff4fd8, #b45cff, #3fe8ff, #b45cff, #ff4fd8);
+  --theme-btn: linear-gradient(135deg, #ffa6ee, #e5a2ff 50%, #9ff4ff);
+  --theme-glow: radial-gradient(ellipse 70% 55% at 100% 0%, rgb(255 79 216 / 0.12), transparent 70%), radial-gradient(ellipse 60% 50% at 0% 100%, rgb(63 232 255 / 0.10), transparent 70%);
+}
+
+:is([data-theme='sunset'], [data-theme='abyss'], [data-theme='neon'], [data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) body {
+  background: var(--theme-glow), linear-gradient(155deg, var(--bg-base) 0%, var(--bg-deep) 100%);
+}
+:is([data-theme='sunset'], [data-theme='abyss'], [data-theme='neon'], [data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) #titlebar::after {
+  content: '';
+  position: absolute; left: 0; bottom: 0; width: 200%; height: 2px;
+  background: var(--theme-trim) 0 0 / 50% 100% repeat-x;
+  will-change: transform;
+  animation: rainbowPan 14s linear infinite;
+  pointer-events: none;
+}
+:is([data-theme='sunset'], [data-theme='abyss'], [data-theme='neon'], [data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) .btn-primary { background-image: var(--theme-btn); }
+[data-theme='neon'] .btn-primary { box-shadow: 0 0 14px rgb(255 79 216 / 0.35); }
+[data-theme='neon'] .btn-primary:hover { box-shadow: 0 0 20px rgb(255 79 216 / 0.5), 0 0 6px rgb(63 232 255 / 0.4); }
+
+/* the backlight: the main buttons, a card under the pointer, the line under the title bar and the
+   section being read in Settings. A theme card in Settings lights its own little button the same way,
+   paused until hovered or focused. Each glow uses two static shadow layers cross-fading via opacity
+   so the loop stays compositor-only instead of repainting box-shadow every frame. */
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) .btn-primary {
+  position: relative;
+  box-shadow: none;
+}
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) .btn-primary::before,
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) .btn-primary::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) .btn-primary::before {
+  box-shadow: 0 0 16px var(--glow-a), 0 0 3px var(--glow-a);
+  animation: glowOut var(--glow-dur) ease-in-out infinite;
+}
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) .btn-primary::after {
+  box-shadow: 0 0 16px var(--glow-b), 0 0 3px var(--glow-b);
+  animation: glowIn var(--glow-dur) ease-in-out infinite;
+}
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) .card {
+  position: relative;
+  overflow: visible;
+}
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) .card .card-media {
+  border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
+}
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) .card .card-body {
+  border-radius: 0 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px);
+}
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) .card::before,
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) .card::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s var(--ease);
+}
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) .card::before {
+  box-shadow: 0 0 0 1px var(--glow-a), 0 0 26px -4px var(--glow-a);
+}
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) .card::after {
+  box-shadow: 0 0 0 1px var(--glow-b), 0 0 26px -4px var(--glow-b);
+}
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) .card:hover {
+  box-shadow: 0 14px 40px rgb(5 3 12 / 0.55);
+}
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) .card:hover::before {
+  opacity: 1;
+  animation: glowOut var(--glow-dur) ease-in-out infinite;
+}
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) .card:hover::after {
+  opacity: 1;
+  animation: glowIn var(--glow-dur) ease-in-out infinite;
+}
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) #titlebar {
+  box-shadow: 0 2px 10px -2px var(--glow-a);
+}
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) #titlebar::before {
+  content: '';
+  position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+  box-shadow: 0 0 10px 1px var(--glow-b);
+  animation: glowIn var(--glow-dur) ease-in-out infinite;
+  pointer-events: none;
+}
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) .set-nav-item.active {
+  position: relative;
+}
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) .set-nav-item.active::before,
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) .set-nav-item.active::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) .set-nav-item.active::before {
+  box-shadow: inset 2px 0 0 var(--glow-a), 0 0 14px -6px var(--glow-a);
+  animation: glowOut var(--glow-dur) ease-in-out infinite;
+}
+:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) .set-nav-item.active::after {
+  box-shadow: inset 2px 0 0 var(--glow-b), 0 0 14px -6px var(--glow-b);
+  animation: glowIn var(--glow-dur) ease-in-out infinite;
+}
+.theme-card:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) :is(.tl-btn, .tl-bar) {
+  position: relative;
+}
+.theme-card:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) :is(.tl-btn, .tl-bar)::before,
+.theme-card:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) :is(.tl-btn, .tl-bar)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.theme-card:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) :is(.tl-btn, .tl-bar)::before {
+  box-shadow: 0 0 8px var(--glow-a);
+  animation: glowOut var(--glow-dur) ease-in-out infinite;
+  animation-play-state: paused;
+}
+.theme-card:is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) :is(.tl-btn, .tl-bar)::after {
+  box-shadow: 0 0 8px var(--glow-b);
+  animation: glowIn var(--glow-dur) ease-in-out infinite;
+  animation-play-state: paused;
+}
+.theme-card:is(:hover, :focus-visible):is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) :is(.tl-btn, .tl-bar)::before,
+.theme-card:is(:hover, :focus-visible):is([data-theme='rgb'], [data-theme='plasma'], [data-theme='toxic']) :is(.tl-btn, .tl-bar)::after {
+  animation-play-state: running;
+}
+
+/* Three with a backlight, like a keyboard's: RGB pulses between magenta and cyan (with the full
+   spectrum panning on the title bar), Plasma pulses between violet and electric blue, Toxic pulses
+   acid green. The colours under the text are still steady palettes (the contrast test reads them
+   like any other). */
+@keyframes glowOut { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes glowIn { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+
+[data-theme='rgb'] {
+  --md-primary: #9ee7ff;
+  --md-accent: #5fd8ff;
+  --md-on-primary: #002b36;
+  --md-primary-container: #0f3a4a;
+  --md-on-primary-container: #d4f6ff;
+  --md-secondary: #ff9ef0;
+  --md-surface: #0b0b10;
+  --md-surface-low: #121218;
+  --md-surface-container: #17171f;
+  --md-surface-high: #20202a;
+  --md-surface-highest: #2a2a36;
+  --md-on-surface: #ecebf5;
+  --md-on-surface-variant: #c6c4d6;
+  --md-outline: #85839a;
+  --md-error: #ffb4ab;
+  --theme-trim: linear-gradient(90deg, #ff3b5c, #ffb13b, #3bff7a, #3be8ff, #5b6bff, #e23bff, #ff3b5c);
+  --theme-btn: linear-gradient(135deg, #b8eeff, #9ee7ff 50%, #ffc4f6);
+  --theme-glow: radial-gradient(ellipse 70% 55% at 100% 0%, rgb(91 107 255 / 0.10), transparent 70%), radial-gradient(ellipse 60% 50% at 0% 100%, rgb(226 59 255 / 0.08), transparent 70%);
+  --glow-a: #ff3b9a;
+  --glow-b: #3be8ff;
+  --glow-dur: 6s;
+}
+
+[data-theme='plasma'] {
+  --md-primary: #b9a4ff;
+  --md-accent: #8f6bff;
+  --md-on-primary: #1f0a4a;
+  --md-primary-container: #3d2a80;
+  --md-on-primary-container: #e6deff;
+  --md-secondary: #7fd4ff;
+  --md-surface: #0c0a16;
+  --md-surface-low: #13101f;
+  --md-surface-container: #181427;
+  --md-surface-high: #211c34;
+  --md-surface-highest: #2b2541;
+  --md-on-surface: #ece8ff;
+  --md-on-surface-variant: #c9c2e6;
+  --md-outline: #8a83a8;
+  --md-error: #ffb4ab;
+  --theme-trim: linear-gradient(90deg, #8f6bff, #4fc3ff, #c86bff, #4fc3ff, #8f6bff);
+  --theme-btn: linear-gradient(135deg, #cdbcff, #b9a4ff 50%, #9fdcff);
+  --theme-glow: radial-gradient(ellipse 70% 55% at 100% 0%, rgb(143 107 255 / 0.14), transparent 70%), radial-gradient(ellipse 60% 50% at 0% 100%, rgb(79 195 255 / 0.10), transparent 70%);
+  --glow-a: rgb(143 107 255 / 0.7);
+  --glow-b: rgb(79 195 255 / 0.85);
+  --glow-dur: 3.2s;
+}
+
+[data-theme='toxic'] {
+  --md-primary: #b8ff6b;
+  --md-accent: #8cff2e;
+  --md-on-primary: #1c3300;
+  --md-primary-container: #2f4d0a;
+  --md-on-primary-container: #dcffc0;
+  --md-secondary: #5effc8;
+  --md-surface: #0a0d08;
+  --md-surface-low: #10140d;
+  --md-surface-container: #151a12;
+  --md-surface-high: #1d2419;
+  --md-surface-highest: #262e21;
+  --md-on-surface: #e8f2e0;
+  --md-on-surface-variant: #c4d2ba;
+  --md-outline: #87977c;
+  --md-error: #ffb4ab;
+  --theme-trim: linear-gradient(90deg, #8cff2e, #5effc8, #d4ff3b, #5effc8, #8cff2e);
+  --theme-btn: linear-gradient(135deg, #d0ff96, #b8ff6b 50%, #8fffd9);
+  --theme-glow: radial-gradient(ellipse 70% 55% at 100% 0%, rgb(140 255 46 / 0.09), transparent 70%), radial-gradient(ellipse 60% 50% at 0% 100%, rgb(94 255 200 / 0.07), transparent 70%);
+  --glow-a: rgb(140 255 46 / 0.4);
+  --glow-b: rgb(140 255 46 / 0.85);
+  --glow-dur: 2.6s;
+}
+
 /* The ninth, 'rainbow' (ui/theme.ts, opened by ui/rainbow-lock.ts). The floor is the first
    hero's; the accent is whichever of the eight the window is wearing this moment, which the
    theme script moves round every few seconds behind a spin of the mascot. The trim along the
@@ -187,18 +465,30 @@
 }
 [data-theme='rainbow'] #titlebar::after {
   content: '';
-  position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
-  background: var(--rainbow);
-  background-size: 200% 100%;
+  position: absolute; left: 0; bottom: 0; width: 200%; height: 2px;
+  background: var(--rainbow) 0 0 / 50% 100% repeat-x;
+  will-change: transform;
   animation: rainbowPan 9s linear infinite;
   pointer-events: none;
 }
 [data-theme='rainbow'] .btn-primary {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
   background-image: var(--rainbow);
-  background-size: 200% 100%;
-  animation: rainbowPan 9s linear infinite;
 }
-@keyframes rainbowPan { to { background-position: 200% 0; } }
+[data-theme='rainbow'] .btn-primary::before {
+  content: '';
+  position: absolute;
+  top: 0; bottom: 0; left: 0;
+  width: 200%;
+  z-index: -1;
+  background: var(--rainbow) 0 0 / 50% 100% repeat-x;
+  will-change: transform;
+  animation: rainbowPan 9s linear infinite;
+  pointer-events: none;
+}
+@keyframes rainbowPan { to { transform: translateX(-50%); } }
 
 /* Halloween: what the ninth theme wears while the event is on (ui/season.ts). A night with a
    violet cast for the floor, pumpkin orange for the accent; ui/halloween.ts adds the webs,
@@ -221,6 +511,27 @@
   --md-error: #ffb4ab;
 }
 [data-theme='halloween'] .btn-primary { background-image: linear-gradient(180deg, #ffb35c, #ff7a1a); }
+
+/* Winter: the event's own theme (ui/season.ts, ui/winter.ts), a frosty night with ice blue for the
+   accent and a warm pink for the second colour. */
+[data-theme='winter'] {
+  --md-primary: #9fd4ff;
+  --md-accent: #5cb6ff;
+  --md-on-primary: #00263f;
+  --md-primary-container: #0f4468;
+  --md-on-primary-container: #d3ecff;
+  --md-secondary: #ff8f9c;
+  --md-surface: #0a1019;
+  --md-surface-low: #0f1722;
+  --md-surface-container: #14202d;
+  --md-surface-high: #1b2a3a;
+  --md-surface-highest: #233548;
+  --md-on-surface: #eaf3fb;
+  --md-on-surface-variant: #b6c8d8;
+  --md-outline: #7d92a6;
+  --md-error: #ffb4ab;
+}
+[data-theme='winter'] .btn-primary { background-image: linear-gradient(180deg, #c4e6ff, #6cbcff); }
 
 /* The bloody night: the tenth, opened by the pumpkin's key (ui/pumpkin.ts, ui/blood.ts). The floor
    is night with blood in it, the accent is fresh blood and the second colour is bone. */

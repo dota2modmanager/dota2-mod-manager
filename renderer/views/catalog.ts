@@ -6,10 +6,13 @@
  * (mod-window.ts), installing (install.ts) and the free looks (cosmetics.ts). What they draw with
  * is catalog/, in React. */
 import { $ } from '../core/dom.ts';
-import { COSMETIC_PREFIX, RAIL_SECTIONS } from '../core/constants.ts';
+import { COSMETIC_PREFIX } from '../core/constants.ts';
+import { railSections } from '../catalog/rail-sections.ts';
 import { state } from '../core/store.ts';
+import { tableOn } from '../ui/game-files.ts';
 import { registerView, switchView, catalogOnShow } from '../core/router.ts';
-import { enterSection, sectionOnShow } from './catalog/sections.ts';
+import { ITEMS_HOME, enterSection, sectionOnShow } from './catalog/sections.ts';
+import { setChoosing } from '../shell/match-state.ts';
 import { pickedIn } from '../core/installed.ts';
 import { catName, catIcon } from '../core/categories.ts';
 import { toast } from '../ui/toast.ts';
@@ -24,11 +27,14 @@ import { showScreen } from '../catalog/screen/root.tsx';
 import type { ScreenActions } from '../catalog/screen/model.ts';
 import { renderRail as drawRail, type RailModel } from '../catalog/rail/Rail.tsx';
 import { bannerLayer } from '../catalog/layers.ts';
+import { categoryNote } from '../catalog/category-note.ts';
+import { catalogConstants } from '../catalog/data.ts';
 import type { Mod } from '../catalog/types.ts';
 import { pickStyle } from '../catalog/looks.ts';
 import type { ModLink } from '../api/content.ts';
-import { buildModIndex, cosmeticSlotList, favoriteCosmetics, favoriteMods, findLinkedMod, isItemCosmeticSlot, visibleCategories } from './catalog/lists.ts';
-import { renderCategory, renderCosmeticCategory, renderFavorites, renderHome, renderRecent, renderSearchResults } from './catalog/screens.ts';
+import { buildModIndex, categoryMods, cosmeticSlotList, favoriteCosmetics, favoriteMods, findLinkedMod, isItemCosmeticSlot, visibleCategories } from './catalog/lists.ts';
+import { renderAuthor, renderCategory, renderCosmeticCategory, renderFavorites, renderHome, renderRecent, renderSearchResults } from './catalog/screens.ts';
+import { AUTHOR_PREFIX } from '../catalog/author-mods.ts';
 import { openModWindow } from './catalog/mod-window.ts';
 import { afterCosmeticPick, openCosmeticWindow, pickCosmetic } from './catalog/cosmetics.ts';
 import { openArcanaWindow } from './catalog/arcana.ts';
@@ -36,10 +42,14 @@ import { openMapLooks } from './catalog/map-looks.ts';
 import { openSounds } from './catalog/sounds.ts';
 import { openBackground } from './catalog/background.ts';
 import { openHud } from './catalog/hud.ts';
+import { openCursor } from './catalog/cursor.ts';
 import { openRank } from './catalog/rank.ts';
 import { openDecor } from './catalog/decor.ts';
+import { openCreator } from './creator.ts';
+import { openPerson } from './person.ts';
 import { remember, screen, startFilters, view } from './catalog/state.ts';
 import { onDownloadCounts } from '../core/download-counts.ts';
+import { tellFollowNews } from '../catalog/follow-news.ts';
 
 // one pane, two tabs (views/catalog/sections.ts)
 registerView('catalog', () => { enterSection('catalog'); return renderCatalog(); });
@@ -58,9 +68,8 @@ function catalogRail(): RailModel {
     { id: 'all', icon: 'apps', name: L`Все категории` },
     { id: 'favorites', icon: 'favorite', name: L`Избранное`, count: favCount, fav: true },
   ] }];
-  for (const [label, ids] of RAIL_SECTIONS as [string, string[]][]) {
-    const present = ids.filter((id) => cats.has(id));
-    if (present.length) sections.push({ label: tr(label), items: present.map((id) => ({ id, icon: catIcon(id), name: catName(id) })) });
+  for (const [label, ids] of railSections(cats)) {
+    sections.push({ key: label, label: tr(label), items: ids.map((id) => ({ id, icon: catIcon(id), name: catName(id) })) });
   }
   return { active: state.activeCategory, sections };
 }
@@ -76,7 +85,7 @@ function itemsRail(): RailModel {
     .filter((x) => !isItemCosmeticSlot(x.slot)) // the builder's slots have one entry of their own
     .map((s) => {
       const id = COSMETIC_PREFIX + s.slot;
-      return { id, icon: catIcon(id), name: catName(id), dot: Boolean(pickedIn(s.slot)) };
+      return { id, icon: catIcon(id), name: catName(id), dot: Boolean(pickedIn(s.slot)), muted: !tableOn() };
     });
   if (looks.length) sections.push({ label: L`Виды из игры`, items: looks });
   return { active: state.activeCategory, sections };
@@ -112,6 +121,11 @@ const actions: ScreenActions = {
     remember(patch);
     renderCatalog();
   },
+  resetFilters: () => {
+    view.filters = { ...startFilters(), sort: view.filters.sort, author: '' };
+    remember({ author: '' });
+    renderCatalog();
+  },
   toggleTag: (tag) => {
     const tags = view.filters.tags;
     if (tags.has(tag)) tags.delete(tag);
@@ -142,7 +156,7 @@ const actions: ScreenActions = {
     if (state.activeCategory === 'favorites' || view.filters.favOnly) renderCatalog();
     else renderRail();
   },
-  openCosmetic: (slot, id, card) => openCosmeticWindow(slot, id, card),
+  openCosmetic: (slot, id, card) => { void openCosmeticWindow(slot, id, card); },
   cosmeticFavChanged: () => actions.favChanged(),
   cosmeticFilter: ({ search, ...patch }) => {
     Object.assign(view.filters, patch);
@@ -156,11 +170,16 @@ const actions: ScreenActions = {
   openSounds: (card) => void openSounds(card),
   openBackground: (card) => void openBackground(card),
   openHud: (card) => void openHud(card),
+  openCursor: (card) => void openCursor(card),
   openRank: (card) => void openRank(card),
-  openDecor: (card) => void openDecor(card),
+  openDecor: (card, kind) => void openDecor(card, kind),
+  openCreator: (card) => void openCreator(card),
+  openPerson,
 };
 
 async function renderCatalog(): Promise<void> {
+  // picking the hero to play (match mode's "Plan to play as") is a thing of the Hero builder's grid alone
+  if (state.activeCategory !== ITEMS_HOME) setChoosing(false);
   const cat = state.catalog;
   if (!cat || cat.error) {
     bannerLayer().replaceChildren();
@@ -179,14 +198,42 @@ async function renderCatalog(): Promise<void> {
   if (active === 'all') await (state.search.trim() ? renderSearchResults(actions) : renderHome(actions));
   else if (active === 'favorites') await renderFavorites(actions);
   else if (active === 'recent') await renderRecent(actions);
+  else if (active.startsWith(AUTHOR_PREFIX)) await renderAuthor(active.slice(AUTHOR_PREFIX.length), actions);
   else if (active.startsWith(COSMETIC_PREFIX)) await renderCosmeticCategory(active.slice(COSMETIC_PREFIX.length), actions);
   else await renderCategory(active, actions);
   // the no-game banner goes on last so it ends up on top: a user with no Dota has a more
   // pressing problem than whatever the network wanted to say
   const banners = bannerLayer();
   banners.replaceChildren();
+  showCategoryNote(banners, active);
   showNoticeBanner(banners);
   showNoGameBanner(banners);
+}
+
+/* The catalog maintainer's note on the category on screen (catalog/category-note.ts), quiet and
+ * under any notice: it is advice about these mods, not news. Drawn from parts as text, never as
+ * the note's own HTML; a link to another category opens it here. */
+function showCategoryNote(banners: HTMLElement, cat: string): void {
+  const parts = categoryNote(catalogConstants().categoryNotes, cat);
+  if (!parts) return;
+  const el = document.createElement('div');
+  el.className = 'banner note';
+  el.innerHTML = '<span class="ms">info</span><div class="banner-body"></div>';
+  const body = el.querySelector('.banner-body') as HTMLElement;
+  for (const p of parts) {
+    if (p.kind === 'text') { body.append(p.text); continue; }
+    if (p.kind === 'code') { const c = document.createElement('code'); c.textContent = p.text; body.append(c); continue; }
+    const a = document.createElement('a');
+    a.href = '#';
+    a.textContent = p.text;
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (p.cat) void pickCategory(p.cat);
+      else if (p.url) void window.api.misc.openExternal(p.url);
+    });
+    body.append(a);
+  }
+  banners.append(el);
 }
 
 /* A notice that arrived from the network (see ui/notice.ts). Drawn after the screen, the same way
@@ -236,6 +283,16 @@ function showNoGameBanner(banners: HTMLElement): void {
 // ---------- loading ----------
 
 const CATALOG_MAX_AGE = 30 * 60 * 1000;
+// the new mods of followed authors are told once a start, not after every refresh
+let followNewsTold = false;
+
+/** An author's page, from anywhere in the window. */
+export async function openAuthorPage(name: string): Promise<void> {
+  if (state.view !== 'catalog') await switchView('catalog');
+  state.activeCategory = AUTHOR_PREFIX + name;
+  view.filters = startFilters();
+  renderCatalog();
+}
 
 export async function loadCatalog(force = false): Promise<void> {
   if (force) toast(L`Обновляю каталог…`);
@@ -246,6 +303,11 @@ export async function loadCatalog(force = false): Promise<void> {
   if (!cat.error) buildModIndex();
   if (catalogOnShow()) renderCatalog();
   window.dispatchEvent(new Event('mm:catalog')); // Home shows its newest mods (views/home.ts)
+  if (!cat.error && !followNewsTold) {
+    followNewsTold = true;
+    const all = visibleCategories().flatMap((c) => categoryMods(c.id).map((m) => ({ ...m, _cat: c.id }) as Mod));
+    void tellFollowNews(all, (name) => void openAuthorPage(name));
+  }
   if (!cat.error && waitingLink) {
     const link = waitingLink;
     waitingLink = null;
@@ -257,24 +319,55 @@ export async function loadCatalog(force = false): Promise<void> {
   else if (force && !cat.error) toast(L`Каталог обновлён`);
 
   // cached catalog goes stale fast (new mods appear upstream) - refresh in the background
-  if (!force && !cat.error && Date.now() - (cat.fetchedAt || 0) > CATALOG_MAX_AGE) {
-    window.api.catalog.load(true).then((fresh: { error?: string }) => {
-      if (fresh.error) return;
-      state.catalog = fresh;
-      buildModIndex();
-      if (catalogOnShow()) renderCatalog();
-    });
+  if (!force && !cat.error && Date.now() - (cat.fetchedAt || 0) > CATALOG_MAX_AGE) void refreshInBackground();
+}
+
+// a load or a background refresh under way: the next check waits for it
+let catalogBusy = false;
+
+/** Fetch the catalog again behind the list on screen; true when it came. */
+async function refreshInBackground(): Promise<boolean> {
+  catalogBusy = true;
+  try {
+    const fresh = await window.api.catalog.load(true);
+    if (fresh.error) return false;
+    state.catalog = fresh;
+    buildModIndex();
+    if (catalogOnShow()) renderCatalog();
+    return true;
+  } catch {
+    return false;
+  } finally {
+    catalogBusy = false;
   }
 }
 
-// ---------- a d2mm://mod/ link (src/deep-links.ts) ----------
+const CATALOG_CHECK_EVERY = 10 * 60 * 1000;
+
+/** While the window is open, ask now and then whether GitHub's catalog moved on, and fetch it when it did. */
+export function watchCatalog(): void {
+  setInterval(async () => {
+    if (catalogBusy) return;
+    catalogBusy = true; // held across the question too, so a slow answer is not asked twice
+    let changed = false;
+    try {
+      changed = !!(await window.api.catalog.changed()).changed;
+    } catch { /* the next tick asks again */ }
+    catalogBusy = false;
+    if (!changed || !(await refreshInBackground())) return;
+    window.dispatchEvent(new Event('mm:catalog')); // Home and the profile redraw from the new list
+    toast(L`Каталог обновлён`);
+  }, CATALOG_CHECK_EVERY);
+}
+
+// ---------- a d2mm://mod/ link (crates/mm-core/src/catalog/deep_links.rs) ----------
 
 /* A link to one mod, from the site or a chat: the catalog opens on the mod's category with the
  * mod's window on top, on the look the link names. When the link is what started the app, it
  * arrives before the catalog does, so it waits for the list and opens once that is in. */
 let waitingLink: ModLink | null = null;
 
-async function openModLink(link: ModLink | null): Promise<void> {
+export async function openModLink(link: ModLink | null): Promise<void> {
   if (!link) { toast(L`Эта ссылка не ведёт на мод`, 'warn'); return; }
   if (!state.catalog || state.catalog.error) { waitingLink = link; return; }
   const mod = findLinkedMod(link.cat, link.name);

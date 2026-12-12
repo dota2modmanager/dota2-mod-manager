@@ -169,27 +169,3 @@ test('a link carries the catalog mods and says who sent it; a build of only own 
   assert.equal(typeof r.code, 'string');
   assert.ok((await s.call('presets:shareLink', 'own')).error, 'a link cannot carry a file, and says so');
 });
-
-test('a ready preset is installed and applied in one press, and a second press applies the same one', async (t) => {
-  const winter: ReadyPreset = {
-    id: 'winter', ru: 'Зима', en: 'Winter', about: { ru: 'Снег', en: 'Snow' },
-    mods: [{ categoryId: 'river', name: 'Frozen River', styleLabel: null }, { categoryId: 'terrains', name: 'Dota+ Winter', styleLabel: null }],
-  };
-  const s = stand(t, { catalogHas: ['Frozen River', 'Dota+ Winter'], ready: [winter] });
-  const listed = await s.call('presets:ready') as { id: string; taken: string | null }[];
-  assert.deepEqual(listed.map((p) => [p.id, p.taken]), [['winter', null]]);
-
-  const r = await s.call('presets:takeReady', 'winter') as { ok: boolean; installed: number };
-  assert.equal(r.ok, true);
-  assert.ok(s.log.includes('install Frozen River') && s.log.includes('install Dota+ Winter'), s.log.join(', '));
-  const taken = s.library.listPresets();
-  assert.equal(taken.length, 1);
-  assert.equal(taken[0].wanted, undefined, 'it became an ordinary preset');
-  assert.equal(((await s.call('presets:ready')) as { taken: string | null }[])[0].taken, taken[0].id);
-
-  s.log.length = 0;
-  await s.call('presets:takeReady', 'winter');
-  assert.equal(s.library.listPresets().length, 1, 'no second copy');
-  assert.ok(s.log.some((l) => l.startsWith('apply')), s.log.join(', '));
-  assert.ok('error' in (await s.call('presets:takeReady', 'nope') as object));
-});

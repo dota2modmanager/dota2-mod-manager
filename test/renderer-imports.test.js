@@ -34,12 +34,22 @@ function rendererFiles(dir = RENDERER, out = []) {
 const FILES = rendererFiles();
 const rel = (p) => path.relative(ROOT, p).replace(/\\/g, '/');
 
+/** The file an import names, as Vite finds it: as written, or with the extension left off. */
+function resolveImport(from, spec) {
+  const base = path.resolve(path.dirname(from), spec);
+  return ['', '.ts', '.tsx', '.js'].map((ext) => base + ext).find((p) => fs.existsSync(p) && fs.statSync(p).isFile()) || base;
+}
+
 /** What a module exports by name. `*` means it re-exports something wholesale. */
 function exportsOf(file) {
   const src = fs.readFileSync(file, 'utf8');
   const out = new Set();
   const DECLARED = /export\s+(?:async\s+)?(?:function\s*\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*)/g;
   for (const m of src.matchAll(DECLARED)) out.add(m[1]);
+  // `export const A = '#000', B = '#fff';`: the names after the first, on the same line
+  for (const m of src.matchAll(/export\s+const\s+[^\n]*/g)) {
+    for (const n of m[0].matchAll(/,\s*([A-Za-z_$][\w$]*)\s*=(?!=)/g)) out.add(n[1]);
+  }
   for (const m of src.matchAll(/export\s*\{([^}]*)\}/g)) {
     for (const part of m[1].split(',')) {
       const t = part.trim();
@@ -63,7 +73,7 @@ test('every relative import in the renderer points at a file that is there', () 
     for (const re of [STATIC, DYNAMIC]) {
       for (const m of src.matchAll(re)) {
         checked++;
-        const target = path.resolve(path.dirname(file), m[1]);
+        const target = resolveImport(file, m[1]);
         if (!fs.existsSync(target)) broken.push(`${rel(file)} imports ${m[1]}, which is not there`);
       }
     }
@@ -79,7 +89,7 @@ test('every name the renderer imports is a name the other file exports', () => {
   for (const file of FILES) {
     const src = fs.readFileSync(file, 'utf8');
     for (const m of src.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"](\.[^'"]+)['"]/g)) {
-      const target = path.resolve(path.dirname(file), m[2]);
+      const target = resolveImport(file, m[2]);
       if (!fs.existsSync(target)) continue; // the test above owns that failure
       const have = exportsOf(target);
       if (have.has('*')) continue; // re-exports: this check cannot follow them

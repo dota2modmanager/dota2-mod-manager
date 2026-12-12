@@ -26,7 +26,7 @@ interface OptionCard extends Rarity {
   name: string;
   picked: boolean;
   on: boolean;
-  /** what is known to go wrong with it in the game, or that nobody has checked (src/arcana-notes.ts) */
+  /** what is known to go wrong with it in the game, or that nobody has checked (crates/mm-core/src/arcana/arcana_notes.rs) */
   note?: { status: 'issues' | 'broken' | 'untested'; text: string };
 }
 
@@ -38,12 +38,16 @@ interface EffectCard {
 }
 
 /** The tabs over a slot's grid: its items, the chosen one's styles, effects on top, another item's effect. */
-export type SlotView = 'items' | 'styles' | 'effects' | 'gems' | 'donors';
+export type SlotView = 'items' | 'replacement' | 'styles' | 'effects' | 'gems' | 'donors';
 
 export interface SlotPaneModel {
   title: string;
   query: string;
   slotIcon: string;
+  /** match mode keeps the pick on this slot out of the game: its card says paused, not equipped (shell/match-state.ts) */
+  held: boolean;
+  /** the card that wears the slot empty: the slot's stock item id, or '' where it has none */
+  emptyId: string;
   view: SlotView;
   gem?: { set: string; equipped: boolean };
   options: OptionCard[];
@@ -55,8 +59,12 @@ export interface SlotPaneModel {
   effects: { none: boolean; enabled: boolean; count: number; picked: number; groups: { group: EffectGroup; list: EffectCard[] }[] } | null;
   /** the slot's items with an effect of their own, to wear on the chosen one; null when none has one */
   donors: { none: boolean; list: { id: string; name: string; picked: boolean }[]; enabled: boolean; count: number } | null;
+  /** optional same-slot item to replace; omitted for persona and ability-effect slots */
+  replacement?: { sourceName: string; targetName: string; disabled: boolean };
   summary: { name: string; effects: string };
   action: BuilderAction;
+  /** the winter event's vote to hide the chosen item, for a prankster (event/hide.ts); absent for everyone else */
+  hide?: { label: string; icon: string; on: boolean; off: boolean };
 }
 
 export interface SlotPaneActions {
@@ -66,13 +74,17 @@ export interface SlotPaneActions {
   style: (index: number) => void;
   effect: (id: string) => void;
   donor: (id: string) => void;
+  replacement: (id: string) => void;
   apply: () => void;
+  hide?: () => void;
 }
 
 interface SetCard extends Rarity {
   id: string;
   name: string;
   on: boolean;
+  /** match mode keeps the set that is on out of the game: its card says paused, not equipped */
+  held: boolean;
   meta: string;
 }
 
@@ -128,6 +140,8 @@ interface LookRow {
   name: string;
   pictures: string[];
   on: boolean;
+  /** match mode keeps the look that is on out of the game: it says paused, not worn */
+  held: boolean;
 }
 
 interface SlotRow {
@@ -138,27 +152,35 @@ interface SlotRow {
   liveName: string | null;
   /** how many items the slot offers */
   options: number;
+  /** match mode keeps this pick out of the game: it stays on here, shown with a pause (shell/match-state.ts) */
+  held: boolean;
 }
 
-/** The middle column: 'sets', 'looks' or a slot's id. */
+/** The middle column: 'sets', 'looks', 'pedestal' or a slot's id. */
 export type HeroTab = string;
 
 export type HeroPane =
   | { kind: 'slot'; m: SlotPaneModel; actions: SlotPaneActions }
   | { kind: 'sets'; m: SetsPaneModel; actions: SetsPaneActions }
   | { kind: 'set'; m: SetPaneModel; actions: SetPaneActions }
-  | { kind: 'looks'; looks: LookRow[]; canSave: boolean };
+  | { kind: 'looks'; looks: LookRow[]; canSave: boolean }
+  | { kind: 'pedestal'; hero: string };
 
 export interface HeroModalModel {
   hero: string;
   /** the hero's portrait from hero selection, for the stage while the 3D view is off */
   portrait: string | null;
-  /** its main attribute, for the colour under its name (src/item-builder-details.ts) */
+  /** its main attribute, for the colour under its name (crates/mm-core/src/item_builder/item_builder_details.rs) */
   attr: string;
   tab: HeroTab;
   slots: SlotRow[];
   /** how many slots carry a pick */
   changed: number;
+  /** catalog mods on this hero, switched on: the game shows them over whatever the slots say, so the
+   * window names them and offers to switch them off (a Rubick Arcana mod read as "Стандартный") */
+  over: { id: string; name: string }[];
+  /** at least one of those picks is kept out of the game by match mode: the window says so by its name */
+  held: boolean;
   /** a take-off, reset or look is on its way to the game */
   busy: boolean;
   /** the sets tab, null when the hero has none */
@@ -169,16 +191,22 @@ export interface HeroModalModel {
   preview: { hero: string; slots: PreviewSlot[]; sig: string; open: boolean; gemSlots: Record<string, string> } | null;
   /** the hero's npc name for the recolour window (views/hero-paint.ts); null hides its button */
   paint: string | null;
+  /** the hero's own pedestal (catalog/builder/PedestalPane.tsx): its hero id and the model chosen; null hides the tab */
+  pedestal: { hero: string; model: string | null } | null;
   pane: HeroPane;
 }
 
 export interface HeroModalActions {
   close: () => void;
   tab: (tab: HeroTab) => void;
+  /** a pedestal chosen or the switch under it flipped: the window again */
+  redraw: () => void;
   togglePreview: () => void;
   openPaint: () => void;
   takeOff: (slot: string) => void;
   resetAll: () => void;
+  /** switch one of `over` off; it stays in My mods */
+  switchOff: (id: string) => void;
   /** the menu of random looks, opened under the button that asked */
   random: (from: HTMLElement) => void;
   saveLook: () => void;

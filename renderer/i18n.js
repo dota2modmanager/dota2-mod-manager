@@ -9,10 +9,19 @@
  *   tr(CAT_RU[id])                        -> plain lookup for data-driven labels
  */
 'use strict';
+// Every language the window can be in: its code as settings.json keeps it, and its name in its
+// own words for the pickers. crates/mm-core/src/app/i18n.rs (Lang) has the same list. Chinese keeps
+// its own tables (window.ZH_CN, locales/zh-CN-*.js); a further language is a table on window.L10N,
+// strings keyed by the Russian and plural words per Intl.PluralRules category. What it lacks shows in English.
+window.UI_LANGS = [{ code: 'en', name: 'English' }, { code: 'ru', name: 'Русский' }, { code: 'zh-CN', name: '简体中文' }];
+// a code the window knows, or English
+window.uiLang = (code) => (window.UI_LANGS.some((l) => l.code === code) ? code : 'en');
+window.L10N ||= {};
+
 // current UI language. Seeded synchronously from localStorage so a returning user sees the
 // right language with no flash; boot() reconciles it against settings.json (the source of truth).
 window.I18N_LANG = (() => {
-  try { const lang = localStorage.getItem('uiLang'); return lang === 'ru' || lang === 'zh-CN' ? lang : 'en'; } catch { return 'en'; }
+  try { return window.uiLang(localStorage.getItem('uiLang')); } catch { return 'en'; }
 })();
 
 // locale used for date/number formatting
@@ -47,7 +56,7 @@ const EN = {
   'Курьеры': 'Couriers', 'Ландшафты': 'Terrains', 'Крипы': 'Creeps', 'Деревья': 'Trees', 'Река': 'River',
   'Паки эффектов': 'Effect packs', 'Эмблемы': 'Emblems', 'Денай крипов': 'Creep deny',
   'Музыка': 'Music', 'Звуки героев': 'Hero sounds', 'Звуки': 'Sounds', 'Дальние атаки': 'Ranged attacks',
-  'Разное': 'Other', 'Ранги': 'Ranks', 'Иконки предметов': 'Item icons', 'Экраны Versus': 'Versus screens',
+  'Разное': 'Other', 'Ранги': 'Ranks', 'Иконки предметов': 'Item icons', 'Иконки героев': 'Hero icons', 'Нейтральные крипы': 'Neutral creeps', 'Экраны Versus': 'Versus screens',
   'Анонсеры': 'Announcers', 'Варды': 'Wards', 'Пьедесталы': 'Pedestals', 'Части': 'Parts',
   'Эффекты героев': 'Hero FX', 'Пинги': 'Pings', 'Паки': 'Packs', 'Оптимизация': 'Optimization',
   'Торментор': 'Tormentor', 'Древние': 'Ancients', 'Рошан': 'Roshan',
@@ -66,6 +75,7 @@ const EN = {
   'Вид': 'View', 'Сеткой героев': 'Hero grid', 'Все моды списком': 'All mods as a list',
   'Все башни': 'All towers', 'Все типы': 'All types', 'Все группы': 'All groups',
   'Все категории': 'All categories', 'Все слоты': 'All slots', 'Все авторы': 'All authors',
+  'Герой: {0}': 'Hero: {0}', 'Слот: {0}': 'Slot: {0}', 'Сбросить всё': 'Clear all', 'Сбросить фильтры': 'Clear filters', 'Убрать фильтр: {0}': 'Remove filter: {0}', 'Поиск': 'Search',
 
   // ---------- tags: what a mod changes, and which slot an item goes in ----------
   // The catalog ships these in English; these are our own words for them. 'Эффекты' and
@@ -97,7 +107,7 @@ const EN = {
 
   // ---------- nav / chrome (index.html static) ----------
   'Каталог': 'Catalog', 'Библиотека': 'Library', 'Пресеты': 'Presets',
-  'Инструменты': 'Tools', 'Настройки': 'Settings',
+  'Инструменты': 'Tools', 'Настройки': 'Settings', 'Основное': 'General', 'Игра': 'Game', 'Загрузки': 'Downloads', 'Разделы настроек': 'Settings sections',
 
   // ---------- safe mode (status bar switch) ----------
   'Безопасно:': 'Safe:',
@@ -134,8 +144,8 @@ const EN = {
   'Бета-версии включены': 'Beta builds on',
   'Бета-версии выключены': 'Beta builds off',
 
-  // ---------- the item builder's look on everybody (src/item-builder-everyone.ts) ----------
-  'Мой вид на всех, кто играет этим героем': 'My look on everyone playing that hero', 'По проценту побед': 'By win rate', 'По атрибутам, лучшие первыми': 'By attribute, best first', 'Чаще всего берут': 'Most picked', 'Сетки героев': 'Hero grids', 'Сетки появятся в выборе героя рядом с твоими, твои остаются как были. Цифры берутся с OpenDota по всем рангам за последние дни.': 'The grids show up in hero selection next to yours, and yours stay as they are. The numbers come from OpenDota, all ranks, the last few days.', 'Не нашёл аккаунт Steam, в который заходила Dota 2.': 'Found no Steam account that has played Dota 2.', 'Цифры от {0}.': 'Numbers from {0}.',
+  // ---------- the item builder's look on everybody (crates/mm-core/src/item_builder/item_builder_everyone.rs) ----------
+  'Мой вид на всех, кто играет этим героем': 'My look on everyone playing that hero', 'По проценту побед': 'By win rate', 'По атрибутам, лучшие первыми': 'By attribute, best first', 'Чаще всего берут': 'Most picked', 'Сетки героев': 'Hero grids', 'Сетки появятся в выборе героя рядом с твоими, твои остаются как были. Цифры берутся с OpenDota по всем рангам за последние дни.': 'The grids show up in hero selection next to yours, and yours stay as they are. The numbers come from OpenDota, all ranks, the last few days.', 'Не нашёл аккаунт Steam, в который заходила Dota 2.': 'Found no Steam account that has played Dota 2.', 'Цифры от {0}.': 'Numbers from {0}.', 'Записать во все аккаунты': 'Write into all accounts', 'Для тех, кто переключает аккаунты Steam: сетки попадут в каждый аккаунт на этом компьютере, где запускали Dota 2 (сейчас таких {0}). Выключишь — останутся только в текущем.': 'For those who switch Steam accounts: the grids go into every account on this computer that has played Dota 2 ({0} right now). Turn it off and they stay only in the current one.',
   'Кто бы ни играл героем, которого ты собрал, союзник или враг, у тебя на экране он будет в твоих предметах, а не в своих. Видишь это только ты. Работает с выключенным безопасным режимом.':
     'Whoever plays a hero you built, ally or enemy, wears your items on your screen, not their own. Only you see this. Works with safe mode off.',
 
@@ -226,7 +236,7 @@ const EN = {
   '{0} из {1} {2}': '{0} of {1} {2}',
   'Надеть весь набор': 'Equip the whole set',
   'старая карта': 'old map',
-  'до патча': 'pre-patch',
+  'до патча': 'pre-patch', '. Мод {0} перенесён на новый интерфейс игры: разметка теперь игровая, стили и картинки мода на месте': ". {0} was carried over to the game's new interface: the layout is now the game's, the mod's styles and pictures stay", '. Моды {0} перенесены на новый интерфейс игры: разметка теперь игровая, стили и картинки модов на месте': ". {0} were carried over to the game's new interface: the layout is now the game's, the mods' styles and pictures stay", 'Dota обновилась. HUD перенесён на новый интерфейс игры: {0}': "Dota updated. HUD carried over to the game's new interface: {0}",
   'новая версия': 'new version',
   'Автор выложил новую версию мода. Обнови его правой кнопкой: файл скачается заново, а место в порядке загрузки и включённость останутся.': 'The author has published a new version of this mod. Update it from the right-click menu: the file is downloaded again, and its place in the load order and its switch stay as they are.',
   'Обновить до новой версии': 'Update to the new version',
@@ -320,6 +330,7 @@ const EN = {
   'Моды выключены — игра запустится ванильной': 'Mods disabled — the game will launch vanilla',
 
   // ---------- catalog ----------
+  'Загрузка': 'Loading',
   'Загрузка каталога…': 'Loading catalog…',
   'Не удалось загрузить каталог: {0}': 'Could not load the catalog: {0}',
   'Повторить': 'Retry',
@@ -362,6 +373,8 @@ const EN = {
   '{0} установлен': '{0} installed',
   '{0} установлен — «{1}» выключен: курсор в игре может быть только один':
     '{0} installed — «{1}» switched off: the game can only show one cursor',
+  '{0} установлен — «{1}» выключен: фон меню может быть только один':
+    '{0} installed — «{1}» switched off: the menu can only show one background',
   'Пак «{0}»: установлено {1}, пропущено {2}{3}': 'Pack «{0}»: {1} installed, {2} skipped{3}',
   ', ошибок {0}': ', {0} failed',
 
@@ -378,15 +391,13 @@ const EN = {
   'Разобрать': 'Split',
 
   // ---------- library: normal rows ----------
-  'Жульничество наказуемо гадостью': 'Cheating is punished with something nasty',
-  'Этот мод выдаётся одним ключом на одну установку, а здесь ключ не открывали. Мод выключен и не включится.':
-    'This mod comes with one key for one install, and no key was opened here. It is switched off and will not switch on.',
   'Выбрать мод': 'Select mod',
   'всегда активен': 'always on', 'Выключено мастер-переключателем внизу справа: включится вместе с ним': 'Off by the master switch at the bottom right: it comes back on with it',
   'Включить/выключить': 'Enable/disable',
   'Курсор в игре может быть только один — этот выключит остальные':
     'The game can only show one cursor — this one switches the others off',
   'Курсор заменён — «{0}» выключен': 'Cursor replaced — «{0}» switched off',
+  'Фон заменён — «{0}» выключен': 'Background replaced — «{0}» switched off',
   'Курсоры в пак не входят — они лежат не в паках, а в resource\\cursor':
     'Cursors cannot go into a pak — they live in resource\\cursor, not in a pak file',
   'Привязать к каталогу': 'Adopt into the catalog',
@@ -550,7 +561,7 @@ const EN = {
   'Добавить': 'Add',
 
   // ---------- account ----------
-  'Показывать в Discord, что ты в Mod Manager': 'Show in Discord that you are in Mod Manager', 'Считать мои скачивания': 'Count my downloads', 'Когда ставишь мод из каталога, приложение сообщает счётчику каталога его название, и больше ничего. Из этого счётчика и цифры скачиваний на карточках.': 'When you install a mod from the catalog, the app tells the catalog counter its name and nothing else. The download numbers on the cards come from that counter.',
+  'Показывать в Discord, что ты в Mod Manager': 'Show in Discord that you are in Mod Manager', 'Считать мои скачивания': 'Count my downloads', 'Пусто': 'Empty', '3D-превью в окне мода': '3D preview in the mod window', 'Мод героя или предмета показывается на герое в 3D. Выключено — в окне мода картинка, как раньше.': 'A hero or item mod is shown on the hero in 3D. Off, the mod window shows its picture, as before.', 'Когда ставишь мод из каталога, приложение сообщает счётчику каталога его название, и больше ничего. Из этого счётчика и цифры скачиваний на карточках.': 'When you install a mod from the catalog, the app tells the catalog counter its name and nothing else. The download numbers on the cards come from that counter.',
   'Скопировано': 'Copied',
   'Войти': 'Sign in',
   'Вход нужен, чтобы подписывать свои сборки': 'Signing in puts your name on the builds you share',
@@ -574,25 +585,21 @@ const EN = {
   'Применён': 'Applied',
   'Пресет применён · доустановлено {0} {1}': 'Preset applied · installed {0} {1} it was missing',
   'Пресет применён · установлено {0} {1}': 'Preset applied · installed {0} {1}',
-  'Готовые пресеты': 'Ready-made presets',
   'Аккаунт': 'Account',
   'Архив сохранён · {0} МБ': 'Archive saved · {0} MB',
   'Без названия': 'Untitled',
-  'Архив собран так же, как его собирает PreMod: VPK в своём zip, превью WebP 854×480, mod.json и hash.json. Ведущему каталога ничего не придётся перепаковывать.': 'The archive is built the way PreMod builds it: the VPK in its own zip, a 854×480 WebP preview, mod.json and hash.json. The catalog’s maintainer has nothing to repack.',
   'Выбери категорию': 'Pick a category',
   'Ещё стиль': 'Another style',
   'Кабинет автора': 'Author’s desk',
   'Как в каталоге': 'As the catalog shows it',
   'Категория': 'Category',
-  'Мод для каталога: черновик хранится на этом компьютере, готовый сохраняется архивом для ведущего каталога': 'A mod for the catalog: the draft stays on this computer, and a finished one is saved as an archive for the catalog’s maintainer',
   'Название мода': 'Mod name',
   'Название стиля': 'Style name',
   'Название': 'Name',
   'Не хватает: {0}': 'Still missing: {0}',
-  'Ник в Discord или ссылка': 'Discord name or a link',
   'Новый мод': 'New mod',
   'Описание': 'Description',
-  'Сохранить архив для каталога': 'Save the archive for the catalog', 'Для каталога нужно: {0}': 'The catalog needs: {0}', 'Латиницей, с именем героя для мода героя': 'Latin letters, with the hero’s name for a hero mod',
+  'Для каталога нужно: {0}': 'The catalog needs: {0}', 'Латиницей, с именем героя для мода героя': 'Latin letters, with the hero’s name for a hero mod',
   'Стили': 'Styles',
   'Убрать стиль': 'Remove the style',
   'Удалить черновик «{0}»?': 'Delete the draft “{0}”?',
@@ -617,7 +624,7 @@ const EN = {
   'Звёзды видят разработчики. По ним они находят проект и приходят добавлять функции, чинить ошибки и улучшать приложение.': 'Developers notice stars. That is how they find the project and come to add features, fix bugs and improve the app.',
   'Поставить звезду': 'Star on GitHub',
   'Расскажи о нас': 'Tell people about us',
-  'Пост на Reddit, сообщение в Discord, комментарий под видео про моды. Это помогает получить бесплатную подпись программы от SignPath: без неё Windows пугает «неизвестным издателем». Прошлую заявку отклонили, потому что о проекте мало кто знает.': 'A Reddit post, a Discord message, a comment under a modding video. It helps us get free code signing from SignPath: without it, Windows warns about an "unknown publisher". Our last application was turned down because too few people know the project.',
+  'Пост на Reddit, сообщение в Discord, комментарий под видео про моды: так приложение находят новые люди.': 'A Reddit post, a Discord message, a comment under a modding video: that is how new people find the app.',
   'Скопировать ссылку': 'Copy link',
   'Ссылка скопирована': 'Link copied',
   'Напомнить позже': 'Remind me later',
@@ -683,6 +690,10 @@ const EN = {
   'Загружать раньше': 'Load earlier',
   'Сохранить одним файлом': 'Save as one file',
   'Распаковать в папку': 'Unpack into a folder',
+  'Опубликовать в каталог': 'Publish to the catalog',
+  'Открыть заявку на GitHub': 'Open the submission on GitHub',
+  'Все моды автора': 'All mods by this author',
+  'В каталоге нет модов этого автора': 'The catalog has no mods by this author',
   '«{0}»: распакован, файлов — {1} ({2} MB)': '“{0}” unpacked: {1} files ({2} MB)',
   'Сохранить курсор архивом': 'Save the cursor as an archive',
   'Разобрать по героям': 'Split by hero',
@@ -724,6 +735,13 @@ const EN = {
   'В параметрах запуска Dota стоит -language {0}': 'Dota has -language {0} in its launch options',
   ', поэтому игра читает папку dota_{0} — туда приложение моды и ставит. Уберёшь параметр, и они переедут обратно сами.':
     ', so the game reads dota_{0} and that is where the app installs. Remove the option and they move back on their own.',
+  'В параметрах запуска Dota стоит -language english': "Dota's launch options have -language english",
+  '. У английского нет своей папки, с ним Дота не увидит моды. Убери параметр: английские текст и голоса останутся. Steam → Dota 2 → Свойства → Параметры запуска.':
+    '. English has no folder of its own, so with it Dota does not see the mods. Remove the option: the English text and voices stay. Steam → Dota 2 → Properties → Launch options.',
+  'Голоса в игре будут русскими': 'The voices in the game will be Russian',
+  ': у Dota скачана русская озвучка. Нужны английские - поставь в Steam английский язык игры: Dota 2 → Свойства → Язык. Моды останутся на месте.':
+    ': Dota has the Russian voice downloaded. For English voices, set the game language to English in Steam: Dota 2 → Properties → Language. The mods stay where they are.',
+  'В параметрах запуска стоит -language english, с ним Дота не видит моды': 'The launch options have -language english, and with it Dota does not see the mods',
   '. Такого языка у Доты нет, папку по нему она не смонтирует, а язык текста он всё равно заберёт. Убери его: Steam → Dota 2 → Свойства → Параметры запуска.':
     '. Dota has no such language, so it will mount no folder for it, and it takes the text language anyway. Remove it: Steam → Dota 2 → Properties → Launch options.',
   '. Пока он там, игра берёт язык из него и монтирует папку dota_{0}, что бы приложение ни настроило. Убери его: Steam → Dota 2 → Свойства → Параметры запуска.':
@@ -843,7 +861,7 @@ const EN = {
   'Кэш очищен': 'Cache cleared', 'Архивы по одному': 'Archives one by one', 'Удалить {0}': 'Delete {0}', 'Архив уже удалён': 'That archive is already gone', 'Что делать?': 'What do I do?',
   'Язык переключён на 简体中文': 'Language switched to Simplified Chinese',
   'Язык переключён на English': 'Language switched to English',
-  'Язык переключён на Русский': 'Language switched to Russian',
+  'Язык переключён на Русский': 'Language switched to Russian', 'Язык переключён на {0}': 'Language switched to {0}',
 
   // ---------- status bar ----------
   'Dota 2 найдена': 'Dota 2 found', 'Dota 2 открыта: закрой её, чтобы ставить моды': 'Dota 2 is open: close it to install mods', 'Пока игра открыта, она держит свои файлы, и моды не ставятся и не переключаются. Каталог, избранное и пресеты работают.': 'While the game is open it holds its files, so mods cannot be installed or switched. The catalog, favourites and presets still work.',
@@ -859,9 +877,11 @@ const EN = {
   'Скачивание: {0}': 'Downloading: {0}',
   'Найдено обновление v{0} — скачиваю в фоне…': 'Update v{0} found — downloading in the background…',
   'Вышла версия ': 'Version ',
+  'Вышла версия v{0}': 'Version v{0} is out',
   'Скачать рядом': 'Download it beside this one',
   'Новая версия лежит рядом: ': 'The new build is beside this one: ',
   '. Закрой это окно и запусти её.': '. Close this window and run it.',
+  '. Скачай её со страницы релиза: эта сборка не обновляет себя сама.': '. Download it from the release page: this build does not update itself.',
   'Показать файл': 'Show the file',
   'Обновление ': 'Update ',
   ' готово к установке': ' is ready to install',
@@ -891,14 +911,14 @@ const EN = {
   'Безопасный режим сейчас выключен. gameinfo и подписи вернутся байт в байт, без следов.':
     'Safe mode is off right now. gameinfo and the signatures go back byte for byte, with nothing left behind.',
   'Удалить установленные моды': 'Remove the installed mods',
-  '{0} шт., {1} МБ в папке игры. Иначе останутся лежать там, и управлять ими будет нечем.':
-    '{0} of them, {1} MB inside the game folder. Left alone they stay there with nothing to manage them.',
+  '{0} шт. в папке игры. Иначе останутся лежать там, и управлять ими будет нечем.':
+    '{0} of them inside the game folder. Left alone they stay there with nothing to manage them.',
   'Модов не установлено.': 'No mods are installed.',
   'Удалить данные приложения': 'Remove the app\'s own data',
-  'Настройки, библиотека, кэш картинок и скачанные инструменты — {0} МБ.':
-    'Settings, library, picture cache and downloaded tools: {0} MB.',
-  'Ничего не отмечено — будет удалена только сама программа.':
-    'Nothing ticked: only the program itself will go.',
+  'Настройки, библиотека, кэш картинок и скачанные инструменты.': 'Settings, library, picture cache and downloaded tools.',
+  'Освободится {0} МБ': 'Frees {0} MB',
+  'Игра вернётся к своим файлам': 'The game gets its own files back',
+  'Удалится только сама программа': 'Only the program itself goes',
   'Удаляю…': 'Removing…',
   'Не удалось убрать {0}: {1}': 'Could not remove {0}: {1}',
   'Продолжить': 'Carry on',
@@ -915,6 +935,7 @@ const EN = {
   'Изменить размер': 'Change the size',
   // ---------- a hero recoloured part by part (catalog/paint) ----------
   'Иконки и тело почти все сжаты: их читает ValveResourceFormat, его нужно один раз скачать. Собирает их компилятор Valve из Dota 2 Workshop Tools. Без него они останутся как в игре.': 'Nearly all icons and the body are compressed. ValveResourceFormat reads them, so download it once. Valve’s compiler from Dota 2 Workshop Tools builds them again. Without it they stay as the game has them.', 'Тело': 'Body', 'тело': 'body', 'Цветные части берут цвет, серые и металл остаются': 'Coloured parts take the colour; greys and metal stay', 'Сохранить детали': 'Keep details', 'Общая текстура с: {0}. В игре у них один цвет, поэтому они красятся вместе.': 'Shares a texture with: {0}. The game gives them one colour, so they are painted together.', '{0}: частицы перекрашены, но текстур осталось как в игре: {1}. Их собирает компилятор из Dota 2 Workshop Tools, подробности в журнале.': '{0}: the particles took the colour, but {1} textures stayed as in the game. Valve’s compiler from the Dota 2 Workshop Tools builds them; the log says why it could not.', 'Меняется только тон: яркость и насыщенность каждой детали остаются свои': 'Only the hue changes: every detail keeps its own brightness and saturation', 'Целиком': 'Whole', 'Красится всё, серое и металл тоже': 'Everything is painted, greys and metal too', 'Радуга': 'Rainbow', 'Тон бежит по кругу цветов вдоль текстуры': 'The hue runs round the colour wheel across the texture', 'Цвет и режим для всех включённых. Нажми на часть героя, чтобы покрасить её отдельно.': 'Colour and mode for every layer on. Click a part of the hero to paint it on its own.', 'Цвет этой части; режим говорит, как текстура его берёт.': 'The colour of this part; the mode says how its texture takes it.', 'Эффект берёт только цвет: его частицы окрашиваются в выбранный тон.': 'An effect takes the colour alone: its particles turn the chosen hue.', 'Включён': 'On', 'Выключен': 'Off', 'Для всех': 'For all', 'Готовые цвета': 'Ready colours', 'Как красить': 'How to paint', 'Иконки, тело и предметы почти все сжаты: их читает ValveResourceFormat, его нужно один раз скачать. Собирает их компилятор Valve из Dota 2 Workshop Tools. Без него они останутся как в игре.': 'Icons, the body and items are nearly all compressed: ValveResourceFormat reads them, and it needs downloading once. Valve’s compiler from the Dota 2 Workshop Tools builds them. Without it they stay as in the game.', 'Цвет берут частицы, где он записан числом. Часть эффектов красит текстура: они останутся как в игре. Предмет и тело красятся по своей текстуре цвета, в выбранном режиме.': 'Particles take the colour where it is written as a number. Some effects get their colour from a texture: those stay as in the game. An item and the body are painted through their colour texture, in the chosen mode.', 'цвет {0}': 'colour {0}', 'эффект {0}': 'effect {0}', 'Все включённые': 'All layers on', 'цвет': 'colour', 'иконка': 'icon', 'эффект': 'effect',
+  'Металл': 'Metal', 'Отражение мира вместо своего цвета: серебро и хром. Для цветного блеска — Глянец и Блеск': 'The world reflected in place of its own colour: silver and chrome. For a coloured shine use Gloss and Shine', 'Глянец': 'Gloss', 'Насколько резкий блик': 'How sharp the highlight is', 'Блеск': 'Shine', 'Насколько яркий блик': 'How bright the highlight is', 'Обводка': 'Rim light', 'Свет по краям силуэта': 'Light along the edges of the silhouette', 'Градиент': 'Gradient', 'Тёмное — в первый цвет, светлое и блики — во второй: рисунок текстуры остаётся': 'Dark to the first colour, light and highlights to the second: the texture keeps its drawing', 'Цвет светлого': 'Colour of the light', 'Порог': 'Threshold', 'Где тёмный цвет переходит в светлый: правее — больше первого цвета': 'Where the dark colour turns into the light one: further right, more of the first colour', 'Узор': 'Pattern', 'Детальная текстура поверх цвета: светящийся узор арканы, бегущий огонь. 0 — только свой цвет': 'The detail texture over the colour: an arcana’s glowing pattern, a scrolling fire. 0 leaves only the colour', 'Матовый': 'Matte', 'Хром': 'Chrome', 'Часть модели': 'Part of the model', 'Часть': 'Part', 'Вся модель': 'Whole model', 'Цвета текстуры': 'Colours of the texture', 'Цвета': 'Colours', 'Все': 'All', 'Читаю текстуры': 'Reading the textures', 'Материал': 'Material', 'У материала этой части нет масок: в игре изменится только цвет, металл и блеск останутся как были.': 'This part\'s material has no masks: in the game only its colour changes, metal and shine stay as they were.', 'Красится только эта часть или эти цвета текстуры; остальное — как у всего слоя.': 'Only this part or these colours of the texture are painted; the rest follows the whole layer.', 'Оставить цвет из игры и менять только материал': 'Keep the game\'s colour and change only the material', 'Цвет игры': 'Game colour', 'Тёмное': 'Dark', 'Серое и металл': 'Grey and metal', 'Красное': 'Red', 'Оранжевое и кожа': 'Orange and skin', 'Жёлтое и золото': 'Yellow and gold', 'Зелёное': 'Green', 'Бирюзовое': 'Teal', 'Синее': 'Blue', 'Фиолетовое': 'Purple',
   // ---------- a hero recoloured part by part (catalog/paint) ----------
   'Свой цвет для способностей, иконок и предметов': 'Your own colour for abilities, icons and items', 'Перекраска': 'Recolor',
   'слоёв включено: {0} из {1}': 'layers on: {0} of {1}', 'свой цвет для каждой части героя': 'a colour of your own for each part of the hero', 'Цвет для всех включённых': 'One colour for every layer on', 'Потом любой слой можно перекрасить отдельно.': 'Any layer can then take a colour of its own.',
@@ -930,7 +951,7 @@ const EN = {
   'Свой фон меню': 'Your own menu background', 'Картинка, GIF или видео': 'A picture, GIF or video', 'Твоя картинка или ролик за главным меню Доты': 'Your picture or clip behind Dota’s main menu',
   'Пока пусто': 'Nothing here yet', 'Затемнение': 'Dimming', 'Размытие': 'Blur',
   'Готовлю ролик… {0}%': 'Preparing the clip… {0}%', 'Картинка, GIF или видео до 30 секунд. Ролик повторяется по кругу. Видео готовится в реальном времени: ролик на 30 секунд займёт 30 секунд.': 'A picture, GIF or video up to 30 seconds. The clip loops. A video is prepared in real time: a 30-second clip takes 30 seconds.', 'Этот компьютер не умеет кодировать VP9': 'This computer can’t encode VP9',
-  'Это видео окно открыть не смогло': 'The window couldn’t open this video', 'Нужна картинка, GIF или видео': 'Pick a picture, GIF or video', 'Получилось больше 40 МБ: возьми ролик короче': 'That came out over 40 MB: take a shorter clip',
+  'Это видео окно открыть не смогло': 'The window couldn’t open this video', 'Нужна картинка, GIF или видео': 'Pick a picture, GIF or video', 'Получилось больше 20 МБ: возьми ролик короче': 'That came out over 20 MB: take a shorter clip',
   'Не удалось прочитать фон': 'Couldn’t read the background', 'Изменить фон': 'Change the background',
   // ---------- the game's own unusual effects (catalog/builder) ----------
   'Эффекты из игры, как у необычных курьеров. Свечение глаз не садится, поэтому его здесь нет.': 'The game’s own effects, as on unusual couriers. Eye glows don’t sit right, so they aren’t here.',
@@ -942,24 +963,11 @@ const EN = {
   'Тема не подходит: {0}': 'This theme will not do: {0}', 'Тема «{0}» надета': 'Theme “{0}” is on', 'Моя тема': 'My theme',
   'Загрузить тему из файла…': 'Load a theme from a file…', 'Сохранить тему в файл…': 'Save the theme to a file…', 'Сохранить эти цвета как тему…': 'Save these colours as a theme…',
   'Убрать свою тему': 'Remove your theme',
-  // ---------- 3D preview ----------
-  'Посмотреть героя в 3D в том, что надето': 'See the hero in 3D wearing what you picked', 'Не найдена папка игры': 'Game folder not found', 'Не удалось достать модель героя из игры': 'Couldn’t get the hero’s model out of the game',
-  'Достаю модели из игры…': 'Getting the models out of the game…', 'Модели из игры достаёт ValveResourceFormat, его нужно один раз скачать.': 'ValveResourceFormat gets the models out of the game. Download it once.', 'Без модели: {0}': 'No model: {0}', 'Герой в 3D': 'The hero in 3D', 'Анимация': 'Animation', 'Вернуть вид': 'Reset the view', 'Способность {0}': 'Ability {0}', 'Стойка': 'Stance', 'Редкая стойка': 'Rare stance', 'Появление': 'Spawn', 'Покой': 'Idle', 'Редкий покой': 'Rare idle', 'Бег': 'Run', 'Атака': 'Attack', 'Насмешка': 'Taunt', 'Победа': 'Victory', 'Поражение': 'Defeat', 'Смерть': 'Death', 'В воздухе': 'Airborne', 'Оглушение': 'Stunned', 'Телепорт': 'Teleport', 'Конец телепорта': 'Teleport end', 'Каст с удержанием': 'Channeling', 'Портрет': 'Portrait', 'Перед боем': 'Before a fight', 'Не удалось достать анимации': 'Could not get the animations', 'Левая кнопка': 'Left button', 'вращать': 'turn', 'Правая': 'Right', 'двигать': 'move', 'Колесо': 'Wheel', 'ближе': 'closer', 'лететь': 'fly', 'быстрее': 'faster',
-  // ---------- another item's effect (catalog/builder) ----------
-  'эффект: {0}': 'effect: {0}', 'Эффект другого предмета': 'Another item’s effect', 'Частицы этого предмета на выбранном. Эффект, который держится на точке своей модели, может сесть иначе.': 'That item’s particles on the one you chose. An effect held on a point of its own model can sit differently.',
-  'Сначала выбери предмет выше.': 'Pick an item above first.', 'Свой эффект': 'Its own effect',
-  // ---------- Cancel on the item table's bar (shell/progress) ----------
-  'Эту сборку нельзя отменить: приложение не знает, что было в игре до неё': 'This build cannot be cancelled: the app does not know what the game had before it', 'Сборка отменена. Не вернулись: {0}': 'Build cancelled. Could not put back: {0}', 'Сборка отменена, моды как были': 'Build cancelled, your mods are as they were',
-  // ---------- a sound of your own (catalog/sounds) ----------
-  'Свой звук на способность': 'Your own sound on an ability', 'Героев со своими звуками: {0}': 'Heroes with your sounds: {0}', 'MP3, WAV или OGG': 'MP3, WAV or OGG', 'Твой файл вместо звука игры или поверх него': 'Your file in place of the game sound or over it',
-  'Выбери героя': 'Pick a hero', 'Найти: Attack, Death, название способности…': 'Find: Attack, Death, an ability name…', 'Ничего не нашлось': 'Nothing found', 'Другой файл…': 'Another file…',
-  'Выбрать файл…': 'Choose a file…', 'с': 's', 'Вместо звука игры': 'Instead of the game sound', 'Поверх звука игры': 'Over the game sound',
-  'Поставить': 'Put it on', 'Уже стоят': 'Already on', 'поверх': 'over', 'вместо': 'instead',
-  'Звук собирает компилятор Valve из Dota 2 Workshop Tools, бесплатного DLC в Steam. Один файл до 30 секунд, громкий приводится к уровню звуков игры.': 'Valve’s compiler from the Dota 2 Workshop Tools, a free DLC in Steam, builds the sound. One file up to 30 seconds; a loud one is brought down to the level of the game sounds.', 'Не удалось прочитать звуки игры': 'Could not read the game sounds', 'Этот файл не читается как звук': 'This file does not read as a sound', 'Изменить звуки': 'Change the sounds',
 };
 
 const english = (key) => EN[key] ?? window.EN_MORE?.[key]; // locales/en-more.js: the 3.0 screens
-const translation = (key) => window.I18N_LANG === 'zh-CN' ? (window.ZH_CN?.[key] ?? english(key)) : english(key);
+const own = (key) => (window.I18N_LANG === 'zh-CN' ? window.ZH_CN?.[key] : window.L10N[window.I18N_LANG]?.strings[key]);
+const translation = (key) => own(key) ?? english(key);
 function canonKey(strings) {
   let k = strings[0];
   for (let i = 1; i < strings.length; i++) k += '{' + (i - 1) + '}' + strings[i];

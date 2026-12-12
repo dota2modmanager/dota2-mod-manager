@@ -30,6 +30,8 @@ import { Media } from './Media.tsx';
 import { ToolMeta } from './ToolMeta.tsx';
 import { useDownloads, useQueued, useTerrainMark } from './hooks.ts';
 import { formatCount } from '../../core/download-counts.ts';
+import { LikeCount, useLikeCount } from '../social/Social.tsx';
+import { likeKey } from '../../core/social.ts';
 import { CardShell } from './CardShell.tsx';
 import { CardName } from './CardName.tsx';
 
@@ -43,13 +45,17 @@ interface CardProps {
   onFavChanged: () => void;
   /** whether this card slides to its new place and fades out when it goes (the first screenful) */
   moves?: boolean;
+  /** whether it plays its entrance when drawn: not when a scroll brought it in */
+  enters?: boolean;
+  /** the list it stands in: a move is measured only when this changes */
+  list?: unknown;
   /** AnimatePresence holds a leaving card by this */
   ref?: Ref<HTMLDivElement>;
 }
 
 const stop = (e: MouseEvent) => e.stopPropagation();
 
-export function ModCard({ mod: m, index, withCat = false, moves = false, onOpen, onFavChanged, ref }: CardProps) {
+export function ModCard({ mod: m, index, withCat = false, moves = false, enters = true, list, onOpen, onFavChanged, ref }: CardProps) {
   const cat = m._cat || '';
   // read on every draw as well: the window can switch the look while the card stays put
   const look = styleIndex(cat, m);
@@ -62,6 +68,7 @@ export function ModCard({ mod: m, index, withCat = false, moves = false, onOpen,
   const queued = useQueued(entry?.key ?? null);
   const stale = useTerrainMark(cat, m);
   const downloads = useDownloads(cat, m);
+  const likes = useLikeCount(likeKey(cat, m));
 
   const isPack = m.type === 'pack';
   // a tool that is only a link says so under its name, in the row that also carries its pills
@@ -95,10 +102,10 @@ export function ModCard({ mod: m, index, withCat = false, moves = false, onOpen,
   const addLabel = queued ? L`В списке установки` : L`Добавить в список`;
 
   return (
-    <CardShell moves={moves} ref={ref} installed={installed} dataKey={keyOf(cat, m.name, null)} index={index}
+    <CardShell moves={moves} enters={enters} list={list} ref={ref} installed={installed} dataKey={keyOf(cat, m.name, null)} index={index}
       onClick={(e) => onOpen(m, e.currentTarget)}>
       <div className="card-media">
-        <Media key={prev || ''} url={prev} hoverPlay fallbackIcon={catIcon(cat)} />
+        <Media key={prev || ''} url={prev} responsive hoverPlay fallbackIcon={catIcon(cat)} />
         <div className="card-actions">
           <button className={`fav-btn ${fav ? 'on' : ''}`} data-fav={favKey(cat, m.name)} data-owned="react"
             aria-pressed={fav} title={favLabel} aria-label={favLabel} onClick={flipFav}>
@@ -143,10 +150,11 @@ export function ModCard({ mod: m, index, withCat = false, moves = false, onOpen,
         <CardName>{catalogName(m.name)}</CardName>
         {cat === 'tools'
           ? <ToolMeta mod={m} installed={installed} />
-          : (withCat || author || downloads > 0) && (
+          : (withCat || author || downloads > 0 || likes > 0) && (
             <div className="card-meta">
               {withCat && <span>{catName(cat)}</span>}
               {author && <span className="author-chip"><span className="ms">person</span>{author}</span>}
+              <LikeCount k={likeKey(cat, m)} />
               {/* how many have it, quieter than who made it: no number at all until the counter answers */}
               {downloads > 0 && (
                 <span className="dl-count" title={L`Скачиваний: ${downloads}`} aria-label={L`Скачиваний: ${downloads}`}>

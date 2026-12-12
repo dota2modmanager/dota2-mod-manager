@@ -96,7 +96,7 @@ export function effectSource(scene,entries,{glow=null}={}){
    })}))};
   }
   for(const[path,data]of Object.entries(packet.snapshots??{})){const id=remap.get(compiled(path));snapshots[id]=normalizeSnapshot(data);}
-  for(const[path,m]of Object.entries(packet.models??{}))if(m.data){const id=remap.get(compiled(path)),bytes=bytes64(m.data),json=readGlb(bytes).json,clips=particleModelClips(json,m.clips);const file=scene.addGlb(bytes,{key:'fx-'+index+'-'+Object.keys(fxModels).length,owner:'fx',register:false});fxModels[id]={file,clips};}
+  for(const[path,m]of Object.entries(packet.models??{}))if(m.data){const id=remap.get(compiled(path)),bytes=bytes64(m.data),json=readGlb(bytes).json,clips=particleModelClips(json,m.clips);const file=scene.addGlb(bytes,{key:'fx-'+index+'-'+Object.keys(fxModels).length,owner:'fx',register:false});const attachments={};for(const row of m.attachments??[]){const a=normalizeAttachment(row);if(a&&row.name)attachments[row.name]=a;}fxModels[id]={file,clips,attachments};}
   const root=remap.get(compiled(packet.root));if(!root||!systems[root]){warnings.push((entry.effectId??index)+': корневой партикл отсутствует');continue;}
   const owner=entry.scope==='hero'?'hero':scene.owners.get(entry.itemId)??'hero',id='effect-'+index;
   for(const config of systems[root].m_controlPointConfigurations??[])for(const driver of config.m_drivers??[]){const name=driver.m_attachmentName;if(name&&/POINT/.test(String(driver.m_iAttachType))&&!Object.values(scene.manifest.attachments).some(group=>Object.hasOwn(group,name)))warnings.push((entry.effectId??id)+': отсутствует точка крепления '+name);}

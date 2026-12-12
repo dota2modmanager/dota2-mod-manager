@@ -14,7 +14,10 @@ export function fmtDate(unix: number | null | undefined): string {
 
 export function plural(n: number, one: string, few: string, many: string): string {
   if (window.I18N_LANG === 'zh-CN') return window.ZH_CN_PLURAL[many] ?? many;
-  if (window.I18N_LANG === 'en') {
+  // a language on window.L10N carries the word for each of its plural categories
+  const forms = window.L10N?.[window.I18N_LANG]?.plural[many];
+  if (forms) return forms[new Intl.PluralRules(window.I18N_LANG).select(n)] ?? forms.other ?? many;
+  if (window.I18N_LANG !== 'ru') {
     const pair = window.EN_PLURAL[many];
     return pair ? (n === 1 ? pair[0] : pair[1]) : many;
   }

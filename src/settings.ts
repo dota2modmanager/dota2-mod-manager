@@ -34,6 +34,44 @@ export interface StoredSettings {
   /** everybody playing a hero the item builder dressed wears the same look (src/item-builder-everyone.ts) */
   everyoneWearsMine: boolean;
   toolsPromptSeen: boolean;
+  /* Kept for the window, which has controls for them; this build does not act on them yet
+     (the Tauri build's features behind them are not ported). */
+  /** the Russian voice notice has been shown */
+  russianVoiceSeen: boolean;
+  /** the telemetry notice has been shown (this build sends no telemetry) */
+  telemetryNoticeSeen: boolean;
+  /** a crash report goes out without asking */
+  crashAutoSend: boolean;
+  /** mods packed together into one archive after an install */
+  autoPack: boolean;
+  /** the 3D preview in a catalog mod's window */
+  modPreview3d: boolean;
+  /** the map's line colours, opacity and width (renderer/catalog/decor/) */
+  mapLineStyle: { opacity?: number; width?: number; colors?: Record<string, string> };
+  /** who sees what of the profile (renderer/profile/privacy.ts) */
+  profilePrivacy: Record<string, unknown> | null;
+  /** the profile's links (renderer/profile/links.ts) */
+  profileLinks: { type: string; url: string }[];
+  /** the works pinned to the top of the profile (renderer/profile/pins.ts) */
+  profilePinned: string[];
+  /** the winter event's look in the window */
+  winter: unknown;
+  /** Match options (renderer/views/studio-options.ts) */
+  heroPortraitsStock: boolean;
+  everyoneExcluded: string[];
+  stockLookOn: boolean;
+  stockLookExcluded: string[];
+  stockWards: boolean;
+  stockCouriers: boolean;
+  wardRings: boolean;
+  forceDotaPlus: boolean;
+  allEmoticons: boolean;
+  /** a hero's pedestal model and its height in the item builder, by hero id */
+  heroPedestals: Record<string, string>;
+  heroPedestalHeights: Record<string, number>;
+  pedestalHideBase: boolean;
+  /** the telemetry switch; this build sends none whatever it says */
+  telemetry: boolean;
   showAdult: boolean | null;
   lastSeenVersion: string | null;
   /** HTTP/HTTPS proxy for app downloads; empty means direct connection */
@@ -138,6 +176,29 @@ const DEFAULTS: StoredSettings = {
   // installs and for anybody updating from before it was offered, so everyone gets the
   // question once; the Settings row is the way in afterwards either way.
   toolsPromptSeen: false,
+  russianVoiceSeen: false,
+  telemetryNoticeSeen: false,
+  crashAutoSend: true,
+  autoPack: true,
+  modPreview3d: true,
+  mapLineStyle: { opacity: 0.7, width: 1, colors: {} },
+  profilePrivacy: null,
+  profileLinks: [],
+  profilePinned: [],
+  winter: null,
+  heroPortraitsStock: false,
+  everyoneExcluded: [],
+  stockLookOn: false,
+  stockLookExcluded: [],
+  stockWards: false,
+  stockCouriers: false,
+  wardRings: false,
+  forceDotaPlus: false,
+  allEmoticons: false,
+  telemetry: false,
+  heroPedestals: {},
+  heroPedestalHeights: {},
+  pedestalHideBase: false,
   // Mods the catalog tags adult (18+): true once the user said they are 18 and want them,
   // false once they said no, null until they answer the one-time question
   // (renderer/core/adult.ts). Hidden until then.

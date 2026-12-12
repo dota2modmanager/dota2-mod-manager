@@ -15,11 +15,23 @@ function renderer(lang, storageThrows = false) {
     window: {}, console,
     localStorage: { getItem: () => { if (storageThrows) throw new Error('unavailable'); return lang; } },
   });
-  for (const name of ['catalog', 'library', 'app']) {
+  for (const name of ['catalog', 'library', 'app', 'more', 'event']) {
     vm.runInContext(read(`renderer/locales/zh-CN-${name}.js`), context);
   }
-  vm.runInContext(read('renderer/i18n.js') + '\nthis.english = EN;', context);
+  // the English dictionary is split over renderer/i18n.js and renderer/locales/en-*.js
+  for (const name of ['more', 'profile', 'event']) vm.runInContext(`{\n${read(`renderer/locales/en-${name}.js`)}\n}`, context);
+  vm.runInContext(read('renderer/i18n.js') + '\nthis.english = { ...window.EN_MORE, ...EN };', context);
   return context;
+}
+
+/** Every English key has a Chinese one (Chinese may hold more: names the window looks up by value). */
+function covered(english, chinese) {
+  for (const key of Object.keys(english)) {
+    assert.ok(Object.hasOwn(chinese, key), `missing Chinese: ${key}`);
+    assert.ok(chinese[key].length, `empty Chinese: ${key}`);
+    assert.doesNotMatch(chinese[key], /[А-Яа-яЁё]/, `Cyrillic: ${key}`);
+    assert.deepEqual(tokens(chinese[key]), tokens(key), `placeholders: ${key}`);
+  }
 }
 
 function complete(english, chinese) {
@@ -33,7 +45,7 @@ function complete(english, chinese) {
 
 test('Simplified Chinese covers every renderer and native key, keeping every placeholder', () => {
   const context = renderer('zh-CN');
-  complete(context.english, context.window.ZH_CN);
+  covered(context.english, context.window.ZH_CN);
   const nativeSource = read('src/i18n-en.ts').match(/const EN = (\{[\s\S]*?\}) satisfies Record<string, string>;/);
   assert.ok(nativeSource, 'native dictionary found');
   complete(vm.runInNewContext(`(${nativeSource[1]})`), nativeChinese);

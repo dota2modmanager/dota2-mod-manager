@@ -11,7 +11,7 @@ import { gemSetOf } from '../catalog/builder/gems.ts';
 import { state } from '../core/store.ts';
 import { firstCosmeticSlots, pickedIn } from '../core/installed.ts';
 import { showHeroModal } from '../catalog/modal/root.tsx';
-import { heroesOf, setIsOn } from '../catalog/builder/logic.ts';
+import { heroesOf, namesHero, setIsOn } from '../catalog/builder/logic.ts';
 import { loadCosmeticIcons } from '../ui/cosmetic-icons.ts';
 import { cosmeticName } from '../ui/cosmetic-name.ts';
 import { confirmDialog, promptDialog } from '../ui/dialog.ts';
@@ -21,7 +21,9 @@ import { loadSetIcons, setsPane, type SetsState } from './item-sets.ts';
 import { afterPick, heroSets, isOpen, itemCosmeticSlots, openWindow, slotPane, slotState, takeOff, tryOnPick, type SlotState } from './item-builder.ts';
 import { deleteLook, heroKey, lookIsOn, looksOf, renameLook, saveLook, wornPicks } from './item-looks.ts';
 import { heroPortrait } from './item-hub.ts';
+import { heldSlot, matchKey, matchNow, onMatch } from '../shell/match-state.ts';
 import { closeOverlay } from './catalog/overlay.ts';
+import { loadSlotEffects } from './catalog/lists.ts';
 import { openMenu } from '../ui/menu.ts';
 import { randomPicks, randomSet, type RandomMode } from '../catalog/builder/random-look.ts';
 import type { CosmeticSlot } from '../catalog/types.ts';
@@ -34,10 +36,26 @@ interface HeroState { heroName: string; busy: boolean; tab: HeroTab; slot: SlotS
 /** The tab a hero's window was left on, for the next hero: a person going through sets keeps going through sets. */
 let lastTab: 'sets' | 'looks' | 'slot' = 'sets';
 
+/** Draws the open hero window again; match mode turned on or off, or the game built for another hero,
+ * while it is open moves its pauses. Not for a report that changes nothing of that. */
+let redrawOpen: (() => void) | null = null;
+let heldKey = '';
+onMatch((s) => {
+  const key = matchKey(s);
+  if (key === heldKey) return;
+  heldKey = key;
+  redrawOpen?.();
+});
+
 /**
  * @param opts.slot  open on this slot's tab, with `query` typed into its search and `select` chosen
  */
 export function openItemHeroModal(heroName: string, from: Element | null, opts: { slot?: string; query?: string; select?: string; view?: 'gems' } = {}): void {
+  // the slots' effects first: a pick saved without them would lose the ones it has
+  void loadSlotEffects(heroSlots(heroName).map((s) => s.slot)).then(() => openHero(heroName, from, opts));
+}
+
+function openHero(heroName: string, from: Element | null, opts: { slot?: string; query?: string; select?: string; view?: 'gems' }): void {
   const slots = heroSlots(heroName);
   const sets = heroSets(heroName);
   const first = slots[0]?.slot || 'looks';
@@ -90,19 +108,25 @@ function prefetchSlot(slots: CosmeticSlot[], tab: string): void {
 /** What the 3D preview shows for the hero: each slot's stock item and what is picked on it. */
 function heroPreview(slots: CosmeticSlot[], active: SlotState | null) {
   const hero = slots.find((s) => s.heroIds?.length)?.heroIds?.[0];
-  // a persona's slots too: picked, it is the body, and its slots dress it (src/hero-preview.ts); not
+  // a persona's slots too: picked, it is the body, and its slots dress it (crates/mm-core/src/models/hero_preview.rs); not
   // the ability effects slots, whose stock item has no model and whose picks bring none
   const dressed = slots.filter((s) => s.targetId && !s.abilityFx);
   if (!hero || !dressed.length) return null;
   const tryOn = tryOnPick(active);
-  const previewSlots = dressed.map(s => ({
-    slot: s.slot, stock: s.targetId as string, ...(s.slot === active?.slot && tryOn ? { tryOn } : {}),
-  }));
+  const previewSlots = dressed.map(s => {
+    const live = pickedIn(s.slot);
+    const selected = s.slot === active?.slot && tryOn ? tryOn : live;
+    return { slot: s.slot, stock: selected?.targetItemId || s.targetId as string, ...(s.slot === active?.slot && s.form ? { form: s.form } : {}),
+      ...(s.slot === active?.slot && tryOn ? { tryOn } : {}) };
+  });
   const pick = (slot: typeof previewSlots[number]) => slot.tryOn ?? pickedIn(slot.slot);
   return {
     hero,
     slots: previewSlots,
-    sig: JSON.stringify(previewSlots.map(s => [s.slot, s.stock, pick(s)?.itemId ?? '', pick(s)?.effectId ?? ''])),
+    // the hero's own pedestal stands under it too: a new one draws the stage again
+    sig: JSON.stringify([...previewSlots.map(s => [s.slot, s.stock, pick(s)?.itemId ?? '', pick(s)?.effectId ?? '', pick(s)?.targetItemId ?? '', s.form ?? 0]),
+      state.settings?.heroPedestals?.[hero.replace(/^npc_dota_hero_/, '')] ?? '',
+      state.settings?.heroPedestalHeights?.[hero.replace(/^npc_dota_hero_/, '')] ?? 0]),
     open: previewOpen,
     gemSlots: Object.fromEntries(previewSlots.flatMap((s, i) => {
       const item = pick(s);
@@ -129,6 +153,7 @@ function drawHero(key: number, st: HeroState): void {
   const sets = heroSets(heroName);
   const hero = heroKey(slots);
   const again = () => { if (isOpen(key)) drawHero(key, st); };
+  redrawOpen = again;
   // one change at a time, then the window again with what is on
   const busy = async (work: () => Promise<void>) => {
     if (st.busy) return;
@@ -143,17 +168,22 @@ function drawHero(key: number, st: HeroState): void {
     again();
   };
   // a slot the hero lost (a persona taken off) leaves its tab for the first one
-  if (st.tab !== 'sets' && st.tab !== 'looks' && !slots.some((s) => s.slot === st.tab)) {
+  if (st.tab !== 'sets' && st.tab !== 'looks' && st.tab !== 'pedestal' && !slots.some((s) => s.slot === st.tab)) {
     st.tab = sets.length ? 'sets' : slots[0]?.slot || 'looks';
     st.slot = st.tab === 'sets' || st.tab === 'looks' ? null : slotState(st.tab);
   }
   const looks = looksOf(hero);
   let pane: HeroPane;
+  const heroId = heroNpc(slots) || '';
   if (st.tab === 'sets') pane = setsPane(heroName, st.sets, again, goSlot);
+  else if (st.tab === 'pedestal' && heroId) pane = { kind: 'pedestal', hero: heroId };
   else if (st.tab === 'looks') {
     pane = {
       kind: 'looks',
-      looks: looks.map((l) => ({ id: l.id, name: l.name, pictures: l.picks.map((p) => p.name).filter(Boolean), on: lookIsOn(l, slots) })),
+      looks: looks.map((l) => {
+        const on = lookIsOn(l, slots);
+        return { id: l.id, name: l.name, pictures: l.picks.map((p) => p.name).filter(Boolean), on, held: on && slots.some((s) => heldSlot(s.slot, matchNow())) };
+      }),
       canSave: slots.some((s) => pickedIn(s.slot)) && !looks.some((l) => lookIsOn(l, slots)),
     };
   } else {
@@ -167,6 +197,7 @@ function drawHero(key: number, st: HeroState): void {
     pane = p ? { kind: 'slot', ...p } : { kind: 'looks', looks: [], canSave: false };
   }
   const worn = sets.find((s) => setIsOn(s, pickedIn));
+  const over = catalogModsOn(heroName);
   prefetchSlot(slots, st.tab);
   showHeroModal(key, {
     hero: heroName,
@@ -179,13 +210,17 @@ function drawHero(key: number, st: HeroState): void {
       icon: s.icon || 'checkroom',
       liveName: pickedIn(s.slot)?.name || null,
       options: s.options.length,
+      held: !!pickedIn(s.slot) && heldSlot(s.slot, matchNow()),
     })),
     changed: slots.filter((s) => pickedIn(s.slot)).length,
+    over: over.map((r) => ({ id: r.id, name: r.name })),
+    held: slots.some((s) => pickedIn(s.slot) && heldSlot(s.slot, matchNow())),
     busy: st.busy,
     sets: sets.length ? { count: sets.length, on: worn ? worn.name : null } : null,
     looks: looks.length,
     preview: heroPreview(slots, st.slot),
     paint: heroNpc(slots),
+    pedestal: heroId ? { hero: heroId, model: state.settings?.heroPedestals?.[heroId] ?? null } : null,
     pane,
   }, {
     close: closeOverlay,
@@ -193,8 +228,9 @@ function drawHero(key: number, st: HeroState): void {
       if (tab === st.tab && tab !== 'sets') return;
       if (tab === 'sets') { st.sets.set = null; lastTab = 'sets'; loadSetIcons(heroName); }
       if (tab === 'looks') lastTab = 'looks';
-      if (tab === 'sets' || tab === 'looks') { st.tab = tab; st.slot = null; again(); } else goSlot(tab);
+      if (tab === 'sets' || tab === 'looks' || tab === 'pedestal') { st.tab = tab; st.slot = null; again(); } else goSlot(tab);
     },
+    redraw: again,
     togglePreview: () => { previewOpen = !previewOpen; again(); },
     openPaint: () => { const npc = heroNpc(slots); if (npc) void openPaint(npc, heroName, () => openItemHeroModal(heroName, null), paintPreview(slots)); },
     takeOff: (slot) => void busy(async () => {
@@ -204,12 +240,26 @@ function drawHero(key: number, st: HeroState): void {
     }),
     resetAll: () => void busy(async () => {
       const ids = slots.map((s) => pickedIn(s.slot)?.id).filter((id): id is string => !!id);
-      if (!ids.length) return;
-      const r = await window.api.mods.removeMany(ids);
-      if (r.error) { toast(r.error, 'error'); return; }
+      const off = catalogModsOn(heroName).map((r) => r.id);
+      if (!ids.length && !off.length) return;
+      if (ids.length) {
+        const r = await window.api.mods.removeMany(ids);
+        if (r.error) { toast(r.error, 'error'); return; }
+      }
+      // the hero's catalog mods are switched off, not deleted: My mods turns them back on
+      if (off.length) {
+        const r = await window.api.mods.setEnabledMany(off, false);
+        if (r.error) { toast(r.error, 'error'); return; }
+      }
       toast(L`Вернули как в игре`);
       await afterPick();
       if (st.slot) st.slot = slotState(st.slot.slot);
+    }),
+    switchOff: (id) => void busy(async () => {
+      const r = await window.api.mods.setEnabled(id, false);
+      if (r.error) { toast(r.error, 'error'); return; }
+      toast(L`Мод выключен, он остался в «Моих модах»`);
+      await afterPick();
     }),
     saveLook: () => void (async () => {
       const picks = wornPicks(slots);
@@ -223,7 +273,9 @@ function drawHero(key: number, st: HeroState): void {
     random: (from) => {
       const r = from.getBoundingClientRect();
       const wearRandom = (mode: Exclude<RandomMode, 'set'>, none: string) => void busy(async () => {
-        const picks = randomPicks(slots, wornPicks(slots), mode);
+        // a pick noted broken is broken through the item table; built as files alone nothing is noted
+        const noted = state.settings?.schemaPatch ? slots : slots.map((s) => ({ ...s, options: s.options.map(({ note: _, ...o }) => o) }));
+        const picks = randomPicks(noted, wornPicks(slots), mode);
         if (!picks) { toast(none, 'warn'); return; }
         const res = await window.api.cosmetics.wearLook(hero, picks);
         if (res.error) { toast(res.error, 'error'); return; }
@@ -270,3 +322,11 @@ function drawHero(key: number, st: HeroState): void {
     })(),
   });
 }
+
+/** The catalog's mods for this hero that are on: a model or arcana mod from the Heroes category is
+ * drawn over the slots, so the window would say "Стандартный" while the game shows the mod. A mod
+ * inside a pack is left out: it is switched through its pack in My mods. */
+function catalogModsOn(hero: string) {
+  return [...state.installedIndex.values()].filter((r) => r.categoryId === 'heroes' && r.enabled !== false && !r.packId && namesHero(r.name, hero));
+}
+

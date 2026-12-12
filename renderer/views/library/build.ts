@@ -6,10 +6,11 @@ import { minifyNotice } from '../../core/minify-notice.ts';
 import { plural } from '../../ui/format.ts';
 import { noticeBannerHtml } from '../../ui/notice.ts';
 import { listParts } from '../../library/order.ts';
-import { bulkOffer, selectableCosmetics, selectableMods, tristate } from '../../library/selection.ts';
+import { bulkOffer, memberKey, selectableCosmetics, selectableMods, tristate } from '../../library/selection.ts';
 import type { BannersModel, LibraryModel } from '../../library/model.ts';
 import type { AppSettings } from '../../api/app.ts';
 import { externalRow, modRow, packRow } from './rows.ts';
+import { rewardsShelf } from './rewards.ts';
 import { lib } from './state.ts';
 import { configIssue, isDelisted } from './delisted.ts';
 
@@ -34,6 +35,7 @@ export function banners(): BannersModel {
     stranded: gl.stranded || [],
     // followed: mods already go where the game reads, so this is news rather than trouble
     launchLang: lang ? { lang, followed: Boolean(gl.folder) && String(lang).toLowerCase() === String(gl.folder).toLowerCase() } : null,
+    russianVoice: !lang && gl.folder === 'russian' && gl.uiLanguage === 'english' && Boolean(gl.voice) && !s.russianVoiceSeen,
     minify: note && m ? {
       case: note.case, kind: note.kind, folder: m.folder || '', mounted: m.mounted ?? null,
       ourFolder: m.ourFolder || '', reservedLabel: m.reservedLabel || null, ourMods,
@@ -59,6 +61,7 @@ export function libraryModel(): LibraryModel {
     motion: lib.motion,
     noticeHtml: noticeBannerHtml(),
     banners: banners(),
+    rewards: rewardsShelf(),
     search: lib.search,
     stats: `${all.length} ${plural(all.length, 'мод', 'мода', 'модов')} · ${enabled} ${L`вкл`} · ${lib.slots}/${lib.slotCeil} ${plural(lib.slots, 'слот', 'слота', 'слотов')}`,
     listHead: all.some((r) => !isCosmeticRec(r)),
@@ -76,4 +79,17 @@ export function libraryModel(): LibraryModel {
     external: lib.external.length ? { rows: lib.external.map(externalRow), dupes } : null,
     bulk: bulkOffer(lib.sel, all),
   };
+}
+
+/** Every tick box of My mods in the order the screen shows them, top to bottom, drawn or not: the
+ *  mods, an open pack's members under it, then the cosmetics. The list draws only the rows near
+ *  the screen (ui/windowed.ts), so a Shift-click range (row-select.ts) cannot read it off the page. */
+export function tickOrder(): string[] {
+  const { mods, cosmetics } = listParts(lib.records, lib.search, lib.order);
+  const out: string[] = [];
+  for (const rec of [...mods, ...cosmetics]) {
+    out.push(rec.id);
+    if (rec.kind === 'pack' && lib.open.has(rec.id)) for (const m of rec.members || []) out.push(memberKey(rec.id, m.id));
+  }
+  return out;
 }

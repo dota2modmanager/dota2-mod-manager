@@ -1,9 +1,41 @@
-/* The author's window (issue #236, step 1): drafts of mods for the catalog, kept on this computer,
- * and an archive of one in the catalog's shape to send to its maintainer. No upload yet: the
- * catalog is not ours to write to. The mod window's markup and classes (.modal-body, .map-side,
- * .style-btn), so it reads as one of them. */
-import { Dropdown } from '../ui/Dropdown.tsx';
-import type { CreatorDraft, CreatorFields } from '../api/creator.ts';
+/* The author's window (issue #236): drafts of mods for the catalog, kept on this computer, and a
+ * finished one either saved as PreMod's archive or sent to the catalog's upload API. The terms are
+ * shown once, as the site shows them, and are accepted through the app's API.
+ *
+ * Laid out as the catalog site's upload page: a head with who is signed in and how many drafts are
+ * ready, the drafts as picture tiles, and a draft as the site's five-step wizard (DraftWizard.tsx).
+ * Only the look changed: every field and button calls the same action as before.
+ *
+ * The list has two tabs: the author's mods already in the catalog, each with a way to send it a new
+ * version (MyMods.tsx), and the drafts. A draft that updates a published mod opens as the short
+ * UpdatePanel.tsx instead of the wizard, and Back returns to the tab it was opened from. */
+import { HistoryPanel } from './HistoryPanel.tsx';
+import { Consent } from './Consent.tsx';
+import { DraftWizard } from './DraftWizard.tsx';
+import { MyMods } from './MyMods.tsx';
+import { Header } from './Header.tsx';
+import { Picture } from '../ui/Picture.tsx';
+import { UpdatePanel } from './UpdatePanel.tsx';
+import type { CreatorDraft, CreatorFields, CreatorConsent, CreatorHistoryItem } from '../api/creator.ts';
+import type { PublishedFilter } from './published.ts';
+
+/** One of the author's mods as the catalog lists it now. */
+export interface PublishedMod {
+  /** how the actions name it: category and name */
+  key: string;
+  name: string;
+  category: string;
+  categoryLabel: string;
+  /** the catalog's preview of it, as its cards resolve one */
+  preview: string | null;
+  /** when the catalog says it was uploaded, formatted, or '' */
+  date: string;
+  /** the same date as the catalog stores it, for sorting; 0 when it has none */
+  at: number;
+  styles: number;
+}
+
+export type CreatorTab = 'mods' | 'drafts';
 
 /** What the window draws: the drafts, the one open, and the choices its form offers. */
 export interface CreatorModel {
@@ -13,7 +45,49 @@ export interface CreatorModel {
   categories: { value: string; label: string }[];
   /** categories whose mods belong to one hero */
   heroCats: string[];
+  /** the catalog's heroes, when it has been loaded */
+  heroes: string[];
+  /** subcategories of the categories that have them, keyed by category */
+  subcats: Record<string, { value: string; label: string }[]>;
+  /** the catalog's tags, keyed by category */
+  tags: Record<string, Record<string, string>>;
+  /** the tag keys that are a slot in the categories where one slot must be picked */
+  slotTags: Record<string, string[]>;
+  /** categories that take a YouTube preview */
+  videoCats: string[];
+  /** the catalog's known authors and sources, for the credits pickers */
+  authors: string[];
+  sources: string[];
+  consent: CreatorConsent;
+  /** the build carries an upload token, so sending to the catalog can work */
+  uploader: boolean;
+  /** a long operation is running: attaching a file, exporting, uploading */
   busy: boolean;
+  /** the upload history panel, and what its last fetch brought back */
+  historyOpen: boolean;
+  historyItems: CreatorHistoryItem[];
+  historyLoading: boolean;
+  historyError: string;
+  /** the list's tab, and the one Back from a draft returns to */
+  tab: CreatorTab;
+  /** the catalog author the user said they are, or '' */
+  author: string;
+  /** the signed-in Discord account (state.settings.account), or null */
+  account: { username: string; avatar: string | null; frame: string | null; label: string | null } | null;
+  /** the build can sign in through Discord at all */
+  discord: boolean;
+  /** the account has an author name confirmed on the profile: the upload history is found by it */
+  hasAuthors: boolean;
+  /** a sign-in is waiting for the browser */
+  signingIn: boolean;
+  /** the toolbar over the author's mods: search, category, order */
+  filter: PublishedFilter;
+  /** that author's mods in the catalog, or null while the catalog is not loaded */
+  published: PublishedMod[] | null;
+  /** each update draft's mod as the catalog pictures it now, by draft id, for the tiles */
+  replacedPreviews: Record<string, string | null>;
+  /** the mod the open update draft replaces, as the catalog lists it, when it does */
+  target: PublishedMod | null;
 }
 
 /** What the window's buttons and fields ask views/creator.ts to do. */
@@ -25,22 +99,67 @@ export interface CreatorActions {
   attach: (id: string, style: number, kind: 'vpk' | 'picture') => void;
   remove: (id: string) => void;
   export: (id: string) => void;
+  upload: (id: string) => void;
+  acceptTerms: () => void;
+  showHistory: () => void;
+  hideHistory: () => void;
+  /** ask the catalog again what became of the submissions */
+  history: () => void;
+  tab: (tab: CreatorTab) => void;
+  setAuthor: (name: string) => void;
+  setFilter: (patch: Partial<PublishedFilter>) => void;
+  /** sign in through Discord, as the title bar's button does */
+  signIn: () => void;
+  /** open the draft that updates this mod, or start one */
+  startUpdate: (key: string) => void;
+  openInCatalog: (key: string) => void;
+  /** the profile page, from the signed-in account's name in the head */
+  profile: () => void;
 }
 
-const when = (ms: number) => new Date(ms).toLocaleDateString(window.I18N_LANG === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'short' });
+const when = (ms: number) => new Date(ms).toLocaleDateString(window.I18N_LANG === 'en' ? 'en-GB' : window.i18nLocale(), { day: 'numeric', month: 'short' });
 
 /** The author's window: the drafts, or the form of the one open. */
 export function CreatorModal({ m, actions }: { m: CreatorModel; actions: CreatorActions }) {
   const d = m.drafts.find((x) => x.id === m.open) || null;
   return (
     <div className="modal-body creator">
-      <div className="modal-title-row">
-        {d && <button className="btn btn-ghost btn-sm" id="creatorBackBtn" onClick={() => actions.open(null)}><span className="ms">arrow_back</span>{L`Черновики`}</button>}
-        <div className="modal-title">{d ? (d.name || L`Новый мод`) : L`Кабинет автора`}</div>
+      <div className="modal-title-row creator-top">
+        {d && <button className="btn btn-ghost btn-sm" id="creatorBackBtn" onClick={() => actions.open(null)}><span className="ms">arrow_back</span>{m.tab === 'mods' ? L`Мои моды` : L`Черновики`}</button>}
+        <div className="modal-title">{d ? (d.replaces ? L`Обновление: ${d.replaces.name}` : d.name || L`Новый мод`) : L`Кабинет автора`}</div>
+        <button className="btn btn-ghost btn-sm" id="creatorHistoryBtn" onClick={() => actions.showHistory()} disabled={m.busy}><span className="ms">history</span>{L`История`}</button>
         <button className="modal-close" id="modalCloseBtn" aria-label={L`Закрыть`} onClick={actions.close}><span className="ms">close</span></button>
       </div>
-      <div className="modal-sub"><span>{L`Мод для каталога: черновик хранится на этом компьютере, готовый сохраняется архивом для ведущего каталога`}</span></div>
-      {d ? <DraftForm key={d.id} d={d} m={m} actions={actions} /> : <DraftList m={m} actions={actions} />}
+      {d
+        ? d.replaces ? <UpdatePanel key={d.id} d={d} m={m} target={m.target} actions={actions} /> : <DraftWizard key={d.id} d={d} m={m} actions={actions} />
+        : (
+          <>
+            <Header m={m} actions={actions} />
+            <Tabs m={m} actions={actions} />
+            {m.tab === 'mods' ? <MyMods m={m} actions={actions} /> : <DraftList m={m} actions={actions} />}
+          </>
+        )}
+      {m.historyOpen && <HistoryPanel m={m} actions={actions} />}
+      {!m.consent.accepted && <Consent busy={m.busy} onAccept={actions.acceptTerms} />}
+    </div>
+  );
+}
+
+/** The list's two tabs: the author's mods in the catalog, and the drafts with how many there are. */
+function Tabs({ m, actions }: { m: CreatorModel; actions: CreatorActions }) {
+  const tabs: { id: CreatorTab; icon: string; label: string; count?: number }[] = [
+    { id: 'mods', icon: 'storefront', label: L`Мои моды в каталоге` },
+    { id: 'drafts', icon: 'edit_note', label: L`Черновики`, count: m.drafts.length },
+  ];
+  return (
+    <div className="creator-tabs" role="tablist" aria-label={L`Кабинет автора`}>
+      {tabs.map((t) => (
+        <button key={t.id} type="button" role="tab" id={`creatorTab-${t.id}`} aria-selected={m.tab === t.id}
+          className={`creator-tab${m.tab === t.id ? ' on' : ''}`} onClick={() => actions.tab(t.id)}>
+          <span className="ms" aria-hidden="true">{t.icon}</span>{t.label}
+          {t.count !== undefined && <span className="creator-tab-n">{t.count}</span>}
+        </button>
+      ))}
     </div>
   );
 }
@@ -49,83 +168,35 @@ function DraftList({ m, actions }: { m: CreatorModel; actions: CreatorActions })
   return (
     <>
       <div className="creator-list">
-        {m.drafts.map((d) => (
-          <button key={d.id} className="creator-row" onClick={() => actions.open(d.id)}>
-            {d.pictures[0] ? <img src={d.pictures[0]} alt="" /> : <span className="creator-row-pic"><span className="ms">image</span></span>}
-            <span className="creator-row-name">{d.name || L`Без названия`}</span>
-            <span className="text-meta">{d.missing.length ? L`не хватает: ${d.missing.length}` : L`готов`} · {when(d.updatedAt)}</span>
-          </button>
-        ))}
-        {!m.drafts.length && <div className="share-hint">{L`Черновиков пока нет`}</div>}
+        <button className="creator-tile creator-tile-new" id="creatorNewBtn" disabled={m.busy} onClick={actions.create}>
+          <span className="ms" aria-hidden="true">add</span>
+          <span className="creator-tile-name">{L`Новый мод`}</span>
+          <span className="text-meta">{L`Черновик сохраняется сам, пока ты пишешь`}</span>
+        </button>
+        {m.drafts.map((d) => {
+          const ready = !d.missing.length && !d.problems.length;
+          return (
+            <button key={d.id} className="creator-tile creator-row" onClick={() => actions.open(d.id)}>
+              {d.pictures[0]
+                ? <img src={d.pictures[0]} alt="" />
+                // an update not given its new picture yet shows the mod as the catalog has it, dimmed
+                : d.replaces && m.replacedPreviews[d.id]
+                  ? <Picture url={m.replacedPreviews[d.id]!} cls="creator-row-pic creator-row-old" fallback="image" />
+                  : <span className="creator-row-pic"><span className="ms">image</span></span>}
+              {d.replaces && <span className="creator-tile-badge"><span className="ms" aria-hidden="true">sync_alt</span>{L`обновление`}</span>}
+              <span className={`creator-tile-state${ready ? ' ok' : ''}`}>
+                <span className="ms" aria-hidden="true">{ready ? 'check_circle' : 'pending'}</span>
+                {ready ? L`готов` : L`не хватает: ${d.missing.length + d.problems.length}`}
+              </span>
+              <span className="creator-tile-body">
+                <span className="creator-row-name">{d.replaces?.name || d.name || L`Без названия`}</span>
+                <span className="text-meta">{d.category ? `${m.categories.find((c) => c.value === d.category)?.label || d.category} · ` : ''}{when(d.updatedAt)}</span>
+              </span>
+            </button>
+          );
+        })}
       </div>
-      <div className="modal-actions">
-        <button className="btn btn-primary" id="creatorNewBtn" disabled={m.busy} onClick={actions.create}><span className="ms">add</span>{L`Новый мод`}</button>
-      </div>
-    </>
-  );
-}
-
-function DraftForm({ d, m, actions }: { d: CreatorDraft; m: CreatorModel; actions: CreatorActions }) {
-  const set = (fields: CreatorFields) => actions.change(d.id, fields);
-  const styles = d.styles.map((s) => ({ label: s.label }));
-  const many = d.styles.length > 1;
-  return (
-    <>
-      <div className="creator-grid">
-        <div className="creator-fields">
-          <label className="creator-field"><span>{L`Название`}</span>
-            <input className="input" id="creatorName" defaultValue={d.name} maxLength={39} placeholder={L`Латиницей, с именем героя для мода героя`} onBlur={(e) => set({ name: e.currentTarget.value })} />
-          </label>
-          <Dropdown id="creatorCategory" icon="category" label={L`Категория`} value={d.category} first={L`Выбери категорию`}
-            options={m.categories} onPick={(category) => set({ category })} />
-          {m.heroCats.includes(d.category) && (
-            <label className="creator-field"><span>{L`Герой`}</span>
-              <input className="input" id="creatorHero" defaultValue={d.hero} maxLength={60} onBlur={(e) => set({ hero: e.currentTarget.value })} />
-            </label>
-          )}
-          <label className="creator-field"><span>{L`Автор`}</span>
-            <input className="input" id="creatorAuthor" defaultValue={d.author} maxLength={80} placeholder={L`Ник в Discord или ссылка`} onBlur={(e) => set({ author: e.currentTarget.value })} />
-          </label>
-          <label className="creator-field"><span>{L`Описание`}</span>
-            <textarea className="input" id="creatorDescription" defaultValue={d.description} rows={3} maxLength={2000} onBlur={(e) => set({ description: e.currentTarget.value })} />
-          </label>
-        </div>
-        {/* the card as the catalog will draw it: its picture, its name, who made it */}
-        <div className="creator-card" aria-label={L`Как в каталоге`}>
-          {d.pictures[0] ? <img src={d.pictures[0]} alt="" /> : <div className="creator-card-pic"><span className="ms">image</span></div>}
-          <div className="creator-card-name">{d.name || L`Название мода`}</div>
-          <div className="text-meta">{d.author || L`автор`}{many ? ` · ${L`стилей: ${d.styles.length}`}` : ''}</div>
-        </div>
-      </div>
-
-      <div className="map-side">
-        <div className="map-side-label">{many ? L`Стили` : L`Файлы`}</div>
-        {d.styles.map((s, i) => (
-          <div className="creator-style" key={i}>
-            {many && <input className="input" defaultValue={s.label} placeholder={L`Название стиля`} maxLength={12}
-              onBlur={(e) => set({ styles: styles.map((x, j) => (j === i ? { label: e.currentTarget.value } : x)) })} />}
-            <button className={`btn btn-sm${s.vpk ? '' : ' btn-primary'}`} disabled={m.busy} onClick={() => actions.attach(d.id, i, 'vpk')}>
-              <span className="ms">{s.vpk ? 'check' : 'upload_file'}</span>VPK</button>
-            <button className={`btn btn-sm${s.picture ? '' : ' btn-primary'}`} disabled={m.busy} onClick={() => actions.attach(d.id, i, 'picture')}>
-              <span className="ms">{s.picture ? 'check' : 'image'}</span>{L`Картинка`}</button>
-            {/* the slot is kept empty too, so the rows line up */}
-            {d.pictures[i] ? <img className="creator-style-pic" src={d.pictures[i]!} alt="" /> : <span className="creator-style-pic" />}
-            {many && <button className="btn btn-ghost btn-xs" aria-label={L`Убрать стиль`} onClick={() => set({ styles: styles.filter((_, j) => j !== i) })}><span className="ms">delete</span></button>}
-          </div>
-        ))}
-        {d.styles.length < 3 && (
-          <button className="btn btn-ghost btn-sm" id="creatorAddStyle" onClick={() => set({ styles: [...styles, { label: '' }] })}><span className="ms">add</span>{L`Ещё стиль`}</button>
-        )}
-      </div>
-
-      {d.missing.length > 0 && <div className="preset-warn"><span className="ms">info</span>{L`Не хватает: ${d.missing.join(', ')}`}</div>}
-      {d.problems.length > 0 && <div className="preset-warn"><span className="ms">rule</span>{L`Для каталога нужно: ${d.problems.join(', ')}`}</div>}
-      <div className="modal-actions">
-        <button className="btn btn-danger" id="creatorDeleteBtn" disabled={m.busy} onClick={() => actions.remove(d.id)}>{L`Удалить черновик`}</button>
-        <button className="btn btn-primary" id="creatorExportBtn" disabled={m.busy || d.missing.length > 0 || d.problems.length > 0} onClick={() => actions.export(d.id)}>
-          <span className="ms">archive</span>{L`Сохранить архив для каталога`}</button>
-      </div>
-      <div className="modal-note">{L`Архив собран так же, как его собирает PreMod: VPK в своём zip, превью WebP 854×480, mod.json и hash.json. Ведущему каталога ничего не придётся перепаковывать.`}</div>
+      {!m.drafts.length && <div className="share-hint creator-empty">{L`Черновиков пока нет`}</div>}
     </>
   );
 }

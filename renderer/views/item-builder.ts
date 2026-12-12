@@ -1,6 +1,6 @@
 /* The item builder in the catalog: a hero's items, each built from one of its wearables with an
  * effect on top. The hub lists heroes, and a hero opens its window (views/item-hero.ts): its slots,
- * its sets, and here what one slot offers, its wearables and the effects on top. What a pick does to the game is src/item-builder.ts; this
+ * its sets, and here what one slot offers, its wearables and the effects on top. What a pick does to the game is crates/mm-core/src/item_builder/mod.rs; this
  * is the screen.
  *
  * Written by h6rd (https://github.com/h6rd) in #117, developed further with TheFleece
@@ -19,7 +19,8 @@
 import { gemSetOf } from '../catalog/builder/gems.ts';
 import { state } from '../core/store.ts';
 import { pickedIn } from '../core/installed.ts';
-import { byName, effectGroup, effectKey, effectPicture, liveDonor, liveEffects, liveStyle, rarityName, stagedItemAction, type EffectGroup } from '../catalog/builder/logic.ts';
+import { heldSlot, matchNow } from '../shell/match-state.ts';
+import { byName, effectGroup, effectKey, effectPicture, liveDonor, liveEffects, liveStyle, rarityName, replacementOptions, stagedItemAction, type EffectGroup } from '../catalog/builder/logic.ts';
 import { cosmeticName } from '../ui/cosmetic-name.ts';
 import { loadCosmeticIcons } from '../ui/cosmetic-icons.ts';
 import { cosmeticSlotList, slotData } from './catalog/lists.ts';
@@ -27,11 +28,12 @@ import { openOverlay, sharesOverlay, takeOverlay } from './catalog/overlay.ts';
 import type { CosmeticOption, CosmeticSet, CosmeticSlot } from '../catalog/types.ts';
 import type { SlotPaneActions, SlotPaneModel, SlotView } from '../catalog/builder/model.ts';
 import type { ScreenActions } from '../catalog/screen/model.ts';
+import { castHide, eventNow, hideVote, isStashId, seizeItem, withStashes } from '../event/hide.ts';
 
 /** What the catalog hands over, once, before anything here runs (views/catalog.ts). */
 interface BuilderCtx {
   /** the pick itself (views/catalog/cosmetics.ts) */
-  pickCosmetic: (slot: string, o: CosmeticOption, remove: boolean, effectId?: string) => Promise<void>;
+  pickCosmetic: (slot: string, o: CosmeticOption, remove: boolean, effectId?: string, targetItemId?: string) => Promise<void>;
   afterPick: () => Promise<void>;
   /** what the catalog's screen can ask for: the hub keeps all of it but its own filter */
   actions: ScreenActions;
@@ -49,9 +51,30 @@ export function itemCosmeticSlots(): CosmeticSlot[] {
   return cosmeticSlotList().filter((s) => s.kind === 'item-effect' || String(s.slot || '').startsWith('item:'));
 }
 
-/** A hero's sets: none with a persona on, whose own items are all it wears (src/item-builder-personas.ts). */
-export const heroSets = (heroName: string): CosmeticSet[] => (cosmeticSlotList().some((s) => s.heroLabel === heroName && s.persona && !s.persona.part && pickedIn(s.slot))
-  ? [] : (state.cosmeticSets || []).filter((s) => s.heroLabel === heroName));
+/* The sets by hero, worked out once per set list and per reading of the slots (which follows the
+ * picks, views/catalog/lists.ts). Asked afresh, the Items screen went over every slot and every set
+ * once per hero card: 126 heroes times a few thousand entries at each draw of the hub, 120 ms of a
+ * press on the tab on a slow machine (tools/dev/perf-stress.mjs, 2026-12-11). */
+let setsIndex: { sets: CosmeticSet[] | null | undefined; slots: CosmeticSlot[]; byHero: Map<string, CosmeticSet[]>; persona: Set<string> } | null = null;
+
+/** A hero's sets: none with a persona on, whose own items are all it wears (crates/mm-core/src/item_builder/item_builder_personas.rs).
+ *  The list is shared: copy it before changing it. */
+export const heroSets = (heroName: string): CosmeticSet[] => {
+  const slots = cosmeticSlotList();
+  const sets = state.cosmeticSets;
+  if (!setsIndex || setsIndex.sets !== sets || setsIndex.slots !== slots) {
+    const byHero = new Map<string, CosmeticSet[]>();
+    for (const set of sets || []) {
+      const list = byHero.get(set.heroLabel);
+      if (list) list.push(set); else byHero.set(set.heroLabel, [set]);
+    }
+    const persona = new Set<string>();
+    for (const s of slots) if (s.persona && !s.persona.part && s.heroLabel && pickedIn(s.slot)) persona.add(s.heroLabel);
+    setsIndex = { sets, slots, byHero, persona };
+  }
+  const index = setsIndex;
+  return index.persona.has(heroName) ? [] : (index.byHero.get(heroName) || []);
+};
 
 /* The hero's window on show (views/item-hero.ts). Each open counts up: the count is the window's
  * key, so opening draws it fresh (its cards play their entrance) and a change inside it updates in place. */
@@ -82,8 +105,8 @@ export const catalogActions = (): ScreenActions => (cat as BuilderCtx).actions;
 
 // ---------- a slot: its wearables, the effects on top, and the button that puts them on ----------
 
-/** `donor`: the item of the slot whose effect the chosen one wears, '' for none (src/item-builder-donor.ts) */
-export interface SlotState { slot: string; selectedId: string; effectIds: string[]; donor: string; style: number; query: string; view: SlotView; busy: boolean }
+/** `donor`: the item of the slot whose effect the chosen one wears, '' for none (crates/mm-core/src/item_builder/item_builder_donor.rs) */
+export interface SlotState { slot: string; selectedId: string; effectIds: string[]; donor: string; style: number; targetItemId: string; query: string; view: SlotView; busy: boolean }
 
 /**
  * What a slot's pane starts with: the item on, with its effects and style, unless `select` names another.
@@ -96,7 +119,11 @@ export function slotState(slot: string, { query = '', select = '', view = 'items
   const same = live?.itemId === selectedId;
   const data = slotData(slot);
   if (data) loadCosmeticIcons(data.options.slice(0, 36).map((o) => o.name).filter(Boolean), () => {}).catch(() => {});
-  return { slot, selectedId, effectIds: same ? liveEffects(live) : [], donor: same ? liveDonor(live) : '', style: same ? liveStyle(live) : 0, query, view, busy: false };
+  return {
+    slot, selectedId, effectIds: same ? liveEffects(live) : [], donor: same ? liveDonor(live) : '',
+    style: same ? liveStyle(live) : 0, targetItemId: same ? String(live?.targetItemId || '') : '',
+    query, view, busy: false,
+  };
 }
 
 /** The staged choice sent to the read-only preview, using the same style and effect encoding as Equip. */
@@ -106,11 +133,18 @@ export function tryOnPick(st: SlotState | null) {
   if (!data || (st.selectedId && !data.options.some(option => option.id === st.selectedId))) return undefined;
   const live = pickedIn(st.slot);
   const effectId = st.selectedId ? effectKey(data.effects, st.effectIds, st.style, st.donor) : '';
-  if ((live?.itemId ?? '') === st.selectedId && (live?.effectId ?? '') === effectId) return undefined;
-  return { itemId: st.selectedId, effectId };
+  if ((live?.itemId ?? '') === st.selectedId && (live?.effectId ?? '') === effectId
+    && String(live?.targetItemId || '') === st.targetItemId) return undefined;
+  return { itemId: st.selectedId, effectId, ...(st.targetItemId ? { targetItemId: st.targetItemId } : {}) };
 }
 
-/** An effect of the game's own (Ethereal Flame and the like), src/item-builder-unusual.ts. */
+/** The slot worn empty: its own stock item picked for it (crates/mm-core/src/item_builder/empty_slot.rs).
+ * Not for a persona's slot or an ability effects slot, which have no model of their own to hide. */
+function emptyOption(data: { targetId?: string; persona?: unknown; abilityFx?: number }): { id: string; name: string; tags: string[] }[] {
+  return data.targetId && !data.persona && !data.abilityFx ? [{ id: String(data.targetId), name: L`Пусто`, tags: [] }] : [];
+}
+
+/** An effect of the game's own (Ethereal Flame and the like), crates/mm-core/src/item_builder/unusual_effects.rs. */
 const GAME_EFFECT = /^unusual-\d+$/;
 const GROUPS: EffectGroup[] = ['kinetic', 'unusual', 'seasonal', 'courier'];
 
@@ -123,7 +157,8 @@ export function slotPane(st: SlotState, redraw: () => void): { m: SlotPaneModel;
   const live = pickedIn(st.slot);
   const hasItem = !!st.selectedId;
   const effects = (data.effects || []).filter((fx) => fx.id);
-  const chosen = hasItem ? data.options.find((o) => o.id === st.selectedId) : null;
+  const empty = emptyOption(data)[0]?.id ?? '';
+  const chosen = hasItem ? [...emptyOption(data) as typeof data.options, ...data.options].find((o) => o.id === st.selectedId) : null;
   const gem = gemSetOf(chosen?.name);
   const styles = chosen?.styles && chosen.styles.length > 1 ? chosen.styles : null;
   // a tab with nothing to show for the item chosen falls back to the items
@@ -133,20 +168,30 @@ export function slotPane(st: SlotState, redraw: () => void): { m: SlotPaneModel;
   const donor = hasItem && st.donor ? data.options.find((o) => o.id === st.donor) : null;
   const names = [...effects.filter((e) => st.effectIds.includes(e.id)).map((e) => e.name), ...(donor ? [L`эффект: ${cosmeticName(donor.name)}`] : []),
     ...(styles && st.style ? [styles[st.style]] : [])];
+  // while the event hides things, a slot's items are not quite the catalog's (event/hide.ts)
+  const items = withStashes(st.slot, data.options, slotData);
   const q = st.query.trim().toLowerCase();
-  const fx = effects.filter((e) => !q || st.view !== 'effects' || e.name.toLowerCase().includes(q));
+  const fx =  effects.filter((e) => !q || st.view !== 'effects' || e.name.toLowerCase().includes(q));
+  // what is on this slot is kept out of the game by match mode: its card and button say paused
+  const held = !!live && heldSlot(st.slot, matchNow());
   const m: SlotPaneModel = {
     title: data.slotLabel || data.label || '',
     query: st.query,
     slotIcon: data.icon || 'checkroom',
+    held,
+    emptyId: empty,
     view: st.view,
     gem: gem ? { set: gem, equipped: live?.itemId === st.selectedId } : undefined,
     // the hero's own item first: choosing it is how a pick comes off
-    options: byName([{ id: '', name: L`Стандартный`, tags: [] }, ...data.options], st.view === 'items' ? st.query : '').map((o) => ({
-      id: o.id, name: o.name, picked: o.id === st.selectedId, on: o.id ? live?.itemId === o.id : !live, ...facts(o),
-      ...('note' in o && o.note ? { note: o.note } : {}),
+    options: (st.view === 'replacement'
+      ? replacementOptions([{ id: '', name: L`Стандартный предмет`, tags: [] }, ...data.options], st.selectedId, st.query)
+      : byName([{ id: '', name: L`Стандартный`, tags: [] }, ...emptyOption(data) as typeof data.options, ...items], st.view === 'items' ? st.query : '')).map((o) => ({
+      id: o.id, name: o.name, picked: st.view === 'replacement' ? o.id === st.targetItemId : o.id === st.selectedId,
+      on: st.view !== 'replacement' && (o.id ? live?.itemId === o.id : !live), ...facts(o),
+      // the notes say how a pick plays through the item table; built as files alone it is another look, unnoted
+      ...('note' in o && o.note && state.settings?.schemaPatch ? { note: o.note } : {}),
     })),
-    optionsCount: data.options.length,
+    optionsCount: items.length,
     styles: styles ? styles.map((name, index) => ({ index, name, picked: index === st.style })) : null,
     effects: effects.length ? {
       none: hasItem && !st.effectIds.length,
@@ -167,8 +212,14 @@ export function slotPane(st: SlotState, redraw: () => void): { m: SlotPaneModel;
       enabled: hasItem,
       count: donors.length,
     } : null,
+    replacement: !data.persona && !data.abilityFx && hasItem ? {
+      sourceName: chosen?.name || st.selectedId,
+      targetName: data.options.find((o) => o.id === st.targetItemId)?.name || L`Стандартный предмет`,
+      disabled: st.busy,
+    } : undefined,
     summary: { name: chosen ? chosen.name : L`Стандартный`, effects: chosen && names.length ? names.join(', ') : '' },
-    action: stagedItemAction(data.effects, live, st),
+    action: stagedItemAction(data.effects, live, { ...st, held }),
+    hide: hideVote(data, st.selectedId, empty),
   };
   return {
     m,
@@ -177,9 +228,15 @@ export function slotPane(st: SlotState, redraw: () => void): { m: SlotPaneModel;
       search: (text) => { st.query = text; redraw(); },
       choose: (id) => {
         if (st.busy) return;
+        // a hidden item looks like any other card; only a keeper's click finds it
+        if (isStashId(id)) {
+          if (eventNow()?.side === 'keepers') void seizeItem(id, redraw);
+          return;
+        }
         st.selectedId = id;
-        if (!id) st.effectIds = []; // the stock item takes no effects
-        if (!id || id === st.donor) st.donor = '';
+        if (!id || id === st.targetItemId) st.targetItemId = '';
+        if (!id || id === empty) st.effectIds = []; // the stock item takes no effects, nor does an empty slot
+        if (!id || id === empty || id === st.donor) st.donor = '';
         // another item starts in its first style, or the one it is on in
         st.style = live?.itemId === id ? liveStyle(live) : 0;
         redraw();
@@ -199,7 +256,13 @@ export function slotPane(st: SlotState, redraw: () => void): { m: SlotPaneModel;
         st.donor = id === st.donor ? '' : id;
         redraw();
       },
+      replacement: (id) => {
+        if (st.busy || !st.selectedId) return;
+        st.targetItemId = id;
+        redraw();
+      },
       apply: () => void applySlot(st, chosen, redraw),
+      hide: () => { void castHide(data, st.selectedId, chosen?.name ?? '', redraw); },
     },
   };
 }
@@ -214,7 +277,7 @@ async function applySlot(st: SlotState, chosen: CosmeticOption | null | undefine
   st.busy = true;
   redraw();
   try {
-    await cat.pickCosmetic(st.slot, look, !!act.remove, effectKey(data.effects, st.effectIds, st.style, st.donor));
+    await cat.pickCosmetic(st.slot, look, !!act.remove, effectKey(data.effects, st.effectIds, st.style, st.donor), st.targetItemId);
   } finally {
     st.busy = false;
     redraw();

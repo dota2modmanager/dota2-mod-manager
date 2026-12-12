@@ -1,5 +1,7 @@
 # Accessibility
 
+> **Node port (node-electron branch):** the window is now the Tauri build's (`src/page/api.js`), which no longer has renderer/ui/a11y.ts. Promises 5 (focus kept inside an open window) and 11 (toasts announced) had their one shared implementation there, so they are unchecked until the a11y scenario (`npm run sim -- --scenario a11y`) is run against the new window.
+
 What the app promises to someone who does not use a mouse, or who listens to it rather than
 looks at it, and how each promise is checked. The list is finite on purpose: a promise is on it
 when there is a check behind it, and the last section says what no automated check can cover.
@@ -12,13 +14,13 @@ when there is a check behind it, and the last section says what no automated che
 | 2 | Every control a screen reader meets has a role and a name, and no name is an icon's ligature ("check_circle") | The same scenario reads Chromium's accessibility tree over the DevTools protocol, the tree a screen reader reads |
 | 3 | Tab goes everywhere a mouse can, never lands on nothing, and every stop is on screen with a visible ring | A walk of 120 Tab presses from the section tabs, sent as real key events; the ring is the one every control gets (`renderer/styles/tokens.css`) |
 | 4 | A mod can be found, opened, installed and removed with the keyboard alone | The scenario does exactly that with Tab, Enter and Escape: open a card, install from its window, remove it from My mods |
-| 5 | A window that opens over the app takes the focus, keeps it while open (Tab and Shift+Tab go round inside it), and gives it back to what opened it when it closes | Checked on a mod's window and on the remove question; done for every window in one place, `renderer/ui/a11y.ts` |
+| 5 | A window that opens over the app takes the focus, keeps it while open (Tab and Shift+Tab go round inside it), and gives it back to what opened it when it closes | Checked on a mod's window and on the remove question; done for every window in one place, renderer/ui/a11y.ts (not in the current window: see the note above) |
 | 6 | Escape closes a window and answers a question with no | The remove question: Escape, and the mod is still there |
 | 7 | A destructive question says what it will remove | The remove question names the mod; the window e2e checks the same with the mouse |
 | 8 | Nothing sticks out of the window or scrolls sideways at the scales the app offers | `tools/sim/scenarios/settings.js` at 110%, and every simulator screen profile, up to 125% on 1366x768 |
 | 9 | States are not told by colour alone: switches say on or off (`role="switch"`, `aria-checked`), favourites say whether they are pressed (`aria-pressed`), and the open section and the picked category say they are the current one (`aria-current`) | Promise 2 and axe's ARIA rules; the scenario checks `aria-current` on every section and on the category it picks |
 | 10 | Text over the translucent panels, gradients and pictures has the contrast WCAG asks for: 4.5:1, or 3:1 for large text | Measured on the pixels for every node axe cannot judge (`tools/sim/contrast.js`), on the same screens as promise 1 |
-| 11 | What happens without the focus moving is said out loud: a mod installed, a pack finished, an error (WCAG 4.1.3) | Every toast is also announced through a live region, inside the open window when there is one, since `aria-modal` hides everything outside it (`renderer/ui/a11y.ts`, `announce`). The scenario installs a mod from its window and checks the words reach a region the reader can see |
+| 11 | What happens without the focus moving is said out loud: a mod installed, a pack finished, an error (WCAG 4.1.3) | Every toast is also announced through a live region, inside the open window when there is one, since `aria-modal` hides everything outside it (renderer/ui/a11y.ts, `announce`; not in the current window: see the note above). The scenario installs a mod from its window and checks the words reach a region the reader can see |
 
 The scenario runs in the simulator every night, on Windows and on Linux
 (`.github/workflows/sim.yml`), next to the other scenarios.

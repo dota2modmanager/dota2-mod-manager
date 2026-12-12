@@ -185,7 +185,7 @@
     },
     {
       "title": "Accessibility",
-      "purpose": "The promises in docs/accessibility.md, how the a11y scenario checks each one, keyboard, focus, dialogs and announcements in renderer/ui/a11y.ts, contrast measured on the pixels, and the manual screen reader pass.",
+      "purpose": "The promises in docs/accessibility.md, how the a11y scenario checks each one, keyboard, focus, dialogs and announcements, contrast measured on the pixels, and the manual screen reader pass.",
       "parent": "Quality Assurance and Automation"
     },
     {

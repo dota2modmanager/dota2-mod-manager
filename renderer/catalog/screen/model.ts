@@ -7,6 +7,7 @@ import type { MapLookCardModel } from '../map/MapLookCard.tsx';
 import type { SoundCardModel } from '../sounds/SoundCard.tsx';
 import type { BackgroundCardModel } from '../background/BackgroundCard.tsx';
 import type { HudCardModel } from '../hud/HudCard.tsx';
+import type { CursorCardModel } from '../cursor/CursorCard.tsx';
 import type { RankCardModel } from '../rank/RankCard.tsx';
 import type { DecorCardModel } from '../decor/DecorCard.tsx';
 import type { MapKind } from '../../api/content.ts';
@@ -46,6 +47,8 @@ interface GridModel {
 
 export interface HeroTileModel {
   hero: string;
+  /** the hero's attribute, the column of the game's hero grid it stands in */
+  attr: 'str' | 'agi' | 'int' | 'all' | 'other';
   count: number;
   installed: boolean;
   /** the hero's own portrait, a mod's picture standing in for it, or neither */
@@ -66,6 +69,10 @@ export type ScreenModel =
     /** a way back: to the whole heroes category, or to the front page */
     back?: 'heroes' | 'home';
     toolbar: ToolbarModel | null;
+    /** a quiet line beside the title: what the screen adds up to */
+    meta?: string;
+    /** an author's page: following them, at the header's far end */
+    follow?: string;
     note?: string;
     /** a tool the app has in it, first in the grid (the arcana's, among the tools) */
     lead?: ArcanaCardModel[] | null;
@@ -77,9 +84,12 @@ export type ScreenModel =
     backgroundLead?: BackgroundCardModel | null;
     /** the in-game HUD smaller or larger, first among the HUDs */
     hudLead?: HudCardModel | null;
+    cursorLead?: CursorCardModel | null;
     rankLead?: RankCardModel | null;
     /** the map without its decor, first in Optimization */
     decorLead?: DecorCardModel | null;
+    /** the author's drafts, first when a search asks for a mod of one's own (tool-search.ts) */
+    creatorLead?: boolean;
     mods: (GridModel & { heading: boolean }) | null;
     cosmetics: { items: CosmeticItem[]; emptyText?: string; more?: string } | null;
   }
@@ -103,8 +113,18 @@ export type ScreenModel =
     search: string;
     installedOnly: boolean;
     count: string;
+    /** the "dress every hero" button is waiting for the core */
+    dressing?: boolean;
+    /** something "dress all" put on is still worn as it left it */
+    dressed?: boolean;
+    /** the player is picking the hero they will play (match mode's "Plan to play as"): a click on a hero
+     * chooses it, and the search and the "worn" chip show what the choosing makes of them, not the
+     * player's own, which come back when it is over */
+    choosing?: boolean;
     /** the heroes in the four groups of the game's hero grid, then any the game did not say */
-    groups: { attr: string; name: string; heroes: { hero: string; icon: string | null; installed: boolean; meta: string }[] }[];
+    /** held: wearing something match mode keeps out of the game (shell/match-state.ts), shown with a pause where the tick is */
+    /** id: luna, what match mode names a hero by; null when the game's table does not say */
+    groups: { attr: string; name: string; heroes: { hero: string; id: string | null; icon: string | null; installed: boolean; held: boolean; meta: string }[] }[];
   };
 
 /** What the screen can ask the catalog to do. */
@@ -113,6 +133,8 @@ export interface ScreenActions {
   /** everything recently added, past the front page's strip */
   openRecent: () => void;
   filter: (patch: Partial<Filters>) => void;
+  /** every filter of the toolbar off, the sort kept (an empty list's button) */
+  resetFilters: () => void;
   toggleTag: (tag: string) => void;
   allHeroes: () => void;
   layout: (v: 'grid' | 'list') => void;
@@ -124,11 +146,21 @@ export interface ScreenActions {
   cosmeticFavChanged: () => void;
   cosmeticFilter: (patch: { sort?: string; installedOnly?: boolean; favOnly?: boolean; search?: string }) => void;
   openHero: (hero: string, card: HTMLElement) => void;
+  /** the builder hub: a random whole set on every hero not wearing anything yet */
+  dressAll?: () => void;
+  undressAll?: () => void;
+  /** the builder hub while the player picks the hero they will play: this hero (luna), or no pick */
+  chooseHero?: (id: string) => void;
+  cancelChoosing?: () => void;
   openArcana: (set: string, card: HTMLElement) => void;
   openMapLooks: (kind: MapKind, card: HTMLElement) => void;
   openSounds: (card: HTMLElement) => void;
   openBackground: (card: HTMLElement) => void;
   openHud: (card: HTMLElement) => void;
+  openCursor: (card: HTMLElement) => void;
   openRank: (card: HTMLElement) => void;
-  openDecor: (card: HTMLElement) => void;
+  openDecor: (card: HTMLElement, kind: 'map' | 'optimize') => void;
+  openCreator: (card: HTMLElement) => void;
+  /** an author's profile page */
+  openPerson: (name: string) => void;
 }

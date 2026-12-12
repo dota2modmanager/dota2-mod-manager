@@ -46,7 +46,7 @@ Anything a user can do to a mod touches four files, in this order:
 4. `renderer/views/` calls it and draws the result
 
 Miss the second and the button exists but does nothing; miss the third and TypeScript refuses the
-call. `test/ipc-contract.test.js` and `test/api-types.test.js` hold the four together. The renderer is split by view
+call. `test/ipc-contract.test.js` and `test/api-types.test.ts` hold the four together. The renderer is split by view
 (`catalog.ts`, `library.ts`, `presets.ts` and `settings.ts`, the larger ones with their parts in a
 folder of the same name) with shared pieces under `renderer/ui/`. Each draws with React components
 from the folder of its name under `renderer/`: `catalog/`, `library/`, `presets/`, `settings/`,
@@ -532,6 +532,7 @@ that location is not writable.
 | `src/services.ts` | Every long-lived service, built once in the order they depend on each other |
 | `src/large-answer.ts` | An IPC answer too big for one message: its big pieces stay in the main process and `preload.js` fetches them in slices. |
 | `src/ipc.ts`, `src/ipc-*.ts` | Every IPC module registered in one place, and the handlers themselves, one file per group of channels, each naming what it needs |
+| `src/unported-channels.ts`, `src/ipc-unported.ts`, `src/page/api.js` | The window and `src/page/api.js` are the Tauri build's; `tools/gen-preload.mjs` puts `api.js` into `preload.js` over Electron's IPC. The channels the Node backend does not answer yet are listed in `src/unported-channels.ts` and fail with a sentence, or answer "nothing here" for the few asked at every start |
 | `src/app-context.ts`, `src/electron.ts` | What the IPC modules are handed, and Electron asked for when a module registers |
 | `src/window-guard.ts`, `src/channel-args.ts` | Who may call the main process and with what: the sender, every channel's arguments, the page's permissions and navigation |
 | `src/main-window.ts`, `src/app-page.ts` | The window: its size on the screen it opens on, the one page it may show, Ctrl +/-/0 |
@@ -695,7 +696,7 @@ that location is not writable.
 | `src/i18n.ts`, `src/i18n-en.ts`, `src/i18n-zh-CN.ts`, `renderer/i18n.js`, `renderer/locales/*` | Russian, English and Simplified Chinese, for the main process and the window |
 | `renderer/app.ts`, `renderer/shell/*` | The window's start, and its own elements every screen reaches: the title bar, search, the switches, progress, drops, updates |
 | `renderer/api/*` | What every channel the window calls takes and answers |
-| `renderer/catalog/*`, `renderer/library/*`, `renderer/presets/*`, `renderer/settings/*`, `renderer/studio/*`, `renderer/home/*` | The screens, in React; Home is where the window opens and where the name in the title bar leads; Items is the catalog screen with the game's looks (`views/catalog/sections.ts`), the Workshop gathers the tools built from the game's own files |
+| `renderer/catalog/*`, `renderer/library/*`, `renderer/presets/*`, `renderer/settings/*`, `renderer/studio/*`, `renderer/home/*`, `renderer/event/*`, `renderer/profile/*` | The screens, in React; Home is where the window opens and where the name in the title bar leads; Event is the seasonal event's screen and Profile an author's page; Items is the catalog screen with the game's looks (`views/catalog/sections.ts`), the Workshop gathers the tools built from the game's own files |
 | `renderer/creator/*` | The author's window: drafts of mods for the catalog, opened from the account menu |
 | `renderer/views/*` | What each screen reads and does around its components |
 | `renderer/ui/*` | Dialogs, toasts, the media player, the install queue, shared chrome, and the focus and names a keyboard and a screen reader need (`a11y.ts`) |

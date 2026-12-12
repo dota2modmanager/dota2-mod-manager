@@ -11,6 +11,15 @@ export function resolveOptions(options: DropdownOption[], first?: string): Dropd
   return first !== undefined ? [{ value: '', label: first }, ...options] : options;
 }
 
+/** A long list gets a search field on its own; this many options and over. */
+export const SEARCH_FROM = 12;
+
+/** The options whose label holds the query, ignoring case; an empty query keeps them all. */
+export function filterOptions(options: DropdownOption[], query: string): DropdownOption[] {
+  const q = query.trim().toLowerCase();
+  return q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
+}
+
 export function findOptionIndex(options: DropdownOption[], value: string): number {
   return options.findIndex((o) => o.value === value);
 }

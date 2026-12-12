@@ -6,16 +6,18 @@ import { mapLookLead } from './map-looks.ts';
 import { soundLead } from './sounds.ts';
 import { backgroundLead } from './background.ts';
 import { hudLead } from './hud.ts';
+import { cursorLead } from './cursor.ts';
 import { rankLead } from './rank.ts';
 import { decorLead } from './decor.ts';
+import { toolsForSearch } from '../../catalog/screen/tool-search.ts';
 import { RAW_BASE, COSMETIC_PREFIX, cosmeticMeta } from '../../core/constants.ts';
+import { tileSized } from '../../ui/media.ts';
 import { state } from '../../core/store.ts';
 import { pickedIn, firstCosmeticSlots } from '../../core/installed.ts';
 import { catName, catIcon } from '../../core/categories.ts';
 import { isAdult, adultShown } from '../../core/adult.ts';
 import { plural } from '../../ui/format.ts';
 import { heroName, catalogMatchesSearch } from '../../ui/hero-name.ts';
-import { cosmeticNameMatches } from '../../ui/cosmetic-name.ts';
 import { paint } from '../../ui/transitions.ts';
 import { heroOf, heroMatches, heroGridWanted, heroTiles, heroLayout } from '../hero-grid.ts';
 import { renderItemCosmeticHub } from '../item-hub.ts';
@@ -29,9 +31,13 @@ import { catalogConstants, catalogData } from '../../catalog/data.ts';
 import { showScreen } from '../../catalog/screen/root.tsx';
 import type { ScreenActions, ToolbarModel } from '../../catalog/screen/model.ts';
 import type { CosmeticItem } from '../../catalog/cosmetic/CosmeticCard.tsx';
+import { slotLooks } from '../../catalog/cosmetic/slot-looks.ts';
+import { tableOn } from '../../ui/game-files.ts';
 import type { Mod } from '../../catalog/types.ts';
+import { authorMods } from '../../catalog/author-mods.ts';
+import { downloadsOf, formatCount } from '../../core/download-counts.ts';
 import { applyFilters, authorsOf, categoryMods, collectSlots, cosmeticFavValue, favoriteCosmetics, favoriteMods, filterCosmetics,
-  isGroupedCategory, searchCosmetics, tagLabel, visibleCategories, type Look } from './lists.ts';
+  isGroupedCategory, isItemCosmeticSlot, searchCosmetics, tagLabel, visibleCategories, type Look } from './lists.ts';
 import { view } from './state.ts';
 
 const NOTHING = () => L`Ничего не найдено — сбрось фильтры`;
@@ -45,6 +51,7 @@ const cosmeticItems = (list: Look[], withCat = false): CosmeticItem[] => list.ma
   picked: pickedIn(slot)?.itemId === o.id,
   fallbackIcon: cosmeticMeta(slot).icon,
   catName: withCat ? catName(COSMETIC_PREFIX + slot) : undefined,
+  muted: !isItemCosmeticSlot(slot) && !tableOn(),
 }));
 
 export async function renderFavorites(actions: ScreenActions): Promise<void> {
@@ -84,9 +91,32 @@ export async function renderHome(actions: ScreenActions): Promise<void> {
   const tiles = visibleCategories().map((c) => ({
     id: c.id,
     name: catName(c.id),
-    preview: c.preview ? `${RAW_BASE}/assets/previews/categories/${encodeURIComponent(c.preview)}` : null,
+    preview: tileSized(c.preview ? `${RAW_BASE}/assets/previews/categories/${encodeURIComponent(c.preview)}` : null),
   }));
   await paint(() => showScreen({ kind: 'home', recent, recentTotal, tiles }, actions));
+}
+
+/* One author's mods from every category (catalog/author-mods.ts), with what they add up to: the
+ * count and the downloads, the two numbers an author and a fan both ask about. */
+export async function renderAuthor(name: string, actions: ScreenActions): Promise<void> {
+  const all = authorMods(name, visibleCategories().map((c): [string, Mod[]] => [c.id, categoryMods(c.id)]));
+  const mods = applyFilters(all);
+  const downloads = all.reduce((n, m) => n + downloadsOf(m._cat || '', m), 0);
+  const stats = [`${all.length} ${plural(all.length, 'мод', 'мода', 'модов')}`];
+  if (downloads > 0) stats.push(L`Скачиваний: ${formatCount(downloads)}`);
+  await paint(() => showScreen({
+    kind: 'list',
+    key: `author:${name}`,
+    title: name,
+    back: 'home',
+    accent: searchAccent(),
+    toolbar: all.length ? toolbarModel(mods.length, { installable: all.some(canBeInstalled), all }) : null,
+    meta: all.length ? stats.join(' · ') : undefined,
+    follow: name,
+    note: all.length ? undefined : L`В каталоге нет модов этого автора`,
+    mods: all.length ? { heading: false, mods, withCat: true, emptyText: NOTHING() } : null,
+    cosmetics: null,
+  }, actions));
 }
 
 /* Everything the catalog lists as recently added, as a grid with the toolbar: the strip on the
@@ -128,14 +158,26 @@ export async function renderSearchResults(actions: ScreenActions): Promise<void>
   const cos = filterCosmetics(cosAll);
   const shownCos = cos.slice(0, COS_SEARCH_LIMIT);
 
+  // weather, a background or a mod of one's own: the tool that does it, above whatever mods the
+  // word also names. Not when the toolbar narrows to installed or starred mods: a tool is neither
+  const f = view.filters;
+  const tools = f.favOnly || f.installedOnly ? [] : toolsForSearch(q);
+  const leads = {
+    decorLead: tools.includes('map') ? decorLead('terrains') : null,
+    backgroundLead: tools.includes('background') ? backgroundLead('backgrounds') : null,
+    creatorLead: tools.includes('creator'),
+  };
+  const anyTool = tools.length > 0;
+
   await paint(() => showScreen({
     kind: 'list',
     key: 'search',
     title: L`Поиск:`,
     accent: state.search.trim(),
-    toolbar: toolbarModel(mods.length + cos.length, { installable, all }),
-    note: !mods.length && !cos.length ? L`Ничего не найдено` : undefined,
-    mods: mods.length ? { heading: cos.length > 0, mods, withCat: true } : null,
+    toolbar: toolbarModel(mods.length + cos.length + Number(!!leads.decorLead) + Number(!!leads.backgroundLead) + Number(leads.creatorLead), { installable, all }),
+    note: !mods.length && !cos.length && !anyTool ? L`Ничего не найдено` : undefined,
+    ...leads,
+    mods: mods.length || anyTool ? { heading: cos.length > 0, mods, withCat: true } : null,
     cosmetics: cos.length ? {
       items: cosmeticItems(shownCos, true),
       more: cos.length > shownCos.length ? L`…и ещё ${cos.length - shownCos.length} — уточни запрос` : undefined,
@@ -164,7 +206,8 @@ export async function renderCategory(categoryId: string, actions: ScreenActions)
   const installable = all.some(canBeInstalled);
   const toolbar = toolbarModel(mods.length, { tags, slots, groups, heroes, categoryId, installable, all });
   if (byHero && heroGridWanted(f)) {
-    const tiles = await heroTiles(mods, (cat: string, m: object) => isInstalled(cat, m as Mod));
+    // every hero: the grid is for finding one, the list's filters narrow the list
+    const tiles = await heroTiles(all, (cat: string, m: object) => isInstalled(cat, m as Mod));
     await paint(() => showScreen({ kind: 'heroes', key: `cat:${categoryId}:heroes`, title: catName(categoryId), toolbar, tiles }, actions));
     return;
   }
@@ -182,6 +225,7 @@ export async function renderCategory(categoryId: string, actions: ScreenActions)
   const soundCard = !f.favOnly ? soundLead(categoryId) : null;
   const backgroundCard = !f.favOnly ? backgroundLead(categoryId) : null;
   const hudCard = !f.favOnly ? hudLead(categoryId) : null;
+  const cursorCard = !f.favOnly ? cursorLead(categoryId) : null;
   const rankCard = !f.favOnly ? rankLead(categoryId) : null;
   const decorCard = !f.favOnly ? decorLead(categoryId) : null;
   await paint(() => showScreen({
@@ -196,6 +240,7 @@ export async function renderCategory(categoryId: string, actions: ScreenActions)
     soundLead: soundCard && (!f.installedOnly || soundCard.installed) ? soundCard : null,
     backgroundLead: backgroundCard && (!f.installedOnly || backgroundCard.installed) ? backgroundCard : null,
     hudLead: hudCard && (!f.installedOnly || hudCard.changed !== null) ? hudCard : null,
+    cursorLead: cursorCard && (!f.installedOnly || cursorCard.installed) ? cursorCard : null,
     rankLead: rankCard && (!f.installedOnly || rankCard.installed) ? rankCard : null,
     decorLead: decorCard && (!f.installedOnly || decorCard.installed) ? decorCard : null,
     mods: { heading: false, mods, grouped, emptyText: NOTHING() },
@@ -208,7 +253,9 @@ export async function renderCosmeticCategory(slot: string, actions: ScreenAction
   const meta = cosmeticMeta(slot);
   const waiting = (note: string) => paint(() => showScreen(
     { kind: 'list', key: `cos:${slot}:note`, title: tr(meta.label), toolbar: null, note, mods: null, cosmetics: null }, actions));
-  await waiting(L`Читаем схему игры…`);
+  // said only while the schema is still being read: shown on every typed letter, the note took the
+  // slot's screen away and the search box lost its focus after one character
+  if (!state.cosmeticSlots) await waiting(L`Читаем схему игры…`);
   await firstCosmeticSlots();
   if (state.activeCategory !== COSMETIC_PREFIX + slot) return; // moved on while reading
 
@@ -220,9 +267,7 @@ export async function renderCosmeticCategory(slot: string, actions: ScreenAction
 
   const f = view.filters;
   const q = view.cosSearch.trim().toLowerCase();
-  let list: Look[] = data.options.map((o) => ({ slot, o }));
-  if (q) list = list.filter(({ o }) => cosmeticNameMatches(o.name, q));
-  list = filterCosmetics(list);
+  const list = slotLooks(slot, data.options, q, filterCosmetics);
   // same rule as the mod grid: a number only once the list in front of you is a subset
   const narrow = Boolean(view.cosSearch.trim() || f.installedOnly || f.favOnly);
   await paint(() => showScreen({
@@ -234,7 +279,7 @@ export async function renderCosmeticCategory(slot: string, actions: ScreenAction
     installedOnly: f.installedOnly,
     favOnly: f.favOnly,
     count: narrow ? `${list.length} ${plural(list.length, 'результат', 'результата', 'результатов')}` : '',
-    items: cosmeticItems(list.slice(0, 400)), // search narrows the rest; nobody scrolls past this
+    items: cosmeticItems(list),
   }, actions));
 }
 

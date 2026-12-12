@@ -10,6 +10,7 @@ import { Preview3d } from '../preview3d/Preview3d.tsx';
 import { AbilityTile, HeroLayers, ItemTile, type PaintCell } from './PaintTiles.tsx';
 import { PaintEditor, type PaintEditorActions, type PaintEditorModel } from './PaintEditor.tsx';
 import type { PreviewPaint } from './preview-paint.ts';
+import { PaintCanvas, type PaintDrawActions, type PaintDrawModel } from './PaintCanvas.tsx';
 
 export type { PaintCell } from './PaintTiles.tsx';
 
@@ -20,6 +21,8 @@ export interface PaintModalModel {
   /** the 3D stage: the hero in what each slot wears, and its colours; null where he has no model to show */
   preview: { hero: string; slots: PreviewSlot[]; sig: string; paint: PreviewPaint } | null;
   editor: PaintEditorModel;
+  /** the part being drawn on; null: the colours */
+  draw: PaintDrawModel | null;
   abilities: { key: string; name: string; picture: string | null; effect: PaintCell | null; icon: PaintCell | null }[];
   /** the rest of the hero: his other effects, his icon and portrait, his body's textures */
   own: { effects: PaintCell | null; portrait: PaintCell | null; body: PaintCell | null };
@@ -45,6 +48,9 @@ export interface PaintModalActions {
   color: (id: string, hex: string) => void;
   select: (id: string) => void;
   editor: PaintEditorActions;
+  /** open the drawing for the part picked */
+  draw: () => void;
+  drawing: PaintDrawActions;
   /** every layer on, or every layer off */
   every: (on: boolean) => void;
   apply: () => void;
@@ -71,7 +77,8 @@ export function PaintModal({ m, actions }: { m: PaintModalModel; actions: PaintM
         </aside>
 
         <div className="paint-main">
-          <PaintEditor m={m.editor} actions={actions.editor} />
+          {m.draw ? <PaintCanvas m={m.draw} actions={actions.drawing} /> : <>
+          <PaintEditor m={m.editor} actions={actions.editor} onDraw={actions.draw} />
           <div className="paint-every-row">
             <button className="btn btn-sm btn-ghost paint-every" onClick={() => actions.every(m.on < m.total)}>
               <span className="ms">{m.on < m.total ? 'select_all' : 'deselect'}</span>{m.on < m.total ? L`Включить все` : L`Выключить все`}
@@ -107,6 +114,7 @@ export function PaintModal({ m, actions }: { m: PaintModalModel; actions: PaintM
           <div className="modal-note">
             {L`Цвет берут частицы, где он записан числом. Часть эффектов красит текстура: они останутся как в игре. Предмет и тело красятся по своей текстуре цвета, в выбранном режиме.`}
           </div>
+          </>}
         </div>
       </div>
 

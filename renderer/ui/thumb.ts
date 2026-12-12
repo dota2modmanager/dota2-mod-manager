@@ -45,7 +45,7 @@ export function recPreviewUrl(rec: Pictured | LibRecord | Member): string | null
 export function thumbHtml(cls: string, url: string | null | undefined): string {
   if (!url) return `<div class="${cls}"></div>`;
   if (isVideo(url)) return `<video class="${cls}" src="${esc(url)}" muted playsinline preload="metadata"></video>`;
-  return `<img class="${cls}" src="${esc(url)}" loading="lazy" alt="">`;
+  return `<img decoding="async" class="${cls}" src="${esc(url)}" loading="lazy" alt="">`;
 }
 
 // A stand-in for a record with no picture of its own and no catalog match: a cursor set
@@ -63,7 +63,7 @@ export function wikiFallbackKey(rec: LibRecord | Member): { key: string; icon: s
     : { key: 'generic:pack', icon: 'auto_awesome' };
 }
 
-// The mod's own *_dir.vpk, which is what a picture can be taken out of (see src/mod-preview.ts).
+// The mod's own *_dir.vpk, which is what a picture can be taken out of (see crates/mm-core/src/catalog/mod_preview.rs).
 function modFileRef(files: LibFile[] | undefined): string | null {
   const f = (files || []).find((x) => x.root === 'lang' && /_dir\.vpk$/i.test(x.relPath));
   return f ? f.relPath : null;

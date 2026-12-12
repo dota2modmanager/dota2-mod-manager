@@ -4,7 +4,7 @@
  *
  * What is deliberately not here: anything about Dota's own languages or the folder mods go into.
  * The folder follows the game's audio language and the app arranges that itself (keepModFolder in
- * src/game-upkeep.ts). Dota's text language is the user's, chosen when they installed the game, and no mod
+ * crates/mm-core/src/game/game_upkeep.rs). Dota's text language is the user's, chosen when they installed the game, and no mod
  * depends on it. Where mods can go missing is news, not a setting, so it is a banner in My mods.
  *
  * The one import from another screen is loadCatalog, for the button that fetches the catalog
@@ -24,13 +24,14 @@ import { adultShown, adultHint, setAdultShown } from '../core/adult.ts';
 import { loadCatalog } from './catalog.ts';
 import { catName } from '../core/categories.ts';
 import { showSettings, type SettingsActions, type SettingsModel } from '../settings/SettingsScreen.tsx';
+import { reportDialog } from '../ui/report.ts';
 
 let model: SettingsModel | null = null;
 let key = 0;
 /** the last run of "Repair the app", kept while the page redraws */
 let repair: SettingsModel['repair'] = null;
 
-registerView('settings', () => renderSettings(true));
+registerView('settings', (o) => renderSettings(!o?.background));
 
 async function renderSettings(fresh = false): Promise<void> {
   /* Asked all at once: one after another they were seven trips to the main process before the page
@@ -56,7 +57,8 @@ async function renderSettings(fresh = false): Promise<void> {
     scalePct: Math.round((Number(s.uiScale) || 1) * 100),
     presence: s.discordPresence !== false,
     countDownloads: s.countDownloads !== false,
-    everyone: s.everyoneWearsMine === true,
+    autoPack: s.autoPack !== false,
+    preview3d: s.modPreview3d !== false,
     beta,
     dotaPath: s.dotaGamePath || '',
     dotaValid: Boolean(s.dotaPathValid),
@@ -80,7 +82,7 @@ function draw(): void {
 }
 
 /** A switch that shows its new position at once and tells main after. */
-function flip(field: 'presence' | 'adult' | 'countDownloads' | 'everyone'): boolean {
+function flip(field: 'presence' | 'adult' | 'countDownloads' | 'autoPack' | 'preview3d'): boolean {
   if (!model) return false;
   model = { ...model, [field]: !model[field] };
   draw();
@@ -101,7 +103,8 @@ const actions: SettingsActions = {
   // the app language, and only the app: what somebody reads Dota in was decided when they installed it
   language: async (lang) => {
     await applyLanguage(lang);
-    toast(lang === 'ru' ? L`Язык переключён на Русский` : lang === 'zh-CN' ? L`Язык переключён на 简体中文` : L`Язык переключён на English`);
+    toast(lang === 'ru' ? L`Язык переключён на Русский` : lang === 'zh-CN' ? L`Язык переключён на 简体中文` : lang === 'en' ? L`Язык переключён на English`
+      : L`Язык переключён на ${window.UI_LANGS.find((l) => l.code === lang)?.name ?? lang}`);
     renderSettings();
   },
   scale: (pct, live) => { if (live) paintScale(clampScale(pct)); else setEverything(pct); },
@@ -112,8 +115,11 @@ const actions: SettingsActions = {
   countDownloads: async () => {
     state.settings = await window.api.settings.set('countDownloads', flip('countDownloads'));
   },
-  everyone: async () => {
-    state.settings = await window.api.settings.set('everyoneWearsMine', flip('everyone'));
+  autoPack: async () => {
+    state.settings = await window.api.settings.set('autoPack', flip('autoPack'));
+  },
+  preview3d: async () => {
+    state.settings = await window.api.settings.set('modPreview3d', flip('preview3d'));
   },
   beta: async () => {
     if (!model) return;
@@ -221,6 +227,7 @@ const actions: SettingsActions = {
     await setAdultShown(flip('adult'));
     invalidateViews();
   },
+  reportProblem: () => { reportDialog(); },
   exportReport: async () => {
     const r = await window.api.diag.export();
     if (r?.cancelled) return;

@@ -21,7 +21,7 @@ const AHEAD = '1600px 0px';
 /* The list scrolls inside #main, not the window. Watched against the window, the margin above is
  * cut away by #main's own clip, and the next page only came once the end was already on screen:
  * a fast flick ran into the bottom. So the marker is watched against the box that scrolls it. */
-function scroller(el: HTMLElement): HTMLElement | null {
+export function scroller(el: HTMLElement): HTMLElement | null {
   for (let p = el.parentElement; p; p = p.parentElement) {
     if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p;
   }
@@ -31,8 +31,9 @@ function scroller(el: HTMLElement): HTMLElement | null {
 /**
  * How many of `total` to draw, and the marker to put after them.
  * @param resetKey  a different list (another category, another search): back to the first page
+ * @param ahead     how far ahead the next page joins, for a list of tall cards that a fling crosses fast
  */
-export function useGrowing(total: number, resetKey: unknown): { limit: number; marker: RefObject<HTMLDivElement | null>; more: boolean } {
+export function useGrowing(total: number, resetKey: unknown, ahead: string = AHEAD): { limit: number; marker: RefObject<HTMLDivElement | null>; more: boolean } {
   const [limit, setLimit] = useState(PAGE);
   const [key, setKey] = useState(resetKey);
   if (key !== resetKey) { setKey(resetKey); setLimit(PAGE); }
@@ -46,15 +47,18 @@ export function useGrowing(total: number, resetKey: unknown): { limit: number; m
       if (!entries.some((e) => e.isIntersecting)) return;
       // a transition: the page joins across frames rather than in one long task
       startTransition(() => setLimit((n) => Math.min(total, n + PAGE)));
-    }, { root: scroller(el), rootMargin: AHEAD });
+    }, { root: scroller(el), rootMargin: ahead });
     seen.observe(el);
     return () => seen.disconnect();
-  }, [more, total, limit]);
+  }, [more, total, limit, ahead]);
 
   return { limit: Math.min(limit, total), marker, more };
 }
 
-/** The marker itself: the place the next page goes, with the list's whole length on it. */
-export function GrowMarker({ marker, total, className }: { marker: RefObject<HTMLDivElement | null>; total: number; className: string }) {
-  return createElement('div', { ref: marker, className, 'data-total': total, 'aria-hidden': 'true' });
+/** The marker itself: the place the next page goes, with the list's whole length on it. Given a
+ *  height it is a windowed list's spacer (ui/windowed.ts), standing in for the rows not drawn. */
+export function GrowMarker({ marker, total, className, height }: { marker?: RefObject<HTMLDivElement | null>; total: number; className: string; height?: number }) {
+  // nothing to stand in for: no box either, or a grid would put a gap around it
+  const style = height === undefined ? undefined : height <= 0 ? { display: 'none' } : { height, marginTop: 0 };
+  return createElement('div', { ref: marker, className, style, 'data-total': total, 'aria-hidden': 'true' });
 }

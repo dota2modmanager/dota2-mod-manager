@@ -17,6 +17,38 @@
 .hub-group[data-attr="all"], .wardrobe[data-attr="all"] { --attr: var(--attr-all); }
 /* a hero the game did not say the attribute of comes after the four, across the whole width */
 .hub-group[data-attr="other"] { grid-column: 1 / -1; }
+/* picking the hero to play (match mode's "Plan to play as"): the whole grid sits in one lit frame, so
+   it cannot be missed wherever the page is scrolled to, and the bar that says what to do is its top,
+   kept in view as the grid scrolls under it */
+.hub-choose-frame {
+  border: 2px solid var(--primary); border-radius: var(--radius-lg);
+  padding: 0 var(--space-4) var(--space-4);
+  background: color-mix(in srgb, var(--primary) 7%, transparent);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 14%, transparent), 0 0 36px color-mix(in srgb, var(--primary) 22%, transparent);
+}
+.hub-choosing {
+  position: sticky; top: 0; z-index: 3;
+  display: flex; align-items: center; gap: var(--space-3);
+  margin: 0 calc(var(--space-4) * -1) var(--space-4); padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid color-mix(in srgb, var(--primary) 45%, transparent);
+  border-radius: calc(var(--radius-lg) - 2px) calc(var(--radius-lg) - 2px) 0 0;
+  background: color-mix(in srgb, var(--primary) 20%, var(--surface-solid));
+}
+.hub-choosing .ms { font-size: 20px; color: var(--primary); }
+.hub-choosing-text { flex: 1; font-weight: 700; }
+/* and every portrait in it is a button now: a ring and a livelier picture at rest, a bright ring, a lift
+   and a glow under the pointer. An outline, so the green ring of a worn hero is kept */
+.hub-columns.choosing .hub-tile {
+  cursor: pointer;
+  outline: 1px solid color-mix(in srgb, var(--primary) 55%, transparent); outline-offset: -1px;
+}
+.hub-columns.choosing .hub-tile .hero-art img { filter: saturate(1.05) brightness(1.05); }
+.hub-columns.choosing .hub-tile:hover, .hub-columns.choosing .hub-tile:focus-visible {
+  outline: 2px solid var(--primary); outline-offset: 1px;
+  transform: translateY(-3px) scale(1.08);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--primary) 55%, transparent);
+}
+.hub-columns.choosing .hub-tile:hover .hero-art img { filter: saturate(1.15) brightness(1.12); }
 .hub-group-title {
   display: flex;
   align-items: center;
@@ -43,7 +75,9 @@
 }
 .hub-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  /* five across, as the game lays its columns out: the portraits grow with the window instead of
+     more of them squeezing into a row */
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-1);
 }
 /* upright, as hero selection draws them; the name only on hover, where it does not cover the grid */
@@ -60,6 +94,10 @@
 .hub-tile:hover .hero-name, .hub-tile:focus-visible .hero-name { opacity: 1; }
 .hub-tile .hero-installed { top: var(--space-px); left: var(--space-px); font-size: var(--icon-sm); }
 .hub-tile.installed { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--installed) 70%, transparent); }
+/* match mode keeps the hero's looks out of the game (shell/match-state.ts): still worn in the app,
+   so the tick becomes a pause, in the tick's green gone grey rather than a warning's colour */
+.hub-tile.held .hero-installed { color: color-mix(in srgb, var(--installed) 45%, var(--text-faint)); }
+.hub-tile.held.installed { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--installed) 28%, var(--text-faint) 30%); }
 
 /* ---------- the hero's window: one size, three columns ---------- */
 .modal-content.wardrobe-modal {
@@ -168,6 +206,12 @@
 }
 .ward-rail-sub { font-size: var(--text-xs); color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ward-rail-row.on .ward-rail-sub { color: var(--text-muted); }
+/* match mode keeps the hero's looks out of the game (shell/match-state.ts): the window says so once by
+   its name, and each worn row carries the hub tile's pause, in the same greyed green */
+.ward-paused { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); color: color-mix(in srgb, var(--installed) 45%, var(--text-faint)); }
+.ward-paused .ms, .ward-rail-pause { font-size: var(--icon-sm); }
+.ward-rail-pause { vertical-align: -0.15em; margin-right: var(--space-1); color: color-mix(in srgb, var(--installed) 45%, var(--text-faint)); }
+.ward-rail-row.held .ward-thumb { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--installed) 28%, var(--text-faint) 30%); }
 /* the row's take-off: in reach of the row it clears, quiet until the row is pointed at */
 .ward-off {
   position: absolute;
@@ -191,6 +235,10 @@
 .ward-off:hover { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 50%, var(--border)); }
 .ward-off:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .ward-rail-row:has(.ward-off) .ward-rail-text { padding-right: var(--space-6); }
+/* a catalog mod over the slots: not a tab, and its switch is always shown, since it is the answer */
+.ward-rail-over .ward-rail-tab { cursor: default; }
+.ward-rail-over .ward-thumb-icon { color: var(--warning); }
+.ward-rail-over .ward-off { opacity: 1; }
 .ward-tab-count {
   padding: 0 var(--space-2);
   border-radius: var(--radius-full);
@@ -267,7 +315,12 @@
 .wardrobe .set-toolbar { flex-wrap: wrap; }
 .ward-on { color: var(--installed); font-weight: var(--weight-semibold); display: inline-flex; align-items: center; gap: var(--space-1); }
 .ward-on .ms { font-size: var(--icon-sm); }
+/* match mode keeps this pick out of the game: the same grey-green as the pause on the hero's tile */
+.ward-on.held { color: color-mix(in srgb, var(--installed) 45%, var(--text-faint)); }
 .ward-shelf-note { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: var(--text-xs); color: var(--text-faint); }
+.ward-replacement { align-items: flex-start; flex-direction: column; }
+.ward-replacement-flow { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text); }
+.ward-replacement-note { color: var(--text-faint); }
 .ward-empty {
   display: flex;
   flex-direction: column;

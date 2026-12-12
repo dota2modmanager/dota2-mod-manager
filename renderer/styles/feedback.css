@@ -20,7 +20,7 @@
 }
 #progressLabel { color: var(--text); font-weight: 500; }
 #progressSize { font-variant-numeric: tabular-nums; margin-left: auto; }
-/* the item table's build: Cancel puts back the change that started it (src/build-undo.ts) */
+/* the item table's build: Cancel puts back the change that started it (crates/mm-core/src/schema/build_undo.rs) */
 #progressCancel { margin: -4px 0 -4px var(--space-3); }
 #progressCancel.hidden { display: none; }
 .progress-track { height: 4px; background: var(--surface-hover); border-radius: 3px; overflow: hidden; }
@@ -30,19 +30,6 @@
   border-radius: 3px;
   transition: width 0.2s;
   box-shadow: 0 0 10px var(--primary-glow);
-}
-
-/* Read by a screen reader, drawn nowhere (renderer/ui/a11y.ts, announce). */
-.sr-announce {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  border: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 #toasts {
@@ -226,7 +213,7 @@ html[lang="ru"] body.dropping::after {
   margin: 16px 0 7px; font-size: 14.5px; font-weight: 700; color: var(--text);
 }
 .notes-body h4:first-child { margin-top: 0; }
-/* each version's own heading, when the notes run over several (src/release-notes.ts) */
+/* each version's own heading, when the notes run over several (crates/mm-core/src/app/app_info.rs) */
 .notes-body .notes-version {
   margin: 22px 0 8px; padding-top: 14px; border-top: 1px solid var(--border);
   font-size: 16px; font-weight: 800; color: var(--text);
@@ -272,3 +259,7 @@ html[lang="ru"] body.dropping::after {
 .banner.off > .ms { color: var(--danger); }
 .banner.info { background: var(--primary-dim); border: 1px solid var(--primary); color: var(--text-muted); }
 .banner.info > .ms { color: var(--primary-soft); }
+.banner.note { border: 1px solid var(--border); color: var(--text-muted); }
+.banner.note > .ms { color: var(--text-muted); }
+.banner.note code { font-size: 0.92em; padding: 0 var(--space-1); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
+.banner.note a { color: var(--primary-soft); }

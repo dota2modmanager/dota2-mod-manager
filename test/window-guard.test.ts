@@ -19,6 +19,7 @@ import fc from 'fast-check';
 import { CHANNEL_ARGS, WINDOW_SETTINGS, checkArgs } from '../src/channel-args.ts';
 import { appPages, createIpcGuard, guardTheApp, pageKey } from '../src/window-guard.ts';
 import { registerMiscIpc } from '../src/ipc-misc.ts';
+import { UNPORTED } from '../src/unported-channels.ts';
 import { registerAgainst, type Handler } from './helpers/fake-electron.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -29,7 +30,7 @@ function sourceFiles(dir: string): string[] {
   for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
     const rel = `${dir}/${e.name}`;
     if (e.isDirectory()) out.push(...sourceFiles(rel));
-    else if (/\.ts$/.test(e.name)) out.push(rel);
+    else if (/\.tsx?$/.test(e.name)) out.push(rel);
   }
   return out;
 }
@@ -38,10 +39,12 @@ const registered = new Set<string>();
 for (const file of sourceFiles('src')) {
   for (const m of read(file).matchAll(/ipcMain\.(?:handle|on)\('([^']+)'/g)) registered.add(m[1]);
 }
+// the channels this build does not do yet are registered in a loop (src/ipc-unported.ts)
+for (const c of UNPORTED) registered.add(c);
 const sent = new Set<string>();
-for (const file of ['preload.js', 'preload-uninstall.js']) {
-  for (const m of read(file).matchAll(/ipcRenderer\.(?:invoke|send)\('([^']+)'/g)) sent.add(m[1]);
-}
+// the main window's bridge is src/page/api.js on window.__mm (preload.js runs it in the page)
+for (const m of read('src/page/api.js').matchAll(/mm\.(?:invoke|send)\('([^']+)'/g)) sent.add(m[1]);
+for (const m of read('preload-uninstall.js').matchAll(/ipcRenderer\.(?:invoke|send)\('([^']+)'/g)) sent.add(m[1]);
 
 const PAGE = pathToFileURL(path.join(ROOT, 'out', 'renderer', 'index.html')).href;
 const REMOVAL = pathToFileURL(path.join(ROOT, 'renderer', 'uninstall.html')).href;
@@ -161,9 +164,8 @@ const VALID: Record<string, unknown[][]> = {
   'presets:delete': [[ID]], 'presets:apply': [[ID]], 'presets:resolve': [[ID]], 'presets:exportPlan': [[ID]], 'presets:shareLink': [[ID]],
   'presets:export': [[ID, { skip: [ID], author: 'me', note: 'gg' }]], 'presets:importDialog': [[]],
   'presets:importFile': [['C:\\Users\\me\\Downloads\\build.d2mm']],
-  'presets:ready': [[]], 'presets:takeReady': [['the-international']],
   'creator:list': [[]], 'creator:save': [[null, { name: 'Glow' }]], 'creator:attach': [['00000000-0000-0000-0000-000000000000', 0, 'vpk']], 'creator:remove': [['00000000-0000-0000-0000-000000000000']], 'creator:export': [['00000000-0000-0000-0000-000000000000']],
-  'pumpkin:redeem': [['K7QX-M2PA-9HRT-WZ4N']], 'pumpkin:prizeAgain': [[]], 'pumpkin:hasPrize': [[]],
+  'pumpkin:redeem': [['K7QX-M2PA-9HRT-WZ4N']],
   'config:state': [[]], 'config:noticeSeen': [['notice-2026-10']],
   'patch:state': [[]], 'patch:repairState': [[]], 'patch:repairNow': [[]], 'patch:repairApp': [[]], 'patch:repairSeen': [[]], 'patch:setEnabled': [[true]],
   'schema:refresh': [[]], 'schema:cancel': [[]], 'cosmetics:slots': [[]], 'preview3d:slice': [[1, 0]], 'preview3d:warm': [['magnataur', [{ slot: 'item:magnataur:head', stock: '9490' }]]], 'preview3d:prefetch': [['magnataur', [{ slot: 'item:magnataur:head', stock: '9490' }], 'item:magnataur:head', ['9491', '9492']]], 'preview3d:models': [['magnataur', [{ slot: 'item:magnataur:head', stock: '9490' }]]], 'preview3d:motions': [['models/heroes/axe/axe.vmdl']], 'preview3d:effect': [['unusual-4'], ['frostbloom']], 'preview3d:model': [['models/props_tree/tree_pine_01.vmdl']],
@@ -195,7 +197,10 @@ const VALID: Record<string, unknown[][]> = {
 };
 
 test('a call of every channel, as the window makes it, gets through', () => {
-  assert.deepEqual(Object.keys(CHANNEL_ARGS).filter((c) => !VALID[c]), [], 'every channel has an example of a real call here');
+  // the channels this build does not do yet take anything (src/unported-channels.ts): a channel
+  // that leaves that list needs its example here
+  const unported = new Set(UNPORTED);
+  assert.deepEqual(Object.keys(CHANNEL_ARGS).filter((c) => !VALID[c] && !unported.has(c)), [], 'every channel has an example of a real call here');
   for (const [channel, calls] of Object.entries(VALID)) {
     for (const args of calls) assert.equal(checkArgs(channel, args), null, `${channel}(${JSON.stringify(args)})`);
   }
@@ -262,7 +267,9 @@ test('the window may set the keys it has a control for, and no others', () => {
   for (const key of Object.keys(WINDOW_SETTINGS)) assert.match(settingsFile, new RegExp(`\\b${key}:`), `${key} is a real setting`);
   const set = new Set<string>();
   for (const file of sourceFiles('renderer')) {
-    for (const m of read(file).matchAll(/api\.settings\.set\('([^']+)'/g)) set.add(m[1]);
+    for (const m of read(file).matchAll(/api\.settings\.set\(\s*'([^']+)'/g)) set.add(m[1]);
+    // the Workshop's match options save through a helper (renderer/views/studio-options.ts)
+    if (file.endsWith('studio-options.ts')) for (const m of read(file).matchAll(/\bsave\('([^']+)'/g)) set.add(m[1]);
   }
   assert.deepEqual([...set].sort(), Object.keys(WINDOW_SETTINGS).sort(), 'the list is exactly what the window sets');
 });

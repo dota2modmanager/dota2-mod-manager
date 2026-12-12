@@ -1,5 +1,5 @@
 /* A hero's sets, the first tab of its window, and one set: every piece of it put on in one write
- * (src/item-builder.ts itemSets). A piece the builder cannot put on stays in the picture, dimmed,
+ * (crates/mm-core/src/item_builder/mod.rs). A piece the builder cannot put on stays in the picture, dimmed,
  * with why: it is part of what the set looks like, and without it "4 of 6" would not add up. */
 import { useRef, type CSSProperties } from 'react';
 import { cosmeticName } from '../../ui/cosmetic-name.ts';
@@ -27,7 +27,9 @@ export function SetsPane({ m, actions }: { m: SetsPaneModel; actions: SetsPaneAc
               <div className="card-body">
                 <div className="card-name" title={s.name}>{cosmeticName(s.name)}</div>
                 <div className="card-meta">
-                  {s.on ? <span className="ward-on">{L`Надето`}</span> : s.rarityName && <span className="set-rarity">{s.rarityName}</span>}
+                  {s.on ? (s.held
+                    ? <span className="ward-on held" title={L`Приостановлено матч-режимом`}><span className="ms" aria-hidden="true">pause_circle</span>{L`На паузе`}</span>
+                    : <span className="ward-on">{L`Надето`}</span>) : s.rarityName && <span className="set-rarity">{s.rarityName}</span>}
                   {s.year && <span>{s.year}</span>}
                   {!s.on && s.meta.trim() && <span>{s.meta}</span>}
                 </div>

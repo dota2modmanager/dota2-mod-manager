@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { requireDeps } from './deps-check.mjs';
+import { generate as preloadSource } from './gen-preload.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const OUT_PAGE = path.join(root, 'out', 'renderer', 'index.html');
@@ -35,6 +36,14 @@ function newestSource(projectRoot) {
   return newest;
 }
 
+/** Writes preload.js from src/page/api.js when it differs (tools/gen-preload.mjs): the page and its
+ *  bridge are one thing, so whatever builds the page brings the bridge up to date with it. */
+export function syncPreload(projectRoot = root) {
+  const file = path.join(projectRoot, 'preload.js');
+  const want = preloadSource();
+  if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== want) fs.writeFileSync(file, want);
+}
+
 /** Whether out/renderer is missing or older than a source file. */
 export function isStale(projectRoot = root) {
   const page = path.join(projectRoot, 'out', 'renderer', 'index.html');
@@ -44,12 +53,14 @@ export function isStale(projectRoot = root) {
 
 /** Builds the page. Quiet unless it fails: the tools that call this print their own progress. */
 export async function buildUi({ quiet = true } = {}) {
+  syncPreload();
   const { build } = await import('vite');
   await build({ configFile: path.join(root, 'vite.config.mjs'), logLevel: quiet ? 'warn' : 'info' });
 }
 
 /** Builds the page when it is stale; returns whether it built. */
 export async function ensureUi(opts) {
+  syncPreload();
   if (!isStale()) return false;
   await buildUi(opts);
   return true;

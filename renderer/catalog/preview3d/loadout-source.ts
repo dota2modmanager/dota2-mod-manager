@@ -59,13 +59,15 @@ export function loadoutEffects(source:SceneSource,particles:{part:number;def:Par
   }));
 }
 
-/** Remove hidden meshes before the runtime measures bounds or samples particle surfaces. */
+/** Remove hidden meshes before the runtime measures bounds or samples particle surfaces. A mesh can
+ *  come named after its model too ("models\...\x.vmdl_c.wings_lod0"). */
 export function visibleGlb(bytes:Uint8Array,hidden:string[]):Uint8Array{
   if(!hidden.length)return bytes;
   const parsed=readGlb(bytes),keys=new Set(hidden.map(x=>x.toLowerCase()));
+  const named=(n:unknown)=>{const s=String(n).toLowerCase();return keys.has(s)||keys.has(s.replace(/^.*\.vmdl_c\./,''));};
   for(const node of parsed.json.nodes??[]){
     const mesh=parsed.json.meshes?.[node.mesh];
-    if(keys.has(String(node.name).toLowerCase())||keys.has(String(mesh?.name).toLowerCase()))delete node.mesh;
+    if(named(node.name)||named(mesh?.name))delete node.mesh;
   }
   return writeGlb(parsed);
 }

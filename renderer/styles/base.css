@@ -19,6 +19,23 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Rounded window (Windows): the window itself is see-through (src-tauri/src/window.rs) and
+ * the page cuts its own corners. The see-through gradient on html stops body's background
+ * from spreading to the whole canvas, which would fill the corners back in; clip-path, unlike
+ * overflow, also cuts the fixed layers (the ambient glow, dialogs, toasts). A maximized window
+ * keeps square corners: it touches the screen's edges. */
+html[data-platform="windows"]:not([data-maximized]) { background: linear-gradient(transparent, transparent); }
+html[data-platform="windows"]:not([data-maximized]) body { clip-path: inset(0 round var(--radius-sm)); }
+html[data-platform="windows"]:not([data-maximized])::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+  z-index: 2147483647;
+}
+
 h1, h2, h3, h4 { font-family: var(--font-head); letter-spacing: 0.01em; }
 
 button { font-family: inherit; cursor: pointer; color: inherit; }
@@ -76,10 +93,14 @@ img, video { -webkit-user-drag: none; user-select: none; }
 }
 .blob {
   position: absolute;
-  width: 640px;
-  height: 640px;
+  /* a 640px circle under blur(110px), drawn as the gradient that blur would have left: a filter
+     on a layer pinned to the window's corners was blurred again at every step of dragging its
+     edge, and the drag stuttered under it. A gradient is painted once for its size. */
+  width: 1080px;
+  height: 1080px;
   border-radius: 50%;
-  filter: blur(110px);
+  background: radial-gradient(circle closest-side, var(--blob) 0%, var(--blob) 18%,
+    color-mix(in srgb, var(--blob) 50%, transparent) 59%, transparent 100%);
   opacity: 0.16;
 }
 /* They used to drift, forever, on a 26 and a 32 second loop. Two 640px circles under a 110px
@@ -87,14 +108,14 @@ img, video { -webkit-user-drag: none; user-select: none; }
    while scrolling a category of 463 mods, that alone was the difference between 10 long
    frames and 74. They keep the colour of the room and stopped moving. */
 .blob-a {
-  background: var(--md-accent);
-  top: -180px;
-  right: -120px;
+  --blob: var(--md-accent);
+  top: -400px;
+  right: -340px;
 }
 .blob-b {
-  background: var(--md-primary-container);
-  bottom: -220px;
-  left: -160px;
+  --blob: var(--md-primary-container);
+  bottom: -440px;
+  left: -380px;
 }
 
 /* ============ Body ============ */
@@ -104,15 +125,23 @@ img, video { -webkit-user-drag: none; user-select: none; }
   min-height: 0;
 }
 
+/* The scale is on what scrolls, not on the box that scrolls it. With zoom on #main itself the
+   wheel now and then stopped moving it although there was room below, and a click let it go
+   (issue #330, the report of 2026-11-04): Chromium hit-tests and latches a wheel scroll on a
+   zoomed scroller in its zoomed coordinates, and at a fractional zoom - which fitFor hands out on
+   most windows - that missed. On #view-root the same picture comes out, and #main is a plain
+   box at 1:1. */
 #main {
-  zoom: var(--content-zoom);
   flex: 1;
   overflow-y: auto;
   min-width: 0;
 }
+/* the list scrolling (ui/scroll-idle.ts): nothing in it under the pointer is hovered meanwhile.
+   #main itself stays hit-testable, or the wheel would fall through to the page behind it. */
+.is-scrolling #view-root { pointer-events: none; }
 #view-root {
+  zoom: var(--content-zoom);
   padding: 22px 26px 90px;
-  max-width: 1500px;
   animation: viewIn 0.35s var(--ease);
 }
 @keyframes viewIn {
@@ -123,6 +152,34 @@ img, video { -webkit-user-drag: none; user-select: none; }
    Spelled out rather than left to the browser's default so a later display rule on this
    class cannot quietly put every screen on the page at once. */
 .view-pane[hidden] { display: block; content-visibility: hidden; }
+
+/* ============ Waiting ============
+   One spinner for everything that waits on main or the network: a screen with nothing on show
+   yet (core/router.ts), a card's picture on its way (catalog.css). A thin ring in the theme's
+   primary, a quarter of it lit. It shows only once a wait is long enough to notice, so it never
+   flashes, and fades in rather than popping. Under reduced motion it still turns, slower: a
+   wait that does not move reads as a window that hung. */
+.spinner {
+  display: inline-block;
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+  border-radius: 50%;
+  border: var(--space-px) solid color-mix(in srgb, var(--md-primary) 16%, transparent);
+  border-top-color: var(--md-primary);
+  animation: spin var(--dur-spin) linear infinite;
+}
+@keyframes spin { to { rotate: 360deg; } }
+@keyframes spinnerIn { from { opacity: 0; } }
+.view-loading {
+  display: flex;
+  justify-content: center;
+  padding-top: var(--space-7);
+  animation: spinnerIn var(--dur-medium) var(--ease) both;
+}
+.view-loading[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: calc(var(--dur-spin) * 3); }
+}
 
 /* ============ Text roles ============
    A size and a colour together, so a template never has to name either. These replaced 59

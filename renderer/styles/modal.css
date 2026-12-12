@@ -59,6 +59,14 @@
 .modal-content.grows { animation: none; transform-origin: 0 0; }
 .modal-overlay.grows { animation: none; }
 .grows .modal-media img, .grows .modal-media video { animation: none; }
+/* Closing back into the card plays the same path backwards (modal-motion.ts shrinkAway), so the
+   fade of the whole overlay and the window's own fall step aside for it too. */
+.modal-overlay.returns.closing { animation: none; }
+.returns .modal-content { animation: none; transform-origin: 0 0; }
+/* The picture's own entrance (pictureIn) is held off by .grows; once that class goes on close the
+   animation would start over, and the picture blinked out and grew from a dot in the closing window. */
+.returns .modal-media img, .returns .modal-media video,
+.closing .modal-media img, .closing .modal-media video { animation: none; }
 
 .modal-media {
   aspect-ratio: 16 / 9;
@@ -154,6 +162,37 @@
 }
 .modal-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .modal-links { display: flex; gap: 8px; flex-wrap: wrap; }
+/* a sound mod's sounds, heard before it goes in (catalog/modal/SoundList.tsx); its rows are the pack list's */
+.mod-sounds { display: flex; flex-direction: column; gap: var(--space-2); }
+.mod-sounds > .btn { width: fit-content; }
+.mod-sounds > .btn .ms { color: var(--primary-soft); }
+.mod-sounds-note { display: flex; align-items: center; gap: var(--space-2); }
+.mod-sounds-note > span:not(.spinner) { flex: 1; }
+.mod-sounds-note .spinner { width: var(--icon-md); height: var(--icon-md); flex: none; }
+.mod-sounds-head { display: flex; align-items: center; gap: var(--space-2); font-size: 12px; font-weight: 700; color: var(--text); }
+.mod-sounds-head .ms { color: var(--primary-soft); font-size: var(--icon-md); }
+.mod-sounds-count { color: var(--text-faint); font-weight: 600; }
+.mod-sounds-list { max-height: 240px; }
+.sound-row.playing { border-color: color-mix(in srgb, var(--md-primary) 55%, transparent); }
+.sound-row[data-state='silent'] .pack-mod-name, .sound-row[data-state='failed'] .pack-mod-name { color: var(--text-muted); }
+.sound-play {
+  border: none;
+  background: color-mix(in srgb, var(--md-primary) 14%, transparent);
+  color: var(--md-primary);
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.2s;
+}
+.sound-play:hover { background: color-mix(in srgb, var(--md-primary) 26%, transparent); }
+.sound-play:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.sound-play .ms { font-size: 18px; }
+.sound-play .ms.spin { animation: spin var(--dur-spin) linear infinite; }
+.sound-row[data-state='silent'] .sound-play, .sound-row[data-state='failed'] .sound-play { color: var(--text-muted); background: var(--surface); }
 .modal-links .btn .ms { color: var(--primary-soft); }
 .modal-note {
   font-size: 12.5px;
@@ -450,6 +489,9 @@ audio::-webkit-media-controls-panel { background: var(--surface-solid); }
 .queue-info { flex: 1; min-width: 0; }
 .queue-name { font-weight: var(--weight-semibold); font-size: var(--text-sm); }
 .queue-cat { color: var(--text-faint); font-size: var(--text-xs); }
+/* why a mod of the last run did not go in: it stays in the list for another try */
+.queue-error { color: var(--danger); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-error .ms { font-size: var(--text-sm); vertical-align: middle; margin-right: var(--space-1); }
 .queue-drop {
   border: none;
   background: none;
@@ -683,29 +725,56 @@ audio::-webkit-media-controls-panel { background: var(--surface-solid); }
 @media (prefers-reduced-motion: reduce) { .support-wait:disabled::after { animation: none; transform: scaleX(1); } }
 
 /* ============ The window the uninstaller opens ============
-   Its own small page (renderer/uninstall.html), not a screen of the app: no titlebar, no
-   rail, no status bar, and it lives for a few seconds. It borrows the tokens and the buttons
-   so that the last thing somebody sees of this app still looks like it. */
+   Its own small page (renderer/uninstall.html), not a screen of the app: no rail, no status
+   bar, and it lives for a few seconds. It borrows the title bar's mark, the background, the
+   checkbox and the buttons, so the last thing somebody sees of this app still looks like it.
+   The questions are one list, not three cards: they are three answers to one question. */
 .uninstall-body {
-  background: var(--bg-base);
+  margin: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(155deg, var(--bg-base) 0%, var(--bg-deep) 100%);
   color: var(--text);
   font-family: var(--font-body);
   font-weight: var(--weight-body);
-  height: 100vh;
+}
+.uninstall-bar {
+  height: var(--tb-h);
+  flex-shrink: 0;
   display: flex;
   align-items: center;
-  justify-content: center;
-  -webkit-app-region: drag; /* frameless, so the whole page moves the window */
+  justify-content: space-between;
+  padding-left: var(--space-4);
+  border-bottom: 1px solid var(--border);
+  -webkit-app-region: drag; --drag: 1; /* frameless: the bar moves the window */
 }
+.uninstall-brand { display: flex; align-items: center; gap: var(--space-2); color: var(--primary-soft); }
+.uninstall-brand-name { font-family: var(--font-head); font-weight: var(--weight-bold); font-size: var(--text-sm); color: var(--text); }
+.uninstall-close {
+  -webkit-app-region: no-drag; --drag: 0;
+  width: 44px;
+  height: 100%;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+}
+/* closing is cancelling, so it is not painted the red of a delete */
+.uninstall-close:hover { background: var(--surface-hover); color: var(--text); }
+.uninstall-close:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.uninstall-close:disabled { opacity: 0.4; cursor: default; }
 .uninstall-shell {
-  -webkit-app-region: no-drag;
-  width: 100%;
-  padding: var(--space-6);
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
+  padding: var(--space-5) var(--space-6) var(--space-5);
 }
-.uninstall-head { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-5); }
-.uninstall-head .ms { font-size: var(--icon-xl); color: var(--danger); }
 .uninstall-title {
   margin: 0;
   font-family: var(--font-head);
@@ -713,33 +782,196 @@ audio::-webkit-media-controls-panel { background: var(--surface-solid); }
   font-weight: var(--weight-bold);
   line-height: var(--leading-tight);
 }
-.uninstall-sub { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--text-muted); }
-.uninstall-opts { display: grid; gap: var(--space-3); }
+.uninstall-sub { margin: var(--space-2) 0 0; font-size: var(--text-sm); line-height: var(--leading-normal); color: var(--text-muted); }
+.uninstall-opts {
+  margin-top: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow: hidden;
+}
 .uninstall-opt {
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
   padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
   cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease-standard);
+  transition: background var(--dur-fast) var(--ease-standard);
 }
-.uninstall-opt:hover { border-color: var(--border-strong); }
-.uninstall-opt input { margin-top: var(--space-px); accent-color: var(--primary); flex-shrink: 0; }
-.uninstall-opt-body { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.uninstall-opt + .uninstall-opt { border-top: 1px solid var(--border); }
+.uninstall-opt:hover { background: var(--surface-hover); }
+.uninstall-opt .lib-check { margin-top: var(--space-px); }
+.uninstall-opt-body { flex: 1; display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .uninstall-opt-body b { font-size: var(--text-base); font-weight: var(--weight-semibold); }
-.uninstall-opt-body small {
+.uninstall-opt-body small { font-size: var(--text-sm); line-height: var(--leading-normal); color: var(--text-muted); }
+.uninstall-opt-size {
+  flex-shrink: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.uninstall-opt:has(:checked) .uninstall-opt-size { color: var(--text); }
+/* nothing of that kind to take: the row stays so the list reads the same, but quieter */
+.uninstall-opt.is-off { cursor: default; }
+.uninstall-opt.is-off:hover { background: none; }
+.uninstall-opt.is-off .uninstall-opt-body b { color: var(--text-muted); }
+.uninstall-opt.is-off .uninstall-opt-body small { color: var(--text-faint); }
+.uninstall-opt.is-off .lib-check { opacity: 0.4; cursor: default; }
+.uninstall-opt .lib-check:disabled:hover { border-color: var(--border-strong); }
+.uninstall-foot {
+  margin-top: auto;
+  padding-top: var(--space-5);
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.uninstall-total {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
   color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
-.uninstall-note {
-  margin: var(--space-4) 0 0;
-  font-size: var(--text-sm);
-  line-height: var(--leading-relaxed);
-  color: var(--text-faint);
-  min-height: 1em;
+.uninstall-total.is-error { color: var(--danger); }
+.uninstall-actions { display: flex; gap: var(--space-2); flex-shrink: 0; }
+
+/* A mod's window, laid out as its page (catalog/modal/ModModal.tsx): the name and what can be done
+   with it across the top, the picture or the hero in 3D with the list of looks beside it, and what
+   the catalog wrote below, next to who made it and the numbers. */
+.modal-content:has(> .modal-layer > .mod-page) { width: min(1180px, calc(94vw / var(--content-zoom))); }
+.mod-page { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5); }
+.mod-head { display: flex; align-items: center; gap: var(--space-3); padding-right: var(--space-7); }
+.mod-head-icon { flex-shrink: 0; width: 52px; height: 52px; border-radius: var(--radius-md); display: grid; place-items: center; color: var(--primary); background: color-mix(in srgb, var(--md-primary) 16%, var(--surface)); border: 1px solid color-mix(in srgb, var(--md-primary) 35%, transparent); }
+.mod-head-icon .ms { font-size: 28px; }
+.mod-head-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.mod-head .modal-title { font-size: 24px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mod-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: var(--radius-full); background: var(--surface); border: 1px solid var(--border); color: var(--text-muted); }
+.mod-chip .ms { font-size: 14px; }
+.mod-head-actions { flex-shrink: 0; display: flex; align-items: center; gap: var(--space-2); }
+.mod-head-actions .modal-title-row { gap: var(--space-2); }
+.mod-head-actions .modal-actions { flex-wrap: nowrap; }
+.mod-head-actions .modal-actions .btn { height: 40px; padding: 0 var(--space-5); }
+.mod-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+.mod-main.has-styles { grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); }
+.mod-view { position: relative; min-width: 0; border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--border); background: var(--bg-elev); }
+.mod-page .modal-media { border-radius: 0; height: 100%; min-height: 300px; }
+/* alone in its row the picture would be as tall as the window is wide, and push all below off screen */
+.mod-main:not(.has-styles) .modal-media { aspect-ratio: auto; height: min(460px, calc(56vh / var(--content-zoom))); }
+.mod-page .modal-media::after { display: none; }
+.mod-page.staged .mod-view { height: min(460px, calc(56vh / var(--content-zoom))); }
+.mod-page .modal-stage { position: absolute; inset: 0; }
+/* the list of looks: each a row with its picture, its name and a mark for the chosen one */
+.mod-styles { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.mod-styles-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); font-weight: 700; padding: 0 var(--space-1); }
+.mod-styles-count { font-size: var(--text-xs); font-weight: 500; color: var(--text-muted); }
+.style-list { display: flex; flex-direction: column; gap: var(--space-2); overflow-y: auto; max-height: min(420px, calc(52vh / var(--content-zoom))); padding: 2px; }
+.mod-page .style-btn { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: 6px var(--space-3) 6px 6px; border-radius: var(--radius-md); text-align: left; flex-shrink: 0; }
+.mod-page .style-btn::before { display: none; }
+.style-thumb { flex-shrink: 0; width: 72px; height: 44px; border-radius: var(--radius-sm); object-fit: cover; display: grid; place-items: center; background: var(--bg-elev); overflow: hidden; }
+.style-swatch { background: radial-gradient(circle at 35% 35%, color-mix(in srgb, var(--c, var(--md-primary)) 70%, #fff), var(--c, var(--md-primary)) 60%, color-mix(in srgb, var(--c, var(--md-primary)) 40%, #000)); box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.35); }
+.style-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.style-default { flex-shrink: 0; padding: 1px 8px; border-radius: var(--radius-full); font-size: var(--text-xs); color: var(--primary); background: var(--primary-dim); }
+.style-check { flex-shrink: 0; font-size: 20px; color: var(--text-faint); }
+.style-btn.active .style-check { color: var(--c, var(--md-primary)); }
+.mod-lower { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: var(--space-4); align-items: start; }
+.mod-page .mod-about { padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.mod-page .mod-about:not(:has(> :not(.modal-layer))):not(:has(> .modal-layer > *)) { display: none; }
+.mod-lower-main { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.mod-lower-main:empty { display: none; }
+.mod-lower .mod-facts { grid-column: -2 / -1; }
+.mod-facts { display: flex; flex-direction: column; gap: 6px; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.mod-fact { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-muted); }
+.mod-fact .ms { font-size: 18px; color: var(--text-faint); }
+.mod-fact b { margin-left: auto; color: var(--text); font-weight: 600; text-align: right; }
+@media (max-width: 860px) {
+  .mod-main.has-styles, .mod-lower { grid-template-columns: 1fr; }
+  .mod-head { flex-wrap: wrap; }
 }
-.uninstall-shell .confirm-actions { margin-top: var(--space-5); }
+/* A hero's mod (catalog/modal/ModStage.tsx): the hero in 3D; the mod's picture stands on the stage
+   until the hero comes, dimmed under the note. */
+.modal-stage { position: relative; min-height: 0; overflow: hidden; }
+.modal-stage .preview3d { position: absolute; inset: 0; height: auto; margin: 0; border: 0; border-radius: 0; }
+.modal-stage-picture { position: absolute; inset: 0; }
+.modal-stage-picture img, .modal-stage-picture video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.modal-stage .preview3d:not([data-status='shown']):not([data-status='failed']) .modal-stage-picture { opacity: 0.35; filter: blur(2px); }
+.modal-stage .preview3d-missing { left: var(--space-3); right: var(--space-3); bottom: var(--space-3); z-index: 2; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: rgba(10, 14, 20, 0.7); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal-stage .preview3d-note { z-index: 2; color: #e6edf5; }
+
+/* who made the mod (catalog/modal/Creator.tsx) */
+.mod-creator { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.mod-creator-badge { flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 18px; color: var(--md-on-primary, #fff); background: color-mix(in srgb, var(--md-primary) 70%, var(--bg-deep)); }
+.mod-creator-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mod-creator-label { font-size: var(--text-xs); color: var(--text-faint); text-transform: uppercase; letter-spacing: 0.04em; }
+.mod-creator-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* both lead to the author's profile page, so they are buttons that look as they did */
+button.mod-creator-badge { border: 0; padding: 0; font-family: inherit; cursor: pointer; }
+button.mod-creator-name { border: 0; padding: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-align: left; cursor: pointer; max-width: 100%; }
+button.mod-creator-name:hover { text-decoration: underline; }
+button.mod-creator-badge:focus-visible, button.mod-creator-name:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-sm); }
+.mod-creator-count { font-size: var(--text-xs); color: var(--text-muted); }
+.mod-creator .btn { flex-shrink: 0; }
+
+/* ============ Reporting a problem ============
+   The toolchain box's head, then the form in the order it is filled: words, a picture, the name to
+   answer to. What else leaves with it is said in small type under the form, with the way out (save
+   a file instead) right there. The number that comes back is the loudest thing once it is sent. */
+.report-box { width: min(600px, calc(92vw / var(--content-zoom))); text-align: left; }
+.report-form { display: grid; gap: var(--space-3); }
+.report-note { width: 100%; resize: vertical; min-height: 110px; font: inherit; font-size: var(--text-sm); line-height: var(--leading-normal); }
+.report-shots { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: stretch; }
+.report-thumbs { display: contents; }
+.report-thumb { position: relative; margin: 0; width: 120px; height: 72px; border-radius: var(--radius-xs); overflow: hidden; border: 1px solid var(--border); }
+.report-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.report-thumb-x {
+  position: absolute; top: var(--space-1); right: var(--space-1);
+  display: grid; place-items: center; width: 22px; height: 22px; padding: 0;
+  border: 0; border-radius: var(--radius-full); cursor: pointer;
+  background: color-mix(in srgb, black 60%, transparent); color: white;
+}
+.report-thumb-x .ms { font-size: 16px; }
+.report-paste {
+  flex: 1 1 220px; min-height: 72px;
+  display: flex; align-items: center; justify-content: center; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--border-strong); border-radius: var(--radius-xs);
+  background: var(--surface); color: var(--text-muted); font: inherit; font-size: var(--text-sm); cursor: pointer;
+}
+.report-paste:hover { background: var(--surface-hover); color: var(--text); border-color: var(--primary); }
+.report-discord { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); cursor: pointer; }
+.report-what { margin: 0; font-size: var(--text-xs); line-height: var(--leading-normal); color: var(--text-faint); }
+.report-link { padding: 0; border: 0; background: none; font: inherit; color: var(--primary-soft); cursor: pointer; text-decoration: underline; }
+.report-done { display: grid; justify-items: start; gap: var(--space-2); }
+.report-done p { margin: 0; font-size: var(--text-sm); color: var(--text-muted); line-height: var(--leading-normal); }
+.report-number { font-family: var(--font-display, inherit); font-size: var(--text-xl); font-weight: var(--weight-bold); letter-spacing: 0.04em; color: var(--primary-soft); font-variant-numeric: tabular-nums; }
+.report-sent { margin-top: var(--space-4); font-size: var(--text-sm); }
+.report-sent summary { cursor: pointer; color: var(--text-muted); }
+.report-count { color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.report-sent ul { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-1); }
+.report-sent li { display: grid; grid-template-columns: auto auto 1fr auto auto; gap: var(--space-2); align-items: center; }
+.report-when, .report-status { color: var(--text-faint); white-space: nowrap; }
+.report-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
+.report-status[data-status="fixed"] { color: var(--success, var(--primary-soft)); }
+.report-box .confirm-actions { margin-top: var(--space-5); }
+
+/* ============ Usage statistics ============
+   The notice after the update: what goes and what never does, as two lists side by side, so the
+   second is read as plainly as the first. The JSON is shown as it is, in the mono face. */
+.telemetry-box { width: min(620px, calc(92vw / var(--content-zoom))); text-align: left; }
+.telemetry-cols { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); font-size: var(--text-sm); }
+.telemetry-cols ul { margin: var(--space-2) 0 0; padding-left: var(--space-4); color: var(--text-muted); line-height: var(--leading-normal); }
+.telemetry-col-title { font-weight: var(--weight-semibold); }
+.telemetry-more { margin: var(--space-4) 0 0; font-size: var(--text-xs); color: var(--text-faint); line-height: var(--leading-normal); }
+.telemetry-json {
+  max-height: min(420px, 55vh); overflow: auto; margin: 0;
+  padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-xs);
+  background: var(--surface); font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--text-xs); line-height: 1.5;
+}
+.telemetry-box .confirm-actions { margin-top: var(--space-5); }
+@media (max-width: 620px) { .telemetry-cols { grid-template-columns: 1fr; } }
+
+/* The crash offer: the error as it was written, short enough to read, scrolling when it is not. */
+.crash-text { max-height: 160px; margin-bottom: var(--space-3); white-space: pre-wrap; word-break: break-word; }

@@ -1,6 +1,6 @@
 /* The item builder's rules, out of its screen (views/item-builder.ts): what the one button does
  * with what is chosen, which heroes and sets a search leaves, and what a hero's card says. What a
- * pick does to the game is src/item-builder.ts. */
+ * pick does to the game is crates/mm-core/src/item_builder/mod.rs. */
 import { plural } from '../../ui/format.ts';
 import { cosmeticNameMatches } from '../../ui/cosmetic-name.ts';
 import type { CosmeticSet, CosmeticSlot, HeroAttribute } from '../types.ts';
@@ -10,13 +10,13 @@ type ItemSlot = CosmeticSlot;
 type ItemSet = CosmeticSet;
 type ItemEffect = { id: string; name: string };
 /** What the game shows on a slot now (core/installed.ts pickedIn). */
-interface LivePick { itemId?: string; name?: string; effectId?: string }
+interface LivePick { itemId?: string; name?: string; effectId?: string; targetItemId?: string }
 
 type PickedIn = (slot: string) => LivePick | null | undefined;
 
 /** The effects of a pick in the order the slot offers them, as one string: 'fire,snow'; then the item
- *  whose effect it wears, 'from-7365' (src/item-builder-donor.ts); and its style last when it is not
- *  the item's first, 'fire,snow,style-2' (src/item-builder.ts effectKey). */
+ *  whose effect it wears, 'from-7365' (crates/mm-core/src/item_builder/item_builder_donor.rs); and its style last when it is not
+ *  the item's first, 'fire,snow,style-2' (crates/mm-core/src/item_builder/mod.rs effectKey). */
 export function effectKey(effects: ItemEffect[] | undefined, ids: string[] | undefined, style = 0, donor = ''): string {
   const want = new Set(ids || []);
   const fx = (effects || []).map((e) => e.id).filter((id) => id && want.has(id));
@@ -33,7 +33,7 @@ export function liveDonor(live: LivePick | null | undefined): string {
 
 const STYLE = /^style-(\d+)$/;
 
-/** A record's effects as a list (a record keeps them comma separated, src/item-builder.ts effectKey). */
+/** A record's effects as a list (a record keeps them comma separated, crates/mm-core/src/item_builder/mod.rs effectKey). */
 export function liveEffects(live: LivePick | null | undefined): string[] {
   return live?.effectId ? String(live.effectId).split(',').filter((id) => id && !STYLE.test(id) && !DONOR.test(id)) : [];
 }
@@ -52,22 +52,24 @@ export function liveStyle(live: LivePick | null | undefined): number {
 export function stagedItemAction(
   effects: ItemEffect[] | undefined,
   live: LivePick | null | undefined,
-  st: { busy: boolean; selectedId: string; effectIds: string[]; style?: number; donor?: string },
+  st: { busy: boolean; selectedId: string; effectIds: string[]; style?: number; donor?: string; targetItemId?: string; held?: boolean },
 ): BuilderAction {
   if (st.busy) return { label: L`Надеваю…`, icon: 'hourglass_top', off: true };
   if (!st.selectedId) {
     return live ? { label: L`Вернуть стандартный`, icon: 'undo', remove: true } : { label: L`Надето`, icon: 'check', off: true };
   }
   if (live?.itemId !== st.selectedId) return { label: L`Надеть`, icon: 'checkroom' };
+  if ((live.targetItemId || '') !== (st.targetItemId || '')) return { label: L`Сохранить замену`, icon: 'swap_horiz' };
   if (effectKey(effects, st.effectIds, 0, st.donor) !== effectKey(effects, liveEffects(live), 0, liveDonor(live))) return { label: L`Сохранить эффекты`, icon: 'auto_awesome' };
+  // what is on is paused while match mode keeps it out of the game (shell/match-state.ts): said as such
   return (st.style || 0) === liveStyle(live)
-    ? { label: L`Надето`, icon: 'check', off: true }
+    ? (st.held ? { label: L`На паузе`, icon: 'pause_circle', off: true } : { label: L`Надето`, icon: 'check', off: true })
     : { label: L`Сохранить стиль`, icon: 'palette' };
 }
 
 // The effects that ship with a picture, so the shelf shows them at once on any machine. A fixed
 // set, so the screen never has to ask what is in a folder: the builder's own ids, and the game's
-// unusual ones tools/effect-pictures.mjs drew. Any other effect (a patch's new one) is drawn live,
+// unusual ones tools/mods/effect-pictures.mjs drew. Any other effect (a patch's new one) is drawn live,
 // which takes seconds of WebGL each (preview3d/effect-thumb.ts).
 const EFFECT_PICTURES = new Set([
   'bubbles', 'fire', 'frostbloom', 'ghost', 'lightnings', 'sand-storm', 'snow',
@@ -89,6 +91,11 @@ export const byName = <T extends { name: string }>(list: T[], query: string): T[
   return q ? list.filter((o) => cosmeticNameMatches(o.name, q)) : list;
 };
 
+/** A replacement target is another wearable in the slot; the item being modified is not a target. */
+export function replacementOptions<T extends { id: string; name: string }>(options: T[], sourceId: string, query: string): T[] {
+  return byName(options.filter((option) => option.id !== sourceId), query);
+}
+
 /** A set is found by its own name or by any piece's. */
 export function matchingSets(sets: ItemSet[], query: string): ItemSet[] {
   const q = query.trim().toLowerCase();
@@ -105,7 +112,7 @@ export function personaHeroes(slots: ItemSlot[], pickedIn: PickedIn): Set<string
 }
 
 /**
- * The slots on offer once the personas picked are counted (src/item-builder-personas.ts): a hero
+ * The slots on offer once the personas picked are counted (crates/mm-core/src/item_builder/item_builder_personas.rs): a hero
  * with a persona on shows the persona's slot and its own ones alone, and a hero without one shows
  * its plain slots and the slot to pick a persona in. A persona is worn with its own items only.
  */
@@ -126,7 +133,7 @@ export const attributeRank = (slots: ItemSlot[], attrs: Record<string, HeroAttri
 
 /**
  * The builder's slots by the hero they belong to, in the order of the game's hero grid: strength,
- * agility, intelligence, universal, each alphabetical (attrs: src/item-builder-details.ts). Without
+ * agility, intelligence, universal, each alphabetical (attrs: crates/mm-core/src/item_builder/item_builder_details.rs). Without
  * the attributes, alphabetical.
  */
 export function heroesOf(slots: ItemSlot[], attrs: Record<string, HeroAttribute> = {}): [string, ItemSlot[]][] {
@@ -165,7 +172,7 @@ export function setCount(set: ItemSet): string {
 /** The shelves of a slot's effects tab: the hero's kinetic gems, the courier unusuals, the seasonal ones, and the ambients of particular couriers. */
 export type EffectGroup = 'kinetic' | 'unusual' | 'seasonal' | 'courier';
 
-// the builder's own effects by what the game draws them for (src/item-builder-effects.ts); the
+// the builder's own effects by what the game draws them for (crates/mm-core/src/item_builder/item_builder_effects.rs); the
 // game's are unusual-<number>, and its numbers from 800 up are the seasonal ones (Frostbloom 826)
 const OWN_GROUP: Record<string, EffectGroup> = {
   fire: 'unusual', lightnings: 'unusual', frostbloom: 'seasonal', snow: 'seasonal', bubbles: 'seasonal', 'sand-storm': 'courier', ghost: 'courier',
@@ -174,3 +181,11 @@ export const effectGroup = (id: string): EffectGroup => (id.startsWith('kinetic-
 
 /** A rarity key as the game prints it in every language: "mythical" is "Mythical". */
 export const rarityName = (key: string | undefined): string => (key ? key.charAt(0).toUpperCase() + key.slice(1) : '');
+
+/** Whether a catalog mod's name carries the hero's: "Natures Prophet Allfather" for "Nature's Prophet",
+ * "Anti Mage ..." for "Anti-Mage", by words with the punctuation dropped. */
+export function namesHero(mod: string, hero: string): boolean {
+  const words = (s: string) => ` ${s.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()} `;
+  const h = words(hero);
+  return h.trim() !== '' && words(mod).includes(h);
+}

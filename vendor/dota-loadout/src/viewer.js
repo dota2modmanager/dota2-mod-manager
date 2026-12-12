@@ -24,7 +24,7 @@ export const DEFAULT_ASSETS = 'https://loadout.nyan.cafe/';
 const BLOOM = 0.35;
 // Light of the loadout page when a hero has no portrait of his own.
 const DEFAULT_LIGHTING = {
-  light: { angles: [50, 145, 0], color: [234, 243, 254], scale: 1.45 }, ambient: { angles: [-27, -114, 24], color: [79, 93, 93], scale: 5 },
+  light: { angles: [50, 145, 0], color: [234, 243, 254], scale: 1.45 }, ambient: { direction: [-27.23, -113.79, 24.22], color: [79, 93, 93], scale: 5 },
   shadow: { color: [56, 56, 56], scale: 5 }, camera: { position: [800, -370, 112] },
 };
 const DRAG = 0.008, WHEEL_TURN = 0.006, EASE = 10, GLIDE = 3.5;
@@ -34,12 +34,15 @@ const toSource = (m) => groupInverse.clone().multiply(m);
 const sourceRotation = new THREE.Matrix4().extractRotation(SOURCE_TO_GLTF);
 // A direction from the game's (pitch, yaw) in its space (x forward from the hero, z up).
 const forward = ([pitch, yaw]) => { const p = THREE.MathUtils.degToRad(pitch), y = THREE.MathUtils.degToRad(yaw); return new THREE.Vector3(Math.cos(p) * Math.cos(y), Math.cos(p) * Math.sin(y), -Math.sin(p)).applyMatrix4(sourceRotation); };
+// A direction the game writes as a vector in its space, turned by yaw degrees about its up axis.
+const along = ([x, y, z], yaw) => { const r = THREE.MathUtils.degToRad(yaw), c = Math.cos(r), s = Math.sin(r); return new THREE.Vector3(x * c - y * s, x * s + y * c, z).normalize().applyMatrix4(sourceRotation); };
 const tint = (c, scale) => new THREE.Color().setRGB(...c.map((v) => v / 255), THREE.SRGBColorSpace).multiplyScalar(scale);
 
 export class HeroViewer {
   // options: controls — true (drag anywhere), 'hero' (only a drag that starts on the hero; the rest
   // goes on to the page) or false; wheel — 'zoom', 'turn' or false; framing — 'hero' (the hero,
-  // with what fits of the pedestal) or 'full' (hero and pedestal whole); pixelRatio; textureScale (1, or
+  // with what fits of the pedestal), 'full' (hero and pedestal whole) or 'stage' (the loadout page's own
+  // camera where the lighting names it, else 'full'); pixelRatio; textureScale (1, or
   // 0.5 by default on phones and machines of 4 GB or less); bloom (its strength, 0.35, or false);
   // assets (where load('pudge') and wear('weapon', 6058) find them: loadout.nyan.cafe by default);
   // onProgress(loaded, total); onAnimation(name). Set paused to stand the hero and his effects still.
@@ -106,7 +109,7 @@ void main() {
     manager.onStart = () => { pendingTextures = true; };
     manager.onProgress = (_, loaded, total) => this.options.onProgress?.(loaded, total);
     manager.onLoad = () => { pendingTextures = false; finishTextures?.(); };
-    const hero = await buildHero(manifest, url, manager, this.time, this.light, this.textureScale);
+    const hero = await buildHero(manifest, url, manager, this.time, this.light, this.textureScale, (objects) => this.warm(objects));
     try {
       if (ticket === this.loading) await prepare?.(hero);
     } catch (error) {
@@ -115,10 +118,12 @@ void main() {
     }
     // Textures load in the background; the hero shows once they are all in.
     if (pendingTextures && ticket === this.loading) await new Promise(done => { finishTextures = done; });
+    if (ticket === this.loading) await this.warm([hero.lib.group, hero.turntable]);
     if (ticket !== this.loading) { hero.dispose(); return null; }
-    this.unload(); this.hero = hero; this.scene.add(hero.lib.group, hero.turntable);
+    this.unload(); this.parked?.dispose(); this.parked = null;
+    this.hero = hero; this.scene.add(hero.lib.group, hero.turntable);
     this.applyLighting(manifest.lighting || DEFAULT_LIGHTING, hero);
-    this.turn.angle = this.turn.target = this.turn.velocity = 0; this.view.zoom = this.view.zoomTarget = 1; this.view.pitch = 0;
+    this.turn.angle = this.turn.target = this.view.stage?.turn ?? 0; this.turn.velocity = 0; this.view.zoom = this.view.zoomTarget = 1; this.view.pitch = this.view.stage?.pitch ?? 0;
     this.fit();
     // Each kinetic gem with the activities it changes (those of the variants with its modifiers).
     const variants = manifest.animations?.variants || [];
@@ -143,6 +148,53 @@ void main() {
   // A kinetic gem in what a slot wears: its activities ([[activity, modifier]], from the manifest's
   // kinetic list), or null; the hero's animations take its modifiers.
   kinetic(slot, activities) { this.hero?.kinetic(slot, activities); }
+  // Desktop preview extension. What is about to be shown, made ready before it is: its textures
+  // sent to the GPU a few per frame and its shaders compiled in parallel. Left to the first frame
+  // that drew it, that frame took 150-700 ms (a hero, measured 2026-11-15) and anything scrolling
+  // beside the preview stopped dead for it. The programs are compiled for the HDR target the
+  // frame draws into, so they are the ones the frame asks for.
+  async warm(objects) {
+    const r = this.renderer; if (!r) return;
+    const textures = new Set();
+    for (const o of objects) o.traverse((m) => {
+      for (const mat of m.material ? [].concat(m.material) : []) {
+        for (const v of Object.values(mat)) if (v?.isTexture) textures.add(v);
+        for (const u of Object.values(mat.uniforms || {})) if (u?.value?.isTexture) textures.add(u.value);
+      }
+    });
+    // an effect's sprite sheet may still be on its way: a moment for it, then on without it
+    const giveUp = performance.now() + 1500;
+    while ([...textures].some((t) => !t.image) && performance.now() < giveUp) await new Promise(requestAnimationFrame);
+    let since = performance.now();
+    for (const t of textures) {
+      if (!t.image) continue;
+      try { r.initTexture(t); } catch { /* drawn the old way, on first use */ }
+      if (performance.now() - since > 6) { await new Promise(requestAnimationFrame); since = performance.now(); }
+    }
+    if (!r.compileAsync) return;
+    // compile() walks only what is visible, and an effect's meshes stay hidden until it has
+    // particles: shown for the walk, which is synchronous, and hidden again straight after
+    const holder = new THREE.Group(); for (const o of objects) if (!o.parent) holder.add(o);
+    const hidden = []; for (const o of objects) o.traverse((m) => { if (!m.visible) { hidden.push(m); m.visible = true; } });
+    const before = r.getRenderTarget(); r.setRenderTarget(this.hdr);
+    let compiling;
+    try { compiling = r.compileAsync(holder.children.length ? holder : objects[0], this.camera, this.scene); } finally {
+      r.setRenderTarget(before); for (const m of hidden) m.visible = false;
+    }
+    try { await compiling; } catch { /* drawn the old way, on first use */ }
+    for (const o of [...holder.children]) holder.remove(o);
+    // what is left of the cost (shadow and effect shaders) comes with the first frame that draws
+    // it: the page may ask for that frame to wait for a better moment (options.beforeShow)
+    await this.options.beforeShow?.();
+  }
+  // Desktop preview extension. The hero off the stage but not let go, for a viewer kept for the
+  // next window: his materials hold their shader programs, and the next hero's warm-up finds
+  // most of them made instead of linking them again. He goes once the next one is on.
+  park() {
+    this.loading++; if (!this.hero) return;
+    this.parked?.dispose(); this.parked = this.hero; this.hero = null;
+    this.scene.remove(this.parked.lib.group, this.parked.turntable);
+  }
   unload() { if (!this.hero) return; this.scene.remove(this.hero.lib.group, this.hero.turntable); this.hero.dispose(); this.hero = null; }
 
   get animations() { return this.hero?.animations || []; }
@@ -150,11 +202,16 @@ void main() {
   play(name) { const d = this.hero?.play(name) ?? 0; this.options.onAnimation?.(name); return d; }
 
   // The loadout page's light: a key light casting shadows, a directional ambient and a colour for
-  // what lies in shadow. The page turns the hero to face its camera, which stands off to his
-  // right-front: the light is turned by the same angle about the hero, the camera stays in front.
+  // what lies in shadow. The page's camera stands off to the hero's right-front, and the page does not
+  // turn him to it: here the camera stays in front, so the light (and, framed as the page, the hero)
+  // turns by that angle about him.
   applyLighting(l, hero) {
+    // PortraitAmbientDirection is a vector toward the light (client.dll reads it so); older manifests
+    // carry it as angles.
     const [cx, cy] = l.camera?.position || DEFAULT_LIGHTING.camera.position, facing = -THREE.MathUtils.radToDeg(Math.atan2(cy, cx));
-    this.toLight.copy(forward([l.light.angles[0], l.light.angles[1] + facing])).negate(); this.ambientDir.copy(forward([l.ambient.angles[0], l.ambient.angles[1] + facing]));
+    // The portrait camera's field of view is vertical (checked against the game's page, 2026-11-25).
+    this.stageFov = l.camera?.fov ?? 0;
+    this.toLight.copy(forward([l.light.angles[0], l.light.angles[1] + facing])).negate(); this.ambientDir.copy(l.ambient.direction ? along(l.ambient.direction, facing) : forward([l.ambient.angles[0], l.ambient.angles[1] + facing]));
     this.light.uLightColor.value.copy(tint(l.light.color, l.light.scale)); this.light.uAmbientColor.value.copy(tint(l.ambient.color, l.ambient.scale));
     this.light.uAmbientTint.value.copy(tint(l.ambient.color, 1)); this.light.uShadowColor.value.copy(tint(l.shadow.color, l.shadow.scale));
     const { box } = hero, size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3()), r = Math.max(size.x, size.y, size.z) * 0.75 + 0.5;
@@ -165,6 +222,18 @@ void main() {
     const frame = this.options.framing === 'hero' ? hero.heroBox : box, fsize = frame.getSize(new THREE.Vector3());
     this.view.center.copy(frame.getCenter(new THREE.Vector3())); this.view.size = fsize;
     if (this.options.framing === 'hero' && hero.heroBox !== box) { this.view.center.y -= fsize.y * 0.1; this.view.size = fsize.clone().setY(fsize.y * 1.2); }
+    // Desktop preview extension. Where the file gives the page's camera, the view is that camera:
+    // as far from the hero, as high, tilted as much, with its field of view, and the hero turned as much
+    // as the light. Nothing is fitted: what falls outside the panel is cut, as in the game.
+    this.view.stage = null;
+    const cam = l.camera;
+    if (cam?.position && cam?.angles && this.options.framing === 'stage') {
+      const [x, y, z] = cam.position, d = Math.hypot(x, y) * 0.0254, rad = THREE.MathUtils.degToRad;
+      const pitch = rad(((cam.angles[0] + 180) % 360 + 360) % 360 - 180), aside = rad(cam.angles[1]) - Math.atan2(-y, -x);
+      const distance = d / Math.cos(pitch);
+      this.view.center.set(-Math.sin(aside) * d, z * 0.0254 - Math.sin(pitch) * distance, 0);
+      this.view.stage = { distance, pitch, turn: rad(facing) };
+    }
   }
 
   // ---- camera: the framing at any shape of the canvas.
@@ -172,12 +241,13 @@ void main() {
     const { clientWidth: w, clientHeight: h } = this.canvas; if (!w || !h) return;
     this.renderer.setSize(w, h, false); this.camera.aspect = w / h; const size = this.renderer.getDrawingBufferSize(new THREE.Vector2()); this.hdr.setSize(size.x, size.y); this.bloom?.setSize(size.x, size.y);
     if (this.soft) { this.soft.target.setSize(Math.ceil(size.x / 2), Math.ceil(size.y / 2)); SOFT.uSceneSize.value.copy(size); }
-    this.camera.fov = 30; this.camera.updateProjectionMatrix(); this.place();
+    this.camera.fov = this.stageFov || 30; this.camera.updateProjectionMatrix(); this.place();
   }
   place() {
     const { center, size, zoom } = this.view; if (!size) return;
     const tanV = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)), tanH = tanV * this.camera.aspect;
-    const depth = Math.max(size.x, size.z) / 2, distance = Math.max((size.y * 0.62) / tanV, (Math.max(size.x, size.z) * 0.68) / tanH) + depth;
+    const depth = Math.max(size.x, size.z) / 2, distance = this.view.stage?.distance ?? Math.max((size.y * 0.62) / tanV, (Math.max(size.x, size.z) * 0.68) / tanH) + depth;
+    this.view.distance = distance;
     const pitch = this.view.pitch || 0; this.camera.position.set(center.x, center.y + Math.sin(pitch) * distance / zoom, center.z + Math.cos(pitch) * distance / zoom); this.camera.lookAt(center.x, center.y, center.z);
     this.camera.near = Math.max(0.05, distance / zoom / 50); this.camera.far = distance * 10; this.camera.updateProjectionMatrix(); this.camera.updateMatrixWorld();
     const view = this.camera.matrixWorldInverse;
@@ -251,7 +321,7 @@ void main() {
   }
 
   dispose() {
-    this.loading++; this.renderer.setAnimationLoop(null); this.resize.disconnect(); this.intersection.disconnect(); this.unload();
+    this.loading++; this.renderer.setAnimationLoop(null); this.resize.disconnect(); this.intersection.disconnect(); this.unload(); this.parked?.dispose(); this.parked = null;
     const c = this.canvas; c.removeEventListener('pointerdown', this.onDown); c.removeEventListener('pointermove', this.onMove); c.removeEventListener('pointerup', this.onUp); c.removeEventListener('pointercancel', this.onUp); c.removeEventListener('wheel', this.onWheel);
     this.hdr.dispose(); this.bloom?.dispose(); if (this.soft) { this.soft.target.dispose(); this.soft.material.dispose(); SOFT.uSoft.value = false; } this.output.geometry.dispose(); this.output.material.dispose(); this.renderer.dispose();
   }
@@ -271,7 +341,7 @@ const shrink = (scale) => (scale >= 1 ? undefined : (t) => {
   const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * scale)); c.height = Math.max(1, Math.round(img.height * scale));
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true;
 });
-export async function buildHero(manifest, url, manager, time, light, textureScale = 1) {
+export async function buildHero(manifest, url, manager, time, light, textureScale = 1, warm = null) {
   // Each texture once (particle models make materials of their own, many a second).
   const made = [], textureCache = new Map(), textureOf = (loader, address, scope = '') => (file, srgb = false) => {
     const href = address(`textures/${file}`), key = `${scope}${href}#${srgb}`; if (textureCache.has(key)) return textureCache.get(key);
@@ -381,7 +451,9 @@ export async function buildHero(manifest, url, manager, time, light, textureScal
       refitted.push({ w, r });
     }
   };
-  const items = names.filter((k) => k !== 'hero' && k !== 'pedestal' && k !== 'animation-source'), defaults = new Map(), worn = new Map(), wearing = new Map();
+  // companion-N: a form or summon of the hero's, stood beside him on its own bones (below)
+  const isCompanionKey = (k) => k.startsWith('companion-');
+  const items = names.filter((k) => k !== 'hero' && k !== 'pedestal' && k !== 'animation-source' && !isCompanionKey(k)), defaults = new Map(), worn = new Map(), wearing = new Map();
   const heroMeshes = []; root.traverse((o) => { if (o.isMesh) heroMeshes.push(o); });
   for (const name of items) {
     const asset = loaded[name];
@@ -400,7 +472,20 @@ export async function buildHero(manifest, url, manager, time, light, textureScal
     worn.set(name, current);
     putOn(current);
   }
+  // Desktop preview extension: the hero at his LoadoutScale, as the loadout page shows him.
+  if (manifest.heroScale > 0) root.scale.multiplyScalar(manifest.heroScale);
   const turntable = new THREE.Group(); turntable.add(root); if (loaded.pedestal) turntable.add(loaded.pedestal.scene);
+  // The hero's other forms and summons (Lone Druid's bear, Dragon Knight's dragon): whole models of
+  // their own, each on its own clip held in place, put beside him once his pose is known (below).
+  const companions = (manifest.companions || []).map((c) => {
+    const m = loaded[c.owner]; if (!m) return null;
+    const usable = m.animations.filter((x) => x.name && !x.name.startsWith('@') && x.name !== 'bindPose');
+    const clip = usable.find((x) => x.name === c.clip) || usable[0], mixer = new THREE.AnimationMixer(m.scene);
+    if (clip) { holdRootMotion(clip, rootBones(m.scene)); mixer.clipAction(clip).play(); }
+    turntable.add(m.scene);
+    return { ...c, scene: m.scene, mixer };
+  }).filter(Boolean);
+  const isCompanion = (o) => { for (let p = o; p; p = p.parent) if (companions.some((c) => c.scene === p)) return true; return false; };
   const materials = new Map();
   // An item's materials come with it, their textures from its folder: keyed by both.
   // skin: the materials a skin (material group) puts in place of the default ones, by name.
@@ -427,7 +512,7 @@ export async function buildHero(manifest, url, manager, time, light, textureScal
   // Animations: the entry once, then the idle loop; the others on request.
   const mixer = new THREE.AnimationMixer(root), clips = new Map(heroModel.animations.map((a) => [a.name, a]));
   for (const [owner, model] of Object.entries(loaded)) {
-    if (owner === 'hero' || owner === 'pedestal') continue;
+    if (owner === 'hero' || owner === 'pedestal' || isCompanionKey(owner)) continue;
     const fitted = worn.get(owner);
     const privateBones = fitted?.privateBones ?? new Map();
     const ownBones = new Map((fitted?.localBones ?? []).flatMap(({ bone, keys }) => keys.map(key => [key, bone])));
@@ -476,10 +561,29 @@ export async function buildHero(manifest, url, manager, time, light, textureScal
   // Bounds in the idle pose (for framing, shadows and the drag area); then the entry, if any.
   if (idle) start(idleName, 0);
   mixer.update(0); turntable.updateMatrixWorld(true);
+  // Beside the hero, in turn right and left of him, a gap of a quarter of his width apart; the
+  // pedestal is his alone, and the framing below takes them all in.
+  if (companions.length) {
+    for (const c of companions) c.mixer.update(0);
+    turntable.updateMatrixWorld(true);
+    const measure = (o) => new THREE.Box3().setFromObject(o, true);
+    const own = measure(root), width = own.isEmpty() ? 1 : own.max.x - own.min.x, gap = Math.max(width * 0.25, 0.15);
+    let right = own.isEmpty() ? 0.5 : own.max.x, left = own.isEmpty() ? -0.5 : own.min.x;
+    companions.forEach((c, i) => {
+      const b = measure(c.scene), w = b.isEmpty() ? width : b.max.x - b.min.x, mid = b.isEmpty() ? 0 : (b.min.x + b.max.x) / 2;
+      if (i % 2 === 0) { c.scene.position.x = right + gap + w / 2 - mid; right += gap + w; }
+      else { c.scene.position.x = left - gap - w / 2 - mid; left -= gap + w; }
+    });
+    turntable.updateMatrixWorld(true);
+  }
   const samples = [], point = new THREE.Vector3(), heroBox = new THREE.Box3(), box = new THREE.Box3();
   turntable.traverse((o) => { if (!o.isMesh) return; const count = o.geometry.attributes.position.count, step = Math.max(1, Math.ceil(count / 600)); for (let i = 0; i < count; i += step) samples.push([o, i]); });
   const isPedestal = (o) => { for (let p = o; p; p = p.parent) if (p === loaded.pedestal?.scene) return true; return false; };
-  for (const [mesh, i] of samples) { mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld); box.expandByPoint(point); if (!isPedestal(mesh)) heroBox.expandByPoint(point); }
+  const othersBox = new THREE.Box3();
+  for (const [mesh, i] of samples) {
+    mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld); box.expandByPoint(point);
+    if (isCompanion(mesh)) othersBox.expandByPoint(point); else if (!isPedestal(mesh)) heroBox.expandByPoint(point);
+  }
   if (heroBox.isEmpty()) heroBox.copy(box);
   if (loaded.pedestal && manifest.studioPedestal) {
     // The asset's top is y=0, matching the hero's native ground plane. Floating
@@ -488,6 +592,8 @@ export async function buildHero(manifest, url, manager, time, light, textureScal
     pedestal.scale.set(radius,radius,radius);turntable.updateMatrixWorld(true);
     box.copy(heroBox).union(new THREE.Box3().setFromObject(pedestal));
   }
+  // the pedestal is sized to the hero alone; the framing takes in those beside him
+  if (!othersBox.isEmpty()) { heroBox.union(othersBox); box.union(othersBox); }
   // Props (Pudge's clown car, Largo's frogs): one copy per event, at the hero, shown while their
   // animation plays from the event's frame on, their own clip kept in step with the hero's time.
   // Added after the bounds, which are the hero's alone. (No prop of the game uses an attachment.)
@@ -518,7 +624,7 @@ export async function buildHero(manifest, url, manager, time, light, textureScal
       const usable=source.animations.filter(c=>c.name!=='bindPose'&&!c.name.startsWith('@'));
       const named = usable.map((c) => [c, tail(c.name)]).sort((a, b) => b[1] - a[1])[0];
       const clip = named && named[1] >= 2 ? named[0] : usable.find((c) => c.name === info.clips?.[activity||'ACT_DOTA_IDLE']) || usable.find(c=>/(^|[_/])(idle|loop)([_/]|$)/i.test(c.name)) || usable[0] || null;
-      return { scene, clip, materials: own };
+      return { scene, clip, clips: usable, attachments: info.attachments || {}, materials: own };
     },
   };
   // Items' particle textures come with full addresses.
@@ -540,6 +646,8 @@ export async function buildHero(manifest, url, manager, time, light, textureScal
   const model = {
     bones: ((list) => (list.length ? list : [...new Set(Object.values(bones))].filter((b) => b.isBone)))(Object.values(bones).filter((b) => b.name.endsWith('_JNT'))),
     bone: (name) => bones[name.toLowerCase()] || null,
+    // The hero's hitbox sets by name: { bone, min, max } boxes in the bone's space (inches).
+    hitboxes: manifest.hitboxes || {},
     // A point in a bone's own space (inches), in the effects' space.
     boneLocal(name, pos) { const b = bones[name.toLowerCase()]; return b ? pos.clone().multiplyScalar(0.0254).applyMatrix4(b.matrixWorld).applyMatrix4(groupInverse) : pos.clone(); },
     boneMatrix: (b) => toSource(b.matrixWorld.clone()),
@@ -842,7 +950,7 @@ export async function buildHero(manifest, url, manager, time, light, textureScal
     studioGemMaterials(colors) { studioMaterialGems = colors; },
     studioPaintMaterials(paints) {
       studioMaterialPaints = paints;
-      for (const [name, material] of materials) { const p = paints?.[name]; material.userData.paint?.(p ? p.slice(0, 3) : null, p ? p[3] : 0); }
+      for (const [name, material] of materials) { const p = paints?.[name]; material.userData.paint?.(p ?? null); }
     },
     studioEffectsVisible(visible) { lib.group.visible = !!visible; },
  animations: list.map((x) => ({ ...x, loop: loops.has(x.name), duration: clips.get(x.name).duration })),
@@ -855,8 +963,8 @@ export async function buildHero(manifest, url, manager, time, light, textureScal
         for (const [name, material] of materials) material.userData.gem?.(studioMaterialGems[name] ?? null, blend);
       }
       // a material made after the paint came (an item put on since) takes it too
-      if (studioMaterialPaints) for (const [name, material] of materials) { const p = studioMaterialPaints[name]; material.userData.paint?.(p ? p.slice(0, 3) : null, p ? p[3] : 0); }
-      mixer.update(dt); for (const w of worn.values()) w.companion?.mixer.update(dt);
+      if (studioMaterialPaints) for (const [name, material] of materials) { const p = studioMaterialPaints[name]; material.userData.paint?.(p ?? null); }
+      mixer.update(dt); for (const w of worn.values()) w.companion?.mixer.update(dt); for (const c of companions) c.mixer.update(dt);
       // A later event with the same model in the same animation takes over (Ringmaster's box: built, then broken).
       for (const p of props) p.at = currentName === p.sequence && current ? current.time - p.frame / 30 : -1;
       for (const p of props) { const later = props.some((q) => q !== p && q.file === p.file && q.sequence === p.sequence && q.frame > p.frame && q.at >= 0); p.scene.visible = p.at >= 0 && !later; if (p.scene.visible) p.mixer.setTime(p.at); }
@@ -917,10 +1025,12 @@ export async function buildHero(manifest, url, manager, time, light, textureScal
           const itemManager = new THREE.LoadingManager(), tex = textureOf(new THREE.TextureLoader(itemManager), source.url);
           const scenes = await Promise.all(s.models.map((n) => loader.loadAsync(source.url(m.models[n]))));
           const itemCube = cubeOf(source.url, itemManager);
-          for (const [path, info] of Object.entries(m.fxModels || {})) { const file = source.url(info.file); propModels[file] ||= await loader.loadAsync(file); (manifest.fxModels ||= {})[path] ||= { file, clips: info.clips, materials: m.materials, texture: tex, cube: itemCube }; }
+          for (const [path, info] of Object.entries(m.fxModels || {})) { const file = source.url(info.file); propModels[file] ||= await loader.loadAsync(file); (manifest.fxModels ||= {})[path] ||= { file, clips: info.clips, attachments: info.attachments, materials: m.materials, texture: tex, cube: itemCube }; }
           lib.add({ systems: m.systems, snapshots: m.snapshots, textures: Object.fromEntries(Object.entries(m.textures || {}).map(([k, v]) => [k, { ...v, file: source.url(`fx/${v.file}`) }])) });
           scenes.forEach((sc, i) => dress(sc.scene, m.materials, tex, source.url(''), itemCube, m.skins?.[s.models[i]]?.[(s.skin || 0) - 1]));
           await new Promise((done) => { if (!itemManager.itemsTotal || itemManager.itemsLoaded >= itemManager.itemsTotal) done(); else { itemManager.onLoad = done; itemManager.onError = () => {}; } });
+          // desktop preview extension: ready on the GPU before it is put on (Viewer.warm)
+          if (warm) await warm(scenes.map((sc) => sc.scene));
           let companion = null;
           if (s.companion) {
             const c = s.companion, gltf = await loader.loadAsync(source.url(m.models[c.model])), group = new THREE.Group(), mixer = new THREE.AnimationMixer(gltf.scene);
@@ -950,7 +1060,7 @@ export async function buildHero(manifest, url, manager, time, light, textureScal
     },
     dispose() {
       studioDisposed = true; for (const release of studioParts.values()) release(); studioParts.clear(); loaded['animation-source']?.scene.traverse(o=>{o.geometry?.dispose();for(const material of Array.isArray(o.material)?o.material:[o.material])material?.dispose();}); for (const file of studioPropFiles) disposeProp(propModels[file]); studioPropFiles.clear();
-      mixer.stopAllAction(); for (const p of props) p.mixer.stopAllAction(); turntable.traverse((o) => { o.geometry?.dispose(); });
+      mixer.stopAllAction(); for (const p of props) p.mixer.stopAllAction(); for (const c of companions) c.mixer.stopAllAction(); turntable.traverse((o) => { o.geometry?.dispose(); });
       for (const r of wearing.values()) for (const mesh of r.meshes || []) mesh.geometry?.dispose();
       for (const w of defaults.values()) for (const mesh of w.meshes) mesh.geometry?.dispose();
       for (const m of materials.values()) m.dispose(); for (const t of made) t.dispose(); lib.dispose();

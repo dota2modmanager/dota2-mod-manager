@@ -1,20 +1,23 @@
 /* A hero recoloured part by part (issue #422): the window opened from the hero's window in the item
- * builder. It keeps a switch, a colour and, for a picture, a mode per layer, and the layer the editor
+ * builder. It keeps a switch and a look (colour, mode, material) per key: a layer, or a part of a
+ * model and a colour zone of its texture (catalog/paint/paint-recipe.ts), and the key the editor
  * works on; the 3D hero in it is painted from those as they change (catalog/paint/preview-paint.ts).
  * Nothing reaches the game until its button is pressed, and then the main process builds one pak
- * for the hero (src/hero-paint-service.ts), a mod in My mods like any other. */
+ * for the hero (crates/mm-core/src/looks/hero_paint_service.rs), a mod in My mods like any other. */
 import { refreshInstalledIndex } from '../core/installed.ts';
 import { toast } from '../ui/toast.ts';
 import { showPaintModal } from '../catalog/modal/root.tsx';
 import type { PaintCell, PaintModalModel } from '../catalog/paint/PaintModal.tsx';
-import type { PaintLayer } from '../api/content.ts';
+import type { PaintLayer, PaintPartPicture } from '../api/content.ts';
 import type { PreviewSlot } from '../api/preview3d.ts';
 import { closeOverlay } from './catalog/overlay.ts';
 import { isOpen, openWindow } from './item-builder.ts';
 import { toHex } from '../catalog/arcana/tint.ts';
-import { paintValue, splitPaint, type PaintMode } from '../catalog/paint/paint-mode.ts';
+import type { PaintMode } from '../catalog/paint/paint-mode.ts';
+import { MATERIAL_PRESETS, parseLook, partName, splitKey, type Look } from '../catalog/paint/paint-recipe.ts';
 import { previewPaint } from '../catalog/paint/preview-paint.ts';
-import { editorOf, isPicture, layerLabel, paintSummary } from './hero-paint-model.ts';
+import { SET_THEMES } from '../catalog/paint/paint-recipe.ts';
+import { editorOf, isModel, keyLabel, lookOf, moveKey, paintSummary, wantedValues } from './hero-paint-model.ts';
 
 /** What the hero wears, as the hero's window shows him: the 3D stage's slots, and the item in each. */
 export interface PaintPreview { hero: string; slots: PreviewSlot[]; sig: string; items: Record<string, string> }
@@ -24,14 +27,17 @@ export interface PaintState {
   label: string;
   back: () => void;
   layers: PaintLayer[];
+  /** the keys on: layers, and parts and zones of model layers */
   on: Set<string>;
-  colors: Map<string, string>;
-  modes: Map<string, PaintMode>;
+  /** by key; a layer without one takes `all` and `allMode` */
+  looks: Map<string, Look>;
   /** what is in the game now, to say whether the button changes anything */
   installed: Record<string, string> | null;
   all: string;
   allMode: PaintMode;
-  /** the layer the editor works on; null: all that are on */
+  allTo?: string;
+  allDark?: string;
+  /** the key the editor works on; null: all layers that are on */
   selected: string | null;
   busy: boolean;
   vrf: boolean;
@@ -41,6 +47,17 @@ export interface PaintState {
   icons: Record<string, string>;
   gems: { key: string; name: string; hex: string }[];
   preview: PaintPreview | null;
+  /** the model's textures as pictures with their zones, by file; asked for once a model layer is picked */
+  pictures: Record<string, PaintPartPicture>;
+  asked: Set<string>;
+  /** the drawings on parts' textures, by part key */
+  art: Record<string, string>;
+  /** a drawing changed since the pak was built */
+  artChanged: boolean;
+  /** the part being drawn on; null: the colours */
+  drawing: { layer: string; part: string } | null;
+  /** the textures as the game has them, by file; '' while read */
+  bases: Record<string, string>;
 }
 
 const START = '#7f5af0';
@@ -51,13 +68,14 @@ export async function openPaint(hero: string, label: string, back: () => void, p
   const r = await window.api.paint.state(hero, worn);
   if (r.error || !('layers' in r)) { toast(r.error || L`Не удалось прочитать файлы героя`, 'error'); return; }
   const installed = r.installed?.layers ?? null;
-  const split = Object.entries(installed || {}).map(([id, v]) => [id, splitPaint(v)] as const);
+  const looks = new Map<string, Look>();
+  for (const [k, v] of Object.entries(installed || {})) { const l = parseLook(v); if (l) looks.set(k, l); }
+  const first = [...looks.values()].find((l) => l.hex);
   const st: PaintState = {
     hero, label, back, layers: r.layers, installed,
-    on: new Set(split.map(([id]) => id)),
-    colors: new Map(split.map(([id, p]) => [id, p.hex])),
-    modes: new Map(split.map(([id, p]) => [id, p.mode])),
-    all: split[0]?.[1].hex || START,
+    on: new Set(looks.keys()),
+    looks,
+    all: first?.hex || START,
     allMode: 'tint',
     selected: null,
     busy: false,
@@ -67,6 +85,12 @@ export async function openPaint(hero: string, label: string, back: () => void, p
     icons: {},
     gems: [],
     preview,
+    pictures: {},
+    asked: new Set(),
+    art: await window.api.paint.art(hero).catch(() => ({})),
+    artChanged: false,
+    drawing: null,
+    bases: {},
   };
   openWindow(null, true, (key) => { draw(key, st); void pictures(key, st); });
 }
@@ -86,15 +110,17 @@ async function pictures(key: number, st: PaintState): Promise<void> {
   draw(key, st);
 }
 
-/** A layer's colour and mode as it would be sent; an effect has no mode. */
-const colorOf = (st: PaintState, id: string): { hex: string; mode: PaintMode } => {
-  const layer = st.layers.find((l) => l.id === id);
-  return { hex: st.colors.get(id) || st.all, mode: layer && isPicture(layer) ? st.modes.get(id) || st.allMode : 'tint' };
-};
-
-/** The colours the button would put on: a '#rrggbb[:mode]' for each layer that is on. */
-const wanted = (st: PaintState): Record<string, string> =>
-  Object.fromEntries(st.layers.filter((l) => st.on.has(l.id)).map((l) => { const c = colorOf(st, l.id); return [l.id, paintValue(c.hex, c.mode)]; }));
+/** A model layer's parts as pictures with their zones, once, when it is first picked. */
+async function partPictures(key: number, st: PaintState, layerId: string): Promise<void> {
+  const layer = st.layers.find((l) => l.id === layerId);
+  const files = (layer?.parts ?? []).map((p) => p.file).filter((f) => !st.asked.has(f));
+  if (!files.length) return;
+  for (const f of files) st.asked.add(f);
+  const got = await window.api.paint.parts(files, st.hero, layerId).catch(() => ({} as Record<string, PaintPartPicture>));
+  // one it could not read shows no picture and no zones, but does not wait for one
+  for (const f of files) st.pictures[f] = got[f] ?? { picture: '', zones: [] };
+  draw(key, st);
+}
 
 const same = (a: Record<string, string>, b: Record<string, string> | null) =>
   !!b && Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => b[k]?.toLowerCase() === v.toLowerCase());
@@ -105,36 +131,35 @@ function draw(key: number, st: PaintState): void {
   if (!isOpen(key)) return;
   const cell = (id: string): PaintCell | null => {
     if (!st.layers.some((l) => l.id === id)) return null;
-    const c = colorOf(st, id);
-    return { id, on: st.on.has(id), color: c.hex, mode: c.mode, selected: st.selected === id };
+    const c = lookOf(st, id);
+    const sel = st.selected ? splitKey(st.selected).layer === id : false;
+    return { id, on: st.on.has(id), color: c.hex ?? st.all, mode: c.mode, selected: sel };
   };
-  const abilities = st.layers.filter((l) => l.kind === 'ability' || l.kind === 'abilityIcon')
+  const named = (kinds: string[]) => st.layers.filter((l) => kinds.includes(l.kind))
     .reduce<{ key: string; name: string }[]>((out, l) => {
       const k = l.id.slice(l.id.indexOf(':') + 1);
       if (!out.some((a) => a.key === k)) out.push({ key: k, name: l.name || k });
       return out;
     }, []);
-  const items = st.layers.filter((l) => l.kind === 'item' || l.kind === 'itemModel')
-    .reduce<{ key: string; name: string }[]>((out, l) => {
-      const k = l.id.slice(l.id.indexOf(':') + 1);
-      if (!out.some((a) => a.key === k)) out.push({ key: k, name: l.name || k });
-      return out;
-    }, []);
-  const want = wanted(st);
+  const abilities = named(['ability', 'abilityIcon']);
+  const items = named(['item', 'itemModel']);
+  const want = wantedValues(st);
   const m: PaintModalModel = {
     hero: st.label,
     portrait: st.portrait,
-    preview: st.preview && { ...st.preview, paint: previewPaint(st.layers, st.on, (id) => colorOf(st, id), st.preview.items) },
+    preview: st.preview && { ...st.preview, paint: previewPaint(st.layers, want, st.preview.items, st.art) },
     editor: editorOf(st),
+    draw: drawModel(st),
     abilities: abilities.map((a) => ({ key: a.key, name: a.name, picture: st.icons[a.key] || null, effect: cell(`ability:${a.key}`), icon: cell(`abilityIcon:${a.key}`) })),
     own: { effects: cell('effects'), portrait: cell('portrait'), body: cell('body') },
     items: items.map((it) => ({ name: it.name, model: cell(`itemModel:${it.key}`), effect: cell(`item:${it.key}`) })),
-    on: st.on.size,
+    // layers with anything on: a part or zone counts for its layer, not as one more
+    on: new Set(Object.keys(want).map((k) => splitKey(k).layer)).size,
     total: st.layers.length,
-    summary: paintSummary(st.layers.filter((l) => st.on.has(l.id)).map(layerLabel)),
-    action: !Object.keys(want).length
+    summary: paintSummary([...new Set([...Object.keys(want), ...Object.keys(st.art)])].map((k) => keyLabel(st.layers, k))),
+    action: !Object.keys(want).length && !Object.keys(st.art).length
       ? { label: st.installed ? L`Включи хотя бы один слой` : L`Поставить`, icon: 'format_paint', off: true }
-      : same(want, st.installed)
+      : same(want, st.installed) && !st.artChanged && !Object.keys(st.art).length
         ? { label: L`Стоит`, icon: 'check', off: true }
         : { label: st.installed ? L`Обновить` : L`Поставить`, icon: 'format_paint' },
     busy: st.busy,
@@ -143,40 +168,154 @@ function draw(key: number, st: PaintState): void {
   };
   const redraw = () => draw(key, st);
   // items drawn from one texture take one colour in the game: their layers move together
-  const linked = (id: string) => [id, ...(st.layers.find((l) => l.id === id)?.shares ?? [])];
+  const linked = (id: string) => [id, ...(splitKey(id).part || splitKey(id).zone ? [] : st.layers.find((l) => l.id === id)?.shares ?? [])];
+  /** a key's look changed by `f`, and the key on */
+  const change = (id: string, f: (l: Look) => Look) => {
+    for (const x of linked(id)) { st.looks.set(x, f({ ...lookOf(st, x), mats: [...lookOf(st, x).mats] })); st.on.add(x); }
+    redraw();
+  };
+  const select = (id: string) => {
+    st.selected = id;
+    const layer = st.layers.find((l) => l.id === splitKey(id).layer);
+    if (layer && isModel(layer)) void partPictures(key, st, layer.id);
+    redraw();
+  };
   const toggle = (id: string) => {
     const off = st.on.has(id);
     for (const x of linked(id)) if (off) st.on.delete(x); else st.on.add(x);
-    if (!off) st.selected = id;
+    if (!off) { select(id); return; }
     redraw();
   };
-  const color = (id: string, hex: string) => { for (const x of linked(id)) { st.colors.set(x, hex); st.on.add(x); } redraw(); };
   showPaintModal(key, m, {
     back: st.back,
     close: closeOverlay,
     toggle,
-    color,
-    select: (id) => { st.selected = id; redraw(); },
+    color: (id, hex) => change(id, (l) => ({ ...l, hex })),
+    select,
     editor: {
       color: (hex) => {
-        if (st.selected) { color(st.selected, hex); return; }
+        if (st.selected) { change(st.selected, (l) => ({ ...l, hex })); return; }
         st.all = hex;
-        for (const id of st.on) st.colors.set(id, hex);
+        for (const id of st.on) if (!splitKey(id).part && !splitKey(id).zone) st.looks.set(id, { ...lookOf(st, id), hex });
         redraw();
       },
       mode: (mode) => {
-        if (st.selected) { for (const x of linked(st.selected)) { st.modes.set(x, mode); st.on.add(x); } redraw(); return; }
+        if (st.selected) { change(st.selected, (l) => ({ ...l, mode, hex: l.hex ?? st.all, to: mode === 'grad' ? l.to ?? '#ffb020' : l.to })); return; }
         st.allMode = mode;
-        for (const id of st.on) st.modes.set(id, mode);
+        // a layer with a look of its own takes the mode too; a layer's three colours are a model's
+        for (const id of st.on) {
+          const k = splitKey(id), layer = st.layers.find((l) => l.id === k.layer);
+          if (k.part || k.zone || !layer) continue;
+          const own = st.looks.get(id);
+          if (own) st.looks.set(id, { ...own, mode: mode === 'trio' && !isModel(layer) ? 'tint' : mode });
+        }
         redraw();
       },
+      keep: () => { if (st.selected) change(st.selected, (l) => ({ ...l, hex: null })); },
+      at: (n) => { if (st.selected) change(st.selected, (l) => ({ ...l, at: n, mode: l.mode === 'trio' ? 'trio' : 'grad', hex: l.hex ?? st.all })); },
+      to: (hex) => {
+        if (st.selected) { change(st.selected, (l) => ({ ...l, to: hex, mode: l.mode === 'trio' ? 'trio' : 'grad', hex: l.hex ?? st.all })); return; }
+        st.allTo = hex;
+        for (const [id, l] of st.looks) if (l.mode === 'trio') st.looks.set(id, { ...l, to: hex });
+        redraw();
+      },
+      dark: (hex) => {
+        if (st.selected) { change(st.selected, (l) => ({ ...l, dark: hex, mode: 'trio', hex: l.hex ?? st.all })); return; }
+        st.allDark = hex;
+        for (const [id, l] of st.looks) if (l.mode === 'trio') st.looks.set(id, { ...l, dark: hex });
+        redraw();
+      },
+      // a ready set: every layer on, in these three colours and nothing of its own
+      theme: (name) => {
+        const t = SET_THEMES.find((x) => x.key === name);
+        if (!t) return;
+        st.selected = null;
+        st.looks.clear();
+        st.on = new Set(st.layers.map((l) => l.id));
+        st.all = t.accent;
+        st.allMode = 'trio';
+        st.allTo = t.light;
+        st.allDark = t.dark;
+        redraw();
+      },
+      mat: (i, n) => { if (st.selected) change(st.selected, (l) => ({ ...l, mats: l.mats.map((x, j) => (j === i ? n : x)) })); },
+      preset: (name) => {
+        const p = MATERIAL_PRESETS.find((x) => x.key === name);
+        if (p && st.selected) change(st.selected, (l) => ({ ...l, mats: [...p.mats] }));
+      },
+      part: (part) => { if (st.selected) select(moveKey(st.selected, { part })); },
+      zone: (zone) => { if (st.selected) select(moveKey(st.selected, { zone })); },
       all: () => { st.selected = null; redraw(); },
       toggle: () => { if (st.selected) toggle(st.selected); },
     },
-    every: (on) => { st.on = new Set(on ? st.layers.map((l) => l.id) : []); redraw(); },
+    every: (on) => { st.on = new Set(on ? [...st.layers.map((l) => l.id), ...[...st.looks.keys()].filter((k) => k.includes('@') || k.includes('~'))] : []); redraw(); },
     apply: () => void apply(key, st),
+    drawing: {
+      part: (part) => { if (st.drawing) { st.drawing = { ...st.drawing, part }; redraw(); void base(key, st); } },
+      save: (partKey, png) => void saveArt(key, st, partKey, png),
+      done: () => { st.drawing = null; redraw(); },
+    },
+    draw: () => {
+      const k = st.selected ? splitKey(st.selected) : null;
+      const parts = st.layers.find((l) => l.id === k?.layer)?.parts ?? [];
+      if (!k || !parts.length) return;
+      // the part of that name is the model itself; the first by name may be an effect's shell
+      st.drawing = { layer: k.layer, part: k.part ?? (parts.find((p) => /_body(_color)?$/.test(p.id)) ?? parts[0]).id };
+      redraw();
+      void base(key, st);
+    },
     getTool: () => void getTool(key, st),
   });
+}
+
+function drawModel(st: PaintState): PaintModalModel['draw'] {
+  const d = st.drawing;
+  const parts = st.layers.find((l) => l.id === d?.layer)?.parts ?? [];
+  const part = parts.find((p) => p.id === d?.part);
+  if (!d || !part) return null;
+  const partKey = `${d.layer}@${d.part}`;
+  const own = [st.all, st.allTo, st.allDark].filter((c): c is string => !!c);
+  return {
+    key: partKey,
+    parts: parts.map((p) => ({ id: p.id, name: partName(p.id) })),
+    part: d.part,
+    base: st.bases[part.file] || null,
+    art: st.art[partKey] ?? null,
+    colors: [...new Set([...own, '#c40f2c', '#e8e4e0', '#17171d'])],
+  };
+}
+
+/** The texture of the part being drawn on, read once. */
+async function base(key: number, st: PaintState): Promise<void> {
+  const d = st.drawing;
+  const file = st.layers.find((l) => l.id === d?.layer)?.parts?.find((p) => p.id === d?.part)?.file;
+  if (!file || file in st.bases) return;
+  st.bases[file] = '';
+  const r = await window.api.paint.artBase(file).catch(() => ({ error: L`Не удалось прочитать текстуру` }));
+  if (r.error || !('picture' in r)) {
+    delete st.bases[file];
+    st.drawing = null;
+    toast(r.error || L`Не удалось прочитать текстуру`, 'error', 8000);
+  } else st.bases[file] = r.picture;
+  draw(key, st);
+}
+
+/** One save at a time, so a later stroke is not written over by an earlier one. */
+let saving: Promise<unknown> = Promise.resolve();
+
+async function saveArt(key: number, st: PaintState, partKey: string, png: string | null): Promise<void> {
+  if (png) st.art[partKey] = png;
+  else delete st.art[partKey];
+  st.artChanged = true;
+  draw(key, st);
+  const done = saving.then(() => window.api.paint.artSave(st.hero, partKey, png));
+  saving = done.catch(() => undefined);
+  const r = await done.catch(() => ({ error: L`Не удалось сохранить рисунок` }));
+  if (r.error) { toast(r.error, 'error', 8000); return; }
+  // the part's small picture and zones, as drawn on
+  const k = splitKey(partKey);
+  const file = st.layers.find((l) => l.id === k.layer)?.parts?.find((p) => p.id === k.part)?.file;
+  if (file) { st.asked.delete(file); await partPictures(key, st, k.layer); }
 }
 
 /** ValveResourceFormat, downloaded once; the window says whether it came. */
@@ -192,8 +331,8 @@ async function getTool(key: number, st: PaintState): Promise<void> {
 }
 
 async function apply(key: number, st: PaintState): Promise<void> {
-  const want = wanted(st);
-  if (st.busy || !Object.keys(want).length) return;
+  const want = wantedValues(st);
+  if (st.busy || (!Object.keys(want).length && !Object.keys(st.art).length)) return;
   st.busy = true;
   draw(key, st);
   const r = await window.api.paint.install(st.hero, want, st.label, worn(st));
@@ -202,6 +341,7 @@ async function apply(key: number, st: PaintState): Promise<void> {
     toast(r.error || L`Не удалось перекрасить героя`, 'error', 8000);
   } else {
     st.installed = want;
+    st.artChanged = false;
     await refreshInstalledIndex();
     // textures Valve's compiler could not build again went in as the game has them: say so, not "done"
     const left = (r.record.generated as { left?: number } | undefined)?.left ?? 0;

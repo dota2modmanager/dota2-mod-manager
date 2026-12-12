@@ -204,7 +204,7 @@ function jsFiles(dir, skip) {
 const SIDES = [
   // the window's dictionary is i18n.js plus the screens 3.0 added (renderer/locales/en-more.js),
   // which i18n.js reads as a fallback: one table, kept in two files so neither outgrows its budget
-  { name: 'renderer', dict: 'renderer/i18n.js', more: ['renderer/locales/en-more.js'], calls: ['L', 'tr'], files: jsFiles('renderer', ['renderer/i18n.js', 'renderer/locales/en-more.js']) },
+  { name: 'renderer', dict: 'renderer/i18n.js', more: ['renderer/locales/en-more.js', 'renderer/locales/en-decor.js', 'renderer/locales/en-profile.js', 'renderer/locales/en-event.js'], calls: ['L', 'tr'], files: jsFiles('renderer', ['renderer/i18n.js', 'renderer/locales/en-more.js', 'renderer/locales/en-decor.js']) },
   { name: 'main', dict: 'src/i18n-en.ts', calls: ['t'], files: jsFiles('src', ['src/i18n.ts', 'src/i18n-en.ts']) },
 ];
 

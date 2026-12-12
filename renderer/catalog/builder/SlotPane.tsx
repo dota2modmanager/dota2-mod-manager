@@ -12,7 +12,7 @@ import type { SlotPaneActions, SlotPaneModel, SlotView } from './model.ts';
 import type { EffectGroup } from './logic.ts';
 import { BuilderFoot, CosThumb, EmptySearch, FxThumb, PickerSearch } from './parts.tsx';
 
-/** The words on an item's note tag (src/arcana-notes.ts); the note itself is its tooltip, and the
+/** The words on an item's note tag (crates/mm-core/src/arcana/arcana_notes.rs); the note itself is its tooltip, and the
  *  chosen item's note is spelled out under its name at the foot, beside the button that puts it on. */
 const NOTE_TAG = { issues: () => L`Есть баги`, broken: () => L`Сломана`, untested: () => L`Не проверено` } as const;
 
@@ -44,6 +44,7 @@ export function SlotPane({ m, actions, gems, gemCount }: { m: SlotPaneModel; act
   };
   const tabs: { id: SlotView; label: string; count: number | string; off?: boolean; hint?: string; shortLabel?: string }[] = [
     { id: 'items', label: L`Предметы`, count: m.optionsCount + 1 },
+    ...(m.replacement ? [{ id: 'replacement' as const, label: L`Заменить предмет`, count: m.optionsCount, off: m.replacement.disabled }] : []),
     ...(m.styles ? [{ id: 'styles' as const, label: L`Стиль`, count: m.styles.length }] : []),
     ...(m.effects ? [{ id: 'effects' as const, label: L`Эффекты`, count: m.effects.picked ? `${m.effects.picked} / ${m.effects.count}` : m.effects.count,
       off: !m.effects.enabled, hint: L`Эффект добавляется к предмету: сначала выбери его.` }] : []),
@@ -64,22 +65,31 @@ export function SlotPane({ m, actions, gems, gemCount }: { m: SlotPaneModel; act
         </div>
         {m.view !== 'styles' && m.view !== 'gems' && <PickerSearch id="itemSlotSearch" value={m.query} onChange={actions.search} inputRef={search} />}
       </div>
+      {m.replacement && (
+        <div className="ward-shelf-note ward-replacement">
+          <span className="ward-replacement-flow"><b>{cosmeticName(m.replacement.sourceName)}</b><span aria-hidden="true">→</span><b>{cosmeticName(m.replacement.targetName)}</b></span>
+          <span className="ward-replacement-note" role="note">{L`Этот вид увидишь только ты; он будет у всех, кто носит заменяемый предмет.`}</span>
+        </div>
+      )}
       <div className="ward-scroll" key={m.view}>
         {m.view === 'gems' && gems}
-        {m.view === 'items' && (
+        {(m.view === 'items' || m.view === 'replacement') && (
           <div className="item-pick-grid ward-grid" id="itemPickGrid">
             {m.options.length ? m.options.map((o, i) => (
               <button key={o.id || 'stock'} className={`card item-pick-card ${o.picked ? 'picked' : ''} ${o.on ? 'installed' : ''}`}
                 data-item-option={o.id} data-rarity={o.rarity || undefined} aria-pressed={o.picked}
-                style={stagger(i)} onClick={() => actions.choose(o.id)}>
+                style={stagger(i)} onClick={() => m.view === 'replacement' ? actions.replacement(o.id) : actions.choose(o.id)}>
                 <div className="card-media">
-                  {o.id === '' ? <div className="noimg"><span className="ms">block</span></div> : <CosThumb name={o.name} fallback={m.slotIcon} />}
+                  {o.id === '' ? <div className="noimg"><span className="ms">block</span></div>
+                    : o.id === m.emptyId ? <div className="noimg"><span className="ms">check_box_outline_blank</span></div> : <CosThumb name={o.name} fallback={m.slotIcon} />}
                   {o.note && <div className="media-tags"><span className="mtag warn" title={o.note.text}>{NOTE_TAG[o.note.status]()}</span></div>}
                 </div>
                 <div className="card-body">
                   <div className="card-name" title={o.name}>{cosmeticName(o.name)}</div>
                   <div className="card-meta">
-                    {o.on ? <span className="ward-on">{L`Надето`}</span>
+                    {m.view === 'replacement' ? null : o.on ? (m.held
+                      ? <span className="ward-on held" title={L`Приостановлено матч-режимом`}><span className="ms" aria-hidden="true">pause_circle</span>{L`На паузе`}</span>
+                      : <span className="ward-on">{L`Надето`}</span>)
                       : <>{o.rarityName && <span className="set-rarity">{o.rarityName}</span>}{o.year && <span>{o.year}</span>}</>}
                   </div>
                 </div>
@@ -150,6 +160,11 @@ export function SlotPane({ m, actions, gems, gemCount }: { m: SlotPaneModel; act
       </div>
       <div className="item-picker-foot" id="itemPickFoot">
         <BuilderFoot action={m.action} onApply={actions.apply}
+          extra={m.hide && actions.hide && (
+            <button className={`btn event-hide ${m.hide.on ? 'on' : ''}`} id="itemHideBtn" disabled={m.hide.off} onClick={actions.hide}>
+              <span className="ms">{m.hide.icon}</span>{m.hide.label}
+            </button>
+          )}
           summary={<><b>{cosmeticName(m.summary.name)}</b>{m.summary.effects ? ` · ${m.summary.effects}` : ''}
             {noted && <span className="item-note" role="note"><span className="ms">warning</span>{noted.text}</span>}</>} />
       </div>

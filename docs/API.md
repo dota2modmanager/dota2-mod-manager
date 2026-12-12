@@ -235,6 +235,7 @@ the code, not in this page.
 | [`src/types.ts`](#srctypests) | The shapes the main process hands between its modules: a record of the library and the files it |
 | [`src/ui-lang.ts`](#srcui-langts) | The window's language on the very first start, before the person has picked one: the system's. |
 | [`src/uninstall-args.ts`](#srcuninstall-argsts) | Whether this run of the app is the uninstaller asking what to take along. |
+| [`src/unported-channels.ts`](#srcunported-channelsts) | What the window calls that this build does not do yet. |
 | [`src/unusual-effects.ts`](#srcunusual-effectsts) | The game's unusual and ethereal effects, read out of items_game.txt (issue #393). An owned |
 | [`src/update-impact.ts`](#srcupdate-impactts) | Which installed mods a Dota update reached. |
 | [`src/updater.ts`](#srcupdaterts) | Where an installed copy looks for a new version, and on which channel. |
@@ -14138,6 +14139,49 @@ export const isUninstallRun = (argv: readonly unknown[] = []): boolean => argv.i
 ```
 
 A person removing the program, which is the only case the window may open in.
+
+## src/unported-channels.ts
+
+What the window calls that this build does not do yet.
+
+The window (renderer/) and its bridge (src/page/api.js) are the Tauri build's, where these
+channels are answered in Rust. Each one here gets a handler (src/ipc-unported.ts) so a call
+fails with a sentence instead of "No handler registered", and the guard lets it through with
+any arguments, since nothing reads them. A channel leaves this list when a module of its own
+answers it: test/ipc-contract.test.js fails when one is both here and handled elsewhere.
+
+### `UNPORTED`
+
+```ts
+export const UNPORTED: readonly string[] = [
+```
+
+The channels, by name.
+
+### `UNPORTED_QUIET`
+
+```ts
+export const UNPORTED_QUIET: Readonly<Record<string, unknown>> =
+```
+
+The few the window asks at every start, answered with "nothing here" in the shape it expects
+ (renderer/api/), so a feature that is not here stays out of sight instead of failing.
+
+### `UNPORTED_MESSAGE`
+
+```ts
+export const UNPORTED_MESSAGE = 'This is not in the Node build yet.'
+```
+
+What a call to one of them says.
+
+### `UNPORTED_ARGS`
+
+```ts
+export const UNPORTED_ARGS: Record<string, Check[]> = Object.fromEntries(UNPORTED.map((c) => [c, Array(8).fill(ANY)]))
+```
+
+Their argument checks: up to eight arguments, of anything.
 
 ## src/unusual-effects.ts
 

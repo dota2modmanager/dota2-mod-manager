@@ -10,8 +10,9 @@ export interface Tag {
   icon?: string;
   title?: string;
   /** the pill opens a window: 'covers' is the list of who covers the row (views/library/covers.ts),
-   * 'prePatch' what a Dota update changed under the mod (views/library/pre-patch.ts) */
-  opens?: 'covers' | 'prePatch';
+   * 'prePatch' what a Dota update changed under the mod (views/library/pre-patch.ts),
+   * 'staleMap' the fix for a terrain the game's new map left behind (views/library/stale-map.ts) */
+  opens?: 'covers' | 'prePatch' | 'staleMap';
 }
 
 /** A row's picture: a preview, a picture fetched by name when it scrolls near, or only a glyph. */
@@ -90,6 +91,8 @@ export interface ExternalRowModel {
   /** a cursor or font set is adopted whole, never switched or deleted here */
   simple: boolean;
   adopt: { title: string } | null;
+  /** the app's own file: no switch, no label, no delete, nothing to adopt */
+  own: boolean;
   splittable: boolean;
   /** the user gave the file a name of their own (library/labels.ts) */
   labelled: boolean;
@@ -114,18 +117,52 @@ export interface BannersModel {
   stranded: { suffix: string; modFiles: number }[];
   /** -language in Steam's launch options; followed when it names our folder */
   launchLang: { lang: string; followed: boolean } | null;
+  /** English text with the Russian voice downloaded: the voices are Russian too */
+  russianVoice: boolean;
   /** Minify beside us (core/minify-notice.ts), with the folders it and we build into */
   minify: { case: string; kind: string; folder: string; mounted: string | null; ourFolder: string; reservedLabel: string | null; ourMods: number } | null;
   prelaunch: boolean;
   /** fonts and cursors Steam put back, with no archive left to reinstall from */
   stuck: string[];
-  /** catalog mods whose author published a new version, by name (src/mod-update.ts) */
+  /** catalog mods whose author published a new version, by name (crates/mm-core/src/install/mod_update.rs) */
   updates: string[];
   /** catalog mods the catalog no longer lists, by name (catalog/mods.ts delistedFrom) */
   delisted: string[];
-  /** installed mods the signed config revokes, with its words (src/remote-config-format.ts) */
+  /** installed mods the signed config revokes, with its words (crates/mm-core/src/catalog/remote_config.rs) */
   revoked: Array<{ id: string; name: string; text: string }>;
   repair: RepairState;
+}
+
+/** One card of the event rewards shelf over the list (views/library/rewards.ts, event/rewards.ts). */
+export interface RewardCardModel {
+  at: number;
+  icon: string;
+  label: string;
+  /** the manifest's webp, shown instead of the icon when it loads; null while locked, so a
+   *  reward not yet won never asks for its picture */
+  preview: string | null;
+  /** the archive's size in bytes, small print under the name */
+  size: number | null;
+  /** locked: the road has not reached the mark; soon: reached, its reward not picked yet or the
+   *  manifest does not name it; ready: downloadable; installing: a download is in flight;
+   *  installed: in the list below */
+  state: 'locked' | 'soon' | 'ready' | 'installing' | 'installed';
+  /** how much of the archive arrived, while installing; null once it is being put in */
+  percent: number | null;
+  /** the installed record's id, for the delete that leaves the card downloadable again */
+  recordId: string | null;
+  /** a prize whose origin the shelf does not tell (the site's gift, the login prize): locked it
+   *  is only a question mark and "???", with no hint of how it is won */
+  secret?: boolean;
+}
+
+/** The shelf over the list: its cards, and whether the manifest could not be read at all. */
+export interface RewardsShelfModel {
+  cards: RewardCardModel[];
+  /** no network and no cached manifest: the rewards cannot be named or downloaded */
+  offline: boolean;
+  /** the gift code field: shown while the site's gift is still locked */
+  showGiftCode: boolean;
 }
 
 export interface LibraryModel {
@@ -135,6 +172,8 @@ export interface LibraryModel {
   motion: number;
   noticeHtml: string;
   banners: BannersModel;
+  /** the event's rewards over the list: null when the event is over and nothing was reached */
+  rewards: RewardsShelfModel | null;
   search: string;
   stats: string;
   /** the "select all" line over the mods, when there are mods to select */
@@ -160,6 +199,10 @@ export interface LibraryActions {
   toggleMember: (packId: string, memberId: string) => Promise<void>;
   removeMember: (packId: string, memberId: string) => void;
   remove: (id: string) => void;
+  /** the rewards shelf: install the mark's reward from the event manifest (views/library/rewards.ts) */
+  rewardInstall: (at: number) => void;
+  /** the rewards shelf: spend a gift code typed in the field; answers whether it opened */
+  giftRedeem: (code: string) => Promise<boolean>;
   adopt: (id: string) => Promise<void>;
   menu: (id: string) => { label?: string; icon?: string; separator?: boolean; disabled?: boolean; danger?: boolean; onPick?: () => void }[] | null;
   reorder: (id: string, to: number) => Promise<void>;
@@ -167,6 +210,8 @@ export interface LibraryActions {
   covers: (key: string) => void;
   /** the window that lists what a Dota update changed under a mod, and what to do about it */
   prePatch: (id: string) => void;
+  /** the window that fixes a terrain the game's new map left behind (views/library/stale-map.ts) */
+  staleMap: (id: string) => void;
   banner: (id: string, data?: string) => Promise<void>;
   enableAll: (on: boolean) => void;
   disableCosmetics: () => void;

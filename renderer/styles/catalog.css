@@ -28,7 +28,10 @@
   cursor: pointer;
   aspect-ratio: 16 / 9;
   background: var(--surface-solid);
-  transition: transform 0.25s var(--ease), border-color 0.25s, box-shadow 0.25s var(--ease);
+  /* only the lift moves, on its own layer: WebKitGTK repaints a fading shadow and border on the
+     CPU every frame, which stuttered under the pointer, so those change in a single paint */
+  transition: transform 0.25s var(--ease);
+  will-change: transform;
   animation: cardIn 0.4s var(--ease) both;
   animation-delay: calc(var(--i) * 24ms);
 }
@@ -42,6 +45,7 @@
   object-fit: cover;
   display: block;
   transition: transform 0.4s var(--ease);
+  will-change: transform;
 }
 .cat-tile:hover img, .cat-tile:hover video { transform: scale(1.06); }
 .cat-tile .ct-shade {
@@ -92,12 +96,15 @@
    off screen and remember how tall it was, so the scrollbar does not lie. Measured on that
    category: 15.8ms average frame and 74 frames over 20ms became 7.0ms and none.
    On the grid only - the "recently added" strip snaps as it scrolls, and skipping the
-   rendering of a snap target is asking for an argument between the two. */
-.grid .card {
+   rendering of a snap target is asking for an argument between the two.
+   Cosmetics only now: a mod card is drawn only near the screen (catalog/card/ModGrid.tsx),
+   and one skipped would be measured at the guessed 250px instead of its own height. */
+.grid .card[data-cos] {
   content-visibility: auto;
   contain-intrinsic-size: auto 250px;
 }
-/* where the next page of a long list joins (ui/growing.ts): a whole row, and nothing to see */
+/* where the next page of a long list joins (ui/growing.ts): a whole row, and nothing to see;
+   in a windowed list (ui/windowed.ts) the same element, as tall as the rows it stands in for */
 .grid-more { grid-column: 1 / -1; height: 1px; margin-top: -1px; }
 .group-title {
   grid-column: 1 / -1;
@@ -171,78 +178,6 @@
 /* the catalog's own search field, sized by itself rather than by the column it sits in */
 .item-picker-search { align-self: flex-start; }
 .item-hero-slots { margin-top: var(--space-4); }
-/* The hero in 3D (catalog/preview3d): a stage as wide as the window, the note over its middle. */
-.preview3d-toggle { margin-left: auto; margin-right: var(--space-6); flex-shrink: 0; }
-.preview3d-toggle.on { background: var(--md-primary-container); color: var(--md-on-primary-container, var(--text)); }
-.preview3d {
-  position: relative;
-  height: 360px;
-  margin-top: var(--space-4);
-  border-radius: var(--radius-md);
-  background: radial-gradient(ellipse at 50% 85%, var(--surface-hover), var(--bg-deep) 70%);
-  overflow: hidden;
-}
-.preview3d-stage, .preview3d-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-/* the hero's own colour behind it, as its showcase in the game has it (scene.ts sets --stage-tint) */
-.preview3d-stage { background: radial-gradient(ellipse 90% 55% at 50% 55%, color-mix(in srgb, var(--stage-tint, transparent) 32%, transparent), transparent 80%); }
-.preview3d-stage canvas { cursor: grab; outline: none; }
-.preview3d-stage canvas:active { cursor: grabbing; }
-.preview3d-stage canvas:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
-/* over the stage: what it plays and the way back; quiet, the hero is what is looked at */
-.preview3d-tools {
-  position: absolute;
-  z-index: 2;
-  top: var(--space-3);
-  left: var(--space-3);
-  right: var(--space-3);
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.preview3d-tools .custom-select-wrap { flex: 0 1 auto; min-width: 0; max-width: 70%; }
-.preview3d-tools[data-busy='true'] .custom-select-icon { animation: preview3dSpin 1s linear infinite; }
-.preview3d-home { margin-left: auto; flex-shrink: 0; }
-/* the moves, while the pointer is over the stage: they are not worth the room the rest of the time */
-.preview3d-hint {
-  position: absolute;
-  z-index: 2;
-  left: var(--space-3);
-  right: var(--space-3);
-  bottom: var(--space-3);
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-1) var(--space-3);
-  font-size: var(--text-xs, 12px);
-  color: var(--text-muted);
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity var(--dur-fast);
-}
-.preview3d:hover .preview3d-hint, .preview3d:focus-within .preview3d-hint { opacity: 1; }
-.preview3d-hint b { font-weight: 600; color: var(--text); }
-.preview3d-missing + .preview3d-hint { bottom: var(--space-7); }
-.preview3d-note {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-3);
-  padding: var(--space-5);
-  text-align: center;
-  color: var(--text-muted);
-}
-.preview3d[data-status='loading'] .preview3d-note .ms { animation: preview3dSpin 1s linear infinite; }
-@keyframes preview3dSpin { to { rotate: 360deg; } }
-.preview3d-missing {
-  position: absolute;
-  left: var(--space-3);
-  bottom: var(--space-3);
-  font-size: var(--text-xs, 12px);
-  opacity: 0.7;
-}
 .item-fx-head { margin-top: var(--space-5); }
 .item-fx-hint { margin-bottom: var(--space-3); }
 /* the game's own unusual effects under the builder's cards: names only, so buttons rather than cards */
@@ -281,7 +216,7 @@
   color: var(--text-muted);
 }
 .item-picker-sum b { color: var(--text); font-weight: 600; }
-/* what is known to go wrong with the chosen item in the game (src/arcana-notes.ts), under its name
+/* what is known to go wrong with the chosen item in the game (crates/mm-core/src/arcana/arcana_notes.rs), under its name
    and next to the button that puts it on, where it is read before the click */
 .item-picker-sum .item-note {
   display: flex;
@@ -360,7 +295,9 @@
      what a card in the first screenful slides on when a chip reorders the grid (ModGrid.tsx),
      and a stylesheet holding it would pin the card where it stood. The two compose, so a card
      can slide and lift at once. */
-  transition: translate 0.25s var(--ease), scale 0.25s var(--ease), border-color 0.25s, box-shadow 0.25s var(--ease), background 0.25s;
+  /* composited lift; border, background and shadow change in one paint (see .cat-tile) */
+  transition: translate 0.25s var(--ease), scale 0.25s var(--ease);
+  will-change: transform;
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -384,7 +321,24 @@
   width: 100%; height: 100%;
   object-fit: cover;
   display: block;
-  transition: transform 0.45s var(--ease);
+  transition: transform 0.45s var(--ease), opacity var(--dur-medium-long) var(--ease);
+  will-change: transform;
+}
+/* A picture on its way: the spinner (base.css) in the middle of the box, and the picture fading
+   in over it once it has arrived, instead of the box sitting blank and the picture snapping in
+   line by line. Media.tsx marks it ready on load. */
+.card-media img[data-owned='react']:not([data-ready]) { opacity: 0; }
+.card-media:has(> img[data-owned='react']:not([data-ready]))::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  border-radius: 50%;
+  border: var(--space-px) solid color-mix(in srgb, var(--md-primary) 16%, transparent);
+  border-top-color: var(--md-primary);
+  animation: spin var(--dur-spin) linear infinite, spinnerIn var(--dur-medium) var(--ease) var(--dur-base) both;
 }
 .card:hover .card-media img, .card:hover .card-media video { transform: scale(1.07); }
 .noimg {
@@ -422,8 +376,7 @@
   text-transform: uppercase;
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(14, 12, 20, 0.68);
-  backdrop-filter: blur(10px);
+  background: rgba(14, 12, 20, 0.86);
   color: var(--primary-soft);
   border: 1px solid color-mix(in srgb, var(--md-primary) 28%, transparent);
 }
@@ -548,6 +501,12 @@
   color: var(--primary-soft);
   box-shadow: 0 0 14px color-mix(in srgb, var(--md-primary) 20%, transparent);
 }
+/* a name that opens the person in the app, and the page the catalog links them to beside it */
+.author-chip-pair { display: inline-flex; align-items: center; gap: 2px; }
+.author-chip-link { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--text-faint); cursor: pointer; transition: all 0.2s var(--ease); }
+.author-chip-link .ms { font-size: 12px; }
+.author-chip-link:hover { border-color: var(--primary); color: var(--primary-soft); }
+.author-chip-link:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 .empty-note {
   color: var(--text-muted);
@@ -592,8 +551,7 @@
   text-transform: uppercase;
   padding: 5px 11px 5px 8px;
   border-radius: 999px;
-  background: rgba(14, 12, 20, 0.72);
-  backdrop-filter: blur(10px);
+  background: rgba(14, 12, 20, 0.86);
   color: var(--primary-soft);
   border: 1px solid color-mix(in srgb, var(--md-primary) 32%, transparent);
   cursor: pointer;
@@ -621,8 +579,7 @@
   justify-content: center;
   border: 1px solid color-mix(in srgb, var(--md-primary) 28%, transparent);
   border-radius: 999px;
-  background: rgba(14, 12, 20, 0.68);
-  backdrop-filter: blur(10px);
+  background: rgba(14, 12, 20, 0.86);
   color: var(--primary-soft);
   opacity: 0;
 }
@@ -645,8 +602,7 @@
   justify-content: center;
   border: 1px solid color-mix(in srgb, var(--md-primary) 28%, transparent);
   border-radius: 999px;
-  background: rgba(14, 12, 20, 0.68);
-  backdrop-filter: blur(10px);
+  background: rgba(14, 12, 20, 0.86);
   color: var(--text-muted);
   opacity: 0;
   transform: scale(0.86);
@@ -695,29 +651,7 @@
 .modal-title-row .fav-btn.on { border-color: rgba(251, 113, 133, 0.45); }
 .rail-item.fav .ms { color: var(--accent); }
 
-/* ============ Cosmetics: same .card/.grid/.toolbar as the mod catalog ============ */
-
-/* icon-loader target inside a .card-media — sized to fill it, same as a plain <img> would */
-.card-thumb { display: block; width: 100%; height: 100%; }
-.cat-search { width: 240px; }
-.cat-search input { border: none; background: none; color: var(--text); font: inherit; font-size: 13px; width: 100%; outline: none; }
-
-/* A picture the wiki simply does not have: the tile still has to look like a finished
-   card, not a broken image — the slot's own icon on the same soft glow as everywhere. */
-.card-thumb .noimg {
-  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--md-primary) 16%, transparent), transparent 68%);
-}
-.card-thumb .noimg .ms { font-size: 34px; }
-
-/* a look with no picture on the wiki: the same soft glow the cards use, not an empty box */
-.modal-media.cos {
-  display: flex; align-items: center; justify-content: center;
-  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--md-primary) 18%, transparent), transparent 70%), var(--bg-elev);
-}
-.modal-media.cos .noimg .ms { font-size: 64px; }
-
-/* "…and N more" under a search grid that was cut short */
-.search-more { color: var(--text-faint); font-size: 12.5px; padding: 14px 2px 0; text-align: center; }
+/* ============ Cosmetics: in cosmetics.css ============ */
 
 /* Library: head of the cosmetics section — its own select-all, count and bulk switch,
    mirroring .lib-listhead above the mods */
@@ -775,7 +709,9 @@
   text-align: left;
   animation: cardIn 0.35s var(--ease) both;
   animation-delay: calc(var(--i) * 12ms);
-  transition: transform 0.2s var(--ease), border-color 0.2s, box-shadow 0.2s var(--ease);
+  /* composited lift only; border, shadow and the portrait's filter change in one paint (.cat-tile) */
+  transition: transform 0.2s var(--ease);
+  will-change: transform;
 }
 .hero-tile:hover {
   transform: translateY(-2px) scale(1.04);
@@ -798,7 +734,6 @@
   /* the selection portraits are taller than the tile: keep the face, lose the feet */
   object-position: center 22%;
   filter: saturate(0.85) brightness(0.9);
-  transition: filter 0.2s;
 }
 /* a mod's own picture standing in for a missing portrait is a scene, not a face */
 .hero-art img.stand-in { object-position: center 35%; }
@@ -841,24 +776,31 @@
 .hero-tile.installed { border-color: color-mix(in srgb, var(--installed) 55%, var(--border)); }
 .hero-back .ms { font-size: 16px; }
 
-/* grid / list switch in the heroes toolbar */
+/* grid / list switch in the heroes toolbar: worded, since the list is where the filters are and an
+   icon pair alone went unnoticed */
 .layout-toggle {
   display: inline-flex;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   overflow: hidden;
 }
 .layout-toggle .seg-btn {
   border: 0;
   background: none;
   color: var(--text-muted);
-  padding: 5px 10px;
+  padding: var(--space-1) var(--space-4);
   display: inline-flex;
   align-items: center;
+  gap: var(--space-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
   cursor: pointer;
-  transition: background 0.2s, color 0.2s;
+  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
 }
-.layout-toggle .seg-btn .ms { font-size: 16px; }
+.layout-toggle .seg-btn + .seg-btn { border-left: 1px solid var(--border); }
+.layout-toggle .seg-btn .ms { font-size: var(--icon-sm); }
 .layout-toggle .seg-btn:hover { color: var(--text); background: var(--surface); }
 .layout-toggle .seg-btn.active { background: var(--primary-dim); color: var(--primary-soft); }
 .layout-toggle .seg-btn:focus-visible { outline: none; box-shadow: var(--focus-ring-inset); }
@@ -911,25 +853,6 @@
 .map-side-label { font-size: var(--text-xs); font-weight: var(--weight-semibold); color: var(--text-faint); text-transform: uppercase; letter-spacing: 0.06em; }
 
 /* a sound of the user's own on a hero's event (catalog/sounds/SoundModal.tsx) */
-/* the author's window (creator/CreatorModal.tsx): the drafts, then one draft's form beside its card */
-.creator .modal-title-row { padding-right: var(--space-6); gap: var(--space-2); }
-.creator-list { display: flex; flex-direction: column; gap: var(--space-1); }
-.creator-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: var(--space-2); border-radius: var(--radius-sm); background: none; border: 1px solid var(--border); color: var(--text); text-align: left; cursor: pointer; }
-.creator-row:hover { border-color: var(--border-strong); }
-.creator-row img, .creator-row-pic { width: 64px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-sm); display: grid; place-items: center; background: var(--bg-elev); color: var(--text-faint); }
-.creator-row-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.creator-grid { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: var(--space-4); align-items: start; }
-.creator-fields { display: flex; flex-direction: column; gap: var(--space-3); }
-.creator-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--text-muted); }
-.creator-field textarea { resize: vertical; min-height: 64px; font: inherit; color: var(--text); }
-.creator-card { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; background: var(--surface); padding-bottom: var(--space-2); }
-.creator-card img, .creator-card-pic { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: grid; place-items: center; background: var(--bg-elev); color: var(--text-faint); }
-.creator-card-name { font-weight: 700; font-family: var(--font-head); padding: var(--space-2) var(--space-3) 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.creator-card .text-meta { padding: 0 var(--space-3); }
-.creator-style { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
-.creator-style .input { flex: 1; min-width: 140px; }
-#creatorAddStyle { align-self: flex-start; }
-.creator-style-pic { display: block; flex: none; width: 56px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-sm); }
 .sound-own .modal-title-row { padding-right: var(--space-6); }
 .sound-own .style-btn::before { display: none; }
 .sound-events { display: flex; flex-wrap: wrap; gap: var(--space-1); max-height: 180px; overflow-y: auto; padding: var(--space-1) 0; }
@@ -938,6 +861,7 @@
 .sound-file-name { font-size: var(--text-sm); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .sound-preview { width: 100%; height: 36px; }
 .sound-volume { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--text-muted); }
+.sound-shares { margin: 0; }
 .sound-edit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
 .sound-edit-name, .sound-edit-file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sound-edit-file { color: var(--text-muted); }
@@ -1057,15 +981,55 @@
 .decor-group-text b { font-weight: 600; }
 .decor-count { flex-shrink: 0; font-size: var(--text-xs); color: var(--text-faint); font-variant-numeric: tabular-nums; }
 
-/* Keep the model viewport below the animation picker. */
-.preview3d.preview3d-studio[data-status='shown'] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
-.preview3d-studio[data-status='shown'] .preview3d-stage { position: relative; inset: auto; grid-row: 2; }
-.preview3d-studio .preview3d-tools { position: relative; inset: auto; grid-row: 1; min-height: 46px; padding: 6px 8px; }
-.preview3d-studio {
-  border: 1px solid #344253;
-  background: radial-gradient(ellipse at 50% 66%, #27384b, #111a26 72%);
-  color: #e6edf5;
-}
-
 .fx-canvas > canvas { display: block; width: 100%; height: 100%; border-radius: inherit; }
 .fx-preview-status { padding: 8px 12px; color: var(--text-muted); font-size: 12px; }
+
+/* The heroes category in the game's four columns (catalog/screen/HeroGrid.tsx) is the item
+   builder's grid (builder.css). A hero the game keeps no plain portrait for shows its name. */
+.hub-tile.no-art .hero-name { opacity: 1; background: none; }
+.hub-tile.no-art .hero-art .ms { transform: translateY(-20%); }
+/* the Optimization window, laid out as the hero builder: the whole map left, the switches right */
+.modal-content.opt-modal { width: min(1360px, calc(96vw / var(--content-zoom))); height: calc(92vh / var(--content-zoom)); max-height: none; overflow: hidden; display: flex; flex-direction: column; }
+.modal-body.opt { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-5) var(--space-4); }
+.opt-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--space-4); }
+@media (max-width: 1000px) { .opt-body { grid-template-columns: 1fr; grid-template-rows: minmax(320px, 50vh) auto; overflow: auto; } }
+.opt-map { position: relative; min-height: 0; border-radius: var(--radius-md); overflow: hidden; background: #1b222b; border: 1px solid var(--border); }
+.opt-map canvas { display: block; width: 100%; height: 100%; }
+.opt-map-note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: var(--space-2); color: var(--text-muted); font-size: var(--text-sm); pointer-events: none; }
+/* a word about the map over its top edge: the trees picked have nothing to stand in for here */
+.opt-map-tell { position: absolute; top: var(--space-3); left: var(--space-3); right: var(--space-3); max-width: 46ch; display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--surface-solid) 88%, transparent); color: var(--text-muted); font-size: var(--text-sm); pointer-events: none; }
+.opt-map-tell .ms { font-size: 18px; color: var(--primary); }
+.opt-map-hint { position: absolute; left: var(--space-3); bottom: var(--space-2); font-size: var(--text-xs); color: var(--text-faint); pointer-events: none; }
+.opt-side { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--space-3); padding-right: var(--space-1); }
+.opt-levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--space-1); }
+.opt-level { padding: var(--space-2) var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-muted); font-size: var(--text-xs); cursor: pointer; }
+.opt-level:hover { border-color: var(--border-strong); color: var(--text); }
+.opt-level.active { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--text); }
+.opt-note { display: flex; gap: var(--space-1); align-items: flex-start; margin-top: var(--space-2); font-size: var(--text-xs); color: var(--text-faint); }
+.opt-note .ms { font-size: 14px; line-height: 1.3; }
+.opt-base { font-size: var(--text-xs); color: var(--text-faint); margin-bottom: var(--space-2); }
+.opt-custom { font-size: var(--text-xs); color: var(--text-faint); margin-top: calc(-1 * var(--space-2)); }
+.opt-fx { flex-shrink: 0; width: 72px; height: 41px; border-radius: var(--radius-sm); overflow: hidden; background: #000; position: relative; }
+.opt-fx img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.opt-fx.off img { opacity: 0.25; filter: grayscale(1); }
+.opt-fx.off::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top right, transparent calc(50% - 1px), var(--danger, #e5484d) 50%, transparent calc(50% + 1px)); }
+.opt-actions { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-2); }
+.decor-section { display: flex; flex-direction: column; gap: var(--space-2); }
+.decor-section + .decor-section { margin-top: var(--space-2); }
+.decor-section-title { font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-faint); }
+.decor-group:disabled { opacity: 0.5; cursor: default; }
+/* a slider of the Optimization window: its name, the bar over its steps, and the step's words */
+.opt-slider { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.opt-slider.active { border-color: color-mix(in srgb, var(--primary) 60%, var(--border)); background: color-mix(in srgb, var(--primary) 7%, var(--surface)); }
+.opt-slider.empty { opacity: 0.5; }
+.opt-slider-head { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
+.opt-slider-head b { flex: 1; font-weight: 600; }
+.opt-slider input[type=range] { width: 100%; accent-color: var(--primary); margin: var(--space-1) 0 0; cursor: pointer; }
+.opt-slider input[type=range]:disabled { cursor: default; }
+.opt-slider-ticks { display: flex; justify-content: space-between; padding: 0 6px; }
+.opt-slider-ticks span { width: 6px; height: 6px; border-radius: 50%; background: var(--border-strong, var(--border)); cursor: pointer; }
+.opt-slider-ticks span.on { background: var(--primary); }
+.opt-slider-step { font-size: var(--text-xs); color: var(--text-muted); }
+.opt-look { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-xs); color: var(--text-muted); }
+.opt-look span { width: 76px; flex-shrink: 0; }
+.opt-look select { flex: 1; min-width: 0; padding: var(--space-1) var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); font-size: var(--text-xs); }

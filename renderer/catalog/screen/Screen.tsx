@@ -14,10 +14,18 @@ import { MapLookCard } from '../map/MapLookCard.tsx';
 import { SoundCard } from '../sounds/SoundCard.tsx';
 import { BackgroundCard } from '../background/BackgroundCard.tsx';
 import { HudCard } from '../hud/HudCard.tsx';
+import { CursorCard } from '../cursor/CursorCard.tsx';
 import { RankCard } from '../rank/RankCard.tsx';
 import { DecorCard } from '../decor/DecorCard.tsx';
+import { CreatorCard } from '../creator/CreatorCard.tsx';
+import { FollowButton } from '../social/Social.tsx';
+import { PersonButton } from '../../profile/PersonButton.tsx';
 
 interface Props { model: ScreenModel; actions: ScreenActions }
+
+/** The screen's own cards that stand before the mods in the grid, each taking one cell. */
+const leadCount = (m: Extract<ScreenModel, { kind: 'list' }>) => (m.lead?.length ?? 0)
+  + [m.mapLead, m.soundLead, m.backgroundLead, m.hudLead, m.cursorLead, m.rankLead, m.decorLead, m.creatorLead].filter(Boolean).length;
 
 export function Screen({ model, actions }: Props) {
   switch (model.kind) {
@@ -31,7 +39,6 @@ export function Screen({ model, actions }: Props) {
       return (
         <Fragment key={model.key}>
           <div className="view-header"><h1 className="view-title">{model.title}</h1></div>
-          <Toolbar model={model.toolbar} actions={actions} />
           <HeroGrid tiles={model.tiles} actions={actions} />
         </Fragment>
       );
@@ -59,6 +66,9 @@ function List({ model: m, actions }: { model: Extract<ScreenModel, { kind: 'list
           </button>
         )}
         <h1 className="view-title">{m.title}{m.accent !== undefined && <> <span className="accent">{m.accent}</span></>}</h1>
+        {m.meta && <span className="view-meta">{m.meta}</span>}
+        {m.follow && <PersonButton author={m.follow} onOpen={actions.openPerson} />}
+        {m.follow && <FollowButton author={m.follow} />}
       </div>
       {m.toolbar && <Toolbar model={m.toolbar} actions={actions} />}
       {m.note && <div className="empty-note">{m.note}</div>}
@@ -71,10 +81,12 @@ function List({ model: m, actions }: { model: Extract<ScreenModel, { kind: 'list
             {m.soundLead && <SoundCard m={m.soundLead} onOpen={actions.openSounds} />}
             {m.backgroundLead && <BackgroundCard m={m.backgroundLead} onOpen={actions.openBackground} />}
             {m.hudLead && <HudCard m={m.hudLead} onOpen={actions.openHud} />}
+            {m.cursorLead && <CursorCard m={m.cursorLead} onOpen={actions.openCursor} />}
             {m.rankLead && <RankCard m={m.rankLead} onOpen={actions.openRank} />}
             {m.decorLead && <DecorCard m={m.decorLead} onOpen={actions.openDecor} />}
-            <ModGrid listKey={m.key} mods={m.mods.mods} grouped={m.mods.grouped} withCat={m.mods.withCat} emptyText={m.lead?.length || m.mapLead || m.soundLead || m.backgroundLead || m.hudLead || m.rankLead || m.decorLead ? undefined : m.mods.emptyText}
-              onOpen={actions.openMod} onFavChanged={actions.favChanged} />
+            {m.creatorLead && <CreatorCard onOpen={actions.openCreator} />}
+            <ModGrid listKey={m.key} mods={m.mods.mods} grouped={m.mods.grouped} withCat={m.mods.withCat} lead={leadCount(m)} emptyText={leadCount(m) ? undefined : m.mods.emptyText}
+              onReset={actions.resetFilters} onOpen={actions.openMod} onFavChanged={actions.favChanged} />
           </div>
         </>
       )}
@@ -82,7 +94,7 @@ function List({ model: m, actions }: { model: Extract<ScreenModel, { kind: 'list
         <>
           <div className="section-h spaced"><span className="ms">auto_awesome</span>{L`Косметика`}</div>
           <div className="grid" id="cosGrid">
-            <CosmeticGrid items={m.cosmetics.items} emptyText={m.cosmetics.emptyText}
+            <CosmeticGrid items={m.cosmetics.items} emptyText={m.cosmetics.emptyText} onReset={actions.resetFilters}
               onOpen={actions.openCosmetic} onFavChanged={actions.cosmeticFavChanged} />
           </div>
           {m.cosmetics.more && <div className="search-more">{m.cosmetics.more}</div>}

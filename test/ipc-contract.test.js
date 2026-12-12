@@ -31,7 +31,7 @@ const HANDLER_FILES = [
   'src/uninstall-window.ts',
 ];
 
-const CHANNEL = /['"]([a-z][a-zA-Z]*:[a-zA-Z]+)['"]/;
+const CHANNEL = /['"]([a-z][a-zA-Z0-9]*(?::[a-zA-Z0-9]+)+)['"]/;
 
 /** Every channel name passed to ipcMain.handle or ipcMain.on, with the file it came from. */
 function handlers() {
@@ -45,16 +45,23 @@ function handlers() {
       else found.set(name, file);
     }
   }
+  // the channels this build does not do yet, registered in a loop (src/ipc-unported.ts)
+  const unported = read('src/unported-channels.ts').match(/export const UNPORTED[^=]*=\s*\[([\s\S]*?)\];/)[1];
+  for (const m of unported.matchAll(/'([^']+)'/g)) {
+    if (found.has(m[1])) dupes.push({ name: m[1], first: found.get(m[1]), again: 'src/unported-channels.ts' });
+    else found.set(m[1], 'src/unported-channels.ts');
+  }
   return { found, dupes };
 }
 
 /** Every channel the renderer can reach through the preload bridge. */
 function exposed() {
   const out = new Map();
-  const src = read('preload.js');
-  for (const m of src.matchAll(/ipcRenderer\.(?:invoke|send)\(\s*([^,)]+)/g)) {
+  // the main window's bridge: src/page/api.js on window.__mm, which preload.js runs in the page
+  const src = read('src/page/api.js');
+  for (const m of src.matchAll(/mm\.(?:invoke|send)\(\s*([^,)]+)/g)) {
     const name = (m[1].match(CHANNEL) || [])[1];
-    if (name) out.set(name, 'preload.js');
+    if (name) out.set(name, 'src/page/api.js');
   }
   // the uninstall window has a bridge of its own
   for (const m of read('preload-uninstall.js').matchAll(/ipcRenderer\.(?:invoke|send)\(\s*([^,)]+)/g)) {
@@ -67,7 +74,7 @@ function exposed() {
 /* Channels the main process pushes to the window rather than answering. They are sent with
  * webContents.send and listened for with ipcRenderer.on, so neither side above sees them. */
 const PUSH_ONLY = new Set(
-  [...read('preload.js').matchAll(/ipcRenderer\.on\(\s*['"]([a-z][\w-]*)['"]/g)].map((m) => m[1]),
+  [...read('src/page/api.js').matchAll(/mm\.on\(\s*['"]([a-z][\w:-]*)['"]/g)].map((m) => m[1]),
 );
 
 test('every channel the renderer can call has a handler behind it', () => {

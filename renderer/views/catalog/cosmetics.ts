@@ -17,16 +17,18 @@ import { cosmeticFavValue, findCosmetic, isItemCosmeticSlot, slotData, type Look
 import { closeOverlay, openOverlay, sharesOverlay, takeOverlay } from './overlay.ts';
 import { installing, screen } from './state.ts';
 import { catalogOnShow } from '../../core/router.ts';
-import { allowItemTable } from '../../ui/game-files.ts';
+import { allowItemTable, tableOn } from '../../ui/game-files.ts';
 
 let open: Look | null = null;
 sharesOverlay(() => { open = null; });
 
-export function openCosmeticWindow(slot: string, itemId: string, from: Element | null): void {
+export async function openCosmeticWindow(slot: string, itemId: string, from: Element | null): Promise<void> {
   const o = findCosmetic(slot, itemId);
   if (!o) return;
   // a hero's item, found by the search or in favourites: the builder's window, with it typed in
   if (isItemCosmeticSlot(slot)) { openItemSlotModal(slot, from, { query: o.name }); return; }
+  // a greyed look (the item table is off) asks for the table first, and opens once it is on
+  if (!tableOn() && !await allowItemTable()) return;
   takeOverlay();
   open = { slot, o };
   openOverlay(drawCosmeticModal, from);
@@ -70,11 +72,11 @@ function drawCosmeticModal(): void {
 /**
  * Put a look on (or take the live one off) and repaint whatever is on screen.
  * @param remove  true = back to what the game gives
- * @param effectId  the effects on a hero's item, comma separated (src/item-builder.ts effectKey)
+ * @param effectId  the effects on a hero's item, comma separated (crates/mm-core/src/item_builder/mod.rs effectKey)
  */
-export async function pickCosmetic(slot: string, o: CosmeticOption, remove: boolean, effectId = ''): Promise<void> {
+export async function pickCosmetic(slot: string, o: CosmeticOption, remove: boolean, effectId = '', targetItemId = ''): Promise<void> {
   const effect = isItemCosmeticSlot(slot) ? String(effectId || '') : '';
-  const k = COSMETIC_PREFIX + slot + '|' + o.id + '|' + effect;
+  const k = COSMETIC_PREFIX + slot + '|' + o.id + '|' + effect + '|' + targetItemId;
   if (installing.has(k)) return;
   // an item goes in by files; the game's other looks are lines in its table
   if (!remove && !isItemCosmeticSlot(slot) && !await allowItemTable()) return;
@@ -85,7 +87,7 @@ export async function pickCosmetic(slot: string, o: CosmeticOption, remove: bool
   try {
     r = remove
       ? (live ? await window.api.mods.remove(live.id) : { ok: true })
-      : await window.api.cosmetics.pick(slot, o.id, o.name, effect);
+      : await window.api.cosmetics.pick(slot, o.id, o.name, effect, targetItemId || undefined);
   } catch (err) {
     r = { error: String((err as Error)?.message || err) };
   }

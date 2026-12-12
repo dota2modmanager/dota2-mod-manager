@@ -33,6 +33,39 @@ test('the button puts on only what differs from what the game shows', async () =
   assert.equal(stagedItemAction(effects, live, staged('42', ['fire'])).label, 'Сохранить эффекты');
 });
 
+test('what is on says paused while match mode keeps it out of the game, and a change still says what it is', async () => {
+  const { stagedItemAction } = await load();
+  const live = { itemId: '42', name: 'Helm', effectId: 'fire' };
+  const on = stagedItemAction(effects, live, staged('42', ['fire']));
+  assert.deepEqual([on.label, on.icon, on.off], ['Надето', 'check', true]);
+  const paused = stagedItemAction(effects, live, { ...staged('42', ['fire']), held: true });
+  assert.deepEqual([paused.label, paused.icon, paused.off], ['На паузе', 'pause_circle', true], 'nothing to press, and it says why it is not in the game');
+  // a change to save is still a change to save, held or not
+  assert.equal(stagedItemAction(effects, live, { ...staged('42', ['snow']), held: true }).label, 'Сохранить эффекты');
+  assert.equal(stagedItemAction(effects, live, { ...staged('7'), held: true }).label, 'Надеть');
+  // nothing on, so nothing to pause
+  assert.equal(stagedItemAction(effects, null, { ...staged(''), held: true }).label, 'Надето');
+});
+
+test('changing the target item is a staged replacement, including returning to the default', async () => {
+  const { stagedItemAction } = await load();
+  const live = { itemId: '42', effectId: 'fire', targetItemId: '100' };
+  assert.equal(stagedItemAction(effects, live, { ...staged('42', ['fire']), targetItemId: '200' }).label, 'Сохранить замену');
+  assert.equal(stagedItemAction(effects, live, staged('42', ['fire'])).label, 'Сохранить замену');
+  assert.equal(stagedItemAction(effects, live, { ...staged('42', ['fire']), targetItemId: '100' }).off, true);
+});
+
+test('replacement targets are searchable and exclude the picked item', async () => {
+  const { replacementOptions } = await load();
+  const options = [
+    { id: '', name: 'Default item' },
+    { id: 'crimson', name: 'Crimson Shoulders' },
+    { id: 'purple', name: 'Purple Shoulders' },
+  ];
+  assert.deepEqual(replacementOptions(options, 'crimson', 'purple').map((o) => o.id), ['purple']);
+  assert.deepEqual(replacementOptions(options, 'crimson', '').map((o) => o.id), ['', 'purple']);
+});
+
 test('effects are written in the order the slot offers them, and read back as a list', async () => {
   const { effectKey, liveEffects } = await load();
   assert.equal(effectKey(effects, ['ghost', 'fire', 'nope']), 'fire,ghost');
@@ -129,4 +162,17 @@ test("an effect sits on its shelf: the courier unusuals, the game's seasonal one
   assert.equal(effectGroup('sand-storm'), 'courier');
   assert.equal(rarityName('mythical'), 'Mythical', 'as the game prints it in every language');
   assert.equal(rarityName(undefined), '');
+});
+
+// A Rubick Arcana mod from the catalog read as "Стандартный" in Rubick's window (Discord, 2026-12-04):
+// the window now names the hero's catalog mods, found by this.
+test('a catalog mod is told to be about a hero by the words of its name', async () => {
+  const { namesHero } = await import('../renderer/catalog/builder/logic.ts');
+  assert.equal(namesHero('Rubick Arcana', 'Rubick'), true);
+  assert.equal(namesHero('Natures Prophet Allfather', "Nature's Prophet"), true);
+  assert.equal(namesHero('Anti Mage Benandanti Blade', 'Anti-Mage'), true);
+  assert.equal(namesHero('IO Purple', 'Io'), true);
+  assert.equal(namesHero('Nude Lina', 'Lina'), true);
+  assert.equal(namesHero('Linas Fire', 'Lina'), false);
+  assert.equal(namesHero('Rubick Arcana', ''), false);
 });

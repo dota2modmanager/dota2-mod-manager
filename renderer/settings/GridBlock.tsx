@@ -1,9 +1,10 @@
-/* Hero grids in Settings (src/hero-grid.ts, issue #428): a switch per grid, on when the grid is in
- * the account's file. A switch writes at once, so the state is always the file's. The numbers are
- * OpenDota's, and the line under the switches says from when. */
-import { useEffect, useState, type CSSProperties } from 'react';
+/* Hero grids in the Workshop (crates/mm-core/src/game/hero_grid.rs, issue #428): a switch per grid,
+ * on when the grid is in the account's file. A switch writes at once, so the state is always the
+ * file's. The numbers are OpenDota's, and the line under the switches says from when. */
+import { useEffect, useState } from 'react';
 import { toast } from '../ui/toast.ts';
 import { Toggle } from './Toggle.tsx';
+import { Row } from './parts.tsx';
 import type { GridKind, GridState } from '../api/app.ts';
 
 const KINDS: Array<{ kind: GridKind; label: () => string }> = [
@@ -12,10 +13,13 @@ const KINDS: Array<{ kind: GridKind; label: () => string }> = [
   { kind: 'popular', label: () => L`Чаще всего берут` },
 ];
 
-export function GridBlock({ i }: { i: number }) {
-  const [st, setSt] = useState<GridState | null>(null);
+export function GridRows({ initial, onChange }: { initial?: GridState | null; onChange?: (st: GridState) => void } = {}) {
+  const [st, setSt] = useState<GridState | null>(initial ?? null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { void window.api.grids.state().then(setSt).catch(() => setSt(null)); }, []);
+  useEffect(() => {
+    if (initial !== undefined) return;
+    void window.api.grids.state().then(setSt).catch(() => setSt(null));
+  }, [initial]);
   if (!st) return null;
 
   const flip = async (kind: GridKind) => {
@@ -25,7 +29,25 @@ export function GridBlock({ i }: { i: number }) {
     try {
       const r = next.length ? await window.api.grids.apply(next) : await window.api.grids.remove();
       if (r.error) toast(r.error, 'error', 7000);
-      else setSt(await window.api.grids.state());
+      else {
+        const updated = await window.api.grids.state();
+        setSt(updated);
+        onChange?.(updated);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const flipAll = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const r = await window.api.grids.setAll(!st.all);
+      if (r.error) toast(r.error, 'error', 7000);
+      const updated = await window.api.grids.state();
+      setSt(updated);
+      onChange?.(updated);
     } finally {
       setBusy(false);
     }
@@ -33,23 +55,23 @@ export function GridBlock({ i }: { i: number }) {
 
   const date = st.statsAt ? new Date(st.statsAt).toLocaleDateString(window.i18nLocale()) : null;
   return (
-    <div className="settings-block" id="gridBlock" style={{ '--i': i } as CSSProperties}>
-      <h3>{L`Сетки героев`}</h3>
-      {/* one column of switches after the longest name, so they line up whatever the language */}
-      <div className="settings-switches">
-        {KINDS.map(({ kind, label }) => (
-          <label className="settings-switch-row" key={kind}>
-            <span className="settings-label">{label()}</span>
-            <Toggle id={`grid-${kind}`} on={st.kinds.includes(kind)} label={label()} disabled={busy || !st.account} onClick={() => { void flip(kind); }} />
-          </label>
-        ))}
-      </div>
-      <div className="settings-hint">
-        {st.account
-          ? L`Сетки появятся в выборе героя рядом с твоими, твои остаются как были. Цифры берутся с OpenDota по всем рангам за последние дни.`
-          : L`Не нашёл аккаунт Steam, в который заходила Dota 2.`}
-        {date && ` ${L`Цифры от ${date}.`}`}
-      </div>
-    </div>
+    <>
+      <Row id="gridBlock" label={L`Сетки героев`}
+        hint={<>
+          {st.account
+            ? L`Сетки появятся в выборе героя рядом с твоими, твои остаются как были. Цифры берутся с OpenDota по всем рангам за последние дни.`
+            : L`Не нашёл аккаунт Steam, в который заходила Dota 2.`}
+          {date && ` ${L`Цифры от ${date}.`}`}
+        </>} />
+      {KINDS.map(({ kind, label }) => (
+        <Row sub key={kind} label={label()}>
+          <Toggle id={`grid-${kind}`} on={st.kinds.includes(kind)} label={label()} disabled={busy || !st.account} onClick={() => { void flip(kind); }} />
+        </Row>
+      ))}
+      <Row sub label={L`Записать во все аккаунты`}
+        hint={L`Для тех, кто переключает аккаунты Steam: сетки попадут в каждый аккаунт на этом компьютере, где запускали Dota 2 (сейчас таких ${st.accounts}). Выключишь — останутся только в текущем.`}>
+        <Toggle id="grid-all" on={st.all} label={L`Записать во все аккаунты`} disabled={busy || st.accounts === 0} onClick={() => { void flipAll(); }} />
+      </Row>
+    </>
   );
 }

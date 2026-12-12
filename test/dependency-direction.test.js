@@ -43,6 +43,7 @@ const ELECTRON_USERS = [
   'src/background.ts',
   'src/ipc-grid.ts',
   'src/ipc-sounds.ts',
+  'src/ipc-unported.ts',
   'src/ipc-background.ts',
   'src/ipc-effects.ts',
   'src/ipc-hud.ts',

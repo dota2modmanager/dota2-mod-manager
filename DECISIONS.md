@@ -427,7 +427,7 @@ of them `Property does not exist on type 'object'` in JSDoc, and taking it meant
 shapes first. That reason is gone. Measured again on 2026-10-14, now that the code is TypeScript:
 7.0.2 checks all four projects with no errors, the main process's 304 files in a tenth of a second.
 
-What still holds it back is that 7 has no stable compiler API. `test/api-types.test.js` and
+What still holds it back is that 7 has no stable compiler API. `test/api-types.test.ts` and
 `test/suite-integrity.test.ts` parse source through `ts.createSourceFile`, and the `typescript` 7
 package offers only an API it marks unstable. Moving those two tests to it, or keeping 5.x beside
 7 for them alone, is a piece of work rather than a dependency bump, so the bot is told to stop
@@ -479,7 +479,7 @@ catalog titles and guide text from the contributor's dictionaries, which only di
 change what is installed or where a link goes.
 
 *Check:* `translation` in `renderer/i18n.js` and `t` in `src/i18n.ts` for the fallback, and
-`test/chinese.test.js`, `test/chinese-catalog.test.ts` and `test/chinese-heroes.test.ts`.
+`test/chinese.test.js`, `test/chinese-localization.test.ts` and `test/chinese-heroes.test.ts`.
 
 ### Hero items go in as files, and the item table keeps only what files cannot do
 

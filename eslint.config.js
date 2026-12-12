@@ -98,6 +98,12 @@ module.exports = [
     rules,
   },
   {
+    /* The page's own half of the bridge (src/page/api.js), which preload.js runs in the page's
+       world: browser globals, as it is in preload.js too, where api.js goes in whole. */
+    files: ['src/page/**/*.js', 'preload.js'],
+    languageOptions: { globals: { ...NODE, ...BROWSER } },
+  },
+  {
     // The bundled renderer exports ES modules.
     files: ['test/loadout-*.test.js', 'test/sprite-texture-selection.test.js', 'test/tinker-cosmic-*.test.js'],
     languageOptions: { sourceType: 'module' },

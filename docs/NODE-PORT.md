@@ -1,0 +1,50 @@
+# The Node port
+
+The `node-electron` branch runs the current window on the Electron and Node backend of v3.8.0,
+instead of the Rust and Tauri one `main` moved to in 4.0.
+
+## How it fits together
+
+- `renderer/` is `main`'s window, unchanged. It calls the app through `window.api`.
+- `src/page/api.js` is `main`'s `src-tauri/src/page/api.js`, unchanged. It builds `window.api`
+  on `window.__mm`.
+- `tools/gen-preload.mjs` writes `preload.js`: `window.__mm` over Electron's `ipcRenderer`, then
+  `api.js` run in the page. `tools/ui-build.mjs` runs it with every build, and
+  `test/preload-sync.test.ts` fails when the two disagree.
+- `src/unported-channels.ts` lists what the window calls that the Node backend does not do yet.
+  Each one fails with "This is not in the Node build yet." The four asked at every start
+  (`game:bisectState`, `crash:unseen`, `social:state`, `telemetry:preview`) answer "nothing
+  here" instead. A run's `logs/app.log` names each unported channel the window reached.
+- `main`'s `config/app.json` switches installing off in every copy below 4.0, so this branch
+  reads its own `config/app.json` and `config/presets.json` (`src/remote-config.ts`,
+  `src/ready-presets.ts`).
+
+## Bringing `main`'s window over again
+
+```sh
+git checkout origin/main -- renderer vendor
+git show origin/main:src-tauri/src/page/api.js > src/page/api.js
+node tools/gen-preload.mjs
+npm test
+```
+
+`test/ipc-contract.test.js` and `test/window-guard.test.ts` then name any new channel that has
+no handler and no argument check. Add it to `src/unported-channels.ts` until it is ported.
+
+## Known gaps
+
+The unported channels, by group, are in `src/unported-channels.ts`. Beyond those:
+
+- **Hero paint:** the window has a gradient mode (`grad`) that `src/recolor-modes.ts` does not
+  know.
+- **Arguments the backend takes and does not use yet:** `cosmetics:icons` (`quick`),
+  `cosmetics:pick` (`targetItemId`, an effect taken from another item), `decor:install` (`tint`,
+  `facets`, `kind`). `creator:export` is called without the pictures it used to be handed.
+- **Settings the window keeps that nothing acts on yet:** the Match options (stock looks, wards,
+  couriers, ward rings, Dota Plus, emoticons, portraits), pedestals, the map's line style, the
+  profile's privacy, links and pins, `autoPack`, `modPreview3d`, `crashAutoSend`. This build
+  sends no telemetry, whatever `telemetry` says.
+- **Accessibility:** `main`'s window no longer has `renderer/ui/a11y.ts`. See the note in
+  `docs/accessibility.md`.
+- **3D preview:** `main` draws the item builder's hero with the game's shaders through Vulkan in
+  Rust (`render3d:*`). Here it is the WebGL preview (`preview3d:*`) only.
