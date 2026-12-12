@@ -14,6 +14,7 @@
  * between the steps for one that does not: the window's other requests, the bar at the bottom,
  * and the Play button, which waits for the last build before the game starts.
  */
+import { emptySlotPatch } from './item-builder-empty.ts';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -119,7 +120,8 @@ export function createTableBuild({ library, bases, log }: {
       // in an ability effects slot the item gives its effects for that ability and no model (src/item-builder-ability-fx.ts)
       const fx = fxSlotOf(rec.slot);
       const made = fx ? abilityFxPatch(vanillaText, String(rec.itemId), rec.effectId, fx, summon)
-        : itemBuilder.itemEffectPatch(vanillaText, String(rec.itemId), rec.effectId, rec.persona?.target || rec.targetItemId, summon, refit);
+        // the slot's own stock item picked for it: the slot worn empty (src/item-builder-empty.ts)
+        : emptySlotPatch(vanillaText, String(rec.itemId), rec.persona?.target || rec.targetItemId) ?? itemBuilder.itemEffectPatch(vanillaText, String(rec.itemId), rec.effectId, rec.persona?.target || rec.targetItemId, summon, refit);
       pick = { ...made, assets: scaledModels(yield* itemBuilder.gameAssetEntriesSteps(game, made.assetCopies, own && ((p) => own.paths.has(p))), scale,
         (p, why) => log(`schema: ${rec.name}: ${p} left at its own size: ${why}`)) };
       built.set(key, pick);

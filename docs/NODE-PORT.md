@@ -116,6 +116,9 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     patch's repair and after every channel that can change the background. The menu's panel
     switches (`menu_panels.rs`) and the cut of old interface files from mods put on after a patch
     (`stale_interface.rs`, which needs `catalog:patchImpact`) are not ported.
+  - An item slot can be worn empty (#807, `src/item-builder-empty.ts`): the window's "Empty"
+    card is the slot's own stock item, and the build puts the model that draws nothing under its
+    path, with no particle of it left. The 3D preview still shows the stock item until the build.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

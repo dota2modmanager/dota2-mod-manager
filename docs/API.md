@@ -116,6 +116,7 @@ the code, not in this page.
 | [`src/item-builder-details.ts`](#srcitem-builder-detailsts) | What the item builder's window shows beside the items, out of the game's own files: each hero's |
 | [`src/item-builder-donor.ts`](#srcitem-builder-donorts) | Another item's effect on the one worn (issue #383): a hat the user likes, with the particles of |
 | [`src/item-builder-effects.ts`](#srcitem-builder-effectsts) | The particle effects the item builder can put on top of an item: the effect's id, its name in |
+| [`src/item-builder-empty.ts`](#srcitem-builder-emptyts) | A slot worn empty: the hero without his stock item there, asked for in Discord after 4.5.0 ("no |
 | [`src/item-builder-everyone.ts`](#srcitem-builder-everyonets) | Everybody playing a hero wears the user's look for it, not only the user. |
 | [`src/item-builder-fx-patch.ts`](#srcitem-builder-fx-patchts) | What a pick in an ability effects slot writes (src/item-builder-ability-fx.ts says what the slots |
 | [`src/item-builder-kinetic.ts`](#srcitem-builder-kineticts) | Kinetic gems on any item: the game's animation gems (Fishstick, Rampant, Twister), which an owned |
@@ -6657,6 +6658,25 @@ export function appendItemEffect(visuals: string, effect: ItemEffect): string
 ```
 
 The visuals with an effect's particle created, after the ones they create already.
+
+## src/item-builder-empty.ts
+
+A slot worn empty: the hero without his stock item there, asked for in Discord after 4.5.0 ("no
+hands", as another changer does it), from main's #807.
+
+The window offers the slot's own stock item as the "Empty" card, and a stock item picked for its
+own slot has nothing else to mean: the build then puts the model that draws nothing (the one the
+pedestal is hidden with, src/loadout-pedestal.ts EMPTY_MODEL) under the stock model's path, and
+the item keeps no visuals, so no particle of it is left hanging in the air.
+
+### `emptySlotPatch`
+
+```ts
+export function emptySlotPatch(baseText: string, itemId: string, targetId?: string | null): ({ id: string; block: string; own: null; added: string[]; unplaced: false; kinetic: string[]; heroes: string[] } & ItemAssets) | null
+```
+
+The pick that empties the slot of stock item `itemId`; null when `itemId` is no stock item, or
+ is put on another item's slot (`targetId`): a persona's own items are stock items too.
 
 ## src/item-builder-everyone.ts
 
