@@ -19,7 +19,7 @@
 
 import { lz4Decode, lz4Literals } from './lz4.ts';
 import zlib from 'node:zlib';
-import { blobTable, readBlobs, readZstdBlobs, rewriteBlobs, relaidInline, zstd } from './kv3-blobs.ts';
+import { blobTable, readBlobs, readZstdBlobs, rewriteBlobs, relaidInline, zstd, zstdBefore5 } from './kv3-blobs.ts';
 
 export { readCell, writeCell, numberOf, setNumber } from './kv3-cells.ts';
 
@@ -81,7 +81,7 @@ export function readKv3(block: Buffer): Kv3Block {
   if ((magic & 0xffffff00) >>> 0 !== MAGIC || version < 1 || version > 5) throw new Error('kv3: not a binary KV3 block');
   let p = 20;
   const method = block.readUInt32LE(p); p += 4;
-  if (method !== LZ4 && method !== NONE && !(method === ZSTD && version >= 5)) throw new Error(`kv3: compression ${method} is not handled`);
+  if (method !== LZ4 && method !== NONE && !(method === ZSTD && version >= 2)) throw new Error(`kv3: compression ${method} is not handled`);
   const h: Record<string, number> = {};
   const field = (name: string, w: 2 | 4) => { h[name] = w === 2 ? block.readUInt16LE(p) : block.readInt32LE(p); h[`@${name}`] = p; p += w; };
   if (version === 1) {
@@ -102,9 +102,12 @@ export function readKv3(block: Buffer): Kv3Block {
     p += src.length;
     return method === NONE ? Buffer.from(src) : method === ZSTD ? zstd(src, size) : lz4Decode(src, size);
   };
+  // before version 5, zstd packs the buffer and then the blobs (src/kv3-blobs.ts zstdBefore5)
+  const packed4 = method === ZSTD && version < 5 ? zstdBefore5(block, p, h.cmp, h.unc) : null;
+  if (packed4) p += h.cmp;
   const buffers = version >= 5
     ? [unpack(h.unc1, h.cmp1), unpack(h.unc2, h.cmp2)]
-    : [unpack(h.unc, version === 1 ? block.length - headerEnd : h.cmp)];
+    : packed4 ? [packed4.raw] : [unpack(h.unc, version === 1 ? block.length - headerEnd : h.cmp)];
   const blobsAt = p;
 
   // the lanes of the first buffer: 1-byte, 2-byte, 4-byte (string count first), 8-byte
@@ -153,7 +156,8 @@ export function readKv3(block: Buffer): Kv3Block {
   const blobLengths = table ? lane(types.buf, table.lengthsAt, table.count * 4) : null;
   let blobData: Buffer = Buffer.alloc(0);
   p = blobsAt;
-  if (table) ({ data: blobData, end: p } = method === ZSTD ? readZstdBlobs(block, p, h.cmp - h.cmp1 - h.cmp2, table, h.blobs) : readBlobs(block, p, table, h.blobs));
+  if (table && packed4) { blobData = readBlobs(Buffer.concat([packed4.blobs, block.subarray(p, p + 4)]), 0, table, h.blobs).data; p += 4; }
+  else if (table) ({ data: blobData, end: p } = method === ZSTD ? readZstdBlobs(block, p, h.cmp - h.cmp1 - h.cmp2, table, h.blobs) : readBlobs(block, p, table, h.blobs));
   const blobsEnd = p;
   const tail = block.subarray(p);
 
@@ -261,6 +265,8 @@ export function readKv3(block: Buffer): Kv3Block {
     arrays,
     blobs,
     encode() {
+      // one zstd frame for the buffer and the blobs: src/kv3-write.ts writes such a block anew
+      if (method === ZSTD && version < 5) throw new Error('kv3: a zstd block before version 5 is written with writeKv3');
       const head = Buffer.from(block.subarray(0, headerEnd));
       let out = buffers;
       let blobPart = block.subarray(blobsAt, blobsEnd);

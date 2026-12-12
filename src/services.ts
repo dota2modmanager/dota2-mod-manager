@@ -32,6 +32,7 @@ import { createMapLooks } from './map-looks-service.ts';
 import { createMenuBackground } from './menu-background-service.ts';
 import { createHudScale } from './hud-scale-service.ts';
 import { createWardRings } from './ward-rings-service.ts';
+import { pedestalAsk } from './hero-pedestals.ts';
 import { createEffectEdit } from './effect-edit-service.ts';
 import { createEffectFinder } from './effect-finder.ts';
 import { sharedVpkIndex } from './vpk.ts';
@@ -187,7 +188,7 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
   const abilitySounds = createAbilitySounds({ gamePath: () => settings.get('dotaGamePath'), userDataDir: userData, installer, library,
     compile: (job) => compiler.compile(job), log: diag });
   // the item builder's 3D preview: the game's models as GLB, out of the same toolchain (src/hero-preview.ts)
-  const heroPreview = createHeroPreview({ library, gamePath: () => settings.get('dotaGamePath'), vanilla: () => schemaService.vanilla(), log: diag,
+  const heroPreview = createHeroPreview({ library, gamePath: () => settings.get('dotaGamePath'), vanilla: () => schemaService.vanilla(), pedestals: () => pedestalAsk(settings), log: diag,
     glb: createModelGlb({ userDataDir: userData, toolchain, getGamePath: () => settings.get('dotaGamePath'), log: diag }) });
   // the in-game HUD smaller or larger, its style written again by the app (src/hud-scale-service.ts)
   const hudScale = createHudScale({ gamePath: () => settings.get('dotaGamePath'), installer, library,

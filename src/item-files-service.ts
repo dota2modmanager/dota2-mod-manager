@@ -34,10 +34,12 @@ export function createItemFilesPak({ installer, library, log = () => {} }: {
     /** The picks' files, ready for `commit`: the paths they fill, lowercased. `extra`: more files for the
      *  pak given the paths the picks fill, which it does not write over (the stock look, src/stock-files.ts). */
     * buildSteps({ list, beneath, filesShared }: { list: PickPatch[]; beneath: VpkEntry[]; filesShared?: { paths: string[]; entries: VpkEntry[] } }, game: string, picks: number,
-      extra?: ((taken: ReadonlySet<string>) => VpkEntry[]) | null): Generator<typeof PAUSE, Set<string>> {
+      extra?: ((taken: ReadonlySet<string>) => VpkEntry[]) | null, sew?: ((list: PickPatch[], entries: VpkEntry[]) => VpkEntry[]) | null): Generator<typeof PAUSE, Set<string>> {
       const made = yield* itemFilesSteps(list, beneath, game, filesShared);
       const { left } = made;
-      const entries = extra ? [...made.entries, ...extra(new Set(made.entries.map((e) => entryPath(e).toLowerCase())))] : made.entries;
+      // each hero's pedestal sewn into the model the picks leave it (src/hero-pedestals.ts), before the stock look fills under them
+      const picked = sew ? sew(list, made.entries) : made.entries;
+      const entries = extra ? [...picked, ...extra(new Set(picked.map((e) => entryPath(e).toLowerCase())))] : picked;
       built = () => this.write(entries, picks, left);
       return new Set(entries.map((e) => entryPath(e).toLowerCase()));
     },

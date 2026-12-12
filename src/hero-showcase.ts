@@ -35,6 +35,8 @@ export interface HeroStage {
   background: Rgb | null;
   /** the model the hero stands on, as items_game would name it */
   pedestal: string | null;
+  /** the pedestal moved up (or down) from the hero's feet, in the game's units (src/hero-pedestals.ts) */
+  pedestalLift?: number;
 }
 
 /** A point or direction in Source's axes, in the GLB's. */

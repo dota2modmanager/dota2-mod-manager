@@ -27,6 +27,8 @@ import { ITEM_EFFECTS } from './item-builder-effects.ts';
 import { effectsOf, unusualItemEffect } from './item-builder-unusual.ts';
 import { idleSequence, itemModifiers, loadoutSequence, modelSequences, motionList, wearableClip, type Motion } from './model-loadout.ts';
 import { heroStage, type HeroStage } from './hero-showcase.ts';
+import { itemPedestal, previewPedestal, type PedestalAsk } from './hero-pedestals.ts';
+import { liftedGlb } from './loadout-pedestal.ts';
 import type { UnusualEffect } from './unusual-effects.ts';
 import { itemParticles, modelAttachments, particleDef, particleTextures, type Attachment, type ParticleDef } from './particle-spec.ts';
 import type { createModelGlb } from './model-glb.ts';
@@ -57,11 +59,13 @@ export type HeroModels =
 const IDLE = 'idle';
 
 /** The 3D preview's models, made on demand. */
-export function createHeroPreview({ glb, library, gamePath, vanilla, log = () => {} }: {
+export function createHeroPreview({ glb, library, gamePath, vanilla, pedestals = () => null, log = () => {} }: {
   glb: Pick<ReturnType<typeof createModelGlb>, 'glbs'> & Partial<Pick<ReturnType<typeof createModelGlb>, 'sprites' | 'skinned'>>;
   library: Pick<Library, 'list'>;
   gamePath: () => string | null;
   vanilla: () => string;
+  /** each hero's own pedestal, as Settings asks (src/hero-pedestals.ts); null leaves the showcase's */
+  pedestals?: () => PedestalAsk | null;
   log?: (msg: string) => void;
 }) {
   const preparedModels = new Map<string, Buffer>();
@@ -157,6 +161,9 @@ export function createHeroPreview({ glb, library, gamePath, vanilla, log = () =>
     const idle = idleSequence(seqs) || IDLE;
     const script = ix.read(`scripts/npc/heroes/${hero}.txt`)?.toString('utf8') ?? null;
     const stage = heroStage(ix.read('scripts/npc/portraits_showcase.txt')?.toString('utf8') ?? null, script, [body, hero]);
+    // the pedestal the build sews for the hero: the one chosen, else the one an item worn brings in its style
+    const ask = pedestals(), worn = () => equipped.map((r) => itemPedestal(text, String(r.itemId), styleOf(String(r.effectId ?? '')))).find(Boolean) ?? null;
+    if (ask) { const own = previewPedestal(ask, hero, worn, stage.pedestal); stage.pedestal = own.model; stage.pedestalLift = own.lift; }
     const bindings = new Map(effectsOf(text).map((effect) => [effect.system.toLowerCase(), effect]));
     if (hero === 'npc_dota_hero_razor' && process.env.MM_PREVIEW_FX) log(`razor preview plan: ${JSON.stringify({ body, clip, idle, modifiers, head: parts.filter(part => part.slot.endsWith(':head')) })}`);
     return { body, bodySkin, bodyFx, replacements, clip, idle, bindings, motions: motionList(seqs, modifiers, itemModifiers(text)), stage, parts, hidden, heroFx: previewHeroParticles(script, hero, !rows.some(row => row.s.slot.endsWith(':weapon') && row.rec), ix), read: (f) => ix.read(f) };
@@ -232,7 +239,7 @@ export function createHeroPreview({ glb, library, gamePath, vanilla, log = () =>
     }
     const sprites = particles === planned ? await earlySprites : await spritesOf(particles.map((x) => x.def), resources);
     return {
-      ok: true, body: hidePreviewOnlyMeshes(body!), clip: p.clip ?? p.idle, model: p.body, motions: p.motions, stage: p.stage, pedestal: stand ? embedGlb(stand) : null, parts, missing, hidden: p.hidden,
+      ok: true, body: hidePreviewOnlyMeshes(body!), clip: p.clip ?? p.idle, model: p.body, motions: p.motions, stage: p.stage, pedestal: stand ? liftedGlb(embedGlb(stand), p.stage.pedestalLift ?? 0) : null, parts, missing, hidden: p.hidden,
       attachments: modelAttachments(p.read(p.body.replace(/\.vmdl$/i, '.vmdl_c'))), particles, sprites, resources,
     };
   }

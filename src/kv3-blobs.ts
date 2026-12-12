@@ -70,6 +70,14 @@ export function readZstdBlobs(block: Buffer, at: number, size: number, t: BlobTa
   return { data: readBlobs(raw, 0, t, total).data, end: at + size + 4 };
 }
 
+/** A version 4 block's zstd part at `at` (`cmp` bytes), as about thirty heroes' animations are
+ *  stored: the buffer, `unc` bytes, and the blobs after it, in frames one after another. */
+export function zstdBefore5(block: Buffer, at: number, cmp: number, unc: number): { raw: Buffer; blobs: Buffer } {
+  const all = zstd(block.subarray(at, at + cmp));
+  if (all.length < unc) throw new Error('kv3: a zstd buffer of another size');
+  return { raw: all.subarray(0, unc), blobs: all.subarray(unc) };
+}
+
 /** A zstd frame unpacked, checked against the size the header gives when there is one. */
 export function zstd(src: Buffer, size?: number): Buffer {
   const out = zlib.zstdDecompressSync(src);

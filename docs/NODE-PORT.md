@@ -54,6 +54,12 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     the table or without it.
   - Ward rings (`src/ward-rings.ts`, `src/ward-rings-service.ts`): a pak of their own in My mods,
     put in step with the setting when it changes (or at the next start, if Dota was running).
+  - Hero pedestals (`src/hero-pedestals.ts`, `src/loadout-pedestal.ts`): sewn into the hero's
+    loadout clips, with the picker's list and pictures (`src/ipc-pedestals.ts`) and the 3D
+    preview's stage. As on `main`, Dawnbreaker and Kez keep the game's pedestal: their clips are
+    too big for the KV3 writer.
+- **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
+  are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 
 ## Known gaps
 
@@ -64,9 +70,7 @@ The unported channels, by group, are in `src/unported-channels.ts`. Beyond those
 - **Arguments the backend takes and does not use yet:** `cosmetics:icons` (`quick`),
   `cosmetics:pick` (`targetItemId`, an effect taken from another item), `decor:install` (`tint`,
   `facets`, `kind`). `creator:export` is called without the pictures it used to be handed.
-- **Settings the window keeps that nothing acts on yet:** the Match options'
-  pedestals, the map's line style, the
-  profile's privacy, links and pins, `autoPack`, `modPreview3d`, `crashAutoSend`. This build
+- **Settings the window keeps that nothing acts on yet:** the map's line style, the profile's privacy, links and pins, `autoPack`, `modPreview3d`, `crashAutoSend`. This build
   sends no telemetry, whatever `telemetry` says.
 - **Accessibility:** `main`'s window no longer has `renderer/ui/a11y.ts`. See the note in
   `docs/accessibility.md`.

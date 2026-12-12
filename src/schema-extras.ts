@@ -15,6 +15,8 @@ import { isOn, storedTargets } from './match-hold.ts';
 import { stockCouriers, stockWards } from './stock-props.ts';
 import { stockFiles } from './stock-files.ts';
 import { keepStockPortraits } from './stock-portraits.ts';
+import { hideInTable, pedestalAsk, pedestalFiles, pedestals, putOver, wornBlocks } from './hero-pedestals.ts';
+import { entryPath } from './vpk.ts';
 import type { SchemaPatch } from './schema.ts';
 import type { VpkEntry } from './vpk.ts';
 
@@ -99,4 +101,34 @@ export function heroesOfTable(base: { text: string } | null): string[] {
   if (!base) return [];
   if (lastTable?.text !== base.text) lastTable = { text: base.text, heroes: heroesInTable(base.text) };
   return lastTable.heroes;
+}
+
+/** With the table: each hero's pedestal sewn into the model the picks leave it (src/hero-pedestals.ts),
+ *  over any file of the same path, and the game's own hidden under it for that hero alone. */
+export function pedestalsInTable<T extends { list: SchemaPatch[]; beneath: VpkEntry[] }>(settings: Read, built: T, text: string,
+  read: (p: string) => Buffer | null, log: (msg: string) => void): T {
+  const ask = pedestalAsk(settings), all = pedestals(ask.chosen, wornBlocks(built.list));
+  if (!all.size) return built;
+  const has = (p: string) => (e: VpkEntry) => entryPath(e).toLowerCase() === p;
+  const current = (p: string) => (built.list.flatMap((x) => x.assets ?? []).find(has(p)) ?? built.beneath.find(has(p)))?.data ?? null;
+  const sewn = pedestalFiles(all, ask.lifts, current, read, false, log);
+  const taken = new Set(sewn.entries.map((e) => entryPath(e).toLowerCase()));
+  const keep = (e: VpkEntry) => !taken.has(entryPath(e).toLowerCase());
+  const list = built.list.map((p) => (p.assets ? { ...p, assets: p.assets.filter(keep) } : p));
+  return { ...built, list: hideInTable(list, text, sewn.heroes), beneath: [...built.beneath.filter(keep), ...sewn.entries] };
+}
+
+/** Without the table: whether a pedestal was chosen (it builds the picks' pak by itself), and the
+ *  step that sews each hero's into the picks' files, the game's hidden for all if asked. */
+export function safeModePedestals(settings: Read, read: (p: string) => Buffer | null, log: (msg: string) => void) {
+  const ask = pedestalAsk(settings);
+  return {
+    chosen: ask.chosen.size > 0,
+    sew(list: SchemaPatch[], entries: VpkEntry[]): VpkEntry[] {
+      const all = pedestals(ask.chosen, wornBlocks(list));
+      if (!all.size) return entries;
+      const current = (p: string) => entries.find((e) => entryPath(e).toLowerCase() === p)?.data ?? null;
+      return putOver(entries, pedestalFiles(all, ask.lifts, current, read, ask.hideBase, log).entries);
+    },
+  };
 }

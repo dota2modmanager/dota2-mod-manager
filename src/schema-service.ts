@@ -13,7 +13,7 @@ import * as patcher from './patcher.ts';
 import * as schema from './schema.ts';
 import { createHarvest, type SchemaInstaller } from './schema-harvest.ts';
 import { createCosmetics } from './schema-cosmetics.ts';
-import { heroesOfTable, portraitsAsAsked, safeModeStock, tableExtras } from './schema-extras.ts';
+import { heroesOfTable, pedestalsInTable, portraitsAsAsked, safeModePedestals, safeModeStock, tableExtras } from './schema-extras.ts';
 import { createBackgroundBuilds, createTableBuild, isItemPick, type BuildStep, type BuildYield, type Refreshed } from './schema-build.ts';
 import { createItemFilesPak } from './item-files-service.ts';
 import type { PakInstaller } from './generated-pak.ts';
@@ -141,8 +141,9 @@ export function createSchemaService({ settings, library, installer, userDataDir,
         const picks = picksOn().length, base = () => vanillaBase();
         const stock = files && safeModeStock(settings, () => base().text, read, log); // the default cosmetics go in the picks' pak too
 
-        if (!files || (!picks && !stock)) { files?.clear(); return drop(); }
-        const filled = yield* files.buildSteps(portraitsAsAsked(settings, yield* table.buildSteps(base().text, game)), game, picks, stock);
+        const pedestals = safeModePedestals(settings, read, log); // a pedestal chosen builds the pak by itself
+        if (!files || (!picks && !stock && !pedestals.chosen)) { files?.clear(); return drop(); }
+        const filled = yield* files.buildSteps(portraitsAsAsked(settings, yield* table.buildSteps(base().text, game)), game, picks, stock, pedestals.sew);
         const out = drop(); // the table's, if one was up: the pak takes over after it
         files.commit();
         settings.set('schemaStamp', stampOf(base().stamp)); settings.set('stockLookLeftOut', []); // files have no budget
@@ -153,7 +154,7 @@ export function createSchemaService({ settings, library, installer, userDataDir,
       // through the cache, not around it: this runs on every mod removed, enabled or
       // switched off, and re-extracting 50 MB from the game's pak each time was the wait
       const base = vanillaBase();
-      const { list: own, beneath } = portraitsAsAsked(settings, yield* table.buildSteps(base.text, game));
+      const { list: own, beneath } = pedestalsInTable(settings, portraitsAsAsked(settings, yield* table.buildSteps(base.text, game)), base.text, read, log);
       // everybody's look, the stock look and the stock wards and couriers, as Settings asks (src/schema-extras.ts)
       const { list, everyoneLeft, stockLeft } = tableExtras({ settings, records: building.list(), text: base.text, own, beneath, read, log });
       if (everyoneLeft) settings.set('everyoneLeftOut', everyoneLeft);

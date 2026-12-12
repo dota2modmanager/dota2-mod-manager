@@ -84,6 +84,7 @@ the code, not in this page.
 | [`src/hero-names.ts`](#srchero-namests) | Which hero a name means, in the three spellings this app meets: the game's folder id |
 | [`src/hero-paint-service.ts`](#srchero-paint-servicets) | A hero recoloured part by part, as one record in My mods (issue #422; what the parts are is |
 | [`src/hero-particle-styles.ts`](#srchero-particle-stylests) |  |
+| [`src/hero-pedestals.ts`](#srchero-pedestalsts) | Each hero's own pedestal in the item builder: the one the person chose for the hero (settings |
 | [`src/hero-preview-fx.ts`](#srchero-preview-fxts) | The particles of a hero's 3D preview (src/hero-preview.ts), out of the game's files alone: each |
 | [`src/hero-preview-picks.ts`](#srchero-preview-picksts) | Equipment metadata used to build the desktop preview. |
 | [`src/hero-preview.ts`](#srchero-previewts) | The models of a hero as the item builder dresses it, for the 3D preview in the hero's window |
@@ -135,6 +136,7 @@ the code, not in this page.
 | [`src/large-answer.ts`](#srclarge-answerts) | An answer too big for one IPC message. |
 | [`src/library.ts`](#srclibraryts) | Library: manifest of installed mods + presets |
 | [`src/loadout-material.ts`](#srcloadout-materialts) | Native Dota material inputs for the bundled loadout shader. PBR metalness is not a substitute |
+| [`src/loadout-pedestal.ts`](#srcloadout-pedestalts) | A pedestal of its own for one hero, sewn into the hero's loadout animation. The game draws one |
 | [`src/loadout-resources.ts`](#srcloadout-resourcests) | Complete effect dependencies for the real loadout runtime, shared by hero and recolor views. |
 | [`src/loadout-sheet.ts`](#srcloadout-sheetts) | VTEX sprite-sheet metadata. Layout: ValveResourceFormat Texture.GetSpriteSheetData (MIT), |
 | [`src/lz4.ts`](#srclz4ts) | LZ4 block format: literals and back-references, the compression Valve's KV3 writer uses |
@@ -190,6 +192,7 @@ the code, not in this page.
 | [`src/patcher-gameinfo.ts`](#srcpatcher-gameinfots) | The two gameinfo files (src/patcher.ts explains the patch): the SearchPaths block read out of |
 | [`src/patcher-signatures.ts`](#srcpatcher-signaturests) | The signature list, dota.signatures (src/patcher.ts explains the patch): the hashes the client |
 | [`src/patcher.ts`](#srcpatcherts) | Search-path patch: registers an extra content folder ahead of the game's own, which |
+| [`src/pedestal-pictures.ts`](#srcpedestal-picturests) | The pedestal picker's pictures (renderer/catalog/builder/PedestalPane.tsx): the window draws each |
 | [`src/persona-base-effects.ts`](#srcpersona-base-effectsts) | What of a persona's base the build takes: its persona's own effects, not another item's. |
 | [`src/png-strip.ts`](#srcpng-stripts) | A cube map's six faces as one strip, for the 3D preview's hero shader, which reads a cube from a |
 | [`src/portable-update.ts`](#srcportable-updatets) | Updating a copy that was never installed. |
@@ -4330,6 +4333,164 @@ export function bladeSnapshots(def: ParticleDef, replacements?: Map<string, stri
 
 Use the wearable's native snapshot wherever its particle tree names the stock one.
 
+## src/hero-pedestals.ts
+
+Each hero's own pedestal in the item builder: the one the person chose for the hero (settings
+`heroPedestals`, hero id to model), else the one an arcana or persona picked for it brings (its
+`portrait_background_model`, in the style worn). Either is sewn into the hero's loadout animation
+(src/loadout-pedestal.ts), never given through items_game.
+
+What happens to the game's own pedestal under it, which every hero stands on:
+  - with the item table on, the hero's item says the pedestal is a model that draws nothing, for
+    that hero alone (hideInTable);
+  - without it, a file can only hide it for everybody: with `pedestalHideBase` on it is replaced
+    by that empty model (heroes with no pedestal of their own stand on none), off the chosen
+    pedestal stands over the game's.
+
+The Tauri build's crates/mm-core/src/item_builder/hero_pedestals.rs, ported.
+
+### `PedestalAsk`
+
+```ts
+export interface PedestalAsk { chosen: Map<string, string>; hideBase: boolean; lifts: Map<string, number> }
+```
+
+What the person asked for: each hero's pedestal, its height, and whether the game's own goes for
+ everybody when the table is off.
+
+### `cleanModel`
+
+```ts
+export function cleanModel(m: unknown): string | null
+```
+
+A model path as the game names it, or null for one that is not a model.
+
+### `pedestalAsk`
+
+```ts
+export function pedestalAsk(settings: { get(key: string): unknown }): PedestalAsk
+```
+
+What Settings asks for.
+
+### `pedestalOfBlock`
+
+```ts
+export function pedestalOfBlock(block: string): string | null
+```
+
+The pedestal a built pick brings: its modifier for the style worn (a pick's block keeps the worn
+ style as style 0, src/item-builder-styles.ts), not one that draws nothing.
+
+### `itemPedestal`
+
+```ts
+export function itemPedestal(text: string, itemId: string, style: number): string | null
+```
+
+The pedestal an item of the game's table brings worn in style `style`. For the 3D preview,
+ which reads the game's own blocks.
+
+### `pedestals`
+
+```ts
+export function pedestals(chosen: ReadonlyMap<string, string>, picks: Iterable<string>): Map<string, string>
+```
+
+Each hero's pedestal: the one chosen, else the one a pick brings. `picks`: the built item picks' blocks.
+
+### `wornBlocks`
+
+```ts
+export const wornBlocks = (list: readonly SchemaPatch[]) => list.filter((p) => p.item === true).map((p) => p.block)
+```
+
+The worn picks' blocks of a build, for `pedestals`.
+
+### `pedestalFiles`
+
+```ts
+export function pedestalFiles(all: ReadonlyMap<string, string>, lifts: ReadonlyMap<string, number>, current: (p: string) => Buffer | null, read: (p: string) => Buffer | null, hideBase: boolean, log: (msg: string) => void): { entries: VpkEntry[]; heroes: string[] }
+```
+
+The files that put each hero's pedestal on: the hero's model sewn (the one at its path in
+`current`, the picks' build, else the game's), the particles it creates, and with `hideBase` the
+game's pedestal made one that draws nothing. They go over any file of the same path.
+
+```
+@returns the files, and the heroes that got theirs
+```
+
+### `putOver`
+
+```ts
+export function putOver(entries: VpkEntry[], over: VpkEntry[]): VpkEntry[]
+```
+
+`entries` with `over` in place of any of the same path, `over` first.
+
+### `withoutPedestals`
+
+```ts
+export function withoutPedestals(block: string): string
+```
+
+An item block without pedestal modifiers of its own.
+
+### `withBaseHidden`
+
+```ts
+export function withBaseHidden(block: string): string
+```
+
+An item block whose pedestal is a model that draws nothing: its own pedestal modifiers out, one
+ with the empty model in its visuals (a visuals block made when it has none).
+
+### `defaultItem`
+
+```ts
+export function defaultItem(text: string, hero: string): { id: string; block: string } | null
+```
+
+The free item a hero always wears, by id and block, for a hero with no pick in the table.
+
+### `hideInTable`
+
+```ts
+export function hideInTable(list: SchemaPatch[], text: string, heroes: string[]): SchemaPatch[]
+```
+
+The table with the game's pedestal hidden for each of `heroes`: the pedestals their items bring
+ taken out (the sewn one is on), and the empty one on the hero's own item, the hero's free item
+ when no pick is there.
+
+### `PedestalOption`
+
+```ts
+export interface PedestalOption { model: string; itemId: string | null; name: string; image: string | null }
+```
+
+One pedestal the picker offers: its model, and the item of the game that brings it.
+
+### `pedestalOptions`
+
+```ts
+export function pedestalOptions(text: string, paths: Iterable<string>): PedestalOption[]
+```
+
+Every pedestal of the game: those the items bring (in each of their styles), then the plain ones
+ in models/heroes/pedestal/ no item names. `paths` are pak01's.
+
+### `previewPedestal`
+
+```ts
+export function previewPedestal(ask: PedestalAsk, hero: string, worn: () => string | null, stage: string | null): { model: string | null; lift: number }
+```
+
+What the 3D preview stands `hero` on: the pedestal chosen, else the one a pick worn brings
+ (`worn`), else the game's own (`stage`, the showcase's) unless it is hidden; and how high.
+
 ## src/hero-preview-fx.ts
 
 The particles of a hero's 3D preview (src/hero-preview.ts), out of the game's files alone: each
@@ -4525,7 +4686,7 @@ What the window gets: each model's bytes, or why there are none.
 ### `createHeroPreview`
 
 ```ts
-export function createHeroPreview({ glb, library, gamePath, vanilla, log = () => {} }: { glb: Pick<ReturnType<typeof createModelGlb>, 'glbs'> & Partial<Pick<ReturnType<typeof createModelGlb>, 'sprites' | 'skinned'>>; library: Pick<Library, 'list'>; gamePath: () => string | null; vanilla: () => string; log?: (msg: string) => void; })
+export function createHeroPreview({ glb, library, gamePath, vanilla, pedestals = () => null, log = () => {} }: { glb: Pick<ReturnType<typeof createModelGlb>, 'glbs'> & Partial<Pick<ReturnType<typeof createModelGlb>, 'sprites' | 'skinned'>>; library: Pick<Library, 'list'>; gamePath: () => string | null; vanilla: () => string; /** each hero's own pedestal, as Settings asks (src/hero-pedestals.ts); null leaves the showcase's */ pedestals?: () => PedestalAsk | null; log?: (msg: string) => void
 ```
 
 The 3D preview's models, made on demand.
@@ -7537,6 +7698,15 @@ export function readZstdBlobs(block: Buffer, at: number, size: number, t: BlobTa
 
 Every blob's bytes from a zstd block: one frame of `size` bytes at `at`, the trailer after it.
 
+### `zstdBefore5`
+
+```ts
+export function zstdBefore5(block: Buffer, at: number, cmp: number, unc: number): { raw: Buffer; blobs: Buffer }
+```
+
+A version 4 block's zstd part at `at` (`cmp` bytes), as about thirty heroes' animations are
+ stored: the buffer, `unc` bytes, and the blobs after it, in frames one after another.
+
 ### `zstd`
 
 ```ts
@@ -7779,6 +7949,111 @@ export const LOADOUT_MASKS:Record<string,string>={opacity:'g_tOpacity',masks:'g_
 ```
 
 cube: the six faces as one strip (src/png-strip.ts); a metal without it came out black
+
+## src/loadout-pedestal.ts
+
+A pedestal of its own for one hero, sewn into the hero's loadout animation. The game draws one
+pedestal under every hero on its loadout screen (BASE_PEDESTAL, named in its own code) and only an
+item worn can swap it, through items_game. Here the hero's model brings it: each loadout clip of
+the model (ANIM) gets an event on its first frame that creates a particle drawing the chosen
+pedestal model where the hero stands, turned with the hero. Outside the loadout no clip of these
+plays, so a match never sees it.
+
+The clips loop, and an event fires on each pass: the particle lives as long as one pass of its
+clip and a little more, so the next pass takes over with no gap and copies do not pile up. Every
+length of clip gets a particle of its own.
+
+The particle is a copy of one of the game's that draws a model (PARTICLE_BASE), cut down to a
+single particle at the hero's origin.
+
+The Tauri build's crates/mm-core/src/models/loadout_pedestal.rs, ported.
+
+### `BASE_PEDESTAL`
+
+```ts
+export const BASE_PEDESTAL = 'models/heroes/pedestal/loadout_pedestal_2023.vmdl'
+```
+
+The pedestal the game puts under every hero on the loadout screen.
+
+### `EMPTY_MODEL`
+
+```ts
+export const EMPTY_MODEL = 'models/development/invisiblebox.vmdl'
+```
+
+A model that draws nothing, which the game itself puts in a pedestal's place (a style of
+ Vengeful Spirit's arcana): the base pedestal hidden.
+
+### `PARTICLE_BASE`
+
+```ts
+export const PARTICLE_BASE = 'particles/econ/items/arc_warden/arc_warden_ti9_immortal/arc_warden_ti9_wraith_prj_model.vpcf_c'
+```
+
+A particle of the game that draws one model, the one each pedestal's particle is made from.
+
+### `LIFT_MAX`
+
+```ts
+export const LIFT_MAX = 64
+```
+
+The highest and lowest a pedestal is moved from the hero's feet, in the game's units.
+
+### `isLoadout`
+
+```ts
+export function isLoadout(acts: string[]): boolean
+```
+
+Whether a clip is one the loadout plays: its activity is the loadout's, or the hero's entrance
+ (ACT_DOTA_SPAWN) with the loadout modifier. The statue's still pose is not.
+
+### `PedestalParticle`
+
+```ts
+export interface PedestalParticle { path: string; seconds: number }
+```
+
+A particle the sewn model creates: its path (no _c), and how long the clips that create it last.
+
+### `Sewn`
+
+```ts
+export interface Sewn { model: Buffer; particles: PedestalParticle[] }
+```
+
+What sewing a pedestal into a hero's model made: the model, and the particles it creates.
+
+### `sewIntoLoadout`
+
+```ts
+export function sewIntoLoadout(model: Buffer, particleOf: (frames: number) => string): Sewn | null
+```
+
+The hero's compiled model with an event on the first frame of each loadout clip, creating the
+particle `particleOf(frames)` names for a clip that many frames long. Null: the model has no
+loadout clip, or none this code can read.
+
+### `pedestalParticle`
+
+```ts
+export function pedestalParticle(base: Buffer, pedestal: string, seconds: number, lift: number): Buffer
+```
+
+A compiled particle drawing `pedestal` (a .vmdl path) at the hero's origin, `lift` units higher
+(a pedestal's top is made for its own hero's feet: another hero's are set by hand), turned with the
+hero, for `seconds` and a little more. `base` is PARTICLE_BASE out of the game.
+
+### `liftedGlb`
+
+```ts
+export function liftedGlb(glb: Buffer, lift: number): Buffer
+```
+
+A pedestal's GLB for the 3D preview moved `lift` of the game's units up: its scene's roots under
+ one node that moves them (a GLB is in metres, up its y).
 
 ## src/loadout-resources.ts
 
@@ -11181,6 +11456,46 @@ against that list rather than taken on faith: this is the moment the game become
 again, and a copy that is even one byte off leaves the client refusing to matchmake with
 no mod in sight to blame.
 
+## src/pedestal-pictures.ts
+
+The pedestal picker's pictures (renderer/catalog/builder/PedestalPane.tsx): the window draws each
+once out of its model (preview3d/model-thumb.ts) and hands it here, so the next time the list opens
+with every picture at once. Kept in the app's folder under a hash of the model's path.
+
+From the Tauri build's crates/mm-core/src/item_builder/hero_pedestals.rs.
+
+### `PICTURE_MAX`
+
+```ts
+export const PICTURE_MAX = 2 * 1024 * 1024
+```
+
+The largest picture kept: a card's is a few dozen kilobytes.
+
+### `picturePath`
+
+```ts
+export function picturePath(userData: string, model: unknown): string | null
+```
+
+Where a pedestal's picture is kept, or null for a path that is not a model's.
+
+### `keptPicture`
+
+```ts
+export function keptPicture(userData: string, model: unknown): Buffer | null
+```
+
+A pedestal's picture kept before, or null.
+
+### `keepPicture`
+
+```ts
+export function keepPicture(userData: string, model: unknown, webp: Uint8Array): void
+```
+
+Keep a pedestal's picture for the next time; a WebP only.
+
 ## src/persona-base-effects.ts
 
 What of a persona's base the build takes: its persona's own effects, not another item's.
@@ -13391,6 +13706,24 @@ export function heroesOfTable(base: { text: string } | null): string[]
 ```
 
 The heroes of a table, worked out once per table read (heroesInTable walks all 26,000 items).
+
+### `pedestalsInTable`
+
+```ts
+export function pedestalsInTable<T extends { list: SchemaPatch[]; beneath: VpkEntry[] }>(settings: Read, built: T, text: string, read: (p: string) => Buffer | null, log: (msg: string) => void): T
+```
+
+With the table: each hero's pedestal sewn into the model the picks leave it (src/hero-pedestals.ts),
+ over any file of the same path, and the game's own hidden under it for that hero alone.
+
+### `safeModePedestals`
+
+```ts
+export function safeModePedestals(settings: Read, read: (p: string) => Buffer | null, log: (msg: string) => void)
+```
+
+Without the table: whether a pedestal was chosen (it builds the picks' pak by itself), and the
+ step that sews each hero's into the picks' files, the game's hidden for all if asked.
 
 ## src/schema-harvest.ts
 
