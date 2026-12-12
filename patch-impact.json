@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "last": {"build":7026,"sha":"b1a9fda4754a032b0b966e866d8332b9de713e24"},
+  "last": {"build":7029,"sha":"36a7355f7275e2cde0d4a96a35a610b21ade9af8"},
   "builds": [
     {"build":7026,"date":"2026-12-11T01:54:26Z","mods":[["parts","Material You Interface 0.1",null,1,0,0,0]]},
     {"build":7024,"date":"2026-12-10T20:13:23Z","mods":[["parts","Material You Interface 0.1",null,1,0,0,0]]},
