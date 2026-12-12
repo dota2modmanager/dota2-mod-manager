@@ -276,6 +276,28 @@ test('the game\'s own tables are stripped out of an import, and a mod\'s own edi
   assert.ok(left.includes(HOOK));
 });
 
+test('a pack of localization alone keeps its tables, and a skin with the same table baked in loses it', (t) => {
+  /* A localization editor's export, or a pack renaming a hero, is a whole-size table and nothing
+     else. Taken out, the pack was empty and worked only when copied in by hand (main's #874). */
+  const { installer, lang, inside } = stand(t);
+  const big = Buffer.alloc(300 * 1024, 'x');
+  fs.writeFileSync(path.join(lang, 'pak43_dir.vpk'), mod([
+    ['resource/localization/dota_russian.txt', big],
+    ['resource/localization/abilities_russian.txt', big],
+  ]));
+  fs.writeFileSync(path.join(lang, 'pak44_dir.vpk'), mod([
+    [HOOK, 'the hook'],
+    ['resource/localization/dota_russian.txt', big],
+  ]));
+  const records = [{ root: 'lang', relPath: 'pak43_dir.vpk' }, { root: 'lang', relPath: 'pak44_dir.vpk' }];
+
+  const { stripped } = installer.harvestSchema(records, '"items_game" { }');
+
+  assert.deepEqual(stripped, ['pak44_dir.vpk']);
+  assert.deepEqual(inside('pak43_dir.vpk').sort(), ['resource/localization/abilities_russian.txt', 'resource/localization/dota_russian.txt']);
+  assert.deepEqual(inside('pak44_dir.vpk'), [HOOK]);
+});
+
 test('bytes dropped on the window go in through the same door as files', async (t) => {
   /* A drop cannot always resolve to a path on disk, so the bytes are staged and handed to the
      same importer. What it must not do is leave the staging folder behind. */

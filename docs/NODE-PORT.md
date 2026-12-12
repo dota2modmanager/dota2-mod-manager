@@ -66,6 +66,8 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
   - After a Dota patch (#754, `src/game-repair.ts`): a mod whose old Panorama layouts or scripts
     would stop the game starting is switched off and named in the banner, and the own map is
     built again when the game's `maps/dota.vpk` changed (`mapMoved` in `src/update-impact.ts`).
+  - A pack of localization alone keeps its tables on install (#874, `src/installer-repack.ts`):
+    only a skin with the game's whole table baked in loses it.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

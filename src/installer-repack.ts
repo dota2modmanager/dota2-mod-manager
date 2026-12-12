@@ -41,6 +41,21 @@ const GLOBAL_TABLE_RE = new RegExp('^(?:' + [
 // few lines: Dota's own dota_english.txt is ~4 MB, a deliberate edit is a few KB.
 const LOC_COPY_MIN = 256 * 1024;
 
+const LOCALIZATION = 'resource/localization/';
+
+/**
+ * Whether a mod's file is a whole-game table to take out of it. A localization file the size of
+ * the game's own is one a packaging tool baked into a skin, and goes; a small one is a deliberate
+ * edit (a mod renaming an item) and stays. A pack of nothing but localization is a localization
+ * mod (a hero's name changed, a localization editor's export): its table is all it does, and it
+ * stays. Taken out, the pack was left empty and worked only when copied into dota_russian by
+ * hand (Discord, 2026-11-23..24; main's #874).
+ */
+function dropped(p: string, size: number, textOnly: boolean): boolean {
+  if (p.startsWith(LOCALIZATION)) return !textOnly && size >= LOC_COPY_MIN;
+  return GLOBAL_TABLE_RE.test(p);
+}
+
 /**
  * What a path list is, told as precisely as this machine allows: the game's own item names
  * when it recognises them, the guess from the paths otherwise. The two are merged rather
@@ -181,15 +196,8 @@ export function harvestSchema(inst: Installer, records: LibFile[], vanillaText: 
       } catch { /* a mangled table is not worth failing the install over */ }
     }
 
-    // A localization file the size of the game's own is a stale copy of it; a small one
-    // is a deliberate edit (a mod renaming an item), and that we keep.
-    const drop = (e: (typeof entries)[number]) => {
-      const p = entryPath(e);
-      if (!GLOBAL_TABLE_RE.test(p)) return false;
-      if (/^resource\/localization\//.test(p) && e.data.length < LOC_COPY_MIN) return false;
-      return true;
-    };
-    const keep = entries.filter((e) => !drop(e));
+    const textOnly = entries.every((e) => entryPath(e).startsWith(LOCALIZATION));
+    const keep = entries.filter((e) => !dropped(entryPath(e), e.data.length, textOnly));
     if (keep.length === entries.length) continue;
     fs.writeFileSync(abs, buildVpk(keep));
     for (const f of parts) fs.rmSync(path.join(lang, f), { force: true });
