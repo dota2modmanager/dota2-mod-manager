@@ -8,7 +8,7 @@ use mm_core::item_builder_assets::hero_model_path;
 use mm_core::model_loadout::{idle_sequence, loadout_sequence, model_sequences, wearable_clip};
 use serde_json::Value;
 
-use crate::animation::{Animations, Clip};
+use crate::animation::{included, Animations};
 use crate::assembly::{assemble, Figure, Files};
 use crate::cloth::{Cloth, Swing, STEP};
 use crate::library::Library;
@@ -86,7 +86,13 @@ impl Loadout<'_> {
         let script = (files.game)(&format!("scripts/npc/heroes/{}.txt", self.hero));
         let around = hero_stage(showcase.as_deref(), script.as_deref(), &keys);
         let entry = showcase.and_then(|s| showcase_entry(&s, &keys)).unwrap_or_default();
-        let sequences = |model: &str| model_sequences((files.game)(&format!("{model}_c")).as_deref());
+        let file = |model: &str| (files.game)(&format!("{model}_c"));
+        let sequences = |model: &str| {
+            let own = file(model);
+            let others = own.as_deref().map(included).unwrap_or_default();
+            let others = others.iter().flat_map(|m| model_sequences(file(m).as_deref()));
+            model_sequences(own.as_deref()).into_iter().chain(others).collect::<Vec<_>>()
+        };
         let body = hero_model_path(files.game, self.hero).map_err(Error::Scene)?;
         let own = sequences(&body);
         let item =
@@ -114,7 +120,8 @@ impl Loadout<'_> {
 
 struct Body {
     model: Model,
-    motions: Animations,
+    /// Its own clips, then those of the models it names for more.
+    motions: Vec<Animations>,
     cloth: Option<Cloth>,
     /// What the shapes of each mesh's face lie in.
     pictures: Vec<Option<Image>>,
@@ -127,6 +134,8 @@ impl Body {
         let file = (files.game)(&format!("{path}_c")).ok_or_else(|| Error::Scene(format!("no {path}")))?;
         let wrong = |e| Error::Scene(format!("{path}: {e}"));
         let model = Model::read(&file).map_err(wrong)?;
+        let others = included(&file).into_iter();
+        let others = others.filter_map(|m| Animations::read(&(files.game)(&format!("{m}_c"))?).ok());
         let picture = |mesh: &Mesh| {
             let face = mesh.face.as_ref().filter(|_| mesh.near())?;
             let picture = texture::read(&(files.game)(&format!("{}_c", face.picture))?, false).ok()?;
@@ -136,24 +145,26 @@ impl Body {
             pictures: model.meshes.iter().map(picture).collect(),
             cloth: Cloth::read(&file, &model.bones).map_err(wrong)?,
             model,
-            motions: Animations::read(&file).map_err(wrong)?,
+            motions: std::iter::once(Animations::read(&file).map_err(wrong)?).chain(others).collect(),
             worn: worn.clone(),
         })
     }
 
     /// A clip by its name or by the name of a sequence it belongs to.
-    fn clip(&self, name: &str) -> Option<&Clip> {
-        self.motions.clip(name).or_else(|| {
-            let sequence = self.motions.sequences.iter().find(|s| s.name.eq_ignore_ascii_case(name))?;
-            self.motions.clips.get(*sequence.clips.first()?)
+    fn clip(&self, name: &str, seconds: f32) -> Option<Playing<'_>> {
+        self.motions.iter().find_map(|motions| {
+            let clip = motions.clip(name).or_else(|| {
+                let sequence = motions.sequences.iter().find(|s| s.name.eq_ignore_ascii_case(name))?;
+                motions.clips.get(*sequence.clips.first()?)
+            })?;
+            Some(Playing { motions, clip, seconds })
         })
     }
 
     /// The clip asked for if the model has it, else the one it stands in.
     fn playing(&self, clip: Option<&str>, seconds: f32) -> Option<Playing<'_>> {
-        let named = |name: Option<&str>| name.and_then(|n| self.clip(n));
-        let clip = named(clip).or_else(|| named(self.worn.clip.as_deref()))?;
-        Some(Playing { motions: &self.motions, clip, seconds })
+        let named = |name: Option<&str>| name.and_then(|n| self.clip(n, seconds));
+        named(clip).or_else(|| named(self.worn.clip.as_deref()))
     }
 
     /// `plays` is what moves its face, the first that names a controller for that one.
@@ -232,7 +243,7 @@ impl Dressed {
 
     /// How long a clip of the hero's lasts, in seconds; None when the model has no such clip.
     pub fn length(&self, clip: &str) -> Option<f32> {
-        let clip = self.hero.clip(clip)?;
+        let clip = self.hero.clip(clip, 0.0)?.clip;
         Some(clip.frames.saturating_sub(1) as f32 / clip.fps.max(1.0))
     }
 

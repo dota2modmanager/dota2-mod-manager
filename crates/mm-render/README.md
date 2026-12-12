@@ -126,6 +126,8 @@ four items and the pedestal came from these files, and we compared them.
 - **Pose.** A clip gives each bone a stand within its parent. A worn item takes the hero's bones by
   name and keeps its own for the rest. The whole model is then scaled by the hero's `LoadoutScale`.
   The pedestal stays at 1. Bones of the capture came out within 0.02 units.
+  Some bodies have no clips and name a model that does (`m_refAnimIncludeModels`): the sets of Tiny.
+  `m_refAnimGroups` is empty in every hero and item.
 - **Cloth.** `m_pFeModel` in the `PHYS` block holds nodes and the rules between them. `cloth.rs` takes
   them through the game's own steps, 60 a second, read from `vphysics2.dll`. The hook hangs within a
   unit of the captured one at its first link and about seven at the second. A frame that does not
@@ -195,8 +197,7 @@ models: link the real game into a jailed folder, as `tools/site/site-shots.mjs` 
 1. **Open the first hero sooner:** it takes two seconds, the ones after it under one. Read the shaders
    before the player opens a hero. Then use it in the other windows that show a hero: the recolour
    window and a catalog mod's.
-2. **What the frame lacks:** animations kept outside the model (`m_refAnimGroups`, `m_refAnimIncludeModels`),
-   translucent materials compared with the game.
+2. **What the frame lacks:** translucent materials compared with the game.
 3. **The rest of the preview:** attachments, particles, gems and recolours, then the map.
 4. **Without the add-on:** tell the player what to install. three.js stays until this is ready.
 5. Find `materialsystem2` on Linux and macOS, and try AMD and Intel cards.

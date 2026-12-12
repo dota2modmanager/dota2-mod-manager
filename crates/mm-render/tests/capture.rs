@@ -15,7 +15,7 @@ use mm_render::animation::{Animations, Stand};
 use mm_render::assembly::Files;
 use mm_render::cloth::Cloth;
 use mm_render::library::Library;
-use mm_render::loadout::{dress, Loadout};
+use mm_render::loadout::{dress, Air, Dress, Dressed, Loadout};
 use mm_render::material::{Frame, Material, Program, TextureFrom};
 use mm_render::model::Model;
 use mm_render::pose::{resting, Rows};
@@ -474,4 +474,26 @@ fn faces_of_the_game_hold_together() {
     }
     println!("{read} faces, {torn} of {seams} vertices off their seam");
     assert!(read > 1_000 && torn < seams / 200);
+}
+
+/// A set of Tiny's is a body without clips of its own; it moves as the body it names.
+#[test]
+fn a_body_plays_the_clips_of_the_model_it_names() {
+    let Some((game, ..)) = at_hand() else { return };
+    let read = |p: &str| game.pak.read(p).unwrap();
+    let files = Files { game: &read, shaders: &|_| None, material_system: &[] };
+    let hero = "npc_dota_hero_tiny";
+    let mut tiny = Loadout { hero, items: &[], seconds: 0.0 }.dress(&files).unwrap();
+    tiny.hero.clip = Some("tiny_1_run".into());
+    let skins = |dress: &Dress| {
+        let dressed = Dressed::read(&files, dress).unwrap();
+        let figures = dressed.figures(&mut Air::default(), None, 0.3, 0.0);
+        (dressed.length("tiny_1_run"), figures.last().unwrap().skins[0].clone())
+    };
+    let own = skins(&tiny);
+    tiny.hero.model = "models/items/tiny/burning_stone_giant/burning_stone_giant_01.vmdl".into();
+    let set = skins(&tiny);
+    tiny.hero.clip = None;
+    assert!(own.0.is_some() && set.0 == own.0);
+    assert_ne!(skins(&tiny).1, set.1, "it stands still");
 }

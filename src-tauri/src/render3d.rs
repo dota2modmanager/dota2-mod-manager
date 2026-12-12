@@ -120,7 +120,7 @@ impl Render3d {
         let viewer =
             Viewer::open(w.gpu.clone(), &files, &mut w.library, &dress(&plan, &files)).map_err(|e| e.to_string())?;
         let camera = viewer.camera();
-        // a clip kept outside the model is not read yet, so the list leaves it out
+        // a name no file of the hero has a clip for is left out
         let motions: Vec<Value> = plan
             .motions
             .iter()

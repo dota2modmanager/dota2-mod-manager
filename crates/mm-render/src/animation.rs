@@ -180,6 +180,14 @@ fn between(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
     mixed.map(|v| v / length)
 }
 
+/// The models whose clips a model plays besides its own, `models/....vmdl`: each of Tiny's sets is a
+/// body without a clip that names his.
+pub fn included(file: &[u8]) -> Vec<String> {
+    let data = resource::data(file, "DATA", 0).ok().and_then(|d| kv3::read(d).ok());
+    let names = data.as_ref().map_or(&[][..], |d| items(d.root.get("m_refAnimIncludeModels")));
+    names.iter().map(|n| text(Some(n))).collect()
+}
+
 impl Animations {
     /// The motions in the model's own file. A model with none gives an empty list.
     pub fn read(file: &[u8]) -> Result<Animations, String> {
