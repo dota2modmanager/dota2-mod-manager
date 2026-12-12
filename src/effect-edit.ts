@@ -147,6 +147,12 @@ export function editTree(kv: Kv3Block, edit: EffectEdit): boolean {
     const k = edit.life / 100;
     did.push(scale(kv, root, 'm_flConstantLifespan', k));
     fields(inits, /^C_INIT_RandomLifeTime$/, ['m_fLifetimeMin', 'm_fLifetimeMax'], k);
+    // the game's particles now set the lifetime as a number put into field 1 (#1046)
+    for (const n of inits) {
+      const m = members(n);
+      const field = m?.get('m_nOutputField');
+      if (classOf(n) === 'C_INIT_InitFloat' && field?.kind === 'number' && numberOf(kv, field) === 1) did.push(scale(kv, m!, 'm_InputValue', k));
+    }
   }
   if (edit.speed) {
     const k = edit.speed / 100;

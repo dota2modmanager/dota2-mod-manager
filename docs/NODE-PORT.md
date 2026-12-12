@@ -107,6 +107,8 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     names them in `replacedBackgrounds`.
   - A menu background over Dota's 20 MB movie limit is refused (#1014, `MAX_MOVIE`): a bigger
     one plays as a black screen. The encoder's 15 MB aim came with main's renderer.
+  - The effect editor's lifetime reaches `C_INIT_InitFloat` into field 1 (from #1046), which the
+    game's own particles now use: before, the slider changed nothing on them.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

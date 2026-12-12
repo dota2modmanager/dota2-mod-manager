@@ -188,3 +188,14 @@ test('a burst with no number written starts from the hundred the engine gives it
   assert.equal(n(kv, 'm_Emitters', 0, 'm_nParticlesToEmit', 'm_flLiteralValue'), 300);
   assert.equal(n(kv, 'm_nMaxParticles'), 300);
 });
+
+test('a lifetime the game puts into field 1 as a number is scaled, and a number into another field is not', () => {
+  const one = new Map([['particles/life.vpcf_c', system([['m_Initializers', { objs: [
+    op('C_INIT_InitFloat', [['m_InputValue', uniform(0.5, 1.5)], ['m_nOutputField', { int: 1 }]]),
+    op('C_INIT_InitFloat', [['m_InputValue', uniform(2, 4)], ['m_nOutputField', { int: 3 }]]),
+  ] }]])]]);
+  const kv = tree(editedEntries((p) => one.get(p), 'particles/life.vpcf', { [WHOLE]: { life: 200 } }), 'particles/life.vpcf_c');
+  assert.equal(n(kv, 'm_Initializers', 0, 'm_InputValue', 'm_flRandomMax'), 3);
+  assert.equal(n(kv, 'm_Initializers', 0, 'm_InputValue', 'm_flRandomMin'), 1);
+  assert.equal(n(kv, 'm_Initializers', 1, 'm_InputValue', 'm_flRandomMax'), 4, 'field 3 is not the lifetime');
+});
