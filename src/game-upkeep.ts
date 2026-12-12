@@ -71,11 +71,11 @@ export function createGameUpkeep({
   isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now,
 }: {
   settings: Pick<Settings, 'get' | 'set'>;
-  installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed' | 'migrateLegacyPriorityPaks' | 'migrateSlotZones' | 'mergeMultiPartRecords' | 'sweepStaged'>;
+  installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed' | 'migrateLegacyPriorityPaks' | 'migrateSlotZones' | 'mergeMultiPartRecords' | 'sweepStaged'> & Partial<Pick<Installer, 'setEnabled' | 'log'>>;
   library: Library;
   schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal' | 'migrate' | 'migrateCosmeticSettings' | 'askForBases'>;
   /** which mods a patch reached (src/update-impact.ts) */
-  updateImpact?: Pick<ReturnType<typeof createUpdateImpact>, 'check' | 'clear'> | null;
+  updateImpact?: Pick<ReturnType<typeof createUpdateImpact>, 'check' | 'clear'> & Partial<Pick<ReturnType<typeof createUpdateImpact>, 'marked' | 'mapMoved'>> | null;
   /** builds again, from the new files, the mods the app built out of the game's (src/arcana-service.ts) */
   rebuildGenerated?: (ids: string[]) => string[];
   /** the ward rings' pak, put in step with its setting at start (src/ward-rings-service.ts) */

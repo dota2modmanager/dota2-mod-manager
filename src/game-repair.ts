@@ -7,6 +7,7 @@
  */
 import { gameStamp } from './patch-watch.ts';
 import { errorText } from './error-text.ts';
+import { FileTx } from './file-tx.ts';
 import type { Settings } from './settings.ts';
 import type { Installer } from './installer.ts';
 import type { Library } from './library.ts';
@@ -20,14 +21,22 @@ export type PatchRepair = {
   error?: string | null;
   reason?: unknown;
   at?: number;
-  /** the mods whose files this patch changed (src/update-impact.ts), by name */
-  touched?: { build: string | null; mods: string[] };
+  /** the mods whose files this patch changed (src/update-impact.ts), by name; `off`, those switched
+   *  off because their old interface files would stop Dota from starting */
+  touched?: { build: string | null; mods: string[]; off?: string[] };
   /** the patch landed while the app was closed and the app had to put the game back at start: a
    * launch from Steam in between ran on the old item table or a search path the patch undid */
   whileClosed?: true;
   /** waiting on Steam rather than on Dota: its file check or an update is writing the game's files */
   steam?: 'validating' | 'updating';
 };
+
+/** Whether the files a patch changed under a mod include the game's interface code: Panorama's
+ *  layouts (.vxml_c) and scripts (.vjs_c), which the game will not start without in a shape it
+ *  expects. Its styles and images are left: an old one looks wrong, it does not stop the game. */
+export function breaksStart(changed: readonly string[]): boolean {
+  return changed.some((p) => { const l = p.toLowerCase(); return l.startsWith('panorama/') && (l.endsWith('.vxml_c') || l.endsWith('.vjs_c')); });
+}
 
 /** A mod Steam's file check took away that the app could not put back from what it holds. */
 export type Stuck = { id: string; name: string };
@@ -38,11 +47,11 @@ export const REPAIR_RETRY_MS = 20000;
 /** The repair, over the services src/game-upkeep.ts already holds. */
 export function createGameRepair({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, diag, send, isRunning, steamBusy = () => null, retryMs = REPAIR_RETRY_MS, now = Date.now }: {
   settings: Pick<Settings, 'get' | 'set'>;
-  installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed'>;
-  library: Pick<Library, 'list'>;
+  installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed'> & Partial<Pick<Installer, 'setEnabled' | 'log'>>;
+  library: Pick<Library, 'list'> & Partial<Pick<Library, 'setEnabled'>>;
   schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal'>;
   /** which mods the patch reached; left out, nobody is told */
-  updateImpact?: Pick<ReturnType<typeof createUpdateImpact>, 'check' | 'clear'> | null;
+  updateImpact?: Pick<ReturnType<typeof createUpdateImpact>, 'check' | 'clear'> & Partial<Pick<ReturnType<typeof createUpdateImpact>, 'marked' | 'mapMoved'>> | null;
   /** builds again the mods the app built out of the game's files; returns the ids it built */
   rebuildGenerated?: (ids: string[]) => string[];
   diag: (msg: string) => void;
@@ -111,8 +120,19 @@ export function createGameRepair({ settings, installer, library, schemaService, 
   function touched(): PatchRepair['touched'] | undefined {
     if (!updateImpact) return undefined;
     try {
-      const reached = updateImpact.check();
+      // the map is an archive of its own beside pak01, so a patch that moves it shows in no CRC
+      // of the note: the towers and trees built from it stayed the map from before 7.42
+      let mapOwners: string[] = [];
+      try {
+        if (updateImpact.mapMoved?.()) mapOwners = library.list().filter((r) => (r.generated as { map?: unknown } | undefined)?.map).map((r) => r.id);
+      } catch (err) { diag(`update impact: map check skipped: ${errorText(err)}`); }
+      const reached = updateImpact.check() ?? (mapOwners.length ? { from: null, to: null, ids: [] } : null);
       if (!reached) return undefined;
+      for (const id of mapOwners) {
+        if (reached.ids.includes(id)) continue;
+        diag(`update impact: the game's map changed, ${id} is built again on it`);
+        reached.ids.push(id);
+      }
       // a mod the app built out of the game's files is built again out of the new ones: it is
       // not behind the patch any more, so it gets no mark and no line in the banner
       const rebuilt = new Set(rebuildGenerated ? rebuildGenerated(reached.ids) : []);
@@ -120,11 +140,38 @@ export function createGameRepair({ settings, installer, library, schemaService, 
       const ids = reached.ids.filter((id) => !rebuilt.has(id));
       if (!ids.length) return undefined;
       const names = new Map(library.list().map((r) => [r.id, r.name]));
-      return { build: reached.to, mods: ids.map((id) => names.get(id) || id) };
+      const nameOf = (id: string) => names.get(id) || id;
+      const off = switchOffCrashing(ids).map(nameOf);
+      return { build: reached.to, mods: ids.map(nameOf), ...(off.length ? { off } : {}) };
     } catch (err) {
       diag(`update impact skipped: ${errorText(err)}`);
       return undefined;
     }
+  }
+
+  /**
+   * Switch off the mods whose old interface files would stop Dota from starting, and say which.
+   * A mod that puts back an older copy of Panorama's layouts or scripts (a HUD) leaves the patched
+   * game unable to load its interface: on 7.42 Dota stopped at start with "Unable to load layout
+   * file hud/hud_reborn.xml" for everyone with such a HUD on, and the way out was to find and
+   * remove the mod by hand. Pictures, sounds and styles from before a patch only look old, so
+   * those mods stay on with their mark.
+   */
+  function switchOffCrashing(ids: string[]): string[] {
+    if (!updateImpact?.marked || !installer.setEnabled || !library.setEnabled) return [];
+    const marks = updateImpact.marked();
+    const off: string[] = [];
+    for (const id of ids) {
+      const mark = marks.get(id);
+      const rec = library.list().find((r) => r.id === id);
+      if (!mark || !breaksStart(mark.changed) || !rec || rec.enabled === false) continue;
+      try {
+        FileTx.run(() => { installer.setEnabled!(rec.files, false, rec.id); library.setEnabled!(rec.id, false); }, installer.log);
+        off.push(id);
+      } catch (err) { diag(`update impact: could not switch off ${id}: ${errorText(err)}`); }
+    }
+    if (off.length) diag(`update impact: switched off ${off.length} mod(s) with pre-patch interface files`);
+    return off;
   }
 
   function setPatchRepair(next: PatchRepair): void {

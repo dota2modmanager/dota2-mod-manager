@@ -62,6 +62,10 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
   only after 30 seconds of silence, not 10 seconds in all; a settings key that cannot be shown is
   refused instead of crashing the guard; and an item builder pick can replace another item of
   its slot (`targetItemId`, `src/item-replacement.ts`).
+- **`main`'s fixes from its Rust core**, ported to the TypeScript one:
+  - After a Dota patch (#754, `src/game-repair.ts`): a mod whose old Panorama layouts or scripts
+    would stop the game starting is switched off and named in the banner, and the own map is
+    built again when the game's `maps/dota.vpk` changed (`mapMoved` in `src/update-impact.ts`).
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

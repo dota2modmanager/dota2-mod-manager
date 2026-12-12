@@ -170,3 +170,16 @@ test('the library\'s mods are the records with a pak of their own in the languag
   ];
   assert.deepEqual(impactMods(recs as never, (rel) => `/lang/${rel}`), [{ id: 'a', name: 'A', dir: '/lang/pak30_dir.vpk' }]);
 });
+
+test('the game\'s own map is noted the first time, and a new copy of it is told once', (t) => {
+  const w = world(t);
+  assert.equal(w.impact.mapMoved(), false, 'no map yet: nothing to note');
+  const map = path.join(w.game, 'dota', 'maps', 'dota.vpk');
+  fs.mkdirSync(path.dirname(map), { recursive: true });
+  fs.writeFileSync(map, 'map 6944');
+  assert.equal(w.impact.mapMoved(), false, 'the first look only takes the note');
+  assert.equal(w.impact.mapMoved(), false);
+  fs.writeFileSync(map, 'map 6946, bigger');
+  assert.equal(w.impact.mapMoved(), true);
+  assert.equal(w.impact.mapMoved(), false, 'told once');
+});

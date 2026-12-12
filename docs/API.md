@@ -3438,6 +3438,16 @@ export type PatchRepair =
 
 What the app did about the last Dota patch, shown as a banner in My mods.
 
+### `breaksStart`
+
+```ts
+export function breaksStart(changed: readonly string[]): boolean
+```
+
+Whether the files a patch changed under a mod include the game's interface code: Panorama's
+ layouts (.vxml_c) and scripts (.vjs_c), which the game will not start without in a shape it
+ expects. Its styles and images are left: an old one looks wrong, it does not stop the game.
+
 ### `Stuck`
 
 ```ts
@@ -3457,7 +3467,7 @@ How long a repair waits for Dota to close before it looks again.
 ### `createGameRepair`
 
 ```ts
-export function createGameRepair({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, diag, send, isRunning, steamBusy = () => null, retryMs = REPAIR_RETRY_MS, now = Date.now }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed'>; library: Pick<Library, 'list'>; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal'>; /** which mods the patch reached; left out, nobody is told */ updateImpact?: Pick<ReturnType<typeof createUpdateImpact>, 'check' | 'clear'> | null; /** builds again the mods the app built out of the game's files; returns the ids it built */
+export function createGameRepair({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, diag, send, isRunning, steamBusy = () => null, retryMs = REPAIR_RETRY_MS, now = Date.now }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed'> & Partial<Pick<Installer, 'setEnabled' | 'log'>>; library: Pick<Library, 'list'> & Partial<Pick<Library, 'setEnabled'>>; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal'>; /** which mods the patch reached; left out, nobody is told */ updateImpact?: Pick<ReturnType<typeof createUpdateImpact>, 'check' | 'clear'> & Partial<Pick<ReturnType<typeof createUpdateImpact>, 'marked' | 'mapMoved'>> | null; /** builds again the mods the app built out of the game's files; returns the ids it built */
 ```
 
 The repair, over the services src/game-upkeep.ts already holds.
@@ -3501,7 +3511,7 @@ Run each step in order; one that throws is logged as skipped and the rest still 
 ### `createGameUpkeep`
 
 ```ts
-export function createGameUpkeep({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now, }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed' | 'migrateLegacyPriorityPaks' | 'migrateSlotZones' | 'mergeMultiPartRecords' | 'sweepStaged'>; library: Library; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal' | 'migrate' | 'migrateCosmeticSettings' | 'askForBases'>
+export function createGameUpkeep({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now, }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed' | 'migrateLegacyPriorityPaks' | 'migrateSlotZones' | 'mergeMultiPartRecords' | 'sweepStaged'> & Partial<Pick<Installer, 'setEnabled' | 'log'>>; library: Library; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal' | 'migrate' | 'migrateCosmeticSettings' | 'askForBases'>
 ```
 
 _No description in the source._

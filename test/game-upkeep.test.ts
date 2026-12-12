@@ -33,13 +33,14 @@ function fakeGame(t: TestContext, { audio = 'russian', build = '6000', folders =
   return game;
 }
 
-type Rec = { id: string; name: string };
+type Rec = { id: string; name: string; files?: string[]; enabled?: boolean; generated?: unknown };
 
 function stand({ game = null as string | null, running = false, stored = {} as Record<string, unknown>, lost = [] as Rec[],
   restore = (_r: Rec): string | null => null, heal = () => ({ healed: [] as string[], error: null as string | null }),
   failLegacy = false, slotsMoved = 0, findGame = async (): Promise<string | null> => null,
   reach = null as (() => { from: string | null; to: string | null; ids: string[] } | null) | null, mods = [] as Rec[],
-  rebuild = undefined as ((ids: string[]) => string[]) | undefined, cleared = [] as string[] } = {}) {
+  rebuild = undefined as ((ids: string[]) => string[]) | undefined, cleared = [] as string[],
+  impact = {} as { marked?: () => Map<string, { changed: string[] }>; mapMoved?: () => boolean }, switched = [] as string[], failSwitch = '' } = {}) {
   const store = new Map<string, unknown>(Object.entries({ dotaGamePath: game, ...stored }));
   const said: string[] = [];
   const sent: PatchRepair[] = [];
@@ -54,15 +55,17 @@ function stand({ game = null as string | null, running = false, stored = {} as R
       migrateSlotZones: () => { asked.push('slots'); return { moved: slotsMoved }; },
       mergeMultiPartRecords: () => { asked.push('merge'); },
       sweepStaged: () => { asked.push('sweep'); return { restored: 0, dropped: 0 }; },
+      setEnabled: (_files: string[], on: boolean, id: string) => { if (id === failSwitch) throw new Error('pak locked'); switched.push(`installer ${id} ${on}`); },
+      log: () => {},
     } as never,
-    library: { list: () => mods } as never,
+    library: { list: () => mods, setEnabled: (id: string, on: boolean) => { switched.push(`library ${id} ${on}`); } } as never,
     schemaService: {
       heal: () => { asked.push('heal'); return heal(); },
       migrate: () => ({ changed: 0 }),
       migrateCosmeticSettings: () => { asked.push('cosmetics'); },
       askForBases: () => { asked.push('bases'); },
     } as never,
-    updateImpact: reach ? { check: reach, clear: (id: string) => { cleared.push(id); return true; } } : null,
+    updateImpact: reach ? { check: reach, clear: (id: string) => { cleared.push(id); return true; }, ...impact } as never : null,
     rebuildGenerated: rebuild,
     reconcileCursors: () => { asked.push('cursors'); },
     wardRings: { reconcile: (on: boolean) => { asked.push(`rings ${on}`); } },
@@ -242,6 +245,54 @@ test('a mod the app built out of the game files is built again after a patch, an
   const only = stand({ game, mods, reach: () => ({ from: '6944', to: '6946', ids: ['arcana'] }), rebuild: () => ['arcana'] });
   await only.upkeep.repairAfterPatch();
   assert.equal('touched' in (only.sent.at(-1) || {}), false, 'nothing left to tell');
+});
+
+test('after a patch, a mod with the old interface layouts or scripts is switched off and named; one with old styles stays on', async (t) => {
+  const game = fakeGame(t, { build: '6946' });
+  const mods: Rec[] = [
+    { id: 'hud', name: 'Golden HUD', files: ['pak30_dir.vpk'] },
+    { id: 'look', name: 'Timer colours', files: ['pak31_dir.vpk'] },
+    { id: 'gone', name: 'Old HUD, off', files: ['pak32_dir.vpk'], enabled: false },
+    { id: 'locked', name: 'Locked HUD', files: ['pak33_dir.vpk'] },
+  ];
+  const marks = new Map([
+    ['hud', { changed: ['panorama/layout/hud/hud_reborn.vxml_c'] }],
+    ['look', { changed: ['panorama/styles/dota_hud_roshan_timer.vcss_c', 'panorama/images/hud/x.vtex_c'] }],
+    ['gone', { changed: ['panorama/scripts/hud.vjs_c'] }],
+    ['locked', { changed: ['PANORAMA/layout/hud/hud_reborn.vxml_c'] }],
+  ]);
+  const switched: string[] = [];
+  const s = stand({ game, mods, switched, failSwitch: 'locked', impact: { marked: () => marks },
+    reach: () => ({ from: '6944', to: '6946', ids: ['hud', 'look', 'gone', 'locked'] }) });
+  await s.upkeep.repairAfterPatch();
+  assert.deepEqual(s.sent.at(-1)?.touched, { build: '6946', mods: ['Golden HUD', 'Timer colours', 'Old HUD, off', 'Locked HUD'], off: ['Golden HUD'] });
+  assert.deepEqual(switched, ['installer hud false', 'library hud false'], 'one file transaction each; a mod already off is left');
+  assert.ok(s.said.includes('update impact: could not switch off locked: pak locked'));
+  assert.ok(s.said.includes('update impact: switched off 1 mod(s) with pre-patch interface files'));
+});
+
+test('a patch that moves the game\'s map builds the own map again on it, even when no CRC moved', async (t) => {
+  const game = fakeGame(t, { build: '6946' });
+  const mods: Rec[] = [{ id: 'hud', name: 'Golden HUD' }, { id: 'map', name: 'Own map', generated: { map: 'terrain', radiant: 'x', dire: null } }];
+  const asked: string[][] = [];
+  const moved = stand({ game, mods, impact: { mapMoved: () => true }, reach: () => null, rebuild: (ids) => { asked.push([...ids]); return ids; } });
+  await moved.upkeep.repairAfterPatch();
+  assert.deepEqual(asked, [['map']]);
+  assert.ok(moved.said.includes('update impact: the game\'s map changed, map is built again on it'));
+  assert.equal('touched' in (moved.sent.at(-1) || {}), false, 'built again, so nothing to tell');
+
+  const both = stand({ game, mods, impact: { mapMoved: () => true }, reach: () => ({ from: '6944', to: '6946', ids: ['map'] }), rebuild: (ids) => { asked.push([...ids]); return []; } });
+  await both.upkeep.repairAfterPatch();
+  assert.deepEqual(asked.at(-1), ['map'], 'a map the CRCs already reached is asked for once');
+  assert.deepEqual(both.sent.at(-1)?.touched, { build: '6946', mods: ['Own map'] });
+
+  const still = stand({ game, mods, impact: { mapMoved: () => false }, reach: () => null });
+  await still.upkeep.repairAfterPatch();
+  assert.equal('touched' in (still.sent.at(-1) || {}), false);
+
+  const broken = stand({ game, mods, impact: { mapMoved: () => { throw new Error('maps unreadable'); } }, reach: () => null });
+  await broken.upkeep.repairAfterPatch();
+  assert.ok(broken.said.includes('update impact: map check skipped: maps unreadable'));
 });
 
 test('a step that fails at start is logged and the ones after it still run', async (t) => {

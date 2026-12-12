@@ -46,6 +46,8 @@ interface Store {
   /** Valve's CRC per path a mod replaces; null where Valve has no such file */
   crcs: Record<string, number | null>;
   mods: Record<string, ModImpact>;
+  /** the game's own map (maps/dota.vpk) as size:mtime, when mapMoved last looked */
+  map?: string;
 }
 
 const EMPTY: Store = { key: null, build: null, crcs: {}, mods: {} };
@@ -199,5 +201,20 @@ export function createUpdateImpact({ file, gamePath, mods, build, log = () => {}
     return true;
   }
 
-  return { check, marked, clear };
+  /**
+   * Whether the game's own map (maps/dota.vpk, an archive beside pak01, which no CRC of the note
+   * covers) is another file than when this was last asked. The first time only takes note.
+   */
+  function mapMoved(): boolean {
+    const game = gamePath();
+    const now = game ? fileSig(path.join(game, 'dota', 'maps', 'dota.vpk')) : null;
+    if (!now) return false;
+    const s = load();
+    if (s.map === now) return false;
+    const was = s.map;
+    save({ ...s, map: now });
+    return was !== undefined;
+  }
+
+  return { check, marked, clear, mapMoved };
 }
