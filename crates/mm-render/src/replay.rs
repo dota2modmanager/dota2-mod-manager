@@ -348,7 +348,7 @@ pub fn run(folder: &Path, out: &Path, rest: &[&str]) -> Res<()> {
     let gpu = Arc::new(Gpu::open()?);
     let opened = start.elapsed();
     let start = Instant::now();
-    let mut renderer = Renderer::new(gpu.clone(), &loading.scene)?;
+    let mut renderer = Renderer::new(gpu.clone(), &loading.scene, 1)?;
     println!("{}: device {opened:.1?}, scene {:.1?}", gpu.name, start.elapsed());
     let ours = renderer.render()?;
     let mut times = Vec::new();

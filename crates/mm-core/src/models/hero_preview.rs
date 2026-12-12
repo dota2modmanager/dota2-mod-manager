@@ -63,6 +63,9 @@ pub struct Plan {
     pub motions: Vec<Motion>,
     pub stage: Value,
     pub hero_fx: Vec<String>,
+    /// the names the hero's entry in the game's portrait files goes by, the closest first
+    #[serde(skip)]
+    pub portrait_keys: Vec<String>,
     #[serde(skip)]
     pub bindings: IndexMap<String, Value>,
     pub parts: Vec<PlanPart>,
@@ -132,17 +135,6 @@ struct Row {
     raw_model: String,
     chosen_style: u64,
     explicit_base_style: bool,
-}
-
-fn io_body(model: &str) -> bool {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(?i)/(?:io_ti7|io_calavera|dark_carnival_io)\.vmdl$").unwrap())
-        .is_match(&norm(model))
-}
-
-fn explicit_base(key: &str) -> bool {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(?:^|,)style-0(?:,|$)").unwrap()).is_match(key)
 }
 
 /// `Number(x) || 0` for a field's text.
@@ -258,7 +250,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
         };
         let chosen_style = crate::item_builder_styles::style_of(&key);
         let explicit_base_style =
-            explicit_base(&truthy_str(rec.as_ref().and_then(|r| r.get("effectId"))).unwrap_or_default());
+            picks::explicit_base(&truthy_str(rec.as_ref().and_then(|r| r.get("effectId"))).unwrap_or_default());
         rows.push(Row { slot, rec, stock, picked, block, worn, visuals, raw_model, chosen_style, explicit_base_style });
     }
     let mut family_styles: IndexMap<String, u64> = IndexMap::new();
@@ -286,7 +278,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
         let model = styled_model.filter(|m| !m.is_empty() && ends_vmdl(m)).unwrap_or_else(|| raw_model.clone());
         let rec_id = rec.as_ref().map(|r| js_str(r.get("itemId")));
         let id = rec_id.clone().unwrap_or_default();
-        let is_io = hero == "npc_dota_hero_wisp" && rec.is_some() && io_body(&model);
+        let is_io = hero == "npc_dota_hero_wisp" && rec.is_some() && picks::io_body(&model);
         let body_slot = slot.ends_with(":hero_base");
         let styled_visuals = styled.as_ref().map(|s| latin1(&s.0));
         let applied = styled.as_ref().is_some_and(|s| s.2);
@@ -505,7 +497,21 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
     let motions = loadout::motion_list(&seqs, &modifiers, &item_mods);
     let stock_weapon = !rows.iter().any(|r| r.slot.ends_with(":weapon") && r.rec.is_some());
     let hero_fx = picks::preview_hero_particles(script.as_deref(), &hero, stock_weapon, game.has)?;
-    Ok(Plan { body, body_skin, body_fx, replacements, clip, idle, motions, stage, hero_fx, bindings, parts, hidden })
+    Ok(Plan {
+        body,
+        body_skin,
+        body_fx,
+        replacements,
+        clip,
+        idle,
+        motions,
+        stage,
+        hero_fx,
+        portrait_keys: keys,
+        bindings,
+        parts,
+        hidden,
+    })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -672,23 +678,13 @@ impl HeroPreview {
             return Ok(HeroModels::Not("no-tool"));
         }
         let Some(game) = game else { return Ok(HeroModels::Not("no-game")) };
-        let mut p = match plan(text, game, library, hero, slots, log) {
+        let (p, summoned) = match crate::hero_preview_staged::staged(text, game, library, hero, slots, log) {
             Ok(p) => p,
             Err(e) => {
                 log(&format!("preview 3d: {e}"));
                 return Ok(HeroModels::Not("no-body"));
             }
         };
-        crate::hero_pedestals::stage_pedestal(&mut p.stage, text, library, slots, hero)?;
-        // a summon slot's pick (a Spirit Bear set) is the summon's model, not something the hero
-        // wears: it stands beside him in the summon's place (hero_companions.rs)
-        let summoned = crate::hero_companions::summon_pick(text, slots, library).or_else(|| {
-            p.parts
-                .iter()
-                .find(|x| x.slot.rsplit(':').next() == Some("summon") && !x.model.is_empty())
-                .map(|x| x.model.clone())
-        });
-        p.parts.retain(|x| x.slot.rsplit(':').next() != Some("summon"));
         let read = game.read;
         let body_clips: Vec<String> = match &p.clip {
             Some(c) if *c != p.idle => vec![c.clone(), p.idle.clone()],

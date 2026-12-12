@@ -83,6 +83,19 @@ pub fn item_model(
     Ok(json!({ "model": model_player(text, item_id)?, "body": Value::Null }))
 }
 
+/// Io in one of the shapes that are a body of their own.
+pub(crate) fn io_body(model: &str) -> bool {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"(?i)/(?:io_ti7|io_calavera|dark_carnival_io)\.vmdl$").unwrap())
+        .is_match(&normalize_asset_path(model))
+}
+
+/// The base style picked by name, not left to the default.
+pub(crate) fn explicit_base(key: &str) -> bool {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"(?:^|,)style-0(?:,|$)").unwrap()).is_match(key)
+}
+
 /// The modifiers of a visuals block: each asset_modifier's scalar fields, keys in lower case.
 fn modifiers(visuals: &[u8]) -> R<Vec<IndexMap<String, String>>> {
     let mut out = Vec::new();

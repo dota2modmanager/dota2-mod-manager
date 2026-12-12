@@ -8,13 +8,17 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ash::vk;
+use mm_core::hero_preview::Game as GameFiles;
+use mm_core::hero_preview_staged::staged;
 use mm_core::vpk::Index;
 use mm_render::animation::{Animations, Stand};
 use mm_render::assembly::Files;
-use mm_render::loadout::Loadout;
+use mm_render::library::Library;
+use mm_render::loadout::{dress, Loadout};
 use mm_render::material::{Frame, Material, Program, TextureFrom};
 use mm_render::scene::{Resource, Scene};
 use mm_render::vcs::{features, ShaderFile};
+use mm_render::viewer::{Shot, Viewer};
 use mm_render::{texture, Gpu, Renderer};
 use serde_json::Value;
 
@@ -244,7 +248,7 @@ fn the_frame_matches_the_capture() {
     };
     let items = ["belt", "anchor", "fish", "bracer"].map(|n| format!("models/heroes/tidehunter/tidehunter_{n}.vmdl"));
     let loadout = Loadout { hero: "npc_dota_hero_tidehunter", items: &items, seconds: 3.07321 };
-    let mut scene = loadout.scene(&files, (1920, 1080), [0.0, 60.0, 1920.0, 1020.0]).unwrap();
+    let mut scene = loadout.scene(&files, &mut Library::default(), (1920, 1080), [0.0, 60.0, 1920.0, 1020.0]).unwrap();
     let draws = bundle.iter().filter(|d| !d["ib"].is_null() && d["eid"].as_u64().unwrap() <= 696);
     assert_eq!(scene.draws.len(), draws.count());
 
@@ -289,7 +293,7 @@ fn the_frame_matches_the_capture() {
     assert!(simulated.eq(moved.iter().copied()), "(instance, bone) {moved:?}");
 
     let Ok(gpu) = Gpu::open() else { return };
-    let ours = Renderer::new(Arc::new(gpu), &scene).unwrap().render().unwrap();
+    let ours = Renderer::new(Arc::new(gpu), &scene, 1).unwrap().render().unwrap();
     // what the same card draws of the captured calls themselves, which is the game's frame to the bit
     let png = std::env::temp_dir().join(format!("mm-render-{}.png", std::process::id()));
     let mut replay = std::process::Command::new(env!("CARGO_BIN_EXE_mm-render"));
@@ -323,10 +327,10 @@ fn every_hero_becomes_a_scene() {
     };
     let names = game.pak.paths().filter_map(|p| p.strip_prefix("scripts/npc/heroes/")?.strip_suffix(".txt"));
     let heroes: Vec<&str> = names.filter(|n| n.starts_with("npc_dota_hero_") && *n != "npc_dota_hero_base").collect();
-    let mut failed = Vec::new();
+    let (mut failed, mut library) = (Vec::new(), Library::default());
     for hero in &heroes {
         let loadout = Loadout { hero, items: &[], seconds: 1.0 };
-        if let Err(e) = loadout.scene(&files, (1920, 1020), [0.0, 0.0, 1920.0, 1020.0]) {
+        if let Err(e) = loadout.scene(&files, &mut library, (1920, 1020), [0.0, 0.0, 1920.0, 1020.0]) {
             failed.push(format!("{hero}: {e}"));
         }
     }
@@ -356,4 +360,46 @@ fn animations_of_the_game_are_read() {
     }
     println!("{read} clips, {failed:#?}");
     assert!(read > 10_000 && failed.is_empty());
+}
+
+/// What the item builder plans for a hero is drawn, and a frame depends on nothing but its shot.
+#[test]
+fn a_planned_hero_is_drawn_again_and_again() {
+    let Some((game, ..)) = at_hand() else { return };
+    let dll = std::fs::read(game.root.join("bin/win64/materialsystem2.dll")).unwrap();
+    let read = |p: &str| game.pak.read(p).unwrap();
+    let files = Files { game: &read, shaders: &|p| game.shaders.read(p).unwrap(), material_system: &dll };
+    let table = GameFiles {
+        read: &read,
+        has: &|p| read(p).is_some(),
+        paths: &|| game.pak.paths().map(|p| p.to_string()).collect(),
+    };
+    let text = game.file("scripts/items/items_game.txt");
+    let (gpu, mut library) = (Arc::new(Gpu::open().unwrap()), Library::default());
+    for hero in ["npc_dota_hero_juggernaut", "npc_dota_hero_axe"] {
+        let start = std::time::Instant::now();
+        let (plan, _) = staged(&text, &table, &[], hero, &[], &|m| panic!("{m}")).unwrap();
+        let planned = start.elapsed();
+        let mut viewer = Viewer::open(gpu.clone(), &files, &mut library, &dress(&plan, &files)).unwrap();
+        println!("{hero}: planned in {planned:.0?}, open in {:.0?}", start.elapsed());
+        let everything = plan.parts.len() + 2;
+        assert!(viewer.draws() >= everything, "{hero}: {} draws for {everything} models", viewer.draws());
+        let first =
+            Shot { clip: None, seconds: 0.5, turn: 0.0, camera: viewer.camera().clone(), width: 640, height: 480 };
+        let frame = viewer.frame(&first).unwrap();
+        assert_eq!(frame.len(), 640 * 480 * 4);
+        let covered = frame.as_chunks::<4>().0.iter().filter(|p| p[3] == 255).count();
+        assert!(covered > 20_000, "{hero} covers {covered} pixels");
+        assert!(viewer.length(plan.clip.as_deref().unwrap_or(&plan.idle)).unwrap() > 0.5);
+        let later = Shot { seconds: 1.5, ..first.clone() };
+        let turned = Shot { turn: 1.0, ..first.clone() };
+        let larger = Shot { width: 800, height: 600, ..first.clone() };
+        for other in [later, turned, larger] {
+            assert!(viewer.frame(&other).unwrap() != frame, "{hero}: {other:?} looks the same");
+        }
+        assert!(viewer.frame(&first).unwrap() == frame, "{hero}: the frames before it changed this one");
+        if let Ok(folder) = std::env::var("MM_TEST_PICTURES") {
+            std::fs::write(Path::new(&folder).join(format!("{hero}.rgba")), &frame).unwrap();
+        }
+    }
 }

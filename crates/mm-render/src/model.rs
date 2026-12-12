@@ -195,9 +195,14 @@ impl Model {
 }
 
 impl Mesh {
-    /// In the closest level of detail, with these mesh groups on.
+    /// In the closest level of detail.
+    pub fn near(&self) -> bool {
+        self.lod_mask & 1 != 0
+    }
+
+    /// Drawn with these mesh groups on. A model with no groups has 0 for them and draws everything.
     pub fn shown(&self, groups: u64) -> bool {
-        self.lod_mask & 1 != 0 && self.group_mask & groups != 0
+        self.near() && (groups == 0 || self.group_mask & groups != 0)
     }
 }
 
