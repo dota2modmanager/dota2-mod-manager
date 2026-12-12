@@ -101,7 +101,7 @@ export function ModCard({ mod: m, index, withCat = false, moves = false, onOpen,
     <CardShell moves={moves} ref={ref} installed={installed} dataKey={keyOf(cat, m.name, null)} index={index}
       onClick={(e) => onOpen(m, e.currentTarget)}>
       <div className="card-media">
-        <Media key={prev || ''} url={prev} hoverPlay fallbackIcon={catIcon(cat)} />
+        <Media key={prev || ''} url={prev} responsive hoverPlay fallbackIcon={catIcon(cat)} />
         <div className="card-actions">
           <button className={`fav-btn ${fav ? 'on' : ''}`} data-fav={favKey(cat, m.name)} data-owned="react"
             aria-pressed={fav} title={favLabel} aria-label={favLabel} onClick={flipFav}>

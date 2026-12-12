@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { THUMB_WIDTH, TILE_WIDTH, thumbSized, tileSized } from '../renderer/ui/media.ts';
+import { THUMB_WIDTH, TILE_WIDTH, cardSrcset, thumbSized, tileSized } from '../renderer/ui/media.ts';
 import { RAW_BASE } from '../renderer/core/constants.ts';
 
 const P = `${RAW_BASE}/assets/previews`;
@@ -24,4 +24,14 @@ test('a picture from outside the catalog is left as it is: only the catalog stor
 test('the widths asked for are the ones the app makes', () => {
   // preview_cache.rs WIDTHS: any other width is served full size
   assert.deepEqual([THUMB_WIDTH, TILE_WIDTH], [160, 480]);
+});
+
+test('a card offers its picture at the widths a card needs, then whole', () => {
+  const url = `${RAW_BASE}/assets/previews/heroes/Some%20Mod.webp`;
+  assert.equal(cardSrcset(url), `${url}?w=480 480w, ${url}?w=720 720w, ${url} 1920w`);
+  assert.equal(cardSrcset(`${RAW_BASE}/assets/previews/heroes/clip.mp4`), null, 'a clip has one size');
+  assert.equal(cardSrcset('https://example.com/a.png'), null, 'only the catalog shrinks its pictures');
+  assert.equal(cardSrcset(null), null);
+  // at 143% the card is drawn larger than sizes="auto" measures it: the widths are told as smaller
+  assert.equal(cardSrcset(url, 1.43), `${url}?w=480 336w, ${url}?w=720 503w, ${url} 1343w`);
 });
