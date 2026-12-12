@@ -437,3 +437,41 @@ fn cloth_of_the_game_hangs() {
     println!("{read} cloths, {} off\n{}", off.len(), off.join("\n"));
     assert!(read > 2_000 && off.len() < read / 50);
 }
+
+/// Every shape of every face moves the vertices on both sides of a seam alike, which holds only
+/// when the numbers of the vertices are right.
+#[test]
+#[ignore = "reads thousands of files, run with --release"]
+fn faces_of_the_game_hold_together() {
+    let Some((game, ..)) = at_hand() else { return };
+    let (mut read, mut seams, mut torn) = (0, 0, 0);
+    let ours = |p: &&str| p.ends_with(".vmdl_c") && (p.starts_with("models/heroes") || p.starts_with("models/items"));
+    for path in game.pak.paths().filter(ours) {
+        let Ok(model) = Model::read(&game.file(path)) else { continue };
+        for mesh in &model.meshes {
+            let Some(face) = &mesh.face else { continue };
+            read += 1;
+            let picture = texture::read(&game.file(&format!("{}_c", face.picture)), false).unwrap();
+            let shapes = face.weights(&vec![0.0; face.controllers.len()]).len();
+            let weights: Vec<f32> = (0..shapes).map(|i| 1.0 + (i as f32 * 0.37).fract()).collect();
+            let [places, _] = face.moved(&weights, &picture);
+            let mut last: HashMap<&[u8], [f32; 4]> = HashMap::new();
+            let mut number = 0;
+            for buffer in &mesh.vertex_buffers {
+                let place = buffer.fields.iter().find(|f| f.semantic.eq_ignore_ascii_case("POSITION")).unwrap();
+                for vertex in buffer.data.chunks_exact(buffer.stride as usize).take(buffer.count) {
+                    let at = place.offset as usize;
+                    let by = places[number];
+                    number += 1;
+                    let Some(other) = last.insert(&vertex[at..at + 12], by) else { continue };
+                    if by != [0.0; 4] || other != [0.0; 4] {
+                        seams += 1;
+                        torn += usize::from((0..3).any(|i| (by[i] - other[i]).abs() > 0.15));
+                    }
+                }
+            }
+        }
+    }
+    println!("{read} faces, {torn} of {seams} vertices off their seam");
+    assert!(read > 1_000 && torn < seams / 200);
+}

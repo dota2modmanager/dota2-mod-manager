@@ -73,6 +73,13 @@ pub struct Playing<'a> {
     pub seconds: f32,
 }
 
+impl Playing<'_> {
+    /// The value of each of the animations' `shapes`.
+    pub fn shapes(&self) -> Vec<f32> {
+        self.motions.shape(self.clip, self.seconds)
+    }
+}
+
 /// Each bone's stand in what plays, None for a bone it does not move.
 fn moved<'a>(playing: Option<Playing<'a>>) -> impl Fn(&Bone) -> Option<Stand> + 'a {
     let stands = playing.map(|p| (&p.motions.bones, p.motions.stand(p.clip, p.seconds)));

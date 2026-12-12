@@ -8,6 +8,7 @@ pub mod animation;
 pub mod assembly;
 pub mod cloth;
 pub mod expression;
+pub mod face;
 mod gpu;
 pub mod library;
 pub mod loadout;

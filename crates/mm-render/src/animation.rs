@@ -18,6 +18,8 @@ pub struct Animations {
     pub clips: Vec<Clip>,
     /// The bones the clips were made for; a model's own may be fewer or in another order.
     pub bones: Vec<Bone>,
+    /// What moves the faces, by name.
+    pub shapes: Vec<String>,
     targets: HashMap<u16, Target>,
     decoders: Vec<Decoder>,
     segments: Vec<Vec<u8>>,
@@ -64,6 +66,7 @@ enum Target {
     Position(usize),
     Rotation(usize),
     Scale(usize),
+    Shape(usize),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -189,9 +192,11 @@ impl Animations {
         let (Some(group), Some(anim)) = (tree("AGRP")?, tree("ANIM")?) else { return Ok(Animations::default()) };
         let key = group.root.get("m_decodeKey");
         let bones = key_bones(&group, key);
+        let shapes = key_shapes(key);
         let mut out = Animations {
-            targets: targets(&group, key, &bones),
+            targets: targets(&group, key, &bones, &shapes),
             bones,
+            shapes,
             clips: items(anim.root.get("m_animArray")).iter().map(|c| clip(&anim, c)).collect(),
             decoders: items(anim.root.get("m_decoderArray"))
                 .iter()
@@ -238,15 +243,39 @@ impl Animations {
         self.clips.iter().find(|c| c.name.eq_ignore_ascii_case(name))
     }
 
-    /// Where each of `self.bones` stands at a moment of the clip, in seconds from its start.
-    pub fn stand(&self, clip: &Clip, seconds: f32) -> Vec<Stand> {
+    /// The frame a moment of the clip falls on, in seconds from its start, and how far it is past it.
+    fn moment(clip: &Clip, seconds: f32) -> (usize, f32) {
         let last = clip.frames.saturating_sub(1);
         let mut at = (seconds * clip.fps).max(0.0);
         if clip.looping && last > 0 {
             at %= last as f32;
         }
         let at = at.min(last as f32);
-        let (frame, part) = (at.floor() as usize, at.fract());
+        (at.floor() as usize, at.fract())
+    }
+
+    /// The value of each of `self.shapes` at a moment of the clip.
+    pub fn shape(&self, clip: &Clip, seconds: f32) -> Vec<f32> {
+        let (frame, part) = Self::moment(clip, seconds);
+        let at = |frame| {
+            let mut out = vec![0.0; self.shapes.len()];
+            self.each(clip, frame, |target, v| {
+                if let Target::Shape(shape) = target {
+                    out[shape] = v[0];
+                }
+            });
+            out
+        };
+        let now = at(frame);
+        if part == 0.0 {
+            return now;
+        }
+        now.iter().zip(at(frame + 1)).map(|(a, b)| a + (b - a) * part).collect()
+    }
+
+    /// Where each of `self.bones` stands at a moment of the clip.
+    pub fn stand(&self, clip: &Clip, seconds: f32) -> Vec<Stand> {
+        let (frame, part) = Self::moment(clip, seconds);
         let now = self.frame(clip, frame);
         if part == 0.0 {
             return now;
@@ -270,25 +299,30 @@ impl Animations {
             .iter()
             .map(|b| if clip.delta { still } else { Stand { position: b.position, rotation: b.rotation, scale: 1.0 } })
             .collect();
-        let Some(block) = clip.blocks.iter().find(|b| (b.first..=b.last).contains(&frame)) else { return out };
-        for segment in block.segments.iter().filter_map(|s| self.segments.get(*s)) {
-            self.apply(segment, frame - block.first, &mut out);
-        }
+        self.each(clip, frame, |target, v| match target {
+            Target::Position(bone) => out[bone].position = [v[0], v[1], v[2]],
+            Target::Rotation(bone) => out[bone].rotation = v,
+            Target::Scale(bone) => out[bone].scale = v[0],
+            Target::Shape(_) => {}
+        });
         out
     }
 
-    fn apply(&self, segment: &[u8], frame: usize, out: &mut [Stand]) -> Option<()> {
+    /// Everything the clip says of a frame.
+    fn each(&self, clip: &Clip, frame: usize, mut put: impl FnMut(Target, [f32; 4])) {
+        let Some(block) = clip.blocks.iter().find(|b| (b.first..=b.last).contains(&frame)) else { return };
+        for segment in block.segments.iter().filter_map(|s| self.segments.get(*s)) {
+            self.apply(segment, frame - block.first, &mut put);
+        }
+    }
+
+    fn apply(&self, segment: &[u8], frame: usize, put: &mut impl FnMut(Target, [f32; 4])) -> Option<()> {
         let decoder = *self.decoders.get(usize::from(short(segment, 0)?))?;
         let count = usize::from(short(segment, 4)?);
         let data = segment.get(8 + count * 2..)?;
         for thing in 0..count {
             let Some(target) = self.targets.get(&short(segment, 8 + thing * 2)?) else { continue };
-            let v = decoder.value(data, thing, count, frame)?;
-            match *target {
-                Target::Position(bone) => out[bone].position = [v[0], v[1], v[2]],
-                Target::Rotation(bone) => out[bone].rotation = v,
-                Target::Scale(bone) => out[bone].scale = v[0],
-            }
+            put(*target, decoder.value(data, thing, count, frame)?);
         }
         Some(())
     }
@@ -306,24 +340,35 @@ fn key_bones(group: &Block, key: Option<&Node>) -> Vec<Bone> {
         .collect()
 }
 
-fn targets(group: &Block, key: Option<&Node>, bones: &[Bone]) -> HashMap<u16, Target> {
+fn channels(key: Option<&Node>) -> &[Node] {
+    items(key.and_then(|k| k.get("m_dataChannelArray")))
+}
+
+fn key_shapes(key: Option<&Node>) -> Vec<String> {
+    let faces = channels(key).iter().filter(|c| text(c.get("m_szChannelClass")) == "MorphChannel");
+    faces.flat_map(|c| items(c.get("m_szElementNameArray"))).map(|n| text(Some(n))).collect()
+}
+
+fn targets(group: &Block, key: Option<&Node>, bones: &[Bone], shapes: &[String]) -> HashMap<u16, Target> {
     let mut out = HashMap::new();
-    for channel in items(key.and_then(|k| k.get("m_dataChannelArray"))) {
-        if text(channel.get("m_szChannelClass")) != "BoneChannel" {
-            continue;
-        }
-        let target = match text(channel.get("m_szVariableName")).as_str() {
-            "Position" => Target::Position,
-            "Angle" => Target::Rotation,
-            "Scale" => Target::Scale,
+    for channel in channels(key) {
+        let (class, name) = (text(channel.get("m_szChannelClass")), text(channel.get("m_szVariableName")));
+        let target = match (class.as_str(), name.as_str()) {
+            ("BoneChannel", "Position") => Target::Position,
+            ("BoneChannel", "Angle") => Target::Rotation,
+            ("BoneChannel", "Scale") => Target::Scale,
+            ("MorphChannel", "data") => Target::Shape,
             _ => continue,
         };
         let numbers = items(channel.get("m_nElementIndexArray"));
         for (name, at) in items(channel.get("m_szElementNameArray")).iter().zip(numbers) {
             let name = text(Some(name));
-            let bone = bones.iter().position(|b| b.name.eq_ignore_ascii_case(&name));
-            if let (Some(bone), Some(at)) = (bone, whole(group, Some(at))) {
-                out.insert(at as u16, target(bone));
+            let thing = match class.as_str() {
+                "BoneChannel" => bones.iter().position(|b| b.name.eq_ignore_ascii_case(&name)),
+                _ => shapes.iter().position(|s| *s == name),
+            };
+            if let (Some(thing), Some(at)) = (thing, whole(group, Some(at))) {
+                out.insert(at as u16, target(thing));
             }
         }
     }

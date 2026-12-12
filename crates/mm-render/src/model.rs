@@ -8,6 +8,8 @@
 use mm_core::kv3::{self, Block, Node, Value};
 use mm_core::{meshopt, resource};
 
+use crate::face::Face;
+
 #[derive(Debug, Clone, Default)]
 pub struct Model {
     pub meshes: Vec<Mesh>,
@@ -44,6 +46,7 @@ pub struct Mesh {
     pub inverse_bind: Vec<Option<[f32; 12]>>,
     /// How many bones pull at one vertex, 0 for a mesh without any.
     pub weights: usize,
+    pub face: Option<Face>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -168,6 +171,10 @@ impl Model {
                 inverse_bind: inverse_bind(&mesh_data, &model.bones),
                 weights: whole(&mesh_data, mesh_data.root.get("m_skeleton").and_then(|s| s.get("m_nBoneWeightCount")))
                     .unwrap_or(0),
+                face: match part("m_nMorphBlock", "morph_block") {
+                    Some(block) => Some(Face::read(bytes(block)?)?),
+                    None => None,
+                },
                 ..Mesh::default()
             };
             for b in items(entry.get("m_vertexBuffers")) {

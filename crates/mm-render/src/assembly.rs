@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use ash::vk;
 
+use crate::face::Moved;
 use crate::library::Library;
 use crate::material::{Frame, Material, Program, TextureFrom};
 use crate::model::{Field, Mesh, MeshDraw, Model, VertexBuffer};
@@ -22,7 +23,7 @@ const PIXEL: u32 = 1;
 const FRAME: u32 = 3;
 const BONES: u32 = 30;
 const INSTANCES: u32 = 40;
-/// Ahead of an instance's bones lie its scale and its place in the morph atlas.
+/// Ahead of an instance's bones lie its scale and its place in the picture of the faces.
 const BEFORE_BONES: usize = 2;
 /// The game marks the bone offsets so; the shaders read the 24 bits below.
 const OFFSET_MARK: u32 = 0x7f00_0000;
@@ -33,11 +34,17 @@ const SHARED: u32 = 15;
 const ZERO_AT: u32 = 16;
 const WHITE_AT: u32 = 32;
 const SHARED_SIZE: u32 = 48;
+/// The stream of a vertex's number in its mesh, for a mesh with a face.
+const NUMBERS: u32 = 14;
+/// Where the vertex shader looks for the faces, in its own set.
+const FACES: u32 = 33;
 
 /// The buffers of a scene that change from frame to frame: the camera's, and the bones of all
 /// figures, as `Stage::view` and `bones` give them.
 pub const VIEW_BUFFER: usize = 1;
 pub const BONES_BUFFER: usize = 3;
+/// The picture that does too: the faces of all figures, as `faces` gives it.
+pub const FACES_IMAGE: usize = 0;
 
 /// Where the files come from. Paths are the game's own, with forward slashes.
 pub struct Files<'a> {
@@ -53,6 +60,8 @@ pub struct Figure<'a> {
     pub model: &'a Model,
     /// The bone matrices of each mesh, as `pose::skin` gives them.
     pub skins: Vec<Vec<Rows>>,
+    /// How far the vertices of each mesh move for its face; None for a mesh at rest or without one.
+    pub faces: Vec<Option<Moved>>,
     /// Which of the model's material groups it wears.
     pub look: usize,
     /// The meshes not drawn, by name in lower case; None leaves it to the model's own choice.
@@ -67,18 +76,64 @@ impl Figure<'_> {
         }
     }
 
-    /// The meshes that are drawn, each with its bones.
-    fn shown(&self) -> impl Iterator<Item = (&Mesh, &[Rows])> {
-        self.model.meshes.iter().zip(&self.skins).filter(|(m, _)| self.shows(m)).map(|(m, s)| (m, s.as_slice()))
+    /// The meshes that are drawn, each with its bones and its face.
+    fn shown(&self) -> impl Iterator<Item = (&Mesh, &[Rows], Option<&Moved>)> {
+        let parts = self.model.meshes.iter().zip(&self.skins).zip(&self.faces);
+        parts.filter(|((m, _), _)| self.shows(m)).map(|((m, s), f)| (m, s.as_slice(), f.as_ref()))
+    }
+}
+
+/// The size of the picture of the faces: they lie under one another, the normals in the right half.
+pub fn faces_size(figures: &[Figure]) -> [u32; 2] {
+    let all = || figures.iter().flat_map(Figure::shown).filter_map(|(m, ..)| m.face.as_ref());
+    let wide = all().map(|f| f.width).max().unwrap_or(1);
+    [wide as u32 * 2, all().map(|f| f.height).sum::<usize>().max(1) as u32]
+}
+
+/// The faces of every mesh drawn, as the vertex shader reads them: half floats, four to a pixel.
+pub fn faces(figures: &[Figure]) -> Vec<u8> {
+    let [wide, tall] = faces_size(figures).map(|v| v as usize);
+    let mut out = vec![0; wide * tall * 8];
+    let mut top = 0;
+    for (mesh, _, moved) in figures.iter().flat_map(Figure::shown) {
+        let Some(face) = &mesh.face else { continue };
+        for (side, values) in moved.into_iter().flatten().enumerate() {
+            for (i, value) in values.iter().enumerate().filter(|(_, v)| **v != [0.0; 4]) {
+                let at = ((top + i / face.width) * wide + side * wide / 2 + i % face.width) * 8;
+                for (to, v) in out[at..at + 8].as_chunks_mut::<2>().0.iter_mut().zip(value) {
+                    *to = half(*v).to_le_bytes();
+                }
+            }
+        }
+        top += face.height;
+    }
+    out
+}
+
+/// The nearest half float towards zero; one too small for it is zero.
+fn half(v: f32) -> u16 {
+    let bits = v.to_bits();
+    let sign = (bits >> 16 & 0x8000) as u16;
+    let power = (bits >> 23 & 0xff) as i32 - 112;
+    match power {
+        ..1 => sign,
+        31.. => sign | 0x7bff,
+        _ => sign | (power as u16) << 10 | (bits >> 13 & 0x3ff) as u16,
     }
 }
 
 /// The bones of every mesh drawn, as the shaders read them.
 pub fn bones(figures: &[Figure]) -> Vec<u8> {
     let mut out = Vec::new();
-    for (_, skin) in figures.iter().flat_map(Figure::shown) {
-        out.extend(floats(&[0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]));
-        out.resize(out.len() + (BEFORE_BONES - 1) * size_of::<Rows>(), 0);
+    let mut top = 0;
+    for (mesh, skin, _) in figures.iter().flat_map(Figure::shown) {
+        let mut before = [[0.0; 12]; BEFORE_BONES];
+        (before[0][2], before[0][3]) = (1.0, 1.0);
+        if let Some(face) = &mesh.face {
+            (before[1][3], before[1][7]) = (face.width as f32, top as f32);
+            top += face.height;
+        }
+        out.extend(before.iter().flat_map(|rows| floats(rows)));
         out.extend(skin.iter().flat_map(|rows| floats(rows)));
     }
     out
@@ -109,7 +164,15 @@ pub fn assemble(
 ) -> Result<Scene> {
     let scene = Scene { width: size.0, height: size.1, ..Scene::default() };
     let mut a = Assembly { files, library, scene, pictures: HashMap::new(), common: vec![], viewport };
-    let view = stage.view([size.0 as f32, size.1 as f32], viewport, 0.0);
+    let sheet = faces_size(figures);
+    a.image(Image {
+        format: vk::Format::R16G16B16A16_SFLOAT,
+        shape: Shape::Flat,
+        width: sheet[0],
+        height: sheet[1],
+        mips: vec![faces(figures)],
+    });
+    let view = stage.view([size.0 as f32, size.1 as f32], viewport, sheet, 0.0);
     // the third is the layer's: its first number turns shadows on
     for (binding, bytes) in [stage.light(), view, floats(&[0.0, 0.0, 0.0, 1.0])].into_iter().enumerate() {
         let buffer = a.buffer(bytes);
@@ -119,7 +182,7 @@ pub fn assemble(
     let mut shown = Vec::new();
     let (mut offset, mut instances) = (0, Vec::new());
     for figure in figures {
-        for (mesh, skin) in figure.shown() {
+        for (mesh, skin, _) in figure.shown() {
             let words = [UNTOUCHED, OFFSET_MARK | offset, offset, UNTOUCHED, UNTOUCHED, 0, 0, 0];
             instances.extend(words.into_iter().flat_map(u32::to_le_bytes));
             offset += (BEFORE_BONES + skin.len()) as u32;
@@ -226,14 +289,15 @@ impl Assembly<'_> {
     }
 
     /// Both stages of a material, for a mesh with so many bones to a vertex.
-    fn programs(&mut self, material: &Material, weights: usize, packed: bool) -> Result<[Program; 2]> {
+    fn programs(&mut self, material: &Material, mesh: &Mesh, packed: bool) -> Result<[Program; 2]> {
         let shaders = self.library.shaders(material.shader(), self.files)?;
         let on = |name: &str, value: usize| (name.to_string(), value as i64);
         let frame = Frame {
             switches: vec![
                 on("S_MODE_FORWARD", 1),
                 on("D_FORCE_FOG_IN_FORWARD", 1),
-                on("D_BLEND_WEIGHT_COUNT", weights),
+                on("D_BLEND_WEIGHT_COUNT", mesh.weights),
+                on("D_MORPH", usize::from(mesh.face.is_some())),
                 on("D_COMPRESSED_NORMALS_AND_TANGENTS", usize::from(packed)),
             ],
             ..Frame::default()
@@ -257,14 +321,19 @@ impl Assembly<'_> {
         }
         let fields = || buffers.iter().flat_map(|b| &b.0.fields);
         let packed = fields().any(|f| f.semantic.eq_ignore_ascii_case("NORMAL") && f.dxgi == 42);
-        let [vertex, pixel] = self.programs(&material, mesh.weights, packed)?;
+        let [vertex, pixel] = self.programs(&material, mesh, packed)?;
         let sides = [Interface::read(&vertex.spirv), Interface::read(&pixel.spirv)];
 
-        let attributes = attributes(&vertex, &sides[0], &buffers.iter().map(|b| b.0).collect::<Vec<_>>())?;
+        let attributes =
+            attributes(&vertex, &sides[0], &buffers.iter().map(|b| b.0).collect::<Vec<_>>(), mesh.face.is_some())?;
         let mut streams = Vec::new();
         for (binding, (b, bytes)) in buffers.iter().enumerate() {
             let buffer = self.buffer(bytes.to_vec());
             streams.push(Stream { binding: binding as u32, buffer, stride: b.stride, per_instance: false });
+        }
+        if let (Some(_), Some(&(i, at))) = (&mesh.face, draw.vertex_buffers.first()) {
+            let buffer = self.buffer(numbers(mesh, i, at, draw.base_vertex));
+            streams.push(Stream { binding: NUMBERS, buffer, stride: 4, per_instance: false });
         }
         let mut shared = instance.to_le_bytes().to_vec();
         shared.resize(WHITE_AT as usize, 0);
@@ -309,6 +378,12 @@ impl Assembly<'_> {
             if !free(out, set, binding) {
                 continue;
             }
+            if (set, binding) == (VERTEX, FACES) {
+                let format = self.scene.images[FACES_IMAGE].format;
+                let resource = Resource::Image { image: FACES_IMAGE, format, opaque: false };
+                out.push(Binding { set, binding, resource });
+                continue;
+            }
             let slot = program.textures.iter().find(|t| (t.set, t.binding) == (set, binding));
             let image = match slot.map(|t| (&t.from, t.srgb)) {
                 Some((TextureFrom::File(name), srgb)) => self.picture(name, srgb)?,
@@ -346,8 +421,22 @@ impl Assembly<'_> {
     }
 }
 
+/// The number of each vertex of a draw, from its first: they run on from one buffer of the mesh to
+/// the next.
+fn numbers(mesh: &Mesh, buffer: usize, at: u64, base: i32) -> Vec<u8> {
+    let own = &mesh.vertex_buffers[buffer];
+    let before: usize = mesh.vertex_buffers[..buffer].iter().map(|b| b.count).sum();
+    let first = (at / u64::from(own.stride.max(1))).saturating_add_signed(base.into()) as usize;
+    (first..own.count).flat_map(|i| ((before + i) as f32).to_le_bytes()).collect()
+}
+
 /// Where the vertex shader finds each field it takes.
-fn attributes(program: &Program, side: &Interface, buffers: &[&VertexBuffer]) -> Result<Vec<Attribute>> {
+fn attributes(
+    program: &Program,
+    side: &Interface,
+    buffers: &[&VertexBuffer],
+    numbered: bool,
+) -> Result<Vec<Attribute>> {
     let mut inputs = program.inputs.clone();
     inputs.sort_by_key(rank);
     if inputs.len() != side.inputs.len() {
@@ -356,6 +445,9 @@ fn attributes(program: &Program, side: &Interface, buffers: &[&VertexBuffer]) ->
     let place = |(input, &location): (&Input, &u32)| {
         if (input.semantic.as_str(), input.index) == ("TEXCOORD", INSTANCE_FIELD) {
             return Ok(Attribute { location, binding: SHARED, format: vk::Format::R32_UINT, offset: 0 });
+        }
+        if numbered && (input.semantic.as_str(), input.index) == ("TEXCOORD", INSTANCE_FIELD + 1) {
+            return Ok(Attribute { location, binding: NUMBERS, format: vk::Format::R32_SFLOAT, offset: 0 });
         }
         let found = buffers.iter().enumerate().find_map(|(i, b)| Some((i as u32, field(b, input)?)));
         Ok(match found {
