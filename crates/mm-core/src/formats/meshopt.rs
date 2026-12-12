@@ -473,6 +473,133 @@ pub fn encode_index_buffer(indices: &[u32]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// The varint-coded number at `at`, and where the data after it starts.
+fn read_varint(data: &[u8], at: &mut usize) -> Result<u32, String> {
+    let mut out = 0u32;
+    for shift in [0, 7, 14, 21, 28] {
+        let byte = *data.get(*at).ok_or("meshopt: malformed index buffer data")?;
+        *at += 1;
+        out |= u32::from(byte & 127) << shift;
+        if byte < 128 {
+            break;
+        }
+    }
+    Ok(out)
+}
+
+fn unzigzag(v: u32) -> u32 {
+    (v >> 1) ^ (v & 1).wrapping_neg()
+}
+
+/// `count` indices out of what `encode_index_buffer` writes (format versions 0 and 1).
+pub fn decode_index_buffer(count: usize, buffer: &[u8]) -> Result<Vec<u32>, String> {
+    let bad = || "meshopt: malformed index buffer data".to_string();
+    let triangles = count / 3;
+    if !count.is_multiple_of(3) || buffer.len() < 1 + triangles + 16 {
+        return Err(bad());
+    }
+    if buffer[0] & 0xf0 != 0xe0 || buffer[0] & 0x0f > 1 {
+        return Err(format!("meshopt: not an index buffer meshoptimizer reads (header {:#x})", buffer[0]));
+    }
+    // version 1 takes two codes for "one before" and "one after" the last index written apart
+    let fec_max = if buffer[0] & 0x0f == 0 { 15 } else { 13 };
+    let (body, aux_table) = buffer.split_at(buffer.len() - 16);
+    let mut edges = [[u32::MAX; 2]; 16];
+    let mut verts = [u32::MAX; 16];
+    let (mut edge_at, mut vert_at) = (0usize, 0usize);
+    let (mut next, mut last) = (0u32, 0u32);
+    let mut at = 1 + triangles;
+    let mut out = Vec::with_capacity(count);
+    for &code in &body[1..=triangles] {
+        let low = usize::from(code & 15);
+        let mut push = |v: u32| {
+            verts[vert_at] = v;
+            vert_at = (vert_at + 1) & 15;
+        };
+        let (a, b, c);
+        if code < 0xf0 {
+            [a, b] = edges[edge_at.wrapping_sub(1 + usize::from(code >> 4)) & 15];
+            if low == 0 {
+                c = next;
+                next = next.wrapping_add(1);
+                push(c);
+            } else if low < fec_max {
+                c = verts[vert_at.wrapping_sub(1 + low) & 15];
+            } else {
+                c = match low {
+                    13 => last.wrapping_sub(1),
+                    14 => last.wrapping_add(1),
+                    _ => last.wrapping_add(unzigzag(read_varint(body, &mut at)?)),
+                };
+                last = c;
+                push(c);
+            }
+        } else {
+            let apart = code >= 0xfe;
+            let aux = if apart {
+                at += 1;
+                *body.get(at - 1).ok_or_else(bad)?
+            } else {
+                aux_table[low]
+            };
+            if apart && aux == 0 {
+                next = 0;
+            }
+            let from = [if code == 0xff { 15 } else { 0 }, usize::from(aux >> 4), usize::from(aux & 15)];
+            let mut v = [0u32; 3];
+            for (v, f) in v.iter_mut().zip(from) {
+                if f == 0 {
+                    *v = next;
+                    next = next.wrapping_add(1);
+                } else if f < 15 || !apart {
+                    *v = verts[vert_at.wrapping_sub(f) & 15];
+                }
+            }
+            for (v, f) in v.iter_mut().zip(from) {
+                if f == 15 && apart {
+                    *v = last.wrapping_add(unzigzag(read_varint(body, &mut at)?));
+                    last = *v;
+                }
+            }
+            for (v, f) in v.iter().zip(from) {
+                if f == 0 || (f == 15 && apart) {
+                    verts[vert_at] = *v;
+                    vert_at = (vert_at + 1) & 15;
+                }
+            }
+            [a, b, c] = v;
+            edges[edge_at] = [b, a];
+            edge_at = (edge_at + 1) & 15;
+        }
+        edges[edge_at] = [c, b];
+        edges[(edge_at + 1) & 15] = [a, c];
+        edge_at = (edge_at + 2) & 15;
+        out.extend([a, b, c]);
+    }
+    if at == body.len() {
+        Ok(out)
+    } else {
+        Err(bad())
+    }
+}
+
+/// `count` indices meshoptimizer wrote as a plain sequence: each a delta from one of two baselines.
+pub fn decode_index_sequence(count: usize, buffer: &[u8]) -> Result<Vec<u32>, String> {
+    if !matches!(buffer.first(), Some(0xd0 | 0xd1)) {
+        return Err("meshopt: not an index sequence".into());
+    }
+    let mut last = [0u32; 2];
+    let mut at = 1;
+    (0..count)
+        .map(|_| {
+            let v = read_varint(buffer, &mut at)?;
+            let base = &mut last[(v & 1) as usize];
+            *base = base.wrapping_add(unzigzag(v >> 1));
+            Ok(*base)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod index_tests {
     /// The bytes the `meshoptimizer` package's encodeIndexBuffer gives for the same triangles.
@@ -495,5 +622,28 @@ mod index_tests {
             ]
         );
         assert!(super::encode_index_buffer(&[1, 2]).is_err());
+    }
+
+    #[test]
+    fn triangles_come_back_the_way_they_went_in() {
+        // a grid: strips that share edges, then far jumps and a count that starts over
+        let mut t = Vec::new();
+        for y in 0..40u32 {
+            for x in 0..40u32 {
+                let a = y * 41 + x;
+                t.extend([a, a + 1, a + 41, a + 41, a + 1, a + 42]);
+            }
+        }
+        t.extend([70000, 3, 2, 0, 1, 2, 1, 2, 3, 9, 500, 8]);
+        let bytes = super::encode_index_buffer(&t).unwrap();
+        // the format may start a triangle at another of its corners, never turn it over
+        let turned = |all: &[u32]| -> Vec<[u32; 3]> {
+            let first = |t: &[u32; 3]| (0..3).min_by_key(|i| t[*i]).unwrap_or(0);
+            all.as_chunks::<3>().0.iter().map(|t| [0, 1, 2].map(|i| t[(first(t) + i) % 3])).collect()
+        };
+        assert!(turned(&super::decode_index_buffer(t.len(), &bytes).unwrap()) == turned(&t));
+        for cut in 0..bytes.len() {
+            assert!(super::decode_index_buffer(t.len(), &bytes[..cut]).is_err());
+        }
     }
 }
