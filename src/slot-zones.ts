@@ -81,6 +81,20 @@ export function freeSlotIn(zone: Zone, used: Set<string>): string | null {
 }
 
 /**
+ * How many slots of a part of the load order are free (src/shared-pack.ts asks before an install).
+ * @param zone the part of the load order
+ * @param used lowercased pakNN_dir.vpk names already taken
+ */
+export function freeSlots(zone: Zone, used: Set<string>): number {
+  const [from, to] = zone === 'priority' ? PRIORITY_SLOTS : [NORMAL_FIRST, 99];
+  let free = 0;
+  for (let n = from; n <= to; n++) {
+    if (!RESERVED_PAKS.includes(n) && n !== APP_PAK && !used.has(`pak${String(n).padStart(2, '0')}_dir.vpk`)) free++;
+  }
+  return free;
+}
+
+/**
  * Move a mod into the part of the load order its category belongs in, when it is not there.
  * Linking an import to the catalog is where this matters: the import could not know the
  * category and took a slot among the rest.

@@ -239,6 +239,7 @@ the code, not in this page.
 | [`src/scream-guard.ts`](#srcscream-guardts) | The pumpkin's mod belongs to whoever opened the pumpkin (src/pumpkin.ts). |
 | [`src/services.ts`](#srcservicests) | What the app is built from: every long-lived service, created once in the order they depend on |
 | [`src/settings.ts`](#srcsettingsts) | Simple JSON settings store in userData |
+| [`src/shared-pack.ts`](#srcshared-packts) | The shared pack (main's #755): when the pak slots run out, mods already in the game are folded |
 | [`src/slot-zones.ts`](#srcslot-zonests) | The load order in two parts. |
 | [`src/sprite-frames.ts`](#srcsprite-framests) |  |
 | [`src/steam-appstate.ts`](#srcsteam-appstatets) | What Steam's own manifest says about Dota right now (issue #427). Pressing Play while Steam is |
@@ -11932,7 +11933,7 @@ How applying went: the counts, and what was left out and why.
 ### `createPresetInstall`
 
 ```ts
-export function createPresetInstall({ installer, library, schemaService, presets, adoptImportedFiles, afterDeployMaster, disableOtherCursors, sendProgress, blocked, }: PresetInstallDeps)
+export function createPresetInstall({ installer, library, schemaService, presets, adoptImportedFiles, afterDeployMaster, disableOtherCursors, sendProgress, blocked, makeRoom, }: PresetInstallDeps)
 ```
 
 The two ways a preset goes on, over the app's services.
@@ -14604,6 +14605,83 @@ export class Settings
 
 _No description in the source._
 
+## src/shared-pack.ts
+
+The shared pack (main's #755): when the pak slots run out, mods already in the game are folded
+into one pack instead of the install failing. Dota reads pak01-pak99 and nothing past them, so
+room ran out at about the sixtieth mod, and every install past it failed with "no free pakNN
+slots"; five people asked about it on Discord in one week.
+
+Before an install that would leave fewer than two free slots, mods are folded into one pack,
+"Shared pack", until ten are free. Mods that are off go first (the game does not see them), then
+the newest. Mods in priority slots, the app's own generated paks, mods a saved preset names, and
+anything that is not a plain pak stay as they are. Every member still switches on and off by
+itself in My mods. The Settings switch `autoPack` (on by default) turns it off.
+
+### `ROOM_LOW`
+
+```ts
+export const ROOM_LOW = 2
+```
+
+Fewer free slots than this after an install, and mods are folded first.
+
+### `ROOM_AFTER`
+
+```ts
+export const ROOM_AFTER = 10
+```
+
+How many slots a fold leaves free.
+
+### `autoPackOn`
+
+```ts
+export function autoPackOn(settings: Pick<Settings, 'get'>): boolean
+```
+
+Whether the shared pack is allowed: the setting, on unless switched off.
+
+### `packed`
+
+```ts
+export function packed(library: Pick<Library, 'list'>, categoryId: string, name: string, style?: string | null): LibRecord | null
+```
+
+The pack holding a catalog mod, when it was folded into one: it counts as installed.
+
+```
+@param library the library
+@param categoryId the mod's category
+@param name the mod's name
+@param style its style label, if any
+```
+
+### `RoomDeps`
+
+```ts
+export type RoomDeps =
+```
+
+The services a fold works over.
+
+### `makeRoom`
+
+```ts
+export function makeRoom({ installer, library, deployAndApply }: RoomDeps, on: boolean, priority: boolean, need: number): string[]
+```
+
+Fold mods into the shared pack when an install of `need` paks would leave fewer than ROOM_LOW
+slots free. The names of the mods folded in; none when there is room, the switch is off, or
+there is nothing that may be folded.
+
+```
+@param deps the installer, the library and the pack's deploy
+@param on the autoPack setting
+@param priority whether the install may take a priority slot too
+@param need how many paks the install takes
+```
+
 ## src/slot-zones.ts
 
 The load order in two parts.
@@ -14694,6 +14772,19 @@ The first free slot of a part of the load order, as a file name, or null when it
 ```
 @param {'priority'|'normal'} zone
 @param {Set<string>} used  lowercased pakNN_dir.vpk names already taken
+```
+
+### `freeSlots`
+
+```ts
+export function freeSlots(zone: Zone, used: Set<string>): number
+```
+
+How many slots of a part of the load order are free (src/shared-pack.ts asks before an install).
+
+```
+@param zone the part of the load order
+@param used lowercased pakNN_dir.vpk names already taken
 ```
 
 ### `moveToZone`

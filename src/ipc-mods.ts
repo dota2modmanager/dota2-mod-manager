@@ -20,13 +20,15 @@ import { touchesSchema } from './presets-service.ts';
 import { electron } from './electron.ts';
 import { errorText } from './error-text.ts';
 import { FileTx } from './file-tx.ts';
+import { autoPackOn, makeRoom, packed } from './shared-pack.ts';
+import { zoneFor } from './slot-zones.ts';
 import type { AppContext } from './app-context.ts';
 import type { LibRecord } from './types.ts';
 
 /** Register this module's channels, over the services and callbacks src/main.ts hands it. */
 export function registerModsIpc({
-  applyMasterToCursors, blocked, catalog, countInstall, diag, disableOtherCursors, downloadStats, fingerprints, importVpkBuffers, importVpkPaths, installer, isCursorRecord, library, refreshPresence, schemaService, sendProgress, settings, updateImpact, verifyStuck, win,
-}: Pick<AppContext, 'applyMasterToCursors' | 'blocked' | 'catalog' | 'countInstall' | 'diag' | 'disableOtherCursors' | 'downloadStats' | 'fingerprints' | 'importVpkBuffers' | 'importVpkPaths' | 'installer' | 'isCursorRecord' | 'library' | 'refreshPresence' | 'schemaService' | 'sendProgress' | 'settings' | 'updateImpact' | 'verifyStuck' | 'win'>): void {
+  applyMasterToCursors, blocked, catalog, countInstall, diag, disableOtherCursors, downloadStats, fingerprints, importVpkBuffers, importVpkPaths, installer, isCursorRecord, library, refreshPresence, schemaService, sendProgress, settings, updateImpact, verifyStuck, win, deployAndApply,
+}: Pick<AppContext, 'applyMasterToCursors' | 'blocked' | 'catalog' | 'countInstall' | 'diag' | 'disableOtherCursors' | 'downloadStats' | 'fingerprints' | 'importVpkBuffers' | 'importVpkPaths' | 'installer' | 'isCursorRecord' | 'library' | 'refreshPresence' | 'schemaService' | 'sendProgress' | 'settings' | 'updateImpact' | 'verifyStuck' | 'win' | 'deployAndApply'>): void {
   const { dialog, ipcMain } = electron();
   // `win` arrives as a getter, not as the window. These are registered before the window
   // is created, so a value captured here would be undefined forever - which is exactly
@@ -92,8 +94,14 @@ export function registerModsIpc({
     const stop = blocked('install');
     if (stop) return stop;
     try {
-      const existing = library.findByKey(payload.categoryId, payload.name, payload.styleLabel);
+      const existing = library.findByKey(payload.categoryId, payload.name, payload.styleLabel) || packed(library, payload.categoryId, payload.name, payload.styleLabel);
       if (existing) return { error: t('Уже установлено'), already: true };
+      // the slots running out: older mods fold into the shared pack first (src/shared-pack.ts)
+      let folded: string[] = [];
+      if (!['tools', 'fonts', 'cursors'].includes(payload.categoryId)) {
+        try { folded = makeRoom({ installer, library, deployAndApply }, autoPackOn(settings), zoneFor(payload.categoryId) === 'priority', 1); } catch (err) { diag(`shared pack: could not make room: ${errorText(err)}`); }
+        if (folded.length) diag(`shared pack: ${folded.length} mod(s) folded in to free pak slots`);
+      }
       // a cursor set is written straight over the one in resource\cursor, so the set that
       // is on has to step aside first — otherwise its files are gone with no way back
       const replaced = payload.categoryId === 'cursors' ? disableOtherCursors(null) : [];
@@ -124,7 +132,7 @@ export function registerModsIpc({
       sendProgress({ type: 'done', label: payload.name });
       // the catalog's download counter hears of it after the install is done, and never holds it up
       countInstall(payload.categoryId, payload.name, payload.styleLabel);
-      return { ok: true, record: rec, replaced };
+      return { ok: true, record: rec, replaced, folded };
     } catch (err) {
       sendProgress({ type: 'error', label: payload.name, message: errorText(err) });
       return { error: errorText(err) };

@@ -24,7 +24,7 @@ import { registerAgainst } from './helpers/fake-electron.ts';
 
 const catalogLine = (name: string): PresetEntry => ({ kind: 'catalog', categoryId: 'heroes', name, styleLabel: null, fp: null });
 
-function stand(t: TestContext, { catalogHas = [] as string[], ready = [] as ReadyPreset[] } = {}) {
+function stand(t: TestContext, { catalogHas = [] as string[], ready = [] as ReadyPreset[], fold = null as null | 'full' | 'broken' } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'd2mm-ipc-presets-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const library = new Library(dir);
@@ -43,6 +43,15 @@ function stand(t: TestContext, { catalogHas = [] as string[], ready = [] as Read
         return [{ root: 'lang', relPath: `${categoryId}-${modName}.vpk` }];
       },
       ensureCursorStore: () => {},
+      // every normal slot taken: the shared pack has to make room (src/shared-pack.ts)
+      ...(fold === 'full' ? {
+        langFolder: () => dir,
+        usedPakNames: () => new Set(Array.from({ length: 70 }, (_, i) => `pak${30 + i}_dir.vpk`)),
+        slotNumber: (r: { files: { relPath: string }[] }) => Number(/pak(\d+)/.exec(r.files[0]?.relPath || '')?.[1]),
+        packFolder: (id: string) => path.join(dir, 'packs', id),
+        addPackMemberFromRecord: (pid: string, r: { name: string; categoryId: string }, id: string) => ({ id, name: r.name, categoryId: r.categoryId, enabled: true }),
+        remove: () => {},
+      } : {}),
     },
     schemaService: {
       pickCosmetic: (slot: string, itemId: string, name: string) => library.add({ name, categoryId: 'cosmetic', files: [] }),
@@ -71,6 +80,7 @@ function stand(t: TestContext, { catalogHas = [] as string[], ready = [] as Read
     afterDeployMaster: () => log.push('master'),
     disableOtherCursors: () => {},
     sendProgress: () => {},
+    ...(fold ? { deployAndApply: () => log.push('deploy pack'), diag: (m: string) => log.push(m) } : {}),
   } as never));
   const call = (channel: string, ...args: unknown[]) => channels.get(channel)!({}, ...args);
 
@@ -121,6 +131,19 @@ test('resolving installs what the catalog has, keeps what is already here, and b
   assert.ok(s.library.list().some((x) => x.name === 'Golden Courier'), 'the pick itself was made');
   assert.deepEqual(r.errors, ['Too Big: the sender left it out'], 'the line that could not be resolved is named');
   assert.ok(s.log.includes('apply From a friend') && s.log.includes('master'));
+});
+
+test('with the slots full, a received preset makes room once in the shared pack before it installs', async (t) => {
+  const s = stand(t, { catalogHas: ['From Catalog'], fold: 'full' });
+  for (const n of [30, 31]) s.library.add({ name: `Old ${n}`, categoryId: 'heroes', files: [{ root: 'lang', relPath: `pak${n}_dir.vpk` }] });
+  const preset = s.received([catalogLine('From Catalog')]);
+  await s.call('presets:resolve', preset.id);
+  assert.deepEqual(s.log.slice(0, 3), ['deploy pack', 'shared pack: 2 mod(s) folded in to free pak slots', 'install From Catalog']);
+
+  const broken = stand(t, { catalogHas: ['From Catalog'], fold: 'broken' });
+  await broken.call('presets:resolve', broken.received([catalogLine('From Catalog')]).id);
+  assert.ok(broken.log.some((l) => l.startsWith('shared pack: could not make room')), 'and an install goes on without it');
+  assert.ok(broken.log.includes('install From Catalog'));
 });
 
 test('a sender\'s own file that did not come with the preset is named, not skipped', async (t) => {

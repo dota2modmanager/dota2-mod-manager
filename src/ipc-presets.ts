@@ -12,6 +12,7 @@ import { createPresetInstall } from './preset-install.ts';
 import { t } from './i18n.ts';
 import { electron } from './electron.ts';
 import { errorText } from './error-text.ts';
+import { autoPackOn, makeRoom } from './shared-pack.ts';
 import type { AppContext } from './app-context.ts';
 import type { ShareEntry } from './presets-service.ts';
 import type { EntryToWrite } from './preset-share.ts';
@@ -20,14 +21,22 @@ import type { PresetEntry } from './types.ts';
 /** Register this module's channels, over the services and callbacks src/main.ts hands it. */
 export function registerPresetsIpc({
   win, settings, catalog, installer, library, schemaService, presets,
-  adoptImportedFiles, afterDeployMaster, disableOtherCursors, sendProgress, blocked,
-}: Pick<AppContext, 'win' | 'settings' | 'catalog' | 'installer' | 'library' | 'schemaService' | 'presets' | 'adoptImportedFiles' | 'afterDeployMaster' | 'disableOtherCursors' | 'sendProgress' | 'blocked'>): void {
+  adoptImportedFiles, afterDeployMaster, disableOtherCursors, sendProgress, blocked, deployAndApply, diag,
+}: Pick<AppContext, 'win' | 'settings' | 'catalog' | 'installer' | 'library' | 'schemaService' | 'presets' | 'adoptImportedFiles' | 'afterDeployMaster' | 'disableOtherCursors' | 'sendProgress' | 'blocked' | 'deployAndApply' | 'diag'>): void {
   const { app, dialog, ipcMain } = electron();
   // `win` arrives as a getter, not as the window. These are registered before the window
   // is created, so a value captured here would be undefined forever - which is exactly
   // what win:isMaximized did on the first run after this file was split out.
 
-  const flows = createPresetInstall({ installer, library, schemaService, presets, adoptImportedFiles, afterDeployMaster, disableOtherCursors, sendProgress, blocked });
+  // the shared pack makes room once before a preset installs (src/shared-pack.ts)
+  // a context without the pack's deploy (a test's) folds nothing
+  const makeRoomFor = (deployAndApply as AppContext['deployAndApply'] | undefined) ? (need: number) => {
+    try {
+      const folded = makeRoom({ installer, library, deployAndApply }, autoPackOn(settings), false, need);
+      if (folded.length) diag(`shared pack: ${folded.length} mod(s) folded in to free pak slots`);
+    } catch (err) { diag(`shared pack: could not make room: ${errorText(err)}`); }
+  } : undefined;
+  const flows = createPresetInstall({ installer, library, schemaService, presets, adoptImportedFiles, afterDeployMaster, disableOtherCursors, sendProgress, blocked, makeRoom: makeRoomFor });
 
   ipcMain.handle('presets:list', async () => {
     const cat = await presets.catalogIndex();

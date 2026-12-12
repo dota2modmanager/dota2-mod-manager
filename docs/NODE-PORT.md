@@ -85,6 +85,9 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     note but with no record is listed `own`, and the foreign-file channels refuse it (and pak64);
     `dota2modmanager-readme.txt` sits beside the note. A generated pak deleted by hand keeps its
     record and is built again at the next start; the report notes it (`ownPaksMissing`).
+  - The shared pack (main's #755, `src/shared-pack.ts`): when an install would leave fewer than
+    two pak slots, mods are folded into one "Shared pack" until ten are free (off ones first,
+    then the newest; never priority, generated or preset-named mods). `autoPack` switches it off.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 
@@ -96,7 +99,7 @@ The unported channels, by group, are in `src/unported-channels.ts`. Beyond those
   know.
 - **Arguments the backend takes and does not use yet:** `cosmetics:icons` (`quick`), `decor:install` (`tint`,
   `facets`, `kind`). `creator:export` is called without the pictures it used to be handed.
-- **Settings the window keeps that nothing acts on yet:** the map's line style, the profile's privacy, links and pins, `autoPack`, `modPreview3d`, `crashAutoSend`. This build
+- **Settings the window keeps that nothing acts on yet:** the map's line style, the profile's privacy, links and pins, `modPreview3d`, `crashAutoSend`. This build
   sends no telemetry, whatever `telemetry` says.
 - **Accessibility:** `main`'s window no longer has `renderer/ui/a11y.ts`. See the note in
   `docs/accessibility.md`.

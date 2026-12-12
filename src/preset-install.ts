@@ -23,15 +23,24 @@ export function touchesSchema(rec: LibRecord): boolean {
 
 /** What the preset flows need from the app. */
 export type PresetInstallDeps = Pick<AppContext, 'installer' | 'library' | 'schemaService' | 'presets'
-  | 'adoptImportedFiles' | 'afterDeployMaster' | 'disableOtherCursors' | 'sendProgress' | 'blocked'>;
+  | 'adoptImportedFiles' | 'afterDeployMaster' | 'disableOtherCursors' | 'sendProgress' | 'blocked'> & {
+  /** folds mods into the shared pack so `need` more paks fit (src/shared-pack.ts); left out, nothing is folded */
+  makeRoom?: (need: number) => void;
+};
 
 /** How applying went: the counts, and what was left out and why. */
 export type PresetApplied = { ok: true; installed: number; missing?: string[]; errors: string[] } | { error: string };
 
 /** The two ways a preset goes on, over the app's services. */
 export function createPresetInstall({
-  installer, library, schemaService, presets, adoptImportedFiles, afterDeployMaster, disableOtherCursors, sendProgress, blocked,
+  installer, library, schemaService, presets, adoptImportedFiles, afterDeployMaster, disableOtherCursors, sendProgress, blocked, makeRoom,
 }: PresetInstallDeps) {
+  /* A preset switches its mods on by their records once they are in, so the room it needs is made
+   * once, before the first install, and never out from under a mod it just put in. */
+  function roomBefore(need: number): void {
+    if (need > 0) makeRoom?.(need);
+  }
+
   /* One mod out of the catalog, by the name a preset remembers it under, into the library.
    * Answers the record, or null with the reason pushed onto `errors`.
    *
@@ -72,6 +81,7 @@ export function createPresetInstall({
     const errors: string[] = [];
     let installed = 0;
     if (absent.length) {
+      roomBefore(absent.filter((m) => m.categoryId !== 'imported').length);
       const cat = await presets.catalogIndex();
       for (const identity of absent) {
         if (identity.categoryId === 'imported') { missing.push(identity.name); continue; }
@@ -146,6 +156,7 @@ export function createPresetInstall({
       }
     };
 
+    roomBefore(preset.wanted.filter((e) => e.kind !== 'cosmetic').length);
     const ids: string[] = [];
     for (const entry of preset.wanted) {
       if (entry.kind === 'pack') {
