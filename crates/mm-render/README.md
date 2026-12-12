@@ -19,6 +19,7 @@ crate yet: it can repeat one captured frame, and nothing here opens a window.
 | File | What it does |
 |---|---|
 | `crates/mm-render/src/vcs.rs` | One variant of a shader out of `shaders_vulkan_dir.vpk`, as SPIR-V |
+| `crates/mm-render/src/model.rs` | The meshes, draw calls and skeleton of a `.vmdl_c` |
 | `crates/mm-render/src/scene.rs` | What to draw: buffers, pictures, shaders, draw calls |
 | `crates/mm-render/src/gpu.rs` | The device, its memory, running commands |
 | `crates/mm-render/src/renderer.rs` | A scene loaded once, `set_buffer` to move things, `render` for the pixels |
@@ -67,6 +68,19 @@ What the `hero` shader expects:
 Vertices: position, uv (half floats or snorm16), packed normal and tangent, four bone numbers, four
 weights, the instance number, and the morph number where there is one.
 
+## How the game's models work
+
+`model.rs` reads the 19,170 models of `dota/pak01_dir.vpk`. The buffers of the captured hero, its
+four items and the pedestal came from these files, and we compared them.
+
+- CTRL `embedded_meshes` names the blocks of each mesh. New models give every buffer a block of its
+  own (MVTX, MIDX); most still have one VBIB block for all. Both are packed with meshopt.
+- The GPU gets the vertex bytes of the file. The game repacks one field as it loads: `NORMAL` as
+  four bytes (DXGI format 28) turns into 32 bits (format 42). `pack_frame` does the same. On 1,411
+  captured vertices it gave the game's number for 1,360 and came within one step of it for 35 more.
+- A bone number in a vertex counts within the mesh. `m_remappingTable` in DATA turns it into a bone
+  of the model, with -1 for bones that the model dropped.
+
 ## Repeating a frame
 
 ```
@@ -91,7 +105,7 @@ Test the shader reader on your own game with
 
 1. **Build the scene from game files** (the capture supplies it today). `mm-core` already reads
    resources, KV3, vertex buffers, textures and materials under `crates/mm-core/src/formats`.
-   - The mesh and its vertex layout into `Draw::streams` and `attributes`.
+   - `Model` into `Draw::streams` and `attributes`.
    - `.vmat` into shader switches and material constants, using the tail of each shader for the
      registers. Compare the constants with the bundle's before looking at pixels.
    - The skeleton and one pose into the bone buffer.
