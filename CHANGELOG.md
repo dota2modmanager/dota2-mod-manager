@@ -17,8 +17,11 @@ What changed in each release. The app updates itself, so you get all of this wit
 - **Long lists draw only what is on screen.** My mods and the catalog grid keep just the rows
   near the window in the page, so a library of hundreds of mods or a big category scrolls as
   lightly as a short one.
-- **Lighter pictures.** Category tiles and library thumbnails load a reduced copy of the picture
-  instead of the full one.
+- **Smooth wheel scrolling.** A mouse wheel notch now glides the page to its place instead of
+  jumping, at your monitor's full refresh rate. Touchpads, very weak PCs and the system's
+  reduce-motion setting keep the usual scrolling.
+- **Lighter pictures.** Category tiles, library thumbnails and catalog cards load a copy of the
+  picture sized for where it is shown instead of the full one.
 - **Presets and Settings open faster the first time**, drawn in parts over a few frames, and the
   community presets list no longer stutters while you scroll it.
 - Loading rings out of sight stand still, and hovering a card no longer repaints it.
