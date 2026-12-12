@@ -18,7 +18,6 @@ const LIMIT = 1000;
 const HELD = {
   'crates/mm-core/src/formats/kv3.rs': 1189,
   'renderer/styles/catalog.css': 1035,
-  'crates/mm-core/src/models/hero_preview.rs': 1033,
 };
 
 test('no source file grows past a thousand lines', () => {

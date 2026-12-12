@@ -73,6 +73,17 @@ pub struct ItemSlot {
     pub persona: Option<PersonaOf>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ability_fx: Option<u64>,
+    /// The form of the hero its items are the body of, where that is not the first: Tiny grows
+    /// through four, and each has a slot.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub form: Option<u64>,
+}
+
+/// The form of the hero an item is the body of: the N of "npc_dota_hero_tiny_variant_N".
+fn form_of(block: &[u8]) -> Option<u64> {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| Regex::new(r#"(?-u)"asset"\s+"npc_dota_hero_\w+_variant_([1-9])""#).unwrap());
+    re.captures(block).and_then(|c| kv::latin1(&c[1]).parse().ok())
 }
 
 fn label_of(slot: &str) -> Option<&'static str> {
@@ -342,6 +353,7 @@ fn slot_fields(hero: &str, equip_slot: &str, target_id: &str) -> ItemSlot {
         options: vec![],
         persona: None,
         ability_fx: None,
+        form: None,
     }
 }
 
@@ -596,6 +608,7 @@ pub fn persona_slots(text: &[u8]) -> Result<Vec<ItemSlot>, KvError> {
                 options: options.iter().map(|o| option_of(text, o)).collect(),
                 persona: Some(PersonaOf { hero: l.hero.clone(), part }),
                 ability_fx: None,
+                form: None,
             });
         }
     }
@@ -748,6 +761,7 @@ fn slots_of(text: &[u8], bare_too: bool) -> Result<Vec<ItemSlot>, KvError> {
                 options: vec![],
                 persona: None,
                 ability_fx: None,
+                form: None,
             },
         );
         match_slots.entry(item_slot_id(&hero_ids, &match_item_slot(&equip))).or_default().push(slot_id);
@@ -785,6 +799,7 @@ fn slots_of(text: &[u8], bare_too: bool) -> Result<Vec<ItemSlot>, KvError> {
         o.fx = fx.then_some(true);
         if let Some(target) = slots.get_mut(&key) {
             target.options.push(o);
+            target.form = target.form.or_else(|| form_of(block));
         }
     }
     // a persona's items have styles as well: the Acolyte's Dark Artistry Throwback Hair has two

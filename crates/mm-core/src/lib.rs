@@ -94,7 +94,8 @@ pub(crate) use models::{
     razor_crest_preview,
 };
 pub use models::{
-    hero_preview, hero_preview_staged, hero_showcase, loadout_material, model_hitboxes, model_loadout, model_particles,
+    hero_preview, hero_preview_prefetch, hero_preview_staged, hero_showcase, loadout_material, model_hitboxes,
+    model_loadout, model_particles,
 };
 pub use owner::{
     calls, channel_args, owner_links, owner_match, owner_presence, owner_preview3d, owner_start, owner_uninstall,

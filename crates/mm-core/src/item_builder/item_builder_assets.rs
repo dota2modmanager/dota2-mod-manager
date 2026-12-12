@@ -310,6 +310,16 @@ pub fn hero_model_path(read: &dyn Fn(&str) -> Option<Vec<u8>>, hero: &str) -> Re
         .ok_or_else(|| t("Не найдена модель героя {0}", &[serde_json::json!(hero)]))
 }
 
+/// The model of a form the hero grows into ("Model1", "Model2", ...: Tiny), or its own.
+pub fn hero_form_path(read: &dyn Fn(&str) -> Option<Vec<u8>>, hero: &str, form: u64) -> Result<String, String> {
+    let grown = || {
+        let script = read(&format!("scripts/npc/heroes/{hero}.txt")).filter(|_| form > 0)?;
+        let re = Regex::new(&format!(r#"(?mi-u)^\s*"Model{form}"\s+"([^"]+)""#)).ok()?;
+        re.captures(&script).map(|c| kv::latin1(&c[1]))
+    };
+    grown().map_or_else(|| hero_model_path(read, hero), Ok)
+}
+
 fn dirname(p: &str) -> &str {
     match p.rfind('/') {
         Some(0) => "/",

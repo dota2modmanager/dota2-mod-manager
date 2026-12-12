@@ -116,14 +116,15 @@ function heroPreview(slots: CosmeticSlot[], active: SlotState | null) {
   const previewSlots = dressed.map(s => {
     const live = pickedIn(s.slot);
     const selected = s.slot === active?.slot && tryOn ? tryOn : live;
-    return { slot: s.slot, stock: selected?.targetItemId || s.targetId as string, ...(s.slot === active?.slot && tryOn ? { tryOn } : {}) };
+    return { slot: s.slot, stock: selected?.targetItemId || s.targetId as string, ...(s.slot === active?.slot && s.form ? { form: s.form } : {}),
+      ...(s.slot === active?.slot && tryOn ? { tryOn } : {}) };
   });
   const pick = (slot: typeof previewSlots[number]) => slot.tryOn ?? pickedIn(slot.slot);
   return {
     hero,
     slots: previewSlots,
     // the hero's own pedestal stands under it too: a new one draws the stage again
-    sig: JSON.stringify([...previewSlots.map(s => [s.slot, s.stock, pick(s)?.itemId ?? '', pick(s)?.effectId ?? '', pick(s)?.targetItemId ?? '']),
+    sig: JSON.stringify([...previewSlots.map(s => [s.slot, s.stock, pick(s)?.itemId ?? '', pick(s)?.effectId ?? '', pick(s)?.targetItemId ?? '', s.form ?? 0]),
       state.settings?.heroPedestals?.[hero.replace(/^npc_dota_hero_/, '')] ?? '',
       state.settings?.heroPedestalHeights?.[hero.replace(/^npc_dota_hero_/, '')] ?? 0]),
     open: previewOpen,

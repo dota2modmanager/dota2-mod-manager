@@ -167,7 +167,9 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
     let hero = if name.starts_with("npc_dota_hero_") { name.to_string() } else { format!("npc_dota_hero_{name}") };
     let short = hero.strip_prefix("npc_dota_hero_").unwrap_or(&hero).to_string();
     let read = game.read;
-    let mut body = norm(&crate::item_builder_assets::hero_model_path(read, &hero)?);
+    // the window marks the slot on show when it dresses a later form of the hero
+    let form = slots.iter().find_map(|s| s.get("form")?.as_u64()).unwrap_or(0);
+    let mut body = norm(&crate::item_builder_assets::hero_form_path(read, &hero, form)?);
     let mut parts: Vec<PlanPart> = Vec::new();
     let mut hides: IndexMap<String, IndexMap<String, f64>> = IndexMap::new();
     let (mut modifiers, mut body_fx): (Vec<String>, Vec<String>) = (vec![], vec![]);
@@ -281,10 +283,13 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
         let is_io = hero == "npc_dota_hero_wisp" && rec.is_some() && picks::io_body(&model);
         let body_slot = slot.ends_with(":hero_base");
         let styled_visuals = styled.as_ref().map(|s| latin1(&s.0));
+        if styled_visuals.as_deref().is_some_and(|v| picks::other_form(v, &hero, form)) {
+            continue;
+        }
         let applied = styled.as_ref().is_some_and(|s| s.2);
         let swap = styled_visuals
             .as_deref()
-            .and_then(|v| picks::entity_model(v, &hero))
+            .and_then(|v| picks::entity_model(v, &hero, form))
             .filter(|m| !m.is_empty())
             .or_else(|| {
                 picked.as_ref().and_then(|p| p.get("body")).filter(|b| crate::js::truthy(b)).map(crate::js::string)
@@ -455,7 +460,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
             }
         }
         let file = read(&compiled(&x.model));
-        x.clip = loadout::wearable_clip(&loadout::model_sequences(file.as_deref()));
+        x.clip = loadout::wearable_clip(&loadout::all_sequences(read, file.as_deref()));
         if let Some(f) = &file {
             x.hidden = hidden_meshes(f, &picks::wearable_groups(hides.get(&x.model), arcana_level))?;
         }
@@ -463,7 +468,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
     let body_file = read(&compiled(&body));
     let hidden = body_file.as_deref().map(|f| hidden_meshes(f, hides.get(&body).unwrap_or(&IndexMap::new())));
     let hidden = hidden.transpose()?.unwrap_or_default();
-    let seqs = loadout::model_sequences(body_file.as_deref());
+    let seqs = loadout::all_sequences(read, body_file.as_deref());
     let clip = loadout::loadout_sequence(&seqs, &modifiers).or_else(|| {
         if hero == "npc_dota_hero_wisp" {
             loadout::wearable_clip(&seqs)
@@ -975,57 +980,6 @@ pub fn effect(
     let resources = loadout_resources(std::slice::from_ref(&def), read, glb);
     let sprites = sprites_of(std::slice::from_ref(&def), &resources, glb);
     Ok(Some(EffectPicture { def, sprites, resources }))
-}
-
-/// A slot's options exported ahead as trying each on will ask for them (its model under the same
-/// clips, in one run, and its materials' pictures), so a try-on finds them cached. At most 40.
-#[allow(clippy::too_many_arguments)]
-pub fn prefetch(
-    text: &[u8],
-    game: &Game,
-    library: &[Value],
-    glb: &(dyn Exporter + Sync),
-    hero: &str,
-    slots: &[Value],
-    slot: &str,
-    items: &[String],
-) -> usize {
-    let mut by_clip: IndexMap<String, Vec<String>> = IndexMap::new();
-    let mut all: Vec<String> = Vec::new();
-    for item in items.iter().take(40) {
-        let tried: Vec<Value> = slots
-            .iter()
-            .map(|s| {
-                let mut s = s.clone();
-                if s.get("slot").and_then(Value::as_str) == Some(slot) {
-                    s["tryOn"] = json!({ "itemId": item, "effectId": "" });
-                }
-                s
-            })
-            .collect();
-        let Ok(p) = plan(text, game, library, hero, &tried, &|_| {}) else { continue };
-        for x in p.parts.iter().filter(|x| x.slot == slot) {
-            let models = by_clip.entry(x.clip.clone().unwrap_or_default()).or_default();
-            if !models.contains(&x.model) {
-                models.push(x.model.clone());
-            }
-            if !all.contains(&x.model) {
-                all.push(x.model.clone());
-            }
-        }
-    }
-    if all.is_empty() {
-        return 0;
-    }
-    let pictures = loadout_texture_paths(&all, game.read);
-    std::thread::scope(|sc| {
-        for (clip, models) in &by_clip {
-            let clips = if clip.is_empty() { vec![] } else { vec![clip.clone()] };
-            sc.spawn(move || glb.glbs(models, &Clips::Some(clips), false));
-        }
-        glb.sprites(&pictures);
-    });
-    all.len()
 }
 
 #[cfg(test)]

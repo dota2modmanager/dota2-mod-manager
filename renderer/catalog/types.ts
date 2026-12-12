@@ -71,6 +71,8 @@ export interface CosmeticSlot {
   persona?: { hero: string; part: boolean };
   /** an ability effects slot's number: its picks give their effects, not their model (crates/mm-core/src/item_builder/item_builder_ability_fx.rs) */
   abilityFx?: number;
+  /** the form of the hero its items are the body of, where that is not the first: Tiny grows through four */
+  form?: number;
 }
 
 /** One piece of an item set, and whether the builder can put it on (crates/mm-core/src/item_builder/mod.rs). */

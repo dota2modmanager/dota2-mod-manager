@@ -250,7 +250,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             let paths = || ix.paths().map(String::from).collect::<Vec<_>>();
             let game = Game { read: &read, has: &has, paths: &paths };
             let items: Vec<String> = list(&arg(args, 3)).iter().map(crate::js::string).collect();
-            json!(crate::hero_preview::prefetch(
+            json!(crate::hero_preview_prefetch::prefetch(
                 &text.0,
                 &game,
                 &i.library,
