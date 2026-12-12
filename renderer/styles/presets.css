@@ -251,6 +251,10 @@
 .community-tools { display: flex; gap: 10px; align-items: center; margin-bottom: var(--space-3); flex-wrap: wrap; }
 .community-search { flex: 1; min-width: 220px; max-width: 460px; }
 .community-list { display: flex; flex-direction: column; gap: var(--space-3); }
+/* A community card is some eighty elements and a strip of pictures; one far below the window is
+   not laid out or painted until it comes near, and keeps the height it last had so the scrollbar
+   holds still (presets/CommunitySection.tsx draws them a few a frame as well). */
+.community-list > .community-card { content-visibility: auto; contain-intrinsic-size: auto 240px; }
 .community-by { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
 .community-by .ms { font-size: 14px; }
 .community-votes { display: inline-flex; gap: 2px; }

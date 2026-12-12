@@ -24,7 +24,8 @@ import { GameFilesRows } from './GameFilesBlock.tsx';
 import { BackgroundRow } from './BackgroundBlock.tsx';
 import { ThemesRows } from './ThemesBlock.tsx';
 import { Toggle } from './Toggle.tsx';
-import { Row, Section, SectionNav, type SectionDef } from './parts.tsx';
+import { Row, Section, SectionNav, SectionsDrawn, type SectionDef } from './parts.tsx';
+import { useStaged } from '../ui/staged.ts';
 import { PrivacyRows } from './PrivacyBlock.tsx';
 import type { CompilerState } from '../api/content.ts';
 
@@ -133,8 +134,9 @@ function SettingsScreen({ m, actions }: { m: SettingsModel; actions: SettingsAct
   const sections = useMemo(SECTIONS, []);
   const [general, themes, game, catalog, downloads, tools, privacy, diagnostics, about] = sections;
   const presenceLabel = L`Показывать в Discord, что ты в Mod Manager`;
+  const drawn = useStaged(sections.length, 2);
   return (
-    <>
+    <SectionsDrawn.Provider value={drawn}>
       <div className="view-header"><h1 className="view-title">{L`Настройки`}</h1></div>
       <div className="set-layout">
         <SectionNav sections={sections} />
@@ -296,7 +298,7 @@ function SettingsScreen({ m, actions }: { m: SettingsModel; actions: SettingsAct
           </Section>
         </div>
       </div>
-    </>
+    </SectionsDrawn.Provider>
   );
 }
 

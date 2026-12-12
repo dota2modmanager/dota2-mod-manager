@@ -6,10 +6,13 @@ import { PresetInside } from './PresetInside.tsx';
 import { Dropdown } from '../ui/Dropdown.tsx';
 import { Thumb } from '../library/Thumb.tsx';
 import { rank, rating, type CommunitySort, type TableFilter } from './community.ts';
+import { useStaged } from '../ui/staged.ts';
 import type { CommunityModel, CommunityPreset, PresetsActions } from './model.ts';
 
 /** Cards drawn at first; the rest a press away, so a thousand presets do not draw a thousand strips. */
 const PAGE = 24;
+/** Cards that join the page each frame (ui/staged.ts): each one is some eighty elements and its pictures. */
+const STEP = 4;
 
 export function CommunitySection({ c, actions }: { c: CommunityModel; actions: PresetsActions }) {
   const [query, setQuery] = useState('');
@@ -17,6 +20,7 @@ export function CommunitySection({ c, actions }: { c: CommunityModel; actions: P
   const [table, setTable] = useState<TableFilter>('all');
   const [shown, setShown] = useState(PAGE);
   const list = useMemo(() => rank(c.presets, query, sort, table), [c.presets, query, sort, table]);
+  const drawn = useStaged(Math.min(shown, list.length), STEP, `${query}\n${sort}\n${table}`);
   const a = actions.community;
   return (
     <section className="community" id="communityPresets">
@@ -59,7 +63,7 @@ export function CommunitySection({ c, actions }: { c: CommunityModel; actions: P
       </div>
       {c.error && <div className="preset-warn"><span className="ms">cloud_off</span>{c.error}</div>}
       <div className="community-list">
-        {list.slice(0, shown).map((p, i) => <CommunityCard key={p.id} p={p} index={i} actions={actions} signedIn={!!c.user} canVote={c.canVote} moderator={c.moderator} />)}
+        {list.slice(0, drawn).map((p, i) => <CommunityCard key={p.id} p={p} index={i} actions={actions} signedIn={!!c.user} canVote={c.canVote} moderator={c.moderator} />)}
       </div>
       {!list.length && (
         <div className="empty-state community-empty">
