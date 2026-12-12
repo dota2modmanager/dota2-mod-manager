@@ -5,6 +5,7 @@
 //! draws it and gives the pixels back. README.md says what is done and what is next.
 
 mod gpu;
+pub mod model;
 pub mod renderer;
 pub mod scene;
 pub mod vcs;
