@@ -30,6 +30,7 @@ import { createArcanaService, type Generated } from './arcana-service.ts';
 import { createBaseStore } from './arcana-base-store.ts';
 import { createMapLooks } from './map-looks-service.ts';
 import { createMenuBackground } from './menu-background-service.ts';
+import { createMenuPanels } from './menu-panels-service.ts';
 import { createHudScale } from './hud-scale-service.ts';
 import { createParticleCheck } from './particle-check.ts';
 import { createWardRings } from './ward-rings-service.ts';
@@ -157,6 +158,8 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
   const mapLooks = createMapLooks({ gamePath: () => settings.get('dotaGamePath'), installer, library, log: diag });
   // a movie of the user's own behind the main menu (src/menu-background-service.ts)
   const menuBackground = createMenuBackground({ gamePath: () => settings.get('dotaGamePath'), userDataDir: userData, installer, library, log: diag });
+  // the main menu's tiles and event parts, each shown or hidden (src/menu-panels-service.ts)
+  const menuPanels = createMenuPanels({ gamePath: () => settings.get('dotaGamePath'), installer, library, lang: () => settings.get('uiLang'), log: diag });
   const cursors = createCursors({ installer, library, settings });
   const adopt = createAdopt({ installer, library, schemaService });
   // what the app can be told after it shipped: a feature switched off with a reason, and dated
@@ -269,7 +272,7 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
 
   return {
     previewStore, settings, catalog, library, fingerprints, installer, presenceStatus, schemaService, updateImpact, cursors, adopt,
-    remoteConfig, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, hudScale, effectEdit, effectFinder, rankLook, mapDecor, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview, wardRings, particleCheck, staleCarry,
+    remoteConfig, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, menuPanels, hudScale, effectEdit, effectFinder, rankLook, mapDecor, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview, wardRings, particleCheck, staleCarry,
     afterDeployMaster, deployAndApply, presets, importVpkPaths, importVpkBuffers, downloadStats, countInstall,
   };
 }

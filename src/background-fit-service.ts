@@ -23,12 +23,14 @@ type Handler = (e: unknown, ...args: never[]) => unknown;
  * @param deps.settings   read for the game folder
  * @param deps.steamBusy  what Steam is doing to the game, or null: by default, its app state says
  */
-export function createBackgroundFit({ installer, library, settings, steamBusy = () => steamWork(readAppState(settings.get('dotaGamePath'))), diag }: {
+export function createBackgroundFit({ installer, library, settings, steamBusy = () => steamWork(readAppState(settings.get('dotaGamePath'))), diag, after = () => {} }: {
   installer: Parameters<typeof syncBackgroundFit>[0]['installer'] & { masterIsOff(): boolean };
   library: Pick<Library, 'list' | 'add' | 'update' | 'removeRecord'>;
   settings: Pick<Settings, 'get'>;
   steamBusy?: () => unknown;
   diag: (msg: string) => void;
+  /** after each pass that could write: the menu panels' pak follows the background (src/menu-panels-service.ts) */
+  after?: () => void;
 }) {
   // why the game's files may not be written now (Dota open): the window's gate, once it is up
   let blocked: () => unknown = () => null;
@@ -38,14 +40,15 @@ export function createBackgroundFit({ installer, library, settings, steamBusy = 
   function sync(): boolean {
     const game = settings.get('dotaGamePath');
     if (!game || blocked() || steamBusy() || installer.masterIsOff()) return false;
+    let changed = false;
     try {
-      const changed = syncBackgroundFit({ installer, library, game, readFile: (f) => fs.readFileSync(f) });
+      changed = syncBackgroundFit({ installer, library, game, readFile: (f) => fs.readFileSync(f) });
       if (changed) diag('menu background: fitted to the game as it is now');
-      return changed;
     } catch (err) {
       diag(`menu background: could not fit it to the game: ${errorText(err)}`);
-      return false;
     }
+    after();
+    return changed;
   }
 
   return {

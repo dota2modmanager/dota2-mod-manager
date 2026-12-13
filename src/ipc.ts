@@ -32,6 +32,7 @@ import { registerMatchIpc } from './ipc-match.ts';
 import { registerModPartsIpc } from './ipc-mod-parts.ts';
 import { registerBisectIpc } from './ipc-bisect.ts';
 import { registerDressIpc } from './ipc-dress.ts';
+import { registerMenuPanelsIpc } from './ipc-menu-panels.ts';
 import { registerUnportedIpc } from './ipc-unported.ts';
 
 /** Register every channel the window can call. */
@@ -66,5 +67,6 @@ export function registerIpc(ctx: AppContext): void {
   registerModPartsIpc(ctx);
   registerBisectIpc(ctx);
   registerDressIpc(ctx);
+  registerMenuPanelsIpc(ctx);
   registerUnportedIpc(ctx);
 }

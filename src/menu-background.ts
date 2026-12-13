@@ -90,7 +90,7 @@ export function rewrite(file: Buffer, change: (kv: Kv3Block) => void): Buffer {
 export const veil = (dim: number): string => `#000000${Math.round(Math.min(Math.max(dim, 0), 0.9) * 255).toString(16).padStart(2, '0')}`;
 
 /** The panels the last match's background gets: the movie, then the veil over it. */
-function moviePanels(look: BackgroundLook, like: Obj, movie: string): Obj[] {
+export function moviePanels(look: BackgroundLook, like: Obj, movie: string): Obj[] {
   const blur = Math.round(Math.min(Math.max(look.blur, 0), 20));
   const panel = (name: string, attrs: Obj[]): Obj => obj({
     eType: str('PANEL'), name: str(name), vecChildren: { kind: 'array', items: attrs, type: 8 },

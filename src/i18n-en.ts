@@ -316,6 +316,7 @@ const EN = {
   "Файл мода не найден": "The mod's file was not found",
   "Поиск виновника уже идёт": "The hunt for the culprit is already going",
   "Включено меньше двух модов: делить пополам нечего": "Fewer than two mods are on: there is nothing to halve",
+  "Плашки главного меню": "Main menu panels",
 } satisfies Record<string, string>;
 
 export default EN;

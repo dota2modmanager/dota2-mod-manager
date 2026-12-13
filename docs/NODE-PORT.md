@@ -190,6 +190,12 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     the build changed as many as it has, its styles merged as the HUD carry-over does; one with
     nothing else goes off. At start, after the comparison is fetched, and after each install, not
     while Dota or Steam holds the game; the window hears it as a patch's repair.
+  - The main menu's panel switches (from #1046, `menupanels:*`, `src/menu-panels.ts`,
+    `src/menu-panels-service.ts`): the right column's tiles, titled in the window's language from
+    the game's localization files, and the event's art and block of buttons. The pak starts from
+    the copies in force and goes before the earliest mod it started from; it follows the background
+    fit's pass and a Dota update. On this machine's game: the Dark Carnival's two parts and two
+    tiles, "Emporium of Curiosities" and "Trove of Terror".
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

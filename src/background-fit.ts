@@ -13,7 +13,7 @@
 import path from 'node:path';
 import { readKv3, type Kv3Node } from './kv3.ts';
 import { resourceBlock } from './resource.ts';
-import { backgroundLayouts, panels, rewrite, setAttribute } from './menu-background.ts';
+import { MOVIE, backgroundLayouts, panels, rewrite, setAttribute } from './menu-background.ts';
 import { swapPak, writePak, type PakInstaller } from './generated-pak.ts';
 import { sharedVpkIndex } from './vpk-shared.ts';
 import { buildVpk, entryAt, openVpkIndex, type VpkEntry } from './vpk.ts';
@@ -94,6 +94,13 @@ function inForce(installer: Pick<Installer, 'langFolder' | 'slotNumber'>, librar
     return found ? { source: r, found } : null;
   }
   return null;
+}
+
+/** The movie behind the menu now: a catalog mod's of the shape fitted here, or the player's own
+ *  background's (src/menu-background.ts). */
+export function movieInForce(installer: Pick<Installer, 'langFolder' | 'slotNumber'>, library: Pick<Library, 'list'>): string | null {
+  const own = library.list().some((r) => r.enabled !== false && !!(r.generated as { background?: unknown } | undefined)?.background);
+  return inForce(installer, library)?.found.movie ?? (own ? MOVIE : null);
 }
 
 type FitInstaller = PakInstaller & Pick<Installer, 'slotNumber' | 'swapSlots' | 'langFileOnDisk'>;

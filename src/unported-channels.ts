@@ -58,8 +58,6 @@ export const UNPORTED: readonly string[] = [
   'event:road',
   'event:state',
   'grid:all',
-  'menupanels:apply',
-  'menupanels:state',
   'music:install',
   'music:keep',
   'music:state',

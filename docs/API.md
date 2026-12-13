@@ -171,6 +171,8 @@ the code, not in this page.
 | [`src/material.ts`](#srcmaterialts) | Compiled resources at the block level, and a material's expressions: what an item's gem colours. |
 | [`src/menu-background-service.ts`](#srcmenu-background-servicets) | The main menu background of the user's own as a record in My mods (issue #418; the pak itself is |
 | [`src/menu-background.ts`](#srcmenu-backgroundts) | The main menu background of the user's own (issue #418): a WebM behind the menu, dimmed and |
+| [`src/menu-panels-service.ts`](#srcmenu-panels-servicets) | The service the menupanels:* channels call (src/menu-panels.ts): what the game's main menu has |
+| [`src/menu-panels.ts`](#srcmenu-panelsts) | The main menu's event panels, each shown or hidden (#1046): the tiles of the right column and, |
 | [`src/minify.ts`](#srcminifyts) | Living next to Minify. |
 | [`src/mod-doctor.ts`](#srcmod-doctorts) | The mod doctor: what is wrong with a mod, found in its files and the game's, before anybody |
 | [`src/mod-id.ts`](#srcmod-idts) | What a mod actually replaces, asked of the game instead of guessed from folder names. |
@@ -1647,7 +1649,7 @@ The channels after which another menu background may be the one in force.
 ### `createBackgroundFit`
 
 ```ts
-export function createBackgroundFit({ installer, library, settings, steamBusy = () => steamWork(readAppState(settings.get('dotaGamePath'))), diag }: { installer: Parameters<typeof syncBackgroundFit>[0]['installer'] & { masterIsOff(): boolean }; library: Pick<Library, 'list' | 'add' | 'update' | 'removeRecord'>; settings: Pick<Settings, 'get'>; steamBusy?: () => unknown; diag: (msg: string) => void; })
+export function createBackgroundFit({ installer, library, settings, steamBusy = () => steamWork(readAppState(settings.get('dotaGamePath'))), diag, after = () => {} }: { installer: Parameters<typeof syncBackgroundFit>[0]['installer'] & { masterIsOff(): boolean }; library: Pick<Library, 'list' | 'add' | 'update' | 'removeRecord'>; settings: Pick<Settings, 'get'>; steamBusy?: () => unknown; diag: (msg: string) => void; /** after each pass that could write: the menu panels' pak follows the background (src/menu-panels-service.ts) */ after?: () => void
 ```
 
 ```
@@ -1710,6 +1712,15 @@ export function fitEntries(game: Read, m: FitMod): VpkEntry[]
 
 The pak's files: the game's layouts with the mod's movie, its home page without the right
  column when the mod has none, and the game's current play page over the mod's old one.
+
+### `movieInForce`
+
+```ts
+export function movieInForce(installer: Pick<Installer, 'langFolder' | 'slotNumber'>, library: Pick<Library, 'list'>): string | null
+```
+
+The movie behind the menu now: a catalog mod's of the shape fitted here, or the player's own
+ background's (src/menu-background.ts).
 
 ### `syncBackgroundFit`
 
@@ -10054,6 +10065,14 @@ export const veil = (dim: number): string => `#000000${Math.round(Math.min(Math.
 
 The veil's colour: black, as opaque as the dimming.
 
+### `moviePanels`
+
+```ts
+export function moviePanels(look: BackgroundLook, like: Obj, movie: string): Obj[]
+```
+
+The panels the last match's background gets: the movie, then the veil over it.
+
 ### `backgroundLayouts`
 
 ```ts
@@ -10087,6 +10106,122 @@ export function buildBackground(ix: Pick<VpkIndex, 'read'>, webm: Buffer, look: 
 ```
 
 The pak: the three layouts and the movie.
+
+## src/menu-panels-service.ts
+
+The service the menupanels:* channels call (src/menu-panels.ts): what the game's main menu has
+that can be hidden, and a pak with the chosen ones off. The pak starts every file from the copy in
+force, a mod's if one replaces it, and takes the slot before the earliest mod it started from, so
+the first copy the game finds is its own. It follows the mods: built again after the background's
+pak is in step (src/background-fit-service.ts) and after a Dota update.
+
+### `createMenuPanels`
+
+```ts
+export function createMenuPanels({ gamePath, installer, library, lang, log = () => {} }: { gamePath: () => string | null | undefined; installer: PakInstaller & Pick<Installer, 'slotNumber' | 'swapSlots' | 'langFileOnDisk'>; library: Pick<Library, 'list' | 'add' | 'update' | 'removeRecord'>; lang: () => string; log?: (msg: string) => void; })
+```
+
+```
+@param deps.lang  the window's language: the tiles are titled in Russian for 'ru', else English
+```
+
+## src/menu-panels.ts
+
+The main menu's event panels, each shown or hidden (#1046): the tiles of the right column and,
+over a background of one's own, the current event's art and its block of buttons.
+
+Nothing here names a tile: the list is read from the game's `frontpage_contents` layout, each tile
+titled by the first string its own layout shows, so a tile Valve removes is gone from the list and
+a new one is in it. The event is the one a tile's layout (`front_page_cell_<event>`) names and that
+has a background of its own (`events/<event>/background_<event>`).
+
+The event's switches: the game's main layout forces the event's background, and a background mod
+forces its own. With either switch on, the event's is forced; with its art off the mod's movie goes
+into the event's layout, under its block of buttons; with both off the menu shows the mod's.
+
+The pak starts every file from the copy in force (src/menu-panels-service.ts), so mods of other
+parts of the interface are not touched. A copy that cannot be read is left alone.
+
+### `ART`
+
+```ts
+export const ART = 'event:art'
+```
+
+The event's switch for its art and heroes, beside the tiles' keys.
+
+### `BLOCK`
+
+```ts
+export const BLOCK = 'event:block'
+```
+
+The event's switch for its block of buttons.
+
+### `MENU_FILES`
+
+```ts
+export const MENU_FILES = { CONTENTS, HOME, DASHBOARD: LAYOUTS.dashboard, MANAGER: LAYOUTS.manager, MOVIE_BACKGROUND }
+```
+
+The paths the pak can hold, for tests.
+
+### `MenuItem`
+
+```ts
+export interface MenuItem { key: string; kind: 'tile' | 'art' | 'block'; title: string }
+```
+
+A thing of the main menu that can be hidden.
+
+### `Read`
+
+```ts
+export type Read = (file: string) => Buffer | null
+```
+
+A layout read out of pak01 or the copy in force: null when nobody has it.
+
+### `localized`
+
+```ts
+export function localized(table: string, token: string): string | null
+```
+
+A token's words in the game's localization file, whatever its case.
+
+### `menuItems`
+
+```ts
+export function menuItems(read: Read, table: string): MenuItem[]
+```
+
+What the game has now that can be hidden. `table`: its localization files' text.
+
+### `withColumn`
+
+```ts
+export function withColumn(home: Buffer, game: Buffer): Buffer | null
+```
+
+The home page in force with the game's right column put back, or null when it has one.
+
+### `MenuBuilt`
+
+```ts
+export interface MenuBuilt { entries: VpkEntry[]; skipped: string[] }
+```
+
+What the pak takes, and the files in force that could not be read, left as they are.
+
+### `menuEntries`
+
+```ts
+export function menuEntries(game: Read, held: Read, table: string, hidden: string[], movie: string | null): MenuBuilt
+```
+
+The pak's files with `hidden` (the items' keys) off. `game` reads pak01, `held` the copy in force,
+`movie` is the background's movie when one is behind the menu.
 
 ## src/minify.ts
 
