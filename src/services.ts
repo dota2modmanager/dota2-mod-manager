@@ -213,7 +213,7 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
   const heroPreview = createHeroPreview({ library, gamePath: () => settings.get('dotaGamePath'), vanilla: () => schemaService.vanilla(), pedestals: () => pedestalAsk(settings), log: diag, glb: modelGlb });
   // a catalog mod on the mod window's 3D stage, its files over the game's (src/mod-look-service.ts)
   // ...and the game's whole map made light, with the catalog's terrains on it, for the Optimization window (src/map-terrain.ts)
-  const mapTerrain = createMapTerrain({ userData, glb: modelGlb, toolchain, getGamePath: () => settings.get('dotaGamePath'), langFolder: () => installer.langFolder(), download: (c, f) => installer.download(c, f, f), progress: sendProgress, log: diag });
+  const mapTerrain = createMapTerrain({ userData, glb: modelGlb, toolchain, getGamePath: () => settings.get('dotaGamePath'), langFolder: () => installer.langFolder(), vanilla: () => schemaService.vanilla(), download: (c, f) => installer.download(c, f, f), progress: sendProgress, log: diag });
   const modLook = createModLook({ glb: modelGlb, gamePath: () => settings.get('dotaGamePath'), vanilla: () => schemaService.vanilla(), hasTool: () => !!toolchain.pathOf('vrf'), download: (c, f) => installer.download(c, f, f), progress: sendProgress, log: diag });
   // the in-game HUD smaller or larger, its style written again by the app (src/hud-scale-service.ts)
   const hudScale = createHudScale({ gamePath: () => settings.get('dotaGamePath'), installer, library,

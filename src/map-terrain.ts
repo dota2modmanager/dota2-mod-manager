@@ -13,7 +13,9 @@ import { openVpkIndex } from './vpk-read.ts';
 import { catalogKept, catalogMap, catalogPak, catalogPreview, parseBase, pointAtGame, takeCatalogMap } from './map-base.ts';
 import { lookTextures, pakLook, paintAnswer } from './map-paint.ts';
 import { mapLights } from './map-lights.ts';
-import { blendsOf, groundsFor } from './map-ground.ts';
+import { blendsOf, groundsFor, terrainItems, weatherItems } from './map-ground.ts';
+import { listItems } from './schema-items.ts';
+import { videoSettings } from './video-settings.ts';
 import { layersOf, type GroundLayer } from './map-paint.ts';
 import { facetPng, parseFacets } from './ground-facets.ts';
 import { readLoadoutMaterial } from './loadout-material.ts';
@@ -27,11 +29,13 @@ type Sprites = (vpk: string, key: string, textures: string[]) => Promise<Record<
 const named = (name: unknown) => (typeof name === 'string' && name && name !== 'undefined' && name !== 'null' ? name : null);
 
 /** The 3D view's maps, by name, and the catalog terrains' looks. */
-export function createMapTerrain({ userData, glb, toolchain, world, getGamePath, langFolder, download, progress = () => {}, log = () => {} }: {
+export function createMapTerrain({ userData, glb, toolchain, world, getGamePath, langFolder, vanilla = () => '', download, progress = () => {}, log = () => {} }: {
   userData: string;
   glb: Parameters<typeof createMapWorld>[0]['glb'] & { spritesIn: Sprites; sprites: (textures: string[]) => Promise<Record<string, Buffer | null>> };
   /** the game's language folder, where a whole-map terrain put in lies */
   langFolder: () => string;
+  /** the game's own item table, for its terrain and weather items */
+  vanilla?: () => string;
   toolchain: { pathOf: (name: string) => string | null };
   /** the game's maps made light; made here over `glb` unless a test brings its own */
   world?: Pick<ReturnType<typeof createMapWorld>, 'world' | 'worldAt'>;
@@ -155,5 +159,26 @@ export function createMapTerrain({ userData, glb, toolchain, world, getGamePath,
     return { materials };
   }
 
-  return { worldOf, scene, bytes, paint, grounds, ground };
+  /**
+   * What decor:state carries beside the decor's own: the default map's zones' light, the game's
+   * terrain and weather items and the default weather, the player's video settings, and no other
+   * map's ground offered (main dropped it once a catalog terrain could be the base).
+   */
+  function stateExtras() {
+    const game = getGamePath();
+    let text = '';
+    try { text = game ? vanilla() : ''; } catch (err) { log(`decor state: no item table (${errorText(err)})`); }
+    const items = text ? listItems(text) : [];
+    const { weathers, plain } = weatherItems(items, text);
+    return {
+      weatherLight: game ? mapLights(path.join(game, 'dota', 'maps', 'dota.vpk')) : null,
+      terrains: terrainItems(items, text).map(([id, name, map]) => ({ id, name, map })),
+      weathers: weathers.map(([id, name, key]) => ({ id, name, key })),
+      defaultWeather: plain ? { id: plain[0], name: plain[1] } : null,
+      video: videoSettings(game),
+      grounds: [] as { id: string; count: number }[],
+    };
+  }
+
+  return { worldOf, scene, bytes, paint, grounds, ground, stateExtras };
 }

@@ -318,6 +318,7 @@ the code, not in this page.
 | [`src/unusual-effects.ts`](#srcunusual-effectsts) | The game's unusual and ethereal effects, read out of items_game.txt (issue #393). An owned |
 | [`src/update-impact.ts`](#srcupdate-impactts) | Which installed mods a Dota update reached. |
 | [`src/updater.ts`](#srcupdaterts) | Where an installed copy looks for a new version, and on which channel. |
+| [`src/video-settings.ts`](#srcvideo-settingsts) | The player's video settings, for the 3D previews to draw what their Dota draws (main's |
 | [`src/vpk-analyze.ts`](#srcvpk-analyzets) | What a mod changes, read from the paths inside it: which heroes, which equip slots, or which |
 | [`src/vpk-fingerprint.ts`](#srcvpk-fingerprintts) | What a mod is, whatever it is packed as: a fingerprint of its files (src/vpk.ts gathers the VPK |
 | [`src/vpk-pack.ts`](#srcvpk-packts) | Packing a folder of loose game files into a mod: where the content starts under the folder an |
@@ -10182,6 +10183,22 @@ export function groundsFor(ours: string[], mapsDir: string, open: (file: string)
 
 Each of the game's terrains with a ground to give the map whose blends are `ours`, and its pairs.
 
+### `terrainItems`
+
+```ts
+export function terrainItems(items: SchemaItem[], text: string): [string, string, string][]
+```
+
+The game's terrain items (id, name, and the word of the map each puts in place of the default one).
+
+### `weatherItems`
+
+```ts
+export function weatherItems(items: SchemaItem[], text: string): { weathers: [string, string, string][]; plain: [string, string] | null }
+```
+
+The game's weather items (id, name, key), and the default one that puts the game's own back.
+
 ## src/map-layers.ts
 
 The trees and props of the map's world layers, put into the 3D view's copy of the map (main's
@@ -10752,7 +10769,7 @@ lend its ground instead (src/map-ground.ts), in facets if asked (src/ground-face
 ### `createMapTerrain`
 
 ```ts
-export function createMapTerrain({ userData, glb, toolchain, world, getGamePath, langFolder, download, progress = () => {}, log = () => {} }: { userData: string; glb: Parameters<typeof createMapWorld>[0]['glb'] & { spritesIn: Sprites; sprites: (textures: string[]) => Promise<Record<string, Buffer | null>> }; /** the game's language folder, where a whole-map terrain put in lies */ langFolder: () => string; toolchain: { pathOf: (name: string) => string | null }; /** the game's maps made light; made here over `glb` unless a test brings its own */ world?: Pick<ReturnType<typeof createMapWorld>, 'world' | 'worldAt'>
+export function createMapTerrain({ userData, glb, toolchain, world, getGamePath, langFolder, vanilla = () => '', download, progress = () => {}, log = () => {} }: { userData: string; glb: Parameters<typeof createMapWorld>[0]['glb'] & { spritesIn: Sprites; sprites: (textures: string[]) => Promise<Record<string, Buffer | null>> }; /** the game's language folder, where a whole-map terrain put in lies */ langFolder: () => string; /** the game's own item table, for its terrain and weather items */ vanilla?: () => string; toolchain: { pathOf: (name: string) => string | null }
 ```
 
 The 3D view's maps, by name, and the catalog terrains' looks.
@@ -19964,6 +19981,38 @@ export function createUpdater({ autoUpdater, isPortable = false, channel = () =>
 @param deps.send         tells the window an update exists
 @param deps.every        so a test does not wait four hours
 ```
+
+## src/video-settings.ts
+
+The player's video settings, for the 3D previews to draw what their Dota draws (main's
+game/video_settings.rs). Dota keeps them per Steam account in userdata/<account>/570/local/cfg/
+video.txt, a KeyValues block of `"setting.<convar>" "<value>"` pairs: shadows
+(cl_globallight_shadow_mode), shine (r_deferred_specular), wind on trees, grass, cheap water and
+the rest of the options screen. Read only, never written.
+
+### `videoFile`
+
+```ts
+export function videoFile(account: string): string | null
+```
+
+The account's video.txt; when that account never ran Dota, the one Dota wrote last among the computer's accounts.
+
+### `parseVideo`
+
+```ts
+export function parseVideo(text: string): Record<string, Setting>
+```
+
+The `"setting.<name>" "<value>"` pairs of a video.txt, by name: "true"/"false" as booleans, numbers as numbers.
+
+### `videoSettings`
+
+```ts
+export function videoSettings(game: string | null): Record<string, Setting> | null
+```
+
+The settings of the account signed in to Steam; null when there is no account or no file.
 
 ## src/vpk-analyze.ts
 

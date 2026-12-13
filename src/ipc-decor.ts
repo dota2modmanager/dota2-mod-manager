@@ -10,7 +10,7 @@ import type { AppContext } from './app-context.ts';
 export function registerDecorIpc({ mapDecor, mapTerrain, modLook, afterDeployMaster, blocked }: Pick<AppContext, 'mapDecor' | 'mapTerrain' | 'modLook' | 'afterDeployMaster' | 'blocked'>): void {
   const { ipcMain } = electron();
   ipcMain.handle('decor:state', async () => {
-    try { return { ok: true, ...(await mapDecor.state()) }; } catch (err) { return { error: errorText(err) }; }
+    try { return { ok: true, ...(await mapDecor.state()), ...mapTerrain.stateExtras() }; } catch (err) { return { error: errorText(err) }; }
   });
   ipcMain.handle('decor:install', async (e, groups) => {
     const stop = blocked('install');

@@ -10,6 +10,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { VpkIndex } from './vpk-read.ts';
+import { toUtf8, type SchemaItem } from './schema-items.ts';
+import { WEATHERS, WEATHER_KEYS } from './map-lights.ts';
 
 /** How many of the map's grounds another map must have a role for to be offered at all. */
 export const GROUND_AT_LEAST = 3;
@@ -83,4 +85,31 @@ export function groundsFor(ours: string[], mapsDir: string, open: (file: string)
     if (pairs.size >= GROUND_AT_LEAST) out.push([word, pairs]);
   }
   return out;
+}
+
+/** The game's terrain items (id, name, and the word of the map each puts in place of the default one). */
+export function terrainItems(items: SchemaItem[], text: string): [string, string, string][] {
+  return items.filter((i) => i.prefab === 'terrain').flatMap((i) => {
+    const word = /maps\/dota_([a-z0-9]+)\.vmap/.exec(text.slice(i.start, i.end))?.[1];
+    return word ? [[i.id, toUtf8(i.name), word] as [string, string, string]] : [];
+  });
+}
+
+/** The weather items by id, and which weather each is (WEATHER_KEYS), as Dota Effect Studio knows them. */
+const WEATHER_IDS: Record<string, string> = { 10704: 'snow', 10706: 'rain', 10707: 'moonbeam', 11083: 'pestilence', 11414: 'sirocco', 11454: 'harvest', 11549: 'ash', 11550: 'aurora', 11551: 'spring' };
+
+/** The game's weather items (id, name, key), and the default one that puts the game's own back. */
+export function weatherItems(items: SchemaItem[], text: string): { weathers: [string, string, string][]; plain: [string, string] | null } {
+  const weathers: [string, string, string][] = [];
+  let plain: [string, string] | null = null;
+  // the default one is prefab "weather", the rest wear the slot alone
+  for (const i of items.filter((x) => x.prefab === 'weather' || x.slot === 'weather')) {
+    const name = toUtf8(i.name);
+    if (name.toLowerCase().includes('default')) { plain ??= [i.id, name]; continue; }
+    // the items name no particle: the weather is the item's, by its id
+    const fx = [...text.slice(i.start, i.end).matchAll(/particles\/rain_fx\/[a-z_]+.vpcf/g)].map((m) => WEATHERS.indexOf(m[0])).find((k) => k >= 0);
+    const key = WEATHER_IDS[i.id] ?? (fx === undefined ? undefined : WEATHER_KEYS[fx]);
+    if (key) weathers.push([i.id, name, key]);
+  }
+  return { weathers, plain };
 }

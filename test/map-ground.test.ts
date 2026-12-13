@@ -1,6 +1,7 @@
 // Another of the game's maps' ground on the Optimization window's 3D map (src/map-ground.ts,
 // src/ground-facets.ts, and decor:ground in src/map-terrain.ts), as main's map_ground.rs and
 // ground_facets.rs test them.
+import './helpers/no-steam.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -11,7 +12,9 @@ import { buildVpk, entryAt } from '../src/vpk.ts';
 import { openVpkIndex } from '../src/vpk-read.ts';
 import { encodePng, decodePng } from '../src/png-strip.ts';
 import { encodeKv3, resource, type V } from './helpers/kv3-build.ts';
-import { roleOf, groundPairs, blendsOf, terrainMaps, groundsFor } from '../src/map-ground.ts';
+import { roleOf, groundPairs, blendsOf, terrainMaps, groundsFor, terrainItems, weatherItems } from '../src/map-ground.ts';
+import { listItems } from '../src/schema-items.ts';
+import { parseVideo, videoFile, videoSettings } from '../src/video-settings.ts';
 import { facetPng, styleOf, tintFactor, tintOf, parseFacets, Rng, triangles, owners, points } from '../src/ground-facets.ts';
 import { createMapTerrain } from '../src/map-terrain.ts';
 
@@ -128,4 +131,48 @@ test('decor:ground: another map\'s layers by our grounds, in facets if asked; on
   assert.deepEqual((await mt.ground('desert'))!.materials, {}, 'a map with no ground to give');
   assert.equal(await createMapTerrain({ userData: root, toolchain: { pathOf: () => null }, getGamePath: () => null, langFolder: () => '', download: async () => '',
     glb: { cacheRoot: () => null, once: async () => {}, spritesIn: async () => ({}), sprites: async () => ({}) } }).ground('winter'), null);
+});
+
+test('the game\'s terrain and weather items, the default weather said apart', () => {
+  const text = `"items_game"\n{\n\t"items"\n\t{\n${[
+    ['11171', 'Seasonal Terrain - Spring', 'terrain', '', '"map" "maps/dota_spring.vmap"'],
+    ['11172', 'No Map Terrain', 'terrain', '', ''],
+    ['555', 'Default Weather', 'weather', '', ''],
+    ['10704', 'Weather Snow', '', 'weather', ''],
+    ['20000', 'Weather New', '', 'weather', '"fx" "particles/rain_fx/econ_weather_ash.vpcf"'],
+    ['20001', 'Weather Unknown', '', 'weather', ''],
+  ].map(([id, name, prefab, slot, extra]) => `\t\t"${id}"\n\t\t{\n\t\t\t"name" "${name}"\n\t\t\t"prefab" "${prefab}"\n\t\t\t"item_slot" "${slot}"\n\t\t\t${extra}\n\t\t}\n`).join('')}\t}\n}\n`;
+  const items = listItems(text);
+  assert.deepEqual(terrainItems(items, text), [['11171', 'Seasonal Terrain - Spring', 'spring']]);
+  const { weathers, plain } = weatherItems(items, text);
+  assert.deepEqual(weathers, [['10704', 'Weather Snow', 'snow'], ['20000', 'Weather New', 'ash']]);
+  assert.deepEqual(plain, ['555', 'Default Weather']);
+});
+
+test('a video.txt reads as its convars; an account without Dota takes the newest one', () => {
+  const v = parseVideo('"video.cfg"\n{\n\t"setting.r_deferred_specular"\t\t"false"\n\t"setting.cl_globallight_shadow_mode"\t\t"2"\n\t"setting.mat_viewportscale"\t\t"0.994231"\n\t"Version"\t\t"0"\n\t"setting.odd"\t\t"low"\n\t"setting.on"\t\t"true"\n}\n');
+  assert.deepEqual(v, { r_deferred_specular: false, cl_globallight_shadow_mode: 2, mat_viewportscale: 0.994231, odd: 'low', on: true });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'd2mm-video-'));
+  const txt = (id: string) => path.join(dir, id, '570', 'local', 'cfg', 'video.txt');
+  for (const [id, at] of [['1', 1000], ['2', 2000]] as const) {
+    fs.mkdirSync(path.dirname(txt(id)), { recursive: true });
+    fs.writeFileSync(txt(id), id);
+    fs.utimesSync(txt(id), at, at);
+  }
+  fs.mkdirSync(path.join(dir, '3'));
+  assert.equal(videoFile(path.join(dir, '1')), txt('1'));
+  assert.equal(videoFile(path.join(dir, '3')), txt('2'));
+  assert.equal(videoFile(path.join(dir, 'gone', 'x')), null);
+  assert.equal(videoSettings(null), null);
+});
+
+test('decor:state\'s extras: the default map\'s light, the items, no other map\'s ground offered', () => {
+  const { g, root } = game();
+  const glb = { cacheRoot: () => null, once: async () => {}, spritesIn: async () => ({}), sprites: async () => ({}) };
+  const base = { userData: root, toolchain: { pathOf: () => null }, langFolder: () => '', download: async () => '', glb };
+  const x = createMapTerrain({ ...base, getGamePath: () => g, vanilla: () => { throw new Error('no table'); } }).stateExtras();
+  assert.deepEqual([x.terrains, x.weathers, x.defaultWeather, x.grounds], [[], [], null, []]);
+  assert.deepEqual(x.weatherLight, { plain: { local_lights: [], world_effects: [], zones: [] } }, 'a map with no lumps: an everyday look of nothing, as main');
+  const none = createMapTerrain({ ...base, getGamePath: () => null }).stateExtras();
+  assert.deepEqual([none.weatherLight, none.video], [null, null]);
 });

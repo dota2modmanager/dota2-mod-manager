@@ -293,6 +293,12 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     gets the same facets as in main's build. On this machine seven terrains have a ground to give
     (autumn 8, carnival 10, coloseum 9, desert 10, journey 3, spring 9, winter 10 of the map's
     grounds), found in 0.4 s; the map's own 14 grounds and winter's 10 come with their pictures.
+  - What `decor:state` carries beside the decor's own (`src/map-terrain.ts` `stateExtras`,
+    `src/video-settings.ts`): from `owner_studios.rs` and `game/video_settings.rs`. The default
+    map's zones' light (`weatherLight`), the game's terrain and weather items and the default
+    weather, the player's video settings, and `grounds` empty as main sends it. On this machine
+    12 terrains, the 9 weathers and Default Weather, 10 looks and 47 video settings, 1.6 s the
+    first time and 2 ms after. `map`, `lineStyle` and the samples wait for the map Optimization port.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 
