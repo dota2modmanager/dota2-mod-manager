@@ -17,6 +17,8 @@ import { downloadProxyFetchInit } from './download-proxy.ts';
 
 /** Where the numbers come from. */
 export const HERO_STATS_API = 'https://api.opendota.com/api/heroStats';
+/** The same numbers on the app's own site, asked when OpenDota does not answer. */
+export const HERO_STATS_COPY = 'https://dota2modmanager.com/mirror/hero-stats.json';
 /** How the app's grids are told apart from the user's in the same file. */
 export const GRID_PREFIX = 'D2MM · ';
 /** The grids the app can make. */
@@ -163,32 +165,46 @@ export function keepNumbers(raw: unknown): HeroStat[] {
 const readOrNull = (file: string) => { try { return fs.readFileSync(file, 'utf-8'); } catch { return null; } };
 
 /**
- * The grids for one account: the numbers fetched (and cached in userData, so a down API still
- * leaves the last ones), the file written with a backup of how it was first.
+ * The grids for one account, or every account with the switch on: the numbers fetched (and
+ * cached in userData, so a down API still leaves the last ones), each file written with a backup
+ * of how it was first.
  */
-export function createHeroGrids({ dataDir, accountDir, fetch = globalThis.fetch, now = Date.now }: {
+export function createHeroGrids({ dataDir, accountDir, allAccounts = () => [], fetch = globalThis.fetch, now = Date.now, copy = HERO_STATS_COPY }: {
   /** where the cache and the backup live (userData/hero-grid) */
   dataDir: string;
   /** the logged-in account's userdata folder, or null when Steam has none */
   accountDir: () => string | null;
+  /** every account on this machine that has played Dota, for "write into all accounts" */
+  allAccounts?: () => string[];
   fetch?: typeof globalThis.fetch;
   now?: () => number;
+  /** asked when OpenDota does not answer; null for none */
+  copy?: string | null;
 }) {
   const cacheFile = path.join(dataDir, 'hero-stats.json');
+  const prefsFile = path.join(dataDir, 'prefs.json');
 
   /** The cached numbers and when they came, if any came. */
   function cached(): { at: number; stats: HeroStat[] } | null {
-    const text = readOrNull(cacheFile);
-    if (!text) return null;
+    const text = readOrNull(cacheFile); if (!text) return null;
     try { return JSON.parse(text); } catch { return null; }
+  }
+
+  async function fetchFrom(url: string): Promise<HeroStat[]> {
+    const res = await fetch(url, { signal: AbortSignal.timeout(15000), ...downloadProxyFetchInit() } as RequestInit);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const stats = keepNumbers(await res.json());
+    if (stats.length < 100) throw new Error(t('OpenDota прислал не список героев'));
+    return stats;
   }
 
   async function freshStats(): Promise<{ at: number; stats: HeroStat[] }> {
     try {
-      const res = await fetch(HERO_STATS_API, { signal: AbortSignal.timeout(15000), ...downloadProxyFetchInit() } as RequestInit);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const stats = keepNumbers(await res.json());
-      if (stats.length < 100) throw new Error(t('OpenDota прислал не список героев'));
+      let stats: HeroStat[];
+      try { stats = await fetchFrom(HERO_STATS_API); } catch (err) {
+        if (!copy) throw err;
+        stats = await fetchFrom(copy).catch(() => { throw err; });
+      }
       const got = { at: now(), stats };
       fs.mkdirSync(dataDir, { recursive: true });
       writeFileAtomic(cacheFile, JSON.stringify(got));
@@ -200,41 +216,85 @@ export function createHeroGrids({ dataDir, accountDir, fetch = globalThis.fetch,
     }
   }
 
-  /** What the settings row shows: whose file, which of our grids it has, how old the numbers are. */
-  function state(): { account: boolean; kinds: GridKind[]; statsAt: number | null } {
-    const dir = accountDir();
-    const names = dir ? gridsIn(readOrNull(gridFile(dir))) : [];
-    return { account: Boolean(dir), kinds: GRID_KINDS.filter((k) => names.includes(gridName(k))), statsAt: cached()?.at ?? null };
+  /** Whether the grids go into every account that has played Dota, not only the signed-in one. */
+  function all(): boolean {
+    try { return JSON.parse(readOrNull(prefsFile) ?? 'null')?.all === true; } catch { return false; }
   }
 
-  /** Write the grids of these kinds into the account's file, in place of the app's old ones. */
-  async function apply(kinds: GridKind[]): Promise<{ kinds: GridKind[]; statsAt: number }> {
+  /** The accounts a write goes to: all of them with the switch on, else the signed-in one. */
+  function targets(): string[] {
+    if (all()) return allAccounts();
     const dir = accountDir();
-    if (!dir) throw new Error(t('Не нашёл аккаунт Steam, в который заходила Dota 2'));
-    const { at, stats } = await freshStats();
-    const file = gridFile(dir);
-    const before = readOrNull(file);
+    return dir ? [dir] : [];
+  }
+
+  /** Our grids in one account's file, by kind. */
+  function kindsIn(dir: string): GridKind[] {
+    const names = gridsIn(readOrNull(gridFile(dir)));
+    return GRID_KINDS.filter((k) => names.includes(gridName(k)));
+  }
+
+  /** What the settings row shows: whose file, which of our grids it has, how old the numbers are.
+   *  The switches follow the signed-in account; with no one signed in, the first of all accounts. */
+  function state(): { account: boolean; kinds: GridKind[]; statsAt: number | null; all: boolean; accounts: number } {
+    const on = all(), accounts = allAccounts();
+    const dir = accountDir() ?? (on ? accounts[0] ?? null : null);
+    return { account: Boolean(dir), kinds: dir ? kindsIn(dir) : [], statsAt: cached()?.at ?? null, all: on, accounts: accounts.length };
+  }
+
+  /** One account's file with the app's grids swapped for these, backed up the first time. */
+  function writeInto(dir: string, grids: Config[]): void {
+    const file = gridFile(dir), before = readOrNull(file);
     const backup = path.join(dataDir, `hero_grid_config.${path.basename(dir)}.backup.json`);
     fs.mkdirSync(dataDir, { recursive: true });
     // 'wx': written once, the first time, and never over a backup that is already there
     if (before !== null) {
       try { fs.writeFileSync(backup, before, { flag: 'wx' }); } catch (err) { if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err; }
     }
-    const wanted = GRID_KINDS.filter((k) => kinds.includes(k));
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    writeFileAtomic(file, mergeGrids(before, wanted.map((k) => buildGrid(stats, k))));
+    writeFileAtomic(file, mergeGrids(before, grids));
+  }
+
+  /** Write the grids of these kinds into the account's file (or every account's), in place of
+   *  the app's old ones. */
+  async function apply(kinds: GridKind[]): Promise<{ kinds: GridKind[]; statsAt: number }> {
+    const dirs = targets();
+    if (!dirs.length) throw new Error(t('Не нашёл аккаунт Steam, в который заходила Dota 2'));
+    const { at, stats } = await freshStats();
+    const wanted = GRID_KINDS.filter((k) => kinds.includes(k));
+    const grids = wanted.map((k) => buildGrid(stats, k));
+    for (const dir of dirs) writeInto(dir, grids);
     return { kinds: wanted, statsAt: at };
   }
 
-  /** Take the app's grids out and leave the user's. */
-  function remove(): { kinds: GridKind[] } {
-    const dir = accountDir();
-    if (!dir) return { kinds: [] };
-    const file = gridFile(dir);
-    const before = readOrNull(file);
+  /** The app's grids out of one account's file; the user's stay. A file without ours is left be. */
+  function clear(dir: string): void {
+    const file = gridFile(dir), before = readOrNull(file);
     if (before !== null && gridsIn(before).length) writeFileAtomic(file, mergeGrids(before, []));
+  }
+
+  /** Take the app's grids out and leave the user's (out of every account with the switch on). */
+  function remove(): { kinds: GridKind[] } {
+    for (const dir of targets()) clear(dir);
     return { kinds: [] };
   }
 
-  return { state, apply, remove };
+  /** The "all accounts" switch. On: the grids the signed-in account has go into every account.
+   *  Off: they stay only in the signed-in one, and the others lose the app's grids. */
+  async function setAll(on: boolean): Promise<{ all: boolean }> {
+    const current = accountDir();
+    const from = current ?? allAccounts()[0] ?? null;
+    const kinds = from ? kindsIn(from) : [];
+    const save = (value: boolean) => { fs.mkdirSync(dataDir, { recursive: true }); writeFileAtomic(prefsFile, JSON.stringify({ all: value })); };
+    save(on);
+    if (on) {
+      // a switch that could not write stays off, so it never shows what the files are not
+      if (kinds.length) await apply(kinds).catch((err) => { try { save(false); } catch { /* the error below says enough */ } throw err; });
+    } else {
+      for (const dir of allAccounts()) if (dir !== current) clear(dir);
+    }
+    return { all: on };
+  }
+
+  return { state, apply, remove, setAll };
 }

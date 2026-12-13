@@ -642,10 +642,10 @@ that location is not writable.
 | `src/creator-premod.ts` | PreMod's archive of a draft (the VPK zipped, a WebP preview, mod.json, hash.json) and the catalog upload page's rules for a mod |
 | `tools/sign-catalog.js` | The signing side, for whoever holds a private key |
 | `src/safe-zip.ts` | Every foreign archive comes through here |
-| `src/steam.ts` | Finding Steam and the game, and proving the folder is really a game |
+| `src/steam.ts` | Finding Steam and the game, and proving the folder is really a game; Steam's own folder asked without waiting, for the accounts in it |
 | `src/steam-appstate.ts` | What Steam's manifest says about Dota before Play: an update still downloading is said, not left for the user to wonder about |
 | `src/gamelang.ts`, `src/gamelang-steam.ts`, `src/gamelang-folders.ts` | Which folder Dota will mount, what Steam says about the game's language, and moving mods across when that changes |
-| `src/hero-grid.ts` | Hero grids for the pick screen out of OpenDota's heroStats, merged into the Steam account's `hero_grid_config.json` beside the user's own |
+| `src/hero-grid.ts` | Hero grids for the pick screen out of OpenDota's heroStats, merged into the Steam account's `hero_grid_config.json` beside the user's own, or into every account that has played Dota with the switch on |
 | `src/patcher.ts`, `src/patcher-gameinfo.ts`, `src/patcher-signatures.ts` | The search-path patch: the two gameinfo files and the signature list, byte for byte, both directions |
 | `src/schema.ts`, `src/schema-kv.ts`, `src/schema-items.ts`, `src/schema-merge.ts` | `items_game.txt`: walking it, reading its items, merging a mod's blocks, building the item pak |
 | `src/pak-stamp.ts` | Whether the game's pak01 changed: a listing of its 679 files' stats, made again only when pak01_dir.vpk, which every update rewrites, has changed; the key of everything the app keeps of the game (the item table, its pictures, the 3D models) |

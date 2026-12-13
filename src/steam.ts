@@ -5,7 +5,7 @@
 // plausible ones. Everything after that is Steam's own layout rather than the platform's:
 // libraryfolders.vdf lists the other drives, the game sits under steamapps/common, and both
 // read the same on either system.
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -81,6 +81,34 @@ export function pickSteamRoot(candidates: (string | null)[], windows = WINDOWS, 
     if (exists(c)) return c;
   }
   return null;
+}
+
+const STEAM_KEYS = [['HKCU', 'SOFTWARE\\Valve\\Steam', 'SteamPath'], ['HKLM', 'SOFTWARE\\WOW6432Node\\Valve\\Steam', 'InstallPath'], ['HKLM', 'SOFTWARE\\Valve\\Steam', 'InstallPath']] as const;
+
+function regQuerySync(hive: string, key: string, value: string): string | null {
+  try { return regValue(execFileSync('reg', ['query', `${hive}\\${key}`, '/v', value], { encoding: 'utf-8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })); } catch { return null; }
+}
+
+let registryRoot: { root: string | null } | null = null;
+
+/**
+ * Where Steam itself is installed, asked without waiting: MM_STEAM_ROOT when it is set (to an
+ * empty folder in the tests, so a developer's own Steam stays out of them), else the registry on
+ * Windows or the usual folders elsewhere. The real registry is read once a run.
+ */
+export function steamInstallRoot({ env = process.env, windows = WINDOWS, home = os.homedir(), query, exists = fs.existsSync }: {
+  env?: NodeJS.ProcessEnv; windows?: boolean; home?: string;
+  /** the registry, for the tests; the real one when left out */
+  query?: (hive: string, key: string, value: string) => string | null;
+  exists?: (p: string) => boolean;
+} = {}): string | null {
+  const over = env.MM_STEAM_ROOT;
+  if (over !== undefined) return over && exists(over) ? over : null;
+  if (!windows) return pickSteamRoot(linuxSteamRoots(home, env), false, exists);
+  const ask = () => pickSteamRoot(STEAM_KEYS.map(([hive, key, value]) => (query ?? regQuerySync)(hive, key, value)), true, exists);
+  if (query) return ask();
+  registryRoot ??= { root: ask() };
+  return registryRoot.root;
 }
 
 async function findSteamRoot(): Promise<string | null> {

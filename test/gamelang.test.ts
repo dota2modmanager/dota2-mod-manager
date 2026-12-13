@@ -511,3 +511,28 @@ test('the account folder for hero grids is the logged-in account, or the one tha
   fs.mkdirSync(path.resolve(bare, '..', '..', '..', '..', 'userdata', '0'), { recursive: true });
   assert.equal(gamelang.steamAccountDir(bare), null, 'userdata/0 is Steam signed out, not an account');
 });
+
+test('all accounts are the ones that played Dota and the signed-in one', (t) => {
+  const game = fakeGame(t, { boot: bootFile('russian', 'russian') });
+  const root = fakeSteam(game, [{ id32: 111, timestamp: 900 }, { id32: 222, timestamp: 100 }, { id32: 333, timestamp: 50 }]);
+  fs.mkdirSync(path.join(root, 'userdata', '333', '570'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'userdata', '0'), { recursive: true });
+  const user = (id: string) => path.join(root, 'userdata', id);
+  assert.deepEqual(gamelang.steamAccountDirs(game), [user('111'), user('333')], '222 never played and is not signed in');
+  fs.rmSync(path.join(root, 'config', 'loginusers.vdf'), { force: true });
+  assert.deepEqual(gamelang.steamAccountDirs(game), [user('333')]);
+  assert.deepEqual(gamelang.steamAccountDirs(fakeGame(t, { boot: bootFile('russian', 'russian') })), []);
+});
+
+test('a game in a second library finds the accounts in Steam\'s own folder', (t) => {
+  const steam = fs.mkdtempSync(path.join(os.tmpdir(), 'd2mm-steamroot-'));
+  const before = process.env.MM_STEAM_ROOT;
+  t.after(() => { process.env.MM_STEAM_ROOT = before; fs.rmSync(steam, { recursive: true, force: true }); });
+  fs.mkdirSync(path.join(steam, 'userdata', '555', '570'), { recursive: true });
+  process.env.MM_STEAM_ROOT = steam;
+  const game = fakeGame(t, { boot: bootFile('russian', 'russian') });
+  assert.equal(gamelang.steamAccountDir(game), path.join(steam, 'userdata', '555'));
+  assert.deepEqual(gamelang.steamAccountDirs(game), [path.join(steam, 'userdata', '555')]);
+  process.env.MM_STEAM_ROOT = '';
+  assert.deepEqual(gamelang.steamAccountDirs(game), [], 'set but empty: no Steam at all');
+});

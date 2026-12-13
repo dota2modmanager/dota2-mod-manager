@@ -24,7 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import {
-  validateGamePath, parseLibraryFolders, steamappsDir, regValue, linuxSteamRoots, pickSteamRoot, fallbackLibraries, findDotaIn,
+  validateGamePath, parseLibraryFolders, steamappsDir, regValue, linuxSteamRoots, pickSteamRoot, fallbackLibraries, findDotaIn, steamInstallRoot,
 } from '../src/steam.ts';
 
 /** A folder holding one file, at a path given as segments. */
@@ -225,4 +225,18 @@ test('a library named twice in different case is looked at once', (t) => {
   }) as typeof fs.existsSync;
   findDotaIn(null, [lib, lib.toUpperCase(), lib.toLowerCase()]);
   assert.equal(looked.length, 1);
+});
+
+test('Steam\'s own folder: MM_STEAM_ROOT first, then the registry on Windows or the usual folders elsewhere', () => {
+  const there = (p: string) => p === '/s/root' || p === 'C:\\Steam' || p === '/home/u/.local/share/Steam';
+  assert.equal(steamInstallRoot({ env: { MM_STEAM_ROOT: '/s/root' }, exists: there }), '/s/root');
+  assert.equal(steamInstallRoot({ env: { MM_STEAM_ROOT: '' }, exists: there }), null, 'set and empty: no Steam');
+  assert.equal(steamInstallRoot({ env: { MM_STEAM_ROOT: '/gone' }, exists: there }), null);
+  assert.equal(steamInstallRoot({ env: {}, windows: false, home: '/home/u', exists: there }), '/home/u/.local/share/Steam');
+  const asked: string[] = [];
+  const query = (hive: string, key: string) => { asked.push(hive); return hive === 'HKLM' ? 'C:/Steam' : null; };
+  assert.equal(steamInstallRoot({ env: {}, windows: true, query, exists: there }), 'C:\\Steam', 'the registry may answer with forward slashes');
+  assert.deepEqual(asked, ['HKCU', 'HKLM', 'HKLM']);
+  // no reg.exe here: the real registry answers nothing, and that is not an error
+  assert.equal(steamInstallRoot({ env: {}, windows: true, exists: () => false }), null);
 });

@@ -10,7 +10,7 @@ import { t } from './i18n.ts';
 import { electron } from './electron.ts';
 import { errorText } from './error-text.ts';
 import { createHeroGrids, GRID_KINDS, type GridKind } from './hero-grid.ts';
-import { steamAccountDir } from './gamelang.ts';
+import { steamAccountDir, steamAccountDirs } from './gamelang.ts';
 import type { AppContext } from './app-context.ts';
 
 /** Register this module's channels, over the services and callbacks src/main.ts hands it. */
@@ -19,6 +19,7 @@ export function registerGridIpc({ settings, dotaIsRunning }: Pick<AppContext, 's
   const grids = createHeroGrids({
     dataDir: path.join(app.getPath('userData'), 'hero-grid'),
     accountDir: () => steamAccountDir(settings.get('dotaGamePath')),
+    allAccounts: () => steamAccountDirs(settings.get('dotaGamePath')),
   });
 
   ipcMain.handle('grid:state', () => grids.state());
@@ -26,6 +27,15 @@ export function registerGridIpc({ settings, dotaIsRunning }: Pick<AppContext, 's
     if (await dotaIsRunning()) return { error: t('Закрой Dota 2: при выходе она перепишет файл сеток') };
     try {
       return { ok: true, ...(await grids.apply((kinds as string[]).filter((k): k is GridKind => (GRID_KINDS as readonly string[]).includes(k)))) };
+    } catch (err) {
+      return { error: errorText(err) };
+    }
+  });
+  // the switch that writes the grids into every account that has played Dota on this machine
+  ipcMain.handle('grid:all', async (e, on) => {
+    if (await dotaIsRunning()) return { error: t('Закрой Dota 2: при выходе она перепишет файл сеток') };
+    try {
+      return { ok: true, ...(await grids.setAll(on === true)) };
     } catch (err) {
       return { error: errorText(err) };
     }

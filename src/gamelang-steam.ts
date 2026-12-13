@@ -3,6 +3,7 @@
 // out of Steam's own files beside the game, or where Steam installs by default.
 import fs from 'node:fs';
 import path from 'node:path';
+import { steamInstallRoot } from './steam.ts';
 
 /** One "key" "value" pair out of a Valve KeyValues text, the first one that matches. */
 export const readKey = (text: string, key: string): string | null => {
@@ -77,6 +78,9 @@ function steamRoots(gamePath: string | null | undefined): string[] {
     // <lib>/steamapps/common/dota 2 beta/game -> <lib>, which is the Steam root for a default install
     roots.push(path.resolve(gamePath, '..', '..', '..', '..'));
   }
+  // a game in a second library keeps no userdata beside it: Steam's own folder has it
+  const installed = steamInstallRoot();
+  if (installed) roots.push(installed);
   if (process.platform === 'win32') {
     for (const base of [process.env['ProgramFiles(x86)'], process.env.ProgramFiles]) {
       if (base) roots.push(path.join(base, 'Steam'));
@@ -125,6 +129,20 @@ export function steamAccountDir(gamePath: string | null | undefined): string | n
     return played.length === 1 ? path.join(userdata, played[0]) : null;
   }
   return null;
+}
+
+/** Every userdata/<account> folder that has played Dota on this machine (it has a 570 folder),
+ *  and the signed-in account even when it has not yet: for someone who swaps accounts. */
+export function steamAccountDirs(gamePath: string | null | undefined): string[] {
+  for (const root of steamRoots(gamePath)) {
+    const userdata = path.join(root, 'userdata');
+    let ids: string[] = [];
+    try { ids = fs.readdirSync(userdata).filter((d) => /^\d+$/.test(d) && d !== '0'); } catch { continue; }
+    if (!ids.length) continue;
+    const current = currentSteamUser(root);
+    return ids.sort().filter((id) => id === current || fs.existsSync(path.join(userdata, id, '570'))).map((id) => path.join(userdata, id));
+  }
+  return [];
 }
 
 /** The `-language X` Steam will start the game with, lowercased, or null. */

@@ -55,7 +55,6 @@ export const UNPORTED: readonly string[] = [
   'event:rewardsManifest',
   'event:road',
   'event:state',
-  'grid:all',
   'people:get',
   'people:mine',
   'people:save',

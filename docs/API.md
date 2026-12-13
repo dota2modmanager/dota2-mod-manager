@@ -4361,6 +4361,15 @@ The userdata/<account> folder of whoever is logged in to Steam, where Dota keeps
 follow the account (hero grids). Without a logged-in account, the one account that has played
 Dota on this machine; with several and none of them current, null rather than a guess.
 
+### `steamAccountDirs`
+
+```ts
+export function steamAccountDirs(gamePath: string | null | undefined): string[]
+```
+
+Every userdata/<account> folder that has played Dota on this machine (it has a 570 folder),
+ and the signed-in account even when it has not yet: for someone who swaps accounts.
+
 ### `launchLanguage`
 
 ```ts
@@ -4428,7 +4437,7 @@ write into Steam's own config to set it up. Valve have already stopped mounting 
 folders; the languages with no voice pack of their own are the ones that could go the same
 way, while these three cannot - the game has to mount them to play their voices.
 
-Hands on from [`src/gamelang-steam.ts`](#srcgamelang-steamts): `launchLanguage`, `launchOptions`, `steamAccountDir`, `steamLanguage`.
+Hands on from [`src/gamelang-steam.ts`](#srcgamelang-steamts): `launchLanguage`, `launchOptions`, `steamAccountDir`, `steamAccountDirs`, `steamLanguage`.
 
 Hands on from [`src/gamelang-folders.ts`](#srcgamelang-foldersts): `voiceInstalled`, `ensureLangFolder`, `moveLangFolder`.
 
@@ -4765,6 +4774,14 @@ export const HERO_STATS_API = 'https://api.opendota.com/api/heroStats'
 
 Where the numbers come from.
 
+### `HERO_STATS_COPY`
+
+```ts
+export const HERO_STATS_COPY = 'https://dota2modmanager.com/mirror/hero-stats.json'
+```
+
+The same numbers on the app's own site, asked when OpenDota does not answer.
+
 ### `GRID_PREFIX`
 
 ```ts
@@ -4848,11 +4865,12 @@ heroStats cut to the numbers a grid reads, so what is kept on disk is ours and n
 ### `createHeroGrids`
 
 ```ts
-export function createHeroGrids({ dataDir, accountDir, fetch = globalThis.fetch, now = Date.now }: { /** where the cache and the backup live (userData/hero-grid) */ dataDir: string; /** the logged-in account's userdata folder, or null when Steam has none */ accountDir: () => string | null; fetch?: typeof globalThis.fetch; now?: () => number; })
+export function createHeroGrids({ dataDir, accountDir, allAccounts = () => [], fetch = globalThis.fetch, now = Date.now, copy = HERO_STATS_COPY }: { /** where the cache and the backup live (userData/hero-grid) */ dataDir: string; /** the logged-in account's userdata folder, or null when Steam has none */ accountDir: () => string | null; /** every account on this machine that has played Dota, for "write into all accounts" */ allAccounts?: () => string[]; fetch?: typeof globalThis.fetch
 ```
 
-The grids for one account: the numbers fetched (and cached in userData, so a down API still
-leaves the last ones), the file written with a backup of how it was first.
+The grids for one account, or every account with the switch on: the numbers fetched (and
+cached in userData, so a down API still leaves the last ones), each file written with a backup
+of how it was first.
 
 ## src/hero-names.ts
 
@@ -17227,6 +17245,16 @@ export function pickSteamRoot(candidates: (string | null)[], windows = WINDOWS, 
 ```
 
 The first of the places Steam may live that is there.
+
+### `steamInstallRoot`
+
+```ts
+export function steamInstallRoot({ env = process.env, windows = WINDOWS, home = os.homedir(), query, exists = fs.existsSync }: { env?: NodeJS.ProcessEnv; windows?: boolean; home?: string; /** the registry, for the tests; the real one when left out */ query?: (hive: string, key: string, value: string) => string | null; exists?: (p: string) => boolean; } = {}): string | null
+```
+
+Where Steam itself is installed, asked without waiting: MM_STEAM_ROOT when it is set (to an
+empty folder in the tests, so a developer's own Steam stays out of them), else the registry on
+Windows or the usual folders elsewhere. The real registry is read once a run.
 
 ### `fallbackLibraries`
 

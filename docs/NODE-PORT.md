@@ -190,6 +190,15 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     the build changed as many as it has, its styles merged as the HUD carry-over does; one with
     nothing else goes off. At start, after the comparison is fetched, and after each install, not
     while Dota or Steam holds the game; the window hears it as a patch's repair.
+  - Hero grids in every Steam account (`grid:all`, `src/hero-grid.ts`): the switch for someone
+    who swaps accounts, kept in `userData/hero-grid/prefs.json`. On, the signed-in account's grids
+    go into every account that has played Dota; off, the others lose the app's grids. A switch
+    that could not write stays off. The numbers come from main's copy on the app's site when
+    OpenDota does not answer. The accounts are now also looked for in Steam's own folder (the
+    registry, or `~/.steam` and the others; `MM_STEAM_ROOT` overrides it, as in main). Before, a
+    game in a second library found no account at all: grids and the `-language` launch option
+    were both blind there. On this machine that finds 4 accounts for a game on a second drive,
+    where before it found none.
   - Hero paint by part, zone and material, and drawings over a part (`paint:parts`, `paint:art*`,
     `src/paint-recipe.ts`, `src/paint-art.ts`, `src/hero-paint-parts.ts`, `src/hero-paint-pictures.ts`):
     the window's `body@part~zone` keys, the `grad` and `trio` looks, and the material set in the masks

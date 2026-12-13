@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { buildGrid, createHeroGrids, gridFile, gridsIn, GRID_PREFIX, keepNumbers, mergeGrids, type HeroStat } from '../src/hero-grid.ts';
+import { buildGrid, createHeroGrids, gridFile, gridName, gridsIn, GRID_PREFIX, HERO_STATS_API, keepNumbers, mergeGrids, type HeroStat } from '../src/hero-grid.ts';
 
 const STATS = JSON.parse(fs.readFileSync(new URL('./fixtures/hero-stats.json', import.meta.url), 'utf-8')) as HeroStat[];
 
@@ -119,7 +119,7 @@ test('apply writes the grid next to the user\'s, keeps a backup of the first fil
   const res = await grids.apply(['winrate']);
   assert.equal(res.statsAt, 42);
   assert.deepEqual(res.kinds, ['winrate']);
-  assert.deepEqual(grids.state(), { account: true, kinds: ['winrate'], statsAt: 42 });
+  assert.deepEqual(grids.state(), { account: true, kinds: ['winrate'], statsAt: 42, all: false, accounts: 0 });
   assert.equal(fs.readFileSync(path.join(a.data, 'hero_grid_config.12345.backup.json'), 'utf-8'), GAME_FILE);
 
   await grids.apply(['attribute']);
@@ -146,6 +146,45 @@ test('a down API falls back to the numbers from last time, and with none says so
 test('without a Steam account the apply is refused and the state says so', async (t) => {
   const a = account(t);
   const grids = createHeroGrids({ dataDir: a.data, accountDir: () => null, fetch: answer(STATS) as never });
-  assert.deepEqual(grids.state(), { account: false, kinds: [], statsAt: null });
+  assert.deepEqual(grids.state(), { account: false, kinds: [], statsAt: null, all: false, accounts: 0 });
   await assert.rejects(grids.apply(['winrate']), /Steam/);
+});
+
+test('the all-accounts switch copies the grids into every account and takes them back', async (t) => {
+  const a = account(t);
+  const alt = path.join(path.dirname(a.dir), '222');
+  fs.mkdirSync(path.dirname(gridFile(alt)), { recursive: true });
+  fs.writeFileSync(gridFile(alt), '{"version":3,"configs":[{"config_name":"Mine","categories":[]}]}');
+  const grids = createHeroGrids({ dataDir: a.data, accountDir: () => a.dir, allAccounts: () => [a.dir, alt], fetch: answer(STATS) as never, now: () => 3 });
+  const ours = (d: string) => gridsIn(fs.existsSync(gridFile(d)) ? fs.readFileSync(gridFile(d), 'utf-8') : null);
+
+  await grids.apply(['winrate']);
+  assert.equal(ours(a.dir).length, 1);
+  assert.deepEqual(ours(alt), [], 'the switch is off: only the signed-in account');
+  assert.deepEqual(await grids.setAll(true), { all: true });
+  assert.deepEqual(ours(alt), [gridName('winrate')], 'switched on: the other account gets the same grids');
+  assert.match(fs.readFileSync(gridFile(alt), 'utf-8'), /"Mine"/, 'and keeps its own');
+  assert.deepEqual(grids.state(), { account: true, kinds: ['winrate'], statsAt: 3, all: true, accounts: 2 });
+  grids.remove();
+  assert.deepEqual([ours(a.dir), ours(alt)], [[], []], 'remove with the switch on empties every account');
+
+  await grids.apply(['popular']);
+  await grids.setAll(false);
+  assert.deepEqual(ours(alt), [], 'switched off: the other account loses ours');
+  assert.equal(ours(a.dir).length, 1, 'the signed-in one keeps them');
+});
+
+test('a switch that could not write stays off, and OpenDota down asks the copy on the app\'s site', async (t) => {
+  const a = account(t);
+  fs.mkdirSync(path.dirname(gridFile(a.dir)), { recursive: true });
+  const asked: string[] = [];
+  const copyOnly = (async (url: string) => { asked.push(url); return url.includes('opendota') ? new Response('', { status: 503 }) : new Response(JSON.stringify(STATS)); }) as never;
+  const grids = createHeroGrids({ dataDir: a.data, accountDir: () => a.dir, allAccounts: () => [a.dir], fetch: copyOnly, copy: 'https://copy.test/hero-stats.json' });
+  await grids.apply(['winrate']);
+  assert.deepEqual(asked, [HERO_STATS_API, 'https://copy.test/hero-stats.json']);
+
+  const dead = createHeroGrids({ dataDir: path.join(a.data, 'other'), accountDir: () => a.dir, allAccounts: () => [a.dir], fetch: answer('no', 500) as never, copy: null });
+  await assert.rejects(dead.setAll(true), /OpenDota/);
+  assert.equal(dead.state().all, false);
+  assert.deepEqual(await createHeroGrids({ dataDir: path.join(a.data, 'x'), accountDir: () => null }).setAll(true), { all: true }, 'nothing to copy is not an error');
 });
