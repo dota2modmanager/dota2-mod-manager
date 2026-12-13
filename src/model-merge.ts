@@ -15,47 +15,19 @@
  *    length and order (src/model-skin.ts).
  *
  * A wearable follows the hero by bone name, so what is merged follows as it did by itself. Its own
- * clips stay behind, and a second model with morphs is refused, as is the older mesh layout.
+ * clips stay behind. Rows of both mesh layouts go together (a hero's body names its fields `m_n...`
+ * and keeps its buffers in MVTX/MIDX blocks, most items the older way), every block a row names
+ * comes along, and a morph is fitted to the first model's face controllers, as Effect Studio
+ * merges models (patcher/ModelMerge.cs; main's #872). That is what lets a pick with no stock path
+ * go into its hero's body (src/item-files.ts).
  */
-import { numberOf, readKv3, type Kv3Block, type Kv3Node } from './kv3.ts';
+import { readKv3, type Kv3Block, type Kv3Node } from './kv3.ts';
+import { array, detached, items, member, nameOf, numberLike, val as int } from './kv3-nodes.ts';
+import { fittedMorph } from './model-morph.ts';
 import { writeKv3 } from './kv3-write.ts';
 import { references, resourceBlock, resourceBlocks, withReferences } from './resource.ts';
 
 const align16 = (n: number) => Math.ceil(n / 16) * 16;
-/** KV3's type of a plain 32-bit number. */
-const INT32 = 11;
-type Num = Extract<Kv3Node, { kind: 'number' }>;
-type Arr = Extract<Kv3Node, { kind: 'array' }>;
-
-const member = (n: Kv3Node | undefined, key: string) => (n?.kind === 'object' ? n.members.get(key) : undefined);
-const items = (n: Kv3Node | undefined) => (n?.kind === 'array' ? n.items : []);
-const array = (n: Kv3Node | undefined): Arr | null => (n?.kind === 'array' ? n : null);
-const int = (kv: Kv3Block, n: Kv3Node | undefined) => (n?.kind === 'number' ? numberOf(kv, n) ?? 0 : 0);
-
-/** A number of the same kind as `like`, holding `v`. */
-function numberLike(like: Num, v: number): Num {
-  // a 0 or a 1 written as a type alone holds no bytes to copy the width of
-  if (!like.cell && !like.raw) return { kind: 'number', type: INT32, cell: null, typeAt: null, raw: Buffer.from(new Int32Array([v]).buffer) };
-  const width = like.cell?.width ?? like.raw?.length ?? 4;
-  const raw = Buffer.alloc(width);
-  if (like.cell?.float) { if (width === 4) raw.writeFloatLE(v); else raw.writeDoubleLE(v); }
-  else if (width === 1) raw.writeInt8(v);
-  else if (width === 2) raw.writeInt16LE(v);
-  else if (width === 4) raw.writeInt32LE(v);
-  else raw.writeBigInt64LE(BigInt(v));
-  return { ...like, cell: null, typeAt: null, raw };
-}
-
-/** A node of another file, standing by itself: a number keeps its bytes, not a place in that file. */
-function detached(kv: Kv3Block, n: Kv3Node): Kv3Node {
-  if (n.kind === 'number') {
-    const c = n.cell;
-    return { ...n, cell: null, typeAt: null, raw: n.raw ?? (c ? Buffer.from(kv.buffers[c.buffer].subarray(c.offset, c.offset + c.width)) : undefined) };
-  }
-  if (n.kind === 'array') return { ...n, items: n.items.map((x) => detached(kv, x)) };
-  if (n.kind === 'object') return { ...n, members: new Map([...n.members].map(([k, v]) => [k, detached(kv, v)])) };
-  return n;
-}
 
 /** The file with these blocks after its own, each on a 16-byte line, as the compiler lays them. */
 export function withBlocks(file: Buffer, blocks: { name: string; data: Buffer }[]): Buffer {
@@ -102,10 +74,18 @@ function joinSkeleton(to: Kv3Block, from: Kv3Block): number[] | null {
     const at = names.items.length;
     for (const [field, list] of a.members) {
       if (list.kind !== 'array') continue;
+      // scale and radius are optional in a compiled skeleton: none means 1 and 0
+      const optional = field === 'm_boneScaleParent' || field === 'm_boneSphere';
+      if (optional && !list.items.length) continue;
       const own = items(member(b, field))[i];
-      if (!own) return null;
+      if (!own) {
+        const like = list.items[0];
+        if (!optional || like?.kind !== 'number') return null;
+        list.items.push(numberLike(like, field === 'm_boneScaleParent' ? 1 : 0));
+        continue;
+      }
       const parent = int(from, own);
-      list.items.push(field === 'm_nParent' ? numberLike(first, parent < 0 ? -1 : out[parent] ?? -1) : detached(from, own));
+      list.items.push(field === 'm_nParent' ? numberLike(first, parent < 0 || !Number.isInteger(parent) ? -1 : out[parent] ?? -1) : detached(from, own));
     }
     known.set(key, at);
     out.push(at);
@@ -122,9 +102,29 @@ function grow(to: Kv3Block, from: Kv3Block): void {
   }
 }
 
+/** A mesh row's field by the name the newer layout gives it (`m_nMeshIndex`, a hero's body) or the
+ *  older one (`mesh_index`, most items): one file can hold rows of both once a mesh joins it. */
+const field = (row: Kv3Node | undefined, modern: string, legacy: string) => member(row, modern) ?? member(row, legacy);
+
+/** The keys of a mesh row, at any depth, that hold a block's number: the newer layout lists its
+ *  vertex and index buffers (MVTX, MIDX) under `m_nBlockIndex`, the older one a VBIB. */
+const BLOCK_FIELDS = new Set(['m_nDataBlock', 'm_nMorphBlock', 'm_nVBIBBlock', 'm_nToolsVBBlock', 'm_nBlockIndex', 'tools_vb_block', 'data_block', 'vbib_block', 'morph_block']);
+
+/** Each block number a (detached) row names, renumbered by `carry`; a number below 0 names no block. */
+function carryBlocks(kv: Kv3Block, n: Kv3Node, carry: (i: number) => number): void {
+  if (n.kind === 'object') {
+    for (const [k, v] of n.members) {
+      if (BLOCK_FIELDS.has(k) && v.kind === 'number') {
+        const old = int(kv, v);
+        if (old >= 0) n.members.set(k, numberLike(v, carry(old)));
+      } else carryBlocks(kv, v, carry);
+    }
+  } else if (n.kind === 'array') for (const x of n.items) carryBlocks(kv, x, carry);
+}
+
 /**
  * The first model with the second's meshes in it, or null where the two cannot go together.
- * @param first   the wearable's model
+ * @param first   the model that takes it in: a wearable, or a hero's body
  * @param second  the model it brings along
  */
 export function mergedModel(first: Buffer, second: Buffer): Buffer | null {
@@ -135,49 +135,96 @@ export function mergedModel(first: Buffer, second: Buffer): Buffer | null {
   const meshesA = array(member(ctrlA.root, 'embedded_meshes'));
   const meshesB = items(member(ctrlB.root, 'embedded_meshes'));
   const sample = meshesA?.items[0];
-  if (!meshesA || !sample || !meshesB.length || !member(sample, 'mesh_index') || !meshesB.every((m) => member(m, 'mesh_index') && int(ctrlB, member(m, 'morph_block')) < 0)) return null;
+  const like = field(sample, 'm_nMeshIndex', 'mesh_index');
+  if (!meshesA || like?.kind !== 'number' || !meshesB.length || !meshesB.every((m) => field(m, 'm_nMeshIndex', 'mesh_index'))) return null;
+  let index = Math.max(...meshesA.items.map((m) => int(ctrlA, field(m, 'm_nMeshIndex', 'mesh_index')))) + 1;
 
   const groups = array(member(dataA.root, 'm_refMeshGroupMasks'));
   const lods = array(member(dataA.root, 'm_refLODGroupMasks'));
   const table = array(member(dataA.root, 'm_remappingTable'));
   const starts = array(member(dataA.root, 'm_remappingTableStarts'));
+  const group0 = groups?.items[0];
+  const lod0 = lods?.items[0];
   const row = table?.items[0];
   const startAt = starts?.items[0];
-  if (!groups?.items[0] || !lods?.items[0] || row?.kind !== 'number' || startAt?.kind !== 'number') return null;
+  if (!groups || !lods || !table || !starts || !group0 || lod0?.kind !== 'number' || row?.kind !== 'number' || startAt?.kind !== 'number') return null;
+
+  const blocksA = resourceBlocks(first).length;
+  const blocksB = resourceBlocks(second);
+  // the second's morph, fitted to the first's face controllers where their lists differ: a hat
+  // with a beard (Brewmaster's) moves its beard with the face it sits on
+  const morphsB = new Map<number, Buffer>();
+  let hostMorph: Buffer | null = null;
+  let morphA: Kv3Block | null = resourceBlocks(first).some((b) => b.name === 'MRPH') ? readKv3(resourceBlock(first, 'MRPH').data) : null;
+  for (const m of meshesB) {
+    const at = int(ctrlB, field(m, 'm_nMorphBlock', 'morph_block'));
+    if (at < 0 || !Number.isInteger(at) || morphsB.has(at)) continue;
+    const b = blocksB[at];
+    if (b?.name !== 'MRPH') return null;
+    const morph = readKv3(second.subarray(b.at, b.at + b.size));
+    const own = items(member(morph.root, 'm_FlexControllers')).map((c) => nameOf(c, 'm_szName'));
+    // the first has no face of its own: the second's list is the one its rules read
+    if (!morphA) { morphA = morph; continue; }
+    const theirs = items(member(morphA.root, 'm_FlexControllers')).map((c) => nameOf(c, 'm_szName'));
+    if (theirs.length >= own.length && own.every((n, i) => theirs[i] === n)) continue;
+    const before = theirs.length;
+    if (!fittedMorph(morphA, morph)) return null;
+    morphsB.set(at, writeKv3(morph));
+    if (items(member(morphA.root, 'm_FlexControllers')).length !== before) hostMorph = writeKv3(morphA);
+  }
 
   const bones = joinSkeleton(dataA, dataB);
   if (!bones) return null;
 
-  const blocksA = resourceBlocks(first).length;
-  const blocksB = resourceBlocks(second);
   const moved: { name: string; data: Buffer }[] = [];
-  const carry = (index: number) => {
-    const b = blocksB[index];
+  const carried = new Map<number, number>();
+  const carry = (i: number) => {
+    if (i < 0 || !Number.isInteger(i)) return -1;
+    const had = carried.get(i);
+    if (had !== undefined) return had;
+    const b = blocksB[i];
     if (!b) return -1;
-    moved.push({ name: b.name, data: second.subarray(b.at, b.at + b.size) });
-    return blocksA + moved.length - 1;
+    moved.push({ name: b.name, data: morphsB.get(i) ?? second.subarray(b.at, b.at + b.size) });
+    const n = blocksA + moved.length - 1;
+    carried.set(i, n);
+    return n;
   };
   const oldTable = items(member(dataB.root, 'm_remappingTable'));
   const oldStarts = items(member(dataB.root, 'm_remappingTableStarts'));
-  let index = Math.max(...meshesA.items.map((m) => int(ctrlA, member(m, 'mesh_index')))) + 1;
+  const oldLods = items(member(dataB.root, 'm_refLODGroupMasks'));
+  const at = (list: Kv3Node[], k: number) => (k >= 0 && Number.isInteger(k) ? list[k] : undefined);
+  let made = 0;
   for (const m of meshesB) {
-    const own = int(ctrlB, member(m, 'mesh_index'));
-    const made = detached(ctrlB, m);
-    if (made.kind !== 'object') return null;
-    const like = member(sample, 'mesh_index') as Num;
-    made.members.set('mesh_index', numberLike(like, index));
-    made.members.set('data_block', numberLike(like, carry(int(ctrlB, member(m, 'data_block')))));
-    made.members.set('vbib_block', numberLike(like, carry(int(ctrlB, member(m, 'vbib_block')))));
-    made.members.set('morph_block', numberLike(like, -1));
-    meshesA.items.push(made);
-    groups.items.push(groups.items[0]);
-    lods.items.push(lods.items[0]);
-    starts!.items.push(numberLike(startAt, table!.items.length));
-    const from = int(dataB, oldStarts[own]);
-    const to = own + 1 < oldStarts.length ? int(dataB, oldStarts[own + 1]) : oldTable.length;
-    for (const n of oldTable.slice(from, to)) table!.items.push(numberLike(row, bones[int(dataB, n)] ?? 0));
+    const own = int(ctrlB, field(m, 'm_nMeshIndex', 'mesh_index'));
+    // an older model keeps a stale tail of its palette between two meshes' starts: only as many as
+    // its mesh's own skeleton has are the mesh's (Effect Studio, RemapMeshBones)
+    const dataAt = int(ctrlB, field(m, 'm_nDataBlock', 'data_block'));
+    const db = dataAt >= 0 && Number.isInteger(dataAt) ? blocksB[dataAt] : undefined;
+    let palette: number | null = null;
+    if (db) { try { palette = items(member(member(readKv3(second.subarray(db.at, db.at + db.size)).root, 'm_skeleton'), 'm_bones')).length || null; } catch { palette = null; } }
+    const row2 = detached(ctrlB, m);
+    carryBlocks(ctrlB, row2, carry);
+    if (row2.kind !== 'object') return null;
+    row2.members.set(row2.members.has('m_nMeshIndex') ? 'm_nMeshIndex' : 'mesh_index', numberLike(like, index));
+    meshesA.items.push(row2);
+    groups.items.push(group0);
+    // its own level of detail: a second model's lower one drawn beside its first doubled it
+    const lod = at(oldLods, own);
+    lods.items.push(lod ? numberLike(lod0, int(dataB, lod)) : lod0);
+    starts.items.push(numberLike(startAt, table.items.length));
+    const from = int(dataB, at(oldStarts, own));
+    let to = own + 1 < oldStarts.length ? int(dataB, at(oldStarts, own + 1)) : oldTable.length;
+    if (palette) to = Math.min(to, from + palette);
+    for (const n of oldTable.slice(Math.trunc(from), Math.max(Math.trunc(from), Math.trunc(to)))) {
+      const k = int(dataB, n);
+      table.items.push(numberLike(row, (Number.isInteger(k) && k >= 0 ? bones[k] : undefined) ?? 0));
+    }
     index += 1;
+    made += 1;
   }
+  // an older model names an empty external mesh per embedded one: the new ones get theirs
+  const refMeshes = array(member(dataA.root, 'm_refMeshes'));
+  if (refMeshes?.items[0]) for (let i = 0; i < made; i++) refMeshes.items.push(refMeshes.items[0]);
   grow(ctrlA, ctrlB);
 
   const materials = references(second).filter((p) => /\.vmat$/i.test(p));
@@ -190,5 +237,6 @@ export function mergedModel(first: Buffer, second: Buffer): Buffer | null {
   let out = withBlocks(first, moved);
   out = resourceBlock(out, 'CTRL').replace(writeKv3(ctrlA));
   out = resourceBlock(out, 'DATA').replace(writeKv3(dataA));
+  if (hostMorph) out = resourceBlock(out, 'MRPH').replace(hostMorph);
   return withReferences(out, materials);
 }

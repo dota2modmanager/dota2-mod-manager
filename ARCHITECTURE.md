@@ -555,6 +555,7 @@ that location is not writable.
 | `src/kv3-blobs.ts` | Binary blobs in a KV3 block: read, and written back at a new length |
 | `src/kv3-cells.ts` | The numbers in a parsed KV3 block: read and changed where they lie |
 | `src/kv3-write.ts` | A KV3 block written anew from its tree, for changes bigger than a number (an array element added) |
+| `src/kv3-nodes.ts` | Nodes of one KV3 block taken into another: a number carries its bytes; what model merging and morph fitting share |
 | `src/lz4.ts` | LZ4 block format: decoding, chained frames, and literals-only encoding |
 | `src/material.ts` | A material's expressions (KV3 blobs or NTRO): a read of `$GemColor` swapped for a constant |
 | `src/resource.ts` | Compiled resources at the block level: a block replaced, the resources a file names (RERL) added to or set; `src/resource-rename.ts` a path renamed throughout a file |
@@ -693,7 +694,8 @@ that location is not writable.
 | `src/item-files.ts`, `src/item-files-service.ts` | The item builder's picks as files alone, one pak in the language folder: what a pick's table block asks for said in its model and the hero's body, and what is left for the table. See the decision in `DECISIONS.md` |
 | `src/model-particles.ts`, `src/model-hitboxes.ts`, `src/particle-surface.ts` | A wearable that carries its own effects: the systems in its key values, hitboxes laid over its vertices, and copies of an effect that start on those boxes |
 | `src/model-bodygroups.ts` | A model with some of its body groups chosen by default, so an item hides the hero's parts with no line of the item table; and the meshes that turns off, for the 3D preview. |
-| `src/model-merge.ts` | A second model carried inside the first: its mesh blocks, bones and materials, for an item's `additional_wearable` built as files. |
+| `src/model-merge.ts` | A second model carried inside the first: its mesh blocks of either layout, bones, morph and materials, for an item's `additional_wearable` and for a pick with no stock path put into the hero's body, built as files. |
+| `src/model-morph.ts` | A face's morph fitted to another model's controllers, for a model carried inside another (a hat with a beard) |
 | `src/model-skin.ts` | A model made to wear one of its material sets by default, for a courier worn in another set (Collector's Baby Roshan 2018's silver), which the server leaves at the first |
 | `src/model-cloth.ts` | A wearable copied under Centaur's stock paths without its cloth simulation (m_pFeModel in PHYS set to null, every other block as it was): his body's own cloth, the one of 129 heroes' with a local force other than 1, dragged it behind him. On every other hero the cloth stays |
 | `src/png-strip.ts` | A cube map's six faces, as the toolchain writes them, made the one strip the 3D preview's hero shader reads, with a PNG reader and writer of its own: the main process has no image codec in the tests |

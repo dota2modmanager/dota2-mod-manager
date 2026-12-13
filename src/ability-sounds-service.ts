@@ -18,6 +18,7 @@ import { readKv3 } from './kv3.ts';
 import { dataBlock } from './resource.ts';
 import { heroDisplayName } from './hero-names.ts';
 import { t } from './i18n.ts';
+import { errorText } from './error-text.ts';
 import type { CompileJob } from './resource-compiler.ts';
 import type { Library } from './library.ts';
 import type { LibRecord } from './types.ts';
@@ -35,13 +36,15 @@ export interface HeroSounds { hero: string; events: HeroEvent[]; edits: SoundEdi
 export const MAX_WAV = 8 * 1024 * 1024;
 
 /** The service the sounds:* channels call. */
-export function createAbilitySounds({ gamePath, userDataDir, installer, library, compile, log = () => {} }: {
+export function createAbilitySounds({ gamePath, userDataDir, installer, library, compile, log = () => {}, onRebuilt = () => {} }: {
   gamePath: () => string | null | undefined;
   userDataDir: string;
   installer: PakInstaller;
   library: Pick<Library, 'list' | 'add' | 'update' | 'removeRecord'>;
   compile: (job: CompileJob) => Promise<VpkEntry[]>;
   log?: (msg: string) => void;
+  /** after a rebuild run: the master pak follows what changed */
+  onRebuilt?: () => void;
 }) {
   const store = path.join(userDataDir, 'ability-sounds');
   const pak01 = () => {
@@ -80,8 +83,9 @@ export function createAbilitySounds({ gamePath, userDataDir, installer, library,
     return buildVpk(kept);
   }
 
-  /** The hero built again with `edits`: in his record's slot, a new record, or none when empty. */
-  async function apply(hero: string, edits: SoundEdit[]): Promise<LibRecord | null> {
+  /** The hero built again with `edits`: in his record's slot, a new record, or none when empty. A
+   *  rebuild (`keepOff`) leaves a record switched off as it was. */
+  async function apply(hero: string, edits: SoundEdit[], keepOff = false): Promise<LibRecord | null> {
     const old = recordOf(hero);
     if (!edits.length) {
       if (old) { installer.remove(old.files, { recId: old.id }); library.removeRecord(old.id); }
@@ -91,11 +95,21 @@ export function createAbilitySounds({ gamePath, userDataDir, installer, library,
     const name = t('Свои звуки: {0}', heroDisplayName(soundHero(hero)));
     const generated: SoundsGenerated = { sounds: hero, edits, rule: RULE };
     if (old) {
-      const files = swapPak(installer, old, vpk, false);
-      return library.update(old.id, { name, files, generated, enabled: true, updatedAt: Date.now() }) as LibRecord;
+      const files = swapPak(installer, old, vpk, keepOff && old.enabled === false);
+      return library.update(old.id, { name, files, generated, enabled: keepOff ? old.enabled !== false : true, updatedAt: Date.now() }) as LibRecord;
     }
     const rec = library.add({ name, categoryId: 'hero-sounds', styleLabel: null, fileRef: null, preview: null, files: writePak(installer, vpk) });
     return library.update(rec.id, { generated }) as LibRecord;
+  }
+
+  /** The records holding a hero's own sounds that a Dota update leaves to build again: those among
+   *  `ids` it reached, and any built before RULE, whose pak may still carry the events file and so
+   *  freeze it (main's #819). */
+  function due(ids: string[]): { id: string; hero: string }[] {
+    return library.list().flatMap((r) => {
+      const g = r.generated as SoundsGenerated | undefined;
+      return g?.sounds && (ids.includes(r.id) || g.rule !== RULE) ? [{ id: r.id, hero: g.sounds }] : [];
+    });
   }
 
   return {
@@ -130,7 +144,23 @@ export function createAbilitySounds({ gamePath, userDataDir, installer, library,
 
     /** The hero built again from the game's current events file, after a Dota update. */
     async rebuild(hero: string): Promise<LibRecord | null> {
-      return apply(hero, editsOf(hero));
+      return apply(hero, editsOf(hero), true);
+    },
+
+    due,
+
+    /** After a Dota update: each owed hero built again, one after another, once the repair has
+     *  answered; their records' ids. */
+    rebuildLater(ids: string[]): string[] {
+      const owed = due(ids);
+      if (!owed.length) return [];
+      void (async () => {
+        for (const { hero } of owed) {
+          try { await apply(hero, editsOf(hero), true); } catch (err) { log(`sounds: ${hero}: could not build again after the update: ${errorText(err)}`); }
+        }
+        onRebuilt();
+      })();
+      return owed.map((o) => o.id);
     },
   };
 }

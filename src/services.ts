@@ -214,7 +214,7 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
     chosen: () => settings.get('resourceCompilerPath'), keeper: toolsKeeper || undefined, log: diag });
   // sounds of the user's own on a hero's events, compiled by the compiler above (src/ability-sounds-service.ts)
   const abilitySounds = createAbilitySounds({ gamePath: () => settings.get('dotaGamePath'), userDataDir: userData, installer, library,
-    compile: (job) => compiler.compile(job), log: diag });
+    compile: (job) => compiler.compile(job), log: diag, onRebuilt: () => afterDeployMaster() }); // runs after an update, by when afterDeployMaster is there
   // songs of the user's own as the game's music, compiled the same way (src/own-music-service.ts)
   const ownMusic = createOwnMusic({ gamePath: () => settings.get('dotaGamePath'), userDataDir: userData, installer, library, compile: (job) => compiler.compile(job), log: diag });
   // the item builder's 3D preview: the game's models as GLB, out of the same toolchain (src/hero-preview.ts)

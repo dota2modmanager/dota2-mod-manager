@@ -23,9 +23,7 @@ settings:
 ### Not in 5.0.0 yet
 
 - With the item table off, an item for a slot the game has no model of its own for (Brewmaster's
-  hat, Tidehunter's head and back) is missing in the match.
-- Your own sounds rewrite the game's list of sound events again instead of replacing the sound
-  file. Once Valve changes that list, the game can crash on such a sound until the app rebuilds it.
+  hat, Tidehunter's head and back) is on the hero, but without its effects. My mods says so.
 - There is no macOS version. A Mac keeps 4.15.2.
 
 ## 4.15.2

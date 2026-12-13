@@ -158,13 +158,21 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     file the game crashed on the sound. The events file is written only for a sound on top of the
     game's or an event whose files are not plain paths (one in 2875 on the current game); the
     volume goes into the samples, and each event says how many others share its files. Records
-    carry `rule: 2`. Not ported: main's rebuild of an older record at the next Dota update, since
-    this branch does not rebuild own sounds after updates yet; such a record is built by the new
-    rule when it is next edited.
+    carry `rule: 2`. After a Dota update the records it reached, and any built before `rule: 2`,
+    are built again (`createAbilitySounds` `due`/`rebuildLater`, in main.ts's rebuildGenerated),
+    one after another, a switched-off record staying off.
   - Such a sound is as loud as its slider says (#1053): the game's event still applies its own
     volume on top of the file (977 of 2875 hero events play below 1), so the samples are scaled by
     `slider x min(1 / event volume, headroom)`, the headroom stopping the loudest sample at about
     -0.5 dBFS.
+  - A pick with no stock path goes into its hero's body (#872, `src/item-files.ts` `unplacedInto`,
+    `src/model-merge.ts`): the merge now takes rows of both mesh layouts (a body's `m_n...` with
+    MVTX/MIDX blocks), carries every block a row names, fits a morph to the body's face controllers,
+    keeps a second model's own level of detail, cuts an older model's stale palette tail and counts
+    a missing bone scale or radius as 1 and 0. On the game of 2026-12-14 every Tidehunter head (21)
+    and back (18) pick and Brewmaster head pick (10) goes in, and all of Fluid Frenzy into Morphling
+    (`test/item-files-unplaced.test.ts`, with `MM_TEST_GAME`). Not ported: sewing such a pick's
+    effects in with it (main's `item_in_body.rs`, #730/#739); it goes in bare and says so.
 - **Whole features of `main`'s, ported area by area** (step 3):
   - Items in the pack (`mods:parts`, `mods:setParts`; `src/mod-parts.ts`, `src/mod-parts-game.ts`,
     `src/mod-parts-plan.ts`, `src/model-parts.ts`, `src/ipc-mod-parts.ts`): the Library's record menu

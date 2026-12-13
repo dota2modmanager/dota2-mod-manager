@@ -173,6 +173,7 @@ the code, not in this page.
 | [`src/kv3-cells.ts`](#srckv3-cellsts) | The numbers in a parsed KV3 block (src/kv3.ts): read one where it lies, change it there, and the |
 | [`src/kv3-detach.ts`](#srckv3-detachts) | A KV3 node copied out of its block to be added elsewhere in the tree (main's formats/kv3.rs |
 | [`src/kv3-legacy.ts`](#srckv3-legacyts) | The older binary KV3, magic `VKV\\x03`, which versions 1 to 5 replaced (main's #800). The game |
+| [`src/kv3-nodes.ts`](#srckv3-nodests) | Nodes of a read KV3 block (src/kv3.ts), taken apart and put into another: what model merging |
 | [`src/kv3-walk.ts`](#srckv3-walkts) | The walk over a binary KV3 block's lanes (src/kv3.ts reads the header and the buffers; the older |
 | [`src/kv3-write.ts`](#srckv3-writets) | A KV3 block written anew from its tree (src/kv3.ts), for changes that are more than a number: |
 | [`src/kv3.ts`](#srckv3ts) | Binary KV3, the format Source 2 compiles particles and most other resources into: read far |
@@ -252,6 +253,7 @@ the code, not in this page.
 | [`src/model-hitboxes.ts`](#srcmodel-hitboxests) | Hitboxes laid over a wearable's surface, so an effect started on it spreads over the item. |
 | [`src/model-loadout.ts`](#srcmodel-loadoutts) | The animation a hero plays on the game's loadout screen, for the 3D preview (issue #417). |
 | [`src/model-merge.ts`](#srcmodel-mergets) | Two models as one file: the mesh of a second model carried inside the first. |
+| [`src/model-morph.ts`](#srcmodel-morphts) | A face's morph made to fit another model's, for a model carried inside another |
 | [`src/model-particles.ts`](#srcmodel-particlests) | Particles a model brings by itself, with no item table to create them. |
 | [`src/model-parts.ts`](#srcmodel-partsts) | What a compiled model draws, by material, and the model without some of it. |
 | [`src/model-scale.ts`](#srcmodel-scalets) | A compiled model made bigger about its origin, and how much bigger one model is than another. |
@@ -631,7 +633,7 @@ The longest sound the window takes: 30 s of 48 kHz stereo is 5.5 MB.
 ### `createAbilitySounds`
 
 ```ts
-export function createAbilitySounds({ gamePath, userDataDir, installer, library, compile, log = () => {} }: { gamePath: () => string | null | undefined; userDataDir: string; installer: PakInstaller; library: Pick<Library, 'list' | 'add' | 'update' | 'removeRecord'>; compile: (job: CompileJob) => Promise<VpkEntry[]>; log?: (msg: string) => void; })
+export function createAbilitySounds({ gamePath, userDataDir, installer, library, compile, log = () => {}, onRebuilt = () => {} }: { gamePath: () => string | null | undefined; userDataDir: string; installer: PakInstaller; library: Pick<Library, 'list' | 'add' | 'update' | 'removeRecord'>; compile: (job: CompileJob) => Promise<VpkEntry[]>; log?: (msg: string) => void; /** after a rebuild run: the master pak follows what changed */
 ```
 
 The service the sounds:* channels call.
@@ -10370,9 +10372,11 @@ to say. Most of that a file can say after all:
 
 What is left needs the table: `TABLE_ONLY`, and a slot with no stock model to stand in for. A pick
 with such a part still goes in by files, and says what it lost (`left`), so the window can tell
-and the person can allow the table. Calvin's constructor (dota-studio) showed that a whole look
-can be files; merging items into the hero's body as it does is not done here, since a body keeps
-one skeleton and his own notes speak of bone conflicts: a wearable stays a wearable.
+and the person can allow the table. A wearable stays a wearable where it has a stock path to go
+under. A pick for a slot whose stock item has no model (Tidehunter's head and back, Brewmaster's
+head) has none: its model goes into the hero's body instead, morphs and all (src/model-merge.ts,
+main's #872), after the other picks so none writes over it. It goes in bare: its effects stay
+behind, and the window says so.
 
 ### `PickPatch`
 
@@ -10437,6 +10441,20 @@ export function wornModel(model: Buffer, skin: number, systems: string[]): Buffe
 ```
 
 A wearable as it goes in: in its material set, carrying its effects. Null: the file stays as it was.
+
+### `unplacedInto`
+
+```ts
+export function unplacedInto(pick: Unplaced, current: (at: string) => Buffer | null | undefined, bodyAt: (hero: string) => string | null): { at: string; model: Buffer; extras: boolean } | null
+```
+
+The model of a pick whose slot's stock item has none put into its hero's body: the body, morphs
+and all, with the pick's second models beside it. Bare: its effects stay out (main sews them in,
+which this build does not do yet). Null where the pick is not one hero's or the body will not take it.
+
+```
+@param current  a file as the build has it so far, else the game's
+```
 
 ### `itemFilesSteps`
 
@@ -10933,6 +10951,84 @@ Read an older KV3 block into the same tree a newer one gives (version 0).
 ```
 @param block the resource's DATA block, magic included
 ```
+
+## src/kv3-nodes.ts
+
+Nodes of a read KV3 block (src/kv3.ts), taken apart and put into another: what model merging
+(src/model-merge.ts) and morph fitting (src/model-morph.ts) share. A number moved to another file
+cannot keep its place in this one's buffers, so it carries its bytes (`raw`) and is read from them.
+
+### `Num`
+
+```ts
+export type Num = Extract<Kv3Node, { kind: 'number' }>
+```
+
+A number node.
+
+### `Arr`
+
+```ts
+export type Arr = Extract<Kv3Node, { kind: 'array' }>
+```
+
+An array node.
+
+### `member`
+
+```ts
+export const member = (n: Kv3Node | undefined, key: string) => (n?.kind === 'object' ? n.members.get(key) : undefined)
+```
+
+A member of an object node, if it is one.
+
+### `items`
+
+```ts
+export const items = (n: Kv3Node | undefined) => (n?.kind === 'array' ? n.items : [])
+```
+
+An array node's items, none for anything else.
+
+### `array`
+
+```ts
+export const array = (n: Kv3Node | undefined): Arr | null => (n?.kind === 'array' ? n : null)
+```
+
+The node as an array, null for anything else.
+
+### `val`
+
+```ts
+export function val(kv: Kv3Block, n: Kv3Node | undefined): number
+```
+
+A number's value, read where it lies or from the bytes it was given (a node of another file, detached).
+
+### `numberLike`
+
+```ts
+export function numberLike(like: Num, v: number): Num
+```
+
+A number of the same kind as `like`, holding `v`.
+
+### `detached`
+
+```ts
+export function detached(kv: Kv3Block, n: Kv3Node): Kv3Node
+```
+
+A node of another file, standing by itself: a number keeps its bytes, not a place in that file.
+
+### `nameOf`
+
+```ts
+export const nameOf = (n: Kv3Node | undefined, key: string) => { const v = member(n, key); return v?.kind === 'string' ? v.value : ''; }
+```
+
+A string member of a node, '' when it has none.
 
 ## src/kv3-walk.ts
 
@@ -16224,7 +16320,11 @@ second model's blocks can come along:
    length and order (src/model-skin.ts).
 
 A wearable follows the hero by bone name, so what is merged follows as it did by itself. Its own
-clips stay behind, and a second model with morphs is refused, as is the older mesh layout.
+clips stay behind. Rows of both mesh layouts go together (a hero's body names its fields `m_n...`
+and keeps its buffers in MVTX/MIDX blocks, most items the older way), every block a row names
+comes along, and a morph is fitted to the first model's face controllers, as Effect Studio
+merges models (patcher/ModelMerge.cs; main's #872). That is what lets a pick with no stock path
+go into its hero's body (src/item-files.ts).
 
 ### `withBlocks`
 
@@ -16243,9 +16343,27 @@ export function mergedModel(first: Buffer, second: Buffer): Buffer | null
 The first model with the second's meshes in it, or null where the two cannot go together.
 
 ```
-@param first   the wearable's model
+@param first   the model that takes it in: a wearable, or a hero's body
 @param second  the model it brings along
 ```
+
+## src/model-morph.ts
+
+A face's morph made to fit another model's, for a model carried inside another
+(src/model-merge.ts): a hat with a beard (Brewmaster's) moves its beard with the face it sits on.
+Effect Studio does it the same way (patcher/ModelMerge.cs; main's #872).
+
+### `fittedMorph`
+
+```ts
+export function fittedMorph(host: Kv3Block, donor: Kv3Block): boolean
+```
+
+The morph of a second model fitted to the first's face controllers, as Effect Studio does it: a
+controller the first has is driven by the first's number for it, its range carried over by a
+scale and a bias, and one it has not got goes on the end of the first's list, so the first's own
+numbers, which its animations drive, stay where they are. False where it cannot be fitted (a
+controller of another type, an operator this does not renumber); both blocks are left as they were then.
 
 ## src/model-particles.ts
 

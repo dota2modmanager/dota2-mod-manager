@@ -15,9 +15,11 @@
  *
  * What is left needs the table: `TABLE_ONLY`, and a slot with no stock model to stand in for. A pick
  * with such a part still goes in by files, and says what it lost (`left`), so the window can tell
- * and the person can allow the table. Calvin's constructor (dota-studio) showed that a whole look
- * can be files; merging items into the hero's body as it does is not done here, since a body keeps
- * one skeleton and his own notes speak of bone conflicts: a wearable stays a wearable.
+ * and the person can allow the table. A wearable stays a wearable where it has a stock path to go
+ * under. A pick for a slot whose stock item has no model (Tidehunter's head and back, Brewmaster's
+ * head) has none: its model goes into the hero's body instead, morphs and all (src/model-merge.ts,
+ * main's #872), after the other picks so none writes over it. It goes in bare: its effects stay
+ * behind, and the window says so.
  */
 import path from 'node:path';
 import { eachChild, blockBounds, findItem, itemFields, listItemsSteps } from './schema.ts';
@@ -53,7 +55,7 @@ export interface PickPatch extends SchemaPatch {
   own?: string | null;
   /** the effects the person put on it, as systems */
   added?: string[];
-  /** a model with no stock model to go under */
+  /** a model with no stock model to go under: it goes into the hero's body (unplacedInto) */
   unplaced?: boolean;
   /** an item pick, which can go as files; anything else in the list cannot */
   item?: boolean;
@@ -148,6 +150,39 @@ export function wornModel(model: Buffer, skin: number, systems: string[]): Buffe
   return withParticles(withSurfaceHitboxes(out) ?? out, systems);
 }
 
+/** A path as the compiled file's. */
+const compiled = (p: string) => `${p.replace(/_c$/i, '')}_c`.toLowerCase();
+
+/** A pick whose slot's stock item has no model, kept for after the other picks. */
+interface Unplaced { block: string; source: string; skin: number; extras: string[] }
+
+/**
+ * The model of a pick whose slot's stock item has none put into its hero's body: the body, morphs
+ * and all, with the pick's second models beside it. Bare: its effects stay out (main sews them in,
+ * which this build does not do yet). Null where the pick is not one hero's or the body will not take it.
+ * @param current  a file as the build has it so far, else the game's
+ */
+export function unplacedInto(pick: Unplaced, current: (at: string) => Buffer | null | undefined, bodyAt: (hero: string) => string | null): { at: string; model: Buffer; extras: boolean } | null {
+  const model = normalizeAssetPath(itemFields(pick.block, { start: 0 }).get('model_player'));
+  const heroes = itemHeroes(pick.block, { start: 0 });
+  if (!model || heroes.length !== 1) return null;
+  const [item, at] = [current(compiled(model)), bodyAt(heroes[0])];
+  const body = at && current(at);
+  if (!item || !at || !body) return null;
+  const worn = (pick.skin && withSkin(item, pick.skin)) || item;
+  let made: Buffer | null = null;
+  try { made = mergedModel(body, worn); } catch { /* a model this cannot read stays out, and the window says so */ }
+  if (!made) return null;
+  let extras = true;
+  for (const extra of pick.extras) {
+    const x = current(compiled(extra));
+    let joined: Buffer | null = null;
+    try { joined = x ? mergedModel(made, x) : null; } catch { /* left out, as one it cannot join */ }
+    if (joined) made = joined; else extras = false;
+  }
+  return { at, model: made, extras };
+}
+
 /**
  * The list a table build made, as one pak's files.
  * @param game  the game folder, for models the pick did not already copy
@@ -161,6 +196,7 @@ export function* itemFilesSteps(list: PickPatch[], beneath: VpkEntry[], game: st
   const bodies = new Map<string, string[]>();
   const hidden = new Map<string, Map<string, number>>();
   let table: string | undefined;
+  const unplaced: Unplaced[] = [];
   // the sprite sheet, portraits and soundevents of the item picks alone, in place of the table's
   // copy, which a persona's minimap icon and lines are in too (src/schema-build.ts sharedFiles)
   const own = new Set(shared?.paths);
@@ -170,6 +206,8 @@ export function* itemFilesSteps(list: PickPatch[], beneath: VpkEntry[], game: st
     // a persona, worn through the table; what is not a pick at all, a mod's block, the caller counts itself
     if (!patch.item) { if (patch.own !== undefined) left.push({ source, what: ['its persona'] }); continue; }
     const { systems, skin, motions, groups, extras, left: what } = pickParts(patch);
+    // no path to go under: after the other picks, so none writes over it, into the hero's body
+    if (patch.unplaced && !patch.own) unplaced.push({ block: patch.block, source, skin, extras });
     for (const e of patch.assets || []) if (!own.has(entryPath(e).toLowerCase()) && !entries.has(entryPath(e).toLowerCase())) entries.set(entryPath(e).toLowerCase(), e);
     if (patch.own && (systems.length || skin)) {
       const at = patch.own.toLowerCase();
@@ -229,8 +267,18 @@ export function* itemFilesSteps(list: PickPatch[], beneath: VpkEntry[], game: st
   // read from the game first, Terrorblade's motions went onto his plain body, which then kept the base out
   const under = new Map(beneath.map((e) => [entryPath(e).toLowerCase(), e.data]));
   const current = (at: string) => entries.get(at)?.data ?? under.get(at) ?? read(at);
+  const bodyAt = (hero: string) => { try { return compiled(heroModelPath(index, hero)); } catch { return null; } };
+  for (const pick of unplaced) {
+    const put = unplacedInto(pick, current, bodyAt);
+    if (!put) continue;
+    entries.set(put.at, entryAt(put.at, put.model));
+    const l = left.find((x) => x.source === pick.source);
+    if (l) l.what = l.what.filter((w) => w !== 'its model' && (!put.extras || w !== 'a second model'));
+    if (l && !l.what.length) left.splice(left.indexOf(l), 1);
+    yield PAUSE;
+  }
   for (const [hero, motions] of bodies) {
-    const at = `${heroModelPath(index, hero)}_c`.toLowerCase().replace(/_c_c$/, '_c');
+    const at = compiled(heroModelPath(index, hero));
     const body = current(at);
     if (!body) continue;
     try {

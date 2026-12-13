@@ -42,9 +42,10 @@ function world(t: TestContext) {
     jobs.push(job);
     return job.compile.map((rel) => entryAt(compiledOf(rel), Buffer.from(`compiled ${rel}`)));
   };
-  const service = createAbilitySounds({ gamePath: () => game, userDataDir: userdata, installer, library, compile });
+  let rebuilt = 0;
+  const service = createAbilitySounds({ gamePath: () => game, userDataDir: userdata, installer, library, compile, onRebuilt: () => { rebuilt++; } });
   const paths = (rec: { files: { relPath: string }[] }) => listVpkPathsFile(path.join(lang, rec.files[0].relPath)).sort();
-  return { lang, library, service, jobs, paths };
+  return { lang, library, service, jobs, paths, rebuilt: () => rebuilt };
 }
 
 test('an events file names its hero without underscores, and an event’s own file is not a hero', () => {
@@ -100,6 +101,27 @@ test('taking off a sound builds the hero without it, and the last one off remove
   assert.equal(await w.service.remove('lion', 'Hero_Lion.FingerOfDeath'), null);
   assert.equal(w.library.list().length, 0);
   assert.equal(fs.readdirSync(w.lang).filter((f) => /_dir\.vpk$/.test(f)).length, 0);
+});
+
+test('a Dota update builds again the heroes it reached and any built by the old rule, switched off or not', async (t) => {
+  /* main's #819: a pak built before RULE may carry the events file, which freezes it; once Valve
+     changes that file the game crashes on the sound. Such a record is owed a rebuild at the next
+     update whether or not the update reached it. */
+  const w = world(t);
+  const rec = (await w.service.add('lion', 'Hero_Lion.FingerOfDeath', 'replace', 1, tone(440), 'a.wav'))!;
+  assert.deepEqual(w.service.due([]), [], 'a record built by this rule waits for an update that reaches it');
+  assert.deepEqual(w.service.due([rec.id]), [{ id: rec.id, hero: 'lion' }]);
+  w.library.update(rec.id, { generated: { ...(rec.generated as object), rule: undefined }, enabled: false });
+  assert.deepEqual(w.service.due([]), [{ id: rec.id, hero: 'lion' }], 'an old-rule record is owed one anyway');
+  const before = w.jobs.length;
+  assert.deepEqual(w.service.rebuildLater([]), [rec.id]);
+  for (let i = 0; i < 50 && !w.rebuilt(); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(w.rebuilt(), 1, 'the master pak is told once the run is over');
+  assert.equal(w.jobs.length, before + 1);
+  const after = w.library.list()[0];
+  assert.equal((after.generated as { rule?: number }).rule, 2);
+  assert.equal(after.enabled, false, 'a rebuild leaves a switched-off record off');
+  assert.deepEqual(w.service.due([]), []);
 });
 
 test('a file the compiler would not take, or an event the hero has not got, is refused before anything is compiled', async (t) => {
