@@ -70,7 +70,8 @@ const OWNERSHIP = 'dota2modmanager.json';
 // --app <path>: a packaged build instead of this source tree. release.yml passes the installed
 // exe and the unpacked AppImage from the draft release, so what gets clicked is what goes out.
 const appAt = process.argv.indexOf('--app');
-const APP = appAt > 0 && process.argv[appAt + 1] ? path.resolve(process.argv[appAt + 1]) : null;
+// let: updating a Rust copy (4.0 to 4.15) moves the app to this installer's own folder (runInstaller)
+let APP = appAt > 0 && process.argv[appAt + 1] ? path.resolve(process.argv[appAt + 1]) : null;
 // --upgrade <setup.exe>: --app is the release before this one, and this installer replaces it
 // between the first launch and the second (release.yml, "Update the last release")
 const upgradeAt = process.argv.indexOf('--upgrade');
@@ -359,7 +360,9 @@ async function launch(label, env, timeoutMs = 180000, extraArgs = []) {
   let exitCode = null;
   child.on('exit', (code) => { exitCode = code; });
   const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline && !startError && exitCode === null && !fs.existsSync(shot) && !fs.existsSync(`${shot}.err.txt`)) await sleep(1000);
+  // a Rust copy answers in <shot>.eval.json and takes no picture (main's src-tauri/src/harness.rs)
+  const answered = () => fs.existsSync(shot) || fs.existsSync(`${shot}.err.txt`) || fs.existsSync(`${shot}.eval.json`);
+  while (Date.now() < deadline && !startError && exitCode === null && !answered()) await sleep(1000);
   await sleep(1500);
   stop(child);
   await sleep(2500); // let Windows release the files before the disk is read
@@ -413,8 +416,18 @@ export function checkUpdated({ check, reported, from, want, favorites }) {
 
 /** Run an installer with /S, the way an update arrives, and say whether it finished cleanly. */
 function runInstaller(setup) {
-  const r = spawnSync(setup, ['/S'], { stdio: 'ignore', timeout: 600000, windowsHide: true });
-  return r.error ? `could not run ${setup}: ${r.error.message}` : r.status === 0 ? null : `${setup} exited with ${r.status}`;
+  // A Rust copy is the Tauri build's: its own uninstaller.exe sits beside it, and its updater starts
+  // the next version's installer with /P /UPDATE (tauri-plugin-updater, installMode passive). Those
+  // go along to show this installer takes them; /S as well, or it would start the app when done.
+  const rust = !!APP && fs.existsSync(path.join(path.dirname(APP), 'uninstall.exe'));
+  const r = spawnSync(setup, rust ? ['/S', '/P', '/UPDATE'] : ['/S'], { stdio: 'ignore', timeout: 600000, windowsHide: true });
+  if (r.error) return `could not run ${setup}: ${r.error.message}`;
+  if (r.status !== 0) return `${setup} exited with ${r.status}`;
+  // a fresh Rust install was in LOCALAPPDATA\Dota 2 Mod Manager; this build goes where
+  // electron-builder puts it (build/installer.nsh removed the old one)
+  const moved = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'dota2-mod-manager', 'Dota 2 Mod Manager.exe');
+  if (APP && !fs.existsSync(APP) && fs.existsSync(moved)) APP = moved;
+  return null;
 }
 
 const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

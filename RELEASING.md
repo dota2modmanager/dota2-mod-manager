@@ -16,16 +16,25 @@ The tag starts `.github/workflows/release.yml`:
 | Job | What it does | Who can see it |
 |---|---|---|
 | `gate` | Refuses a tagged commit that is not on main, then waits until it has passed every check in `.github/required-checks.json`, and fails if one failed. Then `tools/release-preflight.mjs` checks what the jobs after `publish` will need: `package.json` carries the tag's version, the tag is not published already, both changelogs have the section, the Discord webhook answers, the mirror's bucket takes the keys, and `virustotal.yml` and `release-watch.yml` are switched on | nobody |
-| `build` | Opens the release as a draft with its changelog section, builds the installer and the portable exe into it, and checks the draft is the only release on the tag | the maintainer |
-| `linux` | Builds the AppImage into the same draft | the maintainer |
-| `checksums` | Downloads every file on the draft, copies `latest.yml` and `latest-linux.yml` to `beta.yml` and `beta-linux.yml` for the beta channel, writes `SHA256SUMS` and an SBOM, attests the build provenance of every file and the SBOM through Sigstore, and puts all of it on the draft | the maintainer |
+| `build` | Opens the release as a draft with its changelog section, builds the installer and the portable exe into it, signs the installer with the Tauri key for the Rust copies' updater (`tools/tauri-release.mjs`), and checks the draft is the only release on the tag | the maintainer |
+| `linux` | Builds the AppImage, the `.deb` and the `.rpm` into the same draft, and signs the three with the Tauri key | the maintainer |
+| `checksums` | Downloads every file on the draft, copies `latest.yml` and `latest-linux.yml` to `beta.yml` and `beta-linux.yml` for the beta channel, writes `latest.json` and `beta.json` from the signatures for the Rust copies, writes `SHA256SUMS` and an SBOM, attests the build provenance of every file and the SBOM through Sigstore, and puts all of it on the draft | the maintainer |
 | `try-windows` | Downloads the installer from the draft, checks it against `SHA256SUMS`, installs it, and runs `tools/e2e.mjs` against the installed app | the maintainer |
 | `try-linux` | Downloads the AppImage from the draft, checks it against `SHA256SUMS`, unpacks it, and runs `tools/e2e.mjs` against it | the maintainer |
-| `try-update` | Installs the last published stable release, gives it a mod and a favourite, runs the draft's installer over it with `/S` the way an update arrives, checks the new version has them (`tools/e2e.mjs --upgrade`), answers the removal window three ways, and removes the app with its own uninstaller | the maintainer |
+| `try-update` | Installs the last published stable release, gives it a mod and a favourite, runs the draft's installer over it the way an update arrives (`/S`, and for a Rust release also the `/P /UPDATE` its updater passes), checks a Rust release's copy is gone from Windows' list, checks the new version has them (`tools/e2e.mjs --upgrade`), answers the removal window three ways, and removes the app with its own uninstaller | the maintainer |
 | `publish` | Checks the draft carries every file in `tools/release-state.js`, takes it out of draft, then checks it is the latest | everybody |
 | `antivirus` | Asks `virustotal.yml` to scan the release and put the verdict in its notes | everybody |
 | `mirror-update` | Brings the update mirror to what GitHub serves, the release and a newer beta together, and reads back each file's version and size | everybody |
 | `notify` | Posts the changelog section to Discord, whatever `mirror-update` did, and notes in the release that it was announced | everybody |
+
+The Rust build (4.0 to 4.15) is still installed on many machines, and it updates through
+`tauri-plugin-updater`: it reads `latest.json` and installs only a file signed with the project's
+Tauri key (the `TAURI_SIGNING_PRIVATE_KEY` secret). Every release therefore carries `latest.json`,
+`beta.json` and a `.sig` beside the installer, the AppImage and both packages, and `publish` refuses a
+draft without them. Those copies install this build as their next version; from then on they update
+through `latest.yml` like any other. The Windows installer removes the Rust copy it replaces
+(`build/installer.nsh`), and the packages carry its name, `dota-2-mod-manager`, so a package manager
+replaces it.
 
 Installed copies look for updates at `/releases/latest`, and a draft never shows up there. So nobody
 receives a version before both builds of it installed a mod and removed it, and after `publish`

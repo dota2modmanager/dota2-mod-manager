@@ -89,3 +89,44 @@
     !endif
   ${EndIf}
 !macroend
+
+; ---------- the way over from the Rust build ----------
+;
+; 4.0 to 4.15 were a Tauri build, installed by its own NSIS template under the uninstall key
+; "Dota 2 Mod Manager" (main's src-tauri/windows/installer.nsi UNINSTKEY): a fresh install in
+; %LOCALAPPDATA%\Dota 2 Mod Manager, one that came over from 3.8 in 3.8's own folder. Its updater
+; starts this installer as its next version (tools/tauri-release.mjs) with /P /UPDATE, which
+; electron-builder ignores. Before this build goes in, that copy goes: its own uninstaller,
+; told it is an update, asks nothing and keeps the app's data (%APPDATA%\Dota 2 Mod Manager, the
+; folder both builds keep it in). What it leaves - its uninstall entry, its window's WebView2
+; cache - goes after it, so Windows lists one program and not two.
+!ifndef BUILD_UNINSTALLER
+!macro customInit
+  ReadRegStr $R0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Dota 2 Mod Manager" "InstallLocation"
+  ${If} $R0 != ""
+    ; written quoted
+    StrCpy $R1 $R0 1
+    ${If} $R1 == '"'
+      StrCpy $R0 $R0 "" 1
+      StrCpy $R0 $R0 -1
+    ${EndIf}
+    ReadRegStr $R2 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Dota 2 Mod Manager" "Publisher"
+    ${If} ${FileExists} "$R0\uninstall.exe"
+      ; _?= runs it in place, so this waits for it to finish
+      ExecWait '"$R0\uninstall.exe" /S /UPDATE _?=$R0'
+      Delete "$R0\uninstall.exe"
+    ${EndIf}
+    ; the Tauri build's resources (tauri.conf.json bundle.resources: app\...), then its folder if
+    ; nothing else is in it; a 3.8 folder is this build's own folder again
+    RMDir /r "$R0\app"
+    RMDir "$R0"
+    DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Dota 2 Mod Manager"
+    ${If} $R2 != ""
+      DeleteRegKey HKCU "Software\$R2\Dota 2 Mod Manager"
+      DeleteRegKey /ifempty HKCU "Software\$R2"
+    ${EndIf}
+    ; WebView2's profile, under the Tauri build's identifier: only a cache, and nothing reads it now
+    RMDir /r "$LOCALAPPDATA\com.dota2modmanager.app"
+  ${EndIf}
+!macroend
+!endif

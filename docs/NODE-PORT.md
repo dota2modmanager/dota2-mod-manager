@@ -32,6 +32,17 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
 
 ## Ported from `main`
 
+- **The way over from the Rust build.** Copies of 4.0 to 4.15 update through
+  `tauri-plugin-updater`, so every release signs its installer, AppImage, `.deb` and `.rpm` with the
+  same Tauri key and writes the `latest.json` and `beta.json` those copies read
+  (`tools/tauri-release.mjs`, in `release.yml`). They install this build as their next version:
+  - the Windows installer runs the Rust copy's own uninstaller as an update, which keeps the data in
+    `%APPDATA%\Dota 2 Mod Manager`, the folder both builds use. It then removes that copy's
+    uninstall entry and WebView2 cache (`build/installer.nsh`);
+  - the `.deb` and `.rpm` carry the Rust packages' name, `dota-2-mod-manager`;
+  - the update mirror carries the `.json` feeds too, pointed at its own copies.
+
+  `try-update` runs this path on every release while the last release is a Rust one.
 - **Match mode** (`src/match-*.ts`, `src/ipc-match.ts`): Dota's Game State Integration
   (a cfg file in the game and a listener on 127.0.0.1, ports 53176 to 53185), Restart & play,
   Force close, "Plan to play as" up to five heroes, and the heads-up notification in the draft

@@ -108,8 +108,12 @@ test('a beta shares the folder with the release, and never its file names', () =
     'Dota-2-Mod-Manager-Setup-beta.exe',
     'Dota-2-Mod-Manager-Portable-beta.exe',
     'Dota-2-Mod-Manager-beta.AppImage',
+    'Dota-2-Mod-Manager-amd64-beta.deb',
+    'Dota-2-Mod-Manager-x86_64-beta.rpm',
+    'beta.json',
   ]);
   assert.equal(beta.uploads.filter((u) => u.retarget).length, 2, 'both feeds have to ask for the -beta copies');
+  assert.equal(beta.uploads.find((u) => u.name === 'beta.json').json, 'beta', 'and the Rust copies\' feed too');
   assert.equal(beta.uploads.some((u) => u.name === 'latest.yml'), false, 'a beta never writes the release feed');
 });
 
@@ -128,10 +132,27 @@ test('a release carries the beta feed too, and it costs two files rather than a 
     'Dota-2-Mod-Manager-Setup.exe -> Dota-2-Mod-Manager-Setup.exe',
     'Dota-2-Mod-Manager-Portable.exe -> Dota-2-Mod-Manager-Portable.exe',
     'Dota-2-Mod-Manager.AppImage -> Dota-2-Mod-Manager.AppImage',
+    'Dota-2-Mod-Manager-amd64.deb -> Dota-2-Mod-Manager-amd64.deb',
+    'Dota-2-Mod-Manager-x86_64.rpm -> Dota-2-Mod-Manager-x86_64.rpm',
     'latest.yml -> beta.yml',
     'latest-linux.yml -> beta-linux.yml',
+    'latest.json -> latest.json',
+    'latest.json -> beta.json',
   ]);
-  assert.equal(out.uploads.filter((u) => /\.(exe|AppImage)$/.test(u.name)).length, 3, 'one copy of each binary, not two');
+  assert.equal(out.uploads.filter((u) => /\.(exe|AppImage|deb|rpm)$/.test(u.name)).length, 5, 'one copy of each binary, not two');
+});
+
+test('a Rust copy that cannot reach GitHub is sent to the mirror\'s own files, signatures untouched', () => {
+  const { retargetJson } = require('../tools/mirror-plan.js');
+  const feed = JSON.stringify({ version: '5.0.0', platforms: {
+    'windows-x86_64': { signature: 'sig-w', url: 'https://github.com/dota2modmanager/dota2-mod-manager/releases/download/v5.0.0/Dota-2-Mod-Manager-Setup.exe' },
+    'linux-x86_64-deb': { signature: 'sig-d', url: 'https://github.com/dota2modmanager/dota2-mod-manager/releases/download/v5.0.0/Dota-2-Mod-Manager-amd64.deb' },
+  } });
+  assert.deepEqual(JSON.parse(retargetJson(feed, 'release')).platforms, {
+    'windows-x86_64': { signature: 'sig-w', url: 'https://cdn.dota2modmanager.com/updates/Dota-2-Mod-Manager-Setup.exe' },
+    'linux-x86_64-deb': { signature: 'sig-d', url: 'https://cdn.dota2modmanager.com/updates/Dota-2-Mod-Manager-amd64.deb' },
+  });
+  assert.equal(JSON.parse(retargetJson(feed, 'beta')).platforms['windows-x86_64'].url, 'https://cdn.dota2modmanager.com/updates/Dota-2-Mod-Manager-Setup-beta.exe');
 });
 
 test("a beta's feed asks for the beta's own files, and the checksums are left alone", () => {

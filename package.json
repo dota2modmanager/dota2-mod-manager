@@ -122,13 +122,24 @@
     },
     "linux": {
       "target": [
-        "AppImage"
+        "AppImage",
+        "deb",
+        "rpm"
       ],
       "icon": "build/icon.png",
       "syncDesktopName": true,
       "category": "Game",
       "artifactName": "Dota-2-Mod-Manager.${ext}",
-      "synopsis": "Mods for Dota 2, without the file juggling"
+      "synopsis": "Mods for Dota 2, without the file juggling",
+      "maintainer": "TheFleece <hello@dota2modmanager.com>"
+    },
+    "deb": {
+      "packageName": "dota-2-mod-manager",
+      "artifactName": "Dota-2-Mod-Manager-amd64.${ext}"
+    },
+    "rpm": {
+      "packageName": "dota-2-mod-manager",
+      "artifactName": "Dota-2-Mod-Manager-x86_64.${ext}"
     },
     "nsis": {
       "oneClick": true,

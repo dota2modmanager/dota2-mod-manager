@@ -118,7 +118,19 @@ const BINARIES = [
   ['Dota-2-Mod-Manager.AppImage', 'application/octet-stream'],
 ];
 
+/**
+ * The Linux system packages, under the names the Rust build's packages had (tools/tauri-release.mjs
+ * DEB, RPM). A release made before them has none, so the mirror copies them when the release
+ * carries them and does not stop when it does not.
+ */
+const PACKAGES = [
+  ['Dota-2-Mod-Manager-amd64.deb', 'application/vnd.debian.binary-package'],
+  ['Dota-2-Mod-Manager-x86_64.rpm', 'application/x-rpm'],
+];
+
 const UPDATES = 'updates/';
+/** Where the bucket's updates/ is served from: the Rust copies' feeds name their files by full address. */
+const MIRROR = 'https://cdn.dota2modmanager.com/updates/';
 /** A beta's binaries, so they can sit beside a release's without replacing them. */
 const BETA_MARK = '-beta';
 const betaName = (name) => name.replace(/(\.[^.]+)$/, `${BETA_MARK}$1`);
@@ -139,8 +151,12 @@ const betaName = (name) => name.replace(/(\.[^.]+)$/, `${BETA_MARK}$1`);
  * A release also writes beta.yml and beta-linux.yml, pointing at its own files, so a tester whose
  * GitHub is unreachable moves on to the release rather than sitting on the beta it replaced.
  *
+ * The Rust copies (4.0 to 4.15) read latest.json and beta.json instead (tools/tauri-release.mjs),
+ * and try this folder when GitHub does not answer: the mirror carries those feeds too, rewritten
+ * to ask for its own copies, until no Rust copy is left to read them.
+ *
  * @param {string} version  2.7.0 or 2.7.0-beta.1
- * @returns {{beta: boolean, uploads: Array<{asset: string, name: string, type: string, retarget?: boolean}>}}
+ * @returns {{beta: boolean, uploads: Array<{asset: string, name: string, type: string, retarget?: boolean, json?: string, optional?: boolean}>}}
  */
 function releasePlan(version) {
   const beta = /-/.test(version);
@@ -152,6 +168,9 @@ function releasePlan(version) {
         { asset: 'beta.yml', name: 'beta.yml', type: 'text/yaml', retarget: true },
         { asset: 'beta-linux.yml', name: 'beta-linux.yml', type: 'text/yaml', retarget: true },
         ...BINARIES.map(([asset, type]) => ({ asset, name: betaName(asset), type })),
+        ...PACKAGES.map(([asset, type]) => ({ asset, name: betaName(asset), type, optional: true })),
+        // the Rust copies' feed for a tester, pointing at the mirror's -beta copies
+        { asset: 'beta.json', name: 'beta.json', type: 'application/json', json: 'beta', optional: true },
       ],
     };
   }
@@ -160,10 +179,15 @@ function releasePlan(version) {
     uploads: [
       ['latest.yml', 'text/yaml'], ['latest-linux.yml', 'text/yaml'], ['portable.yml', 'text/yaml'],
       ...BINARIES,
-    ].map(([asset, type]) => ({ asset, name: asset, type })).concat([
+    ].map(([asset, type]) => ({ asset, name: asset, type })).concat(
+      PACKAGES.map(([asset, type]) => ({ asset, name: asset, type, optional: true })),
+    ).concat([
       // the release, under the names the beta channel reads, pointing at the same binaries
       { asset: 'latest.yml', name: 'beta.yml', type: 'text/yaml' },
       { asset: 'latest-linux.yml', name: 'beta-linux.yml', type: 'text/yaml' },
+      // the Rust copies' feeds, pointing at the mirror's own copies rather than at GitHub
+      { asset: 'latest.json', name: 'latest.json', type: 'application/json', json: 'release', optional: true },
+      { asset: 'latest.json', name: 'beta.json', type: 'application/json', json: 'release', optional: true },
     ]),
   };
 }
@@ -178,6 +202,23 @@ function retargetFeed(text) {
   return String(text).replace(/(Dota-2-Mod-Manager[A-Za-z-]*)(\.(?:exe|AppImage))/g, (all, stem, ext) => (
     stem.endsWith(BETA_MARK) ? all : `${stem}${BETA_MARK}${ext}`
   ));
+}
+
+/**
+ * A Rust copy's feed (tools/tauri-release.mjs) that asks the mirror for its files. tauri-plugin-updater
+ * fetches each platform's `url` as written, and the release's feed names GitHub, so the mirror's
+ * copy has to name the mirror, and a beta's the -beta copies. The signatures describe the bytes,
+ * which do not change with the address.
+ * @param {string} text  the .json as the release published it
+ * @param {'release'|'beta'} kind
+ */
+function retargetJson(text, kind) {
+  const feed = JSON.parse(String(text));
+  for (const p of Object.values(feed.platforms || {})) {
+    const file = String(p.url).split('/').pop();
+    p.url = `${MIRROR}${kind === 'beta' ? betaName(file) : file}`;
+  }
+  return `${JSON.stringify(feed, null, 2)}\n`;
 }
 
 /**
@@ -226,6 +267,6 @@ function previewPaths(listing) {
 }
 
 module.exports = {
-  previewPaths, staleCopies, publishedHash, checkBody, budgetNote, fits, releasePlan, retargetFeed, staleReleaseFiles, currentPlan,
+  previewPaths, staleCopies, publishedHash, checkBody, budgetNote, fits, releasePlan, retargetFeed, retargetJson, staleReleaseFiles, currentPlan,
   UPDATES, BETA_MARK, betaName,
 };

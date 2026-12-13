@@ -157,6 +157,25 @@ jobs:
           node tools/portable-manifest.js dist "${TAG#v}"
           gh release upload "$TAG" dist/portable.yml --repo "$REPO" --clobber
 
+      # The Rust copies (4.0 to 4.15) update through tauri-plugin-updater, and install only a file
+      # the project's Tauri key signed (tools/tauri-release.mjs). Signed here, the installer is
+      # what they install as their next version, and the installer then takes their place
+      # (build/installer.nsh). The signature is checked against the key they hold before it goes up:
+      # one made with any other key would be refused by every one of them.
+      - name: Sign the installer for the Rust copies' updater
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          set -euo pipefail
+          npx --yes @tauri-apps/cli@2.13.0 signer sign dist/Dota-2-Mod-Manager-Setup.exe
+          node tools/tauri-release.mjs verify dist/Dota-2-Mod-Manager-Setup.exe
+          gh release upload "$TAG" dist/Dota-2-Mod-Manager-Setup.exe.sig --repo "$REPO" --clobber
+
       # A second release on the same tag is what broke 2.2.0, and nothing showed it until somebody
       # read the API by hand. Checked here on the draft; whether it became the latest is checked
       # in publish, once there is something public to check.
@@ -177,7 +196,7 @@ jobs:
             echo "::error::the release for $TAG is already public, before any job has tried the build"
             exit 1
           fi
-          for want in latest.yml portable.yml Dota-2-Mod-Manager-Setup.exe Dota-2-Mod-Manager-Portable.exe; do
+          for want in latest.yml portable.yml Dota-2-Mod-Manager-Setup.exe Dota-2-Mod-Manager-Setup.exe.sig Dota-2-Mod-Manager-Portable.exe; do
             echo "$release" | jq -r '.[0].assets[].name' | grep -qx "$want" \
               || { echo "::error::$want is missing from the draft"; exit 1; }
           done
@@ -215,11 +234,40 @@ jobs:
         env:
           UPLOADER_APP_TOKEN: ${{ secrets.UPLOADER_APP_TOKEN }}
 
-      - name: Build and upload the AppImage to the draft
+      # electron-builder makes the .rpm with rpmbuild, which the runner may lack. apt drops a
+      # silent mirror after 30 s and tries another, and the step gives up at ten minutes.
+      - name: Install rpmbuild
+        timeout-minutes: 10
+        run: |
+          if command -v rpmbuild >/dev/null; then
+            echo "rpmbuild is already on the runner"
+          else
+            sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update && sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y rpm
+          fi
+
+      # The AppImage, and the .deb and .rpm under the Rust build's package name, so a package
+      # manager replaces that build rather than installing this one beside it
+      - name: Build and upload the AppImage and the packages to the draft
         run: npx electron-builder --linux --publish always
         env:
           GH_TOKEN: ${{ github.token }}
           EP_DRAFT: 'true'
+
+      # The same signature the Windows job makes, for each file a Rust copy on Linux installs:
+      # the AppImage over its AppImage, the package over its package (tools/tauri-release.mjs).
+      - name: Sign the Linux files for the Rust copies' updater
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          set -euo pipefail
+          files="dist/Dota-2-Mod-Manager.AppImage dist/Dota-2-Mod-Manager-amd64.deb dist/Dota-2-Mod-Manager-x86_64.rpm"
+          for f in $files; do npx --yes @tauri-apps/cli@2.13.0 signer sign "$f"; done
+          node tools/tauri-release.mjs verify $files
+          gh release upload "$TAG" $(for f in $files; do echo "$f.sig"; done) --repo "$REPO" --clobber
 
       # The same look the Windows job takes at itself. latest-linux.yml is what an installed
       # AppImage reads to find out there is a newer one. The tag endpoint does not return a
@@ -231,11 +279,12 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           names=$(gh api "repos/$REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .assets[].name")
-          for want in Dota-2-Mod-Manager.AppImage latest-linux.yml; do
+          for want in Dota-2-Mod-Manager.AppImage Dota-2-Mod-Manager-amd64.deb Dota-2-Mod-Manager-x86_64.rpm latest-linux.yml \
+              Dota-2-Mod-Manager.AppImage.sig Dota-2-Mod-Manager-amd64.deb.sig Dota-2-Mod-Manager-x86_64.rpm.sig; do
             echo "$names" | grep -qx "$want" \
               || { echo "::error::$want is missing from the draft"; exit 1; }
           done
-          echo "the AppImage and its update file are on the draft"
+          echo "the AppImage, the packages, their signatures and the update file are on the draft"
 
   # Every file on the draft, fingerprinted and signed for, before anything tries it.
   #
@@ -274,7 +323,7 @@ jobs:
           gh api "repos/$REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .assets[] | \"\(.id) \(.name)\"" > assets.txt
           while read -r id name; do
             # a rerun finds this job's own files already there; they are written fresh below
-            case "$name" in SHA256SUMS|SHA256SUMS.intoto.jsonl|dota2-mod-manager.cdx.json|beta.yml|beta-linux.yml) continue ;; esac
+            case "$name" in SHA256SUMS|SHA256SUMS.intoto.jsonl|dota2-mod-manager.cdx.json|beta.yml|beta-linux.yml|latest.json|beta.json) continue ;; esac
             gh api -H "Accept: application/octet-stream" "repos/$REPO/releases/assets/$id" > "release/$name"
           done < assets.txt
           ls -l release
@@ -289,6 +338,21 @@ jobs:
           set -euo pipefail
           cp release/latest.yml release/beta.yml
           cp release/latest-linux.yml release/beta-linux.yml
+
+      # What the Rust copies read to find this version: each platform's signature, from the .sig
+      # files the two builds left on the draft, in one feed per channel (tools/tauri-release.mjs).
+      # The notes are this version's section of the changelog, as on the release page.
+      - name: Write the Rust copies' feeds
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          awk -v v="${TAG#v}" '
+            $0 ~ "^## " v "([^-0-9A-Za-z.]|$)" { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          node tools/tauri-release.mjs feeds release "${TAG#v}" notes.md
 
       # From the lockfile alone: what the app ships, without the tools that build it.
       - name: Write the SBOM
@@ -314,7 +378,7 @@ jobs:
 
       # OpenSSF Scorecard's Signed-Releases check looks for a signature among a release's files, and
       # checking a download without asking GitHub needs the bundle anyway.
-      - name: Put SHA256SUMS, the SBOM, the provenance bundle and the beta feed on the draft
+      - name: Put SHA256SUMS, the SBOM, the provenance bundle and the feeds on the draft
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -324,7 +388,7 @@ jobs:
           set -euo pipefail
           cp "$BUNDLE" SHA256SUMS.intoto.jsonl
           gh release upload "$TAG" SHA256SUMS SHA256SUMS.intoto.jsonl release/dota2-mod-manager.cdx.json \
-            release/beta.yml release/beta-linux.yml --repo "$REPO" --clobber
+            release/beta.yml release/beta-linux.yml release/latest.json release/beta.json --repo "$REPO" --clobber
 
   # Install the build that is about to go out, and use it.
   #
@@ -555,14 +619,31 @@ jobs:
         run: |
           $p = Start-Process -FilePath .\previous.exe -ArgumentList '/S' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "the last release's installer exited with $($p.ExitCode)" }
-          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Dota 2 Mod Manager.exe' | Select-Object -First 1
-          if (-not $exe) { throw 'the last release installed no Dota 2 Mod Manager.exe under LOCALAPPDATA\Programs' }
+          # This build installs under LOCALAPPDATA\Programs; the Rust build (4.0 to 4.15) installed
+          # fresh into LOCALAPPDATA\Dota 2 Mod Manager. Both are looked in.
+          $roots = @("$env:LOCALAPPDATA\Dota 2 Mod Manager", "$env:LOCALAPPDATA\Programs") | Where-Object { Test-Path $_ }
+          $exe = $roots | ForEach-Object { Get-ChildItem $_ -Recurse -Filter 'Dota 2 Mod Manager.exe' } | Select-Object -First 1
+          if (-not $exe) { throw 'the last release installed no Dota 2 Mod Manager.exe under LOCALAPPDATA' }
           "APP=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "installed: $($exe.FullName) $($exe.VersionInfo.ProductVersion)"
 
+      # The installer is started as the Rust copies' updater starts it (/P /UPDATE), and finds the
+      # new version where this installer puts it, which for a Rust copy is another folder.
       - name: Give it a mod and a favourite, update it, and find them in the new version
         shell: pwsh
         run: node tools/e2e.mjs --app "$env:APP" --upgrade setup.exe
+
+      # One program in Windows' list afterwards, not two: the Rust build's uninstall entry and its
+      # folder went with it (build/installer.nsh), and the new version is where this installer puts it.
+      - name: Check the Rust copy is gone and the new version is in its place
+        shell: pwsh
+        run: |
+          $new = "$env:LOCALAPPDATA\Programs\dota2-mod-manager\Dota 2 Mod Manager.exe"
+          if (-not (Test-Path $new)) { throw "the new version is not at $new" }
+          if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Dota 2 Mod Manager') { throw "the Rust build's uninstall entry is still there" }
+          if (Test-Path "$env:LOCALAPPDATA\Dota 2 Mod Manager\uninstall.exe") { throw "the Rust build's uninstaller is still there" }
+          "APP=$new" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "the new version: $new"
 
       - name: Remove it with the uninstaller the new version installed
         shell: pwsh

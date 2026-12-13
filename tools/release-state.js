@@ -15,11 +15,17 @@ const { betaName } = require('./mirror-plan.js');
 const FEEDS = ['latest.yml', 'latest-linux.yml', 'portable.yml', 'beta.yml', 'beta-linux.yml'];
 /** What those feeds point at. */
 const BINARIES = ['Dota-2-Mod-Manager-Setup.exe', 'Dota-2-Mod-Manager-Portable.exe', 'Dota-2-Mod-Manager.AppImage'];
+/** The Linux system packages, under the names the Rust build's had, so a package manager replaces it. */
+const PACKAGES = ['Dota-2-Mod-Manager-amd64.deb', 'Dota-2-Mod-Manager-x86_64.rpm'];
+/** What the Rust copies (4.0 to 4.15) read to come over to this build: their feeds, and each file
+ *  they install signed with the project's Tauri key (tools/tauri-release.mjs). */
+const RUST_FEEDS = ['latest.json', 'beta.json', 'Dota-2-Mod-Manager-Setup.exe.sig', 'Dota-2-Mod-Manager.AppImage.sig',
+  'Dota-2-Mod-Manager-amd64.deb.sig', 'Dota-2-Mod-Manager-x86_64.rpm.sig'];
 /** What somebody checking a download reads: checksums, their signed bundle, the SBOM. */
 const PROOF = ['SHA256SUMS', 'SHA256SUMS.intoto.jsonl', 'dota2-mod-manager.cdx.json'];
 /** Every file a published release carries, a beta included: a beta carries latest.yml too,
  *  because electron-builder names its feed that whatever the version says. */
-const REQUIRED_ASSETS = [...FEEDS, ...BINARIES, ...PROOF];
+const REQUIRED_ASSETS = [...FEEDS, ...BINARIES, ...PACKAGES, ...RUST_FEEDS, ...PROOF];
 
 /** Which required files are not among `names`. */
 function missingAssets(names) {

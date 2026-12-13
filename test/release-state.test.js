@@ -20,8 +20,12 @@ test('every release carries the beta feed and the proof, a beta included', () =>
   // 2.7.1 as it went out: the beta feed was to be added after publishing, and never was
   const shipped = ['Dota-2-Mod-Manager-Portable.exe', 'Dota-2-Mod-Manager-Setup.exe', 'Dota-2-Mod-Manager-Setup.exe.blockmap',
     'Dota-2-Mod-Manager.AppImage', 'dota2-mod-manager.cdx.json', 'latest-linux.yml', 'latest.yml', 'portable.yml', 'SHA256SUMS', 'SHA256SUMS.intoto.jsonl'];
-  assert.deepEqual(state.missingAssets(shipped), ['beta.yml', 'beta-linux.yml']);
-  assert.deepEqual(state.missingAssets([...shipped, 'beta.yml', 'beta-linux.yml']), []);
+  const rust = ['Dota-2-Mod-Manager-amd64.deb', 'Dota-2-Mod-Manager-x86_64.rpm', 'latest.json', 'beta.json', 'Dota-2-Mod-Manager-Setup.exe.sig',
+    'Dota-2-Mod-Manager.AppImage.sig', 'Dota-2-Mod-Manager-amd64.deb.sig', 'Dota-2-Mod-Manager-x86_64.rpm.sig'];
+  assert.deepEqual(state.missingAssets([...shipped, ...rust]), ['beta.yml', 'beta-linux.yml']);
+  assert.deepEqual(state.missingAssets([...shipped, ...rust, 'beta.yml', 'beta-linux.yml']), []);
+  // and a release the Rust copies cannot come over by is held back too
+  assert.deepEqual(state.missingAssets([...shipped, 'beta.yml', 'beta-linux.yml']), rust);
 });
 
 test('versions sort the way semantic versioning says, a beta before its release', () => {
