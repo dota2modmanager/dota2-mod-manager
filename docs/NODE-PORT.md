@@ -133,6 +133,8 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     hand, the row is the player's own.
   - The Techies arcana's gem colours the cart and the ability effects (#1051): the recolour set
     bakes Techies' own particles, as the Terrorblade arcana's does.
+  - HUD editor: a tint greys the panel before its `wash-color` (#1117), and a moved event feed
+    keeps the game's `scaleY(-1)` after the shift, so its text stays upright (#1049).
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

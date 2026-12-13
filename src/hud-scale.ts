@@ -80,9 +80,14 @@ function ruleOf(p: HudPart): string {
   const lines: string[] = [];
   if (p.hidden) lines.push('visibility: collapse;');
   if (p.scale) lines.push(`ui-scale: ${p.scale}%;`);
-  if (p.x || p.y) lines.push(`transform: translateX(${p.x ?? 0}px) translateY(${p.y ?? 0}px);`);
+  // combat_events is DOTACombatEvents, which the game flips scaleY(-1) while its #ToastManager flips
+  // back: this id rule outranks the game's, so a bare translate dropped the outer flip and the feed
+  // drew upside down. The flip stays after the shift (#1049)
+  if (p.x || p.y) lines.push(`transform: translateX(${p.x ?? 0}px) translateY(${p.y ?? 0}px)${p.id === 'combat_events' ? ' scaleY(-1)' : ''};`);
   if (p.opacity) lines.push(`opacity: ${p.opacity / 100};`);
-  if (p.tint) lines.push(`wash-color: ${p.tint};`);
+  // wash-color multiplies: over the green health bar a white tint left it green, a blue one near
+  // black. Taken to grey first, the panel then takes the picked colour itself (#1117)
+  if (p.tint) lines.push('saturation: 0;', `wash-color: ${p.tint};`);
   const rule = `#${p.id}\n{\n${lines.map((l) => `\t${l}`).join('\n')}\n}\n`;
   if (!(p.x || p.y) || !MIRRORED.has(p.id)) return rule;
   return `${rule}\n.HUDFlipped #${p.id}\n{\n\ttransform: translateX(${p.x ?? 0}px) translateY(${p.y ?? 0}px) scaleX(-1);\n}\n`;

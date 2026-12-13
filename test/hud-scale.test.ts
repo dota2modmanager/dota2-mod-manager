@@ -33,6 +33,18 @@ test('every change to a panel is said in what Panorama reads', () => {
   for (const line of ['ui-scale: 90%;', 'transform: translateX(12px) translateY(-30px);', 'opacity: 0.6;', 'wash-color: #aa00ff;']) assert.ok(css.includes(line), line);
 });
 
+test('a tint greys the panel before washing it, so the picked colour is the one that shows (#1117)', () => {
+  const css = withLayout('', [{ id: 'health_mana', tint: '#ffffff' }]);
+  assert.match(css, /saturation: 0;\n\twash-color: #ffffff;/);
+  assert.doesNotMatch(withLayout('', [{ id: 'health_mana', scale: 90 }]), /saturation/, 'no tint, no grey');
+});
+
+test('a moved event feed keeps the game\'s flip after the shift, and no other panel gets one (#1049)', () => {
+  assert.match(withLayout('', [{ id: 'combat_events', x: 1 }]), /#combat_events\n\{\n\ttransform: translateX\(1px\) translateY\(0px\) scaleY\(-1\);/);
+  assert.doesNotMatch(withLayout('', [{ id: 'inventory', x: 1 }]), /scaleY/);
+  assert.doesNotMatch(withLayout('', [{ id: 'combat_events', scale: 90 }]), /transform/, 'not moved: no transform at all');
+});
+
 test('what the window sends is kept to known panels, in range, with defaults dropped', () => {
   assert.deepEqual(cleanParts([
     { id: 'lower_hud', scale: 100, x: 0, opacity: 100 },
