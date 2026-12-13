@@ -679,7 +679,7 @@ that location is not writable.
 | `src/terrain-age.ts` | Terrains that replace the whole map, and whether the game's map has moved on since |
 | `src/mod-id.ts`, `src/fingerprints.ts`, `src/hero-names.ts` | What a mod replaces, asked of the game; recognising a file somebody else installed; which hero a name means |
 | `src/icons.ts`, `src/icon-match.ts`, `src/icon-wiki.ts` | Pictures off the Dota wikis: the cache and its misses, which file is an item's picture, and asking the two wikis |
-| `src/game-icons.ts`, `src/vtex.ts`, `src/toolchain.ts`, `src/toolchain-bucket.ts` | Item pictures out of the installed game, and the Source 2 tools fetched only when something needs them |
+| `src/game-icons.ts`, `src/vtex.ts`, `src/toolchain.ts`, `src/toolchain-bucket.ts` | Item pictures out of the installed game (a PNG inside, or DXT or plain pixels decoded here, [#745](https://github.com/dota2modmanager/dota2-mod-manager/pull/745)), and the Source 2 tools fetched only when something needs them |
 | `src/model-glb.ts` | The game's models as GLB with their textures, exported by the Source 2 tools in one call per batch and cached per game build, for the 3D preview of [#417](https://github.com/dota2modmanager/dota2-mod-manager/issues/417) |
 | `src/glb-embed.ts` | A GLB with the PNG textures it links to put into its binary chunk, so the window loads a model from bytes alone; a picture it cannot have becomes one grey pixel |
 | `src/hero-preview.ts` | The 3D preview's models for a hero: the body out of its script (or an arcana's), and for each slot the pick or its stock item, exported through `model-glb` and handed over with their textures inside |

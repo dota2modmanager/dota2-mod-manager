@@ -12,6 +12,7 @@ import crypto from 'node:crypto';
 
 import { createGameIcons } from '../src/game-icons.ts';
 import { buildVpk, crc32 } from '../src/vpk.ts';
+import { dxtTexture } from './helpers/dxt.ts';
 
 function userDir(t: TestContext) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'd2mm-gi-'));
@@ -197,4 +198,47 @@ test('a toolchain that fails is logged, and the pictures the game stores whole s
   const got = await icons.getMany(['Axe Blade', 'Lina Arcana']);
   assert.deepEqual(Object.keys(got), ['Axe Blade']);
   assert.ok(said.some((m) => /extraction failed/.test(m)), said.join(' | '));
+});
+
+// main's #745: 133 of the game's item pictures are not in its pak at all, and each screen showing
+// one started the toolchain anew, for seconds, to find nothing.
+test('a picture the toolchain found no file for is not looked for again in this build', { skip: process.platform === 'win32' }, async (t) => {
+  const g = gameWithItems(t, { 'econ/items/lina/arcana': Buffer.from('DXT5 blocks, not a picture') },
+    [['1', 'Lina Arcana', 'econ/items/lina/arcana'], ['2', 'Gone', 'econ/items/gone/gone']]);
+  // a toolchain that runs, counts its launches, and writes nothing
+  const tool = path.join(g.dir, 'tool.sh');
+  const runs = path.join(g.dir, 'runs');
+  fs.writeFileSync(tool, `#!/bin/sh\necho x >> '${runs}'\n`, { mode: 0o755 });
+  const icons = createGameIcons({ userDataDir: g.dir, toolchain: withTool(tool), getGamePath: () => g.game });
+  assert.deepEqual(await icons.getMany(['Lina Arcana', 'Gone']), {});
+  assert.equal(fs.readFileSync(runs, 'utf-8'), 'x\n');
+  assert.deepEqual(await icons.getMany(['Lina Arcana', 'Gone']), {});
+  assert.equal(fs.readFileSync(runs, 'utf-8'), 'x\n', 'the second screen does not start it');
+});
+
+test('a picture listed as absent does not start the toolchain, even a broken one', async (t) => {
+  const g = gameWithItems(t, {}, [['1', 'Gone', 'econ/items/gone/gone']]);
+  const said: string[] = [];
+  const icons = createGameIcons({
+    userDataDir: g.dir, toolchain: withTool(path.join(g.dir, 'no-such-tool.exe')), getGamePath: () => g.game, log: (m) => said.push(m),
+  });
+  assert.deepEqual(await icons.getMany(['Gone']), {});
+  assert.ok(said.some((m) => /extraction failed/.test(m)), 'not yet known: the toolchain is asked');
+  fs.writeFileSync(path.join(icons.root, 'absent.txt'), 'econ/items/gone/gone\n');
+  said.length = 0;
+  assert.deepEqual(await icons.getMany(['Gone']), {});
+  assert.deepEqual(said.filter((m) => /extraction/.test(m)), []);
+});
+
+test('a DXT picture in the game comes out without the toolchain, cut to its own size', async (t) => {
+  const dir = userDir(t);
+  const game = path.join(dir, 'game');
+  fs.mkdirSync(path.join(game, 'dota'), { recursive: true });
+  fs.writeFileSync(path.join(game, 'dota', 'pak01_dir.vpk'), buildVpk([
+    entry('scripts/items/items_game.txt', Buffer.from(itemsTable([['1', 'Lina Arcana', 'econ/items/lina/arcana']]), 'latin1')),
+    entry('panorama/images/econ/items/lina/arcana_png.vtex_c', dxtTexture(2, 8, 8, false, 1, [8, 5])),
+  ]));
+  const icons = createGameIcons({ userDataDir: dir, toolchain: noTool, getGamePath: () => game });
+  const got = await icons.getMany(['Lina Arcana']);
+  assert.equal(dims(got['Lina Arcana']), '8x5');
 });

@@ -139,6 +139,10 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     when a mod's old layouts or scripts would stop the start, its own files whose game file
     changed are dropped and its stylesheets are merged into the game's new ones, so its look
     stays. A mod that still fails is switched off as before.
+  - Item pictures read in place (#745, with the DXT decoder of main's #648 and the cut to size
+    of #678, `src/vtex.ts`): DXT1, DXT5 and uncompressed BGRA textures turn into a PNG here, so
+    all 11 481 item icons of the installed game come out without the toolchain, and a picture the
+    toolchain found no file for is not looked for again until a new build drops the cache.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

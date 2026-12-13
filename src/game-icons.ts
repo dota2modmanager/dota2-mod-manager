@@ -12,9 +12,10 @@
 // by slicing the header off. Those cost one seek each and work offline, on a fresh install,
 // with nothing downloaded.
 //
-// The rest are block-compressed, and reading those does need the Source 2 toolchain (see
-// src/toolchain.ts), 48 MB and fetched only if the user asks for it. Without it those few
-// fall back to the wiki, as everything used to.
+// The rest are DXT or plain pixels, read here too (src/vtex.ts pictureFromVtex, #745): on the
+// game of 2026-12-13 all 11 481 item icons in pak01 come out without the Source 2 toolchain
+// (src/toolchain.ts). It is still asked for whatever is left, and a picture it found no file for
+// is listed beside the cache and not looked for again in that build.
 //
 // Measured on the real game (2026-08-07): 10 299 items carry a picture, every option in every
 // slot the picker offers has one, and their names are unique, so a name is a safe key. One
@@ -26,7 +27,7 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import * as schema from './schema.ts';
 import { openVpkIndex, type VpkIndex } from './vpk.ts';
-import { pngFromVtex } from './vtex.ts';
+import { pictureFromVtex } from './vtex.ts';
 import { runTool } from './toolchain.ts';
 import { folderSize } from './folder-size.ts';
 
@@ -34,6 +35,8 @@ import { folderSize } from './folder-size.ts';
 const MAX_PER_CALL = 60;
 /** The picture the game gives an item it has none for: the empty slot. */
 const STAND_IN = /(^|\/)testitem_slot_empty$/i;
+/** The pictures the toolchain found no file for in this build, beside the cache (#745). */
+const ABSENT = 'absent.txt';
 
 const safeName = (imagePath: string) => `${crypto.createHash('sha1').update(imagePath).digest('hex').slice(0, 16)}.png`;
 
@@ -126,7 +129,11 @@ export function createGameIcons({ userDataDir, toolchain, getGamePath, log = () 
    * @param imagePaths values of image_inventory, e.g. "econ/items/abaddon/..."
    */
   async function extract(imagePaths: string[]): Promise<void> {
-    const left = takeReadyMade(imagePaths);
+    // a picture the toolchain once found no file for is not looked for again: 133 of the game's
+    // item pictures are not in its pak at all, and each screen showing one started it anew, for
+    // seconds, to find nothing. The list goes with the cache when a new build drops it.
+    const absent = absentList();
+    const left = takeReadyMade(imagePaths).filter((p) => !absent.has(p));
     if (!left.length) return;
     // whatever is stored compressed rather than as a picture: the toolchain or nothing
     const exe = toolchain.pathOf('vrf');
@@ -141,12 +148,16 @@ export function createGameIcons({ userDataDir, toolchain, getGamePath, log = () 
       for (const imagePath of imagePathsLeft) {
         // the tool keeps the archive's own layout, with the compiled extension resolved
         const from = path.join(tmp, 'panorama', 'images', ...`${imagePath}_png.png`.split('/'));
-        if (!fs.existsSync(from)) continue;
-        fs.copyFileSync(from, cacheFile(imagePath));
+        if (fs.existsSync(from)) fs.copyFileSync(from, cacheFile(imagePath));
+        else fs.appendFileSync(path.join(root, ABSENT), `${imagePath}\n`);
       }
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
+  }
+
+  function absentList(): Set<string> {
+    try { return new Set(fs.readFileSync(path.join(root, ABSENT), 'utf-8').split('\n').filter(Boolean)); } catch { return new Set(); }
   }
 
   /**
@@ -160,7 +171,8 @@ export function createGameIcons({ userDataDir, toolchain, getGamePath, log = () 
     fs.mkdirSync(root, { recursive: true });
     for (const imagePath of imagePaths) {
       try {
-        const png = pngFromVtex(ix.read(texturePath(imagePath)));
+        // a PNG inside, or DXT or plain pixels: all read here without the toolchain (#745)
+        const png = pictureFromVtex(ix.read(texturePath(imagePath)));
         if (png) fs.writeFileSync(cacheFile(imagePath), png);
         else left.push(imagePath);
       } catch (err) {
