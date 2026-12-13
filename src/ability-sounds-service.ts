@@ -11,7 +11,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { editedEvents, eventFiles, eventsFile, heroEvents, heroesWithSounds, soundHero, soundPath, soundPlan, wavAtVolume, wavProblem, type HeroEvent, type SoundEdit, type SoundMode } from './ability-sounds.ts';
+import { editedEvents, eventFiles, eventsFile, eventVolumes, heroEvents, heroesWithSounds, soundHero, soundPath, soundPlan, wavAtVolume, wavProblem, type HeroEvent, type SoundEdit, type SoundMode } from './ability-sounds.ts';
 import { swapPak, writePak, type PakInstaller } from './generated-pak.ts';
 import { buildVpk, sharedVpkIndex, type VpkEntry } from './vpk.ts';
 import { readKv3 } from './kv3.ts';
@@ -61,11 +61,11 @@ export function createAbilitySounds({ gamePath, userDataDir, installer, library,
   /** The hero's pak: the user's sounds compiled in place of the game's own files, and the events file only for what has no file to take (ability-sounds.ts `SoundPlan`). */
   async function build(hero: string, edits: SoundEdit[]): Promise<Buffer> {
     const kv = eventsOf(hero);
-    const plan = soundPlan(eventFiles(kv), edits);
+    const plan = soundPlan(eventFiles(kv), eventVolumes(kv), edits);
     if (plan.gone.length) log(`sounds: ${hero}: ${plan.gone.length} events are not in the game any more, first ${plan.gone[0]}`);
     if (plan.shared.length) log(`sounds: ${hero}: ${plan.shared.length} game files wanted by two sounds, the later kept, first ${plan.shared[0]}`);
     const wav = (sound: string) => fs.readFileSync(path.join(store, `${sound}.wav`));
-    const files = plan.files.map(({ stem, sound, volume }) => ({ path: `${stem}.wav`, data: wavAtVolume(wav(sound), volume) }));
+    const files = plan.files.map(({ stem, sound, volume, eventVolume }) => ({ path: `${stem}.wav`, data: wavAtVolume(wav(sound), volume, eventVolume) }));
     if (plan.events.length) {
       const { text } = editedEvents(kv, hero, plan.events);
       for (const sound of new Set(plan.events.map((e) => e.sound))) files.push({ path: soundPath(hero, sound).replace(/\.vsnd$/, '.wav'), data: wav(sound) });

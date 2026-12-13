@@ -151,6 +151,10 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     carry `rule: 2`. Not ported: main's rebuild of an older record at the next Dota update, since
     this branch does not rebuild own sounds after updates yet; such a record is built by the new
     rule when it is next edited.
+  - Such a sound is as loud as its slider says (#1053): the game's event still applies its own
+    volume on top of the file (977 of 2875 hero events play below 1), so the samples are scaled by
+    `slider x min(1 / event volume, headroom)`, the headroom stopping the loudest sample at about
+    -0.5 dBFS.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

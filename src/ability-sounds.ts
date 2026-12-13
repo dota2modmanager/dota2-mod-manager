@@ -81,6 +81,18 @@ export function eventFiles(kv: Kv3Block): Map<string, string[]> {
   return new Map([...kv.root.members].map(([name, ev]) => [name, filesOf(ev)] as const).filter(([, f]) => f.length));
 }
 
+/** Each event's own volume, which the game applies to the file's samples when it plays; an event without a readable positive one is left out and read as 1. */
+export function eventVolumes(kv: Kv3Block): Map<string, number> {
+  if (kv.root.kind !== 'object') return new Map();
+  const out = new Map<string, number>();
+  for (const [name, ev] of kv.root.members) {
+    const v = ev.kind === 'object' ? ev.members.get('volume') : undefined;
+    const n = v?.kind === 'number' ? numberOf(kv, v) : NaN;
+    if (Number.isFinite(n) && n > 0) out.set(name, n);
+  }
+  return out;
+}
+
 /**
  * A sound file of the game's as an events file names it, without its extension: where the user's
  * sound goes in its place (`<stem>.wav` in, `<stem>.vsnd_c` out). Null for a name that is not a
@@ -103,8 +115,8 @@ export function gameSoundStem(file: string): string | null {
  * to take: a sound played on top of the game's, or an event whose files are not plain paths.
  */
 export interface SoundPlan {
-  /** one per game file: its stem (gameSoundStem), the user's sound, its volume */
-  files: { stem: string; sound: string; volume: number }[];
+  /** one per game file: its stem (gameSoundStem), the user's sound, its volume, and the volume of the event it takes the place of, which the game applies on top (#1053) */
+  files: { stem: string; sound: string; volume: number; eventVolume: number }[];
   /** the edits that still need the events file */
   events: SoundEdit[];
   /** edits on events the game no longer has */
@@ -113,8 +125,8 @@ export interface SoundPlan {
   shared: string[];
 }
 
-/** The edits split by the rule above, over the game's events and their files. */
-export function soundPlan(events: Map<string, string[]>, edits: SoundEdit[]): SoundPlan {
+/** The edits split by the rule above, over the game's events and their files; `volumes` is eventVolumes. */
+export function soundPlan(events: Map<string, string[]>, volumes: Map<string, number>, edits: SoundEdit[]): SoundPlan {
   const plan: SoundPlan = { files: [], events: [], gone: [], shared: [] };
   for (const e of edits) {
     const files = events.get(e.event);
@@ -127,24 +139,44 @@ export function soundPlan(events: Map<string, string[]>, edits: SoundEdit[]): So
         plan.files.splice(at, 1);
         if (!plan.shared.includes(stem)) plan.shared.push(stem);
       }
-      plan.files.push({ stem, sound: e.sound, volume: e.volume });
+      plan.files.push({ stem, sound: e.sound, volume: e.volume, eventVolume: volumes.get(e.event) ?? 1 });
     }
   }
   return plan;
 }
 
+/** The loudest a boosted file may reach: about -0.5 dBFS of 32767, so it never clips. */
+const PEAK_CEILING = 30_934;
+
+/**
+ * The gain a replaced file's samples get (main's #1053). The game's event applies its own volume
+ * `ev` on top of the file, so the slider alone left a sound at slider x ev of its loudness (the
+ * chat wheel's ev is 0.2: a fifth). Made up for by 1/ev, capped at the headroom to PEAK_CEILING;
+ * a file already at that ceiling keeps the slider alone, no worse than before. ev 1 or above
+ * needs nothing. `peak` is the file's loudest sample, `slider` the user's 0..1.
+ */
+export function replaceGain(slider: number, ev: number, peak: number): number {
+  if (!(slider >= 0 && slider <= 1) || !Number.isFinite(ev) || ev <= 0 || ev >= 1 || peak <= 0) return slider;
+  return slider * Math.min(1 / ev, Math.max(PEAK_CEILING / peak, 1));
+}
+
 /**
  * A WAV played at `volume` (0..1) of its own loudness, for a sound that takes a game file's place
- * and so has no event of ours to carry a volume. 16-bit PCM only, as wavProblem asks.
+ * and so has no event of ours to carry a volume; boosted to make up for the game event's own
+ * `eventVolume` (replaceGain). 16-bit PCM only, as wavProblem asks.
  */
-export function wavAtVolume(wav: Buffer, volume: number): Buffer {
+export function wavAtVolume(wav: Buffer, volume: number, eventVolume = 1): Buffer {
   const out = Buffer.from(wav);
-  if (!(volume >= 0 && volume < 1) || wav.length < 12) return out;
+  if (!(volume >= 0 && volume <= 1) || wav.length < 12) return out;
   for (let at = 12; at + 8 <= out.length;) {
     const size = out.readUInt32LE(at + 4);
     if (out.toString('ascii', at, at + 4) === 'data') {
       const end = Math.min(at + 8 + size, out.length);
-      for (let i = at + 8; i + 2 <= end; i += 2) out.writeInt16LE(Math.round(out.readInt16LE(i) * volume), i);
+      let peak = 0;
+      for (let i = at + 8; i + 2 <= end; i += 2) peak = Math.max(peak, Math.abs(out.readInt16LE(i)));
+      const gain = replaceGain(volume, eventVolume, peak);
+      // the cap keeps every sample within 16 bits
+      if (gain !== 1) for (let i = at + 8; i + 2 <= end; i += 2) out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(out.readInt16LE(i) * gain))), i);
       break;
     }
     at += 8 + size + (size & 1);

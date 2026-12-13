@@ -4,8 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { editedEvents, eventFiles, eventsFile, gameSoundStem, heroEvents, heroesWithSounds, kvText, soundPath, soundPlan, wavAtVolume, wavProblem, type SoundEdit } from '../src/ability-sounds.ts';
-import type { Kv3Block, Kv3Node } from '../src/kv3.ts';
+import { editedEvents, eventFiles, eventsFile, gameSoundStem, heroEvents, heroesWithSounds, kvText, soundPath, soundPlan, eventVolumes, replaceGain, wavAtVolume, wavProblem, type SoundEdit } from '../src/ability-sounds.ts';
+import { readKv3, type Kv3Block, type Kv3Node } from '../src/kv3.ts';
+import { encodeKv3 } from './helpers/kv3-build.ts';
 
 const s = (value: string): Kv3Node => ({ kind: 'string', value });
 const obj = (o: Record<string, Kv3Node>): Kv3Node => ({ kind: 'object', members: new Map(Object.entries(o)) });
@@ -88,10 +89,10 @@ test('a replaced sound goes in at the game files its event plays; a layer or an 
     ['Null', ['null.vsnd']],
   ]);
   const e = (event: string, mode: SoundEdit['mode'], sound: string): SoundEdit => ({ event, mode, volume: 0.5, sound, name: '' });
-  const plan = soundPlan(events, [e('A', 'replace', 'one'), e('B', 'replace', 'two'), e('Null', 'replace', 'three'), e('A', 'layer', 'four'), e('Gone', 'replace', 'five')]);
+  const plan = soundPlan(events, new Map([['A', 0.3]]), [e('A', 'replace', 'one'), e('B', 'replace', 'two'), e('Null', 'replace', 'three'), e('A', 'layer', 'four'), e('Gone', 'replace', 'five')]);
   assert.deepEqual(plan.files, [
-    { stem: 'sounds/weapons/hero/lion/a', sound: 'one', volume: 0.5 },
-    { stem: 'sounds/weapons/hero/lion/shared', sound: 'two', volume: 0.5 },
+    { stem: 'sounds/weapons/hero/lion/a', sound: 'one', volume: 0.5, eventVolume: 0.3 },
+    { stem: 'sounds/weapons/hero/lion/shared', sound: 'two', volume: 0.5, eventVolume: 1 },
   ], 'two edits on one game file: the later one has it');
   assert.deepEqual(plan.shared, ['sounds/weapons/hero/lion/shared']);
   assert.deepEqual(plan.events.map((x) => x.sound), ['three', 'four']);
@@ -123,4 +124,37 @@ test("a WAV taking a game file's place carries the volume in its samples", () =>
   assert.deepEqual([0, 1, 2].map((i) => half.readInt16LE(44 + i * 2)), [500, -1000, 16384]);
   assert.deepEqual(wavAtVolume(wav, 1), wav, 'full volume is the file as it is');
   assert.deepEqual(wav.readInt16LE(44), 1000, 'the stored file is not touched');
+});
+
+// main's #1053: the game's event still applies its own volume on top of a replaced file (0.2 for
+// the chat wheel, 0.3 to 0.6 for pings), so a sound played at a fifth to a half of the file.
+test("a replaced file makes up for its event's own volume, never past the headroom", () => {
+  assert.equal(replaceGain(1, 0.2, 3000), 5, 'a quiet file under the chat wheel: five times');
+  assert.equal(replaceGain(0.5, 0.2, 3000), 2.5, 'the slider still counts');
+  assert.ok(Math.abs(replaceGain(1, 0.2, 15000) - 30934 / 15000) < 1e-9, 'capped at the headroom');
+  assert.equal(replaceGain(0.8, 0.2, 32767), 0.8, 'a file at full scale keeps the slider alone');
+  assert.equal(replaceGain(0.8, 1, 3000), 0.8, 'an event at 1 needs nothing');
+  assert.equal(replaceGain(0.8, 1.5, 3000), 0.8);
+  assert.equal(replaceGain(0.8, 0, 3000), 0.8);
+  assert.equal(replaceGain(0.8, 0.2, 0), 0.8, 'silence stays silence');
+});
+
+test("an event's volume is read from the events file, and one without a readable positive volume is left out", () => {
+  const kv = readKv3(encodeKv3({ obj: [['Wheel', { obj: [['volume', { dbl: 0.25 }]] }], ['Zero', { obj: [['volume', { dbl: 0 }]] }],
+    ['Text', { obj: [['volume', { str: 'loud' }]] }], ['None', { obj: [] }]] }));
+  assert.deepEqual([...eventVolumes(kv)], [['Wheel', 0.25]]);
+});
+
+test('a quiet WAV under a quiet event is boosted end to end, and a full-scale one is left as it is', () => {
+  const make = (samples: number[]) => {
+    const wav = Buffer.alloc(44 + samples.length * 2);
+    wav.write('RIFF', 0, 'ascii'); wav.write('WAVE', 8, 'ascii');
+    wav.write('fmt ', 12, 'ascii'); wav.writeUInt32LE(16, 16);
+    wav.write('data', 36, 'ascii'); wav.writeUInt32LE(samples.length * 2, 40);
+    samples.forEach((v, i) => wav.writeInt16LE(v, 44 + i * 2));
+    return wav;
+  };
+  const read = (b: Buffer) => Array.from({ length: (b.length - 44) / 2 }, (_, i) => b.readInt16LE(44 + i * 2));
+  assert.deepEqual(read(wavAtVolume(make([1000, -3000]), 1, 0.2)), [5000, -15000]);
+  assert.deepEqual(read(wavAtVolume(make([1000, -32768]), 1, 0.2)), [1000, -32768]);
 });

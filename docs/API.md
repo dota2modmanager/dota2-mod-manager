@@ -616,6 +616,14 @@ export function eventFiles(kv: Kv3Block): Map<string, string[]>
 
 Every event that plays files, with them, as the events file names them.
 
+### `eventVolumes`
+
+```ts
+export function eventVolumes(kv: Kv3Block): Map<string, number>
+```
+
+Each event's own volume, which the game applies to the file's samples when it plays; an event without a readable positive one is left out and read as 1.
+
 ### `gameSoundStem`
 
 ```ts
@@ -643,19 +651,32 @@ to take: a sound played on top of the game's, or an event whose files are not pl
 ### `soundPlan`
 
 ```ts
-export function soundPlan(events: Map<string, string[]>, edits: SoundEdit[]): SoundPlan
+export function soundPlan(events: Map<string, string[]>, volumes: Map<string, number>, edits: SoundEdit[]): SoundPlan
 ```
 
-The edits split by the rule above, over the game's events and their files.
+The edits split by the rule above, over the game's events and their files; `volumes` is eventVolumes.
+
+### `replaceGain`
+
+```ts
+export function replaceGain(slider: number, ev: number, peak: number): number
+```
+
+The gain a replaced file's samples get (main's #1053). The game's event applies its own volume
+`ev` on top of the file, so the slider alone left a sound at slider x ev of its loudness (the
+chat wheel's ev is 0.2: a fifth). Made up for by 1/ev, capped at the headroom to PEAK_CEILING;
+a file already at that ceiling keeps the slider alone, no worse than before. ev 1 or above
+needs nothing. `peak` is the file's loudest sample, `slider` the user's 0..1.
 
 ### `wavAtVolume`
 
 ```ts
-export function wavAtVolume(wav: Buffer, volume: number): Buffer
+export function wavAtVolume(wav: Buffer, volume: number, eventVolume = 1): Buffer
 ```
 
 A WAV played at `volume` (0..1) of its own loudness, for a sound that takes a game file's place
-and so has no event of ours to carry a volume. 16-bit PCM only, as wavProblem asks.
+and so has no event of ours to carry a volume; boosted to make up for the game event's own
+`eventVolume` (replaceGain). 16-bit PCM only, as wavProblem asks.
 
 ### `editedEvents`
 
