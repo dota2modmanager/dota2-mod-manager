@@ -11,16 +11,10 @@ import type { Check } from './channel-args.ts';
 /** The channels, by name. */
 export const UNPORTED: readonly string[] = [
   'catalog:changed',
-  'crash:seen',
-  'crash:send',
-  'crash:unseen',
   'creator:accept',
   'creator:fromRecord',
   'creator:history',
   'creator:upload',
-  'diag:forget',
-  'diag:send',
-  'diag:sent',
   'event:act',
   'event:download',
   'event:giftRedeem',
@@ -38,8 +32,7 @@ export const UNPORTED: readonly string[] = [
 /** The few the window asks at every start, answered with "nothing here" in the shape it expects
  *  (renderer/api/), so a feature that is not here stays out of sight instead of failing. */
 export const UNPORTED_QUIET: Readonly<Record<string, unknown>> = {
-  // no crash reports with answers to show
-  'crash:unseen': [],
+  // none now: every channel the window asks at start is answered
 };
 
 /** What a call to one of them says. */

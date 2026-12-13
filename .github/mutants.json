@@ -716,7 +716,7 @@
     },
     {
       "name": "the support report asks the toolchain for a function it never had",
-      "file": "src/ipc-diagnostics.ts",
+      "file": "src/diagnostics-gather.ts",
       "anchor": "toolchain: (() => {",
       "from": "try { return toolchain.state(); }",
       "to": "try { return toolchain.installed(); }",

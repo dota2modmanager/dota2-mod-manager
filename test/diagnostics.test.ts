@@ -201,7 +201,7 @@ test('diagnostic report does not expose the account name', () => {
 /*
  * What the main process gathers has to reach the file.
  *
- * ipc-diagnostics.js collects an `extra` object and buildReport copies it into the report one
+ * diagnostics-gather.ts collects an `extra` object and buildReport copies it into the report one
  * field at a time. The display list was added to the first on 2026-09-04, for the complaint that
  * a list "stops scrolling partway", and never to the second: no report ever carried it. The
  * graphics card, added on 2026-09-15, was dropped the same way, which is how the displays turned
@@ -213,11 +213,11 @@ test('diagnostic report does not expose the account name', () => {
  */
 test('every field the main process gathers for the report is copied into it', () => {
   const read = (rel: string) => fs.readFileSync(path.join(import.meta.dirname, '..', rel), 'utf8');
-  const gatherer = read('src/ipc-diagnostics.ts');
+  const gatherer = read('src/diagnostics-gather.ts');
   const builder = read('src/diagnostics.ts');
 
   const at = gatherer.indexOf('extra: {');
-  assert.ok(at > 0, 'ipc-diagnostics.js no longer passes an extra object; this test stopped reading');
+  assert.ok(at > 0, 'diagnostics-gather.ts no longer passes an extra object; this test stopped reading');
   const open = gatherer.indexOf('{', at);
   let depth = 0;
   let end = open;

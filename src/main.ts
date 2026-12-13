@@ -52,6 +52,7 @@ import { createBackgroundFit } from './background-fit-service.ts';
 import { carryOverFor } from './hud-repatch.ts';
 import { watchGame } from './game-launch.ts';
 import { createBisect } from './bisect-service.ts';
+import { recordCrash } from './crash-log.ts';
 import type { AppContext, AppProgress } from './app-context.ts';
 import type { BrowserWindow } from 'electron';
 
@@ -101,7 +102,11 @@ const appLog = createAppLog({ dir: () => app.getPath('userData'), mirror: proces
 const diag = (msg: string) => appLog.diag(msg);
 jailLogTo(diag);
 
-process.on('uncaughtException', (err) => diag(`uncaughtException: ${err?.stack || err}`));
+process.on('uncaughtException', (err) => {
+  diag(`uncaughtException: ${err?.stack || err}`);
+  // kept for the next start: counted in the statistics, and offered as a report (src/crash-log.ts)
+  try { recordCrash(app.getPath('userData'), app.getVersion(), 'main', String(err?.stack || err)); } catch { /* the log has it */ }
+});
 process.on('unhandledRejection', (reason) => diag(`unhandledRejection: ${(reason as Error | null)?.stack || reason}`));
 
 let win: BrowserWindow | undefined;

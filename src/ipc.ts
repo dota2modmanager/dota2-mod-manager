@@ -43,6 +43,7 @@ import { registerProfileIpc } from './ipc-profile.ts';
 import { registerAccountIpc } from './ipc-account.ts';
 import { registerCommunityIpc } from './ipc-community.ts';
 import { registerTelemetryIpc } from './ipc-telemetry.ts';
+import { registerReportIpc } from './ipc-report.ts';
 import { registerUnportedIpc } from './ipc-unported.ts';
 
 /** Register every channel the window can call. */
@@ -88,5 +89,6 @@ export function registerIpc(ctx: AppContext): void {
   registerAccountIpc(ctx);
   registerCommunityIpc(ctx);
   registerTelemetryIpc(ctx);
+  registerReportIpc(ctx);
   registerUnportedIpc(ctx);
 }

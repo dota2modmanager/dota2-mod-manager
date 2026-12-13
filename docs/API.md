@@ -53,6 +53,7 @@ the code, not in this page.
 | [`src/community-presets.ts`](#srccommunity-presetsts) | Community presets: the ones people published from the app, with their likes and dislikes (main's |
 | [`src/cosmetic-names.ts`](#srccosmetic-namests) | Display names come from Valve's installed localization, while schema names remain the keys |
 | [`src/courier-models.ts`](#srccourier-modelsts) | A courier look's models, under the Default Courier's paths. |
+| [`src/crash-log.ts`](#srccrash-logts) | The app's own crashes, kept for the next start (main's app/crash_log.rs): an exception nothing |
 | [`src/crash-watch.ts`](#srccrash-watchts) | Dota closing seconds after Play, told to the window with the mods that are new since it last |
 | [`src/creator-premod.ts`](#srccreator-premodts) | A draft as the catalog takes it: the archive h6rd/PreMod makes, and the rules the catalog's |
 | [`src/creator.ts`](#srccreatorts) | The author's drafts (issue #236, step 1): a mod being made for the catalog, kept on the author's |
@@ -63,6 +64,7 @@ the code, not in this page.
 | [`src/deep-links.ts`](#srcdeep-linksts) | d2mm:// links: a preset or a single mod clicked anywhere on the system, and on Linux, telling |
 | [`src/dev-harness.ts`](#srcdev-harnessts) | The switches that let a script drive the window: a screenshot after some clicks (MM_SHOT and |
 | [`src/diagnostics-files.ts`](#srcdiagnostics-filests) | What a support report reads off the disk: a folder's listing (names, sizes, dates, never the |
+| [`src/diagnostics-gather.ts`](#srcdiagnostics-gatherts) | The support report as the app gathers it, for the button that saves it (diag:export) and the |
 | [`src/diagnostics-render.ts`](#srcdiagnostics-renderts) | A support report laid out as text (src/diagnostics.ts gathers it): the one-screen summary, |
 | [`src/diagnostics.ts`](#srcdiagnosticsts) | A support report a user can send instead of a round of screenshots: Dota's own path and |
 | [`src/dir-names.ts`](#srcdir-namests) | A mod copied into the language folder by hand as `pakNN.vpk`, its name missing the `_dir`: the |
@@ -306,6 +308,7 @@ the code, not in this page.
 | [`src/remote-config.ts`](#srcremote-configts) | The one thing the app can be told after it has shipped. |
 | [`src/remove-everything.ts`](#srcremove-everythingts) | Taking out everything the app put into the game, in one go. |
 | [`src/repo-stars.ts`](#srcrepo-starsts) | How many stars the project has on GitHub, for the Home screen (renderer/home/). |
+| [`src/report-send.ts`](#srcreport-sendts) | "Report a problem" (main's owner_report.rs): the support report (src/diagnostics-gather.ts), |
 | [`src/resource-compiler.ts`](#srcresource-compilerts) | resourcecompiler.exe: Valve's compiler from the Dota 2 Workshop Tools, run on sources the app |
 | [`src/resource-rename.ts`](#srcresource-renamets) | A compiled file with paths it names given new names (main's formats/resource.rs renamed): in its |
 | [`src/resource.ts`](#srcresourcets) | Compiled Source 2 resources at the block level: the blocks of a file, one replaced by new bytes, |
@@ -3077,6 +3080,91 @@ a lobby would miss, not the look.
 @param log  a model left out, and why
 ```
 
+## src/crash-log.ts
+
+The app's own crashes, kept for the next start (main's app/crash_log.rs): an exception nothing
+caught in the main process is written to `crashes.json` in the app's data the moment it happens.
+
+The next start reads it twice. The usage statistics count the new ones (`crash:app`, only a
+number, src/telemetry.ts), and the window offers to send a report about them
+(renderer/ui/crash.ts): the report itself goes only on the user's word, or on its own when they
+ticked "send these without asking" once.
+
+The text is the exception's message and stack, with the home folder taken out, the same as
+everything else in the support report.
+
+### `CRASH_FILE`
+
+```ts
+export const CRASH_FILE = 'crashes.json'
+```
+
+The file, in the app's data.
+
+### `scrub`
+
+```ts
+export function scrub(text: string, home: string | null = os.homedir()): string
+```
+
+The home folder taken out of a text, case aside: `%USERPROFILE%` on Windows, `~` elsewhere.
+
+### `scrubPaths`
+
+```ts
+export function scrubPaths(text: string): string
+```
+
+Every absolute path in a text as `<path>`: a drive, a share, or a Unix home, media or mount.
+
+### `scrubNames`
+
+```ts
+export function scrubNames(text: string, names: string[]): string
+```
+
+The names of the user's own mods taken out of a text, the longest first.
+
+### `recordCrash`
+
+```ts
+export function recordCrash(dir: string, version: string, thread: string, text: string, at = new Date().toISOString()): void
+```
+
+Write one crash down now: when, the version, where (the process) and the text, scrubbed.
+
+### `countNew`
+
+```ts
+export function countNew(dir: string): number
+```
+
+The crashes the statistics have not counted yet, marked counted.
+
+### `unseenFull`
+
+```ts
+export const unseenFull = (dir: string): Crash[] => read(dir).filter((c) => c.seen !== true)
+```
+
+The same crashes as written: the report carries them.
+
+### `unseen`
+
+```ts
+export const unseen = (dir: string) => unseenFull(dir).map((c) => ({ at: c.at, version: c.version, thread: c.thread, text: c.text }))
+```
+
+The crashes the window has not offered a report about yet: only what the user reads.
+
+### `markSeen`
+
+```ts
+export function markSeen(dir: string): void
+```
+
+After the window asked (or sent on its own): the next start does not ask about these again.
+
 ## src/crash-watch.ts
 
 Dota closing seconds after Play, told to the window with the mods that are new since it last
@@ -3620,6 +3708,37 @@ export function tailLog(file: string, maxBytes: number): string | null
 ```
 
 The last `maxBytes` of a log file, or null when it cannot be read.
+
+## src/diagnostics-gather.ts
+
+The support report as the app gathers it, for the button that saves it (diag:export) and the
+one that sends it (diag:send, src/ipc-report.ts): the report and its files, and the zip's
+entries built from them. What only Electron knows (the windows, the screens, the graphics card)
+is asked of the parts handed in.
+
+### `GatherDeps`
+
+```ts
+export type GatherDeps = Pick<AppContext, 'autoUpdater' | 'catalog' | 'dotaIsRunning' | 'icons' | 'installer' | 'library' | 'logFile'
+```
+
+What the report is gathered from.
+
+### `gatherReport`
+
+```ts
+export async function gatherReport({ autoUpdater, catalog, dotaIsRunning, icons, installer, library, logFile, remoteConfig, schemaService, settings, toolchain, compiler, rendererErrors, lastUpdateError, app, BrowserWindow, screen, }: GatherDeps)
+```
+
+The report and its files, gathered now.
+
+### `reportEntries`
+
+```ts
+export function reportEntries({ report, files }: Awaited<ReturnType<typeof gatherReport>>, manifest: string): [string, Buffer][]
+```
+
+The zip's entries, by name: the summary, the full report, the raw one, the files, the manifest.
 
 ## src/diagnostics-render.ts
 
@@ -19588,6 +19707,118 @@ export function createRepoStars({ cacheFile, fetch = globalThis.fetch, now = Dat
 
 The star count for Home, cached on disk and asked for again after six hours.
 
+## src/report-send.ts
+
+"Report a problem" (main's owner_report.rs): the support report (src/diagnostics-gather.ts),
+what the user wrote and the screenshots they pasted, sent in one zip to our report service
+instead of being saved for them to attach somewhere.
+
+The service answers a short number the user can say in Discord, and a secret that stays here
+(`reports-sent.json` in the app's data), so they can see what became of a report or take it back.
+
+Nothing leaves without the button: no report is ever sent on its own, except an app crash's short
+one when the user ticked "send these without asking". The words go to the service as the user
+typed them; the report itself has the home folder taken out of every path, as the saved one has.
+
+### `REPORT_API`
+
+```ts
+export const REPORT_API = 'https://report.dota2modmanager.com'
+```
+
+Ours: a Cloudflare Worker on the project's domain. MM_REPORT_URL points a test elsewhere.
+
+### `MAX_ZIP`
+
+```ts
+export const MAX_ZIP = 12 * 1024 * 1024
+```
+
+What the service takes; checked here too, so a big paste fails before the upload, not after it.
+
+### `MAX_SHOTS`
+
+```ts
+export const MAX_SHOTS = 3
+```
+
+The most screenshots a report carries.
+
+### `decodeShot`
+
+```ts
+export function decodeShot(text: string): { ext: 'png' | 'jpg'; bytes: Buffer } | null
+```
+
+A pasted picture, as the window hands it over: a data URL or bare base64 of a PNG or JPEG.
+
+### `meta`
+
+```ts
+export const meta = (version: string, os: string, lang: string, note: string, discord: string | null, shots: number): string
+```
+
+The header the service lists a report by: never more than these fields, and the words cut short
+ (the whole text is in the zip).
+
+### `crashMeta`
+
+```ts
+export const crashMeta = (version: string, os: string, lang: string, note: string, signature: string): string
+```
+
+The header of a crash report: `kind` crash, and the signature to group the same crash by.
+
+### `signature`
+
+```ts
+export function signature(text: string): string
+```
+
+The same crash from two machines gets the same signature: the line of our code it came from,
+ or the message when there is none. FNV-1a, enough to group by.
+
+### `refused`
+
+```ts
+export function refused(status: number, body: Buffer): string
+```
+
+The service's refusals, as words the window has its own text for.
+
+### `ReportRefused`
+
+```ts
+export class ReportRefused extends Error {}
+```
+
+A refusal the window says in its own words (`off`, `note`, `big`, `offline`, `busy`, ...).
+
+### `zipOf`
+
+```ts
+export function zipOf(entries: [string, Buffer][]): Buffer
+```
+
+One zip, out of named entries.
+
+### `ReportDeps`
+
+```ts
+export interface ReportDeps
+```
+
+What the reports are made of, asked when one is sent.
+
+### `createReports`
+
+```ts
+export function createReports({ userData, version, lang, off, accountName, crashFacts, ownNames, logFile, log = () => {} }: ReportDeps)
+```
+
+The reports: sending one, the ones sent from here (kept with their secrets in
+`reports-sent.json`), and taking one back.
+
 ## src/resource-compiler.ts
 
 resourcecompiler.exe: Valve's compiler from the Dota 2 Workshop Tools, run on sources the app
@@ -21664,7 +21895,7 @@ The counts createTelemetry keeps.
 ### `createTelemetryService`
 
 ```ts
-export function createTelemetryService({ telemetry, switchedOn, remoteOff, facts, log = () => {}, now = Date.now }: { telemetry: Telemetry; switchedOn: () => boolean; remoteOff: () => boolean; facts: () => Facts; log?: (line: string) => void; now?: () => number; })
+export function createTelemetryService({ telemetry, switchedOn, remoteOff, facts, newCrashes = () => 0, log = () => {}, now = Date.now }: { telemetry: Telemetry; switchedOn: () => boolean; remoteOff: () => boolean; facts: () => Facts; newCrashes?: () => number; log?: (line: string) => void; now?: () => number; })
 ```
 
 The owner's half: whether it is on, the ping as it would go, the daily send, the switch and the
@@ -21674,6 +21905,7 @@ window's two channels' answers.
 @param switchedOn Settings' switch: counting goes on while it is
 @param remoteOff whether the signed config switched `telemetry` off: nothing is sent then
 @param facts what the app knows about itself now
+@param newCrashes the app's crashes not counted yet, marked counted
 ```
 
 ## src/terrain-age.ts

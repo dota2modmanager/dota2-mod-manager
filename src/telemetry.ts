@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { direct } from './net-direct.ts';
+import { countNew } from './crash-log.ts';
 import { buildToken, statKeysFor, type StatCategory } from './download-stats.ts';
 import { jailRoots } from './write-jail.ts';
 
@@ -211,6 +212,7 @@ export function telemetryFor({ userData, settings, library, catalogMods, feature
       portable: !!process.env.PORTABLE_EXECUTABLE_DIR, beta: appVersion().includes('-'), discord: !!settings.get('account'),
       records: library.list() as Record<string, unknown>[], modsData: catalogMods(),
     }),
+    newCrashes: () => countNew(userData),
     log,
   });
 }
@@ -224,9 +226,11 @@ export type Telemetry = ReturnType<typeof createTelemetry>;
  * @param switchedOn Settings' switch: counting goes on while it is
  * @param remoteOff whether the signed config switched `telemetry` off: nothing is sent then
  * @param facts what the app knows about itself now
+ * @param newCrashes the app's crashes not counted yet, marked counted
  */
-export function createTelemetryService({ telemetry, switchedOn, remoteOff, facts, log = () => {}, now = Date.now }: {
-  telemetry: Telemetry; switchedOn: () => boolean; remoteOff: () => boolean; facts: () => Facts; log?: (line: string) => void; now?: () => number;
+export function createTelemetryService({ telemetry, switchedOn, remoteOff, facts, newCrashes = () => 0, log = () => {}, now = Date.now }: {
+  telemetry: Telemetry; switchedOn: () => boolean; remoteOff: () => boolean; facts: () => Facts;
+  newCrashes?: () => number; log?: (line: string) => void; now?: () => number;
 }) {
   /** Switched on in Settings and not switched off by the remote config. */
   const on = () => switchedOn() && !remoteOff();
@@ -258,9 +262,15 @@ export function createTelemetryService({ telemetry, switchedOn, remoteOff, facts
   return {
     ping,
     sendIfDue,
+    /** What a crash report carries of the statistics: the ping without its install number and counts. */
+    crashFacts() { const { id: _id, usage: _usage, ...rest } = ping(); return rest; },
+    /** The user's own mods' names, which a crash report's log tail must not carry. */
+    ownNames: () => ownNames(facts()),
     /** The daily send, for as long as the app runs. */
     start(): void {
       if (!telemetry.official()) return;
+      // the app's crashes since the last start, as a number (src/crash-log.ts): counted once each
+      if (switchedOn()) for (let n = newCrashes(); n > 0; n--) telemetry.count('crash:app');
       const look = () => { void sendIfDue().finally(() => setTimeout(look, LOOK_EVERY_MS).unref?.()); };
       // a test run (MM_TELEMETRY_URL) does not wait for the start to settle
       setTimeout(look, pointedElsewhere() ? 5_000 : FIRST_WAIT_MS).unref?.();

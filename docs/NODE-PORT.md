@@ -385,6 +385,19 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     pings. The `telemetry` setting now defaults to on, as main's does, and the signed config can
     switch `telemetry` (and `report`) off. Main's count of an update installing itself without the
     window has no place here: the Node build has no such install.
+  - Report a problem and the app's own crashes (`diag:send`, `diag:sent`, `diag:forget`,
+    `crash:unseen`, `crash:seen`, `crash:send`; `src/report-send.ts`, `src/crash-log.ts`,
+    `src/ipc-report.ts`): from `owner_report.rs` and `app/crash_log.rs`. The support report the
+    save button writes (now gathered in `src/diagnostics-gather.ts` for both buttons) goes to the
+    report service with the user's words first and up to three pasted PNG or JPEG pictures, the
+    Discord name only when ticked; the number and secret it answers are kept in
+    `userData/reports-sent.json`, the newest five asked what became of them, and one can be taken
+    back. An exception nothing caught in the main process is written to `userData/crashes.json`
+    with the home folder taken out; the next start counts it in the statistics (`crash:app`) and
+    the window offers its short report: the crashes, the ping's facts without the install number,
+    and the last 50 log lines with every path and the user's own mods' names taken out, signed by
+    the first `at` line. Main's native stack frames and webview retry chains are Rust and Windows
+    things with nothing here to match.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 
