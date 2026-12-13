@@ -331,6 +331,9 @@ const EN = {
   "Портрет в выборе героя: {0}": "Hero picker portrait: {0}",
   "Не скачался ValveResourceFormat, он нужен, чтобы перекрасить картинки": "ValveResourceFormat did not download, and repainting pictures needs it",
   "Ни один файл не взял цвет: {0}": "None of the files took the colour: {0}",
+  "Не удалось открыть архив мода: {0}": "Could not open the mod's archive: {0}",
+  "Звука нет ни в моде, ни в папке игры": "The sound is in neither the mod nor the game folder",
+  "Звук слишком большой, чтобы его послушать здесь": "The sound is too big to hear here",
 } satisfies Record<string, string>;
 
 export default EN;

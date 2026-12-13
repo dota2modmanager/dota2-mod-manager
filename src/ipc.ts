@@ -36,6 +36,7 @@ import { registerMenuPanelsIpc } from './ipc-menu-panels.ts';
 import { registerMusicIpc } from './ipc-music.ts';
 import { registerCursorIpc } from './ipc-cursor.ts';
 import { registerPortraitsIpc } from './ipc-portraits.ts';
+import { registerModSoundsIpc } from './ipc-mod-sounds.ts';
 import { registerUnportedIpc } from './ipc-unported.ts';
 
 /** Register every channel the window can call. */
@@ -74,5 +75,6 @@ export function registerIpc(ctx: AppContext): void {
   registerMusicIpc(ctx);
   registerCursorIpc(ctx);
   registerPortraitsIpc(ctx);
+  registerModSoundsIpc(ctx);
   registerUnportedIpc(ctx);
 }

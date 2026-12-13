@@ -53,3 +53,6 @@ export function createLargeAnswers({ now = Date.now, smallest = SMALLEST, slice 
     get waiting() { return held.size; },
   };
 }
+
+/** The one store behind preview3d:slice, which src/page/api.js asks for the large pieces of any channel's answer. */
+export const sharedLargeAnswers = createLargeAnswers();

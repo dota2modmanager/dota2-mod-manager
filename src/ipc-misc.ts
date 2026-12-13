@@ -14,8 +14,8 @@ import type { AppContext } from './app-context.ts';
 
 /** Register this module's channels, over the services and callbacks src/main.ts hands it. */
 export function registerMiscIpc({
-  installer, library,
-}: Pick<AppContext, 'installer' | 'library'>): void {
+  installer, library, modSounds,
+}: Pick<AppContext, 'installer' | 'library' | 'modSounds'>): void {
   const { ipcMain, shell } = electron();
   ipcMain.handle('misc:openLangFolder', () => {
     try {
@@ -54,9 +54,11 @@ export function registerMiscIpc({
     return { ok: true };
   });
 
-  ipcMain.handle('misc:cacheSize', () => installer.downloadCacheSize());
+  // the last mod heard and the last movie seen count with the archives and go with them
+  ipcMain.handle('misc:cacheSize', () => installer.downloadCacheSize() + modSounds.folderSize());
   ipcMain.handle('misc:clearCache', () => {
     installer.clearDownloadCache();
+    modSounds.forget();
     return { ok: true };
   });
   // the folder the archives sit in, for whoever wants to look at them or copy one out

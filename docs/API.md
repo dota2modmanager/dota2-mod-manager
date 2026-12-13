@@ -187,6 +187,8 @@ the code, not in this page.
 | [`src/mod-parts.ts`](#srcmod-partsts) | The items inside an installed hero pack, and the pack without some of them. |
 | [`src/mod-preview-pick.ts`](#srcmod-preview-pickts) | Which picture a mod gives, and whether it is worth showing (src/mod-preview.ts makes it, caches |
 | [`src/mod-preview.ts`](#srcmod-previewts) | A picture for a mod that came with none, taken out of the mod itself. |
+| [`src/mod-sounds-service.ts`](#srcmod-sounds-servicets) | A catalog sound mod heard before it goes in, and a menu background's movie seen before it goes in |
+| [`src/mod-sounds.ts`](#srcmod-soundsts) | A catalog sound mod heard before it goes in (main's catalog/mod_sounds.rs): the mod window lists |
 | [`src/mod-update.ts`](#srcmod-updatets) | A catalog mod brought to the version the catalog has now, in the place it already had. |
 | [`src/model-attachments.ts`](#srcmodel-attachmentsts) | A model put under a plain hero's path with its attachments in the plain model's order (Discord, |
 | [`src/model-bodygroups.ts`](#srcmodel-bodygroupsts) | A model with some of its body groups shown differently by default. |
@@ -303,6 +305,7 @@ the code, not in this page.
 | [`src/vpk-shared.ts`](#srcvpk-sharedts) | One VPK index opened once for a burst of reads: the game's pak01, which the item builder reads |
 | [`src/vpk-write.ts`](#srcvpk-writets) | Writing a Source-engine VPK: one self-contained file from a list of entries, a multi-part index |
 | [`src/vpk.ts`](#srcvpkts) | The VPK format, in one place for everything that reads or writes one: the reader |
+| [`src/vsnd.ts`](#srcvsndts) | A compiled sound (.vsnd_c) made into something the window can play (main's formats/vsnd.rs). |
 | [`src/vtex.ts`](#srcvtexts) | The picture inside a compiled Source 2 texture, when it is already a picture. |
 | [`src/ward-rings-service.ts`](#srcward-rings-servicets) | The wardRings setting as a record in My mods: a pak of its own in the language folder |
 | [`src/ward-rings.ts`](#srcward-ringsts) | Rings on the ground around placed wards: yellow at the Observer's vision (1600), blue at the |
@@ -9217,6 +9220,14 @@ export function createLargeAnswers({ now = Date.now, smallest = SMALLEST, slice 
 
 The store behind one channel's answers.
 
+### `sharedLargeAnswers`
+
+```ts
+export const sharedLargeAnswers = createLargeAnswers()
+```
+
+The one store behind preview3d:slice, which src/page/api.js asks for the large pieces of any channel's answer.
+
 ## src/library-pick.ts
 
 A library cosmetic as the self-contained pick a preset keeps.
@@ -11270,6 +11281,121 @@ Pictures for mods that came with none, cached in userData.
 @param deps.images test seam for decode/resize
 @param deps.run test seam for the texture tool, which is somebody else's program
 ```
+
+## src/mod-sounds-service.ts
+
+A catalog sound mod heard before it goes in, and a menu background's movie seen before it goes in
+(main's owner/owner_mod_sounds.rs). The mod window asks for the list of a mod's sounds once the
+player clicks to hear them, and for one sound at a time as each is played. Nothing is written to
+the game; its pak01 is only read, for the sounds of a mod that brings none of its own and only
+points events at the game's.
+
+### `createModSounds`
+
+```ts
+export function createModSounds({ userData, gamePath, download, progress, log }: { userData: string; gamePath: () => string | null; /** the catalog's archive, the one an install would use */ download: (category: string, file: string) => Promise<string>; progress: (evt: AppProgress) => void; log: (msg: string) => void; })
+```
+
+The sounds and movies of catalog mods, heard and seen from their archives.
+
+### `ModSounds`
+
+```ts
+export type ModSounds = ReturnType<typeof createModSounds>
+```
+
+What createModSounds gives.
+
+## src/mod-sounds.ts
+
+A catalog sound mod heard before it goes in (main's catalog/mod_sounds.rs): the mod window lists
+the sounds inside the mod and plays the one clicked (src/ipc-mod-sounds.ts answers, src/vsnd.ts
+decodes).
+
+The archive is the catalog's own download, the one an install would use. Its VPKs are put beside
+each other in one folder of the app's data, once per version of the archive, and read from
+there: an index holds only a VPK's tree, so a music pack of 80 MB costs its tree in memory. One
+mod is kept at a time; opening another replaces it. Nothing is written to the game.
+
+Which sounds a mod is heard by: the ones it brings. Many announcer and mega-kill mods bring none
+and only point the game's events at other sounds of the game's; for those the sounds their events
+name are listed, to be read out of the game's pak01 when it has them. A mod that brings sounds of
+its own is not listed by its events, since an events file names every sound of the hero or the
+announcer, the game's unchanged ones too.
+
+### `SOUND_CATEGORIES`
+
+```ts
+export const SOUND_CATEGORIES = ['hero-sounds', 'sounds', 'announcers', 'mega-kill', 'music'] as const
+```
+
+The catalog's categories whose mods are sounds.
+
+### `MOST_LISTED`
+
+```ts
+export const MOST_LISTED = 400
+```
+
+No list is longer than this: an announcer's events name a thousand lines.
+
+### `isVolume`
+
+```ts
+export function isVolume(name: string): boolean
+```
+
+A file name that is a numbered volume of a multi-part VPK, not one to open.
+
+### `stampOf`
+
+```ts
+export function stampOf(zip: string): string
+```
+
+Which version of an archive this is: its size and when it was written.
+
+### `OpenedSounds`
+
+```ts
+export interface OpenedSounds
+```
+
+A mod's VPKs, opened.
+
+### `openSounds`
+
+```ts
+export function openSounds(zip: string, root: string, key: string): OpenedSounds
+```
+
+The mod's archive at `zip` opened for listening, its VPKs in `root`: the ones there when they
+ are of this mod (`key`) and this version of its archive, put there anew otherwise.
+
+### `compiledSound`
+
+```ts
+export function compiledSound(named: string): string | null
+```
+
+The path a sound an events file names is compiled to; null for one that is not a plain path under sounds/.
+
+### `ListedSound`
+
+```ts
+export interface ListedSound { path: string; game: boolean }
+```
+
+One sound of the list, and whether it is read out of the game's pak01 rather than the mod.
+
+### `soundListing`
+
+```ts
+export function soundListing(own: string[], named: string[], gameHas: (p: string) => boolean): ListedSound[]
+```
+
+The sounds a mod is heard by: those it brings, or else those its events name that the game
+ has; never more than MOST_LISTED, and each once.
 
 ## src/mod-update.ts
 
@@ -18858,6 +18984,63 @@ Hands on from [`src/vpk-write.ts`](#srcvpk-writets): `crc32`, `entryAt`, `buildV
 Hands on from [`src/vpk-pack.ts`](#srcvpk-packts): `findContentRoot`, `packFolder`.
 
 Hands on from [`src/hero-names.ts`](#srchero-namests): `heroDisplayName`.
+
+## src/vsnd.ts
+
+A compiled sound (.vsnd_c) made into something the window can play (main's formats/vsnd.rs).
+
+The audio sits after the resource's header and blocks, as it was compiled: MP3 as it is, PCM
+without a header of its own. A newer sound says its format in a CTRL block (KV3); an older one
+packs it into the first bytes of its DATA block. MP3 goes to the window as it is, PCM with a
+WAV header in front. ADPCM is a format the window cannot play, and is said so.
+
+### `Codec`
+
+```ts
+export type Codec = 'pcm8' | 'pcm16' | 'mp3' | 'adpcm'
+```
+
+How the samples are stored.
+
+### `SoundInfo`
+
+```ts
+export interface SoundInfo { codec: Codec; rate: number; channels: number; seconds: number; start: number; len: number }
+```
+
+What a sound's header says, and where its audio is.
+
+### `Playable`
+
+```ts
+export interface Playable { mime: 'audio/mpeg' | 'audio/wav'; bytes: Buffer; seconds: number; silent: boolean }
+```
+
+A sound ready for the window: its type, its bytes, how long it lasts, and whether it is all silence.
+
+### `soundInfo`
+
+```ts
+export function soundInfo(file: Buffer): SoundInfo
+```
+
+The sound's format and where its audio lies; an error for a file that is not one.
+
+### `wav`
+
+```ts
+export function wav(pcm: Buffer, rate: number, channels: number, depth: 8 | 16): Buffer
+```
+
+PCM with a WAV header in front.
+
+### `playable`
+
+```ts
+export function playable(file: Buffer): Playable
+```
+
+The sound as the window plays it; an error 'ADPCM' for that format, which it cannot.
 
 ## src/vtex.ts
 

@@ -3,13 +3,13 @@
  * the toolchain's own process (src/model-glb.ts), one at a time, and is kept per game build. */
 import { electron } from './electron.ts';
 import { errorText } from './error-text.ts';
-import { createLargeAnswers } from './large-answer.ts';
+import { sharedLargeAnswers } from './large-answer.ts';
 import type { AppContext } from './app-context.ts';
 
 /** Register this module's channels, over the services src/main.ts hands it. */
 export function registerPreview3dIpc({ heroPreview, toolchain, diag }: Pick<AppContext, 'heroPreview' | 'toolchain' | 'diag'>): void {
   const { ipcMain } = electron();
-  const large = createLargeAnswers();
+  const large = sharedLargeAnswers;
   // the pieces of an answer too big for one message, which preload.js fetches (src/large-answer.ts)
   ipcMain.handle('preview3d:slice', (e, id, offset) => large.slice(id, offset));
   ipcMain.handle('preview3d:models', async (e, hero, slots) => {

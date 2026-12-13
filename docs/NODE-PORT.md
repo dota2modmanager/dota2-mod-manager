@@ -228,6 +228,18 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     the copies in force and goes before the earliest mod it started from; it follows the background
     fit's pass and a Dota update. On this machine's game: the Dark Carnival's two parts and two
     tiles, "Emporium of Curiosities" and "Trove of Terror".
+  - Listening to a catalog sound mod, and seeing a menu background's movie, before either goes in
+    (`catalog:modSounds`, `catalog:modSound`, `catalog:modMovie`; `src/mod-sounds.ts`,
+    `src/mod-sounds-service.ts`, `src/vsnd.ts`): from `crates/mm-core/src/catalog/mod_sounds.rs` and
+    `formats/vsnd.rs`. The archive's VPKs go side by side into `userData/mod-sounds`, once per
+    version of the archive and one mod at a time, and are read by their trees. A mod is heard by the
+    sounds it brings; a mod that brings none (many announcers and mega-kills only point events at the
+    game's sounds) by the sounds its events name, read out of the game's pak01. MP3 goes to the
+    window as it is, PCM with a WAV header, ADPCM is said to be unplayable. A sound or movie bigger
+    than one message comes over `preview3d:slice`, whose store is now shared by every channel. The
+    folder counts with the download cache and goes with it. On this machine's game: Lion's taunt
+    (MP3), Witch Doctor's maledict (PCM), the Meepo announcer's 287 lines and Axe's 22 mega-kill
+    lines out of pak01, a 45-track music pack, and the Brewmaster background's WebM.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 
