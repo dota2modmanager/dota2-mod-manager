@@ -1,12 +1,14 @@
-/* The channels of the author's drafts (issue #236, step 1): the drafts, one saved, a style's VPK or
- * picture picked, one deleted, and one written out as an archive for the catalog's maintainer. The
- * thinking is in src/creator.ts; this asks the user for the files and where to save. */
+/* The channels of the author's drafts (issue #236, main's owner_creator.rs): the drafts and the
+ * upload terms, one saved, a style's VPK or picture picked, one deleted, and one written out as an
+ * archive for the catalog's maintainer. The thinking is in src/creator.ts; this asks the user for
+ * the files and where to save. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { electron } from './electron.ts';
 import { errorText } from './error-text.ts';
 import { t } from './i18n.ts';
-import { createCreator, type Creator, type Draft } from './creator.ts';
+import { createCreator, UPLOAD_CONSENT_VERSION, type Creator, type Draft } from './creator.ts';
+import { previewWebp } from './creator-preview.ts';
 import { catalogProblems } from './creator-premod.ts';
 import type { AppContext } from './app-context.ts';
 
@@ -19,7 +21,7 @@ const MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg'
 export function registerCreatorIpc({ win }: Pick<AppContext, 'win'>): void {
   const { app, dialog, ipcMain } = electron();
   let creator: Creator | null = null;
-  const store = () => (creator ||= createCreator({ userDataDir: app.getPath('userData') }));
+  const store = () => (creator ||= createCreator({ userDataDir: app.getPath('userData'), preview: previewWebp }));
   const answer = async <T>(fn: () => T | Promise<T>) => {
     try { return { ok: true as const, ...(await fn()) }; } catch (err) { return { error: errorText(err) }; }
   };
@@ -41,7 +43,13 @@ export function registerCreatorIpc({ win }: Pick<AppContext, 'win'>): void {
     problems: catalogProblems(d),
   });
 
-  ipcMain.handle('creator:list', () => answer(() => ({ drafts: store().list().map(shown) })));
+  ipcMain.handle('creator:list', () => answer(() => ({
+    drafts: store().list().map(shown),
+    consent: store().consent(UPLOAD_CONSENT_VERSION),
+    // sending needs the token a release carries; this build does not send yet
+    uploader: false,
+  })));
+  ipcMain.handle('creator:accept', () => answer(() => ({ consent: store().acceptTerms(UPLOAD_CONSENT_VERSION, new Date().toISOString()) })));
   ipcMain.handle('creator:save', (e, id, fields) => answer(() => ({ draft: shown(store().save(id || null, fields || {})) })));
   ipcMain.handle('creator:attach', (e, id, style, kind) => answer(async () => {
     const vpk = kind === 'vpk';
@@ -54,8 +62,9 @@ export function registerCreatorIpc({ win }: Pick<AppContext, 'win'>): void {
     return { draft: shown(store().attach(id, style, vpk ? 'vpk' : 'picture', res.filePaths[0])) };
   }));
   ipcMain.handle('creator:remove', (e, id) => answer(() => { store().remove(id); return {}; }));
-  ipcMain.handle('creator:export', (e, id, previews) => answer(async () => {
-    const { name, zip } = store().bundle(id, Array.isArray(previews) ? previews : []);
+  // the previews are made here (src/creator-preview.ts): what an older window sends second is not read
+  ipcMain.handle('creator:export', (e, id) => answer(async () => {
+    const { name, zip } = await store().bundle(id);
     const res = await dialog.showSaveDialog(win(), {
       title: t('Сохранить мод для каталога'),
       defaultPath: path.join(app.getPath('downloads'), name),

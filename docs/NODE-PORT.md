@@ -398,6 +398,15 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     and the last 50 log lines with every path and the user's own mods' names taken out, signed by
     the first `at` line. Main's native stack frames and webview retry chains are Rust and Windows
     things with nothing here to match.
+  - The author's drafts in main's shape (`creator:accept`; `src/creator.ts`,
+    `src/creator-premod.ts`, `src/creator-preview.ts`): from `tools/creator.rs` and
+    `creator_preview.rs`. A draft keeps main's fields (subcategory, the author mode and link, a
+    second credit, a video, the catalog's tag switches, two circle colours per style), reads an
+    older draft into them and keeps fields it does not know; the catalog's rules add a picked hero
+    and a title after the hero's name; each style's zip holds `pakNN_dir.vpk`, named from the mod;
+    mod.json credits the author and the second credit as names or links. The 854x480 WebP preview
+    is made here, as main makes it, by Chromium in a hidden sandboxed window, because main's form
+    no longer sends one. The upload terms are recorded per install in `creator/consent.json`.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

@@ -55,8 +55,9 @@ the code, not in this page.
 | [`src/courier-models.ts`](#srccourier-modelsts) | A courier look's models, under the Default Courier's paths. |
 | [`src/crash-log.ts`](#srccrash-logts) | The app's own crashes, kept for the next start (main's app/crash_log.rs): an exception nothing |
 | [`src/crash-watch.ts`](#srccrash-watchts) | Dota closing seconds after Play, told to the window with the mods that are new since it last |
-| [`src/creator-premod.ts`](#srccreator-premodts) | A draft as the catalog takes it: the archive h6rd/PreMod makes, and the rules the catalog's |
-| [`src/creator.ts`](#srccreatorts) | The author's drafts (issue #236, step 1): a mod being made for the catalog, kept on the author's |
+| [`src/creator-premod.ts`](#srccreator-premodts) | A draft as the catalog takes it (main's tools/creator.rs): the archive h6rd/PreMod makes, and the rules the catalog's |
+| [`src/creator-preview.ts`](#srccreator-previewts) | The catalog's preview of a draft's style (main's tools/creator_preview.rs): the author's picture |
+| [`src/creator.ts`](#srccreatorts) | The author's drafts (issue #236, main's tools/creator.rs): a mod being made for the catalog, kept |
 | [`src/cursor-files.ts`](#srccursor-filests) | The files Dota's cursors are made of, in game\\dota\\resource\\cursor: no compiler, no pak. |
 | [`src/cursor-maker-service.ts`](#srccursor-maker-servicets) | The service the cursor:* channels call (src/cursor-maker.ts): the game's cursors to draw over, |
 | [`src/cursor-maker.ts`](#srccursor-makerts) | A cursor set of the user's own (the Workshop's "Own cursor"): every cursor of the game drawn by the |
@@ -3218,12 +3219,12 @@ export function createCrashWatch({ lastGood, setLastGood, mods, now = Date.now, 
 
 ## src/creator-premod.ts
 
-A draft as the catalog takes it: the archive h6rd/PreMod makes, and the rules the catalog's
+A draft as the catalog takes it (main's tools/creator.rs): the archive h6rd/PreMod makes, and the rules the catalog's
 upload page (h6rd/Dota2PornFxWeb, upload.js) holds a mod to. An author who sends this archive
 sends what rotten's own tool would have made, so nobody repacks it by hand.
 
 PreMod's archive, one per mod:
-  <name>.zip    the VPK, zipped on its own
+  <name>.zip    the VPK, zipped on its own as pakNN_dir.vpk
   <name>.webp   the preview, 854×480
   mod.json      the catalog entry: name, preview, file, tags, links
   hash.json     mod_name, and the sha256 of the VPK and of its zip
@@ -3231,7 +3232,7 @@ A mod with styles carries one zip and one preview per style, named `<name> <labe
 them in mod.json the way the catalog lists styles. What the upload form asks besides the files
 (category, hero, description, the mod it updates) goes in submit.json, under the form's names.
 
-The rules are the upload page's: a Latin name with single spaces, 29 characters at most (39 for
+The rules are the upload page's: a Latin name with single spaces (or a hero's hyphen), 29 characters at most (39 for
 the two heroes whose names are that long), the hero's name in it for a hero's mod, no more than
 three styles with labels of 12 characters, and 100 MB for the whole archive.
 
@@ -3243,10 +3244,18 @@ export const MAX_STYLES = 3
 
 The most looks one catalog mod may have.
 
+### `latinName`
+
+```ts
+export const latinName = (s: string): boolean => s !== '' && s.split(/[ -]/).every((w) => /^[a-zA-Z0-9]+$/.test(w))
+```
+
+The upload page's rule: Latin words, separated once by a space or the hyphen in a hero's name.
+
 ### `catalogProblems`
 
 ```ts
-export function catalogProblems(d: { name: string; category: string; hero: string; styles: { label: string }[] }): string[]
+export function catalogProblems(d: Ruled): string[]
 ```
 
 What the draft needs to fit the catalog's rules, beyond what is still missing, in words.
@@ -3259,32 +3268,103 @@ export const isWebp = (b: Buffer | Uint8Array | null | undefined): boolean
 
 Is this a WebP picture, by its RIFF header.
 
+### `pakName`
+
+```ts
+export function pakName(name: string): string
+```
+
+The file name a mod's VPK gets inside its archive: `pakNN_dir.vpk`, as every catalog archive and
+h6rd/PreMod name it. The game loads only that form, so a VPK named after the mod did nothing for
+whoever unpacked it by hand. NN comes from the name, in the mods' slots 30 to 99, so the same mod
+packs to the same bytes every time (PreMod draws it at random).
+
+### `vpkArchive`
+
+```ts
+export function vpkArchive(name: string, vpk: Buffer): Buffer
+```
+
+A zip holding exactly the one .vpk the catalog unpacks and checks, under a name the game loads.
+
+### `PackedStyle`
+
+```ts
+export interface PackedStyle { label: string; vpk: Buffer; preview: Buffer }
+```
+
+One look of the mod, ready to pack: its label, its VPK, its WebP preview.
+
+### `Packed`
+
+```ts
+export interface Packed
+```
+
+The draft's fields the archive reads.
+
 ### `premodArchive`
 
 ```ts
-export function premodArchive(d: { name: string; category: string; hero: string; description: string; author: string; replaces: { category: string; name: string } | null }, styles: PackedStyle[]): { name: string; zip: Buffer }
+export function premodArchive(d: Packed, styles: PackedStyle[]): { name: string; zip: Buffer }
 ```
 
 The archive PreMod would make of these files, with the form's fields beside it.
 
+## src/creator-preview.ts
+
+The catalog's preview of a draft's style (main's tools/creator_preview.rs): the author's picture
+as 854x480 WebP, cropped to fill, the size PreMod makes and the catalog's upload page requires.
+
+Drawn by Chromium in a hidden window that loads nothing, so it is the same on every system and
+for every size, and needs no image library: createImageBitmap reads PNG, JPEG, WebP and a GIF's
+first frame, and an OffscreenCanvas writes WebP. The window used to do this itself before the
+form went to main's window, which asks the backend for the file instead.
+
+### `WIDTH`
+
+```ts
+export const WIDTH = 854
+```
+
+The catalog's preview width.
+
+### `HEIGHT`
+
+```ts
+export const HEIGHT = 480
+```
+
+The catalog's preview height.
+
+### `previewWebp`
+
+```ts
+export async function previewWebp(bytes: Buffer): Promise<Buffer | null>
+```
+
+The picture as the catalog's preview, or null when its bytes are no picture Chromium reads.
+
 ## src/creator.ts
 
-The author's drafts (issue #236, step 1): a mod being made for the catalog, kept on the author's
-disk until it is ready, and then written out as the archive the catalog's own packer makes
-(src/creator-premod.ts) for the catalog's maintainer. Nothing is uploaded: the catalog is not ours to write to, and an upload
-service is the second step, decided with its maintainer.
+The author's drafts (issue #236, main's tools/creator.rs): a mod being made for the catalog, kept
+on the author's disk until it is ready, and then either written out as the archive the catalog's
+own packer makes (src/creator-premod.ts) for the catalog's maintainer, or sent to the catalog's
+upload API as the form that API takes.
 
 A draft is a folder under userData/creator/<id>/: draft.json and the files it names, copied in so
-the draft survives the originals being moved. Each style is a look of the mod with its own VPK
-and picture, the way the catalog lists styles.
+the draft survives the originals being moved. Each style is a look of the mod with its own VPK,
+picture and up to two circle colours, the way the catalog lists styles.
+
+The draft is kept as the JSON it is on disk, so a field this app does not know stays as it was.
 
 ### `DraftStyle`
 
 ```ts
-export interface DraftStyle { label: string; vpk: string | null; picture: string | null }
+export interface DraftStyle { label: string; vpk: string | null; picture: string | null; colors: string[]; [k: string]: unknown }
 ```
 
-One look of the mod: its label, its VPK and its picture, by file name inside the draft.
+One look of the mod: its label, its VPK and its picture by file name inside the draft, its circle's colours.
 
 ### `Draft`
 
@@ -3294,21 +3374,82 @@ export interface Draft
 
 A mod being made for the catalog.
 
-### `DraftFields`
+### `UploadStyle`
 
 ```ts
-export type DraftFields = Partial<Pick<Draft, 'name' | 'category' | 'hero' | 'description' | 'author' | 'replaces'>> & { styles?: { label: string }[] }
+export interface UploadStyle { label: string; colors: string[]; vpk: Buffer; preview: Buffer }
 ```
 
-What the form may change; the rest is the store's.
+One look of the mod as the upload API takes it: its label, its circle's colours, its VPK and preview.
+
+### `Consent`
+
+```ts
+export interface Consent { accepted: boolean; version: string; at: string | null }
+```
+
+The terms as recorded for this installation.
+
+### `PreviewMaker`
+
+```ts
+export type PreviewMaker = (picture: Buffer) => Promise<Buffer | null>
+```
+
+A picture's bytes as the catalog's 854x480 WebP preview, or null when they are no picture.
+
+### `STYLE_COLORS`
+
+```ts
+export const STYLE_COLORS = ['#ddd4ff', '#ff8f8f', '#8fd3ff']
+```
+
+The palette the catalog offers for a style's circle, in the order a new style takes them.
+
+### `colorsOf`
+
+```ts
+export function colorsOf(v: unknown, i: number): string[]
+```
+
+A style's circle colours: at most two `#rrggbb`, lowercased, with the palette as the default.
+
+### `tagSwitches`
+
+```ts
+export function tagSwitches(v: unknown): Record<string, true>
+```
+
+The catalog's tag switches, keeping only the ones that are on.
+
+### `normalize`
+
+```ts
+export function normalize(raw: unknown): Draft
+```
+
+A draft as this build reads it: what older drafts had in a different shape becomes the current
+ fields, and a field this app does not know is kept as it was written.
+
+### `UPLOAD_CONSENT_VERSION`
+
+```ts
+export const UPLOAD_CONSENT_VERSION = '1'
+```
+
+The terms version the app records when an author accepts them; must match the upload worker's.
 
 ### `createCreator`
 
 ```ts
-export function createCreator({ userDataDir }: { userDataDir: string })
+export function createCreator({ userDataDir, preview }: { userDataDir: string; preview: PreviewMaker })
 ```
 
 The drafts under userDataDir/creator, and the archive one of them becomes.
+
+```
+@param preview makes the catalog's WebP preview of a picture (src/creator-preview.ts)
+```
 
 ### `Creator`
 

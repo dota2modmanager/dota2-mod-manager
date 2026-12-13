@@ -165,7 +165,7 @@ const VALID: Record<string, unknown[][]> = {
   'presets:delete': [[ID]], 'presets:apply': [[ID]], 'presets:resolve': [[ID]], 'presets:exportPlan': [[ID]], 'presets:shareLink': [[ID]],
   'presets:export': [[ID, { skip: [ID], author: 'me', note: 'gg' }]], 'presets:importDialog': [[]],
   'presets:importFile': [['C:\\Users\\me\\Downloads\\build.d2mm']],
-  'creator:list': [[]], 'creator:save': [[null, { name: 'Glow' }]], 'creator:attach': [['00000000-0000-0000-0000-000000000000', 0, 'vpk']], 'creator:remove': [['00000000-0000-0000-0000-000000000000']], 'creator:export': [['00000000-0000-0000-0000-000000000000']],
+  'creator:list': [[]], 'creator:save': [[null, { name: 'Glow' }], ['00000000-0000-0000-0000-000000000000', { subcategory: 'weapons', authorMode: 'skip', extraMode: 'source', extraOrigin: 'new', extraName: 'x', video: 'https://youtu.be/x', tags: { weapon: true }, styles: [{ label: 'Day', colors: ['#112233'] }] }]], 'creator:accept': [[]], 'creator:attach': [['00000000-0000-0000-0000-000000000000', 0, 'vpk']], 'creator:remove': [['00000000-0000-0000-0000-000000000000']], 'creator:export': [['00000000-0000-0000-0000-000000000000']],
   'pumpkin:redeem': [['K7QX-M2PA-9HRT-WZ4N']],
   'profile:stats': [[]], 'profile:submissions': [['Harlord']],
   'authors:list': [[]], 'authors:mine': [[]], 'authors:pending': [[]], 'authors:claim': [['Harlord']], 'authors:unclaim': [['Harlord']],
@@ -377,7 +377,7 @@ test('every window the app opens isolates its page and runs it in the sandbox', 
       assert.doesNotMatch(block, /webSecurity: false|webviewTag: true|allowRunningInsecureContent: true|nodeIntegrationInSubFrames: true/, file);
     }
   }
-  assert.equal(windows, 2, 'the main window and the removal window');
+  assert.equal(windows, 3, 'the main window, the removal window and the hidden one that draws a catalog preview');
 });
 
 test('the guard is in place before any channel is registered or any window opened', () => {

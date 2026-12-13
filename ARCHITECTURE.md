@@ -653,8 +653,9 @@ that location is not writable.
 | `src/preview-cache.ts` | The catalog's pictures on this disk: the window's requests redirected here, the mirror asked first, the rest fetched in the background |
 | `src/remote-config.ts`, `src/remote-config-format.ts` | The switches and notices this project can change after a release, the version ranges a switch can be held to, the signature over them, and the checks the fetched file goes through |
 | `src/ready-presets.ts`, `src/ready-presets-format.ts` | The ready-made presets (`config/presets.json`): fetched and checked like the remote config, kept between starts, cut down to catalog mods with a name in both languages |
-| `src/creator.ts` | The author's drafts of mods for the catalog, kept under userData, and one written out as the archive PreMod makes |
-| `src/creator-premod.ts` | PreMod's archive of a draft (the VPK zipped, a WebP preview, mod.json, hash.json) and the catalog upload page's rules for a mod |
+| `src/creator.ts` | The author's drafts of mods for the catalog in main's shape (credits, tags, style colours), kept under userData, the upload terms, and one written out as the archive PreMod makes |
+| `src/creator-premod.ts` | PreMod's archive of a draft (the VPK zipped as `pakNN_dir.vpk`, a WebP preview, mod.json, hash.json) and the catalog upload page's rules for a mod |
+| `src/creator-preview.ts` | A style's picture as the catalog's 854x480 WebP preview, drawn by Chromium in a hidden window |
 | `tools/sign-catalog.js` | The signing side, for whoever holds a private key |
 | `src/safe-zip.ts` | Every foreign archive comes through here |
 | `src/steam.ts` | Finding Steam and the game, and proving the folder is really a game; Steam's own folder asked without waiting, for the accounts in it |
