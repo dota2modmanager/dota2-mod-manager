@@ -146,6 +146,9 @@ export function createCosmetics({ library, settings, gamePath, vanilla, refresh 
    * the game alone, for a caller that picks several and writes once (pickSet).
    * @param opts.targetItemId  a same-slot wearable to replace, rather than the hero's default
    */
+  /** A row picked again by hand is the player's own: a set's mark on it goes. */
+  const mineNow = (rec: LibRecord): LibRecord => (rec.setPiece ? library.update(rec.id, { setPiece: undefined }) as LibRecord : rec);
+
   function pickCosmetic(slot: string, itemId: string | number, itemName: string | null | undefined, effectId: string | string[] | null | undefined = null, { write = true, targetItemId, replacementValidator }: { write?: boolean; targetItemId?: string; replacementValidator?: ReplacementValidator } = {}): LibRecord | null {
     const id = String(itemId);
     const name = itemName || id;
@@ -156,23 +159,26 @@ export function createCosmetics({ library, settings, gamePath, vanilla, refresh 
     // the item builder's effects, as one string in one order (item-builder.js effectKey)
     const effect = isItem ? itemBuilder.effectKey(effectId) : '';
     const live = cosmeticRecordFor(slot);
-    if (live && live.itemId === id && itemBuilder.effectKey(live.effectId) === effect && (String(live.targetItemId || '') === target)) return live; // already this
+    if (live && live.itemId === id && itemBuilder.effectKey(live.effectId) === effect && (String(live.targetItemId || '') === target)) return mineNow(live); // already this
 
     // Other effects on the same item are that pick changed, not another pick. Each combination
     // used to become a record of its own, and My mods filled with rows of one item's name that
     // told nobody which was which. One row per item, its effects a property of it.
     if (isItem && live && live.itemId === id) {
-      library.update(live.id, { name, effectId: effect || undefined, targetItemId: target || undefined });
+      library.update(live.id, { name, effectId: effect || undefined, targetItemId: target || undefined, setPiece: undefined });
       if (write) refresh();
       return library.find(live.id);
     }
 
-    if (live) library.setEnabled(live.id, false);
+    // a set's piece swapped out was never the player's to keep: it goes, so My mods does not fill up
+    // with switched-off pieces of every set tried on (#960). A preset keeps its picks by slot and item
+    if (live?.setPiece) library.removeRecord(live.id);
+    else if (live) library.setEnabled(live.id, false);
     const dormant = library.list().find((r) => r.categoryId === 'cosmetic'
       && r.slot === slot && r.itemId === id && (isItem || itemBuilder.effectKey(r.effectId) === effect));
     // a record found a line above updates, so there is always one here
     const rec = (dormant
-      ? library.update(dormant.id, { name, enabled: true, effectId: effect || undefined, targetItemId: target || undefined })
+      ? library.update(dormant.id, { name, enabled: true, effectId: effect || undefined, targetItemId: target || undefined, setPiece: undefined })
       : library.add({ name, categoryId: 'cosmetic', styleLabel: null, fileRef: null, preview: null, files: [] })) as LibRecord;
     if (!dormant) library.update(rec.id, { slot, itemId: id, ...(effect ? { effectId: effect } : {}), ...(target ? { targetItemId: target } : {}) });
     // a persona is worn with its own items alone (src/item-builder-personas.ts): the hero's plain
@@ -214,10 +220,13 @@ export function createCosmetics({ library, settings, gamePath, vanilla, refresh 
     for (const p of fits) {
       const live = cosmeticRecordFor(p.slot);
       const kept = live && live.itemId === p.itemId ? String(live.effectId || '').split(',').filter((id) => id && !/^style-\d+$/.test(id)) : [];
-      pickCosmetic(p.slot, p.itemId, p.name, [...kept, ...(n > 0 && n < (p.styles || 1) ? [`style-${n}`] : [])], {
+      const existed = new Set(library.list().map((r) => r.id));
+      const put = pickCosmetic(p.slot, p.itemId, p.name, [...kept, ...(n > 0 && n < (p.styles || 1) ? [`style-${n}`] : [])], {
         write: false, targetItemId: live?.itemId === p.itemId ? String(live.targetItemId || '') : undefined,
         replacementValidator,
       });
+      // a row the set made: swapped out later, it goes rather than staying off (#960)
+      if (put && !existed.has(put.id)) library.update(put.id, { setPiece: true });
     }
     if (write) refresh();
     return { applied: fits.length, pieces: set.pieces.length };

@@ -696,6 +696,33 @@ test('a whole set goes on in one write, a row per piece, and a piece already on 
   assert.throws(() => service.pickSet('404'), /Set not found/);
 });
 
+test('a set\'s piece swapped out leaves My mods, and the player\'s own pick stays there off (#960)', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'd2mm-setpiece-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const game = path.join(dir, 'game');
+  fs.mkdirSync(path.join(game, 'dota'), { recursive: true });
+  fs.writeFileSync(path.join(game, 'dota', 'pak01_dir.vpk'), vpk.buildVpk([entry(schema.SCHEMA_REL, itemSetTable())]));
+  const library = new Library(path.join(dir, 'lib'));
+  const settings = settingsIn({ dotaGamePath: game, schemaPatch: false });
+  const service = createSchemaService({ settings, library, installer: NO_INSTALLER, userDataDir: dir });
+  const row = (slot: string, itemId: string) => library.list().find((r) => r.slot === slot && r.itemId === itemId);
+
+  service.pickCosmetic('item:sniper:head', '9457', 'No visuals here');
+  service.pickSet('9960');
+  assert.equal(row('item:sniper:back', '9455')?.setPiece, true, 'a row the set made');
+  assert.equal(row('item:sniper:head', '9457')?.setPiece, undefined, 'the player\'s own, kept on by the set');
+
+  service.pickCosmetic('item:sniper:back', '9951', 'Sniper Spare Cape');
+  assert.equal(row('item:sniper:back', '9455'), undefined, 'swapped out: gone');
+  service.pickCosmetic('item:sniper:head', '9458', 'Another head');
+  assert.equal(row('item:sniper:head', '9457')?.enabled, false, 'the player\'s own: switched off, kept');
+
+  service.pickSet('9960');
+  service.pickCosmetic('item:sniper:back', '9455', 'Golden Full-Bore Bonanza');
+  service.pickCosmetic('item:sniper:back', '9951', 'Sniper Spare Cape');
+  assert.equal(row('item:sniper:back', '9455')?.enabled, false, 'picked again by hand, the row became the player\'s');
+});
+
 test('a set carries what the game says about it: rarity, release date, event (issue #526)', () => {
   const field = (k: string, v: string) => `\n\t\t\t"${k}"\t\t"${v}"`;
   const text = itemSetTable().replace('"name"\t\t"Sniper Set"', `"name"\t\t"Sniper Set"${field('item_rarity', 'Immortal')}`

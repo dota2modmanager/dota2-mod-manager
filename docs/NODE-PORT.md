@@ -128,6 +128,9 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     hero's folder by name or by what their name ends with, the pictures the item table's
     `ability_icon` modifiers draw, and an icon picked in Ability icons, painted onto the files it
     covers, with the paint's pak ahead of the hero's icon record.
+  - A set's piece swapped out leaves My mods (#960): the rows a whole set makes carry `setPiece`,
+    and another pick in that slot removes such a row instead of switching it off. Picked again by
+    hand, the row is the player's own.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 
