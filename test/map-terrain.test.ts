@@ -21,7 +21,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'd2mm-terrain-'));
 const TOOL = { pathOf: () => '/vrf' };
 /** A models cache that only hands out pictures. */
 const glbWith = (spritesIn: (vpk: string, key: string, textures: string[]) => Promise<Record<string, Buffer | null>>) =>
-  ({ cacheRoot: () => null, once: async () => {}, spritesIn });
+  ({ cacheRoot: () => null, once: async () => {}, spritesIn, sprites: async () => ({}) });
 const lump = (ents: [string, V][][]) => resource([['DATA', encodeKv3({ obj: [['m_name', { str: 'default_ents' }],
   ['m_entityKeyValues', { arr: ents.map((values) => ({ obj: [['keyValues3Data', { obj: [['values', { obj: values }]] }]] })) }]] })]]);
 const row = (name: string, v: V): [string, V][] => [['m_name', { str: name }], ['m_value', v]];
@@ -181,7 +181,7 @@ test('decor:paint: a pak\'s look with its pictures, a whole map\'s light, a fail
   const asked: string[][] = [];
   const progress: string[] = [];
   const mt = createMapTerrain({
-    userData: ud, world: { world: async () => null, worldAt: async () => null }, toolchain: TOOL, getGamePath: () => g,
+    userData: ud, world: { world: async () => null, worldAt: async () => null }, toolchain: TOOL, getGamePath: () => g, langFolder: () => path.join(g, 'lang'),
     glb: glbWith(async (vpk, key, textures) => { asked.push(textures); return Object.fromEntries(textures.map((t) => [t, Buffer.from(t)])); }),
     download: async (c, f) => { if (f === 'Gone.zip') throw new Error('404'); return path.join(root, f === 'LowPoly.zip' ? 'low.zip' : 'map.zip'); },
     progress: (p) => progress.push(p.type),
@@ -194,7 +194,7 @@ test('decor:paint: a pak\'s look with its pictures, a whole map\'s light, a fail
   assert.deepEqual([map.kind, Object.keys(map.light)], ['map', ['plain', 'snow']]);
   assert.deepEqual(await mt.paint('Gone.zip'), { error: '404' });
   assert.deepEqual(progress, ['done', 'done', 'error']);
-  assert.equal(await createMapTerrain({ userData: ud, world: { world: async () => null, worldAt: async () => null }, toolchain: TOOL, getGamePath: () => null,
+  assert.equal(await createMapTerrain({ userData: ud, world: { world: async () => null, worldAt: async () => null }, toolchain: TOOL, getGamePath: () => null, langFolder: () => '',
     glb: glbWith(async () => ({})), download: async () => '' }).paint('LowPoly.zip'), null);
 });
 
@@ -203,7 +203,7 @@ test('decor:scene names a catalog terrain: a whole map is exported from where it
   const z = new AdmZip(); z.addFile('LowPoly.vpk', terrainPak()); z.writeZip(path.join(root, 'low.zip'));
   const at: [string, string][] = [];
   const mt = createMapTerrain({
-    userData: ud, toolchain: TOOL, getGamePath: () => g, glb: glbWith(async () => ({})), download: async () => path.join(root, 'low.zip'),
+    userData: ud, toolchain: TOOL, getGamePath: () => g, langFolder: () => path.join(g, 'lang'), glb: glbWith(async () => ({})), download: async () => path.join(root, 'low.zip'),
     world: { world: async () => null, worldAt: async (map, key) => { at.push([path.basename(map), key]); const p = path.join(root, 'light.glb'); fs.writeFileSync(p, 'glb'); return p; } },
   });
   assert.deepEqual(await mt.scene('catalog:LowPoly.zip'), { ready: true, tool: true, size: 3 });

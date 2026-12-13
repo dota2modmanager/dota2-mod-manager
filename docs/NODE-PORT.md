@@ -285,6 +285,14 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     86 plain and 11 ground materials and 2 waters, its 88 pictures in 0.6 s, its map in 27 s;
     TI6 Immortal Gardens lit by its own 10 looks, its map in 41 s; the default map's everyday
     colour [216, 208, 207] as main's test reads default_RF.
+  - Another map's ground on the 3D map (`decor:ground`, `src/map-ground.ts`,
+    `src/ground-facets.ts`, answered by `src/map-terrain.ts`): from `looks/map_ground.rs`,
+    `ground_facets.rs` and `map_decor.rs` `grounds`/`own_grounds`. Each of the map's terrain blends
+    pairs with the one another map uses in the same role, its layers' pictures out of pak01, in
+    flat facets if asked; the facets' random sequence is main's 64-bit xorshift, so a picture
+    gets the same facets as in main's build. On this machine seven terrains have a ground to give
+    (autumn 8, carnival 10, coloseum 9, desert 10, journey 3, spring 9, winter 10 of the map's
+    grounds), found in 0.4 s; the map's own 14 grounds and winter's 10 come with their pictures.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

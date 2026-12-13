@@ -90,6 +90,7 @@ the code, not in this page.
 | [`src/gem-colors.ts`](#srcgem-colorsts) | The game's own prismatic gem colours, read out of items_game.txt (issue #392). The table keeps |
 | [`src/generated-pak.ts`](#srcgenerated-pakts) | A pak the app built itself (the arcana window, src/arcana-service.ts; the map looks, |
 | [`src/glb-embed.ts`](#srcglb-embedts) | A GLB with its pictures inside (issue #417). |
+| [`src/ground-facets.ts`](#srcground-facetsts) | The map's ground as flat triangles, the "low poly" look (main's looks/ground_facets.rs): each ground |
 | [`src/hero-backdrop.ts`](#srchero-backdropts) | The backdrop behind a hero on the game's hero page, for the 3D preview (main's |
 | [`src/hero-grid.ts`](#srchero-gridts) | Hero grids for the pick screen out of this patch's numbers (issue #428). |
 | [`src/hero-names.ts`](#srchero-namests) | Which hero a name means, in the three spellings this app meets: the game's folder id |
@@ -167,6 +168,7 @@ the code, not in this page.
 | [`src/map-base.ts`](#srcmap-basets) | What the map the Optimization window builds is made from (main's looks/map_base.rs): the game's |
 | [`src/map-decor.ts`](#srcmap-decorts) | The map without its decor: grass, flowers, ferns and critters, or stones, bones, debris and the |
 | [`src/map-entities.ts`](#srcmap-entitiests) | What the map's entity lumps (maps/dota/entities/*.vents_c) say about its light, for the |
+| [`src/map-ground.ts`](#srcmap-groundts) | Ground from another of the game's maps for the Optimization window (main's looks/map_ground.rs): |
 | [`src/map-layers.ts`](#srcmap-layersts) | The trees and props of the map's world layers, put into the 3D view's copy of the map (main's |
 | [`src/map-lights.ts`](#srcmap-lightsts) | The light of a map's zones for the Optimization window's 3D map (main's looks/map_build.rs |
 | [`src/map-looks-service.ts`](#srcmap-looks-servicets) | Towers and trees from the game's own looks, per side, built in the app (issues #446, #421). |
@@ -4773,6 +4775,108 @@ export function embedGlb(file: string): Buffer
 
 The GLB at `file` with every picture it links to put inside it. A link that leaves the GLB's
 folder, or names a file that is not there, gets the blank pixel: the model shows without that texture.
+
+## src/ground-facets.ts
+
+The map's ground as flat triangles, the "low poly" look (main's looks/ground_facets.rs): each ground
+picture is laid under a mesh of triangles and every triangle is filled with the average colour of
+the picture under it, so grass stays green and paths brown, only in facets. The mesh is a grid
+whose points are moved a little at random; the points on one edge are the points on the opposite
+edge, so the picture still tiles across the map as the game repeats it. Each triangle is shaded a
+little lighter or darker on top of its average, which is what makes the facets read on flat ground.
+
+The random sequence is main's 64-bit xorshift, in BigInt, so the same picture gives the same
+facets here as in main's build.
+
+### `Facets`
+
+```ts
+export type Facets = 'large' | 'small'
+```
+
+How big the facets are.
+
+### `parseFacets`
+
+```ts
+export const parseFacets = (s: unknown): Facets | null => (s === 'large' || s === 'small' ? s : null)
+```
+
+Facets out of the window's word for them, or null.
+
+### `GroundStyle`
+
+```ts
+export interface GroundStyle { tint: [number, number, number] | null; facets: Facets | null }
+```
+
+The ground's look as the window and the record name it: "tint:rrggbb", "facets:small".
+
+### `tintOf`
+
+```ts
+export function tintOf(hex: string): [number, number, number] | null
+```
+
+"rrggbb" as a colour; white is no tint at all.
+
+### `styleOf`
+
+```ts
+export function styleOf(names: Iterable<string>): GroundStyle
+```
+
+The style out of the record's names; anything malformed is left out.
+
+### `tintFactor`
+
+```ts
+export const tintFactor = (c: [number, number, number]) => c.map((x) => { const s = x / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }) as [number, number, number]
+```
+
+A tint as the material's colour factor: sRGB to linear, as the game's tint vectors are.
+
+### `Rng`
+
+```ts
+export class Rng
+```
+
+A small fixed random sequence: the same picture gives the same facets every build.
+
+### `points`
+
+```ts
+export function points(n: number, rng: Rng): Pt[][]
+```
+
+The grid's points, `n + 1` a side, moved by up to a third of a cell; the last row and column are the first again, one picture on.
+
+### `triangles`
+
+```ts
+export function triangles(n: number, rng: Rng): Tri[]
+```
+
+The triangles of the grid, two a cell, the diagonals alternating.
+
+### `owners`
+
+```ts
+export function owners(w: number, h: number, n: number, tris: Tri[]): Uint32Array
+```
+
+Which triangle each pixel of a `w` x `h` picture is in, tested against its own cell's and its neighbours', wrapped.
+
+### `facetPng`
+
+```ts
+export function facetPng(png: Buffer, facets: Facets): Buffer
+```
+
+A ground picture (PNG) as flat triangles of its own colours, the same size, as PNG, opaque: the
+build compiles it as a colour that keeps no alpha, so the game blends the layers by their painted
+weights alone, and the 3D view gets the same picture. Throws on a picture that will not read.
 
 ## src/hero-backdrop.ts
 
@@ -10019,6 +10123,65 @@ export function hiddenLayers(lumps: Buffer[]): Set<string>
 The world layers the map starts with switched off: each info_world_layer without the "visible
  at spawn" flag (spawnflags 1), the two bases' destruction layers on the default map.
 
+## src/map-ground.ts
+
+Ground from another of the game's maps for the Optimization window (main's looks/map_ground.rs):
+each terrain blend of the map in force (materials/blends/...) becomes the one another map uses in
+the same role, so the winter map's snow lies where the default map has grass and its frozen paths
+where the paths are. A map names its blends after itself (mod_dire_winter_path_000 for
+mod_dire_path_000): the role is the name without "mod_", without the other map's own word and
+without the number. A role the other map has not got falls back to a broader one
+(radiant_path_destruction to radiant_path to radiant), and a ground no role fits stays as it is.
+Lava stays lava. Every map's blends are in pak01; the maps themselves only name them.
+
+### `GROUND_AT_LEAST`
+
+```ts
+export const GROUND_AT_LEAST = 3
+```
+
+How many of the map's grounds another map must have a role for to be offered at all.
+
+### `terrainMaps`
+
+```ts
+export function terrainMaps(mapsDir: string): [string, string][]
+```
+
+The game's maps that are terrains: dota_<word>.vpk beside the default dota.vpk, by word.
+
+### `blendsOf`
+
+```ts
+export function blendsOf(map: VpkIndex): string[]
+```
+
+The terrain blends a map names, without the `.vmat_c` of the compiled file.
+
+### `roleOf`
+
+```ts
+export function roleOf(material: string, word: string): string
+```
+
+A blend's role: its name without "mod_", the map's own word and the trailing number.
+
+### `groundPairs`
+
+```ts
+export function groundPairs(ours: string[], theirs: string[], word: string): Map<string, string>
+```
+
+Each of `ours` that `theirs` (another map's, its word `word`) has a ground for, and that ground.
+
+### `groundsFor`
+
+```ts
+export function groundsFor(ours: string[], mapsDir: string, open: (file: string) => VpkIndex): [string, Map<string, string>][]
+```
+
+Each of the game's terrains with a ground to give the map whose blends are `ours`, and its pairs.
+
 ## src/map-layers.ts
 
 The trees and props of the map's world layers, put into the 3D view's copy of the map (main's
@@ -10583,12 +10746,13 @@ owner_preview3d.rs world_of and decor:paint): the default map, another of the ga
 ("winter", "game:winter"), or a catalog terrain ("catalog:LowPoly.zip"). A catalog terrain that is
 a whole map is exported like the game's own (src/map-world.ts), lit by its own zones; one that is a
 pak of materials goes on the default map, its pictures out side by side (src/map-paint.ts). Either
-is downloaded as an install would, once, and kept (src/map-base.ts).
+is downloaded as an install would, once, and kept (src/map-base.ts). Another of the game's maps can
+lend its ground instead (src/map-ground.ts), in facets if asked (src/ground-facets.ts).
 
 ### `createMapTerrain`
 
 ```ts
-export function createMapTerrain({ userData, glb, toolchain, world, getGamePath, download, progress = () => {}, log = () => {} }: { userData: string; glb: Parameters<typeof createMapWorld>[0]['glb'] & { spritesIn: (vpk: string, key: string, textures: string[]) => Promise<Record<string, Buffer | null>> }; toolchain: { pathOf: (name: string) => string | null }; /** the game's maps made light; made here over `glb` unless a test brings its own */ world?: Pick<ReturnType<typeof createMapWorld>, 'world' | 'worldAt'>; getGamePath: () => string | null; download: (category: string, file: string) => Promise<string>; progress?: (evt: AppProgress) => void; log?: (msg: string) => void
+export function createMapTerrain({ userData, glb, toolchain, world, getGamePath, langFolder, download, progress = () => {}, log = () => {} }: { userData: string; glb: Parameters<typeof createMapWorld>[0]['glb'] & { spritesIn: Sprites; sprites: (textures: string[]) => Promise<Record<string, Buffer | null>> }; /** the game's language folder, where a whole-map terrain put in lies */ langFolder: () => string; toolchain: { pathOf: (name: string) => string | null }; /** the game's maps made light; made here over `glb` unless a test brings its own */ world?: Pick<ReturnType<typeof createMapWorld>, 'world' | 'worldAt'>
 ```
 
 The 3D view's maps, by name, and the catalog terrains' looks.

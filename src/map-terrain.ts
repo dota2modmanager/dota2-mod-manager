@@ -3,7 +3,8 @@
  * ("winter", "game:winter"), or a catalog terrain ("catalog:LowPoly.zip"). A catalog terrain that is
  * a whole map is exported like the game's own (src/map-world.ts), lit by its own zones; one that is a
  * pak of materials goes on the default map, its pictures out side by side (src/map-paint.ts). Either
- * is downloaded as an install would, once, and kept (src/map-base.ts).
+ * is downloaded as an install would, once, and kept (src/map-base.ts). Another of the game's maps can
+ * lend its ground instead (src/map-ground.ts), in facets if asked (src/ground-facets.ts).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,16 +13,25 @@ import { openVpkIndex } from './vpk-read.ts';
 import { catalogKept, catalogMap, catalogPak, catalogPreview, parseBase, pointAtGame, takeCatalogMap } from './map-base.ts';
 import { lookTextures, pakLook, paintAnswer } from './map-paint.ts';
 import { mapLights } from './map-lights.ts';
+import { blendsOf, groundsFor } from './map-ground.ts';
+import { layersOf, type GroundLayer } from './map-paint.ts';
+import { facetPng, parseFacets } from './ground-facets.ts';
+import { readLoadoutMaterial } from './loadout-material.ts';
+import { sharedVpkIndex } from './vpk-shared.ts';
 import { createMapWorld } from './map-world.ts';
 import type { AppProgress } from './app-context.ts';
+
+type Sprites = (vpk: string, key: string, textures: string[]) => Promise<Record<string, Buffer | null>>;
 
 /** The window's name for a map: null for the default one. */
 const named = (name: unknown) => (typeof name === 'string' && name && name !== 'undefined' && name !== 'null' ? name : null);
 
 /** The 3D view's maps, by name, and the catalog terrains' looks. */
-export function createMapTerrain({ userData, glb, toolchain, world, getGamePath, download, progress = () => {}, log = () => {} }: {
+export function createMapTerrain({ userData, glb, toolchain, world, getGamePath, langFolder, download, progress = () => {}, log = () => {} }: {
   userData: string;
-  glb: Parameters<typeof createMapWorld>[0]['glb'] & { spritesIn: (vpk: string, key: string, textures: string[]) => Promise<Record<string, Buffer | null>> };
+  glb: Parameters<typeof createMapWorld>[0]['glb'] & { spritesIn: Sprites; sprites: (textures: string[]) => Promise<Record<string, Buffer | null>> };
+  /** the game's language folder, where a whole-map terrain put in lies */
+  langFolder: () => string;
   toolchain: { pathOf: (name: string) => string | null };
   /** the game's maps made light; made here over `glb` unless a test brings its own */
   world?: Pick<ReturnType<typeof createMapWorld>, 'world' | 'worldAt'>;
@@ -101,5 +111,49 @@ export function createMapTerrain({ userData, glb, toolchain, world, getGamePath,
     return paintAnswer(look, pictures);
   }
 
-  return { worldOf, scene, bytes, paint };
+  /** The map in force: a whole-map terrain's in the language folder, else the game's. */
+  function mapInForce(game: string): string {
+    const own = path.join(langFolder(), 'maps', 'dota.vpk');
+    return fs.existsSync(own) ? own : path.join(game, 'dota', 'maps', 'dota.vpk');
+  }
+
+  /** Each of the game's terrains with a ground to give the map in force, and which of its grounds go where. */
+  function grounds(): [string, Map<string, string>][] {
+    const game = getGamePath();
+    if (!game) return [];
+    try { return groundsFor(blendsOf(openVpkIndex(mapInForce(game))), path.join(game, 'dota', 'maps'), openVpkIndex); } catch { return []; }
+  }
+
+  /**
+   * decor:ground's answer: for each of the map in force's grounds that `word`'s map has one for (an
+   * empty word: the map's own), that ground's layers, each picture as PNG (in `facets` if asked), its
+   * tint and scale; a ground with a picture missing is left out. Null without the game's archive.
+   */
+  async function ground(word?: unknown, facets?: unknown): Promise<{ materials: Record<string, { png: Buffer; tint: GroundLayer[1]; scale: number }[]> } | null> {
+    const game = getGamePath();
+    if (!game) return null;
+    const w = named(word), f = parseFacets(facets);
+    let pairs: [string, string][] = [];
+    try {
+      const ours = blendsOf(openVpkIndex(mapInForce(game)));
+      pairs = w ? [...(grounds().find(([x]) => x === w)?.[1] ?? [])] : ours.map((m) => [m, m]);
+    } catch { /* no map, no grounds */ }
+    let pak;
+    try { pak = sharedVpkIndex(path.join(game, 'dota', 'pak01_dir.vpk')); } catch { return null; }
+    const rows: [string, GroundLayer[]][] = [];
+    for (const [ours, theirs] of pairs) {
+      const m = readLoadoutMaterial(pak.read(`${theirs}_c`));
+      if (m) rows.push([ours, layersOf(m)]);
+    }
+    const pictures = await glb.sprites([...new Set(rows.flatMap(([, layers]) => layers.map((l) => l[0])))]);
+    if (f) for (const [t, png] of Object.entries(pictures)) if (png) { try { pictures[t] = facetPng(png, f); } catch { /* as it is */ } }
+    const materials: Record<string, { png: Buffer; tint: GroundLayer[1]; scale: number }[]> = {};
+    for (const [ours, layers] of rows) {
+      const list = layers.flatMap(([t, tint, scale]) => { const png = pictures[t]; return png ? [{ png, tint, scale }] : []; });
+      if (list.length && list.length === layers.length) materials[ours] = list;
+    }
+    return { materials };
+  }
+
+  return { worldOf, scene, bytes, paint, grounds, ground };
 }

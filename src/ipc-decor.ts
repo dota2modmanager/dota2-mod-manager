@@ -26,6 +26,8 @@ export function registerDecorIpc({ mapDecor, mapTerrain, modLook, afterDeployMas
   // the game's whole map in 3D: made light once per build (minutes the first time), then its bytes (src/map-terrain.ts)
   ipcMain.handle('decor:scene', (e, map?: string) => mapTerrain.scene(map));
   ipcMain.handle('decor:map', async (e, map?: string) => sharedLargeAnswers.pack(await mapTerrain.bytes(map)));
+  // another of the game's maps' ground on the 3D map, in facets if asked (src/map-ground.ts)
+  ipcMain.handle('decor:ground', async (e, word?: string, facets?: string) => sharedLargeAnswers.pack(await mapTerrain.ground(word, facets)));
   // a catalog terrain on the 3D map: a whole map with its zones' light, or a pak's materials on the default map
   ipcMain.handle('decor:paint', async (e, file: string) => sharedLargeAnswers.pack(await mapTerrain.paint(file)));
   // a catalog Trees mod on the map's 3D view, before it goes in (src/map-mod-trees.ts), and one of its models

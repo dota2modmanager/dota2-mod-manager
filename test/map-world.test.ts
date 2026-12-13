@@ -170,7 +170,7 @@ function world() {
 /** The 3D view's maps over a world of `w`'s, the toolchain there or not. */
 const terrain = (w: ReturnType<typeof world>, opts: { tool?: boolean; game?: string | null; run?: typeof w.run } = {}) => {
   const toolchain = { pathOf: () => (opts.tool === false ? null : '/vrf') }, getGamePath = () => (opts.game === undefined ? w.game : opts.game);
-  return createMapTerrain({ userData: w.root, glb: { ...w.glb, spritesIn: async () => ({}) }, toolchain, getGamePath,
+  return createMapTerrain({ userData: w.root, glb: { ...w.glb, spritesIn: async () => ({}), sprites: async () => ({}) }, toolchain, getGamePath, langFolder: () => w.root,
     world: createMapWorld({ glb: w.glb, toolchain, getGamePath, run: opts.run ?? w.run, log: w.log }), download: async () => { throw new Error('offline'); }, log: w.log });
 };
 

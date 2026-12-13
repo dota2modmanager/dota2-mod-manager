@@ -183,7 +183,7 @@ const VALID: Record<string, unknown[][]> = {
   'fx:search': [['axe']], 'fx:heroes': [[]], 'fx:hero': [['axe']], 'fx:load': [['particles/a.vpcf']], 'fx:preview': [['particles/a.vpcf', {}]], 'fx:install': [['particles/a.vpcf', {}], ['particles/a.vpcf', {}, true]],
   'match:state': [[], [true]], 'match:setEnabled': [[true]], 'match:setNotify': [[false]], 'match:setPlanStock': [[true]], 'match:restart': [[], [true]], 'match:plan': [[], ['luna'], [['luna', 'axe']]],
   'hud:state': [[]], 'hud:install': [[[{ id: 'lower_hud', scale: 85 }]]],
-  'decor:state': [[]], 'decor:scene': [[], ['winter']], 'decor:map': [[]], 'decor:paint': [['LowPoly.zip']], 'decor:modTrees': [['Wooden Trees.zip']], 'decor:modModel': [['Wooden Trees.zip', 'models/props_tree/tree_pine_01.vmdl']], 'decor:install': [[['plants', 'debris']]],
+  'decor:state': [[]], 'decor:scene': [[], ['winter']], 'decor:map': [[]], 'decor:paint': [['LowPoly.zip']], 'decor:ground': [[], ['winter', 'small']], 'decor:modTrees': [['Wooden Trees.zip']], 'decor:modModel': [['Wooden Trees.zip', 'models/props_tree/tree_pine_01.vmdl']], 'decor:install': [[['plants', 'debris']]],
   'rank:state': [[]], 'rank:pictures': [[]], 'rank:install': [[{ medal: null, levels: { axe: 30 }, every: null }]],
   'background:state': [[]], 'background:install': [[new Uint8Array(64), 'sunset.mp4', 0.2, 4], [null, null, 0.5, 0]],
   'paint:state': [['juggernaut'], ['juggernaut', ['4242', '4243']]], 'paint:icons': [[['juggernaut_blade_fury']], [[]]], 'paint:install': [['juggernaut', { 'ability:juggernaut_blade_fury': '#00ff00' }, 'Juggernaut'], ['axe', {}, null], ['axe', { 'itemModel:4242': '#00ff00:keep' }, 'Axe', ['4242']]],
