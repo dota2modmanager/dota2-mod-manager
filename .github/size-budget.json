@@ -33,11 +33,11 @@
     "renderer/views/item-hero.ts": 332,
     "renderer/views/profile.ts": 375,
     "src/channel-args.ts": 329,
-    "src/i18n-en.ts": 319,
-    "src/i18n-zh-CN.ts": 322,
+    "src/i18n-en.ts": 321,
+    "src/i18n-zh-CN.ts": 324,
     "src/ipc-library.ts": 314,
     "src/hero-preview.ts": 307,
-    "src/main.ts": 312,
+    "src/main.ts": 314,
     "src/page/api.js": 430,
     "src/schema-service.ts": 315
   }

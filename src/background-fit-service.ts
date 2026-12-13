@@ -14,7 +14,7 @@ import type { LibRecord } from './types.ts';
 export const BACKGROUND_CHANGES = new Set([
   'mods:install', 'mods:update', 'mods:importDialog', 'mods:importPaths', 'mods:importBuffers',
   'mods:setEnabled', 'mods:setEnabledMany', 'mods:remove', 'mods:removeMany', 'mods:move', 'mods:reorder',
-  'packs:combine', 'presets:apply', 'background:install',
+  'packs:combine', 'presets:apply', 'background:install', 'game:bisectStart', 'game:bisectRestore',
 ]);
 
 type Handler = (e: unknown, ...args: never[]) => unknown;

@@ -36,6 +36,8 @@ the code, not in this page.
 | [`src/background-fit.ts`](#srcbackground-fitts) | A catalog menu background fitted to the game as it is now (#1046). |
 | [`src/background.ts`](#srcbackgroundts) | The tray icon and the sign-in entry over Electron, for src/tray.ts, which holds the logic. |
 | [`src/beta.ts`](#srcbetats) | The beta channel: who is let in, and which update feed this copy reads. |
+| [`src/bisect-service.ts`](#srcbisect-servicets) | The hunt for the mod that closes Dota right after Play (src/bisect.ts): a quick exit with no new |
+| [`src/bisect.ts`](#srcbisectts) | The hunt for the mod that closes Dota right after Play (src/bisect-service.ts). With no new mods |
 | [`src/build-bar.ts`](#srcbuild-barts) | The bar at the bottom of the window while the item table builds in the background |
 | [`src/build-undo.ts`](#srcbuild-undots) | Cancel on the item table's bar (issue #425): the build stops, and the change that started it goes |
 | [`src/capture.ts`](#srccapturets) | Take a screenshot of the window, and try again when Chromium has no frame to hand over yet. |
@@ -263,6 +265,7 @@ the code, not in this page.
 | [`src/stock-portraits.ts`](#srcstock-portraitsts) | Hero pictures as Valve drew them, whatever the hero wears: the heroPortraitsStock setting. |
 | [`src/stock-props.ts`](#srcstock-propsts) | Default ward and default courier on everyone (settings stockWards, stockCouriers): every paid ward |
 | [`src/support-prompt.ts`](#srcsupport-promptts) | When the window asking people to support the project comes up on its own. |
+| [`src/switch-many.ts`](#srcswitch-manyts) | A selection of mods switched on or off: one rebuild of the item table for the batch, not one per |
 | [`src/terrain-age.ts`](#srcterrain-agets) | Terrains that replace the whole map, and whether the game's own map has moved on since. |
 | [`src/toolchain-bucket.ts`](#srctoolchain-bucketts) | The toolchain's copy in our bucket: where it is, what it is called, and when it is asked first. |
 | [`src/toolchain.ts`](#srctoolchaints) | Tools the app can borrow, fetched only when something actually needs them. |
@@ -1631,7 +1634,7 @@ turn looks again.
 ### `BACKGROUND_CHANGES`
 
 ```ts
-export const BACKGROUND_CHANGES = new Set([ 'mods:install', 'mods:update', 'mods:importDialog', 'mods:importPaths', 'mods:importBuffers', 'mods:setEnabled', 'mods:setEnabledMany', 'mods:remove', 'mods:removeMany', 'mods:move', 'mods:reorder', 'packs:combine', 'presets:apply', 'background:install', ])
+export const BACKGROUND_CHANGES = new Set([ 'mods:install', 'mods:update', 'mods:importDialog', 'mods:importPaths', 'mods:importBuffers', 'mods:setEnabled', 'mods:setEnabledMany', 'mods:remove', 'mods:removeMany', 'mods:move', 'mods:reorder', 'packs:combine', 'presets:apply', 'background:install', 'game:bisectStart', 'game:bisectRestore', ])
 ```
 
 The channels after which another menu background may be the one in force.
@@ -1813,6 +1816,109 @@ export function betaState({ discordId = null, beta = null, wanted = false }: Bet
 What the settings screen needs to draw: whether to show the switch at all, and where it sits.
 Somebody who is not on the list is not told there is a list - a switch they cannot use is
 noise, and "you are not invited" is a worse thing to read than nothing.
+
+## src/bisect-service.ts
+
+The hunt for the mod that closes Dota right after Play (src/bisect.ts): a quick exit with no new
+mods to point at offers to halve the mods that are on, and every run after that narrows the pool
+until one mod is left. The state lives in settings ("bisect"), so the hunt survives a restart of
+the app; the switching goes through the batch switch (src/switch-many.ts), so the item table is
+rebuilt once per step, not once per mod. The window draws the hunt's bar from `game:bisect`
+(renderer/shell/updates.ts). From main's `crates/mm-core/src/owner/owner_bisect.rs`.
+
+### `BisectView`
+
+```ts
+export interface BisectView { step: number; on: number; pool: number; total: number; found: { id: string; name: string } | null }
+```
+
+What the window shows of a hunt: counts of the step, and the culprit with its name once found.
+
+### `BISECT_EVENT`
+
+```ts
+export const BISECT_EVENT = 'game:bisect'
+```
+
+The event the window draws the hunt's bar from; null once the hunt is over.
+
+### `createBisect`
+
+```ts
+export function createBisect({ settings, library, installer, schemaService, switchMany, blocked, send, diag, afterStep = () => {} }: { settings: Pick<Settings, 'get' | 'set'>; library: { list(): LibRecord[]; find(id: string): LibRecord | null | undefined }; /** for the batch switch, when `switchMany` is not given */ installer?: AppContext['installer']; schemaService?: AppContext['schemaService']; switchMany?: (ids: string[], enabled: boolean) => Promise<{ errors: string[] }>; blocked: (what: 'toggle') => object | null
+```
+
+```
+@param deps.switchMany  switches a selection of mods, one rebuild for the batch
+@param deps.blocked     why the game folder cannot be written now (Dota open), or null
+@param deps.afterStep   after each step's switches: the menu background's fit follows the mods
+```
+
+### `BisectService`
+
+```ts
+export type BisectService = ReturnType<typeof createBisect>
+```
+
+The hunt, as the app hands it around.
+
+## src/bisect.ts
+
+The hunt for the mod that closes Dota right after Play (src/bisect-service.ts). With no new mods
+to point at, the answer left is to halve the mods that are on: every run says which half the
+culprit is in, and the pool shrinks until one mod is left. The machine is pure: it only says what
+to switch. Kept in settings between runs of the app, so a hunt survives a restart. From main's
+`crates/mm-core/src/game/game_watch.rs` (`Bisect`).
+
+### `Bisect`
+
+```ts
+export interface Bisect
+```
+
+A hunt in flight, in the shape kept in settings ("bisect").
+
+### `BisectStep`
+
+```ts
+export interface BisectStep { on: string[]; off: string[] }
+```
+
+What one step switches: these ids off, these on (library records).
+
+### `startBisect`
+
+```ts
+export function startBisect(enabled: string[]): { state: Bisect; step: BisectStep } | null
+```
+
+A hunt over these enabled mods (library order), or null when there are not two to split.
+
+### `restoreStep`
+
+```ts
+export const restoreStep = (b: Bisect): BisectStep => ({ on: [...b.original], off: [] })
+```
+
+The hunt over: the mods it started with back on, nothing off.
+
+### `bisectOutcome`
+
+```ts
+export function bisectOutcome(b: Bisect, crashed: boolean): { state: Bisect | null; step: BisectStep }
+```
+
+The run this state set up came back: `crashed` is whether Dota closed early again. The answer is
+ the next state (null: the hunt gave up) and what to switch for it.
+
+### `bisectFromJson`
+
+```ts
+export function bisectFromJson(v: unknown): Bisect | null
+```
+
+The shape kept in settings back. Anything else (a hand-edited settings file, an older app) reads
+ as no hunt at all: a state that could never end would switch the user's mods around forever.
 
 ## src/build-bar.ts
 
@@ -3655,7 +3761,7 @@ itself is src/ipc-launch.ts.
 ### `watchGame`
 
 ```ts
-export function watchGame({ settings, library, diag, send, isRunning = () => dotaIsRunning(), onRunning = () => {} }: { settings: Pick<Settings, 'get' | 'set'>; library: Pick<Library, 'list'>; diag: (msg: string) => void; send: (channel: string, value: unknown) => void; isRunning?: () => Promise<boolean>; /** Dota opened or closed (match mode's onRunning), after the window is told */ onRunning?: (running: boolean) => void
+export function watchGame({ settings, library, diag, send, isRunning = () => dotaIsRunning(), onRunning = () => {}, onVerdict = () => {} }: { settings: Pick<Settings, 'get' | 'set'>; library: Pick<Library, 'list'>; diag: (msg: string) => void; send: (channel: string, value: unknown) => void; isRunning?: () => Promise<boolean>; /** Dota opened or closed (match mode's onRunning), after the window is told */ onRunning?: (running: boolean) => void
 ```
 
 Both watches over one process check.
@@ -16166,6 +16272,37 @@ export function choose(p: SupportPrompt, choice: 'later' | 'done', now: number):
 ```
 
 What the user's answer leaves behind.
+
+## src/switch-many.ts
+
+A selection of mods switched on or off: one rebuild of the item table for the batch, not one per
+mod. My mods' bulk switch (src/ipc-library.ts) and the hunt for a mod that closes Dota
+(src/bisect-service.ts) both switch this way. A whole-map terrain older than the game's map does
+not go back on (src/terrain-age.ts), and the ward rings' setting follows their record.
+
+### `staleRefusal`
+
+```ts
+export const staleRefusal = () => t('Ландшафт собран под карту старше той, что сейчас в игре. С ним могут пропасть деревья, упасть FPS и заблокироваться поиск матча, пока автор его не обновит.')
+```
+
+Why a terrain built for an older map stays off.
+
+### `followWardRings`
+
+```ts
+export function followWardRings(settings: Pick<AppContext['settings'], 'set'>, rec: LibRecord, on: boolean): void
+```
+
+The ward rings' record and their setting say the same: switched or removed, the setting follows.
+
+### `switchManyFor`
+
+```ts
+export function switchManyFor({ installer, library, settings, schemaService }: Pick<AppContext, 'installer' | 'library' | 'settings' | 'schemaService'>)
+```
+
+The switch over these services.
 
 ## src/terrain-age.ts
 

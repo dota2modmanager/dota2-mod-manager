@@ -61,9 +61,6 @@ export const UNPORTED: readonly string[] = [
   'event:rewardsManifest',
   'event:road',
   'event:state',
-  'game:bisectRestore',
-  'game:bisectStart',
-  'game:bisectState',
   'grid:all',
   'menupanels:apply',
   'menupanels:state',
@@ -103,8 +100,6 @@ export const UNPORTED: readonly string[] = [
 /** The few the window asks at every start, answered with "nothing here" in the shape it expects
  *  (renderer/api/), so a feature that is not here stays out of sight instead of failing. */
 export const UNPORTED_QUIET: Readonly<Record<string, unknown>> = {
-  // no search for a broken mod is running
-  'game:bisectState': { ok: true, state: null },
   // no crash reports with answers to show
   'crash:unseen': [],
   // likes and follows switched off, as the Tauri build is when the cloud service is unset

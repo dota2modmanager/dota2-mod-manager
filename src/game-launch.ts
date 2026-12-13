@@ -13,7 +13,7 @@ import type { Library } from './library.ts';
  * @param send  to the window, when there is one
  * @returns the game watch, which the gate asks, and `launched`, which Play calls
  */
-export function watchGame({ settings, library, diag, send, isRunning = () => dotaIsRunning(), onRunning = () => {} }: {
+export function watchGame({ settings, library, diag, send, isRunning = () => dotaIsRunning(), onRunning = () => {}, onVerdict = () => {} }: {
   settings: Pick<Settings, 'get' | 'set'>;
   library: Pick<Library, 'list'>;
   diag: (msg: string) => void;
@@ -21,15 +21,22 @@ export function watchGame({ settings, library, diag, send, isRunning = () => dot
   isRunning?: () => Promise<boolean>;
   /** Dota opened or closed (match mode's onRunning), after the window is told */
   onRunning?: (running: boolean) => void;
+  /** a run's verdict, for the hunt for a mod that closes Dota (src/bisect-service.ts): a quick exit
+   *  after Play, or a run of a minute or more */
+  onVerdict?: (crashed: boolean) => void;
 }): { gameWatch: GameWatch; launched: () => void; expectedClose: () => void } {
   const crashWatch = createCrashWatch({
     lastGood: () => settings.get('lastGoodGameAt') ?? null, setLastGood: (at) => settings.set('lastGoodGameAt', at), mods: () => library.list(),
   });
   const gameWatch = createGameWatch({ isRunning, send: (running) => {
     send('game:running', running);
+    const before = settings.get('lastGoodGameAt');
     const exit = crashWatch.running(running);
     if (exit) { diag(`Dota closed ${exit.seconds}s after Play; new since the last game: ${exit.suspects.length}`); send('game:quickExit', exit); }
     onRunning(running);
+    // after the quick-exit event: the hunt's own step lands as "game:bisect" and takes the bar over
+    if (exit) onVerdict(true);
+    else if (settings.get('lastGoodGameAt') !== before) onVerdict(false);
   } });
   return { gameWatch, launched: () => crashWatch.launched(), expectedClose: () => crashWatch.expectedClose() };
 }

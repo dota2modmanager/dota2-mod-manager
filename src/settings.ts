@@ -111,6 +111,8 @@ export interface StoredSettings {
   ownPaksMissing?: { at: string; names: string[] } | null;
   /** when Dota last ran a minute or more (src/crash-watch.ts) */
   lastGoodGameAt?: number | null;
+  /** the hunt for a mod that closes Dota after Play, while one is in flight (src/bisect.ts) */
+  bisect?: import('./bisect.ts').Bisect | null;
   /** start with Windows and hide in the tray on close (src/tray.ts) */
   runInBackground: boolean;
   /** the tray's one-time note that the app is still running has been shown */

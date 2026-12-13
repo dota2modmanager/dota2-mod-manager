@@ -15,7 +15,7 @@ import { electron } from './electron.ts';
 import { errorText } from './error-text.ts';
 import { FileTx } from './file-tx.ts';
 import { removeEverything } from './remove-everything.ts';
-import { isWardRings } from './ward-rings-service.ts';
+import { followWardRings, staleRefusal, switchManyFor } from './switch-many.ts';
 import { terrainAgesFor } from './terrain-age.ts';
 import { disableOtherBackgrounds, isMenuBackground } from './background-choice.ts';
 import { forgetParts } from './mod-parts.ts';
@@ -48,7 +48,8 @@ export function registerLibraryIpc({
   });
 
   // the ward rings' record and its setting say the same: switched or removed here, the setting follows
-  const follow = (rec: LibRecord, on: boolean) => { if (isWardRings(rec)) settings.set('wardRings', on); };
+  const follow = (rec: LibRecord, on: boolean) => followWardRings(settings, rec, on);
+  const switchMany = switchManyFor({ installer, library, settings, schemaService });
   /** A mod's files and its record go together, or neither does; a hero pack's kept copy goes after (src/mod-parts.ts). */
   const removeOne = (rec: LibRecord) => { FileTx.run(() => {
     if (rec.kind === 'pack') installer.removePackFully(rec);
@@ -72,7 +73,6 @@ export function registerLibraryIpc({
   /* A whole-map terrain older than the game's map stays off: the once-per-map pass switched it
      off, and on again it would serve the old map (src/terrain-age.ts, issue #122). */
   const terrainAges = terrainAgesFor(installer);
-  const staleRefusal = () => t('Ландшафт собран под карту старше той, что сейчас в игре. С ним могут пропасть деревья, упасть FPS и заблокироваться поиск матча, пока автор его не обновит.');
   ipcMain.handle('mods:setEnabled', async (e, id, enabled) => {
     const stop = blocked('toggle'); // Dota open: it holds the files
     if (stop) return stop;
@@ -156,28 +156,7 @@ export function registerLibraryIpc({
   // the screen never offers them here.
   ipcMain.handle('mods:setEnabledMany', async (e, ids, enabled) => {
     const stop = blocked('toggle'); // Dota open: it holds the files
-    if (stop) return stop;
-    const errors: string[] = [];
-    let changed = 0;
-    let schemaTouched = false;
-    for (const id of Array.isArray(ids) ? ids : []) {
-      const rec = library.find(id);
-      if (!rec || rec.enabled === !!enabled || (enabled && rec.cheat)) continue;
-      if (enabled && terrainAges.isStaleRecord(rec)) { errors.push(`${rec.name}: ${staleRefusal()}`); continue; }
-      try {
-        FileTx.run(() => {
-          installer.setEnabled(rec.files, !!enabled, rec.id);
-          library.setEnabled(id, !!enabled);
-        }, installer.log);
-        follow(rec, !!enabled);
-        if (touchesSchema(rec)) schemaTouched = true;
-        changed++;
-      } catch (err) {
-        errors.push(`${rec.name}: ${errorText(err)}`);
-      }
-    }
-    if (schemaTouched) await schemaService.refreshInBackground();
-    return { ok: true, changed, errors };
+    return stop || { ok: true, ...await switchMany(ids, !!enabled) };
   });
 
   /* Who owns the map archive already sitting in the language folder.

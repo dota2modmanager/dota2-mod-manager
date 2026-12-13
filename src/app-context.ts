@@ -103,6 +103,8 @@ export interface AppContext {
   buildUndo: ReturnType<typeof createBuildUndo>;
   /** the item builder's looks narrowed to the player's hero in a match (src/match-mode.ts) */
   matchMode: MatchMode;
+  /** the hunt for a mod that closes Dota after Play (src/bisect-service.ts) */
+  bisect: import('./bisect-service.ts').BisectService;
   heroPreview: ReturnType<typeof createHeroPreview>;
   icons: Icons;
   gameIcons: ReturnType<typeof createGameIcons>;

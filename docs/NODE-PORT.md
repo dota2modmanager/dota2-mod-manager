@@ -12,9 +12,8 @@ instead of the Rust and Tauri one `main` moved to in 4.0.
   `api.js` run in the page. `tools/ui-build.mjs` runs it with every build, and
   `test/preload-sync.test.ts` fails when the two disagree.
 - `src/unported-channels.ts` lists what the window calls that the Node backend does not do yet.
-  Each one fails with "This is not in the Node build yet." The four asked at every start
-  (`game:bisectState`, `crash:unseen`, `social:state`, `telemetry:preview`) answer "nothing
-  here" instead. A run's `logs/app.log` names each unported channel the window reached.
+  Each one fails with "This is not in the Node build yet." The three asked at every start
+  (`crash:unseen`, `social:state`, `telemetry:preview`) answer "nothing here" instead. A run's `logs/app.log` names each unported channel the window reached.
 - `main`'s `config/app.json` switches installing off in every copy below 4.0, so this branch
   reads its own `config/app.json` and `config/presets.json` (`src/remote-config.ts`,
   `src/ready-presets.ts`).
@@ -166,6 +165,13 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     `userData/mod-parts/` and goes with the mod. Checked on a pack built from the installed game's
     Invoker files (a cape sewn into the body, a crest at the shoulder's path, Magus Accord's five
     ability files): all off, the body draws the game's own material alone again.
+  - The hunt for the mod that closes Dota after Play (#1066, `game:bisect*`; `src/bisect.ts`,
+    `src/bisect-service.ts`, `src/ipc-bisect.ts`): the quick-exit banner's offer switches half the
+    mods that are on off, and each run's verdict from the game watch (a quick exit, or a run of a
+    minute or more) narrows the pool until one mod is left, off, with the rest back on. Kept in
+    settings (`bisect`), so it survives a restart; each step goes through My mods' batch switch,
+    now `src/switch-many.ts`, and the menu background's fit follows. Not ported: the report's
+    quiet suspects (`foreignPaks` on the quick exit), which waits for the crash reports.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

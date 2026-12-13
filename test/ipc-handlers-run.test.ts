@@ -34,6 +34,7 @@ import * as presets from '../src/ipc-presets.ts';
 import * as preview3d from '../src/ipc-preview3d.ts';
 import * as pedestalsIpc from '../src/ipc-pedestals.ts';
 import * as modPartsIpc from '../src/ipc-mod-parts.ts';
+import * as bisectIpc from '../src/ipc-bisect.ts';
 import * as pumpkin from '../src/ipc-pumpkin.ts';
 import * as settings from '../src/ipc-settings.ts';
 import * as sounds from '../src/ipc-sounds.ts';
@@ -56,7 +57,7 @@ const USER_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-ipc-run-'));
 const MODULES: Record<string, Record<string, unknown>> = {
   'ipc-compiler.ts': compiler, 'ipc-creator.ts': creator, 'ipc-diagnostics.ts': diagnostics, 'ipc-foreign.ts': foreign, 'ipc-game.ts': game, 'ipc-grid.ts': grid, 'ipc-launch.ts': launch, 'ipc-library.ts': library, 'ipc-looks.ts': looks,
   'ipc-misc.ts': misc, 'ipc-mods.ts': mods, 'ipc-packs.ts': packs,
-  'ipc-effects.ts': effects, 'ipc-presets.ts': presets, 'ipc-preview3d.ts': preview3d, 'ipc-pedestals.ts': pedestalsIpc, 'ipc-mod-parts.ts': modPartsIpc, 'ipc-pumpkin.ts': pumpkin, 'ipc-settings.ts': settings, 'ipc-sounds.ts': sounds, 'ipc-unported.ts': unported, 'ipc-match.ts': matchIpc, 'ipc-background.ts': background, 'ipc-hud.ts': hud, 'ipc-rank.ts': rank, 'ipc-decor.ts': decor, 'ipc-paint.ts': paint, 'ipc-icons.ts': iconsIpc, 'ipc-window.ts': windowIpc,
+  'ipc-effects.ts': effects, 'ipc-presets.ts': presets, 'ipc-preview3d.ts': preview3d, 'ipc-pedestals.ts': pedestalsIpc, 'ipc-mod-parts.ts': modPartsIpc, 'ipc-bisect.ts': bisectIpc, 'ipc-pumpkin.ts': pumpkin, 'ipc-settings.ts': settings, 'ipc-sounds.ts': sounds, 'ipc-unported.ts': unported, 'ipc-match.ts': matchIpc, 'ipc-background.ts': background, 'ipc-hud.ts': hud, 'ipc-rank.ts': rank, 'ipc-decor.ts': decor, 'ipc-paint.ts': paint, 'ipc-icons.ts': iconsIpc, 'ipc-window.ts': windowIpc,
 };
 
 const electron = {

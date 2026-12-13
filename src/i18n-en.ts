@@ -314,6 +314,8 @@ const EN = {
   "Это общий пак нескольких модов: предметы в нём не разбираются": "This is a shared pack of several mods: its items cannot be taken apart",
   "У мода не один пак: предметы в нём не разбираются": "The mod has more than one pak: its items cannot be taken apart",
   "Файл мода не найден": "The mod's file was not found",
+  "Поиск виновника уже идёт": "The hunt for the culprit is already going",
+  "Включено меньше двух модов: делить пополам нечего": "Fewer than two mods are on: there is nothing to halve",
 } satisfies Record<string, string>;
 
 export default EN;

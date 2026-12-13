@@ -51,6 +51,7 @@ import { createGameUpkeep, dotaIsRunning } from './game-upkeep.ts';
 import { createBackgroundFit } from './background-fit-service.ts';
 import { carryOverFor } from './hud-repatch.ts';
 import { watchGame } from './game-launch.ts';
+import { createBisect } from './bisect-service.ts';
 import type { AppContext, AppProgress } from './app-context.ts';
 import type { BrowserWindow } from 'electron';
 
@@ -190,9 +191,10 @@ async function start(): Promise<void> {
   let patchWatcher: ReturnType<typeof createPatchWatcher> | null = null;
   // what the interface last said went wrong, for a report to list apart from the log (diag:rendererError)
   const rendererErrors: unknown[] = [];
-  // Play, Dota open or not (the status bar and the gate), and closing seconds after Play
+  // Play, Dota open or not (the status bar and the gate), closing seconds after Play, and the hunt for why (src/bisect-service.ts)
   let matchMode: MatchMode | null = null; // Dota opening and closing, and Play, are match mode's to hear too
-  const { gameWatch, launched, expectedClose } = watchGame({ settings, library, diag, send: (ch, v) => win?.webContents.send(ch, v), onRunning: (open) => matchMode?.onRunning(open) });
+  const bisect = createBisect({ settings, library, installer, schemaService, blocked: (w) => ctx.blocked(w), send: (ch, v) => win?.webContents.send(ch, v), diag, afterStep: () => backgroundFit.sync() });
+  const { gameWatch, launched, expectedClose } = watchGame({ settings, library, diag, send: (ch, v) => win?.webContents.send(ch, v), onRunning: (open) => matchMode?.onRunning(open), onVerdict: (crashed) => void bisect.outcome(crashed) });
   const gameLaunched = () => { launched(); matchMode?.played(); };
   matchMode = matchModeForApp({ settings, library, diag, win: windowOpen, schemaService, isRunning: () => dotaIsRunning(), running: () => gameWatch.running(),
     expectClose: expectedClose, launch: () => startDota(ctx), focusRestart: (press) => focusRestart(windowOpen(), press) });
@@ -200,7 +202,7 @@ async function start(): Promise<void> {
   /* Everything the IPC modules may ask for, in one place. What changes while the app runs (the
      window, the updater, the patch watcher, the upkeep's state) is a function read when needed. */
   const ctx: AppContext = {
-    settings, catalog, previewStore: services.previewStore, installer, library, fingerprints, schemaService, updateImpact, icons, gameIcons, modPreviews,
+    settings, bisect, catalog, previewStore: services.previewStore, installer, library, fingerprints, schemaService, updateImpact, icons, gameIcons, modPreviews,
     toolchain, compiler, toolsKeeper, keepTools, remoteConfig, readyPresets: services.readyPresets, presets, arcana, mapLooks: services.mapLooks, menuBackground: services.menuBackground, hudScale: services.hudScale, wardRings: services.wardRings, effectEdit: services.effectEdit, effectFinder: services.effectFinder, rankLook: services.rankLook, mapDecor: services.mapDecor, heroPaint: services.heroPaint, abilityIcons: services.abilityIcons, abilitySounds: services.abilitySounds, buildUndo: services.buildUndo, heroPreview: services.heroPreview, matchMode, discordAuth, portableUpdater, autoUpdater,
     // One gate, handed to every module that guards a channel with it. Two copies is how installing
     // broke once: the call went to one file and the helper stayed in the other.
