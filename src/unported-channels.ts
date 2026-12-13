@@ -11,11 +11,6 @@ import type { Check } from './channel-args.ts';
 /** The channels, by name. */
 export const UNPORTED: readonly string[] = [
   'catalog:changed',
-  'community:list',
-  'community:publish',
-  'community:take',
-  'community:unpublish',
-  'community:vote',
   'crash:seen',
   'crash:send',
   'crash:unseen',

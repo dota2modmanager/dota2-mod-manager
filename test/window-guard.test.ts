@@ -177,6 +177,7 @@ const VALID: Record<string, unknown[][]> = {
   'badges:grant': [['verified', { handles: ['abc123'] }], ['hall-of-fame', { ids: ['123456789012345678'], authors: ['Name'] }, 3]],
   'badges:revoke': [['verified', { handle: 'abc123' }]], 'badges:setLevel': [['reach', 0, { authors: ['Name'] }], ['liked', 4, { authors: ['Name'] }]],
   'profile:syncStats': [[], [true]], 'profile:readStats': [['0123456789abcdef01234567']],
+  'community:list': [[], [true]], 'community:publish': [[ID], [ID, 'gg']], 'community:unpublish': [['abc123def456']], 'community:vote': [['abc123def456', 1], ['abc123def456', 0], ['abc123def456', -1]], 'community:take': [['abc123def456']],
   'social:state': [[]], 'social:mark': [['like', 'heroes/Juggernaut/Bare', true], ['follow', 'hrdq', false]],
   'config:state': [[]], 'config:noticeSeen': [['notice-2026-10']],
   'patch:state': [[]], 'patch:repairState': [[]], 'patch:repairNow': [[]], 'patch:repairApp': [[]], 'patch:repairSeen': [[]], 'patch:setEnabled': [[true]],

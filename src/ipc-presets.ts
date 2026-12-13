@@ -7,12 +7,10 @@
  * the file that starts the window.
  */
 import { writePresetFile } from './preset-share.ts';
-import { encodePresetLink } from './preset-link.ts';
-import { createPresetInstall } from './preset-install.ts';
+import { presetFlowsFor } from './preset-install.ts';
 import { t } from './i18n.ts';
 import { electron } from './electron.ts';
 import { errorText } from './error-text.ts';
-import { autoPackOn, makeRoom } from './shared-pack.ts';
 import type { AppContext } from './app-context.ts';
 import type { ShareEntry } from './presets-service.ts';
 import type { EntryToWrite } from './preset-share.ts';
@@ -28,15 +26,7 @@ export function registerPresetsIpc({
   // is created, so a value captured here would be undefined forever - which is exactly
   // what win:isMaximized did on the first run after this file was split out.
 
-  // the shared pack makes room once before a preset installs (src/shared-pack.ts)
-  // a context without the pack's deploy (a test's) folds nothing
-  const makeRoomFor = (deployAndApply as AppContext['deployAndApply'] | undefined) ? (need: number) => {
-    try {
-      const folded = makeRoom({ installer, library, deployAndApply }, autoPackOn(settings), false, need);
-      if (folded.length) diag(`shared pack: ${folded.length} mod(s) folded in to free pak slots`);
-    } catch (err) { diag(`shared pack: could not make room: ${errorText(err)}`); }
-  } : undefined;
-  const flows = createPresetInstall({ installer, library, schemaService, presets, adoptImportedFiles, afterDeployMaster, disableOtherCursors, sendProgress, blocked, makeRoom: makeRoomFor });
+  const flows = presetFlowsFor({ installer, library, schemaService, presets, adoptImportedFiles, afterDeployMaster, disableOtherCursors, sendProgress, blocked, deployAndApply, settings, diag });
 
   ipcMain.handle('presets:list', async () => {
     const cat = await presets.catalogIndex();
@@ -143,11 +133,7 @@ export function registerPresetsIpc({
     const preset = library.getPreset(id);
     if (!preset) return { error: t('Пресет не найден') };
     try {
-      const { mods, skipped } = presets.presetLinkMods(preset, await presets.catalogIndex());
-      if (!mods.length) return { error: t('В пресете только свои моды — ссылка их не донесёт, отправь файлом') };
-      const account = settings.get('account');
-      const link = encodePresetLink({ name: preset.name, author: account?.username, mods });
-      return { ok: true, ...link, count: mods.length, skipped };
+      return await presets.presetShareLink(preset);
     } catch (err) {
       return { error: errorText(err) };
     }

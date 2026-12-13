@@ -50,6 +50,7 @@ the code, not in this page.
 | [`src/cli.ts`](#srcclits) | The command line (issue #436): put a preset on, list the mods, or switch them all off, with no |
 | [`src/cloud-account.ts`](#srccloud-accountts) | The account's channels beyond likes and follows (main's owner_account.rs): the author names a |
 | [`src/cloud-social.ts`](#srccloud-socialts) | Likes and follows, kept by the catalog's account service: a Cloudflare Worker the catalog's |
+| [`src/community-presets.ts`](#srccommunity-presetsts) | Community presets: the ones people published from the app, with their likes and dislikes (main's |
 | [`src/cosmetic-names.ts`](#srccosmetic-namests) | Display names come from Valve's installed localization, while schema names remain the keys |
 | [`src/courier-models.ts`](#srccourier-modelsts) | A courier look's models, under the Default Courier's paths. |
 | [`src/crash-watch.ts`](#srccrash-watchts) | Dota closing seconds after Play, told to the window with the mods that are new since it last |
@@ -2861,6 +2862,108 @@ export type Social = ReturnType<typeof createSocial>
 ```
 
 The client createSocial makes.
+
+## src/community-presets.ts
+
+Community presets: the ones people published from the app, with their likes and dislikes (main's
+presets/community_presets.rs).
+
+They live on the catalog's account service, the worker that keeps likes and follows
+(src/cloud-social.ts): one sign-in, one database, the catalog's moderators. The list is public
+and comes straight from the worker over HTTPS (`GET /api/presets`, cached at its edge for a
+minute), so there is no mirror in between to forge it; it is kept here between starts so it is
+there offline once seen. Writing (publishing, taking down, voting) goes through the same session
+the likes use, in src/ipc-community.ts.
+
+A preset is its link's code and nothing else: catalog identities and looks from the game. The
+code is decoded here with the link's own reader (src/preset-link.ts), and a preset taken is
+resolved against the signed catalog like any received one, so nothing published can put an
+unsigned byte on anybody's disk.
+
+### `MAX_PRESETS`
+
+```ts
+export const MAX_PRESETS = 2000
+```
+
+The service's own limits (its presets routes): a list answer, a name, a description.
+
+### `MAX_NAME`
+
+```ts
+export const MAX_NAME = 80
+```
+
+The longest name a published preset keeps.
+
+### `MAX_ABOUT`
+
+```ts
+export const MAX_ABOUT = 500
+```
+
+The longest description a published preset keeps.
+
+### `isPresetId`
+
+```ts
+export const isPresetId = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-z]{12}$/.test(s)
+```
+
+A preset id as the service writes it: 12 characters of [0-9a-z].
+
+### `CommunityPreset`
+
+```ts
+export interface CommunityPreset
+```
+
+One published preset as the window shows it, times in unix seconds.
+
+### `normalizeList`
+
+```ts
+export function normalizeList(raw: unknown): CommunityPreset[]
+```
+
+The service's list as the window shows it: each preset whose code reads, with what it holds.
+
+### `Mine`
+
+```ts
+export interface Mine { presets: string[]; votes: Record<string, 1 | -1>; canPublish: boolean; moderator: boolean }
+```
+
+What the signed-in person has to do with the list.
+
+### `normalizeMine`
+
+```ts
+export function normalizeMine(raw: unknown): Mine
+```
+
+`GET /api/presets/mine` as kept: their presets, their votes, whether the account may publish
+ yet, and whether it moderates.
+
+### `createCommunityPresets`
+
+```ts
+export function createCommunityPresets({ userData, log = () => {} }: { userData: string; log?: (line: string) => void })
+```
+
+The list kept between starts, and the signed-in person's part of it while the session lasts.
+
+```
+@param userData where `community-presets.json` is kept
+```
+
+### `said`
+
+```ts
+export function said(err: unknown): string
+```
+
+The service's refusal said for people; the codes are its presets routes' own.
 
 ## src/cosmetic-names.ts
 
@@ -17785,6 +17888,16 @@ export function createPresetInstall({ installer, library, schemaService, presets
 ```
 
 The two ways a preset goes on, over the app's services.
+
+### `presetFlowsFor`
+
+```ts
+export function presetFlowsFor(ctx: PresetInstallDeps & Pick<AppContext, 'deployAndApply' | 'settings' | 'diag'>)
+```
+
+The flows as a channel module builds them (src/ipc-presets.ts, src/ipc-community.ts): the
+ shared pack makes room once before a preset installs (src/shared-pack.ts), and a context without
+ the pack's deploy (a test's) folds nothing.
 
 ## src/preset-link.ts
 

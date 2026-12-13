@@ -93,6 +93,8 @@ export interface Preset {
   updatedAt: number;
   /** a received preset's lines, until it is installed */
   wanted?: PresetEntry[];
-  source?: { note: string; author: string; file: string | null; importedAt: number };
+  /** where a received preset came from; `published` is the community id an own one went out as,
+   *  `community` the one a taken preset came from (src/ipc-community.ts) */
+  source?: { note: string; author: string; file: string | null; importedAt: number; published?: string; community?: string };
   [key: string]: unknown;
 }

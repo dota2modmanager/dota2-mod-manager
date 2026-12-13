@@ -181,15 +181,3 @@ test('a name is trimmed and kept short, and an empty one is refused', async (t) 
   assert.ok((await s.call('presets:rename', 'p1', '   ')).error);
   assert.ok((await s.call('presets:rename', 'nope', 'Name')).error);
 });
-
-test('a link carries the catalog mods and says who sent it; a build of only own mods gets none', async (t) => {
-  const s = stand(t);
-  s.library.data.presets.push({ id: 'cat', name: 'Catalog build', mods: [{ categoryId: 'heroes', name: 'A', styleLabel: null, fp: null }], updatedAt: 0 });
-  s.library.data.presets.push({ id: 'own', name: 'Own build', mods: [{ categoryId: 'imported', name: 'Mine', styleLabel: null, fp: null }], updatedAt: 0 });
-
-  const r = await s.call('presets:shareLink', 'cat');
-  assert.equal(r.ok, true);
-  assert.equal(r.count, 1);
-  assert.equal(typeof r.code, 'string');
-  assert.ok((await s.call('presets:shareLink', 'own')).error, 'a link cannot carry a file, and says so');
-});

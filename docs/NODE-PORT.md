@@ -365,6 +365,15 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     (`MM_PROFILE_STATS_URL` for a test) under the key the service hands out, at most every half
     hour, from a random id kept in `userData/profile-device`, and come down once when hidden. A
     refusal answers `{ error, code }` with the service's code.
+  - Community presets (`community:*`; `src/community-presets.ts`, `src/ipc-community.ts`): from
+    `presets/community_presets.rs` and `owner_community.rs`. The public list straight from the
+    service, each preset read out of its link's code (a broken one dropped) and kept in
+    `userData/community-presets.json` for offline; the signed-in person's presets and votes beside
+    it. Publishing sends the preset's share link (now `presets.presetShareLink`, which
+    `presets:shareLink` uses too) and marks the preset `source.published`; taking a preset adds it
+    as a received one marked `source.community` and resolves it against the signed catalog, or puts
+    on the one taken before. The preset flows are built by `presetFlowsFor` for both channel modules.
+    The service's refusal codes are said in words.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

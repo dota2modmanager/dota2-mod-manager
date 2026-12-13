@@ -21,7 +21,7 @@ import crypto from 'node:crypto';
 
 import { Library } from './library.ts';
 import { readPresetFile } from './preset-share.ts';
-import { decodePresetLink } from './preset-link.ts';
+import { decodePresetLink, encodePresetLink } from './preset-link.ts';
 import { t } from './i18n.ts';
 import { electron } from './electron.ts';
 import type { Catalog } from './catalog.ts';
@@ -220,7 +220,18 @@ export function presetsService({ catalog, installer, library, schemaService, dep
     return last ? 'changed' : null;
   }
 
+  /** A preset as a link: its catalog mods and looks from the game, by the signed-in name; what a
+   *  link cannot carry (mods of the user's own) is counted in `skipped`. presets:shareLink, and
+   *  what community:publish sends. */
+  async function presetShareLink(preset: Preset) {
+    const { mods, skipped } = plan.presetLinkMods(preset, await plan.catalogIndex());
+    if (!mods.length) return { error: t('В пресете только свои моды — ссылка их не донесёт, отправь файлом') };
+    const account = settings?.get('account') as { username?: string } | null | undefined;
+    return { ok: true as const, ...encodePresetLink({ name: preset.name, author: account?.username, mods }), count: mods.length, skipped };
+  }
+
   return {
+    presetShareLink,
     sharedPresetFile,
     dropSharedPresetFile,
     ...plan,

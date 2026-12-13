@@ -109,6 +109,18 @@ test('a link carries the catalog mods and names the ones it had to leave out', a
   assert.deepEqual(skipped, ['My Own Import'], 'an import has no way to reach the other side by link');
 });
 
+test('a share link says who sent it, and a build of only own mods gets none', async (t) => {
+  const s = stand(t);
+  s.library.savePreset('Build');
+  const link = await s.svc.presetShareLink(s.library.listPresets()[0]);
+  assert.ok('code' in link && typeof link.code === 'string');
+  assert.deepEqual(['count' in link && link.count, 'skipped' in link && link.skipped], [2, ['My Own Import']]);
+  for (const r of s.library.list()) if (r.categoryId !== 'imported') s.library.setEnabled(r.id, false);
+  s.library.savePreset('Own build');
+  const own = s.library.listPresets().find((p) => p.name === 'Own build')!;
+  assert.ok('error' in await s.svc.presetShareLink(own), 'a link cannot carry a file, and says so');
+});
+
 test('a received link parks as a wish list, and its status says what installing would do', async (t) => {
   const s = stand(t);
   const { direct } = encodePresetLink({

@@ -11,6 +11,7 @@ import { installVpkBuffer } from './import.ts';
 import { t } from './i18n.ts';
 import { errorText } from './error-text.ts';
 import { isWindowRecord } from './arcana-base-color.ts';
+import { autoPackOn, makeRoom } from './shared-pack.ts';
 import type { AppContext } from './app-context.ts';
 import type { CatalogIndex } from './presets-service.ts';
 import type { LibRecord, ModIdentity, Preset, PresetEntry } from './types.ts';
@@ -190,4 +191,18 @@ export function createPresetInstall({
   }
 
   return { installFromCatalog, applyOwn, resolve };
+}
+
+/** The flows as a channel module builds them (src/ipc-presets.ts, src/ipc-community.ts): the
+ *  shared pack makes room once before a preset installs (src/shared-pack.ts), and a context without
+ *  the pack's deploy (a test's) folds nothing. */
+export function presetFlowsFor(ctx: PresetInstallDeps & Pick<AppContext, 'deployAndApply' | 'settings' | 'diag'>) {
+  const { installer, library, deployAndApply, settings, diag } = ctx;
+  const makeRoomFor = (deployAndApply as AppContext['deployAndApply'] | undefined) ? (need: number) => {
+    try {
+      const folded = makeRoom({ installer, library, deployAndApply }, autoPackOn(settings), false, need);
+      if (folded.length) diag(`shared pack: ${folded.length} mod(s) folded in to free pak slots`);
+    } catch (err) { diag(`shared pack: could not make room: ${errorText(err)}`); }
+  } : undefined;
+  return createPresetInstall({ ...ctx, makeRoom: makeRoomFor });
 }
