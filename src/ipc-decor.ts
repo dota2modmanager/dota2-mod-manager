@@ -7,7 +7,7 @@ import { sharedLargeAnswers } from './large-answer.ts';
 import type { AppContext } from './app-context.ts';
 
 /** Register this module's channels, over the services src/main.ts hands it. */
-export function registerDecorIpc({ mapDecor, mapWorld, modLook, afterDeployMaster, blocked }: Pick<AppContext, 'mapDecor' | 'mapWorld' | 'modLook' | 'afterDeployMaster' | 'blocked'>): void {
+export function registerDecorIpc({ mapDecor, mapTerrain, modLook, afterDeployMaster, blocked }: Pick<AppContext, 'mapDecor' | 'mapTerrain' | 'modLook' | 'afterDeployMaster' | 'blocked'>): void {
   const { ipcMain } = electron();
   ipcMain.handle('decor:state', async () => {
     try { return { ok: true, ...(await mapDecor.state()) }; } catch (err) { return { error: errorText(err) }; }
@@ -23,9 +23,11 @@ export function registerDecorIpc({ mapDecor, mapWorld, modLook, afterDeployMaste
       return { error: errorText(err) };
     }
   });
-  // the game's whole map in 3D: made light once per build (minutes the first time), then its bytes (src/map-world.ts)
-  ipcMain.handle('decor:scene', (e, map?: string) => mapWorld.scene(map));
-  ipcMain.handle('decor:map', async (e, map?: string) => sharedLargeAnswers.pack(await mapWorld.bytes(map)));
+  // the game's whole map in 3D: made light once per build (minutes the first time), then its bytes (src/map-terrain.ts)
+  ipcMain.handle('decor:scene', (e, map?: string) => mapTerrain.scene(map));
+  ipcMain.handle('decor:map', async (e, map?: string) => sharedLargeAnswers.pack(await mapTerrain.bytes(map)));
+  // a catalog terrain on the 3D map: a whole map with its zones' light, or a pak's materials on the default map
+  ipcMain.handle('decor:paint', async (e, file: string) => sharedLargeAnswers.pack(await mapTerrain.paint(file)));
   // a catalog Trees mod on the map's 3D view, before it goes in (src/map-mod-trees.ts), and one of its models
   ipcMain.handle('decor:modTrees', (e, file: string) => modLook.trees(file));
   ipcMain.handle('decor:modModel', async (e, file: string, model: string) => sharedLargeAnswers.pack(await modLook.treeModel(file, model)));

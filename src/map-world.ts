@@ -134,18 +134,5 @@ export function createMapWorld({ glb, toolchain, getGamePath, run = (exe, args) 
     return worldAt(path.join(game, 'dota', 'maps', w ? `dota_${w}.vpk` : 'dota.vpk'), w ? `map-${w}` : 'map');
   }
 
-  /** decor:scene's answer: whether the map is ready (made now, if need be), and whether the toolchain is here at all. */
-  async function scene(word?: unknown): Promise<{ ready: boolean; tool: boolean; size?: number }> {
-    if (!toolchain.pathOf('vrf')) return { ready: false, tool: false };
-    const p = await world(word);
-    return p ? { ready: true, tool: true, size: fs.statSync(p).size } : { ready: false, tool: true };
-  }
-
-  /** decor:map's answer: the light map's bytes, made first if need be; null when there is none. */
-  async function bytes(word?: unknown): Promise<Buffer | null> {
-    const p = await world(word);
-    return p ? fs.readFileSync(p) : null;
-  }
-
-  return { worldAt, world, scene, bytes };
+  return { worldAt, world };
 }

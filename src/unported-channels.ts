@@ -37,7 +37,6 @@ export const UNPORTED: readonly string[] = [
   'creator:history',
   'creator:upload',
   'decor:ground',
-  'decor:paint',
   'diag:forget',
   'diag:send',
   'diag:sent',

@@ -164,15 +164,19 @@ the code, not in this page.
 | [`src/loadout-sheet.ts`](#srcloadout-sheetts) | VTEX sprite-sheet metadata. Layout: ValveResourceFormat Texture.GetSpriteSheetData (MIT), |
 | [`src/lz4.ts`](#srclz4ts) | LZ4 block format: literals and back-references, the compression Valve's KV3 writer uses |
 | [`src/main-window.ts`](#srcmain-windowts) | The one window the app has: its size on the screen it opens on, the single page it may show, |
+| [`src/map-base.ts`](#srcmap-basets) | What the map the Optimization window builds is made from (main's looks/map_base.rs): the game's |
 | [`src/map-decor.ts`](#srcmap-decorts) | The map without its decor: grass, flowers, ferns and critters, or stones, bones, debris and the |
 | [`src/map-entities.ts`](#srcmap-entitiests) | What the map's entity lumps (maps/dota/entities/*.vents_c) say about its light, for the |
 | [`src/map-layers.ts`](#srcmap-layersts) | The trees and props of the map's world layers, put into the 3D view's copy of the map (main's |
+| [`src/map-lights.ts`](#srcmap-lightsts) | The light of a map's zones for the Optimization window's 3D map (main's looks/map_build.rs |
 | [`src/map-looks-service.ts`](#srcmap-looks-servicets) | Towers and trees from the game's own looks, per side, built in the app (issues #446, #421). |
 | [`src/map-meshopt.ts`](#srcmap-meshoptts) | The map's geometry in meshoptimizer's codecs (main's looks/meshopt.rs), so the Optimization |
 | [`src/map-mod-trees.ts`](#srcmap-mod-treests) | A catalog Trees mod shown on the Optimization window's map before it goes in (main's |
 | [`src/map-overlays.ts`](#srcmap-overlaysts) | The map's overlays (F_OVERLAY: the rune's cracks, blood, the paths' edges, the Dire's stones) put |
+| [`src/map-paint.ts`](#srcmap-paintts) | A catalog terrain that is a pak of materials, as the Optimization window's 3D map takes it (main's |
 | [`src/map-scene-materials.ts`](#srcmap-scene-materialsts) | What the light copy of the map keeps of each material of the toolchain's export (main's |
 | [`src/map-scene.ts`](#srcmap-scenets) | The whole map in 3D for the Optimization window (main's looks/map_scene.rs): the map's world |
+| [`src/map-terrain.ts`](#srcmap-terraints) | The map the Optimization window's 3D view draws, by the name the window gives (main's |
 | [`src/map-world-node.ts`](#srcmap-world-nodets) | What the map's world node (maps/dota/worldnodes/n0.vwnod_c) says of the static props that the |
 | [`src/map-world.ts`](#srcmap-worldts) | The game's whole map, light enough for the Optimization window (main's model_glb.rs map_world): |
 | [`src/match-app.ts`](#srcmatch-appts) | Match mode (src/match-mode.ts) handed what it needs of the running app: Dota closed and started, |
@@ -9669,6 +9673,130 @@ Open the window on the app's page, locked to it, with Ctrl +/-/0 scaling the con
 @param firstRun   no settings.json was there before this start: the scale is picked for the screen
 ```
 
+## src/map-base.ts
+
+What the map the Optimization window builds is made from (main's looks/map_base.rs): the game's
+default map, one of the game's terrains (maps/dota_winter.vpk), or a terrain of the catalog. A
+catalog terrain is one of two things: a whole maps/dota.vpk ready to go (Dota Effect Studio's: Dota+
+Winter, the TI terrains), which is the base, or a pak of the game's ground materials redrawn
+(LowPoly, DarkPoly), which goes over the default map. Either is downloaded as an install would and
+kept in the user's data, so a build after a Dota update finds it without the network.
+
+### `Base`
+
+```ts
+export type Base = { game: string } | { catalog: string }
+```
+
+A base as the record names it: "game:winter", "catalog:LowPoly.zip"; none is the default map.
+
+### `parseBase`
+
+```ts
+export function parseBase(s: string): Base | null
+```
+
+A base out of its name, or null for anything else.
+
+### `baseName`
+
+```ts
+export const baseName = (b: Base) => ('game' in b ? `game:${b.game}` : `catalog:${b.catalog}`)
+```
+
+A base's name, as parseBase reads it back.
+
+### `catalogMap`
+
+```ts
+export function catalogMap(userData: string, file: string): string
+```
+
+Where a catalog terrain's map is kept: one folder per archive name.
+
+### `catalogPak`
+
+```ts
+export const catalogPak = (userData: string, file: string) => path.join(path.dirname(catalogMap(userData, file)), 'pak.vpk')
+```
+
+Where a catalog terrain that is a pak of materials is kept, beside where a map would be.
+
+### `catalogKept`
+
+```ts
+export const catalogKept = (userData: string, file: string) => fs.existsSync(catalogMap(userData, file)) || fs.existsSync(catalogPak(userData, file))
+```
+
+Whether a catalog terrain has been taken out of its archive, as a map or as a pak.
+
+### `pointAtGame`
+
+```ts
+export function pointAtGame(game: string, userData: string, file: string): void
+```
+
+A gameinfo.gi beside a kept terrain, sending the toolchain to the game for every material the map
+ names and does not bring; without it a kept map exported with no materials at all.
+
+### `noteKept`
+
+```ts
+export function noteKept(userData: string, file: string, sha: string | null, builtAt: number | null): void
+```
+
+Remember which upload the kept copy was taken from and when its map was built; with neither, nothing is written.
+
+### `keptSha`
+
+```ts
+export function keptSha(userData: string, file: string): string | null
+```
+
+The published hash the kept copy was taken from; null with no note.
+
+### `keptBuiltAt`
+
+```ts
+export function keptBuiltAt(userData: string, file: string): number | null
+```
+
+When the kept copy's map was built, as noted at its download.
+
+### `baseFile`
+
+```ts
+export function baseFile(game: string, userData: string, base: Base | null): string | null
+```
+
+The archive a base's map is read from; null when it is not there.
+
+### `catalogEntries`
+
+```ts
+export function catalogEntries(userData: string, base: Base | null): VpkEntry[]
+```
+
+A catalog terrain's pak of materials, as entries for the Optimization pak; none for a map.
+
+### `catalogPreview`
+
+```ts
+export function catalogPreview(game: string, userData: string, file: string): string | null
+```
+
+What the 3D map draws a catalog pak from: the default map with the pak's files in the same archive,
+ made once beside the pak; the toolchain takes a material from the archive before the game's.
+
+### `takeCatalogMap`
+
+```ts
+export function takeCatalogMap(zip: string, to: string): void
+```
+
+The maps/dota.vpk out of a catalog terrain's archive, written to `to`; an archive with a pak of
+ materials instead has the pak kept beside it (catalogPak).
+
 ## src/map-decor.ts
 
 The map without its decor: grass, flowers, ferns and critters, or stones, bones, debris and the
@@ -9956,6 +10084,112 @@ export function addLayers(json: GltfJson, lumps: Buffer[], hidden: Set<string>):
 The copies of the world layers the map starts with on (every world_layer_ lump not in `hidden`)
  added to the export, from the map's entity lumps. How many entities.
 
+## src/map-lights.ts
+
+The light of a map's zones for the Optimization window's 3D map (main's looks/map_build.rs
+weather_lights and what it reads, looks/map_global_light.rs, owner_studios.rs map_lights): the
+everyday look of the Radiant's forest zone and each weather's look there, cut to what the window's
+light reads (renderer/catalog/decor/map-light.ts), with what the whole map shares, the map's small
+lights, its standing effects and where each zone stands. The default map's, or a catalog terrain's
+whole map, which lights itself.
+
+### `WEATHERS`
+
+```ts
+export const WEATHERS = ['particles/rain_fx/econ_snow.vpcf', 'particles/rain_fx/econ_rain.vpcf', 'particles/rain_fx/econ_moonlight.vpcf',
+```
+
+The game's weathers, in the order the default map numbers its zones (weather_type 1..9).
+
+### `WEATHER_KEYS`
+
+```ts
+export const WEATHER_KEYS = ['snow', 'rain', 'moonbeam', 'pestilence', 'harvest', 'sirocco', 'spring', 'ash', 'aurora']
+```
+
+Each weather by the key the window and the record name it, in WEATHERS' order.
+
+### `LIGHT_KEYS`
+
+```ts
+export const LIGHT_KEYS = ['ambient_shadow_amount', 'color_day', 'color_night', 'light_scale_day', 'light_scale_night', 'light_direction_day',
+```
+
+What the window's light reads of a zone: the sun, the light around and in the shadows, the fog,
+ the lightning and the shine, each by day and by night.
+
+### `weatherLight`
+
+```ts
+export function weatherLight(lumps: Buffer[], particle: string | null, zone: string): { plain: Record<string, Json> | null; weather: Record<string, Json> | null }
+```
+
+One zone's everyday look and its look in the weather `particle`, as the build copies it in.
+
+### `localLights`
+
+```ts
+export function localLights(lumps: Buffer[]): number[][]
+```
+
+The map's small lights (env_deferred_light_client_only) as [x, y, z, r, g, b, intensity, radius].
+
+### `mapParticleGroup`
+
+```ts
+export function mapParticleGroup(fx: string): 'rays' | 'fires' | 'mapFx'
+```
+
+The Optimization group that takes a standing effect of the map away.
+
+### `worldEffects`
+
+```ts
+export function worldEffects(lumps: Buffer[]): { fx: string; at: number[]; turn: number[]; group: string }[]
+```
+
+The map's standing effects that start on: each system's path, where it stands, how it is turned, and its group.
+
+### `zonePlaces`
+
+```ts
+export function zonePlaces(lumps: Buffer[], want: number | null): { zone: string; at: number[]; inner: number; outer: number; light: Look }[]
+```
+
+Every zone of one weather (null: the everyday ones) with where it stands, how far it reaches, and its light.
+
+### `globalLookOf`
+
+```ts
+export function globalLookOf(light: Record<string, Json> | null, fog: Record<string, Json> | null, angles: number[] | null): Look | null
+```
+
+The everyday light of a map without an everyday zone, in a zone's words, from its global light and fog.
+
+### `globalLook`
+
+```ts
+export function globalLook(lumps: Buffer[]): Look | null
+```
+
+The everyday light of a map from its global light and fog (Dota+ Winter has zones only for its weathers).
+
+### `weatherLights`
+
+```ts
+export function weatherLights(lumps: Buffer[], keys: string[] = WEATHER_KEYS): Record<string, Look>
+```
+
+For the window: the Radiant forest zone's everyday look and each weather's, by WEATHER_KEYS.
+
+### `mapLights`
+
+```ts
+export function mapLights(map: string): Record<string, Look> | null
+```
+
+The light of the map archive at `map`, kept while the file stays the same; null when it cannot be read.
+
 ## src/map-looks-service.ts
 
 Towers and trees from the game's own looks, per side, built in the app (issues #446, #421).
@@ -10114,6 +10348,67 @@ export function bounds(data: Buffer): [number[], number[]] | null
 ```
 
 The smallest and largest x, y and z of positions packed tight (three floats each); null for none.
+
+## src/map-paint.ts
+
+A catalog terrain that is a pak of materials, as the Optimization window's 3D map takes it (main's
+looks/map_paint.rs): the default map stays loaded and only its materials change, so picking LowPoly
+or Mossy Cobblestone is a few pictures rather than a whole map exported again.
+
+The pak's materials sort four ways: those on the fog of war's shader (or see-through at no opacity),
+which the game draws as nothing; waters, whose numbers the window's water takes; terrain blends,
+whose layers go to the ground; and every other one, a picture and a tint. The window matches each
+by its material's path to the map's own.
+
+### `GroundLayer`
+
+```ts
+export type GroundLayer = [string, Rgb, number]
+```
+
+One layer of a terrain blend: its picture as the material names it, its tint (linear) and its UV scale.
+
+### `PakLook`
+
+```ts
+export interface PakLook
+```
+
+What a pak does to the map's materials, by each material's path ("materials/x/y.vmat").
+
+### `layersOf`
+
+```ts
+export function layersOf(m: NativeMaterial): GroundLayer[]
+```
+
+A terrain blend's colour layers (main's map_ground.rs layers_of): up to four, each picture, tint and scale.
+
+### `pakLook`
+
+```ts
+export function pakLook(pak: VpkIndex): PakLook
+```
+
+The pak's materials read.
+
+### `lookTextures`
+
+```ts
+export function lookTextures(look: PakLook): string[]
+```
+
+Every picture the look needs, each once.
+
+### `paintAnswer`
+
+```ts
+export function paintAnswer(look: PakLook, pictures: Record<string, Buffer | null>)
+```
+
+decor:paint's answer for a pak: what it hides, each other material's picture (PNG bytes), tint and
+UV scale, each ground's layers (a ground with a picture missing is left out whole), and each
+water's numbers under the names the map's own materials carry them.
 
 ## src/map-scene-materials.ts
 
@@ -10280,6 +10575,23 @@ export function cloudPng(png: Buffer): Buffer | null
 ```
 
 One of the map's own pictures (a PNG the toolchain wrote: the clouds, the water's flow) at most 512 pixels across.
+
+## src/map-terrain.ts
+
+The map the Optimization window's 3D view draws, by the name the window gives (main's
+owner_preview3d.rs world_of and decor:paint): the default map, another of the game's maps
+("winter", "game:winter"), or a catalog terrain ("catalog:LowPoly.zip"). A catalog terrain that is
+a whole map is exported like the game's own (src/map-world.ts), lit by its own zones; one that is a
+pak of materials goes on the default map, its pictures out side by side (src/map-paint.ts). Either
+is downloaded as an install would, once, and kept (src/map-base.ts).
+
+### `createMapTerrain`
+
+```ts
+export function createMapTerrain({ userData, glb, toolchain, world, getGamePath, download, progress = () => {}, log = () => {} }: { userData: string; glb: Parameters<typeof createMapWorld>[0]['glb'] & { spritesIn: (vpk: string, key: string, textures: string[]) => Promise<Record<string, Buffer | null>> }; toolchain: { pathOf: (name: string) => string | null }; /** the game's maps made light; made here over `glb` unless a test brings its own */ world?: Pick<ReturnType<typeof createMapWorld>, 'world' | 'worldAt'>; getGamePath: () => string | null; download: (category: string, file: string) => Promise<string>; progress?: (evt: AppProgress) => void; log?: (msg: string) => void
+```
+
+The 3D view's maps, by name, and the catalog terrains' looks.
 
 ## src/map-world-node.ts
 

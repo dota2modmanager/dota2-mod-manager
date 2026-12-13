@@ -35,7 +35,7 @@ import type { createEffectEdit } from './effect-edit-service.ts';
 import type { createEffectFinder } from './effect-finder.ts';
 import type { createRankLook } from './rank-look-service.ts';
 import type { createMapDecor } from './map-decor.ts';
-import type { createMapWorld } from './map-world.ts';
+import type { createMapTerrain } from './map-terrain.ts';
 import type { createHeroPaint } from './hero-paint-service.ts';
 import type { createAbilityIcons } from './ability-icons-service.ts';
 import type { createAbilitySounds } from './ability-sounds-service.ts';
@@ -107,8 +107,8 @@ export interface AppContext {
   rankLook: ReturnType<typeof createRankLook>;
   /** the map without its decor (src/map-decor.ts) */
   mapDecor: ReturnType<typeof createMapDecor>;
-  /** the game's whole map in 3D for the Optimization window (src/map-world.ts) */
-  mapWorld: ReturnType<typeof createMapWorld>;
+  /** the Optimization window's 3D map by name, and the catalog terrains' looks (src/map-terrain.ts) */
+  mapTerrain: ReturnType<typeof createMapTerrain>;
   /** a hero recoloured part by part (src/hero-paint-service.ts) */
   heroPaint: ReturnType<typeof createHeroPaint>;
   /** a hero's ability icons picked from his own cosmetics' (src/ability-icons-service.ts) */

@@ -15,6 +15,7 @@ import { globalLight, hiddenLayers, waterFlowMap, numbers } from '../src/map-ent
 import { placed, placement, addLayerCopies, entityTints, addLayers, type Placed } from '../src/map-layers.ts';
 import { toLinear, type GltfJson } from '../src/map-world-node.ts';
 import { createMapWorld, mapWord, texturePng } from '../src/map-world.ts';
+import { createMapTerrain } from '../src/map-terrain.ts';
 import { LIGHT_FILE } from '../src/map-scene.ts';
 
 const INCH = 0.0254;
@@ -166,9 +167,16 @@ function world() {
   return { root, game, maps, calls, run, logs, cache, glb, log: (m: string) => logs.push(m) };
 }
 
+/** The 3D view's maps over a world of `w`'s, the toolchain there or not. */
+const terrain = (w: ReturnType<typeof world>, opts: { tool?: boolean; game?: string | null; run?: typeof w.run } = {}) => {
+  const toolchain = { pathOf: () => (opts.tool === false ? null : '/vrf') }, getGamePath = () => (opts.game === undefined ? w.game : opts.game);
+  return createMapTerrain({ userData: w.root, glb: { ...w.glb, spritesIn: async () => ({}) }, toolchain, getGamePath,
+    world: createMapWorld({ glb: w.glb, toolchain, getGamePath, run: opts.run ?? w.run, log: w.log }), download: async () => { throw new Error('offline'); }, log: w.log });
+};
+
 test('the whole map is exported once, made light with its clouds and water inside, and the heavy export goes', async () => {
   const w = world();
-  const mw = createMapWorld({ glb: w.glb, toolchain: { pathOf: () => '/vrf' }, getGamePath: () => w.game, run: w.run, log: w.log });
+  const mw = terrain(w);
   const scene = await mw.scene();
   assert.equal(scene.ready, true, w.logs.join('\n'));
   assert.equal(scene.tool, true);
@@ -189,16 +197,19 @@ test('the whole map is exported once, made light with its clouds and water insid
 
 test('no toolchain, no map, a failed export: never ready, and said why', async () => {
   const w = world();
-  assert.deepEqual(await createMapWorld({ glb: w.glb, toolchain: { pathOf: () => null }, getGamePath: () => w.game }).scene(), { ready: false, tool: false });
-  const mw = createMapWorld({ glb: w.glb, toolchain: { pathOf: () => '/vrf' }, getGamePath: () => w.game, run: w.run, log: w.log });
+  assert.deepEqual(await terrain(w, { tool: false }).scene(), { ready: false, tool: false });
+  const mw = terrain(w);
   assert.deepEqual(await mw.scene('winter'), { ready: false, tool: true }, 'the game has no dota_winter.vpk');
-  const broken = createMapWorld({ glb: w.glb, toolchain: { pathOf: () => '/vrf' }, getGamePath: () => w.game, run: async () => { throw new Error('crashed'); }, log: w.log });
+  assert.deepEqual(await mw.scene('game:winter'), { ready: false, tool: true });
+  assert.deepEqual(await mw.scene('catalog:LowPoly.zip'), { ready: false, tool: true }, 'a terrain that will not download');
+  assert.ok(w.logs.some((l) => /decor scene: offline/.test(l)));
+  const broken = terrain(w, { run: async () => { throw new Error('crashed'); } });
   fs.mkdirSync(path.join(w.cache, 'map'), { recursive: true });
   fs.writeFileSync(path.join(w.cache, 'map', 'world-20.glb'), '');
   assert.equal(await broken.bytes(), null);
   assert.ok(!fs.existsSync(path.join(w.cache, 'map', 'world-20.glb')), 'a light copy made the old way goes too');
   assert.ok(w.logs.some((l) => /export failed \(crashed\)/.test(l)), w.logs.join('\n'));
-  assert.equal(await createMapWorld({ glb: w.glb, toolchain: { pathOf: () => '/vrf' }, getGamePath: () => null }).bytes(), null);
+  assert.equal(await terrain(w, { game: null }).bytes(), null);
 });
 
 test('a texture name that is not one, or reaches above the game, is refused', async () => {

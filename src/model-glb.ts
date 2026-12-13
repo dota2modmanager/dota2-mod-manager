@@ -175,6 +175,31 @@ export function createModelGlb({ userDataDir, toolchain, getGamePath, run = runT
     return out;
   }
 
+  /**
+   * The pictures of textures out of any archive (a catalog terrain's pak, src/map-paint.ts) as PNG,
+   * cached under `key`; the list is cut into pieces exported side by side, since a run is mostly one
+   * core reading the archive. Null for a texture the archive has not got.
+   */
+  async function spritesIn(vpk: string, key: string, textures: string[]): Promise<Record<string, Buffer | null>> {
+    const out: Record<string, Buffer | null> = Object.fromEntries(textures.map((t) => [t, null]));
+    const ok = (t: string) => t.endsWith('.vtex') && !t.includes('..') && /^[\w/.-]+$/.test(t);
+    const game = getGamePath(), exe = toolchain.pathOf('vrf');
+    if (!game || !exe) return out;
+    const root = path.join(buildRoot(game), `sprites-${key}`);
+    const wanted = [...new Set(textures.filter((t) => ok(t) && !spriteAt(root, t)))];
+    if (wanted.length) {
+      const started = Date.now();
+      fs.mkdirSync(root, { recursive: true });
+      const size = Math.ceil(wanted.length / Math.max(1, Math.min(MAX_EXPORTS, wanted.length)));
+      const pieces = Array.from({ length: Math.ceil(wanted.length / size) }, (_, i) => wanted.slice(i * size, (i + 1) * size));
+      await Promise.all(pieces.map((chunk) => run(exe, ['-i', vpk, '-o', root, '-d', '-f', chunk.map((t) => `${t}_c`).join(',')])
+        .catch((err) => log(`sprites: export failed (${(err as Error)?.message || err})`))));
+      log(`sprites: ${wanted.length} of ${key} in ${pieces.length} runs, ${Date.now() - started} ms`);
+    }
+    for (const t of textures.filter(ok)) { const at = spriteAt(root, t); out[t] = at ? fs.readFileSync(at) : null; }
+    return out;
+  }
+
   /** The folder of a mod unpacked loose (src/mod-look.ts), by a key naming the mod and its version;
    *  under this build's folder, so a Dota update takes it with the rest. Null without a game. */
   function looseRoot(key: string): string | null {
@@ -257,5 +282,5 @@ export function createModelGlb({ userDataDir, toolchain, getGamePath, run = runT
 
   function clear(): void { fs.rmSync(base, { recursive: true, force: true }); }
 
-  return { glbs, skinned, sprites, looseRoot, looseGlb, looseSprites, cacheRoot, once: exportOnce, clear };
+  return { glbs, skinned, sprites, looseRoot, looseGlb, looseSprites, spritesIn, cacheRoot, once: exportOnce, clear };
 }

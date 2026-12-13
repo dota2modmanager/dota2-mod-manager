@@ -274,8 +274,17 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     shrunk to 256 px and the geometry put in meshoptimizer's codecs (the npm encoder, where main
     wrote its own). On this machine the default map takes 48 s cold and comes to 92 MB, with the
     same nodes, meshes, materials, pictures and extras as main's copy; its geometry is the same
-    size to the byte, its pictures 6% bigger (the PNG encoder squeezes less than Rust's). A
-    catalog terrain's map waits for `decor:paint`.
+    size to the byte, its pictures 6% bigger (the PNG encoder squeezes less than Rust's).
+  - A catalog terrain on the 3D map (`decor:paint`, and catalog names for `decor:scene` and
+    `decor:map`; `src/map-terrain.ts`, `src/map-base.ts`, `src/map-paint.ts`, `src/map-lights.ts`):
+    from `looks/map_paint.rs`, `map_base.rs`, `map_global_light.rs`, the zone-light half of
+    `map_build.rs`, `owner_studios.rs` `map_lights`, `owner_preview3d.rs` `world_of` and
+    `model_glb.rs` `sprites_in`. A terrain is downloaded once and kept; a whole map is exported
+    like the game's and lit by its own zones, a pak's materials are read (hidden, waters, ground
+    blends, plain) and their pictures exported side by side. On this machine: LowPoly 94 hidden,
+    86 plain and 11 ground materials and 2 waters, its 88 pictures in 0.6 s, its map in 27 s;
+    TI6 Immortal Gardens lit by its own 10 looks, its map in 41 s; the default map's everyday
+    colour [216, 208, 207] as main's test reads default_RF.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

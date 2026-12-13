@@ -225,3 +225,43 @@ test('a mod\'s own model is exported out of its loose folder, once per set of cl
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a terrain pak\'s pictures come out in pieces side by side, once, and the map\'s cache folder is lent out', async () => {
+  const { dir, game } = setup();
+  try {
+    const runs: string[][] = [];
+    const logs: string[] = [];
+    const run = async (_exe: string, args: string[]) => {
+      runs.push(args);
+      const out = args[args.indexOf('-o') + 1];
+      for (const f of args[args.indexOf('-f') + 1].split(',')) {
+        if (f.includes('missing')) continue;
+        const at = path.join(out, f.replace(/\.vtex_c$/, '.png'));
+        fs.mkdirSync(path.dirname(at), { recursive: true });
+        fs.writeFileSync(at, 'png');
+      }
+    };
+    const glb = createModelGlb({ userDataDir: dir, toolchain: { pathOf: () => 'vrf.exe' }, getGamePath: () => game, run, log: (m) => logs.push(m) });
+    const wanted = Array.from({ length: 9 }, (_, i) => `materials/t${i}.vtex`);
+    const pics = await glb.spritesIn('/pak.vpk', 'low', [...wanted, 'materials/missing.vtex', '../x.vtex', 'materials/a b.vtex']);
+    assert.equal(pics['materials/t0.vtex']?.toString(), 'png');
+    assert.equal(pics['materials/missing.vtex'], null);
+    assert.equal(pics['../x.vtex'], null);
+    assert.equal(pics['materials/a b.vtex'], null);
+    assert.ok(runs.length > 1 && runs.every((a) => a[1] === '/pak.vpk'), 'more than one run, each out of the pak');
+    assert.ok(logs.some((l) => /sprites: 10 of low in \d+ runs/.test(l)));
+    const before = runs.length;
+    await glb.spritesIn('/pak.vpk', 'low', wanted);
+    assert.equal(runs.length, before, 'kept: nothing exported again');
+    assert.ok(glb.cacheRoot('map')!.endsWith(`${path.sep}map`));
+    // a failing run is logged; no toolchain, no pictures, no cache folder
+    const broken = createModelGlb({ userDataDir: dir, toolchain: { pathOf: () => 'vrf.exe' }, getGamePath: () => game, run: async () => { throw new Error('boom'); }, log: (m) => logs.push(m) });
+    assert.equal((await broken.spritesIn('/pak.vpk', 'other', ['materials/z.vtex']))['materials/z.vtex'], null);
+    assert.ok(logs.some((l) => /sprites: export failed \(boom\)/.test(l)));
+    const none = createModelGlb({ userDataDir: dir, toolchain: { pathOf: () => null }, getGamePath: () => null });
+    assert.deepEqual(await none.spritesIn('/pak.vpk', 'low', ['materials/t0.vtex']), { 'materials/t0.vtex': null });
+    assert.equal(none.cacheRoot('map'), null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
