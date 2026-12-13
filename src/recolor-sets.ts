@@ -47,6 +47,9 @@ export const RECOLOR_SETS: Record<string, RecolorSet> = {
     gem: [255, 175, 0],
     own: ['particles/econ/items/techies/techies_arcana/'],
     shared: ['particles/units/heroes/hero_techies/'],
+    // the real arcana's gem colours the cart and the abilities too, whose particles have their
+    // colours written in and take no gem tint: baked to the chosen colour (#1051)
+    abilities: ['particles/units/heroes/hero_techies/'],
     // no material of the cart reads $GemColor (counted 2026-11-03): its wood and iron keep their colour
     materials: ['materials/models/items/techies/bigshot/'],
   },

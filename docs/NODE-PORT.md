@@ -131,6 +131,8 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
   - A set's piece swapped out leaves My mods (#960): the rows a whole set makes carry `setPiece`,
     and another pick in that slot removes such a row instead of switching it off. Picked again by
     hand, the row is the player's own.
+  - The Techies arcana's gem colours the cart and the ability effects (#1051): the recolour set
+    bakes Techies' own particles, as the Terrorblade arcana's does.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

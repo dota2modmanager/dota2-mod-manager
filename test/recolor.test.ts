@@ -314,6 +314,20 @@ test('a set becomes one VPK of the files that took the colour, from the game\'s 
   assert.throws(() => buildRecolor({ pak01, set: 'nobody', target: PINK }), /no set/);
 });
 
+test('the Techies arcana\'s gem colours the cart and the abilities, whose colours are written in (#1051)', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'd2mm-recolor-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const pak01 = path.join(dir, 'pak01_dir.vpk');
+  const hero = 'particles/units/heroes/hero_techies';
+  fs.writeFileSync(pak01, buildVpk([entryAt(`${hero}/techies_cart_trail.vpcf_c`, particle(kv3Block()))]));
+  const out = buildRecolor({ pak01, set: 'techies-arcana', target: PINK });
+  assert.equal(out.files, 1, 'a written colour, no gem tint: baked');
+  const mod = path.join(dir, 'mod_dir.vpk');
+  fs.writeFileSync(mod, out.vpk);
+  const cart = readKv3(dataBlock(openVpkIndex(mod).read(`${hero}/techies_cart_trail.vpcf_c`) as Buffer).data);
+  assert.deepEqual(cart.arrays[0].cells.map((c) => readCell(cart, c!)), [...PINK, 255]);
+});
+
 test('an immortal with no gem has its colour written in: the game turns its tint off for it (issue #392)', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'd2mm-recolor-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
