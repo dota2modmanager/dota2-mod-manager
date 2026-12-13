@@ -62,6 +62,7 @@ the code, not in this page.
 | [`src/disk-space.ts`](#srcdisk-spacets) | Room on the disk, checked before a mod is written (issue #426). A disk that fills up halfway |
 | [`src/download-proxy.ts`](#srcdownload-proxyts) | The optional HTTP/HTTPS route for app downloads, kept separate from Electron's browser session |
 | [`src/download-stats.ts`](#srcdownload-statsts) | How many times each catalog mod was downloaded, counted by the catalog's own counter (a |
+| [`src/dress-all.ts`](#srcdress-allts) | "Dress all heroes" and its undo (renderer/catalog/screen/BuilderHub.tsx): every hero in their best |
 | [`src/effect-edit-service.ts`](#srceffect-edit-servicets) | The effect editor: finding an effect among the game's, showing it changed, and a change put in |
 | [`src/effect-edit.ts`](#srceffect-editts) | An effect of the game changed by hand: its size, how many particles it makes, how long they live, |
 | [`src/effect-finder.ts`](#srceffect-finderts) | Finding an effect by what it is, not by its file: a hero, his abilities, and the effects that |
@@ -131,6 +132,7 @@ the code, not in this page.
 | [`src/item-builder-slots.ts`](#srcitem-builder-slotsts) | The item builder's offer: for each hero, the slots it can dress, the paid wearables that fit |
 | [`src/item-builder-styles.ts`](#srcitem-builder-stylests) | An item's styles in the item builder: which ones it has, and its visuals with one of them made |
 | [`src/item-builder-unusual.ts`](#srcitem-builder-unusualts) | The game's unusual and ethereal effects on any item (issue #393): Ethereal Flame, Sunfire, the |
+| [`src/item-builder-worth.ts`](#srcitem-builder-worthts) | The best look of every hero, for "Dress all heroes": what a player would put on if they owned |
 | [`src/item-builder.ts`](#srcitem-builderts) | The item builder: a hero's stock item built from one of its wearables, with an effect on top. |
 | [`src/item-files-service.ts`](#srcitem-files-servicets) | The picks' pak: the item builder's looks in the language folder, for the game to read with nothing |
 | [`src/item-files.ts`](#srcitem-filests) | The item builder's picks as files alone: a look the game takes from a pak in the language folder, |
@@ -3152,6 +3154,67 @@ export type DownloadStats = ReturnType<typeof createDownloadStats>
 ```
 
 One app's counter (createDownloadStats).
+
+## src/dress-all.ts
+
+"Dress all heroes" and its undo (renderer/catalog/screen/BuilderHub.tsx): every hero in their best
+look at once (src/item-builder-worth.ts), the most prized set that goes on whole and the hero's
+arcana and immortals over it, from one reading of the table. What the button put on carries a
+mark (`dressedAll`), so "Undress" takes that off and nothing the player chose. The game is written
+once, by the caller (src/ipc-game.ts). From main's `crates/mm-core/src/schema/schema_cosmetics.rs`.
+
+### `DRESSED_ALL`
+
+```ts
+export const DRESSED_ALL = 'dressedAll'
+```
+
+The mark on what "Dress all" put on: "new" for a row it made, true for one of the player's old picks it turned back on.
+
+### `Dressed`
+
+```ts
+export interface Dressed { heroes: number; kept: number; arcanas: number; immortals: number }
+```
+
+What it did: heroes dressed, heroes left as they were because they wore a pick of the player's,
+ and the arcanas and immortals put on over the sets.
+
+### `Wardrobe`
+
+```ts
+export interface Wardrobe
+```
+
+What it needs of the cosmetics (src/schema-cosmetics.ts), each with the game left alone.
+
+### `batchSaves`
+
+```ts
+export function batchSaves<T>(library: Pick<Library, 'save'>, fn: () => T): T
+```
+
+The library written once for a run of changes, not once per change.
+
+### `dressAll`
+
+```ts
+export function dressAll(library: Lib, wardrobe: Wardrobe, text: string, keepWorn: boolean, seed: bigint | number, { looks: given }: { looks?: () => Map<string, Look> } = {}): Dressed
+```
+
+Every hero in their best look. With `keepWorn`, a hero with any pick of the player's on keeps it.
+`seed` draws among sets of about the same worth; the same seed, the same looks. `looks` stands in
+for the table's, in a test.
+
+### `undressAll`
+
+```ts
+export function undressAll(library: Lib): number
+```
+
+Take off what dressAll put on and the player has not changed since; the rest stays. A row the
+ button made goes away, so a few hundred of them do not linger in My mods; an old pick of the
+ player's it turned back on goes off again. The heroes it undressed.
 
 ## src/effect-edit-service.ts
 
@@ -7719,6 +7782,84 @@ export function unusualItemEffect(text: string, token: string): ItemEffect | nul
 ```
 
 The effect a token names, as the builder appends one; null when the table has no such number.
+
+## src/item-builder-worth.ts
+
+The best look of every hero, for "Dress all heroes": what a player would put on if they owned
+everything. A hero gets the most prized set the builder can put on whole, and over it the hero's
+arcana and immortals, slot by slot, in their golden version where the game has one and in
+matching pairs (Anti-Mage's two Golden Bashers of Mage Skulls rather than one of each).
+
+What makes a set prized is what the game's table says about where it came from: a set out of a
+Collector's Cache, or one a treasure drops only as its rare extra, cannot be bought in the store
+any more. The rarity the table gives a set ranks next, then its date. From main's
+`crates/mm-core/src/item_builder/item_builder_worth.rs`.
+
+### `Drops`
+
+```ts
+export interface Drops
+```
+
+Where the game's treasures put an item or a set, by its name in the table.
+
+### `drops`
+
+```ts
+export function drops(text: string): Drops
+```
+
+Where every treasure in the table puts its items and sets.
+
+### `family`
+
+```ts
+export function family(name: string): string
+```
+
+A pair's shared name: "Golden Offhand Basher of Mage Skulls" and "Golden Basher of Mage Skulls" are one family.
+
+### `setWorth`
+
+```ts
+export function setWorth(set: ItemSet, d: Drops): number
+```
+
+How much a set is worth putting on first.
+
+### `Piece`
+
+```ts
+export interface Piece { slot: string; itemId: string; name: string; arcana: boolean }
+```
+
+One item put on over the set.
+
+### `Look`
+
+```ts
+export interface Look { set: ItemSet | null; over: Piece[] }
+```
+
+A hero's best look: the set, then the pieces that go over it.
+
+### `Rng`
+
+```ts
+export class Rng
+```
+
+A simple seeded generator (xorshift64): the same seed dresses the same way, another one draws again.
+
+### `bestLooks`
+
+```ts
+export function bestLooks(slots: ItemSlot[], sets: ItemSet[], d: Drops, rng: Rng): Map<string, Look>
+```
+
+The best look of each hero by its first hero id: the slots the builder offers (without personas
+ and ability effects slots), its sets, and where the treasures put things. Among sets within a few
+ points of the best, the draw picks one, so dressing again can give another look.
 
 ## src/item-builder.ts
 

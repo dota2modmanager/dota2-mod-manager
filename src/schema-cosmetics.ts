@@ -146,8 +146,8 @@ export function createCosmetics({ library, settings, gamePath, vanilla, refresh 
    * the game alone, for a caller that picks several and writes once (pickSet).
    * @param opts.targetItemId  a same-slot wearable to replace, rather than the hero's default
    */
-  /** A row picked again by hand is the player's own: a set's mark on it goes. */
-  const mineNow = (rec: LibRecord): LibRecord => (rec.setPiece ? library.update(rec.id, { setPiece: undefined }) as LibRecord : rec);
+  /** A row picked again by hand is the player's own: a set's mark and "Dress all"'s (src/dress-all.ts) go. */
+  const mineNow = (rec: LibRecord): LibRecord => (rec.setPiece || rec.dressedAll !== undefined ? library.update(rec.id, { setPiece: undefined, dressedAll: undefined }) as LibRecord : rec);
 
   function pickCosmetic(slot: string, itemId: string | number, itemName: string | null | undefined, effectId: string | string[] | null | undefined = null, { write = true, targetItemId, replacementValidator }: { write?: boolean; targetItemId?: string; replacementValidator?: ReplacementValidator } = {}): LibRecord | null {
     const id = String(itemId);
@@ -165,7 +165,7 @@ export function createCosmetics({ library, settings, gamePath, vanilla, refresh 
     // used to become a record of its own, and My mods filled with rows of one item's name that
     // told nobody which was which. One row per item, its effects a property of it.
     if (isItem && live && live.itemId === id) {
-      library.update(live.id, { name, effectId: effect || undefined, targetItemId: target || undefined, setPiece: undefined });
+      library.update(live.id, { name, effectId: effect || undefined, targetItemId: target || undefined, setPiece: undefined, dressedAll: undefined });
       if (write) refresh();
       return library.find(live.id);
     }
@@ -178,7 +178,7 @@ export function createCosmetics({ library, settings, gamePath, vanilla, refresh 
       && r.slot === slot && r.itemId === id && (isItem || itemBuilder.effectKey(r.effectId) === effect));
     // a record found a line above updates, so there is always one here
     const rec = (dormant
-      ? library.update(dormant.id, { name, enabled: true, effectId: effect || undefined, targetItemId: target || undefined, setPiece: undefined })
+      ? library.update(dormant.id, { name, enabled: true, effectId: effect || undefined, targetItemId: target || undefined, setPiece: undefined, dressedAll: undefined })
       : library.add({ name, categoryId: 'cosmetic', styleLabel: null, fileRef: null, preview: null, files: [] })) as LibRecord;
     if (!dormant) library.update(rec.id, { slot, itemId: id, ...(effect ? { effectId: effect } : {}), ...(target ? { targetItemId: target } : {}) });
     // a persona is worn with its own items alone (src/item-builder-personas.ts): the hero's plain
@@ -204,9 +204,10 @@ export function createCosmetics({ library, settings, gamePath, vanilla, refresh 
    * `style` is the look chosen in the set's window (issue #526): a piece that has it wears it, one
    * with fewer looks wears its first.
    */
-  function pickSet(setId: string | number, { write = true, style = 0 } = {}): { applied: number; pieces: number } {
+  function pickSet(setId: string | number, { write = true, style = 0, sets }: { write?: boolean; style?: number; sets?: ReturnType<typeof itemBuilder.itemSets> } = {}): { applied: number; pieces: number } {
     const text = vanilla();
-    const set = itemBuilder.itemSets(text).find((x) => x.id === String(setId));
+    // `sets`: the table's sets read once, for a caller that puts on many (src/dress-all.ts)
+    const set = (sets ?? itemBuilder.itemSets(text)).find((x) => x.id === String(setId));
     if (!set) throw new Error(t('Набор не найден'));
     const replacementValidator = createReplacementValidator(text);
     const fits = set.pieces.flatMap((p) => (p.fits && p.slot ? [p] : []));

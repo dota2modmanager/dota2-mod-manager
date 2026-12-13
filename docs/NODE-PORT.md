@@ -172,6 +172,15 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     settings (`bisect`), so it survives a restart; each step goes through My mods' batch switch,
     now `src/switch-many.ts`, and the menu background's fit follows. Not ported: the report's
     quiet suspects (`foreignPaks` on the quick exit), which waits for the crash reports.
+  - Dress all heroes and its undo (#775, #803, #813; `cosmetics:dressAll`, `cosmetics:undressAll`;
+    `src/item-builder-worth.ts`, `src/dress-all.ts`, `src/ipc-dress.ts`): each hero's most prized
+    whole set (a Collector's Cache's or a treasure's rare extra first, then rarity and date, drawn
+    among the few at the top), with the hero's arcana and immortals over it, golden and in matching
+    pairs. What it put on carries `dressedAll`, which a pick by hand clears, so Undress takes off
+    that alone; a row it made and covered at once is not kept (#813). The library is written once.
+    On the installed game: 125 heroes in 0.7 s, 26 arcanas and 326 immortals.
+  - A slot's effects asked apart from the slots (`cosmetics:effects`): answered from the slots'
+    answer, read once per item table.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 
