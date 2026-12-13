@@ -51,15 +51,27 @@ export function fxSlotsOf(block: string): number[] {
  * has no styles to choose from.
  */
 export function fxVisuals(visuals: string, n: number): string {
-  const kept: string[] = [];
+  const mods: { text: string; f: Map<string, string> }[] = [];
   eachChild(visuals, blockBounds(visuals, 0), (c) => {
     if (!c.isBlock || !/^asset_modifier\d*$/i.test(c.key)) return;
     const f = new Map<string, string>();
     eachChild(visuals, c.body, (x) => { if (!x.isBlock) f.set(x.key.toLowerCase(), x.value); });
-    if (Number(f.get(TAG)) !== n || (Number(f.get('style')) || 0) !== 0) return;
-    kept.push(visuals.slice(c.start, c.end).replace(/^"asset_modifier\d*"/i, '"asset_modifier"').replace(/\s*"style"\s+"[^"]*"/i, ''));
+    mods.push({ text: visuals.slice(c.start, c.end), f });
   });
+  // a sound the item gives an ability whose icon it marks for the slot goes too, marked or not: the
+  // Interstellar Astrarium marks its March of the Machines icon and particle and not its music (#809)
+  const abilities = mods.filter(({ f }) => Number(f.get(TAG)) === n && f.get('type') === 'ability_icon').map(({ f }) => f.get('asset') || '');
+  const kept = mods.filter(({ f }) => (Number(f.get('style')) || 0) === 0 && (Number(f.get(TAG)) === n
+    || (!f.has(TAG) && f.get('type') === 'sound' && abilities.some((a) => soundOf(f.get('asset') || '', a)))))
+    .map(({ text }) => text.replace(/^"asset_modifier\d*"/i, '"asset_modifier"').replace(/\s*"style"\s+"[^"]*"/i, ''));
   return withModifiers('"visuals"\r\n{\r\n}', kept);
+}
+
+/** Whether a sound event is the ability's: `Hero_Tinker.March_of_the_Machines` is
+ *  `tinker_march_of_the_machines`'s, by what follows the event's hero. */
+export function soundOf(event: string, ability: string): boolean {
+  const tail = event.toLowerCase().split('.')[1] || '';
+  return tail.length >= 4 && ability.toLowerCase().endsWith(`_${tail}`);
 }
 
 /** Whether a visuals block has a modifier left in it. */

@@ -118,6 +118,7 @@ the code, not in this page.
 | [`src/item-builder-effects.ts`](#srcitem-builder-effectsts) | The particle effects the item builder can put on top of an item: the effect's id, its name in |
 | [`src/item-builder-empty.ts`](#srcitem-builder-emptyts) | A slot worn empty: the hero without his stock item there, asked for in Discord after 4.5.0 ("no |
 | [`src/item-builder-everyone.ts`](#srcitem-builder-everyonets) | Everybody playing a hero wears the user's look for it, not only the user. |
+| [`src/item-builder-fx-first.ts`](#srcitem-builder-fx-firstts) | An ability's effect picked in its ability effects slot goes over the one the hero's worn item gives |
 | [`src/item-builder-fx-patch.ts`](#srcitem-builder-fx-patchts) | What a pick in an ability effects slot writes (src/item-builder-ability-fx.ts says what the slots |
 | [`src/item-builder-kinetic.ts`](#srcitem-builder-kineticts) | Kinetic gems on any item: the game's animation gems (Fishstick, Rampant, Twister), which an owned |
 | [`src/item-builder-personas.ts`](#srcitem-builder-personasts) | Personas in the item builder: a hero's second look, with slots and items of its own. |
@@ -6218,6 +6219,15 @@ is made the first style first (src/item-builder-styles.ts withStyle), so a style
 or Valve's "default" on Totem of Deep Magma, is the one worn; its mark goes, as the stock item
 has no styles to choose from.
 
+### `soundOf`
+
+```ts
+export function soundOf(event: string, ability: string): boolean
+```
+
+Whether a sound event is the ability's: `Hero_Tinker.March_of_the_Machines` is
+ `tinker_march_of_the_machines`'s, by what follows the event's hero.
+
 ### `hasModifiers`
 
 ```ts
@@ -6771,6 +6781,51 @@ export function heroesInTable(text: string): string[]
 ```
 
 Every hero that has a stock item in the table, as sorted short names (skywrath_mage).
+
+## src/item-builder-fx-first.ts
+
+An ability's effect picked in its ability effects slot goes over the one the hero's worn item gives
+the same ability (main's #778 and #809). The game lets the worn item win: an immortal that replaces
+the particle of Blade Fury keeps its own Blade Fury, whatever another immortal's effect the person
+picked for that ability. So the build takes, out of every other patch and every game item that
+replaces one of the things the picks replace, that replacement, and the pick is what the game shows.
+
+The same goes for an ability's icon and its sound: Rollermawster on Tinker's head kept its March
+of the Machines icon and sound over the Interstellar Astrarium picked in the ability's effects
+slot (Discord, after 4.5.0). Those are keyed `ability_icon:<ability>` and `sound:<event>`; a
+particle by its own path.
+
+### `fxTaken`
+
+```ts
+export function fxTaken(block: string): Set<string>
+```
+
+What an ability effects pick replaces: stock particles, abilities' icons and sounds.
+
+### `withoutTaken`
+
+```ts
+export function withoutTaken(block: string, taken: Set<string>): string | null
+```
+
+The block without its swaps of these; null when it has none of them.
+
+### `fxOverWorn`
+
+```ts
+export function fxOverWorn(vanillaText: string, list: SchemaPatch[], isFx: (p: SchemaPatch) => boolean): SchemaPatch[]
+```
+
+The patches with what the ability effects picks replace taken out of every other one, and the
+game's items that replace it too added, each without those swaps, so an item worn through the
+game's own loadout gives it up as well. Each keeps the rest of its visuals: an immortal that also
+changes another ability keeps that. Run before the picks are joined (item-builder-ability-fx.ts
+mergeFxPatches), while each is still known for one.
+
+```
+@param isFx  whether a patch is an ability effects pick
+```
 
 ## src/item-builder-fx-patch.ts
 

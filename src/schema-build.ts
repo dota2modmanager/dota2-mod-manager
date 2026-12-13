@@ -36,6 +36,7 @@ import { lookPatch } from './courier-models.ts';
 import { fxSlotOf, mergeFxPatches } from './item-builder-ability-fx.ts';
 import { createReplacementValidator } from './item-replacement.ts';
 import { abilityFxPatch } from './item-builder-fx-patch.ts';
+import { fxOverWorn } from './item-builder-fx-first.ts';
 import { kineticEntries } from './item-builder-kinetic.ts';
 import type { BaseStore } from './arcana-base-store.ts';
 import { entryPath, sharedVpkIndex, sharedVpkIndexSteps, type VpkEntry } from './vpk.ts';
@@ -244,8 +245,8 @@ export function createTableBuild({ library, bases, log }: {
       for (const d of rec.schema) out.push({ id: d.id, block: d.block, source: rec.name });
     }
     ownModelsWin(owned);
-    // every hero's picks in one ability effects slot dress the one stock item all heroes wear there
-    const list = mergeFxPatches(out, (p) => fxPatches.has(p));
+    // every hero's picks in one ability effects slot dress the one stock item all heroes wear there, over the worn items' (item-builder-fx-first.ts)
+    const list = mergeFxPatches(fxOverWorn(vanillaText, out, (p) => fxPatches.has(p)), (p) => fxPatches.has(p));
     // Two picks rewrite the same soundevents file, portrait settings and sprite sheet, and the build
     // keeps the first file of a path it is given: so every pick's go into one copy of each, ahead
     // of all other files. On an item pick where there is one: without the table a persona's files stay

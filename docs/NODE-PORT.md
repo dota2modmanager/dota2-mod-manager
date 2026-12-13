@@ -119,6 +119,10 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
   - An item slot can be worn empty (#807, `src/item-builder-empty.ts`): the window's "Empty"
     card is the slot's own stock item, and the build puts the model that draws nothing under its
     path, with no particle of it left. The 3D preview still shows the stock item until the build.
+  - An ability effects pick goes over the worn item's (#778, #809, `src/item-builder-fx-first.ts`):
+    its particles, ability icons and sound events are taken out of the other patches and of
+    every game item that replaces them, and a slot takes the music of the ability whose icon it
+    marks.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 
