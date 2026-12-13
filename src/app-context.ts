@@ -35,6 +35,8 @@ import type { createEffectEdit } from './effect-edit-service.ts';
 import type { createEffectFinder } from './effect-finder.ts';
 import type { createRankLook } from './rank-look-service.ts';
 import type { createMapDecor } from './map-decor.ts';
+import type { createMapMake } from './map-make.ts';
+import type { createMapInstall } from './map-make-install.ts';
 import type { createMapTerrain } from './map-terrain.ts';
 import type { createHeroPaint } from './hero-paint-service.ts';
 import type { createAbilityIcons } from './ability-icons-service.ts';
@@ -107,6 +109,9 @@ export interface AppContext {
   rankLook: ReturnType<typeof createRankLook>;
   /** the map without its decor (src/map-decor.ts) */
   mapDecor: ReturnType<typeof createMapDecor>;
+  /** the map of one's own (src/map-make.ts), and decor:install over both map records (src/map-make-install.ts) */
+  mapMake: ReturnType<typeof createMapMake>;
+  mapInstall: ReturnType<typeof createMapInstall>;
   /** the Optimization window's 3D map by name, and the catalog terrains' looks (src/map-terrain.ts) */
   mapTerrain: ReturnType<typeof createMapTerrain>;
   /** a hero recoloured part by part (src/hero-paint-service.ts) */

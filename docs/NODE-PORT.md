@@ -298,7 +298,7 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     map's zones' light (`weatherLight`), the game's terrain and weather items and the default
     weather, the player's video settings, and `grounds` empty as main sends it. On this machine
     12 terrains, the 9 weathers and Default Weather, 10 looks and 47 video settings, 1.6 s the
-    first time and 2 ms after. `map` and `lineStyle` wait for the map record's port.
+    first time and 2 ms after; `map` and `lineStyle` came with the map record.
   - Optimization's steps (`decor:install` groups, `decor:state` counts and samples;
     `src/map-optimize.ts`, `src/map-optimize-files.ts`, `src/map-optimize-samples.ts`,
     `src/map-walk.ts`, `src/map-fow.ts`, `src/fx-in-use.ts`, `src/highground.ts` grids,
@@ -322,8 +322,21 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     the map's own, its colour and width by `mapLineStyle`. On this machine's game every file comes
     out as main's to the byte (101 ramps, 28 camps, 4 ward spots, 5 no-ward zones, 4 runes, 4 hills,
     2 pits, 2 Tormentors), but for 28 of the ward vision's 2,880 vertices, within 8 ulps of a float
-    (0.00025 units: Rust's f32 sine against JavaScript's double one). 2.7 s, main 0.8 s. They go on
-    the map with the map record's port.
+    (0.00025 units: Rust's f32 sine against JavaScript's double one). 2.7 s, main 0.8 s.
+  - The map of one's own (`decor:install` with "map" fourth, its tint and polygons; `decor:state`
+    `map` and `lineStyle`; `src/map-make.ts`, `src/map-make-install.ts`, `src/map-build.ts`,
+    `src/map-build-lump.ts`, `src/ground-build.ts`): from `looks/map_make.rs`, `map_build.rs`,
+    `map_light.rs`, `ground_build.rs` and `owner_studios.rs` `decor_install`. The base (the default
+    map, a terrain of the game, a catalog terrain downloaded and taken again when re-uploaded) built
+    as maps/dota.vpk with the weather copied in from the default map's zone for it, the dusk or dark
+    light, the trees at one size or on their side's models, the bushes hidden when Optimization takes
+    the grass, and the lines and marks; a pak beside it for the darker or tinted ground, the ground in
+    polygons (compiled by Valve's resource compiler) and a catalog pak of materials. One record in
+    My mods, dated by its base, in off when the base is older than the game's map; the Optimization
+    record of before split in two; after a Dota update the map is built first, then Optimization on
+    it. On this machine's game the built maps are main's to the byte, the whole VPK: the default map
+    with snow, the dark look, both tree options and the bushes hidden (31.5 MB, 1.9 s), and winter
+    with rain and dusk (0.7 s); with every line and mark, all but the ward vision's model above.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

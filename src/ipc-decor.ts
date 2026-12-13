@@ -1,22 +1,27 @@
-/* The channels of the window for the map without its decor: what is off the map now and how much
- * each group takes on this map, and the groups taken off. The thinking is in src/map-decor.ts; a
- * build reads the map and copies one of the game's materials, no tools. */
+/* The channels of the Optimization window: what is off the map now and how much each group takes on
+ * this map, the groups taken off (src/map-decor.ts), and the map of one's own built (src/map-make.ts);
+ * the game's maps in 3D for the window to show. */
 import { electron } from './electron.ts';
 import { errorText } from './error-text.ts';
 import { sharedLargeAnswers } from './large-answer.ts';
+import { lineStyleJson, lineStyleOf } from './map-line-style.ts';
 import type { AppContext } from './app-context.ts';
 
 /** Register this module's channels, over the services src/main.ts hands it. */
-export function registerDecorIpc({ mapDecor, mapTerrain, modLook, afterDeployMaster, blocked }: Pick<AppContext, 'mapDecor' | 'mapTerrain' | 'modLook' | 'afterDeployMaster' | 'blocked'>): void {
+export function registerDecorIpc({ mapDecor, mapMake, mapInstall, mapTerrain, modLook, settings, afterDeployMaster, blocked }: Pick<AppContext, 'mapDecor' | 'mapMake' | 'mapInstall' | 'mapTerrain' | 'modLook' | 'settings' | 'afterDeployMaster' | 'blocked'>): void {
   const { ipcMain } = electron();
   ipcMain.handle('decor:state', async () => {
-    try { return { ok: true, ...(await mapDecor.state()), ...mapTerrain.stateExtras() }; } catch (err) { return { error: errorText(err) }; }
+    try {
+      const lineStyle = lineStyleJson(lineStyleOf(settings.get('mapLineStyle')));
+      return { ok: true, ...(await mapDecor.state()), ...mapTerrain.stateExtras(), map: mapMake.state(), lineStyle };
+    } catch (err) { return { error: errorText(err) }; }
   });
-  ipcMain.handle('decor:install', async (e, groups) => {
+  // Optimization's groups, or with "map" fourth the map record's names, its ground's tint and polygons (src/map-make-install.ts)
+  ipcMain.handle('decor:install', async (e, names, tint?: string | null, facets?: string | null, kind?: string | null) => {
     const stop = blocked('install');
     if (stop) return stop;
     try {
-      const record = await mapDecor.install(groups);
+      const record = kind === 'map' ? await mapInstall.installMap(names, tint, facets) : await mapInstall.installDecor(names);
       afterDeployMaster();
       return { ok: true, record };
     } catch (err) {

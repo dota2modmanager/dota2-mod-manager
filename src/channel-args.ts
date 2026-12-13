@@ -28,8 +28,6 @@ export type Check = (v: unknown) => string | null;
 export const ARCANA_WINDOWS = ['terrorblade-arcana', 'techies-arcana', 'terrorblade-span', 'terrorblade-scythes', 'razor-crest'];
 
 const fail = (what: string) => `expected ${what}`;
-/** Any value: an argument the Node build takes and does not use yet (the Tauri build's newer ones). */
-const ANYTHING: Check = () => null;
 
 const str = (max: number, min = 0): Check => (v) =>
   typeof v === 'string' && v.length >= min && v.length <= max ? null : fail(`a string of ${min}-${max} characters`);
@@ -282,7 +280,8 @@ export const CHANNEL_ARGS: Record<string, Check[]> = {
   'creator:attach': [ID, num(0, 11), oneOf('vpk', 'picture')],
   'rank:state': [], 'rank:pictures': [], 'rank:install': [json(64 * 1024)],
   // the map without its decor (src/ipc-decor.ts): the groups taken off
-  'decor:state': [], 'decor:scene': [optional(str(220))], 'decor:map': [optional(str(220))], 'decor:paint': [str(200, 1)], 'decor:ground': [optional(str(16)), optional(oneOf('large', 'small'))], 'decor:modTrees': [str(200, 1)], 'decor:modModel': [str(200, 1), str(200, 1)], 'decor:install': [list(oneOf('plants', 'debris'), 2), ANYTHING, ANYTHING, ANYTHING],
+  'decor:state': [], 'decor:scene': [optional(str(220))], 'decor:map': [optional(str(220))], 'decor:paint': [str(200, 1)], 'decor:ground': [optional(str(16)), optional(oneOf('large', 'small'))], 'decor:modTrees': [str(200, 1)], 'decor:modModel': [str(200, 1), str(200, 1)], // Optimization's groups, or with "map" fourth the map's names: its base (base:game:winter, base:catalog:LowPoly.zip), weather (weather:snow) and look
+  'decor:install': [list(str(220, 1), 40), optional(str(6)), optional(oneOf('', 'small', 'large')), optional(oneOf('', 'map'))],
   'background:state': [], 'background:install': [optional(bytes(48 * MB)), optional(str(200)), num(0, 0.9), num(0, 20)],
   // a hero's ability icons from his own cosmetics' (src/ipc-icons.ts): his npc name, an ability, an icon under spellicons or null for the game's
   'icons:heroes': [], 'icons:hero': [str(40, 2)], 'icons:pictures': [list(str(160, 1), 200)],

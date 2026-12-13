@@ -91,6 +91,7 @@ the code, not in this page.
 | [`src/gem-colors.ts`](#srcgem-colorsts) | The game's own prismatic gem colours, read out of items_game.txt (issue #392). The table keeps |
 | [`src/generated-pak.ts`](#srcgenerated-pakts) | A pak the app built itself (the arcana window, src/arcana-service.ts; the map looks, |
 | [`src/glb-embed.ts`](#srcglb-embedts) | A GLB with its pictures inside (issue #417). |
+| [`src/ground-build.ts`](#srcground-buildts) | The low-poly ground built for the game (main's looks/ground_build.rs): each picture the map's |
 | [`src/ground-facets.ts`](#srcground-facetsts) | The map's ground as flat triangles, the "low poly" look (main's looks/ground_facets.rs): each ground |
 | [`src/hero-backdrop.ts`](#srchero-backdropts) | The backdrop behind a hero on the game's hero page, for the 3D preview (main's |
 | [`src/hero-grid.ts`](#srchero-gridts) | Hero grids for the pick screen out of this patch's numbers (issue #428). |
@@ -172,6 +173,8 @@ the code, not in this page.
 | [`src/lz4.ts`](#srclz4ts) | LZ4 block format: literals and back-references, the compression Valve's KV3 writer uses |
 | [`src/main-window.ts`](#srcmain-windowts) | The one window the app has: its size on the screen it opens on, the single page it may show, |
 | [`src/map-base.ts`](#srcmap-basets) | What the map the Optimization window builds is made from (main's looks/map_base.rs): the game's |
+| [`src/map-build-lump.ts`](#srcmap-build-lumpts) | What the map record writes into a map's entity lumps (main's looks/map_build.rs and map_light.rs): |
+| [`src/map-build.ts`](#srcmap-buildts) | The map file the map record builds, as Dota Effect Studio builds it (main's looks/map_build.rs): |
 | [`src/map-decor-pak.ts`](#srcmap-decor-pakts) | The pak of the Optimization groups asked for (main's looks/map_decor.rs decor_pak): each file of |
 | [`src/map-decor.ts`](#srcmap-decorts) | Optimization: what the window takes off the map, group by group, as a record in My mods (main's |
 | [`src/map-entities.ts`](#srcmap-entitiests) | What the map's entity lumps (maps/dota/entities/*.vents_c) say about its light, for the |
@@ -181,6 +184,8 @@ the code, not in this page.
 | [`src/map-lights.ts`](#srcmap-lightsts) | The light of a map's zones for the Optimization window's 3D map (main's looks/map_build.rs |
 | [`src/map-line-style.ts`](#srcmap-line-stylets) | How the map's ground lines look (`mapLineStyle` in settings, main's looks/map_line_style.rs): a |
 | [`src/map-looks-service.ts`](#srcmap-looks-servicets) | Towers and trees from the game's own looks, per side, built in the app (issues #446, #421). |
+| [`src/map-make-install.ts`](#srcmap-make-installts) | What decor:install does, and the two map records' build after a Dota update (main's |
+| [`src/map-make.ts`](#srcmap-makets) | The map of one's own (main's looks/map_make.rs): the window builds maps/dota.vpk out of a base (the |
 | [`src/map-marks-extract.ts`](#srcmap-marks-extractts) | Where each ground mark goes, read off the map's entity lumps and world node (main's |
 | [`src/map-marks-ward.ts`](#srcmap-marks-wardts) | A cliff ward spot's outline (main's looks/map_marks_ward.rs): the walkable cliff top around the |
 | [`src/map-marks.ts`](#srcmap-marksts) | The map's ground marks, laid beside the high-ground line (main's looks/map_marks.rs), each layer a |
@@ -4869,6 +4874,61 @@ export function embedGlb(file: string): Buffer
 
 The GLB at `file` with every picture it links to put inside it. A link that leaves the GLB's
 folder, or names a file that is not there, gets the blank pixel: the model shows without that texture.
+
+## src/ground-build.ts
+
+The low-poly ground built for the game (main's looks/ground_build.rs): each picture the map's
+grounds paint with, cut into flat triangles of its own colours (src/ground-facets.ts), compiled by
+Valve's resource compiler into the game's texture format and put in the map record's pak under the
+picture's own path, so every ground that paints with it is in polygons and no material changes. The
+compiler comes with the Workshop Tools, as for a hero's paint, and a picture compiles as the colour
+of a material of the hero shader: the shader only names it.
+
+The pictures come out of the game as PNG through the toolchain (src/model-glb.ts sprites), the same
+the Optimization window's 3D map shows, so the build is what the window showed.
+
+### `groundTextures`
+
+```ts
+export function groundTextures(pak: VpkIndex, materials: string[]): string[]
+```
+
+The pictures these ground materials paint with (their colour layers), each once, as the material names them.
+
+### `compiled`
+
+```ts
+export const compiled = (tex: string) => (tex.endsWith('_c') ? tex : `${tex}_c`)
+```
+
+A texture's compiled path.
+
+### `groundJob`
+
+```ts
+export function groundJob(pictures: [string, Buffer][]): [CompileJob, Map<string, string>]
+```
+
+What to stage for one compile of these pictures, and which game texture each staged one stands
+for: a PNG and a hero-shader material naming it per picture.
+
+### `placed`
+
+```ts
+export function placed(out: VpkEntry[], names: Map<string, string>): VpkEntry[]
+```
+
+The compiler's output under the game's paths: a compiled picture of ours in place of the texture
+it was cut from; the material the compile needed stays out.
+
+### `faceted`
+
+```ts
+export async function faceted(pak: VpkIndex, materials: string[], facets: Facets, sprites: (textures: string[]) => Promise<Record<string, Buffer | null>>, compile: (job: CompileJob) => Promise<VpkEntry[]>, log: (msg: string) => void = () => {}): Promise<VpkEntry[]>
+```
+
+The pictures of these grounds in polygons, compiled, as entries of the pak; the compiler's error,
+written for people, when the Workshop Tools are missing.
 
 ## src/ground-facets.ts
 
@@ -10323,6 +10383,168 @@ export function takeCatalogMap(zip: string, to: string): void
 The maps/dota.vpk out of a catalog terrain's archive, written to `to`; an archive with a pak of
  materials instead has the pak kept beside it (catalogPak).
 
+## src/map-build-lump.ts
+
+What the map record writes into a map's entity lumps (main's looks/map_build.rs and map_light.rs):
+the weather, the dark look's light, and the trees.
+
+The weather is how the game draws its own weather items: every lighting zone of the map
+(`ent_dota_lightinfo`) that is the map's everyday light (weather_type 0, or -1 for always) gets the
+weather's particle as its `weather_effect`, and the light, fog and colours of the default map's zone
+made for that weather (the default map carries a zone per weather and side: RF, RB, DF, DT at the end
+of its name). The dark look lowers every zone's light, day and night, and nothing else of the map.
+The trees: each at its model's own size and straight, or each on its side's model.
+
+### `DUSK`
+
+```ts
+export const DUSK = 0.75
+```
+
+How much of its light the map keeps in the dusk and in the dark look: the window's 3D map lowers its sun by the same.
+
+### `DARK`
+
+```ts
+export const DARK = 0.5
+```
+
+The dark look's share of the light.
+
+### `ZoneLook`
+
+```ts
+export interface ZoneLook { kv: Kv3Block; values: Kv3Node }
+```
+
+A zone's look: the block it is read in, and its values.
+
+### `weatherLooks`
+
+```ts
+export function weatherLooks(defaultLumps: Buffer[], particle: string): Map<string, ZoneLook>
+```
+
+The default map's zone for this weather, by zone: the look the weather has there.
+
+### `zoneTypes`
+
+```ts
+export function zoneTypes(file: Buffer): number[]
+```
+
+The weather types of an entity lump's zones.
+
+### `putWeather`
+
+```ts
+export function putWeather(file: Buffer, particle: string, looks: Map<string, ZoneLook>, fallback: number | null): [Buffer, number]
+```
+
+An entity lump with the weather in every everyday zone, and how many zones took it. A map with no
+everyday zone at all (the winter one: its zones are its snow's) first gets a copy of each zone of
+`fallback`'s weather made everyday, as Dota Effect Studio does, the zones themselves kept.
+
+### `dimLights`
+
+```ts
+export function dimLights(file: Buffer, k: number): [Buffer, number]
+```
+
+The entity lump with the light of every lightinfo times `k`, and how many lightinfos it touched.
+
+### `oneSizeTrees`
+
+```ts
+export function oneSizeTrees(file: Buffer): [Buffer, number]
+```
+
+An entity lump with every tree at its model's own size, and straight: the default map draws some
+smaller and turns each its own way, so a tree mod of one model comes out of one size, square on the
+grid. The lump, and how many trees it changed.
+
+### `pickTreeForOrigin`
+
+```ts
+export function pickTreeForOrigin(set: string[], origin: number[]): string
+```
+
+One of `set` by FNV-1a over the origin, rounded: the same map gives the same trees every build.
+
+### `sideTrees`
+
+```ts
+export function sideTrees(file: Buffer): [Buffer, number]
+```
+
+An entity lump with every tree on its side's model: the Dire half (x + y > 0) on the Dire trees,
+the Radiant half on the Radiant ones. The default map mixes them, so a tree mod with a look per side
+showed the wrong side's look on those. The lump, and how many trees changed.
+
+## src/map-build.ts
+
+The map file the map record builds, as Dota Effect Studio builds it (main's looks/map_build.rs):
+the base's map archive (a terrain of the game, a catalog terrain kept whole, or the default map)
+copied as maps/dota.vpk into the language folder, with the weather, the dark look and the trees
+written into its entity lumps (src/map-build-lump.ts) and the high-ground line and ground marks laid
+on it (src/highground-vmdl.ts, src/map-marks.ts). The game then loads the default map's name with
+the terrain in it, with no item in a slot.
+
+A terrain's archive (maps/dota_winter.vpk) names its own files maps/dota_winter.vmap,
+maps/dota_winter/world.vwrld and so on, and the files name one another by those paths: each file
+moves to the default map's name, and each path it names inside it moves with it, in its RERL and in
+its KV3 blocks.
+
+### `moved`
+
+```ts
+export function moved(p: string, word: string): string
+```
+
+The terrain's name inside the default map's: "maps/dota_winter/x" as "maps/dota/x".
+
+### `relocate`
+
+```ts
+export const relocate = (file: Buffer, word: string) => renamed(file, (s) => moved(s, word))
+```
+
+A compiled file of the terrain with every path it names moved to the default map's.
+
+### `MapLook`
+
+```ts
+export interface MapLook
+```
+
+What a map is built with.
+
+### `isPlain`
+
+```ts
+export const isPlain = (l: MapLook) => !l.terrain && !l.weather && (l.light === null || Math.abs(l.light - 1) < 1e-9)
+```
+
+Whether the look changes nothing of the default map, so no map need be built for it.
+
+### `hiddenBushes`
+
+```ts
+export function hiddenBushes(name: string, file: Buffer): Buffer | null
+```
+
+A world-node model of the map with the shared bush material pointed at the transparent one, or
+null when it does not wear it. World nodes hold no tree a hero can cut: those keep their leaves.
+
+### `buildMap`
+
+```ts
+export function buildMap(base: VpkIndex, defaultMap: VpkIndex, look: MapLook): [Buffer, string]
+```
+
+The map built: the base's files at the default map's names, the weather, light and trees written
+in, the lines and marks laid; the archive's bytes, and what was done, for the log.
+
 ## src/map-decor-pak.ts
 
 The pak of the Optimization groups asked for (main's looks/map_decor.rs decor_pak): each file of
@@ -11074,6 +11296,117 @@ export function createMapLooks({ gamePath, installer, library, log = () => {} }:
 ```
 
 The service the map:* channels call, over the game folder, the installer and the library.
+
+## src/map-make-install.ts
+
+What decor:install does, and the two map records' build after a Dota update (main's
+owner/owner_studios.rs decor_install and owner_tools.rs build_later): Optimization's groups, or with
+"map" the map record's names, its ground's tint and polygons. A catalog terrain as the map's base is
+downloaded first, as an install would, and taken again when its author re-uploaded it; the ground in
+polygons is compiled; then the map is built, and Optimization is built again on it, since it takes
+its files off whatever map is on. The map comes first after an update too.
+
+### `createMapInstall`
+
+```ts
+export function createMapInstall({ mapMake, mapDecor, library, userData, gamePath, download, publishedHash = () => null, sprites, compile, onRebuilt = () => {}, log = () => {} }: { mapMake: Pick<ReturnType<typeof createMapMake>, 'adoptLegacy' | 'put' | 'grounds' | 'due' | 'rebuildNow'>; mapDecor: Pick<ReturnType<typeof createMapDecor>, 'install' | 'rebuild' | 'rebuildNow'>; library: Pick<Library, 'list'>; userData: string; gamePath: () => string | null | undefined; download: (category: string, file: string) => Promise<string>; publishedHash?: (category: string, file: string) => string | null
+```
+
+The service decor:install and the update's rebuild call.
+
+### `createMapRecords`
+
+```ts
+export function createMapRecords({ settings, userData, installer, library, catalog, glb, compiler, onRebuilt, log }: { settings: Pick<Settings, 'get'>; userData: string; installer: Installer; library: Library; catalog: { publishedHash: (category: string, file: string) => string | null }; glb: { sprites: (textures: string[]) => Promise<Record<string, Buffer | null>> }; compiler: { compile: (job: CompileJob) => Promise<VpkEntry[]> }
+```
+
+The three over the app's own: Optimization, the map record, and decor:install over both. The map record reads its line style from the settings and dates a
+catalog base by the terrain ages; decor:install downloads, compiles and draws pictures with the app's tools.
+
+## src/map-make.ts
+
+The map of one's own (main's looks/map_make.rs): the window builds maps/dota.vpk out of a base (the
+game's default map, one of its terrains or a catalog terrain, src/map-base.ts) with the weather, the
+dark look, the trees, the lines and the marks written in (src/map-build.ts), and a pak of its own
+beside it for what goes on the ground: a catalog terrain's materials, the ground darkened with the
+map, in a colour or in polygons (src/ground-build.ts). A record of its own in My mods, apart from
+Optimization (src/map-decor.ts), which reads whatever map is on and takes things off it.
+
+The record keeps what it was made of as names, `generated.map`: "base:game:winter", "weather:snow",
+"dusk" or "dark", "facets:small", "tint:rrggbb", "trees:one-size", "trees:by-side" and the line and
+mark names of src/map-line-style.ts.
+
+### `MAP_REL`
+
+```ts
+export const MAP_REL = 'maps/dota.vpk'
+```
+
+Where the built map goes, in the language folder.
+
+### `ONE_SIZE`
+
+```ts
+export const ONE_SIZE = 'trees:one-size', BY_SIDE = 'trees:by-side'
+```
+
+Every tree at its model's own size; every tree on its side's model.
+
+### `MapGenerated`
+
+```ts
+export interface MapGenerated { map: string[]; lineStyle?: ReturnType<typeof lineStyleJson> }
+```
+
+What a map record keeps.
+
+### `MapChoice`
+
+```ts
+export interface MapChoice { base: Base | null; weather: number | null }
+```
+
+The base and the weather the names ask for.
+
+### `mapChoice`
+
+```ts
+export function mapChoice(names: Iterable<string>): MapChoice
+```
+
+The base and the weather out of a record's names.
+
+### `isMapName`
+
+```ts
+export const isMapName = (n: string) => LOOKS.includes(n) || ['base:', 'weather:', 'facets:', 'tint:', 'ground:', 'trees:', 'terrain:'].some((p) => n.startsWith(p))
+```
+
+A name a map record keeps, as against one of Optimization's groups.
+
+### `mapRecordOf`
+
+```ts
+export const mapRecordOf = (records: LibRecord[]) => records.find(isMine) ?? null
+```
+
+The record this window made.
+
+### `mapState`
+
+```ts
+export function mapState(records: LibRecord[])
+```
+
+The record on now, its names, its line style and whether it is on; null with none.
+
+### `createMapMake`
+
+```ts
+export function createMapMake({ gamePath, userData, installer, library, lineStyle, catalogBuiltAt = () => null, log = () => {} }: { gamePath: () => string | null | undefined; userData: string; installer: PakInstaller & Pick<import('./installer.ts').Installer, 'setEnabled' | 'remove' | 'writeInto' | 'ensureLangFolder'>; library: Pick<Library, 'list' | 'add' | 'update' | 'setEnabled'>; lineStyle: () => LineStyle; catalogBuiltAt?: (file: string) => number | null; log?: (msg: string) => void
+```
+
+The service: builds and keeps the map record.
 
 ## src/map-marks-extract.ts
 
@@ -20501,6 +20834,14 @@ export function hasMap(rec: Pick<LibRecord, 'files'> | null | undefined): boolea
 ```
 
 Whether the record replaces the whole map (<language>/maps/dota.vpk).
+
+### `gameMapTime`
+
+```ts
+export function gameMapTime(gamePath: string | null | undefined): number | null
+```
+
+When Steam last wrote the game's own map, or null with no game or no map.
 
 ### `mapTimeInZip`
 

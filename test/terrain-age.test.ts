@@ -164,3 +164,15 @@ test('a terrain turned on after the once-per-map pass is still caught by the che
   assert.equal(ages.isStaleRecord(terrain({ mapBuiltAt: SEP3 + DAY })), false);
   assert.equal(ages.isStaleRecord({ ...terrain({ mapBuiltAt: AUG19 }), files: [{ root: 'lang', relPath: 'pak12_dir.vpk' }] } as never), false, 'a pak terrain leaves the map alone');
 });
+
+test('a catalog terrain the map record builds on is dated by the catalog\'s answer, else its archive in the cache', (t) => {
+  const { game, downloads, dir } = sandbox(t);
+  const store = path.join(dir, 'store.json');
+  fs.writeFileSync(path.join(downloads, 'terrains', 'Autumn.zip'), terrainZip(AUG19));
+  fs.writeFileSync(store, JSON.stringify({ catalog: { 'Winter.zip': { hash: 'h', builtAt: SEP3 } } }));
+  const ages = createTerrainAges({ downloadsDir: downloads, gamePath: () => game, storeFile: store });
+  assert.equal(ages.catalogBuiltAt('Winter.zip'), SEP3);
+  assert.ok(Math.abs(num(ages.catalogBuiltAt('Autumn.zip')) - AUG19) < 2000);
+  assert.equal(ages.catalogBuiltAt('Gone.zip'), null);
+  assert.equal(createTerrainAges({ gamePath: () => game, storeFile: store }).catalogBuiltAt('Autumn.zip'), null);
+});

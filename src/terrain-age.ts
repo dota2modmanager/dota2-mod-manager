@@ -48,7 +48,7 @@ export function hasMap(rec: Pick<LibRecord, 'files'> | null | undefined): boolea
 }
 
 /** When Steam last wrote the game's own map, or null with no game or no map. */
-function gameMapTime(gamePath: string | null | undefined): number | null {
+export function gameMapTime(gamePath: string | null | undefined): number | null {
   if (!gamePath) return null;
   try { return fs.statSync(path.join(gamePath, 'dota', 'maps', 'dota.vpk')).mtimeMs; } catch { return null; }
 }
@@ -211,7 +211,15 @@ export function createTerrainAges({ downloadsDir, gamePath, storeFile, fetchTail
     return { mapAt, ages, stale };
   }
 
-  return { builtAtOf, forRecords, isStaleRecord, switchOffStale, forCatalog };
+  /** When a catalog terrain's map was built, by archive name: the answer kept for the catalog, else
+   *  its archive in the download cache. The map record dates a map built on a catalog base by this. */
+  function catalogBuiltAt(file: string): number | null {
+    const kept = load().catalog?.[file]?.builtAt;
+    if (typeof kept === 'number' && Number.isFinite(kept)) return kept;
+    return downloadsDir ? mapTimeInArchive(path.join(downloadsDir, 'terrains', file)) : null;
+  }
+
+  return { builtAtOf, forRecords, isStaleRecord, switchOffStale, forCatalog, catalogBuiltAt };
 }
 
 /** The ages for an installer: its download cache, its game, and the store beside the cache. The

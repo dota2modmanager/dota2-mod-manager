@@ -44,7 +44,7 @@ import { pedestalAsk } from './hero-pedestals.ts';
 import { createEffectEdit } from './effect-edit-service.ts';
 import { createEffectFinder } from './effect-finder.ts';
 import { sharedVpkIndex } from './vpk.ts';
-import { createMapDecor } from './map-decor.ts';
+import { createMapRecords } from './map-make-install.ts';
 import { createRankLook } from './rank-look-service.ts';
 import { createHeroPaint } from './hero-paint-service.ts';
 import { createAbilityIcons } from './ability-icons-service.ts';
@@ -233,8 +233,8 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
   // the rank medal and hero levels of the player's own screen (src/rank-look-service.ts)
   const rankLook = createRankLook({ gamePath: () => settings.get('dotaGamePath'), installer, library, vrf: () => toolchain.pathOf('vrf'),
     onRebuilt: (id) => { updateImpact.clear(id); }, log: diag });
-  // the map without its decor, from the map's own list of materials (src/map-decor.ts)
-  const mapDecor = createMapDecor({ gamePath: () => settings.get('dotaGamePath'), installer, library, onRebuilt: (id) => { updateImpact.clear(id); }, log: diag });
+  // Optimization (src/map-decor.ts), the map of one's own (src/map-make.ts), and decor:install over both (src/map-make-install.ts)
+  const { mapDecor, mapMake, mapInstall } = createMapRecords({ settings, userData, installer, library, catalog, glb: modelGlb, compiler, onRebuilt: (id) => { updateImpact.clear(id); }, log: diag });
   // a hero recoloured part by part, out of the game's own files (src/hero-paint-service.ts)
   const heroPaint = createHeroPaint({ gamePath: () => settings.get('dotaGamePath'), installer, library, vanilla: () => schemaService.vanilla(), repaint: electronRepaint, artDir: userData,
     vrf: () => toolchain.pathOf('vrf'), compile: (job) => compiler.compile(job),
@@ -291,7 +291,7 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
 
   return {
     previewStore, settings, catalog, library, fingerprints, installer, presenceStatus, schemaService, updateImpact, cursors, adopt,
-    remoteConfig, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, menuPanels, ownMusic, cursorMaker, heroPortraits, modSounds, modLook, mapTerrain, hudScale, effectEdit, effectFinder, rankLook, mapDecor, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview, wardRings, particleCheck, staleCarry,
+    remoteConfig, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, menuPanels, ownMusic, cursorMaker, heroPortraits, modSounds, modLook, mapTerrain, hudScale, effectEdit, effectFinder, rankLook, mapDecor, mapMake, mapInstall, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview, wardRings, particleCheck, staleCarry,
     afterDeployMaster, deployAndApply, presets, importVpkPaths, importVpkBuffers, downloadStats, countInstall,
   };
 }
