@@ -11,6 +11,7 @@ import path from 'node:path';
 import { Settings } from './settings.ts';
 import { beginNightAgain } from './pumpkin.ts';
 import { Catalog } from './catalog.ts';
+import { direct } from './net-direct.ts';
 import { createPreviewStore } from './preview-cache.ts';
 import { Installer } from './installer.ts';
 import * as importer from './import.ts';
@@ -104,7 +105,7 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
   setDownloadProxy(settings.get('downloadProxy'));
   if (systemLanguages) settings.set('uiLang', uiLangFor(systemLanguages));
   setLang(settings.get('uiLang'));
-  const catalog = new Catalog(userData);
+  const catalog = new Catalog(userData, { probe: (url, headers) => direct(url, { headers, timeoutMs: 10_000 }) });
   const previewStore = createPreviewStore({ dir: path.join(userData, 'preview-cache'), log: diag });
   const library = new Library(userData);
   const downloadStats = createDownloadStats({

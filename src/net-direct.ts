@@ -4,8 +4,8 @@
  */
 import { downloadProxyFetchInit } from './download-proxy.ts';
 
-/** What came back: the status, the Content-Type when there was one, and the body. */
-export interface DirectAnswer { status: number; type: string | null; body: Buffer }
+/** What came back: the status, the Content-Type when there was one, the ETag when there was one, and the body. */
+export interface DirectAnswer { status: number; type: string | null; etag?: string | null; body: Buffer }
 
 /** A request's method, headers and body (a string or bytes), and its bound in milliseconds. */
 export interface DirectRequest {
@@ -25,7 +25,7 @@ export async function direct(url: string, { method = 'GET', headers = {}, body, 
     method, headers, body: body as RequestInit['body'], redirect: 'follow',
     signal: AbortSignal.timeout(timeoutMs), ...downloadProxyFetchInit(),
   } as RequestInit);
-  return { status: res.status, type: res.headers.get('content-type'), body: Buffer.from(await res.arrayBuffer()) };
+  return { status: res.status, type: res.headers.get('content-type'), etag: res.headers.get('etag'), body: Buffer.from(await res.arrayBuffer()) };
 }
 
 /** A body as JSON, or null when it is not. */

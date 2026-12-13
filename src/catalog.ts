@@ -9,6 +9,12 @@ import { MANIFEST_CACHE_FILE, MANIFEST_URLS, fetchManifestText, loadCachedManife
 export const RAW_BASE = 'https://raw.githubusercontent.com/h6rd/Dota2PornFxWeb/main';
 const DATA_FILES = ['mods.json', 'constants.json', 'guides.json'] as const;
 
+/** GitHub's validator for the cached mods.json, kept beside it so a later check costs a few hundred bytes. */
+export const ETAG_FILE = 'mods.etag';
+
+/** One request to exactly this URL with these headers: its status and ETag, the body unread (src/net-direct.ts). */
+export type Probe = (url: string, headers: Record<string, string>) => Promise<{ status: number; etag?: string | null }>;
+
 /* The published sha256 of every archive in the catalog, signed like the data.
  *
  * Deliberately not one of DATA_FILES. Those are the files the app cannot start without, and
@@ -87,6 +93,8 @@ export class Catalog {
   manifestUrls: readonly string[];
   /** the published archive hashes: undefined until read, null when there are none */
   hashes: Record<string, unknown> | null | undefined;
+  /** asks GitHub about mods.json directly; null in a test that never meets the network */
+  probe: Probe | null;
 
   /**
    * @param opts.snapshotBase  where to look for a data-and-signature pair that is
@@ -94,9 +102,11 @@ export class Catalog {
    * @param opts.publicKey  the key the catalog is signed with; the pinned one unless a
    *   test signs its own catalog
    * @param opts.manifestUrls  where the releases' manifest is asked for, best first (src/release-manifest.ts)
+   * @param opts.probe  how mods.json's ETag is asked for; without one the change check always says unchanged
    */
-  constructor(userDataDir: string, { snapshotBase = SNAPSHOT_BASE, publicKey = signature.CATALOG_PUBLIC_KEY, manifestUrls = MANIFEST_URLS }: { snapshotBase?: string; publicKey?: string; manifestUrls?: readonly string[] } = {}) {
+  constructor(userDataDir: string, { snapshotBase = SNAPSHOT_BASE, publicKey = signature.CATALOG_PUBLIC_KEY, manifestUrls = MANIFEST_URLS, probe = null }: { snapshotBase?: string; publicKey?: string; manifestUrls?: readonly string[]; probe?: Probe | null } = {}) {
     this.manifestUrls = manifestUrls;
+    this.probe = probe;
     this.cacheDir = path.join(userDataDir, 'catalog-cache');
     this.snapshotBase = snapshotBase;
     this.publicKey = publicKey;
@@ -195,6 +205,39 @@ export class Catalog {
       fs.writeFileSync(this.cachePath(MANIFEST_CACHE_FILE), text);
     } catch { /* best effort: an app that cannot get it still has the old files tree */ }
     fs.writeFileSync(this.cachePath('meta.json'), JSON.stringify({ fetchedAt: Date.now() }));
+    await this.rememberEtag();
+  }
+
+  /** Keeps GitHub's ETag for mods.json as it is now. Best effort: with none kept, the check starts over. */
+  async rememberEtag(): Promise<void> {
+    const stamp = this.cachePath(ETAG_FILE);
+    try {
+      const a = this.probe ? await this.probe(`${RAW_BASE}/assets/data/mods.json`, {}) : null;
+      if (a && a.status >= 200 && a.status < 300 && a.etag) { fs.writeFileSync(stamp, a.etag); return; }
+    } catch { /* no stamp, as below */ }
+    fs.rmSync(stamp, { force: true });
+  }
+
+  /**
+   * Whether GitHub's mods.json is no longer the one the cache came from (main's
+   * Catalog::changed_upstream). It goes to GitHub itself, never a mirror, whose validators are its
+   * own; it only decides whether to refresh, and the refresh still checks the signature.
+   * @throws when GitHub cannot be reached or answers with neither 200 nor 304
+   */
+  async changedUpstream(): Promise<boolean> {
+    if (!this.hasCache()) return true;
+    let stamp = '';
+    try { stamp = fs.readFileSync(this.cachePath(ETAG_FILE), 'utf8').trim(); } catch { /* none yet */ }
+    if (!stamp) {
+      // a cache from before the stamp existed: take today's file as the one it matches
+      await this.rememberEtag();
+      return false;
+    }
+    if (!this.probe) return false;
+    const a = await this.probe(`${RAW_BASE}/assets/data/mods.json`, { 'If-None-Match': stamp });
+    if (a.status === 304) return false;
+    if (a.status === 200) return !!a.etag && a.etag !== stamp;
+    throw new Error(`HTTP ${a.status}`);
   }
 
   async load({ forceRefresh = false }: { forceRefresh?: boolean } = {}): Promise<CatalogFiles> {

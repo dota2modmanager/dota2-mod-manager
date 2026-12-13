@@ -431,6 +431,10 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     `event-rewards.json`, and only entries under its /events/ path are taken; a reward's archive
     is fetched to the manifest's own sha256 and size, installed through the catalog install (now
     `src/catalog-install.ts`, shared with `mods:install`) and marked `source: event:<id>`.
+  - The catalog's change check (`catalog:changed`; `Catalog.changedUpstream` in `src/catalog.ts`):
+    from `Catalog::changed_upstream`. Each refresh keeps GitHub's ETag for `mods.json` in
+    `mods.etag`, and the window's ten-minute poll asks GitHub itself, never a mirror, with
+    `If-None-Match`; only a changed ETag makes it load again, which still checks the signature.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

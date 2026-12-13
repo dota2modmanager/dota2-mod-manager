@@ -2318,6 +2318,22 @@ export const RAW_BASE = 'https://raw.githubusercontent.com/h6rd/Dota2PornFxWeb/m
 
 The upstream catalog repository, read raw: where the data files and their signatures are fetched first.
 
+### `ETAG_FILE`
+
+```ts
+export const ETAG_FILE = 'mods.etag'
+```
+
+GitHub's validator for the cached mods.json, kept beside it so a later check costs a few hundred bytes.
+
+### `Probe`
+
+```ts
+export type Probe = (url: string, headers: Record<string, string>) => Promise<{ status: number; etag?: string | null }>
+```
+
+One request to exactly this URL with these headers: its status and ETag, the body unread (src/net-direct.ts).
+
 ### `HASH_FILE`
 
 ```ts
@@ -16519,10 +16535,10 @@ worker); main's Net::direct. A network failure throws; any HTTP status is an ans
 ### `DirectAnswer`
 
 ```ts
-export interface DirectAnswer { status: number; type: string | null; body: Buffer }
+export interface DirectAnswer { status: number; type: string | null; etag?: string | null; body: Buffer }
 ```
 
-What came back: the status, the Content-Type when there was one, and the body.
+What came back: the status, the Content-Type when there was one, the ETag when there was one, and the body.
 
 ### `DirectRequest`
 

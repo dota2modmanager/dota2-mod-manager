@@ -200,4 +200,12 @@ export function registerSettingsIpc({
       return { error: errorText(err), offline: !!(err as { offline?: boolean }).offline };
     }
   });
+  // while the window is open it asks every ten minutes; only a changed ETag makes it load again
+  ipcMain.handle('catalog:changed', async () => {
+    try {
+      return { changed: await catalog.changedUpstream() };
+    } catch (err) {
+      return { error: errorText(err) };
+    }
+  });
 }

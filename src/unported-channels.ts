@@ -10,7 +10,6 @@ import type { Check } from './channel-args.ts';
 
 /** The channels, by name. */
 export const UNPORTED: readonly string[] = [
-  'catalog:changed',
   'render3d:close',
   'render3d:frame',
   'render3d:open',

@@ -25,7 +25,7 @@ function stand({ picked = [] as string[], signIn = async () => ({ id: '1', usern
   const channels = registerAgainst(() => registerSettingsIpc({
     applyPresenceSetting: () => log.push('presence setting'),
     applyBackground: () => log.push('background'),
-    catalog: { load: async () => ({ mods: { modsData: { heroes: [{ preview: 'a.webp' }] } }, constants: {} }) },
+    catalog: { load: async () => ({ mods: { modsData: { heroes: [{ preview: 'a.webp' }] } }, constants: {} }), changedUpstream: async () => { if (store.get('offline')) throw new Error('fetch failed'); return true; } },
     previewStore: { warm: async (rels: string[]) => { log.push(`warm ${rels.length}`); throw new Error('a full disk'); } },
     discordAuth: { signIn },
     findDotaGamePath: async () => GAME,
@@ -61,6 +61,13 @@ test('a loaded catalog starts its pictures coming, and trouble with those is no 
   const loaded = await s.call('catalog:load') as { mods?: unknown };
   assert.ok(loaded.mods);
   assert.deepEqual(s.log, ['warm 1']);
+});
+
+test('the change check answers changed, or the error instead of throwing at the window', async () => {
+  const s = stand();
+  assert.deepEqual(await s.call('catalog:changed'), { changed: true });
+  s.store.set('offline', true);
+  assert.ok((await s.call('catalog:changed') as { error?: string }).error);
 });
 
 test('picking the Steam folder instead of game inside it is taken to mean game', async () => {
