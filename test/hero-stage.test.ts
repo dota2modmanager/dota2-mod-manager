@@ -121,6 +121,15 @@ test('the loadout clip is the one for what is worn, the plain one otherwise', ()
   assert.deepEqual(modelSequences(Buffer.from('not a model')), []);
 });
 
+test('a debut film is a loadout only for a hero with nothing else (Kez)', () => {
+  const kez = [
+    { name: 'kez_debut_anim_idle', acts: ['ACT_DOTA_LOADOUT'] },
+    { name: 'idle_loadout_postgame', acts: ['ACT_DOTA_LOADOUT'] },
+  ];
+  assert.equal(loadoutSequence(kez), 'idle_loadout_postgame');
+  assert.equal(loadoutSequence(kez.slice(0, 1)), 'kez_debut_anim_idle');
+});
+
 test('a body of its own writes its loadout as an idle with "loadout", and its idle under its own name (CM arcana)', () => {
   const arcana = [
     { name: 'arcana_idle_anim', acts: ['ACT_DOTA_IDLE'] },

@@ -123,6 +123,10 @@ export function loadoutSequence(seqs: Sequence[], modifiers: string[] = []): str
     loadouts = seqs.filter((s) => s.acts.includes(IDLE) && mods(s).includes('loadout'))
       .map((s) => ({ name: s.name, mods: mods(s).filter((m) => m !== 'loadout') }));
   }
+  // a hero's debut film (Kez's kez_debut_anim_idle) is a loadout too, and walks off the stage:
+  // it stands only for a hero with nothing else
+  const debut = (n: string) => n.toLowerCase().includes('debut');
+  if (loadouts.some((s) => !debut(s.name))) loadouts = loadouts.filter((s) => !debut(s.name));
   const fits = loadouts.filter((s) => s.mods.length && s.mods.every((m) => worn.has(m)))
     .sort((a, b) => b.mods.length - a.mods.length);
   return (fits[0] || loadouts.find((s) => !s.mods.length) || loadouts[0])?.name ?? null;
