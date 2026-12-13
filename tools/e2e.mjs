@@ -54,6 +54,8 @@ import { fileURLToPath } from 'node:url';
 import { ensureUi } from './ui-build.mjs';
 
 import { NOTICE_PAK, MARKER } from '../src/notice-text.ts';
+// the plain-text note the app keeps beside its paks once it has any (src/installer-folder.ts)
+import { README_FILE } from '../src/installer-files.ts';
 import { listVpkPathsFile } from '../src/vpk.ts';
 
 const require = createRequire(import.meta.url);
@@ -129,7 +131,7 @@ export function snapshot(dir) {
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return {}; }
   const out = {};
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (entry.name === OWNERSHIP || !entry.isFile()) continue;
+    if (entry.name === OWNERSHIP || entry.name === README_FILE || !entry.isFile()) continue;
     // read once, no stat before it: a check and then a read is two looks at a file that can change between them
     const data = readIfThere(path.join(dir, entry.name), null);
     if (data) out[entry.name] = crypto.createHash('sha256').update(data).digest('hex');
