@@ -165,8 +165,16 @@ the code, not in this page.
 | [`src/lz4.ts`](#srclz4ts) | LZ4 block format: literals and back-references, the compression Valve's KV3 writer uses |
 | [`src/main-window.ts`](#srcmain-windowts) | The one window the app has: its size on the screen it opens on, the single page it may show, |
 | [`src/map-decor.ts`](#srcmap-decorts) | The map without its decor: grass, flowers, ferns and critters, or stones, bones, debris and the |
+| [`src/map-entities.ts`](#srcmap-entitiests) | What the map's entity lumps (maps/dota/entities/*.vents_c) say about its light, for the |
+| [`src/map-layers.ts`](#srcmap-layersts) | The trees and props of the map's world layers, put into the 3D view's copy of the map (main's |
 | [`src/map-looks-service.ts`](#srcmap-looks-servicets) | Towers and trees from the game's own looks, per side, built in the app (issues #446, #421). |
+| [`src/map-meshopt.ts`](#srcmap-meshoptts) | The map's geometry in meshoptimizer's codecs (main's looks/meshopt.rs), so the Optimization |
 | [`src/map-mod-trees.ts`](#srcmap-mod-treests) | A catalog Trees mod shown on the Optimization window's map before it goes in (main's |
+| [`src/map-overlays.ts`](#srcmap-overlaysts) | The map's overlays (F_OVERLAY: the rune's cracks, blood, the paths' edges, the Dire's stones) put |
+| [`src/map-scene-materials.ts`](#srcmap-scene-materialsts) | What the light copy of the map keeps of each material of the toolchain's export (main's |
+| [`src/map-scene.ts`](#srcmap-scenets) | The whole map in 3D for the Optimization window (main's looks/map_scene.rs): the map's world |
+| [`src/map-world-node.ts`](#srcmap-world-nodets) | What the map's world node (maps/dota/worldnodes/n0.vwnod_c) says of the static props that the |
+| [`src/map-world.ts`](#srcmap-worldts) | The game's whole map, light enough for the Optimization window (main's model_glb.rs map_world): |
 | [`src/match-app.ts`](#srcmatch-appts) | Match mode (src/match-mode.ts) handed what it needs of the running app: Dota closed and started, |
 | [`src/match-gsi.ts`](#srcmatch-gsits) | Game State Integration: Valve's feed of the player's own match, which Dota posts to a program that |
 | [`src/match-hold.ts`](#srcmatch-holdts) | Match mode's hold on the item builder's picks (src/match-mode.ts). Outside a match every look is on, |
@@ -9752,6 +9760,202 @@ export function createMapDecor({ gamePath, installer, library, onRebuilt = () =>
 
 The service the decor:* channels call.
 
+## src/map-entities.ts
+
+What the map's entity lumps (maps/dota/entities/*.vents_c) say about its light, for the
+Optimization window's 3D map (main's looks/map_build.rs, the read side): what the whole map shares
+(the clouds, the fog's shape), the picture of the way its water runs, and the world layers it
+starts with switched off. Each lump is a compiled resource whose DATA block is KV3: a list of
+entities, each with its values.
+
+### `member`
+
+```ts
+export const member = (n: Kv3Node | undefined, key: string): Kv3Node | undefined => (n?.kind === 'object' ? n.members.get(key) : undefined)
+```
+
+A member of an object node.
+
+### `itemsOf`
+
+```ts
+export const itemsOf = (n: Kv3Node | undefined): Kv3Node[] => (n?.kind === 'array' ? n.items : [])
+```
+
+An array node's items, none for anything else.
+
+### `textOf`
+
+```ts
+export const textOf = (n: Kv3Node | undefined): string | undefined => (n?.kind === 'string' ? n.value : undefined)
+```
+
+A string node's text.
+
+### `numOf`
+
+```ts
+export const numOf = (kv: Kv3Block, n: Kv3Node | undefined): number | undefined => (n?.kind === 'number' ? numberOf(kv, n) : undefined)
+```
+
+A number node's value.
+
+### `boolOf`
+
+```ts
+export function boolOf(n: Kv3Node | undefined): boolean | undefined
+```
+
+A boolean node's value (KV3 types 13 and 14, or 2 with its byte).
+
+### `numberIn`
+
+```ts
+export function numberIn(kv: Kv3Block, n: Kv3Node | undefined): number | undefined
+```
+
+A number the entity may keep as text ("120").
+
+### `lumpBlocks`
+
+```ts
+export function lumpBlocks(lumps: Buffer[]): Kv3Block[]
+```
+
+Each lump's KV3, those that read.
+
+### `entities`
+
+```ts
+export function* entities(lumps: Buffer[]): Generator<{ kv: Kv3Block; values: Kv3Node }>
+```
+
+The values of every entity in the lumps, with the block that holds them.
+
+### `OWN`
+
+```ts
+export const OWN = ['classname', 'targetname', 'weather_type', 'weather_effect', 'origin', 'angles', 'scales', 'inner_radius', 'outer_radius',
+```
+
+The fields of a zone that are the zone itself, not its look: kept when a look is copied in.
+
+### `lookJson`
+
+```ts
+export function lookJson(kv: Kv3Block, node: Kv3Node): Record<string, Json>
+```
+
+An entity's values as JSON: strings, numbers and lists of numbers, its OWN fields left out.
+
+### `entityOf`
+
+```ts
+export function entityOf(lumps: Buffer[], cls: string): { values: Record<string, Json>; flag: (k: string) => boolean | undefined } | null
+```
+
+The first entity of a class in the lumps, its values (lookJson), with its booleans, or null.
+
+### `numbers`
+
+```ts
+export function numbers(v: Json | undefined): number | number[] | undefined
+```
+
+A number the entity may keep as text ("120", "0 165 0"), as one number or a list of them.
+
+### `globalLight`
+
+```ts
+export function globalLight(lumps: Buffer[]): Record<string, string | number | number[]>
+```
+
+What the whole map shares, from its global light (env_global_light) and fog (env_fog_controller):
+the clouds whose shadows drift over the ground (their picture, size, each layer's way and speed),
+the specular power a zone of -1 takes, and the shape of the fog. Keys as the window reads them.
+
+### `waterFlowMap`
+
+```ts
+export function waterFlowMap(lumps: Buffer[]): string | null
+```
+
+The picture of the way the map's water runs: the first light zone's water_flow_map_texture.
+
+### `hiddenLayers`
+
+```ts
+export function hiddenLayers(lumps: Buffer[]): Set<string>
+```
+
+The world layers the map starts with switched off: each info_world_layer without the "visible
+ at spawn" flag (spawnflags 1), the two bases' destruction layers on the default map.
+
+## src/map-layers.ts
+
+The trees and props of the map's world layers, put into the 3D view's copy of the map (main's
+looks/map_layers.rs). The toolchain's export of the world takes the entities of default_ents
+only, and the map keeps some of its trees in the layers of the two bases (103 trees round the
+Radiant's base, 77 round the Dire's), which the game shows from the start: without them the bases
+stood in clearings.
+
+Each copy is made of a copy of the same model the export already has (same model, skin and tint),
+placed by its entity. The export places every entity's model by the entity's own transform in the
+window's axes: x the game's y, y its z, z its x, in metres.
+
+### `Placed`
+
+```ts
+export interface Placed { stem: string; copied: boolean; skin: number; tint: [number, number, number]; at: [number, number, number]; turn: [number, number, number]; size: [number, number, number] }
+```
+
+One entity with a model: its file name without .vmdl, whether a layer brings its copies, its skin,
+ tint (0-255 sRGB), place (inches), turn (pitch, yaw, roll in degrees) and size.
+
+### `placed`
+
+```ts
+export function placed(lumps: Buffer[]): Map<string, Placed[]>
+```
+
+The entities with a model in each lump, by the lump's name (default_ents, world_layer_...).
+
+### `placement`
+
+```ts
+export function placement(p: Placed): M4
+```
+
+Where the export puts an entity's model: the game's axes to the window's after the entity's own
+ place, turn (yaw about z, then pitch, then roll, as Source turns) and size.
+
+### `addLayerCopies`
+
+```ts
+export function addLayerCopies(json: GltfJson, defaults: Placed[], layers: Placed[]): number
+```
+
+The copies of the layers' entities added to the export: each made of the nodes the export made for
+ an entity of the same model in `defaults`, placed where the layer's entity stands. How many got one.
+
+### `entityTints`
+
+```ts
+export function entityTints(json: GltfJson, list: Placed[]): number
+```
+
+Each tinted entity's copy given its own tint, and the export's colours of the materials an
+ entity's model wears made its tint once linear: the export took rendercolor to linear twice.
+
+### `addLayers`
+
+```ts
+export function addLayers(json: GltfJson, lumps: Buffer[], hidden: Set<string>): number
+```
+
+The copies of the world layers the map starts with on (every world_layer_ lump not in `hidden`)
+ added to the export, from the map's entity lumps. How many entities.
+
 ## src/map-looks-service.ts
 
 Towers and trees from the game's own looks, per side, built in the app (issues #446, #421).
@@ -9807,6 +10011,23 @@ export function createMapLooks({ gamePath, installer, library, log = () => {} }:
 ```
 
 The service the map:* channels call, over the game folder, the installer and the library.
+
+## src/map-meshopt.ts
+
+The map's geometry in meshoptimizer's codecs (main's looks/meshopt.rs), so the Optimization
+window loads a world of ~160 MB in a few tens of MB. The npm meshoptimizer encoder does the
+packing; this file only lays the views out as EXT_meshopt_compression wants them.
+
+### `meshoptCompress`
+
+```ts
+export async function meshoptCompress(json: GltfJson, bin: Buffer): Promise<[GltfJson, Buffer]>
+```
+
+The geometry squeezed with EXT_meshopt_compression, which three.js's MeshoptDecoder reads: each
+vertex attribute's view in meshoptimizer's vertex codec, each index view in its triangle codec. A
+view the codecs cannot take and the pictures stay as they are. The views keep their size in a
+fallback buffer with no bytes, as the extension has it.
 
 ## src/map-mod-trees.ts
 
@@ -9871,6 +10092,335 @@ export function listedTrees(root: string): string[] | null
 ```
 
 The list an earlier unpacking left, if it finished.
+
+## src/map-overlays.ts
+
+The map's overlays (F_OVERLAY: the rune's cracks, blood, the paths' edges, the Dire's stones) put
+back where the map has them before src/map-scene.ts makes its light copy (main's
+looks/map_overlays.rs).
+
+### `overlayPositions`
+
+```ts
+export function overlayPositions(json: GltfJson, bin: Buffer): Map<number, Buffer>
+```
+
+The overlays' positions put back where the map has them, by POSITION accessor, packed tight.
+
+### `bounds`
+
+```ts
+export function bounds(data: Buffer): [number[], number[]] | null
+```
+
+The smallest and largest x, y and z of positions packed tight (three floats each); null for none.
+
+## src/map-scene-materials.ts
+
+What the light copy of the map keeps of each material of the toolchain's export (main's
+looks/map_scene.rs, its material readers): the tint over a grey colour picture, a terrain blend's
+layers and tint mask, a glow's colour, a prop's tint mask and specular, the wind's and the water's
+pictures. Each reads the material's vmat, which the export writes into its extras, and finds a
+picture among the export's textures by file name.
+
+### `textureNamed`
+
+```ts
+export function textureNamed(vtex: string, textures: GltfJson[], images: GltfJson[]): number | null
+```
+
+The export's texture whose picture is this vtex (matched by file name), if the export kept it.
+
+### `vmatInt`
+
+```ts
+export const vmatInt = (m: GltfJson, key: string): number | undefined => vmatOf(m)?.IntParams?.[key]
+```
+
+A material's int param from its vmat (F_NORMAL_MAP and the like).
+
+### `linearToSrgb`
+
+```ts
+export function linearToSrgb(c: number): number
+```
+
+A linear colour channel back in sRGB (the inverse of the export's linearisation).
+
+### `tintOf`
+
+```ts
+export function tintOf(material: GltfJson, image: string): [number, number, number] | null
+```
+
+The tint over a material's grey colour picture (`image`, as the export names it): the
+ g_vColorTint that goes with whichever g_tColor the picture is, linear; null for none or white.
+
+### `blendLayers`
+
+```ts
+export function blendLayers(material: GltfJson, textures: GltfJson[], images: GltfJson[]): [number, [number, number, number], number][]
+```
+
+A terrain blend's colour layers (multiblend.vfx: up to four), each as its texture, its tint
+ linear and its UV scale; none for a material that is no blend, or one whose pictures were left out.
+
+### `tintMask`
+
+```ts
+export const tintMask = (m: GltfJson, t: GltfJson[], i: GltfJson[]) => flagged(m, 'F_TINT_MASK', 'g_tTintMasks', t, i)
+```
+
+A terrain blend's tint mask (g_tTintMasks under F_TINT_MASK).
+
+### `propTintMask`
+
+```ts
+export const propTintMask = (m: GltfJson, t: GltfJson[], i: GltfJson[]) => flagged(m, 'F_TINT_MASK', 'g_tTintMask', t, i)
+```
+
+A prop's tint mask (g_tTintMask under F_TINT_MASK): its green picks between g_vColorTint2 and the copy's tint.
+
+### `glowColour`
+
+```ts
+export function glowColour(material: GltfJson, textures: GltfJson[], images: GltfJson[]): number | null
+```
+
+A glow's colour picture (global_lit_simple under F_TRANSLUCENT and F_ADDITIVE_BLEND, no overlay,
+ with a scroll picture: the Dire's lava pit), which the export swapped for its scroll picture.
+
+### `propSpecular`
+
+```ts
+export function propSpecular(material: GltfJson, textures: GltfJson[], images: GltfJson[]): number | null
+```
+
+A prop's specular picture (global_lit_simple under F_SPECULAR, g_tSpecular).
+
+### `windPictures`
+
+```ts
+export function windPictures(material: GltfJson, textures: GltfJson[], images: GltfJson[]): [number | null, number | null] | null
+```
+
+A swaying material's wind mask and noise (under F_ENABLE_WIND); null for one that does not sway.
+
+### `waterPictures`
+
+```ts
+export function waterPictures(material: GltfJson, textures: GltfJson[], images: GltfJson[]): [number | null, number | null] | null
+```
+
+The game's water's normal and noise (water_dota.vfx); null for a material that is not water.
+
+## src/map-scene.ts
+
+The whole map in 3D for the Optimization window (main's looks/map_scene.rs): the map's world
+exported once per game build by the Source 2 toolchain (src/map-world.ts runs it), then made light
+enough for a window to hold.
+
+The export of maps/dota.vpk's world is ~160 MB of geometry with ~500 pictures beside it. The window
+needs the shapes, their colours and which material each part wears, so the light copy keeps each
+primitive's position, normal and first UV (and a terrain blend's weights), each material's colour
+picture shrunk, the pictures its shaders read (src/map-scene-materials.ts), and the material's own
+path in its extras. Skins, animations, tangents, the other UVs and every other picture go. The
+pictures go inside the GLB, and the geometry in meshoptimizer's codecs, so the window loads one file.
+
+### `LIGHT_FILE`
+
+```ts
+export const LIGHT_FILE = 'world-21.glb'
+```
+
+The light copy's file in the cache, named as main names it: its number goes up when what goes
+ into it changes, so a copy made the old way is made again.
+
+### `worldExportArgs`
+
+```ts
+export const worldExportArgs = (mapVpk: string, out: string) => ['-i', mapVpk, '-f', 'maps/dota/world.vwrld_c', '-o', out, '-d', '--gltf_export_format', 'glb', '--gltf_export_materials']
+```
+
+The toolchain's arguments for the world of `mapVpk` into `out` (a .glb), with its materials.
+
+### `shrinkRgba`
+
+```ts
+export function shrinkRgba(rgba: Buffer, w: number, h: number, max: number): [Buffer, number, number]
+```
+
+RGBA halved (2x2 averaged) until neither side is over `max`.
+
+### `slimGlb`
+
+```ts
+export async function slimGlb(json: GltfJson, bin: Buffer, picture: (uri: string) => Buffer | null, maxPx: number, own: [string, Buffer][]): Promise<Buffer>
+```
+
+The light copy of an exported world: `json` and `bin` of the toolchain's GLB, `picture` reading an
+image's file by its uri. The map's own pictures (PNGs) go inside as textures of their own, each
+named in the file's extras (`clouds`, `waterFlow`).
+
+### `slim`
+
+```ts
+export async function slim(world: string, vwnod: Buffer | null, lumps: Buffer[], hidden: Set<string>, materials: Map<string, [GltfJson, string]>, own: [string, Buffer][], maxPx: number): Promise<Buffer>
+```
+
+The light copy of the toolchain's GLB at `world`, its pictures read beside it, each copy in the tint
+the map's world node gives it, nothing of the world layers in `hidden`, its material swaps with the
+`materials` read for them, the trees and props of the shown layers among the entity `lumps`, and
+the map's `own` pictures inside.
+
+### `cloudPng`
+
+```ts
+export function cloudPng(png: Buffer): Buffer | null
+```
+
+One of the map's own pictures (a PNG the toolchain wrote: the clouds, the water's flow) at most 512 pixels across.
+
+## src/map-world-node.ts
+
+What the map's world node (maps/dota/worldnodes/n0.vwnod_c) says of the static props that the
+toolchain's export of the world leaves out, laid on the export before src/map-scene.ts makes its
+light copy (main's looks/map_scene.rs instance_tints..hide_layers and looks/map_swaps.rs): each
+copy's tint, the world layer each model sits on, and the materials it swaps in for one draw.
+
+### `GltfJson`
+
+```ts
+export type GltfJson = any
+```
+
+eslint-disable-next-line @typescript-eslint/no-explicit-any
+
+### `WORLD_NODE`
+
+```ts
+export const WORLD_NODE = 'maps/dota/worldnodes/n0.vwnod_c'
+```
+
+The world node the map's static props are laid out in, inside the map's archive.
+
+### `toLinear`
+
+```ts
+export const toLinear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+```
+
+A Source colour channel (0-1, sRGB) in linear light.
+
+### `instanceTints`
+
+```ts
+export function instanceTints(vwnod: Buffer): Map<string, [number, number, number][]>
+```
+
+Each copy's tint by the name the export gives its node, in the order the copies come: the map
+paints one rock model in a dozen greys and greens in its world node (m_sceneObjects[].m_vTintColor,
+0-1, and each fragment of an aggregate, 0-255), and the export drops it. Linear and whole.
+
+### `tintNodes`
+
+```ts
+export function tintNodes(json: GltfJson, tints: Map<string, [number, number, number][]>): void
+```
+
+The tints on the export's nodes, in their extras (`tint`), the k-th node of a name taking the k-th tint of its model; white is left off.
+
+### `modelLayers`
+
+```ts
+export function modelLayers(vwnod: Buffer): Map<string, string>
+```
+
+The world layer each model of the world node sits on, by its name; the base layer's are left out.
+
+### `hideLayers`
+
+```ts
+export function hideLayers(json: GltfJson, layers: Map<string, string>, hidden: Set<string>): void
+```
+
+The export's nodes whose model sits on a world layer in `hidden` left without their mesh.
+
+### `MaterialSwap`
+
+```ts
+export interface MaterialSwap { model: string; copy: number; draw: number; material: string }
+```
+
+One draw of one copy that the world node paints with a material of its own (m_materialOverrides).
+
+### `materialSwaps`
+
+```ts
+export function materialSwaps(vwnod: Buffer): MaterialSwap[]
+```
+
+The world node's material swaps; a swap on a sub-object (an aggregate's fragment) is left out.
+
+### `vmatJson`
+
+```ts
+export function vmatJson(path: string, m: NativeMaterial): GltfJson
+```
+
+The material at `path` as the toolchain's export carries it (extras.vmat).
+
+### `swapMaterials`
+
+```ts
+export function swapMaterials(json: GltfJson, swaps: MaterialSwap[], materials: Map<string, [GltfJson, string]>): void
+```
+
+The swaps laid on the export: the copy's draw takes a material of its own, the model's with
+extras.vmat the swap's (`materials`: vmat path to its vmat and the uri of its colour picture). The
+copy's mesh is copied first, so the model's other copies keep theirs.
+
+## src/map-world.ts
+
+The game's whole map, light enough for the Optimization window (main's model_glb.rs map_world):
+the Source 2 toolchain exports maps/dota.vpk's world once per game build, src/map-scene.ts makes it
+light, and the heavy export goes. The light copy waits in the build's cache (src/model-glb.ts), so a
+Dota update takes it with the rest. The first time takes minutes; after that it is a file read.
+
+### `texturePng`
+
+```ts
+export async function texturePng(run: Run, exe: string, game: string, map: string, name: string, dir: string): Promise<string>
+```
+
+The PNG the toolchain writes of the game's texture `name` into `dir`, out of the map's own archive
+when it has the texture, else out of pak01; the PNG's path inside `dir`.
+
+### `swapMaterialsOf`
+
+```ts
+export async function swapMaterialsOf(run: Run, exe: string, game: string, map: string, vwnod: Buffer, dir: string): Promise<Map<string, [GltfJson, string]>>
+```
+
+The materials the map's world node swaps in, by vmat path: the vmat as the export would carry it,
+and the uri of its colour picture, which the toolchain writes into `dir` out of the game. One that
+will not read is left out.
+
+### `mapWord`
+
+```ts
+export function mapWord(word: unknown): string | null
+```
+
+A word naming another of the game's maps ("winter" for dota_winter.vpk), or null for the default one.
+
+### `createMapWorld`
+
+```ts
+export function createMapWorld({ glb, toolchain, getGamePath, run = (exe, args) => runTool(exe, args, { timeoutMs: WORLD_TIMEOUT_MS }), log = () => {} }: { glb: { cacheRoot: (key: string) => string | null; once: (root: string, files: string[], work: (fresh: string[]) => Promise<void>) => Promise<void> }; toolchain: { pathOf: (name: string) => string | null }; getGamePath: () => string | null; run?: Run; log?: (msg: string) => void; })
+```
+
+The light map of the game's own maps, made on demand and kept per game build.
 
 ## src/match-app.ts
 

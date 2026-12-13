@@ -282,7 +282,7 @@ export const CHANNEL_ARGS: Record<string, Check[]> = {
   'creator:attach': [ID, num(0, 11), oneOf('vpk', 'picture')],
   'rank:state': [], 'rank:pictures': [], 'rank:install': [json(64 * 1024)],
   // the map without its decor (src/ipc-decor.ts): the groups taken off
-  'decor:state': [], 'decor:modTrees': [str(200, 1)], 'decor:modModel': [str(200, 1), str(200, 1)], 'decor:install': [list(oneOf('plants', 'debris'), 2), ANYTHING, ANYTHING, ANYTHING],
+  'decor:state': [], 'decor:scene': [optional(str(220))], 'decor:map': [optional(str(220))], 'decor:modTrees': [str(200, 1)], 'decor:modModel': [str(200, 1), str(200, 1)], 'decor:install': [list(oneOf('plants', 'debris'), 2), ANYTHING, ANYTHING, ANYTHING],
   'background:state': [], 'background:install': [optional(bytes(48 * MB)), optional(str(200)), num(0, 0.9), num(0, 20)],
   // a hero's ability icons from his own cosmetics' (src/ipc-icons.ts): his npc name, an ability, an icon under spellicons or null for the game's
   'icons:heroes': [], 'icons:hero': [str(40, 2)], 'icons:pictures': [list(str(160, 1), 200)],

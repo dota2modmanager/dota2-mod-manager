@@ -265,6 +265,17 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     Its models and materials go loose under the models cache once, its tree models are listed, and
     each is exported out of its folder with its pictures inside. On this machine: Wooden Trees and
     Crystals Trees, 159 tree models each, a first model of 686 KB and 31 KB.
+  - The game's whole map in 3D for the Optimization window (`decor:scene`, `decor:map`,
+    `src/map-world.ts` over `src/map-scene.ts` and the files it leans on): from
+    `looks/map_scene.rs`, `map_overlays.rs`, `map_swaps.rs`, `map_layers.rs`, the reading half of
+    `map_build.rs` and `model_glb.rs` `map_world`. The world is exported once per game build, each
+    copy tinted as the world node says, the layers the map starts with off left out, the world
+    node's material swaps and the shown layers' trees laid on, every material's colour picture
+    shrunk to 256 px and the geometry put in meshoptimizer's codecs (the npm encoder, where main
+    wrote its own). On this machine the default map takes 48 s cold and comes to 92 MB, with the
+    same nodes, meshes, materials, pictures and extras as main's copy; its geometry is the same
+    size to the byte, its pictures 6% bigger (the PNG encoder squeezes less than Rust's). A
+    catalog terrain's map waits for `decor:paint`.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

@@ -249,7 +249,13 @@ export function createModelGlb({ userDataDir, toolchain, getGamePath, run = runT
   }
 
   /** Everything exported so far, gone. */
+  /** This build's cache folder `key` (src/map-world.ts keeps the map there); null without a game. */
+  function cacheRoot(key: string): string | null {
+    const game = getGamePath();
+    return game ? path.join(buildRoot(game), key) : null;
+  }
+
   function clear(): void { fs.rmSync(base, { recursive: true, force: true }); }
 
-  return { glbs, skinned, sprites, looseRoot, looseGlb, looseSprites, clear };
+  return { glbs, skinned, sprites, looseRoot, looseGlb, looseSprites, cacheRoot, once: exportOnce, clear };
 }

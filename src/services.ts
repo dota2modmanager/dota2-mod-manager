@@ -19,6 +19,7 @@ import { createCursorMaker } from './cursor-maker-service.ts';
 import { createHeroPortraits } from './hero-portrait-service.ts';
 import { createModSounds } from './mod-sounds-service.ts';
 import { createModLook } from './mod-look-service.ts';
+import { createMapWorld } from './map-world.ts';
 import { createAdopt, type ImportResult } from './adopt.ts';
 import { Library } from './library.ts';
 import { FileTx } from './file-tx.ts';
@@ -211,6 +212,8 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
   const modelGlb = createModelGlb({ userDataDir: userData, toolchain, getGamePath: () => settings.get('dotaGamePath'), log: diag });
   const heroPreview = createHeroPreview({ library, gamePath: () => settings.get('dotaGamePath'), vanilla: () => schemaService.vanilla(), pedestals: () => pedestalAsk(settings), log: diag, glb: modelGlb });
   // a catalog mod on the mod window's 3D stage, its files over the game's (src/mod-look-service.ts)
+  // ...and the game's whole map, made light for the Optimization window (src/map-world.ts)
+  const mapWorld = createMapWorld({ glb: modelGlb, toolchain, getGamePath: () => settings.get('dotaGamePath'), log: diag });
   const modLook = createModLook({ glb: modelGlb, gamePath: () => settings.get('dotaGamePath'), vanilla: () => schemaService.vanilla(), hasTool: () => !!toolchain.pathOf('vrf'), download: (c, f) => installer.download(c, f, f), progress: sendProgress, log: diag });
   // the in-game HUD smaller or larger, its style written again by the app (src/hud-scale-service.ts)
   const hudScale = createHudScale({ gamePath: () => settings.get('dotaGamePath'), installer, library,
@@ -288,7 +291,7 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
 
   return {
     previewStore, settings, catalog, library, fingerprints, installer, presenceStatus, schemaService, updateImpact, cursors, adopt,
-    remoteConfig, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, menuPanels, ownMusic, cursorMaker, heroPortraits, modSounds, modLook, hudScale, effectEdit, effectFinder, rankLook, mapDecor, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview, wardRings, particleCheck, staleCarry,
+    remoteConfig, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, menuPanels, ownMusic, cursorMaker, heroPortraits, modSounds, modLook, mapWorld, hudScale, effectEdit, effectFinder, rankLook, mapDecor, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview, wardRings, particleCheck, staleCarry,
     afterDeployMaster, deployAndApply, presets, importVpkPaths, importVpkBuffers, downloadStats, countInstall,
   };
 }
