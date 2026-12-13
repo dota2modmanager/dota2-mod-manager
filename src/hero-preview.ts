@@ -26,7 +26,7 @@ import { hiddenMeshes } from './model-bodygroups.ts';
 import { ITEM_EFFECTS } from './item-builder-effects.ts';
 import { effectsOf, unusualItemEffect } from './item-builder-unusual.ts';
 import { idleSequence, itemModifiers, loadoutSequence, modelSequences, motionList, wearableClip, type Motion } from './model-loadout.ts';
-import { heroStage, type HeroStage } from './hero-showcase.ts';
+import { backdropOf, heroStage, type HeroStage } from './hero-showcase.ts';
 import { itemPedestal, previewPedestal, type PedestalAsk } from './hero-pedestals.ts';
 import { liftedGlb } from './loadout-pedestal.ts';
 import type { UnusualEffect } from './unusual-effects.ts';
@@ -163,7 +163,7 @@ export function createHeroPreview({ glb, library, gamePath, vanilla, pedestals =
     const clip = loadoutSequence(seqs, modifiers) ?? (hero === 'npc_dota_hero_wisp' ? wearableClip(seqs) : null);
     const idle = idleSequence(seqs) || IDLE;
     const script = ix.read(`scripts/npc/heroes/${hero}.txt`)?.toString('utf8') ?? null;
-    const stage = heroStage(ix.read('scripts/npc/portraits_showcase.txt')?.toString('utf8') ?? null, script, [body, hero]);
+    const stage: HeroStage = { ...heroStage(ix.read('scripts/npc/portraits_showcase.txt')?.toString('utf8') ?? null, script, [body, hero]), backdrop: backdropOf((p) => ix.read(p), hero) };
     // the pedestal the build sews for the hero: the one chosen, else the one an item worn brings in its style
     const ask = pedestals(), worn = () => equipped.map((r) => itemPedestal(text, String(r.itemId), styleOf(String(r.effectId ?? '')))).find(Boolean) ?? null;
     if (ask) { const own = previewPedestal(ask, hero, worn, stage.pedestal); stage.pedestal = own.model; stage.pedestalLift = own.lift; }

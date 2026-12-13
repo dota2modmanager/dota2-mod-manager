@@ -90,6 +90,7 @@ the code, not in this page.
 | [`src/gem-colors.ts`](#srcgem-colorsts) | The game's own prismatic gem colours, read out of items_game.txt (issue #392). The table keeps |
 | [`src/generated-pak.ts`](#srcgenerated-pakts) | A pak the app built itself (the arcana window, src/arcana-service.ts; the map looks, |
 | [`src/glb-embed.ts`](#srcglb-embedts) | A GLB with its pictures inside (issue #417). |
+| [`src/hero-backdrop.ts`](#srchero-backdropts) | The backdrop behind a hero on the game's hero page, for the 3D preview (main's |
 | [`src/hero-grid.ts`](#srchero-gridts) | Hero grids for the pick screen out of this patch's numbers (issue #428). |
 | [`src/hero-names.ts`](#srchero-namests) | Which hero a name means, in the three spellings this app meets: the game's folder id |
 | [`src/hero-paint-parts.ts`](#srchero-paint-partsts) | The parts of a hero's model in the recolour (src/hero-paint-service.ts, src/paint-recipe.ts): each |
@@ -4760,6 +4761,72 @@ export function embedGlb(file: string): Buffer
 The GLB at `file` with every picture it links to put inside it. A link that leaves the GLB's
 folder, or names a file that is not there, gets the blank pixel: the model shows without that texture.
 
+## src/hero-backdrop.ts
+
+The backdrop behind a hero on the game's hero page, for the 3D preview (main's
+models/hero_backdrop.rs): not part of the 3D scene but 2D panels under it, styled per hero in
+panorama/styles/hero_loadout_background_images (the compiled .vcss_c keeps the stylesheet's text).
+A container with a top-to-bottom gradient, over it a painted picture (a 4K JPEG inside a .vtex_c)
+washed with a colour and shown at 0.3, and dark edges. The window composes them
+(renderer/catalog/preview3d/backdrop.ts) and keeps a small copy of the picture it made.
+
+### `STYLE`
+
+```ts
+export const STYLE = 'panorama/styles/hero_loadout_background_images.vcss_c'
+```
+
+The stylesheet, in pak01.
+
+### `backdrop`
+
+```ts
+export function backdrop(css: string, hero: string): StageBackdrop | null
+```
+
+The backdrop of a hero (`npc_dota_hero_tidehunter` or `tidehunter`) from the stylesheet's text;
+ null when the sheet says nothing of it.
+
+### `backdropOf`
+
+```ts
+export function backdropOf(read: (p: string) => Buffer | null, hero: string): StageBackdrop | null
+```
+
+A hero's backdrop out of the game's files (`read` takes a pak01 path).
+
+### `jpegFromVtex`
+
+```ts
+export function jpegFromVtex(buf: Buffer): Buffer | null
+```
+
+The JPEG a .vtex_c carries (the loadout backgrounds are kept that way), or null.
+
+### `keptPath`
+
+```ts
+export function keptPath(userData: string, image: string): string | null
+```
+
+Where the window's small copy of a backdrop picture is kept; null for a name that is not one.
+
+### `backdropPicture`
+
+```ts
+export function backdropPicture(userData: string, image: string, read: (p: string) => Buffer | null): { kept: string } | { jpeg: Buffer } | null
+```
+
+The picture the window kept before, as a data URI, or the game's JPEG for it to shrink; null for neither.
+
+### `keepBackdrop`
+
+```ts
+export function keepBackdrop(userData: string, image: string, webp: Uint8Array): void
+```
+
+Keep the small copy the window made of a backdrop picture: a WebP.
+
 ## src/hero-grid.ts
 
 Hero grids for the pick screen out of this patch's numbers (issue #428).
@@ -5623,6 +5690,8 @@ own files rather than tuned by eye:
 
 Positions and directions go to the window in the GLB's space: the toolchain turns Source's
 (x forward, y left, z up, inches) into (y, z, x) metres, which is why a hero faces +Z there.
+
+Hands on from [`src/hero-backdrop.ts`](#srchero-backdropts): `backdropOf`.
 
 ### `LOADOUT_CAMERA`
 

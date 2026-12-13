@@ -8,6 +8,8 @@ import { errorText } from './error-text.ts';
 import { t } from './i18n.ts';
 import { pedestalOptions } from './hero-pedestals.ts';
 import { keepPicture, keptPicture } from './pedestal-pictures.ts';
+import { backdropPicture, keepBackdrop } from './hero-backdrop.ts';
+import { sharedLargeAnswers } from './large-answer.ts';
 import { sharedVpkIndex } from './vpk.ts';
 import type { AppContext } from './app-context.ts';
 
@@ -31,5 +33,14 @@ export function registerPedestalsIpc({ schemaService, settings }: Pick<AppContex
   });
   ipcMain.handle('preview3d:keepPedestalPicture', (e, model, webp) => {
     try { keepPicture(app.getPath('userData'), model, webp); return { ok: true }; } catch (err) { return { error: errorText(err) }; }
+  });
+  // the painted picture behind a hero (src/hero-backdrop.ts): the small copy the window made, else the game's 4K JPEG for it to shrink
+  ipcMain.handle('preview3d:backdrop', (e, image) => {
+    const game = settings.get('dotaGamePath');
+    const read = (p: string) => { try { return game ? sharedVpkIndex(path.join(game as string, 'dota', 'pak01_dir.vpk')).read(p) : null; } catch { return null; } };
+    return sharedLargeAnswers.pack(backdropPicture(app.getPath('userData'), image, read));
+  });
+  ipcMain.handle('preview3d:keepBackdrop', (e, image, webp) => {
+    try { keepBackdrop(app.getPath('userData'), image, webp); return { ok: true }; } catch (err) { return { error: errorText(err) }; }
   });
 }

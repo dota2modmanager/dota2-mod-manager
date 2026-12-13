@@ -11,6 +11,10 @@
  * Positions and directions go to the window in the GLB's space: the toolchain turns Source's
  * (x forward, y left, z up, inches) into (y, z, x) metres, which is why a hero faces +Z there. */
 import { blockBounds, eachChild } from './schema.ts';
+import type { StageBackdrop } from '../renderer/api/preview3d.ts';
+
+// the panels behind the hero, which every stage carries
+export { backdropOf } from './hero-backdrop.ts';
 
 /** Inches to the GLB's metres. */
 const METRE = 0.0254;
@@ -24,6 +28,8 @@ export type Rgb = [number, number, number];
 
 /** What the window stages the hero with. Colours are linear, 1 is the game's 255. */
 export interface HeroStage {
+  /** the painted panels behind the hero on the game's hero page (src/hero-backdrop.ts) */
+  backdrop?: StageBackdrop | null;
   /** the hero's LoadoutScale */
   scale: number;
   /** the camera, in the GLB's metres */

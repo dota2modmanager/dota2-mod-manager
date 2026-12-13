@@ -255,6 +255,11 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     weapon an empty model as the mod hides it), Bane Origin of the Unmaking, and a ward, a tower,
     a courier, a pedestal, the Dragon King ancient with its dragon effect, Roshan and the
     Tormentor, each in 2.4 to 11 s cold.
+  - The backdrop behind a hero in the 3D preview (`preview3d:backdrop`, `preview3d:keepBackdrop`,
+    `src/hero-backdrop.ts`): from `models/hero_backdrop.rs`. Every stage now carries the hero's
+    gradient, painted picture, wash and opacity out of the loadout backgrounds' stylesheet; the
+    picture goes to the window as the game's JPEG until the window keeps its small WebP copy. On
+    this machine's game all 128 heroes have one; Tidehunter's water picture is a 10 MB JPEG.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

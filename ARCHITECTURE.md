@@ -694,6 +694,7 @@ that location is not writable.
 | `src/model-glb.ts`, `src/model-glb-files.ts` | The game's models as GLB with their textures, exported by the Source 2 tools in one call per batch and cached per game build, for the 3D preview of [#417](https://github.com/dota2modmanager/dota2-mod-manager/issues/417); a catalog mod's own models and pictures exported out of its loose folder |
 | `src/glb-embed.ts` | A GLB with the PNG textures it links to put into its binary chunk, so the window loads a model from bytes alone; a picture it cannot have becomes one grey pixel |
 | `src/hero-preview.ts` | The 3D preview's models for a hero: the body out of its script (or an arcana's), and for each slot the pick or its stock item, exported through `model-glb` and handed over with their textures inside |
+| `src/hero-backdrop.ts` | The painted panels behind a hero on the game's hero page, read out of the loadout backgrounds' stylesheet into the stage, and the 4K picture inside its texture, of which the window keeps a small WebP in `userData/preview-backdrops` |
 | `src/razor-crest-preview.ts` | Resolve Severing Crest's preview rig and carry over the original helmet's materials and attachments |
 | `src/hero-preview-picks.ts`, `src/hero-particle-styles.ts` | Resolve equipped and default models, selected styles, and their ambient particle replacements |
 | `src/model-style-meshes.ts`, `src/model-snapshot-fallback.ts` | Select style meshes and recover missing particle surfaces from exported geometry |
