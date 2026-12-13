@@ -171,6 +171,19 @@ under `site/` is a separate package, built by Astro.
 *Check:* `npm run build:ui`, `vite.config.mjs`, and `src/app-page.ts`, which names the only page the
 window loads.
 
+### Back on Electron after a release line on Tauri
+
+From 4.0 to 4.15 the app was rebuilt on Tauri, with its core in Rust. The installer was ten times
+smaller and Dota's files were read faster, but its window was the system's own browser engine,
+WebView2 on Windows and WebKitGTK on Linux, and on machines where that engine was missing, old or
+broken the app ran badly or not at all. 5.0.0 returns to Electron: the window carries its own
+Chromium, so there is nothing to install besides the app, and the 130 MB download is the price.
+Everything 4.x added was ported to TypeScript first (`docs/NODE-PORT.md`), and the Rust copies
+update to this build through their own updater (`tools/tauri-release.mjs`, `RELEASING.md`).
+
+*Check:* `package.json` `devDependencies.electron`; `git log --oneline -- src-tauri` on any commit
+since 5.0.0 lists the Rust build's history and no file under it remains.
+
 ### The documentation site lives in this repository
 
 The site's numbers come from the app's own version and from the catalog at build time, so a page
@@ -384,37 +397,60 @@ other way, and was turned down because every fix would then wait for a release.
 `tools/arcana-bases-manifest.mjs`, which writes and signs the manifest in one step and refuses a
 key that is not the pinned one's pair.
 
-### Nothing is collected, and that is enforced by review rather than by a setting
+### Anonymous usage statistics, on by default, with the switch and the JSON in plain sight
 
-There is no telemetry, no analytics, no crash reporting and no opt-out to configure, because
-there is nothing to opt out of. `PRIVACY.md` lists every address the app can contact and what it
-stores on disk.
+Until December 2026 this entry said the app collects nothing and has no opt-out because there is nothing to
+opt out of. That held while the people asking for help could also say what broke. By the end of
+2026 most complaints in Discord came without a version, a screenshot or a report, and nobody could
+say how many people still ran a version with a known bug. The maintainers asked in
+#dev-mod-manager on 2026-11-24, and the thread that followed raised no objection.
 
-*Check:* `PRIVACY.md`, and grep the source for an outbound call: `grep -rn "fetch\|https.get" src/`.
+So the app now sends one small JSON a day (`src/telemetry.ts`): a random install
+number, version, system, language, mod counts, the public keys of catalog mods that are on, item
+builder picks per hero, and calls per function by name. It names nobody: no Discord ID, no paths,
+no names of the user's own mods, no log. The server keeps a keyed hash of the address only for its
+rate limit.
 
-### The catalog's preview images are committed, and stay committed
+What makes this acceptable rather than a quiet phone-home:
 
-`site/public/mods/` is 1,324 files and 47.3 MB of a 57.2 MB pack once history is counted in: 83%
-of it. It grows by five to ten files a day, and the generated JSON at the root that reviews
-usually blame for the size is 1.3 MB, so this is where the weight is.
+- one switch per kind in Settings → Privacy, named on the one-time notice after the update. The
+  notice has one button, *Continue*, and does not close on Escape: it is read once and says where
+  the switches are, rather than asking a question with only one answer;
+- *What is sent* shows the exact JSON that goes next;
+- only builds the release workflow makes send anything, never a self-built one or the sandbox;
+- the signed remote config can switch it off for everybody;
+- the daily totals are public (`report.dota2modmanager.com/stats`).
 
-It stays. The two alternatives both cost more than they save. Fetching the pictures during the
-site build makes every build depend on the catalog being up, for files that are written once and
-almost never rewritten. Moving them to the R2 bucket changes their public addresses, and those
-addresses are indexed: the catalog and hero pages are what the site is found by, and trading a
-settled position in search for repository size is a bad trade for a project whose whole problem
-is that too few people know it exists.
+Opt-in was turned down: a statistic only the most engaged users switch on describes them and not
+the people whose problems it is meant to find.
 
-What makes it affordable is that these files are append-only. A picture arrives, and that is the
-last time it is written, so the pack grows by what the catalog gains rather than by what anyone
-edits. Since 2026-10-07 the pictures the catalog gains land on `catalog-data` with the rest of the
-bot's files, and the site build copies them in. `main` keeps the 1,584 it held that day, and stops
-growing.
+The full problem report stays manual: *Report a problem* sends only when the user presses *Send*
+(`src/ipc-report.ts`). A crash of the app sends a short report on its own at
+the next start (the error, the statistics' JSON, the end of the log without the home folder), on by
+default and off in Settings → Privacy. It carries no game path, settings or screenshots: those are
+what the user decides to send, the crash is what we need to fix.
 
-*Check:*
-```
-git rev-list --objects --all | git cat-file --batch-check='%(objecttype) %(objectname) %(objectsize:disk) %(rest)' | awk '$1=="blob"&&$4~/^site\/public\/mods\//{n+=$3} END{print n/1048576" MB"}'
-```
+*Check:* `PRIVACY.md`, the field list in `src/telemetry.ts` and its test
+`the ping has exactly these fields`, and `readPing` in `tools/ops/report-worker/worker.mjs`, which
+drops any field it does not know.
+
+### The catalog's preview images live in the R2 bucket, not in git
+
+Decided 2026-11-19, replacing "The catalog's preview images are committed, and stay committed".
+site/public/mods/ had grown to 1,584 files on `main` and kept growing on `catalog-data`, in a
+repository that keeps every version of every file: most of a 133 MB pack. They are in the bucket
+now, under site/mods/, and git holds none of them.
+
+The public addresses do not change, which was the reason the old decision gave for keeping them.
+The bucket is where the files are kept, not where the site points: the site build downloads them
+into site/public/mods/ (`tools/catalog/site-previews.mjs pull`), so every page still shows
+`/mods/<file>` on our own domain, and what search engines indexed stays where it was. The catalog
+job sends each new picture up (`push`) after it rebuilds the pages. The cost is that a site build
+needs the bucket to answer, the same bucket every mod download already needs; a build that cannot
+get every picture fails instead of deploying pages with holes in them.
+
+*Check:* `git ls-files site/public/mods` prints nothing; `node tools/catalog/site-previews.mjs pull`
+fetches what the page data names.
 
 ### TypeScript stays on 5.x, for its compiler API
 

@@ -7,7 +7,7 @@
  * GitHub, relative to the repository root, and are pointed back there; the two privacy files
  * point at each other's page on the site.
  *
- * The terms are still docs/terms/index.html, written in July 2026 for the Discord application,
+ * The terms are still pages/terms/index.html, written in July 2026 for the Discord application,
  * which holds an English and a Russian article. This lifts the one for a language into the site's
  * layout, the way tools/preset-page.mjs carries the preset page over, without its back link,
  * because the site has a header of its own.
@@ -70,14 +70,14 @@ export function fromMarkdown(html: string, source: string): LegalDoc {
   return { title, body, description: describe(body, (text) => !/\b[\w.-]+\.md\b/.test(text)) };
 }
 
-/** The terms, from docs/terms/index.html, in one language. */
+/** The terms, from pages/terms/index.html, in one language. */
 export function terms(lang: Lang): LegalDoc {
-  const html = fs.readFileSync(path.join(REPO_ROOT, 'docs', 'terms', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+  const html = fs.readFileSync(path.join(REPO_ROOT, 'pages', 'terms', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
   const article = new RegExp(`<article data-lang="${lang}">([\\s\\S]*?)</article>`).exec(html);
-  if (!article) throw new Error(`docs/terms/index.html has no article for "${lang}"`);
+  if (!article) throw new Error(`pages/terms/index.html has no article for "${lang}"`);
   const title = (/<h1>([^<]+)<\/h1>/.exec(article[1]) || [])[1];
   const date = (/<div class="date">([^<]+)<\/div>/.exec(article[1]) || [])[1];
-  if (!title || !date) throw new Error(`docs/terms/index.html (${lang}) lost its heading or its date line`);
+  if (!title || !date) throw new Error(`pages/terms/index.html (${lang}) lost its heading or its date line`);
   const body = cut(cut(cut(article[1], '<h1>', '</h1>'), '<div class="date">', '</div>'), '<a class="back"', '</a>').trim();
   return { title, date, body, description: describe(body) };
 }

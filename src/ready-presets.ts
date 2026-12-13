@@ -12,7 +12,7 @@ import { CONFIG_PUBLIC_KEY } from './remote-config.ts';
 import { normalizeReady, type ReadyPreset } from './ready-presets-format.ts';
 
 /** The list every copy of the app reads, on main in this repository; its signature is this with .sig on the end. */
-export const READY_URL = 'https://raw.githubusercontent.com/dota2modmanager/dota2-mod-manager/node-electron/config/presets.json';
+export const READY_URL = 'https://raw.githubusercontent.com/dota2modmanager/dota2-mod-manager/main/config/presets.json';
 
 /**
  * @param opts.publicKey  whose signature to accept; the remote config's unless a test signs its own

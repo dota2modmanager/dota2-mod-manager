@@ -100,7 +100,7 @@ The mod manager and modding toolkit for Dota 2: install mods from the community 
 <tr><td><b>Your own files</b></td><td>Import a <code>.vpk</code>, or adopt what somebody else's tool left in the folder. The app fingerprints it against the catalog and tells you what it is</td></tr>
 <tr><td><b>Auto-updates</b></td><td>The app checks GitHub Releases and installs new versions itself</td></tr>
 <tr><td><b>Windows and Linux</b></td><td>Both ship with every release: an installer and a portable build for Windows, an AppImage for Linux. Steam is found wherever your distribution keeps it, flatpak included</td></tr>
-<tr><td><b>No account, nothing about you</b></td><td>Nothing about you is collected or sent. Installing a catalog mod adds one to its download count, and that can be switched off. Signing in with Discord is optional and only puts your name on a setup you share</td></tr>
+<tr><td><b>No account, nothing that names you</b></td><td>The app sends anonymous usage statistics once a day and a short report when it crashes: no name, Discord ID, paths or names of your own mods, and both switch off in Settings → Privacy (4.7.1 and earlier send neither). Installing a catalog mod adds one to its download count, and that can be switched off too. Signing in with Discord is optional and only puts your name on a setup you share</td></tr>
 </table>
 </details>
 
@@ -141,17 +141,31 @@ kind of mod, helper scripts for Blender and Python, and the `npm run modkit` com
 We wrote it down while building a full custom Necrophos set this way. The guide for people:
 [Make Dota 2 mods with AI](https://dota2modmanager.com/docs/ai-mods/).
 
+If you use the skill, tell us how it went. A report on what your assistant got stuck on, or a
+pull request that fixes `SKILL.md`, `SETUP.md` or a reference, is welcome: open an
+[issue](https://github.com/dota2modmanager/dota2-mod-manager/issues/new/choose) or a PR, whichever
+assistant you ran it with.
+
 <br>
 
 ## Install
+
+> [!CAUTION]
+> Download the app only from the [releases page](https://github.com/dota2modmanager/dota2-mod-manager/releases)
+> or [dota2modmanager.com](https://dota2modmanager.com). A "Dota 2 Mod Manager" on Google Drive,
+> Mega or Telegram, or linked under a video, is a repack and has carried malware before.
+> [Unofficial copies](docs/UNOFFICIAL-COPIES.md) says how to check a file and report one.
 
 1. Download **[Dota 2 Mod Manager Setup](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-Setup.exe)** — direct link, always the latest version
 2. Run it. The app installs, creates a shortcut and starts
 3. It finds Dota on its own. No launch options, no Steam properties to edit
 
-**On Linux** the same app ships as an
-[AppImage](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager.AppImage):
-`chmod +x` it and run it.
+**On Linux** pick the package for your distribution. Each carries everything the app needs and
+updates itself:
+
+- [.deb](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-amd64.deb) for Ubuntu, Debian and Mint: `sudo apt install ./Dota-2-Mod-Manager-amd64.deb`
+- [.rpm](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-x86_64.rpm) for Fedora and openSUSE: `sudo dnf install ./Dota-2-Mod-Manager-x86_64.rpm`
+- [AppImage](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager.AppImage) for anything else: `chmod +x` it and run it.
 
 > [!IMPORTANT]
 > Windows will call the publisher unknown, because the installer carries no paid signature.
@@ -244,7 +258,7 @@ installed here survives its uninstall.
 | [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) · [SECURITY.md](SECURITY.md) | How to work on it, with or without an assistant, and how to report a hole |
 | [docs/assurance-case.md](docs/assurance-case.md) | What could go wrong, what stops it, and the test that proves each answer |
 | [docs/evidence.md](docs/evidence.md) | Every claim above with the CI job that runs it and the command that runs it on your machine |
-| [TRADEMARK.md](TRADEMARK.md) · [Code signing policy](docs/code-signing-policy.md) | What the licence gives you and what it does not, and what is signed today |
+| [TRADEMARK.md](TRADEMARK.md) · [Unofficial copies](docs/UNOFFICIAL-COPIES.md) · [Code signing policy](docs/code-signing-policy.md) | What the licence gives you and what it does not, and what is signed today |
 | [Status](https://dota2modmanager.betteruptime.com) | Whether the update feed, the mirror, the catalog and the site are answering right now |
 | [PRIVACY.md](PRIVACY.md) | What is collected (nothing), and every address the app can contact |
 | [DECISIONS.md](DECISIONS.md) | What was decided on purpose, what is genuinely missing, and the command that checks each one |
@@ -349,7 +363,7 @@ what the project asks for in return.
 
 Everything third-party the app ships or fetches, and the one outside source this repository's
 checks read, with the licence each comes under. The [NOTICE](NOTICE) file has the full text and
-the two additional terms this project adds under section 7 of the GPL.
+the additional terms this project adds under section 7 of the GPL.
 
 | | What for | Licence |
 |---|---|---|
@@ -413,9 +427,12 @@ list of their own.
 [GPL-3.0](LICENSE). Copyright (C) 2026 TheFleece.
 
 Fork it, change it, ship your own. GPL-3.0 asks you to keep the copyright line, to say that you
-changed the code and when, and to open your version under the same license. Section 7 lets an
-author add two more, and this repository does: keep the credit the app shows, and pick your own
-name for your version. [NOTICE](NOTICE) puts all of it in plain words.
+changed the code and when, and to open your version under the same license, with its source.
+Section 7 lets an author add terms from a short list, and this repository adds them: keep the
+credit the app shows, give your build its own name and icon, say next to every download link that
+it is not an official build, and never present a repack as this app. Breaking them ends the
+licence under section 8, and the project reports such copies to the sites that host them.
+[NOTICE](NOTICE) has the binding text, [TRADEMARK.md](TRADEMARK.md) explains it.
 
 Catalog content belongs to [h6rd](https://github.com/h6rd/Dota2PornFxWeb) and the mod authors,
 under the license in their repository.

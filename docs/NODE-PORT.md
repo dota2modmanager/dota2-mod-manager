@@ -482,6 +482,6 @@ Every channel the window calls is answered (`src/unported-channels.ts` is empty)
 
 - **Arguments the backend takes and does not use yet:** `cosmetics:icons` (`quick`), `decor:install` (`tint`,
   `facets`, `kind`). `creator:export` is called without the pictures it used to be handed.
-- **Settings the window keeps that nothing acts on yet:** the map's line style, the profile's privacy, links and pins, `modPreview3d`, `crashAutoSend`.
+- **Settings the window keeps that nothing acts on yet:** the map's line style, the profile's privacy, links and pins, `modPreview3d`. (`crashAutoSend` is read by the window itself, `renderer/ui/crash.ts`, and the profile's choices go to the account service from the window.)
 - **Accessibility:** `main`'s window no longer has `renderer/ui/a11y.ts`. See the note in
   `docs/accessibility.md`.

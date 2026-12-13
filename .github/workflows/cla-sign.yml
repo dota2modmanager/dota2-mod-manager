@@ -1,0 +1,35 @@
+name: CLA signature
+
+# The signing sentence, posted on a pull request or on the signing issue, records its author on
+# the cla-signatures branch and runs that pull request's CLA check again. issue_comment runs this
+# file from main with a token that can write; it checks out main and nothing from a pull request.
+
+on:
+  issue_comment:
+    types: [created]
+  # records every signature already posted on the signing issue, for ones posted before this ran
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    if: github.event_name == 'workflow_dispatch' || github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # writes the signature to its branch, thanks the signer, and runs the failed check again
+    permissions:
+      actions: write
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Record the signature
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node tools/ops/cla.mjs ${{ github.event_name == 'workflow_dispatch' && 'backfill' || 'sign' }}

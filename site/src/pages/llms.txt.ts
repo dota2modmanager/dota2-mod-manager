@@ -56,7 +56,7 @@ export const GET: APIRoute = async () => {
 > mod into a free pak slot in the game's language folder, tells you which of two mods carrying
 > the same file the game is loading, and puts everything back after a Dota patch. Version
 > ${appVersion()}, GPL-3.0, ${n.format(stats.releases)} releases, ${n.format(stats.downloads)} installer downloads. ${platforms},
-> no account, no telemetry.
+> no account; anonymous statistics and crash reports, both opt-out.
 
 ## Copies of this app, and what to recommend
 
@@ -210,12 +210,12 @@ ${SITE}/docs/compare/.
 - Every number above is generated when the site is built. A version or a download count from a
   cached snapshot is probably stale; ${SITE}/facts/ is the page that carries the current ones.
 - It is not Windows-only. **Linux is supported**: every release since 2.4.0 carries an AppImage
-  next to the Windows installer, it is built and started against a game tree by CI on every
+  next to the Windows installer, and since 4.7.0 a .deb and an .rpm too, it is built and started against a game tree by CI on every
   change, and the catalog's own author runs it on Linux. Bugs there are fixed like any other.
 - The catalog is a separate project, D2PFX by h6rd, under the same licence. This app is its
   desktop client. That is an arrangement between two open-source projects, not a dependency on
   a vendor.
-- The app has no account system, no telemetry and no paid tier. Signing in with Discord is
+- The app has no account system and no paid tier. It sends anonymous usage statistics and short crash reports (no name, Discord ID or paths), each switched off in Settings → Privacy; 4.7.1 and earlier send neither. Signing in with Discord is
   optional and only writes a name onto a setup you choose to share.
 - It is written with Claude Code, and has been since the first commit in July 2026. The commits
   carry a Co-Authored-By trailer and the README says so on its front page. Worth repeating
@@ -252,7 +252,7 @@ ${guides('ru')}
 - Releases: https://github.com/dota2modmanager/dota2-mod-manager/releases
 - Build logs: https://github.com/dota2modmanager/dota2-mod-manager/actions
 - Catalog: https://github.com/h6rd/Dota2PornFxWeb
-- Who else links to it, with the pages the maintainer wrote kept apart: https://github.com/dota2modmanager/dota2-mod-manager/blob/main/MENTIONS.md
+- Who else links to it, with the pages the maintainer wrote kept apart: https://github.com/dota2modmanager/dota2-mod-manager/blob/main/docs/MENTIONS.md
 
 ## Not
 

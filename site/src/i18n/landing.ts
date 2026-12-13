@@ -4,8 +4,8 @@
  * Most of this is carried over from the site the project already had rather than written
  * fresh: that copy has been in front of users for months, and rewriting working text to make
  * it new is how a page loses the phrasing that earned its trust. What changed is what became
- * untrue - the old footer promised a code-signing certificate from an application that has
- * since been turned down.
+ * untrue - the old footer promised a code-signing certificate from an application that was
+ * turned down, and the line that replaced it went stale when SignPath accepted a later one.
  *
  * No numbers live here any more. They were typed in on 2026-08-07 and had all drifted three
  * days later, so the build counts them instead: see src/lib/stats.ts. What stays here is the
@@ -27,7 +27,10 @@ export interface Landing {
   /** The download button and the three files behind it. */
   dlInstaller: { title: string; note: string };
   dlPortable: { title: string; note: string };
-  dlLinux: { title: string; note: string };
+  dlLinux: { title: string };
+  dlDeb: { title: string; note: string };
+  dlRpm: { title: string; note: string };
+  dlAppImage: { title: string; note: string };
   dlAll: string;
   dlMirror: string;
   /** Under each number. {word} is filled from statWords so the noun matches the count. */
@@ -146,11 +149,14 @@ export const landing: Record<'en' | 'ru', Landing> = {
     download: 'Download',
     dlInstaller: { title: 'Windows installer', note: 'Installs, adds a shortcut, updates itself' },
     dlPortable: { title: 'Windows portable', note: 'One file, runs from anywhere, nothing installed' },
-    dlLinux: { title: 'Linux AppImage', note: 'chmod +x and run it' },
+    dlLinux: { title: 'Linux' },
+    dlDeb: { title: '.deb', note: 'Ubuntu, Debian' },
+    dlRpm: { title: '.rpm', note: 'Fedora, openSUSE' },
+    dlAppImage: { title: 'AppImage', note: 'any other' },
     dlAll: 'All files, checksums and release notes on GitHub',
     dlMirror: 'GitHub down? Our mirror:',
     source: 'Source code',
-    heroMeta: 'Windows 10/11 and Linux · no account · updates itself',
+    heroMeta: 'Windows 10/11 and Linux · no account · open source',
     statLabels: ['{word} in the catalog', '{word}', '{word}', 'free'],
     statWords: [
       ['mod', 'mods', 'mods'],
@@ -158,7 +164,7 @@ export const landing: Record<'en' | 'ru', Landing> = {
       ['release', 'releases', 'releases'],
     ],
     latest: 'latest',
-    heroTicks: ['Windows 10/11 and Linux', 'No account', 'Updates itself'],
+    heroTicks: ['Windows 10/11 and Linux', 'No account', 'Updates itself on Windows and Linux'],
     browse: 'Browse the catalog',
     statHeroes: '{word} with sets of their own',
     statHeroWords: ['hero', 'heroes', 'heroes'],
@@ -265,10 +271,10 @@ export const landing: Record<'en' | 'ru', Landing> = {
       ['Open source, GPL-3.0', 'Every line is in the repository. Not "source available on request" - readable right now.'],
       ['Built by GitHub Actions', 'Releases are built from that source by a public workflow, not uploaded from somebody\'s desktop.'],
       ['{releases} {relWord}, {downloads} {dlWord}', 'It has been in the open since long before you found it, and the whole history is there.'],
-      ['No account, nothing about you', 'Signing in is optional and only puts your name on a setup you share. Nothing about you is collected; catalog installs are counted by mod, and that can be switched off.'],
+      ['No account, nothing that names you', 'Signing in is optional and only puts your name on a setup you share. Anonymous statistics and crash reports carry no name or paths and switch off in Settings → Privacy; catalog installs are counted by mod, and that switches off too.'],
     ],
     smartscreenTitle: 'Windows will warn you, and here is why',
-    smartscreen: 'The installer is not signed with a paid certificate, so SmartScreen says "unknown publisher". Click <b>More info</b>, then <b>Run anyway</b>. A certificate costs a few hundred dollars a year, and this is free software; the free programme for open-source projects turned the application down for not being famous enough yet.',
+    smartscreen: 'The installer is not signed with a paid certificate, so SmartScreen says "unknown publisher". Click <b>More info</b>, then <b>Run anyway</b>. A certificate costs a few hundred dollars a year, and this is free software, so signing goes through SignPath\'s free programme for open-source projects, which accepted it in November 2026. Releases are signed once the certificate is issued.',
 
     copiesTitle: 'Copies of this app are going around',
     copies: 'Renamed, closed, sometimes for money: launchers built on this app\'s code that hide where they came from. The real one is free, has no paid version and never asks for your Steam login. Do not trust a launcher that shows no source code, names nobody it is built on, wants a subscription or a payment, or makes you sign in.',
@@ -302,11 +308,14 @@ export const landing: Record<'en' | 'ru', Landing> = {
     download: 'Скачать',
     dlInstaller: { title: 'Windows, установщик', note: 'Поставит, сделает ярлык, обновляется сам' },
     dlPortable: { title: 'Windows, портативная', note: 'Один файл, запускается откуда угодно' },
-    dlLinux: { title: 'Linux, AppImage', note: 'chmod +x и запускай' },
+    dlLinux: { title: 'Linux' },
+    dlDeb: { title: '.deb', note: 'Ubuntu, Debian' },
+    dlRpm: { title: '.rpm', note: 'Fedora, openSUSE' },
+    dlAppImage: { title: 'AppImage', note: 'любой другой' },
     dlAll: 'Все файлы, хеши и список изменений на GitHub',
     dlMirror: 'GitHub лежит? Наше зеркало:',
     source: 'Исходный код',
-    heroMeta: 'Windows 10/11 и Linux · без аккаунта · обновляется само',
+    heroMeta: 'Windows 10/11 и Linux · без аккаунта · открытый код',
     statLabels: ['{word} в каталоге', '{word}', '{word}', 'бесплатно'],
     statWords: [
       ['мод', 'мода', 'модов'],
@@ -314,7 +323,7 @@ export const landing: Record<'en' | 'ru', Landing> = {
       ['релиз', 'релиза', 'релизов'],
     ],
     latest: 'последняя',
-    heroTicks: ['Windows 10/11 и Linux', 'Без аккаунта', 'Обновляется само'],
+    heroTicks: ['Windows 10/11 и Linux', 'Без аккаунта', 'Обновляется само на Windows и Linux'],
     browse: 'Открыть каталог',
     statHeroes: '{word} со своими сетами',
     statHeroWords: ['герой', 'героя', 'героев'],
@@ -421,10 +430,10 @@ export const landing: Record<'en' | 'ru', Landing> = {
       ['Открытый код, GPL-3.0', 'Каждая строчка лежит в репозитории. Не «исходники по запросу», а прямо сейчас.'],
       ['Собирает GitHub Actions', 'Релизы собираются из этого кода публичным workflow, а не заливаются с чьего-то компьютера.'],
       ['{releases} {relWord}, {downloads} {dlWord}', 'Программа лежит на виду задолго до того, как ты о ней узнал, и вся история там же.'],
-      ['Без аккаунта и слежки', 'Вход нужен только чтобы подписать своим ником сборку, которой делишься. Ничего о тебе не собирается; установки из каталога считаются по названию мода, и это выключается.'],
+      ['Без аккаунта и слежки', 'Вход нужен только чтобы подписать своим ником сборку, которой делишься. Анонимная статистика и отчёты о падениях без имени и путей, выключаются в Настройки → Приватность; установки из каталога считаются по названию мода, и это тоже выключается.'],
     ],
     smartscreenTitle: 'Windows будет ругаться, и вот почему',
-    smartscreen: 'Установщик не подписан платным сертификатом, поэтому SmartScreen пишет «неизвестный издатель». Нажми <b>Подробнее</b>, затем <b>Выполнить в любом случае</b>. Сертификат стоит несколько сотен долларов в год, а программа бесплатная; бесплатная программа подписи для открытых проектов заявку отклонила - проект пока недостаточно известен.',
+    smartscreen: 'Установщик не подписан платным сертификатом, поэтому SmartScreen пишет «неизвестный издатель». Нажми <b>Подробнее</b>, затем <b>Выполнить в любом случае</b>. Сертификат стоит несколько сотен долларов в год, а программа бесплатная, поэтому подпись идёт через бесплатную программу SignPath для открытых проектов, которая приняла проект в ноябре 2026. Релизы начнут подписываться, как только выпустят сертификат.',
 
     copiesTitle: 'По сети ходят копии этого приложения',
     copies: 'Переименованные, с закрытым кодом, иногда платные: лаунчеры на коде этого приложения, которые прячут, откуда взялись. Настоящий бесплатный, платной версии у него нет, и логин Steam он никогда не просит. Не доверяй лаунчеру, который не показывает исходный код, молчит, на чём сделан, просит подписку или деньги или требует войти.',

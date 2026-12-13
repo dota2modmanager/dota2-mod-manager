@@ -1,0 +1,378 @@
+---
+/**
+ * The gift game: catch the falling snow and candy with a bag, dodge the coal, sixty seconds.
+ *
+ * The page draws, the worker decides. Every run starts on the worker (a seed and a signed
+ * ticket), and the bag's positions are logged as they change; the finish hands the log back and
+ * the worker replays the whole run with the same simulation this component draws by
+ * (scripts/gift-sim.js, one file in both homes). So the score on screen is a preview, and the
+ * key comes from the worker or not at all - there is nothing in this code to read a key out of.
+ *
+ * The bag follows the pointer (or the arrow keys) at its own top speed, exactly as the replay
+ * assumes. The key is kept in this browser so a reload does not lose it; it is spent in the app.
+ */
+import { gift } from '../i18n/gift';
+
+interface Props { lang: 'en' | 'ru' }
+const { lang } = Astro.props;
+const w = gift[lang];
+/* the score the worker's GIFT_TARGET names; the page advertises it, the worker enforces it */
+const TARGET = 120;
+---
+
+<section class="gift-page">
+  <div class="wrap">
+    <h1>{w.h1}</h1>
+    <p class="gift-lead">{w.lead}</p>
+    <ul class="gift-rules">
+      <li><i class="gift-dot snow"></i>{w.rulesSnow}</li>
+      <li><i class="gift-dot candy"></i>{w.rulesCandy}</li>
+      <li><i class="gift-dot coal"></i>{w.rulesCoal}</li>
+      <li>{w.rulesLives}</li>
+      <li>{w.rulesTime}</li>
+    </ul>
+
+    <div class="gift-board" id="giftBoard" data-target={TARGET}>
+      <div class="gift-hud">
+        <span>{w.score}: <b id="giftScore">0</b><small> / {TARGET} {w.target}</small></span>
+        <span>{w.lives}: <b id="giftLives">3</b></span>
+        <span>{w.time}: <b id="giftTime">60</b></span>
+      </div>
+      <div class="gift-frame">
+        <canvas id="giftCanvas" width="640" height="360" aria-label={w.canvasLabel}></canvas>
+        <div class="gift-overlay" id="giftIntro">
+          <button class="btn btn-primary" id="giftStart" type="button">{w.start}</button>
+        </div>
+        <div class="gift-overlay" id="giftBusy" hidden>
+          <p>{w.checking}</p>
+        </div>
+        <div class="gift-overlay gift-won" id="giftWon" hidden>
+          <b class="gift-won-title">{w.wonTitle}</b>
+          <output class="gift-key" id="giftKey"></output>
+          <button class="btn" id="giftCopy" type="button">{w.copy}</button>
+          <p class="gift-hint">{w.wonHint}</p>
+        </div>
+        <div class="gift-overlay" id="giftLost" hidden>
+          <b class="gift-lost-title">{w.lostTitle}</b>
+          <p id="giftLostText"></p>
+          <button class="btn btn-primary" id="giftAgain" type="button">{w.again}</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="gift-kept" id="giftKept" hidden>
+      <b>{w.keptTitle}</b>
+      <output class="gift-key" id="giftKeptKey"></output>
+      <button class="btn" id="giftKeptCopy" type="button">{w.copy}</button>
+    </div>
+
+    <p class="gift-note">{w.footer}</p>
+  </div>
+</section>
+
+<style>
+  .gift-page { padding: 3rem 0 4rem; }
+  .gift-page h1 { margin: 0 0 0.6rem; font-family: var(--display); font-size: clamp(1.8rem, 4vw, 2.6rem); }
+  .gift-lead { max-width: 46rem; margin: 0 0 1.2rem; color: var(--muted, #b9b4c4); }
+  .gift-rules {
+    display: flex; flex-wrap: wrap; gap: 0.5rem 1.4rem;
+    list-style: none; margin: 0 0 1.4rem; padding: 0;
+    font-size: 0.95rem; color: var(--muted, #b9b4c4);
+  }
+  .gift-rules li { display: flex; align-items: center; gap: 0.45rem; }
+  .gift-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .gift-dot.snow { background: #eaf4ff; box-shadow: 0 0 6px rgb(234 244 255 / 0.8); }
+  .gift-dot.candy { background: linear-gradient(135deg, #ff5d6c 50%, #fff 50%); }
+  .gift-dot.coal { background: #23211f; border: 1px solid #4a4642; }
+
+  .gift-board { max-width: 720px; }
+  .gift-hud {
+    display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem;
+    margin-bottom: 0.6rem; font-size: 0.95rem; color: var(--muted, #b9b4c4);
+  }
+  .gift-hud b { color: var(--text, #f2eefb); font-variant-numeric: tabular-nums; }
+  .gift-hud small { opacity: 0.75; }
+  .gift-frame {
+    position: relative; border-radius: 14px; overflow: hidden;
+    border: 1px solid rgb(140 160 220 / 0.25);
+    box-shadow: 0 12px 40px rgb(8 10 24 / 0.5);
+    background: #141a30;
+  }
+  .gift-frame canvas { display: block; width: 100%; height: auto; touch-action: none; cursor: none; }
+  .gift-overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 0.8rem; text-align: center;
+    padding: 1rem; background: rgb(10 13 28 / 0.72); backdrop-filter: blur(3px);
+  }
+  .gift-overlay[hidden] { display: none; }
+  .gift-overlay p { margin: 0; max-width: 30rem; color: var(--muted, #b9b4c4); }
+  .gift-won-title, .gift-lost-title { font-family: var(--display); font-size: 1.3rem; color: var(--text, #f2eefb); }
+  .gift-key {
+    font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    font-size: clamp(1.05rem, 3.4vw, 1.7rem); letter-spacing: 0.06em;
+    color: #ffe9a8; text-shadow: 0 0 14px rgb(255 220 130 / 0.35);
+    user-select: all;
+  }
+  .gift-hint { font-size: 0.9rem; }
+  .gift-kept {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem;
+    margin-top: 1.4rem; padding: 0.9rem 1.1rem; max-width: 720px;
+    border: 1px solid rgb(140 160 220 / 0.25); border-radius: 12px;
+    background: rgb(140 160 220 / 0.07);
+  }
+  .gift-kept[hidden] { display: none; }
+  .gift-kept .gift-key { font-size: 1.05rem; }
+  .gift-note { margin-top: 1.6rem; max-width: 46rem; font-size: 0.85rem; color: var(--muted, #b9b4c4); opacity: 0.8; }
+  @media (max-width: 560px) {
+    .gift-page { padding: 1.6rem 0 2.4rem; }
+    .gift-hud { gap: 0.3rem 1rem; font-size: 0.85rem; }
+  }
+</style>
+
+<script>
+  import { createGame, step, FIELD_W, FIELD_H, DT, TICKS, BAG_HALF, CATCH_Y, SNOW, CANDY, COAL } from '../scripts/gift-sim';
+  import { giftStart, giftFinish, keepGiftKey, keptGiftKey } from '../scripts/gift';
+  import { gift } from '../i18n/gift';
+
+  const board = document.getElementById('giftBoard');
+  const canvas = document.getElementById('giftCanvas') as HTMLCanvasElement | null;
+  if (board && canvas) {
+    const ctx = canvas.getContext('2d')!;
+    const w = gift[document.documentElement.lang === 'ru' ? 'ru' : 'en'];
+    const TARGET = Number(board.dataset.target) || 120;
+    const el = (id: string) => document.getElementById(id)!;
+    const intro = el('giftIntro'), busy = el('giftBusy'), won = el('giftWon'), lost = el('giftLost');
+    const scoreEl = el('giftScore'), livesEl = el('giftLives'), timeEl = el('giftTime');
+    const lostText = el('giftLostText');
+    const show = (only: HTMLElement | null) => {
+      for (const o of [intro, busy, won, lost]) o.hidden = o !== only;
+    };
+
+    type Game = ReturnType<typeof createGame>;
+    let game: Game | null = null;
+    let ticket: string | null = null;
+    let log: Array<[number, number]> = [];
+    let lastX = FIELD_W / 2;
+    let targetX = FIELD_W / 2;
+    let prevBag = FIELD_W / 2;
+    let acc = 0;
+    let prev = 0;
+    let raf = 0;
+    const held = { left: false, right: false };
+    const floaters: Array<{ x: number; y: number; text: string; age: number; bad: boolean }> = [];
+
+    /* ---- input: the pointer leads, the bag follows at its own speed ---------------------- */
+    const pointAt = (clientX: number) => {
+      const r = canvas.getBoundingClientRect();
+      targetX = Math.min(FIELD_W - BAG_HALF, Math.max(BAG_HALF, ((clientX - r.left) / r.width) * FIELD_W));
+    };
+    canvas.addEventListener('pointermove', (e) => pointAt(e.clientX));
+    canvas.addEventListener('pointerdown', (e) => { pointAt(e.clientX); canvas.setPointerCapture(e.pointerId); });
+    window.addEventListener('keydown', (e) => {
+      if (!game || game.over) return;
+      if (e.key === 'ArrowLeft') { held.left = true; e.preventDefault(); }
+      if (e.key === 'ArrowRight') { held.right = true; e.preventDefault(); }
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'ArrowLeft') held.left = false;
+      if (e.key === 'ArrowRight') held.right = false;
+    });
+
+    /* ---- drawing: the fixed step's state, interpolated between ticks --------------------- */
+    function draw(alpha: number) {
+      const g = game!;
+      const sky = ctx.createLinearGradient(0, 0, 0, FIELD_H);
+      sky.addColorStop(0, '#171f3a');
+      sky.addColorStop(1, '#2a3554');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, FIELD_W, FIELD_H);
+      // the snow the bag stands on
+      ctx.fillStyle = '#dfe9f7';
+      ctx.beginPath();
+      ctx.moveTo(0, FIELD_H);
+      ctx.lineTo(0, 338);
+      ctx.quadraticCurveTo(FIELD_W * 0.25, 330, FIELD_W * 0.5, 337);
+      ctx.quadraticCurveTo(FIELD_W * 0.75, 344, FIELD_W, 335);
+      ctx.lineTo(FIELD_W, FIELD_H);
+      ctx.fill();
+
+      for (const it of g.items) {
+        const y = it.y - it.v * DT * (1 - alpha);
+        if (it.kind === SNOW) {
+          ctx.fillStyle = '#eaf4ff';
+          ctx.beginPath();
+          ctx.arc(it.x, y, 6, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (it.kind === CANDY) {
+          ctx.save();
+          ctx.translate(it.x, y);
+          ctx.fillStyle = '#fff';
+          ctx.beginPath();
+          ctx.arc(0, 0, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ff5d6c';
+          for (const a of [0, Math.PI]) {
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.arc(0, 0, 8, a + 0.35, a + Math.PI / 2 - 0.35);
+            ctx.fill();
+          }
+          ctx.restore();
+        } else {
+          ctx.fillStyle = '#23211f';
+          ctx.strokeStyle = '#4a4642';
+          ctx.beginPath();
+          ctx.arc(it.x, y, 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
+      // the bag: a red sack with a fur mouth, on the catch line
+      const bx = prevBag + (g.bagX - prevBag) * alpha;
+      ctx.fillStyle = '#b8434f';
+      ctx.beginPath();
+      ctx.moveTo(bx - BAG_HALF, CATCH_Y);
+      ctx.quadraticCurveTo(bx - BAG_HALF - 6, CATCH_Y + 26, bx - 16, FIELD_H - 6);
+      ctx.lineTo(bx + 16, FIELD_H - 6);
+      ctx.quadraticCurveTo(bx + BAG_HALF + 6, CATCH_Y + 26, bx + BAG_HALF, CATCH_Y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#e9eef7';
+      ctx.beginPath();
+      ctx.ellipse(bx, CATCH_Y, BAG_HALF, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3a2a2c';
+      ctx.beginPath();
+      ctx.ellipse(bx, CATCH_Y, BAG_HALF - 7, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (const f of floaters) {
+        ctx.globalAlpha = Math.max(0, 1 - f.age / 40);
+        ctx.fillStyle = f.bad ? '#ff8090' : '#ffe9a8';
+        ctx.font = '600 15px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(f.text, f.x, f.y - f.age * 0.7);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    function hud() {
+      const g = game!;
+      scoreEl.textContent = String(g.score);
+      livesEl.textContent = String(Math.max(0, g.lives));
+      timeEl.textContent = String(Math.max(0, Math.ceil((TICKS - g.tick) / 60)));
+    }
+
+    /* ---- the run -------------------------------------------------------------------------- */
+    function frame(now: number) {
+      const g = game!;
+      acc += Math.min(0.1, (now - prev) / 1000);
+      prev = now;
+      while (acc >= DT && !g.over) {
+        if (held.left) targetX -= 15;
+        if (held.right) targetX += 15;
+        targetX = Math.min(FIELD_W - BAG_HALF, Math.max(BAG_HALF, targetX));
+        const t = g.tick;
+        const s0 = g.score, l0 = g.lives;
+        prevBag = g.bagX;
+        step(g, targetX);
+        // the log is the bag's own positions, only the changes: what the worker replays
+        if (g.bagX !== lastX) { log.push([t, g.bagX]); lastX = g.bagX; }
+        if (g.score !== s0) floaters.push({ x: g.bagX, y: CATCH_Y - 14, text: `+${g.score - s0}`, age: 0, bad: false });
+        if (g.lives !== l0) floaters.push({ x: g.bagX, y: CATCH_Y - 14, text: '-1', age: 0, bad: true });
+        acc -= DT;
+      }
+      for (const f of floaters) f.age++;
+      while (floaters.length && floaters[0].age > 40) floaters.shift();
+      draw(Math.min(1, acc / DT));
+      hud();
+      if (g.over) { void endRun(); return; }
+      raf = requestAnimationFrame(frame);
+    }
+
+    async function endRun() {
+      cancelAnimationFrame(raf);
+      const g = game!;
+      game = null;
+      if (g.lives <= 0) { lose(w.lostLives); return; }
+      show(busy);
+      const r = await giftFinish(ticket!, log);
+      if ('error' in r) { lose(r.error === 'offline' ? w.offline : w.refused.replace('{error}', r.error)); return; }
+      if (r.ok) {
+        keepGiftKey(r.key);
+        el('giftKey').textContent = r.key;
+        show(won);
+        showKept();
+        return;
+      }
+      lose(r.reason === 'limit' ? w.limit : w.lostScore.replace('{score}', String(r.score)).replace('{target}', String(TARGET)));
+    }
+
+    function lose(text: string) {
+      lostText.textContent = text;
+      show(lost);
+    }
+
+    async function begin() {
+      show(busy);
+      const s = await giftStart();
+      if (!s) { lose(w.offline); return; }
+      ticket = s.ticket;
+      game = createGame(s.seed);
+      log = [];
+      lastX = FIELD_W / 2;
+      targetX = FIELD_W / 2;
+      prevBag = FIELD_W / 2;
+      floaters.length = 0;
+      acc = 0;
+      prev = performance.now();
+      show(null);
+      hud();
+      raf = requestAnimationFrame(frame);
+    }
+
+    el('giftStart').addEventListener('click', () => void begin());
+    el('giftAgain').addEventListener('click', () => void begin());
+
+    /* ---- the key -------------------------------------------------------------------------- */
+    /** Copy the key shown beside the button; without the clipboard API, select it to copy by hand. */
+    function wireCopy(btnId: string, outId: string) {
+      const btn = el(btnId);
+      const out = el(outId);
+      btn.addEventListener('click', () => {
+        const text = out.textContent || '';
+        const done = () => {
+          const was = btn.textContent;
+          btn.textContent = w.copied;
+          setTimeout(() => { btn.textContent = was; }, 1600);
+        };
+        const select = () => {
+          const range = document.createRange();
+          range.selectNodeContents(out);
+          const sel = window.getSelection();
+          sel?.removeAllRanges();
+          sel?.addRange(range);
+        };
+        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done, select);
+        else select();
+      });
+    }
+    wireCopy('giftCopy', 'giftKey');
+    wireCopy('giftKeptCopy', 'giftKeptKey');
+
+    function showKept() {
+      const key = keptGiftKey();
+      if (!key) return;
+      el('giftKeptKey').textContent = key;
+      el('giftKept').hidden = false;
+    }
+    showKept();
+
+    // a still picture before the first run: the field, the bag, nothing falling
+    game = createGame(1);
+    draw(1);
+    hud();
+    game = null;
+  }
+</script>

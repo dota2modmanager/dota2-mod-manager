@@ -193,7 +193,7 @@ test('the shared link points at a page this project actually serves', () => {
   const host = /^https:\/\/([^/]+)\//.exec(url)?.[1];
   assert.ok(host, `no shareable link came back: ${url}`);
 
-  assert.ok(fs.existsSync(path.join(root, 'docs', 'p', 'index.html')), 'the page itself is gone');
+  assert.ok(fs.existsSync(path.join(root, 'pages', 'p', 'index.html')), 'the page itself is gone');
 
   const build = JSON.parse(fs.readFileSync(path.join(root, 'site', 'package.json'), 'utf-8')).scripts.build;
   const deployed = build.includes('preset-page');

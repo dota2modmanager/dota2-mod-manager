@@ -1060,21 +1060,6 @@ section { padding: 56px 0; }
   .pager-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 .prose-block { padding-block: 32px 0; padding-inline: 0; }
-/* the ready-made presets (ReadyPresets.astro): a fan of covers beside what the set is and its mods */
-.ready { padding: 48px 0 0; }
-.ready h2 { font-size: clamp(22px, 2.6vw, 30px); }
-.ready-list { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); list-style: none; padding: 0; margin: 16px 0 0; }
-.ready-card { display: flex; flex-direction: column; background: var(--surface-container); border: 1px solid var(--border); border-radius: var(--radius); }
-.ready-covers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; background: var(--surface-low); border-radius: var(--radius) var(--radius) 0 0; overflow: hidden; }
-.ready-covers img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
-.ready-body { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 18px; flex: 1; }
-.ready-body h3 { margin: 0; font-size: 19px; }
-.ready-body h3 small { font-size: 13px; font-weight: 500; color: var(--text-faint); margin-left: 6px; }
-.ready-body > p { margin: 0; color: var(--text-dim); font-size: 14.5px; }
-.ready-mods { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0; }
-.ready-mods li { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--surface-low); border: 1px solid var(--border); }
-.ready-mods small { color: var(--text-faint); margin-left: 6px; }
-.ready-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 4px; }
 .kinds { padding: 48px 0 0; }
 .kinds h2 { font-size: clamp(22px, 2.6vw, 30px); }
 .kinds h2 + .chips { margin-bottom: 24px; }
@@ -1647,7 +1632,118 @@ article.lost { position: relative; }
 @media (prefers-reduced-motion: reduce) {
   .hw-web:is(.tl, .tr, .bl, .br), .hw-garland span, .hw-lantern .pk-face, .hw-blood i, .hw-blood i::after { animation: none; }
   .hw-blood i::after { display: none; }
+  .wt-garland span, .wt-snowman .arm.wave, .wt-snowman .eyes { animation: none; }
 }
+
+/* ---------- Winter: the season's look for every visitor (scripts/look.ts, scripts/winter.ts) ----------
+ * A frosty night in the app's own winter palette (renderer/styles/themes.css [data-theme='winter']):
+ * ice-blue where the page had lavender, headings lit like frost, buttons with an icy gradient, and
+ * the dressing scripts/winter.ts builds: snow, a garland under the header, frost on the cards,
+ * a snowman by the footer. */
+html.winter {
+  --primary: #9fd4ff;
+  --on-primary: #00263f;
+  --primary-deep: #5cb6ff;
+  --surface: #0a1019;
+  --surface-low: #0f1722;
+  --surface-container: #14202d;
+  --surface-high: #1b2a3a;
+  --surface-top: #233548;
+  --text: #eaf3fb;
+  --text-dim: #b6c8d8;
+  --text-faint: #7d92a6;
+  --outline: #3d5166;
+  --border: rgb(234 243 251 / 0.09);
+  --border-strong: rgb(234 243 251 / 0.16);
+}
+html.winter :is(h1, h2, .wordmark) {
+  background: linear-gradient(180deg, #f2faff 0%, #9fd4ff 55%, #5cb6ff 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+html.winter .wordmark { opacity: 0.2; }
+html.winter :is(.btn:not(.ghost), .badge b, .show-tab[aria-selected='true']) {
+  background: linear-gradient(180deg, #c4e6ff, #6cbcff);
+  color: #00263f;
+}
+html.winter :is(.card, .tile, .mcard, .htile, .panel, .final-box, .trust-grid, .compare-wrap, .link-card) {
+  border-color: color-mix(in srgb, #5cb6ff 30%, transparent);
+}
+html.winter .topbar { border-bottom-color: #0f4468; }
+@media (forced-colors: active) {
+  html.winter :is(h1, h2, .wordmark) { background: none; color: CanvasText; }
+}
+
+/* snow: one canvas over the page, under the header (scripts/winter.ts draws it) */
+.wt-snow { position: fixed; inset: 0; z-index: 37; pointer-events: none; }
+
+/* the garland under the header: snowflakes on a sagging thread, stirring a little */
+.wt-garland { position: absolute; left: 0; right: 0; top: 100%; height: 60px; pointer-events: none; }
+.wt-string { position: absolute; inset: 0 0 auto; width: 100%; height: 54px; }
+.wt-string path { fill: none; stroke: #3d5a78; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.wt-garland span {
+  position: absolute; left: var(--x); top: 20px; width: 24px; height: 24px; translate: -50% 0;
+  transform-origin: 50% -14px; animation: wt-sway 4.4s ease-in-out calc(var(--i) * -0.5s) infinite alternate;
+}
+.wt-garland span:nth-of-type(even) { top: 8px; }
+@keyframes wt-sway { from { rotate: -7deg; } to { rotate: 7deg; } }
+.wt-flake { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 5px rgb(159 212 255 / 0.5)); }
+.wt-flake line { stroke: #cfe9ff; stroke-width: 1.4; stroke-linecap: round; }
+
+/* frost growing out of a card's corner (the hero block and a few hero tiles) */
+.wt-frost { position: absolute; z-index: 3; pointer-events: none; opacity: 0.5; }
+.wt-frost svg { display: block; overflow: visible; }
+.wt-frost line { stroke: #cfe9ff; stroke-width: 1; stroke-linecap: round; }
+.wt-frost.tl { left: 0; top: 0; }
+.wt-frost.tr { right: 0; top: 0; scale: -1 1; }
+.wt-frost.br { right: 0; bottom: 0; scale: -1 -1; }
+
+/* the snowman on the footer's edge: he blinks, and waves now and then */
+.wt-snowman { position: absolute; z-index: 2; width: 90px; height: 112px; pointer-events: none; }
+.wt-snowman svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.wt-snowman .ball { fill: #eef6ff; stroke: #a9c6de; stroke-width: 1; }
+.wt-snowman .arm path { fill: none; stroke: #7a5a3a; stroke-width: 2.4; stroke-linecap: round; }
+.wt-snowman .arm.wave { transform-origin: 58px 62px; animation: wt-wave 4.6s ease-in-out infinite; }
+.wt-snowman .eyes { fill: #1b2a3a; transform-origin: 45px 35px; animation: wt-blink 5.2s linear infinite; }
+.wt-snowman .coal { fill: #1b2a3a; }
+.wt-snowman .nose { fill: #ff8f5c; }
+.wt-snowman .scarf { fill: #5cb6ff; }
+.wt-snowman .hat { fill: #233548; stroke: #3d5166; stroke-width: 1; }
+@keyframes wt-wave { 0%, 52%, 100% { rotate: 0deg; } 62% { rotate: -26deg; } 72% { rotate: -6deg; } 82% { rotate: -26deg; } 90% { rotate: 0deg; } }
+@keyframes wt-blink { 0%, 93%, 100% { scale: 1 1; } 95%, 97% { scale: 1 0.12; } }
+
+/* ---------- the downloads map (/map/) ----------
+ *
+ * The page is a doc page whose picture needs the full width, so it lifts the doc's measure and
+ * keeps the text under it at the doc's own. Land is a dim dot grid and cities are the one
+ * bright thing on it; the bars below repeat the numbers for anyone who cannot hover a dot. */
+.doc.geo { max-width: var(--wrap); }
+.geo > :is(h1, .lead, .doc-note, .geo-source) { max-width: 72ch; }
+.geo-map { margin: 28px 0 0; }
+.geo-map svg { display: block; width: 100%; height: auto; }
+.geo-map .geo-near { display: none; }
+@media (max-width: 700px) { .geo-map .geo-wide { display: none; } .geo-map .geo-near { display: block; } }
+.geo-cell circle { fill: color-mix(in srgb, var(--text) 16%, transparent); }
+.geo-dots circle {
+  fill: color-mix(in srgb, var(--primary) 70%, transparent);
+  stroke: var(--surface); stroke-width: 0.12;
+}
+.geo-dots circle:hover { fill: var(--primary); }
+.geo-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 36px 48px; margin-top: 28px; }
+.doc .geo-lists h2 { margin-top: 0; }
+.geo-lists section { padding: 0; }
+.geo-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.geo-bars li {
+  position: relative; display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+  padding: 7px 12px; border-radius: var(--radius-xs); overflow: hidden;
+}
+.geo-bar { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+.geo-bar rect { fill: color-mix(in srgb, var(--primary) 26%, transparent); }
+.geo-bars li { isolation: isolate; }
+.geo-name { color: var(--text); min-width: 0; }
+.geo-name small { margin-left: 8px; color: var(--text-faint); font-size: 0.86em; }
+.geo-num { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.geo-rest .geo-name { color: var(--text-dim); }
+.geo-source { color: var(--text-faint); font-size: 15px; margin-top: 2em; }
 
 /* ---------- a touch screen is spared ----------
  *
@@ -1660,5 +1756,6 @@ article.lost { position: relative; }
   html.rainbow :is(h1, h2, .wordmark, .btn:not(.ghost), .badge b, .show-tab[aria-selected='true']) { animation: none; }
   .hw-web:is(.tl, .tr, .bl, .br), .hw-garland span, .hw-lantern .pk-face, .hw-blood i, .hw-blood i::after { animation: none; }
   .hw-blood i::after { display: none; }
+  .wt-garland span, .wt-snowman .arm.wave, .wt-snowman .eyes { animation: none; }
   .topbar { -webkit-backdrop-filter: none; backdrop-filter: none; background: color-mix(in srgb, var(--surface) 96%, transparent); }
 }

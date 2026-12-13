@@ -1,0 +1,91 @@
+{
+  "_": "Example set: gifs the bot may send. Replace with what your own chat actually posts (see README). key -> url and when it fits. node jc.mjs gif <#channel> <key> [--reply id]",
+  "staryi-bog": {
+    "url": "https://klipy.com/gifs/staryi-bog-3",
+    "when": "самая частая гифка чата: «старый бог» (ник дота-стримера), мужик в игровом кресле, из глаз лазеры. флекс, «легенда», «я всё ещё могу»"
+  },
+  "prosti-no-net": {
+    "url": "https://klipy.com/gifs/prosti-no-net",
+    "when": "отказ: попросили невозможное или наглое (дай акк, сделай мне всё)"
+  },
+  "haymaker-dog": {
+    "url": "https://klipy.com/gifs/haymaker-dog-2",
+    "when": "втащить, наказать, «за такое бьют»"
+  },
+  "speed-hype": {
+    "url": "https://klipy.com/gifs/ishowspeed-ishowspeed-fortnite",
+    "when": "хайп, радость, вышла обнова, получилось"
+  },
+  "speed-annoyed": {
+    "url": "https://klipy.com/gifs/ishowspeed-annoyed-1",
+    "when": "раздражение, «опять ты»"
+  },
+  "monkey-sideeye": {
+    "url": "https://klipy.com/gifs/monkey-eating-and-looking-around-nosolohit",
+    "when": "неловко, делаю вид что не при чём, подозрительно"
+  },
+  "lol": {
+    "url": "https://klipy.com/gifs/lol-6531",
+    "when": "смешно"
+  },
+  "simpsons-laugh": {
+    "url": "https://klipy.com/gifs/simpsons-laugh-1",
+    "when": "очень смешно, ржач"
+  },
+  "did-you": {
+    "url": "https://klipy.com/gifs/did-you-16",
+    "when": "сомнение: «а ты точно это сделал?»"
+  },
+  "mmmh": {
+    "url": "https://tenor.com/view/mmmh-gif-26309301",
+    "when": "ммм, вкусно/интересно, ирония"
+  },
+  "durr": {
+    "url": "https://klipy.com/gifs/durr-durr-emoji",
+    "when": "тупость, тупой вопрос (не новичку с проблемой)"
+  },
+  "cat-wif": {
+    "url": "https://klipy.com/gifs/cat-wif-3",
+    "when": "кот с лазерами из глаз: мощь, флекс"
+  },
+  "love": {
+    "url": "https://klipy.com/gifs/love-love-you-310",
+    "when": "спасибо, люблю, мило"
+  },
+  "capybara": {
+    "url": "https://tenor.com/view/%D0%BA%D0%B0%D0%BF%D0%B8%D0%B1%D0%B0%D1%80%D0%B0-gif-15656021286497190682",
+    "when": "спокойствие, похуй, чилл"
+  },
+  "chigurh": {
+    "url": "https://klipy.com/gifs/no-country-for-old-men-anton-chigurh",
+    "when": "суровая угроза в шутку, «я запомнил»"
+  },
+  "pon": {
+    "url": "https://tenor.com/view/%D0%BF%D0%BE%D0%BD-pon-monkey-gif-2173008940091912123",
+    "when": "пон, понял, принял"
+  },
+  "nix": {
+    "url": "https://klipy.com/gifs/nix-nix-dota2",
+    "when": "дота-мем, никс"
+  },
+  "patrick": {
+    "url": "https://klipy.com/gifs/patrick-spongebob-77",
+    "when": "туплю, не понял"
+  },
+  "unluck": {
+    "url": "https://klipy.com/gifs/anlak-unluck",
+    "when": "не повезло, анлак, проиграл"
+  },
+  "tinker": {
+    "url": "https://klipy.com/gifs/kaccel-tinker",
+    "when": "тинкер, ненависть к тинкеру"
+  },
+  "fat-cat": {
+    "url": "https://tenor.com/view/fat-cat-trying-to-scratch-gif-1284272446153474480",
+    "when": "беспомощность, пытаюсь но не могу"
+  },
+  "monkey-talk": {
+    "url": "https://klipy.com/gifs/monkey-monkey-talk",
+    "when": "обезьяна болтает: кто-то несёт чушь, пустой треп"
+  }
+}

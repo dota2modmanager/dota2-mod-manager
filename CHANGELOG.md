@@ -2,6 +2,835 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 5.0.0
+
+The app is back on Node.js and Electron. The Rust and Tauri version (4.0 to 4.15) drew its window
+with the browser engine your system already had: WebView2 on Windows, WebKitGTK on Linux. Where
+that engine was missing, old or broken, the app ran badly or did not start, and the fix was to
+install something else first. This version carries its own engine, so there is nothing to install
+besides the app. That is why the installer is about 130 MB again instead of 10 MB.
+
+Everything 4.15.2 does is still here: the catalog, My mods, the item builder with its 3D preview,
+the Workshop, match mode, presets, your account and the winter event.
+
+You don't need to do anything. 4.15.2 updates itself to 5.0.0 and keeps your mods, presets and
+settings:
+
+- On Windows the update removes the old version, so Apps lists one Dota 2 Mod Manager. The
+  desktop shortcut opens the new one.
+- On Linux the AppImage replaces itself, and the .deb and .rpm replace the old package.
+
+### Not in 5.0.0 yet
+
+- With the item table off, an item for a slot the game has no model of its own for (Brewmaster's
+  hat, Tidehunter's head and back) is missing in the match.
+- Your own sounds rewrite the game's list of sound events again instead of replacing the sound
+  file. Once Valve changes that list, the game can crash on such a sound until the app rebuilds it.
+- There is no macOS version. A Mac keeps 4.15.2.
+
+## 4.15.2
+
+### Fixed
+
+- **The snow falls again while you scroll.** In 4.15.1 the winter theme's snow and garland froze on
+  each turn of the wheel, click and key, and hung there for half a second after. They keep moving
+  now, and still stop when the window is hidden or in the background.
+- **No more empty places in the catalog.** After scrolling down and back, some cards stayed
+  invisible. Cards on screen could also flicker or show twice during a scroll, and new ones
+  arrived late on a fast one.
+- **My mods, in a long library:** rows could vanish the same way, and scrolling down to the
+  external files made the page twice as long.
+
+### Performance
+
+- The winter theme asks less of your PC while you are not touching the window, most of all on
+  monitors faster than 60 Hz.
+
+## 4.15.1
+
+### Performance
+
+- **The window stays light when nothing changes.** Looping decorations (the winter garland and
+  snow, theme glows, event animations) no longer redraw the whole window at every refresh of
+  the screen. They step a few times a second instead, and stop entirely while you scroll, type
+  or click, and while the window is hidden or in the background. On a slow PC the idle load of
+  the winter theme drops to about a fifth.
+- **Clicks during a screen change are no longer lost.** Switching tabs used a full-page
+  animation that swallowed every click and scroll while it played. The new screen now fades in
+  and takes input at once. Typing in search and quick tab switching respond far faster.
+- **Long lists draw only what is on screen.** My mods and the catalog grid keep just the rows
+  near the window in the page, so a library of hundreds of mods or a big category scrolls as
+  lightly as a short one.
+- **Smooth wheel scrolling.** A mouse wheel notch now glides the page to its place instead of
+  jumping, at your monitor's full refresh rate. Touchpads, very weak PCs and the system's
+  reduce-motion setting keep the usual scrolling.
+- **Lighter pictures.** Category tiles, library thumbnails and catalog cards load a copy of the
+  picture sized for where it is shown instead of the full one.
+- **Presets and Settings open faster the first time**, drawn in parts over a few frames, and the
+  community presets list no longer stutters while you scroll it.
+- Loading rings out of sight stand still, and hovering a card no longer repaints it.
+
+### Event
+
+- **The app asks the event server far less often.** The server's shared daily request limit ran
+  out. Now the app checks the event every minute or two while the Event tab is open, every ten
+  minutes otherwise, and not at all while the window is hidden.
+
+### Fixes
+
+- **Dragging the window no longer gets stuck to the cursor.** When the app was busy, a released
+  mouse button could leave Windows still moving the window.
+- Bex Bogg is listed under Intelligence in the heroes grid.
+
+## 4.15.0
+
+### Winter event
+
+- **Season two runs until January 16.** A new Event tab has a road of rewards that fills with
+  real downloads, two sides to join, hide-and-seek in the item builder, mini-games and a live
+  feed. Reached rewards wait on a shelf above My mods, where you can download them, remove them
+  and get them back. The theme round has a winter look with falling snow.
+- **Event badges on your profile.** Signed-in accounts get the road and side badges claimed
+  automatically, and awards now go up to level VI.
+
+### Updates
+
+- **Updates install themselves while the app waits in the tray.** On Windows, a downloaded
+  version installs silently once the window has been hidden for ten minutes with no install
+  running and Dota closed, and the app comes back in the tray. Quitting from the tray installs
+  it on the way out. The restart button still works as before.
+
+### Stability
+
+- **Fewer WebView2 start failures.** When the window fails to start twice in a row, the next
+  tries use a data folder of the app's own instead of the shared one that kept failing. Your
+  settings move with it.
+- **Native crashes are recorded on Windows**, so a crash report says what happened instead of
+  arriving empty.
+
+### Optimization
+
+- **Fog of war edge.** A new slider makes the edge of the fog sharp instead of blurred.
+
+### HUD editor
+
+- **Tints no longer black out a panel.** A tint greys the panel first, so white or blue stays
+  visible over the health bar.
+
+### Window
+
+- **The last titlebar tab fits** at the default window size.
+
+### Privacy
+
+- With usage statistics on, window errors are counted by the file and line they came from,
+  never by their text. See docs/PRIVACY.md.
+
+## 4.14.0
+
+### Match
+
+- **Default cosmetics on everyone works without the item table.** With the table off, the app now
+  puts the default models and effects into a pak of its own, so every other hero wears stock
+  items. Heroes you keep in "Keep cosmetics on" and personas stay as they are.
+
+### Map
+
+- **Your own line colours.** Each kind of map line takes a colour from eight presets or any hex,
+  plus brightness and width sliders.
+
+### Settings
+
+- **Any language folder for mods.** Settings → Mods folder now lists every language folder on
+  disk that Dota can mount, so mods kept in, say, dota_dutch are no longer moved back into
+  dota_russian at every start.
+
+## 4.13.0
+
+### Match mode
+
+- **Plan up to five heroes.** If you don't know which hero you'll get, plan two to five. Every
+  planned hero keeps its looks, and the rest of the heroes go back to their game items.
+- **Stock looks on everyone else.** A new switch in the Match mode window: while a plan is
+  active, every other hero wears stock items, even the ones you dressed in the builder.
+
+### Workshop and Settings
+
+- Settings now holds only app options. Default wards and couriers, ward rings, your look on
+  everyone, default cosmetics, Dota Plus and chat, and hero grids moved to a new **Match** group
+  in the Workshop.
+
+### Map
+
+- The Watcher circle is gone: a fixed map line can't change between day (800) and night (450).
+- New **Ward vision from cliffs** line: a pale dashed circle around each high spot shows what a
+  ward placed there would see.
+
+### Trees
+
+- A tree mod whose trees carry their own click box (Grid Blocks Trees after its catalog update)
+  is now clicked by the drawn block, not by the game's much bigger box for every tree. The app
+  adds `cl_dota_unified_tree_hitboxes 0` to autoexec.cfg while such a mod is on, and removes it
+  after.
+
+### Fixes
+
+- The catalog's Installed and Favorites chips no longer empty every category.
+
+## 4.12.0
+
+### Map
+
+- Ward spots on cliffs now trace the real area where the game lets you place a ward, instead
+  of a circle that was too big in some places and too small in others.
+- Rune rings are tighter and match where the rune actually spawns.
+- All map lines are thinner and a little dimmer, and the ward vision line draws under heroes.
+- Optimization hides more clutter: gifts, bushes, poles, skull posts near camps, buckets, vases
+  and bones. Anything that blocks pathing stays.
+- Bushes also disappear when you use a map built by the app.
+- Two Grid Blocks Trees tiles standing in the same spot no longer flicker.
+
+### Recolour
+
+- **Three colours** mode: coloured parts take the accent at their own brightness, and metal and
+  greys split between a dark and a light colour. Four ready sets turn every layer on in one click.
+- **Draw on the texture**: open a part's texture in the recolour window and paint on it with a
+  brush, eraser and pipette, or drop in your own picture. Colours and material settings apply
+  on top, and the 3D preview shows it.
+
+### Skins
+
+- Skins no longer leave a hero's weapon standing on the map (an axe on the mid stairs, for
+  example). Rebuild your skins once after updating to clear it.
+
+## 4.11.0
+
+### Map
+
+- Four more switches under Terrain in the map window:
+  - **Rune spots**: a cyan ring around every rune spawn.
+  - **Watcher vision**: a violet circle showing how far each Watcher sees in the day.
+  - **Roshan's pit**: an orange outline of the area where Roshan can be attacked.
+  - **Tormentor area**: a magenta circle around each Tormentor.
+- Lines on the map no longer sink under the river, so the river rune rings show.
+- Optimization keeps both Roshan's pits whatever you pick.
+- Optimization's grass step also hides the Radiant bushes and the cliff-edge grass, and keeps
+  every tree you can cut. The small-rocks step also hides team banners and dead fish.
+- Grid Blocks Trees v2 blocks in the river stand above the water instead of flickering
+  through it.
+
+### Settings
+
+- **Forced Dota Plus** and **All chat emoticons** switches under Settings, Game.
+
+## 4.10.0
+
+### Map
+
+- New switches under Terrain in the map window. Each one draws thin lines on the ground:
+  - **High-ground edge**: where the high ground starts and vision changes.
+  - **Neutral camp borders**: the spawn box of every camp, so you see where you block a camp
+    and where to pull for a stack.
+  - **Ward spots on cliffs**: a green circle on each cliff pillar you can put a ward on.
+  - **No-ward zones**: a red outline where the game won't let you place a ward (fountains,
+    Roshan's pits).
+- **Trees by side**: every tree uses its own side's model, Radiant trees on Radiant and Dire
+  trees on Dire.
+- Optimization's Rocks slider has a new step that takes small debris and bones but keeps every
+  rock and cliff, so Roshan's pit and the mid cliffs stay. The Plants slider no longer hides
+  rocks.
+- Grid Blocks Trees v2 gives each side's blocks that side's colours.
+
+### Game
+
+- **Default cosmetics on everyone**: every hero in the match wears the default items, so you
+  read the game by silhouette and not by skin. Your own picks in the item builder still win.
+- **Default wards and courier on everyone**: paid ward and courier skins show as the stock ones.
+- **Ward vision rings**: a thin ring on the ground around every ward you can see, yellow at the
+  Observer's vision range and blue at the Sentry's true sight range.
+
+## 4.9.0
+
+### Match mode
+
+- Choose your hero before Dota starts. **Plan to play as** in the Match mode dialog takes you to
+  the Hero builder: click a hero, and the game starts with only that hero's looks. The plan ends
+  when you clear it, switch match mode off or close Dota.
+- A notification when your hero is picked, so you see that **Restart & play** is on offer while
+  Dota is in front. Off by default, with its own switch in the dialog. On Windows it has a
+  **Restart & play** button.
+- The dialog's sections fold, the chosen hero sits in one pill with a button to clear it, and
+  the pill in the status bar rests while your mods are off.
+
+### Menu backgrounds
+
+- Menu backgrounds work on the current patch. The event's own background no longer covers a
+  movie background from the catalog.
+- A background's window has switches for the main menu's panels: the tiles of the right column
+  one by one, the event's art and its buttons, with a preview.
+- Installing or switching on a background switches the old one off. Before, the old one kept
+  showing, even after you deleted it.
+
+### After a Dota patch
+
+- Mods whose particles name something the patched game no longer loads are marked, instead of
+  turning invisible or crashing the game.
+- Whole-map terrains that the December map patch broke (tango and Quelling Blade sent heroes
+  walking off) are marked and switched off. The mark opens a window with the fix: it updates a
+  catalog terrain once its author has re-uploaded it.
+- The app's own paks (pak64 and the others) show as the manager's files in the library and can
+  no longer be deleted from there. If you delete one by hand, the app builds it again. A readme
+  next to them in the mods folder says what they are.
+
+### When Dota closes right after Play
+
+- The early-exit bar offers a hunt by halves: it switches off half of your mods, watches the
+  next game, and narrows it down to the one mod to blame.
+- Diagnostics no longer say nothing looks wrong while a stale schema, match mode or "everyone
+  wears mine" can explain what the game does.
+
+### Fixes
+
+- The window no longer freezes while the app compiles: own music, the map's ground, sound sets,
+  recolours, arcanas, map looks, the compiler check and the rebuild after a Dota update all let
+  the window work meanwhile.
+- A custom sound that replaces a game sound plays as loud as its slider says. It played very
+  quietly.
+- A large own music playlist gets enough time to compile.
+- Moving the event feed in the HUD editor no longer turns its text upside down in game.
+- A Techies arcana built in the app colours the cart and the ability effects with the chosen
+  gem, as the real one does.
+- Hero loadout pedestals load on the current patch.
+- **Clear cache** in Settings no longer hangs the app while a mod window unpacks sounds.
+- The profile opens and Settings scrolls after the app has been open for a long time.
+- On Windows, the app retries for up to a minute when WebView2 refuses to start, mostly at
+  sign-in, and no longer tells people to install WebView2 when they have it.
+- Fewer crashes: a malformed game file or a sort over a missing number now gives an error
+  instead of closing the app.
+- When Valve's resourcecompiler crashes, the error says what to try.
+- Exports through Source2Viewer retry a refused start.
+
+### Removed
+
+- The ready-made presets and the Clarity profile. Nobody kept them up to date. Your own presets
+  and shared links stay.
+
+## 4.8.1
+
+### Fixes
+
+- The young Invoker persona (Acolyte of the Lost Arts) is its full size again. In 4.8.0 it came
+  out about a quarter smaller than in the game. Its animations grow with it.
+- 16 catalog mods failed to download with a 404: Chaos Baby Roshan, several Roshan hats, a few
+  HUDs and the Naga Siren recolours among them. They download again.
+- The Hero builder shows catalog hero mods such as Rubick Arcana in its slots, with a button
+  that switches them off. Before, every slot read "Default" and **Reset all** changed nothing.
+- A menu background stays under Dota's 20 MB movie limit, so a long or sharp clip no longer
+  turns the menu black. A ready WebM over 20 MB is refused with a message.
+- Sending a mod to the catalog waits for the server's answer. A mod with several styles gave up
+  after 10 seconds and said your network blocks workers.dev.
+- On Linux, the app no longer crashes when you hide it to the tray.
+- On Windows, the window opens on the second try when WebView2 refuses it for a moment right
+  after a restart.
+- A problem report sent after Dota closed seconds after **Play** lists Dota's crash dumps (name,
+  time and size; the dumps stay on your PC), so we can tell a crash from Dota being closed.
+
+## 4.8.0
+
+### Match mode
+
+- A new switch in the status bar pauses your Hero builder looks in the game, so the players you
+  meet see their own cosmetics. Catalog mods, VPKs, arcana recolours, couriers, wards and the HUD
+  stay as they are, and your looks stay picked in the app. The app writes nothing while Dota runs:
+  the change waits until Dota closes or you press Play.
+- With match mode on, the app learns which hero you picked through Dota's Game State Integration.
+  Press **Restart & play** in the status bar: the app closes Dota, builds that one hero's looks
+  and starts Dota again. Dota asks only for the match state and your hero, never your Steam name
+  or id. Switching the mode off removes the file it put in Dota's `cfg` folder. Tested on Windows.
+
+### Your profile
+
+- A new Profile screen with your mods, badges, likes, follows and presets. You choose whether
+  the page is public and which sections show, pin your best work and add links to your other
+  pages.
+- Claim the author names you publish under. A moderator confirms the claim.
+- Every author in the catalog opens as a full page with their mods, pinned ones first.
+- If you show the statistics section, your app sends the hours you played with mods on and how
+  many catalog mods you use. Hiding the section deletes those numbers from the server.
+
+### The author's window
+
+- The window follows the catalog site's upload page: drafts, a step-by-step form, a live card
+  and a review step before you send.
+- **My mods in the catalog** lists what you published, each with an **Update** button that fills
+  the form from the catalog.
+- The upload history shows each mod's status, a link to its pull request and the moderator's
+  reason when a mod was turned down. Before, the history stayed empty.
+- Type your author name in a plain field. Your Discord name fills it at first.
+- When the upload server does not answer, the app says your network may block workers.dev and
+  names what still works: the download proxy in Settings, a VPN, or the archive for the catalog
+  maintainer.
+
+### Catalog
+
+- A catalog mod's window reads as a mod page, with a **Pick a style** list, notes and the author
+  block.
+- Listen to a sound mod in its window before you install it.
+- A mod's window tells you when a Dota update changed the interface files the mod replaces.
+- The filter row groups its filters, shows active ones as chips with **Reset all**, and the author
+  list gets a search field.
+- The rail's sections fold, and the app remembers which ones you folded.
+- New catalog mods show up while the app is open, without a restart.
+
+### 3D previews
+
+- The 3D map looks like the game: its light, day and night, fog, clouds, shadows, the river and
+  its flow, lamps, glows and swaying trees. It follows your own Dota video settings, so cheap
+  water, shadows or still trees show up in the preview as they do in your game. The camera moves
+  as the game's camera does, and the preview runs smoother.
+- Catalog terrains, tree sets, Winter, tower sets and ground weather draw as the game draws them.
+- The 3D hero preview uses the hero page's backdrop, camera and lighting. Arcana gold shines,
+  arcana levels and material styles show on every item, and stray blobs and haze on wings and
+  arcana effects are gone.
+- All persona and arcana bases now come from your own game files, including the six persona
+  bases that were missing. The app no longer downloads hand-made bases.
+- A persona wears its own items over the host hero, and the plain hero's effects come off.
+
+### Problem reports and privacy
+
+- **Report a problem** (help menu or Settings → Diagnostics) sends your description, up to three
+  screenshots and the support report. You get a number to quote in Discord, and **My reports**
+  shows its status. Your Discord name goes along only when you tick the box.
+- Anonymous usage statistics go out once a day: app version, system, language and counts of what
+  you use. They never include names, Discord or Steam ids, paths or your own mod names.
+  Settings → Privacy shows the exact next message and switches them off. Switching off also
+  deletes your install's messages from the server; only daily totals that name no install stay.
+- After a crash, the app sends a short report at the next start: the error, the day's counts and
+  the end of the log with paths and your own mod names hidden. Switch auto-send off in
+  Settings → Privacy, and the app will ask first.
+
+### Presets and packs
+
+- **Low-end PC and a clean picture** leads the ready presets: one press adds optimization mods
+  and a shader, and **Put back as it was** removes only what it added.
+- **Items in the pack** in a pack's menu lists each item inside a hero pack with its own switch.
+- Hero grids can go into every Steam account on the computer, behind a new switch in Settings.
+
+### Window and systems
+
+- The app runs on macOS with Apple Silicon. The first start needs **Open Anyway** in System
+  Settings → Privacy & Security, and updates come from the release page.
+- Settings has a Themes section, with six new themes. RGB, Plasma and Toxic glow.
+- On Windows the window has round corners and capsule buttons.
+- If the window cannot open, the app offers to download its own WebView, checked by hash.
+- The Linux taskbar shows the app's icon.
+- Old Electron builds of the app show a notice that they are no longer supported.
+
+### Fixes
+
+- Opening Settings no longer freezes the app.
+- After a Dota update or a Steam file check, the app signs the search-path patch again, so you no
+  longer verify game files over and over. Safe mode takes any patch off.
+- Dropping VPKs, zips, folders and presets onto the window works again.
+- A `pakNN.vpk` you copied in by hand gets the name the game reads, `pakNN_dir.vpk`, so Dota no
+  longer reports it as corrupted.
+- A mod made of localization alone keeps its tables.
+- Optimization's Rocks slider keeps Roshan's lair.
+- Hero grids find your Steam account when Steam and Dota sit in different libraries.
+- Swapping out a set's piece removes it from My mods.
+
+## 4.7.1
+
+### Community presets
+
+- A new section on the Presets screen lists the presets other people published. Search by name,
+  description, author or any mod inside, sort by top rated, most liked or newest, and show only
+  presets with or without looks that go in through items_game.
+- Each card shows what is inside before you install it: catalog mods as pictures under their
+  categories, and each hero's items under the hero's portrait. Install takes the mods from the
+  signed catalog, the same way a preset link does.
+- Like or dislike a preset. Pressing the same thumb again takes your vote back.
+- Publish your own preset from the share window or from its right-click menu, with a few words
+  about it, and take it down again from the same place.
+- Browsing and installing need no account. Voting and publishing use the Discord sign-in of the
+  catalog's service, the same one likes and follows use.
+
+### Your own music
+
+- Your own music is rebuilt after a Dota update, as your own sounds already were. Before, it
+  stayed on the old music events until you built it again.
+- Your own music cannot be sent to the catalog, alone or inside a pack, and the message says why.
+
+### Halloween
+
+- The event is over until next year: the pumpkin and the bloody night theme are hidden. What you
+  earned stays saved and comes back with the event.
+- Necrophos Scream, the mod the pumpkin gave out, is in the catalog now, with the original voice
+  or a Russian one. A copy you already have is no longer switched off.
+
+## 4.7.0
+
+### Likes and follows
+
+- Like a mod in its window. The card shows how many people liked it, next to the download count.
+- Follow an author from the mod window or the author's page. When the app starts, it tells you
+  about new mods from the authors you follow.
+- Both need a Discord sign-in through the catalog's own service, which keeps your likes and
+  follows. Anybody else sees only the totals.
+
+### Presets
+
+- *What's inside* on a preset card shows the catalog mods as pictures under their categories, and
+  each hero's items under the hero's portrait.
+- The share window lists the mods a link cannot carry because they are not in the catalog, and
+  says how to get your own mod there.
+
+### Your own sounds
+
+- A sound you put in place of a game sound now goes into the game's own sound file, and the
+  game's list of sound events is left alone. A mod that carried that list crashed the game once
+  Valve changed it. Sounds you made before get rebuilt this way at the next update.
+- The sound window warns you when a game file plays in other events too, since your sound
+  replaces it there as well.
+
+### Linux
+
+- .deb and .rpm packages that run on your system's WebKitGTK. They update through your package
+  manager. The AppImage stays for other distributions.
+- Without the GStreamer plugins the app no longer crashes. It turns videos and sounds off in the
+  window and tells you which packages to install.
+- On Linux the update could fetch the Windows installer, because every copy counted as portable.
+  It now fetches the right build.
+
+### Fixes
+
+- Dress all heroes no longer starts an endless rebuild, and each slot keeps one row.
+- The Chinese translation covers the pedestal controls and the error messages.
+
+## 4.6.0
+
+### Hero paint by part
+
+- Paint a hero part by part: every texture of the body and of each worn item is a part with its
+  own colour. Inside a part, nine colour zones (dark, grey and metal, and seven hues) take colours
+  of their own, with soft borders so a gradient does not break into patches.
+- Material: metalness, gloss, shine and rim light, or one of five ready materials (as in the game,
+  matte, gloss, metal, chrome).
+- Every icon a cosmetic draws for an ability takes the paint now: Phoenix's TI10 Fire Spirits and
+  41 other immortal icons that kept their colours, and an icon you picked by hand in Ability icons.
+
+### Hero builder
+
+- Wear a slot empty: the Empty card after the stock item takes that part off the hero.
+- Undress: a button next to Dress all takes off what Dress all put on. What you picked by hand
+  stays.
+- An effect picked in an ability effects slot brings its own icon and music, not the worn item's
+  (Tinker's March of the Machines with the Interstellar Astrarium).
+- Stock hero portraits, in Settings: an arcana or persona from the builder keeps Valve's portrait
+  in the pick grid, the top bar and the scoreboard. The look in the match stays.
+- With the item table off, an arcana whose base is downloaded is built from the base alone, and it
+  no longer waits for the table.
+
+### Catalog and authors
+
+- Publish a mod from My mods: a mod made with the app's tools, or a file of your own, opens in the
+  Author's desk as a draft with its name, category and file filled in. A pack of your own mods can
+  go too. A mod needs real work of yours in it: a recolour in one click does not count.
+- The Author's desk history says why a mod was turned down and how often an accepted one is
+  downloaded.
+- All mods by this author: a button in a mod's window opens everything its author made, in every
+  category.
+- A category shows the catalog's note about it.
+- Catalog tools for Windows and Linux download again, and new catalog categories show in the menu.
+- A setting turns off the 3D preview in a mod's window, for the picture as before.
+
+### Fixes
+
+- The app starts on a Windows without the newer common controls library (the TaskDialogIndirect
+  error). If a start still fails, a window says why, and the reason is saved to a file in TEMP.
+- After a Dota patch, a HUD mod is built again for the new interface instead of switched off.
+- The AppImage starts on Linux without WebKitGTK installed (Arch with Hyprland crashed before the
+  window opened).
+- A mod made in the app names the VPK in its archive pakNN_dir.vpk, so unpacking it by hand works.
+- The 3D preview reads the game's older particle files too.
+
+## 4.5.0
+
+### A pedestal for every hero
+
+- The hero builder has a Pedestal tab: stand a hero on any of the game's 68 pedestals, with a
+  height of its own. The 3D view shows it, and in the game the hero stands on it on the loadout
+  screen. An arcana or persona with a pedestal of its own brings it by itself.
+- With the item table off, a switch hides the game's own pedestal under every hero. The tab says
+  what that does to heroes without a pedestal of their own.
+
+### Your own sounds for the game
+
+- The sound window now changes the game's own sounds, not only heroes': match found, pings, the
+  chat wheel, level up and deny; the menu and lobby; runes and the courier. Replace a sound or put
+  yours over it, with its own volume.
+
+### Item pictures
+
+- Every look in Items and the hero builder has its picture from the game. The few Valve never
+  made an icon for (the Crownfall fishing poles, Mars' debut set and others) come drawn from their
+  models.
+- Pictures come at once and scrolling stays smooth: big pictures such as loading screens are kept
+  at the size a tile shows, and a slot's pictures load in the background while you look at the
+  first ones.
+
+### Items
+
+- With the item table off, the looks that need it (weather, couriers, loading screens and the
+  rest of "Looks from the game") show greyed. Click one and the app offers to turn the table on,
+  then opens the look.
+
+### Builder
+
+- An ability effect picked in the hero builder now shows over the effect of the immortal the hero
+  wears for that ability.
+- Hero paint colours every icon an ability has, so a painted Meat Hook shows in the game even
+  with an arcana, immortal or persona on.
+
+### Fixes
+
+- The loading screen list stopped at 400 of the game's 2164 screens. Everything after the letter E
+  could only be found through search. The whole list is there now.
+- Catalog mods download from the catalog's new release files, with the Hugging Face copy and the
+  old files as fallbacks, and every archive is still checked against the catalog's signed hashes.
+
+## 4.4.0
+
+### Dress all heroes
+
+- The hero builder has a "Dress all heroes" button. Every hero who wears nothing yet gets the
+  best the game has: a set from a Collector's Cache or a treasure's rare drop, and over it the
+  hero's arcana and immortals. Golden versions and matching pairs come first, so Anti-Mage gets
+  both Golden Bashers of Mage Skulls, not one of each.
+- A hero you already dressed keeps your look. Press the button again and the sets are drawn
+  again among ones of about the same worth. "Put all defaults back" in a hero's window undoes it
+  for that hero.
+- Largo and Kez are in the hero builder. They have no paid items yet, and the builder used to
+  leave such heroes out. Their windows now open for recolouring and the 3D view.
+
+### Search finds the tools
+
+- Search the catalog for weather, rain, snow, a background or uploading your own mod, and the
+  tool that does it comes first: "Map of your own" for the weather, the background tool, and the
+  Author's desk.
+
+### Fixes
+
+- After many items went on at once, the first open of My mods took up to half a minute: the app
+  wrote its list of mods to disk once for every item. It writes once now.
+- The support report names files in the mod folder that the app did not install, with the heroes
+  they change. A stray pak there can put items on a hero that the app shows as default.
+
+## 4.3.0
+
+### More mods than the game has slots for
+
+- Dota loads pak01 to pak99 and nothing past them, so a long list used to fail at about the
+  sixtieth mod with "No free pakNN slots left". Now, before an install would leave fewer than two free
+  slots, the app folds mods you already have into one "Shared pack" and frees ten. Mods that are
+  off go first, then the newest. Priority slots, mods the app builds, mods in a saved preset and
+  anything that is not a plain pak stay as they are.
+- Each mod in the shared pack still switches on and off by itself in My mods. The catalog shows it
+  as installed, and its window switches or removes it through the pack.
+- Settings > Game > "Shared pack when slots run out" is on by default. Turn it off and nothing is
+  folded; the old message then tells you where the switch is.
+- The install list keeps the mods that did not go in, with the reason under each, and one toast
+  sums up the run instead of one toast per mod.
+
+### After a Dota patch
+
+- When a patch changes a layout or script file that an enabled mod replaces, the app switches that
+  mod off and the banner names it. Such a mod used to make Dota quit at start with "Unable to load
+  layout file". Mods that only change pictures, sounds or models stay on.
+- Mods built from the game's map (own map) are built again on the new map after a patch.
+- Exporting the whole map for the 3D preview gets ten minutes instead of one, and a failed export
+  shows an error instead of spinning.
+
+### Linux
+
+- The AppImage runs on your system's WebKitGTK when you have one, and uses its own copies only for
+  what is missing. On Arch with KDE Wayland the window came up black. Set `D2MM_BUNDLED_LIBS=1`
+  to keep the bundled libraries.
+
+## 4.2.0
+
+### Unusual effects on any item
+
+- In the item builder you can now give an unusual to any item, not only the ones the game lists for
+  it. A courier's effect (Ethereal Flame, Trail of Burning Doom, Touch of Frost and the rest) burns
+  over the whole hero, as on a courier. A seasonal one (Frostbloom and the like) spreads over the
+  item.
+- An item that goes into the hero's body keeps its own effects on its own points: a weapon's glow
+  stays on the weapon instead of jumping to the hero's point of the same name.
+- A body arcana in the base slot brings its own aura again, and its second style brings its
+  second-step material and aura.
+- An item asking for a material set its model does not have (the Dead Heat Coronet) keeps its
+  fire and the unusual in a match instead of losing both.
+
+### Faster
+
+- Switching tabs never waits: a screen shows at once as you left it and refreshes in place.
+  Opening Heroes in the catalog takes 17 ms instead of 73 ms.
+- Building the item table no longer holds up the window. Clicks during a build answer at once
+  instead of after up to 2.5 s.
+- The app reads a slot's effects only when that hero's window opens, so it loads about a quarter
+  less at start.
+- Item pictures the game stores uncompressed are read straight away, and pictures missing from
+  the game are no longer looked for on every screen.
+- Scrolling is smooth on machines that draw without a GPU.
+- The window starts with less code to compile: the 3D viewer, the QR code and the bloody night
+  theme load when they are first used.
+
+### Fixes
+
+- A build no longer stops with "the file is in use" (os error 32) while removing an empty item
+  table folder on a game installed on C:.
+- On Linux, Sign in and every link open in your own default browser. From the AppImage they
+  could open another one, for example Chromium instead of a Flatpak Brave, and Wine and the
+  tools the app downloads no longer load the AppImage's libraries.
+- Notices, the beta list and extra download mirrors reach the app again. Since 15 November it
+  rejected the file they come in.
+
+## 4.1.0
+
+### Send your mod to the catalog
+
+Signed in with Discord, open your name at the top and pick **Author's desk**. Make a draft there:
+name, category, hero, styles with one VPK each, pictures and tags. The draft stays on your
+computer until you send it, and then it goes to the catalog's moderators. **History** shows what
+you sent and what happened to it.
+
+### Fixes
+
+- Diretide Shimmer costumes now show in the game. They have no model of their own and only switch
+  the hero into another set of materials, which the game server chooses, so the app now writes the
+  hero's body and default items in that set into the files.
+- On Linux the app starts again on Ubuntu 24.04 and Linux Mint 22. 4.0.0 stopped at
+  "GLIBC_2.43 not found" before the window opened.
+- On Linux the update from 3.8 no longer starts from nothing: the app finds the settings, mods and
+  presets 3.8 kept in `~/.config/Dota 2 Mod Manager`.
+- With `-language english` in Steam's launch options the app used to move your mods into a folder
+  Dota never reads. They stay where the game sees them now, mods already moved come back, and the
+  window tells you to remove the option: you keep English text and voices without it.
+- With English text and the Russian voice downloaded, the voices in the game are Russian. The
+  window now says so once and tells you where to change it in Steam.
+- A download that broke off partway picks up where it stopped, up to five times, instead of
+  failing until you press Install again.
+- The mod's window no longer starts the same download several times when it opens.
+- Hero grids build again for players who cannot reach OpenDota. The app asks the site's copy of
+  the hero stats instead.
+- When no pakNN slot is left, the message names the slots that files outside My mods hold and
+  points to Combine into pack.
+- If you turned the app off in Task Manager's startup list, it stays off after an update.
+- A recolour that changed no file says why, for example that Dota 2 Workshop Tools are missing,
+  and offers to open them in Steam.
+- Typing in a slot's search on the Items screen no longer loses focus after the first letter.
+- The anti-cheat notice no longer stays in the game folder after you remove or switch off every
+  mod.
+
+## 4.0.0
+
+We rewrote the app. The window looks as before, but the code behind it (installing mods, building
+the item table, downloads, watching the game) now runs in Rust on Tauri instead of Node.js on
+Electron. We measured both versions on the same PC, with the same Dota and the same mods:
+
+- The installer is 9.8 MB instead of 127.6 MB, 13 times smaller.
+- The app takes 26 MB on disk instead of 159 MB, 6 times less.
+- The window shows up 0.8 s after you start the app instead of 1.1 s, 1.4 times sooner.
+- Once started, the app holds 438 MB of memory instead of 612 MB, 174 MB less.
+- Reading Dota's item list (items_game, about 26,000 items) takes 41 ms instead of 264 ms,
+  6.4 times faster. Counting the items in it takes 27 ms instead of 191 ms, 7.1 times faster.
+- Opening the game's main archive (pak01, 388,000 files) takes 92 ms instead of 231 ms, 2.5 times
+  faster. Checking it after a Dota patch takes 159 ms instead of 258 ms, 1.6 times faster.
+
+The app reads the item list each time it builds the item table, each time you pick an item in
+the builder and after every Dota patch, so you wait less at all three. That work now uses every
+core of your processor instead of one.
+
+You don't need to do anything. 3.8.0 updates itself to 4.0.0 in the same folder and keeps your
+mods, presets and settings. Shortcuts, the taskbar pin and the tray keep working, and the update
+removes the old Electron files.
+
+### My look on everyone
+
+- With many heroes built, the look on everyone wrote so many files that the game started showing
+  wrong models. The app now stops before that point, taking the heroes you built last first, and
+  Settings names the ones that did not fit.
+- In Settings, Game, type a hero's name under the switch to leave that hero out. Click the chip to
+  bring them back.
+
+### Window
+
+- On a big screen the app grows a little to use the room, up to 1.3 times at 4K, and the scale you
+  set in Settings works on top of that.
+- A mod's window opens from its card without dropping the first frames.
+
+### Catalog and Settings
+
+- Heroes in the catalog stand in four columns by attribute (Strength, Agility, Intelligence,
+  Universal), as in the hero builder.
+- Settings have a list of sections on the left. Each setting takes one row, and long explanations
+  fold under "Read more".
+- In Weather and the other cosmetics sections, search, sort and filters fit on one line.
+- The mods folder button and the mods switch in the bottom bar form one button, the size of Play.
+
+### Preview catalog mods in 3D
+
+- Open a mod's card to see it in 3D before installing it. Alongside heroes and their items,
+  previews now cover wards, creeps, towers, Roshan, ancients, the Tormentor, couriers, pedestals
+  and trees. You can see the model move and watch its effects.
+- For ancient mods, switch between Radiant and Dire. For mods with several models, such as a
+  tower set, you can look at each model in turn.
+
+### Your own map
+
+- Pick trees and towers in the Your own map window. Apply one set to both sides or give Radiant
+  and Dire different looks. The line under each picker shows what each side is using.
+  For example, keep the game's trees on Radiant and pick another set for Dire. Catalog tree mods
+  that replace trees across the map apply to both sides.
+
+### Your own music and cursors
+
+- Replace Dota's music with your own tracks in the Workshop. Listen before installing, choose
+  whether tracks play in the menu, during quiet parts of a match or both, and mark separate tracks
+  for fights and Roshan.
+- Apply a whole Dota cursor set, then customise individual pointers. For example, keep the
+  default arrow and use your own image for the attack cursor, with a click point you choose.
+- Your music collection installs as one mod and appears in My mods.
+- Before installing a cursor, compare it with Dota's default for the same action.
+
+### Faster startup, My mods and map windows
+
+- At startup and when opening My mods, the app only rereads mod archives, fonts and cursors
+  if their files have changed. This makes the biggest difference when you have a lot installed.
+- The app prepares the 3D map in the background after startup. Your own map and Optimization
+  open faster, and the 3D view loads from cache once it's ready.
+- Map Optimization keeps effects you still need in a match. Teleports and the Mjollnir shield
+  stay visible with Optimization on, and abilities from installed mods keep their particles.
+- On a test profile with 13 archives totalling 175 MB, cursors and fonts, the first read of
+  the mod list went from 890 ms to 35–45 ms. From the second launch, loading cosmetic slots
+  took 117 ms instead of 1.7 s.
+
+### Fixes
+
+- A mod that takes longer than ten seconds to download no longer fails halfway. A slow but steady
+  mirror finishes; one that sends nothing for 30 seconds still gets dropped.
+- The uninstaller asks what to remove in a window drawn like the app, shows how much space each
+  choice frees and greys out what you don't have.
+- Unusual effects added in the item builder now stay visible after Hex wears off.
+- After a Dota update, the app rebuilds your custom map and hero sounds when needed.
+- The rest of the screens now have Simplified Chinese.
+
+### Other platforms
+
+- The portable build and the Linux AppImage come from the same code as the installer. The AppImage
+  opens `.d2mm` files and `d2mm://` links.
+
 ## 3.8.0
 
 ### My mods

@@ -6,8 +6,10 @@
  * Only released versions appear. A section is written in the release PR, which lands on main a
  * few minutes before its tag, and the site deploys on every push to main, so a section for a
  * version still waiting for its tag would otherwise be on the page first. The newest published
- * release on GitHub is the cut-off, and its dates come from the same answer. A build with no
- * network falls back to the version in package.json and prints no dates.
+ * release on GitHub is the cut-off, and its dates come from the same answer. A version the
+ * changelog has but GitHub never published (a release that stopped at its draft) is left out: it
+ * has no date and no release page to link to. A build with no network falls back to the version
+ * in package.json, keeps every version and prints no dates.
  *
  * The markdown is only ever the shapes the changelog uses, the same ones the app renders
  * (renderer/ui/notes-markdown.ts): "### heading", "- bullet", paragraphs split by a blank line,
@@ -22,6 +24,8 @@ import { githubHeaders } from './github.ts';
 import type { Lang } from '../i18n/ui';
 
 const RELEASES = 'https://api.github.com/repos/dota2modmanager/dota2-mod-manager/releases?per_page=100';
+/** pages of a hundred asked at most: well past every release there will be */
+const MAX_PAGES = 10;
 
 export interface Release {
   version: string;
@@ -97,10 +101,9 @@ export function compareVersions(a: string, b: string): number {
 /** Version -> publication date, for every published stable release; null when GitHub is out of reach. */
 let published: Promise<Map<string, string> | null> | null = null;
 function publishedReleases() {
-  published ||= fetch(RELEASES, { headers: githubHeaders() })
-    .then((r) => (r.ok ? r.json() : null))
+  published ||= allReleases()
     .then((list) => {
-      if (!Array.isArray(list)) return null;
+      if (!list) return null;
       const out = new Map<string, string>();
       for (const r of list) {
         const v = /^v(\d+\.\d+\.\d+)$/.exec(String(r?.tag_name ?? ''))?.[1];
@@ -110,6 +113,20 @@ function publishedReleases() {
     })
     .catch(() => null);
   return published;
+}
+
+/** Every release, page by page: past a hundred, the oldest would lose their dates. Null when a page fails. */
+async function allReleases(): Promise<Array<{ tag_name?: unknown; draft?: boolean; prerelease?: boolean; published_at?: string }> | null> {
+  const out = [];
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const r = await fetch(`${RELEASES}&page=${page}`, { headers: githubHeaders() });
+    if (!r.ok) return null;
+    const list = await r.json();
+    if (!Array.isArray(list)) return null;
+    out.push(...list);
+    if (list.length < 100) break;
+  }
+  return out;
 }
 
 /** The newest version GitHub has published, or null when the build could not ask. */
@@ -128,7 +145,7 @@ export async function releases(lang: Lang): Promise<{ intro: string; list: Relea
   const dates = await publishedReleases();
   const newest = dates ? [...dates.keys()].sort(compareVersions).at(-1)! : appVersion();
   const list = en.sections
-    .filter((s) => compareVersions(s.version, newest) <= 0)
+    .filter((s) => compareVersions(s.version, newest) <= 0 && (!dates || dates.has(s.version)))
     .map((s) => {
       const body = ownBody.get(s.version);
       return {

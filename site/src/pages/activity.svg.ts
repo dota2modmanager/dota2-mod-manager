@@ -4,7 +4,8 @@
  * The README needs a picture of the project being alive, and the usual answer is a third-party
  * widget: hand a service the repository name, get back a hosted image, and accept that every
  * reader of the page now loads something from a company nobody chose. This project says in
- * PRIVACY.md that it collects nothing, and an embedded analytics image sits badly next to that.
+ * PRIVACY.md exactly what the app sends and that it names nobody, and an embedded analytics image
+ * sits badly next to that.
  *
  * The other usual answer is a workflow that redraws a chart and commits it, which is how the
  * log filled up with bot noise in the first place.

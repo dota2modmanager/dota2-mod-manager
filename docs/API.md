@@ -19389,7 +19389,7 @@ leave the last good list, or none, and the Presets screen simply shows no ready 
 ### `READY_URL`
 
 ```ts
-export const READY_URL = 'https://raw.githubusercontent.com/dota2modmanager/dota2-mod-manager/node-electron/config/presets.json'
+export const READY_URL = 'https://raw.githubusercontent.com/dota2modmanager/dota2-mod-manager/main/config/presets.json'
 ```
 
 The list every copy of the app reads, on main in this repository; its signature is this with .sig on the end.
@@ -20143,10 +20143,10 @@ Hands on from [`src/remote-config-format.ts`](#srcremote-config-formatts): `SWIT
 ### `CONFIG_URL`
 
 ```ts
-export const CONFIG_URL = 'https://raw.githubusercontent.com/dota2modmanager/dota2-mod-manager/node-electron/config/app.json'
+export const CONFIG_URL = 'https://raw.githubusercontent.com/dota2modmanager/dota2-mod-manager/main/config/app.json'
 ```
 
-The config this Electron line reads: its own branch, because main's config switches installing off in every copy below 4.0.
+The config every copy reads, on main. Its blocks for 2.6.13 to 3.99.99 (the old Electron line) pass this one by: it is 5.0 and up.
 
 ### `CONFIG_SIG_URL`
 

@@ -99,7 +99,7 @@
 <tr><td><b>Свои файлы</b></td><td>Импортируй <code>.vpk</code> или подхвати то, что оставила в папке чужая программа. Приложение сверит отпечаток с каталогом и скажет, что это</td></tr>
 <tr><td><b>Автообновление</b></td><td>Приложение само смотрит GitHub Releases и ставит новые версии</td></tr>
 <tr><td><b>Windows и Linux</b></td><td>Оба в каждом релизе: установщик и портативная сборка под Windows, AppImage под Linux. Steam находится сам, включая flatpak</td></tr>
-<tr><td><b>Без аккаунта и слежки</b></td><td>Ничего о тебе не собирается и никуда не уходит. Установка мода из каталога прибавляет единицу к его счётчику скачиваний, и это можно выключить. Вход через Discord необязателен и нужен только чтобы подписать сборку, которой делишься</td></tr>
+<tr><td><b>Без аккаунта и без того, что тебя называет</b></td><td>Раз в день приложение отправляет анонимную статистику, а если упадёт, короткий отчёт: без имени, Discord ID, путей и названий твоих модов, и то и другое выключается в Настройки → Приватность (4.7.1 и раньше не отправляют ничего). Установка мода из каталога прибавляет единицу к его счётчику скачиваний, и это тоже выключается. Вход через Discord необязателен и нужен только чтобы подписать сборку, которой делишься</td></tr>
 </table>
 </details>
 
@@ -144,12 +144,22 @@ Valve, проверит результат доктором модов и отд
 
 ## Установка
 
+> [!CAUTION]
+> Качай приложение только со [страницы релизов](https://github.com/dota2modmanager/dota2-mod-manager/releases)
+> или с [dota2modmanager.com](https://dota2modmanager.com). «Dota 2 Mod Manager» на Google Диске,
+> Mega, в Telegram или по ссылке под видео - перепак, и в таких уже находили вирусы.
+> Как проверить файл и куда сообщить - в [Неофициальных копиях](docs/UNOFFICIAL-COPIES.ru.md).
+
 1. Скачай **[Dota 2 Mod Manager Setup](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-Setup.exe)** — прямая ссылка, всегда последняя версия
 2. Запусти. Приложение установится, создаст ярлык и откроется
 3. Путь к Доте найдётся сам. Никаких параметров запуска и правок свойств Steam
 
-**На Linux** это [AppImage](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager.AppImage):
-`chmod +x` и запускай.
+**На Linux** бери пакет под свой дистрибутив. В каждом есть всё, что нужно приложению, и
+обновляется он сам:
+
+- [.deb](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-amd64.deb) для Ubuntu, Debian и Mint: `sudo apt install ./Dota-2-Mod-Manager-amd64.deb`
+- [.rpm](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-x86_64.rpm) для Fedora и openSUSE: `sudo dnf install ./Dota-2-Mod-Manager-x86_64.rpm`
+- [AppImage](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager.AppImage) для всего остального: `chmod +x` и запускай.
 
 > [!IMPORTANT]
 > Windows скажет, что издатель неизвестен: у установщика нет платной подписи. Жми **Подробнее**,
@@ -242,7 +252,7 @@ v1.14rc7 проверяет принадлежность перед чистко
 | [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) · [SECURITY.md](SECURITY.md) | Как работать над проектом, с ИИ-ассистентом и без, и как сообщить о дыре |
 | [docs/assurance-case.md](docs/assurance-case.md) | Что может пойти не так, что этому мешает и какой тест это держит |
 | [docs/evidence.md](docs/evidence.md) | Каждое заявление проекта: какая задача CI его проверяет и как проверить самому (на английском) |
-| [TRADEMARK.md](TRADEMARK.md) · [Политика подписи кода](docs/code-signing-policy.ru.md) | Что даёт лицензия и чего она не даёт, и что подписано сегодня |
+| [TRADEMARK.md](TRADEMARK.md) · [Неофициальные копии](docs/UNOFFICIAL-COPIES.ru.md) · [Политика подписи кода](docs/code-signing-policy.ru.md) | Что даёт лицензия и чего она не даёт, и что подписано сегодня |
 | [Статус](https://dota2modmanager.betteruptime.com) | Отвечают ли прямо сейчас фид обновлений, зеркало, каталог и сайт |
 | [PRIVACY.ru.md](PRIVACY.ru.md) | Что собирается (ничего) и каждый адрес, куда приложение может пойти |
 | [DECISIONS.md](DECISIONS.md) | Что решено осознанно, чего действительно не хватает, и команда, которой это проверяется |
@@ -412,8 +422,13 @@ dota-studio.lol и брать оттуда идеи, код здесь наш. �
 
 ## Лицензия
 
-[GPL-3.0](LICENSE). Copyright (C) 2026 TheFleece. Подробности и две добавки по седьмой
-секции лицензии — в [NOTICE](NOTICE).
+[GPL-3.0](LICENSE). Copyright (C) 2026 TheFleece.
+
+Форкай, меняй, выпускай своё. По седьмой секции GPL проект добавляет условия: оставь упоминание,
+которое показывает приложение, дай своей сборке своё название и иконку, рядом с каждой ссылкой на
+скачивание напиши, что сборка неофициальная, и не выдавай перепак за это приложение. Кто их
+нарушает, теряет лицензию по восьмой секции, а копии проект сносит через жалобы хостингам.
+Текст условий - в [NOTICE](NOTICE), объяснение - в [TRADEMARK.md](TRADEMARK.md).
 
 <div align="center">
 <sub>С Valve Corporation не связаны. Файлы игры ты меняешь на свой страх и риск.</sub>

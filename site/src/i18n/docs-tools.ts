@@ -15,7 +15,7 @@ const en: Record<Slug, Doc> = {
       'Dress a Dota 2 hero in sets, arcanas and items from the game on your own screen, see it in a live 3D preview first, and save the look.',
     lead: 'Open a hero, pick an item for each slot and watch it on the hero in 3D before anything reaches the game. Everything you can pick comes from your own game files, so nothing is downloaded and a new item appears when Valve adds it.',
     card: 'Sets, arcanas and single items on any hero, a live 3D preview, and which picks need the item table.',
-    updated: '2026-11-07',
+    updated: '2026-11-16',
     blocks: [
       { k: 'h2', t: 'What it does', id: 'what' },
       {
@@ -53,6 +53,20 @@ const en: Record<Slug, Doc> = {
       {
         k: 'p',
         t: 'A few picks need more than files: item size, kill effects and a few others. The window names them before you apply. They use the item table, which asks once and can be reverted byte for byte. <a href="~/docs/safe/">What the app writes into the game</a>.',
+      },
+
+      { k: 'h2', t: 'An unusual effect on an item', id: 'unusual' },
+      {
+        k: 'p',
+        t: 'The slot\'s Effects tab adds an unusual effect to any item you picked, next to the effects it has of its own. Kinetic gems go on any item too.',
+      },
+      {
+        k: 'p',
+        t: 'The effect spreads over the item itself, not around it. The item is sewn into the hero\'s body with its effect, and its own effects stay on the points of the item they were made for. Some items stay a separate model and carry the effect there: one that moves by itself (a mount that flaps its wings, a cape), an arcana, an item that changes the hero\'s animations, model or ability effects, and an item with facial morphs.',
+      },
+      {
+        k: 'p',
+        t: 'A courier\'s effect, such as Ethereal Flame, Trail of Burning Doom or Touch of Frost, goes on the hero\'s whole body and its mount, the way a courier wears it, and the item it was picked with stays as it is.',
       },
       {
         k: 'faq',
@@ -153,7 +167,7 @@ const ru: Record<Slug, Doc> = {
       'Одень героя Доты 2 в сеты, арканы и предметы из игры на своём экране, посмотри результат в живом 3D и сохрани образ.',
     lead: 'Открой героя, выбери предмет на каждый слот и посмотри его на герое в 3D ещё до того, как что-то попадёт в игру. Всё, что можно выбрать, берётся из файлов твоей игры: ничего не скачивается, а новый предмет появляется сам, когда его добавит Valve.',
     card: 'Сеты, арканы и отдельные предметы на любого героя, живой 3D-просмотр и какому выбору нужна таблица предметов.',
-    updated: '2026-11-07',
+    updated: '2026-11-16',
     blocks: [
       { k: 'h2', t: 'Что он делает', id: 'what' },
       {
@@ -191,6 +205,20 @@ const ru: Record<Slug, Doc> = {
       {
         k: 'p',
         t: 'Некоторым выборам файлов мало: размеру предмета, эффектам убийства и ещё нескольким. Окно называет их до применения. Они работают через таблицу предметов: она один раз спрашивает разрешение и откатывается байт в байт. <a href="~/docs/safe/">Что приложение пишет в игру</a>.',
+      },
+
+      { k: 'h2', t: 'Необычный эффект на предмете', id: 'unusual' },
+      {
+        k: 'p',
+        t: 'Во вкладке «Эффекты» слота на любой выбранный предмет вешается необычный эффект (unusual), рядом с его собственными эффектами. Кинетические камни тоже ставятся на любой предмет.',
+      },
+      {
+        k: 'p',
+        t: 'Эффект растекается по самому предмету, а не висит рядом. Предмет вшивается в тело героя вместе с эффектом, а его собственные эффекты остаются на тех точках предмета, для которых сделаны. Некоторые предметы остаются отдельной моделью, и эффект строится на них: тот, что двигается сам (маунт с крыльями, плащ), аркана, предмет, который меняет анимации, модель или эффекты способностей героя, и предмет с лицевыми морфами.',
+      },
+      {
+        k: 'p',
+        t: 'Эффект курьера, например Ethereal Flame, Trail of Burning Doom или Touch of Frost, ложится на всё тело героя и его маунта, как его носит курьер, а предмет, с которым его выбрали, остаётся как есть.',
       },
       {
         k: 'faq',
@@ -238,7 +266,7 @@ const ru: Record<Slug, Doc> = {
           '<b><a href="~/docs/builder/">Конструктор предметов.</a></b> Любой предмет из игры на любого героя, с 3D-просмотром.',
           '<b>Перекраска героя.</b> Тело, оружие и эффекты в свои цвета, по частям.',
           '<b>Цвета предметов.</b> Арканы в любом призматическом геме игры или в своём цвете, на модели и на эффектах.',
-          '<b>Свой звук на способность.</b> Твой файл вместо звука игры или поверх него.',
+          '<b>Свои звуки.</b> Способности героев, найденный матч, пинги, руны: твой файл вместо звука игры или поверх него.',
         ],
       },
 

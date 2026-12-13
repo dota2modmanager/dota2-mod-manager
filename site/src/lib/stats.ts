@@ -9,9 +9,9 @@
  * Two sources. The catalog comes from the same mods.json the app reads, so the site and the
  * app can never disagree. Downloads and releases come from the GitHub API.
  *
- * On downloads, only the installer counts. Every release also carries latest.yml, which the
- * app fetches on every update check, and a .blockmap for differential updates: summing all
- * assets gives 70,022 where 19,227 people actually downloaded the thing. The inflated figure
+ * On downloads, only the installer counts. Every release also carries a feed (latest.json, and
+ * latest.yml up to 4.7.1), which the app fetches on every update check, and up to 3.x a
+ * .blockmap for differential updates: summing all assets gives 70,022 where 19,227 people actually downloaded the thing. The inflated figure
  * is the more flattering one, which is exactly why it is not the one used.
  *
  * A static site's number is "as of the last build" no matter what, so the fallback below is
