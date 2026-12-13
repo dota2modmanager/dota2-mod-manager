@@ -138,6 +138,8 @@ export function createPresetInstall({
           // out, a multi-hero bundle split, a name from the content when theirs is a slot
           const { records, schema } = adoptImportedFiles({ files, name: entry.name, fileRef: null });
           if (schema) schemaTouched = true;
+          // somebody else's file: theirs to publish, not this user's (src/own-work.ts)
+          for (const r of records) library.update(r.id, { shared: true });
           if (entry.fp && records.length === 1) fpIndex.set(entry.fp, records[0].id);
           return records.map((r) => r.id);
         }

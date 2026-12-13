@@ -3,6 +3,7 @@
  * A pack is one archive built out of several, so it holds a member list of its own and every
  * change to it means rebuilding and redeploying that archive.
  */
+import { origin } from './own-work.ts';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 
@@ -140,6 +141,8 @@ export function registerPacksIpc({
       for (const m of (pack.members || []).filter((x) => ids.has(x.id))) {
         const { files } = installer.deployMemberAsMod(pack, m);
         const rec = library.add({ name: m.name, categoryId: m.categoryId || 'imported', styleLabel: m.styleLabel || null, fileRef: pack.name, preview: m.preview || null, files });
+        // a mod out of a pack is still the same mod: the tool that made it and where it came from
+        if (Object.keys(origin(m)).length) library.update(rec.id, origin(m));
         if (m.enabled === false) { try { installer.setEnabled(files, false); } catch { /* noop */ } library.setEnabled(rec.id, false); }
         try { fs.rmSync(installer.packMemberFile(pack.id, m.id), { force: true }); } catch { /* noop */ }
         names.push(m.name);
@@ -167,6 +170,8 @@ export function registerPacksIpc({
       for (const m of pack.members || []) {
         const { files } = installer.deployMemberAsMod(pack, m);
         const rec = library.add({ name: m.name, categoryId: m.categoryId || 'imported', styleLabel: m.styleLabel || null, fileRef: pack.name, preview: m.preview || null, files });
+        // a mod out of a pack is still the same mod: the tool that made it and where it came from
+        if (Object.keys(origin(m)).length) library.update(rec.id, origin(m));
         if (m.enabled === false) { try { installer.setEnabled(files, false); } catch { /* noop */ } library.setEnabled(rec.id, false); }
         names.push(m.name);
       }

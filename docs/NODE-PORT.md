@@ -407,6 +407,12 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     mod.json credits the author and the second credit as names or links. The 854x480 WebP preview
     is made here, as main makes it, by Chromium in a hidden sandboxed window, because main's form
     no longer sends one. The upload terms are recorded per install in `creator/consent.json`.
+  - Publishing from My mods (`creator:fromRecord`; `src/own-work.ts`): from `tools/own_work.rs`.
+    Each row of the listing says `publish`: ok, or what the mod lacks before it is the user's own
+    work for the catalog; a catalog mod, a cursor set or a file from a shared preset has none. The
+    channel starts a draft around the mod's single VPK. For packs to be judged the way main judges
+    them, a pack member now keeps `generated` and `shared`, and a mod taken out of a pack gets them
+    back; files installed from a shared preset are marked `shared`.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

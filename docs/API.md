@@ -267,6 +267,7 @@ the code, not in this page.
 | [`src/overlays.ts`](#srcoverlaysts) | Fonts and cursors: loose files written over the game's own. |
 | [`src/own-music-service.ts`](#srcown-music-servicets) | The user's own songs as the game's background music, one record in My mods (the events are |
 | [`src/own-music.ts`](#srcown-musicts) | Songs of the user's own as the game's background music (src/own-music-service.ts builds the pak). |
+| [`src/own-work.ts`](#srcown-workts) | Which of the user's mods are theirs to send to the catalog (main's tools/own_work.rs). |
 | [`src/paint-art.ts`](#srcpaint-artts) | The player's own drawing over a recoloured part (src/hero-paint-service.ts): one PNG per model |
 | [`src/paint-recipe.ts`](#srcpaint-recipets) | A hero's paint finer than a layer: what each pixel of a texture gets (src/hero-paint-service.ts). |
 | [`src/pak-stamp.ts`](#srcpak-stampts) | Whether the game's pak01 changed: a listing of its files' stats, which the app asks for before it |
@@ -16915,6 +16916,50 @@ export function songKind(b: Buffer): 'mp3' | 'wav' | null
 ```
 
 What a song file is, by its first bytes: 'mp3', 'wav' (16-bit PCM the compiler takes), or null.
+
+## src/own-work.ts
+
+Which of the user's mods are theirs to send to the catalog (main's tools/own_work.rs).
+
+A file they dragged in that the catalog does not know is theirs. A mod one of the app's tools
+made is theirs only when it holds real work: a hero painted part by part in several colours,
+sounds of their own for a few events, an effect changed in a few ways. A pick of what the game
+already has (a set in one colour, a HUD scale) is not a catalog mod. A catalog mod, a cursor
+set and a file out of somebody's shared preset are not theirs at all. Their own music never
+goes: it rewrites every music pack's event files, and a copy would break the game after the
+next Dota update.
+
+A pack is theirs when every switched-on piece is: some real work carries picks along with it,
+and picks alone count once there are enough of them.
+
+### `origin`
+
+```ts
+export function origin(rec: Rec): Rec
+```
+
+The fields that say where a mod came from: kept on a pack member, and back on the mod taken out.
+
+### `Verdict`
+
+```ts
+export type Verdict = { ok: true } | { ok: false; why: string }
+```
+
+Ok, or what the mod lacks before it can go to the catalog.
+
+### `ownWork`
+
+```ts
+export function ownWork(rec: Rec, inCatalog: (fp: string) => boolean): Verdict | null
+```
+
+Whether a mod is the user's own and enough of it to publish: null when it is not theirs to send
+(no menu item at all), else the verdict.
+
+```
+@param inCatalog whether a fingerprint is a catalog mod's
+```
 
 ## src/paint-art.ts
 

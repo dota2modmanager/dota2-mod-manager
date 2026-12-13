@@ -189,3 +189,19 @@ test('disbanding puts every member back as a mod, a switched-off one still off',
   assert.deepEqual(back, { 'Pudge Hook': true, 'Jugg Blade': false });
   assert.ok((await s.call('packs:disband', made.pack.id)).error, 'a pack that is gone is refused');
 });
+
+test('a mod keeps where it came from through a pack: the tool that made it, a shared preset’s mark', async (t) => {
+  const s = stand(t);
+  const hook = s.put('pak10', 'Pudge Hook', HOOK);
+  s.library.update(hook.id, { generated: { sounds: 'pudge', edits: [{}, {}, {}] } });
+  const blade = s.put('pak11', 'Jugg Blade', BLADE);
+  s.library.update(blade.id, { shared: true });
+  const made = await s.call('packs:combine', { modIds: [hook.id, blade.id] });
+  const member = (n: string) => made.pack.members.find((m: { name: string }) => m.name === n);
+  assert.deepEqual(member('Pudge Hook').generated, { sounds: 'pudge', edits: [{}, {}, {}] });
+  assert.equal(member('Jugg Blade').shared, true);
+  await s.call('packs:disband', made.pack.id);
+  const back = (n: string) => s.library.list().find((x: LibRecord) => x.name === n)!;
+  assert.deepEqual(back('Pudge Hook').generated, { sounds: 'pudge', edits: [{}, {}, {}] });
+  assert.equal(back('Jugg Blade').shared, true);
+});

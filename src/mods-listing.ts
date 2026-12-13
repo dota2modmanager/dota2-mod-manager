@@ -15,6 +15,7 @@ import { fixDirNames } from './dir-names.ts';
 import type { AppContext } from './app-context.ts';
 import type { ForeignItem } from './installer-folder.ts';
 import type { CatalogIdentity } from './fingerprints.ts';
+import { ownWork } from './own-work.ts';
 import type { createTerrainAges } from './terrain-age.ts';
 import { behindCatalog } from './mod-update.ts';
 import type { createNoticeText } from './notice-text.ts';
@@ -199,7 +200,10 @@ export function createModsListing({ installer, library, fingerprints, schemaServ
       const zone = installer.zoneFor(rec.categoryId);
       const staleMap = !!terrains.get(rec.id)?.stale;
       const pre = prePatch.get(rec.id);
-      const extra = { ...(by ? { coveredBy: by } : {}), ...(pre ? { prePatch: pre } : {}), ...(behind.has(rec.id) ? { updateAvailable: true } : {}) };
+      // the user's own mod: "ok", or what it lacks before it can go to the catalog (src/own-work.ts)
+      const verdict = ownWork(rec, (fp) => !!fingerprints.match(fp)?.length);
+      const extra = { ...(by ? { coveredBy: by } : {}), ...(pre ? { prePatch: pre } : {}), ...(behind.has(rec.id) ? { updateAvailable: true } : {}),
+        ...(verdict ? { publish: verdict.ok ? 'ok' : verdict.why } : {}) };
       if (!Array.isArray(rec.schema)) return { ...rec, zone, staleMap, ...extra };
       const { schema, ...rest } = rec;
       return { ...rest, zone, staleMap, schemaCount: schema.length, schemaLive: schemaOn, ...extra };

@@ -9,6 +9,7 @@ import { errorText } from './error-text.ts';
 import { t } from './i18n.ts';
 import { createCreator, UPLOAD_CONSENT_VERSION, type Creator, type Draft } from './creator.ts';
 import { previewWebp } from './creator-preview.ts';
+import { ownWork } from './own-work.ts';
 import { catalogProblems } from './creator-premod.ts';
 import type { AppContext } from './app-context.ts';
 
@@ -18,7 +19,7 @@ const IMAGE = /\.(png|jpe?g|webp|gif)$/i;
 const MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
 
 /** Register this module's channels; the drafts live in the app's own folder. */
-export function registerCreatorIpc({ win }: Pick<AppContext, 'win'>): void {
+export function registerCreatorIpc({ win, library, installer, fingerprints }: Pick<AppContext, 'win' | 'library' | 'installer' | 'fingerprints'>): void {
   const { app, dialog, ipcMain } = electron();
   let creator: Creator | null = null;
   const store = () => (creator ||= createCreator({ userDataDir: app.getPath('userData'), preview: previewWebp }));
@@ -60,6 +61,20 @@ export function registerCreatorIpc({ win }: Pick<AppContext, 'win'>): void {
     });
     if (res.canceled || !res.filePaths[0]) return { cancelled: true };
     return { draft: shown(store().attach(id, style, vpk ? 'vpk' : 'picture', res.filePaths[0])) };
+  }));
+  // a mod made with the app's own tools, published from My mods: a draft around its VPK
+  ipcMain.handle('creator:fromRecord', (e, id) => answer(() => {
+    const found = library.find(id);
+    if (!found) throw new Error(t('Мод не найден'));
+    // the fingerprint the listing works out, so a catalog file dragged in reads the same here
+    const rec = { ...found, fp: installer.analyzeRecord(found)?.fp ?? found.fp };
+    const verdict = ownWork(rec, (fp) => !!fingerprints.match(fp)?.length);
+    if (!verdict) throw new Error(t('Этот мод сделал не ты: публикует его автор'));
+    if (!verdict.ok) throw new Error(verdict.why);
+    const vpk = installer.mergeToSingleVpk(found, found.schema);
+    // "imported" and "combined" are this app's shelves, not catalog categories
+    const category = found.categoryId === 'imported' || found.categoryId === 'combined' ? '' : found.categoryId;
+    return { draft: shown(store().draftAround({ name: found.name, category }, vpk)) };
   }));
   ipcMain.handle('creator:remove', (e, id) => answer(() => { store().remove(id); return {}; }));
   // the previews are made here (src/creator-preview.ts): what an older window sends second is not read

@@ -1,5 +1,6 @@
 // Combined packs: several mods in one pak slot, each kept as its own file in userData and rebuilt
 // into the slot from the ones that are on. Behind src/installer.ts.
+import { origin } from './own-work.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { listVpkPaths, analyzeVpkPaths, describeAnalysis, fingerprintVpk, combineVpksToFiles } from './vpk.ts';
@@ -27,6 +28,9 @@ export function addPackMemberFromRecord(inst: Installer, packId: string, rec: Li
   return {
     id: memberId, name: rec.name, categoryId: rec.categoryId, styleLabel: rec.styleLabel || null,
     preview: rec.preview || null, enabled: rec.enabled !== false, heroes, info, fp,
+    // where the mod came from, so the pack can still tell the user's own work from a catalog
+    // mod's or a shared preset's (src/own-work.ts)
+    ...origin(rec),
   };
 }
 
