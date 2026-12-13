@@ -29,6 +29,7 @@ import { registerIconsIpc } from './ipc-icons.ts';
 import { registerCreatorIpc } from './ipc-creator.ts';
 import { registerLooksIpc } from './ipc-looks.ts';
 import { registerMatchIpc } from './ipc-match.ts';
+import { registerModPartsIpc } from './ipc-mod-parts.ts';
 import { registerUnportedIpc } from './ipc-unported.ts';
 
 /** Register every channel the window can call. */
@@ -60,5 +61,6 @@ export function registerIpc(ctx: AppContext): void {
   registerCreatorIpc(ctx);
   registerLooksIpc(ctx);
   registerMatchIpc(ctx);
+  registerModPartsIpc(ctx);
   registerUnportedIpc(ctx);
 }

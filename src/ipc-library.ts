@@ -18,6 +18,7 @@ import { removeEverything } from './remove-everything.ts';
 import { isWardRings } from './ward-rings-service.ts';
 import { terrainAgesFor } from './terrain-age.ts';
 import { disableOtherBackgrounds, isMenuBackground } from './background-choice.ts';
+import { forgetParts } from './mod-parts.ts';
 import type { AppContext } from './app-context.ts';
 import type { LibRecord } from './types.ts';
 
@@ -26,7 +27,7 @@ export function registerLibraryIpc({
   applyMasterToCursors, blocked, disableOtherCosmetics, disableOtherCursors,
   installer, isCursorRecord, library, matchMode, refreshPresence, schemaService, settings,
 }: Pick<AppContext, 'applyMasterToCursors' | 'blocked' | 'disableOtherCosmetics' | 'disableOtherCursors' | 'installer' | 'isCursorRecord' | 'library' | 'matchMode' | 'refreshPresence' | 'schemaService' | 'settings'>): void {
-  const { ipcMain } = electron();
+  const { ipcMain, app } = electron();
   ipcMain.handle('mods:masterState', () => {
     try { return { off: installer.masterIsOff() }; } catch { return { off: false }; }
   });
@@ -48,12 +49,12 @@ export function registerLibraryIpc({
 
   // the ward rings' record and its setting say the same: switched or removed here, the setting follows
   const follow = (rec: LibRecord, on: boolean) => { if (isWardRings(rec)) settings.set('wardRings', on); };
-  /** A mod's files and its record go together, or neither does. */
+  /** A mod's files and its record go together, or neither does; a hero pack's kept copy goes after (src/mod-parts.ts). */
   const removeOne = (rec: LibRecord) => { FileTx.run(() => {
     if (rec.kind === 'pack') installer.removePackFully(rec);
     else installer.remove(rec.files, { recId: rec.id, deployed: rec.enabled !== false });
     library.removeRecord(rec.id);
-  }, installer.log); follow(rec, false); };
+  }, installer.log); follow(rec, false); forgetParts(() => app.getPath('userData'), rec); };
 
   // a mod's item pictures out of it, for good: an update takes them out again (src/ipc-mods.ts)
   ipcMain.handle('mods:dropItemIcons', (e, id) => {

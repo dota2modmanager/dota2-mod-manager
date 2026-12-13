@@ -74,3 +74,57 @@ export function withParticles(model: Buffer, paths: string[]): Buffer | null {
     return null;
   }
 }
+
+/** `text` with these systems after the ones its list has already (a hero's body keeps its own
+ *  ambients); a system it lists already is not listed twice. */
+export function keyValuesWithMoreParticles(text: string, paths: string[]): string {
+  const had = new Set(keyValueParticles(text).map((l) => l.path));
+  const fresh = paths.filter((p) => !had.has(p.toLowerCase()));
+  const m = LIST.exec(text);
+  if (!m) return keyValuesWithParticles(text, fresh);
+  if (!fresh.length) return text;
+  const at = m.index + m[0].lastIndexOf(']');
+  if (at < m.index) return text;
+  const rows = fresh.map((p) => `\t\t{\n\t\t\tname = resource:"${p}"\n\t\t\tconfig = "preview"\n\t\t},\n`).join('');
+  // a last row the list wrote without a comma gets one, or the next row would not be read
+  const before = text.slice(0, at).trimEnd();
+  return `${before}${before.endsWith('}') ? ',' : ''}\n${rows}\t${text.slice(at)}`;
+}
+
+/** `text` without the rows of its particle list that name one of `drop` (lowercased `.vpcf`
+ *  paths); every other row is left as it was written. */
+export function keyValuesWithoutParticles(text: string, drop: string[]): string {
+  const m = LIST.exec(text);
+  if (!m) return text;
+  const list = m[0].replace(/\{[^{}]*\}\s*,?/g, (row) => {
+    const named = keyValueParticles(`particle_cfg_list = [ ${row.replace(/,\s*$/, '')} ]`);
+    return named.some((l) => drop.includes(l.path)) ? '' : row;
+  });
+  return text.slice(0, m.index) + list + text.slice(m.index + m[0].length);
+}
+
+/** The model with its key values' text edited, or null for a model whose block this cannot change. */
+function withText(model: Buffer, edit: (text: string) => string): Buffer | null {
+  try {
+    const block = resourceBlock(model, 'DATA');
+    const kv = readKv3(block.data);
+    const text = member(member(kv.root, 'm_modelInfo'), 'm_keyValueText');
+    if (text?.kind !== 'string') return null;
+    text.value = edit(text.value);
+    return block.replace(writeKv3(kv));
+  } catch {
+    return null;
+  }
+}
+
+/** `model` with these systems added to the ones it lists (withParticles keeps none), or null. */
+export function withMoreParticles(model: Buffer, paths: string[]): Buffer | null {
+  const out = withText(model, (t) => keyValuesWithMoreParticles(t, paths));
+  try { return out && withReferences(out, paths); } catch { return null; }
+}
+
+/** `model` without these systems (lowercased `.vpcf` paths) in its list, or null when it lists none of them. */
+export function withoutParticles(model: Buffer, drop: string[]): Buffer | null {
+  if (!modelParticleEntries(model).some((l) => drop.includes(l.path))) return null;
+  return withText(model, (t) => keyValuesWithoutParticles(t, drop));
+}

@@ -61,6 +61,7 @@ const ELECTRON_USERS = [
   'src/ipc-presets.ts',
   'src/ipc-preview3d.ts',
   'src/ipc-pedestals.ts',
+  'src/ipc-mod-parts.ts',
   'src/ipc-pumpkin.ts',
   'src/ipc-settings.ts',
   'src/ipc-window.ts',

@@ -155,6 +155,17 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     volume on top of the file (977 of 2875 hero events play below 1), so the samples are scaled by
     `slider x min(1 / event volume, headroom)`, the headroom stopping the loudest sample at about
     -0.5 dBFS.
+- **Whole features of `main`'s, ported area by area** (step 3):
+  - Items in the pack (`mods:parts`, `mods:setParts`; `src/mod-parts.ts`, `src/mod-parts-game.ts`,
+    `src/mod-parts-plan.ts`, `src/model-parts.ts`, `src/ipc-mod-parts.ts`): the Library's record menu
+    lists the items inside a hero pack, found by the materials their models draw, each with a switch.
+    One switched off has its draw calls cut out of the body and its slot, its rows out of a model's
+    particle list and the ability effects and icons it swaps out of the pack; a model at one of the
+    game's paths with nothing left to draw goes, so the game's own item is back, and an arcana's own
+    body off is the hero's again with the items still on sewn in. The pack as installed is kept in
+    `userData/mod-parts/` and goes with the mod. Checked on a pack built from the installed game's
+    Invoker files (a cape sewn into the body, a crest at the shoulder's path, Magus Accord's five
+    ability files): all off, the body draws the game's own material alone again.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

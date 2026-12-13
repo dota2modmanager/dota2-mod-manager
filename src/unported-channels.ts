@@ -67,8 +67,6 @@ export const UNPORTED: readonly string[] = [
   'grid:all',
   'menupanels:apply',
   'menupanels:state',
-  'mods:parts',
-  'mods:setParts',
   'music:install',
   'music:keep',
   'music:state',

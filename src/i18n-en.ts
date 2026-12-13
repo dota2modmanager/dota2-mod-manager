@@ -308,6 +308,12 @@ const EN = {
   'Порты {0}-{1} заняты другими программами: Dota не сможет сообщить о матче': 'Ports {0}-{1} are taken by other programs, so Dota cannot report the match',
   'Сначала укажи путь к Dota 2 в настройках': 'Set the path to Dota 2 in Settings first',
   'Строится образ героя: подожди, пока он закончится': 'Building the hero\'s items: wait until it is done',
+  "{0} · персона": "{0} · persona",
+  "Своё": "The author's own",
+  "Пустой слот": "Empty slot",
+  "Это общий пак нескольких модов: предметы в нём не разбираются": "This is a shared pack of several mods: its items cannot be taken apart",
+  "У мода не один пак: предметы в нём не разбираются": "The mod has more than one pak: its items cannot be taken apart",
+  "Файл мода не найден": "The mod's file was not found",
 } satisfies Record<string, string>;
 
 export default EN;

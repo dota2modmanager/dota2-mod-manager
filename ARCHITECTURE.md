@@ -611,6 +611,7 @@ that location is not writable.
 | `src/shared-pack.ts` | When the pak slots run out, older mods folded into one shared pack before an install |
 | `src/release-manifest.ts` | The releases' manifest.json: where each catalog archive lives now, fetched with the catalog and cached; downloads try its release link, then Hugging Face, then the old files tree |
 | `src/mods-listing.ts` | What My mods is drawn from: the library squared with the folder, foreign files named, which mod hides whose files |
+| `src/mod-parts.ts`, `src/mod-parts-game.ts`, `src/mod-parts-plan.ts`, `src/model-parts.ts`, `src/ipc-mod-parts.ts` | The items inside an installed hero pack, found by their materials, each with a switch: an item switched off has its draw calls cut out of the body and its slot, so the game's own item is back; the pack as installed is kept in `userData/mod-parts/` |
 | `src/minify.ts` | Living next to Minify: its paks, its marker, the folder it builds into |
 | `src/updater.ts`, `src/portable-update.ts` | Where an installed copy looks for a new version, and updating the portable build without self-overwrite |
 | `src/beta.ts` | Who the beta channel is offered to, from the signed list of Discord accounts, and which update feed a copy reads |

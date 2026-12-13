@@ -170,6 +170,9 @@ the code, not in this page.
 | [`src/minify.ts`](#srcminifyts) | Living next to Minify. |
 | [`src/mod-doctor.ts`](#srcmod-doctorts) | The mod doctor: what is wrong with a mod, found in its files and the game's, before anybody |
 | [`src/mod-id.ts`](#srcmod-idts) | What a mod actually replaces, asked of the game instead of guessed from folder names. |
+| [`src/mod-parts-game.ts`](#srcmod-parts-gamets) | What the game says about the items of the heroes a hero pack is about (src/mod-parts.ts): every |
+| [`src/mod-parts-plan.ts`](#srcmod-parts-plants) | Which item each piece of a hero pack is, and the pack without the items switched off |
+| [`src/mod-parts.ts`](#srcmod-partsts) | The items inside an installed hero pack, and the pack without some of them. |
 | [`src/mod-preview-pick.ts`](#srcmod-preview-pickts) | Which picture a mod gives, and whether it is worth showing (src/mod-preview.ts makes it, caches |
 | [`src/mod-preview.ts`](#srcmod-previewts) | A picture for a mod that came with none, taken out of the mod itself. |
 | [`src/mod-update.ts`](#srcmod-updatets) | A catalog mod brought to the version the catalog has now, in the place it already had. |
@@ -181,6 +184,7 @@ the code, not in this page.
 | [`src/model-loadout.ts`](#srcmodel-loadoutts) | The animation a hero plays on the game's loadout screen, for the 3D preview (issue #417). |
 | [`src/model-merge.ts`](#srcmodel-mergets) | Two models as one file: the mesh of a second model carried inside the first. |
 | [`src/model-particles.ts`](#srcmodel-particlests) | Particles a model brings by itself, with no item table to create them. |
+| [`src/model-parts.ts`](#srcmodel-partsts) | What a compiled model draws, by material, and the model without some of it. |
 | [`src/model-scale.ts`](#srcmodel-scalets) | A compiled model made bigger about its origin, and how much bigger one model is than another. |
 | [`src/model-sequences.ts`](#srcmodel-sequencests) | A model put under another model's path that numbers its sequences as that one does. |
 | [`src/model-skin.ts`](#srcmodel-skints) | A model with one of its material sets made the one it wears by default. |
@@ -10092,6 +10096,216 @@ export function createModIdentity({ getGamePath, log = () => {} }: { getGamePath
 
 Names a mod by the game's own items it replaces, read out of the installed item table.
 
+## src/mod-parts-game.ts
+
+What the game says about the items of the heroes a hero pack is about (src/mod-parts.ts): every
+item of those heroes out of the table, each with the materials its model in pak01 draws, the game
+files its visuals swap and the particles it creates, and the materials of the heroes' bodies,
+which are never an item. From main's `crates/mm-core/src/install/mod_parts.rs`.
+
+### `compiled`
+
+```ts
+export const compiled = (model: string) => { const m = norm(model); return m.endsWith('_c') ? m : `${m}_c`; }
+```
+
+`models/x.vmdl` as the pack holds it, `models/x.vmdl_c`.
+
+### `isModel`
+
+```ts
+export const isModel = (p: string) => p.endsWith('.vmdl_c') || p.endsWith('.vmesh_c')
+```
+
+A model or a mesh, compiled: what draws, and so what can carry an item.
+
+### `heroFolder`
+
+```ts
+export function heroFolder(p: string): string | null
+```
+
+`models/heroes/x/` of a model path, the folder a hero's body and stock items share.
+
+### `isBodyModel`
+
+```ts
+export function isBodyModel(file: string): boolean
+```
+
+A hero's body (or a persona's): `models/heroes/x/x.vmdl`, the file named after its folder.
+
+### `Known`
+
+```ts
+export interface Known { id: string; name: string; slot: string; image: string; hero: string; heroes: string[]; model: string }
+```
+
+One item of the hero as the game's table has it.
+
+### `bodily`
+
+```ts
+export const bodily = (m: string) => m.startsWith('materials/models/heroes/') || m.startsWith('models/heroes/')
+```
+
+A material of a hero's own folder that the game's table does not give an item: the body's.
+
+### `swapsOf`
+
+```ts
+export function swapsOf(table: string, id: string): [string, string][]
+```
+
+The game files an item's visuals put its own in place of, as (the game's file, the item's): an
+ ability's particle and an ability's icon. A pack made without the item table carries the item's
+ file at the game's path.
+
+### `Game`
+
+```ts
+export interface Game
+```
+
+What the game says about the items of the heroes a pack is about.
+
+### `push`
+
+```ts
+export const push = <K, V>(m: Map<K, V[]>, k: K, v: V) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); }
+```
+
+`v` added to the list `m` keeps under `k`.
+
+### `readGame`
+
+```ts
+export function readGame(table: string, pak01: VpkIndex, paths: string[]): Game
+```
+
+The items of the heroes a pack is about, read out of the table and the models of pak01.
+
+## src/mod-parts-plan.ts
+
+Which item each piece of a hero pack is, and the pack without the items switched off
+(src/mod-parts.ts). A piece is an item's by its materials (src/mod-parts-game.ts); an item off has
+its draw calls cut out of every model (src/model-parts.ts), its rows out of a model's particle
+list and the ability files it swaps out of the pack; an arcana's own body off is the hero's own
+again, with the items still on sewn into it. From main's `crates/mm-core/src/install/mod_parts.rs`.
+
+### `Part`
+
+```ts
+export interface Part
+```
+
+An item inside a pack, for the window: switched on or off as one.
+
+### `partsOf`
+
+```ts
+export function partsOf(all: VpkEntry[], table: string, pak01: VpkIndex, off: Set<string>): Part[]
+```
+
+A pack's parts with their switches, read from the pack as it was installed.
+
+### `trimPack`
+
+```ts
+export function trimPack(all: VpkEntry[], table: string, pak01: VpkIndex, off: Set<string>): { parts: Part[]; entries: VpkEntry[]; off: Set<string> }
+```
+
+The pack with the parts in `off` taken out, and its parts with their switches.
+
+## src/mod-parts.ts
+
+The items inside an installed hero pack, and the pack without some of them.
+
+A pack of cosmetics (a set from Effect Studio, another changer, or one an author compiled by hand)
+puts items in two places: models at the paths of the hero's slots (`invoker_head.vmdl_c` holding
+another head, or the invisible box that empties the slot), and items sewn into the hero's body
+(src/model-merge.ts), often with a copy, or an empty box, left at the slot's path. Which item a
+piece is comes from its materials: every item of the hero is read out of the game's pak01 and its
+model's materials are its signature. So one item can be in the body and in its slot at once, and
+switching it off takes it out of both: its draw calls are cut out of every model of the pack
+(src/model-parts.ts), a model at one of the game's own paths with nothing left to draw goes, so
+the game's own item is back there, and so does a slot's empty box once every item of that slot is off.
+
+The pack in the game folder is rewritten, as dropping its item pictures does
+(src/item-icons-drop.ts); the file as it was installed is kept in `userData/mod-parts/` the first
+time, every change is built from that copy, and with everything on again the copy goes back in
+byte for byte. The copy stays as long as the mod does. From main's
+`crates/mm-core/src/install/mod_parts.rs`.
+
+Hands on from [`src/mod-parts-plan.ts`](#srcmod-parts-plants): `partsOf`, `trimPack`.
+
+Hands on from [`src/mod-parts-game.ts`](#srcmod-parts-gamets): `heroFolder`, `isBodyModel`, `swapsOf`.
+
+### `STASH_DIR`
+
+```ts
+export const STASH_DIR = 'mod-parts'
+```
+
+The folder in userData that keeps each trimmed pack as it was installed.
+
+### `partsOff`
+
+```ts
+export const partsOff = (rec: LibRecord): Set<string>
+```
+
+The keys of a record's parts that are off.
+
+### `partsStash`
+
+```ts
+export const partsStash = (userData: string, rec: Pick<LibRecord, 'id'>) => path.join(userData, STASH_DIR, `${safeName(String(rec.id))}.vpk`)
+```
+
+Where a trimmed record's pack is kept as it was installed.
+
+### `PartsDeps`
+
+```ts
+export interface PartsDeps
+```
+
+What the parts need from the app.
+
+### `modParts`
+
+```ts
+export function modParts(d: PartsDeps, rec: LibRecord): Part[]
+```
+
+The items inside a record's pack and which of them are on.
+
+### `setModParts`
+
+```ts
+export function setModParts(d: PartsDeps, rec: LibRecord, off: Set<string>): Part[]
+```
+
+The record's pack written again with the parts in `off` taken out; with none, the pack as it was
+ installed. The pack and the record change together.
+
+### `sweepPartsStash`
+
+```ts
+export function sweepPartsStash(d: Pick<PartsDeps, 'userData' | 'library'>): void
+```
+
+Kept copies of packs whose record is gone.
+
+### `forgetParts`
+
+```ts
+export function forgetParts(userData: () => string, rec: Pick<LibRecord, 'id'>): void
+```
+
+A removed record's kept copy, if it had one.
+
 ## src/mod-preview-pick.ts
 
 Which picture a mod gives, and whether it is worth showing (src/mod-preview.ts makes it, caches
@@ -10755,6 +10969,66 @@ export function withParticles(model: Buffer, paths: string[]): Buffer | null
 ```
 @param paths  the systems, as `.vpcf` paths; the ones already listed are replaced
 ```
+
+### `keyValuesWithMoreParticles`
+
+```ts
+export function keyValuesWithMoreParticles(text: string, paths: string[]): string
+```
+
+`text` with these systems after the ones its list has already (a hero's body keeps its own
+ ambients); a system it lists already is not listed twice.
+
+### `keyValuesWithoutParticles`
+
+```ts
+export function keyValuesWithoutParticles(text: string, drop: string[]): string
+```
+
+`text` without the rows of its particle list that name one of `drop` (lowercased `.vpcf`
+ paths); every other row is left as it was written.
+
+### `withMoreParticles`
+
+```ts
+export function withMoreParticles(model: Buffer, paths: string[]): Buffer | null
+```
+
+`model` with these systems added to the ones it lists (withParticles keeps none), or null.
+
+### `withoutParticles`
+
+```ts
+export function withoutParticles(model: Buffer, drop: string[]): Buffer | null
+```
+
+`model` without these systems (lowercased `.vpcf` paths) in its list, or null when it lists none of them.
+
+## src/model-parts.ts
+
+What a compiled model draws, by material, and the model without some of it.
+
+A model keeps its meshes inside itself, each named by `CTRL.embedded_meshes` with the block its
+scene objects are in. A scene object is drawn in draw calls, one per material, so an item sewn
+into a hero's body (src/model-merge.ts) is the draw calls with that item's materials. Cutting
+those calls out, with the culling row each has when the object keeps one per call, takes the
+item off and leaves the rest drawn as it was. From main's `crates/mm-core/src/models/model_parts.rs`.
+
+### `materialsDrawn`
+
+```ts
+export function materialsDrawn(file: Buffer): string[]
+```
+
+Every material the model's draw calls use, lowercased, each once, in the order drawn.
+
+### `withoutMaterials`
+
+```ts
+export function withoutMaterials(file: Buffer, cut: Set<string>): Buffer | null
+```
+
+The model without the draw calls of these materials (lowercased), or null when it draws none of them.
 
 ## src/model-scale.ts
 
