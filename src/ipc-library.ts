@@ -25,8 +25,8 @@ import type { LibRecord } from './types.ts';
 /** Register this module's channels, over the services and callbacks src/main.ts hands it. */
 export function registerLibraryIpc({
   applyMasterToCursors, blocked, disableOtherCosmetics, disableOtherCursors,
-  installer, isCursorRecord, library, matchMode, refreshPresence, schemaService, settings,
-}: Pick<AppContext, 'applyMasterToCursors' | 'blocked' | 'disableOtherCosmetics' | 'disableOtherCursors' | 'installer' | 'isCursorRecord' | 'library' | 'matchMode' | 'refreshPresence' | 'schemaService' | 'settings'>): void {
+  installer, isCursorRecord, library, matchMode, refreshPresence, schemaService, settings, usage,
+}: Pick<AppContext, 'applyMasterToCursors' | 'blocked' | 'disableOtherCosmetics' | 'disableOtherCursors' | 'installer' | 'isCursorRecord' | 'library' | 'matchMode' | 'refreshPresence' | 'schemaService' | 'settings' | 'usage'>): void {
   const { ipcMain, app } = electron();
   ipcMain.handle('mods:masterState', () => {
     try { return { off: installer.masterIsOff() }; } catch { return { off: false }; }
@@ -99,6 +99,7 @@ export function registerLibraryIpc({
       // not waited for: the switch stood still for the whole build, a 200 MB pak written, and looked
       // as if the click had not taken. The bar says how far it is, and Play waits for it
       if (touchesSchema(rec)) void schemaService.refreshInBackground();
+      if (enabled) usage.count({ kind: 'enabled', category: String(rec.categoryId ?? ''), name: String(rec.name ?? '') });
       return { ok: true, replaced, replacedBackgrounds };
     } catch (err) {
       return { error: errorText(err) };

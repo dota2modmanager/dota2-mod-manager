@@ -36,11 +36,11 @@
     "src/hero-paint-service.ts": 331,
     "src/i18n-en.ts": 339,
     "src/i18n-zh-CN.ts": 342,
-    "src/ipc-library.ts": 293,
+    "src/ipc-library.ts": 294,
     "src/hero-preview.ts": 310,
-    "src/main.ts": 314,
+    "src/main.ts": 315,
     "src/page/api.js": 430,
     "src/schema-service.ts": 315,
-    "src/services.ts": 310
+    "src/services.ts": 313
   }
 }

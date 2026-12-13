@@ -32,6 +32,7 @@ function stand(t: TestContext, { catalogHas = [] as string[], ready = [] as Read
   const fpIndex = new Map<string, string>();
 
   const channels = registerAgainst(() => registerPresetsIpc({
+    usage: { count: () => {} },
     blocked: () => null,
     win: () => null,
     settings: { get: (k: string) => (k === 'account' ? { id: '1', username: 'misha' } : null) },

@@ -27,9 +27,10 @@ export interface GameWatch {
  * @param send       told the new answer each time it changes
  * @param everyMs    how often to ask while the game is closed
  * @param openMs     how often to ask while it is open
+ * @param onLook     told every answer, changed or not (the play clock, src/usage-stats.ts)
  */
-export function createGameWatch({ isRunning, send, everyMs = 5000, openMs = 1000 }: {
-  isRunning: () => Promise<boolean>; send: (running: boolean) => void; everyMs?: number; openMs?: number;
+export function createGameWatch({ isRunning, send, everyMs = 5000, openMs = 1000, onLook = () => {} }: {
+  isRunning: () => Promise<boolean>; send: (running: boolean) => void; everyMs?: number; openMs?: number; onLook?: (running: boolean) => void;
 }): GameWatch {
   let now = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -43,6 +44,7 @@ export function createGameWatch({ isRunning, send, everyMs = 5000, openMs = 1000
     try {
       const next = await isRunning().catch(() => false);
       if (next !== now || !told) { now = next; told = true; send(now); }
+      onLook(now);
       return now;
     } finally {
       asking = false;

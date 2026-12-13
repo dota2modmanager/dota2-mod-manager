@@ -35,6 +35,7 @@ function stand(t: TestContext) {
   const noop = () => {};
   const schemaService = { harvest: () => null, refresh: noop, state: () => ({ enabled: false }) };
   const lib = registerAgainst(() => registerLibraryIpc({
+    usage: { count: () => {} },
     applyMasterToCursors: noop, blocked: () => null, disableOtherCosmetics: () => [], disableOtherCursors: () => [],
     installer, isCursorRecord: () => false, library, refreshPresence: noop, schemaService,
   } as never));

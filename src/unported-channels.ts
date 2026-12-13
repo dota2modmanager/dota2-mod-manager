@@ -50,8 +50,6 @@ export const UNPORTED: readonly string[] = [
   'people:mine',
   'people:save',
   'profile:readStats',
-  'profile:stats',
-  'profile:submissions',
   'profile:syncStats',
   'render3d:close',
   'render3d:frame',

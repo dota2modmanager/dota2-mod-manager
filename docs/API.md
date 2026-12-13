@@ -42,6 +42,7 @@ the code, not in this page.
 | [`src/build-undo.ts`](#srcbuild-undots) | Cancel on the item table's bar (issue #425): the build stops, and the change that started it goes |
 | [`src/capture.ts`](#srccapturets) | Take a screenshot of the window, and try again when Chromium has no frame to hand over yet. |
 | [`src/catalog-signature.ts`](#srccatalog-signaturets) | Making the catalog's own author the only person who can change the catalog. |
+| [`src/catalog-submissions.ts`](#srccatalog-submissionsts) | An author's submissions to the catalog, for the profile's publication history and the author's |
 | [`src/catalog.ts`](#srccatalogts) | Catalog: fetch + cache mods.json / constants.json / guides.json from the Dota2PornFx repo |
 | [`src/channel-args.ts`](#srcchannel-argsts) | What each channel may be handed, checked before its handler runs (src/window-guard.ts). |
 | [`src/channel-checks.ts`](#srcchannel-checksts) | The building blocks of the channels' argument checks (src/channel-args.ts, src/channel-cloud-args.ts): |
@@ -345,6 +346,7 @@ the code, not in this page.
 | [`src/unusual-effects.ts`](#srcunusual-effectsts) | The game's unusual and ethereal effects, read out of items_game.txt (issue #393). An owned |
 | [`src/update-impact.ts`](#srcupdate-impactts) | Which installed mods a Dota update reached. |
 | [`src/updater.ts`](#srcupdaterts) | Where an installed copy looks for a new version, and on which channel. |
+| [`src/usage-stats.ts`](#srcusage-statsts) | What the user has done with mods in this app, for the profile page: which mods were installed, |
 | [`src/video-settings.ts`](#srcvideo-settingsts) | The player's video settings, for the 3D previews to draw what their Dota draws (main's |
 | [`src/vpk-analyze.ts`](#srcvpk-analyzets) | What a mod changes, read from the paths inside it: which heroes, which equip slots, or which |
 | [`src/vpk-fingerprint.ts`](#srcvpk-fingerprintts) | What a mod is, whatever it is packed as: a fingerprint of its files (src/vpk.ts gathers the VPK |
@@ -2157,6 +2159,107 @@ export function verify(payload: string | Buffer, signatureB64: unknown, key: str
 @param key          base64 SPKI public key; defaults to the pinned one
 @returns true when the signature is this key's signature over this payload
 ```
+
+## src/catalog-submissions.ts
+
+An author's submissions to the catalog, for the profile's publication history and the author's
+window's upload history (main's catalog/submissions.rs). Every upload, from the site or from the
+app, becomes a pull request in the catalog's data repository, and its description names who
+made the mod. GitHub's search finds the ones that name the author; the description says in which
+role, and the pull request's state says what became of it: merged is accepted, closed without
+merging is turned down, open is on moderation.
+
+The descriptions come in two shapes over the catalog's history: the older
+`**Links:** author: \`Name\`, modder: \`Other\``, and the newer
+`👤 **Author:** **Name, Other** _(new)_`. A source (`**Source:**`, `source:`) credits a place,
+not a person, and does not count.
+
+GitHub answers ten searches a minute without a key, so one author's answer is kept for ten
+minutes, and the last good one stands in when GitHub does not answer. Nothing here needs an
+account: the repository is public.
+
+### `SEARCH_API`
+
+```ts
+export const SEARCH_API = 'https://api.github.com/search/issues'
+```
+
+GitHub's search of issues and pull requests.
+
+### `PREVIEW_PREFIX`
+
+```ts
+export const PREVIEW_PREFIX = 'https://raw.githubusercontent.com/h6rd/Dota2PornFxData/'
+```
+
+Where a submission's picture may be: the data repository itself.
+
+### `MAX_AUTHOR`
+
+```ts
+export const MAX_AUTHOR = 64
+```
+
+The longest author name the catalog takes.
+
+### `Submission`
+
+```ts
+export interface Submission
+```
+
+One submission as the profile draws it.
+
+### `searchUrl`
+
+```ts
+export function searchUrl(author: string): string
+```
+
+The search for pull requests whose description mentions the name.
+
+### `credited`
+
+```ts
+export function credited(body: string): [string, string][]
+```
+
+Who a description credits, as [role, name]: author, co-author or modder; sources left out.
+
+### `parseSubmissions`
+
+```ts
+export function parseSubmissions(answer: unknown, author: string): Submission[]
+```
+
+The search's answer, as what the profile draws: only the pull requests that credit `author`
+ (a mention in a comment or as a source does not), newest first.
+
+### `fetchSubmissions`
+
+```ts
+export async function fetchSubmissions(author: string, now = Date.now()): Promise<Submission[]>
+```
+
+The author's submissions: kept ten minutes, the last good answer when GitHub does not answer.
+
+### `historyRow`
+
+```ts
+export const historyRow = (s: Submission) => ({ name: s.name, status: s.state, kind: s.kind, createdAt: s.createdAt, url: s.url })
+```
+
+One submission as the author's window draws a history row (renderer/api/creator.ts): the
+ state words are the same ones its panel reads, and the link is the pull request.
+
+### `mergedHistory`
+
+```ts
+export function mergedHistory(uploads: Rec[], submissions: Submission[]): Rec[]
+```
+
+The upload key's own record and the submissions found by author name, one row per pull
+ request, newest first. The record goes first because it can carry the moderator's reason.
 
 ## src/catalog.ts
 
@@ -4511,7 +4614,7 @@ itself is src/ipc-launch.ts.
 ### `watchGame`
 
 ```ts
-export function watchGame({ settings, library, diag, send, isRunning = () => dotaIsRunning(), onRunning = () => {}, onVerdict = () => {} }: { settings: Pick<Settings, 'get' | 'set'>; library: Pick<Library, 'list'>; diag: (msg: string) => void; send: (channel: string, value: unknown) => void; isRunning?: () => Promise<boolean>; /** Dota opened or closed (match mode's onRunning), after the window is told */ onRunning?: (running: boolean) => void
+export function watchGame({ settings, library, diag, send, isRunning = () => dotaIsRunning(), onRunning = () => {}, onVerdict = () => {}, play }: { settings: Pick<Settings, 'get' | 'set'>; library: Pick<Library, 'list'>; diag: (msg: string) => void; send: (channel: string, value: unknown) => void; isRunning?: () => Promise<boolean>; /** Dota opened or closed (match mode's onRunning), after the window is told */ onRunning?: (running: boolean) => void
 ```
 
 Both watches over one process check.
@@ -4651,7 +4754,7 @@ The watch: the last answer, and the switch that starts and stops asking.
 ### `createGameWatch`
 
 ```ts
-export function createGameWatch({ isRunning, send, everyMs = 5000, openMs = 1000 }: { isRunning: () => Promise<boolean>; send: (running: boolean) => void; everyMs?: number; openMs?: number; }): GameWatch
+export function createGameWatch({ isRunning, send, everyMs = 5000, openMs = 1000, onLook = () => {} }: { isRunning: () => Promise<boolean>; send: (running: boolean) => void; everyMs?: number; openMs?: number; onLook?: (running: boolean) => void; }): GameWatch
 ```
 
 ```
@@ -4659,6 +4762,7 @@ export function createGameWatch({ isRunning, send, everyMs = 5000, openMs = 1000
 @param send       told the new answer each time it changes
 @param everyMs    how often to ask while the game is closed
 @param openMs     how often to ask while it is open
+@param onLook     told every answer, changed or not (the play clock, src/usage-stats.ts)
 ```
 
 ## src/gameinfo-convars.ts
@@ -21990,6 +22094,93 @@ export function createUpdater({ autoUpdater, isPortable = false, channel = () =>
 @param deps.channel      'latest' or 'beta', read fresh on every check
 @param deps.send         tells the window an update exists
 @param deps.every        so a test does not wait four hours
+```
+
+## src/usage-stats.ts
+
+What the user has done with mods in this app, for the profile page: which mods were installed,
+switched on and were on when Dota was started from Play, how often a preset was applied, and the
+hours played with mods on (main's app/usage_stats.rs).
+
+It stays on this machine. Nothing here is sent anywhere unless the person shows the hours on a
+public profile (profile:syncStats), and the account is not part of it: the numbers are the
+computer's, whoever signs in. One small file, `usage-stats.json` in userData, written whole.
+
+### `MAX_MODS`
+
+```ts
+export const MAX_MODS = 2000
+```
+
+The most mods the file keeps; the least recently touched go first.
+
+### `PlayClock`
+
+```ts
+export class PlayClock
+```
+
+Time with Dota open and a mod on, kept in memory and handed over a minute at a time.
+
+### `UsageEvent`
+
+```ts
+export type UsageEvent =
+```
+
+What is counted.
+
+### `usageKey`
+
+```ts
+export function usageKey(category: string, name: string): string | null
+```
+
+A mod's key in the file, or null for a look from the game or a record without a name.
+
+### `trimMods`
+
+```ts
+export function trimMods(mods: Record<string, Rec>): void
+```
+
+The list cut to MAX_MODS, the least recently touched dropped.
+
+### `recordUsage`
+
+```ts
+export function recordUsage(userData: string, now: number, event: UsageEvent): void
+```
+
+Count one event in userData's file. Throws when it cannot be written.
+
+### `enabledMods`
+
+```ts
+export function enabledMods(installed: readonly unknown[]): [string, string][]
+```
+
+The mods that are on in the library, as (category, name), the game's own looks left out.
+
+### `usageSnapshot`
+
+```ts
+export function usageSnapshot(userData: string)
+```
+
+What the profile page draws: the totals, the hours, and the mods by how much they were used.
+
+### `createUsage`
+
+```ts
+export function createUsage({ userData, log = () => {}, now = Date.now }: { userData: string; log?: (line: string) => void; now?: () => number })
+```
+
+The counter the channels hand their events to, after the action counted has worked. A count
+that cannot be written is said in the log and the action's answer stays as it was.
+
+```
+@param userData where `usage-stats.json` is kept
 ```
 
 ## src/video-settings.ts

@@ -21,8 +21,8 @@ import type { PresetEntry } from './types.ts';
 /** Register this module's channels, over the services and callbacks src/main.ts hands it. */
 export function registerPresetsIpc({
   win, settings, catalog, installer, library, schemaService, presets,
-  adoptImportedFiles, afterDeployMaster, disableOtherCursors, sendProgress, blocked, deployAndApply, diag,
-}: Pick<AppContext, 'win' | 'settings' | 'catalog' | 'installer' | 'library' | 'schemaService' | 'presets' | 'adoptImportedFiles' | 'afterDeployMaster' | 'disableOtherCursors' | 'sendProgress' | 'blocked' | 'deployAndApply' | 'diag'>): void {
+  adoptImportedFiles, afterDeployMaster, disableOtherCursors, sendProgress, blocked, deployAndApply, diag, usage,
+}: Pick<AppContext, 'usage' | 'win' | 'settings' | 'catalog' | 'installer' | 'library' | 'schemaService' | 'presets' | 'adoptImportedFiles' | 'afterDeployMaster' | 'disableOtherCursors' | 'sendProgress' | 'blocked' | 'deployAndApply' | 'diag'>): void {
   const { app, dialog, ipcMain } = electron();
   // `win` arrives as a getter, not as the window. These are registered before the window
   // is created, so a value captured here would be undefined forever - which is exactly
@@ -85,7 +85,9 @@ export function registerPresetsIpc({
   ipcMain.handle('presets:apply', async (e, id) => {
     const preset = library.getPreset(id);
     if (!preset) return { error: t('Пресет не найден') };
-    return flows.applyOwn(preset);
+    const r = await flows.applyOwn(preset);
+    if (!(r as { error?: unknown }).error) usage.count({ kind: 'presetApplied' });
+    return r;
   });
 
   // ----- sharing presets as .d2mm -----

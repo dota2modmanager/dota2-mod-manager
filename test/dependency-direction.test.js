@@ -45,6 +45,7 @@ const ELECTRON_USERS = [
   'src/ipc-sounds.ts',
   'src/ipc-unported.ts',
   'src/ipc-social.ts',
+  'src/ipc-profile.ts',
   'src/ipc-match.ts',
   'src/match-app.ts',
   'src/ipc-background.ts',

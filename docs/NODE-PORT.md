@@ -348,6 +348,14 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     fragment. The cloud channels' argument checks are all in `src/channel-cloud-args.ts`, each in
     force once its channel is ported. The `node-electron` branch's `config/app.json` names no
     service yet, so until it does (or the build reads main's file) sign-in stays the plain one.
+  - The profile page's numbers and an author's submissions (`profile:stats`, `profile:submissions`;
+    `src/usage-stats.ts`, `src/catalog-submissions.ts`, `src/ipc-profile.ts`): from
+    `app/usage_stats.rs`, `catalog/submissions.rs` and `owner_profile.rs`. Counted where main counts
+    them: a catalog install, a mod switched on, a preset applied, Play with every mod that is on,
+    and the hours with Dota open and a mod on (the play clock rides the game watch's every look,
+    a minute written at a time, a gap of minutes taken as sleep). One file, `usage-stats.json`,
+    kept on this machine. The submissions are GitHub's search of the catalog's data repository,
+    kept ten minutes per author; on the live repository, Harlord's 37 come back, all accepted.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

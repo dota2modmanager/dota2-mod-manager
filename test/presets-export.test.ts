@@ -39,6 +39,7 @@ function stand(t: TestContext, { savePath = null as string | null, openPath = nu
   };
   const library = { getPreset: (id: string) => (id === 'p1' ? PRESET : id === 'received' ? { ...PRESET, id, wanted: [], source: { file: path.join(dir, 'stash.d2mm') } } : null) };
   const channels = registerAgainst(() => registerPresetsIpc({
+    usage: { count: () => {} },
     win: () => null, settings: { get: () => null }, catalog: { cacheInfo: () => ({ fetchedAt: 1700000000000 }) },
     installer: {}, library, schemaService: {}, presets, adoptImportedFiles: () => ({ records: [] }),
     afterDeployMaster: () => {}, disableOtherCursors: () => [], sendProgress: (p: never) => progress.push(p),
@@ -97,6 +98,7 @@ test('the export plan lists what would travel, and a failure building it is the 
   assert.deepEqual(plan.entries.map((e: { name: string }) => e.name), ['Arcana', 'Own small', 'Own huge', 'Pack']);
   // a catalog that cannot be read is the plan failing, not the window
   const ch = registerAgainst(() => registerPresetsIpc({
+    usage: { count: () => {} },
     win: () => null, settings: {}, catalog: {}, installer: {}, library: { getPreset: () => PRESET }, schemaService: {},
     presets: { presetShareEntries: async () => { throw new Error('catalog unreadable'); } },
     adoptImportedFiles: () => ({}), afterDeployMaster: () => {}, disableOtherCursors: () => [], sendProgress: () => {},

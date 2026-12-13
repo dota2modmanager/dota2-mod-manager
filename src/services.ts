@@ -61,6 +61,7 @@ import { createStaleCarry } from './stale-carry-service.ts';
 import { dotaIsRunning } from './game-upkeep.ts';
 import { createRemoteConfig } from './remote-config.ts';
 import { createSocial } from './cloud-social.ts';
+import { createUsage } from './usage-stats.ts';
 import { createReadyPresets } from './ready-presets.ts';
 // the download chain, so a mirror named in that signed file joins it
 import { applyMirrors, setDownloadProxy } from './net.ts';
@@ -111,9 +112,11 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
     log: diag,
   });
   const catalogMods = catalogModsReader(catalog.cachePath('mods.json'));
-  /** one install of a catalog mod, for the counter; never throws */
+  const usage = createUsage({ userData, log: diag }); // the profile page's numbers, kept on this machine
+  /** one install of a catalog mod, for the counter and the profile page; never throws */
   const countInstall = (categoryId: string, name: string, styleLabel?: string | null) => {
     try { downloadStats.track(statKeysFor(catalogMods(), categoryId, name, styleLabel)); } catch { /* counting is never worth an install */ }
+    usage.count({ kind: 'installed', category: categoryId, name });
   };
   const fingerprints = new Fingerprints(userData);
   void fingerprints.refresh(); // fire-and-forget: pull the latest fp -> mod map
@@ -293,7 +296,7 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
 
   return {
     previewStore, settings, catalog, library, fingerprints, installer, presenceStatus, schemaService, updateImpact, cursors, adopt,
-    remoteConfig, social, cloudApi: social.api, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, menuPanels, ownMusic, cursorMaker, heroPortraits, modSounds, modLook, mapTerrain, hudScale, effectEdit, effectFinder, rankLook, mapDecor, mapMake, mapInstall, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview, wardRings, particleCheck, staleCarry,
+    remoteConfig, social, cloudApi: social.api, usage, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, menuPanels, ownMusic, cursorMaker, heroPortraits, modSounds, modLook, mapTerrain, hudScale, effectEdit, effectFinder, rankLook, mapDecor, mapMake, mapInstall, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview, wardRings, particleCheck, staleCarry,
     afterDeployMaster, deployAndApply, presets, importVpkPaths, importVpkBuffers, downloadStats, countInstall,
   };
 }

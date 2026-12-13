@@ -37,6 +37,7 @@ function stand(t: TestContext) {
   let build: () => Promise<unknown> = async () => ({ ok: true });
   const stored = new Map<string, unknown>();
   const channels = registerAgainst(() => registerLibraryIpc({
+    usage: { count: () => {} },
     applyMasterToCursors: (on: boolean) => calls.push(`master cursors ${on}`), blocked: (name: string) => (gameOpen ? { error: `blocked ${name}` } : null),
     disableOtherCosmetics: (rec: LibRecord) => { calls.push(`other looks off for ${rec.name}`); return ['Old look']; },
     disableOtherCursors: (id: string) => { calls.push(`other cursors off for ${id}`); return ['Old cursors']; },

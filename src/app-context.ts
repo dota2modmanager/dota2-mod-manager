@@ -141,6 +141,8 @@ export interface AppContext {
   remoteConfig: ReturnType<typeof createRemoteConfig>;
   /** likes, follows and the session with the catalog's account service (src/cloud-social.ts) */
   social: import('./cloud-social.ts').Social;
+  /** the profile page's numbers, counted on this machine (src/usage-stats.ts) */
+  usage: ReturnType<typeof import('./usage-stats.ts').createUsage>;
   /** the account service's origin: the test variable's, else the signed config's; null while neither names one */
   cloudApi: () => string | null;
   /** the ready-made presets (config/presets.json) */

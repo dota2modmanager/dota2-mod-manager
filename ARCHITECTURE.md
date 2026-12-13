@@ -590,6 +590,7 @@ that location is not writable.
 | `src/app-log.ts`, `src/error-text.ts` | The app's own log, and what a caught error says as one line |
 | `src/deep-links.ts` | d2mm:// links, and the Linux desktop entry that lets them arrive |
 | `src/discord-auth.ts`, `src/discord-presence.ts`, `src/presence-status.ts` | Signing in with Discord, and what the Discord status says and whether it is on |
+| `src/usage-stats.ts`, `src/catalog-submissions.ts`, `src/ipc-profile.ts` | The profile page's numbers, counted on this machine (installs, mods switched on and on at Play, presets applied, hours played with mods on), and an author's submissions to the catalog as GitHub's search finds them |
 | `src/cloud-social.ts`, `src/ipc-social.ts`, `src/discord-loopback.ts` | The session with the catalog's account service once the signed config names it: sign-in through it, likes on mods and follows of authors, everyone's numbers; the loopback page both sign-ins come back to |
 | `src/release-notes.ts` | The "What's new" text, out of the changelogs shipped with the build |
 | `src/repo-stars.ts` | The project's GitHub star count on Home, asked at most every six hours and kept on disk |

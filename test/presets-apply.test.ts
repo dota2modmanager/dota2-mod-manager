@@ -29,6 +29,7 @@ function harness(t: TestContext, { catalogHas = [] as string[], toggleErrors = [
 
   const log: string[] = [];
   const registered = registerAgainst(() => registerPresetsIpc({
+    usage: { count: () => {} },
     win: () => null, settings: { get: () => null }, catalog: {}, library,
     installer: {
       install: async ({ categoryId, modName, fileRef }: { categoryId: string; modName: string; fileRef: string }) => {
