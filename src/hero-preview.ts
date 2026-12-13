@@ -20,13 +20,13 @@ import { itemVisuals } from './item-builder.ts';
 import { heroModelPath, normalizeAssetPath } from './item-builder-assets.ts';
 import { styleOf, withStyle } from './item-builder-styles.ts';
 import { sharedVpkIndex, type VpkIndex } from './vpk.ts';
-import { personaLayouts } from './item-builder-personas.ts';
+import { personaLayouts, portraitKeys as personaPortraitKeys } from './item-builder-personas.ts';
 import { pickModels } from './item-builder-refits.ts';
 import { hiddenMeshes } from './model-bodygroups.ts';
 import { ITEM_EFFECTS } from './item-builder-effects.ts';
 import { effectsOf, unusualItemEffect } from './item-builder-unusual.ts';
 import { idleSequence, itemModifiers, loadoutSequence, modelSequences, motionList, wearableClip, type Motion } from './model-loadout.ts';
-import { backdropOf, heroStage, type HeroStage } from './hero-showcase.ts';
+import { backdropOf, heroStage, portraits, type HeroStage } from './hero-showcase.ts';
 import { itemPedestal, previewPedestal, type PedestalAsk } from './hero-pedestals.ts';
 import { liftedGlb } from './loadout-pedestal.ts';
 import type { UnusualEffect } from './unusual-effects.ts';
@@ -77,6 +77,8 @@ export function createHeroPreview({ glb, library, gamePath, vanilla, pedestals =
     parts: { slot: string; name: string; model: string; skin: number; style?: number; explicitBaseStyle?: boolean; crestRig?: string; fx: string[]; replacements?: Map<string, string>; clip: string | null; hidden: string[] }[];
     /** the body's meshes the items worn turn off */
     hidden: string[];
+    /** the names the hero's entry in the game's portrait files goes by, the closest first (main's item_builder_slots portrait_keys) */
+    portraitKeys: string[];
   } | null {
     const hero = name.startsWith('npc_dota_hero_') ? name : `npc_dota_hero_${name}`;
     const game = gamePath();
@@ -86,6 +88,8 @@ export function createHeroPreview({ glb, library, gamePath, vanilla, pedestals =
     let body = normalizeAssetPath(heroModelPath(ix, hero));
     const parts: { slot: string; name: string; model: string; skin: number; style?: number; explicitBaseStyle?: boolean; crestRig?: string; fx: string[]; replacements?: Map<string, string>; clip: string | null; hidden: string[] }[] = [];
     const hides = new Map<string, Map<string, number>>();
+    // the hero's size an item worn sets ("hero_scale"), over its script's
+    let wornScale: number | null = null;
     const modifiers: string[] = [], bodyFx: string[] = [];
     const replacements = new Map<string, string>();
     let authoredBodySkin: number | undefined; const bodySkinVisuals: { visuals: string; item: string }[] = [];
@@ -138,7 +142,8 @@ export function createHeroPreview({ glb, library, gamePath, vanilla, pedestals =
       else parts.push({ slot: s.slot, name: rec?.name || stock?.get('name') || '', model: normalizeAssetPath(model), skin, ...(String(rec?.itemId) === '6646' ? { crestRig: goldenCrestModel(text, normalizeAssetPath(model), '6646') } : {}), ...styleInfo, fx, ...(hero === 'npc_dota_hero_terrorblade' && s.slot.endsWith(':weapon')
         ? { replacements: previewBladeReplacements(picked?.replacements, styled?.visuals) }
         : picked?.replacements?.size ? { replacements: picked.replacements } : {}), clip: null, hidden: [] });
-      const also = worn ? wornExtras(styled?.visuals || visuals || worn.text) : { models: [], groups: [] };
+      const also = worn ? wornExtras(styled?.visuals || visuals || worn.text) : { models: [], groups: [], scales: new Map<string, number>() };
+      wornScale = also.scales.get(hero) ?? wornScale;
       for (const extra of also.models) parts.push({ slot: s.slot, name: rec?.name || stock?.get('name') || '', model: extra, skin: 0, ...styleInfo, fx: [], clip: null, hidden: [] });
       for (const g of also.groups) hides.set(g.model, (hides.get(g.model) ?? new Map()).set(g.group, g.value));
       if (rec) swaps.set(s.slot, pickModels(text, String(rec.itemId), rec.effectId as string | undefined)?.swaps ?? new Map());
@@ -163,13 +168,16 @@ export function createHeroPreview({ glb, library, gamePath, vanilla, pedestals =
     const clip = loadoutSequence(seqs, modifiers) ?? (hero === 'npc_dota_hero_wisp' ? wearableClip(seqs) : null);
     const idle = idleSequence(seqs) || IDLE;
     const script = ix.read(`scripts/npc/heroes/${hero}.txt`)?.toString('utf8') ?? null;
-    const stage: HeroStage = { ...heroStage(ix.read('scripts/npc/portraits_showcase.txt')?.toString('utf8') ?? null, script, [body, hero]), backdrop: backdropOf((p) => ix.read(p), hero) };
+    const portraitKeys = personaPortraitKeys(text, hero, body, equipped);
+    // the loadout page's own portraits file first, as main's plan reads it
+    const stage: HeroStage = { ...heroStage(portraits((p) => ix.read(p), portraitKeys), script, portraitKeys), backdrop: backdropOf((p) => ix.read(p), hero) };
+    stage.scale = wornScale ?? stage.scale;
     // the pedestal the build sews for the hero: the one chosen, else the one an item worn brings in its style
     const ask = pedestals(), worn = () => equipped.map((r) => itemPedestal(text, String(r.itemId), styleOf(String(r.effectId ?? '')))).find(Boolean) ?? null;
     if (ask) { const own = previewPedestal(ask, hero, worn, stage.pedestal); stage.pedestal = own.model; stage.pedestalLift = own.lift; }
     const bindings = new Map(effectsOf(text).map((effect) => [effect.system.toLowerCase(), effect]));
     if (hero === 'npc_dota_hero_razor' && process.env.MM_PREVIEW_FX) log(`razor preview plan: ${JSON.stringify({ body, clip, idle, modifiers, head: parts.filter(part => part.slot.endsWith(':head')) })}`);
-    return { body, bodySkin, bodyFx, replacements, clip, idle, bindings, motions: motionList(seqs, modifiers, itemModifiers(text)), stage, parts, hidden, heroFx: previewHeroParticles(script, hero, !rows.some(row => row.s.slot.endsWith(':weapon') && row.rec), ix), read: (f) => ix.read(f) };
+    return { body, bodySkin, bodyFx, replacements, clip, idle, bindings, motions: motionList(seqs, modifiers, itemModifiers(text)), stage, parts, hidden, portraitKeys, heroFx: previewHeroParticles(script, hero, !rows.some(row => row.s.slot.endsWith(':weapon') && row.rec), ix), read: (f) => ix.read(f) };
   }
   async function models(hero: string, slots: PreviewSlot[], hasTool: boolean): Promise<HeroModels> {
     if (!hasTool) return { ok: false, reason: 'no-tool' };

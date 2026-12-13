@@ -131,6 +131,14 @@ export function personaLayouts(text: string): Map<string, PersonaLayout> {
   return layouts;
 }
 
+/** The portrait entries a hero is staged by, the most particular first: its body, the persona it
+ *  wears (`<hero>_persona<n>`, n out of the item's "persona" asset, 1 when it names none), the hero. */
+export function portraitKeys(text: string, hero: string, body: string, equipped: { itemId?: unknown }[]): string[] {
+  const persona = personaLayouts(text).get(hero.replace(/^npc_dota_hero_/, ''))?.personas.find((x) => equipped.some((r) => String(r.itemId) === x.id));
+  const n = persona && (/"type"[\t\n\v\f\r \u00a0]+"persona"[\t\n\v\f\r \u00a0]+"persona"[\t\n\v\f\r \u00a0]+"(\d+)"/.exec(text.slice(persona.start, persona.end))?.[1] ?? '1');
+  return [body, ...(persona ? [`${hero}_persona${n}`] : []), hero];
+}
+
 /** Each persona with a base, a slot to pick it in, and a slot for each of its own (src/item-builder-personas.ts). */
 export function personaSlots(text: string): ItemSlot[] {
   return [...personaLayouts(text).values()].flatMap(({ hero, selector, personas, parts }) => [

@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  displaced, isSelectorSlot, leftOut, personaAssets, personaLayouts, personaRecords, personasOn, personaSlots, personaScales, personaScaleOf,
+  displaced, isSelectorSlot, leftOut, personaAssets, personaLayouts, portraitKeys, personaRecords, personasOn, personaSlots, personaScales, personaScaleOf,
 } from '../src/item-builder-personas.ts';
 import { ARCANA_BASES, readyBase } from '../src/arcana-bases.ts';
 import { encodeKv3, resource } from './helpers/kv3-build.ts';
@@ -64,6 +64,13 @@ test("each of a persona's slots goes under a plain one: its own name first, then
     ['armor_persona_1', '260', '712'], // no plain armour: the shoulders, the first model left
   ]);
   assert.deepEqual(pudge.parts[1].options.map((o) => o.name), ['Toy Hook'], 'a paid item of the slot is offered in it');
+});
+
+test('a hero is staged by its body, then the persona it wears, then itself', () => {
+  const body = 'models/heroes/pudge/pudge.vmdl';
+  assert.deepEqual(portraitKeys(TABLE, 'npc_dota_hero_pudge', body, []), [body, 'npc_dota_hero_pudge']);
+  // the persona names no number of its own: the first
+  assert.deepEqual(portraitKeys(TABLE, 'npc_dota_hero_pudge', body, [{ itemId: '13786' }]), [body, 'npc_dota_hero_pudge_persona1', 'npc_dota_hero_pudge']);
 });
 
 test('the builder offers a slot to pick the persona in, and one for each of its own', () => {

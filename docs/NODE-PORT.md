@@ -435,6 +435,13 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     from `Catalog::changed_upstream`. Each refresh keeps GitHub's ETag for `mods.json` in
     `mods.etag`, and the window's ten-minute poll asks GitHub itself, never a mirror, with
     `If-None-Match`; only a changed ETag makes it load again, which still checks the signature.
+  - The 3D preview's stage as main's `hero_stage` (`src/hero-showcase.ts`, `src/hero-preview.ts`):
+    the loadout page's portraits file before the showcase one, looked up by main's keys (the body,
+    a persona's own entry, the hero), its blocks inside read as `cameras/econ_set_preview/...`;
+    the loadout's light and camera as `stage.lighting` (#840, #842); the ambient direction read as
+    the vector the game reads (#845); a hero without a LoadoutScale at its ModelScale, and an
+    item's `hero_scale` over the hero's (#1022's preview half). Not ported: the arcana level an
+    item sets, which main's plan uses to pick an arcana's body groups.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

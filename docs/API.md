@@ -7068,10 +7068,13 @@ copies leave out because a persona goes on through its base (src/item-builder-pe
 ### `wornExtras`
 
 ```ts
-export function wornExtras(visuals: string): { models: string[]; groups: { model: string; group: string; value: number }[] }
+export function wornExtras(visuals: string): { models: string[]; groups: { model: string; group: string; value: number }[]; scales: Map<string, number> }
 ```
 
-What an item wears besides its model, in the first style: second models, and the body groups it sets.
+What an item wears besides its model, in the first style: second models, the body groups it sets,
+ and the hero's size on the loadout ("hero_scale", by unit): the game reads a modifier's
+ LoadoutScale there, else its ModelScale, as it does a hero's script, so Vengeful Spirit in her
+ arcana stands at 0.9, not her own 0.98.
 
 ### `monkeyKingCrown`
 
@@ -7235,14 +7238,6 @@ export const toGlb = ([x, y, z]: Vec3, scale = 1): Vec3 => [y * scale, z * scale
 
 A point or direction in Source's axes, in the GLB's.
 
-### `forward`
-
-```ts
-export function forward(angles: Vec3): Vec3
-```
-
-The way Source angles (pitch down, yaw, roll) look.
-
 ### `showcaseEntry`
 
 ```ts
@@ -7250,6 +7245,22 @@ export function showcaseEntry(text: string, keys: string[]): Map<string, string>
 ```
 
 The fields of the first of `keys` that portraits_showcase.txt has an entry for, or null.
+
+### `portraits`
+
+```ts
+export function portraits(read: (p: string) => Buffer | null, keys: string[]): string | null
+```
+
+The text of the first portrait file with an entry for one of `keys`.
+
+### `loadoutScale`
+
+```ts
+export function loadoutScale(script: string): number
+```
+
+The hero's size on its loadout: its LoadoutScale, else its ModelScale (Viper has only that).
 
 ### `heroStage`
 
@@ -7260,9 +7271,9 @@ export function heroStage(showcase: string | null, script: string | null, keys: 
 The stage for a hero.
 
 ```
-@param showcase  portraits_showcase.txt, or null when the game has none
+@param showcase  the portraits file (portraits() picks it), or null when the game has none
 @param script    the hero's script, for its LoadoutScale
-@param keys      the entries to look for, the most particular first: the body's model, then the hero
+@param keys      the entries to look for, the most particular first
 ```
 
 ## src/highground-ribbon.ts
@@ -9588,6 +9599,15 @@ export function personaLayouts(text: string): Map<string, PersonaLayout>
 ```
 
 Each hero with a persona the builder offers, and how it is put on. Kept while the game's table is the same.
+
+### `portraitKeys`
+
+```ts
+export function portraitKeys(text: string, hero: string, body: string, equipped: { itemId?: unknown }[]): string[]
+```
+
+The portrait entries a hero is staged by, the most particular first: its body, the persona it
+ wears (`<hero>_persona<n>`, n out of the item's "persona" asset, 1 when it names none), the hero.
 
 ### `personaSlots`
 

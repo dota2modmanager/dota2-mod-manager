@@ -3,7 +3,7 @@
  * back for a hero wider than the stage (renderer/catalog/preview3d/stage.ts). */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { forward, heroStage, showcaseEntry, toGlb, LOADOUT_CAMERA } from '../src/hero-showcase.ts';
+import { heroStage, loadoutScale, showcaseEntry, toGlb, LOADOUT_CAMERA } from '../src/hero-showcase.ts';
 import { idleSequence, itemActivities, itemModifiers, loadoutSequence, modelSequences, motionList, wearableClip } from '../src/model-loadout.ts';
 import { motionLabels } from '../renderer/catalog/preview3d/motion-label.ts';
 import { widthDistance } from '../renderer/catalog/preview3d/stage.ts';
@@ -18,7 +18,7 @@ const SHOWCASE = `"Portraits"
 \t\t"PortraitLightColor"\t\t"255 127.5 0"
 \t\t"PortraitLightScale"\t\t"2"
 \t\t"PortraitAmbientColor"\t\t"51 51 51"
-\t\t"PortraitAmbientDirection"\t\t"0 180 0"
+\t\t"PortraitAmbientDirection"\t\t"1 0 0"
 \t\t"PortraitBackgroundColor1"\t\t"0.53 0 0.04"
 \t\t"PortraitBackgroundModel"\t\t"models/heroes/pedestal/pedestal_1_small.vmdl"
 \t}
@@ -30,11 +30,9 @@ const SHOWCASE = `"Portraits"
 }
 `;
 
-test('Source axes and inches become the GLB’s: forward is +Z, up is +Y', () => {
+test('Source axes and inches become the GLB’s: Source’s x is +Z, z is +Y', () => {
   assert.deepEqual(toGlb([1, 2, 3]), [2, 3, 1]);
   assert.deepEqual(toGlb([10, 0, 0], 0.5), [0, 0, 5]);
-  assert.ok(near(forward([0, 90, 0]), [0, 1, 0]));
-  assert.ok(near(forward([90, 0, 0]), [0, 0, -1]));
 });
 
 test('a showcase entry is found by the most particular key first, in any spelling of the path', () => {
@@ -51,11 +49,50 @@ test('the stage is the hero’s scale, the loadout camera, its light, ambient, b
   // the light at (100, 0, 180) aimed at the hero's middle, 80 up: straight ahead and as high again
   assert.ok(near(s.key!.from, [0, Math.SQRT1_2, Math.SQRT1_2]));
   assert.ok(near(s.key!.color, [2, 1, 0]));
-  // the ambient shines toward -X, so it comes from +X: the hero's front
+  // the ambient is a direction toward the light, as the game reads it: +X, the hero's front
   assert.ok(near(s.ambient!.from, [0, 0, 1]));
   assert.ok(near(s.ambient!.color, [0.2, 0.2, 0.2]));
   assert.deepEqual(s.background, [0.53, 0, 0.04]);
   assert.equal(s.pedestal, 'models/heroes/pedestal/pedestal_1_small.vmdl');
+});
+
+test('a hero without a LoadoutScale stands at its ModelScale', () => {
+  assert.equal(loadoutScale('"ModelScale"\t\t"0.740000"\n"SpectatorLoadoutScale" "0.65"'), 0.74);
+  assert.equal(loadoutScale('"ModelScale" "0.81"\n"LoadoutScale" "0.9"'), 0.9);
+  assert.equal(loadoutScale(''), 1);
+});
+
+test('the loadout page’s camera and light reach the stage, the set preview’s camera before the default one', () => {
+  const entry = `"Portraits"
+{
+\t"npc_dota_hero_tidehunter"
+\t{
+\t\t"PortraitLightAngles"\t\t"55.38 143.89 0"
+\t\t"PortraitLightColor"\t\t"234 243 254"
+\t\t"PortraitLightScale"\t\t"1.45"
+\t\t"PortraitAmbientDirection"\t\t"-27.23 -113.79 24.22"
+\t\t"PortraitShadowColor"\t\t"56 56 56"
+\t\t"PortraitShadowScale"\t\t"5"
+\t\t"cameras"
+\t\t{
+\t\t\t"default" { "PortraitFOV"\t\t"22.5" }
+\t\t\t"econ_set_preview"
+\t\t\t{
+\t\t\t\t"PortraitPosition"\t\t"955.45 -294.56 57"
+\t\t\t\t"PortraitFOV"\t\t"15"
+\t\t\t}
+\t\t}
+\t}
+}`;
+  const keys = ['npc_dota_hero_tidehunter'];
+  assert.equal(showcaseEntry(entry, keys)?.get('cameras/econ_set_preview/PortraitFOV'), '15');
+  const l = heroStage(entry, null, keys).lighting!;
+  assert.equal(l.camera.fov, 15);
+  assert.deepEqual(l.camera.position, [955.45, -294.56, 57]);
+  assert.equal(l.light.scale, 1.45);
+  assert.equal(l.shadow.scale, 5);
+  // no light in the entry: the viewer keeps its own
+  assert.equal(heroStage('"P" { "x" { "a" "1" } }', null, ['x']).lighting, null);
 });
 
 test('a hero the game says nothing about stands at scale 1 with no light, colour or pedestal of its own', () => {

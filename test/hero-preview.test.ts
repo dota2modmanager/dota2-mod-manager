@@ -150,7 +150,11 @@ test('what an item wears besides its model, in its first style', () => {
   const visuals = '"visuals"\n{\n"asset_modifier0" { "type" "additional_wearable" "asset" "models/Items/x/fx.vmdl" }\n'
     + '"asset_modifier1" { "type" "bodygroup_visibility" "asset" "models/heroes/lina/lina.vmdl" "modifier" "Upper_Body" "value" "1" }\n'
     + '"asset_modifier2" { "type" "additional_wearable" "style" "1" "asset" "models/items/x/other.vmdl" }\n}';
-  assert.deepEqual(wornExtras(visuals), { models: ['models/items/x/fx.vmdl'], groups: [{ model: 'models/heroes/lina/lina.vmdl', group: 'upper_body', value: 1 }] });
+  assert.deepEqual(wornExtras(visuals), { models: ['models/items/x/fx.vmdl'], groups: [{ model: 'models/heroes/lina/lina.vmdl', group: 'upper_body', value: 1 }], scales: new Map() });
+  // the hero's size an item sets: its LoadoutScale, else its ModelScale
+  const venge = '"visuals" { "asset_modifier0" { "type" "hero_scale" "asset" "npc_dota_hero_vengefulspirit" "ModelScale" "0.98" "LoadoutScale" "0.9" } }';
+  assert.deepEqual(wornExtras(venge).scales, new Map([['npc_dota_hero_vengefulspirit', 0.9]]));
+  assert.deepEqual(wornExtras('"visuals" { "asset_modifier0" { "type" "hero_scale" "asset" "npc_dota_hero_tiny" "ModelScale" "1.2" } }').scales, new Map([['npc_dota_hero_tiny', 1.2]]));
 });
 
 test('Monkey King arcana has a separate crown, selected only with the arcana', () => {

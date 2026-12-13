@@ -68,10 +68,14 @@ export function entityModel(block: string, hero: string): string | null {
   return null;
 }
 
-/** What an item wears besides its model, in the first style: second models, and the body groups it sets. */
-export function wornExtras(visuals: string): { models: string[]; groups: { model: string; group: string; value: number }[] } {
+/** What an item wears besides its model, in the first style: second models, the body groups it sets,
+ *  and the hero's size on the loadout ("hero_scale", by unit): the game reads a modifier's
+ *  LoadoutScale there, else its ModelScale, as it does a hero's script, so Vengeful Spirit in her
+ *  arcana stands at 0.9, not her own 0.98. */
+export function wornExtras(visuals: string): { models: string[]; groups: { model: string; group: string; value: number }[]; scales: Map<string, number> } {
   const models: string[] = [];
   const groups: { model: string; group: string; value: number }[] = [];
+  const scales = new Map<string, number>();
   for (const m of visuals.matchAll(/"asset_modifier\d*"\s*\{([^{}]*)\}/gi)) {
     const field = (k: string) => new RegExp(`"${k}"\\s+"([^"]*)"`, 'i').exec(m[1])?.[1];
     if (Number(field('style') || 0) !== 0) continue;
@@ -79,8 +83,13 @@ export function wornExtras(visuals: string): { models: string[]; groups: { model
     const asset = field('asset');
     if (type === 'additional_wearable' && asset) models.push(normalizeAssetPath(asset));
     if (type === 'bodygroup_visibility' && asset && field('modifier')) groups.push({ model: normalizeAssetPath(asset), group: (field('modifier') as string).toLowerCase(), value: Number(field('value')) || 0 });
+    if (type === 'hero_scale' && asset) {
+      const size = (k: string) => { const v = Number(field(k)); return v > 0 ? v : null; };
+      const s = size('LoadoutScale') ?? size('ModelScale');
+      if (s !== null) scales.set(asset.toLowerCase(), s);
+    }
   }
-  return { models, groups };
+  return { models, groups, scales };
 }
 
 
