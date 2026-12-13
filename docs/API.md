@@ -92,6 +92,8 @@ the code, not in this page.
 | [`src/glb-embed.ts`](#srcglb-embedts) | A GLB with its pictures inside (issue #417). |
 | [`src/hero-grid.ts`](#srchero-gridts) | Hero grids for the pick screen out of this patch's numbers (issue #428). |
 | [`src/hero-names.ts`](#srchero-namests) | Which hero a name means, in the three spellings this app meets: the game's folder id |
+| [`src/hero-paint-parts.ts`](#srchero-paint-partsts) | The parts of a hero's model in the recolour (src/hero-paint-service.ts, src/paint-recipe.ts): each |
+| [`src/hero-paint-pictures.ts`](#srchero-paint-picturests) | The hero paint's compressed pictures (src/hero-paint-service.ts): read out as PNGs by |
 | [`src/hero-paint-service.ts`](#srchero-paint-servicets) | A hero recoloured part by part, as one record in My mods (issue #422; what the parts are is |
 | [`src/hero-particle-styles.ts`](#srchero-particle-stylests) |  |
 | [`src/hero-pedestals.ts`](#srchero-pedestalsts) | Each hero's own pedestal in the item builder: the one the person chose for the hero (settings |
@@ -211,6 +213,8 @@ the code, not in this page.
 | [`src/overlays.ts`](#srcoverlaysts) | Fonts and cursors: loose files written over the game's own. |
 | [`src/own-music-service.ts`](#srcown-music-servicets) | The user's own songs as the game's background music, one record in My mods (the events are |
 | [`src/own-music.ts`](#srcown-musicts) | Songs of the user's own as the game's background music (src/own-music-service.ts builds the pak). |
+| [`src/paint-art.ts`](#srcpaint-artts) | The player's own drawing over a recoloured part (src/hero-paint-service.ts): one PNG per model |
+| [`src/paint-recipe.ts`](#srcpaint-recipets) | A hero's paint finer than a layer: what each pixel of a texture gets (src/hero-paint-service.ts). |
 | [`src/pak-stamp.ts`](#srcpak-stampts) | Whether the game's pak01 changed: a listing of its files' stats, which the app asks for before it |
 | [`src/panorama-files.ts`](#srcpanorama-filests) | Panorama's compiled styles (vcss_c) and scripts (vjs_c), read and written here rather than by |
 | [`src/particle-check.ts`](#srcparticle-checkts) | The particle functions the current game still has (report M8M75J; main's #1064). A compiled |
@@ -4904,6 +4908,125 @@ Identity of a hero regardless of how the author spelled the folder. Authors mix
 used to count as a separate hero — which turned a single-hero skin into a "bundle of 3"
 and offered to split it into parts that make no sense.
 
+## src/hero-paint-parts.ts
+
+The parts of a hero's model in the recolour (src/hero-paint-service.ts, src/paint-recipe.ts): each
+colour texture is a part, the materials drawn from it carry its masks (the material: metalness,
+gloss, shine, rim), and the window shows each part as a small picture with the colour zones in it.
+From main's looks/hero_paint_parts.rs.
+
+### `MaterialOf`
+
+```ts
+export interface MaterialOf { vmat: string; masks1: string | null; masks2: string | null }
+```
+
+A material drawn from a colour texture: its file (no _c, as the 3D preview names it) and its
+ masks, as compiled paths; null where it has none and so no material to change.
+
+### `dirOf`
+
+```ts
+export const dirOf = (p: string): string => p.slice(0, p.lastIndexOf('/') + 1)
+```
+
+The folder of a path, with its slash.
+
+### `materialsByColor`
+
+```ts
+export function materialsByColor(index: Pick<VpkIndex, 'read' | 'paths'>, colors: string[]): Map<string, MaterialOf[]>
+```
+
+The materials beside each colour texture that are drawn from it: a model's materials sit in the
+ folder of their textures.
+
+### `PartView`
+
+```ts
+export interface PartView { id: string; file: string; materials: string[]; masks: boolean }
+```
+
+A part of a model layer as the window lists it.
+
+### `partsView`
+
+```ts
+export function partsView(files: string[], mats: Map<string, MaterialOf[]>): PartView[]
+```
+
+The parts of a model layer: each texture's part, its file, the materials drawn from it (for the
+ 3D preview to paint) and whether it has masks to change. Two textures of one name are one part,
+ as the build paints them: the first one's picture, the materials of both.
+
+### `PartPicture`
+
+```ts
+export interface PartPicture { picture: string; zones: [string, number, string][] }
+```
+
+A part's picture for the window, and the zones in it.
+
+### `partPictures`
+
+```ts
+export async function partPictures(index: Pick<VpkIndex, 'read'>, files: string[], art: (file: string) => Buffer | null, decode: (vtex: Buffer) => Promise<Buffer>, log: (msg: string) => void): Promise<Record<string, PartPicture>>
+```
+
+Each colour texture as a small picture, and the zones in it, by file. A texture it could not read
+ is left out and named to `log`.
+
+## src/hero-paint-pictures.ts
+
+The hero paint's compressed pictures (src/hero-paint-service.ts): read out as PNGs by
+ValveResourceFormat, the player's drawing laid on, repainted by their recipe, and compiled again by
+Valve's compiler: a panorama picture as the child of a stylesheet that names it, a model's texture
+as the colour of a material of the hero shader. The masks of the materials drawn from a painted
+texture (the material: metalness, gloss, shine, rim, detail) are set where the recipe says and
+packed again from their channels as a material of the hero shader packs them. From main's
+looks/hero_paint_service.rs.
+
+### `Picture`
+
+```ts
+export interface Picture { path: string; file: Buffer; recipe: Recipe; masks: { path: string; file: Buffer; kind: number }[]; art: Buffer | null }
+```
+
+A compressed picture still to do: the game's file, what it gets, the masks of the materials drawn
+ from it when the recipe sets a material, and the player's drawing on it.
+
+### `painted`
+
+```ts
+export const painted = (p: Picture): boolean => p.recipe.hasColor() || !!p.art
+```
+
+Whether a picture takes a colour of its own, not only its masks.
+
+### `outputs`
+
+```ts
+export const outputs = (p: Picture): string[] => [...(painted(p) ? [p.path] : []), ...p.masks.map((m) => m.path)]
+```
+
+The files a picture should come back as.
+
+### `PictureTools`
+
+```ts
+export interface PictureTools
+```
+
+The tools the pictures need.
+
+### `paintPictures`
+
+```ts
+export async function paintPictures(list: Picture[], { vrf, compile, decode, repaint, log }: PictureTools): Promise<{ entries: VpkEntry[]; why: string | null }>
+```
+
+The compressed pictures built again; none without both tools, and then why, in words for the player.
+
 ## src/hero-paint-service.ts
 
 A hero recoloured part by part, as one record in My mods (issue #422; what the parts are is
@@ -4933,7 +5056,7 @@ What a hero's paint record was built from: the hero, each layer's colour as '#rr
 ### `PaintLayerView`
 
 ```ts
-export interface PaintLayerView { id: string; kind: RecolorLayer['kind']; name: string | null; files: number; particles?: string[]; shares?: string[] }
+export interface PaintLayerView { id: string; kind: RecolorLayer['kind']; name: string | null; files: number; particles?: string[]; shares?: string[]; parts?: PartView[] }
 ```
 
 One layer as the window lists it; an effect layer with its particles, for the 3D preview to tint.
@@ -4941,7 +5064,7 @@ One layer as the window lists it; an effect layer with its particles, for the 3D
 ### `createHeroPaint`
 
 ```ts
-export function createHeroPaint({ gamePath, installer, library, vanilla, repaint, vrf = () => null, compile, decode = vrfPng, lang = () => 'en', onRebuilt = () => {}, log = () => {} }: { gamePath: () => string | null | undefined; installer: PakInstaller & Pick<Installer, 'swapSlots'>; library: Pick<Library, 'list' | 'add' | 'update'>; /** the game's own item table */ vanilla: () => string; /** a PNG in the chosen colour and mode (src/recolor-modes.ts); Electron's codec in the app, a fake in tests */ repaint: (png: Buffer, color: Rgb, mode: PaintMode) => Buffer
+export function createHeroPaint({ gamePath, installer, library, vanilla, repaint = repaintPng, artDir = null, vrf = () => null, compile, decode = vrfPng, lang = () => 'en', onRebuilt = () => {}, log = () => {} }: { gamePath: () => string | null | undefined; installer: PakInstaller & Pick<Installer, 'swapSlots'>; library: Pick<Library, 'list' | 'add' | 'update'>; /** the game's own item table */ vanilla: () => string; /** a PNG painted by a recipe (src/paint-recipe.ts); by default this app's own codec */ repaint?: (png: Buffer, recipe: Recipe) => Buffer
 ```
 
 The service the paint:* channels call.
@@ -12624,6 +12747,242 @@ export function songKind(b: Buffer): 'mp3' | 'wav' | null
 
 What a song file is, by its first bytes: 'mp3', 'wav' (16-bit PCM the compiler takes), or null.
 
+## src/paint-art.ts
+
+The player's own drawing over a recoloured part (src/hero-paint-service.ts): one PNG per model
+part, under the app's data in `paint-art/<hero>/`, laid over the part's colour texture before the
+recipe. It stays on this computer; the pak carries only the finished texture. Also the few PNG
+steps the paint needs beside it. From main's looks/paint_art.rs and formats/png_paint.rs.
+
+### `decodeRgba`
+
+```ts
+export function decodeRgba(png: Buffer): { rgba: Buffer; width: number; height: number }
+```
+
+A PNG's pixels, or an error in words.
+
+### `repaintPng`
+
+```ts
+export function repaintPng(png: Buffer, recipe: Recipe): Buffer
+```
+
+A picture by a recipe, its zones each in their colour.
+
+### `channelPng`
+
+```ts
+export function channelPng(rgba: Buffer, width: number, height: number, channel: number): Buffer
+```
+
+One channel of an RGBA picture as a grey PNG.
+
+### `shrinkPng`
+
+```ts
+export function shrinkPng(png: Buffer, max: number): Buffer | null
+```
+
+The picture halved (each pixel the mean of four) until neither side is over `max`; null when it
+ fits already or is no PNG this reads.
+
+### `loadArt`
+
+```ts
+export function loadArt(data: string, hero: string, key: string): Buffer | null
+```
+
+A part's drawing, if there is one.
+
+### `saveArt`
+
+```ts
+export function saveArt(data: string, hero: string, key: string, png: Buffer | null): void
+```
+
+Keeps a part's drawing, or drops it when `png` is null.
+
+### `allArt`
+
+```ts
+export function allArt(data: string, hero: string): Record<string, string>
+```
+
+Every drawing of a hero, by its part's key, as data URIs.
+
+### `composeArt`
+
+```ts
+export function composeArt(base: Buffer, art: Buffer): Buffer
+```
+
+`art` laid over `base` by its alpha; the texture keeps its own alpha, which the game reads as
+ something else. A drawing of another size (the game changed the texture) is stretched to it.
+
+## src/paint-recipe.ts
+
+A hero's paint finer than a layer: what each pixel of a texture gets (src/hero-paint-service.ts).
+From main's looks/paint_recipe.rs. A layer's key can name one part of its model and one colour
+zone of its texture:
+
+  body                       the whole layer
+  body@helmet_color          one part: the model's meshes drawn from one colour texture
+  body~light                 one zone: the pixels of the texture whose own colour falls in it
+  body@helmet_color~yellow   both
+
+The more precise key wins, zone over part over layer. A value is a colour and how it is taken
+('#rrggbb' or '#rrggbb:mode', src/recolor-modes.ts) or `keep` for the texture's own, then the
+material, each 0 to 100, the game's own where it is not given: m metalness (masks 1, blue),
+g gloss (masks 2, alpha), s shine (masks 2, red), r rim light (masks 2, green), d detail (masks 1,
+red). `grad` is a gradient map: brightness picks between the colour (dark) and `t=rrggbb` (light),
+`b=0..100` where they meet. `trio` is a set in three colours: coloured pixels take the colour, the
+greys and metals go from `k=rrggbb` (dark) to `t=rrggbb` (light). Zones meet softly: a pixel near
+a border belongs to both by a weight, so a gradient across a border does not break into patches.
+The 3D preview's shader (vendor/dota-loadout/src/material.js) draws by the same rules.
+
+### `ZONES`
+
+```ts
+export const ZONES = ['dark', 'light', 'red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple'] as const
+```
+
+The colour zones of a texture, by its own colour: near black, grey, and seven hues.
+
+### `MATS`
+
+```ts
+export const MATS = ['m', 'g', 's', 'r', 'd'] as const
+```
+
+The material's channels, in the order a value names them and the shader reads them.
+
+### `zoneOf`
+
+```ts
+export function zoneOf(px: Rgb): number
+```
+
+The zone a pixel's own colour (0-255 channels) is in.
+
+### `zoneWeights`
+
+```ts
+export function zoneWeights(px: Rgb): number[]
+```
+
+How much a pixel's own colour is in each zone, summing to 1: the borders of `zoneOf` softened.
+
+### `gradientPixel`
+
+```ts
+export function gradientPixel(from: Rgb, dark: Rgb, light: Rgb, at: number): Rgb
+```
+
+A pixel by a gradient map: its brightness between `dark` and `light`, meeting at `at` (0-1).
+
+### `trioPixel`
+
+```ts
+export function trioPixel(from: Rgb, accent: Rgb, dark: Rgb, light: Rgb, at: number): Rgb
+```
+
+A pixel of a `trio` look: how coloured it is picks between the `accent` (HSV), at the pixel's
+ brightness, and the neutral from `dark` to `light`.
+
+### `Look`
+
+```ts
+export interface Look
+```
+
+A colour and how it is taken, and the material: what one key gives.
+
+### `emptyLook`
+
+```ts
+export const emptyLook = (): Look => ({ color: null, to: null, at: null, dark: null, mats: [null, null, null, null, null] })
+```
+
+A look that changes nothing.
+
+### `parseLook`
+
+```ts
+export function parseLook(value: unknown): Look | null
+```
+
+A value out of the window: '#rrggbb[:mode]' or 'keep', then ';m=80' and the like. Null for
+ anything else, and for one that changes nothing.
+
+### `Key`
+
+```ts
+export interface Key { layer: string; part: string | null; zone: number | null }
+```
+
+A key split: its layer, the part of the model, the zone.
+
+### `splitKey`
+
+```ts
+export function splitKey(key: string): Key | null
+```
+
+The window's `layer@part~zone` key taken apart; null for a zone this app has no name for.
+
+### `partOf`
+
+```ts
+export function partOf(texture: string): string
+```
+
+The part a colour texture is, out of its compiled name: helmet_color for
+ materials/models/heroes/knight/helmet_color_tga_72202aee.vtex_c.
+
+### `Recipe`
+
+```ts
+export class Recipe
+```
+
+What one texture gets: the look of its layer and part, and the look of each zone over it.
+
+### `paintTexture`
+
+```ts
+export function paintTexture(pixels: Uint8Array, width: number, recipe: Recipe): number
+```
+
+A colour texture (RGBA) painted by the recipe, in place. Answers how many pixels changed.
+
+### `maskChannels`
+
+```ts
+export const maskChannels = (kind: number): [number, number][] => (kind === 1 ? [[0, 2], [4, 0]] : [[2, 0], [3, 1], [1, 3]])
+```
+
+Which channel of a mask each material channel is: masks 1 (detail, warp, metalness, self-illum)
+ and masks 2 (specular, rim, tint by base, exponent); [material, channel].
+
+### `editMask`
+
+```ts
+export function editMask(mask: Uint8Array, mw: number, kind: number, color: Uint8Array, cw: number, recipe: Recipe): number
+```
+
+A mask of the hero shader (RGBA, `mw` wide) set by the recipe where its colour texture's pixel
+ (RGBA, `cw` wide) is in a zone with a material: the two pictures need not be one size.
+
+### `zoneShares`
+
+```ts
+export function zoneShares(pixels: Uint8Array): [number, number, string][]
+```
+
+How much of a texture (RGBA) each zone covers, and its mean colour there, for the zones that
+ cover at least a hundredth of what is drawn: [zone, share, '#rrggbb'].
+
 ## src/pak-stamp.ts
 
 Whether the game's pak01 changed: a listing of its files' stats, which the app asks for before it
@@ -13443,6 +13802,14 @@ export function decodePng(png: Buffer): { width: number; height: number; rgba: B
 ```
 
 A PNG's pixels as RGBA, or null for one this does not read.
+
+### `encodeGreyPng`
+
+```ts
+export function encodeGreyPng(width: number, height: number, grey: Buffer): Buffer
+```
+
+One byte a pixel as a grey PNG: a mask's channel, for the compiler to pack again.
 
 ### `encodePng`
 
@@ -14591,6 +14958,8 @@ by the same rule, so what the 3D hero shows is what the game will.
   keep   greys stay; the rest take the hue alone, so every shade and highlight of the item stays
   full   every pixel takes the hue and the colour's saturation: the item painted over, greys too
   rgb    greys stay; the hue runs once round the wheel across the texture, from the colour's own
+  grad   a gradient map: dark to the colour, light to a second one (src/paint-recipe.ts)
+  trio   a set in three colours: coloured pixels take the colour, the rest go dark to light
 
 A layer's colour travels as '#rrggbb' or '#rrggbb:mode'; the plain form is tint, which is how
 every record made before the modes reads.
@@ -14611,6 +14980,8 @@ by the same rule, so what the 3D hero shows is what the game will.
   keep   greys stay; the rest take the hue alone, so every shade and highlight of the item stays
   full   every pixel takes the hue and the colour's saturation: the item painted over, greys too
   rgb    greys stay; the hue runs once round the wheel across the texture, from the colour's own
+  grad   a gradient map: dark to the colour, light to a second one (src/paint-recipe.ts)
+  trio   a set in three colours: coloured pixels take the colour, the rest go dark to light
 
 A layer's colour travels as '#rrggbb' or '#rrggbb:mode'; the plain form is tint, which is how
 every record made before the modes reads.
@@ -14618,7 +14989,7 @@ every record made before the modes reads.
 ### `PaintMode`
 
 ```ts
-export type PaintMode = 'tint' | 'keep' | 'full' | 'rgb'
+export type PaintMode = 'tint' | 'keep' | 'full' | 'rgb' | 'grad' | 'trio'
 ```
 
 How a picture takes its layer's colour; the comment at the top of this file says what each does.
@@ -14626,7 +14997,7 @@ How a picture takes its layer's colour; the comment at the top of this file says
 ### `PAINT_MODES`
 
 ```ts
-export const PAINT_MODES: readonly PaintMode[] = ['tint', 'keep', 'full', 'rgb']
+export const PAINT_MODES: readonly PaintMode[] = ['tint', 'keep', 'full', 'rgb', 'grad', 'trio']
 ```
 
 The modes in the order the window offers them.
@@ -14677,7 +15048,8 @@ A colour out of `hsv`'s h, s and v, back to 0-255 channels.
 export function paintPixel(from: Rgb, target: Rgb, mode: PaintMode, u = 0, v = 0): Rgb | null
 ```
 
-One pixel in the colour, by the mode; null where it stays as it is.
+One pixel in the colour, by the mode; null where it stays as it is. grad and trio, which need
+their second colours, are src/paint-recipe.ts's: here they move a pixel as tint does.
 
 ```
 @param target the colour as HSV (`hsv`), worked out once for the whole picture
@@ -16399,10 +16771,11 @@ Build every service over this userData folder.
 ### `electronRepaint`
 
 ```ts
-export function electronRepaint(png: Buffer, color: Rgb, mode: PaintMode = 'tint'): Buffer
+export function electronRepaint(png: Buffer, recipe: Recipe): Buffer
 ```
 
-A PNG in the chosen colour through Electron's image codec, which hands its pixels over as BGRA.
+A PNG painted by a recipe: this app's own codec reads what the tools write; a PNG of another
+ kind (16-bit, a palette) goes through Electron's, which hands its pixels over as BGRA.
 
 ## src/settings.ts
 

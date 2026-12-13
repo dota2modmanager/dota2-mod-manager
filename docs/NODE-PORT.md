@@ -190,6 +190,14 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     the build changed as many as it has, its styles merged as the HUD carry-over does; one with
     nothing else goes off. At start, after the comparison is fetched, and after each install, not
     while Dota or Steam holds the game; the window hears it as a patch's repair.
+  - Hero paint by part, zone and material, and drawings over a part (`paint:parts`, `paint:art*`,
+    `src/paint-recipe.ts`, `src/paint-art.ts`, `src/hero-paint-parts.ts`, `src/hero-paint-pictures.ts`):
+    the window's `body@part~zone` keys, the `grad` and `trio` looks, and the material set in the masks
+    of the materials drawn from a painted texture. A model texture's copies of the same name are
+    painted with it. The repaint is this app's own PNG codec now, with Electron's as a fallback for a
+    PNG it does not read. On this machine's game the parts and their materials list for Juggernaut,
+    Invoker and Kez; ValveResourceFormat is not downloaded here, so the part pictures were not tried
+    on real textures.
   - A hero's portrait in the hero picker (`portraits:*`, `src/hero-portrait-service.ts`): no
     compiler, the user's PNG after the game picture's header and the WebM at the picker's path,
     kept by sha1 in `userData/hero-portraits`. On this machine's game every picker hero has both
@@ -218,8 +226,6 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
 
 The unported channels, by group, are in `src/unported-channels.ts`. Beyond those:
 
-- **Hero paint:** the window has a gradient mode (`grad`) that `src/recolor-modes.ts` does not
-  know.
 - **Arguments the backend takes and does not use yet:** `cosmetics:icons` (`quick`), `decor:install` (`tint`,
   `facets`, `kind`). `creator:export` is called without the pictures it used to be handed.
 - **Settings the window keeps that nothing acts on yet:** the map's line style, the profile's privacy, links and pins, `modPreview3d`, `crashAutoSend`. This build

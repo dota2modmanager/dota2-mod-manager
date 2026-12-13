@@ -329,6 +329,8 @@ const EN = {
   "Картинка должна быть PNG до 4 МБ": "The picture has to be a PNG of up to 4 MB",
   "Картинка не того размера: нужно {0}x{1}": "The picture is the wrong size: it has to be {0}x{1}",
   "Портрет в выборе героя: {0}": "Hero picker portrait: {0}",
+  "Не скачался ValveResourceFormat, он нужен, чтобы перекрасить картинки": "ValveResourceFormat did not download, and repainting pictures needs it",
+  "Ни один файл не взял цвет: {0}": "None of the files took the colour: {0}",
 } satisfies Record<string, string>;
 
 export default EN;

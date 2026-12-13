@@ -8,17 +8,19 @@
  *   keep   greys stay; the rest take the hue alone, so every shade and highlight of the item stays
  *   full   every pixel takes the hue and the colour's saturation: the item painted over, greys too
  *   rgb    greys stay; the hue runs once round the wheel across the texture, from the colour's own
+ *   grad   a gradient map: dark to the colour, light to a second one (src/paint-recipe.ts)
+ *   trio   a set in three colours: coloured pixels take the colour, the rest go dark to light
  *
  * A layer's colour travels as '#rrggbb' or '#rrggbb:mode'; the plain form is tint, which is how
  * every record made before the modes reads. */
 
 export type Rgb = [number, number, number];
 /** How a picture takes its layer's colour; the comment at the top of this file says what each does. */
-export type PaintMode = 'tint' | 'keep' | 'full' | 'rgb';
+export type PaintMode = 'tint' | 'keep' | 'full' | 'rgb' | 'grad' | 'trio';
 /** The modes in the order the window offers them. */
-export const PAINT_MODES: readonly PaintMode[] = ['tint', 'keep', 'full', 'rgb'];
+export const PAINT_MODES: readonly PaintMode[] = ['tint', 'keep', 'full', 'rgb', 'grad', 'trio'];
 
-const PAINT = /^(#[0-9a-f]{6})(?::(tint|keep|full|rgb))?$/i;
+const PAINT = /^(#[0-9a-f]{6})(?::(tint|keep|full|rgb|grad|trio))?$/i;
 
 /** A layer's colour and mode out of '#rrggbb[:mode]'; null for anything else. */
 export function parsePaint(value: unknown): { hex: string; mode: PaintMode } | null {
@@ -49,7 +51,8 @@ export function fromHsv([h, s, v]: Rgb): Rgb {
 }
 
 /**
- * One pixel in the colour, by the mode; null where it stays as it is.
+ * One pixel in the colour, by the mode; null where it stays as it is. grad and trio, which need
+ * their second colours, are src/paint-recipe.ts's: here they move a pixel as tint does.
  * @param target the colour as HSV (`hsv`), worked out once for the whole picture
  * @param u,v    where the pixel is on the texture, 0 to 1: the rainbow runs along them
  */

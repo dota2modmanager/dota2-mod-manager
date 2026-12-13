@@ -71,6 +71,15 @@ function chunk(kind: string, body: Buffer): Buffer {
   return Buffer.concat([head, body, tail]);
 }
 
+/** One byte a pixel as a grey PNG: a mask's channel, for the compiler to pack again. */
+export function encodeGreyPng(width: number, height: number, grey: Buffer): Buffer {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4); ihdr[8] = 8; ihdr[9] = 0;
+  const raw = Buffer.alloc((width + 1) * height);
+  for (let y = 0; y < height; y++) grey.copy(raw, y * (width + 1) + 1, y * width, (y + 1) * width);
+  return Buffer.concat([SIGNATURE, chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
 /** RGBA pixels as a PNG. */
 export function encodePng(width: number, height: number, rgba: Buffer): Buffer {
   const ihdr = Buffer.alloc(13);

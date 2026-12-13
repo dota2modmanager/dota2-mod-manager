@@ -45,8 +45,9 @@ import { createMapDecor } from './map-decor.ts';
 import { createRankLook } from './rank-look-service.ts';
 import { createHeroPaint } from './hero-paint-service.ts';
 import { createAbilityIcons } from './ability-icons-service.ts';
-import { paintPixels, type PaintMode } from './recolor-modes.ts';
-import type { Rgb } from './recolor.ts';
+import { paintTexture, type Recipe } from './paint-recipe.ts';
+import { repaintPng } from './paint-art.ts';
+import { encodePng } from './png-strip.ts';
 import { createAbilitySounds } from './ability-sounds-service.ts';
 import { createBuildUndo } from './build-undo.ts';
 import { createModelGlb } from './model-glb.ts';
@@ -226,7 +227,7 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
   // the map without its decor, from the map's own list of materials (src/map-decor.ts)
   const mapDecor = createMapDecor({ gamePath: () => settings.get('dotaGamePath'), installer, library, onRebuilt: (id) => { updateImpact.clear(id); }, log: diag });
   // a hero recoloured part by part, out of the game's own files (src/hero-paint-service.ts)
-  const heroPaint = createHeroPaint({ gamePath: () => settings.get('dotaGamePath'), installer, library, vanilla: () => schemaService.vanilla(), repaint: electronRepaint,
+  const heroPaint = createHeroPaint({ gamePath: () => settings.get('dotaGamePath'), installer, library, vanilla: () => schemaService.vanilla(), repaint: electronRepaint, artDir: userData,
     vrf: () => toolchain.pathOf('vrf'), compile: (job) => compiler.compile(job),
     lang: getLang, onRebuilt: (id) => { updateImpact.clear(id); }, log: diag });
   // a hero's ability icons picked from his own cosmetics' (src/ability-icons-service.ts)
@@ -286,12 +287,13 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
   };
 }
 
-/** A PNG in the chosen colour through Electron's image codec, which hands its pixels over as BGRA. */
-export function electronRepaint(png: Buffer, color: Rgb, mode: PaintMode = 'tint'): Buffer {
+/** A PNG painted by a recipe: this app's own codec reads what the tools write; a PNG of another
+ *  kind (16-bit, a palette) goes through Electron's, which hands its pixels over as BGRA. */
+export function electronRepaint(png: Buffer, recipe: Recipe): Buffer {
+  try { return repaintPng(png, recipe); } catch { /* not one this app's codec reads */ }
   const { nativeImage } = electron();
-  const img = nativeImage.createFromBuffer(png);
-  const size = img.getSize();
-  const pixels = Buffer.from(img.toBitmap());
-  paintPixels(pixels, size.width, color, mode, { bgra: true });
-  return nativeImage.createFromBitmap(pixels, size).toPNG();
+  const img = nativeImage.createFromBuffer(png); const { width, height } = img.getSize(); const px = Buffer.from(img.toBitmap());
+  for (let i = 0; i + 3 < px.length; i += 4) [px[i], px[i + 2]] = [px[i + 2], px[i]];
+  paintTexture(px, width, recipe);
+  return encodePng(width, height, px);
 }

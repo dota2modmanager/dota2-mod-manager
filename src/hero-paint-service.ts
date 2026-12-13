@@ -17,8 +17,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { heroAbilities, heroLayers, heroModelFolder, itemModelPaths, modelColorTextures, withChildren, withShares, type RecolorLayer } from './recolor-layers.ts';
-import { recolorResource, type Rgb } from './recolor.ts';
-import { parsePaint, rgbOfHex, type PaintMode } from './recolor-modes.ts';
+import { recolorResource } from './recolor.ts';
+import { Recipe, parseLook, partOf, splitKey } from './paint-recipe.ts';
+import { dirOf, materialsByColor, partPictures, partsView, type MaterialOf, type PartView } from './hero-paint-parts.ts';
+import { allArt, composeArt, loadArt, repaintPng, saveArt } from './paint-art.ts';
+import { outputs, paintPictures, type Picture } from './hero-paint-pictures.ts';
 import { references } from './resource.ts';
 import { pngFromVtex } from './vtex.ts';
 import { localizationTokens } from './cosmetic-names.ts';
@@ -32,14 +35,23 @@ import { runTool } from './toolchain.ts';
 import type { CompileJob } from './resource-compiler.ts';
 import { PAUSE, runSteps } from './steps.ts';
 import { t } from './i18n.ts';
+import { errorText } from './error-text.ts';
 import type { Library } from './library.ts';
 import type { LibRecord } from './types.ts';
 
 /** What a hero's paint record was built from: the hero, each layer's colour as '#rrggbb[:mode]', and the stock items he wore. */
 export interface PaintGenerated { paint: string; label: string; layers: Record<string, string>; items?: string[]; left?: number }
 
+/** A model layer's textures and their copies: the textures in the same folder that are the same
+ *  part (one name, another hash), each once, in the order met. */
+function withCopies(files: string[], byPart: Map<string, string[]>): string[] {
+  const out: string[] = [];
+  for (const f of files) for (const p of [f, ...(byPart.get(`${dirOf(f)}|${partOf(f)}`) ?? [])]) if (!out.includes(p)) out.push(p);
+  return out;
+}
+
 /** One layer as the window lists it; an effect layer with its particles, for the 3D preview to tint. */
-export interface PaintLayerView { id: string; kind: RecolorLayer['kind']; name: string | null; files: number; particles?: string[]; shares?: string[] }
+export interface PaintLayerView { id: string; kind: RecolorLayer['kind']; name: string | null; files: number; particles?: string[]; shares?: string[]; parts?: PartView[] }
 
 const HERO = /^[a-z0-9_]{2,40}$/;
 const ITEM_ID = /^\d{1,9}$/;
@@ -50,14 +62,16 @@ const wornOf = (items: unknown): string[] => (Array.isArray(items) ? [...new Set
 const PARTICLE = /"(?:modifier|asset)"\s+"(particles\/[^"]+\.vpcf)"/gi;
 
 /** The service the paint:* channels call. */
-export function createHeroPaint({ gamePath, installer, library, vanilla, repaint, vrf = () => null, compile, decode = vrfPng, lang = () => 'en', onRebuilt = () => {}, log = () => {} }: {
+export function createHeroPaint({ gamePath, installer, library, vanilla, repaint = repaintPng, artDir = null, vrf = () => null, compile, decode = vrfPng, lang = () => 'en', onRebuilt = () => {}, log = () => {} }: {
   gamePath: () => string | null | undefined;
   installer: PakInstaller & Pick<Installer, 'swapSlots'>;
   library: Pick<Library, 'list' | 'add' | 'update'>;
   /** the game's own item table */
   vanilla: () => string;
-  /** a PNG in the chosen colour and mode (src/recolor-modes.ts); Electron's codec in the app, a fake in tests */
-  repaint: (png: Buffer, color: Rgb, mode: PaintMode) => Buffer;
+  /** a PNG painted by a recipe (src/paint-recipe.ts); by default this app's own codec */
+  repaint?: (png: Buffer, recipe: Recipe) => Buffer;
+  /** the app's data, where the player's drawings are (src/paint-art.ts); none: no drawings */
+  artDir?: string | null;
   /** ValveResourceFormat's CLI, when it is downloaded: it reads the compressed pictures */
   vrf?: () => string | null;
   /** Valve's compiler, which builds those pictures again */
@@ -114,6 +128,19 @@ export function createHeroPaint({ gamePath, installer, library, vanilla, repaint
     // every picture the item table draws for an ability, and the icon picked for it in Ability icons
     const picks = (library.list().find((r) => (r.generated as { abilityIcons?: string } | undefined)?.abilityIcons === hero)?.generated as { picks?: Record<string, string> } | undefined)?.picks ?? {};
     const from = widenIconLayers(all, iconModifiers(vanilla()), picks, (p) => index.has(p));
+    // a model's texture has copies of the same name for other materials of the item: the armory's and
+    // the dissolve's (an arcana's dissolve materials drew its shoulders from one left as the game has it)
+    const models = all.filter((l) => l.kind === 'body' || l.kind === 'itemModel');
+    if (models.length) {
+      const dirs = new Set(models.flatMap((l) => l.files.map(dirOf)));
+      const byPart = new Map<string, string[]>();
+      for (const p of index.paths()) {
+        if (!p.endsWith('.vtex_c') || !dirs.has(dirOf(p))) continue;
+        const key = `${dirOf(p)}|${partOf(p)}`;
+        byPart.set(key, [...(byPart.get(key) ?? []), p]);
+      }
+      for (const l of models) l.files = withCopies(l.files, byPart);
+    }
     return { all, from };
   }
 
@@ -125,100 +152,69 @@ export function createHeroPaint({ gamePath, installer, library, vanilla, repaint
     } catch { return new Map(); }
   }
 
-  type Built = { entries: Map<string, VpkEntry>; compressed: { path: string; file: Buffer; color: Rgb; mode: PaintMode }[] };
+  type Built = { entries: Map<string, VpkEntry>; compressed: Picture[] };
   function* buildSteps(hero: string, colors: Record<string, string>, worn: string[]): Generator<typeof PAUSE, Built> {
     const index = pak01();
     const entries = new Map<string, VpkEntry>();
-    const compressed: Built['compressed'] = [];
+    const compressed: Picture[] = [];
     let since = Date.now();
+    // what each file gets; a later layer's wins, as an item's own colour over the body's
+    const plans = new Map<string, { recipe: Recipe; art: Buffer | null }>();
     const { all, from } = layersFrom(hero, worn);
     for (const layer of all) {
-      const paint = parsePaint(colors[layer.id]);
-      if (!paint) continue;
-      const color = rgbOfHex(paint.hex);
-      const { mode } = paint;
+      const model = layer.kind === 'body' || layer.kind === 'itemModel';
       for (const p of layer.files) {
-        if (Date.now() - since > 40) { yield PAUSE; since = Date.now(); }
-        const file = index.read(from.get(p) ?? p) as Buffer | null;
-        if (!file) continue;
-        try {
-          if (p.endsWith('.vpcf_c')) {
-            const r = recolorResource(file, color, { own: true });
-            if (r.changed) entries.set(p, entryAt(p, r.file));
-          } else {
-            const png = pngFromVtex(file);
-            if (png) entries.set(p, entryAt(p, Buffer.concat([file.subarray(0, file.length - png.length), repaint(png, color, mode)])));
-            else compressed.push({ path: p, file, color, mode });
-          }
-        } catch (e) {
-          log(`hero paint: ${p} left as it is: ${(e as Error).message}`);
+        const part = model ? partOf(p) : '';
+        const recipe = Recipe.of(colors, layer.id, part);
+        const art = model && artDir ? loadArt(artDir, hero, `${layer.id}@${part}`) : null;
+        if (!recipe.isEmpty() || art) plans.set(p, { recipe, art });
+      }
+    }
+    const withMats = [...plans].filter(([, v]) => v.recipe.hasMats()).map(([p]) => p);
+    const mats: Map<string, MaterialOf[]> = withMats.length ? materialsByColor(index, withMats) : new Map();
+    for (const [p, { recipe, art }] of plans) {
+      if (Date.now() - since > 40) { yield PAUSE; since = Date.now(); }
+      const file = index.read(from.get(p) ?? p) as Buffer | null;
+      if (!file) continue;
+      try {
+        if (p.endsWith('.vpcf_c')) {
+          if (!recipe.base.color) continue;
+          const r = recolorResource(file, recipe.base.color.rgb, { own: true });
+          if (r.changed) entries.set(p, entryAt(p, r.file));
+          continue;
         }
+        const png = pngFromVtex(file);
+        if (png) {
+          if (recipe.hasColor() || art) entries.set(p, entryAt(p, Buffer.concat([file.subarray(0, file.length - png.length), repaint(art ? composeArt(png, art) : png, recipe)])));
+          continue;
+        }
+        const masks: Picture['masks'] = [];
+        for (const m of mats.get(p) ?? []) {
+          for (const [kind, mp] of [[1, m.masks1], [2, m.masks2]] as const) {
+            if (!mp || masks.some((x) => x.path === mp)) continue;
+            const f = index.read(mp) as Buffer | null;
+            if (f) masks.push({ path: mp, file: f, kind });
+          }
+        }
+        if (recipe.hasMats() && !masks.length) log(`hero paint: ${p}: no material with masks is drawn from it, its material stays`);
+        if (recipe.hasColor() || art || masks.length) compressed.push({ path: p, file, recipe, masks, art });
+      } catch (e) {
+        log(`hero paint: ${p} left as it is: ${(e as Error).message}`);
       }
     }
     return { entries, compressed };
   }
 
-  /** The compressed pictures, read out, repainted and compiled again; none without both tools. */
-  async function pictures(list: Built['compressed']): Promise<VpkEntry[]> {
-    const exe = vrf();
-    if (!list.length || !exe || !compile) {
-      if (list.length) log(`hero paint: ${list.length} compressed picture(s) left as they are, ${exe ? 'no compiler' : 'no ValveResourceFormat'}`);
-      return [];
-    }
-    try {
-      const files: { path: string; data: Buffer }[] = [];
-      const rules: string[] = [];
-      const compileList: string[] = [];
-      // a model's texture comes back under a name of the compiler's: put it under the game's
-      const textures = new Map<string, string>();
-      for (const p of list) {
-        const png = repaint(await decode(exe, p.file), p.color, p.mode);
-        if (p.path.startsWith('panorama/images/')) {
-          const source = p.path.replace(/_png\.vtex_c$/, '.png');
-          files.push({ path: source, data: png });
-          rules.push(`.p${rules.length} { background-image: url("file://{images}/${source.slice('panorama/images/'.length)}"); }`);
-        } else {
-          // a model's texture compiles as the colour of a material of the hero shader
-          const n = textures.size;
-          const source = `materials/d2mm_paint/t${n}.png`;
-          const vmat = `materials/d2mm_paint/t${n}.vmat`;
-          files.push({ path: source, data: png }, { path: vmat, data: Buffer.from(`Layer0\n{\n\tshader "hero.vfx"\n\tTextureColor "${source}"\n}\n`) });
-          compileList.push(vmat);
-          textures.set(`t${n}`, p.path);
-        }
-      }
-      // Panorama compiles a picture as the child of a style that names it
-      if (rules.length) {
-        const css = 'panorama/styles/d2mm_hero_paint.css';
-        files.push({ path: css, data: Buffer.from(rules.join('\n')) });
-        compileList.push(css);
-      }
-      const wanted = new Set(list.map((p) => p.path));
-      // Valve's compiler now and then dies of an access violation after it has written its output
-      // (seen on Batrider among twelve running at once): one more try before the pictures stay as they are
-      const job = { id: 'hero_paint', files, compile: compileList };
-      const out = await compile(job).catch((e: Error) => { log(`hero paint: compiling again after: ${e.message.slice(0, 200)}`); return compile(job); });
-      return out.flatMap((e) => {
-        const p = entryPath(e);
-        const own = /^materials\/d2mm_paint\/(t\d+)_png_[0-9a-f]+\.vtex_c$/.exec(p);
-        if (own) return textures.has(own[1]) ? [entryAt(textures.get(own[1])!, e.data)] : [];
-        return wanted.has(p) ? [e] : [];
-      });
-    } catch (e) {
-      // no Workshop Tools, or the tool failed: the particles still go in
-      log(`hero paint: ${list.length} compressed picture(s) left as they are: ${(e as Error).message}`);
-      return [];
-    }
-  }
-
   async function put(hero: string, label: string, colors: Record<string, string>, keepOff: boolean, worn: string[]): Promise<LibRecord> {
     const { entries, compressed } = await runSteps(buildSteps(hero, colors, worn));
-    for (const e of await pictures(compressed)) entries.set(entryPath(e), e);
-    if (!entries.size) throw new Error(t('Ни один файл не взял цвет'));
+    const done = await paintPictures(compressed, { vrf: vrf(), compile, decode, repaint, log });
+    for (const e of done.entries) entries.set(entryPath(e), e);
+    // the player is told what stood in the way, not only that no file took the colour
+    if (!entries.size) throw new Error(done.why ? t('Ни один файл не взял цвет: {0}', done.why) : t('Ни один файл не взял цвет'));
     const vpk = buildVpk([...entries.values()]);
     const count = entries.size;
     // pictures the tools could not build again stay as the game has them; the window says how many
-    const left = compressed.filter((c) => !entries.has(c.path)).length;
+    const left = compressed.filter((c) => outputs(c).some((o) => !entries.has(o))).length;
     const g: PaintGenerated = { paint: hero, label, layers: colors, ...(worn.length ? { items: worn } : {}), ...(left ? { left } : {}) };
     const name = t('Перекраска: {0}', label);
     const old = mine(hero);
@@ -242,13 +238,17 @@ export function createHeroPaint({ gamePath, installer, library, vanilla, repaint
       const names = abilityNames();
       const rec = mine(hero);
       const g = rec?.generated as PaintGenerated | undefined;
+      const all = layers(hero, wornOf([...wornOf(items), ...(g?.items ?? [])]));
+      const modelFiles = all.filter((l) => l.kind === 'body' || l.kind === 'itemModel').flatMap((l) => l.files);
+      const mats = modelFiles.length ? materialsByColor(pak01(), modelFiles) : new Map<string, MaterialOf[]>();
       return {
-        layers: withShares(layers(hero, wornOf([...wornOf(items), ...(g?.items ?? [])]))).map(({ layer: l, shares }) => ({
+        layers: withShares(all).map(({ layer: l, shares }) => ({
           id: l.id, kind: l.kind, files: l.files.length,
           ...(shares.length ? { shares } : {}),
           name: l.kind === 'item' || l.kind === 'itemModel' ? l.name! : l.name ? names.get(`dota_tooltip_ability_${l.name}`) || l.name : null,
           // what the 3D preview may play of an effect layer, to show it in its colour there
           ...(l.kind === 'item' || l.kind === 'effects' ? { particles: l.files.slice(0, 400) } : {}),
+          ...(l.kind === 'body' || l.kind === 'itemModel' ? { parts: partsView(l.files, mats) } : {}),
         })),
         installed: rec && g ? { id: rec.id, layers: g.layers, enabled: rec.enabled !== false } : null,
         vrf: !!vrf(),
@@ -262,9 +262,45 @@ export function createHeroPaint({ gamePath, installer, library, vanilla, repaint
      */
     async install(hero: unknown, colors: unknown, label?: unknown, items?: unknown): Promise<LibRecord> {
       if (typeof hero !== 'string' || !HERO.test(hero)) throw new Error(t('Нет такого героя: {0}', String(hero)));
-      const picked = Object.fromEntries(Object.entries((colors || {}) as Record<string, unknown>).filter((e): e is [string, string] => !!parsePaint(e[1])));
-      if (!Object.keys(picked).length) throw new Error(t('Выбери цвет хотя бы для одного слоя'));
+      const picked = Object.fromEntries(Object.entries((colors || {}) as Record<string, unknown>).filter((e): e is [string, string] => !!splitKey(e[0]) && !!parseLook(e[1])));
+      const drawn = !!artDir && Object.keys(allArt(artDir, hero)).length > 0;
+      if (!Object.keys(picked).length && !drawn) throw new Error(t('Выбери цвет хотя бы для одного слоя'));
       return put(hero, typeof label === 'string' && label.trim() ? label.trim().slice(0, 80) : hero, picked, false, wornOf(items));
+    },
+
+    /** The model's colour textures named in `files` as small pictures with their colour zones, the
+     *  drawings of `layer` laid on (src/hero-paint-parts.ts). */
+    async parts(files: string[], hero: string, layer: string) {
+      let index;
+      try { index = pak01(); } catch { return {}; }
+      const exe = vrf();
+      const art = (f: string) => (artDir && HERO.test(hero) ? loadArt(artDir, hero, `${layer}@${partOf(f)}`) : null);
+      return partPictures(index, files, art, (f) => (exe ? decode(exe, f) : Promise.reject(new Error('no ValveResourceFormat'))), log);
+    },
+
+    /** One part's texture whole, as the game has it: what the window draws on (src/paint-art.ts). */
+    async artBase(file: string): Promise<string> {
+      if (!file.startsWith('materials/') || !file.endsWith('.vtex_c')) throw new Error('not a texture');
+      const data = pak01().read(file);
+      if (!data) throw new Error('not in the game');
+      const exe = vrf();
+      const png = pngFromVtex(data) ?? (exe ? await decode(exe, data) : null);
+      if (!png) throw new Error('no ValveResourceFormat');
+      return `data:image/png;base64,${png.toString('base64')}`;
+    },
+
+    /** Every drawing of a hero, by its part's key. */
+    art(hero: string): Record<string, string> { return artDir ? allArt(artDir, hero) : {}; },
+
+    /** A part's drawing kept, or dropped with null; a data URI as the window sends it. */
+    saveArt(hero: string, key: string, url: string | null): void {
+      if (!artDir) throw new Error('no place for drawings');
+      let png: Buffer | null = null;
+      if (url !== null) {
+        if (!url.startsWith('data:image/png;base64,')) throw new Error('not a PNG');
+        png = Buffer.from(url.slice('data:image/png;base64,'.length), 'base64');
+      }
+      try { saveArt(artDir, hero, key, png); } catch (err) { throw new Error(errorText(err)); }
     },
 
     /** After a Dota update: the records among `ids` built again with their colours, after this returns. */

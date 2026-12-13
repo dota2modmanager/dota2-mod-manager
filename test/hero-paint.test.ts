@@ -156,7 +156,7 @@ test("a worn item's own colour is its model's colour texture, painted in the mod
   const w = world(t, {}, {
     vanilla: ITEMS,
     entries: [entryAt(`${HELM}_c`, resource([['RERL', rerl([HELM_MAT])]])), entryAt(`${HELM_MAT}_c`, material), entryAt(`${HELM_COLOR}_c`, picture())],
-    repaint: (png, color, mode) => { painted.push([color.join(','), mode]); return Buffer.from('repainted'); },
+    repaint: (png, recipe) => { painted.push([recipe.base.color!.rgb.join(','), recipe.base.color!.mode]); return Buffer.from('repainted'); },
   });
   assert.ok(!w.paint.state('juggernaut').layers.some((l) => l.kind === 'itemModel'), 'an item nobody wears is no layer');
   const s = w.paint.state('juggernaut', ['4242', 'nonsense']);
