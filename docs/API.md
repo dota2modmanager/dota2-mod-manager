@@ -105,6 +105,8 @@ the code, not in this page.
 | [`src/hero-preview-picks.ts`](#srchero-preview-picksts) | Equipment metadata used to build the desktop preview. |
 | [`src/hero-preview.ts`](#srchero-previewts) | The models of a hero as the item builder dresses it, for the 3D preview in the hero's window |
 | [`src/hero-showcase.ts`](#srchero-showcasets) | How the game stages a hero on its loadout, for the 3D preview (issue #417), out of the game's |
+| [`src/highground-ribbon.ts`](#srchighground-ribbonts) | Lines on the ground as flat ribbons that hug the terrain (main's looks/highground.rs |
+| [`src/highground-vmdl.ts`](#srchighground-vmdlts) | A ribbon of lines on the ground made a model of the map (main's looks/highground_vmdl.rs): one of |
 | [`src/highground.ts`](#srchighgroundts) | The map's two grids, as main's looks/highground.rs reads them: Dota's navigation grid |
 | [`src/hud-repatch.ts`](#srchud-repatchts) | A HUD mod carried over to a patched Dota, where it was switched off before (src/game-repair.ts), |
 | [`src/hud-scale-service.ts`](#srchud-scale-servicets) | The in-game HUD laid out by hand, as a record in My mods (issue #420; the CSS is |
@@ -154,6 +156,7 @@ the code, not in this page.
 | [`src/item-visuals.ts`](#srcitem-visualsts) | What an item does to the game, read from its block in items_game ("visuals"), and what a mod |
 | [`src/kv3-blobs.ts`](#srckv3-blobsts) | Binary blobs in a KV3 block (src/kv3.ts): where they lie, how they are read, and how they are |
 | [`src/kv3-cells.ts`](#srckv3-cellsts) | The numbers in a parsed KV3 block (src/kv3.ts): read one where it lies, change it there, and the |
+| [`src/kv3-detach.ts`](#srckv3-detachts) | A KV3 node copied out of its block to be added elsewhere in the tree (main's formats/kv3.rs |
 | [`src/kv3-legacy.ts`](#srckv3-legacyts) | The older binary KV3, magic `VKV\\x03`, which versions 1 to 5 replaced (main's #800). The game |
 | [`src/kv3-walk.ts`](#srckv3-walkts) | The walk over a binary KV3 block's lanes (src/kv3.ts reads the header and the buffers; the older |
 | [`src/kv3-write.ts`](#srckv3-writets) | A KV3 block written anew from its tree (src/kv3.ts), for changes that are more than a number: |
@@ -161,6 +164,7 @@ the code, not in this page.
 | [`src/large-answer.ts`](#srclarge-answerts) | An answer too big for one IPC message. |
 | [`src/library-pick.ts`](#srclibrary-pickts) | A library cosmetic as the self-contained pick a preset keeps. |
 | [`src/library.ts`](#srclibraryts) | Library: manifest of installed mods + presets |
+| [`src/line-material.ts`](#srcline-materialts) | The material a ground line wears (main's looks/highground_vmdl.rs pick_tinted_material): a solid |
 | [`src/loadout-material.ts`](#srcloadout-materialts) | Native Dota material inputs for the bundled loadout shader. PBR metalness is not a substitute |
 | [`src/loadout-pedestal.ts`](#srcloadout-pedestalts) | A pedestal of its own for one hero, sewn into the hero's loadout animation. The game draws one |
 | [`src/loadout-resources.ts`](#srcloadout-resourcests) | Complete effect dependencies for the real loadout runtime, shared by hero and recolor views. |
@@ -175,7 +179,11 @@ the code, not in this page.
 | [`src/map-ground.ts`](#srcmap-groundts) | Ground from another of the game's maps for the Optimization window (main's looks/map_ground.rs): |
 | [`src/map-layers.ts`](#srcmap-layersts) | The trees and props of the map's world layers, put into the 3D view's copy of the map (main's |
 | [`src/map-lights.ts`](#srcmap-lightsts) | The light of a map's zones for the Optimization window's 3D map (main's looks/map_build.rs |
+| [`src/map-line-style.ts`](#srcmap-line-stylets) | How the map's ground lines look (`mapLineStyle` in settings, main's looks/map_line_style.rs): a |
 | [`src/map-looks-service.ts`](#srcmap-looks-servicets) | Towers and trees from the game's own looks, per side, built in the app (issues #446, #421). |
+| [`src/map-marks-extract.ts`](#srcmap-marks-extractts) | Where each ground mark goes, read off the map's entity lumps and world node (main's |
+| [`src/map-marks-ward.ts`](#srcmap-marks-wardts) | A cliff ward spot's outline (main's looks/map_marks_ward.rs): the walkable cliff top around the |
+| [`src/map-marks.ts`](#srcmap-marksts) | The map's ground marks, laid beside the high-ground line (main's looks/map_marks.rs), each layer a |
 | [`src/map-meshopt.ts`](#srcmap-meshoptts) | The map's geometry in meshoptimizer's codecs (main's looks/meshopt.rs), so the Optimization |
 | [`src/map-mod-trees.ts`](#srcmap-mod-treests) | A catalog Trees mod shown on the Optimization window's map before it goes in (main's |
 | [`src/map-optimize-files.ts`](#srcmap-optimize-filests) | What goes in place of a file Optimization takes (src/map-optimize.ts; main's looks/map_optimize.rs): |
@@ -5966,6 +5974,142 @@ The stage for a hero.
 @param keys      the entries to look for, the most particular first: the body's model, then the hero
 ```
 
+## src/highground-ribbon.ts
+
+Lines on the ground as flat ribbons that hug the terrain (main's looks/highground.rs
+build_ribbon_mesh and build_polylines_ribbon): the high-ground line, and every ground mark's
+outline (src/map-marks.ts). World units, Z up; float32 as main computes them.
+
+### `RIBBON_HALF_WIDTH`
+
+```ts
+export const RIBBON_HALF_WIDTH = 6
+```
+
+The high-ground ribbon's half-width (12 units wide), and how far above the ground it floats.
+
+### `RIVER_WATER_Z`
+
+```ts
+export const RIVER_WATER_Z = 16
+```
+
+The river's water surface on the default map: a mark on the river bed would sit under it.
+
+### `RibbonMesh`
+
+```ts
+export interface RibbonMesh { positions: [number, number, number][]; uvs: [number, number][]; indices: number[]; min: number[]; max: number[] }
+```
+
+A ribbon's triangles.
+
+### `RibbonPolyline`
+
+```ts
+export interface RibbonPolyline { points: [number, number][]; fallbackZ: number; closed: boolean }
+```
+
+An open or closed line to lay as a ribbon (a closed one does not repeat its first point).
+
+### `RibbonStyle`
+
+```ts
+export interface RibbonStyle { halfWidth: number; zLift: number; clearRadius: number; maxSegmentLen: number }
+```
+
+A mark layer's ribbon: its half-width, lift, how far around it the highest ground is looked for,
+and the longest segment before one is cut so a straight border hugs a slope (0: never).
+
+### `buildPolylinesRibbon`
+
+```ts
+export function buildPolylinesRibbon(lines: RibbonPolyline[], vhcg: HeightGrid, style: RibbonStyle): RibbonMesh
+```
+
+Open or closed lines (rectangles, polygons, circles) as one ribbon with mitred corners, never under the river's water.
+
+### `buildRibbonMesh`
+
+```ts
+export function buildRibbonMesh(lines: EdgeLine[], vhcg: HeightGrid, halfWidth: number): RibbonMesh
+```
+
+Each high-ground line as a ribbon, its edges at the highest ground around them so it clears the stair steps.
+
+## src/highground-vmdl.ts
+
+A ribbon of lines on the ground made a model of the map (main's looks/highground_vmdl.rs): one of
+the map's own embedded-mesh world-node models patched to carry the ribbon's vertices and indices
+(no Workshop compiler needed), registered as a scene object in maps/dota/worldnodes/n0.vwnod_c and
+named in maps/dota.vmap_c. The high-ground line is the first such layer; the marks are the rest.
+
+### `MODEL_PATH`
+
+```ts
+export const MODEL_PATH = 'maps/dota/worldnodes/mm_highground_line.vmdl'
+```
+
+The high-ground line's model inside maps/dota.vpk (without _c).
+
+### `f32ToF16`
+
+```ts
+export function f32ToF16(v: number): number
+```
+
+A float32 as IEEE binary16, as main rounds it.
+
+### `makeLineVmdl`
+
+```ts
+export function makeLineVmdl(template: Buffer, mesh: RibbonMesh, modelName: string, material: string, tintLinear: Rgb, upNormal = UP_NORMAL): Buffer
+```
+
+A compiled model carrying `mesh`, patched from a template world-node model of the map (20-byte
+vertices: position, half-float UV, packed normal).
+
+### `isGoodTemplate`
+
+```ts
+export function isGoodTemplate(file: Buffer): boolean
+```
+
+A single-draw-call, 20-byte embedded-mesh world-node model (position at 0, UV at 12, normal at 16).
+
+### `injectIntoWorldnode`
+
+```ts
+export function injectIntoWorldnode(vwnod: Buffer, modelPath: string, overlay: boolean): Buffer
+```
+
+The world node with a scene object for `modelPath` added: a copy of an overlay's (`overlay`) or of
+a static object that casts no shadow, at the origin, lit at each vertex, on the base layer.
+
+### `injectRibbonLayer`
+
+```ts
+export function injectRibbonLayer(entries: VpkEntry[], mesh: RibbonMesh, modelPath: string, material: LineMaterial | null, fallbackLinear: Rgb): void
+```
+
+A ribbon put in `entries` as a model of its own, named by the world node and the map, with its material.
+
+### `readEntry`
+
+```ts
+export const readEntry = (entries: VpkEntry[], defaultMap: VpkIndex, p: string)
+```
+
+The file a build reads: the built map's own, else the game's default map's.
+
+### `addHighgroundLine`
+
+```ts
+export function addHighgroundLine(entries: VpkEntry[], defaultMap: VpkIndex, material: LineMaterial | null, style: LineStyle): number
+```
+
+The high-ground line traced off the map's grids and put in `entries`; how many lines were drawn.
+
 ## src/highground.ts
 
 The map's two grids, as main's looks/highground.rs reads them: Dota's navigation grid
@@ -5973,6 +6117,14 @@ The map's two grids, as main's looks/highground.rs reads them: Dota's navigation
 128-unit grid whose subdivided cells hold a fine heightfield). Optimization reads them to keep the
 props a hero walks around (src/map-walk.ts); the high-ground line traces its ramps on them.
 The numbers are float32s, as in main, so a height lands where main's lands.
+
+### `EMPTY_Z`
+
+```ts
+export const EMPTY_Z = -10_000
+```
+
+The height grid's value for a cell with no ground.
 
 ### `GridNav`
 
@@ -6005,6 +6157,38 @@ export function parseHeightGrid(data: Buffer): HeightGrid
 ```
 
 The height grid out of maps/dota.vhcg; throws on a file that is not one.
+
+### `LEVELS`
+
+```ts
+export const LEVELS = [1, 2, 3, 4].map((k) => k * STEP_HEIGHT - THRESHOLD_OFFSET)
+```
+
+The elevations traced: river to low ground, low to high, high to the fountain, the cliffs.
+
+### `EdgeLine`
+
+```ts
+export interface EdgeLine { zThreshold: number; points: [number, number, number][] }
+```
+
+One connected stretch of the high-ground line across a walkable ramp.
+
+### `lineLength`
+
+```ts
+export const lineLength = (l: { points: number[][] }) => l.points.slice(1).reduce((a, p, i) => f(a + f(Math.hypot(p[0] - l.points[i][0], p[1] - l.points[i][1]))), 0)
+```
+
+A line's length on the ground.
+
+### `deriveEdges`
+
+```ts
+export function deriveEdges(vhcg: HeightGrid, gnv: GridNav): EdgeLine[]
+```
+
+Every walkable high-ground line of the map.
 
 ## src/hud-repatch.ts
 
@@ -9326,6 +9510,45 @@ every lane the length it was.
 @returns whether the value could be set
 ```
 
+## src/kv3-detach.ts
+
+A KV3 node copied out of its block to be added elsewhere in the tree (main's formats/kv3.rs
+detached and looks/highground_vmdl.rs set_num): every number of the copy carries its own bytes
+(`raw`) instead of pointing into the block's buffers, so changing the copy leaves the node it was
+made from as it was, and src/kv3-write.ts writes the copy's own values.
+
+### `detached`
+
+```ts
+export function detached(kv: Kv3Block, node: Kv3Node): Kv3Node
+```
+
+A deep copy of `node` whose numbers carry their own bytes.
+
+### `setNum`
+
+```ts
+export function setNum(kv: Kv3Block, node: Kv3Node, v: number): void
+```
+
+Set a number where it lies, or, for a detached or type-only one, give it bytes of its own.
+
+### `setVec3`
+
+```ts
+export function setVec3(kv: Kv3Block, node: Kv3Node | undefined, v: [number, number, number]): void
+```
+
+Set each of a vector's three numbers.
+
+### `setBool`
+
+```ts
+export function setBool(node: Kv3Node, v: boolean): void
+```
+
+Set a boolean: a byte where it has one, else its type (13 true, 14 false).
+
 ## src/kv3-legacy.ts
 
 The older binary KV3, magic `VKV\x03`, which versions 1 to 5 replaced (main's #800). The game
@@ -9575,6 +9798,70 @@ export class Library
 ```
 
 _No description in the source._
+
+## src/line-material.ts
+
+The material a ground line wears (main's looks/highground_vmdl.rs pick_tinted_material): a solid
+opaque white or neutral material of pak01, copied under a path of the app's own and tinted, so
+neither a terrain's pak nor Optimization's groups overwrite or hide it.
+
+### `LINE_MATERIAL`
+
+```ts
+export const LINE_MATERIAL = 'materials/d2mm_highground_line.vmat'
+```
+
+The high-ground line's own material.
+
+### `LINE_SRGB`
+
+```ts
+export const LINE_SRGB: Rgb = [0.95, 0.16, 0.12]
+```
+
+The high-ground line's red-orange, before the brightness.
+
+### `LineMaterial`
+
+```ts
+export interface LineMaterial { path: string; bytes: Buffer | null; overlay: boolean; tintLinear: Rgb }
+```
+
+A line's material: the path its model names, the bytes to bundle (none for the map's own), whether
+it is an overlay (F_OVERLAY), and the tint its draw call carries (white when the material holds it).
+
+### `srgbToLinear`
+
+```ts
+export const srgbToLinear = (c: Rgb): Rgb => c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as Rgb
+```
+
+sRGB (0..1) in linear light, for a draw call's m_vTintColor.
+
+### `setMaterialColor`
+
+```ts
+export function setMaterialColor(file: Buffer, name: string, srgb: Rgb): [Buffer, boolean]
+```
+
+Every g_vColorTint of a material set to `srgb`, the material renamed; whether a tint was written.
+
+### `pickTintedMaterial`
+
+```ts
+export function pickTintedMaterial(pak: VpkIndex, path: string, tinted: Rgb, fallbackLinear: Rgb): LineMaterial | null
+```
+
+A solid opaque white material of pak01 copied to `path` (no _c) and tinted to `tinted` (sRGB, the
+brightness in); null when pak01 has none.
+
+### `pickLineMaterial`
+
+```ts
+export function pickLineMaterial(pak: VpkIndex, style: LineStyle): LineMaterial | null
+```
+
+The high-ground line's material, in the style's colour.
 
 ## src/loadout-material.ts
 
@@ -10569,6 +10856,169 @@ export function mapLights(map: string): Record<string, Look> | null
 
 The light of the map archive at `map`, kept while the file stays the same; null when it cannot be read.
 
+## src/map-line-style.ts
+
+How the map's ground lines look (`mapLineStyle` in settings, main's looks/map_line_style.rs): a
+colour per mark, one brightness for all of them and one width. The high-ground line
+(src/highground-vmdl.ts) and every ground mark (src/map-marks.ts) read it when the map is built.
+
+Brightness, not see-through: the lines are static meshes of the world node wearing a stock opaque
+white material, which ignores a draw call's alpha, so the "opacity" scales the colour (and the
+window calls the slider brightness). The setting's shape is checked in src/channel-args.ts.
+
+### `HIGHGROUND_LINE`
+
+```ts
+export const HIGHGROUND_LINE = 'terrain:highground-line'
+```
+
+The high-ground line's name in a map record (main's map_make.rs), and each mark's after it.
+
+### `CAMP_BORDERS`
+
+```ts
+export const CAMP_BORDERS = 'terrain:camp-borders'
+```
+
+The neutral camps' spawn boxes.
+
+### `WARD_SPOTS`
+
+```ts
+export const WARD_SPOTS = 'terrain:ward-spots'
+```
+
+The cliffs' ward spots.
+
+### `NO_WARD_ZONES`
+
+```ts
+export const NO_WARD_ZONES = 'terrain:no-ward-zones'
+```
+
+Where no ward may stand: the fountains, Roshan's pits, the Dire secret shop.
+
+### `RUNE_SPOTS`
+
+```ts
+export const RUNE_SPOTS = 'terrain:rune-spots'
+```
+
+The rune spawns.
+
+### `WARD_VISION`
+
+```ts
+export const WARD_VISION = 'terrain:ward-vision'
+```
+
+The vision a ward on each cliff would have, dashed (it took the place of `terrain:watcher-radius`, which now draws nothing).
+
+### `ROSHAN_PIT`
+
+```ts
+export const ROSHAN_PIT = 'terrain:roshan-pit'
+```
+
+Roshan's pits, where Roshan can be attacked.
+
+### `TORMENTOR_AREA`
+
+```ts
+export const TORMENTOR_AREA = 'terrain:tormentor-area'
+```
+
+The Tormentor's area round both pads.
+
+### `MARKS`
+
+```ts
+export const MARKS = [HIGHGROUND_LINE, CAMP_BORDERS, WARD_SPOTS, NO_WARD_ZONES, RUNE_SPOTS, WARD_VISION, ROSHAN_PIT, TORMENTOR_AREA]
+```
+
+Every mark a colour may be kept for.
+
+### `SETTING`
+
+```ts
+export const SETTING = 'mapLineStyle'
+```
+
+The settings key.
+
+### `LINE_TINT_SCALE`
+
+```ts
+export const LINE_TINT_SCALE = 0.7
+```
+
+The brightness every line colour is scaled by unless the user sets one: lines blend into the ground.
+
+### `Rgb`
+
+```ts
+export type Rgb = [number, number, number]
+```
+
+A colour, each channel 0 to 1.
+
+### `LineStyle`
+
+```ts
+export interface LineStyle
+```
+
+A line style as main reads it.
+
+### `parseHex`
+
+```ts
+export function parseHex(s: unknown): Rgb | null
+```
+
+`#rrggbb` as sRGB 0..1.
+
+### `lineStyleOf`
+
+```ts
+export function lineStyleOf(v: unknown): LineStyle
+```
+
+A `mapLineStyle` value read, numbers out of range clamped and bad colours dropped, so a
+hand-edited settings file never breaks a map build.
+
+### `colorOf`
+
+```ts
+export const colorOf = (s: LineStyle, mark: string, stock: Rgb): Rgb => s.colors.get(mark) ?? stock
+```
+
+The colour a mark is drawn in before the brightness: the user's, else its own.
+
+### `tintOf`
+
+```ts
+export const tintOf = (s: LineStyle, mark: string, stock: Rgb): Rgb => colorOf(s, mark, stock).map((c) => c * s.opacity) as Rgb
+```
+
+The sRGB tint written into the material: the mark's colour times the brightness.
+
+### `halfWidth`
+
+```ts
+export const halfWidth = (s: LineStyle, base: number) => Math.fround(base * s.width)
+```
+
+A line's half-width, scaled by the style's width (float32).
+
+### `lineStyleJson`
+
+```ts
+export function lineStyleJson(s: LineStyle): { opacity: number; width: number; colors: Record<string, string> }
+```
+
+The style in the `mapLineStyle` shape, as decor:state sends it.
+
 ## src/map-looks-service.ts
 
 Towers and trees from the game's own looks, per side, built in the app (issues #446, #421).
@@ -10624,6 +11074,243 @@ export function createMapLooks({ gamePath, installer, library, log = () => {} }:
 ```
 
 The service the map:* channels call, over the game folder, the installer and the library.
+
+## src/map-marks-extract.ts
+
+Where each ground mark goes, read off the map's entity lumps and world node (main's
+looks/map_marks.rs extract_*): a brush's footprint out of its model's physics hulls (camps' spawn
+boxes, no-ward zones, Roshan's pits), an entity's place (runes, Tormentors) and the carved-eye
+markers of the cliffs' ward spots. The built map's lumps first, the default map's when it has none.
+
+### `MarkPolygon`
+
+```ts
+export interface MarkPolygon { name: string; points: P2[]; fallbackZ: number }
+```
+
+A footprint on the ground, in world XY.
+
+### `MarkSpot`
+
+```ts
+export interface MarkSpot { name: string; pos: V3 }
+```
+
+A point mark (a rune spawn, a Tormentor), in world units.
+
+### `convexHull2d`
+
+```ts
+export function convexHull2d(input: P2[]): P2[]
+```
+
+The 2D convex hull, counter-clockwise (Andrew's monotone chain).
+
+### `polygonArea`
+
+```ts
+export function polygonArea(pts: P2[]): number
+```
+
+A polygon's area.
+
+### `extractCampBorders`
+
+```ts
+export function extractCampBorders(entries: VpkEntry[], defaultMap: VpkIndex): MarkPolygon[]
+```
+
+The neutral camps' spawn boxes: the trigger volumes their spawners name.
+
+### `extractBrushClass`
+
+```ts
+export function extractBrushClass(entries: VpkEntry[], defaultMap: VpkIndex, cls: string): MarkPolygon[]
+```
+
+Every brush of one class that does not start disabled (trigger_no_wards, trigger_boss_attackable).
+
+### `extractRuneSpots`
+
+```ts
+export const extractRuneSpots = (entries: VpkEntry[], defaultMap: VpkIndex)
+```
+
+The rune spawners, power and water in the river and bounty in the jungle.
+
+### `extractTormentors`
+
+```ts
+export const extractTormentors = (entries: VpkEntry[], defaultMap: VpkIndex)
+```
+
+The Tormentor's pads: its spawners, and the start points named miniboss_location.
+
+### `extractWardSpots`
+
+```ts
+export function extractWardSpots(entries: VpkEntry[], defaultMap: VpkIndex): V3[]
+```
+
+The cliffs' ward spots: the carved-eye markers the world node stands.
+
+## src/map-marks-ward.ts
+
+A cliff ward spot's outline (main's looks/map_marks_ward.rs): the walkable cliff top around the
+carved-eye marker where a ward may stand (the navigation grid's walkable bit set, its no-ward bit
+clear, at the top's height), flood-filled and traced round its outer edge; the height grid's flat
+top when there is no navigation grid, and a circle when neither gives a closed region.
+
+### `WARD_SPOT_RADIUS`
+
+```ts
+export const WARD_SPOT_RADIUS = 64
+```
+
+A ward spot's circle when its cliff top cannot be traced.
+
+### `WARD_SPOT_SEGMENTS`
+
+```ts
+export const WARD_SPOT_SEGMENTS = 24
+```
+
+The sides of a ward spot's circle.
+
+### `circlePolyline`
+
+```ts
+export function circlePolyline(center: number[], radius: number, segments: number): RibbonPolyline
+```
+
+A closed circle round a point.
+
+### `wardSpotOutline`
+
+```ts
+export function wardSpotOutline(pos: number[], gnv: GridNav | null, vhcg: HeightGrid): RibbonPolyline
+```
+
+A ward spot's wardable cliff-top outline.
+
+## src/map-marks.ts
+
+The map's ground marks, laid beside the high-ground line (main's looks/map_marks.rs), each layer a
+model and material of its own (src/highground-vmdl.ts) in a colour of src/map-line-style.ts:
+- the neutral camps' spawn boxes (the trigger volumes their spawners name);
+- the cliffs' ward spots, traced round each carved-eye marker (src/map-marks-ward.ts);
+- the no-ward zones (fountains, Roshan's pits, the Dire secret shop);
+- the rune spawns, a circle hugging each spawn's glow;
+- a ward's vision from each hill of cliff ward spots, dashed: what a ward placed there would see
+  (a Watcher circle was here until 2026-12-11: its vision changes by day and night, a static mark cannot);
+- Roshan's pits, the volume where Roshan can be attacked;
+- the Tormentor's area, the 1200 of its shield's reflection around both pads.
+Where each goes is read off the map (src/map-marks-extract.ts).
+
+### `LAYERS`
+
+```ts
+export const LAYERS =
+```
+
+Every mark's layer by its key in a map record's flags.
+
+### `Layer`
+
+```ts
+export type Layer = keyof typeof LAYERS
+```
+
+A mark's key.
+
+### `MarksFlags`
+
+```ts
+export type MarksFlags = Partial<Record<Layer, boolean>>
+```
+
+Which layers a map record asks for.
+
+### `RUNE_SPOT_RADIUS`
+
+```ts
+export const RUNE_SPOT_RADIUS = 44, TORMENTOR_AREA_RADIUS = 1200
+```
+
+A rune spawn's circle, and a Tormentor's area.
+
+### `WARD_VISION_RADIUS`
+
+```ts
+export const WARD_VISION_RADIUS = 1600, WARD_VISION_DASHES = 72, WARD_HILL_GAP = 400
+```
+
+An Observer Ward's day vision, unless the game's npc_units.txt says otherwise; its dashes; and how near two spots are to be one hill.
+
+### `flagsOf`
+
+```ts
+export const flagsOf = (names: string[]): MarksFlags
+```
+
+The flags a map record's names ask for.
+
+### `parseUnitProperty`
+
+```ts
+export function parseUnitProperty(text: string, unit: string, prop: string): number | null
+```
+
+A positive number of a unit's block in npc_units.txt (any case).
+
+### `wardHills`
+
+```ts
+export function wardHills(spots: number[][]): [number, number, number][]
+```
+
+The cliffs a ward stands on, one per hill (spots nearer each other than WARD_HILL_GAP, or through
+a chain of them), each its middle.
+
+### `dashedCircle`
+
+```ts
+export function dashedCircle(center: number[], radius: number, dashes: number): RibbonPolyline[]
+```
+
+A circle as `dashes` open arcs, each as long as the gap after it.
+
+### `MarksMaterials`
+
+```ts
+export interface MarksMaterials { materials: Partial<Record<Layer, LineMaterial | null>>; wardVisionRadius: number | null }
+```
+
+Each asked-for layer's tinted material out of pak01, and a ward's vision read off the game.
+
+### `pickMarkMaterials`
+
+```ts
+export function pickMarkMaterials(pak: VpkIndex, flags: MarksFlags, style: N.LineStyle): MarksMaterials
+```
+
+The materials and ward vision for the layers `flags` asks for.
+
+### `MarksCounts`
+
+```ts
+export type MarksCounts = Partial<Record<Layer | 'wardHills', number>>
+```
+
+How many of each were laid, for the build's log and the tests.
+
+### `addMapMarks`
+
+```ts
+export function addMapMarks(entries: VpkEntry[], defaultMap: VpkIndex, flags: MarksFlags, mats: MarksMaterials, style: N.LineStyle): MarksCounts
+```
+
+The asked-for layers put in `entries`, each its own model and material, widths and colours by the style.
 
 ## src/map-meshopt.ts
 

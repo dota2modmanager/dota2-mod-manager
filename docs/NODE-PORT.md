@@ -312,6 +312,18 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     or another installed mod still plays is spared. On this machine's game the plan comes in 2.8 s
     and is main's to the entry: 5,346 files in the same groups with the same fills, the same
     samples.
+  - The high-ground line and the ground marks a map record can carry (`src/map-line-style.ts`,
+    `src/highground.ts` ramps, `src/highground-ribbon.ts`, `src/highground-vmdl.ts`,
+    `src/line-material.ts`, `src/kv3-detach.ts`, `src/map-marks.ts`, `src/map-marks-extract.ts`,
+    `src/map-marks-ward.ts`): from `looks/map_line_style.rs`, `highground.rs`, `highground_vmdl.rs`
+    and `map_marks.rs`. The ramps traced where the ground crosses a tier and a hero can walk, the
+    camps' spawn boxes, the cliffs' ward spots, the no-ward zones, the runes, a ward's vision from
+    each hill, Roshan's pits and the Tormentor's area, each a ribbon in a model patched from one of
+    the map's own, its colour and width by `mapLineStyle`. On this machine's game every file comes
+    out as main's to the byte (101 ramps, 28 camps, 4 ward spots, 5 no-ward zones, 4 runes, 4 hills,
+    2 pits, 2 Tormentors), but for 28 of the ward vision's 2,880 vertices, within 8 ulps of a float
+    (0.00025 units: Rust's f32 sine against JavaScript's double one). 2.7 s, main 0.8 s. They go on
+    the map with the map record's port.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 
