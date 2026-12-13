@@ -49,6 +49,7 @@ import { createMainWindow, clampZoom, workAreaFrom } from './main-window.ts';
 import { attachDevHarness } from './dev-harness.ts';
 import { createGameUpkeep, dotaIsRunning } from './game-upkeep.ts';
 import { createBackgroundFit } from './background-fit-service.ts';
+import { carryOverFor } from './hud-repatch.ts';
 import { watchGame } from './game-launch.ts';
 import type { AppContext, AppProgress } from './app-context.ts';
 import type { BrowserWindow } from 'electron';
@@ -169,7 +170,7 @@ async function start(): Promise<void> {
     settings, installer, library, schemaService, updateImpact, reconcileCursors: cursors.reconcileCursors, diag,
     rebuildGenerated: (ids) => [...arcana.rebuild(ids), ...services.mapLooks.rebuild(ids), ...services.menuBackground.rebuild(ids), ...services.hudScale.rebuild(ids), ...services.effectEdit.rebuild(ids), ...services.rankLook.rebuild(ids), ...services.mapDecor.rebuild(ids), ...services.heroPaint.rebuild(ids), ...services.abilityIcons.rebuild(ids), ...services.wardRings.rebuild(ids), ...backgroundFit.rebuild(ids)], wardRings: services.wardRings, particleCheck: services.particleCheck, backgroundFit,
     send: (repair) => windowOpen()?.webContents.send('patch-repair', repair),
-    findGame: findDotaGamePath, validGame: validateGamePath,
+    findGame: findDotaGamePath, validGame: validateGamePath, carryOver: carryOverFor({ installer, library, gamePath: () => settings.get('dotaGamePath') }),
   });
   await upkeep.atStart();
 

@@ -135,6 +135,10 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     bakes Techies' own particles, as the Terrorblade arcana's does.
   - HUD editor: a tint greys the panel before its `wash-color` (#1117), and a moved event feed
     keeps the game's `scaleY(-1)` after the shift, so its text stays upright (#1049).
+  - A HUD is carried over to a patched game instead of switched off (#808, `src/hud-repatch.ts`):
+    when a mod's old layouts or scripts would stop the start, its own files whose game file
+    changed are dropped and its stylesheets are merged into the game's new ones, so its look
+    stays. A mod that still fails is switched off as before.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

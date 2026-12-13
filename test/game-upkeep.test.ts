@@ -40,7 +40,7 @@ function stand({ game = null as string | null, running = false, stored = {} as R
   failLegacy = false, slotsMoved = 0, findGame = async (): Promise<string | null> => null,
   reach = null as (() => { from: string | null; to: string | null; ids: string[] } | null) | null, mods = [] as Rec[],
   rebuild = undefined as ((ids: string[]) => string[]) | undefined, cleared = [] as string[],
-  impact = {} as { marked?: () => Map<string, { changed: string[] }>; mapMoved?: () => boolean }, switched = [] as string[], failSwitch = '', particleRuns = null as string[] | null, present = null as ((r: Rec) => boolean) | null } = {}) {
+  impact = {} as { marked?: () => Map<string, { changed: string[] }>; mapMoved?: () => boolean }, switched = [] as string[], failSwitch = '', particleRuns = null as string[] | null, present = null as ((r: Rec) => boolean) | null, carryOver = undefined as ((r: Rec, changed: readonly string[]) => boolean) | undefined } = {}) {
   const store = new Map<string, unknown>(Object.entries({ dotaGamePath: game, ...stored }));
   const said: string[] = [];
   const sent: PatchRepair[] = [];
@@ -71,6 +71,7 @@ function stand({ game = null as string | null, running = false, stored = {} as R
     } as never,
     updateImpact: reach ? { check: reach, clear: (id: string) => { cleared.push(id); return true; }, ...impact } as never : null,
     rebuildGenerated: rebuild,
+    carryOver: carryOver as never,
     reconcileCursors: () => { asked.push('cursors'); },
     wardRings: { reconcile: (on: boolean) => { asked.push(`rings ${on}`); } },
     particleCheck: particleRuns ? { run: async () => { particleRuns.push('run'); } } : null,
@@ -274,6 +275,27 @@ test('after a patch, a mod with the old interface layouts or scripts is switched
   assert.deepEqual(switched, ['installer hud false', 'library hud false'], 'one file transaction each; a mod already off is left');
   assert.ok(s.said.includes('update impact: could not switch off locked: pak locked'));
   assert.ok(s.said.includes('update impact: switched off 1 mod(s) with pre-patch interface files'));
+});
+
+test('after a patch, a HUD is carried over to the new interface first, and switched off only with nothing left (#808)', async (t) => {
+  const game = fakeGame(t, { build: '6946' });
+  const mods: Rec[] = [
+    { id: 'hud', name: 'Golden HUD', files: ['pak30_dir.vpk'] },
+    { id: 'bare', name: 'Layout only', files: ['pak31_dir.vpk'] },
+    { id: 'odd', name: 'Odd HUD', files: ['pak32_dir.vpk'] },
+  ];
+  const changed = ['panorama/layout/hud/hud_reborn.vxml_c'];
+  const marks = new Map(mods.map((m) => [m.id, { changed }]));
+  const switched: string[] = [];
+  const asked: string[] = [];
+  const s = stand({ game, mods, switched, impact: { marked: () => marks }, reach: () => ({ from: '6944', to: '6946', ids: ['hud', 'bare', 'odd'] }),
+    carryOver: (r, c) => { asked.push(`${r.id} ${c.join()}`); if (r.id === 'odd') throw new Error('unreadable pak'); return r.id === 'hud'; } });
+  await s.upkeep.repairAfterPatch();
+  assert.deepEqual(asked, ['hud panorama/layout/hud/hud_reborn.vxml_c', 'bare panorama/layout/hud/hud_reborn.vxml_c', 'odd panorama/layout/hud/hud_reborn.vxml_c']);
+  assert.deepEqual(s.sent.at(-1)?.touched, { build: '6946', mods: ['Golden HUD', 'Layout only', 'Odd HUD'], off: ['Layout only', 'Odd HUD'], carried: ['Golden HUD'] });
+  assert.ok(!switched.includes('installer hud false'), 'the carried HUD stays on');
+  assert.ok(s.said.includes('update impact: could not carry odd over to the patched game: unreadable pak'));
+  assert.ok(s.said.includes('update impact: carried 1 mod(s) over to the patched game\'s interface'));
 });
 
 test('a patch that moves the game\'s map builds the own map again on it, even when no CRC moved', async (t) => {

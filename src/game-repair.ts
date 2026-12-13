@@ -7,6 +7,7 @@
  */
 import { gameStamp } from './patch-watch.ts';
 import { errorText } from './error-text.ts';
+import type { CarryOver } from './hud-repatch.ts';
 import { FileTx } from './file-tx.ts';
 import type { Settings } from './settings.ts';
 import type { Installer } from './installer.ts';
@@ -50,7 +51,7 @@ export type Stuck = { id: string; name: string };
 export const REPAIR_RETRY_MS = 20000;
 
 /** The repair, over the services src/game-upkeep.ts already holds. */
-export function createGameRepair({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, diag, send, isRunning, steamBusy = () => null, retryMs = REPAIR_RETRY_MS, now = Date.now }: {
+export function createGameRepair({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, carryOver = () => false, diag, send, isRunning, steamBusy = () => null, retryMs = REPAIR_RETRY_MS, now = Date.now }: {
   settings: Pick<Settings, 'get' | 'set'>;
   installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed'> & Partial<Pick<Installer, 'setEnabled' | 'log' | 'langPrimaryPresent'>>;
   library: Pick<Library, 'list'> & Partial<Pick<Library, 'setEnabled' | 'removeRecord'>>;
@@ -59,6 +60,8 @@ export function createGameRepair({ settings, installer, library, schemaService, 
   updateImpact?: Pick<ReturnType<typeof createUpdateImpact>, 'check' | 'clear'> & Partial<Pick<ReturnType<typeof createUpdateImpact>, 'marked' | 'mapMoved'>> | null;
   /** builds again the mods the app built out of the game's files; returns the ids it built */
   rebuildGenerated?: (ids: string[]) => string[];
+  /** builds a HUD's pak again on the patched game (src/hud-repatch.ts); left out, it is switched off */
+  carryOver?: CarryOver;
   diag: (msg: string) => void;
   /** tells the window what the repair did */
   send: (repair: PatchRepair) => void;
@@ -181,8 +184,9 @@ export function createGameRepair({ settings, installer, library, schemaService, 
       if (!reached || !left.length) return undefined;
       const names = new Map(library.list().map((r) => [r.id, r.name]));
       const nameOf = (id: string) => names.get(id) || id;
-      const off = switchOffCrashing(left).map(nameOf);
-      return { build: reached.to, mods: left.map(nameOf), ...(off.length ? { off } : {}) };
+      const done = switchOffCrashing(left);
+      const [off, carried] = [done.off.map(nameOf), done.carried.map(nameOf)];
+      return { build: reached.to, mods: left.map(nameOf), ...(off.length ? { off } : {}), ...(carried.length ? { carried } : {}) };
     } catch (err) {
       diag(`update impact skipped: ${errorText(err)}`);
       return undefined;
@@ -190,28 +194,31 @@ export function createGameRepair({ settings, installer, library, schemaService, 
   }
 
   /**
-   * Switch off the mods whose old interface files would stop Dota from starting, and say which.
-   * A mod that puts back an older copy of Panorama's layouts or scripts (a HUD) leaves the patched
-   * game unable to load its interface: on 7.42 Dota stopped at start with "Unable to load layout
-   * file hud/hud_reborn.xml" for everyone with such a HUD on, and the way out was to find and
-   * remove the mod by hand. Pictures, sounds and styles from before a patch only look old, so
-   * those mods stay on with their mark.
+   * Carry the mods whose old Panorama layouts or scripts would stop Dota at start (a HUD on 7.42:
+   * "Unable to load layout file hud/hud_reborn.xml") over to the patched game (src/hud-repatch.ts,
+   * #808), and switch off those with nothing left; say which went which way. Old pictures, sounds
+   * and styles only look old: those mods stay on, marked.
    */
-  function switchOffCrashing(ids: string[]): string[] {
-    if (!updateImpact?.marked || !installer.setEnabled || !library.setEnabled) return [];
-    const marks = updateImpact.marked();
+  function switchOffCrashing(ids: string[]): { off: string[]; carried: string[] } {
     const off: string[] = [];
+    const carried: string[] = [];
+    if (!updateImpact?.marked || !installer.setEnabled || !library.setEnabled) return { off, carried };
+    const marks = updateImpact.marked();
     for (const id of ids) {
       const mark = marks.get(id);
       const rec = library.list().find((r) => r.id === id);
       if (!mark || !breaksStart(mark.changed) || !rec || rec.enabled === false) continue;
       try {
+        if (carryOver(rec, mark.changed)) { carried.push(id); continue; }
+      } catch (err) { diag(`update impact: could not carry ${id} over to the patched game: ${errorText(err)}`); }
+      try {
         FileTx.run(() => { installer.setEnabled!(rec.files, false, rec.id); library.setEnabled!(rec.id, false); }, installer.log);
         off.push(id);
       } catch (err) { diag(`update impact: could not switch off ${id}: ${errorText(err)}`); }
     }
+    if (carried.length) diag(`update impact: carried ${carried.length} mod(s) over to the patched game's interface`);
     if (off.length) diag(`update impact: switched off ${off.length} mod(s) with pre-patch interface files`);
-    return off;
+    return { off, carried };
   }
 
   function setPatchRepair(next: PatchRepair): void {

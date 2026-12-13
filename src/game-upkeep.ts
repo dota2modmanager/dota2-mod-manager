@@ -22,6 +22,7 @@ import type { createSchemaService } from './schema-service.ts';
 import type { createUpdateImpact } from './update-impact.ts';
 import { createGameRepair, REPAIR_RETRY_MS, type PatchRepair } from './game-repair.ts';
 import { readAppState, steamWork } from './steam-appstate.ts';
+import type { CarryOver } from './hud-repatch.ts';
 
 /** Mods moved into the folder the game mounts, told to the user once in Settings. */
 type LangMigration = { from: string; to: string; moved: number };
@@ -67,7 +68,7 @@ export async function runSteps(steps: Step[], diag: (msg: string) => void): Prom
 }
 
 export function createGameUpkeep({
-  settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, particleCheck = null, backgroundFit = null,
+  settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, particleCheck = null, backgroundFit = null, carryOver,
   isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now,
 }: {
   settings: Pick<Settings, 'get' | 'set'>;
@@ -82,6 +83,8 @@ export function createGameUpkeep({
   wardRings?: { reconcile(on: boolean): void } | null;
   /** marks the mods whose particles the game can no longer load (src/particle-check.ts) */
   particleCheck?: { run(): Promise<void> } | null;
+  /** builds a HUD's pak again on a patched game (src/hud-repatch.ts) */
+  carryOver?: CarryOver;
   /** the app's pak over a catalog menu background, fitted to the game (src/background-fit-service.ts) */
   backgroundFit?: { sync(): unknown } | null;
   /** puts the switched-on cursor set back on disk (src/cursors.ts) */
@@ -103,7 +106,7 @@ export function createGameUpkeep({
   let langFolder = gamelang.FALLBACK_FOLDER;
   let langMigration: LangMigration | null = null;
   let slotMigration: { moved: number } | null = null;
-  const repair = createGameRepair({ settings, installer, library, schemaService, updateImpact, rebuildGenerated, diag, send, isRunning, retryMs, now,
+  const repair = createGameRepair({ settings, installer, library, schemaService, updateImpact, rebuildGenerated, carryOver, diag, send, isRunning, retryMs, now,
     steamBusy: () => steamWork(readAppState(settings.get('dotaGamePath'))) });
 
   /* Auto-detect on first run, and re-detect whenever the saved path stopped being a Dota install:

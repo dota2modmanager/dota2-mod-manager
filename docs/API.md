@@ -93,6 +93,7 @@ the code, not in this page.
 | [`src/hero-preview-picks.ts`](#srchero-preview-picksts) | Equipment metadata used to build the desktop preview. |
 | [`src/hero-preview.ts`](#srchero-previewts) | The models of a hero as the item builder dresses it, for the 3D preview in the hero's window |
 | [`src/hero-showcase.ts`](#srchero-showcasets) | How the game stages a hero on its loadout, for the 3D preview (issue #417), out of the game's |
+| [`src/hud-repatch.ts`](#srchud-repatchts) | A HUD mod carried over to a patched Dota, where it was switched off before (src/game-repair.ts), |
 | [`src/hud-scale-service.ts`](#srchud-scale-servicets) | The in-game HUD laid out by hand, as a record in My mods (issue #420; the CSS is |
 | [`src/hud-scale.ts`](#srchud-scalets) | The in-game HUD laid out by hand (issues #420 and later): the stylesheet that lays the HUD out, |
 | [`src/i18n-en.ts`](#srci18n-ents) | Native dialogs, errors and labels in English, keyed by the exact Russian source string. |
@@ -3636,7 +3637,7 @@ How long a repair waits for Dota to close before it looks again.
 ### `createGameRepair`
 
 ```ts
-export function createGameRepair({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, diag, send, isRunning, steamBusy = () => null, retryMs = REPAIR_RETRY_MS, now = Date.now }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed'> & Partial<Pick<Installer, 'setEnabled' | 'log' | 'langPrimaryPresent'>>; library: Pick<Library, 'list'> & Partial<Pick<Library, 'setEnabled' | 'removeRecord'>>; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal'>; /** which mods the patch reached; left out, nobody is told */ updateImpact?: Pick<ReturnType<typeof createUpdateImpact>, 'check' | 'clear'> & Partial<Pick<ReturnType<typeof createUpdateImpact>, 'marked' | 'mapMoved'>> | null; /** builds again the mods the app built out of the game's files; returns the ids it built */
+export function createGameRepair({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, carryOver = () => false, diag, send, isRunning, steamBusy = () => null, retryMs = REPAIR_RETRY_MS, now = Date.now }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed'> & Partial<Pick<Installer, 'setEnabled' | 'log' | 'langPrimaryPresent'>>; library: Pick<Library, 'list'> & Partial<Pick<Library, 'setEnabled' | 'removeRecord'>>; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal'>; /** which mods the patch reached; left out, nobody is told */ updateImpact?: Pick<ReturnType<typeof createUpdateImpact>, 'check' | 'clear'> & Partial<Pick<ReturnType<typeof createUpdateImpact>, 'marked' | 'mapMoved'>> | null; /** builds again the mods the app built out of the game's files; returns the ids it built */
 ```
 
 The repair, over the services src/game-upkeep.ts already holds.
@@ -3680,7 +3681,7 @@ Run each step in order; one that throws is logged as skipped and the rest still 
 ### `createGameUpkeep`
 
 ```ts
-export function createGameUpkeep({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, particleCheck = null, backgroundFit = null, isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now, }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed' | 'migrateLegacyPriorityPaks' | 'migrateSlotZones' | 'mergeMultiPartRecords' | 'sweepStaged'> & Partial<Pick<Installer, 'setEnabled' | 'log'>>; library: Library; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal' | 'migrate' | 'migrateCosmeticSettings' | 'askForBases'>
+export function createGameUpkeep({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, particleCheck = null, backgroundFit = null, carryOver, isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now, }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed' | 'migrateLegacyPriorityPaks' | 'migrateSlotZones' | 'mergeMultiPartRecords' | 'sweepStaged'> & Partial<Pick<Installer, 'setEnabled' | 'log'>>; library: Library; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal' | 'migrate' | 'migrateCosmeticSettings' | 'askForBases'>
 ```
 
 _No description in the source._
@@ -4964,6 +4965,59 @@ The stage for a hero.
 @param script    the hero's script, for its LoadoutScale
 @param keys      the entries to look for, the most particular first: the body's model, then the hero
 ```
+
+## src/hud-repatch.ts
+
+A HUD mod carried over to a patched Dota, where it was switched off before (src/game-repair.ts),
+from main's #808.
+
+After 7.42 a catalog HUD stopped the game at start ("Unable to load layout file
+hud/hud_reborn.xml"): the mod puts back the layout and scripts of the game it was made on. Being
+switched off is safe but takes the HUD away, and in Discord the ask was to have it on the new game.
+So the mod's pak is built again on the patched game's files:
+ - a layout (.vxml_c) or script (.vjs_c) the patch changed goes out of the mod, and the game's new
+   one loads: those are what fail the start, and there is no telling a mod's edit of them from the
+   layout of an older game;
+ - a style (.vcss_c) the patch changed is the game's new one with the mod's own rules carried into
+   it (`mergeCss`): the look of a HUD is in its styles, and a style a little off never stops the game;
+ - everything else the mod carries (its pictures, its fonts) stays as it is.
+
+### `mergeCss`
+
+```ts
+export function mergeCss(newGame: string, mods: string, base?: string): string
+```
+
+The game's new style with the mod's rules in it: a rule the mod writes otherwise than `base` (the
+style the mod was made on, when known) or else than the new game takes the mod's text; a rule only
+the mod has goes at the end; the rest is the new game's.
+
+### `repatchEntries`
+
+```ts
+export function repatchEntries(entries: VpkEntry[], changed: readonly string[], game: (p: string) => Buffer | null): { kept: VpkEntry[]; dropped: string[]; merged: string[] }
+```
+
+The mod's files on the patched game, for the `changed` paths: layouts and scripts left out, styles
+merged into the game's new ones (`game` reads the patched pak01). A style that cannot be read
+either way is left out too, so the game's loads.
+
+### `CarryOver`
+
+```ts
+export type CarryOver = (rec: LibRecord, changed: readonly string[]) => boolean
+```
+
+Builds a record's pak again on the patched game and puts it in its place: true when something of
+ the mod is left to keep on, false when nothing is.
+
+### `carryOverFor`
+
+```ts
+export function carryOverFor({ installer, library, gamePath }: { installer: PakInstaller & Pick<Installer, 'langFileOnDisk'>; library: Pick<Library, 'update'>; gamePath: () => string | null | undefined; }): CarryOver
+```
+
+The repair's carry-over, over the app's installer, library and game.
 
 ## src/hud-scale-service.ts
 
