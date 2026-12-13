@@ -11,13 +11,6 @@ import type { Check } from './channel-args.ts';
 /** The channels, by name. */
 export const UNPORTED: readonly string[] = [
   'catalog:changed',
-  'event:act',
-  'event:download',
-  'event:giftRedeem',
-  'event:rewardInstall',
-  'event:rewardsManifest',
-  'event:road',
-  'event:state',
   'render3d:close',
   'render3d:frame',
   'render3d:open',

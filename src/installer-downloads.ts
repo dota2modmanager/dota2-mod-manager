@@ -76,8 +76,8 @@ export function rememberDownload(inst: Installer, key: string, entry: DownloadEn
   try { fs.writeFileSync(path.join(inst.downloadsDir, 'index.json'), JSON.stringify(index, null, 2)); } catch { /* the cache still works without it */ }
 }
 
-/** The archive of a catalog mod on disk: from the cache when it is still what arrived, downloaded otherwise. */
-export async function download(inst: Installer, categoryId: string, fileRef: string, label?: string | null): Promise<string> {
+/** Where the cache keeps a catalog mod's archive, and its key in the cache's index. */
+export function downloadTarget(inst: Pick<Installer, 'downloadsDir'>, categoryId: string, fileRef: string) {
   const url = fileUrl(categoryId, fileRef);
   // the last URL segment without its query, decoded, and then made into a plain name
   const tail = url.split(/[?#]/)[0].split('/').pop() ?? '';
@@ -85,9 +85,13 @@ export async function download(inst: Installer, categoryId: string, fileRef: str
   try { decoded = decodeURIComponent(tail); } catch { /* a stray % is not an escape */ }
   const safeName = safeFileName(decoded, 'mod');
   const destDir = path.join(inst.downloadsDir, safeFileName(categoryId, 'other'));
-  fs.mkdirSync(destDir, { recursive: true });
-  const dest = path.join(destDir, safeName);
-  const key = `${categoryId}/${safeName}`;
+  return { dest: path.join(destDir, safeName), key: `${categoryId}/${safeName}`, decoded, safeName };
+}
+
+/** The archive of a catalog mod on disk: from the cache when it is still what arrived, downloaded otherwise. */
+export async function download(inst: Installer, categoryId: string, fileRef: string, label?: string | null): Promise<string> {
+  const { dest, key, decoded, safeName } = downloadTarget(inst, categoryId, fileRef);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
   const known = inst.downloadIndex()[key] || null;
   // The catalog's own answer, keyed by the name upstream uses rather than the one this
   // machine is allowed to write: safeFileName can rewrite a character that a filesystem

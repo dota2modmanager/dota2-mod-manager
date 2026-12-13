@@ -422,6 +422,15 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     token's own record with the pull requests that credit the account's confirmed author names,
     and a turned-down one without a reason gets the moderator's last comment, kept in
     `creator-notes.json`.
+  - The seasonal event (`event:giftRedeem`, `event:road`, `event:download`, `event:state`,
+    `event:act`, `event:rewardsManifest`, `event:rewardInstall`; `src/event-api.ts`,
+    `src/event-rewards.ts`, `src/ipc-event.ts`): from `owner_event.rs` and `catalog/event_*.rs`.
+    The event Worker's calls go as the app (the account service's session, the download counter's
+    token, `X-D2PFX-Client: app`); a gift key is read through layout and look-alikes as the pumpkin
+    key is. The rewards' manifest comes from the project's CDN at most every ten minutes, kept in
+    `event-rewards.json`, and only entries under its /events/ path are taken; a reward's archive
+    is fetched to the manifest's own sha256 and size, installed through the catalog install (now
+    `src/catalog-install.ts`, shared with `mods:install`) and marked `source: event:<id>`.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

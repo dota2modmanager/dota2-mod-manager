@@ -84,6 +84,8 @@ the code, not in this page.
 | [`src/electron.ts`](#srcelectronts) | Electron's main-process API, asked for at the moment it is used. |
 | [`src/emblem-ring.ts`](#srcemblem-ringts) | An emblem mod draws on the ring under the selected hero, and Dota hides that ring unless the |
 | [`src/error-text.ts`](#srcerror-textts) | What a caught error says, as one line of text. |
+| [`src/event-api.ts`](#srcevent-apits) | The event's Worker (d2pfx-event; main's catalog/event_gift.rs, event_road.rs, event_game.rs): |
+| [`src/event-rewards.ts`](#srcevent-rewardsts) | The event's rewards (main's catalog/event_rewards.rs): the manifest on the project's own CDN, the |
 | [`src/everyone-budget.ts`](#srceveryone-budgetts) | How much of everybody's look (src/item-builder-everyone.ts) the game can take, and whose. |
 | [`src/feature-gate.ts`](#srcfeature-gatets) | Is this feature switched off right now? |
 | [`src/file-tx-journal.ts`](#srcfile-tx-journalts) | The half of FileTx that outlives the process. |
@@ -4778,6 +4780,172 @@ export function errorText(err: unknown): string
 
 The error's message, or the thrown value as text when it carries none.
 
+## src/event-api.ts
+
+The event's Worker (d2pfx-event; main's catalog/event_gift.rs, event_road.rs, event_game.rs):
+the gift key the site's mini game hands out, the road's count of catalog mods downloaded from the
+app, and the game itself, its state and one move at a time. This only carries the window's asks
+and the Worker's answers; nothing is retried, and a refusal comes back as a code the window puts
+into words.
+
+A write is the app's: the d2pfx-api session as a Bearer, the build's app token (the one the
+download counter carries, never committed), `X-D2PFX-Client: app` and no Origin.
+
+### `EVENT_API`
+
+```ts
+export const EVENT_API = 'https://d2pfx-event.u2777052587.workers.dev'
+```
+
+The event's Worker.
+
+### `ACTIONS`
+
+```ts
+export const ACTIONS = ['side', 'vote', 'watch', 'seize', 'score']
+```
+
+The moves the game takes.
+
+### `Direct`
+
+```ts
+export type Direct = (url: string, req?: DirectRequest) => Promise<DirectAnswer>
+```
+
+The one kind of network call this makes (src/net-direct.ts), handed in so tests answer it.
+
+### `redeem`
+
+```ts
+export async function redeem(direct: Direct, api: string, session: string | null, token: string | null, typed: string): Promise<Answer>
+```
+
+Spend a typed gift key on the signed-in account. `{ok, reward: 'gift'}` when the account keeps the
+gift (a repeat with the same key answers the same, so a reinstall works); otherwise `{error}`:
+signin, empty, wrong, taken, already, notoken, offline. A key typed on a Russian layout or with
+Cyrillic look-alikes is read back as the Latin it meant, as the pumpkin key is.
+
+### `road`
+
+```ts
+export async function road(direct: Direct, api: string): Promise<Answer>
+```
+
+The road as the window draws it, or `{error}`: the count, the last downloads and the dates.
+
+### `hit`
+
+```ts
+export async function hit(direct: Direct, api: string, session: string | null, token: string | null, modKey: string): Promise<Answer>
+```
+
+One catalog mod downloaded by the signed-in account: `{counted, downloads}`, or `{error}`:
+ signin, notoken, bad, slow, offline. A user and a mod count once.
+
+### `state`
+
+```ts
+export async function state(direct: Direct, api: string, session: string | null): Promise<Answer>
+```
+
+The game's state; with a session the Worker adds the personal part, `me`.
+
+### `act`
+
+```ts
+export async function act(direct: Direct, api: string, session: string | null, token: string | null, action: string, body: unknown): Promise<Answer>
+```
+
+One move of the signed-in account. The Worker's answer, or `{error}`: bad (an unknown move or a
+body it would not read), signin, slow, its own refusal code with the status (side_chosen,
+account_too_new, ...), offline. The app token goes when the build has one.
+
+## src/event-rewards.ts
+
+The event's rewards (main's catalog/event_rewards.rs): the manifest on the project's own CDN, the
+mods it names, and their archives. The manifest is small and public, fetched at most every ten
+minutes and kept on disk, so a window opened offline still shows the rewards it saw last. Only
+files served by that host under /events/ are taken; an entry naming any other place is skipped
+whole.
+
+An archive is held to the manifest's own sha256 and size, with no published-list waiver: these
+bytes have one source, so a mismatch is a corrupt file, not a stale list. The install itself is
+the catalog's (src/catalog-install.ts), so the slots, the write jail and the transaction are the
+ones every mod goes through.
+
+### `MANIFEST_URL`
+
+```ts
+export const MANIFEST_URL = 'https://cdn.dota2modmanager.com/events/winter/manifest.json'
+```
+
+The manifest's home: the project's bucket, under /events/.
+
+### `Reward`
+
+```ts
+export interface Reward
+```
+
+One reward as the manifest names it, checked.
+
+### `parse`
+
+```ts
+export function parse(body: string): Reward[] | null
+```
+
+The entries a manifest text yields; null when it is not a manifest at all.
+
+### `createEventRewards`
+
+```ts
+export function createEventRewards({ userData, direct, url = MANIFEST_URL, now = Date.now }: { userData: string; direct: (url: string, req?: DirectRequest) => Promise<DirectAnswer>; url?: string; now?: () => number; })
+```
+
+The manifest for this app: `manifest` the entries, `list` what the window is handed.
+
+```
+@param direct the network call (src/net-direct.ts)
+```
+
+### `EventRewards`
+
+```ts
+export type EventRewards = ReturnType<typeof createEventRewards>
+```
+
+The rewards createEventRewards makes.
+
+### `fetchReward`
+
+```ts
+export async function fetchReward(inst: { downloadsDir: string; rememberDownload(key: string, e: { size: number; sha256: string; at: number }): void }, entry: Reward, download: typeof downloadFile, progress: (evt: AppProgress) => void): Promise<string>
+```
+
+Bring one reward's archive into the download cache, to the manifest's own sha256 and size, where
+the catalog install then finds it by name. A cached copy that still hashes to the manifest's sha
+is taken as is: a reinstall after a delete never leaves the disk.
+
+### `RewardInstallDeps`
+
+```ts
+export interface RewardInstallDeps
+```
+
+A cache the archive goes into, and the catalog install that takes it from there.
+
+### `installReward`
+
+```ts
+export async function installReward({ rewards, library, installer, install, download, progress }: RewardInstallDeps, id: string)
+```
+
+One reward, installed as a catalog mod: the archive fetched to the manifest's own sha256 first,
+then the catalog install finds it in the download cache by name. The record gets the mark the
+shelf reads (`event:<id>`), so it knows its reward after a restart.
+
 ## src/everyone-budget.ts
 
 How much of everybody's look (src/item-builder-everyone.ts) the game can take, and whose.
@@ -7835,6 +8003,14 @@ export function rememberDownload(inst: Installer, key: string, entry: DownloadEn
 ```
 
 _No description in the source._
+
+### `downloadTarget`
+
+```ts
+export function downloadTarget(inst: Pick<Installer, 'downloadsDir'>, categoryId: string, fileRef: string)
+```
+
+Where the cache keeps a catalog mod's archive, and its key in the cache's index.
 
 ### `download`
 
