@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { heroAbilities, heroLayers, heroModelFolder, heroParticleFolder, itemModelPaths, shadePixels, withChildren, withShares } from '../src/recolor-layers.ts';
+import { heroAbilities, heroLayers, heroModelFolder, heroParticleFolder, itemModelPaths, shadePixels, withChildren, withShares, abilityIconFiles } from '../src/recolor-layers.ts';
 
 const SCRIPT = `"DOTAHeroes"
 {
@@ -125,4 +125,25 @@ test("an item's models: its own and the units it dresses, not a pet, the stock m
     'models/items/juggernaut/jugg_head/jugg_head.vmdl', 'models/items/juggernaut/ward/odocoeleus_ward.vmdl', 'models/items/juggernaut/sword_style2.vmdl',
     'models/heroes/juggernaut/juggernaut_arcana.vmdl', 'models/items/juggernaut/cape_extra.vmdl',
   ]);
+});
+
+test('an ability\'s icon layer takes every icon the game has for it, and a cosmetic\'s by what its name ends with', () => {
+  const D = 'panorama/images/spellicons/';
+  const paths = [
+    `${D}pudge_meat_hook_png.vtex_c`, `${D}pudge/immortal_gold/pudge_meat_hook_png.vtex_c`, `${D}pudge_meat_hook_alt_png.vtex_c`,
+    `${D}marci_unleash_png.vtex_c`, `${D}marci_unleash_flurry_png.vtex_c`,
+    `${D}phoenix_fire_spirits_png.vtex_c`, `${D}phoenix/phoenix_ti10_immortal_ability_icon/phoenix_ti10_immortal_fire_spirit_png.vtex_c`,
+    `${D}templar_assassin/ta_2022_immortal_trap_gold_png.vtex_c`,
+    `${D}witch_doctor/wd_ti8_hex_png.vtex_c`,
+    `${D}axe/axe_style_png.vtex_c`, `${D}other_hero/pudge_meat_hook_png.vtex_c`,
+  ];
+  const pairs = (hero: string, abilities: string[]) => abilityIconFiles(paths, hero, abilities).map(([a, p]) => `${a} ${p.slice(D.length)}`);
+  assert.deepEqual(pairs('pudge', ['pudge_meat_hook']), ['pudge_meat_hook pudge_meat_hook_png.vtex_c', 'pudge_meat_hook pudge/immortal_gold/pudge_meat_hook_png.vtex_c', 'pudge_meat_hook pudge_meat_hook_alt_png.vtex_c']);
+  assert.deepEqual(pairs('marci', ['marci_unleash', 'marci_unleash_flurry']), ['marci_unleash marci_unleash_png.vtex_c', 'marci_unleash_flurry marci_unleash_flurry_png.vtex_c'], 'the longest name claims first');
+  assert.deepEqual(pairs('phoenix', ['phoenix_fire_spirits']).length, 2, 'a plural the icon drops');
+  assert.deepEqual(pairs('templar_assassin', ['templar_assassin_trap']), ['templar_assassin_trap templar_assassin/ta_2022_immortal_trap_gold_png.vtex_c'], 'its look cut off');
+  assert.deepEqual(pairs('witch_doctor', ['witch_doctor_voodoo_restoration', 'witch_doctor_voodoo']), ['witch_doctor_voodoo witch_doctor/wd_ti8_hex_png.vtex_c'], 'a word Valve named it for');
+  assert.deepEqual(pairs('axe', ['axe_berserkers_call']), [], 'an icon nothing claims');
+  const layers = heroLayers(paths, 'pudge', ['pudge_meat_hook']);
+  assert.equal(layers.find((l) => l.id === 'abilityIcon:pudge_meat_hook')!.files.length, 3);
 });

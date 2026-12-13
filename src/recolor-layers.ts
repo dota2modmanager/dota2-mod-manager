@@ -78,6 +78,56 @@ function claims(ability: string, hero: string, particle: string): boolean {
   return short.length >= 6 && rest.includes(short);
 }
 
+/* What Valve named a cosmetic's icon for, where it is not the ability's own name: the item's word,
+   then the ability's name past the hero's. Read off the game's spellicons folders in 7.42 (#804). */
+const ICON_WORDS: [string, string][] = [
+  ['missile', 'homing_missile'], ['hex', 'voodoo'], ['moonlight_shadow', 'invis'], ['sacred_arrow', 'arrow'],
+  ['arcane_curse', 'curse_of_the_silent'], ['corrosive_haze', 'amplify_damage'], ['retaliate', 'return'],
+  ['crypt_swarm', 'carrion_swarm'], ['gust', 'wave_of_silence'], ['spring', 'primal_spring'], ['tree_jump', 'tree_dance'],
+  ['proximity_mine', 'land_mines'], ['tp', 'teleportation'], ['soulbind', 'soul_chain'], ['spinners_snare', 'sticky_snare'],
+];
+
+/** An icon's name without the look it comes in: ta_2022_immortal_trap_gold is ta_2022_immortal_trap. */
+const iconWord = (name: string) => { let n = name; while (/_(gold|golden|crimson|red|style[0-9]+)$/.test(n)) n = n.replace(/_(gold|golden|crimson|red|style[0-9]+)$/, ''); return n; };
+
+/** The ability's name past the hero's: `trap` of templar_assassin_trap, `burrowstrike` of sandking_burrowstrike. */
+function abilityShort(ability: string, hero: string): string | null {
+  for (let i = ability.indexOf('_'); i >= 0; i = ability.indexOf('_', i + 1)) if (flat(ability.slice(0, i)) === flat(hero)) return ability.slice(i + 1);
+  return null;
+}
+
+/**
+ * Every icon the game has for each of the hero's abilities: the stock one, and the ones his arcanas,
+ * immortals and personas put in its place (`juggernaut_blade_fury_arcana`,
+ * `pudge/immortal_gold/pudge_meat_hook`), from main's #777 and #804. An icon goes to the ability
+ * with the longest name that claims it, as particles do; one in the hero's folder that no name
+ * claims goes to the ability its name ends with (phoenix_ti10_immortal_fire_spirit).
+ * @returns [ability, icon path] pairs
+ */
+export function abilityIconFiles(paths: Iterable<string>, hero: string, abilities: string[]): [string, string][] {
+  const DIR = 'panorama/images/spellicons/';
+  const longest = [...abilities].sort((a, b) => b.length - a.length);
+  const out: [string, string][] = [];
+  for (const p of paths) {
+    if (!p.endsWith('_png.vtex_c')) continue;
+    const inRoot = p.startsWith(DIR) && !p.slice(DIR.length).includes('/');
+    if (!inRoot && !p.startsWith(`${DIR}${hero}/`)) continue;
+    const name = p.slice(p.lastIndexOf('/') + 1, -'_png.vtex_c'.length);
+    // a root icon only by its whole name: marci_unleash_flurry is an ability of its own
+    let hit = longest.find((a) => flat(name).startsWith(flat(a)) || (!inRoot && claims(a, hero, `${name}.vpcf_c`)));
+    if (!hit && !inRoot) {
+      const word = iconWord(name);
+      const ends = (w: string) => word === w || word.endsWith(`_${w}`);
+      hit = longest.find((a) => {
+        const short = abilityShort(a, hero);
+        return !!short && (ends(short) || (short.endsWith('s') && ends(short.slice(0, -1))) || ICON_WORDS.some(([icon, ab]) => ab === short && ends(icon)));
+      });
+    }
+    if (hit) out.push([hit, p]);
+  }
+  return out;
+}
+
 /**
  * The layers a hero has, from the paths in pak01. A layer with no files is left out: a hero with no
  * picture for an ability, or an ability with no particle of its own, shows no row for it.
@@ -101,9 +151,11 @@ export function heroLayers(paths: Iterable<string>, hero: string, abilities: str
   const rest = own.filter((p) => !claimed.has(p));
   if (rest.length) layers.push({ id: 'effects', kind: 'effects', files: rest });
   const present = new Set(all);
+  const icons = abilityIconFiles(all, hero, abilities);
   for (const ability of abilities) {
     const icon = `panorama/images/spellicons/${ability}_png.vtex_c`;
-    if (present.has(icon)) layers.push({ id: `abilityIcon:${ability}`, kind: 'abilityIcon', name: ability, files: [icon] });
+    const files = [icon, ...icons.filter(([a, p]) => a === ability && p !== icon).map(([, p]) => p)];
+    if (present.has(icon)) layers.push({ id: `abilityIcon:${ability}`, kind: 'abilityIcon', name: ability, files });
   }
   const pictures = ['heroes', 'heroes/icons', 'heroes/selection'].map((d) => `panorama/images/${d}/npc_dota_hero_${hero}_png.vtex_c`).filter((p) => present.has(p));
   if (pictures.length) layers.push({ id: 'portrait', kind: 'portrait', files: pictures });

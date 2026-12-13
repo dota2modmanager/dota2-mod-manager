@@ -23,6 +23,9 @@ import { references } from './resource.ts';
 import { pngFromVtex } from './vtex.ts';
 import { localizationTokens } from './cosmetic-names.ts';
 import { findItem } from './schema-items.ts';
+import { iconModifiers } from './ability-icons.ts';
+import { moveAhead, widenIconLayers } from './icon-paint.ts';
+import type { Installer } from './installer.ts';
 import { swapPak, writePak, type PakInstaller } from './generated-pak.ts';
 import { buildVpk, entryAt, entryPath, sharedVpkIndex, type VpkEntry } from './vpk.ts';
 import { runTool } from './toolchain.ts';
@@ -49,7 +52,7 @@ const PARTICLE = /"(?:modifier|asset)"\s+"(particles\/[^"]+\.vpcf)"/gi;
 /** The service the paint:* channels call. */
 export function createHeroPaint({ gamePath, installer, library, vanilla, repaint, vrf = () => null, compile, decode = vrfPng, lang = () => 'en', onRebuilt = () => {}, log = () => {} }: {
   gamePath: () => string | null | undefined;
-  installer: PakInstaller;
+  installer: PakInstaller & Pick<Installer, 'swapSlots'>;
   library: Pick<Library, 'list' | 'add' | 'update'>;
   /** the game's own item table */
   vanilla: () => string;
@@ -94,6 +97,11 @@ export function createHeroPaint({ gamePath, installer, library, vanilla, repaint
   }
 
   function layers(hero: string, worn: string[] = []): RecolorLayer[] {
+    return layersFrom(hero, worn).all;
+  }
+
+  /** The layers, and the file each painted icon is read from where that is another (src/icon-paint.ts). */
+  function layersFrom(hero: string, worn: string[]): { all: RecolorLayer[]; from: Map<string, string> } {
     if (!HERO.test(hero)) throw new Error(t('Нет такого героя: {0}', hero));
     const index = pak01();
     const script = index.read(`scripts/npc/heroes/npc_dota_hero_${hero}.txt`);
@@ -103,7 +111,10 @@ export function createHeroPaint({ gamePath, installer, library, vanilla, repaint
     // an item's particles create others: those are its effect too
     const refs = (p: string) => { try { return references(index.read(p) as Buffer).map((r) => (r.toLowerCase().endsWith('_c') ? r.toLowerCase() : `${r.toLowerCase()}_c`)); } catch { return []; } };
     for (const l of all) if (l.kind === 'item') l.files = withChildren(l.files, refs).filter((p) => index.read(p));
-    return all;
+    // every picture the item table draws for an ability, and the icon picked for it in Ability icons
+    const picks = (library.list().find((r) => (r.generated as { abilityIcons?: string } | undefined)?.abilityIcons === hero)?.generated as { picks?: Record<string, string> } | undefined)?.picks ?? {};
+    const from = widenIconLayers(all, iconModifiers(vanilla()), picks, (p) => index.has(p));
+    return { all, from };
   }
 
   /** Ability names in the app's language, out of the game's abilities_*.txt. */
@@ -120,14 +131,15 @@ export function createHeroPaint({ gamePath, installer, library, vanilla, repaint
     const entries = new Map<string, VpkEntry>();
     const compressed: Built['compressed'] = [];
     let since = Date.now();
-    for (const layer of layers(hero, worn)) {
+    const { all, from } = layersFrom(hero, worn);
+    for (const layer of all) {
       const paint = parsePaint(colors[layer.id]);
       if (!paint) continue;
       const color = rgbOfHex(paint.hex);
       const { mode } = paint;
       for (const p of layer.files) {
         if (Date.now() - since > 40) { yield PAUSE; since = Date.now(); }
-        const file = index.read(p) as Buffer | null;
+        const file = index.read(from.get(p) ?? p) as Buffer | null;
         if (!file) continue;
         try {
           if (p.endsWith('.vpcf_c')) {
@@ -211,13 +223,17 @@ export function createHeroPaint({ gamePath, installer, library, vanilla, repaint
     const name = t('Перекраска: {0}', label);
     const old = mine(hero);
     log(`hero paint: ${hero}, ${Object.keys(colors).length} layer(s), ${count} file(s)`);
+    let rec: LibRecord;
     if (old) {
       const off = keepOff && old.enabled === false;
-      const files = swapPak(installer, old, vpk, off);
-      return library.update(old.id, { name, files, generated: g, enabled: !off, updatedAt: Date.now() }) as LibRecord;
+      rec = library.update(old.id, { name, files: swapPak(installer, old, vpk, off), generated: g, enabled: !off, updatedAt: Date.now() }) as LibRecord;
+    } else {
+      const made = library.add({ name, categoryId: 'hero-items', styleLabel: null, fileRef: null, preview: null, files: writePak(installer, vpk) });
+      rec = library.update(made.id, { generated: g }) as LibRecord;
     }
-    const rec = library.add({ name, categoryId: 'hero-items', styleLabel: null, fileRef: null, preview: null, files: writePak(installer, vpk) });
-    return library.update(rec.id, { generated: g }) as LibRecord;
+    // the hero's Ability icons record copies its picks over these same files: the paint goes first
+    const icons = [...entries.keys()].filter((p) => p.startsWith('panorama/images/spellicons/'));
+    return icons.length ? moveAhead({ installer, library, log }, rec, icons, (o) => (o.generated as { abilityIcons?: string } | undefined)?.abilityIcons === hero) : rec;
   }
 
   return {

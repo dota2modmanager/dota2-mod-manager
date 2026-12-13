@@ -99,6 +99,7 @@ the code, not in this page.
 | [`src/i18n-zh-CN.ts`](#srci18n-zh-CNts) | Native dialogs, errors and labels in Simplified Chinese. Russian remains the source key. |
 | [`src/i18n.ts`](#srci18nts) | Minimal i18n for the main process (src/). |
 | [`src/icon-match.ts`](#srcicon-matchts) | Which wiki file is an item's picture: the file names to try first, and how a wiki's listing is |
+| [`src/icon-paint.ts`](#srcicon-paintts) | What a hero's ability icon layer paints, past what the file names say (src/recolor-layers.ts), |
 | [`src/icon-wiki.ts`](#srcicon-wikits) | The two wikis the pictures come from. The Dota wiki on Fandom hosts a PNG for most cosmetics |
 | [`src/icons.ts`](#srciconsts) | Pictures for the cosmetics picker, and for the Library where a picture can be found for |
 | [`src/import.ts`](#srcimportts) | Taking in a mod the user already has: a .vpk, a .zip, a folder, or bytes off a drop. |
@@ -4463,7 +4464,7 @@ One layer as the window lists it; an effect layer with its particles, for the 3D
 ### `createHeroPaint`
 
 ```ts
-export function createHeroPaint({ gamePath, installer, library, vanilla, repaint, vrf = () => null, compile, decode = vrfPng, lang = () => 'en', onRebuilt = () => {}, log = () => {} }: { gamePath: () => string | null | undefined; installer: PakInstaller; library: Pick<Library, 'list' | 'add' | 'update'>; /** the game's own item table */ vanilla: () => string; /** a PNG in the chosen colour and mode (src/recolor-modes.ts); Electron's codec in the app, a fake in tests */ repaint: (png: Buffer, color: Rgb, mode: PaintMode) => Buffer
+export function createHeroPaint({ gamePath, installer, library, vanilla, repaint, vrf = () => null, compile, decode = vrfPng, lang = () => 'en', onRebuilt = () => {}, log = () => {} }: { gamePath: () => string | null | undefined; installer: PakInstaller & Pick<Installer, 'swapSlots'>; library: Pick<Library, 'list' | 'add' | 'update'>; /** the game's own item table */ vanilla: () => string; /** a PNG in the chosen colour and mode (src/recolor-modes.ts); Electron's codec in the app, a fake in tests */ repaint: (png: Buffer, color: Rgb, mode: PaintMode) => Buffer
 ```
 
 The service the paint:* channels call.
@@ -5248,6 +5249,40 @@ export function heroFileNames(heroName: string): string[]
 Wiki file names for a hero's own default portrait - not a cosmetic look, the hero
 itself. Unlike a cosmetic's, this naming is exact (every hero has exactly one page,
 named after the hero), so there is no search fallback to fall through to.
+
+## src/icon-paint.ts
+
+What a hero's ability icon layer paints, past what the file names say (src/recolor-layers.ts),
+from main's #805.
+
+Two kinds of icon slipped by in Discord after 4.5.0. A cosmetic's icon whose name is not the
+ability's: the item table says which ability each such picture stands for (its ability_icon
+modifiers), so the layer takes those too. And an icon picked in Ability icons: that record copies
+the picked picture over the ability's files and sat ahead of the paint in the load order, so the
+paint never showed. The layer now paints the picked picture onto those same files, and the paint
+record goes ahead of that hero's icon record, which no longer steps in front of it.
+
+### `widenIconLayers`
+
+```ts
+export function widenIconLayers(layers: RecolorLayer[], modifiers: IconModifier[], picks: Record<string, string>, has: (file: string) => boolean): Map<string, string>
+```
+
+Each icon layer with every picture the item table draws for its ability, and, for an ability the
+player picked an icon for, the files that pick covers.
+
+```
+@returns the file each painted file is read from, where that is not the file itself
+```
+
+### `moveAhead`
+
+```ts
+export function moveAhead({ installer, library, log }: { installer: Pick<Installer, 'slotBase' | 'langFolder' | 'usedPakNames' | 'moveToSlot' | 'swapSlots'>; library: Pick<Library, 'list' | 'update'>; log: (msg: string) => void; }, rec: LibRecord, files: string[], over: (other: LibRecord) => boolean = () => true): LibRecord
+```
+
+The record moved ahead of every switched-on mod `over` names that carries one of its files, since
+the lower pak wins: into a free slot below the first such mod, or in its place (swapped).
 
 ## src/icon-wiki.ts
 
@@ -13156,6 +13191,22 @@ export function heroParticleFolder(paths: Iterable<string>, hero: string): strin
 ```
 
 The folder a hero's own particles are in.
+
+### `abilityIconFiles`
+
+```ts
+export function abilityIconFiles(paths: Iterable<string>, hero: string, abilities: string[]): [string, string][]
+```
+
+Every icon the game has for each of the hero's abilities: the stock one, and the ones his arcanas,
+immortals and personas put in its place (`juggernaut_blade_fury_arcana`,
+`pudge/immortal_gold/pudge_meat_hook`), from main's #777 and #804. An icon goes to the ability
+with the longest name that claims it, as particles do; one in the hero's folder that no name
+claims goes to the ability its name ends with (phoenix_ti10_immortal_fire_spirit).
+
+```
+@returns [ability, icon path] pairs
+```
 
 ### `heroLayers`
 

@@ -6,6 +6,7 @@
  * The record goes early in the load order with the hero items (categoryId hero-items), so a catalog
  * mod of the hero does not cover it. What it holds is copies of the game's own pictures, so a Dota
  * update that reached it builds it again from the new ones. */
+import { moveAhead } from './icon-paint.ts';
 import path from 'node:path';
 import { heroIconChoices, iconEntries, iconModifiers, modifierSets, ICON_NAME, type AbilityIcons, type IconModifier, type IconSource } from './ability-icons.ts';
 import { heroAbilities } from './recolor-layers.ts';
@@ -128,46 +129,13 @@ export function createAbilityIcons({ gamePath, installer, library, vanilla, vrf 
     return ahead(library.update(rec.id, { generated }) as LibRecord, entries.map(entryPath));
   }
 
-  const slotOf = (r: Pick<LibRecord, 'files'>) => Number(/^pak(\d+)$/.exec(installer.slotBase(r as LibRecord) ?? '')?.[1] ?? NaN);
-
-  /**
-   * The record moved ahead of every switched-on mod that carries one of its files, since the lower
-   * pak wins: an item builder pick puts its cosmetic's icon under the ability's own path, in a pak of
-   * the same early zone, and one built before the icons came first. Into a free slot below the
-   * first such mod, or in its place (swapped) when there is none.
-   */
-  function ahead(rec: LibRecord, files: string[]): LibRecord {
-    const mine = slotOf(rec);
-    if (!Number.isFinite(mine)) return rec;
-    const lang = installer.langFolder();
-    let first: LibRecord | null = null;
-    for (const other of library.list()) {
-      if (other.id === rec.id || other.enabled === false) continue;
-      const n = slotOf(other);
-      if (!Number.isFinite(n) || n >= mine || (first && n >= slotOf(first))) continue;
-      const covers = (other.files || []).some((f) => {
-        if (f.root !== 'lang' || !/_dir\.vpk$/i.test(f.relPath)) return false;
-        try { const pak = sharedVpkIndex(path.join(lang, f.relPath)); return files.some((p) => pak.has(p)); } catch { return false; }
-      });
-      if (covers) first = other;
-    }
-    if (!first) return rec;
-    const used = installer.usedPakNames();
-    const below = slotOf(first);
-    let free: string | null = null;
-    for (let i = below - 1; i >= 2 && !free; i--) {
-      const base = `pak${String(i).padStart(2, '0')}`;
-      if (!used.has(`${base}_dir.vpk`)) free = base;
-    }
-    log(`ability icons: ${first.name} covered the icons from a lower slot, moving ahead of it`);
-    if (free) return library.update(rec.id, { files: installer.moveToSlot(rec, free) }) as LibRecord;
-    let out = rec;
-    for (const m of installer.swapSlots(rec, first)) {
-      const updated = library.update(m.id, { files: m.files }) as LibRecord;
-      if (m.id === rec.id) out = updated;
-    }
-    return out;
-  }
+  /* Ahead of every switched-on mod that carries one of its files, since the lower pak wins (an item
+     builder pick puts its cosmetic's icon under the ability's own path), but the hero's own
+     recolour: that one paints the picked icons and stays in front (src/icon-paint.ts). */
+  const ahead = (rec: LibRecord, files: string[]): LibRecord => {
+    const hero = (rec.generated as IconsGenerated | undefined)?.abilityIcons;
+    return moveAhead({ installer, library, log }, rec, files, (o) => (o.generated as { paint?: string } | undefined)?.paint !== hero);
+  };
 
   return {
     /** Every hero his cosmetics give a choice of icons to, by his npc name, with his name. */

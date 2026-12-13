@@ -123,6 +123,11 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     its particles, ability icons and sound events are taken out of the other patches and of
     every game item that replaces them, and a slot takes the music of the ability whose icon it
     marks.
+  - Hero paint's ability icon layer takes every icon the game has for the ability (#777, #804,
+    #805, `src/recolor-layers.ts abilityIconFiles`, `src/icon-paint.ts`): cosmetic icons in the
+    hero's folder by name or by what their name ends with, the pictures the item table's
+    `ability_icon` modifiers draw, and an icon picked in Ability icons, painted onto the files it
+    covers, with the paint's pak ahead of the hero's icon record.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 
