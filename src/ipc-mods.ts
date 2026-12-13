@@ -28,8 +28,8 @@ import type { LibRecord } from './types.ts';
 
 /** Register this module's channels, over the services and callbacks src/main.ts hands it. */
 export function registerModsIpc({
-  applyMasterToCursors, blocked, catalog, countInstall, diag, disableOtherCursors, downloadStats, fingerprints, importVpkBuffers, importVpkPaths, installer, isCursorRecord, library, refreshPresence, schemaService, sendProgress, settings, updateImpact, verifyStuck, win, deployAndApply,
-}: Pick<AppContext, 'applyMasterToCursors' | 'blocked' | 'catalog' | 'countInstall' | 'diag' | 'disableOtherCursors' | 'downloadStats' | 'fingerprints' | 'importVpkBuffers' | 'importVpkPaths' | 'installer' | 'isCursorRecord' | 'library' | 'refreshPresence' | 'schemaService' | 'sendProgress' | 'settings' | 'updateImpact' | 'verifyStuck' | 'win' | 'deployAndApply'>): void {
+  applyMasterToCursors, blocked, catalog, countInstall, diag, disableOtherCursors, downloadStats, fingerprints, importVpkBuffers, importVpkPaths, installer, isCursorRecord, library, refreshPresence, schemaService, sendProgress, settings, updateImpact, verifyStuck, win, deployAndApply, staleCarry, setPatchRepair,
+}: Pick<AppContext, 'staleCarry' | 'setPatchRepair' | 'applyMasterToCursors' | 'blocked' | 'catalog' | 'countInstall' | 'diag' | 'disableOtherCursors' | 'downloadStats' | 'fingerprints' | 'importVpkBuffers' | 'importVpkPaths' | 'installer' | 'isCursorRecord' | 'library' | 'refreshPresence' | 'schemaService' | 'sendProgress' | 'settings' | 'updateImpact' | 'verifyStuck' | 'win' | 'deployAndApply'>): void {
   const { dialog, ipcMain } = electron();
   // `win` arrives as a getter, not as the window. These are registered before the window
   // is created, so a value captured here would be undefined forever - which is exactly
@@ -132,6 +132,8 @@ export function registerModsIpc({
       // lift any item-schema changes out of the mod and rebuild the schema pak
       const harvest = schemaService.harvest(rec);
       if (harvest && harvest.deltas) schemaService.refresh();
+      // an old interface file of it would stop Dota after a patch (src/stale-carry-service.ts)
+      void staleCarry.afterInstall().then((note) => { if (note) setPatchRepair(note); });
       // keep the set's own copy, so it can be switched back on later without a re-download
       if (payload.categoryId === 'cursors') { try { installer.ensureCursorStore(rec.id, files); } catch { /* noop */ } }
       // installed while the master switch is off? sweep the fresh file off too, so the
@@ -236,6 +238,8 @@ export function registerModsIpc({
   if (typeof app?.on === 'function') app.on('before-quit', () => { void downloadStats.flush(); });
   // how many times each catalog mod was downloaded (src/download-stats.ts): {} when nobody can say
   ipcMain.handle('catalog:downloadCounts', () => downloadStats.get().catch(() => ({})));
+  // the catalog mods a Dota update reached after their upload (src/patch-impact.ts)
+  ipcMain.handle('catalog:patchImpact', () => staleCarry.marks(true));
   ipcMain.handle('catalog:terrainAges', async () => {
     try {
       const c = await catalog.load();

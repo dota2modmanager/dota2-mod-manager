@@ -113,8 +113,8 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     with the game's current layouts and the mod's movie, the home page's column off when the mod
     had it off, and the game's play page over the mod's old one. Kept in step at start, after a
     patch's repair and after every channel that can change the background. The menu's panel
-    switches (`menu_panels.rs`) and the cut of old interface files from mods put on after a patch
-    (`stale_interface.rs`, which needs `catalog:patchImpact`) are not ported.
+    switches (`menu_panels.rs`) are not ported; the cut of old interface files from mods put on
+    after a patch is, below.
   - An item slot can be worn empty (#807, `src/item-builder-empty.ts`): the window's "Empty"
     card is the slot's own stock item, and the build puts the model that draws nothing under its
     path, with no particle of it left. The 3D preview still shows the stock item until the build.
@@ -181,6 +181,15 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     On the installed game: 125 heroes in 0.7 s, 26 arcanas and 326 immortals.
   - A slot's effects asked apart from the slots (`cosmetics:effects`): answered from the slots'
     answer, read once per item table.
+  - The catalog's patch marks (#949, `catalog:patchImpact`, `src/patch-impact.ts`): which catalog mods a
+    Dota build reached after their upload, from `patch-impact.json` on the catalog-data branch,
+    fetched once a session and kept in userData. On this machine's copy: 346 mods marked of 14
+    builds, 133 of them for layouts or scripts.
+  - Old interface files cut from mods put on after a patch (from #1046, `src/stale-interface.ts`,
+    `src/stale-carry-service.ts`): a catalog mod that is on and marked for layouts loses them when
+    the build changed as many as it has, its styles merged as the HUD carry-over does; one with
+    nothing else goes off. At start, after the comparison is fetched, and after each install, not
+    while Dota or Steam holds the game; the window hears it as a patch's repair.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

@@ -45,6 +45,7 @@ function stand(t: TestContext) {
   const progress: { type: string; label: string }[] = [];
   const calls: string[] = [];
   let blockedWith: { error: string } | null = null;
+  let staleNote: object | null = null;
   const reached = new Map<string, { since: string | null; changed: string[]; removed: string[]; sig: string }>();
   const channels = registerAgainst(() => registerModsIpc({
     applyMasterToCursors: (on: boolean) => calls.push(`cursors ${on}`), blocked: () => blockedWith, catalog: {},
@@ -55,8 +56,11 @@ function stand(t: TestContext) {
     schemaService: { state: () => ({ enabled: schemaOn }), harvest: () => harvest, refresh: () => { refreshed++; } },
     sendProgress: (p: { type: string; label: string }) => progress.push(p), verifyStuck: () => [], win: () => null,
     updateImpact: { marked: () => reached, clear: (id: string) => reached.delete(id) },
+    staleCarry: { afterInstall: async () => { calls.push('stale carry'); return staleNote; }, marks: async () => ({ marks: { 'huds|x|': {} } }) },
+    setPatchRepair: (n: unknown) => { calls.push(`repair ${JSON.stringify(n)}`); },
   } as never));
   const call = (ch: string, ...args: unknown[]) => channels.get(ch)!({}, ...args);
+  const noteStale = (n: object | null) => { staleNote = n; };
   /** A pak in the language folder holding these files, and (unless `foreign`) the record that owns it. */
   const pak = (slot: string, files: [string, string][], rec: Partial<LibRecord> = {}) => {
     fs.writeFileSync(path.join(lang, `${slot}_dir.vpk`), buildVpk(files.map(([p, b]) => entry(p, b))));
@@ -66,7 +70,7 @@ function stand(t: TestContext) {
   const fpOf = (slot: string) => fingerprintVpk(readVpkIndexFile(path.join(lang, `${slot}_dir.vpk`)));
   const list = async () => (await call('mods:list')) as { installed: Row[]; external: Row[]; slots: number };
   return {
-    game, lang, installer, library, matches, call, pak, fpOf, list, progress, calls,
+    game, lang, installer, library, matches, call, pak, fpOf, list, progress, calls, noteStale,
     schema: (on: boolean) => { schemaOn = on; },
     harvestGives: (h: typeof harvest) => { harvest = h; },
     refreshed: () => refreshed,
@@ -306,6 +310,17 @@ test('a cursor set steps the one that is on aside first, and keeps a copy of its
   assert.equal(s.calls[0], 'other cursors off', 'before the new set is written over it');
   assert.equal(stored, r.record.id);
   assert.deepEqual(s.progress.at(-1), { type: 'done', label: 'Gold' });
+});
+
+test("an install looks for old interface files after it, and tells the window as a patch's repair does", async (t) => {
+  const s = stand(t);
+  s.installer.install = (async () => [{ root: 'lang', relPath: 'pak30_dir.vpk' }]) as never;
+  s.noteStale({ state: 'done', touched: { mods: ['X'] } });
+  await s.call('mods:install', { categoryId: 'parts', name: 'X', fileRef: 'x.vpk' });
+  await new Promise((r) => setImmediate(r));
+  assert.ok(s.calls.includes('stale carry'));
+  assert.ok(s.calls.some((c) => c.startsWith('repair ') && c.includes('"X"')));
+  assert.deepEqual(await s.call('catalog:patchImpact'), { marks: { 'huds|x|': {} } });
 });
 
 test('a mod installed while the master switch is off goes off with the rest', async (t) => {

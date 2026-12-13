@@ -105,6 +105,8 @@ export interface AppContext {
   matchMode: MatchMode;
   /** the hunt for a mod that closes Dota after Play (src/bisect-service.ts) */
   bisect: import('./bisect-service.ts').BisectService;
+  /** the catalog's patch marks, and the old interface files they point at cut (src/stale-carry-service.ts) */
+  staleCarry: import('./stale-carry-service.ts').StaleCarry;
   heroPreview: ReturnType<typeof createHeroPreview>;
   icons: Icons;
   gameIcons: ReturnType<typeof createGameIcons>;

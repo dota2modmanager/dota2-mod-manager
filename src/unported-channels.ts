@@ -27,7 +27,6 @@ export const UNPORTED: readonly string[] = [
   'catalog:modMovie',
   'catalog:modSound',
   'catalog:modSounds',
-  'catalog:patchImpact',
   'community:list',
   'community:publish',
   'community:take',

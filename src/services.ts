@@ -49,6 +49,8 @@ import { createModelGlb } from './model-glb.ts';
 import { createHeroPreview } from './hero-preview.ts';
 import { TERRORBLADE_BASE } from './arcana-bases.ts';
 import { clientVersion } from './patch-watch.ts';
+import { createStaleCarry } from './stale-carry-service.ts';
+import { dotaIsRunning } from './game-upkeep.ts';
 import { createRemoteConfig } from './remote-config.ts';
 import { createReadyPresets } from './ready-presets.ts';
 // the download chain, so a mirror named in that signed file joins it
@@ -199,6 +201,8 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
   // the mods whose particles name a function the patched game no longer has (src/particle-check.ts)
   const particleCheck = createParticleCheck({ gamePath: () => settings.get('dotaGamePath'), langFolder: () => installer.langFolder(), library,
     storeFile: path.join(userData, 'particle-classes.json'), masterIsOff: () => installer.masterIsOff(), log: diag });
+  // the catalog's patch marks, and the old interface files they point at cut (src/stale-carry-service.ts)
+  const staleCarry = createStaleCarry({ userData, catalog, installer, library, settings, diag, isRunning: () => dotaIsRunning() });
   // an effect of the game changed by hand (src/effect-edit-service.ts)
   const effectFinder = createEffectFinder({ index: () => sharedVpkIndex(path.join(settings.get('dotaGamePath') as string, 'dota', 'pak01_dir.vpk')), lang: getLang, heroes: () => abilitySounds.heroes(), table: () => schemaService.vanilla() });
   const effectEdit = createEffectEdit({ gamePath: () => settings.get('dotaGamePath'), installer, library, sprites: (defs) => heroPreview.sprites(defs), resources: (defs) => heroPreview.resources(defs), finder: effectFinder, onRebuilt: (id) => { updateImpact.clear(id); }, log: diag });
@@ -265,7 +269,7 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
 
   return {
     previewStore, settings, catalog, library, fingerprints, installer, presenceStatus, schemaService, updateImpact, cursors, adopt,
-    remoteConfig, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, hudScale, effectEdit, effectFinder, rankLook, mapDecor, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview, wardRings, particleCheck,
+    remoteConfig, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, hudScale, effectEdit, effectFinder, rankLook, mapDecor, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview, wardRings, particleCheck, staleCarry,
     afterDeployMaster, deployAndApply, presets, importVpkPaths, importVpkBuffers, downloadStats, countInstall,
   };
 }

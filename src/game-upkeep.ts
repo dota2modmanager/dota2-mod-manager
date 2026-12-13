@@ -68,7 +68,7 @@ export async function runSteps(steps: Step[], diag: (msg: string) => void): Prom
 }
 
 export function createGameUpkeep({
-  settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, particleCheck = null, backgroundFit = null, carryOver,
+  settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, particleCheck = null, backgroundFit = null, staleCarry = null, carryOver,
   isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now,
 }: {
   settings: Pick<Settings, 'get' | 'set'>;
@@ -87,6 +87,8 @@ export function createGameUpkeep({
   carryOver?: CarryOver;
   /** the app's pak over a catalog menu background, fitted to the game (src/background-fit-service.ts) */
   backgroundFit?: { sync(): unknown } | null;
+  /** a mod put on after a patch loses its old interface files (src/stale-carry-service.ts) */
+  staleCarry?: { atStart(): Promise<PatchRepair | null> } | null;
   /** puts the switched-on cursor set back on disk (src/cursors.ts) */
   reconcileCursors: () => void;
   diag: (msg: string) => void;
@@ -258,6 +260,8 @@ export function createGameUpkeep({
         name: 'menu background fit',
         run: async () => { if (await isRunning()) diag('menu background: Dota is running, fitting it on the next start'); else backgroundFit?.sync(); },
       },
+      // mods put on after a patch that changed their interface files: the catalog's comparison is fetched, so in the background
+      { name: 'old interface files', run: () => { void staleCarry?.atStart().then((note) => { if (note) repair.setPatchRepair(note); }); } },
       // the arcana bases the picks need, if the last run closed before one came or a newer one
       // was published: in the background, and what comes builds the table again
       { name: 'arcana bases', run: () => schemaService.askForBases() },

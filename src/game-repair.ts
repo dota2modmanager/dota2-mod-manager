@@ -25,7 +25,7 @@ export type PatchRepair = {
   at?: number;
   /** the mods whose files this patch changed (src/update-impact.ts), by name; `off`, those switched
    *  off because their old interface files would stop Dota from starting */
-  touched?: { build: string | null; mods: string[]; off?: string[] };
+  touched?: { build: string | null; mods: string[]; off?: string[]; carried?: string[] };
   /** the patch landed while the app was closed and the app had to put the game back at start: a
    * launch from Steam in between ran on the old item table or a search path the patch undid */
   whileClosed?: true;

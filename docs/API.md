@@ -209,6 +209,7 @@ the code, not in this page.
 | [`src/particle-snapshot.ts`](#srcparticle-snapshotts) |  |
 | [`src/particle-spec.ts`](#srcparticle-spects) | The particles an item or a hero shows on its loadout, read out of the game for the 3D preview |
 | [`src/particle-surface.ts`](#srcparticle-surfacets) | An effect made to spread over a wearable's surface. |
+| [`src/patch-impact.ts`](#srcpatch-impactts) | Catalog mods a Dota update reached after they were uploaded, said in the mod's window before |
 | [`src/patch-watch.ts`](#srcpatch-watchts) | Noticing that Dota was patched, while the app is open. |
 | [`src/patcher-gameinfo.ts`](#srcpatcher-gameinfots) | The two gameinfo files (src/patcher.ts explains the patch): the SearchPaths block read out of |
 | [`src/patcher-signatures.ts`](#srcpatcher-signaturests) | The signature list, dota.signatures (src/patcher.ts explains the patch): the hashes the client |
@@ -260,6 +261,8 @@ the code, not in this page.
 | [`src/shared-pack.ts`](#srcshared-packts) | The shared pack (main's #755): when the pak slots run out, mods already in the game are folded |
 | [`src/slot-zones.ts`](#srcslot-zonests) | The load order in two parts. |
 | [`src/sprite-frames.ts`](#srcsprite-framests) |  |
+| [`src/stale-carry-service.ts`](#srcstale-carry-servicets) | The catalog's patch marks (src/patch-impact.ts) for the mod window, and the old interface files |
+| [`src/stale-interface.ts`](#srcstale-interfacets) | A catalog mod whose interface files are older than the game, put on after the patch. |
 | [`src/steam-appstate.ts`](#srcsteam-appstatets) | What Steam's own manifest says about Dota right now (issue #427). Pressing Play while Steam is |
 | [`src/steam.ts`](#srcsteamts) | Finding Steam, and then finding Dota inside it. |
 | [`src/steps.ts`](#srcstepsts) | Work a step at a time. |
@@ -3933,7 +3936,7 @@ Run each step in order; one that throws is logged as skipped and the rest still 
 ### `createGameUpkeep`
 
 ```ts
-export function createGameUpkeep({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, particleCheck = null, backgroundFit = null, carryOver, isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now, }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed' | 'migrateLegacyPriorityPaks' | 'migrateSlotZones' | 'mergeMultiPartRecords' | 'sweepStaged'> & Partial<Pick<Installer, 'setEnabled' | 'log'>>; library: Library; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal' | 'migrate' | 'migrateCosmeticSettings' | 'askForBases'>
+export function createGameUpkeep({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, particleCheck = null, backgroundFit = null, staleCarry = null, carryOver, isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now, }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed' | 'migrateLegacyPriorityPaks' | 'migrateSlotZones' | 'mergeMultiPartRecords' | 'sweepStaged'> & Partial<Pick<Installer, 'setEnabled' | 'log'>>; library: Library; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal' | 'migrate' | 'migrateCosmeticSettings' | 'askForBases'>
 ```
 
 _No description in the source._
@@ -12363,6 +12366,65 @@ the tree starts on the model (it hangs on attachment points, and goes on as it i
 @returns the root's path, and the files to put in the pak
 ```
 
+## src/patch-impact.ts
+
+Catalog mods a Dota update reached after they were uploaded, said in the mod's window before
+anybody installs one (renderer/core/patch-impact.ts; the cards say nothing: most such mods keep
+working). The pre-patch pill in My mods (src/update-impact.ts) says the same of an installed mod,
+from the player's own disk; this says it of every catalog mod, from the repository's comparison of
+each Dota build with the one before it.
+
+`patch-impact.json` on the catalog-data branch holds, per recent build, which catalog mods replace
+files that build changed or removed. It holds no verdict: whether the mod is older than the build
+is decided here, against the date the catalog gives the mod's upload, so an author who rebuilds
+after the patch clears the mark the moment the catalog has the new file. Whole-map terrains are
+not in it: src/terrain-age.ts marks them by the map's own date. One small file, fetched once per
+session and kept in userData; offline, the copy kept last time answers. From main's
+`crates/mm-core/src/catalog/patch_impact.rs`.
+
+### `PI_URL`
+
+```ts
+export const PI_URL = 'https://raw.githubusercontent.com/dota2modmanager/dota2-mod-manager/catalog-data/patch-impact.json'
+```
+
+Where the comparison is published: the branch the catalog job commits to.
+
+### `Impact`
+
+```ts
+export interface Impact { format: number; last?: { build?: number }; builds: unknown[] }
+```
+
+The comparison as published.
+
+### `impactStore`
+
+```ts
+export function impactStore(userData: string)
+```
+
+The copy kept in userData.
+
+### `PatchMark`
+
+```ts
+export interface PatchMark
+```
+
+A mark, as the window reads it (renderer/api/content.ts PatchMark).
+
+### `patchMarks`
+
+```ts
+export function patchMarks(modsData: unknown, impact: Impact): Record<string, PatchMark>
+```
+
+The marks, by card key (`category|name|`): for every catalog mod uploaded before a build that
+reached its files, the worst such build (the newest of equals), how many of the mod's files it
+changed and removed, the looks it reached, and how many builds since the upload reached the mod.
+A mod with no upload date is never marked: a wrong "may break" on a working mod costs its author players.
+
 ## src/patch-watch.ts
 
 Noticing that Dota was patched, while the app is open.
@@ -16014,6 +16076,79 @@ export function spriteFrames(root: string, texture: string): { key: string; file
 ```
 
 VRF exports sheet sequences as name_seqN_frame.png or name_seqN.png.
+
+## src/stale-carry-service.ts
+
+The catalog's patch marks (src/patch-impact.ts) for the mod window, and the old interface files
+they point at cut out of the mods that are on (src/stale-interface.ts): at start, once the
+comparison is fetched, and after each install from the copy kept. Not while Dota or Steam holds
+the game: the next start looks again. What it did reaches the window as a patch's repair does.
+
+### `MarksAnswer`
+
+```ts
+export interface MarksAnswer { marks: Record<string, PatchMark>; last?: number | null; error?: string | null }
+```
+
+The answer `catalog:patchImpact` gives.
+
+### `createStaleCarry`
+
+```ts
+export function createStaleCarry({ userData, catalog, installer, library, settings, diag, isRunning, fetch = (url) => fetchText(url), steamBusy, now = Date.now }: { userData: string; catalog: Pick<Catalog, 'load'>; installer: Installer; library: Library; settings: Pick<Settings, 'get'>; diag: (msg: string) => void; isRunning: () => Promise<boolean>
+```
+
+```
+@param deps.isRunning  whether Dota is open
+@param deps.fetch      the comparison's text, from the network
+```
+
+### `StaleCarry`
+
+```ts
+export type StaleCarry = ReturnType<typeof createStaleCarry>
+```
+
+The service, as the app hands it around.
+
+## src/stale-interface.ts
+
+A catalog mod whose interface files are older than the game, put on after the patch.
+
+The repair after a patch (src/game-repair.ts) carries over the mods that were on when it landed:
+it compares the game with a note taken before the update. A mod installed afterwards was in no
+such note, and an old layout of it stops Dota at start all the same ("Unable to find child ... in
+layout file play.xml"). The catalog's comparison (src/patch-impact.ts) knows those mods by name:
+uploaded before a build that changed layouts or scripts they replace. It says how many, not which,
+so a pak loses them only when the build changed as many as the mod has: then every one of them is
+old. A mod with more of them than that is left as it is. Menu backgrounds are fitted instead of cut
+(src/background-fit.ts). A second pass finds nothing to take out. From main's
+`crates/mm-core/src/game/stale_interface.rs`.
+
+### `Stale`
+
+```ts
+export interface Stale { carried: string[]; off: string[] }
+```
+
+What a pass did, by the mods' names: the old interface files taken out with the mod still on,
+ and the mods with nothing left without them, switched off.
+
+### `markedLayouts`
+
+```ts
+export function markedLayouts(marks: Record<string, PatchMark>, rec: Pick<LibRecord, 'categoryId' | 'name' | 'styleLabel'>): number | null
+```
+
+How many interface files of this record's the catalog's marks say are older than the game, or null.
+
+### `carryStale`
+
+```ts
+export function carryStale({ installer, library, game, marks, diag }: { installer: Inst; library: Pick<Library, 'list' | 'update' | 'setEnabled'>; game: string; marks: Record<string, PatchMark>; diag: (msg: string) => void; }): Stale
+```
+
+Take the old interface files out of every marked catalog mod that is on.
 
 ## src/steam-appstate.ts
 
