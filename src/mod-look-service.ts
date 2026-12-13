@@ -12,6 +12,8 @@ import { sharedVpkIndex, type VpkIndex } from './vpk.ts';
 import { createHeroPreview, type HeroModels, type PreviewSlot } from './hero-preview.ts';
 import { heroOf, listed, lookAt, lookExporter, overlay, stockSlotsOf, unpack, type Look } from './mod-look.ts';
 import { stampOf } from './mod-sounds.ts';
+import { listedTrees, unpackTrees } from './map-mod-trees.ts';
+import { embedGlb } from './glb-embed.ts';
 import { clipOf, distinct, effectsFor, groupsOf, modelsFor, noEffects, PROPS } from './mod-props.ts';
 import { loadoutModels, loadoutResources } from './loadout-resources.ts';
 import { modelParticleEntries } from './model-particles.ts';
@@ -177,7 +179,36 @@ export function createModLook({ glb, gamePath, vanilla, hasTool, download, progr
     };
   }
 
-  return { hero, models, props };
+  /** A catalog Trees mod for the map's 3D view: `{models}`, the tree models it brings (its archive
+   *  downloaded as an install would and unpacked once), `{error}`, or null without a game. */
+  async function trees(file: string): Promise<{ models?: string[]; error?: string } | null> {
+    const root = glb.looseRoot(`trees/${file}`), game = gamePath();
+    if (!root || !game) return null;
+    const had = listedTrees(root);
+    if (had) return { models: had };
+    let zip: string;
+    try {
+      zip = await download('trees', file);
+      progress({ type: 'done', label: file });
+    } catch (err) {
+      progress({ type: 'error', label: file, message: errorText(err) });
+      return { error: errorText(err) };
+    }
+    try { return { models: await oneAtATime(() => unpackTrees(zip, root, path.join(game, 'dota'))) }; } catch (err) {
+      log(`decor mod trees: ${errorText(err)}`);
+      return { error: errorText(err) };
+    }
+  }
+
+  /** One of a Trees mod's models as GLB bytes with its pictures inside; null when it has none. */
+  async function treeModel(file: string, model: string): Promise<Buffer | null> {
+    const root = glb.looseRoot(`trees/${file}`);
+    const at = root ? await glb.looseGlb(root, model, []) : null;
+    if (!at) return null;
+    try { return embedGlb(at); } catch (err) { log(`decor mod model: ${errorText(err)}`); return null; }
+  }
+
+  return { hero, models, props, trees, treeModel };
 }
 
 /** The pictures these systems draw with, as the window takes them (src/hero-preview.ts spritesOf). */

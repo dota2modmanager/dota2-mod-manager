@@ -260,6 +260,11 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     gradient, painted picture, wash and opacity out of the loadout backgrounds' stylesheet; the
     picture goes to the window as the game's JPEG until the window keeps its small WebP copy. On
     this machine's game all 128 heroes have one; Tidehunter's water picture is a 10 MB JPEG.
+  - A catalog Trees mod on the map's 3D view (`decor:modTrees`, `decor:modModel`,
+    `src/map-mod-trees.ts`, answered by `src/mod-look-service.ts`): from `looks/map_mod_trees.rs`.
+    Its models and materials go loose under the models cache once, its tree models are listed, and
+    each is exported out of its folder with its pictures inside. On this machine: Wooden Trees and
+    Crystals Trees, 159 tree models each, a first model of 686 KB and 31 KB.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

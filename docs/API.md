@@ -166,6 +166,7 @@ the code, not in this page.
 | [`src/main-window.ts`](#srcmain-windowts) | The one window the app has: its size on the screen it opens on, the single page it may show, |
 | [`src/map-decor.ts`](#srcmap-decorts) | The map without its decor: grass, flowers, ferns and critters, or stones, bones, debris and the |
 | [`src/map-looks-service.ts`](#srcmap-looks-servicets) | Towers and trees from the game's own looks, per side, built in the app (issues #446, #421). |
+| [`src/map-mod-trees.ts`](#srcmap-mod-treests) | A catalog Trees mod shown on the Optimization window's map before it goes in (main's |
 | [`src/match-app.ts`](#srcmatch-appts) | Match mode (src/match-mode.ts) handed what it needs of the running app: Dota closed and started, |
 | [`src/match-gsi.ts`](#srcmatch-gsits) | Game State Integration: Valve's feed of the player's own match, which Dota posts to a program that |
 | [`src/match-hold.ts`](#srcmatch-holdts) | Match mode's hold on the item builder's picks (src/match-mode.ts). Outside a match every look is on, |
@@ -9806,6 +9807,70 @@ export function createMapLooks({ gamePath, installer, library, log = () => {} }:
 ```
 
 The service the map:* channels call, over the game folder, the installer and the library.
+
+## src/map-mod-trees.ts
+
+A catalog Trees mod shown on the Optimization window's map before it goes in (main's
+looks/map_mod_trees.rs). The mod's archive is the catalog's own download, the one an install
+would use; the models and materials it carries are unpacked into a little game folder of loose
+files whose gameinfo.gi sends the toolchain to the mod's files first and the real game after,
+and each tree model of the mod is exported from there (src/model-glb.ts looseGlb) for the map to
+stand in place of the game's tree of the same name. The window swaps trees by model name, so the
+list names the mod's tree models.
+
+### `LIST`
+
+```ts
+export const LIST = 'trees-3.json'
+```
+
+The list of the mod's tree models, written last: its presence says the unpacking finished. Named
+ as main names it, so an older unpacking of either build is done again.
+
+### `wanted`
+
+```ts
+export function wanted(p: string): boolean
+```
+
+A file of the mod the map may need to draw its models: anything but what a model never names. A
+ mod keeps its materials where its author likes (dota2pornfx/materials/cone_tree.vmat), so a list
+ of folders to take would miss them, and the model's material came out empty, drawn white.
+
+### `treeModels`
+
+```ts
+export function treeModels(paths: Iterable<string>): string[]
+```
+
+The mod's tree models as the window names them ("models/props_tree/tree_pine_01.vmdl"): a tree's
+ stump and close-up copy are parts the map never shows standing.
+
+### `loosePath`
+
+```ts
+export function loosePath(rel: string): string | null
+```
+
+A loose file of the archive as a game path: the part from its "models/" or "materials/" folder on,
+ whatever folder the author packed it in; null for the rest.
+
+### `unpackTrees`
+
+```ts
+export function unpackTrees(zip: string, root: string, dota: string): string[]
+```
+
+The mod's archive unpacked into `root`: the models and materials of every VPK in it and of its
+ loose files, gameinfo.gi beside them, and the list of its tree models, which it answers.
+
+### `listedTrees`
+
+```ts
+export function listedTrees(root: string): string[] | null
+```
+
+The list an earlier unpacking left, if it finished.
 
 ## src/match-app.ts
 

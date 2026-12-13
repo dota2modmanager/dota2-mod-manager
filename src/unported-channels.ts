@@ -38,8 +38,6 @@ export const UNPORTED: readonly string[] = [
   'creator:upload',
   'decor:ground',
   'decor:map',
-  'decor:modModel',
-  'decor:modTrees',
   'decor:paint',
   'decor:scene',
   'diag:forget',

@@ -3,10 +3,11 @@
  * build reads the map and copies one of the game's materials, no tools. */
 import { electron } from './electron.ts';
 import { errorText } from './error-text.ts';
+import { sharedLargeAnswers } from './large-answer.ts';
 import type { AppContext } from './app-context.ts';
 
 /** Register this module's channels, over the services src/main.ts hands it. */
-export function registerDecorIpc({ mapDecor, afterDeployMaster, blocked }: Pick<AppContext, 'mapDecor' | 'afterDeployMaster' | 'blocked'>): void {
+export function registerDecorIpc({ mapDecor, modLook, afterDeployMaster, blocked }: Pick<AppContext, 'mapDecor' | 'modLook' | 'afterDeployMaster' | 'blocked'>): void {
   const { ipcMain } = electron();
   ipcMain.handle('decor:state', async () => {
     try { return { ok: true, ...(await mapDecor.state()) }; } catch (err) { return { error: errorText(err) }; }
@@ -22,4 +23,7 @@ export function registerDecorIpc({ mapDecor, afterDeployMaster, blocked }: Pick<
       return { error: errorText(err) };
     }
   });
+  // a catalog Trees mod on the map's 3D view, before it goes in (src/map-mod-trees.ts), and one of its models
+  ipcMain.handle('decor:modTrees', (e, file: string) => modLook.trees(file));
+  ipcMain.handle('decor:modModel', async (e, file: string, model: string) => sharedLargeAnswers.pack(await modLook.treeModel(file, model)));
 }
