@@ -190,6 +190,12 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     the build changed as many as it has, its styles merged as the HUD carry-over does; one with
     nothing else goes off. At start, after the comparison is fetched, and after each install, not
     while Dota or Steam holds the game; the window hears it as a patch's repair.
+  - Background music of the user's own (`music:*`, `src/own-music.ts`, `src/own-music-service.ts`):
+    the songs kept by their sha1, every music pack's events rewritten and compiled with them. After
+    a Dota update that reaches the record, or one built before its rule, it is built again once the
+    repair has answered (main's "later" builds), without holding the repair. On this machine's game
+    all 26 music packs take the songs as main's test asks. Main keeps the record out of the catalog
+    (`own_work.rs`); Node has no own-work check yet, and the cloud channels must keep that rule.
   - The main menu's panel switches (from #1046, `menupanels:*`, `src/menu-panels.ts`,
     `src/menu-panels-service.ts`): the right column's tiles, titled in the window's language from
     the game's localization files, and the event's art and block of buttons. The pak starts from

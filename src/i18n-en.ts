@@ -317,6 +317,11 @@ const EN = {
   "Поиск виновника уже идёт": "The hunt for the culprit is already going",
   "Включено меньше двух модов: делить пополам нечего": "Fewer than two mods are on: there is nothing to halve",
   "Плашки главного меню": "Main menu panels",
+  "Файла песни больше нет: добавь её заново": "The song file is gone: add it again",
+  "resourcecompiler.exe не собрал музыку": "resourcecompiler.exe did not build the music",
+  "Своя музыка: {0}": "Own music: {0}",
+  "Песня больше {0} МБ": "The song is over {0} MB",
+  "Нужен MP3 или WAV": "An MP3 or WAV is needed",
 } satisfies Record<string, string>;
 
 export default EN;

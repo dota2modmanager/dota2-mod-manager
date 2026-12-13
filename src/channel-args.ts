@@ -231,7 +231,7 @@ export const CHANNEL_ARGS: Record<string, Check[]> = {
   'mods:move': [ID, num(-1, 1)], 'mods:reorder': [ID, num(0, 10000)],
   'mods:mapsOwner': [],
   'mods:externalSetEnabled': [PATH, bool], 'mods:externalRemove': [PATH],
-  'mods:splitMod': [ID], 'mods:dropItemIcons': [ID], 'mods:parts': [ID], 'game:bisectStart': [], 'game:bisectRestore': [], 'game:bisectState': [], 'cosmetics:dressAll': [optional(bool)], 'cosmetics:undressAll': [], 'cosmetics:effects': [list(str(200, 1), 400)], 'catalog:patchImpact': [], 'menupanels:state': [], 'menupanels:apply': [list(str(120, 1), 40)], 'mods:setParts': [ID, list(str(300, 1), 2000)], 'mods:splitExternal': [PATH],
+  'mods:splitMod': [ID], 'mods:dropItemIcons': [ID], 'mods:parts': [ID], 'game:bisectStart': [], 'game:bisectRestore': [], 'game:bisectState': [], 'cosmetics:dressAll': [optional(bool)], 'cosmetics:undressAll': [], 'cosmetics:effects': [list(str(200, 1), 400)], 'catalog:patchImpact': [], 'menupanels:state': [], 'menupanels:apply': [list(str(120, 1), 40)], 'music:state': [], 'music:keep': [bytes(112 * MB)], 'music:install': [list(shape({ id: str(40, 40), name: str(200), seconds: optional(num(0, 36000)), role: optional(oneOf('calm', 'fight', 'roshan')) }), 60), bool, bool], 'mods:setParts': [ID, list(str(300, 1), 2000)], 'mods:splitExternal': [PATH],
   'mods:adoptMod': [ID, PREVIEW], 'mods:adoptExternal': [PATH, PREVIEW], 'mods:adoptFont': [NAME, PREVIEW], 'mods:adoptCursor': [PREVIEW],
   // combined packs (src/ipc-packs.ts)
   'packs:combine': [shape({ name: NAME, modIds: IDS })],

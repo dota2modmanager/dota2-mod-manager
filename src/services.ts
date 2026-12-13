@@ -31,6 +31,7 @@ import { createBaseStore } from './arcana-base-store.ts';
 import { createMapLooks } from './map-looks-service.ts';
 import { createMenuBackground } from './menu-background-service.ts';
 import { createMenuPanels } from './menu-panels-service.ts';
+import { createOwnMusic } from './own-music-service.ts';
 import { createHudScale } from './hud-scale-service.ts';
 import { createParticleCheck } from './particle-check.ts';
 import { createWardRings } from './ward-rings-service.ts';
@@ -193,6 +194,8 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
   // sounds of the user's own on a hero's events, compiled by the compiler above (src/ability-sounds-service.ts)
   const abilitySounds = createAbilitySounds({ gamePath: () => settings.get('dotaGamePath'), userDataDir: userData, installer, library,
     compile: (job) => compiler.compile(job), log: diag });
+  // songs of the user's own as the game's music, compiled the same way (src/own-music-service.ts)
+  const ownMusic = createOwnMusic({ gamePath: () => settings.get('dotaGamePath'), userDataDir: userData, installer, library, compile: (job) => compiler.compile(job), log: diag });
   // the item builder's 3D preview: the game's models as GLB, out of the same toolchain (src/hero-preview.ts)
   const heroPreview = createHeroPreview({ library, gamePath: () => settings.get('dotaGamePath'), vanilla: () => schemaService.vanilla(), pedestals: () => pedestalAsk(settings), log: diag,
     glb: createModelGlb({ userDataDir: userData, toolchain, getGamePath: () => settings.get('dotaGamePath'), log: diag }) });
@@ -272,7 +275,7 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
 
   return {
     previewStore, settings, catalog, library, fingerprints, installer, presenceStatus, schemaService, updateImpact, cursors, adopt,
-    remoteConfig, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, menuPanels, hudScale, effectEdit, effectFinder, rankLook, mapDecor, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview, wardRings, particleCheck, staleCarry,
+    remoteConfig, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, menuPanels, ownMusic, hudScale, effectEdit, effectFinder, rankLook, mapDecor, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview, wardRings, particleCheck, staleCarry,
     afterDeployMaster, deployAndApply, presets, importVpkPaths, importVpkBuffers, downloadStats, countInstall,
   };
 }

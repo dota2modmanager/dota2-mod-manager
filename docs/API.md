@@ -205,6 +205,8 @@ the code, not in this page.
 | [`src/notice-texts.ts`](#srcnotice-textsts) | The game's anti-cheat notice, rewritten in every language Dota ships (src/notice-text.ts puts |
 | [`src/overlays-cursor.ts`](#srcoverlays-cursorts) | Cursor sets (src/overlays.ts is the door for fonts and cursors). |
 | [`src/overlays.ts`](#srcoverlaysts) | Fonts and cursors: loose files written over the game's own. |
+| [`src/own-music-service.ts`](#srcown-music-servicets) | The user's own songs as the game's background music, one record in My mods (the events are |
+| [`src/own-music.ts`](#srcown-musicts) | Songs of the user's own as the game's background music (src/own-music-service.ts builds the pak). |
 | [`src/pak-stamp.ts`](#srcpak-stampts) | Whether the game's pak01 changed: a listing of its files' stats, which the app asks for before it |
 | [`src/panorama-files.ts`](#srcpanorama-filests) | Panorama's compiled styles (vcss_c) and scripts (vjs_c), read and written here rather than by |
 | [`src/particle-check.ts`](#srcparticle-checkts) | The particle functions the current game still has (report M8M75J; main's #1064). A compiled |
@@ -12171,6 +12173,144 @@ export class Overlays
 ```
 
 The font and cursor files of one install: writing them, keeping the originals, putting them back.
+
+## src/own-music-service.ts
+
+The user's own songs as the game's background music, one record in My mods (the events are
+src/own-music.ts). A song is kept in userData/own-music by its sha1 as the user gave it (MP3) or
+as the window made it (16-bit PCM WAV), so the record can be built again with nothing asked of the
+user. A build runs Valve's compiler over the songs and every music pack's events, as a sound of
+the user's own does (src/ability-sounds-service.ts).
+
+Unlike a hero's sounds, the music cannot keep out of the events files: a playlist of any length,
+played from its start, has no one game file to stand in for. So the pak carries every pack's
+events, frozen at the build, and the record is built again from the game's current ones after
+each Dota update that reaches it. From main's looks/own_music_service.rs.
+
+### `MAX_SONG`
+
+```ts
+export const MAX_SONG = 112 * 1024 * 1024
+```
+
+The most one song may weigh: ten minutes of stereo WAV.
+
+### `MAX_SONGS`
+
+```ts
+export const MAX_SONGS = 60
+```
+
+The most songs one record carries.
+
+### `RULE`
+
+```ts
+export const RULE = 1
+```
+
+The build's rule, kept on the record: one built before it was never rebuilt after a Dota update,
+ so it is owed one at the next.
+
+### `Song`
+
+```ts
+export interface Song { id: string; name: string; seconds: number | null; role: 'calm' | 'fight' | 'roshan' }
+```
+
+A song as the window lists it; `role` 'fight' plays in fights, 'roshan' in Roshan's, the rest
+ ('calm') where the places say.
+
+### `Places`
+
+```ts
+export interface Places { menu: boolean; game: boolean }
+```
+
+Where the calm songs play: the menu, and the calm music of a match.
+
+### `MusicGenerated`
+
+```ts
+export interface MusicGenerated extends Places { music: true; songs: Song[]; rule: number }
+```
+
+What the record keeps.
+
+### `createOwnMusic`
+
+```ts
+export function createOwnMusic({ gamePath, userDataDir, installer, library, compile, log = () => {} }: { gamePath: () => string | null | undefined; userDataDir: string; installer: PakInstaller; library: Pick<Library, 'list' | 'add' | 'update' | 'removeRecord'>; compile: (job: CompileJob) => Promise<VpkEntry[]>; log?: (msg: string) => void; })
+```
+
+The service the music:* channels call.
+
+## src/own-music.ts
+
+Songs of the user's own as the game's background music (src/own-music-service.ts builds the pak).
+
+Every music pack has its events in soundevents/music/<pack>/soundevents_music.vsndevts_c, the same
+set in each: the menu's (types dota_update_ui_startup and dota_update_ui_main, a list of files the
+game picks one from) and the calm music of a match, three tracks of three layers each (type
+dota_update_music_3layer; "track" explore1 is the layer always heard, explore2 and 3 come in as
+the fight draws near). The songs go in as the menu's list and as the first layer of every calm
+track; the other two layers play the game's silence, so a song is never mixed with another.
+
+The game tells a fight itself: an event of type dota_update_battle_music when heroes clash near
+the player, dota_update_battle_end when it is over. Songs marked for fights go there (from their
+start: the game's loop points are cut for its own track) and the closing stinger is silent.
+Roshan's fight is told the same way (dota_update_roshan, dota_update_roshan_end). Smoke, ganks and
+the win and loss stingers stay the game's. Every pack is rewritten, so the songs play whichever
+music pack the player has on. From main's looks/own_music.rs.
+
+### `SILENCE`
+
+```ts
+export const SILENCE = 'sounds/music/null.vsnd'
+```
+
+The game's silent sound, what the layers a song does not use play.
+
+### `MusicPlan`
+
+```ts
+export interface MusicPlan { calm: string[]; fights: string[]; roshan: string[]; menu: boolean; game: boolean }
+```
+
+Where the user's music goes: the calm songs and the fights' (compiled sound paths, .vsnd).
+
+### `packEvents`
+
+```ts
+export function packEvents(paths: Iterable<string>): string[]
+```
+
+The events file of every music pack in `paths` (pak01's), sorted.
+
+### `songPath`
+
+```ts
+export const songPath = (id: string): string => `sounds/d2mm/music/${id}.vsnd`
+```
+
+The path a song is compiled to, by the id it is kept under.
+
+### `musicEvents`
+
+```ts
+export function musicEvents(kv: Kv3Block, plan: MusicPlan): { text: string; changed: number }
+```
+
+A pack's events with the user's songs where `plan` puts them, as the KV3 text the compiler
+ reads, and how many events changed.
+
+### `songKind`
+
+```ts
+export function songKind(b: Buffer): 'mp3' | 'wav' | null
+```
+
+What a song file is, by its first bytes: 'mp3', 'wav' (16-bit PCM the compiler takes), or null.
 
 ## src/pak-stamp.ts
 

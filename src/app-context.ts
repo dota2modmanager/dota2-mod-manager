@@ -24,6 +24,7 @@ import type { createArcanaService } from './arcana-service.ts';
 import type { createMapLooks } from './map-looks-service.ts';
 import type { createMenuBackground } from './menu-background-service.ts';
 import type { createMenuPanels } from './menu-panels-service.ts';
+import type { createOwnMusic } from './own-music-service.ts';
 import type { createHudScale } from './hud-scale-service.ts';
 import type { createWardRings } from './ward-rings-service.ts';
 import type { createEffectEdit } from './effect-edit-service.ts';
@@ -86,6 +87,7 @@ export interface AppContext {
   /** a movie of the user's own behind the main menu (src/menu-background-service.ts) */
   menuBackground: ReturnType<typeof createMenuBackground>;
   menuPanels: ReturnType<typeof createMenuPanels>;
+  ownMusic: ReturnType<typeof createOwnMusic>;
   /** the in-game HUD smaller or larger (src/hud-scale-service.ts) */
   hudScale: ReturnType<typeof createHudScale>;
   /** rings around placed wards, as the wardRings setting says (src/ward-rings-service.ts) */
