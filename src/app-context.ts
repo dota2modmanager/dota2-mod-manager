@@ -43,6 +43,7 @@ import type { createAbilityIcons } from './ability-icons-service.ts';
 import type { createAbilitySounds } from './ability-sounds-service.ts';
 import type { createBuildUndo } from './build-undo.ts';
 import type { createHeroPreview } from './hero-preview.ts';
+import type { createRender3d } from './render3d-host.ts';
 import type { createGameIcons } from './game-icons.ts';
 import type { createModPreviews } from './mod-preview.ts';
 import type { createRemoteConfig } from './remote-config.ts';
@@ -128,6 +129,8 @@ export interface AppContext {
   /** the catalog's patch marks, and the old interface files they point at cut (src/stale-carry-service.ts) */
   staleCarry: import('./stale-carry-service.ts').StaleCarry;
   heroPreview: ReturnType<typeof createHeroPreview>;
+  /** the hero drawn by the game's own shaders (src/render3d-host.ts) */
+  render3d: ReturnType<typeof createRender3d>;
   icons: Icons;
   gameIcons: ReturnType<typeof createGameIcons>;
   modPreviews: ReturnType<typeof createModPreviews>;

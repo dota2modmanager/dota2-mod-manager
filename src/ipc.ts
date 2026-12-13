@@ -18,6 +18,7 @@ import { registerPumpkinIpc } from './ipc-pumpkin.ts';
 import { registerGridIpc } from './ipc-grid.ts';
 import { registerSoundsIpc } from './ipc-sounds.ts';
 import { registerPreview3dIpc } from './ipc-preview3d.ts';
+import { registerRender3dIpc } from './ipc-render3d.ts';
 import { registerPedestalsIpc } from './ipc-pedestals.ts';
 import { registerBackgroundIpc } from './ipc-background.ts';
 import { registerHudIpc } from './ipc-hud.ts';
@@ -65,6 +66,7 @@ export function registerIpc(ctx: AppContext): void {
   registerGridIpc(ctx);
   registerSoundsIpc(ctx);
   registerPreview3dIpc(ctx);
+  registerRender3dIpc(ctx);
   registerPedestalsIpc(ctx);
   registerBackgroundIpc(ctx);
   registerHudIpc(ctx);

@@ -313,6 +313,24 @@ the code, not in this page.
 | [`src/remote-config-format.ts`](#srcremote-config-formatts) | The remote config's format (src/remote-config.ts fetches it and answers from it): what the |
 | [`src/remote-config.ts`](#srcremote-configts) | The one thing the app can be told after it has shipped. |
 | [`src/remove-everything.ts`](#srcremove-everythingts) | Taking out everything the app put into the game, in one go. |
+| [`src/render3d-animation.ts`](#srcrender3d-animationts) | The sequences and clips inside a `.vmdl_c`, and the bones at a moment of one (main's mm-render |
+| [`src/render3d-assembly.ts`](#srcrender3d-assemblyts) | A scene out of the game's files: the meshes of the hero and of what it wears, each drawn with the |
+| [`src/render3d-cloth.ts`](#srcrender3d-clothts) | Cloth and whatever hangs from a model, swung the way the game swings it (main's mm-render |
+| [`src/render3d-expression.ts`](#srcrender3d-expressionts) | The small programs that work out a shader's constants from a material's parameters: rotate the |
+| [`src/render3d-face.ts`](#srcrender3d-facets) | Faces: how far each vertex of a mesh moves for a smile, a raised brow, an open jaw (main's |
+| [`src/render3d-glsl.ts`](#srcrender3d-glslts) | A shader of the game's Vulkan add-on as WebGL 2 takes it: SPIR-V (src/render3d-spirv.ts) written |
+| [`src/render3d-host.ts`](#srcrender3d-hostts) | The hero preview drawn by Dota's own shaders, on this side (main's src-tauri/src/render3d.rs): |
+| [`src/render3d-kv.ts`](#srcrender3d-kvts) | Reading a compiled model's KV3 trees the way main's mm-render model.rs does: lists, text, flags, |
+| [`src/render3d-library.ts`](#srcrender3d-libraryts) | The shader files read so far, kept between heroes (main's mm-render library.rs): a material's |
+| [`src/render3d-loadout.ts`](#srcrender3d-loadoutts) | A hero as its loadout page shows it: on the pedestal, dressed, at a moment of an animation, under |
+| [`src/render3d-material.ts`](#srcrender3d-materialts) | A material (`.vmat_c`) turned into what its shader takes: the variant, the constants, the |
+| [`src/render3d-model.ts`](#srcrender3d-modelts) | A compiled model (`.vmdl_c`) as the GPU wants it: vertex and index buffers, the draw calls that |
+| [`src/render3d-pose.ts`](#srcrender3d-posets) | A pose as the vertex shader takes it: for every bone of a mesh, the way from where the mesh was |
+| [`src/render3d-spirv.ts`](#srcrender3d-spirvts) | A compiled shader read: its types, constants, decorations, variables and the blocks of its entry |
+| [`src/render3d-stage.ts`](#srcrender3d-stagets) | The loadout's camera and light, as the two constant buffers every draw of a frame shares (main's |
+| [`src/render3d-tables.ts`](#srcrender3d-tablests) | What a `.vcs` file says about its shader besides the code: the switches and which of them need |
+| [`src/render3d-texture.ts`](#srcrender3d-texturets) | A compiled texture (`.vtex_c`) as the GPU stores it: the blocks untouched, the largest mip first |
+| [`src/render3d-vcs.ts`](#srcrender3d-vcsts) | A shader variant out of the game's `.vcs` files (main's mm-render vcs.rs). |
 | [`src/repo-stars.ts`](#srcrepo-starsts) | How many stars the project has on GitHub, for the Home screen (renderer/home/). |
 | [`src/report-send.ts`](#srcreport-sendts) | "Report a problem" (main's owner_report.rs): the support report (src/diagnostics-gather.ts), |
 | [`src/resource-compiler.ts`](#srcresource-compilerts) | resourcecompiler.exe: Valve's compiler from the Dota 2 Workshop Tools, run on sources the app |
@@ -20219,6 +20237,1327 @@ Take out what was asked for, carrying on past a mod that will not come out.
 @param notice take out the anti-cheat notice pak too (the uninstaller)
 @returns one line per thing that could not be removed; empty when all of it went
 ```
+
+## src/render3d-animation.ts
+
+The sequences and clips inside a `.vmdl_c`, and the bones at a moment of one (main's mm-render
+animation.rs). Values are rounded to float32 as main's are.
+
+### `Sequence`
+
+```ts
+export interface Sequence { name: string; activities: string[]; looping: boolean; clips: number[] }
+```
+
+A named sequence: what the game plays it for, whether it loops, the clips it blends.
+
+### `Clip`
+
+```ts
+export interface Clip { name: string; fps: number; frames: number; looping: boolean; delta: boolean; blocks: FrameBlock[] }
+```
+
+A clip; `delta` clips add to another pose, they are not one by themselves.
+
+### `Stand`
+
+```ts
+export interface Stand { position: number[]; rotation: number[]; scale: number }
+```
+
+Where a bone stands within its parent; rotation is x, y, z, w.
+
+### `half`
+
+```ts
+export function half(bits: number): number
+```
+
+A half float's value.
+
+### `packedTurn`
+
+```ts
+export function packedTurn(b: Buffer, at: number): number[]
+```
+
+Six bytes: the three smaller parts of a unit quaternion in 15 bits each, and in the top bits
+ which part was left out and its sign.
+
+### `includedModels`
+
+```ts
+export function includedModels(file: Buffer): string[]
+```
+
+The models whose clips a model plays besides its own, `models/....vmdl`: each of Tiny's sets is a body without clips.
+
+### `Animations`
+
+```ts
+export class Animations
+```
+
+A model's animations.
+
+## src/render3d-assembly.ts
+
+A scene out of the game's files: the meshes of the hero and of what it wears, each drawn with the
+shaders, constants and pictures its material asks for (main's mm-render assembly.rs). The window
+draws it with WebGL (src/page/render3d-gl.js); formats and states keep Vulkan's names.
+
+### `VIEW_BUFFER`
+
+```ts
+export const VIEW_BUFFER = 1
+```
+
+The buffers of a scene that change from frame to frame: the camera's, and the bones of all figures.
+
+### `BONES_BUFFER`
+
+```ts
+export const BONES_BUFFER = 3
+```
+
+The buffer of every figure's bones, rewritten each frame.
+
+### `FACES_IMAGE`
+
+```ts
+export const FACES_IMAGE = 0
+```
+
+The picture that does too: the faces of all figures.
+
+### `Files`
+
+```ts
+export interface Files { game: (path: string) => Buffer | null }
+```
+
+Where the files come from. Paths are the game's own, with forward slashes.
+
+### `Figure`
+
+```ts
+export interface Figure
+```
+
+A model where it stands.
+
+### `Shader`
+
+```ts
+export interface Shader { spirv: Uint32Array; entry: string }
+```
+
+A shader stage of a draw: its SPIR-V.
+
+### `Stream`
+
+```ts
+export interface Stream { binding: number; buffer: number; stride: number; perInstance: boolean }
+```
+
+A vertex buffer; `binding` is the number the attributes name it by.
+
+### `Attribute`
+
+```ts
+export interface Attribute { location: number; binding: number; format: string; offset: number }
+```
+
+One input of a vertex shader: its location, the stream it reads, the format and where in the vertex.
+
+### `Resource`
+
+```ts
+export type Resource =
+```
+
+What a set and binding hold. An image's format can differ from the picture's own: the game reads its masks without sRGB.
+
+### `Binding`
+
+```ts
+export interface Binding { set: number; binding: number; resource: Resource }
+```
+
+What a shader's (set, binding) slot is given.
+
+### `Blend`
+
+```ts
+export interface Blend { color: [string, string]; alpha: [string, string] }
+```
+
+Source and destination factors for the colour and for alpha.
+
+### `State`
+
+```ts
+export interface State { viewport: [number, number, number, number]; cullBack: boolean; depthWrite: boolean; blend: Blend | null }
+```
+
+How a draw is drawn: where on the target, which faces, whether it writes depth, how it blends.
+
+### `Draw`
+
+```ts
+export interface Draw
+```
+
+One draw of the scene: its programs, streams, bindings, state and the triangles it draws.
+
+### `Scene`
+
+```ts
+export interface Scene { width: number; height: number; buffers: Buffer[]; images: Image[]; samplers: Sampler[]; shaders: Shader[]; draws: Draw[] }
+```
+
+What to draw: buffers, pictures and shaders in lists, and draw calls naming them by place.
+
+### `facesSize`
+
+```ts
+export function facesSize(figures: Figure[]): [number, number]
+```
+
+The size of the picture of the faces: they lie under one another, the normals in the right half.
+
+### `halfToward`
+
+```ts
+export function halfToward(v: number): number
+```
+
+The nearest half float towards zero; one too small for it is zero.
+
+### `facesPicture`
+
+```ts
+export function facesPicture(figures: Figure[]): Buffer
+```
+
+The faces of every mesh drawn, as the vertex shader reads them: half floats, four to a pixel.
+
+### `bonesBuffer`
+
+```ts
+export function bonesBuffer(figures: Figure[]): Buffer
+```
+
+The bones of every mesh drawn, as the shaders read them.
+
+### `assemble`
+
+```ts
+export function assemble(files: Files, library: Library, figures: Figure[], stage: Stage, size: [number, number], viewport: State['viewport']): { scene: Scene; failed: string[] }
+```
+
+The whole frame. `viewport` is the part of the picture to draw in: x, y, width, height. Each
+ draw that cannot be made is left out and named in `failed`.
+
+## src/render3d-cloth.ts
+
+Cloth and whatever hangs from a model, swung the way the game swings it (main's mm-render
+cloth.rs, line for line).
+
+The `PHYS` block of a `.vmdl_c` holds nodes (points tied to bones) and the rules between them:
+rods that keep two nodes within some distance, ropes that turn the bones of a chain along it,
+capsules a cape may not enter. The game moves the nodes 60 times a second: each goes on as it went,
+falls, is drawn to where the animation has it, then the rules put it right. The bones follow.
+
+Left out, as few models have them: bends, hinges, twists, triangles and quads, the pressure inside
+a closed cloth, wind, and the solids marked for a painted part of the cloth. Main works in 32-bit
+floats and this in 64: a cloth here settles a hair's breadth from main's.
+
+### `STEP`
+
+```ts
+export const STEP = Math.fround(1 / 60)
+```
+
+One step of the cloth, in seconds: the game's 60 a second.
+
+### `Swing`
+
+```ts
+export interface Swing { now: V[]; before: V[]; shown: V[] }
+```
+
+Where the nodes of a cloth are, where they were a step before, and as they were drawn before the last step.
+
+### `Cloth`
+
+```ts
+export class Cloth
+```
+
+What a model's file says of its cloth.
+
+### `clothOf`
+
+```ts
+export function clothOf(parts: Partial<Cloth>): Cloth
+```
+
+A cloth built by hand, for tests: what read() would give, from parts.
+
+## src/render3d-expression.ts
+
+The small programs that work out a shader's constants from a material's parameters: rotate the
+texture coordinates, take a colour out of sRGB, prefer what the game's code supplies (main's
+mm-render expression.rs).
+
+A program is bytes for a stack machine; every value on the stack is four floats. The opcode
+numbers are the ones ValveResourceFormat's VfxEval.cs lists. Values are rounded to float32 as
+main's are.
+
+### `Value`
+
+```ts
+export type Value = [number, number, number, number]
+```
+
+Four floats.
+
+### `Inputs`
+
+```ts
+export interface Inputs
+```
+
+What a program can read. Names are hashed (src/material.ts attributeToken).
+
+### `srgbToLinear`
+
+```ts
+export function srgbToLinear(v: number): number
+```
+
+sRGB to linear light, as the game's shaders take colours.
+
+### `evaluate`
+
+```ts
+export function evaluate(code: Buffer, inputs: Inputs): Value
+```
+
+The program's answer. A shorter vector leaves the rest of the four at whatever it was made of.
+
+## src/render3d-face.ts
+
+Faces: how far each vertex of a mesh moves for a smile, a raised brow, an open jaw (main's
+mm-render face.rs).
+
+The `MRPH` block of a `.vmdl_c` names the shapes of a mesh. A shape is a rectangle in a picture of
+the model's (`..._vmorf.vtex`), once for the places of the vertices and once for their normals. A
+clip moves controllers ("the jaw is down this much"), small programs turn those into the weights
+of the shapes, and the weighted shapes added up are the picture the vertex shader looks into, at
+the pixel with the vertex's number.
+
+### `FlexOp`
+
+```ts
+export type FlexOp =
+```
+
+One operation of a weight's program; `part` cuts one controller into several.
+
+### `Moved`
+
+```ts
+export type Moved = [Float32Array, Float32Array]
+```
+
+The same for every vertex of a mesh, a row of the picture after another: places, then normals, four floats each.
+
+### `runFlex`
+
+```ts
+export function runFlex(ops: FlexOp[], controls: number[]): number | null
+```
+
+A program's weight; null for a program that takes more than there is.
+
+### `Face`
+
+```ts
+export class Face
+```
+
+The face of a mesh.
+
+## src/render3d-glsl.ts
+
+A shader of the game's Vulkan add-on as WebGL 2 takes it: SPIR-V (src/render3d-spirv.ts) written
+out as GLSL ES 3.00, so the window draws the hero with the game's own shaders (main draws them
+through Vulkan in crates/mm-render).
+
+What WebGL 2 lacks is made up here, and the window (src/page/render3d-gl.js) binds to match:
+- A uniform buffer becomes a block of raw words (`uvec4 w[n]`), read at the byte offsets the
+  shader's own decorations give, so the game's packing is kept as it is.
+- A storage buffer (bones, instances) becomes an RGBA32UI picture of its words, 1024 texels wide.
+- A picture and a sampler, separate in Vulkan, become one sampler uniform per pair the shader uses.
+- Vulkan's depth runs from 0 to 1, GL's from -1 to 1: the vertex shader moves it at the end.
+  Its y points down and GL's up; the frame is read back from the bottom row, so neither flips.
+Control flow comes out as the structured SPIR-V says it: a loop as for(;;), a selection as if.
+
+### `UniformBlock`
+
+```ts
+export interface UniformBlock { name: string; set: number; binding: number; bytes: number }
+```
+
+A uniform buffer the program reads, by the block's name.
+
+### `StorageBlock`
+
+```ts
+export interface StorageBlock { name: string; set: number; binding: number }
+```
+
+A storage buffer, read from a word picture of this name.
+
+### `SamplerUniform`
+
+```ts
+export interface SamplerUniform
+```
+
+A sampler uniform: the picture and the sampler state it pairs (null where the picture comes with its own).
+
+### `VertexInput`
+
+```ts
+export interface VertexInput { location: number; integer: boolean; count: number }
+```
+
+A vertex input: its location and whether it takes integers (vertexAttribIPointer).
+
+### `Translated`
+
+```ts
+export interface Translated
+```
+
+A shader written as GLSL, and what the window binds for it.
+
+### `Varying`
+
+```ts
+export interface Varying { type: string; flat: boolean; centroid: boolean }
+```
+
+A varying as the vertex shader writes it.
+
+### `Options`
+
+```ts
+export interface Options
+```
+
+Choices for one draw: the pictures, by set and binding, whose alpha is read as 1.
+
+### `Program`
+
+```ts
+export interface Program { vertex: Translated; fragment: Translated }
+```
+
+A vertex and a pixel shader as one program.
+
+### `floatLiteral`
+
+```ts
+export function floatLiteral(bits: number): string
+```
+
+The float32 bits as the shortest GLSL literal that reads back to them.
+
+### `translate`
+
+```ts
+export function translate(words: Uint32Array, options: Options = {}): Translated
+```
+
+The shader written as GLSL ES 3.00. Throws on what it does not know, naming the instruction.
+
+### `translateProgram`
+
+```ts
+export function translateProgram(vertex: Uint32Array, fragment: Uint32Array, opaque: [number, number][] = []): Program
+```
+
+A vertex and a pixel shader written to link: their varyings agree in type and interpolation.
+
+## src/render3d-host.ts
+
+The hero preview drawn by Dota's own shaders, on this side (main's src-tauri/src/render3d.rs):
+the game's files read, a hero dressed and made into a scene whose shaders are written as GLSL,
+and the bones and camera of each moment. The window draws (src/page/render3d-gl.js). Nothing is
+read until the list of heroes asks to prepare, or the first hero opens.
+
+### `vulkanParts`
+
+```ts
+export function vulkanParts(game: string): { shaders: string; library: string } | null
+```
+
+The game's shaders for Vulkan (a free add-on of Dota's on Steam) and the library with the
+ dictionary they are packed with.
+
+### `Shot`
+
+```ts
+export interface Shot { clip?: string; seconds?: number; turn?: number; width?: number; height?: number; position?: number[]; angles?: number[] }
+```
+
+A frame's moment: a clip ('' for the one the hero stands in), seconds into it, the hero's turn in
+ radians, the camera, and the size of the picture.
+
+### `SceneDraw`
+
+```ts
+export type SceneDraw = Omit<Draw, 'vertexShader' | 'pixelShader'> & { program: number }
+```
+
+What a draw takes on the GPU, with its program's index in `programs`.
+
+### `GlScene`
+
+```ts
+export type GlScene = Omit<Scene, 'shaders' | 'draws'> & { programs: GlslProgram[]; draws: SceneDraw[] }
+```
+
+A scene as the window draws it: the programs already GLSL.
+
+### `Pose`
+
+```ts
+export interface Pose
+```
+
+What the window gets for the moment of a frame.
+
+### `glScene`
+
+```ts
+export function glScene(scene: Scene): GlScene
+```
+
+The scene's shaders as GLSL, each pair written once.
+
+### `createRender3d`
+
+```ts
+export function createRender3d({ gamePath, plan, diag }: { gamePath: () => string | null; /** the item builder's plan for a hero in these slots (src/hero-preview.ts) */ plan: (hero: string, slots: PreviewSlot[]) => (PlanLike & { motions: Motion[]; read: (p: string) => Buffer | null }) | null; diag: (msg: string) => void; })
+```
+
+The workshop: the game it reads, its shaders, and the heroes open.
+
+## src/render3d-kv.ts
+
+Reading a compiled model's KV3 trees the way main's mm-render model.rs does: lists, text, flags,
+whole numbers, 64-bit masks and fixed-length lists of floats, each with a quiet default.
+
+### `get`
+
+```ts
+export const get = (n: Kv3Node | undefined, key: string): Kv3Node | undefined => (n?.kind === 'object' ? n.members.get(key) : undefined)
+```
+
+A member of an object node.
+
+### `items`
+
+```ts
+export const items = (n: Kv3Node | undefined): Kv3Node[] => (n?.kind === 'array' ? n.items : [])
+```
+
+The items of a list, none where it is not one.
+
+### `text`
+
+```ts
+export const text = (n: Kv3Node | undefined): string => (n?.kind === 'string' ? n.value : '')
+```
+
+A string node's text, '' for anything else.
+
+### `truth`
+
+```ts
+export const truth = (n: Kv3Node | undefined): boolean => n?.kind === 'other' && (n.type === 13 || (n.type === 2 && n.value === 1))
+```
+
+Whether a node is true.
+
+### `number`
+
+```ts
+export function number(kv: Kv3Block, n: Kv3Node | undefined): number | undefined
+```
+
+A number node's value.
+
+### `whole`
+
+```ts
+export function whole(kv: Kv3Block, n: Kv3Node | undefined): number | undefined
+```
+
+A number that counts or places something; -1 and nothing at all are undefined.
+
+### `mask`
+
+```ts
+export function mask(kv: Kv3Block, n: Kv3Node | undefined): bigint
+```
+
+All 64 bits of a mask; a missing one is all ones.
+
+### `floats`
+
+```ts
+export function floats(kv: Kv3Block, n: Kv3Node | undefined, count: number): number[] | undefined
+```
+
+A list of exactly `count` floats, as float32.
+
+## src/render3d-library.ts
+
+The shader files read so far, kept between heroes (main's mm-render library.rs): a material's
+shader is its `_features.vcs`, `_vs.vcs` and `_ps.vcs` out of the Vulkan add-on's pak.
+
+### `Shaders`
+
+```ts
+export interface Shaders { features: string[]; vertex: ShaderFile; pixel: ShaderFile }
+```
+
+One shader's three files, read.
+
+### `Library`
+
+```ts
+export class Library
+```
+
+The shaders of the game's Vulkan add-on, each read once.
+
+## src/render3d-loadout.ts
+
+A hero as its loadout page shows it: on the pedestal, dressed, at a moment of an animation, under
+the page's camera and light (main's mm-render loadout.rs). Everything is read from the game's files.
+
+### `Worn`
+
+```ts
+export interface Worn
+```
+
+A model as it is worn.
+
+### `Dress`
+
+```ts
+export interface Dress
+```
+
+What stands on the page, by name.
+
+### `PlanLike`
+
+```ts
+export interface PlanLike
+```
+
+What the item builder plans for the preview (src/hero-preview.ts plan), as far as the stage needs it.
+
+### `dress`
+
+```ts
+export function dress(plan: PlanLike, files: Files): Dress
+```
+
+The hero as the item builder dresses it.
+
+### `Air`
+
+```ts
+export class Air
+```
+
+The cloth of everyone in a dress between two frames.
+
+### `Dressed`
+
+```ts
+export class Dressed
+```
+
+The models of a dress, read and ready to be posed.
+
+## src/render3d-material.ts
+
+A material (`.vmat_c`) turned into what its shader takes: the variant, the constants, the
+textures and how they are sampled (main's mm-render material.rs).
+
+### `Sampler`
+
+```ts
+export interface Sampler
+```
+
+How a picture is read, in Vulkan's terms.
+
+### `Frame`
+
+```ts
+export interface Frame
+```
+
+What the game's code decides and the material does not.
+
+### `defaultFrame`
+
+```ts
+export const defaultFrame = (): Frame => ({ values: [['$detail2tint', [0, 0, 0, 0]]], switches: [], time: 0 })
+```
+
+A hero no spell is drawn over.
+
+### `TextureFrom`
+
+```ts
+export type TextureFrom = { kind: 'file'; path: string } | { kind: 'plain'; value: Value } | { kind: 'code'; name: string }
+```
+
+Where a texture comes from: a `.vtex` of the game, the shader's own colour, or the game's code.
+
+### `TextureSlot`
+
+```ts
+export interface TextureSlot { set: number; binding: number; from: TextureFrom; srgb: boolean }
+```
+
+A texture slot of a stage.
+
+### `Program`
+
+```ts
+export interface Program
+```
+
+One stage of a material, ready for a draw.
+
+### `Material`
+
+```ts
+export class Material
+```
+
+A material as its shader takes it.
+
+## src/render3d-model.ts
+
+A compiled model (`.vmdl_c`) as the GPU wants it: vertex and index buffers, the draw calls that
+name them, and the skeleton (main's mm-render model.rs).
+
+The vertex bytes go to the shader as they lie in the file, the way the game sends them. One field
+is the exception: older models pack the normal and tangent differently, see `packFrame`. The
+bone numbers in the vertices count within the mesh; `Mesh.bones` gives the model's.
+
+### `Bone`
+
+```ts
+export interface Bone { name: string; parent: number | null; position: number[]; rotation: number[] }
+```
+
+A bone at rest: its parent, its place and turn (x, y, z, w) within it.
+
+### `Field`
+
+```ts
+export interface Field { semantic: string; index: number; dxgi: number; offset: number }
+```
+
+A vertex field: name and number as the shaders know them, a DXGI format, its offset in the vertex.
+
+### `VertexBuffer`
+
+```ts
+export interface VertexBuffer { stride: number; count: number; data: Buffer; fields: Field[] }
+```
+
+The vertices of a mesh: bytes a vertex, how many, the bytes and the fields in each.
+
+### `IndexBuffer`
+
+```ts
+export interface IndexBuffer { width: number; data: Buffer }
+```
+
+`width` is 2 or 4 bytes an index.
+
+### `MeshDraw`
+
+```ts
+export interface MeshDraw
+```
+
+A draw call of a mesh.
+
+### `Mesh`
+
+```ts
+export interface Mesh
+```
+
+A mesh of a model.
+
+### `Model`
+
+```ts
+export interface Model
+```
+
+A model read.
+
+### `modelCodecReady`
+
+```ts
+export const modelCodecReady: Promise<void> = MeshoptDecoder.ready
+```
+
+Resolves when the meshopt codec can decode; readModel needs it.
+
+### `readModel`
+
+```ts
+export function readModel(file: Buffer): Model
+```
+
+The model in a `.vmdl_c`. Await modelCodecReady once first.
+
+### `lookMaterial`
+
+```ts
+export function lookMaterial(model: Model, name: string, look: number): string
+```
+
+What stands for a material of the default look in another one.
+
+### `near`
+
+```ts
+export const near = (mesh: Mesh) => (mesh.lodMask & 1n) !== 0n
+```
+
+In the closest level of detail.
+
+### `shown`
+
+```ts
+export const shown = (mesh: Mesh, groups: bigint) => near(mesh) && (groups === 0n || (mesh.groupMask & groups) !== 0n)
+```
+
+Drawn with these mesh groups on. A model with no groups has 0 for them and draws everything.
+
+### `packFrame`
+
+```ts
+export function packFrame(b: [number, number, number, number]): number
+```
+
+A normal and a tangent of four bytes, in the 32 bits the shaders take. Older models keep the
+ bytes, and the game repacks them as it loads: a sign and 11 bits of angle for the tangent,
+ then two times 10 bits of the normal folded into a square.
+
+## src/render3d-pose.ts
+
+A pose as the vertex shader takes it: for every bone of a mesh, the way from where the mesh was
+made to where the bone stands now (main's mm-render pose.rs). Matrices are the three rows of a
+3x4, for a column on the right.
+
+### `Rows`
+
+```ts
+export type Rows = number[]
+```
+
+Three rows of a 3x4 matrix.
+
+### `STILL`
+
+```ts
+export const STILL: Rows = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]
+```
+
+The matrix that changes nothing.
+
+### `joined`
+
+```ts
+export function joined(a: Rows, b: Rows): Rows
+```
+
+First b, then a.
+
+### `undone`
+
+```ts
+export function undone(a: Rows): Rows
+```
+
+The way back, for a matrix that turns, moves and scales evenly.
+
+### `rows`
+
+```ts
+export function rows(stand: Stand): Rows
+```
+
+A stand as a matrix.
+
+### `Playing`
+
+```ts
+export interface Playing { motions: Animations; clip: Clip; seconds: number }
+```
+
+A clip of some animations at a moment, in seconds from its start.
+
+### `playingPose`
+
+```ts
+export const playingPose = (bones: Bone[], now: Playing): Rows[] => hung(bones, () => undefined, moved(now))
+```
+
+Where the bones stand in the model at a moment of a clip.
+
+### `resting`
+
+```ts
+export const resting = (bones: Bone[]): Rows[] => hung(bones, () => undefined, () => undefined)
+```
+
+As the mesh was made.
+
+### `worn`
+
+```ts
+export function worn(bones: Bone[], hero: Bone[], stands: Rows[], own: Playing | null): Rows[]
+```
+
+The bones of a worn item: those the hero has too stand where the hero's do, the rest as the
+ item's own clip moves them.
+
+### `skin`
+
+```ts
+export function skin(mesh: Mesh, stands: Rows[], root: Rows): Rows[]
+```
+
+The matrices the vertices of the mesh name by number, with the whole model placed by `root`.
+
+## src/render3d-spirv.ts
+
+A compiled shader read: its types, constants, decorations, variables and the blocks of its entry
+point, and what it says of itself (main's mm-render spirv.rs): entry point, the places of its
+vertex inputs and the shapes of the pictures it reads. src/render3d-glsl.ts turns it into GLSL.
+
+### `Op`
+
+```ts
+export const Op =
+```
+
+The opcodes this reader and the translator name.
+
+### `Storage`
+
+```ts
+export const Storage = { UniformConstant: 0, Input: 1, Uniform: 2, Output: 3, Private: 6, Function: 7, PushConstant: 9, StorageBuffer: 12 } as const
+```
+
+Storage classes by their number.
+
+### `Deco`
+
+```ts
+export const Deco =
+```
+
+Decorations by their number.
+
+### `Type`
+
+```ts
+export type Type =
+```
+
+A type, as the module declares it.
+
+### `Constant`
+
+```ts
+export type Constant =
+```
+
+A constant: scalar bits, the parts of a composite, or zero.
+
+### `Ins`
+
+```ts
+export interface Ins { op: number; args: number[] }
+```
+
+One instruction in a function: opcode and the words after its head.
+
+### `Block`
+
+```ts
+export interface Block { label: number; body: Ins[] }
+```
+
+A block of the entry point: its label, its instructions with the merge and branch last.
+
+### `Global`
+
+```ts
+export interface Global { id: number; type: number; storage: number; init?: number }
+```
+
+A global variable.
+
+### `Shape`
+
+```ts
+export type Shape = 'flat' | 'cube' | 'volume'
+```
+
+What a variable is drawn from: a picture's shape. A volume says one slice.
+
+### `Module`
+
+```ts
+export interface Module
+```
+
+A shader module read.
+
+### `readModule`
+
+```ts
+export function readModule(words: Uint32Array): Module
+```
+
+The words of a module, read. A shader cut short says what it had time to say.
+
+### `decoration`
+
+```ts
+export function decoration(m: Module, id: number, deco: number): number | undefined
+```
+
+A decoration's first word, if the id has it.
+
+### `decorated`
+
+```ts
+export function decorated(m: Module, id: number, deco: number): boolean
+```
+
+Whether the id has the decoration.
+
+### `Interface`
+
+```ts
+export interface Interface
+```
+
+What a compiled shader says of itself.
+
+### `shaderInterface`
+
+```ts
+export function shaderInterface(words: Uint32Array): Interface
+```
+
+The entry point, the input locations and the pictures of a shader.
+
+## src/render3d-stage.ts
+
+The loadout's camera and light, as the two constant buffers every draw of a frame shares (main's
+mm-render stage.rs). The numbers come from the hero's entry in `portraits_full_body_loadout.txt`
+(src/hero-showcase.ts showcaseEntry); a place the hero shaders do not read stays zero.
+
+### `VIEW_SIZE`
+
+```ts
+export const VIEW_SIZE = 640
+```
+
+Bytes of the view buffer, set 3 binding 1.
+
+### `LIGHT_SIZE`
+
+```ts
+export const LIGHT_SIZE = 320
+```
+
+Bytes of the light buffer, set 3 binding 0.
+
+### `Camera`
+
+```ts
+export interface Camera { position: Vec3; angles: Vec3; fov: number; far: number }
+```
+
+The camera: angles are pitch, yaw, roll in degrees, fov up and down in degrees.
+
+### `Stage`
+
+```ts
+export interface Stage
+```
+
+A hero's stage; colours are the bytes the file gives, 0 to 255.
+
+### `readStage`
+
+```ts
+export function readStage(entry: Map<string, string>): Stage
+```
+
+A hero's stage from its entry; a key it lacks takes the default client.dll has for it.
+
+### `lightBuffer`
+
+```ts
+export function lightBuffer(s: Stage): Buffer
+```
+
+Set 3, binding 0.
+
+### `viewBuffer`
+
+```ts
+export function viewBuffer(s: Stage, size: [number, number], viewport: [number, number, number, number], faces: [number, number], seconds: number): Buffer
+```
+
+Set 3, binding 1, for a picture of `size` drawn in its part `viewport` (x, y, width, height).
+
+## src/render3d-tables.ts
+
+What a `.vcs` file says about its shader besides the code: the switches and which of them need
+each other, the variables, and where each variant keeps them (main's mm-render tables.rs).
+
+### `Fields`
+
+```ts
+export class Fields
+```
+
+Reading numbers and strings out of one KV3 object.
+
+### `Combo`
+
+```ts
+export interface Combo
+```
+
+One switch: its name, the values it was compiled for and its weight in the variant's number.
+
+### `combos`
+
+```ts
+export function combos(root: Fields, name: string): Combo[]
+```
+
+The switches listed under `name`.
+
+### `Rule`
+
+```ts
+export type Rule =
+```
+
+What the switches ask of each other: `switch` works only with each of `needs` set to the value
+ it names or, with null, to any but zero; or no more than `count` of `of` are on at once.
+
+### `rules`
+
+```ts
+export function rules(root: Fields, name: string, fixed: Combo[], dynamic: Combo[]): Rule[]
+```
+
+The rules listed under `name`, over the shader's static and dynamic switches.
+
+### `settle`
+
+```ts
+export function settle(on: [string, number][], given: Rule[]): void
+```
+
+Turns off what the rules do not allow, in place. One switch off can take another with it, so
+ this goes round until nothing changes. Of too many at once the ones the rule names first stay.
+
+### `Register`
+
+```ts
+export type Register = 'integer' | 'float' | 'texture' | 'sampler' | 'other'
+```
+
+Where a variable goes: the kind of register the file gives it.
+
+### `Variable`
+
+```ts
+export interface Variable
+```
+
+One of the shader's variables.
+
+### `variables`
+
+```ts
+export function variables(root: Fields): Variable[]
+```
+
+The shader's variables, in the order places count them.
+
+### `Input`
+
+```ts
+export interface Input { semantic: string; index: number }
+```
+
+What a vertex shader takes of a vertex, by the name and number the mesh files use.
+
+### `signatures`
+
+```ts
+export function signatures(root: Fields): Input[][]
+```
+
+The lists of vertex fields the variants of a vertex shader take.
+
+### `Place`
+
+```ts
+export interface Place { variable: number; set: number; at: number | null }
+```
+
+A variable a variant uses, its descriptor set, and its place there: a float's number in the
+ constant buffer, or a slot. null for a parameter that only feeds an expression.
+
+### `unpackPlace`
+
+```ts
+export function unpackPlace(packed: number): Place
+```
+
+A place as `m_indexAndRegisterOffsetArray` packs it: set in the top 4 bits, variable in the next 12, register in the low 16.
+
+## src/render3d-texture.ts
+
+A compiled texture (`.vtex_c`) as the GPU stores it: the blocks untouched, the largest mip first
+(main's mm-render texture.rs). Formats keep Vulkan's names; the window maps them to WebGL's.
+
+### `Shape`
+
+```ts
+export type Shape = { kind: 'flat' } | { kind: 'cube' } | { kind: 'volume'; slices: number }
+```
+
+A picture's shape: flat, six faces one after another in each mip, or slices halved with each mip.
+
+### `layers`
+
+```ts
+export const layers = (s: Shape) => (s.kind === 'cube' ? 6 : 1)
+```
+
+Faces of a shape.
+
+### `depthAt`
+
+```ts
+export const depthAt = (s: Shape, level: number) => (s.kind === 'volume' ? Math.max(1, s.slices >> level) : 1)
+```
+
+Slices of a shape at a mip.
+
+### `Image`
+
+```ts
+export interface Image { format: string; shape: Shape; width: number; height: number; mips: Buffer[] }
+```
+
+A picture as the GPU stores it, the largest mip first.
+
+### `readTexture`
+
+```ts
+export function readTexture(file: Buffer, srgb: boolean): Image
+```
+
+The picture, its format the plain or the sRGB one.
+
+## src/render3d-vcs.ts
+
+A shader variant out of the game's `.vcs` files (main's mm-render vcs.rs).
+
+A `.vcs` is a Source 2 resource whose DATA lists the switches ("combos") a shader was compiled
+for, followed by zstd frames of SPIR-V. A variant's number is the sum of each switch's value
+times its weight: the static number picks a frame, the dynamic one a shader inside it. The
+frames are packed against a dictionary that only the game's materialsystem2 library holds.
+
+### `frameDictionary`
+
+```ts
+export function frameDictionary(frame: Uint8Array): number
+```
+
+The id of the dictionary a zstd frame was packed against, 0 for none.
+
+### `findDictionary`
+
+```ts
+export function findDictionary(library: Buffer, id: number): Buffer | null
+```
+
+The dictionary with that id out of the game's materialsystem2 library, the only copy of it in the game.
+
+### `Compiled`
+
+```ts
+export interface Compiled
+```
+
+One variant of a shader: its code, how many bytes its constants take and where its variables are.
+
+### `ShaderFile`
+
+```ts
+export class ShaderFile
+```
+
+A shader file with its metadata read, and the dictionary its variants are packed against.
+
+### `features`
+
+```ts
+export function features(file: Buffer): string[]
+```
+
+The names of the material's switches (`F_...`) in the order the other files count them, out of
+ the shader's `_features.vcs`.
 
 ## src/repo-stars.ts
 

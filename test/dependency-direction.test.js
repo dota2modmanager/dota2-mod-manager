@@ -76,6 +76,7 @@ const ELECTRON_USERS = [
   'src/ipc-mod-sounds.ts',
   'src/ipc-mod-look.ts',
   'src/ipc-pumpkin.ts',
+  'src/ipc-render3d.ts',
   'src/ipc-settings.ts',
   'src/ipc-window.ts',
   'src/ipc.ts',

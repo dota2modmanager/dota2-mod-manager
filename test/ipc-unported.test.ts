@@ -21,7 +21,7 @@ test('every unported channel has a handler, and no channel is on the list twice'
   assert.deepEqual([...channels.keys()].sort(), [...UNPORTED].sort());
 });
 
-test('a call fails with a sentence naming the channel, and the log names it once', async () => {
+test('a call fails with a sentence naming the channel, and the log names it once', { skip: UNPORTED.length === 0 && 'every channel is ported' }, async () => {
   const { log, channels } = stand();
   const channel = UNPORTED[0];
   const call = channels.get(channel);

@@ -443,17 +443,34 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     item's `hero_scale` over the hero's (#1022's preview half); a hero's debut film is its loadout
     clip only when it has no other (Kez walked off the stage). Not ported: the arcana level an
     item sets, which main's plan uses to pick an arcana's body groups.
+  - The item builder's hero drawn by the game's own shaders (`render3d:ready`, `prepare`,
+    `open`, `pose`, `frame`, `close`; `src/render3d-*.ts`, `src/ipc-render3d.ts`,
+    `src/page/render3d-gl.js`): from `crates/mm-render` and `src-tauri/src/render3d.rs`. Main
+    draws through Vulkan; Electron has no Vulkan, so the main process builds main's scene (the
+    `.vcs` shaders unpacked with Node's zstd and the dictionary in `materialsystem2`, the hero's
+    models, clips, faces, cloth, materials and pictures, byte for byte main's on this machine's
+    game) and writes each SPIR-V shader again as GLSL ES 3.00 (`src/render3d-glsl.ts`, its own
+    translator: no outside shader tool). `tools/gen-preload.mjs` puts the WebGL half into
+    `preload.js`, which answers the window's `render3d:*` itself: it uploads the scene, asks the
+    main process for each frame's bones and camera (`render3d:pose`, the one channel the window
+    does not call) and hands back pixels as main does. renderer/ and `src/page/api.js` stay
+    main's. It needs WebGL 2 with the S3TC, sRGB S3TC, RGTC and BPTC formats; without them
+    `render3d:ready` says no and the window keeps the older WebGL preview, as it does on main
+    without Vulkan. The window's switch to it is still labelled "Vulkan", as it is main's. Differences from main: a draw whose shader will not translate is left out and
+    named in the log, where main fails the whole hero; the cloth runs in 64-bit floats, main's in
+    32; a depth picture a shader reads plainly is sampled at the nearest texel, as WebGL cannot
+    filter one. On this machine (ANGLE on an RTX 3060) Axe at 1920x1020 matches main's Vulkan
+    picture with 0.15% of its pixels more than 8 apart, most on edges, and a frame takes 15 ms
+    after the first.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 
 ## Known gaps
 
-The unported channels, by group, are in `src/unported-channels.ts`. Beyond those:
+Every channel the window calls is answered (`src/unported-channels.ts` is empty). Beyond that:
 
 - **Arguments the backend takes and does not use yet:** `cosmetics:icons` (`quick`), `decor:install` (`tint`,
   `facets`, `kind`). `creator:export` is called without the pictures it used to be handed.
 - **Settings the window keeps that nothing acts on yet:** the map's line style, the profile's privacy, links and pins, `modPreview3d`, `crashAutoSend`.
 - **Accessibility:** `main`'s window no longer has `renderer/ui/a11y.ts`. See the note in
   `docs/accessibility.md`.
-- **3D preview:** `main` draws the item builder's hero with the game's shaders through Vulkan in
-  Rust (`render3d:*`). Here it is the WebGL preview (`preview3d:*`) only.

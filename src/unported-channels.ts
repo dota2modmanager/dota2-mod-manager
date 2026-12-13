@@ -10,11 +10,7 @@ import type { Check } from './channel-args.ts';
 
 /** The channels, by name. */
 export const UNPORTED: readonly string[] = [
-  'render3d:close',
-  'render3d:frame',
-  'render3d:open',
-  'render3d:prepare',
-  'render3d:ready',
+  // none now: every channel the window calls is answered
 ];
 
 /** The few the window asks at every start, answered with "nothing here" in the shape it expects

@@ -213,6 +213,7 @@ const VALID: Record<string, unknown[][]> = {
   'misc:openLangFolder': [[]], 'misc:openCacheFolder': [[]], 'misc:openToolsFolder': [[], ['Compiler']],
   'misc:openExternal': [['https://dota2modmanager.com/docs/'], ['http://example.org'], [undefined]],
   'misc:cacheSize': [[]], 'misc:clearCache': [[]], 'misc:cacheList': [[]], 'misc:cacheRemove': [['huds/Big HUD.zip']], 'misc:runTool': [['Compiler']],
+  'render3d:ready': [[]], 'render3d:prepare': [[]], 'render3d:open': [['axe', [{ slot: 'item:axe:weapon', stock: '1' }, { slot: 'item:axe:head', stock: '2', tryOn: { itemId: '3', effectId: '' } }]]], 'render3d:pose': [[1, { clip: 'idle', seconds: 2.5, turn: 0.3, width: 640, height: 640 }], [1, {}]], 'render3d:frame': [[1, { position: [0, 0, 100], angles: [10, 180, 0] }]], 'render3d:close': [[1]],
   'diag:export': [[]], 'diag:rendererError': [['TypeError: x is undefined']],
   'uninstall:plan': [[]], 'uninstall:run': [[{ revert: true, mods: false, data: false }], [{ revert: true, mods: true, data: true }], [null]], 'uninstall:done': [[true]], 'uninstall:cancel': [[]],
 };

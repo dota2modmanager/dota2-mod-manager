@@ -3,7 +3,7 @@
   "measured": "2026-12-12",
   "watchAt": 300,
   "files": {
-    "preload.js": 447,
+    "preload.js": 892,
     "renderer/api/app.ts": 607,
     "renderer/api/content.ts": 392,
     "renderer/catalog/decor/map-light.ts": 476,
@@ -34,13 +34,18 @@
     "renderer/views/profile.ts": 375,
     "src/channel-args.ts": 329,
     "src/hero-paint-service.ts": 331,
+    "src/hero-preview.ts": 318,
     "src/i18n-en.ts": 339,
     "src/i18n-zh-CN.ts": 342,
     "src/ipc-library.ts": 294,
-    "src/hero-preview.ts": 318,
     "src/main.ts": 321,
     "src/page/api.js": 430,
+    "src/page/render3d-gl.js": 441,
+    "src/render3d-assembly.ts": 387,
+    "src/render3d-cloth.ts": 559,
+    "src/render3d-glsl.ts": 1086,
+    "src/render3d-model.ts": 331,
     "src/schema-service.ts": 315,
-    "src/services.ts": 316
+    "src/services.ts": 319
   }
 }

@@ -56,6 +56,7 @@ import { createAbilitySounds } from './ability-sounds-service.ts';
 import { createBuildUndo } from './build-undo.ts';
 import { createModelGlb } from './model-glb.ts';
 import { createHeroPreview } from './hero-preview.ts';
+import { createRender3d } from './render3d-host.ts';
 import { TERRORBLADE_BASE } from './arcana-bases.ts';
 import { clientVersion } from './patch-watch.ts';
 import { createStaleCarry } from './stale-carry-service.ts';
@@ -219,6 +220,8 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
   // the item builder's 3D preview: the game's models as GLB, out of the same toolchain (src/hero-preview.ts)
   const modelGlb = createModelGlb({ userDataDir: userData, toolchain, getGamePath: () => settings.get('dotaGamePath'), log: diag });
   const heroPreview = createHeroPreview({ library, gamePath: () => settings.get('dotaGamePath'), vanilla: () => schemaService.vanilla(), pedestals: () => pedestalAsk(settings), log: diag, glb: modelGlb });
+  // the same hero drawn by the game's own shaders, when the Vulkan add-on is installed (src/render3d-host.ts)
+  const render3d = createRender3d({ gamePath: () => settings.get('dotaGamePath'), plan: (hero, slots) => heroPreview.plan(hero, slots), diag });
   // a catalog mod on the mod window's 3D stage, its files over the game's (src/mod-look-service.ts)
   // ...and the game's whole map made light, with the catalog's terrains on it, for the Optimization window (src/map-terrain.ts)
   const mapTerrain = createMapTerrain({ userData, glb: modelGlb, toolchain, getGamePath: () => settings.get('dotaGamePath'), langFolder: () => installer.langFolder(), vanilla: () => schemaService.vanilla(), download: (c, f) => installer.download(c, f, f), progress: sendProgress, log: diag });
@@ -299,7 +302,7 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
 
   return {
     previewStore, settings, catalog, library, fingerprints, installer, presenceStatus, schemaService, updateImpact, cursors, adopt,
-    remoteConfig, social, cloudApi: social.api, usage, telemetry, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, menuPanels, ownMusic, cursorMaker, heroPortraits, modSounds, modLook, mapTerrain, hudScale, effectEdit, effectFinder, rankLook, mapDecor, mapMake, mapInstall, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview, wardRings, particleCheck, staleCarry,
+    remoteConfig, social, cloudApi: social.api, usage, telemetry, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, menuPanels, ownMusic, cursorMaker, heroPortraits, modSounds, modLook, mapTerrain, hudScale, effectEdit, effectFinder, rankLook, mapDecor, mapMake, mapInstall, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview, render3d, wardRings, particleCheck, staleCarry,
     afterDeployMaster, deployAndApply, presets, importVpkPaths, importVpkBuffers, downloadStats, countInstall,
   };
 }

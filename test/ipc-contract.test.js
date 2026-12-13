@@ -63,6 +63,11 @@ function exposed() {
     const name = (m[1].match(CHANNEL) || [])[1];
     if (name) out.set(name, 'src/page/api.js');
   }
+  // the preload's WebGL half asks main for the scene and each frame's pose itself
+  for (const m of read('src/page/render3d-gl.js').matchAll(/\binvoke\(\s*([^,)]+)/g)) {
+    const name = (m[1].match(CHANNEL) || [])[1];
+    if (name) out.set(name, 'src/page/render3d-gl.js');
+  }
   // the uninstall window has a bridge of its own
   for (const m of read('preload-uninstall.js').matchAll(/ipcRenderer\.(?:invoke|send)\(\s*([^,)]+)/g)) {
     const name = (m[1].match(CHANNEL) || [])[1];
