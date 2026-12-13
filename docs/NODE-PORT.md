@@ -356,6 +356,15 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     a minute written at a time, a gap of minutes taken as sleep). One file, `usage-stats.json`,
     kept on this machine. The submissions are GitHub's search of the catalog's data repository,
     kept ten minutes per author; on the live repository, Harlord's 37 come back, all accepted.
+  - The account beyond likes (`authors:*`, `people:*`, `badges:*`, `profile:syncStats`,
+    `profile:readStats`; `src/cloud-account.ts`, `src/ipc-account.ts`): from `owner_account.rs`.
+    Author names claimed and decided, the profile page (a person by handle or by author name, the
+    picture as a data URI only from the service's own path), the badge events and their grants,
+    levels and revokes, the pumpkin's badge (asked once a run, not again after a proof is used or
+    rejected) and an event's own. The profile's hours and installs go to the report worker
+    (`MM_PROFILE_STATS_URL` for a test) under the key the service hands out, at most every half
+    hour, from a random id kept in `userData/profile-device`, and come down once when hidden. A
+    refusal answers `{ error, code }` with the service's code.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

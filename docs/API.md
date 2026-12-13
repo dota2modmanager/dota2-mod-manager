@@ -48,6 +48,7 @@ the code, not in this page.
 | [`src/channel-checks.ts`](#srcchannel-checksts) | The building blocks of the channels' argument checks (src/channel-args.ts, src/channel-cloud-args.ts): |
 | [`src/channel-cloud-args.ts`](#srcchannel-cloud-argsts) | What the cloud channels may be handed (main's channel_args.rs and channel_profile_args.rs): likes |
 | [`src/cli.ts`](#srcclits) | The command line (issue #436): put a preset on, list the mods, or switch them all off, with no |
+| [`src/cloud-account.ts`](#srccloud-accountts) | The account's channels beyond likes and follows (main's owner_account.rs): the author names a |
 | [`src/cloud-social.ts`](#srccloud-socialts) | Likes and follows, kept by the catalog's account service: a Cloudflare Worker the catalog's |
 | [`src/cosmetic-names.ts`](#srccosmetic-namests) | Display names come from Valve's installed localization, while schema names remain the keys |
 | [`src/courier-models.ts`](#srccourier-modelsts) | A courier look's models, under the Default Courier's paths. |
@@ -2632,6 +2633,89 @@ export function cliBusy(app: { exit(code?: number): void }, io: CliOut = stdio):
 ```
 
 A second copy started with a command: the open one holds the library, so it says so and goes.
+
+## src/cloud-account.ts
+
+The account's channels beyond likes and follows (main's owner_account.rs): the author names a
+person claims, their public profile page and who may see what on it, the event badges (by hand,
+with a proof, or the event's own), and the numbers (hours, installed mods) the profile shows when
+its owner chooses. The account lives on the catalog's account service (src/cloud-social.ts); the
+numbers on the report worker, under a key the service hands out.
+
+A refusal is the service's own error code, kept in `code` beside the words, the way the
+community channels keep it.
+
+### `PROFILE_STATS_API`
+
+```ts
+export const PROFILE_STATS_API = 'https://report.dota2modmanager.com'
+```
+
+The report worker the profile numbers go to.
+
+### `PUMPKIN_EVENT`
+
+```ts
+export const PUMPKIN_EVENT = 'halloween-2026'
+```
+
+The Halloween badge the pumpkin's key earns.
+
+### `readAnswer`
+
+```ts
+export function readAnswer(status: number, body: Buffer): unknown
+```
+
+An answer's body as the service sends it: JSON, and for a refusal its `error` code.
+
+### `grantBody`
+
+```ts
+export function grantBody(event: unknown, targets: unknown, tier: unknown): Rec
+```
+
+What a grant sends: the event, the people, and a level only when there is one.
+
+### `levelBody`
+
+```ts
+export function levelBody(badge: unknown, tier: unknown, targets: unknown): Rec
+```
+
+What a level sends: the computed badge, the level (0 takes it away) and the people.
+
+### `revokePath`
+
+```ts
+export function revokePath(event: unknown, target: unknown): string
+```
+
+A revoke names its person in the address.
+
+### `claimBody`
+
+```ts
+export const claimBody = (key: string, install: string) => ({ event: PUMPKIN_EVENT, key, install })
+```
+
+What the pumpkin claim sends: the event, the key this install spent, and its name.
+
+### `AccountDeps`
+
+```ts
+export interface AccountDeps
+```
+
+The services this file's channels are answered over.
+
+### `createAccount`
+
+```ts
+export function createAccount({ social, userData, settings, usage, now = Date.now, log = () => {} }: AccountDeps)
+```
+
+The channels, each a function of its arguments; a refusal comes back as `{ error, code }`.
 
 ## src/cloud-social.ts
 

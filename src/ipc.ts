@@ -40,6 +40,7 @@ import { registerModSoundsIpc } from './ipc-mod-sounds.ts';
 import { registerModLookIpc } from './ipc-mod-look.ts';
 import { registerSocialIpc } from './ipc-social.ts';
 import { registerProfileIpc } from './ipc-profile.ts';
+import { registerAccountIpc } from './ipc-account.ts';
 import { registerUnportedIpc } from './ipc-unported.ts';
 
 /** Register every channel the window can call. */
@@ -82,5 +83,6 @@ export function registerIpc(ctx: AppContext): void {
   registerModLookIpc(ctx);
   registerSocialIpc(ctx);
   registerProfileIpc(ctx);
+  registerAccountIpc(ctx);
   registerUnportedIpc(ctx);
 }
