@@ -22,6 +22,7 @@ function stand(t: TestContext, records: Record<string, unknown>[]) {
     library: { find: (id: string) => records.find((r) => r.id === id) ?? null },
     installer: { analyzeRecord: (r: { fp?: string }) => ({ fp: r.fp ?? 'mine' }), mergeToSingleVpk: (r: unknown) => { merged.push(r); return VPK; } },
     fingerprints: { match: (fp: string) => (fp === 'catalog-fp' ? [{ name: 'Pudge Red' }] : null) },
+    social: { signedIn: () => false }, settings: { get: () => null }, diag: () => {},
   } as never), { app: { getPath: () => dir } });
   const call = (channel: string, ...args: unknown[]) => channels.get(channel)!({}, ...args);
   return { call, merged };
@@ -58,4 +59,17 @@ test('the terms are asked once and then listed as accepted', async (t) => {
   assert.equal(listed.consent.accepted, true);
   assert.deepEqual(listed.drafts, []);
   assert.equal(listed.uploader, false, 'this build does not send yet');
+});
+
+test('sending is refused before the terms, and in a build that carries no token', async (t) => {
+  const s = stand(t, [{ id: 'a', name: 'My Glow', categoryId: 'imported', files: [] }]);
+  const { draft } = await s.call('creator:fromRecord', 'a');
+  assert.match((await s.call('creator:upload', draft.id)).error, /условия|terms/i);
+  await s.call('creator:accept');
+  assert.match((await s.call('creator:upload', draft.id)).error, /токен|token/i);
+});
+
+test('with no token and nobody signed in, the history is empty and asks nobody', async (t) => {
+  const s = stand(t, []);
+  assert.deepEqual(await s.call('creator:history'), { ok: true, items: [] });
 });

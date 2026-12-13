@@ -57,6 +57,7 @@ the code, not in this page.
 | [`src/crash-watch.ts`](#srccrash-watchts) | Dota closing seconds after Play, told to the window with the mods that are new since it last |
 | [`src/creator-premod.ts`](#srccreator-premodts) | A draft as the catalog takes it (main's tools/creator.rs): the archive h6rd/PreMod makes, and the rules the catalog's |
 | [`src/creator-preview.ts`](#srccreator-previewts) | The catalog's preview of a draft's style (main's tools/creator_preview.rs): the author's picture |
+| [`src/creator-upload.ts`](#srccreator-uploadts) | The hand-off to the catalog's upload API (issue #236, main's tools/creator_upload.rs): the form |
 | [`src/creator.ts`](#srccreatorts) | The author's drafts (issue #236, main's tools/creator.rs): a mod being made for the catalog, kept |
 | [`src/cursor-files.ts`](#srccursor-filests) | The files Dota's cursors are made of, in game\\dota\\resource\\cursor: no compiler, no pak. |
 | [`src/cursor-maker-service.ts`](#srccursor-maker-servicets) | The service the cursor:* channels call (src/cursor-maker.ts): the game's cursors to draw over, |
@@ -3345,6 +3346,120 @@ export async function previewWebp(bytes: Buffer): Promise<Buffer | null>
 ```
 
 The picture as the catalog's preview, or null when its bytes are no picture Chromium reads.
+
+## src/creator-upload.ts
+
+The hand-off to the catalog's upload API (issue #236, main's tools/creator_upload.rs): the form
+the site posts, one zip holding one VPK per style, the token a release build carries, and the
+worker's answer. The draft rules and the files are in src/creator.ts; this only puts them on the
+wire.
+
+The worker behind h6rd/Dota2PornFxWeb's upload.html takes the form the site posts: the same field
+names, the same rules and the same shape of files. The desktop app identifies itself with a bearer
+token, which is what lets the worker skip the browser captcha; the app answers a submission made
+with its own token as consent, so the terms are recorded here first.
+
+### `UPLOAD_API`
+
+```ts
+export const UPLOAD_API = 'https://uploader.hrdq.workers.dev'
+```
+
+The worker the catalog's upload page posts to.
+
+### `TOKEN_FILE`
+
+```ts
+export const TOKEN_FILE = path.join(import.meta.dirname, 'uploader-token.bin')
+```
+
+Where a release build keeps its token (tools/uploader-token.mjs).
+
+### `Direct`
+
+```ts
+export type Direct = (url: string, req?: DirectRequest) => Promise<DirectAnswer>
+```
+
+The one kind of network call this module makes (src/net-direct.ts), handed in so tests answer it.
+
+### `workerName`
+
+```ts
+export function workerName(name: string, hero: string): string
+```
+
+The worker's own check for a mod name: when a hero's name carries an apostrophe or a hyphen, the
+ mod's name may not, so those become spaces and the runs of whitespace collapse.
+
+### `uploadForm`
+
+```ts
+export function uploadForm(draft: Draft, styles: UploadStyle[]): { body: Buffer; type: string }
+```
+
+The form the site posts, built from a draft: its bytes and the Content-Type to send them with.
+
+### `unreachableSaid`
+
+```ts
+export const unreachableSaid = (why: string)
+```
+
+The window's words for an upload that got no answer, with the network's own reason kept in.
+
+### `submitMod`
+
+```ts
+export async function submitMod(direct: Direct, draft: Draft, styles: UploadStyle[], token: string, api = UPLOAD_API): Promise<{ id: string; prUrl: string }>
+```
+
+POST /api/submit with the form above; the worker answers with the pull request it opened.
+
+### `history`
+
+```ts
+export async function history(direct: Direct, token: string, api = UPLOAD_API): Promise<unknown[]>
+```
+
+GET /api/history, for the key's owner; a failure is an empty history, since the list is only a convenience.
+
+### `moderatorNote`
+
+```ts
+export function moderatorNote(comments: unknown): string | null
+```
+
+What the moderator wrote: the last comment a person left, the bots' reports skipped, its hidden
+ markers dropped and kept to a few lines.
+
+### `withNotes`
+
+```ts
+export async function withNotes(direct: Direct, items: Record<string, unknown>[], cache: string): Promise<Record<string, unknown>[]>
+```
+
+The history, a turned-down submission with no reason in its record given the moderator's comment
+ as `note`. A rejection is final, so what its pull request said is kept in `cache` and asked for
+ once; a few new ones per load keep the app inside GitHub's limit.
+
+### `decodeEmbeddedToken`
+
+```ts
+export function decodeEmbeddedToken(raw: Buffer): string | null
+```
+
+The token in the file's format (magic, IV, authentication tag, ciphertext), or null when the file
+ is truncated or tampered with. A speed bump, not a secret: the key travels inside the app too.
+
+### `embeddedUploadToken`
+
+```ts
+export function embeddedUploadToken(file = TOKEN_FILE): string | null
+```
+
+The token built into this copy of the app; a source checkout or a fork's build has none, so
+ sending is unavailable there.
 
 ## src/creator.ts
 

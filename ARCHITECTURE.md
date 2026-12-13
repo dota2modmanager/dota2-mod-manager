@@ -657,6 +657,7 @@ that location is not writable.
 | `src/creator-premod.ts` | PreMod's archive of a draft (the VPK zipped as `pakNN_dir.vpk`, a WebP preview, mod.json, hash.json) and the catalog upload page's rules for a mod |
 | `src/creator-preview.ts` | A style's picture as the catalog's 854x480 WebP preview, drawn by Chromium in a hidden window |
 | `src/own-work.ts` | Which of the user's mods are theirs to send to the catalog: real work of their own, never a catalog mod, a shared preset's file or their own music |
+| `src/creator-upload.ts` | A draft sent to the catalog's upload API: the site's form, the encrypted token a release build carries, what was sent and the moderators' notes on what was turned down |
 | `tools/sign-catalog.js` | The signing side, for whoever holds a private key |
 | `src/safe-zip.ts` | Every foreign archive comes through here |
 | `src/steam.ts` | Finding Steam and the game, and proving the folder is really a game; Steam's own folder asked without waiting, for the accounts in it |

@@ -413,6 +413,15 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     channel starts a draft around the mod's single VPK. For packs to be judged the way main judges
     them, a pack member now keeps `generated` and `shared`, and a mod taken out of a pack gets them
     back; files installed from a shared preset are marked `shared`.
+  - Sending a mod to the catalog (`creator:upload`, `creator:history`; `src/creator-upload.ts`,
+    `tools/uploader-token.mjs`): from `tools/creator_upload.rs`. The draft goes to the catalog's
+    upload worker as the form its site posts, one `pakNN_dir.vpk` per style's zip, with the bearer
+    token a release build carries: `tools/uploader-token.mjs` writes it encrypted to
+    `src/uploader-token.bin` from the same `UPLOADER_APP_TOKEN` secret, key and format as main
+    (release.yml runs it before both builds; main's fixture reads back here). The history joins the
+    token's own record with the pull requests that credit the account's confirmed author names,
+    and a turned-down one without a reason gets the moderator's last comment, kept in
+    `creator-notes.json`.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 
