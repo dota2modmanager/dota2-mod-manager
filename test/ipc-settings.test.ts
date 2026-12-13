@@ -34,6 +34,9 @@ function stand({ picked = [] as string[], signIn = async () => ({ id: '1', usern
     presence: {},
     refreshPresence: () => log.push('presence'),
     remoteConfig: { beta: () => null },
+    // no account service named: sign-in is the plain Discord one
+    social: { signOut: async () => log.push('cloud sign-out') },
+    cloudApi: () => null,
     settings: { get: (k: string) => store.get(k), set: (k: string, v: unknown) => { store.set(k, v); } },
     settingsView: () => ({ view: true }),
     validateGamePath: (p: string) => p === GAME,

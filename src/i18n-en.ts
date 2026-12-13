@@ -333,7 +333,7 @@ const EN = {
   "Ни один файл не взял цвет: {0}": "None of the files took the colour: {0}",
   "Не удалось открыть архив мода: {0}": "Could not open the mod's archive: {0}",
   "Звука нет ни в моде, ни в папке игры": "The sound is in neither the mod nor the game folder",
-  "Звук слишком большой, чтобы его послушать здесь": "The sound is too big to hear here",
+  "Звук слишком большой, чтобы его послушать здесь": "The sound is too big to hear here", "Сначала войди через Discord": "Sign in with Discord first", "Вход истёк: войди через Discord ещё раз": "Your sign-in has expired: sign in with Discord again", "Сервис каталога ответил {0} {1}": "The catalog service answered {0} {1}", "Сервис каталога выдал не тот токен": "The catalog service returned an invalid token", "Такое имя сервис не примет": "The service would not accept that name", "Вход отменён": "Sign-in cancelled", "Войти могут только участники сервера D2PFX в Discord": "Only members of the D2PFX Discord server can sign in", "Вход не удался ({0})": "Sign-in failed ({0})", "Лайки пока выключены": "Likes are not switched on yet",
 } satisfies Record<string, string>;
 
 export default EN;

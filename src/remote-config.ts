@@ -119,7 +119,10 @@ export function createRemoteConfig({ userDataDir, appVersion, log = () => {}, pu
       .map((i) => ({ cat: i.cat, mod: i.mod, text: (lang === 'ru' ? i.ru : i.en) || i.en || i.ru, ...(i.revoked ? { revoked: true as const } : {}) }));
   }
 
-  return { refresh, feature, notices, issues, beta, mirrors, url: CONFIG_URL, SWITCHABLE };
+  /** The catalog's account service's origin, when the signed file names one. */
+  const cloudApi = (): string | null => read().cloud?.api ?? null;
+
+  return { refresh, feature, notices, issues, beta, mirrors, cloudApi, url: CONFIG_URL, SWITCHABLE };
 }
 
 export { SWITCHABLE, BLOCKS_SINCE, MAX_TESTERS, MAX_MIRRORS, cmpVersion, applies, normalize } from './remote-config-format.ts';

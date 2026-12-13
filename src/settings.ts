@@ -18,7 +18,9 @@ export interface StoredSettings {
   /** the user's own names for rows in My mods, by "rec:<id>" or "file:<name>" (renderer/library/labels.ts) */
   modLabels: Record<string, string>;
   panels: Record<string, unknown> | null;
-  account: { id: string; username: string; avatar?: string | null } | null;
+  /** who signed in; the account service's sign-in adds its fields (src/cloud-social.ts) */
+  account: { id: string; username: string; avatar?: string | null; frame?: string | null; label?: string | null;
+    cloud?: boolean; authors?: string[]; handle?: string | null } | null;
   discordPresence: boolean;
   /** whether installs of catalog mods are counted by the catalog's download counter (src/download-stats.ts) */
   countDownloads: boolean;

@@ -139,6 +139,10 @@ export interface AppContext {
   /** copy the game's Workshop Tools into the kept copy, with the bar at the bottom; whether it copied */
   keepTools: (opts?: { force?: boolean }) => Promise<boolean>;
   remoteConfig: ReturnType<typeof createRemoteConfig>;
+  /** likes, follows and the session with the catalog's account service (src/cloud-social.ts) */
+  social: import('./cloud-social.ts').Social;
+  /** the account service's origin: the test variable's, else the signed config's; null while neither names one */
+  cloudApi: () => string | null;
   /** the ready-made presets (config/presets.json) */
   readyPresets: ReturnType<typeof createReadyPresets>;
   presets: ReturnType<typeof presetsService>;

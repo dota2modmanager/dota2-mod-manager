@@ -337,6 +337,17 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     it. On this machine's game the built maps are main's to the byte, the whole VPK: the default map
     with snow, the dark look, both tree options and the bushes hidden (31.5 MB, 1.9 s), and winter
     with rain and dusk (0.7 s); with every line and mark, all but the ward vision's model above.
+  - The catalog's account service, likes and follows (`social:state`, `social:mark`; `src/cloud-social.ts`,
+    `src/ipc-social.ts`, `src/discord-loopback.ts`, `src/net-direct.ts`): from `catalog/social.rs` and
+    `owner_social.rs`. The signed config's `cloud.api` (a bare https origin; `MM_CLOUD_API` overrides
+    it for a test, https or this machine only) turns it on: sign-in then goes through the service,
+    which hands back a session token of its own, kept in `userData/cloud-session` and dropped on a
+    401; signing out ends it on the service too. The account it fills in carries the author names,
+    the profile handle, the frame and the label. Everyone's numbers are asked at most once a minute.
+    The loopback page takes the service's `d2pfx_token` (or its `d2pfx_err`) from the query or the
+    fragment. The cloud channels' argument checks are all in `src/channel-cloud-args.ts`, each in
+    force once its channel is ported. The `node-electron` branch's `config/app.json` names no
+    service yet, so until it does (or the build reads main's file) sign-in stays the plain one.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

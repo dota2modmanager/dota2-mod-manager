@@ -14,7 +14,8 @@
 //                    "ru": "…", "en": "…" } ],
 //     "beta":    { "salt": "d2mm-beta-1", "ids": ["<sha256 of salt:discordId>", …] },
 //     "issues":  [ { "cat": "heroes", "mod": "Pudge Arcana", "ru": "…", "en": "…", "until": "2026-12-01",
-//                    "revoked": true } ]
+//                    "revoked": true } ],
+//     "cloud":   { "api": "https://d2pfx-api.example.workers.dev" }
 //   }
 //
 // `features` switches something off in every version. That is right when the cause is outside
@@ -34,6 +35,9 @@
 // is marked the same day, without a release and without touching rotten's catalog. `revoked` says
 // more: the mod does harm (a black screen in a match), so My mods marks the installed copy and offers
 // to remove it. Copies that do not know the key show the "!" alone.
+//
+// `cloud` names the catalog's account service (src/cloud-social.ts): a bare https origin, nothing
+// else. Until the file names one, sign-in goes straight to Discord and the window shows no likes.
 
 // What the app is willing to be told to switch off. A name that is not on this list is
 // ignored: a typo in the config must not disable something at random, and this list is the
@@ -86,6 +90,8 @@ export interface RemoteConfig {
   beta: { salt: string; ids: string[] } | null;
   mirrors: RemoteMirror[];
   issues: RemoteIssue[];
+  /** the catalog's account service, or null while the file names none */
+  cloud: { api: string } | null;
 }
 
 /** Anything the raw JSON could hold in a place an object is expected. */
@@ -120,7 +126,7 @@ const validDay = (v: unknown): string | null => (typeof v === 'string' && /^\d{4
  * at a feature that cannot be switched is dropped rather than trusted. */
 export function normalize(raw: unknown): RemoteConfig {
   const out: RemoteConfig = {
-    features: {}, notices: [], blocks: [], beta: null, mirrors: [], issues: [],
+    features: {}, notices: [], blocks: [], beta: null, mirrors: [], issues: [], cloud: null,
   };
   if (!isObject(raw)) return out;
 
@@ -217,5 +223,17 @@ export function normalize(raw: unknown): RemoteConfig {
     out.issues.push({ cat, mod, ru, en, until: validDay(i.until), ...(i.revoked === true ? { revoked: true as const } : {}) });
   }
 
+  out.cloud = cloudOf(raw.cloud);
   return out;
+}
+
+/** The account service's address: an https origin and nothing else, or null (main's cloud_of). */
+function cloudOf(v: unknown): { api: string } | null {
+  if (!isObject(v)) return null;
+  try {
+    const u = new URL(str(v.api, 200));
+    const bare = u.protocol === 'https:' && !!u.hostname && !u.username && !u.password
+      && u.pathname === '/' && !u.search && !u.hash;
+    return bare ? { api: u.origin } : null;
+  } catch { return null; }
 }

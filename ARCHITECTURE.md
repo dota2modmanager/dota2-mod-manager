@@ -537,7 +537,7 @@ that location is not writable.
 | `src/gameinfo-convars.ts` | Dota Plus forced on the client and every chat emoticon unlocked: console variables in gameinfo.gi's ConVars block, each line marked as ours, written at start and when the switch flips, signed where the game keeps a signature list, and taken out by Remove everything |
 | `src/match-mode.ts`, `src/match-watch.ts`, `src/match-listen.ts`, `src/match-restart.ts`, `src/match-plan.ts`, `src/match-notify.ts`, `src/match-hold.ts`, `src/match-gsi.ts`, `src/match-app.ts`, `src/ipc-match.ts` | Match mode: Dota's Game State Integration names the player's hero in the draft, and Restart & play closes Dota, builds only that hero's item-builder looks (every other hero's are held back, so other players keep theirs) and starts it again; "Plan to play as" up to five heroes, and a heads-up notification in the draft. The Tauri build's `owner_match*.rs`, ported |
 | `src/app-context.ts`, `src/electron.ts` | What the IPC modules are handed, and Electron asked for when a module registers |
-| `src/window-guard.ts`, `src/channel-args.ts` | Who may call the main process and with what: the sender, every channel's arguments, the page's permissions and navigation |
+| `src/window-guard.ts`, `src/channel-args.ts`, `src/channel-checks.ts`, `src/channel-cloud-args.ts` | Who may call the main process and with what: the sender, every channel's arguments, the page's permissions and navigation |
 | `src/main-window.ts`, `src/app-page.ts` | The window: its size on the screen it opens on, the one page it may show, Ctrl +/-/0 |
 | `src/dev-harness.ts`, `src/capture.ts` | `MM_SHOT`, `MM_EVAL` and the other switches a script drives the window with, and the screenshot they take |
 | `src/game-upkeep.ts` | The work done at start: the game path, the mod folder following the audio language, the load-order layout, the migrations |
@@ -590,6 +590,7 @@ that location is not writable.
 | `src/app-log.ts`, `src/error-text.ts` | The app's own log, and what a caught error says as one line |
 | `src/deep-links.ts` | d2mm:// links, and the Linux desktop entry that lets them arrive |
 | `src/discord-auth.ts`, `src/discord-presence.ts`, `src/presence-status.ts` | Signing in with Discord, and what the Discord status says and whether it is on |
+| `src/cloud-social.ts`, `src/ipc-social.ts`, `src/discord-loopback.ts` | The session with the catalog's account service once the signed config names it: sign-in through it, likes on mods and follows of authors, everyone's numbers; the loopback page both sign-ins come back to |
 | `src/release-notes.ts` | The "What's new" text, out of the changelogs shipped with the build |
 | `src/repo-stars.ts` | The project's GitHub star count on Home, asked at most every six hours and kept on disk |
 | `src/feature-gate.ts` | Whether a write to the game may go ahead: not while Dota is open, not when `config/app.json` switched the feature off |
@@ -642,7 +643,7 @@ that location is not writable.
 | `src/support-prompt.ts` | When the window asking for support opens on its own: from the third launch, a week between reminders, three at most, never again after the user helped |
 | `src/catalog.ts`, `src/catalog-signature.ts` | Catalog data and who is allowed to change it |
 | `src/download-stats.ts` | The catalog's download counter: the counts on the cards, and one hit per catalog install, never in an install's way |
-| `src/net.ts`, `src/net-mirrors.ts`, `src/net-fetch.ts`, `src/net-download.ts`, `src/download-proxy.ts` | Downloads across the mirror chain: the hosts and how each is doing, an optional user proxy, a request along it, a file to disk checked against its hash |
+| `src/net.ts`, `src/net-mirrors.ts`, `src/net-fetch.ts`, `src/net-download.ts`, `src/download-proxy.ts`, `src/net-direct.ts` | Downloads across the mirror chain: the hosts and how each is doing, an optional user proxy, a request along it, a file to disk checked against its hash, and one plain call to somebody else's service |
 | `src/preview-cache.ts` | The catalog's pictures on this disk: the window's requests redirected here, the mirror asked first, the rest fetched in the background |
 | `src/remote-config.ts`, `src/remote-config-format.ts` | The switches and notices this project can change after a release, the version ranges a switch can be held to, the signature over them, and the checks the fetched file goes through |
 | `src/ready-presets.ts`, `src/ready-presets-format.ts` | The ready-made presets (`config/presets.json`): fetched and checked like the remote config, kept between starts, cut down to catalog mods with a name in both languages |

@@ -24,9 +24,9 @@ export function registerSettingsIpc({
   // The four read late are main-process state that changes while the app runs; setPresenceView
   // writes one back. Passing values here would freeze them at registration time.
   applyPresenceSetting, applyBackground, catalog, previewStore, discordAuth, findDotaGamePath, moveLangFolder,
-  refreshPresence, remoteConfig, schemaService, settings, settingsView, validateGamePath,
+  refreshPresence, remoteConfig, social, cloudApi, schemaService, settings, settingsView, validateGamePath,
   langFolder, keepModFolder, patchWatcher, setPresenceView, updater, win, dotaIsRunning, diag, wardRings,
-}: Pick<AppContext, 'dotaIsRunning' | 'diag' | 'wardRings' | 'applyPresenceSetting' | 'applyBackground' | 'catalog' | 'previewStore' | 'discordAuth' | 'findDotaGamePath' | 'moveLangFolder' | 'refreshPresence' | 'remoteConfig' | 'schemaService' | 'settings' | 'settingsView' | 'validateGamePath' | 'langFolder' | 'keepModFolder' | 'patchWatcher' | 'setPresenceView' | 'updater' | 'win'>): void {
+}: Pick<AppContext, 'dotaIsRunning' | 'diag' | 'wardRings' | 'applyPresenceSetting' | 'applyBackground' | 'catalog' | 'previewStore' | 'discordAuth' | 'findDotaGamePath' | 'moveLangFolder' | 'refreshPresence' | 'remoteConfig' | 'social' | 'cloudApi' | 'schemaService' | 'settings' | 'settingsView' | 'validateGamePath' | 'langFolder' | 'keepModFolder' | 'patchWatcher' | 'setPresenceView' | 'updater' | 'win'>): void {
   const { dialog, ipcMain } = electron();
   /* The beta channel, from the switch in settings and the list in the signed config.
    *
@@ -125,7 +125,12 @@ export function registerSettingsIpc({
   // ----- account (Discord) -----
   ipcMain.handle('account:signIn', async () => {
     try {
-      const account = await discordAuth.signIn();
+      // through the catalog's account service once the config names it: the same Discord
+      // account, and a session for likes and follows (src/cloud-social.ts)
+      const api = cloudApi();
+      const account = api
+        ? await social.signIn(api, (url) => electron().shell.openExternal(url))
+        : await discordAuth.signIn();
       settings.set('account', account);
       const w = win();
       if (!w.isDestroyed()) { w.show(); w.focus(); }
@@ -135,8 +140,10 @@ export function registerSettingsIpc({
     }
   });
 
-  ipcMain.handle('account:signOut', () => {
+  ipcMain.handle('account:signOut', async () => {
     settings.set('account', null);
+    // the service's session too: it is one request
+    await social.signOut(cloudApi());
     // no account, nobody to check against the list: back to the channel everybody else reads
     updater()?.recheck();
     return { ok: true };

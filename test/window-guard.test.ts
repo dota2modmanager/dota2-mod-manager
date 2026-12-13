@@ -167,6 +167,7 @@ const VALID: Record<string, unknown[][]> = {
   'presets:importFile': [['C:\\Users\\me\\Downloads\\build.d2mm']],
   'creator:list': [[]], 'creator:save': [[null, { name: 'Glow' }]], 'creator:attach': [['00000000-0000-0000-0000-000000000000', 0, 'vpk']], 'creator:remove': [['00000000-0000-0000-0000-000000000000']], 'creator:export': [['00000000-0000-0000-0000-000000000000']],
   'pumpkin:redeem': [['K7QX-M2PA-9HRT-WZ4N']],
+  'social:state': [[]], 'social:mark': [['like', 'heroes/Juggernaut/Bare', true], ['follow', 'hrdq', false]],
   'config:state': [[]], 'config:noticeSeen': [['notice-2026-10']],
   'patch:state': [[]], 'patch:repairState': [[]], 'patch:repairNow': [[]], 'patch:repairApp': [[]], 'patch:repairSeen': [[]], 'patch:setEnabled': [[true]],
   'schema:refresh': [[]], 'schema:cancel': [[]], 'cosmetics:slots': [[]], 'cosmetics:pedestals': [[]], 'preview3d:pedestalPicture': [['models/heroes/pedestal/pedestal_1.vmdl']], 'preview3d:keepPedestalPicture': [['models/heroes/pedestal/pedestal_1.vmdl', new Uint8Array(16)]], 'preview3d:backdrop': [['panorama/images/loadout_backgrounds/loadout_bg_water_002_jpg.vtex_c']], 'preview3d:keepBackdrop': [['panorama/images/loadout_backgrounds/x_jpg.vtex_c', new Uint8Array(16)]], 'preview3d:slice': [[1, 0]], 'preview3d:warm': [['magnataur', [{ slot: 'item:magnataur:head', stock: '9490' }]]], 'preview3d:prefetch': [['magnataur', [{ slot: 'item:magnataur:head', stock: '9490' }], 'item:magnataur:head', ['9491', '9492']]], 'preview3d:models': [['magnataur', [{ slot: 'item:magnataur:head', stock: '9490' }]]], 'preview3d:motions': [['models/heroes/axe/axe.vmdl']], 'preview3d:effect': [['unusual-4'], ['frostbloom']], 'preview3d:model': [['models/props_tree/tree_pine_01.vmdl']],
@@ -213,6 +214,7 @@ test('a call of every channel, as the window makes it, gets through', () => {
 const HOSTILE: [string, unknown[], RegExp][] = [
   ['grid:apply', [['winrate', '../../etc']], /one of/],
   ['grid:all', ['yes'], /true or false/],
+  ['social:mark', ['dislike', 'hrdq', true], /one of/],
   ['settings:set', ['dotaGamePath', 'C:\\Windows'], /may not set dotaGamePath/],
   ['settings:set', ['account', { id: '1', username: 'beta tester' }], /may not set account/],
   ['settings:set', ['schemaStamp', null], /may not set/],

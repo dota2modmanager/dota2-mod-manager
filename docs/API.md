@@ -44,7 +44,10 @@ the code, not in this page.
 | [`src/catalog-signature.ts`](#srccatalog-signaturets) | Making the catalog's own author the only person who can change the catalog. |
 | [`src/catalog.ts`](#srccatalogts) | Catalog: fetch + cache mods.json / constants.json / guides.json from the Dota2PornFx repo |
 | [`src/channel-args.ts`](#srcchannel-argsts) | What each channel may be handed, checked before its handler runs (src/window-guard.ts). |
+| [`src/channel-checks.ts`](#srcchannel-checksts) | The building blocks of the channels' argument checks (src/channel-args.ts, src/channel-cloud-args.ts): |
+| [`src/channel-cloud-args.ts`](#srcchannel-cloud-argsts) | What the cloud channels may be handed (main's channel_args.rs and channel_profile_args.rs): likes |
 | [`src/cli.ts`](#srcclits) | The command line (issue #436): put a preset on, list the mods, or switch them all off, with no |
+| [`src/cloud-social.ts`](#srccloud-socialts) | Likes and follows, kept by the catalog's account service: a Cloudflare Worker the catalog's |
 | [`src/cosmetic-names.ts`](#srccosmetic-namests) | Display names come from Valve's installed localization, while schema names remain the keys |
 | [`src/courier-models.ts`](#srccourier-modelsts) | A courier look's models, under the Default Courier's paths. |
 | [`src/crash-watch.ts`](#srccrash-watchts) | Dota closing seconds after Play, told to the window with the mods that are new since it last |
@@ -61,6 +64,7 @@ the code, not in this page.
 | [`src/diagnostics.ts`](#srcdiagnosticsts) | A support report a user can send instead of a round of screenshots: Dota's own path and |
 | [`src/dir-names.ts`](#srcdir-namests) | A mod copied into the language folder by hand as `pakNN.vpk`, its name missing the `_dir`: the |
 | [`src/discord-auth.ts`](#srcdiscord-authts) | Sign in with Discord, without a server of our own. |
+| [`src/discord-loopback.ts`](#srcdiscord-loopbackts) | The loopback page sign-in comes back to, without Electron: Discord's implicit grant |
 | [`src/discord-presence.ts`](#srcdiscord-presencets) | "Playing Dota 2 Mod Manager" in Discord, via Discord's local IPC socket. |
 | [`src/disk-space.ts`](#srcdisk-spacets) | Room on the disk, checked before a mod is written (issue #426). A disk that fills up halfway |
 | [`src/download-proxy.ts`](#srcdownload-proxyts) | The optional HTTP/HTTPS route for app downloads, kept separate from Electron's browser session |
@@ -246,6 +250,7 @@ the code, not in this page.
 | [`src/model-snapshot-fallback.ts`](#srcmodel-snapshot-fallbackts) | Last-resort particle snapshot for assets whose .vsnap is absent from the |
 | [`src/model-style-meshes.ts`](#srcmodel-style-meshests) | Source 2 exports bodygroup alternatives as independent glTF nodes. VRF doesn't |
 | [`src/mods-listing.ts`](#srcmods-listingts) | What My mods is drawn from: the answer to mods:list (src/ipc-mods.ts), which every screen asks |
+| [`src/net-direct.ts`](#srcnet-directts) | One request to exactly this URL: no mirrors, through the user's proxy, bounded as a whole by a |
 | [`src/net-download.ts`](#srcnet-downloadts) | A file downloaded to disk across the mirror chain (src/net.ts explains it): resumed where a |
 | [`src/net-fetch.ts`](#srcnet-fetchts) | A request across the mirror chain (src/net.ts explains it): each mirror of a URL in turn, a |
 | [`src/net-mirrors.ts`](#srcnet-mirrorsts) | The mirror chain (src/net.ts explains it): which hosts carry a copy of a GitHub file and how a |
@@ -2221,13 +2226,7 @@ not one call away from a script.
 test/window-guard.test.ts fails when a channel in src/ has no entry here, when an entry names a
 channel that no longer exists, and when a check accepts what it is there to refuse.
 
-### `Check`
-
-```ts
-export type Check = (v: unknown) => string | null
-```
-
-Why a value does not fit, or null when it does.
+Hands on from [`src/channel-checks.ts`](#srcchannel-checksts): `Check`.
 
 ### `ARCANA_WINDOWS`
 
@@ -2263,6 +2262,154 @@ export function checkArgs(channel: string, args: unknown[]): string | null
 
 Check one call. Fewer arguments than the channel takes is fine when the missing ones are
 optional; more is not, because no caller in the window sends them.
+
+## src/channel-checks.ts
+
+The building blocks of the channels' argument checks (src/channel-args.ts, src/channel-cloud-args.ts):
+each is a function of the value that says why it does not fit, or null when it does.
+
+### `Check`
+
+```ts
+export type Check = (v: unknown) => string | null
+```
+
+Why a value does not fit, or null when it does.
+
+### `fail`
+
+```ts
+export const fail = (what: string) => `expected ${what}`
+```
+
+A refusal that says what was expected.
+
+### `str`
+
+```ts
+export const str = (max: number, min = 0): Check => (v)
+```
+
+A string of min-max UTF-16 units.
+
+### `bool`
+
+```ts
+export const bool: Check = (v) => (typeof v === 'boolean' ? null : fail('true or false'))
+```
+
+true or false.
+
+### `num`
+
+```ts
+export const num = (min: number, max: number): Check => (v)
+```
+
+A finite number from min to max.
+
+### `oneOf`
+
+```ts
+export const oneOf = (...allowed: unknown[]): Check => (v) => (allowed.includes(v) ? null : fail(`one of ${allowed.join(', ')}`))
+```
+
+One of these values exactly.
+
+### `optional`
+
+```ts
+export const optional = (c: Check): Check => (v) => (v === undefined || v === null ? null : c(v))
+```
+
+Nothing, or what the check takes.
+
+### `either`
+
+```ts
+export const either = (...cs: Check[]): Check => (v) => (cs.some((c) => c(v) === null) ? null : cs.map((c) => c(v)).join(' or '))
+```
+
+What any of these checks takes.
+
+### `list`
+
+```ts
+export const list = (of: Check, max: number): Check => (v)
+```
+
+A list of at most max items, each checked.
+
+### `shape`
+
+```ts
+export const shape = (fields: Record<string, Check>): Check => (v)
+```
+
+A plain object with these keys and no others; a key whose check allows undefined may be missing.
+
+### `bytes`
+
+```ts
+export const bytes = (max: number): Check => (v)
+```
+
+Bytes (an ArrayBuffer or a view), at most max.
+
+### `byHero`
+
+```ts
+export const byHero = (of: Check): Check => (v)
+```
+
+An object by hero id (a lowercase game name), at most 300 of them, each value checked.
+
+### `json`
+
+```ts
+export const json = (max: number): Check => (v)
+```
+
+Anything JSON can say, up to a size.
+
+## src/channel-cloud-args.ts
+
+What the cloud channels may be handed (main's channel_args.rs and channel_profile_args.rs): likes
+and follows, the author names a person claims, their profile page, the badges, the event, the
+community presets, the creator's uploads and the reports. src/channel-args.ts merges these in.
+
+### `BADGE_ID`
+
+```ts
+export const BADGE_ID: Check = (v)
+```
+
+An event's id on the account service: 2-40 of a-z, 0-9 and a dash, not starting with a dash.
+
+### `LINK_TYPES`
+
+```ts
+export const LINK_TYPES = oneOf('github', 'telegram', 'steam', 'discord', 'youtube', 'twitch', 'vk', 'site')
+```
+
+The services a profile link may name; the address is checked apart.
+
+### `HTTPS_LINK`
+
+```ts
+export const HTTPS_LINK: Check = (v)
+```
+
+A profile link: https, short, nothing a page could be fooled by. Which host goes with which
+ service the window checks (renderer/profile/links.ts); here only a plain https address.
+
+### `CLOUD_ARGS`
+
+```ts
+export const CLOUD_ARGS: Record<string, Check[]> =
+```
+
+The checks, by channel.
 
 ## src/cli.ts
 
@@ -2382,6 +2529,151 @@ export function cliBusy(app: { exit(code?: number): void }, io: CliOut = stdio):
 ```
 
 A second copy started with a command: the open one holds the library, so it says so and goes.
+
+## src/cloud-social.ts
+
+Likes and follows, kept by the catalog's account service: a Cloudflare Worker the catalog's
+author runs (d2pfx-api), the one the catalog site signs in through as well (main's
+catalog/social.rs).
+
+Signing in goes through the browser like the plain Discord sign-in (src/discord-auth.ts), and
+comes back to the same loopback page: the service answers with a session token of its own, kept
+in `cloud-session` in userData. That token is all the app holds; the Discord token never reaches
+it. A session lives 90 days on the service and is renewed while it is used.
+
+None of this runs until the signed remote config names the service (`cloud.api`): until then
+sign-in is the plain one and the window shows no likes. Everyone's numbers are one public file,
+asked at most once a minute. A like the service refuses is not retried.
+
+### `MAX_MOD_KEY`
+
+```ts
+export const MAX_MOD_KEY = 200
+```
+
+The service's own limits (d2pfx-api MAX_MOD_KEY, MAX_AUTHOR).
+
+### `MAX_AUTHOR`
+
+```ts
+export const MAX_AUTHOR = 64
+```
+
+How long an author name the service takes may be.
+
+### `MAX_ACCOUNT_AUTHORS`
+
+```ts
+export const MAX_ACCOUNT_AUTHORS = 20
+```
+
+How many author names the account keeps.
+
+### `CLOUD_API_VAR`
+
+```ts
+export const CLOUD_API_VAR = 'MM_CLOUD_API'
+```
+
+The variable that points the account service at another address, for testing.
+
+### `Kind`
+
+```ts
+export type Kind = 'like' | 'follow'
+```
+
+What can be marked: a mod by its counter key, or an author by name.
+
+### `Refused`
+
+```ts
+export class Refused extends Error
+```
+
+A call the service or the network refused: the HTTP status (0 when it never answered), the
+ service's error code when it gave one, and the refusal in general words.
+
+### `isHandle`
+
+```ts
+export const isHandle = (s: string): boolean => /^[0-9a-z]{10}$/.test(s)
+```
+
+A profile handle as the service writes it: ten of 0-9 and a-z.
+
+### `acceptBase`
+
+```ts
+export function acceptBase(raw: string): string | null
+```
+
+An address a test may point the app at instead of a service: the bare origin of an https URL,
+ or of an http one only when it is this machine (127.0.0.1, [::1], localhost). Else null.
+
+### `envBase`
+
+```ts
+export function envBase(name: string, log: (line: string) => void = () => {}): string | null
+```
+
+The address an environment variable names for a test, when it names an acceptable one. One it
+ does not accept is ignored, and said once in the log.
+
+### `cleanName`
+
+```ts
+export function cleanName(raw: string, max: number): string | null
+```
+
+A key or a name the service would take: trimmed, within its length, no control characters.
+
+### `cleanCounts`
+
+```ts
+export function cleanCounts(v: unknown): Record<string, number>
+```
+
+One number per key out of the service's answer; anything else dropped.
+
+### `loginUrl`
+
+```ts
+export function loginUrl(api: string, state: string, port: number): string
+```
+
+Where the browser is sent: the service's login, asked to come back to the loopback page with
+ this sign-in's state in the query.
+
+### `CloudAccount`
+
+```ts
+export interface CloudAccount
+```
+
+The account as settings.account keeps it, when it came from the service.
+
+### `createSocial`
+
+```ts
+export function createSocial({ userData, configApi = () => null, now = Date.now, log = () => {} }: { userData: string; configApi?: () => string | null; now?: () => number; log?: (line: string) => void; })
+```
+
+The client: the session on disk, everyone's numbers and this person's marks in memory.
+
+```
+@param userData where `cloud-session` is kept
+@param configApi the service's origin as the signed config names it, or null
+@param now the time in milliseconds, which a test sets
+```
+
+### `Social`
+
+```ts
+export type Social = ReturnType<typeof createSocial>
+```
+
+The client createSocial makes.
 
 ## src/cosmetic-names.ts
 
@@ -3161,23 +3453,7 @@ export const CLIENT_ID = '1529830456697163867'
 Public by design in OAuth2 — it identifies the app, it is not a secret, and it ships in
 every OAuth request anyway. The client SECRET is a different thing and is never needed
 here: the implicit grant doesn't use one, so none exists in this repo.
-REDIRECT_URI below must be listed verbatim under OAuth2 -> Redirects for this app.
-
-### `PORT`
-
-```ts
-export const PORT = 53174
-```
-
-Discord matches redirect URIs exactly, so the port can't be random.
-
-### `REDIRECT_URI`
-
-```ts
-export const REDIRECT_URI = `http://${HOST}:${PORT}/callback`
-```
-
-_No description in the source._
+REDIRECT_URI (src/discord-loopback.ts) must be listed verbatim under OAuth2 -> Redirects for this app.
 
 ### `isConfigured`
 
@@ -3198,6 +3474,67 @@ Opens the system browser, waits for the redirect, and returns who signed in.
 ```
 @returns {Promise<{id: string, username: string, avatar: string|null}>}
 ```
+
+### `PORT`
+
+_No description in the source._
+
+### `REDIRECT_URI`
+
+_No description in the source._
+
+## src/discord-loopback.ts
+
+The loopback page sign-in comes back to, without Electron: Discord's implicit grant
+(src/discord-auth.ts) and the catalog's account service (src/cloud-social.ts) both send the
+browser to http://127.0.0.1:53174/callback, whose page posts the query and the fragment back
+to us. Also the one picture off Discord's CDN, as a data URI.
+
+### `PORT`
+
+```ts
+export const PORT = 53174
+```
+
+Discord matches redirect URIs exactly, so the port can't be random.
+
+### `REDIRECT_URI`
+
+```ts
+export const REDIRECT_URI = `http://${HOST}:${PORT}/callback`
+```
+
+Where the browser comes back to.
+
+### `signInError`
+
+```ts
+export function signInError(code: string): string
+```
+
+The account service's reason a sign-in failed (`d2pfx_err`), in words.
+
+### `awaitToken`
+
+```ts
+export function awaitToken(state: string, at: { port?: number; timeoutMs?: number } = {}): Promise<string>
+```
+
+Wait on the loopback for Discord, or the account service (src/cloud-social.ts), to come back.
+Resolves with the token: Discord's `access_token` or the service's `d2pfx_token`.
+
+```
+@param state what this sign-in sent, which the answer must carry back
+@param at the loopback port and how long to wait, which a test sets
+```
+
+### `pictureDataUri`
+
+```ts
+export async function pictureDataUri(url: string): Promise<string | null>
+```
+
+A picture on Discord's CDN, once, as a data URI; null when it cannot be had or is too big.
 
 ## src/discord-presence.ts
 
@@ -15287,6 +15624,49 @@ export function createModsListing({ installer, library, fingerprints, schemaServ
 
 The mods:list answer, built over the services src/ipc-mods.ts hands it.
 
+## src/net-direct.ts
+
+One request to exactly this URL: no mirrors, through the user's proxy, bounded as a whole by a
+timeout. For small calls to somebody else's service (the catalog's account service, the report
+worker); main's Net::direct. A network failure throws; any HTTP status is an answer.
+
+### `DirectAnswer`
+
+```ts
+export interface DirectAnswer { status: number; type: string | null; body: Buffer }
+```
+
+What came back: the status, the Content-Type when there was one, and the body.
+
+### `DirectRequest`
+
+```ts
+export interface DirectRequest
+```
+
+A request's method, headers and body (a string or bytes), and its bound in milliseconds.
+
+### `direct`
+
+```ts
+export async function direct(url: string, { method = 'GET', headers = {}, body, timeoutMs = 15_000 }: DirectRequest = {}): Promise<DirectAnswer>
+```
+
+The call, and its whole answer.
+
+```
+@param url where it goes, as is
+@param req the method (GET), the headers, the body and the bound (15 s)
+```
+
+### `jsonOf`
+
+```ts
+export function jsonOf(body: Buffer): unknown
+```
+
+A body as JSON, or null when it is not.
+
 ## src/net-download.ts
 
 A file downloaded to disk across the mirror chain (src/net.ts explains it): resumed where a
@@ -18610,7 +18990,8 @@ Shape:
                    "ru": "…", "en": "…" } ],
     "beta":    { "salt": "d2mm-beta-1", "ids": ["<sha256 of salt:discordId>", …] },
     "issues":  [ { "cat": "heroes", "mod": "Pudge Arcana", "ru": "…", "en": "…", "until": "2026-12-01",
-                   "revoked": true } ]
+                   "revoked": true } ],
+    "cloud":   { "api": "https://d2pfx-api.example.workers.dev" }
   }
 
 `features` switches something off in every version. That is right when the cause is outside
@@ -18630,6 +19011,9 @@ mod. The catalog card carries a "!" and the mod's window says what is wrong. A m
 is marked the same day, without a release and without touching rotten's catalog. `revoked` says
 more: the mod does harm (a black screen in a match), so My mods marks the installed copy and offers
 to remove it. Copies that do not know the key show the "!" alone.
+
+`cloud` names the catalog's account service (src/cloud-social.ts): a bare https origin, nothing
+else. Until the file names one, sign-in goes straight to Discord and the window shows no likes.
 
 ### `SWITCHABLE`
 

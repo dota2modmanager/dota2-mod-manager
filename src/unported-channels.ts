@@ -58,8 +58,6 @@ export const UNPORTED: readonly string[] = [
   'render3d:open',
   'render3d:prepare',
   'render3d:ready',
-  'social:mark',
-  'social:state',
   'telemetry:newId',
   'telemetry:preview',
 ];
@@ -69,8 +67,6 @@ export const UNPORTED: readonly string[] = [
 export const UNPORTED_QUIET: Readonly<Record<string, unknown>> = {
   // no crash reports with answers to show
   'crash:unseen': [],
-  // likes and follows switched off, as the Tauri build is when the cloud service is unset
-  'social:state': { enabled: false, signedIn: false, likes: [], follows: [], counts: { likes: {}, followers: {} } },
   // this build sends no telemetry, so there is nothing to preview
   'telemetry:preview': { ping: {}, official: false, on: false, url: '' },
 };

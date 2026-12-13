@@ -916,8 +916,8 @@
     },
     {
       "name": "a Discord answer to somebody else's request is taken as ours",
-      "file": "src/discord-auth.ts",
-      "anchor": "function awaitToken(state: string): Promise<string> {",
+      "file": "src/discord-loopback.ts",
+      "anchor": "export function awaitToken(state: string, at: { port?: number; timeoutMs?: number } = {}): Promise<string> {",
       "from": "if (q.get('state') !== state) return finish(",
       "to": "if (false) return finish(",
       "test": "test/discord-auth.test.ts"
@@ -1604,8 +1604,8 @@
     },
     {
       "name": "an object with keys nobody sends gets through",
-      "file": "src/channel-args.ts",
-      "anchor": "const shape = (fields: Record<string, Check>): Check => (v) => {",
+      "file": "src/channel-checks.ts",
+      "anchor": "export const shape = (fields: Record<string, Check>): Check => (v) => {",
       "from": "if (!(key in fields)) return",
       "to": "if (false) return",
       "test": "test/window-guard.test.ts"
