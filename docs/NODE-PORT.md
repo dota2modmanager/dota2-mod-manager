@@ -143,6 +143,14 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     of #678, `src/vtex.ts`): DXT1, DXT5 and uncompressed BGRA textures turn into a PNG here, so
     all 11 481 item icons of the installed game come out without the toolchain, and a picture the
     toolchain found no file for is not looked for again until a new build drops the cache.
+  - An own sound in place of the game's goes in at the game's own file (#819, `src/ability-sounds.ts`
+    `soundPlan`): a pak that carried the hero's events file froze it, and once Valve changed that
+    file the game crashed on the sound. The events file is written only for a sound on top of the
+    game's or an event whose files are not plain paths (one in 2875 on the current game); the
+    volume goes into the samples, and each event says how many others share its files. Records
+    carry `rule: 2`. Not ported: main's rebuild of an older record at the next Dota update, since
+    this branch does not rebuild own sounds after updates yet; such a record is built by the new
+    rule when it is next edited.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

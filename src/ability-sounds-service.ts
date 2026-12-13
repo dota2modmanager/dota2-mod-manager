@@ -11,7 +11,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { editedEvents, eventsFile, heroEvents, heroesWithSounds, soundHero, soundPath, wavProblem, type HeroEvent, type SoundEdit, type SoundMode } from './ability-sounds.ts';
+import { editedEvents, eventFiles, eventsFile, heroEvents, heroesWithSounds, soundHero, soundPath, soundPlan, wavAtVolume, wavProblem, type HeroEvent, type SoundEdit, type SoundMode } from './ability-sounds.ts';
 import { swapPak, writePak, type PakInstaller } from './generated-pak.ts';
 import { buildVpk, sharedVpkIndex, type VpkEntry } from './vpk.ts';
 import { readKv3 } from './kv3.ts';
@@ -22,8 +22,11 @@ import type { CompileJob } from './resource-compiler.ts';
 import type { Library } from './library.ts';
 import type { LibRecord } from './types.ts';
 
-/** What a sounds record was built from. */
-export interface SoundsGenerated { sounds: string; edits: SoundEdit[] }
+/** What a sounds record was built from; `rule` 2: built by main's #819 rule (soundPlan). */
+export interface SoundsGenerated { sounds: string; edits: SoundEdit[]; rule?: number }
+
+/** How the paks are built: 2 puts a sound in place of the game's own file and writes the events file only when it must. */
+export const RULE = 2;
 
 /** What the window shows for a hero: his events, and the sounds already on them. */
 export interface HeroSounds { hero: string; events: HeroEvent[]; edits: SoundEdit[]; recId: string | null }
@@ -55,18 +58,22 @@ export function createAbilitySounds({ gamePath, userDataDir, installer, library,
     library.list().find((r) => (r.generated as SoundsGenerated | undefined)?.sounds === hero) ?? null;
   const editsOf = (hero: string) => ((recordOf(hero)?.generated as SoundsGenerated | undefined)?.edits ?? []);
 
-  /** The hero's pak: his events with the user's sounds, and the sounds, compiled. */
+  /** The hero's pak: the user's sounds compiled in place of the game's own files, and the events file only for what has no file to take (ability-sounds.ts `SoundPlan`). */
   async function build(hero: string, edits: SoundEdit[]): Promise<Buffer> {
-    const { text, gone } = editedEvents(eventsOf(hero), hero, edits);
-    if (gone.length) log(`sounds: ${hero}: ${gone.length} events are not in the game any more, first ${gone[0]}`);
-    const wavs = [...new Set(edits.map((e) => e.sound))].map((sound) => ({
-      path: soundPath(hero, sound).replace(/\.vsnd$/, '.wav'),
-      data: fs.readFileSync(path.join(store, `${sound}.wav`)),
-    }));
-    const events = { path: eventsFile(hero).replace(/_c$/, ''), data: Buffer.from(text) };
-    const files = [...wavs, events];
+    const kv = eventsOf(hero);
+    const plan = soundPlan(eventFiles(kv), edits);
+    if (plan.gone.length) log(`sounds: ${hero}: ${plan.gone.length} events are not in the game any more, first ${plan.gone[0]}`);
+    if (plan.shared.length) log(`sounds: ${hero}: ${plan.shared.length} game files wanted by two sounds, the later kept, first ${plan.shared[0]}`);
+    const wav = (sound: string) => fs.readFileSync(path.join(store, `${sound}.wav`));
+    const files = plan.files.map(({ stem, sound, volume }) => ({ path: `${stem}.wav`, data: wavAtVolume(wav(sound), volume) }));
+    if (plan.events.length) {
+      const { text } = editedEvents(kv, hero, plan.events);
+      for (const sound of new Set(plan.events.map((e) => e.sound))) files.push({ path: soundPath(hero, sound).replace(/\.vsnd$/, '.wav'), data: wav(sound) });
+      files.push({ path: eventsFile(hero).replace(/_c$/, ''), data: Buffer.from(text) });
+    }
+    if (!files.length) throw new Error(t('У героя нет такого звука'));
     const out = await compile({ id: `snd_${hero}`.slice(0, 64), files, compile: files.map((f) => f.path) });
-    const want = new Set([eventsFile(hero), ...wavs.map((w) => `${w.path.replace(/\.wav$/, '.vsnd')}_c`)]);
+    const want = new Set(files.map((f) => `${f.path.replace(/\.wav$/, '.vsnd')}_c`));
     const at = (e: VpkEntry) => `${e.folder}/${e.name}.${e.ext}`;
     const kept = out.filter((e) => want.has(at(e)));
     if (kept.length !== want.size) throw new Error(t('resourcecompiler.exe не собрал звуки'));
@@ -82,7 +89,7 @@ export function createAbilitySounds({ gamePath, userDataDir, installer, library,
     }
     const vpk = await build(hero, edits);
     const name = t('Свои звуки: {0}', heroDisplayName(soundHero(hero)));
-    const generated: SoundsGenerated = { sounds: hero, edits };
+    const generated: SoundsGenerated = { sounds: hero, edits, rule: RULE };
     if (old) {
       const files = swapPak(installer, old, vpk, false);
       return library.update(old.id, { name, files, generated, enabled: true, updatedAt: Date.now() }) as LibRecord;

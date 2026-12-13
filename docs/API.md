@@ -492,10 +492,18 @@ the app has. The window decodes whatever the user dropped in (MP3, OGG, WAV) and
 ### `SoundsGenerated`
 
 ```ts
-export interface SoundsGenerated { sounds: string; edits: SoundEdit[] }
+export interface SoundsGenerated { sounds: string; edits: SoundEdit[]; rule?: number }
 ```
 
-What a sounds record was built from.
+What a sounds record was built from; `rule` 2: built by main's #819 rule (soundPlan).
+
+### `RULE`
+
+```ts
+export const RULE = 2
+```
+
+How the paks are built: 2 puts a sound in place of the game's own file and writes the events file only when it must.
 
 ### `HeroSounds`
 
@@ -555,10 +563,10 @@ One event given a sound of the user's own. `sound` names the stored WAV (its sha
 ### `HeroEvent`
 
 ```ts
-export interface HeroEvent { name: string; type: string; files: number }
+export interface HeroEvent { name: string; type: string; files: number; shares: number }
 ```
 
-An event of the hero's, as the window lists it.
+An event of the hero's, as the window lists it; `shares`: how many other events play one of its files, where a sound put in their place is heard too.
 
 ### `eventsFile`
 
@@ -599,6 +607,55 @@ export function heroEvents(kv: Kv3Block): HeroEvent[]
 ```
 
 The events a sound can be put on: those that play one. An event of ours made by a layer is left out.
+
+### `eventFiles`
+
+```ts
+export function eventFiles(kv: Kv3Block): Map<string, string[]>
+```
+
+Every event that plays files, with them, as the events file names them.
+
+### `gameSoundStem`
+
+```ts
+export function gameSoundStem(file: string): string | null
+```
+
+A sound file of the game's as an events file names it, without its extension: where the user's
+sound goes in its place (`<stem>.wav` in, `<stem>.vsnd_c` out). Null for a name that is not a
+plain path under sounds/.
+
+### `SoundPlan`
+
+```ts
+export interface SoundPlan
+```
+
+What a hero's pak holds for the user's edits (main's #819).
+
+A sound put in place of an event's own goes in at the game's own file, and the events file is
+left as the game has it: a pak that carries an events file freezes it, and once Valve changes
+that file the old copy crashes the game on the sound (the catalog's rule, after a sound mod
+built here went up with one). An events file is written only for what has no file of the game's
+to take: a sound played on top of the game's, or an event whose files are not plain paths.
+
+### `soundPlan`
+
+```ts
+export function soundPlan(events: Map<string, string[]>, edits: SoundEdit[]): SoundPlan
+```
+
+The edits split by the rule above, over the game's events and their files.
+
+### `wavAtVolume`
+
+```ts
+export function wavAtVolume(wav: Buffer, volume: number): Buffer
+```
+
+A WAV played at `volume` (0..1) of its own loudness, for a sound that takes a game file's place
+and so has no event of ours to carry a volume. 16-bit PCM only, as wavProblem asks.
 
 ### `editedEvents`
 

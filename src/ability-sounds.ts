@@ -20,8 +20,8 @@ export type SoundMode = 'replace' | 'layer';
 /** One event given a sound of the user's own. `sound` names the stored WAV (its sha1). */
 export interface SoundEdit { event: string; mode: SoundMode; volume: number; sound: string; name: string }
 
-/** An event of the hero's, as the window lists it. */
-export interface HeroEvent { name: string; type: string; files: number }
+/** An event of the hero's, as the window lists it; `shares`: how many other events play one of its files, where a sound put in their place is heard too. */
+export interface HeroEvent { name: string; type: string; files: number; shares: number }
 
 type Obj = Extract<Kv3Node, { kind: 'object' }>;
 
@@ -65,8 +65,91 @@ const typeOf = (ev: Kv3Node | undefined) => {
 /** The events a sound can be put on: those that play one. An event of ours made by a layer is left out. */
 export function heroEvents(kv: Kv3Block): HeroEvent[] {
   if (kv.root.kind !== 'object') return [];
-  return [...kv.root.members].filter(([name, ev]) => filesOf(ev).length && !name.includes('.d2mm_'))
-    .map(([name, ev]) => ({ name, type: typeOf(ev), files: filesOf(ev).length }));
+  const all = eventFiles(kv);
+  const uses = new Map<string, string[]>();
+  for (const [name, files] of all) for (const f of files) uses.set(f, [...(uses.get(f) ?? []), name]);
+  const members = kv.root.members;
+  return [...all].filter(([name]) => !name.includes('.d2mm_')).map(([name, files]) => {
+    const others = new Set(files.flatMap((f) => uses.get(f) ?? []).filter((o) => o !== name));
+    return { name, type: typeOf(members.get(name)), files: files.length, shares: others.size };
+  });
+}
+
+/** Every event that plays files, with them, as the events file names them. */
+export function eventFiles(kv: Kv3Block): Map<string, string[]> {
+  if (kv.root.kind !== 'object') return new Map();
+  return new Map([...kv.root.members].map(([name, ev]) => [name, filesOf(ev)] as const).filter(([, f]) => f.length));
+}
+
+/**
+ * A sound file of the game's as an events file names it, without its extension: where the user's
+ * sound goes in its place (`<stem>.wav` in, `<stem>.vsnd_c` out). Null for a name that is not a
+ * plain path under sounds/.
+ */
+export function gameSoundStem(file: string): string | null {
+  const f = file.replace(/\\/g, '/').toLowerCase().replace(/\.(vsnd|wav|mp3)$/, '');
+  const plain = f.startsWith('sounds/') && !f.endsWith('/') && f.split('/').every((seg) => seg && seg !== '.' && seg !== '..')
+    && /^[a-z0-9_\-./]+$/.test(f);
+  return plain ? f : null;
+}
+
+/**
+ * What a hero's pak holds for the user's edits (main's #819).
+ *
+ * A sound put in place of an event's own goes in at the game's own file, and the events file is
+ * left as the game has it: a pak that carries an events file freezes it, and once Valve changes
+ * that file the old copy crashes the game on the sound (the catalog's rule, after a sound mod
+ * built here went up with one). An events file is written only for what has no file of the game's
+ * to take: a sound played on top of the game's, or an event whose files are not plain paths.
+ */
+export interface SoundPlan {
+  /** one per game file: its stem (gameSoundStem), the user's sound, its volume */
+  files: { stem: string; sound: string; volume: number }[];
+  /** the edits that still need the events file */
+  events: SoundEdit[];
+  /** edits on events the game no longer has */
+  gone: string[];
+  /** game files two edits wanted: the later edit has them */
+  shared: string[];
+}
+
+/** The edits split by the rule above, over the game's events and their files. */
+export function soundPlan(events: Map<string, string[]>, edits: SoundEdit[]): SoundPlan {
+  const plan: SoundPlan = { files: [], events: [], gone: [], shared: [] };
+  for (const e of edits) {
+    const files = events.get(e.event);
+    if (!files?.length) { plan.gone.push(e.event); continue; }
+    const stems = files.map(gameSoundStem);
+    if (e.mode !== 'replace' || stems.some((x) => x === null)) { plan.events.push(e); continue; }
+    for (const stem of stems as string[]) {
+      const at = plan.files.findIndex((f) => f.stem === stem);
+      if (at >= 0) {
+        plan.files.splice(at, 1);
+        if (!plan.shared.includes(stem)) plan.shared.push(stem);
+      }
+      plan.files.push({ stem, sound: e.sound, volume: e.volume });
+    }
+  }
+  return plan;
+}
+
+/**
+ * A WAV played at `volume` (0..1) of its own loudness, for a sound that takes a game file's place
+ * and so has no event of ours to carry a volume. 16-bit PCM only, as wavProblem asks.
+ */
+export function wavAtVolume(wav: Buffer, volume: number): Buffer {
+  const out = Buffer.from(wav);
+  if (!(volume >= 0 && volume < 1) || wav.length < 12) return out;
+  for (let at = 12; at + 8 <= out.length;) {
+    const size = out.readUInt32LE(at + 4);
+    if (out.toString('ascii', at, at + 4) === 'data') {
+      const end = Math.min(at + 8 + size, out.length);
+      for (let i = at + 8; i + 2 <= end; i += 2) out.writeInt16LE(Math.round(out.readInt16LE(i) * volume), i);
+      break;
+    }
+    at += 8 + size + (size & 1);
+  }
+  return out;
 }
 
 const str = (value: string): Kv3Node => ({ kind: 'string', value });

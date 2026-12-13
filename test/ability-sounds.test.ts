@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { editedEvents, eventsFile, heroEvents, heroesWithSounds, kvText, soundPath, wavProblem, type SoundEdit } from '../src/ability-sounds.ts';
+import { editedEvents, eventFiles, eventsFile, gameSoundStem, heroEvents, heroesWithSounds, kvText, soundPath, soundPlan, wavAtVolume, wavProblem, type SoundEdit } from '../src/ability-sounds.ts';
 import type { Kv3Block, Kv3Node } from '../src/kv3.ts';
 
 const s = (value: string): Kv3Node => ({ kind: 'string', value });
@@ -77,4 +77,50 @@ test('the compiler is handed 16-bit PCM WAV at a rate the game plays, and nothin
   assert.match(wavProblem(wav({ rate: 8000 }))!, /44100/);
   assert.match(wavProblem(wav({ format: 3 }))!, /PCM/);
   assert.match(wavProblem(Buffer.from('ID3 an mp3'))!, /not a WAV/);
+});
+
+// main's #819: a pak that carries a hero's events file freezes it, and once Valve changes the file
+// the game crashes on that sound. A sound in place of the game's goes in at the game's own files.
+test('a replaced sound goes in at the game files its event plays; a layer or an odd path still needs the events file', () => {
+  const events = new Map([
+    ['A', ['sounds/weapons/hero/lion/a.vsnd', 'sounds/weapons/hero/lion/shared.vsnd']],
+    ['B', ['sounds/weapons/hero/lion/shared.vsnd']],
+    ['Null', ['null.vsnd']],
+  ]);
+  const e = (event: string, mode: SoundEdit['mode'], sound: string): SoundEdit => ({ event, mode, volume: 0.5, sound, name: '' });
+  const plan = soundPlan(events, [e('A', 'replace', 'one'), e('B', 'replace', 'two'), e('Null', 'replace', 'three'), e('A', 'layer', 'four'), e('Gone', 'replace', 'five')]);
+  assert.deepEqual(plan.files, [
+    { stem: 'sounds/weapons/hero/lion/a', sound: 'one', volume: 0.5 },
+    { stem: 'sounds/weapons/hero/lion/shared', sound: 'two', volume: 0.5 },
+  ], 'two edits on one game file: the later one has it');
+  assert.deepEqual(plan.shared, ['sounds/weapons/hero/lion/shared']);
+  assert.deepEqual(plan.events.map((x) => x.sound), ['three', 'four']);
+  assert.deepEqual(plan.gone, ['Gone']);
+});
+
+test("a game file's stem is a plain lowercase path under sounds/, or nothing", () => {
+  assert.equal(gameSoundStem('Sounds\\Weapons\\Hero/Lion/Finger.vsnd'), 'sounds/weapons/hero/lion/finger');
+  assert.equal(gameSoundStem('sounds/a/b.wav'), 'sounds/a/b');
+  for (const odd of ['null.vsnd', 'sounds/../x.vsnd', 'sounds/a b.vsnd', 'sounds/', 'sounds//x.vsnd']) assert.equal(gameSoundStem(odd), null, odd);
+});
+
+test('an event tells how many others play one of its files, where a replaced sound is heard too', () => {
+  const kv = { root: obj({
+    A: obj({ vsnd_files: files('sounds/x.vsnd', 'sounds/y.vsnd') }), B: obj({ vsnd_files: files('sounds/x.vsnd') }),
+    C: obj({ vsnd_files: files('sounds/y.vsnd', 'sounds/x.vsnd') }), D: obj({ vsnd_files: files('sounds/z.vsnd') }), E: obj({ type: s('none') }),
+  }) } as unknown as Kv3Block;
+  assert.deepEqual([...eventFiles(kv).keys()], ['A', 'B', 'C', 'D']);
+  assert.deepEqual(heroEvents(kv).map((x) => [x.name, x.shares]), [['A', 2], ['B', 2], ['C', 2], ['D', 0]]);
+});
+
+test("a WAV taking a game file's place carries the volume in its samples", () => {
+  const wav = Buffer.alloc(44 + 6);
+  wav.write('RIFF', 0, 'ascii'); wav.write('WAVE', 8, 'ascii');
+  wav.write('fmt ', 12, 'ascii'); wav.writeUInt32LE(16, 16);
+  wav.write('data', 36, 'ascii'); wav.writeUInt32LE(6, 40);
+  [1000, -2000, 32767].forEach((v, i) => wav.writeInt16LE(v, 44 + i * 2));
+  const half = wavAtVolume(wav, 0.5);
+  assert.deepEqual([0, 1, 2].map((i) => half.readInt16LE(44 + i * 2)), [500, -1000, 16384]);
+  assert.deepEqual(wavAtVolume(wav, 1), wav, 'full volume is the file as it is');
+  assert.deepEqual(wav.readInt16LE(44), 1000, 'the stored file is not touched');
 });

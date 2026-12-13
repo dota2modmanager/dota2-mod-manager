@@ -72,15 +72,20 @@ test('a hero is one record; a second sound goes into it and the pak is built aga
   assert.match(first.name, /Lion$/);
   const job = w.jobs[0];
   assert.equal(job.id, 'snd_lion');
-  const events = job.files.find((f) => f.path.endsWith('.vsndevts'))!;
-  assert.match(events.data.toString(), /"Hero_Lion\.FingerOfDeath" = \{[^}]*sounds\/mods\/d2mm\/lion\//, 'the events go to the compiler as text');
-  assert.equal(job.files.filter((f) => f.path.endsWith('.wav')).length, 1);
-  assert.equal(w.paths(first).length, 2, 'the events file and the sound');
+  // main's #819: a sound in place of the game's goes in at the game's own file, and the events file is left alone
+  assert.deepEqual(job.files.map((f) => f.path), ['sounds/weapons/hero/lion/finger.wav']);
+  assert.deepEqual(w.paths(first), ['sounds/weapons/hero/lion/finger.vsnd_c']);
+  const peak = (b: Buffer) => Math.max(...Array.from({ length: (b.length - 44) / 2 }, (_, i) => Math.abs(b.readInt16LE(44 + i * 2))));
+  assert.ok(Math.abs(peak(job.files[0].data) - 0.8 * peak(tone(440))) <= 1, 'the volume is in the samples, with no event of ours to carry it');
+  assert.equal((first.generated as { rule?: number }).rule, 2);
 
   const second = (await w.service.add('lion', 'Hero_Lion.Voodoo', 'layer', 1, tone(880), 'ring.wav'))!;
   assert.equal(second.id, first.id);
   assert.equal(w.library.list().length, 1);
-  assert.equal(w.paths(second).length, 3, 'both sounds and the events file');
+  const events = w.jobs[1].files.find((f) => f.path.endsWith('.vsndevts'))!;
+  assert.match(events.data.toString(), /"Hero_Lion\.Voodoo\.d2mm_[0-9a-f]{8}" = \{[^}]*sounds\/mods\/d2mm\/lion\//, 'a sound on top of the game\'s still needs the events file');
+  assert.doesNotMatch(events.data.toString(), /"Hero_Lion\.FingerOfDeath" = \{[^}]*d2mm/, 'and the replaced event is left as the game has it');
+  assert.equal(w.paths(second).length, 3, 'the game file, our own sound and the events file');
   assert.equal(fs.readdirSync(w.lang).filter((f) => /_dir\.vpk$/.test(f)).length, 1, 'the old pak went');
   assert.deepEqual(w.service.hero('lion').edits.map((e) => [e.event, e.mode, e.name]),
     [['Hero_Lion.FingerOfDeath', 'replace', 'boom.mp3'], ['Hero_Lion.Voodoo', 'layer', 'ring.wav']]);
