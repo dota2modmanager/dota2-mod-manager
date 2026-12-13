@@ -619,6 +619,7 @@ that location is not writable.
 | `src/dir-names.ts` | A pak copied in by hand as `pakNN.vpk` renamed `pakNN_dir.vpk`, the name the game reads, before My mods is listed |
 | `src/particle-check.ts` | The particle classes the game's own pak01 still uses, cached per build, and the enabled mods whose particles name one it no longer has, marked `staleParticles` |
 | `src/shared-pack.ts` | When the pak slots run out, older mods folded into one shared pack before an install |
+| `src/catalog-install.ts` | A catalog mod's install as mods:install does it, for every channel that installs one: room made, the record in the install's transaction, the item blocks lifted, the download counted |
 | `src/release-manifest.ts` | The releases' manifest.json: where each catalog archive lives now, fetched with the catalog and cached; downloads try its release link, then Hugging Face, then the old files tree |
 | `src/mods-listing.ts` | What My mods is drawn from: the library squared with the folder, foreign files named, which mod hides whose files |
 | `src/patch-impact.ts`, `src/stale-interface.ts`, `src/stale-carry-service.ts` | Catalog mods a Dota update reached after their upload, from the catalog-data branch's comparison, for the mod window; and the old layouts and scripts cut out of the marked mods that are on, at start and after an install, so one put on after a patch does not stop Dota |

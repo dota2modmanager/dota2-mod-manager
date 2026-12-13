@@ -1252,16 +1252,16 @@
     },
     {
       "name": "installing what is already installed downloads it again",
-      "file": "src/ipc-mods.ts",
-      "anchor": "ipcMain.handle('mods:install'",
+      "file": "src/catalog-install.ts",
+      "anchor": "async function install(payload: CatalogPayload)",
       "from": "if (existing) return { error: t('Уже установлено'), already: true };",
       "to": "if (existing) library.removeRecord(existing.id);",
       "test": "test/mods-channels.test.ts"
     },
     {
       "name": "a mod installed while every mod is off stays on",
-      "file": "src/ipc-mods.ts",
-      "anchor": "ipcMain.handle('mods:install'",
+      "file": "src/catalog-install.ts",
+      "anchor": "async function install(payload: CatalogPayload)",
       "from": "try { installer.setMasterEnabled(false); } catch { /* noop */ }",
       "to": "try { /* left on */ } catch { /* noop */ }",
       "test": "test/mods-channels.test.ts"

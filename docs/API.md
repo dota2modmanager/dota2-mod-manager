@@ -41,6 +41,7 @@ the code, not in this page.
 | [`src/build-bar.ts`](#srcbuild-barts) | The bar at the bottom of the window while the item table builds in the background |
 | [`src/build-undo.ts`](#srcbuild-undots) | Cancel on the item table's bar (issue #425): the build stops, and the change that started it goes |
 | [`src/capture.ts`](#srccapturets) | Take a screenshot of the window, and try again when Chromium has no frame to hand over yet. |
+| [`src/catalog-install.ts`](#srccatalog-installts) | A catalog mod's install, as mods:install does it, for every channel that installs one: the slots |
 | [`src/catalog-signature.ts`](#srccatalog-signaturets) | Making the catalog's own author the only person who can change the catalog. |
 | [`src/catalog-submissions.ts`](#srccatalog-submissionsts) | An author's submissions to the catalog, for the profile's publication history and the author's |
 | [`src/catalog.ts`](#srccatalogts) | Catalog: fetch + cache mods.json / constants.json / guides.json from the Dota2PornFx repo |
@@ -2092,6 +2093,39 @@ the log, which keeps a capture that never works exactly as visible as before.
 @param opts.sleep  the pause itself, replaceable in tests
 @returns whatever the capture returned
 ```
+
+## src/catalog-install.ts
+
+A catalog mod's install, as mods:install does it, for every channel that installs one: the slots
+made room for (older mods fold into the shared pack), the cursor set or menu background that
+steps aside, the record written in the install's own transaction, the item blocks lifted, the
+master switch obeyed and the download counted. The event's rewards (src/ipc-event.ts) go through
+the same steps, as main hands them to mods:install.
+
+### `CatalogInstallDeps`
+
+```ts
+export type CatalogInstallDeps = Pick<AppContext, 'applyMasterToCursors' | 'blocked' | 'countInstall' | 'diag' | 'disableOtherCursors' | 'installer' | 'library'
+```
+
+What a catalog install reads and writes.
+
+### `CatalogPayload`
+
+```ts
+export interface CatalogPayload { categoryId: string; name: string; styleLabel?: string | null; fileRef: string; preview?: string | null }
+```
+
+What mods:install is handed: the catalog mod, the look picked, where its archive is and its picture.
+
+### `catalogInstallFor`
+
+```ts
+export function catalogInstallFor({ applyMasterToCursors, blocked, countInstall, diag, disableOtherCursors, installer, library, schemaService, sendProgress, settings, deployAndApply, staleCarry, setPatchRepair, }: CatalogInstallDeps)
+```
+
+The install, and the two things around it the mods channels use too: the whole-map terrains'
+ages and switching a record off.
 
 ## src/catalog-signature.ts
 
