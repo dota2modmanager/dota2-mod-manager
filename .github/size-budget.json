@@ -37,10 +37,10 @@
     "src/i18n-en.ts": 339,
     "src/i18n-zh-CN.ts": 342,
     "src/ipc-library.ts": 293,
-    "src/hero-preview.ts": 307,
+    "src/hero-preview.ts": 310,
     "src/main.ts": 314,
     "src/page/api.js": 430,
     "src/schema-service.ts": 315,
-    "src/services.ts": 302
+    "src/services.ts": 305
   }
 }

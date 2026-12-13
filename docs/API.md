@@ -182,17 +182,21 @@ the code, not in this page.
 | [`src/minify.ts`](#srcminifyts) | Living next to Minify. |
 | [`src/mod-doctor.ts`](#srcmod-doctorts) | The mod doctor: what is wrong with a mod, found in its files and the game's, before anybody |
 | [`src/mod-id.ts`](#srcmod-idts) | What a mod actually replaces, asked of the game instead of guessed from folder names. |
+| [`src/mod-look-service.ts`](#srcmod-look-servicets) | A catalog mod in 3D before it goes in (main's owner/owner_mod_look.rs): a hero or an item of one |
+| [`src/mod-look.ts`](#srcmod-lookts) | A catalog hero or item mod shown in 3D before it goes in: the mod window's stage (main's |
 | [`src/mod-parts-game.ts`](#srcmod-parts-gamets) | What the game says about the items of the heroes a hero pack is about (src/mod-parts.ts): every |
 | [`src/mod-parts-plan.ts`](#srcmod-parts-plants) | Which item each piece of a hero pack is, and the pack without the items switched off |
 | [`src/mod-parts.ts`](#srcmod-partsts) | The items inside an installed hero pack, and the pack without some of them. |
 | [`src/mod-preview-pick.ts`](#srcmod-preview-pickts) | Which picture a mod gives, and whether it is worth showing (src/mod-preview.ts makes it, caches |
 | [`src/mod-preview.ts`](#srcmod-previewts) | A picture for a mod that came with none, taken out of the mod itself. |
+| [`src/mod-props.ts`](#srcmod-propsts) | A catalog mod of the world shown in 3D before it goes in: a ward, a creep, a tower, Roshan, an |
 | [`src/mod-sounds-service.ts`](#srcmod-sounds-servicets) | A catalog sound mod heard before it goes in, and a menu background's movie seen before it goes in |
 | [`src/mod-sounds.ts`](#srcmod-soundsts) | A catalog sound mod heard before it goes in (main's catalog/mod_sounds.rs): the mod window lists |
 | [`src/mod-update.ts`](#srcmod-updatets) | A catalog mod brought to the version the catalog has now, in the place it already had. |
 | [`src/model-attachments.ts`](#srcmodel-attachmentsts) | A model put under a plain hero's path with its attachments in the plain model's order (Discord, |
 | [`src/model-bodygroups.ts`](#srcmodel-bodygroupsts) | A model with some of its body groups shown differently by default. |
 | [`src/model-cloth.ts`](#srcmodel-clothts) | A wearable's model without its cloth, for the item builder's copy of it under a stock path of a |
+| [`src/model-glb-files.ts`](#srcmodel-glb-filests) | The files of the models cache (src/model-glb.ts): where a model's GLB and a texture's picture land |
 | [`src/model-glb.ts`](#srcmodel-glbts) | Models out of the installed game as glTF, for a 3D preview of a hero in the chosen items (issue #417). |
 | [`src/model-hitboxes.ts`](#srcmodel-hitboxests) | Hitboxes laid over a wearable's surface, so an effect started on it spreads over the item. |
 | [`src/model-loadout.ts`](#srcmodel-loadoutts) | The animation a hero plays on the game's loadout screen, for the 3D preview (issue #417). |
@@ -5600,7 +5604,7 @@ What the window gets: each model's bytes, or why there are none.
 ### `createHeroPreview`
 
 ```ts
-export function createHeroPreview({ glb, library, gamePath, vanilla, pedestals = () => null, log = () => {} }: { glb: Pick<ReturnType<typeof createModelGlb>, 'glbs'> & Partial<Pick<ReturnType<typeof createModelGlb>, 'sprites' | 'skinned'>>; library: Pick<Library, 'list'>; gamePath: () => string | null; vanilla: () => string; /** each hero's own pedestal, as Settings asks (src/hero-pedestals.ts); null leaves the showcase's */ pedestals?: () => PedestalAsk | null; log?: (msg: string) => void
+export function createHeroPreview({ glb, library, gamePath, vanilla, pedestals = () => null, pak, log = () => {} }: { glb: Pick<ReturnType<typeof createModelGlb>, 'glbs'> & Partial<Pick<ReturnType<typeof createModelGlb>, 'sprites' | 'skinned'>>; library: Pick<Library, 'list'>; gamePath: () => string | null; vanilla: () => string; /** each hero's own pedestal, as Settings asks (src/hero-pedestals.ts); null leaves the showcase's */ pedestals?: () => PedestalAsk | null; /** the files read in place of the game's pak01: a catalog mod's over the game's (src/mod-look.ts overlay) */
 ```
 
 The 3D preview's models, made on demand.
@@ -10947,6 +10951,152 @@ export function createModIdentity({ getGamePath, log = () => {} }: { getGamePath
 
 Names a mod by the game's own items it replaces, read out of the installed item table.
 
+## src/mod-look-service.ts
+
+A catalog mod in 3D before it goes in (main's owner/owner_mod_look.rs): a hero or an item of one
+(src/mod-look.ts), or a model of the world, a ward, a creep, a tower and the like
+(src/mod-props.ts). The mod window's stage. The archive is downloaded as an install would, unpacked
+once per version, and the item builder's hero preview draws the hero with the mod's files read
+before the game's. The user's installed looks stay off it: the stage shows this mod alone.
+
+### `createModLook`
+
+```ts
+export function createModLook({ glb, gamePath, vanilla, hasTool, download, progress, log }: { glb: Glb; gamePath: () => string | null; /** the game's own item table */ vanilla: () => string; hasTool: () => boolean; /** the catalog's archive, the one an install would use */ download: (category: string, file: string) => Promise<string>
+```
+
+The stage's catalog mods, unpacked and drawn.
+
+### `ModLook`
+
+```ts
+export type ModLook = ReturnType<typeof createModLook>
+```
+
+What createModLook gives.
+
+## src/mod-look.ts
+
+A catalog hero or item mod shown in 3D before it goes in: the mod window's stage (main's
+models/mod_look.rs).
+
+The mod's archive is the catalog's own download, the one an install would use. Its files are
+unpacked loose into a little game folder whose gameinfo.gi sends the toolchain to the real game
+for whatever the mod does not bring (src/model-glb.ts looseGlb). The hero preview
+(src/hero-preview.ts) then reads every file through the mod first: a model the mod replaces is
+exported from its loose copy, a material or a particle it brings is the one read, a texture it
+brings is decoded out of its folder. So a recolour shows its colours, an item mod its item on the
+stock slot, and a model mod its model, without touching the game.
+
+### `LIST`
+
+```ts
+export const LIST = 'look-2.json'
+```
+
+What an unpacking leaves last: its presence says it finished. Named as main names it, so the two
+ builds never take each other's unpackings for their own.
+
+### `PICTURE_MAX`
+
+```ts
+export const PICTURE_MAX = 1024
+```
+
+The largest side of a picture on a catalog mod's stage.
+
+### `wanted`
+
+```ts
+export function wanted(p: string): boolean
+```
+
+A path inside one of the mod's VPKs the stage may need: any but sounds, the interface and the map,
+which it never draws and which are the largest part of many mods. A material names its pictures
+where its author put them ("qizlik/material/image_1_png.vtex"), so a list of folders to take would
+drop them, and the model came out black.
+
+### `gamePathOf`
+
+```ts
+export function gamePathOf(rel: string): string | null
+```
+
+A path of the archive as the game names it, from its first game folder on, whatever folder the
+ author packed it in ("Pudge/game/dota/models/x.vmdl_c" is "models/x.vmdl_c"); null for the rest.
+
+### `unpack`
+
+```ts
+export function unpack(zip: string, root: string, dota: string): string[]
+```
+
+The mod's archive unpacked into `root`: the game files of every VPK in it and its loose ones (a
+loose file wins over the same path in a VPK, as it does in the game), gameinfo.gi beside them, and
+the list. Answers the paths unpacked, lower case.
+
+### `listed`
+
+```ts
+export function listed(root: string, stamp: string): string[] | null
+```
+
+The paths an earlier unpacking of this very archive left, if it finished.
+
+### `Look`
+
+```ts
+export interface Look
+```
+
+A mod unpacked: what it brings, read before the game's own.
+
+### `lookAt`
+
+```ts
+export function lookAt(root: string, files: string[]): Look
+```
+
+The mod unpacked at `root` with these files.
+
+### `overlay`
+
+```ts
+export function overlay(look: Look, game: VpkIndex): VpkIndex
+```
+
+The game's index with the mod's files over it: what the hero preview reads (src/hero-preview.ts pak).
+
+### `heroOf`
+
+```ts
+export function heroOf(modPaths: Iterable<string>, gamePaths: string[], read: (p: string) => Buffer | null, hint: string): string | null
+```
+
+The hero a mod is for (npc_dota_hero_shadow_shaman): the one most of its files belong to, else the
+one the catalog's name for it means (`hint`, "Shadow Shaman Purple" or its group's "Shadow Shaman").
+`gamePaths` and `read` are the game's own files.
+
+### `lookExporter`
+
+```ts
+export function lookExporter(glb: Glb, look: Look)
+```
+
+The preview's exporter with a mod over the game: what the mod brings is exported or decoded out of
+its folder, the rest is the game's, from the same cache as the item builder's.
+
+### `stockSlotsOf`
+
+```ts
+export function stockSlotsOf(text: string, hero: string): { slot: string; stock: string }[] | null
+```
+
+Every slot of one hero in its stock item, out of the item table: what a catalog mod's stage dresses
+the hero in (src/mod-look-service.ts). src/item-builder-slots.ts itemSlots leaves out a slot with nothing to pick (a hero
+with no paid items yet): there the stage had no weapon, and a mod of that weapon showed nothing.
+Null when the hero has none.
+
 ## src/mod-parts-game.ts
 
 What the game says about the items of the heroes a hero pack is about (src/mod-parts.ts): every
@@ -11282,6 +11432,144 @@ Pictures for mods that came with none, cached in userData.
 @param deps.run test seam for the texture tool, which is somebody else's program
 ```
 
+## src/mod-props.ts
+
+A catalog mod of the world shown in 3D before it goes in: a ward, a creep, a tower, Roshan, an
+ancient, the Tormentor, a courier, a pedestal or a tree set (the mod window's stage, beside the
+heroes' of src/mod-look.ts). From main's models/mod_props.rs.
+
+The mod is unpacked as a hero mod is, and the models shown are the mod's own: the models it
+brings. A mod that brings none recolours the game's, so the game's models of the category stand
+in, read with the mod's files over them: the units of the category in the game's npc_units.txt,
+or for a pedestal the loadout's. Each is exported in its idle where it has one, and dressed with
+its materials' pictures, the mod's own in place of the game's.
+
+The models of one side that stand in one place go together (an ancient and its base): the window
+shows one group as the body with the rest as its parts, the other groups beside it. The body
+plays the effects the game gives its category (an ancient's ambience), the ones its model lists,
+and the roots of those the mod brings at the game's paths, so a mod whose look is an effect (a
+dragon drawn by the ancient's ambience) shows.
+
+### `PROPS`
+
+```ts
+export const PROPS = ['wards', 'creeps', 'towers', 'roshan', 'ancient', 'tormentor', 'couriers', 'pedestal', 'trees'] as const
+```
+
+The catalog's categories this stage shows.
+
+### `MAX_MODELS`
+
+```ts
+export const MAX_MODELS = 6
+```
+
+At most this many models on the stage: a mod of a whole creep set brings a dozen.
+
+### `MAX_EFFECTS`
+
+```ts
+export const MAX_EFFECTS = 8
+```
+
+At most this many effects on the body: a tower mod brings a hundred and thirty.
+
+### `PEDESTAL`
+
+```ts
+export const PEDESTAL = 'models/heroes/pedestal/loadout_pedestal_2023.vmdl'
+```
+
+The pedestal the hero loadout stands on.
+
+### `unitsOf`
+
+```ts
+export const unitsOf = (category: string): string[] => UNITS[category] ?? []
+```
+
+The units of the game whose models stand for a category, none for a category of no unit.
+
+### `sideOf`
+
+```ts
+export function sideOf(p: string): 'dire' | 'radiant' | null
+```
+
+The side a path is for, by the words the game names its sides with; null for both.
+
+### `groupsOf`
+
+```ts
+export function groupsOf(category: string, models: string[]): string[][]
+```
+
+The models in groups of what stands in one place: for an ancient, each side's together, the first
+ its ancient; for the rest, each model alone.
+
+### `noEffects`
+
+```ts
+export const noEffects = (category: string) => category === 'tormentor'
+```
+
+The categories whose units play no effect on the stage: the Tormentor's shield needs the game's
+ own points and ground round its pit, and drew a blot of light on the stage.
+
+### `effectsFor`
+
+```ts
+export function effectsFor(category: string, body: string, modPaths: Iterable<string>, gameHas: (p: string) => boolean, named: (p: string) => string[]): string[]
+```
+
+The effects to play on a body: the game's for its category and the roots of those the mod brings
+at the game's own paths (`gameHas`), each on the body's side or on both; at most MAX_EFFECTS.
+
+```
+@param named the particles a particle names, to tell a root from a child
+```
+
+### `unitModels`
+
+```ts
+export function unitModels(npcUnits: string, units: string[]): string[]
+```
+
+The "Model" of each of these units in npc_units.txt, in their order, each once.
+
+### `modModels`
+
+```ts
+export function modModels(paths: Iterable<string>): string[]
+```
+
+The models a mod brings that the stage shows, as plain paths.
+
+### `distinct`
+
+```ts
+export function distinct(models: string[], read: (p: string) => Buffer | null): string[]
+```
+
+Each model once, at most MAX_MODELS: a mod puts one model under every path the game has for it
+ (a tower's six, a courier's four), and two paths are one model when `read` gives the same bytes.
+
+### `modelsFor`
+
+```ts
+export function modelsFor(category: string, modPaths: Iterable<string>, npcUnits: string | null): string[]
+```
+
+What the stage stands for a mod: its own models, else the category's in the game.
+
+### `clipOf`
+
+```ts
+export function clipOf(model: Buffer | null): string | null
+```
+
+The animation a model is shown in: its idle, else its first, else none.
+
 ## src/mod-sounds-service.ts
 
 A catalog sound mod heard before it goes in, and a menu background's movie seen before it goes in
@@ -11595,18 +11883,11 @@ export function dragsCloth(body: Buffer | null): boolean
 
 Whether a hero's body drags the cloth of the wearables under his stock paths: its own cloth's local force is not 1.
 
-## src/model-glb.ts
+## src/model-glb-files.ts
 
-Models out of the installed game as glTF, for a 3D preview of a hero in the chosen items (issue #417).
-
-The Source 2 toolchain (src/toolchain.ts) turns a compiled model straight out of pak01 into a
-GLB with its textures as PNG files beside it, and with the clips asked for. Measured on the
-real game (2026-11-03): Techies with its idle 1.2 s and 2.3 MB, a wearable 1.1 s, and most of
-that is the program starting, so the models a preview asks for go out in one call, the way
-src/game-icons.ts fetches its pictures.
-
-The export runs as a child process, which keeps the main process free. The cache lives in
-userData under the game's build: a new build can change any model, so the old cache goes.
+The files of the models cache (src/model-glb.ts): where a model's GLB and a texture's picture land
+under an export folder, the toolchain's arguments, and the little game folder a lone model or a
+mod's loose files are exported from.
 
 ### `modelFile`
 
@@ -11638,10 +11919,27 @@ failed the whole 3D preview (2026-11-04).
 ### `gameInfo`
 
 ```ts
-export const gameInfo = (dota: string) => `"GameInfo"\n{\n\tFileSystem\n\t{\n\t\tSearchPaths\n\t\t{\n\t\t\tGame\t"${dota.replace(/\\/g, '/')}"\n\t\t}\n\t}\n}\n`
+export const gameInfo = (dota: string, first?: string)
 ```
 
-A gameinfo.gi that sends the toolchain to this game folder for what a lone file refers to.
+A gameinfo.gi that sends the toolchain to this game folder for what a lone file refers to; with
+ `first`, a mod's loose folder searched before the game, so its own materials and pictures win.
+
+### `sourceOf`
+
+```ts
+export const sourceOf = (root: string) => path.join(root, 'source', 'game', 'mm')
+```
+
+Where a mod's game files lie loose under a folder of looseRoot's (main's map_mod_trees.rs source_of).
+
+### `looseTexture`
+
+```ts
+export function looseTexture(t: string): boolean
+```
+
+A texture path a mod may name: under any folder its author chose, but never out of it.
 
 ### `exportArgs`
 
@@ -11667,6 +11965,21 @@ export function cubeAt(root: string, texture: string): string | null
 
 A cube texture's picture: the toolchain writes its six faces apart (name_rt.png…), and the preview
 reads them as one strip (src/png-strip.ts), made here once and kept beside them as name.png.
+
+## src/model-glb.ts
+
+Models out of the installed game as glTF, for a 3D preview of a hero in the chosen items (issue #417).
+
+The Source 2 toolchain (src/toolchain.ts) turns a compiled model straight out of pak01 into a
+GLB with its textures as PNG files beside it, and with the clips asked for. Measured on the
+real game (2026-11-03): Techies with its idle 1.2 s and 2.3 MB, a wearable 1.1 s, and most of
+that is the program starting, so the models a preview asks for go out in one call, the way
+src/game-icons.ts fetches its pictures.
+
+The export runs as a child process, which keeps the main process free. The cache lives in
+userData under the game's build: a new build can change any model, so the old cache goes.
+
+Hands on from [`src/model-glb-files.ts`](#srcmodel-glb-filests): `modelFile`, `glbAt`, `foundGlb`, `gameInfo`, `sourceOf`, `looseTexture`, `exportArgs`, `spriteAt`, `cubeAt`.
 
 ### `createModelGlb`
 

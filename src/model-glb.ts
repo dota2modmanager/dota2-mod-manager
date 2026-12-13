@@ -12,83 +12,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { withSkin } from './model-skin.ts';
+import { modelFile, glbAt, foundGlb, gameInfo, sourceOf, looseTexture, exportArgs, spriteAt, cubeAt } from './model-glb-files.ts';
 import crypto from 'node:crypto';
 import { runTool } from './toolchain.ts';
 import { gameSchemaStamp } from './schema-items.ts';
 import { spriteFrames } from './sprite-frames.ts';
-import { CUBE_FACES, cubeStrip } from './png-strip.ts';
 
 type Run = (exe: string, args: string[]) => Promise<void>;
 
-/** A model path as the game names it, compiled or not, or null for one that is not a model. */
-export function modelFile(model: string): string | null {
-  const m = /^(models\/[\w/.-]+?)\.vmdl(_c)?$/i.exec(String(model || '').replace(/\\/g, '/').trim());
-  return m && !m[1].includes('..') ? `${m[1].toLowerCase()}.vmdl_c` : null;
-}
-
-/** Where the toolchain puts a model's GLB under its output folder: the archive's layout, .glb for .vmdl_c. */
-export function glbAt(root: string, file: string): string {
-  return path.join(root, ...file.replace(/\.vmdl_c$/, '.glb').split('/'));
-}
-
-/**
- * The GLB a model's export left, or null. Asked for one model, the toolchain names the file after
- * -o; but a body that brings its physics along is two files, and then -o is a folder holding the
- * archive's layout: abaddon.glb/models/heroes/abaddon/abaddon.glb. Read as a file, that folder
- * failed the whole 3D preview (2026-11-04).
- */
-export function foundGlb(root: string, file: string): string | null {
-  const at = glbAt(root, file);
-  const stat = fs.statSync(at, { throwIfNoEntry: false });
-  if (stat?.isFile()) return at;
-  const inside = stat?.isDirectory() ? glbAt(at, file) : null;
-  return inside && fs.statSync(inside, { throwIfNoEntry: false })?.isFile() ? inside : null;
-}
-
-/** A gameinfo.gi that sends the toolchain to this game folder for what a lone file refers to. */
-export const gameInfo = (dota: string) => `"GameInfo"\n{\n\tFileSystem\n\t{\n\t\tSearchPaths\n\t\t{\n\t\t\tGame\t"${dota.replace(/\\/g, '/')}"\n\t\t}\n\t}\n}\n`;
-
-/** A clip name no model has: the bones without any animation (exportArgs). */
-const NO_CLIP = 'mm-no-clip';
-
-/** The toolchain's arguments for these models out of this archive into this folder. */
-export function exportArgs(pakFile: string, out: string, files: string[], clips: string[] | 'all', materials = false): string[] {
-  // a body for its clips alone: the window has its pictures already, and Axe's 75 clips are one 11 MB file in 1.6 s
-  if (clips === 'all') return ['-i', pakFile, '-o', out, '-d', '-f', files.join(','), '--gltf_export_format', 'glb', '--gltf_export_animations', ...(materials ? ['--gltf_export_materials'] : [])];
-  const args = ['-i', pakFile, '-o', out, '-d', ...(files.length ? ['-f', files.join(',')] : []), '--gltf_export_format', 'glb', '--gltf_export_materials'];
-  // the toolchain writes a model's bones only with its clips; a wearable gets its bones and a list
-  // that names no clip, so it follows the body's bones without a file full of its own animations
-  args.push('--gltf_export_animations', '--gltf_animation_list', clips.length ? clips.join(',') : NO_CLIP);
-  return args;
-}
-
-/** Where a texture's picture landed: the file itself, or the largest frame of its sheet. */
-export function spriteAt(root: string, texture: string): string | null {
-  const base = path.join(root, texture.replace(/\.vtex$/, ''));
-  if (fs.existsSync(`${base}.png`)) return `${base}.png`;
-  let names: string[] = [];
-  try { names = fs.readdirSync(path.dirname(base)); } catch { return null; }
-  // a sheet comes out as frames of its first sequence (name_seq0_3.png), or a picture per sequence
-  // (name_seq12.png: Crystal Maiden's fleks3, 64 specks); missed, its systems drew solid dots
-  const stem = path.basename(base).toLowerCase();
-  const frame = (n: string) => n.toLowerCase().startsWith(`${stem}_seq`) && /_seq(0_\d+|\d+)\.png$/i.test(n.slice(stem.length));
-  const frames = names.filter(frame).map((n) => path.join(path.dirname(base), n));
-  return frames.sort((a, b) => fs.statSync(b).size - fs.statSync(a).size)[0] || null;
-}
-
-/**
- * A cube texture's picture: the toolchain writes its six faces apart (name_rt.png…), and the preview
- * reads them as one strip (src/png-strip.ts), made here once and kept beside them as name.png.
- */
-export function cubeAt(root: string, texture: string): string | null {
-  const base = path.join(root, texture.replace(/\.vtex$/, ''));
-  const faces = CUBE_FACES.map((f) => `${base}_${f}.png`);
-  if (!faces.every((f) => fs.existsSync(f))) return null;
-  const strip = cubeStrip(faces.map((f) => fs.readFileSync(f)));
-  if (!strip) return null;
-  fs.writeFileSync(`${base}.png`, strip);
-  return `${base}.png`;
-}
+export { modelFile, glbAt, foundGlb, gameInfo, sourceOf, looseTexture, exportArgs, spriteAt, cubeAt } from './model-glb-files.ts';
 
 /**
  * How many exports run at once: half the machine's cores, two to six. Most of an export is the
@@ -104,6 +36,7 @@ export function createModelGlb({ userDataDir, toolchain, getGamePath, run = runT
   getGamePath: () => string | null; run?: Run; log?: (msg: string) => void;
 }) {
   const base = path.join(userDataDir, 'models3d');
+  let runs = 0;
   // a few exports at once (MAX_EXPORTS), the rest wait their turn
   let running = 0;
   const waiting: (() => void)[] = [];
@@ -242,8 +175,81 @@ export function createModelGlb({ userDataDir, toolchain, getGamePath, run = runT
     return out;
   }
 
+  /** The folder of a mod unpacked loose (src/mod-look.ts), by a key naming the mod and its version;
+   *  under this build's folder, so a Dota update takes it with the rest. Null without a game. */
+  function looseRoot(key: string): string | null {
+    const game = getGamePath();
+    return game ? path.join(buildRoot(game), 'mods', crypto.createHash('sha1').update(key).digest('hex').slice(0, 12)) : null;
+  }
+
+  /**
+   * The GLB of a model a mod brings, exported out of its loose copy under `root` (sourceOf), the mod's
+   * folder searched before the game's for its materials; null when the mod has no such model.
+   * @param clips the clips to keep, or 'all': every clip, with the pictures
+   */
+  async function looseGlb(root: string, model: string, clips: string[] | 'all'): Promise<string | null> {
+    const exe = toolchain.pathOf('vrf');
+    const file = modelFile(model);
+    if (!exe || !file) return null;
+    const out = path.join(root, clips === 'all' ? 'glb-all' : clips.length ? `glb-${clips.join('-').replace(/[^\w-]/g, '')}` : 'glb');
+    const found = foundGlb(out, file);
+    if (found) return found;
+    const at = path.join(sourceOf(root), ...file.split('/'));
+    if (!fs.existsSync(at)) return null;
+    await exportOnce(out, [file], async () => {
+      const to = glbAt(out, file);
+      try {
+        fs.mkdirSync(path.dirname(to), { recursive: true });
+        // one file in, so no list of files to pick out of it
+        await run(exe, clips === 'all'
+          ? ['-i', at, '-o', to, '-d', '--gltf_export_format', 'glb', '--gltf_export_animations', '--gltf_export_materials']
+          : exportArgs(at, to, [], clips));
+      } catch (err) {
+        log(`models 3d: mod export failed (${(err as Error)?.message || err})`);
+      }
+    });
+    return foundGlb(out, file);
+  }
+
+  /** The pictures of the textures a mod brings, decoded out of its loose folder; null for one it lacks. */
+  async function looseSprites(root: string, textures: string[]): Promise<Record<string, Buffer | null>> {
+    const out: Record<string, Buffer | null> = Object.fromEntries(textures.map((t) => [t, null]));
+    const exe = toolchain.pathOf('vrf');
+    if (!exe) return out;
+    const source = sourceOf(root), decoded = path.join(root, 'sprites');
+    const at = (t: string) => path.join(source, ...`${t}_c`.split('/'));
+    const wanted = [...new Set(textures.filter((t) => looseTexture(t) && !spriteAt(decoded, t) && fs.existsSync(at(t))))];
+    if (wanted.length) {
+      await exportOnce(decoded, wanted, async (fresh) => {
+        const started = Date.now();
+        // a folder per run: two of a mod's lists decode side by side (the body's and the particles')
+        const pending = path.join(root, `pending-${process.pid}-${++runs}`);
+        try {
+          for (const t of fresh) {
+            const to = path.join(pending, ...`${t}_c`.split('/'));
+            fs.mkdirSync(path.dirname(to), { recursive: true });
+            fs.copyFileSync(at(t), to);
+          }
+          fs.mkdirSync(decoded, { recursive: true });
+          await run(exe, ['-i', pending, '--recursive', '-e', 'vtex_c', '-o', decoded, '-d', '--threads', String(MAX_EXPORTS)]);
+          log(`sprites: ${fresh.length} of a mod in ${Date.now() - started} ms`);
+        } catch (err) {
+          log(`sprites: mod export failed (${(err as Error)?.message || err})`);
+        } finally {
+          fs.rmSync(pending, { recursive: true, force: true });
+        }
+      });
+    }
+    for (const t of textures.filter(looseTexture)) {
+      const found = spriteAt(decoded, t) ?? cubeAt(decoded, t);
+      out[t] = found ? fs.readFileSync(found) : null;
+      for (const frame of spriteFrames(decoded, t)) out[frame.key] = fs.readFileSync(frame.file);
+    }
+    return out;
+  }
+
   /** Everything exported so far, gone. */
   function clear(): void { fs.rmSync(base, { recursive: true, force: true }); }
 
-  return { glbs, skinned, sprites, clear };
+  return { glbs, skinned, sprites, looseRoot, looseGlb, looseSprites, clear };
 }

@@ -28,6 +28,7 @@ import type { createOwnMusic } from './own-music-service.ts';
 import type { createCursorMaker } from './cursor-maker-service.ts';
 import type { createHeroPortraits } from './hero-portrait-service.ts';
 import type { ModSounds } from './mod-sounds-service.ts';
+import type { ModLook } from './mod-look-service.ts';
 import type { createHudScale } from './hud-scale-service.ts';
 import type { createWardRings } from './ward-rings-service.ts';
 import type { createEffectEdit } from './effect-edit-service.ts';
@@ -94,6 +95,7 @@ export interface AppContext {
   cursorMaker: ReturnType<typeof createCursorMaker>;
   heroPortraits: ReturnType<typeof createHeroPortraits>;
   modSounds: ModSounds;
+  modLook: ModLook;
   /** the in-game HUD smaller or larger (src/hud-scale-service.ts) */
   hudScale: ReturnType<typeof createHudScale>;
   /** rings around placed wards, as the wardRings setting says (src/ward-rings-service.ts) */

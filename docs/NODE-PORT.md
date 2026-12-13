@@ -240,6 +240,21 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     folder counts with the download cache and goes with it. On this machine's game: Lion's taunt
     (MP3), Witch Doctor's maledict (PCM), the Meepo announcer's 287 lines and Axe's 22 mega-kill
     lines out of pak01, a 45-track music pack, and the Brewmaster background's WebM.
+  - A catalog mod on the mod window's 3D stage (`preview3d:modHero`, `preview3d:modModels`,
+    `preview3d:modProps`; `src/mod-look.ts`, `src/mod-props.ts`, `src/mod-look-service.ts`): from
+    `models/mod_look.rs`, `models/mod_props.rs` and `owner/owner_mod_look.rs`. The archive is
+    unpacked loose under the models cache, once per version, with a gameinfo.gi that searches the
+    mod's folder before the game; `src/model-glb.ts` exports a model or decodes a picture the mod
+    brings out of that folder (`looseGlb`, `looseSprites`). A hero or item mod is drawn by a hero
+    preview of its own (`src/hero-preview.ts` takes a `pak` for it: the mod's files over pak01), in
+    every stock slot of the hero (`stockSlotsOf`), with none of the user's installed looks. A mod of
+    the world stands its own models, or the game's of its category when it only recolours them,
+    grouped as main groups them, with the category's effects and the roots of those the mod
+    brings. Pictures on the stage are cut to 1024 px. Not ported: the bodies' hitbox sets, which
+    the answer may leave out. On this machine's game: Axe Immortal Rampage (5 parts, its stock
+    weapon an empty model as the mod hides it), Bane Origin of the Unmaking, and a ward, a tower,
+    a courier, a pedestal, the Dragon King ancient with its dragon effect, Roshan and the
+    Tormentor, each in 2.4 to 11 s cold.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

@@ -19,7 +19,7 @@ import { findItem, itemFields } from './schema.ts';
 import { itemVisuals } from './item-builder.ts';
 import { heroModelPath, normalizeAssetPath } from './item-builder-assets.ts';
 import { styleOf, withStyle } from './item-builder-styles.ts';
-import { sharedVpkIndex } from './vpk.ts';
+import { sharedVpkIndex, type VpkIndex } from './vpk.ts';
 import { personaLayouts } from './item-builder-personas.ts';
 import { pickModels } from './item-builder-refits.ts';
 import { hiddenMeshes } from './model-bodygroups.ts';
@@ -59,15 +59,18 @@ export type HeroModels =
 const IDLE = 'idle';
 
 /** The 3D preview's models, made on demand. */
-export function createHeroPreview({ glb, library, gamePath, vanilla, pedestals = () => null, log = () => {} }: {
+export function createHeroPreview({ glb, library, gamePath, vanilla, pedestals = () => null, pak, log = () => {} }: {
   glb: Pick<ReturnType<typeof createModelGlb>, 'glbs'> & Partial<Pick<ReturnType<typeof createModelGlb>, 'sprites' | 'skinned'>>;
   library: Pick<Library, 'list'>;
   gamePath: () => string | null;
   vanilla: () => string;
   /** each hero's own pedestal, as Settings asks (src/hero-pedestals.ts); null leaves the showcase's */
   pedestals?: () => PedestalAsk | null;
+  /** the files read in place of the game's pak01: a catalog mod's over the game's (src/mod-look.ts overlay) */
+  pak?: (game: string) => VpkIndex;
   log?: (msg: string) => void;
 }) {
+  const index = (game: string): VpkIndex => (pak ? pak(game) : sharedVpkIndex(path.join(game, 'dota', 'pak01_dir.vpk')));
   const preparedModels = new Map<string, Buffer>();
   function plan(name: string, slots: PreviewSlot[]): {
     body: string; bodySkin: number; bodyFx: string[]; replacements: Map<string, string>; clip: string | null; idle: string; motions: Motion[]; stage: HeroStage; heroFx: string[]; bindings: Map<string, UnusualEffect>; read: (p: string) => Buffer | null;
@@ -79,7 +82,7 @@ export function createHeroPreview({ glb, library, gamePath, vanilla, pedestals =
     const game = gamePath();
     if (!game) return null;
     const text = vanilla();
-    const ix = sharedVpkIndex(path.join(game, 'dota', 'pak01_dir.vpk'));
+    const ix = index(game);
     let body = normalizeAssetPath(heroModelPath(ix, hero));
     const parts: { slot: string; name: string; model: string; skin: number; style?: number; explicitBaseStyle?: boolean; crestRig?: string; fx: string[]; replacements?: Map<string, string>; clip: string | null; hidden: string[] }[] = [];
     const hides = new Map<string, Map<string, number>>();
@@ -259,7 +262,7 @@ export function createHeroPreview({ glb, library, gamePath, vanilla, pedestals =
   function resourcesOf(defs: ParticleDef[]): Promise<LoadoutResources> {
     const game = gamePath();
     if (!game) return Promise.resolve({ snapshots: {}, materials: {}, models: {}, sheets: {}, missing: [] });
-    const ix = sharedVpkIndex(path.join(game, 'dota', 'pak01_dir.vpk'));
+    const ix = index(game);
     let result = resourceCache.get(defs);
     if (!result) { result = loadoutResources(defs, (p) => ix.read(p), glb); resourceCache.set(defs, result); }
     return result;
@@ -270,7 +273,7 @@ export function createHeroPreview({ glb, library, gamePath, vanilla, pedestals =
     const game = gamePath();
     const fx = ITEM_EFFECTS.find((e) => e.id === id) || unusualItemEffect(vanilla(), id);
     if (!game || !fx) return null;
-    const ix = sharedVpkIndex(path.join(game, 'dota', 'pak01_dir.vpk'));
+    const ix = index(game);
     const def = particleDef((f) => ix.read(f), fx.modifier.toLowerCase());
     return def ? { def, sprites: await spritesOf([def]), resources: await resourcesOf([def]) } : null;
   }

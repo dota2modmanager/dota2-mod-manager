@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createModelGlb, exportArgs, gameInfo, glbAt, modelFile } from '../src/model-glb.ts';
+import { createModelGlb, exportArgs, gameInfo, glbAt, modelFile, sourceOf } from '../src/model-glb.ts';
 
 test('a model path in any spelling the table uses, and nothing that is not one', () => {
   assert.equal(modelFile('models/heroes/techies/techies.vmdl'), 'models/heroes/techies/techies.vmdl_c');
@@ -150,6 +150,77 @@ test('overlapping preview requests share a completed model export', async () => 
     assert.ok(first[models[0]]);
     assert.deepEqual(first, second);
     assert.equal(calls.length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a mod\'s own model is exported out of its loose folder, once per set of clips, and none it lacks', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'd2mm-glb-'));
+  try {
+    const game = path.join(dir, 'game');
+    fs.mkdirSync(path.join(game, 'dota'), { recursive: true });
+    fs.writeFileSync(path.join(game, 'dota', 'pak01_dir.vpk'), 'pak');
+    const calls: string[][] = [];
+    const run = async (_exe: string, args: string[]) => {
+      calls.push(args);
+      if (args.includes('--recursive')) {
+        // the pictures: each vtex_c under -i decoded to a PNG under -o, in the same layout
+        const from = args[args.indexOf('-i') + 1], to = args[args.indexOf('-o') + 1];
+        const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+        for (const f of walk(from)) {
+          const out = path.join(to, path.relative(from, f).replace(/\.vtex_c$/, '.png'));
+          fs.mkdirSync(path.dirname(out), { recursive: true });
+          fs.writeFileSync(out, 'png');
+        }
+        return;
+      }
+      const out = args[args.indexOf('-o') + 1];
+      fs.mkdirSync(path.dirname(out), { recursive: true });
+      fs.writeFileSync(out, 'glb');
+    };
+    const logs: string[] = [];
+    const glb = createModelGlb({ userDataDir: dir, toolchain: { pathOf: () => 'vrf.exe' }, getGamePath: () => game, run, log: (m) => logs.push(m) });
+    const root = glb.looseRoot('look/wards/Ward.zip/1-2')!;
+    assert.ok(root.includes(path.join('models3d')) && root.includes('mods'));
+    assert.notEqual(glb.looseRoot('look/wards/Ward.zip/1-3'), root);
+    const model = path.join(sourceOf(root), 'models', 'w.vmdl_c');
+    fs.mkdirSync(path.dirname(model), { recursive: true });
+    fs.writeFileSync(model, 'mine');
+
+    const idle = await glb.looseGlb(root, 'models/w.vmdl', ['idle']);
+    assert.ok(idle?.includes('glb-idle'));
+    assert.deepEqual(calls[0].slice(0, 2), ['-i', model]);
+    assert.equal(await glb.looseGlb(root, 'models/w.vmdl', ['idle']), idle);
+    assert.equal(calls.length, 1, 'the second ask is the cache');
+    const all = await glb.looseGlb(root, 'models/w.vmdl', 'all');
+    assert.ok(all?.includes('glb-all') && calls[1].includes('--gltf_export_materials') && !calls[1].includes('--gltf_animation_list'));
+    assert.ok((await glb.looseGlb(root, 'models/w.vmdl', []))?.includes(`${path.sep}glb${path.sep}`));
+    assert.equal(await glb.looseGlb(root, 'models/none.vmdl', []), null);
+    assert.equal(await glb.looseGlb(root, 'particles/x.vpcf', []), null);
+
+    const tex = path.join(sourceOf(root), 'qizlik', 'body(2)_png.vtex_c');
+    fs.mkdirSync(path.dirname(tex), { recursive: true });
+    fs.writeFileSync(tex, 'vtex');
+    const pics = await glb.looseSprites(root, ['qizlik/body(2)_png.vtex', 'qizlik/none.vtex', '../out.vtex']);
+    assert.equal(pics['qizlik/body(2)_png.vtex']?.toString(), 'png');
+    assert.equal(pics['qizlik/none.vtex'], null);
+    assert.equal(pics['../out.vtex'], null);
+    assert.ok(!fs.readdirSync(root).some((n) => n.startsWith('pending-')), 'the copies decoded go');
+    assert.ok(logs.some((l) => /sprites: 1 of a mod/.test(l)));
+
+    // a failing toolchain is logged, and nothing comes
+    const broken = createModelGlb({ userDataDir: dir, toolchain: { pathOf: () => 'vrf.exe' }, getGamePath: () => game, run: async () => { throw new Error('boom'); }, log: (m) => logs.push(m) });
+    fs.writeFileSync(path.join(sourceOf(root), 'models', 'v.vmdl_c'), 'v');
+    assert.equal(await broken.looseGlb(root, 'models/v.vmdl', []), null);
+    fs.writeFileSync(path.join(sourceOf(root), 'qizlik', 'other.vtex_c'), 'v');
+    assert.equal((await broken.looseSprites(root, ['qizlik/other.vtex']))['qizlik/other.vtex'], null);
+    assert.ok(logs.some((l) => /mod export failed \(boom\)/.test(l)));
+    // no toolchain, no game
+    const none = createModelGlb({ userDataDir: dir, toolchain: { pathOf: () => null }, getGamePath: () => null });
+    assert.equal(none.looseRoot('x'), null);
+    assert.equal(await none.looseGlb(root, 'models/w.vmdl', []), null);
+    assert.deepEqual(await none.looseSprites(root, ['qizlik/body(2)_png.vtex']), { 'qizlik/body(2)_png.vtex': null });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
