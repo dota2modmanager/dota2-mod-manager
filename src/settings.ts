@@ -40,7 +40,7 @@ export interface StoredSettings {
      (the Tauri build's features behind them are not ported). */
   /** the Russian voice notice has been shown */
   russianVoiceSeen: boolean;
-  /** the telemetry notice has been shown (this build sends no telemetry) */
+  /** the telemetry notice has been shown (src/telemetry.ts) */
   telemetryNoticeSeen: boolean;
   /** a crash report goes out without asking */
   crashAutoSend: boolean;
@@ -75,7 +75,7 @@ export interface StoredSettings {
   heroPedestals: Record<string, string>;
   heroPedestalHeights: Record<string, number>;
   pedestalHideBase: boolean;
-  /** the telemetry switch; this build sends none whatever it says */
+  /** the usage statistics' switch (src/telemetry.ts); a build CI did not make sends none whatever it says */
   telemetry: boolean;
   /** match mode (src/match-mode.ts): the switch, and whether its dialog has done its work once */
   matchMode: boolean;
@@ -226,7 +226,7 @@ const DEFAULTS: StoredSettings = {
   wardRings: false,
   forceDotaPlus: false,
   allEmoticons: false,
-  telemetry: false,
+  telemetry: true,
   matchMode: false,
   matchNoticeSeen: false,
   matchHero: null,

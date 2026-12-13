@@ -48,6 +48,7 @@ const ELECTRON_USERS = [
   'src/ipc-profile.ts',
   'src/ipc-account.ts',
   'src/ipc-community.ts',
+  'src/ipc-telemetry.ts',
   'src/ipc-match.ts',
   'src/match-app.ts',
   'src/ipc-background.ts',

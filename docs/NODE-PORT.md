@@ -12,8 +12,8 @@ instead of the Rust and Tauri one `main` moved to in 4.0.
   `api.js` run in the page. `tools/ui-build.mjs` runs it with every build, and
   `test/preload-sync.test.ts` fails when the two disagree.
 - `src/unported-channels.ts` lists what the window calls that the Node backend does not do yet.
-  Each one fails with "This is not in the Node build yet." The three asked at every start
-  (`crash:unseen`, `social:state`, `telemetry:preview`) answer "nothing here" instead. A run's `logs/app.log` names each unported channel the window reached.
+  Each one fails with "This is not in the Node build yet." The one asked at every start
+  (`crash:unseen`) answers "nothing here" instead. A run's `logs/app.log` names each unported channel the window reached.
 - `main`'s `config/app.json` switches installing off in every copy below 4.0, so this branch
   reads its own `config/app.json` and `config/presets.json` (`src/remote-config.ts`,
   `src/ready-presets.ts`).
@@ -374,6 +374,17 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     as a received one marked `source.community` and resolves it against the signed catalog, or puts
     on the one taken before. The preset flows are built by `presetFlowsFor` for both channel modules.
     The service's refusal codes are said in words.
+  - Anonymous usage statistics (`telemetry:preview`, `telemetry:newId`; `src/telemetry.ts`,
+    `src/ipc-telemetry.ts`): from `app/telemetry.rs` and `owner_telemetry.rs`. Once a day, from a
+    build CI made (it carries the download counter's token) or one pointed at `MM_TELEMETRY_URL`,
+    never a jailed run: the version, system, language, build kind, whether signed in, how many mods
+    and own mods, the catalog keys that are on, the heroes with builder picks, and how often each
+    channel was called (the window guard counts by name, never arguments), window errors by where
+    they were raised and Dota's quick exits. A random install id lives a year; Settings can start a
+    new one, and switching off drops the counts and asks the service to delete the install's raw
+    pings. The `telemetry` setting now defaults to on, as main's does, and the signed config can
+    switch `telemetry` (and `report`) off. Main's count of an update installing itself without the
+    window has no place here: the Node build has no such install.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 
@@ -383,8 +394,7 @@ The unported channels, by group, are in `src/unported-channels.ts`. Beyond those
 
 - **Arguments the backend takes and does not use yet:** `cosmetics:icons` (`quick`), `decor:install` (`tint`,
   `facets`, `kind`). `creator:export` is called without the pictures it used to be handed.
-- **Settings the window keeps that nothing acts on yet:** the map's line style, the profile's privacy, links and pins, `modPreview3d`, `crashAutoSend`. This build
-  sends no telemetry, whatever `telemetry` says.
+- **Settings the window keeps that nothing acts on yet:** the map's line style, the profile's privacy, links and pins, `modPreview3d`, `crashAutoSend`.
 - **Accessibility:** `main`'s window no longer has `renderer/ui/a11y.ts`. See the note in
   `docs/accessibility.md`.
 - **3D preview:** `main` draws the item builder's hero with the game's shaders through Vulkan in

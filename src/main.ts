@@ -151,11 +151,12 @@ async function start(): Promise<void> {
 
   // Before any channel is registered or any window opened: every call into this process comes
   // from the top frame of one of the app's two pages, with arguments that fit (src/window-guard.ts).
-  guardTheApp({ app, ipcMain, session, appRoot, devUrl: process.env.MM_DEV_URL, log: diag });
+  const guard = guardTheApp({ app, ipcMain, session, appRoot, devUrl: process.env.MM_DEV_URL, log: diag });
   const sendProgress = (evt: AppProgress) => windowOpen()?.webContents.send('progress', evt);
 
   const firstRun = !fs.existsSync(path.join(userData, 'settings.json')); // before anything saves it: picks the scale
   const services = createServices({ userData, appVersion: () => app.getVersion(), sendProgress, diag, fetchIcons: net.fetch, systemLanguages: firstRun ? app.getPreferredSystemLanguages() : null });
+  guard.countWith((channel) => services.telemetry.count(channel)); services.telemetry.start();
   const {
     settings, catalog, library, fingerprints, installer, presenceStatus, schemaService, updateImpact, cursors, adopt,
     remoteConfig, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana,
@@ -194,7 +195,7 @@ async function start(): Promise<void> {
   // Play, Dota open or not (the status bar and the gate), closing seconds after Play, and the hunt for why (src/bisect-service.ts)
   let matchMode: MatchMode | null = null; // Dota opening and closing, and Play, are match mode's to hear too
   const bisect = createBisect({ settings, library, installer, schemaService, blocked: (w) => ctx.blocked(w), send: (ch, v) => win?.webContents.send(ch, v), diag, afterStep: () => backgroundFit.sync() });
-  const { gameWatch, launched, expectedClose } = watchGame({ settings, library, diag, send: (ch, v) => win?.webContents.send(ch, v), onRunning: (open) => matchMode?.onRunning(open), onVerdict: (crashed) => void bisect.outcome(crashed),
+  const { gameWatch, launched, expectedClose } = watchGame({ settings, library, diag, send: (ch, v) => win?.webContents.send(ch, v), onRunning: (open) => matchMode?.onRunning(open), onVerdict: (crashed) => { if (crashed) services.telemetry.count('crash:dota'); void bisect.outcome(crashed); },
     play: { masterOff: () => installer.masterIsOff(), count: (ms) => services.usage.count({ kind: 'played', ms }) } });
   const gameLaunched = () => { launched(); matchMode?.played(); services.usage.launched(library.list()); };
   matchMode = matchModeForApp({ settings, library, diag, win: windowOpen, schemaService, isRunning: () => dotaIsRunning(), running: () => gameWatch.running(),
@@ -204,7 +205,7 @@ async function start(): Promise<void> {
      window, the updater, the patch watcher, the upkeep's state) is a function read when needed. */
   const ctx: AppContext = {
     settings, bisect, staleCarry: services.staleCarry, catalog, previewStore: services.previewStore, installer, library, fingerprints, schemaService, updateImpact, icons, gameIcons, modPreviews,
-    toolchain, compiler, toolsKeeper, keepTools, remoteConfig, social: services.social, cloudApi: services.cloudApi, usage: services.usage, readyPresets: services.readyPresets, presets, arcana, mapLooks: services.mapLooks, menuBackground: services.menuBackground, menuPanels: services.menuPanels, ownMusic: services.ownMusic, cursorMaker: services.cursorMaker, heroPortraits: services.heroPortraits, modSounds: services.modSounds, modLook: services.modLook, hudScale: services.hudScale, wardRings: services.wardRings, effectEdit: services.effectEdit, effectFinder: services.effectFinder, rankLook: services.rankLook, mapDecor: services.mapDecor, mapMake: services.mapMake, mapInstall: services.mapInstall, mapTerrain: services.mapTerrain, heroPaint: services.heroPaint, abilityIcons: services.abilityIcons, abilitySounds: services.abilitySounds, buildUndo: services.buildUndo, heroPreview: services.heroPreview, matchMode, discordAuth, portableUpdater, autoUpdater,
+    toolchain, compiler, toolsKeeper, keepTools, remoteConfig, social: services.social, cloudApi: services.cloudApi, usage: services.usage, telemetry: services.telemetry, readyPresets: services.readyPresets, presets, arcana, mapLooks: services.mapLooks, menuBackground: services.menuBackground, menuPanels: services.menuPanels, ownMusic: services.ownMusic, cursorMaker: services.cursorMaker, heroPortraits: services.heroPortraits, modSounds: services.modSounds, modLook: services.modLook, hudScale: services.hudScale, wardRings: services.wardRings, effectEdit: services.effectEdit, effectFinder: services.effectFinder, rankLook: services.rankLook, mapDecor: services.mapDecor, mapMake: services.mapMake, mapInstall: services.mapInstall, mapTerrain: services.mapTerrain, heroPaint: services.heroPaint, abilityIcons: services.abilityIcons, abilitySounds: services.abilitySounds, buildUndo: services.buildUndo, heroPreview: services.heroPreview, matchMode, discordAuth, portableUpdater, autoUpdater,
     // One gate, handed to every module that guards a channel with it. Two copies is how installing
     // broke once: the call went to one file and the helper stayed in the other.
     blocked: createGate({ remoteConfig, settings, gameOpen: () => gameWatch.running() }),

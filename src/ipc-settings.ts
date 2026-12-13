@@ -24,9 +24,9 @@ export function registerSettingsIpc({
   // The four read late are main-process state that changes while the app runs; setPresenceView
   // writes one back. Passing values here would freeze them at registration time.
   applyPresenceSetting, applyBackground, catalog, previewStore, discordAuth, findDotaGamePath, moveLangFolder,
-  refreshPresence, remoteConfig, social, cloudApi, schemaService, settings, settingsView, validateGamePath,
+  refreshPresence, remoteConfig, social, cloudApi, telemetry, schemaService, settings, settingsView, validateGamePath,
   langFolder, keepModFolder, patchWatcher, setPresenceView, updater, win, dotaIsRunning, diag, wardRings,
-}: Pick<AppContext, 'dotaIsRunning' | 'diag' | 'wardRings' | 'applyPresenceSetting' | 'applyBackground' | 'catalog' | 'previewStore' | 'discordAuth' | 'findDotaGamePath' | 'moveLangFolder' | 'refreshPresence' | 'remoteConfig' | 'social' | 'cloudApi' | 'schemaService' | 'settings' | 'settingsView' | 'validateGamePath' | 'langFolder' | 'keepModFolder' | 'patchWatcher' | 'setPresenceView' | 'updater' | 'win'>): void {
+}: Pick<AppContext, 'dotaIsRunning' | 'diag' | 'wardRings' | 'applyPresenceSetting' | 'applyBackground' | 'catalog' | 'previewStore' | 'discordAuth' | 'findDotaGamePath' | 'moveLangFolder' | 'refreshPresence' | 'remoteConfig' | 'social' | 'cloudApi' | 'telemetry' | 'schemaService' | 'settings' | 'settingsView' | 'validateGamePath' | 'langFolder' | 'keepModFolder' | 'patchWatcher' | 'setPresenceView' | 'updater' | 'win'>): void {
   const { dialog, ipcMain } = electron();
   /* The beta channel, from the switch in settings and the list in the signed config.
    *
@@ -100,6 +100,8 @@ export function registerSettingsIpc({
         return settingsView();
       });
     }
+    // off drops what was counted and asks the service to forget this install's pings (src/telemetry.ts)
+    if (key === 'telemetry') telemetry.switched(settings.get('telemetry') !== false);
     // the rings are a pak in the language folder, which Dota holds open while it runs
     if (key === 'wardRings') {
       return dotaIsRunning().then((running) => {

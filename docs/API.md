@@ -335,6 +335,7 @@ the code, not in this page.
 | [`src/stock-props.ts`](#srcstock-propsts) | Default ward and default courier on everyone (settings stockWards, stockCouriers): every paid ward |
 | [`src/support-prompt.ts`](#srcsupport-promptts) | When the window asking people to support the project comes up on its own. |
 | [`src/switch-many.ts`](#srcswitch-manyts) | A selection of mods switched on or off: one rebuild of the item table for the batch, not one per |
+| [`src/telemetry.ts`](#srctelemetryts) | Anonymous usage statistics (main's app/telemetry.rs and owner_telemetry.rs): once a day, what |
 | [`src/terrain-age.ts`](#srcterrain-agets) | Terrains that replace the whole map, and whether the game's own map has moved on since. |
 | [`src/toolchain-bucket.ts`](#srctoolchain-bucketts) | The toolchain's copy in our bucket: where it is, what it is called, and when it is asked first. |
 | [`src/toolchain.ts`](#srctoolchaints) | Tools the app can borrow, fetched only when something actually needs them. |
@@ -4005,6 +4006,14 @@ export const statStyleName = (label: unknown): string
 ```
 
 A look's name as the counter keys it: its label without "Style ", or "Default" when that leaves nothing.
+
+### `StatCategory`
+
+```ts
+export type StatCategory = StatMod[] | { groups?: { id?: unknown; mods?: StatMod[] }[]; mods?: StatMod[] } | null | undefined
+```
+
+A category of mods.json as the counter reads it: a list, or groups with lists.
 
 ### `statKeysFor`
 
@@ -19319,7 +19328,7 @@ else. Until the file names one, sign-in goes straight to Discord and the window 
 ### `SWITCHABLE`
 
 ```ts
-export const SWITCHABLE: readonly string[] = ['install', 'cosmetics', 'voice']
+export const SWITCHABLE: readonly string[] = ['install', 'cosmetics', 'voice', 'report', 'telemetry']
 ```
 
 What the app is willing to be told to switch off. A name that is not on this list is
@@ -21486,6 +21495,186 @@ export function switchManyFor({ installer, library, settings, schemaService }: P
 ```
 
 The switch over these services.
+
+## src/telemetry.ts
+
+Anonymous usage statistics (main's app/telemetry.rs and owner_telemetry.rs): once a day, what
+version runs where, how many mods, which of the app's channels were called and how often, and
+which heroes wear items picked in the item builder. It answers what a Discord poll cannot: how
+many people are on an old version, which screens nobody opens, which catalog mods are actually
+kept switched on.
+
+What it is not. No name, no Discord id (only whether somebody signed in), no Steam id, no
+hardware, no paths, no names of mods that are not in the catalog (only how many there are), no
+log. The install is a random id made here, from nothing, and Settings can make a new one. The
+exact JSON that would go is one click away in Settings ("Show what is sent").
+
+When. Only a build CI made (it carries the download counter's token) or a run pointed at a test
+service with MM_TELEMETRY_URL; never a run in the sandbox's write jail. Settings → Privacy
+switches it off, and the signed remote config can too (`telemetry`). Off, the counts are dropped
+and nothing waits to be sent.
+
+### `PING_API`
+
+```ts
+export const PING_API = 'https://report.dota2modmanager.com/ping'
+```
+
+Ours, beside the problem reports (the report worker).
+
+### `DAY_MS`
+
+```ts
+export const DAY_MS = 86_400_000
+```
+
+A day in milliseconds.
+
+### `ID_LIFE_MS`
+
+```ts
+export const ID_LIFE_MS = 365 * DAY_MS
+```
+
+How long one install number lives before a new one replaces it.
+
+### `MAX_USAGE`
+
+```ts
+export const MAX_USAGE = 300
+```
+
+The service drops anything past these; keeping under them here keeps a ping small.
+
+### `newId`
+
+```ts
+export const newId = (): string => crypto.randomUUID().replaceAll('-', '')
+```
+
+A fresh install id: a random (v4) uuid as 32 hex digits, tied to nothing.
+
+### `validId`
+
+```ts
+export const validId = (id: unknown): id is string => typeof id === 'string' && /^[0-9a-f]{32}$/.test(id)
+```
+
+An install id as newId writes it.
+
+### `pointedElsewhere`
+
+```ts
+export const pointedElsewhere = (): boolean => !!process.env.MM_TELEMETRY_URL
+```
+
+MM_TELEMETRY_URL is set: a test run, sending to the address it names.
+
+### `pingApi`
+
+```ts
+export const pingApi = (): string => process.env.MM_TELEMETRY_URL || PING_API
+```
+
+Where pings go.
+
+### `maySend`
+
+```ts
+export function maySend(token: () => string | null = () => buildToken()): boolean
+```
+
+Which builds may send: one CI made, or one pointed at a test service; never a jailed run otherwise.
+
+### `Facts`
+
+```ts
+export interface Facts
+```
+
+What the app knows about itself, for a ping.
+
+### `heroesOfSlot`
+
+```ts
+export function heroesOfSlot(slot: string): string[]
+```
+
+The hero ids an item builder pick is for: its slot is `item:<hero>+<hero>:<slot>`.
+
+### `ownNames`
+
+```ts
+export function ownNames(f: Facts): string[]
+```
+
+The names of the user's own mods (no catalog key): what a crash report's log must not carry.
+
+### `payload`
+
+```ts
+export function payload(id: string, f: Facts, usage: Record<string, number>)
+```
+
+The ping: the facts reduced to counts and public catalog keys.
+
+### `rendererErrorKey`
+
+```ts
+export function rendererErrorKey(text: string): string
+```
+
+Where a window error was raised, as a usage key the report worker takes
+ (`[a-z][A-Za-z0-9]{0,30}:[A-Za-z0-9]{1,40}`): the bundle file's name and line. Only the app's
+ own file and line leave the machine, never the message, which can carry a path or a mod's name.
+ Without a location, the error's kind (`rerr:TypeError`), or `rerr:other`.
+
+### `createTelemetry`
+
+```ts
+export function createTelemetry({ userData, official, now = Date.now }: { userData: string; official: boolean; now?: () => number })
+```
+
+The counts, the install number and the daily send.
+
+```
+@param official whether this build may send at all (maySend)
+```
+
+### `telemetryFor`
+
+```ts
+export function telemetryFor({ userData, settings, library, catalogMods, featureOff, appVersion, log }: { userData: string; settings: { get(key: string): unknown }; library: { list(): readonly object[] }; catalogMods: () => Record<string, StatCategory> | null; featureOff: (name: string) => boolean; appVersion: () => string; log: (line: string) => void; })
+```
+
+The service as the app builds it, over its settings, library and catalog.
+
+```
+@param catalogMods the catalog's mods.json as last fetched (src/download-stats.ts)
+```
+
+### `Telemetry`
+
+```ts
+export type Telemetry = ReturnType<typeof createTelemetry>
+```
+
+The counts createTelemetry keeps.
+
+### `createTelemetryService`
+
+```ts
+export function createTelemetryService({ telemetry, switchedOn, remoteOff, facts, log = () => {}, now = Date.now }: { telemetry: Telemetry; switchedOn: () => boolean; remoteOff: () => boolean; facts: () => Facts; log?: (line: string) => void; now?: () => number; })
+```
+
+The owner's half: whether it is on, the ping as it would go, the daily send, the switch and the
+window's two channels' answers.
+
+```
+@param switchedOn Settings' switch: counting goes on while it is
+@param remoteOff whether the signed config switched `telemetry` off: nothing is sent then
+@param facts what the app knows about itself now
+```
 
 ## src/terrain-age.ts
 

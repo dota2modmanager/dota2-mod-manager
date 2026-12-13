@@ -33,8 +33,6 @@ export const UNPORTED: readonly string[] = [
   'render3d:open',
   'render3d:prepare',
   'render3d:ready',
-  'telemetry:newId',
-  'telemetry:preview',
 ];
 
 /** The few the window asks at every start, answered with "nothing here" in the shape it expects
@@ -42,8 +40,6 @@ export const UNPORTED: readonly string[] = [
 export const UNPORTED_QUIET: Readonly<Record<string, unknown>> = {
   // no crash reports with answers to show
   'crash:unseen': [],
-  // this build sends no telemetry, so there is nothing to preview
-  'telemetry:preview': { ping: {}, official: false, on: false, url: '' },
 };
 
 /** What a call to one of them says. */

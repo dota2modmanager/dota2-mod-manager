@@ -70,6 +70,9 @@ export function createIpcGuard({ pages, log }: { pages: string[]; log: (msg: str
     return null;
   };
 
+  // told each call that went through, by the channel's name only (the usage statistics, src/telemetry.ts)
+  let counter: ((channel: string) => void) | null = null;
+
   /** Why this call may not go through, or null when it may. */
   const vet = (channel: string, e: Sender, args: unknown[]): string | null => refuse(e) || checkArgs(channel, args);
 
@@ -88,6 +91,7 @@ export function createIpcGuard({ pages, log }: { pages: string[]; log: (msg: str
           log(`ipc: refused ${channel}: ${why}`);
           throw new Error(`refused: ${why}`);
         }
+        counter?.(channel);
         return (fn as Listener)(e, ...args);
       });
     };
@@ -96,6 +100,7 @@ export function createIpcGuard({ pages, log }: { pages: string[]; log: (msg: str
       return on(channel, (e: IpcMainEvent, ...args: unknown[]) => {
         const why = vet(channel, e, args);
         if (why) { log(`ipc: refused ${channel}: ${why}`); return; }
+        counter?.(channel);
         (fn as Listener)(e, ...args);
       });
     }) as IpcMain['on'];
@@ -121,7 +126,10 @@ export function createIpcGuard({ pages, log }: { pages: string[]; log: (msg: str
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
   };
 
-  return { isAppPage, refuse, vet, install, permissions, lock };
+  /** Tell `count` each call that goes through from now on, by its channel's name. */
+  const countWith = (count: (channel: string) => void): void => { counter = count; };
+
+  return { isAppPage, refuse, vet, install, permissions, lock, countWith };
 }
 
 /** The two pages of this app: what the main window loads (src/app-page.ts) and the removal window's. */

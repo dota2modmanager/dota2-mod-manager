@@ -25,8 +25,8 @@ type GpuDevice = { active?: boolean; vendorId?: number; deviceId?: number; drive
 /** Register this module's channels, over the services and callbacks src/main.ts hands it. */
 export function registerDiagnosticsIpc({
   autoUpdater, catalog, diag, dotaIsRunning, icons, installer, library, logFile, remoteConfig,
-  schemaService, settings, toolchain, compiler, win, rendererErrors, lastUpdateError,
-}: Pick<AppContext, 'autoUpdater' | 'catalog' | 'diag' | 'dotaIsRunning' | 'icons' | 'installer' | 'library' | 'logFile' | 'remoteConfig' | 'schemaService' | 'settings' | 'toolchain' | 'compiler' | 'win' | 'rendererErrors' | 'lastUpdateError'>): void {
+  schemaService, settings, toolchain, compiler, win, rendererErrors, lastUpdateError, telemetry,
+}: Pick<AppContext, 'telemetry' | 'autoUpdater' | 'catalog' | 'diag' | 'dotaIsRunning' | 'icons' | 'installer' | 'library' | 'logFile' | 'remoteConfig' | 'schemaService' | 'settings' | 'toolchain' | 'compiler' | 'win' | 'rendererErrors' | 'lastUpdateError'>): void {
   const { app, BrowserWindow, dialog, ipcMain, screen, shell } = electron();
   // fire-and-forget: a renderer crash it can't recover from still lands in the log a support
   // report is built from, instead of vanishing with the window
@@ -37,6 +37,7 @@ export function registerDiagnosticsIpc({
     // thousand. A report that lists them on their own is the difference between "the app
     // does nothing when I click" and a stack trace.
     rendererErrors().push({ at: new Date().toISOString(), text });
+    telemetry.countRendererError(text); // where it was raised, never its words (src/telemetry.ts)
     if (rendererErrors().length > 50) rendererErrors().shift();
   });
 

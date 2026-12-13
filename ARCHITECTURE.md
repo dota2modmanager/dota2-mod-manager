@@ -590,6 +590,7 @@ that location is not writable.
 | `src/app-log.ts`, `src/error-text.ts` | The app's own log, and what a caught error says as one line |
 | `src/deep-links.ts` | d2mm:// links, and the Linux desktop entry that lets them arrive |
 | `src/discord-auth.ts`, `src/discord-presence.ts`, `src/presence-status.ts` | Signing in with Discord, and what the Discord status says and whether it is on |
+| `src/telemetry.ts`, `src/ipc-telemetry.ts` | Anonymous usage statistics: the counts by channel name, the install number that lives a year, the daily ping from a build CI made, and what Settings shows of it |
 | `src/usage-stats.ts`, `src/catalog-submissions.ts`, `src/ipc-profile.ts` | The profile page's numbers, counted on this machine (installs, mods switched on and on at Play, presets applied, hours played with mods on), and an author's submissions to the catalog as GitHub's search finds them |
 | `src/community-presets.ts`, `src/ipc-community.ts` | Presets people published from the app, on the account service: the list kept between starts, your votes and your own, publishing one of yours as its link's code, taking one down, voting, and taking somebody else's in and putting it on |
 | `src/cloud-account.ts`, `src/ipc-account.ts` | The account beyond likes: the author names a person claims and a moderator decides, the public profile page and what it shows, the badges (by hand, by proof, the event's own), and the profile's numbers on the report worker |

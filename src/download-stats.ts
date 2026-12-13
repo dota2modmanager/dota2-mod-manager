@@ -50,7 +50,8 @@ export const statStyleName = (label: unknown): string =>
   String(label ?? '').replace('Style ', '').trim() || 'Default';
 
 type StatMod = { name?: unknown; styles?: unknown[] };
-type StatCategory = StatMod[] | { groups?: { id?: unknown; mods?: StatMod[] }[]; mods?: StatMod[] } | null | undefined;
+/** A category of mods.json as the counter reads it: a list, or groups with lists. */
+export type StatCategory = StatMod[] | { groups?: { id?: unknown; mods?: StatMod[] }[]; mods?: StatMod[] } | null | undefined;
 
 /**
  * The keys one install counts under, read off mods.json: the mod's own key, and for a mod with

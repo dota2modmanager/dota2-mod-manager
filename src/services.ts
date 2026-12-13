@@ -62,6 +62,7 @@ import { dotaIsRunning } from './game-upkeep.ts';
 import { createRemoteConfig } from './remote-config.ts';
 import { createSocial } from './cloud-social.ts';
 import { createUsage } from './usage-stats.ts';
+import { telemetryFor } from './telemetry.ts';
 import { createReadyPresets } from './ready-presets.ts';
 // the download chain, so a mirror named in that signed file joins it
 import { applyMirrors, setDownloadProxy } from './net.ts';
@@ -187,6 +188,7 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
   applyMirrors(remoteConfig.mirrors());
   void remoteConfig.refresh().then(() => applyMirrors(remoteConfig.mirrors()));
   // the ready-made presets the Presets screen offers (config/presets.json, src/ready-presets.ts)
+  const telemetry = telemetryFor({ userData, settings, library, catalogMods, featureOff: (f) => remoteConfig.feature(f).off, appVersion, log: diag });
   const social = createSocial({ userData, log: diag, configApi: () => remoteConfig.cloudApi() });
   const readyPresets = createReadyPresets({ userDataDir: userData, log: diag });
   void readyPresets.refresh();
@@ -296,7 +298,7 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
 
   return {
     previewStore, settings, catalog, library, fingerprints, installer, presenceStatus, schemaService, updateImpact, cursors, adopt,
-    remoteConfig, social, cloudApi: social.api, usage, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, menuPanels, ownMusic, cursorMaker, heroPortraits, modSounds, modLook, mapTerrain, hudScale, effectEdit, effectFinder, rankLook, mapDecor, mapMake, mapInstall, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview, wardRings, particleCheck, staleCarry,
+    remoteConfig, social, cloudApi: social.api, usage, telemetry, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, menuPanels, ownMusic, cursorMaker, heroPortraits, modSounds, modLook, mapTerrain, hudScale, effectEdit, effectFinder, rankLook, mapDecor, mapMake, mapInstall, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview, wardRings, particleCheck, staleCarry,
     afterDeployMaster, deployAndApply, presets, importVpkPaths, importVpkBuffers, downloadStats, countInstall,
   };
 }

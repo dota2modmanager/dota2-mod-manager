@@ -42,7 +42,7 @@
 // What the app is willing to be told to switch off. A name that is not on this list is
 // ignored: a typo in the config must not disable something at random, and this list is the
 // contract between the file and the code that honours it.
-export const SWITCHABLE: readonly string[] = ['install', 'cosmetics', 'voice'];
+export const SWITCHABLE: readonly string[] = ['install', 'cosmetics', 'voice', 'report', 'telemetry'];
 /* The first version that reads `blocks`. Everything before it ignores the key entirely, which is
  * what makes adding it safe, and also what makes a block aimed at those versions do nothing, so
  * tools/rollback.mjs refuses one. 2.6.12 is the last release without it; whichever version
