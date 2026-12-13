@@ -190,6 +190,10 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     the build changed as many as it has, its styles merged as the HUD carry-over does; one with
     nothing else goes off. At start, after the comparison is fetched, and after each install, not
     while Dota or Steam holds the game; the window hears it as a patch's repair.
+  - A hero's portrait in the hero picker (`portraits:*`, `src/hero-portrait-service.ts`): no
+    compiler, the user's PNG after the game picture's header and the WebM at the picker's path,
+    kept by sha1 in `userData/hero-portraits`. On this machine's game every picker hero has both
+    targets, the block-compressed ones included.
   - A cursor set of the user's own (`cursor:*`, `src/cursor-files.ts`, `src/cursor-maker.ts`,
     `src/cursor-maker-service.ts`): the game's cursors read from the backup the first write kept,
     never from another set's write; the drawn cursors written as Valve's BMP, ANI and cursor.res;

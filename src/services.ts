@@ -16,6 +16,7 @@ import { Installer } from './installer.ts';
 import * as importer from './import.ts';
 import { createCursors } from './cursors.ts';
 import { createCursorMaker } from './cursor-maker-service.ts';
+import { createHeroPortraits } from './hero-portrait-service.ts';
 import { createAdopt, type ImportResult } from './adopt.ts';
 import { Library } from './library.ts';
 import { FileTx } from './file-tx.ts';
@@ -165,6 +166,8 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
   const cursors = createCursors({ installer, library, settings });
   // a cursor set drawn by the window (src/cursor-maker-service.ts)
   const cursorMaker = createCursorMaker({ userDataDir: userData, installer, library, cursors, log: diag });
+  // a hero's picture and movie of the user's own in the hero picker (src/hero-portrait-service.ts)
+  const heroPortraits = createHeroPortraits({ gamePath: () => settings.get('dotaGamePath'), userDataDir: userData, installer, library, log: diag });
   const adopt = createAdopt({ installer, library, schemaService });
   // what the app can be told after it shipped: a feature switched off with a reason, and dated
   // notices. Fire-and-forget, and everything it governs stays on until it says otherwise
@@ -278,7 +281,7 @@ export function createServices({ userData, appVersion, sendProgress, diag, fetch
 
   return {
     previewStore, settings, catalog, library, fingerprints, installer, presenceStatus, schemaService, updateImpact, cursors, adopt,
-    remoteConfig, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, menuPanels, ownMusic, cursorMaker, hudScale, effectEdit, effectFinder, rankLook, mapDecor, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview, wardRings, particleCheck, staleCarry,
+    remoteConfig, readyPresets, icons, toolchain, compiler, toolsKeeper, keepTools, gameIcons, modPreviews, arcana, mapLooks, menuBackground, menuPanels, ownMusic, cursorMaker, heroPortraits, hudScale, effectEdit, effectFinder, rankLook, mapDecor, heroPaint, abilityIcons, abilitySounds, buildUndo, heroPreview, wardRings, particleCheck, staleCarry,
     afterDeployMaster, deployAndApply, presets, importVpkPaths, importVpkBuffers, downloadStats, countInstall,
   };
 }

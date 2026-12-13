@@ -67,6 +67,7 @@ const ELECTRON_USERS = [
   'src/ipc-menu-panels.ts',
   'src/ipc-music.ts',
   'src/ipc-cursor.ts',
+  'src/ipc-portraits.ts',
   'src/ipc-pumpkin.ts',
   'src/ipc-settings.ts',
   'src/ipc-window.ts',

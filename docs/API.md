@@ -95,6 +95,7 @@ the code, not in this page.
 | [`src/hero-paint-service.ts`](#srchero-paint-servicets) | A hero recoloured part by part, as one record in My mods (issue #422; what the parts are is |
 | [`src/hero-particle-styles.ts`](#srchero-particle-stylests) |  |
 | [`src/hero-pedestals.ts`](#srchero-pedestalsts) | Each hero's own pedestal in the item builder: the one the person chose for the hero (settings |
+| [`src/hero-portrait-service.ts`](#srchero-portrait-servicets) | A hero's portrait in the hero picker of the user's own: the picture the grid shows and the movie |
 | [`src/hero-preview-fx.ts`](#srchero-preview-fxts) | The particles of a hero's 3D preview (src/hero-preview.ts), out of the game's files alone: each |
 | [`src/hero-preview-picks.ts`](#srchero-preview-picksts) | Equipment metadata used to build the desktop preview. |
 | [`src/hero-preview.ts`](#srchero-previewts) | The models of a hero as the item builder dresses it, for the 3D preview in the hero's window |
@@ -5147,6 +5148,110 @@ export function previewPedestal(ask: PedestalAsk, hero: string, worn: () => stri
 
 What the 3D preview stands `hero` on: the pedestal chosen, else the one a pick worn brings
  (`worn`), else the game's own (`stage`, the showcase's) unless it is hidden; and how high.
+
+## src/hero-portrait-service.ts
+
+A hero's portrait in the hero picker of the user's own: the picture the grid shows and the movie
+it plays while the pointer is on the hero. One record in My mods per hero.
+
+Neither needs Valve's compiler. A panorama picture is a small resource header with a PNG appended
+(src/vtex.ts), so the user's PNG goes after the header of the game's own file, cut by the window
+to that file's size. The few portraits the game keeps block-compressed take the header of a PNG
+portrait of the same size in the same folder. The picker's movie is a plain WebM the game keeps as
+a loose file under panorama/videos/heroes, and the pak carries it at that path.
+
+The files the user gave are kept in userData/hero-portraits by their sha1, so a record can be
+built again with nothing asked of the user. From main's looks/hero_portrait_service.rs.
+
+### `MAX_MOVIE`
+
+```ts
+export const MAX_MOVIE = 16 * 1024 * 1024
+```
+
+The most a picker movie may weigh; the game's own are 0.5 to 4.5 MB.
+
+### `MAX_STILL`
+
+```ts
+export const MAX_STILL = 4 * 1024 * 1024
+```
+
+The most one picture may weigh.
+
+### `heroOk`
+
+```ts
+export const heroOk = (hero: unknown): hero is string => typeof hero === 'string' && /^[a-z0-9_]{2,40}$/.test(hero)
+```
+
+A hero id as the game names its files after npc_dota_hero_.
+
+### `stillPaths`
+
+```ts
+export const stillPaths = (hero: string): [string, string] => [
+```
+
+The pictures of a hero the picker draws: the tall one of the grid first, then the wide one.
+
+### `moviePath`
+
+```ts
+export const moviePath = (hero: string): string => `panorama/videos/heroes/npc_dota_hero_${hero}.webm`
+```
+
+The movie the picker plays for a hero.
+
+### `Target`
+
+```ts
+export interface Target { path: string; width: number; height: number; header: Buffer }
+```
+
+A picture a portrait is written over: its path, its size, and the header the PNG goes after.
+
+### `targets`
+
+```ts
+export function targets(ix: Pick<VpkIndex, 'read' | 'paths'>, hero: string): Target[]
+```
+
+Where the hero's portraits go and what each is written with. A block-compressed picture takes
+ the header of a PNG picture of the same folder, of its size when there is one.
+
+### `portraitHeroes`
+
+```ts
+export function portraitHeroes(ix: Pick<VpkIndex, 'has' | 'paths'>): string[]
+```
+
+The heroes the picker has a portrait for, by id: the ones with a script of their own, so the
+ personas and the event looks stay out.
+
+### `portraitEntries`
+
+```ts
+export function portraitEntries(tg: Target[], stills: Record<string, string>, read: (name: string) => Buffer | null, movie: { path: string; webm: Buffer } | null): VpkEntry[]
+```
+
+The files of the pak: each picture after its header, and the movie at the picker's path.
+
+### `isPng`
+
+```ts
+export const isPng = (b: Buffer): boolean => b.length > 24 && b.subarray(0, 8).equals(PNG)
+```
+
+Whether these bytes are a PNG; and its width and height from its header.
+
+### `createHeroPortraits`
+
+```ts
+export function createHeroPortraits({ gamePath, userDataDir, installer, library, log = () => {} }: { gamePath: () => string | null | undefined; userDataDir: string; installer: PakInstaller; library: Pick<Library, 'list' | 'add' | 'update' | 'removeRecord'>; log?: (msg: string) => void; })
+```
+
+The service the portraits:* channels call.
 
 ## src/hero-preview-fx.ts
 

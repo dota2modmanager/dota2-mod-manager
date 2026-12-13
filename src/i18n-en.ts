@@ -326,6 +326,9 @@ const EN = {
   "Не та картинка": "Not the picture that was sent",
   "В папке игры нет курсоров (resource\\cursor)": "The game folder has no cursors (resource\\cursor)",
   "Свой курсор": "Own cursor",
+  "Картинка должна быть PNG до 4 МБ": "The picture has to be a PNG of up to 4 MB",
+  "Картинка не того размера: нужно {0}x{1}": "The picture is the wrong size: it has to be {0}x{1}",
+  "Портрет в выборе героя: {0}": "Hero picker portrait: {0}",
 } satisfies Record<string, string>;
 
 export default EN;

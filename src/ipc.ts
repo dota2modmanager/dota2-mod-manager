@@ -35,6 +35,7 @@ import { registerDressIpc } from './ipc-dress.ts';
 import { registerMenuPanelsIpc } from './ipc-menu-panels.ts';
 import { registerMusicIpc } from './ipc-music.ts';
 import { registerCursorIpc } from './ipc-cursor.ts';
+import { registerPortraitsIpc } from './ipc-portraits.ts';
 import { registerUnportedIpc } from './ipc-unported.ts';
 
 /** Register every channel the window can call. */
@@ -72,5 +73,6 @@ export function registerIpc(ctx: AppContext): void {
   registerMenuPanelsIpc(ctx);
   registerMusicIpc(ctx);
   registerCursorIpc(ctx);
+  registerPortraitsIpc(ctx);
   registerUnportedIpc(ctx);
 }
