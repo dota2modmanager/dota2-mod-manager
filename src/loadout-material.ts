@@ -24,7 +24,7 @@ function referenceIds(file: Buffer): Map<bigint, string> {
 export interface NativeMaterial { shader: string; floats: Record<string,number>; ints: Record<string,number>; vectors: Record<string,number[]>; textures: Record<string,string>; gemParams?: string[] }
 
 /** Legacy materials still use NTRO: follow the field offsets recorded in the resource itself. */
-function ntro(file: Buffer): Record<string,Json> {
+function ntro(file: Buffer, vectors?: [string, number][]): Record<string,Json> {
   const block = resourceBlock(file, 'NTRO').data, data = resourceBlock(file, 'DATA').data;
   const cstr = (b:Buffer, at:number) => { if(at<0||at>=b.length) throw Error('NTRO string out of range'); const end=b.indexOf(0,at); if(end<0) throw Error('NTRO string unterminated'); return b.toString('utf8',at,end); };
   const structs = new Map<string,{size:number;id:number;base:number;fields:Map<string,number>}>();
@@ -52,9 +52,17 @@ function ntro(file: Buffer): Record<string,Json> {
     if(name===undefined||value===undefined)continue;
     const first=at+data.readUInt32LE(at), n=data.readUInt32LE(at+4);if(n>4096)throw Error('NTRO parameter limit');
     const rows:Json[]=[];
-    for(let i=0;i<n;i++){const p=first+i*row.size,v=p+value;rows.push({m_name:cstr(data,p+name+data.readUInt32LE(p+name)),m_value:type==='Texture'?ids.get(data.readBigUInt64LE(v))??'':type==='Vector'?Array.from({length:4},(_,k)=>data.readFloatLE(v+k*4)):type==='Int'?data.readInt32LE(v):data.readFloatLE(v)});}
+    for(let i=0;i<n;i++){const p=first+i*row.size,v=p+value;if(type==='Vector'&&vectors)vectors.push([cstr(data,p+name+data.readUInt32LE(p+name)),v]);rows.push({m_name:cstr(data,p+name+data.readUInt32LE(p+name)),m_value:type==='Texture'?ids.get(data.readBigUInt64LE(v))??'':type==='Vector'?Array.from({length:4},(_,k)=>data.readFloatLE(v+k*4)):type==='Int'?data.readInt32LE(v):data.readFloatLE(v)});}
     out[field]=rows;
   }
+  return out;
+}
+
+/** Each vector parameter of an older (NTRO) material by its name, and where its four float32s lie in
+ * the DATA block: what a change of a colour writes over (src/map-optimize-files.ts tintMaterial). */
+export function ntroVectors(file: Buffer): [string, number][] {
+  const out: [string, number][] = [];
+  ntro(file, out);
   return out;
 }
 

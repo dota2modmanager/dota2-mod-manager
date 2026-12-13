@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { encodeKv3, resource, rerl } from './helpers/kv3-build.ts';
 import { resourceId } from '../src/resource.ts';
-import { readLoadoutMaterial, loadoutDescriptor } from '../src/loadout-material.ts';
+import { readLoadoutMaterial, loadoutDescriptor, ntroVectors } from '../src/loadout-material.ts';
+import { darkenMaterial } from '../src/map-optimize-files.ts';
 
 type Struct = { id: number; name: string; size: number; base: number; fields: [string, number][] };
 
@@ -85,4 +86,35 @@ test("a cube map reaches the preview only where the material switches it on", ()
   ] })]]);
   assert.equal(readLoadoutMaterial(material(true))!.textures.g_tCubeMap, 'materials/models/cubemaps/glossy_cube_tga_4cca90d9.vtex');
   assert.equal(readLoadoutMaterial(material(false))!.textures.g_tCubeMap, undefined, 'every material names a default one; only a switched-on one is sampled');
+});
+
+/** An older ground material: two vectors, a colour tint and a specular colour, as NTRO lays them out. */
+function ntroGround(): Buffer {
+  const structs: Struct[] = [
+    { id: 1, name: 'MaterialParam_t', size: 4, base: 0, fields: [['m_name', 0]] },
+    { id: 2, name: 'MaterialParamVector_t', size: 20, base: 1, fields: [['m_value', 4]] },
+    { id: 4, name: 'MaterialResourceData_t', size: 16, base: 0, fields: [['m_shaderName', 0], ['m_vectorParams', 8]] },
+  ];
+  // root (16) | two vectors (40) | strings
+  const data = Buffer.alloc(16 + 40);
+  const strings: Buffer[] = [];
+  let end = data.length;
+  const str = (s: string) => { const at = end; strings.push(Buffer.from(`${s}\0`)); end += s.length + 1; return at; };
+  data.writeUInt32LE(str('blend.vfx'), 0);
+  data.writeUInt32LE(16 - 8, 8); data.writeUInt32LE(2, 12);
+  [['g_vColorTint0', [1, 0.5, 0.25, 1]], ['g_vSpecular', [1, 1, 1, 1]]].forEach(([n, v], i) => {
+    const at = 16 + i * 20;
+    data.writeUInt32LE(str(n as string) - at, at);
+    (v as number[]).forEach((x, k) => data.writeFloatLE(x, at + 4 + k * 4));
+  });
+  return resource([['RERL', rerl([])], ['NTRO', ntroBlock(structs)], ['DATA', Buffer.concat([data, ...strings])]]);
+}
+
+test('an NTRO material tells where each vector lies, and its colour tint comes out darker there', () => {
+  const file = ntroGround();
+  assert.deepEqual(ntroVectors(file), [['g_vColorTint0', 20], ['g_vSpecular', 40]]);
+  const m = readLoadoutMaterial(darkenMaterial(file, 0.5))!;
+  assert.deepEqual(m.vectors.g_vColorTint0, [0.5, 0.25, 0.125, 1]);
+  assert.deepEqual(m.vectors.g_vSpecular, [1, 1, 1, 1]);
+  assert.throws(() => darkenMaterial(ntroMaterial(), 0.5), /no colour tint/);
 });

@@ -298,7 +298,20 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
     map's zones' light (`weatherLight`), the game's terrain and weather items and the default
     weather, the player's video settings, and `grounds` empty as main sends it. On this machine
     12 terrains, the 9 weathers and Default Weather, 10 looks and 47 video settings, 1.6 s the
-    first time and 2 ms after. `map`, `lineStyle` and the samples wait for the map Optimization port.
+    first time and 2 ms after. `map` and `lineStyle` wait for the map record's port.
+  - Optimization's steps (`decor:install` groups, `decor:state` counts and samples;
+    `src/map-optimize.ts`, `src/map-optimize-files.ts`, `src/map-optimize-samples.ts`,
+    `src/map-walk.ts`, `src/map-fow.ts`, `src/fx-in-use.ts`, `src/highground.ts` grids,
+    `src/map-decor.ts`, `src/map-decor-pak.ts`): from `looks/map_optimize.rs`, `fx_in_use.rs`,
+    `map_fow.rs`, `map_decor.rs` and the grid readers of `highground.rs`. The two groups of before
+    became main's 19 steps: grass and critters, stains, small debris and rocks, waterfalls and the
+    river, the map's effects, rays and fires, the towers', couriers' and events' effects, the
+    weather, the fog's sharp edge, the trees made lighter, and the dusk and dark grounds (the map
+    record's now). The navigation grid keeps what blocks the way and Roshan's pits, the Radiant
+    bushes' model is pointed at the transparent material, and a particle the game, the item table
+    or another installed mod still plays is spared. On this machine's game the plan comes in 2.8 s
+    and is main's to the entry: 5,346 files in the same groups with the same fills, the same
+    samples.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

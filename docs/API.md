@@ -78,6 +78,7 @@ the code, not in this page.
 | [`src/file-tx.ts`](#srcfile-txts) | All of it, or none of it. |
 | [`src/fingerprints.ts`](#srcfingerprintsts) | Fingerprint index: fetch + cache the fp -> mod identity map published alongside the |
 | [`src/folder-size.ts`](#srcfolder-sizets) | Bytes under a folder: the number Settings shows beside each cache, and the one the removal |
+| [`src/fx-in-use.ts`](#srcfx-in-usets) | The particles Optimization may not silence (src/map-optimize.ts), because something that plays |
 | [`src/game-icons.ts`](#srcgame-iconsts) | Item pictures taken from the installed game instead of scraped off a wiki. |
 | [`src/game-launch.ts`](#srcgame-launchts) | What the app sees of the game after Play: whether Dota is open (src/game-watch.ts, for the |
 | [`src/game-repair.ts`](#srcgame-repairts) | Putting the game back after something else changed it (src/game-upkeep.ts runs this at start |
@@ -104,6 +105,7 @@ the code, not in this page.
 | [`src/hero-preview-picks.ts`](#srchero-preview-picksts) | Equipment metadata used to build the desktop preview. |
 | [`src/hero-preview.ts`](#srchero-previewts) | The models of a hero as the item builder dresses it, for the 3D preview in the hero's window |
 | [`src/hero-showcase.ts`](#srchero-showcasets) | How the game stages a hero on its loadout, for the 3D preview (issue #417), out of the game's |
+| [`src/highground.ts`](#srchighgroundts) | The map's two grids, as main's looks/highground.rs reads them: Dota's navigation grid |
 | [`src/hud-repatch.ts`](#srchud-repatchts) | A HUD mod carried over to a patched Dota, where it was switched off before (src/game-repair.ts), |
 | [`src/hud-scale-service.ts`](#srchud-scale-servicets) | The in-game HUD laid out by hand, as a record in My mods (issue #420; the CSS is |
 | [`src/hud-scale.ts`](#srchud-scalets) | The in-game HUD laid out by hand (issues #420 and later): the stylesheet that lays the HUD out, |
@@ -166,19 +168,25 @@ the code, not in this page.
 | [`src/lz4.ts`](#srclz4ts) | LZ4 block format: literals and back-references, the compression Valve's KV3 writer uses |
 | [`src/main-window.ts`](#srcmain-windowts) | The one window the app has: its size on the screen it opens on, the single page it may show, |
 | [`src/map-base.ts`](#srcmap-basets) | What the map the Optimization window builds is made from (main's looks/map_base.rs): the game's |
-| [`src/map-decor.ts`](#srcmap-decorts) | The map without its decor: grass, flowers, ferns and critters, or stones, bones, debris and the |
+| [`src/map-decor-pak.ts`](#srcmap-decor-pakts) | The pak of the Optimization groups asked for (main's looks/map_decor.rs decor_pak): each file of |
+| [`src/map-decor.ts`](#srcmap-decorts) | Optimization: what the window takes off the map, group by group, as a record in My mods (main's |
 | [`src/map-entities.ts`](#srcmap-entitiests) | What the map's entity lumps (maps/dota/entities/*.vents_c) say about its light, for the |
+| [`src/map-fow.ts`](#srcmap-fowts) | The fog of war's edge for the Optimization window (src/map-optimize.ts, group "fowEdge"; main's |
 | [`src/map-ground.ts`](#srcmap-groundts) | Ground from another of the game's maps for the Optimization window (main's looks/map_ground.rs): |
 | [`src/map-layers.ts`](#srcmap-layersts) | The trees and props of the map's world layers, put into the 3D view's copy of the map (main's |
 | [`src/map-lights.ts`](#srcmap-lightsts) | The light of a map's zones for the Optimization window's 3D map (main's looks/map_build.rs |
 | [`src/map-looks-service.ts`](#srcmap-looks-servicets) | Towers and trees from the game's own looks, per side, built in the app (issues #446, #421). |
 | [`src/map-meshopt.ts`](#srcmap-meshoptts) | The map's geometry in meshoptimizer's codecs (main's looks/meshopt.rs), so the Optimization |
 | [`src/map-mod-trees.ts`](#srcmap-mod-treests) | A catalog Trees mod shown on the Optimization window's map before it goes in (main's |
+| [`src/map-optimize-files.ts`](#srcmap-optimize-filests) | What goes in place of a file Optimization takes (src/map-optimize.ts; main's looks/map_optimize.rs): |
+| [`src/map-optimize-samples.ts`](#srcmap-optimize-samplests) | What the Optimization window's 3D scene shows for each group (main's looks/map_optimize.rs samples): |
+| [`src/map-optimize.ts`](#srcmap-optimizets) | What the Optimization window can take out of the game, group by group (main's looks/map_optimize.rs, |
 | [`src/map-overlays.ts`](#srcmap-overlaysts) | The map's overlays (F_OVERLAY: the rune's cracks, blood, the paths' edges, the Dire's stones) put |
 | [`src/map-paint.ts`](#srcmap-paintts) | A catalog terrain that is a pak of materials, as the Optimization window's 3D map takes it (main's |
 | [`src/map-scene-materials.ts`](#srcmap-scene-materialsts) | What the light copy of the map keeps of each material of the toolchain's export (main's |
 | [`src/map-scene.ts`](#srcmap-scenets) | The whole map in 3D for the Optimization window (main's looks/map_scene.rs): the map's world |
 | [`src/map-terrain.ts`](#srcmap-terraints) | The map the Optimization window's 3D view draws, by the name the window gives (main's |
+| [`src/map-walk.ts`](#srcmap-walkts) | Which of the map's props a hero walks through, read off its navigation grid (main's |
 | [`src/map-world-node.ts`](#srcmap-world-nodets) | What the map's world node (maps/dota/worldnodes/n0.vwnod_c) says of the static props that the |
 | [`src/map-world.ts`](#srcmap-worldts) | The game's whole map, light enough for the Optimization window (main's model_glb.rs map_world): |
 | [`src/match-app.ts`](#srcmatch-appts) | Match mode (src/match-mode.ts) handed what it needs of the running app: Dota closed and started, |
@@ -278,6 +286,7 @@ the code, not in this page.
 | [`src/remove-everything.ts`](#srcremove-everythingts) | Taking out everything the app put into the game, in one go. |
 | [`src/repo-stars.ts`](#srcrepo-starsts) | How many stars the project has on GitHub, for the Home screen (renderer/home/). |
 | [`src/resource-compiler.ts`](#srcresource-compilerts) | resourcecompiler.exe: Valve's compiler from the Dota 2 Workshop Tools, run on sources the app |
+| [`src/resource-rename.ts`](#srcresource-renamets) | A compiled file with paths it names given new names (main's formats/resource.rs renamed): in its |
 | [`src/resource.ts`](#srcresourcets) | Compiled Source 2 resources at the block level: the blocks of a file, one replaced by new bytes, |
 | [`src/safe-zip.ts`](#srcsafe-zipts) | The one door every foreign archive comes through. |
 | [`src/schema-build.ts`](#srcschema-buildts) | Building the item table (src/schema-service.ts is the door: what goes into the table, when it is |
@@ -4032,6 +4041,82 @@ export function folderSize(dir: string): number
 
 Bytes under a folder, however deep. A folder that is not there holds nothing.
 
+## src/fx-in-use.ts
+
+The particles Optimization may not silence (src/map-optimize.ts), because something that plays
+uses them (main's looks/fx_in_use.rs).
+
+Optimization takes whole folders of effects out (the events', the couriers', the rain's) and the
+map's own ambience, each made a particle that shows nothing, in a pak that loads early. A file of
+those folders is not always ambience: the item table swaps a gameplay effect for one of them (a
+teleport, the bottle, Mjollnir's shield of an event), an ability's effect names one as a child,
+and a mod of the catalog builds its abilities out of them. Silenced, the teleport did not show,
+and a hero mod's abilities played with pieces of their effects missing.
+
+So a particle stays when anything outside what is being silenced reaches it, child after child:
+any other particle of the game, the item table's swap of an effect that is not itself silenced,
+or a mod the user has installed (its own particles and every particle they name).
+
+### `FxGraph`
+
+```ts
+export interface FxGraph { refs: Map<string, string[]>; swaps: [string, string][] }
+```
+
+The game's particles and the particles each names, and the item table's swaps of one for another;
+every path compiled ("particles/x.vpcf_c") and in lower case.
+
+### `compiled`
+
+```ts
+export function compiled(p: string): string
+```
+
+A particle path as the archive holds it.
+
+### `swapsOf`
+
+```ts
+export function swapsOf(itemsGame: Buffer | string): [string, string][]
+```
+
+The item table's "asset" particle swapped for its "modifier" particle.
+
+### `graphOfSteps`
+
+```ts
+export function* graphOfSteps(pak: VpkIndex): Generator<typeof PAUSE, FxGraph>
+```
+
+Every particle of `pak` and what it names; a pause after each stretch of files.
+
+### `graphSteps`
+
+```ts
+export function* graphSteps(pak: VpkIndex, dirPath: string): Generator<typeof PAUSE, FxGraph>
+```
+
+The game's graph, read once per version of pak01 (Dota's update makes a new one).
+
+### `inUse`
+
+```ts
+export function inUse(graph: FxGraph, silenced: Set<string>, more: Iterable<string>): Set<string>
+```
+
+Of the particles `silenced` would take out, those something else uses: reached from any particle
+of the game not in it, from the item table's swap of one not in it, or from `more` (a mod's own
+particles and those they name), and on from each through what it names.
+
+### `modsParticles`
+
+```ts
+export function modsParticles(paks: string[]): Set<string>
+```
+
+The particles the user's installed mods bring and name: each of their VPKs read for its particles'
+paths and the particles those name. A pak that cannot be read gives nothing.
+
 ## src/game-icons.ts
 
 Item pictures taken from the installed game instead of scraped off a wiki.
@@ -5880,6 +5965,46 @@ The stage for a hero.
 @param script    the hero's script, for its LoadoutScale
 @param keys      the entries to look for, the most particular first: the body's model, then the hero
 ```
+
+## src/highground.ts
+
+The map's two grids, as main's looks/highground.rs reads them: Dota's navigation grid
+(maps/dota.gnv: a cell's flags, bit 0 walkable) and its height grid (maps/dota.vhcg: a coarse
+128-unit grid whose subdivided cells hold a fine heightfield). Optimization reads them to keep the
+props a hero walks around (src/map-walk.ts); the high-ground line traces its ramps on them.
+The numbers are float32s, as in main, so a height lands where main's lands.
+
+### `GridNav`
+
+```ts
+export interface GridNav
+```
+
+Dota's navigation grid.
+
+### `parseGridNav`
+
+```ts
+export function parseGridNav(data: Buffer): GridNav
+```
+
+The navigation grid out of maps/dota.gnv; throws on a file that is not one.
+
+### `HeightGrid`
+
+```ts
+export interface HeightGrid
+```
+
+Dota's height grid.
+
+### `parseHeightGrid`
+
+```ts
+export function parseHeightGrid(data: Buffer): HeightGrid
+```
+
+The height grid out of maps/dota.vhcg; throws on a file that is not one.
 
 ## src/hud-repatch.ts
 
@@ -9464,6 +9589,15 @@ export interface NativeMaterial { shader: string; floats: Record<string,number>;
 
 Native shader parameters stay separate so zero-valued flags and packed masks survive export.
 
+### `ntroVectors`
+
+```ts
+export function ntroVectors(file: Buffer): [string, number][]
+```
+
+Each vector parameter of an older (NTRO) material by its name, and where its four float32s lie in
+the DATA block: what a change of a colour writes over (src/map-optimize-files.ts tintMaterial).
+
 ### `readLoadoutMaterial`
 
 ```ts
@@ -9902,40 +10036,12 @@ export function takeCatalogMap(zip: string, to: string): void
 The maps/dota.vpk out of a catalog terrain's archive, written to `to`; an archive with a pak of
  materials instead has the pak kept beside it (catalogPak).
 
-## src/map-decor.ts
+## src/map-decor-pak.ts
 
-The map without its decor: grass, flowers, ferns and critters, or stones, bones, debris and the
-stains on the ground, gone from the map, as a record in My mods.
-
-The list is the map's own, read each time it is built: every material the map names, and every
-material of each model it names, out of the map in force (a whole-map terrain's in the language
-folder, else the game's) and its models in pak01. A hand-kept list goes stale with every patch
-(ArdysaModsTools keeps 646 paths, 195 of them still on the map of 2026-11-04); this one is rebuilt
-after an update, like the HUD scale.
-
-A material, not a model, is what goes: most of the decor is baked into the map's own meshes
-(worldnodes/*agg_prop_flowers*), which no file in pak01 replaces, but those meshes draw with
-pak01's materials. Each decor material is a copy of the game's dev/transparent, which draws
-nothing and casts no shadow. tools/toolsnodraw was tried first: the game draws its "NODRAW"
-texture. Trees, buildings, cliffs, water, the ground and everything a player plays around are
-left alone (bench, 2026-11-04). What is left of a mesh costs nothing to speak of: on an RTX 4060
-both groups off gave 1-2% more FPS at each spot of the map (dota:bench --fps, 2026-11-06).
-
-### `DecorGroup`
-
-```ts
-export type DecorGroup = 'plants' | 'debris'
-```
-
-The two kinds of decor, each switched on its own.
-
-### `DECOR_GROUPS`
-
-```ts
-export const DECOR_GROUPS: DecorGroup[] = ['plants', 'debris']
-```
-
-_No description in the source._
+The pak of the Optimization groups asked for (main's looks/map_decor.rs decor_pak): each file of
+theirs with what goes in its place (src/map-optimize-files.ts). The map of one's own builds its pak
+here too, with a look: another map's ground in place of this one's, the ground in a colour, and
+files that go in under or over everything else.
 
 ### `BLANK`
 
@@ -9945,37 +10051,82 @@ export const BLANK = 'materials/dev/transparent.vmat_c'
 
 The material every decor material becomes: the game's own, which draws nothing.
 
-### `DecorGenerated`
+### `Look`
 
 ```ts
-export interface DecorGenerated { decor: DecorGroup[] }
+export interface Look
 ```
 
-What a decor record was built from.
-
-### `decorMaterialsSteps`
-
-```ts
-export function* decorMaterialsSteps(map: VpkIndex, pak: VpkIndex): Generator<typeof PAUSE, Record<DecorGroup, string[]>>
-```
-
-Each group's materials on `map`, in pak01, sorted. A pause after each stretch of files.
+The ground's look a build puts in: its tint over the map's own grounds (their materials), files
+that go in last as they are (the ground in polygons), and files that go in first (a catalog
+terrain's pak).
 
 ### `decorPak`
 
 ```ts
-export function decorPak(pak: VpkIndex, mats: Record<DecorGroup, string[]>, groups: DecorGroup[]): Buffer
+export function decorPak(pak: VpkIndex, plan: Plan, groups: readonly string[], ground: [string, string][] = [], look: Look = {}): Buffer
 ```
 
-The pak: each material of the groups asked for, as the blank one.
+The pak: `ground` (each of the map's grounds and the other map's in its place) written first, so the
+dusk and the dark darken the ground that is there; a file two groups take goes as the later has it.
+
+## src/map-decor.ts
+
+Optimization: what the window takes off the map, group by group, as a record in My mods (main's
+looks/map_decor.rs). The groups and what goes in place of each file are src/map-optimize.ts; the
+pak is src/map-decor-pak.ts. The map itself, and what goes on its ground, is the map record's.
+
+The list is the map's own, read each time it is built: every material, particle and model the map
+names, out of the map in force (a whole-map terrain's in the language folder, else the game's), and
+their materials in pak01. A hand-kept list goes stale with every patch (ArdysaModsTools keeps 646
+paths, 195 of them still on the map of 2026-11-04); this one is rebuilt after an update. On an RTX
+4060 plants and debris off gave 1-2% more FPS at each spot of the map (dota:bench --fps, 2026-11-06).
+
+Hands on from [`src/map-decor-pak.ts`](#srcmap-decor-pakts): `BLANK`, `decorPak`.
+
+### `LOOKS`
+
+```ts
+export const LOOKS = ['dusk', 'dark']
+```
+
+The names a map record keeps that are a look of the map, not one of Optimization's groups.
+
+### `DecorGenerated`
+
+```ts
+export interface DecorGenerated { decor: string[] }
+```
+
+What a decor record was built from.
 
 ### `clampGroups`
 
 ```ts
-export function clampGroups(raw: unknown): DecorGroup[]
+export function clampGroups(raw: unknown): Group[]
 ```
 
-The groups the window sent that are groups, each once, in their order.
+The groups the window sent that are groups, each once, in their order; the names from before the
+steps open into theirs.
+
+### `hidesBushes`
+
+```ts
+export function hidesBushes(records: LibRecord[]): boolean
+```
+
+Optimization is on and takes the grass off: the map of one's own then hides the Radiant bushes
+itself. A built maps/dota.vpk carries every world-node model, and the game reads those from it ahead
+of any pak, so the bush model rewritten in Optimization's pak never showed over a built map.
+
+### `otherModsPaks`
+
+```ts
+export function otherModsPaks(records: LibRecord[], langFolder: string): string[]
+```
+
+The VPKs of every other mod in My mods, on or off: Optimization's pak loads early and would win
+over a file of theirs, so the particles they bring and name are not silenced (src/fx-in-use.ts).
 
 ### `DecorState`
 
@@ -9983,7 +10134,7 @@ The groups the window sent that are groups, each once, in their order.
 export interface DecorState
 ```
 
-What the window shows: the groups on now, and how many materials each takes on this map.
+What the window shows: the record on now, each group's count on this map, and what the scene stands for each.
 
 ### `createMapDecor`
 
@@ -10123,6 +10274,54 @@ export function hiddenLayers(lumps: Buffer[]): Set<string>
 
 The world layers the map starts with switched off: each info_world_layer without the "visible
  at spawn" flag (spawnflags 1), the two bases' destruction layers on the default map.
+
+## src/map-fow.ts
+
+The fog of war's edge for the Optimization window (src/map-optimize.ts, group "fowEdge"; main's
+looks/map_fow.rs): the frame's last pass swapped for the game's own pass that draws the fog's edge
+as a line, its blur at 0.
+
+### `FOW_MATERIAL`
+
+```ts
+export const FOW_MATERIAL = 'materials/dev/deferred_post_process.vmat_c'
+```
+
+The material the game draws the frame's last pass with, the fog of war among it.
+
+### `FOW_FROM`
+
+```ts
+export const FOW_FROM = 'materials/dev/deferred_post_process_aghanim.vmat_c'
+```
+
+The game's material on the pass that draws the fog's edge as a line (the Aghanim's Labyrinth's).
+
+### `FOW_FLOATS`
+
+```ts
+export const FOW_FLOATS: [string, number][] = [
+```
+
+Its numbers for a fog that looks like the game's own: dark, no stars, no vignette, a thin line at
+its edge, the blur and the line's wobble at 0 (benched in main, 2026-12-11).
+
+### `FOW_TEXTURES`
+
+```ts
+export const FOW_TEXTURES: [string, string][] = [
+```
+
+The starfield and the nebula as the game's plain black, its alpha 1.
+
+### `sharpFow`
+
+```ts
+export function sharpFow(pak: VpkIndex): Buffer
+```
+
+The frame's last pass on the fog of war's line, its edge sharp: the game's Aghanim material with
+FOW_FLOATS and FOW_TEXTURES, named as the pass's own material.
 
 ## src/map-ground.ts
 
@@ -10507,6 +10706,298 @@ export function listedTrees(root: string): string[] | null
 
 The list an earlier unpacking left, if it finished.
 
+## src/map-optimize-files.ts
+
+What goes in place of a file Optimization takes (src/map-optimize.ts; main's looks/map_optimize.rs):
+the game's dev/transparent, one silent particle, another of the game's models, a ground material
+with its colour tints made darker, or bytes built from a file of the map.
+
+### `Fill`
+
+```ts
+export type Fill =
+```
+
+What goes in place of a file.
+
+### `MATERIAL`
+
+```ts
+export const MATERIAL: Fill = { kind: 'material' }
+```
+
+The fill of a material that draws nothing.
+
+### `PARTICLE`
+
+```ts
+export const PARTICLE: Fill = { kind: 'particle' }
+```
+
+The fill of a particle that shows nothing.
+
+### `sameFill`
+
+```ts
+export function sameFill(a: Fill, b: Fill): boolean
+```
+
+Whether two fills are the same, as main's Fill compares.
+
+### `darkenMaterial`
+
+```ts
+export const darkenMaterial = (file: Buffer, k: number) => tintMaterial(file, [k, k, k])
+```
+
+A material with every g_vColorTint (g_vColorTint0..3 of a terrain blend) times `k`, the alpha left.
+
+### `tintMaterial`
+
+```ts
+export function tintMaterial(file: Buffer, k: [number, number, number]): Buffer
+```
+
+The same, each channel by its own factor: the ground in a colour of the user's.
+
+### `SHARED_BUSH_MATERIAL`
+
+```ts
+export const SHARED_BUSH_MATERIAL = 'materials/models/props_tree/tree_oak_leaves_05.vmat'
+```
+
+Material shared between Radiant bushes (the world node's aggregate and nature props) and cuttable
+oaks (tree_oak_01/01b, skin 5): kept out of every material group so trees keep their leaves; the
+world node's bush models carrying it are rewritten in `grass` instead.
+
+### `hideModelMaterial`
+
+```ts
+export function hideModelMaterial(file: Buffer, mat: string): Buffer
+```
+
+A compiled model with every reference to `mat` (RERL and the KV3 blocks) pointing at the
+transparent material, its draw calls and geometry intact.
+
+### `silentParticle`
+
+```ts
+export function silentParticle(file: Buffer): Buffer
+```
+
+A particle that starts, shows nothing and ends: `file` with every renderer, emitter, operator,
+initializer and child taken out. What it names stays named: those are the game's own files.
+
+### `silentFrom`
+
+```ts
+export function silentFrom(pak: VpkIndex, particles: string[]): Buffer
+```
+
+The silent particle, made from the smallest particle of the plan that reads and writes back.
+
+## src/map-optimize-samples.ts
+
+What the Optimization window's 3D scene shows for each group (main's looks/map_optimize.rs samples):
+the map's own models the group takes away (or, for the trees, each tree and the one it becomes),
+the materials it turns transparent, and a few of its effects.
+
+### `Sample`
+
+```ts
+export interface Sample
+```
+
+What the scene stands for one group.
+
+### `samples`
+
+```ts
+export function samples(names: MapNames, pak: VpkIndex, plan: Plan): Record<Group, Sample>
+```
+
+A few of each group's things to stand in the scene, read off the map's names and the plan.
+
+## src/map-optimize.ts
+
+What the Optimization window can take out of the game, group by group (main's looks/map_optimize.rs,
+whose notes hold the measures behind each rule). Each group is a list of the game's compiled files
+and what goes in place of each (src/map-optimize-files.ts):
+
+- a material becomes the game's dev/transparent, which draws nothing and casts no shadow;
+- a particle becomes one silent particle, which starts, shows nothing and ends;
+- a ground material (the map's terrain blends) keeps its pictures with its tints darker: dusk, or dark;
+- a tree becomes a lighter tree: the lightest of its own kind (treesSimple), or of the whole map (trees).
+
+The window sets each kind of thing by a slider of steps, each step a group of its own: plants are
+critters and grass, debris is stains, smallRocks and rocks, water is waterfalls and the river,
+light is rays and fires. The groups the app wrote before the steps still open into all of theirs.
+Both Roshan pits stay on every step, and props that block the way stay (src/map-walk.ts).
+
+The map's groups are read off the map in force each time (the materials, particles and models it
+names); the others off pak01 by their folders. Nothing is added: every path is one the game has.
+
+### `GROUPS`
+
+```ts
+export const GROUPS = ['critters', 'grass', 'stains', 'smallRocks', 'rocks', 'waterfalls', 'river', 'mapFx', 'rays', 'fires',
+```
+
+Every group, in the order the window lists them; the trees' two last, the whole map's winning.
+
+### `Group`
+
+```ts
+export type Group = (typeof GROUPS)[number]
+```
+
+One of the steps.
+
+### `DUSK`
+
+```ts
+export const DUSK = 0.65
+```
+
+How much of its colour a ground keeps in the dusk.
+
+### `DARK`
+
+```ts
+export const DARK = 0.4
+```
+
+How much of its colour a ground keeps in the dark.
+
+### `ALIASES`
+
+```ts
+export const ALIASES: [string, Group[]][] = [
+```
+
+The groups before the steps (or before rocks split), each the steps it covers.
+
+### `expand`
+
+```ts
+export function expand(names: Iterable<string>): Group[]
+```
+
+Group names as the window or an older record sent them: each known group once, aliases opened out, in GROUPS' order.
+
+### `Plan`
+
+```ts
+export type Plan = Map<Group, [string, Fill][]>
+```
+
+Each group's files, in GROUPS' order; a group with nothing on this map is empty.
+
+### `isRoshanPit`
+
+```ts
+export const isRoshanPit = (m: string) => ['props_nature/cliff_wall003', 'props_rock/crystal_01', 'props_debris/bad_sticks001'].some((x) => m.startsWith(`materials/models/${x}`))
+```
+
+Materials that build or rim the two Roshan pits, kept out of every group.
+
+### `isBlockingDebris`
+
+```ts
+export const isBlockingDebris = (m: string) => m.startsWith('materials/models/props_debris/wood_fence001')
+```
+
+Fences that block the way, kept out of smallRocks even without a navigation grid.
+
+### `materialGroup`
+
+```ts
+export function materialGroup(m: string): Group | null
+```
+
+The group a material of the map belongs to, if any.
+
+### `isDestruction`
+
+```ts
+export const isDestruction = (p: string) => /_dest(ruction)?(_|.|$)/.test(p)
+```
+
+A building's destruction effect: kept whole, since a building falls through it.
+
+### `treeKind`
+
+```ts
+export function treeKind(model: string): string
+```
+
+A tree's kind: its model's name without the numbers and letters of its variants (dire_tree004b is dire_tree).
+
+### `pakParticleGroup`
+
+```ts
+export function pakParticleGroup(p: string): Group | null
+```
+
+The group of a particle of pak01 by its folder, if it is one the window takes out whole.
+
+### `modelWeight`
+
+```ts
+export function modelWeight(pak: VpkIndex, path: string): number | null
+```
+
+How heavy a compiled model is to draw, by its bytes: its file and every mesh it names.
+
+### `isTree`
+
+```ts
+export const isTree = (m: string) => m.startsWith('models/props_tree/') && !/(stump|grow|cut|destr|fall|sapling)/.test(m)
+```
+
+A tree the map stands, and not a stump, a sapling or a tree being cut.
+
+### `MapNames`
+
+```ts
+export interface MapNames { mats: Set<string>; fx: Set<string>; models: string[] }
+```
+
+The map's materials (its models' own among them), the particles it starts, and its models, in the order first named.
+
+### `mapNamesSteps`
+
+```ts
+export function* mapNamesSteps(map: VpkIndex, pak: VpkIndex): Generator<typeof PAUSE, MapNames>
+```
+
+The names the map holds, read out of every file of it and its models' files in pak01; a pause after each stretch.
+
+### `resolvedGroup`
+
+```ts
+export function resolvedGroup(m: string, walk: MapWalk | null): Group | null
+```
+
+A material's group on the map: materialGroup with the navigation grid's say and what play wears.
+
+### `planSteps`
+
+```ts
+export function* planSteps(map: VpkIndex, pak: VpkIndex, pakDir: string, names?: MapNames): Generator<typeof PAUSE, Plan>
+```
+
+Each group's files on `map`, with what goes in place of each; `pakDir` keys the particle graph.
+
+### `spareSteps`
+
+```ts
+export function* spareSteps(plan: Plan, pak: VpkIndex, pakDir: string, more: Set<string>): Generator<typeof PAUSE, void>
+```
+
+The particles of the plan something that plays uses taken back out of it (src/fx-in-use.ts): the
+game's own effects and swaps, and `more`, the particles the user's installed mods bring and name.
+
 ## src/map-overlays.ts
 
 The map's overlays (F_OVERLAY: the rune's cracks, blood, the paths' edges, the Dire's stones) put
@@ -10773,6 +11264,90 @@ export function createMapTerrain({ userData, glb, toolchain, world, getGamePath,
 ```
 
 The 3D view's maps, by name, and the catalog terrains' looks.
+
+## src/map-walk.ts
+
+Which of the map's props a hero walks through, read off its navigation grid (main's
+looks/map_optimize.rs map_walkability; the measures behind each rule are in its notes): props a
+hero can walk through are clutter Optimization may take; props that block the way stay, and so
+does every material a tower, building, shop, fountain, cuttable tree or other piece of play wears.
+Also the world node's bush models that share their leaves with cuttable oaks (shared_bush_models).
+
+### `WALKABLE_MIN_PCT`
+
+```ts
+export const WALKABLE_MIN_PCT = 50
+```
+
+Minimum share (%) of ground-level in-bounds instances on walkable cells for a `smallRocks`
+material to stay hidden rather than be kept as an obstacle.
+
+### `AUTO_CLUTTER_MIN_PCT`
+
+```ts
+export const AUTO_CLUTTER_MIN_PCT = 60
+```
+
+Minimum walkable share (%) to take an unlisted decorative-folder material as clutter (with at
+least one instance whose whole 3x3 is walkable).
+
+### `WalkStats`
+
+```ts
+export interface WalkStats { inBounds: number; walkable: number; all3x3: number; groundTotal: number; groundWalkable: number }
+```
+
+Walkability counts for one material's placed instances.
+
+### `blocksPathing`
+
+```ts
+export const blocksPathing = (s: WalkStats) => s.groundTotal > 0 && s.groundWalkable * 100 < s.groundTotal * WALKABLE_MIN_PCT
+```
+
+At ground level inside the playable area, and blocking the way on more than half its instances.
+
+### `isWalkableClutter`
+
+```ts
+export const isWalkableClutter = (s: WalkStats)
+```
+
+Clearly walkable in playable space, and not only perched along cliff corners.
+
+### `MapWalk`
+
+```ts
+export interface MapWalk { stats: Map<string, WalkStats>; protectedMats: Set<string> }
+```
+
+Each placed material's walkability, and the materials a piece of play wears.
+
+### `mapWalkability`
+
+```ts
+export function mapWalkability(map: VpkIndex, pak: VpkIndex): MapWalk | null
+```
+
+Walkability of every placed prop material on `map`, and every material a piece of play wears;
+null when the map has no maps/dota.gnv.
+
+### `lumpsOf`
+
+```ts
+export function lumpsOf(map: VpkIndex): Buffer[]
+```
+
+The map's entity lumps, as files.
+
+### `sharedBushModels`
+
+```ts
+export function sharedBushModels(map: VpkIndex, pak: VpkIndex): [string, Fill][]
+```
+
+The world node's bush models (aggregates, or props_nature scene objects, never a tree's) that wear
+SHARED_BUSH_MATERIAL, rewritten to wear the transparent one with their draw calls kept.
 
 ## src/map-world-node.ts
 
@@ -17442,6 +18017,21 @@ export type ResourceCompiler = ReturnType<typeof createResourceCompiler>
 
 The compiler as the IPC and the builder take it.
 
+## src/resource-rename.ts
+
+A compiled file with paths it names given new names (main's formats/resource.rs renamed): in its
+RERL block, ids with them, and in every KV3 block. A block that does not read as KV3 is left as it
+is, and so is the whole file when it has no blocks to read. Optimization points the Radiant bushes'
+model at the transparent material this way (src/map-optimize-files.ts).
+
+### `renamed`
+
+```ts
+export function renamed(file: Buffer, rename: Rename): Buffer
+```
+
+The file with every path `rename` gives a new name renamed, in RERL and in every KV3 block.
+
 ## src/resource.ts
 
 Compiled Source 2 resources at the block level: the blocks of a file, one replaced by new bytes,
@@ -17516,6 +18106,14 @@ The file with `paths` added to the resources its RERL block names (those already
 once). A file with no RERL block is refused: adding a block is not done here. A path is named as
 the compiler names it, by its source: `colorwarp.vtex`, not the compiled `colorwarp.vtex_c`, so a
 compiled name given here loses its `_c` rather than going in as a reference nothing loads.
+
+### `setReferences`
+
+```ts
+export function setReferences(file: Buffer, names: string[]): Buffer
+```
+
+The file with its RERL block naming exactly `names`, in this order, each with its id.
 
 ## src/safe-zip.ts
 

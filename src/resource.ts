@@ -96,6 +96,11 @@ export function references(file: Buffer): string[] {
 export function withReferences(file: Buffer, paths: string[]): Buffer {
   const names = [...references(file)];
   for (const p of paths.map((x) => x.replace(/_c$/i, ''))) if (!names.includes(p)) names.push(p);
+  return setReferences(file, names);
+}
+
+/** The file with its RERL block naming exactly `names`, in this order, each with its id. */
+export function setReferences(file: Buffer, names: string[]): Buffer {
   const entries = Buffer.alloc(names.length * 16);
   const text: Buffer[] = [];
   let at = 8 + entries.length;
