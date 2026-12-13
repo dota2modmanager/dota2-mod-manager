@@ -322,6 +322,10 @@ const EN = {
   "Своя музыка: {0}": "Own music: {0}",
   "Песня больше {0} МБ": "The song is over {0} MB",
   "Нужен MP3 или WAV": "An MP3 or WAV is needed",
+  "Нет ни одного своего курсора": "Not one cursor of your own",
+  "Не та картинка": "Not the picture that was sent",
+  "В папке игры нет курсоров (resource\\cursor)": "The game folder has no cursors (resource\\cursor)",
+  "Свой курсор": "Own cursor",
 } satisfies Record<string, string>;
 
 export default EN;

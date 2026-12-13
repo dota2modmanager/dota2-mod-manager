@@ -39,8 +39,6 @@ export const UNPORTED: readonly string[] = [
   'creator:fromRecord',
   'creator:history',
   'creator:upload',
-  'cursor:install',
-  'cursor:state',
   'decor:ground',
   'decor:map',
   'decor:modModel',

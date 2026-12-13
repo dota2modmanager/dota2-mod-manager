@@ -50,6 +50,9 @@ the code, not in this page.
 | [`src/crash-watch.ts`](#srccrash-watchts) | Dota closing seconds after Play, told to the window with the mods that are new since it last |
 | [`src/creator-premod.ts`](#srccreator-premodts) | A draft as the catalog takes it: the archive h6rd/PreMod makes, and the rules the catalog's |
 | [`src/creator.ts`](#srccreatorts) | The author's drafts (issue #236, step 1): a mod being made for the catalog, kept on the author's |
+| [`src/cursor-files.ts`](#srccursor-filests) | The files Dota's cursors are made of, in game\\dota\\resource\\cursor: no compiler, no pak. |
+| [`src/cursor-maker-service.ts`](#srccursor-maker-servicets) | The service the cursor:* channels call (src/cursor-maker.ts): the game's cursors to draw over, |
+| [`src/cursor-maker.ts`](#srccursor-makerts) | A cursor set of the user's own (the Workshop's "Own cursor"): every cursor of the game drawn by the |
 | [`src/cursors.ts`](#srccursorsts) | Which cursor set is live, and which look a slot is wearing. |
 | [`src/deep-links.ts`](#srcdeep-linksts) | d2mm:// links: a preset or a single mod clicked anywhere on the system, and on Linux, telling |
 | [`src/dev-harness.ts`](#srcdev-harnessts) | The switches that let a script drive the window: a screenshot after some clicks (MM_SHOT and |
@@ -2592,6 +2595,210 @@ export type Creator = ReturnType<typeof createCreator>
 ```
 
 The store createCreator makes.
+
+## src/cursor-files.ts
+
+The files Dota's cursors are made of, in game\dota\resource\cursor: no compiler, no pak.
+
+Each cursor ("cursor_default", "cursor_spell_enemy"...) is a `.ani` (a RIFF ACON with one 32x32
+frame, the hotspot in its icon entry), a `.bmp` of 32x32, or four `_vsz0..3.bmp` of 32, 48, 72
+and 96 for the cursor sizes in the game's settings. The BMPs are 32-bit BGRA bottom-up with
+straight alpha. Their hotspots are in `cursor.res`, by the BMP's name without the extension, or
+by the cursor's own name for every size at once. From main's formats/cursor_files.rs.
+
+### `VSZ`
+
+```ts
+export const VSZ = [32, 48, 72, 96] as const
+```
+
+The pixel sizes of `_vsz0` to `_vsz3`.
+
+### `Spot`
+
+```ts
+export type Spot = [number, number]
+```
+
+A cursor's hotspot in pixels.
+
+### `bmpFromRgba`
+
+```ts
+export function bmpFromRgba(rgba: Uint8Array, w: number, h: number): Buffer
+```
+
+RGBA, top row first, as a 32-bit BMP the way Valve's are written.
+
+### `rgbaFromBmp`
+
+```ts
+export function rgbaFromBmp(d: Buffer): { rgba: Buffer; width: number; height: number }
+```
+
+A 32-bit (or 24-bit) uncompressed BMP back to RGBA, top row first, with its size.
+
+### `aniFromRgba`
+
+```ts
+export function aniFromRgba(rgba: Uint8Array, size: number, hot: Spot): Buffer
+```
+
+A one-frame animated cursor as Valve writes theirs: RIFF ACON, anih, LIST fram, one icon.
+
+### `aniHotspot`
+
+```ts
+export function aniHotspot(d: Buffer): Spot | null
+```
+
+The hotspot of an .ani's first frame, as its icon entry gives it.
+
+### `parseRes`
+
+```ts
+export function parseRes(text: string): Map<string, Spot>
+```
+
+cursor.res: every block with a hotx and a hoty, by name.
+
+### `writeRes`
+
+```ts
+export function writeRes(spots: Map<string, Spot>): string
+```
+
+cursor.res written back, the names sorted.
+
+## src/cursor-maker-service.ts
+
+The service the cursor:* channels call (src/cursor-maker.ts): the game's cursors to draw over,
+and the set built from what the window drew. The set is a cursor record like a catalog one
+(src/cursors.ts): the same loose files over resource\cursor, one set on at a time, packed back to
+a zip for sharing. The game's own cursors are read from the backup the first write over them
+kept, or from the folder when nothing was written there: never from a file another set wrote
+(backups\written.json). From main's looks/cursor_maker.rs.
+
+### `CursorPicture`
+
+```ts
+export interface CursorPicture { id: string; png: Buffer }
+```
+
+A picture the window drew from, as it sends one: its sha1 and its PNG.
+
+### `createCursorMaker`
+
+```ts
+export function createCursorMaker({ userDataDir, installer, library, cursors, log = () => {} }: { userDataDir: string; installer: Pick<Installer, 'backupsDir' | 'overlays' | 'requireGameFolder' | 'remove' | 'ensureCursorStore' | 'masterIsOff'>; library: Pick<Library, 'list' | 'add' | 'update'>; /** the cursor sets' rules: one on at a time, and the master switch over them (src/cursors.ts) */ cursors: { disableOtherCursors(exceptId: string | null | undefined): string[]; applyMasterToCursors(enabled: boolean): void }; log?: (msg: string) => void; })
+```
+
+The service the cursor:* channels call.
+
+## src/cursor-maker.ts
+
+A cursor set of the user's own (the Workshop's "Own cursor"): every cursor of the game drawn by the
+window, from one picture or one picture per cursor, and written here as Valve's files
+(src/cursor-files.ts). This half is what a set is made of; src/cursor-maker-service.ts puts it in
+My mods as a cursor record like a catalog one. From main's looks/cursor_maker.rs.
+
+### `RES`
+
+```ts
+export const RES = 'cursor.res'
+```
+
+The cursors' hotspot file.
+
+### `GameCursor`
+
+```ts
+export interface GameCursor { name: string; ani: boolean; single: boolean; vsz: boolean }
+```
+
+The files one cursor of the game is made of.
+
+### `Drawn`
+
+```ts
+export interface Drawn { name: string; hot: [number, number]; pngs: Map<number, Buffer> }
+```
+
+A cursor drawn by the window: its hotspot as a share of the picture, and a PNG per size.
+
+### `SentCursor`
+
+```ts
+export type SentCursor = { name: string; hot?: number[]; pngs?: Record<string, Uint8Array | null | undefined> }
+```
+
+A drawn cursor as the window sends it.
+
+### `drawnOf`
+
+```ts
+export const drawnOf = (list: SentCursor[]): Drawn[] => list.map((d) => ({ name: String(d.name), hot: [Number(d.hot?.[0] ?? 0), Number(d.hot?.[1] ?? 0)], pngs: new Map(Object.entries(d.pngs ?? {}).filter((e): e is [string, Uint8Array] => !!e[1] && /^\d+$/.test(e[0])).map(([k, v]) => [Number(k), Buffer.from(v)])), }))
+```
+
+[{ name, hot: [x, y], pngs: { "32": bytes, ... } }] as the window sends them.
+
+### `filesOf`
+
+```ts
+export function filesOf(c: GameCursor): [string, number][]
+```
+
+The files a cursor is written as, each with the size of its picture.
+
+### `cursorsOf`
+
+```ts
+export function cursorsOf(names: Iterable<string>): GameCursor[]
+```
+
+The cursors a folder listing holds, by the names of their files.
+
+### `pixelsOf`
+
+```ts
+export function pixelsOf(png: Buffer): { rgba: Buffer; width: number; height: number }
+```
+
+A PNG's pixels, or an error in words.
+
+### `setFiles`
+
+```ts
+export function setFiles(game: GameCursor[], gameRes: Map<string, Spot>, drawn: Drawn[]): [string, Buffer][]
+```
+
+The files of a set: every drawn cursor in the files its game cursor is made of, and cursor.res
+ with the drawn hotspots over the game's.
+
+### `pngUri`
+
+```ts
+export const pngUri = (png: Buffer): string => `data:image/png;base64,${png.toString('base64')}`
+```
+
+A PNG as a data URI, the way the window shows pictures.
+
+### `CursorPack`
+
+```ts
+export interface CursorPack { id: string; cursors: Record<string, { picture: string; hot: [number, number] }> }
+```
+
+A cosmetic's cursor set as the window lists it: each cursor's picture and hotspot (a share).
+
+### `packsIn`
+
+```ts
+export function packsIn(cursorDir: string): CursorPack[]
+```
+
+The cursor sets the game ships for its cosmetics (resource\cursor\valve\* and workshop\*): a BMP
+ per cursor and a cursor.res of their own.
 
 ## src/cursors.ts
 
