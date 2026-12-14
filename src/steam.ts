@@ -2,7 +2,7 @@
 //
 // Only the first step differs by platform. Windows keeps the answer in the registry; Linux
 // keeps it in a folder whose name depends on how Steam was installed, and there are four
-// plausible ones. Everything after that is Steam's own layout rather than the platform's:
+// plausible ones; macOS keeps it in one, under Application Support. Everything after that is Steam's own layout rather than the platform's:
 // libraryfolders.vdf lists the other drives, the game sits under steamapps/common, and both
 // read the same on either system.
 import { execFile, execFileSync } from 'node:child_process';
@@ -13,6 +13,7 @@ import path from 'node:path';
 import { insideJail } from './write-jail.ts';
 
 const WINDOWS = process.platform === 'win32';
+const MAC = process.platform === 'darwin';
 
 /** The value `reg query` printed for one entry, or null when it printed none. */
 export function regValue(stdout: string): string | null {
@@ -58,6 +59,16 @@ export function linuxSteamRoots(home = os.homedir(), env: NodeJS.ProcessEnv = pr
   return [join(home, '.steam', 'steam'), join(home, '.steam', 'root'), join(xdg, 'Steam'), join(home, '.var', 'app', 'com.valvesoftware.Steam', 'data', 'Steam')];
 }
 
+/** Where Steam lives on macOS: one folder, the client's own data under Application Support. */
+export function macSteamRoots(home = os.homedir()): string[] {
+  return [path.posix.join(home, 'Library', 'Application Support', 'Steam')];
+}
+
+/** Where Steam may live on a system that is not Windows: the macOS folder on a Mac, else Linux's. */
+export function unixSteamRoots(home = os.homedir(), env: NodeJS.ProcessEnv = process.env, mac = MAC): string[] {
+  return mac ? macSteamRoots(home) : linuxSteamRoots(home, env);
+}
+
 /* Steam spelled it SteamApps for years and steamapps after that. Windows does not care and
  * Linux does, so the folder that is actually on disk decides.
  */
@@ -93,15 +104,15 @@ let registryRoot: { root: string | null } | null = null;
  * empty folder in the tests, so a developer's own Steam stays out of them), else the registry on
  * Windows or the usual folders elsewhere. The real registry is read once a run.
  */
-export function steamInstallRoot({ env = process.env, windows = WINDOWS, home = os.homedir(), query, exists = fs.existsSync }: {
-  env?: NodeJS.ProcessEnv; windows?: boolean; home?: string;
+export function steamInstallRoot({ env = process.env, windows = WINDOWS, mac = MAC, home = os.homedir(), query, exists = fs.existsSync }: {
+  env?: NodeJS.ProcessEnv; windows?: boolean; mac?: boolean; home?: string;
   /** the registry, for the tests; the real one when left out */
   query?: (hive: string, key: string, value: string) => string | null;
   exists?: (p: string) => boolean;
 } = {}): string | null {
   const over = env.MM_STEAM_ROOT;
   if (over !== undefined) return over && exists(over) ? over : null;
-  if (!windows) return pickSteamRoot(linuxSteamRoots(home, env), false, exists);
+  if (!windows) return pickSteamRoot(unixSteamRoots(home, env, mac), false, exists);
   const ask = () => pickSteamRoot(STEAM_KEYS.map(([hive, key, value]) => (query ?? regQuerySync)(hive, key, value)), true, exists);
   if (query) return ask();
   registryRoot ??= { root: ask() };
@@ -115,14 +126,16 @@ async function findSteamRoot(): Promise<string | null> {
         await regQuery('HKLM', 'SOFTWARE\\WOW6432Node\\Valve\\Steam', 'InstallPath'),
         await regQuery('HKLM', 'SOFTWARE\\Valve\\Steam', 'InstallPath'),
       ]
-    : linuxSteamRoots());
+    : unixSteamRoots());
 }
 
 /* Libraries to look through when Steam itself did not tell us, in the places people put them.
  * On Windows that is every drive letter; on Linux the roots are the same handful as above,
- * plus the one folder a second library usually ends up in.
+ * plus the one folder a second library usually ends up in. A Mac has the one root: a library on
+ * another disk is under /Volumes, with a name only libraryfolders.vdf knows.
  */
-export function fallbackLibraries(windows = WINDOWS, home = os.homedir()): string[] {
+export function fallbackLibraries(windows = WINDOWS, home = os.homedir(), mac = MAC): string[] {
+  if (mac && !windows) return macSteamRoots(home);
   if (!windows) return [...linuxSteamRoots(home), path.posix.join(home, 'Games', 'SteamLibrary')];
   const libs = [];
   for (const drive of 'CDEFGH') {
@@ -179,7 +192,7 @@ export function findDotaIn(steamRoot: string | null, fallbacks: string[]): strin
  *
  * So the test is Valve's own: the base content pak, or the executable. Either one is enough,
  * and the leftovers of a move have neither. The executable has a different name and a
- * different folder on Linux, and src/patcher.ts already knows both.
+ * different folder on Linux, and on macOS it is an app bundle under bin/osx64.
  *
  * Two markers rather than one because a single file can be absent from a real install for a
  * moment - mid-download, or while Steam verifies. Note which pak this is: game\dota\pak01_dir
@@ -195,7 +208,8 @@ export function validateGamePath(p: string | null | undefined): boolean {
   try {
     return fs.existsSync(path.join(p, 'dota', 'pak01_dir.vpk'))
       || fs.existsSync(path.join(p, 'bin', 'win64', 'dota2.exe'))
-      || fs.existsSync(path.join(p, 'bin', 'linuxsteamrt64', 'dota2'));
+      || fs.existsSync(path.join(p, 'bin', 'linuxsteamrt64', 'dota2'))
+      || fs.existsSync(path.join(p, 'bin', 'osx64', 'dota2.app'));
   } catch {
     return false;
   }

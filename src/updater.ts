@@ -18,6 +18,10 @@
  * A portable copy cannot replace itself: electron-updater installs by handing the download to the
  * NSIS installer, and a portable build has none, so it would download 100 MB and then fail
  * quietly. It still looks, and says where the new copy lives.
+ *
+ * A Mac copy cannot replace itself either: the bundle is ad-hoc signed, and Squirrel.Mac installs
+ * only an update signed by the same developer. It is `manual`: it looks (src/updater-mac.ts stands in
+ * for electron-updater there) and sends the window to the release page for the .dmg.
  */
 import { BETA_CHANNEL } from './beta.ts';
 
@@ -32,8 +36,8 @@ export interface UpdaterLike {
   on(event: 'error', fn: (err: unknown) => void): unknown;
 }
 
-/** What the window is told: a version exists, is fetched, or is to be fetched beside a portable copy. */
-export type UpdateNews = { type: 'available' | 'portable' | 'downloaded'; version: string };
+/** What the window is told: a version exists, is fetched, is to be fetched beside a portable copy, or from the release page. */
+export type UpdateNews = { type: 'available' | 'portable' | 'download' | 'downloaded'; version: string };
 
 /** The copy of each release this project keeps, for the hours GitHub is not answering. */
 export const MIRROR = 'https://cdn.dota2modmanager.com/updates/';
@@ -52,12 +56,14 @@ export const mirrorFor = (): string => MIRROR;
  * @param deps.every        so a test does not wait four hours
  */
 export function createUpdater({
-  autoUpdater, isPortable = false, channel = () => 'latest', send = () => {}, log = () => {},
+  autoUpdater, isPortable = false, manual = false, channel = () => 'latest', send = () => {}, log = () => {},
   // ms first, to read as "every four hours, do this"; setInterval takes them the other way round
   every = (ms, fn) => setInterval(fn, ms),
 }: {
   autoUpdater: UpdaterLike;
   isPortable?: boolean;
+  /** a copy that cannot install an update: told of a version, pointed at the release page */
+  manual?: boolean;
   channel?: () => string;
   send?: (news: UpdateNews) => void;
   log?: (msg: string) => void;
@@ -89,9 +95,10 @@ export function createUpdater({
   }
 
   function start() {
-    autoUpdater.autoDownload = !isPortable;
+    autoUpdater.autoDownload = !isPortable && !manual;
 
     autoUpdater.on('update-available', (info) => {
+      if (manual) { send({ type: 'download', version: info.version }); return; }
       if (isPortable) portableVersion = info.version;
       send({ type: isPortable ? 'portable' : 'available', version: info.version });
     });

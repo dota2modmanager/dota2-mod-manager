@@ -286,6 +286,84 @@ jobs:
           done
           echo "the AppImage, the packages, their signatures and the update file are on the draft"
 
+  # The Apple Silicon .dmg, from the same tag, into the draft the Windows job made. macos.yml builds
+  # the same thing every night on main and clicks through it. It is ad-hoc signed and not
+  # notarized, so it publishes no feed: a Mac copy asks GitHub for the newest version and sends its
+  # person to the release page (src/updater-mac.ts), as the Rust build's did. The upload is by hand,
+  # with --publish never, so electron-builder makes no release and writes no latest-mac.yml. The
+  # clicks run on the app inside the image before it goes up, so a dmg that cannot install a mod
+  # never reaches the draft, and checksums then fingerprints it with the rest.
+  macos:
+    name: Build, try and upload the .dmg
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: macos-15
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Give the build the download counter's token
+        run: node tools/stats-token.mjs
+        env:
+          STATS_APP_TOKEN: ${{ secrets.STATS_APP_TOKEN }}
+
+      - name: Give the build the catalog uploader's token
+        run: node tools/uploader-token.mjs
+        env:
+          UPLOADER_APP_TOKEN: ${{ secrets.UPLOADER_APP_TOKEN }}
+
+      - name: Build the .dmg
+        run: npx electron-builder --mac --publish never
+
+      - name: Check the image and take the app out of it
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          dmg=dist/Dota-2-Mod-Manager-macOS-arm64.dmg
+          [ -f "$dmg" ] || { ls -l dist; echo "::error::no $dmg"; exit 1; }
+          mnt="$RUNNER_TEMP/dmg"
+          mkdir -p "$mnt"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg"
+          app="$mnt/Dota 2 Mod Manager.app"
+          got=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist")
+          [ "$got" = "${TAG#v}" ] || { echo "::error::the dmg holds version $got, not ${TAG#v}"; exit 1; }
+          codesign --verify --deep --strict "$app"
+          ditto "$app" "$RUNNER_TEMP/Dota 2 Mod Manager.app"
+          hdiutil detach "$mnt"
+
+      - name: Install, switch off, switch on and remove a mod by clicking
+        run: node tools/e2e.mjs --app "$RUNNER_TEMP/Dota 2 Mod Manager.app/Contents/MacOS/Dota 2 Mod Manager"
+
+      - name: What the window showed
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-release-macos
+          path: e2e-output/
+          if-no-files-found: warn
+
+      - name: Upload the .dmg to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" dist/Dota-2-Mod-Manager-macOS-arm64.dmg --repo "$REPO" --clobber
+          names=$(gh api "repos/$REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .assets[].name")
+          echo "$names" | grep -qx Dota-2-Mod-Manager-macOS-arm64.dmg \
+            || { echo "::error::Dota-2-Mod-Manager-macOS-arm64.dmg is missing from the draft"; exit 1; }
+
   # Every file on the draft, fingerprinted and signed for, before anything tries it.
   #
   # SHA256SUMS lists each file's SHA-256. The provenance attestation signs that list through
@@ -296,7 +374,7 @@ jobs:
   # against SHA256SUMS, so the bytes that get installed and clicked are the bytes signed for.
   checksums:
     name: Fingerprint and attest the draft
-    needs: [build, linux]
+    needs: [build, linux, macos]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 30

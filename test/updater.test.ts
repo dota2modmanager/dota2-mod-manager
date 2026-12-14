@@ -99,6 +99,18 @@ test('a portable copy is told about an update rather than handed one', () => {
   assert.equal(u.portableVersion(), '2.7.0', 'and the version is kept, so the download button has something to ask for');
 });
 
+test('a Mac copy is sent to the release page, and downloads nothing', () => {
+  const sent: UpdateNews[] = [];
+  const f = fake();
+  const u = build(f, { manual: true, send: (evt) => { sent.push(evt); } });
+  u.start();
+
+  assert.equal(f.api.autoDownload, false, 'an ad-hoc signed bundle cannot install what it would fetch');
+  f.fire('update-available', { version: '5.1.0' });
+  assert.deepEqual(sent, [{ type: 'download', version: '5.1.0' }]);
+  assert.equal(u.portableVersion(), null);
+});
+
 test('an installed copy downloads by itself and says when it is ready', () => {
   const sent: UpdateNews[] = [];
   const f = fake();

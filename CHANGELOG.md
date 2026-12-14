@@ -19,12 +19,14 @@ settings:
 - On Windows the update removes the old version, so Apps lists one Dota 2 Mod Manager. The
   desktop shortcut opens the new one.
 - On Linux the AppImage replaces itself, and the .deb and .rpm replace the old package.
+- On a Mac, 4.15.2 says 5.0.0 is out and opens the release page. Download the .dmg and drag the
+  app over the old one. As before, the first start needs **Open Anyway** in System Settings →
+  Privacy & Security, and later versions come from the release page too.
 
 ### Not in 5.0.0 yet
 
 - With the item table off, an item for a slot the game has no model of its own for (Brewmaster's
   hat, Tidehunter's head and back) is on the hero, but without its effects. My mods says so.
-- There is no macOS version. A Mac keeps 4.15.2.
 
 ## 4.15.2
 

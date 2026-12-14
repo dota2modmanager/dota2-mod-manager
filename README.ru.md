@@ -11,7 +11,7 @@
   <a href="https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-Setup.exe">
     <img src="https://img.shields.io/github/v/release/dota2modmanager/dota2-mod-manager?style=for-the-badge&color=8b6ff0&label=%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C&logo=github&logoColor=white" alt="Скачать последнюю версию"></a>
   <img src="https://img.shields.io/github/downloads/dota2modmanager/dota2-mod-manager/Dota-2-Mod-Manager-Setup.exe?style=for-the-badge&color=4f378b&label=%D0%A3%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BE%D0%BA" alt="Загрузок установщика">
-  <img src="https://img.shields.io/badge/Windows%20%7C%20Linux-211f26?style=for-the-badge&logo=windows&logoColor=d0bcff" alt="Windows и Linux">
+  <img src="https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS-211f26?style=for-the-badge&logo=windows&logoColor=d0bcff" alt="Windows, Linux и macOS">
 </p>
 
 <p>
@@ -160,6 +160,11 @@ Valve, проверит результат доктором модов и отд
 - [.deb](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-amd64.deb) для Ubuntu, Debian и Mint: `sudo apt install ./Dota-2-Mod-Manager-amd64.deb`
 - [.rpm](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-x86_64.rpm) для Fedora и openSUSE: `sudo dnf install ./Dota-2-Mod-Manager-x86_64.rpm`
 - [AppImage](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager.AppImage) для всего остального: `chmod +x` и запускай.
+
+**На Mac с Apple Silicon** скачай [.dmg](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-macOS-arm64.dmg)
+и перетащи приложение в «Программы». Оно не нотаризовано, поэтому для первого запуска нажми
+**«Всё равно открыть»** в Системных настройках → Конфиденциальность и безопасность. Само оно не
+обновляется: когда выйдет новая версия, оно скажет об этом и откроет страницу релиза.
 
 > [!IMPORTANT]
 > Windows скажет, что издатель неизвестен: у установщика нет платной подписи. Жми **Подробнее**,

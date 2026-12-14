@@ -26,6 +26,7 @@ import * as discordAuth from './discord-auth.ts';
 import { findDotaGamePath, validateGamePath } from './steam.ts';
 import * as portableUpdater from './portable-update.ts';
 import { createUpdater, type UpdaterLike } from './updater.ts';
+import { releasePageUpdater } from './updater-mac.ts';
 import { channelFor } from './beta.ts';
 import { createPatchWatcher } from './patch-watch.ts';
 import { moveLangFolder } from './gamelang.ts';
@@ -68,6 +69,7 @@ let autoUpdater: AutoUpdater | null = null;
 try {
   ({ autoUpdater } = createRequire(import.meta.url)('electron-updater') as { autoUpdater: AutoUpdater });
 } catch { /* dev environment without the dependency installed yet */ }
+if (process.platform === 'darwin') autoUpdater = releasePageUpdater({ current: app.getVersion(), get: (url, init) => net.fetch(url, init) }); // looks only (src/updater-mac.ts)
 
 /* Portable mode (issue #2).
  *
@@ -294,6 +296,7 @@ async function start(): Promise<void> {
     updater = createUpdater({
       autoUpdater,
       isPortable: IS_PORTABLE,
+      manual: process.platform === 'darwin',
       channel: () => channelFor({
         discordId: settings.get('account')?.id || null,
         beta: remoteConfig.beta(),

@@ -12,6 +12,7 @@
     "build:ui": "node tools/ui-build.mjs --force",
     "dist": "electron-builder --win",
     "dist:linux": "electron-builder --linux",
+    "dist:mac": "electron-builder --mac",
     "test": "node --test \"test/**/*.test.js\" \"test/**/*.test.ts\"",
     "lint": "eslint .",
     "typecheck": "node tools/typecheck.mjs",
@@ -140,6 +141,24 @@
     "rpm": {
       "packageName": "dota-2-mod-manager",
       "artifactName": "Dota-2-Mod-Manager-x86_64.${ext}"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.utilities",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "artifactName": "Dota-2-Mod-Manager-macOS-${arch}.${ext}"
+    },
+    "dmg": {
+      "artifactName": "Dota-2-Mod-Manager-macOS-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": true,

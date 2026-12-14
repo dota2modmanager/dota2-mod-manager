@@ -18,6 +18,7 @@ The tag starts `.github/workflows/release.yml`:
 | `gate` | Refuses a tagged commit that is not on main, then waits until it has passed every check in `.github/required-checks.json`, and fails if one failed. Then `tools/release-preflight.mjs` checks what the jobs after `publish` will need: `package.json` carries the tag's version, the tag is not published already, both changelogs have the section, the Discord webhook answers, the mirror's bucket takes the keys, and `virustotal.yml` and `release-watch.yml` are switched on | nobody |
 | `build` | Opens the release as a draft with its changelog section, builds the installer and the portable exe into it, signs the installer with the Tauri key for the Rust copies' updater (`tools/tauri-release.mjs`), and checks the draft is the only release on the tag | the maintainer |
 | `linux` | Builds the AppImage, the `.deb` and the `.rpm` into the same draft, and signs the three with the Tauri key | the maintainer |
+| `macos` | Builds the Apple Silicon `.dmg` (ad-hoc signed, not notarized), checks its version and signature, runs `tools/e2e.mjs` against the app inside it, and uploads it to the draft. It publishes no feed: a Mac copy reads GitHub's newest release and offers the release page (`src/updater-mac.ts`) | the maintainer |
 | `checksums` | Downloads every file on the draft, copies `latest.yml` and `latest-linux.yml` to `beta.yml` and `beta-linux.yml` for the beta channel, writes `latest.json` and `beta.json` from the signatures for the Rust copies, writes `SHA256SUMS` and an SBOM, attests the build provenance of every file and the SBOM through Sigstore, and puts all of it on the draft | the maintainer |
 | `try-windows` | Downloads the installer from the draft, checks it against `SHA256SUMS`, installs it, and runs `tools/e2e.mjs` against the installed app | the maintainer |
 | `try-linux` | Downloads the AppImage from the draft, checks it against `SHA256SUMS`, unpacks it, and runs `tools/e2e.mjs` against it | the maintainer |
@@ -111,8 +112,8 @@ A beta that went out wrong is followed by the next number (`-beta.2`): its tag c
 Nobody outside the repository saw anything. The draft sits on the releases page, visible only to
 people with write access.
 
-1. Read why. The two `try-*` jobs upload `e2e-release-windows` and `e2e-release-linux`: a screenshot
-   per launch, the window's step report and the app log.
+1. Read why. The two `try-*` jobs upload `e2e-release-windows` and `e2e-release-linux`, and `macos`
+   uploads `e2e-release-macos`: a screenshot per launch, the window's step report and the app log.
 2. Delete the draft:
 
    ```bash

@@ -640,6 +640,7 @@ that location is not writable.
 | `src/mod-parts.ts`, `src/mod-parts-game.ts`, `src/mod-parts-plan.ts`, `src/model-parts.ts`, `src/ipc-mod-parts.ts` | The items inside an installed hero pack, found by their materials, each with a switch: an item switched off has its draw calls cut out of the body and its slot, so the game's own item is back; the pack as installed is kept in `userData/mod-parts/` |
 | `src/minify.ts` | Living next to Minify: its paks, its marker, the folder it builds into |
 | `src/updater.ts`, `src/portable-update.ts` | Where an installed copy looks for a new version, and updating the portable build without self-overwrite |
+| `src/updater-mac.ts` | A Mac copy's look for a new version: GitHub's newest release or the mirror's feed, offered as the release page |
 | `src/beta.ts` | Who the beta channel is offered to, from the signed list of Discord accounts, and which update feed a copy reads |
 | `src/vpk.ts`, `src/vpk-read.ts`, `src/vpk-write.ts`, `src/vpk-pack.ts`, `src/vpk-analyze.ts` | The VPK format: reading one, writing one, packing a folder into one, and what a mod's paths say it changes |
 | `src/vpk-shared.ts` | The game's pak01 index opened once for a burst of reads, the item builder's, and let go 30 seconds after the last one |
