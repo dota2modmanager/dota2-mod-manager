@@ -132,3 +132,17 @@ test('the build number comes out of steam.inf', async () => {
   assert.equal(buildOf('ClientVersion=6952\r\nServerVersion=6952\r\n'), 6952);
   assert.equal(buildOf(null), null);
 });
+
+test('a request that never gets an answer says where it went and why, not only "fetch failed"', async () => {
+  /* the whole log of a watcher that stopped reporting Dota builds was "fetch failed": the reason
+     is in the error's cause, and the address is the one thing the caller knows */
+  const { fetchAt } = await import('../tools/dota-diff.mjs');
+  const http = require('http');
+  const server = http.createServer();
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  await new Promise((r) => server.close(r));
+  await assert.rejects(fetchAt('the build list', `http://127.0.0.1:${port}/`), (err) => /^the build list: fetch failed \(ECONNREFUSED/.test(err.message));
+  const ok = await fetchAt('a data URL', 'data:text/plain,hello');
+  assert.equal(await ok.text(), 'hello');
+});

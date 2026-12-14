@@ -19,7 +19,6 @@ import fc from 'fast-check';
 import { CHANNEL_ARGS, WINDOW_SETTINGS, checkArgs } from '../src/channel-args.ts';
 import { appPages, createIpcGuard, guardTheApp, pageKey } from '../src/window-guard.ts';
 import { registerMiscIpc } from '../src/ipc-misc.ts';
-import { UNPORTED } from '../src/unported-channels.ts';
 import { registerAgainst, type Handler } from './helpers/fake-electron.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -39,8 +38,6 @@ const registered = new Set<string>();
 for (const file of sourceFiles('src')) {
   for (const m of read(file).matchAll(/ipcMain\.(?:handle|on)\('([^']+)'/g)) registered.add(m[1]);
 }
-// the channels this build does not do yet are registered in a loop (src/ipc-unported.ts)
-for (const c of UNPORTED) registered.add(c);
 const sent = new Set<string>();
 // the main window's bridge is src/page/api.js on window.__mm (preload.js runs it in the page)
 for (const m of read('src/page/api.js').matchAll(/mm\.(?:invoke|send)\('([^']+)'/g)) sent.add(m[1]);
@@ -219,10 +216,7 @@ const VALID: Record<string, unknown[][]> = {
 };
 
 test('a call of every channel, as the window makes it, gets through', () => {
-  // the channels this build does not do yet take anything (src/unported-channels.ts): a channel
-  // that leaves that list needs its example here
-  const unported = new Set(UNPORTED);
-  assert.deepEqual(Object.keys(CHANNEL_ARGS).filter((c) => !VALID[c] && !unported.has(c)), [], 'every channel has an example of a real call here');
+  assert.deepEqual(Object.keys(CHANNEL_ARGS).filter((c) => !VALID[c]), [], 'every channel has an example of a real call here');
   for (const [channel, calls] of Object.entries(VALID)) {
     for (const args of calls) assert.equal(checkArgs(channel, args), null, `${channel}(${JSON.stringify(args)})`);
   }

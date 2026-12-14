@@ -13,6 +13,9 @@ import { normalizeReady, MAX_PRESETS } from '../src/ready-presets-format.ts';
 import { decodePresetLink, encodePresetLink } from '../src/preset-link.ts';
 
 const file = path.join(import.meta.dirname, '..', 'config', 'presets.json');
+/** The committed list, with one more preset of the shape it takes: the list can be empty (it is on 2026-12-14). */
+const SAMPLE = { id: 'minimal', ru: 'Минимализм', en: 'Minimal', about: { ru: 'Тёмная карта', en: 'A dark map' }, mods: [{ category: 'terrains', name: 'Dark Terrain Minify' }, { category: 'huds', name: 'Default Lite Hud', style: 'Blue' }] };
+const committed = () => { const raw = JSON.parse(fs.readFileSync(file, 'utf-8')); return { ...raw, presets: [...raw.presets, SAMPLE] }; };
 
 test('the committed list is the one the pinned key signed, in LF', () => {
   const bytes = fs.readFileSync(file);
@@ -22,7 +25,7 @@ test('the committed list is the one the pinned key signed, in LF', () => {
 });
 
 test('every committed preset passes the checks whole', () => {
-  const raw = JSON.parse(fs.readFileSync(file, 'utf-8'));
+  const raw = committed();
   const list = normalizeReady(raw);
   assert.equal(list.length, raw.presets.length);
   list.forEach((p, i) => {
@@ -51,7 +54,7 @@ test('a bad entry is dropped, not trusted', () => {
 });
 
 test('every preset goes into a link and comes back with the same mods', () => {
-  for (const p of normalizeReady(JSON.parse(fs.readFileSync(file, 'utf-8')))) {
+  for (const p of normalizeReady(committed())) {
     const back = decodePresetLink(encodePresetLink({ name: p.en, mods: p.mods }).web);
     assert.equal(back.name, p.en);
     assert.deepEqual(back.mods.map((m) => m.kind === 'catalog' && [m.categoryId, m.name, m.styleLabel]),

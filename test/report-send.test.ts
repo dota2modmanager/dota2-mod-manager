@@ -93,7 +93,7 @@ test("paths anywhere and the user's own mods' names leave the text", () => {
   const out = scrubNames(scrubPaths(t), ['My Pudge', 'My Pudge Arcana']);
   for (const gone of ['Steam Library', 'pak01_dir', 'E:/mods', 'nas', 'misha', 'My Pudge']) assert.ok(!out.includes(gone), `${gone} stayed in:\n${out}`);
   assert.ok(out.includes('<path>: denied'), out);
-  assert.ok(out.includes('https://dota2modmanager.com/a/b'), 'a link is not a path');
+  assert.ok(out.split(/\s+/).includes('https://dota2modmanager.com/a/b'), 'a link is not a path');
   assert.ok(out.includes('src/x.ts:3'), 'our source line stays');
   assert.ok(out.includes('installed <own mod> and <own mod>'), out);
 });

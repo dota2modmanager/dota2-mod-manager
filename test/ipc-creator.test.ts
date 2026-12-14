@@ -13,7 +13,7 @@ import { registerAgainst } from './helpers/fake-electron.ts';
 const VPK = Buffer.alloc(12);
 VPK.writeUInt32LE(VPK_SIGNATURE, 0);
 
-function stand(t: TestContext, records: Record<string, unknown>[]) {
+function stand(t: TestContext, records: Record<string, unknown>[], dialog: Record<string, unknown> = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-ipc-creator-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const merged: unknown[] = [];
@@ -23,9 +23,9 @@ function stand(t: TestContext, records: Record<string, unknown>[]) {
     installer: { analyzeRecord: (r: { fp?: string }) => ({ fp: r.fp ?? 'mine' }), mergeToSingleVpk: (r: unknown) => { merged.push(r); return VPK; } },
     fingerprints: { match: (fp: string) => (fp === 'catalog-fp' ? [{ name: 'Pudge Red' }] : null) },
     social: { signedIn: () => false }, settings: { get: () => null }, diag: () => {},
-  } as never), { app: { getPath: () => dir } });
+  } as never), { app: { getPath: () => dir }, dialog });
   const call = (channel: string, ...args: unknown[]) => channels.get(channel)!({}, ...args);
-  return { call, merged };
+  return { call, merged, dir };
 }
 
 test('a mod of the user’s own starts a draft around its VPK, without a shelf for its category', async (t) => {
@@ -72,4 +72,26 @@ test('sending is refused before the terms, and in a build that carries no token'
 test('with no token and nobody signed in, the history is empty and asks nobody', async (t) => {
   const s = stand(t, []);
   assert.deepEqual(await s.call('creator:history'), { ok: true, items: [] });
+});
+
+test('a draft is saved, given a picture the form shows, and removed; a closed dialog changes nothing', async (t) => {
+  const pick: { open: string | null; save: string | null } = { open: null, save: null };
+  const s = stand(t, [], {
+    showOpenDialog: async () => (pick.open ? { canceled: false, filePaths: [pick.open] } : { canceled: true, filePaths: [] }),
+    showSaveDialog: async () => (pick.save ? { canceled: false, filePath: pick.save } : { canceled: true }),
+  });
+  const saved = await s.call('creator:save', null, { name: 'My Glow' });
+  assert.equal(saved.ok, true);
+  const id = saved.draft.id;
+  assert.equal((await s.call('creator:attach', id, 0, 'picture')).cancelled, true);
+  // the smallest PNG there is: the form shows it inline
+  pick.open = path.join(s.dir, 'shot.png');
+  fs.writeFileSync(pick.open, Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex'));
+  const attached = await s.call('creator:attach', id, 0, 'picture');
+  assert.match(attached.draft.pictures[0], /^data:image\/png;base64,/);
+  assert.ok(attached.draft.missing.length, 'a draft with no VPK still says what it lacks');
+  assert.equal((await s.call('creator:export', id)).ok, undefined, 'an unfinished draft is not packed');
+  assert.deepEqual((await s.call('creator:list')).drafts.map((d: { id: string }) => d.id), [id]);
+  assert.deepEqual(await s.call('creator:remove', id), { ok: true });
+  assert.deepEqual((await s.call('creator:list')).drafts, []);
 });

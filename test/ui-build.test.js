@@ -24,3 +24,21 @@ test('changing only the local loadout package makes the built page stale', async
   put('out/renderer/index.html', 4000);
   assert.equal(isStale(root), false, 'the rebuilt bundle consumes the patch');
 });
+
+test('the bridge is written where it is missing or stale, and left alone where it is current', async () => {
+  const { syncPreload } = await import('../tools/ui-build.mjs');
+  const { generate } = await import('../tools/gen-preload.mjs');
+  const [fsm, pathm] = [fs, path];
+  const dir = fsm.mkdtempSync(pathm.join(os.tmpdir(), 'mm-ui-build-'));
+  try {
+    const file = pathm.join(dir, 'preload.js');
+    syncPreload(dir);
+    assert.equal(fsm.readFileSync(file, 'utf8'), generate(), 'missing: written');
+    fsm.writeFileSync(file, 'stale');
+    syncPreload(dir);
+    assert.equal(fsm.readFileSync(file, 'utf8'), generate(), 'stale: written again');
+    fsm.utimesSync(file, new Date(0), new Date(0));
+    syncPreload(dir);
+    assert.equal(fsm.statSync(file).mtimeMs, 0, 'current: not written, so the old time stays');
+  } finally { fsm.rmSync(dir, { recursive: true, force: true }); }
+});

@@ -52,13 +52,10 @@ export function parseLibraryFolders(vdfText: string): string[] {
  * sees none of the above: it has its own home under ~/.var/app.
  */
 export function linuxSteamRoots(home = os.homedir(), env: NodeJS.ProcessEnv = process.env): string[] {
-  const xdg = env.XDG_DATA_HOME || path.join(home, '.local', 'share');
-  return [
-    path.join(home, '.steam', 'steam'),
-    path.join(home, '.steam', 'root'),
-    path.join(xdg, 'Steam'),
-    path.join(home, '.var', 'app', 'com.valvesoftware.Steam', 'data', 'Steam'),
-  ];
+  // Linux paths, joined the Linux way whatever runs this (a test on Windows does)
+  const join = path.posix.join;
+  const xdg = env.XDG_DATA_HOME || join(home, '.local', 'share');
+  return [join(home, '.steam', 'steam'), join(home, '.steam', 'root'), join(xdg, 'Steam'), join(home, '.var', 'app', 'com.valvesoftware.Steam', 'data', 'Steam')];
 }
 
 /* Steam spelled it SteamApps for years and steamapps after that. Windows does not care and

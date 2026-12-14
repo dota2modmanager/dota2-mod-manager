@@ -75,6 +75,7 @@ function stand(t: TestContext, { catalogHas = [] as string[], ready = [] as Read
       applyPreset: (p: Preset) => { log.push(`apply ${p.name}`); return []; },
       presetState: (p: Preset) => (p.id === 'p1' ? 'active' : null),
       dropSharedPresetFile: () => log.push('drop file'),
+      presetShareLink: async (p: Preset) => { if (p.name === 'Broken') throw new Error('no link'); return { web: `https://example.test/p#${p.id}` }; },
     },
     readyPresets: { list: () => ready, get: (id: string) => ready.find((p) => p.id === id) || null },
     adoptImportedFiles: () => ({ records: [] }),
@@ -180,4 +181,12 @@ test('a name is trimmed and kept short, and an empty one is refused', async (t) 
   assert.deepEqual(await s.call('presets:rename', 'p1', `  ${'x'.repeat(200)}  `), { ok: true, name: 'x'.repeat(120) });
   assert.ok((await s.call('presets:rename', 'p1', '   ')).error);
   assert.ok((await s.call('presets:rename', 'nope', 'Name')).error);
+});
+
+test('a preset is shared as a link; a missing one or a link that cannot be made is said in words', async (t) => {
+  const s = stand(t);
+  s.library.data.presets.push({ id: 'p1', name: 'Build', mods: [], updatedAt: 0 }, { id: 'p2', name: 'Broken', mods: [], updatedAt: 0 });
+  assert.deepEqual(await s.call('presets:shareLink', 'p1'), { web: 'https://example.test/p#p1' });
+  assert.equal((await s.call('presets:shareLink', 'p2')).error, 'no link');
+  assert.ok((await s.call('presets:shareLink', 'gone')).error);
 });

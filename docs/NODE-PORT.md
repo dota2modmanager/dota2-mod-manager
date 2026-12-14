@@ -11,12 +11,12 @@ instead of the Rust and Tauri one `main` moved to in 4.0.
 - `tools/gen-preload.mjs` writes `preload.js`: `window.__mm` over Electron's `ipcRenderer`, then
   `api.js` run in the page. `tools/ui-build.mjs` runs it with every build, and
   `test/preload-sync.test.ts` fails when the two disagree.
-- `src/unported-channels.ts` lists what the window calls that the Node backend does not do yet.
-  Each one fails with "This is not in the Node build yet." The one asked at every start
-  (`crash:unseen`) answers "nothing here" instead. A run's `logs/app.log` names each unported channel the window reached.
-- `main`'s `config/app.json` switches installing off in every copy below 4.0, so this branch
-  reads its own `config/app.json` and `config/presets.json` (`src/remote-config.ts`,
-  `src/ready-presets.ts`).
+- Every channel the window calls has an `ipc-*.ts` module that answers it. While the port went on,
+  `src/unported-channels.ts` answered the rest with "This is not in the Node build yet."; it went
+  when the list was empty.
+- `main`'s `config/app.json` switches installing off in every copy from 2.6.13 to 3.99.99, so this
+  build is 5.0 and reads `config/app.json` and `config/presets.json` from `main`
+  (`src/remote-config.ts`, `src/ready-presets.ts`).
 
 ## Bringing `main`'s window over again
 
@@ -28,7 +28,8 @@ npm test
 ```
 
 `test/ipc-contract.test.js` and `test/window-guard.test.ts` then name any new channel that has
-no handler and no argument check. Add it to `src/unported-channels.ts` until it is ported.
+no handler and no argument check. Since the merge (5.0.0) this branch is `main`, so the window
+changes here directly; this section is how it was brought over during the port.
 
 ## Ported from `main`
 
@@ -486,7 +487,7 @@ no handler and no argument check. Add it to `src/unported-channels.ts` until it 
 
 ## Known gaps
 
-Every channel the window calls is answered (`src/unported-channels.ts` is empty). Beyond that:
+Every channel the window calls is answered. Beyond that:
 
 - **Arguments the backend takes and does not use yet:** `cosmetics:icons` (`quick`), `decor:install` (`tint`,
   `facets`, `kind`). `creator:export` is called without the pictures it used to be handed.

@@ -45,12 +45,6 @@ function handlers() {
       else found.set(name, file);
     }
   }
-  // the channels this build does not do yet, registered in a loop (src/ipc-unported.ts)
-  const unported = read('src/unported-channels.ts').match(/export const UNPORTED[^=]*=\s*\[([\s\S]*?)\];/)[1];
-  for (const m of unported.matchAll(/'([^']+)'/g)) {
-    if (found.has(m[1])) dupes.push({ name: m[1], first: found.get(m[1]), again: 'src/unported-channels.ts' });
-    else found.set(m[1], 'src/unported-channels.ts');
-  }
   return { found, dupes };
 }
 

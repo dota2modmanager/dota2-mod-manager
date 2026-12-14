@@ -47,7 +47,8 @@ export const catalogKept = (userData: string, file: string) => fs.existsSync(cat
  *  names and does not bring; without it a kept map exported with no materials at all. */
 export function pointAtGame(game: string, userData: string, file: string): void {
   const gi = path.join(path.dirname(catalogMap(userData, file)), 'gameinfo.gi');
-  if (!fs.existsSync(gi)) { try { fs.writeFileSync(gi, gameInfo(path.join(game, 'dota'))); } catch { /* the export goes without */ } }
+  // written only where there is none ('wx'); one there already, or none that can be written, leaves the export as it is
+  try { fs.writeFileSync(gi, gameInfo(path.join(game, 'dota')), { flag: 'wx' }); } catch { /* there already, or the export goes without */ }
 }
 
 const notePath = (userData: string, file: string) => path.join(path.dirname(catalogMap(userData, file)), 'base.json');

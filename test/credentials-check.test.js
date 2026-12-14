@@ -211,3 +211,14 @@ test('a secret marked optional is a decision when it is not set, and a red line 
   assert.deepEqual(r.red.map((x) => x.title), ['R2_ACCESS_KEY_ID is not set']);
   assert.deepEqual(r.overdue.map((x) => x.title), ['R2_ACCESS_KEY_ID is not set'], 'only the one nothing can work without');
 });
+
+test('the Rust copies’ signing key is checked for its shape: gone, pasted as something else, or a minisign secret', async () => {
+  const { CHECKS } = await load();
+  assert.equal((await CHECKS.TAURI_SIGNING_PRIVATE_KEY({})).state, 'missing');
+  const wrap = (text) => Buffer.from(text).toString('base64');
+  assert.equal((await CHECKS.TAURI_SIGNING_PRIVATE_KEY({ TAURI_SIGNING_PRIVATE_KEY: wrap('a password\n') })).state, 'failed');
+  // what `tauri signer generate` writes: a comment line, then Ed + the scrypt parameters and the key
+  const secret = Buffer.concat([Buffer.from('Ed'), Buffer.alloc(156)]).toString('base64');
+  const r = await CHECKS.TAURI_SIGNING_PRIVATE_KEY({ TAURI_SIGNING_PRIVATE_KEY: wrap(`untrusted comment: rsign encrypted secret key\n${secret}\n`) });
+  assert.equal(r.state, 'ok');
+});

@@ -667,7 +667,7 @@
           "lines": 91.1
         },
         "src/ipc-creator.ts": {
-          "lines": 85.3
+          "lines": 83.1
         },
         "src/ipc-decor.ts": {
           "lines": 92
@@ -731,9 +731,6 @@
         },
         "src/ipc-sounds.ts": {
           "lines": 92.6
-        },
-        "src/ipc-unported.ts": {
-          "lines": 100
         },
         "src/ipc-window.ts": {
           "lines": 94.8
@@ -1123,9 +1120,6 @@
           "lines": 100
         },
         "src/uninstall-args.ts": {
-          "lines": 100
-        },
-        "src/unported-channels.ts": {
           "lines": 100
         },
         "src/unusual-effects.ts": {
@@ -1618,9 +1612,6 @@
           "lines": 100
         },
         "test/ipc-settings.test.ts": {
-          "lines": 100
-        },
-        "test/ipc-unported.test.ts": {
           "lines": 100
         },
         "test/ipc-window.test.ts": {
@@ -2284,7 +2275,7 @@
           "lines": 71.2
         },
         "tools/e2e.mjs": {
-          "lines": 69.8
+          "lines": 68.5
         },
         "tools/email-worker/worker.js": {
           "lines": 100

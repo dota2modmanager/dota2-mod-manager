@@ -19,7 +19,6 @@
  */
 
 import { validateDownloadProxy } from './download-proxy.ts';
-import { UNPORTED_ARGS } from './unported-channels.ts';
 import { type Check, fail, str, bool, num, oneOf, optional, either, list, shape, bytes, byHero, json } from './channel-checks.ts';
 import { CLOUD_ARGS } from './channel-cloud-args.ts';
 
@@ -148,10 +147,8 @@ const settingsSet: Check[] = [
 
 /** Each channel's arguments, in order. A channel that takes none has an empty list. */
 export const CHANNEL_ARGS: Record<string, Check[]> = {
-  // what the window calls that this build does not do yet (src/unported-channels.ts)
-  // a cloud channel's check counts once it is ported: until then it takes anything
+  // the cloud channels' checks (src/channel-cloud-args.ts)
   ...CLOUD_ARGS,
-  ...UNPORTED_ARGS,
   // the window and the app (src/ipc-window.ts, src/main.ts)
   'win:minimize': [], 'win:maximize': [], 'win:close': [], 'win:isMaximized': [],
   'app:version': [], 'app:notes': [str(16)], 'app:notesSeen': [], 'app:stars': [],

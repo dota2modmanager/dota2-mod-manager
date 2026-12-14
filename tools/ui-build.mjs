@@ -41,7 +41,10 @@ function newestSource(projectRoot) {
 export function syncPreload(projectRoot = root) {
   const file = path.join(projectRoot, 'preload.js');
   const want = preloadSource();
-  if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== want) fs.writeFileSync(file, want);
+  // one read, no look first: a check and then a read are two looks at a file that can change between them
+  let have = null;
+  try { have = fs.readFileSync(file, 'utf8'); } catch { /* not written yet */ }
+  if (have !== want) fs.writeFileSync(file, want);
 }
 
 /** Whether out/renderer is missing or older than a source file. */

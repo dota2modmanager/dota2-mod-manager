@@ -128,7 +128,7 @@ test('the radii come from the scripts, through comments with braces in them, els
 });
 
 test('without one of its three particles nothing is built, and the error names it', () => {
-  assert.throws(() => buildFiles((p) => (p === RING_TEMPLATE_PATH ? template() : null)), new RegExp(OBSERVER_WARD_PATH.replace(/[.]/g, '\\.')));
+  assert.throws(() => buildFiles((p) => (p === RING_TEMPLATE_PATH ? template() : null)), new RegExp(OBSERVER_WARD_PATH.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')));
 });
 
 function world(t: TestContext) {

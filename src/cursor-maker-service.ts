@@ -105,7 +105,8 @@ export function createCursorMaker({ userDataDir, installer, library, cursors, lo
         if (!p || sha1(png) !== id.toLowerCase()) throw new Error(t('Не та картинка'));
         pixelsOf(png);
         fs.mkdirSync(pictures, { recursive: true });
-        if (!fs.existsSync(p)) fs.writeFileSync(p, png);
+        // named by its own sha1: one already there is this picture, so it is left as it is
+        try { fs.writeFileSync(p, png, { flag: 'wx' }); } catch (err) { if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err; }
       }
       const name = t('Свой курсор');
       const zip = new AdmZip();

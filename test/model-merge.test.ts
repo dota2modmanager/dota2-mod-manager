@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mergedModel, withBlocks } from '../src/model-merge.ts';
+import { unplacedInto } from '../src/item-files.ts';
 import { numberOf, readKv3, type Kv3Node } from '../src/kv3.ts';
 import { references, resourceBlock, resourceBlocks } from '../src/resource.ts';
 import { encodeKv3, resource, rerl, type V } from './helpers/kv3-build.ts';
@@ -67,6 +68,112 @@ test('the second model comes in as a mesh of the first, on a skeleton of both', 
   assert.deepEqual(references(out), ['materials/a.vmat', 'materials/b.vmat']);
 });
 
-test('a second model with morphs stays out', () => {
+test('a morph block that names no morph keeps the second model out', () => {
   assert.equal(mergedModel(first(), second([mesh('b', 0, 0, 1, 2)])), null);
+});
+
+/* A hero's body names its mesh fields the newer way and keeps its buffers in MVTX/MIDX blocks
+   listed under m_nBlockIndex; a face of its own is a morph (MRPH) its animations drive by number. */
+const ctrl = (name: string, min: number, max: number): [string, V][] => [['m_szName', { str: name }], ['m_szType', { str: 'default' }], ['min', { dbl: min }], ['max', { dbl: max }]];
+const op = (code: string, data: number): [string, V][] => [['m_OpCode', { str: code }], ['m_Data', { dbl: data }]];
+const morph = (ctrls: [string, V][][], rules: [string, V][][][]) => encodeKv3({ obj: [
+  ['m_FlexControllers', { objs: ctrls }],
+  ['m_FlexRules', { objs: rules.map((ops): [string, V][] => [['m_nFlex', { int: 0 }], ['m_FlexOps', { objs: ops }]]) }],
+] });
+function body(face: Buffer | null): Buffer {
+  const row: [string, V][] = [['m_name', { str: 'body' }], ['m_nMeshIndex', { int: 0 }], ['m_nDataBlock', { int: 0 }], ['m_nMorphBlock', { int: face ? 3 : -1 }],
+    ['m_vertexBuffers', { objs: [[['m_nBlockIndex', { int: 1 }]]] }], ['m_indexBuffers', { objs: [[['m_nBlockIndex', { int: 2 }]]] }]];
+  return resource([
+    ['MDAT', encodeKv3({ obj: [['m_skeleton', { obj: [['m_bones', { objs: [[['m_boneName', { str: 'Root' }]]] }]] }]] })],
+    ['MVTX', Buffer.from('body-vertices')], ['MIDX', Buffer.from('body-indices')],
+    ...(face ? [['MRPH', face] as [string, Buffer]] : []),
+    ['CTRL', encodeKv3({ obj: [['embedded_meshes', { objs: [row] }]] })],
+    ['RERL', rerl(['materials/body.vmat'])],
+    ['DATA', encodeKv3({ obj: [
+      ['m_refMeshGroupMasks', { i32s: [1] }], ['m_refLODGroupMasks', { i32s: [1] }],
+      ['m_modelSkeleton', { obj: [['m_boneName', strs(['Root', 'jaw'])], ['m_nParent', { i32s: [-1, 0] }], ['m_boneScaleParent', { f64s: [1, 1] }]] }],
+      ['m_remappingTable', { i32s: [0, 1] }], ['m_remappingTableStarts', { i32s: [0] }],
+      ['m_materialGroups', { objs: [[['m_name', { str: 'default' }], ['m_materials', strs(['materials/body.vmat'])]]] }],
+    ] })],
+  ]);
+}
+/** An older-layout hat with a beard: its morph reads `ctrls` by number. */
+function hat(face: Buffer | null): Buffer {
+  return resource([
+    ['MDAT', encodeKv3({ obj: [['m_skeleton', { obj: [['m_bones', { objs: [[['m_boneName', { str: 'hat' }]]] }]] }]] })],
+    ['VBIB', Buffer.from('hat-buffers')],
+    ...(face ? [['MRPH', face] as [string, Buffer]] : []),
+    ['CTRL', encodeKv3({ obj: [['embedded_meshes', { objs: [mesh('hat', 0, 0, 1, face ? 2 : -1)] }]] })],
+    ['RERL', rerl(['materials/hat.vmat'])],
+    ['DATA', encodeKv3({ obj: [
+      ['m_refMeshGroupMasks', { i32s: [1] }], ['m_refLODGroupMasks', { i32s: [2] }],
+      ['m_modelSkeleton', skeleton(['root', 'hat', 'stale'], [-1, 0, 1])],
+      // a stale palette tail: the mesh's own skeleton has one bone, the table three
+      ['m_remappingTable', { i32s: [1, 2, 0] }], ['m_remappingTableStarts', { i32s: [0] }],
+      ['m_materialGroups', { objs: [[['m_name', { str: 'default' }], ['m_materials', strs(['materials/hat.vmat'])]]] }],
+    ] })],
+  ]);
+}
+const rows = (out: Buffer) => { const c = readKv3(resourceBlock(out, 'CTRL').data); const m = get(c, 'embedded_meshes'); return { c, rows: m?.kind === 'array' ? m.items : [] }; };
+const num = (kv: ReturnType<typeof readKv3>, n: Kv3Node | undefined, k: string) => { const v = n?.kind === 'object' ? n.members.get(k) : undefined; return v?.kind === 'number' ? numberOf(kv, v) : null; };
+
+test('a hat of the older layout goes into a body of the newer one, every block it names with it', () => {
+  const out = mergedModel(body(null), hat(null)) as Buffer;
+  const blocks = resourceBlocks(out);
+  const { c, rows: r } = rows(out);
+  assert.equal(r.length, 2);
+  assert.equal(num(c, r[1], 'mesh_index'), 1, 'the row keeps its own layout, numbered after the body\'s');
+  assert.equal(blocks[num(c, r[1], 'data_block') as number].name, 'MDAT');
+  assert.equal(blocks[num(c, r[1], 'vbib_block') as number].name, 'VBIB');
+  const data = readKv3(resourceBlock(out, 'DATA').data);
+  assert.deepEqual(ints(data, get(data, 'm_refLODGroupMasks')), [1, 2], 'the hat keeps its own level of detail');
+  assert.deepEqual(ints(data, get(data, 'm_remappingTable')), [0, 1, 2], 'only the mesh\'s own bone of the palette comes along');
+  const skel = get(data, 'm_modelSkeleton');
+  const scale = skel?.kind === 'object' ? skel.members.get('m_boneScaleParent') : undefined;
+  assert.equal(scale?.kind === 'array' && scale.items.length, 4, 'a bone with no scale of its own gets 1');
+  assert.deepEqual(references(out), ['materials/body.vmat', 'materials/hat.vmat']);
+});
+
+test('a beard is fitted to the face it sits on: a controller the body has is read by its number, a new one goes on the end', () => {
+  const face = morph([ctrl('jaw_open', 0, 1), ctrl('smile', 0, 1)], [[op('FLEX_OP_FETCH1', 0)]]);
+  // a constant of its own, as every face the game ships has, to copy a new operator's shape from
+  const beard = morph([ctrl('smile', 0, 2), ctrl('beard_wave', 0, 1)], [[op('FLEX_OP_FETCH1', 0), op('FLEX_OP_FETCH1', 1)], [op('FLEX_OP_CONST', 0.5)]]);
+  const out = mergedModel(body(face), hat(beard)) as Buffer;
+  assert.ok(out);
+  const host = readKv3(resourceBlock(out, 'MRPH').data);
+  const names = (kv: ReturnType<typeof readKv3>) => { const l = get(kv, 'm_FlexControllers'); return l?.kind === 'array' ? l.items.map((x) => (x.kind === 'object' && x.members.get('m_szName')?.kind === 'string' ? (x.members.get('m_szName') as { value: string }).value : '')) : []; };
+  assert.deepEqual(names(host), ['jaw_open', 'smile', 'beard_wave'], 'the body\'s own numbers stay where its animations drive them');
+  const carried = readKv3(resourceBlock(out, 'MRPH', 1).data);
+  const rule = get(carried, 'm_FlexRules');
+  const ops = rule?.kind === 'array' && rule.items[0].kind === 'object' ? rule.items[0].members.get('m_FlexOps') : undefined;
+  const list = ops?.kind === 'array' ? ops.items.map((o) => [o.kind === 'object' && (o.members.get('m_OpCode') as { value: string }).value, num(carried, o, 'm_Data')]) : [];
+  // smile was 0..2 in the beard and is 0..1 on the body: read as number 1, scaled by 2
+  assert.deepEqual(list, [['FLEX_OP_FETCH1', 1], ['FLEX_OP_CONST', 2], ['FLEX_OP_MUL', 0], ['FLEX_OP_FETCH1', 2]]);
+  // with no constant to copy, a range that needs scaling cannot be written: it stays out
+  const bare = morph([ctrl('smile', 0, 2)], [[op('FLEX_OP_FETCH1', 0)]]);
+  assert.equal(mergedModel(body(face), hat(bare)), null);
+});
+
+test('a beard on a body with no face brings its own; one of another type, or an operator this cannot renumber, stays out', () => {
+  const beard = morph([ctrl('smile', 0, 1)], [[op('FLEX_OP_FETCH1', 0)]]);
+  assert.ok(mergedModel(body(null), hat(beard)));
+  const typed = encodeKv3({ obj: [['m_FlexControllers', { objs: [[['m_szName', { str: 'smile' }], ['m_szType', { str: 'eyelid' }], ['min', { dbl: 0 }], ['max', { dbl: 1 }]]] }], ['m_FlexRules', { objs: [] }]] });
+  assert.equal(mergedModel(body(morph([ctrl('x', 0, 1), ctrl('smile', 0, 1)], [])), hat(typed)), null);
+  const odd = morph([ctrl('frown', 0, 1)], [[op('FLEX_OP_DOMINATE', 0)]]);
+  assert.equal(mergedModel(body(morph([ctrl('smile', 0, 1)], [])), hat(odd)), null);
+});
+
+test('a pick with no stock path goes into its one hero\'s body, its second model beside it (src/item-files.ts)', () => {
+  const block = (heroes: string[]) => `"9001"\n{\n\t"model_player"\t"models/items/brew/hat.vmdl"\n\t"used_by_heroes"\n\t{\n${heroes.map((h) => `\t\t"${h}"\t"1"\n`).join('')}\t}\n}\n`;
+  const files = new Map<string, Buffer>([['models/items/brew/hat.vmdl_c', hat(null)], ['models/heroes/brew/brew.vmdl_c', body(null)], ['models/items/brew/mug.vmdl_c', second()]]);
+  const current = (at: string) => files.get(at);
+  const bodyAt = (hero: string) => (hero === 'npc_dota_hero_brewmaster' ? 'models/heroes/brew/brew.vmdl_c' : null);
+  const put = unplacedInto({ block: block(['npc_dota_hero_brewmaster']), source: 'Icebrew', skin: 0, extras: ['models/items/brew/mug.vmdl', 'models/items/brew/gone.vmdl'] }, current, bodyAt);
+  assert.equal(put?.at, 'models/heroes/brew/brew.vmdl_c');
+  assert.equal(rows(put!.model).rows.length, 3, 'the body, the hat and the mug');
+  assert.equal(put?.extras, false, 'a second model the game has not got is said to be left out');
+  assert.equal(unplacedInto({ block: block(['npc_dota_hero_brewmaster', 'npc_dota_hero_axe']), source: 'x', skin: 0, extras: [] }, current, bodyAt), null, 'not one hero\'s');
+  assert.equal(unplacedInto({ block: block(['npc_dota_hero_axe']), source: 'x', skin: 0, extras: [] }, current, bodyAt), null, 'no body to go into');
+  files.set('models/heroes/brew/brew.vmdl_c', Buffer.from('not a model'));
+  assert.equal(unplacedInto({ block: block(['npc_dota_hero_brewmaster']), source: 'x', skin: 0, extras: [] }, current, bodyAt), null, 'a body this cannot read');
 });

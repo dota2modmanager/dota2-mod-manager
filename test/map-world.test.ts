@@ -181,8 +181,9 @@ test('the whole map is exported once, made light with its clouds and water insid
   assert.equal(scene.ready, true, w.logs.join('\n'));
   assert.equal(scene.tool, true);
   const light = path.join(w.cache, 'map', LIGHT_FILE);
-  assert.equal(scene.size, fs.statSync(light).size);
-  const { json } = readGlb(fs.readFileSync(light)) as { json: GltfJson };
+  const lightBytes = fs.readFileSync(light);
+  assert.equal(scene.size, lightBytes.length);
+  const { json } = readGlb(lightBytes) as { json: GltfJson };
   assert.deepEqual(Object.keys(json.extras), ['clouds', 'waterFlow']);
   assert.equal(json.extensionsUsed[0], 'EXT_meshopt_compression');
   assert.ok(!fs.existsSync(path.join(w.cache, 'map', 'export')), 'the heavy export is gone');
@@ -191,7 +192,7 @@ test('the whole map is exported once, made light with its clouds and water insid
   assert.equal(pakOf('materials/flow.vtex_c'), path.join(w.maps, 'dota.vpk'));
   assert.equal(pakOf('materials/clouds.vtex_c'), path.join(w.game, 'dota', 'pak01_dir.vpk'));
   const made = w.calls.length;
-  assert.deepEqual(await mw.bytes(), fs.readFileSync(light), 'the bytes of the light copy');
+  assert.deepEqual(await mw.bytes(), lightBytes, 'the bytes of the light copy');
   assert.equal(w.calls.length, made, 'kept: nothing exported a second time');
 });
 
