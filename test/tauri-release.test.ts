@@ -1,10 +1,10 @@
-// The feeds a Tauri release carries (tools/release/tauri-release.mjs). latest.json is what an
+// The feeds the Rust copies read (tools/tauri-release.mjs). latest.json is what an
 // installed copy reads to find a new version. A wrong field in it is an app that silently stops
 // updating.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { tauriFeed, releaseUrl, SETUP, APPIMAGE, DEB, RPM } from '../tools/release/tauri-release.mjs';
+import { tauriFeed, releaseUrl, SETUP, APPIMAGE, DEB, RPM } from '../tools/tauri-release.mjs';
 
 test('latest.json carries each signed platform, pointing at its file on the release', () => {
   const feed = JSON.parse(tauriFeed({
@@ -45,8 +45,8 @@ function minisign(file: Buffer, keyId = Buffer.from('0123456789abcdef', 'hex')) 
   return { pubkey, sig: Buffer.from(text).toString('base64') };
 }
 
-test('a build signed with the key tauri.conf.json names passes, and any other is stopped', async () => {
-  const { checkSignature } = await import('../tools/release/tauri-release.mjs');
+test('a build signed with the Rust copies’ key passes, and any other is stopped', async () => {
+  const { checkSignature } = await import('../tools/tauri-release.mjs');
   const file = Buffer.from('an installer');
   const { pubkey, sig } = minisign(file);
   assert.equal(checkSignature(pubkey, sig, file), null);
@@ -59,21 +59,12 @@ test('a build signed with the key tauri.conf.json names passes, and any other is
 });
 
 test('the release refuses a public key that is not minisign Ed25519', async () => {
-  const { checkSignature } = await import('../tools/release/tauri-release.mjs');
+  const { checkSignature } = await import('../tools/tauri-release.mjs');
   assert.match(String(checkSignature(Buffer.from('nonsense\nAAAA\n').toString('base64'), '', Buffer.alloc(0))), /not a minisign/);
 });
 
-test('the release bundles the download token where the app reads it, and no longer ships src/', async () => {
-  const fs = await import('node:fs');
-  const path = await import('node:path');
-  const root = path.resolve(import.meta.dirname, '..');
-  const conf = JSON.parse(fs.readFileSync(path.join(root, 'src-tauri', 'tauri.conf.json'), 'utf8'));
-  const res: Record<string, string> = conf.bundle.resources;
-  assert.equal(res['../build/stats'], 'app/build/stats');
-  assert.ok(!Object.keys(res).some((k) => k === '../src' || k.startsWith('../src/')), 'src/ is not part of the build');
-  assert.ok(fs.existsSync(path.join(root, 'build', 'stats')), 'the bundled folder exists in a checkout without the token');
-  const tool = fs.readFileSync(path.join(root, 'tools', 'release', 'stats-token.mjs'), 'utf8');
-  assert.match(tool, /'build', 'stats', 'download-stats\.token'/);
-  const owner = fs.readFileSync(path.join(root, 'crates', 'mm-core', 'src', 'owner', 'mod.rs'), 'utf8');
-  assert.match(owner, /join\("build"\)\.join\("stats"\)\.join\("download-stats\.token"\)/);
+test('the key here is the one the Rust copies were built with', async () => {
+  const { PUBKEY } = await import('../tools/tauri-release.mjs');
+  // main's src-tauri/tauri.conf.json plugins.updater.pubkey: key id EF0A61C43BAF254E
+  assert.match(Buffer.from(PUBKEY, 'base64').toString('utf8'), /minisign public key: EF0A61C43BAF254E\n/);
 });

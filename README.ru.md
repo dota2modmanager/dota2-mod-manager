@@ -11,7 +11,7 @@
   <a href="https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-Setup.exe">
     <img src="https://img.shields.io/github/v/release/dota2modmanager/dota2-mod-manager?style=for-the-badge&color=8b6ff0&label=%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C&logo=github&logoColor=white" alt="Скачать последнюю версию"></a>
   <img src="https://img.shields.io/github/downloads/dota2modmanager/dota2-mod-manager/Dota-2-Mod-Manager-Setup.exe?style=for-the-badge&color=4f378b&label=%D0%A3%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BE%D0%BA" alt="Загрузок установщика">
-  <img src="https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS-211f26?style=for-the-badge&logo=windows&logoColor=d0bcff" alt="Windows, Linux и macOS">
+  <img src="https://img.shields.io/badge/Windows%20%7C%20Linux-211f26?style=for-the-badge&logo=windows&logoColor=d0bcff" alt="Windows и Linux">
 </p>
 
 <p>
@@ -22,7 +22,7 @@
   <a href="https://scorecard.dev/viewer/?uri=github.com/dota2modmanager/dota2-mod-manager">
     <img src="https://img.shields.io/ossf-scorecard/github.com/dota2modmanager/dota2-mod-manager?style=flat-square&label=openssf%20scorecard&labelColor=211f26" alt="Оценка OpenSSF Scorecard"></a>
   <a href="https://www.bestpractices.dev/en/projects/14721">
-    <img src="https://img.shields.io/cii/level/14721?style=flat-square&label=openssf%20best%20practices&labelColor=211f26&color=2bffa3" alt="Значок OpenSSF Best Practices"></a>
+    <img src="https://img.shields.io/cii/level/14721?style=flat-square&label=openssf%20best%20practices&labelColor=211f26&color=2bffa3" alt="Значок OpenSSF Best Practices, уровень silver"></a>
   <a href="https://dota2modmanager.betteruptime.com">
     <img src="https://uptime.betterstack.com/status-badges/v1/monitor/2y6jv.svg" alt="Статус фида обновлений"></a>
   <img src="https://img.shields.io/github/last-commit/dota2modmanager/dota2-mod-manager?style=flat-square&label=%D0%BF%D0%BE%D1%81%D0%BB%D0%B5%D0%B4%D0%BD%D0%B8%D0%B9%20%D0%BA%D0%BE%D0%BC%D0%BC%D0%B8%D1%82&labelColor=211f26&color=8b6ff0" alt="Последний коммит">
@@ -97,8 +97,8 @@
 <tr><td><b>Шрифты и курсоры</b></td><td>Ставятся в файлы игры с бэкапом оригиналов; удаление возвращает ваниль</td></tr>
 <tr><td><b>Объединённые паки</b></td><td>Слепи несколько модов в один слот и разбери обратно</td></tr>
 <tr><td><b>Свои файлы</b></td><td>Импортируй <code>.vpk</code> или подхвати то, что оставила в папке чужая программа. Приложение сверит отпечаток с каталогом и скажет, что это</td></tr>
-<tr><td><b>Автообновление</b></td><td>Приложение само смотрит GitHub Releases и ставит новые версии. На macOS, где неподписанная сборка не может поставить себе обновление, оно открывает страницу релиза</td></tr>
-<tr><td><b>Windows, Linux и macOS</b></td><td>Все три в каждом релизе: установщик и портативная сборка под Windows; .deb, .rpm и AppImage под Linux; .dmg под Apple Silicon на macOS 12 или новее. Steam находится сам, включая flatpak</td></tr>
+<tr><td><b>Автообновление</b></td><td>Приложение само смотрит GitHub Releases и ставит новые версии</td></tr>
+<tr><td><b>Windows и Linux</b></td><td>Оба в каждом релизе: установщик и портативная сборка под Windows, AppImage под Linux. Steam находится сам, включая flatpak</td></tr>
 <tr><td><b>Без аккаунта и без того, что тебя называет</b></td><td>Раз в день приложение отправляет анонимную статистику, а если упадёт, короткий отчёт: без имени, Discord ID, путей и названий твоих модов, и то и другое выключается в Настройки → Приватность (4.7.1 и раньше не отправляют ничего). Установка мода из каталога прибавляет единицу к его счётчику скачиваний, и это тоже выключается. Вход через Discord необязателен и нужен только чтобы подписать сборку, которой делишься</td></tr>
 </table>
 </details>
@@ -154,25 +154,16 @@ Valve, проверит результат доктором модов и отд
 2. Запусти. Приложение установится, создаст ярлык и откроется
 3. Путь к Доте найдётся сам. Никаких параметров запуска и правок свойств Steam
 
-**На Linux** бери пакет под свой дистрибутив. Пакеты работают на системном WebKitGTK и
-обновляются через менеджер пакетов:
+**На Linux** бери пакет под свой дистрибутив. В каждом есть всё, что нужно приложению, и
+обновляется он сам:
 
 - [.deb](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-amd64.deb) для Ubuntu, Debian и Mint: `sudo apt install ./Dota-2-Mod-Manager-amd64.deb`
 - [.rpm](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-x86_64.rpm) для Fedora и openSUSE: `sudo dnf install ./Dota-2-Mod-Manager-x86_64.rpm`
-- Arch: в AUR новых аккаунтов не пускают, поэтому собери пакет из репозитория:
-  `git clone https://github.com/dota2modmanager/dota2-mod-manager && cd dota2-mod-manager/packaging/aur && makepkg -si`
 - [AppImage](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager.AppImage) для всего остального: `chmod +x` и запускай.
-
-**На macOS** скачай
-[Dota-2-Mod-Manager-macOS-arm64.dmg](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-macOS-arm64.dmg),
-открой его и перетащи приложение в «Программы». Работает на Apple Silicon и требует macOS 12 или новее.
 
 > [!IMPORTANT]
 > Windows скажет, что издатель неизвестен: у установщика нет платной подписи. Жми **Подробнее**,
-> потом **Выполнить в любом случае**. macOS скажет то же про приложение, оно не
-> нотаризовано: при первом запуске закрой предупреждение, открой **Системные настройки >
-> Конфиденциальность и безопасность** и нажми **Все равно открыть** рядом с Dota 2 Mod Manager
-> (на macOS 14 и старше то же делает правый клик по приложению, потом **Открыть**). Это нужно один раз. Каждый релиз собирается из этих исходников
+> потом **Выполнить в любом случае**. Каждый релиз собирается из этих исходников
 > [публичным воркфлоу](https://github.com/dota2modmanager/dota2-mod-manager/actions/workflows/release.yml),
 > а не заливается с чьего-то компьютера, и лог сборки ровно того файла, что ты скачал, открыт.
 
@@ -191,8 +182,8 @@ sha256sum --check --ignore-missing SHA256SUMS
 ```
 
 На Windows без GitHub CLI команда `Get-FileHash Dota-2-Mod-Manager-Setup.exe` в PowerShell покажет
-хеш, его сравниваешь со строкой в `SHA256SUMS`; на macOS то же для .dmg делает `shasum -a 256`.
-У релизов, вышедших до появления этой проверки, `SHA256SUMS` нет.
+хеш, его сравниваешь со строкой в `SHA256SUMS`. У релизов, вышедших до появления этой проверки,
+`SHA256SUMS` нет.
 
 <br>
 
@@ -223,8 +214,8 @@ sha256sum --check --ignore-missing SHA256SUMS
   Если после патча в игре что-то выглядит не так, начинать стоит с него
 
 Загрузки лежат в `%APPDATA%/dota2-mod-manager/downloads`, манифест установки рядом. Полная
-картина — в [ARCHITECTURE.md](docs/ARCHITECTURE.md), а каждый вызов окна в приложение описан типами в
-[renderer/api/](renderer/api/).
+картина — в [ARCHITECTURE.md](ARCHITECTURE.md), а все модули перечислены в
+[docs/API.md](docs/API.md), который генерируется из исходников, а не пишется руками.
 
 <br>
 
@@ -257,17 +248,17 @@ v1.14rc7 проверяет принадлежность перед чистко
 | [Моды с помощью ИИ](https://dota2modmanager.com/ru/docs/ai-mods/) · [skills/dota2-modding](skills/dota2-modding) · [docs/item-mods.md](docs/item-mods.md) | Скилл, которым ассистент собирает моды, и как мод предмета собирается из файлов игры |
 | [Все цифры, проверяемые](https://dota2modmanager.com/ru/facts/) | Версия, платформы, счётчики и как проверить каждую |
 | [docs/catalog-data.md](docs/catalog-data.md) | Весь каталог модов одним JSON-файлом, поле за полем: для твоего бота, сайта или скрипта |
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md) · [renderer/api/](renderer/api/) | Кто за какое решение отвечает и какие вызовы делает окно |
+| [ARCHITECTURE.md](ARCHITECTURE.md) · [docs/API.md](docs/API.md) | Кто за какое решение отвечает и что экспортирует каждый модуль |
 | [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) · [SECURITY.md](SECURITY.md) | Как работать над проектом, с ИИ-ассистентом и без, и как сообщить о дыре |
 | [docs/assurance-case.md](docs/assurance-case.md) | Что может пойти не так, что этому мешает и какой тест это держит |
 | [docs/evidence.md](docs/evidence.md) | Каждое заявление проекта: какая задача CI его проверяет и как проверить самому (на английском) |
-| [TRADEMARK.md](docs/TRADEMARK.md) · [Неофициальные копии](docs/UNOFFICIAL-COPIES.ru.md) · [Политика подписи кода](docs/code-signing-policy.ru.md) | Что даёт лицензия и чего она не даёт, как узнать перепак и что подписано сегодня |
+| [TRADEMARK.md](TRADEMARK.md) · [Неофициальные копии](docs/UNOFFICIAL-COPIES.ru.md) · [Политика подписи кода](docs/code-signing-policy.ru.md) | Что даёт лицензия и чего она не даёт, и что подписано сегодня |
 | [Статус](https://dota2modmanager.betteruptime.com) | Отвечают ли прямо сейчас фид обновлений, зеркало, каталог и сайт |
-| [PRIVACY.ru.md](docs/PRIVACY.ru.md) | Что собирается (ничего) и каждый адрес, куда приложение может пойти |
-| [DECISIONS.md](docs/DECISIONS.md) | Что решено осознанно, чего действительно не хватает, и команда, которой это проверяется |
-| [GOVERNANCE.md](docs/GOVERNANCE.md) | Кто принимает решения, как изменение попадает в проект и что с ним будет без сопровождающего |
+| [PRIVACY.ru.md](PRIVACY.ru.md) | Что собирается (ничего) и каждый адрес, куда приложение может пойти |
+| [DECISIONS.md](DECISIONS.md) | Что решено осознанно, чего действительно не хватает, и команда, которой это проверяется |
+| [GOVERNANCE.md](GOVERNANCE.md) | Кто принимает решения, как изменение попадает в проект и что с ним будет без сопровождающего |
 | [docs/second-maintainer.md](docs/second-maintainer.md) | Вторая пара рук: что это за роль и что делать в день, когда она понадобится |
-| [ROADMAP.md](docs/ROADMAP.md) | Что будет дальше, что позже и чего этот проект делать не станет |
+| [ROADMAP.md](ROADMAP.md) | Что будет дальше, что позже и чего этот проект делать не станет |
 | [CHANGELOG.md](CHANGELOG.md) · [CHANGELOG.ru.md](CHANGELOG.ru.md) | Что менялось в каждом релизе |
 
 <br>
@@ -299,23 +290,22 @@ v1.14rc7 проверяет принадлежность перед чистко
 Никакого стороннего виджета: тот, кто открыл эту страницу, не грузит ничей трекер, и чтобы
 картинка изменилась, коммитить ничего не надо.
 
-**Что запускается и когда.** На pull request идут быстрые проверки. Очередь слияния один раз гоняет полный набор поверх свежего main, и main становится ровно этим коммитом, поэтому на пуш третий раз ничего не идёт:
+**Что запускается на каждый пуш:**
 
 | | |
 |---|---|
-| [Тесты](.github/workflows/test.yml) | eslint, типы и весь набор, на Linux и на Windows, плюс собственные тесты и clippy Rust-крейтов. Часть тестов проверяет не модуль, а проект на согласие с самим собой: каждый импорт в renderer находится, у каждой русской строки есть английский близнец, версия и оба чейнджлога сходятся, вызовы окна сходятся с мостом, а `DECISIONS.md` соответствует репозиторию |
+| [Тесты](.github/workflows/test.yml) | Сначала eslint, потом весь набор с порогом покрытия, на Linux и на Windows. Часть тестов проверяет не модуль, а проект на согласие с самим собой: у каждого IPC-канала есть обработчик и каждый обработчик запускается, каждый импорт в renderer находится, у каждой русской строки есть английский близнец, версия и оба чейнджлога сходятся, `docs/API.md` соответствует исходникам, а `DECISIONS.md` соответствует репозиторию |
 | [CodeQL](.github/workflows/codeql.yml) | Анализ на безопасность и качество, плюс прогон раз в неделю |
-| [Linux](.github/workflows/linux.yml) | На main и на тегах: собирает AppImage, который уходит в релиз |
-| [Окно](.github/workflows/e2e.yml) | В очереди слияния, на Linux и на Windows: кликами в окне ставит мод, выключает, включает и удаляет его, сверяя папку игры на диске после каждого запуска. Без сети, на тестовом каталоге |
+| [Linux](.github/workflows/linux.yml) | Собирает AppImage, запускает приложение на песочнице, снимает первое окно и читает лог на код, который не смог выполниться |
+| [Окно](.github/workflows/e2e.yml) | На Linux и на Windows: кликами в окне ставит мод, выключает, включает и удаляет его, сверяя папку игры на диске после каждого запуска. Без сети, на тестовом каталоге |
 | [Релиз](.github/workflows/release.yml) | Только на тег: собирает установщик, портативную сборку и AppImage из того самого коммита в черновик релиза, ставит установщик и AppImage из черновика и прокликивает мод в каждом, а публикует релиз с секцией чейнджлога, только когда оба прошли |
 | [Сайт](.github/workflows/site.yml) | Пересобирает сайт, чтобы его счётчики, версия и эта картинка оставались правдой. На pull request только собирает сайт и проверяет результат |
 | [Зеркало](.github/workflows/mirror.yml) | Толкает ту же историю на [GitLab](https://gitlab.com/TheFleece/dota2-mod-manager), чтобы код пережил этот репозиторий |
 | [Отчёт о поиске](.github/workflows/seo.yml) | Раз в неделю, а не на каждый пуш: скачивания, проверки обновлений и переходы из Google, Bing и Яндекса. Всё уходит в [одно открытое issue](https://github.com/dota2modmanager/dota2-mod-manager/issues/3), прошлые недели там же выше |
 | [Радар](.github/workflows/radar.yml) | Раз в день, а не на каждый пуш: переписывает закреплённое issue «Project status» (что ждёт решения, что красное, что скоро истекает) и пишет мейнтейнеру обо всём просроченном |
+| [Правила PR](.github/workflows/pull-request.yml) | На каждом pull request: изменение, которое что-то чинит, меняет и тест или объясняет строкой `No-Test-Because:`, почему не может |
 | [Метки](.github/workflows/labels.yml) | Держит метки репозитория равными `.github/labels.json` |
 | [Обновления зависимостей](.github/workflows/dependency-updates.yml) | На PR от Dependabot: minor и patch сами встают в очередь на слияние и сливаются, когда прошли все обязательные проверки и мейнтейнер поставил апрув; всё крупнее получает метку и ждёт мейнтейнера |
-| [Мутанты](.github/workflows/mutants.yml) | Раз в неделю, а не на каждый пуш: нарочно ломает код, который пишет в папку игры, и выписывает поломки, которых не заметил ни один тест |
-| [Фаззинг](.github/workflows/fuzz.yml) | Раз в неделю, а не на каждый пуш: по пять минут libFuzzer на каждый парсер чужих файлов (`fuzz/`), падения сохраняются в артефактах |
 | [Scorecard](.github/workflows/scorecard.yml) | Раз в неделю и на каждое изменение main: OpenSSF Scorecard оценивает, как содержится репозиторий (закреплённые actions, права токенов, защита ветки, подписанные релизы), и публикует оценку за значком выше |
 
 Ничто из этого не коммитит обратно в `main`. То, что воркфлоу нужно помнить между запусками,
@@ -330,14 +320,15 @@ v1.14rc7 проверяет принадлежность перед чистко
 npm install
 npm start                 # запустить приложение
 npm test                  # весь набор тестов, без фреймворков и моков
-npm run docs              # пересобрать блоки фактов и список инцидентов
+npm run test:coverage     # то же с порогом, который держит CI
+npm run docs              # пересобрать docs/API.md из src/
 npm run sandbox:seed      # одноразовое дерево игры с настоящими модами
 npm run start:sandbox     # приложение против него, а не против своей игры
 npm run dota:diff         # что поменялось между двумя сборками Доты (6944 6952 или две последние)
 ```
 
-Tauri 2 и Rust. Ядро приложения на Rust в `crates/mm-core/`, окно на TypeScript и React, его
-собирает Vite, а Node 24 гоняет тесты и инструменты. Каждый релиз
+Node 24, Electron 45. Главный процесс на TypeScript, Node запускает его без сборки, а окно на
+TypeScript и React, его собирает Vite. Каждый релиз
 делает [`release.yml`](.github/workflows/release.yml) из того коммита, на который указывает тег.
 
 **Если задумал больше, чем починку — сначала issue.** Это одно сообщение, и оно спасает от
@@ -353,8 +344,8 @@ Tauri 2 и Rust. Ядро приложения на Rust в `crates/mm-core/`, �
 года и пишется так до сих пор. В коммитах для этого стоит строка `Co-Authored-By`.
 
 Написано здесь, потому что догадки хуже. Всё, по чему можно судить о коде, и так открыто: вся
-история коммитов, тесты и линтер, которые CI гоняет на двух операционных системах до каждого
-слияния, и [DECISIONS.md](docs/DECISIONS.md), где на частые вопросы ревьюеров отвечают
+история коммитов, больше сорока файлов тестов, линтер и порог покрытия, которые CI держит на двух
+операционных системах, и [DECISIONS.md](DECISIONS.md), где на частые вопросы ревьюеров отвечают
 командой, которую можно запустить самому.
 
 Присылай правку, написанную с ассистентом, и оставляй в ней эту строку. Что проект просит
@@ -365,14 +356,14 @@ Tauri 2 и Rust. Ядро приложения на Rust в `crates/mm-core/`, �
 ## На чём построено
 
 Всё стороннее, что приложение везёт с собой или качает, и единственный внешний источник, который
-читают проверки этого репозитория, с лицензиями. Полные тексты и добавки по седьмой секции
+читают проверки этого репозитория, с лицензиями. Полные тексты и две добавки по седьмой секции
 GPL — в [NOTICE](NOTICE).
 
 | | Зачем | Лицензия |
 |---|---|---|
-| [Tauri](https://github.com/tauri-apps/tauri) | Окно, значок в трее и установка обновлений | MIT или Apache-2.0 |
-| [zip](https://github.com/zip-rs/zip2) | Чтение архивов модов, за нашими проверками размера и путей | MIT |
-| Остальные Rust-крейты из [Cargo.lock](Cargo.lock) | Сеть, подписи, картинки и сжатие внутри приложения | MIT, Apache-2.0 и похожие |
+| [Electron](https://github.com/electron/electron) | Окно и процесс за ним | MIT |
+| [electron-updater](https://github.com/electron-userland/electron-builder) | Проверка обновлений и их установка | MIT |
+| [adm-zip](https://github.com/cthackers/adm-zip) | Чтение архивов модов, за нашими проверками размера и путей | MIT |
 | [React](https://github.com/facebook/react) | Экраны окна, собранные в его страницу | MIT |
 | [Motion](https://github.com/motiondivision/motion) | Как движутся экраны окна, собрано в его страницу | MIT |
 | [Source 2 Viewer](https://github.com/ValveResourceFormat/ValveResourceFormat) | Расшифровка текстур игры для иконок предметов. Качается по требованию, в сборку не входит | MIT |
@@ -381,7 +372,7 @@ GPL — в [NOTICE](NOTICE).
 | [GameTracking-Dota2](https://github.com/SteamTracking/GameTracking-Dota2) | Каждая сборка Доты текстом. Её читают проверки репозитория, чтобы сказать, что поменял патч. Не приложение | Не указана. Читается по сети, ничего из неё сюда не копируется |
 
 <!-- facts:deps-ru -->
-В `package.json` их 17, ни одна не едет внутри приложения: `dota-loadout`, `motion`, `qrcode-generator`, `react`, `react-dom` и `three` собраны в его окно, `@tauri-apps/cli`, `@types/react`, `@types/react-dom`, `@types/three`, `@vitejs/plugin-react`, `adm-zip`, `eslint`, `fast-check`, `meshoptimizer`, `typescript` и `vite` только собирают или проверяют его.
+В `package.json` их 21: `adm-zip`, `electron-updater`, `meshoptimizer` и `undici` едут внутри приложения, `dota-loadout`, `motion`, `qrcode-generator`, `react`, `react-dom` и `three` собраны в его окно, `@types/react`, `@types/react-dom`, `@types/three`, `@vitejs/plugin-react`, `axe-core`, `electron`, `electron-builder`, `eslint`, `fast-check`, `typescript` и `vite` только собирают или проверяют его.
 <!-- /facts:deps-ru -->
 Тесты не зависят ни от чего, а в `tools/` одна зависимость, `vite`: она собирает окно. Чтение и запись VPK, разбор KeyValues, защита от zip-бомб и логика обновления написаны
 здесь, потому что каждая зависимость — это чужак с правом записи в папку игры на десятках тысяч
@@ -389,7 +380,7 @@ GPL — в [NOTICE](NOTICE).
 
 Валвовский `vpk.exe` сюда сознательно **не** добавлен и добавлен не будет: он проприетарный, а
 проект, который его везёт, уже не открытый в том смысле, в каком это понимает SignPath. Поэтому
-и существует `crates/mm-core/src/formats/vpk.rs`.
+и существует `src/vpk.ts`.
 
 <br>
 
@@ -402,9 +393,9 @@ GPL — в [NOTICE](NOTICE).
 
 **[J0nathan550](https://github.com/J0nathan550)** добавил арканы в конструктор предметов, прогнал
 через него каждую и заново собрал вручную те, что ломаются на файлах Valve: теперь Razor бегает
-вперёд, а у Juggernaut на месте все анимации. По его исправлениям в
-[hero-base-fixes](https://github.com/dota2modmanager/hero-base-fixes) видно, что нужно каждой, и
-теперь приложение так же собирает их все из файлов игры самого игрока.
+вперёд, а у Juggernaut на месте все анимации. Исправленные арканы, персоны и
+бессмертные лежат в [hero-base-fixes](https://github.com/dota2modmanager/hero-base-fixes),
+приложение скачивает их оттуда с подписью.
 
 **[Harlord](https://discord.com/users/436420477511139329)** ([dota-studio.lol](https://dota-studio.lol/),
 [Telegram](https://t.me/harlord_mods)): отсюда многие идеи приложения. Посадка предметов на героя,
@@ -424,7 +415,7 @@ dota-studio.lol и брать оттуда идеи, код здесь наш. �
 этой странице, если удобнее посмотреть, чем читать.
 
 Все остальные страницы, которые сюда ссылаются, от README каталога до проектов, выросших из этого
-кода, собраны с датами в [MENTIONS.md](docs/MENTIONS.md). То немногое, что написал сам автор, вынесено
+кода, собраны с датами в [MENTIONS.md](MENTIONS.md). То немногое, что написал сам автор, вынесено
 в отдельный список.
 
 <br>
@@ -437,7 +428,7 @@ dota-studio.lol и брать оттуда идеи, код здесь наш. �
 которое показывает приложение, дай своей сборке своё название и иконку, рядом с каждой ссылкой на
 скачивание напиши, что сборка неофициальная, и не выдавай перепак за это приложение. Кто их
 нарушает, теряет лицензию по восьмой секции, а копии проект сносит через жалобы хостингам.
-Текст условий - в [NOTICE](NOTICE), объяснение - в [TRADEMARK.md](docs/TRADEMARK.md).
+Текст условий - в [NOTICE](NOTICE), объяснение - в [TRADEMARK.md](TRADEMARK.md).
 
 <div align="center">
 <sub>С Valve Corporation не связаны. Файлы игры ты меняешь на свой страх и риск.</sub>

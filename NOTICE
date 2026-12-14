@@ -147,7 +147,7 @@ The item builder
 The item builder turns a hero's stock items into any of that hero's
 wearables, with particle effects on top. h6rd (https://github.com/h6rd)
 wrote it, and develops it further together with TheFleece. It is the code in
-crates/mm-core/src/item_builder/ and the renderer/views/item-*.ts screens, and
+the src/item-builder*.ts modules and the renderer/views/item-*.ts screens, and
 the parts of other files that say they belong to it.
 
 Copyright (C) 2026 h6rd (https://github.com/h6rd)
@@ -180,9 +180,9 @@ meshoptimizer, Copyright (c) 2016-2026 Arseny Kapoulkine, MIT licensed, ships in
 to read and write the vertex buffers of the game's models:
 https://github.com/zeux/meshoptimizer
 
-The Rust crates compiled into the app's binary are listed with their full license
-texts in THIRD-PARTY-LICENSES-RUST.md, which tools/dev/rust-licenses.mjs writes
-beside the window's page when the app is built, so the binary carries it. The
+The npm packages that ship inside the app (adm-zip, electron-updater,
+meshoptimizer and undici) carry their own license files in the installer, and
+Electron its LICENSE and Chromium's LICENSES.chromium.html beside the app. The
 installer also carries LICENSE and this file.
 
 React and React DOM, Copyright (c) Meta Platforms, Inc. and affiliates, MIT
@@ -191,8 +191,8 @@ https://github.com/facebook/react
 Motion, Copyright (c) 2024 Motion B.V., MIT licensed, is compiled in the same way:
 https://github.com/motiondivision/motion
 Every package compiled into the page is listed with its full license text in
-THIRD-PARTY-LICENSES.md beside it (out/renderer-tauri), which the build writes and
-the binary embeds with the page.
+THIRD-PARTY-LICENSES.md beside it (out/renderer), which the build writes and the
+installer carries.
 
 
 Fonts

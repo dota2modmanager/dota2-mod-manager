@@ -59,7 +59,7 @@ For each copy, a maintainer:
    and a malware report for the link;
 4. sends the file's hash and link to the Google Safe Browsing and Microsoft malware report forms,
    so browsers and Windows start warning about it;
-5. records the case in [MENTIONS.md](MENTIONS.md) when a project, not a single upload, is behind
+5. records the case in [MENTIONS.md](../MENTIONS.md) when a project, not a single upload, is behind
    it.
 
 A fork that published under its own name and only got the credit wrong gets a message first and

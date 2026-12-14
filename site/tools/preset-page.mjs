@@ -7,7 +7,7 @@
  * Discord does not open for anyone who cannot reach GitHub - and a preset is exactly the thing
  * people paste to each other.
  *
- * docs/p/index.html stays the one copy. This puts it in the site's deploy too, so the same page
+ * pages/p/index.html stays the one copy. This puts it in the site's deploy too, so the same page
  * answers on both hosts and every link ever shared keeps working. New links point here
  * (WEB_BASE in src/preset-link.ts); the old ones keep resolving where they always did.
  *
@@ -34,7 +34,7 @@ let html = fs.readFileSync(SOURCE, 'utf-8');
 const before = html;
 html = html.replaceAll('https://thefleece.github.io/dota2-mod-manager/og.png', `${SITE}/og.png`);
 if (html === before) {
-  console.log('preset page: no og:image to rewrite, check docs/p/index.html still has one');
+  console.log('preset page: no og:image to rewrite, check pages/p/index.html still has one');
 }
 
 // The app's icon and the way back to the site are absolute in the source, which is what the

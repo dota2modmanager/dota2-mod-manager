@@ -2,6 +2,30 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 5.0.0
+
+The app is back on Node.js and Electron. The Rust and Tauri version (4.0 to 4.15) drew its window
+with the browser engine your system already had: WebView2 on Windows, WebKitGTK on Linux. Where
+that engine was missing, old or broken, the app ran badly or did not start, and the fix was to
+install something else first. This version carries its own engine, so there is nothing to install
+besides the app. That is why the installer is about 130 MB again instead of 10 MB.
+
+Everything 4.15.2 does is still here: the catalog, My mods, the item builder with its 3D preview,
+the Workshop, match mode, presets, your account and the winter event.
+
+You don't need to do anything. 4.15.2 updates itself to 5.0.0 and keeps your mods, presets and
+settings:
+
+- On Windows the update removes the old version, so Apps lists one Dota 2 Mod Manager. The
+  desktop shortcut opens the new one.
+- On Linux the AppImage replaces itself, and the .deb and .rpm replace the old package.
+
+### Not in 5.0.0 yet
+
+- With the item table off, an item for a slot the game has no model of its own for (Brewmaster's
+  hat, Tidehunter's head and back) is on the hero, but without its effects. My mods says so.
+- There is no macOS version. A Mac keeps 4.15.2.
+
 ## 4.15.2
 
 ### Fixed

@@ -19,11 +19,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     permissions:
+      contents: read
       checks: read
       # whether the workflows the release relies on after publishing are switched on
       actions: read
-      # it opens the draft both builds upload into
-      contents: write
     outputs:
       beta: ${{ steps.kind.outputs.beta }}
     steps:
@@ -43,19 +42,19 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
 
       - name: Wait until the commit has passed every required check
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node tools/release/release-gate.mjs "$GITHUB_SHA"
+        run: node tools/release-gate.mjs "$GITHUB_SHA"
 
       # Everything after publish needs something kept elsewhere: the webhook, the bucket keys, the
       # antivirus workflow, a changelog section in both languages. On 2.7.1 the first sign that one of
       # them failed came after the release was public. Checked here, before anything is built, so a
-      # wrong one stops the release while it is still a tag. tools/release/release-preflight.mjs changes nothing.
+      # wrong one stops the release while it is still a tag. tools/release-preflight.mjs changes nothing.
       - name: Check that everything after publishing will work
         if: startsWith(github.ref, 'refs/tags/')
         env:
@@ -66,31 +65,45 @@ jobs:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-        run: node tools/release/release-preflight.mjs
+        run: node tools/release-preflight.mjs
+
+  build:
+    needs: gate
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
 
       # Make the release before anything is uploaded into it.
       #
-      # On 2.2.0 the Electron build's uploader created one per artifact when it found none, two
-      # of them in the same second: the installer and latest.yml landed on one, the blockmap on
-      # the other. GitHub then answered /releases/latest with the release holding only the
-      # blockmap, so every installed copy looked for latest.yml, did not find it, and stopped
-      # updating. Every upload since goes into a release that already exists. It also puts the notes on the page at creation, which the
+      # electron-builder creates one per artifact when it finds none, and on 2.2.0 two of them
+      # were created in the same second: the installer and latest.yml landed on one, the
+      # blockmap on the other. GitHub then answered /releases/latest with the release holding
+      # only the blockmap, so every installed copy looked for latest.yml, did not find it, and
+      # stopped updating. A release that already exists is one electron-builder uploads into
+      # rather than races to create. It also puts the notes on the page at creation, which the
       # edit afterwards could not do while two releases shared a tag.
       #
       # It opens as a draft. A draft is invisible to /releases/latest, so no installed copy can
       # update to it, and the mirror and Discord hear nothing, until try-windows and try-linux
       # have installed this very build and clicked a mod through it. publish then shows it to
       # everybody at once.
-      # In the gate rather than the Windows build, so that build and linux both start from it
-      # side by side; linux used to wait the whole Windows build for this one step.
       - name: Open the release with its notes
-        if: startsWith(github.ref, 'refs/tags/')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
-          EXTRA: ${{ steps.kind.outputs.beta == 'true' && '--prerelease' || '' }}
+          EXTRA: ${{ needs.gate.outputs.beta == 'true' && '--prerelease' || '' }}
         run: |
           awk -v v="${TAG#v}" '
             $0 ~ "^## " v "([^-0-9A-Za-z.]|$)" { on = 1; next }
@@ -102,7 +115,7 @@ jobs:
             printf '' > notes.md
           fi
           # SignPath asks for the term on every page people download from; the Discord post drops
-          # it again (SIGNING_POLICY in tools/release/release-state.js)
+          # it again (SIGNING_POLICY in tools/release-state.js)
           { echo; echo '[Code signing policy](https://dota2modmanager.com/code-signing/)'; } >> notes.md
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
             echo "release already exists, leaving it alone"
@@ -110,116 +123,58 @@ jobs:
             gh release create "$TAG" --repo "$REPO" --title "${TAG#v}" --notes-file notes.md --draft $EXTRA
           fi
 
-  build:
-    needs: gate
-    runs-on: windows-latest
-    timeout-minutes: 60
-    permissions:
-      contents: write
-      # SignPath fetches the unsigned exes from this run's artifacts with the workflow token
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Rust toolchain
-        run: rustup toolchain install stable --profile minimal && rustup default stable
-
-      # the crates as rust-cache.yml's warm-release builds them on main: a cache saved on a tag is
-      # seen by no other tag, so this one only reads, and the release no longer compiles cold
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          shared-key: release-windows
-          save-if: false
-
+      # EP_DRAFT keeps electron-builder uploading into the draft above. Without it, a release it
+      # had to create for itself would come out public.
       # the catalog download counter's token, from a secret into the build and never into git
       - name: Give the build the download counter's token
-        run: node tools/release/stats-token.mjs
+        run: node tools/stats-token.mjs
         env:
           STATS_APP_TOKEN: ${{ secrets.STATS_APP_TOKEN }}
 
-      # the catalog uploader's token, encrypted into the build from a secret and never into git
+      # the catalog uploader's token, encrypted, from a secret into the build and never into git
       - name: Give the build the catalog uploader's token
-        run: node tools/release/uploader-token.mjs
+        run: node tools/uploader-token.mjs
         env:
           UPLOADER_APP_TOKEN: ${{ secrets.UPLOADER_APP_TOKEN }}
 
-      # The Tauri build (src-tauri/), under the names a release has always carried
-      # (tools/release/tauri-release.mjs). The installer is signed for tauri-plugin-updater with the
-      # project's minisign key, and latest.json (written in the checksums job) carries that signature.
-      # The portable build is the same exe without the installer around it, and portable.yml is
-      # what it checks a new one against: it cannot install over itself, so it fetches the new one
-      # beside itself (crates/mm-core/src/app/portable_update.rs).
-      - name: Build the installer and the portable exe
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: bash
+      - name: Build and upload the installer to the draft
+        run: npx electron-builder --win --publish always
         env:
-          TAG: ${{ github.ref_name }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
-        run: |
-          set -euo pipefail
-          npx tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":true}}'
-          node tools/release/tauri-release.mjs windows dist "${TAG#v}"
+          GH_TOKEN: ${{ github.token }}
+          EP_DRAFT: 'true'
 
-      # A crash report's frames are module+offset (crates/mm-core/src/app/crash_log.rs); the PDBs
-      # this build leaves beside the exes turn them back into files and lines
-      # (tools/dev/symbolize-crash.mjs). Kept for a season, never shipped in the release itself.
-      - name: Keep the Windows symbols
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: symbols-windows-${{ github.ref_name }}
-          path: target/release/*.pdb
-          retention-days: 90
-          # a missing PDB must not stop a release: the symbols are a help, not a part of it
-          if-no-files-found: warn
-
-      # Authenticode through SignPath Foundation (.github/actions/signpath-windows), once the
-      # repository variable SIGNPATH_SIGNING_POLICY names the policy. Until the release certificate
-      # is issued it stays unset and a release goes out unsigned, as before: an exe signed with the
-      # self-signed test certificate is no better to Windows than an unsigned one, and that test
-      # runs in code-signing.yml instead. The signing changes both exes, so the updater's
-      # signature and both feeds are made again from the signed bytes.
-      - name: Sign the installer and the portable exe
-        if: startsWith(github.ref, 'refs/tags/') && vars.SIGNPATH_SIGNING_POLICY != ''
-        uses: ./.github/actions/signpath-windows
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          signing-policy: ${{ vars.SIGNPATH_SIGNING_POLICY }}
-          dir: dist
-
-      - name: Sign the signed installer for the updater again, and write the feeds from it
-        if: startsWith(github.ref, 'refs/tags/') && vars.SIGNPATH_SIGNING_POLICY != ''
-        shell: bash
-        env:
-          TAG: ${{ github.ref_name }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
-        run: |
-          set -euo pipefail
-          npx tauri signer sign dist/Dota-2-Mod-Manager-Setup.exe
-          node tools/release/tauri-release.mjs windows-feeds dist "${TAG#v}"
-
-      - name: Upload the installer and the portable exe to the draft
-        if: startsWith(github.ref, 'refs/tags/')
+      # The portable build cannot install over itself, so the app downloads the new one and
+      # leaves it beside the old one. That download is only worth anything if there is
+      # something to check it against, and this is it: name, size and SHA-256 of the exe this
+      # run built. The app fetches it from GitHub with no mirror in the way.
+      - name: Publish the portable manifest
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
         run: |
+          node tools/portable-manifest.js dist "${TAG#v}"
+          gh release upload "$TAG" dist/portable.yml --repo "$REPO" --clobber
+
+      # The Rust copies (4.0 to 4.15) update through tauri-plugin-updater, and install only a file
+      # the project's Tauri key signed (tools/tauri-release.mjs). Signed here, the installer is
+      # what they install as their next version, and the installer then takes their place
+      # (build/installer.nsh). The signature is checked against the key they hold before it goes up:
+      # one made with any other key would be refused by every one of them.
+      - name: Sign the installer for the Rust copies' updater
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
           set -euo pipefail
-          cat dist/portable.yml
-          gh release upload "$TAG" --repo "$REPO" --clobber \
-            dist/Dota-2-Mod-Manager-Setup.exe dist/Dota-2-Mod-Manager-Setup.exe.sig \
-            dist/Dota-2-Mod-Manager-Portable.exe dist/portable.yml
+          npx --yes @tauri-apps/cli@2.13.0 signer sign dist/Dota-2-Mod-Manager-Setup.exe
+          node tools/tauri-release.mjs verify dist/Dota-2-Mod-Manager-Setup.exe
+          gh release upload "$TAG" dist/Dota-2-Mod-Manager-Setup.exe.sig --repo "$REPO" --clobber
 
       # A second release on the same tag is what broke 2.2.0, and nothing showed it until somebody
       # read the API by hand. Checked here on the draft; whether it became the latest is checked
@@ -241,66 +196,66 @@ jobs:
             echo "::error::the release for $TAG is already public, before any job has tried the build"
             exit 1
           fi
-          for want in portable.yml Dota-2-Mod-Manager-Setup.exe Dota-2-Mod-Manager-Setup.exe.sig Dota-2-Mod-Manager-Portable.exe; do
+          for want in latest.yml portable.yml Dota-2-Mod-Manager-Setup.exe Dota-2-Mod-Manager-Setup.exe.sig Dota-2-Mod-Manager-Portable.exe; do
             echo "$release" | jq -r '.[0].assets[].name' | grep -qx "$want" \
               || { echo "::error::$want is missing from the draft"; exit 1; }
           done
           echo "one release, still a draft, carrying the installer and the manifests"
 
-  # Linux ships from the same tag, beside the Windows build: the gate opened the draft both upload
-  # into, and checksums waits for the two.
+  # Linux ships from the same tag, and after the Windows job rather than beside it.
+  # electron-builder creates a release when it finds none, and two builds creating one for the
+  # same tag is exactly what left 2.2.0 with its update file on a second page. By the time this
+  # runs the release exists and there is only something to upload into.
   linux:
-    needs: gate
+    needs: build
     if: startsWith(github.ref, 'refs/tags/')
-    # the oldest runner, for the oldest glibc the bundled WebKitGTK asks for (linux.yml says why)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: 24
+          node-version: 20
           cache: npm
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Rust toolchain
-        run: rustup toolchain install stable --profile minimal && rustup default stable
-
-      # what Tauri builds against on Linux: WebKitGTK, the tray, icons. This job runs only on tags,
-      # and a cache saved on one tag is not seen from the next, so it takes the packages linux.yml's
-      # build caches on main (the same ones and more). Without that, 4.8.0's first try spent its
-      # ten minutes fetching WebKitGTK from a slow mirror; twenty leave room when the cache misses.
-      - name: System libraries
-        timeout-minutes: 20
-        uses: ./.github/actions/linux-libraries
-        with:
-          packages: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
-          cache-from: build
-
-      # linux.yml's build saves its release crates on main under this key
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          shared-key: release-ubuntu-24.04
-          save-if: false
-
       - name: Give the build the download counter's token
-        run: node tools/release/stats-token.mjs
+        run: node tools/stats-token.mjs
         env:
           STATS_APP_TOKEN: ${{ secrets.STATS_APP_TOKEN }}
 
+      # the catalog uploader's token, encrypted, from a secret into the build and never into git
       - name: Give the build the catalog uploader's token
-        run: node tools/release/uploader-token.mjs
+        run: node tools/uploader-token.mjs
         env:
           UPLOADER_APP_TOKEN: ${{ secrets.UPLOADER_APP_TOKEN }}
 
-      # The AppImage, and the .deb and .rpm that run on the distribution's own WebKitGTK (#797).
-      # The updater installs a package update with pkexec, and finds it in latest.json under
-      # linux-x86_64-deb and -rpm (tools/release/tauri-release.mjs).
-      - name: Build and upload the AppImage and the system packages to the draft
+      # electron-builder makes the .rpm with rpmbuild, which the runner may lack. apt drops a
+      # silent mirror after 30 s and tries another, and the step gives up at ten minutes.
+      - name: Install rpmbuild
+        timeout-minutes: 10
+        run: |
+          if command -v rpmbuild >/dev/null; then
+            echo "rpmbuild is already on the runner"
+          else
+            sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update && sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y rpm
+          fi
+
+      # The AppImage, and the .deb and .rpm under the Rust build's package name, so a package
+      # manager replaces that build rather than installing this one beside it
+      - name: Build and upload the AppImage and the packages to the draft
+        run: npx electron-builder --linux --publish always
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EP_DRAFT: 'true'
+
+      # The same signature the Windows job makes, for each file a Rust copy on Linux installs:
+      # the AppImage over its AppImage, the package over its package (tools/tauri-release.mjs).
+      - name: Sign the Linux files for the Rust copies' updater
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -309,23 +264,14 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         run: |
           set -euo pipefail
-          npx tauri build --bundles appimage,deb,rpm --config '{"bundle":{"createUpdaterArtifacts":true}}'
-          # the updater checks every package it installs against this key, whether or not the
-          # bundler signed the package itself
-          for pkg in target/release/bundle/deb/*.deb target/release/bundle/rpm/*.rpm; do
-            [ -f "$pkg.sig" ] || npx tauri signer sign "$pkg"
-          done
-          (cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE"/target/release/bundle/appimage/*.AppImage --appimage-extract > /dev/null)
-          node tools/release/glibc-floor.mjs "$RUNNER_TEMP/squashfs-root" 2.39
-          node tools/release/tauri-release.mjs linux dist "${TAG#v}"
-          gh release upload "$TAG" --repo "$REPO" --clobber \
-            dist/Dota-2-Mod-Manager.AppImage dist/Dota-2-Mod-Manager.AppImage.sig \
-            dist/Dota-2-Mod-Manager-amd64.deb dist/Dota-2-Mod-Manager-amd64.deb.sig \
-            dist/Dota-2-Mod-Manager-x86_64.rpm dist/Dota-2-Mod-Manager-x86_64.rpm.sig
+          files="dist/Dota-2-Mod-Manager.AppImage dist/Dota-2-Mod-Manager-amd64.deb dist/Dota-2-Mod-Manager-x86_64.rpm"
+          for f in $files; do npx --yes @tauri-apps/cli@2.13.0 signer sign "$f"; done
+          node tools/tauri-release.mjs verify $files
+          gh release upload "$TAG" $(for f in $files; do echo "$f.sig"; done) --repo "$REPO" --clobber
 
-      # The same look the Windows job takes at itself. The .sig files are what latest.json
-      # carries for an installed copy to check a new one against. The tag endpoint does not
-      # return a draft, so the release is found in the list.
+      # The same look the Windows job takes at itself. latest-linux.yml is what an installed
+      # AppImage reads to find out there is a newer one. The tag endpoint does not return a
+      # draft, so the release is found in the list.
       - name: Check the Linux assets are on the draft
         env:
           GH_TOKEN: ${{ github.token }}
@@ -333,83 +279,12 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           names=$(gh api "repos/$REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .assets[].name")
-          for want in Dota-2-Mod-Manager.AppImage Dota-2-Mod-Manager.AppImage.sig \
-              Dota-2-Mod-Manager-amd64.deb Dota-2-Mod-Manager-amd64.deb.sig \
-              Dota-2-Mod-Manager-x86_64.rpm Dota-2-Mod-Manager-x86_64.rpm.sig; do
+          for want in Dota-2-Mod-Manager.AppImage Dota-2-Mod-Manager-amd64.deb Dota-2-Mod-Manager-x86_64.rpm latest-linux.yml \
+              Dota-2-Mod-Manager.AppImage.sig Dota-2-Mod-Manager-amd64.deb.sig Dota-2-Mod-Manager-x86_64.rpm.sig; do
             echo "$names" | grep -qx "$want" \
               || { echo "::error::$want is missing from the draft"; exit 1; }
           done
-          echo "the AppImage, the packages and their update files are on the draft"
-
-  # The Apple Silicon .dmg (macos.yml builds the same thing every night on main and checks the
-  # image). It is ad-hoc signed and not notarized, so it carries no updater artifact: a mac copy
-  # learns of a new version from the release page and the window offers this file
-  # (src-tauri/src/update.rs, check_release_page). The checksums job below downloads every file on
-  # the draft, so the .dmg is in SHA256SUMS and the provenance attestation like the others.
-  macos:
-    needs: gate
-    if: startsWith(github.ref, 'refs/tags/')
-    runs-on: macos-15
-    timeout-minutes: 60
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Rust toolchain
-        run: rustup toolchain install stable --profile minimal && rustup default stable
-
-      # macos.yml's build saves its release crates on main under this key
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          shared-key: release-macos-15
-          save-if: false
-
-      - name: Give the build the download counter's token
-        run: node tools/release/stats-token.mjs
-        env:
-          STATS_APP_TOKEN: ${{ secrets.STATS_APP_TOKEN }}
-
-      - name: Give the build the catalog uploader's token
-        run: node tools/release/uploader-token.mjs
-        env:
-          UPLOADER_APP_TOKEN: ${{ secrets.UPLOADER_APP_TOKEN }}
-
-      # One stable name, so the site and the window can link releases/latest/download/<name>.
-      - name: Build and upload the .dmg to the draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          npx tauri build --bundles app,dmg
-          shopt -s nullglob
-          dmgs=(target/release/bundle/dmg/*.dmg)
-          [ "${#dmgs[@]}" -eq 1 ] || { echo "::error::expected one .dmg, found ${#dmgs[@]}"; exit 1; }
-          mkdir -p dist
-          cp "${dmgs[0]}" dist/Dota-2-Mod-Manager-macOS-arm64.dmg
-          bin=$(find "target/release/bundle/macos" -path '*/Contents/MacOS/*' -type f | head -1)
-          [ "$(lipo -archs "$bin")" = "arm64" ] || { echo "::error::$bin is not arm64"; exit 1; }
-          codesign --verify --deep --strict "target/release/bundle/macos/"*.app
-          gh release upload "$TAG" --repo "$REPO" --clobber dist/Dota-2-Mod-Manager-macOS-arm64.dmg
-
-      - name: Check the .dmg is on the draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
-        run: |
-          names=$(gh api "repos/$REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .assets[].name")
-          echo "$names" | grep -qx Dota-2-Mod-Manager-macOS-arm64.dmg \
-            || { echo "::error::Dota-2-Mod-Manager-macOS-arm64.dmg is missing from the draft"; exit 1; }
+          echo "the AppImage, the packages, their signatures and the update file are on the draft"
 
   # Every file on the draft, fingerprinted and signed for, before anything tries it.
   #
@@ -421,7 +296,7 @@ jobs:
   # against SHA256SUMS, so the bytes that get installed and clicked are the bytes signed for.
   checksums:
     name: Fingerprint and attest the draft
-    needs: [build, linux, macos]
+    needs: [build, linux]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -433,7 +308,7 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
 
@@ -448,15 +323,26 @@ jobs:
           gh api "repos/$REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .assets[] | \"\(.id) \(.name)\"" > assets.txt
           while read -r id name; do
             # a rerun finds this job's own files already there; they are written fresh below
-            case "$name" in SHA256SUMS|SHA256SUMS.intoto.jsonl|dota2-mod-manager.cdx.json|latest.json|beta.json) continue ;; esac
+            case "$name" in SHA256SUMS|SHA256SUMS.intoto.jsonl|dota2-mod-manager.cdx.json|beta.yml|beta-linux.yml|latest.json|beta.json) continue ;; esac
             gh api -H "Accept: application/octet-stream" "repos/$REPO/releases/assets/$id" > "release/$name"
           done < assets.txt
           ls -l release
 
-      # What the Tauri builds' updater reads: both platforms' signatures, from the .sig files the
-      # two builds left on the draft, in one feed per channel (tools/release/tauri-release.mjs). The notes
-      # are this version's section of the changelog, as on the release page.
-      - name: Write the Tauri feeds
+      # A tester's copy reads beta.yml, and electron-builder names the feed latest.yml whatever the
+      # version says. So the same feed goes on the draft again under the beta names: for a beta it is
+      # the build its testers are offered, for a release it moves a tester off the beta it replaces.
+      # It used to be added after publishing, and on 2.7.1 that step never ran. A published release
+      # is immutable and cannot gain a file, so it goes on here, and SHA256SUMS covers it.
+      - name: Give the beta channel its feed
+        run: |
+          set -euo pipefail
+          cp release/latest.yml release/beta.yml
+          cp release/latest-linux.yml release/beta-linux.yml
+
+      # What the Rust copies read to find this version: each platform's signature, from the .sig
+      # files the two builds left on the draft, in one feed per channel (tools/tauri-release.mjs).
+      # The notes are this version's section of the changelog, as on the release page.
+      - name: Write the Rust copies' feeds
         env:
           TAG: ${{ github.ref_name }}
         run: |
@@ -466,7 +352,7 @@ jobs:
             on && /^## / { exit }
             on { print }
           ' CHANGELOG.md > notes.md
-          node tools/release/tauri-release.mjs feeds release "${TAG#v}" notes.md
+          node tools/tauri-release.mjs feeds release "${TAG#v}" notes.md
 
       # From the lockfile alone: what the app ships, without the tools that build it.
       - name: Write the SBOM
@@ -478,58 +364,13 @@ jobs:
           sha256sum -- * > ../SHA256SUMS
           cat ../SHA256SUMS
 
-      # Sigstore's transparency log answers 500 now and then (4.13.0 and 4.14.0 both stayed drafts for
-      # it). Each attestation gets three tries, a few minutes apart, before the release gives up.
       - name: Attest where every file came from
-        id: provenance1
-        continue-on-error: true
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-checksums: SHA256SUMS
-      - name: Wait out the transparency log
-        if: steps.provenance1.outcome == 'failure'
-        run: sleep 60
-      - name: Attest where every file came from (try 2)
-        id: provenance2
-        if: steps.provenance1.outcome == 'failure'
-        continue-on-error: true
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-checksums: SHA256SUMS
-      - name: Wait out the transparency log
-        if: steps.provenance1.outcome == 'failure' && steps.provenance2.outcome == 'failure'
-        run: sleep 180
-      - name: Attest where every file came from (try 3)
-        id: provenance3
-        if: steps.provenance1.outcome == 'failure' && steps.provenance2.outcome == 'failure'
+        id: provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-checksums: SHA256SUMS
 
       - name: Attest the SBOM for the same files
-        id: sbom1
-        continue-on-error: true
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-checksums: SHA256SUMS
-          sbom-path: release/dota2-mod-manager.cdx.json
-      - name: Wait out the transparency log
-        if: steps.sbom1.outcome == 'failure'
-        run: sleep 60
-      - name: Attest the SBOM for the same files (try 2)
-        id: sbom2
-        if: steps.sbom1.outcome == 'failure'
-        continue-on-error: true
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-checksums: SHA256SUMS
-          sbom-path: release/dota2-mod-manager.cdx.json
-      - name: Wait out the transparency log
-        if: steps.sbom1.outcome == 'failure' && steps.sbom2.outcome == 'failure'
-        run: sleep 180
-      - name: Attest the SBOM for the same files (try 3)
-        id: sbom3
-        if: steps.sbom1.outcome == 'failure' && steps.sbom2.outcome == 'failure'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-checksums: SHA256SUMS
@@ -542,18 +383,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
-          BUNDLE: ${{ steps.provenance1.outputs.bundle-path || steps.provenance2.outputs.bundle-path || steps.provenance3.outputs.bundle-path }}
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
         run: |
           set -euo pipefail
           cp "$BUNDLE" SHA256SUMS.intoto.jsonl
           gh release upload "$TAG" SHA256SUMS SHA256SUMS.intoto.jsonl release/dota2-mod-manager.cdx.json \
-            release/latest.json release/beta.json --repo "$REPO" --clobber
+            release/beta.yml release/beta-linux.yml release/latest.json release/beta.json --repo "$REPO" --clobber
 
   # Install the build that is about to go out, and use it.
   #
   # The Window workflow proves the source tree works. These two prove the bytes on the draft do:
   # the file a person downloads, installed or unpacked the way they would, then the same clicks
-  # tools/dev/e2e.mjs makes on every pull request (install a mod, switch it off and on, remove it) in
+  # tools/e2e.mjs makes on every pull request (install a mod, switch it off and on, remove it) in
   # the sandbox game tree. 2.6.5 and 2.6.6 would have stopped here, and so would a file left out
   # of the package, which a run from source can never notice.
   try-windows:
@@ -567,14 +408,17 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
           cache: npm
 
-      # The fixture is built with this repository's VPK writer and adm-zip.
+      # The fixture is built with this repository's VPK writer and adm-zip. The Electron that npm
+      # would download is not the app under test, so it is skipped.
       - name: Install dependencies
         run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
 
       - name: Download the installer from the draft
         shell: bash
@@ -606,17 +450,14 @@ jobs:
         run: |
           $p = Start-Process -FilePath .\setup.exe -ArgumentList '/S' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "the installer exited with $($p.ExitCode)" }
-          # a fresh Tauri install goes to %LOCALAPPDATA%\Dota 2 Mod Manager; one over an Electron
-          # install stays in that install's folder under Programs (src-tauri/windows/hooks.nsh)
-          $exe = @("$env:LOCALAPPDATA\Dota 2 Mod Manager", "$env:LOCALAPPDATA\Programs") | Where-Object { Test-Path $_ } |
-            ForEach-Object { Get-ChildItem $_ -Recurse -Filter 'Dota 2 Mod Manager.exe' } | Select-Object -First 1
-          if (-not $exe) { throw 'the installer finished and put no Dota 2 Mod Manager.exe under LOCALAPPDATA' }
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Dota 2 Mod Manager.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'the installer finished and put no Dota 2 Mod Manager.exe under LOCALAPPDATA\Programs' }
           "APP=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "installed: $($exe.FullName)"
 
       - name: Install, switch off, switch on and remove a mod by clicking
         shell: pwsh
-        run: node tools/dev/e2e.mjs --app "$env:APP"
+        run: node tools/e2e.mjs --app "$env:APP"
 
       - name: What the window showed
         if: always()
@@ -636,23 +477,29 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
           cache: npm
 
       - name: Install dependencies
         run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
 
-      # The AppImage bundles WebKitGTK but takes OpenGL from the system, as on any desktop: EGL,
-      # GLES and Mesa's drivers. The bare runner has none of them (the PR checks get them with
-      # libwebkit2gtk-4.1-dev); v4.0.0 stopped first at libEGL.so.1, then at libGLESv2.so.2.
-      - name: Install AppImage runtime dependencies
+      - name: Install xvfb
+        # A mirror that stops answering held this step for two hours on 2026-10-01. apt drops a
+        # silent connection after 30 s and tries another, and the step gives up at ten minutes.
         timeout-minutes: 10
-        uses: ./.github/actions/linux-libraries
-        with:
-          packages: xvfb libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri
-          cache-from: build
+        # The Ubuntu image ships xvfb (actions/runner-images, Ubuntu 24.04), so apt runs only when it is
+        # missing. On 2026-10-07 two runs spent their ten minutes waiting on azure.archive.ubuntu.com
+        # for a package that was already installed.
+        run: |
+          if command -v Xvfb >/dev/null && command -v xvfb-run >/dev/null; then
+            echo "xvfb is already on the runner"
+          else
+            sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update && sudo apt-get -o Acquire::Retries=3 install -y xvfb
+          fi
       # A runner has no FUSE to mount an AppImage with, so it is unpacked. AppRun is the program
       # the AppImage would have started.
       - name: Download and unpack the AppImage from the draft
@@ -681,7 +528,7 @@ jobs:
           ls -l squashfs-root/AppRun
 
       - name: Install, switch off, switch on and remove a mod by clicking
-        run: xvfb-run -a node tools/dev/e2e.mjs --app squashfs-root/AppRun
+        run: xvfb-run -a node tools/e2e.mjs --app squashfs-root/AppRun
 
       - name: What the window showed
         if: always()
@@ -696,7 +543,7 @@ jobs:
   # try-windows installs on a clean machine, and nobody updates from one: they have the last
   # release, a library, settings and favourites. This installs that release from its own page,
   # gives it a mod (switched off) and a favourite through its window, runs the draft's installer
-  # over it with /S as the updater does, and has tools/dev/e2e.mjs find the new version holding all of
+  # over it with /S as the updater does, and has tools/e2e.mjs find the new version holding all of
   # it, then answer the removal window three ways (cancel, keep, everything) and check the game
   # folder back as it was. Last, the uninstaller the new version installed removes it.
   try-update:
@@ -710,14 +557,17 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
           cache: npm
 
-      # The fixture is built with this repository's VPK writer and adm-zip.
+      # The fixture is built with this repository's VPK writer and adm-zip. The Electron that npm
+      # would download is not the app under test, so it is skipped.
       - name: Install dependencies
         run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
 
       - name: Download the installer from the draft
         shell: bash
@@ -769,18 +619,31 @@ jobs:
         run: |
           $p = Start-Process -FilePath .\previous.exe -ArgumentList '/S' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "the last release's installer exited with $($p.ExitCode)" }
-          # Electron's installer put it under LOCALAPPDATA\Programs; a fresh Tauri install goes to
-          # LOCALAPPDATA\Dota 2 Mod Manager (src-tauri/windows/installer.nsi), and one that came
-          # over 3.8 stays where 3.8 was. 4.0.0 is the last release now, so both are looked in.
+          # This build installs under LOCALAPPDATA\Programs; the Rust build (4.0 to 4.15) installed
+          # fresh into LOCALAPPDATA\Dota 2 Mod Manager. Both are looked in.
           $roots = @("$env:LOCALAPPDATA\Dota 2 Mod Manager", "$env:LOCALAPPDATA\Programs") | Where-Object { Test-Path $_ }
           $exe = $roots | ForEach-Object { Get-ChildItem $_ -Recurse -Filter 'Dota 2 Mod Manager.exe' } | Select-Object -First 1
           if (-not $exe) { throw 'the last release installed no Dota 2 Mod Manager.exe under LOCALAPPDATA' }
           "APP=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "installed: $($exe.FullName) $($exe.VersionInfo.ProductVersion)"
 
+      # The installer is started as the Rust copies' updater starts it (/P /UPDATE), and finds the
+      # new version where this installer puts it, which for a Rust copy is another folder.
       - name: Give it a mod and a favourite, update it, and find them in the new version
         shell: pwsh
-        run: node tools/dev/e2e.mjs --app "$env:APP" --upgrade setup.exe
+        run: node tools/e2e.mjs --app "$env:APP" --upgrade setup.exe
+
+      # One program in Windows' list afterwards, not two: the Rust build's uninstall entry and its
+      # folder went with it (build/installer.nsh), and the new version is where this installer puts it.
+      - name: Check the Rust copy is gone and the new version is in its place
+        shell: pwsh
+        run: |
+          $new = "$env:LOCALAPPDATA\Programs\dota2-mod-manager\Dota 2 Mod Manager.exe"
+          if (-not (Test-Path $new)) { throw "the new version is not at $new" }
+          if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Dota 2 Mod Manager') { throw "the Rust build's uninstall entry is still there" }
+          if (Test-Path "$env:LOCALAPPDATA\Dota 2 Mod Manager\uninstall.exe") { throw "the Rust build's uninstaller is still there" }
+          "APP=$new" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "the new version: $new"
 
       - name: Remove it with the uninstaller the new version installed
         shell: pwsh
@@ -817,13 +680,13 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
 
       # Every file, before anybody can see the release. Releases are immutable: nothing can be added
       # to one once it is out, so a file missing here would be missing for good. The list is
-      # tools/release/release-state.js, the same one the check after publishing and the watch read.
+      # tools/release-state.js, the same one the check after publishing and the watch read.
       - name: Check the draft carries every file
         env:
           GH_TOKEN: ${{ github.token }}
@@ -832,7 +695,7 @@ jobs:
         run: |
           set -euo pipefail
           gh api "repos/$REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\" and .draft) | .assets[].name" > names.txt
-          if ! missing=$(node tools/release/release-state.js missing < names.txt); then
+          if ! missing=$(node tools/release-state.js missing < names.txt); then
             echo "::error::the draft of $TAG is missing: $(echo $missing). Nothing was published"
             exit 1
           fi
@@ -852,7 +715,7 @@ jobs:
           [ -n "$id" ] || { echo "::error::no draft release carries $TAG"; exit 1; }
           if [ "$BETA" = "true" ]; then
             # a prerelease, and never /releases/latest: an installed copy on the stable channel
-            # follows that endpoint, and a tester follows beta.json instead
+            # follows that endpoint, and a tester follows beta.yml instead
             gh api --method PATCH "repos/$REPO/releases/$id" -F draft=false -F prerelease=true -f make_latest=false > /dev/null
             echo "beta $id ($TAG) is out, for the testers on the list"
           else
@@ -884,7 +747,7 @@ jobs:
               echo "::error::/releases/latest says $TAG, which is a beta - installed copies follow that endpoint"
               exit 1
             fi
-            if ! missing=$(gh api "repos/$REPO/releases/tags/$TAG" --jq '.assets[].name' | node tools/release/release-state.js missing); then
+            if ! missing=$(gh api "repos/$REPO/releases/tags/$TAG" --jq '.assets[].name' | node tools/release-state.js missing); then
               echo "::error::the beta the testers read is missing: $(echo $missing)"
               exit 1
             fi
@@ -896,7 +759,7 @@ jobs:
             echo "::error::/releases/latest says $latest, not $TAG - installed copies follow that endpoint"
             exit 1
           fi
-          if ! missing=$(gh api "repos/$REPO/releases/latest" --jq '.assets[].name' | node tools/release/release-state.js missing); then
+          if ! missing=$(gh api "repos/$REPO/releases/latest" --jq '.assets[].name' | node tools/release-state.js missing); then
             echo "::error::the release the updater reads is missing: $(echo $missing)"
             exit 1
           fi
@@ -950,7 +813,7 @@ jobs:
   #
   # After publish, and so after both builds were tried: installed copies read the mirror when
   # GitHub does not answer, so a file there is as public as the release itself. A beta goes there
-  # too, under -beta names, so it can never stand where the installer latest.json describes.
+  # too, under -beta names, so it can never stand where the installer latest.yml describes.
   #
   # --current puts the whole folder in the state GitHub is in, the release and a newer beta
   # together, rather than uploading this one version: a run that was skipped once (2.7.1) left the
@@ -964,7 +827,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
 
@@ -974,7 +837,7 @@ jobs:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-        run: node tools/release/r2-release.mjs --current
+        run: node tools/r2-release.mjs --current
 
   # Notify Discord after the release is published. This lives in the same workflow as the
   # build because a release published by the default GITHUB_TOKEN does NOT trigger a separate
@@ -997,7 +860,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
       # The build job now opens the release with its notes already on it, so this reads the
@@ -1023,7 +886,7 @@ jobs:
             echo "::warning::CHANGELOG.md has no section for $TAG - the release page stays empty"
             exit 0
           fi
-          # the same last line as the draft got (SIGNING_POLICY in tools/release/release-state.js)
+          # the same last line as the draft got (SIGNING_POLICY in tools/release-state.js)
           { echo; echo '[Code signing policy](https://dota2modmanager.com/code-signing/)'; } >> notes.md
           id=$(gh api "repos/$REPO/releases/tags/$TAG" --jq '.id')
           have=$(gh api "repos/$REPO/releases/$id" --jq '.body | length')
@@ -1034,7 +897,7 @@ jobs:
             echo "release already carries its notes"
           fi
 
-      # The post is built by tools/release/release-state.js, which cuts the notes by characters: `head -c`
+      # The post is built by tools/release-state.js, which cuts the notes by characters: `head -c`
       # counted bytes and could stop in the middle of a letter. curl fails on an answer Discord
       # refuses, which it did not before: a deleted webhook would have answered 404 and the job
       # would have gone green.
@@ -1051,7 +914,7 @@ jobs:
           URL=$(gh release view "$TAG" --repo "$REPO" --json url -q '.url' 2>/dev/null || true)
           [ -z "$NAME" ] && NAME="$TAG"
           [ -z "$URL" ] && URL="https://github.com/$REPO/releases/tag/$TAG"
-          node tools/release/release-state.js discord notes.md "$NAME" "$URL" > payload.json
+          node tools/release-state.js discord notes.md "$NAME" "$URL" > payload.json
           curl --fail-with-body --silent --show-error --retry 4 --retry-all-errors --retry-delay 15 \
             -H "Content-Type: application/json" -d @payload.json "$WEBHOOK_URL?wait=true" > /dev/null
           echo "posted $TAG to Discord"

@@ -40,7 +40,7 @@ const en: Record<Slug, Doc> = {
       {
         k: 'list',
         items: [
-          'A free mod manager for Dota 2 on Windows, Linux and macOS. Terrains, announcers, effects, HUDs and item looks from a catalog of {mods} mods go on in a click and come off the same way.',
+          'A free mod manager for Dota 2 on Windows and Linux. Terrains, announcers, effects, HUDs and item looks from a catalog of {mods} mods go on in a click and come off the same way.',
           'Open source under GPL-3.0, every release built in public on GitHub. No account, no paid edition, nothing to unlock.',
           'It puts mod files where the game reads them and runs nothing inside the game.',
           'The interface is in English, Russian and Simplified Chinese. The current version is {version}.',
@@ -116,7 +116,7 @@ const ru: Record<Slug, Doc> = {
       {
         k: 'list',
         items: [
-          'Бесплатный менеджер модов для Доты 2 на Windows, Linux и macOS. Террейны, аннонсеры, эффекты, интерфейсы и облики предметов из каталога на {mods} модов ставятся в один клик и так же снимаются.',
+          'Бесплатный менеджер модов для Доты 2 на Windows и Linux. Террейны, аннонсеры, эффекты, интерфейсы и облики предметов из каталога на {mods} модов ставятся в один клик и так же снимаются.',
           'Открытый код под GPL-3.0, каждый релиз собирается публично на GitHub. Без аккаунта, без платной версии, ничего не надо разблокировать.',
           'Оно кладёт файлы модов туда, откуда их читает игра, и ничего не запускает внутри игры.',
           'Интерфейс на русском, английском и упрощённом китайском. Текущая версия {version}.',

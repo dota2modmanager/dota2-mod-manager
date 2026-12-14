@@ -229,7 +229,7 @@ test('snapshot writes all sources to daily, sends GitHub headers/token only to G
     return new Response('not found', { status: 404 });
   };
 
-  const count = await snapshot({ DB: db, GITHUB_TOKEN: 'ghp_test_token' }, '2026-12-01', { fetch: mockFetch });
+  const count = await snapshot({ DB: db, GITHUB_TOKEN: 'ghp_test_token' }, '2026-12-01', { fetch: mockFetch as typeof fetch });
   assert.equal(count, 13);
   assert.deepEqual(rowsMap(db.raw, '2026-12-01'), {
     'gh:downloads/v4.14.0': 500,
@@ -260,7 +260,7 @@ test('snapshot writes all sources to daily, sends GitHub headers/token only to G
   // INSERT OR REPLACE updates existing rows cleanly without token when unset
   stars = 105;
   seen.clear();
-  await snapshot({ DB: db }, '2026-12-01', { fetch: mockFetch });
+  await snapshot({ DB: db }, '2026-12-01', { fetch: mockFetch as typeof fetch });
   assert.equal(rowsMap(db.raw, '2026-12-01')['gh:repo/stars'], 105);
   assert.equal(seen.get('https://api.github.com/repos/dota2modmanager/dota2-mod-manager')?.Authorization, undefined);
 });
@@ -286,7 +286,7 @@ test('snapshot isolates source failures, HTTP errors, bad JSON, and timeouts wit
       return Promise.resolve(new Response('[]'));
     };
 
-    const written = await snapshot({ DB: db }, '2026-12-02', { fetch: mockFetch, timeoutMs: 150 });
+    const written = await snapshot({ DB: db }, '2026-12-02', { fetch: mockFetch as typeof fetch, timeoutMs: 150 });
     assert.equal(written, 4);
     assert.deepEqual(rowsMap(db.raw, '2026-12-02'), {
       'cloud:counts/likes': 3,

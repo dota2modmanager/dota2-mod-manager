@@ -1,7 +1,7 @@
 /* What a test cannot see: a name that is not there.
  *
  * On 2026-09-06 splitting registerIpc moved a call to `blocked('install')` into
- * crates/mm-core/src/owner/owner_mods.rs and left the function it calls in crates/mm-core/src/owner/owner_game.rs. Every test passed. The
+ * src/ipc-mods.js and left the function it calls in src/ipc-game.js. Every test passed. The
  * contract test read the files as text and found every channel name in its place; the unit
  * tests never load a module that needs Electron. Two releases shipped in which pressing
  * Install threw on the handler's first line, and nobody could install a mod at all.
@@ -11,8 +11,8 @@
  * globals each corner of the codebase really has, so a real mistake is not buried in noise
  * about `document` in the main process.
  *
- * The TypeScript files are outside this file. The type check (tools/dev/typecheck.mjs, over
- * renderer/ and test/ tsconfig.json) is their lint: it refuses a name that is not there, which is the same rule
+ * The TypeScript files are outside this file. The type check (tools/typecheck.mjs, over
+ * src/tsconfig.json) is their lint: it refuses a name that is not there, which is the same rule
  * with the types behind it, and the flags there cover the rest of this list that it can.
  *
  * Style is not linted here on purpose. This is a check for code that cannot run, not a
@@ -80,7 +80,7 @@ const rules = {
   'no-setter-return': 'error',
   'no-this-before-super': 'error',
   'getter-return': 'error',
-  // used deliberately in tools/dev/check-i18n.js, which disables it by name there
+  // used deliberately in tools/check-i18n.js, which disables it by name there
   'no-new-func': 'error',
 };
 
@@ -88,21 +88,30 @@ module.exports = [
   {
     ignores: [
       'node_modules/**', 'dist/**', 'out/**', 'sandbox/**', 'site/**', 'coverage/**',
-      '.claude/**', 'assets/**', 'target/**', 'src-tauri/gen/**',
-      // research scripts kept as they were run (docs/reverse-engineering.md); not shipped, not linted
-      'tools/re/**',
+      '.claude/**', 'assets/**',
     ],
   },
   {
-    // the tests and the tools
-    files: ['test/**/*.js', 'tools/**/*.js'],
+    // the main process, the preload bridge and everything they require
+    files: ['preload.js', 'src/**/*.js', 'test/**/*.js', 'tools/**/*.js'],
     languageOptions: { ecmaVersion: 2024, sourceType: 'commonjs', globals: NODE },
     rules,
   },
   {
+    /* The page's own half of the bridge (src/page/api.js), which preload.js runs in the page's
+       world: browser globals, as it is in preload.js too, where api.js goes in whole. */
+    files: ['src/page/**/*.js', 'preload.js'],
+    languageOptions: { globals: { ...NODE, ...BROWSER } },
+  },
+  {
+    // The bundled renderer exports ES modules.
+    files: ['test/loadout-*.test.js', 'test/sprite-texture-selection.test.js', 'test/tinker-cosmic-*.test.js'],
+    languageOptions: { sourceType: 'module' },
+  },
+  {
     /* The mail worker runs in Cloudflare's runtime rather than in Node: a module, with fetch and
        friends, and none of Node's own globals. */
-    files: ['tools/ops/email-worker/**/*.js'],
+    files: ['tools/email-worker/**/*.js'],
     languageOptions: {
       ecmaVersion: 2024,
       sourceType: 'module',
@@ -118,26 +127,19 @@ module.exports = [
   },
   {
     // the preset bot runs in Cloudflare's runtime, which has the web's streams as globals
-    files: ['tools/catalog/preset-bot/**/*.mjs'],
+    files: ['tools/preset-bot/**/*.mjs'],
     languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...NODE, DecompressionStream: 'readonly' } },
     rules,
   },
   {
-    /* The page scripts the Tauri shell puts in front of the window (src-tauri/src/page/): classic
-       scripts that run before anything else, so browser globals and no module syntax. */
-    files: ['src-tauri/src/**/*.js'],
-    languageOptions: { ecmaVersion: 2024, sourceType: 'script', globals: BROWSER },
-    rules,
-  },
-  {
-    // the window: browser globals, plus the api src-tauri/src/page/api.js puts there
+    // the window: browser globals, plus the bridge preload.js puts there
     files: ['renderer/**/*.js'],
     languageOptions: {
       ecmaVersion: 2024,
       sourceType: 'module',
       /* `L` and `tr` are the translation helpers, put on window by renderer/i18n.js so every
-         screen can use them without importing anything; `api` is what
-         src-tauri/src/page/api.js installs. All three are globals in fact, so they are globals here. */
+         screen can use them without importing anything; `api` is the bridge preload.js
+         installs. All three are globals in fact, so they are globals here. */
       globals: { ...BROWSER, api: 'readonly', L: 'readonly', tr: 'readonly' },
     },
     rules,
