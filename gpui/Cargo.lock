@@ -3289,8 +3289,10 @@ name = "mm-gpui"
 version = "0.1.0"
 dependencies = [
  "env_logger",
+ "futures",
  "gpui",
  "gpui_platform",
+ "log",
  "mm-core",
  "serde_json",
 ]

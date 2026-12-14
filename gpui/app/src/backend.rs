@@ -1,0 +1,130 @@
+//! The core behind the window: mm-core's Owner, started as the Tauri shell started it
+//! (src-tauri/src/backend.rs at e0168ae2), on the real app's user data. The window calls it by
+//! channel name, as the web renderer did through window.api, and hears its events here.
+
+use std::path::PathBuf;
+use std::sync::{Arc, OnceLock};
+
+use futures::channel::mpsc::{unbounded, UnboundedReceiver, UnboundedSender};
+use mm_core::owner::{Options, Owner, Shell};
+use serde_json::{json, Value};
+
+/// One event of the core: `webContents.send(channel, ...args)` in the Electron app.
+pub struct Event {
+    pub channel: String,
+    pub args: Vec<Value>,
+}
+
+/// What only the window's shell does: events go to the window, the shell's few requests are
+/// answered here.
+struct GpuiShell {
+    events: UnboundedSender<Event>,
+}
+
+/// Opens a link or a path with what the system opens it with.
+pub fn open_with_system(target: &str) -> Result<Value, String> {
+    let mut cmd = if cfg!(windows) {
+        let mut c = std::process::Command::new("explorer");
+        c.arg(target);
+        c
+    } else if cfg!(target_os = "macos") {
+        let mut c = std::process::Command::new("open");
+        c.arg(target);
+        c
+    } else {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(target);
+        c
+    };
+    cmd.spawn().map(|_| Value::Null).map_err(|e| e.to_string())
+}
+
+impl Shell for GpuiShell {
+    fn event(&self, channel: &str, args: Vec<Value>) {
+        let _ = self.events.unbounded_send(Event { channel: channel.to_string(), args });
+    }
+
+    fn request(&self, method: &str, args: Vec<Value>) -> Result<Value, String> {
+        let first = args.first().and_then(Value::as_str).unwrap_or("");
+        match method {
+            "shell.openExternal" | "shell.openPath" => open_with_system(first),
+            "shell.showItemInFolder" => {
+                let folder = std::path::Path::new(first).parent().map(|p| p.to_string_lossy().into_owned());
+                open_with_system(&folder.unwrap_or_default())
+            }
+            // the window's own state: nothing to do for a window GPUI keeps
+            "win.show" | "win.focus" | "win.flash" => Ok(Value::Null),
+            "win.isMaximized" => Ok(json!(false)),
+            _ => Err(format!("{method} is not in the GPUI window yet")),
+        }
+    }
+}
+
+/// The Electron app's version, so the remote config and the catalog treat this window as it.
+fn app_version() -> String {
+    let package: Value = serde_json::from_str(include_str!("../../../package.json")).unwrap_or(Value::Null);
+    package["version"].as_str().unwrap_or("0.0.0").to_string()
+}
+
+/// The repository's root: the changelogs the "what's new" note reads.
+fn app_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
+}
+
+fn downloads() -> PathBuf {
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from);
+    home.map(|h| h.join("Downloads")).unwrap_or_default()
+}
+
+#[derive(Clone)]
+pub struct Backend {
+    owner: Arc<OnceLock<Arc<Owner>>>,
+}
+
+impl Backend {
+    /// Starts the owner on a thread of its own (its start reads the game and the settings) and
+    /// hands back where its events arrive.
+    pub fn start() -> (Backend, UnboundedReceiver<Event>) {
+        let (tx, rx) = unbounded();
+        let cell: Arc<OnceLock<Arc<Owner>>> = Arc::new(OnceLock::new());
+        let set = cell.clone();
+        let user_data = crate::data::real_user_data();
+        let _ = mm_core::owner::core_watch::spawn_named("owner-start", move || {
+            let first_run = !user_data.join("settings.json").exists();
+            let opts = Options {
+                user_data,
+                app_version: app_version(),
+                app_root: app_root(),
+                downloads: downloads(),
+                uninstall: false,
+                system_languages: first_run.then(|| vec!["en".to_string()]),
+                find_game: Box::new(mm_core::steam::find_dota_game_path),
+                dota_running: Box::new(mm_core::game_watch::dota_is_running),
+                now: mm_core::net_fetch::now_ms,
+            };
+            let owner = Owner::start(opts, Arc::new(GpuiShell { events: tx }));
+            // what the Tauri shell started after the owner; no updater: this window is not shipped
+            mm_core::owner_watch::start(&owner);
+            mm_core::owner_watch::start_patch(&owner);
+            mm_core::owner_start::refresh(&owner);
+            mm_core::owner_presence::start(&owner);
+            mm_core::owner_match::start(&owner);
+            let _ = set.set(owner);
+        });
+        (Backend { owner: cell }, rx)
+    }
+
+    /// `window.api.<group>.<name>(...args)`: blocks until the owner has started and answered, so
+    /// it is called off the window's thread. An answer `{ error }` comes back as Err.
+    pub fn call(&self, channel: &str, args: Vec<Value>) -> Result<Value, String> {
+        let owner = self.owner.wait();
+        match owner.invoke(channel, &args) {
+            None => Err(format!("No handler registered for '{channel}'")),
+            Some(Err(e)) => Err(e),
+            Some(Ok(v)) => match v.get("error").and_then(Value::as_str) {
+                Some(e) => Err(e.to_string()),
+                None => Ok(v),
+            },
+        }
+    }
+}

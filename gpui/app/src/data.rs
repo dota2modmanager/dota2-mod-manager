@@ -184,8 +184,9 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
     CatalogData { categories, recent, total }
 }
 
-/// One installed mod, from manifest.json.
+/// One installed mod, as `mods:list` has it.
 pub struct Installed {
+    pub id: String,
     pub name: SharedString,
     pub sub: SharedString,
     pub pak: SharedString,
@@ -194,10 +195,9 @@ pub struct Installed {
     pub picked: bool,
 }
 
-pub fn read_installed(catalog: &CatalogData) -> Vec<Installed> {
-    let Ok(text) = std::fs::read_to_string(real_user_data().join("manifest.json")) else { return vec![] };
-    let Ok(v) = serde_json::from_str::<Value>(&text) else { return vec![] };
-    v["installed"]
+/// The installed mods out of `mods:list`'s answer, and its "N of M slots".
+pub fn installed_from(list: &Value, catalog: &CatalogData) -> (Vec<Installed>, Option<(u64, u64)>) {
+    let mods = list["installed"]
         .as_array()
         .into_iter()
         .flatten()
@@ -210,6 +210,7 @@ pub fn read_installed(catalog: &CatalogData) -> Vec<Installed> {
                 _ => catalog.category(cat).map(|c| c.label.to_string()).unwrap_or_else(|| cat.replace('-', " ")),
             };
             Installed {
+                id: m["id"].as_str().unwrap_or("").to_string(),
                 name: m["name"].as_str().unwrap_or("?").to_string().into(),
                 sub: sub.into(),
                 pak: m["files"][0]["relPath"].as_str().unwrap_or("").to_string().into(),
@@ -218,26 +219,33 @@ pub fn read_installed(catalog: &CatalogData) -> Vec<Installed> {
                 picked: false,
             }
         })
-        .collect()
+        .collect();
+    let slots = list["slots"].as_u64().zip(list["slotCeil"].as_u64());
+    (mods, slots)
 }
 
-/// The settings the Settings page shows. Tokens and keys in the file stay out of it.
+/// A switch on the Settings page: the settings key it sets, and its words.
+pub struct Toggle {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub hint: &'static str,
+    pub on: bool,
+}
+
+/// The settings the Settings page shows, out of `settings:get`. Tokens and keys stay out of it.
+#[derive(Default)]
 pub struct SettingsView {
     pub game_path: Option<String>,
     pub game_lang: String,
     pub ui_lang: String,
     pub theme: String,
     pub ui_scale: f64,
-    pub toggles: Vec<(&'static str, &'static str, bool)>,
+    pub toggles: Vec<Toggle>,
 }
 
-pub fn read_settings() -> SettingsView {
-    let v: Value = std::fs::read_to_string(real_user_data().join("settings.json"))
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or(Value::Null);
+pub fn settings_from(v: &Value) -> SettingsView {
     let s = |k: &str, d: &str| v[k].as_str().unwrap_or(d).to_string();
-    let b = |k: &str| v[k].as_bool().unwrap_or(false);
+    let toggle = |key, label, hint| Toggle { key, label, hint, on: v[key].as_bool().unwrap_or(false) };
     SettingsView {
         game_path: v["dotaGamePath"].as_str().map(str::to_string),
         game_lang: s("langSuffix", "english"),
@@ -245,12 +253,12 @@ pub fn read_settings() -> SettingsView {
         theme: s("theme", "default"),
         ui_scale: v["uiScale"].as_f64().unwrap_or(1.0),
         toggles: vec![
-            ("Keep running in the tray", "When the window is closed, the app stays in the tray", b("runInBackground")),
-            ("Discord status", "Show what you are modding in your Discord profile", b("discordPresence")),
-            ("Pack mods together", "Fewer VPK slots: mods share one pak where they can", b("autoPack")),
-            ("3D preview in the mod window", "Turn the hero around before installing", b("modPreview3d")),
-            ("Count downloads", "Tell the catalog a mod was installed, for its counter", b("countDownloads")),
-            ("Send crash reports", "Without asking, after the app recovers from one", b("crashAutoSend")),
+            toggle("runInBackground", "Keep running in the tray", "When the window is closed, the app stays in the tray"),
+            toggle("discordPresence", "Discord status", "Show what you are modding in your Discord profile"),
+            toggle("autoPack", "Pack mods together", "Fewer VPK slots: mods share one pak where they can"),
+            toggle("modPreview3d", "3D preview in the mod window", "Turn the hero around before installing"),
+            toggle("countDownloads", "Count downloads", "Tell the catalog a mod was installed, for its counter"),
+            toggle("crashAutoSend", "Send crash reports", "Without asking, after the app recovers from one"),
         ],
     }
 }

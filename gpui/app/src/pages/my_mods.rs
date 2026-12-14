@@ -1,7 +1,8 @@
-//! My mods (renderer/views/library.ts, styles/library.css): the installed mods as the real app's
-//! manifest.json lists them. The switches and boxes only change this window, never the file.
+//! My mods (renderer/views/library.ts, styles/library.css): the installed mods as `mods:list`
+//! has them. The switches and Delete go through the core into the game; the ticks are the window's.
 
 use gpui::{div, prelude::*, px, uniform_list, Context, FontWeight};
+use serde_json::json;
 
 use crate::theme::*;
 use crate::Shell;
@@ -57,7 +58,10 @@ impl Shell {
                             .text_color(faint())
                             .child("Search your mods…"),
                     )
-                    .child(div().text_size(px(13.)).text_color(muted()).child(format!("{total} mods · {on} on")))
+                    .child(div().text_size(px(13.)).text_color(muted()).child(match self.slots {
+                        Some((used, ceil)) => format!("{total} mods · {on} on · {used}/{ceil} slots"),
+                        None => format!("{total} mods · {on} on"),
+                    }))
                     .child(div().flex_1())
                     .child(pill_button("Import VPK").id("import-vpk"))
                     .child(pill_button("Import folder").id("import-folder")),
@@ -93,10 +97,7 @@ impl Shell {
                             .font_weight(FontWeight::SEMIBOLD)
                             .hover(|s| s.text_color(primary()))
                             .child("Enable all")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.installed.iter_mut().for_each(|m| m.enabled = true);
-                                cx.notify();
-                            })),
+                            .on_click(cx.listener(|this, _, _, cx| this.set_all(true, cx))),
                     )
                     .child(
                         div()
@@ -105,14 +106,11 @@ impl Shell {
                             .font_weight(FontWeight::SEMIBOLD)
                             .hover(|s| s.text_color(primary()))
                             .child("Disable all")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.installed.iter_mut().for_each(|m| m.enabled = false);
-                                cx.notify();
-                            })),
+                            .on_click(cx.listener(|this, _, _, cx| this.set_all(false, cx))),
                     ),
             )
             .when(total == 0, |d| {
-                d.child(div().pt_6().text_color(faint()).child("No mods installed (or the real app's manifest.json was not found)."))
+                d.child(div().pt_6().text_color(faint()).child("No mods installed yet."))
             })
             .child(
                 uniform_list(
@@ -124,6 +122,7 @@ impl Shell {
                                 let preview = this.installed[ix].preview.clone();
                                 let thumb = this.cover(preview.as_deref(), cx);
                                 let m = &this.installed[ix];
+                                let confirming = this.confirm_delete.as_deref() == Some(m.id.as_str());
                                 div().h(px(ROW_H)).pb_2().child(
                                     div()
                                         .h_full()
@@ -178,12 +177,16 @@ impl Shell {
                                                 .cursor_pointer()
                                                 .child(switch(m.enabled))
                                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                                    this.installed[ix].enabled ^= true;
-                                                    cx.notify();
+                                                    let m = &this.installed[ix];
+                                                    let args = vec![json!(m.id), json!(!m.enabled)];
+                                                    this.call("mods:setEnabled", args, cx, |this, _, cx| this.load_library(cx));
                                                 })),
                                         )
                                         .child(
                                             div()
+                                                .id(("delete", ix))
+                                                .cursor_pointer()
+                                                .hover(|s| s.bg(surface_hover()))
                                                 .h(px(28.))
                                                 .px_3()
                                                 .flex()
@@ -195,7 +198,18 @@ impl Shell {
                                                 .text_size(px(13.))
                                                 .font_weight(FontWeight::SEMIBOLD)
                                                 .text_color(danger())
-                                                .child("Delete"),
+                                                .child(if confirming { "Delete?" } else { "Delete" })
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    let id = this.installed[ix].id.clone();
+                                                    // the first press asks, the second removes it from the game
+                                                    if this.confirm_delete.as_deref() != Some(id.as_str()) {
+                                                        this.confirm_delete = Some(id);
+                                                        cx.notify();
+                                                        return;
+                                                    }
+                                                    this.confirm_delete = None;
+                                                    this.call("mods:remove", vec![json!(id)], cx, |this, _, cx| this.load_library(cx));
+                                                })),
                                         ),
                                 )
                             })
@@ -204,5 +218,15 @@ impl Shell {
                 )
                 .flex_1(),
             )
+    }
+}
+
+impl Shell {
+    /// Enable all / Disable all: the ticked mods when some are ticked, every mod otherwise.
+    fn set_all(&mut self, on: bool, cx: &mut Context<Self>) {
+        let picked: Vec<&str> = self.installed.iter().filter(|m| m.picked).map(|m| m.id.as_str()).collect();
+        let ids: Vec<&str> = if picked.is_empty() { self.installed.iter().map(|m| m.id.as_str()).collect() } else { picked };
+        let args = vec![json!(ids), json!(on)];
+        self.call("mods:setEnabledMany", args, cx, |this, _, cx| this.load_library(cx));
     }
 }

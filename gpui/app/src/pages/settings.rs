@@ -1,6 +1,7 @@
-//! Settings (renderer/views/settings.ts): the real app's settings.json, shown, not saved.
+//! Settings (renderer/views/settings.ts): `settings:get`, and each switch saved with `settings:set`.
 
 use gpui::{div, prelude::*, px, Context, Div, FontWeight, SharedString};
+use serde_json::json;
 
 use crate::theme::*;
 use crate::Shell;
@@ -65,16 +66,16 @@ impl Shell {
         let path = s.game_path.clone().or_else(|| self.dota_path.clone()).unwrap_or_else(|| "not set".into());
 
         let mut behaviour = card("Behaviour");
-        for (ix, (label, hint, on)) in s.toggles.iter().enumerate() {
+        for (ix, t) in s.toggles.iter().enumerate() {
+            let (key, on) = (t.key, t.on);
             behaviour = behaviour.child(
-                row(*label, *hint).child(
+                row(t.label, t.hint).child(
                     div()
                         .id(("toggle", ix))
                         .cursor_pointer()
-                        .child(switch(*on))
+                        .child(switch(on))
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.settings.toggles[ix].2 ^= true;
-                            cx.notify();
+                            this.call("settings:set", vec![json!(key), json!(!on)], cx, |this, _, cx| this.load_settings(cx));
                         })),
                 ),
             );
@@ -98,7 +99,7 @@ impl Shell {
                         div()
                             .text_size(px(13.))
                             .text_color(faint())
-                            .child("Read from your Dota 2 Mod Manager settings. Changes made here are not saved."),
+                            .child("The same settings as the Electron app: a change here is a change there."),
                     )
                     .child(
                         card("Game")

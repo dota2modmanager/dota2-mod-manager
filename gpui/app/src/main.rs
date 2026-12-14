@@ -1,7 +1,8 @@
-//! A GPUI port of a few pages of the 4.x window (renderer/index.html and its views), over mm-core
-//! as tag v4.15.2 left it. Catalog data comes from the signed catalog; My mods and Settings are
-//! read from the real app's files and never written: every switch here is local to the window.
+//! The Mod Manager's window in GPUI (gpui/README.md). The pages call mm-core's Owner by channel
+//! name, as the web renderer called window.api, on the real app's user data.
 
+mod backend;
+mod chrome;
 mod data;
 mod pages;
 mod previews;
@@ -9,12 +10,15 @@ mod theme;
 
 use std::sync::Arc;
 
+use futures::StreamExt;
 use gpui::{
-    div, img, linear_color_stop, linear_gradient, prelude::*, px, size, AnyElement, App, Bounds, Context, FontWeight,
-    Image, ObjectFit, SharedString, TitlebarOptions, Window, WindowBounds, WindowOptions,
+    div, img, linear_color_stop, linear_gradient, prelude::*, px, size, AnyElement, App, Bounds, Context, Image,
+    ObjectFit, TitlebarOptions, Window, WindowBounds, WindowOptions,
 };
 use gpui_platform::application;
+use serde_json::{json, Value};
 
+use backend::{Backend, Event};
 use data::{CatalogData, Installed, SettingsView};
 use previews::{Previews, Slot};
 use theme::*;
@@ -35,39 +39,63 @@ pub enum Status {
     Failed(String),
 }
 
+/// The bar over the status bar while the core works (renderer/shell/progress.ts).
+pub struct Progress {
+    pub label: String,
+    /// 0..1 when the core counts, None for a named step
+    pub fraction: Option<f32>,
+    pub stage: Option<String>,
+}
+
 pub struct Shell {
+    backend: Backend,
     page: Page,
     /// the catalog's category open, or None for the "All categories" front page
     category: Option<String>,
     status: Status,
     catalog: CatalogData,
     installed: Vec<Installed>,
+    slots: Option<(u64, u64)>,
     settings: SettingsView,
     dota_path: Option<String>,
-    mods_on: bool,
+    dota_running: bool,
+    /// all mods switched off at once (mods:setMaster)
+    master_off: bool,
+    progress: Option<Progress>,
+    /// the last thing that went wrong, until the next call succeeds
+    notice: Option<String>,
+    /// the library row whose Delete was pressed once and waits for the second press
+    confirm_delete: Option<String>,
     previews: Previews,
 }
 
 impl Shell {
     fn new(cx: &mut Context<Self>) -> Self {
+        let (backend, mut events) = Backend::start();
         cx.spawn(async move |this, cx| {
-            let path = cx.background_executor().spawn(async { mm_core::steam::find_dota_game_path() }).await;
-            let _ = this.update(cx, |this, cx| {
-                this.dota_path = path;
-                cx.notify();
-            });
+            while let Some(event) = events.next().await {
+                if this.update(cx, |this, cx| this.on_event(event, cx)).is_err() {
+                    break;
+                }
+            }
         })
         .detach();
 
         let mut me = Shell {
+            backend,
             page: Page::Catalog,
             category: None,
             status: Status::Loading,
             catalog: CatalogData::default(),
             installed: vec![],
-            settings: data::read_settings(),
+            slots: None,
+            settings: SettingsView::default(),
             dota_path: None,
-            mods_on: true,
+            dota_running: false,
+            master_off: false,
+            progress: None,
+            notice: None,
+            confirm_delete: None,
             previews: Previews::new(),
         };
         // MM_GPUI_PAGE=mymods | settings | cat:<category id>: where the window opens
@@ -77,43 +105,111 @@ impl Shell {
             Ok(p) if p.starts_with("cat:") => me.category = Some(p[4..].to_string()),
             _ => {}
         }
+        // Chromium's mark of a running Electron app (a symlink, dangling when it died): both
+        // writing the same library and game at once is the one way to break them
+        if data::real_user_data().join("SingletonLock").symlink_metadata().is_ok() {
+            me.notice = Some("The Electron app seems to be open: close it before changing mods here".into());
+        }
         me.load_catalog(false, cx);
+        me.load_settings(cx);
+        me.call("mods:masterState", vec![], cx, |this, r, _| {
+            this.master_off = r.ok().and_then(|v| v["off"].as_bool()).unwrap_or(false);
+        });
         me
     }
 
-    pub fn load_catalog(&mut self, force: bool, cx: &mut Context<Self>) {
-        self.status = Status::Loading;
-        cx.notify();
+    /// `window.api` in the web renderer: the channel answered off the window's thread, `then`
+    /// run on it with the answer, and the window drawn again. A failure is kept for the status bar.
+    pub fn call(
+        &mut self,
+        channel: &'static str,
+        args: Vec<Value>,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, Result<Value, String>, &mut Context<Self>) + 'static,
+    ) {
+        let backend = self.backend.clone();
         cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move {
-                    let c = mm_core::Catalog::new(
-                        &data::cache_dir(),
-                        None,
-                        None,
-                        Box::new(mm_core::net_fetch::now_ms),
-                    );
-                    c.load(&mm_core::net_fetch::Net::default(), force).map(|v| {
-                        let catalog = data::parse_catalog(&v);
-                        let installed = data::read_installed(&catalog);
-                        (catalog, installed, v["stale"].as_str().map(str::to_string))
-                    })
-                })
-                .await;
+            let answer = cx.background_executor().spawn(async move { backend.call(channel, args) }).await;
             let _ = this.update(cx, |this, cx| {
-                match result {
-                    Ok((catalog, installed, stale)) => {
-                        this.catalog = catalog;
-                        this.installed = installed;
-                        this.status = Status::Ready { stale };
+                match &answer {
+                    Err(e) => {
+                        log::warn!("{channel}: {e}");
+                        this.notice = Some(e.clone());
                     }
-                    Err(e) => this.status = Status::Failed(e),
+                    Ok(_) => this.notice = None,
                 }
+                then(this, answer, cx);
                 cx.notify();
             });
         })
         .detach();
+    }
+
+    fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
+        let first = event.args.into_iter().next().unwrap_or(Value::Null);
+        match event.channel.as_str() {
+            "progress" => {
+                let label = first["label"].as_str().unwrap_or("").to_string();
+                self.progress = match first["type"].as_str() {
+                    Some("done") => None,
+                    Some("error") => {
+                        self.notice = first["message"].as_str().map(str::to_string);
+                        None
+                    }
+                    Some("download") => Some(Progress {
+                        label,
+                        fraction: first["total"].as_f64().filter(|t| *t > 0.).map(|t| {
+                            (first["loaded"].as_f64().unwrap_or(0.) / t) as f32
+                        }),
+                        stage: None,
+                    }),
+                    Some("count") => Some(Progress {
+                        label,
+                        fraction: first["total"].as_f64().filter(|t| *t > 0.).map(|t| {
+                            (first["done"].as_f64().unwrap_or(0.) / t) as f32
+                        }),
+                        stage: None,
+                    }),
+                    _ => Some(Progress { label, fraction: None, stage: first["stage"].as_str().map(str::to_string) }),
+                };
+            }
+            "game:running" => self.dota_running = first.as_bool().unwrap_or(false),
+            other => log::debug!("event {other}: {first}"),
+        }
+        cx.notify();
+    }
+
+    pub fn load_catalog(&mut self, force: bool, cx: &mut Context<Self>) {
+        self.status = Status::Loading;
+        self.call("catalog:load", vec![json!(force)], cx, |this, r, cx| match r {
+            Ok(v) => {
+                this.catalog = data::parse_catalog(&v);
+                this.status = Status::Ready { stale: v["stale"].as_str().map(str::to_string) };
+                this.load_library(cx);
+            }
+            Err(e) => this.status = Status::Failed(e),
+        });
+    }
+
+    pub fn load_library(&mut self, cx: &mut Context<Self>) {
+        self.call("mods:list", vec![], cx, |this, r, _| {
+            if let Ok(v) = r {
+                let picked: Vec<String> = this.installed.iter().filter(|m| m.picked).map(|m| m.id.clone()).collect();
+                let (mut mods, slots) = data::installed_from(&v, &this.catalog);
+                mods.iter_mut().for_each(|m| m.picked = picked.contains(&m.id));
+                this.installed = mods;
+                this.slots = slots;
+            }
+        });
+    }
+
+    pub fn load_settings(&mut self, cx: &mut Context<Self>) {
+        self.call("settings:get", vec![], cx, |this, r, _| {
+            if let Ok(v) = r {
+                this.settings = data::settings_from(&v);
+                this.dota_path = this.settings.game_path.clone();
+            }
+        });
     }
 
     /// The picture for a catalog path: there now, or asked for and drawn when it comes.
@@ -148,175 +244,8 @@ impl Shell {
 
     fn go(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
+        self.confirm_delete = None;
         cx.notify();
-    }
-
-    fn titlebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let tab = |id: &'static str, label: SharedString, page: Page, badge: Option<usize>, cx: &mut Context<Self>| {
-            let active = self.page == page;
-            div()
-                .id(id)
-                .h_full()
-                .px_3()
-                .flex()
-                .items_center()
-                .gap_2()
-                .cursor_pointer()
-                .text_size(px(15.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(if active { text() } else { muted() })
-                .border_b_2()
-                .border_color(if active { primary() } else { gpui::transparent_black().into() })
-                .hover(|s| s.text_color(text()))
-                .child(label)
-                .when_some(badge.filter(|n| *n > 0), |d, n| {
-                    d.child(
-                        div()
-                            .px(px(6.))
-                            .rounded_full()
-                            .bg(surface_hover())
-                            .text_size(px(11.))
-                            .text_color(muted())
-                            .child(n.to_string()),
-                    )
-                })
-                .on_click(cx.listener(move |this, _, _, cx| this.go(page, cx)))
-        };
-        let installed = self.installed.len();
-        div()
-            .h(px(48.))
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap_2()
-            .px_4()
-            .border_b_1()
-            .border_color(border())
-            .child(
-                div()
-                    .id("home")
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .mr_4()
-                    .cursor_pointer()
-                    .child(div().text_size(px(16.)).font_weight(FontWeight::BOLD).child("Mod Manager"))
-                    .child(
-                        div()
-                            .px_2()
-                            .rounded_full()
-                            .bg(primary_dim())
-                            .border_1()
-                            .border_color(border())
-                            .text_size(px(11.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(primary())
-                            .child("DOTA 2"),
-                    )
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.category = None;
-                        this.go(Page::Catalog, cx);
-                    })),
-            )
-            .child(tab("t-catalog", "Catalog".into(), Page::Catalog, None, cx))
-            .child(tab("t-items", "Items".into(), Page::Items, None, cx))
-            .child(tab("t-workshop", "Workshop".into(), Page::Workshop, None, cx))
-            .child(tab("t-mymods", "My mods".into(), Page::MyMods, Some(installed), cx))
-            .child(tab("t-presets", "Presets".into(), Page::Presets, None, cx))
-            .child(tab("t-settings", "Settings".into(), Page::Settings, None, cx))
-            .child(div().flex_1())
-            .child(
-                div()
-                    .w(px(210.))
-                    .h(px(32.))
-                    .px_3()
-                    .flex()
-                    .items_center()
-                    .rounded_full()
-                    .bg(surface())
-                    .border_1()
-                    .border_color(border())
-                    .text_size(px(14.))
-                    .text_color(faint())
-                    .child("Search mods…"),
-            )
-            .child(pill_button("Sign in").id("signin"))
-    }
-
-    fn statusbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let (dot, label) = match &self.dota_path {
-            Some(_) => (success(), "Dota 2 found".to_string()),
-            None => (danger(), "Looking for Dota 2…".to_string()),
-        };
-        let note: SharedString = match &self.status {
-            Status::Loading => "· loading the catalog…".into(),
-            Status::Ready { stale: Some(e) } => format!("· catalog from cache ({e})").into(),
-            Status::Failed(e) => format!("· catalog failed: {e}").into(),
-            Status::Ready { stale: None } => "".into(),
-        };
-        let mods_on = self.mods_on;
-        div()
-            .h(px(48.))
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap_2()
-            .px_4()
-            .border_t_1()
-            .border_color(border())
-            .text_size(px(13.))
-            .child(div().size(px(8.)).rounded_full().bg(dot))
-            .child(label)
-            .child(div().text_color(faint()).child(note))
-            .child(div().flex_1())
-            .child(pill_button("Mods folder").id("modsfolder").on_click(cx.listener(|this, _, _, cx| {
-                if let Some(p) = &this.dota_path {
-                    cx.open_with_system(std::path::Path::new(p));
-                }
-            })))
-            .child(
-                div()
-                    .id("modsmaster")
-                    .h(px(32.))
-                    .px_3()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .rounded_full()
-                    .bg(surface())
-                    .border_1()
-                    .border_color(border())
-                    .cursor_pointer()
-                    .child("Mods:")
-                    .child(
-                        div()
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(if mods_on { success() } else { danger() })
-                            .child(if mods_on { "on" } else { "off" }),
-                    )
-                    .child(switch(mods_on))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.mods_on = !this.mods_on;
-                        cx.notify();
-                    })),
-            )
-            .child(
-                div()
-                    .id("play")
-                    .h(px(34.))
-                    .px_5()
-                    .flex()
-                    .items_center()
-                    .rounded_full()
-                    .bg(primary())
-                    .text_color(on_primary())
-                    .font_weight(FontWeight::BOLD)
-                    .cursor_pointer()
-                    .hover(|s| s.opacity(0.9))
-                    .child("▶  Play")
-                    // what the real button does: Steam starts Dota with the user's launch options
-                    .on_click(|_, _, cx| cx.open_url("steam://rungameid/570")),
-            )
     }
 }
 
@@ -340,12 +269,13 @@ impl Render for Shell {
             .text_color(text())
             .child(self.titlebar(cx))
             .child(div().flex_1().min_h_0().flex().child(body))
+            .children(self.progress_bar())
             .child(self.statusbar(cx))
     }
 }
 
 fn main() {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,mm_gpui=info")).init();
     application().run(|cx: &mut App| {
         let bounds = Bounds::centered(None, size(px(1360.), px(860.)), cx);
         cx.open_window(
