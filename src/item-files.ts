@@ -31,6 +31,7 @@ import { withSurfaceHitboxes } from './model-hitboxes.ts';
 import { withSkin } from './model-skin.ts';
 import { withBodygroups, withoutMeshes } from './model-bodygroups.ts';
 import { mergedModel } from './model-merge.ts';
+import { arcanaChoices } from './item-files-arcana.ts';
 import { surfaceSystem } from './particle-surface.ts';
 import { sharedVpkIndex, entryAt, entryPath, type VpkEntry } from './vpk.ts';
 import { PAUSE } from './steps.ts';
@@ -38,15 +39,10 @@ import type { SchemaPatch } from './schema-merge.ts';
 
 /** What of an item a file cannot say, by the type of its asset_modifier, with the word the log uses. */
 const TABLE_ONLY: Record<string, string> = {
-  entity_scale: 'its size',
-  hero_scale: 'its size',
-  custom_kill_effect: 'its kill effect',
-  particle_combined: 'its paired effects',
-  particle_control_point: 'its effect points',
-  hex_model: 'its hex model',
-  buff_modifier: 'its buff effect',
+  entity_scale: 'its size', hero_scale: 'its size', custom_kill_effect: 'its kill effect', particle_combined: 'its paired effects',
+  particle_control_point: 'its effect points', hex_model: 'its hex model', buff_modifier: 'its buff effect', pet: 'its pet',
+  // its models' body groups go as files (src/item-files-arcana.ts); what else the level does in the game does not
   arcana_level: 'its arcana levels',
-  pet: 'its pet',
 };
 
 /** A pick built for the table, with what this needs to know of it (src/schema-build.ts). */
@@ -288,6 +284,8 @@ export function* itemFilesSteps(list: PickPatch[], beneath: VpkEntry[], game: st
     }
     yield PAUSE;
   }
+  // the worn arcana's level, which only the table says (src/item-files-arcana.ts); an item's own choice of the group wins
+  for (const [at, groups] of arcanaChoices(list, () => (table ??= (read('scripts/items/items_game.txt') as Buffer).toString('utf8')), current, bodyAt)) hidden.set(at, new Map([...groups, ...(hidden.get(at) ?? [])]));
   for (const [at, groups] of hidden) {
     const model = current(at);
     const shown = model && withBodygroups(model, groups);

@@ -161,6 +161,7 @@ the code, not in this page.
 | [`src/item-builder-unusual.ts`](#srcitem-builder-unusualts) | The game's unusual and ethereal effects on any item (issue #393): Ethereal Flame, Sunfire, the |
 | [`src/item-builder-worth.ts`](#srcitem-builder-worthts) | The best look of every hero, for "Dress all heroes": what a player would put on if they owned |
 | [`src/item-builder.ts`](#srcitem-builderts) | The item builder: a hero's stock item built from one of its wearables, with an effect on top. |
+| [`src/item-files-arcana.ts`](#srcitem-files-arcanats) | An arcana's level in its hero's models, for the picks' pak without the item table (src/item-files.ts). |
 | [`src/item-files-service.ts`](#srcitem-files-servicets) | The picks' pak: the item builder's looks in the language folder, for the game to read with nothing |
 | [`src/item-files.ts`](#srcitem-filests) | The item builder's picks as files alone: a look the game takes from a pak in the language folder, |
 | [`src/item-icons-drop.ts`](#srcitem-icons-dropts) | A mod with its item pictures taken out. A hero's arcana from the catalog often brings its own |
@@ -10359,6 +10360,34 @@ item that swaps one; without it the swap stays in the table and shows in hero de
 has it (src/item-builder-refits.ts)
 @returns `own`: the stock path the item's model goes under, null when it wears none of its own;
 `added`: the systems of the effects asked for; `unplaced`: the slot has no stock model for it to go under, so only the table can put it on
+```
+
+## src/item-files-arcana.ts
+
+An arcana's level in its hero's models, for the picks' pak without the item table (src/item-files.ts).
+
+The game sets the "arcana" body group of every model a hero wears from the `arcana_level` of the
+hero_base item worn: Planetfall is level 1 in its first style and 2 in its second. That item is
+the table's, and the picks' pak goes without the table, so the game reads level 0 and each model
+shows its group's first choice. Planetfall's own pieces have a dummy there: its refit bracers and
+weapon, its belt and head drew nothing, and every other bracer and totem kept the left bracer and
+saddle Planetfall's level takes off (npm run pick-audit, 2026-12-14). So the choice the level makes
+is made each model's default, as the 3D preview makes it (src/model-bodygroups.ts arcanaGroups).
+
+### `arcanaChoices`
+
+```ts
+export function arcanaChoices(list: { block: string; item?: boolean }[], text: () => string, current: (at: string) => Buffer | null | undefined, bodyAt: (hero: string) => string | null): Map<string, Map<string, number>>
+```
+
+The "arcana" choice each model of a hero with an arcana picked has to show by default, by path.
+A pick's block is in its chosen style, made its first (src/item-builder-styles.ts withStyle).
+
+```
+@param list  the picks; one that is not worn as files (a persona's, through the table) gives no level
+@param text  the game's item table, for the hero's stock models: read only when a level is there
+@param current  a model as the build has it so far, else the game's
+@param bodyAt  the hero's own model's path
 ```
 
 ## src/item-files-service.ts
