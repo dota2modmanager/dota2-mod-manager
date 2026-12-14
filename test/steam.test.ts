@@ -169,10 +169,10 @@ test('the first root that is there wins, a missing one is passed over, and a POS
 test('without an answer from Steam the usual places are tried, on every drive or under home', () => {
   const win = fallbackLibraries(true, 'C:\\Users\\u');
   for (const lib of ['C:\\Program Files (x86)\\Steam', 'D:\\SteamLibrary', 'H:\\Games\\Steam']) assert.ok(win.includes(lib), lib);
-  const home = path.join(path.sep, 'home', 'u');
-  const linux = fallbackLibraries(false, home);
-  assert.equal(linux[0], path.join(home, '.steam', 'steam'));
-  assert.equal(linux[linux.length - 1], path.join(home, 'Games', 'SteamLibrary'));
+  // Linux paths stay Linux paths whatever runs this, the extra library as much as the roots
+  const linux = fallbackLibraries(false, '/home/u');
+  assert.equal(linux[0], '/home/u/.steam/steam');
+  assert.equal(linux[linux.length - 1], '/home/u/Games/SteamLibrary');
 });
 
 // ---------- where Dota is ----------

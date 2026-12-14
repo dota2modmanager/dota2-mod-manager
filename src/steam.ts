@@ -123,7 +123,7 @@ async function findSteamRoot(): Promise<string | null> {
  * plus the one folder a second library usually ends up in.
  */
 export function fallbackLibraries(windows = WINDOWS, home = os.homedir()): string[] {
-  if (!windows) return [...linuxSteamRoots(home), path.join(home, 'Games', 'SteamLibrary')];
+  if (!windows) return [...linuxSteamRoots(home), path.posix.join(home, 'Games', 'SteamLibrary')];
   const libs = [];
   for (const drive of 'CDEFGH') {
     libs.push(
