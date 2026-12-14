@@ -34,7 +34,8 @@ cargo run -p mm-gpui
 - Rust 1.100 or newer: GPUI 0.3 needs it. `rust-toolchain.toml` asks rustup for it in this folder
   only.
 - Linux needs the development files of xkbcommon-x11 to link: `sudo apt install libxkbcommon-x11-dev`.
-- `MM_GPUI_PAGE=mymods`, `settings` or `cat:<category id>` opens on that page.
+- `MM_GPUI_PAGE=mymods`, `presets`, `settings` or `cat:<category id>` opens on that page, and
+  `MM_GPUI_SEARCH=<words>` fills in the search.
 - `RUST_LOG=debug` shows what GPUI says. Without a logger it says nothing at all.
 
 It runs mm-core's Owner on the Electron app's own user data and the real game folder, so it sees
@@ -55,7 +56,8 @@ mod's window once the catalog is in.
 | Mod window | Picture, styles, Install (`mods:install`) and Remove. Tools, guides and sites do not open yet |
 | My mods | Switch on and off, Delete, Enable or Disable all or the ticked ones. No import, packs or order yet |
 | Settings | The behaviour switches save; the folder, languages and theme are shown, not changed yet |
-| Items, Workshop, Presets, profile, event | Not yet |
+| Presets | Save what is on, Apply or Revert, Install a received one, Delete; pictures and counts. No share or import yet |
+| Items, Workshop, profile, event | Not yet |
 | Hero preview | Not yet: mm-render draws it off-screen, the window has to show its frames |
 
 ## Porting a feature from the Node.js app

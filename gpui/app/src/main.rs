@@ -77,6 +77,10 @@ pub struct Shell {
     /// My mods' own search
     library_input: Entity<TextInput>,
     library_query: String,
+    /// the presets as `presets:list` has them, the name field of a new one, and the one working
+    presets: Vec<Value>,
+    preset_input: Entity<TextInput>,
+    busy_preset: Option<String>,
     /// MM_GPUI_PAGE=mod:<category>/<name>: the mod to open once the catalog is in
     open_on_load: Option<(String, String)>,
     previews: Previews,
@@ -121,8 +125,13 @@ impl Shell {
         })
         .detach();
 
+        let preset_input = cx.new(|cx| TextInput::new("Name of the new preset", cx));
+
         let mut me = Shell {
             backend,
+            presets: vec![],
+            preset_input,
+            busy_preset: None,
             search_input,
             query: String::new(),
             search_results: vec![],
@@ -149,6 +158,7 @@ impl Shell {
         match std::env::var("MM_GPUI_PAGE").as_deref() {
             Ok("mymods") => me.page = Page::MyMods,
             Ok("settings") => me.page = Page::Settings,
+            Ok("presets") => me.page = Page::Presets,
             Ok(p) if p.starts_with("cat:") => me.category = Some(p[4..].to_string()),
             Ok(p) if p.starts_with("mod:") => {
                 if let Some((cat, name)) = p[4..].split_once('/') {
@@ -261,13 +271,15 @@ impl Shell {
     }
 
     pub fn load_library(&mut self, cx: &mut Context<Self>) {
-        self.call("mods:list", vec![], cx, |this, r, _| {
+        self.call("mods:list", vec![], cx, |this, r, cx| {
             if let Ok(v) = r {
                 let picked: Vec<String> = this.installed.iter().filter(|m| m.picked).map(|m| m.id.clone()).collect();
                 let (mut mods, slots) = data::installed_from(&v, &this.catalog);
                 mods.iter_mut().for_each(|m| m.picked = picked.contains(&m.id));
                 this.installed = mods;
                 this.slots = slots;
+                // a preset is told apart by what is on, so it is read again with the library
+                this.load_presets(cx);
             }
         });
     }
@@ -340,7 +352,7 @@ impl Render for Shell {
             Page::Settings => self.settings_page(cx).into_any_element(),
             Page::Items => pages::not_ported("Items").into_any_element(),
             Page::Workshop => pages::not_ported("Workshop").into_any_element(),
-            Page::Presets => pages::not_ported("Presets").into_any_element(),
+            Page::Presets => self.presets_page(cx).into_any_element(),
         };
         div()
             .size_full()

@@ -1,6 +1,7 @@
 mod catalog;
 mod mod_window;
 mod my_mods;
+mod presets;
 mod settings;
 
 use gpui::{div, prelude::*, px, Div};

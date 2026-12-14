@@ -118,6 +118,13 @@ impl Shell {
         let mod_ids: Vec<String> =
             p["modIds"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_string)).collect();
         let absent = p["absent"].as_array().map_or(0, Vec::len);
+        // the looks from the game it puts on, slot by slot: a preset of nothing but these is not empty
+        let picks = p["picks"].as_array().map_or(0, Vec::len);
+        let size = match (mod_ids.len(), picks) {
+            (m, 0) => format!("{m} mods"),
+            (0, i) => format!("{i} items"),
+            (m, i) => format!("{m} mods · {i} items"),
+        };
 
         // the members as this library has them: their pictures, and counts by what they are
         let members: Vec<(Option<String>, String)> = mod_ids
@@ -177,7 +184,7 @@ impl Shell {
                     .when_some(badge, |d, (label, color)| {
                         d.child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(color).child(label))
                     })
-                    .child(div().text_size(px(13.)).text_color(faint()).child(format!("{} mods", mod_ids.len())))
+                    .child(div().text_size(px(13.)).text_color(faint()).child(size))
                     .when(absent > 0, |d| {
                         d.child(div().text_size(px(13.)).text_color(danger()).child(format!("{absent} not installed")))
                     })
@@ -208,7 +215,7 @@ impl Shell {
                             .on_click(cx.listener(move |this, _, _, cx| this.delete_preset(delete_id.clone(), cx))),
                     ),
             )
-            .when(mod_ids.is_empty(), |d| d.child(div().text_size(px(13.)).text_color(faint()).child("Empty: applying it switches everything off")))
+            .when(mod_ids.is_empty() && picks == 0 && absent == 0, |d| d.child(div().text_size(px(13.)).text_color(faint()).child("Empty: applying it switches everything off")))
             .when(!strip.is_empty(), |d| {
                 d.child(
                     div()
