@@ -146,6 +146,8 @@ export function wornModel(model: Buffer, skin: number, systems: string[]): Buffe
   return withParticles(withSurfaceHitboxes(out) ?? out, systems);
 }
 
+/** A second model in its pick's set, where it has one: Golden Ripper's Reel's bracer has the hook's three, and went in plain. */
+const inSet = (model: Buffer | null | undefined, skin: number): Buffer | null => (model && skin ? withSkin(model, skin) : null) ?? model ?? null;
 /** A path as the compiled file's. */
 const compiled = (p: string) => `${p.replace(/_c$/i, '')}_c`.toLowerCase();
 
@@ -171,7 +173,7 @@ export function unplacedInto(pick: Unplaced, current: (at: string) => Buffer | n
   if (!made) return null;
   let extras = true;
   for (const extra of pick.extras) {
-    const x = current(compiled(extra));
+    const x = inSet(current(compiled(extra)), pick.skin);
     let joined: Buffer | null = null;
     try { joined = x ? mergedModel(made, x) : null; } catch { /* left out, as one it cannot join */ }
     if (joined) made = joined; else extras = false;
@@ -228,7 +230,7 @@ export function* itemFilesSteps(list: PickPatch[], beneath: VpkEntry[], game: st
     for (const u of under) {
       const at = `${u.path.replace(/_c$/, '')}_c`.toLowerCase();
       const file = read(u.model ? `${u.model.replace(/_c$/, '')}_c` : at);
-      const put = file && (u.model ? file : withoutMeshes(file));
+      const put = file && (u.model ? inSet(file, skin) : withoutMeshes(file));
       if (put) entries.set(at, entryAt(at, put));
       else what.push('a second model');
       yield PAUSE;
@@ -237,7 +239,7 @@ export function* itemFilesSteps(list: PickPatch[], beneath: VpkEntry[], game: st
       const at = patch.own?.toLowerCase();
       const entry = at ? entries.get(at) : null;
       for (const extra of merged) {
-        const second = read(`${extra.replace(/_c$/, '')}_c`);
+        const second = inSet(read(`${extra.replace(/_c$/, '')}_c`), skin);
         const current = at ? entries.get(at) : null;
         let joined: Buffer | null = null;
         try { joined = current && second ? mergedModel(current.data, second) : null; } catch { /* a model this cannot read stays out, and the window says so */ }
