@@ -22,13 +22,14 @@ test('every release carries the beta feed and the proof, a beta included', () =>
     'Dota-2-Mod-Manager.AppImage', 'dota2-mod-manager.cdx.json', 'latest-linux.yml', 'latest.yml', 'portable.yml', 'SHA256SUMS', 'SHA256SUMS.intoto.jsonl'];
   const rust = ['Dota-2-Mod-Manager-amd64.deb', 'Dota-2-Mod-Manager-x86_64.rpm', 'latest.json', 'beta.json', 'Dota-2-Mod-Manager-Setup.exe.sig',
     'Dota-2-Mod-Manager.AppImage.sig', 'Dota-2-Mod-Manager-amd64.deb.sig', 'Dota-2-Mod-Manager-x86_64.rpm.sig'];
-  const mac = ['Dota-2-Mod-Manager-macOS-arm64.dmg'];
+  const mac = ['Dota-2-Mod-Manager-macOS-arm64.dmg', 'Dota-2-Mod-Manager-macOS-x64.dmg'];
   assert.deepEqual(state.missingAssets([...shipped, ...mac, ...rust]), ['beta.yml', 'beta-linux.yml']);
   assert.deepEqual(state.missingAssets([...shipped, ...mac, ...rust, 'beta.yml', 'beta-linux.yml']), []);
   // and a release the Rust copies cannot come over by is held back too
   assert.deepEqual(state.missingAssets([...shipped, ...mac, 'beta.yml', 'beta-linux.yml']), rust);
-  // and one without the Mac's image, which the site and the Rust Mac copies send people to
+  // and one without a Mac's image, which the site and the Rust Mac copies send people to
   assert.deepEqual(state.missingAssets([...shipped, ...rust, 'beta.yml', 'beta-linux.yml']), mac);
+  assert.deepEqual(state.missingAssets([...shipped, mac[0], ...rust, 'beta.yml', 'beta-linux.yml']), [mac[1]], 'the Intel one too');
 });
 
 test('versions sort the way semantic versioning says, a beta before its release', () => {

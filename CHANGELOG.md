@@ -22,6 +22,7 @@ settings:
 - On a Mac, 4.15.2 says 5.0.0 is out and opens the release page. Download the .dmg and drag the
   app over the old one. As before, the first start needs **Open Anyway** in System Settings →
   Privacy & Security, and later versions come from the release page too.
+- Intel Macs get a version of their own: download the x64 .dmg from the release page.
 
 ### Not in 5.0.0 yet
 

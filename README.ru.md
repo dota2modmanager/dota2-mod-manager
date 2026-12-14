@@ -161,7 +161,8 @@ Valve, проверит результат доктором модов и отд
 - [.rpm](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-x86_64.rpm) для Fedora и openSUSE: `sudo dnf install ./Dota-2-Mod-Manager-x86_64.rpm`
 - [AppImage](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager.AppImage) для всего остального: `chmod +x` и запускай.
 
-**На Mac с Apple Silicon** скачай [.dmg](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-macOS-arm64.dmg)
+**На Mac** скачай .dmg для [Apple Silicon (M1 и новее)](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-macOS-arm64.dmg)
+или для [Mac на Intel](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-macOS-x64.dmg)
 и перетащи приложение в «Программы». Оно не нотаризовано, поэтому для первого запуска нажми
 **«Всё равно открыть»** в Системных настройках → Конфиденциальность и безопасность. Само оно не
 обновляется: когда выйдет новая версия, оно скажет об этом и откроет страницу релиза.

@@ -1,10 +1,10 @@
 # Does the Mac build still come out, and does it work?
 #
-# The release ships an Apple Silicon .dmg (release.yml, the macos job). It is ad-hoc signed and not
-# notarized, so it cannot update itself (src/updater-mac.ts), and nobody on the project owns a Mac
-# to try each change on. This builds the same .dmg, checks what is inside it, and runs the clicks
-# tools/e2e.mjs makes on every pull request with the app from inside the image, so a change that
-# breaks the Mac is seen here rather than by the first person to download it.
+# The release ships a .dmg for Apple Silicon and one for Intel Macs (release.yml, the macos job).
+# They are ad-hoc signed and not notarized, so they cannot update themselves (src/updater-mac.ts).
+# This builds both, each on a runner of its own kind, checks what is inside the image, and runs the
+# clicks tools/e2e.mjs makes on every pull request with the app from inside it, natively rather than
+# under Rosetta, so a change that breaks either Mac is seen here rather than by the people using it.
 #
 # A macOS runner is slow to get and costs ten Linux minutes a minute, so this runs where the Mac can
 # be broken (the code, the packaging, this file) and every night, rather than on every change.
@@ -48,9 +48,18 @@ concurrency:
 
 jobs:
   build:
-    name: Build the .dmg and use it
-    runs-on: macos-15
+    name: Build the ${{ matrix.arch }} .dmg and use it
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-15, file: arm64 }
+          - { arch: x64, runner: macos-15-intel, file: x86_64 }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    env:
+      ARCH: ${{ matrix.arch }}
+      FILE_ARCH: ${{ matrix.file }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
@@ -62,18 +71,18 @@ jobs:
 
       # --publish never on purpose: this proves the build works, it does not ship it.
       - name: Build
-        run: npx electron-builder --mac --publish never
+        run: npx electron-builder --mac "--$ARCH" --publish never
 
       # What the Rust build's check looked at, for the same file name: one image, one app in it,
-      # this version, an arm64 program, and a signature that holds.
-      - name: The dmg mounts, and holds this run's arm64 app
+      # this version, a program for this kind of Mac, and a signature that holds.
+      - name: The dmg mounts, and holds this run's app for this kind of Mac
         run: |
           set -euo pipefail
           shopt -s nullglob
           dmgs=(dist/*.dmg)
           [ "${#dmgs[@]}" -eq 1 ] || { echo "::error::expected one .dmg in dist, found ${#dmgs[@]}"; exit 1; }
           dmg="${dmgs[0]}"
-          [ "$(basename "$dmg")" = Dota-2-Mod-Manager-macOS-arm64.dmg ] \
+          [ "$(basename "$dmg")" = "Dota-2-Mod-Manager-macOS-$ARCH.dmg" ] \
             || { echo "::error::the dmg is called $(basename "$dmg"), not the name the release and the site link to"; exit 1; }
           ls -l "$dmg"
           mnt="$RUNNER_TEMP/dmg"
@@ -88,7 +97,9 @@ jobs:
           [ "$got" = "$want" ] || { echo "::error::the dmg holds version $got, not $want"; exit 1; }
           exe="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Contents/Info.plist")"
           file "$exe"
-          file "$exe" | grep -q arm64 || { echo "::error::the program in the dmg is not arm64"; exit 1; }
+          # one architecture, not a universal binary that would carry the other Mac's weight too
+          lipo -archs "$exe"
+          [ "$(lipo -archs "$exe")" = "$FILE_ARCH" ] || { echo "::error::the program in the dmg is $(lipo -archs "$exe"), not $FILE_ARCH"; exit 1; }
           codesign --verify --deep --strict "$app"
           # out of the image, so the next step runs it from a folder it can be run from, as a person would
           ditto "$app" "$RUNNER_TEMP/Dota 2 Mod Manager.app"
@@ -102,12 +113,12 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: e2e-macos
+          name: e2e-macos-${{ matrix.arch }}
           path: e2e-output/
           if-no-files-found: warn
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: dmg
+          name: dmg-${{ matrix.arch }}
           path: dist/*.dmg
           if-no-files-found: error
