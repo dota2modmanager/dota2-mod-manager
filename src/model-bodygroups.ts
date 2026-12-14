@@ -13,6 +13,8 @@ import { resourceBlock } from './resource.ts';
 
 type Num = Extract<Kv3Node, { kind: 'number' }>;
 const CHOICE = /^(.+?)_@(\d+)_/;
+/** KV3's type of an unsigned 64-bit number. */
+const UINT64 = 4;
 /** The bits a mask can hold exactly in the number this reads it into. */
 const SAFE_BITS = 52;
 
@@ -43,7 +45,15 @@ export function withBodygroups(model: Buffer, groups: Map<string, number>): Buff
   const block = resourceBlock(model, 'DATA');
   const kv = readKv3(block.data);
   const made = maskWith(kv, groups);
-  if (!made || !setNumber(kv, made.held, Number(made.mask))) return null;
+  if (!made) return null;
+  // a mask of 0 or 1 held as its type alone has no bytes for another, and the choice went unmade:
+  // Planetfall's refit bracers show their dummy alone, mask 1 (npm run pick-audit, 2026-12-14). It
+  // goes as Valve writes the mask with bytes, 8 of them unsigned, which the block is written anew to hold
+  if (!setNumber(kv, made.held, Number(made.mask)) && kv.root.kind === 'object') {
+    const raw = Buffer.alloc(8);
+    raw.writeBigUInt64LE(made.mask);
+    kv.root.members.set('m_nDefaultMeshGroupMask', { kind: 'number', type: UINT64, cell: null, typeAt: null, raw });
+  }
   return block.replace(writeKv3(kv));
 }
 

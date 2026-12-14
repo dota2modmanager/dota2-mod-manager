@@ -22,6 +22,18 @@ test('a group takes the choice asked for, and the others stay as they were', () 
   assert.equal(maskOf(withBodygroups(m, new Map([['head', 1], ['arm_l', 1]])) as Buffer), 0b1010);
 });
 
+test('a mask of 1 held as its type alone takes another choice too', () => {
+  // Planetfall's refit bracers: their dummy alone shown, mask 1 written with no bytes, as the game's file has it
+  const m = resource([['RERL', rerl([])], ['DATA', encodeKv3({ obj: [
+    ['m_meshGroups', { arr: ['arcana_@0_#&_dummy', 'arcana_@1_#&arms', 'arcana_@2_#&arms_style1'].map((str): V => ({ str })) }],
+    ['m_nDefaultMeshGroupMask', { i64one: true }],
+  ] })]]);
+  assert.equal(maskOf(m), 1);
+  assert.equal(maskOf(withBodygroups(m, new Map([['arcana', 1]])) as Buffer), 0b010);
+  assert.equal(maskOf(withBodygroups(m, new Map([['arcana', 2]])) as Buffer), 0b100);
+  assert.equal(maskOf(withBodygroups(m, new Map([['arcana', 0]])) as Buffer), 1, 'the choice it has');
+});
+
 test('a model emptied draws none of its meshes', () => {
   const m = resource([['RERL', rerl([])], ['DATA', encodeKv3({ obj: [
     ['m_nDefaultMeshGroupMask', { i64: -1 }],

@@ -17,8 +17,9 @@ import { encodeKv3, resource, rerl, type V } from './helpers/kv3-build.ts';
 import { modelFacts, shownChoice } from '../tools/pick-audit/model-facts.mjs';
 
 const ES = 'models/heroes/earthshaker';
+// a mask of 1 as the game's refit holds it, its type alone with no bytes
 const model = (name: string, groups: string[], mask: number) => resource([['RERL', rerl([])], ['DATA', encodeKv3({ obj: [
-  ['m_name', { str: name }], ['m_meshGroups', { arr: groups.map((g): V => ({ str: g })) }], ['m_nDefaultMeshGroupMask', { i64: mask }],
+  ['m_name', { str: name }], ['m_meshGroups', { arr: groups.map((g): V => ({ str: g })) }], ['m_nDefaultMeshGroupMask', mask === 1 ? { i64one: true } : { i64: mask }],
 ] })]]);
 // the stock bracers and totem: their left bracer and saddle at choice 0, nothing at 1 and 2
 const STOCK_BRACERS = model(`${ES}/bracers.vmdl`, ['default_@0_#&es_bracer_right', 'arcana_@0_#&es_bracer_left', 'arcana_@1_#&empty', 'arcana_@2_#&empty_copy'], 0b0011);
