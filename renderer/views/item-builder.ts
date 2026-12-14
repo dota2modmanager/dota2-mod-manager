@@ -25,7 +25,7 @@ import { cosmeticName } from '../ui/cosmetic-name.ts';
 import { loadCosmeticIcons } from '../ui/cosmetic-icons.ts';
 import { cosmeticSlotList, slotData } from './catalog/lists.ts';
 import { openOverlay, sharesOverlay, takeOverlay } from './catalog/overlay.ts';
-import type { CosmeticOption, CosmeticSet, CosmeticSlot, SlotPick } from '../catalog/types.ts';
+import type { CosmeticOption, CosmeticSet, CosmeticSlot } from '../catalog/types.ts';
 import type { SlotPaneActions, SlotPaneModel, SlotView } from '../catalog/builder/model.ts';
 import type { ScreenActions } from '../catalog/screen/model.ts';
 import { castHide, eventNow, hideVote, isStashId, seizeItem, withStashes } from '../event/hide.ts';
@@ -140,7 +140,7 @@ export function tryOnPick(st: SlotState | null) {
 
 /** The slot worn empty: its own stock item picked for it (crates/mm-core/src/item_builder/empty_slot.rs).
  * Not for a persona's slot or an ability effects slot, which have no model of their own to hide. */
-function emptyOption(data: { targetId?: string; persona?: unknown; abilityFx?: number }): { id: string; name: string; tags: string[] }[] {
+export function emptyOption(data: { targetId?: string; persona?: unknown; abilityFx?: number }): { id: string; name: string; tags: string[] }[] {
   return data.targetId && !data.persona && !data.abilityFx ? [{ id: String(data.targetId), name: L`Пусто`, tags: [] }] : [];
 }
 
@@ -265,24 +265,6 @@ export function slotPane(st: SlotState, redraw: () => void, apply: () => void): 
       apply,
       hide: () => { void castHide(data, st.selectedId, chosen?.name ?? '', redraw); },
     },
-  };
-}
-
-/**
- * What a slot's pane would change in the game, as the hero window puts it on with the other slots
- * (views/item-hero.ts): null when the pane shows what is on. itemId '' takes the slot's pick off.
- */
-export function pendingPick(st: SlotState): SlotPick | null {
-  const data = slotData(st.slot);
-  if (!data) return null;
-  const act = stagedItemAction(data.effects, pickedIn(st.slot), { ...st, busy: false });
-  if (act.off) return null;
-  if (act.remove) return { slot: st.slot, itemId: '' };
-  const chosen = [...emptyOption(data), ...data.options].find((o) => o.id === st.selectedId);
-  if (!chosen) return null;
-  return {
-    slot: st.slot, itemId: st.selectedId, name: chosen.name, effectId: effectKey(data.effects, st.effectIds, st.style, st.donor),
-    ...(st.targetItemId ? { targetItemId: st.targetItemId } : {}),
   };
 }
 

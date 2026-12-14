@@ -21,6 +21,7 @@ import { offeredKinetic } from './item-builder-kinetic.ts';
 import { namedFxSlots } from './item-builder-ability-fx.ts';
 import { hasBase } from './arcana-bases.ts';
 import { createReplacementValidator, type ReplacementValidator } from './item-replacement.ts';
+import { pickManyOf } from './schema-pick-many.ts';
 
 /** A persona's own piece: weapon_persona_1 (src/item-builder-personas.ts). */
 const PERSONA_PIECE = /_persona_\d+$/;
@@ -263,35 +264,8 @@ export function createCosmetics({ library, settings, gamePath, vanilla, refresh 
     return { applied: wear.length, picks: picks.length };
   }
 
-  /**
-   * Put on what was chosen in several of a hero's slots in the builder, and write the game once:
-   * the window lets a person go from slot to slot and press the button at the end. Unlike a saved
-   * look, the hero's other slots keep what they have. An item id of '' takes the slot's pick off,
-   * the stock item back. Every replacement is checked before anything changes, so one the game
-   * cannot take leaves the hero as it was.
-   * @param hero  the prefix of the hero's slots, "item:axe:"
-   */
-  function pickMany(hero: string, picks: { slot: string; itemId: string; name?: string; effectId?: string; targetItemId?: string }[], { write = true } = {}): { applied: number; picks: number } {
-    if (!/^item:[a-z0-9_+]+:$/.test(String(hero || '')) || !Array.isArray(picks)) throw new Error(t('Образ не найден'));
-    const wear = picks.filter((p) => p && typeof p.slot === 'string' && p.slot.startsWith(hero) && /^[a-z0-9_]+$/.test(p.slot.slice(hero.length)) && /^\d*$/.test(String(p.itemId)));
-    let replacementValidator: ReplacementValidator | undefined;
-    for (const p of wear) {
-      if (!p.itemId || !p.targetItemId) continue;
-      replacementValidator ??= createReplacementValidator(vanilla());
-      replacementValidator(p.slot, p.itemId, p.targetItemId);
-    }
-    for (const p of wear) {
-      if (!p.itemId) {
-        // a pick has no files of its own: its row is all there is to take off
-        const live = cosmeticRecordFor(p.slot);
-        if (live) library.removeRecord(live.id);
-        continue;
-      }
-      pickCosmetic(p.slot, p.itemId, p.name || p.itemId, p.effectId || '', { write: false, targetItemId: p.targetItemId, replacementValidator });
-    }
-    if (write) refresh();
-    return { applied: wear.length, picks: picks.length };
-  }
+  /** What the builder's hero window chose on several slots, in one write (src/schema-pick-many.ts). */
+  const pickMany = pickManyOf({ pickCosmetic, recordFor: cosmeticRecordFor, removeRecord: (id) => library.removeRecord(id), vanilla, refresh });
 
   // One-time move of picks that used to live in settings.json into library records, from
   // before cosmetics could be toggled/deleted/shared like any other mod.
