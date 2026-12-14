@@ -70,8 +70,13 @@ jobs:
       - run: npm ci
 
       # --publish never on purpose: this proves the build works, it does not ship it.
+      # electron-builder skips signing on a pull request's build, and an unsigned bundle is not the
+      # one people download (an arm64 Mac will not even start it). The signature is ad-hoc, with no
+      # certificate or secret behind it, so a pull request's build gets the release's signing.
       - name: Build
         run: npx electron-builder --mac "--$ARCH" --publish never
+        env:
+          CSC_FOR_PULL_REQUEST: 'true'
 
       # What the Rust build's check looked at, for the same file name: one image, one app in it,
       # this version, a program for this kind of Mac, and a signature that holds.
