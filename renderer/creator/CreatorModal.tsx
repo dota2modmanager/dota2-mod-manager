@@ -11,6 +11,7 @@
  * UpdatePanel.tsx instead of the wizard, and Back returns to the tab it was opened from. */
 import { HistoryPanel } from './HistoryPanel.tsx';
 import { Consent } from './Consent.tsx';
+import { RulesNotice } from './RulesNotice.tsx';
 import { DraftWizard } from './DraftWizard.tsx';
 import { MyMods } from './MyMods.tsx';
 import { Header } from './Header.tsx';
@@ -59,6 +60,8 @@ export interface CreatorModel {
   authors: string[];
   sources: string[];
   consent: CreatorConsent;
+  /** the upload-rules notice has been dismissed on this computer */
+  rulesSeen: boolean;
   /** the build carries an upload token, so sending to the catalog can work */
   uploader: boolean;
   /** a long operation is running: attaching a file, exporting, uploading */
@@ -101,6 +104,7 @@ export interface CreatorActions {
   export: (id: string) => void;
   upload: (id: string) => void;
   acceptTerms: () => void;
+  dismissRules: () => void;
   showHistory: () => void;
   hideHistory: () => void;
   /** ask the catalog again what became of the submissions */
@@ -140,7 +144,9 @@ export function CreatorModal({ m, actions }: { m: CreatorModel; actions: Creator
           </>
         )}
       {m.historyOpen && <HistoryPanel m={m} actions={actions} />}
-      {!m.consent.accepted && <Consent busy={m.busy} onAccept={actions.acceptTerms} />}
+      {!m.rulesSeen
+        ? <RulesNotice onDismiss={actions.dismissRules} />
+        : !m.consent.accepted && <Consent busy={m.busy} onAccept={actions.acceptTerms} />}
     </div>
   );
 }
