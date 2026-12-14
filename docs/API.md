@@ -7100,6 +7100,17 @@ export function bodySkinFor(visuals: string, hero: string, model: string, implic
 
 A material group explicitly addressed to the hero body, even on a wearable.
 
+### `arcanaLevel`
+
+```ts
+export function arcanaLevel(visuals: string | null, style: number): number
+```
+
+The arcana level an item gives the hero worn in `style`: its "arcana_level" modifier for that
+style, or one for every style; 0 for none. Planetfall is level 1 in its first style and 2 in its
+second, and the game takes every worn model's "arcana" body group to that choice
+(src/model-bodygroups.ts arcanaGroups).
+
 ### `entityModel`
 
 ```ts
@@ -15994,6 +16005,21 @@ export function withoutMeshes(model: Buffer): Buffer | null
 
 The model with nothing to draw. A stock item's second model comes from the table whatever goes
 under the item's path, so a pick without one leaves that file empty. Null: not a model this reads.
+
+### `arcanaGroups`
+
+```ts
+export function arcanaGroups(model: Buffer | null, groups: Map<string, number> | undefined, level: number): Map<string, number> | undefined
+```
+
+The groups to set on a model worn while the hero is at an arcana `level` (src/hero-preview-picks.ts
+arcanaLevel): `groups`, with the model's "arcana" group at that choice. Planetfall's bracers have
+"arcana_@0" (a dummy), "@1" (the cyan arms) and "@2" (the orange ones, named ..._style1), and the
+model shows only the dummy by default: the game picks the choice, so a preview that sets nothing
+draws both arms. A level past the model's last choice is read as the last one: the Earthshaker
+arms that end at "@1" (empty) drop their left bracer in Planetfall's second style as in its first,
+and Razor's gold helmet blade, with only "@0", stays on. At level 0, or for a model without the
+group or one an item already sets, `groups` is returned unchanged.
 
 ### `hiddenMeshes`
 

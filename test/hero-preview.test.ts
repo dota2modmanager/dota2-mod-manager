@@ -10,8 +10,9 @@ import { buildVpk, entryAt } from '../src/vpk.ts';
 import { writeGlb, readGlb } from '../src/glb-embed.ts';
 import { createHeroPreview, entityModel, wornSkin, wornExtras } from '../src/hero-preview.ts';
 
-import { bodySkinFor, monkeyKingCrown, previewStockHead, previewParticleReader, previewParticleReplacements, previewHeroParticles } from '../src/hero-preview-picks.ts';
+import { arcanaLevel, bodySkinFor, monkeyKingCrown, previewStockHead, previewParticleReader, previewParticleReplacements, previewHeroParticles } from '../src/hero-preview-picks.ts';
 import { withStyle } from '../src/item-builder-styles.ts';
+import { encodeKv3, resource, rerl, type V } from './helpers/kv3-build.ts';
 
 const jugg = `\t\t\t"used_by_heroes"\n\t\t\t{\n\t\t\t\t"npc_dota_hero_juggernaut"\t\t"1"\n\t\t\t}\n`;
 const block = (id: string, fields: [string, string][], visuals = '') =>
@@ -30,7 +31,7 @@ const TABLE = `"items_game"\n{\n\t"items"\n\t{\n${[
 ].join('')}\t}\n}\n`;
 const SLOTS = [{ slot: 'item:juggernaut:head', stock: '812' }, { slot: 'item:juggernaut:hero_base', stock: '811' }];
 
-function game(): string {
+function game(extra: ReturnType<typeof entryAt>[] = []): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-hero3d-'));
   fs.mkdirSync(path.join(root, 'dota'), { recursive: true });
   fs.writeFileSync(path.join(root, 'dota', 'pak01_dir.vpk'), buildVpk([
@@ -38,6 +39,7 @@ function game(): string {
       + '\t"RenderablePortrait"\n\t{\n\t\t"Particles"\n\t\t{\n\t\t\t"particles/units/heroes/hero_juggernaut/jugg_loadout.vpcf"\t\t"loadout"\n\t\t}\n\t}\n}\n')),
     entryAt('scripts/npc/portraits_showcase.txt', Buffer.from('"Portraits"\n{\n\t"npc_dota_hero_juggernaut"\n\t{\n\t\t"PortraitBackgroundColor1"\t\t"0.5 0 0.1"\n'
       + '\t\t"PortraitBackgroundModel"\t\t"models/heroes/pedestal/pedestal_1_small.vmdl"\n\t}\n}\n')),
+    ...extra,
   ]));
   return root;
 }
@@ -286,4 +288,40 @@ test('Terrorblade arcana uses the native blade effect and its snapshot instead o
   const def = { path:custom, tree:{m_hSnapshot:from+'_c'}, children:[] };
   assert.equal(bladeSnapshots(def, new Map([[from,to]])).tree.m_hSnapshot, to);
   assert.equal(def.tree.m_hSnapshot, from+'_c');
+});
+
+test('an arcana\'s level in the style picked shows one style of each worn model, as the game\'s "arcana" body group does', () => {
+  const style = (n: number) => `\t\t\t\t\t"${n}"\n\t\t\t\t\t{\n\t\t\t\t\t\t"name"\t\t"#Style${n}"\n\t\t\t\t\t\t"skin"\t\t"${n}"\n\t\t\t\t\t}\n`;
+  const level = (n: number) => `\t\t\t\t"asset_modifier"\n\t\t\t\t{\n\t\t\t\t\t"type"\t\t"arcana_level"\n\t\t\t\t\t"level"\t\t"${n + 1}"\n\t\t\t\t\t"style"\t\t"${n}"\n\t\t\t\t}\n`;
+  const bracers = 'models/items/juggernaut/arc/bracers.vmdl';
+  const table = `"items_game"\n{\n\t"items"\n\t{\n${[
+    block('811', [['name', 'Base'], ['prefab', 'default_item'], ['item_slot', 'hero_base']]),
+    block('813', [['name', 'Arms'], ['prefab', 'default_item'], ['item_slot', 'arms'], ['model_player', 'models/heroes/juggernaut/arms.vmdl']]),
+    // Planetfall's way: the base is level 1 in its first style and 2 in its second, the piece has no styles
+    block('9000', [['name', 'Arcana'], ['prefab', 'wearable'], ['item_rarity', 'arcana'], ['item_slot', 'hero_base']],
+      `\t\t\t"visuals"\n\t\t\t{\n\t\t\t\t"styles"\n\t\t\t\t{\n${style(0)}${style(1)}\t\t\t\t}\n${level(0)}${level(1)}\t\t\t}\n`),
+    block('9001', [['name', 'Arcana Bracers'], ['prefab', 'wearable'], ['item_slot', 'arms'], ['model_player', bracers]]),
+  ].join('')}\t}\n}\n`;
+  const meshes = ['_dummy', 'arms', 'arms_style1'];
+  const model = resource([
+    ['CTRL', encodeKv3({ obj: [['embedded_meshes', { objs: meshes.map((name, i) => [['name', { str: name }], ['mesh_index', { int: i }]]) }]] })],
+    ['RERL', rerl([])],
+    ['DATA', encodeKv3({ obj: [
+      ['m_meshGroups', { arr: meshes.map((name, i): V => ({ str: `arcana_@${i}_#&${name}` })) }],
+      ['m_nDefaultMeshGroupMask', { i64: 1 }],
+      ['m_refMeshGroupMasks', { i32s: [1, 2, 4] }],
+    ] })],
+  ]);
+  const root = game([entryAt(`${bracers}_c`, model)]);
+  const arms = (effectId?: string) => {
+    const picks = [{ slot: 'item:juggernaut:hero_base', itemId: '9000', name: 'Arcana', ...(effectId ? { effectId } : {}) }, { slot: 'item:juggernaut:arms', itemId: '9001', name: 'Arcana Bracers' }];
+    const library = { list: () => picks.map((p) => ({ categoryId: 'cosmetic', enabled: true, ...p })) } as never;
+    const hp = createHeroPreview({ glb: { glbs: async () => ({}) }, library, gamePath: () => root, vanilla: () => table });
+    return hp.plan('juggernaut', [{ slot: 'item:juggernaut:arms', stock: '813' }, { slot: 'item:juggernaut:hero_base', stock: '811' }])!.parts.find((p) => p.model === bracers);
+  };
+  assert.deepEqual(arms()?.hidden, ['_dummy', 'arms_style1']);
+  assert.deepEqual(arms('style-1')?.hidden, ['_dummy', 'arms']);
+  // the piece takes no material set from the base's style: its own meshes carry the style's materials
+  assert.equal(arms('style-1')?.skin, 0);
+  assert.deepEqual([arcanaLevel(null, 0), arcanaLevel('"visuals" { "asset_modifier" { "type" "arcana_level" "level" "1" } }', 3)], [0, 1]);
 });

@@ -57,6 +57,24 @@ export function bodySkinFor(visuals: string, hero: string, model: string, implic
 }
 
 /**
+ * The arcana level an item gives the hero worn in `style`: its "arcana_level" modifier for that
+ * style, or one for every style; 0 for none. Planetfall is level 1 in its first style and 2 in its
+ * second, and the game takes every worn model's "arcana" body group to that choice
+ * (src/model-bodygroups.ts arcanaGroups).
+ */
+export function arcanaLevel(visuals: string | null, style: number): number {
+  let level = 0;
+  if (visuals) eachChild(visuals, blockBounds(visuals, 0), modifier => {
+    if (!modifier.isBlock || !/^asset_modifier\d*$/i.test(modifier.key)) return;
+    const fields = new Map<string, string>();
+    eachChild(visuals, modifier.body, f => { if (!f.isBlock) fields.set(f.key.toLowerCase(), f.value); });
+    const at = fields.get('style');
+    if (fields.get('type')?.toLowerCase() === 'arcana_level' && (at === undefined || Number(at) === style)) level = Math.max(level, Number(fields.get('level')) || 0);
+  });
+  return level;
+}
+
+/**
  * The body an item's "entity_model" modifier puts the hero in: a persona's, which the item's own
  * copies leave out because a persona goes on through its base (src/item-builder-personas.ts).
  */
