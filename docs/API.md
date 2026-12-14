@@ -1236,6 +1236,9 @@ of Axe Unleashed is an immortal, not an arcana, but it swaps his whole model the
 Planetfall's bases carry Earthshaker's stock totem and bracers at their stock paths, made before
 Valve split the set into pieces (July 2025): so Planetfall Weapon and Bracers are not its parts,
 and their pick writes its own model over the stock one (tools/base-parts.mjs finds these).
+Fists of Axe Unleashed's base is the same: its axe_armor, axe_ponytail and axe_belt are Axe's
+stock ones, so the Torso (an invisible box: Unleashed is bare-chested), Hair and Belt are not its
+parts, and in game they showed his stock shoulder plate, ponytail and belt (2026-12-14).
 
 A persona's base is its bare body, and an empty model at each of the plain hero's slots so the
 plain items do not hang off it. Its own items, the ones the game gives it and the ones picked,

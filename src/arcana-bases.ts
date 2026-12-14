@@ -46,7 +46,6 @@ const EARTHSHAKER = ['12692', '34380', '34382'];
 const SKYWRATH = ['18539', '18540', '18541', '18542', '18543', '18544'];
 const RAZOR = ['23095', '23096', '23097', '23098', '23099'];
 const FACELESS_VOID = ['18033', '22822', '22823', '22824', '22825'];
-const AXE_UNLEASHED = ['12964', '12965', '12966', '12968'];
 /** folder, hero, the persona item */
 const PERSONAS: [string, string, string][] = [
   ['acolyte_of_the_lost_arts', 'invoker', '13042'],
@@ -76,6 +75,9 @@ const PERSONAS: [string, string, string][] = [
  * Planetfall's bases carry Earthshaker's stock totem and bracers at their stock paths, made before
  * Valve split the set into pieces (July 2025): so Planetfall Weapon and Bracers are not its parts,
  * and their pick writes its own model over the stock one (tools/base-parts.mjs finds these).
+ * Fists of Axe Unleashed's base is the same: its axe_armor, axe_ponytail and axe_belt are Axe's
+ * stock ones, so the Torso (an invisible box: Unleashed is bare-chested), Hair and Belt are not its
+ * parts, and in game they showed his stock shoulder plate, ponytail and belt (2026-12-14).
  *
  * A persona's base is its bare body, and an empty model at each of the plain hero's slots so the
  * plain items do not hang off it. Its own items, the ones the game gives it and the ones picked,
@@ -94,7 +96,7 @@ export const ARCANA_BASES: readonly ArcanaBase[] = [
   { id: 'dread_retribution_v2', hero: 'drow_ranger', item: '19090', styles: [1], parts: DROW },
   { id: 'feast_of_abscession', hero: 'pudge', item: '7756', styles: [0], parts: PUDGE },
   { id: 'feast_of_abscession_v2', hero: 'pudge', item: '7756', styles: [1], parts: PUDGE },
-  { id: 'fists_of_axe_unleashed', hero: 'axe', item: '12964', parts: AXE_UNLEASHED },
+  { id: 'fists_of_axe_unleashed', hero: 'axe', item: '12964', parts: ['12964'] },
   { id: 'fractal_horns_of_inner_abysm', hero: 'terrorblade', item: '5957', parts: ['5957', '37161'] },
   { id: 'frost_avalanche', hero: 'crystal_maiden', item: '7385', styles: [0], parts: ['7385'] },
   { id: 'phantom_advent_v2', hero: 'spectre', item: '9662', styles: [1], parts: ['9662', '9663', '12312', '12313', '12314', '18750'] },
