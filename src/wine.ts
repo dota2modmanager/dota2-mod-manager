@@ -11,6 +11,8 @@
  * Which Wine: the system's, on PATH, and when there is none the one inside a Proton that Steam
  * installed. Anybody running Dota on Linux has Steam, and most have a Proton; its files/bin/wine
  * runs on its own (Proton - Experimental's, 2026-10-25). Older Protons kept it under dist/.
+ * A Mac has no Proton: there it is CrossOver's Wine, in /Applications or ~/Applications, or the
+ * one Whisky installs for its bottles.
  *
  * A path goes to a Windows program as Windows spells it. A new prefix maps Z: to the root of the
  * file system, so /home/x/a.vmdl is Z:\home\x\a.vmdl, with no call into Wine to find that out.
@@ -19,6 +21,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { linuxSteamRoots, parseLibraryFolders, steamappsDir } from './steam.ts';
+
+const MAC = process.platform === 'darwin';
 
 /** The env a Windows program runs in under our prefix: quiet, 64-bit, and no Mono or Gecko offer. */
 export function wineEnv(prefix: string, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
@@ -61,9 +65,30 @@ export function pathWines(env: NodeJS.ProcessEnv = process.env): string[] {
   return dirs.flatMap((d) => ['wine', 'wine64'].map((n) => path.join(d, n))).filter((p) => fs.existsSync(p));
 }
 
-/** The Wine to run with: the system's first, then a Proton's; null when there is neither. */
-export function findWine({ env = process.env, home = os.homedir() }: { env?: NodeJS.ProcessEnv; home?: string } = {}): string | null {
-  return pathWines(env)[0] || protonWines(linuxSteamRoots(home, env))[0] || null;
+/**
+ * The Wines a Mac may have outside PATH: CrossOver's for everyone and for this user, then Whisky's.
+ * A home that is not absolute adds nothing, or whatever sits under the working directory would be
+ * run as Wine.
+ */
+export function macWines(home = os.homedir()): string[] {
+  const crossover = ['CrossOver.app', 'Contents', 'SharedSupport', 'CrossOver', 'bin', 'wine'];
+  const out = [path.posix.join('/Applications', ...crossover)];
+  if (home.startsWith('/')) {
+    out.push(
+      path.posix.join(home, 'Applications', ...crossover),
+      path.posix.join(home, 'Library', 'Application Support', 'com.isaacmarovitz.Whisky', 'Libraries', 'Wine', 'bin', 'wine64'),
+    );
+  }
+  return out;
+}
+
+/** The Wine to run with: the system's first, then a Proton's, or CrossOver's or Whisky's on a Mac; null when there is none. */
+export function findWine({ env = process.env, home = os.homedir(), mac = MAC, exists = fs.existsSync }: {
+  env?: NodeJS.ProcessEnv; home?: string; mac?: boolean; exists?: (p: string) => boolean;
+} = {}): string | null {
+  const onPath = pathWines(env)[0];
+  if (mac) return onPath || macWines(home).find((p) => exists(p)) || null;
+  return onPath || protonWines(linuxSteamRoots(home, env))[0] || null;
 }
 
 /** What a prefix leaves on disk once wineboot has made it; the marker is ours, written after. */

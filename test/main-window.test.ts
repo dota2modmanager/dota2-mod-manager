@@ -27,7 +27,10 @@ class FakeWindow {
   sent: unknown[][] = [];
   reloads = 0;
   openHandler: Listener = () => null;
+  ran: string[] = [];
+  full = false;
   webContents = {
+    executeJavaScript: async (code: string) => { this.ran.push(code); },
     on: (name: string, fn: Listener) => { this.page.set(name, fn); },
     send: (...a: unknown[]) => { this.sent.push(a); },
     reload: () => { this.reloads++; },
@@ -36,9 +39,10 @@ class FakeWindow {
   constructor(options: Record<string, any>) { this.options = options; FakeWindow.last = this; }
   loadFile(file: string) { this.loaded = file; }
   on(name: string, fn: Listener) { this.events.set(name, fn); }
+  isFullScreen() { return this.full; }
 }
 
-function open({ uiScale = 1 as unknown, workArea = null as { width: number; height: number } | null, noScreen = false, built = true, firstRun = false } = {}) {
+function open({ uiScale = 1 as unknown, workArea = null as { width: number; height: number } | null, noScreen = false, built = true, firstRun = false, platform = 'win32' as NodeJS.Platform } = {}) {
   const store = new Map<string, unknown>([['uiScale', uiScale]]);
   const opened: string[] = [];
   const said: string[] = [];
@@ -56,6 +60,7 @@ function open({ uiScale = 1 as unknown, workArea = null as { width: number; heig
     workArea,
     pageExists: () => built,
     firstRun,
+    platform,
   }));
   const w = FakeWindow.last;
   /** Fire a page event with a preventable event object; answers whether it was prevented. */
@@ -73,6 +78,27 @@ test('the window opens on the app page, with the preload isolated from it', () =
   assert.equal(w.options.webPreferences.preload, path.join(ROOT, 'preload.js'));
   assert.equal(w.options.webPreferences.contextIsolation, true);
   assert.equal(w.options.webPreferences.nodeIntegration, false);
+});
+
+test('elsewhere the window is frameless, and on a Mac it keeps its traffic lights over the page', () => {
+  const { w } = open();
+  assert.equal(w.options.frame, false);
+  assert.equal(w.options.titleBarStyle, undefined);
+  assert.equal(w.page.has('dom-ready'), false, 'only a Mac page is told its platform');
+
+  const mac = open({ platform: 'darwin' }).w;
+  assert.equal(mac.options.frame, undefined, 'a hidden title bar, not a missing frame: the lights stay');
+  assert.equal(mac.options.titleBarStyle, 'hidden');
+  assert.deepEqual(mac.options.trafficLightPosition, { x: 19, y: 17 });
+  // the page drops its own buttons for the lights, and takes their corner back in full screen
+  mac.page.get('dom-ready')!();
+  mac.events.get('enter-full-screen')!();
+  mac.full = true;
+  mac.page.get('dom-ready')!();
+  mac.events.get('leave-full-screen')!();
+  assert.equal(mac.ran.length, 4);
+  for (const code of mac.ran) assert.match(code, /dataset\.platform = 'macos'/);
+  assert.deepEqual(mac.ran.map((c) => /data-fullscreen', (true|false)/.exec(c)![1]), ['false', 'true', 'true', 'false']);
 });
 
 test('a checkout nobody built says so and quits, with no page to guard', () => {

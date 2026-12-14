@@ -24,7 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import {
-  validateGamePath, parseLibraryFolders, steamappsDir, regValue, linuxSteamRoots, pickSteamRoot, fallbackLibraries, findDotaIn, steamInstallRoot,
+  validateGamePath, parseLibraryFolders, steamappsDir, regValue, linuxSteamRoots, macSteamRoots, unixSteamRoots, pickSteamRoot, fallbackLibraries, findDotaIn, steamInstallRoot,
 } from '../src/steam.ts';
 
 /** A folder holding one file, at a path given as segments. */
@@ -53,6 +53,11 @@ test('the Windows executable alone is enough', (t) => {
 
 test('the Linux executable alone is enough', (t) => {
   const game = tree(t, ['bin', 'linuxsteamrt64', 'dota2']);
+  assert.equal(validateGamePath(game), true);
+});
+
+test('the macOS app bundle alone is enough', (t) => {
+  const game = tree(t, ['bin', 'osx64', 'dota2.app', 'Contents', 'Info.plist']);
   assert.equal(validateGamePath(game), true);
 });
 
@@ -153,6 +158,17 @@ test('on Linux the symlink Steam keeps is tried first, then the real folder, the
   assert.equal(linuxSteamRoots('/home/u', { XDG_DATA_HOME: '/data' })[2], '/data/Steam');
 });
 
+test('on macOS Steam is under Application Support, and nowhere Linux keeps it', () => {
+  assert.deepEqual(macSteamRoots('/Users/u'), ['/Users/u/Library/Application Support/Steam']);
+  assert.deepEqual(unixSteamRoots('/Users/u', {}, true), macSteamRoots('/Users/u'));
+  assert.deepEqual(unixSteamRoots('/home/u', {}, false), linuxSteamRoots('/home/u', {}));
+  // a Mac's other libraries are on disks under /Volumes, named only by libraryfolders.vdf
+  assert.deepEqual(fallbackLibraries(false, '/Users/u', true), ['/Users/u/Library/Application Support/Steam']);
+  const there = (p: string) => p === '/Users/u/Library/Application Support/Steam';
+  assert.equal(steamInstallRoot({ env: {}, windows: false, mac: true, home: '/Users/u', exists: there }), '/Users/u/Library/Application Support/Steam');
+  assert.equal(steamInstallRoot({ env: {}, windows: false, mac: false, home: '/Users/u', exists: there }), null, 'a Linux machine does not look there');
+});
+
 test('the first root that is there wins, a missing one is passed over, and a POSIX path is left as it is', (t) => {
   const steam = tree(t, ['steam.exe']);
   assert.equal(pickSteamRoot([null, path.join(steam, 'gone'), steam], false), steam);
@@ -170,7 +186,7 @@ test('without an answer from Steam the usual places are tried, on every drive or
   const win = fallbackLibraries(true, 'C:\\Users\\u');
   for (const lib of ['C:\\Program Files (x86)\\Steam', 'D:\\SteamLibrary', 'H:\\Games\\Steam']) assert.ok(win.includes(lib), lib);
   // Linux paths stay Linux paths whatever runs this, the extra library as much as the roots
-  const linux = fallbackLibraries(false, '/home/u');
+  const linux = fallbackLibraries(false, '/home/u', false);
   assert.equal(linux[0], '/home/u/.steam/steam');
   assert.equal(linux[linux.length - 1], '/home/u/Games/SteamLibrary');
 });
@@ -232,7 +248,7 @@ test('Steam\'s own folder: MM_STEAM_ROOT first, then the registry on Windows or 
   assert.equal(steamInstallRoot({ env: { MM_STEAM_ROOT: '/s/root' }, exists: there }), '/s/root');
   assert.equal(steamInstallRoot({ env: { MM_STEAM_ROOT: '' }, exists: there }), null, 'set and empty: no Steam');
   assert.equal(steamInstallRoot({ env: { MM_STEAM_ROOT: '/gone' }, exists: there }), null);
-  assert.equal(steamInstallRoot({ env: {}, windows: false, home: '/home/u', exists: there }), '/home/u/.local/share/Steam');
+  assert.equal(steamInstallRoot({ env: {}, windows: false, mac: false, home: '/home/u', exists: there }), '/home/u/.local/share/Steam');
   const asked: string[] = [];
   const query = (hive: string, key: string) => { asked.push(hive); return hive === 'HKLM' ? 'C:/Steam' : null; };
   assert.equal(steamInstallRoot({ env: {}, windows: true, query, exists: there }), 'C:\\Steam', 'the registry may answer with forward slashes');

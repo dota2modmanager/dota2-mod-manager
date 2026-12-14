@@ -97,6 +97,20 @@ function zoomFor(key: string, current: number): number | null {
   return null;
 }
 
+/** Where a Mac window's traffic lights sit: 19 pt in, centred in the page's 48 px title bar. */
+export const MAC_LIGHTS = { x: 19, y: 17 };
+
+/* The page is told it runs on a Mac, and when it is full screen, where the lights are gone and the
+   bar takes their corner back. Said again on every load, since a reload starts a fresh document. */
+function markMacPage(win: BrowserWindow): void {
+  const mark = (full: boolean) => win.webContents.executeJavaScript(
+    `document.documentElement.dataset.platform = 'macos'; document.documentElement.toggleAttribute('data-fullscreen', ${full});`,
+  ).catch(() => {});
+  win.webContents.on('dom-ready', () => { void mark(win.isFullScreen()); });
+  win.on('enter-full-screen', () => { void mark(true); });
+  win.on('leave-full-screen', () => { void mark(false); });
+}
+
 /**
  * Open the window on the app's page, locked to it, with Ctrl +/-/0 scaling the content.
  * @param appRoot    where out/renderer and preload.js are
@@ -104,8 +118,9 @@ function zoomFor(key: string, current: number): number | null {
  * @param quiet      created hidden (MM_QUIET), so a measuring run never takes over the screen
  * @param pageExists stands in for the disk when a test asks whether the page was built
  * @param firstRun   no settings.json was there before this start: the scale is picked for the screen
+ * @param platform   stands in for process.platform, so a test can open the Mac window
  */
-export function createMainWindow({ appRoot, settings, diag, workArea = null, quiet = false, pageExists, firstRun = false }: {
+export function createMainWindow({ appRoot, settings, diag, workArea = null, quiet = false, pageExists, firstRun = false, platform = process.platform }: {
   appRoot: string;
   settings: Pick<Settings, 'get' | 'set'>;
   diag: (msg: string) => void;
@@ -113,6 +128,7 @@ export function createMainWindow({ appRoot, settings, diag, workArea = null, qui
   quiet?: boolean;
   pageExists?: (p: string) => boolean;
   firstRun?: boolean;
+  platform?: NodeJS.Platform;
 }): BrowserWindow {
   const { app, BrowserWindow, dialog, screen, shell } = electron();
   let area = workArea;
@@ -128,10 +144,13 @@ export function createMainWindow({ appRoot, settings, diag, workArea = null, qui
     ...windowFit(area, clampZoom(settings.get('uiScale'))),
     backgroundColor: '#050506',
     autoHideMenuBar: true,
-    frame: false,
+    // Frameless, because the title bar is the page's own. On a Mac the traffic lights stay the
+    // window's, drawn over the page where Finder has them in a 48 px bar (MAC_LIGHTS), and the page
+    // drops its own buttons for them (renderer/styles/shell.css, html[data-platform="macos"]).
+    ...(platform === 'darwin' ? { titleBarStyle: 'hidden' as const, trafficLightPosition: MAC_LIGHTS } : { frame: false }),
     // Windows takes the icon from the .exe. On Linux an X11 window shows only what it was handed,
     // and an AppImage's own icon stays inside the image where the taskbar never looks
-    ...(process.platform === 'linux' ? { icon: path.join(appRoot, 'build', 'icon.png') } : {}),
+    ...(platform === 'linux' ? { icon: path.join(appRoot, 'build', 'icon.png') } : {}),
     // A window that was never shown produces no frames, and a view transition waits for one:
     // time-from-click-to-visible reads in seconds then and means nothing. A quiet run measures
     // the main thread (the gap between timer ticks) instead, which is what a frozen window is.
@@ -176,6 +195,7 @@ export function createMainWindow({ appRoot, settings, diag, workArea = null, qui
     win.webContents.reload();
   });
 
+  if (platform === 'darwin') markMacPage(win);
   win.on('maximize', () => win.webContents.send('win:maximized', true));
   win.on('unmaximize', () => win.webContents.send('win:maximized', false));
 

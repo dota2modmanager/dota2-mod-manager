@@ -1,21 +1,54 @@
-/* d2mm:// links: a preset or a single mod clicked anywhere on the system, and on Linux, telling
- * the desktop that this program opens them.
+/* d2mm:// links: a preset or a single mod clicked anywhere on the system, a .d2mm preset file
+ * opened from the file manager, and on Linux, telling the desktop that this program opens them.
  *
- * Nothing installs from a link. A preset parks in the Presets tab exactly like a dropped file; a
- * mod (d2mm://mod/...) opens its window in the catalog. The user decides either way. A link
- * reaches the app three ways: on the command line of a cold start, from a second copy started
- * with it, which hands it to the first and quits, and on macOS as an open-url event.
+ * Nothing installs from a link or a file. A preset parks in the Presets tab exactly like a file
+ * picked in the app; a mod (d2mm://mod/...) opens its window in the catalog. The user decides
+ * either way. Both reach the app three ways: on the command line of a cold start, from a second
+ * copy started with it, which hands it to the first and quits, and on macOS as an open-url or
+ * open-file event, the one that starts the app included (macOpened).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 import { SCHEME } from './preset-link.ts';
 import { RESTART_LINK, SHOW_LINK } from './match-notify.ts';
 
-/** The first d2mm:// link on a command line, if there is one. */
+const PRESET_FILE = /\.d2mm$/i;
+
+/** The .d2mm file an argument names, as a path: a path itself, or a file:// URL a Linux file manager hands %u; else null. */
+export function presetFilePath(arg: unknown): string | null {
+  if (typeof arg !== 'string' || !PRESET_FILE.test(arg) || arg.startsWith('-')) return null;
+  if (/^file:\/\//i.test(arg)) { try { return fileURLToPath(arg); } catch { return null; } }
+  return /^[a-z][a-z0-9+.-]+:\/\//i.test(arg) ? null : arg;
+}
+
+/** The first d2mm:// link or .d2mm file on a command line, if there is one. */
 export function firstLink(argv: readonly unknown[] | null | undefined): string | undefined {
-  return (argv || []).find((a): a is string => typeof a === 'string' && a.startsWith(`${SCHEME}://`));
+  // argv[0] is the program, and Electron's own switches never end in .d2mm
+  for (const a of (argv || []).slice(1)) {
+    if (typeof a === 'string' && a.startsWith(`${SCHEME}://`)) return a;
+    const file = presetFilePath(a);
+    if (file) return file;
+  }
+  return undefined;
+}
+
+/**
+ * macOS hands a link (open-url) or a double-clicked .d2mm (open-file) over as an event, and the one
+ * that starts the app arrives before there is a window or a Presets to take it. Those wait in
+ * `drain` for the window's first load; later ones go straight to `take`.
+ */
+export function macOpened({ ready, take }: { ready: () => boolean; take: (what: string) => void }) {
+  const early: string[] = [];
+  return {
+    on: (e: { preventDefault(): void }, what: string): void => {
+      e.preventDefault();
+      if (ready()) take(what); else early.push(what);
+    },
+    drain: (): string[] => early.splice(0),
+  };
 }
 
 /** The part of a link the preset importer reads: what follows d2mm://preset/. */
@@ -52,13 +85,23 @@ export function parseModLink(url: string): ModLink | null {
 type LinkWindow = { isDestroyed(): boolean; show(): void; focus(): void; webContents: { send(channel: string, ...args: unknown[]): void } };
 
 /**
- * Take a link in: a preset is parked, a mod is looked up by the window, and the window comes
- * forward and is told what arrived. Anything that is not a d2mm:// link is ignored.
+ * Take a link or a .d2mm in: a preset is parked, a mod is looked up by the window, and the window
+ * comes forward and is told what arrived. Anything that is neither is ignored.
  */
-export function handleDeepLink(url: string | null | undefined, { importPresetLink, win }: {
+export function handleDeepLink(url: string | null | undefined, { importPresetLink, importPresetFile, win }: {
   importPresetLink: (code: string) => unknown;
+  /** a .d2mm, parked the way the app's own import parks it */
+  importPresetFile?: (file: string) => unknown;
   win: () => LinkWindow | null | undefined;
 }): void {
+  const file = presetFilePath(url);
+  if (file && importPresetFile) {
+    // the same message a preset link sends: the window shows the parked preset, or why it was refused
+    const w = win();
+    const result = importPresetFile(file);
+    if (w && !w.isDestroyed()) { w.show(); w.focus(); w.webContents.send('preset-link', result); }
+    return;
+  }
   if (!url || !url.startsWith(`${SCHEME}://`)) return;
   // match mode's heads-up (src/match-notify.ts): forward, and Restart & play pressed or only put in
   // focus. Any page may open these links, and the most they do is ask: the app confirms a restart

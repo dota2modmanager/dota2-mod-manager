@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { ensurePrefix, findWine, pathWines, prefixReady, protonWines, wineEnv, winePath, type RunProcess } from '../src/wine.ts';
+import { ensurePrefix, findWine, macWines, pathWines, prefixReady, protonWines, wineEnv, winePath, type RunProcess } from '../src/wine.ts';
 
 const posix = process.platform !== 'win32';
 
@@ -66,8 +66,17 @@ test('with no Wine on PATH, a Proton of any Steam library is used, the newest fi
   const newer = touch(path.join(common(lib), 'Proton 9.0', 'files', 'bin', 'wine'));
   touch(path.join(common(lib), 'Not Proton', 'files', 'bin', 'wine'));
   assert.deepEqual(protonWines([root]), [old, newer]);
-  assert.equal(findWine({ env: { PATH: '' }, home }), old, 'the first library Steam names comes first');
-  assert.equal(findWine({ env: { PATH: '' }, home: tmp(t) }), null);
+  assert.equal(findWine({ env: { PATH: '' }, home, mac: false }), old, 'the first library Steam names comes first');
+  assert.equal(findWine({ env: { PATH: '' }, home: tmp(t), mac: false }), null);
+});
+
+test('on a Mac, CrossOver\'s Wine for everyone, then the user\'s, then Whisky\'s; PATH still first', () => {
+  const crossover = 'CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine';
+  const whisky = '/Users/u/Library/Application Support/com.isaacmarovitz.Whisky/Libraries/Wine/bin/wine64';
+  assert.deepEqual(macWines('/Users/u'), [`/Applications/${crossover}`, `/Users/u/Applications/${crossover}`, whisky]);
+  assert.deepEqual(macWines('relative'), [`/Applications/${crossover}`], 'a home that is not absolute adds nothing');
+  assert.equal(findWine({ env: { PATH: '' }, home: '/Users/u', mac: true, exists: (p) => p === whisky }), whisky);
+  assert.equal(findWine({ env: { PATH: '' }, home: '/Users/u', mac: true, exists: () => false }), null, 'no Proton is looked for on a Mac');
 });
 
 test('the prefix is made once, and marked only after wineboot made it', async (t) => {

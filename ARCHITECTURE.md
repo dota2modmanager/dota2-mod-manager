@@ -589,7 +589,7 @@ that location is not writable.
 | `src/ability-icons.ts`, `src/ability-icons-service.ts`, `src/ipc-icons.ts` | A hero's ability icons picked from his own cosmetics': the item table's `ability_icon` modifiers of his items, and of the shared `asset_modifiers` sets for his abilities, offered per ability; the picked icon's compiled file copied to the ability's own path and over every picture a worn cosmetic would draw for it, the record moved ahead of any switched-on mod carrying the same icons, one My mods record per hero, built again after a Dota update |
 | `src/ability-sounds.ts`, `src/ability-sounds-service.ts` | A sound of your own on a hero's sound event: in place of the game's sound, compiled at the game's own file with the events file left alone ([#819](https://github.com/dota2modmanager/dota2-mod-manager/pull/819)); over it, the events written as KV3 text with a layer of your sound; compiled with your WAV by Valve's resourcecompiler into one My mods record per hero ([#423](https://github.com/dota2modmanager/dota2-mod-manager/issues/423)) |
 | `src/app-log.ts`, `src/error-text.ts` | The app's own log, and what a caught error says as one line |
-| `src/deep-links.ts` | d2mm:// links, and the Linux desktop entry that lets them arrive |
+| `src/deep-links.ts` | d2mm:// links and .d2mm files opened from the system (macOS events included), and the Linux desktop entry that lets them arrive |
 | `src/discord-auth.ts`, `src/discord-presence.ts`, `src/presence-status.ts` | Signing in with Discord, and what the Discord status says and whether it is on |
 | `src/telemetry.ts`, `src/ipc-telemetry.ts` | Anonymous usage statistics: the counts by channel name, the install number that lives a year, the daily ping from a build CI made, and what Settings shows of it |
 | `src/report-send.ts`, `src/crash-log.ts`, `src/ipc-report.ts` | Report a problem: the support report sent with the user's words and pictures, the reports sent from here and taking one back; the app's own crashes kept for the next start and their short report |
@@ -640,6 +640,7 @@ that location is not writable.
 | `src/mod-parts.ts`, `src/mod-parts-game.ts`, `src/mod-parts-plan.ts`, `src/model-parts.ts`, `src/ipc-mod-parts.ts` | The items inside an installed hero pack, found by their materials, each with a switch: an item switched off has its draw calls cut out of the body and its slot, so the game's own item is back; the pack as installed is kept in `userData/mod-parts/` |
 | `src/minify.ts` | Living next to Minify: its paks, its marker, the folder it builds into |
 | `src/updater.ts`, `src/portable-update.ts` | Where an installed copy looks for a new version, and updating the portable build without self-overwrite |
+| `src/updater-mac.ts` | A Mac copy's look for a new version: GitHub's newest release or the mirror's feed, offered as the release page |
 | `src/beta.ts` | Who the beta channel is offered to, from the signed list of Discord accounts, and which update feed a copy reads |
 | `src/vpk.ts`, `src/vpk-read.ts`, `src/vpk-write.ts`, `src/vpk-pack.ts`, `src/vpk-analyze.ts` | The VPK format: reading one, writing one, packing a folder into one, and what a mod's paths say it changes |
 | `src/vpk-shared.ts` | The game's pak01 index opened once for a burst of reads, the item builder's, and let go 30 seconds after the last one |

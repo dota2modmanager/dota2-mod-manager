@@ -64,7 +64,7 @@ the code, not in this page.
 | [`src/cursor-maker-service.ts`](#srccursor-maker-servicets) | The service the cursor:* channels call (src/cursor-maker.ts): the game's cursors to draw over, |
 | [`src/cursor-maker.ts`](#srccursor-makerts) | A cursor set of the user's own (the Workshop's "Own cursor"): every cursor of the game drawn by the |
 | [`src/cursors.ts`](#srccursorsts) | Which cursor set is live, and which look a slot is wearing. |
-| [`src/deep-links.ts`](#srcdeep-linksts) | d2mm:// links: a preset or a single mod clicked anywhere on the system, and on Linux, telling |
+| [`src/deep-links.ts`](#srcdeep-linksts) | d2mm:// links: a preset or a single mod clicked anywhere on the system, a .d2mm preset file |
 | [`src/dev-harness.ts`](#srcdev-harnessts) | The switches that let a script drive the window: a screenshot after some clicks (MM_SHOT and |
 | [`src/diagnostics-files.ts`](#srcdiagnostics-filests) | What a support report reads off the disk: a folder's listing (names, sizes, dates, never the |
 | [`src/diagnostics-gather.ts`](#srcdiagnostics-gatherts) | The support report as the app gathers it, for the button that saves it (diag:export) and the |
@@ -376,6 +376,7 @@ the code, not in this page.
 | [`src/uninstall-args.ts`](#srcuninstall-argsts) | Whether this run of the app is the uninstaller asking what to take along. |
 | [`src/unusual-effects.ts`](#srcunusual-effectsts) | The game's unusual and ethereal effects, read out of items_game.txt (issue #393). An owned |
 | [`src/update-impact.ts`](#srcupdate-impactts) | Which installed mods a Dota update reached. |
+| [`src/updater-mac.ts`](#srcupdater-macts) | How a Mac copy learns of a new version, in electron-updater's place (src/updater.ts). |
 | [`src/updater.ts`](#srcupdaterts) | Where an installed copy looks for a new version, and on which channel. |
 | [`src/usage-stats.ts`](#srcusage-statsts) | What the user has done with mods in this app, for the profile page: which mods were installed, |
 | [`src/video-settings.ts`](#srcvideo-settingsts) | The player's video settings, for the 3D previews to draw what their Dota draws (main's |
@@ -3889,13 +3890,22 @@ export function createCursors({ installer, library, settings }: { installer: Cur
 
 ## src/deep-links.ts
 
-d2mm:// links: a preset or a single mod clicked anywhere on the system, and on Linux, telling
-the desktop that this program opens them.
+d2mm:// links: a preset or a single mod clicked anywhere on the system, a .d2mm preset file
+opened from the file manager, and on Linux, telling the desktop that this program opens them.
 
-Nothing installs from a link. A preset parks in the Presets tab exactly like a dropped file; a
-mod (d2mm://mod/...) opens its window in the catalog. The user decides either way. A link
-reaches the app three ways: on the command line of a cold start, from a second copy started
-with it, which hands it to the first and quits, and on macOS as an open-url event.
+Nothing installs from a link or a file. A preset parks in the Presets tab exactly like a file
+picked in the app; a mod (d2mm://mod/...) opens its window in the catalog. The user decides
+either way. Both reach the app three ways: on the command line of a cold start, from a second
+copy started with it, which hands it to the first and quits, and on macOS as an open-url or
+open-file event, the one that starts the app included (macOpened).
+
+### `presetFilePath`
+
+```ts
+export function presetFilePath(arg: unknown): string | null
+```
+
+The .d2mm file an argument names, as a path: a path itself, or a file:// URL a Linux file manager hands %u; else null.
 
 ### `firstLink`
 
@@ -3903,7 +3913,17 @@ with it, which hands it to the first and quits, and on macOS as an open-url even
 export function firstLink(argv: readonly unknown[] | null | undefined): string | undefined
 ```
 
-The first d2mm:// link on a command line, if there is one.
+The first d2mm:// link or .d2mm file on a command line, if there is one.
+
+### `macOpened`
+
+```ts
+export function macOpened({ ready, take }: { ready: () => boolean; take: (what: string) => void })
+```
+
+macOS hands a link (open-url) or a double-clicked .d2mm (open-file) over as an event, and the one
+that starts the app arrives before there is a window or a Presets to take it. Those wait in
+`drain` for the window's first load; later ones go straight to `take`.
 
 ### `ModLink`
 
@@ -3934,11 +3954,11 @@ says nothing about the mod.
 ### `handleDeepLink`
 
 ```ts
-export function handleDeepLink(url: string | null | undefined, { importPresetLink, win }: { importPresetLink: (code: string) => unknown; win: () => LinkWindow | null | undefined; }): void
+export function handleDeepLink(url: string | null | undefined, { importPresetLink, importPresetFile, win }: { importPresetLink: (code: string) => unknown; /** a .d2mm, parked the way the app's own import parks it */ importPresetFile?: (file: string) => unknown; win: () => LinkWindow | null | undefined; }): void
 ```
 
-Take a link in: a preset is parked, a mod is looked up by the window, and the window comes
-forward and is told what arrived. Anything that is not a d2mm:// link is ignored.
+Take a link or a .d2mm in: a preset is parked, a mod is looked up by the window, and the window
+comes forward and is told what arrived. Anything that is neither is ignored.
 
 ### `focusRestart`
 
@@ -11615,10 +11635,18 @@ export function workAreaFrom(spec: string | undefined): { width: number; height:
 
 A work area written "1366x728" (MM_WORKAREA, tools/sim profiles), standing in for a smaller screen.
 
+### `MAC_LIGHTS`
+
+```ts
+export const MAC_LIGHTS = { x: 19, y: 17 }
+```
+
+Where a Mac window's traffic lights sit: 19 pt in, centred in the page's 48 px title bar.
+
 ### `createMainWindow`
 
 ```ts
-export function createMainWindow({ appRoot, settings, diag, workArea = null, quiet = false, pageExists, firstRun = false }: { appRoot: string; settings: Pick<Settings, 'get' | 'set'>; diag: (msg: string) => void; workArea?: { width: number; height: number } | null; quiet?: boolean; pageExists?: (p: string) => boolean; firstRun?: boolean
+export function createMainWindow({ appRoot, settings, diag, workArea = null, quiet = false, pageExists, firstRun = false, platform = process.platform }: { appRoot: string; settings: Pick<Settings, 'get' | 'set'>; diag: (msg: string) => void; workArea?: { width: number; height: number } | null; quiet?: boolean; pageExists?: (p: string) => boolean; firstRun?: boolean
 ```
 
 Open the window on the app's page, locked to it, with Ctrl +/-/0 scaling the content.
@@ -11629,6 +11657,7 @@ Open the window on the app's page, locked to it, with Ctrl +/-/0 scaling the con
 @param quiet      created hidden (MM_QUIET), so a measuring run never takes over the screen
 @param pageExists stands in for the disk when a test asks whether the page was built
 @param firstRun   no settings.json was there before this start: the scale is picked for the screen
+@param platform   stands in for process.platform, so a test can open the Mac window
 ```
 
 ## src/map-base.ts
@@ -23355,7 +23384,7 @@ Finding Steam, and then finding Dota inside it.
 
 Only the first step differs by platform. Windows keeps the answer in the registry; Linux
 keeps it in a folder whose name depends on how Steam was installed, and there are four
-plausible ones. Everything after that is Steam's own layout rather than the platform's:
+plausible ones; macOS keeps it in one, under Application Support. Everything after that is Steam's own layout rather than the platform's:
 libraryfolders.vdf lists the other drives, the game sits under steamapps/common, and both
 read the same on either system.
 
@@ -23391,6 +23420,22 @@ moves Valve has made over the years. ~/.local/share/Steam is where the files act
 a current install, and XDG_DATA_HOME moves that for the people who set it. The flatpak build
 sees none of the above: it has its own home under ~/.var/app.
 
+### `macSteamRoots`
+
+```ts
+export function macSteamRoots(home = os.homedir()): string[]
+```
+
+Where Steam lives on macOS: one folder, the client's own data under Application Support.
+
+### `unixSteamRoots`
+
+```ts
+export function unixSteamRoots(home = os.homedir(), env: NodeJS.ProcessEnv = process.env, mac = MAC): string[]
+```
+
+Where Steam may live on a system that is not Windows: the macOS folder on a Mac, else Linux's.
+
 ### `steamappsDir`
 
 ```ts
@@ -23411,7 +23456,7 @@ The first of the places Steam may live that is there.
 ### `steamInstallRoot`
 
 ```ts
-export function steamInstallRoot({ env = process.env, windows = WINDOWS, home = os.homedir(), query, exists = fs.existsSync }: { env?: NodeJS.ProcessEnv; windows?: boolean; home?: string; /** the registry, for the tests; the real one when left out */ query?: (hive: string, key: string, value: string) => string | null; exists?: (p: string) => boolean; } = {}): string | null
+export function steamInstallRoot({ env = process.env, windows = WINDOWS, mac = MAC, home = os.homedir(), query, exists = fs.existsSync }: { env?: NodeJS.ProcessEnv; windows?: boolean; mac?: boolean; home?: string; /** the registry, for the tests; the real one when left out */ query?: (hive: string, key: string, value: string) => string | null; exists?: (p: string) => boolean; } = {}): string | null
 ```
 
 Where Steam itself is installed, asked without waiting: MM_STEAM_ROOT when it is set (to an
@@ -23421,12 +23466,13 @@ Windows or the usual folders elsewhere. The real registry is read once a run.
 ### `fallbackLibraries`
 
 ```ts
-export function fallbackLibraries(windows = WINDOWS, home = os.homedir()): string[]
+export function fallbackLibraries(windows = WINDOWS, home = os.homedir(), mac = MAC): string[]
 ```
 
 Libraries to look through when Steam itself did not tell us, in the places people put them.
 On Windows that is every drive letter; on Linux the roots are the same handful as above,
-plus the one folder a second library usually ends up in.
+plus the one folder a second library usually ends up in. A Mac has the one root: a library on
+another disk is under /Volumes, with a name only libraryfolders.vdf knows.
 
 ### `findDotaGamePath`
 
@@ -23461,7 +23507,7 @@ app's own log said "pak01_dir.vpk not found" a thousand times without anyone act
 
 So the test is Valve's own: the base content pak, or the executable. Either one is enough,
 and the leftovers of a move have neither. The executable has a different name and a
-different folder on Linux, and src/patcher.ts already knows both.
+different folder on Linux, and on macOS it is an app bundle under bin/osx64.
 
 Two markers rather than one because a single file can be absent from a real install for a
 moment - mid-download, or while Steam verifies. Note which pak this is: game\dota\pak01_dir
@@ -24597,6 +24643,53 @@ export function createUpdateImpact({ file, gamePath, mods, build, log = () => {}
 @param build    the game's build number, for the words on the screen
 ```
 
+## src/updater-mac.ts
+
+How a Mac copy learns of a new version, in electron-updater's place (src/updater.ts).
+
+The .dmg is ad-hoc signed and not notarized, and Squirrel.Mac installs only an update signed by
+the same developer, so nothing could be fetched and installed anyway. The release publishes no
+latest-mac.yml for the same reason. What is left is the version: GitHub's newest release, or
+the mirror's latest.yml in the hours GitHub is down, both naming the version every platform
+ships. The window then offers the release page (renderer/shell/updates.ts, 'download').
+
+Stable only, as the Rust build's Mac copy was: GitHub's "latest release" is never a prerelease,
+and a tester's beta has no page that /releases/latest answers with.
+
+### `RELEASE_API`
+
+```ts
+export const RELEASE_API = 'https://api.github.com/repos/dota2modmanager/dota2-mod-manager/releases/latest'
+```
+
+The newest stable release, as the API answers it.
+
+### `tagVersion`
+
+```ts
+export function tagVersion(json: string): string | null
+```
+
+The version a GitHub release names in its tag, without the v; null for anything else.
+
+### `feedVersion`
+
+```ts
+export function feedVersion(yml: string): string | null
+```
+
+The version an electron-updater feed (latest.yml) names on its top line; null when it names none.
+
+### `releasePageUpdater`
+
+```ts
+export function releasePageUpdater({ current, get }: { current: string; get: Get }): UpdaterLike & { quitAndInstall(): void }
+```
+
+A stand-in for electron-updater that only looks. setFeedURL picks the source: GitHub's API for
+the github provider, `<url>latest.yml` for the mirror's generic one. A version newer than
+`current` fires update-available; a failure fires error, which sends createUpdater to the mirror.
+
 ## src/updater.ts
 
 Where an installed copy looks for a new version, and on which channel.
@@ -24620,6 +24713,10 @@ A portable copy cannot replace itself: electron-updater installs by handing the 
 NSIS installer, and a portable build has none, so it would download 100 MB and then fail
 quietly. It still looks, and says where the new copy lives.
 
+A Mac copy cannot replace itself either: the bundle is ad-hoc signed, and Squirrel.Mac installs
+only an update signed by the same developer. It is `manual`: it looks (src/updater-mac.ts stands in
+for electron-updater there) and sends the window to the release page for the .dmg.
+
 ### `UpdaterLike`
 
 ```ts
@@ -24631,10 +24728,10 @@ What of electron-updater's AppUpdater this drives; the tests hand in a stand-in.
 ### `UpdateNews`
 
 ```ts
-export type UpdateNews = { type: 'available' | 'portable' | 'downloaded'; version: string }
+export type UpdateNews = { type: 'available' | 'portable' | 'download' | 'downloaded'; version: string }
 ```
 
-What the window is told: a version exists, is fetched, or is to be fetched beside a portable copy.
+What the window is told: a version exists, is fetched, is to be fetched beside a portable copy, or from the release page.
 
 ### `MIRROR`
 
@@ -24664,7 +24761,7 @@ One address for both channels: electron-updater asks for latest.yml or beta.yml 
 ### `createUpdater`
 
 ```ts
-export function createUpdater({ autoUpdater, isPortable = false, channel = () => 'latest', send = () => {}, log = () => {}, // ms first, to read as "every four hours, do this"; setInterval takes them the other way round every = (ms, fn) => setInterval(fn, ms), }: { autoUpdater: UpdaterLike; isPortable?: boolean; channel?: () => string
+export function createUpdater({ autoUpdater, isPortable = false, manual = false, channel = () => 'latest', send = () => {}, log = () => {}, // ms first, to read as "every four hours, do this"; setInterval takes them the other way round every = (ms, fn) => setInterval(fn, ms), }: { autoUpdater: UpdaterLike; isPortable?: boolean; /** a copy that cannot install an update: told of a version, pointed at the release page */
 ```
 
 ```
@@ -25686,6 +25783,8 @@ own unless it is told not to (WINEDLLOVERRIDES below), which the compiler needs 
 Which Wine: the system's, on PATH, and when there is none the one inside a Proton that Steam
 installed. Anybody running Dota on Linux has Steam, and most have a Proton; its files/bin/wine
 runs on its own (Proton - Experimental's, 2026-10-25). Older Protons kept it under dist/.
+A Mac has no Proton: there it is CrossOver's Wine, in /Applications or ~/Applications, or the
+one Whisky installs for its bottles.
 
 A path goes to a Windows program as Windows spells it. A new prefix maps Z: to the root of the
 file system, so /home/x/a.vmdl is Z:\home\x\a.vmdl, with no call into Wine to find that out.
@@ -25722,13 +25821,23 @@ export function pathWines(env: NodeJS.ProcessEnv = process.env): string[]
 
 Every Wine on PATH, by the names it goes by.
 
+### `macWines`
+
+```ts
+export function macWines(home = os.homedir()): string[]
+```
+
+The Wines a Mac may have outside PATH: CrossOver's for everyone and for this user, then Whisky's.
+A home that is not absolute adds nothing, or whatever sits under the working directory would be
+run as Wine.
+
 ### `findWine`
 
 ```ts
-export function findWine({ env = process.env, home = os.homedir() }: { env?: NodeJS.ProcessEnv; home?: string } = {}): string | null
+export function findWine({ env = process.env, home = os.homedir(), mac = MAC, exists = fs.existsSync }: { env?: NodeJS.ProcessEnv; home?: string; mac?: boolean; exists?: (p: string) => boolean; } = {}): string | null
 ```
 
-The Wine to run with: the system's first, then a Proton's; null when there is neither.
+The Wine to run with: the system's first, then a Proton's, or CrossOver's or Whisky's on a Mac; null when there is none.
 
 ### `prefixReady`
 

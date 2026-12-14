@@ -1,0 +1,129 @@
+# Does the Mac build still come out, and does it work?
+#
+# The release ships a .dmg for Apple Silicon and one for Intel Macs (release.yml, the macos job).
+# They are ad-hoc signed and not notarized, so they cannot update themselves (src/updater-mac.ts).
+# This builds both, each on a runner of its own kind, checks what is inside the image, and runs the
+# clicks tools/e2e.mjs makes on every pull request with the app from inside it, natively rather than
+# under Rosetta, so a change that breaks either Mac is seen here rather than by the people using it.
+#
+# A macOS runner is slow to get and costs ten Linux minutes a minute, so this runs where the Mac can
+# be broken (the code, the packaging, this file) and every night, rather than on every change.
+name: macOS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'preload.js'
+      - 'src/**'
+      - 'renderer/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'build/**'
+      - 'tools/before-pack.cjs'
+      - 'tools/e2e.mjs'
+      - '.github/workflows/macos.yml'
+  pull_request:
+    paths:
+      - 'package.json'
+      - 'build/**'
+      - 'tools/before-pack.cjs'
+      - 'src/main.ts'
+      - 'src/main-window.ts'
+      - 'src/steam.ts'
+      - 'src/updater*.ts'
+      - 'src/wine.ts'
+      - '.github/workflows/macos.yml'
+  schedule:
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+
+# The token reads the repository and nothing more.
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the ${{ matrix.arch }} .dmg and use it
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-15, file: arm64 }
+          - { arch: x64, runner: macos-15-intel, file: x86_64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      ARCH: ${{ matrix.arch }}
+      FILE_ARCH: ${{ matrix.file }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      # --publish never on purpose: this proves the build works, it does not ship it.
+      # electron-builder skips signing on a pull request's build, and an unsigned bundle is not the
+      # one people download (an arm64 Mac will not even start it). The signature is ad-hoc, with no
+      # certificate or secret behind it, so a pull request's build gets the release's signing.
+      - name: Build
+        run: npx electron-builder --mac "--$ARCH" --publish never
+        env:
+          CSC_FOR_PULL_REQUEST: 'true'
+
+      # What the Rust build's check looked at, for the same file name: one image, one app in it,
+      # this version, a program for this kind of Mac, and a signature that holds.
+      - name: The dmg mounts, and holds this run's app for this kind of Mac
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          dmgs=(dist/*.dmg)
+          [ "${#dmgs[@]}" -eq 1 ] || { echo "::error::expected one .dmg in dist, found ${#dmgs[@]}"; exit 1; }
+          dmg="${dmgs[0]}"
+          [ "$(basename "$dmg")" = "Dota-2-Mod-Manager-macOS-$ARCH.dmg" ] \
+            || { echo "::error::the dmg is called $(basename "$dmg"), not the name the release and the site link to"; exit 1; }
+          ls -l "$dmg"
+          mnt="$RUNNER_TEMP/dmg"
+          mkdir -p "$mnt"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg"
+          apps=("$mnt"/*.app)
+          [ "${#apps[@]}" -eq 1 ] || { ls -la "$mnt"; echo "::error::the dmg holds ${#apps[@]} .app bundles, not one"; exit 1; }
+          app="${apps[0]}"
+          want=$(node -p "require('./package.json').version")
+          got=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist")
+          echo "version: $got (package.json $want)"
+          [ "$got" = "$want" ] || { echo "::error::the dmg holds version $got, not $want"; exit 1; }
+          exe="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Contents/Info.plist")"
+          file "$exe"
+          # one architecture, not a universal binary that would carry the other Mac's weight too
+          lipo -archs "$exe"
+          [ "$(lipo -archs "$exe")" = "$FILE_ARCH" ] || { echo "::error::the program in the dmg is $(lipo -archs "$exe"), not $FILE_ARCH"; exit 1; }
+          codesign --verify --deep --strict "$app"
+          # out of the image, so the next step runs it from a folder it can be run from, as a person would
+          ditto "$app" "$RUNNER_TEMP/Dota 2 Mod Manager.app"
+          hdiutil detach "$mnt"
+          echo "APP_EXE=$RUNNER_TEMP/Dota 2 Mod Manager.app/Contents/MacOS/$(basename "$exe")" >> "$GITHUB_ENV"
+
+      - name: Install, switch off, switch on and remove a mod by clicking
+        run: node tools/e2e.mjs --app "$APP_EXE"
+
+      - name: What the window showed
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-macos-${{ matrix.arch }}
+          path: e2e-output/
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dmg-${{ matrix.arch }}
+          path: dist/*.dmg
+          if-no-files-found: error
