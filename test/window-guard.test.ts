@@ -190,6 +190,7 @@ const VALID: Record<string, unknown[][]> = {
   'cosmetics:pick': [['weather', '5810', 'Weather: Ash', ''], ['hero_axe_weapon', 4520, 'Axe', '1,2']],
   'cosmetics:pickSet': [['20510'], [20510], ['20510', 1]],
   'cosmetics:wearLook': [['item:axe:', [{ slot: 'item:axe:head', itemId: '7365', name: 'Helm', effectId: 'fire' }]], ['item:axe:', []]],
+  'cosmetics:pickMany': [['item:axe:', [{ slot: 'item:axe:head', itemId: '7365', name: 'Helm', effectId: 'fire,style-1', targetItemId: '7364' }, { slot: 'item:axe:weapon', itemId: '' }]], ['item:axe:', []]],
   'preview:video': [['heroes|Arcana']], 'preview:frame': [['heroes|Arcana', BYTES]],
   'tools:state': [[]], 'tools:install': [['Source2Viewer']], 'tools:remove': [['Source2Viewer']],
   'compiler:state': [[]], 'compiler:browse': [[]], 'compiler:forget': [[]], 'compiler:prepare': [[]], 'compiler:check': [[]], 'compiler:keep': [[]], 'compiler:removeKept': [[]],

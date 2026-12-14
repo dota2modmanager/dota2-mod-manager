@@ -140,7 +140,7 @@ export function tryOnPick(st: SlotState | null) {
 
 /** The slot worn empty: its own stock item picked for it (crates/mm-core/src/item_builder/empty_slot.rs).
  * Not for a persona's slot or an ability effects slot, which have no model of their own to hide. */
-function emptyOption(data: { targetId?: string; persona?: unknown; abilityFx?: number }): { id: string; name: string; tags: string[] }[] {
+export function emptyOption(data: { targetId?: string; persona?: unknown; abilityFx?: number }): { id: string; name: string; tags: string[] }[] {
   return data.targetId && !data.persona && !data.abilityFx ? [{ id: String(data.targetId), name: L`Пусто`, tags: [] }] : [];
 }
 
@@ -150,8 +150,9 @@ const GROUPS: EffectGroup[] = ['kinetic', 'unusual', 'seasonal', 'courier'];
 
 const facts = (o: { rarity?: string; date?: string }) => ({ rarity: o.rarity || '', rarityName: rarityName(o.rarity), year: (o.date || '').slice(0, 4) });
 
-/** What a slot's pane shows and what its controls do; null for a slot the game no longer has. redraw: the window again. */
-export function slotPane(st: SlotState, redraw: () => void): { m: SlotPaneModel; actions: SlotPaneActions } | null {
+/** What a slot's pane shows and what its controls do; null for a slot the game no longer has. redraw: the window again;
+ *  apply: its button, which the hero window answers for all its slots at once. */
+export function slotPane(st: SlotState, redraw: () => void, apply: () => void): { m: SlotPaneModel; actions: SlotPaneActions } | null {
   const data = slotData(st.slot);
   if (!data) return null;
   const live = pickedIn(st.slot);
@@ -261,27 +262,10 @@ export function slotPane(st: SlotState, redraw: () => void): { m: SlotPaneModel;
         st.targetItemId = id;
         redraw();
       },
-      apply: () => void applySlot(st, chosen, redraw),
+      apply,
       hide: () => { void castHide(data, st.selectedId, chosen?.name ?? '', redraw); },
     },
   };
-}
-
-async function applySlot(st: SlotState, chosen: CosmeticOption | null | undefined, redraw: () => void): Promise<void> {
-  const data = slotData(st.slot);
-  if (!data || !cat) return;
-  const act = stagedItemAction(data.effects, pickedIn(st.slot), st);
-  // taking a pick off puts the stock item back, which has no id of its own
-  const look = act.remove ? { id: '', name: L`Стандартный` } : chosen;
-  if (act.off || !look) return;
-  st.busy = true;
-  redraw();
-  try {
-    await cat.pickCosmetic(st.slot, look, !!act.remove, effectKey(data.effects, st.effectIds, st.style, st.donor), st.targetItemId);
-  } finally {
-    st.busy = false;
-    redraw();
-  }
 }
 
 /** Take what is on a slot off, the stock item back (the hero window's "Снять"). */

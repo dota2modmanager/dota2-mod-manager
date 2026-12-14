@@ -113,6 +113,9 @@ export type HeroAttribute = 'str' | 'agi' | 'int' | 'all';
 /** One pick of a saved look: what goes on a slot, as a pick record has it. */
 export interface LookPick { slot: string; itemId: string; name: string; effectId?: string; targetItemId?: string }
 
+/** A slot of the hero window put on with the others (api cosmetics.pickMany): itemId '' takes the slot's pick off, the stock item back. */
+export interface SlotPick { slot: string; itemId: string; name?: string; effectId?: string; targetItemId?: string }
+
 /** A hero's saved look (issue #527), kept in the settings under itemLooks, apart from presets. */
 export interface ItemLook { id: string; hero: string; name: string; picks: LookPick[]; at: number }
 

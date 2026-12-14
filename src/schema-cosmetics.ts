@@ -21,6 +21,7 @@ import { offeredKinetic } from './item-builder-kinetic.ts';
 import { namedFxSlots } from './item-builder-ability-fx.ts';
 import { hasBase } from './arcana-bases.ts';
 import { createReplacementValidator, type ReplacementValidator } from './item-replacement.ts';
+import { pickManyOf } from './schema-pick-many.ts';
 
 /** A persona's own piece: weapon_persona_1 (src/item-builder-personas.ts). */
 const PERSONA_PIECE = /_persona_\d+$/;
@@ -263,6 +264,9 @@ export function createCosmetics({ library, settings, gamePath, vanilla, refresh 
     return { applied: wear.length, picks: picks.length };
   }
 
+  /** What the builder's hero window chose on several slots, in one write (src/schema-pick-many.ts). */
+  const pickMany = pickManyOf({ pickCosmetic, recordFor: cosmeticRecordFor, removeRecord: (id) => library.removeRecord(id), vanilla, refresh });
+
   // One-time move of picks that used to live in settings.json into library records, from
   // before cosmetics could be toggled/deleted/shared like any other mod.
   function migrateCosmeticSettings() {
@@ -281,5 +285,5 @@ export function createCosmetics({ library, settings, gamePath, vanilla, refresh 
     settings.set('cosmetics', {});
   }
 
-  return { cosmeticSlots, cosmeticSlotsSteps, pickCosmetic, pickSet, wearLook, migrateCosmeticSettings };
+  return { cosmeticSlots, cosmeticSlotsSteps, pickCosmetic, pickSet, wearLook, pickMany, migrateCosmeticSettings };
 }

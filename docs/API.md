@@ -346,6 +346,7 @@ the code, not in this page.
 | [`src/schema-items.ts`](#srcschema-itemsts) | Reading items_game.txt (src/schema.ts): the items section, one item's fields, the list the |
 | [`src/schema-kv.ts`](#srcschema-kvts) | KeyValues navigation for items_game.txt (src/schema.ts): finding a block's braces and walking |
 | [`src/schema-merge.ts`](#srcschema-mergets) | Mod deltas and the merge (src/schema.ts): which item blocks a mod changed, lifted out of the |
+| [`src/schema-pick-many.ts`](#srcschema-pick-manyts) | What the item builder's hero window chose on several of a hero's slots, put on with one press and |
 | [`src/schema-service.ts`](#srcschema-servicets) | Orchestration around the item schema: what goes into it, when it is rebuilt, how a game update |
 | [`src/schema.ts`](#srcschemats) | Item-schema engine: the game's own scripts/items/items_game.txt is the only place |
 | [`src/scream-guard.ts`](#srcscream-guardts) | The pumpkin's mod belongs to whoever opened the pumpkin (src/pumpkin.ts). |
@@ -22746,6 +22747,34 @@ export function* validateSchemaSteps(text: string, baseText?: string | null): Ge
 ```
 
 validateSchema, a pause every few megabytes of the brace count and every few thousand items.
+
+## src/schema-pick-many.ts
+
+What the item builder's hero window chose on several of a hero's slots, put on with one press and
+one write of the game (renderer/views/item-hero.ts). The window used to keep one slot's choice, so
+each item took its own press and its own build. Unlike a saved look (src/schema-cosmetics.ts
+wearLook), the hero's other slots keep what they have.
+
+### `SlotPick`
+
+```ts
+export interface SlotPick { slot: string; itemId: string; name?: string; effectId?: string; targetItemId?: string }
+```
+
+A slot's choice: itemId '' takes the slot's pick off, the stock item back.
+
+### `pickManyOf`
+
+```ts
+export const pickManyOf = ({ pickCosmetic, recordFor, removeRecord, vanilla, refresh }: Deps)
+```
+
+Every replacement is checked before anything changes, so one the game cannot take leaves the
+hero as it was. A slot that is not this hero's is skipped and counted.
+
+```
+@param hero  the prefix of the hero's slots, "item:axe:"
+```
 
 ## src/schema-service.ts
 
