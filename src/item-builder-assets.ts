@@ -54,9 +54,7 @@ export function compiledAssetPath(p: unknown): string {
 }
 
 /** The models of the stock items any of these heroes wears, as normalizeAssetPath writes them. */
-function stockModelsOf(text: string, heroes: string[]): Set<string> {
-  return new Set(stockModels(text, heroes).map(normalizeAssetPath));
-}
+const stockModelsOf = (text: string, heroes: string[]): Set<string> => new Set(stockModels(text, heroes).map(normalizeAssetPath));
 
 /*
  * A hero's other form, which an item swaps by hero_model_change: Terrorblade's demon, Dragon
@@ -83,7 +81,8 @@ const PERSONA_ATTACKS: Record<string, [string, string][]> = {
  *
  * Only the first style's: the patch leaves the item in its first style, which is the chosen one
  * written as the first (src/item-builder-styles.ts). Bladeform Legacy swaps every one of its
- * particles twice, once per style, and the second would have won.
+ * particles twice, once per style, and the second would have won. A particle swap to a file the
+ * game has not got leaves the game's (Tyrian Rectifier's chakram hit), and the rest of the pick goes on.
  *
  * The pictures it swaps for the hero's (PICTURES): its portrait, minimap icon and ability icons;
  * the minimap draws its hero icons out of a sprite sheet as well, so that sprite is swapped too.
@@ -142,7 +141,7 @@ export function itemAssets(text: string, visuals: string, heroes: string[], summ
         .map((f) => ({ from: f.get('modifier')!, to: f.get('asset')! })),
       ...typed('hero_model_change', 'asset', 'modifier').filter((f) => FORM.test(normalizeAssetPath(f.get('asset'))))
         .map((f) => ({ from: f.get('modifier')!, to: f.get('asset')!, form: true })),
-      ...typed('particle', 'asset', 'modifier').map((f) => ({ from: f.get('modifier')!, to: f.get('asset')! })),
+      ...typed('particle', 'asset', 'modifier').map((f) => ({ from: f.get('modifier')!, to: f.get('asset')!, optional: true })),
       ...pictures,
     ],
     sounds: typed('sound', 'asset', 'modifier').map((f) => ({ sound: f.get('asset')!, as: f.get('modifier')! })),

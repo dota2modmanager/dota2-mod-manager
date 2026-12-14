@@ -19,6 +19,7 @@ import type { Settings } from '../src/settings.ts';
 import { readKv3, type Kv3Node } from '../src/kv3.ts';
 import { resourceBlock } from '../src/resource.ts';
 import { at, model } from './helpers/kv3-build.ts';
+import { itemAssets } from '../src/item-builder-assets.ts';
 import { sequenceNumbersOf } from '../src/mod-doctor.ts';
 
 /** A model's animation clips, with what each plays (as test/arcana.test.ts reads them). */
@@ -495,10 +496,12 @@ test('item effects keep the donor body, rewrite only the stock header and collec
     {
       from: 'particles/econ/items/sniper/sniper_immortal_cape_golden/sniper_immortal_cape_golden_headshot_slow.vpcf',
       to: 'particles/units/heroes/hero_sniper/sniper_headshot_slow.vpcf',
+      optional: true,
     },
     {
       from: 'particles/econ/items/sniper/sniper_immortal_cape_golden/sniper_immortal_cape_golden_headshot_slow_caster.vpcf',
       to: 'particles/units/heroes/hero_sniper/sniper_headshot_slow_caster.vpcf',
+      optional: true,
     },
     // the immortal's Headshot icon over the plain one, as an arcana's ability icons go
     {
@@ -550,6 +553,20 @@ test('game asset entries read donor bytes from pak01 and buildSchemaVpk packs th
   assert.equal(packed.get('models/heroes/sniper/cape.vmdl_c'), 'donor model bytes');
   assert.equal(packed.get('particles/units/heroes/hero_sniper/sniper_headshot_slow.vpcf_c'), 'slow bytes');
   assert.equal(packed.get('particles/units/heroes/hero_sniper/sniper_headshot_slow_caster.vpcf_c'), 'caster bytes');
+});
+
+test("a particle swap to a file the game has not got leaves the game's, and the rest of the pick builds", (t) => {
+  // Tyrian Rectifier swaps Timbersaw's chakram hit for one Valve does not ship, and the pick was refused
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'd2mm-schema-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, 'dota'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'dota', 'pak01_dir.vpk'), vpk.buildVpk([entry('models/items/shredder/tyrian/offhand.vmdl_c', 'offhand bytes')]));
+  const visuals = '"visuals"\n{\n\t"asset_modifier"\n\t{\n\t\t"type"\t\t"particle"\n\t\t"asset"\t\t"particles/units/heroes/hero_shredder/shredder_chakram_hit.vpcf"'
+    + '\n\t\t"modifier"\t\t"particles/econ/items/timbersaw/timbersaw_ti9/timbersaw_ti9_tyrian_chakram_hit.vpcf"\n\t}\n}';
+  const { assetCopies } = itemAssets('"items_game"\n{\n\t"items"\n\t{\n\t}\n}\n', visuals, ['npc_dota_hero_shredder']);
+  const model = { from: 'models/items/shredder/tyrian/offhand.vmdl', to: 'models/heroes/shredder/offhand.vmdl' };
+  assert.deepEqual(builder.gameAssetEntries(dir, [model, ...assetCopies]).map((en) => vpk.entryPath(en)), ['models/heroes/shredder/offhand.vmdl_c']);
+  assert.throws(() => builder.gameAssetEntries(dir, [{ ...model, from: 'models/items/shredder/gone.vmdl' }]), /gone\.vmdl_c/, 'a model the game has not got still refuses it');
 });
 
 test('a pick carries several effects in one order, and an effect nobody offers refuses it', () => {
@@ -922,7 +939,7 @@ test("an arcana's patch brings its hero model under the plain hero's, with its f
     // the stock mask hidden, as the arcana's body has its own; a paid mask's refit is not the hero's to change
     { from: 'models/development/invisiblebox.vmdl', to: 'models/heroes/juggernaut/jugg_mask.vmdl' },
     // the second style's version of the same particle would have won
-    { from: 'particles/econ/items/juggernaut/jugg_arcana/blade_fury.vpcf', to: 'particles/units/heroes/hero_juggernaut/juggernaut_blade_fury.vpcf' },
+    { from: 'particles/econ/items/juggernaut/jugg_arcana/blade_fury.vpcf', to: 'particles/units/heroes/hero_juggernaut/juggernaut_blade_fury.vpcf', optional: true },
     // the portrait of the top bar and of the hero picker, the minimap icon, an ability's; not the
     // Blink Dagger's picture, which is every hero's
     pictureCopy('heroes', 'npc_dota_hero_juggernaut_alt1', 'npc_dota_hero_juggernaut'),
@@ -1136,7 +1153,7 @@ test('a pick in its first style is written as before, with what that style swaps
   assert.doesNotMatch(first.block, /"styles"/);
   assert.deepEqual(first.assetCopies, [
     { from: 'models/items/earthshaker/ti6_bracer.vmdl', to: 'models/heroes/earthshaker/bracers.vmdl' },
-    { from: 'particles/econ/ti6/totem_buff.vpcf', to: 'particles/units/heroes/hero_earthshaker/earthshaker_totem_buff.vpcf' },
+    { from: 'particles/econ/ti6/totem_buff.vpcf', to: 'particles/units/heroes/hero_earthshaker/earthshaker_totem_buff.vpcf', optional: true },
   ]);
   // the server switches these for the item's owner only; the build rewrites the events (src/item-sounds.ts)
   assert.deepEqual(first.sounds, [{ sound: 'Hero_EarthShaker.Totem', as: 'Hero_EarthShaker.Totem.Immortal' }]);

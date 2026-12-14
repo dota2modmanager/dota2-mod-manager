@@ -128,7 +128,7 @@ test('a pick writes the stock item of the slot with what the slot takes of the i
   assert.match(p.block, /"item_slot"\s+"ability_effects_2"/);
   assert.doesNotMatch(p.block, /model_player|luminar_ambient|_v2\.vpcf|"style"|"styles"/);
   assert.ok(p.block.includes(LUMINAR));
-  assert.deepEqual(p.assetCopies.find((c) => 'to' in c && c.to === TOTEM), { from: LUMINAR, to: TOTEM });
+  assert.deepEqual(p.assetCopies.find((c) => 'to' in c && c.to === TOTEM), { from: LUMINAR, to: TOTEM, optional: true });
   assert.deepEqual(p.sounds, [{ sound: 'Hero_EarthShaker.Totem', as: 'Hero_EarthShaker.Totem.Immortal' }]);
   assert.ok(p.assetCopies.some((c) => 'to' in c && c.to.endsWith('spellicons/earthshaker_enchant_totem_png.vtex_c')), 'the icon of the ability comes along');
 
