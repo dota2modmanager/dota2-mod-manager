@@ -1,0 +1,78 @@
+# The window in GPUI
+
+An experiment: the Mod Manager's window drawn with [GPUI](https://gpui.rs), the UI framework Zed is
+built on, over the Rust core the Tauri build (4.0 to 4.15) ran on. The Electron app does not read
+anything in this folder, and nothing here is shipped.
+
+The Tauri build was removed in 5.0.0 because it drew its window with the system's browser engine
+(WebView2, WebKitGTK), and where that engine was missing, old or broken the app did not work. GPUI
+has no browser engine: it draws the window itself on the GPU (through wgpu, and Vulkan on Linux).
+Whether that holds up on the machines that broke the Tauri build is what this experiment is for.
+
+## What is here
+
+```
+crates/mm-core     the core every 4.x window called: catalog, installer, VPK, schema, presets...
+crates/mm-render   the off-screen Vulkan renderer of the hero preview, with the game's own shaders
+app/               the GPUI window (binary mm-gpui)
+  src/main.rs        the shell: title bar, status bar, catalog loading, pictures
+  src/theme.rs       the 4.x default theme's tokens, worked out as constants
+  src/data.rs        what the pages show, read through mm-core or from the real app's files
+  src/pages/         one file per screen
+```
+
+Both crates are the tree as it stood at `e0168ae2`, the commit before 5.0.0 removed them, moved
+here unchanged except for two test paths that count folders up to the repository's root.
+
+## Running it
+
+```
+cd gpui
+cargo run -p mm-gpui
+```
+
+- Rust 1.100 or newer: GPUI 0.3 needs it. `rust-toolchain.toml` asks rustup for it in this folder
+  only.
+- Linux needs the development files of xkbcommon-x11 to link: `sudo apt install libxkbcommon-x11-dev`.
+- `MM_GPUI_PAGE=mymods`, `settings` or `cat:<category id>` opens on that page.
+- `RUST_LOG=debug` shows what GPUI says. Without a logger it says nothing at all.
+
+It reads the real app's `settings.json` and `manifest.json` (its userData folder) and never writes
+them: every switch in this window changes only the window. Its own catalog and pictures are kept
+in the system's cache folder, under `dota2-mod-manager-gpui`.
+
+## What is ported
+
+| Screen | State |
+| --- | --- |
+| Title bar, status bar | Drawn; search and Sign in do nothing yet. Play starts Dota through Steam |
+| Catalog | Category rail, front page (recently added, category tiles), a category's mod cards |
+| My mods | The installed mods, read-only |
+| Settings | Game, appearance and behaviour, read-only |
+| Mod window, install | Not yet |
+| Items, Workshop, Presets, profile, event | Not yet |
+| Hero preview | Not yet: mm-render draws it off-screen, the window has to show its frames |
+
+## Porting a feature from the Node.js app
+
+The TypeScript in `src/` and `renderer/` is the app; the Rust follows it. mm-core's modules were
+written from the TypeScript and keep its names and formats, so a feature is ported in two halves:
+
+1. What it does, into mm-core: the module of the same name, with a comment naming the TypeScript it
+   follows. A file it writes must stay readable by the Electron app, which shares the user's data.
+2. What it shows, into `app/src/pages/`, taking colours and sizes from `theme.rs` and the
+   matching stylesheet in `renderer/styles/`.
+
+What changed in the Node.js app since the Rust stopped:
+
+```
+git log --oneline e0168ae2..main -- src renderer
+```
+
+## Things that cost time once
+
+- `gpui_platform` builds without X11 or Wayland unless asked for them; then the app runs, opens no
+  window and reports nothing. `app/Cargo.toml` asks for both.
+- GPUI's default font, `.SystemUIFont`, names nothing on Linux, so the root sets one. The app's
+  own Inter and Exo 2 ship as split WOFF2, which GPUI cannot load; Noto Sans stands in.
+- `open_window` is asynchronous in GPUI 0.3: an error in it only shows in the log.

@@ -1,0 +1,20 @@
+mod catalog;
+mod my_mods;
+mod settings;
+
+use gpui::{div, prelude::*, px, Div};
+
+use crate::theme::*;
+
+/// A tab whose page has not been ported to GPUI yet.
+pub fn not_ported(name: &str) -> Div {
+    div()
+        .flex_1()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap_2()
+        .child(div().text_size(px(26.)).font_weight(gpui::FontWeight::BOLD).child(name.to_string()))
+        .child(div().text_color(faint()).child("Not ported to GPUI yet"))
+}

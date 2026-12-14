@@ -13,7 +13,7 @@ use mm_core::remote_config::CONFIG_PUBLIC_KEY;
 use std::path::PathBuf;
 
 fn repo_file(name: &str) -> Vec<u8> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config").join(name);
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../config").join(name);
     std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 

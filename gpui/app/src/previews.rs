@@ -1,0 +1,40 @@
+//! Catalog pictures through mm-core's `PreviewStore` (mirror first, kept on disk), decoded by GPUI.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use gpui::{Image, ImageFormat};
+use mm_core::preview_cache::PreviewStore;
+
+pub enum Slot {
+    Loading,
+    Ready(Arc<Image>),
+    Missing,
+}
+
+pub struct Previews {
+    pub store: Arc<PreviewStore>,
+    pub slots: HashMap<String, Slot>,
+}
+
+impl Previews {
+    pub fn new() -> Self {
+        let dir = crate::data::cache_dir().join("previews");
+        let _ = std::fs::create_dir_all(&dir);
+        let net = Arc::new(mm_core::net_fetch::Net::default());
+        Previews { store: PreviewStore::new(&dir, net, None, None, Box::new(|_| {})), slots: HashMap::new() }
+    }
+}
+
+/// A picture at card size: a JPEG the store shrinks once and keeps.
+pub fn fetch(store: &Arc<PreviewStore>, rel: &str) -> Option<Arc<Image>> {
+    let pic = store.get_small(rel, 480)?;
+    let format = match pic.kind {
+        "image/png" => ImageFormat::Png,
+        "image/jpeg" => ImageFormat::Jpeg,
+        "image/gif" => ImageFormat::Gif,
+        "image/webp" => ImageFormat::Webp,
+        _ => return None,
+    };
+    Some(Arc::new(Image::from_bytes(format, pic.bytes)))
+}
