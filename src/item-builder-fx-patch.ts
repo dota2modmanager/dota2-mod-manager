@@ -7,8 +7,8 @@ import { findItem, listItems } from './schema.ts';
 import { effectKey, itemVisuals, setVisualsBlock, withoutFileSwaps } from './item-builder.ts';
 import { itemAssets, normalizeAssetPath, type ItemAssets, type SummonModels } from './item-builder-assets.ts';
 import { itemHeroes } from './item-builder-slots.ts';
-import { styleOf, withStyle } from './item-builder-styles.ts';
-import { fxTarget, fxVisuals, hasModifiers } from './item-builder-ability-fx.ts';
+import { styleOf, styleTokens, withStyle } from './item-builder-styles.ts';
+import { fxStyles, fxTarget, fxVisuals, hasModifiers } from './item-builder-ability-fx.ts';
 
 /**
  * The block of ability effects slot `n` with what `itemId` gives it, in the style its key names.
@@ -21,7 +21,12 @@ export function abilityFxPatch(baseText: string, itemId: string | number, effect
   if (!source) throw new Error(t('items_game: предмет {0} не найден', itemId));
   const target = fxTarget(listItems(baseText), n);
   if (!target) throw new Error(t('items_game: default_item для предмета {0} не найден', itemId));
-  const styled = withStyle(itemVisuals(baseText, source) || '"visuals"\r\n{\r\n}', styleOf(effectKey(effectIds)));
+  const all = itemVisuals(baseText, source) || '"visuals"\r\n{\r\n}';
+  // a style that gives the slot nothing gives way to the first that does: the builder offers no
+  // choice of style then (item-builder-ability-fx.ts fxSlots), and Dark Artistry Hair was refused in its first
+  const giving = fxStyles(all, n, styleTokens(all).length);
+  const chosen = styleOf(effectKey(effectIds));
+  const styled = withStyle(all, giving.length && !giving.includes(chosen) ? giving[0] : chosen);
   let visuals = fxVisuals(styled.visuals, n);
   if (!hasModifiers(visuals)) throw new Error(t('У предмета {0} нет эффектов для этой способности', itemId));
   const assets = itemAssets(baseText, visuals, itemHeroes(baseText, source), summon);

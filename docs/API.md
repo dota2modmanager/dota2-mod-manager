@@ -8918,6 +8918,20 @@ export const hasModifiers = (visuals: string): boolean => /"asset_modifier\d*"/i
 
 Whether a visuals block has a modifier left in it.
 
+### `fxStyles`
+
+```ts
+export function fxStyles(visuals: string, n: number, count: number): number[]
+```
+
+The styles, by number, in which an item gives ability effects slot `n` something. Some give it in
+one style alone: Dark Artistry Hair's orbs and Sun Strike are its second style's, Maw of
+Eztzhok's Thirst its first's (npm run pick-audit, 2026-12-14).
+
+```
+@param count  how many styles the item has; 0 for none
+```
+
 ### `fxTarget`
 
 ```ts
