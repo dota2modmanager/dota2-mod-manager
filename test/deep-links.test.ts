@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { desktopEntry, firstLink, handleDeepLink, installDesktopEntry, macOpened, modLinkUrl, parseModLink, presetFilePath } from '../src/deep-links.ts';
 
@@ -18,7 +19,9 @@ test('the link is found among the other arguments, and a missing command line is
 test('a .d2mm opened from the file manager is found on the command line, as a path or a file URL', () => {
   // Windows passes the path; a Linux file manager hands %u, a path or a file:// URL
   assert.equal(firstLink(['C:\\app\\mm.exe', 'C:\\Users\\u\\Downloads\\My build.d2mm']), 'C:\\Users\\u\\Downloads\\My build.d2mm');
-  assert.equal(firstLink(['/opt/mm', 'file:///home/u/My%20build.D2MM']), '/home/u/My build.D2MM');
+  // a file URL is read as the system running this reads one: built from a path of its own
+  const local = path.resolve(os.tmpdir(), 'My build.D2MM');
+  assert.equal(firstLink(['/opt/mm', pathToFileURL(local).href]), local);
   assert.equal(firstLink(['/opt/mm', '--flag=x.d2mm', 'https://x.com/a.d2mm']), undefined, 'a switch or a web address is no file');
   assert.equal(firstLink(['/Users/u/build.d2mm']), undefined, 'the program itself is never what was opened');
   assert.equal(presetFilePath('preset.zip'), null);
