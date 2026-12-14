@@ -116,7 +116,8 @@ export function unresolved(facts, { has, inPak, materialRefs }, original) {
 /**
  * Whether a model wears material set `skin` by default, as a pick without the table has to: the
  * game draws a wearable in its set 0 when the table does not say otherwise. `want` the item's model
- * as the game has it.
+ * as the game has it. A second model carried inside adds its materials after the set's own, every
+ * set's of them (src/model-merge.ts): what it draws says whether it is in the set.
  * @param {ModelFacts} x  @param {ModelFacts | null} want  @param {number} skin
  * @returns {Verdict}
  */
@@ -127,7 +128,7 @@ export function judgeSkin(x, want, skin) {
   // the set's materials replace set 0's by place; a mesh still drawing one it replaces is in set 0
   const replaced = (want.groups[0]?.materials ?? []).filter((m, i) => asked[i] && asked[i] !== m && !asked.includes(m));
   const stale = x.drawn.filter((m) => replaced.includes(m));
-  if (first.length === asked.length && first.every((m, i) => m === asked[i]) && !stale.length) return { ok: true };
+  if (asked.every((m, i) => first[i] === m) && !stale.length) return { ok: true };
   return { ok: false, kind: 'style-skin', detail: `set ${skin} asks for ${asked.join(', ')}; set 0 has ${first.join(', ') || '-'}` };
 }
 

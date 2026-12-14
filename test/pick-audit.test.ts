@@ -108,6 +108,10 @@ test("a style's material set: set 0 has to carry it, and no mesh may draw what i
   assert.equal(judgeSkin(facts({ name: 'models/x.vmdl', sets, drawn: sets[0] }), want, 1).kind, 'style-skin');
   assert.equal(judgeSkin(facts({ name: 'models/x.vmdl', sets: [sets[1], sets[1]], drawn: sets[0] }), want, 1).kind, 'style-skin', 'the mesh still draws the plain one');
   assert.equal(judgeSkin(want, want, 0).ok, true, 'set 0 asks for nothing');
+  // Golden Ripper's Reel: the bracer carried inside the hook adds the plain, gold and witness ones after
+  const merged = (drawn: string[]) => facts({ name: 'models/x.vmdl', sets: [[...sets[1], 'materials/plain.vmat', 'materials/gold.vmat'], sets[1]], drawn });
+  assert.equal(judgeSkin(merged(sets[1]), want, 1).ok, true, "a second model's materials after the set's own");
+  assert.equal(judgeSkin(merged([...sets[1], 'materials/plain.vmat']), want, 1).kind, 'style-skin', 'the second model drawn plain');
 });
 
 test('an "arcana" body group shows the worn arcana\'s level, or its last choice past it', () => {
