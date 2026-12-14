@@ -122,6 +122,31 @@ test("Planetfall's base carries the stock totem and bracers: Planetfall Weapon a
   assert.equal(readVpkEntryFile(pak, `${ES}/earthshaker.vmdl_c`)?.data.toString(), 'the arcana body', 'the base beneath');
 });
 
+const AXE = 'models/heroes/axe';
+test("Axe Unleashed's base carries Axe's stock armor, ponytail and belt: the set's Torso, Hair and Belt are worn over it", (t: TestContext) => {
+  const unleashed = () => readyBase(ARCANA_BASES.find((b) => b.id === 'fists_of_axe_unleashed')!, [
+    entryAt(`${AXE}/axe.vmdl_c`, Buffer.from('the bare body')),
+    ...['axe_armor', 'axe_ponytail', 'axe_belt'].map((f) => entryAt(`${AXE}/${f}.vmdl_c`, Buffer.from(`the stock ${f}`))),
+  ]);
+  // in game the picks showed the stock shoulder plate, ponytail and belt, the base's files at their paths
+  for (const [item, file] of [['12965', 'axe_armor'], ['12968', 'axe_ponytail'], ['12966', 'axe_belt']]) {
+    const own = [entryAt(`${AXE}/${file}.vmdl_c`, Buffer.from(`Unleashed ${file}`))];
+    assert.deepEqual(withoutBaseFiles(item, own, [unleashed()]), own, `${item} keeps its ${file}`);
+  }
+  const game = fs.mkdtempSync(path.join(os.tmpdir(), 'd2mm-bases-'));
+  t.after(() => fs.rmSync(game, { recursive: true, force: true }));
+  const torso = withoutBaseFiles('12965', [entryAt(`${AXE}/axe_armor.vmdl_c`, Buffer.from('the invisible box'))], [unleashed()]);
+  schema.deploy({
+    gamePath: game, folder: 'mm', base: { text: gameTable(), stamp: 's' },
+    patches: [{ id: '101', block: '"101"\r\n{\r\n\t"name"\t\t"Torso of Axe Unleashed"\r\n\t"prefab"\t\t"wearable"\r\n}', assets: torso }],
+    beneath: unleashed().entries,
+  });
+  const pak = path.join(game, 'mm', fs.readdirSync(path.join(game, 'mm'))[0]);
+  assert.equal(readVpkEntryFile(pak, `${AXE}/axe_armor.vmdl_c`)?.data.toString(), 'the invisible box', "the pick's model at the stock path");
+  assert.equal(readVpkEntryFile(pak, `${AXE}/axe_belt.vmdl_c`)?.data.toString(), 'the stock axe_belt', 'nothing picked there: the base');
+  assert.equal(readVpkEntryFile(pak, `${AXE}/axe.vmdl_c`)?.data.toString(), 'the bare body', 'the base beneath');
+});
+
 test("a colour moved from the one a file was made in: the base's own colour stays, another follows", () => {
   assert.deepEqual(shade([200, 50, 30], GEM, GEM), [200, 50, 30]);
   const blue = shade([200, 50, 30], [40, 120, 255], GEM);
