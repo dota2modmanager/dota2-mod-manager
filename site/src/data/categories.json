@@ -3,6 +3,16 @@
     {
       "id": "backgrounds",
       "mods": [
+        {"name":"Bleach Moon 2","styleLabel":null,"group":null,"image":{"src":"/mods/bleach-moon-2.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1797226106},
+        {"name":"Fuwa Aika","styleLabel":null,"group":null,"image":{"src":"/mods/fuwa-aika.webp","width":854,"height":480},"author":"dispxrsion","authorUrl":"https://t.me/quizorqq","date":1797226106},
+        {"name":"Girl","styleLabel":null,"group":null,"image":{"src":"/mods/girl.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1797226106},
+        {"name":"Girl1","styleLabel":null,"group":null,"image":{"src":"/mods/girl1.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1797226106},
+        {"name":"Idk","styleLabel":null,"group":null,"image":{"src":"/mods/idk.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1797226106},
+        {"name":"Kaneki Color","styleLabel":null,"group":null,"image":{"src":"/mods/kaneki-color.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1797226106},
+        {"name":"Nephis","styleLabel":null,"group":null,"image":{"src":"/mods/nephis.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1797226106},
+        {"name":"Roses","styleLabel":null,"group":null,"image":{"src":"/mods/roses.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1797226106},
+        {"name":"T0Kyo Ghoul","styleLabel":null,"group":null,"image":{"src":"/mods/t0kyo-ghoul.webp","width":854,"height":480},"author":"dispxrsion","authorUrl":"https://t.me/quizorqq","date":1797226106},
+        {"name":"Zxc","styleLabel":null,"group":null,"image":{"src":"/mods/zxc.webp","width":854,"height":480},"author":"mentaldiff","authorUrl":null,"date":1797226106},
         {"name":"Bleach Moon","styleLabel":null,"group":null,"image":{"src":"/mods/bleach-moon.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1797077128},
         {"name":"Girls","styleLabel":null,"group":null,"image":{"src":"/mods/girls.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1797077128},
         {"name":"113","styleLabel":null,"group":null,"image":{"src":"/mods/113.webp","width":854,"height":480},"author":"dispxrsion","authorUrl":"https://t.me/quizorqq","date":1797044039},
@@ -30,22 +40,14 @@
         {"name":"Hairu Ihei","styleLabel":null,"group":null,"image":{"src":"/mods/hairu-ihei.webp","width":854,"height":480},"author":"dispxrsion","authorUrl":"https://t.me/quizorqq","date":1797004033},
         {"name":"Kaneki","styleLabel":null,"group":null,"image":{"src":"/mods/kaneki.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1797004033},
         {"name":"Sssnake","styleLabel":null,"group":null,"image":{"src":"/mods/sssnake.webp","width":854,"height":480},"author":"dispxrsion","authorUrl":"https://t.me/quizorqq","date":1797004033},
-        {
-          "name": "Tears In The Snow",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/tears-in-the-snow.webp","width":854,"height":480},
-          "author": "шемле",
-          "authorUrl": "https://t.me/funajima",
-          "date": 1797004033
-        },
+        {"name":"Tears In The Snow","styleLabel":null,"group":null,"image":{"src":"/mods/tears-in-the-snow.webp","width":854,"height":480},"author":"шемле","authorUrl":null,"date":1797004033},
         {
           "name": "Winter Samurai The Last Battl",
           "styleLabel": null,
           "group": null,
           "image": {"src":"/mods/winter-samurai-the-last-battl.webp","width":854,"height":480},
           "author": "шемле",
-          "authorUrl": "https://t.me/funajima",
+          "authorUrl": null,
           "date": 1797004033
         },
         {
@@ -54,7 +56,7 @@
           "group": null,
           "image": {"src":"/mods/snow-leopard-christmas-paw.webp","width":854,"height":480},
           "author": "шемле",
-          "authorUrl": "https://t.me/funajima",
+          "authorUrl": null,
           "date": 1796914311
         },
         {"name":"Jason Voorhees","styleLabel":null,"group":null,"image":{"src":"/mods/jason-voorhees.webp","width":854,"height":480},"author":"bledina","authorUrl":null,"date":1796912640},
@@ -3826,6 +3828,26 @@
     {
       "id": "hero-sounds",
       "mods": [
+        {"name":"Alchemist Glamournfc2000","styleLabel":null,"group":null,"image":{"src":"/mods/alchemist-glamournfc2000.webp","width":256,"height":144},"author":"ризи","authorUrl":null,"date":1797226106},
+        {
+          "name": "Crystal Maiden Fallen Nighers",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/crystal-maiden-fallen-nighers.webp","width":854,"height":480},
+          "author": "sharpness",
+          "authorUrl": null,
+          "date": 1797226106
+        },
+        {
+          "name": "No Homo Largo",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/no-homo-largo.webp","width":854,"height":480},
+          "author": "Tom Snus",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199161971932/",
+          "date": 1797226106
+        },
+        {"name":"Shadow Fiend Double Rr","styleLabel":null,"group":null,"image":{"src":"/mods/shadow-fiend-double-rr.webp","width":640,"height":633},"author":"ризи","authorUrl":null,"date":1797226106},
         {"name":"Bex Bogg Serega Pirat","styleLabel":null,"group":null,"image":{"src":"/mods/bex-bogg-serega-pirat.webp","width":854,"height":480},"author":"Meq","authorUrl":null,"date":1797011050},
         {"name":"Io Relocate Stariybog","styleLabel":null,"group":null,"image":{"src":"/mods/io-relocate-stariybog.webp","width":854,"height":480},"author":"Meq","authorUrl":null,"date":1797004033},
         {"name":"Nothing There Rubick","styleLabel":null,"group":null,"image":{"src":"/mods/nothing-there-rubick.webp","width":854,"height":480},"author":"zAkushones","authorUrl":null,"date":1797004033},
@@ -4591,25 +4613,17 @@
           "group": "misc",
           "image": {"src":"/mods/milky-pink-match-accept-popup.webp","width":854,"height":480},
           "author": "шемле",
-          "authorUrl": "https://t.me/funajima",
+          "authorUrl": null,
           "date": 1796912640
         },
-        {
-          "name": "Milky Pink Match Finding",
-          "styleLabel": null,
-          "group": "misc",
-          "image": {"src":"/mods/milky-pink-match-finding.webp","width":854,"height":480},
-          "author": "шемле",
-          "authorUrl": "https://t.me/funajima",
-          "date": 1796912640
-        },
+        {"name":"Milky Pink Match Finding","styleLabel":null,"group":"misc","image":{"src":"/mods/milky-pink-match-finding.webp","width":854,"height":480},"author":"шемле","authorUrl":null,"date":1796912640},
         {
           "name": "Milky Pink Play Button",
           "styleLabel": null,
           "group": "play-button",
           "image": {"src":"/mods/milky-pink-play-button.webp","width":854,"height":480},
           "author": "шемле",
-          "authorUrl": "https://t.me/funajima",
+          "authorUrl": null,
           "date": 1796912640
         },
         {"name":"Nobuybackhud","styleLabel":null,"group":"misc","image":{"src":"/mods/nobuybackhud.webp","width":854,"height":480},"author":"Anonymous","authorUrl":null,"date":1796912640},
@@ -5196,6 +5210,7 @@
     {
       "id": "mega-kill",
       "mods": [
+        {"name":"Xectoh","styleLabel":null,"group":null,"image":{"src":"/mods/xectoh.webp","width":854,"height":480},"author":"дмитрий кабан","authorUrl":null,"date":1797226106},
         {"name":"Gothviolence","styleLabel":null,"group":null,"image":{"src":"/mods/gothviolence.webp","width":854,"height":480},"author":"rizzer","authorUrl":null,"date":1797044039},
         {
           "name": "Drow Ranger Mega-Kill",
@@ -6983,24 +6998,8 @@
     {
       "id": "other",
       "mods": [
-        {
-          "name": "Milky Pink Click",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/milky-pink-click.webp","width":1280,"height":720},
-          "author": "шемле",
-          "authorUrl": "https://t.me/funajima",
-          "date": 1797044039
-        },
-        {
-          "name": "Milky Pink Spell Radius",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/milky-pink-spell-radius.webp","width":1280,"height":720},
-          "author": "шемле",
-          "authorUrl": "https://t.me/funajima",
-          "date": 1797044039
-        },
+        {"name":"Milky Pink Click","styleLabel":null,"group":null,"image":{"src":"/mods/milky-pink-click.webp","width":1280,"height":720},"author":"шемле","authorUrl":null,"date":1797044039},
+        {"name":"Milky Pink Spell Radius","styleLabel":null,"group":null,"image":{"src":"/mods/milky-pink-spell-radius.webp","width":1280,"height":720},"author":"шемле","authorUrl":null,"date":1797044039},
         {
           "name": "Better Damage Numbers",
           "styleLabel": null,
@@ -8479,6 +8478,15 @@
     {
       "id": "hero-icons",
       "mods": [
+        {
+          "name": "Femmesoul Brewmaster Icon",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/femmesoul-brewmaster-icon.webp","width":854,"height":480},
+          "author": "RRR",
+          "authorUrl": "https://steamcommunity.com/profiles/76561198836540295/",
+          "date": 1797226106
+        },
         {
           "name": "Anti Mage Serga Chapalov",
           "styleLabel": null,
