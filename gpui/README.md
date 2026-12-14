@@ -37,19 +37,24 @@ cargo run -p mm-gpui
 - `MM_GPUI_PAGE=mymods`, `settings` or `cat:<category id>` opens on that page.
 - `RUST_LOG=debug` shows what GPUI says. Without a logger it says nothing at all.
 
-It reads the real app's `settings.json` and `manifest.json` (its userData folder) and never writes
-them: every switch in this window changes only the window. Its own catalog and pictures are kept
-in the system's cache folder, under `dota2-mod-manager-gpui`.
+It runs mm-core's Owner on the Electron app's own user data and the real game folder, so it sees
+the same library and settings, and what it installs is in the Electron app too. Do not run both at
+once: the status bar warns when the Electron app looks open. Only the catalog's pictures are kept
+apart, in the system's cache folder under `dota2-mod-manager-gpui`.
+
+The pages call the core by channel name, the names `preload.js` lists and `renderer/api/` types
+(`backend.rs` has the call). `MM_GPUI_PAGE` also takes `mod:<category id>/<name>`, which opens that
+mod's window once the catalog is in.
 
 ## What is ported
 
 | Screen | State |
 | --- | --- |
-| Title bar, status bar | Drawn; search and Sign in do nothing yet. Play starts Dota through Steam |
+| Title bar, status bar | Tabs, the Mods switch (`mods:setMaster`), Play (`game:launch`), the progress bar. Search does nothing yet |
 | Catalog | Category rail, front page (recently added, category tiles), a category's mod cards |
-| My mods | The installed mods, read-only |
-| Settings | Game, appearance and behaviour, read-only |
-| Mod window, install | Not yet |
+| Mod window | Picture, styles, Install (`mods:install`) and Remove. Tools, guides and sites do not open yet |
+| My mods | Switch on and off, Delete, Enable or Disable all or the ticked ones. No import, packs or order yet |
+| Settings | The behaviour switches save; the folder, languages and theme are shown, not changed yet |
 | Items, Workshop, Presets, profile, event | Not yet |
 | Hero preview | Not yet: mm-render draws it off-screen, the window has to show its frames |
 

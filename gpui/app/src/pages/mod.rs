@@ -1,8 +1,11 @@
 mod catalog;
+mod mod_window;
 mod my_mods;
 mod settings;
 
 use gpui::{div, prelude::*, px, Div};
+
+pub use mod_window::ModWindow;
 
 use crate::theme::*;
 

@@ -100,6 +100,10 @@ impl Shell {
             .border_color(border())
             .cursor_pointer()
             .hover(|s| s.border_color(border_strong()).bg(surface_hover()))
+            .on_click({
+                let card = m.clone();
+                cx.listener(move |this, _, _, cx| this.open_mod(card.clone(), cx))
+            })
             .child(
                 div()
                     .h(px(150.))

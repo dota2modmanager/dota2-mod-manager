@@ -26,9 +26,17 @@ impl Previews {
     }
 }
 
+/// A picture whole, for the mod window.
+pub fn fetch_full(store: &Arc<PreviewStore>, rel: &str) -> Option<Arc<Image>> {
+    decode(store.get(rel)?)
+}
+
 /// A picture at card size: a JPEG the store shrinks once and keeps.
 pub fn fetch(store: &Arc<PreviewStore>, rel: &str) -> Option<Arc<Image>> {
-    let pic = store.get_small(rel, 480)?;
+    decode(store.get_small(rel, 480)?)
+}
+
+fn decode(pic: mm_core::preview_cache::Picture) -> Option<Arc<Image>> {
     let format = match pic.kind {
         "image/png" => ImageFormat::Png,
         "image/jpeg" => ImageFormat::Jpeg,

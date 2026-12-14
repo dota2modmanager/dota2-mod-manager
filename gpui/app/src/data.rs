@@ -61,10 +61,26 @@ pub const RAIL_SECTIONS: &[(&str, &[&str])] = &[
     ("Other", &["packs", "optimization", "other", "tools", "guides", "sites"]),
 ];
 
+/// One look of a mod the catalog offers in several (its `styles`).
+#[derive(Clone)]
+pub struct Style {
+    pub label: String,
+    pub color: Option<u32>,
+    pub file: Option<String>,
+    /// the picture's name as the catalog writes it, and its path in the picture store
+    pub preview_name: Option<String>,
+    pub preview: Option<String>,
+}
+
 #[derive(Clone)]
 pub struct ModCard {
     pub name: SharedString,
+    pub cat_id: String,
     pub cat_label: SharedString,
+    /// what `mods:install` is handed: the archive and the picture as the catalog names them
+    pub file: Option<String>,
+    pub preview_name: Option<String>,
+    pub styles: Vec<Style>,
     pub author: SharedString,
     pub tags: Vec<SharedString>,
     pub preview: Option<String>,
@@ -141,7 +157,25 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
                 .filter(|m| m["name"].is_string())
                 .map(|m| ModCard {
                     name: m["name"].as_str().unwrap_or_default().to_string().into(),
+                    cat_id: id.clone(),
                     cat_label: cat_label.clone(),
+                    file: m["file"].as_str().map(str::to_string),
+                    preview_name: m["preview"].as_str().map(str::to_string),
+                    styles: m["styles"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|st| Style {
+                            label: st["label"].as_str().unwrap_or("").to_string(),
+                            color: st["color"]
+                                .as_str()
+                                .and_then(|c| u32::from_str_radix(c.trim_start_matches('#'), 16).ok())
+                                .filter(|_| st["color"].as_str().is_some_and(|c| c.len() == 7)),
+                            file: st["file"].as_str().map(str::to_string),
+                            preview_name: st["preview"].as_str().map(str::to_string),
+                            preview: st["preview"].as_str().and_then(|p| picture_rel(id, p)),
+                        })
+                        .collect(),
                     author: m["links"]
                         .as_array()
                         .and_then(|l| l.iter().find(|l| l["type"] == "author"))
@@ -187,6 +221,10 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
 /// One installed mod, as `mods:list` has it.
 pub struct Installed {
     pub id: String,
+    /// what tells a catalog mod is this one: its category, its catalog name and its style
+    pub category_id: String,
+    pub catalog_name: String,
+    pub style_label: Option<String>,
     pub name: SharedString,
     pub sub: SharedString,
     pub pak: SharedString,
@@ -211,6 +249,9 @@ pub fn installed_from(list: &Value, catalog: &CatalogData) -> (Vec<Installed>, O
             };
             Installed {
                 id: m["id"].as_str().unwrap_or("").to_string(),
+                category_id: cat.to_string(),
+                catalog_name: m["name"].as_str().unwrap_or("").to_string(),
+                style_label: m["styleLabel"].as_str().map(str::to_string),
                 name: m["name"].as_str().unwrap_or("?").to_string().into(),
                 sub: sub.into(),
                 pak: m["files"][0]["relPath"].as_str().unwrap_or("").to_string().into(),
@@ -260,5 +301,45 @@ pub fn settings_from(v: &Value) -> SettingsView {
             toggle("countDownloads", "Count downloads", "Tell the catalog a mod was installed, for its counter"),
             toggle("crashAutoSend", "Send crash reports", "Without asking, after the app recovers from one"),
         ],
+    }
+}
+
+/// "Aug 30, 2025" for a catalog date in Unix seconds (days to a civil date, Howard Hinnant's way).
+pub fn short_date(unix: f64) -> Option<String> {
+    if unix <= 0. {
+        return None;
+    }
+    let z = (unix / 86_400.).floor() as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    Some(format!("{} {day}, {year}", MONTHS[(month - 1) as usize]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_catalog_date_reads_as_the_4x_window_wrote_it() {
+        // Bare Brewmaster's meta.date, shown as "Aug 30, 2025" in the 4.x mod window
+        assert_eq!(short_date(1756537726.).as_deref(), Some("Aug 30, 2025"));
+        assert_eq!(short_date(951782400.).as_deref(), Some("Feb 29, 2000"));
+        assert_eq!(short_date(0.), None);
+    }
+
+    #[test]
+    fn a_picture_name_is_encoded_as_the_store_keys_it() {
+        assert_eq!(
+            picture_rel("heroes", "Bare Brewmaster.webp").as_deref(),
+            Some("assets/previews/heroes/Bare%20Brewmaster.webp")
+        );
+        assert_eq!(picture_rel("heroes", "https://example.com/a.webp"), None);
     }
 }

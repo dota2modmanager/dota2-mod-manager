@@ -66,6 +66,10 @@ pub struct Shell {
     notice: Option<String>,
     /// the library row whose Delete was pressed once and waits for the second press
     confirm_delete: Option<String>,
+    /// the mod window, over the page
+    modal: Option<pages::ModWindow>,
+    /// MM_GPUI_PAGE=mod:<category>/<name>: the mod to open once the catalog is in
+    open_on_load: Option<(String, String)>,
     previews: Previews,
 }
 
@@ -96,13 +100,21 @@ impl Shell {
             progress: None,
             notice: None,
             confirm_delete: None,
+            modal: None,
+            open_on_load: None,
             previews: Previews::new(),
         };
-        // MM_GPUI_PAGE=mymods | settings | cat:<category id>: where the window opens
+        // MM_GPUI_PAGE=mymods | settings | cat:<category id> | mod:<category id>/<name>: where the window opens
         match std::env::var("MM_GPUI_PAGE").as_deref() {
             Ok("mymods") => me.page = Page::MyMods,
             Ok("settings") => me.page = Page::Settings,
             Ok(p) if p.starts_with("cat:") => me.category = Some(p[4..].to_string()),
+            Ok(p) if p.starts_with("mod:") => {
+                if let Some((cat, name)) = p[4..].split_once('/') {
+                    me.category = Some(cat.to_string());
+                    me.open_on_load = Some((cat.to_string(), name.to_string()));
+                }
+            }
             _ => {}
         }
         // Chromium's mark of a running Electron app (a symlink, dangling when it died): both
@@ -149,6 +161,7 @@ impl Shell {
         let first = event.args.into_iter().next().unwrap_or(Value::Null);
         match event.channel.as_str() {
             "progress" => {
+                log::debug!("progress {first}");
                 let label = first["label"].as_str().unwrap_or("").to_string();
                 self.progress = match first["type"].as_str() {
                     Some("done") => None,
@@ -186,6 +199,12 @@ impl Shell {
                 this.catalog = data::parse_catalog(&v);
                 this.status = Status::Ready { stale: v["stale"].as_str().map(str::to_string) };
                 this.load_library(cx);
+                if let Some((cat, name)) = this.open_on_load.take() {
+                    let card = this.catalog.category(&cat).and_then(|c| c.mods.iter().find(|m| m.name.as_ref() == name)).cloned();
+                    if let Some(card) = card {
+                        this.open_mod(card, cx);
+                    }
+                }
             }
             Err(e) => this.status = Status::Failed(e),
         });
@@ -212,19 +231,33 @@ impl Shell {
         });
     }
 
-    /// The picture for a catalog path: there now, or asked for and drawn when it comes.
+    /// The picture for a catalog path at card size: there now, or asked for and drawn when it comes.
     pub fn picture(&mut self, rel: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
-        match self.previews.slots.get(rel) {
+        self.picture_as(rel, rel.to_string(), previews::fetch, cx)
+    }
+
+    /// The same picture whole, for the mod window.
+    pub fn picture_full(&mut self, rel: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
+        self.picture_as(rel, format!("full:{rel}"), previews::fetch_full, cx)
+    }
+
+    fn picture_as(
+        &mut self,
+        rel: &str,
+        key: String,
+        fetch: fn(&Arc<mm_core::preview_cache::PreviewStore>, &str) -> Option<Arc<Image>>,
+        cx: &mut Context<Self>,
+    ) -> Option<Arc<Image>> {
+        match self.previews.slots.get(&key) {
             Some(Slot::Ready(i)) => return Some(i.clone()),
             Some(_) => return None,
             None => {}
         }
-        self.previews.slots.insert(rel.to_string(), Slot::Loading);
+        self.previews.slots.insert(key.clone(), Slot::Loading);
         let store = self.previews.store.clone();
         let rel = rel.to_string();
         cx.spawn(async move |this, cx| {
-            let key = rel.clone();
-            let got = cx.background_executor().spawn(async move { previews::fetch(&store, &rel) }).await;
+            let got = cx.background_executor().spawn(async move { fetch(&store, &rel) }).await;
             let _ = this.update(cx, |this, cx| {
                 this.previews.slots.insert(key, got.map_or(Slot::Missing, Slot::Ready));
                 cx.notify();
@@ -261,6 +294,7 @@ impl Render for Shell {
         };
         div()
             .size_full()
+            .relative()
             .flex()
             .flex_col()
             .bg(linear_gradient(155., linear_color_stop(bg_base(), 0.), linear_color_stop(bg_deep(), 1.)))
@@ -271,6 +305,7 @@ impl Render for Shell {
             .child(div().flex_1().min_h_0().flex().child(body))
             .children(self.progress_bar())
             .child(self.statusbar(cx))
+            .children(self.mod_window(cx))
     }
 }
 
