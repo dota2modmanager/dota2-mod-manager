@@ -4,10 +4,12 @@ What changed in each release. The app updates itself, so you get all of this wit
 
 ## 5.0.0
 
-The app is back on Node.js and Electron. The Rust and Tauri version (4.0 to 4.15) drew its window
-with the browser engine your system already had: WebView2 on Windows, WebKitGTK on Linux. Where
-that engine was missing, old or broken, the app ran badly or did not start, and the fix was to
-install something else first. This version carries its own engine, so there is nothing to install
+The app is back on Node.js and Electron, and the Rust and Tauri version (4.0 to 4.15) is gone. We
+removed it because of compatibility problems and bugs that the Node.js version never had. It drew
+its window with the browser engine your system already had: WebView2 on Windows, WebKitGTK on
+Linux. Where that engine was missing, old or broken, the app ran badly or did not start, and the
+fix was to install something else first. Node.js is the more stable of the two, so that is what the
+app runs on from now on. This version carries its own engine, so there is nothing to install
 besides the app. That is why the installer is about 130 MB again instead of 10 MB.
 
 Everything 4.15.2 does is still here: the catalog, My mods, the item builder with its 3D preview,
