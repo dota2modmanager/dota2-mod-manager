@@ -9006,7 +9006,7 @@ the plain paths (models, particles, the hero's own model), and the sounds and vo
 hero's own (src/item-sounds.ts writes those). src/item-builder.ts makes the block and asks this
 for the rest; the build reads the files out of pak01 here, in gameAssetEntries.
 
-Hands on from [`src/item-skin.ts`](#srcitem-skints): `firstStyleSkin`, `wornSkin`.
+Hands on from [`src/item-skin.ts`](#srcitem-skints): `firstStyleSkin`, `withoutStyles`, `wornSkin`.
 
 ### `SpriteSwap`
 
@@ -9060,7 +9060,8 @@ and the sound events and voice it switches, which the server only switches for i
 
 Only the first style's: the patch leaves the item in its first style, which is the chosen one
 written as the first (src/item-builder-styles.ts). Bladeform Legacy swaps every one of its
-particles twice, once per style, and the second would have won.
+particles twice, once per style, and the second would have won. A particle swap to a file the
+game has not got leaves the game's (Tyrian Rectifier's chakram hit), and the rest of the pick goes on.
 
 The pictures it swaps for the hero's (PICTURES): its portrait, minimap icon and ability icons;
 the minimap draws its hero icons out of a sprite sheet as well, so that sprite is swapped too.
@@ -10659,6 +10660,18 @@ export function firstStyleSkin(visuals: string): string | undefined
 ```
 
 The material set the first style's block names ("skin"), as a string, or undefined for none.
+
+### `withoutStyles`
+
+```ts
+export function withoutStyles(visuals: string): string
+```
+
+Visuals with their styles taken out, for a pick in its first style, and a "skin" said by itself
+made the first style's: it would have won once the styles went. King of Vipers' three styles are
+set 2 and its bare "skin" set 1: the copy of its model went in set 2, and the files build and the
+table put it back in set 1 (npm run pick-audit, 2026-12-14). Tassets of the Eldwurm Crest's
+styles are sets 0 and 1, its bare one set 4.
 
 ### `wornSkin`
 

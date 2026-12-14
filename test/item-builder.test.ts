@@ -20,6 +20,7 @@ import { readKv3, type Kv3Node } from '../src/kv3.ts';
 import { resourceBlock } from '../src/resource.ts';
 import { at, model } from './helpers/kv3-build.ts';
 import { itemAssets } from '../src/item-builder-assets.ts';
+import { pickParts } from '../src/item-files.ts';
 import { sequenceNumbersOf } from '../src/mod-doctor.ts';
 
 /** A model's animation clips, with what each plays (as test/arcana.test.ts reads them). */
@@ -1158,6 +1159,24 @@ test('a pick in its first style is written as before, with what that style swaps
   // the server switches these for the item's owner only; the build rewrites the events (src/item-sounds.ts)
   assert.deepEqual(first.sounds, [{ sound: 'Hero_EarthShaker.Totem', as: 'Hero_EarthShaker.Totem.Immortal' }]);
   assert.deepEqual(first.voices, [{ hero: 'npc_dota_hero_earthshaker', key: 'customresponse', value: 'luminar' }]);
+});
+
+test("a pick in its first style keeps that style's material set as its styles go, over a set its visuals name by themselves", () => {
+  // King of Vipers: each style is set 2 and the bare "skin" set 1, which won once the styles went:
+  // the copy of its model in set 2, the table and the files build back in set 1 (npm run pick-audit, 2026-12-14)
+  const es = '\t\t\t"used_by_heroes"\n\t\t\t{\n\t\t\t\t"npc_dota_hero_earthshaker"\t\t"1"\n\t\t\t}\n';
+  const style = (n: number) => `\t\t\t\t\t"${n}"\n\t\t\t\t\t{\n\t\t\t\t\t\t"name"\t\t"#Vipers_${n}"\n\t\t\t\t\t\t"skin"\t\t"2"\n\t\t\t\t\t}\n`;
+  const vipers = (bare: string) => table([
+    `\t\t"700"\n\t\t{\n\t\t\t"name"\t\t"Earthshaker's Bracers"\n\t\t\t"prefab"\t\t"default_item"\n\t\t\t"item_slot"\t\t"arms"\n\t\t\t"model_player"\t\t"models/heroes/earthshaker/bracers.vmdl"\n${es}\t\t}\n`,
+    `\t\t"19844"\n\t\t{\n\t\t\t"name"\t\t"King of Vipers Arms"\n\t\t\t"prefab"\t\t"wearable"\n\t\t\t"item_slot"\t\t"arms"\n\t\t\t"model_player"\t\t"models/items/earthshaker/vipers.vmdl"\n${es}`
+      + `\t\t\t"visuals"\n\t\t\t{\n\t\t\t\t"styles"\n\t\t\t\t{\n${style(0)}${style(1)}\t\t\t\t}\n${bare}\t\t\t}\n\t\t}\n`,
+  ]);
+  const first = builder.itemEffectPatch(vipers('\t\t\t\t"skin"\t\t"1"\n'), '19844', '');
+  assert.doesNotMatch(first.block, /"styles"|"skin"\s+"1"/);
+  assert.match(first.block, /"skin"\s+"2"/);
+  assert.deepEqual(first.assetCopies[0], { from: 'models/items/earthshaker/vipers.vmdl', to: 'models/heroes/earthshaker/bracers.vmdl', skin: 2 });
+  assert.equal(pickParts({ block: first.block, own: first.own }).skin, 2, 'the files build wears the copy in the set it went in');
+  assert.doesNotMatch(builder.itemEffectPatch(vipers(''), '19844', '').block, /"skin"/, 'with no set named by itself, none is added: the copy is in its set already');
 });
 
 test("a pick in another style is the item with that style as its only one, and that style's files", () => {

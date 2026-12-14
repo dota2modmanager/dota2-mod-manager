@@ -28,7 +28,7 @@ import {
   canonicalItemSlot, isPersonaItem, itemHeroes, matchItemSlot,
 } from './item-builder-slots.ts';
 import { appendItemEffect, ITEM_EFFECTS, type ItemEffect } from './item-builder-effects.ts';
-import { itemAssets, normalizeAssetPath, wornSkin, type ItemAssets, type SummonModels } from './item-builder-assets.ts';
+import { itemAssets, normalizeAssetPath, withoutStyles, wornSkin, type ItemAssets, type SummonModels } from './item-builder-assets.ts';
 import { styleOf, withStyle } from './item-builder-styles.ts';
 import { DONOR, donorAdditions, donorOf, withModifiers } from './item-builder-donor.ts';
 import { UNUSUAL, unusualItemEffect } from './item-builder-unusual.ts';
@@ -271,7 +271,7 @@ export function itemEffectPatch(baseText: string, itemId: string | number, effec
   const copiedStock = new Set(assets.assetCopies.flatMap((c) => ('to' in c ? [normalizeAssetPath(c.to)] : [])));
   visuals = withoutFileSwaps(visuals, copiedHeroes, copiedStock);
   visuals = stripKeyBlocks(visuals, 'unlock');
-  if (!styled.applied) visuals = stripKeyBlocks(visuals, 'styles');
+  if (!styled.applied) visuals = withoutStyles(visuals);
   for (const effect of effects) visuals = appendItemEffect(visuals, effect);
   const donor = donorOf(key);
   if (donor) {

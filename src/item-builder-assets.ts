@@ -17,7 +17,7 @@ import { clothDragger, withoutCloth } from './model-cloth.ts';
 import { firstStyleSkin } from './item-skin.ts';
 import { drain, PAUSE } from './steps.ts';
 import { attachedAs } from './model-attachments.ts';
-export { firstStyleSkin, wornSkin } from './item-skin.ts';
+export { firstStyleSkin, withoutStyles, wornSkin } from './item-skin.ts';
 import type { SoundSwap, VoiceCue } from './item-sounds.ts';
 
 /** A sprite of the game's sprite sheets shown in place of another (the minimap's hero icons are). */
