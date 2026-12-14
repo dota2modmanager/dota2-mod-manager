@@ -12,7 +12,7 @@
     "build:ui": "node tools/ui-build.mjs --force",
     "dist": "electron-builder --win",
     "dist:linux": "electron-builder --linux",
-    "dist:mac": "electron-builder --mac",
+    "dist:mac": "electron-builder --mac --arm64 --x64",
     "test": "node --test \"test/**/*.test.js\" \"test/**/*.test.ts\"",
     "lint": "eslint .",
     "typecheck": "node tools/typecheck.mjs",
@@ -144,13 +144,7 @@
     },
     "mac": {
       "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "arm64",
-            "x64"
-          ]
-        }
+        "dmg"
       ],
       "icon": "build/icon.png",
       "category": "public.app-category.utilities",
