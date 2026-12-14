@@ -6,13 +6,23 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { desktopEntry, firstLink, handleDeepLink, installDesktopEntry, modLinkUrl, parseModLink } from '../src/deep-links.ts';
+import { desktopEntry, firstLink, handleDeepLink, installDesktopEntry, macOpened, modLinkUrl, parseModLink, presetFilePath } from '../src/deep-links.ts';
 
 test('the link is found among the other arguments, and a missing command line is no link', () => {
   const argv = ['C:\\app\\Dota 2 Mod Manager.exe', '--allow-file-access', 'd2mm://preset/abc'];
   assert.equal(firstLink(argv), 'd2mm://preset/abc');
   assert.equal(firstLink(['app.exe', 'https://example.com']), undefined);
   assert.equal(firstLink(null), undefined);
+});
+
+test('a .d2mm opened from the file manager is found on the command line, as a path or a file URL', () => {
+  // Windows passes the path; a Linux file manager hands %u, a path or a file:// URL
+  assert.equal(firstLink(['C:\\app\\mm.exe', 'C:\\Users\\u\\Downloads\\My build.d2mm']), 'C:\\Users\\u\\Downloads\\My build.d2mm');
+  assert.equal(firstLink(['/opt/mm', 'file:///home/u/My%20build.D2MM']), '/home/u/My build.D2MM');
+  assert.equal(firstLink(['/opt/mm', '--flag=x.d2mm', 'https://x.com/a.d2mm']), undefined, 'a switch or a web address is no file');
+  assert.equal(firstLink(['/Users/u/build.d2mm']), undefined, 'the program itself is never what was opened');
+  assert.equal(presetFilePath('preset.zip'), null);
+  assert.equal(presetFilePath(42), null);
 });
 
 function fakeWindow({ destroyed = false } = {}) {
@@ -34,6 +44,41 @@ test('a preset link is parked and the window comes forward with what arrived', (
   handleDeepLink('d2mm://preset/CODE', { importPresetLink: (c) => { asked.push(c); return { ok: true }; }, win: () => w.win });
   assert.deepEqual(asked, ['CODE'], 'the importer gets the code, not the scheme');
   assert.deepEqual(w.log, [['show'], ['focus'], ['send', 'preset-link', { ok: true }]]);
+});
+
+test('a .d2mm is parked by the file importer and the window hears it as a preset link would', () => {
+  const w = fakeWindow();
+  const files: string[] = [];
+  const links: string[] = [];
+  const deps = {
+    importPresetLink: (c: string) => { links.push(c); return null; },
+    importPresetFile: (f: string) => { files.push(f); return { ok: true, preset: { id: 'p1' } }; },
+    win: () => w.win,
+  };
+  handleDeepLink('/Users/u/Downloads/build.d2mm', deps);
+  assert.deepEqual(files, ['/Users/u/Downloads/build.d2mm']);
+  assert.deepEqual(links, []);
+  assert.deepEqual(w.log, [['show'], ['focus'], ['send', 'preset-link', { ok: true, preset: { id: 'p1' } }]]);
+  // a refused file still reaches the window, which says why
+  handleDeepLink('/Users/u/broken.d2mm', { ...deps, importPresetFile: () => ({ error: 'not a preset' }) });
+  assert.deepEqual(w.log.at(-1), ['send', 'preset-link', { error: 'not a preset' }]);
+});
+
+test('on macOS what arrives before the window is up waits for it, and later arrivals go straight through', () => {
+  let up = false;
+  const taken: string[] = [];
+  let prevented = 0;
+  const e = { preventDefault: () => { prevented++; } };
+  const o = macOpened({ ready: () => up, take: (w) => taken.push(w) });
+  o.on(e, '/Users/u/build.d2mm');
+  o.on(e, 'd2mm://preset/X');
+  assert.deepEqual(taken, [], 'nothing to hand it to yet');
+  assert.equal(prevented, 2, 'macOS is told the app took both');
+  assert.deepEqual(o.drain(), ['/Users/u/build.d2mm', 'd2mm://preset/X']);
+  assert.deepEqual(o.drain(), [], 'each is handed over once');
+  up = true;
+  o.on(e, '/Users/u/next.d2mm');
+  assert.deepEqual(taken, ['/Users/u/next.d2mm']);
 });
 
 test('anything that is not a d2mm link is ignored, and a closed window is not touched', () => {

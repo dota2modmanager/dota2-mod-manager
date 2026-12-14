@@ -64,7 +64,7 @@ the code, not in this page.
 | [`src/cursor-maker-service.ts`](#srccursor-maker-servicets) | The service the cursor:* channels call (src/cursor-maker.ts): the game's cursors to draw over, |
 | [`src/cursor-maker.ts`](#srccursor-makerts) | A cursor set of the user's own (the Workshop's "Own cursor"): every cursor of the game drawn by the |
 | [`src/cursors.ts`](#srccursorsts) | Which cursor set is live, and which look a slot is wearing. |
-| [`src/deep-links.ts`](#srcdeep-linksts) | d2mm:// links: a preset or a single mod clicked anywhere on the system, and on Linux, telling |
+| [`src/deep-links.ts`](#srcdeep-linksts) | d2mm:// links: a preset or a single mod clicked anywhere on the system, a .d2mm preset file |
 | [`src/dev-harness.ts`](#srcdev-harnessts) | The switches that let a script drive the window: a screenshot after some clicks (MM_SHOT and |
 | [`src/diagnostics-files.ts`](#srcdiagnostics-filests) | What a support report reads off the disk: a folder's listing (names, sizes, dates, never the |
 | [`src/diagnostics-gather.ts`](#srcdiagnostics-gatherts) | The support report as the app gathers it, for the button that saves it (diag:export) and the |
@@ -3890,13 +3890,22 @@ export function createCursors({ installer, library, settings }: { installer: Cur
 
 ## src/deep-links.ts
 
-d2mm:// links: a preset or a single mod clicked anywhere on the system, and on Linux, telling
-the desktop that this program opens them.
+d2mm:// links: a preset or a single mod clicked anywhere on the system, a .d2mm preset file
+opened from the file manager, and on Linux, telling the desktop that this program opens them.
 
-Nothing installs from a link. A preset parks in the Presets tab exactly like a dropped file; a
-mod (d2mm://mod/...) opens its window in the catalog. The user decides either way. A link
-reaches the app three ways: on the command line of a cold start, from a second copy started
-with it, which hands it to the first and quits, and on macOS as an open-url event.
+Nothing installs from a link or a file. A preset parks in the Presets tab exactly like a file
+picked in the app; a mod (d2mm://mod/...) opens its window in the catalog. The user decides
+either way. Both reach the app three ways: on the command line of a cold start, from a second
+copy started with it, which hands it to the first and quits, and on macOS as an open-url or
+open-file event, the one that starts the app included (macOpened).
+
+### `presetFilePath`
+
+```ts
+export function presetFilePath(arg: unknown): string | null
+```
+
+The .d2mm file an argument names, as a path: a path itself, or a file:// URL a Linux file manager hands %u; else null.
 
 ### `firstLink`
 
@@ -3904,7 +3913,17 @@ with it, which hands it to the first and quits, and on macOS as an open-url even
 export function firstLink(argv: readonly unknown[] | null | undefined): string | undefined
 ```
 
-The first d2mm:// link on a command line, if there is one.
+The first d2mm:// link or .d2mm file on a command line, if there is one.
+
+### `macOpened`
+
+```ts
+export function macOpened({ ready, take }: { ready: () => boolean; take: (what: string) => void })
+```
+
+macOS hands a link (open-url) or a double-clicked .d2mm (open-file) over as an event, and the one
+that starts the app arrives before there is a window or a Presets to take it. Those wait in
+`drain` for the window's first load; later ones go straight to `take`.
 
 ### `ModLink`
 
@@ -3935,11 +3954,11 @@ says nothing about the mod.
 ### `handleDeepLink`
 
 ```ts
-export function handleDeepLink(url: string | null | undefined, { importPresetLink, win }: { importPresetLink: (code: string) => unknown; win: () => LinkWindow | null | undefined; }): void
+export function handleDeepLink(url: string | null | undefined, { importPresetLink, importPresetFile, win }: { importPresetLink: (code: string) => unknown; /** a .d2mm, parked the way the app's own import parks it */ importPresetFile?: (file: string) => unknown; win: () => LinkWindow | null | undefined; }): void
 ```
 
-Take a link in: a preset is parked, a mod is looked up by the window, and the window comes
-forward and is told what arrived. Anything that is not a d2mm:// link is ignored.
+Take a link or a .d2mm in: a preset is parked, a mod is looked up by the window, and the window
+comes forward and is told what arrived. Anything that is neither is ignored.
 
 ### `focusRestart`
 

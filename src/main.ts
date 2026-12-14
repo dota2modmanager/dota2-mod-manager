@@ -44,7 +44,7 @@ import { PRIVILEGED_SCHEME, servePreviews } from './preview-cache.ts';
 import { jailLogTo, jailRoots, jailThisRun } from './write-jail.ts';
 import { createAppLog } from './app-log.ts';
 import { releaseNotes } from './release-notes.ts';
-import { firstLink, focusRestart, handleDeepLink, installDesktopEntry } from './deep-links.ts';
+import { firstLink, macOpened, focusRestart, handleDeepLink, installDesktopEntry } from './deep-links.ts';
 import { matchModeForApp, type MatchMode } from './match-app.ts';
 import { createMainWindow, clampZoom, workAreaFrom } from './main-window.ts';
 import { attachDevHarness } from './dev-harness.ts';
@@ -123,12 +123,14 @@ let presets: ReturnType<typeof createServices>['presets'] | null = null;
 // Presets, a mod opens in the catalog, and nothing is installed from the link itself.
 const takeLink = (url: string | null | undefined) => handleDeepLink(url, {
   importPresetLink: (code) => presets?.importPresetLink(code) ?? null,
+  importPresetFile: (file) => presets?.importPresetFile(file) ?? null,
   win: windowOpen,
 });
 
 // One running copy only: two instances writing manifest.json would race each other, and a link
 // clicked while the app is open must reach the window that already exists.
 // A copy in the tray (src/tray.ts) holding the lock gives way to the uninstaller's run, which waits for it.
+const osOpened = macOpened({ ready: () => !!presets && windowOpen()?.webContents.isLoading() === false, take: takeLink });
 const firstLock = app.requestSingleInstanceLock();
 const locked = firstLock ? Promise.resolve(true) : IS_UNINSTALL ? lockOnceFreed(app) : Promise.resolve(false);
 if (!firstLock && !IS_UNINSTALL) {
@@ -144,7 +146,8 @@ if (!firstLock && !IS_UNINSTALL) {
     }
     takeLink(firstLink(argv));
   });
-  app.on('open-url', (e, url) => { e.preventDefault(); takeLink(url); }); // macOS
+  app.on('open-url', osOpened.on); // macOS: a link, and a double-clicked .d2mm below
+  app.on('open-file', osOpened.on);
 }
 
 Promise.all([locked, app.whenReady()]).then(([ok]) => (ok ? start() : app.quit())).catch((e) => diag(`whenReady FAIL: ${(e as Error)?.stack || e}`));
@@ -282,9 +285,9 @@ async function start(): Promise<void> {
   attachDevHarness(opened, { diag, appRoot, quit: () => app.quit() });
   diag('createWindow done');
   opened.webContents.on('did-finish-load', () => { gameWatch.stop(); gameWatch.start(); });
-  // launched BY a link (cold start): the renderer has to exist before it can be told
+  // launched BY a link or a .d2mm, or handed them by macOS before now: told once the page is up
   const cold = firstLink(process.argv);
-  if (cold) opened.webContents.once('did-finish-load', () => takeLink(cold));
+  opened.webContents.once('did-finish-load', () => [cold, ...osOpened.drain()].forEach(takeLink));
   presenceStatus.apply();
 
   /* Auto-update, packaged builds only. src/updater.ts holds it, including which channel this copy
