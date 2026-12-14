@@ -34,7 +34,7 @@ cargo run -p mm-gpui
 - Rust 1.100 or newer: GPUI 0.3 needs it. `rust-toolchain.toml` asks rustup for it in this folder
   only.
 - Linux needs the development files of xkbcommon-x11 to link: `sudo apt install libxkbcommon-x11-dev`.
-- `MM_GPUI_PAGE=mymods`, `presets`, `settings` or `cat:<category id>` opens on that page, and
+- `MM_GPUI_PAGE=mymods`, `presets`, `settings`, `items`, `hero:<hero id>` or `cat:<category id>` opens on that page, and
   `MM_GPUI_SEARCH=<words>` fills in the search.
 - `RUST_LOG=debug` shows what GPUI says. Without a logger it says nothing at all.
 
@@ -51,13 +51,14 @@ mod's window once the catalog is in.
 
 | Screen | State |
 | --- | --- |
-| Title bar, status bar | Tabs, the Mods switch (`mods:setMaster`), Play (`game:launch`), the progress bar. Search does nothing yet |
+| Title bar, status bar | Tabs, the Mods switch (`mods:setMaster`), Play (`game:launch`), the progress bar, the search across the catalog |
 | Catalog | Category rail, front page (recently added, category tiles), a category's mod cards |
 | Mod window | Picture, styles, Install (`mods:install`) and Remove. Tools, guides and sites do not open yet |
 | My mods | Switch on and off, Delete, Enable or Disable all or the ticked ones. No import, packs or order yet |
 | Settings | The behaviour switches save; the folder, languages and theme are shown, not changed yet |
 | Presets | Save what is on, Apply or Revert, Install a received one, Delete; pictures and counts. No share or import yet |
-| Items, Workshop, profile, event | Not yet |
+| Items | Heroes by attribute with their portraits, a hero's slots, each slot's items with their icons and rarity, worn or taken off with a press (`cosmetics:pick`, `mods:remove`), a hero's sets put on whole (`cosmetics:pickSet`). No styles, effects, looks or drafts yet, nor the world's slots (weather, couriers) |
+| Workshop, profile, event | Not yet |
 | Hero preview | Not yet: mm-render draws it off-screen, the window has to show its frames |
 
 ## Porting a feature from the Node.js app

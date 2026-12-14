@@ -4,6 +4,8 @@
 mod backend;
 mod chrome;
 mod data;
+mod game_pictures;
+mod items_data;
 mod pages;
 mod previews;
 mod text_input;
@@ -84,6 +86,17 @@ pub struct Shell {
     /// MM_GPUI_PAGE=mod:<category>/<name>: the mod to open once the catalog is in
     open_on_load: Option<(String, String)>,
     previews: Previews,
+    /// game pictures asked for this frame, sent together after it (game_pictures.rs)
+    picture_queue: Vec<String>,
+    /// Items: the builder's answer, the hero open and what its page shows, the page's search, and
+    /// the item or set going on
+    items: Option<items_data::ItemsData>,
+    items_loading: bool,
+    items_hero: Option<String>,
+    items_view: pages::ItemView,
+    items_input: Entity<TextInput>,
+    items_query: String,
+    busy_item: Option<String>,
 }
 
 impl Shell {
@@ -126,6 +139,12 @@ impl Shell {
         .detach();
 
         let preset_input = cx.new(|cx| TextInput::new("Name of the new preset", cx));
+        let items_input = cx.new(|cx| TextInput::new("Find a hero or an item…", cx));
+        cx.subscribe(&items_input, |this, input, _: &text_input::Changed, cx| {
+            this.items_query = input.read(cx).text().trim().to_string();
+            cx.notify();
+        })
+        .detach();
 
         let mut me = Shell {
             backend,
@@ -153,12 +172,25 @@ impl Shell {
             modal: None,
             open_on_load: None,
             previews: Previews::new(),
+            picture_queue: vec![],
+            items: None,
+            items_loading: false,
+            items_hero: None,
+            items_view: pages::ItemView::Sets,
+            items_input,
+            items_query: String::new(),
+            busy_item: None,
         };
         // MM_GPUI_PAGE=mymods | settings | cat:<category id> | mod:<category id>/<name>: where the window opens
         match std::env::var("MM_GPUI_PAGE").as_deref() {
             Ok("mymods") => me.page = Page::MyMods,
             Ok("settings") => me.page = Page::Settings,
             Ok("presets") => me.page = Page::Presets,
+            Ok("items") => me.page = Page::Items,
+            Ok(p) if p.starts_with("hero:") => {
+                me.page = Page::Items;
+                me.items_hero = Some(p[5..].to_string());
+            }
             Ok(p) if p.starts_with("cat:") => me.category = Some(p[4..].to_string()),
             Ok(p) if p.starts_with("mod:") => {
                 if let Some((cat, name)) = p[4..].split_once('/') {
@@ -350,7 +382,7 @@ impl Render for Shell {
             Page::Catalog => self.catalog_page(window, cx).into_any_element(),
             Page::MyMods => self.my_mods_page(cx).into_any_element(),
             Page::Settings => self.settings_page(cx).into_any_element(),
-            Page::Items => pages::not_ported("Items").into_any_element(),
+            Page::Items => self.items_page(window, cx),
             Page::Workshop => pages::not_ported("Workshop").into_any_element(),
             Page::Presets => self.presets_page(cx).into_any_element(),
         };

@@ -13,6 +13,7 @@ gpui_platform = { version = "0.3", features = ["x11", "wayland"] }
 mm-core.workspace = true
 serde_json.workspace = true
 env_logger = "0.11"
+base64 = "0.23"
 futures = "0.3"
 unicode-segmentation = "1"
 log = "0.4"

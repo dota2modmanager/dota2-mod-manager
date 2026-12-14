@@ -1,4 +1,5 @@
 mod catalog;
+mod items;
 mod mod_window;
 mod my_mods;
 mod presets;
@@ -6,6 +7,7 @@ mod settings;
 
 use gpui::{div, prelude::*, px, Div};
 
+pub use items::ItemView;
 pub use mod_window::ModWindow;
 
 use crate::theme::*;

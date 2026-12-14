@@ -3288,6 +3288,7 @@ dependencies = [
 name = "mm-gpui"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "env_logger",
  "futures",
  "gpui",

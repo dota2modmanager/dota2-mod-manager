@@ -46,3 +46,29 @@ fn decode(pic: mm_core::preview_cache::Picture) -> Option<Arc<Image>> {
     };
     Some(Arc::new(Image::from_bytes(format, pic.bytes)))
 }
+
+/// A picture the core answers as a data URI (game_icons.rs `cached_uri`): item icons and hero
+/// portraits out of the game.
+pub fn from_data_uri(uri: &str) -> Option<Arc<Image>> {
+    use base64::Engine;
+    let (head, body) = uri.strip_prefix("data:")?.split_once(',')?;
+    let format = match head.split(';').next()? {
+        "image/png" => ImageFormat::Png,
+        "image/jpeg" => ImageFormat::Jpeg,
+        "image/webp" => ImageFormat::Webp,
+        "image/gif" => ImageFormat::Gif,
+        _ => return None,
+    };
+    let bytes = base64::engine::general_purpose::STANDARD.decode(body).ok()?;
+    Some(Arc::new(Image::from_bytes(format, bytes)))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_data_uri_is_read_by_its_type() {
+        assert!(super::from_data_uri("data:image/png;base64,iVBORw0KGgo=").is_some());
+        assert!(super::from_data_uri("data:text/plain;base64,aGk=").is_none());
+        assert!(super::from_data_uri("mm-icon://x").is_none());
+    }
+}
