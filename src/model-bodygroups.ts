@@ -64,6 +64,30 @@ export function withoutMeshes(model: Buffer): Buffer | null {
 }
 
 /**
+ * The groups to set on a model worn while the hero is at an arcana `level` (src/hero-preview-picks.ts
+ * arcanaLevel): `groups`, with the model's "arcana" group at that choice. Planetfall's bracers have
+ * "arcana_@0" (a dummy), "@1" (the cyan arms) and "@2" (the orange ones, named ..._style1), and the
+ * model shows only the dummy by default: the game picks the choice, so a preview that sets nothing
+ * draws both arms. A level past the model's last choice is read as the last one: the Earthshaker
+ * arms that end at "@1" (empty) drop their left bracer in Planetfall's second style as in its first,
+ * and Razor's gold helmet blade, with only "@0", stays on. At level 0, or for a model without the
+ * group or one an item already sets, `groups` is returned unchanged.
+ */
+export function arcanaGroups(model: Buffer | null, groups: Map<string, number> | undefined, level: number): Map<string, number> | undefined {
+  if (!model || level <= 0 || groups?.has('arcana')) return groups;
+  let last = -1;
+  try {
+    const kv = readKv3(resourceBlock(model, 'DATA').data);
+    const names = kv.root.kind === 'object' ? kv.root.members.get('m_meshGroups') : null;
+    for (const n of names?.kind === 'array' ? names.items : []) {
+      const m = n.kind === 'string' ? CHOICE.exec(n.value) : null;
+      if (m && m[1].toLowerCase() === 'arcana') last = Math.max(last, Number(m[2]));
+    }
+  } catch { return groups; }
+  return last < 0 ? groups : new Map(groups).set('arcana', Math.min(level, last));
+}
+
+/**
  * The names of the meshes these groups turn off: the toolchain exports every mesh of a model
  * whatever its mask, so the 3D preview hides them by name.
  */

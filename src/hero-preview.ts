@@ -22,7 +22,7 @@ import { styleOf, withStyle } from './item-builder-styles.ts';
 import { sharedVpkIndex, type VpkIndex } from './vpk.ts';
 import { personaLayouts, portraitKeys as personaPortraitKeys } from './item-builder-personas.ts';
 import { pickModels } from './item-builder-refits.ts';
-import { hiddenMeshes } from './model-bodygroups.ts';
+import { arcanaGroups, hiddenMeshes } from './model-bodygroups.ts';
 import { ITEM_EFFECTS } from './item-builder-effects.ts';
 import { effectsOf, unusualItemEffect } from './item-builder-unusual.ts';
 import { idleSequence, itemModifiers, loadoutSequence, modelSequences, motionList, wearableClip, type Motion } from './model-loadout.ts';
@@ -33,7 +33,7 @@ import type { UnusualEffect } from './unusual-effects.ts';
 import { itemParticles, modelAttachments, particleDef, particleTextures, type Attachment, type ParticleDef } from './particle-spec.ts';
 import type { createModelGlb } from './model-glb.ts';
 import type { Library } from './library.ts';
-import { bodySkinFor, entityModel, itemModelForPick, monkeyKingCrown, personaPreviewSlots, previewEquipment, previewBladeReplacements, previewCrestParticles, previewHeroParticles, previewStockHead, previewParticleReplacements, wornExtras, wornSkin } from './hero-preview-picks.ts';
+import { arcanaLevel, bodySkinFor, entityModel, itemModelForPick, monkeyKingCrown, personaPreviewSlots, previewEquipment, previewBladeReplacements, previewCrestParticles, previewHeroParticles, previewStockHead, previewParticleReplacements, wornExtras, wornSkin } from './hero-preview-picks.ts';
 import type { PreviewSlot } from './hero-preview-picks.ts';
 
 export { entityModel, wornExtras, wornSkin } from './hero-preview-picks.ts';
@@ -92,7 +92,7 @@ export function createHeroPreview({ glb, library, gamePath, vanilla, pedestals =
     let wornScale: number | null = null;
     const modifiers: string[] = [], bodyFx: string[] = [];
     const replacements = new Map<string, string>();
-    let authoredBodySkin: number | undefined; const bodySkinVisuals: { visuals: string; item: string }[] = [];
+    let authoredBodySkin: number | undefined, level = 0; const bodySkinVisuals: { visuals: string; item: string }[] = [];
     const swaps = new Map<string, Map<string, string>>();
     const given = new Map((personaLayouts(text).get(hero.replace(/^npc_dota_hero_/, ''))?.parts || []).map((x) => [x.slot, x.given?.id]));
     const installed = library.list().filter((r) => r.categoryId === 'cosmetic' && r.enabled !== false && r.itemId);
@@ -127,7 +127,7 @@ export function createHeroPreview({ glb, library, gamePath, vanilla, pedestals =
       const bodySlot = s.slot.endsWith(':hero_base');
       const swap = (styled && entityModel(styled.visuals, hero)) || picked?.body || (ioBody || (bodySlot && rec) ? model : null);
       if (swap) body = normalizeAssetPath(swap);
-      if (rec && styled?.visuals) bodySkinVisuals.push({ visuals: styled.visuals, item: String(rec.itemId) });
+      if (rec && styled?.visuals) bodySkinVisuals.push({ visuals: styled.visuals, item: String(rec.itemId) }); level = Math.max(level, arcanaLevel(visuals, chosenStyle));
       if (block) modifiers.push(...crestActivities(text, String(rec?.itemId), styled?.applied ? styled.visuals : block.text), ...(String(rec?.itemId) === '7571' ? ['aeons'] : []));
       const fx = previewCrestParticles(itemParticles(styled?.applied ? styled.visuals : picked?.block || worn?.text || ''), model, String(rec?.itemId ?? ''), ix);
       const fallbackSkin = Number(worn && itemFields(text, worn).get('skin')) || 0;
@@ -159,10 +159,10 @@ export function createHeroPreview({ glb, library, gamePath, vanilla, pedestals =
       for (const [slot, made] of swaps) if (slot !== x.slot) x.model = normalizeAssetPath(made.get(x.model) || x.model);
       const file = ix.read(x.model.replace(/\.vmdl$/i, '.vmdl_c'));
       x.clip = wearableClip(modelSequences(file));
-      const off = hides.get(x.model);
+      const off = arcanaGroups(file, hides.get(x.model), level);
       if (off && file) x.hidden = hiddenMeshes(file, off);
     }
-    const bodyFile = ix.read(body.replace(/\.vmdl$/i, '.vmdl_c')), bodyOff = hides.get(body);
+    const bodyFile = ix.read(body.replace(/\.vmdl$/i, '.vmdl_c')), bodyOff = arcanaGroups(bodyFile, hides.get(body), level);
     const hidden = bodyOff && bodyFile ? hiddenMeshes(bodyFile, bodyOff) : [];
     const seqs = modelSequences(bodyFile);
     const clip = loadoutSequence(seqs, modifiers) ?? (hero === 'npc_dota_hero_wisp' ? wearableClip(seqs) : null);

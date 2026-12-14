@@ -1,7 +1,7 @@
 /* Body groups as a model's own default (src/model-bodygroups.ts). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hiddenMeshes, withBodygroups, withoutMeshes } from '../src/model-bodygroups.ts';
+import { arcanaGroups, hiddenMeshes, withBodygroups, withoutMeshes } from '../src/model-bodygroups.ts';
 import { numberOf, readKv3 } from '../src/kv3.ts';
 import { resourceBlock } from '../src/resource.ts';
 import { encodeKv3, resource, rerl, type V } from './helpers/kv3-build.ts';
@@ -55,4 +55,36 @@ test('the meshes of a choice turned off are named, for the preview to hide', () 
   ]);
   assert.deepEqual(hiddenMeshes(m, new Map([['upper', 1]])), ['upper']);
   assert.deepEqual(hiddenMeshes(m, new Map([['nothing', 1]])), []);
+});
+
+/** A model shaped like Planetfall's refit bracers: a dummy shown by default, and one mesh per style
+ *  under the "arcana" group's choices 1 and 2. */
+const arcanaModel = (choices: string[]): Buffer => resource([
+  ['CTRL', encodeKv3({ obj: [['embedded_meshes', { objs: choices.map((name, i) => [['name', { str: name }], ['mesh_index', { int: i }]]) }]] })],
+  ['RERL', rerl([])],
+  ['DATA', encodeKv3({ obj: [
+    ['m_meshGroups', { arr: choices.map((name, i): V => ({ str: `arcana_@${i}_#&${name}` })) }],
+    ['m_nDefaultMeshGroupMask', { i64: 1 }],
+    ['m_refMeshGroupMasks', { i32s: choices.map((_, i) => 1 << i) }],
+  ] })],
+]);
+
+test('the arcana level picks the choice of a worn model\'s "arcana" group, one style\'s meshes', () => {
+  const bracers = arcanaModel(['_dummy', 'arms', 'arms_style1']);
+  // Planetfall in its first style is level 1, the cyan arms; in its second, level 2, the orange
+  assert.deepEqual(hiddenMeshes(bracers, arcanaGroups(bracers, undefined, 1)!), ['_dummy', 'arms_style1']);
+  assert.deepEqual(hiddenMeshes(bracers, arcanaGroups(bracers, undefined, 2)!), ['_dummy', 'arms']);
+  // what an item sets for itself is kept beside it
+  assert.deepEqual([...arcanaGroups(bracers, new Map([['head', 1]]), 1)!], [['head', 1], ['arcana', 1]]);
+});
+
+test('a level past a model\'s last choice takes the last; no level, no group or one already set changes nothing', () => {
+  const stock = arcanaModel(['es_bracer_left', 'empty']);
+  assert.deepEqual(arcanaGroups(stock, undefined, 2), new Map([['arcana', 1]]));
+  assert.equal(arcanaGroups(stock, undefined, 0), undefined);
+  const own = new Map([['arcana', 0]]);
+  assert.equal(arcanaGroups(stock, own, 2), own);
+  assert.equal(arcanaGroups(model(['head_@0_#&0'], 1), undefined, 1), undefined);
+  assert.equal(arcanaGroups(null, undefined, 1), undefined);
+  assert.equal(arcanaGroups(Buffer.from('not a model'), undefined, 1), undefined);
 });
