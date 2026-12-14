@@ -65,6 +65,14 @@ export function HeroModal({ m, actions }: { m: HeroModalModel; actions: HeroModa
         <span className="hub-attr" aria-hidden="true" />
         <div className="modal-title">{name}</div>
         <span className="ward-state">{m.changed ? L`Изменено ${m.changed} из ${m.slots.length}` : m.over.length ? L`Поверх стоит мод из каталога` : L`Всё стандартное`}</span>
+        {m.pending > 0 && (
+          <span className="ward-pending" id="wardPending" role="status">
+            <span className="ms" aria-hidden="true">pending</span>{L`Не надето: ${m.pending}`}
+            <button className="btn btn-sm btn-ghost" id="wardDiscard" disabled={m.busy} title={L`Забыть выбор, который ещё не надет`} onClick={actions.discard}>
+              {L`Сбросить`}
+            </button>
+          </span>
+        )}
         {m.held && (
           <span className="ward-paused" id="wardPaused" title={L`Приостановлено матч-режимом`}>
             <span className="ms" aria-hidden="true">pause_circle</span>{L`Приостановлено матч-режимом`}
@@ -120,7 +128,7 @@ export function HeroModal({ m, actions }: { m: HeroModalModel; actions: HeroModa
           )}
           <div className="ward-rail-sep" />
           {m.slots.map((s) => (
-            <div key={s.slot} className={`ward-rail-row ${s.liveName ? 'on' : ''} ${s.held ? 'held' : ''}`}>
+            <div key={s.slot} className={`ward-rail-row ${s.liveName ? 'on' : ''} ${s.held ? 'held' : ''} ${s.staged ? 'staged' : ''}`}>
               <button role="tab" className={`ward-rail-tab ${m.tab === s.slot ? 'active' : ''}`} aria-selected={m.tab === s.slot}
                 data-item-slot={s.slot} title={s.held ? L`Приостановлено матч-режимом` : undefined} onClick={() => actions.tab(s.slot)}>
                 {s.liveName
@@ -130,7 +138,10 @@ export function HeroModal({ m, actions }: { m: HeroModalModel; actions: HeroModa
                   <span className="ward-rail-label card-name">{s.label}</span>
                   <span className="ward-rail-sub">
                     {s.held && <span className="ms ward-rail-pause" aria-hidden="true">pause_circle</span>}
-                    {s.liveName ? cosmeticName(s.liveName) : (s.options ? `${L`Стандартный`} · ${s.options}` : L`Стандартный`)}
+                    {s.staged
+                      // chosen here, not on yet: the button at the bottom puts it on with the others
+                      ? <span className="ward-rail-staged" title={L`Выбрано, ещё не надето`}><span className="ms" aria-hidden="true">arrow_forward</span>{cosmeticName(s.staged)}</span>
+                      : s.liveName ? cosmeticName(s.liveName) : (s.options ? `${L`Стандартный`} · ${s.options}` : L`Стандартный`)}
                   </span>
                 </span>
               </button>

@@ -45,7 +45,10 @@ npm run e2e              # install, switch and remove a mod by clicking through 
 The seeder copies `gameinfo.gi` out of your real installation and builds a `pak01_dir.vpk` with
 the game's own `items_game.txt`, so slot allocation, load order, the schema patch and language
 folders behave the way they do in a real install. It downloads around fourteen real mods from the
-catalog, because synthetic VPKs agree with our own parser and prove nothing.
+catalog, because synthetic VPKs agree with our own parser and prove nothing. It looks for the game
+in the usual Windows Steam folders; elsewhere, such as a Steam library on Linux, name it with
+`MM_DOTA_GAME=".../steamapps/common/dota 2 beta/game" npm run sandbox:seed`. Without a game it
+writes stubs, and the item builder's scenarios have nothing to build.
 
 `npm run e2e` needs none of those downloads and no network. It writes a fixture mod into the
 app's caches, starts the app twice, clicks through install, switch off, switch on and remove, and

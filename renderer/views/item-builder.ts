@@ -25,7 +25,7 @@ import { cosmeticName } from '../ui/cosmetic-name.ts';
 import { loadCosmeticIcons } from '../ui/cosmetic-icons.ts';
 import { cosmeticSlotList, slotData } from './catalog/lists.ts';
 import { openOverlay, sharesOverlay, takeOverlay } from './catalog/overlay.ts';
-import type { CosmeticOption, CosmeticSet, CosmeticSlot } from '../catalog/types.ts';
+import type { CosmeticOption, CosmeticSet, CosmeticSlot, SlotPick } from '../catalog/types.ts';
 import type { SlotPaneActions, SlotPaneModel, SlotView } from '../catalog/builder/model.ts';
 import type { ScreenActions } from '../catalog/screen/model.ts';
 import { castHide, eventNow, hideVote, isStashId, seizeItem, withStashes } from '../event/hide.ts';
@@ -150,8 +150,9 @@ const GROUPS: EffectGroup[] = ['kinetic', 'unusual', 'seasonal', 'courier'];
 
 const facts = (o: { rarity?: string; date?: string }) => ({ rarity: o.rarity || '', rarityName: rarityName(o.rarity), year: (o.date || '').slice(0, 4) });
 
-/** What a slot's pane shows and what its controls do; null for a slot the game no longer has. redraw: the window again. */
-export function slotPane(st: SlotState, redraw: () => void): { m: SlotPaneModel; actions: SlotPaneActions } | null {
+/** What a slot's pane shows and what its controls do; null for a slot the game no longer has. redraw: the window again;
+ *  apply: its button, which the hero window answers for all its slots at once. */
+export function slotPane(st: SlotState, redraw: () => void, apply: () => void): { m: SlotPaneModel; actions: SlotPaneActions } | null {
   const data = slotData(st.slot);
   if (!data) return null;
   const live = pickedIn(st.slot);
@@ -261,27 +262,28 @@ export function slotPane(st: SlotState, redraw: () => void): { m: SlotPaneModel;
         st.targetItemId = id;
         redraw();
       },
-      apply: () => void applySlot(st, chosen, redraw),
+      apply,
       hide: () => { void castHide(data, st.selectedId, chosen?.name ?? '', redraw); },
     },
   };
 }
 
-async function applySlot(st: SlotState, chosen: CosmeticOption | null | undefined, redraw: () => void): Promise<void> {
+/**
+ * What a slot's pane would change in the game, as the hero window puts it on with the other slots
+ * (views/item-hero.ts): null when the pane shows what is on. itemId '' takes the slot's pick off.
+ */
+export function pendingPick(st: SlotState): SlotPick | null {
   const data = slotData(st.slot);
-  if (!data || !cat) return;
-  const act = stagedItemAction(data.effects, pickedIn(st.slot), st);
-  // taking a pick off puts the stock item back, which has no id of its own
-  const look = act.remove ? { id: '', name: L`Стандартный` } : chosen;
-  if (act.off || !look) return;
-  st.busy = true;
-  redraw();
-  try {
-    await cat.pickCosmetic(st.slot, look, !!act.remove, effectKey(data.effects, st.effectIds, st.style, st.donor), st.targetItemId);
-  } finally {
-    st.busy = false;
-    redraw();
-  }
+  if (!data) return null;
+  const act = stagedItemAction(data.effects, pickedIn(st.slot), { ...st, busy: false });
+  if (act.off) return null;
+  if (act.remove) return { slot: st.slot, itemId: '' };
+  const chosen = [...emptyOption(data), ...data.options].find((o) => o.id === st.selectedId);
+  if (!chosen) return null;
+  return {
+    slot: st.slot, itemId: st.selectedId, name: chosen.name, effectId: effectKey(data.effects, st.effectIds, st.style, st.donor),
+    ...(st.targetItemId ? { targetItemId: st.targetItemId } : {}),
+  };
 }
 
 /** Take what is on a slot off, the stock item back (the hero window's "Снять"). */

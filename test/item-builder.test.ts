@@ -791,6 +791,44 @@ test("a saved look goes on in one write, and the hero's other picks go off, kept
   assert.equal(picks().find((r) => r.slot === 'item:sniper:back')?.targetItemId, '9951', 'keeping the same set piece keeps its replacement target');
 });
 
+test("the hero window's choices in several slots go on in one write, and the hero's other slots keep theirs", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'd2mm-many-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const game = path.join(dir, 'game');
+  fs.mkdirSync(path.join(game, 'dota'), { recursive: true });
+  fs.writeFileSync(path.join(game, 'dota', 'pak01_dir.vpk'), vpk.buildVpk([entry(schema.SCHEMA_REL, itemSetTable())]));
+  const library = new Library(path.join(dir, 'lib'));
+  let writes = 0;
+  const settings = settingsIn({ dotaGamePath: game, schemaPatch: false }, (k) => { if (k === 'schemaStamp') writes++; });
+  const service = createSchemaService({ settings, library, installer: NO_INSTALLER, userDataDir: dir });
+  const picks = () => library.list().filter((r) => r.categoryId === 'cosmetic' && r.enabled !== false);
+
+  service.pickCosmetic('item:sniper:hero_base', '9970', 'Sniper Arcana');
+  service.pickCosmetic('item:sniper:head', '9457', 'No visuals here');
+  const back = service.pickCosmetic('item:sniper:back', '9951', 'Sniper Spare Cape')!;
+  // a replacement the game cannot take refuses the lot, before anything changed
+  assert.throws(() => service.pickMany('item:sniper:', [
+    { slot: 'item:sniper:head', itemId: '' },
+    { slot: 'item:sniper:back', itemId: '9455', targetItemId: '9457' },
+  ]), /cannot replace/i);
+  assert.deepEqual(picks().map((r) => r.slot).sort(), ['item:sniper:back', 'item:sniper:head', 'item:sniper:hero_base']);
+  writes = 0;
+  const res = service.pickMany('item:sniper:', [
+    { slot: 'item:sniper:head', itemId: '' },
+    { slot: 'item:sniper:back', itemId: '9455', name: 'Golden Full-Bore Bonanza', effectId: 'fire', targetItemId: '9951' },
+    { slot: 'item:bloodseeker:weapon', itemId: '9953', name: 'not this hero' },
+  ]);
+  assert.deepEqual(res, { applied: 2, picks: 3 }, "another hero's slot is skipped and counted");
+  assert.equal(writes, 1, 'one write for every slot');
+  assert.deepEqual(picks().map((r) => [r.slot, r.itemId, r.effectId || '', r.targetItemId || '']).sort(), [
+    ['item:sniper:back', '9455', 'fire', '9951'],
+    ['item:sniper:hero_base', '9970', '', ''],
+  ], 'the head came off, the back changed, and the arcana no choice was made on stayed');
+  assert.equal(library.find(back.id)?.enabled, false, 'the item swapped out is kept in My mods, as a single pick keeps it');
+  assert.equal(library.list().some((r) => r.slot === 'item:sniper:head'), false, 'a pick taken off goes, as the take-off button removes it');
+  assert.throws(() => service.pickMany('item:../:', []), /Look not found/);
+});
+
 /** A hero's stock base and its arcana, as items_game has Juggernaut's: a whole other hero model,
  *  an activity modifier, two styles, and a swap for another unit's model that is not the hero's. */
 function arcanaTable() {

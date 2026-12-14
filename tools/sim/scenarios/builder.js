@@ -1,12 +1,13 @@
 /**
  * The item builder the way a player uses it: Cosmetics → Items, a hero, its sets, one set put on
- * whole, then one of its pieces opened and given two effects. After each write,
- * tools/sim/dota.js asks whether the game would load the item table the app built, and every
- * model and particle a changed block points at.
+ * whole, then one of its pieces opened and given two effects, then two slots chosen and put on with
+ * one press. After each write, tools/sim/dota.js asks whether the game would load the item table
+ * the app built, and every model and particle a changed block points at.
  *
  * What the app promises (src/item-builder.ts, src/schema-service.ts pickSet):
  *   - a whole set goes on in one write, each piece as its own row in My mods;
  *   - a piece's effects change that piece's row, not add one;
+ *   - what is chosen on several slots waits there and goes on with one press (src/schema-cosmetics.ts pickMany);
  *   - the files the build points at are in the table's own pack or the game's.
  *
  * It needs a game table with items in it. The sandbox copies the real one when the machine has
@@ -102,6 +103,29 @@ module.exports = async function builder(sim) {
   seen = dota.checkGame(game);
   sim.check('the game would load the table with the effects, and every particle they point at', seen.ok, seen.problems.join(' | '));
   await sim.shot('effects-on');
+
+  // ---- two slots chosen one after the other, put on with one press ----
+  // going to the next slot used to drop the choice made on this one: each item took its own press
+  const slots = await sim.js(`[...document.querySelectorAll('.ward-rail-row.on [data-item-slot]')].map((b) => b.dataset.itemSlot).slice(0, 2)`);
+  if (!sim.check('the hero wears two slots to choose on', slots.length === 2, JSON.stringify(slots))) return;
+  for (const slot of slots) {
+    await sim.click(`[data-item-slot="${slot}"]`);
+    await sim.until(`document.querySelector('[data-item-option=""]')`, 5000);
+    await sim.still();
+    await sim.click('[data-item-option=""]');
+    await sim.until(`document.querySelector('[data-item-option=""]')?.getAttribute('aria-pressed') === 'true'`, 1500);
+  }
+  const waiting = await sim.js(`({ rows: [...document.querySelectorAll('.ward-rail-row.staged [data-item-slot]')].map((b) => b.dataset.itemSlot),
+    button: document.getElementById('itemApplyBtn')?.textContent || '' })`);
+  sim.check('the first slot keeps its choice while the second is chosen, and the button counts both',
+    waiting.rows.length === 2 && /\(2\)/.test(waiting.button), JSON.stringify(waiting));
+  await sim.shot('two-waiting');
+  await sim.click('#itemApplyBtn');
+  await sim.until(`${applied} && !document.querySelector('.ward-rail-row.staged')`, 30000);
+  const left = (await picks()).filter((r) => r.on && slots.includes(r.slot));
+  sim.check('one press takes both slots back to the stock item', !left.length, JSON.stringify(left));
+  seen = dota.checkGame(game);
+  sim.check('the game would load the table after the two slots changed', seen.ok, seen.problems.join(' | '));
 
   // ---- leave it as found ----
   await sim.key('Escape');

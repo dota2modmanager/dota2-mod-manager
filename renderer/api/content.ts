@@ -2,7 +2,7 @@
  * schema and the free cosmetics it enables, the pictures, the Source 2 toolchain, what the network
  * told the app, and presets. */
 import type { CatalogData } from '../catalog/data.ts';
-import type { CosmeticSet, CosmeticSlot, HeroAttribute, LookPick } from '../catalog/types.ts';
+import type { CosmeticSet, CosmeticSlot, HeroAttribute, LookPick, SlotPick } from '../catalog/types.ts';
 import type { HudPart } from '../catalog/hud/parts.ts';
 import type { LibRecord, RepairState } from '../library/types.ts';
 import type { Dialog, Reply } from './reply.ts';
@@ -175,6 +175,8 @@ export interface CosmeticsApi {
   /** style: the look each piece that has it goes on in, 0 for the first */
   pickSet: (setId: string, style?: number) => Promise<Reply<{ applied: number; pieces: number }>>;
   wearLook: (hero: string, picks: LookPick[]) => Promise<Reply<{ applied: number; picks: number }>>;
+  /** what the hero window's slots were given, put on in one write; the hero's other slots keep theirs. itemId '' takes a slot's pick off */
+  pickMany: (hero: string, picks: SlotPick[]) => Promise<Reply<{ applied: number; picks: number }>>;
   /** every hero in their best look: the most prized set, its arcana and immortals over it; keepWorn (the default) leaves a hero already wearing a pick as it is */
   dressAll: (keepWorn?: boolean) => Promise<Reply<{ heroes: number; kept: number; arcanas: number; immortals: number }>>;
   /** what dressAll put on and the player has not changed since, taken off again */

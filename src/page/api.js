@@ -141,6 +141,7 @@
       pick: (slot, itemId, itemName, effectId, targetItemId) => mm.invoke('cosmetics:pick', slot, itemId, itemName, effectId, targetItemId),
       pickSet: (setId, style) => mm.invoke('cosmetics:pickSet', setId, style),
       wearLook: (hero, picks) => mm.invoke('cosmetics:wearLook', hero, picks),
+      pickMany: (hero, picks) => mm.invoke('cosmetics:pickMany', hero, picks),
       dressAll: (keepWorn) => mm.invoke('cosmetics:dressAll', keepWorn),
       undressAll: () => mm.invoke('cosmetics:undressAll'),
     },

@@ -481,6 +481,9 @@ function buildGameTree() {
 }
 
 function findDotaGamePathSync() {
+  // a game this cannot guess, such as a Steam library on Linux: MM_DOTA_GAME=".../dota 2 beta/game"
+  const given = process.env.MM_DOTA_GAME;
+  if (given && fs.existsSync(path.join(given, 'dota', 'pak01_dir.vpk'))) return given;
   // findDotaGamePath is async; the registry lookup it does is optional here, so try the
   // well-known location first and fall back to null rather than making seed() await it.
   for (const drive of 'CDEFGH') {

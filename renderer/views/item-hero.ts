@@ -18,7 +18,7 @@ import { confirmDialog, promptDialog } from '../ui/dialog.ts';
 import { toast } from '../ui/toast.ts';
 import { openPaint, type PaintPreview } from './hero-paint.ts';
 import { loadSetIcons, setsPane, type SetsState } from './item-sets.ts';
-import { afterPick, heroSets, isOpen, itemCosmeticSlots, openWindow, slotPane, slotState, takeOff, tryOnPick, type SlotState } from './item-builder.ts';
+import { afterPick, heroSets, isOpen, itemCosmeticSlots, openWindow, pendingPick, slotPane, slotState, takeOff, tryOnPick, type SlotState } from './item-builder.ts';
 import { deleteLook, heroKey, lookIsOn, looksOf, renameLook, saveLook, wornPicks } from './item-looks.ts';
 import { heroPortrait } from './item-hub.ts';
 import { heldSlot, matchKey, matchNow, onMatch } from '../shell/match-state.ts';
@@ -26,12 +26,42 @@ import { closeOverlay } from './catalog/overlay.ts';
 import { loadSlotEffects } from './catalog/lists.ts';
 import { openMenu } from '../ui/menu.ts';
 import { randomPicks, randomSet, type RandomMode } from '../catalog/builder/random-look.ts';
-import type { CosmeticSlot } from '../catalog/types.ts';
+import type { CosmeticSlot, SlotPick } from '../catalog/types.ts';
 import type { HeroPane, HeroTab } from '../catalog/builder/model.ts';
 
 const heroSlots = (hero: string): CosmeticSlot[] => heroesOf(itemCosmeticSlots()).find(([h]) => h === hero)?.[1] || [];
 
-interface HeroState { heroName: string; busy: boolean; tab: HeroTab; slot: SlotState | null; sets: SetsState }
+/** A slot's pane kept while the player goes to other slots, and what the slot wore when it was opened. */
+interface Draft { state: SlotState; base: string }
+
+/** `drafts`: every slot's pane opened in this window, so a choice waits there until the one button puts
+ *  them all on. It used to be one pane: going to the next slot dropped the choice made on this one,
+ *  so each item took its own press and its own build. */
+interface HeroState { heroName: string; busy: boolean; tab: HeroTab; slot: SlotState | null; sets: SetsState; drafts: Map<string, Draft> }
+
+/** What a slot wears, as far as a waiting choice cares: when it changes another way (a set, a look,
+ *  the take-off button, My mods), the choice made over the old one is let go. */
+const wornKey = (slot: string): string => {
+  const live = pickedIn(slot);
+  return live ? [live.id, live.itemId, live.effectId ?? '', live.targetItemId ?? ''].join('|') : '';
+};
+
+/** Keep the open pane among the drafts, and let go of the ones whose slot changed under them. */
+function keepDrafts(st: HeroState): void {
+  if (st.slot && st.drafts.get(st.slot.slot)?.state !== st.slot) st.drafts.set(st.slot.slot, { state: st.slot, base: wornKey(st.slot.slot) });
+  for (const [slot, d] of st.drafts) {
+    if (wornKey(slot) === d.base) continue;
+    st.drafts.delete(slot);
+    if (st.slot?.slot === slot) {
+      st.slot = slotState(slot, { view: st.slot.view });
+      st.drafts.set(slot, { state: st.slot, base: wornKey(slot) });
+    }
+  }
+}
+
+/** The choices waiting, in the order of the hero's slots. */
+const waiting = (st: HeroState, slots: CosmeticSlot[]): SlotPick[] =>
+  slots.flatMap((s) => { const d = st.drafts.get(s.slot); const p = d && pendingPick(d.state); return p ? [p] : []; });
 
 /** The tab a hero's window was left on, for the next hero: a person going through sets keeps going through sets. */
 let lastTab: 'sets' | 'looks' | 'slot' = 'sets';
@@ -60,7 +90,7 @@ function openHero(heroName: string, from: Element | null, opts: { slot?: string;
   const sets = heroSets(heroName);
   const first = slots[0]?.slot || 'looks';
   const tab = opts.slot || (lastTab === 'sets' && sets.length ? 'sets' : lastTab === 'looks' ? 'looks' : first);
-  const st: HeroState = { heroName, busy: false, tab, slot: null, sets: { query: '', set: null } };
+  const st: HeroState = { heroName, busy: false, tab, slot: null, sets: { query: '', set: null }, drafts: new Map() };
   if (tab !== 'sets' && tab !== 'looks') st.slot = slotState(tab, opts);
   if (tab === 'sets') loadSetIcons(heroName);
   openWindow(from, true, (key) => drawHero(key, st));
@@ -98,26 +128,28 @@ const prefetched = new Set<string>();
 
 /** A slot's options exported in the background while the 3D view is on, so trying one on finds its model ready. */
 function prefetchSlot(slots: CosmeticSlot[], tab: string): void {
-  const preview = previewOpen ? heroPreview(slots, null) : null;
+  const preview = previewOpen ? heroPreview(slots, null, []) : null;
   const slot = slots.find((s) => s.slot === tab);
   if (!preview || !slot?.options.length || prefetched.has(`${preview.hero}|${tab}`)) return;
   prefetched.add(`${preview.hero}|${tab}`);
   void window.api.preview3d.prefetch(preview.hero, preview.slots, tab, slot.options.map((o) => o.id).filter(Boolean)).catch(() => 0);
 }
 
-/** What the 3D preview shows for the hero: each slot's stock item and what is picked on it. */
-function heroPreview(slots: CosmeticSlot[], active: SlotState | null) {
+/** What the 3D preview shows for the hero: each slot's stock item and what is picked on it, or the
+ *  choice waiting on it in the window. */
+function heroPreview(slots: CosmeticSlot[], active: SlotState | null, drafts: SlotState[]) {
   const hero = slots.find((s) => s.heroIds?.length)?.heroIds?.[0];
   // a persona's slots too: picked, it is the body, and its slots dress it (crates/mm-core/src/models/hero_preview.rs); not
   // the ability effects slots, whose stock item has no model and whose picks bring none
   const dressed = slots.filter((s) => s.targetId && !s.abilityFx);
   if (!hero || !dressed.length) return null;
-  const tryOn = tryOnPick(active);
+  const tries = new Map(drafts.map((d) => [d.slot, tryOnPick(d)]));
   const previewSlots = dressed.map(s => {
     const live = pickedIn(s.slot);
-    const selected = s.slot === active?.slot && tryOn ? tryOn : live;
+    const tryOn = tries.get(s.slot);
+    const selected = tryOn ?? live;
     return { slot: s.slot, stock: selected?.targetItemId || s.targetId as string, ...(s.slot === active?.slot && s.form ? { form: s.form } : {}),
-      ...(s.slot === active?.slot && tryOn ? { tryOn } : {}) };
+      ...(tryOn ? { tryOn } : {}) };
   });
   const pick = (slot: typeof previewSlots[number]) => slot.tryOn ?? pickedIn(slot.slot);
   return {
@@ -138,7 +170,7 @@ function heroPreview(slots: CosmeticSlot[], active: SlotState | null) {
 
 /** What the recolour window shows the hero in: what each slot wears now, and that item's id. */
 function paintPreview(slots: CosmeticSlot[]): PaintPreview | null {
-  const p = heroPreview(slots, null);
+  const p = heroPreview(slots, null, []);
   if (!p) return null;
   return { hero: p.hero, slots: p.slots, sig: p.sig, items: Object.fromEntries(p.slots.map((s) => [s.slot, String(pickedIn(s.slot)?.itemId || s.stock)])) };
 }
@@ -163,7 +195,8 @@ function drawHero(key: number, st: HeroState): void {
   };
   const goSlot = (slot: string, select = '') => {
     st.tab = slot;
-    st.slot = slotState(slot, { select });
+    // the slot's own pane again, with what was chosen on it; a piece opened from its set is chosen afresh
+    st.slot = (!select && st.drafts.get(slot)?.state) || slotState(slot, { select });
     lastTab = 'slot';
     again();
   };
@@ -172,6 +205,23 @@ function drawHero(key: number, st: HeroState): void {
     st.tab = sets.length ? 'sets' : slots[0]?.slot || 'looks';
     st.slot = st.tab === 'sets' || st.tab === 'looks' ? null : slotState(st.tab);
   }
+  keepDrafts(st);
+  const queued = waiting(st, slots);
+  // all the choices waiting go on at once, the game written once (src/schema-cosmetics.ts pickMany)
+  const wearAll = () => void busy(async () => {
+    const picks = waiting(st, slots);
+    if (!picks.length) return;
+    // the panes hold still while it is written: a click then would be a choice the write never saw
+    const panes = [...st.drafts.values()].map((d) => d.state);
+    for (const p of panes) p.busy = true;
+    let r: Awaited<ReturnType<typeof window.api.cosmetics.pickMany>>;
+    try { r = await window.api.cosmetics.pickMany(hero, picks); } finally { for (const p of panes) p.busy = false; }
+    if (r.error) { toast(r.error, 'error'); return; }
+    const one = picks.length === 1 ? picks[0] : null;
+    toast(!one ? L`Надето предметов: ${picks.length}` : one.itemId ? L`Надето: ${cosmeticName(one.name || '')}` : L`Вернули как в игре`);
+    // what is on changed under every choice that waited: keepDrafts lets them go
+    await afterPick();
+  });
   const looks = looksOf(hero);
   let pane: HeroPane;
   const heroId = heroNpc(slots) || '';
@@ -187,8 +237,12 @@ function drawHero(key: number, st: HeroState): void {
       canSave: slots.some((s) => pickedIn(s.slot)) && !looks.some((l) => lookIsOn(l, slots)),
     };
   } else {
-    const p = st.slot && slotPane(st.slot, again);
+    const p = st.slot && slotPane(st.slot, again, wearAll);
     if (p) {
+      // the one button puts on every slot's choice; it says so once another slot has one waiting
+      const others = queued.some((q) => q.slot !== st.slot?.slot);
+      if (st.busy) p.m.action = { label: L`Надеваю…`, icon: 'hourglass_top', off: true };
+      else if (others) p.m.action = { label: L`Надеть всё (${queued.length})`, icon: 'checkroom' };
       const choose = p.actions.choose;
       p.actions.choose = id => { previewOpen = true; choose(id); };
       const view = p.actions.view;
@@ -211,14 +265,16 @@ function drawHero(key: number, st: HeroState): void {
       liveName: pickedIn(s.slot)?.name || null,
       options: s.options.length,
       held: !!pickedIn(s.slot) && heldSlot(s.slot, matchNow()),
+      staged: ((q) => (q ? (q.itemId ? q.name || q.itemId : L`Стандартный`) : null))(queued.find((q) => q.slot === s.slot)),
     })),
     changed: slots.filter((s) => pickedIn(s.slot)).length,
+    pending: queued.length,
     over: over.map((r) => ({ id: r.id, name: r.name })),
     held: slots.some((s) => pickedIn(s.slot) && heldSlot(s.slot, matchNow())),
     busy: st.busy,
     sets: sets.length ? { count: sets.length, on: worn ? worn.name : null } : null,
     looks: looks.length,
-    preview: heroPreview(slots, st.slot),
+    preview: heroPreview(slots, st.slot, [...st.drafts.values()].map((d) => d.state)),
     paint: heroNpc(slots),
     pedestal: heroId ? { hero: heroId, model: state.settings?.heroPedestals?.[heroId] ?? null } : null,
     pane,
@@ -238,6 +294,11 @@ function drawHero(key: number, st: HeroState): void {
       // the slot's pane starts again from what is on now: the stock item
       if (st.slot?.slot === slot) st.slot = slotState(slot);
     }),
+    discard: () => {
+      st.drafts.clear();
+      if (st.slot) st.slot = slotState(st.slot.slot, { view: st.slot.view });
+      again();
+    },
     resetAll: () => void busy(async () => {
       const ids = slots.map((s) => pickedIn(s.slot)?.id).filter((id): id is string => !!id);
       const off = catalogModsOn(heroName).map((r) => r.id);

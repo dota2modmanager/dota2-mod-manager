@@ -154,6 +154,8 @@ interface SlotRow {
   options: number;
   /** match mode keeps this pick out of the game: it stays on here, shown with a pause (shell/match-state.ts) */
   held: boolean;
+  /** chosen in the window and not on yet: the item's name, or "Стандартный" for a pick to come off; null when nothing waits */
+  staged: string | null;
 }
 
 /** The middle column: 'sets', 'looks', 'pedestal' or a slot's id. */
@@ -176,6 +178,8 @@ export interface HeroModalModel {
   slots: SlotRow[];
   /** how many slots carry a pick */
   changed: number;
+  /** how many slots have a choice waiting for the button that puts them all on */
+  pending: number;
   /** catalog mods on this hero, switched on: the game shows them over whatever the slots say, so the
    * window names them and offers to switch them off (a Rubick Arcana mod read as "Стандартный") */
   over: { id: string; name: string }[];
@@ -205,6 +209,8 @@ export interface HeroModalActions {
   openPaint: () => void;
   takeOff: (slot: string) => void;
   resetAll: () => void;
+  /** forget the choices not put on yet: each slot back to what it wears */
+  discard: () => void;
   /** switch one of `over` off; it stays in My mods */
   switchOff: (id: string) => void;
   /** the menu of random looks, opened under the button that asked */

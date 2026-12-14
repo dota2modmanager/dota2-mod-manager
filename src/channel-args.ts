@@ -46,6 +46,8 @@ const EFFECT_EDITS: Check = (v) => {
 /** A frame of the hero drawn by the game's shaders (renderer/api/render3d.ts GameShot). */
 const SHOT = shape({ clip: optional(str(200)), seconds: optional(num(0, 1e6)), turn: optional(num(-1e6, 1e6)), width: optional(num(1, 8192)), height: optional(num(1, 8192)), position: optional(list(num(-1e7, 1e7), 3)), angles: optional(list(num(-1e7, 1e7), 3)) });
 const LOOK_PICK = shape({ slot: str(200, 1), itemId: str(20, 1), name: str(500), effectId: optional(str(500)) });
+/** A slot of the builder's hero window put on with the others (src/schema-cosmetics.ts pickMany): itemId '' takes its pick off. */
+const SLOT_PICK = shape({ slot: str(200, 1), itemId: str(20), name: optional(str(500)), effectId: optional(str(500)), targetItemId: optional(str(20)) });
 
 /**
  * The settings the window has a control for, and what each may be set to. The rest - the game
@@ -205,6 +207,7 @@ export const CHANNEL_ARGS: Record<string, Check[]> = {
   'cosmetics:pick': [str(100, 1), either(str(100), num(0, 1e9)), optional(NAME), optional(either(str(100), num(0, 1e9))), optional(either(str(100), num(0, 1e9)))],
   'cosmetics:pickSet': [either(str(100, 1), num(0, 1e9)), optional(num(0, 64))],
   'cosmetics:wearLook': [str(200, 1), list(LOOK_PICK, 40)],
+  'cosmetics:pickMany': [str(200, 1), list(SLOT_PICK, 40)],
   'preview:video': [str(500, 1)], 'preview:frame': [str(500, 1), bytes(32 * MB)],
   'tools:state': [], 'tools:install': [str(100, 1)], 'tools:remove': [str(100, 1)],
   // resourcecompiler.exe (src/ipc-compiler.ts): its path comes from a dialog, never from here
