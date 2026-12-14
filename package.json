@@ -57,7 +57,7 @@
     "electron-builder": "^26.18.0",
     "eslint": "^10.16.0",
     "fast-check": "^4.11.0",
-    "motion": "^14.14.0",
+    "motion": "^15.0.2",
     "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
