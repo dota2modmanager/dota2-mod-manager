@@ -1,5 +1,5 @@
 /* Which material set an item's visuals wear its model in (src/model-skin.ts makes a model wear it). */
-import { blockBounds, eachChild } from './schema.ts';
+import { blockBounds, eachChild, stripKeyBlocks, type KvChild } from './schema.ts';
 import { normalizeAssetPath } from './item-builder-assets.ts';
 
 /** The material set the first style's block names ("skin"), as a string, or undefined for none. */
@@ -12,6 +12,22 @@ export function firstStyleSkin(visuals: string): string | undefined {
     });
   });
   return skin;
+}
+
+/**
+ * Visuals with their styles taken out, for a pick in its first style, and a "skin" said by itself
+ * made the first style's: it would have won once the styles went. King of Vipers' three styles are
+ * set 2 and its bare "skin" set 1: the copy of its model went in set 2, and the files build and the
+ * table put it back in set 1 (npm run pick-audit, 2026-12-14). Tassets of the Eldwurm Crest's
+ * styles are sets 0 and 1, its bare one set 4.
+ */
+export function withoutStyles(visuals: string): string {
+  const first = firstStyleSkin(visuals);
+  const out = stripKeyBlocks(visuals, 'styles');
+  if (first === undefined || !/^\d+$/.test(first)) return out;
+  const bare: KvChild[] = [];
+  eachChild(out, blockBounds(out, 0), (c) => { if (!c.isBlock && c.key.toLowerCase() === 'skin') bare.push(c); });
+  return bare.reduceRight((s, c) => `${s.slice(0, c.start)}"skin"\t\t"${first}"${s.slice(c.end)}`, out);
 }
 
 /**

@@ -128,7 +128,7 @@ test('a pick writes the stock item of the slot with what the slot takes of the i
   assert.match(p.block, /"item_slot"\s+"ability_effects_2"/);
   assert.doesNotMatch(p.block, /model_player|luminar_ambient|_v2\.vpcf|"style"|"styles"/);
   assert.ok(p.block.includes(LUMINAR));
-  assert.deepEqual(p.assetCopies.find((c) => 'to' in c && c.to === TOTEM), { from: LUMINAR, to: TOTEM });
+  assert.deepEqual(p.assetCopies.find((c) => 'to' in c && c.to === TOTEM), { from: LUMINAR, to: TOTEM, optional: true });
   assert.deepEqual(p.sounds, [{ sound: 'Hero_EarthShaker.Totem', as: 'Hero_EarthShaker.Totem.Immortal' }]);
   assert.ok(p.assetCopies.some((c) => 'to' in c && c.to.endsWith('spellicons/earthshaker_enchant_totem_png.vtex_c')), 'the icon of the ability comes along');
 
@@ -140,6 +140,22 @@ test('a pick writes the stock item of the slot with what the slot takes of the i
   assert.ok(magma.block.includes('deep_magma/totem.vpcf') && !magma.block.includes('deep_magma/fissure.vpcf'));
   assert.throws(() => abilityFxPatch(TABLE, '9001', '', 1), /no effects for this ability/);
   assert.throws(() => abilityFxPatch(TABLE, '404', '', 2), /404/);
+});
+
+test('an item that gives the slot effects in one style alone is offered without a choice of style, and worn in that style', () => {
+  // Dark Artistry Hair gives Invoker's orbs in its second style alone, and was refused in its first
+  const orb = 'particles/units/heroes/hero_invoker/invoker_exort_orb.vpcf';
+  const styles = '\n\t\t\t\t"styles"\n\t\t\t\t{\n\t\t\t\t\t"0"\n\t\t\t\t\t{\n\t\t\t\t\t\t"name"\t\t"#A"\n\t\t\t\t\t}\n\t\t\t\t\t"1"\n\t\t\t\t\t{\n\t\t\t\t\t\t"name"\t\t"#B"\n\t\t\t\t\t}\n\t\t\t\t}';
+  const table = `"items_game"\n{\n\t"items"\n\t{${stockFx('790', 1)}${
+    item('7986', 'Dark Artistry Hair', field('prefab', 'wearable') + field('item_slot', 'head') + scalar(1), 'npc_dota_hero_invoker', mod('particle', orb, 'particles/econ/ti6/exort_orb.vpcf', '1', '1') + styles)}${
+    item('7987', 'First Style Alone', field('prefab', 'wearable') + field('item_slot', 'back') + scalar(1), 'npc_dota_hero_invoker', mod('particle', orb, 'particles/econ/first/exort_orb.vpcf', '1', '0') + styles)}${
+    item('7988', 'Both Styles', field('prefab', 'wearable') + field('item_slot', 'arms') + scalar(1), 'npc_dota_hero_invoker',
+      mod('particle', orb, 'particles/econ/both/a.vpcf', '1', '0') + mod('particle', orb, 'particles/econ/both/b.vpcf', '1', '1') + styles)}\n\t}\n}\n`;
+  const slot = itemSlots(table).find((s) => s.slot === 'item:invoker:ability_effects_1');
+  assert.deepEqual(slot?.options.map((o) => [o.id, o.styles?.length ?? 0]).sort(), [['7986', 0], ['7987', 0], ['7988', 2]]);
+  for (const key of ['', 'style-1']) assert.ok(abilityFxPatch(table, '7986', key, 1).block.includes('ti6/exort_orb.vpcf'), `asked as "${key}"`);
+  assert.ok(abilityFxPatch(table, '7987', 'style-1', 1).block.includes('first/exort_orb.vpcf'), 'a pick kept from before, in the style that gives nothing');
+  assert.ok(abilityFxPatch(table, '7988', 'style-1', 1).block.includes('both/b.vpcf'), 'a style that gives something is kept');
 });
 
 test("the picks of two heroes in one slot share the stock item's block, with both their effects", () => {

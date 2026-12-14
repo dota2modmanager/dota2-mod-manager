@@ -21,7 +21,7 @@ import { t } from './i18n.ts';
 import { blockBounds, eachChild, inferredItemSlot, toUtf8, type SchemaItem } from './schema.ts';
 import { withModifiers } from './item-builder-donor.ts';
 import { itemFacts } from './item-builder-details.ts';
-import { styleTokens } from './item-builder-styles.ts';
+import { styleTokens, withStyle } from './item-builder-styles.ts';
 import { localizationTokens } from './cosmetic-names.ts';
 import type { SchemaPatch } from './schema-merge.ts';
 import type { ItemSlot } from './item-builder-slots.ts';
@@ -77,6 +77,16 @@ export function soundOf(event: string, ability: string): boolean {
 /** Whether a visuals block has a modifier left in it. */
 export const hasModifiers = (visuals: string): boolean => /"asset_modifier\d*"/i.test(visuals);
 
+/**
+ * The styles, by number, in which an item gives ability effects slot `n` something. Some give it in
+ * one style alone: Dark Artistry Hair's orbs and Sun Strike are its second style's, Maw of
+ * Eztzhok's Thirst its first's (npm run pick-audit, 2026-12-14).
+ * @param count  how many styles the item has; 0 for none
+ */
+export function fxStyles(visuals: string, n: number, count: number): number[] {
+  return Array.from({ length: Math.max(1, count) }, (_, i) => i).filter((i) => hasModifiers(fxVisuals(withStyle(visuals, i).visuals, n)));
+}
+
 /** The stock item of ability effects slot `n`: the one for all heroes, with no persona in its slot. */
 export function fxTarget(items: SchemaItem[], n: number): SchemaItem | null {
   return items.find((i) => i.prefab === 'default_item' && inferredItemSlot(i).toLowerCase() === `ability_effects_${n}`) || null;
@@ -108,12 +118,17 @@ export function fxSlots(text: string, items: SchemaItem[], heroesOf: (item: Sche
       if (!targets.has(n)) targets.set(n, fxTarget(items, n));
       const target = targets.get(n);
       if (!target) continue;
-      const styles = block.includes('"styles"') ? styleTokens(visualsOf(block)) : [];
+      const visuals = visualsOf(block) || '';
+      const styles = block.includes('"styles"') ? styleTokens(visuals) : [];
+      // a choice of styles only when each gives the slot something: one that gave nothing was a pick
+      // the build refused, and the pick wears the first that does instead (src/item-builder-fx-patch.ts)
+      const giving = fxStyles(visuals, n, styles.length);
+      if (!giving.length) continue;
       for (const hero of heroesOf(item)) {
         const made = slotOf(hero, `ability_effects_${n}`, target.id);
         let at = slots.get(made.slot);
         if (!at) slots.set(made.slot, at = { ...made, abilityFx: n });
-        at.options.push({ id: item.id, name: toUtf8(item.name), ...itemFacts(block), ...(styles.length ? { styles } : {}) });
+        at.options.push({ id: item.id, name: toUtf8(item.name), ...itemFacts(block), ...(styles.length && giving.length === styles.length ? { styles } : {}) });
       }
     }
   }

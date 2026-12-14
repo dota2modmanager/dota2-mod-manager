@@ -31,6 +31,7 @@
     "doctor": "node tools/mod-doctor.mjs",
     "item-plan": "node tools/item-plan.mjs",
     "base-parts": "node tools/base-parts.mjs",
+    "pick-audit": "node tools/pick-audit.mjs",
     "recolor": "node tools/recolor.mjs",
     "tower-looks": "node tools/tower-looks.mjs",
     "trees": "node tools/trees.mjs",

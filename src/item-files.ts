@@ -31,6 +31,7 @@ import { withSurfaceHitboxes } from './model-hitboxes.ts';
 import { withSkin } from './model-skin.ts';
 import { withBodygroups, withoutMeshes } from './model-bodygroups.ts';
 import { mergedModel } from './model-merge.ts';
+import { arcanaChoices } from './item-files-arcana.ts';
 import { surfaceSystem } from './particle-surface.ts';
 import { sharedVpkIndex, entryAt, entryPath, type VpkEntry } from './vpk.ts';
 import { PAUSE } from './steps.ts';
@@ -38,15 +39,10 @@ import type { SchemaPatch } from './schema-merge.ts';
 
 /** What of an item a file cannot say, by the type of its asset_modifier, with the word the log uses. */
 const TABLE_ONLY: Record<string, string> = {
-  entity_scale: 'its size',
-  hero_scale: 'its size',
-  custom_kill_effect: 'its kill effect',
-  particle_combined: 'its paired effects',
-  particle_control_point: 'its effect points',
-  hex_model: 'its hex model',
-  buff_modifier: 'its buff effect',
+  entity_scale: 'its size', hero_scale: 'its size', custom_kill_effect: 'its kill effect', particle_combined: 'its paired effects',
+  particle_control_point: 'its effect points', hex_model: 'its hex model', buff_modifier: 'its buff effect', pet: 'its pet',
+  // its models' body groups go as files (src/item-files-arcana.ts); what else the level does in the game does not
   arcana_level: 'its arcana levels',
-  pet: 'its pet',
 };
 
 /** A pick built for the table, with what this needs to know of it (src/schema-build.ts). */
@@ -150,6 +146,8 @@ export function wornModel(model: Buffer, skin: number, systems: string[]): Buffe
   return withParticles(withSurfaceHitboxes(out) ?? out, systems);
 }
 
+/** A second model in its pick's set, where it has one: Golden Ripper's Reel's bracer has the hook's three, and went in plain. */
+const inSet = (model: Buffer | null | undefined, skin: number): Buffer | null => (model && skin ? withSkin(model, skin) : null) ?? model ?? null;
 /** A path as the compiled file's. */
 const compiled = (p: string) => `${p.replace(/_c$/i, '')}_c`.toLowerCase();
 
@@ -175,7 +173,7 @@ export function unplacedInto(pick: Unplaced, current: (at: string) => Buffer | n
   if (!made) return null;
   let extras = true;
   for (const extra of pick.extras) {
-    const x = current(compiled(extra));
+    const x = inSet(current(compiled(extra)), pick.skin);
     let joined: Buffer | null = null;
     try { joined = x ? mergedModel(made, x) : null; } catch { /* left out, as one it cannot join */ }
     if (joined) made = joined; else extras = false;
@@ -232,7 +230,7 @@ export function* itemFilesSteps(list: PickPatch[], beneath: VpkEntry[], game: st
     for (const u of under) {
       const at = `${u.path.replace(/_c$/, '')}_c`.toLowerCase();
       const file = read(u.model ? `${u.model.replace(/_c$/, '')}_c` : at);
-      const put = file && (u.model ? file : withoutMeshes(file));
+      const put = file && (u.model ? inSet(file, skin) : withoutMeshes(file));
       if (put) entries.set(at, entryAt(at, put));
       else what.push('a second model');
       yield PAUSE;
@@ -241,7 +239,7 @@ export function* itemFilesSteps(list: PickPatch[], beneath: VpkEntry[], game: st
       const at = patch.own?.toLowerCase();
       const entry = at ? entries.get(at) : null;
       for (const extra of merged) {
-        const second = read(`${extra.replace(/_c$/, '')}_c`);
+        const second = inSet(read(`${extra.replace(/_c$/, '')}_c`), skin);
         const current = at ? entries.get(at) : null;
         let joined: Buffer | null = null;
         try { joined = current && second ? mergedModel(current.data, second) : null; } catch { /* a model this cannot read stays out, and the window says so */ }
@@ -288,6 +286,8 @@ export function* itemFilesSteps(list: PickPatch[], beneath: VpkEntry[], game: st
     }
     yield PAUSE;
   }
+  // the worn arcana's level, which only the table says (src/item-files-arcana.ts); an item's own choice of the group wins
+  for (const [at, groups] of arcanaChoices(list, () => (table ??= (read('scripts/items/items_game.txt') as Buffer).toString('utf8')), current, bodyAt)) hidden.set(at, new Map([...groups, ...(hidden.get(at) ?? [])]));
   for (const [at, groups] of hidden) {
     const model = current(at);
     const shown = model && withBodygroups(model, groups);
