@@ -42,7 +42,7 @@ const JUGGERNAUT = ['9059', '30261', '7592'];
 const WINDRUNNER = ['13804', '13805', '13806', '13807', '13808', '32650'];
 const DROW = ['19088', '19089', '19090', '19091', '19092', '19093', '19094', '37144'];
 const PUDGE = ['7756', '29687'];
-const EARTHSHAKER = ['12692', '34379', '34380', '34381', '34382'];
+const EARTHSHAKER = ['12692', '34380', '34382'];
 const SKYWRATH = ['18539', '18540', '18541', '18542', '18543', '18544'];
 const RAZOR = ['23095', '23096', '23097', '23098', '23099'];
 const FACELESS_VOID = ['18033', '22822', '22823', '22824', '22825'];
@@ -72,6 +72,10 @@ const PERSONAS: [string, string, string][] = [
  * set's cape, armour and quiver there too, so she wore the arcana's cape whatever was picked, and
  * her second style had a variant for under Mania's Mask (both replaced on 2026-10-23). Axe's Fists
  * of Axe Unleashed is an immortal, not an arcana, but it swaps his whole model the same way.
+ *
+ * Planetfall's bases carry Earthshaker's stock totem and bracers at their stock paths, made before
+ * Valve split the set into pieces (July 2025): so Planetfall Weapon and Bracers are not its parts,
+ * and their pick writes its own model over the stock one (tools/base-parts.mjs finds these).
  *
  * A persona's base is its bare body, and an empty model at each of the plain hero's slots so the
  * plain items do not hang off it. Its own items, the ones the game gives it and the ones picked,

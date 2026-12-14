@@ -74,7 +74,8 @@ test("the arcana's own part leaves its slot to the base; any other item keeps it
 function gameTable() {
   const item = (id: string, lines: string[]) => [`\t\t"${id}"`, '\t\t{', ...lines.map((l) => `\t\t\t${l}`), '\t\t}'].join('\n');
   const filler = Array.from({ length: 1000 }, (_, i) => item(String(10000 + i), [`"name"\t\t"Filler ${i}"`, '"prefab"\t\t"wearable"']));
-  return ['"items_game"', '{', '\t"items"', '\t{', item('100', ['"name"\t\t"Drow\'s Cape"', '"prefab"\t\t"default_item"']), ...filler, '\t}', '}', ''].join('\n');
+  return ['"items_game"', '{', '\t"items"', '\t{', item('100', ['"name"\t\t"Drow\'s Cape"', '"prefab"\t\t"default_item"']),
+    item('101', ['"name"\t\t"Earthshaker\'s Totem"', '"prefab"\t\t"default_item"']), ...filler, '\t}', '}', ''].join('\n');
 }
 
 test('in the built pak another item picked for a slot wins over the base, and the base fills the rest', (t: TestContext) => {
@@ -90,6 +91,35 @@ test('in the built pak another item picked for a slot wins over the base, and th
   const pak = path.join(game, 'mm', fs.readdirSync(path.join(game, 'mm'))[0]);
   assert.equal(readVpkEntryFile(pak, CAPE)?.data.toString(), 'a cape the user picked');
   assert.equal(readVpkEntryFile(pak, BODY)?.data.toString(), 'fixed body');
+});
+
+const ES = 'models/heroes/earthshaker';
+const planetfall = (id: string) => readyBase(ARCANA_BASES.find((b) => b.id === id)!, [
+  entryAt(`${ES}/earthshaker.vmdl_c`, Buffer.from('the arcana body')),
+  entryAt(`${ES}/totem.vmdl_c`, Buffer.from('the stock totem')), entryAt(`${ES}/bracers.vmdl_c`, Buffer.from('the stock bracers')),
+]);
+
+test("Planetfall's base carries the stock totem and bracers: Planetfall Weapon and Bracers are worn over it", (t: TestContext) => {
+  // in game the picks showed the stock red totem and bracers, the base's files at their paths
+  for (const id of ['planetfall', 'planetfall_v2']) {
+    const base = [planetfall(id)];
+    for (const [item, file] of [['34381', 'totem'], ['34379', 'bracers']]) {
+      const own = [entryAt(`${ES}/${file}.vmdl_c`, Buffer.from(`Planetfall ${file}`))];
+      assert.deepEqual(withoutBaseFiles(item, own, base), own, `${id}: ${item} keeps its ${file}`);
+    }
+  }
+  const game = fs.mkdtempSync(path.join(os.tmpdir(), 'd2mm-bases-'));
+  t.after(() => fs.rmSync(game, { recursive: true, force: true }));
+  const weapon = withoutBaseFiles('34381', [entryAt(`${ES}/totem.vmdl_c`, Buffer.from('Planetfall totem'))], [planetfall('planetfall')]);
+  schema.deploy({
+    gamePath: game, folder: 'mm', base: { text: gameTable(), stamp: 's' },
+    patches: [{ id: '101', block: '"101"\r\n{\r\n\t"name"\t\t"Planetfall Weapon"\r\n\t"prefab"\t\t"wearable"\r\n}', assets: weapon }],
+    beneath: planetfall('planetfall').entries,
+  });
+  const pak = path.join(game, 'mm', fs.readdirSync(path.join(game, 'mm'))[0]);
+  assert.equal(readVpkEntryFile(pak, `${ES}/totem.vmdl_c`)?.data.toString(), 'Planetfall totem', "the pick's model at the stock path");
+  assert.equal(readVpkEntryFile(pak, `${ES}/bracers.vmdl_c`)?.data.toString(), 'the stock bracers', 'nothing picked there: the base');
+  assert.equal(readVpkEntryFile(pak, `${ES}/earthshaker.vmdl_c`)?.data.toString(), 'the arcana body', 'the base beneath');
 });
 
 test("a colour moved from the one a file was made in: the base's own colour stays, another follows", () => {

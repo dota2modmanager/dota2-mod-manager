@@ -1232,6 +1232,10 @@ set's cape, armour and quiver there too, so she wore the arcana's cape whatever 
 her second style had a variant for under Mania's Mask (both replaced on 2026-10-23). Axe's Fists
 of Axe Unleashed is an immortal, not an arcana, but it swaps his whole model the same way.
 
+Planetfall's bases carry Earthshaker's stock totem and bracers at their stock paths, made before
+Valve split the set into pieces (July 2025): so Planetfall Weapon and Bracers are not its parts,
+and their pick writes its own model over the stock one (tools/base-parts.mjs finds these).
+
 A persona's base is its bare body, and an empty model at each of the plain hero's slots so the
 plain items do not hang off it. Its own items, the ones the game gives it and the ones picked,
 go under those slots' paths (src/item-builder-personas.ts). A real model in a persona's base is
