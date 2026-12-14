@@ -25,3 +25,14 @@ reason = "Build-time only (electron-builder -> @electron/get 3 -> global-agent -
 id = "GHSA-g3hv-75wg-m249"
 ignoreUntil = 2027-01-08
 reason = "Build and lint tools only (electron-builder, eslint); every one asks for minimatch below 11, the only fixed major, and the patterns come from this repository's configs. Nothing of it ships inside the app."
+
+# glob 7.2.3 has no fixed 7.x: the fix is 14.0.6. It reaches this repository only through the
+# build: app-builder-lib pins @electron/asar 3.4.1, which calls promisify(glob.glob) on 7's
+# callback API, and electron-winstaller -> temp -> rimraf 2. An override to 14 hangs packaging,
+# since 14 answers with a promise and never calls back. The flaw needs an absolute `ignore`
+# pattern and a root or cwd with braces in it; the patterns come from electron-builder and the
+# paths from this checkout. `npm ls glob --omit=dev` is empty: none of it ships inside the app.
+[[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+ignoreUntil = 2027-01-08
+reason = "Build-time only (electron-builder -> @electron/asar 3.4.1, which needs glob 7's callback API); no fixed 7.x exists, and the patterns and paths come from the build in this repository. Nothing of it ships inside the app."

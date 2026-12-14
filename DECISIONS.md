@@ -592,6 +592,22 @@ come back as questions together, around when `electron-builder` 27 is out of alp
 
 *Check:* `osv-scanner.toml`, `npm ls minimatch` and `npm ls minimatch --omit=dev`.
 
+### A third, in glob 7, which the asar packer is written against
+
+`glob` (GHSA-c6wh-w8c3-cv3g, moderate) is fixed in 14.0.6 and in no 7.x. `electron-builder` pins
+`@electron/asar` 3.4.1, which calls `promisify(glob.glob)` on 7's callback API, and
+`electron-winstaller` brings it again through `temp` and `rimraf` 2. An override to 14 hangs the
+packer: 14 answers with a promise and never calls the callback. The flaw is an absolute `ignore`
+pattern that stops working when the root or cwd has braces in it; the patterns come from
+`electron-builder` and the paths from this checkout. `npm ls glob --omit=dev` is empty.
+
+The other build-tool advisories of December 2026 (`tar`, `cross-spawn`, `minimatch` 11.0.5) had
+fixes in the majors their callers take and are forced through `overrides` in package.json. This one
+is accepted in `osv-scanner.toml` until 2027-01-08, with the other two.
+
+*Check:* `osv-scanner.toml`, `npm ls glob`, `npm ls glob --omit=dev`, and `crawlfs.js` in
+`node_modules/@electron/asar/lib`.
+
 ### The installer is not signed
 
 Windows SmartScreen says "unknown publisher" on first run. SignPath Foundation, which signs open
