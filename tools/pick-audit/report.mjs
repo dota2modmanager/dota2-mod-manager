@@ -30,7 +30,8 @@ export function rankKinds(results) {
     .sort((a, b) => b.score - a.score || a.kind.localeCompare(b.kind));
 }
 
-const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+// a backslash first, so one written before a pipe cannot escape the pipe's own escape (CodeQL)
+const cell = (s) => String(s ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
 /** A pick as the report names it. */
 export function pickLabel(p) {

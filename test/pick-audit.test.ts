@@ -9,7 +9,7 @@ import { encodeKv3, resource, rerl, type V } from './helpers/kv3-build.ts';
 import { modelFacts, shownChoice } from '../tools/pick-audit/model-facts.mjs';
 import { judgeArcanaGroup, judgeBase, judgeOwnPath, judgeSkin, unresolved } from '../tools/pick-audit/checks.mjs';
 import { auditPicks, pickRecord } from '../tools/pick-audit/picks.mjs';
-import { rankKinds } from '../tools/pick-audit/report.mjs';
+import { markdown, rankKinds } from '../tools/pick-audit/report.mjs';
 import { tableEntries } from '../tools/pick-audit/build.mjs';
 import { entryAt } from '../src/vpk.ts';
 
@@ -170,6 +170,15 @@ test('the ranking: weight times picks broken, one cause however many picks it br
   ];
   const ranked = rankKinds(results);
   assert.deepEqual(ranked.map((k) => [k.kind, k.score, k.causes.size]), [['base-stock', 3, 1], ['unresolved-other', 2, 1]]);
+});
+
+test('a table cell keeps a backslash and a pipe as written, and a line break does not split the row', () => {
+  const kind = 'base-stock';
+  const results = [{ pick: { key: 'a', hero: 'x', focus: pickRecord('item:x', 'a'), context: 'a\\|b' }, mode: 'files', findings: [{ kind, path: 'p\\q', detail: 'r|s\nt' }] }];
+  const row = markdown(rankKinds(results), { title: 't', facts: [] }).split('\n').find((l) => l.startsWith('| x |'));
+  assert.ok(row, 'the row is there');
+  assert.ok(row.includes('a\\\\\\|b'), 'a backslash doubled, then the pipe escaped after it');
+  assert.ok(row.includes('p\\\\q') && row.includes('r\\|s t'), 'the path and the detail as written');
 });
 
 test("the table's pak keeps the first file of a path, every pick's ahead of the bases'", () => {
