@@ -53,7 +53,9 @@ ${apiSource.trimEnd()}
 }
 
 export function generate() {
-  return preloadFor(fs.readFileSync(API, 'utf8'), fs.readFileSync(GL, 'utf8'));
+  // LF whatever the checkout: a Windows one may hold the sources with CRLF (.gitattributes text=auto)
+  const lf = (file) => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+  return preloadFor(lf(API), lf(GL));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {

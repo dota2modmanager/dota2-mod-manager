@@ -98,10 +98,8 @@ export function writeOwnership(inst: Installer, relPaths: string[] | null | unde
       files,
     };
     fs.writeFileSync(path.join(lang, OWNERSHIP_FILE), JSON.stringify(body, null, 2));
-    const readme = path.join(lang, README_FILE); // for whoever opens the folder and wonders what pak64 is
-    let had: string | null = null;
-    try { had = fs.readFileSync(readme, 'utf8'); } catch { /* none yet */ }
-    if (files.length && had !== README_BODY) fs.writeFileSync(readme, README_BODY);
+    const readme = path.join(lang, README_FILE); let had: string | null = null; try { had = fs.readFileSync(readme, 'utf8'); } catch { /* none yet */ }
+    if (files.length && had !== README_BODY) fs.writeFileSync(readme, README_BODY); // for whoever opens the folder and wonders what pak64 is
   } catch { /* a note nobody can write is not worth failing an install over */ }
 }
 

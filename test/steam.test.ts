@@ -142,15 +142,15 @@ test('the registry answer is read off the line reg prints, and no answer is null
 });
 
 test('on Linux the symlink Steam keeps is tried first, then the real folder, then the flatpak', () => {
-  const home = path.join(path.sep, 'home', 'u');
-  assert.deepEqual(linuxSteamRoots(home, {}), [
-    path.join(home, '.steam', 'steam'),
-    path.join(home, '.steam', 'root'),
-    path.join(home, '.local', 'share', 'Steam'),
-    path.join(home, '.var', 'app', 'com.valvesoftware.Steam', 'data', 'Steam'),
+  // Linux paths, whatever machine runs the test
+  assert.deepEqual(linuxSteamRoots('/home/u', {}), [
+    '/home/u/.steam/steam',
+    '/home/u/.steam/root',
+    '/home/u/.local/share/Steam',
+    '/home/u/.var/app/com.valvesoftware.Steam/data/Steam',
   ]);
   // XDG_DATA_HOME moves the real folder, and only that one
-  assert.equal(linuxSteamRoots(home, { XDG_DATA_HOME: path.join(path.sep, 'data') })[2], path.join(path.sep, 'data', 'Steam'));
+  assert.equal(linuxSteamRoots('/home/u', { XDG_DATA_HOME: '/data' })[2], '/data/Steam');
 });
 
 test('the first root that is there wins, a missing one is passed over, and a POSIX path is left as it is', (t) => {
