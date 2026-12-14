@@ -1,0 +1,48 @@
+//! The hero preview drawn off screen through Vulkan, with Valve's own shaders read from the
+//! player's disk (the free "Dota 2 - Vulkan support" add-on). Nothing of Valve's is shipped.
+//!
+//! `vcs` takes a shader variant out of the game's files, `scene` says what to draw, `renderer`
+//! draws it and gives the pixels back. README.md says what is done and what is next.
+
+pub mod animation;
+pub mod assembly;
+pub mod cloth;
+pub mod expression;
+pub mod face;
+mod gpu;
+pub mod library;
+pub mod loadout;
+pub mod material;
+pub mod model;
+pub mod particle;
+pub mod pose;
+pub mod renderer;
+pub mod scene;
+pub mod spirv;
+pub mod stage;
+pub mod tables;
+pub mod texture;
+pub mod vcs;
+pub mod viewer;
+
+pub use ash::vk;
+pub use gpu::Gpu;
+pub use renderer::Renderer;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("no Vulkan on this machine: {0}")]
+    NoVulkan(String),
+    #[error("vulkan: {0}")]
+    Vk(#[from] vk::Result),
+    #[error("scene: {0}")]
+    Scene(String),
+    #[error("shader: {0}")]
+    Shader(String),
+    #[error("material: {0}")]
+    Material(String),
+    #[error("texture: {0}")]
+    Texture(String),
+}
+
+pub type Result<T> = std::result::Result<T, Error>;

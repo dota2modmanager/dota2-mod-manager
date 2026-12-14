@@ -1,0 +1,101 @@
+//! The renderer from the command line, for working on it.
+//!
+//! ```text
+//! mm-render replay <folder of tools/re/rd_bundle.py> <out.png> [--until <event>] [--size WxH]
+//! mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] ...
+//! mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
+//! ```
+
+mod replay;
+
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Instant;
+
+use mm_core::vpk::Index;
+use mm_render::assembly::Files;
+use mm_render::library::Library;
+use mm_render::loadout::Loadout;
+use mm_render::{Gpu, Renderer};
+
+type AnyError = Box<dyn std::error::Error>;
+
+const USAGE: &str = "mm-render replay <folder> <out.png> [--until <event>] [--size WxH]
+mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] ...
+mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]";
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let done = match args.as_slice() {
+        ["replay", folder, out, rest @ ..] => replay::run(Path::new(folder), Path::new(out), rest),
+        ["hero", game, name, out, rest @ ..] => hero(Path::new(game), name, Path::new(out), rest),
+        ["shader", game, name, stage, out, on @ ..] => shader(Path::new(game), name, stage, Path::new(out), on),
+        _ => Err(USAGE.into()),
+    };
+    if let Err(e) = done {
+        eprintln!("{e}");
+        std::process::exit(1);
+    }
+}
+
+/// The hero as its loadout page shows it, in a picture the size of that page.
+fn hero(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
+    let (mut items, mut seconds) = (Vec::new(), 0.0);
+    for pair in rest.chunks(2) {
+        match pair {
+            ["--at", v] => seconds = v.parse()?,
+            ["--item", v] => items.push(v.to_string()),
+            _ => return Err(USAGE.into()),
+        }
+    }
+    let pak = Index::open(&game.join("dota/pak01_dir.vpk"))?;
+    let shaders = Index::open(&game.join("dota/shaders_vulkan_dir.vpk"))?;
+    let files = Files {
+        game: &|p| pak.read(p).ok().flatten(),
+        shaders: &|p| shaders.read(p).ok().flatten(),
+        material_system: &std::fs::read(game.join("bin/win64/materialsystem2.dll"))?,
+    };
+    let start = Instant::now();
+    let (width, height) = (1920, 1020);
+    let viewport = [0.0, 0.0, width as f32, height as f32];
+    let scene = Loadout { hero: name, items: &items, seconds }.scene(
+        &files,
+        &mut Library::default(),
+        (width, height),
+        viewport,
+    )?;
+    println!("{} draws, {} pictures, read in {:.1?}", scene.draws.len(), scene.images.len(), start.elapsed());
+    let pixels = Renderer::new(Arc::new(Gpu::open()?), &scene, 1)?.render()?;
+    write_png(out, width, height, &pixels)
+}
+
+fn write_png(out: &Path, width: u32, height: u32, pixels: &[u8]) -> Result<(), AnyError> {
+    let mut png = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(out)?), width, height);
+    png.set_color(png::ColorType::Rgba);
+    png.set_depth(png::BitDepth::Eight);
+    png.write_header()?.write_image_data(pixels)?;
+    Ok(())
+}
+
+fn shader(game: &Path, name: &str, stage: &str, out: &Path, switches: &[&str]) -> Result<(), AnyError> {
+    let path = format!("shaders/vfx/{name}_vulkan_50_{stage}.vcs");
+    let mut file = None;
+    for pak in ["dota/shaders_vulkan_dir.vpk", "core/shaders_vulkan_dir.vpk"] {
+        let pak = game.join(pak);
+        if file.is_none() && pak.exists() {
+            file = Index::open(&pak)?.read(&path)?;
+        }
+    }
+    let file = file.ok_or("no such shader: is the Vulkan add-on installed?")?;
+    let dll = std::fs::read(game.join("bin/win64/materialsystem2.dll"))?;
+    let mut on = Vec::new();
+    for s in switches {
+        let (name, value) = s.split_once('=').ok_or("a switch is NAME=value")?;
+        on.push((name, value.parse()?));
+    }
+    let words = mm_render::vcs::ShaderFile::read(file, &dll)?.compiled(&on)?.spirv;
+    std::fs::write(out, words.iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<_>>())?;
+    println!("{} bytes", words.len() * 4);
+    Ok(())
+}

@@ -1,0 +1,249 @@
+//! A material (`.vmat_c`) turned into what its shader takes: the variant, the constants, the
+//! textures and how they are sampled.
+
+use ash::vk;
+use mm_core::loadout_material::{read_loadout_material, NativeMaterial};
+use mm_core::material::{attribute_token, material_expressions, Expression};
+
+use crate::expression::{self, Inputs, Value};
+use crate::scene::Sampler;
+use crate::tables::{Combo, Register, Variable};
+use crate::vcs::{Input, ShaderFile};
+use crate::{Error, Result};
+
+/// Where the shaders' texture and sampler slots start among the bindings of a descriptor set.
+const TEXTURES: u32 = 30;
+const SAMPLERS: u32 = 14;
+/// What the game filters textures with unless a shader asks otherwise; its setting goes up to 16.
+const ANISOTROPY: f32 = 4.0;
+
+pub struct Material {
+    given: NativeMaterial,
+    /// Parameters a program of the material's own works out.
+    expressions: Vec<Expression>,
+}
+
+/// What the game's code decides and the material does not.
+#[derive(Debug, Clone)]
+pub struct Frame {
+    /// Values by the name the shaders ask for (`$cloakfactor`). One nobody gives is zero where the
+    /// shader takes it as it is, and the material's own number where an expression asks first.
+    pub values: Vec<(String, Value)>,
+    /// Switches that are not the material's: `S_MODE_FORWARD`, `S_SHADER_QUALITY`, the `D_...` ones.
+    pub switches: Vec<(String, i64)>,
+    pub time: f32,
+}
+
+impl Default for Frame {
+    /// A hero no spell is drawn over.
+    fn default() -> Frame {
+        Frame { values: vec![("$detail2tint".into(), [0.0; 4])], switches: vec![], time: 0.0 }
+    }
+}
+
+/// One stage of a material, ready for a draw.
+#[derive(Debug, Clone)]
+pub struct Program {
+    pub spirv: Vec<u32>,
+    /// The constant buffer, binding 0 of the stage's own set; empty when the variant has none.
+    pub constants: Vec<u8>,
+    pub textures: Vec<TextureSlot>,
+    pub samplers: Vec<(u32, u32, Sampler)>,
+    /// For a vertex shader, the fields it takes of a vertex.
+    pub inputs: Vec<Input>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextureSlot {
+    pub set: u32,
+    pub binding: u32,
+    pub from: TextureFrom,
+    pub srgb: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum TextureFrom {
+    /// A `.vtex` of the game.
+    File(String),
+    /// The material names none: the shader's own colour for it.
+    Plain(Value),
+    /// The game's code supplies it, under this name.
+    Code(String),
+}
+
+impl Material {
+    pub fn read(file: &[u8]) -> Result<Material> {
+        let Some(given) = read_loadout_material(Some(file)) else {
+            return Err(Error::Material("not a material this reader knows".into()));
+        };
+        Ok(Material { given, expressions: material_expressions(file).map_err(Error::Material)? })
+    }
+
+    /// The shader's name without its extension, `hero`.
+    pub fn shader(&self) -> &str {
+        self.given.shader.strip_suffix(".vfx").unwrap_or(&self.given.shader)
+    }
+
+    pub fn switch(&self, name: &str) -> i64 {
+        self.given.ints.get(name).map_or(0, |v| *v as i64)
+    }
+
+    /// `features` is the list out of the shader's `_features.vcs`.
+    pub fn program(&self, shader: &ShaderFile, features: &[String], frame: &Frame) -> Result<Program> {
+        let wanted = |c: &Combo| match c.feature.and_then(|f| features.get(f)) {
+            Some(f) => self.switch(f),
+            None => frame.switches.iter().find(|s| s.0 == c.name).map_or(c.min, |s| s.1),
+        };
+        let switches = shader.switches(wanted);
+        let variant = shader.compiled(&switches)?;
+        let given = Given { material: self, variables: shader.variables(), features, frame };
+
+        let mut out = Program {
+            spirv: variant.spirv,
+            constants: vec![0; variant.constants],
+            textures: vec![],
+            samplers: vec![],
+            inputs: variant.inputs.to_vec(),
+        };
+        for place in variant.places {
+            let Some(v) = shader.variables().get(place.variable) else {
+                return Err(Error::Material("the shader uses a variable it does not list".into()));
+            };
+            let Some(at) = place.at else { continue };
+            match v.register {
+                Register::Integer | Register::Float => {
+                    let value = given.value(v)?;
+                    for (i, x) in value.into_iter().take(v.components).enumerate() {
+                        let from = (usize::from(at) + i) * 4;
+                        let Some(to) = out.constants.get_mut(from..from + 4) else {
+                            return Err(Error::Material(format!("{} lies past the constants", v.name)));
+                        };
+                        let integer = v.register == Register::Integer;
+                        to.copy_from_slice(&if integer { (x as i32).to_le_bytes() } else { x.to_le_bytes() });
+                    }
+                }
+                Register::Texture => out.textures.push(TextureSlot {
+                    set: place.set,
+                    binding: TEXTURES + u32::from(at),
+                    from: self.texture(v),
+                    srgb: v.bits & 1 != 0,
+                }),
+                Register::SamplerState => {
+                    let (set, binding) = (place.set, SAMPLERS + u32::from(at));
+                    let known = out.samplers.iter().position(|s| (s.0, s.1) == (set, binding));
+                    let i = known.unwrap_or_else(|| {
+                        out.samplers.push((set, binding, usual_sampler()));
+                        out.samplers.len() - 1
+                    });
+                    set_state(&mut out.samplers[i].2, v)?;
+                }
+                Register::Other => {}
+            }
+        }
+        Ok(out)
+    }
+
+    fn texture(&self, v: &Variable) -> TextureFrom {
+        if !v.from_code.is_empty() {
+            return TextureFrom::Code(v.from_code.clone());
+        }
+        match self.given.textures.get(&v.name) {
+            Some(t) if !t.is_empty() => TextureFrom::File(t.clone()),
+            _ => TextureFrom::Plain(v.default),
+        }
+    }
+}
+
+struct Given<'a> {
+    material: &'a Material,
+    variables: &'a [Variable],
+    features: &'a [String],
+    frame: &'a Frame,
+}
+
+impl Given<'_> {
+    fn value(&self, v: &Variable) -> Result<Value> {
+        if !v.from_code.is_empty() {
+            return Ok(self.attribute(attribute_token(&v.from_code)).unwrap_or_default());
+        }
+        match &v.expression {
+            Some(code) => expression::evaluate(code, self),
+            None => Ok(self.plain(v)),
+        }
+    }
+
+    /// The material's own value, or the shader's default.
+    fn plain(&self, v: &Variable) -> Value {
+        let m = self.material;
+        // an expression the machine cannot run leaves the number the material was saved with
+        if let Some(e) = m.expressions.iter().find(|e| e.name == v.name) {
+            if let Ok(value) = expression::evaluate(&e.code, self) {
+                return value;
+            }
+        }
+        if let Some(x) = m.given.floats.get(&v.name).or(m.given.ints.get(&v.name)) {
+            return [*x as f32; 4];
+        }
+        match m.given.vectors.get(&v.name) {
+            Some(x) => std::array::from_fn(|i| x.get(i).map_or(0.0, |v| *v as f32)),
+            None => v.default,
+        }
+    }
+}
+
+impl Inputs for Given<'_> {
+    fn parameter(&self, token: u32) -> Option<Value> {
+        self.variables.iter().find(|v| attribute_token(&v.name) == token).map(|v| self.plain(v))
+    }
+
+    fn attribute(&self, token: u32) -> Option<Value> {
+        self.frame.values.iter().find(|v| attribute_token(&v.0) == token).map(|v| v.1)
+    }
+
+    fn feature(&self, index: usize) -> i64 {
+        self.features.get(index).map_or(0, |f| self.material.switch(f))
+    }
+
+    fn time(&self) -> f32 {
+        self.frame.time
+    }
+}
+
+fn usual_sampler() -> Sampler {
+    Sampler {
+        filter: vk::Filter::LINEAR,
+        mip_filter: vk::SamplerMipmapMode::LINEAR,
+        address: [vk::SamplerAddressMode::REPEAT; 3],
+        anisotropy: ANISOTROPY,
+        compare: None,
+        border: vk::BorderColor::FLOAT_TRANSPARENT_BLACK,
+    }
+}
+
+/// One state of a sampler, in the numbers the shader files use (Direct3D's, for the filter).
+fn set_state(s: &mut Sampler, v: &Variable) -> Result<()> {
+    let value = v.default[0] as u32;
+    let unknown = || Err(Error::Material(format!("sampler state {} = {value} is not known here yet", v.name)));
+    match v.bits {
+        0 => {
+            let linear = |bit: u32| value & bit != 0;
+            s.filter = if linear(4) { vk::Filter::LINEAR } else { vk::Filter::NEAREST };
+            s.mip_filter = if linear(1) { vk::SamplerMipmapMode::LINEAR } else { vk::SamplerMipmapMode::NEAREST };
+            s.anisotropy = if linear(0x40) { ANISOTROPY } else { 0.0 };
+        }
+        1..=3 => {
+            s.address[usize::from(v.bits) - 1] = match value {
+                0 => vk::SamplerAddressMode::REPEAT,
+                1 => vk::SamplerAddressMode::MIRRORED_REPEAT,
+                2 => vk::SamplerAddressMode::CLAMP_TO_EDGE,
+                3 => vk::SamplerAddressMode::CLAMP_TO_BORDER,
+                _ => return unknown(),
+            }
+        }
+        4 if v.default[0] > 0.5 => s.border = vk::BorderColor::FLOAT_OPAQUE_WHITE,
+        10 if value == 3 => s.compare = Some(vk::CompareOp::LESS_OR_EQUAL),
+        10 => return unknown(),
+        _ => {}
+    }
+    Ok(())
+}

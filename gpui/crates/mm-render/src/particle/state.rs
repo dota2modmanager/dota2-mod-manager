@@ -1,0 +1,519 @@
+//! What particle functions read and write: particles, control points, the systems of an effect and
+//! the model it is on.
+
+use std::cell::Cell;
+use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
+
+use super::math::{v3, Place, Quat, UP, V3};
+use super::value::placed;
+use crate::pose::Rows;
+
+/// The numbers the files give a particle's attributes.
+pub mod field {
+    pub const POSITION: u8 = 0;
+    pub const LIFE: u8 = 1;
+    pub const PREVIOUS: u8 = 2;
+    pub const RADIUS: u8 = 3;
+    pub const ROLL: u8 = 4;
+    pub const ROLL_SPEED: u8 = 5;
+    pub const COLOR: u8 = 6;
+    pub const ALPHA: u8 = 7;
+    pub const CREATED: u8 = 8;
+    pub const SEQUENCE: u8 = 9;
+    pub const TRAIL: u8 = 10;
+    pub const NUMBER: u8 = 11;
+    pub const YAW: u8 = 12;
+    pub const SEQUENCE2: u8 = 13;
+    pub const ON_HITBOX: u8 = 15;
+    pub const ALPHA2: u8 = 16;
+    pub const SCRATCH: u8 = 17;
+    pub const FLOAT: u8 = 18;
+    pub const PITCH: u8 = 20;
+    pub const NORMAL: u8 = 21;
+    pub const GLOW: u8 = 22;
+    pub const GLOW_ALPHA: u8 = 23;
+    pub const FLOAT1: u8 = 26;
+    pub const FLOAT2: u8 = 27;
+    pub const SCRATCH2: u8 = 30;
+    pub const FORCE: u8 = 34;
+    pub const FRAME: u8 = 38;
+    pub const EXTRA1: u8 = 39;
+    pub const EXTRA2: u8 = 40;
+
+    /// Written in degrees, kept in radians.
+    pub fn is_angle(f: u8) -> bool {
+        matches!(f, ROLL | ROLL_SPEED | YAW | PITCH)
+    }
+    pub fn is_vector(f: u8) -> bool {
+        matches!(f, POSITION | PREVIOUS | COLOR | ON_HITBOX | SCRATCH | NORMAL | GLOW | SCRATCH2)
+    }
+}
+
+/// The attributes of a particle.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fields {
+    pub pos: V3,
+    pub prev: V3,
+    pub color: V3,
+    pub normal: V3,
+    pub life: f64,
+    pub radius: f64,
+    pub roll: f64,
+    pub yaw: f64,
+    pub pitch: f64,
+    pub roll_speed: f64,
+    pub alpha: f64,
+    pub alpha2: f64,
+    pub created: f64,
+    pub sequence: f64,
+    pub sequence2: f64,
+    pub trail: f64,
+    pub number: f64,
+    pub floats: [f64; 3],
+    pub scratch: [V3; 2],
+    pub on_hitbox: V3,
+    pub glow: V3,
+    pub glow_alpha: f64,
+    pub force_scale: f64,
+    pub frame: f64,
+    pub extra: [f64; 2],
+}
+
+impl Default for Fields {
+    fn default() -> Fields {
+        let (zero, white) = (V3::default(), v3(1.0, 1.0, 1.0));
+        Fields {
+            pos: zero,
+            prev: zero,
+            color: white,
+            normal: UP,
+            life: 1.0,
+            radius: 5.0,
+            roll: 0.0,
+            yaw: 0.0,
+            pitch: 0.0,
+            roll_speed: 0.0,
+            alpha: 1.0,
+            alpha2: 1.0,
+            created: 0.0,
+            sequence: 0.0,
+            sequence2: 0.0,
+            trail: 0.1,
+            number: 0.0,
+            floats: [0.0; 3],
+            scratch: [zero; 2],
+            on_hitbox: zero,
+            glow: white,
+            glow_alpha: 1.0,
+            force_scale: 1.0,
+            frame: 0.0,
+            extra: [0.0; 2],
+        }
+    }
+}
+
+impl Fields {
+    fn number_at(&mut self, f: u8) -> Option<&mut f64> {
+        Some(match f {
+            field::LIFE => &mut self.life,
+            field::RADIUS => &mut self.radius,
+            field::ROLL => &mut self.roll,
+            field::ROLL_SPEED => &mut self.roll_speed,
+            field::ALPHA => &mut self.alpha,
+            field::CREATED => &mut self.created,
+            field::SEQUENCE => &mut self.sequence,
+            field::TRAIL => &mut self.trail,
+            field::NUMBER => &mut self.number,
+            field::YAW => &mut self.yaw,
+            field::SEQUENCE2 => &mut self.sequence2,
+            field::ALPHA2 => &mut self.alpha2,
+            field::FLOAT => &mut self.floats[0],
+            field::FLOAT1 => &mut self.floats[1],
+            field::FLOAT2 => &mut self.floats[2],
+            field::PITCH => &mut self.pitch,
+            field::GLOW_ALPHA => &mut self.glow_alpha,
+            field::FORCE => &mut self.force_scale,
+            field::FRAME => &mut self.frame,
+            field::EXTRA1 => &mut self.extra[0],
+            field::EXTRA2 => &mut self.extra[1],
+            _ => return None,
+        })
+    }
+    fn vector_at(&mut self, f: u8) -> Option<&mut V3> {
+        Some(match f {
+            field::POSITION => &mut self.pos,
+            field::PREVIOUS => &mut self.prev,
+            field::COLOR => &mut self.color,
+            field::NORMAL => &mut self.normal,
+            field::SCRATCH => &mut self.scratch[0],
+            field::SCRATCH2 => &mut self.scratch[1],
+            field::ON_HITBOX => &mut self.on_hitbox,
+            field::GLOW => &mut self.glow,
+            _ => return None,
+        })
+    }
+    pub fn number(mut self, f: u8) -> f64 {
+        self.number_at(f).map_or(0.0, |v| *v)
+    }
+    pub fn vector(mut self, f: u8) -> V3 {
+        self.vector_at(f).map_or(V3::default(), |v| *v)
+    }
+    pub fn set(&mut self, f: u8, value: f64) {
+        let value = if matches!(f, field::SEQUENCE | field::SEQUENCE2) { value.round() } else { value };
+        if let Some(at) = self.number_at(f).filter(|_| f != field::NUMBER) {
+            *at = value;
+        }
+    }
+    pub fn put(&mut self, f: u8, value: V3) {
+        if f == field::NORMAL && value.squared() == 0.0 {
+            return;
+        }
+        if let Some(at) = self.vector_at(f) {
+            *at = value;
+        }
+    }
+}
+
+/// What a particle holds on to as the model moves.
+#[derive(Debug, Clone)]
+pub enum Hold {
+    None,
+    /// A point of a snapshot
+    Snapshot(Rc<Snapshot>, usize),
+    /// A bone, with the particle's place in its space
+    Bone(usize, V3),
+}
+
+#[derive(Debug, Clone)]
+pub struct Particle {
+    pub now: Fields,
+    /// as it was born
+    pub first: Fields,
+    pub velocity: V3,
+    pub force: V3,
+    pub age: f64,
+    /// which one of the system's it is, from its first
+    pub born: i64,
+    /// its place among the particles alive
+    pub index: usize,
+    pub dead: bool,
+    pub hold: Hold,
+    /// its place in a control point's space, and along a path
+    pub rigid: Option<V3>,
+    pub along: Option<f64>,
+    /// what an end cap takes a value from
+    pub capped: Option<f64>,
+}
+
+impl Particle {
+    pub fn new(now: Fields, born: i64, age: f64) -> Particle {
+        Particle {
+            now,
+            first: now,
+            velocity: V3::default(),
+            force: V3::default(),
+            age,
+            born,
+            index: 0,
+            dead: false,
+            hold: Hold::None,
+            rigid: None,
+            along: None,
+            capped: None,
+        }
+    }
+    /// How far through its life it is.
+    pub fn part(&self) -> f64 {
+        self.age / self.now.life.max(1e-4)
+    }
+    pub fn shift(&mut self, by: V3) {
+        self.now.pos += by;
+        self.now.prev += by;
+    }
+    pub fn put_at(&mut self, at: V3) {
+        self.now.pos = at;
+        self.now.prev = at;
+    }
+}
+
+/// Points a system's particles are born on.
+#[derive(Debug, Default)]
+pub struct Snapshot {
+    pub points: Vec<Point>,
+}
+
+#[derive(Debug, Default)]
+pub struct Point {
+    pub at: V3,
+    pub color: Option<V3>,
+    pub radius: Option<f64>,
+    pub normal: Option<V3>,
+    pub alpha: Option<f64>,
+    pub weights: Vec<(String, f64)>,
+}
+
+impl Snapshot {
+    pub fn is_skinned(&self) -> bool {
+        self.points.iter().any(|p| !p.weights.is_empty())
+    }
+}
+
+/// A box of the model's: the bone it is on, and its corners in the bone's space.
+pub struct HitBox {
+    pub bone: String,
+    pub min: V3,
+    pub max: V3,
+}
+
+/// The model an effect is on, as it stands now.
+#[derive(Default)]
+pub struct Body {
+    /// bones by lower-case name
+    pub bones: HashMap<String, usize>,
+    /// the joints particles may be born on
+    pub joints: Vec<usize>,
+    pub stands: Vec<Rows>,
+    /// the way back from where each bone was when the model was made
+    pub inverse: Vec<Rows>,
+    pub hitboxes: HashMap<String, Vec<HitBox>>,
+}
+
+pub fn through(m: &Rows, v: V3) -> V3 {
+    let row =
+        |r: usize| f64::from(m[r]) * v.x + f64::from(m[r + 1]) * v.y + f64::from(m[r + 2]) * v.z + f64::from(m[r + 3]);
+    v3(row(0), row(4), row(8))
+}
+
+/// Where a matrix puts things, and how it turns them.
+pub fn place(m: &Rows) -> Place {
+    let axis = |c: usize| v3(f64::from(m[c]), f64::from(m[c + 4]), f64::from(m[c + 8])).unit();
+    Place { at: axis_at(m), turn: Quat::axes(axis(0), axis(1), axis(2)) }
+}
+fn axis_at(m: &Rows) -> V3 {
+    v3(f64::from(m[3]), f64::from(m[7]), f64::from(m[11]))
+}
+
+impl Body {
+    pub fn bone(&self, name: &str) -> Option<usize> {
+        self.bones.get(&name.to_lowercase()).copied()
+    }
+    /// A point of a bone's space where it is now.
+    pub fn out(&self, bone: usize, at: V3) -> V3 {
+        self.stands.get(bone).map_or(at, |m| through(m, at))
+    }
+    pub fn inward(&self, bone: usize, at: V3) -> V3 {
+        self.stands.get(bone).map_or(at, |m| through(&crate::pose::undone(m), at))
+    }
+    /// A point of the model as it was made, carried by its bones.
+    pub fn skin(&self, at: V3, weights: &[(String, f64)]) -> V3 {
+        let mut sum = V3::default();
+        let mut total = 0.0;
+        for (name, weight) in weights {
+            let Some(bone) = self.bone(name).filter(|_| *weight > 0.0) else { continue };
+            let (Some(now), Some(back)) = (self.stands.get(bone), self.inverse.get(bone)) else { continue };
+            sum += through(now, through(back, at)) * *weight;
+            total += weight;
+        }
+        if total > 0.0 {
+            sum * (1.0 / total)
+        } else {
+            at
+        }
+    }
+}
+
+/// One system of an effect: the effect's own or a child's.
+#[derive(Default)]
+pub struct Node {
+    pub parent: Option<usize>,
+    pub children: Vec<usize>,
+    pub group: i32,
+    /// behaviour version of the file
+    pub version: i32,
+    pub max: usize,
+    pub own: HashMap<i32, Place>,
+    /// control points whose turn the parent gave
+    pub turned: Vec<i32>,
+    /// the points on its control points
+    pub snapshots: BTreeMap<i32, Rc<Snapshot>>,
+    pub particles: Vec<Particle>,
+    /// how many there are while a step has them
+    pub alive: usize,
+    pub age: f64,
+    /// when its emitters began
+    pub start: f64,
+    /// the step before this one
+    pub before: f64,
+    pub seed: i64,
+    pub stopped: bool,
+    pub ended: Option<f64>,
+    pub restart_at: Option<f64>,
+    /// its emitters start over before the next step
+    pub rewind: bool,
+}
+
+/// All the systems of an effect, and what they share.
+pub struct World {
+    pub nodes: Vec<Node>,
+    /// the control points the effect was given
+    pub points: HashMap<i32, Place>,
+    /// how fast each of those moves
+    pub speeds: HashMap<i32, f64>,
+    pub body: Body,
+    random: Cell<u64>,
+}
+
+impl World {
+    pub fn new(seed: u64) -> World {
+        World {
+            nodes: Vec::new(),
+            points: HashMap::new(),
+            speeds: HashMap::new(),
+            body: Body::default(),
+            random: Cell::new(seed ^ 0x9e37_79b9_7f4a_7c15),
+        }
+    }
+
+    /// 0 to 1 (splitmix64).
+    pub fn random(&self) -> f64 {
+        let state = self.random.get().wrapping_add(0x9e37_79b9_7f4a_7c15);
+        self.random.set(state);
+        let z = (state ^ (state >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        let z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    pub fn stop(&mut self) {
+        for node in self.nodes.iter_mut().filter(|n| !n.stopped) {
+            node.stopped = true;
+            node.ended = Some(node.age);
+        }
+    }
+
+    fn lineage(&self, node: usize) -> impl Iterator<Item = &Node> {
+        std::iter::successors(self.nodes.get(node), |n| n.parent.and_then(|p| self.nodes.get(p)))
+    }
+}
+
+/// A system at work: the world it is in, and the step it takes.
+pub struct Scope<'a> {
+    pub world: &'a mut World,
+    pub me: usize,
+    /// seconds of the step, and how strong the function at work is
+    pub dt: f64,
+    pub strength: f64,
+}
+
+impl Scope<'_> {
+    pub fn node(&self) -> &Node {
+        &self.world.nodes[self.me]
+    }
+    pub fn random(&self) -> f64 {
+        self.world.random()
+    }
+    pub fn between(&self, a: f64, b: f64) -> f64 {
+        a + (b - a) * self.random()
+    }
+    pub fn in_box(&self, a: V3, b: V3) -> V3 {
+        a.mix(b, v3(self.random(), self.random(), self.random()))
+    }
+    /// A direction, and how far from the middle a random point of a ball was.
+    pub fn in_ball(&self) -> (V3, f64) {
+        loop {
+            let v = self.in_box(v3(-1.0, -1.0, -1.0), v3(1.0, 1.0, 1.0));
+            let squared = v.squared();
+            if squared <= 1.0 && squared > 1e-8 {
+                return (v.unit(), squared.cbrt());
+            }
+        }
+    }
+
+    fn given(&self, i: i32) -> Option<Place> {
+        let own = self.world.lineage(self.me).find_map(|n| n.own.get(&i));
+        own.or_else(|| self.world.points.get(&i)).copied()
+    }
+    /// A control point: the system's own, else its parent's, else the effect's, else its first.
+    pub fn point(&self, i: i32) -> Place {
+        self.given(i).or_else(|| self.world.points.get(&0).copied()).unwrap_or_default()
+    }
+    /// The value of a control point: nothing for one never given.
+    pub fn worth(&self, i: i32) -> V3 {
+        self.given(i).unwrap_or_default().at
+    }
+    pub fn move_point(&mut self, i: i32, at: V3) {
+        self.world.nodes[self.me].own.entry(i).or_default().at = at;
+    }
+    /// Its value set, its turn kept.
+    pub fn set_point(&mut self, i: i32, at: V3) {
+        let turn = self.point(i).turn;
+        self.world.nodes[self.me].own.insert(i, Place { at, turn });
+    }
+    pub fn turn_point(&mut self, i: i32, turn: Quat) {
+        let at = self.point(i).at;
+        self.world.nodes[self.me].own.entry(i).or_insert(placed(at)).turn = turn;
+    }
+    pub fn turned_by_parent(&self, i: i32) -> bool {
+        self.node().turned.contains(&i)
+    }
+    /// The children of a group.
+    pub fn children(&self, group: i32) -> Vec<usize> {
+        let nodes = &self.world.nodes;
+        self.node().children.iter().copied().filter(|&c| nodes[c].group == group).collect()
+    }
+    pub fn give_child(&mut self, child: usize, i: i32, at: V3, turn: Option<Quat>, keep: bool) {
+        let node = &mut self.world.nodes[child];
+        let point = node.own.entry(i).or_default();
+        point.at = at;
+        if let Some(turn) = turn {
+            point.turn = turn;
+            if keep && !node.turned.contains(&i) {
+                node.turned.push(i);
+            }
+        }
+    }
+    /// The snapshot on a control point: the one furthest up the parents first, else the nearest of any.
+    pub fn snapshot(&self, point: i32) -> Option<Rc<Snapshot>> {
+        let line = || self.world.lineage(self.me);
+        let on = line().filter_map(|n| n.snapshots.get(&point)).last();
+        on.or_else(|| line().find_map(|n| n.snapshots.values().next())).cloned()
+    }
+    /// Where a point of a snapshot is: carried by its bones, or in a control point's space.
+    pub fn on_snapshot(&self, snapshot: &Snapshot, i: usize, point: i32) -> V3 {
+        let p = &snapshot.points[i];
+        if p.weights.is_empty() {
+            return self.point(point).out(p.at);
+        }
+        self.world.body.skin(p.at, &p.weights)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bone_s_place_comes_back_out_of_its_matrix() {
+        let turn = Quat::angles(0.4, 1.1, -0.6);
+        let axes = [v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), UP].map(|a| turn.turn(a) * 2.0);
+        let m: Rows =
+            std::array::from_fn(|i| if i % 4 == 3 { [7.0, 8.0, 9.0][i / 4] } else { axes[i % 4].at(i / 4) as f32 });
+        let got = place(&m);
+        assert!(got.at.far(v3(7.0, 8.0, 9.0)) < 1e-6);
+        assert!(got.forward().far(turn.turn(v3(1.0, 0.0, 0.0))) < 1e-6);
+    }
+
+    #[test]
+    fn attributes_are_read_back_as_written() {
+        let mut fields = Fields::default();
+        for f in 0..=40 {
+            if field::is_vector(f) {
+                fields.put(f, v3(1.0, 2.0, f64::from(f)));
+                assert_eq!(fields.vector(f).z, f64::from(f));
+            } else {
+                fields.set(f, f64::from(f) + 0.25);
+            }
+        }
+        assert_eq!((fields.radius, fields.sequence, fields.number), (3.25, 9.0, 0.0));
+    }
+}
