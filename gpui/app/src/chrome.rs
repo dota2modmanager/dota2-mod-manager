@@ -92,9 +92,7 @@ impl Shell {
                     .bg(surface())
                     .border_1()
                     .border_color(border())
-                    .text_size(px(14.))
-                    .text_color(faint())
-                    .child("Search mods…"),
+                    .child(self.search_input.clone()),
             )
     }
 
@@ -218,7 +216,7 @@ impl Shell {
                     .font_weight(FontWeight::BOLD)
                     .cursor_pointer()
                     .hover(|s| s.opacity(0.9))
-                    .child("▶  Play")
+                    .child("Play")
                     // the core's launch: Steam, with the launch options and the checks before it
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.call("game:launch", vec![], cx, |this, r, _| {

@@ -81,3 +81,20 @@ git log --oneline e0168ae2..main -- src renderer
 - GPUI's default font, `.SystemUIFont`, names nothing on Linux, so the root sets one. The app's
   own Inter and Exo 2 ship as split WOFF2, which GPUI cannot load; Noto Sans stands in.
 - `open_window` is asynchronous in GPUI 0.3: an error in it only shows in the log.
+
+## Memory
+
+Measured on Linux after 20 s, with the catalog and a library of 65 mods (debug build):
+
+| What runs | Resident |
+| --- | --- |
+| The window alone: GPUI, the GPU driver, fonts | 240 MB |
+| + the core's start (`Owner::start`) | 650 MB |
+| + its watches and warm-ups, the catalog, the pictures | 950 MB |
+
+The core's start allocates about 2 GB in total while it reads the game (VPK indexes, the item
+schema in KV3) and keeps about 330 MB of it. glibc kept most of the freed rest in per-thread
+arenas, so `main.rs` caps them at two and hands free memory back after the start and after each
+build: 950 MB became 610 MB (620 MB in a release build). mimalloc did not help (990 MB). What is left to win is in mm-core:
+several callers open their own copy of the game's VPK index (10 to 35 MB each), and one clones a
+whole KV3 tree.

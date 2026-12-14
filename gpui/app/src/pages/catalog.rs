@@ -21,6 +21,7 @@ impl Shell {
             _ if matches!(self.status, Status::Loading) && self.catalog.categories.is_empty() => {
                 div().flex_1().flex().items_center().justify_center().text_color(faint()).child("Loading the catalog…").into_any_element()
             }
+            _ if !self.query.is_empty() => self.search_grid(window, cx),
             None => self.front_page(cx).into_any_element(),
             Some(id) => self.category_grid(&id, window, cx),
         };
@@ -46,6 +47,8 @@ impl Shell {
                 .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.category = id.clone();
+                    // a category picked is the end of a search
+                    this.search_input.update(cx, |input, cx| input.set_text("", cx));
                     cx.notify();
                 }))
         };
@@ -210,13 +213,44 @@ impl Shell {
             .child(div().grid().grid_cols(5).gap(px(GAP)).children(tiles))
     }
 
+    /// The mods a grid shows: a category's, or what the search found.
+    fn grid_mods(&self, source: &Grid) -> &[ModCard] {
+        match source {
+            Grid::Category(id) => self.catalog.category(id).map_or(&[], |c| c.mods.as_slice()),
+            Grid::Search => &self.search_results,
+        }
+    }
+
     fn category_grid(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(cat) = self.catalog.category(id) else { return div().into_any_element() };
-        let (label, desc, count) = (cat.label.clone(), cat.desc.clone(), cat.mods.len());
+        let (label, desc) = (cat.label.clone(), cat.desc.clone());
+        let count = cat.mods.len();
+        self.mod_grid(Grid::Category(id.to_string()), label, format!("{count} mods").into(), desc, window, cx)
+    }
+
+    pub fn search_grid(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let n = self.search_results.len();
+        let found: SharedString = match n {
+            0 => "nothing found".into(),
+            1 => "1 mod".into(),
+            n => format!("{n} mods").into(),
+        };
+        let title: SharedString = format!("“{}”", self.query).into();
+        self.mod_grid(Grid::Search, title, found, "Names in every category".into(), window, cx)
+    }
+
+    fn mod_grid(
+        &mut self,
+        source: Grid,
+        title: SharedString,
+        count: SharedString,
+        desc: SharedString,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let width = f32::from(window.viewport_size().width) - RAIL_W - 48.;
         let cols = (((width + GAP) / (CARD_W + GAP)).floor() as usize).max(1);
-        let rows = count.div_ceil(cols);
-        let id = id.to_string();
+        let rows = self.grid_mods(&source).len().div_ceil(cols);
 
         div()
             .flex_1()
@@ -236,8 +270,8 @@ impl Shell {
                             .flex()
                             .items_baseline()
                             .gap_3()
-                            .child(div().text_size(px(26.)).font_weight(FontWeight::BOLD).child(label))
-                            .child(div().text_color(faint()).child(format!("{count} mods"))),
+                            .child(div().text_size(px(26.)).font_weight(FontWeight::BOLD).child(title))
+                            .child(div().text_color(faint()).child(count)),
                     )
                     .child(div().text_size(px(14.)).text_color(muted()).child(desc)),
             )
@@ -246,13 +280,17 @@ impl Shell {
                     "mods",
                     rows,
                     cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
-                        let mods = this.catalog.category(&id).map(|c| c.mods.clone()).unwrap_or_default();
+                        // only the rows on screen, copied out of the borrow
+                        let all = this.grid_mods(&source);
+                        let total = all.len();
+                        let first = (range.start * cols).min(total);
+                        let shown: Vec<ModCard> = all[first..(range.end * cols).min(total)].to_vec();
                         range
                             .map(|row| {
                                 let start = row * cols;
-                                let end = (start + cols).min(mods.len());
+                                let end = (start + cols).min(total);
                                 let mut cards: Vec<_> = (start..end)
-                                    .map(|ix| this.mod_card(ix, &mods[ix], cx).flex_1().min_w_0().into_any_element())
+                                    .map(|ix| this.mod_card(ix, &shown[ix - first], cx).flex_1().min_w_0().into_any_element())
                                     .collect();
                                 // the last row keeps the others' widths
                                 cards.extend((end..start + cols).map(|_| div().flex_1().into_any_element()));
@@ -265,4 +303,11 @@ impl Shell {
             )
             .into_any_element()
     }
+}
+
+/// What a grid of mod cards lists.
+#[derive(Clone)]
+pub enum Grid {
+    Category(String),
+    Search,
 }

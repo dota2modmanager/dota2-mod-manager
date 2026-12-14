@@ -304,6 +304,27 @@ pub fn settings_from(v: &Value) -> SettingsView {
     }
 }
 
+/// Whether every word of the query is in the text, whatever the case.
+pub fn matches(query: &str, text: &str) -> bool {
+    let text = text.to_lowercase();
+    query.split_whitespace().all(|w| text.contains(&w.to_lowercase()))
+}
+
+/// The catalog's mods whose name, category or author has every word of the query, in the
+/// catalog's own order. An empty query finds nothing: the window shows its pages then.
+pub fn search(catalog: &CatalogData, query: &str) -> Vec<ModCard> {
+    if query.trim().is_empty() {
+        return vec![];
+    }
+    catalog
+        .categories
+        .iter()
+        .flat_map(|c| c.mods.iter())
+        .filter(|m| matches(query, &format!("{} {} {}", m.name, m.cat_label, m.author)))
+        .cloned()
+        .collect()
+}
+
 /// "Aug 30, 2025" for a catalog date in Unix seconds (days to a civil date, Howard Hinnant's way).
 pub fn short_date(unix: f64) -> Option<String> {
     if unix <= 0. {
@@ -332,6 +353,14 @@ mod tests {
         assert_eq!(short_date(1756537726.).as_deref(), Some("Aug 30, 2025"));
         assert_eq!(short_date(951782400.).as_deref(), Some("Feb 29, 2000"));
         assert_eq!(short_date(0.), None);
+    }
+
+    #[test]
+    fn a_search_wants_every_word_in_any_case_and_order() {
+        assert!(matches("night remilia", "Night Stalker Remilia Heroes hrdq"));
+        assert!(matches("REMILIA night", "Night Stalker Remilia"));
+        assert!(!matches("night zeus", "Night Stalker Remilia"));
+        assert!(matches("  ", "anything"));
     }
 
     #[test]

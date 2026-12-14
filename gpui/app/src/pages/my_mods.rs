@@ -28,6 +28,7 @@ impl Shell {
         let total = self.installed.len();
         let on = self.installed.iter().filter(|m| m.enabled).count();
         let all_picked = total > 0 && self.installed.iter().all(|m| m.picked);
+        let shown = self.library_rows().len();
 
         div()
             .flex_1()
@@ -54,9 +55,7 @@ impl Shell {
                             .bg(surface())
                             .border_1()
                             .border_color(border())
-                            .text_size(px(14.))
-                            .text_color(faint())
-                            .child("Search your mods…"),
+                            .child(self.library_input.clone()),
                     )
                     .child(div().text_size(px(13.)).text_color(muted()).child(match self.slots {
                         Some((used, ceil)) => format!("{total} mods · {on} on · {used}/{ceil} slots"),
@@ -115,10 +114,12 @@ impl Shell {
             .child(
                 uniform_list(
                     "installed",
-                    total,
+                    shown,
                     cx.processor(|this, range: std::ops::Range<usize>, _window, cx| {
+                        let rows = this.library_rows();
                         range
-                            .map(|ix| {
+                            .map(|row| {
+                                let ix = rows[row];
                                 let preview = this.installed[ix].preview.clone();
                                 let thumb = this.cover(preview.as_deref(), cx);
                                 let m = &this.installed[ix];
@@ -222,6 +223,16 @@ impl Shell {
 }
 
 impl Shell {
+    /// The rows My mods lists: every mod, or those its search finds by name, hero or category.
+    fn library_rows(&self) -> Vec<usize> {
+        (0..self.installed.len())
+            .filter(|&ix| {
+                let m = &self.installed[ix];
+                crate::data::matches(&self.library_query, &format!("{} {}", m.name, m.sub))
+            })
+            .collect()
+    }
+
     /// Enable all / Disable all: the ticked mods when some are ticked, every mod otherwise.
     fn set_all(&mut self, on: bool, cx: &mut Context<Self>) {
         let picked: Vec<&str> = self.installed.iter().filter(|m| m.picked).map(|m| m.id.as_str()).collect();

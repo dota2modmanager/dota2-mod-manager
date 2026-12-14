@@ -6,13 +6,14 @@ mod chrome;
 mod data;
 mod pages;
 mod previews;
+mod text_input;
 mod theme;
 
 use std::sync::Arc;
 
 use futures::StreamExt;
 use gpui::{
-    div, img, linear_color_stop, linear_gradient, prelude::*, px, size, AnyElement, App, Bounds, Context, Image,
+    div, img, Entity, linear_color_stop, linear_gradient, prelude::*, px, size, AnyElement, App, Bounds, Context, Image,
     ObjectFit, TitlebarOptions, Window, WindowBounds, WindowOptions,
 };
 use gpui_platform::application;
@@ -21,6 +22,7 @@ use serde_json::{json, Value};
 use backend::{Backend, Event};
 use data::{CatalogData, Installed, SettingsView};
 use previews::{Previews, Slot};
+use text_input::TextInput;
 use theme::*;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -68,6 +70,13 @@ pub struct Shell {
     confirm_delete: Option<String>,
     /// the mod window, over the page
     modal: Option<pages::ModWindow>,
+    /// the title bar's search, across the catalog, and what it found
+    search_input: Entity<TextInput>,
+    query: String,
+    search_results: Vec<data::ModCard>,
+    /// My mods' own search
+    library_input: Entity<TextInput>,
+    library_query: String,
     /// MM_GPUI_PAGE=mod:<category>/<name>: the mod to open once the catalog is in
     open_on_load: Option<(String, String)>,
     previews: Previews,
@@ -85,8 +94,40 @@ impl Shell {
         })
         .detach();
 
+        // the core's start sends no word when its warm-ups end: hand memory back after it, twice
+        cx.spawn(async move |_, cx| {
+            for secs in [10, 30] {
+                cx.background_executor().timer(std::time::Duration::from_secs(secs)).await;
+                cx.background_executor().spawn(async { give_back_freed_memory() }).await;
+            }
+        })
+        .detach();
+
+        let search_input = cx.new(|cx| TextInput::new("Search mods…", cx));
+        cx.subscribe(&search_input, |this, input, _: &text_input::Changed, cx| {
+            this.query = input.read(cx).text().trim().to_string();
+            this.search_results = data::search(&this.catalog, &this.query);
+            // a search is a catalog's page, wherever it was typed
+            if !this.query.is_empty() {
+                this.page = Page::Catalog;
+            }
+            cx.notify();
+        })
+        .detach();
+        let library_input = cx.new(|cx| TextInput::new("Search your mods…", cx));
+        cx.subscribe(&library_input, |this, input, _: &text_input::Changed, cx| {
+            this.library_query = input.read(cx).text().trim().to_string();
+            cx.notify();
+        })
+        .detach();
+
         let mut me = Shell {
             backend,
+            search_input,
+            query: String::new(),
+            search_results: vec![],
+            library_input,
+            library_query: String::new(),
             page: Page::Catalog,
             category: None,
             status: Status::Loading,
@@ -121,6 +162,10 @@ impl Shell {
         // writing the same library and game at once is the one way to break them
         if data::real_user_data().join("SingletonLock").symlink_metadata().is_ok() {
             me.notice = Some("The Electron app seems to be open: close it before changing mods here".into());
+        }
+        // MM_GPUI_SEARCH=<words>: the title bar's search filled in at start
+        if let Ok(q) = std::env::var("MM_GPUI_SEARCH") {
+            me.search_input.update(cx, |input, cx| input.set_text(&q, cx));
         }
         me.load_catalog(false, cx);
         me.load_settings(cx);
@@ -164,7 +209,11 @@ impl Shell {
                 log::debug!("progress {first}");
                 let label = first["label"].as_str().unwrap_or("").to_string();
                 self.progress = match first["type"].as_str() {
-                    Some("done") => None,
+                    Some("done") => {
+                        // a build or an install just let go of what it parsed
+                        cx.background_executor().spawn(async { give_back_freed_memory() }).detach();
+                        None
+                    }
                     Some("error") => {
                         self.notice = first["message"].as_str().map(str::to_string);
                         None
@@ -197,6 +246,7 @@ impl Shell {
         self.call("catalog:load", vec![json!(force)], cx, |this, r, cx| match r {
             Ok(v) => {
                 this.catalog = data::parse_catalog(&v);
+                this.search_results = data::search(&this.catalog, &this.query);
                 this.status = Status::Ready { stale: v["stale"].as_str().map(str::to_string) };
                 this.load_library(cx);
                 if let Some((cat, name)) = this.open_on_load.take() {
@@ -309,9 +359,29 @@ impl Render for Shell {
     }
 }
 
+/// glibc keeps what a thread freed in that thread's arena: the core's start parses the game's
+/// tables on many threads, about 2 GB allocated for 330 MB kept, and the freed rest stayed
+/// resident (950 MB). Two arenas, and the free memory handed back once the start is over.
+#[cfg(target_os = "linux")]
+fn limit_malloc_arenas() {
+    // M_ARENA_MAX
+    unsafe { libc::mallopt(-8, 2) };
+}
+
+#[cfg(target_os = "linux")]
+pub fn give_back_freed_memory() {
+    unsafe { libc::malloc_trim(0) };
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn give_back_freed_memory() {}
+
 fn main() {
+    #[cfg(target_os = "linux")]
+    limit_malloc_arenas();
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,mm_gpui=info")).init();
     application().run(|cx: &mut App| {
+        text_input::bind_keys(cx);
         let bounds = Bounds::centered(None, size(px(1360.), px(860.)), cx);
         cx.open_window(
             WindowOptions {
