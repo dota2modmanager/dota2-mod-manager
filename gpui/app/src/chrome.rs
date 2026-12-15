@@ -620,7 +620,7 @@ impl Shell {
             (None, _) => (danger(), L!("Dota 2 не найдена — укажи путь в настройках")),
         };
         let mods_on = !self.master_off;
-        let match_on = self.match_now.on;
+        let match_pill = self.match_pill(cx);
         let group = || {
             div()
                 .flex()
@@ -671,23 +671,7 @@ impl Shell {
                     .flex_none()
                     .items_center()
                     .gap_2()
-                    .child(
-                        group().when(!mods_on, |d| d.opacity(0.5)).child(
-                            part("matchSwitch")
-                                .child(L!("Матч-режим"))
-                                .child(toggle(match_on))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    if this.master_off {
-                                        return;
-                                    }
-                                    this.call("match:setEnabled", vec![json!(!match_on)], cx, move |this, r, _| {
-                                        if r.is_ok() {
-                                            this.match_now.on = !match_on;
-                                        }
-                                    });
-                                })),
-                        ),
-                    )
+                    .child(match_pill)
                     .child(
                         group()
                             .child(part("openModsFolderBtn").child(icon("folder_open", 17.)).child(L!("Папка модов")).on_click(
@@ -716,6 +700,8 @@ impl Shell {
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.call("mods:setMaster", vec![json!(!mods_on)], cx, move |this, r, cx| {
                                             if r.is_ok() {
+                                                // with the mods off match mode has nothing to narrow
+                                                this.set_choosing(false, cx);
                                                 this.master_off = mods_on;
                                                 this.load_library(cx);
                                             }

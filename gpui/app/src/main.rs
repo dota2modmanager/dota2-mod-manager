@@ -16,6 +16,8 @@ mod item_drafts;
 mod item_gems;
 mod item_looks;
 mod items_data;
+mod match_dialog;
+mod match_pill;
 mod match_state;
 mod motion;
 mod pages;
@@ -152,6 +154,7 @@ pub struct Shell {
     drag_armed: bool,
     account: Option<Account>,
     match_now: match_state::MatchState,
+    match_ui: match_dialog::MatchUi,
     motion: motion::Motion,
     event_on: bool,
     studio_new: bool,
@@ -288,6 +291,7 @@ impl Shell {
             drag_armed: false,
             account: None,
             match_now: Default::default(),
+            match_ui: Default::default(),
             motion: Default::default(),
             event_on: false,
             studio_new: false,
@@ -340,9 +344,7 @@ impl Shell {
         me.call("mods:masterState", vec![], cx, |this, r, _| {
             this.master_off = r.ok().and_then(|v| v["off"].as_bool()).unwrap_or(false);
         });
-        me.call("match:state", vec![], cx, |this, r, _| {
-            this.match_now = r.map(|v| match_state::MatchState::from(&v)).unwrap_or_default();
-        });
+        me.refresh_match(true, cx);
         me.call("event:state", vec![], cx, |this, r, _| {
             // the tab is there while an event runs (views/event.ts)
             this.event_on = r.ok().is_some_and(|v| v["on"].as_bool() == Some(true) || v["active"].as_bool() == Some(true));
@@ -414,7 +416,12 @@ impl Shell {
                     _ => Some(Progress { label, fraction: None, stage: first["stage"].as_str().map(str::to_string), count: None }),
                 };
             }
-            "match:changed" => self.match_now = match_state::MatchState::from(&first),
+            "match:changed" => self.match_said(&first, cx),
+            "match:built" => {
+                if let Some(words) = match_pill::built_words(&first) {
+                    self.toast(words, chrome::ToastKind::Ok, cx);
+                }
+            }
             "game:running" => self.dota_running = first.as_bool().unwrap_or(false),
             other => log::debug!("event {other}: {first}"),
         }
@@ -606,6 +613,9 @@ impl Shell {
         self.page = page;
         self.confirm_delete = None;
         self.help_open = false;
+        if page != Page::Items {
+            self.set_choosing(false, cx);
+        }
         if page == Page::Home {
             self.load_home(cx);
         }
@@ -799,7 +809,11 @@ fn main() {
                 app_id: Some("dota2-mod-manager-gpui".into()),
                 ..Default::default()
             },
-            |_, cx| cx.new(Shell::new),
+            |window, cx| {
+                let shell = cx.new(Shell::new);
+                shell.update(cx, |shell, cx| shell.follow_window(window, cx));
+                shell
+            },
         )
         .detach_and_log_err(cx);
         cx.activate(true);

@@ -774,7 +774,7 @@ impl Shell {
             .map(|(i, t)| {
                 let picture = self.cover_in(t.art.as_deref(), RADIUS_SM - 1., cx);
                 let name = if t.hero.is_empty() { L!("Прочее") } else { t.hero.clone() };
-                hero_tile_frame(&t, 16. / 9., RADIUS_SM)
+                hero_tile_frame(&t, 16. / 9., RADIUS_SM, false)
                     .enters(entrance, i)
                     .child(div().absolute().size_full().child(picture))
                     .child(
@@ -828,6 +828,7 @@ impl Shell {
         let wide = f32::from(window.viewport_size().width) > 1100.;
         let entrance = self.hero_tiles_in();
         let mut drawn = 0;
+        let choosing = self.match_ui.choosing;
         let mut groups: Vec<AnyElement> = vec![];
         let mut other: Option<AnyElement> = None;
         for (attr, title, colour) in names {
@@ -850,7 +851,7 @@ impl Shell {
                     let group = SharedString::from(format!("hub-{}", t.hero));
                     let i = drawn;
                     drawn += 1;
-                    hero_tile_frame(t, 2. / 3., RADIUS_XS)
+                    hero_tile_frame(t, 2. / 3., RADIUS_XS, choosing)
                         .enters(entrance, i)
                         .group(group.clone())
                         .when(t.installed, |d| {
@@ -918,8 +919,9 @@ pub(super) struct HeroTile {
     pub art: Option<String>,
 }
 
-/// `.hero-tile`: the frame both grids share, lifting and glowing under the pointer.
-fn hero_tile_frame(t: &HeroTile, ratio: f32, radius: f32) -> gpui::Stateful<gpui::Div> {
+/// `.hero-tile`: the frame both grids share, glowing under the pointer; brighter while the hero to
+/// play is picked (`.hub-columns.choosing`), when every portrait is a button.
+fn hero_tile_frame(t: &HeroTile, ratio: f32, radius: f32, choosing: bool) -> gpui::Stateful<gpui::Div> {
     div()
         .id(SharedString::from(format!("hero-{}", t.hero)))
         .relative()
@@ -928,10 +930,17 @@ fn hero_tile_frame(t: &HeroTile, ratio: f32, radius: f32) -> gpui::Stateful<gpui
         .rounded(px(radius))
         .overflow_hidden()
         .border_1()
-        .border_color(if t.installed { mix(installed_c(), 0.55, border()) } else { border() })
+        .border_color(match (t.installed, choosing) {
+            (true, _) => mix(installed_c(), 0.55, border()),
+            (_, true) => alpha(primary(), 0.55),
+            _ => border(),
+        })
         .bg(bg_elev())
         .cursor_pointer()
-        .hover(|s| s.border_color(primary()).shadow(vec![shadow_of(alpha(primary(), 0.30), 0., 8., 24.)]))
+        .hover(move |s| {
+            let glow = if choosing { 0.55 } else { 0.30 };
+            s.border_color(primary()).shadow(vec![shadow_of(alpha(primary(), glow), 0., 8., 24.)])
+        })
 }
 
 /// `.hero-name`: white on a dark fade at the tile's foot; centred and wrapping in the columns.

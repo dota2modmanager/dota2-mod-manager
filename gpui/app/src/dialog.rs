@@ -88,7 +88,7 @@ impl Shell {
         cx.notify();
     }
 
-    fn close_dialog(&mut self, yes: bool, cx: &mut Context<Self>) {
+    pub fn close_dialog(&mut self, yes: bool, cx: &mut Context<Self>) {
         let Some(d) = self.dialog.take() else { return };
         if yes {
             let v = d.input.as_ref().map(|i| i.read(cx).text().to_string());

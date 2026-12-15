@@ -57,7 +57,7 @@ mod's window once the catalog is in.
 
 | Screen | State |
 | --- | --- |
-| Title bar, status bar | Tabs, the Mods switch (`mods:setMaster`), Play (`game:launch`), the progress bar, the search across the catalog |
+| Title bar, status bar | Match mode's pill and dialog, with "Plan to play as"; tabs, the Mods switch (`mods:setMaster`), Play (`game:launch`), the progress bar, the search across the catalog |
 | Catalog | Category rail, front page (recently added, category tiles), a category's mod cards |
 | Mod window | Picture, styles, Install (`mods:install`) and Remove. Tools, guides and sites do not open yet |
 | My mods | Switch on and off, Delete, Enable or Disable all or the ticked ones. No import, packs or order yet |
@@ -112,6 +112,10 @@ whole KV3 tree.
 
 Done on this branch, latest first:
 
+- **Match mode's pill and dialog** (`app/src/match_pill.rs`, `match_dialog.rs`): what Dota reports,
+  Restart & play, the heroes planned before Dota starts, picked in the hub's grid, and the launch
+  option. The notification's switch is left out until this window can show one, and so is the "New"
+  mark, which the web window keeps in its own storage.
 - **What moves by itself** (`app/src/motion.rs`): cards coming in one after another when a screen
   changes, pictures fading in, toasts and the progress card, the catalog rail's one travelling
   highlight and its folding sections. All of it is drawn from the time since it began, and frames
@@ -154,8 +158,7 @@ Next, in rough order:
 
 1. Measure `files.build` (item_files_service.rs) and the pak write, which the timing test does not
    cover yet.
-2. Match mode's pill and dialog in the status bar (`MatchPill.tsx`, `MatchDialog.tsx`): only the
-   switch is there.
+2. The gaps in the table above: Presets first, then My mods, Settings, the mod window.
 3. The Items rail's highlight still jumps; the catalog's does not.
 4. Resizing: check every page at 900x560 (the minimum) and around 1100 px, where the web window
    switches layouts (hub columns, wardrobe stage).

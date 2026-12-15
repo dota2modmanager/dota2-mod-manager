@@ -3,14 +3,16 @@
 
 use serde_json::Value;
 
-#[derive(Default, Debug, PartialEq)]
+#[derive(Default, Debug, Clone)]
 pub struct MatchState {
     pub on: bool,
     /// the heroes the game is built for: up to five for a plan, one for Restart & play
-    applied: Vec<String>,
+    pub applied: Vec<String>,
+    /// all the core said, for the pill and its dialog (match_pill.rs)
+    pub said: Value,
 }
 
-fn short(hero: &str) -> String {
+pub fn short(hero: &str) -> String {
     hero.strip_prefix("npc_dota_hero_").unwrap_or(hero).to_string()
 }
 
@@ -20,7 +22,26 @@ impl MatchState {
         let many: Vec<String> =
             v["appliedHeroes"].as_array().into_iter().flatten().filter_map(|h| h.as_str().map(short)).collect();
         let one = || v["applied"].as_str().filter(|h| !h.is_empty()).map(short).into_iter().collect();
-        MatchState { on: v["on"] == true, applied: if many.is_empty() { one() } else { many } }
+        MatchState { on: v["on"] == true, applied: if many.is_empty() { one() } else { many }, said: v.clone() }
+    }
+
+    pub fn applies(&self, hero: &str) -> bool {
+        self.applied.contains(&short(hero))
+    }
+
+    /// The names under `many`, or the one under `one` from before there could be several.
+    pub fn names(&self, many: &str, one: &str) -> Vec<String> {
+        let names: Vec<String> =
+            self.said[many].as_array().into_iter().flatten().filter_map(|n| n.as_str().map(str::to_string)).collect();
+        if !names.is_empty() {
+            return names;
+        }
+        self.said[one].as_str().filter(|n| !n.is_empty()).map(str::to_string).into_iter().collect()
+    }
+
+    /// A hero can be planned only while match mode is on and Dota is closed, with nothing under way.
+    pub fn can_plan(&self) -> bool {
+        self.on && self.said["dotaRunning"] != true && self.said["step"].is_null()
     }
 
     /// Whether the game keeps this slot's pick out: it is built for some heroes and the slot dresses

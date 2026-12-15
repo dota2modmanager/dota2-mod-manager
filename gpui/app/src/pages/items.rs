@@ -216,7 +216,7 @@ impl Shell {
         cx.notify();
     }
 
-    fn close_hero(&mut self, cx: &mut Context<Self>) {
+    pub fn close_hero(&mut self, cx: &mut Context<Self>) {
         if self.items_ui.closing.is_none() {
             let p = ease_out(self.items_ui.opened.elapsed().as_secs_f32() / OPEN.as_secs_f32());
             self.items_ui.closing = Some(Instant::now() - CLOSE.mul_f32(1. - p));
@@ -552,6 +552,7 @@ impl Shell {
                 .child(div().flex_1().min_w_0().truncate().child(label))
                 .when(dot, |d| d.child(div().size(px(7.)).flex_none().rounded_full().bg(installed())))
                 .on_click(cx.listener(move |this, _, _, cx| {
+                    this.set_choosing(false, cx);
                     this.items_ui.world = target;
                     this.items_input.update(cx, |input, cx| input.set_text("", cx));
                     cx.notify();
@@ -617,7 +618,9 @@ impl Shell {
     fn hub(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let data = self.items.as_ref().expect("items read");
         let q = self.items_query.clone();
-        let worn_only = self.items_ui.worn_only;
+        // while the hero to play is picked every one is shown, one with nothing on too
+        let choosing = self.match_ui.choosing;
+        let worn_only = self.items_ui.worn_only && !choosing;
         let tiles: Vec<HeroTile> = data
             .heroes
             .iter()
@@ -648,10 +651,11 @@ impl Shell {
         } else {
             self.hero_columns_with(tiles, window, cx, |this, t, cx| {
                 if let Some(id) = t.id.clone() {
-                    this.open_hero(id, cx);
+                    if this.match_ui.choosing { this.plan_hero(&id, cx) } else { this.open_hero(id, cx) }
                 }
             })
         };
+        let grid = if choosing { choose_frame(grid, cx) } else { grid };
         div()
             .id("itemHub")
             .flex_1()
@@ -672,16 +676,17 @@ impl Shell {
                                 .items_center()
                                 .gap_2()
                                 .child(self.search_field(self.items_input.clone(), 240.))
-                                .child(sep())
-                                .child(fchip("cosInstalledChip", Some("check_circle"), L!("Надетые"), worn_only).on_click(cx.listener(
-                                    |this, _, _, cx| {
-                                        this.items_ui.worn_only = !this.items_ui.worn_only;
-                                        cx.notify();
-                                    },
-                                )))
+                                .when(!choosing, |d| {
+                                    d.child(sep()).child(fchip("cosInstalledChip", Some("check_circle"), L!("Надетые"), worn_only).on_click(
+                                        cx.listener(|this, _, _, cx| {
+                                            this.items_ui.worn_only = !this.items_ui.worn_only;
+                                            cx.notify();
+                                        }),
+                                    ))
+                                })
                                 .child(div().text_size(px(12.)).text_color(faint()).child(count))
                                 .child(div().flex_1())
-                                .child(
+                                .when(!choosing, |d| d.child(
                                     btn(
                                         "dressAllBtn",
                                         Btn::Plain,
@@ -690,8 +695,8 @@ impl Shell {
                                         if dressing { L!("Одеваю…") } else { L!("Одеть всех") },
                                     )
                                     .when(!dressing, |d| d.on_click(cx.listener(|this, _, window, cx| this.ask_dress_all(window, cx)))),
-                                )
-                                .when(dressed && !dressing, |d| {
+                                ))
+                                .when(dressed && !dressing && !choosing, |d| {
                                     d.child(
                                         btn("undressAllBtn", Btn::Plain, Size::Md, Some("undo"), L!("Снять одетое"))
                                             .on_click(cx.listener(|this, _, window, cx| this.ask_undress_all(window, cx))),
@@ -1359,6 +1364,35 @@ pub(super) fn item_card(
 }
 
 /// `.noimg`: the slot's glyph on a soft glow, where the game has no picture.
+/// BuilderHub.tsx `.hub-choose-frame`: the whole grid in one lit frame, with what to do at its top.
+fn choose_frame(grid: AnyElement, cx: &mut Context<Shell>) -> AnyElement {
+    div()
+        .rounded(px(RADIUS_LG))
+        .border_2()
+        .border_color(primary())
+        .bg(alpha(primary(), 0.07))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .px_4()
+                .py_3()
+                .border_b_1()
+                .border_color(alpha(primary(), 0.45))
+                .rounded_t(px(RADIUS_LG - 2.))
+                .bg(mix(primary(), 0.2, surface_solid()))
+                .child(icon("ads_click", 20.).text_color(primary()))
+                .child(div().flex_1().font_weight(FontWeight::BOLD).child(L!("Выбери героя, за которого будешь играть")))
+                .child(
+                    btn("hubChoosingCancel", Btn::Ghost, Size::Sm, None, L!("Отмена"))
+                        .on_click(cx.listener(|this, _, _, cx| this.set_choosing(false, cx))),
+                ),
+        )
+        .child(div().p_4().child(grid))
+        .into_any_element()
+}
+
 pub fn noimg(glyph: &str) -> AnyElement {
     div()
         .size_full()
