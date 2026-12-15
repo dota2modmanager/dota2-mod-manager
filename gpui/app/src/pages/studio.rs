@@ -68,6 +68,8 @@ enum Open {
     Import,
     /// Мод с помощью ИИ: the site's guide
     Ai,
+    /// Кабинет автора: the author's desk
+    Creator,
     /// the window is not ported yet
     None,
 }
@@ -184,7 +186,7 @@ impl Shell {
                 tile("grids", "grid_view", L!("Сетки героев"), L!("Герои по проценту побед, по атрибутам и по частоте пиков этого патча, прямо в выборе героя."), self.studio.grid_state.as_ref().is_some_and(|v| v["kinds"].as_array().is_some_and(|k| !k.is_empty())).then(|| L!("Включено")), Open::Tool(StudioTool::Grids)),
             ]),
             (L!("Своё"), vec![
-                tile("creator", "edit_note", L!("Кабинет автора"), L!("Собери свой мод в архив по правилам каталога: стили, обложка, описание."), None, Open::None),
+                tile("creator", "edit_note", L!("Кабинет автора"), L!("Собери свой мод в архив по правилам каталога: стили, обложка, описание."), None, Open::Creator),
                 tile("import", "upload_file", L!("Поставить свой VPK"), L!("Мод из файла, архива или папки: приложение само узнает героя и предметы."), None, Open::Import),
                 tile("ai", "auto_awesome", L!("Мод с помощью ИИ"), L!("Опиши мод словами, ИИ-ассистент соберёт его из файлов игры. Пошаговый гайд на сайте."), None, Open::Ai),
             ]),
@@ -280,6 +282,7 @@ impl Shell {
                             this.call("mods:importDialog", vec![], cx, |this, r, cx| this.import_result(r, cx));
                         }
                         Open::Ai => this.open_external(ai_guide(), cx),
+                        Open::Creator => this.open_creator(None, cx),
                         Open::None => {}
                     }))
             })

@@ -19,6 +19,10 @@ mod mod_window;
 mod mod_window_actions;
 mod mod_window_info;
 mod mod_window_view;
+pub mod creator;
+mod creator_draft;
+mod creator_lists;
+mod creator_model;
 pub mod my_mods;
 mod pad;
 mod person;
@@ -78,3 +82,4 @@ pub fn not_ported(name: &str) -> Div {
         .child(div().text_color(faint()).child("Not ported to GPUI yet"))
 }
 pub use my_mods::LibraryState;
+pub use creator::CreatorUi;

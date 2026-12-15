@@ -182,6 +182,8 @@ pub struct Shell {
     file_drag: bool,
     /// the profile page and the person page over it (views/profile.ts, views/person.ts)
     profile: pages::ProfileState,
+    /// the author's desk (pages/creator.rs)
+    creator: pages::CreatorUi,
 }
 
 impl Shell {
@@ -319,6 +321,7 @@ impl Shell {
             dialog: None,
             file_drag: false,
             profile: pages::ProfileState::default(),
+            creator: Default::default(),
         };
         // MM_GPUI_PAGE=mymods | settings | cat:<category id> | mod:<category id>/<name>: where the window opens
         match std::env::var("MM_GPUI_PAGE").as_deref() {
@@ -727,6 +730,7 @@ impl Render for Shell {
             // over the windows: a look is named in a prompt over the hero's
             .children(self.lib_overlay_layer(cx))
             .children(self.studio_layer(cx))
+            .children(self.creator_layer(cx))
             .children(self.dialog_layer(cx))
             .children(self.toasts(cx))
             // feedback.css body.dropping: the hint over everything while files hang over the window
@@ -874,6 +878,7 @@ fn main() {
                 shell.update(cx, |shell, cx| shell.follow_window(window, cx));
                 shell.update(cx, |shell, cx| shell.lib_follow_window(window, cx));
                 shell.update(cx, |shell, cx| shell.preset_ui.init(cx));
+                shell.update(cx, |shell, cx| shell.creator.init(cx));
                 shell
             },
         )

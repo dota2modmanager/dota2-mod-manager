@@ -430,6 +430,8 @@ pub struct Installed {
     pub subjects: u64,
     /// the item pictures were taken out for good (record.noItemIcons)
     pub no_item_icons: bool,
+    /// the core's verdict on publishing it to the catalog: "ok", or what it lacks, or empty
+    pub publish: String,
     /// a lang *_dir.vpk: export, unpack and the item icons apply (record-actions.ts langDir)
     pub lang_dir: bool,
 }
@@ -638,6 +640,7 @@ pub fn installed_from(list: &Value, catalog: &CatalogData) -> (Vec<Installed>, V
                 pre_patch: m["prePatch"].is_object(),
                 subjects: m["subjects"].as_u64().unwrap_or(0),
                 no_item_icons: m["noItemIcons"] == true,
+                publish: m["publish"].as_str().unwrap_or("").to_string(),
                 lang_dir: m["files"].as_array().into_iter().flatten().any(|f| {
                     f["root"] == "lang" && f["relPath"].as_str().is_some_and(|p| p.to_lowercase().ends_with("_dir.vpk"))
                 }),

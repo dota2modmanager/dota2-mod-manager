@@ -66,6 +66,7 @@ mod's window once the catalog is in.
 | Items | Heroes by attribute with their portraits, a hero's slots, each slot's items with their icons and rarity, chosen on several slots and put on in one write (`cosmetics:pickMany`), taken off with a press (`mods:remove`), a hero's sets put on whole (`cosmetics:pickSet`). Styles, effects, another item's effect, the item to replace, saved and random looks, dress all and undo, the gems' colours (`arcana:install`), each hero's pedestal, the looks match mode keeps out of the game marked as paused |
 | Profile | Sign-in, the head, works, links, badges, privacy, another person's page, moderation. Built and unit-tested, not looked at signed in |
 | Workshop | The screen; looks in a match, wards and couriers, Dota Plus and chat, hero grids, rank, an item's own colour, own menu background, own music. The greyed tiles are not ported. The background takes a ready .webm only and music MP3 and WAV only: the web window encodes VP9 and decodes sound with the browser (encode.ts, song.ts), GPUI has neither |
+| Author's desk | Drafts, the five steps, the archive, updating a mod of one's own, the history, sending. The window sets no time limit on sending: the API answers only once the pull request is open, and the core waits 120 s for it (net_fetch.rs, #1011). Never sent for real from here; a build without the upload key only saves the archive |
 | Event | Not yet |
 | Hero preview | Not yet: mm-render draws it off-screen, the window has to show its frames |
 

@@ -515,8 +515,11 @@ impl Shell {
                 this.profile.menu_open = false;
                 this.go(Page::Profile, cx);
             })))
-            // the author's cabinet is not in this window yet
-            .child(item("accountCreator", "edit_note", L!("Кабинет автора")).opacity(0.45))
+            // renderer/shell/titlebar.ts: the author's desk
+            .child(live(item("accountCreator", "edit_note", L!("Кабинет автора"))).on_click(cx.listener(|this, _, _, cx| {
+                this.profile.menu_open = false;
+                this.open_creator(None, cx);
+            })))
             .child(div().h(px(1.)).my_1().bg(border()))
             .child(live(item("accountOut", "logout", L!("Выйти"))).on_click(cx.listener(move |this, _, window, cx| {
                 this.profile.menu_open = false;

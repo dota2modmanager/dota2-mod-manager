@@ -537,6 +537,8 @@ impl Shell {
         } else if self.help_open || self.open_dropdown.is_some() {
             self.help_open = false;
             self.open_dropdown = None;
+        } else if self.creator_escape(cx) {
+            // the author's desk closes on Escape
         } else if self.studio.tool.is_some() {
             self.studio_close(cx);
         } else if self.modal.is_some() {

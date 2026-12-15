@@ -21,6 +21,7 @@ pub enum MenuAction {
     Move(i32),
     Export,
     Unpack,
+    Publish,
     Parts,
     Split,
     Update,
@@ -63,6 +64,8 @@ pub struct MenuRec {
     pub lang_dir: bool,
     pub subjects: u64,
     pub no_item_icons: bool,
+    /// rec.publish is set: the item to publish it to the catalog is on offer
+    pub publish: bool,
     pub heroes_or_imported: bool,
     pub pre_patch: bool,
     pub has_label: bool,
@@ -105,6 +108,9 @@ pub fn menu_entries(r: &MenuRec) -> Vec<MenuEntry> {
         out.push(entry(L!("Разобрать на отдельные моды"), "call_split", MenuAction::Disband));
         if r.lang_dir {
             out.push(entry(L!("Сохранить одним файлом"), "save", MenuAction::Export));
+            if r.lang_dir && r.publish {
+                out.push(entry(L!("Опубликовать в каталог"), "publish", MenuAction::Publish));
+            }
         }
         naming(&mut out);
         if r.place.is_some() {
@@ -135,6 +141,9 @@ pub fn menu_entries(r: &MenuRec) -> Vec<MenuEntry> {
         }
         if r.lang_dir {
             out.push(entry(L!("Распаковать в папку"), "folder_open", MenuAction::Unpack));
+            if r.publish {
+                out.push(entry(L!("Опубликовать в каталог"), "publish", MenuAction::Publish));
+            }
             // record-actions.ts: the pack's items with their switches (mod-parts.ts)
             let label = if r.parts_off > 0 { L!("Предметы пака (выключено: {0})", r.parts_off) } else { L!("Предметы пака") };
             out.push(entry(label, "checklist", MenuAction::Parts));
@@ -300,6 +309,7 @@ impl Shell {
             lang_dir: m.lang_dir,
             subjects: m.subjects,
             no_item_icons: m.no_item_icons,
+            publish: !m.publish.is_empty(),
             heroes_or_imported: m.category_id == "heroes" || m.category_id == "imported",
             pre_patch: m.pre_patch,
             has_label: self.lib.labels.get(&rec_label_key(id)).is_some_and(|s| !s.is_empty()),
@@ -392,6 +402,7 @@ impl Shell {
             }
             MenuAction::Export => self.export_record(id, cx),
             MenuAction::Unpack => self.unpack_record(id, cx),
+            MenuAction::Publish => self.publish_record(id, cx),
             MenuAction::Parts => self.open_parts(id, cx),
             MenuAction::Split => self.split_record(id, window, cx),
             MenuAction::Update => self.update_record(id, cx),
@@ -411,6 +422,16 @@ impl Shell {
             MenuAction::Disband => self.disband_pack(id, window, cx),
             MenuAction::Remove => self.ask_remove(id, window, cx),
         }
+    }
+
+    /// record-actions.ts publishRecord: a record that falls short says what it lacks, else its draft opens.
+    fn publish_record(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(m) = self.installed.iter().find(|m| m.id == id) else { return };
+        let (verdict, name) = (m.publish.clone(), m.name.to_string());
+        if verdict != "ok" {
+            return self.toast(verdict, ToastKind::Info, cx);
+        }
+        self.creator_from_record(id, name, cx);
     }
 
     fn rec_name(&self, id: &str) -> String {
@@ -669,6 +690,7 @@ mod tests {
             lang_dir: false,
             subjects: 0,
             no_item_icons: false,
+            publish: false,
             heroes_or_imported: false,
             pre_patch: false,
             has_label: false,
