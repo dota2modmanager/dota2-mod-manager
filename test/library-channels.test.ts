@@ -196,6 +196,23 @@ test('the master switch takes the item table along: off and on each rebuild it, 
   assert.equal(s.refreshed(), 2);
 });
 
+test('the master switch takes Dota Plus and the emoticons out of gameinfo.gi, and puts them back', async (t) => {
+  const s = stand(t);
+  const game = path.dirname(s.lang);
+  const gi = path.join(game, 'dota', 'gameinfo.gi');
+  const valve = '"GameInfo"\n{\n\tConVars\n\t{\n\t}\n}\n';
+  fs.writeFileSync(gi, valve);
+  s.stored.set('dotaGamePath', game).set('forceDotaPlus', true);
+  s.mod('pak30');
+  await s.call('mods:setMaster', true);
+  assert.match(fs.readFileSync(gi, 'utf8'), /dota_force_plus/);
+  await s.call('mods:setMaster', false);
+  assert.equal(fs.readFileSync(gi, 'utf8'), valve, "the game's warning names this switch, so off has to be Valve's own file");
+  assert.equal(s.stored.get('forceDotaPlus'), true, 'the setting waits for the mods');
+  await s.call('mods:setMaster', true);
+  assert.match(fs.readFileSync(gi, 'utf8'), /dota_force_plus/);
+});
+
 test('the master switch stays off with nothing to rename, and on leaves no marker behind', async (t) => {
   const s = stand(t);
   const rec = s.mod('pak30');

@@ -237,6 +237,12 @@ export function revert({ gamePath, folder, backupDir }: { gamePath: string; fold
   return state(gamePath, folder || null);
 }
 
+/** revert(), when the branch file is not Valve's already. Answers whether it wrote, and the file is Valve's now. */
+export function unpatch(at: Parameters<typeof revert>[0]): boolean {
+  const was = state(at.gamePath, at.folder || null);
+  return (was.patched || !was.vanillaOk) && revert(at).vanillaOk;
+}
+
 // The text work is kept as two files: src/patcher-gameinfo.ts for the gameinfo files and
 // src/patcher-signatures.ts for the signature list. Callers import from here.
 export { MARKER, searchPathsBlock, searchPathLines, patchIsCurrent, withModFolder, patchedBranch, stripPatch, restoreBranch } from './patcher-gameinfo.ts';

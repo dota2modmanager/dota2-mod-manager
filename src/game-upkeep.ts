@@ -72,7 +72,7 @@ export function createGameUpkeep({
   isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now,
 }: {
   settings: Pick<Settings, 'get' | 'set'>;
-  installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed' | 'migrateLegacyPriorityPaks' | 'migrateSlotZones' | 'mergeMultiPartRecords' | 'sweepStaged'> & Partial<Pick<Installer, 'setEnabled' | 'log'>>;
+  installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed' | 'migrateLegacyPriorityPaks' | 'migrateSlotZones' | 'mergeMultiPartRecords' | 'sweepStaged'> & Partial<Pick<Installer, 'setEnabled' | 'log' | 'masterIsOff'>>;
   library: Library;
   schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal' | 'migrate' | 'migrateCosmeticSettings' | 'askForBases'>;
   /** which mods a patch reached (src/update-impact.ts) */
@@ -248,7 +248,7 @@ export function createGameUpkeep({
         name: 'gameinfo convars',
         run: async () => {
           if (await isRunning()) diag('gameinfo convars: Dota is running, trying on the next start');
-          else convars.reconcile(settings.get('dotaGamePath'), settings, diag);
+          else convars.reconcile(settings.get('dotaGamePath'), settings, diag, () => installer.masterIsOff?.() === true);
         },
       },
       // a switch of the ward rings made while Dota ran, or before the game folder was known

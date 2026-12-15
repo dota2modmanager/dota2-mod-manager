@@ -48,6 +48,7 @@ function stand({ picked = [] as string[], signIn = async () => ({ id: '1', usern
     dotaIsRunning: async () => running,
     diag: (m: string) => log.push(m),
     schemaService: { refreshInBackground: async () => { log.push('build'); } },
+    installer: { masterIsOff: () => false },
     wardRings: { sync: (on: boolean) => { if (store.get('wardRingsFail')) throw new Error('no game folder'); log.push(`rings ${on}`); } },
   } as never), {
     dialog: { showOpenDialog: async () => ({ canceled: picked.length === 0, filePaths: picked }) },

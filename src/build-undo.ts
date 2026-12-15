@@ -9,6 +9,7 @@
  * all of it or none (src/file-tx.ts): a preset of thirty looks goes back whole. */
 import { FileTx } from './file-tx.ts';
 import { touchesSchema } from './preset-install.ts';
+import { followMaster } from './switch-many.ts';
 import type { Installer } from './installer.ts';
 import type { Library } from './library.ts';
 import type { Settings } from './settings.ts';
@@ -75,7 +76,7 @@ export function createBuildUndo({ library, installer, settings, schema, log = ()
     if (!shot) return { ok: false, reason: 'unknown' };
     if (!schema.cancel()) return { ok: false, reason: 'nothing' };
     const r = FileTx.run(() => {
-      if (off() !== shot!.off) installer.setMasterEnabled(!shot!.off);
+      if (off() !== shot!.off) { installer.setMasterEnabled(!shot!.off); followMaster(settings, installer, log); }
       if (!!settings.get(EVERYONE) !== shot!.everyone) settings.set(EVERYONE, shot!.everyone);
       return putBack();
     }, log);
