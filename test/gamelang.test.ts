@@ -281,6 +281,18 @@ test('the whole launch line comes back unescaped, so it can be recognised', (t) 
   assert.ok(raw.endsWith('-novid -language dutch'), 'and nothing after the quotes is lost');
 });
 
+test('the launch options Dota refuses matchmaking with are found, for the signed-in account only', (t) => {
+  const game = fakeGame(t, { boot: bootFile('russian', 'russian') });
+  fakeSteam(game, [
+    { id32: 111, launchOptions: '-novid -INSECURE -dev', timestamp: 5 },
+    { id32: 222, launchOptions: '-novid', timestamp: 9, mostRecent: true },
+  ]);
+  assert.deepEqual(gamelang.matchmakingBlockers(gamelang.launchOptions(game)), [], "another account's options are not this one's");
+  assert.deepEqual(gamelang.matchmakingBlockers('-novid -INSECURE -dev'), ['-insecure', '-dev']);
+  assert.deepEqual(gamelang.matchmakingBlockers('-devtools -toolsmode +map dota'), [], 'a longer name is another option');
+  assert.deepEqual(gamelang.matchmakingBlockers(null), []);
+});
+
 test('plain options still read the way they always did', (t) => {
   const game = fakeGame(t, { boot: bootFile('russian', 'russian') });
   fakeSteam(game, [{ id32: 111, launchOptions: '-novid -console -language schinese', timestamp: 5 }]);

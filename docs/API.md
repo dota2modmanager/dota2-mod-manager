@@ -5787,6 +5787,15 @@ export function launchOptions(gamePath: string | null | undefined): string | nul
 
 Everything Steam will start the game with, verbatim, or null.
 
+### `matchmakingBlockers`
+
+```ts
+export function matchmakingBlockers(options: string | null | undefined): string[]
+```
+
+Which of them `options` (launchOptions above) holds. Steam keeps the options per account, so this is
+ how the search works on one account and not on another on the same computer.
+
 ### `steamLanguage`
 
 ```ts
@@ -5838,7 +5847,7 @@ write into Steam's own config to set it up. Valve have already stopped mounting 
 folders; the languages with no voice pack of their own are the ones that could go the same
 way, while these three cannot - the game has to mount them to play their voices.
 
-Hands on from [`src/gamelang-steam.ts`](#srcgamelang-steamts): `launchLanguage`, `launchOptions`, `steamAccountDir`, `steamAccountDirs`, `steamLanguage`.
+Hands on from [`src/gamelang-steam.ts`](#srcgamelang-steamts): `launchLanguage`, `launchOptions`, `matchmakingBlockers`, `steamAccountDir`, `steamAccountDirs`, `steamLanguage`.
 
 Hands on from [`src/gamelang-folders.ts`](#srcgamelang-foldersts): `voiceInstalled`, `ensureLangFolder`, `moveLangFolder`.
 

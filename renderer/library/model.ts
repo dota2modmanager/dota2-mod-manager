@@ -117,6 +117,8 @@ export interface BannersModel {
   stranded: { suffix: string; modFiles: number }[];
   /** -language in Steam's launch options; followed when it names our folder */
   launchLang: { lang: string; followed: boolean } | null;
+  /** launch options Dota will not search for a match with */
+  noMatchmaking: string[];
   /** English text with the Russian voice downloaded: the voices are Russian too */
   russianVoice: boolean;
   /** Minify beside us (core/minify-notice.ts), with the folders it and we build into */

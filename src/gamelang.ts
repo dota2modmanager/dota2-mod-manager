@@ -240,5 +240,5 @@ export function writeBootLanguages(gamePath: string, { ui, audio }: { ui?: strin
   return { ui, audio };
 }
 
-export { launchLanguage, launchOptions, steamAccountDir, steamAccountDirs, steamLanguage } from './gamelang-steam.ts';
+export { launchLanguage, launchOptions, matchmakingBlockers, steamAccountDir, steamAccountDirs, steamLanguage } from './gamelang-steam.ts';
 export { voiceInstalled, ensureLangFolder, moveLangFolder } from './gamelang-folders.ts';
