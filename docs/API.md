@@ -8101,10 +8101,12 @@ Where the cache keeps a catalog mod's archive, and its key in the cache's index.
 ### `download`
 
 ```ts
-export async function download(inst: Installer, categoryId: string, fileRef: string, label?: string | null): Promise<string>
+export function download(inst: Installer, categoryId: string, fileRef: string, label?: string | null): Promise<string>
 ```
 
-The archive of a catalog mod on disk: from the cache when it is still what arrived, downloaded otherwise.
+The archive of a catalog mod on disk: from the cache when it is still what arrived, downloaded
+otherwise. One download of a file at a time: the 3D stage and an install ask for the same
+archive, and two downloads into one .part spoil each other. A second asker gets the first's.
 
 ### `cachedArchive`
 

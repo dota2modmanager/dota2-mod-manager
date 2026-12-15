@@ -142,3 +142,24 @@ test('a cached copy the catalog now disowns is fetched again rather than install
   const out = await inst.download('heroes', `http://127.0.0.1:${port}/Mod.zip`, 'Mod');
   assert.equal(fs.readFileSync(out, 'utf-8'), body, 'the cached copy should not have survived');
 });
+
+test('two askers for one archive get one download', async (t) => {
+  const body = crypto.randomBytes(200_000);
+  let hits = 0;
+  const server = http.createServer((req, res) => {
+    hits++;
+    res.writeHead(200, { 'content-length': body.length });
+    res.write(body.subarray(0, 1000));
+    setTimeout(() => res.end(body.subarray(1000)), 50);
+  });
+  server.listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await new Promise((r) => { server.on('listening', r); });
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/Twice.zip`;
+  const inst = installer(t, () => null);
+
+  const [a, b] = await Promise.all([inst.download('heroes', url, 'Mod'), inst.download('heroes', url, 'Mod')]);
+  assert.equal(a, b);
+  assert.deepEqual(fs.readFileSync(a), body);
+  assert.equal(hits, 1);
+});
