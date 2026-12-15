@@ -10,6 +10,8 @@ use serde_json::Value;
 
 use super::ed_effects::EffectsUi;
 use super::ed_cursor::CursorUi;
+use super::ed_portraits::PortraitsUi;
+use super::ed_sounds::SoundsUi;
 use super::ed_hud::HudUi;
 use super::ed_icons::IconsUi;
 use super::studio_arcana::{set_static, ArcanaUi};
@@ -40,6 +42,8 @@ pub enum StudioTool {
     Hud,
     Icons,
     Cursor,
+    Portraits,
+    Sounds,
     /// an item colour window, by the set it builds (studio_arcana.rs)
     Arcana(&'static str),
 }
@@ -61,6 +65,8 @@ pub struct StudioState {
     pub hud: HudUi,
     pub icons: IconsUi,
     pub cursor: CursorUi,
+    pub portraits: PortraitsUi,
+    pub sounds: SoundsUi,
     /// what the tiles say is on now
     pub grid_state: Option<Value>,
     pub bg_state: Option<Value>,
@@ -172,9 +178,9 @@ impl Shell {
             (L!("Герой"), vec![
                 tile("builder", "checkroom", L!("Конструктор героев"), L!("Любой предмет из игры на любого героя: наборы, арканы, персоны, стили и эффекты."), None, Open::Items),
                 tile("paint", "format_paint", L!("Перекраска героя"), L!("Тело, оружие и эффекты в свои цвета, по частям. Открой героя в «Предметах» и нажми «Перекрасить»."), None, Open::Items),
-                tile("sounds", "graphic_eq", L!("Свои звуки"), L!("Способности героев, найденный матч, пинги, руны: твой файл вместо звука игры или поверх него"), None, Open::None),
+                tile("sounds", "graphic_eq", L!("Свои звуки"), L!("Способности героев, найденный матч, пинги, руны: твой файл вместо звука игры или поверх него"), None, Open::Tool(StudioTool::Sounds)),
                 tile("ability-icons", "imagesmode", L!("Иконки способностей"), L!("Любая иконка способности из предметов героя: аркана, стили, наборы."), None, Open::Tool(StudioTool::Icons)),
-                tile("portraits", "portrait", L!("Портреты героев"), L!("Своя картинка и свой ролик героя в выборе героя: было и стало рядом, ролик играет при наведении."), None, Open::None),
+                tile("portraits", "portrait", L!("Портреты героев"), L!("Своя картинка и свой ролик героя в выборе героя: было и стало рядом, ролик играет при наведении."), None, Open::Tool(StudioTool::Portraits)),
             ]),
             (L!("Матч"), vec![
                 tile("match-looks", "groups", L!("Вид героев у всех"), L!("Твой вид на всех, кто играет твоим героем, стандартная косметика у всех и обычные портреты."), looks_on(s).then(|| L!("Включено")), Open::Tool(StudioTool::MatchLooks)),
@@ -333,6 +339,8 @@ impl Shell {
             StudioTool::Hud => self.studio.hud = Default::default(),
             StudioTool::Icons => self.studio.icons = Default::default(),
             StudioTool::Cursor => self.studio.cursor = Default::default(),
+            StudioTool::Portraits => self.studio.portraits = Default::default(),
+            StudioTool::Sounds => self.studio.sounds = Default::default(),
             StudioTool::Arcana(set) => return self.studio_arcana_open(set, cx),
             _ => {}
         }
@@ -368,7 +376,7 @@ impl Shell {
                     div()
                         .id("studioBox")
                         .relative()
-                        .w(px(if tool == StudioTool::Cursor { 900. } else if wide { 680. } else { 560. }))
+                        .w(px(if matches!(tool, StudioTool::Cursor | StudioTool::Portraits | StudioTool::Sounds) { 900. } else if wide { 680. } else { 560. }))
                         .max_h(px(780.))
                         .overflow_y_scroll()
                         .pt(px(16.))
@@ -431,6 +439,8 @@ impl Shell {
             StudioTool::Hud => (L!("Редактор интерфейса"), L!("Двигай панели HUD, меняй их размер и оттенок, убирай лишнее."), self.studio_hud_body(cx)),
             StudioTool::Icons => (L!("Иконки способностей"), L!("Любая иконка способности из предметов этого героя"), self.studio_icons_body(cx)),
             StudioTool::Cursor => (L!("Свой курсор"), L!("Каждый курсор Доты — как в игре, из любого набора курсоров игры или своей картинкой."), self.studio_cursor_body(cx)),
+            StudioTool::Portraits => (L!("Портреты героев"), L!("Своя картинка и свой ролик героя в выборе героя: было и стало рядом, ролик играет при наведении."), self.studio_portraits_body(cx)),
+            StudioTool::Sounds => (L!("Свои звуки"), L!("Способности героев, найденный матч, пинги, руны: твой файл вместо звука игры или поверх него"), self.studio_sounds_body(cx)),
             StudioTool::Arcana(set) => self.studio_arcana_body(set, cx),
         }
     }

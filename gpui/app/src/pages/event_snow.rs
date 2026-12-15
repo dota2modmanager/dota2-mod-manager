@@ -6,6 +6,7 @@
 
 use std::time::{Duration, Instant};
 
+use gpui::Styled as _;
 use gpui::{canvas, px, rgba, AnyElement, Context, IntoElement, Window};
 
 use crate::Shell;
@@ -13,7 +14,7 @@ use crate::Shell;
 /// snow.ts: flakes in the air per snowfall level: none, a little, snowfall, blizzard
 pub const FLAKES: [usize; 4] = [0, 70, 160, 360];
 /// snow.ts: how hard the wind blows at each level, px/s
-pub const WIND: [f64; 4] = [0, 14., 22., 70.];
+pub const WIND: [f64; 4] = [0., 14., 22., 70.];
 /// the frame gap: thirty a second at most
 const FRAME: Duration = Duration::from_millis(33);
 /// snow.ts fall(): new flakes a frame, at half the rate of the web window, so twice as many
