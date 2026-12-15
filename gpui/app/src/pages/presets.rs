@@ -140,7 +140,7 @@ impl Shell {
             .iter()
             .take(STRIP)
             .map(|(rel, _)| {
-                let pic = self.cover(rel.as_deref(), cx);
+                let pic = self.cover_in(rel.as_deref(), 6., cx);
                 div().w(px(72.)).h(px(40.)).flex_none().rounded_md().overflow_hidden().child(pic).into_any_element()
             })
             .collect();

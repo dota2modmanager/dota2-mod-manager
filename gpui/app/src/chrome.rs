@@ -198,11 +198,16 @@ impl Shell {
                     .children(mascot),
             )
             .child(
+                // ui/tab-strip.ts: out of room, the strip scrolls sideways (the wheel too) rather
+                // than running under the buttons after it
                 div()
+                    .id("tbNav")
                     .h_full()
                     .flex()
                     .gap(px(2.))
                     .min_w_0()
+                    .flex_shrink(1.)
+                    .overflow_x_scroll()
                     .child(tab("t-catalog", L!("Каталог"), Page::Catalog, None, self, cx))
                     .child(tab("t-items", L!("Предметы"), Page::Items, None, self, cx))
                     .child(tab(
@@ -263,6 +268,7 @@ impl Shell {
                 div()
                     .w(px(if focused { 300. } else { search_w }))
                     .min_w(px(42.))
+                    .overflow_hidden()
                     .h(px(32.))
                     .px(px(12.))
                     .flex()

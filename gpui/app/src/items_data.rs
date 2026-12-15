@@ -15,6 +15,8 @@ pub struct ItemOption {
 pub struct ItemSlot {
     pub slot: String,
     pub label: SharedString,
+    /// the slot's glyph (Material Symbols), from the builder
+    pub icon: String,
     pub options: Vec<ItemOption>,
     /// the item worn on it, and the library record that wears it
     pub picked: Option<String>,
@@ -44,6 +46,8 @@ pub struct ItemSet {
 pub struct ItemsData {
     pub slots: Vec<ItemSlot>,
     pub heroes: Vec<ItemHero>,
+    /// the game's other looks (weather, terrain, couriers...), indices into `slots`
+    pub world: Vec<usize>,
     pub sets: Vec<ItemSet>,
     /// `heroAttrs`: every hero the game knows, by id, to its attribute
     pub attrs: std::collections::HashMap<String, String>,
@@ -105,9 +109,30 @@ pub fn parse_items(v: &Value) -> ItemsData {
         .as_object()
         .map(|o| o.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect())
         .unwrap_or_default();
-    // the hero's items only: the game's other looks (weather, couriers...) are lines in the item
-    // table, which the web window asks leave for first; they wait for their own page here
-    for s in v["slots"].as_array().into_iter().flatten().filter(|s| s["kind"] == "item-effect") {
+    for s in v["slots"].as_array().into_iter().flatten() {
+        let option = |o: &Value| {
+            Some(ItemOption {
+                id: text(&o["id"])?,
+                name: o["name"].as_str().unwrap_or("?").to_string().into(),
+                rarity: o["rarity"].as_str().map(str::to_string),
+            })
+        };
+        // the game's other looks (weather, couriers...): the rail's "Виды из игры"
+        let slot = s["slot"].as_str().unwrap_or("");
+        let (meta_label, meta_icon) = crate::words::cosmetic_meta(slot);
+        let icon = s["icon"].as_str().filter(|i| !i.is_empty()).unwrap_or(meta_icon).to_string();
+        if s["kind"] != "item-effect" {
+            data.world.push(data.slots.len());
+            data.slots.push(ItemSlot {
+                slot: slot.to_string(),
+                label: s["label"].as_str().filter(|l| !l.is_empty()).map_or(meta_label, str::to_string).into(),
+                icon,
+                options: s["options"].as_array().into_iter().flatten().filter_map(option).collect(),
+                picked: text(&s["picked"]),
+                record_id: text(&s["recordId"]),
+            });
+            continue;
+        }
         let Some(hero) = s["heroIds"].get(0).and_then(Value::as_str) else { continue };
         let label = s["slotLabel"].as_str().unwrap_or("").to_string();
         let options = s["options"]
@@ -126,6 +151,7 @@ pub fn parse_items(v: &Value) -> ItemsData {
         data.slots.push(ItemSlot {
             slot: s["slot"].as_str().unwrap_or("").to_string(),
             label: label.into(),
+            icon,
             options,
             picked: text(&s["picked"]),
             record_id: text(&s["recordId"]),
@@ -178,7 +204,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn heroes_gather_their_slots_and_the_world_slots_are_left_out() {
+    fn heroes_gather_their_slots_and_the_world_slots_stand_apart() {
         let v = json!({
             "heroAttrs": { "axe": "str" },
             "slots": [
@@ -191,10 +217,11 @@ mod tests {
             "sets": [{ "id": 7, "name": "Set", "heroIds": ["axe"], "fit": 1, "pieces": [{}, {}] }],
         });
         let d = parse_items(&v);
-        assert_eq!(d.slots.len(), 2);
+        assert_eq!(d.slots.len(), 3);
+        assert_eq!(d.world, vec![0]);
         let axe = d.hero("axe").unwrap();
         assert_eq!((axe.attr.as_str(), axe.slots.len(), d.worn(axe)), ("str", 2, 1));
-        assert_eq!(d.slots[0].record_id.as_deref(), Some("r1"));
+        assert_eq!(d.slots[1].record_id.as_deref(), Some("r1"));
         assert_eq!((d.sets[0].id.as_str(), d.sets[0].fit, d.sets[0].pieces), ("7", 1, 2));
     }
 }

@@ -652,8 +652,20 @@ impl Shell {
             }
             let mut cells: Vec<AnyElement> = previews
                 .into_iter()
-                .map(|p| match p {
-                    Some(p) => div().size_full().overflow_hidden().child(self.cover(Some(&p), cx)).into_any_element(),
+                .enumerate()
+                .map(|(k, p)| match p {
+                    // the frame's rounding, on the corner of the frame each cell sits in
+                    Some(p) => {
+                        let r = px(RADIUS_XS);
+                        let z = px(0.);
+                        let c = gpui::Corners {
+                            top_left: if k == 0 { r } else { z },
+                            top_right: if k == 1 { r } else { z },
+                            bottom_left: if k == 2 { r } else { z },
+                            bottom_right: if k == 3 { r } else { z },
+                        };
+                        div().size_full().overflow_hidden().child(crate::cover_of(self.picture(&p, cx), c)).into_any_element()
+                    }
                     None => div().size_full().bg(surface_solid()).into_any_element(),
                 })
                 .collect();
@@ -663,7 +675,7 @@ impl Shell {
             return frame().bg(bg_deep()).child(div().size_full().grid().grid_cols(2).gap(px(1.)).children(cells));
         }
         match (m.preview.clone(), m.cosmetic) {
-            (Some(p), _) => frame().child(self.cover(Some(&p), cx)),
+            (Some(p), _) => frame().child(self.cover_in(Some(&p), RADIUS_XS, cx)),
             (None, cosmetic) => {
                 let glyph = if cosmetic { "auto_awesome" } else { cat_icon(&m.category_id) };
                 frame().child(icon(glyph, 20.).text_color(faint()))
@@ -691,7 +703,7 @@ impl Shell {
                 let key = member_key(&pack, &x.id);
                 let selected = self.lib.sel.contains(&key);
                 let on = x.enabled && !master_off;
-                let thumb = self.cover(x.preview.as_deref(), cx);
+                let thumb = self.cover_in(x.preview.as_deref(), 6., cx);
                 let (tick, sw, rm, pk, pk2) = (key.clone(), x.id.clone(), x.id.clone(), pack.clone(), pack.clone());
                 div()
                     .flex()
@@ -832,7 +844,7 @@ impl Shell {
     /// Rows.tsx ExternalRow: a file nobody installed, taken in with "Принять".
     fn ext_row(&mut self, i: usize, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let preview = self.external[i].preview.clone();
-        let pic = preview.map(|p| self.cover(Some(&p), cx));
+        let pic = preview.map(|p| self.cover_in(Some(&p), RADIUS_XS, cx));
         let f: &External = &self.external[i];
         let key = f.key.clone();
         let (k1, k2, k3, k4) = (key.clone(), key.clone(), key.clone(), key.clone());

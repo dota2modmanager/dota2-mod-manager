@@ -81,3 +81,41 @@ pub fn tag_label(tag: &str) -> String {
         }
     }
 }
+
+/// core/constants.ts cosmeticMeta: a game slot's name (Russian, as the source) and glyph, for
+/// what the builder leaves without them.
+pub fn cosmetic_meta(slot: &str) -> (String, &'static str) {
+    const SLOTS: &[(&str, &str, &str)] = &[
+        ("weather", "Погода", "rainy"), ("items", "Предметы", "checkroom"), ("terrain", "Ландшафт", "terrain"),
+        ("hud_skin", "Интерфейс игры", "dashboard"), ("loading_screen", "Экран загрузки", "image"),
+        ("versus_screen", "Экран противостояния", "compare_arrows"), ("courier", "Курьер", "pets"),
+        ("ward", "Варды", "visibility"), ("radiantcreeps", "Крипы Света", "groups"), ("direcreeps", "Крипы Тьмы", "groups"),
+        ("radiantsiegecreeps", "Осадные Света", "shield"), ("diresiegecreeps", "Осадные Тьмы", "shield"),
+        ("radianttowers", "Башни Света", "castle"), ("diretowers", "Башни Тьмы", "castle"), ("music", "Музыка", "music_note"),
+        ("announcer", "Комментатор", "campaign"), ("mega_kills", "Мега-килл", "record_voice_over"),
+        ("streak_effect", "Серия убийств", "local_fire_department"), ("multikill_banner", "Баннер мультикилла", "celebration"),
+        ("tormentor", "Торментор", "deployed_code"),
+    ];
+    if let Some((_, label, icon)) = SLOTS.iter().find(|(k, _, _)| *k == slot) {
+        return (crate::i18n::tr(label), icon);
+    }
+    if slot.starts_with("item:") {
+        let icon = match slot.rsplit(':').next().unwrap_or("") {
+            "head" => "face",
+            "hair" => "content_cut",
+            "weapon" => "swords",
+            "offhand" | "shield" => "shield",
+            "armor" => "security",
+            "shoulder" | "shoulders" => "accessibility_new",
+            "arms" | "arm" => "front_hand",
+            "wings" => "flutter_dash",
+            "tail" => "gesture",
+            "legs" => "directions_run",
+            "mount" => "pets",
+            "ambient" => "auto_awesome",
+            _ => "checkroom",
+        };
+        return (crate::i18n::tr("Предметы"), icon);
+    }
+    (slot.replace('_', " "), "auto_awesome")
+}

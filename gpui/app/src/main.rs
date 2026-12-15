@@ -13,6 +13,7 @@ mod icons;
 mod items_data;
 mod pages;
 mod previews;
+mod smooth_scroll;
 mod text_input;
 mod theme;
 mod words;
@@ -128,6 +129,11 @@ pub struct Shell {
     items_input: Entity<TextInput>,
     items_query: String,
     busy_item: Option<String>,
+    /// the Items section's rail pick, the hub's chip, and the hero window's choice and motion
+    items_ui: pages::ItemsUi,
+    /// the hero window's own search
+    ward_input: Entity<TextInput>,
+    ward_query: String,
     /// the window's chrome: toasts, the help menu, the bar armed to move the window
     toasts: Vec<Toast>,
     toast_id: usize,
@@ -203,7 +209,13 @@ impl Shell {
         let preset_input = cx.new(|cx| TextInput::new("Name of the new preset", cx));
         let gift_input = cx.new(|cx| TextInput::new("XXXX-XXXX-XXXX-XXXX", cx).with_size(13.));
         let prompt_input = cx.new(|cx| TextInput::new(L!("напр. «Анимешный сет»"), cx));
-        let items_input = cx.new(|cx| TextInput::new("Find a hero or an item…", cx));
+        let items_input = cx.new(|cx| TextInput::new(L!("Поиск…"), cx));
+        let ward_input = cx.new(|cx| TextInput::new(L!("Поиск…"), cx));
+        cx.subscribe(&ward_input, |this, input, _: &text_input::Changed, cx| {
+            this.ward_query = input.read(cx).text().trim().to_string();
+            cx.notify();
+        })
+        .detach();
         cx.subscribe(&items_input, |this, input, _: &text_input::Changed, cx| {
             this.items_query = input.read(cx).text().trim().to_string();
             cx.notify();
@@ -248,6 +260,9 @@ impl Shell {
             items_input,
             items_query: String::new(),
             busy_item: None,
+            items_ui: pages::ItemsUi::default(),
+            ward_input,
+            ward_query: String::new(),
             toasts: vec![],
             toast_id: 0,
             help_open: false,
@@ -499,10 +514,20 @@ impl Shell {
 
     /// A picture filling its box, or the box's own colour until it arrives.
     pub fn cover(&mut self, rel: Option<&str>, cx: &mut Context<Self>) -> AnyElement {
-        match rel.and_then(|r| self.picture(r, cx)) {
-            Some(image) => img(image).size_full().object_fit(ObjectFit::Cover).into_any_element(),
-            None => div().size_full().bg(bg_deep()).into_any_element(),
-        }
+        self.cover_in(rel, 0., cx)
+    }
+
+    /// A picture across the top of a rounded card: its top corners rounded, less the border.
+    pub fn cover_top(&mut self, rel: Option<&str>, cx: &mut Context<Self>) -> AnyElement {
+        let r = px(RADIUS_LG - 1.);
+        let image = rel.and_then(|rel| self.picture(rel, cx));
+        cover_of(image, gpui::Corners { top_left: r, top_right: r, bottom_left: px(0.), bottom_right: px(0.) })
+    }
+
+    /// The same inside a rounded box. GPUI clips a box's children to its rectangle, not to its
+    /// rounded corners, so the picture is rounded itself: `radius` is the box's, less its border.
+    pub fn cover_in(&mut self, rel: Option<&str>, radius: f32, cx: &mut Context<Self>) -> AnyElement {
+        cover_of(rel.and_then(|r| self.picture(r, cx)), gpui::Corners::all(px(radius)))
     }
 
     fn go(&mut self, page: Page, cx: &mut Context<Self>) {
@@ -518,6 +543,7 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        pages::forget_cards();
         let body = match self.page {
             Page::Home => self.home_page(window, cx).into_any_element(),
             Page::Catalog => self.catalog_page(window, cx).into_any_element(),
@@ -545,6 +571,8 @@ impl Render for Shell {
             .text_size(px(TEXT_BASE))
             .text_color(text())
             // base.css .ambient: two soft blobs of the theme's colours in the corners, still
+            // the wheel's glide listens first, before any pane takes the notch
+            .child(canvas(|_, _, _| {}, |_, _, window, _| smooth_scroll::listen(window)).absolute().size_0())
             .child(blob(p.accent).top(px(-180.)).right(px(-120.)))
             .child(blob(p.primary_container).bottom(px(-220.)).left(px(-160.)))
             .child(titlebar)
@@ -557,7 +585,8 @@ impl Render for Shell {
             .children(self.toasts(cx))
             .children(self.dialog_layer(cx))
             .children(self.help_menu(cx))
-            .children(self.mod_window(cx))
+            .children(self.mod_window(window, cx))
+            .children(self.hero_window_layer(window, cx))
             // a frameless window resizes from its edges
             .when(client, |d| {
                 d.child(
@@ -591,6 +620,26 @@ impl Render for Shell {
             })
     }
 }
+
+/// A picture filling its box with the corners given, or the box's colour without one.
+pub fn cover_of(image: Option<Arc<Image>>, corners: gpui::Corners<gpui::Pixels>) -> AnyElement {
+    match image {
+        Some(image) => {
+            img(image).size_full().object_fit(ObjectFit::Cover).corners(corners).into_any_element()
+        }
+        None => {
+            div().size_full().bg(bg_deep()).corners(corners).into_any_element()
+        }
+    }
+}
+
+/// Each corner of a box rounded as given.
+pub trait CornersExt: gpui::Styled + Sized {
+    fn corners(self, c: gpui::Corners<gpui::Pixels>) -> Self {
+        self.rounded_tl(c.top_left).rounded_tr(c.top_right).rounded_bl(c.bottom_left).rounded_br(c.bottom_right)
+    }
+}
+impl<T: gpui::Styled> CornersExt for T {}
 
 /// base.css `.blob`: what it was before it became a gradient, a 640 px circle of a colour under
 /// a 110 px blur, at 16%. GPUI draws the blur as the circle's shadow.

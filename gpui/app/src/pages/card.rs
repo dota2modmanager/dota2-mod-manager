@@ -36,7 +36,7 @@ impl Shell {
 
     pub fn mod_card(&mut self, key: impl Into<gpui::ElementId>, m: &ModCard, with_cat: bool, cx: &mut Context<Self>) -> Stateful<Div> {
         let is_in = self.is_installed(m);
-        let picture = self.cover(m.styles.first().and_then(|s| s.preview.as_deref()).or(m.preview.as_deref()), cx);
+        let picture = self.cover_top(m.styles.first().and_then(|s| s.preview.as_deref()).or(m.preview.as_deref()), cx);
         let downloads = self.downloads.of(m);
         let (likes, liked) = self.likes.of(m);
         let looks = m.styles.len().min(5);
@@ -71,6 +71,11 @@ impl Shell {
                 let card = m.clone();
                 cx.listener(move |this, _, _, cx| this.open_mod(card.clone(), cx))
             })
+            // where the card sits, for the mod window to grow out of
+            .child({
+                let card = m.clone();
+                gpui::canvas(move |b, _, _| super::note_card_bounds(&card, b), |_, _, _, _| {}).absolute().size_full()
+            })
             .child(
                 div()
                     .w_full()
@@ -78,6 +83,7 @@ impl Shell {
                     .flex_none()
                     .relative()
                     .overflow_hidden()
+                    .rounded_t(px(RADIUS_LG - 1.))
                     .bg(bg_elev())
                     .child(picture)
                     .child(

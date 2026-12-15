@@ -236,7 +236,7 @@ impl Shell {
         let tiles: Vec<AnyElement> = tiles
             .into_iter()
             .map(|(id, label, preview)| {
-                let picture = self.cover(preview.as_deref(), cx);
+                let picture = self.cover_in(preview.as_deref(), RADIUS_LG - 1., cx);
                 div()
                     .id(SharedString::from(format!("tile-{id}")))
                     .relative()
@@ -250,7 +250,7 @@ impl Shell {
                     .cursor_pointer()
                     .hover(|s| s.border_color(primary()).shadow(vec![shadow_of(gpui::rgba(0x00000080), 0., 10., 32.), shadow_of(alpha(primary(), 0.14), 0., 0., 24.)]))
                     .child(div().absolute().size_full().child(picture))
-                    .child(div().absolute().size_full().bg(linear_gradient(
+                    .child(div().absolute().size_full().rounded(px(RADIUS_LG - 1.)).bg(linear_gradient(
                         180.,
                         linear_color_stop(rgba(0x0404081a), 0.),
                         linear_color_stop(rgba(0x040408f5), 1.),
@@ -711,7 +711,7 @@ impl Shell {
         let tiles: Vec<AnyElement> = tiles
             .into_iter()
             .map(|t| {
-                let picture = self.cover(t.art.as_deref(), cx);
+                let picture = self.cover_in(t.art.as_deref(), RADIUS_SM - 1., cx);
                 let name = if t.hero.is_empty() { L!("Прочее") } else { t.hero.clone() };
                 hero_tile_frame(&t, 16. / 9., RADIUS_SM)
                     .child(div().absolute().size_full().child(picture))
@@ -748,6 +748,20 @@ impl Shell {
     /// `.hub-columns`: strength, agility, intelligence, universal side by side (two across under
     /// 1100 px), five upright portraits a row, the name on hover; the rest across the width.
     fn hero_columns(&mut self, tiles: Vec<HeroTile>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        self.hero_columns_with(tiles, window, cx, |this, t, cx| {
+            this.cat.hero = t.hero.clone();
+            cx.notify();
+        })
+    }
+
+    /// The same columns for any page: `pick` is a tile's click (the Items hub opens the hero).
+    pub(super) fn hero_columns_with(
+        &mut self,
+        tiles: Vec<HeroTile>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        pick: impl Fn(&mut Self, &HeroTile, &mut Context<Self>) + Clone + 'static,
+    ) -> AnyElement {
         let names = [("str", L!("Сила"), 0xe5533d), ("agi", L!("Ловкость"), 0x3fcf54), ("int", L!("Интеллект"), 0x34b4e6), ("all", L!("Универсальные"), 0xb98cf3), ("other", L!("Другие"), 0)];
         let wide = f32::from(window.viewport_size().width) > 1100.;
         let mut groups: Vec<AnyElement> = vec![];
@@ -764,10 +778,11 @@ impl Shell {
                 .map(|t| {
                     let pic = t.id.as_deref().and_then(|id| self.portrait(id, cx));
                     let art = match pic {
-                        Some(p) => gpui::img(p).size_full().object_fit(gpui::ObjectFit::Cover).into_any_element(),
+                        Some(p) => crate::cover_of(Some(p), gpui::Corners::all(px(RADIUS_XS - 1.))),
                         None => div().size_full().flex().items_center().justify_center().text_color(faint()).child(icon("person", 28.)).into_any_element(),
                     };
-                    let hero = t.hero.clone();
+                    let picked = HeroTile { hero: t.hero.clone(), id: t.id.clone(), attr: t.attr, count: t.count, installed: t.installed, art: None };
+                    let pick = pick.clone();
                     let group = SharedString::from(format!("hub-{}", t.hero));
                     hero_tile_frame(t, 2. / 3., RADIUS_XS)
                         .group(group.clone())
@@ -775,10 +790,7 @@ impl Shell {
                         .child(div().absolute().size_full().child(art))
                         .when(t.installed, |d| d.child(div().absolute().top(px(1.)).left(px(1.)).child(icon_filled("check_circle", 16.).text_color(installed_c()))))
                         .child(hero_name(t.hero.clone(), true).invisible().group_hover(group, |s| s.visible()))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.cat.hero = hero.clone();
-                            cx.notify();
-                        }))
+                        .on_click(cx.listener(move |this, _, _, cx| pick(this, &picked, cx)))
                         .into_any_element()
                 })
                 .collect();
@@ -824,13 +836,13 @@ impl Shell {
 }
 
 /// One hero of the heroes' grid (catalog/screen/model.ts HeroTileModel).
-struct HeroTile {
-    hero: String,
-    id: Option<String>,
-    attr: &'static str,
-    count: usize,
-    installed: bool,
-    art: Option<String>,
+pub(super) struct HeroTile {
+    pub hero: String,
+    pub id: Option<String>,
+    pub attr: &'static str,
+    pub count: usize,
+    pub installed: bool,
+    pub art: Option<String>,
 }
 
 /// `.hero-tile`: the frame both grids share, lifting and glowing under the pointer.
