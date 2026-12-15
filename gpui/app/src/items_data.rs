@@ -45,6 +45,8 @@ pub struct ItemsData {
     pub slots: Vec<ItemSlot>,
     pub heroes: Vec<ItemHero>,
     pub sets: Vec<ItemSet>,
+    /// `heroAttrs`: every hero the game knows, by id, to its attribute
+    pub attrs: std::collections::HashMap<String, String>,
 }
 
 impl ItemsData {
@@ -55,6 +57,33 @@ impl ItemsData {
     pub fn worn(&self, hero: &ItemHero) -> usize {
         hero.slots.iter().filter(|&&i| self.slots[i].picked.is_some()).count()
     }
+}
+
+/// catalog/hero-ids.ts heroIdOf: the game's id for a hero the catalog names, by the letters of
+/// the name (Natures Prophet is Nature's Prophet), the two the catalog spells its own way, and the
+/// id the game would give a hero newer than the item table.
+pub fn hero_id_of(name: &str, data: &ItemsData) -> Option<String> {
+    let letters = |s: &str| s.to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>();
+    let key = letters(name);
+    let alias = match key.as_str() {
+        "centaur" => Some("centaurwarrunner"),
+        "bexbogg" => Some("bex"),
+        _ => None,
+    };
+    let by_label = |k: &str| data.heroes.iter().find(|h| letters(&h.label) == k).map(|h| h.id.clone());
+    if let Some(id) = by_label(&key).or_else(|| alias.and_then(by_label)) {
+        return Some(id);
+    }
+    if let Some(a) = alias.filter(|a| data.attrs.contains_key(*a)) {
+        return Some(a.to_string());
+    }
+    let slug = name
+        .to_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join("_");
+    data.attrs.contains_key(&slug).then_some(slug)
 }
 
 /// The game's hero grid groups, in its order (item_builder_details.rs heroAttrs).
@@ -72,6 +101,10 @@ fn text(v: &Value) -> Option<String> {
 pub fn parse_items(v: &Value) -> ItemsData {
     let attrs = &v["heroAttrs"];
     let mut data = ItemsData::default();
+    data.attrs = attrs
+        .as_object()
+        .map(|o| o.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect())
+        .unwrap_or_default();
     // the hero's items only: the game's other looks (weather, couriers...) are lines in the item
     // table, which the web window asks leave for first; they wait for their own page here
     for s in v["slots"].as_array().into_iter().flatten().filter(|s| s["kind"] == "item-effect") {

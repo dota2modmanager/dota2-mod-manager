@@ -16,6 +16,10 @@ fn home() -> PathBuf {
 /// The Electron app's userData (its appData + productName): settings.json, manifest.json.
 /// Only read, never written.
 pub fn real_user_data() -> PathBuf {
+    // MM_GPUI_USER_DATA=<dir>: another user data folder, such as the sandbox's (tools/sandbox.js)
+    if let Some(dir) = env_dir("MM_GPUI_USER_DATA") {
+        return dir;
+    }
     let app_data = if cfg!(windows) {
         env_dir("APPDATA").unwrap_or_else(|| home().join("AppData").join("Roaming"))
     } else if cfg!(target_os = "macos") {
@@ -55,6 +59,8 @@ pub struct Style {
 pub struct ModCard {
     /// the catalog group it is listed under, for the download counter's key
     pub group_id: Option<String>,
+    /// its group's name: in Heroes, the hero
+    pub group: Option<String>,
     pub name: SharedString,
     pub cat_id: String,
     pub cat_label: SharedString,
@@ -63,6 +69,8 @@ pub struct ModCard {
     pub preview_name: Option<String>,
     pub styles: Vec<Style>,
     pub author: SharedString,
+    /// catalog/filters.ts modAuthors: who made it, out of its credits (the toolbar's authors)
+    pub authors: Vec<String>,
     pub tags: Vec<SharedString>,
     pub preview: Option<String>,
     pub date: f64,
@@ -85,9 +93,55 @@ pub struct CatalogData {
     pub news: Vec<Value>,
     /// `constants.GIF_CONFIG`: the mascots' pictures by theme
     pub gifs: Vec<(String, String)>,
+    /// `constants.HEROES_LIST`
+    pub heroes: Vec<String>,
+}
+
+/// core/social.ts: the mods liked, by the downloads' key, and how many liked each; `enabled`
+/// only once the signed remote config names the service.
+#[derive(Default)]
+pub struct Likes {
+    pub enabled: bool,
+    counts: std::collections::HashMap<String, u64>,
+    mine: std::collections::HashSet<String>,
+}
+
+impl Likes {
+    pub fn from(v: &Value) -> Self {
+        Likes {
+            enabled: v["enabled"] == true,
+            // the core writes the counts as JSON numbers the way JavaScript does: 2.0
+            counts: v["counts"]["likes"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter_map(|(k, n)| Some((k.clone(), n.as_f64().filter(|n| *n >= 1.)? as u64)))
+                .collect(),
+            mine: v["likes"].as_array().into_iter().flatten().filter_map(|k| k.as_str().map(str::to_string)).collect(),
+        }
+    }
+
+    /// The count and whether it is the user's own like.
+    pub fn of(&self, m: &ModCard) -> (u64, bool) {
+        if !self.enabled {
+            return (0, false);
+        }
+        let key = m.count_key();
+        (self.counts.get(&key).copied().unwrap_or(0), self.mine.contains(&key))
+    }
 }
 
 impl ModCard {
+    /// download-counts.ts countKey: category/group id/name, the empty parts left out
+    pub fn count_key(&self) -> String {
+        [Some(self.cat_id.as_str()), self.group_id.as_deref(), Some(self.name.as_ref())]
+            .into_iter()
+            .flatten()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join("/")
+    }
+
     /// core/adult.ts isAdult: shown only once the user said they are 18
     pub fn adult(&self) -> bool {
         self.tags.iter().any(|t| t.as_ref() == "adult")
@@ -156,8 +210,62 @@ pub fn picture_rel(cat: &str, name: &str) -> Option<String> {
     Some(rel.split('/').map(encode).collect::<Vec<_>>().join("/"))
 }
 
+/// views/hero-grid.ts heroOf: the first of the catalog's heroes whose name stands as whole
+/// words in the mod's (`\bName\b`, case aside), or none.
+pub fn hero_of<'a>(heroes: &'a [String], name: &str) -> Option<&'a str> {
+    let word = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
+    let hay = name.to_lowercase();
+    heroes.iter().map(String::as_str).find(|h| {
+        let needle = h.to_lowercase();
+        let (first, last) = (needle.chars().next(), needle.chars().last());
+        hay.match_indices(&needle).any(|(at, _)| {
+            let before = hay[..at].chars().last();
+            let after = hay[at + needle.len()..].chars().next();
+            (!word(first) || !word(before)) && (!word(last) || !word(after))
+        })
+    })
+}
+
+/// core/credits.ts modCredits less the senders: `author`, then the links an author or a reworker,
+/// a bare address named by its host, each once.
+pub fn mod_authors(m: &Value) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    let mut add = |raw: &str, label: Option<&str>| {
+        let url = raw.trim();
+        if url.is_empty() {
+            return;
+        }
+        let low = url.to_lowercase();
+        let name = if low.starts_with("http://") || low.starts_with("https://") {
+            label.map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).unwrap_or_else(|| {
+                let host = url.split("://").nth(1).unwrap_or(url).split(['/', '?', '#']).next().unwrap_or(url);
+                host.trim_start_matches("www.").to_string()
+            })
+        } else {
+            url.to_string()
+        };
+        if !out.iter().any(|o| o.to_lowercase() == name.to_lowercase()) {
+            out.push(name);
+        }
+    };
+    let links = m["links"].as_array();
+    for role in ["author", "modded"] {
+        if role == "author" {
+            if let Some(a) = m["author"].as_str() {
+                add(a, None);
+            }
+        }
+        for l in links.into_iter().flatten().filter(|l| l["type"] == role) {
+            add(l["url"].as_str().unwrap_or(""), l["name"].as_str());
+        }
+    }
+    out
+}
+
 pub fn parse_catalog(v: &Value) -> CatalogData {
     let tr = &v["constants"]["translations"];
+    let heroes: Vec<String> =
+        v["constants"]["HEROES_LIST"].as_array().into_iter().flatten().filter_map(|h| h.as_str().map(str::to_string)).collect();
     let label = |id: &str| -> SharedString { crate::words::cat_name(id, tr[id].as_str()).into() };
     let Some(data) = v["mods"]["modsData"].as_object() else { return CatalogData::default() };
     let meta: Vec<&Value> = v["constants"]["categories"].as_array().map(|a| a.iter().collect()).unwrap_or_default();
@@ -166,14 +274,16 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
         .iter()
         .filter(|(id, _)| id.as_str() != "news")
         .map(|(id, node)| {
-            let lists: Vec<(Option<String>, &Value)> = match node {
-                Value::Array(_) => vec![(None, node)],
+            let lists: Vec<((Option<String>, Option<String>), &Value)> = match node {
+                Value::Array(_) => vec![((None, None), node)],
                 Value::Object(o) => match o.get("groups").and_then(Value::as_array) {
                     Some(groups) => groups
                         .iter()
-                        .filter_map(|g| Some((g["id"].as_str().map(str::to_string), g.get("mods")?)))
+                        .filter_map(|g| {
+                            Some(((g["id"].as_str().map(str::to_string), g["name"].as_str().map(str::to_string)), g.get("mods")?))
+                        })
                         .collect(),
-                    None => o.get("mods").into_iter().map(|m| (None, m)).collect(),
+                    None => o.get("mods").into_iter().map(|m| ((None, None), m)).collect(),
                 },
                 _ => vec![],
             };
@@ -188,8 +298,10 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
                     let n = m["name"].as_str().unwrap_or("").to_lowercase();
                     id != "tools" || !(n.contains("linux") || n == "dota 2 mod manager")
                 })
-                .map(|(group_id, m)| ModCard {
+                .map(|((group_id, group), m)| ModCard {
                     group_id,
+                    // screens.ts: the one category the catalog leaves flat is grouped by hero here
+                    group: if id == "heroes" { hero_of(&heroes, m["name"].as_str().unwrap_or("")).map(str::to_string) } else { group },
                     name: m["name"].as_str().unwrap_or_default().to_string().into(),
                     cat_id: id.clone(),
                     cat_label: cat_label.clone(),
@@ -212,6 +324,7 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
                         .collect(),
                     // ModCard.tsx: `m.author || m.sender`, as the catalog writes it
                     author: m["author"].as_str().or(m["sender"].as_str()).unwrap_or("").to_string().into(),
+                    authors: mod_authors(m),
                     tags: m["tags"]
                         .as_object()
                         .map(|t| t.iter().filter(|(_, on)| on.as_bool() == Some(true)).map(|(k, _)| k.clone().into()).collect())
@@ -271,7 +384,7 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
         .zip(cfg["gifs"].as_array().into_iter().flatten())
         .filter_map(|(t, g)| Some((t.as_str()?.to_string(), g.as_str()?.to_string())))
         .collect();
-    CatalogData { categories, recent, total, news, gifs }
+    CatalogData { categories, recent, total, news, gifs, heroes }
 }
 
 /// One installed mod, as `mods:list` has it.
@@ -341,6 +454,8 @@ pub struct SettingsView {
     pub schema_patch: bool,
     /// adult mods are shown (`showAdult`)
     pub show_adult: bool,
+    /// starred mods, "<category>|<name>" (`favorites`)
+    pub favorites: std::collections::HashSet<String>,
     pub toggles: Vec<Toggle>,
 }
 
@@ -355,6 +470,7 @@ pub fn settings_from(v: &Value) -> SettingsView {
         ui_scale: v["uiScale"].as_f64().unwrap_or(1.0),
         schema_patch: v["schemaPatch"].as_bool().unwrap_or(false),
         show_adult: v["showAdult"].as_bool() == Some(true),
+        favorites: v["favorites"].as_array().into_iter().flatten().filter_map(|f| f.as_str().map(str::to_string)).collect(),
         toggles: vec![
             toggle("runInBackground", "Keep running in the tray", "When the window is closed, the app stays in the tray"),
             toggle("discordPresence", "Discord status", "Show what you are modding in your Discord profile"),
@@ -410,6 +526,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_heroes_mod_is_grouped_under_the_hero_its_name_holds() {
+        let heroes: Vec<String> = ["Axe", "Lina", "Nature's Prophet", "Io"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(hero_of(&heroes, "Bare Axe"), Some("Axe"));
+        assert_eq!(hero_of(&heroes, "lina arcana"), Some("Lina"));
+        assert_eq!(hero_of(&heroes, "Nature's Prophet Tree"), Some("Nature's Prophet"));
+        // whole words only: "Axel" is nobody, nor is the "io" in "Violet"
+        assert_eq!(hero_of(&heroes, "Axel Violet"), None);
+    }
+
+    #[test]
     fn a_catalog_date_reads_as_the_4x_window_wrote_it() {
         // Bare Brewmaster's meta.date, shown as "Aug 30, 2025" in the 4.x mod window
         assert_eq!(short_date(1756537726.).as_deref(), Some("Aug 30, 2025"));
@@ -447,7 +573,7 @@ impl Downloads {
     pub fn from(v: &Value) -> Self {
         let mut d = Downloads::default();
         for (k, n) in v.as_object().into_iter().flatten() {
-            let Some(n) = n.as_u64() else { continue };
+            let Some(n) = n.as_f64().filter(|n| *n >= 0.).map(|n| n as u64) else { continue };
             d.counts.insert(k.clone(), n);
             if let Some(at) = k.rfind('/') {
                 *d.sums.entry(k[..at].to_string()).or_default() += n;
@@ -457,12 +583,7 @@ impl Downloads {
     }
 
     pub fn of(&self, m: &ModCard) -> u64 {
-        let key = [Some(m.cat_id.as_str()), m.group_id.as_deref(), Some(m.name.as_ref())]
-            .into_iter()
-            .flatten()
-            .filter(|s| !s.is_empty())
-            .collect::<Vec<_>>()
-            .join("/");
+        let key = m.count_key();
         self.counts.get(&key).copied().unwrap_or(0).max(self.sums.get(&key).copied().unwrap_or(0))
     }
 }

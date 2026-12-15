@@ -6,9 +6,11 @@ mod mod_window;
 mod my_mods;
 mod presets;
 mod settings;
+mod widgets;
 
 use gpui::{div, prelude::*, px, Div};
 
+pub use catalog::{CatalogView, ListHead};
 pub use home::HomeData;
 pub use items::ItemView;
 

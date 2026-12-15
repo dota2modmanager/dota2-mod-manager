@@ -134,6 +134,15 @@ pub struct Shell {
     home: pages::HomeData,
     /// how many have each catalog mod (catalog:downloadCounts)
     downloads: data::Downloads,
+    /// likes on catalog mods (social:state)
+    likes: data::Likes,
+    /// the catalog's toolbar and rail, the dropdown open anywhere, Heroes' search, the list shown
+    cat: pages::CatalogView,
+    open_dropdown: Option<&'static str>,
+    hero_input: Entity<TextInput>,
+    hero_query: String,
+    list_mods: Vec<data::ModCard>,
+    list_head: Option<pages::ListHead>,
 }
 
 impl Shell {
@@ -175,6 +184,12 @@ impl Shell {
         })
         .detach();
 
+        let hero_input = cx.new(|cx| TextInput::new(L!("Поиск…"), cx));
+        cx.subscribe(&hero_input, |this, input, _: &text_input::Changed, cx| {
+            this.hero_query = input.read(cx).text().trim().to_string();
+            cx.notify();
+        })
+        .detach();
         let preset_input = cx.new(|cx| TextInput::new("Name of the new preset", cx));
         let items_input = cx.new(|cx| TextInput::new("Find a hero or an item…", cx));
         cx.subscribe(&items_input, |this, input, _: &text_input::Changed, cx| {
@@ -228,6 +243,13 @@ impl Shell {
             studio_new: false,
             home: pages::HomeData::default(),
             downloads: data::Downloads::default(),
+            likes: data::Likes::default(),
+            cat: pages::CatalogView::default(),
+            open_dropdown: None,
+            hero_input,
+            hero_query: String::new(),
+            list_mods: vec![],
+            list_head: None,
         };
         // MM_GPUI_PAGE=mymods | settings | cat:<category id> | mod:<category id>/<name>: where the window opens
         match std::env::var("MM_GPUI_PAGE").as_deref() {
@@ -355,6 +377,11 @@ impl Shell {
                 this.search_results = data::search(&this.catalog, &this.query);
                 this.status = Status::Ready { stale: v["stale"].as_str().map(str::to_string) };
                 this.load_library(cx);
+                this.call("social:state", vec![], cx, |this, r, _| {
+                    if let Ok(v) = r {
+                        this.likes = data::Likes::from(&v);
+                    }
+                });
                 this.call("catalog:downloadCounts", vec![], cx, |this, r, _| {
                     if let Ok(v) = r {
                         this.downloads = data::Downloads::from(&v);
@@ -392,9 +419,11 @@ impl Shell {
                 this.dota_path = this.settings.game_path.clone();
                 theme::set_theme(&this.settings.theme);
                 i18n::set_lang(&this.settings.ui_lang);
-                this.account = v["account"].as_object().map(|a| Account {
-                    name: a.get("username").and_then(Value::as_str).map(str::to_string),
-                    avatar: a.get("avatar").and_then(Value::as_str).and_then(previews::from_data_uri),
+                // titlebar.ts: no chip at all in a build without a Discord app, "Войти" signed out
+                let acc = v["account"].as_object();
+                this.account = v["discordConfigured"].as_bool().unwrap_or(false).then(|| Account {
+                    name: acc.and_then(|a| a.get("username")).and_then(Value::as_str).map(str::to_string),
+                    avatar: acc.and_then(|a| a.get("avatar")).and_then(Value::as_str).and_then(previews::from_data_uri),
                 });
             }
         });
@@ -495,13 +524,17 @@ impl Render for Shell {
             .flex_col()
             .bg(linear_gradient(155., linear_color_stop(bg_base(), 0.), linear_color_stop(bg_deep(), 1.)))
             .font_family(FONT)
+            .line_height(gpui::relative(1.5))
             .text_size(px(TEXT_BASE))
             .text_color(text())
             // base.css .ambient: two soft blobs of the theme's colours in the corners, still
             .child(blob(p.accent).top(px(-180.)).right(px(-120.)))
             .child(blob(p.primary_container).bottom(px(-220.)).left(px(-160.)))
             .child(titlebar)
+            // index.html #gripTop and #gripBottom: the bars' resize strips, 6 px each
+            .child(grip_h("gripTop"))
             .child(div().flex_1().min_h_0().flex().child(body))
+            .child(grip_h("gripBottom"))
             .child(self.statusbar(cx))
             .children(self.progress_bar())
             .children(self.toasts(cx))
@@ -565,6 +598,11 @@ pub fn give_back_freed_memory() {
 pub fn give_back_freed_memory() {}
 
 /// The app's own fonts (theme.rs FONT, HEAD and the icons), from the Electron app's.
+/// `.panel-grip.grip-h`: a strip between a bar and the body, lit under the pointer.
+fn grip_h(id: &'static str) -> impl IntoElement {
+    div().id(id).h(px(6.)).flex_none().hover(|s| s.bg(primary_dim()))
+}
+
 fn load_fonts(cx: &mut App) {
     let fonts: Vec<std::borrow::Cow<'static, [u8]>> = vec![
         include_bytes!("../assets/fonts/Inter-Regular.ttf").as_slice().into(),

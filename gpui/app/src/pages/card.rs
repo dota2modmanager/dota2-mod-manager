@@ -36,8 +36,9 @@ impl Shell {
 
     pub fn mod_card(&mut self, key: impl Into<gpui::ElementId>, m: &ModCard, with_cat: bool, cx: &mut Context<Self>) -> Stateful<Div> {
         let is_in = self.is_installed(m);
-        let picture = self.cover(m.preview.as_deref(), cx);
+        let picture = self.cover(m.styles.first().and_then(|s| s.preview.as_deref()).or(m.preview.as_deref()), cx);
         let downloads = self.downloads.of(m);
+        let (likes, liked) = self.likes.of(m);
         let looks = m.styles.len().min(5);
         // two chips at most, one when the dots need the room; what a mod does before its slot
         let room = if looks > 2 { 1 } else { 2 };
@@ -121,7 +122,7 @@ impl Shell {
                             .line_clamp(2)
                             .child(m.name.clone()),
                     )
-                    .when(with_cat || !m.author.is_empty() || downloads > 0, |d| {
+                    .when(with_cat || !m.author.is_empty() || downloads > 0 || likes > 0, |d| {
                         d.child(
                             div()
                                 .mt_auto()
@@ -150,10 +151,24 @@ impl Shell {
                                             .child(m.author.clone()),
                                     )
                                 })
-                                .when(downloads > 0, |d| {
+                                // Social.tsx LikeCount: nothing until somebody liked it
+                                .when(likes > 0, |d| {
                                     d.child(
                                         div()
                                             .ml_auto()
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(3.))
+                                            .when(liked, |d| d.text_color(primary()))
+                                            .child(if liked { crate::icons::icon_filled("thumb_up", 13.) } else { icon("thumb_up", 13.) })
+                                            .child(format_count(likes)),
+                                    )
+                                })
+                                .when(downloads > 0, |d| {
+                                    d.child(
+                                        div()
+                                            .when(likes == 0, |d| d.ml_auto())
+                                            .when(likes > 0, |d| d.ml(px(8.)))
                                             .flex()
                                             .items_center()
                                             .gap(px(3.))

@@ -54,10 +54,13 @@ def rename(font, family, weight):
     font['head'].macStyle = 1 if weight >= 700 else 0
 
 
-def family(prefix, family_name, weights):
+def family(prefix, family_name, weights, drawn=None):
+    """`drawn` maps a weight to the one the browser really draws it at: fonts.css declares Inter
+    at 400, 500 and 600 only, so Electron draws its bold (the cards' names, the headings' counts)
+    at 600, and the window's 700 is cut from the same outlines."""
     files = sorted(glob.glob(os.path.join(SRC, f'{prefix}-*.woff2')))
     for w in weights:
-        parts = [static(f, {'wght': w}) for f in files]
+        parts = [static(f, {'wght': (drawn or {}).get(w, w)}) for f in files]
         merged = Merger().merge(parts)
         rename(merged, family_name, w)
         out = os.path.join(OUT, f'{family_name.replace(" ", "")}-{NAMES[w]}.ttf')
@@ -97,6 +100,6 @@ def icons():
 
 
 os.makedirs(OUT, exist_ok=True)
-family('inter', 'Inter', [400, 500, 600, 700])
+family('inter', 'Inter', [400, 500, 600, 700], drawn={700: 600})
 family('exo-2', 'Exo 2', [600, 700, 800])
 icons()

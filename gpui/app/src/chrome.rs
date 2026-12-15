@@ -96,10 +96,7 @@ pub fn edge_cursor(edge: ResizeEdge) -> CursorStyle {
 impl Shell {
     pub fn titlebar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let width = window.viewport_size().width.to_f64() as f32;
-        let ru = crate::i18n::lang() == crate::i18n::Lang::Ru;
-        // titlebar.ts drops the wordmark, then the name, when the bar runs out of room: worked out
-        // here from the window's width, the Russian tabs being the longer
-        let (show_sub, show_title) = if ru { (width >= 1560., width >= 1490.) } else { (width >= 1400., width >= 1320.) };
+        let (show_sub, search_w, show_title) = self.titlebar_fit(width, window);
 
         let tab = |id: &'static str, label: String, page: Page, extra: Option<AnyElement>, this: &Self, cx: &mut Context<Self>| {
             tab_look(this.page == page)
@@ -264,7 +261,7 @@ impl Shell {
             .child({
                 let focused = self.search_input.read(cx).is_focused(window);
                 div()
-                    .w(px(if focused { 300. } else { 210. }))
+                    .w(px(if focused { 300. } else { search_w }))
                     .min_w(px(42.))
                     .h(px(32.))
                     .px(px(12.))
@@ -312,6 +309,53 @@ impl Shell {
             .children(account)
             .when(decorated, |d| d.child(self.window_controls(cx)))
             .when(!decorated, |d| d.child(div().w(px(4.))))
+    }
+
+    /// tab-strip.ts: when the tabs run out of room the bar gives up the "Dota 2" pill, then the
+    /// search's width, then the name, in that order. Measured as it is there, from the words.
+    fn titlebar_fit(&self, width: f32, window: &Window) -> (bool, f32, bool) {
+        let ts = window.text_system();
+        let w = |s: &str, family: &'static str, size: f32, weight: FontWeight| -> f32 {
+            let mut f = gpui::font(family);
+            f.weight = weight;
+            let run = gpui::TextRun { len: s.len(), font: f, color: gpui::black(), background_color: None, underline: None, strikethrough: None };
+            ts.shape_line(s.to_string().into(), px(size), &[run], None).width.to_f64() as f32
+        };
+        let tab = |s: &str| w(s, FONT, 13.5, FontWeight::SEMIBOLD) + 26.;
+        let mut tabs = [L!("Каталог"), L!("Предметы"), L!("Мастерская"), L!("Мои моды"), L!("Пресеты")]
+            .iter()
+            .map(|s| tab(s))
+            .sum::<f32>()
+            + 8.;
+        if self.studio_new {
+            tabs += 12.;
+        }
+        if !self.installed.is_empty() {
+            tabs += 6. + w(&self.installed.len().to_string(), FONT, 10.5, FontWeight::BOLD) + 12.;
+        }
+        if self.event_on {
+            tabs += tab(&L!("Ивент")) + 23. + 2.;
+        }
+        let title = w(&L!("Менеджер модов"), HEAD, 13.5, FontWeight::BOLD) + 8.;
+        let sub = w("DOTA 2", FONT, 10., FontWeight::SEMIBOLD) + 10. * 0.16 * 6. + 16. + 8.;
+        let account = match &self.account {
+            None => 0.,
+            Some(a) => 14. + 26. + 7. + 17_f32.max(w(a.name.as_deref().unwrap_or(&L!("Войти")), FONT, 12.5, FontWeight::SEMIBOLD).min(96.)),
+        };
+        // the logo's button, the mascot, help, settings, queue, the window's capsule and the gaps
+        let fixed = 14. + 36. + 8. + 22. + 32. + 46. + 40. + 116. + 10. + account + 14. * 8.;
+        let fits = |title_on: bool, sub_on: bool, search: f32| {
+            fixed + tabs + search + if title_on { title } else { 0. } + if sub_on { sub } else { 0. } <= width
+        };
+        if fits(true, true, 210.) {
+            (true, 210., true)
+        } else if fits(true, false, 210.) {
+            (false, 210., true)
+        } else if fits(true, false, 140.) {
+            (false, 140., true)
+        } else {
+            (false, 140., false)
+        }
     }
 
     /// `.tb-controls`: minimize, maximize and close in a capsule of their own.

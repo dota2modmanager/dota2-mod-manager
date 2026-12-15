@@ -1,196 +1,275 @@
-//! The catalog: the category rail, the front page (recently added, category tiles) and a
-//! category's grid of mod cards (renderer/views/catalog.ts, styles/catalog.css).
+//! The catalog (renderer/views/catalog/, catalog/screen/, catalog/rail/, styles/catalog.css): the
+//! rail of categories down the left; the front page of what arrived lately and every category as
+//! a picture; a category's toolbar and grid of cards; Heroes as a grid of heroes first.
 
-use gpui::{
-    div, linear_color_stop, linear_gradient, prelude::*, px, rgba, uniform_list, AnyElement, Context, FontWeight,
-    SharedString, Window,
-};
+use std::collections::HashSet;
 
+use gpui::{div, linear_color_stop, linear_gradient, prelude::*, px, rgba, AnyElement, Context, FontWeight, SharedString, Window};
+
+use super::widgets::{fchip, seg_button, seg_group, sep, toolbar, Choice};
+use super::RAIL_W;
 use crate::data::ModCard;
-use crate::words::RAIL_SECTIONS;
+use crate::i18n::plural;
+use crate::icons::{icon, icon_filled};
 use crate::theme::*;
-use crate::{Shell, Status};
+use crate::words::{cat_icon, tag_label, RAIL_SECTIONS, SLOT_TAGS};
+use crate::{Shell, Status, L};
 
-const RAIL_W: f32 = 216.;
-const CARD_W: f32 = 236.;
 const GAP: f32 = 14.;
-const ROW_H: f32 = 252.;
+/// `.grid`: minmax(190px, 1fr)
+const CARD_MIN: f32 = 190.;
+/// views/catalog recent.ts RECENT_STRIP
+const RECENT_STRIP: usize = 12;
+/// constants.ts SORTS
+const SORTS: [(&str, &str); 5] = [
+    ("default", "По умолчанию"),
+    ("date", "Сначала новые"),
+    ("popular", "Сначала популярные"),
+    ("name", "По имени А-Я"),
+    ("name-desc", "По имени Я-А"),
+];
+
+/// What the toolbar narrows a category to, and how it orders it (catalog/filters.ts); a new
+/// category starts afresh.
+#[derive(Default, Clone)]
+pub struct CatalogView {
+    pub sort: String,
+    pub author: String,
+    pub installed_only: bool,
+    pub fav_only: bool,
+    pub tags: HashSet<String>,
+    /// Heroes: the hero picked, and the list chosen over the grid
+    pub hero: String,
+    pub hero_list: bool,
+    /// the "recently added" list whole, from "Show all"
+    pub all_recent: bool,
+    pub folded: HashSet<String>,
+    /// the list on screen, measured row by row, and what it was drawn for
+    pub list: Option<(String, gpui::ListState)>,
+}
+
+/// What a list's first row (its title and toolbar) is drawn from.
+pub struct ListHead {
+    title: String,
+    cat_id: Option<String>,
+    all: Vec<ModCard>,
+    back_heroes: bool,
+}
+
+impl CatalogView {
+    fn reset(&mut self) {
+        let folded = std::mem::take(&mut self.folded);
+        let hero_list = self.hero_list;
+        let list = self.list.take();
+        *self = CatalogView { folded, hero_list, list, ..Default::default() };
+    }
+}
+
+/// `.view-title`
+fn view_title(t: impl Into<SharedString>) -> gpui::Div {
+    div().font_family(crate::theme::HEAD).text_size(px(24.)).font_weight(FontWeight::EXTRA_BOLD).child(t.into())
+}
 
 impl Shell {
     pub fn catalog_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let main = match self.category.clone() {
-            _ if matches!(self.status, Status::Loading) && self.catalog.categories.is_empty() => {
-                div().flex_1().flex().items_center().justify_center().text_color(faint()).child("Loading the catalog…").into_any_element()
-            }
-            _ if !self.query.is_empty() => self.search_grid(window, cx),
-            None => self.front_page(cx).into_any_element(),
-            Some(id) => self.category_grid(&id, window, cx),
-        };
-        div().flex_1().flex().min_w_0().child(self.rail(cx)).child(main)
-    }
-
-    fn rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let item = |id: Option<String>, label: SharedString, cx: &mut Context<Self>| {
-            let active = self.category == id;
-            let key: SharedString = format!("rail-{}", id.as_deref().unwrap_or("*")).into();
+        let main = if matches!(self.status, Status::Loading) && self.catalog.categories.is_empty() {
             div()
-                .id(key)
-                .h(px(32.))
-                .px_3()
+                .flex_1()
                 .flex()
                 .items_center()
-                .rounded_lg()
+                .justify_center()
+                .text_color(muted())
+                .child(L!("Загрузка каталога…"))
+                .into_any_element()
+        } else if !self.query.is_empty() {
+            self.search_grid(window, cx)
+        } else if self.cat.all_recent {
+            let mods = self.shown(self.catalog.recent.clone());
+            self.list_screen("recent", L!("Недавно добавленные"), None, mods, true, false, window, cx)
+        } else {
+            match self.category.clone() {
+                None => self.front_page(window, cx).into_any_element(),
+                Some(id) if id == "favorites" => {
+                    let favs = self.settings.favorites.clone();
+                    let mods: Vec<ModCard> = self
+                        .catalog
+                        .categories
+                        .iter()
+                        .flat_map(|c| c.mods.iter())
+                        .filter(|m| favs.contains(&format!("{}|{}", m.cat_id, m.name)))
+                        .cloned()
+                        .collect();
+                    self.list_screen("favorites", L!("Избранное"), None, mods, true, false, window, cx)
+                }
+                Some(id) => self.category_screen(&id, window, cx),
+            }
+        };
+        div().flex_1().flex().min_w_0().child(self.rail(cx)).child(div().id("gripRail").w(px(6.)).h_full().flex_none().hover(|s| s.bg(primary_dim()))).child(main)
+    }
+
+    /// The mods browsing shows: without the adult ones until the user said yes (core/adult.ts).
+    fn shown(&self, mods: Vec<ModCard>) -> Vec<ModCard> {
+        if self.settings.show_adult { mods } else { mods.into_iter().filter(|m| !m.adult()).collect() }
+    }
+
+    fn open_category(&mut self, id: Option<String>, cx: &mut Context<Self>) {
+        self.category = id;
+        self.cat.reset();
+        self.open_dropdown = None;
+        // a category picked is the end of a search
+        self.search_input.update(cx, |input, cx| input.set_text("", cx));
+        cx.notify();
+    }
+
+    /// `#catRail` (catalog/rail/Rail.tsx)
+    fn rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let active = if self.cat.all_recent { None } else { self.category.clone() };
+        let item = |id: Option<&str>, ic: &str, label: String, count: Option<usize>, fav: bool, cx: &mut Context<Self>| {
+            let on = active.as_deref() == id;
+            let key: SharedString = format!("rail-{}", id.unwrap_or("all")).into();
+            let target = id.map(str::to_string);
+            div()
+                .id(key)
+                .w_full()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .px(px(12.))
+                .py(px(7.))
+                .rounded_full()
+                .text_size(px(13.))
+                .line_height(px(17.))
+                .font_weight(FontWeight::SEMIBOLD)
                 .cursor_pointer()
-                .text_size(px(14.))
-                .font_weight(FontWeight::MEDIUM)
-                .when(active, |d| d.bg(primary_dim()).text_color(text()).font_weight(FontWeight::SEMIBOLD))
-                .when(!active, |d| d.text_color(muted()).hover(|s| s.bg(surface()).text_color(text())))
-                .child(label)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.category = id.clone();
-                    // a category picked is the end of a search
-                    this.search_input.update(cx, |input, cx| input.set_text("", cx));
-                    cx.notify();
-                }))
+                .when(on, |d| d.bg(primary_dim()).text_color(primary()).shadow(vec![shadow_of(alpha(primary(), 0.15), 0., 0., 16.)]))
+                .when(!on, |d| d.text_color(muted()).hover(|s| s.bg(surface()).text_color(text())))
+                .child(icon(ic, 17.).text_color(if fav { rgba(0xff6b8aff).into() } else if on { primary() } else { faint() }))
+                .child(div().flex_1().min_w_0().truncate().child(label))
+                .when_some(count.filter(|n| *n > 0), |d, n| d.child(div().text_size(px(10.5)).text_color(faint()).child(n.to_string())))
+                .on_click(cx.listener(move |this, _, _, cx| this.open_category(target.clone(), cx)))
         };
         let mut rail = div()
-            .id("rail")
+            .id("catRail")
             .w(px(RAIL_W))
             .flex_none()
             .h_full()
             .overflow_y_scroll()
-            .p_2()
-            .flex()
-            .flex_col()
-            .gap(px(2.))
+            .pt(px(14.))
+            .px(px(10.))
+            .pb(px(60.))
             .border_r_1()
             .border_color(border())
-            .child(item(None, "All categories".into(), cx));
-        for (section, ids) in RAIL_SECTIONS {
-            let present: Vec<_> = ids.iter().filter_map(|id| self.catalog.category(id)).collect();
+            .bg(alpha(bg_base(), 0.55))
+            .child(item(None, "apps", L!("Все категории"), None, false, cx))
+            .child(item(Some("favorites"), "favorite", L!("Избранное"), Some(self.settings.favorites.len()), true, cx));
+        // constants.ts RAIL_SECTIONS, and a category the catalog added since under the last one
+        let known: HashSet<&str> = RAIL_SECTIONS.iter().flat_map(|(_, ids)| ids.iter().copied()).collect();
+        let unknown: Vec<String> = self.catalog.categories.iter().filter(|c| !known.contains(c.id.as_str())).map(|c| c.id.clone()).collect();
+        for (si, (section, ids)) in RAIL_SECTIONS.iter().enumerate() {
+            let mut present: Vec<(String, SharedString)> = ids
+                .iter()
+                .filter_map(|id| self.catalog.category(id))
+                .filter(|c| self.settings.show_adult || c.mods.iter().any(|m| !m.adult()))
+                .map(|c| (c.id.clone(), c.label.clone()))
+                .collect();
+            if si == RAIL_SECTIONS.len() - 1 {
+                present.extend(unknown.iter().filter_map(|id| self.catalog.category(id)).map(|c| (c.id.clone(), c.label.clone())));
+            }
             if present.is_empty() {
                 continue;
             }
+            let folded = self.cat.folded.contains(*section);
+            let key = section.to_string();
             rail = rail.child(
                 div()
-                    .pt_3()
-                    .pb_1()
-                    .px_3()
-                    .text_size(px(11.))
-                    .font_weight(FontWeight::BOLD)
+                    .id(SharedString::from(format!("fold-{section}")))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .pt(px(14.))
+                    .pb(px(5.))
+                    .px(px(10.))
+                    .rounded(px(RADIUS_SM))
+                    .text_size(px(10.))
+                    .line_height(px(16.))
+                    .font_weight(FontWeight::SEMIBOLD)
                     .text_color(faint())
-                    .child(crate::i18n::tr(section).to_uppercase()),
+                    .cursor_pointer()
+                    .hover(|s| s.text_color(muted()))
+                    .child(crate::i18n::tr(section).to_uppercase())
+                    .when(folded, |d| d.child(div().text_size(px(10.5)).child(present.len().to_string())))
+                    .child(div().ml_auto().child(icon(if folded { "chevron_right" } else { "expand_more" }, 16.)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if !this.cat.folded.remove(&key) {
+                            this.cat.folded.insert(key.clone());
+                        }
+                        cx.notify();
+                    })),
             );
-            for c in present {
-                rail = rail.child(item(Some(c.id.clone()), c.label.clone(), cx));
+            if !folded {
+                for (id, label) in present {
+                    rail = rail.child(item(Some(&id), cat_icon(&id), label.to_string(), None, false, cx));
+                }
             }
         }
         rail
     }
 
-    /// `.mod-card`: the picture on top, the name, the category under it.
-    fn grid_card(&mut self, ix: usize, m: &ModCard, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
-        let picture = self.cover(m.preview.as_deref(), cx);
-        div()
-            .id(ix)
-            .h(px(ROW_H - GAP))
-            .flex_none()
-            .flex()
-            .flex_col()
-            .rounded_xl()
-            .overflow_hidden()
-            .bg(surface())
-            .border_1()
-            .border_color(border())
-            .cursor_pointer()
-            .hover(|s| s.border_color(border_strong()).bg(surface_hover()))
-            .on_click({
-                let card = m.clone();
-                cx.listener(move |this, _, _, cx| this.open_mod(card.clone(), cx))
-            })
-            .child(
-                div()
-                    .h(px(150.))
-                    .w_full()
-                    .flex_none()
-                    .relative()
-                    .overflow_hidden()
-                    .child(picture)
-                    .child(div().absolute().top_2().right_2().flex().gap_1().children(m.tags.iter().map(|t| {
-                        div()
-                            .px_2()
-                            .rounded_full()
-                            .bg(rgba(0x0f0e13cc))
-                            .text_size(px(11.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(t.clone())
-                    }))),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .flex()
-                    .flex_col()
-                    .justify_between()
-                    .p_3()
-                    .child(div().font_weight(FontWeight::BOLD).line_clamp(2).child(m.name.clone()))
-                    .child(
-                        div()
-                            .flex()
-                            .justify_between()
-                            .text_size(px(12.))
-                            .text_color(faint())
-                            .child(m.cat_label.clone())
-                            .child(m.author.clone()),
-                    ),
-            )
+    /// Columns of a grid in the space left of the rail, and a card's width there.
+    fn grid_geometry(&self, window: &Window) -> (usize, f32) {
+        let avail = f32::from(window.viewport_size().width) - RAIL_W - 6. - 52. - 9.;
+        let cols = (((avail + GAP) / (CARD_MIN + GAP)).floor() as usize).max(1);
+        let w = (avail - GAP * (cols as f32 - 1.)) / cols as f32;
+        (cols, w)
     }
 
-    fn front_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let recent = self.catalog.recent.clone();
-        let cards: Vec<_> = recent.iter().enumerate().map(|(i, m)| self.grid_card(i, m, cx).w(px(CARD_W))).collect();
-
-        let tiles: Vec<(String, SharedString, Option<String>)> =
-            self.catalog.categories.iter().map(|c| (c.id.clone(), c.label.clone(), c.preview.clone())).collect();
+    /// The front page (catalog/screen/Home.tsx): what arrived lately, then every category.
+    fn front_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let recent = self.shown(self.catalog.recent.clone());
+        let total = if recent.len() > RECENT_STRIP { recent.len() } else { 0 };
+        let cards: Vec<_> = recent.iter().take(RECENT_STRIP).enumerate().map(|(i, m)| self.mod_card(("recent", i), m, true, cx).w(px(240.)).flex_none()).collect();
+        let (cols, _) = self.grid_geometry(window);
+        let tiles: Vec<(String, SharedString, Option<String>)> = self
+            .catalog
+            .categories
+            .iter()
+            .filter(|c| self.settings.show_adult || c.mods.iter().any(|m| !m.adult()))
+            .map(|c| (c.id.clone(), c.label.clone(), c.preview.clone()))
+            .collect();
         let tiles: Vec<AnyElement> = tiles
             .into_iter()
             .map(|(id, label, preview)| {
                 let picture = self.cover(preview.as_deref(), cx);
-                let key: SharedString = format!("tile-{id}").into();
                 div()
-                    .id(key)
-                    .h(px(112.))
+                    .id(SharedString::from(format!("tile-{id}")))
                     .relative()
-                    .rounded_xl()
+                    .w_full()
+                    .aspect_ratio(16. / 9.)
+                    .rounded(px(RADIUS_LG))
                     .overflow_hidden()
                     .border_1()
                     .border_color(border())
+                    .bg(surface_solid())
                     .cursor_pointer()
-                    .hover(|s| s.border_color(border_strong()))
+                    .hover(|s| s.border_color(primary()).shadow(vec![shadow_of(gpui::rgba(0x00000080), 0., 10., 32.), shadow_of(alpha(primary(), 0.14), 0., 0., 24.)]))
                     .child(div().absolute().size_full().child(picture))
+                    .child(div().absolute().size_full().bg(linear_gradient(
+                        180.,
+                        linear_color_stop(rgba(0x0404081a), 0.),
+                        linear_color_stop(rgba(0x040408f5), 1.),
+                    )))
                     .child(
                         div()
                             .absolute()
-                            .size_full()
-                            .bg(linear_gradient(
-                                180.,
-                                linear_color_stop(rgba(0x0f0e1300), 0.35),
-                                linear_color_stop(rgba(0x0f0e13e6), 1.),
-                            )),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .bottom_2()
-                            .left_3()
-                            .text_size(px(13.))
+                            .left(px(14.))
+                            .right(px(14.))
+                            .bottom(px(10.))
+                            .font_family(HEAD)
                             .font_weight(FontWeight::BOLD)
+                            .text_size(px(TEXT_SM))
                             .child(label),
                     )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.category = Some(id.clone());
-                        cx.notify();
-                    }))
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_category(Some(id.clone()), cx)))
                     .into_any_element()
             })
             .collect();
@@ -201,114 +280,602 @@ impl Shell {
             .min_w_0()
             .h_full()
             .overflow_y_scroll()
-            .p_6()
-            .flex()
-            .flex_col()
-            .gap_4()
             .child(
-                section_title("Recently added")
-                    .child(div().text_size(px(13.)).text_color(muted()).child(format!("{} mods in the catalog", self.catalog.total))),
+                div()
+                    .pt(px(22.))
+                    .px(px(26.))
+                    .pb(px(90.))
+                    .flex()
+                    .flex_col()
+                    .when(!cards.is_empty(), |d| {
+                        d.child(super::home::section_h("new_releases", L!("Недавно добавленные")).when(total > 0, |d| {
+                            d.child(super::home::ghost_button("recentAll", None, L!("Показать все {0}", total)).on_click(cx.listener(
+                                |this, _, _, cx| {
+                                    this.cat.all_recent = true;
+                                    cx.notify();
+                                },
+                            )))
+                        }))
+                        .child(
+                            div()
+                                .id("recentRow")
+                                .w_full()
+                                .overflow_x_scroll()
+                                .pt(px(10.))
+                                .pb(px(16.))
+                                .px(px(8.))
+                                .mx(px(-8.))
+                                .mt(px(-10.))
+                                .mb(px(18.))
+                                .child(div().flex().gap(px(13.)).children(cards)),
+                        )
+                    })
+                    .child(super::home::section_h("apps", L!("Категории")))
+                    .child(div().grid().grid_cols(cols as u16).gap(px(GAP)).children(tiles)),
             )
-            .child(div().id("recent").w_full().overflow_x_scroll().pb_2().child(div().flex().gap(px(GAP)).children(cards)))
-            .child(div().pt_4().child(section_title("Categories")))
-            .child(div().grid().grid_cols(5).gap(px(GAP)).children(tiles))
     }
 
-    /// The mods a grid shows: a category's, or what the search found.
-    fn grid_mods(&self, source: &Grid) -> &[ModCard] {
-        match source {
-            Grid::Category(id) => self.catalog.category(id).map_or(&[], |c| c.mods.as_slice()),
-            Grid::Search => &self.search_results,
-        }
-    }
-
-    fn category_grid(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn category_screen(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(cat) = self.catalog.category(id) else { return div().into_any_element() };
-        let (label, desc) = (cat.label.clone(), cat.desc.clone());
-        let count = cat.mods.len();
-        self.mod_grid(Grid::Category(id.to_string()), label, format!("{count} mods").into(), desc, window, cx)
+        let (label, mods) = (cat.label.to_string(), cat.mods.clone());
+        let mods = self.shown(mods);
+        // Heroes opens on the heroes themselves, until a hero or the list is picked
+        if id == "heroes" && self.cat.hero.is_empty() && !self.cat.hero_list {
+            return self.catalog_heroes(label, mods, window, cx);
+        }
+        let back_heroes = id == "heroes" && !self.cat.hero.is_empty();
+        let mods: Vec<ModCard> = if back_heroes { mods.into_iter().filter(|m| m.group.as_deref() == Some(&self.cat.hero)).collect() } else { mods };
+        let title = if back_heroes { self.cat.hero.clone() } else { label };
+        self.list_screen("cat", title, Some(id.to_string()), mods, false, back_heroes, window, cx)
     }
 
-    pub fn search_grid(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let n = self.search_results.len();
-        let found: SharedString = match n {
-            0 => "nothing found".into(),
-            1 => "1 mod".into(),
-            n => format!("{n} mods").into(),
-        };
-        let title: SharedString = format!("“{}”", self.query).into();
-        self.mod_grid(Grid::Search, title, found, "Names in every category".into(), window, cx)
-    }
-
-    fn mod_grid(
+    /// A list of mods with its toolbar (catalog/screen/Screen.tsx List, Toolbar.tsx): the title and
+    /// the toolbar are the list's first row, so they scroll away with it as the page does there,
+    /// and each row of cards is as tall as its tallest card, as a CSS grid's row is.
+    #[allow(clippy::too_many_arguments)]
+    fn list_screen(
         &mut self,
-        source: Grid,
-        title: SharedString,
-        count: SharedString,
-        desc: SharedString,
+        key: &'static str,
+        title: String,
+        cat_id: Option<String>,
+        all: Vec<ModCard>,
+        with_cat: bool,
+        back_heroes: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let width = f32::from(window.viewport_size().width) - RAIL_W - 48.;
-        let cols = (((width + GAP) / (CARD_W + GAP)).floor() as usize).max(1);
-        let rows = self.grid_mods(&source).len().div_ceil(cols);
+        let f = self.cat.clone();
+        let favs = self.settings.favorites.clone();
+        let mut mods: Vec<ModCard> = all
+            .iter()
+            .cloned()
+            .filter(|m| f.author.is_empty() || m.authors.iter().any(|a| a.to_lowercase() == f.author.to_lowercase()))
+            .filter(|m| !f.installed_only || self.is_installed(m))
+            .filter(|m| !f.fav_only || favs.contains(&format!("{}|{}", m.cat_id, m.name)))
+            .filter(|m| f.tags.iter().all(|t| m.tags.iter().any(|x| x.as_ref() == t)))
+            .collect();
+        match f.sort.as_str() {
+            "date" => mods.sort_by(|a, b| b.date.total_cmp(&a.date)),
+            "popular" => mods.sort_by_key(|m| std::cmp::Reverse(self.downloads.of(m))),
+            "name" => mods.sort_by_key(|m| m.name.to_lowercase()),
+            "name-desc" => mods.sort_by_key(|m| std::cmp::Reverse(m.name.to_lowercase())),
+            _ => {}
+        }
+        let (cols, card_w) = self.grid_geometry(window);
+        let rows = mods.len().div_ceil(cols);
+        let empty = mods.is_empty();
+        // a new list, or the same one in other columns, is measured afresh, from the top when it
+        // is another list
+        let sig = format!("{key}|{}|{title}|{}|{cols}|{}", cat_id.as_deref().unwrap_or(""), mods.len(), mods.first().map_or("", |m| m.name.as_ref()));
+        let items = 1 + if empty { 1 } else { rows };
+        let state = match &self.cat.list {
+            Some((was, st)) if *was == sig => st.clone(),
+            Some((was, st)) => {
+                let same_list = was.split('|').take(4).eq(sig.split('|').take(4));
+                st.reset(items);
+                if !same_list {
+                    st.scroll_to(gpui::ListOffset { item_ix: 0, offset_in_item: px(0.) });
+                }
+                st.clone()
+            }
+            None => gpui::ListState::new(items, gpui::ListAlignment::Top, px(600.)),
+        };
+        self.cat.list = Some((sig, state.clone()));
+        self.list_mods = mods;
+        self.list_head = Some(ListHead { title, cat_id, all, back_heroes });
 
-        div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .flex_col()
+        let list = gpui::list(
+            state,
+            cx.processor(move |this, ix: usize, _window, cx| {
+                if ix == 0 {
+                    return div().pt(px(22.)).px(px(26.)).child(this.list_head(cx)).into_any_element();
+                }
+                if this.list_mods.is_empty() {
+                    return div().py(px(48.)).flex().justify_center().text_color(muted()).child(L!("Ничего не найдено — сбрось фильтры")).into_any_element();
+                }
+                let row = ix - 1;
+                let start = row * cols;
+                let end = (start + cols).min(this.list_mods.len());
+                let shown: Vec<ModCard> = this.list_mods[start..end].to_vec();
+                let mut cards: Vec<AnyElement> = shown
+                    .iter()
+                    .enumerate()
+                    .map(|(i, m)| this.mod_card(("m", start + i), m, with_cat, cx).w(px(card_w)).flex_none().into_any_element())
+                    .collect();
+                cards.extend((end..start + cols).map(|_| div().w(px(card_w)).flex_none().into_any_element()));
+                let last = end >= this.list_mods.len();
+                div().px(px(26.)).pb(px(if last { 90. } else { GAP })).flex().gap(px(GAP)).children(cards).into_any_element()
+            }),
+        )
+        .flex_1();
+        div().flex_1().min_w_0().flex().flex_col().child(list).into_any_element()
+    }
+
+    /// The list's title and toolbar, from what list_screen left for them.
+    fn list_head(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let Some(ListHead { title, cat_id, all, back_heroes }) = self.list_head.take() else { return div().into_any_element() };
+        let f = self.cat.clone();
+        let count = self.list_mods.len();
+        // the authors and tags this list has, most common first
+        // filters.ts collectAuthors: each once, however it is spelt, A-Z
+        let mut authors: Vec<(String, usize)> = vec![];
+        for m in &all {
+            for a in &m.authors {
+                match authors.iter_mut().find(|(x, _)| x.to_lowercase() == a.to_lowercase()) {
+                    Some((_, n)) => *n += 1,
+                    None => authors.push((a.clone(), 1)),
+                }
+            }
+        }
+        authors.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+        let mut tags: Vec<(String, usize)> = vec![];
+        for m in &all {
+            for t in m.tags.iter().filter(|t| !SLOT_TAGS.contains(&t.as_ref())) {
+                match tags.iter_mut().find(|(x, _)| x == t.as_ref()) {
+                    Some((_, n)) => *n += 1,
+                    None => tags.push((t.to_string(), 1)),
+                }
+            }
+        }
+        tags.sort_by(|a, b| b.1.cmp(&a.1));
+
+        let is_heroes = cat_id.as_deref() == Some("heroes");
+
+        let sort = self.dropdown(
+            "sortSelect",
+            "sort",
+            if f.sort.is_empty() { "default" } else { &f.sort },
+            None,
+            None,
+            SORTS.iter().map(|(v, l)| Choice { value: v.to_string(), label: crate::i18n::tr(l) }).collect(),
+            |this, v, _| this.cat.sort = v,
+            cx,
+        );
+        let author = (authors.len() > 1 || !f.author.is_empty()).then(|| {
+            self.dropdown(
+                "authorSelect",
+                "brush",
+                &f.author,
+                Some(L!("Все авторы")),
+                (!f.author.is_empty()).then(|| L!("Автор: {0}", f.author)),
+                authors.iter().map(|(a, n)| Choice { value: a.clone(), label: format!("{a} ({n})") }).collect(),
+                |this, v, _| this.cat.author = v,
+                cx,
+            )
+        });
+        let installable = cat_id.is_some();
+        let mut active: Vec<(String, u8)> = vec![];
+        if !f.author.is_empty() {
+            active.push((L!("Автор: {0}", f.author), 0));
+        }
+        if f.installed_only {
+            active.push((L!("Установленные"), 1));
+        }
+        if f.fav_only {
+            active.push((L!("Избранное"), 2));
+        }
+        let any_on = !active.is_empty() || !f.tags.is_empty();
+        let narrowed = any_on || back_heroes || !self.query.trim().is_empty();
+
+        let bar = toolbar()
             .child(
                 div()
-                    .px_6()
-                    .pt_6()
-                    .pb_4()
                     .flex()
-                    .flex_col()
-                    .gap_1()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .child(sort)
+                    .when_some(author, |d, a| d.child(sep()).child(a))
+                    .when(installable, |d| {
+                        d.child(sep())
+                            .child(fchip("installedChip", Some("check_circle"), L!("Установленные"), f.installed_only).on_click(cx.listener(
+                                |this, _, _, cx| {
+                                    this.cat.installed_only = !this.cat.installed_only;
+                                    cx.notify();
+                                },
+                            )))
+                            .child(fchip("favChip", Some("favorite"), L!("Избранное"), f.fav_only).on_click(cx.listener(|this, _, _, cx| {
+                                this.cat.fav_only = !this.cat.fav_only;
+                                cx.notify();
+                            })))
+                    })
                     .child(
                         div()
+                            .ml_auto()
                             .flex()
-                            .items_baseline()
+                            .items_center()
                             .gap_3()
-                            .child(div().text_size(px(26.)).font_weight(FontWeight::BOLD).child(title))
-                            .child(div().text_color(faint()).child(count)),
-                    )
-                    .child(div().text_size(px(14.)).text_color(muted()).child(desc)),
+                            .when(is_heroes, |d| d.child(self.hero_layout_toggle(cx)))
+                            // filters.ts narrowed: a count only once something narrows the list
+                            .when(narrowed, |d| d.child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(faint())
+                                    .child(format!("{count} {}", plural(count as i64, "результат", "результата", "результатов"))),
+                            )),
+                    ),
             )
-            .child(
-                uniform_list(
-                    "mods",
-                    rows,
-                    cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
-                        // only the rows on screen, copied out of the borrow
-                        let all = this.grid_mods(&source);
-                        let total = all.len();
-                        let first = (range.start * cols).min(total);
-                        let shown: Vec<ModCard> = all[first..(range.end * cols).min(total)].to_vec();
-                        range
-                            .map(|row| {
-                                let start = row * cols;
-                                let end = (start + cols).min(total);
-                                let mut cards: Vec<_> = (start..end)
-                                    .map(|ix| this.grid_card(ix, &shown[ix - first], cx).flex_1().min_w_0().into_any_element())
-                                    .collect();
-                                // the last row keeps the others' widths
-                                cards.extend((end..start + cols).map(|_| div().flex_1().into_any_element()));
-                                div().w_full().h(px(ROW_H)).px_6().flex().gap(px(GAP)).children(cards)
-                            })
-                            .collect()
-                    }),
+            .when(any_on, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_1()
+                        .mt(px(11.))
+                        .pt(px(11.))
+                        .border_t_1()
+                        .border_color(border())
+                        .children(active.into_iter().map(|(label, which)| {
+                            fchip(("off", which as usize), None, label, true)
+                                .child(icon("close", 14.))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    match which {
+                                        0 => this.cat.author.clear(),
+                                        1 => this.cat.installed_only = false,
+                                        _ => this.cat.fav_only = false,
+                                    }
+                                    cx.notify();
+                                }))
+                        }))
+                        .child(super::home::ghost_button("clearFilters", Some(("filter_alt_off", None)), L!("Сбросить всё")).on_click(
+                            cx.listener(|this, _, _, cx| {
+                                this.cat.author.clear();
+                                this.cat.installed_only = false;
+                                this.cat.fav_only = false;
+                                this.cat.tags.clear();
+                                cx.notify();
+                            }),
+                        )),
                 )
-                .flex_1(),
+            })
+            .when(!tags.is_empty(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_1()
+                        .mt(px(11.))
+                        .pt(px(11.))
+                        .border_t_1()
+                        .border_color(border())
+                        .children(tags.into_iter().map(|(t, _)| {
+                            let on = f.tags.contains(&t);
+                            fchip(SharedString::from(format!("tag-{t}")), None, tag_label(&t), on).on_click(cx.listener(move |this, _, _, cx| {
+                                if !this.cat.tags.remove(&t) {
+                                    this.cat.tags.insert(t.clone());
+                                }
+                                cx.notify();
+                            }))
+                        })),
+                )
+            });
+
+        let header = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(14.))
+            .mb_4()
+            .when(back_heroes, |d| {
+                d.child(super::home::ghost_button("heroBack", Some(("arrow_back", None)), L!("Все герои")).on_click(cx.listener(|this, _, _, cx| {
+                    this.cat.hero.clear();
+                    cx.notify();
+                })))
+            })
+            .when(self.cat.all_recent, |d| {
+                d.child(super::home::ghost_button("homeBack", Some(("arrow_back", None)), L!("Все категории")).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.cat.all_recent = false;
+                        cx.notify();
+                    },
+                )))
+            })
+            .child(view_title(title.clone()));
+
+        self.list_head = Some(ListHead { title, cat_id, all, back_heroes });
+        div().child(header).child(bar).mb(px(18.)).into_any_element()
+    }
+
+    fn hero_layout_toggle(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let list = self.cat.hero_list || !self.cat.hero.is_empty();
+        seg_group()
+            .child(seg_button("layoutGrid", "grid_view", L!("Сеткой героев"), !list).on_click(cx.listener(|this, _, _, cx| {
+                this.cat.hero_list = false;
+                this.cat.hero.clear();
+                cx.notify();
+            })))
+            .child(div().w(px(1.)).bg(border()))
+            .child(seg_button("layoutList", "view_agenda", L!("Все моды списком"), list).on_click(cx.listener(|this, _, _, cx| {
+                this.cat.hero_list = true;
+                this.cat.hero.clear();
+                cx.notify();
+            })))
+    }
+
+    /// catalog/screen/HeroGrid.tsx: one tile per hero, A-Z, its count and a tick when something
+    /// of it is installed; the mods that name no hero stay in the list.
+    /// catalog/screen/HeroGrid.tsx: every hero, the game's four columns of upright portraits when
+    /// the game says who is which attribute, else one A-Z grid of wide tiles with a mod's picture
+    /// standing in.
+    fn catalog_heroes(&mut self, title: String, mods: Vec<ModCard>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        // the attributes and portraits come out of the game's item table
+        if self.items.is_none() && !self.items_loading && self.dota_path.is_some() {
+            self.load_items(cx);
+        }
+        let mut heroes: Vec<(String, Vec<ModCard>)> = vec![];
+        for m in mods {
+            let h = m.group.clone().unwrap_or_default();
+            match heroes.iter_mut().find(|(x, _)| *x == h) {
+                Some((_, l)) => l.push(m),
+                None => heroes.push((h, vec![m])),
+            }
+        }
+        // A-Z, the mods that name no hero last
+        heroes.sort_by(|a, b| a.0.is_empty().cmp(&b.0.is_empty()).then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase())));
+        let fold = |s: &str| s.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect::<String>();
+        let q = fold(&self.hero_query);
+        let ids: Vec<(Option<String>, &'static str)> = heroes
+            .iter()
+            .map(|(h, _)| {
+                let id = self.items.as_ref().filter(|_| !h.is_empty()).and_then(|d| crate::items_data::hero_id_of(h, d));
+                let attr = id
+                    .as_ref()
+                    .and_then(|id| self.items.as_ref()?.attrs.get(id))
+                    .and_then(|a| ["str", "agi", "int", "all"].into_iter().find(|x| x == a))
+                    .unwrap_or("other");
+                (id, attr)
+            })
+            .collect();
+        let flat = ids.iter().all(|(_, a)| *a == "other");
+        let tiles: Vec<HeroTile> = heroes
+            .into_iter()
+            .zip(ids)
+            .filter(|((h, _), _)| flat || !h.is_empty())
+            .filter(|((h, _), _)| q.is_empty() || fold(h).contains(&q))
+            .map(|((hero, list), (id, attr))| HeroTile {
+                installed: list.iter().any(|m| self.is_installed(m)),
+                art: list[0].preview.clone().or_else(|| list[0].styles.first().and_then(|s| s.preview.clone())),
+                count: list.len(),
+                hero,
+                id,
+                attr,
+            })
+            .collect();
+        let empty = tiles.is_empty();
+        let body = if flat { self.hero_flat(tiles, window, cx) } else { self.hero_columns(tiles, window, cx) };
+        div()
+            .id("heroes")
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .overflow_y_scroll()
+            .child(
+                div()
+                    .pt(px(22.))
+                    .px(px(26.))
+                    .pb(px(90.))
+                    .child(div().mb_4().child(view_title(title)))
+                    .child(
+                        toolbar().child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .w(px(240.))
+                                        .h(px(32.))
+                                        .px(px(12.))
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(7.))
+                                        .rounded_full()
+                                        .bg(surface())
+                                        .border_1()
+                                        .border_color(border())
+                                        .child(icon("search", 16.).text_color(faint()))
+                                        .child(div().flex_1().min_w_0().text_size(px(13.)).child(self.hero_input.clone())),
+                                )
+                                .child(self.hero_layout_toggle(cx)),
+                        ),
+                    )
+                    .when(empty, |d| d.child(div().py(px(48.)).flex().justify_center().text_color(muted()).child(L!("Ничего не найдено"))))
+                    .when(!empty, |d| d.child(body)),
             )
             .into_any_element()
     }
+
+    /// `.hero-grid`: wide tiles, minmax(132px, 1fr), the count in the corner and the name under.
+    fn hero_flat(&mut self, tiles: Vec<HeroTile>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let avail = f32::from(window.viewport_size().width) - RAIL_W - 6. - 52. - 9.;
+        let cols = (((avail + 8.) / (132. + 8.)).floor() as u16).max(1);
+        let tiles: Vec<AnyElement> = tiles
+            .into_iter()
+            .map(|t| {
+                let picture = self.cover(t.art.as_deref(), cx);
+                let name = if t.hero.is_empty() { L!("Прочее") } else { t.hero.clone() };
+                hero_tile_frame(&t, 16. / 9., RADIUS_SM)
+                    .child(div().absolute().size_full().child(picture))
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(4.))
+                            .right(px(4.))
+                            .min_w(px(20.))
+                            .px(px(6.))
+                            .py(px(1.))
+                            .rounded_full()
+                            .bg(rgba(0x00000099))
+                            .text_color(white())
+                            .text_size(px(10.5))
+                            .line_height(px(13.))
+                            .font_weight(FontWeight::BOLD)
+                            .flex()
+                            .justify_center()
+                            .child(t.count.to_string()),
+                    )
+                    .when(t.installed, |d| d.child(div().absolute().top(px(4.)).left(px(4.)).child(icon_filled("check_circle", 16.).text_color(installed_c()))))
+                    .child(hero_name(name, false))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.cat.hero = t.hero.clone();
+                        cx.notify();
+                    }))
+                    .into_any_element()
+            })
+            .collect();
+        div().grid().grid_cols(cols).gap_2().children(tiles).into_any_element()
+    }
+
+    /// `.hub-columns`: strength, agility, intelligence, universal side by side (two across under
+    /// 1100 px), five upright portraits a row, the name on hover; the rest across the width.
+    fn hero_columns(&mut self, tiles: Vec<HeroTile>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let names = [("str", L!("Сила"), 0xe5533d), ("agi", L!("Ловкость"), 0x3fcf54), ("int", L!("Интеллект"), 0x34b4e6), ("all", L!("Универсальные"), 0xb98cf3), ("other", L!("Другие"), 0)];
+        let wide = f32::from(window.viewport_size().width) > 1100.;
+        let mut groups: Vec<AnyElement> = vec![];
+        let mut other: Option<AnyElement> = None;
+        for (attr, title, colour) in names {
+            let group: Vec<&HeroTile> = tiles.iter().filter(|t| t.attr == attr).collect();
+            if group.is_empty() {
+                continue;
+            }
+            let dot = if colour == 0 { faint() } else { rgba((colour << 8) | 0xff) };
+            let count = group.len();
+            let cells: Vec<AnyElement> = group
+                .into_iter()
+                .map(|t| {
+                    let pic = t.id.as_deref().and_then(|id| self.portrait(id, cx));
+                    let art = match pic {
+                        Some(p) => gpui::img(p).size_full().object_fit(gpui::ObjectFit::Cover).into_any_element(),
+                        None => div().size_full().flex().items_center().justify_center().text_color(faint()).child(icon("person", 28.)).into_any_element(),
+                    };
+                    let hero = t.hero.clone();
+                    let group = SharedString::from(format!("hub-{}", t.hero));
+                    hero_tile_frame(t, 2. / 3., RADIUS_XS)
+                        .group(group.clone())
+                        .when(t.installed, |d| d.border_2().border_color(alpha(installed_c(), 0.7)))
+                        .child(div().absolute().size_full().child(art))
+                        .when(t.installed, |d| d.child(div().absolute().top(px(1.)).left(px(1.)).child(icon_filled("check_circle", 16.).text_color(installed_c()))))
+                        .child(hero_name(t.hero.clone(), true).invisible().group_hover(group, |s| s.visible()))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.cat.hero = hero.clone();
+                            cx.notify();
+                        }))
+                        .into_any_element()
+                })
+                .collect();
+            let section = div()
+                .flex()
+                .flex_col()
+                .min_w_0()
+                .child(
+                    div()
+                        .mb_2()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .font_family(HEAD)
+                        .text_size(px(TEXT_BASE))
+                        .font_weight(FontWeight::BOLD)
+                        .child(div().size(px(12.)).flex_none().rounded_full().bg(dot).shadow(vec![shadow_of(alpha(dot, 0.6), 0., 0., 8.)]))
+                        .child(title)
+                        .child(div().font_family(FONT).text_size(px(TEXT_XS)).font_weight(FontWeight::MEDIUM).text_color(faint()).child(count.to_string())),
+                )
+                .child(div().grid().grid_cols(5).gap_1().children(cells))
+                .into_any_element();
+            if attr == "other" {
+                other = Some(section);
+            } else {
+                groups.push(section);
+            }
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(24.))
+            .child(div().grid().grid_cols(if wide { 4 } else { 2 }).gap(px(24.)).children(groups))
+            .children(other)
+            .into_any_element()
+    }
+
+    pub fn search_grid(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let found = self.shown(self.search_results.clone());
+        let title = L!("Поиск: «{0}»", self.query);
+        self.list_screen("search", title, None, found, true, false, window, cx)
+    }
 }
 
-/// What a grid of mod cards lists.
-#[derive(Clone)]
-pub enum Grid {
-    Category(String),
-    Search,
+/// One hero of the heroes' grid (catalog/screen/model.ts HeroTileModel).
+struct HeroTile {
+    hero: String,
+    id: Option<String>,
+    attr: &'static str,
+    count: usize,
+    installed: bool,
+    art: Option<String>,
+}
+
+/// `.hero-tile`: the frame both grids share, lifting and glowing under the pointer.
+fn hero_tile_frame(t: &HeroTile, ratio: f32, radius: f32) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(SharedString::from(format!("hero-{}", t.hero)))
+        .relative()
+        .w_full()
+        .aspect_ratio(ratio)
+        .rounded(px(radius))
+        .overflow_hidden()
+        .border_1()
+        .border_color(if t.installed { mix(installed_c(), 0.55, border()) } else { border() })
+        .bg(bg_elev())
+        .cursor_pointer()
+        .hover(|s| s.border_color(primary()).shadow(vec![shadow_of(alpha(primary(), 0.30), 0., 8., 24.)]))
+}
+
+/// `.hero-name`: white on a dark fade at the tile's foot; centred and wrapping in the columns.
+fn hero_name(name: String, hub: bool) -> gpui::Div {
+    div()
+        .absolute()
+        .left_0()
+        .right_0()
+        .bottom_0()
+        .pt(px(if hub { 12. } else { 14. }))
+        .px(px(if hub { 4. } else { 7. }))
+        .pb(px(4.))
+        .bg(linear_gradient(0., linear_color_stop(rgba(0x000000d9), 0.), linear_color_stop(rgba(0x00000000), 1.)))
+        .text_size(px(if hub { TEXT_XS } else { 11.5 }))
+        .line_height(relative_h(1.2))
+        .font_weight(FontWeight::BOLD)
+        .text_color(white())
+        .when(hub, |d| d.text_center())
+        .when(!hub, |d| d.truncate())
+        .child(name)
+}
+
+fn relative_h(r: f32) -> gpui::DefiniteLength {
+    gpui::relative(r)
+}
+
+fn installed_c() -> gpui::Rgba {
+    crate::theme::installed()
 }
