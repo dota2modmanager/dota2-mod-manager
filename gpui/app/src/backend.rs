@@ -145,7 +145,10 @@ impl Backend {
                 downloads: downloads(),
                 uninstall: false,
                 system_languages: first_run.then(|| vec!["en".to_string()]),
-                find_game: Box::new(mm_core::steam::find_dota_game_path),
+                // a jailed run (--write-jail) keeps the game its settings name, never the one Steam has
+                find_game: Box::new(|| {
+                    if mm_core::write_jail::roots().is_empty() { mm_core::steam::find_dota_game_path() } else { None }
+                }),
                 dota_running: Box::new(mm_core::game_watch::dota_is_running),
                 now: mm_core::net_fetch::now_ms,
             };

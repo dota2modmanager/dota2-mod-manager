@@ -699,6 +699,14 @@ fn wear_settings() {
 fn main() {
     #[cfg(target_os = "linux")]
     limit_malloc_arenas();
+    // --write-jail=<folders>, as the Tauri shell had it: a test run writes nowhere else, and its
+    // settings and library have to be inside too (MM_GPUI_USER_DATA), or they are the real app's
+    let argv: Vec<String> = std::env::args().collect();
+    mm_core::write_jail::install(&mm_core::write_jail::from_argv(&argv));
+    if let Err(e) = mm_core::write_jail::refuse_outside("user data", &data::real_user_data()) {
+        eprintln!("{e}");
+        std::process::exit(2);
+    }
     wear_settings();
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,mm_gpui=info")).init();
     application().with_assets(assets::Assets).run(|cx: &mut App| {
