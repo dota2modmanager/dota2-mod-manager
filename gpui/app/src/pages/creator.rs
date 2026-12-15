@@ -192,6 +192,8 @@ pub struct Inputs {
     pub head_author: Entity<TextInput>,
     pub search: Entity<TextInput>,
     pub labels: [Entity<TextInput>; 3],
+    /// hex fields of the style colours: style * 2 + slot
+    pub hex: Vec<Entity<TextInput>>,
 }
 
 /// The author's desk, one field in Shell.
@@ -234,8 +236,14 @@ impl CreatorUi {
         let mk = |ph: String, cx: &mut Context<Shell>| cx.new(|cx| TextInput::new(ph, cx));
         let head_author = mk(L!("Имя автора"), cx);
         let search = mk(L!("Найти мод"), cx);
+        self.author = super::creator_extra::saved_author();
         cx.subscribe(&head_author, |this, input, _: &Changed, cx| {
-            this.creator.author = input.read(cx).text().to_string();
+            let typed = input.read(cx).text().to_string();
+            // views/creator.ts setAuthor: a name picked by hand is kept; the one the desk started on is not
+            if typed != this.creator.author {
+                super::creator_extra::save_author(&typed);
+            }
+            this.creator.author = typed;
             cx.notify();
         })
         .detach();
@@ -251,6 +259,17 @@ impl CreatorUi {
             head_author,
             search,
             labels: [mk(L!("Название стиля"), cx), mk(L!("Название стиля"), cx), mk(L!("Название стиля"), cx)],
+            hex: (0..6)
+                .map(|n| {
+                    let e = mk("#RRGGBB".to_string(), cx);
+                    cx.subscribe(&e, move |this, input, _: &Changed, cx| {
+                        let text = input.read(cx).text().to_string();
+                        this.creator_hex_changed(n / 2, n % 2, &text, cx);
+                    })
+                    .detach();
+                    e
+                })
+                .collect(),
         });
     }
 
@@ -418,6 +437,9 @@ impl Shell {
         set(&i.extra_url, &d.extra_url, cx);
         for (n, e) in i.labels.iter().enumerate() {
             set(e, d.styles.get(n).map(|s| s.label.as_str()).unwrap_or(""), cx);
+        }
+        for (n, e) in i.hex.iter().enumerate() {
+            set(e, d.styles.get(n / 2).and_then(|s| s.colors.get(n % 2)).map(String::as_str).unwrap_or(""), cx);
         }
     }
 

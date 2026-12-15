@@ -77,6 +77,8 @@ pub struct ModCard {
     pub tags: Vec<SharedString>,
     pub preview: Option<String>,
     pub date: f64,
+    /// one of the user's own packs (pages/custom_packs.rs)
+    pub custom: bool,
 }
 
 pub struct Category {
@@ -334,6 +336,7 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
                         .unwrap_or_default(),
                     preview: m["preview"].as_str().and_then(|p| picture_rel(id, p)),
                     date: m["meta"]["date"].as_f64().unwrap_or(0.0),
+                    custom: false,
                 })
                 .collect();
             let preview = meta

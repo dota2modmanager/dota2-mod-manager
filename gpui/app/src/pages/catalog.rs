@@ -438,7 +438,8 @@ impl Shell {
             state,
             cx.processor(move |this, ix: usize, _window, cx| {
                 if ix == 0 {
-                    return div().pt(px(22.)).px(px(26.)).child(this.list_head(cx)).into_any_element();
+                    let lead = (key == "search" && super::creator_extra::creator_lead(&this.query)).then(|| this.creator_lead_card(card_w, cx));
+                    return div().pt(px(22.)).px(px(26.)).child(this.list_head(cx)).children(lead.map(|c| div().mt(px(14.)).child(c))).into_any_element();
                 }
                 if this.list_mods.is_empty() {
                     return div().py(px(48.)).flex().justify_center().text_color(muted()).child(L!("Ничего не найдено — сбрось фильтры")).into_any_element();

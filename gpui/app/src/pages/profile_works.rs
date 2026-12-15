@@ -618,7 +618,7 @@ mod tests {
         ModCard {
             group_id: None, group: None, name: name.into(), cat_id: "heroes".into(), cat_label: "Heroes".into(),
             file: None, preview_name: None, styles: vec![], author: "".into(), authors: vec![], tags: vec![],
-            preview: None, date,
+            preview: None, date, custom: false,
         }
     }
 

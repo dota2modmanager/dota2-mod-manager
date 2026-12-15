@@ -35,11 +35,15 @@ impl Shell {
     pub fn mod_info_open(&mut self, card: &ModCard, cx: &mut gpui::Context<Self>) {
         let key = fav_key(&card.cat_id, &card.name);
         self.mod_info.reset(key.clone());
+        let custom = card.custom;
+        if custom {
+            self.mod_info.raw = super::custom_packs::raw_of(&card.name);
+        }
         let key2 = key.clone();
         let (cat, name) = (card.cat_id.clone(), card.name.to_string());
         self.call("catalog:load", vec![json!(false)], cx, move |this, r, _| {
             let Ok(v) = r else { return };
-            if !this.mod_info.current(&key) {
+            if custom || !this.mod_info.current(&key) {
                 return;
             }
             this.mod_info.raw = raw_mod(&v, &cat, &name);

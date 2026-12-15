@@ -529,7 +529,7 @@ impl Shell {
     }
 
     /// views/catalog.ts itemsRail: the builder, then "Виды из игры".
-    fn items_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn items_rail(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let active = self.items_ui.world;
         let item = |key: SharedString, target: Option<usize>, ic: String, label: String, dot: bool, cx: &mut Context<Self>| {
             let on = active == target;
@@ -546,7 +546,8 @@ impl Shell {
                 .line_height(px(17.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .cursor_pointer()
-                .when(on, |d| d.bg(primary_dim()).text_color(primary()).shadow(vec![shadow_of(alpha(primary(), 0.15), 0., 0., 16.)]))
+                // the highlight is one for the whole rail and travels (catalog.rs rail)
+                .when(on, |d| d.text_color(primary()))
                 .when(!on, |d| d.text_color(muted()).hover(|s| s.bg(surface()).text_color(text())))
                 .child(icon(&ic, 17.).text_color(if on { primary() } else { faint() }))
                 .child(div().flex_1().min_w_0().truncate().child(label))
@@ -558,12 +559,13 @@ impl Shell {
                     cx.notify();
                 }))
         };
-        let mut rail = div()
+        let rail = div()
             .id("itemRail")
             .w(px(super::RAIL_W))
             .flex_none()
             .h_full()
             .overflow_y_scroll()
+            .relative()
             .pt(px(14.))
             .px(px(10.))
             .pb(px(60.))
@@ -571,11 +573,29 @@ impl Shell {
             .border_color(border())
             .bg(alpha(bg_base(), 0.55));
         let Some(d) = self.items.as_ref() else {
-            return rail.child(item("rail-hub".into(), None, "checkroom".into(), L!("Конструктор героев"), false, cx));
+            let pill = active.is_none().then(|| self.motion.pill.at("hub", 14.));
+            if pill.is_none() {
+                self.motion.pill.gone();
+            }
+            return rail.children(pill.map(items_pill)).child(item("rail-hub".into(), None, "checkroom".into(), L!("Конструктор героев"), false, cx));
         };
         let any_worn = d.heroes.iter().any(|h| d.worn(h) > 0);
         let world: Vec<(usize, String, String, bool)> =
             d.world.iter().map(|&i| (i, d.slots[i].icon.clone(), d.slots[i].label.to_string(), d.slots[i].picked.is_some())).collect();
+        let hub = !d.heroes.is_empty();
+        // where the active row sits: the rail's top, the hub row, the heading, then the world rows
+        let at = match active {
+            None => hub.then_some(("hub".to_string(), 14.)),
+            Some(w) => world.iter().position(|r| r.0 == w).map(|n| (format!("w{w}"), 14. + if hub { 31. } else { 0. } + 35. + n as f32 * 31.)),
+        };
+        let pill = match at {
+            Some((key, y)) => Some(self.motion.pill.at(&key, y)),
+            None => {
+                self.motion.pill.gone();
+                None
+            }
+        };
+        let mut rail = rail.children(pill.map(items_pill));
         if !d.heroes.is_empty() {
             rail = rail.child(item("rail-hub".into(), None, "checkroom".into(), L!("Конструктор героев"), any_worn, cx));
         }
@@ -1573,4 +1593,17 @@ fn close_button(id: &'static str) -> gpui::Stateful<gpui::Div> {
 
 pub(super) fn centered(text: String) -> AnyElement {
     div().flex_1().flex().items_center().justify_center().text_color(faint()).child(text).into_any_element()
+}
+
+/// The rail's one highlight (catalog.rs rail), `y` px down it.
+fn items_pill(y: f32) -> gpui::Div {
+    div()
+        .absolute()
+        .top(px(y))
+        .left(px(10.))
+        .right(px(10.))
+        .h(px(31.))
+        .rounded_full()
+        .bg(primary_dim())
+        .shadow(vec![shadow_of(alpha(primary(), 0.15), 0., 0., 16.)])
 }

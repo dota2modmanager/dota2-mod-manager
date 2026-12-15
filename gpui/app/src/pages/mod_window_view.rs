@@ -111,6 +111,9 @@ impl Shell {
         if let Some(g) = &card.group {
             chips = chips.child(chip(g.clone(), None));
         }
+        if card.custom {
+            chips = chips.child(chip(L!("свой пак"), None));
+        }
         if !card.styles.is_empty() {
             chips = chips.child(chip(L!("Стилей: {0}", card.styles.len()), Some("palette")));
         }
@@ -397,6 +400,7 @@ impl Shell {
                 );
             }
             about.push(list.into_any_element());
+            about.push(self.pack_save_row(card.custom, cx));
         }
 
         // the sounds (SoundList.tsx); the port has no player, so a row shows its length
@@ -414,6 +418,12 @@ impl Shell {
             }
         }
 
+        if !pack && !rec.as_ref().is_some_and(|r| r.4) {
+            let look = style.map(|s| s.label.to_string());
+            if let Some(n) = self.patch_note(&card.cat_id, &card.name, look, cx) {
+                about.push(n);
+            }
+        }
         if let Some((id, enabled, covered, schema_off, pre_patch)) = rec.as_ref() {
             let packed = self.pack_of(id);
             for k in state_keys(*enabled, packed.is_some(), covered.is_some(), *schema_off, *pre_patch) {

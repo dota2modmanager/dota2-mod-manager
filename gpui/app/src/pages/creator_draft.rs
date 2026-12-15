@@ -263,7 +263,7 @@ impl Shell {
                     })),
             );
         }
-        row.into_any_element()
+        row.children(self.creator_hex_input(style, slot)).into_any_element()
     }
 
     fn creator_files_step(&mut self, d: &Draft, cx: &mut Context<Self>) -> AnyElement {

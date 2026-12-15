@@ -8,7 +8,7 @@ use crate::data::{format_count, ModCard};
 use crate::icons::icon;
 use crate::theme::*;
 use crate::words::{tag_label, SLOT_TAGS};
-use crate::Shell;
+use crate::{Shell, L};
 
 /// `.mtag`: a word on a picture
 pub fn mtag(word: impl Into<SharedString>) -> Div {
@@ -44,7 +44,11 @@ impl Shell {
         let room = if looks > 2 { 1 } else { 2 };
         let mut tags: Vec<&SharedString> = m.tags.iter().collect();
         tags.sort_by_key(|t| SLOT_TAGS.contains(&t.as_ref()));
-        let tags: Vec<String> = tags.into_iter().take(room).map(|t| tag_label(t)).collect();
+        let mut tags: Vec<String> = tags.into_iter().take(room).map(|t| tag_label(t)).collect();
+        // ModCard.tsx: the user's own pack says so
+        if m.custom {
+            tags.insert(0, L!("Свой"));
+        }
         let hover_glow = alpha(primary(), 0.18);
         div()
             .id(key.into())

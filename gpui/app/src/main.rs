@@ -188,6 +188,8 @@ pub struct Shell {
     profile: pages::ProfileState,
     /// the author's desk (pages/creator.rs)
     creator: pages::CreatorUi,
+    /// the Dota-update notes of the mod window (pages/mod_patch.rs)
+    patch_marks: pages::mod_patch::PatchMarks,
 }
 
 impl Shell {
@@ -328,6 +330,7 @@ impl Shell {
             file_drag: false,
             profile: pages::ProfileState::default(),
             creator: Default::default(),
+            patch_marks: Default::default(),
         };
         // MM_GPUI_PAGE=mymods | settings | cat:<category id> | mod:<category id>/<name>: where the window opens
         match std::env::var("MM_GPUI_PAGE").as_deref() {
@@ -475,6 +478,7 @@ impl Shell {
         self.call("catalog:load", vec![json!(force)], cx, |this, r, cx| match r {
             Ok(v) => {
                 this.catalog = data::parse_catalog(&v);
+                pages::custom_packs::apply(&mut this.catalog, &pages::custom_packs::load());
                 this.search_results = data::search(&this.catalog, &this.query);
                 this.status = Status::Ready { stale: v["stale"].as_str().map(str::to_string) };
                 this.load_library(cx);
@@ -898,6 +902,7 @@ fn main() {
                 shell.update(cx, |shell, cx| shell.lib_follow_window(window, cx));
                 shell.update(cx, |shell, cx| shell.preset_ui.init(cx));
                 shell.update(cx, |shell, cx| shell.creator.init(cx));
+                shell.update(cx, |shell, cx| shell.creator_follow_blur(window, cx));
                 shell
             },
         )
