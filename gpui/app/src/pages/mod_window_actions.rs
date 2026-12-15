@@ -7,7 +7,7 @@ use crate::chrome::ToastKind;
 use crate::data::ModCard;
 use crate::dialog::Dialog;
 use crate::pages::mod_window_info::{
-    fav_key, is_pack, pack_names, sounds_for, target_of, PackEntry, PackRun, PanelItem, Panels, SoundInfo, SoundRow, Sounds,
+    fav_key, is_pack, issue_of, pack_names, sounds_for, target_of, PackEntry, PackRun, PanelItem, Panels, SoundInfo, SoundRow, Sounds,
 };
 use crate::{L, Shell};
 
@@ -43,6 +43,16 @@ impl Shell {
                 return;
             }
             this.mod_info.raw = raw_mod(&v, &cat, &name);
+        });
+        let key3 = key2.clone();
+        let (cat, name) = (card.cat_id.clone(), card.name.to_string());
+        self.call("config:state", vec![], cx, move |this, r, cx| match r {
+            Ok(v) => {
+                if this.mod_info.current(&key3) {
+                    this.mod_info.issue = issue_of(&v, &cat, &name);
+                }
+            }
+            Err(e) => this.toast(e, ToastKind::Error, cx),
         });
         if card.cat_id == "backgrounds" {
             self.load_menu_panels(key2, cx);

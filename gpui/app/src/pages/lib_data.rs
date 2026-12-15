@@ -258,6 +258,23 @@ impl super::my_mods::LibraryState {
             .flatten()
             .filter_map(|f| Some((f["key"].as_str()?.to_string(), covers(&f["coveredBy"]))))
             .collect();
+        // lib_thumbs.rs: what each tile's picture is chosen from, and a new look at the patch
+        self.thumb_src.clear();
+        self.thumb_cache.clear();
+        self.banners_asked = false;
+        for m in v["installed"].as_array().into_iter().flatten() {
+            let Some(id) = m["id"].as_str() else { continue };
+            self.thumb_src.insert(id.to_string(), super::lib_thumbs::src_of(m));
+            for x in m["members"].as_array().into_iter().flatten() {
+                self.thumb_src.insert(format!("{id}/{}", x["id"].as_str().unwrap_or("")), super::lib_thumbs::src_of(x));
+            }
+        }
+        let external = || v["external"].as_array().into_iter().flatten();
+        for f in external() {
+            self.thumb_src.insert(format!("ext:{}", f["key"].as_str().unwrap_or("")), super::lib_thumbs::src_of(f));
+        }
+        // Banners.tsx adoptAll: a recognised file that is not a copy of an installed mod
+        self.ext_matched = external().filter(|f| f["match"].as_array().is_some_and(|a| !a.is_empty()) && !f["duplicateOf"].is_string()).count();
     }
 }
 

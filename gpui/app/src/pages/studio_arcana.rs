@@ -129,6 +129,13 @@ fn png_of(pic: &image::RgbaImage) -> Option<Arc<Image>> {
     Some(Arc::new(Image::from_bytes(gpui::ImageFormat::Png, png.into_inner())))
 }
 
+/// A set's picture in the colour it was built in, for My mods.
+pub fn coloured(pic: &Image, colour: Rgb, set: &str) -> Option<Arc<Image>> {
+    let mut out = trim(image::load_from_memory(pic.bytes()).ok()?.to_rgba8());
+    tint(&mut out, colour, gem_of(set));
+    png_of(&out)
+}
+
 fn rgba([r, g, b]: Rgb) -> gpui::Rgba {
     gpui::rgb(u32::from_be_bytes([0, r, g, b]))
 }

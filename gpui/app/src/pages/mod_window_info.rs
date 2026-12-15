@@ -82,6 +82,8 @@ pub struct ModWindowInfo {
     /// a pack's members dropped for this install (mod-window.ts packExcluded)
     pub pack_excluded: HashSet<String>,
     pub pack_run: Option<PackRun>,
+    /// what the signed config says is wrong with the mod (notice.ts modIssue)
+    pub issue: Option<String>,
 }
 
 impl ModWindowInfo {
@@ -224,10 +226,80 @@ pub fn state_keys(enabled: bool, packed: bool, covered: bool, schema_off: bool, 
     out
 }
 
+/// mod-window.ts NOTE: what the catalog says about a category's mods, as the window shows it.
+pub fn category_note(cat: &str) -> Option<String> {
+    Some(match cat {
+        "fonts" => L!("Шрифт ставится в файлы игры (game\\dota\\panorama\\fonts) — параметр запуска не нужен. Оригиналы сохраняются автоматически."),
+        "emblems" => L!("Эмблема рисуется на кольце под выбранным героем. Пока она включена, приложение само держит в autoexec.cfg команду r_draw_selected_ring 1. Если стоит Minify, выключи в нём Misc Optimization: она прячет это кольцо."),
+        "cursors" => L!("Курсор ставится в game\\dota\\resource\\cursor — параметр запуска не нужен. Оригиналы сохраняются автоматически. Включать и выключать его можно в «Моих модах», но активным может быть только один курсор: новый выключит предыдущий."),
+        _ => return None,
+    })
+}
+
+/// notice.ts modIssue: the text of the config's issue for this catalog mod, in \`config:state\`.
+pub fn issue_of(state: &Value, cat: &str, name: &str) -> Option<String> {
+    state["issues"]
+        .as_array()?
+        .iter()
+        .find(|i| i["cat"].as_str() == Some(cat) && i["mod"].as_str() == Some(name))
+        .and_then(|i| i["text"].as_str())
+        .filter(|t| !t.is_empty())
+        .map(str::to_string)
+}
+
+/// ui/format.ts fmtDate: toLocaleDateString(lang, { day, month: 'short', year }) as the window's
+/// language writes it; empty for no date.
+pub fn fmt_date(unix: f64) -> String {
+    if unix <= 0. {
+        return String::new();
+    }
+    let z = (unix / 86_400.).floor() as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    let m = (month - 1) as usize;
+    match crate::i18n::lang() {
+        crate::i18n::Lang::Ru => {
+            const RU: [&str; 12] = ["янв.", "февр.", "мар.", "апр.", "мая", "июн.", "июл.", "авг.", "сент.", "окт.", "нояб.", "дек."];
+            format!("{day} {} {year} г.", RU[m])
+        }
+        crate::i18n::Lang::Zh => format!("{year}年{month}月{day}日"),
+        crate::i18n::Lang::En => {
+            const EN: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+            format!("{} {day}, {year}", EN[m])
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_date_is_written_in_the_windows_language() {
+        // the language is global to the test binary, so the three checks stay in one test
+        crate::i18n::set_lang("ru");
+        assert_eq!(fmt_date(1756537726.), "30 авг. 2025 г.");
+        crate::i18n::set_lang("zh-CN");
+        assert_eq!(fmt_date(1756537726.), "2025年8月30日");
+        crate::i18n::set_lang("en");
+        assert_eq!(fmt_date(1756537726.), "Aug 30, 2025");
+        assert_eq!(fmt_date(0.), "");
+    }
+
+    #[test]
+    fn an_issue_is_found_by_category_and_name() {
+        let st = json!({ "issues": [{ "cat": "heroes", "mod": "A", "text": "broken" }, { "cat": "heroes", "mod": "B", "text": "" }] });
+        assert_eq!(issue_of(&st, "heroes", "A").as_deref(), Some("broken"));
+        assert_eq!(issue_of(&st, "heroes", "B"), None);
+        assert_eq!(issue_of(&st, "ui", "A"), None);
+    }
 
     #[test]
     fn sound_rows_are_named_and_timed() {

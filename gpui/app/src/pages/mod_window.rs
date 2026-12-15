@@ -78,40 +78,28 @@ impl Shell {
         }
         let from = m.from;
         let card = m.card.clone();
-        let style = card.styles.get(m.style);
-        let picture_rel = style.and_then(|s| s.preview.clone()).or_else(|| card.preview.clone());
         // the window's corners, opening from the card's
         let radius = lerp(RADIUS_LG, 12., p);
-        let r = px(radius - 1.);
-        let picture = crate::cover_of(
-            picture_rel.as_deref().and_then(|rel| self.picture_full(rel, cx)),
-            gpui::Corners { top_left: r, top_right: r, bottom_left: px(0.), bottom_right: px(0.) },
-        );
         let body = self.mod_body(&card, window, cx);
 
-        // where the window ends: 860 wide at most, its picture 16:9, in the middle of the window
+        // where the window ends: min(1180, 94% of the window) wide (modal.css .mod-page), as tall
+        // as its content up to the window, in the middle of it
         let view = window.viewport_size();
         let (vw, vh) = (f32::from(view.width), f32::from(view.height));
-        let w_end = (vw - 48.).min(860.);
-        let pic_end = w_end * 9. / 16.;
+        let w_end = (vw * 0.94).min(1180.);
         let body_h = BODY_H.with(|b| *b.borrow());
-        let h_end = (pic_end + body_h).min(vh - 48.);
+        let h_end = (body_h + 2.).min(vh - 48.);
         let (left_end, top_end) = ((vw - w_end) / 2., ((vh - h_end) / 2.).max(24.));
-        // where it starts: the card, its picture 16:10 and the rest of it cut to the card's height;
-        // without one, a little smaller in the same place, fading in
-        let (left0, top0, w0, pic0, body0) = match from {
-            Some(b) => {
-                let (x, y, w, h) = (f32::from(b.origin.x), f32::from(b.origin.y), f32::from(b.size.width), f32::from(b.size.height));
-                (x, y, w, w * 10. / 16., (h - w * 10. / 16.).max(0.))
-            }
+        // where it starts: the card's place and size; without one, a little smaller in the same
+        // place, fading in
+        let (left0, top0, w0, h0) = match from {
+            Some(b) => (f32::from(b.origin.x), f32::from(b.origin.y), f32::from(b.size.width), f32::from(b.size.height)),
             None => {
                 let s = 0.92;
-                (left_end + w_end * (1. - s) / 2., top_end + h_end * (1. - s) / 2., w_end * s, pic_end * s, body_h * s)
+                (left_end + w_end * (1. - s) / 2., top_end + h_end * (1. - s) / 2., w_end * s, h_end * s)
             }
         };
-        let (left, top, w) = (lerp(left0, left_end, p), lerp(top0, top_end, p), lerp(w0, w_end, p));
-        let pic_h = lerp(pic0, pic_end, p).min(vh - 48.);
-        let body_max = lerp(body0, (h_end - pic_end).max(0.) + 0.5, p);
+        let (left, top, w, h) = (lerp(left0, left_end, p), lerp(top0, top_end, p), lerp(w0, w_end, p), lerp(h0, h_end, p));
         // the window over the card at the start of the way, the card through it at the end
         let opacity = if from.is_some() { (p / 0.25).min(1.) } else { p };
         let body_opacity = ((p - 0.35) / 0.5).clamp(0., 1.);
@@ -134,8 +122,7 @@ impl Shell {
                         .left(px(left))
                         .top(px(top))
                         .w(px(w))
-                        .flex()
-                        .flex_col()
+                        .h(px(h))
                         .rounded(px(radius))
                         .overflow_hidden()
                         .opacity(opacity)
@@ -147,48 +134,16 @@ impl Shell {
                         .on_click(|_, _, cx| cx.stop_propagation())
                         .child(
                             div()
-                                .h(px(pic_h))
-                                .w_full()
-                                .flex_none()
-                                .relative()
-                                .child(picture)
-                                .child(
-                                    div()
-                                        .id("modal-close")
-                                        .absolute()
-                                        .top_3()
-                                        .right_3()
-                                        .size(px(36.))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .rounded_full()
-                                        .bg(gpui::rgba(0x0f0e13cc))
-                                        .border_1()
-                                        .border_color(border())
-                                        .cursor_pointer()
-                                        .opacity(body_opacity)
-                                        .hover(|s| s.bg(gpui::rgba(0xe81123d9)).text_color(gpui::white()))
-                                        .child("✕")
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            cx.stop_propagation();
-                                            this.close_mod(cx);
-                                        })),
-                                ),
-                        )
-                        .child(
-                            div()
                                 .id("modal-body")
-                                .max_h(px(body_max))
+                                .size_full()
                                 .overflow_y_scroll()
                                 .opacity(body_opacity)
                                 .child(
+                                    // laid out at its final width, the window's growth only clips it
                                     div()
                                         .relative()
-                                        .p_6()
-                                        .flex()
-                                        .flex_col()
-                                        .gap_3()
+                                        .w(px(w_end - 2.))
+                                        .flex_none()
                                         // the body's own height, for where the window ends next frame
                                         .child(
                                             canvas(
@@ -198,8 +153,31 @@ impl Shell {
                                             .absolute()
                                             .size_full(),
                                         )
-                                        .children(body),
+                                        .child(body),
                                 ),
+                        )
+                        .child(
+                            div()
+                                .id("modal-close")
+                                .absolute()
+                                .top_3()
+                                .right_3()
+                                .size(px(36.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded_full()
+                                .bg(gpui::rgba(0x0f0e13cc))
+                                .border_1()
+                                .border_color(border())
+                                .cursor_pointer()
+                                .opacity(body_opacity)
+                                .hover(|s| s.bg(gpui::rgba(0xe81123d9)).text_color(gpui::white()))
+                                .child("✕")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    this.close_mod(cx);
+                                })),
                         )
                         .when(closing, |d| d.occlude()),
                 )
@@ -236,7 +214,7 @@ thread_local! {
     /// each card's place on screen as last drawn, by its category and name
     static CARDS: RefCell<HashMap<(String, String), Bounds<Pixels>>> = RefCell::new(HashMap::new());
     /// the window's body as last laid out, px; a guess before the first one
-    static BODY_H: RefCell<f32> = const { RefCell::new(190.) };
+    static BODY_H: RefCell<f32> = const { RefCell::new(600.) };
 }
 
 /// Kept by each card as it is drawn (card.rs), for the window to grow out of.
