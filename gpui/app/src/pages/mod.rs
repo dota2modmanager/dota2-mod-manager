@@ -1,6 +1,8 @@
 mod card;
 mod catalog;
 mod home;
+mod item_looks_pane;
+mod item_slot;
 mod items;
 mod mod_window;
 pub mod my_mods;

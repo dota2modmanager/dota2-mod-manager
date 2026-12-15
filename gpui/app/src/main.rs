@@ -10,7 +10,10 @@ mod game_pictures;
 pub mod i18n;
 mod icon_names;
 mod icons;
+mod effect_pictures;
+mod item_choice;
 mod item_drafts;
+mod item_looks;
 mod items_data;
 mod pages;
 mod previews;
@@ -438,6 +441,7 @@ impl Shell {
                 this.lib.sel.retain(|id| mods.iter().any(|m| &m.id == id || m.members.iter().any(|x| &x.id == id)));
                 this.external = external;
                 this.installed = mods;
+                this.note_picks(&v);
                 this.slots = slots;
                 // a preset is told apart by what is on, so it is read again with the library
                 this.load_presets(cx);
@@ -449,6 +453,7 @@ impl Shell {
         self.call("settings:get", vec![], cx, |this, r, _| {
             if let Ok(v) = r {
                 this.settings = data::settings_from(&v);
+                this.items_ui.looks = v["itemLooks"].as_array().cloned().unwrap_or_default();
                 this.dota_path = this.settings.game_path.clone();
                 theme::set_theme(&this.settings.theme);
                 i18n::set_lang(&this.settings.ui_lang);
@@ -583,11 +588,12 @@ impl Render for Shell {
             .child(grip_h("gripBottom"))
             .child(self.statusbar(cx))
             .children(self.progress_bar())
-            .children(self.toasts(cx))
-            .children(self.dialog_layer(cx))
             .children(self.help_menu(cx))
             .children(self.mod_window(window, cx))
             .children(self.hero_window_layer(window, cx))
+            // over the windows: a look is named in a prompt over the hero's
+            .children(self.dialog_layer(cx))
+            .children(self.toasts(cx))
             // a frameless window resizes from its edges
             .when(client, |d| {
                 d.child(

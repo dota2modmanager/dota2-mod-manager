@@ -63,7 +63,7 @@ mod's window once the catalog is in.
 | My mods | Switch on and off, Delete, Enable or Disable all or the ticked ones. No import, packs or order yet |
 | Settings | The behaviour switches save; the folder, languages and theme are shown, not changed yet |
 | Presets | Save what is on, Apply or Revert, Install a received one, Delete; pictures and counts. No share or import yet |
-| Items | Heroes by attribute with their portraits, a hero's slots, each slot's items with their icons and rarity, chosen on several slots and put on in one write (`cosmetics:pickMany`), taken off with a press (`mods:remove`), a hero's sets put on whole (`cosmetics:pickSet`). No styles, effects, looks yet, nor the world's slots (weather, couriers) |
+| Items | Heroes by attribute with their portraits, a hero's slots, each slot's items with their icons and rarity, chosen on several slots and put on in one write (`cosmetics:pickMany`), taken off with a press (`mods:remove`), a hero's sets put on whole (`cosmetics:pickSet`). Styles, effects, another item's effect, the item to replace, saved and random looks, dress all and undo. No gems, recolouring or pedestal yet, nor match mode's pauses |
 | Workshop, profile, event | Not yet |
 | Hero preview | Not yet: mm-render draws it off-screen, the window has to show its frames |
 
@@ -112,6 +112,12 @@ whole KV3 tree.
 
 Done on this branch, latest first:
 
+- **The rest of a slot's window** (`app/src/item_choice.rs`, `item_looks.rs`, `pages/item_slot.rs`,
+  `pages/item_looks_pane.rs`): its tabs (the item to replace, styles, effects, another item's
+  effect), the hero's saved looks under the settings' `itemLooks`, the random look's menu, the
+  catalog mods drawn over the slots, the persona's slots apart from the plain ones, "Снять одетое".
+  An effect without a picture shipped with the app is a coloured tile: the web window draws those
+  out of the game's particles.
 - **Several slots in one write** (mm-core `schema/schema_pick_many.rs`, `app/src/item_drafts.rs`):
   what is chosen on a slot waits while the player goes to others, the rail and the head say so, and
   the one button puts it all on. A choice whose slot changed another way is let go.
@@ -137,7 +143,7 @@ Next, in rough order:
 
 1. Measure `files.build` (item_files_service.rs) and the pak write, which the timing test does not
    cover yet.
-2. Items: styles, effects, gems, looks, pedestal, random look, "Снять одетое".
+2. Items: gems, recolouring, the pedestal, match mode's pauses.
 3. Animations elsewhere: card entrance (cardIn), picture fade-in, rail folds, toasts, tab underline.
 4. Resizing: check every page at 900x560 (the minimum) and around 1100 px, where the web window
    switches layouts (hub columns, wardrobe stage).

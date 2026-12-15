@@ -5,13 +5,23 @@
 use gpui::{rgb, Hsla, SharedString};
 use serde_json::Value;
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct ItemOption {
     pub id: String,
     pub name: SharedString,
     pub rarity: Option<String>,
+    /// the year it came out, "" when the game does not say
+    pub year: String,
+    /// its styles by name, none for an item with one look
+    pub styles: Vec<String>,
+    /// it has an effect of its own, which another item of the slot can wear
+    pub fx: bool,
+    /// how the pick plays through the item table (arcana_notes.rs): "issues", "broken" or
+    /// "untested", and the words
+    pub note: Option<(String, String)>,
 }
 
+#[derive(Default)]
 pub struct ItemSlot {
     pub slot: String,
     pub label: SharedString,
@@ -21,14 +31,34 @@ pub struct ItemSlot {
     /// the item worn on it, and the library record that wears it
     pub picked: Option<String>,
     pub record_id: Option<String>,
+    /// the record's effect key (item_choice.rs), and the item it is drawn instead of
+    pub picked_effect: String,
+    pub picked_target: String,
+    /// the hero's own item on it
+    pub target_id: Option<String>,
+    /// a persona's slot: the one it is picked in (false), or one of the persona's own (true)
+    pub persona: Option<bool>,
+    /// an ability's effects, a slot without a model
+    pub ability_fx: bool,
+    /// id and name of each effect it offers, None until `cosmetics:effects` said
+    pub effects: Option<Vec<(String, String)>>,
+}
+
+impl ItemSlot {
+    /// item-builder.ts emptyOption: the slot worn empty, its own stock item picked for it. Not for
+    /// a persona's slot or an ability's effects, which have no model of their own to hide.
+    pub fn empty_id(&self) -> Option<&str> {
+        self.target_id.as_deref().filter(|_| self.persona.is_none() && !self.ability_fx)
+    }
 }
 
 pub struct ItemHero {
     pub id: String,
     pub label: SharedString,
     pub attr: String,
-    /// indices into ItemsData::slots
+    /// the slots on offer now, indices into ItemsData::slots, and all it has (`offer_slots`)
     pub slots: Vec<usize>,
+    pub all: Vec<usize>,
 }
 
 #[derive(Clone)]
@@ -39,6 +69,8 @@ pub struct ItemSet {
     /// pieces the builder can put on, of all of them
     pub fit: usize,
     pub pieces: usize,
+    /// slot and item of each piece it can put on
+    pub wears: Vec<(String, String)>,
     pub rarity: Option<String>,
 }
 
@@ -60,6 +92,53 @@ impl ItemsData {
 
     pub fn worn(&self, hero: &ItemHero) -> usize {
         hero.slots.iter().filter(|&&i| self.slots[i].picked.is_some()).count()
+    }
+
+    /// logic.ts withPersonas: a hero with a persona on shows the persona's slots alone, and one
+    /// without shows its plain slots and the one to pick a persona in.
+    pub fn offer_slots(&mut self) {
+        for h in &mut self.heroes {
+            let on = h.all.iter().any(|&i| self.slots[i].persona == Some(false) && self.slots[i].picked.is_some());
+            h.slots = h.all.iter().copied().filter(|&i| if on { self.slots[i].persona.is_some() } else { self.slots[i].persona != Some(true) }).collect();
+        }
+    }
+
+    /// A hero's sets: none with a persona on, whose own items are all it wears.
+    pub fn sets_of(&self, hero: &str) -> impl Iterator<Item = &ItemSet> {
+        let persona = self
+            .hero(hero)
+            .is_some_and(|h| h.all.iter().any(|&i| self.slots[i].persona == Some(false) && self.slots[i].picked.is_some()));
+        self.sets.iter().filter(move |s| !persona && s.hero == hero)
+    }
+
+    /// logic.ts setIsOn: each piece the builder puts on is on, whatever effects it carries.
+    pub fn set_is_on(&self, set: &ItemSet) -> bool {
+        !set.wears.is_empty()
+            && set.wears.iter().all(|(slot, item)| self.slots.iter().any(|s| &s.slot == slot && s.picked.as_ref() == Some(item)))
+    }
+
+    /// The record each slot's pick is drawn instead of, by the record's id (`mods:list`).
+    pub fn note_targets(&mut self, targets: &std::collections::HashMap<String, String>) {
+        for s in &mut self.slots {
+            s.picked_target = s.record_id.as_ref().and_then(|id| targets.get(id)).cloned().unwrap_or_default();
+        }
+    }
+
+    /// Effects read before, kept through a fresh reading of the slots, which comes without them.
+    pub fn keep_effects(&mut self, old: &ItemsData) {
+        for s in self.slots.iter_mut().filter(|s| s.effects.is_none()) {
+            s.effects = old.slots.iter().find(|o| o.slot == s.slot).and_then(|o| o.effects.clone());
+        }
+    }
+
+    /// The answer of `cosmetics:effects`: slot by slot, the choice of none left out.
+    pub fn read_effects(&mut self, v: &Value) {
+        for s in &mut self.slots {
+            if let Some(list) = v[s.slot.as_str()].as_array() {
+                let pair = |e: &Value| Some((text(&e["id"])?, e["name"].as_str()?.to_string()));
+                s.effects = Some(list.iter().filter_map(pair).collect());
+            }
+        }
     }
 }
 
@@ -102,6 +181,19 @@ fn text(v: &Value) -> Option<String> {
     }
 }
 
+fn option(o: &Value) -> Option<ItemOption> {
+    let names = |v: &Value| v.as_array().into_iter().flatten().filter_map(|s| s.as_str().map(str::to_string)).collect::<Vec<_>>();
+    Some(ItemOption {
+        id: text(&o["id"])?,
+        name: o["name"].as_str().unwrap_or("?").to_string().into(),
+        rarity: o["rarity"].as_str().map(str::to_string),
+        year: o["date"].as_str().and_then(|d| d.get(..4)).unwrap_or("").to_string(),
+        styles: Some(names(&o["styles"])).filter(|s| s.len() > 1).unwrap_or_default(),
+        fx: o["fx"] == true,
+        note: text(&o["note"]["status"]).zip(text(&o["note"]["text"])),
+    })
+}
+
 pub fn parse_items(v: &Value) -> ItemsData {
     let attrs = &v["heroAttrs"];
     let mut data = ItemsData::default();
@@ -110,13 +202,6 @@ pub fn parse_items(v: &Value) -> ItemsData {
         .map(|o| o.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect())
         .unwrap_or_default();
     for s in v["slots"].as_array().into_iter().flatten() {
-        let option = |o: &Value| {
-            Some(ItemOption {
-                id: text(&o["id"])?,
-                name: o["name"].as_str().unwrap_or("?").to_string().into(),
-                rarity: o["rarity"].as_str().map(str::to_string),
-            })
-        };
         // the game's other looks (weather, couriers...): the rail's "Виды из игры"
         let slot = s["slot"].as_str().unwrap_or("");
         let (meta_label, meta_icon) = crate::words::cosmetic_meta(slot);
@@ -130,23 +215,13 @@ pub fn parse_items(v: &Value) -> ItemsData {
                 options: s["options"].as_array().into_iter().flatten().filter_map(option).collect(),
                 picked: text(&s["picked"]),
                 record_id: text(&s["recordId"]),
+                ..Default::default()
             });
             continue;
         }
         let Some(hero) = s["heroIds"].get(0).and_then(Value::as_str) else { continue };
         let label = s["slotLabel"].as_str().unwrap_or("").to_string();
-        let options = s["options"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|o| {
-                Some(ItemOption {
-                    id: text(&o["id"])?,
-                    name: o["name"].as_str().unwrap_or("?").to_string().into(),
-                    rarity: o["rarity"].as_str().map(str::to_string),
-                })
-            })
-            .collect();
+        let options = s["options"].as_array().into_iter().flatten().filter_map(option).collect();
         let ix = data.slots.len();
         data.slots.push(ItemSlot {
             slot: s["slot"].as_str().unwrap_or("").to_string(),
@@ -155,27 +230,43 @@ pub fn parse_items(v: &Value) -> ItemsData {
             options,
             picked: text(&s["picked"]),
             record_id: text(&s["recordId"]),
+            picked_effect: text(&s["pickedEffect"]).unwrap_or_default(),
+            picked_target: String::new(),
+            target_id: text(&s["targetId"]),
+            persona: s["persona"].is_object().then(|| s["persona"]["part"] == true),
+            ability_fx: s["abilityFx"].as_f64().is_some_and(|n| n != 0.),
+            effects: None,
         });
         match data.heroes.iter_mut().find(|h| h.id == hero) {
-            Some(h) => h.slots.push(ix),
+            Some(h) => h.all.push(ix),
             None => data.heroes.push(ItemHero {
                 id: hero.to_string(),
                 label: s["heroLabel"].as_str().unwrap_or(hero).to_string().into(),
                 attr: attrs[hero].as_str().unwrap_or("all").to_string(),
-                slots: vec![ix],
+                slots: vec![],
+                all: vec![ix],
             }),
         }
     }
+    data.offer_slots();
     data.heroes.sort_by(|a, b| a.label.cmp(&b.label));
     for st in v["sets"].as_array().into_iter().flatten() {
         let Some(hero) = st["heroIds"].get(0).and_then(Value::as_str) else { continue };
         let pieces = st["pieces"].as_array().map_or(0, Vec::len);
+        let wears = st["pieces"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|p| p["fits"] == true)
+            .filter_map(|p| Some((text(&p["slot"])?, text(&p["itemId"])?)))
+            .collect();
         data.sets.push(ItemSet {
             id: text(&st["id"]).unwrap_or_default(),
             name: st["name"].as_str().unwrap_or("?").to_string().into(),
             hero: hero.to_string(),
             fit: st["fit"].as_u64().map_or(pieces, |n| n as usize),
             pieces,
+            wears,
             rarity: st["rarity"].as_str().map(str::to_string),
         });
     }
@@ -192,6 +283,7 @@ pub fn rarity_color(rarity: Option<&str>) -> Option<Hsla> {
         "legendary" => 0xd32ce6,
         "immortal" => 0xe4ae39,
         "arcana" => 0xade55c,
+        "seasonal" => 0xfff34f,
         "ancient" => 0xeb4b4b,
         _ => return None,
     };
@@ -223,5 +315,41 @@ mod tests {
         assert_eq!((axe.attr.as_str(), axe.slots.len(), d.worn(axe)), ("str", 2, 1));
         assert_eq!(d.slots[1].record_id.as_deref(), Some("r1"));
         assert_eq!((d.sets[0].id.as_str(), d.sets[0].fit, d.sets[0].pieces), ("7", 1, 2));
+    }
+
+    #[test]
+    fn a_persona_on_shows_its_own_slots_alone() {
+        let slot = |name: &str, persona: Value, picked: Value| {
+            json!({ "slot": format!("item:axe:{name}"), "kind": "item-effect", "heroIds": ["axe"], "persona": persona,
+                "targetId": "4", "options": [{ "id": "1", "name": "One", "styles": ["A", "B"], "date": "2020-01-02" }], "picked": picked })
+        };
+        let read = |picked: Value| {
+            parse_items(&json!({
+                "slots": [slot("head", Value::Null, Value::Null), slot("persona", json!({ "part": false }), picked),
+                    slot("head_p", json!({ "part": true }), Value::Null)],
+                "sets": [{ "id": 1, "heroIds": ["axe"], "pieces": [{ "fits": true, "slot": "item:axe:head", "itemId": "1" }] }],
+            }))
+        };
+        let (off, mut on) = (read(Value::Null), read(json!("1")));
+        assert_eq!((off.hero("axe").unwrap().slots.clone(), off.sets_of("axe").count()), (vec![0, 1], 1));
+        assert_eq!((on.hero("axe").unwrap().slots.clone(), on.sets_of("axe").count()), (vec![1, 2], 0));
+        on.slots[1].picked = None;
+        on.offer_slots();
+        assert_eq!(on.hero("axe").unwrap().slots, vec![0, 1]);
+        let o = &off.slots[0].options[0];
+        assert_eq!((o.styles.len(), o.year.as_str(), off.slots[0].empty_id(), off.slots[1].empty_id()), (2, "2020", Some("4"), None));
+        assert!(!off.set_is_on(&off.sets[0]));
+    }
+
+    #[test]
+    fn effects_come_apart_and_outlive_a_fresh_reading() {
+        let v = json!({ "slots": [{ "slot": "item:axe:head", "kind": "item-effect", "heroIds": ["axe"], "recordId": "r1" }] });
+        let mut d = parse_items(&v);
+        d.read_effects(&json!({ "item:axe:head": [{ "id": "", "name": "None" }, { "id": "fire", "name": "Fire" }] }));
+        let mut again = parse_items(&v);
+        again.keep_effects(&d);
+        assert_eq!(again.slots[0].effects.as_ref().unwrap(), &vec![("fire".to_string(), "Fire".to_string())]);
+        again.note_targets(&[("r1".to_string(), "55".to_string())].into());
+        assert_eq!(again.slots[0].picked_target, "55");
     }
 }

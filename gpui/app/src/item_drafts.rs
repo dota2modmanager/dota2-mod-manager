@@ -4,20 +4,20 @@
 
 use std::collections::HashMap;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
+use crate::item_choice::{Choice, option_of};
 use crate::items_data::{ItemSlot, ItemsData};
 
-/// What a slot wears, as far as a waiting choice cares: the item, and the record that wears it.
-type Worn = (Option<String>, Option<String>);
+/// What a slot wears, as far as a waiting choice cares: the record that wears it, and all it wears.
+type Worn = (Option<String>, Choice);
 
 fn worn(slot: &ItemSlot) -> Worn {
-    (slot.picked.clone(), slot.record_id.clone())
+    (slot.record_id.clone(), Choice::live(slot))
 }
 
 struct Draft {
-    /// the item chosen, "" for the game's own back
-    item: String,
+    choice: Choice,
     /// what the slot wore when it was chosen
     base: Worn,
 }
@@ -27,18 +27,25 @@ struct Draft {
 pub struct Drafts(HashMap<String, Draft>);
 
 impl Drafts {
-    pub fn choose(&mut self, slot: &ItemSlot, item: String) {
-        if item == slot.picked.as_deref().unwrap_or("") {
-            // what is on already: nothing waits
+    /// What the slot's pane shows: the choice waiting, or what is on.
+    pub fn of(&self, slot: &ItemSlot) -> Choice {
+        self.0.get(&slot.slot).map_or_else(|| Choice::live(slot), |d| d.choice.clone())
+    }
+
+    /// Change the slot's choice; one that comes back to what is on waits no more.
+    pub fn change(&mut self, slot: &ItemSlot, change: impl FnOnce(&mut Choice)) {
+        let mut choice = self.of(slot);
+        change(&mut choice);
+        if choice.is_on(slot) {
             self.0.remove(&slot.slot);
         } else {
-            self.0.insert(slot.slot.clone(), Draft { item, base: worn(slot) });
+            self.0.insert(slot.slot.clone(), Draft { choice, base: worn(slot) });
         }
     }
 
     /// The item waiting on a slot, "" for the game's own.
     pub fn on(&self, slot: &ItemSlot) -> Option<&str> {
-        self.0.get(&slot.slot).map(|d| d.item.as_str())
+        self.0.get(&slot.slot).map(|d| d.choice.item.as_str())
     }
 
     pub fn clear(&mut self) {
@@ -56,9 +63,17 @@ impl Drafts {
             .iter()
             .filter_map(|&i| {
                 let slot = data.slots.get(i)?;
-                let item = self.on(slot)?;
-                let name = slot.options.iter().find(|o| o.id == item).map_or("", |o| o.name.as_ref());
-                Some(json!({ "slot": slot.slot, "itemId": item, "name": name }))
+                let c = &self.0.get(&slot.slot)?.choice;
+                if c.item.is_empty() {
+                    return Some(json!({ "slot": slot.slot, "itemId": "" }));
+                }
+                let name = option_of(slot, &c.item)?.name;
+                let mut pick =
+                    json!({ "slot": slot.slot, "itemId": c.item, "name": name.as_ref(), "effectId": c.effect_key(slot) });
+                if !c.target.is_empty() {
+                    pick["targetItemId"] = json!(c.target);
+                }
+                Some(pick)
             })
             .collect()
     }
@@ -72,34 +87,29 @@ pub fn hero_prefix(slot: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::items_data::ItemOption;
-
-    fn slot(name: &str, picked: Option<&str>) -> ItemSlot {
-        let option = |id: &str| ItemOption { id: id.into(), name: format!("Item {id}").into(), rarity: None };
-        ItemSlot {
-            slot: format!("item:axe:{name}"),
-            label: name.to_string().into(),
-            icon: String::new(),
-            options: vec![option("1"), option("2")],
-            picked: picked.map(str::to_string),
-            record_id: picked.map(|p| format!("r{p}")),
-        }
-    }
+    use crate::item_choice::tests::slot;
 
     fn data() -> ItemsData {
-        ItemsData { slots: vec![slot("head", Some("1")), slot("weapon", None), slot("belt", None)], ..Default::default() }
+        ItemsData {
+            slots: vec![slot("head", Some("1"), "fire"), slot("weapon", None, ""), slot("belt", None, "")],
+            ..Default::default()
+        }
     }
 
     #[test]
     fn every_slots_choice_waits_in_the_slots_order() {
         let (data, mut d) = (data(), Drafts::default());
-        d.choose(&data.slots[1], "2".into());
-        d.choose(&data.slots[0], String::new());
+        d.change(&data.slots[1], |c| {
+            c.item = "2".into();
+            c.toggle_effect("snow");
+            c.target = "3".into();
+        });
+        d.change(&data.slots[0], |c| c.choose(&data.slots[0], ""));
         assert_eq!(
             d.waiting(&data, &[0, 1, 2]),
             vec![
-                json!({ "slot": "item:axe:head", "itemId": "", "name": "" }),
-                json!({ "slot": "item:axe:weapon", "itemId": "2", "name": "Item 2" }),
+                json!({ "slot": "item:axe:head", "itemId": "" }),
+                json!({ "slot": "item:axe:weapon", "itemId": "2", "name": "Item 2", "effectId": "snow", "targetItemId": "3" }),
             ]
         );
         // another hero's slots are not asked about
@@ -109,18 +119,19 @@ mod tests {
     #[test]
     fn what_is_on_already_does_not_wait() {
         let (data, mut d) = (data(), Drafts::default());
-        d.choose(&data.slots[0], "2".into());
-        d.choose(&data.slots[0], "1".into());
-        d.choose(&data.slots[1], String::new());
+        d.change(&data.slots[0], |c| c.toggle_effect("snow"));
+        assert_eq!(d.waiting(&data, &[0]).len(), 1);
+        d.change(&data.slots[0], |c| c.toggle_effect("snow"));
+        d.change(&data.slots[1], |c| c.choose(&data.slots[1], ""));
         assert!(d.waiting(&data, &[0, 1, 2]).is_empty());
     }
 
     #[test]
     fn a_slot_that_changed_lets_its_choice_go() {
         let (mut data, mut d) = (data(), Drafts::default());
-        d.choose(&data.slots[0], "2".into());
-        d.choose(&data.slots[1], "2".into());
-        data.slots[0] = slot("head", Some("2"));
+        d.change(&data.slots[0], |c| c.item = "2".into());
+        d.change(&data.slots[1], |c| c.item = "2".into());
+        data.slots[0] = slot("head", Some("2"), "fire");
         d.settle(&data);
         assert_eq!(d.on(&data.slots[0]), None);
         assert_eq!(d.on(&data.slots[1]), Some("2"));
