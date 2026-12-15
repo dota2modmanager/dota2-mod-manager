@@ -1,7 +1,32 @@
 {
   "format": 1,
-  "last": {"build":7031,"sha":"2af36a014f495112bab67369f5230f57bb971aac"},
+  "last": {"build":7034,"sha":"515b8c96e5fa643afa442ce969f49e7e892f7a8e"},
   "builds": [
+    {
+      "build": 7033,
+      "date": "2026-12-14T23:53:57Z",
+      "mods": [
+        ["heroes","Windranger Arcana Prismatic",null,1,0,0,0],
+        ["huds","Anime Hud",null,1,0,0,0],
+        ["huds","Black Hud",null,1,0,0,0],
+        ["huds","Crimson Hud",null,1,0,0,0],
+        ["huds","Fluttershy Hud",null,1,0,0,0],
+        ["huds","Ghoulsss Full Red Hud",null,1,0,0,0],
+        ["huds","Gotick Full Black Hud",null,1,0,0,0],
+        ["huds","Gotohouse Hud",null,1,0,0,0],
+        ["huds","Green Hud",null,1,0,0,0],
+        ["huds","Horror Black Hud",null,1,0,0,0],
+        ["huds","Kawaii Hud",null,1,0,0,0],
+        ["huds","Ken Kaneki Hud",null,1,0,0,0],
+        ["huds","Noir Rose Hud",null,1,0,0,0],
+        ["huds","One Piece Hud",null,1,0,0,0],
+        ["huds","Purple Hud",null,1,0,0,0],
+        ["huds","Total Black Hud",null,1,0,0,0],
+        ["huds","Twilight Hud",null,1,0,0,0],
+        ["huds","Void Hud",null,1,0,0,0],
+        ["huds","White Sora Hud",null,1,0,0,0]
+      ]
+    },
     {"build":7026,"date":"2026-12-11T01:54:26Z","mods":[["parts","Material You Interface 0.1",null,1,0,0,0]]},
     {"build":7024,"date":"2026-12-10T20:13:23Z","mods":[["parts","Material You Interface 0.1",null,1,0,0,0]]},
     {"build":7022,"date":"2026-12-10T01:07:47Z","mods":[["heroes","Tidehunter Golden Diretide",null,1,0,0,0],["heroes","Tidehunter Squid Girl",null,7,0,0,7],["heroes","Tidehunter Vetmo",null,8,0,0,8],["parts","Crystal Interface",null,1,0,0,0],["parts","Grey Search Bar",null,1,0,0,0],["parts","Material You Interface 0.1",null,3,0,2,0],["ranks","Chess Ranks",null,1,0,0,0]]},
