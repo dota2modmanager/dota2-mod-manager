@@ -63,7 +63,7 @@ mod's window once the catalog is in.
 | My mods | Switch on and off, Delete, Enable or Disable all or the ticked ones. No import, packs or order yet |
 | Settings | The behaviour switches save; the folder, languages and theme are shown, not changed yet |
 | Presets | Save what is on, Apply or Revert, Install a received one, Delete; pictures and counts. No share or import yet |
-| Items | Heroes by attribute with their portraits, a hero's slots, each slot's items with their icons and rarity, chosen on several slots and put on in one write (`cosmetics:pickMany`), taken off with a press (`mods:remove`), a hero's sets put on whole (`cosmetics:pickSet`). Styles, effects, another item's effect, the item to replace, saved and random looks, dress all and undo. No gems, recolouring or pedestal yet, nor match mode's pauses |
+| Items | Heroes by attribute with their portraits, a hero's slots, each slot's items with their icons and rarity, chosen on several slots and put on in one write (`cosmetics:pickMany`), taken off with a press (`mods:remove`), a hero's sets put on whole (`cosmetics:pickSet`). Styles, effects, another item's effect, the item to replace, saved and random looks, dress all and undo, the gems' colours (`arcana:install`), each hero's pedestal. No match mode's pauses yet |
 | Workshop, profile, event | Not yet |
 | Hero preview | Not yet: mm-render draws it off-screen, the window has to show its frames |
 
@@ -112,6 +112,10 @@ whole KV3 tree.
 
 Done on this branch, latest first:
 
+- **Gems and the pedestal** (`app/src/item_gems.rs`, `pages/item_gems_pane.rs`,
+  `pages/item_pedestal.rs`), with a slider and a colour picker of our own (`pages/pad.rs`): GPUI
+  has neither. A pedestal shows a picture only where the Electron app has drawn and kept one; ours
+  comes with the 3D preview.
 - **The rest of a slot's window** (`app/src/item_choice.rs`, `item_looks.rs`, `pages/item_slot.rs`,
   `pages/item_looks_pane.rs`): its tabs (the item to replace, styles, effects, another item's
   effect), the hero's saved looks under the settings' `itemLooks`, the random look's menu, the
@@ -143,7 +147,7 @@ Next, in rough order:
 
 1. Measure `files.build` (item_files_service.rs) and the pak write, which the timing test does not
    cover yet.
-2. Items: gems, recolouring, the pedestal, match mode's pauses.
+2. Items: match mode's pauses. (Recolouring a hero, `hero-paint.ts`, is a Workshop tool: see 5.)
 3. Animations elsewhere: card entrance (cardIn), picture fade-in, rail folds, toasts, tab underline.
 4. Resizing: check every page at 900x560 (the minimum) and around 1100 px, where the web window
    switches layouts (hub columns, wardrobe stage).

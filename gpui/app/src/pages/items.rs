@@ -37,7 +37,7 @@ pub(super) const ITEM_MIN: f32 = 168.;
 const SET_MIN: f32 = 210.;
 pub(super) const GRID_GAP: f32 = 12.;
 /// `.item-pick-card .card-body`: 64 px at least, and room for a name on two lines
-const CARD_BODY: f32 = 76.;
+pub(super) const CARD_BODY: f32 = 76.;
 
 const OPEN: Duration = Duration::from_millis(250);
 const CLOSE: Duration = Duration::from_millis(180);
@@ -47,6 +47,7 @@ const CLOSE: Duration = Duration::from_millis(180);
 pub enum ItemView {
     Slot(usize),
     Sets,
+    Pedestal,
     Looks,
 }
 
@@ -66,6 +67,7 @@ pub struct ItemsUi {
     pub dressing: bool,
     /// the open slot's tab: its items, the chosen one's styles, the effects
     pub slot_tab: SlotTab,
+    pub tabs_scroll: gpui::ScrollHandle,
     /// record id to the item its pick is drawn instead of (`mods:list`, the slots do not say)
     pub targets: std::collections::HashMap<String, String>,
     /// "Одеть всех" put some of the picks on: they can come off together
@@ -74,6 +76,13 @@ pub struct ItemsUi {
     pub looks: Vec<serde_json::Value>,
     /// the random look's menu is open
     pub random_open: bool,
+    /// the pad the mouse is held on (pad.rs)
+    pub held: Option<&'static str>,
+    pub pedestals: super::item_pedestal::Pedestals,
+    pub pedestal_busy: bool,
+    /// the pedestal's height while its slider is held
+    pub lift: Option<i64>,
+    pub gems: super::item_gems_pane::GemsUi,
 }
 
 impl Default for ItemsUi {
@@ -88,10 +97,16 @@ impl Default for ItemsUi {
             closing: None,
             dressing: false,
             slot_tab: SlotTab::Items,
+            tabs_scroll: Default::default(),
             targets: Default::default(),
             dressed: false,
             looks: vec![],
             random_open: false,
+            held: None,
+            pedestals: Default::default(),
+            pedestal_busy: false,
+            lift: None,
+            gems: Default::default(),
         }
     }
 }
@@ -183,6 +198,7 @@ impl Shell {
 
     pub fn open_hero(&mut self, hero: String, cx: &mut Context<Self>) {
         self.load_effects(&hero, cx);
+        self.load_gems(&hero, cx);
         let data = self.items.as_ref();
         let has_sets = data.is_some_and(|d| d.sets_of(&hero).next().is_some());
         let first = data.and_then(|d| d.hero(&hero)).and_then(|h| h.slots.first().copied());
@@ -210,6 +226,10 @@ impl Shell {
     fn tab(&mut self, view: ItemView, cx: &mut Context<Self>) {
         self.items_view = view;
         self.items_ui.slot_tab = SlotTab::Items;
+        self.items_ui.gems.open = None;
+        if view == ItemView::Pedestal {
+            self.load_pedestals(cx);
+        }
         self.items_ui.staged_set = None;
         self.ward_input.update(cx, |input, cx| input.set_text("", cx));
         cx.notify();
@@ -865,6 +885,7 @@ impl Shell {
         let pane = match self.items_view {
             ItemView::Slot(i) => self.ward_slot(hero_id, i, pane_w, cx),
             ItemView::Sets => self.ward_sets(hero_id, pane_w, cx),
+            ItemView::Pedestal => self.ward_pedestal(hero_id, pane_w, cx),
             ItemView::Looks => self.ward_looks(hero_id, pane_w, cx),
         };
         let body = div()
@@ -1049,6 +1070,15 @@ impl Shell {
                     .into_any_element(),
             );
         }
+        let pedestal = self.pedestal_name(hero_id);
+        let mark = if pedestal.is_some() { Mark::On } else { Mark::Stock };
+        let sub = pedestal.unwrap_or_else(|| L!("Как в игре").into());
+        let active = self.items_view == ItemView::Pedestal;
+        rows.push(
+            rail_tab("ward-pedestal".into(), active, mark, rail_thumb_icon("podium"), L!("Пьедестал"), None, sub)
+                .on_click(cx.listener(|this, _, _, cx| this.tab(ItemView::Pedestal, cx)))
+                .into_any_element(),
+        );
         rows.push(rail_sep());
         let looks = self.looks_of(hero_id).len();
         let sub = match looks {
@@ -1178,6 +1208,22 @@ pub(super) fn item_card(
     chosen: bool,
     busy: bool,
 ) -> gpui::Stateful<gpui::Div> {
+    card_saying(L!("Надето"), id, media_h, pic, fallback, o, on, chosen, busy)
+}
+
+/// The same card with words of its own for being on.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn card_saying(
+    said: String,
+    id: SharedString,
+    media_h: f32,
+    pic: Option<std::sync::Arc<gpui::Image>>,
+    fallback: &str,
+    o: &ItemOption,
+    on: bool,
+    chosen: bool,
+    busy: bool,
+) -> gpui::Stateful<gpui::Div> {
     let r = px(RADIUS_LG - 1.);
     let media: AnyElement = if o.id.is_empty() {
         noimg("block")
@@ -1240,7 +1286,7 @@ pub(super) fn item_card(
                         .flex()
                         .gap_2()
                         .text_size(px(TEXT_XS))
-                        .when(on, |d| d.text_color(installed()).font_weight(FontWeight::SEMIBOLD).child(L!("Надето")))
+                        .when(on, |d| d.text_color(installed()).font_weight(FontWeight::SEMIBOLD).child(said))
                         .when(!on, |d| {
                             d.text_color(faint())
                                 .when_some(rarity, |d, (name, c)| d.child(div().text_color(c).font_weight(FontWeight::SEMIBOLD).child(name)))

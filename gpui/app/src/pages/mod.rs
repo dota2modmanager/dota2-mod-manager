@@ -1,11 +1,14 @@
 mod card;
 mod catalog;
 mod home;
+mod item_gems_pane;
 mod item_looks_pane;
+mod item_pedestal;
 mod item_slot;
 mod items;
 mod mod_window;
 pub mod my_mods;
+mod pad;
 mod presets;
 mod settings;
 pub mod widgets;

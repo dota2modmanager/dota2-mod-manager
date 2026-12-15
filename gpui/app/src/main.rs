@@ -13,6 +13,7 @@ mod icons;
 mod effect_pictures;
 mod item_choice;
 mod item_drafts;
+mod item_gems;
 mod item_looks;
 mod items_data;
 mod pages;
@@ -138,6 +139,8 @@ pub struct Shell {
     /// the hero window's own search
     ward_input: Entity<TextInput>,
     ward_query: String,
+    /// the digits of a gem's own colour
+    gem_input: Entity<TextInput>,
     /// the window's chrome: toasts, the help menu, the bar armed to move the window
     toasts: Vec<Toast>,
     toast_id: usize,
@@ -220,6 +223,12 @@ impl Shell {
             cx.notify();
         })
         .detach();
+        let gem_input = cx.new(|cx| TextInput::new("#FFAF00", cx));
+        cx.subscribe(&gem_input, |this, input, _: &text_input::Changed, cx| {
+            let text = input.read(cx).text().to_string();
+            this.gem_typed(&text, cx);
+        })
+        .detach();
         cx.subscribe(&items_input, |this, input, _: &text_input::Changed, cx| {
             this.items_query = input.read(cx).text().trim().to_string();
             cx.notify();
@@ -266,6 +275,7 @@ impl Shell {
             busy_item: None,
             items_ui: pages::ItemsUi::default(),
             ward_input,
+            gem_input,
             ward_query: String::new(),
             toasts: vec![],
             toast_id: 0,

@@ -26,6 +26,22 @@ impl Shell {
         self.game_picture(format!("{PORTRAIT}{hero}"), cx)
     }
 
+    /// A pedestal's picture the Electron app drew out of its model and kept (`preview3d:pedestalPicture`).
+    pub fn pedestal_picture(&mut self, model: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
+        let key = format!("pedestal:{model}");
+        match self.previews.slots.get(&key) {
+            Some(Slot::Ready(i)) => return Some(i.clone()),
+            Some(_) => return None,
+            None => {}
+        }
+        self.previews.slots.insert(key.clone(), Slot::Loading);
+        self.call("preview3d:pedestalPicture", vec![json!(model)], cx, move |this, r, _| {
+            let pic = r.ok().and_then(|v| from_data_uri(v.as_str()?));
+            this.previews.slots.insert(key, pic.map_or(Slot::Missing, Slot::Ready));
+        });
+        None
+    }
+
     fn game_picture(&mut self, key: String, cx: &mut Context<Self>) -> Option<Arc<Image>> {
         match self.previews.slots.get(&key) {
             Some(Slot::Ready(i)) => return Some(i.clone()),

@@ -21,12 +21,13 @@ pub enum SlotTab {
     Replacement,
     Styles,
     Effects,
+    Gems,
     Donors,
 }
 
 /// `.fx-grid` minmax(132px, 1fr) and its gap
-const FX_MIN: f32 = 132.;
-const FX_GAP: f32 = 8.;
+pub(super) const FX_MIN: f32 = 132.;
+pub(super) const FX_GAP: f32 = 8.;
 
 /// Cards laid out `cols` across, the last row filled up with blanks.
 pub(super) fn rows_of(cards: Vec<AnyElement>, cols: usize, gap: f32) -> AnyElement {
@@ -65,6 +66,8 @@ impl Shell {
         let choice = self.items_ui.drafts.of(slot);
         let chosen = option_of(slot, &choice.item);
         let has_item = !choice.item.is_empty();
+        let gem = chosen.as_ref().and_then(|o| crate::item_gems::gem_set_of(&o.name));
+        let equipped = slot.picked.as_deref() == Some(choice.item.as_str());
         let styles = chosen.as_ref().map_or(vec![], |o| o.styles.clone());
         let effects = slot.effects.clone().unwrap_or_default();
         let donors: Vec<ItemOption> = slot.options.iter().filter(|o| o.fx && o.id != choice.item).cloned().collect();
@@ -82,6 +85,7 @@ impl Shell {
         // a tab with nothing to show for the item chosen falls back to the items
         let mut tab = self.items_ui.slot_tab;
         if (tab == SlotTab::Styles && styles.is_empty())
+            || (tab == SlotTab::Gems && gem.is_none())
             || (tab == SlotTab::Replacement && !can_replace)
             || (tab != SlotTab::Items && !has_item)
         {
@@ -101,6 +105,10 @@ impl Shell {
             let all = effects.len();
             let count = if on_top > 0 { format!("{on_top} / {all}") } else { all.to_string() };
             tabs.push((SlotTab::Effects, L!("Эффекты"), count, has_item));
+        }
+        if gem.is_some() {
+            let count = self.items_ui.gems.palette.as_ref().map_or(String::new(), |p| p.gems.len().to_string());
+            tabs.push((SlotTab::Gems, L!("Самоцветы"), count, true));
         }
         if !donors.is_empty() {
             tabs.push((SlotTab::Donors, L!("Чужой эффект"), donors.len().to_string(), has_item));
@@ -131,6 +139,7 @@ impl Shell {
             }
             SlotTab::Styles => self.style_grid(slot_ix, &choice, &styles, grid_w, cx),
             SlotTab::Effects => self.effect_shelves(slot_ix, &choice, &effects, &q, grid_w, cx),
+            SlotTab::Gems => self.gems_pane(hero, gem.unwrap_or(""), equipped, grid_w, cx),
         };
 
         // the foot: what is chosen on this slot, and the press, which puts on every slot's choice and
@@ -158,7 +167,7 @@ impl Shell {
                 .when(!ready, |d| d.opacity(0.45))
                 .when(ready, |d| d.on_click(cx.listener(move |this, _, _, cx| this.wear_all(&hero, cx)))),
         );
-        let search = (tab != SlotTab::Styles).then(|| self.search_field(self.ward_input.clone(), 220.));
+        let search = (!matches!(tab, SlotTab::Styles | SlotTab::Gems)).then(|| self.search_field(self.ward_input.clone(), 220.));
         div()
             .flex_1()
             .min_h_0()
@@ -220,7 +229,8 @@ impl Shell {
     ) -> AnyElement {
         let tabs: Vec<AnyElement> = tabs
             .into_iter()
-            .map(|(t, label, count, live)| {
+            .enumerate()
+            .map(|(ix, (t, label, count, live))| {
                 let active = t == open;
                 div()
                     .id(("ward-tab", t as usize))
@@ -239,10 +249,13 @@ impl Shell {
                     .when(!live, |d| d.opacity(0.45))
                     .when(live && !active, |d| d.cursor_pointer().hover(|s| s.bg(state_hover()).text_color(text())))
                     .child(label)
-                    .child(count_pill(count))
+                    .when(!count.is_empty(), |d| d.child(count_pill(count)))
                     .when(live, |d| {
                         d.on_click(cx.listener(move |this, _, _, cx| {
                             this.items_ui.slot_tab = t;
+                            this.items_ui.gems.open = None;
+                            // one cut off by the bar's end is brought in whole
+                            this.items_ui.tabs_scroll.scroll_to_item(ix);
                             this.ward_input.update(cx, |input, cx| input.set_text("", cx));
                             cx.notify();
                         }))
@@ -255,6 +268,7 @@ impl Shell {
             .flex()
             .max_w(px(width))
             .overflow_x_scroll()
+            .track_scroll(&self.items_ui.tabs_scroll)
             .gap(px(1.))
             .p(px(1.))
             .rounded_full()

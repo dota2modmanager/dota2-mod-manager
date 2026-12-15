@@ -1,5 +1,6 @@
 //! What the pages show, read through mm-core or from the real app's files, read-only.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use gpui::SharedString;
@@ -717,12 +718,36 @@ pub struct SettingsView {
     /// starred mods, "<category>|<name>" (`favorites`)
     pub favorites: std::collections::HashSet<String>,
     pub toggles: Vec<Toggle>,
+    /// each hero's own pedestal, hero id to model (`heroPedestals`)
+    pub pedestals: HashMap<String, String>,
+    /// each hero's pedestal moved up or down, in the game's units (`heroPedestalHeights`)
+    pub pedestal_heights: HashMap<String, i64>,
+    /// the game's pedestal hidden under every hero (`pedestalHideBase`)
+    pub pedestal_hide_base: bool,
+}
+
+impl SettingsView {
+    /// One of the pedestal's three settings as it is now kept.
+    pub fn note_pedestal(&mut self, key: &str, v: &Value) {
+        let entries = || v.as_object().into_iter().flatten();
+        match key {
+            "heroPedestals" => {
+                self.pedestals = entries().filter_map(|(h, m)| Some((h.clone(), m.as_str()?.to_string()))).collect();
+            }
+            "heroPedestalHeights" => {
+                let heights = entries().filter_map(|(h, n)| Some((h.clone(), n.as_f64()?.round() as i64)));
+                self.pedestal_heights = heights.collect();
+            }
+            "pedestalHideBase" => self.pedestal_hide_base = v == true,
+            _ => {}
+        }
+    }
 }
 
 pub fn settings_from(v: &Value) -> SettingsView {
     let s = |k: &str, d: &str| v[k].as_str().unwrap_or(d).to_string();
     let toggle = |key, label, hint| Toggle { key, label, hint, on: v[key].as_bool().unwrap_or(false) };
-    SettingsView {
+    let mut view = SettingsView {
         game_path: v["dotaGamePath"].as_str().map(str::to_string),
         game_lang: s("langSuffix", "english"),
         ui_lang: s("uiLang", "en"),
@@ -739,7 +764,12 @@ pub fn settings_from(v: &Value) -> SettingsView {
             toggle("countDownloads", "Count downloads", "Tell the catalog a mod was installed, for its counter"),
             toggle("crashAutoSend", "Send crash reports", "Without asking, after the app recovers from one"),
         ],
+        ..Default::default()
+    };
+    for key in ["heroPedestals", "heroPedestalHeights", "pedestalHideBase"] {
+        view.note_pedestal(key, &v[key]);
     }
+    view
 }
 
 /// Whether every word of the query is in the text, whatever the case.
