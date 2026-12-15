@@ -115,6 +115,8 @@ pub struct Shell {
     /// the library row whose Delete was pressed once and waits for the second press
     /// the mod window, over the page
     modal: Option<pages::ModWindow>,
+    /// what the mod window keeps beyond its card (pages/mod_window_info.rs)
+    mod_info: pages::ModWindowInfo,
     /// the title bar's search, across the catalog, and what it found
     search_input: Entity<TextInput>,
     query: String,
@@ -157,6 +159,7 @@ pub struct Shell {
     account: Option<Account>,
     match_now: match_state::MatchState,
     match_ui: match_dialog::MatchUi,
+    studio: pages::studio::StudioState,
     motion: motion::Motion,
     event_on: bool,
     studio_new: bool,
@@ -277,6 +280,7 @@ impl Shell {
             progress: None,
             notice: None,
             modal: None,
+            mod_info: Default::default(),
             open_on_load: None,
             previews: Previews::new(),
             picture_queue: vec![],
@@ -299,6 +303,7 @@ impl Shell {
             account: None,
             match_now: Default::default(),
             match_ui: Default::default(),
+            studio: Default::default(),
             motion: Default::default(),
             event_on: false,
             studio_new: false,
@@ -665,7 +670,7 @@ impl Render for Shell {
             Page::MyMods => self.my_mods_page(cx).into_any_element(),
             Page::Settings => self.settings_page(cx).into_any_element(),
             Page::Items => self.items_page(window, cx),
-            Page::Workshop => pages::not_ported(&L!("Мастерская")).into_any_element(),
+            Page::Workshop => self.studio_page(cx).into_any_element(),
             Page::Presets => self.presets_page(cx).into_any_element(),
             Page::Profile => self.profile_page(cx),
             Page::Event => pages::not_ported(&L!("Ивент")).into_any_element(),
@@ -720,6 +725,7 @@ impl Render for Shell {
             .children(self.preset_table_layer(cx))
             // over the windows: a look is named in a prompt over the hero's
             .children(self.lib_overlay_layer(cx))
+            .children(self.studio_layer(cx))
             .children(self.dialog_layer(cx))
             .children(self.toasts(cx))
             // feedback.css body.dropping: the hint over everything while files hang over the window

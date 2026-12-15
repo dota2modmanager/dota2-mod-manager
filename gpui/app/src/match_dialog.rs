@@ -534,6 +534,8 @@ impl Shell {
         } else if self.help_open || self.open_dropdown.is_some() {
             self.help_open = false;
             self.open_dropdown = None;
+        } else if self.studio.tool.is_some() {
+            self.studio_close(cx);
         } else if self.modal.is_some() {
             self.close_mod(cx);
         } else if self.items_hero.is_some() {

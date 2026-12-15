@@ -14,6 +14,9 @@ mod lib_pick;
 mod lib_select;
 pub use lib_menu::labels_from;
 mod mod_window;
+mod mod_window_actions;
+mod mod_window_info;
+mod mod_window_view;
 pub mod my_mods;
 mod pad;
 mod person;
@@ -37,6 +40,12 @@ mod settings_help;
 mod settings_look;
 mod settings_privacy;
 mod settings_tools;
+pub mod studio;
+mod studio_background;
+mod studio_grids;
+mod studio_match;
+mod studio_music;
+mod studio_rank;
 pub use settings::SettingsUi;
 pub mod widgets;
 
@@ -49,6 +58,7 @@ pub use items::{noimg, ItemView, ItemsUi};
 /// tokens.css `--rail-w`
 pub const RAIL_W: f32 = 218.;
 pub use mod_window::{forget_cards, note_card_bounds, ModWindow};
+pub use mod_window_info::ModWindowInfo;
 
 use crate::theme::*;
 

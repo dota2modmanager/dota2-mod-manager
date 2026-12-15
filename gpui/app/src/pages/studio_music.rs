@@ -1,0 +1,394 @@
+//! The own music window of the Workshop (renderer/catalog/music/MusicModal.tsx, song.ts,
+//! views/catalog/music.ts): the songs, where in the game they play, then the build. Each song added
+//! is kept by the core at once (music:keep), the build sends only ids. The web decodes any format
+//! with the browser; there is no decoder here, so MP3 and WAV go as they are, and there is no
+//! player: a song is not heard before it goes in.
+
+use base64::Engine;
+use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, SharedString};
+use serde_json::{json, Value};
+
+use super::studio::{clock, songs_words};
+use super::widgets::{btn, check_box, Btn, Size};
+use crate::chrome::ToastKind;
+use crate::icons::icon;
+use crate::theme::*;
+use crate::{L, Shell};
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum Role {
+    Calm,
+    Fight,
+    Roshan,
+}
+
+impl Role {
+    fn from(s: &str) -> Role {
+        match s {
+            "fight" => Role::Fight,
+            "roshan" => Role::Roshan,
+            _ => Role::Calm,
+        }
+    }
+
+    fn name(&self) -> &'static str {
+        match self {
+            Role::Calm => "calm",
+            Role::Fight => "fight",
+            Role::Roshan => "roshan",
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct Song {
+    /// the core's id once kept; None while still being read
+    id: Option<String>,
+    name: String,
+    seconds: f64,
+    role: Role,
+    /// tells a song apart while the list changes under a reply
+    token: u64,
+}
+
+pub struct MusicUi {
+    read: bool,
+    songs: Vec<Song>,
+    menu: bool,
+    game: bool,
+    installed: bool,
+    dirty: bool,
+    /// songs sent in this batch, for "done of all"
+    batch: usize,
+    building: bool,
+    next: u64,
+}
+
+impl Default for MusicUi {
+    fn default() -> Self {
+        MusicUi { read: false, songs: vec![], menu: true, game: true, installed: false, dirty: false, batch: 0, building: false, next: 0 }
+    }
+}
+
+/// song.ts duration for a WAV: the data's bytes over the byte rate, 0 when the header says nothing.
+pub fn wav_seconds(b: &[u8]) -> f64 {
+    if b.len() < 12 || &b[..4] != b"RIFF" || &b[8..12] != b"WAVE" {
+        return 0.;
+    }
+    let (mut rate, mut at) = (0u32, 12usize);
+    while at + 8 <= b.len() {
+        let size = u32::from_le_bytes([b[at + 4], b[at + 5], b[at + 6], b[at + 7]]);
+        match &b[at..at + 4] {
+            b"fmt " if at + 20 <= b.len() => rate = u32::from_le_bytes([b[at + 16], b[at + 17], b[at + 18], b[at + 19]]),
+            b"data" => return if rate > 0 { size as f64 / rate as f64 } else { 0. },
+            _ => {}
+        }
+        at += 8 + size as usize + (size as usize & 1);
+    }
+    0.
+}
+
+/// MusicModal.tsx `none`: the list leaves nothing the game would play, so Install gives the game's own music back.
+pub fn gives_back(songs: &[Song], menu: bool, game: bool) -> bool {
+    let calm = songs.iter().filter(|s| s.role == Role::Calm).count();
+    !(calm > 0 && (menu || game)) && calm == songs.len()
+}
+
+/// views/catalog/music.ts install: the songs the core builds from.
+pub fn install_list(songs: &[Song]) -> Value {
+    json!(songs.iter().filter_map(|s| s.id.as_ref().map(|id| {
+        let mut o = json!({ "id": id, "name": s.name, "role": s.role.name() });
+        // seconds is optional: left out when nothing could read it
+        if s.seconds > 0. {
+            o["seconds"] = json!(s.seconds.round());
+        }
+        o
+    })).collect::<Vec<_>>())
+}
+
+impl Shell {
+    /// views/catalog/music.ts openMusic: the songs on now.
+    fn studio_music_read(&mut self, cx: &mut Context<Self>) {
+        self.studio.music.read = true;
+        self.call("music:state", vec![], cx, |this, r, cx| match r {
+            Ok(v) => {
+                let m = &mut this.studio.music;
+                m.installed = v["installed"] == true;
+                m.menu = v["menu"] != false;
+                m.game = v["game"] != false;
+                m.songs = v["songs"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|s| {
+                        m.next += 1;
+                        Song {
+                            id: s["id"].as_str().map(str::to_string),
+                            name: s["name"].as_str().unwrap_or("").to_string(),
+                            seconds: s["seconds"].as_f64().unwrap_or(0.),
+                            role: Role::from(s["role"].as_str().unwrap_or("calm")),
+                            token: m.next,
+                        }
+                    })
+                    .collect();
+                this.studio.music_state = Some(v);
+            }
+            Err(e) => this.toast(e, ToastKind::Error, cx),
+        });
+    }
+
+    /// music.ts add: the files are picked and read off the window's thread, then each is kept.
+    fn studio_music_add(&mut self, cx: &mut Context<Self>) {
+        if self.studio.music.songs.iter().any(|s| s.id.is_none()) {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            let got = cx
+                .background_executor()
+                .spawn(async move {
+                    let files = rfd::FileDialog::new().set_title("MP3, WAV").add_filter("MP3, WAV", &["mp3", "wav"]).pick_files().unwrap_or_default();
+                    files
+                        .into_iter()
+                        .map(|p| {
+                            let name = p.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                            let full = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                            std::fs::read(&p)
+                                .map(|b| (name, wav_seconds(&b), base64::engine::general_purpose::STANDARD.encode(b)))
+                                .map_err(|e| format!("{full}: {e}"))
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                let ok: Vec<_> = got.into_iter().filter_map(|r| r.map_err(|e| this.toast(e, ToastKind::Error, cx)).ok()).collect();
+                this.studio.music.batch = ok.len();
+                for (name, seconds, b64) in ok {
+                    let m = &mut this.studio.music;
+                    m.next += 1;
+                    let token = m.next;
+                    m.songs.push(Song { id: None, name, seconds, role: Role::Calm, token });
+                    m.dirty = true;
+                    this.call("music:keep", vec![json!({ "$b64": b64 })], cx, move |this, r, cx| {
+                        let m = &mut this.studio.music;
+                        match r {
+                            Ok(v) => {
+                                if let Some(s) = m.songs.iter_mut().find(|s| s.token == token) {
+                                    s.id = v["id"].as_str().map(str::to_string);
+                                }
+                            }
+                            Err(e) => {
+                                // a song that could not be read leaves the list
+                                m.songs.retain(|s| s.token != token);
+                                this.toast(e, ToastKind::Error, cx);
+                            }
+                        }
+                    });
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn studio_music_install(&mut self, cx: &mut Context<Self>) {
+        let m = &mut self.studio.music;
+        if m.building || m.songs.iter().any(|s| s.id.is_none()) {
+            return;
+        }
+        m.building = true;
+        let (list, menu, game) = (install_list(&m.songs), m.menu, m.game);
+        let n = m.songs.len();
+        self.call("music:install", vec![list, json!(menu), json!(game)], cx, move |this, r, cx| {
+            this.studio.music.building = false;
+            match r {
+                Ok(v) => {
+                    let on = !v["record"].is_null();
+                    this.toast(if on { L!("Собрано и стоит в «Моих модах»") } else { L!("Музыка как в игре") }, ToastKind::Ok, cx);
+                    this.studio.music.installed = on;
+                    this.studio.music.dirty = false;
+                    this.studio.music_state = Some(json!({ "installed": on, "songs": vec![Value::Null; if on { n } else { 0 }] }));
+                }
+                Err(e) => this.toast(e, ToastKind::Error, cx),
+            }
+        });
+        cx.notify();
+    }
+
+    fn studio_music_row(&mut self, i: usize, s: &Song, cx: &mut Context<Self>) -> AnyElement {
+        let role_btn = |id: String, ic: &'static str, label: String, on: bool, role: Role, cx: &mut Context<Self>| {
+            let to = if on { Role::Calm } else { role };
+            div()
+                .id(SharedString::from(id))
+                .h(px(26.))
+                .px(px(10.))
+                .flex()
+                .items_center()
+                .gap(px(5.))
+                .rounded_full()
+                .border_1()
+                .border_color(border())
+                .text_size(px(TEXT_XS))
+                .text_color(if on { primary() } else { muted() })
+                .when(on, |d| d.bg(primary_dim()))
+                .cursor_pointer()
+                .child(icon(ic, 14.))
+                .child(label)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(s) = this.studio.music.songs.get_mut(i) {
+                        s.role = to.clone();
+                        this.studio.music.dirty = true;
+                    }
+                    cx.notify();
+                }))
+        };
+        div()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .px(px(12.))
+            .py(px(8.))
+            .rounded(px(RADIUS_SM))
+            .bg(surface())
+            .border_1()
+            .border_color(border())
+            .child(div().flex_1().min_w_0().truncate().text_size(px(TEXT_SM)).font_weight(FontWeight::MEDIUM).child(s.name.clone()))
+            .child(role_btn(format!("musicFight{i}"), "swords", L!("Для драк"), s.role == Role::Fight, Role::Fight, cx))
+            .child(role_btn(format!("musicRoshan{i}"), "pets", L!("Для Рошана"), s.role == Role::Roshan, Role::Roshan, cx))
+            .child(div().w(px(40.)).text_size(px(TEXT_XS)).text_color(faint()).child(if s.id.is_some() { clock(s.seconds) } else { String::new() }).when(s.id.is_none(), |d| d.child(icon("progress_activity", 14.))))
+            .child(
+                div()
+                    .id(SharedString::from(format!("musicRemove{i}")))
+                    .size(px(24.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .text_color(muted())
+                    .cursor_pointer()
+                    .hover(|s| s.bg(alpha(danger(), 0.85)).text_color(white()))
+                    .child(icon("close", 16.))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if i < this.studio.music.songs.len() {
+                            this.studio.music.songs.remove(i);
+                            this.studio.music.dirty = true;
+                        }
+                        cx.notify();
+                    })),
+            )
+            .into_any_element()
+    }
+
+    /// MusicModal: the add button, the list, the two places and the build.
+    pub fn studio_music_body(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        if !self.studio.music.read {
+            self.studio_music_read(cx);
+        }
+        let songs = self.studio.music.songs.clone();
+        let (menu, game, installed, dirty, building) = (self.studio.music.menu, self.studio.music.game, self.studio.music.installed, self.studio.music.dirty, self.studio.music.building);
+        let pending = songs.iter().filter(|s| s.id.is_none()).count();
+        let total: f64 = songs.iter().map(|s| s.seconds).sum();
+        let none = gives_back(&songs, menu, game);
+        let mut list = div().flex().flex_col().gap(px(6.));
+        for (i, s) in songs.iter().enumerate() {
+            list = list.child(self.studio_music_row(i, s, cx));
+        }
+        if songs.is_empty() {
+            list = list.child(
+                div().flex().items_center().justify_center().gap(px(8.)).py(px(18.)).text_size(px(TEXT_SM)).text_color(muted()).child(icon("library_music", 20.)).child(L!("Пока пусто: добавь MP3, WAV, FLAC или OGG")),
+            );
+        }
+        let place = |id: &'static str, label: String, on: bool, set: fn(&mut Shell, bool), cx: &mut Context<Self>| {
+            div()
+                .id(id)
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .text_size(px(TEXT_SM))
+                .cursor_pointer()
+                .child(check_box(on, false))
+                .child(label)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    set(this, !on);
+                    this.studio.music.dirty = true;
+                    cx.notify();
+                }))
+        };
+        let install = if building || pending > 0 {
+            let label = if building { L!("Собираю музыку…") } else { L!("Готовлю песни… {0} из {1}", self.studio.music.batch - pending.min(self.studio.music.batch), self.studio.music.batch) };
+            Shell::studio_busy_btn("musicInstallBtn", label).into_any_element()
+        } else {
+            let label = if none && installed { L!("Вернуть музыку игры") } else if installed { L!("Обновить") } else { L!("Поставить") };
+            btn("musicInstallBtn", Btn::Primary, Size::Md, Some(if none && installed { "music_off" } else { "download" }), label)
+                .when(!dirty, |d| d.opacity(0.45))
+                .when(dirty, |d| d.on_click(cx.listener(|this, _, _, cx| this.studio_music_install(cx))))
+                .into_any_element()
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(13.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(btn("musicAddBtn", Btn::Plain, Size::Md, Some("library_add"), L!("Добавить песни…")).on_click(cx.listener(|this, _, _, cx| this.studio_music_add(cx))))
+                    .when(!songs.is_empty(), |d| d.child(div().text_size(px(TEXT_SM)).text_color(muted()).child(format!("{} · {}", songs_words(songs.len()), clock(total))))),
+            )
+            .child(list)
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(18.))
+                    .child(place("musicMenu", L!("В главном меню"), menu, |this, v| this.studio.music.menu = v, cx))
+                    .child(place("musicGame", L!("В матче, в спокойные минуты"), game, |this, v| this.studio.music.game = v, cx)),
+            )
+            .child(Shell::studio_actions().child(install))
+            .child(Shell::studio_note(L!("Дота сама понимает, когда началась драка, и переключает музыку: песни с пометкой «Для драк» играют в драках, «Для Рошана» — пока бьют Рошана, остальные в меню и в спокойные минуты матча. Без таких песен драки и Рошан звучат как в игре. Песню игра выбирает случайно, в любом музыкальном наборе. Сборка идёт через компилятор Valve и для десятка песен занимает минуту-другую.")))
+            .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn song(id: Option<&str>, role: Role) -> Song {
+        Song { id: id.map(str::to_string), name: "a".into(), seconds: 90.4, role, token: 1 }
+    }
+
+    fn wav(rate: u32, data: usize) -> Vec<u8> {
+        let mut b = b"RIFF\0\0\0\0WAVEfmt ".to_vec();
+        b.extend_from_slice(&16u32.to_le_bytes());
+        b.extend_from_slice(&[1, 0, 2, 0]);
+        b.extend_from_slice(&44100u32.to_le_bytes());
+        b.extend_from_slice(&rate.to_le_bytes());
+        b.extend_from_slice(&[4, 0, 16, 0]);
+        b.extend_from_slice(b"data");
+        b.extend_from_slice(&(data as u32).to_le_bytes());
+        b
+    }
+
+    #[test]
+    fn wav_length_is_the_data_over_the_byte_rate() {
+        assert_eq!(wav_seconds(&wav(176400, 176400 * 3)), 3.);
+        assert_eq!(wav_seconds(b"ID3 not a wav"), 0.);
+    }
+
+    #[test]
+    fn only_calm_songs_in_no_place_give_the_game_back() {
+        assert!(gives_back(&[], true, true));
+        assert!(gives_back(&[song(None, Role::Calm)], false, false));
+        assert!(!gives_back(&[song(None, Role::Calm)], true, false));
+        assert!(!gives_back(&[song(None, Role::Fight)], false, false));
+    }
+
+    #[test]
+    fn the_build_list_names_kept_songs_with_whole_seconds() {
+        let l = install_list(&[song(Some("ab"), Role::Roshan), song(None, Role::Calm)]);
+        assert_eq!(l, json!([{ "id": "ab", "name": "a", "seconds": 90.0, "role": "roshan" }]));
+        let l = install_list(&[song(Some("cd"), Role::Calm)].map(|mut s| { s.seconds = 0.; s }));
+        assert_eq!(l, json!([{ "id": "cd", "name": "a", "role": "calm" }]));
+    }
+}

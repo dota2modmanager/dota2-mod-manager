@@ -59,13 +59,14 @@ mod's window once the catalog is in.
 | --- | --- |
 | Title bar, status bar | Match mode's pill and dialog, with "Plan to play as"; tabs, the Mods switch (`mods:setMaster`), Play (`game:launch`), the progress bar, the search across the catalog |
 | Catalog | Category rail, front page (recently added, category tiles), a category's mod cards |
-| Mod window | Picture, styles, Install (`mods:install`) and Remove. Tools, guides and sites do not open yet |
+| Mod window | Picture, styles, install and remove, favourites and likes, the author, a pack's members, tools and links, the menu's panels. Sounds are listed but not played; no video, 3D, saving of an own pack |
 | My mods | As the web window: switches, packs, foreign files, import by button or drop, load order, the right-button menu, names of the user's own, the items inside any VPK with a switch each, adding to a pack, what covers what, keys over the rows. The install check says less than check.ts; no Recolour or other editors from the menu yet |
 | Settings | All of SettingsScreen.tsx's blocks but the interface scale, themes from a file and the problem report; the game language is shown only |
 | Presets | As the web window: save, apply (asking for the item table first), install a received one, the share window, what is inside, the right-button menu, community presets. No picture of a preset yet |
 | Items | Heroes by attribute with their portraits, a hero's slots, each slot's items with their icons and rarity, chosen on several slots and put on in one write (`cosmetics:pickMany`), taken off with a press (`mods:remove`), a hero's sets put on whole (`cosmetics:pickSet`). Styles, effects, another item's effect, the item to replace, saved and random looks, dress all and undo, the gems' colours (`arcana:install`), each hero's pedestal, the looks match mode keeps out of the game marked as paused |
 | Profile | Sign-in, the head, works, links, badges, privacy, another person's page, moderation. Built and unit-tested, not looked at signed in |
-| Workshop, event | Not yet |
+| Workshop | The screen; looks in a match, wards and couriers, Dota Plus and chat, hero grids, rank, own menu background, own music. The greyed tiles are not ported. The background takes a ready .webm only and music MP3 and WAV only: the web window encodes VP9 and decodes sound with the browser (encode.ts, song.ts), GPUI has neither |
+| Event | Not yet |
 | Hero preview | Not yet: mm-render draws it off-screen, the window has to show its frames |
 
 ## Porting a feature from the Node.js app
@@ -159,11 +160,11 @@ Next, in rough order:
 
 1. Measure `files.build` (item_files_service.rs) and the pak write, which the timing test does not
    cover yet.
-2. The gaps in the table above: the mod window.
+2. The gaps in the table above. An encoder for the Workshop's background is to be chosen.
 3. The Items rail's highlight still jumps; the catalog's does not.
 4. Resizing: check every page at 900x560 (the minimum) and around 1100 px, where the web window
    switches layouts (hub columns, wardrobe stage).
-5. Not ported: Workshop (recolouring a hero, `hero-paint.ts`, with it), Event, hero 3D preview (mm-render frames into the window).
+5. Not ported: the Workshop's editors (recolouring a hero, `hero-paint.ts`, with it), Event, hero 3D preview (mm-render frames into the window).
 
 How we test the window without touching the desktop: run it on Xvfb with lavapipe
 (`VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`, `DISPLAY=:77`), drive it with xdotool on
