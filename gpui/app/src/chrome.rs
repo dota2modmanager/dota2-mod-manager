@@ -1,102 +1,476 @@
-//! What is not a page (renderer/shell/): the title bar, the progress bar and the status bar.
+//! What is not a page (renderer/index.html, styles/shell.css, styles/feedback.css): the title bar
+//! with the window's own buttons, the status bar, the progress card over it and the toasts. The
+//! window has no frame of the system's, as the Electron one has none: the bar moves it, its edges
+//! resize it.
 
-use gpui::{div, prelude::*, px, relative, Context, Div, FontWeight, SharedString};
+use gpui::{
+    div, img, linear_color_stop, linear_gradient, point, prelude::*, px, relative, svg, AnyElement, BoxShadow,
+    Context, CursorStyle, Decorations, Div, FontWeight, MouseButton, Pixels, Point, ResizeEdge, SharedString, Size,
+    Window,
+};
 use serde_json::json;
 
+use crate::icons::icon;
 use crate::theme::*;
-use crate::{Page, Shell, Status};
+use crate::{Page, Shell, Toast, L};
+
+/// tokens.css `--tb-h`, `--status-h`
+pub const TB_H: f32 = 48.;
+pub const STATUS_H: f32 = 50.;
+/// how far in from the window's edge a press resizes it
+const EDGE: f32 = 6.;
+
+/// `.tb-tab`: a place, its underline drawn when it is the open one.
+fn tab_look(active: bool) -> Div {
+    div()
+        .relative()
+        .flex_none()
+        .h_full()
+        .px(px(13.))
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .cursor_pointer()
+        .text_size(px(13.5))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(if active { text() } else { muted() })
+        .hover(|s| s.text_color(text()))
+        .when(active, |d| {
+            d.child(
+                div()
+                    .absolute()
+                    .left(px(10.))
+                    .right(px(10.))
+                    .bottom_0()
+                    .h(px(2.))
+                    .rounded_t(px(2.))
+                    .bg(linear_gradient(90., linear_color_stop(primary(), 0.), linear_color_stop(accent(), 1.)))
+                    .shadow(vec![shadow_of(primary_glow(), 0., -2., 12.)]),
+            )
+        })
+}
+
+/// `.tb-badge`
+fn badge(n: usize) -> Div {
+    div()
+        .px(px(6.))
+        .py(px(1.))
+        .rounded_full()
+        .bg(primary_dim())
+        .text_color(primary())
+        .text_size(px(10.5))
+        .line_height(px(14.))
+        .child(n.to_string())
+}
+
+/// `.tb-new`: the dot of a place with something not seen yet
+pub fn new_dot() -> Div {
+    div().size(px(7.)).flex_none().rounded_full().bg(primary()).shadow(vec![shadow_of(primary_glow(), 0., 0., 8.)])
+}
+
+pub fn resize_edge(pos: Point<Pixels>, size: Size<Pixels>) -> Option<ResizeEdge> {
+    let e = px(EDGE);
+    let (top, bottom, left, right) = (pos.y < e, pos.y > size.height - e, pos.x < e, pos.x > size.width - e);
+    Some(match (top, bottom, left, right) {
+        (true, _, true, _) => ResizeEdge::TopLeft,
+        (true, _, _, true) => ResizeEdge::TopRight,
+        (_, true, true, _) => ResizeEdge::BottomLeft,
+        (_, true, _, true) => ResizeEdge::BottomRight,
+        (true, ..) => ResizeEdge::Top,
+        (_, true, ..) => ResizeEdge::Bottom,
+        (_, _, true, _) => ResizeEdge::Left,
+        (_, _, _, true) => ResizeEdge::Right,
+        _ => return None,
+    })
+}
+
+pub fn edge_cursor(edge: ResizeEdge) -> CursorStyle {
+    match edge {
+        ResizeEdge::Top | ResizeEdge::Bottom => CursorStyle::ResizeUpDown,
+        ResizeEdge::Left | ResizeEdge::Right => CursorStyle::ResizeLeftRight,
+        ResizeEdge::TopLeft | ResizeEdge::BottomRight => CursorStyle::ResizeUpLeftDownRight,
+        ResizeEdge::TopRight | ResizeEdge::BottomLeft => CursorStyle::ResizeUpRightDownLeft,
+    }
+}
 
 impl Shell {
-    pub fn titlebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let tab = |id: &'static str, label: SharedString, page: Page, badge: Option<usize>, cx: &mut Context<Self>| {
-            let active = self.page == page;
-            div()
+    pub fn titlebar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let width = window.viewport_size().width.to_f64() as f32;
+        let ru = crate::i18n::lang() == crate::i18n::Lang::Ru;
+        // titlebar.ts drops the wordmark, then the name, when the bar runs out of room: worked out
+        // here from the window's width, the Russian tabs being the longer
+        let (show_sub, show_title) = if ru { (width >= 1560., width >= 1490.) } else { (width >= 1400., width >= 1320.) };
+
+        let tab = |id: &'static str, label: String, page: Page, extra: Option<AnyElement>, this: &Self, cx: &mut Context<Self>| {
+            tab_look(this.page == page)
                 .id(id)
-                .h_full()
-                .px_3()
-                .flex()
-                .items_center()
-                .gap_2()
-                .cursor_pointer()
-                .text_size(px(15.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(if active { text() } else { muted() })
-                .border_b_2()
-                .border_color(if active { primary() } else { gpui::transparent_black().into() })
-                .hover(|s| s.text_color(text()))
                 .child(label)
-                .when_some(badge.filter(|n| *n > 0), |d, n| {
-                    d.child(
-                        div()
-                            .px(px(6.))
-                            .rounded_full()
-                            .bg(surface_hover())
-                            .text_size(px(11.))
-                            .text_color(muted())
-                            .child(n.to_string()),
-                    )
-                })
+                .children(extra)
                 .on_click(cx.listener(move |this, _, _, cx| this.go(page, cx)))
         };
         let installed = self.installed.len();
+        let mascot = self.mascot(cx);
+        let account = self.account_chip(cx);
+        let decorated = matches!(window.window_decorations(), Decorations::Client { .. });
+
         div()
-            .h(px(48.))
+            .id("titlebar")
+            .h(px(TB_H))
             .flex_none()
             .flex()
             .items_center()
-            .gap_2()
-            .px_4()
+            .gap(px(14.))
+            .pl(px(14.))
+            .bg(alpha(bg_base(), 0.78))
             .border_b_1()
             .border_color(border())
+            .when_some(palette().trim, |d, (a, b)| {
+                d.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom(px(-1.))
+                        .h(px(2.))
+                        .bg(linear_gradient(90., linear_color_stop(a, 0.), linear_color_stop(b, 1.))),
+                )
+            })
+            // the bar moves the window: armed by a press, started by the move after it, so a click
+            // on a tab stays a click
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, e: &gpui::MouseDownEvent, window, _| {
+                if e.click_count == 2 {
+                    window.zoom_window();
+                } else {
+                    this.drag_armed = true;
+                }
+            }))
+            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, _| this.drag_armed = false))
+            .on_mouse_move(cx.listener(|this, e: &gpui::MouseMoveEvent, window, _| {
+                if this.drag_armed && e.pressed_button == Some(MouseButton::Left) {
+                    this.drag_armed = false;
+                    window.start_window_move();
+                }
+            }))
             .child(
                 div()
-                    .id("home")
                     .flex()
                     .items_center()
                     .gap_2()
-                    .mr_4()
-                    .cursor_pointer()
-                    .child(div().text_size(px(16.)).font_weight(FontWeight::BOLD).child("Mod Manager"))
+                    .flex_none()
                     .child(
                         div()
+                            .id("tbHome")
+                            .h(px(30.))
                             .px_2()
-                            .rounded_full()
-                            .bg(primary_dim())
-                            .border_1()
-                            .border_color(border())
-                            .text_size(px(11.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(primary())
-                            .child("DOTA 2"),
+                            .ml(px(-8.))
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .rounded(px(RADIUS_SM))
+                            .cursor_pointer()
+                            .hover(|s| s.bg(surface_hover()))
+                            .child(svg().path("logo.svg").size(px(20.)).text_color(primary()))
+                            .when(show_title, |d| {
+                                d.child(
+                                    div()
+                                        .font_family(HEAD)
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_size(px(13.5))
+                                        .text_color(if self.page == Page::Home { primary() } else { text() })
+                                        .child(L!("Менеджер модов")),
+                                )
+                            })
+                            .when(show_sub, |d| {
+                                d.child(
+                                    div()
+                                        .px(px(7.))
+                                        .py(px(2.))
+                                        .rounded_full()
+                                        .border_1()
+                                        .border_color(primary_dim())
+                                        .bg(primary_dim())
+                                        .text_size(px(10.))
+                                        .line_height(px(12.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(primary())
+                                        .child("DOTA 2"),
+                                )
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| this.go(Page::Home, cx))),
                     )
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.category = None;
-                        this.go(Page::Catalog, cx);
-                    })),
+                    .children(mascot),
             )
-            .child(tab("t-catalog", "Catalog".into(), Page::Catalog, None, cx))
-            .child(tab("t-items", "Items".into(), Page::Items, None, cx))
-            .child(tab("t-workshop", "Workshop".into(), Page::Workshop, None, cx))
-            .child(tab("t-mymods", "My mods".into(), Page::MyMods, Some(installed), cx))
-            .child(tab("t-presets", "Presets".into(), Page::Presets, None, cx))
-            .child(tab("t-settings", "Settings".into(), Page::Settings, None, cx))
-            .child(div().flex_1())
             .child(
                 div()
-                    .w(px(210.))
-                    .h(px(32.))
-                    .px_3()
+                    .h_full()
+                    .flex()
+                    .gap(px(2.))
+                    .min_w_0()
+                    .child(tab("t-catalog", L!("Каталог"), Page::Catalog, None, self, cx))
+                    .child(tab("t-items", L!("Предметы"), Page::Items, None, self, cx))
+                    .child(tab(
+                        "t-studio",
+                        L!("Мастерская"),
+                        Page::Workshop,
+                        self.studio_new.then(|| new_dot().into_any_element()),
+                        self,
+                        cx,
+                    ))
+                    .child(tab(
+                        "t-library",
+                        L!("Мои моды"),
+                        Page::MyMods,
+                        (installed > 0).then(|| badge(installed).into_any_element()),
+                        self,
+                        cx,
+                    ))
+                    .child(tab("t-presets", L!("Пресеты"), Page::Presets, None, self, cx))
+                    .when(self.event_on, |d| {
+                        d.child(
+                            tab_look(self.page == Page::Event)
+                                .id("t-event")
+                                .child(icon("ac_unit", 17.))
+                                .child(L!("Ивент"))
+                                .on_click(cx.listener(|this, _, _, cx| this.go(Page::Event, cx))),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .id("helpBtn")
+                    .size(px(32.))
+                    .flex_none()
                     .flex()
                     .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .cursor_pointer()
+                    .text_color(if self.help_open { text() } else { faint() })
+                    .when(self.help_open, |d| d.bg(state_active()))
+                    .hover(|s| s.text_color(text()).bg(state_hover()))
+                    .child(icon("help", 20.))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.help_open = !this.help_open;
+                        cx.notify();
+                    })),
+            )
+            .child(
+                tab_look(self.page == Page::Settings)
+                    .id("t-settings")
+                    .child(icon("settings", 20.))
+                    .on_click(cx.listener(|this, _, _, cx| this.go(Page::Settings, cx))),
+            )
+            .child(div().flex_1().h_full())
+            .child({
+                let focused = self.search_input.read(cx).is_focused(window);
+                div()
+                    .w(px(if focused { 300. } else { 210. }))
+                    .min_w(px(42.))
+                    .h(px(32.))
+                    .px(px(12.))
+                    .flex()
+                    .flex_shrink(1.)
+                    .items_center()
+                    .gap(px(7.))
                     .rounded_full()
                     .bg(surface())
                     .border_1()
+                    .border_color(if focused { primary() } else { border() })
+                    .child(icon("search", 16.).text_color(faint()))
+                    .child(div().flex_1().min_w_0().text_size(px(13.)).child(self.search_input.clone()))
+                    .when(!self.query.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .id("clearSearch")
+                                .cursor_pointer()
+                                .text_color(faint())
+                                .hover(|s| s.text_color(text()))
+                                .child(icon("close", 14.))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.search_input.update(cx, |i, cx| i.set_text("", cx));
+                                })),
+                        )
+                    })
+            })
+            .child(
+                // `.tb-queue`: the install list; grey until a mod is put on it
+                div()
+                    .h(px(32.))
+                    .px(px(12.))
+                    .ml(px(-4.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .rounded_full()
+                    .border_1()
                     .border_color(border())
-                    .child(self.search_input.clone()),
+                    .bg(surface())
+                    .text_color(faint())
+                    .child(icon("playlist_add_check", 18.)),
+            )
+            .children(account)
+            .when(decorated, |d| d.child(self.window_controls(cx)))
+            .when(!decorated, |d| d.child(div().w(px(4.))))
+    }
+
+    /// `.tb-controls`: minimize, maximize and close in a capsule of their own.
+    fn window_controls(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let ctl = |id: &'static str, path: &'static str| {
+            div()
+                .id(id)
+                .w(px(34.))
+                .h(px(26.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .cursor_pointer()
+                .text_color(muted())
+                .hover(|s| s.bg(surface_hover()).text_color(text()))
+                .child(svg().path(path).size(px(12.)).text_color(gpui::Hsla::from(muted())))
+        };
+        let close_tint = mix(danger(), 0.7, muted());
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(2.))
+            .h(px(32.))
+            .px(px(3.))
+            .mr(px(10.))
+            .rounded_full()
+            .border_1()
+            .border_color(border())
+            .bg(surface())
+            .child(ctl("winMin", "win-min.svg").on_click(|_, window, _| window.minimize_window()))
+            .child(ctl("winMax", "win-max.svg").on_click(|_, window, _| window.zoom_window()))
+            .child(
+                div()
+                    .id("winClose")
+                    .w(px(34.))
+                    .h(px(26.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .cursor_pointer()
+                    .group("close")
+                    .hover(|s| s.bg(danger()))
+                    .child(
+                        svg()
+                            .path("win-close.svg")
+                            .size(px(12.))
+                            .text_color(close_tint)
+                            .group_hover("close", |s| s.text_color(white())),
+                    )
+                    .on_click(cx.listener(|_, _, window, _| window.remove_window())),
             )
     }
 
-    /// `#progressBar`: what the core is doing, filled as far as it has counted.
+    /// `.tb-mascot`: the face of the hero whose colours the window wears.
+    fn mascot(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let rel = self.catalog.mascot(crate::data::mascot_hero(&self.settings.theme));
+        let pic = self.picture_full(&rel, cx)?;
+        Some(
+            div()
+                .id("themeMascot")
+                .flex_none()
+                .cursor_pointer()
+                .child(img(pic).size(px(22.)))
+                .on_click(cx.listener(|this, _, _, cx| this.next_theme(cx)))
+                .into_any_element(),
+        )
+    }
+
+    /// `.tb-user` signed in, `.tb-login` signed out.
+    fn account_chip(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let acc = self.account.as_ref()?;
+        let chip = div()
+            .id("tbAccount")
+            .h(px(32.))
+            .px(px(13.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(7.))
+            .rounded_full()
+            .border_1()
+            .border_color(border())
+            .bg(surface())
+            .text_color(muted())
+            .text_size(px(12.5))
+            .font_weight(FontWeight::SEMIBOLD)
+            .cursor_pointer()
+            .hover(|s| s.bg(surface_hover()).border_color(border_strong()).text_color(text()));
+        let chip = match &acc.name {
+            Some(name) => chip
+                .children(acc.avatar.clone().map(|a| img(a).size(px(20.)).rounded_full()))
+                .child(div().max_w(px(96.)).truncate().child(name.clone()))
+                .on_click(cx.listener(|this, _, _, cx| this.go(Page::Profile, cx))),
+            None => chip.child(icon("login", 17.)).child(L!("Войти")),
+        };
+        Some(chip.into_any_element())
+    }
+
+    /// The help menu under its button (`.tb-menu`): the wiki and the Discord.
+    pub fn help_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.help_open {
+            return None;
+        }
+        let ru = crate::i18n::lang() == crate::i18n::Lang::Ru;
+        let item = |id: &'static str, ic: &'static str, label: String, url: String| {
+            let out = !url.is_empty();
+            div()
+                .id(id)
+                .w_full()
+                .px_3()
+                .py_2()
+                .flex()
+                .items_center()
+                .gap_2()
+                .rounded(px(RADIUS_XS))
+                .text_size(px(TEXT_SM))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(muted())
+                .cursor_pointer()
+                .hover(|s| s.bg(state_hover()).text_color(text()))
+                .child(icon(ic, 20.).text_color(primary()))
+                .child(label)
+                .when(out, |d| d.child(div().ml_auto().child(icon("open_in_new", 16.).text_color(faint()))))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if !url.is_empty() {
+                        let _ = crate::backend::open_with_system(&url);
+                    }
+                    this.help_open = false;
+                    cx.notify();
+                }))
+        };
+        // ui/help.ts: the catalog's own addresses when its news carry them, these otherwise
+        let wiki = self.catalog.news_url("wiki").unwrap_or_else(|| format!("https://d2pfxwiki.pages.dev/{}", if ru { "ru/" } else { "en/" }));
+        let discord = self.catalog.news_url("discord.").unwrap_or_else(|| "https://discord.gg/PBvG8D9MxT".into());
+        let site = if ru { "https://dota2modmanager.com/ru/" } else { "https://dota2modmanager.com/" };
+        Some(
+            div()
+                .absolute()
+                .top(px(TB_H + 4.))
+                .left(px(self.help_x))
+                .min_w(px(176.))
+                .p_1()
+                .rounded(px(RADIUS_SM))
+                .border_1()
+                .border_color(border())
+                .bg(surface_solid())
+                .shadow(vec![shadow_of(shadow_ink(0.55), 0., 10., 34.)])
+                .child(item("helpReport", "bug_report", L!("Сообщить о проблеме"), String::new()))
+                .child(item("helpWiki", "menu_book", L!("Вики"), wiki))
+                .child(item("helpDiscord", "forum", "Discord".into(), discord))
+                .child(item("helpSite", "public", L!("Сайт программы"), site.into()))
+                .into_any_element(),
+        )
+    }
+
+    /// `#progressBar`: a card over the status bar while the core works, filled as far as it counted.
     pub fn progress_bar(&self) -> Option<Div> {
         let p = self.progress.as_ref()?;
         let words = match &p.stage {
@@ -104,127 +478,252 @@ impl Shell {
             Some(stage) => stage.clone(),
             None => p.label.clone(),
         };
+        let left = if self.page_has_rail() { crate::pages::RAIL_W + 27. } else { 27. };
         Some(
             div()
-                .flex_none()
-                .px_4()
-                .py_2()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .border_t_1()
-                .border_color(border())
-                .text_size(px(13.))
+                .absolute()
+                .left(px(left))
+                .right(px(22.))
+                .bottom(px(STATUS_H + 12.))
+                .px(px(16.))
+                .py(px(10.))
+                .rounded(px(RADIUS_SM))
+                .border_1()
+                .border_color(border_strong())
+                .bg(gpui::rgba(0x101018e6))
+                .shadow(vec![shadow_of(shadow_ink(0.55), 0., 10., 34.)])
                 .child(
                     div()
                         .flex()
-                        .justify_between()
-                        .child(words)
-                        .when_some(p.fraction, |d, f| d.child(div().text_color(muted()).child(format!("{:.0}%", f * 100.)))),
+                        .mb(px(6.))
+                        .text_size(px(12.))
+                        .text_color(muted())
+                        .child(div().text_color(text()).font_weight(FontWeight::MEDIUM).child(words))
+                        .child(div().ml_auto().children(p.count.clone())),
                 )
                 .child(
-                    div().h(px(4.)).w_full().rounded_full().bg(surface_hover()).child(
+                    div().h(px(4.)).w_full().rounded(px(3.)).bg(surface_hover()).overflow_hidden().child(
                         div()
                             .h_full()
-                            .rounded_full()
-                            .bg(primary())
+                            .rounded(px(3.))
+                            .bg(linear_gradient(90., linear_color_stop(primary(), 0.), linear_color_stop(accent(), 1.)))
                             .w(relative(p.fraction.unwrap_or(1.).clamp(0., 1.))),
                     ),
                 ),
         )
     }
 
-    pub fn statusbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// `#toasts`: the last words of the core, top right under the title bar.
+    pub fn toasts(&self, cx: &mut Context<Self>) -> Option<Div> {
+        if self.toasts.is_empty() {
+            return None;
+        }
+        Some(
+            div()
+                .absolute()
+                .right(px(18.))
+                .top(px(TB_H + 8.))
+                .flex()
+                .flex_col()
+                .gap_2()
+                .children(self.toasts.iter().map(|t| {
+                    let id = t.id;
+                    div()
+                        .id(("toast", id))
+                        .max_w(px(380.))
+                        .px(px(16.))
+                        .py(px(12.))
+                        .rounded(px(RADIUS_XS))
+                        .border_1()
+                        .border_color(border_strong())
+                        .bg(gpui::rgba(0x101018eb))
+                        .text_size(px(TEXT_SM))
+                        .text_color(text())
+                        .relative()
+                        .overflow_hidden()
+                        .child(div().absolute().left_0().top_0().bottom_0().w(px(3.)).bg(match t.kind {
+                            ToastKind::Ok => success(),
+                            ToastKind::Info => warning(),
+                            ToastKind::Error => danger(),
+                        }))
+                        .cursor_pointer()
+                        .child(t.text.clone())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.toasts.retain(|t| t.id != id);
+                            cx.notify();
+                        }))
+                })),
+        )
+    }
+
+    pub fn statusbar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let (dot, label) = match (&self.dota_path, self.dota_running) {
-            (Some(_), true) => (primary(), "Dota 2 is running"),
-            (Some(_), false) => (success(), "Dota 2 found"),
-            (None, _) => (danger(), "Looking for Dota 2…"),
-        };
-        let note: Option<(SharedString, bool)> = match (&self.notice, &self.status) {
-            (Some(e), _) => Some((e.clone().into(), true)),
-            (None, Status::Loading) => Some(("loading the catalog…".into(), false)),
-            (None, Status::Ready { stale: Some(e) }) => Some((format!("catalog from cache ({e})").into(), false)),
-            (None, Status::Failed(e)) => Some((format!("catalog failed: {e}").into(), true)),
-            (None, Status::Ready { stale: None }) => None,
+            (Some(_), true) => (warning(), L!("Dota 2 открыта: закрой её, чтобы ставить моды")),
+            (Some(_), false) => (success(), L!("Dota 2 найдена")),
+            (None, _) => (danger(), L!("Dota 2 не найдена — укажи путь в настройках")),
         };
         let mods_on = !self.master_off;
+        let match_on = self.match_on;
+        let group = || {
+            div()
+                .flex()
+                .items_stretch()
+                .h(px(34.))
+                .rounded_full()
+                .border_1()
+                .border_color(border())
+                .bg(surface())
+                .overflow_hidden()
+        };
+        let part = |id: &'static str| {
+            div()
+                .id(id)
+                .h_full()
+                .px_4()
+                .flex()
+                .items_center()
+                .gap_2()
+                .text_size(px(TEXT_SM))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(muted())
+                .cursor_pointer()
+                .hover(|s| s.bg(surface_hover()).text_color(text()))
+        };
         div()
-            .h(px(48.))
+            .h(px(STATUS_H))
             .flex_none()
             .flex()
             .items_center()
-            .gap_2()
-            .px_4()
+            .gap(px(10.))
+            .pl_4()
+            .pr_3()
             .border_t_1()
             .border_color(border())
-            .text_size(px(13.))
-            .child(div().size(px(8.)).rounded_full().bg(dot))
-            .child(label)
-            .when_some(note, |d, (n, bad)| {
-                d.child(div().min_w_0().truncate().text_color(if bad { danger() } else { faint() }).child(n))
-            })
-            .child(div().flex_1())
-            .child(pill_button("Mods folder").id("modsfolder").on_click(cx.listener(|this, _, _, _| {
-                if let Some(p) = &this.dota_path {
-                    // the language folder the mods are written into, the game's own when there is none
-                    let game = std::path::Path::new(p);
-                    let lang = game.join(format!("dota_{}", this.settings.game_lang));
-                    let folder = if lang.is_dir() { lang } else { game.join("dota") };
-                    let _ = crate::backend::open_with_system(&folder.to_string_lossy());
-                }
-            })))
+            .bg(alpha(bg_base(), 0.68))
+            .text_size(px(TEXT_SM))
+            .text_color(muted())
+            .child(div().size(px(7.)).flex_none().rounded_full().bg(dot).when(dot == success(), |d| {
+                d.shadow(vec![shadow_of(gpui::rgba(0x34d39980), 0., 0., 8.)])
+            }))
+            .child(div().min_w_0().truncate().child(label))
             .child(
                 div()
-                    .id("modsmaster")
-                    .h(px(32.))
-                    .px_3()
+                    .ml_auto()
+                    .pl_2()
                     .flex()
+                    .flex_none()
                     .items_center()
                     .gap_2()
-                    .rounded_full()
-                    .bg(surface())
-                    .border_1()
-                    .border_color(border())
-                    .cursor_pointer()
-                    .child("Mods:")
+                    .child(
+                        group().when(!mods_on, |d| d.opacity(0.5)).child(
+                            part("matchSwitch")
+                                .child(L!("Матч-режим"))
+                                .child(toggle(match_on))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    if this.master_off {
+                                        return;
+                                    }
+                                    this.call("match:setEnabled", vec![json!(!match_on)], cx, move |this, r, _| {
+                                        if r.is_ok() {
+                                            this.match_on = !match_on;
+                                        }
+                                    });
+                                })),
+                        ),
+                    )
+                    .child(
+                        group()
+                            .child(part("openModsFolderBtn").child(icon("folder_open", 17.)).child(L!("Папка модов")).on_click(
+                                cx.listener(|this, _, _, _| {
+                                    if let Some(p) = &this.dota_path {
+                                        // the language folder the mods are written into, the game's own when there is none
+                                        let game = std::path::Path::new(p);
+                                        let lang = game.join(format!("dota_{}", this.settings.game_lang));
+                                        let folder = if lang.is_dir() { lang } else { game.join("dota") };
+                                        let _ = crate::backend::open_with_system(&folder.to_string_lossy());
+                                    }
+                                }),
+                            ))
+                            .child(div().w(px(1.)).bg(border()))
+                            .child(
+                                part("modsMasterBtn")
+                                    .child(L!("Моды:"))
+                                    .child(
+                                        div()
+                                            .ml(px(-4.))
+                                            .font_weight(FontWeight::BOLD)
+                                            .text_color(if mods_on { success() } else { danger() })
+                                            .child(if mods_on { L!("вкл") } else { L!("выкл") }),
+                                    )
+                                    .child(switch(mods_on))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.call("mods:setMaster", vec![json!(!mods_on)], cx, move |this, r, cx| {
+                                            if r.is_ok() {
+                                                this.master_off = mods_on;
+                                                this.load_library(cx);
+                                            }
+                                        });
+                                    })),
+                            ),
+                    )
                     .child(
                         div()
+                            .id("launchBtn")
+                            .ml_1()
+                            .h(px(34.))
+                            .px(px(24.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .gap_1()
+                            .rounded_full()
+                            .bg(primary())
+                            .text_color(on_primary())
+                            .text_size(px(TEXT_SM))
                             .font_weight(FontWeight::BOLD)
-                            .text_color(if mods_on { success() } else { danger() })
-                            .child(if mods_on { "on" } else { "off" }),
-                    )
-                    .child(switch(mods_on))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.call("mods:setMaster", vec![json!(!mods_on)], cx, move |this, r, cx| {
-                            if r.is_ok() {
-                                this.master_off = mods_on;
-                                this.load_library(cx);
-                            }
-                        });
-                    })),
+                            .cursor_pointer()
+                            .shadow(vec![shadow_of(primary_glow(), 0., 6., 22.)])
+                            .hover(|s| s.bg(mix(primary(), 0.88, white())))
+                            .child(icon("play_arrow", 18.))
+                            .child(L!("Играть"))
+                            // the core's launch: Steam, with the launch options and the checks before it
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.call("game:launch", vec![], cx, |this, r, cx| {
+                                    if let Some(w) = r.ok().and_then(|v| v["warning"].as_str().map(str::to_string)) {
+                                        this.toast(w, ToastKind::Info, cx);
+                                    }
+                                });
+                            })),
+                    ),
             )
-            .child(
-                div()
-                    .id("play")
-                    .h(px(34.))
-                    .px_5()
-                    .flex()
-                    .items_center()
-                    .rounded_full()
-                    .bg(primary())
-                    .text_color(on_primary())
-                    .font_weight(FontWeight::BOLD)
-                    .cursor_pointer()
-                    .hover(|s| s.opacity(0.9))
-                    .child("Play")
-                    // the core's launch: Steam, with the launch options and the checks before it
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.call("game:launch", vec![], cx, |this, r, _| {
-                            if let Some(w) = r.ok().and_then(|v| v["warning"].as_str().map(str::to_string)) {
-                                this.notice = Some(w);
-                            }
-                        });
-                    })),
-            )
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum ToastKind {
+    Ok,
+    Info,
+    Error,
+}
+
+impl Shell {
+    /// ui/toast.ts `toast(text, kind, ms)`: shown top right, gone after a while or a click.
+    pub fn toast(&mut self, text: impl Into<SharedString>, kind: ToastKind, cx: &mut Context<Self>) {
+        self.toast_id += 1;
+        let id = self.toast_id;
+        self.toasts.push(Toast { id, text: text.into(), kind });
+        if self.toasts.len() > 4 {
+            self.toasts.remove(0);
+        }
+        let ms = if kind == ToastKind::Error { 7000 } else { 4000 };
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(ms)).await;
+            let _ = this.update(cx, |this, cx| {
+                this.toasts.retain(|t| t.id != id);
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
     }
 }

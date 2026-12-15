@@ -6,7 +6,8 @@ use gpui::{
     SharedString, Window,
 };
 
-use crate::data::{ModCard, RAIL_SECTIONS};
+use crate::data::ModCard;
+use crate::words::RAIL_SECTIONS;
 use crate::theme::*;
 use crate::{Shell, Status};
 
@@ -78,7 +79,7 @@ impl Shell {
                     .text_size(px(11.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(faint())
-                    .child(section.to_uppercase()),
+                    .child(crate::i18n::tr(section).to_uppercase()),
             );
             for c in present {
                 rail = rail.child(item(Some(c.id.clone()), c.label.clone(), cx));
@@ -88,7 +89,7 @@ impl Shell {
     }
 
     /// `.mod-card`: the picture on top, the name, the category under it.
-    fn mod_card(&mut self, ix: usize, m: &ModCard, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+    fn grid_card(&mut self, ix: usize, m: &ModCard, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let picture = self.cover(m.preview.as_deref(), cx);
         div()
             .id(ix)
@@ -147,7 +148,7 @@ impl Shell {
 
     fn front_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let recent = self.catalog.recent.clone();
-        let cards: Vec<_> = recent.iter().enumerate().map(|(i, m)| self.mod_card(i, m, cx).w(px(CARD_W))).collect();
+        let cards: Vec<_> = recent.iter().enumerate().map(|(i, m)| self.grid_card(i, m, cx).w(px(CARD_W))).collect();
 
         let tiles: Vec<(String, SharedString, Option<String>)> =
             self.catalog.categories.iter().map(|c| (c.id.clone(), c.label.clone(), c.preview.clone())).collect();
@@ -290,7 +291,7 @@ impl Shell {
                                 let start = row * cols;
                                 let end = (start + cols).min(total);
                                 let mut cards: Vec<_> = (start..end)
-                                    .map(|ix| this.mod_card(ix, &shown[ix - first], cx).flex_1().min_w_0().into_any_element())
+                                    .map(|ix| this.grid_card(ix, &shown[ix - first], cx).flex_1().min_w_0().into_any_element())
                                     .collect();
                                 // the last row keeps the others' widths
                                 cards.extend((end..start + cols).map(|_| div().flex_1().into_any_element()));

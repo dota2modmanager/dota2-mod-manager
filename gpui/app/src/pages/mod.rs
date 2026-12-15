@@ -1,4 +1,6 @@
+mod card;
 mod catalog;
+mod home;
 mod items;
 mod mod_window;
 mod my_mods;
@@ -7,7 +9,11 @@ mod settings;
 
 use gpui::{div, prelude::*, px, Div};
 
+pub use home::HomeData;
 pub use items::ItemView;
+
+/// tokens.css `--rail-w`
+pub const RAIL_W: f32 = 218.;
 pub use mod_window::ModWindow;
 
 use crate::theme::*;

@@ -94,6 +94,11 @@ impl TextInput {
         }
     }
 
+    /// Whether the field has the keyboard: the title bar's search widens while it does.
+    pub fn is_focused(&self, window: &gpui::Window) -> bool {
+        self.focus_handle.is_focused(window)
+    }
+
     pub fn text(&self) -> &str {
         &self.content
     }

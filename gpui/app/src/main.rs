@@ -1,22 +1,28 @@
 //! The Mod Manager's window in GPUI (gpui/README.md). The pages call mm-core's Owner by channel
 //! name, as the web renderer called window.api, on the real app's user data.
 
+mod assets;
 mod backend;
 mod chrome;
 mod data;
 mod game_pictures;
+pub mod i18n;
+mod icon_names;
+mod icons;
 mod items_data;
 mod pages;
 mod previews;
 mod text_input;
 mod theme;
+mod words;
 
 use std::sync::Arc;
 
 use futures::StreamExt;
 use gpui::{
-    div, img, Entity, linear_color_stop, linear_gradient, prelude::*, px, size, AnyElement, App, Bounds, Context, Image,
-    ObjectFit, TitlebarOptions, Window, WindowBounds, WindowOptions,
+    canvas, div, img, Entity, linear_color_stop, linear_gradient, prelude::*, px, size, AnyElement, App, Bounds, Context,
+    Decorations, HitboxBehavior, Image, MouseButton, ObjectFit, TitlebarOptions, Window, WindowBounds, WindowDecorations,
+    WindowOptions,
 };
 use gpui_platform::application;
 use serde_json::{json, Value};
@@ -29,12 +35,27 @@ use theme::*;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Page {
+    Home,
     Catalog,
     Items,
     Workshop,
     MyMods,
     Presets,
     Settings,
+    Profile,
+    Event,
+}
+
+pub struct Toast {
+    pub id: usize,
+    pub text: gpui::SharedString,
+    pub kind: chrome::ToastKind,
+}
+
+/// The signed-in account, as settings.json keeps it.
+pub struct Account {
+    pub name: Option<String>,
+    pub avatar: Option<Arc<Image>>,
 }
 
 pub enum Status {
@@ -49,6 +70,8 @@ pub struct Progress {
     /// 0..1 when the core counts, None for a named step
     pub fraction: Option<f32>,
     pub stage: Option<String>,
+    /// "54 / 54", or the size downloaded
+    pub count: Option<String>,
 }
 
 pub struct Shell {
@@ -97,6 +120,20 @@ pub struct Shell {
     items_input: Entity<TextInput>,
     items_query: String,
     busy_item: Option<String>,
+    /// the window's chrome: toasts, the help menu, the bar armed to move the window
+    toasts: Vec<Toast>,
+    toast_id: usize,
+    help_open: bool,
+    help_x: f32,
+    drag_armed: bool,
+    account: Option<Account>,
+    match_on: bool,
+    event_on: bool,
+    studio_new: bool,
+    /// Home: the version, its notes, the stars and the game's patch state
+    home: pages::HomeData,
+    /// how many have each catalog mod (catalog:downloadCounts)
+    downloads: data::Downloads,
 }
 
 impl Shell {
@@ -120,7 +157,7 @@ impl Shell {
         })
         .detach();
 
-        let search_input = cx.new(|cx| TextInput::new("Search mods…", cx));
+        let search_input = cx.new(|cx| TextInput::new(L!("Поиск модов…"), cx));
         cx.subscribe(&search_input, |this, input, _: &text_input::Changed, cx| {
             this.query = input.read(cx).text().trim().to_string();
             this.search_results = data::search(&this.catalog, &this.query);
@@ -131,7 +168,7 @@ impl Shell {
             cx.notify();
         })
         .detach();
-        let library_input = cx.new(|cx| TextInput::new("Search your mods…", cx));
+        let library_input = cx.new(|cx| TextInput::new(L!("Поиск по моим модам…"), cx));
         cx.subscribe(&library_input, |this, input, _: &text_input::Changed, cx| {
             this.library_query = input.read(cx).text().trim().to_string();
             cx.notify();
@@ -156,7 +193,7 @@ impl Shell {
             search_results: vec![],
             library_input,
             library_query: String::new(),
-            page: Page::Catalog,
+            page: Page::Home,
             category: None,
             status: Status::Loading,
             catalog: CatalogData::default(),
@@ -180,9 +217,21 @@ impl Shell {
             items_input,
             items_query: String::new(),
             busy_item: None,
+            toasts: vec![],
+            toast_id: 0,
+            help_open: false,
+            help_x: 0.,
+            drag_armed: false,
+            account: None,
+            match_on: false,
+            event_on: false,
+            studio_new: false,
+            home: pages::HomeData::default(),
+            downloads: data::Downloads::default(),
         };
         // MM_GPUI_PAGE=mymods | settings | cat:<category id> | mod:<category id>/<name>: where the window opens
         match std::env::var("MM_GPUI_PAGE").as_deref() {
+            Ok("catalog") => me.page = Page::Catalog,
             Ok("mymods") => me.page = Page::MyMods,
             Ok("settings") => me.page = Page::Settings,
             Ok("presets") => me.page = Page::Presets,
@@ -191,8 +240,12 @@ impl Shell {
                 me.page = Page::Items;
                 me.items_hero = Some(p[5..].to_string());
             }
-            Ok(p) if p.starts_with("cat:") => me.category = Some(p[4..].to_string()),
+            Ok(p) if p.starts_with("cat:") => {
+                me.page = Page::Catalog;
+                me.category = Some(p[4..].to_string());
+            }
             Ok(p) if p.starts_with("mod:") => {
+                me.page = Page::Catalog;
                 if let Some((cat, name)) = p[4..].split_once('/') {
                     me.category = Some(cat.to_string());
                     me.open_on_load = Some((cat.to_string(), name.to_string()));
@@ -203,7 +256,7 @@ impl Shell {
         // Chromium's mark of a running Electron app (a symlink, dangling when it died): both
         // writing the same library and game at once is the one way to break them
         if data::real_user_data().join("SingletonLock").symlink_metadata().is_ok() {
-            me.notice = Some("The Electron app seems to be open: close it before changing mods here".into());
+            me.toast("The Electron app seems to be open: close it before changing mods here", chrome::ToastKind::Error, cx);
         }
         // MM_GPUI_SEARCH=<words>: the title bar's search filled in at start
         if let Ok(q) = std::env::var("MM_GPUI_SEARCH") {
@@ -214,6 +267,14 @@ impl Shell {
         me.call("mods:masterState", vec![], cx, |this, r, _| {
             this.master_off = r.ok().and_then(|v| v["off"].as_bool()).unwrap_or(false);
         });
+        me.call("match:state", vec![], cx, |this, r, _| {
+            this.match_on = r.ok().and_then(|v| v["on"].as_bool()).unwrap_or(false);
+        });
+        me.call("event:state", vec![], cx, |this, r, _| {
+            // the tab is there while an event runs (views/event.ts)
+            this.event_on = r.ok().is_some_and(|v| v["on"].as_bool() == Some(true) || v["active"].as_bool() == Some(true));
+        });
+        me.load_home(cx);
         me
     }
 
@@ -230,12 +291,8 @@ impl Shell {
         cx.spawn(async move |this, cx| {
             let answer = cx.background_executor().spawn(async move { backend.call(channel, args) }).await;
             let _ = this.update(cx, |this, cx| {
-                match &answer {
-                    Err(e) => {
-                        log::warn!("{channel}: {e}");
-                        this.notice = Some(e.clone());
-                    }
-                    Ok(_) => this.notice = None,
+                if let Err(e) = &answer {
+                    log::warn!("{channel}: {e}");
                 }
                 then(this, answer, cx);
                 cx.notify();
@@ -257,7 +314,9 @@ impl Shell {
                         None
                     }
                     Some("error") => {
-                        self.notice = first["message"].as_str().map(str::to_string);
+                        if let Some(m) = first["message"].as_str() {
+                            self.toast(m.to_string(), chrome::ToastKind::Error, cx);
+                        }
                         None
                     }
                     Some("download") => Some(Progress {
@@ -266,6 +325,10 @@ impl Shell {
                             (first["loaded"].as_f64().unwrap_or(0.) / t) as f32
                         }),
                         stage: None,
+                        count: first["total"].as_f64().filter(|t| *t > 0.).map(|t| {
+                            let mb = |b: f64| b / 1024. / 1024.;
+                            format!("{:.1} / {:.1} MB", mb(first["loaded"].as_f64().unwrap_or(0.)), mb(t))
+                        }),
                     }),
                     Some("count") => Some(Progress {
                         label,
@@ -273,8 +336,9 @@ impl Shell {
                             (first["done"].as_f64().unwrap_or(0.) / t) as f32
                         }),
                         stage: None,
+                        count: first["total"].as_u64().map(|t| format!("{} / {t}", first["done"].as_u64().unwrap_or(0))),
                     }),
-                    _ => Some(Progress { label, fraction: None, stage: first["stage"].as_str().map(str::to_string) }),
+                    _ => Some(Progress { label, fraction: None, stage: first["stage"].as_str().map(str::to_string), count: None }),
                 };
             }
             "game:running" => self.dota_running = first.as_bool().unwrap_or(false),
@@ -291,6 +355,11 @@ impl Shell {
                 this.search_results = data::search(&this.catalog, &this.query);
                 this.status = Status::Ready { stale: v["stale"].as_str().map(str::to_string) };
                 this.load_library(cx);
+                this.call("catalog:downloadCounts", vec![], cx, |this, r, _| {
+                    if let Ok(v) = r {
+                        this.downloads = data::Downloads::from(&v);
+                    }
+                });
                 if let Some((cat, name)) = this.open_on_load.take() {
                     let card = this.catalog.category(&cat).and_then(|c| c.mods.iter().find(|m| m.name.as_ref() == name)).cloned();
                     if let Some(card) = card {
@@ -321,8 +390,29 @@ impl Shell {
             if let Ok(v) = r {
                 this.settings = data::settings_from(&v);
                 this.dota_path = this.settings.game_path.clone();
+                theme::set_theme(&this.settings.theme);
+                i18n::set_lang(&this.settings.ui_lang);
+                this.account = v["account"].as_object().map(|a| Account {
+                    name: a.get("username").and_then(Value::as_str).map(str::to_string),
+                    avatar: a.get("avatar").and_then(Value::as_str).and_then(previews::from_data_uri),
+                });
             }
         });
+    }
+
+    /// The mascot's click (ui/theme.ts): the next of the eight heroes' themes, kept in settings.
+    fn next_theme(&mut self, cx: &mut Context<Self>) {
+        let at = data::THEME_HEROES.iter().position(|h| *h == self.settings.theme);
+        let next = data::THEME_HEROES[at.map_or(0, |i| (i + 1) % data::THEME_HEROES.len())].to_string();
+        theme::set_theme(&next);
+        self.settings.theme = next.clone();
+        self.call("settings:set", vec![json!("theme"), json!(next)], cx, |_, _, _| {});
+        cx.notify();
+    }
+
+    /// The catalog's rail stands left of the page: the progress card starts after it.
+    pub fn page_has_rail(&self) -> bool {
+        matches!(self.page, Page::Catalog | Page::Items)
     }
 
     /// The picture for a catalog path at card size: there now, or asked for and drawn when it comes.
@@ -372,6 +462,10 @@ impl Shell {
     fn go(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
         self.confirm_delete = None;
+        self.help_open = false;
+        if page == Page::Home {
+            self.load_home(cx);
+        }
         cx.notify();
     }
 }
@@ -379,28 +473,78 @@ impl Shell {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = match self.page {
+            Page::Home => self.home_page(window, cx).into_any_element(),
             Page::Catalog => self.catalog_page(window, cx).into_any_element(),
             Page::MyMods => self.my_mods_page(cx).into_any_element(),
             Page::Settings => self.settings_page(cx).into_any_element(),
             Page::Items => self.items_page(window, cx),
-            Page::Workshop => pages::not_ported("Workshop").into_any_element(),
+            Page::Workshop => pages::not_ported(&L!("Мастерская")).into_any_element(),
             Page::Presets => self.presets_page(cx).into_any_element(),
+            Page::Profile => pages::not_ported(&L!("Профиль")).into_any_element(),
+            Page::Event => pages::not_ported(&L!("Ивент")).into_any_element(),
         };
+        let p = theme::palette();
+        let client = matches!(window.window_decorations(), Decorations::Client { .. });
+        let titlebar = self.titlebar(window, cx).into_any_element();
         div()
+            .id("app")
             .size_full()
             .relative()
+            .overflow_hidden()
             .flex()
             .flex_col()
             .bg(linear_gradient(155., linear_color_stop(bg_base(), 0.), linear_color_stop(bg_deep(), 1.)))
             .font_family(FONT)
-            .text_size(px(15.))
+            .text_size(px(TEXT_BASE))
             .text_color(text())
-            .child(self.titlebar(cx))
+            // base.css .ambient: two soft blobs of the theme's colours in the corners, still
+            .child(blob(p.accent).top(px(-180.)).right(px(-120.)))
+            .child(blob(p.primary_container).bottom(px(-220.)).left(px(-160.)))
+            .child(titlebar)
             .child(div().flex_1().min_h_0().flex().child(body))
-            .children(self.progress_bar())
             .child(self.statusbar(cx))
+            .children(self.progress_bar())
+            .children(self.toasts(cx))
+            .children(self.help_menu(cx))
             .children(self.mod_window(cx))
+            // a frameless window resizes from its edges
+            .when(client, |d| {
+                d.child(
+                    canvas(
+                        |_, window, _| {
+                            window.insert_hitbox(
+                                Bounds::new(gpui::point(px(0.), px(0.)), window.window_bounds().get_bounds().size),
+                                HitboxBehavior::Normal,
+                            )
+                        },
+                        |_, hitbox, window, _| {
+                            let size = window.window_bounds().get_bounds().size;
+                            if let Some(edge) = chrome::resize_edge(window.mouse_position(), size) {
+                                window.set_cursor_style(chrome::edge_cursor(edge), &hitbox);
+                            }
+                        },
+                    )
+                    .size_full()
+                    .absolute(),
+                )
+                .on_mouse_move(|_, window, _| window.refresh())
+                .on_mouse_down(MouseButton::Left, |e, window, cx| {
+                    let size = window.window_bounds().get_bounds().size;
+                    if !window.is_maximized() {
+                        if let Some(edge) = chrome::resize_edge(e.position, size) {
+                            cx.stop_propagation();
+                            window.start_window_resize(edge);
+                        }
+                    }
+                })
+            })
     }
+}
+
+/// base.css `.blob`: what it was before it became a gradient, a 640 px circle of a colour under
+/// a 110 px blur, at 16%. GPUI draws the blur as the circle's shadow.
+fn blob(colour: gpui::Rgba) -> gpui::Div {
+    div().absolute().size(px(640.)).rounded_full().shadow(vec![theme::shadow_of(theme::alpha(colour, 0.16), 0., 0., 110.)])
 }
 
 /// glibc keeps what a thread freed in that thread's arena: the core's start parses the game's
@@ -420,17 +564,51 @@ pub fn give_back_freed_memory() {
 #[cfg(not(target_os = "linux"))]
 pub fn give_back_freed_memory() {}
 
+/// The app's own fonts (theme.rs FONT, HEAD and the icons), from the Electron app's.
+fn load_fonts(cx: &mut App) {
+    let fonts: Vec<std::borrow::Cow<'static, [u8]>> = vec![
+        include_bytes!("../assets/fonts/Inter-Regular.ttf").as_slice().into(),
+        include_bytes!("../assets/fonts/Inter-Medium.ttf").as_slice().into(),
+        include_bytes!("../assets/fonts/Inter-SemiBold.ttf").as_slice().into(),
+        include_bytes!("../assets/fonts/Inter-Bold.ttf").as_slice().into(),
+        include_bytes!("../assets/fonts/Exo2-SemiBold.ttf").as_slice().into(),
+        include_bytes!("../assets/fonts/Exo2-Bold.ttf").as_slice().into(),
+        include_bytes!("../assets/fonts/Exo2-ExtraBold.ttf").as_slice().into(),
+        include_bytes!("../assets/fonts/MaterialSymbolsRounded-Outlined.ttf").as_slice().into(),
+        include_bytes!("../assets/fonts/MaterialSymbolsRounded-Filled.ttf").as_slice().into(),
+    ];
+    if let Err(e) = cx.text_system().add_fonts(fonts) {
+        log::warn!("fonts: {e}");
+    }
+}
+
+/// The theme and the language before the first frame, straight from settings.json, so the window
+/// does not open in the default and change a moment later.
+fn wear_settings() {
+    let file = data::real_user_data().join("settings.json");
+    let v: Value = std::fs::read_to_string(file).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null);
+    theme::set_theme(v["theme"].as_str().unwrap_or("ursa"));
+    i18n::set_lang(v["uiLang"].as_str().unwrap_or("en"));
+}
+
 fn main() {
     #[cfg(target_os = "linux")]
     limit_malloc_arenas();
+    wear_settings();
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,mm_gpui=info")).init();
-    application().run(|cx: &mut App| {
+    application().with_assets(assets::Assets).run(|cx: &mut App| {
+        load_fonts(cx);
         text_input::bind_keys(cx);
-        let bounds = Bounds::centered(None, size(px(1360.), px(860.)), cx);
+        let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(TitlebarOptions { title: Some("Dota 2 Mod Manager (GPUI)".into()), ..Default::default() }),
+                // the window draws its own bar and buttons, as the Electron one does
+                window_decorations: Some(WindowDecorations::Client),
+                app_owns_titlebar_drag: true,
+                window_min_size: Some(size(px(900.), px(560.))),
+                app_id: Some("dota2-mod-manager-gpui".into()),
                 ..Default::default()
             },
             |_, cx| cx.new(Shell::new),
