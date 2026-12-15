@@ -73,6 +73,7 @@ test('without a game the view still answers, with nothing to say about folders',
   assert.deepEqual(out.gameLang.stranded, []);
   assert.equal(out.gameLang.mounted, null);
   assert.equal(out.gameLang.launchLang, null);
+  assert.deepEqual(out.gameLang.noMatchmaking, []);
 });
 
 test('the news of a migration goes to the screen that asked for it, and a save does not swallow it', () => {

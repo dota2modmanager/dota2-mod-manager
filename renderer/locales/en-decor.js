@@ -3,6 +3,8 @@
  * budget (tools/size-budget.mjs); i18n.js reads window.EN_MORE, which this adds to. */
 'use strict';
 const EN = {
+  "Поиск матча не заработает: в параметрах запуска Dota стоит {0}": "Matchmaking will not work: Dota has {0} in its launch options",
+  ". С этим Dota не ищет игру, моды тут ни при чём. Убери: Steam → Dota 2 → Свойства → Параметры запуска. У каждого аккаунта Steam они свои.": ". Dota does not search for a match with that, and mods have nothing to do with it. Remove it: Steam → Dota 2 → Properties → Launch Options. Each Steam account has its own.",
   "Собираю карту": "Putting the map together",
   "Целая карта берётся основой; ландшафт из материалов ложится на стандартную. Погода и всё остальное строятся на ней": "A whole map is the base; a terrain of materials goes on the default one. The weather and everything else are built on it",
   "Погода записывается в саму карту, со своим светом и туманом": "The weather is written into the map itself, with its own light and fog",

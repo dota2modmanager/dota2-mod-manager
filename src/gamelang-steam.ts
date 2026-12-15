@@ -159,6 +159,16 @@ export function launchOptions(gamePath: string | null | undefined): string | nul
   return fromLaunchOptions(gamePath, (raw) => raw);
 }
 
+/** The launch options Dota refuses matchmaking with, whatever its files are: its own message names these three. */
+const NO_MATCHMAKING = ['-insecure', '-dev', '-tools'];
+
+/** Which of them `options` (launchOptions above) holds. Steam keeps the options per account, so this is
+ *  how the search works on one account and not on another on the same computer. */
+export function matchmakingBlockers(options: string | null | undefined): string[] {
+  const words = new Set((options ?? '').toLowerCase().split(/\s+/));
+  return NO_MATCHMAKING.filter((flag) => words.has(flag));
+}
+
 /** Language Steam has the game mounted as — the fallback before Dota has ever booted. */
 export function steamLanguage(gamePath: string | null | undefined): string | null {
   if (!gamePath) return null;

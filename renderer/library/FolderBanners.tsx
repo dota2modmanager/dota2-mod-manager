@@ -173,6 +173,12 @@ export function FolderBanners({ b, actions }: { b: BannersModel; actions: Librar
         </Banner>
       ))}
       {b.launchLang && <LaunchLang lang={b.launchLang.lang} followed={b.launchLang.followed} />}
+      {/* Dota's own message for this is not the one about its files, so checking them helps nobody */}
+      {b.noMatchmaking.length > 0 && (
+        <Banner kind="warn" icon="warning">
+          <b>{L`Поиск матча не заработает: в параметрах запуска Dota стоит ${b.noMatchmaking.join(', ')}`}</b>{L`. С этим Dota не ищет игру, моды тут ни при чём. Убери: Steam → Dota 2 → Свойства → Параметры запуска. У каждого аккаунта Steam они свои.`}
+        </Banner>
+      )}
       {b.russianVoice && (
         <Banner kind="info" icon="translate" action={<BannerButton id="russianVoiceSeenBtn" label={L`Понятно`} ghost onClick={() => actions.banner('russianVoiceSeen')} />}>
           <b>{L`Голоса в игре будут русскими`}</b>{L`: у Dota скачана русская озвучка. Нужны английские - поставь в Steam английский язык игры: Dota 2 → Свойства → Язык. Моды останутся на месте.`}
