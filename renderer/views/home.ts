@@ -68,7 +68,7 @@ function status(tableOff: number): HomeStatus[] {
       action: { label: L`Включить`, run: async () => { if (await allowItemTable()) void renderHome(); } } });
   }
   const st = state.patchState;
-  if (s?.schemaPatch && st && (st.stale || !st.patched || (st.signable && !st.signed))) {
+  if (s?.schemaPatch && !state.masterOff && st && (st.stale || !st.patched || (st.signable && !st.signed))) {
     out.push({ id: 'repair', icon: 'build', tone: 'warn', text: L`Обновление Dota стёрло правку в файлах игры. Она вернётся при запуске кнопкой «Играть»` });
   }
   if (!out.length && s?.dotaPathValid) out.push({ id: 'ok', icon: 'check_circle', tone: 'ok', text: L`Всё работает: Dota найдена, моды на месте` });

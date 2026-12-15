@@ -5561,7 +5561,7 @@ Run each step in order; one that throws is logged as skipped and the rest still 
 ### `createGameUpkeep`
 
 ```ts
-export function createGameUpkeep({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, particleCheck = null, backgroundFit = null, staleCarry = null, carryOver, isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now, }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed' | 'migrateLegacyPriorityPaks' | 'migrateSlotZones' | 'mergeMultiPartRecords' | 'sweepStaged'> & Partial<Pick<Installer, 'setEnabled' | 'log'>>; library: Library; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal' | 'migrate' | 'migrateCosmeticSettings' | 'askForBases'>
+export function createGameUpkeep({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, particleCheck = null, backgroundFit = null, staleCarry = null, carryOver, isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now, }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed' | 'migrateLegacyPriorityPaks' | 'migrateSlotZones' | 'mergeMultiPartRecords' | 'sweepStaged'> & Partial<Pick<Installer, 'setEnabled' | 'log' | 'masterIsOff'>>; library: Library; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal' | 'migrate' | 'migrateCosmeticSettings' | 'askForBases'>
 ```
 
 _No description in the source._
@@ -5688,11 +5688,12 @@ Bring the game's gameinfo.gi, and its signature list where there is one, to what
 ### `reconcile`
 
 ```ts
-export function reconcile(game: string | null | undefined, settings: { get(key: string): unknown }, log: (msg: string) => void): void
+export function reconcile(game: string | null | undefined, settings: { get(key: string): unknown }, log: (msg: string) => void, modsOff: () => boolean = () => false): void
 ```
 
 At start and when a switch flips: the settings' variables written, a line to the log when anything
- changed. No game path, nothing to do.
+ changed. With every mod switched off (`modsOff`) the file is Valve's whatever the settings say, and
+ they are kept for when the mods are back. No game path, nothing to do.
 
 ## src/gamelang-folders.ts
 
@@ -18547,6 +18548,14 @@ against that list rather than taken on faith: this is the moment the game become
 again, and a copy that is even one byte off leaves the client refusing to matchmake with
 no mod in sight to blame.
 
+### `unpatch`
+
+```ts
+export function unpatch(at: Parameters<typeof revert>[0]): boolean
+```
+
+revert(), when the branch file is not Valve's already. Answers whether it wrote, and the file is Valve's now.
+
 ## src/pedestal-pictures.ts
 
 The pedestal picker's pictures (renderer/catalog/builder/PedestalPane.tsx): the window draws each
@@ -23887,6 +23896,15 @@ export function followWardRings(settings: Pick<AppContext['settings'], 'set'>, r
 ```
 
 The ward rings' record and their setting say the same: switched or removed, the setting follows.
+
+### `followMaster`
+
+```ts
+export function followMaster(settings: Pick<AppContext['settings'], 'get'>, installer: Pick<AppContext['installer'], 'masterIsOff'>, log: (msg: string) => void): void
+```
+
+Dota Plus and the emoticons after the master switch: gameinfo.gi is one of the files Dota checks, so
+ with the mods off it is Valve's own, and the settings' lines come back with the mods.
 
 ### `switchManyFor`
 

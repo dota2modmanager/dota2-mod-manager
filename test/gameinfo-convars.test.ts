@@ -115,7 +115,8 @@ test('an unsigned game only gets gameinfo written, and a game with no path or no
     assert.equal(strip(gi), GAMEINFO);
     const log: string[] = [];
     reconcile(t.game, { get: (k: string) => k === 'allEmoticons' }, (m) => log.push(m));
-    reconcile(t.game, { get: () => false }, (m) => log.push(m));
+    reconcile(t.game, { get: () => true }, (m) => log.push(m), () => true);
+    assert.equal(read(t.p.gameinfo), GAMEINFO, 'every mod switched off: Valve\'s file, whatever the settings say');
     reconcile(null, { get: () => true }, (m) => log.push(m));
     assert.deepEqual(log, ['gameinfo convars: dota_hud_chat_enable_all_emoticons', 'gameinfo convars: taken out']);
     assert.equal(sync(path.join(t.root, 'nowhere'), ALL), false);

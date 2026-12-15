@@ -181,11 +181,28 @@ test('with every mod off the table goes, cosmetics and all, and comes back when 
   off = true;
   assert.deepEqual(s.svc.refresh(), { ok: true, deployed: false, patches: 0 });
   assert.equal(schema.isDeployed(s.game, patcher.FOLDER), false, '"mods off" said vanilla, and the picked items stayed on');
-  assert.equal(s.settings.get('schemaPatch'), true, 'the patch itself stays on: safe mode is a switch of its own');
+  assert.equal(s.settings.get('schemaPatch'), true, 'the setting stays: safe mode is a switch of its own');
+  assert.deepEqual(bytes(patcher.paths(s.game).branch), BRANCH, 'the file Dota checks was left with our edit while "mods off" said vanilla');
+  assert.equal(patcher.hasSignaturePatch(bytes(patcher.paths(s.game).signatures).toString('latin1')), false);
+  assert.equal(s.svc.state().modsOff, true);
+  s.svc.heal();
+  s.svc.setEnabled(true);
+  assert.deepEqual(bytes(patcher.paths(s.game).branch), BRANCH, 'a start, a patch or the table\'s own switch put the edit back under mods that are off');
 
   off = false;
   assert.equal((s.svc.refresh() as { deployed?: boolean }).deployed, true);
   assert.match(deployedTable(s.game) as string, /models\/mod\/rifle\.vmdl/);
+  assert.equal(s.svc.state().patched && s.svc.state().signed, true, 'the table is of no use without its search path');
+});
+
+test('a patch an older version left on under mods that are off goes at the next start', (t) => {
+  let off = false;
+  const s = service(t, { values: { schemaPatch: true }, modsOff: () => off });
+  s.svc.setEnabled(true);
+  off = true;
+  assert.deepEqual(s.svc.heal(), { ok: true, healed: ['vanilla'] });
+  assert.deepEqual(bytes(patcher.paths(s.game).branch), BRANCH);
+  assert.deepEqual(s.svc.heal(), { ok: true, healed: [] }, 'nothing left to do, nothing written');
 });
 
 // ---------- a Dota update ----------
