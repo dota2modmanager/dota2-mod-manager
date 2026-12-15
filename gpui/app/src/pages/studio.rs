@@ -8,6 +8,10 @@
 use gpui::{div, prelude::*, px, AnyElement, Context, Div, FontWeight, SharedString};
 use serde_json::Value;
 
+use super::ed_effects::EffectsUi;
+use super::ed_cursor::CursorUi;
+use super::ed_hud::HudUi;
+use super::ed_icons::IconsUi;
 use super::studio_arcana::{set_static, ArcanaUi};
 use super::studio_background::BackgroundUi;
 use super::studio_grids::GridUi;
@@ -32,6 +36,10 @@ pub enum StudioTool {
     Rank,
     Background,
     Music,
+    Effects,
+    Hud,
+    Icons,
+    Cursor,
     /// an item colour window, by the set it builds (studio_arcana.rs)
     Arcana(&'static str),
 }
@@ -49,6 +57,10 @@ pub struct StudioState {
     pub bg: BackgroundUi,
     pub music: MusicUi,
     pub arcana: ArcanaUi,
+    pub fx: EffectsUi,
+    pub hud: HudUi,
+    pub icons: IconsUi,
+    pub cursor: CursorUi,
     /// what the tiles say is on now
     pub grid_state: Option<Value>,
     pub bg_state: Option<Value>,
@@ -161,7 +173,7 @@ impl Shell {
                 tile("builder", "checkroom", L!("Конструктор героев"), L!("Любой предмет из игры на любого героя: наборы, арканы, персоны, стили и эффекты."), None, Open::Items),
                 tile("paint", "format_paint", L!("Перекраска героя"), L!("Тело, оружие и эффекты в свои цвета, по частям. Открой героя в «Предметах» и нажми «Перекрасить»."), None, Open::Items),
                 tile("sounds", "graphic_eq", L!("Свои звуки"), L!("Способности героев, найденный матч, пинги, руны: твой файл вместо звука игры или поверх него"), None, Open::None),
-                tile("ability-icons", "imagesmode", L!("Иконки способностей"), L!("Любая иконка способности из предметов героя: аркана, стили, наборы."), None, Open::None),
+                tile("ability-icons", "imagesmode", L!("Иконки способностей"), L!("Любая иконка способности из предметов героя: аркана, стили, наборы."), None, Open::Tool(StudioTool::Icons)),
                 tile("portraits", "portrait", L!("Портреты героев"), L!("Своя картинка и свой ролик героя в выборе героя: было и стало рядом, ролик играет при наведении."), None, Open::None),
             ]),
             (L!("Матч"), vec![
@@ -171,7 +183,7 @@ impl Shell {
             ]),
             (L!("Свой цвет предмета"), colors),
             (L!("Эффекты"), vec![
-                tile("effects", "auto_awesome", L!("Редактор эффектов"), L!("Размер, количество, скорость и цвет любого эффекта игры."), None, Open::None),
+                tile("effects", "auto_awesome", L!("Редактор эффектов"), L!("Размер, количество, скорость и цвет любого эффекта игры."), None, Open::Tool(StudioTool::Effects)),
             ]),
             (L!("Карта"), vec![
                 tile("map-make", "landscape", L!("Своя карта"), L!("Ландшафт, погода, тёмная карта, лоу-поли земля, деревья и башни для каждой стороны, в 3D до установки."), None, Open::None),
@@ -180,9 +192,9 @@ impl Shell {
             (L!("Интерфейс"), vec![
                 tile("background", "wallpaper", L!("Свой фон главного меню"), L!("Картинка, GIF или видео вместо фона меню."), installed(&self.studio.bg_state).then(|| L!("Стоит")), Open::Tool(StudioTool::Background)),
                 tile("music", "library_music", L!("Своя музыка"), L!("Твои песни вместо музыки игры: в меню, в матче и отдельные для драк."), (songs > 0).then(|| L!("Песен: {0}", songs)), Open::Tool(StudioTool::Music)),
-                tile("hud", "dashboard_customize", L!("Редактор интерфейса"), L!("Двигай панели HUD, меняй их размер и оттенок, убирай лишнее."), None, Open::None),
+                tile("hud", "dashboard_customize", L!("Редактор интерфейса"), L!("Двигай панели HUD, меняй их размер и оттенок, убирай лишнее."), None, Open::Tool(StudioTool::Hud)),
                 tile("rank", "military_tech", L!("Ранг и уровни героев"), L!("Своя медаль и уровни героев на твоём экране. Видишь только ты."), installed(&self.studio.rank_state).then(|| L!("Стоит")), Open::Tool(StudioTool::Rank)),
-                tile("cursor", "arrow_selector_tool", L!("Свой курсор"), L!("Одна картинка — и все курсоры игры дорисуются сами: на враге, атака, прицел, магазин. Любой можно заменить."), None, Open::None),
+                tile("cursor", "arrow_selector_tool", L!("Свой курсор"), L!("Одна картинка — и все курсоры игры дорисуются сами: на враге, атака, прицел, магазин. Любой можно заменить."), None, Open::Tool(StudioTool::Cursor)),
                 tile("grids", "grid_view", L!("Сетки героев"), L!("Герои по проценту побед, по атрибутам и по частоте пиков этого патча, прямо в выборе героя."), self.studio.grid_state.as_ref().is_some_and(|v| v["kinds"].as_array().is_some_and(|k| !k.is_empty())).then(|| L!("Включено")), Open::Tool(StudioTool::Grids)),
             ]),
             (L!("Своё"), vec![
@@ -317,6 +329,10 @@ impl Shell {
         match tool {
             StudioTool::Background => self.studio.bg = Default::default(),
             StudioTool::Music => self.studio.music = Default::default(),
+            StudioTool::Effects => self.studio.fx = Default::default(),
+            StudioTool::Hud => self.studio.hud = Default::default(),
+            StudioTool::Icons => self.studio.icons = Default::default(),
+            StudioTool::Cursor => self.studio.cursor = Default::default(),
             StudioTool::Arcana(set) => return self.studio_arcana_open(set, cx),
             _ => {}
         }
@@ -336,7 +352,7 @@ impl Shell {
     pub fn studio_layer(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let tool = self.studio.tool?;
         let (title, sub, body) = self.studio_body(tool, cx);
-        let wide = matches!(tool, StudioTool::Rank | StudioTool::Music);
+        let wide = matches!(tool, StudioTool::Rank | StudioTool::Music | StudioTool::Effects | StudioTool::Hud | StudioTool::Icons);
         Some(
             div()
                 .id("studioOverlay")
@@ -352,7 +368,7 @@ impl Shell {
                     div()
                         .id("studioBox")
                         .relative()
-                        .w(px(if wide { 680. } else { 560. }))
+                        .w(px(if tool == StudioTool::Cursor { 900. } else if wide { 680. } else { 560. }))
                         .max_h(px(780.))
                         .overflow_y_scroll()
                         .pt(px(16.))
@@ -408,6 +424,13 @@ impl Shell {
             StudioTool::Rank => (L!("Свой ранг и уровни героев"), L!("Медаль и уровни Dota Plus, которые видишь только ты"), self.studio_rank_body(cx)),
             StudioTool::Background => (L!("Свой фон меню"), L!("Твоя картинка или ролик за главным меню Доты"), self.studio_bg_body(cx)),
             StudioTool::Music => (L!("Своя музыка"), L!("Твои песни вместо фоновой музыки Доты: в меню и в матче"), self.studio_music_body(cx)),
+            StudioTool::Effects => {
+                let (title, body) = self.studio_fx_body(cx);
+                (title, L!("Размер, количество, скорость и цвет любого эффекта игры."), body)
+            }
+            StudioTool::Hud => (L!("Редактор интерфейса"), L!("Двигай панели HUD, меняй их размер и оттенок, убирай лишнее."), self.studio_hud_body(cx)),
+            StudioTool::Icons => (L!("Иконки способностей"), L!("Любая иконка способности из предметов этого героя"), self.studio_icons_body(cx)),
+            StudioTool::Cursor => (L!("Свой курсор"), L!("Каждый курсор Доты — как в игре, из любого набора курсоров игры или своей картинкой."), self.studio_cursor_body(cx)),
             StudioTool::Arcana(set) => self.studio_arcana_body(set, cx),
         }
     }

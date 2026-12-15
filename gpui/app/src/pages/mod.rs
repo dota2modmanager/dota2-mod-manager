@@ -1,4 +1,8 @@
 mod card;
+mod ed_cursor;
+mod ed_effects;
+mod ed_hud;
+mod ed_icons;
 mod catalog;
 mod hero3d;
 mod hero3d_model;
