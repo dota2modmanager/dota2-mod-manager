@@ -164,6 +164,8 @@ pub struct Shell {
     studio: pages::studio::StudioState,
     motion: motion::Motion,
     event_on: bool,
+    /// the Event tab (views/event.ts)
+    event: pages::EventUi,
     studio_new: bool,
     /// Home: the version, its notes, the stars and the game's patch state
     home: pages::HomeData,
@@ -311,6 +313,7 @@ impl Shell {
             studio: Default::default(),
             motion: Default::default(),
             event_on: false,
+            event: Default::default(),
             studio_new: false,
             home: pages::HomeData::default(),
             downloads: data::Downloads::default(),
@@ -460,6 +463,7 @@ impl Shell {
             "account:changed" => {
                 self.load_settings(cx);
                 self.profile_visit(cx);
+                self.event_ask(cx);
             }
             other => log::debug!("event {other}: {first}"),
         }
@@ -519,6 +523,7 @@ impl Shell {
         self.call("settings:get", vec![], cx, |this, r, _| {
             if let Ok(v) = r {
                 this.settings = data::settings_from(&v);
+                this.event_read_winter(&v["winter"]);
                 this.lib.labels = pages::labels_from(&v["modLabels"]);
                 this.items_ui.looks = v["itemLooks"].as_array().cloned().unwrap_or_default();
                 this.dota_path = this.settings.game_path.clone();
@@ -669,6 +674,9 @@ impl Shell {
         if page == Page::Profile {
             self.profile_visit(cx);
         }
+        if page == Page::Event {
+            self.event_visit(cx);
+        }
         cx.notify();
     }
 }
@@ -677,6 +685,7 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         pages::forget_cards();
         self.motion_for_frame(window);
+        self.sky_frame(window, cx);
         let body = match self.page {
             Page::Home => self.home_page(window, cx).into_any_element(),
             Page::Catalog => self.catalog_page(window, cx).into_any_element(),
@@ -686,7 +695,7 @@ impl Render for Shell {
             Page::Workshop => self.studio_page(cx).into_any_element(),
             Page::Presets => self.presets_page(cx).into_any_element(),
             Page::Profile => self.profile_page(cx),
-            Page::Event => pages::not_ported(&L!("Ивент")).into_any_element(),
+            Page::Event => self.event_page(cx),
         };
         let p = theme::palette();
         let client = matches!(window.window_decorations(), Decorations::Client { .. });
@@ -740,6 +749,7 @@ impl Render for Shell {
             .children(self.lib_overlay_layer(cx))
             .children(self.studio_layer(cx))
             .children(self.creator_layer(cx))
+            .children(self.snow_layer())
             .children(self.dialog_layer(cx))
             .children(self.toasts(cx))
             // feedback.css body.dropping: the hint over everything while files hang over the window

@@ -526,6 +526,8 @@ impl Shell {
     fn escape(&mut self, cx: &mut Context<Self>) {
         if self.dialog.is_some() {
             self.close_dialog(false, cx);
+        } else if self.event_escape() {
+            // the gift on show closes (event_reveal.rs)
         } else if self.lib.menu.is_some() {
             // ui/menu.ts: Escape closes the row menu too
             self.lib.menu = None;
