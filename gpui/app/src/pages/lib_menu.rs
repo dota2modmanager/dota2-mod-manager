@@ -1,7 +1,6 @@
 //! The row's right-button menu and what it does (views/library/record-actions.ts menuFor,
 //! views/library/label.ts, library/labels.ts, library/drag.ts, shell/drop.ts). The items whose
-//! screens are not ported (recolor, the generated looks' editors, publish, pack parts, add to
-//! pack, the stale-map fix) are left out whole.
+//! screens are not ported (recolor, the generated looks' editors, publish) are left out whole.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -9,6 +8,7 @@ use std::path::PathBuf;
 use gpui::{anchored, deferred, div, prelude::*, px, AnyElement, App, Context, FontWeight, Render, Window};
 use serde_json::{json, Value};
 
+use super::lib_data::StaleFix;
 use crate::chrome::ToastKind;
 use crate::dialog::Dialog;
 use crate::icons::icon;
@@ -21,12 +21,15 @@ pub enum MenuAction {
     Move(i32),
     Export,
     Unpack,
+    Parts,
     Split,
     Update,
+    FixStaleMap,
     ClearPrePatch,
     DropIcons,
     Label,
     ClearLabel,
+    AddToPack,
     Disband,
     Remove,
 }
@@ -63,6 +66,10 @@ pub struct MenuRec {
     pub heroes_or_imported: bool,
     pub pre_patch: bool,
     pub has_label: bool,
+    /// record.partsOff: how many items are switched off inside the pack (mod-parts.ts)
+    pub parts_off: usize,
+    /// the stale-map fix on offer, if any (terrain-age.ts staleFix)
+    pub stale_fix: Option<StaleFix>,
 }
 
 fn entry(label: String, icon: &'static str, action: MenuAction) -> MenuEntry {
@@ -94,6 +101,7 @@ pub fn menu_entries(r: &MenuRec) -> Vec<MenuEntry> {
         }
     };
     if r.pack {
+        out.push(entry(L!("Добавить моды в пак"), "add", MenuAction::AddToPack));
         out.push(entry(L!("Разобрать на отдельные моды"), "call_split", MenuAction::Disband));
         if r.lang_dir {
             out.push(entry(L!("Сохранить одним файлом"), "save", MenuAction::Export));
@@ -105,8 +113,16 @@ pub fn menu_entries(r: &MenuRec) -> Vec<MenuEntry> {
         order(&mut out);
         out.push(separator());
     } else {
+        // record-actions.ts staleItem: a terrain the new map left behind, when a fix is on offer
+        let stale = r.stale_fix.filter(|f| f.actionable());
+        if let Some(fix) = stale {
+            let label = if fix == StaleFix::Update { L!("Обновить под новую карту") } else { L!("Пересобрать под новую карту") };
+            out.push(entry(label, "history", MenuAction::FixStaleMap));
+        }
         if r.update_available {
             out.push(entry(L!("Обновить до новой версии"), "upgrade", MenuAction::Update));
+        }
+        if stale.is_some() || r.update_available {
             out.push(separator());
         }
         order(&mut out);
@@ -119,6 +135,9 @@ pub fn menu_entries(r: &MenuRec) -> Vec<MenuEntry> {
         }
         if r.lang_dir {
             out.push(entry(L!("Распаковать в папку"), "folder_open", MenuAction::Unpack));
+            // record-actions.ts: the pack's items with their switches (mod-parts.ts)
+            let label = if r.parts_off > 0 { L!("Предметы пака (выключено: {0})", r.parts_off) } else { L!("Предметы пака") };
+            out.push(entry(label, "checklist", MenuAction::Parts));
         }
         if r.subjects >= 2 {
             out.push(entry(L!("Разобрать по героям"), "call_split", MenuAction::Split));
@@ -284,6 +303,8 @@ impl Shell {
             heroes_or_imported: m.category_id == "heroes" || m.category_id == "imported",
             pre_patch: m.pre_patch,
             has_label: self.lib.labels.get(&rec_label_key(id)).is_some_and(|s| !s.is_empty()),
+            parts_off: self.lib.extras.get(id).map_or(0, |e| e.parts_off),
+            stale_fix: Some(self.row_stale_fix(id)),
         };
         self.lib.menu = Some(RowMenu { id: id.to_string(), x: f32::from(at.x), y: f32::from(at.y), items: menu_entries(&r) });
         cx.notify();
@@ -371,8 +392,11 @@ impl Shell {
             }
             MenuAction::Export => self.export_record(id, cx),
             MenuAction::Unpack => self.unpack_record(id, cx),
+            MenuAction::Parts => self.open_parts(id, cx),
             MenuAction::Split => self.split_record(id, window, cx),
             MenuAction::Update => self.update_record(id, cx),
+            MenuAction::FixStaleMap => self.open_stalemap(id, cx),
+            MenuAction::AddToPack => self.open_pick(id, cx),
             MenuAction::ClearPrePatch => {
                 self.call("mods:clearPrePatch", vec![json!(id)], cx, |this, r, cx| {
                     if let Err(e) = r {
@@ -648,6 +672,8 @@ mod tests {
             heroes_or_imported: false,
             pre_patch: false,
             has_label: false,
+            parts_off: 0,
+            stale_fix: None,
         }
     }
 
@@ -672,7 +698,7 @@ mod tests {
             vec![
                 L!("Обновить до новой версии"), "|".to_string(),
                 L!("Загружать раньше"), L!("Загружать позже"), "|".to_string(),
-                L!("Сохранить одним файлом"), L!("Распаковать в папку"), L!("Разобрать по героям"),
+                L!("Сохранить одним файлом"), L!("Распаковать в папку"), L!("Предметы пака"), L!("Разобрать по героям"),
                 L!("Убрать иконки предметов"), L!("Убрать метку «до патча»"),
                 L!("Подписать"), L!("Убрать подпись"), "|".to_string(), L!("Удалить"),
             ]
@@ -691,12 +717,12 @@ mod tests {
         assert_eq!(
             labels_of(&items),
             vec![
-                L!("Разобрать на отдельные моды"), L!("Сохранить одним файлом"), L!("Подписать"), "|".to_string(),
+                L!("Добавить моды в пак"), L!("Разобрать на отдельные моды"), L!("Сохранить одним файлом"), L!("Подписать"), "|".to_string(),
                 L!("Загружать раньше"), L!("Загружать позже"), "|".to_string(), L!("Удалить"),
             ]
         );
         // zoneFirst disables "earlier", zoneLast leaves "later" live
-        assert!(items[4].disabled && !items[5].disabled);
+        assert!(items[5].disabled && !items[6].disabled);
         assert!(items.last().unwrap().danger);
     }
 
@@ -706,6 +732,19 @@ mod tests {
         let labels = labels_of(&menu_entries(&r));
         assert!(labels.contains(&L!("Сохранить курсор архивом")));
         assert!(!labels.contains(&L!("Убрать иконки предметов")));
+    }
+
+    #[test]
+    fn the_parts_item_counts_what_is_off_and_a_stale_fix_leads_the_menu() {
+        let r = MenuRec { lang_dir: true, parts_off: 3, stale_fix: Some(StaleFix::Update), ..rec() };
+        let labels = labels_of(&menu_entries(&r));
+        assert!(labels.contains(&L!("Предметы пака (выключено: {0})", 3)));
+        assert_eq!(labels[0], L!("Обновить под новую карту"));
+        let r2 = MenuRec { lang_dir: true, stale_fix: Some(StaleFix::Rebuild), ..rec() };
+        assert_eq!(labels_of(&menu_entries(&r2))[0], L!("Пересобрать под новую карту"));
+        // a fix that is not on offer does not lead the menu
+        let r3 = MenuRec { lang_dir: true, stale_fix: Some(StaleFix::None), ..rec() };
+        assert!(!labels_of(&menu_entries(&r3)).contains(&L!("Обновить под новую карту")));
     }
 
     #[test]

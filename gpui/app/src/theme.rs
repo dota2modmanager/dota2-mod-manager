@@ -114,6 +114,11 @@ pub fn palette() -> Palette {
     *CURRENT.read().unwrap()
 }
 
+/// The palette of any theme themes.css has, for a card drawn in its own colours (ThemesBlock.tsx).
+pub fn palette_of(id: &str) -> Option<Palette> {
+    THEMES.get(id).copied()
+}
+
 /// `color-mix(in srgb, a p%, b)`
 pub fn mix(a: Rgba, p: f32, b: Rgba) -> Rgba {
     Rgba { r: a.r * p + b.r * (1. - p), g: a.g * p + b.g * (1. - p), b: a.b * p + b.b * (1. - p), a: a.a * p + b.a * (1. - p) }

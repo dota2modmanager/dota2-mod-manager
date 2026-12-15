@@ -11,6 +11,8 @@ use gpui::{div, prelude::*, px, AnyElement, Context, Div, DragMoveEvent, FontWei
 use serde_json::json;
 
 use super::home::section_h;
+use super::lib_data::{is_delisted, stale_terrain_text, Ages, Cover, LibOverlay, RecExtra};
+use super::lib_info::pre_patch_title;
 use super::lib_menu::{file_label_key, order_places, rec_label_key, DragGhost, DragMod};
 use super::widgets::{btn, check_box, toggle_sw, view_title, Btn, Size};
 use crate::motion::{CardIn, Enters};
@@ -39,6 +41,17 @@ pub struct LibraryState {
     pub order: std::collections::HashMap<String, (usize, bool, bool)>,
     /// the row under a carried mod and which half of it the pointer is in (drag.ts)
     pub drag_over: Option<(usize, bool)>,
+    /// the rows' extras from mods:list (lib_data.rs): covers, patch, parts off, stale map
+    pub extras: std::collections::HashMap<String, RecExtra>,
+    /// a foreign file's covers, by its key (covers.ts rowFor)
+    pub ext_covers: std::collections::HashMap<String, Vec<Cover>>,
+    /// the catalog's terrain ages, asked once while a stale row waits (terrain-age.ts)
+    pub ages: Option<Ages>,
+    pub ages_asked: bool,
+    /// the row a Shift-click range counts from (row-select.ts anchor)
+    pub anchor: String,
+    /// the one window open over the list: parts, picker, covers, pre-patch or stale map
+    pub overlay: Option<LibOverlay>,
 }
 
 /// views/library/rewards.ts: the road's count and the manifest's mods.
@@ -140,7 +153,7 @@ impl Shell {
 
     /// The mods in load order (those with no numbered pak last) and the cosmetics, as the search
     /// leaves them (library/order.ts listParts).
-    fn lib_parts(&self) -> (Vec<usize>, Vec<usize>) {
+    pub(crate) fn lib_parts(&self) -> (Vec<usize>, Vec<usize>) {
         let q = self.library_query.as_str();
         let shown: Vec<usize> = (0..self.installed.len())
             .filter(|&i| {
@@ -177,6 +190,7 @@ impl Shell {
 
     pub fn my_mods_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         self.ask_rewards(cx);
+        self.ensure_ages(cx);
         self.lib.order = order_places(&self.lib_order());
         let items = self.lib_items();
         // what the rows show: a change of it measures them again, where they stand
@@ -549,7 +563,7 @@ impl Shell {
                 title: String::new(),
             }));
         }
-        name_line = name_line.children(m.tags.iter().map(lib_tag));
+        name_line = name_line.children(self.row_tags(i).iter().map(|t| self.pill(t, &id, cx)));
         let meta = if m.pack {
             L!("{0} из {1} включено", if master_off { 0 } else { m.members.iter().filter(|x| x.enabled).count() }, n)
         } else {
@@ -560,6 +574,16 @@ impl Shell {
         let row = div()
             .id(SharedString::from(format!("lib-{id}")))
             .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, e: &gpui::MouseDownEvent, _, cx| this.open_row_menu(&menu_id, e.position, cx)))
+            // row-select.ts: Ctrl or Shift on the row body picks it; a control's own click stops this
+            .on_click(cx.listener({
+                let click_id = id.clone();
+                move |this, e: &gpui::ClickEvent, _, cx| {
+                    let m = e.modifiers();
+                    if m.control || m.platform || m.shift {
+                        this.row_click(&click_id, m.control || m.platform, m.shift, cx);
+                    }
+                }
+            }))
             .group(group.clone())
             .flex()
             .items_center()
@@ -597,11 +621,12 @@ impl Shell {
                 div()
                     .id(SharedString::from(format!("tick-{id}")))
                     .child(check_box(selected, false))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if !this.lib.sel.remove(&tick) {
-                            this.lib.sel.insert(tick.clone());
-                        }
-                        cx.notify();
+                    // row-select.ts: a plain tick flips it, Shift ticks a range from the anchor
+                    .on_click(cx.listener(move |this, e: &gpui::ClickEvent, _, cx| {
+                        // row-select.ts CONTROLS: the tick's own click must not reach the row too
+                        cx.stop_propagation();
+                        let m = e.modifiers();
+                        this.row_click(&tick, m.control || m.platform, m.shift, cx);
                     }))
                     .into_any_element()
             })
@@ -616,6 +641,7 @@ impl Shell {
                         .cursor_pointer()
                         .child(icon(if open { "expand_more" } else { "chevron_right" }, 20.))
                         .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
                             if !this.lib.open.remove(&fold) {
                                 this.lib.open.insert(fold.clone());
                             }
@@ -656,6 +682,7 @@ impl Shell {
                             .when(master_off, |d| d.opacity(0.4))
                             .child(toggle_sw(on, false))
                             .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
                                 if this.master_off {
                                     return;
                                 }
@@ -757,6 +784,64 @@ impl Shell {
         }
     }
 
+    /// rows.ts modRow: the record's pills plus "убран из каталога" (delisted.ts), with the patch and
+    /// stale-map titles the row's own extras carry (pre-patch.ts, terrain-age.ts staleTerrainText).
+    fn row_tags(&self, i: usize) -> Vec<Tag> {
+        let m = &self.installed[i];
+        let mut tags = m.tags.clone();
+        let e = self.lib.extras.get(&m.id);
+        for t in tags.iter_mut() {
+            if t.text == L!("до патча") {
+                if let Some(p) = e.and_then(|e| e.pre_patch.as_ref()) {
+                    t.title = pre_patch_title(p);
+                }
+            } else if t.text == L!("старая карта") {
+                t.title = stale_terrain_text(self.row_stale_fix(&m.id));
+            }
+        }
+        let file_ref = e.and_then(|e| e.file_ref.as_deref());
+        if is_delisted(&self.catalog, &m.category_id, &m.catalog_name, file_ref, m.pack) {
+            tags.push(Tag {
+                kind: TagKind::Warn,
+                icon: Some("block"),
+                text: L!("убран из каталога"),
+                title: L!("Этого мода больше нет в каталоге: его сняли автор или каталог, обновлений не будет. Если в игре с ним что-то не так, удали его."),
+            });
+        }
+        tags
+    }
+
+    /// rows.ts Tag.opens: a pill that opens a window — "перекрыт" the covers, "до патча" the patch,
+    /// "старая карта" the stale-map fix (only when one is on offer). The rest are plain pills.
+    fn pill(&self, t: &Tag, id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let kind = if t.text == L!("перекрыт") {
+            Some(0)
+        } else if t.text == L!("до патча") {
+            Some(1)
+        } else if t.text == L!("старая карта") && self.row_stale_fix(id).actionable() {
+            Some(2)
+        } else {
+            None
+        };
+        let Some(kind) = kind else { return lib_tag(t).into_any_element() };
+        let pid = id.to_string();
+        div()
+            .id(SharedString::from(format!("pill-{id}-{}", t.text)))
+            .flex_none()
+            .cursor_pointer()
+            .hover(|s| s.opacity(0.85))
+            .child(lib_tag(t))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                match kind {
+                    0 => this.open_covers(pid.clone(), cx),
+                    1 => this.open_prepatch(pid.clone(), cx),
+                    _ => this.open_stalemap(pid.clone(), cx),
+                }
+            }))
+            .into_any_element()
+    }
+
     /// `.pack-members`: an open pack's mods, each with its own switch and a way out of the pack.
     fn pack_members(&mut self, i: usize, cx: &mut Context<Self>) -> Div {
         let master_off = self.master_off;
@@ -780,6 +865,16 @@ impl Shell {
                 let thumb = self.cover_in(x.preview.as_deref(), 6., cx);
                 let (tick, sw, rm, pk, pk2) = (key.clone(), x.id.clone(), x.id.clone(), pack.clone(), pack.clone());
                 div()
+                    .id(SharedString::from(format!("mrow-{key}")))
+                    .on_click(cx.listener({
+                        let rk = key.clone();
+                        move |this, e: &gpui::ClickEvent, _, cx| {
+                            let m = e.modifiers();
+                            if m.control || m.platform || m.shift {
+                                this.row_click(&rk, m.control || m.platform, m.shift, cx);
+                            }
+                        }
+                    }))
                     .flex()
                     .items_center()
                     .gap(px(12.))
@@ -793,11 +888,10 @@ impl Shell {
                         div()
                             .id(SharedString::from(format!("mtick-{key}")))
                             .child(check_box(selected, false))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                if !this.lib.sel.remove(&tick) {
-                                    this.lib.sel.insert(tick.clone());
-                                }
-                                cx.notify();
+                            .on_click(cx.listener(move |this, e: &gpui::ClickEvent, _, cx| {
+                                cx.stop_propagation();
+                                let m = e.modifiers();
+                                this.row_click(&tick, m.control || m.platform, m.shift, cx);
                             })),
                     )
                     .child(div().w(px(40.)).h(px(26.)).flex_none().rounded(px(6.)).overflow_hidden().bg(surface_solid()).child(thumb))
@@ -823,6 +917,7 @@ impl Shell {
                             .when(master_off, |d| d.opacity(0.4))
                             .child(toggle_sw(on, true))
                             .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
                                 if this.master_off {
                                     return;
                                 }
@@ -976,7 +1071,7 @@ impl Shell {
                             .text_size(px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(own.unwrap_or_else(|| f.name.clone()))
-                            .children(f.tags.iter().map(lib_tag)),
+                            .children(f.tags.iter().map(|t| self.pill(t, &key, cx))),
                     )
                     .child(meta),
             )
@@ -1137,6 +1232,17 @@ impl Shell {
             } else {
                 lines.push((Level::Ok, L!("Занято слотов: {0} из {1}", slots, ceil)));
             }
+            // install-check.ts: the catalog has dropped some, and the game is open
+            let delisted = self.installed.iter().filter(|m| {
+                let fr = self.lib.extras.get(&m.id).and_then(|e| e.file_ref.as_deref());
+                is_delisted(&self.catalog, &m.category_id, &m.catalog_name, fr, m.pack)
+            }).count();
+            if delisted > 0 {
+                lines.push((Level::Warn, L!("Убраны из каталога: {0}. Если в игре что-то не так, начни с них", delisted)));
+            }
+            if self.dota_running {
+                lines.push((Level::Warn, L!("Dota запущена: то, что поменялось сейчас, игра увидит после перезапуска")));
+            }
         }
         let advice = if lines.iter().any(|l| l.0 == Level::Bad) {
             L!("Как исправить, написано над списком модов, у каждой причины своя кнопка.")
@@ -1152,11 +1258,14 @@ impl Shell {
         };
         let d = Dialog::check(body, L!("Понятно")).with_extra(L!("Отчёт для поддержки"), "bug_report", |this, cx| {
             this.call("diag:export", vec![], cx, |this, r, cx| {
-                if let Ok(v) = r {
-                    if let Some(e) = v["error"].as_str() {
-                        this.toast(e.to_string(), ToastKind::Error, cx);
-                    } else if v["cancelled"] != true {
-                        this.toast(L!("Отчёт сохранён и открыт в папке. Перетащи файл в канал поддержки в Discord"), ToastKind::Ok, cx);
+                match r {
+                    Err(e) => this.toast(e, ToastKind::Error, cx),
+                    Ok(v) => {
+                        if let Some(e) = v["error"].as_str() {
+                            this.toast(e.to_string(), ToastKind::Error, cx);
+                        } else if v["cancelled"] != true {
+                            this.toast(L!("Отчёт сохранён и открыт в папке. Перетащи файл в канал поддержки в Discord"), ToastKind::Ok, cx);
+                        }
                     }
                 }
             });
@@ -1254,17 +1363,34 @@ impl Shell {
         Some(bar.into_any_element())
     }
 
-    fn ticked_records(&self) -> Vec<String> {
-        self.installed.iter().filter(|m| self.lib.sel.contains(&m.id)).map(|m| m.id.clone()).collect()
-    }
-
+    /// actions.ts setTicked: the ticked ones, mods and mods inside packs alike.
     fn bulk_enable(&mut self, on: bool, cx: &mut Context<Self>) {
         if self.master_off {
             return;
         }
-        let ids = self.ticked_records();
+        let keys: Vec<String> = self.lib.sel.iter().cloned().collect();
+        if keys.is_empty() {
+            return;
+        }
+        for k in keys.iter().filter(|k| k.contains(member_key_sep())) {
+            if let Some((p, x)) = k.split_once(member_key_sep()) {
+                self.call("packs:setMemberEnabled", vec![json!(p), json!(x), json!(on)], cx, |this, r, cx| {
+                    if let Err(e) = r {
+                        this.toast(e, ToastKind::Error, cx);
+                    }
+                    this.load_library(cx);
+                });
+            }
+        }
+        let ids: Vec<String> = keys.iter().filter(|k| !k.contains(member_key_sep())).cloned().collect();
         if !ids.is_empty() {
-            self.call("mods:setEnabledMany", vec![json!(ids), json!(on)], cx, |this, _, cx| this.load_library(cx));
+            self.call("mods:setEnabledMany", vec![json!(ids), json!(on)], cx, move |this, r, cx| {
+                if let Err(e) = r {
+                    this.toast(e, ToastKind::Error, cx);
+                }
+                this.toast(if on { L!("Включено") } else { L!("Выключено") }, ToastKind::Ok, cx);
+                this.load_library(cx);
+            });
         }
     }
 
@@ -1308,15 +1434,42 @@ impl Shell {
         }
     }
 
-    fn remove_ticked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let ids = self.ticked_records();
-        if ids.is_empty() {
+    pub(crate) fn remove_ticked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let keys: Vec<String> = self.lib.sel.iter().cloned().collect();
+        if keys.is_empty() {
             return;
         }
-        let n = ids.len();
-        let d = Dialog::confirm(L!("Удалить {0} {1}?", n, plural(n as i64, "мод", "мода", "модов")), L!("Удалить"), true, move |this, cx| {
+        let n = keys.len();
+        // actions.ts removeTicked: the same question the bulk bar asks
+        let d = Dialog::confirm(L!("Удалить выбранное ({0})?", n), L!("Удалить"), true, move |this, cx| {
             this.lib.sel.clear();
-            this.call("mods:removeMany", vec![json!(ids)], cx, |this, _, cx| this.load_library(cx));
+            // members belong to a pack and each one rebuilds it, so those stay one at a time
+            for k in keys.iter().filter(|k| k.contains(member_key_sep())) {
+                if let Some((p, x)) = k.split_once(member_key_sep()) {
+                    this.call("packs:removeMember", vec![json!(p), json!(x)], cx, |this, r, cx| {
+                        if let Err(e) = r {
+                            this.toast(e, ToastKind::Error, cx);
+                        }
+                        this.load_library(cx);
+                    });
+                }
+            }
+            let mods: Vec<String> = keys.iter().filter(|k| !k.contains(member_key_sep())).cloned().collect();
+            if !mods.is_empty() {
+                this.call("mods:removeMany", vec![json!(mods)], cx, |this, r, cx| {
+                    match r {
+                        Err(e) => this.toast(e, ToastKind::Error, cx),
+                        Ok(v) => {
+                            if let Some(e) = v["errors"].as_array().and_then(|a| a.first()).and_then(|e| e.as_str()) {
+                                this.toast(e.to_string(), ToastKind::Error, cx);
+                            } else {
+                                this.toast(L!("Удалено"), ToastKind::Ok, cx);
+                            }
+                        }
+                    }
+                    this.load_library(cx);
+                });
+            }
         });
         self.open_dialog(d, window, cx);
     }

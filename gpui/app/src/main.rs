@@ -103,6 +103,8 @@ pub struct Shell {
     gift_input: Entity<TextInput>,
     prompt_input: Entity<TextInput>,
     settings: SettingsView,
+    /// the Settings screen's own state, in one place (pages/settings.rs SettingsUi)
+    set_ui: pages::SettingsUi,
     dota_path: Option<String>,
     dota_running: bool,
     /// all mods switched off at once (mods:setMaster)
@@ -264,6 +266,7 @@ impl Shell {
             gift_input,
             prompt_input,
             settings: SettingsView::default(),
+            set_ui: pages::SettingsUi::default(),
             dota_path: None,
             dota_running: false,
             master_off: false,
@@ -342,6 +345,9 @@ impl Shell {
         }
         me.load_catalog(false, cx);
         me.load_settings(cx);
+        if me.page == Page::Settings {
+            me.load_settings_screen(cx);
+        }
         me.call("mods:masterState", vec![], cx, |this, r, _| {
             this.master_off = r.ok().and_then(|v| v["off"].as_bool()).unwrap_or(false);
         });
@@ -462,7 +468,12 @@ impl Shell {
         self.call("mods:list", vec![], cx, |this, r, cx| {
             if let Ok(v) = r {
                 let (mods, external, slots) = data::installed_from(&v, &this.catalog);
-                this.lib.sel.retain(|id| mods.iter().any(|m| &m.id == id || m.members.iter().any(|x| &x.id == id)));
+                this.lib.note_list(&v);
+                // selection.ts pruneSelection: a member key is "pack/member", pruned by its pack
+                this.lib.sel.retain(|id| match id.split_once('/') {
+                    Some((p, x)) => mods.iter().any(|m| &m.id == p && m.members.iter().any(|mm| &mm.id == x)),
+                    None => mods.iter().any(|m| &m.id == id),
+                });
                 this.external = external;
                 this.installed = mods;
                 this.note_picks(&v);
@@ -620,6 +631,9 @@ impl Shell {
         if page == Page::Home {
             self.load_home(cx);
         }
+        if page == Page::Settings {
+            self.load_settings_screen(cx);
+        }
         cx.notify();
     }
 }
@@ -685,6 +699,7 @@ impl Render for Shell {
             .children(self.mod_window(window, cx))
             .children(self.hero_window_layer(window, cx))
             // over the windows: a look is named in a prompt over the hero's
+            .children(self.lib_overlay_layer(cx))
             .children(self.dialog_layer(cx))
             .children(self.toasts(cx))
             // feedback.css body.dropping: the hint over everything while files hang over the window
@@ -830,6 +845,7 @@ fn main() {
             |window, cx| {
                 let shell = cx.new(Shell::new);
                 shell.update(cx, |shell, cx| shell.follow_window(window, cx));
+                shell.update(cx, |shell, cx| shell.lib_follow_window(window, cx));
                 shell
             },
         )

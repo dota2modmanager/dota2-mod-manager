@@ -718,8 +718,8 @@ pub fn installed_from(list: &Value, catalog: &CatalogData) -> (Vec<Installed>, V
 /// A switch on the Settings page: the settings key it sets, and its words.
 pub struct Toggle {
     pub key: &'static str,
-    pub label: &'static str,
-    pub hint: &'static str,
+    pub label: String,
+    pub hint: String,
     pub on: bool,
 }
 
@@ -777,12 +777,12 @@ pub fn settings_from(v: &Value) -> SettingsView {
         show_adult: v["showAdult"].as_bool() == Some(true),
         favorites: v["favorites"].as_array().into_iter().flatten().filter_map(|f| f.as_str().map(str::to_string)).collect(),
         toggles: vec![
-            toggle("runInBackground", "Keep running in the tray", "When the window is closed, the app stays in the tray"),
-            toggle("discordPresence", "Discord status", "Show what you are modding in your Discord profile"),
-            toggle("autoPack", "Pack mods together", "Fewer VPK slots: mods share one pak where they can"),
-            toggle("modPreview3d", "3D preview in the mod window", "Turn the hero around before installing"),
-            toggle("countDownloads", "Count downloads", "Tell the catalog a mod was installed, for its counter"),
-            toggle("crashAutoSend", "Send crash reports", "Without asking, after the app recovers from one"),
+            toggle("runInBackground", L!("Запускать вместе с Windows и сворачивать в трей"), L!("Когда Дота обновляется, приложение возвращает моды и таблицу предметов на место, но только пока оно запущено. Если обновление пришло при закрытом приложении, игра из Steam может выдать ошибку или запуститься без модов. С этой настройкой приложение стартует вместе с Windows без окна, а крестик прячет его в трей: оттуда оно следит за обновлениями и за вылетами после «Играть». Выйти совсем можно правым кликом по значку в трее.")),
+            toggle("discordPresence", L!("Показывать в Discord, что ты в Mod Manager"), L!("В самом Discord для этого включено «Отображать текущую активность как статус».")),
+            toggle("autoPack", L!("Общий пак, когда кончаются слоты"), L!("Dota читает не больше 99 паков, и примерно на шестидесятом моде место кончается. Тогда приложение само сложит выключенные и самые новые моды в «Общий пак»: он занимает один слот, а каждый мод в нём включается и выключается по отдельности в «Моих модах». Выключи, если следишь за слотами сам.")),
+            toggle("modPreview3d", L!("3D-превью в окне мода"), L!("Мод героя или предмета показывается на герое в 3D. Выключено — в окне мода картинка, как раньше.")),
+            toggle("countDownloads", L!("Считать мои скачивания"), L!("Когда ставишь мод из каталога, приложение сообщает счётчику каталога его название, и больше ничего. Из этого счётчика и цифры скачиваний на карточках.")),
+            toggle("crashAutoSend", L!("Отчёты о падениях без вопроса"), L!("Если приложение упадёт, при следующем запуске уйдёт короткий отчёт: текст ошибки, версия, система, моды из каталога и конец журнала без путей к твоей папке. Выключишь - будем спрашивать.")),
         ],
         ..Default::default()
     };
