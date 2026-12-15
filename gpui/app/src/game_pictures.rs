@@ -37,7 +37,7 @@ impl Shell {
         self.previews.slots.insert(key.clone(), Slot::Loading);
         self.call("preview3d:pedestalPicture", vec![json!(model)], cx, move |this, r, _| {
             let pic = r.ok().and_then(|v| from_data_uri(v.as_str()?));
-            this.previews.slots.insert(key, pic.map_or(Slot::Missing, Slot::Ready));
+            this.previews.slots.insert(key, Slot::arrived(pic));
         });
         None
     }
@@ -95,7 +95,7 @@ impl Shell {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 for (key, pic) in keys.into_iter().zip(got) {
-                    this.previews.slots.insert(key, pic.map_or(Slot::Missing, Slot::Ready));
+                    this.previews.slots.insert(key, Slot::arrived(pic));
                 }
                 cx.notify();
             });

@@ -12,6 +12,7 @@ use serde_json::json;
 
 use super::home::section_h;
 use super::widgets::{btn, check_box, toggle_sw, view_title, Btn, Size};
+use crate::motion::{CardIn, Enters};
 use crate::chrome::ToastKind;
 use crate::data::{External, Installed, Tag, TagKind};
 use crate::dialog::{Body, Dialog, Level};
@@ -205,7 +206,9 @@ impl Shell {
                         .into_any_element(),
                     Some(Item::Tail) | None => div().h(px(90. + 72.)).into_any_element(),
                 };
-                div().px(px(26.)).child(body).into_any_element()
+                // library.css `.lib-row`'s entrance
+                let rows = CardIn { step_ms: 18., dur_ms: 350., most: 20, ..this.cards_in() };
+                div().px(px(26.)).when(matches!(items.get(ix), Some(Item::Row(_) | Item::Ext(_))), |d| d.enters(rows, ix)).child(body).into_any_element()
             }),
         )
         .flex_1();

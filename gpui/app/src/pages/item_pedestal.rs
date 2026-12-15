@@ -7,8 +7,9 @@ use gpui::{AnyElement, Context, SharedString, div, prelude::*, px, uniform_list}
 use serde_json::{Value, json};
 
 use super::item_slot::columns;
-use super::items::{CARD_BODY, GRID_GAP, ITEM_MIN, card_saying, centered, pane_title};
+use super::items::{CARD_BODY, GRID_GAP, ITEM_MIN, Worn, centered, item_card, pane_title};
 use super::widgets::{Btn, Size, btn, toggle_sw};
+use crate::motion::Enters;
 use crate::chrome::ToastKind;
 use crate::items_data::ItemOption;
 use crate::theme::*;
@@ -222,12 +223,14 @@ impl Shell {
                 .map(|row| {
                     let start = row * cols;
                     let end = (start + cols).min(options.len());
-                    let cards = options[start..end].iter().map(|o| {
+                    let cards = options[start..end].iter().enumerate().map(|(nth, o)| {
                         let picked = o.id == chosen;
                         let pic = if o.id.is_empty() { None } else { this.pedestal_picture(&o.id, cx) };
                         let (hero, model) = (hero.clone(), o.id.clone());
                         let id = SharedString::from(format!("pedestal-{}", o.id));
-                        card_saying(L!("Выбрано"), id, media_h, pic, "podium", o, picked, picked, false)
+                        let worn = if picked { Worn::Picked } else { Worn::Off };
+                        item_card(id, media_h, pic, "podium", o, worn, picked, false)
+                            .enters(this.cards_in(), start + nth)
                             .when(busy, |d| d.opacity(0.45))
                             .when(!busy && !picked, |d| {
                                 d.on_click(cx.listener(move |this, _, _, cx| {

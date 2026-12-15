@@ -12,6 +12,15 @@ pub enum Slot {
     Missing,
 }
 
+impl Slot {
+    /// A picture waited for, in at last: it fades in where it is drawn.
+    pub fn arrived(got: Option<Arc<Image>>) -> Slot {
+        let Some(image) = got else { return Slot::Missing };
+        crate::motion::picture_arrived(image.id());
+        Slot::Ready(image)
+    }
+}
+
 pub struct Previews {
     pub store: Arc<PreviewStore>,
     pub slots: HashMap<String, Slot>,

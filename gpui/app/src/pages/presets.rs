@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, SharedString};
 use serde_json::{json, Value};
 
+use crate::motion::{CardIn, Enters};
 use crate::theme::*;
 use crate::Shell;
 
@@ -167,6 +168,7 @@ impl Shell {
         };
 
         div()
+            .enters(CardIn { dur_ms: 350., most: 0, ..self.cards_in() }, 0)
             .flex()
             .flex_col()
             .gap_3()

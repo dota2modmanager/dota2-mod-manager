@@ -5,6 +5,7 @@
 use gpui::{div, prelude::*, px, svg, Context, Div, FontWeight, SharedString, Window};
 use serde_json::{json, Value};
 
+use crate::motion::Enters;
 use crate::chrome::new_dot;
 use crate::i18n::{lang, Lang};
 use crate::icons::icon;
@@ -211,7 +212,7 @@ impl Shell {
         let recent_cols: u16 = if width < 1180. { 3 } else { 6 };
         let adult = self.settings.show_adult;
         let recent: Vec<_> = self.catalog.recent.iter().filter(|m| adult || !m.adult()).take(RECENT_SHOWN).cloned().collect();
-        let cards: Vec<_> = recent.iter().enumerate().map(|(i, m)| self.mod_card(("home-recent", i), m, true, cx)).collect();
+        let cards: Vec<_> = recent.iter().enumerate().map(|(i, m)| self.mod_card(("home-recent", i), m, true, cx).enters(self.cards_in(), i)).collect();
         let status = self.home_status(cx);
         let version = self.home.version.clone();
 

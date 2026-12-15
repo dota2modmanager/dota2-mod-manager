@@ -5,8 +5,9 @@
 
 use gpui::{AnyElement, Context, FontWeight, SharedString, div, hsla, prelude::*, px};
 
-use super::items::{GRID_GAP, ITEM_MIN, centered, count_pill, item_card, pane_title, ward_foot};
+use super::items::{GRID_GAP, ITEM_MIN, centered, Worn, count_pill, item_card, pane_title, ward_foot};
 use super::widgets::{Btn, Size, btn};
+use crate::motion::Enters;
 use crate::data::matches;
 use crate::effect_pictures::effect_picture;
 use crate::icons::icon;
@@ -77,7 +78,11 @@ impl Shell {
         let name_of = |id: &str| option_of(slot, id).map(|o| o.name.to_string());
         let target_name = name_of(&choice.target).unwrap_or_else(|| L!("Стандартный предмет"));
         let donor_name = name_of(&choice.donor);
-        let alone = choice.action(slot);
+        let alone = match choice.action(slot) {
+            // what is on is kept out of the game by match mode: the button says so too
+            ("check", _) if has_item && self.match_now.held(&slot.slot) => ("pause_circle", "На паузе"),
+            action => action,
+        };
         let fresh = self.items_ui.drafts.on(slot).is_some();
         let waiting = self.waiting(hero).len();
         let q = self.ward_query.clone();
@@ -303,7 +308,8 @@ impl Shell {
             .enumerate()
             .map(|(i, s)| {
                 let o = ItemOption { id: i.to_string(), name: s.clone().into(), ..Default::default() };
-                item_card(format!("style-{i}").into(), media_h, pic.clone(), "palette", &o, false, i == choice.style, false)
+                item_card(format!("style-{i}").into(), media_h, pic.clone(), "palette", &o, Worn::Off, i == choice.style, false)
+                    .enters(self.cards_in(), i)
                     .on_click(cx.listener(move |this, _, _, cx| this.change_choice(slot_ix, |c| c.style = i, cx)))
                     .into_any_element()
             })

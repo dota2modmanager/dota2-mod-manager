@@ -8,6 +8,7 @@ use gpui::{div, linear_color_stop, linear_gradient, prelude::*, px, rgba, AnyEle
 
 use super::widgets::{view_title, fchip, seg_button, seg_group, sep, toolbar, Choice};
 use super::RAIL_W;
+use crate::motion::{CardIn, Enters};
 use crate::data::ModCard;
 use crate::i18n::plural;
 use crate::icons::{icon, icon_filled};
@@ -28,6 +29,11 @@ const SORTS: [(&str, &str); 5] = [
     ("name", "По имени А-Я"),
     ("name-desc", "По имени Я-А"),
 ];
+
+/// The rail's padding on top, a row of it and a section's title, px.
+const RAIL_TOP: f32 = 14.;
+const RAIL_ROW: f32 = 31.;
+const RAIL_HEAD: f32 = 35.;
 
 /// What the toolbar narrows a category to, and how it orders it (catalog/filters.ts); a new
 /// category starts afresh.
@@ -110,6 +116,12 @@ impl Shell {
     }
 
     fn open_category(&mut self, id: Option<String>, cx: &mut Context<Self>) {
+        // Rail.tsx: a category picked from elsewhere opens its section
+        if let Some((section, _)) = RAIL_SECTIONS.iter().find(|(_, ids)| id.as_deref().is_some_and(|id| ids.contains(&id)))
+            && self.cat.folded.remove(*section)
+        {
+            self.motion.folds.pressed(section);
+        }
         self.category = id;
         self.cat.reset();
         self.open_dropdown = None;
@@ -119,8 +131,12 @@ impl Shell {
     }
 
     /// `#catRail` (catalog/rail/Rail.tsx)
-    fn rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn rail(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let active = if self.cat.all_recent { None } else { self.category.clone() };
+        // how far down the next row is drawn, and the active one: the highlight is one for the whole
+        // rail and travels between them
+        let mut y = RAIL_TOP;
+        let mut pill = active.is_none().then_some(y);
         let item = |id: Option<&str>, ic: &str, label: String, count: Option<usize>, fav: bool, cx: &mut Context<Self>| {
             let on = active.as_deref() == id;
             let key: SharedString = format!("rail-{}", id.unwrap_or("all")).into();
@@ -138,7 +154,7 @@ impl Shell {
                 .line_height(px(17.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .cursor_pointer()
-                .when(on, |d| d.bg(primary_dim()).text_color(primary()).shadow(vec![shadow_of(alpha(primary(), 0.15), 0., 0., 16.)]))
+                .when(on, |d| d.text_color(primary()))
                 .when(!on, |d| d.text_color(muted()).hover(|s| s.bg(surface()).text_color(text())))
                 .child(icon(ic, 17.).text_color(if fav { rgba(0xff6b8aff).into() } else if on { primary() } else { faint() }))
                 .child(div().flex_1().min_w_0().truncate().child(label))
@@ -151,14 +167,20 @@ impl Shell {
             .flex_none()
             .h_full()
             .overflow_y_scroll()
-            .pt(px(14.))
+            .relative()
+            .pt(px(RAIL_TOP))
             .px(px(10.))
             .pb(px(60.))
             .border_r_1()
             .border_color(border())
-            .bg(alpha(bg_base(), 0.55))
-            .child(item(None, "apps", L!("Все категории"), None, false, cx))
-            .child(item(Some("favorites"), "favorite", L!("Избранное"), Some(self.settings.favorites.len()), true, cx));
+            .bg(alpha(bg_base(), 0.55));
+        let mut rows: Vec<AnyElement> = vec![];
+        rows.push(item(None, "apps", L!("Все категории"), None, false, cx).into_any_element());
+        rows.push(item(Some("favorites"), "favorite", L!("Избранное"), Some(self.settings.favorites.len()), true, cx).into_any_element());
+        if active.as_deref() == Some("favorites") {
+            pill = Some(y + RAIL_ROW);
+        }
+        y += 2. * RAIL_ROW;
         // constants.ts RAIL_SECTIONS, and a category the catalog added since under the last one
         let known: HashSet<&str> = RAIL_SECTIONS.iter().flat_map(|(_, ids)| ids.iter().copied()).collect();
         let unknown: Vec<String> = self.catalog.categories.iter().filter(|c| !known.contains(c.id.as_str())).map(|c| c.id.clone()).collect();
@@ -177,9 +199,10 @@ impl Shell {
             }
             let folded = self.cat.folded.contains(*section);
             let key = section.to_string();
-            rail = rail.child(
+            rows.push(
                 div()
                     .id(SharedString::from(format!("fold-{section}")))
+                    .h(px(RAIL_HEAD))
                     .flex()
                     .items_center()
                     .gap(px(6.))
@@ -197,19 +220,47 @@ impl Shell {
                     .when(folded, |d| d.child(div().text_size(px(10.5)).child(present.len().to_string())))
                     .child(div().ml_auto().child(icon(if folded { "chevron_right" } else { "expand_more" }, 16.)))
                     .on_click(cx.listener(move |this, _, _, cx| {
+                        this.motion.folds.pressed(&key);
                         if !this.cat.folded.remove(&key) {
                             this.cat.folded.insert(key.clone());
                         }
                         cx.notify();
-                    })),
+                    }))
+                    .into_any_element(),
             );
-            if !folded {
-                for (id, label) in present {
-                    rail = rail.child(item(Some(&id), cat_icon(&id), label.to_string(), None, false, cx));
+            y += RAIL_HEAD;
+            let open = self.motion.folds.open(section, folded);
+            if open > 0. {
+                let height = present.len() as f32 * RAIL_ROW * open;
+                if let Some(at) = present.iter().position(|(id, _)| active.as_deref() == Some(id)).filter(|_| open == 1.) {
+                    pill = Some(y + at as f32 * RAIL_ROW);
                 }
+                let items: Vec<AnyElement> = present
+                    .into_iter()
+                    .map(|(id, label)| item(Some(&id), cat_icon(&id), label.to_string(), None, false, cx).into_any_element())
+                    .collect();
+                rows.push(div().h(px(height)).flex_none().overflow_hidden().opacity(open).children(items).into_any_element());
+                y += height;
             }
         }
-        rail
+        match pill {
+            Some(y) => {
+                let y = self.motion.pill.at(active.as_deref().unwrap_or("all"), y);
+                rail = rail.child(
+                    div()
+                        .absolute()
+                        .top(px(y))
+                        .left(px(10.))
+                        .right(px(10.))
+                        .h(px(RAIL_ROW))
+                        .rounded_full()
+                        .bg(primary_dim())
+                        .shadow(vec![shadow_of(alpha(primary(), 0.15), 0., 0., 16.)]),
+                );
+            }
+            None => self.motion.pill.gone(),
+        }
+        rail.children(rows)
     }
 
     /// Columns of a grid in the space left of the rail, and a card's width there.
@@ -224,7 +275,7 @@ impl Shell {
     fn front_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let recent = self.shown(self.catalog.recent.clone());
         let total = if recent.len() > RECENT_STRIP { recent.len() } else { 0 };
-        let cards: Vec<_> = recent.iter().take(RECENT_STRIP).enumerate().map(|(i, m)| self.mod_card(("recent", i), m, true, cx).w(px(240.)).flex_none()).collect();
+        let cards: Vec<_> = recent.iter().take(RECENT_STRIP).enumerate().map(|(i, m)| self.mod_card(("recent", i), m, true, cx).enters(self.cards_in(), i).w(px(240.)).flex_none()).collect();
         let (cols, _) = self.grid_geometry(window);
         let tiles: Vec<(String, SharedString, Option<String>)> = self
             .catalog
@@ -235,11 +286,13 @@ impl Shell {
             .collect();
         let tiles: Vec<AnyElement> = tiles
             .into_iter()
-            .map(|(id, label, preview)| {
+            .enumerate()
+            .map(|(i, (id, label, preview))| {
                 let picture = self.cover_in(preview.as_deref(), RADIUS_LG - 1., cx);
                 div()
                     .id(SharedString::from(format!("tile-{id}")))
                     .relative()
+                    .enters(CardIn { step_ms: 24., most: 24, ..self.cards_in() }, i)
                     .w_full()
                     .aspect_ratio(16. / 9.)
                     .rounded(px(RADIUS_LG))
@@ -397,7 +450,7 @@ impl Shell {
                 let mut cards: Vec<AnyElement> = shown
                     .iter()
                     .enumerate()
-                    .map(|(i, m)| this.mod_card(("m", start + i), m, with_cat, cx).w(px(card_w)).flex_none().into_any_element())
+                    .map(|(i, m)| this.mod_card(("m", start + i), m, with_cat, cx).enters(this.cards_in(), start + i).w(px(card_w)).flex_none().into_any_element())
                     .collect();
                 cards.extend((end..start + cols).map(|_| div().w(px(card_w)).flex_none().into_any_element()));
                 let last = end >= this.list_mods.len();
@@ -653,6 +706,7 @@ impl Shell {
             .filter(|((h, _), _)| q.is_empty() || fold(h).contains(&q))
             .map(|((hero, list), (id, attr))| HeroTile {
                 installed: list.iter().any(|m| self.is_installed(m)),
+                held: false,
                 art: list[0].preview.clone().or_else(|| list[0].styles.first().and_then(|s| s.preview.clone())),
                 count: list.len(),
                 hero,
@@ -704,16 +758,24 @@ impl Shell {
             .into_any_element()
     }
 
+    /// `.hero-tile`'s entrance, quicker than a card's: there are over a hundred.
+    fn hero_tiles_in(&self) -> CardIn {
+        CardIn { step_ms: 12., dur_ms: 350., most: 40, ..self.motion.page.cards() }
+    }
+
     /// `.hero-grid`: wide tiles, minmax(132px, 1fr), the count in the corner and the name under.
     fn hero_flat(&mut self, tiles: Vec<HeroTile>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let avail = f32::from(window.viewport_size().width) - RAIL_W - 6. - 52. - 9.;
         let cols = (((avail + 8.) / (132. + 8.)).floor() as u16).max(1);
+        let entrance = self.hero_tiles_in();
         let tiles: Vec<AnyElement> = tiles
             .into_iter()
-            .map(|t| {
+            .enumerate()
+            .map(|(i, t)| {
                 let picture = self.cover_in(t.art.as_deref(), RADIUS_SM - 1., cx);
                 let name = if t.hero.is_empty() { L!("Прочее") } else { t.hero.clone() };
                 hero_tile_frame(&t, 16. / 9., RADIUS_SM)
+                    .enters(entrance, i)
                     .child(div().absolute().size_full().child(picture))
                     .child(
                         div()
@@ -764,6 +826,8 @@ impl Shell {
     ) -> AnyElement {
         let names = [("str", L!("Сила"), 0xe5533d), ("agi", L!("Ловкость"), 0x3fcf54), ("int", L!("Интеллект"), 0x34b4e6), ("all", L!("Универсальные"), 0xb98cf3), ("other", L!("Другие"), 0)];
         let wide = f32::from(window.viewport_size().width) > 1100.;
+        let entrance = self.hero_tiles_in();
+        let mut drawn = 0;
         let mut groups: Vec<AnyElement> = vec![];
         let mut other: Option<AnyElement> = None;
         for (attr, title, colour) in names {
@@ -781,14 +845,21 @@ impl Shell {
                         Some(p) => crate::cover_of(Some(p), gpui::Corners::all(px(RADIUS_XS - 1.))),
                         None => div().size_full().flex().items_center().justify_center().text_color(faint()).child(icon("person", 28.)).into_any_element(),
                     };
-                    let picked = HeroTile { hero: t.hero.clone(), id: t.id.clone(), attr: t.attr, count: t.count, installed: t.installed, art: None };
+                    let picked = HeroTile { hero: t.hero.clone(), id: t.id.clone(), attr: t.attr, count: t.count, installed: t.installed, held: t.held, art: None };
                     let pick = pick.clone();
                     let group = SharedString::from(format!("hub-{}", t.hero));
+                    let i = drawn;
+                    drawn += 1;
                     hero_tile_frame(t, 2. / 3., RADIUS_XS)
+                        .enters(entrance, i)
                         .group(group.clone())
-                        .when(t.installed, |d| d.border_2().border_color(alpha(installed_c(), 0.7)))
+                        .when(t.installed, |d| {
+                            // builder.css `.hub-tile.held`: the same frame and tick gone grey
+                            let held = mix(installed_c(), 0.28, alpha(faint(), 0.3));
+                            d.border_2().border_color(if t.held { held } else { alpha(installed_c(), 0.7) })
+                        })
                         .child(div().absolute().size_full().child(art))
-                        .when(t.installed, |d| d.child(div().absolute().top(px(1.)).left(px(1.)).child(icon_filled("check_circle", 16.).text_color(installed_c()))))
+                        .when(t.installed, |d| d.child(div().absolute().top(px(1.)).left(px(1.)).child(icon_filled("check_circle", 16.).text_color(if t.held { super::items::held_colour() } else { installed_c() }))))
                         .child(hero_name(t.hero.clone(), true).invisible().group_hover(group, |s| s.visible()))
                         .on_click(cx.listener(move |this, _, _, cx| pick(this, &picked, cx)))
                         .into_any_element()
@@ -842,6 +913,8 @@ pub(super) struct HeroTile {
     pub attr: &'static str,
     pub count: usize,
     pub installed: bool,
+    /// what is on is kept out of the game by match mode
+    pub held: bool,
     pub art: Option<String>,
 }
 

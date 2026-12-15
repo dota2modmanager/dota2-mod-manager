@@ -63,7 +63,7 @@ mod's window once the catalog is in.
 | My mods | Switch on and off, Delete, Enable or Disable all or the ticked ones. No import, packs or order yet |
 | Settings | The behaviour switches save; the folder, languages and theme are shown, not changed yet |
 | Presets | Save what is on, Apply or Revert, Install a received one, Delete; pictures and counts. No share or import yet |
-| Items | Heroes by attribute with their portraits, a hero's slots, each slot's items with their icons and rarity, chosen on several slots and put on in one write (`cosmetics:pickMany`), taken off with a press (`mods:remove`), a hero's sets put on whole (`cosmetics:pickSet`). Styles, effects, another item's effect, the item to replace, saved and random looks, dress all and undo, the gems' colours (`arcana:install`), each hero's pedestal. No match mode's pauses yet |
+| Items | Heroes by attribute with their portraits, a hero's slots, each slot's items with their icons and rarity, chosen on several slots and put on in one write (`cosmetics:pickMany`), taken off with a press (`mods:remove`), a hero's sets put on whole (`cosmetics:pickSet`). Styles, effects, another item's effect, the item to replace, saved and random looks, dress all and undo, the gems' colours (`arcana:install`), each hero's pedestal, the looks match mode keeps out of the game marked as paused |
 | Workshop, profile, event | Not yet |
 | Hero preview | Not yet: mm-render draws it off-screen, the window has to show its frames |
 
@@ -112,6 +112,13 @@ whole KV3 tree.
 
 Done on this branch, latest first:
 
+- **What moves by itself** (`app/src/motion.rs`): cards coming in one after another when a screen
+  changes, pictures fading in, toasts and the progress card, the catalog rail's one travelling
+  highlight and its folding sections. All of it is drawn from the time since it began, and frames
+  are asked for only while something moves. The tabs' underline does not travel in the web window
+  either.
+- **Match mode's pauses** (`app/src/match_state.rs`): the hub's tiles, the hero's window and the
+  button say when a look is kept out of the game.
 - **Gems and the pedestal** (`app/src/item_gems.rs`, `pages/item_gems_pane.rs`,
   `pages/item_pedestal.rs`), with a slider and a colour picker of our own (`pages/pad.rs`): GPUI
   has neither. A pedestal shows a picture only where the Electron app has drawn and kept one; ours
@@ -147,11 +154,12 @@ Next, in rough order:
 
 1. Measure `files.build` (item_files_service.rs) and the pak write, which the timing test does not
    cover yet.
-2. Items: match mode's pauses. (Recolouring a hero, `hero-paint.ts`, is a Workshop tool: see 5.)
-3. Animations elsewhere: card entrance (cardIn), picture fade-in, rail folds, toasts, tab underline.
+2. Match mode's pill and dialog in the status bar (`MatchPill.tsx`, `MatchDialog.tsx`): only the
+   switch is there.
+3. The Items rail's highlight still jumps; the catalog's does not.
 4. Resizing: check every page at 900x560 (the minimum) and around 1100 px, where the web window
    switches layouts (hub columns, wardrobe stage).
-5. Not ported: Workshop, Profile, Event, hero 3D preview (mm-render frames into the window).
+5. Not ported: Workshop (recolouring a hero, `hero-paint.ts`, with it), Profile, Event, hero 3D preview (mm-render frames into the window).
 
 How we test the window without touching the desktop: run it on Xvfb with lavapipe
 (`VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`, `DISPLAY=:77`), drive it with xdotool on

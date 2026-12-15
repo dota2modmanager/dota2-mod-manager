@@ -10,6 +10,7 @@ use gpui::{
 };
 use serde_json::json;
 
+use crate::motion;
 use crate::icons::icon;
 use crate::theme::*;
 use crate::{Page, Shell, Toast, L};
@@ -528,13 +529,15 @@ impl Shell {
             Some(stage) => stage.clone(),
             None => p.label.clone(),
         };
+        let shown = self.motion.progress.map_or(1., |at| motion::ease_out(motion::part(at, motion::MEDIUM)));
         let left = if self.page_has_rail() { crate::pages::RAIL_W + 27. } else { 27. };
         Some(
             div()
                 .absolute()
                 .left(px(left))
                 .right(px(22.))
-                .bottom(px(STATUS_H + 12.))
+                .bottom(px(STATUS_H + 12. - 14. * (1. - shown)))
+                .opacity(shown)
                 .px(px(16.))
                 .py(px(10.))
                 .rounded(px(RADIUS_SM))
@@ -578,8 +581,12 @@ impl Shell {
                 .gap_2()
                 .children(self.toasts.iter().map(|t| {
                     let id = t.id;
+                    // `slideIn`
+                    let shown = motion::ease_out(motion::part(t.since, motion::FADE));
                     div()
                         .id(("toast", id))
+                        .opacity(shown)
+                        .left(px(40. * (1. - shown)))
                         .max_w(px(380.))
                         .px(px(16.))
                         .py(px(12.))
@@ -613,7 +620,7 @@ impl Shell {
             (None, _) => (danger(), L!("Dota 2 не найдена — укажи путь в настройках")),
         };
         let mods_on = !self.master_off;
-        let match_on = self.match_on;
+        let match_on = self.match_now.on;
         let group = || {
             div()
                 .flex()
@@ -675,7 +682,7 @@ impl Shell {
                                     }
                                     this.call("match:setEnabled", vec![json!(!match_on)], cx, move |this, r, _| {
                                         if r.is_ok() {
-                                            this.match_on = !match_on;
+                                            this.match_now.on = !match_on;
                                         }
                                     });
                                 })),
@@ -761,7 +768,9 @@ impl Shell {
     pub fn toast(&mut self, text: impl Into<SharedString>, kind: ToastKind, cx: &mut Context<Self>) {
         self.toast_id += 1;
         let id = self.toast_id;
-        self.toasts.push(Toast { id, text: text.into(), kind });
+        let since = std::time::Instant::now();
+        self.motion.toast = Some(since);
+        self.toasts.push(Toast { id, text: text.into(), kind, since });
         if self.toasts.len() > 4 {
             self.toasts.remove(0);
         }

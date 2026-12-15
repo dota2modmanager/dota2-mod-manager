@@ -6,7 +6,7 @@ use gpui::{AnyElement, Context, FontWeight, SharedString, Window, anchored, defe
 use serde_json::{Value, json};
 
 use super::item_slot::{columns, rows_of};
-use super::items::{GRID_GAP, noimg, pane_title};
+use super::items::{GRID_GAP, Worn, held_colour, noimg, pane_title};
 use super::widgets::{Btn, Size, btn};
 use crate::chrome::ToastKind;
 use crate::dialog::Dialog;
@@ -314,7 +314,9 @@ impl Shell {
         let (of, old) = (id.clone(), name.clone());
         let delete = small("delete", "look-del")
             .on_click(cx.listener(move |this, _, window, cx| this.delete_look(of.clone(), old.clone(), window, cx)));
-        let wear: AnyElement = if on {
+        let wear: AnyElement = if on && self.hero_held(hero) {
+            Worn::Held.mark().text_size(px(TEXT_SM)).text_color(held_colour()).into_any_element()
+        } else if on {
             div()
                 .flex()
                 .items_center()

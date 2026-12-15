@@ -19,6 +19,7 @@ use super::catalog::HeroTile;
 use super::item_slot::SlotTab;
 use super::mod_window::{ease_in, ease_out, lerp};
 use super::widgets::{btn, fchip, sep, toolbar, view_title, Btn, Size};
+use crate::motion::{CardIn, Enters};
 use crate::data::matches;
 use crate::dialog::Dialog;
 use crate::icons::icon;
@@ -43,7 +44,7 @@ const OPEN: Duration = Duration::from_millis(250);
 const CLOSE: Duration = Duration::from_millis(180);
 
 /// What the hero's window shows on the right.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub enum ItemView {
     Slot(usize),
     Sets,
@@ -412,6 +413,14 @@ impl Shell {
             .collect()
     }
 
+    /// Whether match mode keeps something the hero wears out of the game.
+    pub(super) fn hero_held(&self, hero: &str) -> bool {
+        let Some(d) = self.items.as_ref() else { return false };
+        d.hero(hero).is_some_and(|h| {
+            h.slots.iter().map(|&i| &d.slots[i]).any(|s| s.picked.is_some() && self.match_now.held(&s.slot))
+        })
+    }
+
     fn ask_dress_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = L!("Каждый герой без надетых предметов получит лучшее, что есть в игре: набор из коллекционного сундука или редкий дроп сокровищницы, а поверх него аркану и имморталки, золотые и парами, где они есть. Кто уже что-то носит, останется как есть.");
         self.open_dialog(Dialog::confirm(text, L!("Одеть всех"), false, |this, cx| this.dress_all(cx)), window, cx);
@@ -620,6 +629,7 @@ impl Shell {
                 attr: ATTRIBUTES.iter().map(|a| a.0).find(|a| *a == h.attr).unwrap_or("other"),
                 count: h.slots.len(),
                 installed: data.worn(h) > 0,
+                held: self.hero_held(&h.id),
                 art: None,
             })
             .collect();
@@ -757,12 +767,14 @@ impl Shell {
                         let end = (start + cols).min(options.len());
                         let mut cards: Vec<AnyElement> = options[start..end]
                             .iter()
-                            .map(|o| {
+                            .enumerate()
+                            .map(|(nth, o)| {
                                 let Some(slot) = this.items.as_ref().and_then(|d| d.slots.get(slot_ix)) else {
                                     return div().into_any_element();
                                 };
                                 let choice = this.items_ui.drafts.of(slot);
                                 let on = tab == SlotTab::Items && slot.picked.as_deref().unwrap_or("") == o.id;
+                                let on = Worn::of(on, !o.id.is_empty() && this.match_now.held(&slot.slot));
                                 let chosen = in_window
                                     && o.id
                                         == *match tab {
@@ -776,6 +788,7 @@ impl Shell {
                                 let pic = if o.id.is_empty() || empty { None } else { this.item_icon(&o.name, cx) };
                                 let id = o.id.clone();
                                 item_card(SharedString::from(format!("card-{slot_ix}-{}", o.id)), media_h, pic, &fallback, o, on, chosen, busy)
+                                    .enters(CardIn { most: 24, ..this.cards_in() }, start + nth)
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         if this.items_hero.is_some() {
                                             // held still while it is written: a click then would be
@@ -825,6 +838,7 @@ impl Shell {
         let sets = data.sets_of(hero_id).count();
         let pending = self.items_ui.drafts.waiting(data, &slot_ixs).len();
         let over = self.mods_over(hero_id);
+        let held = self.hero_held(hero_id);
         let busy = self.busy_item.is_some();
         // a slot the hero lost (a persona taken off) leaves its tab for the first one
         if matches!(self.items_view, ItemView::Slot(i) if !slot_ixs.contains(&i)) || (self.items_view == ItemView::Sets && sets == 0) {
@@ -875,6 +889,18 @@ impl Shell {
                                     }))
                                 }),
                         ),
+                )
+            })
+            .when(held, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .text_size(px(TEXT_SM))
+                        .text_color(held_colour())
+                        .child(icon("pause_circle", 16.))
+                        .child(L!("Приостановлено матч-режимом")),
                 )
             })
             .child(div().flex_1())
@@ -1018,13 +1044,13 @@ impl Shell {
             rows.push(rail_sep());
         }
         for &i in slot_ixs {
-            let (label, on, staged, fallback, count) = {
+            let (label, on, staged, fallback, count, held) = {
                 let s = &self.items.as_ref().expect("items read").slots[i];
                 let name_of = |id: &str| option_of(s, id).map(|o| o.name);
                 let on = s.picked.as_deref().and_then(name_of);
                 // chosen here, not on yet: the button at the bottom puts it on with the others
                 let staged = self.items_ui.drafts.on(s).map(|id| name_of(id).unwrap_or_else(|| L!("Стандартный").into()));
-                (s.label.clone(), on, staged, s.icon.clone(), s.options.len())
+                (s.label.clone(), on, staged, s.icon.clone(), s.options.len(), self.match_now.held(&s.slot))
             };
             let thumb = match on.as_ref().and_then(|n| self.item_icon(n, cx)) {
                 Some(pic) => div()
@@ -1043,7 +1069,12 @@ impl Shell {
                 None => format!("{} · {count}", L!("Стандартный")).into(),
             };
             let active = self.items_view == ItemView::Slot(i);
-            let mark = if staged.is_some() { Mark::Staged } else if on.is_some() { Mark::On } else { Mark::Stock };
+            let mark = match &on {
+                _ if staged.is_some() => Mark::Staged,
+                Some(_) if held => Mark::Held,
+                Some(_) => Mark::On,
+                None => Mark::Stock,
+            };
             let group = SharedString::from(format!("ward-row-{i}"));
             rows.push(
                 div()
@@ -1130,7 +1161,8 @@ impl Shell {
                             let end = (start + cols).min(sets.len());
                             let mut cards: Vec<AnyElement> = sets[start..end]
                                 .iter()
-                                .map(|s| {
+                                .enumerate()
+                                .map(|(nth, s)| {
                                     let pic = this.item_icon(&s.name, cx);
                                     let chosen = this.items_ui.staged_set.as_deref() == Some(s.id.as_str());
                                     let busy = this.busy_item.as_deref() == Some(s.id.as_str());
@@ -1141,9 +1173,11 @@ impl Shell {
                                         ..Default::default()
                                     };
                                     let on = this.items.as_ref().is_some_and(|d| d.set_is_on(s));
+                                    let on = Worn::of(on, s.wears.iter().any(|(slot, _)| this.match_now.held(slot)));
                                     let meta = format!("{} / {}", s.fit, s.pieces);
                                     let id = s.id.clone();
                                     item_card(SharedString::from(format!("set-{}", s.id)), media_h, pic, "inventory_2", &o, on, chosen, busy)
+                                        .enters(CardIn { most: 24, ..this.cards_in() }, start + nth)
                                         .child(div().absolute().top(px(8.)).right(px(8.)).child(crate::pages::card::mtag(meta)))
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.items_ui.staged_set = Some(id.clone());
@@ -1196,6 +1230,49 @@ impl Shell {
     }
 }
 
+/// What a card says of itself: not on, on, on and kept out of the game by match mode, or picked
+/// where nothing is worn (the pedestal).
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Worn {
+    Off,
+    On,
+    Held,
+    Picked,
+}
+
+/// builder.css `.ward-on.held`: the green of what is on, gone grey
+pub(super) fn held_colour() -> gpui::Rgba {
+    mix(installed(), 0.45, faint())
+}
+
+impl Worn {
+    /// Put on, and maybe paused.
+    pub(super) fn of(on: bool, held: bool) -> Worn {
+        match (on, held) {
+            (false, _) => Worn::Off,
+            (true, true) => Worn::Held,
+            _ => Worn::On,
+        }
+    }
+
+    /// `.ward-on`
+    pub(super) fn mark(self) -> gpui::Div {
+        let words = match self {
+            Worn::Held => L!("На паузе"),
+            Worn::Picked => L!("Выбрано"),
+            _ => L!("Надето"),
+        };
+        div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(if self == Worn::Held { held_colour() } else { installed() })
+            .when(self == Worn::Held, |d| d.child(icon("pause_circle", 16.)))
+            .child(words)
+    }
+}
+
 /// `.card.item-pick-card`: the look's picture 16:10, its name, and what it is or that it is on.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn item_card(
@@ -1204,26 +1281,11 @@ pub(super) fn item_card(
     pic: Option<std::sync::Arc<gpui::Image>>,
     fallback: &str,
     o: &ItemOption,
-    on: bool,
+    worn: Worn,
     chosen: bool,
     busy: bool,
 ) -> gpui::Stateful<gpui::Div> {
-    card_saying(L!("Надето"), id, media_h, pic, fallback, o, on, chosen, busy)
-}
-
-/// The same card with words of its own for being on.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn card_saying(
-    said: String,
-    id: SharedString,
-    media_h: f32,
-    pic: Option<std::sync::Arc<gpui::Image>>,
-    fallback: &str,
-    o: &ItemOption,
-    on: bool,
-    chosen: bool,
-    busy: bool,
-) -> gpui::Stateful<gpui::Div> {
+    let on = worn != Worn::Off;
     let r = px(RADIUS_LG - 1.);
     let media: AnyElement = if o.id.is_empty() {
         noimg("block")
@@ -1286,7 +1348,7 @@ pub(super) fn card_saying(
                         .flex()
                         .gap_2()
                         .text_size(px(TEXT_XS))
-                        .when(on, |d| d.text_color(installed()).font_weight(FontWeight::SEMIBOLD).child(said))
+                        .when(on, |d| d.child(worn.mark()))
                         .when(!on, |d| {
                             d.text_color(faint())
                                 .when_some(rarity, |d, (name, c)| d.child(div().text_color(c).font_weight(FontWeight::SEMIBOLD).child(name)))
@@ -1297,7 +1359,7 @@ pub(super) fn card_saying(
 }
 
 /// `.noimg`: the slot's glyph on a soft glow, where the game has no picture.
-pub(super) fn noimg(glyph: &str) -> AnyElement {
+pub fn noimg(glyph: &str) -> AnyElement {
     div()
         .size_full()
         .flex()
@@ -1332,6 +1394,8 @@ fn rail_sep() -> AnyElement {
 enum Mark {
     Stock,
     On,
+    /// on, and kept out of the game by match mode
+    Held,
     Staged,
 }
 
@@ -1360,7 +1424,11 @@ fn rail_tab(
         .when(!active, |d| d.hover(|s| s.bg(state_hover())))
         .when(active, |d| d.child(div().absolute().left_0().top(px(6.)).bottom(px(6.)).w(px(3.)).rounded_full().bg(primary())))
         .child(div().relative().child(thumb).when(mark != Mark::Stock, |d| {
-            let line = if mark == Mark::Staged { primary() } else { installed() };
+            let line = match mark {
+                Mark::Staged => primary(),
+                Mark::Held => mix(installed(), 0.28, alpha(faint(), 0.3)),
+                _ => installed(),
+            };
             d.child(div().absolute().left_0().right_0().bottom_0().h(px(2.)).rounded_b(px(RADIUS_XS)).bg(line))
         }))
         .child(
@@ -1388,10 +1456,11 @@ fn rail_tab(
                         .text_size(px(TEXT_XS))
                         .text_color(match mark {
                             Mark::Staged => primary(),
-                            Mark::On => muted(),
+                            Mark::On | Mark::Held => muted(),
                             Mark::Stock => faint(),
                         })
                         .when(mark == Mark::Staged, |d| d.child(icon("arrow_forward", 14.)))
+                        .when(mark == Mark::Held, |d| d.child(icon("pause_circle", 16.).text_color(held_colour())))
                         .child(div().min_w_0().truncate().child(sub)),
                 ),
         )

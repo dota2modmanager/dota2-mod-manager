@@ -16,6 +16,8 @@ mod item_drafts;
 mod item_gems;
 mod item_looks;
 mod items_data;
+mod match_state;
+mod motion;
 mod pages;
 mod previews;
 mod smooth_scroll;
@@ -40,7 +42,7 @@ use previews::{Previews, Slot};
 use text_input::TextInput;
 use theme::*;
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Page {
     Home,
     Catalog,
@@ -57,6 +59,7 @@ pub struct Toast {
     pub id: usize,
     pub text: gpui::SharedString,
     pub kind: chrome::ToastKind,
+    pub since: std::time::Instant,
 }
 
 /// The signed-in account, as settings.json keeps it.
@@ -148,7 +151,8 @@ pub struct Shell {
     help_x: f32,
     drag_armed: bool,
     account: Option<Account>,
-    match_on: bool,
+    match_now: match_state::MatchState,
+    motion: motion::Motion,
     event_on: bool,
     studio_new: bool,
     /// Home: the version, its notes, the stars and the game's patch state
@@ -283,7 +287,8 @@ impl Shell {
             help_x: 0.,
             drag_armed: false,
             account: None,
-            match_on: false,
+            match_now: Default::default(),
+            motion: Default::default(),
             event_on: false,
             studio_new: false,
             home: pages::HomeData::default(),
@@ -336,7 +341,7 @@ impl Shell {
             this.master_off = r.ok().and_then(|v| v["off"].as_bool()).unwrap_or(false);
         });
         me.call("match:state", vec![], cx, |this, r, _| {
-            this.match_on = r.ok().and_then(|v| v["on"].as_bool()).unwrap_or(false);
+            this.match_now = r.map(|v| match_state::MatchState::from(&v)).unwrap_or_default();
         });
         me.call("event:state", vec![], cx, |this, r, _| {
             // the tab is there while an event runs (views/event.ts)
@@ -409,6 +414,7 @@ impl Shell {
                     _ => Some(Progress { label, fraction: None, stage: first["stage"].as_str().map(str::to_string), count: None }),
                 };
             }
+            "match:changed" => self.match_now = match_state::MatchState::from(&first),
             "game:running" => self.dota_running = first.as_bool().unwrap_or(false),
             other => log::debug!("event {other}: {first}"),
         }
@@ -520,7 +526,7 @@ impl Shell {
         cx.spawn(async move |this, cx| {
             let got = cx.background_executor().spawn(async move { fetch(&store, &rel) }).await;
             let _ = this.update(cx, |this, cx| {
-                this.previews.slots.insert(key, got.map_or(Slot::Missing, Slot::Ready));
+                this.previews.slots.insert(key, Slot::arrived(got));
                 cx.notify();
             });
         })
@@ -537,13 +543,63 @@ impl Shell {
     pub fn cover_top(&mut self, rel: Option<&str>, cx: &mut Context<Self>) -> AnyElement {
         let r = px(RADIUS_LG - 1.);
         let image = rel.and_then(|rel| self.picture(rel, cx));
+        if image.is_none() && let Some(none) = self.no_picture(rel) {
+            return none;
+        }
         cover_of(image, gpui::Corners { top_left: r, top_right: r, bottom_left: px(0.), bottom_right: px(0.) })
     }
 
     /// The same inside a rounded box. GPUI clips a box's children to its rectangle, not to its
     /// rounded corners, so the picture is rounded itself: `radius` is the box's, less its border.
     pub fn cover_in(&mut self, rel: Option<&str>, radius: f32, cx: &mut Context<Self>) -> AnyElement {
-        cover_of(rel.and_then(|r| self.picture(r, cx)), gpui::Corners::all(px(radius)))
+        let image = rel.and_then(|r| self.picture(r, cx));
+        if image.is_none() && let Some(none) = self.no_picture(rel) {
+            return none;
+        }
+        cover_of(image, gpui::Corners::all(px(radius)))
+    }
+
+    /// Media.tsx `.noimg`: the glyph of a picture that could not be had, or that there never was.
+    fn no_picture(&self, rel: Option<&str>) -> Option<AnyElement> {
+        match rel {
+            None => Some(pages::noimg("image")),
+            Some(rel) => matches!(self.previews.slots.get(rel), Some(Slot::Missing)).then(|| pages::noimg("image_not_supported")),
+        }
+    }
+
+    /// What is on show, for its cards to come in when it changes (motion.rs).
+    fn motion_for_frame(&mut self, window: &mut Window) {
+        let (page, hero_window) = (self.page, self.items_hero.is_some());
+        let what = match page {
+            Page::Catalog => format!(
+                "{:?} {:?} {} {} {}",
+                self.category,
+                self.cat.hero,
+                self.cat.all_recent,
+                self.cat.hero_list,
+                self.catalog.categories.is_empty()
+            ),
+            Page::Items => format!("{:?} {}", self.items_ui.world, self.items.is_none()),
+            Page::MyMods => self.installed.is_empty().to_string(),
+            Page::Presets => self.presets.is_empty().to_string(),
+            _ => self.catalog.recent.is_empty().to_string(),
+        };
+        self.motion.page.show(format!("{page:?} {what}"));
+        if hero_window {
+            let key = format!("{:?} {:?} {:?}", self.items_hero, self.items_view, self.items_ui.slot_tab);
+            self.motion.ward.show(key);
+        } else {
+            self.motion.ward.close();
+        }
+        self.motion.progress = self.progress.as_ref().map(|_| self.motion.progress.unwrap_or_else(std::time::Instant::now));
+        if self.motion.under_way() {
+            window.request_animation_frame();
+        }
+    }
+
+    /// The entrance of the cards in front: the hero's window's, or the page's.
+    fn cards_in(&self) -> motion::CardIn {
+        if self.items_hero.is_some() { self.motion.ward.cards() } else { self.motion.page.cards() }
     }
 
     fn go(&mut self, page: Page, cx: &mut Context<Self>) {
@@ -560,6 +616,7 @@ impl Shell {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         pages::forget_cards();
+        self.motion_for_frame(window);
         let body = match self.page {
             Page::Home => self.home_page(window, cx).into_any_element(),
             Page::Catalog => self.catalog_page(window, cx).into_any_element(),
@@ -642,7 +699,8 @@ impl Render for Shell {
 pub fn cover_of(image: Option<Arc<Image>>, corners: gpui::Corners<gpui::Pixels>) -> AnyElement {
     match image {
         Some(image) => {
-            img(image).size_full().object_fit(ObjectFit::Cover).corners(corners).into_any_element()
+            let shown = motion::picture_shown(image.id());
+            img(image).size_full().object_fit(ObjectFit::Cover).corners(corners).opacity(shown).into_any_element()
         }
         None => {
             div().size_full().bg(bg_deep()).corners(corners).into_any_element()
