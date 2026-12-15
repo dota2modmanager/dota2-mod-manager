@@ -73,13 +73,16 @@ export function fitEntries(game: Read, m: FitMod): VpkEntry[] {
 }
 
 const fitOf = (r: LibRecord) => (r.generated as { backgroundFit?: unknown } | undefined)?.backgroundFit;
+/** The app's own paks over the menu, this one and the panels' (src/menu-panels-service.ts): both hold
+ *  the background's layouts and sit above the mod, and neither is the background the player chose. */
+const overMenu = (r: LibRecord) => fitOf(r) !== undefined || (r.generated as { menuPanels?: unknown } | undefined)?.menuPanels !== undefined;
 const mine = (library: Pick<Library, 'list'>) => library.list().find((r) => fitOf(r) !== undefined) ?? null;
 
 /** The background in force: the first switched-on pak of the load order with the menu's background
  *  layout, when it is a mod this fits. The player's own ends the search like any other shape. */
 function inForce(installer: Pick<Installer, 'langFolder' | 'slotNumber'>, library: Pick<Library, 'list'>): { source: LibRecord; found: FitMod } | null {
   const paks = library.list()
-    .filter((r) => r.enabled !== false && fitOf(r) === undefined)
+    .filter((r) => r.enabled !== false && !overMenu(r))
     .map((r) => ({ r, slot: installer.slotNumber(r), rel: r.files.find((f) => f.root === 'lang' && /_dir\.vpk$/i.test(f.relPath))?.relPath }))
     .filter((p): p is { r: LibRecord; slot: number; rel: string } => p.slot !== null && !!p.rel)
     .sort((a, b) => a.slot - b.slot);
