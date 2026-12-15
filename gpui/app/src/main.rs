@@ -405,6 +405,12 @@ impl Shell {
 
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
         let first = event.args.into_iter().next().unwrap_or(Value::Null);
+        // the encode of the own background and music: a part of one window, not the bottom bar
+        if event.channel == "progress" && first["type"] == "media" {
+            self.studio_media_progress(&first);
+            cx.notify();
+            return;
+        }
         match event.channel.as_str() {
             "progress" => {
                 log::debug!("progress {first}");

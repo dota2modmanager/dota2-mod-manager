@@ -5,7 +5,7 @@
 //! and shows its name instead of a picture. With no new file, Update only changes the look.
 
 use base64::Engine;
-use gpui::{div, prelude::*, px, AnyElement, Context};
+use gpui::{div, img, prelude::*, px, AnyElement, Context, ObjectFit};
 use serde_json::{json, Value};
 
 use super::widgets::{btn, Btn, Size};
@@ -28,12 +28,41 @@ pub struct BackgroundUi {
     /// from 0 to 20
     pub blur: u32,
     busy: bool,
+    /// ffmpeg is making the clip; percent is how far it is
+    encoding: bool,
+    pub(super) percent: u32,
+    /// the picked file when it is a picture the window can show
+    preview: Option<std::path::PathBuf>,
+    /// the picked file is a video: its glyph and name stand for it
+    video: bool,
 }
 
 impl Default for BackgroundUi {
     fn default() -> Self {
-        BackgroundUi { read: false, file: None, installed: None, dim: 0.2, blur: 0, busy: false }
+        BackgroundUi { read: false, file: None, installed: None, dim: 0.2, blur: 0, busy: false, encoding: false, percent: 0, preview: None, video: false }
     }
+}
+
+/// Everything the file dialog offers: pictures, GIF and video, as the web's accept list.
+const PICK_EXTS: &[&str] = &["png", "jpg", "jpeg", "bmp", "webp", "avif", "gif", "mp4", "m4v", "mov", "mkv", "avi", "wmv", "flv", "mpg", "mpeg", "ogv", "webm"];
+
+/// What the file dialog gave: a WebM read here, or a path for ffmpeg.
+enum Picked {
+    Ready(String, usize, String, bool),
+    Encode(std::path::PathBuf, String),
+}
+
+fn ext_of(name: &str) -> String {
+    name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default()
+}
+
+fn is_webm_name(name: &str) -> bool {
+    ext_of(name) == "webm"
+}
+
+/// A file the window can draw itself (the preview); the rest show a glyph and the name.
+pub fn is_picture_name(name: &str) -> bool {
+    matches!(ext_of(name).as_str(), "png" | "jpg" | "jpeg" | "bmp" | "webp" | "gif")
 }
 
 /// The dim a slider at `x` (0 to 1) stands for: 0 to 90 per cent, step 5 (BackgroundModal.tsx).
@@ -64,27 +93,45 @@ impl Shell {
         });
     }
 
-    /// The native file dialog off the window's thread; the file is read and encoded there too.
+    /// The native file dialog off the window's thread. A WebM goes as it is (read there); anything
+    /// else is encoded by ffmpeg from its path, once it is installed.
     fn studio_bg_pick(&mut self, cx: &mut Context<Self>) {
+        if self.studio.bg.busy || self.studio.bg.encoding {
+            return;
+        }
         cx.spawn(async move |this, cx| {
             let got = cx
                 .background_executor()
                 .spawn(async move {
-                    let p = rfd::FileDialog::new().set_title("WebM").add_filter("WebM", &["webm"]).pick_file()?;
+                    let p = rfd::FileDialog::new()
+                        .set_title(L!("Картинка, GIF или видео"))
+                        .add_filter(L!("Картинка, GIF или видео"), PICK_EXTS)
+                        .add_filter("WebM", &["webm"])
+                        .pick_file()?;
                     let name = p.file_name()?.to_string_lossy().into_owned();
+                    if !is_webm_name(&name) {
+                        return Some(Ok(Picked::Encode(p, name)));
+                    }
                     Some(std::fs::read(&p).map(|b| {
                         let webm = b.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]);
-                        (name, b.len(), base64::engine::general_purpose::STANDARD.encode(b), webm)
+                        Picked::Ready(name, b.len(), base64::engine::general_purpose::STANDARD.encode(b), webm)
                     }))
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 match got {
-                    Some(Ok((n, _, _, false))) => this.toast(L!("Этот файл окно прочитать не смогло: {0}", n), ToastKind::Error, cx),
-                    Some(Ok((_, size, _, _))) if size > MAX_BYTES => {
+                    Some(Ok(Picked::Ready(n, _, _, false))) => this.toast(L!("Этот файл окно прочитать не смогло: {0}", n), ToastKind::Error, cx),
+                    Some(Ok(Picked::Ready(_, size, _, _))) if size > MAX_BYTES => {
                         this.toast(L!("Получилось больше 20 МБ: возьми ролик короче"), ToastKind::Error, cx);
                     }
-                    Some(Ok((n, s, b, _))) => this.studio.bg.file = Some((n, s, b)),
+                    Some(Ok(Picked::Ready(n, s, b, _))) => {
+                        this.studio.bg.file = Some((n, s, b));
+                        this.studio.bg.preview = None;
+                        this.studio.bg.video = true;
+                    }
+                    Some(Ok(Picked::Encode(path, name))) => {
+                        this.with_ffmpeg(cx, Box::new(move |this, cx| this.studio_bg_encode(path, name, cx)));
+                    }
                     Some(Err(e)) => this.toast(e.to_string(), ToastKind::Error, cx),
                     None => {}
                 }
@@ -92,6 +139,27 @@ impl Shell {
             });
         })
         .detach();
+    }
+
+    /// encode.ts encodeBackground, by ffmpeg: the clip comes back as a WebM to send to background:install.
+    fn studio_bg_encode(&mut self, path: std::path::PathBuf, name: String, cx: &mut Context<Self>) {
+        let ui = &mut self.studio.bg;
+        ui.encoding = true;
+        ui.percent = 0;
+        self.call("media:background", vec![json!(path.to_string_lossy())], cx, move |this, r, cx| {
+            let ui = &mut this.studio.bg;
+            ui.encoding = false;
+            match r {
+                Ok(v) => {
+                    let b64 = v["webm"]["$b64"].as_str().unwrap_or("").to_string();
+                    ui.file = Some((name.clone(), v["bytes"].as_u64().unwrap_or(0) as usize, b64));
+                    ui.video = !is_picture_name(&name);
+                    ui.preview = (!ui.video).then_some(path);
+                }
+                Err(e) => this.toast(e, ToastKind::Error, cx),
+            }
+        });
+        cx.notify();
     }
 
     /// background.ts install: the file (or none, to change the look) and the look, one call.
@@ -113,6 +181,7 @@ impl Shell {
                 Ok(_) => {
                     this.toast(L!("Собрано и стоит в «Моих модах»"), ToastKind::Ok, cx);
                     this.studio.bg.file = None;
+                    this.studio.bg.preview = None;
                     if let Some(n) = name {
                         this.studio.bg.installed = Some(n);
                     }
@@ -134,9 +203,10 @@ impl Shell {
         }
         let ui = &self.studio.bg;
         let (dim, blur, busy) = (ui.dim, ui.blur, ui.busy);
+        let (encoding, percent, video, picture) = (ui.encoding, ui.percent, ui.video, ui.preview.clone());
         let name = ui.file.as_ref().map(|f| f.0.clone()).or(ui.installed.clone());
         let have_file = ui.file.is_some();
-        let can = !busy && (have_file || ui.installed.is_some());
+        let can = !busy && !encoding && (have_file || ui.installed.is_some());
         let update = ui.installed.is_some() && !have_file;
         let preview = div()
             .relative()
@@ -153,10 +223,12 @@ impl Shell {
             .justify_center()
             .gap(px(8.))
             .text_color(muted())
-            .child(icon("wallpaper", 34.))
+            .when_some(picture, |d, p| d.child(img(p).absolute().inset_0().size_full().object_fit(ObjectFit::Cover)))
+            .child(icon(if video { "movie" } else { "wallpaper" }, 34.))
             .child(div().text_size(px(TEXT_SM)).child(name.clone().unwrap_or_else(|| L!("Пока пусто"))))
             .child(div().absolute().inset_0().bg(gpui::rgba(0x000000ff)).opacity(dim));
         let pick = btn("backgroundFileBtn", Btn::Plain, Size::Md, Some("add_photo_alternate"), if name.is_some() { L!("Другой файл…") } else { L!("Выбрать файл…") })
+            .when(encoding, |d| d.opacity(0.45))
             .on_click(cx.listener(|this, _, _, cx| this.studio_bg_pick(cx)));
         let slide = |label: String, id: &'static str, part: f32, cx: &mut Context<Self>, on: fn(&mut Shell, f32)| {
             div().flex().flex_col().gap(px(6.)).child(div().text_size(px(TEXT_SM)).text_color(muted()).child(label)).child(self.slider(id, part, busy, cx, move |this, x, _, cx| {
@@ -166,7 +238,9 @@ impl Shell {
         };
         let dim_row = slide(format!("{} {}%", L!("Затемнение"), (dim * 100.).round() as i32), "backgroundDim", dim / 0.9, cx, |this, x| this.studio.bg.dim = dim_at(x));
         let blur_row = slide(format!("{} {}", L!("Размытие"), blur), "backgroundBlur", blur as f32 / 20., cx, |this, x| this.studio.bg.blur = blur_at(x));
-        let install = if busy {
+        let install = if encoding {
+            Shell::studio_busy_btn("backgroundInstallBtn", L!("Готовлю ролик… {0}%", percent)).into_any_element()
+        } else if busy {
             Shell::studio_busy_btn("backgroundInstallBtn", L!("Собираю…")).into_any_element()
         } else {
             btn("backgroundInstallBtn", Btn::Primary, Size::Md, Some("download"), if update { L!("Обновить") } else { L!("Поставить") })

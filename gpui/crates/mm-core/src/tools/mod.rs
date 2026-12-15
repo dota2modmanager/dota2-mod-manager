@@ -3,6 +3,7 @@
 pub mod creator;
 pub mod creator_preview;
 pub mod creator_upload;
+pub mod ffmpeg;
 pub mod own_work;
 pub mod resource_compiler;
 pub mod run_process;

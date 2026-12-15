@@ -33,8 +33,13 @@ const VRF_VERSION: &str = "20.1";
 const VRF_RELEASE: &str = "https://github.com/ValveResourceFormat/ValveResourceFormat/releases/download/20.1";
 const VRF_PROJECT: &str = "https://github.com/ValveResourceFormat/ValveResourceFormat";
 
-/// Every tool the app knows how to fetch.
-pub const TOOL_NAMES: &[&str] = &["vrf"];
+const FFMPEG_VERSION: &str = "9.1";
+const FFMPEG_RELEASE: &str = "https://github.com/GyanD/codexffmpeg/releases/download/9.1";
+const FFMPEG_PROJECT: &str = "https://github.com/GyanD/codexffmpeg";
+
+/// Every tool the app knows how to fetch. Only tools:install fetches one: catch_up moves a tool
+/// that is already on disk and nothing else, so ffmpeg never comes down on its own.
+pub const TOOL_NAMES: &[&str] = &["vrf", "ffmpeg"];
 
 /// Every tool's pins, by build (`host_build`'s shape): one per build of each tool, and a machine
 /// with no build of its own here gets no tool rather than another's.
@@ -69,6 +74,22 @@ pub fn built_in_pins() -> IndexMap<String, IndexMap<String, Pin>> {
     );
     let mut all = IndexMap::new();
     all.insert("vrf".to_string(), builds);
+    // ffmpeg for the menu background and own music (owner_media.rs): Windows only, Linux takes the
+    // one on PATH (ffmpeg.rs). Its exe sits in a folder of the archive, and the unpack keeps folders.
+    let mut ffmpeg = IndexMap::new();
+    ffmpeg.insert(
+        "win32-x64".to_string(),
+        Pin {
+            version: FFMPEG_VERSION.into(),
+            url: format!("{FFMPEG_RELEASE}/ffmpeg-9.1-essentials_build.zip"),
+            sha256: "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd".into(),
+            bytes: 119467219,
+            exe: "ffmpeg-9.1-essentials_build/bin/ffmpeg.exe".into(),
+            license: "GPL-3.0".into(),
+            project: FFMPEG_PROJECT.into(),
+        },
+    );
+    all.insert("ffmpeg".to_string(), ffmpeg);
     all
 }
 
@@ -123,6 +144,18 @@ pub struct Toolchain {
     pub build: String,
     pub pins: IndexMap<String, IndexMap<String, Pin>>,
     pub journal_dir: Option<PathBuf>,
+}
+
+/// The size of every file under a folder: a tool may keep its program in a folder of its own.
+fn tree_bytes(dir: &Path) -> u64 {
+    let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
+    rd.flatten()
+        .map(|e| match e.metadata() {
+            Ok(m) if m.is_dir() => tree_bytes(&e.path()),
+            Ok(m) => m.len(),
+            Err(_) => 0,
+        })
+        .sum()
 }
 
 fn io(e: std::io::Error) -> String {
@@ -344,11 +377,7 @@ impl Toolchain {
                 let version = entry.and_then(|e| Self::entry_str(e, "version"));
                 let mut bytes = 0u64;
                 if let Some(v) = &version {
-                    if let Ok(rd) = std::fs::read_dir(self.dir_for(name, v)) {
-                        for e in rd.flatten() {
-                            bytes += e.metadata().map(|m| m.len()).unwrap_or(0);
-                        }
-                    }
+                    bytes = tree_bytes(&self.dir_for(name, v));
                 }
                 let pin = self.pin_for(name);
                 json!({

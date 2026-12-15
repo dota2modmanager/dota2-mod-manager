@@ -62,12 +62,21 @@ pub struct MusicUi {
     batch: usize,
     building: bool,
     next: u64,
+    /// songs waiting for ffmpeg (token, path), and whether one is being made now
+    queue: Vec<(u64, std::path::PathBuf)>,
+    encoding: bool,
 }
 
 impl Default for MusicUi {
     fn default() -> Self {
-        MusicUi { read: false, songs: vec![], menu: true, game: true, installed: false, dirty: false, batch: 0, building: false, next: 0 }
+        MusicUi { read: false, songs: vec![], menu: true, game: true, installed: false, dirty: false, batch: 0, building: false, next: 0, queue: vec![], encoding: false }
     }
+}
+
+/// What the file dialog gave: a song read here, or a path for ffmpeg.
+enum Picked {
+    Ready(String, f64, String),
+    Encode(String, std::path::PathBuf),
 }
 
 /// song.ts duration for a WAV: the data's bytes over the byte rate, 0 when the header says nothing.
@@ -137,7 +146,8 @@ impl Shell {
         });
     }
 
-    /// music.ts add: the files are picked and read off the window's thread, then each is kept.
+    /// music.ts add: the files are picked and read off the window's thread, then each is kept. MP3 and
+    /// WAV are read here; FLAC, OGG and M4A go by path to ffmpeg, once it is installed.
     fn studio_music_add(&mut self, cx: &mut Context<Self>) {
         if self.studio.music.songs.iter().any(|s| s.id.is_none()) {
             return;
@@ -146,14 +156,18 @@ impl Shell {
             let got = cx
                 .background_executor()
                 .spawn(async move {
-                    let files = rfd::FileDialog::new().set_title("MP3, WAV").add_filter("MP3, WAV", &["mp3", "wav"]).pick_files().unwrap_or_default();
+                    let files = rfd::FileDialog::new().set_title("MP3, WAV, FLAC, OGG, M4A").add_filter("MP3, WAV, FLAC, OGG, M4A", &["mp3", "wav", "flac", "ogg", "m4a"]).pick_files().unwrap_or_default();
                     files
                         .into_iter()
                         .map(|p| {
                             let name = p.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                             let full = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                            let ext = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+                            if ext != "mp3" && ext != "wav" {
+                                return Ok(Picked::Encode(name, p));
+                            }
                             std::fs::read(&p)
-                                .map(|b| (name, wav_seconds(&b), base64::engine::general_purpose::STANDARD.encode(b)))
+                                .map(|b| Picked::Ready(name, wav_seconds(&b), base64::engine::general_purpose::STANDARD.encode(b)))
                                 .map_err(|e| format!("{full}: {e}"))
                         })
                         .collect::<Vec<_>>()
@@ -161,33 +175,86 @@ impl Shell {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 let ok: Vec<_> = got.into_iter().filter_map(|r| r.map_err(|e| this.toast(e, ToastKind::Error, cx)).ok()).collect();
-                this.studio.music.batch = ok.len();
-                for (name, seconds, b64) in ok {
+                let (encode, ready): (Vec<_>, Vec<_>) = ok.into_iter().partition(|p| matches!(p, Picked::Encode(..)));
+                this.studio.music.batch = ready.len();
+                for p in ready {
+                    let Picked::Ready(name, seconds, b64) = p else { continue };
                     let m = &mut this.studio.music;
                     m.next += 1;
                     let token = m.next;
                     m.songs.push(Song { id: None, name, seconds, role: Role::Calm, token });
                     m.dirty = true;
-                    this.call("music:keep", vec![json!({ "$b64": b64 })], cx, move |this, r, cx| {
+                    this.studio_music_keep(token, json!({ "$b64": b64 }), false, cx);
+                }
+                if !encode.is_empty() {
+                    let paths: Vec<_> = encode.into_iter().filter_map(|p| if let Picked::Encode(n, p) = p { Some((n, p)) } else { None }).collect();
+                    // asked first, so a no leaves no song waiting for ever
+                    this.with_ffmpeg(cx, Box::new(move |this, cx| {
                         let m = &mut this.studio.music;
-                        match r {
-                            Ok(v) => {
-                                if let Some(s) = m.songs.iter_mut().find(|s| s.token == token) {
-                                    s.id = v["id"].as_str().map(str::to_string);
-                                }
-                            }
-                            Err(e) => {
-                                // a song that could not be read leaves the list
-                                m.songs.retain(|s| s.token != token);
-                                this.toast(e, ToastKind::Error, cx);
-                            }
+                        m.batch += paths.len();
+                        for (name, path) in paths {
+                            m.next += 1;
+                            let token = m.next;
+                            m.songs.push(Song { id: None, name, seconds: 0., role: Role::Calm, token });
+                            m.queue.push((token, path));
+                            m.dirty = true;
                         }
-                    });
+                        this.studio_music_next(cx);
+                    }));
                 }
                 cx.notify();
             });
         })
         .detach();
+    }
+
+    /// music:keep for the song of `token`; `chain` goes on to the next song waiting for ffmpeg.
+    fn studio_music_keep(&mut self, token: u64, bytes: Value, chain: bool, cx: &mut Context<Self>) {
+        self.call("music:keep", vec![bytes], cx, move |this, r, cx| {
+            let m = &mut this.studio.music;
+            match r {
+                Ok(v) => {
+                    if let Some(s) = m.songs.iter_mut().find(|s| s.token == token) {
+                        s.id = v["id"].as_str().map(str::to_string);
+                    }
+                }
+                Err(e) => {
+                    // a song that could not be read leaves the list
+                    m.songs.retain(|s| s.token != token);
+                    this.toast(e, ToastKind::Error, cx);
+                }
+            }
+            if chain {
+                this.studio.music.encoding = false;
+                this.studio_music_next(cx);
+            }
+        });
+    }
+
+    /// song.ts songBytes, by ffmpeg: the next waiting song to a WAV, then kept like any other.
+    fn studio_music_next(&mut self, cx: &mut Context<Self>) {
+        let m = &mut self.studio.music;
+        if m.encoding || m.queue.is_empty() {
+            return;
+        }
+        let (token, path) = m.queue.remove(0);
+        m.encoding = true;
+        self.call("media:song", vec![json!(path.to_string_lossy())], cx, move |this, r, cx| match r {
+            Ok(v) => {
+                if let Some(s) = this.studio.music.songs.iter_mut().find(|s| s.token == token) {
+                    s.seconds = v["seconds"].as_f64().unwrap_or(0.);
+                }
+                this.studio_music_keep(token, v["wav"].clone(), true, cx);
+            }
+            Err(e) => {
+                let m = &mut this.studio.music;
+                m.songs.retain(|s| s.token != token);
+                m.encoding = false;
+                this.toast(e, ToastKind::Error, cx);
+                this.studio_music_next(cx);
+            }
+        });
+        cx.notify();
     }
 
     fn studio_music_install(&mut self, cx: &mut Context<Self>) {
