@@ -126,6 +126,7 @@ pub struct Shell {
     presets: Vec<Value>,
     preset_input: Entity<TextInput>,
     busy_preset: Option<String>,
+    preset_ui: pages::PresetUi,
     /// MM_GPUI_PAGE=mod:<category>/<name>: the mod to open once the catalog is in
     open_on_load: Option<(String, String)>,
     previews: Previews,
@@ -250,6 +251,7 @@ impl Shell {
             presets: vec![],
             preset_input,
             busy_preset: None,
+            preset_ui: Default::default(),
             search_input,
             query: String::new(),
             search_results: vec![],
@@ -698,6 +700,9 @@ impl Render for Shell {
             .children(self.help_menu(cx))
             .children(self.mod_window(window, cx))
             .children(self.hero_window_layer(window, cx))
+            .children(self.preset_menu_layer(cx))
+            .children(self.preset_share_layer(cx))
+            .children(self.preset_table_layer(cx))
             // over the windows: a look is named in a prompt over the hero's
             .children(self.lib_overlay_layer(cx))
             .children(self.dialog_layer(cx))
@@ -846,6 +851,7 @@ fn main() {
                 let shell = cx.new(Shell::new);
                 shell.update(cx, |shell, cx| shell.follow_window(window, cx));
                 shell.update(cx, |shell, cx| shell.lib_follow_window(window, cx));
+                shell.update(cx, |shell, cx| shell.preset_ui.init(cx));
                 shell
             },
         )

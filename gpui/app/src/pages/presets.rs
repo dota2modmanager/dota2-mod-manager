@@ -3,7 +3,7 @@
 //! as PresetCard.tsx does; a received preset waits to be installed. Renaming, updating and the
 //! ways to send one to somebody else are views/presets.ts's.
 
-use gpui::{div, prelude::*, px, AnyElement, ClipboardItem, Context, FontWeight, SharedString, Window};
+use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, SharedString, Window};
 use serde_json::{json, Value};
 
 use super::widgets::{btn, view_title, Btn, Size};
@@ -18,11 +18,6 @@ use crate::{L, Shell};
 
 /// Pictures on a card before the rest is a count (views/presets.ts STRIP).
 const STRIP: usize = 12;
-
-/// ui/format.ts fmtMB: the size of a saved file, one decimal.
-fn fmt_mb(bytes: f64) -> String {
-    format!("{:.1}", bytes / 1024. / 1024.)
-}
 
 /// views/presets.ts mods(n): a count in the window's own plural.
 fn mods(n: usize) -> String {
@@ -59,7 +54,22 @@ impl Shell {
     /// views/presets.ts apply and resolve: the same words for what went on, and a channel that
     /// rejects must not leave the button lying about it.
     fn preset_action(&mut self, channel: &'static str, id: String, cx: &mut Context<Self>) {
-        // tableLooks: a look outside the heroes' own slots is a line in the game's item table
+        // views/presets.ts apply: a preset with looks from the game asks for the item table first;
+        // a "not now" still applies the mods (ui/game-files.ts allowItemTable)
+        let waits = channel == "presets:apply"
+            && self.presets.iter().find(|p| p["id"] == id.as_str()).is_some_and(|p| {
+                p["picks"].as_array().into_iter().flatten().any(|x| !x["slot"].as_str().unwrap_or("").starts_with("item:"))
+            });
+        if waits {
+            self.allow_item_table(cx, move |this, _, cx| this.preset_action_now(channel, id, cx));
+        } else {
+            self.preset_action_now(channel, id, cx);
+        }
+    }
+
+    /// The apply or resolve call itself, after the table question when one was needed.
+    fn preset_action_now(&mut self, channel: &'static str, id: String, cx: &mut Context<Self>) {
+        // tableLooks: the waiting word after a refusal, as views/presets.ts says it
         let waits = channel == "presets:apply"
             && !self.settings.schema_patch
             && self.presets.iter().find(|p| p["id"] == id.as_str()).is_some_and(|p| {
@@ -98,7 +108,7 @@ impl Shell {
     }
 
     /// views/presets.ts remove: asked once, in a dialog, not by a second press of the same button.
-    fn delete_preset(&mut self, id: String, name: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn delete_preset(&mut self, id: String, name: String, window: &mut Window, cx: &mut Context<Self>) {
         let d = Dialog::confirm(L!("Удалить пресет «{0}»?", name), L!("Удалить"), true, move |this, cx| {
             this.call("presets:delete", vec![json!(id)], cx, |this, r, cx| match r {
                 Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), ToastKind::Error, cx),
@@ -110,7 +120,7 @@ impl Shell {
     }
 
     /// views/presets.ts menu: promptDialog with the name it has now.
-    fn rename_preset(&mut self, id: String, name: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn rename_preset(&mut self, id: String, name: String, window: &mut Window, cx: &mut Context<Self>) {
         let input = self.prompt_input.clone();
         input.update(cx, |i, cx| i.set_text(&name, cx));
         let d = Dialog::prompt(L!("Новое название пресета"), input, L!("Переименовать"), move |this, name, cx| {
@@ -124,7 +134,7 @@ impl Shell {
     }
 
     /// views/presets.ts menu: the preset takes in what is on now.
-    fn update_preset(&mut self, id: String, cx: &mut Context<Self>) {
+    pub fn update_preset(&mut self, id: String, cx: &mut Context<Self>) {
         self.call("presets:update", vec![json!(id)], cx, |this, r, cx| match r {
             Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), ToastKind::Error, cx),
             Ok(v) => {
@@ -132,16 +142,6 @@ impl Shell {
                 this.toast(L!("Пресет обновлён: {0} {1}", n, plural(n as i64, "мод", "мода", "модов")), ToastKind::Ok, cx);
                 this.load_presets(cx);
             }
-            Err(e) => this.toast(e, ToastKind::Error, cx),
-        });
-    }
-
-    /// views/presets.ts share, the file way: the core asks where to put it (owner_presets.rs).
-    fn export_preset(&mut self, id: String, cx: &mut Context<Self>) {
-        self.call("presets:export", vec![json!(id)], cx, |this, r, cx| match r {
-            Ok(v) if v["cancelled"] == true => {}
-            Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), ToastKind::Error, cx),
-            Ok(v) => this.toast(L!("Пресет сохранён · {0} МБ", fmt_mb(v["size"].as_f64().unwrap_or(0.))), ToastKind::Ok, cx),
             Err(e) => this.toast(e, ToastKind::Error, cx),
         });
     }
@@ -154,29 +154,6 @@ impl Shell {
             Ok(v) => {
                 this.toast(L!("Пресет «{0}» добавлен — нажми «Установить»", v["preset"]["name"].as_str().unwrap_or("")), ToastKind::Ok, cx);
                 this.load_presets(cx);
-            }
-            Err(e) => this.toast(e, ToastKind::Error, cx),
-        });
-    }
-
-    /// views/presets/share.ts: the address is copied, never shown; what the link cannot carry
-    /// is said beside it (views/presets.ts linkTitle).
-    fn share_link(&mut self, id: String, cx: &mut Context<Self>) {
-        self.call("presets:shareLink", vec![json!(id)], cx, |this, r, cx| match r {
-            Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), ToastKind::Error, cx),
-            Ok(v) => {
-                if let Some(web) = v["web"].as_str() {
-                    cx.write_to_clipboard(ClipboardItem::new_string(web.to_string()));
-                    this.toast(L!("Скопировано"), ToastKind::Ok, cx);
-                }
-                let skipped = v["skipped"].as_array().map_or(0, Vec::len);
-                if skipped > 0 {
-                    this.toast(
-                        L!("Ссылка донесёт {0} из каталога; свои моды ({1}) в неё не влезут — для них нужен файл", v["count"].as_u64().unwrap_or(0), skipped),
-                        ToastKind::Info,
-                        cx,
-                    );
-                }
             }
             Err(e) => this.toast(e, ToastKind::Error, cx),
         });
@@ -259,7 +236,9 @@ impl Shell {
                                 ),
                         )
                     })
-                    .children(cards),
+                    .children(cards)
+                    // presets/CommunitySection.tsx: the published ones, under the list
+                    .children(self.community_section(cx)),
             )
     }
 
@@ -405,36 +384,18 @@ impl Shell {
                 d.on_click(cx.listener(move |this, _, _, cx| this.preset_action("presets:apply", apply_id.clone(), cx)))
             });
 
-        // the rest of what a preset can do, icon buttons as item_looks_pane.rs draws them
-        let small = |glyph: &'static str, what: &str| {
-            div()
-                .id(SharedString::from(format!("{what}-{id}")))
-                .size(px(30.))
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded_full()
-                .text_color(muted())
-                .cursor_pointer()
-                .hover(|s| s.bg(surface_hover()).text_color(text()))
-                .child(icon(glyph, 16.))
-        };
-        let upd_id = id.clone();
-        let update = small("save", "pupd").on_click(cx.listener(move |this, _, _, cx| this.update_preset(upd_id.clone(), cx)));
-        let (ren_id, ren_name) = (id.clone(), name.clone());
-        let rename = small("edit", "pren")
-            .on_click(cx.listener(move |this, _, window, cx| this.rename_preset(ren_id.clone(), ren_name.clone(), window, cx)));
-        let exp_id = id.clone();
-        let export = small("download", "pexp").on_click(cx.listener(move |this, _, _, cx| this.export_preset(exp_id.clone(), cx)));
-        let link_id = id.clone();
-        let link = small("link", "plink").on_click(cx.listener(move |this, _, _, cx| this.share_link(link_id.clone(), cx)));
-        let (del_id, del_name) = (id.clone(), name.clone());
-        let delete = small("delete", "pdel")
-            .text_color(danger())
-            .on_click(cx.listener(move |this, _, window, cx| this.delete_preset(del_id.clone(), del_name.clone(), window, cx)));
+        // PresetCard.tsx: one door to the ways to send it; the rest is the right-button menu
+        let share_id = id.clone();
+        let share = btn(SharedString::from(format!("pshare-{id}")), Btn::Plain, Size::Sm, Some("ios_share"), L!("Поделиться"))
+            .on_click(cx.listener(move |this, _, _, cx| this.open_share(share_id.clone(), cx)));
+        let menu_id = id.clone();
+        let inside_id = id.clone();
+        let inside = self.own_inside_entries(p);
 
         div()
+            .id(SharedString::from(format!("preset-{id}")))
+            // views/presets.ts menu: the card's own menu at the right button's click
+            .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, e: &gpui::MouseDownEvent, _, cx| this.open_preset_menu(&menu_id, e.position, cx)))
             .enters(CardIn { dur_ms: 350., most: 0, ..self.cards_in() }, 0)
             .flex()
             .flex_col()
@@ -485,11 +446,7 @@ impl Shell {
                         )
                     })
                     .child(apply)
-                    .child(update)
-                    .child(rename)
-                    .child(export)
-                    .child(link)
-                    .child(delete),
+                    .child(share),
             )
             .when(n == 0 && picks.is_empty(), |d| {
                 d.child(div().mt(px(8.)).text_size(px(12.5)).text_color(muted()).child(L!("пусто (всё будет выключено)")))
@@ -524,6 +481,8 @@ impl Shell {
                 )
             })
             .when(!chips.is_empty(), |d| d.child(div().mt(px(10.)).flex().flex_wrap().gap(px(6.)).children(chips)))
+            // presets/PresetInside.tsx: what is in it, opened under the card
+            .child(self.preset_inside_view(inside, &inside_id, cx))
             .into_any_element()
     }
 
