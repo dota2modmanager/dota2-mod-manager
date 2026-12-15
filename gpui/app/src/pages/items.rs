@@ -3,10 +3,10 @@
 //! hub (catalog/screen/BuilderHub.tsx), every hero laid out as the game's hero grid. A hero opens
 //! its window (catalog/builder/HeroModal.tsx, styles/builder.css `.wardrobe`): the hero on the
 //! left, its tabs down the middle (the sets, each slot with what is on it), the tab's grid on the
-//! right. A card chosen there goes on with the button at the bottom, as in the web window.
+//! right. A card chosen there waits (item_drafts.rs) while the player goes to other slots, and the
+//! button at the bottom puts every waiting one on in one write, as in the web window.
 //!
-//! Not yet: the 3D hero, styles, effects, gems, looks, the pedestal, random looks, and putting
-//! several slots on in one write (cosmetics:pickMany is newer than this core).
+//! Not yet: the 3D hero, styles, effects, gems, looks, the pedestal and random looks.
 
 use std::time::{Duration, Instant};
 
@@ -18,6 +18,7 @@ use super::mod_window::{ease_in, ease_out, lerp};
 use super::widgets::{btn, fchip, sep, toolbar, view_title, Btn, Size};
 use crate::data::matches;
 use crate::icons::icon;
+use crate::item_drafts::{hero_prefix, Drafts};
 use crate::items_data::{rarity_color, ItemOption, ItemSet, ATTRIBUTES};
 use crate::theme::*;
 use crate::Shell;
@@ -48,8 +49,12 @@ pub struct ItemsUi {
     /// a world slot open from the rail, or the builder's hub
     pub world: Option<usize>,
     pub worn_only: bool,
-    /// the card chosen in the window and not on yet: an item's id ("" is the game's own) or a set's
-    pub staged: Option<String>,
+    /// the set chosen in the window and not on yet
+    pub staged_set: Option<String>,
+    /// the items chosen on the hero's slots and not on yet
+    pub drafts: Drafts,
+    /// the choices are written and the items are being read again: the window stays busy until then
+    pub settling: bool,
     pub opened: Instant,
     pub closing: Option<Instant>,
     pub dressing: bool,
@@ -57,7 +62,16 @@ pub struct ItemsUi {
 
 impl Default for ItemsUi {
     fn default() -> Self {
-        ItemsUi { world: None, worn_only: false, staged: None, opened: Instant::now(), closing: None, dressing: false }
+        ItemsUi {
+            world: None,
+            worn_only: false,
+            staged_set: None,
+            drafts: Drafts::default(),
+            settling: false,
+            opened: Instant::now(),
+            closing: None,
+            dressing: false,
+        }
     }
 }
 
@@ -82,11 +96,23 @@ impl Shell {
         self.items_loading = true;
         self.call("cosmetics:slots", vec![], cx, |this, r, cx| {
             this.items_loading = false;
+            if std::mem::take(&mut this.items_ui.settling) {
+                this.busy_item = None;
+            }
             match r {
                 Ok(v) if v["error"].is_string() => this.notice = v["error"].as_str().map(str::to_string),
                 Ok(v) => {
                     let first = this.items.is_none();
-                    this.items = Some(crate::items_data::parse_items(&v));
+                    let data = crate::items_data::parse_items(&v);
+                    this.items_ui.drafts.settle(&data);
+                    // a persona put on or taken off changes which slots there are
+                    if let ItemView::Slot(i) = this.items_view {
+                        let open = this.items.as_ref().and_then(|d| d.slots.get(i)).map(|s| s.slot.clone());
+                        if let Some(now) = open.and_then(|name| data.slots.iter().position(|s| s.slot == name)) {
+                            this.items_view = ItemView::Slot(now);
+                        }
+                    }
+                    this.items = Some(data);
                     // a hero opened before the items were in (MM_GPUI_PAGE=hero:<id>) opens as a click would
                     if let Some(hero) = this.items_hero.clone().filter(|_| first) {
                         this.open_hero(hero, cx);
@@ -104,7 +130,8 @@ impl Shell {
         // views/item-hero.ts: the sets first when the hero has any
         self.items_view = if has_sets { ItemView::Sets } else { first.map_or(ItemView::Sets, ItemView::Slot) };
         self.items_hero = Some(hero);
-        self.items_ui.staged = None;
+        self.items_ui.staged_set = None;
+        self.items_ui.drafts.clear();
         self.items_ui.opened = Instant::now();
         self.items_ui.closing = None;
         self.ward_input.update(cx, |input, cx| input.set_text("", cx));
@@ -121,9 +148,59 @@ impl Shell {
 
     fn tab(&mut self, view: ItemView, cx: &mut Context<Self>) {
         self.items_view = view;
-        self.items_ui.staged = None;
+        self.items_ui.staged_set = None;
         self.ward_input.update(cx, |input, cx| input.set_text("", cx));
         cx.notify();
+    }
+
+    fn settle_drafts(&mut self) {
+        if let Some(d) = self.items.as_ref() {
+            self.items_ui.drafts.settle(d);
+        }
+    }
+
+    /// The choices waiting in a hero's window, in the order of the hero's slots.
+    fn waiting(&self, hero: &str) -> Vec<serde_json::Value> {
+        let Some(d) = self.items.as_ref() else { return vec![] };
+        d.hero(hero).map_or(vec![], |h| self.items_ui.drafts.waiting(d, &h.slots))
+    }
+
+    /// item-hero.ts wearAll: every choice waiting goes on at once, the game written once.
+    fn wear_all(&mut self, hero: &str, cx: &mut Context<Self>) {
+        let picks = self.waiting(hero);
+        if picks.is_empty() || self.busy_item.is_some() {
+            return;
+        }
+        let word = |p: &serde_json::Value, k: &str| p[k].as_str().unwrap_or("").to_string();
+        let done = match picks.as_slice() {
+            [p] if word(p, "itemId").is_empty() => L!("Вернули как в игре"),
+            [p] => L!("Надето: {0}", word(p, "name")),
+            _ => L!("Надето предметов: {0}", picks.len()),
+        };
+        // one card turns its hourglass; several have only the button to say so
+        self.busy_item = Some(if picks.len() == 1 { word(&picks[0], "itemId") } else { "*".to_string() });
+        let prefix = hero_prefix(&word(&picks[0], "slot")).to_string();
+        self.call("cosmetics:pickMany", vec![json!(prefix), json!(picks)], cx, move |this, r, cx| {
+            let failed = match r {
+                Ok(v) => v["error"].as_str().map(str::to_string),
+                Err(e) => Some(e),
+            };
+            match failed {
+                // the choices stay, to be pressed again
+                Some(e) => {
+                    this.busy_item = None;
+                    this.toast(e, crate::chrome::ToastKind::Error, cx);
+                }
+                None => {
+                    this.toast(done, crate::chrome::ToastKind::Info, cx);
+                    // a pick can take others off with it (a persona): read what is on, and the
+                    // choices that went on let go of themselves
+                    this.items_ui.settling = true;
+                    this.load_items(cx);
+                }
+            }
+            this.load_library(cx);
+        });
     }
 
     /// The chosen card on its slot: an item put on, or the game's own back ("").
@@ -141,7 +218,7 @@ impl Shell {
                     if let Some(s) = this.items.as_mut().and_then(|d| d.slots.get_mut(slot_ix)) {
                         (s.picked, s.record_id) = (None, None);
                     }
-                    this.items_ui.staged = None;
+                    this.settle_drafts();
                     this.toast(L!("Вернули как в игре"), crate::chrome::ToastKind::Info, cx);
                 }
                 this.load_library(cx);
@@ -162,7 +239,7 @@ impl Shell {
                         s.picked = Some(option.id.clone());
                         s.record_id = v["record"]["id"].as_str().map(str::to_string);
                     }
-                    this.items_ui.staged = None;
+                    this.settle_drafts();
                     this.toast(L!("Надето: {0}", option.name), crate::chrome::ToastKind::Info, cx);
                 }
                 Err(e) => this.toast(e, crate::chrome::ToastKind::Error, cx),
@@ -186,7 +263,7 @@ impl Shell {
             this.busy_item = None;
             if let Ok(v) = r {
                 let applied = v["applied"].as_u64().unwrap_or(0);
-                this.items_ui.staged = None;
+                this.items_ui.staged_set = None;
                 this.toast(format!("{}: {applied} / {}", set.name, set.pieces), crate::chrome::ToastKind::Info, cx);
             }
             this.load_items(cx);
@@ -205,7 +282,7 @@ impl Shell {
         self.busy_item = Some(String::new());
         self.call("mods:removeMany", vec![json!(ids)], cx, |this, _, cx| {
             this.busy_item = None;
-            this.items_ui.staged = None;
+            this.items_ui.staged_set = None;
             this.load_items(cx);
             this.load_library(cx);
         });
@@ -524,7 +601,12 @@ impl Shell {
                             .iter()
                             .map(|o| {
                                 let on = picked.as_deref().unwrap_or("") == o.id;
-                                let chosen = in_window && this.items_ui.staged.as_deref() == Some(o.id.as_str());
+                                let chosen = in_window
+                                    && this
+                                        .items
+                                        .as_ref()
+                                        .and_then(|d| this.items_ui.drafts.on(d.slots.get(slot_ix)?))
+                                        == Some(o.id.as_str());
                                 let busy = this.busy_item.as_deref() == Some(o.id.as_str());
                                 let fallback = this.items.as_ref().map_or("checkroom".to_string(), |d| d.slots[slot_ix].icon.clone());
                                 let pic = if o.id.is_empty() { None } else { this.item_icon(&o.name, cx) };
@@ -532,8 +614,13 @@ impl Shell {
                                 item_card(SharedString::from(format!("card-{slot_ix}-{}", o.id)), media_h, pic, &fallback, o, on, chosen, busy)
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         if this.items_hero.is_some() {
-                                            this.items_ui.staged = Some(id.clone());
-                                            cx.notify();
+                                            // held still while it is written: a click then would be
+                                            // a choice the write never saw
+                                            let slot = this.items.as_ref().and_then(|d| d.slots.get(slot_ix));
+                                            if let Some(slot) = slot.filter(|_| this.busy_item.is_none()) {
+                                                this.items_ui.drafts.choose(slot, id.clone());
+                                                cx.notify();
+                                            }
                                         } else {
                                             this.wear(slot_ix, id.clone(), cx);
                                         }
@@ -568,6 +655,12 @@ impl Shell {
         let slot_ixs = hero.slots.clone();
         let changed = data.worn(hero);
         let sets = data.sets.iter().filter(|s| s.hero == hero_id).count();
+        let pending = self.items_ui.drafts.waiting(data, &slot_ixs).len();
+        let busy = self.busy_item.is_some();
+        // a slot the hero lost (a persona taken off) leaves its tab for the first one
+        if matches!(self.items_view, ItemView::Slot(i) if !slot_ixs.contains(&i)) {
+            self.items_view = if sets > 0 { ItemView::Sets } else { slot_ixs.first().map_or(ItemView::Sets, |&i| ItemView::Slot(i)) };
+        }
         let view = window.viewport_size();
         let (vw, vh) = (f32::from(view.width), f32::from(view.height));
         // builder.css: min(1360px, 96vw) by 92vh; under 1100 px the hero's column steps aside
@@ -591,13 +684,35 @@ impl Shell {
             .child(div().size(px(8.)).flex_none().rounded_full().bg(colour).shadow(vec![shadow_of(alpha(colour, 0.6), 0., 0., 8.)]))
             .child(div().font_family(HEAD).text_size(px(TEXT_LG)).font_weight(FontWeight::BOLD).child(label.clone()))
             .child(div().text_size(px(TEXT_SM)).text_color(faint()).child(state))
+            .when(pending > 0, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .text_size(px(TEXT_SM))
+                        .text_color(primary())
+                        .child(icon("pending", 16.))
+                        .child(L!("Не надето: {0}", pending))
+                        .child(
+                            btn("wardDiscard", Btn::Ghost, Size::Sm, None, L!("Сбросить"))
+                                .when(busy, |d| d.opacity(0.45))
+                                .when(!busy, |d| {
+                                    d.on_click(cx.listener(|this, _, _, cx| {
+                                        this.items_ui.drafts.clear();
+                                        cx.notify();
+                                    }))
+                                }),
+                        ),
+                )
+            })
             .child(div().flex_1())
             .child(close_button("modalCloseBtn").on_click(cx.listener(|this, _, _, cx| this.close_hero(cx))));
 
         let stage = (!narrow).then(|| self.ward_stage(hero_id, &attr, changed > 0, stage_w, cx));
         let rail = self.ward_rail(hero_id, &slot_ixs, sets, cx);
         let pane = match self.items_view {
-            ItemView::Slot(i) => self.ward_slot(i, pane_w, cx),
+            ItemView::Slot(i) => self.ward_slot(hero_id, i, pane_w, cx),
             ItemView::Sets => self.ward_sets(hero_id, pane_w, cx),
         };
         let body = div()
@@ -698,7 +813,7 @@ impl Shell {
             let sub = format!("{sets} {}", crate::i18n::plural(sets as i64, "набор", "набора", "наборов"));
             let active = self.items_view == ItemView::Sets;
             rows.push(
-                rail_tab("ward-sets".into(), active, false, rail_thumb_icon("inventory_2"), L!("Наборы"), Some(sets), sub.into())
+                rail_tab("ward-sets".into(), active, Mark::Stock, rail_thumb_icon("inventory_2"), L!("Наборы"), Some(sets), sub.into())
                     .on_click(cx.listener(|this, _, _, cx| this.tab(ItemView::Sets, cx)))
                     .into_any_element(),
             );
@@ -706,10 +821,13 @@ impl Shell {
         }
         let busy = self.busy_item.is_some();
         for &i in slot_ixs {
-            let (label, on, fallback, count) = {
+            let (label, on, staged, fallback, count) = {
                 let s = &self.items.as_ref().expect("items read").slots[i];
-                let on = s.picked.as_ref().and_then(|p| s.options.iter().find(|o| &o.id == p)).map(|o| o.name.clone());
-                (s.label.clone(), on, s.icon.clone(), s.options.len())
+                let name_of = |id: &str| s.options.iter().find(|o| o.id == id).map(|o| o.name.clone());
+                let on = s.picked.as_deref().and_then(name_of);
+                // chosen here, not on yet: the button at the bottom puts it on with the others
+                let staged = self.items_ui.drafts.on(s).map(|id| name_of(id).unwrap_or_else(|| L!("Стандартный").into()));
+                (s.label.clone(), on, staged, s.icon.clone(), s.options.len())
             };
             let thumb = match on.as_ref().and_then(|n| self.item_icon(n, cx)) {
                 Some(pic) => div()
@@ -723,11 +841,12 @@ impl Shell {
                     .into_any_element(),
                 None => rail_thumb_icon(&fallback),
             };
-            let sub: SharedString = match &on {
+            let sub: SharedString = match staged.as_ref().or(on.as_ref()) {
                 Some(n) => n.clone(),
                 None => format!("{} · {count}", L!("Стандартный")).into(),
             };
             let active = self.items_view == ItemView::Slot(i);
+            let mark = if staged.is_some() { Mark::Staged } else if on.is_some() { Mark::On } else { Mark::Stock };
             let group = SharedString::from(format!("ward-row-{i}"));
             rows.push(
                 div()
@@ -735,7 +854,7 @@ impl Shell {
                     .flex_none()
                     .group(group.clone())
                     .child(
-                        rail_tab(SharedString::from(format!("ward-slot-{i}")), active, on.is_some(), thumb, label.to_string(), None, sub)
+                        rail_tab(SharedString::from(format!("ward-slot-{i}")), active, mark, thumb, label.to_string(), None, sub)
                             .when(on.is_some(), |d| d.pr(px(32.)))
                             .on_click(cx.listener(move |this, _, _, cx| this.tab(ItemView::Slot(i), cx))),
                     )
@@ -787,28 +906,32 @@ impl Shell {
     }
 
     /// SlotPane.tsx: the slot's title and tab, the search, the grid, and the bar that puts it on.
-    fn ward_slot(&mut self, slot_ix: usize, width: f32, cx: &mut Context<Self>) -> AnyElement {
+    fn ward_slot(&mut self, hero: &str, slot_ix: usize, width: f32, cx: &mut Context<Self>) -> AnyElement {
         let Some(slot) = self.items.as_ref().and_then(|d| d.slots.get(slot_ix)) else { return div().into_any_element() };
         let title = slot.label.to_string();
         let picked = slot.picked.clone();
         let total = slot.options.len() + 1;
-        let staged = self.items_ui.staged.clone();
+        let staged = self.items_ui.drafts.on(slot).map(str::to_string);
+        let waiting = self.waiting(hero).len();
         let q = self.ward_query.clone();
         let options = self.slot_options(slot_ix, &q);
         let grid = self.card_rows(slot_ix, options, picked.clone(), width - 8., ITEM_MIN, cx);
 
-        // the foot: what the press would put on, and the press
-        let now = picked.clone().unwrap_or_default();
-        let choice = staged.clone().unwrap_or_else(|| now.clone());
+        // the foot: what is chosen on this slot, and the press, which puts on every slot's choice and
+        // says so once another slot has one waiting
+        let fresh = staged.is_some();
+        let choice = staged.or(picked).unwrap_or_default();
         let choice_name = self
             .items
             .as_ref()
             .and_then(|d| d.slots[slot_ix].options.iter().find(|o| o.id == choice))
             .map_or(L!("Стандартный"), |o| o.name.to_string());
         let busy = self.busy_item.is_some();
-        let fresh = staged.as_ref().is_some_and(|s| *s != now);
+        let ready = waiting > 0 && !busy;
         let (ic, action) = if busy {
-            ("hourglass_top", L!("Надеваю скин…"))
+            ("hourglass_top", L!("Надеваю…"))
+        } else if waiting > usize::from(fresh) {
+            ("checkroom", L!("Надеть всё ({0})", waiting))
         } else if !fresh {
             ("check", L!("Надето"))
         } else if choice.is_empty() {
@@ -816,10 +939,11 @@ impl Shell {
         } else {
             ("checkroom", L!("Надеть"))
         };
+        let hero = hero.to_string();
         let foot = ward_foot(choice_name).child(
             btn("itemApplyBtn", Btn::Primary, Size::Md, Some(ic), action)
-                .when(!fresh || busy, |d| d.opacity(0.45))
-                .when(fresh && !busy, |d| d.on_click(cx.listener(move |this, _, _, cx| this.wear(slot_ix, choice.clone(), cx)))),
+                .when(!ready, |d| d.opacity(0.45))
+                .when(ready, |d| d.on_click(cx.listener(move |this, _, _, cx| this.wear_all(&hero, cx)))),
         );
         div()
             .flex_1()
@@ -848,7 +972,7 @@ impl Shell {
         let q = self.ward_query.clone();
         let sets = self.hero_sets(hero, &q);
         let total = self.hero_sets(hero, "").len();
-        let staged = self.items_ui.staged.clone();
+        let staged = self.items_ui.staged_set.clone();
         let chosen = staged.as_ref().and_then(|id| sets.iter().find(|s| &s.id == id)).cloned();
         let grid = if sets.is_empty() {
             centered(L!("Ничего не найдено. Очисти поиск"))
@@ -871,7 +995,7 @@ impl Shell {
                                 .iter()
                                 .map(|s| {
                                     let pic = this.item_icon(&s.name, cx);
-                                    let chosen = this.items_ui.staged.as_deref() == Some(s.id.as_str());
+                                    let chosen = this.items_ui.staged_set.as_deref() == Some(s.id.as_str());
                                     let busy = this.busy_item.as_deref() == Some(s.id.as_str());
                                     let o = ItemOption {
                                         id: s.id.clone(),
@@ -883,7 +1007,7 @@ impl Shell {
                                     item_card(SharedString::from(format!("set-{}", s.id)), media_h, pic, "inventory_2", &o, false, chosen, busy)
                                         .child(div().absolute().top(px(8.)).right(px(8.)).child(crate::pages::card::mtag(meta)))
                                         .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.items_ui.staged = Some(id.clone());
+                                            this.items_ui.staged_set = Some(id.clone());
                                             cx.notify();
                                         }))
                                         .into_any_element()
@@ -1041,11 +1165,19 @@ fn rail_sep() -> AnyElement {
     div().flex_none().h(px(1.)).mx_2().my_1().bg(border()).into_any_element()
 }
 
-/// `.ward-rail-tab`: a thumb, a label (with a count), and what is on under it.
+/// What a rail's row says of its slot: the game's own, something on it, or a choice waiting.
+#[derive(Clone, Copy, PartialEq)]
+enum Mark {
+    Stock,
+    On,
+    Staged,
+}
+
+/// `.ward-rail-tab`: a thumb, a label (with a count), and what is on, or waits, under it.
 fn rail_tab(
     id: SharedString,
     active: bool,
-    on: bool,
+    mark: Mark,
     thumb: AnyElement,
     label: String,
     count: Option<usize>,
@@ -1065,8 +1197,9 @@ fn rail_tab(
         .when(active, |d| d.bg(state_active()))
         .when(!active, |d| d.hover(|s| s.bg(state_hover())))
         .when(active, |d| d.child(div().absolute().left_0().top(px(6.)).bottom(px(6.)).w(px(3.)).rounded_full().bg(primary())))
-        .child(div().relative().child(thumb).when(on, |d| {
-            d.child(div().absolute().left_0().right_0().bottom_0().h(px(2.)).rounded_b(px(RADIUS_XS)).bg(installed()))
+        .child(div().relative().child(thumb).when(mark != Mark::Stock, |d| {
+            let line = if mark == Mark::Staged { primary() } else { installed() };
+            d.child(div().absolute().left_0().right_0().bottom_0().h(px(2.)).rounded_b(px(RADIUS_XS)).bg(line))
         }))
         .child(
             div()
@@ -1085,7 +1218,20 @@ fn rail_tab(
                         .child(div().truncate().child(label))
                         .when_some(count, |d, n| d.child(count_pill(n.to_string()))),
                 )
-                .child(div().text_size(px(TEXT_XS)).text_color(if on { muted() } else { faint() }).truncate().child(sub)),
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .text_size(px(TEXT_XS))
+                        .text_color(match mark {
+                            Mark::Staged => primary(),
+                            Mark::On => muted(),
+                            Mark::Stock => faint(),
+                        })
+                        .when(mark == Mark::Staged, |d| d.child(icon("arrow_forward", 14.)))
+                        .child(div().min_w_0().truncate().child(sub)),
+                ),
         )
 }
 

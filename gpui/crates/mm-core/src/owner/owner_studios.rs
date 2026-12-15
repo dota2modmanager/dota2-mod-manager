@@ -22,6 +22,7 @@ pub const CHANNELS: &[&str] = &[
     "grid:remove",
     "grid:all",
     "cosmetics:wearLook",
+    "cosmetics:pickMany",
 ];
 
 pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
@@ -222,7 +223,8 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
                 _ => g.remove(),
             })
         }
-        "cosmetics:wearLook" => {
+        // a saved look, or what the hero window's slots were given: the game written once for either
+        "cosmetics:wearLook" | "cosmetics:pickMany" => {
             if let Some(stop) = o.blocked("cosmetics") {
                 return stop;
             }
@@ -238,7 +240,12 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
                         Some(g) => schema.vanilla(&g).map(|b| b.0.clone()),
                     }
                 };
-                crate::schema_cosmetics::wear_look(&mut c.library, &hero, &arg(args, 1), text)
+                let picks = arg(args, 1);
+                if channel == "cosmetics:pickMany" {
+                    crate::schema_pick_many::pick_many(&mut c.library, &hero, &picks, text)
+                } else {
+                    crate::schema_cosmetics::wear_look(&mut c.library, &hero, &picks, text)
+                }
             };
             match worn {
                 Ok((applied, picks)) => {

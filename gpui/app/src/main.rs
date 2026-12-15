@@ -10,6 +10,7 @@ mod game_pictures;
 pub mod i18n;
 mod icon_names;
 mod icons;
+mod item_drafts;
 mod items_data;
 mod pages;
 mod previews;

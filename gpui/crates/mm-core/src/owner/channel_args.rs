@@ -242,6 +242,16 @@ fn look_pick() -> Check {
         ("targetItemId", optional(str_(20, 0))),
     ])
 }
+/// A slot of the builder's hero window put on with the others (schema_pick_many.rs): itemId "" takes its pick off.
+fn slot_pick() -> Check {
+    shape(vec![
+        ("slot", str_(200, 1)),
+        ("itemId", str_(20, 0)),
+        ("name", optional(str_(500, 0))),
+        ("effectId", optional(str_(500, 0))),
+        ("targetItemId", optional(str_(20, 0))),
+    ])
+}
 fn str_or_num(s: usize, smin: usize) -> Check {
     either(vec![str_(s, smin), num(0.0, 1e9)])
 }
@@ -696,6 +706,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ("cosmetics:pickSet", vec![str_or_num(100, 1), optional(num(0.0, 64.0))]),
             ("cosmetics:dressAll", vec![optional(bool_())]),
             ("cosmetics:wearLook", vec![str_(200, 1), list(look_pick(), 40)]),
+            ("cosmetics:pickMany", vec![str_(200, 1), list(slot_pick(), 40)]),
             ("preview:video", vec![str_(500, 1)]),
             ("preview:frame", vec![str_(500, 1), bytes(32.0 * MB)]),
             ("tools:install", vec![str_(100, 1)]),

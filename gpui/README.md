@@ -36,6 +36,12 @@ cargo run -p mm-gpui
 - Linux needs the development files of xkbcommon-x11 to link: `sudo apt install libxkbcommon-x11-dev`.
 - `MM_GPUI_PAGE=mymods`, `presets`, `settings`, `items`, `hero:<hero id>` or `cat:<category id>` opens on that page, and
   `MM_GPUI_SEARCH=<words>` fills in the search.
+- Windows compiles GPUI's shaders with the Windows SDK's `fxc.exe`; without the SDK, name another
+  one in `GPUI_FXC_PATH`. The `x86_64-pc-windows-gnullvm` toolchain with llvm-mingw builds it.
+- `MM_GPUI_USER_DATA=<folder>` with `--write-jail=<folder>` is a test run: its own settings and
+  library, writes into the game held to that folder, and no search for the game Steam has. Give it a
+  copy of the game's files, not a link to them: autoexec, the language and GSI files are written
+  without asking the jail.
 - `RUST_LOG=debug` shows what GPUI says. Without a logger it says nothing at all.
 
 It runs mm-core's Owner on the Electron app's own user data and the real game folder, so it sees
@@ -57,7 +63,7 @@ mod's window once the catalog is in.
 | My mods | Switch on and off, Delete, Enable or Disable all or the ticked ones. No import, packs or order yet |
 | Settings | The behaviour switches save; the folder, languages and theme are shown, not changed yet |
 | Presets | Save what is on, Apply or Revert, Install a received one, Delete; pictures and counts. No share or import yet |
-| Items | Heroes by attribute with their portraits, a hero's slots, each slot's items with their icons and rarity, worn or taken off with a press (`cosmetics:pick`, `mods:remove`), a hero's sets put on whole (`cosmetics:pickSet`). No styles, effects, looks or drafts yet, nor the world's slots (weather, couriers) |
+| Items | Heroes by attribute with their portraits, a hero's slots, each slot's items with their icons and rarity, chosen on several slots and put on in one write (`cosmetics:pickMany`), taken off with a press (`mods:remove`), a hero's sets put on whole (`cosmetics:pickSet`). No styles, effects, looks yet, nor the world's slots (weather, couriers) |
 | Workshop, profile, event | Not yet |
 | Hero preview | Not yet: mm-render draws it off-screen, the window has to show its frames |
 
@@ -106,6 +112,10 @@ whole KV3 tree.
 
 Done on this branch, latest first:
 
+- **Several slots in one write** (mm-core `schema/schema_pick_many.rs`, `app/src/item_drafts.rs`):
+  what is chosen on a slot waits while the player goes to others, the rail and the head say so, and
+  the one button puts it all on. A choice whose slot changed another way is let go.
+- **mm-core at opt-level 2 in `cargo run`** (`profile.dev.package.mm-core`).
 - **Item build is faster** (mm-core `schema/schema_build.rs`, `arcana/arcana_bases.rs`): picks not
   built yet are made on every core (`make_fresh`), arcana bases are made in parallel and cached
   between builds by the picks that ask for them. Measured on a real game with 56 picks (release,
@@ -125,11 +135,9 @@ Done on this branch, latest first:
 
 Next, in rough order:
 
-1. `profile.dev.package.mm-core` opt-level: `cargo run` builds mm-core at opt 0 and the item build
-   is ~3x slower than release there. Also measure `files.build` (item_files_service.rs) and the
-   pak write, which the timing test does not cover yet.
-2. Items: cosmetics:pickMany (several staged slots in one write, Node `src/schema-cosmetics.ts`)
-   is not in mm-core yet; styles, effects, gems, looks, pedestal, random look, "Снять одетое".
+1. Measure `files.build` (item_files_service.rs) and the pak write, which the timing test does not
+   cover yet.
+2. Items: styles, effects, gems, looks, pedestal, random look, "Снять одетое".
 3. Animations elsewhere: card entrance (cardIn), picture fade-in, rail folds, toasts, tab underline.
 4. Resizing: check every page at 900x560 (the minimum) and around 1100 px, where the web window
    switches layouts (hub columns, wardrobe stage).
