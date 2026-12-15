@@ -420,6 +420,12 @@ impl Shell {
         let card = m.card.clone();
         let file = target_of(card.styles.get(m.style).and_then(|s| s.file.as_deref()).or(card.file.as_deref())).map(str::to_string);
         let Some(file) = file else { return };
+        // a second click on the sound that plays stops it (SoundList.tsx)
+        if crate::sound::playing_tag().as_deref() == Some(path.as_str()) {
+            crate::sound::stop();
+            cx.notify();
+            return;
+        }
         let key = self.mod_info.key.clone();
         let cat = card.cat_id.clone();
         if let Sounds::Shown(rows) = &mut self.mod_info.sounds {
@@ -434,7 +440,21 @@ impl Shell {
             }
             let info = match r {
                 Ok(v) if v["silent"] == true => SoundInfo::Silent(v["seconds"].as_f64().unwrap_or(0.)),
-                Ok(v) => SoundInfo::Ready(v["seconds"].as_f64().unwrap_or(0.)),
+                Ok(v) => {
+                    // the bytes come as base64; the player starts only on this click
+                    use base64::Engine;
+                    let bytes = v["bytes"]["$b64"].as_str().and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok());
+                    match bytes {
+                        Some(b) => {
+                            let ext = crate::sound::extension_for_mime(v["mime"].as_str().unwrap_or(""));
+                            if let Err(e) = crate::sound::play(&of, &b, ext) {
+                                this.toast(e, ToastKind::Error, cx);
+                            }
+                        }
+                        None => this.toast(L!("Не удалось достать звуки: {0}", "no data"), ToastKind::Error, cx),
+                    }
+                    SoundInfo::Ready(v["seconds"].as_f64().unwrap_or(0.))
+                }
                 Err(e) if e == "ADPCM" => SoundInfo::Failed(L!("этот формат звука здесь не проигрывается")),
                 Err(e) => {
                     this.toast(e.clone(), ToastKind::Error, cx);

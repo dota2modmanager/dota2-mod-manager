@@ -1,5 +1,7 @@
 mod card;
 mod catalog;
+mod hero3d;
+mod hero3d_model;
 mod home;
 mod item_gems_pane;
 mod item_looks_pane;
@@ -60,6 +62,7 @@ use gpui::{div, prelude::*, px, Div};
 
 pub use catalog::{CatalogView, ListHead};
 pub use home::HomeData;
+pub use hero3d::Hero3d;
 pub use items::{noimg, ItemView, ItemsUi};
 
 /// tokens.css `--rail-w`

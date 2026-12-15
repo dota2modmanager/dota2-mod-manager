@@ -23,6 +23,7 @@ mod motion;
 mod pages;
 mod previews;
 mod smooth_scroll;
+mod sound;
 mod text_input;
 mod theme;
 mod words;
@@ -145,6 +146,7 @@ pub struct Shell {
     busy_item: Option<String>,
     /// the Items section's rail pick, the hub's chip, and the hero window's choice and motion
     items_ui: pages::ItemsUi,
+    hero3d: pages::Hero3d,
     /// the hero window's own search
     ward_input: Entity<TextInput>,
     ward_query: String,
@@ -294,6 +296,7 @@ impl Shell {
             items_query: String::new(),
             busy_item: None,
             items_ui: pages::ItemsUi::default(),
+            hero3d: pages::Hero3d::default(),
             ward_input,
             gem_input,
             ward_query: String::new(),

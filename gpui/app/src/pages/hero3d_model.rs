@@ -1,0 +1,329 @@
+//! What decides things in the hero's 3D view, apart from the drawing: the camera that orbits the
+//! hero (renderer/catalog/preview3d/orbit.ts, camera.ts), the motion list's words (motion-label.ts,
+//! stage-tools.tsx) and how often a frame may be asked for (game-view.ts).
+
+use std::time::Duration;
+
+pub type Point = [f32; 3];
+
+const RADIANS: f32 = std::f32::consts::PI / 180.;
+/// camera.ts TILT: how far the camera climbs the arc, in radians.
+pub const TILT: (f32, f32) = (-0.2, 1.35);
+/// camera.ts ZOOM: the distance as a share of the framed one.
+pub const ZOOM: (f32, f32) = (0.12, 1.6);
+/// game-view.ts LARGEST: the longest side of a frame, in pixels.
+pub const LARGEST: f32 = 1600.;
+/// The window asks for 30 frames a second at most (the web view's 60 would cost a core here).
+pub const FRAME_GAP: Duration = Duration::from_millis(33);
+/// camera.ts viewControls: a drag turns the hero by this much a pixel, and the tilt by this.
+pub const TURN_PER_PX: f32 = 0.012;
+pub const TILT_PER_PX: f32 = 0.006;
+
+pub fn clamp_tilt(tilt: f32) -> f32 {
+    tilt.clamp(TILT.0, TILT.1)
+}
+
+/// camera.ts stepZoom: each wheel notch is the same share of what is left.
+pub fn step_zoom(zoom: f32, dy: f32) -> f32 {
+    let sign = if dy > 0. { 1. } else if dy < 0. { -1. } else { 0. };
+    (zoom * (1. + sign * 0.08)).clamp(ZOOM.0, ZOOM.1)
+}
+
+/// The camera the game gives a hero, as the orbit around him starts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GameCamera {
+    pub position: Point,
+    pub angles: Point,
+    pub fov: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Pose {
+    target: Point,
+    tilt: f32,
+    zoom: f32,
+}
+
+/// orbit.ts orbit(): the game's x toward the player, y to the right, z up.
+#[derive(Clone, Debug)]
+pub struct Orbit {
+    camera: GameCamera,
+    distance: f32,
+    view: (f32, f32),
+    home: Pose,
+    now: Pose,
+}
+
+impl Orbit {
+    pub fn new(camera: GameCamera) -> Orbit {
+        // the game writes a look slightly up as 358 degrees
+        let pitch = (((camera.angles[0] + 180.) % 360. + 360.) % 360. - 180.) * RADIANS;
+        let yaw = camera.angles[1] * RADIANS;
+        let look = [pitch.cos() * yaw.cos(), pitch.cos() * yaw.sin(), -pitch.sin()];
+        let [px, py, pz] = camera.position;
+        let flat = (look[0] * look[0] + look[1] * look[1]).max(1e-6);
+        let distance = (-(px * look[0] + py * look[1]) / flat).max(1.);
+        let target = [px + look[0] * distance, py + look[1] * distance, pz + look[2] * distance];
+        let home = Pose { target, tilt: pitch, zoom: 1. };
+        Orbit { camera, distance, view: (-yaw.cos(), -yaw.sin()), home, now: home }
+    }
+
+    pub fn tilt(&mut self, by: f32) {
+        self.now.tilt = clamp_tilt(self.now.tilt + by);
+    }
+
+    pub fn zoom(&mut self, dy: f32) {
+        self.now.zoom = step_zoom(self.now.zoom, dy);
+    }
+
+    /// The hero follows the hand: `dx`, `dy` in pixels of a stage `height` tall.
+    pub fn pan(&mut self, dx: f32, dy: f32, height: f32) {
+        let units = 2. * self.distance * self.now.zoom * (self.camera.fov * RADIANS / 2.).tan() / height.max(1.);
+        self.shift(-dx * units, dy * units);
+    }
+
+    fn shift(&mut self, right: f32, up: f32) {
+        let [x, y, z] = self.now.target;
+        let (vx, vz) = self.view;
+        self.now.target = [x - vz * right, y + vx * right, z + up];
+    }
+
+    pub fn reset(&mut self) {
+        self.now = self.home;
+    }
+
+    /// Where the camera stands and where it looks now: position and angles in the game's axes.
+    pub fn at(&self) -> (Point, Point) {
+        let [x, y, z] = self.now.target;
+        let distance = self.distance * self.now.zoom;
+        let flat = self.now.tilt.cos() * distance;
+        // orbit.ts swaps y and z for camera.ts's axes and back
+        let (cx, cy, cz) = (x + self.view.0 * flat, z + self.now.tilt.sin() * distance, y + self.view.1 * flat);
+        ([cx, cz, cy], [self.now.tilt / RADIANS, self.camera.angles[1], self.camera.angles[2]])
+    }
+
+    /// The view as it is, kept while the hero changes clothes.
+    pub fn state(&self) -> (Point, f32, f32) {
+        (self.now.target, self.now.tilt, self.now.zoom)
+    }
+
+    pub fn restore(&mut self, state: (Point, f32, f32)) {
+        self.now = Pose { target: state.0, tilt: state.1, zoom: state.2 };
+    }
+
+    pub fn fov(&self) -> f32 {
+        self.camera.fov
+    }
+}
+
+/// game-view.ts frame(): the frame's size in pixels for a stage of `w` by `h` points.
+pub fn frame_size(w: f32, h: f32, scale: f32) -> (u32, u32) {
+    let scale = scale.min(LARGEST / w.max(h).max(1.));
+    ((w * scale).round().max(1.) as u32, (h * scale).round().max(1.) as u32)
+}
+
+/// Whether the next frame may be asked for: the last has come and the gap has passed.
+pub fn may_ask(waiting: bool, since_last: Duration) -> bool {
+    !waiting && since_last >= FRAME_GAP
+}
+
+/// What the drag turned: the hero's yaw coasts a little after the hand lets go (camera.ts step).
+pub fn coast(yaw: f32, speed: f32, held: bool) -> (f32, f32) {
+    if !held && speed.abs() > 1e-4 { (yaw + speed, speed * 0.9) } else { (yaw, speed) }
+}
+
+/// One motion of the list: the file's name, its activity and the modifiers that tell it apart.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Named {
+    pub name: String,
+    pub act: String,
+    pub mods: Vec<String>,
+}
+
+/// motion-label.ts motionAct: an activity without its prefix, an ability's number split off.
+pub fn motion_act(act: &str) -> (String, Option<String>) {
+    let short = act.strip_prefix("ACT_DOTA_").unwrap_or(act);
+    let ability = ["CAST_ABILITY_", "OVERRIDE_ABILITY_", "CHANNEL_ABILITY_"]
+        .iter()
+        .find_map(|p| short.strip_prefix(p))
+        .and_then(|r| r.chars().next().filter(char::is_ascii_digit))
+        .map(String::from);
+    let mut base = short.to_string();
+    if base.starts_with("ATTACK") && base.len() == 7 && base.ends_with(|c: char| c.is_ascii_digit()) {
+        base = "ATTACK".into();
+    }
+    if base.len() > 2 && base.as_bytes()[base.len() - 2] == b'_' && base.ends_with(|c: char| c.is_ascii_digit()) {
+        base.truncate(base.len() - 2);
+    }
+    (base, ability)
+}
+
+/// motion-label.ts fileLabel: a sequence's own name, the "_anim" off the end.
+fn file_label(name: &str) -> String {
+    let text = name.strip_suffix("_anim").unwrap_or(name).replace('_', " ");
+    let mut c = text.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
+/// motion-label.ts motionLabels: a label for each motion, in their order, numbered when several
+/// come out the same.
+pub fn motion_labels(motions: &[Named], word: &dyn Fn(&str, Option<&str>) -> Option<String>) -> Vec<String> {
+    let plain: Vec<String> = motions
+        .iter()
+        .map(|m| {
+            let (act, ability) = motion_act(&m.act);
+            match word(&act, ability.as_deref()) {
+                Some(w) if m.mods.is_empty() => w,
+                Some(w) => format!("{w} ({})", m.mods.join(", ")),
+                None => file_label(&m.name),
+            }
+        })
+        .collect();
+    let mut seen = std::collections::HashMap::<&str, usize>::new();
+    plain
+        .iter()
+        .map(|l| {
+            if plain.iter().filter(|x| *x == l).count() < 2 {
+                return l.clone();
+            }
+            let n = seen.entry(l.as_str()).or_insert(0);
+            *n += 1;
+            format!("{l} {n}")
+        })
+        .collect()
+}
+
+/// The activity in the window's language (stage-tools.tsx activityWord); None for one it has no word for.
+pub fn activity_word(act: &str, ability: Option<&str>) -> Option<String> {
+    use crate::L;
+    if let Some(a) = ability {
+        return Some(L!("Способность {0}", a));
+    }
+    Some(match act {
+        "LOADOUT" => L!("Стойка"),
+        "LOADOUT_RARE" => L!("Редкая стойка"),
+        "SPAWN" => L!("Появление"),
+        "IDLE" => L!("Покой"),
+        "IDLE_RARE" => L!("Редкий покой"),
+        "RUN" => L!("Бег"),
+        "ATTACK" => L!("Атака"),
+        "TAUNT" => L!("Насмешка"),
+        "VICTORY" => L!("Победа"),
+        "DEFEAT" => L!("Поражение"),
+        "DIE" => L!("Смерть"),
+        "FLAIL" => L!("В воздухе"),
+        "DISABLED" => L!("Оглушение"),
+        "TELEPORT" => L!("Телепорт"),
+        "TELEPORT_END" => L!("Конец телепорта"),
+        "GENERIC_CHANNEL" => L!("Каст с удержанием"),
+        "CAPTURE" => L!("Портрет"),
+        "VERSUS" => L!("Перед боем"),
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cam() -> GameCamera {
+        GameCamera { position: [-500., 0., 200.], angles: [20., 0., 0.], fov: 40. }
+    }
+
+    #[test]
+    fn zoom_notches_stay_inside_the_range() {
+        let mut z = 1.;
+        for _ in 0..200 {
+            z = step_zoom(z, 1.);
+        }
+        assert_eq!(z, ZOOM.1);
+        for _ in 0..200 {
+            z = step_zoom(z, -1.);
+        }
+        assert_eq!(z, ZOOM.0);
+        assert_eq!(step_zoom(1., 0.), 1.);
+    }
+
+    #[test]
+    fn tilt_is_held_between_its_limits() {
+        assert_eq!(clamp_tilt(5.), TILT.1);
+        assert_eq!(clamp_tilt(-5.), TILT.0);
+    }
+
+    #[test]
+    fn the_home_view_is_the_game_camera() {
+        let o = Orbit::new(cam());
+        let (p, a) = o.at();
+        for i in 0..3 {
+            assert!((p[i] - cam().position[i]).abs() < 0.01, "{p:?}");
+        }
+        assert!((a[0] - 20.).abs() < 0.01);
+    }
+
+    #[test]
+    fn reset_comes_back_from_a_moved_view() {
+        let mut o = Orbit::new(cam());
+        let home = o.at();
+        o.tilt(0.3);
+        o.zoom(1.);
+        o.pan(10., 5., 400.);
+        assert_ne!(o.at(), home);
+        o.reset();
+        assert_eq!(o.at(), home);
+    }
+
+    #[test]
+    fn a_pan_to_the_right_moves_the_target_along_the_screen() {
+        let mut o = Orbit::new(cam());
+        let before = o.state().0;
+        o.pan(-100., 0., 400.);
+        let after = o.state().0;
+        // looking along the game's +x, the right of the screen is -y
+        assert!(after[1] < before[1]);
+        assert_eq!(after[2], before[2]);
+    }
+
+    #[test]
+    fn a_frame_is_never_larger_than_its_longest_side() {
+        assert_eq!(frame_size(400., 300., 1.), (400, 300));
+        assert_eq!(frame_size(3200., 800., 2.), (1600, 400));
+        assert_eq!(frame_size(0., 0., 1.), (1, 1));
+    }
+
+    #[test]
+    fn a_frame_is_asked_for_once_the_last_came_and_not_before_the_gap() {
+        assert!(!may_ask(true, Duration::from_secs(1)));
+        assert!(!may_ask(false, Duration::from_millis(10)));
+        assert!(may_ask(false, FRAME_GAP));
+    }
+
+    #[test]
+    fn the_turn_coasts_only_when_the_hand_is_off() {
+        assert_eq!(coast(1., 0.5, true), (1., 0.5));
+        let (y, s) = coast(1., 0.5, false);
+        assert_eq!((y, s), (1.5, 0.45));
+    }
+
+    #[test]
+    fn an_activity_loses_its_prefix_and_its_number() {
+        assert_eq!(motion_act("ACT_DOTA_ATTACK2"), ("ATTACK".to_string(), None));
+        assert_eq!(motion_act("ACT_DOTA_IDLE_RARE"), ("IDLE_RARE".to_string(), None));
+        assert_eq!(motion_act("ACT_DOTA_CAST_ABILITY_3"), ("CAST_ABILITY".to_string(), Some("3".to_string())));
+        assert_eq!(motion_act("ACT_DOTA_RUN"), ("RUN".to_string(), None));
+    }
+
+    #[test]
+    fn equal_labels_are_numbered_and_unknown_ones_use_the_file_name() {
+        let n = |name: &str, act: &str| Named { name: name.into(), act: act.into(), mods: vec![] };
+        let list = [n("a_anim", "ACT_DOTA_ATTACK"), n("b_anim", "ACT_DOTA_ATTACK2"), n("odd_one_anim", "ACT_DOTA_X")];
+        let word = |act: &str, _: Option<&str>| (act == "ATTACK").then(|| "Hit".to_string());
+        assert_eq!(motion_labels(&list, &word), vec!["Hit 1", "Hit 2", "Odd one"]);
+    }
+
+    #[test]
+    fn modifiers_are_named_beside_the_word() {
+        let m = Named { name: "x".into(), act: "ACT_DOTA_IDLE".into(), mods: vec!["ti8".into(), "x".into()] };
+        let word = |_: &str, _: Option<&str>| Some("Idle".to_string());
+        assert_eq!(motion_labels(&[m], &word), vec!["Idle (ti8, x)"]);
+    }
+}

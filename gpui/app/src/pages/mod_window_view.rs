@@ -403,6 +403,16 @@ impl Shell {
         if sounds_for(&card.cat_id, target.as_deref()) {
             about.push(self.sound_list(cx));
         }
+        // a background's clip opens in the system's player (hero3d.rs open_mod_movie)
+        if card.cat_id == "backgrounds" {
+            if let Some(t) = target.clone() {
+                about.push(
+                    btn("movie-open", Btn::Plain, Size::Sm, Some("videocam"), L!("Видео"))
+                        .on_click(cx.listener(move |this, _, _, cx| this.open_mod_movie(t.clone(), cx)))
+                        .into_any_element(),
+                );
+            }
+        }
 
         if let Some((id, enabled, covered, schema_off, pre_patch)) = rec.as_ref() {
             let packed = self.pack_of(id);
@@ -589,7 +599,7 @@ impl Shell {
                             .py_1()
                             .cursor_pointer()
                             .hover(|s| s.bg(surface_hover()))
-                            .child(icon(if r.loading { "hourglass_empty" } else { "play_arrow" }, 18.).text_color(muted()))
+                            .child(icon(if r.loading { "hourglass_empty" } else if crate::sound::playing_tag().as_deref() == Some(r.path.as_str()) { "stop" } else { "play_arrow" }, 18.).text_color(muted()))
                             .child(div().flex_1().text_size(px(13.)).child(name))
                             .child(div().text_size(px(12.)).text_color(faint()).child(dir))
                             .child(div().text_size(px(12.)).text_color(muted()).child(status))

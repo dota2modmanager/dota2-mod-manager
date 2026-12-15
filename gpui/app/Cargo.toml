@@ -11,6 +11,7 @@ gpui = "0.3"
 # its Linux backend comes without a windowing system unless one is asked for
 gpui_platform = { version = "0.3", features = ["x11", "wayland"] }
 mm-core.workspace = true
+mm-render = { path = "../crates/mm-render" }
 serde_json.workspace = true
 env_logger = "0.11"
 base64 = "0.23"

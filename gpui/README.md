@@ -59,7 +59,7 @@ mod's window once the catalog is in.
 | --- | --- |
 | Title bar, status bar | Match mode's pill and dialog, with "Plan to play as"; tabs, the Mods switch (`mods:setMaster`), Play (`game:launch`), the progress bar, the search across the catalog |
 | Catalog | Category rail, front page (recently added, category tiles), a category's mod cards |
-| Mod window | Laid out as ModModal.tsx: the head with the actions, the picture beside the styles, the text, the author and the numbers. Sounds are listed but not played; no video, 3D, guides, saving of an own pack |
+| Mod window | Laid out as ModModal.tsx: the head with the actions, the picture beside the styles, the text, the author and the numbers. Sounds play (sound.rs), a background's video opens in the system's player; no 3D, guides, saving of an own pack |
 | My mods | As the web window: switches, packs, foreign files, import by button or drop, load order, the right-button menu, names of the user's own, the items inside any VPK with a switch each, adding to a pack, what covers what, keys over the rows. The notices over the list, the rows' pictures. No folder notices (FolderBanners.tsx), and the install check lacks their lines; no Recolour or other editors from the menu yet |
 | Settings | All of SettingsScreen.tsx's blocks but the interface scale, themes from a file and the problem report; the game language is shown only |
 | Presets | As the web window: save, apply (asking for the item table first), install a received one, the share window, what is inside, the right-button menu, community presets. No picture of a preset yet |
@@ -68,7 +68,7 @@ mod's window once the catalog is in.
 | Workshop | The screen; looks in a match, wards and couriers, Dota Plus and chat, hero grids, rank, an item's own colour, own menu background, own music. The greyed tiles are not ported. The background takes a ready .webm only and music MP3 and WAV only: the web window encodes VP9 and decodes sound with the browser (encode.ts, song.ts), GPUI has neither |
 | Author's desk | Drafts, the five steps, the archive, updating a mod of one's own, the history, sending. The window sets no time limit on sending: the API answers only once the pull request is open, and the core waits 120 s for it (net_fetch.rs, #1011). Never sent for real from here; a build without the upload key only saves the archive |
 | Event | Not yet |
-| Hero preview | Not yet: mm-render draws it off-screen, the window has to show its frames |
+| Hero preview | On the Items screen: mm-render's frames from a thread of its own (pages/hero3d.rs), the portrait where it cannot draw. Only the portrait has been seen: the test copy of the game has no Vulkan shaders. None in the mod window |
 
 ## Porting a feature from the Node.js app
 

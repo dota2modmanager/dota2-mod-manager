@@ -164,6 +164,12 @@ impl Backend {
         (Backend { owner: cell }, rx)
     }
 
+    /// The core itself, for the 3D view (hero3d.rs), which asks it what the hero wears. Blocks
+    /// until the owner has started: called off the window's thread.
+    pub fn owner(&self) -> Arc<Owner> {
+        self.owner.wait().clone()
+    }
+
     /// `window.api.<group>.<name>(...args)`: blocks until the owner has started and answered, so
     /// it is called off the window's thread. An answer `{ error }` comes back as Err.
     pub fn call(&self, channel: &str, args: Vec<Value>) -> Result<Value, String> {

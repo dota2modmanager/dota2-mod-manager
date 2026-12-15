@@ -3320,6 +3320,7 @@ dependencies = [
  "libc",
  "log",
  "mm-core",
+ "mm-render",
  "rfd",
  "serde_json",
  "unicode-segmentation",

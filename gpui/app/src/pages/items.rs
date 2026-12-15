@@ -911,7 +911,7 @@ impl Shell {
             .child(div().flex_1())
             .child(close_button("modalCloseBtn").on_click(cx.listener(|this, _, _, cx| this.close_hero(cx))));
 
-        let stage = (!narrow).then(|| self.ward_stage(hero_id, &attr, changed > 0 || !over.is_empty(), stage_w, cx));
+        let stage = (!narrow).then(|| self.ward_stage(hero_id, &attr, changed > 0 || !over.is_empty(), stage_w, window, cx));
         let rail = self.ward_rail(hero_id, &slot_ixs, sets, over, cx);
         let pane = match self.items_view {
             ItemView::Slot(i) => self.ward_slot(hero_id, i, pane_w, cx),
@@ -965,7 +965,7 @@ impl Shell {
     }
 
     /// `.ward-stage`: the portrait over its attribute's colour, and the hero's two buttons.
-    fn ward_stage(&mut self, hero_id: &str, attr: &str, changed: bool, w: f32, cx: &mut Context<Self>) -> AnyElement {
+    fn ward_stage(&mut self, hero_id: &str, attr: &str, changed: bool, w: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colour = attr_colour(attr);
         let portrait = match self.portrait(hero_id, cx) {
             Some(p) => div()
@@ -977,6 +977,8 @@ impl Shell {
                 .into_any_element(),
             None => icon("person", 48.).text_color(faint()).into_any_element(),
         };
+        // the live 3D view, with the portrait until it is ready (hero3d.rs)
+        let stage_view = self.hero3d_stage(hero_id, w - 8., portrait, window, cx);
         let busy = self.busy_item.is_some();
         let hero = hero_id.to_string();
         div()
@@ -999,7 +1001,7 @@ impl Shell {
                         gpui::linear_color_stop(mix(colour, 0.22, surface_hover()), 0.),
                         gpui::linear_color_stop(bg_deep(), 0.75),
                     ))
-                    .child(portrait),
+                    .child(stage_view),
             )
             .child(self.random_button(hero_id, cx))
             .child(
