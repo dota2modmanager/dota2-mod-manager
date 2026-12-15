@@ -66,20 +66,25 @@ pub fn window_color(records: &[Value]) -> Option<crate::recolor::Rgb> {
 pub fn game_bases(
     picks: &[BasePick],
     text: &[u8],
-    read: &dyn Fn(&str) -> Option<Vec<u8>>,
-    paths: &dyn Fn() -> Vec<String>,
+    read: &(dyn Fn(&str) -> Option<Vec<u8>> + Sync),
+    paths: &(dyn Fn() -> Vec<String> + Sync),
     window: Option<crate::recolor::Rgb>,
     log: &mut dyn FnMut(String),
 ) -> Vec<ReadyBase> {
+    use rayon::prelude::*;
+    let chosen: Vec<_> = choose_bases(picks, crate::data::arcana_bases()).into_iter().filter(|b| b.game == Some(true)).collect();
+    // each base out of the game's files on a core of its own: they share nothing
+    let made: Vec<_> = chosen
+        .par_iter()
+        .map(|base| {
+            crate::game_base::game_base_entries(base, text, read).and_then(|e| {
+                let color = window.filter(|_| base.id == TERRORBLADE_BASE);
+                crate::game_base::in_gem_color(base, e, color, paths, read)
+            })
+        })
+        .collect();
     let mut out = Vec::new();
-    for base in choose_bases(picks, crate::data::arcana_bases()) {
-        if base.game != Some(true) {
-            continue;
-        }
-        let made = crate::game_base::game_base_entries(base, text, read).and_then(|e| {
-            let color = window.filter(|_| base.id == TERRORBLADE_BASE);
-            crate::game_base::in_gem_color(base, e, color, paths, read)
-        });
+    for (base, made) in chosen.into_iter().zip(made) {
         match made {
             Ok(e) => out.push(ReadyBase::new(base.clone(), e)),
             Err(e) => log(format!("schema: the base {} was not made from the game's files: {e}", base.id)),
@@ -121,9 +126,10 @@ pub fn entries_attached_as(entries: Vec<Entry>, read: &dyn Fn(&str) -> Option<Ve
 }
 
 /// The arcana bases of a build with their models numbered as the game's (basesAttachedSteps).
-pub fn bases_attached(ready: Vec<ReadyBase>, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Vec<ReadyBase> {
+pub fn bases_attached(ready: Vec<ReadyBase>, read: &(dyn Fn(&str) -> Option<Vec<u8>> + Sync)) -> Vec<ReadyBase> {
+    use rayon::prelude::*;
     ready
-        .into_iter()
+        .into_par_iter()
         .map(|r| {
             let entries = entries_attached_as(r.entries, read);
             ReadyBase { base: r.base, paths: r.paths, entries }

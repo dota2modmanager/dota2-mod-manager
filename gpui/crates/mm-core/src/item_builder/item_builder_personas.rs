@@ -23,6 +23,7 @@ pub const SELECTOR: &str = "persona_selector";
 pub const PLAIN: &str = "the hero has a persona on";
 
 /// A base with the files made for it, and the paths they fill (arcana/arcana_bases.rs).
+#[derive(Clone)]
 pub struct ReadyBase {
     pub base: ArcanaBase,
     pub entries: Vec<Entry>,

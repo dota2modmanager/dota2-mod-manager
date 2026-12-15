@@ -101,3 +101,40 @@ arenas, so `main.rs` caps them at two and hands free memory back after the start
 build: 950 MB became 610 MB (620 MB in a release build). mimalloc did not help (990 MB). What is left to win is in mm-core:
 several callers open their own copy of the game's VPK index (10 to 35 MB each), and one clones a
 whole KV3 tree.
+
+## Where we left off (2026-12-15)
+
+Done on this branch, latest first:
+
+- **Item build is faster** (mm-core `schema/schema_build.rs`, `arcana/arcana_bases.rs`): picks not
+  built yet are made on every core (`make_fresh`), arcana bases are made in parallel and cached
+  between builds by the picks that ask for them. Measured on a real game with 56 picks (release,
+  table in memory only): first build 3.0 s → 1.2 s, each later build ~1.5 s → 0.2 s. Timing test:
+  `MM_GAME=<game> MM_MANIFEST=<userdata>/manifest.json cargo test --release -p mm-core --lib
+  build_time_on_the_real_game -- --ignored --nocapture`.
+- **Items tab redone like the web window**: own rail (hero builder + "Виды из игры" world slots), hub
+  in the game's four columns with search / Надетые / Одеть всех, the hero window as HeroModal.tsx
+  (stage, rail of slots with take-off, card grid, bar with the Надеть button).
+- **Smooth wheel** (`app/src/smooth_scroll.rs`, port of ui/smooth-scroll.ts): a notch is caught at
+  the root and dispatched to the panes as pixel scrolls over the next frames.
+- **Rounded pictures**: GPUI clips children to rectangles, not corners; pictures now carry their own
+  radius (`cover_in`, `cover_top`, `cover_of` in main.rs).
+- **Mod window**: grows out of its card and back (modal-motion.ts); the overlay occludes, so a click
+  outside closes it instead of opening the tile under it.
+- **Title bar**: tabs scroll sideways when narrow (tab-strip.ts) instead of overlapping the buttons.
+
+Next, in rough order:
+
+1. `profile.dev.package.mm-core` opt-level: `cargo run` builds mm-core at opt 0 and the item build
+   is ~3x slower than release there. Also measure `files.build` (item_files_service.rs) and the
+   pak write, which the timing test does not cover yet.
+2. Items: cosmetics:pickMany (several staged slots in one write, Node `src/schema-cosmetics.ts`)
+   is not in mm-core yet; styles, effects, gems, looks, pedestal, random look, "Снять одетое".
+3. Animations elsewhere: card entrance (cardIn), picture fade-in, rail folds, toasts, tab underline.
+4. Resizing: check every page at 900x560 (the minimum) and around 1100 px, where the web window
+   switches layouts (hub columns, wardrobe stage).
+5. Not ported: Workshop, Profile, Event, hero 3D preview (mm-render frames into the window).
+
+How we test the window without touching the desktop: run it on Xvfb with lavapipe
+(`VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`, `DISPLAY=:77`), drive it with xdotool on
+that display and grab it with `xwd -root`. Never send real input to the user's desktop.

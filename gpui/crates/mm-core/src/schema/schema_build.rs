@@ -313,6 +313,78 @@ impl Pak {
     }
 }
 
+/// One item builder pick made from the game: its block out of the item table and its files out of
+/// the pak. It touches nothing shared, so the picks a build has not made yet are made side by side.
+#[allow(clippy::too_many_arguments)]
+fn make_pick(
+    vanilla: &[u8],
+    pak_path: &Path,
+    ix: &Arc<Index>,
+    rec: &Value,
+    own: Option<&ReadyBase>,
+    refit: Option<&str>,
+    scale: Option<f64>,
+    log: &mut dyn FnMut(String),
+) -> Result<ItemPick, String> {
+    // a summon's plain model, from the game's unit scripts: read only for an item that swaps one
+    let mut summons: Option<Summons> = None;
+    let pak_path = pak_path.to_path_buf();
+    let mut resolve = |u: &str, h: &[String], m: &str| -> Option<String> {
+        if summons.is_none() {
+            let ix = crate::vpk_shared::shared_index(&pak_path).ok()?;
+            summons = Some(Summons::new(move |p: &str| ix.read(p).ok().flatten()));
+        }
+        summons.as_mut()?.resolve(u, h, m)
+    };
+    let item_id = text_of(rec, "itemId");
+    let ids = effect_ids(rec);
+    // in an ability effects slot the item gives its effects for that ability and no model
+    let fx = fx_slot_of(&slot_of(rec));
+    let mut pick = if fx != 0 {
+        let p = ability_fx_patch(vanilla, &item_id, &ids, fx, Some(&mut resolve))?;
+        ItemPick {
+            id: p.id,
+            block: p.block,
+            own: p.own,
+            added: p.added,
+            unplaced: p.unplaced,
+            kinetic: vec![],
+            heroes: vec![],
+            swaps: p.assets,
+            assets: vec![],
+        }
+    } else {
+        let target = persona_of(rec).and_then(|p| p.get("target")).and_then(Value::as_str).or(replaced_of(rec));
+        // the game's own item of a persona's slot is worn over its host, where a pick of it
+        // would empty the slot
+        let p = if off_of(rec) {
+            crate::empty_slot::effects_off_patch(vanilla, &item_id)?
+        } else {
+            let patch = if given_of(rec) { worn_item_patch } else { item_effect_patch };
+            patch(vanilla, &item_id, &ids, target, Some(&mut resolve), refit)?
+        };
+        ItemPick {
+            id: p.id,
+            block: p.block,
+            own: p.own,
+            added: p.added,
+            unplaced: p.unplaced,
+            kinetic: p.kinetic,
+            heroes: p.heroes,
+            swaps: p.assets,
+            assets: vec![],
+        }
+    };
+    let skip = |p: &str| own.is_some_and(|o| o.paths.contains(p));
+    let files = game_asset_entries(&reader(ix.clone()), &pick.swaps.asset_copies, &skip)?;
+    let entries = files.into_iter().map(|(p, d)| entry_at(&p, d.into())).collect();
+    let name = name_of(rec);
+    pick.assets = crate::model_scale::scaled_models(entries, scale, &mut |p, why| {
+        log(format!("schema: {name}: {p} left at its own size: {why}"))
+    });
+    Ok(pick)
+}
+
 fn reader(ix: Arc<Index>) -> impl Fn(&str) -> Option<Vec<u8>> {
     move |p: &str| ix.read(p).ok().flatten()
 }
@@ -324,6 +396,9 @@ pub struct TableBuild {
     shared: HashMap<String, (String, Vec<Entry>)>,
     built_from: Option<(usize, u32)>,
     built_game: Option<PathBuf>,
+    /// the bases made from the game's files for the picks as they were, by those picks: a second
+    /// of work on every build otherwise, the same for every pick that is not an arcana's
+    bases: Option<(String, Vec<ReadyBase>)>,
 }
 
 impl TableBuild {
@@ -335,6 +410,7 @@ impl TableBuild {
     pub fn forget(&mut self) {
         self.built.clear();
         self.shared.clear();
+        self.bases = None;
     }
 
     /// The item builder's enabled picks, for which arcana bases they put on: not a plain one of
@@ -404,6 +480,70 @@ impl TableBuild {
         out
     }
 
+    /// The picks not made yet, made side by side on every core before the table is put together
+    /// in order: each reads its item and its files on its own, and the first build after a start,
+    /// or after "Dress all", is hundreds of them. A pick that fails is left for the build in order,
+    /// which says why. Returns how many were made, the progress so far.
+    #[allow(clippy::too_many_arguments)]
+    fn make_fresh(
+        &mut self,
+        vanilla: &[u8],
+        pak: &mut Pak,
+        recs: &[Value],
+        keys: &[Option<String>],
+        ready: &[ReadyBase],
+        refits: &IndexMap<usize, String>,
+        scales: &IndexMap<String, f64>,
+        total: usize,
+        progress: &mut dyn FnMut(usize, usize),
+        log: &mut dyn FnMut(String),
+    ) -> usize {
+        use rayon::prelude::*;
+        let mut seen: HashSet<&str> = HashSet::new();
+        let fresh: Vec<(usize, &str)> = keys
+            .iter()
+            .enumerate()
+            .filter_map(|(k, key)| Some((k, key.as_deref()?)))
+            .filter(|(k, key)| {
+                recs[*k].get("categoryId").and_then(Value::as_str) == Some("cosmetic")
+                    && !self.built.contains_key(*key)
+                    && seen.insert(key)
+            })
+            .collect();
+        if fresh.len() < 2 || !pak.exists() {
+            return 0;
+        }
+        let Ok(ix) = pak.index() else { return 0 };
+        let path = pak.path.clone();
+        let mut done = 0;
+        // in rounds, so the bar moves while they are made
+        let round = rayon::current_num_threads().max(1) * 4;
+        for chunk in fresh.chunks(round) {
+            let made: Vec<(&str, Result<ItemPick, String>, Vec<String>)> = chunk
+                .par_iter()
+                .map(|&(k, key)| {
+                    let rec = &recs[k];
+                    let mut lines = Vec::new();
+                    let scale = persona_scale_of(rec, scales);
+                    let refit = refits.get(&k).map(String::as_str);
+                    let pick = make_pick(vanilla, &path, &ix, rec, own_base(rec, ready), refit, scale, &mut |m| lines.push(m));
+                    (key, pick, lines)
+                })
+                .collect();
+            for (key, pick, lines) in made {
+                if let Ok(pick) = pick {
+                    for l in lines {
+                        log(l);
+                    }
+                    self.built.insert(key.to_string(), Arc::new(pick));
+                    done += 1;
+                    progress(done, total);
+                }
+            }
+        }
+        done
+    }
+
     /// A pick built, or the one built before for the same key.
     #[allow(clippy::too_many_arguments)]
     fn built_pick(
@@ -420,64 +560,8 @@ impl TableBuild {
         if let Some(p) = self.built.get(key) {
             return Ok(p.clone());
         }
-        // a summon's plain model, from the game's unit scripts: read only for an item that swaps one
-        let mut summons: Option<Summons> = None;
-        let pak_path = pak.path.clone();
-        let mut resolve = |u: &str, h: &[String], m: &str| -> Option<String> {
-            if summons.is_none() {
-                let ix = crate::vpk_shared::shared_index(&pak_path).ok()?;
-                summons = Some(Summons::new(move |p: &str| ix.read(p).ok().flatten()));
-            }
-            summons.as_mut()?.resolve(u, h, m)
-        };
-        let item_id = text_of(rec, "itemId");
-        let ids = effect_ids(rec);
-        // in an ability effects slot the item gives its effects for that ability and no model
-        let fx = fx_slot_of(&slot_of(rec));
-        let mut pick = if fx != 0 {
-            let p = ability_fx_patch(vanilla, &item_id, &ids, fx, Some(&mut resolve))?;
-            ItemPick {
-                id: p.id,
-                block: p.block,
-                own: p.own,
-                added: p.added,
-                unplaced: p.unplaced,
-                kinetic: vec![],
-                heroes: vec![],
-                swaps: p.assets,
-                assets: vec![],
-            }
-        } else {
-            let target = persona_of(rec).and_then(|p| p.get("target")).and_then(Value::as_str).or(replaced_of(rec));
-            // the game's own item of a persona's slot is worn over its host, where a pick of it
-            // would empty the slot
-            let p = if off_of(rec) {
-                crate::empty_slot::effects_off_patch(vanilla, &item_id)?
-            } else {
-                let patch = if given_of(rec) { worn_item_patch } else { item_effect_patch };
-                patch(vanilla, &item_id, &ids, target, Some(&mut resolve), refit)?
-            };
-            ItemPick {
-                id: p.id,
-                block: p.block,
-                own: p.own,
-                added: p.added,
-                unplaced: p.unplaced,
-                kinetic: p.kinetic,
-                heroes: p.heroes,
-                swaps: p.assets,
-                assets: vec![],
-            }
-        };
         let ix = pak.index()?;
-        let skip = |p: &str| own.is_some_and(|o| o.paths.contains(p));
-        let files = game_asset_entries(&reader(ix.clone()), &pick.swaps.asset_copies, &skip)?;
-        let entries = files.into_iter().map(|(p, d)| entry_at(&p, d.into())).collect();
-        let name = name_of(rec);
-        pick.assets = crate::model_scale::scaled_models(entries, scale, &mut |p, why| {
-            log(format!("schema: {name}: {p} left at its own size: {why}"))
-        });
-        let pick = Arc::new(pick);
+        let pick = Arc::new(make_pick(vanilla, &pak.path, &ix, rec, own, refit, scale, log)?);
         self.built.insert(key.to_string(), pick.clone());
         Ok(pick)
     }
@@ -506,10 +590,19 @@ impl TableBuild {
         let here = if !wants_game_base(&picks) || !pak.exists() {
             Vec::new()
         } else {
-            let ix = pak.index()?;
-            let read = reader(ix.clone());
-            let paths = || ix.paths().map(String::from).collect();
-            bases_attached(game_bases(&picks, vanilla, &read, &paths, window_color(records), log), &read)
+            let window = window_color(records);
+            let key = format!("{picks:?}|{window:?}");
+            match &self.bases {
+                Some((k, made)) if *k == key => made.clone(),
+                _ => {
+                    let ix = pak.index()?;
+                    let read = reader(ix.clone());
+                    let paths = || ix.paths().map(String::from).collect();
+                    let made = bases_attached(game_bases(&picks, vanilla, &read, &paths, window, log), &read);
+                    self.bases = Some((key, made.clone()));
+                    made
+                }
+            }
         };
         // the persona bases without another item's effects
         let ready = crate::persona_base_effects::without_others_effects(vanilla, here).map_err(|e| e.to_string())?;
@@ -581,7 +674,7 @@ impl TableBuild {
             })
             .collect();
         let total = keys.iter().flatten().filter(|k| !self.built.contains_key(*k)).count();
-        let mut done = 0;
+        let mut done = self.make_fresh(vanilla, &mut pak, &recs, &keys, &ready, &refits, &scales, total, progress, log);
         let mut out: Vec<TablePatch> = Vec::new();
         // each item pick's patch, by where it is in `out`, and its own model
         let mut owned: Vec<(usize, Option<String>)> = Vec::new();
@@ -775,5 +868,31 @@ impl TableBuild {
         let mut beneath: Vec<Entry> = ready.into_iter().flat_map(|r| r.entries).collect();
         beneath.extend(moves);
         Ok(Built { list, beneath, files_shared: FilesShared { paths, entries } })
+    }
+}
+
+#[cfg(test)]
+mod real_game_timing {
+    use super::*;
+
+    /// MM_GAME=<game folder> MM_MANIFEST=<user data>/manifest.json cargo test --release -p mm-core
+    /// build_time_on_the_real_game -- --ignored --nocapture; RAYON_NUM_THREADS=1 for the old pace.
+    /// Builds the table in memory only: nothing is written to the game.
+    #[test]
+    #[ignore]
+    fn build_time_on_the_real_game() {
+        let game = PathBuf::from(std::env::var("MM_GAME").unwrap());
+        let text = std::fs::read_to_string(std::env::var("MM_MANIFEST").unwrap()).unwrap();
+        let manifest: Value = serde_json::from_str(&text).unwrap();
+        let records = manifest["installed"].as_array().unwrap().clone();
+        let (vanilla, _) = crate::schema::read_game_schema(&game).unwrap();
+        let mut table = TableBuild::new();
+        let t = std::time::Instant::now();
+        let built = table.build(&vanilla, &game, &records, &mut |_, _| {}, &mut |_| {}).unwrap();
+        eprintln!("built {} patches in {:?} on {} threads", built.list.len(), t.elapsed(), rayon::current_num_threads());
+        // the next build, as after a pick: what is kept is not made again
+        let t = std::time::Instant::now();
+        table.build(&vanilla, &game, &records, &mut |_, _| {}, &mut |_| {}).unwrap();
+        eprintln!("built again in {:?}", t.elapsed());
     }
 }
