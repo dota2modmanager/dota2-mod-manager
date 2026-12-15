@@ -511,8 +511,13 @@ impl Shell {
         })
         .detach();
         cx.observe_keystrokes(|this, e, _, cx| {
-            if e.keystroke.key == "escape" && e.action.is_none() {
-                this.escape(cx);
+            // ui/dialog.ts: a dialog has both keys, also from its own line to type in; elsewhere a
+            // text field that used Escape keeps it
+            let asking = this.dialog.is_some();
+            match e.keystroke.key.as_str() {
+                "escape" if asking || e.action.is_none() => this.escape(cx),
+                "enter" if this.dialog.as_ref().is_some_and(|d| d.input.is_some()) => this.close_dialog(true, cx),
+                _ => {}
             }
         })
         .detach();

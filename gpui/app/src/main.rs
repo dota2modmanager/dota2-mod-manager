@@ -111,7 +111,6 @@ pub struct Shell {
     /// the last thing that went wrong, until the next call succeeds
     notice: Option<String>,
     /// the library row whose Delete was pressed once and waits for the second press
-    confirm_delete: Option<String>,
     /// the mod window, over the page
     modal: Option<pages::ModWindow>,
     /// the title bar's search, across the catalog, and what it found
@@ -220,7 +219,7 @@ impl Shell {
             cx.notify();
         })
         .detach();
-        let preset_input = cx.new(|cx| TextInput::new("Name of the new preset", cx));
+        let preset_input = cx.new(|cx| TextInput::new(L!("Название пресета (напр. «Анимешный», «Минимал»)"), cx));
         let gift_input = cx.new(|cx| TextInput::new("XXXX-XXXX-XXXX-XXXX", cx).with_size(13.));
         let prompt_input = cx.new(|cx| TextInput::new(L!("напр. «Анимешный сет»"), cx));
         let items_input = cx.new(|cx| TextInput::new(L!("Поиск…"), cx));
@@ -268,7 +267,6 @@ impl Shell {
             master_off: false,
             progress: None,
             notice: None,
-            confirm_delete: None,
             modal: None,
             open_on_load: None,
             previews: Previews::new(),
@@ -611,7 +609,6 @@ impl Shell {
 
     fn go(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
-        self.confirm_delete = None;
         self.help_open = false;
         if page != Page::Items {
             self.set_choosing(false, cx);

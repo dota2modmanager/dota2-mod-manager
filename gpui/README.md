@@ -62,7 +62,7 @@ mod's window once the catalog is in.
 | Mod window | Picture, styles, Install (`mods:install`) and Remove. Tools, guides and sites do not open yet |
 | My mods | Switch on and off, Delete, Enable or Disable all or the ticked ones. No import, packs or order yet |
 | Settings | The behaviour switches save; the folder, languages and theme are shown, not changed yet |
-| Presets | Save what is on, Apply or Revert, Install a received one, Delete; pictures and counts. No share or import yet |
+| Presets | Save what is on, Apply or Revert, Install a received one, rename, update, Delete, the link, the `.d2mm` file out and in; pictures and counts. No community presets, no "what is inside", no share window (what to leave out, author, note), no dropping a file in; applying says that looks wait for the item table, but does not offer to allow it |
 | Items | Heroes by attribute with their portraits, a hero's slots, each slot's items with their icons and rarity, chosen on several slots and put on in one write (`cosmetics:pickMany`), taken off with a press (`mods:remove`), a hero's sets put on whole (`cosmetics:pickSet`). Styles, effects, another item's effect, the item to replace, saved and random looks, dress all and undo, the gems' colours (`arcana:install`), each hero's pedestal, the looks match mode keeps out of the game marked as paused |
 | Workshop, profile, event | Not yet |
 | Hero preview | Not yet: mm-render draws it off-screen, the window has to show its frames |
@@ -158,7 +158,7 @@ Next, in rough order:
 
 1. Measure `files.build` (item_files_service.rs) and the pak write, which the timing test does not
    cover yet.
-2. The gaps in the table above: Presets first, then My mods, Settings, the mod window.
+2. The gaps in the table above: My mods first, then Settings, the mod window, the rest of Presets.
 3. The Items rail's highlight still jumps; the catalog's does not.
 4. Resizing: check every page at 900x560 (the minimum) and around 1100 px, where the web window
    switches layouts (hub columns, wardrobe stage).

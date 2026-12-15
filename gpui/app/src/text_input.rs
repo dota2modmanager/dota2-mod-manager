@@ -123,6 +123,8 @@ impl TextInput {
     /// Escape: the field emptied, as a search box is.
     fn clear(&mut self, _: &Clear, _: &mut Window, cx: &mut Context<Self>) {
         if self.content.is_empty() {
+            // nothing to empty: the key is the window's
+            cx.propagate();
             return;
         }
         self.content = "".into();
@@ -736,6 +738,7 @@ impl Render for TextInput {
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .flex_1()
             .min_w_0()
+            .overflow_hidden()
             .line_height(px(20.))
             .text_size(px(self.size))
             .child(div().h(px(20.)).w_full().child(TextElement { input: cx.entity() }))
