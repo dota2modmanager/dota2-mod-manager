@@ -17,9 +17,15 @@ export interface OpenHero {
 /** One frame: a moment of a clip ('' for the one the hero stands in), the hero's turn in radians, the camera. */
 export interface GameShot { clip: string; seconds: number; turn: number; width: number; height: number; position: Point; angles: Point }
 
+/** Whether the hero can be drawn with Dota's shaders; when not, what is missing (the game's folder,
+ *  its Vulkan shaders, the library they are packed with, or WebGL 2 here) and what Steam can do:
+ *  install Dota's Vulkan add-on (Windows) or check the game's files. */
+export type Render3dStatus = { ready: true } | { ready: false; missing: 'game' | 'shaders' | 'library' | 'webgl'; fix: 'dlc' | 'verify' | null };
+
 export interface Render3dApi {
-  /** whether the game's shaders for Vulkan are installed (a free add-on of Dota's on Steam) */
-  ready: () => Promise<boolean>;
+  status: () => Promise<Render3dStatus>;
+  /** opens Steam on the fix `status` names */
+  install: () => Promise<{ ok: boolean; fix?: 'dlc' | 'verify' }>;
   /** reads the shaders ahead of the first hero, which then opens a second sooner */
   prepare: () => Promise<null>;
   open: (hero: string, slots: PreviewSlot[]) => Promise<OpenHero | { ok: false; error: string }>;

@@ -83,6 +83,17 @@ const text = (words: number[]) => {
   return Buffer.from(end < 0 ? bytes : bytes.slice(0, end)).toString('utf8');
 };
 
+/** One stage of a program, read: an error when the words are not SPIR-V, have no entry point with
+ *  code (a module cut short before it once came out as an empty shader that drew nothing), or are of
+ *  another stage than `model`. */
+export function readStage(words: Uint32Array, model: number, what: string): Module {
+  if (words[0] !== 0x07230203) throw new Error(`the ${what} shader is not SPIR-V`);
+  const m = readModule(words);
+  if (!m.entryId || !m.blocks.length) throw new Error(`the ${what} shader has no entry point`);
+  if (m.model !== model) throw new Error(`the ${what} shader is of stage ${m.model}`);
+  return m;
+}
+
 /** The words of a module, read. A shader cut short says what it had time to say. */
 export function readModule(words: Uint32Array): Module {
   const m: Module = {

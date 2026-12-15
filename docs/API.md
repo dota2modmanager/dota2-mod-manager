@@ -318,7 +318,9 @@ the code, not in this page.
 | [`src/remove-everything.ts`](#srcremove-everythingts) | Taking out everything the app put into the game, in one go. |
 | [`src/render3d-animation.ts`](#srcrender3d-animationts) | The sequences and clips inside a `.vmdl_c`, and the bones at a moment of one (main's mm-render |
 | [`src/render3d-assembly.ts`](#srcrender3d-assemblyts) | A scene out of the game's files: the meshes of the hero and of what it wears, each drawn with the |
+| [`src/render3d-bptc.ts`](#srcrender3d-bptcts) | BC6H and BC7 blocks (the BPTC formats) made plain on the CPU: Direct3D 11's description of |
 | [`src/render3d-cloth.ts`](#srcrender3d-clothts) | Cloth and whatever hangs from a model, swung the way the game swings it (main's mm-render |
+| [`src/render3d-decode.ts`](#srcrender3d-decodets) | The game's block-compressed pictures made plain on the CPU, for a GPU whose WebGL lacks the |
 | [`src/render3d-expression.ts`](#srcrender3d-expressionts) | The small programs that work out a shader's constants from a material's parameters: rotate the |
 | [`src/render3d-face.ts`](#srcrender3d-facets) | Faces: how far each vertex of a mesh moves for a smile, a raised brow, an open jaw (main's |
 | [`src/render3d-glsl.ts`](#srcrender3d-glslts) | A shader of the game's Vulkan add-on as WebGL 2 takes it: SPIR-V (src/render3d-spirv.ts) written |
@@ -20585,7 +20587,7 @@ A model where it stands.
 ### `Shader`
 
 ```ts
-export interface Shader { spirv: Uint32Array; entry: string }
+export interface Shader { spirv: Uint32Array; entry: string; /** the shader's file and stage, for the log */ name: string }
 ```
 
 A shader stage of a draw: its SPIR-V.
@@ -20695,6 +20697,28 @@ export function assemble(files: Files, library: Library, figures: Figure[], stag
 The whole frame. `viewport` is the part of the picture to draw in: x, y, width, height. Each
  draw that cannot be made is left out and named in `failed`.
 
+## src/render3d-bptc.ts
+
+BC6H and BC7 blocks (the BPTC formats) made plain on the CPU: Direct3D 11's description of
+them, for src/render3d-decode.ts. Each block function writes its 4x4 pixels at `base` of `out`,
+`row` bytes a row: four bytes a pixel for BC7, four half floats for BC6H.
+
+### `bc7Block`
+
+```ts
+export function bc7Block(src: Buffer, at: number, out: Uint8Array, row: number, base: number): void
+```
+
+One BC7 block as sixteen RGBA8 pixels.
+
+### `bc6hBlock`
+
+```ts
+export function bc6hBlock(src: Buffer, at: number, out: Uint8Array, row: number, base: number): void
+```
+
+One BC6H block (unsigned) as sixteen half-float pixels, alpha one.
+
 ## src/render3d-cloth.ts
 
 Cloth and whatever hangs from a model, swung the way the game swings it (main's mm-render
@@ -20740,6 +20764,43 @@ export function clothOf(parts: Partial<Cloth>): Cloth
 ```
 
 A cloth built by hand, for tests: what read() would give, from parts.
+
+## src/render3d-decode.ts
+
+The game's block-compressed pictures made plain on the CPU, for a GPU whose WebGL lacks the
+extension a format needs (S3TC, RGTC or BPTC: a Mac, ANGLE on Direct3D 9, SwiftShader, some
+laptops). Main's Vulkan reads every one of them; here the window says which it cannot
+(src/page/render3d-gl.js) and the host decodes those before the scene goes over
+(src/render3d-host.ts). The blocks follow Direct3D 11's description of BC1 to BC7, checked
+against a GPU's own decoder by test/render3d-decode.test.ts on blocks of every mode.
+
+A decoded picture is four to eight times its compressed size, so its mips over PLAIN_SIDE are
+left out: the preview is rarely a thousand pixels tall, and a picture that big is not
+drawn larger than that on it.
+
+### `PLAIN_SIDE`
+
+```ts
+export const PLAIN_SIDE = 1024
+```
+
+The largest side a decoded picture keeps: its larger mips are left out while a smaller one is there.
+
+### `DECODED`
+
+```ts
+export const DECODED: Readonly<Record<string, string>> =
+```
+
+What each block format becomes, in the formats the window uploads without an extension.
+
+### `decodeImage`
+
+```ts
+export function decodeImage(image: Image): Image
+```
+
+A picture in a block format as plain pixels; any other picture as it is.
 
 ## src/render3d-expression.ts
 
@@ -20936,14 +20997,48 @@ the game's files read, a hero dressed and made into a scene whose shaders are wr
 and the bones and camera of each moment. The window draws (src/page/render3d-gl.js). Nothing is
 read until the list of heroes asks to prepare, or the first hero opens.
 
+### `VULKAN_DLC`
+
+```ts
+export const VULKAN_DLC = 476580
+```
+
+Dota's Vulkan support on Steam: an add-on of its own on Windows, free with the game. Linux's
+ copy of the game has the shaders without it.
+
 ### `vulkanParts`
 
 ```ts
 export function vulkanParts(game: string): { shaders: string; library: string } | null
 ```
 
-The game's shaders for Vulkan (a free add-on of Dota's on Steam) and the library with the
- dictionary they are packed with.
+The game's shaders for Vulkan and the library with the dictionary they are packed with.
+
+### `Render3dStatus`
+
+```ts
+export type Render3dStatus = { ready: true } | { ready: false; missing: 'game' | 'shaders' | 'library'; fix: 'dlc' | 'verify' | null }
+```
+
+Whether the game's shaders can be drawn with, and when not, what is missing and what Steam can
+ do about it: install the Vulkan add-on, or check the game's files (the shaders come with Linux's
+ game, and the library with every one).
+
+### `render3dStatus`
+
+```ts
+export function render3dStatus(game: string | null, platform: string = process.platform): Render3dStatus
+```
+
+What `game` lacks for Dota's shaders, and the Steam fix on `platform`.
+
+### `steamFix`
+
+```ts
+export const steamFix = (fix: 'dlc' | 'verify'): string => (fix === 'dlc' ? `steam://install/${VULKAN_DLC}` : 'steam://validate/570')
+```
+
+The Steam link that brings the missing part: the add-on's install, or a check of the game's files.
 
 ### `Shot`
 
@@ -20981,10 +21076,19 @@ What the window gets for the moment of a frame.
 ### `glScene`
 
 ```ts
-export function glScene(scene: Scene): GlScene
+export function glScene(scene: Scene): { scene: GlScene; failed: string[]; names: string[] }
 ```
 
-The scene's shaders as GLSL, each pair written once.
+The scene's shaders as GLSL, each pair written once. A pair that will not translate leaves its
+ draws out and is named in `failed`; `names` are each program's shaders, for the log.
+
+### `decodeScene`
+
+```ts
+export function decodeScene(scene: GlScene, formats: readonly string[]): GlScene
+```
+
+The scene with the pictures in `formats` decoded, for a window without their WebGL extension.
 
 ### `createRender3d`
 
@@ -21485,6 +21589,16 @@ export interface Module
 ```
 
 A shader module read.
+
+### `readStage`
+
+```ts
+export function readStage(words: Uint32Array, model: number, what: string): Module
+```
+
+One stage of a program, read: an error when the words are not SPIR-V, have no entry point with
+ code (a module cut short before it once came out as an empty shader that drew nothing), or are of
+ another stage than `model`.
 
 ### `readModule`
 

@@ -10,7 +10,7 @@
  * - Vulkan's depth runs from 0 to 1, GL's from -1 to 1: the vertex shader moves it at the end.
  *   Its y points down and GL's up; the frame is read back from the bottom row, so neither flips.
  * Control flow comes out as the structured SPIR-V says it: a loop as for(;;), a selection as if. */
-import { decorated, decoration, Deco, Op, readModule, Storage, type Block, type Constant, type Global, type Ins, type Module, type Type } from './render3d-spirv.ts';
+import { decorated, decoration, Deco, Op, readModule, readStage, Storage, type Block, type Constant, type Global, type Ins, type Module, type Type } from './render3d-spirv.ts';
 
 /** A uniform buffer the program reads, by the block's name. */
 export interface UniformBlock { name: string; set: number; binding: number; bytes: number }
@@ -136,7 +136,7 @@ export function translate(words: Uint32Array, options: Options = {}): Translated
 
 /** A vertex and a pixel shader written to link: their varyings agree in type and interpolation. */
 export function translateProgram(vertex: Uint32Array, fragment: Uint32Array, opaque: [number, number][] = []): Program {
-  const vs = readModule(vertex), fs = readModule(fragment);
+  const vs = readStage(vertex, VERTEX, 'vertex'), fs = readStage(fragment, FRAGMENT, 'pixel');
   const readers = new Map<number, Varying>();
   for (const g of fs.globals) {
     const loc = decoration(fs, g.id, Deco.Location);

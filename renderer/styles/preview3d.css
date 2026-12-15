@@ -37,6 +37,33 @@
 .preview3d-game { flex-shrink: 0; }
 .preview3d-game:first-child { margin-left: auto; }
 .preview3d-game.on { background: var(--md-primary-container); color: var(--md-on-primary-container, var(--text)); }
+/* the button's place, and why Dota's shaders are not drawing under it (VulkanHelp.tsx) */
+.preview3d-vulkan { position: relative; display: inline-flex; flex-shrink: 0; }
+.preview3d-vulkan:first-child { margin-left: auto; }
+.preview3d-game .ms { font-size: 16px; margin-right: var(--space-1); color: var(--warning, #f0b429); }
+.preview3d-vulkan-help {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  width: min(320px, 80vw);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  padding-right: var(--space-7);
+  border: 1px solid #344253;
+  border-radius: var(--radius-sm);
+  background: #111a26;
+  color: #e6edf5;
+  font-size: var(--text-sm, 13px);
+  text-align: left;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+.preview3d-vulkan-help p { margin: 0; }
+.preview3d-vulkan-help small { color: var(--text-muted); overflow-wrap: anywhere; }
+.preview3d-vulkan-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.preview3d-vulkan-close { position: absolute; top: var(--space-1); right: var(--space-1); }
 /* the moves, while the pointer is over the stage: they are not worth the room the rest of the time */
 .preview3d-hint {
   position: absolute;
@@ -83,6 +110,8 @@
 .preview3d.preview3d-studio[data-status='shown'] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .preview3d-studio[data-status='shown'] .preview3d-stage { position: relative; inset: auto; grid-row: 2; }
 .preview3d-studio .preview3d-tools { position: relative; inset: auto; grid-row: 1; min-height: 46px; padding: 6px 8px; }
+/* with no model there is no grid: the row (the Vulkan button alone) stays at the top, over the note */
+.preview3d-studio:not([data-status='shown']) .preview3d-tools { position: absolute; top: 0; left: 0; right: 0; }
 .preview3d-studio {
   border: 1px solid #344253;
   background: radial-gradient(ellipse at 50% 66%, #27384b, #111a26 72%);

@@ -463,8 +463,8 @@ changes here directly; this section is how it was brought over during the port.
     item's `hero_scale` over the hero's (#1022's preview half); a hero's debut film is its loadout
     clip only when it has no other (Kez walked off the stage). Not ported: the arcana level an
     item sets, which main's plan uses to pick an arcana's body groups.
-  - The item builder's hero drawn by the game's own shaders (`render3d:ready`, `prepare`,
-    `open`, `pose`, `frame`, `close`; `src/render3d-*.ts`, `src/ipc-render3d.ts`,
+  - The item builder's hero drawn by the game's own shaders (`render3d:status`, `install`, `prepare`,
+    `open`, `pose`, `frame`, `report`, `close`; `src/render3d-*.ts`, `src/ipc-render3d.ts`,
     `src/page/render3d-gl.js`): from `crates/mm-render` and `src-tauri/src/render3d.rs`. Main
     draws through Vulkan; Electron has no Vulkan, so the main process builds main's scene (the
     `.vcs` shaders unpacked with Node's zstd and the dictionary in `materialsystem2`, the hero's
@@ -473,15 +473,41 @@ changes here directly; this section is how it was brought over during the port.
     translator: no outside shader tool). `tools/gen-preload.mjs` puts the WebGL half into
     `preload.js`, which answers the window's `render3d:*` itself: it uploads the scene, asks the
     main process for each frame's bones and camera (`render3d:pose`, the one channel the window
-    does not call) and hands back pixels as main does. renderer/ and `src/page/api.js` stay
-    main's. It needs WebGL 2 with the S3TC, sRGB S3TC, RGTC and BPTC formats; without them
-    `render3d:ready` says no and the window keeps the older WebGL preview, as it does on main
-    without Vulkan. The window's switch to it is still labelled "Vulkan", as it is main's. Differences from main: a draw whose shader will not translate is left out and
-    named in the log, where main fails the whole hero; the cloth runs in 64-bit floats, main's in
-    32; a depth picture a shader reads plainly is sampled at the nearest texel, as WebGL cannot
-    filter one. On this machine (ANGLE on an RTX 3060) Axe at 1920x1020 matches main's Vulkan
-    picture with 0.15% of its pixels more than 8 apart, most on edges, and a frame takes 15 ms
-    after the first.
+    does not call) and hands back pixels as main does. It is the item builder's preview unless the
+    player turns it off with the "Vulkan" button (`renderer/catalog/preview3d/HeroPreview.tsx`).
+    What it needs, and what happens without it:
+    - **Dota's Vulkan shaders** (`dota/shaders_vulkan_dir.vpk`) and `materialsystem2`.
+      `render3d:status` names what is missing; the window keeps the older WebGL preview, and the
+      Vulkan button warns and explains (`VulkanHelp.tsx`, open by itself the first time). Its button
+      runs `render3d:install`: `steam://install/476580` on Windows, where the shaders are Dota's
+      free Vulkan add-on (DLC 476580), and `steam://validate/570` elsewhere, where they come with
+      the game. The window asks again when it gets the focus back.
+    - **WebGL 2.** Without it (`--disable-gpu`, a broken driver) `render3d:status` says `webgl`.
+    - **S3TC, RGTC and BPTC are not needed.** The preload sends the compressed formats its WebGL
+      lacks with `render3d:open`, and the host decodes those pictures on the CPU
+      (`src/render3d-decode.ts`, `src/render3d-bptc.ts`) to RGBA8, RG8, R8 or RGBA16F, leaving out
+      mips over 1024 pixels. BC6H and BC7 decode to the bit as an RTX 3060 and SwiftShader do; BC1
+      to BC5 within one step of SwiftShader (`test/render3d-decode.test.ts`). Every hero picture
+      today is BC1 or BC3, about 15 ms a 1024x1024 picture; Axe's all take 39 ms.
+    - **A shader that will not translate or compile** leaves out only its own draws: the host names
+      the pair in the log (`glScene`), and the window names a program its GPU would not compile
+      (`render3d:report`). A hero that fails whole puts the older preview back for that hero.
+    `npm run render3d-audit` opens every hero (`--items`: every item the builder offers, tried
+    on), lists the draws left out and the shaders that fail, compiles every program with the sim's
+    renderers (`--compile`), and times frames (`--bench`, `--plain` for the decoded pictures). On
+    2026-12-15, on this machine's game: 10 842 looks, 190 programs, none failing translation or
+    linking on ANGLE over OpenGL and Vulkan (RTX 3060) or SwiftShader; one draw left out, Pudge's
+    Feast of Abscession naming `materials/debug/debugempty.vtex`, which the game does not have.
+    The translator now refuses a stage with no entry point or of the other stage, which it used to
+    write as an empty shader (`readStage`). The sim's `vulkan` scenario opens Axe in the item
+    builder and times the window's own frames: on the 1366x768 laptop screen with SwiftShader, the
+    weakest renderer the sim profiles have that still gives WebGL 2, the stage is 418x464 and a
+    frame takes 46 ms (p95 50 ms, 21 fps); the same scene takes 2 ms a frame on the RTX 3060.
+    Differences from main: a draw whose shader will not translate is left out and named in the
+    log, where main fails the whole hero; the cloth runs in 64-bit floats, main's in 32; a depth
+    picture a shader reads plainly is sampled at the nearest texel, as WebGL cannot filter one. On
+    this machine (ANGLE on an RTX 3060) Axe at 1920x1020 matches main's Vulkan picture with 0.15%
+    of its pixels more than 8 apart, most on edges, and a frame takes 15 ms after the first.
 - **KV3 packed with zstd before version 5** (`src/kv3.ts`), as about thirty heroes' animations
   are: read, and written back through `src/kv3-write.ts`. From `crates/mm-core/src/formats/kv3_zstd.rs`.
 

@@ -15,8 +15,9 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
  *   The scene goes onto the GPU here and the window gets main's answer without it.
  * - render3d:frame asks for the bones and the camera of the moment (render3d:pose), draws, and
  *   hands the pixels back as main does: RGBA rows from the top, made ready for a canvas.
- * - render3d:close lets the scene go here and there; render3d:ready also asks for WebGL 2 and the
- *   compressed formats the game's pictures come in.
+ * - render3d:close lets the scene go here and there; render3d:status also asks for WebGL 2. A
+ *   compressed format without its extension here is decoded by the main process (render3d:open's
+ *   third argument), and a program that will not compile leaves its draws out (render3d:report).
  *
  * What the GLSL expects of the bindings is in src/render3d-glsl.ts. */
 function makeRender3d(invoke) {
@@ -33,7 +34,6 @@ function makeRender3d(invoke) {
     BC7_UNORM_BLOCK: ['EXT_texture_compression_bptc', 'COMPRESSED_RGBA_BPTC_UNORM_EXT'],
     BC7_SRGB_BLOCK: ['EXT_texture_compression_bptc', 'COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT'],
   };
-  const NEEDED = ['WEBGL_compressed_texture_s3tc', 'WEBGL_compressed_texture_s3tc_srgb', 'EXT_texture_compression_rgtc', 'EXT_texture_compression_bptc'];
   // a vertex field's format: components, GL type, normalized, read as integers
   const FIELDS = {
     R32G32B32A32_SFLOAT: [4, 'FLOAT', false, false], R32G32B32_SFLOAT: [3, 'FLOAT', false, false], R32G32_SFLOAT: [2, 'FLOAT', false, false],
@@ -53,20 +53,18 @@ function makeRender3d(invoke) {
     const canvas = document.createElement('canvas');
     gl = canvas.getContext('webgl2', { antialias: false, depth: false, alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('no WebGL 2 here');
-    for (const e of [...NEEDED, 'EXT_texture_filter_anisotropic', 'OES_texture_float_linear']) gl.getExtension(e);
+    for (const e of [...new Set(Object.values(COMPRESSED).map((c) => c[0])), 'EXT_texture_filter_anisotropic', 'OES_texture_float_linear']) gl.getExtension(e);
     target = null;
     scenes.clear();
     return gl;
   }
 
   function usable() {
-    try {
-      const g = context();
-      return NEEDED.every((e) => g.getExtension(e));
-    } catch {
-      return false;
-    }
+    try { return !!context(); } catch { return false; }
   }
+
+  // the compressed formats this WebGL cannot take, which the main process decodes
+  const undrawable = () => Object.keys(COMPRESSED).filter((f) => !context().getExtension(COMPRESSED[f][0]));
 
   // ---- the target: four samples, resolved into one for reading ----
 
@@ -121,9 +119,7 @@ function makeRender3d(invoke) {
     return out;
   }
 
-  function halves(bytes) {
-    return new Uint16Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
-  }
+  const halves = (bytes) => new Uint16Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
 
   function texture(image) {
     const t = gl.createTexture();
@@ -134,7 +130,7 @@ function makeRender3d(invoke) {
     const levels = image.mips.length;
     const compressed = COMPRESSED[image.format];
     const plain = {
-      R8_UNORM: [gl.R8, gl.RED, gl.UNSIGNED_BYTE, (b) => b],
+      R8_UNORM: [gl.R8, gl.RED, gl.UNSIGNED_BYTE, (b) => b], R8G8_UNORM: [gl.RG8, gl.RG, gl.UNSIGNED_BYTE, (b) => b],
       R8G8B8A8_UNORM: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, (b) => b],
       R8G8B8A8_SRGB: [gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, (b) => b],
       B8G8R8A8_UNORM: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, bgraToRgba],
@@ -197,11 +193,9 @@ function makeRender3d(invoke) {
   function program(pair) {
     const p = gl.createProgram();
     const vs = compile(gl.VERTEX_SHADER, pair.vertex.source), fs = compile(gl.FRAGMENT_SHADER, pair.fragment.source);
-    gl.attachShader(p, vs);
-    gl.attachShader(p, fs);
+    gl.attachShader(p, vs); gl.attachShader(p, fs);
     gl.linkProgram(p);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
+    gl.deleteShader(vs); gl.deleteShader(fs);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`a shader of the game did not link: ${gl.getProgramInfoLog(p)}`);
     gl.useProgram(p);
     // pictures first, then the storage buffers' words, a unit each
@@ -250,9 +244,7 @@ function makeRender3d(invoke) {
       const size = Math.max(bytes, Math.ceil(scene.buffers[i].byteLength / 16) * 16);
       const padded = new Uint8Array(size);
       padded.set(scene.buffers[i].subarray(0, size));
-      const b = g.createBuffer();
-      g.bindBuffer(g.UNIFORM_BUFFER, b);
-      g.bufferData(g.UNIFORM_BUFFER, padded, g.DYNAMIC_DRAW);
+      const b = g.createBuffer(); g.bindBuffer(g.UNIFORM_BUFFER, b); g.bufferData(g.UNIFORM_BUFFER, padded, g.DYNAMIC_DRAW);
       s.uniforms.set(i, { buffer: b, size });
     }
     s.images = scene.images.map(texture);
@@ -262,12 +254,14 @@ function makeRender3d(invoke) {
     s.shadowSampler = sampler({ filter: 'linear', mipFilter: 'nearest', address: ['clamp', 'clamp', 'clamp'], anisotropy: 0, compare: 'lequal' });
     // a depth picture read as a plain one filters only to the nearest texel here (Vulkan filters it)
     s.depthSampler = sampler({ filter: 'nearest', mipFilter: 'nearest', address: ['clamp', 'clamp', 'clamp'], anisotropy: 0, compare: null });
-    s.programs = scene.programs.map(program);
+    // a program this GPU will not compile leaves its draws out, and is named in the log
+    s.failed = [];
+    s.programs = scene.programs.map((pair, i) => { try { return program(pair); } catch (e) { s.failed.push({ program: i, log: String(e?.message || e) }); return null; } });
     const vertexBuffer = (i) => {
       if (!s.buffers[i]) { s.buffers[i] = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, s.buffers[i]); g.bufferData(g.ARRAY_BUFFER, scene.buffers[i], g.STATIC_DRAW); }
       return s.buffers[i];
     };
-    for (const d of scene.draws) {
+    for (const d of scene.draws.filter((x) => s.programs[x.program])) {
       const vao = g.createVertexArray();
       g.bindVertexArray(vao);
       const inputs = scene.programs[d.program].vertex.inputs;
@@ -284,9 +278,7 @@ function makeRender3d(invoke) {
         else g.vertexAttribPointer(a.location, f[0], g[f[1]], f[2], stream.stride, a.offset);
         g.vertexAttribDivisor(a.location, stream.perInstance ? 1 : 0);
       }
-      const index = g.createBuffer();
-      g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, index);
-      g.bufferData(g.ELEMENT_ARRAY_BUFFER, scene.buffers[d.indexBuffer], g.STATIC_DRAW);
+      const index = g.createBuffer(); g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, index); g.bufferData(g.ELEMENT_ARRAY_BUFFER, scene.buffers[d.indexBuffer], g.STATIC_DRAW);
       g.bindVertexArray(null);
       s.vaos.push(vao, index);
       s.draws.push({ ...d, vao });
@@ -302,7 +294,7 @@ function makeRender3d(invoke) {
     for (const t of s.storage.values()) gl.deleteTexture(t.texture);
     for (const i of s.images) gl.deleteTexture(i.texture);
     for (const x of [...s.samplers, s.defaultSampler, s.shadowSampler, s.depthSampler]) gl.deleteSampler(x);
-    for (const p of s.programs) gl.deleteProgram(p.program);
+    for (const p of s.programs) if (p) gl.deleteProgram(p.program);
     for (let i = 0; i < s.vaos.length; i += 2) { gl.deleteVertexArray(s.vaos[i]); gl.deleteBuffer(s.vaos[i + 1]); }
   }
 
@@ -412,13 +404,19 @@ function makeRender3d(invoke) {
   }
 
   return async function render3d(channel, args) {
-    if (channel === 'render3d:ready') return (await invoke(channel, ...args)) === true && usable();
+    if (channel === 'render3d:status') {
+      const status = await invoke(channel);
+      return status?.ready && !usable() ? { ready: false, missing: 'webgl', fix: null } : status;
+    }
     if (channel === 'render3d:open') {
-      const opened = await invoke('render3d:open', ...args);
+      const opened = await invoke('render3d:open', args[0], args[1], usable() ? undrawable() : []);
       if (!opened?.ok) return opened;
       const { scene, ...answer } = opened;
       try {
-        scenes.set(opened.id, upload(scene));
+        const s = upload(scene);
+        if (s.failed.length) void invoke('render3d:report', opened.id, s.failed);
+        if (!s.draws.length && scene.draws.length) { release(s); throw new Error(`no shader of the hero compiled here: ${s.failed[0]?.log}`); }
+        scenes.set(opened.id, s);
       } catch (e) {
         void invoke('render3d:close', opened.id);
         return { ok: false, error: String(e?.message || e) };
@@ -623,7 +621,7 @@ contextBridge.executeInMainWorld({
     },
     // the same preview drawn by the game's own shaders (src-tauri/src/render3d.rs)
     render3d: {
-      ready: () => mm.invoke('render3d:ready'),
+      status: () => mm.invoke('render3d:status'), install: () => mm.invoke('render3d:install'),
       prepare: () => mm.invoke('render3d:prepare'),
       open: (hero, slots) => mm.invoke('render3d:open', hero, slots),
       frame: (id, shot) => mm.invoke('render3d:frame', id, shot),

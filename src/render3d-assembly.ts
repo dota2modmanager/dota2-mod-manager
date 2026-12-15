@@ -57,7 +57,7 @@ export interface Figure {
 }
 
 /** A shader stage of a draw: its SPIR-V. */
-export interface Shader { spirv: Uint32Array; entry: string }
+export interface Shader { spirv: Uint32Array; entry: string; /** the shader's file and stage, for the log */ name: string }
 /** A vertex buffer; `binding` is the number the attributes name it by. */
 export interface Stream { binding: number; buffer: number; stride: number; perInstance: boolean }
 /** One input of a vertex shader: its location, the stream it reads, the format and where in the vertex. */
@@ -234,8 +234,8 @@ class Assembly {
     return i;
   }
 
-  private shader(program: Program, side: Interface): number {
-    this.scene.shaders.push({ spirv: program.spirv, entry: side.entry });
+  private shader(program: Program, side: Interface, name: string): number {
+    this.scene.shaders.push({ spirv: program.spirv, entry: side.entry, name });
     return this.scene.shaders.length - 1;
   }
 
@@ -285,8 +285,8 @@ class Assembly {
     this.bind(bindings, VERTEX, vertex, sides[0]);
     this.bind(bindings, PIXEL, pixelStage, sides[1]);
     this.scene.draws.push({
-      vertexShader: this.shader(vertex, sides[0]),
-      pixelShader: this.shader(pixelStage, sides[1]),
+      vertexShader: this.shader(vertex, sides[0], `${material.shader} vertex`),
+      pixelShader: this.shader(pixelStage, sides[1], `${material.shader} pixel`),
       streams, attributes, indexBuffer, indexWidth: indices.width, indexCount: draw.indexCount, instances: 1, bindings,
       state: stateOf(material, this.viewport),
     });

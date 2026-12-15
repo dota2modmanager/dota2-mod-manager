@@ -163,7 +163,7 @@
     },
     // the same preview drawn by the game's own shaders (src-tauri/src/render3d.rs)
     render3d: {
-      ready: () => mm.invoke('render3d:ready'),
+      status: () => mm.invoke('render3d:status'), install: () => mm.invoke('render3d:install'),
       prepare: () => mm.invoke('render3d:prepare'),
       open: (hero, slots) => mm.invoke('render3d:open', hero, slots),
       frame: (id, shot) => mm.invoke('render3d:frame', id, shot),

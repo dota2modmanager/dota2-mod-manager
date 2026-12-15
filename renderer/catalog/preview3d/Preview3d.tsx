@@ -194,6 +194,8 @@ export function Preview3d({ hero, slots, sig, gems = noGems, paint = NO_PAINT, s
           {tools}
         </div>
       )}
+      {/* the caller's buttons stay while there is no model, so they can say why there is none */}
+      {status.kind !== 'shown' && tools && <div className="preview3d-tools">{tools}</div>}
       {status.kind === 'loading' && (
         <div className="preview3d-note"><span className="ms">progress_activity</span>{waiting || L`Достаю модели из игры…`}</div>
       )}

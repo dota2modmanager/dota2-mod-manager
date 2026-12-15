@@ -7,6 +7,7 @@ import path from 'node:path';
 import type { PreviewSlot } from './hero-preview-picks.ts';
 import type { Motion } from './model-loadout.ts';
 import { assemble, bonesBuffer, BONES_BUFFER, facesPicture, facesSize, FACES_IMAGE, VIEW_BUFFER, type Draw, type Files, type Scene } from './render3d-assembly.ts';
+import { decodeImage, DECODED } from './render3d-decode.ts';
 import { translateProgram, type Program as GlslProgram } from './render3d-glsl.ts';
 import { Library } from './render3d-library.ts';
 import { Air, dress, Dressed, type PlanLike } from './render3d-loadout.ts';
@@ -19,13 +20,32 @@ const KEPT_MS = 60_000;
 /** A page that went away without closing its heroes leaves them here; the oldest go first. */
 const MOST_OPEN = 3;
 
-/** The game's shaders for Vulkan (a free add-on of Dota's on Steam) and the library with the
- *  dictionary they are packed with. */
+/** Dota's Vulkan support on Steam: an add-on of its own on Windows, free with the game. Linux's
+ *  copy of the game has the shaders without it. */
+export const VULKAN_DLC = 476580;
+
+/** The game's shaders for Vulkan and the library with the dictionary they are packed with. */
 export function vulkanParts(game: string): { shaders: string; library: string } | null {
   const shaders = path.join(game, 'dota', 'shaders_vulkan_dir.vpk');
   const library = ['bin/win64/materialsystem2.dll', 'bin/linuxsteamrt64/libmaterialsystem2.so'].map((p) => path.join(game, p)).find((p) => fs.existsSync(p));
   return library && fs.existsSync(shaders) ? { shaders, library } : null;
 }
+
+/** Whether the game's shaders can be drawn with, and when not, what is missing and what Steam can
+ *  do about it: install the Vulkan add-on, or check the game's files (the shaders come with Linux's
+ *  game, and the library with every one). */
+export type Render3dStatus = { ready: true } | { ready: false; missing: 'game' | 'shaders' | 'library'; fix: 'dlc' | 'verify' | null };
+
+/** What `game` lacks for Dota's shaders, and the Steam fix on `platform`. */
+export function render3dStatus(game: string | null, platform: string = process.platform): Render3dStatus {
+  if (!game) return { ready: false, missing: 'game', fix: null };
+  if (vulkanParts(game)) return { ready: true };
+  if (!fs.existsSync(path.join(game, 'dota', 'shaders_vulkan_dir.vpk'))) return { ready: false, missing: 'shaders', fix: platform === 'win32' ? 'dlc' : 'verify' };
+  return { ready: false, missing: 'library', fix: 'verify' };
+}
+
+/** The Steam link that brings the missing part: the add-on's install, or a check of the game's files. */
+export const steamFix = (fix: 'dlc' | 'verify'): string => (fix === 'dlc' ? `steam://install/${VULKAN_DLC}` : 'steam://validate/570');
 
 /** A frame's moment: a clip ('' for the one the hero stands in), seconds into it, the hero's turn in
  *  radians, the camera, and the size of the picture. */
@@ -47,26 +67,49 @@ export interface Pose {
   faces: { image: number; width: number; height: number; data: Buffer } | null;
 }
 
-/** A hero kept open: its models, its cloth and the faces of the frame before. */
-interface Viewer { dressed: Dressed; air: Air; faces: Buffer }
+/** A hero kept open: its models, its cloth, the faces of the frame before, and for the log its
+ *  name and the shaders of each program. */
+interface Viewer { dressed: Dressed; air: Air; faces: Buffer; hero: string; names: string[] }
 
-/** The scene's shaders as GLSL, each pair written once. */
-export function glScene(scene: Scene): GlScene {
+/** The scene's shaders as GLSL, each pair written once. A pair that will not translate leaves its
+ *  draws out and is named in `failed`; `names` are each program's shaders, for the log. */
+export function glScene(scene: Scene): { scene: GlScene; failed: string[]; names: string[] } {
   const programs: GlslProgram[] = [];
+  const names: string[] = [];
+  const failed: string[] = [];
   const known = new Map<string, number>();
-  const draws: SceneDraw[] = scene.draws.map(({ vertexShader, pixelShader, ...draw }) => {
+  const draws: SceneDraw[] = scene.draws.flatMap(({ vertexShader, pixelShader, ...draw }) => {
     const opaque = draw.bindings.flatMap((b) => (b.resource.kind === 'image' && b.resource.opaque ? [[b.set, b.binding] as [number, number]] : []));
     const key = `${vertexShader}:${pixelShader}:${JSON.stringify(opaque)}`;
     let program = known.get(key);
     if (program === undefined) {
-      program = programs.length;
-      programs.push(translateProgram(scene.shaders[vertexShader].spirv, scene.shaders[pixelShader].spirv, opaque));
+      const name = `${scene.shaders[vertexShader].name} + ${scene.shaders[pixelShader].name}`;
+      try {
+        programs.push(translateProgram(scene.shaders[vertexShader].spirv, scene.shaders[pixelShader].spirv, opaque));
+        names.push(name);
+        program = programs.length - 1;
+      } catch (e) {
+        failed.push(`${name}: did not translate: ${(e as Error).message}`);
+        program = -1;
+      }
       known.set(key, program);
     }
-    return { ...draw, program };
+    return program < 0 ? [] : [{ ...draw, program }];
   });
   const { shaders: _shaders, draws: _draws, ...rest } = scene;
-  return { ...rest, programs, draws };
+  return { scene: { ...rest, programs, draws }, failed, names };
+}
+
+/** The scene with the pictures in `formats` decoded, for a window without their WebGL extension. */
+export function decodeScene(scene: GlScene, formats: readonly string[]): GlScene {
+  const plain = new Set(formats.filter((f) => DECODED[f]));
+  if (!plain.size) return scene;
+  const images = scene.images.map((i) => (plain.has(i.format) ? decodeImage(i) : i));
+  const draws = scene.draws.map((d) => ({
+    ...d,
+    bindings: d.bindings.map((b) => (b.resource.kind === 'image' && plain.has(b.resource.format) ? { ...b, resource: { ...b.resource, format: DECODED[b.resource.format] } } : b)),
+  }));
+  return { ...scene, images, draws };
 }
 
 /** The workshop: the game it reads, its shaders, and the heroes open. */
@@ -101,10 +144,9 @@ export function createRender3d({ gamePath, plan, diag }: {
   };
 
   return {
-    /** Whether the game's shaders for Vulkan are installed. */
-    ready(): boolean {
-      const game = gamePath();
-      return !!game && !!vulkanParts(game);
+    /** Whether the game's shaders for Vulkan are installed, and if not what is missing. */
+    status(): Render3dStatus {
+      return render3dStatus(gamePath());
     },
 
     /** The shaders most heroes need, ahead of the first hero. */
@@ -116,8 +158,9 @@ export function createRender3d({ gamePath, plan, diag }: {
       restLater();
     },
 
-    /** A hero in these slots, ready to be drawn. */
-    async open(hero: string, slots: PreviewSlot[]) {
+    /** A hero in these slots, ready to be drawn; the pictures in `decode` made plain, for a window
+     *  without their formats. */
+    async open(hero: string, slots: PreviewSlot[], decode: readonly string[] = []) {
       const started = Date.now();
       await modelCodecReady;
       const p = plan(hero, slots);
@@ -128,13 +171,17 @@ export function createRender3d({ gamePath, plan, diag }: {
       const dressed = new Dressed(files, dress(p, files));
       const figures = dressed.figures(new Air(), null, 0, 0);
       const { scene, failed } = assemble(files, w.library, figures, dressed.stage, [16, 16], [0, 0, 16, 16]);
-      for (const f of failed) diag(`render 3d: ${hero}: ${f}`);
-      const gl = glScene(scene);
+      const translated = glScene(scene);
+      for (const f of [...failed, ...translated.failed]) diag(`render 3d: ${hero}: ${f}`);
+      if (!translated.scene.draws.length && translated.failed.length) throw new Error(`no shader of the hero translated: ${translated.failed[0]}`);
+      const decodeStarted = Date.now();
+      const gl = decodeScene(translated.scene, decode);
+      if (gl !== translated.scene) diag(`render 3d: ${hero}: decoded ${decode.join(', ')} in ${Date.now() - decodeStarted} ms`);
       const camera = dressed.stage.camera;
       // a name no file of the hero has a clip for is left out
       const motions = p.motions.flatMap((m) => { const length = dressed.length(m.name); return length === null ? [] : [{ ...m, length }]; });
       const id = ++last;
-      open.set(id, { dressed, air: new Air(), faces: facesPicture(figures) });
+      open.set(id, { dressed, air: new Air(), faces: facesPicture(figures), hero, names: translated.names });
       while (open.size > MOST_OPEN) open.delete(open.keys().next().value!);
       diag(`render 3d: ${hero} planned in ${planned} ms, open in ${Date.now() - started} ms`);
       return {
@@ -165,6 +212,13 @@ export function createRender3d({ gamePath, plan, diag }: {
         bones: bonesBuffer(figures),
         faces: changed ? { image: FACES_IMAGE, width: sheet[0], height: sheet[1], data: faces } : null,
       };
+    },
+
+    /** Programs of an open hero that the window's WebGL would not compile: their draws are left out
+     *  there, and named here. */
+    report(id: number, programs: { program: number; log: string }[]): void {
+      const v = open.get(id);
+      for (const p of programs) diag(`render 3d: ${v?.hero ?? id}: ${v?.names[p.program] ?? `program ${p.program}`}: did not compile here: ${p.log.trim().slice(0, 500)}`);
     },
 
     /** Lets a hero go; the shaders a while later when it was the last. */
