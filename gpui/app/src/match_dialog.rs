@@ -529,6 +529,9 @@ impl Shell {
         } else if self.lib.menu.is_some() {
             // ui/menu.ts: Escape closes the row menu too
             self.lib.menu = None;
+        } else if self.profile.menu_open {
+            // titlebar.ts: Escape closes the account menu
+            self.profile.menu_open = false;
         } else if self.match_ui.open {
             self.open_match_dialog(false, cx);
         } else if self.help_open || self.open_dropdown.is_some() {

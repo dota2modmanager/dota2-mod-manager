@@ -8,6 +8,7 @@
 use gpui::{div, prelude::*, px, AnyElement, Context, Div, FontWeight, SharedString};
 use serde_json::Value;
 
+use super::studio_arcana::{set_static, ArcanaUi};
 use super::studio_background::BackgroundUi;
 use super::studio_grids::GridUi;
 use super::studio_match::{looks_on, plus_on, wards_on, MatchUi};
@@ -31,6 +32,8 @@ pub enum StudioTool {
     Rank,
     Background,
     Music,
+    /// an item colour window, by the set it builds (studio_arcana.rs)
+    Arcana(&'static str),
 }
 
 /// Everything the Workshop remembers between draws, in one place (one field in Shell).
@@ -45,6 +48,7 @@ pub struct StudioState {
     pub rank: RankUi,
     pub bg: BackgroundUi,
     pub music: MusicUi,
+    pub arcana: ArcanaUi,
     /// what the tiles say is on now
     pub grid_state: Option<Value>,
     pub bg_state: Option<Value>,
@@ -145,7 +149,7 @@ impl Shell {
                 title: a["name"].as_str().unwrap_or("").to_string(),
                 text: L!("Любой из призматических гемов игры или свой цвет, на модели и на эффектах."),
                 status: (!a["installed"]["color"].is_null()).then(|| L!("Свой цвет стоит")),
-                open: Open::None,
+                open: a["set"].as_str().and_then(set_static).map_or(Open::None, |s| Open::Tool(StudioTool::Arcana(s))),
                 picture: a["picture"].as_str().map(str::to_string),
             });
         }
@@ -310,6 +314,7 @@ impl Shell {
         match tool {
             StudioTool::Background => self.studio.bg = Default::default(),
             StudioTool::Music => self.studio.music = Default::default(),
+            StudioTool::Arcana(set) => return self.studio_arcana_open(set, cx),
             _ => {}
         }
         if matches!(tool, StudioTool::MatchLooks | StudioTool::MatchWards | StudioTool::MatchPlus) {
@@ -400,6 +405,7 @@ impl Shell {
             StudioTool::Rank => (L!("Свой ранг и уровни героев"), L!("Медаль и уровни Dota Plus, которые видишь только ты"), self.studio_rank_body(cx)),
             StudioTool::Background => (L!("Свой фон меню"), L!("Твоя картинка или ролик за главным меню Доты"), self.studio_bg_body(cx)),
             StudioTool::Music => (L!("Своя музыка"), L!("Твои песни вместо фоновой музыки Доты: в меню и в матче"), self.studio_music_body(cx)),
+            StudioTool::Arcana(set) => self.studio_arcana_body(set, cx),
         }
     }
 

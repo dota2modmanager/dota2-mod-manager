@@ -183,6 +183,11 @@ pub struct ProfileState {
     pub submissions: Option<Vec<Value>>,
     pub server_stale: bool,
     pub pushing: bool,
+    /// the title bar's account menu is open, and when it last shut (a press on the chip shuts it first)
+    pub menu_open: bool,
+    pub menu_shut: Option<std::time::Instant>,
+    /// account:signIn is waiting for the browser
+    pub signing_in: bool,
     pub tab: ProfileTab,
     tabs_were: String,
     /// the badges' memory for this run (localStorage profileBadgesSeen in the web window)
@@ -225,6 +230,9 @@ impl Default for ProfileState {
             submissions: None,
             server_stale: true,
             pushing: false,
+            menu_open: false,
+            menu_shut: None,
+            signing_in: false,
             tab: ProfileTab::default(),
             tabs_were: String::new(),
             seen: None,
@@ -575,21 +583,38 @@ impl Shell {
 
     /// views/profile.ts signIn: the service reads the roles at sign-in.
     pub fn profile_sign_in(&mut self, cx: &mut Context<Self>) {
+        // titlebar.ts: the button is off while the browser is waited for
+        if self.profile.signing_in {
+            return;
+        }
+        self.profile.signing_in = true;
         self.toast(L!("Открыл Discord в браузере — подтверди вход там"), crate::chrome::ToastKind::Ok, cx);
-        self.call("account:signIn", vec![], cx, |this, r, cx| match r {
-            Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), crate::chrome::ToastKind::Error, cx),
-            Ok(v) => {
-                let label = v["account"]["label"].as_str().filter(|s| !s.is_empty()).map(str::to_string);
-                this.toast(label.map(|l| L!("Роль на сервере: {0}", l)).unwrap_or_else(|| L!("Роли обновлены")), crate::chrome::ToastKind::Ok, cx);
-                this.load_settings(cx);
-                this.profile_visit(cx);
+        self.call("account:signIn", vec![], cx, |this, r, cx| {
+            this.profile.signing_in = false;
+            match r {
+                Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), crate::chrome::ToastKind::Error, cx),
+                Ok(v) => {
+                    let name = v["account"]["username"].as_str().filter(|s| !s.is_empty()).map(str::to_string);
+                    let label = v["account"]["label"].as_str().filter(|s| !s.is_empty()).map(str::to_string);
+                    let words = match (name, label) {
+                        (Some(n), _) => L!("Привет, {0}", n),
+                        (None, Some(l)) => L!("Роль на сервере: {0}", l),
+                        (None, None) => L!("Роли обновлены"),
+                    };
+                    this.toast(words, crate::chrome::ToastKind::Ok, cx);
+                    // the chip and the profile are read again from the settings at once
+                    this.load_settings(cx);
+                    this.profile_visit(cx);
+                }
+                Err(e) => this.toast(e, crate::chrome::ToastKind::Error, cx),
             }
-            Err(e) => this.toast(e, crate::chrome::ToastKind::Error, cx),
+            cx.notify();
         });
+        cx.notify();
     }
 
     /// titlebar.ts signOut: asked once, in a dialog.
-    fn profile_sign_out(&mut self, name: String, window: &mut gpui::Window, cx: &mut Context<Self>) {
+    pub fn profile_sign_out(&mut self, name: String, window: &mut gpui::Window, cx: &mut Context<Self>) {
         let d = Dialog::confirm(L!("Выйти из аккаунта «{0}»?", name), L!("Выйти"), false, |this, cx| {
             this.call("account:signOut", vec![], cx, |this, r, cx| match r {
                 Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), crate::chrome::ToastKind::Error, cx),

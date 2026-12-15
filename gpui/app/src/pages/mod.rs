@@ -41,6 +41,7 @@ mod settings_look;
 mod settings_privacy;
 mod settings_tools;
 pub mod studio;
+mod studio_arcana;
 mod studio_background;
 mod studio_grids;
 mod studio_match;

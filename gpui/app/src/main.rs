@@ -644,6 +644,7 @@ impl Shell {
     fn go(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
         self.help_open = false;
+        self.profile.menu_open = false;
         if page != Page::Items {
             self.set_choosing(false, cx);
         }

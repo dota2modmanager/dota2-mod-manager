@@ -458,11 +458,71 @@ impl Shell {
             Some(name) => chip
                 .children(acc.avatar.clone().map(|a| img(a).size(px(20.)).rounded_full()))
                 .child(div().max_w(px(96.)).truncate().child(name.clone()))
-                .on_click(cx.listener(|this, _, _, cx| this.go(Page::Profile, cx))),
-            None => chip.child(icon("login", 17.)).child(L!("Войти"))
-                .on_click(cx.listener(|this, _, _, cx| this.profile_sign_in(cx))),
+                .on_click(cx.listener(|this, _, _, cx| {
+                    // the press that shut the menu (a press outside it) is this same click
+                    let just_shut = this.profile.menu_shut.is_some_and(|t| t.elapsed().as_millis() < 250);
+                    this.profile.menu_open = !this.profile.menu_open && !just_shut;
+                    cx.notify();
+                })),
+            None => {
+                let busy = self.profile.signing_in;
+                chip.child(icon("login", 17.)).child(L!("Войти")).when(busy, |d| d.opacity(0.45)).on_click(cx.listener(|this, _, _, cx| this.profile_sign_in(cx)))
+            }
         };
-        Some(chip.into_any_element())
+        let name = acc.name.clone();
+        // the chip, and its menu hung under it
+        Some(div().flex_none().flex().flex_col().child(chip).children(name.filter(|_| self.profile.menu_open).map(|n| self.account_menu(n, cx))).into_any_element())
+    }
+
+    /// titlebar.ts paintAccount's menu: the profile, the author's cabinet (not ported: dimmed), signing out.
+    fn account_menu(&mut self, name: String, cx: &mut Context<Self>) -> AnyElement {
+        let item = |id: &'static str, ic: &'static str, label: String| {
+            div()
+                .id(id)
+                .w_full()
+                .px_3()
+                .py_2()
+                .flex()
+                .items_center()
+                .gap_2()
+                .rounded(px(RADIUS_XS))
+                .text_size(px(TEXT_SM))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(muted())
+                .child(icon(ic, 20.).text_color(primary()))
+                .child(label)
+        };
+        let live = |d: gpui::Stateful<Div>| d.cursor_pointer().hover(|s| s.bg(state_hover()).text_color(text()));
+        let panel = div()
+            .id("accountMenu")
+            .occlude()
+            .mt_1()
+            .min_w(px(190.))
+            .p_1()
+            .rounded(px(RADIUS_SM))
+            .border_1()
+            .border_color(border())
+            .bg(surface_solid())
+            .shadow(vec![shadow_of(shadow_ink(0.55), 0., 10., 34.)])
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                if this.profile.menu_open {
+                    this.profile.menu_open = false;
+                    this.profile.menu_shut = Some(std::time::Instant::now());
+                    cx.notify();
+                }
+            }))
+            .child(live(item("accountProfile", "account_circle", L!("Мой профиль"))).on_click(cx.listener(|this, _, _, cx| {
+                this.profile.menu_open = false;
+                this.go(Page::Profile, cx);
+            })))
+            // the author's cabinet is not in this window yet
+            .child(item("accountCreator", "edit_note", L!("Кабинет автора")).opacity(0.45))
+            .child(div().h(px(1.)).my_1().bg(border()))
+            .child(live(item("accountOut", "logout", L!("Выйти"))).on_click(cx.listener(move |this, _, window, cx| {
+                this.profile.menu_open = false;
+                this.profile_sign_out(name.clone(), window, cx);
+            })));
+        gpui::deferred(gpui::anchored().snap_to_window_with_margin(px(8.)).child(panel)).with_priority(2).into_any_element()
     }
 
     /// The help menu under its button (`.tb-menu`): the wiki and the Discord.
