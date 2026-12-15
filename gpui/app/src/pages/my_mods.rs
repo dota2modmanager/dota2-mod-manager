@@ -1,242 +1,1232 @@
-//! My mods (renderer/views/library.ts, styles/library.css): the installed mods as `mods:list`
-//! has them. The switches and Delete go through the core into the game; the ticks are the window's.
+//! My mods (renderer/library/LibraryScreen.tsx, Rows.tsx, Toolbar.tsx, styles/library.css): what is
+//! installed, in the order the game loads it. The title, the toolbar, the event's rewards and the
+//! "select all" line are the list's first row, then the mods, the cosmetics under a heading of
+//! their own, and the files somebody put into the mods folder by hand. The ticks are the window's;
+//! the switches and deletes go through the core into the game.
 
-use gpui::{div, prelude::*, px, uniform_list, Context, FontWeight};
+use std::collections::HashSet;
+use std::hash::{Hash, Hasher};
+
+use gpui::{div, prelude::*, px, AnyElement, Context, Div, FontWeight, SharedString, Stateful, Window};
 use serde_json::json;
 
+use super::home::section_h;
+use super::widgets::{btn, check_box, toggle_sw, view_title, Btn, Size};
+use crate::chrome::ToastKind;
+use crate::data::{External, Installed, Tag, TagKind};
+use crate::dialog::{Body, Dialog, Level};
+use crate::i18n::plural;
+use crate::icons::icon;
 use crate::theme::*;
-use crate::Shell;
+use crate::words::cat_icon;
+use crate::{Shell, L};
 
-const ROW_H: f32 = 68.;
+/// What My mods keeps between draws: the ticks (a record's id, or "pack/member" inside a pack),
+/// the packs folded open, the list's measures, and the event's rewards.
+#[derive(Default)]
+pub struct LibraryState {
+    pub sel: HashSet<String>,
+    pub open: HashSet<String>,
+    list: Option<(usize, u64, gpui::ListState)>,
+    pub rewards: Rewards,
+}
 
-fn checkbox(on: bool) -> gpui::Div {
+/// views/library/rewards.ts: the road's count and the manifest's mods.
+#[derive(Default)]
+pub struct Rewards {
+    pub asked: bool,
+    pub road: Option<u64>,
+    pub mods: Vec<serde_json::Value>,
+    pub offline: bool,
+    pub busy: HashSet<String>,
+}
+
+/// event/rewards.ts REWARD_LIST: the road's marks, then the site's gift and the login prize.
+const MARKS: [(i64, &str, &str, &str); 7] = [
+    (5000, "visibility", "Вид вардов", "5000"),
+    (15000, "landscape", "Карта", "15000"),
+    (30000, "local_shipping", "Курьер", "30000"),
+    (50000, "pets", "Вид Рошана", "50000"),
+    (80000, "person", "Набор героя", "80000"),
+    (0, "redeem", "Подарок с сайта", "gift"),
+    (-1, "card_giftcard", "Подарок за вход", "login"),
+];
+
+#[derive(Clone, Copy)]
+enum Item {
+    Head,
+    Row(usize),
+    CosHead,
+    ExtHead,
+    Ext(usize),
+    Empty,
+    Tail,
+}
+
+const fn member_key_sep() -> char {
+    '/'
+}
+
+fn member_key(pack: &str, member: &str) -> String {
+    format!("{pack}{}{member}", member_key_sep())
+}
+
+/// `.lib-tag` in its kind's colours.
+fn lib_tag(t: &Tag) -> Div {
+    let (fg, bg, bd) = match t.kind {
+        TagKind::Plain => (primary(), alpha(primary(), 0.12), alpha(primary(), 0.28)),
+        TagKind::Match => (success(), alpha(success(), 0.12), alpha(success(), 0.4)),
+        TagKind::Schema => (primary(), primary_dim(), alpha(primary(), 0.45)),
+        TagKind::Warn | TagKind::Covered => (warning(), alpha(warning(), 0.12), alpha(warning(), 0.4)),
+        TagKind::Dup => (muted(), bg_elev(), border()),
+    };
     div()
-        .size(px(18.))
+        .ml(px(4.))
         .flex_none()
-        .rounded(px(5.))
-        .border_1()
+        .max_w(px(260.))
         .flex()
         .items_center()
-        .justify_center()
-        .text_size(px(12.))
-        .when(on, |d| d.bg(primary()).border_color(primary()).text_color(on_primary()).child("✓"))
-        .when(!on, |d| d.border_color(border_strong()))
+        .gap(px(4.))
+        .px(px(9.))
+        .py(px(2.))
+        .rounded_full()
+        .border_1()
+        .border_color(bd)
+        .bg(bg)
+        .text_color(fg)
+        .text_size(px(11.))
+        .line_height(px(14.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .children(t.icon.map(|i| icon(i, 13.)))
+        .child(div().truncate().child(t.text.clone()))
+}
+
+/// `.lib-pak`: the file as the mods folder names it.
+fn pak_file(name: &str) -> Div {
+    div().font_family(MONO).text_size(px(11.)).text_color(faint()).opacity(0.85).child(name.to_string())
 }
 
 impl Shell {
-    pub fn my_mods_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let total = self.installed.len();
-        let on = self.installed.iter().filter(|m| m.enabled).count();
-        let all_picked = total > 0 && self.installed.iter().all(|m| m.picked);
-        let shown = self.library_rows().len();
+    /// Read once per visit: the event's road and the mods its marks pay.
+    fn ask_rewards(&mut self, cx: &mut Context<Self>) {
+        if self.lib.rewards.asked || !self.event_on {
+            return;
+        }
+        self.lib.rewards.asked = true;
+        self.call("event:road", vec![], cx, |this, r, cx| {
+            if let Ok(v) = r {
+                this.lib.rewards.road = v["downloads"].as_f64().map(|n| n as u64);
+            }
+            cx.notify();
+        });
+        self.call("event:rewardsManifest", vec![], cx, |this, r, cx| {
+            match r {
+                Ok(v) if v["mods"].is_array() => this.lib.rewards.mods = v["mods"].as_array().cloned().unwrap_or_default(),
+                _ => this.lib.rewards.offline = true,
+            }
+            cx.notify();
+        });
+    }
 
-        div()
-            .flex_1()
-            .min_w_0()
+    /// The mods in load order (those with no numbered pak last) and the cosmetics, as the search
+    /// leaves them (library/order.ts listParts).
+    fn lib_parts(&self) -> (Vec<usize>, Vec<usize>) {
+        let q = self.library_query.as_str();
+        let shown: Vec<usize> = (0..self.installed.len())
+            .filter(|&i| {
+                let m = &self.installed[i];
+                crate::data::matches(q, &format!("{} {}", m.name, m.sub)) || m.members.iter().any(|x| crate::data::matches(q, &x.name))
+            })
+            .collect();
+        let mut mods: Vec<usize> = shown.iter().copied().filter(|&i| !self.installed[i].cosmetic).collect();
+        mods.sort_by_key(|&i| self.installed[i].pak_no.unwrap_or(u32::MAX));
+        let cos = shown.into_iter().filter(|&i| self.installed[i].cosmetic).collect();
+        (mods, cos)
+    }
+
+    fn lib_items(&self) -> Vec<Item> {
+        let (mods, cos) = self.lib_parts();
+        let mut out = vec![Item::Head];
+        if self.installed.is_empty() || (mods.is_empty() && cos.is_empty()) {
+            out.push(Item::Empty);
+        }
+        out.extend(mods.into_iter().map(Item::Row));
+        if !cos.is_empty() {
+            out.push(Item::CosHead);
+            out.extend(cos.into_iter().map(Item::Row));
+        }
+        if !self.external.is_empty() {
+            out.push(Item::ExtHead);
+            out.extend((0..self.external.len()).map(Item::Ext));
+        }
+        out.push(Item::Tail);
+        out
+    }
+
+    pub fn my_mods_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        self.ask_rewards(cx);
+        let items = self.lib_items();
+        // what the rows show: a change of it measures them again, where they stand
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for m in &self.installed {
+            (&m.id, m.enabled, m.tags.len(), m.members.len(), self.lib.open.contains(&m.id)).hash(&mut h);
+        }
+        (self.external.len(), self.lib.rewards.mods.len(), self.lib.rewards.road, self.event_on, self.library_query.as_str()).hash(&mut h);
+        let sig = h.finish();
+        let state = match &self.lib.list {
+            Some((n, was, st)) if *n == items.len() => {
+                if *was != sig {
+                    st.remeasure();
+                }
+                st.clone()
+            }
+            Some((_, _, st)) => {
+                st.reset(items.len());
+                st.clone()
+            }
+            None => gpui::ListState::new(items.len(), gpui::ListAlignment::Top, px(800.)),
+        };
+        self.lib.list = Some((items.len(), sig, state.clone()));
+        let list = gpui::list(
+            state,
+            cx.processor(move |this, ix: usize, window, cx| {
+                let body = match items.get(ix).copied() {
+                    Some(Item::Head) => this.lib_head(cx),
+                    Some(Item::Row(i)) => this.lib_row(i, window, cx),
+                    Some(Item::CosHead) => this.cos_head(cx),
+                    Some(Item::ExtHead) => this.ext_head(),
+                    Some(Item::Ext(i)) => this.ext_row(i, window, cx),
+                    Some(Item::Empty) => div()
+                        .py(px(48.))
+                        .flex()
+                        .justify_center()
+                        .text_color(muted())
+                        .child(if this.installed.is_empty() { L!("Пока ничего не установлено — загляни в Каталог") } else { L!("Ничего не найдено по запросу") })
+                        .into_any_element(),
+                    Some(Item::Tail) | None => div().h(px(90. + 72.)).into_any_element(),
+                };
+                div().px(px(26.)).child(body).into_any_element()
+            }),
+        )
+        .flex_1();
+        div().relative().flex_1().min_w_0().flex().flex_col().child(list).children(self.bulk_bar(cx))
+    }
+
+    /// The title, the toolbar, the rewards and the "select all" line (Toolbar.tsx).
+    fn lib_head(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let all = self.installed.len();
+        let on = if self.master_off { 0 } else { self.installed.iter().filter(|m| m.enabled).count() };
+        let (slots, ceil) = self.slots.unwrap_or((0, 0));
+        let stats = format!(
+            "{all} {} · {on} {} · {slots}/{ceil} {}",
+            plural(all as i64, "мод", "мода", "модов"),
+            L!("вкл"),
+            plural(slots as i64, "слот", "слота", "слотов")
+        );
+        let has_query = !self.library_query.is_empty();
+        let toolbar = div()
             .flex()
-            .flex_col()
-            .px_6()
-            .pt_6()
-            .gap_4()
-            .child(div().text_size(px(26.)).font_weight(FontWeight::BOLD).child("My mods"))
+            .flex_wrap()
+            .items_center()
+            .gap(px(10.))
+            .mb_4()
             .child(
                 div()
+                    .min_w(px(220.))
+                    .w(px(246.))
+                    .h(px(34.))
+                    .px(px(12.))
                     .flex()
                     .items_center()
-                    .gap_3()
-                    .child(
-                        div()
-                            .w(px(200.))
-                            .h(px(32.))
-                            .px_3()
-                            .flex()
-                            .items_center()
-                            .rounded_full()
-                            .bg(surface())
-                            .border_1()
-                            .border_color(border())
-                            .child(self.library_input.clone()),
-                    )
-                    .child(div().text_size(px(13.)).text_color(muted()).child(match self.slots {
-                        Some((used, ceil)) => format!("{total} mods · {on} on · {used}/{ceil} slots"),
-                        None => format!("{total} mods · {on} on"),
+                    .gap_2()
+                    .rounded_full()
+                    .bg(surface())
+                    .border_1()
+                    .border_color(border())
+                    .child(icon("search", 16.).text_color(faint()))
+                    .child(div().flex_1().min_w_0().text_size(px(13.)).child(self.library_input.clone()))
+                    .when(has_query, |d| {
+                        d.child(
+                            div()
+                                .id("libSearchClear")
+                                .cursor_pointer()
+                                .text_color(faint())
+                                .hover(|s| s.text_color(text()))
+                                .child(icon("close", 16.))
+                                .on_click(cx.listener(|this, _, _, cx| this.library_input.update(cx, |i, cx| i.set_text("", cx)))),
+                        )
+                    }),
+            )
+            .child(div().mr_auto().text_size(px(13.)).text_color(muted()).child(stats))
+            .child(btn("installCheckBtn", Btn::Plain, Size::Sm, Some("fact_check"), L!("Проверить")).on_click(cx.listener(|this, _, window, cx| this.install_check(window, cx))))
+            .child(btn("importVpkBtn", Btn::Plain, Size::Sm, Some("upload_file"), L!("Импорт VPK")).on_click(cx.listener(|this, _, _, cx| this.import("mods:importDialog", cx))))
+            .child(btn("importFolderBtn", Btn::Plain, Size::Sm, Some("drive_folder_upload"), L!("Импорт папки")).on_click(cx.listener(|this, _, _, cx| this.import("mods:importFolderDialog", cx))));
+
+        let mods: Vec<String> = self.installed.iter().filter(|m| !m.cosmetic && !m.font).map(|m| m.id.clone()).collect();
+        let n = mods.iter().filter(|id| self.lib.sel.contains(*id)).count();
+        let master_off = self.master_off;
+        let list_head = (!mods.is_empty() || self.installed.iter().any(|m| !m.cosmetic)).then(|| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(14.))
+                .pt(px(2.))
+                .px(px(4.))
+                .pb(px(12.))
+                .text_size(px(12.5))
+                .text_color(muted())
+                .child(
+                    div()
+                        .id("selAll")
+                        .flex()
+                        .items_center()
+                        .gap(px(9.))
+                        .cursor_pointer()
+                        .text_color(text())
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(check_box(n > 0 && n == mods.len(), n > 0 && n < mods.len()))
+                        .child(L!("Выбрать всё"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let all_on = mods.iter().all(|id| this.lib.sel.contains(id));
+                            for id in &mods {
+                                if all_on {
+                                    this.lib.sel.remove(id);
+                                } else {
+                                    this.lib.sel.insert(id.clone());
+                                }
+                            }
+                            cx.notify();
+                        })),
+                )
+                .child(div().text_size(px(11.5)).text_color(faint()).child(L!("Отметь моды галочками — объединить в пак или массово управлять")))
+                .child(div().flex_1())
+                .child(
+                    btn("enableAllBtn", Btn::Ghost, Size::Xs, None, L!("Включить все"))
+                        .when(master_off, |d| d.opacity(0.45))
+                        .on_click(cx.listener(|this, _, _, cx| this.set_all(true, cx))),
+                )
+                .child(
+                    btn("disableAllBtn", Btn::Ghost, Size::Xs, None, L!("Выключить все"))
+                        .when(master_off, |d| d.opacity(0.45))
+                        .on_click(cx.listener(|this, _, _, cx| this.set_all(false, cx))),
+                )
+        });
+        div()
+            .pt(px(22.))
+            .child(div().mb_4().child(view_title(L!("Мои моды"))))
+            .child(toolbar)
+            .children(self.rewards_shelf(cx))
+            .children(list_head)
+            .into_any_element()
+    }
+
+    /// RewardsShelf.tsx: one card per mark of the road, while the event runs.
+    fn rewards_shelf(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.event_on {
+            return None;
+        }
+        let road = self.lib.rewards.road.unwrap_or(0) as i64;
+        let ru = crate::i18n::lang() == crate::i18n::Lang::Ru;
+        let fmt = |n: i64| {
+            let s = n.to_string();
+            let mut out = String::new();
+            for (i, c) in s.chars().enumerate() {
+                if i > 0 && (s.len() - i) % 3 == 0 {
+                    out.push(if ru { '\u{a0}' } else { ',' });
+                }
+                out.push(c);
+            }
+            out
+        };
+        let mut cards = vec![];
+        for (at, ic, label, slot) in MARKS {
+            let secret = at <= 0;
+            // the road's marks open with its count; the two secret prizes stay shut here
+            let open = !secret && road >= at;
+            let m = self.lib.rewards.mods.iter().find(|m| m["slot"] == slot).cloned();
+            let id = m.as_ref().and_then(|m| m["id"].as_str()).map(str::to_string);
+            let name = m.as_ref().and_then(|m| if ru { m["name"]["ru"].as_str() } else { None }.or(m["name"]["en"].as_str())).map(str::to_string);
+            let title = if secret { "???".to_string() } else if open { name.clone().unwrap_or_else(|| L!(label)) } else { L!(label) };
+            let rec = id.as_ref().and_then(|id| {
+                let en = m.as_ref().and_then(|m| m["name"]["en"].as_str()).unwrap_or("");
+                let kind = m.as_ref().and_then(|m| m["kind"].as_str()).unwrap_or("");
+                self.installed
+                    .iter()
+                    .find(|r| r.source.as_deref() == Some(&format!("event:{id}")) || (r.category_id == kind && r.catalog_name == en))
+                    .map(|r| r.id.clone())
+            });
+            let busy = id.as_ref().is_some_and(|i| self.lib.rewards.busy.contains(i));
+            let gift = div()
+                .size(px(44.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .text_color(if open { on_primary() } else { muted() })
+                .when(open, |d| {
+                    d.bg(gpui::linear_gradient(135., gpui::linear_color_stop(primary(), 0.), gpui::linear_color_stop(accent(), 1.)))
+                        .shadow(vec![shadow_of(primary(), 0., 0., 0.), shadow_of(primary_glow(), 0., 0., 14.)])
+                })
+                .when(!open, |d| d.bg(surface_solid()).border_2().border_color(border_strong()))
+                .child(icon(if secret { "help" } else { ic }, 22.));
+            let mut card = div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(6.))
+                .py(px(12.))
+                .px(px(8.))
+                .bg(surface())
+                .border_1()
+                .border_color(border())
+                .rounded(px(RADIUS_SM))
+                .when(!open, |d| d.opacity(if secret { 0.75 } else { 0.5 }))
+                .child(gift)
+                .child(
+                    div()
+                        .text_size(px(TEXT_SM))
+                        .font_weight(FontWeight::BOLD)
+                        .text_center()
+                        .when(secret, |d| d.text_color(muted()))
+                        .child(title),
+                );
+            if !open && !secret {
+                card = card.child(div().text_size(px(TEXT_XS)).text_color(muted()).text_center().child(L!("Откроется на {0} скачиваний", fmt(at))));
+            } else if open && id.is_none() {
+                card = card.child(div().text_size(px(TEXT_XS)).text_color(muted()).child(L!("Готовится")));
+            } else if let (true, Some(rid)) = (open, rec) {
+                card = card
+                    .child(div().flex().items_center().gap_1().text_size(px(TEXT_XS)).text_color(success()).child(icon("check_circle", 14.)).child(L!("Установлено")))
+                    .child(btn(("rewardDel", at as usize), Btn::Plain, Size::Xs, Some("delete"), L!("Удалить")).on_click(cx.listener(move |this, _, window, cx| this.ask_remove(rid.clone(), window, cx))));
+            } else if open {
+                let id = id.clone().unwrap_or_default();
+                card = card.child(if busy {
+                    btn(("rewardBusy", at as usize), Btn::Plain, Size::Xs, Some("download"), L!("Ставлю…")).opacity(0.45)
+                } else {
+                    btn(("rewardGet", at as usize), Btn::Primary, Size::Xs, Some("download"), L!("Скачать")).on_click(cx.listener(move |this, _, _, cx| {
+                        this.lib.rewards.busy.insert(id.clone());
+                        let done = id.clone();
+                        this.call("event:rewardInstall", vec![json!({ "id": id })], cx, move |this, r, cx| {
+                            this.lib.rewards.busy.remove(&done);
+                            if let Ok(v) = &r {
+                                if let Some(e) = v["error"].as_str().filter(|_| v["already"] != true) {
+                                    this.toast(e.to_string(), ToastKind::Error, cx);
+                                }
+                            }
+                            this.load_library(cx);
+                        });
+                        cx.notify();
                     }))
-                    .child(div().flex_1())
-                    .child(pill_button("Import VPK").id("import-vpk"))
-                    .child(pill_button("Import folder").id("import-folder")),
+                });
+            }
+            cards.push(card.into_any_element());
+        }
+        Some(
+            div()
+                .mb_4()
+                .child(section_h("emoji_events", L!("Награды ивента")))
+                .child(div().mb_4().text_size(px(TEXT_SM)).text_color(muted()).child(if self.lib.rewards.offline && self.lib.rewards.mods.is_empty() {
+                    L!("Награды недоступны без сети")
+                } else {
+                    L!("Награды за общую дорогу. Удалил — можно скачать снова")
+                }))
+                .child(div().grid().grid_cols(7).gap_2().children(cards))
+                .child(self.gift_code(cx))
+                .into_any_element(),
+        )
+    }
+
+    /// The gift code's line (RewardsShelf.tsx GiftCode).
+    fn gift_code(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let code = self.gift_input.read(cx).text().trim().to_string();
+        div()
+            .mt_2()
+            .max_w(px(360.))
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(icon("redeem", 18.).text_color(muted()))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .px(px(10.))
+                    .py(px(6.))
+                    .bg(surface_solid())
+                    .border_1()
+                    .border_color(border())
+                    .rounded(px(RADIUS_SM))
+                    .text_size(px(TEXT_SM))
+                    .child(self.gift_input.clone()),
             )
             .child(
+                btn("giftRedeem", Btn::Primary, Size::Xs, None, L!("Получить"))
+                    .when(code.is_empty(), |d| d.opacity(0.5))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let code = this.gift_input.read(cx).text().trim().to_string();
+                        if code.is_empty() {
+                            return;
+                        }
+                        this.call("event:giftRedeem", vec![json!(code)], cx, |this, r, cx| match r {
+                            Ok(v) if v["error"].is_null() => {
+                                this.gift_input.update(cx, |i, cx| i.set_text("", cx));
+                                this.load_library(cx);
+                            }
+                            Ok(v) => this.toast(v["error"].as_str().unwrap_or("").to_string(), ToastKind::Error, cx),
+                            Err(e) => this.toast(e, ToastKind::Error, cx),
+                        });
+                    })),
+            )
+            .into_any_element()
+    }
+
+    /// Rows.tsx ModRow / PackRow: grip, tick, picture, name with its pills, what it is and its
+    /// file, the switch and Delete; an open pack's members under it.
+    fn lib_row(&mut self, i: usize, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let master_off = self.master_off;
+        let thumb = self.lib_thumb(i, cx);
+        let m = &self.installed[i];
+        let id = m.id.clone();
+        let on = m.enabled && !master_off;
+        let selected = self.lib.sel.contains(&id);
+        let open = self.lib.open.contains(&id);
+        let group = SharedString::from(format!("row-{id}"));
+        let n = m.members.len();
+        let mut name_line = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(4.))
+            .gap_y(px(2.))
+            .text_size(px(14.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(div().child(m.name.clone()))
+            .children(m.style_label.clone().map(|s| div().text_size(px(TEXT_XS)).text_color(primary()).child(format!("({s})"))));
+        if m.pack {
+            name_line = name_line.child(lib_tag(&Tag {
+                kind: TagKind::Schema,
+                icon: None,
+                text: L!("Пак · {0} {1}", n, plural(n as i64, "мод", "мода", "модов")),
+                title: String::new(),
+            }));
+        }
+        name_line = name_line.children(m.tags.iter().map(lib_tag));
+        let meta = if m.pack {
+            L!("{0} из {1} включено", if master_off { 0 } else { m.members.iter().filter(|x| x.enabled).count() }, n)
+        } else {
+            m.sub.to_string()
+        };
+        let row = div()
+            .id(SharedString::from(format!("lib-{id}")))
+            .group(group.clone())
+            .flex()
+            .items_center()
+            .gap(px(14.))
+            .px(px(14.))
+            .py(px(10.))
+            .rounded(px(RADIUS_SM))
+            .border_1()
+            .when(selected, |d| d.border_color(primary()).bg(primary_dim()))
+            .when(!selected, |d| d.border_color(border()).bg(surface()).hover(|s| s.border_color(border_strong()).bg(surface_hover())))
+            .child(if m.pak_no.is_some() {
+                div()
+                    .w(px(22.))
+                    .h(px(30.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_color(muted())
+                    .invisible()
+                    .group_hover(group.clone(), |s| s.visible())
+                    .child(icon("drag_indicator", 18.))
+            } else {
+                div().w(px(22.)).flex_none()
+            })
+            .child(if m.font {
+                div().w(px(18.)).flex_none().into_any_element()
+            } else {
+                let tick = id.clone();
+                div()
+                    .id(SharedString::from(format!("tick-{id}")))
+                    .child(check_box(selected, false))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if !this.lib.sel.remove(&tick) {
+                            this.lib.sel.insert(tick.clone());
+                        }
+                        cx.notify();
+                    }))
+                    .into_any_element()
+            })
+            .when(m.pack, |d| {
+                let fold = id.clone();
+                d.child(
+                    div()
+                        .id(SharedString::from(format!("expand-{id}")))
+                        .p_1()
+                        .flex_none()
+                        .text_color(muted())
+                        .cursor_pointer()
+                        .child(icon(if open { "expand_more" } else { "chevron_right" }, 20.))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if !this.lib.open.remove(&fold) {
+                                this.lib.open.insert(fold.clone());
+                            }
+                            cx.notify();
+                        })),
+                )
+            })
+            .child(thumb)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .opacity(if on { 1. } else { 0.5 })
+                    .child(name_line)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_baseline()
+                            .gap(px(10.))
+                            .text_size(px(11.5))
+                            .text_color(muted())
+                            .child(meta)
+                            .children(m.pak_file.as_deref().map(pak_file)),
+                    ),
+            )
+            .child({
+                let (toggle_id, del_id, adopt_id) = (id.clone(), id.clone(), id.clone());
                 div()
                     .flex()
                     .items_center()
-                    .gap_3()
-                    .px_1()
-                    .text_size(px(13.))
+                    .gap_2()
+                    .child(if m.font {
+                        div().text_size(px(11.5)).text_color(faint()).child(L!("всегда активен")).into_any_element()
+                    } else {
+                        div()
+                            .id(SharedString::from(format!("sw-{id}")))
+                            .when(master_off, |d| d.opacity(0.4))
+                            .child(toggle_sw(on, false))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if this.master_off {
+                                    return;
+                                }
+                                let Some(m) = this.installed.iter().find(|m| m.id == toggle_id) else { return };
+                                let args = vec![json!(m.id), json!(!m.enabled)];
+                                this.call("mods:setEnabled", args, cx, |this, _, cx| this.load_library(cx));
+                            }))
+                            .into_any_element()
+                    })
+                    .when(m.matched, |d| {
+                        d.child(btn(SharedString::from(format!("adopt-{id}")), Btn::Primary, Size::Sm, Some("library_add_check"), L!("Привязать")).on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                this.call("mods:adoptMod", vec![json!(adopt_id), serde_json::Value::Null], cx, |this, r, cx| {
+                                    match r {
+                                        Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), ToastKind::Error, cx),
+                                        Ok(v) => this.toast(L!("Привязан к каталогу: «{0}»", v["name"].as_str().unwrap_or("")), ToastKind::Ok, cx),
+                                        Err(e) => this.toast(e, ToastKind::Error, cx),
+                                    }
+                                    this.load_library(cx);
+                                });
+                            }),
+                        ))
+                    })
+                    .child(
+                        btn(SharedString::from(format!("del-{id}")), Btn::Danger, Size::Sm, None, L!("Удалить"))
+                            .on_click(cx.listener(move |this, _, window, cx| this.ask_remove(del_id.clone(), window, cx))),
+                    )
+            });
+        let members = (m.pack && open).then(|| self.pack_members(i, cx));
+        div().pb_2().child(row).children(members).into_any_element()
+    }
+
+    /// `.lib-thumb`: the mod's picture, a pack's first four, or its category's glyph.
+    fn lib_thumb(&mut self, i: usize, cx: &mut Context<Self>) -> Div {
+        let frame = || div().w(px(76.)).h(px(47.)).flex_none().rounded(px(RADIUS_XS)).overflow_hidden().bg(bg_elev()).flex().items_center().justify_center();
+        let m = &self.installed[i];
+        if m.pack {
+            let previews: Vec<Option<String>> = m.members.iter().take(4).map(|x| x.preview.clone()).collect();
+            if previews.iter().all(Option::is_none) {
+                return frame().child(icon("auto_awesome", 20.).text_color(faint()));
+            }
+            let mut cells: Vec<AnyElement> = previews
+                .into_iter()
+                .map(|p| match p {
+                    Some(p) => div().size_full().overflow_hidden().child(self.cover(Some(&p), cx)).into_any_element(),
+                    None => div().size_full().bg(surface_solid()).into_any_element(),
+                })
+                .collect();
+            while cells.len() < 4 {
+                cells.push(div().size_full().bg(surface_solid()).into_any_element());
+            }
+            return frame().bg(bg_deep()).child(div().size_full().grid().grid_cols(2).gap(px(1.)).children(cells));
+        }
+        match (m.preview.clone(), m.cosmetic) {
+            (Some(p), _) => frame().child(self.cover(Some(&p), cx)),
+            (None, cosmetic) => {
+                let glyph = if cosmetic { "auto_awesome" } else { cat_icon(&m.category_id) };
+                frame().child(icon(glyph, 20.).text_color(faint()))
+            }
+        }
+    }
+
+    /// `.pack-members`: an open pack's mods, each with its own switch and a way out of the pack.
+    fn pack_members(&mut self, i: usize, cx: &mut Context<Self>) -> Div {
+        let master_off = self.master_off;
+        let pack = self.installed[i].id.clone();
+        let members = self.installed[i].members.clone();
+        div()
+            .mt(px(2.))
+            .mb(px(0.))
+            .ml(px(40.))
+            .pl(px(14.))
+            .border_l_2()
+            .border_color(border())
+            .pt_2()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .children(members.into_iter().map(|x| {
+                let key = member_key(&pack, &x.id);
+                let selected = self.lib.sel.contains(&key);
+                let on = x.enabled && !master_off;
+                let thumb = self.cover(x.preview.as_deref(), cx);
+                let (tick, sw, rm, pk, pk2) = (key.clone(), x.id.clone(), x.id.clone(), pack.clone(), pack.clone());
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .px(px(12.))
+                    .py(px(8.))
+                    .rounded(px(RADIUS_XS))
+                    .border_1()
+                    .when(selected, |d| d.border_color(primary()).bg(primary_dim()))
+                    .when(!selected, |d| d.border_color(border()).bg(surface()))
                     .child(
                         div()
-                            .id("select-all")
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .cursor_pointer()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(checkbox(all_picked))
-                            .child("Select all")
+                            .id(SharedString::from(format!("mtick-{key}")))
+                            .child(check_box(selected, false))
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.installed.iter_mut().for_each(|m| m.picked = !all_picked);
+                                if !this.lib.sel.remove(&tick) {
+                                    this.lib.sel.insert(tick.clone());
+                                }
                                 cx.notify();
                             })),
                     )
-                    .child(div().text_color(faint()).child("Tick mods to combine them into a pack or manage in bulk"))
-                    .child(div().flex_1())
+                    .child(div().w(px(40.)).h(px(26.)).flex_none().rounded(px(6.)).overflow_hidden().bg(surface_solid()).child(thumb))
                     .child(
                         div()
-                            .id("enable-all")
-                            .cursor_pointer()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .hover(|s| s.text_color(primary()))
-                            .child("Enable all")
-                            .on_click(cx.listener(|this, _, _, cx| this.set_all(true, cx))),
+                            .flex_1()
+                            .min_w_0()
+                            .opacity(if on { 1. } else { 0.5 })
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap_1()
+                                    .text_size(px(13.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(x.name.clone())
+                                    .children(x.style_label.clone().map(|s| div().text_size(px(TEXT_XS)).text_color(primary()).child(format!("({s})")))),
+                            )
+                            .child(div().text_size(px(11.)).text_color(muted()).child(x.meta.clone())),
                     )
                     .child(
                         div()
-                            .id("disable-all")
+                            .id(SharedString::from(format!("msw-{key}")))
+                            .when(master_off, |d| d.opacity(0.4))
+                            .child(toggle_sw(on, true))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if this.master_off {
+                                    return;
+                                }
+                                let now = this.installed.iter().find(|m| m.id == pk).and_then(|p| p.members.iter().find(|x| x.id == sw)).map(|x| x.enabled);
+                                let args = vec![json!(pk), json!(sw), json!(!now.unwrap_or(true))];
+                                this.call("packs:setMemberEnabled", args, cx, |this, _, cx| this.load_library(cx));
+                            })),
+                    )
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("mx-{key}")))
+                            .p_1()
+                            .rounded(px(8.))
                             .cursor_pointer()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .hover(|s| s.text_color(primary()))
-                            .child("Disable all")
-                            .on_click(cx.listener(|this, _, _, cx| this.set_all(false, cx))),
-                    ),
-            )
-            .when(total == 0, |d| {
-                d.child(div().pt_6().text_color(faint()).child("No mods installed yet."))
-            })
+                            .text_color(faint())
+                            .hover(|s| s.text_color(danger()).bg(alpha(danger(), 0.12)))
+                            .child(icon("close", 16.))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.call("packs:removeMember", vec![json!(pk2), json!(rm)], cx, |this, _, cx| this.load_library(cx));
+                            })),
+                    )
+            }))
+    }
+
+    /// Toolbar.tsx CosmeticsHead: the looks' own "select all", their count and a switch for all.
+    fn cos_head(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let cos: Vec<String> = self.installed.iter().filter(|m| m.cosmetic).map(|m| m.id.clone()).collect();
+        let on = if self.master_off { 0 } else { self.installed.iter().filter(|m| m.cosmetic && m.enabled).count() };
+        let n = cos.iter().filter(|id| self.lib.sel.contains(*id)).count();
+        let count = cos.len();
+        div()
+            .mt(px(18.))
+            .mb_2()
+            .flex()
+            .items_center()
+            .gap_3()
+            .px_1()
+            .pb_1()
+            .border_b_1()
+            .border_color(border())
             .child(
-                uniform_list(
-                    "installed",
-                    shown,
-                    cx.processor(|this, range: std::ops::Range<usize>, _window, cx| {
-                        let rows = this.library_rows();
-                        range
-                            .map(|row| {
-                                let ix = rows[row];
-                                let preview = this.installed[ix].preview.clone();
-                                let thumb = this.cover(preview.as_deref(), cx);
-                                let m = &this.installed[ix];
-                                let confirming = this.confirm_delete.as_deref() == Some(m.id.as_str());
-                                div().h(px(ROW_H)).pb_2().child(
-                                    div()
-                                        .h_full()
-                                        .px_4()
-                                        .flex()
-                                        .items_center()
-                                        .gap_4()
-                                        .rounded_xl()
-                                        .bg(surface())
-                                        .border_1()
-                                        .border_color(border())
-                                        .when(!m.enabled, |d| d.opacity(0.6))
-                                        .child(
-                                            div()
-                                                .id(("pick", ix))
-                                                .cursor_pointer()
-                                                .child(checkbox(m.picked))
-                                                .on_click(cx.listener(move |this, _, _, cx| {
-                                                    this.installed[ix].picked ^= true;
-                                                    cx.notify();
-                                                })),
-                                        )
-                                        .child(
-                                            div()
-                                                .w(px(68.))
-                                                .h(px(38.))
-                                                .flex_none()
-                                                .rounded_md()
-                                                .overflow_hidden()
-                                                .child(thumb),
-                                        )
-                                        .child(
-                                            div()
-                                                .flex_1()
-                                                .min_w_0()
-                                                .flex()
-                                                .flex_col()
-                                                .child(div().font_weight(FontWeight::BOLD).truncate().child(m.name.clone()))
-                                                .child(
-                                                    div()
-                                                        .flex()
-                                                        .gap_2()
-                                                        .text_size(px(12.))
-                                                        .text_color(muted())
-                                                        .child(m.sub.clone())
-                                                        .child(div().font_family(MONO).text_color(faint()).child(m.pak.clone())),
-                                                ),
-                                        )
-                                        .child(
-                                            div()
-                                                .id(("enable", ix))
-                                                .cursor_pointer()
-                                                .child(switch(m.enabled))
-                                                .on_click(cx.listener(move |this, _, _, cx| {
-                                                    let m = &this.installed[ix];
-                                                    let args = vec![json!(m.id), json!(!m.enabled)];
-                                                    this.call("mods:setEnabled", args, cx, |this, _, cx| this.load_library(cx));
-                                                })),
-                                        )
-                                        .child(
-                                            div()
-                                                .id(("delete", ix))
-                                                .cursor_pointer()
-                                                .hover(|s| s.bg(surface_hover()))
-                                                .h(px(28.))
-                                                .px_3()
-                                                .flex()
-                                                .items_center()
-                                                .rounded_full()
-                                                .bg(surface())
-                                                .border_1()
-                                                .border_color(border())
-                                                .text_size(px(13.))
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(danger())
-                                                .child(if confirming { "Delete?" } else { "Delete" })
-                                                .on_click(cx.listener(move |this, _, _, cx| {
-                                                    let id = this.installed[ix].id.clone();
-                                                    // the first press asks, the second removes it from the game
-                                                    if this.confirm_delete.as_deref() != Some(id.as_str()) {
-                                                        this.confirm_delete = Some(id);
-                                                        cx.notify();
-                                                        return;
-                                                    }
-                                                    this.confirm_delete = None;
-                                                    this.call("mods:remove", vec![json!(id)], cx, |this, _, cx| this.load_library(cx));
-                                                })),
-                                        ),
-                                )
-                            })
-                            .collect()
-                    }),
-                )
-                .flex_1(),
+                div()
+                    .id("selAllCos")
+                    .flex()
+                    .items_center()
+                    .gap(px(9.))
+                    .cursor_pointer()
+                    .font_family(HEAD)
+                    .text_size(px(13.5))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(primary())
+                    .child(check_box(n > 0 && n == count, n > 0 && n < count))
+                    .child(icon("auto_awesome", 16.))
+                    .child(L!("Косметика"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let all_on = cos.iter().all(|id| this.lib.sel.contains(id));
+                        for id in &cos {
+                            if all_on {
+                                this.lib.sel.remove(id);
+                            } else {
+                                this.lib.sel.insert(id.clone());
+                            }
+                        }
+                        cx.notify();
+                    })),
             )
-    }
-}
-
-impl Shell {
-    /// The rows My mods lists: every mod, or those its search finds by name, hero or category.
-    fn library_rows(&self) -> Vec<usize> {
-        (0..self.installed.len())
-            .filter(|&ix| {
-                let m = &self.installed[ix];
-                crate::data::matches(&self.library_query, &format!("{} {}", m.name, m.sub))
-            })
-            .collect()
+            .child(div().mr_auto().text_size(px(11.5)).text_color(faint()).child(format!("{count} {} · {on} {}", plural(count as i64, "вид", "вида", "видов"), L!("вкл"))))
+            .child(btn("disableAllCos", Btn::Ghost, Size::Xs, None, L!("Выключить все")).when(on == 0, |d| d.opacity(0.45)).on_click(cx.listener(|this, _, _, cx| {
+                let ids: Vec<String> = this.installed.iter().filter(|m| m.cosmetic && m.enabled).map(|m| m.id.clone()).collect();
+                if !ids.is_empty() {
+                    this.call("mods:setEnabledMany", vec![json!(ids), json!(false)], cx, |this, _, cx| this.load_library(cx));
+                }
+            })))
+            .into_any_element()
     }
 
-    /// Enable all / Disable all: the ticked mods when some are ticked, every mod otherwise.
+    fn ext_head(&self) -> AnyElement {
+        let dupes = self.external.iter().filter(|f| f.dup).count();
+        let mut intro = L!("Моды, положенные в папку мимо менеджера. «Принять» берёт файл к себе — с превью, переключателем и всем остальным.");
+        if dupes > 0 {
+            intro = format!(
+                "{intro} {dupes} {}.",
+                plural(dupes as i64, "из них — копия уже установленного мода", "из них — копии уже установленных модов", "из них — копии уже установленных модов")
+            );
+        }
+        div()
+            .mt(px(32.))
+            .child(section_h("folder_zip", L!("Внешние файлы в папке модов")))
+            .child(div().mb_4().text_size(px(TEXT_SM)).text_color(muted()).child(intro))
+            .into_any_element()
+    }
+
+    /// Rows.tsx ExternalRow: a file nobody installed, taken in with "Принять".
+    fn ext_row(&mut self, i: usize, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let preview = self.external[i].preview.clone();
+        let pic = preview.map(|p| self.cover(Some(&p), cx));
+        let f: &External = &self.external[i];
+        let key = f.key.clone();
+        let (k1, k2, k3, k4) = (key.clone(), key.clone(), key.clone(), key.clone());
+        let meta = div()
+            .flex()
+            .flex_wrap()
+            .gap(px(10.))
+            .text_size(px(11.5))
+            .text_color(muted())
+            .children(f.file_name.clone().map(|n| div().child(n)))
+            .children(f.size.clone().map(|n| div().child(n)))
+            .child(div().child(f.sub.clone()));
+        let row = div()
+            .flex()
+            .items_center()
+            .gap(px(14.))
+            .px(px(14.))
+            .py(px(10.))
+            .rounded(px(RADIUS_SM))
+            .border_1()
+            .border_color(border())
+            .bg(surface())
+            .when(f.dup, |d| d.opacity(0.72))
+            .child(
+                div()
+                    .w(px(76.))
+                    .h(px(47.))
+                    .flex_none()
+                    .rounded(px(RADIUS_XS))
+                    .overflow_hidden()
+                    .bg(bg_elev())
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(pic.unwrap_or_else(|| icon(f.icon, 20.).text_color(faint()).into_any_element())),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .opacity(if f.enabled { 1. } else { 0.5 })
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(px(8.))
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(f.name.clone())
+                            .children(f.tags.iter().map(lib_tag)),
+                    )
+                    .child(meta),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .when(!f.simple && !f.own, |d| {
+                        d.child(div().id(SharedString::from(format!("ext-sw-{key}"))).child(toggle_sw(f.enabled, false)).on_click(cx.listener(
+                            move |this, _, _, cx| {
+                                let Some(f) = this.external.iter().find(|f| f.key == k1) else { return };
+                                let args = vec![json!(f.key), json!(!f.enabled)];
+                                this.call("mods:externalSetEnabled", args, cx, |this, _, cx| this.load_library(cx));
+                            },
+                        )))
+                    })
+                    .when_some(f.adopt.clone(), |d, _title| {
+                        d.child(btn(SharedString::from(format!("ext-adopt-{key}")), Btn::Primary, Size::Sm, Some("library_add_check"), L!("Принять")).on_click(
+                            cx.listener(move |this, _, _, cx| this.adopt_external(&k2, cx)),
+                        ))
+                    })
+                    .when(f.splittable, |d| {
+                        d.child(btn(SharedString::from(format!("ext-split-{key}")), Btn::Plain, Size::Sm, Some("call_split"), L!("Разобрать")).on_click(
+                            cx.listener(move |this, _, window, cx| {
+                                let Some(f) = this.external.iter().find(|f| f.key == k3) else { return };
+                                let (key, name) = (f.key.clone(), f.name.clone());
+                                let d = Dialog::confirm(
+                                    L!("Разбить «{0}» на отдельные моды по героям? Файл заменится на отдельные управляемые моды.", name),
+                                    L!("Разобрать"),
+                                    true,
+                                    move |this, cx| {
+                                        this.call("mods:splitExternal", vec![json!(key)], cx, |this, r, cx| {
+                                            if let Ok(v) = r {
+                                                match v["error"].as_str() {
+                                                    Some(e) => this.toast(e.to_string(), ToastKind::Error, cx),
+                                                    None => {
+                                                        let names: Vec<&str> = v["names"].as_array().into_iter().flatten().filter_map(|x| x.as_str()).collect();
+                                                        this.toast(L!("Разобрано на {0}: {1}", v["count"], names.join(", ")), ToastKind::Ok, cx)
+                                                    }
+                                                }
+                                            }
+                                            this.load_library(cx);
+                                        });
+                                    },
+                                );
+                                this.open_dialog(d, window, cx);
+                            }),
+                        ))
+                    })
+                    .when(!f.simple && !f.own, |d| {
+                        d.child(btn(SharedString::from(format!("ext-del-{key}")), Btn::Danger, Size::Sm, None, L!("Удалить")).on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                let Some(f) = this.external.iter().find(|f| f.key == k4) else { return };
+                                let (key, name) = (f.key.clone(), f.name.clone());
+                                let d = Dialog::confirm(L!("Удалить файл {0}?", name), L!("Удалить"), true, move |this, cx| {
+                                    this.call("mods:externalRemove", vec![json!(key)], cx, |this, _, cx| this.load_library(cx));
+                                });
+                                this.open_dialog(d, window, cx);
+                            },
+                        )))
+                    }),
+            );
+        div().pb_2().child(row).into_any_element()
+    }
+
+    fn adopt_external(&mut self, key: &str, cx: &mut Context<Self>) {
+        let Some(f) = self.external.iter().find(|f| f.key == key) else { return };
+        let (channel, args) = match f.icon {
+            "arrow_selector_tool" => ("mods:adoptCursor", vec![serde_json::Value::Null]),
+            "text_fields" => ("mods:adoptFont", vec![json!(f.name), serde_json::Value::Null]),
+            _ => ("mods:adoptExternal", vec![json!(f.key), serde_json::Value::Null]),
+        };
+        self.call(channel, args, cx, |this, r, cx| {
+            match r {
+                Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), ToastKind::Error, cx),
+                Ok(v) => {
+                    let name = v["name"].as_str().unwrap_or("");
+                    let text = if v["matched"] == false { L!("«{0}» принят", name) } else { L!("«{0}» принят из каталога", name) };
+                    this.toast(text, ToastKind::Ok, cx)
+                }
+                Err(e) => this.toast(e, ToastKind::Error, cx),
+            }
+            this.load_library(cx);
+        });
+    }
+
+    /// record-actions.ts deleteRecord: asked first, a pack with everything in it.
+    fn ask_remove(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(m) = self.installed.iter().find(|m| m.id == id) else { return };
+        let name = m.name.to_string();
+        let text = if m.pack { L!("Удалить пак «{0}» со всеми модами внутри?", name) } else { L!("Удалить «{0}»?", name) };
+        let d = Dialog::confirm(text, L!("Удалить"), true, move |this, cx| {
+            let name = name.clone();
+            this.call("mods:remove", vec![json!(id)], cx, move |this, r, cx| {
+                match r {
+                    Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), ToastKind::Error, cx),
+                    Ok(_) => this.toast(L!("{0} удалён", name), ToastKind::Info, cx),
+                    Err(e) => this.toast(e, ToastKind::Error, cx),
+                }
+                this.load_library(cx);
+            });
+        });
+        self.open_dialog(d, window, cx);
+    }
+
+    /// The import buttons: the core opens the dialog and reports what came in (import.ts).
+    fn import(&mut self, channel: &'static str, cx: &mut Context<Self>) {
+        self.call(channel, vec![], cx, |this, r, cx| {
+            let Ok(v) = r else { return };
+            if v["cancelled"] == true {
+                return;
+            }
+            if let Some(e) = v["error"].as_str() {
+                this.toast(e.to_string(), ToastKind::Error, cx);
+                return;
+            }
+            for e in v["errors"].as_array().into_iter().flatten() {
+                this.toast(format!("{}: {}", e["source"].as_str().unwrap_or(""), e["error"].as_str().unwrap_or("")), ToastKind::Error, cx);
+            }
+            let n = v["imported"].as_array().map_or(0, Vec::len);
+            if n > 0 {
+                this.toast(L!("Импортировано: {0} {1}", n, plural(n as i64, "мод", "мода", "модов")), ToastKind::Ok, cx);
+            }
+            this.load_library(cx);
+        });
+    }
+
+    /// check.ts: what the app looked at so the mods reach the game, line by line.
+    fn install_check(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut lines: Vec<(Level, String)> = vec![];
+        let total = self.installed.len();
+        let enabled = if self.master_off { 0 } else { self.installed.iter().filter(|m| m.enabled).count() };
+        let (slots, ceil) = self.slots.unwrap_or((0, 0));
+        if self.dota_path.is_none() {
+            lines.push((Level::Bad, L!("Dota 2 не найдена. Укажи папку игры в настройках, иначе моды ставить некуда.")));
+        } else {
+            lines.push((Level::Ok, L!("Dota 2 найдена")));
+            if self.master_off {
+                lines.push((Level::Bad, L!("Моды выключены мастер-переключателем внизу справа, игра запустится без них")));
+            } else if total == 0 {
+                lines.push((Level::Warn, L!("Модов пока нет: поставь что-нибудь из каталога")));
+            } else if enabled == 0 {
+                lines.push((Level::Bad, L!("Все моды выключены по отдельности")));
+            } else {
+                lines.push((Level::Ok, L!("Включено модов: {0} из {1}", enabled, total)));
+            }
+            lines.push((Level::Ok, L!("Моды лежат в dota_{0}, и игра читает эту папку", self.settings.game_lang)));
+            if slots >= 90 {
+                lines.push((Level::Warn, L!("Занято слотов: {0} из {1}. Объедини моды в пак, чтобы влезло больше", slots, ceil)));
+            } else {
+                lines.push((Level::Ok, L!("Занято слотов: {0} из {1}", slots, ceil)));
+            }
+        }
+        let advice = if lines.iter().any(|l| l.0 == Level::Bad) {
+            L!("Как исправить, написано над списком модов, у каждой причины своя кнопка.")
+        } else {
+            L!("Приложение причин не видит. Если моды всё равно не видны: закрой Dota полностью и запусти снова, потом выключи половину модов, чтобы найти тот, что мешает. Не помогло: отправь отчёт в Discord.")
+        };
+        let body = Body::Check {
+            icon: "fact_check",
+            title: L!("Проверка установки"),
+            sub: L!("Что приложение проверило, чтобы моды попали в игру."),
+            lines,
+            advice,
+        };
+        let d = Dialog::check(body, L!("Понятно")).with_extra(L!("Отчёт для поддержки"), "bug_report", |this, cx| {
+            this.call("diag:export", vec![], cx, |this, r, cx| {
+                if let Ok(v) = r {
+                    if let Some(e) = v["error"].as_str() {
+                        this.toast(e.to_string(), ToastKind::Error, cx);
+                    } else if v["cancelled"] != true {
+                        this.toast(L!("Отчёт сохранён и открыт в папке. Перетащи файл в канал поддержки в Discord"), ToastKind::Ok, cx);
+                    }
+                }
+            });
+        });
+        self.open_dialog(d, window, cx);
+    }
+
+    /// Toolbar.tsx BulkBar: what can be done with the ticked rows, floating over the list.
+    fn bulk_bar(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let count = self.lib.sel.len();
+        if count == 0 {
+            return None;
+        }
+        let records: Vec<&Installed> = self.installed.iter().filter(|m| self.lib.sel.contains(&m.id)).collect();
+        let combinable = records.iter().filter(|m| m.packable || m.pack).count();
+        let adoptable = records.iter().filter(|m| m.matched).count();
+        let members = self.lib.sel.iter().filter(|k| k.contains(member_key_sep())).count();
+        let master_off = self.master_off;
+        let bar: Stateful<Div> = div()
+            .id("bulkBar")
+            // library.css: 60px off the window; the status bar and its grip take 56
+            .bottom(px(4.))
+            .left_0()
+            .right_0()
+            .flex()
+            .justify_center()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .pl(px(20.))
+                    .pr(px(10.))
+                    .py(px(8.))
+                    .rounded_full()
+                    .bg(gpui::rgba(0x161320f2))
+                    .border_1()
+                    .border_color(border_strong())
+                    .shadow(vec![shadow_of(gpui::rgba(0x05030c99), 0., 14., 44.)])
+                    .child(
+                        div()
+                            .flex()
+                            .gap_1()
+                            .text_size(px(13.))
+                            .text_color(muted())
+                            .child(div().text_color(primary()).font_weight(FontWeight::BOLD).child(count.to_string()))
+                            .child(L!("выбрано")),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(btn("bulkEnable", Btn::Plain, Size::Sm, Some("radio_button_checked"), L!("Включить")).when(master_off, |d| d.opacity(0.45)).on_click(
+                                cx.listener(|this, _, _, cx| this.bulk_enable(true, cx)),
+                            ))
+                            .child(btn("bulkDisable", Btn::Plain, Size::Sm, Some("radio_button_unchecked"), L!("Выключить")).when(master_off, |d| d.opacity(0.45)).on_click(
+                                cx.listener(|this, _, _, cx| this.bulk_enable(false, cx)),
+                            ))
+                            .when(combinable >= 2, |d| {
+                                d.child(btn("bulkCombine", Btn::Primary, Size::Sm, Some("merge"), L!("Объединить в пак")).on_click(cx.listener(|this, _, window, cx| this.combine(window, cx))))
+                            })
+                            .when(members > 0, |d| {
+                                d.child(btn("bulkExtract", Btn::Plain, Size::Sm, Some("unarchive"), L!("Вытащить из пака")).on_click(cx.listener(|this, _, _, cx| this.extract(cx))))
+                            })
+                            .when(adoptable > 0, |d| {
+                                d.child(btn("bulkAdopt", Btn::Plain, Size::Sm, Some("library_add_check"), L!("Привязать")).on_click(cx.listener(|this, _, _, cx| {
+                                    let ids: Vec<String> = this.installed.iter().filter(|m| m.matched && this.lib.sel.contains(&m.id)).map(|m| m.id.clone()).collect();
+                                    for id in ids {
+                                        this.call("mods:adoptMod", vec![json!(id), serde_json::Value::Null], cx, |this, _, cx| this.load_library(cx));
+                                    }
+                                })))
+                            })
+                            .child(btn("bulkRemove", Btn::Danger, Size::Sm, Some("delete"), L!("Удалить")).on_click(cx.listener(|this, _, window, cx| this.remove_ticked(window, cx)))),
+                    )
+                    .child(
+                        div()
+                            .id("bulkClear")
+                            .size(px(30.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded_full()
+                            .bg(surface())
+                            .text_color(muted())
+                            .cursor_pointer()
+                            .hover(|s| s.bg(surface_hover()).text_color(text()))
+                            .child(icon("close", 18.))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.lib.sel.clear();
+                                cx.notify();
+                            })),
+                    ),
+            );
+        Some(bar.into_any_element())
+    }
+
+    fn ticked_records(&self) -> Vec<String> {
+        self.installed.iter().filter(|m| self.lib.sel.contains(&m.id)).map(|m| m.id.clone()).collect()
+    }
+
+    fn bulk_enable(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.master_off {
+            return;
+        }
+        let ids = self.ticked_records();
+        if !ids.is_empty() {
+            self.call("mods:setEnabledMany", vec![json!(ids), json!(on)], cx, |this, _, cx| this.load_library(cx));
+        }
+    }
+
+    /// combineSelection: a name asked for, then the ticked mods made into one pack.
+    fn combine(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let ids: Vec<String> = self.installed.iter().filter(|m| self.lib.sel.contains(&m.id) && (m.packable || m.pack)).map(|m| m.id.clone()).collect();
+        let existing = self.installed.iter().find(|m| m.pack && ids.contains(&m.id)).map(|m| m.name.to_string());
+        let input = self.prompt_input.clone();
+        input.update(cx, |i, cx| i.set_text(existing.as_deref().unwrap_or(""), cx));
+        let text = if existing.is_some() { L!("Название объединённого пака:") } else { L!("Название пака:") };
+        let d = Dialog::prompt(text, input, L!("Объединить"), move |this, name, cx| {
+            this.call("packs:combine", vec![json!({ "name": name, "modIds": ids })], cx, |this, r, cx| {
+                match r {
+                    Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), ToastKind::Error, cx),
+                    Ok(v) => {
+                        this.lib.sel.clear();
+                        let n = v["pack"]["members"].as_array().map_or(0, Vec::len);
+                        this.toast(L!("Пак «{0}»: {1} {2}", v["pack"]["name"].as_str().unwrap_or(""), n, plural(n as i64, "мод", "мода", "модов")), ToastKind::Ok, cx);
+                    }
+                    Err(e) => this.toast(e, ToastKind::Error, cx),
+                }
+                this.load_library(cx);
+            });
+        });
+        self.open_dialog(d, window, cx);
+    }
+
+    /// The ticked members out of their packs, each pack in one call.
+    fn extract(&mut self, cx: &mut Context<Self>) {
+        let mut by_pack: Vec<(String, Vec<String>)> = vec![];
+        for k in self.lib.sel.iter().filter(|k| k.contains(member_key_sep())) {
+            let (pack, member) = k.split_once(member_key_sep()).unwrap_or_default();
+            match by_pack.iter_mut().find(|(p, _)| p == pack) {
+                Some((_, l)) => l.push(member.to_string()),
+                None => by_pack.push((pack.to_string(), vec![member.to_string()])),
+            }
+        }
+        self.lib.sel.retain(|k| !k.contains(member_key_sep()));
+        for (pack, members) in by_pack {
+            self.call("packs:extractMembers", vec![json!(pack), json!(members)], cx, |this, _, cx| this.load_library(cx));
+        }
+    }
+
+    fn remove_ticked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let ids = self.ticked_records();
+        if ids.is_empty() {
+            return;
+        }
+        let n = ids.len();
+        let d = Dialog::confirm(L!("Удалить {0} {1}?", n, plural(n as i64, "мод", "мода", "модов")), L!("Удалить"), true, move |this, cx| {
+            this.lib.sel.clear();
+            this.call("mods:removeMany", vec![json!(ids)], cx, |this, _, cx| this.load_library(cx));
+        });
+        self.open_dialog(d, window, cx);
+    }
+
+    /// Enable all / Disable all over the mods (not the looks: one per slot can be live).
     fn set_all(&mut self, on: bool, cx: &mut Context<Self>) {
-        let picked: Vec<&str> = self.installed.iter().filter(|m| m.picked).map(|m| m.id.as_str()).collect();
-        let ids: Vec<&str> = if picked.is_empty() { self.installed.iter().map(|m| m.id.as_str()).collect() } else { picked };
+        if self.master_off {
+            return;
+        }
+        let ids: Vec<&str> = self.installed.iter().filter(|m| !m.cosmetic && !m.font).map(|m| m.id.as_str()).collect();
         let args = vec![json!(ids), json!(on)];
         self.call("mods:setEnabledMany", args, cx, |this, _, cx| this.load_library(cx));
     }

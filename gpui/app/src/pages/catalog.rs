@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use gpui::{div, linear_color_stop, linear_gradient, prelude::*, px, rgba, AnyElement, Context, FontWeight, SharedString, Window};
 
-use super::widgets::{fchip, seg_button, seg_group, sep, toolbar, Choice};
+use super::widgets::{view_title, fchip, seg_button, seg_group, sep, toolbar, Choice};
 use super::RAIL_W;
 use crate::data::ModCard;
 use crate::i18n::plural;
@@ -66,9 +66,6 @@ impl CatalogView {
 }
 
 /// `.view-title`
-fn view_title(t: impl Into<SharedString>) -> gpui::Div {
-    div().font_family(crate::theme::HEAD).text_size(px(24.)).font_weight(FontWeight::EXTRA_BOLD).child(t.into())
-}
 
 impl Shell {
     pub fn catalog_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {

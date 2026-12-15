@@ -12,9 +12,10 @@ const ctx = vm.createContext({ window, localStorage: window.localStorage, consol
 const run = (rel, tail = '') => vm.runInContext('{' + fs.readFileSync(path.join(root, rel), 'utf8') + tail + '\n}', ctx, { filename: rel });
 // i18n.js keeps its main table in a const: hand it out
 run('renderer/i18n.js', '\n;window.__EN = EN;');
-for (const f of fs.readdirSync(path.join(root, 'renderer/locales')).sort()) {
-  if (f.endsWith('.js')) run(`renderer/locales/${f}`);
-}
+// en-more.js sets window.EN_MORE and the other English files add to it: it goes first, as the
+// page loads it
+const files = fs.readdirSync(path.join(root, 'renderer/locales')).filter((f) => f.endsWith('.js')).sort();
+for (const f of ['en-more.js', ...files.filter((f) => f !== 'en-more.js')]) run(`renderer/locales/${f}`);
 const out = {
   en: { ...window.EN_MORE, ...window.__EN },
   enPlural: window.EN_PLURAL,

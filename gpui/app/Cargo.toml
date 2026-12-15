@@ -17,6 +17,9 @@ base64 = "0.23"
 futures = "0.3"
 unicode-segmentation = "1"
 log = "0.4"
+# the open and save dialogs the core asks for (dialog.open, dialog.save): the desktop portal on
+# Linux, the system ones elsewhere; no GTK and no web view
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"

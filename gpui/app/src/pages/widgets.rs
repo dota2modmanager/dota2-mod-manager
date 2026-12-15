@@ -13,6 +13,120 @@ pub struct Choice {
     pub label: String,
 }
 
+/// `.view-title`: a page's name.
+pub fn view_title(t: impl Into<SharedString>) -> Div {
+    div().font_family(HEAD).text_size(px(24.)).font_weight(FontWeight::EXTRA_BOLD).child(t.into())
+}
+
+/// What a `.btn` is dressed as.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Btn {
+    Plain,
+    Primary,
+    Danger,
+    DangerSolid,
+    Ghost,
+}
+
+/// Its size: `.btn`, `.btn-sm`, `.btn-xs`.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Size {
+    Md,
+    Sm,
+    Xs,
+}
+
+/// `.btn` (controls.css): a pill with an icon and a word.
+pub fn btn(id: impl Into<gpui::ElementId>, kind: Btn, size: Size, ic: Option<&str>, label: impl Into<SharedString>) -> Stateful<Div> {
+    let (py, pxx, ts, ics) = match size {
+        Size::Md => (9., 18., 13.5, 16.),
+        Size::Sm => (6., 13., 12.5, 16.),
+        Size::Xs => (4., 10., 12., 15.),
+    };
+    let d = div()
+        .id(id)
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(7.))
+        .py(px(py))
+        .px(px(pxx))
+        .rounded_full()
+        .border_1()
+        .text_size(px(ts))
+        .line_height(px(ts * 1.25))
+        .font_weight(FontWeight::SEMIBOLD)
+        .whitespace_nowrap()
+        .cursor_pointer()
+        .children(ic.map(|i| icon(i, ics)))
+        .child(label.into());
+    match kind {
+        Btn::Plain => d
+            .bg(surface())
+            .border_color(border())
+            .text_color(text())
+            .hover(|s| s.bg(surface_hover()).border_color(border_strong()).shadow(vec![shadow_of(gpui::rgba(0x05030c66), 0., 4., 16.)])),
+        Btn::Primary => d
+            .bg(primary())
+            .border_color(gpui::transparent_black())
+            .text_color(on_primary())
+            .shadow(vec![shadow_of(primary_glow(), 0., 6., 22.)])
+            .hover(|s| s.bg(mix(primary(), 0.88, white()))),
+        Btn::Danger => d
+            .bg(surface())
+            .border_color(border())
+            .text_color(danger())
+            .hover(|s| s.bg(alpha(danger(), 0.13)).border_color(danger())),
+        Btn::DangerSolid => d.bg(danger()).border_color(gpui::transparent_black()).text_color(gpui::rgb(0x690005)),
+        Btn::Ghost => d
+            .border_color(gpui::transparent_black())
+            .text_color(muted())
+            .hover(|s| s.bg(surface()).text_color(text())),
+    }
+}
+
+/// `.lib-check`: a tick box, with the dash of "some of them".
+pub fn check_box(on: bool, some: bool) -> Div {
+    div()
+        .size(px(18.))
+        .flex_none()
+        .rounded(px(6.))
+        .border(px(1.5))
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .when(on || some, |d| d.bg(primary()).border_color(primary()))
+        .when(!(on || some), |d| d.bg(surface()).border_color(border_strong()).hover(|s| s.border_color(primary())))
+        .when(on, |d| d.child(icon("check", 14.).text_color(white()).font_weight(FontWeight::BOLD)))
+        .when(some && !on, |d| d.child(div().w(px(9.)).h(px(2.)).rounded(px(1.)).bg(white())))
+}
+
+/// `.toggle` (library.css): the row's switch, lit in the theme's colour when on.
+pub fn toggle_sw(on: bool, small: bool) -> Div {
+    let (w, h, k) = if small { (34., 19., 13.) } else { (40., 22., 16.) };
+    div()
+        .relative()
+        .w(px(w))
+        .h(px(h))
+        .flex_none()
+        .rounded_full()
+        .border_1()
+        .cursor_pointer()
+        .when(on, |d| d.bg(primary()).border_color(primary()).shadow(vec![shadow_of(primary_glow(), 0., 0., 12.)]))
+        .when(!on, |d| d.bg(surface_hover()).border_color(border_strong()))
+        .child(
+            div()
+                .absolute()
+                .top(px(2.))
+                .left(px(if on { w - k - 4. } else { 2. }))
+                .size(px(k))
+                .rounded_full()
+                .bg(if on { white() } else { muted() }),
+        )
+}
+
 /// `.toolbar`: the box the controls over a grid sit in.
 pub fn toolbar() -> Div {
     div()

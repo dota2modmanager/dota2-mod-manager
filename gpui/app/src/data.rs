@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use gpui::SharedString;
 use serde_json::Value;
 
+use crate::L;
+
 fn env_dir(key: &str) -> Option<PathBuf> {
     std::env::var_os(key).filter(|v| !v.is_empty()).map(PathBuf::from)
 }
@@ -387,7 +389,7 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
     CatalogData { categories, recent, total, news, gifs, heroes }
 }
 
-/// One installed mod, as `mods:list` has it.
+/// One installed mod, as `mods:list` has it (renderer/library/types.ts LibRecord).
 pub struct Installed {
     pub id: String,
     /// what tells a catalog mod is this one: its category, its catalog name and its style
@@ -395,43 +397,301 @@ pub struct Installed {
     pub catalog_name: String,
     pub style_label: Option<String>,
     pub name: SharedString,
+    /// what kind of mod it is, as the row's meta line says it
     pub sub: SharedString,
     pub pak: SharedString,
     pub preview: Option<String>,
     pub enabled: bool,
-    pub picked: bool,
+    /// a pack of several mods in one pak, and its members
+    pub pack: bool,
+    pub members: Vec<Member>,
+    /// library/order.ts pakOf: the number of its pakNN_dir.vpk, the load order's key
+    pub pak_no: Option<u32>,
+    /// pakFileName: the file as the mods folder names it, `.off` when it is switched off
+    pub pak_file: Option<String>,
+    pub cosmetic: bool,
+    pub font: bool,
+    pub cursor: bool,
+    /// isPackableRec: a pak of its own that can go into a pack
+    pub packable: bool,
+    /// recognised as a catalog mod by its files (rec.match)
+    pub matched: bool,
+    /// event:<id> for an event reward
+    pub source: Option<String>,
+    pub tags: Vec<Tag>,
 }
 
-/// The installed mods out of `mods:list`'s answer, and its "N of M slots".
-pub fn installed_from(list: &Value, catalog: &CatalogData) -> (Vec<Installed>, Option<(u64, u64)>) {
+/// A pack's member (types.ts Member).
+#[derive(Clone)]
+pub struct Member {
+    pub id: String,
+    pub name: String,
+    pub style_label: Option<String>,
+    pub enabled: bool,
+    pub meta: String,
+    pub preview: Option<String>,
+}
+
+/// A pill after a row's name (library/model.ts Tag), dressed by its kind.
+#[derive(Clone)]
+pub struct Tag {
+    pub kind: TagKind,
+    pub icon: Option<&'static str>,
+    pub text: String,
+    pub title: String,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum TagKind {
+    Plain,
+    Match,
+    Schema,
+    Warn,
+    Covered,
+    Dup,
+}
+
+/// A file somebody put into the mods folder by hand (types.ts ExternalFile).
+pub struct External {
+    pub key: String,
+    pub name: String,
+    pub file_name: Option<String>,
+    pub size: Option<String>,
+    pub sub: String,
+    pub enabled: bool,
+    pub dup: bool,
+    pub own: bool,
+    /// a cursor or font set: adopted whole, never switched
+    pub simple: bool,
+    pub tags: Vec<Tag>,
+    pub adopt: Option<String>,
+    pub splittable: bool,
+    pub preview: Option<String>,
+    pub icon: &'static str,
+}
+
+fn lang_pak(m: &Value) -> Option<&str> {
+    m["files"].as_array()?.iter().find_map(|f| {
+        let rel = f["relPath"].as_str()?;
+        let low = rel.to_lowercase();
+        (f["root"] == "lang" && low.starts_with("pak") && low.ends_with("_dir.vpk") && low[3..low.len() - 8].chars().all(|c| c.is_ascii_digit()))
+            .then_some(rel)
+    })
+}
+
+/// core/installed.ts matchLabel: the catalog mods a file turned out to be, best first.
+fn match_label(m: &Value) -> Option<String> {
+    let list = m["match"].as_array().filter(|a| !a.is_empty())?;
+    Some(
+        list.iter()
+            .map(|x| {
+                let n = x["name"].as_str().unwrap_or("").to_string();
+                match x["styleLabel"].as_str() {
+                    Some(s) if !s.is_empty() => format!("{n} · {s}"),
+                    _ => n,
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" / "),
+    )
+}
+
+/// views/library/rows.ts coveredTag: switched on, and another mod loaded earlier wins its files.
+fn covered_tag(m: &Value, enabled: bool) -> Option<Tag> {
+    let by = m["coveredBy"].as_array().filter(|a| !a.is_empty() && enabled)?;
+    let total: u64 = by.iter().map(|c| c["files"].as_u64().unwrap_or(0)).sum();
+    let who = by
+        .iter()
+        .map(|c| format!("«{}» ({})", c["name"].as_str().unwrap_or(""), c["files"].as_u64().unwrap_or(0)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Some(Tag {
+        kind: TagKind::Covered,
+        icon: Some("layers"),
+        text: L!("перекрыт"),
+        title: L!(
+            "Файлов перекрыто: {0} — {1}. Побеждает мод, который загружается раньше; порядок меняется правой кнопкой.",
+            total,
+            who
+        ),
+    })
+}
+
+fn record_tags(m: &Value, enabled: bool) -> Vec<Tag> {
+    let mut out = vec![];
+    if let Some(label) = match_label(m) {
+        out.push(Tag { kind: TagKind::Match, icon: None, text: label, title: String::new() });
+    } else if let Some(info) = m["info"].as_str().filter(|s| !s.is_empty()) {
+        out.push(Tag { kind: TagKind::Plain, icon: None, text: info.to_string(), title: String::new() });
+    }
+    if !m["generated"].is_null() && m["generated"] != false {
+        let name = m["name"].as_str().unwrap_or("");
+        out.push(Tag {
+            kind: TagKind::Plain,
+            icon: Some("lock"),
+            text: L!("файл менеджера"),
+            title: L!("Этот файл собрало приложение для «{0}». Не удаляй его вручную: мод убирается здесь, а пропавший файл приложение соберёт заново при запуске.", name),
+        });
+    }
+    if m["schemaCount"].as_u64().unwrap_or(0) > 0 {
+        out.push(if m["schemaLive"] == true {
+            Tag { kind: TagKind::Schema, icon: Some("auto_awesome"), text: L!("эффекты"), title: L!("Мод меняет схему предметов: его эффекты и иконки собраны в общую таблицу") }
+        } else {
+            Tag {
+                kind: TagKind::Warn,
+                icon: Some("error"),
+                text: L!("нужны правки"),
+                title: L!("Мод меняет схему предметов. Без правок схемы встанет только модель — эффекты и иконки работать не будут."),
+            }
+        });
+    }
+    out.extend(covered_tag(m, enabled));
+    if m["staleMap"] == true {
+        out.push(Tag { kind: TagKind::Warn, icon: Some("history"), text: L!("старая карта"), title: String::new() });
+    }
+    let pp = &m["prePatch"];
+    if pp["changed"].as_u64().unwrap_or(0) > 0 || pp["removed"].as_u64().unwrap_or(0) > 0 {
+        out.push(Tag { kind: TagKind::Warn, icon: Some("history"), text: L!("до патча"), title: String::new() });
+    }
+    if m["updateAvailable"] == true {
+        out.push(Tag {
+            kind: TagKind::Schema,
+            icon: Some("upgrade"),
+            text: L!("новая версия"),
+            title: L!("Автор выложил новую версию мода. Обнови его правой кнопкой: файл скачается заново, а место в порядке загрузки и включённость останутся."),
+        });
+    }
+    out
+}
+
+/// The installed mods out of `mods:list`'s answer, the files nobody installed, and "N of M slots".
+pub fn installed_from(list: &Value, catalog: &CatalogData) -> (Vec<Installed>, Vec<External>, Option<(u64, u64)>) {
+    let kind_of = |cat: &str, m: &Value| -> String {
+        match (cat, m["slot"].as_str().map(|s| s.split(':').collect::<Vec<_>>())) {
+            ("cosmetic", Some(parts)) if parts.len() == 3 && parts[0] == "item" => {
+                format!("{} · {}", mm_core::hero_names::display_name(parts[1]), parts[2])
+            }
+            _ => catalog.category(cat).map(|c| c.label.to_string()).unwrap_or_else(|| crate::words::cat_name(cat, None)),
+        }
+    };
     let mods = list["installed"]
         .as_array()
         .into_iter()
         .flatten()
         .map(|m| {
             let cat = m["categoryId"].as_str().unwrap_or("");
-            let sub = match (cat, m["slot"].as_str().map(|s| s.split(':').collect::<Vec<_>>())) {
-                ("cosmetic", Some(parts)) if parts.len() == 3 && parts[0] == "item" => {
-                    format!("{} · {}", mm_core::hero_names::display_name(parts[1]), parts[2])
-                }
-                _ => catalog.category(cat).map(|c| c.label.to_string()).unwrap_or_else(|| cat.replace('-', " ")),
-            };
+            let enabled = m["enabled"].as_bool().unwrap_or(true);
+            let roots: Vec<&str> = m["files"].as_array().into_iter().flatten().filter_map(|f| f["root"].as_str()).collect();
+            let pak = lang_pak(m);
+            let pack = m["kind"] == "pack";
             Installed {
                 id: m["id"].as_str().unwrap_or("").to_string(),
                 category_id: cat.to_string(),
                 catalog_name: m["name"].as_str().unwrap_or("").to_string(),
-                style_label: m["styleLabel"].as_str().map(str::to_string),
+                style_label: m["styleLabel"].as_str().filter(|s| !s.is_empty()).map(str::to_string),
                 name: m["name"].as_str().unwrap_or("?").to_string().into(),
-                sub: sub.into(),
+                sub: kind_of(cat, m).into(),
                 pak: m["files"][0]["relPath"].as_str().unwrap_or("").to_string().into(),
                 preview: m["preview"].as_str().and_then(|p| picture_rel(cat, p)),
-                enabled: m["enabled"].as_bool().unwrap_or(true),
-                picked: false,
+                enabled,
+                pack,
+                members: m["members"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|x| {
+                        let mc = x["categoryId"].as_str().unwrap_or("");
+                        Member {
+                            id: x["id"].as_str().unwrap_or("").to_string(),
+                            name: x["name"].as_str().unwrap_or("?").to_string(),
+                            style_label: x["styleLabel"].as_str().filter(|s| !s.is_empty()).map(str::to_string),
+                            enabled: x["enabled"].as_bool().unwrap_or(true),
+                            meta: x["info"].as_str().map(str::to_string).unwrap_or_else(|| kind_of(mc, x)),
+                            preview: x["preview"].as_str().and_then(|p| picture_rel(mc, p)),
+                        }
+                    })
+                    .collect(),
+                pak_no: pak.and_then(|p| p[3..p.find('_').unwrap_or(3)].parse().ok()),
+                pak_file: pak.map(|p| if enabled { p.to_string() } else { format!("{p}.off") }),
+                cosmetic: cat == "cosmetic",
+                font: roots.contains(&"fonts"),
+                cursor: roots.contains(&"cursor"),
+                packable: !pack && !["fonts", "cursors"].contains(&cat) && pak.is_some(),
+                matched: m["match"].as_array().is_some_and(|a| !a.is_empty()),
+                source: m["source"].as_str().map(str::to_string),
+                tags: record_tags(m, enabled),
+            }
+        })
+        .collect();
+    let external = list["external"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|f| {
+            let kind = f["kind"].as_str().unwrap_or("");
+            let simple = kind == "cursor" || kind == "font";
+            let own = f["own"] == true;
+            let dup = f["duplicateOf"].as_str().map(str::to_string);
+            let matched = match_label(f);
+            let info = f["info"].as_str().filter(|s| !s.is_empty()).map(str::to_string);
+            let file_name = f["fileName"].as_str().map(str::to_string);
+            let name = if kind == "cursor" { L!("Курсор в игре") } else { f["name"].as_str().unwrap_or("?").to_string() };
+            let mut tags = vec![];
+            if own {
+                tags.push(Tag {
+                    kind: TagKind::Plain,
+                    icon: Some("lock"),
+                    text: L!("файл менеджера"),
+                    title: L!("Этот файл собрало приложение, он нужен модам. Не удаляй его вручную: пропавший файл приложение соберёт заново при запуске."),
+                });
+            } else if let Some(d) = &dup {
+                tags.push(Tag { kind: TagKind::Dup, icon: Some("content_copy"), text: L!("копия"), title: L!("Тот же файл уже стоит как «{0}» — эта копия лишняя", d) });
+            } else if let Some(mt) = &matched {
+                tags.push(Tag { kind: TagKind::Match, icon: None, text: mt.clone(), title: String::new() });
+            } else if let Some(i) = &info {
+                tags.push(Tag { kind: TagKind::Plain, icon: None, text: i.clone(), title: String::new() });
+            }
+            let enabled = f["enabled"].as_bool().unwrap_or(true);
+            tags.extend(covered_tag(f, enabled));
+            let what = match () {
+                _ if kind == "cursor" => "resource/cursor".to_string(),
+                _ if kind == "font" => L!("шрифт · panorama/fonts"),
+                _ if own => L!("собран приложением, не удалять"),
+                _ if dup.is_some() => L!("копия «{0}»", dup.clone().unwrap_or_default()),
+                _ if matched.is_some() => L!("мод из каталога"),
+                _ if info.is_some() => L!("опознан по содержимому"),
+                _ => L!("внешний файл"),
+            };
+            let first = f["match"][0].clone();
+            External {
+                key: f["key"].as_str().unwrap_or("").to_string(),
+                file_name: file_name.filter(|n| !simple && *n != name),
+                size: (!simple).then(|| format!("{:.1} MB", f["size"].as_f64().unwrap_or(0.) / 1_048_576.)),
+                sub: what,
+                enabled,
+                dup: dup.is_some(),
+                own,
+                simple,
+                tags,
+                adopt: (dup.is_none() && !own).then(|| {
+                    if matched.is_some() { L!("Привязать к каталогу и управлять как обычным модом") } else { L!("Взять файл к себе — дальше как у обычного мода") }
+                }),
+                splittable: f["subjects"].as_u64().unwrap_or(0) >= 2,
+                preview: first["categoryId"].as_str().and_then(|c| {
+                    let card = catalog.category(c)?.mods.iter().find(|m| m.name.as_ref() == first["name"].as_str().unwrap_or(""))?;
+                    card.preview.clone().or_else(|| card.styles.first().and_then(|s| s.preview.clone()))
+                }),
+                icon: match kind {
+                    "cursor" => "arrow_selector_tool",
+                    "font" => "text_fields",
+                    _ => "folder_zip",
+                },
+                name,
             }
         })
         .collect();
     let slots = list["slots"].as_u64().zip(list["slotCeil"].as_u64());
-    (mods, slots)
+    (mods, external, slots)
 }
 
 /// A switch on the Settings page: the settings key it sets, and its words.
@@ -533,6 +793,35 @@ mod tests {
         assert_eq!(hero_of(&heroes, "Nature's Prophet Tree"), Some("Nature's Prophet"));
         // whole words only: "Axel" is nobody, nor is the "io" in "Violet"
         assert_eq!(hero_of(&heroes, "Axel Violet"), None);
+    }
+
+    #[test]
+    fn the_library_reads_records_packs_and_foreign_files_from_mods_list() {
+        let list = serde_json::json!({
+            "installed": [
+                { "id": "a", "name": "Vizor Hud", "categoryId": "hud", "enabled": false,
+                  "files": [{ "root": "lang", "relPath": "pak31_dir.vpk" }] },
+                { "id": "p", "name": "Set", "kind": "pack", "categoryId": "heroes", "enabled": true,
+                  "files": [{ "root": "lang", "relPath": "pak40_dir.vpk" }],
+                  "members": [{ "id": "m1", "name": "Bare Axe", "categoryId": "heroes", "enabled": false }] }
+            ],
+            "external": [
+                { "key": "k1", "kind": "vpk", "name": "pak77_dir.vpk", "fileName": "pak77_dir.vpk", "size": 2097152,
+                  "own": false, "duplicateOf": "Vizor Hud", "subjects": 3 }
+            ],
+            "slots": 2, "slotCeil": 98
+        });
+        let (mods, external, slots) = installed_from(&list, &CatalogData::default());
+        assert_eq!(slots, Some((2, 98)));
+        // a switched-off mod's file carries the .off the core renames it to
+        assert_eq!(mods[0].pak_no, Some(31));
+        assert_eq!(mods[0].pak_file.as_deref(), Some("pak31_dir.vpk.off"));
+        assert!(mods[0].packable && !mods[1].packable);
+        assert!(mods[1].pack && mods[1].members.len() == 1 && !mods[1].members[0].enabled);
+        let f = &external[0];
+        assert!(f.dup && f.splittable && f.adopt.is_none());
+        assert_eq!(f.size.as_deref(), Some("2.0 MB"));
+        assert!(f.tags.iter().any(|t| matches!(t.kind, TagKind::Dup)));
     }
 
     #[test]

@@ -55,8 +55,55 @@ impl Shell for GpuiShell {
             // the window's own state: nothing to do for a window GPUI keeps
             "win.show" | "win.focus" | "win.flash" => Ok(Value::Null),
             "win.isMaximized" => Ok(json!(false)),
+            "dialog.open" => Ok(open_dialog(args.first().unwrap_or(&Value::Null))),
+            "dialog.save" => Ok(save_dialog(args.first().unwrap_or(&Value::Null))),
             _ => Err(format!("{method} is not in the GPUI window yet")),
         }
+    }
+}
+
+/// Electron's dialog options (title, filters, defaultPath) on a native dialog.
+fn dialog_of(opts: &Value) -> rfd::FileDialog {
+    let mut d = rfd::FileDialog::new();
+    if let Some(t) = opts["title"].as_str() {
+        d = d.set_title(t);
+    }
+    for f in opts["filters"].as_array().into_iter().flatten() {
+        let ext: Vec<&str> = f["extensions"].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|e| *e != "*").collect();
+        if !ext.is_empty() {
+            d = d.add_filter(f["name"].as_str().unwrap_or(""), &ext);
+        }
+    }
+    if let Some(p) = opts["defaultPath"].as_str().map(std::path::Path::new) {
+        match (p.parent().filter(|d| d.is_dir()), p.file_name()) {
+            (Some(dir), Some(name)) if !p.is_dir() => d = d.set_directory(dir).set_file_name(name.to_string_lossy()),
+            _ if p.is_dir() => d = d.set_directory(p),
+            _ => {}
+        }
+    }
+    d
+}
+
+/// `dialog.showOpenDialog`: { canceled, filePaths }, as Electron answers it.
+fn open_dialog(opts: &Value) -> Value {
+    let props: Vec<&str> = opts["properties"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    let d = dialog_of(opts);
+    let paths: Vec<PathBuf> = if props.contains(&"openDirectory") {
+        if props.contains(&"multiSelections") { d.pick_folders().unwrap_or_default() } else { d.pick_folder().into_iter().collect() }
+    } else if props.contains(&"multiSelections") {
+        d.pick_files().unwrap_or_default()
+    } else {
+        d.pick_file().into_iter().collect()
+    };
+    let list: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    json!({ "canceled": list.is_empty(), "filePaths": list })
+}
+
+/// `dialog.showSaveDialog`: { canceled, filePath }.
+fn save_dialog(opts: &Value) -> Value {
+    match dialog_of(opts).save_file() {
+        Some(p) => json!({ "canceled": false, "filePath": p.to_string_lossy() }),
+        None => json!({ "canceled": true }),
     }
 }
 

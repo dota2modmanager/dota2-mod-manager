@@ -5,6 +5,7 @@ mod assets;
 mod backend;
 mod chrome;
 mod data;
+mod dialog;
 mod game_pictures;
 pub mod i18n;
 mod icon_names;
@@ -82,7 +83,14 @@ pub struct Shell {
     status: Status,
     catalog: CatalogData,
     installed: Vec<Installed>,
+    /// game files that no mod in the library owns (mods:list's external)
+    external: Vec<data::External>,
     slots: Option<(u64, u64)>,
+    /// My mods: ticked rows, open packs, its list and the rewards shelf
+    lib: pages::LibraryState,
+    /// the rewards shelf's gift code field, and the name a dialog asks for
+    gift_input: Entity<TextInput>,
+    prompt_input: Entity<TextInput>,
     settings: SettingsView,
     dota_path: Option<String>,
     dota_running: bool,
@@ -143,6 +151,8 @@ pub struct Shell {
     hero_query: String,
     list_mods: Vec<data::ModCard>,
     list_head: Option<pages::ListHead>,
+    /// the confirm, prompt or check box open over the window
+    dialog: Option<dialog::Dialog>,
 }
 
 impl Shell {
@@ -177,7 +187,7 @@ impl Shell {
             cx.notify();
         })
         .detach();
-        let library_input = cx.new(|cx| TextInput::new(L!("Поиск по моим модам…"), cx));
+        let library_input = cx.new(|cx| TextInput::new(L!("Поиск среди своих модов…"), cx));
         cx.subscribe(&library_input, |this, input, _: &text_input::Changed, cx| {
             this.library_query = input.read(cx).text().trim().to_string();
             cx.notify();
@@ -191,6 +201,8 @@ impl Shell {
         })
         .detach();
         let preset_input = cx.new(|cx| TextInput::new("Name of the new preset", cx));
+        let gift_input = cx.new(|cx| TextInput::new("XXXX-XXXX-XXXX-XXXX", cx).with_size(13.));
+        let prompt_input = cx.new(|cx| TextInput::new(L!("напр. «Анимешный сет»"), cx));
         let items_input = cx.new(|cx| TextInput::new("Find a hero or an item…", cx));
         cx.subscribe(&items_input, |this, input, _: &text_input::Changed, cx| {
             this.items_query = input.read(cx).text().trim().to_string();
@@ -213,7 +225,11 @@ impl Shell {
             status: Status::Loading,
             catalog: CatalogData::default(),
             installed: vec![],
+            external: vec![],
             slots: None,
+            lib: pages::LibraryState::default(),
+            gift_input,
+            prompt_input,
             settings: SettingsView::default(),
             dota_path: None,
             dota_running: false,
@@ -250,6 +266,7 @@ impl Shell {
             hero_query: String::new(),
             list_mods: vec![],
             list_head: None,
+            dialog: None,
         };
         // MM_GPUI_PAGE=mymods | settings | cat:<category id> | mod:<category id>/<name>: where the window opens
         match std::env::var("MM_GPUI_PAGE").as_deref() {
@@ -401,9 +418,9 @@ impl Shell {
     pub fn load_library(&mut self, cx: &mut Context<Self>) {
         self.call("mods:list", vec![], cx, |this, r, cx| {
             if let Ok(v) = r {
-                let picked: Vec<String> = this.installed.iter().filter(|m| m.picked).map(|m| m.id.clone()).collect();
-                let (mut mods, slots) = data::installed_from(&v, &this.catalog);
-                mods.iter_mut().for_each(|m| m.picked = picked.contains(&m.id));
+                let (mods, external, slots) = data::installed_from(&v, &this.catalog);
+                this.lib.sel.retain(|id| mods.iter().any(|m| &m.id == id || m.members.iter().any(|x| &x.id == id)));
+                this.external = external;
                 this.installed = mods;
                 this.slots = slots;
                 // a preset is told apart by what is on, so it is read again with the library
@@ -538,6 +555,7 @@ impl Render for Shell {
             .child(self.statusbar(cx))
             .children(self.progress_bar())
             .children(self.toasts(cx))
+            .children(self.dialog_layer(cx))
             .children(self.help_menu(cx))
             .children(self.mod_window(cx))
             // a frameless window resizes from its edges

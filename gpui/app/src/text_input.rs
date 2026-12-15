@@ -37,9 +37,10 @@ actions!(
 
 /// A one-line text field.
 pub struct TextInput {
-    focus_handle: FocusHandle,
+    pub focus_handle: FocusHandle,
     content: SharedString,
     placeholder: SharedString,
+    size: f32,
     selected_range: Range<usize>,
     selection_reversed: bool,
     marked_range: Option<Range<usize>>,
@@ -91,7 +92,14 @@ impl TextInput {
             last_layout: None,
             last_bounds: None,
             is_selecting: false,
+            size: 14.,
         }
+    }
+
+    /// the field's text size, 14px unless a page's CSS says otherwise
+    pub fn with_size(mut self, size: f32) -> Self {
+        self.size = size;
+        self
     }
 
     /// Whether the field has the keyboard: the title bar's search widens while it does.
@@ -729,7 +737,7 @@ impl Render for TextInput {
             .flex_1()
             .min_w_0()
             .line_height(px(20.))
-            .text_size(px(14.))
+            .text_size(px(self.size))
             .child(div().h(px(20.)).w_full().child(TextElement { input: cx.entity() }))
     }
 }

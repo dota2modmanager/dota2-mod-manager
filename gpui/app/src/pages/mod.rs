@@ -3,10 +3,10 @@ mod catalog;
 mod home;
 mod items;
 mod mod_window;
-mod my_mods;
+pub mod my_mods;
 mod presets;
 mod settings;
-mod widgets;
+pub mod widgets;
 
 use gpui::{div, prelude::*, px, Div};
 
@@ -32,3 +32,4 @@ pub fn not_ported(name: &str) -> Div {
         .child(div().text_size(px(26.)).font_weight(gpui::FontWeight::BOLD).child(name.to_string()))
         .child(div().text_color(faint()).child("Not ported to GPUI yet"))
 }
+pub use my_mods::LibraryState;
