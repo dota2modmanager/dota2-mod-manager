@@ -177,6 +177,8 @@ pub struct Shell {
     dialog: Option<dialog::Dialog>,
     /// files hanging over the window, waiting to drop (shell/drop.ts)
     file_drag: bool,
+    /// the profile page and the person page over it (views/profile.ts, views/person.ts)
+    profile: pages::ProfileState,
 }
 
 impl Shell {
@@ -311,6 +313,7 @@ impl Shell {
             list_head: None,
             dialog: None,
             file_drag: false,
+            profile: pages::ProfileState::default(),
         };
         // MM_GPUI_PAGE=mymods | settings | cat:<category id> | mod:<category id>/<name>: where the window opens
         match std::env::var("MM_GPUI_PAGE").as_deref() {
@@ -318,6 +321,7 @@ impl Shell {
             Ok("mymods") => me.page = Page::MyMods,
             Ok("settings") => me.page = Page::Settings,
             Ok("presets") => me.page = Page::Presets,
+            Ok("profile") => me.page = Page::Profile,
             Ok("items") => me.page = Page::Items,
             Ok(p) if p.starts_with("hero:") => {
                 me.page = Page::Items;
@@ -359,6 +363,9 @@ impl Shell {
             this.event_on = r.ok().is_some_and(|v| v["on"].as_bool() == Some(true) || v["active"].as_bool() == Some(true));
         });
         me.load_home(cx);
+        if me.page == Page::Profile {
+            me.profile_visit(cx);
+        }
         me
     }
 
@@ -432,6 +439,11 @@ impl Shell {
                 }
             }
             "game:running" => self.dota_running = first.as_bool().unwrap_or(false),
+            // the web window dispatches mm:account after a sign-in or out (shell/titlebar.ts)
+            "account:changed" => {
+                self.load_settings(cx);
+                self.profile_visit(cx);
+            }
             other => log::debug!("event {other}: {first}"),
         }
         cx.notify();
@@ -636,6 +648,9 @@ impl Shell {
         if page == Page::Settings {
             self.load_settings_screen(cx);
         }
+        if page == Page::Profile {
+            self.profile_visit(cx);
+        }
         cx.notify();
     }
 }
@@ -652,7 +667,7 @@ impl Render for Shell {
             Page::Items => self.items_page(window, cx),
             Page::Workshop => pages::not_ported(&L!("Мастерская")).into_any_element(),
             Page::Presets => self.presets_page(cx).into_any_element(),
-            Page::Profile => pages::not_ported(&L!("Профиль")).into_any_element(),
+            Page::Profile => self.profile_page(cx),
             Page::Event => pages::not_ported(&L!("Ивент")).into_any_element(),
         };
         let p = theme::palette();

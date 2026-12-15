@@ -14,12 +14,26 @@ impl AssetSource for Assets {
             "win-min.svg" => include_bytes!("../assets/svg/win-min.svg"),
             "win-max.svg" => include_bytes!("../assets/svg/win-max.svg"),
             "win-close.svg" => include_bytes!("../assets/svg/win-close.svg"),
+            "badge-t1.svg" => include_bytes!("../assets/svg/badge-t1.svg"),
+            "badge-t2.svg" => include_bytes!("../assets/svg/badge-t2.svg"),
+            "badge-t3.svg" => include_bytes!("../assets/svg/badge-t3.svg"),
+            "badge-t4.svg" => include_bytes!("../assets/svg/badge-t4.svg"),
+            "badge-locked.svg" => include_bytes!("../assets/svg/badge-locked.svg"),
+            "evb-event.svg" => include_bytes!("../assets/svg/evb-event.svg"),
+            "evb-award.svg" => include_bytes!("../assets/svg/evb-award.svg"),
+            "evb-verified.svg" => include_bytes!("../assets/svg/evb-verified.svg"),
+            "evb-fame.svg" => include_bytes!("../assets/svg/evb-fame.svg"),
+            "evb-season.svg" => include_bytes!("../assets/svg/evb-season.svg"),
             _ => return Ok(None),
         };
         Ok(Some(Cow::Borrowed(bytes)))
     }
 
     fn list(&self, _path: &str) -> Result<Vec<SharedString>> {
-        Ok(vec!["logo.svg".into(), "win-min.svg".into(), "win-max.svg".into(), "win-close.svg".into()])
+        Ok(vec![
+            "logo.svg".into(), "win-min.svg".into(), "win-max.svg".into(), "win-close.svg".into(),
+            "badge-t1.svg".into(), "badge-t2.svg".into(), "badge-t3.svg".into(), "badge-t4.svg".into(), "badge-locked.svg".into(),
+            "evb-event.svg".into(), "evb-award.svg".into(), "evb-verified.svg".into(), "evb-fame.svg".into(), "evb-season.svg".into(),
+        ])
     }
 }

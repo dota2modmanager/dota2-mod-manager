@@ -64,7 +64,8 @@ mod's window once the catalog is in.
 | Settings | All of SettingsScreen.tsx's blocks but the interface scale, themes from a file and the problem report; the game language is shown only |
 | Presets | As the web window: save, apply (asking for the item table first), install a received one, the share window, what is inside, the right-button menu, community presets. No picture of a preset yet |
 | Items | Heroes by attribute with their portraits, a hero's slots, each slot's items with their icons and rarity, chosen on several slots and put on in one write (`cosmetics:pickMany`), taken off with a press (`mods:remove`), a hero's sets put on whole (`cosmetics:pickSet`). Styles, effects, another item's effect, the item to replace, saved and random looks, dress all and undo, the gems' colours (`arcana:install`), each hero's pedestal, the looks match mode keeps out of the game marked as paused |
-| Workshop, profile, event | Not yet |
+| Profile | Sign-in, the head, works, links, badges, privacy, another person's page, moderation. Built and unit-tested, not looked at signed in |
+| Workshop, event | Not yet |
 | Hero preview | Not yet: mm-render draws it off-screen, the window has to show its frames |
 
 ## Porting a feature from the Node.js app
@@ -162,7 +163,7 @@ Next, in rough order:
 3. The Items rail's highlight still jumps; the catalog's does not.
 4. Resizing: check every page at 900x560 (the minimum) and around 1100 px, where the web window
    switches layouts (hub columns, wardrobe stage).
-5. Not ported: Workshop (recolouring a hero, `hero-paint.ts`, with it), Profile, Event, hero 3D preview (mm-render frames into the window).
+5. Not ported: Workshop (recolouring a hero, `hero-paint.ts`, with it), Event, hero 3D preview (mm-render frames into the window).
 
 How we test the window without touching the desktop: run it on Xvfb with lavapipe
 (`VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`, `DISPLAY=:77`), drive it with xdotool on

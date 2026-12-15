@@ -459,7 +459,8 @@ impl Shell {
                 .children(acc.avatar.clone().map(|a| img(a).size(px(20.)).rounded_full()))
                 .child(div().max_w(px(96.)).truncate().child(name.clone()))
                 .on_click(cx.listener(|this, _, _, cx| this.go(Page::Profile, cx))),
-            None => chip.child(icon("login", 17.)).child(L!("Войти")),
+            None => chip.child(icon("login", 17.)).child(L!("Войти"))
+                .on_click(cx.listener(|this, _, _, cx| this.profile_sign_in(cx))),
         };
         Some(chip.into_any_element())
     }

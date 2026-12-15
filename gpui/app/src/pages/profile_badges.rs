@@ -1,0 +1,661 @@
+//! The profile's badges (renderer/profile/badges.ts, Badge.tsx, ProfileBadges.tsx, EventBadge.tsx,
+//! styles/badges.css, event-badges.css): one visual language, the category gives the icon, the tier
+//! the material. The shields are svg files in assets/svg; GPUI draws them still, so the sheen, the
+//! embers, the orbit and the hover motions of badges.css are not carried over. The crown of the
+//! fourth tier is the icon font over the shield, as Badge.tsx draws it.
+
+use gpui::{div, linear_color_stop, linear_gradient, prelude::*, px, svg, AnyElement, Context, FontWeight, Rgba, SharedString};
+use serde_json::Value;
+
+use crate::i18n::number;
+use crate::icons::{icon, icon_filled};
+use crate::theme::*;
+use crate::{L, Shell};
+
+pub const FEATURED_MAX: usize = 3;
+/// An event badge stands by the name under this prefix in the picked list (badges.ts EVENT_PIN).
+pub const EVENT_PIN: &str = "event:";
+
+/// badges.ts BADGES: the seven counted badges, their tiers and thresholds.
+pub struct BadgeDef {
+    pub id: &'static str,
+    pub icon: &'static str,
+    pub name: &'static str,
+    pub about: &'static str,
+    pub source: &'static str,
+    pub tiers: [(&'static str, u64); 4],
+    pub what: &'static str,
+    /// reach counts in millions and thousands (badges.ts big)
+    pub big: bool,
+}
+
+pub const BADGES: &[BadgeDef] = &[
+    BadgeDef {
+        id: "tenure", icon: "calendar_month", name: "Стаж", about: "Сколько ты с каталогом: с вступления на сервер Discord",
+        source: "server", tiers: [("Новичок", 90), ("Свой", 180), ("Старожил", 365), ("Ветеран", 730)], what: "дней", big: false,
+    },
+    BadgeDef {
+        id: "loved", icon: "favorite", name: "Любимчик публики", about: "Лайки на твоих модах",
+        source: "server", tiers: [("Заметный", 25), ("Популярный", 100), ("Любимый", 500), ("Кумир", 2000)], what: "лайков", big: false,
+    },
+    BadgeDef {
+        id: "author", icon: "edit", name: "Автор", about: "Моды в каталоге под твоим именем",
+        source: "server", tiers: [("Первый мод", 1), ("Автор", 5), ("Известный", 15), ("Мастер", 50)], what: "модов", big: false,
+    },
+    BadgeDef {
+        id: "reach", icon: "download", name: "Охват", about: "Скачивания твоих модов",
+        source: "server", tiers: [("Первая тысяча", 1000), ("Десятки тысяч", 10_000), ("Сотня тысяч", 100_000), ("Миллион", 1_000_000)], what: "скачиваний", big: true,
+    },
+    BadgeDef {
+        id: "presets", icon: "star", name: "Пресеты", about: "Опубликованные пресеты или лайки на них",
+        source: "server", tiers: [("Первый пресет", 1), ("Сборщик", 5), ("Эксперт", 15), ("Мастер пресетов", 30)], what: "пресетов", big: false,
+    },
+    BadgeDef {
+        id: "collector", icon: "inventory_2", name: "Коллекционер", about: "Моды из каталога, которые стоят у тебя",
+        source: "app", tiers: [("Начало", 10), ("Коллекция", 50), ("Гуру", 150), ("Сокровищница", 500)], what: "модов", big: false,
+    },
+    BadgeDef {
+        id: "hours", icon: "hourglass_top", name: "Часы в Dota", about: "Время в игре с включёнными модами",
+        source: "app", tiers: [("10 ч", 10), ("50 ч", 50), ("200 ч", 200), ("500 ч", 500)], what: "часов", big: false,
+    },
+];
+
+/// badges.ts BadgeMetrics: null is a number the window cannot know yet.
+#[derive(Default, Clone, Copy)]
+pub struct BadgeMetrics {
+    pub tenure_days: Option<f64>,
+    pub likes: Option<f64>,
+    pub authored: Option<f64>,
+    pub downloads: Option<f64>,
+    pub presets: Option<f64>,
+    pub preset_likes: Option<f64>,
+    pub installed: f64,
+    pub hours: f64,
+}
+
+impl BadgeMetrics {
+    fn value_of(&self, id: &str) -> Option<f64> {
+        match id {
+            "tenure" => self.tenure_days,
+            "loved" => self.likes,
+            "author" => self.authored,
+            "reach" => self.downloads,
+            "presets" => self.presets,
+            "collector" => Some(self.installed),
+            "hours" => Some(self.hours),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct BadgeState {
+    pub def: &'static BadgeDef,
+    /// 0 for not yet, 1 to 4
+    pub tier: usize,
+    pub value: Option<f64>,
+    pub next: Option<u64>,
+    pub progress: f32,
+    pub raised: bool,
+}
+
+/// badges.ts tierFor: the tier a value reaches against thresholds, lowest first.
+pub fn tier_for(value: f64, needs: &[u64]) -> usize {
+    needs.iter().enumerate().filter(|(_, n)| value >= **n as f64).map(|(i, _)| i + 1).last().unwrap_or(0)
+}
+
+/// badges.ts badgeState; likes on presets lift the presets badge as far as publications would.
+pub fn badge_state(def: &'static BadgeDef, m: &BadgeMetrics) -> BadgeState {
+    let needs: Vec<u64> = def.tiers.iter().map(|(_, n)| *n).collect();
+    let Some(value) = m.value_of(def.id) else {
+        return BadgeState { def, tier: 0, value: None, next: Some(needs[0]), progress: 0., raised: false };
+    };
+    let mut tier = tier_for(value, &needs);
+    if def.id == "presets" && let Some(pl) = m.preset_likes {
+        tier = tier.max(tier_for(pl, &[u64::MAX, 25, 100, 500]));
+    }
+    let next = needs.get(tier).copied();
+    let from = if tier > 0 { needs[tier - 1] } else { 0 };
+    let progress = match next {
+        None => 1.,
+        Some(n) => ((value - from as f64) / (n - from) as f64).clamp(0., 1.) as f32,
+    };
+    BadgeState { def, tier, value: Some(value), next, progress, raised: false }
+}
+
+pub fn all_badges(m: &BadgeMetrics) -> Vec<BadgeState> {
+    BADGES.iter().map(|d| badge_state(d, m)).collect()
+}
+
+/// badges.ts effectiveTier: a moderator's level above what the numbers reach.
+pub fn effective_tier(computed: usize, level: Option<f64>) -> (usize, bool) {
+    let set = level.filter(|l| l.is_finite()).map(|l| (l.floor() as i64).clamp(0, 4) as usize).unwrap_or(0);
+    if set > computed { (set, true) } else { (computed, false) }
+}
+
+/// badges.ts withLevels, over the levels the service sends (`liked` is the likes badge there).
+pub fn with_levels(states: Vec<BadgeState>, levels: Option<&Value>, kept: &std::collections::HashMap<String, usize>) -> Vec<BadgeState> {
+    states
+        .into_iter()
+        .map(|mut s| {
+            // a tier once reached stays until the service keeps badges (views/profile.ts kept)
+            if let Some(k) = kept.get(s.def.id).copied() && k > s.tier {
+                s.tier = k;
+            }
+            let server_id = if s.def.id == "loved" { "liked" } else { s.def.id };
+            let level = levels.and_then(|l| l[server_id].as_f64());
+            let (tier, raised) = effective_tier(s.tier, level);
+            if raised {
+                let needs: Vec<u64> = s.def.tiers.iter().map(|(_, n)| *n).collect();
+                s.tier = tier;
+                s.raised = true;
+                s.next = needs.get(tier).copied();
+                s.progress = if s.next.is_none() { 1. } else { 0. };
+            }
+            s
+        })
+        .collect()
+}
+
+/// badges.ts featuredItems: up to three by the name, the picked while still held, else the highest.
+pub fn featured_items(states: &[BadgeState], events: &[Value], picked: &[String]) -> Vec<FeaturedItem> {
+    let mut chosen: Vec<FeaturedItem> = vec![];
+    for id in picked {
+        if let Some(eid) = id.strip_prefix(EVENT_PIN) {
+            if let Some(e) = events.iter().find(|e| e["id"].as_str() == Some(eid)) {
+                chosen.push(FeaturedItem::Event(e.clone()));
+            }
+        } else if let Some(s) = states.iter().find(|s| s.def.id == id && s.tier > 0) {
+            chosen.push(FeaturedItem::Tier(*s));
+        }
+    }
+    if !chosen.is_empty() {
+        chosen.truncate(FEATURED_MAX);
+        return chosen;
+    }
+    let mut earned: Vec<BadgeState> = states.iter().filter(|s| s.tier > 0).copied().collect();
+    earned.sort_by(|a, b| b.tier.cmp(&a.tier));
+    earned.into_iter().take(FEATURED_MAX).map(FeaturedItem::Tier).collect()
+}
+
+#[derive(Clone)]
+pub enum FeaturedItem {
+    Tier(BadgeState),
+    Event(Value),
+}
+
+impl FeaturedItem {
+    pub fn id(&self) -> String {
+        match self {
+            FeaturedItem::Tier(s) => s.def.id.to_string(),
+            FeaturedItem::Event(e) => format!("{EVENT_PIN}{}", e["id"].as_str().unwrap_or("")),
+        }
+    }
+}
+
+/// badges.ts togglePicked: three at most, the oldest pick gives way.
+pub fn toggle_picked(picked: &[String], id: &str) -> Vec<String> {
+    let rest: Vec<String> = picked.iter().filter(|x| x.as_str() != id).cloned().collect();
+    if picked.iter().any(|x| x == id) {
+        return rest;
+    }
+    let mut out = rest;
+    out.push(id.to_string());
+    out.split_off(out.len().saturating_sub(FEATURED_MAX))
+}
+
+/// badges.ts risen: tiers up since the page last looked; the first look only remembers.
+pub fn risen(states: &[BadgeState], seen: Option<&std::collections::HashMap<String, usize>>) -> Vec<&'static str> {
+    let Some(seen) = seen else { return vec![] };
+    states.iter().filter(|s| s.tier > seen.get(s.def.id).copied().unwrap_or(0)).map(|s| s.def.id).collect()
+}
+
+/// badges.ts remember: the highest tier each badge has reached, never lowered.
+pub fn remember(states: &[BadgeState], seen: Option<&std::collections::HashMap<String, usize>>) -> std::collections::HashMap<String, usize> {
+    let mut out = seen.cloned().unwrap_or_default();
+    for s in states {
+        let e = out.entry(s.def.id.to_string()).or_insert(0);
+        *e = (*e).max(s.tier);
+    }
+    out
+}
+
+/// badges.ts ROMAN and TIER_NAME.
+pub const ROMAN: [&str; 7] = ["", "I", "II", "III", "IV", "V", "VI"];
+pub fn tier_name(tier: usize) -> String {
+    match tier {
+        1 => L!("Сталь"),
+        2 => L!("Сияние"),
+        3 => L!("Золото"),
+        4 => L!("Легенда"),
+        _ => String::new(),
+    }
+}
+
+pub fn tier_label(s: &BadgeState) -> String {
+    if s.tier == 0 { L!("Ещё нет") } else { format!("{} · {}", ROMAN[s.tier.min(6)], tier_name(s.tier)) }
+}
+
+pub fn tier_title(s: &BadgeState) -> String {
+    if s.tier == 0 { L!(s.def.name) } else { L!(s.def.tiers[s.tier - 1].0) }
+}
+
+/// badges.ts plain/big: a number as people read it.
+pub fn badge_count(def: &BadgeDef, n: f64) -> String {
+    if def.big {
+        if n >= 1_000_000. {
+            return L!("{0} млн", format!("{:.1}", n / 1_000_000.).trim_end_matches(".0"));
+        }
+        if n >= 1000. {
+            return L!("{0} тыс.", format!("{:.1}", n / 1000.).trim_end_matches(".0"));
+        }
+    }
+    if def.id == "hours" && n > 0. && n < 10. {
+        return format!("{n:.1}");
+    }
+    number(n.round() as i64)
+}
+
+/// badges.ts splitAwards: the service's own awards apart from the events.
+pub fn split_awards(events: &[Value]) -> (Vec<Value>, Vec<Value>) {
+    let awards = events.iter().filter(|e| e["kind"].as_str() == Some("award")).cloned().collect();
+    let rest = events.iter().filter(|e| e["kind"].as_str() != Some("award")).cloned().collect();
+    (awards, rest)
+}
+
+/// badges.ts awardTitle: "Зал славы · Легенда".
+pub fn award_title(e: &Value) -> String {
+    let name = e["name"].as_str().unwrap_or("");
+    match e["tierName"].as_str() {
+        Some(t) if !t.is_empty() => format!("{name} · {t}"),
+        _ => name.to_string(),
+    }
+}
+
+/// server.ts stampDate: seconds or milliseconds since 1970, either way.
+pub fn stamp_date(n: f64) -> String {
+    if !n.is_finite() || n <= 0. {
+        return String::new();
+    }
+    let ms = if n < 1e11 { n * 1000. } else { n };
+    crate::data::short_date(ms / 1000.).unwrap_or_default()
+}
+
+/// The materials of badges.css, the same in every theme as a medal is.
+fn tier_colour(tier: usize) -> Rgba {
+    match tier {
+        2 => gpui::rgb(0x2f8cff),
+        3 => gpui::rgb(0xf2a417),
+        4 => gpui::rgb(0xa64dff),
+        _ => gpui::rgb(0x8c96a3),
+    }
+}
+
+/// Badge.tsx: the shield of the tier's material with the category's icon on it. The svg files carry
+/// the gradients and the ring; the glow behind is the box's shadow, as theme.rs draws the blobs.
+pub fn badge(icon_name: &str, tier: usize, size: f32) -> gpui::Div {
+    let t = tier.clamp(1, 4);
+    let file = if tier == 0 { "badge-locked.svg" } else { ["badge-t1.svg", "badge-t2.svg", "badge-t3.svg", "badge-t4.svg"][t - 1] };
+    let glow = tier_colour(t);
+    div()
+        .relative()
+        .size(px(size))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .when(tier > 0 && t >= 2, |d| {
+            d.child(
+                div()
+                    .absolute()
+                    .inset(px(-size * 0.18))
+                    .rounded_full()
+                    .shadow(vec![shadow_of(alpha(glow, if t == 4 { 0.5 } else { 0.4 }), 0., 0., size * 0.45)]),
+            )
+        })
+        .child(svg().path(file).absolute().inset_0().size_full())
+        .child(
+            icon_filled(icon_name, size * 0.42)
+                .text_color(white())
+                .when(tier == 0, |d| d.opacity(0.6)),
+        )
+        .when(tier == 4, |d| {
+            d.child(
+                div()
+                    .absolute()
+                    .top(px(-size * 0.26))
+                    .left(px(size * 0.5 - size * 0.17))
+                    .child(icon_filled("crown", size * 0.34).text_color(gpui::rgb(0xffd86b))),
+            )
+        })
+        .when(tier == 0, |d| d.opacity(0.65))
+}
+
+/// EventBadge.tsx: an event's own art where event-art.tsx has it, else the generic shield.
+/// The art's flicker and drift (event-badges.css) are not carried over: GPUI draws svg still.
+pub fn event_badge(e: &Value, size: f32) -> gpui::Div {
+    let id = e["id"].as_str().unwrap_or("");
+    let award = e["kind"].as_str() == Some("award");
+    let own = match id {
+        "halloween-2026" => Some("evb-season.svg"),
+        "verified" => Some("evb-verified.svg"),
+        "hall-of-fame" => Some("evb-fame.svg"),
+        _ => None,
+    };
+    let file = own.unwrap_or(if award { "evb-award.svg" } else { "evb-event.svg" });
+    let glyph = e["icon"].as_str().filter(|s| !s.is_empty()).unwrap_or(if award { "workspace_premium" } else { "celebration" });
+    let tier = e["tier"].as_u64().unwrap_or(0) as usize;
+    let tier_name = e["tierName"].as_str().unwrap_or("");
+    let edge = if award { gpui::rgb(0xfff3c4) } else { gpui::rgb(0xf7a8ff) };
+    let foot = if award { gpui::rgb(0x5b3a06) } else { gpui::rgb(0x5b1a6b) };
+    div()
+        .relative()
+        .size(px(size))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(svg().path(file).absolute().inset_0().size_full())
+        .when(own.is_none(), |d| d.child(icon_filled(glyph, size * 0.42).text_color(white())))
+        .when(tier > 0 && !tier_name.is_empty() && size > 30., |d| {
+            d.child(
+                div()
+                    .absolute()
+                    .bottom(px(-size * 0.06))
+                    .left(px(size * 0.5 - size * 0.17))
+                    .min_w(px(size * 0.34))
+                    .px(px(size * 0.06))
+                    .rounded_full()
+                    .bg(foot)
+                    .border_1()
+                    .border_color(edge)
+                    .text_size(px(size * 0.2))
+                    .line_height(px(size * 0.27))
+                    .font_family(HEAD)
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(white())
+                    .text_center()
+                    .child(ROMAN[tier.min(6)].to_string()),
+            )
+        })
+}
+
+/// ProfileBadges.tsx FeaturedBadges: the three by the name, still.
+pub fn featured_row(featured: &[FeaturedItem], size: f32) -> gpui::Div {
+    div().flex().items_center().gap(px(4.)).children(featured.iter().map(|f| match f {
+        FeaturedItem::Tier(s) => badge(s.def.icon, s.tier, size).into_any_element(),
+        FeaturedItem::Event(e) => event_badge(e, size).into_any_element(),
+    }))
+}
+
+impl Shell {
+    /// ProfileBadges.tsx WonBadge: a badge won since the page last looked, until closed.
+    pub(super) fn won_card(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let id = self.profile.won.last().copied()?;
+        let badges = self.profile_badges_now();
+        let s = badges.iter().find(|b| b.def.id == id)?;
+        let more = self.profile.won.len() - 1;
+        let mut line = format!("{} · {}", L!(s.def.name), tier_label(s));
+        if let Some(v) = s.value {
+            line += &format!(" · {}: {}", L!(s.def.what), badge_count(s.def, v));
+        }
+        if more > 0 {
+            line += &format!(" · {}", L!("и ещё {0}", more));
+        }
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(16.))
+                .py(px(12.))
+                .px(px(16.))
+                .rounded(px(RADIUS_MD))
+                .bg(surface())
+                .border_1()
+                .border_color(mix(gpui::rgb(0xa64dff), 0.45, border()))
+                .child(badge(s.def.icon, s.tier, 56.))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(div().font_family(HEAD).font_weight(FontWeight::BOLD).child(L!("Новый значок: «{0}»", tier_title(s))))
+                        .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(line)),
+                )
+                .child(
+                    super::widgets::btn("profileWonOk", super::widgets::Btn::Plain, super::widgets::Size::Sm, None, L!("Здорово"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.profile.won.clear();
+                            cx.notify();
+                        })),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// ProfileBadges.tsx BadgesTab: the shelf, every badge with its tier and the way to the next.
+    pub(super) fn badges_tab(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let badges = self.profile_badges_now();
+        let events = self.profile_events();
+        let earned = badges.iter().filter(|s| s.tier > 0).count();
+        let featured = featured_items(&badges, &events, &self.profile.pinned_badges);
+        let stands: Vec<String> = featured.iter().map(|f| f.id()).filter(|id| self.profile.pinned_badges.contains(id)).collect();
+        let (awards, evs) = split_awards(&events);
+        let cards: Vec<AnyElement> = badges.iter().map(|s| self.badge_card(s, stands.contains(&s.def.id.to_string()), cx)).collect();
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(16.))
+            .child(
+                div().flex().items_center().gap(px(8.)).text_size(px(TEXT_SM)).text_color(faint())
+                    .child(icon("military_tech", 16.))
+                    .child(L!("Получено {0} из {1}. Нажми на полученный значок, чтобы поставить его рядом с ником (до {2}).", earned, badges.len(), FEATURED_MAX)),
+            )
+            .child(div().flex().flex_wrap().gap(px(12.)).children(cards))
+            .child(self.event_shelf("profileAwardsH", L!("Награды"), &awards, &stands, cx))
+            .child(self.event_shelf("profileEventsH", L!("Ивенты"), &evs, &stands, cx))
+            .child(
+                div().flex().items_start().gap(px(8.)).text_size(px(TEXT_SM)).text_color(faint())
+                    .child(icon("info", 16.))
+                    .child(div().flex_1().child(L!("Стаж, пресеты, награды и ивенты считает сервер каталога. Моды, скачивания и лайки — по каталогу, часы и коллекцию — твоё приложение. Другие видят значки, если ты открыл их в настройках профиля."))),
+            )
+            .into_any_element()
+    }
+
+    fn badge_card(&mut self, s: &BadgeState, pinned: bool, cx: &mut Context<Self>) -> AnyElement {
+        let id = s.def.id;
+        let role = self.profile_role_colour();
+        let line = match s.value {
+            None => {
+                if s.def.source == "hand" {
+                    L!("Выдают модераторы, когда это заработает на сервере")
+                } else {
+                    L!("Появится, когда сервер каталога начнёт его считать")
+                }
+            }
+            Some(v) => {
+                let now = format!("{}: {}", L!(s.def.what), badge_count(s.def, v));
+                match s.next {
+                    None => L!("{0} · высшая ступень", now),
+                    Some(n) => L!("{0} · до «{1}» — {2}", now, L!(s.def.tiers[s.tier].0), badge_count(s.def, n as f64)),
+                }
+            }
+        };
+        let about = if s.tier > 0 { format!("{} — {}", L!(s.def.name), L!(s.def.about)) } else { L!(s.def.about) };
+        div()
+            .id(SharedString::from(format!("bdg-{id}")))
+            .w(px(280.))
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .py(px(12.))
+            .pl(px(16.))
+            .pr(px(12.))
+            .rounded(px(RADIUS_MD))
+            .bg(surface())
+            .border_1()
+            .border_color(if pinned { mix(role, 0.6, border()) } else { border() })
+            .when(s.tier > 0, |d| {
+                d.cursor_pointer().hover(|st| st.border_color(border_strong()).bg(surface_hover()))
+                    .on_click(cx.listener(move |this, _, _, cx| this.profile_pin_badge(id, cx)))
+            })
+            .child(badge(s.def.icon, s.tier, 52.))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(3.))
+                    .child(
+                        div().flex().items_center().gap(px(8.)).flex_wrap()
+                            .child(div().font_weight(FontWeight::BOLD).when(s.tier == 0, |d| d.text_color(muted())).child(tier_title(s)))
+                            .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(tier_label(s)))
+                            .when(s.raised, |d| d.child(icon("shield_person", 13.).text_color(muted()))),
+                    )
+                    .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(about))
+                    .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(line))
+                    .when(s.value.is_some() && s.next.is_some(), |d| {
+                        d.child(
+                            div().h(px(4.)).rounded(px(2.)).bg(surface_hover()).overflow_hidden().child(
+                                div().h_full().rounded(px(2.))
+                                    .w(gpui::relative(s.progress))
+                                    .bg(linear_gradient(90., linear_color_stop(gpui::rgb(0xf2a417), 0.), linear_color_stop(gpui::rgb(0xa64dff), 1.))),
+                            ),
+                        )
+                    }),
+            )
+            .when(pinned, |d| d.child(icon_filled("push_pin", 16.).text_color(role)))
+            .into_any_element()
+    }
+
+    /// ProfileBadges.tsx Shelf: the service's own badges, each can be pinned by the name.
+    fn event_shelf(&mut self, id: &'static str, title: String, list: &[Value], stands: &[String], cx: &mut Context<Self>) -> AnyElement {
+        if list.is_empty() {
+            return div().into_any_element();
+        }
+        let role = self.profile_role_colour();
+        let cards: Vec<AnyElement> = list
+            .iter()
+            .map(|e| {
+                let eid = e["id"].as_str().unwrap_or("").to_string();
+                let pin_id = format!("{EVENT_PIN}{eid}");
+                let pinned = stands.contains(&pin_id);
+                let at = stamp_date(e["at"].as_f64().unwrap_or(0.));
+                div()
+                    .id(SharedString::from(format!("evb-{eid}")))
+                    .w(px(280.))
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .p(px(12.))
+                    .rounded(px(RADIUS_MD))
+                    .bg(surface())
+                    .border_1()
+                    .border_color(if pinned { mix(role, 0.6, border()) } else { border() })
+                    .cursor_pointer()
+                    .hover(|st| st.border_color(border_strong()).bg(surface_hover()))
+                    .on_click(cx.listener(move |this, _, _, cx| this.profile_pin_badge(&pin_id.clone(), cx)))
+                    .child(event_badge(e, 64.))
+                    .child(
+                        div().flex_1().min_w_0().flex().flex_col().gap(px(3.))
+                            .child(div().font_weight(FontWeight::BOLD).child(award_title(e)))
+                            .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(e["about"].as_str().unwrap_or("").to_string()))
+                            .when(!at.is_empty(), |d| d.child(div().text_size(px(TEXT_XS)).text_color(muted()).child(at))),
+                    )
+                    .when(pinned, |d| d.child(icon_filled("push_pin", 16.).text_color(role)))
+                    .into_any_element()
+            })
+            .collect();
+        div()
+            .id(id)
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(div().font_family(HEAD).text_size(px(TEXT_MD)).font_weight(FontWeight::BOLD).child(title))
+            .child(div().flex().flex_wrap().gap(px(12.)).children(cards))
+            .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn def(id: &str) -> &'static BadgeDef {
+        BADGES.iter().find(|d| d.id == id).unwrap()
+    }
+
+    #[test]
+    fn a_tier_is_reached_at_its_threshold_and_kept() {
+        assert_eq!(tier_for(0., &[10, 50, 150]), 0);
+        assert_eq!(tier_for(10., &[10, 50, 150]), 1);
+        assert_eq!(tier_for(149., &[10, 50, 150]), 2);
+        assert_eq!(tier_for(150., &[10, 50, 150]), 3);
+    }
+
+    #[test]
+    fn an_unknown_number_waits_and_says_the_first_threshold() {
+        let s = badge_state(def("tenure"), &BadgeMetrics::default());
+        assert_eq!((s.tier, s.value, s.next), (0, None, Some(90)));
+    }
+
+    #[test]
+    fn preset_likes_lift_the_presets_badge() {
+        let m = BadgeMetrics { presets: Some(1.), preset_likes: Some(120.), ..Default::default() };
+        assert_eq!(badge_state(def("presets"), &m).tier, 3);
+    }
+
+    #[test]
+    fn a_moderators_level_above_the_numbers_is_shown_and_marked() {
+        let m = BadgeMetrics { installed: 12., ..Default::default() };
+        let counted = all_badges(&m);
+        let levels = serde_json::json!({ "collector": 4 });
+        let laid = with_levels(counted, Some(&levels), &Default::default());
+        let c = laid.iter().find(|s| s.def.id == "collector").unwrap();
+        assert_eq!((c.tier, c.raised, c.next), (4, true, None));
+        assert_eq!(effective_tier(2, Some(1.)), (2, false));
+    }
+
+    #[test]
+    fn three_picks_at_most_and_the_oldest_gives_way() {
+        let picked = toggle_picked(&[], "a");
+        let picked = toggle_picked(&picked, "b");
+        let picked = toggle_picked(&picked, "c");
+        let picked = toggle_picked(&picked, "d");
+        assert_eq!(picked, vec!["b", "c", "d"]);
+        assert_eq!(toggle_picked(&picked, "c"), vec!["b", "d"]);
+    }
+
+    #[test]
+    fn the_first_look_only_remembers_and_the_next_shows_what_rose() {
+        let m = BadgeMetrics { installed: 12., ..Default::default() };
+        let states = all_badges(&m);
+        assert!(risen(&states, None).is_empty());
+        let seen = remember(&states, None);
+        assert!(risen(&states, Some(&seen)).is_empty());
+        let more = all_badges(&BadgeMetrics { installed: 60., ..Default::default() });
+        assert_eq!(risen(&more, Some(&seen)), vec!["collector"]);
+        let kept = remember(&more, Some(&seen));
+        assert_eq!(kept["collector"], 2);
+        // a tier once reached is never lowered
+        let less = all_badges(&BadgeMetrics { installed: 1., ..Default::default() });
+        assert_eq!(remember(&less, Some(&kept))["collector"], 2);
+    }
+
+    #[test]
+    fn featured_are_the_picked_while_held_else_the_highest() {
+        let m = BadgeMetrics { installed: 60., hours: 12., ..Default::default() };
+        let states = all_badges(&m);
+        let f = featured_items(&states, &[], &["hours".into()]);
+        assert_eq!(f.len(), 1);
+        assert_eq!(f[0].id(), "hours");
+        let f = featured_items(&states, &[], &[]);
+        assert_eq!(f[0].id(), "collector");
+        // a pick no longer earned falls away
+        let f = featured_items(&states, &[], &["tenure".into(), "hours".into()]);
+        assert_eq!(f.len(), 1);
+    }
+}
