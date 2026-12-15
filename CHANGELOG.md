@@ -2,6 +2,27 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 5.1.0
+
+### Fixed
+
+- **Downloading a mod no longer crashes the app.** In 5.0.0 a download could end in a crash with
+  `EPERM: operation not permitted` and a file ending in `.zip.part`. Two downloads of the same mod
+  no longer run into each other, and a file held by another program, such as an antivirus, is tried
+  again and then saved under another name. If the folder still refuses, you get an error message and
+  the app keeps running.
+- **Earthshaker's Planetfall** Weapon and Bracers, and **Axe Unleashed's** Torso, Hair and Belt, show
+  in the game instead of the stock parts.
+- **Arcana pieces in the 3D preview** show the style you picked. Planetfall could be orange in the
+  preview and cyan in the game.
+- **About a hundred item builder picks** that came out with the wrong style, colour or material, or
+  did not build at all. Most of them were broken only with the item table off.
+
+### New
+
+- **Choose items for several slots, then put them all on with one press.** Moving to another slot no
+  longer drops your choice: the 3D preview shows all of them together, and the button puts them on at once.
+
 ## 5.0.0
 
 The app is back on Node.js and Electron, and the Rust and Tauri version (4.0 to 4.15) is gone. We

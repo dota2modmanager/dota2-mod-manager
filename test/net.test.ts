@@ -413,6 +413,33 @@ test('a file every mirror disowns is still refused', async (t) => {
   assert.equal(fs.existsSync(`${dest}.part`), false);
 });
 
+test('a .part that cannot be written does not stop the download, or the app', async (t) => {
+  // 5.0.0: EPERM opening the .part was an 'error' event nobody heard, and the app crashed
+  const data = crypto.randomBytes(4096);
+  const server = await serve(t, ranged(data));
+  net.setMirrors([server.mirror()]);
+  const dir = tempDir(t);
+  const dest = path.join(dir, 'Mod.zip');
+  const real = fs.createWriteStream;
+  t.after(() => { fs.createWriteStream = real; });
+  const refuse = (held: (file: string) => boolean) => {
+    fs.createWriteStream = ((file: string, opts: object) => real(held(String(file)) ? path.join(dir, 'held') : file, {
+      ...opts,
+      fs: { ...fs, open: (p: string, flags: string, mode: number, cb: (err: Error | null, fd?: number) => void) => {
+        if (held(String(file))) cb(Object.assign(new Error(`EPERM: operation not permitted, open '${file}'`), { code: 'EPERM' }));
+        else fs.open(p, flags, mode, cb);
+      } },
+    } as never)) as typeof fs.createWriteStream;
+  };
+
+  refuse((file) => file === `${dest}.part`);
+  const res = await net.downloadFile(RAW_URL, dest);
+  assert.deepEqual(fs.readFileSync(res.path), data);
+
+  refuse(() => true);
+  await assert.rejects(net.downloadFile(RAW_URL, dest), /EPERM/, 'a folder that refuses everything is an error to show');
+});
+
 test('a finished download reports the hash it should be remembered by', async (t) => {
   const data = crypto.randomBytes(4096);
   const server = await serve(t, ranged(data));

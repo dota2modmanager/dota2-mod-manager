@@ -25,6 +25,33 @@ export const sha256 = (file: string): Promise<string> => new Promise((resolve, r
     .on('end', () => resolve(hash.digest('hex')));
 });
 
+/** The codes Windows gives for a file somebody else (an antivirus, another download) has open. */
+const BUSY = new Set(['EPERM', 'EACCES', 'EBUSY']);
+const isBusy = (err: unknown) => BUSY.has((err as NodeJS.ErrnoException | null)?.code || '');
+
+/** Do it, and again for about a second while the file is held. */
+async function whileBusy<T>(act: () => T | Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await act();
+    } catch (err) {
+      if (!isBusy(err) || attempt >= 4) throw err;
+      await new Promise((resolve) => { setTimeout(resolve, 100 * (attempt + 1)); });
+    }
+  }
+}
+
+/**
+ * A write stream that is really open. A stream reports a file it cannot open as an 'error' event,
+ * and one nobody listens for takes the whole app down: 5.0.0 crashed with EPERM on the .part that
+ * way. The listener stays for the stream's life; a failed write also rejects at its own callback.
+ */
+const openForWrite = (file: string, flags: string): Promise<fs.WriteStream> => new Promise((resolve, reject) => {
+  const out = fs.createWriteStream(file, { flags });
+  out.on('error', reject);
+  out.once('open', () => resolve(out));
+});
+
 /**
  * Download to a file, resuming where an interrupted attempt stopped.
  *
@@ -49,7 +76,8 @@ export async function downloadFile(url: string, dest: string, {
   log?: (msg: string) => void;
 } = {}): Promise<Download> {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
-  const part = `${dest}.part`;
+  let part = `${dest}.part`;
+  const spare = `${dest}.2.part`; // for a .part that stays held: see the open below
   /* A mirror that answers with bytes we cannot use has failed, exactly like one that does not
    * answer at all - and until 2026-09-10 only the second kind was treated that way. The whole
    * download was abandoned on the first wrong checksum, so a single stale copy on one mirror
@@ -107,9 +135,19 @@ export async function downloadFile(url: string, dest: string, {
     const totalHeader = Number(res.headers.get('content-length')) || 0;
     const total = totalHeader ? totalHeader + (resuming ? have : 0) : 0;
 
-    const out = fs.createWriteStream(part, { flags: resuming ? 'a' : 'w' });
     let loaded = have;
     if (!res.body) throw new Error(`HTTP ${res.status} with no body`);
+    let out: fs.WriteStream;
+    try {
+      out = await whileBusy(() => openForWrite(part, resuming ? 'a' : 'w'));
+    } catch (err) {
+      await res.body.cancel().catch(() => {});
+      if (!isBusy(err) || part === spare) throw err;
+      log(`${path.basename(part)} cannot be written (${(err as Error).message}), using another name`);
+      part = spare;
+      attempt--; // no mirror failed here
+      continue;
+    }
     const reader = res.body.getReader();
     try {
       for (;;) {
@@ -158,8 +196,10 @@ export async function downloadFile(url: string, dest: string, {
       throw bad;
     }
     dropKept();
-    fs.rmSync(dest, { force: true });
-    fs.renameSync(part, dest);
+    await whileBusy(() => {
+      fs.rmSync(dest, { force: true });
+      fs.renameSync(part, dest);
+    });
     return { path: dest, bytes: fs.statSync(dest).size, sha256: digest, resumedFrom: resuming ? have : 0 };
   }
 }

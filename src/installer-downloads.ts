@@ -88,8 +88,24 @@ export function downloadTarget(inst: Pick<Installer, 'downloadsDir'>, categoryId
   return { dest: path.join(destDir, safeName), key: `${categoryId}/${safeName}`, decoded, safeName };
 }
 
-/** The archive of a catalog mod on disk: from the cache when it is still what arrived, downloaded otherwise. */
-export async function download(inst: Installer, categoryId: string, fileRef: string, label?: string | null): Promise<string> {
+/** The downloads under way, by the file they write. */
+const underWay = new Map<string, Promise<string>>();
+
+/**
+ * The archive of a catalog mod on disk: from the cache when it is still what arrived, downloaded
+ * otherwise. One download of a file at a time: the 3D stage and an install ask for the same
+ * archive, and two downloads into one .part spoil each other. A second asker gets the first's.
+ */
+export function download(inst: Installer, categoryId: string, fileRef: string, label?: string | null): Promise<string> {
+  const { dest } = downloadTarget(inst, categoryId, fileRef);
+  const running = underWay.get(dest);
+  if (running) return running;
+  const mine = bring(inst, categoryId, fileRef, label).finally(() => { underWay.delete(dest); });
+  underWay.set(dest, mine);
+  return mine;
+}
+
+async function bring(inst: Installer, categoryId: string, fileRef: string, label?: string | null): Promise<string> {
   const { dest, key, decoded, safeName } = downloadTarget(inst, categoryId, fileRef);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const known = inst.downloadIndex()[key] || null;
