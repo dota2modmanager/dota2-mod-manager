@@ -526,6 +526,9 @@ impl Shell {
     fn escape(&mut self, cx: &mut Context<Self>) {
         if self.dialog.is_some() {
             self.close_dialog(false, cx);
+        } else if self.lib.menu.is_some() {
+            // ui/menu.ts: Escape closes the row menu too
+            self.lib.menu = None;
         } else if self.match_ui.open {
             self.open_match_dialog(false, cx);
         } else if self.help_open || self.open_dropdown.is_some() {

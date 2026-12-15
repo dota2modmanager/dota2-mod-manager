@@ -37,13 +37,15 @@ pub struct Dialog {
     pub danger: bool,
     /// a third button on the left of the two, with what it does
     pub extra: Option<(String, &'static str, Then)>,
+    /// promptDialog's allowEmpty: an emptied line is an answer too
+    empty_ok: bool,
     then: Then,
 }
 
 impl Dialog {
     /// confirmDialog: Cancel, and `ok` in red (or the theme's colour when not `danger`).
     pub fn confirm(text: String, ok: String, danger: bool, then: impl Fn(&mut Shell, &mut Context<Shell>) + 'static) -> Self {
-        Dialog { body: Body::Text(text), input: None, ok, cancel: Some(L!("Отмена")), danger, extra: None, then: Box::new(move |s, _, cx| then(s, cx)) }
+        Dialog { body: Body::Text(text), input: None, ok, cancel: Some(L!("Отмена")), danger, extra: None, empty_ok: false, then: Box::new(move |s, _, cx| then(s, cx)) }
     }
 
     /// promptDialog: the line comes back trimmed, and an empty one is a Cancel.
@@ -60,8 +62,9 @@ impl Dialog {
             cancel: Some(L!("Отмена")),
             danger: false,
             extra: None,
+            empty_ok: false,
             then: Box::new(move |s, v, cx| {
-                if let Some(v) = v.filter(|v| !v.trim().is_empty()) {
+                if let Some(v) = v {
                     then(s, v.trim().to_string(), cx)
                 }
             }),
@@ -70,7 +73,12 @@ impl Dialog {
 
     /// A box of lines with one button to close it.
     pub fn check(body: Body, ok: String) -> Self {
-        Dialog { body, input: None, ok, cancel: None, danger: false, extra: None, then: Box::new(|_, _, _| {}) }
+        Dialog { body, input: None, ok, cancel: None, danger: false, extra: None, empty_ok: false, then: Box::new(|_, _, _| {}) }
+    }
+
+    pub fn allow_empty(mut self) -> Self {
+        self.empty_ok = true;
+        self
     }
 
     pub fn with_extra(mut self, label: String, ic: &'static str, then: impl Fn(&mut Shell, &mut Context<Shell>) + 'static) -> Self {
@@ -92,7 +100,9 @@ impl Shell {
         let Some(d) = self.dialog.take() else { return };
         if yes {
             let v = d.input.as_ref().map(|i| i.read(cx).text().to_string());
-            (d.then)(self, v, cx);
+            if d.empty_ok || v.as_ref().is_none_or(|v| !v.trim().is_empty()) {
+                (d.then)(self, v, cx);
+            }
         }
         cx.notify();
     }

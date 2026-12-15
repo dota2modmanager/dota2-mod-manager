@@ -420,6 +420,18 @@ pub struct Installed {
     /// event:<id> for an event reward
     pub source: Option<String>,
     pub tags: Vec<Tag>,
+    /// slot_zones.rs: the part of the load order the mod keeps to (mods:list "zone")
+    pub zone_priority: bool,
+    /// the author published a newer version (mods:list updateAvailable)
+    pub update_available: bool,
+    /// a patch changed or removed the mod's files (mods:list prePatch)
+    pub pre_patch: bool,
+    /// heroes in one file (record.subjects)
+    pub subjects: u64,
+    /// the item pictures were taken out for good (record.noItemIcons)
+    pub no_item_icons: bool,
+    /// a lang *_dir.vpk: export, unpack and the item icons apply (record-actions.ts langDir)
+    pub lang_dir: bool,
 }
 
 /// A pack's member (types.ts Member).
@@ -621,6 +633,14 @@ pub fn installed_from(list: &Value, catalog: &CatalogData) -> (Vec<Installed>, V
                 matched: m["match"].as_array().is_some_and(|a| !a.is_empty()),
                 source: m["source"].as_str().map(str::to_string),
                 tags: record_tags(m, enabled),
+                zone_priority: m["zone"] == "priority",
+                update_available: m["updateAvailable"] == true,
+                pre_patch: m["prePatch"].is_object(),
+                subjects: m["subjects"].as_u64().unwrap_or(0),
+                no_item_icons: m["noItemIcons"] == true,
+                lang_dir: m["files"].as_array().into_iter().flatten().any(|f| {
+                    f["root"] == "lang" && f["relPath"].as_str().is_some_and(|p| p.to_lowercase().ends_with("_dir.vpk"))
+                }),
             }
         })
         .collect();

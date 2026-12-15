@@ -172,6 +172,8 @@ pub struct Shell {
     list_head: Option<pages::ListHead>,
     /// the confirm, prompt or check box open over the window
     dialog: Option<dialog::Dialog>,
+    /// files hanging over the window, waiting to drop (shell/drop.ts)
+    file_drag: bool,
 }
 
 impl Shell {
@@ -303,6 +305,7 @@ impl Shell {
             list_mods: vec![],
             list_head: None,
             dialog: None,
+            file_drag: false,
         };
         // MM_GPUI_PAGE=mymods | settings | cat:<category id> | mod:<category id>/<name>: where the window opens
         match std::env::var("MM_GPUI_PAGE").as_deref() {
@@ -474,6 +477,7 @@ impl Shell {
         self.call("settings:get", vec![], cx, |this, r, _| {
             if let Ok(v) = r {
                 this.settings = data::settings_from(&v);
+                this.lib.labels = pages::labels_from(&v["modLabels"]);
                 this.items_ui.looks = v["itemLooks"].as_array().cloned().unwrap_or_default();
                 this.dota_path = this.settings.game_path.clone();
                 theme::set_theme(&this.settings.theme);
@@ -650,6 +654,21 @@ impl Render for Shell {
             .line_height(gpui::relative(1.5))
             .text_size(px(TEXT_BASE))
             .text_color(text())
+            // shell/drop.ts: files dropped anywhere on the window, routed by what they are
+            .on_drag_move(cx.listener(|this, _: &gpui::DragMoveEvent<gpui::ExternalPaths>, _, cx| {
+                if !this.file_drag {
+                    this.file_drag = true;
+                    cx.notify();
+                }
+            }))
+            .on_file_drop_exit(cx.listener(|this, _, _, cx| {
+                this.file_drag = false;
+                cx.notify();
+            }))
+            .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| {
+                this.file_drag = false;
+                this.files_dropped(paths.paths(), cx);
+            }))
             // base.css .ambient: two soft blobs of the theme's colours in the corners, still
             // the wheel's glide listens first, before any pane takes the notch
             .child(canvas(|_, _, _| {}, |_, _, window, _| smooth_scroll::listen(window)).absolute().size_0())
@@ -668,6 +687,8 @@ impl Render for Shell {
             // over the windows: a look is named in a prompt over the hero's
             .children(self.dialog_layer(cx))
             .children(self.toasts(cx))
+            // feedback.css body.dropping: the hint over everything while files hang over the window
+            .children(self.drop_hint(cx))
             // a frameless window resizes from its edges
             .when(client, |d| {
                 d.child(

@@ -6,6 +6,8 @@ mod item_looks_pane;
 mod item_pedestal;
 mod item_slot;
 mod items;
+mod lib_menu;
+pub use lib_menu::labels_from;
 mod mod_window;
 pub mod my_mods;
 mod pad;

@@ -7,10 +7,11 @@
 use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
 
-use gpui::{div, prelude::*, px, AnyElement, Context, Div, FontWeight, SharedString, Stateful, Window};
+use gpui::{div, prelude::*, px, AnyElement, Context, Div, DragMoveEvent, FontWeight, SharedString, Stateful, Window};
 use serde_json::json;
 
 use super::home::section_h;
+use super::lib_menu::{file_label_key, order_places, rec_label_key, DragGhost, DragMod};
 use super::widgets::{btn, check_box, toggle_sw, view_title, Btn, Size};
 use crate::motion::{CardIn, Enters};
 use crate::chrome::ToastKind;
@@ -30,6 +31,14 @@ pub struct LibraryState {
     pub open: HashSet<String>,
     list: Option<(usize, u64, gpui::ListState)>,
     pub rewards: Rewards,
+    /// the row menu open over the list (lib_menu.rs, ui/menu.ts)
+    pub menu: Option<super::lib_menu::RowMenu>,
+    /// the user's own names for rows, modLabels (library/labels.ts)
+    pub labels: std::collections::HashMap<String, String>,
+    /// each ordered row's place and zone ends, recomputed on every draw (order.ts loadOrder)
+    pub order: std::collections::HashMap<String, (usize, bool, bool)>,
+    /// the row under a carried mod and which half of it the pointer is in (drag.ts)
+    pub drag_over: Option<(usize, bool)>,
 }
 
 /// views/library/rewards.ts: the road's count and the manifest's mods.
@@ -136,7 +145,9 @@ impl Shell {
         let shown: Vec<usize> = (0..self.installed.len())
             .filter(|&i| {
                 let m = &self.installed[i];
-                crate::data::matches(q, &format!("{} {}", m.name, m.sub)) || m.members.iter().any(|x| crate::data::matches(q, &x.name))
+                // order.ts listParts: the user's own name is searched too
+                let label = self.lib.labels.get(&rec_label_key(&m.id)).map_or("", String::as_str);
+                crate::data::matches(q, &format!("{} {} {label}", m.name, m.sub)) || m.members.iter().any(|x| crate::data::matches(q, &x.name))
             })
             .collect();
         let mut mods: Vec<usize> = shown.iter().copied().filter(|&i| !self.installed[i].cosmetic).collect();
@@ -166,12 +177,15 @@ impl Shell {
 
     pub fn my_mods_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         self.ask_rewards(cx);
+        self.lib.order = order_places(&self.lib_order());
         let items = self.lib_items();
         // what the rows show: a change of it measures them again, where they stand
         let mut h = std::collections::hash_map::DefaultHasher::new();
         for m in &self.installed {
             (&m.id, m.enabled, m.tags.len(), m.members.len(), self.lib.open.contains(&m.id)).hash(&mut h);
         }
+        // a name of the user's own can wrap the line
+        self.lib.labels.values().map(String::len).sum::<usize>().hash(&mut h);
         (self.external.len(), self.lib.rewards.mods.len(), self.lib.rewards.road, self.event_on, self.library_query.as_str()).hash(&mut h);
         let sig = h.finish();
         let state = match &self.lib.list {
@@ -188,6 +202,7 @@ impl Shell {
             None => gpui::ListState::new(items.len(), gpui::ListAlignment::Top, px(800.)),
         };
         self.lib.list = Some((items.len(), sig, state.clone()));
+        let scroll = state.clone();
         let list = gpui::list(
             state,
             cx.processor(move |this, ix: usize, window, cx| {
@@ -212,7 +227,25 @@ impl Shell {
             }),
         )
         .flex_1();
-        div().relative().flex_1().min_w_0().flex().flex_col().child(list).children(self.bulk_bar(cx))
+        div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            // drag.ts tick: the list scrolls itself near its edges
+            .on_drag_move(cx.listener(move |_, e: &DragMoveEvent<DragMod>, _, _| {
+                let (y, edge) = (e.event.position.y, px(76.));
+                let (top, bottom) = (e.bounds.top() + edge - y, y - (e.bounds.bottom() - edge));
+                if top > px(0.) {
+                    scroll.scroll_by(-top / 3.);
+                } else if bottom > px(0.) {
+                    scroll.scroll_by(bottom / 3.);
+                }
+            }))
+            .child(list)
+            .children(self.bulk_bar(cx))
+            .children(self.lib_menu_layer(cx))
     }
 
     /// The title, the toolbar, the rewards and the "select all" line (Toolbar.tsx).
@@ -495,6 +528,9 @@ impl Shell {
         let open = self.lib.open.contains(&id);
         let group = SharedString::from(format!("row-{id}"));
         let n = m.members.len();
+        // rows.ts: the user's own name leads, the one the mod came with goes under it
+        let label = self.lib.labels.get(&rec_label_key(&id)).cloned();
+        let place = self.lib.order.get(&id).map(|p| p.0);
         let mut name_line = div()
             .flex()
             .flex_wrap()
@@ -503,7 +539,7 @@ impl Shell {
             .gap_y(px(2.))
             .text_size(px(14.))
             .font_weight(FontWeight::SEMIBOLD)
-            .child(div().child(m.name.clone()))
+            .child(div().child(label.clone().map_or_else(|| m.name.clone(), Into::into)))
             .children(m.style_label.clone().map(|s| div().text_size(px(TEXT_XS)).text_color(primary()).child(format!("({s})"))));
         if m.pack {
             name_line = name_line.child(lib_tag(&Tag {
@@ -519,8 +555,11 @@ impl Shell {
         } else {
             m.sub.to_string()
         };
+        let meta = if label.is_some() { format!("{} · {meta}", m.name) } else { meta };
+        let menu_id = id.clone();
         let row = div()
             .id(SharedString::from(format!("lib-{id}")))
+            .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, e: &gpui::MouseDownEvent, _, cx| this.open_row_menu(&menu_id, e.position, cx)))
             .group(group.clone())
             .flex()
             .items_center()
@@ -531,8 +570,12 @@ impl Shell {
             .border_1()
             .when(selected, |d| d.border_color(primary()).bg(primary_dim()))
             .when(!selected, |d| d.border_color(border()).bg(surface()).hover(|s| s.border_color(border_strong()).bg(surface_hover())))
-            .child(if m.pak_no.is_some() {
+            .child(if let Some(from) = place {
+                let carried: SharedString = label.clone().map_or_else(|| m.name.clone(), Into::into);
                 div()
+                    .id(SharedString::from(format!("grip-{id}")))
+                    .cursor_grab()
+                    .on_drag(DragMod { id: id.clone(), from }, move |_, _, _, cx| cx.new(|_| DragGhost { name: carried.to_string() }))
                     .w(px(22.))
                     .h(px(30.))
                     .flex_none()
@@ -543,8 +586,9 @@ impl Shell {
                     .invisible()
                     .group_hover(group.clone(), |s| s.visible())
                     .child(icon("drag_indicator", 18.))
+                    .into_any_element()
             } else {
-                div().w(px(22.)).flex_none()
+                div().w(px(22.)).flex_none().into_any_element()
             })
             .child(if m.font {
                 div().w(px(18.)).flex_none().into_any_element()
@@ -641,7 +685,34 @@ impl Shell {
                     )
             });
         let members = (m.pack && open).then(|| self.pack_members(i, cx));
-        div().pb_2().child(row).children(members).into_any_element()
+        // where a carried mod would land: a line over or under this row
+        let line = place
+            .filter(|_| cx.has_active_drag())
+            .and_then(|at| self.lib.drag_over.filter(|o| o.0 == at))
+            .map(|(_, before)| {
+                let d = div().absolute().left_0().right_0().h(px(2.)).rounded_full().bg(primary());
+                if before { d.top(px(-5.)) } else { d.bottom(px(3.)) }
+            });
+        div()
+            .relative()
+            .pb_2()
+            .when_some(place, |d, at| {
+                d.on_drag_move(cx.listener(move |this, e: &DragMoveEvent<DragMod>, _, cx| {
+                    if !e.bounds.contains(&e.event.position) {
+                        return;
+                    }
+                    let over = Some((at, e.event.position.y < e.bounds.center().y));
+                    if this.lib.drag_over != over {
+                        this.lib.drag_over = over;
+                        cx.notify();
+                    }
+                }))
+                .on_drop(cx.listener(|this, drag: &DragMod, _, cx| this.drop_mod(drag, cx)))
+            })
+            .child(row)
+            .children(members)
+            .children(line)
+            .into_any_element()
     }
 
     /// `.lib-thumb`: the mod's picture, a pack's first four, or its category's glyph.
@@ -850,6 +921,9 @@ impl Shell {
         let pic = preview.map(|p| self.cover_in(Some(&p), RADIUS_XS, cx));
         let f: &External = &self.external[i];
         let key = f.key.clone();
+        // rows.ts externalRow: a foreign file can carry a name of the user's own too
+        let own = (!f.simple).then(|| self.lib.labels.get(&file_label_key(&key)).cloned()).flatten();
+        let k5 = key.clone();
         let (k1, k2, k3, k4) = (key.clone(), key.clone(), key.clone(), key.clone());
         let meta = div()
             .flex()
@@ -859,7 +933,11 @@ impl Shell {
             .text_color(muted())
             .children(f.file_name.clone().map(|n| div().child(n)))
             .children(f.size.clone().map(|n| div().child(n)))
-            .child(div().child(f.sub.clone()));
+            .child(div().child(match &own {
+                // under the user's own name, the name the app found for the file
+                Some(_) if f.file_name.as_ref() != Some(&f.name) => format!("{} · {}", f.name, f.sub),
+                _ => f.sub.to_string(),
+            }));
         let row = div()
             .flex()
             .items_center()
@@ -897,7 +975,7 @@ impl Shell {
                             .gap(px(8.))
                             .text_size(px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(f.name.clone())
+                            .child(own.unwrap_or_else(|| f.name.clone()))
                             .children(f.tags.iter().map(lib_tag)),
                     )
                     .child(meta),
@@ -919,6 +997,11 @@ impl Shell {
                     .when_some(f.adopt.clone(), |d, _title| {
                         d.child(btn(SharedString::from(format!("ext-adopt-{key}")), Btn::Primary, Size::Sm, Some("library_add_check"), L!("Принять")).on_click(
                             cx.listener(move |this, _, _, cx| this.adopt_external(&k2, cx)),
+                        ))
+                    })
+                    .when(!f.simple && !f.own, |d| {
+                        d.child(btn(SharedString::from(format!("ext-label-{key}")), Btn::Plain, Size::Sm, Some("edit"), L!("Подписать")).on_click(
+                            cx.listener(move |this, _, window, cx| this.ask_label_file(k5.clone(), window, cx)),
                         ))
                     })
                     .when(f.splittable, |d| {
@@ -987,7 +1070,7 @@ impl Shell {
     }
 
     /// record-actions.ts deleteRecord: asked first, a pack with everything in it.
-    fn ask_remove(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn ask_remove(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(m) = self.installed.iter().find(|m| m.id == id) else { return };
         let name = m.name.to_string();
         let text = if m.pack { L!("Удалить пак «{0}» со всеми модами внутри?", name) } else { L!("Удалить «{0}»?", name) };
@@ -1007,24 +1090,26 @@ impl Shell {
 
     /// The import buttons: the core opens the dialog and reports what came in (import.ts).
     fn import(&mut self, channel: &'static str, cx: &mut Context<Self>) {
-        self.call(channel, vec![], cx, |this, r, cx| {
-            let Ok(v) = r else { return };
-            if v["cancelled"] == true {
-                return;
-            }
-            if let Some(e) = v["error"].as_str() {
-                this.toast(e.to_string(), ToastKind::Error, cx);
-                return;
-            }
-            for e in v["errors"].as_array().into_iter().flatten() {
-                this.toast(format!("{}: {}", e["source"].as_str().unwrap_or(""), e["error"].as_str().unwrap_or("")), ToastKind::Error, cx);
-            }
-            let n = v["imported"].as_array().map_or(0, Vec::len);
-            if n > 0 {
-                this.toast(L!("Импортировано: {0} {1}", n, plural(n as i64, "мод", "мода", "модов")), ToastKind::Ok, cx);
-            }
-            this.load_library(cx);
-        });
+        self.call(channel, vec![], cx, |this, r, cx| this.import_result(r, cx));
+    }
+
+    /// import.ts: what came in and what did not, the same for the buttons and for dropped files.
+    pub fn import_result(&mut self, r: Result<serde_json::Value, String>, cx: &mut Context<Self>) {
+        let v = match r {
+            Ok(v) => v,
+            Err(e) => return self.toast(e, ToastKind::Error, cx),
+        };
+        if v["cancelled"] == true {
+            return;
+        }
+        for e in v["errors"].as_array().into_iter().flatten() {
+            self.toast(format!("{}: {}", e["source"].as_str().unwrap_or(""), e["error"].as_str().unwrap_or("")), ToastKind::Error, cx);
+        }
+        let n = v["imported"].as_array().map_or(0, Vec::len);
+        if n > 0 {
+            self.toast(L!("Импортировано: {0} {1}", n, plural(n as i64, "мод", "мода", "модов")), ToastKind::Ok, cx);
+        }
+        self.load_library(cx);
     }
 
     /// check.ts: what the app looked at so the mods reach the game, line by line.
