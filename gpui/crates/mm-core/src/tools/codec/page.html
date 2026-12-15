@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><script type="module">
+// what went wrong is sent back as the key and its arguments: the core has the translations
+window.L = (s, ...a) => '\u0001' + JSON.stringify([s.slice(1).reduce((t, x, i) => `${t}{${i}}${x}`, s[0]), a.map(String)]);
+const send = (to, body, headers) => fetch(to, { method: 'POST', body, headers });
+try {
+  const meta = await (await fetch('meta')).json();
+  const file = new File([await (await fetch('src')).blob()], meta.name, { type: meta.type });
+  if (meta.what === 'background') {
+    const { encodeBackground } = await import('./encode.ts');
+    let last = 0;
+    const r = await encodeBackground(file, (p) => { if (p - last >= 0.01) { last = p; void send('progress', String(p)); } });
+    await send('done', r.webm, { 'x-clip': [r.width, r.height, r.seconds].join() });
+  } else {
+    const { duration, songBytes } = await import('./song.ts');
+    const s = await duration(URL.createObjectURL(file));
+    await send('done', await songBytes(file, s), { 'x-clip': `0,0,${s}` });
+  }
+} catch (e) { await send('fail', e?.message || String(e)); }
+</script>

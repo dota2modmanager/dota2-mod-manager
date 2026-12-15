@@ -35,10 +35,19 @@ pub fn percent(part: f64) -> u32 {
 }
 
 impl Shell {
-    /// Runs `then` once ffmpeg is installed. If it is not, asks first, and only after a yes brings
-    /// it down (tools:install, the bar at the bottom shows the download). A system with no build
-    /// goes straight on: ffmpeg may be on its PATH, and if it is not the encode says so.
-    pub fn with_ffmpeg(&mut self, cx: &mut Context<Self>, then: Then) {
+    /// Runs `then` once there is a program that can do this file: the browser the system has, or ffmpeg.
+    pub fn with_codec(&mut self, path: String, cx: &mut Context<Self>, then: Then) {
+        self.call("media:ready", vec![json!(path)], cx, move |this, r, cx| match r {
+            Ok(v) if v["ready"] == true => then(this, cx),
+            Ok(_) => this.with_ffmpeg(cx, then),
+            Err(e) => this.toast(e, ToastKind::Error, cx),
+        });
+    }
+
+    /// Runs `then` once ffmpeg is installed, for a file the system's browser cannot read. If it is
+    /// not, asks first, and only after a yes brings it down (tools:install, the bar at the bottom
+    /// shows the download). A system with no build goes straight on, and the encode says what is missing.
+    fn with_ffmpeg(&mut self, cx: &mut Context<Self>, then: Then) {
         self.call("tools:state", vec![], cx, move |this, r, cx| {
             let (ready, available, bytes) = match &r {
                 Ok(v) => ffmpeg_row(v),

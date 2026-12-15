@@ -65,7 +65,7 @@ mod's window once the catalog is in.
 | Presets | As the web window: save, apply (asking for the item table first), install a received one, the share window, what is inside, the right-button menu, community presets. No picture of a preset yet |
 | Items | Heroes by attribute with their portraits, a hero's slots, each slot's items with their icons and rarity, chosen on several slots and put on in one write (`cosmetics:pickMany`), taken off with a press (`mods:remove`), a hero's sets put on whole (`cosmetics:pickSet`). Styles, effects, another item's effect, the item to replace, saved and random looks, dress all and undo, the gems' colours (`arcana:install`), each hero's pedestal, the looks match mode keeps out of the game marked as paused |
 | Profile | Sign-in, the head, works, links, badges, privacy, another person's page, moderation. Built and unit-tested, not looked at signed in |
-| Workshop | The screen; looks in a match, wards and couriers, Dota Plus and chat, hero grids, rank, an item's own colour, own menu background and music, the cursor, sounds, ability icons, portraits, HUD and effects editors. The editors open; none has installed anything yet. Not ported: own map, optimisation, hero paint. Pictures, video and songs in other formats go through ffmpeg (tools/ffmpeg.rs, fetched once after a question); its encoding has never been run |
+| Workshop | The screen; looks in a match, wards and couriers, Dota Plus and chat, hero grids, rank, an item's own colour, own menu background and music, the cursor, sounds, ability icons, portraits, HUD and effects editors. The editors open; none has installed anything yet. Not ported: own map, optimisation, hero paint. Pictures, video and songs in other formats are encoded by the browser the system already has, running the web window's own encode.ts and song.ts with no window (tools/browser_codec.rs: Edge on Windows, tried on a PNG, a JPEG, a WebM and a WAV). Linux takes the system's ffmpeg, then a Chromium. ffmpeg is fetched, after a question, only for what Edge cannot read (AVI, MKV, WMV, WMA), and has not been run |
 | Author's desk | Drafts, the five steps, the archive, updating a mod of one's own, the history, sending. The window sets no time limit on sending: the API answers only once the pull request is open, and the core waits 120 s for it (net_fetch.rs, #1011). Never sent for real from here; a build without the upload key only saves the archive |
 | Event | The road, sides, hide-and-seek, feed, rewards, gift code, the games and the snow. Seen signed out only |
 | Hero preview | On the Items screen: mm-render's frames from a thread of its own (pages/hero3d.rs), the portrait where it cannot draw. Only the portrait has been seen: the test copy of the game has no Vulkan shaders. None in the mod window |
@@ -168,7 +168,7 @@ Next, in rough order:
 5. Not ported: own map and optimisation (their live 3D is three.js in the web window), hero paint, 3D in the
    mod window, My mods' folder notices, the mod window's guides, and in Settings the interface scale, themes from a file, the
    problem report and the choice of the game's language.
-6. To try for real: sending a mod (needs a build with the upload key), Discord sign-in, ffmpeg on real files,
+6. To try for real: sending a mod (needs a build with the upload key), Discord sign-in, ffmpeg on real files, the encoding on Linux,
    the 3D stage with the game's Vulkan shaders, the sounds, each editor's install, the Event signed in, Linux.
 
 How we test the window without touching the desktop: run it on Xvfb with lavapipe

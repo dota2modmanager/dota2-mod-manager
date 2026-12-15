@@ -112,5 +112,6 @@ pub(crate) use schema::{
 };
 pub use schema::{schema_deploy, schema_merge, schema_service};
 pub(crate) use tools::{creator, resource_compiler, run_process, toolchain, vrf, wine, workshop_tools};
+pub use tools::browser_codec;
 pub(crate) use util::memo;
 pub use util::{data, js};

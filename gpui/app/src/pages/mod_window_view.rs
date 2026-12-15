@@ -237,6 +237,12 @@ impl Shell {
             for (ix, it) in p.items.iter().enumerate() {
                 let on = !p.hidden.contains(&it.key);
                 let k = it.key.clone();
+                // MenuPanels.tsx labelOf: only the tiles are named by the game
+                let label = match it.kind.as_str() {
+                    "art" => L!("Арт и герои ивента"),
+                    "block" => L!("Кнопки ивента внизу"),
+                    _ => it.title.clone(),
+                };
                 col = col.child(
                     div()
                         .id(("panel", ix))
@@ -246,7 +252,7 @@ impl Shell {
                         .py_1()
                         .cursor_pointer()
                         .text_size(px(13.))
-                        .child(it.title.clone())
+                        .child(label)
                         .child(super::widgets::toggle_sw(on, true))
                         .on_click(cx.listener(move |this, _, _, cx| this.toggle_menu_panel(k.clone(), cx))),
                 );
