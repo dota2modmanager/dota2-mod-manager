@@ -8,9 +8,10 @@ use mm_core::hero_preview::{fx_plan, Plan};
 use mm_core::hero_preview_fx::{preview_particles, FxPart, FxPlan, PlannedFx};
 use mm_core::hero_showcase::{hero_stage, portraits, showcase_entry};
 use mm_core::item_builder_assets::hero_model_path;
-use mm_core::particle_spec::{hero_loadout_particles, particle_def};
+use mm_core::model_particles::model_particle_entries;
+use mm_core::particle_spec::{bind_item_particle, hero_loadout_particles, particle_def};
 use mm_core::model_loadout::{all_sequences, idle_sequence, included_models, loadout_sequence, wearable_clip};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::animation::Animations;
 use crate::assembly::{assemble, Figure, Files};
@@ -52,6 +53,8 @@ pub struct Dress {
     pub hero: Worn,
     pub items: Vec<Worn>,
     pub pedestal: Option<String>,
+    /// The particles of the pedestal.
+    pub ground: Vec<PlannedFx>,
     /// How much larger than its model the hero is.
     pub scale: f32,
     /// The camera goes where everything is in sight, whatever the stage says.
@@ -68,6 +71,7 @@ pub fn dress(plan: &Plan, files: &Files, gems: &[Gem]) -> Dress {
         hidden: Some(hidden.to_vec()),
         clip,
     };
+    let (pedestal, stage) = (pedestal(&plan.stage), Stage::read(&entry.unwrap_or_default()));
     Dress {
         backdrop: Some(Backdrop::read(&plan.stage["backdrop"], files.game)),
         // an effect that cannot be planned is not worth the hero
@@ -75,10 +79,11 @@ pub fn dress(plan: &Plan, files: &Files, gems: &[Gem]) -> Dress {
         gems: gems.to_vec(),
         hero: worn(&plan.body, plan.body_skin, &plan.hidden, plan.clip.clone().or_else(|| Some(plan.idle.clone()))),
         items: plan.parts.iter().map(|p| worn(&p.model, p.skin, &p.hidden, p.clip.clone())).collect(),
-        pedestal: pedestal(&plan.stage),
+        ground: pedestal.as_deref().map(|p| ground(files, p, stage.fog)).unwrap_or_default(),
+        pedestal,
         scale: scale(&plan.stage),
         fit: false,
-        stage: Stage::read(&entry.unwrap_or_default()),
+        stage,
     }
 }
 
@@ -142,6 +147,7 @@ impl Loadout<'_> {
             },
             items: self.items.iter().map(item).collect(),
             pedestal: pedestal(&around),
+            ground: vec![],
             scale: scale(&around),
             fit: false,
             stage: Stage::read(&entry),
@@ -287,8 +293,8 @@ pub struct Air {
     step: i64,
     /// The hero's, then the items'; None for one without cloth.
     swings: Vec<Option<Swing>>,
-    /// Where everyone's bones are on the stage in the last frame, the hero's first, and the stage's
-    /// own turn.
+    /// Where everyone's bones are on the stage in the last frame, the hero's first and the
+    /// pedestal's last, and the stage's own turn.
     stands: Vec<Vec<Rows>>,
     root: Option<Rows>,
 }
@@ -299,6 +305,25 @@ fn stand_in(dress: &Dress) -> Option<&'static str> {
     let path = |fx: &PlannedFx| fx.def["path"].as_str().is_some_and(|p| p.ends_with("/wisp_ambient.vpcf"));
     let io = dress.hero.model.eq_ignore_ascii_case("models/heroes/wisp/wisp.vmdl");
     (io && dress.effects.iter().any(path)).then_some("io_color")
+}
+
+/// The particles a pedestal's model names: the fog on the usual one, the fire of an arcana's. The
+/// page gives the fog its hero's colour, as a point; its file has black there.
+fn ground(files: &Files, pedestal: &str, fog: [f32; 3]) -> Vec<PlannedFx> {
+    let mut read = |path: &str| (files.game)(path);
+    let mut out = Vec::new();
+    for l in model_particle_entries(read(&format!("{pedestal}_c")).as_deref()) {
+        if let Some(def) = particle_def(&mut read, &l.path, &mut 64, 0, &HashMap::new()) {
+            let mut def = bind_item_particle(&def, None, &l.config);
+            let points = def.pointer_mut("/tree/m_controlPointConfigurations/0/m_drivers");
+            if let Some(points) = points.and_then(Value::as_array_mut).filter(|_| l.path.ends_with("_groundfog.vpcf")) {
+                points.retain(|p| p["m_iControlPoint"] != 1);
+                points.push(json!({ "m_iControlPoint": 1, "m_iAttachType": "PATTACH_WORLDORIGIN", "m_vecOffset": fog }));
+            }
+            out.push(PlannedFx { part: -1, def });
+        }
+    }
+    out
 }
 
 /// The models of a dress, read and ready to be posed.
@@ -349,7 +374,8 @@ impl Dressed {
             Ok(part) => Some(self.placed.get(part).copied()?? + 1),
             Err(_) => Some(0),
         };
-        let worn: Vec<_> = dress.effects.iter().filter_map(|fx| Some((by(fx)?, fx))).collect();
+        let mut worn: Vec<_> = dress.effects.iter().filter_map(|fx| Some((by(fx)?, fx))).collect();
+        worn.extend(dress.ground.iter().map(|fx| (self.items.len() + 1, fx)));
         let hero = &self.hero;
         let file = (files.game)(&format!("{}_c", hero.worn.model)).unwrap_or_default();
         // his blades are drawn from one model, each with points of its own
@@ -372,7 +398,7 @@ impl Dressed {
 
     /// The particles go on by a time, on everyone as the last frame left them.
     pub fn blow_on(&self, effects: &mut Effects, air: &Air, seconds: f64) {
-        let all = std::iter::once(&self.hero).chain(&self.items).map(|b| &b.wearer).collect();
+        let all = std::iter::once(&self.hero).chain(&self.items).chain(&self.pedestal).map(|b| &b.wearer).collect();
         effects.update(seconds, &Wearers(all), &air.stands, &air.root.unwrap_or(STILL));
     }
 
@@ -459,17 +485,16 @@ impl Dressed {
                 cloth.bones(swing, stands, &body.model.bones, part);
             }
         });
-        let mut out = Vec::new();
-        if let Some(p) = &self.pedestal {
-            out.push(p.figure(&resting(&p.model.bones), &turned, &[]));
-        }
+        let ground = self.pedestal.as_ref().map(|p| (p, resting(&p.model.bones)));
+        let mut out: Vec<_> = ground.iter().map(|(p, stands)| p.figure(stands, &turned, &[])).collect();
         let everyone = std::iter::once(&self.hero).chain(&self.items);
         let lead = self.hero.playing(clip, seconds);
         out.extend(everyone.zip(&stands).enumerate().map(|(i, (body, stands))| {
             let own = if i == 0 { None } else { body.playing(None, seconds) };
             body.figure(stands, &turned, &[own, lead])
         }));
-        air.stands = stands.iter().map(|own| own.iter().map(|bone| joined(&turned, bone)).collect()).collect();
+        let all = stands.iter().chain(ground.iter().map(|(_, stands)| stands));
+        air.stands = all.map(|own| own.iter().map(|bone| joined(&turned, bone)).collect()).collect();
         air.root = Some(turned);
         out
     }

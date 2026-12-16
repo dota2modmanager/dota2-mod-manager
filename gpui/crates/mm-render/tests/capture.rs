@@ -251,7 +251,11 @@ fn the_frame_matches_the_capture() {
     };
     let items = ["belt", "anchor", "fish", "bracer"].map(|n| format!("models/heroes/tidehunter/tidehunter_{n}.vmdl"));
     let loadout = Loadout { hero: "npc_dota_hero_tidehunter", items: &items, effects: &[], seconds: 3.07321 };
-    let mut scene = loadout.scene(&files, &mut Library::default(), (1920, 1080), [0.0, 60.0, 1920.0, 1020.0]).unwrap();
+    let worn = loadout.dress(&files).unwrap();
+    // the game draws the particles after everything compared here
+    let worn = Dress { effects: vec![], ..worn };
+    let place = ((1920, 1080), [0.0, 60.0, 1920.0, 1020.0]);
+    let mut scene = worn.scene(loadout.seconds, &files, &mut Library::default(), place.0, place.1).unwrap();
     let draws = bundle.iter().filter(|d| !d["ib"].is_null() && d["eid"].as_u64().unwrap() <= 696);
     assert_eq!(scene.draws.len(), draws.count());
 
@@ -384,7 +388,7 @@ fn a_planned_hero_is_drawn_again_and_again() {
         let (plan, _) = staged(&text, &table, &[], hero, &[], &|m| panic!("{m}")).unwrap();
         let planned = start.elapsed();
         // particles go on by themselves, and the backdrop covers everything
-        let still = Dress { effects: vec![], backdrop: None, ..dress(&plan, &files, &[]) };
+        let still = Dress { effects: vec![], ground: vec![], backdrop: None, ..dress(&plan, &files, &[]) };
         let mut viewer = Viewer::open(gpu.clone(), &files, &mut library, &still).unwrap();
         println!("{hero}: planned in {planned:.0?}, open in {:.0?}", start.elapsed());
         let everything = plan.parts.len() + 2;

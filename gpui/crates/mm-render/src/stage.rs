@@ -34,6 +34,8 @@ pub struct Stage {
     pub specular_color: Vec3,
     pub specular_direction: Vec3,
     pub specular_power: f32,
+    /// The colour of the fog on the pedestal, up to 1.
+    pub fog: Vec3,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -126,6 +128,7 @@ impl Stage {
             specular_color: three("PortraitSpecularColor").unwrap_or([255.0; 3]),
             specular_direction: three("PortraitSpecularDirection").unwrap_or([0.0, 0.0, -1.0]),
             specular_power: one("PortraitSpecularPower").unwrap_or(16.0),
+            fog: three("GroundfogFXColor").unwrap_or([1.0; 3]),
         }
     }
 

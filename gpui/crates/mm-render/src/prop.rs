@@ -40,6 +40,7 @@ pub fn dress(models: &[(String, Option<String>)], effects: &[PlannedFx], files: 
         hero: models.first().map(worn).unwrap_or_default(),
         items: models.iter().skip(1).map(worn).collect(),
         pedestal: None,
+        ground: vec![],
         scale: 1.0,
         fit: true,
         stage: Stage::read(&HashMap::new()),
