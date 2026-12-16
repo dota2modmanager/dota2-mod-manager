@@ -44,6 +44,15 @@ struct ActiveStroke {
     mask: Vec<u8>,
     opts: StrokeOpts,
     last: (f32, f32),
+    /// What it has touched: left, top, right, bottom, the last two past the end.
+    touched: [usize; 4],
+}
+
+/// What was in a part of the layer before a change.
+struct Step {
+    /// Left, top, right, bottom, the last two past the end.
+    area: [usize; 4],
+    pixels: Vec<u8>,
 }
 
 /// Pure pixel state of the texture drawing canvas.
@@ -54,7 +63,7 @@ pub struct PaintCanvas {
     layer: Vec<u8>,
     /// `layer` composited over `base` in BGRA order for GPUI `RenderImage`, updated incrementally.
     composite_bgra: Vec<u8>,
-    history: VecDeque<Vec<u8>>,
+    history: VecDeque<Step>,
     stroke: Option<ActiveStroke>,
     /// Where the previous stroke ended, for Shift straight-line continuation.
     last: Option<(f32, f32)>,
@@ -149,7 +158,8 @@ impl PaintCanvas {
     }
 
     fn remember(&mut self) {
-        self.history.push_back(self.layer.clone());
+        let area = [0, 0, self.width as usize, self.height as usize];
+        self.history.push_back(Step { area, pixels: self.layer.clone() });
         while self.history.len() > UNDO_LIMIT {
             self.history.pop_front();
         }
@@ -164,7 +174,7 @@ impl PaintCanvas {
         self.remember();
         let px_count = (self.width as usize) * (self.height as usize);
         let start = if shift { self.last.unwrap_or((x, y)) } else { (x, y) };
-        self.stroke = Some(ActiveStroke { mask: vec![0u8; px_count], opts, last: (x, y) });
+        self.stroke = Some(ActiveStroke { mask: vec![0u8; px_count], opts, last: (x, y), touched: [usize::MAX, usize::MAX, 0, 0] });
         self.paint_segment(start, (x, y));
     }
 
@@ -186,6 +196,14 @@ impl PaintCanvas {
             return false;
         };
         self.last = Some(s.last);
+        // a whole layer is 16 MB on a 2048 texture: keep only what the stroke went over
+        if let Some(step) = self.history.back_mut() {
+            let [x0, y0, x1, y1] = s.touched;
+            let area = if x0 < x1 { s.touched } else { [0; 4] };
+            let row = self.width as usize * 4;
+            let lines = (y0.min(y1)..y1).flat_map(|y| &step.pixels[y * row + x0.min(x1) * 4..y * row + x1 * 4]);
+            *step = Step { area, pixels: lines.copied().collect() };
+        }
         true
     }
 
@@ -210,7 +228,11 @@ impl PaintCanvas {
         let Some(back) = self.history.pop_back() else {
             return false;
         };
-        self.layer = back;
+        let [x0, y0, x1, y1] = back.area;
+        let row = self.width as usize * 4;
+        for (y, line) in (y0..y1).zip(back.pixels.chunks_exact((x1 - x0).max(1) * 4)) {
+            self.layer[y * row + x0 * 4..y * row + x1 * 4].copy_from_slice(line);
+        }
         self.last = None;
         self.rebuild_composite();
         true
@@ -252,6 +274,9 @@ impl PaintCanvas {
             return;
         }
         let (x1, y1) = (x1 as u32, y1 as u32);
+        let before = &before.pixels;
+        let [l, t, r_, b_] = stroke.touched;
+        stroke.touched = [l.min(x0 as usize), t.min(y0 as usize), r_.max(x1 as usize + 1), b_.max(y1 as usize + 1)];
 
         let dx = b.0 - a.0;
         let dy = b.1 - a.1;
@@ -489,6 +514,23 @@ mod tests {
         }
         assert_eq!(count, UNDO_LIMIT);
         assert!(!c.undo());
+    }
+
+    #[test]
+    fn undo_puts_back_exactly_what_a_stroke_went_over() {
+        let mut c = solid_canvas(64, 48, [10, 20, 30]);
+        c.place_image(&image::RgbaImage::from_fn(64, 48, |x, y| image::Rgba([x as u8, y as u8, 7, 200])));
+        let (layer, seen) = (c.layer().to_vec(), c.composite_bgra().to_vec());
+        let opts = StrokeOpts { tool: DrawTool::Brush, color: [255, 0, 0], size: 9.0, opacity: 0.6 };
+        c.begin_stroke(5.0, 40.0, false, opts);
+        c.extend_stroke(70.0, 12.0);
+        c.end_stroke();
+        assert_ne!(c.layer(), layer);
+        // and one that went past the texture
+        c.begin_stroke(300.0, 300.0, false, opts);
+        c.end_stroke();
+        assert!(c.undo() && c.undo());
+        assert_eq!((c.layer(), c.composite_bgra()), (&layer[..], &seen[..]));
     }
 
     #[test]

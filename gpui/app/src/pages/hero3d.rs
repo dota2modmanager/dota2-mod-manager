@@ -71,6 +71,9 @@ pub(super) enum Subject {
 pub(super) struct Paint {
     pub values: BTreeMap<String, String>,
     pub worn: Vec<String>,
+    /// How many times a drawing on his textures was saved. Looks are compared as `Debug` prints them.
+    #[expect(dead_code)]
+    pub art: u64,
 }
 
 impl Subject {
@@ -300,7 +303,7 @@ impl Workshop {
         let mut painted = None;
         match subject {
             Subject::Hero { hero, slots, gems: set, paint } => {
-                if let Some(Paint { values, worn }) = paint {
+                if let Some(Paint { values, worn, .. }) = paint {
                     let of = (hero.clone(), worn.clone());
                     if self.layers.as_ref().is_none_or(|l| l.0 != of) {
                         let layers = owner_preview3d::paint_layers_for(owner, hero, &json!(worn))?;
@@ -670,7 +673,7 @@ impl Shell {
         if self.modal.is_some() {
             return div().size_full().flex().items_center().justify_center().child(fallback).into_any_element();
         }
-        let paint = self.paint.is_open().then(|| Paint { values: self.paint.values(), worn: self.paint.worn.clone() });
+        let paint = self.paint.is_open().then(|| Paint { values: self.paint.values(), worn: self.paint.worn.clone(), art: self.paint.art_version });
         // a drawing on a texture shows with no colour picked
         let paint = paint.filter(|p| !p.values.is_empty() || !self.paint.model.art_keys.is_empty());
         let subject = Subject::Hero { hero: hero.to_string(), slots: slots_of(self, hero), gems: gems_of(self, hero), paint };
