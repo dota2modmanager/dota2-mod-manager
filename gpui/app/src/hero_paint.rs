@@ -675,8 +675,10 @@ pub struct PaintModel {
     pub gems: Vec<PaintGem>,
     /// the model's textures as pictures with their zones, by file, as they come
     pub pictures: HashMap<String, PaintPartPicture>,
-    /// part keys that already have saved drawings on disk (paint:art), read-only here
+    /// part keys that have saved drawings on disk (paint:art)
     pub art_keys: Vec<String>,
+    /// a drawing changed since the pak was built (hero-paint.ts artChanged)
+    pub art_changed: bool,
 }
 
 impl Default for PaintModel {
@@ -694,6 +696,7 @@ impl Default for PaintModel {
             gems: vec![],
             pictures: HashMap::new(),
             art_keys: vec![],
+            art_changed: false,
         }
     }
 }
@@ -1190,7 +1193,7 @@ impl PaintModel {
                 off: true,
             };
         }
-        if self.same_as_installed(want) && self.art_keys.is_empty() {
+        if self.same_as_installed(want) && !self.art_changed && self.art_keys.is_empty() {
             return PaintAction { label: L!("Стоит"), icon: "check", off: true };
         }
         PaintAction {
@@ -1473,6 +1476,16 @@ mod tests {
         st.every(false);
         assert!(st.values().is_empty());
         assert!(st.action(&st.values(), false).off);
+
+        // art_changed enables the apply button even when colours match installed and art was cleared
+        st.every(true);
+        let inst = st.values();
+        st.installed = Some(inst.clone());
+        assert!(st.action(&inst, false).off);
+        st.art_changed = true;
+        assert!(!st.action(&inst, false).off);
+        st.art_changed = false;
+        assert!(st.action(&inst, false).off);
     }
 
     #[test]

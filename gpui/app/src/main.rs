@@ -22,6 +22,7 @@ mod match_pill;
 mod match_state;
 mod motion;
 mod pages;
+mod paint_canvas;
 mod previews;
 mod smooth_scroll;
 mod sound;
@@ -926,6 +927,7 @@ fn main() {
                 let shell = cx.new(Shell::new);
                 shell.update(cx, |shell, cx| shell.follow_window(window, cx));
                 shell.update(cx, |shell, cx| shell.lib_follow_window(window, cx));
+                shell.update(cx, |shell, cx| shell.paint_follow_window(window, cx));
                 shell.update(cx, |shell, cx| shell.preset_ui.init(cx));
                 shell.update(cx, |shell, cx| shell.creator.init(cx));
                 shell.update(cx, |shell, cx| shell.creator_follow_blur(window, cx));

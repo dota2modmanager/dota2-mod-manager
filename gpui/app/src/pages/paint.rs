@@ -1,16 +1,18 @@
 //! The hero recolour window (renderer/catalog/paint/PaintModal.tsx, PaintEditor.tsx, PaintTiles.tsx,
-//! renderer/views/hero-paint.ts): on the left the hero in 3D with his own layers under him, on the
-//! right the editor for the layer picked or for all of them, then his items and abilities as tiles,
-//! and the ValveResourceFormat note when needed. Reached from a hero's window in Items, and back.
-//! Texture drawing (PaintCanvas.tsx) is not ported here.
+//! PaintCanvas.tsx, renderer/views/hero-paint.ts): on the left the hero in 3D with his own layers
+//! under him, on the right either the editor and tiles or the texture drawing canvas, and the
+//! ValveResourceFormat note when needed. Reached from a hero's window in Items, and back.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use futures::StreamExt;
+use futures::channel::mpsc::{UnboundedSender, unbounded};
 use gpui::{
-    AnyElement, Context, FontWeight, Image, ImageFormat, ObjectFit, SharedString, Window, anchored, deferred, div,
-    hsla, img, prelude::*, px,
+    AnyElement, Context, CursorStyle, DispatchPhase, FontWeight, HitboxBehavior, Image, ImageFormat, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, RenderImage, SharedString, Window, anchored, canvas,
+    deferred, div, hsla, img, prelude::*, px,
 };
 use serde_json::{Value, json};
 
@@ -21,12 +23,13 @@ use super::pad::thumb;
 use super::widgets::{Btn, Size, btn};
 use crate::chrome::ToastKind;
 use crate::hero_paint::{
-    GRAD_LIGHT_DEFAULT, MATERIAL_PRESETS, PaintCell, PaintEditorModel, PaintGem, PaintModel,
-    PaintModelEditor, PaintMode, PaintPartPicture, READY_COLORS, SET_THEMES, TRIO_DARK, TRIO_LIGHT, Zone,
-    parse_installed, parse_layers, parse_part_picture, rgba_hex, shade_png, split_key,
+    GRAD_LIGHT_DEFAULT, MATERIAL_PRESETS, PaintCell, PaintEditorModel, PaintGem, PaintModel, PaintModelEditor,
+    PaintMode, PaintPartPicture, READY_COLORS, SET_THEMES, TRIO_DARK, TRIO_LIGHT, Zone, parse_installed, parse_layers,
+    parse_part_picture, part_name, rgba_hex, shade_png, split_key,
 };
 use crate::icons::icon;
 use crate::item_gems::{Rgb, from_hex, hsv, rgb_of, to_hex};
+use crate::paint_canvas::{DrawTool, LayerSnapshot, PaintCanvas, StrokeOpts, decode_data_uri, encode_png, png_data_uri};
 use crate::previews::from_data_uri;
 use crate::theme::*;
 use crate::{L, Shell};
@@ -50,6 +53,30 @@ pub enum PickerTarget {
     To,
     Dark,
     Layer(String),
+    Draw,
+}
+
+/// One queued background PNG encode + `paint:art:save` call.
+struct SaveJob {
+    epoch: u64,
+    seq: u64,
+    hero: String,
+    part_key: String,
+    snapshot: Option<LayerSnapshot>,
+}
+
+/// Active texture-drawing screen state (`PaintCanvas.tsx`).
+struct PaintDraw {
+    layer: String,
+    part: String,
+    tool: DrawTool,
+    color: String,
+    size: u32,
+    opacity: u8,
+    zoom: f32,
+    canvas: Option<PaintCanvas>,
+    image: Option<Arc<RenderImage>>,
+    load_seq: u64,
 }
 
 /// The paint window's state kept on `Shell`.
@@ -65,6 +92,8 @@ pub struct PaintUi {
     pub busy: bool,
     pub vrf: bool,
     pub getting_tool: bool,
+    /// Bumped after each completed `paint:art:save` so the 3D hero stage can reload textures.
+    pub art_version: u64,
     /// Decoded ability icons from `paint:icons`, by ability key.
     icons: HashMap<String, Arc<Image>>,
     /// Decoded small textures of model parts from `paint:parts`, by compiled texture path.
@@ -73,6 +102,19 @@ pub struct PaintUi {
     asked_parts: HashSet<String>,
     /// Shaded copies of portraits and ability icons, by `"{src}|{hex}|{mode}"`. `None` while shading.
     shaded: HashMap<String, Option<Arc<Image>>>,
+    /// Saved drawings as data URIs from `paint:art` and completed saves, by part key.
+    art_uris: HashMap<String, String>,
+    /// Unsaved / in-flight drawing layers by part key, keeping strokes across part switches.
+    art_pending: HashMap<String, (u64, Option<LayerSnapshot>)>,
+    /// Base texture PNG bytes from `paint:art:base`, by texture file (`None` while reading).
+    bases: HashMap<String, Option<Vec<u8>>>,
+    /// Open drawing canvas screen (`None`: normal colour editor and tiles).
+    drawing: Option<PaintDraw>,
+    /// Replaced drawing `RenderImage`s returned to GPUI's atlas on the next frame (`window.drop_image`).
+    stale_draw: Vec<Arc<RenderImage>>,
+    /// Sequential background saver channel (one PNG encode + `paint:art:save` at a time).
+    save_tx: Option<UnboundedSender<SaveJob>>,
+    save_seq: u64,
     pub picker: Option<PickerTarget>,
     picker_hsv: [f32; 3],
     opened: Instant,
@@ -92,10 +134,18 @@ impl Default for PaintUi {
             busy: false,
             vrf: true,
             getting_tool: false,
+            art_version: 0,
             icons: HashMap::new(),
             part_imgs: HashMap::new(),
             asked_parts: HashSet::new(),
             shaded: HashMap::new(),
+            art_uris: HashMap::new(),
+            art_pending: HashMap::new(),
+            bases: HashMap::new(),
+            drawing: None,
+            stale_draw: Vec::new(),
+            save_tx: None,
+            save_seq: 0,
             picker: None,
             picker_hsv: [0., 0., 1.],
             opened: Instant::now(),
@@ -113,6 +163,24 @@ impl PaintUi {
     /// What the window would put on now (`hero-paint-model.ts wantedValues`).
     pub fn values(&self) -> BTreeMap<String, String> {
         self.model.values()
+    }
+
+    fn retire_draw_image(&mut self) {
+        if let Some(old) = self.drawing.as_mut().and_then(|d| d.image.take()) {
+            self.stale_draw.push(old);
+        }
+    }
+
+    fn clear_drawing(&mut self) {
+        self.retire_draw_image();
+        self.drawing = None;
+        if self.picker == Some(PickerTarget::Draw) {
+            self.picker = None;
+        }
+    }
+
+    fn is_stroke_active(&self) -> bool {
+        self.drawing.as_ref().and_then(|d| d.canvas.as_ref()).is_some_and(PaintCanvas::is_drawing)
     }
 }
 
@@ -229,6 +297,10 @@ impl Shell {
         self.paint.part_imgs.clear();
         self.paint.asked_parts.clear();
         self.paint.shaded.clear();
+        self.paint.art_uris.clear();
+        self.paint.art_pending.clear();
+        self.paint.bases.clear();
+        self.paint.clear_drawing();
         self.paint.picker = None;
         self.paint.opened = Instant::now();
         self.paint.closing = None;
@@ -267,6 +339,7 @@ impl Shell {
     /// Back arrow: close the recolour window and return to the hero's window in Items.
     pub fn paint_back(&mut self, cx: &mut Context<Self>) {
         let Some(hero) = self.paint.hero.take() else { return };
+        self.paint.clear_drawing();
         self.paint.picker = None;
         self.paint.closing = None;
         if self.items_hero.as_deref() != Some(hero.as_str()) {
@@ -275,6 +348,23 @@ impl Shell {
             self.items_ui.closing = None;
             cx.notify();
         }
+    }
+
+    /// Ctrl+Z undo while the texture drawing canvas is open (`PaintCanvas.tsx`).
+    pub fn paint_follow_window(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        cx.observe_keystrokes(|this, e, _, cx| {
+            let mods = &e.keystroke.modifiers;
+            if this.paint.is_open()
+                && this.paint.drawing.is_some()
+                && e.action.is_none()
+                && (mods.control || mods.platform)
+                && !mods.alt
+                && (e.keystroke.key.eq_ignore_ascii_case("z") || e.keystroke.key == "я")
+            {
+                this.paint_draw_undo(cx);
+            }
+        })
+        .detach();
     }
 
     /// Close button or backdrop click: dismiss the modal overlay whole (`closeOverlay`).
@@ -363,6 +453,10 @@ impl Shell {
                 && let Some(obj) = v.as_object()
             {
                 this.paint.model.art_keys = obj.keys().cloned().collect();
+                this.paint.art_uris = obj
+                    .iter()
+                    .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
+                    .collect();
             }
         });
     }
@@ -494,6 +588,7 @@ impl Shell {
                 }
                 Ok(v) => {
                     this.paint.model.installed = Some(want);
+                    this.paint.model.art_changed = false;
                     this.load_library(cx);
                     let left = v["record"]["generated"]["left"].as_u64().unwrap_or(0);
                     if left > 0 {
@@ -522,6 +617,11 @@ impl Shell {
             Some(PickerTarget::To) => self.paint.model.editor_to(hex),
             Some(PickerTarget::Dark) => self.paint.model.editor_dark(hex),
             Some(PickerTarget::Layer(id)) => self.paint.model.set_color(&id, hex),
+            Some(PickerTarget::Draw) => {
+                if let Some(d) = &mut self.paint.drawing {
+                    d.color = hex.to_ascii_lowercase();
+                }
+            }
             None => {}
         }
     }
@@ -608,11 +708,18 @@ impl Shell {
 
     /// The paint window overlay drawn over the app (`main.rs`).
     pub fn paint_window_layer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        for old in std::mem::take(&mut self.paint.stale_draw) {
+            let _ = window.drop_image(old);
+        }
         let hero = self.paint.hero.clone()?;
         let p = match self.paint.closing {
             Some(at) if at.elapsed() >= CLOSE => {
                 self.paint.hero = None;
                 self.paint.closing = None;
+                self.paint.clear_drawing();
+                for old in std::mem::take(&mut self.paint.stale_draw) {
+                    let _ = window.drop_image(old);
+                }
                 return None;
             }
             Some(at) => 1. - ease_in(at.elapsed().as_secs_f32() / CLOSE.as_secs_f32()),
@@ -665,7 +772,7 @@ impl Shell {
             .child(close_button("paintCloseBtn").on_click(cx.listener(|this, _, _, cx| this.close_paint(cx))));
 
         let left = self.paint_left_column(hero, &label, left_w, window, cx);
-        let right = self.paint_right_column(right_w, on_count, total, cx);
+        let right = self.paint_right_column(right_w, vh, on_count, total, cx);
 
         let body = div()
             .flex_1()
@@ -829,8 +936,8 @@ impl Shell {
             .into_any_element()
     }
 
-    /// Right column: editor, all on/off, items, abilities, VRF note, general note.
-    fn paint_right_column(&mut self, width: f32, on_count: usize, total: usize, cx: &mut Context<Self>) -> AnyElement {
+    /// Right column: either the texture drawing screen, or editor + tiles + VRF note.
+    fn paint_right_column(&mut self, width: f32, vh: f32, on_count: usize, total: usize, cx: &mut Context<Self>) -> AnyElement {
         if self.paint.loading {
             return div()
                 .flex_1()
@@ -840,6 +947,9 @@ impl Shell {
                 .justify_center()
                 .child(icon("progress_activity", 28.).text_color(muted()))
                 .into_any_element();
+        }
+        if self.paint.drawing.is_some() {
+            return self.paint_draw_panel(width, vh, cx);
         }
         let editor_model = self.paint.model.editor_of();
         let editor = self.paint_editor(&editor_model, width - 12., cx);
@@ -1177,6 +1287,13 @@ impl Shell {
                 .child(div().w(px(36.)).flex_none().text_right().text_color(muted()).child(val.to_string()))
         });
 
+        let draw_open = m.model.as_ref().is_some_and(|me| !me.parts.is_empty()).then(|| {
+            div().flex().child(
+                btn("paintDrawOpen", Btn::Plain, Size::Sm, Some("brush"), L!("Рисовать на текстуре"))
+                    .on_click(cx.listener(|this, _, _, cx| this.paint_open_draw(cx))),
+            )
+        });
+
         let model_section = m.model.as_ref().map(|me| self.paint_model_editor(me, width - 32., cx));
 
         let modes_section = m.picture.then(|| {
@@ -1242,6 +1359,7 @@ impl Shell {
             .child(palette)
             .children(themes)
             .children(threshold)
+            .children(draw_open)
             .children(model_section)
             .children(modes_section)
             .into_any_element()
@@ -1689,6 +1807,742 @@ impl Shell {
             .child(digits);
         deferred(anchored().snap_to_window_with_margin(px(8.)).child(panel)).with_priority(2).into_any_element()
     }
+
+    /// Open the texture drawing screen for the selected model layer (`hero-paint.ts draw`).
+    fn paint_open_draw(&mut self, cx: &mut Context<Self>) {
+        let Some(sel) = self.paint.model.selected.as_deref() else { return };
+        let k = split_key(sel);
+        let Some(layer) = self.paint.model.layers.iter().find(|l| l.id == k.layer) else { return };
+        if layer.parts.is_empty() {
+            return;
+        }
+        // the part of that name is the model itself; the first by name may be an effect's shell
+        let part = k.part.unwrap_or_else(|| {
+            layer
+                .parts
+                .iter()
+                .find(|p| p.id.ends_with("_body") || p.id.ends_with("_body_color"))
+                .unwrap_or(&layer.parts[0])
+                .id
+                .clone()
+        });
+        let color = self.paint_draw_colors().into_iter().next().unwrap_or_else(|| "#c40f2c".to_string());
+        self.paint.clear_drawing();
+        self.paint.picker = None;
+        self.paint.drawing = Some(PaintDraw {
+            layer: k.layer,
+            part,
+            tool: DrawTool::Brush,
+            color,
+            size: 8,
+            opacity: 100,
+            zoom: 1.0,
+            canvas: None,
+            image: None,
+            load_seq: 1,
+        });
+        self.paint_load_draw_canvas(cx);
+        cx.notify();
+    }
+
+    /// Switch the part being drawn on inside the drawing screen.
+    fn paint_draw_part(&mut self, part: String, cx: &mut Context<Self>) {
+        if self.paint.drawing.as_ref().is_none_or(|d| d.part == part) {
+            return;
+        }
+        self.paint.retire_draw_image();
+        if let Some(d) = &mut self.paint.drawing {
+            d.part = part;
+            d.canvas = None;
+            d.load_seq = d.load_seq.wrapping_add(1);
+        }
+        if self.paint.picker == Some(PickerTarget::Draw) {
+            self.paint.picker = None;
+        }
+        self.paint_load_draw_canvas(cx);
+        cx.notify();
+    }
+
+    /// Leave the drawing screen back to the editor and tiles ("Готово").
+    fn paint_draw_done(&mut self, cx: &mut Context<Self>) {
+        self.paint.clear_drawing();
+        cx.notify();
+    }
+
+    /// Colours offered beside the brush picker (`hero-paint.ts drawModel`).
+    fn paint_draw_colors(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let candidates = [
+            Some(self.paint.model.all.as_str()),
+            self.paint.model.all_to.as_deref(),
+            self.paint.model.all_dark.as_deref(),
+            Some("#c40f2c"),
+            Some("#e8e4e0"),
+            Some("#17171d"),
+        ];
+        for hex in candidates.into_iter().flatten() {
+            let lower = hex.to_ascii_lowercase();
+            if !lower.is_empty() && !out.contains(&lower) {
+                out.push(lower);
+            }
+        }
+        out
+    }
+
+    /// Texture file path for the currently active drawing part.
+    fn paint_draw_file(&self) -> Option<String> {
+        let d = self.paint.drawing.as_ref()?;
+        self.paint
+            .model
+            .layers
+            .iter()
+            .find(|l| l.id == d.layer)
+            .and_then(|l| l.parts.iter().find(|p| p.id == d.part))
+            .map(|p| p.file.clone())
+    }
+
+    /// Ensure the active part's base texture is fetched once, then decode into `PaintCanvas` off the UI thread.
+    fn paint_load_draw_canvas(&mut self, cx: &mut Context<Self>) {
+        let Some(file) = self.paint_draw_file() else { return };
+        match self.paint.bases.get(&file) {
+            Some(Some(_)) => self.paint_build_draw_canvas(cx),
+            Some(None) => {}
+            None => {
+                self.paint.bases.insert(file.clone(), None);
+                let epoch = self.paint.epoch;
+                let backend = self.backend.clone();
+                let req_file = file.clone();
+                cx.spawn(async move |this, cx| {
+                    let res = cx
+                        .background_executor()
+                        .spawn(async move {
+                            let v = backend.call("paint:art:base", vec![json!(req_file)])?;
+                            let uri = v["picture"]
+                                .as_str()
+                                .filter(|s| !s.is_empty())
+                                .ok_or_else(|| L!("Не удалось прочитать текстуру"))?;
+                            decode_data_uri(uri).ok_or_else(|| L!("Не удалось прочитать текстуру"))
+                        })
+                        .await;
+                    let _ = this.update(cx, |this, cx| {
+                        if this.paint.epoch != epoch {
+                            return;
+                        }
+                        match res {
+                            Err(e) => {
+                                this.paint.bases.remove(&file);
+                                if this.paint_draw_file().as_deref() == Some(file.as_str()) {
+                                    this.paint.clear_drawing();
+                                }
+                                let msg = if e.is_empty() { L!("Не удалось прочитать текстуру") } else { e };
+                                this.toast(msg, ToastKind::Error, cx);
+                                cx.notify();
+                            }
+                            Ok(bytes) => {
+                                this.paint.bases.insert(file.clone(), Some(bytes));
+                                if this.paint_draw_file().as_deref() == Some(file.as_str()) {
+                                    this.paint_build_draw_canvas(cx);
+                                }
+                                cx.notify();
+                            }
+                        }
+                    });
+                })
+                .detach();
+            }
+        }
+    }
+
+    /// Decode base texture + existing art into a `PaintCanvas` and initial `RenderImage` on a background thread.
+    fn paint_build_draw_canvas(&mut self, cx: &mut Context<Self>) {
+        let Some(file) = self.paint_draw_file() else { return };
+        let Some(Some(base_bytes)) = self.paint.bases.get(&file).cloned() else { return };
+        let Some(d) = self.paint.drawing.as_ref() else { return };
+        let epoch = self.paint.epoch;
+        let load_seq = d.load_seq;
+        let part_key = format!("{}@{}", d.layer, d.part);
+        let pending = self.paint.art_pending.get(&part_key).map(|(_, snap)| snap.clone());
+        let saved_uri = if pending.is_none() { self.paint.art_uris.get(&part_key).cloned() } else { None };
+
+        cx.spawn(async move |this, cx| {
+            let built = cx
+                .background_executor()
+                .spawn(async move {
+                    let canvas = match pending {
+                        Some(Some(LayerSnapshot { width: pw, height: ph, rgba })) => {
+                            let base_img = image::load_from_memory(&base_bytes)
+                                .map_err(|e| e.to_string())?
+                                .to_rgba8();
+                            let (bw, bh) = base_img.dimensions();
+                            if bw == 0 || bh == 0 {
+                                return Err("empty texture".to_string());
+                            }
+                            if pw == bw && ph == bh {
+                                PaintCanvas::new(bw, bh, base_img.into_raw(), Some(rgba))
+                            } else {
+                                let mut c = PaintCanvas::new(bw, bh, base_img.into_raw(), None);
+                                if let Some(im) = image::RgbaImage::from_raw(pw, ph, rgba) {
+                                    c.place_image(&im);
+                                }
+                                c
+                            }
+                        }
+                        Some(None) => PaintCanvas::from_image_bytes(&base_bytes, None)?,
+                        None => {
+                            let art_bytes = saved_uri.as_deref().and_then(decode_data_uri);
+                            PaintCanvas::from_image_bytes(&base_bytes, art_bytes.as_deref())?
+                        }
+                    };
+                    let img = canvas_render_image(&canvas).ok_or_else(|| L!("Не удалось прочитать текстуру"))?;
+                    Ok::<(PaintCanvas, Arc<RenderImage>), String>((canvas, img))
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.paint.epoch != epoch {
+                    return;
+                }
+                let matches = this.paint.drawing.as_ref().is_some_and(|d| d.load_seq == load_seq);
+                if !matches {
+                    if let Ok((_, img)) = built {
+                        this.paint.stale_draw.push(img);
+                    }
+                    return;
+                }
+                match built {
+                    Err(e) => {
+                        this.paint.clear_drawing();
+                        let msg = if e.is_empty() { L!("Не удалось прочитать текстуру") } else { e };
+                        this.toast(msg, ToastKind::Error, cx);
+                    }
+                    Ok((canvas, img)) => {
+                        this.paint.retire_draw_image();
+                        if let Some(d) = &mut this.paint.drawing {
+                            d.canvas = Some(canvas);
+                            d.image = Some(img);
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn paint_refresh_draw_image(&mut self) {
+        let next = self.paint.drawing.as_ref().and_then(|d| d.canvas.as_ref()).and_then(canvas_render_image);
+        if let Some(img) = next {
+            self.paint.retire_draw_image();
+            if let Some(d) = &mut self.paint.drawing {
+                d.image = Some(img);
+            }
+        }
+    }
+
+    fn paint_draw_down(&mut self, x: f32, y: f32, shift: bool, alt: bool, cx: &mut Context<Self>) {
+        if self.paint.picker.is_some() {
+            self.paint.picker = None;
+        }
+        let Some(d) = &mut self.paint.drawing else { return };
+        let Some(c) = &mut d.canvas else { return };
+        if d.tool == DrawTool::Pipette || alt {
+            let rgb = c.pick(x, y);
+            d.color = to_hex(rgb).to_ascii_lowercase();
+            if d.tool == DrawTool::Pipette {
+                d.tool = DrawTool::Brush;
+            }
+            cx.notify();
+            return;
+        }
+        let color = from_hex(&d.color).unwrap_or([196, 15, 44]);
+        let opts = StrokeOpts { tool: d.tool, color, size: d.size as f32, opacity: d.opacity as f32 / 100. };
+        c.begin_stroke(x, y, shift, opts);
+        self.paint_refresh_draw_image();
+        cx.notify();
+    }
+
+    fn paint_draw_move(&mut self, x: f32, y: f32, cx: &mut Context<Self>) {
+        let changed = self
+            .paint
+            .drawing
+            .as_mut()
+            .and_then(|d| d.canvas.as_mut())
+            .is_some_and(|c| c.extend_stroke(x, y));
+        if changed {
+            self.paint_refresh_draw_image();
+            cx.notify();
+        }
+    }
+
+    fn paint_draw_up(&mut self, cx: &mut Context<Self>) {
+        let ended = self
+            .paint
+            .drawing
+            .as_mut()
+            .and_then(|d| d.canvas.as_mut())
+            .is_some_and(PaintCanvas::end_stroke);
+        if ended {
+            self.paint_enqueue_save(cx);
+            cx.notify();
+        }
+    }
+
+    fn paint_draw_undo(&mut self, cx: &mut Context<Self>) {
+        let undone = self
+            .paint
+            .drawing
+            .as_mut()
+            .and_then(|d| d.canvas.as_mut())
+            .is_some_and(PaintCanvas::undo);
+        if undone {
+            self.paint_refresh_draw_image();
+            self.paint_enqueue_save(cx);
+            cx.notify();
+        }
+    }
+
+    fn paint_draw_clear(&mut self, cx: &mut Context<Self>) {
+        let Some(c) = self.paint.drawing.as_mut().and_then(|d| d.canvas.as_mut()) else { return };
+        c.clear();
+        self.paint_refresh_draw_image();
+        self.paint_enqueue_save(cx);
+        cx.notify();
+    }
+
+    fn paint_draw_own_image(&mut self, cx: &mut Context<Self>) {
+        let Some(load_seq) = self.paint.drawing.as_ref().filter(|d| d.canvas.is_some()).map(|d| d.load_seq) else {
+            return;
+        };
+        let epoch = self.paint.epoch;
+        cx.spawn(async move |this, cx| {
+            let picked = cx
+                .background_executor()
+                .spawn(async move {
+                    let path = rfd::FileDialog::new()
+                        .set_title(L!("Своя картинка"))
+                        .add_filter("PNG, JPG, WebP", &["png", "jpg", "jpeg", "webp"])
+                        .pick_file()?;
+                    let bytes = std::fs::read(&path).ok()?;
+                    image::load_from_memory(&bytes).ok().map(|im| im.to_rgba8())
+                })
+                .await;
+            let Some(img) = picked else { return };
+            let _ = this.update(cx, |this, cx| {
+                if this.paint.epoch != epoch {
+                    return;
+                }
+                let Some(d) = this.paint.drawing.as_mut().filter(|d| d.load_seq == load_seq) else { return };
+                let Some(c) = d.canvas.as_mut() else { return };
+                c.place_image(&img);
+                this.paint_refresh_draw_image();
+                this.paint_enqueue_save(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Queue PNG encoding and `paint:art:save` off the UI thread, strictly one save at a time in order.
+    fn paint_enqueue_save(&mut self, cx: &mut Context<Self>) {
+        let Some(hero) = self.paint.hero.clone() else { return };
+        let Some(d) = self.paint.drawing.as_ref() else { return };
+        let Some(c) = d.canvas.as_ref() else { return };
+        let part_key = format!("{}@{}", d.layer, d.part);
+        let snapshot = c.snapshot_for_save();
+
+        self.paint.model.art_changed = true;
+        self.paint.save_seq = self.paint.save_seq.wrapping_add(1);
+        let seq = self.paint.save_seq;
+        self.paint.art_pending.insert(part_key.clone(), (seq, snapshot.clone()));
+
+        self.paint_ensure_saver(cx);
+        if let Some(tx) = &self.paint.save_tx {
+            let _ = tx.unbounded_send(SaveJob { epoch: self.paint.epoch, seq, hero, part_key, snapshot });
+        }
+    }
+
+    fn paint_ensure_saver(&mut self, cx: &mut Context<Self>) {
+        if self.paint.save_tx.is_some() {
+            return;
+        }
+        let (tx, mut rx) = unbounded::<SaveJob>();
+        self.paint.save_tx = Some(tx);
+        let backend = self.backend.clone();
+        cx.spawn(async move |this, cx| {
+            while let Some(job) = rx.next().await {
+                let backend = backend.clone();
+                let hero = job.hero.clone();
+                let part_key = job.part_key.clone();
+                let snapshot = job.snapshot;
+                let res = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let uri = match snapshot {
+                            Some(LayerSnapshot { width: w, height: h, rgba }) => {
+                                let png =
+                                    encode_png(w, h, &rgba).ok_or_else(|| L!("Не удалось сохранить рисунок"))?;
+                                Some(png_data_uri(&png))
+                            }
+                            None => None,
+                        };
+                        let arg = match &uri {
+                            Some(u) => json!(u),
+                            None => Value::Null,
+                        };
+                        backend.call("paint:art:save", vec![json!(hero), json!(part_key), arg])?;
+                        Ok::<Option<String>, String>(uri)
+                    })
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    if this.paint.epoch != job.epoch {
+                        return;
+                    }
+                    if this.paint.art_pending.get(&job.part_key).is_some_and(|(s, _)| *s == job.seq) {
+                        this.paint.art_pending.remove(&job.part_key);
+                    }
+                    match res {
+                        Err(e) => {
+                            let msg = if e.is_empty() { L!("Не удалось сохранить рисунок") } else { e };
+                            this.toast(msg, ToastKind::Error, cx);
+                        }
+                        Ok(uri) => {
+                            match uri {
+                                Some(u) => {
+                                    this.paint.art_uris.insert(job.part_key.clone(), u);
+                                    if !this.paint.model.art_keys.contains(&job.part_key) {
+                                        this.paint.model.art_keys.push(job.part_key.clone());
+                                    }
+                                }
+                                None => {
+                                    this.paint.art_uris.remove(&job.part_key);
+                                    this.paint.model.art_keys.retain(|k| k != &job.part_key);
+                                }
+                            }
+                            this.paint.art_version = this.paint.art_version.wrapping_add(1);
+                            // Re-read the part's small thumbnail and colour zones (hero-paint.ts saveArt).
+                            let k = split_key(&job.part_key);
+                            let file = this
+                                .paint
+                                .model
+                                .layers
+                                .iter()
+                                .find(|l| l.id == k.layer)
+                                .and_then(|l| l.parts.iter().find(|p| Some(p.id.as_str()) == k.part.as_deref()))
+                                .map(|p| p.file.clone());
+                            if let Some(f) = file {
+                                this.paint.asked_parts.remove(&f);
+                                this.paint_load_parts(&k.layer, cx);
+                            }
+                        }
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// `PaintCanvas.tsx`: texture drawing screen in place of the editor and tiles.
+    fn paint_draw_panel(&self, width: f32, vh: f32, cx: &mut Context<Self>) -> AnyElement {
+        let Some(d) = self.paint.drawing.as_ref() else {
+            return div().into_any_element();
+        };
+        let parts: Vec<(String, String)> = self
+            .paint
+            .model
+            .layers
+            .iter()
+            .find(|l| l.id == d.layer)
+            .map(|l| l.parts.iter().map(|p| (p.id.clone(), part_name(&p.id))).collect())
+            .unwrap_or_default();
+        let active_part = d.part.clone();
+        let tool = d.tool;
+        let color = d.color.clone();
+        let size = d.size;
+        let opacity = d.opacity;
+        let zoom = d.zoom;
+        let steps = d.canvas.as_ref().map_or(0, PaintCanvas::undo_steps);
+        let ready = d.canvas.is_some();
+        let colors = self.paint_draw_colors();
+
+        let head = div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .child(
+                btn("paintDrawDone", Btn::Plain, Size::Sm, Some("arrow_back"), L!("Готово"))
+                    .on_click(cx.listener(|this, _, _, cx| this.paint_draw_done(cx))),
+            )
+            .child(div().text_size(px(TEXT_SM)).font_weight(FontWeight::SEMIBOLD).child(L!("Рисунок на текстуре")));
+
+        let parts_row = (parts.len() > 1).then(|| {
+            let mut row = div().flex().flex_wrap().items_center().gap_1();
+            for (pid, pname) in parts {
+                let active = pid == active_part;
+                let id_for_click = pid.clone();
+                row = row.child(
+                    pill_button(SharedString::from(format!("paintDrawPart-{pid}")), active, false, 30., 999.)
+                        .child(pname)
+                        .on_click(cx.listener(move |this, _, _, cx| this.paint_draw_part(id_for_click.clone(), cx))),
+                );
+            }
+            row
+        });
+
+        let tools_meta = [
+            (DrawTool::Brush, "brush", L!("Кисть"), "paintToolBrush"),
+            (DrawTool::Eraser, "ink_eraser", L!("Ластик"), "paintToolEraser"),
+            (DrawTool::Pipette, "colorize", L!("Пипетка"), "paintToolPipette"),
+        ];
+        let mut tools_row = div().flex().flex_wrap().items_center().gap_2();
+        for (t, ic, name, id) in tools_meta {
+            let active = tool == t;
+            tools_row = tools_row.child(
+                pill_button(id, active, false, 30., 999.)
+                    .child(icon(ic, 15.).text_color(if active { primary() } else { muted() }))
+                    .child(name)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(d) = &mut this.paint.drawing {
+                            d.tool = t;
+                        }
+                        cx.notify();
+                    })),
+            );
+        }
+
+        tools_row = tools_row.child(self.paint_swatch("paintDrawColor", PickerTarget::Draw, &color, 28., false, cx));
+
+        let lower = color.to_ascii_lowercase();
+        for (i, hex) in colors.into_iter().enumerate() {
+            let c = rgba_hex(&hex, primary());
+            let active = lower == hex;
+            tools_row = tools_row.child(
+                div()
+                    .id(("paintDrawReady", i))
+                    .size(px(22.))
+                    .flex_none()
+                    .rounded_full()
+                    .bg(c)
+                    .border_1()
+                    .border_color(if active { white() } else { mix(c, 0.6, border()) })
+                    .when(active, |el| el.shadow(vec![shadow_of(c, 0., 0., 8.)]))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(d) = &mut this.paint.drawing {
+                            d.color = hex.clone();
+                        }
+                        this.paint.picker = None;
+                        cx.notify();
+                    })),
+            );
+        }
+
+        tools_row = tools_row
+            .child(
+                btn("paintDrawUndo", Btn::Ghost, Size::Sm, Some("undo"), L!("Отменить"))
+                    .when(steps == 0, |b| b.opacity(0.45))
+                    .when(steps > 0, |b| b.on_click(cx.listener(|this, _, _, cx| this.paint_draw_undo(cx)))),
+            )
+            .child(
+                btn("paintDrawClear", Btn::Ghost, Size::Sm, Some("delete"), L!("Стереть всё"))
+                    .when(!ready, |b| b.opacity(0.45))
+                    .when(ready, |b| b.on_click(cx.listener(|this, _, _, cx| this.paint_draw_clear(cx)))),
+            )
+            .child(
+                btn("paintDrawOwn", Btn::Ghost, Size::Sm, Some("upload"), L!("Своя картинка"))
+                    .when(!ready, |b| b.opacity(0.45))
+                    .when(ready, |b| b.on_click(cx.listener(|this, _, _, cx| this.paint_draw_own_image(cx)))),
+            );
+
+        let zoom_text = if ((zoom * 2.).round() as i32) % 2 == 0 {
+            format!("×{}", zoom.round() as i32)
+        } else {
+            format!("×{zoom:.1}")
+        };
+        let (slider_cols, _) = columns((width - 12.).max(SLIDER_MIN), SLIDER_MIN, SLIDER_GAP);
+        let draw_sliders = vec![
+            draw_slider_row(
+                L!("Размер"),
+                self.slider("paintDrawSize", (size.saturating_sub(1)) as f32 / 95., false, cx, |this, x, _, _| {
+                    if let Some(d) = &mut this.paint.drawing {
+                        d.size = (1. + x * 95.).round().clamp(1., 96.) as u32;
+                    }
+                }),
+                size.to_string(),
+            ),
+            draw_slider_row(
+                L!("Плотность"),
+                self.slider("paintDrawOpacity", (opacity.saturating_sub(5)) as f32 / 95., false, cx, |this, x, _, _| {
+                    if let Some(d) = &mut this.paint.drawing {
+                        d.opacity = (((5. + x * 95.) / 5.).round() * 5.).clamp(5., 100.) as u8;
+                    }
+                }),
+                format!("{opacity}%"),
+            ),
+            draw_slider_row(
+                L!("Масштаб"),
+                self.slider("paintDrawZoom", (zoom - 1.) / 5., false, cx, |this, x, _, _| {
+                    if let Some(d) = &mut this.paint.drawing {
+                        d.zoom = ((1. + x * 5.) * 2.).round().clamp(2., 12.) / 2.;
+                    }
+                }),
+                zoom_text,
+            ),
+        ];
+
+        let view_h = (vh * 0.52).max(260.);
+        let view_w = (width - 12.).max(200.);
+        let view_body: AnyElement = match (d.canvas.as_ref(), d.image.clone()) {
+            (Some(c), Some(image)) => {
+                let (tw, th) = (c.width(), c.height());
+                let aspect = tw as f32 / th.max(1) as f32;
+                let base_w = view_w.min(view_h * aspect);
+                let sheet_w = (base_w * zoom).max(1.);
+                let sheet_h = (sheet_w / aspect).max(1.);
+                let sheet = self.paint_draw_sheet(image, tw, th, sheet_w, sheet_h, cx);
+                if sheet_w <= view_w {
+                    div().w_full().min_h(px(view_h)).flex().justify_center().items_start().child(sheet).into_any_element()
+                } else {
+                    div().w(px(sheet_w)).h(px(sheet_h)).child(sheet).into_any_element()
+                }
+            }
+            _ => div()
+                .w_full()
+                .h(px(view_h))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon("progress_activity", 28.).text_color(muted()))
+                .into_any_element(),
+        };
+
+        let viewport = div()
+            .id("paintDrawView")
+            .flex_none()
+            .h(px(view_h))
+            .w_full()
+            .overflow_scroll()
+            .rounded(px(RADIUS_SM))
+            .border_1()
+            .border_color(border())
+            .bg(gpui::rgba(0x0000_0059))
+            .child(view_body);
+
+        let hint = div().text_size(px(TEXT_XS)).text_color(faint()).child(L!(
+            "Shift — прямая линия, Alt — взять цвет. Нарисованное хранится на этом компьютере; перекраска и материал накладываются и на него."
+        ));
+
+        div()
+            .id("paintDraw")
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .overflow_y_scroll()
+            .pr_2()
+            .pb_3()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(head)
+            .children(parts_row)
+            .child(tools_row)
+            .child(rows_of(draw_sliders, slider_cols, SLIDER_GAP))
+            .child(viewport)
+            .child(hint)
+            .into_any_element()
+    }
+
+    /// The scaled texture picture and pointer capture overlay over it.
+    fn paint_draw_sheet(
+        &self,
+        image: Arc<RenderImage>,
+        tw: u32,
+        th: u32,
+        sheet_w: f32,
+        sheet_h: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let shell = cx.entity();
+        let active = self.paint.is_stroke_active();
+        let (fw, fh) = (tw as f32, th as f32);
+        let overlay = canvas(
+            |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+            move |bounds, hitbox, window, _| {
+                window.set_cursor_style(CursorStyle::Crosshair, &hitbox);
+                let to_tex = move |p: gpui::Point<gpui::Pixels>| {
+                    let nx = f32::from(p.x - bounds.left()) / f32::from(bounds.size.width).max(1.);
+                    let ny = f32::from(p.y - bounds.top()) / f32::from(bounds.size.height).max(1.);
+                    (nx * fw, ny * fh)
+                };
+                let down_shell = shell.clone();
+                window.on_mouse_event(move |e: &MouseDownEvent, phase, window, cx| {
+                    if phase == DispatchPhase::Bubble && e.button == MouseButton::Left && hitbox.is_hovered(window) {
+                        cx.stop_propagation();
+                        let (x, y) = to_tex(e.position);
+                        down_shell.update(cx, |this, cx| {
+                            this.paint_draw_down(x, y, e.modifiers.shift, e.modifiers.alt, cx);
+                        });
+                    }
+                });
+                let up_shell = shell.clone();
+                window.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture && e.button == MouseButton::Left {
+                        up_shell.update(cx, |this, cx| {
+                            if this.paint.is_stroke_active() {
+                                this.paint_draw_up(cx);
+                            }
+                        });
+                    }
+                });
+                if active {
+                    let move_shell = shell.clone();
+                    window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
+                        if phase == DispatchPhase::Capture {
+                            let (x, y) = to_tex(e.position);
+                            let held = e.pressed_button == Some(MouseButton::Left);
+                            move_shell.update(cx, |this, cx| {
+                                if held {
+                                    this.paint_draw_move(x, y, cx);
+                                } else if this.paint.is_stroke_active() {
+                                    this.paint_draw_up(cx);
+                                }
+                            });
+                        }
+                    });
+                }
+            },
+        )
+        .absolute()
+        .size_full();
+
+        div()
+            .relative()
+            .flex_none()
+            .w(px(sheet_w))
+            .h(px(sheet_h))
+            .cursor(CursorStyle::Crosshair)
+            .child(img(image).size_full().object_fit(ObjectFit::Fill))
+            .child(overlay)
+            .into_any_element()
+    }
+}
+
+fn canvas_render_image(c: &PaintCanvas) -> Option<Arc<RenderImage>> {
+    let buf = image::RgbaImage::from_raw(c.width(), c.height(), c.composite_bgra().to_vec())?;
+    Some(Arc::new(RenderImage::new(vec![image::Frame::new(buf)])))
+}
+
+fn draw_slider_row(name: String, slider: AnyElement, value: String) -> AnyElement {
+    div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap_2()
+        .text_size(px(TEXT_XS))
+        .child(div().w(px(68.)).flex_none().text_color(muted()).child(name))
+        .child(div().flex_1().min_w(px(80.)).child(slider))
+        .child(div().w(px(40.)).flex_none().text_right().text_color(muted()).child(value))
+        .into_any_element()
 }
 
 fn section_head(ic: &str, title: String) -> gpui::Div {
