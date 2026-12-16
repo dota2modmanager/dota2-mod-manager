@@ -53,6 +53,20 @@ The pages call the core by channel name, the names `preload.js` lists and `rende
 (`backend.rs` has the call). `MM_GPUI_PAGE` also takes `mod:<category id>/<name>`, which opens that
 mod's window once the catalog is in.
 
+## Trying a build on Linux or macOS
+
+The `GPUI` workflow builds both on every push to `feat/gpui-port`; the programs are the run's
+artifacts (GitHub asks for a login to download them).
+
+- Linux x64, glibc 2.35 or newer (Mint 21, Ubuntu 22.04): unpack the `.tar.gz` and run `mm-gpui`. It
+  needs `libxkbcommon-x11-0` and a Vulkan driver.
+- macOS 11 or newer, `x64` for Intel and `arm64` for Apple silicon. The app is signed ad hoc, so
+  macOS blocks a downloaded copy: `xattr -cr "Dota 2 Mod Manager GPUI.app"` clears that. MoltenVK is
+  inside.
+- The 3D view runs the game's own Vulkan shaders, from the free "Vulkan support" add-on of Dota 2.
+  Vulkan is first opened in a separate process (`--gpu-probe`): MoltenVK aborts on a GPU it cannot
+  use, and the window then says there is no 3D instead of closing.
+
 ## What is ported
 
 | Screen | State |
@@ -112,10 +126,14 @@ build: 950 MB became 610 MB (620 MB in a release build). mimalloc did not help (
 several callers open their own copy of the game's VPK index (10 to 35 MB each), and one clones a
 whole KV3 tree.
 
-## Where we left off (2026-12-15)
+## Where we left off (2026-12-16)
 
 Done on this branch, latest first:
 
+- **The 3D hero follows the window** (`app/src/pages/hero3d.rs`): what is worn, a set being chosen, a
+  persona and the pedestal. It is told from what the core reads on its own (`Kept`).
+- **The problem report** (`app/src/pages/report.rs`), with pictures pasted or picked.
+- **Letters on macOS**: `gpui_platform` draws none without its `font-kit` feature.
 - **Match mode's pill and dialog** (`app/src/match_pill.rs`, `match_dialog.rs`): what Dota reports,
   Restart & play, the heroes planned before Dota starts, picked in the hub's grid, and the launch
   option. The notification's switch is left out until this window can show one, and so is the "New"
@@ -167,11 +185,13 @@ Next, in rough order:
 4. Resizing: check every page at 900x560 (the minimum) and around 1100 px, where the web window
    switches layouts (hub columns, wardrobe stage).
 5. Not ported: own map and optimisation (their live 3D is three.js in the web window),
-   the mod window's guides, and in Settings the interface scale, themes from a file, the
-   problem report and the choice of the game's language.
+   the mod window's guides, and in Settings the interface scale, themes from a file and the choice
+   of the game's language.
 6. To try for real: sending a mod (needs a build with the upload key), Discord sign-in, ffmpeg on real files,
-   the sounds, each editor's install, the Event signed in, Linux.
+   the sounds, the Event signed in, and Linux and macOS on a real desktop with the game: the workflow
+   only starts the window there.
 
 How we test the window without touching the desktop: run it on Xvfb with lavapipe
 (`VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`, `DISPLAY=:77`), drive it with xdotool on
-that display and grab it with `xwd -root`. Never send real input to the user's desktop.
+that display and grab it with `xwd -root`. Never send real input to the user's desktop. Ubuntu 22.04's lavapipe (Mesa 23.2) shows
+every GPUI window black; 24.04's draws it.
