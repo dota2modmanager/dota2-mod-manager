@@ -21,9 +21,9 @@ const SHEETS: u32 = 30;
 const SHEET_SAMPLER: u32 = 14;
 /// The textures of the layers, and how they are read: over and over, or once.
 const LAYERS: [u32; 5] = [31, 33, 34, 35, 36];
-/// The first layer once more, for a card that bends what is behind it, and where that one looks for
-/// what is behind.
-const BENDS: u32 = 32;
+/// The first layer once more, where a card looks for it that bends what is behind it or darkens it.
+const FIRST_AGAIN: u32 = 32;
+/// What is behind, for one that bends it.
 const BEHIND: u32 = 34;
 const BEHIND_SAMPLER: u32 = 16;
 const WRAPPED: u32 = 15;
@@ -137,7 +137,8 @@ impl Assembly<'_> {
         if card.bend.is_some() {
             bind(FRAME, BEHIND, Resource::Behind);
         }
-        let again = card.bend.as_ref().and(layers.first()).map(|image| (BENDS, image));
+        let again = layers.first().filter(|_| card.bend.is_some() || card.over == Over::Modulate);
+        let again = again.map(|image| (FIRST_AGAIN, image));
         for (binding, &image) in LAYERS.into_iter().zip(&layers).chain(again) {
             let format = self.scene.images[image].format;
             bind(PIXEL, binding, Resource::Image { image, format, opaque: false });

@@ -276,7 +276,10 @@ impl Card {
             Kind::Sprite(way) => vertex.push(("S_PARTICLE_ORIENTATION", way)),
             Kind::Trail | Kind::Rope => both.push(("S_DRAW_AS_TRAIL", 1)),
         }
-        let mut pixel = vec![("S_BLENDFRAMES_SEQ0", 1)];
+        // without a sheet the vertex shader says so with a -1, and past a slanted card's middle that is
+        // no longer exactly -1: the pixel would mix in a frame that is not there
+        let frames = self.layers.iter().any(|l| !l.sheet.is_empty());
+        let mut pixel = vec![("S_BLENDFRAMES_SEQ0", i64::from(frames))];
         // the fast path was never made for one that bends
         pixel.push(if self.bend.is_some() { ("S_REFRACT", 1) } else { ("D_FASTPATH", 1) });
         pixel.push(match self.over {
