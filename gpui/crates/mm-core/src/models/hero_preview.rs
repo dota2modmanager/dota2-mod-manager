@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 
 use crate::hero_preview_picks as picks;
 use crate::item_builder_assets::normalize_asset_path as norm;
-use crate::model_bodygroups::hidden_meshes;
+use crate::model_bodygroups::{first_choice, hidden_meshes};
 use crate::model_loadout::{self as loadout, Motion};
 
 type R<T> = Result<T, String>;
@@ -451,6 +451,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
         }
         None => authored_body_skin.unwrap_or(0.0),
     };
+    let picks_of: Vec<&String> = rows.iter().filter(|r| r.rec.is_some()).map(|r| &r.slot).collect();
     for x in parts.iter_mut() {
         for (slot, made) in &swaps {
             if *slot != x.slot {
@@ -460,7 +461,12 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
         let file = read(&compiled(&x.model));
         x.clip = loadout::wearable_clip(&loadout::all_sequences(read, file.as_deref()));
         if let Some(f) = &file {
-            x.hidden = hidden_meshes(f, &picks::wearable_groups(hides.get(&x.model), arcana_level))?;
+            let mut groups = picks::wearable_groups(hides.get(&x.model), arcana_level);
+            // an item chosen to be looked at is there even if the game shows it only in a fight
+            if let Some((group, choice)) = first_choice(f).filter(|_| picks_of.contains(&&x.slot)) {
+                groups.entry(group).or_insert(choice);
+            }
+            x.hidden = hidden_meshes(f, &groups)?;
         }
     }
     let body_file = read(&compiled(&body));

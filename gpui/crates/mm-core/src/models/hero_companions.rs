@@ -220,7 +220,9 @@ fn swaps(text: &[u8], slots: &[Value], library: &[Value], persona: bool) -> Resu
             continue;
         }
         let Some(&(start, _)) = worn.get("itemId").map(crate::js::string).and_then(|id| places.get(&id)) else { continue };
-        let visuals = crate::item_builder::item_visuals(text, start).map_err(|e| e.to_string())?.unwrap_or_default();
+        // most items have no block of visuals at all
+        let visuals = crate::item_builder::item_visuals(text, start).map_err(|e| e.to_string())?;
+        let visuals = visuals.filter(|v| !v.is_empty()).unwrap_or_else(|| b"\"visuals\" { }".to_vec());
         let style = worn.get("effectId").and_then(Value::as_str).map_or(0, crate::item_builder_styles::style_of);
         let visuals = crate::item_builder_styles::with_style(&visuals, style).map_err(|e| e.to_string())?.0;
         let fields = crate::schema::item_fields(text, start).map_err(|e| e.to_string())?;

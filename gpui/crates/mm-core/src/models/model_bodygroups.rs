@@ -144,8 +144,41 @@ pub fn hidden_meshes(model: &[u8], groups: &IndexMap<String, f64>) -> Result<Vec
     Ok(out)
 }
 
+/// For a model that shows nothing until the game turns a group on (Timbersaw's reactive armor, the
+/// spear Mars calls out of smoke): the group and the choice that show its first mesh. None for any
+/// other model.
+pub fn first_choice(model: &[u8]) -> Option<(String, f64)> {
+    let kv = kv3::read(crate::resource::data_block(model).ok()?).ok()?;
+    let list = |name: &str| match &kv.root.get(name)?.value {
+        Value::Array { items, .. } => Some(items),
+        _ => None,
+    };
+    let bits = |n: &Node| round(kv.number_of(n).unwrap_or(0.0)) as i128;
+    let (made, levels) = (default_mask(&kv)?, list("m_refLODGroupMasks")?);
+    let near = || list("m_refMeshGroupMasks").into_iter().flatten().zip(levels).filter(|(_, l)| bits(l) & 1 != 0);
+    if near().any(|(m, _)| bits(m) & made != 0) {
+        return None;
+    }
+    let (first, _) = near().next()?;
+    list("m_meshGroups")?.iter().enumerate().filter(|(bit, _)| bits(first) >> bit & 1 != 0).find_map(|(_, n)| {
+        let c = choice().captures(n.as_str()?)?;
+        Some((c[1].to_lowercase(), c[2].parse().ok()?))
+    })
+}
+
 #[cfg(test)]
 mod tests {
+    /// On the game's own files (MM_TEST_PAK01): Mars's own spear is out of sight until he strikes, his
+    /// shield is not.
+    #[test]
+    fn a_model_that_shows_nothing_names_the_choice_that_shows_it() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let choice = |m: &str| super::first_choice(&ix.read(m).unwrap().unwrap());
+        assert_eq!(choice("models/heroes/mars/mars_spear.vmdl_c"), Some(("spear".to_string(), 1.0)));
+        assert_eq!(choice("models/heroes/mars/mars_shield.vmdl_c"), None);
+    }
+
     /// On the game's own files (MM_TEST_PAK01): Monkey King's arcana head draws none of its crowns
     /// while no one sets its "arcana" group, and draws the one a choice names.
     #[test]
