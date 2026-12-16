@@ -63,7 +63,14 @@ pub struct Motion {
 /// Who stands on the stage.
 #[derive(Debug)]
 pub(super) enum Subject {
-    Hero { hero: String, slots: Vec<Value>, gems: Vec<Gem>, paint: Option<Paint> },
+    Hero {
+        hero: String,
+        slots: Vec<Value>,
+        gems: Vec<Gem>,
+        paint: Option<Paint>,
+        #[expect(dead_code, reason = "read through Debug: the core reads these itself, so only their change matters")]
+        kept: Kept,
+    },
     /// A hero in the game's own items with a mod's files in them.
     Mod { category: String, file: String, hero: String },
     /// One of the models of a mod of the world.
@@ -75,6 +82,28 @@ pub(super) enum Subject {
         #[expect(dead_code, reason = "read through Debug, which is how one subject is told from another")]
         play: u32,
     },
+}
+
+/// What the core reads of the hero on its own when it opens them: what each slot wears (item, effect
+/// key, the item it is drawn instead of) and the hero's own pedestal.
+#[derive(Debug)]
+pub(super) struct Kept {
+    #[expect(dead_code)]
+    worn: Vec<(Option<String>, String, String)>,
+    #[expect(dead_code)]
+    pedestal: (Option<String>, i64, bool),
+}
+
+fn kept_of(sh: &Shell, hero: &str) -> Kept {
+    let worn = |data: &crate::items_data::ItemsData| {
+        let slots = data.hero(hero).map_or(&[][..], |h| &h.all);
+        slots.iter().filter_map(|&i| data.slots.get(i)).map(|s| (s.picked.clone(), s.picked_effect.clone(), s.picked_target.clone())).collect()
+    };
+    let st = &sh.settings;
+    Kept {
+        worn: sh.items.as_ref().map(worn).unwrap_or_default(),
+        pedestal: (st.pedestals.get(hero).cloned(), st.pedestal_heights.get(hero).copied().unwrap_or(0), st.pedestal_hide_base),
+    }
 }
 
 /// The colours of the recolour window (paint.rs), as it would send them to be installed.
@@ -199,27 +228,44 @@ impl Hero3d {
     }
 }
 
-/// The slots of the hero as render3d:open takes them: each with its stock item, and what is
-/// being tried on (views/item-drafts.ts).
+/// The slots of the hero as render3d:open takes them (views/item-drafts.ts heroPreview): each with
+/// its stock item, and what is being tried on: the choice waiting on it, or the piece of the set
+/// chosen among the sets. A persona's slots too, which dress its body.
 fn slots_of(sh: &Shell, hero: &str) -> Vec<Value> {
     let Some(data) = sh.items.as_ref() else { return vec![] };
     let Some(h) = data.hero(hero) else { return vec![] };
     let waiting = sh.items_ui.drafts.waiting(data, &h.slots);
+    let set = sh.items_ui.staged_set.as_ref().filter(|_| sh.items_view == super::ItemView::Sets);
+    let set = set.and_then(|id| data.sets.iter().find(|s| &s.id == id));
+    let piece = |slot: &str| set?.wears.iter().find(|w| w.0 == slot).map(|w| w.1.as_str());
     h.slots
         .iter()
         .filter_map(|&i| {
             let s = data.slots.get(i)?;
-            if s.persona.is_some() || s.ability_fx {
+            if s.ability_fx {
                 return None;
             }
-            let stock = s.target_id.clone()?;
-            let mut v = json!({ "slot": s.slot, "stock": stock });
-            if let Some(p) = waiting.iter().find(|p| p["slot"] == s.slot.as_str()) {
+            let own = s.target_id.as_deref()?;
+            let mut v = json!({ "slot": s.slot, "stock": own });
+            if sh.items_view == super::ItemView::Slot(i) && s.form != 0 {
+                v["form"] = json!(s.form);
+            }
+            let mut instead = s.picked_target.as_str();
+            if let Some(item) = piece(&s.slot) {
+                instead = "";
+                if s.picked.as_deref() != Some(item) {
+                    v["tryOn"] = json!({ "itemId": item, "effectId": "" });
+                }
+            } else if let Some(p) = waiting.iter().find(|p| p["slot"] == s.slot.as_str()) {
                 let mut try_on = json!({ "itemId": p["itemId"], "effectId": p["effectId"].as_str().unwrap_or("") });
                 if let Some(t) = p.get("targetItemId") {
                     try_on["targetItemId"] = t.clone();
                 }
+                instead = p["targetItemId"].as_str().unwrap_or("");
                 v["tryOn"] = try_on;
+            }
+            if !instead.is_empty() {
+                v["stock"] = json!(instead);
             }
             Some(v)
         })
@@ -338,7 +384,7 @@ impl Workshop {
         let (mut plan, mut props, mut gems, mut models) = (None, (vec![], vec![]), &[][..], (vec![], 0));
         let mut painted = None;
         match subject {
-            Subject::Hero { hero, slots, gems: set, paint } => {
+            Subject::Hero { hero, slots, gems: set, paint, .. } => {
                 if let Some(Paint { values, worn, .. }) = paint {
                     let of = (hero.clone(), worn.clone());
                     if self.layers.as_ref().is_none_or(|l| l.0 != of) {
@@ -727,7 +773,7 @@ impl Shell {
         let paint = self.paint.is_open().then(|| Paint { values: self.paint.values(), worn: self.paint.worn.clone(), art: self.paint.art_version });
         // a drawing on a texture shows with no colour picked
         let paint = paint.filter(|p| !p.values.is_empty() || !self.paint.model.art_keys.is_empty());
-        let subject = Subject::Hero { hero: hero.to_string(), slots: slots_of(self, hero), gems: gems_of(self, hero), paint };
+        let subject = Subject::Hero { hero: hero.to_string(), slots: slots_of(self, hero), gems: gems_of(self, hero), paint, kept: kept_of(self, hero) };
         self.stage3d(subject, fallback, Look { note: L!("Читаю героя и шейдеры из игры…"), cover: false }, window, cx)
     }
 

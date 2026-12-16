@@ -40,6 +40,8 @@ pub struct ItemSlot {
     pub persona: Option<bool>,
     /// an ability's effects, a slot without a model
     pub ability_fx: bool,
+    /// the form of the hero its items dress (CosmeticSlot.form), 0 for the plain one
+    pub form: u64,
     /// id and name of each effect it offers, None until `cosmetics:effects` said
     pub effects: Option<Vec<(String, String)>>,
 }
@@ -237,6 +239,7 @@ pub fn parse_items(v: &Value) -> ItemsData {
             target_id: text(&s["targetId"]),
             persona: s["persona"].is_object().then(|| s["persona"]["part"] == true),
             ability_fx: s["abilityFx"].as_f64().is_some_and(|n| n != 0.),
+            form: s["form"].as_u64().unwrap_or(0),
             effects: None,
         });
         match data.heroes.iter_mut().find(|h| h.id == hero) {
