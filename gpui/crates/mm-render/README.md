@@ -229,6 +229,6 @@ models: link the real game into a jailed folder, as `tools/site/site-shots.mjs` 
 
 1. **The other windows that show a hero:** the recolour window.
 2. **What the frame lacks:** translucent materials compared with the game.
-3. **The rest of the preview:** the particles listed above, the specks of dust in the light, then the map.
+3. **The rest of the preview:** the particles listed above, then the map.
 4. **Without the add-on:** tell the player what to install. three.js stays until this is ready.
 5. Find `materialsystem2` on Linux and macOS, and try AMD and Intel cards.

@@ -60,7 +60,7 @@ mod's window once the catalog is in.
 | Title bar, status bar | Match mode's pill and dialog, with "Plan to play as"; tabs, the Mods switch (`mods:setMaster`), Play (`game:launch`), the progress bar, the search across the catalog |
 | Catalog | Category rail, front page (recently added, category tiles), a category's mod cards |
 | Mod window | Laid out as ModModal.tsx: the head with the actions, the picture beside the styles, the text, the author and the numbers. Sounds play (sound.rs), a background's video opens in the system's player. A hero's mod stands on the hero and a world model's by itself in 3D (pages/stage3d.rs); no guides, saving of an own pack |
-| My mods | As the web window: switches, packs, foreign files, import by button or drop, load order, the right-button menu, names of the user's own, the items inside any VPK with a switch each, adding to a pack, what covers what, keys over the rows. The notices over the list, the rows' pictures. No folder notices (FolderBanners.tsx), and the install check lacks their lines; the menu opens the window that built a mod, all but the map's looks |
+| My mods | As the web window: switches, packs, foreign files, import by button or drop, load order, the right-button menu, names of the user's own, the items inside any VPK with a switch each, adding to a pack, what covers what, keys over the rows. The notices over the list, with those about the game's folder, Minify, the launch options and the repair after a patch; the install check with the same causes; the rows' pictures. The menu opens the window that built a mod, all but the map's looks |
 | Settings | All of SettingsScreen.tsx's blocks but the interface scale, themes from a file and the problem report; the game language is shown only |
 | Presets | As the web window: save, apply (asking for the item table first), install a received one, the share window, what is inside, the right-button menu, community presets. No picture of a preset yet |
 | Items | Heroes by attribute with their portraits, a hero's slots, each slot's items with their icons and rarity, chosen on several slots and put on in one write (`cosmetics:pickMany`), taken off with a press (`mods:remove`), a hero's sets put on whole (`cosmetics:pickSet`). Styles, effects, another item's effect, the item to replace, saved and random looks, dress all and undo, the gems' colours (`arcana:install`), each hero's pedestal, the looks match mode keeps out of the game marked as paused |
@@ -167,7 +167,7 @@ Next, in rough order:
 4. Resizing: check every page at 900x560 (the minimum) and around 1100 px, where the web window
    switches layouts (hub columns, wardrobe stage).
 5. Not ported: own map and optimisation (their live 3D is three.js in the web window),
-   My mods' folder notices, the mod window's guides, and in Settings the interface scale, themes from a file, the
+   the mod window's guides, and in Settings the interface scale, themes from a file, the
    problem report and the choice of the game's language.
 6. To try for real: sending a mod (needs a build with the upload key), Discord sign-in, ffmpeg on real files,
    the sounds, each editor's install, the Event signed in, Linux.

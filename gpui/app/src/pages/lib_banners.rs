@@ -1,11 +1,12 @@
-//! The banners over My mods (renderer/library/Banners.tsx, views/library/build.ts banners(),
-//! views/library/actions.ts banner, styles/feedback.css .banner): why mods are not in the game,
-//! each with at most one thing to do about it. The folder banners (FolderBanners.tsx) are not here.
+//! The banners over My mods (renderer/library/Banners.tsx, FolderBanners.tsx,
+//! views/library/build.ts banners(), views/library/actions.ts banner, styles/feedback.css .banner):
+//! why mods are not in the game, each with at most one thing to do about it.
 
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, SharedString, Window};
 use serde_json::{json, Value};
 
 use super::lib_data::is_delisted;
+use super::lib_folder::{folder_banners, folder_model, FolderAction, FolderModel};
 use super::widgets::{btn, Btn, Size};
 use crate::chrome::ToastKind;
 use crate::data::TagKind;
@@ -15,11 +16,15 @@ use crate::icons::icon;
 use crate::theme::*;
 use crate::{Shell, L};
 
-/// What the banners read beyond the list: `patch:state` and the signed config's marks.
+/// What the banners read beyond the list: `patch:state`, signed config marks, `settings:get` and `patch:repairState`.
 #[derive(Default)]
 pub struct BannerFacts {
     pub patch: Value,
     pub issues: Vec<Value>,
+    pub settings: Value,
+    pub repair: Value,
+    /// bumped whenever any banner input changes, so `gpui::list` remeasures `Item::Head`
+    pub rev: u64,
 }
 
 /// build.ts banners(): the patch's part of it.
@@ -71,22 +76,41 @@ pub struct Model {
     pub revoked: Vec<(String, String, String)>,
     pub delisted: Vec<String>,
     pub near_limit: Option<(u64, u64)>,
+    pub folder: FolderModel,
 }
 
 impl Shell {
-    /// Read again after every `mods:list`: the patch and the config's marks.
+    /// Read again after every `mods:list`: the patch, the config's marks, the folder settings and repair state.
     pub(crate) fn ask_banners(&mut self, cx: &mut Context<Self>) {
         if self.lib.banners_asked {
             return;
         }
         self.lib.banners_asked = true;
         self.call("patch:state", vec![], cx, |this, r, cx| match r {
-            Ok(v) => this.lib.banners.patch = v,
+            Ok(v) => {
+                this.lib.banners.patch = v;
+                this.lib.banners.rev = this.lib.banners.rev.wrapping_add(1);
+            }
             Err(e) => this.toast(e, ToastKind::Error, cx),
         });
         self.call("config:state", vec![], cx, |this, r, cx| match r {
-            Ok(v) => this.lib.banners.issues = v["issues"].as_array().cloned().unwrap_or_default(),
+            Ok(v) => {
+                this.lib.banners.issues = v["issues"].as_array().cloned().unwrap_or_default();
+                this.lib.banners.rev = this.lib.banners.rev.wrapping_add(1);
+            }
             Err(e) => this.toast(e, ToastKind::Error, cx),
+        });
+        self.call("settings:get", vec![], cx, |this, r, _| {
+            if let Ok(v) = r {
+                this.lib.banners.settings = v;
+                this.lib.banners.rev = this.lib.banners.rev.wrapping_add(1);
+            }
+        });
+        self.call("patch:repairState", vec![], cx, |this, r, _| {
+            if let Ok(v) = r {
+                this.lib.banners.repair = v;
+                this.lib.banners.rev = this.lib.banners.rev.wrapping_add(1);
+            }
         });
     }
 
@@ -101,11 +125,13 @@ impl Shell {
     }
 
     pub(crate) fn banner_model(&self) -> Model {
+        let our_mods = self.installed.len();
         let mut m = Model {
             master_off: self.master_off,
             patch: patch_facts(&self.lib.banners.patch, self.settings.schema_patch, self.master_off),
             matched: self.installed.iter().filter(|x| x.matched).count() + self.lib.ext_matched,
             near_limit: self.slots.filter(|(s, _)| *s >= 90),
+            folder: folder_model(&self.lib.banners.settings, &self.lib.banners.repair, &self.lib.stuck, our_mods),
             ..Default::default()
         };
         for (i, x) in self.installed.iter().enumerate() {
@@ -157,6 +183,10 @@ impl Shell {
 
     fn plain(s: impl Into<SharedString>) -> AnyElement {
         div().child(s.into()).into_any_element()
+    }
+
+    fn code(s: impl Into<SharedString>) -> AnyElement {
+        div().font_family(MONO).text_color(text()).child(s.into()).into_any_element()
     }
 
     pub(crate) fn lib_banners(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -286,6 +316,34 @@ impl Shell {
                 None,
             ));
         }
+        for fb in folder_banners(&b.folder) {
+            let mut body = vec![Self::bold(fb.bold)];
+            if let Some(err) = fb.code {
+                body.push(Self::plain(": "));
+                body.push(Self::code(err));
+            }
+            body.push(Self::plain(fb.rest));
+            let action = fb.action.map(|a| match a {
+                FolderAction::MoveFrom(suffix) => btn(SharedString::from(format!("moveFrom-{suffix}")), Btn::Primary, Size::Sm, Some("drive_file_move"), L!("Перенести сюда"))
+                    .on_click(cx.listener(move |this, _, _, cx| this.move_lang_from(suffix.clone(), cx)))
+                    .into_any_element(),
+                FolderAction::RussianVoiceSeen => btn("russianVoiceSeenBtn", Btn::Ghost, Size::Sm, None, L!("Понятно"))
+                    .on_click(cx.listener(|this, _, _, cx| this.mark_russian_voice_seen(cx)))
+                    .into_any_element(),
+                FolderAction::ReinstallStuck => btn("reinstallStuckBtn", Btn::Primary, Size::Sm, Some("download"), L!("Поставить заново"))
+                    .when(self.lib.banner_busy, |d| d.opacity(0.45))
+                    .on_click(cx.listener(|this, _, _, cx| this.reinstall_stuck(cx)))
+                    .into_any_element(),
+                FolderAction::RepairNow { label } => btn("repairNowBtn", Btn::Primary, Size::Sm, Some("refresh"), label)
+                    .when(self.lib.banner_busy, |d| d.opacity(0.45))
+                    .on_click(cx.listener(|this, _, _, cx| this.repair_now(cx)))
+                    .into_any_element(),
+                FolderAction::RepairSeen => btn("repairSeenBtn", Btn::Ghost, Size::Sm, None, L!("Понятно"))
+                    .on_click(cx.listener(|this, _, _, cx| this.repair_seen(cx)))
+                    .into_any_element(),
+            });
+            out.push(self.banner_box(if fb.warn { Kind::Warn } else { Kind::Info }, fb.icon, body, action));
+        }
         out
     }
 
@@ -396,6 +454,114 @@ impl Shell {
     fn combine_hint(&mut self, cx: &mut Context<Self>) {
         self.lib.sel = self.installed.iter().filter(|m| m.packable).map(|m| m.id.clone()).collect();
         cx.notify();
+    }
+
+    /// actions.ts moveFrom: pull stranded mods from another `dota_<suffix>` folder into ours.
+    fn move_lang_from(&mut self, suffix: String, cx: &mut Context<Self>) {
+        self.call("settings:moveLangFiles", vec![json!(suffix)], cx, |this, r, cx| {
+            match r {
+                Err(e) => this.toast(e, ToastKind::Error, cx),
+                Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), ToastKind::Error, cx),
+                Ok(v) => this.toast(L!("Перенесено файлов: {0}", v["moved"].as_u64().unwrap_or(0)), ToastKind::Ok, cx),
+            }
+            this.load_library(cx);
+        });
+    }
+
+    /// actions.ts russianVoiceSeen: dismiss the Russian voice notice permanently.
+    fn mark_russian_voice_seen(&mut self, cx: &mut Context<Self>) {
+        self.call("settings:set", vec![json!("russianVoiceSeen"), json!(true)], cx, |this, r, cx| {
+            match r {
+                Ok(v) => {
+                    this.lib.banners.settings = v;
+                    this.lib.banners.rev = this.lib.banners.rev.wrapping_add(1);
+                }
+                Err(e) => this.toast(e, ToastKind::Error, cx),
+            }
+            this.load_library(cx);
+        });
+    }
+
+    /// actions.ts reinstallStuck: download again each font/cursor Steam reverted without a cached archive.
+    fn reinstall_stuck(&mut self, cx: &mut Context<Self>) {
+        if self.lib.banner_busy {
+            return;
+        }
+        let jobs: Vec<(String, Value)> = self
+            .lib
+            .stuck
+            .iter()
+            .filter_map(|(id, _)| {
+                let rec = self.installed.iter().find(|r| &r.id == id)?;
+                let extra = self.lib.extras.get(&rec.id);
+                let payload = json!({
+                    "categoryId": rec.category_id,
+                    "name": rec.catalog_name,
+                    "styleLabel": rec.style_label,
+                    "fileRef": extra.and_then(|e| e.file_ref.as_deref()),
+                    "preview": extra.and_then(|e| e.preview.as_deref()),
+                });
+                Some((rec.name.to_string(), payload))
+            })
+            .collect();
+        if jobs.is_empty() {
+            return;
+        }
+        self.lib.banner_busy = true;
+        self.reinstall_next(jobs, cx);
+    }
+
+    fn reinstall_next(&mut self, mut jobs: Vec<(String, Value)>, cx: &mut Context<Self>) {
+        if jobs.is_empty() {
+            self.lib.banner_busy = false;
+            self.load_library(cx);
+            return;
+        }
+        let (name, payload) = jobs.remove(0);
+        self.call("mods:install", vec![payload], cx, move |this, r, cx| {
+            match r {
+                Ok(v) if v["error"].is_string() => this.toast(format!("{name}: {}", v["error"].as_str().unwrap_or("")), ToastKind::Error, cx),
+                Ok(_) => {}
+                Err(e) => this.toast(format!("{name}: {e}"), ToastKind::Error, cx),
+            }
+            this.reinstall_next(jobs, cx);
+        });
+    }
+
+    /// actions.ts repairNow: re-run patch repair on demand ("I closed the game, try again").
+    fn repair_now(&mut self, cx: &mut Context<Self>) {
+        if self.lib.banner_busy {
+            return;
+        }
+        self.lib.banner_busy = true;
+        self.call("patch:repairNow", vec![], cx, |this, r, cx| {
+            this.lib.banner_busy = false;
+            match r {
+                Ok(v) => {
+                    if v["state"] == "waiting" {
+                        this.toast(L!("Dota всё ещё запущена — закрой её полностью"), ToastKind::Info, cx);
+                    }
+                    this.lib.banners.repair = v;
+                    this.lib.banners.rev = this.lib.banners.rev.wrapping_add(1);
+                }
+                Err(e) => this.toast(e, ToastKind::Error, cx),
+            }
+            this.load_library(cx);
+        });
+    }
+
+    /// actions.ts repairSeen: dismiss the "Dota updated" banner.
+    fn repair_seen(&mut self, cx: &mut Context<Self>) {
+        self.call("patch:repairSeen", vec![], cx, |this, r, cx| {
+            match r {
+                Ok(v) => {
+                    this.lib.banners.repair = v;
+                    this.lib.banners.rev = this.lib.banners.rev.wrapping_add(1);
+                }
+                Err(e) => this.toast(e, ToastKind::Error, cx),
+            }
+            this.load_library(cx);
+        });
     }
 }
 

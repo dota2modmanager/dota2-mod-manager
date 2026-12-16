@@ -19,6 +19,7 @@ mod items;
 mod lib_menu;
 mod lib_banners;
 mod lib_data;
+mod lib_folder;
 mod lib_thumbs;
 mod lib_info;
 mod lib_parts;

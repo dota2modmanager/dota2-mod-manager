@@ -98,6 +98,7 @@ pub fn settings_view(v: ViewInput) -> Value {
         json!({
             "mounted": lang.suffix,
             "launchLang": if lang.source == Some("launch") { json!(lang.audio) } else { Value::Null },
+            "noMatchmaking": gamelang::matchmaking_blockers(launch.as_deref()),
             "folder": v.lang_folder,
             "stranded": stranded,
             // the text language the game has set, and whether Valve's voice is downloaded into our

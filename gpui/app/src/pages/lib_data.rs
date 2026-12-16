@@ -82,6 +82,8 @@ pub struct RecExtra {
     /// record.partsOff: how many items are switched off inside the pack
     pub parts_off: usize,
     pub file_ref: Option<String>,
+    /// raw `preview` field from `mods:list`, passed back to `mods:install` on reinstallStuck
+    pub preview: Option<String>,
     /// generated.map as a list of names ("Своя карта"); None for a word or no map
     pub generated_map: Option<Vec<String>>,
     /// the window that built the mod, when it is one of the app's own
@@ -123,6 +125,7 @@ pub fn parse_extra(m: &Value) -> RecExtra {
         stale_map: m["staleMap"] == true,
         parts_off: m["partsOff"].as_array().map_or(0, Vec::len),
         file_ref: m["fileRef"].as_str().filter(|s| !s.is_empty()).map(str::to_string),
+        preview: m["preview"].as_str().filter(|s| !s.is_empty()).map(str::to_string),
         generated_map,
         built_by: built_by(&m["generated"]),
     }
@@ -323,6 +326,14 @@ impl super::my_mods::LibraryState {
         }
         // Banners.tsx adoptAll: a recognised file that is not a copy of an installed mod
         self.ext_matched = external().filter(|f| f["match"].as_array().is_some_and(|a| !a.is_empty()) && !f["duplicateOf"].is_string()).count();
+        // FolderBanners.tsx verifyStuck: fonts/cursors Steam reverted with no cached archive left
+        self.stuck = v["verifyStuck"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|x| Some((x["id"].as_str()?.to_string(), x["name"].as_str()?.to_string())))
+            .collect();
+        self.banners.rev = self.banners.rev.wrapping_add(1);
     }
 }
 

@@ -488,6 +488,10 @@ impl Shell {
                 }
             }
             "game:running" => self.dota_running = first.as_bool().unwrap_or(false),
+            "patch-repair" => {
+                self.lib.banners.repair = first;
+                self.lib.banners.rev = self.lib.banners.rev.wrapping_add(1);
+            }
             // the web window dispatches mm:account after a sign-in or out (shell/titlebar.ts)
             "account:changed" => {
                 self.load_settings(cx);
@@ -565,6 +569,8 @@ impl Shell {
                     name: acc.and_then(|a| a.get("username")).and_then(Value::as_str).map(str::to_string),
                     avatar: acc.and_then(|a| a.get("avatar")).and_then(Value::as_str).and_then(previews::from_data_uri),
                 });
+                this.lib.banners.settings = v;
+                this.lib.banners.rev = this.lib.banners.rev.wrapping_add(1);
             }
         });
     }

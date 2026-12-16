@@ -12,6 +12,7 @@ use serde_json::json;
 
 use super::home::section_h;
 use super::lib_data::{is_delisted, stale_terrain_text, Ages, Cover, LibOverlay, RecExtra};
+use super::lib_folder::{check_folder_lines, check_minify, check_no_matchmaking, check_repair, check_stuck};
 use super::lib_info::pre_patch_title;
 use super::lib_thumbs::{Pic, Want};
 use super::lib_menu::{file_label_key, order_places, rec_label_key, DragGhost, DragMod};
@@ -64,7 +65,9 @@ pub struct LibraryState {
     pub banners: super::lib_banners::BannerFacts,
     pub banners_asked: bool,
     pub ext_matched: usize,
-    /// the banner's long runs: update all, adopt all
+    /// mods:list verifyStuck: `(id, name)` of fonts/cursors Steam reverted without a cached archive
+    pub stuck: Vec<(String, String)>,
+    /// the banner's long runs: update all, adopt all, reinstall stuck, repair now
     pub banner_busy: bool,
 }
 
@@ -214,7 +217,7 @@ impl Shell {
         }
         // a name of the user's own can wrap the line
         self.lib.labels.values().map(String::len).sum::<usize>().hash(&mut h);
-        (self.external.len(), self.lib.rewards.mods.len(), self.lib.rewards.road, self.event_on, self.library_query.as_str()).hash(&mut h);
+        (self.external.len(), self.lib.rewards.mods.len(), self.lib.rewards.road, self.event_on, self.library_query.as_str(), self.lib.banners.rev, self.lib.banner_busy).hash(&mut h);
         let sig = h.finish();
         let state = match &self.lib.list {
             Some((n, was, st)) if *n == items.len() => {
@@ -1262,8 +1265,8 @@ impl Shell {
             } else {
                 lines.push((Level::Ok, L!("Включено модов: {0} из {1}", enabled, total)));
             }
-            lines.push((Level::Ok, L!("Моды лежат в dota_{0}, и игра читает эту папку", self.settings.game_lang)));
             let b = self.banner_model();
+            lines.extend(check_folder_lines(&b.folder, &self.settings.game_lang));
             if b.patch.table_off > 0 {
                 lines.push((Level::Bad, L!("Ждут таблицу предметов: {0}. Без неё эффекты и предметы из конструктора не видны", b.patch.table_off)));
             } else {
@@ -1274,19 +1277,31 @@ impl Shell {
             } else {
                 lines.push((Level::Ok, L!("Занято слотов: {0} из {1}", slots, ceil)));
             }
-            // install-check.ts: the signature, another patcher, two mods on one item, the catalog's drops, the open game
+            // install-check.ts: launch flags, signature, Minify, patcher, repair, conflicts, delisted, stuck, open game
             let delisted = b.delisted.len();
+            if let Some(line) = check_no_matchmaking(&b.folder) {
+                lines.push(line);
+            }
             if b.patch.vanilla_bad {
                 lines.push((Level::Bad, L!("Файл игры не совпадает с подписью Dota. Проверь целостность файлов в Steam")));
             }
+            if let Some(line) = check_minify(&b.folder) {
+                lines.push(line);
+            }
             if let Some(f) = &b.patch.foreign {
                 lines.push((Level::Warn, L!("В gameinfo прописан другой патчер: {0}", f)));
+            }
+            if let Some(line) = check_repair(&b.folder) {
+                lines.push(line);
             }
             if b.patch.conflicts.is_some() {
                 lines.push((Level::Warn, L!("Несколько модов меняют один предмет, в игре виден последний")));
             }
             if delisted > 0 {
                 lines.push((Level::Warn, L!("Убраны из каталога: {0}. Если в игре что-то не так, начни с них", delisted)));
+            }
+            if let Some(line) = check_stuck(&b.folder) {
+                lines.push(line);
             }
             if self.dota_running {
                 lines.push((Level::Warn, L!("Dota запущена: то, что поменялось сейчас, игра увидит после перезапуска")));

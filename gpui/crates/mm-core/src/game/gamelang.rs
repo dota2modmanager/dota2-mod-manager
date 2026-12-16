@@ -455,6 +455,16 @@ pub fn launch_options(game: Option<&Path>) -> Option<String> {
     from_launch_options(game, &|raw| raw)
 }
 
+/// The launch options Dota refuses matchmaking with, whatever its files are: its own message names these three.
+const NO_MATCHMAKING: [&str; 3] = ["-insecure", "-dev", "-tools"];
+
+/// Which of them `options` (`launch_options` above) holds. Steam keeps the options per account, so
+/// this is how the search works on one account and not on another on the same computer.
+pub fn matchmaking_blockers(options: Option<&str>) -> Vec<&'static str> {
+    let has = |flag: &str| options.is_some_and(|o| o.split_whitespace().any(|w| w.eq_ignore_ascii_case(flag)));
+    NO_MATCHMAKING.into_iter().filter(|f| has(f)).collect()
+}
+
 /// A number that changes when what `launch_options` reads may have: the size and the modified time of
 /// each account's localconfig.vdf (which can run to a megabyte) and who is signed in. A caller that
 /// asks often reads the files again only when this is not the number it saw last.
@@ -569,4 +579,16 @@ pub fn move_lang_folder(game: Option<&Path>, from: Option<&str>, to: Option<&str
         crate::say!("lang folder migration failed: {err}");
     }
     moved
+}
+
+#[cfg(test)]
+mod matchmaking_tests {
+    use super::matchmaking_blockers;
+
+    #[test]
+    fn only_whole_options_stop_the_search() {
+        assert_eq!(matchmaking_blockers(Some("-novid -DEV +exec a.cfg -insecure")), ["-insecure", "-dev"]);
+        assert!(matchmaking_blockers(Some("-device 1 -toolsold")).is_empty());
+        assert!(matchmaking_blockers(None).is_empty());
+    }
 }
