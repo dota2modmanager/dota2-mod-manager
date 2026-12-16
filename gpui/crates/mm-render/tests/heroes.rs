@@ -36,7 +36,7 @@ fn every_hero_opens_and_draws_with_its_particles() {
         // what the others are copied from is no hero and has no model
         (hero.starts_with("npc_dota_hero_") && hero != "npc_dota_hero_base").then(|| hero.to_string())
     });
-    let mut undrawn: BTreeMap<String, usize> = BTreeMap::new();
+    let mut undrawn: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let (mut failed, mut took, mut slowest) = (Vec::new(), Vec::new(), Vec::new());
     for hero in heroes.collect::<Vec<_>>() {
         let started = Instant::now();
@@ -52,7 +52,7 @@ fn every_hero_opens_and_draws_with_its_particles() {
         let opening = started.elapsed().as_millis();
         took.push(opening);
         for (why, n) in viewer.undrawn() {
-            *undrawn.entry(why.clone()).or_default() += n;
+            undrawn.entry(why.clone()).or_default().push(format!("{hero} {n}"));
         }
         // long enough for the particles to be there
         let started = Instant::now();
@@ -74,6 +74,8 @@ fn every_hero_opens_and_draws_with_its_particles() {
     for (frame, hero, opening, particles) in slowest.iter().take(8) {
         println!("{frame:.1} ms a frame, {particles} particles, opened in {opening} ms: {hero}");
     }
-    println!("not drawn: {undrawn:#?}");
+    for (why, heroes) in &undrawn {
+        println!("not drawn, {why}: {}", heroes.join(", "));
+    }
     assert!(failed.is_empty(), "{failed:#?}");
 }
