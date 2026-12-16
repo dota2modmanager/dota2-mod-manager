@@ -333,7 +333,10 @@ impl SchemaService {
             // the master switch renames the language folder's paks; the table, in a folder of its
             // own, goes too, and the switch builds it again
             if ctx.mods_off() {
-                return Self::drop_table(ctx, &game).map(Err);
+                let done = Self::drop_table(ctx, &game)?;
+                // the files Dota checks, as Valve shipped them
+                patcher::unpatch(&game, Some(patcher::FOLDER), &self.backup_dir)?;
+                return Ok(Err(done));
             }
             if !ctx.on("schemaPatch") {
                 // without the table the picks' pak also carries the default cosmetics (stock_files.rs)
@@ -513,6 +516,10 @@ impl SchemaService {
             return Refreshed { ok: true, superseded: Some(true), ..Default::default() };
         }
         let run = (|| -> Result<Refreshed, String> {
+            // the mods are back on after the master switch took the search path out
+            if inputs.schema_patch && !patcher::state(&game, Some(patcher::FOLDER))?.patched {
+                patcher::apply(&game, patcher::FOLDER, &self.backup_dir)?;
+            }
             match making {
                 Making::Superseded => Ok(Refreshed { ok: true, superseded: Some(true), ..Default::default() }),
                 Making::Files { filled } => {
@@ -656,7 +663,8 @@ impl SchemaService {
         let Some(game) = ctx.game() else { return Healed { ok: true, ..Default::default() } };
         let mut out = Healed { ok: true, ..Default::default() };
         let run = (|| -> Result<(), String> {
-            if !ctx.on("schemaPatch") {
+            // every mod switched off asks for the same files as safe mode
+            if !ctx.on("schemaPatch") || ctx.mods_off() {
                 // a Dota update reaches the picks' pak as it reaches the table
                 if self.files.is_some() && ctx.picks_on() > 0 && !ctx.mods_off() {
                     let stamp = Self::stamp_of(Some(&self.vanilla(&game)?.1));
@@ -667,12 +675,7 @@ impl SchemaService {
                 // safe mode needs the game's own file, the one Valve signed: any patch left on from
                 // before goes, signed and current or not (an unsigned or outdated one fails Valve's
                 // check before going online, and a signed one is still not what safe mode promises)
-                let st = patcher::state(&game, Some(patcher::FOLDER))?;
-                if !st.patched && st.vanilla_ok {
-                    return Ok(());
-                }
-                patcher::revert(&game, Some(patcher::FOLDER), &self.backup_dir)?;
-                if patcher::state(&game, Some(patcher::FOLDER))?.vanilla_ok {
+                if patcher::unpatch(&game, Some(patcher::FOLDER), &self.backup_dir)? {
                     out.healed.push("vanilla");
                 }
                 return Ok(());
@@ -719,7 +722,10 @@ impl SchemaService {
         let Some(game) = ctx.game() else { return json!({ "error": "no-game-path" }) };
         let run = (|| -> Result<Value, String> {
             if on {
-                patcher::apply(&game, patcher::FOLDER, &self.backup_dir)?;
+                // under mods that are off the edit waits for them (`finish`)
+                if !ctx.mods_off() {
+                    patcher::apply(&game, patcher::FOLDER, &self.backup_dir)?;
+                }
                 ctx.set("schemaPatch", json!(true))?;
                 // refresh answers with its own ok, which is the one that counts
                 return Ok(json!(self.refresh(ctx, &|| false, &mut |_, _| {})));
@@ -774,7 +780,6 @@ pub fn conflicts(records: &[Value]) -> Vec<Value> {
 
 /// The patch and the built table as Settings shows them; the patcher's own state is merged in.
 pub fn state(inst: &Installer, lib: &Library, settings: &Settings, with_files: bool) -> Value {
-    let _ = inst;
     let recs = lib.list();
     let on = |r: &&Value| r.get("enabled") != Some(&Value::Bool(false));
     let mods = recs
@@ -792,6 +797,7 @@ pub fn state(inst: &Installer, lib: &Library, settings: &Settings, with_files: b
         + left;
     let mut out = Map::new();
     out.insert("enabled".into(), json!(settings.get("schemaPatch").is_some_and(crate::js::truthy)));
+    out.insert("modsOff".into(), json!(false));
     out.insert("folder".into(), json!(patcher::FOLDER));
     out.insert("patched".into(), json!(false));
     out.insert("signed".into(), json!(false));
@@ -810,6 +816,7 @@ pub fn state(inst: &Installer, lib: &Library, settings: &Settings, with_files: b
         if let Value::Object(m) = serde_json::to_value(st).map_err(|e| e.to_string())? {
             out.extend(m);
         }
+        out.insert("modsOff".into(), json!(inst.master_is_off().unwrap_or(false)));
         let deployed = schema_deploy::is_deployed(&game, patcher::FOLDER);
         out.insert("deployed".into(), json!(deployed));
         if deployed {

@@ -97,6 +97,7 @@ fn table_written(game: &Path) -> Option<Vec<u8>> {
 fn a_build_made_in_three_steps_writes_the_same_table_as_one_made_at_once() {
     use crate::schema_service::{Begun, Ctx, SchemaService};
     let mut s = set_up("steps", &large(1200));
+    valve_files(&s.game.0);
     add_mod(&mut s.lib, "Renamer", "2", "Renamed");
     let mut svc = SchemaService::new(&s._ud.0, false);
     let (mut log, mut deployed) = (|_: String| {}, |_: std::collections::HashSet<String>| {});
@@ -116,6 +117,7 @@ fn a_build_made_in_three_steps_writes_the_same_table_as_one_made_at_once() {
 fn a_build_whose_library_changed_while_it_was_made_is_not_written() {
     use crate::schema_service::{Begun, Ctx, SchemaService};
     let mut s = set_up("changed", &large(1200));
+    valve_files(&s.game.0);
     add_mod(&mut s.lib, "Renamer", "2", "Renamed");
     let mut svc = SchemaService::new(&s._ud.0, false);
     let (mut log, mut deployed) = (|_: String| {}, |_: std::collections::HashSet<String>| {});
@@ -147,6 +149,7 @@ fn a_build_whose_library_changed_while_it_was_made_is_not_written() {
 fn a_build_begun_while_another_was_made_wins_and_the_older_one_is_not_written() {
     use crate::schema_service::{Begun, Ctx, SchemaService};
     let mut s = set_up("newer", &large(1200));
+    valve_files(&s.game.0);
     add_mod(&mut s.lib, "Renamer", "2", "Renamed");
     let mut svc = SchemaService::new(&s._ud.0, false);
     let (mut log, mut deployed) = (|_: String| {}, |_: std::collections::HashSet<String>| {});
@@ -269,6 +272,56 @@ fn safe_mode_takes_even_a_signed_current_patch_off_the_game() {
     assert_eq!(std::fs::read_to_string(&p.gameinfo).unwrap(), GAMEINFO);
     let sig = std::fs::read_to_string(&p.signatures).unwrap();
     assert!(!crate::patcher_signatures::has_signature_patch(&sig));
+}
+
+#[test]
+fn mods_switched_off_leave_valves_files_and_the_patch_comes_back_with_them() {
+    let mut s = set_up("master-off", &large(1200));
+    valve_files(&s.game.0);
+    std::fs::create_dir_all(s.game.0.join("dota_russian")).unwrap();
+    add_mod(&mut s.lib, "Rifle", "7", "Modded");
+    let p = patcher::paths(&s.game.0);
+    let bytes = || [&p.gameinfo, &p.branch, &p.signatures].map(|f| std::fs::read(f).unwrap());
+    let valve = bytes();
+    let mut svc = SchemaService::new(&s._ud.0, false);
+    let refresh = |s: &mut Setup, svc: &mut SchemaService, on: Option<bool>| {
+        let (mut log, mut deployed) = (|_: String| {}, |_: std::collections::HashSet<String>| {});
+        let mut ctx = Ctx {
+            inst: &s.inst,
+            lib: &mut s.lib,
+            settings: &mut s.settings,
+            log: &mut log,
+            on_deployed: &mut deployed,
+        };
+        match on {
+            Some(on) => svc.set_enabled(&mut ctx, on),
+            None => json!(svc.refresh(&mut ctx, &|| false, &mut |_, _| {})),
+        }
+    };
+    let r = refresh(&mut s, &mut svc, Some(true));
+    assert_eq!(r["deployed"], true, "{r}");
+    assert!(patcher::state(&s.game.0, Some(patcher::FOLDER)).unwrap().patched);
+
+    s.inst.set_master_enabled(false).unwrap();
+    // an edit an older version left under mods that are off goes at the next start
+    assert_eq!(heal_with(&mut s, &mut svc).healed, vec!["vanilla"]);
+    assert_eq!(bytes(), valve);
+    assert_eq!(refresh(&mut s, &mut svc, None)["deployed"], false);
+    // a start, a patch or the table's own switch do not put the edit back
+    assert!(heal_with(&mut s, &mut svc).healed.is_empty());
+    refresh(&mut s, &mut svc, Some(true));
+    assert_eq!(bytes(), valve, "the files Dota checks, as Valve shipped them");
+    assert_eq!(s.settings.get("schemaPatch"), Some(&json!(true)), "the setting stays");
+    assert_eq!(state(&s.inst, &s.lib, &s.settings, false)["modsOff"], true);
+
+    s.inst.set_master_enabled(true).unwrap();
+    assert_eq!(refresh(&mut s, &mut svc, None)["deployed"], true);
+    let st = patcher::state(&s.game.0, Some(patcher::FOLDER)).unwrap();
+    assert!(st.patched && st.signed, "the table is of no use without its search path");
+    // the switch alone, with no start in between
+    s.inst.set_master_enabled(false).unwrap();
+    refresh(&mut s, &mut svc, None);
+    assert_eq!(bytes(), valve);
 }
 
 #[test]

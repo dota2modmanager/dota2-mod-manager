@@ -206,7 +206,9 @@ fn settings_set(o: &Owner, args: &[Value]) -> R {
             lines.push("gameinfo convars: Dota is running, applying on next start".into());
         } else {
             let game = c.game();
-            if let Err(e) = crate::gameinfo_convars::reconcile(game.as_deref(), &c.settings, &mut |m| lines.push(m)) {
+            let off = c.installer.master_is_off().unwrap_or(false);
+            let mut log = |m| lines.push(m);
+            if let Err(e) = crate::gameinfo_convars::reconcile(game.as_deref(), &c.settings, off, &mut log) {
                 lines.push(format!("gameinfo convars: {e}"));
             }
         }

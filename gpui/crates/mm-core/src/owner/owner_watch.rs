@@ -118,7 +118,12 @@ pub fn start_patch(o: &Arc<Owner>) {
             Ok(())
         }),
         Box::new(move || {
-            w3.upgrade().is_some_and(|o| o.core().settings.get("schemaPatch") == Some(&Value::Bool(true)))
+            // with the mods switched off our search path is out of the game on purpose
+            w3.upgrade().is_some_and(|o| {
+                let c = o.core();
+                c.settings.get("schemaPatch") == Some(&Value::Bool(true))
+                    && !c.installer.master_is_off().unwrap_or(false)
+            })
         }),
         Box::new(move |m| {
             if let Some(o) = w4.upgrade() {

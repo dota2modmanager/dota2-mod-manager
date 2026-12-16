@@ -111,15 +111,20 @@ fn set_master(o: &Owner, on: bool) -> Value {
     if let Some(stop) = o.blocked("toggle") {
         return stop;
     }
+    let mut lines: Vec<String> = Vec::new();
     let r = {
         let c = o.core();
-        c.installer
-            .set_master_enabled(on)
-            .inspect(|_| crate::cursors::apply_master_to_cursors(&c.installer, &c.library, on))
+        c.installer.set_master_enabled(on).inspect(|_| {
+            crate::cursors::apply_master_to_cursors(&c.installer, &c.library, on);
+            crate::gameinfo_convars::follow_master(&c.installer, &c.settings, &mut |m| lines.push(m));
+        })
     };
+    for l in lines {
+        o.diag(&l);
+    }
     match r {
         Ok(changed) => {
-            // the item table and the cosmetics in it: taken off with the rest, built again when back on
+            // the item table, the cosmetics in it and its search path: taken off with the rest, built again when back on
             drop(o.refresh_schema_in_background());
             crate::owner_presence::refresh(o);
             json!({ "ok": true, "changed": changed })

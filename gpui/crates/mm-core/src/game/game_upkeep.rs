@@ -233,7 +233,8 @@ impl GameUpkeep {
                         (ctx.log)("gameinfo convars: Dota is running, trying on the next start".into());
                         Ok(())
                     } else {
-                        crate::gameinfo_convars::reconcile(game_of(ctx.settings).as_deref(), ctx.settings, ctx.log)
+                        let off = ctx.inst.master_is_off().unwrap_or(false);
+                        crate::gameinfo_convars::reconcile(game_of(ctx.settings).as_deref(), ctx.settings, off, ctx.log)
                     }
                 }
                 "repair at start" => {

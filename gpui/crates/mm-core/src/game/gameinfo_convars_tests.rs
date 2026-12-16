@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use super::{strip, sync, target, with_convars, DOTA_PLUS, EMOTICONS};
+use super::{follow_master, Settings, strip, sync, target, with_convars, DOTA_PLUS, EMOTICONS};
 use crate::kv::{latin1, to_latin1};
 use crate::patcher::{apply, paths, revert, FOLDER};
 use crate::patcher_gameinfo::MARKER;
@@ -141,4 +141,29 @@ fn an_unsigned_game_only_gets_gameinfo_written() {
     let gi = latin1(&fs::read(&p.gameinfo).unwrap());
     assert!(gi.contains("\"dota_force_plus\"\t\"1\"\t// Dota 2 Mod Manager"));
     assert_eq!(to_latin1(&strip(&gi)), GAMEINFO.as_bytes());
+}
+
+#[test]
+fn the_master_switch_takes_dota_plus_out_of_gameinfo_and_puts_it_back() {
+    let t = tree("master", true);
+    let p = paths(&t.game);
+    let before = fs::read(&p.signatures).unwrap();
+    fs::create_dir_all(t.game.join("dota_russian")).unwrap();
+    let inst = crate::installer::Installer::new(Some(t.game.clone()), "russian");
+    let mut settings = Settings::new(&t.root);
+    settings.set("dotaGamePath", serde_json::json!(t.game.to_string_lossy())).unwrap();
+    settings.set("forceDotaPlus", serde_json::json!(true)).unwrap();
+    let edited = || latin1(&fs::read(&p.gameinfo).unwrap()).contains("dota_force_plus");
+    follow_master(&inst, &settings, &mut |_| {});
+    assert!(edited());
+
+    inst.set_master_enabled(false).unwrap();
+    follow_master(&inst, &settings, &mut |_| {});
+    assert_eq!(fs::read(&p.gameinfo).unwrap(), GAMEINFO.as_bytes(), "the game's warning names this switch");
+    assert_eq!(fs::read(&p.signatures).unwrap(), before);
+    assert_eq!(settings.get("forceDotaPlus"), Some(&serde_json::json!(true)), "the setting waits for the mods");
+
+    inst.set_master_enabled(true).unwrap();
+    follow_master(&inst, &settings, &mut |_| {});
+    assert!(edited());
 }

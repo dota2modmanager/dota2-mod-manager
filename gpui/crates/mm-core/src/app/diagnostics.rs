@@ -175,7 +175,9 @@ pub fn find_problems(r: &Value, update_error: &Value) -> Vec<Value> {
     if truthy(field(&ps, "error")) {
         add("broken", "The patch/schema state could not be read".into(), string(field(&ps, "error")));
     } else {
-        if field(&ps, "patched") == &json!(false) && truthy(field(&ps, "enabled")) {
+        // with the mods switched off the edit is out of the game on purpose
+        let enabled = truthy(field(&ps, "enabled")) && !truthy(field(&ps, "modsOff"));
+        if field(&ps, "patched") == &json!(false) && enabled {
             add(
                 "broken",
                 "The game is not patched".into(),
@@ -184,7 +186,7 @@ pub fn find_problems(r: &Value, update_error: &Value) -> Vec<Value> {
         }
         // Pending counts picked cosmetics too, not only schema-editing mods: report 5FA4DT had
         // 0 mods and 2 picks with no table deployed, and the note stayed quiet
-        if truthy(field(&ps, "enabled"))
+        if enabled
             && !truthy(field(&ps, "deployed"))
             && (to_number(field(&ps, "mods")) > 0.0 || to_number(field(&ps, "cosmeticsPicked")) > 0.0)
         {

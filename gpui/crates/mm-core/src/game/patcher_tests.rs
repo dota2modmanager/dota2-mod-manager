@@ -169,6 +169,23 @@ fn a_backup_from_an_older_build_is_replaced_or_reverting_would_put_the_old_build
 }
 
 #[test]
+fn reverting_with_the_backup_gone_or_spoiled_still_puts_back_the_file_valve_signed() {
+    for spoil in ["gone", "spoiled"] {
+        let t = tree(&format!("backup-{spoil}"), Some(&list_for('C', BRANCH.as_bytes())));
+        apply(&t.game, FOLDER, &t.backups).unwrap();
+        if spoil == "gone" {
+            fs::remove_dir_all(&t.backups).unwrap();
+        } else {
+            let old = to_latin1(&BRANCH.replace("570", "569"));
+            fs::write(t.backups.join("gameinfo_branchspecific.gi.orig"), old).unwrap();
+        }
+        let st = revert(&t.game, Some(FOLDER), &t.backups).unwrap();
+        assert_eq!(read(&paths(&t.game).branch), BRANCH, "backup {spoil}: our edit stayed, its signature line went");
+        assert!(!st.patched && st.vanilla_ok);
+    }
+}
+
+#[test]
 fn a_tree_with_no_gameinfo_is_refused() {
     let t = tree("missing", None);
     fs::remove_file(paths(&t.game).gameinfo).unwrap();

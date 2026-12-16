@@ -239,10 +239,19 @@ pub fn revert(game: &Path, folder: Option<&str>, backup_dir: &Path) -> Result<Pa
         write_atomic(&p.signatures, &to_latin1(&strip_signatures(&read_latin1(&src)?)))?;
     }
     let branch_src = backup_dir.join(format!("{}.orig", name(&p.branch)));
-    if branch_src.exists() {
-        let want = if p.signatures.exists() { vanilla_branch_hashes(&read_latin1(&p.signatures)?) } else { None };
-        let (text, _) = restore_branch(&read_latin1(&branch_src)?, want.as_ref());
-        write_atomic(&p.branch, &to_latin1(&text))?;
+    let want = if p.signatures.exists() { vanilla_branch_hashes(&read_latin1(&p.signatures)?) } else { None };
+    // The backup, then the game's own file with our block taken out. With the backup gone (the app's
+    // data cleared, a move between versions) only the signature line used to come off: the edited
+    // file stayed under a list that no longer knew it, and the client refused to matchmake.
+    let mut copies = Vec::new();
+    for file in [&branch_src, &p.branch] {
+        if file.exists() {
+            copies.push(restore_branch(&read_latin1(file)?, want.as_ref()));
+        }
+    }
+    let best = copies.iter().find(|(_, verified)| *verified).or(copies.first());
+    if let Some((text, _)) = best {
+        write_atomic(&p.branch, &to_latin1(text))?;
     }
     if let Some(f) = folder.filter(|f| !f.is_empty()) {
         let dir = game.join(f);
@@ -252,6 +261,13 @@ pub fn revert(game: &Path, folder: Option<&str>, backup_dir: &Path) -> Result<Pa
         }
     }
     state(game, folder.filter(|f| !f.is_empty()))
+}
+
+/// [`revert`], when the branch file is not Valve's already. Answers whether it wrote, and the file
+/// is Valve's now.
+pub fn unpatch(game: &Path, folder: Option<&str>, backup_dir: &Path) -> Result<bool, String> {
+    let was = state(game, folder.filter(|f| !f.is_empty()))?;
+    Ok((was.patched || !was.vanilla_ok) && revert(game, folder, backup_dir)?.vanilla_ok)
 }
 
 #[cfg(test)]

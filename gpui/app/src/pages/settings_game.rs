@@ -19,7 +19,8 @@ impl Shell {
         let valid = self.set_ui.dota_valid;
         let lang = self.settings.game_lang.clone();
         let table_on = self.settings.schema_patch;
-        let trouble = self.set_ui.patch_trouble;
+        // the mods switched off take the edit with them on purpose
+        let trouble = self.set_ui.patch_trouble && !self.master_off;
 
         let mut s = section("sports_esports", L!("Игра"));
 

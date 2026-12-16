@@ -141,10 +141,16 @@ pub fn sync(game: &Path, convars: &[(&str, &str)]) -> Result<bool, String> {
 }
 
 /// At start and when a switch flips: the settings' variables written, a line to the log when
-/// anything changed. No game path, nothing to do.
-pub fn reconcile(game: Option<&Path>, settings: &Settings, log: &mut dyn FnMut(String)) -> Result<(), String> {
+/// anything changed. With every mod switched off (`mods_off`) the file is Valve's whatever the
+/// settings say, and they are kept for when the mods are back. No game path, nothing to do.
+pub fn reconcile(
+    game: Option<&Path>,
+    settings: &Settings,
+    mods_off: bool,
+    log: &mut dyn FnMut(String),
+) -> Result<(), String> {
     let Some(game) = game else { return Ok(()) };
-    let convars = wanted(settings);
+    let convars = if mods_off { Vec::new() } else { wanted(settings) };
     if sync(game, &convars)? {
         let names: Vec<&str> = convars.iter().map(|(k, _)| *k).collect();
         log(if names.is_empty() {
@@ -154,6 +160,15 @@ pub fn reconcile(game: Option<&Path>, settings: &Settings, log: &mut dyn FnMut(S
         });
     }
     Ok(())
+}
+
+/// Dota Plus and the emoticons after the master switch: gameinfo.gi is one of the files Dota checks,
+/// so with the mods off it is Valve's own, and the settings' lines come back with the mods.
+pub fn follow_master(inst: &crate::installer::Installer, settings: &Settings, log: &mut dyn FnMut(String)) {
+    let game = settings.get("dotaGamePath").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(Path::new);
+    if let Err(e) = reconcile(game, settings, inst.master_is_off().unwrap_or(false), log) {
+        log(format!("gameinfo convars: {e}"));
+    }
 }
 
 #[cfg(test)]

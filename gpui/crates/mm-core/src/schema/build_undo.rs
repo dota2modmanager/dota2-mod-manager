@@ -155,6 +155,7 @@ impl BuildUndo {
         }
         if inst.master_is_off().unwrap_or(false) != shot.off {
             inst.set_master_enabled(!shot.off)?;
+            crate::gameinfo_convars::follow_master(inst, settings, log);
         }
         if settings.get(EVERYONE).is_some_and(crate::js::truthy) != shot.everyone {
             settings.set(EVERYONE, json!(shot.everyone)).map_err(|e| e.to_string())?;

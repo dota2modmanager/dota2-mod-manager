@@ -382,7 +382,7 @@ impl Shell {
         }
         let st = &self.home.patch;
         let truthy = |k: &str| st[k].as_bool() == Some(true);
-        if self.settings.schema_patch && !st.is_null() && (truthy("stale") || !truthy("patched") || (truthy("signable") && !truthy("signed"))) {
+        if self.settings.schema_patch && !self.master_off && !st.is_null() && (truthy("stale") || !truthy("patched") || (truthy("signable") && !truthy("signed"))) {
             rows.push(("build", L!("Обновление Dota стёрло правку в файлах игры. Она вернётся при запуске кнопкой «Играть»"), false));
         }
         if rows.is_empty() && valid {
