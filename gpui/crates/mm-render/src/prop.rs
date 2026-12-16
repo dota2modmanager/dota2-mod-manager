@@ -1,6 +1,6 @@
 //! What has no page of the game's to stand on: a model of the world (a ward, a tower, a courier) or
-//! an effect by itself. It stands in the loadout's default light, and the camera goes where all of
-//! it is in sight.
+//! an effect by itself. It stands in a light of ours, and the camera goes where all of it is in
+//! sight.
 
 use std::collections::HashMap;
 
@@ -24,6 +24,18 @@ const PITCH: f32 = 8.0;
 const SHAPE: f32 = 1.3;
 const AIR: f32 = 1.12;
 
+/// The loadout's light for a hero with none of its own comes from behind, which leaves a pedestal or
+/// a tower nearly black. This one comes over the viewer's left shoulder, the rest of the sky with it.
+fn lit() -> Stage {
+    Stage {
+        light_angles: [38.0, 150.0, 0.0],
+        light_scale: 1.4,
+        ambient_direction: [80.0, 60.0, 70.0],
+        ambient_color: [150.0, 165.0, 180.0],
+        ..Stage::read(&HashMap::new())
+    }
+}
+
 /// `models` stand in one place, each with the clip it plays; the effects are on the first.
 pub fn dress(models: &[(String, Option<String>)], effects: &[PlannedFx], files: &Files) -> Dress {
     let worn = |(model, clip): &(String, Option<String>)| Worn {
@@ -43,7 +55,7 @@ pub fn dress(models: &[(String, Option<String>)], effects: &[PlannedFx], files: 
         ground: vec![],
         scale: 1.0,
         fit: true,
-        stage: Stage::read(&HashMap::new()),
+        stage: lit(),
     }
 }
 

@@ -372,7 +372,7 @@ pub fn picture_path(user_data: &std::path::Path, model: &str) -> Option<std::pat
     use sha1::{Digest, Sha1};
     let model = clean_model(model)?;
     let name = hex::encode(Sha1::digest(model.as_bytes()));
-    Some(user_data.join("pedestal-pictures").join(format!("{}.webp", &name[..20])))
+    Some(user_data.join("pedestal-pictures-vulkan").join(format!("{}.webp", &name[..20])))
 }
 
 /// The largest picture kept: a card's is a few dozen kilobytes.
