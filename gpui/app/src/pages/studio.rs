@@ -332,12 +332,14 @@ impl Shell {
     pub fn studio_open(&mut self, tool: StudioTool, cx: &mut Context<Self>) {
         self.studio.tool = Some(tool);
         match tool {
-            StudioTool::Background => self.studio.bg = Default::default(),
-            StudioTool::Music => self.studio.music = Default::default(),
+            StudioTool::Grids => self.studio.grid = Default::default(),
+            StudioTool::Rank => self.studio.rank = Default::default(),
+            StudioTool::Background => self.studio.bg.reset(),
+            StudioTool::Music => self.studio.music.reset(),
             StudioTool::Effects => self.studio.fx = Default::default(),
             StudioTool::Hud => self.studio.hud = Default::default(),
             StudioTool::Icons => self.studio.icons = Default::default(),
-            StudioTool::Cursor => self.studio.cursor = Default::default(),
+            StudioTool::Cursor => self.studio.cursor.reset(),
             StudioTool::Portraits => self.studio.portraits = Default::default(),
             StudioTool::Sounds => self.studio.sounds = Default::default(),
             StudioTool::Arcana(set) => return self.studio_arcana_open(set, None, cx),
@@ -388,6 +390,7 @@ impl Shell {
 
     pub fn studio_close(&mut self, cx: &mut Context<Self>) {
         self.studio.tool = None;
+        self.items_ui.held = None;
         cx.notify();
     }
 

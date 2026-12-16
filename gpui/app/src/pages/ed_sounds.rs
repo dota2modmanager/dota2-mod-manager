@@ -164,6 +164,8 @@ pub struct SoundsUi {
     event_filter: Option<Entity<TextInput>>,
     event_query: String,
     hero: Option<String>,
+    /// bumped on every hero open or Back so a late sounds:hero reply cannot land on the wrong view
+    hero_req: u64,
     /// event, and how many other events share its game file
     events: Vec<(String, u32)>,
     edits: Vec<Edit>,
@@ -176,7 +178,7 @@ pub struct SoundsUi {
 
 impl Default for SoundsUi {
     fn default() -> Self {
-        SoundsUi { read: false, heroes: vec![], hero_filter: None, hero_query: String::new(), event_filter: None, event_query: String::new(), hero: None, events: vec![], edits: vec![], event: None, file: None, layer: false, volume: 1., busy: false }
+        SoundsUi { read: false, heroes: vec![], hero_filter: None, hero_query: String::new(), event_filter: None, event_query: String::new(), hero: None, hero_req: 0, events: vec![], edits: vec![], event: None, file: None, layer: false, volume: 1., busy: false }
     }
 }
 
@@ -206,9 +208,14 @@ impl Shell {
     }
 
     pub(super) fn sounds_hero(&mut self, id: String, cx: &mut Context<Self>) {
+        self.studio.sounds.hero_req = self.studio.sounds.hero_req.wrapping_add(1);
+        let req = self.studio.sounds.hero_req;
         self.call("sounds:hero", vec![json!(id)], cx, move |this, r, cx| match r {
             Ok(v) => {
                 let s = &mut this.studio.sounds;
+                if s.hero_req != req {
+                    return;
+                }
                 s.hero = Some(id);
                 s.events = v["events"].as_array().into_iter().flatten().map(|e| (e["name"].as_str().unwrap_or("").to_string(), e["shares"].as_u64().unwrap_or(0) as u32)).collect();
                 s.edits = v["edits"].as_array().into_iter().flatten().map(|e| Edit { event: e["event"].as_str().unwrap_or("").into(), name: e["name"].as_str().unwrap_or("").into(), layer: e["mode"] == "layer" }).collect();
@@ -217,7 +224,6 @@ impl Shell {
                 if let Some(f) = s.event_filter.clone() {
                     f.update(cx, |i, cx| i.set_text("", cx));
                 }
-                s.busy = false;
                 cx.notify();
             }
             Err(e) => this.toast(e, ToastKind::Error, cx),
@@ -256,18 +262,21 @@ impl Shell {
             return;
         }
         s.busy = true;
-        let (mode, volume, name) = (if s.layer { "layer" } else { "replace" }, s.volume, file.name.clone());
+        let (mode, volume, name) = (if s.layer { "layer" } else { "replace" }, s.volume, mm_core::js::slice_utf16(&file.name, 200));
         let wav = json!({ "$b64": base64::engine::general_purpose::STANDARD.encode(file.wav.as_slice()) });
-        self.call("sounds:add", vec![json!(hero), json!(event), json!(mode), json!(volume), wav, json!(name)], cx, move |this, r, cx| match r {
-            Ok(_) => {
-                this.toast(L!("Собрано и стоит в «Моих модах»"), ToastKind::Ok, cx);
-                this.sounds_hero(hero, cx);
+        self.call("sounds:add", vec![json!(hero), json!(event), json!(mode), json!(volume), wav, json!(name)], cx, move |this, r, cx| {
+            this.studio.sounds.busy = false;
+            match r {
+                Ok(_) => {
+                    this.toast(L!("Собрано и стоит в «Моих модах»"), ToastKind::Ok, cx);
+                    this.load_library(cx);
+                    if this.studio.sounds.hero.as_deref() == Some(hero.as_str()) {
+                        this.sounds_hero(hero, cx);
+                    }
+                }
+                Err(e) => this.toast(e, ToastKind::Error, cx),
             }
-            Err(e) => {
-                this.studio.sounds.busy = false;
-                this.toast(e, ToastKind::Error, cx);
-                cx.notify();
-            }
+            cx.notify();
         });
         cx.notify();
     }
@@ -279,16 +288,19 @@ impl Shell {
             return;
         }
         s.busy = true;
-        self.call("sounds:remove", vec![json!(hero), json!(event)], cx, move |this, r, cx| match r {
-            Ok(_) => {
-                this.toast(L!("Убрано"), ToastKind::Ok, cx);
-                this.sounds_hero(hero, cx);
+        self.call("sounds:remove", vec![json!(hero), json!(event)], cx, move |this, r, cx| {
+            this.studio.sounds.busy = false;
+            match r {
+                Ok(_) => {
+                    this.toast(L!("Убрано"), ToastKind::Ok, cx);
+                    this.load_library(cx);
+                    if this.studio.sounds.hero.as_deref() == Some(hero.as_str()) {
+                        this.sounds_hero(hero, cx);
+                    }
+                }
+                Err(e) => this.toast(e, ToastKind::Error, cx),
             }
-            Err(e) => {
-                this.studio.sounds.busy = false;
-                this.toast(e, ToastKind::Error, cx);
-                cx.notify();
-            }
+            cx.notify();
         });
         cx.notify();
     }
@@ -400,6 +412,7 @@ impl Shell {
             .gap(px(12.))
             .child(btn("soundBack", Btn::Ghost, Size::Sm, Some("arrow_back"), name).on_click(cx.listener(|this, _, _, cx| {
                 let s = &mut this.studio.sounds;
+                s.hero_req = s.hero_req.wrapping_add(1);
                 s.hero = None;
                 s.event = None;
                 cx.notify();
@@ -441,7 +454,7 @@ impl Shell {
                         .flex_col()
                         .gap(px(4.))
                         .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(format!("{} {}%", L!("Громкость"), (volume * 100.).round() as u32)))
-                        .child(self.slider("soundVolume", (volume - 0.05) / 0.95, false, cx, |this, x, _, cx| {
+                        .child(self.slider("soundVolume", (volume - 0.05) / 0.95, busy, cx, |this, x, _, cx| {
                             this.studio.sounds.volume = volume_at(x);
                             cx.notify();
                         })),

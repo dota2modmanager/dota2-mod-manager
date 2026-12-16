@@ -33,6 +33,7 @@ struct Target {
 
 /// bg encode.ts coverRect: the part of a w x h picture that fills tw x th from the middle.
 fn cover_rect(w: u32, h: u32, tw: u32, th: u32) -> [u32; 4] {
+    let (w, h, tw, th) = (w.max(1), h.max(1), tw.max(1), th.max(1));
     let k = (tw as f32 / w as f32).max(th as f32 / h as f32);
     let (cw, ch) = (((tw as f32 / k).round() as u32).clamp(1, w), ((th as f32 / k).round() as u32).clamp(1, h));
     [(w - cw) / 2, (h - ch) / 2, cw, ch]
@@ -99,7 +100,7 @@ impl Shell {
                 let mut list: Vec<(String, String)> = v["heroes"].as_array().into_iter().flatten().map(|h| (h["hero"].as_str().unwrap_or("").to_string(), h["name"].as_str().unwrap_or("").to_string())).collect();
                 list.sort_by_key(|a| a.1.to_lowercase());
                 p.heroes = list;
-                p.own = v["own"].as_object().into_iter().flatten().map(|(k, o)| (k.clone(), o["still"] == true)).collect();
+                p.own = v["own"].as_object().into_iter().flatten().map(|(k, o)| (k.clone(), o["still"] == true || o["movie"] == true)).collect();
                 cx.notify();
             }
             Err(e) => this.toast(e, ToastKind::Error, cx),
@@ -120,14 +121,18 @@ impl Shell {
         p.loading = true;
         self.call("portraits:hero", vec![json!(hero)], cx, move |this, r, cx| {
             let p = &mut this.studio.portraits;
-            p.loading = false;
+            let current = p.open.as_deref() == Some(hero.as_str());
+            if current {
+                p.loading = false;
+            }
             match r {
-                Ok(v) if p.open.as_deref() == Some(hero.as_str()) => {
+                Ok(v) if current => {
                     p.targets = v["targets"]
                         .as_array()
                         .into_iter()
                         .flatten()
                         .map(|t| Target { path: t["path"].as_str().unwrap_or("").into(), width: t["width"].as_u64().unwrap_or(0) as u32, height: t["height"].as_u64().unwrap_or(0) as u32 })
+                        .filter(|t| !t.path.is_empty() && t.width > 0 && t.height > 0)
                         .collect();
                     p.have = v["ownStill"].as_str().and_then(crate::previews::from_data_uri);
                     if !reset {
@@ -187,7 +192,7 @@ impl Shell {
         p.busy = true;
         let targets = p.targets.clone();
         let (path, source) = match &p.picked {
-            Some(k) => (Some(k.path.clone()), Some(k.name.clone())),
+            Some(k) => (Some(k.path.clone()), Some(mm_core::js::slice_utf16(&k.name, 200))),
             None => (None, None),
         };
         let drops: Vec<&str> = if p.drop_still && path.is_none() { vec!["still"] } else { vec![] };
@@ -222,7 +227,10 @@ impl Shell {
                                 let on = !v["record"].is_null();
                                 this.toast(if on { L!("Собрано и стоит в «Моих модах»") } else { L!("Портрет как в игре") }, ToastKind::Ok, cx);
                                 this.studio.portraits.own.insert(h.clone(), on);
-                                this.portraits_pick(h, false, cx);
+                                this.load_library(cx);
+                                if this.studio.portraits.open.as_deref() == Some(h.as_str()) {
+                                    this.portraits_pick(h, false, cx);
+                                }
                             }
                             Err(e) => this.toast(e, ToastKind::Error, cx),
                         }
@@ -286,6 +294,7 @@ impl Shell {
         let own_pic = p.picked.as_ref().map(|k| k.preview.clone()).or_else(|| if p.drop_still { None } else { p.have.clone() });
         let installed_now = p.own.get(&hero).copied().unwrap_or(false);
         let dirty = p.picked.is_some() || p.drop_still;
+        let can_install = dirty && !p.targets.is_empty();
         let busy = p.busy;
         let has_own = own_pic.is_some();
         let pic = |i: Option<Arc<Image>>, same: bool| -> AnyElement {
@@ -299,8 +308,8 @@ impl Shell {
             Shell::studio_busy_btn("portraitInstallBtn", L!("Собираю…")).into_any_element()
         } else {
             btn("portraitInstallBtn", Btn::Primary, Size::Md, Some("download"), install_label(has_own, installed_now))
-                .when(!dirty, |d| d.opacity(0.45))
-                .when(dirty, |d| d.on_click(cx.listener(|this, _, _, cx| this.portraits_install(cx))))
+                .when(!can_install, |d| d.opacity(0.45))
+                .when(can_install, |d| d.on_click(cx.listener(|this, _, _, cx| this.portraits_install(cx))))
                 .into_any_element()
         };
         div()
@@ -338,7 +347,8 @@ impl Shell {
                         d.child(btn("portraitStillDrop", Btn::Ghost, Size::Md, None, L!("Как в игре")).on_click(cx.listener(|this, _, _, cx| {
                             let p = &mut this.studio.portraits;
                             p.picked = None;
-                            p.drop_still = true;
+                            // only mark drop_still if there is actually an installed portrait to take off
+                            p.drop_still = p.have.is_some();
                             cx.notify();
                         })))
                     }),
@@ -367,6 +377,7 @@ mod tests {
         assert_eq!(cover_rect(1000, 500, 256, 256), [250, 0, 500, 500]);
         assert_eq!(cover_rect(500, 1000, 256, 256), [0, 250, 500, 500]);
         assert_eq!(cover_rect(256, 256, 256, 256), [0, 0, 256, 256]);
+        assert_eq!(cover_rect(0, 0, 0, 0), [0, 0, 1, 1]);
     }
 
     #[test]

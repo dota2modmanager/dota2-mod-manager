@@ -1000,3 +1000,6 @@ pub fn bytes_of(v: &Value) -> Result<Option<Vec<u8>>, String> {
         _ => Ok(Some(Vec::new())),
     }
 }
+
+#[cfg(test)]
+mod owner_workshop_tests;

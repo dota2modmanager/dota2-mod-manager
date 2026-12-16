@@ -170,6 +170,11 @@ fn snap(x: f32, min: i32, max: i32) -> i32 {
     min + (x.clamp(0., 1.) * (max - min) as f32 / 5.).round() as i32 * 5
 }
 
+/// A panel shift on a step of 5, kept within channel_args.rs's [-1920, 1920].
+fn clamp_shift(v: f32) -> i32 {
+    ((v / 5.).round() as i32 * 5).clamp(-1920, 1920)
+}
+
 /// The panel under a point of the plan, the last drawn first.
 fn hit(parts: &[Part], at: [f32; 2]) -> Option<&'static str> {
     let (x, y) = (at[0] * STAGE[0], at[1] * STAGE[1]);
@@ -205,8 +210,8 @@ pub struct HudUi {
     installed: bool,
     hud_mod: Option<String>,
     building: bool,
-    /// a drag on the plan: the panel, where the mouse went down, and the panel's own shift then
-    drag: Option<(String, [f32; 2], i32, i32)>,
+    /// a drag gesture on the plan: Some(Some(...)) dragging a panel, Some(None) pressed on empty space
+    drag: Option<Option<(String, [f32; 2], i32, i32)>>,
     hex: Option<Entity<TextInput>>,
 }
 
@@ -232,6 +237,7 @@ impl Shell {
                 h.hud_mod = v["hudMod"].as_str().map(str::to_string);
                 h.on = parts.clone();
                 h.parts = parts;
+                this.hud_sync_hex(cx);
                 cx.notify();
             }
             Err(e) => this.toast(e, ToastKind::Error, cx),
@@ -254,6 +260,7 @@ impl Shell {
                     h.on = parts;
                     h.installed = true;
                     this.toast(L!("Собрано и стоит в «Моих модах»"), ToastKind::Ok, cx);
+                    this.load_library(cx);
                 }
                 Err(e) => this.toast(e, ToastKind::Error, cx),
             }
@@ -306,20 +313,24 @@ impl Shell {
         stage
             .cursor_pointer()
             .child(self.pad("hudPlan", cx, |this, at, done, cx| {
-                let h = &mut this.studio.hud;
-                if h.drag.is_none() && !done {
-                    // the press: the panel under the mouse is chosen and taken
-                    if let Some(id) = hit(&h.parts, at) {
-                        let p = h.parts.iter().find(|p| p.id == id);
-                        h.drag = Some((id.to_string(), at, p.and_then(|p| p.x).unwrap_or(0), p.and_then(|p| p.y).unwrap_or(0)));
+                if this.studio.hud.drag.is_none() && !done {
+                    // the press: the panel under the mouse is chosen and taken; pressing empty space stays empty
+                    let picked = hit(&this.studio.hud.parts, at).map(|id| {
+                        let p = this.studio.hud.parts.iter().find(|p| p.id == id);
+                        (id, (id.to_string(), at, p.and_then(|p| p.x).unwrap_or(0), p.and_then(|p| p.y).unwrap_or(0)))
+                    });
+                    if let Some((id, state)) = picked {
                         this.hud_choose(id, cx);
+                        this.studio.hud.drag = Some(Some(state));
+                    } else {
+                        this.studio.hud.drag = Some(None);
                     }
-                } else if let Some((id, from, x0, y0)) = h.drag.clone() {
+                } else if let Some(Some((id, from, x0, y0))) = this.studio.hud.drag.clone() {
+                    let h = &mut this.studio.hud;
                     let unit = box_of(shape_of(&id), &h.parts).unit;
                     // hud HudModal.tsx down: the way across the plan in the panel's own pixels, on a step of 5
-                    let step = |v: f32| (v / 5.).round() as i32 * 5;
-                    let x = step(x0 as f32 + (at[0] - from[0]) * STAGE[0] / unit);
-                    let y = step(y0 as f32 + (at[1] - from[1]) * STAGE[1] / unit);
+                    let x = clamp_shift(x0 as f32 + (at[0] - from[0]) * STAGE[0] / unit);
+                    let y = clamp_shift(y0 as f32 + (at[1] - from[1]) * STAGE[1] / unit);
                     with_patch(&mut h.parts, &id, |p| {
                         p.x = (x != 0).then_some(x);
                         p.y = (y != 0).then_some(y);
@@ -389,7 +400,7 @@ impl Shell {
             .flex_col()
             .gap(px(4.))
             .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(format!("{label} {v}%")))
-            .child(self.slider(id, (v - min) as f32 / (max - min) as f32, false, cx, move |this, x, _, cx| {
+            .child(self.slider(id, (v - min) as f32 / (max - min) as f32, self.studio.hud.building, cx, move |this, x, _, cx| {
                 let n = snap(x, min, max);
                 let chosen = this.studio.hud.chosen.clone();
                 with_patch(&mut this.studio.hud.parts, &chosen, |p| set(p, (n != 100).then_some(n)));
@@ -415,6 +426,7 @@ impl Shell {
             })
             .detach();
             self.studio.hud.hex = Some(input);
+            self.hud_sync_hex(cx);
         }
         let hex = self.studio.hud.hex.clone().unwrap();
         let chosen = self.studio.hud.chosen.clone();
@@ -570,5 +582,12 @@ mod tests {
         // the middle of the abilities row is inside the bar too
         assert_eq!(hit(&[], [900. / 1920., 980. / 1080.]), Some("abilities"));
         assert_eq!(hit(&[], [0.01, 0.01]), None);
+    }
+
+    #[test]
+    fn dragged_shift_stays_within_channel_args_bounds() {
+        assert_eq!(clamp_shift(2560.), 1920);
+        assert_eq!(clamp_shift(-3000.), -1920);
+        assert_eq!(clamp_shift(12.), 10);
     }
 }

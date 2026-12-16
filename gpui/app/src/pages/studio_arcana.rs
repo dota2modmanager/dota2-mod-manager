@@ -57,17 +57,23 @@ fn presets(set: &str) -> Vec<(Rgb, String)> {
 pub struct ArcanaUi {
     /// arcana:state whole: { arcanas, gems }
     state: Option<Value>,
+    read: bool,
     loading: bool,
     set: Option<&'static str>,
     chosen: Rgb,
+    /// true once the user picked a colour or an initial installed colour was applied
+    chosen_ready: bool,
     /// the colour of the own button, once one was typed
     own: Option<Rgb>,
     own_open: bool,
-    /// "mod" or "recolor" while it builds
+    /// "mod", "recolor", or "remove" while the core runs
     busy: Option<&'static str>,
+    /// bumped on each open so a late reply from another set cannot touch this one
+    epoch: u64,
     hex: Option<Entity<TextInput>>,
-    /// the tinted picture drawn last, by what it was drawn from
+    /// the tinted picture drawn last, by what it was drawn from, and the key currently encoding off-thread
     pic: Option<(String, Arc<Image>)>,
+    pic_pending: Option<String>,
 }
 
 /// tint.ts redGlow: how much Reflection's Shade lights a pixel, bright and much redder than the rest.
@@ -148,12 +154,25 @@ fn rgb_in(v: &Value) -> Option<Rgb> {
 impl Shell {
     /// views/catalog/arcana.ts load: the state, the tiles' list with it.
     fn studio_arcana_load(&mut self, cx: &mut Context<Self>) {
+        self.studio.arcana.read = true;
         self.studio.arcana.loading = true;
-        self.call("arcana:state", vec![], cx, |this, r, cx| {
+        let epoch = self.studio.arcana.epoch;
+        self.call("arcana:state", vec![], cx, move |this, r, cx| {
             this.studio.arcana.loading = false;
             match r {
                 Ok(v) => {
                     this.studio.arcanas = v["arcanas"].as_array().cloned().unwrap_or_default().into_iter().filter(|a| a["available"] == true).collect();
+                    let ui = &mut this.studio.arcana;
+                    if ui.epoch == epoch && !ui.chosen_ready
+                        && let Some(set) = ui.set
+                        && let Some(c) = v["arcanas"].as_array().and_then(|l| l.iter().find(|a| a["set"] == set)).and_then(|a| rgb_in(&a["installed"]["color"]))
+                    {
+                        ui.chosen = c;
+                        ui.chosen_ready = true;
+                        if let Some(h) = ui.hex.clone() {
+                            h.update(cx, |i, cx| i.set_text(&to_hex(c), cx));
+                        }
+                    }
                     this.studio.arcana.state = Some(v);
                 }
                 Err(e) => this.toast(e, ToastKind::Error, cx),
@@ -166,12 +185,15 @@ impl Shell {
     pub fn studio_arcana_open(&mut self, set: &'static str, built: Option<Rgb>, cx: &mut Context<Self>) {
         let now = built.or_else(|| self.studio.arcanas.iter().find(|a| a["set"] == set).and_then(|a| rgb_in(&a["installed"]["color"])));
         let ui = &mut self.studio.arcana;
+        ui.epoch = ui.epoch.wrapping_add(1);
         ui.set = Some(set);
         ui.chosen = now.unwrap_or_else(|| gem_of(set));
+        ui.chosen_ready = now.is_some();
         ui.own = None;
         ui.own_open = false;
         ui.busy = None;
         ui.pic = None;
+        ui.pic_pending = None;
         if let Some(h) = ui.hex.clone() {
             let text = to_hex(ui.chosen);
             h.update(cx, |i, cx| i.set_text(&text, cx));
@@ -185,6 +207,7 @@ impl Shell {
             return;
         }
         ui.chosen = c;
+        ui.chosen_ready = true;
         if own {
             ui.own = Some(c);
         }
@@ -202,9 +225,12 @@ impl Shell {
             return;
         }
         ui.busy = Some(mode);
+        let epoch = ui.epoch;
         let args = vec![json!(set), json!(ui.chosen), json!(mode)];
         self.call("arcana:install", args, cx, move |this, r, cx| {
-            this.studio.arcana.busy = None;
+            if this.studio.arcana.epoch == epoch {
+                this.studio.arcana.busy = None;
+            }
             match r {
                 Ok(_) => {
                     let text = if mode == "mod" { L!("Аркана собрана и стоит в «Моих модах»") } else { L!("Цвет арканы стоит в «Моих модах»") };
@@ -224,7 +250,12 @@ impl Shell {
         if self.studio.arcana.busy.is_some() {
             return;
         }
-        self.call("mods:remove", vec![json!(id)], cx, |this, r, cx| {
+        self.studio.arcana.busy = Some("remove");
+        let epoch = self.studio.arcana.epoch;
+        self.call("mods:remove", vec![json!(id)], cx, move |this, r, cx| {
+            if this.studio.arcana.epoch == epoch {
+                this.studio.arcana.busy = None;
+            }
             match r {
                 Ok(_) => {
                     this.toast(L!("Аркана убрана"), ToastKind::Ok, cx);
@@ -235,10 +266,11 @@ impl Shell {
             }
             cx.notify();
         });
+        cx.notify();
     }
 
-    /// The picture in the chosen colour, made again only when the colour or the picture changes.
-    fn arcana_picture(&mut self, a: &Value, set: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
+    /// The picture in the chosen colour, tinted off the window's thread whenever the colour changes.
+    fn arcana_picture(&mut self, a: &Value, set: &'static str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
         let base = match a["picture"].as_str().and_then(crate::previews::from_data_uri) {
             Some(i) => i,
             // Techies' art is block-compressed: the item pictures' loader has it by the item's name
@@ -249,23 +281,49 @@ impl Shell {
         if let Some((k, pic)) = &self.studio.arcana.pic && *k == key {
             return Some(pic.clone());
         }
-        let mut pic = image::load_from_memory(base.bytes()).ok()?.to_rgba8();
-        pic = trim(pic);
-        tint(&mut pic, chosen, gem_of(set));
-        let out = png_of(&pic)?;
-        self.studio.arcana.pic = Some((key, out.clone()));
-        Some(out)
+        if self.studio.arcana.pic_pending.as_deref() != Some(key.as_str()) {
+            self.studio.arcana.pic_pending = Some(key.clone());
+            let bytes = base.bytes().to_vec();
+            let epoch = self.studio.arcana.epoch;
+            cx.spawn(async move |this, cx| {
+                let out = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let mut pic = image::load_from_memory(&bytes).ok()?.to_rgba8();
+                        pic = trim(pic);
+                        tint(&mut pic, chosen, gem_of(set));
+                        png_of(&pic)
+                    })
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    let ui = &mut this.studio.arcana;
+                    if ui.epoch == epoch && ui.pic_pending.as_deref() == Some(key.as_str()) {
+                        ui.pic_pending = None;
+                        if let Some(img) = out {
+                            ui.pic = Some((key, img));
+                        }
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        self.studio.arcana.pic.as_ref().map(|(_, p)| p.clone()).or(Some(base))
     }
 
     /// The window's body; the title is the item's name and the line under it its hero and what is on.
     pub fn studio_arcana_body(&mut self, set: &'static str, cx: &mut Context<Self>) -> (String, String, AnyElement) {
-        if self.studio.arcana.state.is_none() && !self.studio.arcana.loading {
+        if !self.studio.arcana.read {
             self.studio_arcana_load(cx);
         }
         let a = self.studio.arcana.state.as_ref().and_then(|s| s["arcanas"].as_array()?.iter().find(|a| a["set"] == set).cloned());
         let Some(a) = a else {
-            let busy = Shell::studio_busy_btn("arcanaLoading", L!("Собираю…")).into_any_element();
-            return (String::new(), String::new(), div().child(busy).into_any_element());
+            let el = if self.studio.arcana.loading {
+                div().child(Shell::studio_busy_btn("arcanaLoading", L!("Собираю…"))).into_any_element()
+            } else {
+                Shell::studio_note(L!("Не удалось прочитать файлы игры")).into_any_element()
+            };
+            return (String::new(), String::new(), el);
         };
         if self.studio.arcana.hex.is_none() {
             let input = cx.new(|cx| TextInput::new("#FFAF00", cx).with_size(13.));
@@ -289,7 +347,7 @@ impl Shell {
         let own = self.studio.arcana.own.or_else(|| {
             let is_preset = presets(set).iter().any(|p| p.0 == chosen);
             let gem_picked = self.studio.arcana.state.as_ref().is_some_and(|s| s["gems"].as_array().is_some_and(|g| g.iter().any(|g| rgb_in(&g["rgb"]) == Some(chosen))));
-            (!is_preset && !gem_picked && own_open).then_some(chosen)
+            (!is_preset && !gem_picked).then_some(chosen)
         });
         let picture = self.arcana_picture(&a, set, cx);
 

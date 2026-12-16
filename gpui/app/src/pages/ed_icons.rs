@@ -40,10 +40,13 @@ pub struct IconsUi {
     query: String,
     heroes: Vec<(String, String)>,
     hero: Option<String>,
+    /// bumped on every hero open or Back so a late icons:hero reply cannot land on the wrong view
+    hero_req: u64,
     abilities: Vec<Ability>,
     /// ability -> the icon on it now
     picks: HashMap<String, String>,
     vrf: bool,
+    getting_tool: bool,
     /// the ability being put on ("*" for all of them)
     busy: Option<String>,
     /// decoded pictures by icon name; None is a picture that would not read
@@ -90,9 +93,14 @@ impl Shell {
     }
 
     pub(super) fn icons_hero(&mut self, hero: String, cx: &mut Context<Self>) {
+        self.studio.icons.hero_req = self.studio.icons.hero_req.wrapping_add(1);
+        let req = self.studio.icons.hero_req;
         self.call("icons:hero", vec![json!(hero)], cx, move |this, r, cx| match r {
             Ok(v) => {
                 let i = &mut this.studio.icons;
+                if i.hero_req != req {
+                    return;
+                }
                 i.abilities = v["abilities"]
                     .as_array()
                     .into_iter()
@@ -119,6 +127,30 @@ impl Shell {
             }
             Err(e) => this.toast(e, ToastKind::Error, cx),
         });
+    }
+
+    /// ability-icons.ts getTool: download ValveResourceFormat once, then reload the hero's icons.
+    fn icons_tool(&mut self, cx: &mut Context<Self>) {
+        if self.studio.icons.getting_tool {
+            return;
+        }
+        self.studio.icons.getting_tool = true;
+        self.call("tools:install", vec![json!("vrf")], cx, |this, r, cx| {
+            this.studio.icons.getting_tool = false;
+            match r {
+                Ok(_) => {
+                    this.studio.icons.vrf = true;
+                    // drop icons that failed to decode before VRF was installed so they are fetched again
+                    this.studio.icons.pictures.retain(|_, v| v.is_some());
+                    if this.studio.icons.hero.is_some() {
+                        this.icons_pictures(cx);
+                    }
+                }
+                Err(e) => this.toast(e, ToastKind::Error, cx),
+            }
+            cx.notify();
+        });
+        cx.notify();
     }
 
     /// ability-icons.ts loadPictures: a screenful at a time, drawn as they come.
@@ -156,7 +188,10 @@ impl Shell {
             match r {
                 Ok(_) => {
                     this.toast(if on { L!("Иконка стоит") } else { L!("Иконка из игры") }, ToastKind::Ok, cx);
-                    this.icons_hero(hero, cx);
+                    this.load_library(cx);
+                    if this.studio.icons.hero.as_deref() == Some(hero.as_str()) {
+                        this.icons_hero(hero, cx);
+                    }
                 }
                 Err(e) => this.toast(e, ToastKind::Error, cx),
             }
@@ -177,7 +212,10 @@ impl Shell {
             match r {
                 Ok(_) => {
                     this.toast(L!("Убрано"), ToastKind::Ok, cx);
-                    this.icons_hero(hero, cx);
+                    this.load_library(cx);
+                    if this.studio.icons.hero.as_deref() == Some(hero.as_str()) {
+                        this.icons_hero(hero, cx);
+                    }
                 }
                 Err(e) => this.toast(e, ToastKind::Error, cx),
             }
@@ -289,7 +327,7 @@ impl Shell {
             rows = rows.child(self.icons_ability(n, a, cx));
         }
         let i = &self.studio.icons;
-        let (empty, vrf, any, busy) = (i.abilities.is_empty(), i.vrf, !i.picks.is_empty(), i.busy.is_some());
+        let (empty, vrf, getting_tool, any, busy) = (i.abilities.is_empty(), i.vrf, i.getting_tool, !i.picks.is_empty(), i.busy.is_some());
         div()
             .flex()
             .flex_col()
@@ -301,6 +339,7 @@ impl Shell {
                     .gap(px(10.))
                     .child(btn("iconBack", Btn::Ghost, Size::Sm, Some("arrow_back"), name).on_click(cx.listener(|this, _, _, cx| {
                         let i = &mut this.studio.icons;
+                        i.hero_req = i.hero_req.wrapping_add(1);
                         i.hero = None;
                         i.abilities.clear();
                         i.picks.clear();
@@ -309,7 +348,20 @@ impl Shell {
             )
             .child(rows)
             .when(empty, |d| d.child(Shell::studio_note(L!("У этого героя нет других иконок"))))
-            .when(!vrf, |d| d.child(Shell::studio_note(L!("Почти все иконки сжаты: чтобы их показать, нужен ValveResourceFormat, его нужно один раз скачать. Ставятся они и без него."))))
+            .when(!vrf, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .child(div().flex_1().min_w_0().child(Shell::studio_note(L!("Почти все иконки сжаты: чтобы их показать, нужен ValveResourceFormat, его нужно один раз скачать. Ставятся они и без него."))))
+                        .child(
+                            btn("iconToolBtn", Btn::Plain, Size::Sm, Some(if getting_tool { "progress_activity" } else { "download" }), L!("Скачать ValveResourceFormat"))
+                                .when(getting_tool, |b| b.opacity(0.45))
+                                .when(!getting_tool, |b| b.on_click(cx.listener(|this, _, _, cx| this.icons_tool(cx)))),
+                        ),
+                )
+            })
             .when(any, |d| {
                 d.child(Shell::studio_actions().child(btn("iconClearBtn", Btn::Ghost, Size::Md, Some("restart_alt"), L!("Вернуть все из игры")).when(busy, |b| b.opacity(0.45)).on_click(cx.listener(|this, _, _, cx| this.icons_clear(cx)))))
             })

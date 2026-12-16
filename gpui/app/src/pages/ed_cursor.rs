@@ -146,7 +146,8 @@ fn png_of(img: &RgbaImage) -> Vec<u8> {
 /// kinds.ts packName: a set's folder (valve/ti9, workshop/bts3_cursor_pack) as a name to read.
 fn pack_name(id: &str) -> String {
     let leaf = id.rsplit('/').next().unwrap_or(id);
-    let lower = leaf.to_lowercase();
+    // ASCII lowercase preserves byte lengths, so subtracting an ASCII suffix length is always a valid UTF-8 boundary
+    let lower = leaf.to_ascii_lowercase();
     let mut cut = leaf.len();
     for suf in ["cursor_pack", "cursors", "cursor"] {
         if lower.ends_with(suf) {
@@ -272,6 +273,7 @@ fn round3(v: f32) -> f32 {
 #[derive(Default)]
 pub struct CursorUi {
     read: bool,
+    epoch: u64,
     game: Vec<GameCur>,
     packs: Vec<Pack>,
     kinds: Vec<Kind>,
@@ -285,6 +287,11 @@ pub struct CursorUi {
 }
 
 impl CursorUi {
+    pub fn reset(&mut self) {
+        let epoch = self.epoch.wrapping_add(1);
+        *self = Self { epoch, ..Self::default() };
+    }
+
     fn picture_of(&self, name: &str, s: &Source) -> Option<(Arc<Image>, [f32; 2])> {
         match s {
             Source::Game => None,
@@ -333,9 +340,13 @@ impl Shell {
 
     fn cursor_read(&mut self, cx: &mut Context<Self>) {
         self.studio.cursor.read = true;
-        self.call("cursor:state", vec![], cx, |this, r, cx| match r {
+        let epoch = self.studio.cursor.epoch;
+        self.call("cursor:state", vec![], cx, move |this, r, cx| match r {
             Ok(v) => {
                 let c = &mut this.studio.cursor;
+                if c.epoch != epoch {
+                    return;
+                }
                 let pair = |v: &Value| [v[0].as_f64().unwrap_or(0.) as f32, v[1].as_f64().unwrap_or(0.) as f32];
                 c.game = v["cursors"]
                     .as_array()
@@ -393,6 +404,7 @@ impl Shell {
 
     /// A picture picked in the dialog and read off the window's thread.
     fn cursor_own(&mut self, name: String, cx: &mut Context<Self>) {
+        let epoch = self.studio.cursor.epoch;
         cx.spawn(async move |this, cx| {
             let got = cx
                 .background_executor()
@@ -402,6 +414,9 @@ impl Shell {
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
+                if this.studio.cursor.epoch != epoch {
+                    return;
+                }
                 match got {
                     None => {}
                     Some(Err(e)) => this.toast(e, ToastKind::Error, cx),
@@ -458,6 +473,7 @@ impl Shell {
             .filter_map(|id| c.pics.get(&id).map(|p| json!({ "id": id, "png": b64(&p.png) })))
             .collect();
         let installed = c.installed_id.clone();
+        let epoch = c.epoch;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let drawn = cx
@@ -477,38 +493,57 @@ impl Shell {
                 .await;
             let _ = this.update(cx, |this, cx| match drawn {
                 Err(e) => {
-                    this.studio.cursor.busy = false;
+                    if this.studio.cursor.epoch == epoch {
+                        this.studio.cursor.busy = false;
+                    }
                     this.toast(e, ToastKind::Error, cx);
                     cx.notify();
                 }
                 Ok(drawn) if drawn.is_empty() && installed.is_some() => {
                     // every cursor the game's again: the set is no more
-                    this.call("mods:remove", vec![json!(installed)], cx, |this, r, cx| {
+                    let key = design.to_string();
+                    this.call("mods:remove", vec![json!(installed)], cx, move |this, r, cx| {
                         let c = &mut this.studio.cursor;
-                        c.busy = false;
+                        if c.epoch == epoch {
+                            c.busy = false;
+                        }
                         match r {
                             Ok(_) => {
-                                c.installed_id = None;
-                                c.saved = design_json(&c.design).to_string();
+                                if c.epoch == epoch {
+                                    c.installed_id = None;
+                                    c.saved = key;
+                                }
                                 this.toast(L!("Курсоры снова как в игре"), ToastKind::Ok, cx);
+                                this.load_library(cx);
                             }
                             Err(e) => this.toast(e, ToastKind::Error, cx),
                         }
                         cx.notify();
                     });
                 }
+                Ok(drawn) if drawn.is_empty() => {
+                    if this.studio.cursor.epoch == epoch {
+                        this.studio.cursor.busy = false;
+                    }
+                    cx.notify();
+                }
                 Ok(drawn) => {
                     let key = design.to_string();
                     this.call("cursor:install", vec![design, Value::Array(drawn), Value::Array(pictures)], cx, move |this, r, cx| {
                         let c = &mut this.studio.cursor;
-                        c.busy = false;
+                        if c.epoch == epoch {
+                            c.busy = false;
+                        }
                         match r {
                             Ok(v) => {
-                                if let Some(id) = v["record"]["id"].as_str() {
-                                    c.installed_id = Some(id.to_string());
+                                if c.epoch == epoch {
+                                    if let Some(id) = v["record"]["id"].as_str() {
+                                        c.installed_id = Some(id.to_string());
+                                    }
+                                    c.saved = key;
                                 }
-                                c.saved = key;
                                 this.toast(L!("Собрано и стоит в «Моих модах»"), ToastKind::Ok, cx);
+                                this.load_library(cx);
                             }
                             Err(e) => this.toast(e, ToastKind::Error, cx),
                         }
@@ -791,5 +826,7 @@ mod tests {
         assert_eq!(pack_name("workshop/bts3_cursor_pack"), "BTS3");
         assert_eq!(pack_name("workshop/golden_cursors"), "Golden");
         assert_eq!(pack_name("valve/cursor_pack"), "cursor_pack");
+        // Kelvin sign (3 bytes) lowercases to ASCII 'k' (1 byte); must not panic on UTF-8 slice
+        assert!(!pack_name("workshop/foo_cursor_pac\u{212a}").is_empty());
     }
 }

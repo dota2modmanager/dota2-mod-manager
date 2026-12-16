@@ -19,6 +19,8 @@ const MAX_BYTES: usize = 20 * 1024 * 1024;
 
 pub struct BackgroundUi {
     read: bool,
+    /// bumped on each open so a late encode/install reply cannot land on a newer window
+    epoch: u64,
     /// the file picked here: its name, size and the bytes ready to send
     file: Option<(String, usize, String)>,
     /// the source name of the background on now
@@ -39,7 +41,14 @@ pub struct BackgroundUi {
 
 impl Default for BackgroundUi {
     fn default() -> Self {
-        BackgroundUi { read: false, file: None, installed: None, dim: 0.2, blur: 0, busy: false, encoding: false, percent: 0, preview: None, video: false }
+        BackgroundUi { read: false, epoch: 0, file: None, installed: None, dim: 0.2, blur: 0, busy: false, encoding: false, percent: 0, preview: None, video: false }
+    }
+}
+
+impl BackgroundUi {
+    pub fn reset(&mut self) {
+        let epoch = self.epoch.wrapping_add(1);
+        *self = Self { epoch, ..Self::default() };
     }
 }
 
@@ -75,17 +84,30 @@ pub fn blur_at(x: f32) -> u32 {
     (x.clamp(0., 1.) * 20.).round() as u32
 }
 
+/// The dim sent to background:install: exact 2-decimal f64 in 0..=0.9, matching BackgroundModal.tsx.
+pub fn install_dim(dim: f32) -> f64 {
+    ((dim as f64 * 100.).round() / 100.).clamp(0., 0.9)
+}
+
+/// Whether a WebM on disk can skip ffmpeg: valid VP8/VP9 WebM within MAX_BYTES (others go through ffmpeg).
+pub fn webm_fits_raw(name: &str, size: u64) -> bool {
+    is_webm_name(name) && size <= MAX_BYTES as u64
+}
+
 impl Shell {
     /// Opening the window: the background on now, if any (views/catalog/background.ts openBackground).
     fn studio_bg_read(&mut self, cx: &mut Context<Self>) {
         self.studio.bg.read = true;
-        self.call("background:state", vec![], cx, |this, r, cx| match r {
+        let epoch = self.studio.bg.epoch;
+        self.call("background:state", vec![], cx, move |this, r, cx| match r {
             Ok(v) => {
-                let on = &v["installed"];
-                if on.is_object() {
-                    this.studio.bg.installed = Some(on["source"].as_str().unwrap_or("").to_string());
-                    this.studio.bg.dim = on["dim"].as_f64().unwrap_or(0.2) as f32;
-                    this.studio.bg.blur = on["blur"].as_f64().unwrap_or(0.) as u32;
+                if this.studio.bg.epoch == epoch {
+                    let on = &v["installed"];
+                    if on.is_object() {
+                        this.studio.bg.installed = Some(on["source"].as_str().unwrap_or("").to_string());
+                        this.studio.bg.dim = on["dim"].as_f64().unwrap_or(0.2) as f32;
+                        this.studio.bg.blur = on["blur"].as_f64().unwrap_or(0.) as u32;
+                    }
                 }
                 this.studio.bg_state = Some(v);
             }
@@ -93,12 +115,13 @@ impl Shell {
         });
     }
 
-    /// The native file dialog off the window's thread. A WebM goes as it is (read there); anything
-    /// else is encoded by ffmpeg from its path, once it is installed.
+    /// The native file dialog off the window's thread. A WebM within MAX_BYTES goes as it is (read
+    /// there); anything else — including an oversized WebM — is encoded by ffmpeg from its path.
     fn studio_bg_pick(&mut self, cx: &mut Context<Self>) {
         if self.studio.bg.busy || self.studio.bg.encoding {
             return;
         }
+        let epoch = self.studio.bg.epoch;
         cx.spawn(async move |this, cx| {
             let got = cx
                 .background_executor()
@@ -109,16 +132,26 @@ impl Shell {
                         .add_filter("WebM", &["webm"])
                         .pick_file()?;
                     let name = p.file_name()?.to_string_lossy().into_owned();
-                    if !is_webm_name(&name) {
+                    let size = std::fs::metadata(&p).map(|m| m.len()).unwrap_or(u64::MAX);
+                    if !webm_fits_raw(&name, size) {
                         return Some(Ok(Picked::Encode(p, name)));
                     }
                     Some(std::fs::read(&p).map(|b| {
-                        let webm = b.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]);
-                        Picked::Ready(name, b.len(), base64::engine::general_purpose::STANDARD.encode(b), webm)
+                        // a WebM with AV1 or another codec (or > MAX_BYTES) goes to ffmpeg for VP9
+                        if mm_core::webm_problem(&b, MAX_BYTES).is_none() {
+                            Picked::Ready(name, b.len(), base64::engine::general_purpose::STANDARD.encode(b), true)
+                        } else if b.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]) {
+                            Picked::Encode(p, name)
+                        } else {
+                            Picked::Ready(name, b.len(), String::new(), false)
+                        }
                     }))
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
+                if this.studio.bg.epoch != epoch {
+                    return;
+                }
                 match got {
                     Some(Ok(Picked::Ready(n, _, _, false))) => this.toast(L!("Этот файл окно прочитать не смогло: {0}", n), ToastKind::Error, cx),
                     Some(Ok(Picked::Ready(_, size, _, _))) if size > MAX_BYTES => {
@@ -130,7 +163,11 @@ impl Shell {
                         this.studio.bg.video = true;
                     }
                     Some(Ok(Picked::Encode(path, name))) => {
-                        this.with_ffmpeg(cx, Box::new(move |this, cx| this.studio_bg_encode(path, name, cx)));
+                        this.with_ffmpeg(cx, Box::new(move |this, cx| {
+                            if this.studio.bg.epoch == epoch {
+                                this.studio_bg_encode(path, name, cx);
+                            }
+                        }));
                     }
                     Some(Err(e)) => this.toast(e.to_string(), ToastKind::Error, cx),
                     None => {}
@@ -144,10 +181,14 @@ impl Shell {
     /// encode.ts encodeBackground, by ffmpeg: the clip comes back as a WebM to send to background:install.
     fn studio_bg_encode(&mut self, path: std::path::PathBuf, name: String, cx: &mut Context<Self>) {
         let ui = &mut self.studio.bg;
+        let epoch = ui.epoch;
         ui.encoding = true;
         ui.percent = 0;
         self.call("media:background", vec![json!(path.to_string_lossy())], cx, move |this, r, cx| {
             let ui = &mut this.studio.bg;
+            if ui.epoch != epoch {
+                return;
+            }
             ui.encoding = false;
             match r {
                 Ok(v) => {
@@ -168,23 +209,29 @@ impl Shell {
         if ui.busy || (ui.file.is_none() && ui.installed.is_none()) {
             return;
         }
+        let epoch = ui.epoch;
         ui.busy = true;
         let (webm, source) = match &ui.file {
-            Some((name, _, b64)) => (json!({ "$b64": b64 }), json!(name)),
+            Some((name, _, b64)) => (json!({ "$b64": b64 }), json!(mm_core::js::slice_utf16(name, 200))),
             None => (Value::Null, Value::Null),
         };
-        let (dim, blur) = (ui.dim as f64, ui.blur);
+        let (dim, blur) = (install_dim(ui.dim), ui.blur);
         let name = ui.file.as_ref().map(|f| f.0.clone());
         self.call("background:install", vec![webm, source, json!(dim), json!(blur)], cx, move |this, r, cx| {
-            this.studio.bg.busy = false;
+            if this.studio.bg.epoch == epoch {
+                this.studio.bg.busy = false;
+            }
             match r {
                 Ok(_) => {
                     this.toast(L!("Собрано и стоит в «Моих модах»"), ToastKind::Ok, cx);
-                    this.studio.bg.file = None;
-                    this.studio.bg.preview = None;
-                    if let Some(n) = name {
-                        this.studio.bg.installed = Some(n);
+                    if this.studio.bg.epoch == epoch {
+                        this.studio.bg.file = None;
+                        this.studio.bg.preview = None;
+                        if let Some(n) = name {
+                            this.studio.bg.installed = Some(n);
+                        }
                     }
+                    this.load_library(cx);
                     this.call("background:state", vec![], cx, |this, r, cx| match r {
                         Ok(v) => this.studio.bg_state = Some(v),
                         Err(e) => this.toast(e, ToastKind::Error, cx),
@@ -228,7 +275,7 @@ impl Shell {
             .child(div().text_size(px(TEXT_SM)).child(name.clone().unwrap_or_else(|| L!("Пока пусто"))))
             .child(div().absolute().inset_0().bg(gpui::rgba(0x000000ff)).opacity(dim));
         let pick = btn("backgroundFileBtn", Btn::Plain, Size::Md, Some("add_photo_alternate"), if name.is_some() { L!("Другой файл…") } else { L!("Выбрать файл…") })
-            .when(encoding, |d| d.opacity(0.45))
+            .when(encoding || busy, |d| d.opacity(0.45))
             .on_click(cx.listener(|this, _, _, cx| this.studio_bg_pick(cx)));
         let slide = |label: String, id: &'static str, part: f32, cx: &mut Context<Self>, on: fn(&mut Shell, f32)| {
             div().flex().flex_col().gap(px(6.)).child(div().text_size(px(TEXT_SM)).text_color(muted()).child(label)).child(self.slider(id, part, busy, cx, move |this, x, _, cx| {
@@ -279,5 +326,14 @@ mod tests {
         assert_eq!(blur_at(0.), 0);
         assert_eq!(blur_at(1.), 20);
         assert_eq!(blur_at(0.26), 5);
+    }
+
+    #[test]
+    fn oversized_webm_goes_to_ffmpeg_and_dim_is_exact() {
+        assert!(webm_fits_raw("clip.webm", MAX_BYTES as u64));
+        assert!(!webm_fits_raw("clip.webm", MAX_BYTES as u64 + 1));
+        assert!(!webm_fits_raw("clip.mp4", 1024));
+        assert_eq!(install_dim(dim_at(1.)), 0.9);
+        assert_eq!(install_dim(0.2), 0.2);
     }
 }
