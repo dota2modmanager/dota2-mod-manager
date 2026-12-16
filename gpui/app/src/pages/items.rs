@@ -8,7 +8,7 @@
 //!
 //! A slot's pane is item_slot.rs, the saved and random looks item_looks_pane.rs.
 //!
-//! Not yet: the 3D hero, its gems, recolouring and pedestal, and match mode's pauses.
+//! The hero in 3D is hero3d.rs.
 
 use std::time::{Duration, Instant};
 
@@ -493,6 +493,7 @@ impl Shell {
                 .child(centered(L!("Читаем схему игры…")))
                 .into_any_element();
         }
+        self.hero3d_prepare();
         let main = match self.items_ui.world {
             Some(ix) => self.world_screen(ix, window, cx),
             None => self.hub(window, cx),

@@ -15,3 +15,5 @@ thiserror.workspace = true
 ash = { version = "0.38", default-features = false, features = ["loaded", "std", "debug"] }
 ruzstd = "0.9.1"
 png = "0.18"
+# the painting behind a hero is a JPEG
+image = { version = "0.25", default-features = false, features = ["jpeg"] }

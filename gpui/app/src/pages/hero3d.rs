@@ -3,40 +3,94 @@
 //! player's own Dota 2 through Vulkan. A thread of its own holds the Vulkan device and the dressed
 //! hero and answers one request at a time, so the window never waits on a frame: the next frame is
 //! asked for only after the last has come, at 60 a second at most, and only while the stage is on
-//! screen. The frame is made into a GPUI image on that thread too.
+//! screen. The frame is made into a GPUI image on that thread too. There is one stage: the window
+//! shows one subject at a time, and stage3d.rs puts the others on it.
 
-use std::sync::mpsc::{channel, Sender};
+use std::path::Path;
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures::channel::{mpsc::channel as channel_of_beats, oneshot};
 use futures::StreamExt;
-use gpui::{canvas, div, img, prelude::*, px, AnyElement, Context, MouseButton, ObjectFit, RenderImage, SharedString, Window};
+use gpui::{canvas, div, img, prelude::*, px, AnyElement, Context, FocusHandle, FontWeight, MouseButton, ObjectFit, RenderImage, Window};
+use mm_render::gems::Gem;
 use serde_json::{json, Value};
 
 use super::hero3d_model::{
-    activity_word, coast, frame_size, motion_labels, next_wake, GameCamera, Named, Orbit, TILT_PER_PX, TURN_PER_PX,
+    activity_word, coast, frame_size, motion_labels, next_wake, GameCamera, Keys, Named, Orbit, TILT_PER_PX, TURN_PER_PX,
 };
-use super::widgets::{btn, Btn, Size};
+use super::thumb3d::Thumb;
+use super::widgets::{btn, Btn, Choice, Size};
+use crate::item_choice::option_of;
+use crate::item_gems::{gem_of, gem_set_of};
 use crate::theme::*;
+use crate::icons::icon;
 use crate::{Shell, L};
 
 /// How long a stage may go undrawn before its session is closed (the page was left).
 const GONE_AFTER: Duration = Duration::from_millis(400);
 
+/// The most the particles go on by in one frame, in seconds.
+const LONGEST_STEP: f32 = 0.05;
+
+/// How long the shaders stay read with no hero open: they hold some hundred megabytes.
+const KEPT: Duration = Duration::from_secs(60);
+
+/// The stage's motion list among the window's dropdowns.
+const MOTIONS: &str = "hero3dMotion";
+
 pub struct Motion {
     pub name: String,
     pub label: String,
     pub length: f32,
+    /// It ends, and the hero goes back to standing as the game has him.
+    pub once: bool,
 }
 
-struct Opened {
+/// Who stands on the stage.
+#[derive(Debug)]
+pub(super) enum Subject {
+    Hero { hero: String, slots: Vec<Value>, gems: Vec<Gem> },
+    /// A hero in the game's own items with a mod's files in them.
+    Mod { category: String, file: String, hero: String },
+    /// One of the models of a mod of the world.
+    Prop { category: String, file: String, index: usize },
+    /// An effect with changes in it; `play` tells one playing of it from the next.
+    Effect { path: String, edits: Value, play: u32 },
+}
+
+impl Subject {
+    /// Who it is, whatever they wear: while this is the same, the view stays.
+    fn name(&self) -> String {
+        match self {
+            Subject::Hero { hero, .. } => hero.clone(),
+            Subject::Mod { category, file, .. } => format!("{category}/{file}"),
+            Subject::Prop { category, file, index } => format!("{category}/{file} {index}"),
+            Subject::Effect { path, .. } => path.clone(),
+        }
+    }
+}
+
+/// What is around the picture of a stage.
+pub(super) struct Look {
+    /// What is said while it opens.
+    pub note: String,
+    /// The picture it stands in for fills the stage.
+    pub cover: bool,
+}
+
+pub(super) struct Opened {
     camera: GameCamera,
     motions: Vec<Motion>,
-    missing: usize,
+    missing: Vec<String>,
+    /// The models there are to pick from, and which of them this is.
+    models: (Vec<String>, usize),
+    /// It drew nothing a person would see.
+    empty: bool,
 }
 
-struct Shot {
+pub(super) struct Shot {
     clip: String,
     seconds: f32,
     turn: f32,
@@ -45,9 +99,13 @@ struct Shot {
     angles: [f32; 3],
 }
 
-enum Job {
-    Open { hero: String, slots: Vec<Value>, reply: oneshot::Sender<Result<Opened, String>> },
+pub(super) enum Job {
+    /// The shaders most heroes need, ahead of the first one.
+    Prepare,
+    Open { subject: Subject, reply: oneshot::Sender<Result<Opened, String>> },
     Frame { shot: Shot, reply: oneshot::Sender<Result<Arc<RenderImage>, String>> },
+    /// A small picture (thumb3d.rs), drawn when nothing else is asked for.
+    Picture { thumb: Thumb, reply: oneshot::Sender<Result<Option<Vec<u8>>, String>> },
     Close,
 }
 
@@ -64,21 +122,27 @@ enum Status {
 pub struct Hero3d {
     jobs: Option<Sender<Job>>,
     status: Status,
-    /// the hero and the look (the slots' signature) that is open or opening
+    /// who is open or opening, and the look's signature
     want: Option<(String, String)>,
     generation: u64,
     orbit: Option<Orbit>,
     motions: Vec<Motion>,
     motion: String,
     motion_from: Option<Instant>,
-    menu_open: bool,
-    missing: usize,
+    missing: Vec<String>,
+    models: (Vec<String>, usize),
+    empty: bool,
+    prepared: bool,
+    keys: Keys,
+    focus: Option<FocusHandle>,
     frame: Option<Arc<RenderImage>>,
     /// frames the window no longer shows, to be given back to the window's atlas
     stale: Vec<Arc<RenderImage>>,
     waiting: bool,
     touched: Option<Instant>,
     ticking: bool,
+    /// the last wake of the loop
+    woke: Option<Instant>,
     yaw: f32,
     speed: f32,
     /// the button held on the stage and where the pointer was
@@ -114,99 +178,266 @@ fn slots_of(sh: &Shell, hero: &str) -> Vec<Value> {
         .collect()
 }
 
-/// RGBA premultiplied rows into the BGRA a GPUI image takes.
+/// The gems on what the hero wears, in the colours the gems tab shows.
+fn gems_of(sh: &Shell, hero: &str) -> Vec<Gem> {
+    let Some(data) = sh.items.as_ref() else { return vec![] };
+    let Some(h) = data.hero(hero) else { return vec![] };
+    let worn = |&i: &usize| {
+        let s = data.slots.get(i)?;
+        let set = gem_set_of(&option_of(s, &sh.items_ui.drafts.of(s).item)?.name)?;
+        let color = sh.gem_now(hero, set);
+        Some(Gem { set: set.into(), color, stock: color == gem_of(set) })
+    };
+    h.slots.iter().filter_map(worn).collect()
+}
+
+/// RGBA rows into the BGRA a GPUI image takes. There is the hero's background behind everything, so
+/// the picture is solid whatever the materials leave in its alpha.
 fn to_image(w: u32, h: u32, mut px: Vec<u8>) -> Result<Arc<RenderImage>, String> {
     for p in px.chunks_exact_mut(4) {
         p.swap(0, 2);
+        p[3] = 255;
     }
     let buf = image::RgbaImage::from_raw(w, h, px).ok_or("the frame has the wrong size")?;
     Ok(Arc::new(RenderImage::new(vec![image::Frame::new(buf)])))
 }
 
+/// What the renderer reads of the game whoever the hero is.
+struct Shop {
+    shaders: Vec<mm_core::vpk::Index>,
+    material_system: Vec<u8>,
+}
+
+impl Shop {
+    fn open(game: &Path) -> Result<Shop, String> {
+        let none = "the game's Vulkan shaders are not installed (a free add-on of Dota 2 on Steam)";
+        let mut shaders = vec![mm_core::vpk::Index::open(&game.join("dota/shaders_vulkan_dir.vpk")).map_err(|_| none)?];
+        shaders.extend(mm_core::vpk::Index::open(&game.join("core/shaders_vulkan_dir.vpk")).ok());
+        let libraries = ["bin/win64/materialsystem2.dll", "bin/linuxsteamrt64/libmaterialsystem2.so"];
+        let library = libraries.iter().map(|p| game.join(p)).find(|p| p.is_file()).ok_or("no materialsystem2")?;
+        Ok(Shop { shaders, material_system: std::fs::read(library).map_err(|e| e.to_string())? })
+    }
+
+    fn shader(&self, path: &str) -> Option<Vec<u8>> {
+        self.shaders.iter().find_map(|pak| pak.read(path).ok().flatten())
+    }
+}
+
+/// What the thread of the 3D view holds.
+#[derive(Default)]
+pub(super) struct Workshop {
+    shop: Option<Shop>,
+    gpu: Option<Arc<mm_render::Gpu>>,
+    library: mm_render::library::Library,
+    viewer: Option<mm_render::viewer::Viewer>,
+}
+
+impl Workshop {
+    fn prepare(&mut self, owner: &mm_core::owner::Owner) -> Result<(), String> {
+        if self.shop.is_none() {
+            let game = owner.core().game().ok_or("Dota 2 not found")?;
+            self.shop = Some(Shop::open(&game)?);
+        }
+        if self.gpu.is_none() {
+            self.gpu = Some(Arc::new(mm_render::Gpu::open().map_err(|e| e.to_string())?));
+        }
+        let shop = self.shop.as_ref().ok_or("closed")?;
+        let files = mm_render::assembly::Files {
+            game: &|_| None,
+            shaders: &|p| shop.shader(p),
+            material_system: &shop.material_system,
+        };
+        self.library.prepare(&files);
+        Ok(())
+    }
+
+    /// Someone dressed and ready to be drawn, with what they wear read by `read`.
+    pub(super) fn look_at(
+        &mut self,
+        owner: &mm_core::owner::Owner,
+        read: &dyn Fn(&str) -> Option<Vec<u8>>,
+        dress: impl FnOnce(&mm_render::assembly::Files) -> mm_render::loadout::Dress,
+    ) -> Result<mm_render::viewer::Viewer, String> {
+        self.prepare(owner)?;
+        let shop = self.shop.as_ref().ok_or("closed")?;
+        let gpu = self.gpu.clone().ok_or("closed")?;
+        let files = mm_render::assembly::Files {
+            game: read,
+            shaders: &|p| shop.shader(p),
+            material_system: &shop.material_system,
+        };
+        let dress = dress(&files);
+        mm_render::viewer::Viewer::open(gpu, &files, &mut self.library, &dress).map_err(|e| e.to_string())
+    }
+
+    fn open(&mut self, owner: &mm_core::owner::Owner, subject: &Subject) -> Result<Opened, String> {
+        use mm_core::owner::{owner_mod_look, owner_preview3d};
+        use mm_render::{gems::with_gems, loadout, prop, viewer::Viewer};
+        self.viewer = None;
+        let started = Instant::now();
+        self.prepare(owner)?;
+        let prepared = started.elapsed();
+        let read: Box<dyn Fn(&str) -> Option<Vec<u8>>>;
+        let (mut plan, mut props, mut gems, mut models) = (None, (vec![], vec![]), &[][..], (vec![], 0));
+        match subject {
+            Subject::Hero { hero, slots, gems: set } => {
+                let (staged, pak) = owner_preview3d::staged_for(owner, hero, slots)?;
+                (plan, gems) = (Some(staged), set);
+                read = Box::new(move |p| pak.read(p).ok().flatten());
+            }
+            Subject::Mod { category, file, hero } => {
+                let (staged, files) = owner_mod_look::staged_mod(owner, category, file, hero)?;
+                plan = Some(staged);
+                read = Box::new(move |p| files.read(p));
+            }
+            Subject::Prop { category, file, index } => {
+                let (staged, files) = owner_mod_look::staged_prop(owner, category, file, *index)?;
+                (props, models) = ((staged.models, staged.particles), (staged.groups, staged.index));
+                read = Box::new(move |p| files.read(p));
+            }
+            Subject::Effect { path, edits, .. } => {
+                let (defs, pak) = effect_of(owner, path, edits)?;
+                props.1 = defs;
+                read = Box::new(move |p| pak.read(p).ok().flatten());
+            }
+        }
+        let planned = started.elapsed();
+        let shop = self.shop.as_ref().ok_or("closed")?;
+        let gpu = self.gpu.clone().ok_or("closed")?;
+        let files = mm_render::assembly::Files {
+            game: &*read,
+            shaders: &|p| shop.shader(p),
+            material_system: &shop.material_system,
+        };
+        let library = &mut self.library;
+        let viewer = with_gems(&files, gems, |files| {
+            let dress = match &plan {
+                Some(plan) => loadout::dress(plan, files, gems),
+                None => prop::dress(&props.0, &props.1, files),
+            };
+            Viewer::open(gpu, files, library, &dress)
+        });
+        let viewer = viewer.map_err(|e| e.to_string())?;
+        let name = subject.name();
+        for (why, n) in viewer.undrawn() {
+            log::info!("render3d: {name}: {n} not drawn: {why}");
+        }
+        let clips = plan.as_ref().map(|p| p.motions.as_slice()).unwrap_or_default();
+        let named: Vec<Named> =
+            clips.iter().map(|m| Named { name: m.name.clone(), act: m.act.clone(), mods: m.mods.clone() }).collect();
+        // a name no file of the hero has a clip for is left out
+        let motions = clips.iter().zip(motion_labels(&named, &activity_word)).filter_map(|(m, label)| {
+            Some(Motion { name: m.name.clone(), label, length: viewer.length(&m.name)?, once: m.once })
+        });
+        let c = viewer.camera();
+        let opened = Opened {
+            camera: GameCamera { position: c.position, angles: c.angles, fov: c.fov },
+            motions: motions.collect(),
+            missing: viewer.missing().to_vec(),
+            models,
+            empty: viewer.is_empty(),
+        };
+        log::info!(
+            "render3d: {name} opened in {} ms (shaders {}, plan {})",
+            started.elapsed().as_millis(),
+            prepared.as_millis(),
+            (planned - prepared).as_millis()
+        );
+        self.viewer = Some(viewer);
+        Ok(opened)
+    }
+
+    fn frame(&mut self, shot: Shot, passed: f32) -> Result<Arc<RenderImage>, String> {
+        let viewer = self.viewer.as_mut().ok_or("closed")?;
+        let mut camera = viewer.camera().clone();
+        (camera.position, camera.angles) = (shot.position, shot.angles);
+        let (width, height) = shot.size;
+        let look = mm_render::viewer::Shot {
+            passed,
+            clip: Some(shot.clip).filter(|c| !c.is_empty()),
+            seconds: shot.seconds,
+            turn: shot.turn,
+            camera,
+            width,
+            height,
+        };
+        to_image(width, height, viewer.frame(&look).map_err(|e| e.to_string())?)
+    }
+}
+
+/// The particles of an effect with the editor's changes, and the game's files they are drawn from.
+type EffectFiles = (Vec<mm_core::hero_preview_fx::PlannedFx>, Arc<mm_core::vpk::Index>);
+
+fn effect_of(owner: &mm_core::owner::Owner, path: &str, edits: &Value) -> Result<EffectFiles, String> {
+    let game = owner.core().game().ok_or("Dota 2 not found")?;
+    let pak = mm_core::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
+    let answer = owner.invoke("fx:preview", &[json!(path), edits.clone()]).ok_or("no fx:preview")??;
+    if let Some(e) = answer["error"].as_str() {
+        return Err(e.to_string());
+    }
+    let planned = |def: &Value| mm_core::hero_preview_fx::PlannedFx { part: -1, def: def.clone() };
+    Ok((answer["defs"].as_array().into_iter().flatten().map(planned).collect(), pak))
+}
+
 /// The thread that owns Vulkan and the hero.
 fn worker(backend: crate::backend::Backend, jobs: std::sync::mpsc::Receiver<Job>) {
-    use mm_render::assembly::Files;
-    use mm_render::library::Library;
-    use mm_render::loadout::dress;
-    use mm_render::viewer::{Shot as Look, Viewer};
     let owner = backend.owner();
-    let mut gpu: Option<Arc<mm_render::Gpu>> = None;
-    let mut library = Library::default();
-    let mut viewer: Option<Viewer> = None;
-    while let Ok(job) = jobs.recv() {
+    let mut shop = Workshop::default();
+    let mut last = Instant::now();
+    let mut thumbs = std::collections::VecDeque::new();
+    loop {
+        let wait = if thumbs.is_empty() { KEPT } else { Duration::ZERO };
+        let mut job = match jobs.recv_timeout(wait) {
+            Ok(Job::Picture { thumb, reply }) => {
+                thumbs.push_back((thumb, reply));
+                continue;
+            }
+            Ok(job) => job,
+            Err(RecvTimeoutError::Timeout) if !thumbs.is_empty() => {
+                if let Some((thumb, reply)) = thumbs.pop_front() {
+                    let _ = reply.send(shop.picture(&owner, &thumb));
+                }
+                continue;
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                if shop.viewer.is_none() {
+                    shop = Workshop::default();
+                }
+                continue;
+            }
+            Err(RecvTimeoutError::Disconnected) => return,
+        };
+        // only the newest look is worth opening: a colour being picked asks for many
+        for next in jobs.try_iter() {
+            match next {
+                Job::Prepare => {}
+                Job::Picture { thumb, reply } => thumbs.push_back((thumb, reply)),
+                next => job = next,
+            }
+        }
         match job {
-            Job::Close => viewer = None,
-            Job::Open { hero, slots, reply } => {
-                viewer = None;
-                let mut open = || -> Result<(Viewer, Opened), String> {
-                    let game = owner.core().game().ok_or_else(|| "Dota 2 not found".to_string())?;
-                    let (plan, ix) = mm_core::owner::owner_preview3d::staged_for(&owner, &hero, &slots)?;
-                    let shaders = mm_core::vpk::Index::open(&game.join("dota/shaders_vulkan_dir.vpk"))
-                        .map_err(|_| "the game's Vulkan shaders are not installed (a free add-on of Dota 2 on Steam)".to_string())?;
-                    let dll = std::fs::read(game.join("bin/win64/materialsystem2.dll")).map_err(|e| e.to_string())?;
-                    let files = Files {
-                        game: &|p| ix.read(p).ok().flatten(),
-                        shaders: &|p| shaders.read(p).ok().flatten(),
-                        material_system: &dll,
-                    };
-                    if gpu.is_none() {
-                        gpu = Some(Arc::new(mm_render::Gpu::open().map_err(|e| e.to_string())?));
-                    }
-                    library.prepare(&files);
-                    let dressed = dress(&plan, &files);
-                    let body = (files.game)(&format!("{}_c", dressed.hero.model));
-                    let seqs = mm_core::model_loadout::all_sequences(files.game, body.as_deref());
-                    let v = Viewer::open(gpu.clone().unwrap(), &files, &mut library, &dressed).map_err(|e| e.to_string())?;
-                    let named: Vec<Named> = seqs
-                        .iter()
-                        .map(|s| Named {
-                            name: s.name.clone(),
-                            act: s.acts.iter().find(|a| a.starts_with("ACT_")).cloned().unwrap_or_default(),
-                            mods: s.acts.iter().filter(|a| !a.starts_with("ACT_")).cloned().collect(),
-                        })
-                        .collect();
-                    let labels = motion_labels(&named, &activity_word);
-                    let motions = seqs
-                        .iter()
-                        .zip(labels)
-                        .filter_map(|(s, label)| Some(Motion { name: s.name.clone(), label, length: v.length(&s.name)? }))
-                        .collect();
-                    let c = v.camera();
-                    let camera = GameCamera { position: c.position, angles: c.angles, fov: c.fov };
-                    let missing = v.missing().len();
-                    Ok((v, Opened { camera, motions, missing }))
-                };
-                let _ = reply.send(open().map(|(v, o)| {
-                    viewer = Some(v);
-                    o
-                }));
+            Job::Prepare => {
+                if let Err(e) = shop.prepare(&owner) {
+                    log::info!("render3d: not prepared: {e}");
+                }
+            }
+            Job::Close => shop.viewer = None,
+            Job::Picture { .. } => {}
+            Job::Open { subject, reply } => {
+                let _ = reply.send(shop.open(&owner, &subject));
             }
             Job::Frame { shot, reply } => {
-                let done = match viewer.as_mut() {
-                    None => Err("closed".to_string()),
-                    Some(v) => {
-                        let mut camera = v.camera().clone();
-                        camera.position = shot.position;
-                        camera.angles = shot.angles;
-                        let look = Look {
-                            clip: (!shot.clip.is_empty()).then(|| shot.clip.clone()),
-                            seconds: shot.seconds,
-                            turn: shot.turn,
-                            camera,
-                            width: shot.size.0,
-                            height: shot.size.1,
-                        };
-                        v.frame(&look).map_err(|e| e.to_string()).and_then(|px| to_image(shot.size.0, shot.size.1, px))
-                    }
-                };
-                let _ = reply.send(done);
+                // the particles go on whatever the hero does, and after a stop from where they were
+                let passed = last.elapsed().as_secs_f32().min(LONGEST_STEP);
+                last = Instant::now();
+                let _ = reply.send(shop.frame(shot, passed));
             }
         }
     }
 }
 
 impl Shell {
-    fn hero3d_send(&mut self, job: Job) {
+    pub(super) fn hero3d_send(&mut self, job: Job) {
         let jobs = self.hero3d.jobs.get_or_insert_with(|| {
             let (tx, rx) = channel();
             let backend = self.backend.clone();
@@ -216,25 +447,37 @@ impl Shell {
         let _ = jobs.send(job);
     }
 
+    /// The list of heroes is on screen, so one of them may be opened soon.
+    pub(super) fn hero3d_prepare(&mut self) {
+        if !std::mem::replace(&mut self.hero3d.prepared, true) {
+            self.hero3d_send(Job::Prepare);
+        }
+    }
+
     /// Opens the hero for the stage, or keeps the open one; a new look on the same hero keeps the view.
-    fn hero3d_ensure(&mut self, hero: &str, cx: &mut Context<Self>) {
-        let slots = slots_of(self, hero);
-        let sig = serde_json::to_string(&slots).unwrap_or_default();
-        let want = (hero.to_string(), sig);
+    fn hero3d_ensure(&mut self, subject: Subject, cx: &mut Context<Self>) {
+        let want = (subject.name(), format!("{subject:?}"));
         if self.hero3d.want.as_ref() == Some(&want) && self.hero3d.status != Status::Idle {
             return;
         }
         if matches!(self.hero3d.status, Status::Failed(_)) && self.hero3d.want.as_ref() == Some(&want) {
             return;
         }
-        let same_hero = self.hero3d.want.as_ref().is_some_and(|w| w.0 == hero);
-        let keep = same_hero.then(|| self.hero3d.orbit.as_ref().map(|o| o.state())).flatten();
+        let same_hero = self.hero3d.want.as_ref().is_some_and(|w| w.0 == want.0);
+        if !same_hero {
+            let old = self.hero3d.frame.take();
+            self.hero3d.stale.extend(old);
+            self.hero3d.orbit = None;
+            self.hero3d.yaw = 0.;
+            self.hero3d.motion.clear();
+            (self.hero3d.speed, self.hero3d.empty) = (0., false);
+        }
         self.hero3d.want = Some(want);
         self.hero3d.generation += 1;
         self.hero3d.status = Status::Opening;
         let generation = self.hero3d.generation;
         let (tx, rx) = oneshot::channel();
-        self.hero3d_send(Job::Open { hero: hero.to_string(), slots, reply: tx });
+        self.hero3d_send(Job::Open { subject, reply: tx });
         let touched_at = Instant::now();
         self.hero3d.touched.get_or_insert(touched_at);
         cx.spawn(async move |this, cx| {
@@ -246,8 +489,8 @@ impl Shell {
                 match r {
                     Ok(o) => {
                         let mut orbit = Orbit::new(o.camera);
-                        if let Some(k) = keep {
-                            orbit.restore(k);
+                        if let Some(now) = this.hero3d.orbit.as_ref() {
+                            orbit.restore(now.state());
                         }
                         this.hero3d.orbit = Some(orbit);
                         // an item that swaps the body takes the clips of the old one with it
@@ -256,6 +499,8 @@ impl Shell {
                         }
                         this.hero3d.motions = o.motions;
                         this.hero3d.missing = o.missing;
+                        this.hero3d.models = o.models;
+                        this.hero3d.empty = o.empty;
                         this.hero3d.status = Status::Shown;
                         this.hero3d.motion_from.get_or_insert_with(Instant::now);
                         this.hero3d.waiting = false;
@@ -313,6 +558,10 @@ impl Shell {
                 self.hero3d.status = Status::Idle;
                 self.hero3d.want = None;
                 self.hero3d.generation += 1;
+                self.hero3d.prepared = false;
+                self.hero3d.keys.clear();
+                let old = self.hero3d.frame.take();
+                self.hero3d.stale.extend(old);
             }
             return false;
         }
@@ -320,6 +569,16 @@ impl Shell {
         let (yaw, speed) = coast(h.yaw, h.speed, h.held.is_some());
         h.yaw = yaw;
         h.speed = speed;
+        let passed = h.woke.replace(Instant::now()).map_or(0., |t| t.elapsed().as_secs_f32().min(LONGEST_STEP * 2.));
+        if let Some(orbit) = h.orbit.as_mut() {
+            orbit.fly(&h.keys, passed);
+        }
+        // a swing or a spell ends, and he stands as before
+        let over = |m: &Motion| m.once && m.name == h.motion && h.motion_from.is_some_and(|t| t.elapsed().as_secs_f32() >= m.length);
+        if h.motions.iter().any(over) {
+            h.motion.clear();
+            h.motion_from = Some(Instant::now());
+        }
         if h.waiting || h.size.0 < 1. || h.size.1 < 1. {
             return true;
         }
@@ -365,14 +624,32 @@ impl Shell {
 
     /// The stage's picture in place of the portrait; the portrait stays while the view is not ready.
     pub(super) fn hero3d_stage(&mut self, hero: &str, fallback: AnyElement, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        // a window over the page has the stage
+        if self.modal.is_some() {
+            return div().size_full().flex().items_center().justify_center().child(fallback).into_any_element();
+        }
+        let subject = Subject::Hero { hero: hero.to_string(), slots: slots_of(self, hero), gems: gems_of(self, hero) };
+        self.stage3d(subject, fallback, Look { note: L!("Читаю героя и шейдеры из игры…"), cover: false }, window, cx)
+    }
+
+    /// The stage with someone on it, and `fallback` until they are there.
+    pub(super) fn stage3d(
+        &mut self,
+        subject: Subject,
+        fallback: AnyElement,
+        look: Look,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         self.hero3d.touched = Some(Instant::now());
         self.hero3d.scale = window.scale_factor();
         for old in std::mem::take(&mut self.hero3d.stale) {
             let _ = window.drop_image(old);
         }
-        self.hero3d_ensure(hero, cx);
+        self.hero3d_ensure(subject, cx);
         let body: AnyElement = match (&self.hero3d.status, self.hero3d.frame.clone()) {
             // the reason is in the log (hero3d_ensure)
+            (Status::Failed(_), _) if look.cover => Shell::stage_waits(fallback, L!("Не удалось открыть 3D")),
             (Status::Failed(_), _) => div()
                 .p_3()
                 .flex()
@@ -384,79 +661,30 @@ impl Shell {
                 .child(fallback)
                 .child(L!("Не удалось открыть 3D"))
                 .into_any_element(),
-            (Status::Shown, Some(frame)) => div()
-                .id("hero3dStage")
-                .size_full()
-                .cursor_grab()
-                .child(img(frame).size_full().rounded(px(RADIUS_MD)).object_fit(ObjectFit::Cover))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
-                        if ev.click_count >= 2 {
-                            this.hero3d.yaw = 0.;
-                            this.hero3d.speed = 0.;
-                            if let Some(o) = this.hero3d.orbit.as_mut() {
-                                o.reset();
-                            }
-                        } else {
-                            this.hero3d.held = Some((MouseButton::Left, f32::from(ev.position.x), f32::from(ev.position.y)));
-                            this.hero3d.speed = 0.;
-                        }
-                        cx.notify();
-                    }),
-                )
-                .on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(|this, ev: &gpui::MouseDownEvent, _, _| {
-                        this.hero3d.held = Some((MouseButton::Right, f32::from(ev.position.x), f32::from(ev.position.y)));
-                    }),
-                )
-                .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, _, _| {
-                    let Some((button, x0, y0)) = this.hero3d.held else { return };
-                    let (x, y) = (f32::from(ev.position.x), f32::from(ev.position.y));
-                    let (dx, dy) = (x - x0, y - y0);
-                    this.hero3d.held = Some((button, x, y));
-                    let height = this.hero3d.size.1;
-                    let Some(o) = this.hero3d.orbit.as_mut() else { return };
-                    if button == MouseButton::Left {
-                        // camera.ts viewControls: sideways turns the hero, up and down tilts the camera
-                        this.hero3d.speed = dx * TURN_PER_PX;
-                        this.hero3d.yaw += this.hero3d.speed;
-                        o.tilt(dy * TILT_PER_PX);
-                    } else {
-                        o.pan(dx, dy, height);
-                    }
-                }))
-                .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, _| this.hero3d.held = None))
-                .on_mouse_up(MouseButton::Right, cx.listener(|this, _, _, _| this.hero3d.held = None))
-                .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, _| this.hero3d.held = None))
-                .on_mouse_up_out(MouseButton::Right, cx.listener(|this, _, _, _| this.hero3d.held = None))
-                .on_scroll(cx.listener(|this, ev: &gpui::ScrollEvent, _, cx| {
-                    let dy: f32 = ev.delta.pixel_delta(px(16.)).y.into();
-                    if let Some(o) = this.hero3d.orbit.as_mut() {
-                        // wheel down moves away, as the web view does
-                        o.zoom(-dy);
-                    }
-                    cx.notify();
-                }))
-                .into_any_element(),
+            // while a new look opens the old one stays
+            (_, Some(frame)) => self.hero3d_picture(frame, window, cx),
+            _ if look.cover => Shell::stage_waits(fallback, look.note),
             _ => div()
                 .flex()
                 .flex_col()
                 .gap_2()
                 .items_center()
                 .child(fallback)
-                .child(div().text_size(px(12.)).text_color(faint()).child(L!("Читаю героя и шейдеры из игры…")))
+                .child(div().text_size(px(12.)).text_color(faint()).child(look.note))
                 .into_any_element(),
         };
-        let motion_label: SharedString = self
-            .hero3d
-            .motions
-            .iter()
-            .find(|m| m.name == self.hero3d.motion)
-            .map_or_else(|| L!("Как в игре"), |m| m.label.clone())
-            .into();
-        let picker = (self.hero3d.status == Status::Shown && !self.hero3d.motions.is_empty()).then(|| self.hero3d_picker(motion_label, cx));
+        let shown = self.hero3d.frame.is_some() && matches!(self.hero3d.status, Status::Shown | Status::Opening);
+        let tools = shown.then(|| self.hero3d_tools(cx));
+        let missing = &self.hero3d.missing;
+        let missing = (shown && !missing.is_empty()).then(|| {
+            let label = div().text_size(px(TEXT_XS)).text_color(muted()).child(L!("Без модели: {0}", missing.len()));
+            div().absolute().left_3().bottom_3().child(label)
+        });
+        let empty = (shown && self.hero3d.empty).then(|| {
+            let why = L!("Здесь этот эффект почти не виден: просмотр пока рисует не всё. В игре он выглядит полностью.");
+            let why = div().max_w(px(320.)).text_center().text_size(px(TEXT_SM)).text_color(muted()).child(why);
+            div().absolute().inset_0().flex().items_center().justify_center().child(why)
+        });
         // the frames are made as large as the stage turns out to be
         let shell = cx.entity();
         let measure = canvas(
@@ -468,6 +696,7 @@ impl Shell {
         );
         div()
             .size_full()
+            .group("hero3d")
             .relative()
             .flex()
             .flex_col()
@@ -475,52 +704,167 @@ impl Shell {
             .justify_center()
             .child(measure.absolute().inset_0())
             .child(div().size_full().flex().items_center().justify_center().overflow_hidden().child(body))
-            .children(picker)
+            .when(shown, |d| d.child(move_hints(missing.is_some())))
+            .children(missing)
+            .children(empty)
+            .children(tools)
             .into_any_element()
     }
 
-    /// stage-tools.tsx MotionPicker: the clip the hero plays, "as in the game" for none.
-    fn hero3d_picker(&mut self, label: SharedString, cx: &mut Context<Self>) -> AnyElement {
-        let open = self.hero3d.menu_open;
-        let mut col = div().absolute().bottom(px(34.)).left_2().right_2().max_h(px(220.)).overflow_hidden().flex().flex_col().p_1().rounded(px(RADIUS_SM)).bg(bg_deep()).occlude();
-        if open {
-            let mut rows = vec![(String::new(), L!("Как в игре"))];
-            rows.extend(self.hero3d.motions.iter().map(|m| (m.name.clone(), m.label.clone())));
-            for (ix, (name, text)) in rows.into_iter().enumerate().take(40) {
-                let on = self.hero3d.motion == name;
-                col = col.child(
-                    div()
-                        .id(("hero3dMotion", ix))
-                        .px_2()
-                        .py_1()
-                        .text_size(px(12.))
-                        .cursor_pointer()
-                        .when(on, |d| d.text_color(accent()))
-                        .hover(|s| s.bg(surface_hover()))
-                        .child(text)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.hero3d.motion = name.clone();
-                            this.hero3d.motion_from = Some(Instant::now());
-                            this.hero3d.menu_open = false;
-                            cx.notify();
-                        })),
-                );
-            }
+    /// The hero, and the mouse and the keys on him (camera.ts viewControls).
+    fn hero3d_picture(&mut self, frame: Arc<RenderImage>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let focus = self.hero3d.focus.get_or_insert_with(|| cx.focus_handle()).clone();
+        if !focus.is_focused(window) {
+            self.hero3d.keys.clear();
         }
+        let mut stage = div()
+            .id("hero3dStage")
+            .track_focus(&focus)
+            .size_full()
+            .cursor_grab()
+            .child(img(frame).size_full().rounded(px(RADIUS_MD)).object_fit(ObjectFit::Cover))
+            .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, _, _| {
+                let Some((button, x0, y0)) = this.hero3d.held else { return };
+                let (x, y) = (f32::from(ev.position.x), f32::from(ev.position.y));
+                let (dx, dy) = (x - x0, y - y0);
+                this.hero3d.held = Some((button, x, y));
+                let height = this.hero3d.size.1;
+                let Some(o) = this.hero3d.orbit.as_mut() else { return };
+                if button == MouseButton::Left {
+                    // sideways turns the hero, up and down tilts the camera
+                    this.hero3d.speed = dx * TURN_PER_PX;
+                    this.hero3d.yaw += this.hero3d.speed;
+                    o.tilt(dy * TILT_PER_PX);
+                } else {
+                    o.pan(dx, dy, height);
+                }
+            }))
+            .on_scroll(cx.listener(|this, ev: &gpui::ScrollEvent, _, cx| {
+                let dy: f32 = ev.delta.pixel_delta(px(16.)).y.into();
+                if let Some(o) = this.hero3d.orbit.as_mut() {
+                    // wheel down moves away, as the web view does
+                    o.zoom(-dy);
+                }
+                cx.notify();
+            }))
+            .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, _, cx| {
+                let with = ev.keystroke.modifiers;
+                if with.control || with.alt || with.platform {
+                    return;
+                }
+                if this.hero3d.keys.down(&ev.keystroke.key) {
+                    this.hero3d.keys.fast = with.shift;
+                    cx.stop_propagation();
+                }
+            }))
+            .on_key_up(cx.listener(|this, ev: &gpui::KeyUpEvent, _, _| this.hero3d.keys.up(&ev.keystroke.key)))
+            .on_modifiers_changed(cx.listener(|this, ev: &gpui::ModifiersChangedEvent, _, _| {
+                this.hero3d.keys.fast = ev.modifiers.shift;
+            }));
+        // the right and the middle button both move the camera
+        for button in [MouseButton::Left, MouseButton::Right, MouseButton::Middle] {
+            let focus = focus.clone();
+            stage = stage
+                .on_mouse_down(
+                    button,
+                    cx.listener(move |this, ev: &gpui::MouseDownEvent, window, cx| {
+                        focus.focus(window, cx);
+                        this.hero3d.speed = 0.;
+                        if button == MouseButton::Left && ev.click_count >= 2 {
+                            this.hero3d_home();
+                        } else {
+                            this.hero3d.held = Some((button, f32::from(ev.position.x), f32::from(ev.position.y)));
+                        }
+                        cx.notify();
+                    }),
+                )
+                .on_mouse_up(button, cx.listener(|this, _, _, _| this.hero3d.held = None))
+                .on_mouse_up_out(button, cx.listener(|this, _, _, _| this.hero3d.held = None));
+        }
+        stage.into_any_element()
+    }
+
+    /// Back to the game's own view of the hero.
+    fn hero3d_home(&mut self) {
+        self.hero3d.yaw = 0.;
+        self.hero3d.speed = 0.;
+        if let Some(o) = self.hero3d.orbit.as_mut() {
+            o.reset();
+        }
+    }
+
+    /// stage-tools.tsx: the clip the hero plays, "as in the game" for none, and the way back home.
+    fn hero3d_tools(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let h = &self.hero3d;
+        let busy = h.status == Status::Opening;
+        let choices: Vec<Choice> = h.motions.iter().map(|m| Choice { value: m.name.clone(), label: m.label.clone() }).collect();
+        let motion = h.motion.clone();
+        let picker = (!choices.is_empty()).then(|| {
+            let ic = if busy { "progress_activity" } else { "animation" };
+            let pick = |this: &mut Self, name: String, _: &mut Context<Self>| {
+                this.hero3d.motion = name;
+                this.hero3d.motion_from = Some(Instant::now());
+            };
+            self.dropdown(MOTIONS, ic, &motion, Some(L!("Как в игре")), None, choices, pick, cx)
+        });
+        let home = btn("hero3dHome", Btn::Ghost, Size::Sm, None, "").px_2().child(icon("center_focus_strong", 16.)).on_click(
+            cx.listener(|this, _, _, cx| {
+                this.hero3d_home();
+                cx.notify();
+            }),
+        );
+        // "models/props_gameplay/default_ward.vmdl" as "default ward"
+        let name = |m: &String| m.rsplit('/').next().unwrap_or(m).trim_end_matches(".vmdl").replace('_', " ");
+        let (models, shown) = (&h.models.0, h.models.1);
+        let tabs = models.iter().enumerate().filter(|_| models.len() > 1).map(|(i, m)| {
+            let kind = if i == shown { Btn::Primary } else { Btn::Ghost };
+            btn(("stage3dModel", i), kind, Size::Sm, None, name(m)).on_click(cx.listener(move |this, _, _, cx| {
+                this.mod3d_pick(i);
+                cx.notify();
+            }))
+        });
+        let tabs: Vec<_> = tabs.collect();
         div()
             .absolute()
-            .bottom_0()
-            .left_0()
-            .right_0()
-            .child(btn("hero3dMotion", Btn::Ghost, Size::Sm, Some("animation"), format!("{}: {label}", L!("Анимация"))).w_full().on_click(
-                cx.listener(|this, _, _, cx| {
-                    this.hero3d.menu_open = !this.hero3d.menu_open;
-                    cx.notify();
-                }),
-            ))
-            .when(open, |d| d.child(col))
+            .top_3()
+            .left_3()
+            .right_3()
+            .flex()
+            .items_start()
+            .gap_2()
+            .children(picker)
+            .child(div().flex_1().min_w_0().flex().flex_wrap().gap_1().children(tabs))
+            .child(home)
             .into_any_element()
     }
+}
+
+/// preview3d.css .preview3d-hint: the moves, while the pointer is over the stage.
+fn move_hints(lifted: bool) -> AnyElement {
+    let hint = |what: String, does: String| {
+        let what = div().font_weight(FontWeight::SEMIBOLD).text_color(text()).child(what);
+        div().flex().gap_1().child(what).child(does)
+    };
+    div()
+        .absolute()
+        .left_3()
+        .right_3()
+        .bottom(px(if lifted { 32. } else { 12. }))
+        .flex()
+        .flex_wrap()
+        .justify_center()
+        .gap_x_3()
+        .gap_y_1()
+        .text_size(px(TEXT_XS))
+        .text_color(muted())
+        .opacity(0.)
+        .group_hover("hero3d", |s| s.opacity(1.))
+        .child(hint(L!("Левая кнопка"), L!("вращать")))
+        .child(hint(L!("Правая"), L!("двигать")))
+        .child(hint(L!("Колесо"), L!("ближе")))
+        .child(hint("WASD, Q, E".into(), L!("лететь")))
+        .child(hint("Shift".into(), L!("быстрее")))
+        .into_any_element()
 }
 
 impl Shell {

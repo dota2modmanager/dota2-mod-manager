@@ -331,6 +331,10 @@ impl Shell {
             gpui::Corners { top_left: r, top_right: r, bottom_left: r, bottom_right: r },
         );
         let pic_h = 460f32.min(vh * 0.56);
+        // a hero's or a world model's mod stands there itself (stage3d.rs), once the window has
+        // grown out of its card; until the record is read it may yet be a pack
+        let settled = raw.is_some() && self.modal.as_ref().is_some_and(|m| m.closing.is_none());
+        let stage = if settled { self.mod3d_stage(card, (file, pack), picture.into_any_element(), window, cx) } else { Err(picture.into_any_element()) };
         let mut view = div()
             .relative()
             .min_w_0()
@@ -339,7 +343,9 @@ impl Shell {
             .border_1()
             .border_color(border())
             .bg(bg_elev())
-            .child(div().absolute().top_0().left_0().size_full().child(picture));
+            .child(div().absolute().top_0().left_0().size_full().child(match stage {
+                Ok(live) | Err(live) => live,
+            }));
         view = if !has_side {
             view.h(px(pic_h)).w_full()
         } else {

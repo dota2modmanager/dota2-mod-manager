@@ -5,11 +5,14 @@
 //! Source 2 Viewer (MIT) and the rest from the game's own particles.dll.
 
 mod born;
+pub mod card;
 mod emit;
 mod init;
+pub mod layer;
 pub mod math;
 mod op;
 mod ride;
+pub mod sheet;
 pub mod state;
 mod steer;
 pub mod value;
@@ -431,6 +434,20 @@ impl Effect {
     /// Its systems: what each one's file says, and its particles now.
     pub fn systems(&self) -> impl Iterator<Item = (&Map<String, Value>, &Node)> {
         self.machines.iter().map(|m| &m.tree).zip(&self.world.nodes)
+    }
+
+    /// What a system's file says.
+    pub fn tree(&self, system: usize) -> &Map<String, Value> {
+        &self.machines[system].tree
+    }
+
+    /// Asks something of a system's particles, with what their numbers need to be worked out.
+    pub fn ask<R>(&mut self, system: usize, what: impl FnOnce(&[Particle], &Scope) -> R) -> R {
+        let node = &mut self.world.nodes[system];
+        let (dt, ps) = (node.before, std::mem::take(&mut node.particles));
+        let out = what(&ps, &Scope { world: &mut self.world, me: system, dt, strength: 1.0 });
+        self.world.nodes[system].particles = ps;
+        out
     }
 
     pub fn count(&self) -> usize {

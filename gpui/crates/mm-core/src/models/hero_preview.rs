@@ -599,7 +599,8 @@ pub struct EffectPicture {
 /// Models made ready once, kept up to this many bytes, oldest out first.
 const PREPARED_BYTES: usize = 256 * 1024 * 1024;
 
-fn fx_plan<'a>(p: &Plan, read: &'a dyn Fn(&str) -> Option<Vec<u8>>) -> FxPlan<'a> {
+/// What of the plan its particles are read from.
+pub fn fx_plan<'a>(p: &Plan, read: &'a dyn Fn(&str) -> Option<Vec<u8>>) -> FxPlan<'a> {
     FxPlan {
         body: p.body.clone(),
         body_fx: p.body_fx.clone(),
@@ -961,6 +962,15 @@ pub fn effect(
     glb: &dyn Exporter,
     id: &str,
 ) -> R<Option<EffectPicture>> {
+    let Some(read) = read else { return Ok(None) };
+    let Some(def) = effect_def(text, read, id)? else { return Ok(None) };
+    let resources = loadout_resources(std::slice::from_ref(&def), read, glb);
+    let sprites = sprites_of(std::slice::from_ref(&def), &resources, glb);
+    Ok(Some(EffectPicture { def, sprites, resources }))
+}
+
+/// The particle system of an effect by its id, or of a particle of the game by its path.
+pub fn effect_def(text: &[u8], read: crate::loadout_resources::Read, id: &str) -> R<Option<Value>> {
     // a particle of the game by its path (the Optimization window's scene), or an effect by its id
     let modifier = if id.starts_with("particles/") && id.ends_with(".vpcf") {
         Some(id.to_string())
@@ -970,16 +980,9 @@ pub fn effect(
             None => crate::unusual_effects::unusual_item_effect(text, id).map_err(err)?.map(|e| e.modifier),
         }
     };
-    let (Some(read), Some(modifier)) = (read, modifier) else { return Ok(None) };
+    let Some(modifier) = modifier else { return Ok(None) };
     let mut r = |p: &str| read(p);
-    let Some(def) =
-        crate::particle_spec::particle_def(&mut r, &modifier.to_lowercase(), &mut 128, 0, &Default::default())
-    else {
-        return Ok(None);
-    };
-    let resources = loadout_resources(std::slice::from_ref(&def), read, glb);
-    let sprites = sprites_of(std::slice::from_ref(&def), &resources, glb);
-    Ok(Some(EffectPicture { def, sprites, resources }))
+    Ok(crate::particle_spec::particle_def(&mut r, &modifier.to_lowercase(), &mut 128, 0, &Default::default()))
 }
 
 #[cfg(test)]

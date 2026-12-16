@@ -149,6 +149,7 @@ pub struct Shell {
     /// the Items section's rail pick, the hub's chip, and the hero window's choice and motion
     items_ui: pages::ItemsUi,
     hero3d: pages::Hero3d,
+    mod3d: pages::ModStage,
     /// the hero window's own search
     ward_input: Entity<TextInput>,
     ward_query: String,
@@ -303,6 +304,7 @@ impl Shell {
             busy_item: None,
             items_ui: pages::ItemsUi::default(),
             hero3d: pages::Hero3d::default(),
+            mod3d: pages::ModStage::default(),
             ward_input,
             gem_input,
             ward_query: String::new(),
@@ -334,7 +336,7 @@ impl Shell {
             creator: Default::default(),
             patch_marks: Default::default(),
         };
-        // MM_GPUI_PAGE=mymods | settings | cat:<category id> | mod:<category id>/<name>: where the window opens
+        // MM_GPUI_PAGE=mymods | settings | cat:<category id> | mod:<category id>/<name> | fx:<particle path>: where the window opens
         match std::env::var("MM_GPUI_PAGE").as_deref() {
             Ok("catalog") => me.page = Page::Catalog,
             Ok("mymods") => me.page = Page::MyMods,
@@ -349,6 +351,11 @@ impl Shell {
             Ok(p) if p.starts_with("cat:") => {
                 me.page = Page::Catalog;
                 me.category = Some(p[4..].to_string());
+            }
+            Ok(p) if p.starts_with("fx:") => {
+                let path = p[3..].to_string();
+                me.open_effects(cx);
+                me.fx_load(path, cx);
             }
             Ok(p) if p.starts_with("mod:") => {
                 me.page = Page::Catalog;
@@ -753,7 +760,7 @@ impl Render for Shell {
             .children(self.preset_table_layer(cx))
             // over the windows: a look is named in a prompt over the hero's
             .children(self.lib_overlay_layer(cx))
-            .children(self.studio_layer(cx))
+            .children(self.studio_layer(window, cx))
             .children(self.creator_layer(cx))
             .children(self.snow_layer())
             .children(self.dialog_layer(cx))

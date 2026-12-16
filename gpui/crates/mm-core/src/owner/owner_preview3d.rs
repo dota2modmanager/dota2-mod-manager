@@ -138,6 +138,22 @@ pub fn staged_for(
     Ok((plan, ix))
 }
 
+/// The game's pak, for a renderer that reads its files itself.
+pub fn game_files(o: &Owner) -> Option<Arc<crate::vpk::Index>> {
+    inputs(o).index
+}
+
+/// An effect by its id or its path and the pak it draws from; None when the game has no such one.
+pub fn planned_effect(
+    o: &Owner,
+    id: &str,
+) -> Result<Option<(crate::hero_preview_fx::PlannedFx, Arc<crate::vpk::Index>)>, String> {
+    let i = inputs(o);
+    let (Some(text), Some(ix)) = (i.text, i.index) else { return Err("no game".into()) };
+    let def = crate::hero_preview::effect_def(&text.0, &|p| ix.read(p).ok().flatten(), id)?;
+    Ok(def.map(|def| (crate::hero_preview_fx::PlannedFx { part: -1, def }, ix)))
+}
+
 /// The answer of preview3d:models before packing.
 fn models(o: &Owner, hero: &str, slots: &[Value], with_tool: Option<bool>) -> Result<HeroModels, String> {
     let i = inputs(o);

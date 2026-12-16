@@ -250,7 +250,7 @@ fn the_frame_matches_the_capture() {
         material_system: &dll,
     };
     let items = ["belt", "anchor", "fish", "bracer"].map(|n| format!("models/heroes/tidehunter/tidehunter_{n}.vmdl"));
-    let loadout = Loadout { hero: "npc_dota_hero_tidehunter", items: &items, seconds: 3.07321 };
+    let loadout = Loadout { hero: "npc_dota_hero_tidehunter", items: &items, effects: &[], seconds: 3.07321 };
     let mut scene = loadout.scene(&files, &mut Library::default(), (1920, 1080), [0.0, 60.0, 1920.0, 1020.0]).unwrap();
     let draws = bundle.iter().filter(|d| !d["ib"].is_null() && d["eid"].as_u64().unwrap() <= 696);
     assert_eq!(scene.draws.len(), draws.count());
@@ -332,7 +332,7 @@ fn every_hero_becomes_a_scene() {
     let heroes: Vec<&str> = names.filter(|n| n.starts_with("npc_dota_hero_") && *n != "npc_dota_hero_base").collect();
     let (mut failed, mut library) = (Vec::new(), Library::default());
     for hero in &heroes {
-        let loadout = Loadout { hero, items: &[], seconds: 1.0 };
+        let loadout = Loadout { hero, items: &[], effects: &[], seconds: 1.0 };
         if let Err(e) = loadout.scene(&files, &mut library, (1920, 1020), [0.0, 0.0, 1920.0, 1020.0]) {
             failed.push(format!("{hero}: {e}"));
         }
@@ -383,12 +383,14 @@ fn a_planned_hero_is_drawn_again_and_again() {
         let start = std::time::Instant::now();
         let (plan, _) = staged(&text, &table, &[], hero, &[], &|m| panic!("{m}")).unwrap();
         let planned = start.elapsed();
-        let mut viewer = Viewer::open(gpu.clone(), &files, &mut library, &dress(&plan, &files)).unwrap();
+        // particles go on by themselves, and the backdrop covers everything
+        let still = Dress { effects: vec![], backdrop: None, ..dress(&plan, &files, &[]) };
+        let mut viewer = Viewer::open(gpu.clone(), &files, &mut library, &still).unwrap();
         println!("{hero}: planned in {planned:.0?}, open in {:.0?}", start.elapsed());
         let everything = plan.parts.len() + 2;
         assert!(viewer.draws() >= everything, "{hero}: {} draws for {everything} models", viewer.draws());
         let first =
-            Shot { clip: None, seconds: 0.5, turn: 0.0, camera: viewer.camera().clone(), width: 640, height: 480 };
+            Shot { clip: None, seconds: 0.5, turn: 0.0, passed: 0.1, camera: viewer.camera().clone(), width: 640, height: 480 };
         let frame = viewer.frame(&first).unwrap();
         assert_eq!(frame.len(), 640 * 480 * 4);
         let covered = frame.as_chunks::<4>().0.iter().filter(|p| p[3] == 255).count();
@@ -483,7 +485,7 @@ fn a_body_plays_the_clips_of_the_model_it_names() {
     let read = |p: &str| game.pak.read(p).unwrap();
     let files = Files { game: &read, shaders: &|_| None, material_system: &[] };
     let hero = "npc_dota_hero_tiny";
-    let mut tiny = Loadout { hero, items: &[], seconds: 0.0 }.dress(&files).unwrap();
+    let mut tiny = Loadout { hero, items: &[], effects: &[], seconds: 0.0 }.dress(&files).unwrap();
     tiny.hero.clip = Some("tiny_1_run".into());
     let skins = |dress: &Dress| {
         let dressed = Dressed::read(&files, dress).unwrap();

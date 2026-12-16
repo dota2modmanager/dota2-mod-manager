@@ -59,7 +59,7 @@ impl Shell {
     }
 
     /// The colour a set shows on this hero now, the choices not on yet counted as worn.
-    fn gem_now(&self, hero: &str, set: &str) -> Rgb {
+    pub(super) fn gem_now(&self, hero: &str, set: &str) -> Rgb {
         let worn = self.items.as_ref().and_then(|d| {
             let mut names = d.hero(hero)?.slots.iter().filter_map(|&i| {
                 let s = &d.slots[i];

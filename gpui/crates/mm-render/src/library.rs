@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::assembly::Files;
+use crate::cards::CARDS;
 use crate::vcs::{features, ShaderFile};
 use crate::{Error, Result};
 
@@ -20,8 +21,9 @@ pub struct Library {
     read: HashMap<String, Arc<Shaders>>,
 }
 
-/// What every hero's loadout draws with: the pedestal the first, the heroes and their items the second.
-const USUAL: [&str; 2] = ["global_lit_simple", "hero"];
+/// What every hero's loadout draws with: the pedestal the first, the heroes and their items the
+/// second, the particles the third.
+const USUAL: [&str; 3] = ["global_lit_simple", "hero", CARDS];
 
 impl Library {
     /// Reads what most heroes need, ahead of them and all at once.

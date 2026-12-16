@@ -1,12 +1,15 @@
 //! A dressed hero kept on the GPU and drawn again for each moment, turn and camera. Between frames
 //! only the camera's buffer, the bones and the faces change.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::assembly::{assemble, bones, faces, faces_size, Files, BONES_BUFFER, FACES_IMAGE, VIEW_BUFFER};
+use crate::effects::Effects;
 use crate::gpu::Gpu;
 use crate::library::Library;
-use crate::loadout::{Air, Dress, Dressed};
+use crate::prop::{around, bounds};
+use crate::loadout::{Air, Dress, Dressed, EFFECT_STEP};
 use crate::renderer::Renderer;
 use crate::stage::Camera;
 use crate::Result;
@@ -19,6 +22,8 @@ pub struct Shot {
     pub seconds: f32,
     /// How far the hero and its pedestal are turned, in radians.
     pub turn: f32,
+    /// Seconds since the frame before, for what goes on whatever the hero does: the particles.
+    pub passed: f32,
     pub camera: Camera,
     pub width: u32,
     pub height: u32,
@@ -27,23 +32,37 @@ pub struct Shot {
 pub struct Viewer {
     dressed: Dressed,
     air: Air,
+    effects: Effects,
     renderer: Renderer,
     size: (u32, u32),
     /// The faces as the GPU has them.
     faces: Vec<u8>,
+    /// The camera was to go where everything is, and there was nothing to see.
+    empty: bool,
 }
 
 impl Viewer {
     pub fn open(gpu: Arc<Gpu>, files: &Files, library: &mut Library, dress: &Dress) -> Result<Viewer> {
-        let dressed = Dressed::read(files, dress)?;
+        let mut dressed = Dressed::read(files, dress)?;
         // a frame brings the size it wants
         let size = (16, 16);
         let figures = dressed.figures(&mut Air::default(), None, 0.0, 0.0);
-        let scene = assemble(files, library, &figures, &dressed.stage, size, [0.0, 0.0, 16.0, 16.0])?;
+        let mut effects = dressed.effects(files, dress);
+        let seen = dress.fit.then(|| bounds(&figures).or_else(|| dressed.reach(files, dress))).flatten();
+        let (behind, whole) = (dress.backdrop.as_ref(), (size, [0.0, 0.0, 16.0, 16.0]));
+        let scene = assemble(files, library, behind, &figures, &mut effects, &dressed.stage, whole)?;
         let renderer = Renderer::new(gpu, &scene, 4)?;
         let faces = faces(&figures);
         drop(figures);
-        Ok(Viewer { dressed, air: Air::default(), renderer, size, faces })
+        if let Some(all) = seen {
+            dressed.stage.camera = around(all);
+        }
+        Ok(Viewer { dressed, air: Air::default(), effects, renderer, size, faces, empty: dress.fit && seen.is_none() })
+    }
+
+    /// Nothing of what was asked for can be seen.
+    pub fn is_empty(&self) -> bool {
+        self.empty
     }
 
     /// The camera the game gives this hero.
@@ -61,9 +80,27 @@ impl Viewer {
         self.renderer.draws()
     }
 
+    /// Why some particles are not drawn, and how many renderers each reason leaves out.
+    pub fn undrawn(&self) -> &BTreeMap<String, usize> {
+        &self.effects.undrawn
+    }
+
+    /// How many particles the last frame had.
+    pub fn particles(&self) -> usize {
+        self.effects.count()
+    }
+
     /// How long a clip of the hero's lasts, in seconds.
     pub fn length(&self, clip: &str) -> Option<f32> {
         self.dressed.length(clip)
+    }
+
+    /// The particles go on by a time with nothing drawn.
+    pub fn run(&mut self, seconds: f32) {
+        self.dressed.figures(&mut self.air, None, 0.0, 0.0);
+        for _ in 0..(seconds / EFFECT_STEP) as i32 {
+            self.dressed.blow_on(&mut self.effects, &self.air, EFFECT_STEP.into());
+        }
     }
 
     /// RGBA rows from the top, sRGB, the colour already multiplied by alpha.
@@ -85,6 +122,9 @@ impl Viewer {
             self.renderer.set_image(FACES_IMAGE, sheet, &faces)?;
             self.faces = faces;
         }
+        drop(figures);
+        self.dressed.blow_on(&mut self.effects, &self.air, shot.passed.into());
+        self.effects.show(&mut self.renderer)?;
         self.renderer.render()
     }
 }

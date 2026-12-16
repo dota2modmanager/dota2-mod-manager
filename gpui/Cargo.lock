@@ -3332,6 +3332,7 @@ name = "mm-render"
 version = "0.1.0"
 dependencies = [
  "ash",
+ "image",
  "mm-core",
  "png",
  "ruzstd",

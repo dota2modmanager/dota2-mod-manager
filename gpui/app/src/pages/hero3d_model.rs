@@ -88,6 +88,18 @@ impl Orbit {
         self.now.target = [x - vz * right, y + vx * right, z + up];
     }
 
+    /// The keys held carry the camera along (camera.ts keyMove): half its distance from the hero a
+    /// second, three times that with Shift. False when none is.
+    pub fn fly(&mut self, keys: &Keys, seconds: f32) -> bool {
+        let step = self.distance * self.now.zoom * 0.5 * seconds * if keys.fast { 3. } else { 1. };
+        let held = |plus: char, minus: char| f32::from(keys.held.contains(&plus)) - f32::from(keys.held.contains(&minus));
+        let (right, toward, up) = (held('d', 'a') * step, held('w', 's') * step, held('e', 'q') * step);
+        self.shift(right, up);
+        self.now.target[0] -= self.view.0 * toward;
+        self.now.target[1] -= self.view.1 * toward;
+        right != 0. || toward != 0. || up != 0.
+    }
+
     pub fn reset(&mut self) {
         self.now = self.home;
     }
@@ -110,9 +122,45 @@ impl Orbit {
     pub fn restore(&mut self, state: (Point, f32, f32)) {
         self.now = Pose { target: state.0, tilt: state.1, zoom: state.2 };
     }
+}
 
-    pub fn fov(&self) -> f32 {
-        self.camera.fov
+/// The keys held on the stage, by their place on the keyboard.
+#[derive(Default)]
+pub struct Keys {
+    held: Vec<char>,
+    pub fast: bool,
+}
+
+impl Keys {
+    /// The place of a key that moves the camera; the Russian layout names the same keys its own way.
+    fn place(key: &str) -> Option<char> {
+        Some(match key.to_lowercase().as_str() {
+            "w" | "ц" => 'w',
+            "a" | "ф" => 'a',
+            "s" | "ы" => 's',
+            "d" | "в" => 'd',
+            "q" | "й" => 'q',
+            "e" | "у" => 'e',
+            _ => return None,
+        })
+    }
+
+    /// Whether the key is one of these.
+    pub fn down(&mut self, key: &str) -> bool {
+        let Some(place) = Keys::place(key) else { return false };
+        if !self.held.contains(&place) {
+            self.held.push(place);
+        }
+        true
+    }
+
+    pub fn up(&mut self, key: &str) {
+        let place = Keys::place(key);
+        self.held.retain(|k| Some(*k) != place);
+    }
+
+    pub fn clear(&mut self) {
+        *self = Keys::default();
     }
 }
 
@@ -283,6 +331,29 @@ mod tests {
         // looking along the game's +x, the right of the screen is -y
         assert!(after[1] < before[1]);
         assert_eq!(after[2], before[2]);
+    }
+
+    #[test]
+    fn the_keys_carry_the_camera_in_either_layout() {
+        let moved = |key: &str, fast: bool| {
+            let (mut o, mut keys) = (Orbit::new(cam()), Keys::default());
+            let before = o.at().0;
+            assert!(keys.down(key));
+            keys.fast = fast;
+            assert!(o.fly(&keys, 0.1));
+            let after = o.at().0;
+            keys.up(key);
+            assert!(!o.fly(&keys, 0.1));
+            [after[0] - before[0], after[1] - before[1], after[2] - before[2]]
+        };
+        // the camera looks along the game's +x
+        let ahead = moved("w", false);
+        assert!(ahead[0] > 0. && ahead[1].abs() < 0.01 && ahead[2] == 0., "{ahead:?}");
+        assert_eq!(moved("ц", false), ahead);
+        assert!((moved("w", true)[0] - ahead[0] * 3.).abs() < 0.01);
+        assert!(moved("d", false)[1] < 0.);
+        assert!(moved("e", false)[2] > 0.);
+        assert!(!Keys::default().down("x"));
     }
 
     #[test]

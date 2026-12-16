@@ -5,7 +5,7 @@
 //! The windows open through one enum (StudioTool) and one match (`studio_body`): a new window is
 //! one variant and one line there.
 
-use gpui::{div, prelude::*, px, AnyElement, Context, Div, FontWeight, SharedString};
+use gpui::{div, prelude::*, px, AnyElement, Context, Div, FontWeight, SharedString, Window};
 use serde_json::Value;
 
 use super::ed_effects::EffectsUi;
@@ -357,10 +357,10 @@ impl Shell {
 
     /// The window over the page, or nothing. One match dispatches every window: a new tool is one
     /// line here and one in `studio_body`.
-    pub fn studio_layer(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub fn studio_layer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let tool = self.studio.tool?;
-        let (title, sub, body) = self.studio_body(tool, cx);
-        let wide = matches!(tool, StudioTool::Rank | StudioTool::Music | StudioTool::Effects | StudioTool::Hud | StudioTool::Icons);
+        let (title, sub, body) = self.studio_body(tool, window, cx);
+        let wide = matches!(tool, StudioTool::Rank | StudioTool::Music | StudioTool::Hud | StudioTool::Icons);
         Some(
             div()
                 .id("studioOverlay")
@@ -376,7 +376,7 @@ impl Shell {
                     div()
                         .id("studioBox")
                         .relative()
-                        .w(px(if matches!(tool, StudioTool::Cursor | StudioTool::Portraits | StudioTool::Sounds) { 900. } else if wide { 680. } else { 560. }))
+                        .w(px(if matches!(tool, StudioTool::Cursor | StudioTool::Portraits | StudioTool::Sounds | StudioTool::Effects) { 900. } else if wide { 680. } else { 560. }))
                         .max_h(px(780.))
                         .overflow_y_scroll()
                         .pt(px(16.))
@@ -423,7 +423,7 @@ impl Shell {
     }
 
     /// Every window's title, its line under it and its body: the one match a new tool joins.
-    fn studio_body(&mut self, tool: StudioTool, cx: &mut Context<Self>) -> (String, String, AnyElement) {
+    fn studio_body(&mut self, tool: StudioTool, window: &mut Window, cx: &mut Context<Self>) -> (String, String, AnyElement) {
         match tool {
             StudioTool::MatchLooks => (L!("Вид героев у всех"), L!("Твой вид на всех, кто играет твоим героем, стандартная косметика у всех и обычные портреты."), self.studio_match_body(StudioTool::MatchLooks, cx)),
             StudioTool::MatchWards => (L!("Варды и курьеры"), L!("Обычные варды и курьер у всех, кольца обзора вардов."), self.studio_match_body(StudioTool::MatchWards, cx)),
@@ -433,7 +433,7 @@ impl Shell {
             StudioTool::Background => (L!("Свой фон меню"), L!("Твоя картинка или ролик за главным меню Доты"), self.studio_bg_body(cx)),
             StudioTool::Music => (L!("Своя музыка"), L!("Твои песни вместо фоновой музыки Доты: в меню и в матче"), self.studio_music_body(cx)),
             StudioTool::Effects => {
-                let (title, body) = self.studio_fx_body(cx);
+                let (title, body) = self.studio_fx_body(window, cx);
                 (title, L!("Размер, количество, скорость и цвет любого эффекта игры."), body)
             }
             StudioTool::Hud => (L!("Редактор интерфейса"), L!("Двигай панели HUD, меняй их размер и оттенок, убирай лишнее."), self.studio_hud_body(cx)),

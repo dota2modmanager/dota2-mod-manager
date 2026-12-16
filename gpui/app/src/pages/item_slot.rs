@@ -3,7 +3,9 @@
 //! on top and another item's effect, and the button that puts every slot's choice on. What a press
 //! changes is item_choice.rs.
 
-use gpui::{AnyElement, Context, FontWeight, SharedString, div, hsla, prelude::*, px};
+use std::sync::Arc;
+
+use gpui::{AnyElement, Context, FontWeight, Image, SharedString, div, hsla, prelude::*, px};
 
 use super::items::{GRID_GAP, ITEM_MIN, centered, Worn, count_pill, item_card, pane_title, ward_foot};
 use super::widgets::{Btn, Size, btn};
@@ -349,7 +351,8 @@ impl Shell {
                 .into_iter()
                 .map(|(id, name)| {
                     let on = choice.effects.contains(&id);
-                    fx_card(&id, name, on, media_h)
+                    let picture = effect_picture(&id).or_else(|| self.drawn_effect(&id, cx));
+                    fx_card(&id, name, on, media_h, picture)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.change_choice(slot_ix, |c| c.toggle_effect(&id), cx)
                         }))
@@ -384,10 +387,10 @@ impl Shell {
 }
 
 /// `.fx-card`: the effect's picture, or a tile coloured by its name, and the tick of a chosen one.
-fn fx_card(id: &str, name: String, on: bool, media_h: f32) -> gpui::Stateful<gpui::Div> {
+fn fx_card(id: &str, name: String, on: bool, media_h: f32, picture: Option<Arc<Image>>) -> gpui::Stateful<gpui::Div> {
     let r = px(RADIUS_LG - 1.);
     let top = gpui::Corners { top_left: r, top_right: r, bottom_left: px(0.), bottom_right: px(0.) };
-    let media = match effect_picture(id) {
+    let media = match picture {
         Some(p) => crate::cover_of(Some(p), top),
         None => {
             let hue = name.chars().fold(7u32, |h, c| (h * 31 + c as u32) % 360) as f32 / 360.;

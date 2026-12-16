@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use ash::{vk, Device};
 
-use crate::scene::{Binding, Draw, Image, Resource, Sampler, Scene, Shader, Shape};
+use crate::scene::{Attribute, Binding, Draw, Image, Resource, Sampler, Scene, Shader, Shape, State};
 use crate::{Error, Gpu, Result};
 
 const COLOR: vk::Format = vk::Format::R8G8B8A8_SRGB;
@@ -111,6 +111,29 @@ struct ReadyDraw {
     viewport: [f32; 4],
 }
 
+/// What a pipeline is made of: the shaders, the vertex streams and their fields, the slots of the sets,
+/// the state without its viewport.
+#[derive(Clone, PartialEq)]
+struct PipelineKey {
+    shaders: [usize; 2],
+    streams: Vec<(u32, u32, bool)>,
+    attributes: Vec<Attribute>,
+    slots: Vec<(u32, u32, vk::DescriptorType)>,
+    state: State,
+}
+
+impl PipelineKey {
+    fn of(draw: &Draw) -> PipelineKey {
+        PipelineKey {
+            shaders: [draw.vertex_shader, draw.pixel_shader],
+            streams: draw.streams.iter().map(|s| (s.binding, s.stride, s.per_instance)).collect(),
+            attributes: draw.attributes.clone(),
+            slots: draw.bindings.iter().map(|b| (b.set, b.binding, kind(&b.resource))).collect(),
+            state: State { viewport: [0.0; 4], ..draw.state },
+        }
+    }
+}
+
 /// A picture, the whole of it, and where in a buffer its parts lie.
 type Upload = (vk::Image, vk::ImageSubresourceRange, Vec<vk::BufferImageCopy>);
 
@@ -129,6 +152,8 @@ pub struct Renderer {
     samples: vk::SampleCountFlags,
     pass: vk::RenderPass,
     target: Target,
+    /// Made once for all the draws that differ in nothing a pipeline holds.
+    pipelines: Vec<(PipelineKey, vk::PipelineLayout, vk::Pipeline)>,
     draws: Vec<ReadyDraw>,
 }
 
@@ -176,6 +201,7 @@ impl Renderer {
             samples: if samples > 1 { vk::SampleCountFlags::TYPE_4 } else { vk::SampleCountFlags::TYPE_1 },
             pass: vk::RenderPass::null(),
             target: Target::default(),
+            pipelines: Vec::new(),
             draws: Vec::new(),
         };
         r.load_buffers(&scene.buffers)?;
@@ -216,6 +242,22 @@ impl Renderer {
         Ok(())
     }
 
+    /// New contents for the beginning of a buffer.
+    pub fn fill_buffer(&mut self, buffer: usize, data: &[u8]) -> Result<()> {
+        match self.places.get(buffer) {
+            Some(&(at, size)) if size >= data.len() => self.data.write(at as usize, data),
+            _ => return scene_error("more than the buffer holds"),
+        }
+        Ok(())
+    }
+
+    /// How many times a draw is drawn; none at 0.
+    pub fn set_instances(&mut self, draw: usize, instances: u32) {
+        if let Some(draw) = self.draws.get_mut(draw) {
+            draw.instances = instances;
+        }
+    }
+
     /// New contents for a flat picture of the scene with one mip, the same size.
     pub fn set_image(&mut self, image: usize, size: [u32; 2], data: &[u8]) -> Result<()> {
         let Some(&image) = self.images.get(image) else { return scene_error("no such picture") };
@@ -242,7 +284,7 @@ impl Renderer {
             // SAFETY: every handle is this renderer's own and lives until the run has ended.
             unsafe {
                 d.cmd_begin_render_pass(self.cmd, &begin, vk::SubpassContents::INLINE);
-                for draw in &self.draws {
+                for draw in self.draws.iter().filter(|d| d.instances > 0) {
                     self.record(d, draw);
                 }
                 d.cmd_end_render_pass(self.cmd);
@@ -654,7 +696,15 @@ impl Renderer {
         for b in &draw.bindings {
             self.bind(scene, sets[b.set as usize], b)?;
         }
-        let (layout, pipeline) = self.pipeline(scene, draw, &layouts)?;
+        let key = PipelineKey::of(draw);
+        let (layout, pipeline) = match self.pipelines.iter().find(|p| p.0 == key) {
+            Some(&(_, layout, pipeline)) => (layout, pipeline),
+            None => {
+                let (layout, pipeline) = self.pipeline(scene, draw, &layouts)?;
+                self.pipelines.push((key, layout, pipeline));
+                (layout, pipeline)
+            }
+        };
         Ok(ReadyDraw {
             pipeline,
             layout,
@@ -781,7 +831,7 @@ impl Renderer {
             .line_width(1.0);
         let samples = vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(self.samples);
         let depth = vk::PipelineDepthStencilStateCreateInfo::default()
-            .depth_test_enable(true)
+            .depth_test_enable(draw.state.depth_test)
             .depth_write_enable(draw.state.depth_write)
             .depth_compare_op(vk::CompareOp::LESS_OR_EQUAL);
         let mut target =
@@ -822,9 +872,9 @@ impl Drop for Renderer {
         let d = &self.gpu.device;
         // SAFETY: every run waits for its end, so nothing here is in use; null handles are allowed.
         unsafe {
-            for x in &self.draws {
-                d.destroy_pipeline(x.pipeline, None);
-                d.destroy_pipeline_layout(x.layout, None);
+            for (_, layout, pipeline) in &self.pipelines {
+                d.destroy_pipeline(*pipeline, None);
+                d.destroy_pipeline_layout(*layout, None);
             }
             d.destroy_descriptor_pool(self.descriptors, None);
             self.set_layouts.iter().for_each(|&x| d.destroy_descriptor_set_layout(x, None));
@@ -860,6 +910,11 @@ fn level_size(format: vk::Format, w: u32, h: u32) -> Option<usize> {
     let blocks = w.div_ceil(4) * h.div_ceil(4);
     Some(match format {
         F::BC1_RGBA_UNORM_BLOCK | F::BC1_RGBA_SRGB_BLOCK => blocks * 8,
+        F::BC4_UNORM_BLOCK => blocks * 8,
+        F::BC5_UNORM_BLOCK | F::BC6H_UFLOAT_BLOCK | F::BC6H_SFLOAT_BLOCK => blocks * 16,
+        F::R8_UNORM => w * h,
+        F::B8G8R8A8_UNORM | F::B8G8R8A8_SRGB => w * h * 4,
+        F::R32G32B32A32_SFLOAT => w * h * 16,
         F::BC3_UNORM_BLOCK | F::BC3_SRGB_BLOCK | F::BC7_UNORM_BLOCK | F::BC7_SRGB_BLOCK => blocks * 16,
         F::R8G8B8A8_UNORM | F::R8G8B8A8_SRGB | F::D32_SFLOAT => w * h * 4,
         F::R16G16B16A16_SFLOAT | F::R16G16B16A16_UNORM => w * h * 8,
@@ -875,6 +930,6 @@ mod tests {
     fn a_block_picture_is_never_smaller_than_a_block() {
         assert_eq!(level_size(vk::Format::BC1_RGBA_SRGB_BLOCK, 1, 1), Some(8));
         assert_eq!(level_size(vk::Format::BC3_SRGB_BLOCK, 8, 4), Some(32));
-        assert_eq!(level_size(vk::Format::R8_UNORM, 8, 4), None);
+        assert_eq!(level_size(vk::Format::R5G6B5_UNORM_PACK16, 8, 4), None);
     }
 }

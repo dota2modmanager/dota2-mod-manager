@@ -2,7 +2,8 @@
 //!
 //! ```text
 //! mm-render replay <folder of tools/re/rd_bundle.py> <out.png> [--until <event>] [--size WxH]
-//! mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] ...
+//! mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] [--effect <file.vpcf>] ...
+//! mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>] ...
 //! mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
 //! ```
 
@@ -12,16 +13,21 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
+use mm_core::hero_preview::Game;
+use mm_core::hero_preview_staged::staged;
 use mm_core::vpk::Index;
 use mm_render::assembly::Files;
+use mm_render::gems::{with_gems, Gem};
 use mm_render::library::Library;
-use mm_render::loadout::Loadout;
+use mm_render::loadout::{dress, Loadout};
 use mm_render::{Gpu, Renderer};
+use serde_json::json;
 
 type AnyError = Box<dyn std::error::Error>;
 
 const USAGE: &str = "mm-render replay <folder> <out.png> [--until <event>] [--size WxH]
-mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] ...
+mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] [--effect <file.vpcf>] ...
+mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>] ...
 mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]";
 
 fn main() {
@@ -30,6 +36,7 @@ fn main() {
     let done = match args.as_slice() {
         ["replay", folder, out, rest @ ..] => replay::run(Path::new(folder), Path::new(out), rest),
         ["hero", game, name, out, rest @ ..] => hero(Path::new(game), name, Path::new(out), rest),
+        ["worn", game, name, out, rest @ ..] => worn(Path::new(game), name, Path::new(out), rest),
         ["shader", game, name, stage, out, on @ ..] => shader(Path::new(game), name, stage, Path::new(out), on),
         _ => Err(USAGE.into()),
     };
@@ -41,11 +48,12 @@ fn main() {
 
 /// The hero as its loadout page shows it, in a picture the size of that page.
 fn hero(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
-    let (mut items, mut seconds) = (Vec::new(), 0.0);
+    let (mut items, mut effects, mut seconds) = (Vec::new(), Vec::new(), 0.0);
     for pair in rest.chunks(2) {
         match pair {
             ["--at", v] => seconds = v.parse()?,
             ["--item", v] => items.push(v.to_string()),
+            ["--effect", v] => effects.push(v.to_string()),
             _ => return Err(USAGE.into()),
         }
     }
@@ -59,7 +67,7 @@ fn hero(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
     let start = Instant::now();
     let (width, height) = (1920, 1020);
     let viewport = [0.0, 0.0, width as f32, height as f32];
-    let scene = Loadout { hero: name, items: &items, seconds }.scene(
+    let scene = Loadout { hero: name, items: &items, effects: &effects, seconds }.scene(
         &files,
         &mut Library::default(),
         (width, height),
@@ -67,6 +75,48 @@ fn hero(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
     )?;
     println!("{} draws, {} pictures, read in {:.1?}", scene.draws.len(), scene.images.len(), start.elapsed());
     let pixels = Renderer::new(Arc::new(Gpu::open()?), &scene, 1)?.render()?;
+    write_png(out, width, height, &pixels)
+}
+
+/// The hero as the item builder dresses it: its own items, and those picked in their place.
+fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
+    let (mut slots, mut gems, mut seconds) = (Vec::new(), Vec::new(), 0.0);
+    let short = name.trim_start_matches("npc_dota_hero_");
+    for pair in rest.chunks(2) {
+        match pair {
+            ["--at", v] => seconds = v.parse()?,
+            ["--pick", v] => {
+                let (slot, item) = v.split_once('=').ok_or(USAGE)?;
+                slots.push(json!({ "slot": format!("{short}:{slot}"), "tryOn": { "itemId": item, "effectId": "" } }));
+            }
+            ["--gem", v] => {
+                let (set, hex) = v.split_once('=').ok_or(USAGE)?;
+                let [_, r, g, b] = u32::from_str_radix(hex, 16)?.to_be_bytes();
+                gems.push(Gem { set: set.into(), color: [r, g, b], stock: false });
+            }
+            _ => return Err(USAGE.into()),
+        }
+    }
+    let pak = Index::open(&game.join("dota/pak01_dir.vpk"))?;
+    let shaders = Index::open(&game.join("dota/shaders_vulkan_dir.vpk"))?;
+    let files = Files {
+        game: &|p| pak.read(p).ok().flatten(),
+        shaders: &|p| shaders.read(p).ok().flatten(),
+        material_system: &std::fs::read(game.join("bin/win64/materialsystem2.dll"))?,
+    };
+    let text = pak.read("scripts/items/items_game.txt")?.ok_or("no items_game.txt")?;
+    let all =
+        Game { read: files.game, has: &|p| pak.has(p), paths: &|| pak.paths().map(String::from).collect() };
+    let (plan, _) = staged(&text, &all, &[], name, &slots, &|line| eprintln!("{line}"))?;
+    let (width, height) = (1920, 1020);
+    let viewport = [0.0, 0.0, width as f32, height as f32];
+    let scene = with_gems(&files, &gems, |files| {
+        let dress = dress(&plan, files, &gems);
+        println!("{} items, {} effects", dress.items.len(), dress.effects.len());
+        dress.scene(seconds, files, &mut Library::default(), (width, height), viewport)
+    })?;
+    println!("{} draws, {} pictures", scene.draws.len(), scene.images.len());
+    let pixels = Renderer::new(Arc::new(Gpu::open()?), &scene, 4)?.render()?;
     write_png(out, width, height, &pixels)
 }
 

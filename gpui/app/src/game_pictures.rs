@@ -8,6 +8,7 @@ use std::sync::Arc;
 use gpui::{Context, Image};
 use serde_json::{json, Value};
 
+use crate::pages::Thumb;
 use crate::previews::{from_data_uri, Slot};
 use crate::Shell;
 
@@ -26,7 +27,8 @@ impl Shell {
         self.game_picture(format!("{PORTRAIT}{hero}"), cx)
     }
 
-    /// A pedestal's picture the Electron app drew out of its model and kept (`preview3d:pedestalPicture`).
+    /// A pedestal's picture: the one kept in the app's folder, else drawn out of its model and kept
+    /// there (pages/thumb3d.rs).
     pub fn pedestal_picture(&mut self, model: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
         let key = format!("pedestal:{model}");
         match self.previews.slots.get(&key) {
@@ -35,9 +37,14 @@ impl Shell {
             None => {}
         }
         self.previews.slots.insert(key.clone(), Slot::Loading);
-        self.call("preview3d:pedestalPicture", vec![json!(model)], cx, move |this, r, _| {
-            let pic = r.ok().and_then(|v| from_data_uri(v.as_str()?));
-            this.previews.slots.insert(key, Slot::arrived(pic));
+        let thumb = Thumb::Pedestal(model.to_string());
+        self.call("preview3d:pedestalPicture", vec![json!(model)], cx, move |this, r, cx| {
+            match r.ok().and_then(|v| from_data_uri(v.as_str()?)) {
+                Some(pic) => {
+                    this.previews.slots.insert(key, Slot::Ready(pic));
+                }
+                None => this.draw_thumb(key, thumb, cx),
+            }
         });
         None
     }

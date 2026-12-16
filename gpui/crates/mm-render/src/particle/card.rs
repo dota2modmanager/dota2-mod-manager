@@ -1,0 +1,523 @@
+//! The cards a system's particles are drawn as: what a renderer of the file says, in the terms of the
+//! game's `spritecard` shader. A sprite is one card, a trail one along its way, a rope one between two
+//! neighbours.
+//!
+//! The shader's file does not name its constants. Where each lies was read off the game's own frames
+//! and its Vulkan code on 2026-12-14; README.md has the table.
+
+use serde_json::Value;
+
+use super::layer::{layers, put, Layer};
+use super::math::{hash, v3, V3};
+use super::sheet::{Sheet, WIDTH};
+use super::state::{Particle, Scope};
+use super::value::{Def, Number, Strength, Vector};
+
+/// How a card goes over what is behind it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Over {
+    /// The colour by its alpha; the number is how much of what is behind the alpha hides.
+    Alpha(f32),
+    /// Twice the product: grey leaves what is behind as it is.
+    Modulate,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Kind {
+    /// With the shader's number for the way it faces.
+    Sprite(i64),
+    Trail,
+    Rope,
+}
+
+/// What the age of a particle means to the frames of its sheet.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Pace {
+    Seconds,
+    Life,
+    /// So many frames a second.
+    Frames,
+    /// The particle names its frame.
+    Named,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tint {
+    Times,
+    Twice,
+    Add,
+    Least,
+    Most,
+    Instead,
+    Screen,
+}
+
+struct Trail {
+    length: Number,
+    least: f64,
+    most: f64,
+    fade_in: f64,
+    /// no wider than so many of its lengths
+    ratio: f64,
+    shift: f64,
+    by_step: bool,
+    head: Number,
+    tail: Number,
+    head_color: Vector,
+    tail_color: Vector,
+}
+
+struct Rope {
+    /// how much of it the texture covers, in inches, and how fast it runs along
+    size: Number,
+    scroll: Number,
+    offset: Number,
+    /// a field of the particle that says where in the texture it is, and times what
+    field: Option<(u8, f64)>,
+    closed: bool,
+    reversed: bool,
+}
+
+pub struct Card {
+    kind: Kind,
+    pub over: Over,
+    pub layers: Vec<Layer>,
+    /// Drawn whatever is in front.
+    pub through: bool,
+    strength: Strength,
+    radius: Number,
+    alpha: Number,
+    color: Vector,
+    tint: Tint,
+    linear: bool,
+    overbright: Number,
+    add_self: Number,
+    desaturation: Number,
+    depth_bias: Number,
+    center: [Number; 2],
+    sizes: [Number; 4],
+    edge_on: [f64; 2],
+    rate: f64,
+    pace: Pace,
+    trail: Trail,
+    rope: Rope,
+}
+
+/// The sizes of the shader's constants.
+pub const PIXEL_SIZE: usize = 320;
+pub const VERTEX_SIZE: usize = 288;
+/// One card's numbers in the buffer the vertex shader reads: of a sprite, and of a trail or a rope.
+const SPRITE_SIZE: u32 = 88;
+const LINE_SIZE: u32 = 160;
+/// A rope bends between two particles in so many steps.
+const ROPE_STEPS: usize = 8;
+
+/// Dimmer than this is not drawn.
+const DIMMEST: f64 = 1.0 / 255.0;
+
+fn kind(d: &Def) -> Result<Kind, &'static str> {
+    Ok(match d.class() {
+        "C_OP_RenderSprites" => Kind::Sprite(match d.text("m_nOrientationType") {
+            "" | "PARTICLE_ORIENTATION_SCREEN_ALIGNED" => 0,
+            "PARTICLE_ORIENTATION_SCREEN_Z_ALIGNED" => 1,
+            "PARTICLE_ORIENTATION_WORLD_Z_ALIGNED" => 2,
+            "PARTICLE_ORIENTATION_ALIGN_TO_PARTICLE_NORMAL" => 3,
+            "PARTICLE_ORIENTATION_SCREENALIGN_TO_PARTICLE_NORMAL" => 4,
+            "PARTICLE_ORIENTATION_FULL_3AXIS_ROTATION" => return Err("a card turned about three axes"),
+            _ => return Err("an orientation not known here"),
+        }),
+        "C_OP_RenderTrails" => Kind::Trail,
+        "C_OP_RenderRopes" => Kind::Rope,
+        "C_OP_RenderModels" => return Err("models"),
+        "C_OP_RenderDeferredLight" | "C_OP_RenderOmni2Light" => return Err("lights"),
+        "C_OP_RenderCables" => return Err("cables"),
+        "C_OP_RenderBlobs" => return Err("blobs"),
+        "C_OP_RenderProjected" => return Err("projected pictures"),
+        _ => return Err("a renderer not known here"),
+    })
+}
+
+fn over(d: &Def) -> Result<Over, &'static str> {
+    Ok(match d.text("m_nOutputBlendMode") {
+        "" if d.flag("m_bMod2X", false) => Over::Modulate,
+        "" if d.flag("m_bAdditive", false) => Over::Alpha(0.0),
+        "" | "PARTICLE_OUTPUT_BLEND_MODE_ALPHA" => Over::Alpha(1.0),
+        "PARTICLE_OUTPUT_BLEND_MODE_ADD" => Over::Alpha(0.0),
+        "PARTICLE_OUTPUT_BLEND_MODE_BLEND_ADD" => Over::Alpha(-1.0),
+        "PARTICLE_OUTPUT_BLEND_MODE_HALF_BLEND_ADD" => Over::Alpha(0.5),
+        "PARTICLE_OUTPUT_BLEND_MODE_NEG_HALF_BLEND_ADD" => Over::Alpha(-0.5),
+        "PARTICLE_OUTPUT_BLEND_MODE_MOD2X" => Over::Modulate,
+        _ => return Err("a card that only lightens"),
+    })
+}
+
+fn tint(name: &str) -> Tint {
+    match name {
+        "PARTICLE_COLOR_BLEND_MULTIPLY2X" | "PARTICLE_COLOR_BLEND_MOD2X" => Tint::Twice,
+        "PARTICLE_COLOR_BLEND_ADD" => Tint::Add,
+        "PARTICLE_COLOR_BLEND_MIN" => Tint::Least,
+        "PARTICLE_COLOR_BLEND_MAX" => Tint::Most,
+        "PARTICLE_COLOR_BLEND_REPLACE" => Tint::Instead,
+        "PARTICLE_COLOR_BLEND_SCREEN" => Tint::Screen,
+        _ => Tint::Times,
+    }
+}
+
+impl Tint {
+    fn on(self, a: V3, b: V3) -> V3 {
+        V3::of(|i| {
+            let (a, b) = (a.at(i), b.at(i));
+            match self {
+                Tint::Times => a * b,
+                Tint::Twice => a * b * 2.0,
+                Tint::Add => a + b,
+                Tint::Least => a.min(b),
+                Tint::Most => a.max(b),
+                Tint::Instead => b,
+                Tint::Screen => 1.0 - (1.0 - a) * (1.0 - b),
+            }
+        })
+    }
+}
+
+const WHITE: V3 = v3(1.0, 1.0, 1.0);
+
+impl Card {
+    /// A renderer of a system, or why its particles are not drawn here. None for one turned off.
+    pub fn read(d: &Def) -> Option<Result<Card, &'static str>> {
+        if d.off() {
+            return None;
+        }
+        Some(Card::whole(d))
+    }
+
+    fn whole(d: &Def) -> Result<Card, &'static str> {
+        let kind = kind(d)?;
+        if d.flag("m_bRefract", false) {
+            return Err("cards that bend what is behind them");
+        }
+        if d.flag("m_bOnlyRenderInEffectsBloomPass", false) {
+            return Err("cards only the glow shows");
+        }
+        let over = over(d)?;
+        let frames = d.flag("m_bAnimateInFPS", false);
+        let sizes = [("m_flMinSize", 0.0), ("m_flStartFadeSize", 1e8), ("m_flEndFadeSize", 2e8), ("m_flMaxSize", 5000.0)];
+        let scalar = |key: &str, or: f64| d.number(key, or);
+        Ok(Card {
+            layers: layers(d, over == Over::Modulate),
+            through: d.flag("m_bDisableZBuffering", false),
+            strength: Strength::read(*d),
+            radius: scalar("m_flRadiusScale", 1.0),
+            alpha: scalar("m_flAlphaScale", 1.0),
+            color: d.vector("m_vecColorScale", WHITE),
+            tint: tint(d.text("m_nColorBlendType")),
+            linear: over != Over::Modulate && d.flag("m_bGammaCorrectVertexColors", true),
+            overbright: scalar("m_flOverbrightFactor", 1.0),
+            add_self: scalar("m_flAddSelfAmount", 0.0),
+            desaturation: scalar("m_flDesaturation", 0.0),
+            depth_bias: scalar("m_flDepthBias", 0.0),
+            center: [scalar("m_flCenterXOffset", 0.0), scalar("m_flCenterYOffset", 0.0)],
+            sizes: sizes.map(|(key, or)| scalar(key, or)),
+            edge_on: [d.num("m_flStartFadeDot", 1.0), d.num("m_flEndFadeDot", 2.0)],
+            rate: d.num("m_flAnimationRate", 0.1),
+            pace: match d.text("m_nAnimationType") {
+                "ANIMATION_TYPE_FIT_LIFETIME" => Pace::Life,
+                "ANIMATION_TYPE_MANUAL_FRAMES" => Pace::Named,
+                _ if frames => Pace::Frames,
+                _ => Pace::Seconds,
+            },
+            trail: Trail {
+                length: scalar("m_flLengthScale", 1.0),
+                least: d.num("m_flMinLength", 0.0),
+                most: d.num("m_flMaxLength", 2000.0),
+                fade_in: d.num("m_flLengthFadeInTime", 0.0),
+                ratio: d.num("m_flConstrainRadiusToLengthRatio", 1.0),
+                shift: d.num("m_flForwardShift", 0.0),
+                by_step: d.flag("m_bIgnoreDT", false),
+                head: scalar("m_flHeadAlphaScale", 1.0),
+                tail: scalar("m_flTailAlphaScale", 1.0),
+                head_color: d.vector("m_vecHeadColorScale", WHITE),
+                tail_color: d.vector("m_vecTailColorScale", WHITE),
+            },
+            rope: Rope {
+                size: scalar("m_flTextureVWorldSize", 10.0),
+                scroll: scalar("m_flTextureVScrollRate", 0.0),
+                offset: scalar("m_flTextureVOffset", 0.0),
+                field: d.flag("m_bUseScalarForTextureCoordinate", false).then(|| {
+                    (d.field("m_nScalarFieldForTextureCoordinate", 8), d.num("m_flScalarAttributeTextureCoordScale", 1.0))
+                }),
+                closed: d.flag("m_bClosedLoop", false),
+                reversed: d.flag("m_bReverseOrder", false),
+            },
+            kind,
+            over,
+        })
+    }
+
+    /// A rope runs along its texture, so its frames do not count.
+    pub fn takes_sheets(&self) -> bool {
+        self.kind != Kind::Rope
+    }
+
+    /// The switches of the vertex and of the pixel shader.
+    pub fn switches(&self) -> [Vec<(&'static str, i64)>; 2] {
+        let more = self.layers.len().saturating_sub(1) as i64;
+        let mut both = vec![("S_NUM_SEQUENCES_PER_PARTICLE", 1), ("S_TEXTURE_LAYERS", more)];
+        let mut vertex = vec![("D_SUPPORT_FRAME_CROP", 1)];
+        match self.kind {
+            Kind::Sprite(way) => vertex.push(("S_PARTICLE_ORIENTATION", way)),
+            Kind::Trail | Kind::Rope => both.push(("S_DRAW_AS_TRAIL", 1)),
+        }
+        let mut pixel = vec![("S_BLENDFRAMES_SEQ0", 1), ("D_FASTPATH", 1)];
+        pixel.push(match self.over {
+            Over::Modulate => ("S_MOD2X", 1),
+            Over::Alpha(_) => ("S_SATURATE_COLOR_PRE_ALPHA_BLEND", 1),
+        });
+        vertex.extend(&both);
+        pixel.extend(&both);
+        [vertex, pixel]
+    }
+
+    /// The fields of one card: where in the shader, how many floats, from which byte.
+    pub fn fields(&self) -> (u32, &'static [(u32, u32, u32)]) {
+        match self.kind {
+            Kind::Sprite(0..=2) => (SPRITE_SIZE, &[(1, 4, 0), (2, 4, 16), (3, 4, 32), (4, 3, 48), (5, 4, 60)]),
+            Kind::Sprite(_) => (SPRITE_SIZE, &[(1, 4, 0), (2, 4, 16), (3, 4, 32), (4, 3, 48), (5, 4, 60), (6, 3, 76)]),
+            Kind::Trail | Kind::Rope => (
+                LINE_SIZE,
+                &[
+                    (1, 4, 0),
+                    (2, 4, 16),
+                    (3, 4, 32),
+                    (4, 4, 48),
+                    (5, 4, 64),
+                    (6, 4, 80),
+                    (7, 4, 96),
+                    (8, 4, 112),
+                    (9, 4, 128),
+                    (10, 4, 144),
+                ],
+            ),
+        }
+    }
+
+    /// The corners of a card, from -1 to 1 with up positive, and the triangles between them.
+    pub fn mesh(&self) -> (Vec<f32>, Vec<u16>) {
+        let steps = if self.kind == Kind::Rope { ROPE_STEPS } else { 1 };
+        let corners = (0..=steps).flat_map(|i| {
+            let along = i as f32 / steps as f32 * 2.0 - 1.0;
+            [-1.0, along, 1.0, along]
+        });
+        let between = (0..steps as u16).flat_map(|i| [0, 2, 1, 1, 2, 3].map(|v| v + i * 2));
+        (corners.collect(), between.collect())
+    }
+
+    /// The shader's constants now: the pixel shader's, which the vertex shader reads too, and the
+    /// vertex shader's own. `tall` is the height of the picture of the sheets.
+    pub fn constants(&self, s: &Scope, tall: usize) -> ([u8; PIXEL_SIZE], [u8; VERTEX_SIZE]) {
+        let (mut pixel, mut vertex) = ([0; PIXEL_SIZE], [0; VERTEX_SIZE]);
+        let of = |n: &Number| n.system(s) as f32;
+
+        let hides = match self.over {
+            Over::Alpha(a) => a,
+            Over::Modulate => 1.0,
+        };
+        put(&mut pixel, 0, &[of(&self.add_self), of(&self.overbright), -1000.0, 1000.0]);
+        put(&mut pixel, 16, &[1.0, 1.0, 1.0, hides]);
+        put(&mut pixel, 32, &[1.0, 0.0, 1.0, 1.0]);
+        put(&mut pixel, 64, &[1.0; 4]);
+        put(&mut pixel, 96, &[1000.0, 0.0, 0.0, -1000.0]);
+        put(&mut pixel, 112, &[0.0, 0.0, 0.0, 1.0]);
+        for at in [128, 144, 160, 176, 192] {
+            put(&mut pixel, at, &[0.0, 1.0, 1.0, 1.0]);
+        }
+
+        let [least, fade, gone, most] = self.sizes.each_ref().map(of);
+        put(&mut vertex, 0, &[least, fade, gone, most]);
+        put(&mut vertex, 16, &[-of(&self.depth_bias), of(&self.center[0]), of(&self.center[1]), self.rate as f32]);
+        put(&mut vertex, 32, &[self.edge_on[0] as f32, self.edge_on[1] as f32, 1.0, 1.0]);
+        put(&mut vertex, 48, &[0.0, 1.0, 0.0, 1.0]);
+        put(&mut vertex, 176, &[WIDTH as f32, 1.0 / tall.max(1) as f32]);
+        Layer::constants(&self.layers, s, tall, self.linear, &mut pixel, &mut vertex);
+        put(&mut pixel, 144, &[of(&self.desaturation)]);
+        (pixel, vertex)
+    }
+
+    /// The picture of the sheets of all layers, and its height; None when no layer has one.
+    pub fn sheets(&self) -> Option<(Vec<f32>, u32)> {
+        let tall: usize = self.layers.iter().map(|l| l.sheet.rows()).sum();
+        (tall > 0).then(|| (self.layers.iter().flat_map(|l| l.sheet.picture()).collect(), tall as u32))
+    }
+
+    /// Writes the cards of the particles as the shader reads them, and says how many there are.
+    pub fn fill(&self, ps: &[Particle], s: &Scope, out: &mut Vec<u8>) -> u32 {
+        out.clear();
+        if self.strength.now(s) <= 0.0 {
+            return 0;
+        }
+        match self.kind {
+            Kind::Sprite(_) => ps.iter().for_each(|p| self.sprite(p, s, out)),
+            Kind::Trail => ps.iter().for_each(|p| self.trail(p, s, out)),
+            Kind::Rope => self.rope(ps, s, out),
+        }
+        (out.len() / self.fields().0 as usize) as u32
+    }
+
+    fn color_of(&self, p: &Particle, s: &Scope, more: V3) -> V3 {
+        self.tint.on(p.now.color, self.color.get(p, s)) * more
+    }
+
+    /// Its random number, the numbers kept for the shader, its age and its frames.
+    fn common(&self, p: &Particle, s: &Scope) -> [f64; 6] {
+        let sheet = |i: usize| self.layers.get(i).map(|l| &l.sheet).filter(|x| !x.is_empty());
+        let wrapped = |v: f64, sheet: Option<&Sheet>| sheet.map_or(0.0, |x| v.trunc().rem_euclid(x.len() as f64));
+        let first = wrapped(p.now.sequence, sheet(0));
+        let length = sheet(0).map_or(1.0, |x| x.lengths()[first as usize]);
+        let length = if length > 0.0 { length } else { 1.0 };
+        let age = match self.pace {
+            Pace::Seconds => p.age,
+            Pace::Life => p.part(),
+            Pace::Frames => p.age / length,
+            Pace::Named => p.now.frame / length / if self.rate == 0.0 { 1.0 } else { self.rate },
+        };
+        let id = hash(p.born, s.node().seed);
+        [id, p.now.extra[0], age, p.now.extra[1], first, wrapped(p.now.sequence2, sheet(1))]
+    }
+
+    fn sprite(&self, p: &Particle, s: &Scope, out: &mut Vec<u8>) {
+        let (radius, alpha) = (p.now.radius * self.radius.get(p, s), p.now.alpha * self.alpha.get(p, s));
+        if radius <= 0.0 || alpha < DIMMEST {
+            return;
+        }
+        let [id, extra, age, extra2, first, second] = self.common(p, s);
+        let (color, at, normal) = (self.color_of(p, s, WHITE), p.now.pos, p.now.normal);
+        push(
+            out,
+            &[
+                [id, extra, age, extra2].as_slice(),
+                &[first, second, 0.0, 0.0],
+                &shown(color, alpha),
+                &[at.x, at.y, at.z, p.now.roll, p.now.yaw, p.now.pitch, radius, normal.x, normal.y, normal.z],
+            ],
+        );
+    }
+
+    /// From the particle back along its way, as long as the way of a second times its trail.
+    fn trail(&self, p: &Particle, s: &Scope, out: &mut Vec<u8>) {
+        let t = &self.trail;
+        let way = p.now.prev - p.now.pos;
+        let far = way.length();
+        let alpha = p.now.alpha * p.now.alpha2 * self.alpha.get(p, s);
+        if far < 1e-6 || alpha < DIMMEST {
+            return;
+        }
+        let way = way * (1.0 / far);
+        let step = if t.by_step || s.dt <= 0.0 { 1.0 } else { s.dt };
+        let mut long = t.length.get(p, s) * p.now.trail * far / step;
+        if t.fade_in > 0.0 {
+            long *= (p.age / t.fade_in).min(1.0);
+        }
+        let long = long.max(t.least).min(t.most);
+        let wide = (p.now.radius * self.radius.get(p, s)).min(t.ratio * long);
+        if long <= 0.0 || wide <= 0.0 {
+            return;
+        }
+        let head = p.now.pos - way * (long * t.shift);
+        let points = [-1.0, 0.0, 1.0, 2.0].map(|i| (head + way * (long * i), wide));
+        let ends = [(&t.head, &t.head_color), (&t.tail, &t.tail_color)];
+        let colors = ends.map(|(a, c)| (self.color_of(p, s, c.get(p, s)), alpha * a.get(p, s)));
+        self.line(self.common(p, s), p, points, colors, [1.0, 0.0], out);
+    }
+
+    fn rope(&self, ps: &[Particle], s: &Scope, out: &mut Vec<u8>) {
+        if ps.len() < 2 {
+            return;
+        }
+        let mut order: Vec<&Particle> = ps.iter().collect();
+        order.sort_by_key(|p| p.born);
+        if self.rope.reversed {
+            order.reverse();
+        }
+        if self.rope.closed && order.len() > 2 {
+            order.push(order[0]);
+        }
+        let size = self.rope.size.system(s);
+        let size = if size == 0.0 { 1.0 } else { size };
+        let mut from = s.node().age * self.rope.scroll.system(s) / size + self.rope.offset.system(s);
+        // the shader's numbers are single, and only the part of a whole turn matters
+        from -= from.trunc();
+        let point = |p: &Particle| (p.now.pos, p.now.radius * self.radius.get(p, s));
+        let end = |p: &Particle| {
+            (self.color_of(p, s, WHITE), p.now.alpha * p.now.alpha2 * self.alpha.get(p, s))
+        };
+        let last = order.len() - 1;
+        for (i, pair) in order.windows(2).enumerate() {
+            let (a, b) = (point(pair[0]), point(pair[1]));
+            let long = a.0.far(b.0);
+            let ends = [end(pair[0]), end(pair[1])];
+            let to = from + long / size;
+            let along = match self.rope.field {
+                Some((f, by)) => [pair[0], pair[1]].map(|p| p.now.number(f) * by),
+                None => [from, to],
+            };
+            from = to;
+            if long < 1e-4 || ends.iter().all(|e| e.1 < DIMMEST) {
+                continue;
+            }
+            let round = self.rope.closed && last > 2;
+            let before = match i {
+                0 if round => point(order[last - 1]),
+                0 => (a.0 * 2.0 - b.0, a.1),
+                _ => point(order[i - 1]),
+            };
+            let after = match i + 1 {
+                n if n == last && round => point(order[1]),
+                n if n == last => (b.0 * 2.0 - a.0, b.1),
+                n => point(order[n + 1]),
+            };
+            self.line(self.common(pair[0], s), pair[0], [before, a, b, after], ends, along, out);
+        }
+    }
+
+    fn line(
+        &self,
+        [id, extra, age, extra2, first, second]: [f64; 6],
+        p: &Particle,
+        points: [(V3, f64); 4],
+        ends: [(V3, f64); 2],
+        along: [f64; 2],
+        out: &mut Vec<u8>,
+    ) {
+        let points = points.map(|(at, wide)| [at.x, at.y, at.z, wide]);
+        push(
+            out,
+            &[
+                [id, extra, age, extra2].as_slice(),
+                &[first, second, along[0], extra2],
+                &shown(ends[0].0, ends[0].1),
+                points.as_flattened(),
+                &[along[1], p.now.roll, p.now.yaw, p.now.pitch],
+                &[0.0, 0.0, 1.0, 1.0],
+                &shown(ends[1].0, ends[1].1),
+            ],
+        );
+    }
+}
+
+/// A colour as the game packs it, a byte each.
+fn shown(color: V3, alpha: f64) -> [f64; 4] {
+    [color.x, color.y, color.z, alpha].map(|v| v.clamp(0.0, 1.0))
+}
+
+/// One card's numbers; one with a number that is none would be drawn as a solid square.
+fn push(out: &mut Vec<u8>, parts: &[&[f64]]) {
+    let all = || parts.iter().flat_map(|p| p.iter());
+    if all().all(|v| (*v as f32).is_finite()) {
+        out.extend(all().flat_map(|v| (*v as f32).to_le_bytes()));
+    }
+}
+
+/// The renderers of a system as its file lists them.
+pub fn renderers(tree: &serde_json::Map<String, Value>) -> impl Iterator<Item = &serde_json::Map<String, Value>> {
+    super::list(tree, "m_Renderers")
+}

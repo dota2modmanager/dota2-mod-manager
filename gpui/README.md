@@ -59,7 +59,7 @@ mod's window once the catalog is in.
 | --- | --- |
 | Title bar, status bar | Match mode's pill and dialog, with "Plan to play as"; tabs, the Mods switch (`mods:setMaster`), Play (`game:launch`), the progress bar, the search across the catalog |
 | Catalog | Category rail, front page (recently added, category tiles), a category's mod cards |
-| Mod window | Laid out as ModModal.tsx: the head with the actions, the picture beside the styles, the text, the author and the numbers. Sounds play (sound.rs), a background's video opens in the system's player; no 3D, guides, saving of an own pack |
+| Mod window | Laid out as ModModal.tsx: the head with the actions, the picture beside the styles, the text, the author and the numbers. Sounds play (sound.rs), a background's video opens in the system's player. A hero's mod stands on the hero and a world model's by itself in 3D (pages/stage3d.rs); no guides, saving of an own pack |
 | My mods | As the web window: switches, packs, foreign files, import by button or drop, load order, the right-button menu, names of the user's own, the items inside any VPK with a switch each, adding to a pack, what covers what, keys over the rows. The notices over the list, the rows' pictures. No folder notices (FolderBanners.tsx), and the install check lacks their lines; no Recolour or other editors from the menu yet |
 | Settings | All of SettingsScreen.tsx's blocks but the interface scale, themes from a file and the problem report; the game language is shown only |
 | Presets | As the web window: save, apply (asking for the item table first), install a received one, the share window, what is inside, the right-button menu, community presets. No picture of a preset yet |
@@ -68,7 +68,7 @@ mod's window once the catalog is in.
 | Workshop | The screen; looks in a match, wards and couriers, Dota Plus and chat, hero grids, rank, an item's own colour, own menu background and music, the cursor, sounds, ability icons, portraits, HUD and effects editors. The editors open; none has installed anything yet. Not ported: own map, optimisation, hero paint. Pictures, video and songs in other formats go through ffmpeg (tools/ffmpeg.rs, fetched once after a question); its encoding has never been run. No browser and no WebView may be used for it. The game's own libavcodec-58 and libavformat-58 (game/bin/win64) decode H.264, HEVC, VP8, VP9, GIF, MP3, AAC, FLAC and Vorbis but have no encoder; its VP9 encoder sits in valve_webm.dll behind a private interface |
 | Author's desk | Drafts, the five steps, the archive, updating a mod of one's own, the history, sending. The window sets no time limit on sending: the API answers only once the pull request is open, and the core waits 120 s for it (net_fetch.rs, #1011). Never sent for real from here; a build without the upload key only saves the archive |
 | Event | The road, sides, hide-and-seek, feed, rewards, gift code, the games and the snow. Seen signed out only |
-| Hero preview | On the Items screen: mm-render's frames from a thread of its own (pages/hero3d.rs), the portrait where it cannot draw. Only the portrait has been seen: the test copy of the game has no Vulkan shaders. None in the mod window |
+| Hero preview | On the Items screen: mm-render's frames from a thread of its own (pages/hero3d.rs), the portrait where it cannot draw. With the particles, the painting behind, the gems and the mouse and keys of the web window |
 
 ## Porting a feature from the Node.js app
 
@@ -128,8 +128,8 @@ Done on this branch, latest first:
   button say when a look is kept out of the game.
 - **Gems and the pedestal** (`app/src/item_gems.rs`, `pages/item_gems_pane.rs`,
   `pages/item_pedestal.rs`), with a slider and a colour picker of our own (`pages/pad.rs`): GPUI
-  has neither. A pedestal shows a picture only where the Electron app has drawn and kept one; ours
-  comes with the 3D preview.
+  has neither. A pedestal's picture is drawn out of its model and kept, and so is an effect's that
+  the builder has no picture of, for the session (`pages/thumb3d.rs`).
 - **The rest of a slot's window** (`app/src/item_choice.rs`, `item_looks.rs`, `pages/item_slot.rs`,
   `pages/item_looks_pane.rs`): its tabs (the item to replace, styles, effects, another item's
   effect), the hero's saved looks under the settings' `itemLooks`, the random look's menu, the
@@ -165,11 +165,11 @@ Next, in rough order:
 3. The Items rail's highlight now glides as the catalog's: compare the two.
 4. Resizing: check every page at 900x560 (the minimum) and around 1100 px, where the web window
    switches layouts (hub columns, wardrobe stage).
-5. Not ported: own map and optimisation (their live 3D is three.js in the web window), hero paint, 3D in the
-   mod window, My mods' folder notices, the mod window's guides, and in Settings the interface scale, themes from a file, the
+5. Not ported: own map and optimisation (their live 3D is three.js in the web window), hero paint,
+   My mods' folder notices, the mod window's guides, and in Settings the interface scale, themes from a file, the
    problem report and the choice of the game's language.
 6. To try for real: sending a mod (needs a build with the upload key), Discord sign-in, ffmpeg on real files,
-   the 3D stage with the game's Vulkan shaders, the sounds, each editor's install, the Event signed in, Linux.
+   the sounds, each editor's install, the Event signed in, Linux.
 
 How we test the window without touching the desktop: run it on Xvfb with lavapipe
 (`VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`, `DISPLAY=:77`), drive it with xdotool on

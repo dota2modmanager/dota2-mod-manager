@@ -192,37 +192,7 @@ fn mod_props(o: &Owner, args: &[Value]) -> Value {
     let group = &groups[index];
     let Some((clip, body)) = at(&group[0]) else { return json!({ "ok": false, "reason": "no-models" }) };
     let body_file = read(&format!("{}_c", group[0]));
-    // the particles the body's model lists, read with the mod's files over the game's
-    let mut budget: i64 = 256;
-    let none = std::collections::HashMap::new();
-    let mut read_fx = |p: &str| read(p);
-    // the ones its model lists, and the category's and the mod's at the game's paths (mod_props.rs)
-    let named = |p: &str| {
-        read(&format!("{p}_c"))
-            .map(|b| {
-                crate::resource::references(&b)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .filter(|r| r.ends_with(".vpcf"))
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    let has = |p: &str| ix.has(p);
-    let more = crate::mod_props::effects_for(&category, &group[0], look.paths(), &has, &named);
-    let listed = crate::model_particles::model_particle_entries(body_file.as_deref())
-        .into_iter()
-        .chain(more.into_iter().map(|path| crate::model_particles::Listed { path, config: String::new() }))
-        .filter(|_| !crate::mod_props::no_effects(&category));
-    let particles: Vec<crate::hero_preview_fx::PlannedFx> = listed
-        .filter_map(|l| {
-            let def = crate::particle_spec::particle_def(&mut read_fx, &l.path, &mut budget, 0, &none)?;
-            Some(crate::hero_preview_fx::PlannedFx {
-                part: -1,
-                def: crate::particle_spec::bind_item_particle(&def, None, &l.config),
-            })
-        })
-        .collect();
+    let particles = prop_particles(&category, &group[0], body_file.as_deref(), &look, &ix);
     let defs: Vec<Value> = particles.iter().map(|x| x.def.clone()).collect();
     let resources = crate::loadout_resources::loadout_resources(&defs, &read, &exporter);
     let sprites = crate::hero_preview::sprites_of(&defs, &resources, &exporter);
@@ -279,6 +249,112 @@ fn mod_props(o: &Owner, args: &[Value]) -> Value {
     answer["models"] = json!(groups.iter().map(|g| g[0].clone()).collect::<Vec<_>>());
     answer["index"] = json!(index);
     pack(o, answer)
+}
+
+/// The particles of a prop's body: those its model lists and those of its category and of the mod at
+/// the game's paths (mod_props.rs), read with the mod's files over the game's.
+fn prop_particles(
+    category: &str,
+    body: &str,
+    body_file: Option<&[u8]>,
+    look: &Look,
+    ix: &crate::vpk::Index,
+) -> Vec<crate::hero_preview_fx::PlannedFx> {
+    if crate::mod_props::no_effects(category) {
+        return vec![];
+    }
+    let read = |p: &str| look.read(p).or_else(|| ix.read(p).ok().flatten());
+    let named = |p: &str| {
+        let names = read(&format!("{p}_c")).and_then(|b| crate::resource::references(&b).ok()).unwrap_or_default();
+        names.into_iter().filter(|r| r.ends_with(".vpcf")).collect()
+    };
+    let more = crate::mod_props::effects_for(category, body, look.paths(), &|p| ix.has(p), &named);
+    let mut budget: i64 = 256;
+    let none = std::collections::HashMap::new();
+    let mut read_fx = |p: &str| read(p);
+    crate::model_particles::model_particle_entries(body_file)
+        .into_iter()
+        .chain(more.into_iter().map(|path| crate::model_particles::Listed { path, config: String::new() }))
+        .filter_map(|l| {
+            let def = crate::particle_spec::particle_def(&mut read_fx, &l.path, &mut budget, 0, &none)?;
+            let def = crate::particle_spec::bind_item_particle(&def, None, &l.config);
+            Some(crate::hero_preview_fx::PlannedFx { part: -1, def })
+        })
+        .collect()
+}
+
+/// A mod's files over the game's, for a renderer that reads them itself.
+pub struct ModFiles {
+    look: Look,
+    index: std::sync::Arc<crate::vpk::Index>,
+}
+
+impl ModFiles {
+    pub fn read(&self, path: &str) -> Option<Vec<u8>> {
+        self.look.read(path).or_else(|| self.index.read(path).ok().flatten())
+    }
+
+    fn has(&self, path: &str) -> bool {
+        self.look.has(path) || self.index.has(path)
+    }
+}
+
+fn mod_files(o: &Owner, category: &str, file: &str) -> Result<ModFiles, String> {
+    let look = look(o, category, file)?;
+    let index = pak01(o).ok_or_else(|| crate::i18n::t("Не найдена папка игры", &[]))?;
+    Ok(ModFiles { look, index })
+}
+
+/// preview3d:modModels for the renderer that needs no exported models: the hero in its stock items
+/// with the mod's files over the game's, and those files.
+pub fn staged_mod(
+    o: &Owner,
+    category: &str,
+    file: &str,
+    hero: &str,
+) -> Result<(crate::hero_preview::Plan, ModFiles), String> {
+    let files = mod_files(o, category, file)?;
+    let text = match files.look.items_game() {
+        Some(text) => text,
+        None => {
+            let mut core = o.core();
+            let c = &mut *core;
+            let game = c.game().ok_or_else(|| crate::i18n::t("Не найдена папка игры", &[]))?;
+            c.schema.vanilla(&game)?.0.clone()
+        }
+    };
+    let slots = stock_slots(&text, hero).unwrap_or_default();
+    let paths =
+        || files.look.paths().map(String::from).chain(files.index.paths().map(String::from)).collect::<Vec<_>>();
+    let game = Game { read: &|p| files.read(p), has: &|p| files.has(p), paths: &paths };
+    let (plan, _) = crate::hero_preview_staged::staged(&text, &game, &[], hero, &slots, &|m| o.diag(m))?;
+    Ok((plan, files))
+}
+
+/// What a mod of the world puts on the stage.
+pub struct StagedProp {
+    /// The models that stand in one place, each with the clip it idles in.
+    pub models: Vec<(String, Option<String>)>,
+    pub particles: Vec<crate::hero_preview_fx::PlannedFx>,
+    /// The first model of each group there is, and which of them this is.
+    pub groups: Vec<String>,
+    pub index: usize,
+}
+
+/// preview3d:modProps for the renderer that needs no exported models.
+pub fn staged_prop(o: &Owner, category: &str, file: &str, index: usize) -> Result<(StagedProp, ModFiles), String> {
+    let files = mod_files(o, category, file)?;
+    let read = |p: &str| files.read(p);
+    let units = files.index.read("scripts/npc/npc_units.txt").ok().flatten();
+    let named = crate::mod_props::models_for(category, files.look.paths(), units.as_deref());
+    let groups = crate::mod_props::groups_of(category, &crate::mod_props::distinct(named, &read));
+    let index = index.min(groups.len().saturating_sub(1));
+    let group = groups.get(index).ok_or("the mod has no models to show")?;
+    let file_of = |m: &String| read(&format!("{m}_c"));
+    let particles = prop_particles(category, &group[0], file_of(&group[0]).as_deref(), &files.look, &files.index);
+    let models = group.iter().map(|m| (m.clone(), crate::mod_props::clip_of(file_of(m).as_deref()))).collect();
+    let groups = groups.iter().map(|g| g[0].clone()).collect();
+    Ok((StagedProp { models, particles, groups, index }, files))
 }
 
 /// Every slot of the hero in its stock item, out of the item table. The item builder's slots leave

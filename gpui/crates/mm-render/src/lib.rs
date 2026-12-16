@@ -6,9 +6,13 @@
 
 pub mod animation;
 pub mod assembly;
+pub mod backdrop;
+mod cards;
 pub mod cloth;
+pub mod effects;
 pub mod expression;
 pub mod face;
+pub mod gems;
 mod gpu;
 pub mod library;
 pub mod loadout;
@@ -16,6 +20,7 @@ pub mod material;
 pub mod model;
 pub mod particle;
 pub mod pose;
+pub mod prop;
 pub mod renderer;
 pub mod scene;
 pub mod spirv;

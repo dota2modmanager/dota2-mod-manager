@@ -94,7 +94,7 @@ pub struct Stream {
     pub per_instance: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Attribute {
     pub location: u32,
     pub binding: u32,
@@ -128,6 +128,8 @@ pub struct State {
     /// x, y, width, height in pixels of the scene.
     pub viewport: [f32; 4],
     pub cull_back: bool,
+    /// Hidden by what is nearer; off, it goes over everything drawn before it.
+    pub depth_test: bool,
     pub depth_write: bool,
     pub blend: Option<Blend>,
 }

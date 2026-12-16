@@ -1,12 +1,11 @@
 //! The effect editor of the Workshop (renderer/catalog/fx/EffectModal.tsx, views/catalog/effects.ts):
 //! find one of the game's effects by hero, ability or file, change its size, count, life, speed and
-//! colour for all of it or one of its systems, then build it. There is no live picture of the effect
-//! here (the web draws it with WebGL), so the window has the list, the sliders, the colour and the
-//! build, and the files are changed by the core exactly as in the web.
+//! colour for all of it or one of its systems, see it play (stage3d.rs), then build it. The files are
+//! changed by the core exactly as in the web.
 
 use std::collections::BTreeMap;
 
-use gpui::{div, prelude::*, px, AnyElement, Context, Entity, FontWeight, SharedString};
+use gpui::{div, prelude::*, px, AnyElement, Context, Entity, FontWeight, SharedString, Window};
 use serde_json::{json, Map, Value};
 
 use super::studio::StudioTool;
@@ -194,6 +193,8 @@ pub struct EffectsUi {
     edits: Edits,
     /// key() of what is built now
     on: String,
+    /// goes up each time the effect is asked to play again
+    play: u32,
     installed: bool,
     busy: Busy,
 }
@@ -301,7 +302,7 @@ impl Shell {
         cx.notify();
     }
 
-    fn fx_load(&mut self, path: String, cx: &mut Context<Self>) {
+    pub fn fx_load(&mut self, path: String, cx: &mut Context<Self>) {
         self.studio.fx.busy = Busy::Load;
         cx.notify();
         self.call("fx:load", vec![json!(path)], cx, |this, r, cx| {
@@ -634,14 +635,29 @@ impl Shell {
     }
 
     /// The whole window: the list on the left, what is open on the right.
-    pub fn studio_fx_body(&mut self, cx: &mut Context<Self>) -> (String, AnyElement) {
+    pub fn studio_fx_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (String, AnyElement) {
         if !self.studio.fx.read {
             self.fx_read(cx);
         }
         let title = self.studio.fx.open.as_ref().map_or_else(|| L!("Редактор эффектов"), |o| o.name.clone());
         let list = self.fx_list(cx);
-        let right = if self.studio.fx.open.is_some() {
-            self.fx_controls(cx)
+        let open = self.studio.fx.open.as_ref().map(|o| (o.path.clone(), edits_json(&self.studio.fx.edits), self.studio.fx.play));
+        let right = if let Some(open) = open {
+            let stage = self.effect3d_stage(open, window, cx);
+            let replay = btn("fxReplay", Btn::Ghost, Size::Sm, Some("replay"), L!("Проиграть ещё раз"));
+            let replay = replay.on_click(cx.listener(|this, _, _, cx| {
+                this.studio.fx.play += 1;
+                cx.notify();
+            }));
+            let stage = div()
+                .relative()
+                .h(px(260.))
+                .rounded(px(RADIUS_MD))
+                .overflow_hidden()
+                .bg(gpui::black())
+                .child(stage)
+                .child(div().absolute().right_3().bottom_3().child(replay));
+            div().flex().flex_col().gap(px(12.)).child(stage).child(self.fx_controls(cx)).into_any_element()
         } else {
             let ic = if self.studio.fx.busy == Busy::Load { "progress_activity" } else { "auto_awesome" };
             div()
@@ -659,7 +675,7 @@ impl Shell {
         let body = div()
             .flex()
             .gap(px(16.))
-            .child(div().id("fxList").w(px(250.)).flex_none().h(px(420.)).overflow_y_scroll().child(list))
+            .child(div().id("fxList").w(px(250.)).flex_none().h(px(560.)).overflow_y_scroll().child(list))
             .child(div().flex_1().min_w_0().font_weight(FontWeight::NORMAL).child(right))
             .into_any_element();
         (title, body)

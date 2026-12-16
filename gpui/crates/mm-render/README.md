@@ -34,7 +34,12 @@ behind a switch. From the command line it draws a hero as the loadout page shows
 | `crates/mm-render/src/library.rs` | The shader files read so far, kept between heroes |
 | `crates/mm-render/src/loadout.rs` | A hero with its items, from the app's plan or by name, posed at a moment |
 | `crates/mm-render/src/viewer.rs` | A hero kept on the GPU, a frame for each moment, turn, camera and size |
-| `crates/mm-render/src/particle/` | Particle systems: what a `.vpcf_c` says, worked out step by step |
+| `crates/mm-render/src/particle/` | Particle systems: what a `.vpcf_c` says, worked out step by step, and their cards as the game's `spritecard` shader takes them |
+| `crates/mm-render/src/effects.rs` | The effects of everything worn: their control points, and their cards in the scene |
+| `crates/mm-render/src/cards.rs` | Room for the cards of one renderer, and the shader variant that draws them |
+| `crates/mm-render/src/backdrop.rs` | The painting behind a hero |
+| `crates/mm-render/src/gems.rs` | Gems: the files of a set recoloured as they are read |
+| `crates/mm-render/src/prop.rs` | A model of the world or an effect alone, with a camera that has all of it in sight |
 | `crates/mm-render/src/scene.rs` | What to draw: buffers, pictures, shaders, draw calls |
 | `crates/mm-render/src/gpu.rs` | The device, its memory, running commands |
 | `crates/mm-render/src/renderer.rs` | A scene loaded once, `set_buffer` to move things, `render` for the pixels |
@@ -165,7 +170,12 @@ The rules come from `vendor/dota-loadout/src/fx.js`.
 
 The heroes and what they wear start 2,346 effects of 26,645 systems. The test in
 `crates/mm-render/tests/particles.rs` runs each for two seconds and lists the classes and values
-`Effect` skips. None of them sits in more than one system of a hundred. Nothing draws them yet.
+`Effect` skips. None of them sits in more than one system of a hundred.
+
+`particle/card.rs` draws sprites, trails and ropes with the game's `spritecard` shader. It leaves out,
+and counts in `Viewer::undrawn`, what it cannot draw: models and lights born as particles, cables,
+blobs, projected cards, cards that bend what is behind them, and cards that only add to the bloom.
+There is no bloom pass.
 
 ## Drawing a hero
 
@@ -206,8 +216,8 @@ models: link the real game into a jailed folder, as `tools/site/site-shots.mjs` 
 
 ## What is left
 
-1. **The other windows that show a hero:** the recolour window and a catalog mod's.
+1. **The other windows that show a hero:** the recolour window.
 2. **What the frame lacks:** translucent materials compared with the game.
-3. **The rest of the preview:** attachments, particles, gems and recolours, then the map.
+3. **The rest of the preview:** the particles listed above, the pedestal's fog, then the map.
 4. **Without the add-on:** tell the player what to install. three.js stays until this is ready.
 5. Find `materialsystem2` on Linux and macOS, and try AMD and Intel cards.

@@ -1,19 +1,27 @@
 //! A hero as its loadout page shows it: on the pedestal, dressed, at a moment of an animation,
 //! under the page's camera and light. Everything is read from the game's files.
 
+use std::collections::HashMap;
+
 use ash::vk;
-use mm_core::hero_preview::Plan;
+use mm_core::hero_preview::{fx_plan, Plan};
+use mm_core::hero_preview_fx::{preview_particles, FxPart, FxPlan, PlannedFx};
 use mm_core::hero_showcase::{hero_stage, portraits, showcase_entry};
 use mm_core::item_builder_assets::hero_model_path;
+use mm_core::particle_spec::{hero_loadout_particles, particle_def};
 use mm_core::model_loadout::{all_sequences, idle_sequence, included_models, loadout_sequence, wearable_clip};
 use serde_json::Value;
 
 use crate::animation::Animations;
 use crate::assembly::{assemble, Figure, Files};
+use crate::backdrop::Backdrop;
 use crate::cloth::{Cloth, Swing, STEP};
+use crate::effects::{self, Effects, Wearer, Wearers};
+use crate::gems::Gem;
 use crate::library::Library;
 use crate::model::{Mesh, Model};
 use crate::pose::{joined, playing, resting, skin, worn, Playing, Rows, STILL};
+use crate::prop::{widened, Box3};
 use crate::scene::{Image, Scene};
 use crate::stage::Stage;
 use crate::texture;
@@ -35,16 +43,24 @@ pub struct Worn {
 /// What stands on the page, by name.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Dress {
+    /// What is behind them; nothing at all when None.
+    pub backdrop: Option<Backdrop>,
+    /// The particles of the items, by their place among them, and the hero's own below 0.
+    pub effects: Vec<PlannedFx>,
+    /// The gems of the items; the files have to come through `gems::with_gems` for them to show.
+    pub gems: Vec<Gem>,
     pub hero: Worn,
     pub items: Vec<Worn>,
     pub pedestal: Option<String>,
     /// How much larger than its model the hero is.
     pub scale: f32,
+    /// The camera goes where everything is in sight, whatever the stage says.
+    pub fit: bool,
     pub stage: Stage,
 }
 
 /// The hero as the item builder dresses it (`mm_core::hero_preview_staged::staged`).
-pub fn dress(plan: &Plan, files: &Files) -> Dress {
+pub fn dress(plan: &Plan, files: &Files, gems: &[Gem]) -> Dress {
     let entry = portraits(files.game, &plan.portrait_keys).and_then(|s| showcase_entry(&s, &plan.portrait_keys));
     let worn = |model: &str, skin: f64, hidden: &[String], clip: Option<String>| Worn {
         model: model.into(),
@@ -53,10 +69,15 @@ pub fn dress(plan: &Plan, files: &Files) -> Dress {
         clip,
     };
     Dress {
+        backdrop: Some(Backdrop::read(&plan.stage["backdrop"], files.game)),
+        // an effect that cannot be planned is not worth the hero
+        effects: preview_particles(&fx_plan(plan, files.game), None).unwrap_or_default(),
+        gems: gems.to_vec(),
         hero: worn(&plan.body, plan.body_skin, &plan.hidden, plan.clip.clone().or_else(|| Some(plan.idle.clone()))),
         items: plan.parts.iter().map(|p| worn(&p.model, p.skin, &p.hidden, p.clip.clone())).collect(),
         pedestal: pedestal(&plan.stage),
         scale: scale(&plan.stage),
+        fit: false,
         stage: Stage::read(&entry.unwrap_or_default()),
     }
 }
@@ -75,6 +96,8 @@ pub struct Loadout<'a> {
     pub hero: &'a str,
     /// The models it wears, `models/....vmdl`.
     pub items: &'a [String],
+    /// More particles, `particles/....vpcf`, on the last item.
+    pub effects: &'a [String],
     /// How far into the animation.
     pub seconds: f32,
 }
@@ -92,7 +115,26 @@ impl Loadout<'_> {
         let own = sequences(&body);
         let item =
             |model: &String| Worn { model: model.clone(), clip: wearable_clip(&sequences(model)), ..Worn::default() };
+        let fx = FxPlan {
+            body: body.clone(),
+            body_fx: vec![],
+            hero_fx: script.as_deref().and_then(|s| hero_loadout_particles(s).ok()).unwrap_or_default(),
+            replacements: Default::default(),
+            bindings: Default::default(),
+            read: files.game,
+            parts: self.items.iter().map(|m| FxPart { model: m.clone(), ..FxPart::default() }).collect(),
+        };
+        let mut effects = preview_particles(&fx, None).unwrap_or_default();
+        let mut read = |path: &str| (files.game)(path);
+        for path in self.effects {
+            let def = particle_def(&mut read, path, &mut 256, 0, &HashMap::new());
+            let def = def.ok_or_else(|| Error::Scene(format!("no {path}")))?;
+            effects.push(PlannedFx { part: self.items.len() as i64 - 1, def });
+        }
         Ok(Dress {
+            backdrop: None,
+            effects,
+            gems: vec![],
             hero: Worn {
                 clip: loadout_sequence(&own, &[]).or_else(|| idle_sequence(&own)),
                 model: body,
@@ -101,19 +143,52 @@ impl Loadout<'_> {
             items: self.items.iter().map(item).collect(),
             pedestal: pedestal(&around),
             scale: scale(&around),
+            fit: false,
             stage: Stage::read(&entry),
         })
     }
 
-    /// `viewport` is the part of the picture the hero's window takes: x, y, width, height.
     pub fn scene(&self, files: &Files, library: &mut Library, size: (u32, u32), viewport: [f32; 4]) -> Result<Scene> {
-        let dressed = Dressed::read(files, &self.dress(files)?)?;
-        let figures = dressed.figures(&mut Air::default(), None, self.seconds, 0.0);
-        assemble(files, library, &figures, &dressed.stage, size, viewport)
+        self.dress(files)?.scene(self.seconds, files, library, size, viewport)
     }
 }
 
+impl Dress {
+    /// The moment `seconds` after everyone came to stand there. `viewport` is the part of the picture
+    /// the hero's window takes: x, y, width, height.
+    pub fn scene(
+        &self,
+        seconds: f32,
+        files: &Files,
+        library: &mut Library,
+        size: (u32, u32),
+        viewport: [f32; 4],
+    ) -> Result<Scene> {
+        let dressed = Dressed::read(files, self)?;
+        let (mut air, mut effects) = (Air::default(), dressed.effects(files, self));
+        // the particles have no moment to be drawn at, they come to it
+        let steps = if effects.is_empty() { 0 } else { (seconds / EFFECT_STEP) as i32 };
+        for i in 1..=steps {
+            dressed.figures(&mut air, None, i as f32 * EFFECT_STEP, 0.0);
+            dressed.blow_on(&mut effects, &air, EFFECT_STEP.into());
+        }
+        let figures = dressed.figures(&mut air, None, seconds, 0.0);
+        let (behind, place) = (self.backdrop.as_ref(), (size, viewport));
+        let mut scene = assemble(files, library, behind, &figures, &mut effects, &dressed.stage, place)?;
+        effects.fill_scene(&mut scene)?;
+        for (why, n) in &effects.undrawn {
+            eprintln!("{n} not drawn: {why}");
+        }
+        Ok(scene)
+    }
+}
+
+/// How far the particles go at once on the way to a moment.
+pub(crate) const EFFECT_STEP: f32 = 1.0 / 30.0;
+
+#[derive(Default)]
 struct Body {
+    wearer: Wearer,
     model: Model,
     /// Its own clips, then those of the models it names for more.
     motions: Vec<Animations>,
@@ -121,11 +196,17 @@ struct Body {
     /// What the shapes of each mesh's face lie in.
     pictures: Vec<Option<Image>>,
     worn: Worn,
+    /// A material of its own that only marks where its particles go.
+    stand_in: Option<&'static str>,
 }
 
 impl Body {
     fn read(files: &Files, worn: &Worn) -> Result<Body> {
         let path = &worn.model;
+        // a place for an effect to be at, with nothing to see
+        if path.is_empty() {
+            return Ok(Body::default());
+        }
         let file = (files.game)(&format!("{path}_c")).ok_or_else(|| Error::Scene(format!("no {path}")))?;
         let wrong = |e| Error::Scene(format!("{path}: {e}"));
         let model = Model::read(&file).map_err(wrong)?;
@@ -137,11 +218,13 @@ impl Body {
             (picture.format == vk::Format::R8G8B8A8_UNORM).then_some(picture)
         };
         Ok(Body {
+            wearer: Wearer::read(&file, &model.bones),
             pictures: model.meshes.iter().map(picture).collect(),
             cloth: Cloth::read(&file, &model.bones).map_err(wrong)?,
             model,
             motions: std::iter::once(Animations::read(&file).map_err(wrong)?).chain(others).collect(),
             worn: worn.clone(),
+            stand_in: None,
         })
     }
 
@@ -184,6 +267,7 @@ impl Body {
             skins: self.model.meshes.iter().map(|m| skin(m, stands, root)).collect(),
             look: self.worn.look,
             hidden: self.worn.hidden.as_deref(),
+            stand_in: self.stand_in,
         }
     }
 }
@@ -203,6 +287,18 @@ pub struct Air {
     step: i64,
     /// The hero's, then the items'; None for one without cloth.
     swings: Vec<Option<Swing>>,
+    /// Where everyone's bones are on the stage in the last frame, the hero's first, and the stage's
+    /// own turn.
+    stands: Vec<Vec<Rows>>,
+    root: Option<Rows>,
+}
+
+/// Io is made of particles: the ball in his model is there for them to be born on, and the game does
+/// not draw it.
+fn stand_in(dress: &Dress) -> Option<&'static str> {
+    let path = |fx: &PlannedFx| fx.def["path"].as_str().is_some_and(|p| p.ends_with("/wisp_ambient.vpcf"));
+    let io = dress.hero.model.eq_ignore_ascii_case("models/heroes/wisp/wisp.vmdl");
+    (io && dress.effects.iter().any(path)).then_some("io_color")
 }
 
 /// The models of a dress, read and ready to be posed.
@@ -214,26 +310,70 @@ pub struct Dressed {
     pub stage: Stage,
     /// Items left out, because their models could not be read.
     pub missing: Vec<String>,
+    /// The place of each item of the dress among those read.
+    placed: Vec<Option<usize>>,
 }
 
 impl Dressed {
     pub fn read(files: &Files, dress: &Dress) -> Result<Dressed> {
         let pedestal = dress.pedestal.iter().map(|p| Worn { model: p.clone(), ..Worn::default() });
-        let (mut items, mut missing) = (vec![], vec![]);
+        let (mut items, mut missing, mut placed) = (vec![], vec![], vec![]);
         for item in &dress.items {
             match Body::read(files, item) {
-                Ok(body) => items.push(body),
-                Err(_) => missing.push(item.model.clone()),
+                Ok(body) => {
+                    placed.push(Some(items.len()));
+                    items.push(body);
+                }
+                Err(_) => {
+                    placed.push(None);
+                    missing.push(item.model.clone());
+                }
             }
         }
+        let mut hero = Body::read(files, &dress.hero)?;
+        hero.stand_in = stand_in(dress);
         Ok(Dressed {
-            hero: Body::read(files, &dress.hero)?,
+            hero,
             items,
             missing,
+            placed,
             pedestal: pedestal.map(|w| Body::read(files, &w)).next().transpose()?,
             scale: dress.scale,
             stage: dress.stage.clone(),
         })
+    }
+
+    /// The particles of the dress, none of them born yet. Those of an item left out are too.
+    pub fn effects(&self, files: &Files, dress: &Dress) -> Effects {
+        let by = |fx: &PlannedFx| match usize::try_from(fx.part) {
+            Ok(part) => Some(self.placed.get(part).copied()?? + 1),
+            Err(_) => Some(0),
+        };
+        let worn: Vec<_> = dress.effects.iter().filter_map(|fx| Some((by(fx)?, fx))).collect();
+        let hero = &self.hero;
+        let file = (files.game)(&format!("{}_c", hero.worn.model)).unwrap_or_default();
+        // his blades are drawn from one model, each with points of its own
+        let split = hero.worn.model.contains("/terrorblade/");
+        Effects::read(files, &worn, &|| effects::body(&file, &hero.model.bones), split, &dress.gems)
+    }
+
+    /// How far the effects of the dress get in their first two seconds.
+    pub fn reach(&self, files: &Files, dress: &Dress) -> Option<Box3> {
+        let (mut air, mut effects, mut all) = (Air::default(), self.effects(files, dress), None);
+        self.figures(&mut air, None, 0.0, 0.0);
+        for i in 1..=60 {
+            self.blow_on(&mut effects, &air, EFFECT_STEP.into());
+            if let Some([least, most]) = effects.reach().filter(|_| i % 6 == 0) {
+                all = widened(widened(all, least, 0.0), most, 0.0);
+            }
+        }
+        all
+    }
+
+    /// The particles go on by a time, on everyone as the last frame left them.
+    pub fn blow_on(&self, effects: &mut Effects, air: &Air, seconds: f64) {
+        let all = std::iter::once(&self.hero).chain(&self.items).map(|b| &b.wearer).collect();
+        effects.update(seconds, &Wearers(all), &air.stands, &air.root.unwrap_or(STILL));
     }
 
     /// How long a clip of the hero's lasts, in seconds; None when the model has no such clip.
@@ -329,6 +469,8 @@ impl Dressed {
             let own = if i == 0 { None } else { body.playing(None, seconds) };
             body.figure(stands, &turned, &[own, lead])
         }));
+        air.stands = stands.iter().map(|own| own.iter().map(|bone| joined(&turned, bone)).collect()).collect();
+        air.root = Some(turned);
         out
     }
 }

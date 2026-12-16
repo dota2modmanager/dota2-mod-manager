@@ -304,6 +304,7 @@ impl Loading<'_> {
             state: State {
                 viewport: [x * scale[0], y * scale[1], w * scale[0], h * scale[1]],
                 cull_back: d.raster.cull == "Back",
+                depth_test: true,
                 depth_write: d.depth.write,
                 blend: d.blend.on.then_some(blend),
             },

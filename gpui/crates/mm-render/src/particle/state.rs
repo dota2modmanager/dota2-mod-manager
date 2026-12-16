@@ -333,6 +333,8 @@ pub struct Node {
     pub version: i32,
     pub max: usize,
     pub own: HashMap<i32, Place>,
+    /// control points it was given of its own, in place of the effect's
+    pub given: HashMap<i32, Place>,
     /// control points whose turn the parent gave
     pub turned: Vec<i32>,
     /// the points on its control points
@@ -430,7 +432,7 @@ impl Scope<'_> {
     }
 
     fn given(&self, i: i32) -> Option<Place> {
-        let own = self.world.lineage(self.me).find_map(|n| n.own.get(&i));
+        let own = self.world.lineage(self.me).find_map(|n| n.own.get(&i).or_else(|| n.given.get(&i)));
         own.or_else(|| self.world.points.get(&i)).copied()
     }
     /// A control point: the system's own, else its parent's, else the effect's, else its first.

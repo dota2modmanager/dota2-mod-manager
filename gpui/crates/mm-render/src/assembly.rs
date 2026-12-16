@@ -5,6 +5,8 @@ use std::collections::HashMap;
 
 use ash::vk;
 
+use crate::backdrop::Backdrop;
+use crate::effects::Effects;
 use crate::face::Moved;
 use crate::library::Library;
 use crate::material::{Frame, Material, Program, TextureFrom};
@@ -18,9 +20,9 @@ use crate::vcs::Input;
 use crate::{Error, Result};
 
 /// The sets the shaders expect: the vertex shader's own, the pixel shader's own, and the frame's.
-const VERTEX: u32 = 0;
-const PIXEL: u32 = 1;
-const FRAME: u32 = 3;
+pub(crate) const VERTEX: u32 = 0;
+pub(crate) const PIXEL: u32 = 1;
+pub(crate) const FRAME: u32 = 3;
 const BONES: u32 = 30;
 const INSTANCES: u32 = 40;
 /// Ahead of an instance's bones lie its scale and its place in the picture of the faces.
@@ -66,6 +68,8 @@ pub struct Figure<'a> {
     pub look: usize,
     /// The meshes not drawn, by name in lower case; None leaves it to the model's own choice.
     pub hidden: Option<&'a [String]>,
+    /// The name of a material that is not drawn, whatever wears it.
+    pub stand_in: Option<&'a str>,
 }
 
 impl Figure<'_> {
@@ -77,7 +81,7 @@ impl Figure<'_> {
     }
 
     /// The meshes that are drawn, each with its bones and its face.
-    fn shown(&self) -> impl Iterator<Item = (&Mesh, &[Rows], Option<&Moved>)> {
+    pub(crate) fn shown(&self) -> impl Iterator<Item = (&Mesh, &[Rows], Option<&Moved>)> {
         let parts = self.model.meshes.iter().zip(&self.skins).zip(&self.faces);
         parts.filter(|((m, _), _)| self.shows(m)).map(|((m, s), f)| (m, s.as_slice(), f.as_ref()))
     }
@@ -139,31 +143,37 @@ pub fn bones(figures: &[Figure]) -> Vec<u8> {
     out
 }
 
-struct Assembly<'a> {
-    files: &'a Files<'a>,
-    library: &'a mut Library,
-    scene: Scene,
+/// The switches of both shaders of a card.
+type CardSwitches = [Vec<(&'static str, i64)>; 2];
+
+pub(crate) struct Assembly<'a> {
+    pub files: &'a Files<'a>,
+    pub library: &'a mut Library,
+    pub scene: Scene,
     pictures: HashMap<(String, bool), usize>,
     /// Bound the same way in every draw.
-    common: Vec<Binding>,
-    viewport: [f32; 4],
+    pub common: Vec<Binding>,
+    pub viewport: [f32; 4],
+    /// The shaders of the cards made so far, by their switches.
+    pub card_shaders: Vec<(CardSwitches, [usize; 2])>,
 }
 
 fn lacking<T>(what: impl Into<String>) -> Result<T> {
     Err(Error::Scene(what.into()))
 }
 
-/// The whole frame. `viewport` is the part of the picture to draw in: x, y, width, height.
+/// The whole frame, a picture of `size`. `viewport` is the part of it to draw in: x, y, width, height.
 pub fn assemble(
     files: &Files,
     library: &mut Library,
+    backdrop: Option<&Backdrop>,
     figures: &[Figure],
+    effects: &mut Effects,
     stage: &Stage,
-    size: (u32, u32),
-    viewport: [f32; 4],
+    (size, viewport): ((u32, u32), [f32; 4]),
 ) -> Result<Scene> {
     let scene = Scene { width: size.0, height: size.1, ..Scene::default() };
-    let mut a = Assembly { files, library, scene, pictures: HashMap::new(), common: vec![], viewport };
+    let mut a = Assembly { files, library, scene, pictures: HashMap::new(), common: vec![], viewport, card_shaders: vec![] };
     let sheet = faces_size(figures);
     a.image(Image {
         format: vk::Format::R16G16B16A16_SFLOAT,
@@ -179,6 +189,9 @@ pub fn assemble(
         a.common.push(Binding { set: FRAME, binding: binding as u32, resource: Resource::Uniform(buffer) });
     }
 
+    if let Some(b) = backdrop {
+        a.backdrop(b);
+    }
     let mut shown = Vec::new();
     let (mut offset, mut instances) = (0, Vec::new());
     for figure in figures {
@@ -196,9 +209,14 @@ pub fn assemble(
     for (i, (figure, mesh)) in shown.into_iter().enumerate() {
         for draw in &mesh.draws {
             let name = figure.model.material(&draw.material, figure.look);
+            let short = name.rsplit('/').next().and_then(|n| n.strip_suffix(".vmat"));
+            if short.is_some() && short == figure.stand_in {
+                continue;
+            }
             a.draw(mesh, draw, name, i as u32).map_err(|e| Error::Scene(format!("{name}: {e}")))?;
         }
     }
+    effects.assemble(&mut a);
     Ok(a.scene)
 }
 
@@ -261,22 +279,22 @@ fn field<'a>(buffer: &'a VertexBuffer, input: &Input) -> Option<&'a Field> {
 }
 
 /// A picture of one pixel.
-fn pixel(format: vk::Format, bytes: [u8; 4], shape: Shape) -> Image {
+pub(crate) fn pixel(format: vk::Format, bytes: [u8; 4], shape: Shape) -> Image {
     Image { format, shape, width: 1, height: 1, mips: vec![bytes.repeat(shape.layers() as usize)] }
 }
 
 impl Assembly<'_> {
-    fn buffer(&mut self, bytes: Vec<u8>) -> usize {
+    pub fn buffer(&mut self, bytes: Vec<u8>) -> usize {
         self.scene.buffers.push(bytes);
         self.scene.buffers.len() - 1
     }
 
-    fn image(&mut self, image: Image) -> usize {
+    pub fn image(&mut self, image: Image) -> usize {
         self.scene.images.push(image);
         self.scene.images.len() - 1
     }
 
-    fn sampler(&mut self, sampler: &Sampler) -> usize {
+    pub fn sampler(&mut self, sampler: &Sampler) -> usize {
         self.scene.samplers.iter().position(|s| s == sampler).unwrap_or_else(|| {
             self.scene.samplers.push(sampler.clone());
             self.scene.samplers.len() - 1
@@ -407,7 +425,7 @@ impl Assembly<'_> {
         Ok(())
     }
 
-    fn picture(&mut self, name: &str, srgb: bool) -> Result<usize> {
+    pub fn picture(&mut self, name: &str, srgb: bool) -> Result<usize> {
         let key = (name.to_string(), srgb);
         if let Some(&i) = self.pictures.get(&key) {
             return Ok(i);
@@ -473,5 +491,5 @@ fn state(material: &Material, viewport: [f32; 4]) -> State {
     } else {
         None
     };
-    State { viewport, cull_back: !on("F_RENDER_BACKFACES"), depth_write: blend.is_none(), blend }
+    State { viewport, cull_back: !on("F_RENDER_BACKFACES"), depth_test: true, depth_write: blend.is_none(), blend }
 }
