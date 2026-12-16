@@ -171,6 +171,21 @@ function stampOf(mod) {
   return String(m['commit-sha'] || m.date || '');
 }
 
+/**
+ * The catalog's own sha256 of every file, "category/file" to hash. An author's new archive goes
+ * up under the old name and the old date, so the stamp above cannot tell it from the last one:
+ * the app then went on saying "new version" about a mod it had just updated (2026-12-16).
+ * Without the list a run goes by the stamps alone.
+ */
+async function readHashes() {
+  try {
+    return JSON.parse((await fetchBuf(`${RAW_BASE}/assets/data/mod-hashes.json`)).toString()) || {};
+  } catch (e) {
+    console.log(`no mod-hashes.json (${e.message || e}): replaced files are not looked for`);
+    return {};
+  }
+}
+
 function* iterMods(modsData) {
   for (const [categoryId, data] of Object.entries(modsData)) {
     if (SKIP_CATEGORIES.has(categoryId)) continue;
@@ -200,6 +215,8 @@ async function main() {
   releaseUrl = await readReleases();
 
   const all = [...iterMods(modsData)].filter((t) => /\.(vpk|zip)$/i.test(t.fileRef));
+  const hashes = await readHashes();
+  for (const t of all) t.sha = hashes[`${t.categoryId}/${t.fileRef}`];
   const targets = all.slice(0, LIMIT === Infinity ? all.length : LIMIT);
 
   const progress = FRESH ? { processed: {} } : loadJson(PROGRESS, { processed: {} });
@@ -214,11 +231,12 @@ async function main() {
     const rec = progress.processed[keyOf(t)];
     if (rec && rec.fp && rec.stamp === undefined) { rec.stamp = t.stamp; rec.type = rec.type || 'vpk'; }
   }
-  // re-fetch when new, when the catalog stamp changed, or when it previously had no fingerprint
+  // re-fetch when new, when the catalog stamp or the file itself changed, or when it previously had no fingerprint
   const pending = targets.filter((t) => {
     if (FRESH) return true;
     const rec = progress.processed[keyOf(t)];
     if (!(rec && rec.fp && rec.stamp === t.stamp)) return true;
+    if (t.sha && rec.sha !== t.sha) return true;
     // State written before this job learned to read heroes: that archive has to come back
     // once. Spread over the scheduled runs rather than forced into one, which is what the
     // resume behaviour already exists for.
@@ -324,7 +342,7 @@ concurrency: ${CONC}\n`);
     while (idx < pending.length) {
       const t = pending[idx++];
       const n = ++done;
-      const base = { name: t.name, categoryId: t.categoryId, styleLabel: t.styleLabel || null, stamp: t.stamp };
+      const base = { name: t.name, categoryId: t.categoryId, styleLabel: t.styleLabel || null, stamp: t.stamp, sha: t.sha };
       try {
         const buf = await fetchBuf(fileUrl(t.categoryId, t.fileRef));
         const r = fingerprintBuf(buf, t.fileRef, t.categoryId);
@@ -333,7 +351,9 @@ concurrency: ${CONC}\n`);
         else { skip++; console.log(`[${n}/${pending.length}] skip (empty)  ${t.name}`); }
       } catch (e) {
         fail++;
-        progress.processed[keyOf(t)] = { ...base, fp: null, type: null, error: String(e.message || e) };
+        // a file that would not come down keeps what was read of it before; its old stamp and
+        // hash stay too, so the next run asks again
+        if (!progress.processed[keyOf(t)]?.fp) progress.processed[keyOf(t)] = { ...base, fp: null, type: null, error: String(e.message || e) };
         console.log(`[${n}/${pending.length}] FAIL ${t.name}: ${e.message || e}`);
       }
       if (++sinceSave >= 15) save();
