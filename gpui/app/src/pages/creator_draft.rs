@@ -309,7 +309,7 @@ impl Shell {
                         .items_center()
                         .gap(px(10.))
                         .child(div().font_weight(FontWeight::BOLD).child(L!("Стиль {0}", i + 1)))
-                        .children(inputs.as_ref().map(|inp| input_box(&inp.labels[i]).max_w(px(180.))))
+                        .children(inputs.as_ref().and_then(|inp| inp.labels.get(i)).map(|e| input_box(e).max_w(px(180.))))
                         .child(self.creator_swatches(d, i, 0, cx))
                         .when(two, |r| r.child(self.creator_swatches(d, i, 1, cx)))
                         .child(
@@ -513,7 +513,7 @@ impl Shell {
             .collect::<Vec<_>>()
             .join("; ");
         let who = if d.author_mode == "skip" { L!("Аноним") } else { d.author.clone() };
-        let row = |label: String, value: String, step: usize, cx: &mut Context<Self>| {
+        let row = |key: &'static str, label: String, value: String, step: usize, cx: &mut Context<Self>| {
             div()
                 .flex()
                 .items_center()
@@ -521,7 +521,7 @@ impl Shell {
                 .child(div().w(px(110.)).text_color(muted()).text_size(px(12.5)).child(label))
                 .child(div().flex_1().min_w_0().child(if value.is_empty() { "—".to_string() } else { value }))
                 .child(
-                    div().id(gpui::SharedString::from(format!("creatorEdit-{step}-{}", cx.entity_id()))).cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.creator_go(step, cx))).child(icon("edit", 15.).text_color(muted())),
+                    div().id(gpui::SharedString::from(format!("creatorEdit-{key}-{}", cx.entity_id()))).cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.creator_go(step, cx))).child(icon("edit", 15.).text_color(muted())),
                 )
         };
         let extra_label = match d.extra_mode.as_str() {
@@ -539,12 +539,12 @@ impl Shell {
                     .flex()
                     .flex_col()
                     .gap(px(8.))
-                    .child(row(L!("Название"), d.name.clone(), 1, cx))
-                    .child(row(L!("Категория"), cat, 1, cx))
-                    .child(row(L!("Файлы"), files, 0, cx))
-                    .child(row(L!("Теги"), tags.join(", "), 2, cx))
-                    .child(row(L!("Автор"), who, 3, cx))
-                    .when(d.extra_mode != "none", |c| c.child(row(extra_label, d.extra_name.clone(), 3, cx))),
+                    .child(row("name", L!("Название"), d.name.clone(), 1, cx))
+                    .child(row("cat", L!("Категория"), cat, 1, cx))
+                    .child(row("files", L!("Файлы"), files, 0, cx))
+                    .child(row("tags", L!("Теги"), tags.join(", "), 2, cx))
+                    .child(row("author", L!("Автор"), who, 3, cx))
+                    .when(d.extra_mode != "none", |c| c.child(row("extra", extra_label, d.extra_name.clone(), 3, cx))),
             )
             .child(send)
             .child(div().text_size(px(11.5)).text_color(muted()).child(L!("Отправка идёт через API каталога: каждый стиль уходит своим zip с одним VPK, рядом WebP-превью 854×480. Архив для ведущего собирается так же, как у PreMod.")))

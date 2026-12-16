@@ -925,7 +925,7 @@ impl Shell {
     /// The width the field has now, in the game's units (frame.tsx fit).
     fn event_field_width(&self) -> f64 {
         let w = self.event.field.get()[2] as f64;
-        if w > 1. { w } else { 1000. }
+        if w > 1. { w.max(120.) } else { 1000. }
     }
 
     /// games/frame.tsx: the game's tile opened, waiting for its start.
@@ -987,7 +987,7 @@ impl Shell {
         p.live = false;
         let (id, score) = (p.id, p.arena.core.score);
         let best = self.event.bests.get(id).copied().unwrap_or(0);
-        let fresh = score > 0 && score >= best;
+        let fresh = score > best;
         p.result = Some((score, fresh));
         if score > best {
             self.event.bests.insert(id.to_string(), score);
