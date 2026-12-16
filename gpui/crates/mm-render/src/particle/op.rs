@@ -479,8 +479,8 @@ pub fn read(d: Def) -> Option<Op> {
                 p.now.set(out, method.number(p, out, v, s.dt));
             })
         }
-        "C_OP_RemapCPtoVector" => {
-            let (point, out, method) = (d.int("m_nCPInput", 0), out(field::COLOR), d.method());
+        "C_OP_RemapCPtoVector" | "C_OP_RemapTransformToVector" => {
+            let (point, out, method) = (d.point("m_TransformInput", "m_nCPInput"), out(field::COLOR), d.method());
             let (a, b) = (d.vec("m_vInputMin", ZERO), d.vec("m_vInputMax", ONE));
             let (low, high) = (d.vec("m_vOutputMin", ZERO), d.vec("m_vOutputMax", ONE));
             each(move |p, s| {

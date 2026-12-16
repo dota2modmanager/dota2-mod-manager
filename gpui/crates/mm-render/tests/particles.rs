@@ -8,10 +8,10 @@ use std::path::PathBuf;
 use mm_core::item_builder_assets::hero_model_path;
 use mm_core::model_particles::model_particle_entries;
 use mm_core::particle_spec::{hero_loadout_particles, item_particles, particle_def};
-use mm_core::{schema, vpk::Index};
+use mm_core::{schema, unusual_effects::effects_of, vpk::Index};
 use mm_render::particle::Effect;
 
-/// The systems the heroes and what they wear start by themselves.
+/// The systems the heroes and what they wear start by themselves, and those a player adds to an item.
 fn effects(index: &Index) -> BTreeSet<String> {
     let read = |path: &str| index.read(path).ok().flatten();
     let on_model = |model: &str| {
@@ -29,6 +29,7 @@ fn effects(index: &Index) -> BTreeSet<String> {
             all.extend(on_model(&item.model));
         }
     }
+    all.extend(effects_of(&text).unwrap().iter().map(|e| e.system.clone()).filter(|s| !s.is_empty()));
     for path in index.paths().map(String::from).collect::<Vec<_>>() {
         let hero = path.strip_prefix("scripts/npc/heroes/").and_then(|p| p.strip_suffix(".txt"));
         let Some(hero) = hero else { continue };

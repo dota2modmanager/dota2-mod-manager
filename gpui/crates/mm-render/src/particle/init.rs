@@ -22,7 +22,7 @@ pub fn writes(d: Def) -> Vec<u8> {
     match d.class() {
         "C_INIT_InitFloat" | "C_INIT_InitFloatCollection" => vec![d.field("m_nOutputField", RADIUS)],
         "C_INIT_InitVec" => vec![d.field("m_nOutputField", COLOR)],
-        "C_INIT_RandomColor" => vec![out(COLOR)],
+        "C_INIT_RandomColor" | "C_INIT_RemapCPtoVector" | "C_INIT_RemapTransformToVector" => vec![out(COLOR)],
         "C_INIT_RandomSequence" => vec![SEQUENCE],
         "C_INIT_RandomYawFlip" => vec![YAW],
         "C_INIT_InitialVelocityNoise" | "C_INIT_VelocityFromCP" | "C_INIT_VelocityRadialRandom" => vec![PREVIOUS],
@@ -392,6 +392,7 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
         "C_INIT_RemapCPOrientationToRotations"
         | "C_INIT_RemapTransformOrientationToRotations"
         | "C_INIT_RemapCPtoVector"
+        | "C_INIT_RemapTransformToVector"
         | "C_INIT_Orient2DRelToCP"
         | "C_INIT_SetAttributeToScalarExpression"
         | "C_INIT_SetVectorAttributeToVectorExpression" => {
@@ -401,7 +402,6 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
             let mut one = Vec::with_capacity(1);
             Box::new(move |p, s| {
                 one.push(p.clone());
-                s.strength = 1.0;
                 run(&mut one, s);
                 if let Some(done) = one.pop() {
                     *p = done;

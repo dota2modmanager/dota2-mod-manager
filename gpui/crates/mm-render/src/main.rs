@@ -29,7 +29,7 @@ type AnyError = Box<dyn std::error::Error>;
 
 const USAGE: &str = "mm-render replay <folder> <out.png> [--until <event>] [--size WxH]
 mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] [--effect <file.vpcf>] ...
-mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>] [--mod <pak>] ...
+mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>[+<effect>]] [--mod <pak>] ...
 mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>]
 mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]";
 
@@ -91,7 +91,8 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
             ["--at", v] => seconds = v.parse()?,
             ["--pick", v] => {
                 let (slot, item) = v.split_once('=').ok_or(USAGE)?;
-                slots.push(json!({ "slot": format!("{short}:{slot}"), "tryOn": { "itemId": item, "effectId": "" } }));
+                let (item, effect) = item.split_once('+').unwrap_or((item, ""));
+                slots.push(json!({ "slot": format!("{short}:{slot}"), "tryOn": { "itemId": item, "effectId": effect } }));
             }
             ["--mod", v] => mods.push(Index::open(Path::new(v))?),
             ["--gem", v] => {

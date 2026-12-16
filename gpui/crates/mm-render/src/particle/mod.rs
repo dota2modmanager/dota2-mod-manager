@@ -536,6 +536,24 @@ mod tests {
     }
 
     #[test]
+    fn a_gems_colour_comes_in_as_strongly_as_its_point_says() {
+        let colour = |on: f64| {
+            let remap = json!({ "_class": "C_INIT_RemapTransformToVector", "m_nFieldOutput": 6,
+                "m_vInputMax": [255.0, 255.0, 255.0], "m_TransformInput": { "m_nControlPoint": 15 },
+                "m_flOpStrength": { "m_nType": "PF_TYPE_CONTROL_POINT_COMPONENT", "m_nControlPoint": 16 } });
+            let mut effect = effect(one_shot(json!({ "m_ConstantColor": [255, 0, 0, 255], "m_Initializers": [remap] })));
+            for (i, at) in [(15, V3 { x: 0.0, y: 255.0, z: 0.0 }), (16, V3 { x: on, y: 0.0, z: 0.0 })] {
+                effect.world.points.insert(i, Place { at, ..Default::default() });
+            }
+            effect.update(0.1);
+            let c = effect.systems().next().unwrap().1.particles[0].now.color;
+            [c.x, c.y, c.z]
+        };
+        assert_eq!((colour(1.0), colour(0.0)), ([0.0, 1.0, 0.0], [1.0, 0.0, 0.0]));
+        assert_eq!(colour(0.5), [0.5, 0.5, 0.0]);
+    }
+
+    #[test]
     fn a_pinned_particle_holds_until_it_is_pulled_too_far() {
         let held = |reach: f64| {
             let pin = json!({ "_class": "C_OP_PinParticleToCP", "m_nControlPointNumber": 3,
