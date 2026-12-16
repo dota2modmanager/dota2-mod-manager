@@ -1,7 +1,8 @@
 //! The window's words: renderer/i18n.js. Russian is the source, as there, and the other languages
 //! are keyed by the exact Russian text, `{0}`, `{1}` standing for values; a word with no
 //! translation stays Russian, which is what the web window shows too. The tables are the web
-//! renderer's own, written out by gpui/tools/i18n.mjs.
+//! renderer's own, written out by gpui/tools/i18n.mjs; what only this window says is in
+//! assets/i18n-own.json.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -18,10 +19,10 @@ struct Tables {
 
 static TABLES: LazyLock<Tables> = LazyLock::new(|| {
     let v: Value = serde_json::from_str(include_str!("../assets/i18n.json")).unwrap_or(Value::Null);
+    let own: Value = serde_json::from_str(include_str!("../assets/i18n-own.json")).unwrap_or(Value::Null);
     let map = |k: &str| -> HashMap<String, String> {
-        v[k].as_object()
-            .map(|o| o.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect())
-            .unwrap_or_default()
+        let words = [&v[k], &own[k]].into_iter().filter_map(Value::as_object).flatten();
+        words.filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect()
     };
     let en_plural = v["enPlural"]
         .as_object()

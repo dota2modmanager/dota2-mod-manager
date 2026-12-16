@@ -38,6 +38,17 @@ const LONGEST_STEP: f32 = 0.05;
 /// How long the shaders stay read with no hero open: they hold some hundred megabytes.
 const KEPT: Duration = Duration::from_secs(60);
 
+/// Why the stage is empty when the player can do something about it (Shell::stage3d_why).
+const NO_SHADERS: &str = "the game's Vulkan shaders are not installed (a free add-on of Dota 2 on Steam)";
+const NO_VULKAN: &str = "no Vulkan on this machine";
+
+/// Where the add-on is switched on: it has no page in the store.
+const DOTA_ON_STEAM: &str = "steam://gameproperties/570";
+
+/// A view that stopped by itself is opened again, but not more often than this: a driver that was
+/// updated or reset takes the device away once, a broken one takes it every time.
+const REOPEN_AFTER: Duration = Duration::from_secs(20);
+
 /// The stage's motion list among the window's dropdowns.
 const MOTIONS: &str = "hero3dMotion";
 
@@ -138,6 +149,8 @@ enum Status {
 pub struct Hero3d {
     jobs: Option<Sender<Job>>,
     status: Status,
+    /// When a view that had stopped was last opened again.
+    reopened: Option<Instant>,
     /// who is open or opening, and the look's signature
     want: Option<(String, String)>,
     generation: u64,
@@ -248,10 +261,14 @@ struct Shop {
 
 impl Shop {
     fn open(game: &Path) -> Result<Shop, String> {
-        let none = "the game's Vulkan shaders are not installed (a free add-on of Dota 2 on Steam)";
-        let mut shaders = vec![mm_core::vpk::Index::open(&game.join("dota/shaders_vulkan_dir.vpk")).map_err(|_| none)?];
+        let pak = game.join("dota/shaders_vulkan_dir.vpk");
+        let mut shaders = vec![mm_core::vpk::Index::open(&pak).map_err(|_| NO_SHADERS)?];
         shaders.extend(mm_core::vpk::Index::open(&game.join("core/shaders_vulkan_dir.vpk")).ok());
-        let libraries = ["bin/win64/materialsystem2.dll", "bin/linuxsteamrt64/libmaterialsystem2.so"];
+        let libraries = [
+            "bin/win64/materialsystem2.dll",
+            "bin/linuxsteamrt64/libmaterialsystem2.so",
+            "bin/osx64/libmaterialsystem2.dylib",
+        ];
         let library = libraries.iter().map(|p| game.join(p)).find(|p| p.is_file()).ok_or("no materialsystem2")?;
         Ok(Shop { shaders, material_system: std::fs::read(library).map_err(|e| e.to_string())? })
     }
@@ -433,6 +450,17 @@ fn effect_of(owner: &mm_core::owner::Owner, path: &str, edits: &Value) -> Result
     Ok((answer["defs"].as_array().into_iter().flatten().map(planned).collect(), pak))
 }
 
+/// A request answered. One that fails, or panics on a file nobody has met yet, costs the view its
+/// device and everything on it and not the thread: the next request starts from nothing.
+fn answer<T>(shop: &mut Workshop, ask: impl FnOnce(&mut Workshop) -> Result<T, String>) -> Result<T, String> {
+    let asked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ask(shop)));
+    let answer = asked.unwrap_or_else(|_| Err("the renderer stopped on this one".into()));
+    if answer.is_err() {
+        *shop = Workshop::default();
+    }
+    answer
+}
+
 /// The thread that owns Vulkan and the hero.
 fn worker(backend: crate::backend::Backend, jobs: std::sync::mpsc::Receiver<Job>) {
     let owner = backend.owner();
@@ -449,7 +477,7 @@ fn worker(backend: crate::backend::Backend, jobs: std::sync::mpsc::Receiver<Job>
             Ok(job) => job,
             Err(RecvTimeoutError::Timeout) if !thumbs.is_empty() => {
                 if let Some((thumb, reply)) = thumbs.pop_front() {
-                    let _ = reply.send(shop.picture(&owner, &thumb));
+                    let _ = reply.send(answer(&mut shop, |s| s.picture(&owner, &thumb)));
                 }
                 continue;
             }
@@ -471,20 +499,20 @@ fn worker(backend: crate::backend::Backend, jobs: std::sync::mpsc::Receiver<Job>
         }
         match job {
             Job::Prepare => {
-                if let Err(e) = shop.prepare(&owner) {
+                if let Err(e) = answer(&mut shop, |s| s.prepare(&owner)) {
                     log::info!("render3d: not prepared: {e}");
                 }
             }
             Job::Close => shop.viewer = None,
             Job::Picture { .. } => {}
             Job::Open { subject, reply } => {
-                let _ = reply.send(shop.open(&owner, &subject));
+                let _ = reply.send(answer(&mut shop, |s| s.open(&owner, &subject)));
             }
             Job::Frame { shot, reply } => {
                 // the particles go on whatever the hero does, and after a stop from where they were
                 let passed = last.elapsed().as_secs_f32().min(LONGEST_STEP);
                 last = Instant::now();
-                let _ = reply.send(shop.frame(shot, passed));
+                let _ = reply.send(answer(&mut shop, |s| s.frame(shot, passed)));
             }
         }
     }
@@ -676,7 +704,11 @@ impl Shell {
                     }
                     Err(e) => {
                         log::warn!("render3d:frame: {e}");
-                        this.hero3d.status = Status::Failed(e);
+                        let again = this.hero3d.reopened.is_none_or(|t| t.elapsed() > REOPEN_AFTER);
+                        this.hero3d.status = if again { Status::Idle } else { Status::Failed(e) };
+                        if again {
+                            this.hero3d.reopened = Some(Instant::now());
+                        }
                     }
                 }
                 cx.notify();
@@ -715,19 +747,11 @@ impl Shell {
         }
         self.hero3d_ensure(subject, cx);
         let body: AnyElement = match (&self.hero3d.status, self.hero3d.frame.clone()) {
-            // the reason is in the log (hero3d_ensure)
-            (Status::Failed(_), _) if look.cover => Shell::stage_waits(fallback, L!("Не удалось открыть 3D")),
-            (Status::Failed(_), _) => div()
-                .p_3()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .items_center()
-                .text_size(px(12.))
-                .text_color(muted())
-                .child(fallback)
-                .child(L!("Не удалось открыть 3D"))
-                .into_any_element(),
+            (Status::Failed(e), _) => {
+                let why = Shell::stage3d_why(e, cx);
+                let picture = div().flex_1().min_h_0().w_full().flex().items_center().justify_center().overflow_hidden();
+                div().size_full().pb_3().flex().flex_col().gap_2().items_center().child(picture.child(fallback)).child(why).into_any_element()
+            }
             // while a new look opens the old one stays
             (_, Some(frame)) => self.hero3d_picture(frame, window, cx),
             _ if look.cover => Shell::stage_waits(fallback, look.note),
@@ -775,6 +799,39 @@ impl Shell {
             .children(missing)
             .children(empty)
             .children(tools)
+            .into_any_element()
+    }
+
+    /// What is in the way of the 3D view, and what the player can press about it. The exact reason
+    /// is in the log (hero3d_ensure).
+    fn stage3d_why(reason: &str, cx: &mut Context<Self>) -> AnyElement {
+        let (why, steam) = if reason == NO_SHADERS {
+            (L!("Для 3D нужно бесплатное дополнение Доты. В свойствах игры в Steam, в разделе DLC, включи «Dota 2 - Vulkan support»"), true)
+        } else if reason.starts_with(NO_VULKAN) {
+            (L!("Видеокарта или её драйвер не поддерживают Vulkan 1.2, поэтому 3D не работает. Попробуй обновить драйвер"), false)
+        } else {
+            (L!("Не удалось открыть 3D"), false)
+        };
+        let steam = steam.then(|| {
+            btn("hero3dSteam", Btn::Primary, Size::Sm, Some("open_in_new"), L!("Открыть в Steam")).on_click(cx.listener(|this, _, _, cx| {
+                if let Err(e) = crate::backend::open_with_system(DOTA_ON_STEAM) {
+                    this.toast(e, crate::chrome::ToastKind::Error, cx);
+                }
+            }))
+        });
+        let again = btn("hero3dAgain", Btn::Plain, Size::Sm, Some("refresh"), L!("Повторить")).on_click(cx.listener(|this, _, _, cx| {
+            this.hero3d.status = Status::Idle;
+            cx.notify();
+        }));
+        div()
+            .flex_none()
+            .px_3()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_2()
+            .child(div().max_w(px(340.)).text_center().text_size(px(TEXT_SM)).text_color(muted()).child(why))
+            .child(div().flex().gap_2().children(steam).child(again))
             .into_any_element()
     }
 

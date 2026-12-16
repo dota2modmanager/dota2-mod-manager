@@ -6,6 +6,7 @@
 //! mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>] [--mod <pak>] ...
 //! mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>]
 //! mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
+//! mm-render gpu
 //! ```
 
 mod replay;
@@ -31,7 +32,8 @@ const USAGE: &str = "mm-render replay <folder> <out.png> [--until <event>] [--si
 mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] [--effect <file.vpcf>] ...
 mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>[+<effect>]] [--mod <pak>] ...
 mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>]
-mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]";
+mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
+mm-render gpu";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -42,6 +44,8 @@ fn main() {
         ["worn", game, name, out, rest @ ..] => worn(Path::new(game), name, Path::new(out), rest),
         ["prop", game, model, out, rest @ ..] => prop(Path::new(game), model, Path::new(out), rest),
         ["shader", game, name, stage, out, on @ ..] => shader(Path::new(game), name, stage, Path::new(out), on),
+        // which device would draw, or why none can
+        ["gpu"] => Gpu::open().map(|gpu| println!("{}", gpu.name)).map_err(Into::into),
         _ => Err(USAGE.into()),
     };
     if let Err(e) = done {

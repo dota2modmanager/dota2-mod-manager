@@ -16,11 +16,25 @@ pub struct Gpu {
     _entry: Entry,
 }
 
+/// Vulkan as the system has it. macOS has none of its own: the app's bundle carries MoltenVK, which
+/// answers as a loader does, beside the program (`Contents/Frameworks`).
+fn load() -> Result<Entry> {
+    #[cfg(target_os = "macos")]
+    for beside in ["../Frameworks/libMoltenVK.dylib", "libMoltenVK.dylib"] {
+        let path = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join(beside)));
+        if let Some(path) = path.filter(|p| p.is_file()) {
+            // SAFETY: the library is the one the app was built with.
+            return unsafe { Entry::load_from(path) }.map_err(|e| Error::NoVulkan(e.to_string()));
+        }
+    }
+    // SAFETY: the system's Vulkan loader is trusted as any graphics driver is.
+    unsafe { Entry::load() }.map_err(|e| Error::NoVulkan(e.to_string()))
+}
+
 impl Gpu {
     /// The fastest device that can run the game's shaders.
     pub fn open() -> Result<Gpu> {
-        // SAFETY: the system's Vulkan loader is trusted as any graphics driver is.
-        let entry = unsafe { Entry::load() }.map_err(|e| Error::NoVulkan(e.to_string()))?;
+        let entry = load()?;
         // SAFETY: every pointer below is to a value that lives until the call returns.
         unsafe {
             let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_2);
