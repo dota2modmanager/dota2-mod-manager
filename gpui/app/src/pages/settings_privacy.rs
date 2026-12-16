@@ -100,9 +100,12 @@ impl Shell {
                     .child(toggle_sw(adult, false))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.settings.show_adult = !adult;
-                        this.call("settings:set", vec![json!("showAdult"), json!(!adult)], cx, |this, r, cx| match r {
+                        this.call("settings:set", vec![json!("showAdult"), json!(!adult)], cx, move |this, r, cx| match r {
                             Ok(_) => this.load_settings(cx),
-                            Err(e) => this.toast(e, ToastKind::Error, cx),
+                            Err(e) => {
+                                this.settings.show_adult = adult;
+                                this.toast(e, ToastKind::Error, cx);
+                            }
                         });
                     })),
             ),
@@ -124,9 +127,12 @@ impl Shell {
 
     fn set_telemetry(&mut self, on: bool, cx: &mut Context<Self>) {
         self.set_ui.telemetry_on = on;
-        self.call("settings:set", vec![json!("telemetry"), json!(on)], cx, |this, r, cx| match r {
+        self.call("settings:set", vec![json!("telemetry"), json!(on)], cx, move |this, r, cx| match r {
             Ok(_) => this.load_settings_screen(cx),
-            Err(e) => this.toast(e, ToastKind::Error, cx),
+            Err(e) => {
+                this.set_ui.telemetry_on = !on;
+                this.toast(e, ToastKind::Error, cx);
+            }
         });
     }
 

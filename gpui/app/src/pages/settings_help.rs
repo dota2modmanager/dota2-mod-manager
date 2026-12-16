@@ -140,6 +140,7 @@ impl Shell {
                     }
                     this.load_library(cx);
                     this.load_settings(cx);
+                    this.load_settings_screen(cx);
                 }
                 Err(e) => this.toast(e, ToastKind::Error, cx),
             });

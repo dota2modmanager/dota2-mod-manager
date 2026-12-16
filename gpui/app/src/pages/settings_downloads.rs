@@ -234,12 +234,15 @@ impl Shell {
 
     fn set_beta(&mut self, on: bool, cx: &mut Context<Self>) {
         self.set_ui.beta.on = on;
-        self.call("beta:set", vec![json!(on)], cx, |this, r, cx| match r {
+        self.call("beta:set", vec![json!(on)], cx, move |this, r, cx| match r {
             Ok(v) => {
                 this.set_ui.beta = super::settings::Beta { eligible: v["eligible"].as_bool().unwrap_or(false), on: v["on"].as_bool().unwrap_or(false) };
                 this.toast(if this.set_ui.beta.on { L!("Бета-версии включены") } else { L!("Бета-версии выключены") }, ToastKind::Ok, cx);
             }
-            Err(e) => this.toast(e, ToastKind::Error, cx),
+            Err(e) => {
+                this.set_ui.beta.on = !on;
+                this.toast(e, ToastKind::Error, cx);
+            }
         });
     }
 

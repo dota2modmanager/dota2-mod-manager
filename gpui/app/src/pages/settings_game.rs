@@ -134,6 +134,9 @@ impl Shell {
     /// mod-folder.ts keepModsIn: null follows the game again, a folder keeps the mods there.
     fn keep_mods_in(&mut self, value: String, cx: &mut Context<Self>) {
         let lock = if value == "auto" { None } else { Some(value.clone()) };
+        if lock == self.set_ui.lang_lock {
+            return;
+        }
         self.call("settings:set", vec![json!("langFolderLock"), json!(lock)], cx, move |this, r, cx| match r {
             Ok(_) => {
                 this.toast(if value == "auto" { L!("Моды снова следуют за языком игры") } else { L!("Моды остаются в dota_{0}", value) }, ToastKind::Ok, cx);
