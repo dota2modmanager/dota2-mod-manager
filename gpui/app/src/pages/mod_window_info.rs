@@ -63,6 +63,8 @@ pub struct PackEntry {
 
 /// install.ts installMany: the members left to put in, and the count for the one toast at the end.
 pub struct PackRun {
+    pub name: String,
+    pub key: String,
     pub left: Vec<PackEntry>,
     pub ok: usize,
     pub skip: usize,
@@ -250,7 +252,7 @@ pub fn issue_of(state: &Value, cat: &str, name: &str) -> Option<String> {
 /// ui/format.ts fmtDate: toLocaleDateString(lang, { day, month: 'short', year }) as the window's
 /// language writes it; empty for no date.
 pub fn fmt_date(unix: f64) -> String {
-    if unix <= 0. {
+    if !unix.is_finite() || unix <= 0. {
         return String::new();
     }
     let z = (unix / 86_400.).floor() as i64 + 719_468;

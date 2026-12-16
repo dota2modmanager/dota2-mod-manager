@@ -78,8 +78,8 @@ pub fn apply(catalog: &mut CatalogData, packs: &[CustomPack]) {
 }
 
 /// The window's raw record of one of them, as the catalog's own packs have it.
-pub fn raw_of(name: &str) -> Option<Value> {
-    load().into_iter().find(|p| p.name == name).map(|p| json!({ "name": p.name, "type": "pack", "mods": p.mods, "_custom": true }))
+pub fn raw_of(packs: &[CustomPack], name: &str) -> Option<Value> {
+    packs.iter().find(|p| p.name == name).map(|p| json!({ "name": p.name, "type": "pack", "mods": p.mods, "_custom": true }))
 }
 
 impl Shell {
@@ -110,13 +110,26 @@ impl Shell {
             if name.is_empty() {
                 return this.toast(L!("Введи название пака"), ToastKind::Info, cx);
             }
-            let packs = with_pack(load(), editing.as_deref(), &name, kept.clone());
-            if let Err(e) = save(&packs) {
-                return this.toast(e, ToastKind::Error, cx);
-            }
-            apply(&mut this.catalog, &packs);
-            this.search_results = crate::data::search(&this.catalog, &this.query);
-            this.toast(L!("Пак «{0}» сохранён — он появился в категории Паки", name), ToastKind::Ok, cx);
+            let packs = with_pack(this.custom_packs.clone(), editing.as_deref(), &name, kept.clone());
+            let close = editing.is_some() || this.category.as_deref() == Some("packs");
+            let write = packs.clone();
+            cx.spawn(async move |this, cx| {
+                let res = cx.background_executor().spawn(async move { save(&write) }).await;
+                let _ = this.update(cx, |this, cx| match res {
+                    Ok(()) => {
+                        this.custom_packs = packs;
+                        apply(&mut this.catalog, &this.custom_packs);
+                        this.search_results = crate::data::search(&this.catalog, &this.query);
+                        this.toast(L!("Пак «{0}» сохранён — он появился в категории Паки", name), ToastKind::Ok, cx);
+                        if close {
+                            this.close_mod(cx);
+                        }
+                        cx.notify();
+                    }
+                    Err(e) => this.toast(e, ToastKind::Error, cx),
+                });
+            })
+            .detach();
         });
         self.open_dialog(d, window, cx);
     }
@@ -124,12 +137,22 @@ impl Shell {
     fn pack_delete_ask(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(name) = self.modal.as_ref().filter(|m| m.card.custom).map(|m| m.card.name.to_string()) else { return };
         let d = Dialog::confirm(L!("Удалить пак «{0}»?", name.clone()), L!("Удалить пак"), true, move |this, cx| {
-            let packs: Vec<CustomPack> = load().into_iter().filter(|p| p.name != name).collect();
-            if save(&packs).is_ok() {
-                apply(&mut this.catalog, &packs);
-                this.search_results = crate::data::search(&this.catalog, &this.query);
-                this.close_mod(cx);
-            }
+            let packs: Vec<CustomPack> = this.custom_packs.iter().filter(|p| p.name != name).cloned().collect();
+            let write = packs.clone();
+            cx.spawn(async move |this, cx| {
+                let res = cx.background_executor().spawn(async move { save(&write) }).await;
+                let _ = this.update(cx, |this, cx| match res {
+                    Ok(()) => {
+                        this.custom_packs = packs;
+                        apply(&mut this.catalog, &this.custom_packs);
+                        this.search_results = crate::data::search(&this.catalog, &this.query);
+                        this.close_mod(cx);
+                        cx.notify();
+                    }
+                    Err(e) => this.toast(e, ToastKind::Error, cx),
+                });
+            })
+            .detach();
         });
         self.open_dialog(d, window, cx);
     }

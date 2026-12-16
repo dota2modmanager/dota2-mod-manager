@@ -23,6 +23,55 @@ pub struct ModWindow {
     pub installing: bool,
 }
 
+/// A catalog mod found in the library: either its own record or a member inside a pack
+/// (renderer/core/installed.ts applyInstalled).
+#[derive(Clone, Debug, PartialEq)]
+pub struct InstalledHit {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    pub pack: Option<(String, String)>,
+    pub covered: Option<String>,
+    pub schema_off: bool,
+    pub pre_patch: bool,
+}
+
+pub fn find_installed(installed: &[data::Installed], card: &ModCard, style: Option<&str>) -> Option<InstalledHit> {
+    if let Some(r) = installed.iter().find(|r| {
+        r.category_id == card.cat_id
+            && r.catalog_name == card.name.as_ref()
+            && (card.styles.is_empty() || r.style_label.as_deref() == style)
+    }) {
+        let covered = r.tags.iter().find(|t| t.kind == data::TagKind::Covered).map(|t| t.title.clone());
+        let schema_off = r.tags.iter().any(|t| t.kind == data::TagKind::Warn && t.icon == Some("error"));
+        return Some(InstalledHit {
+            id: r.id.clone(),
+            name: r.name.to_string(),
+            enabled: r.enabled,
+            pack: None,
+            covered,
+            schema_off,
+            pre_patch: r.pre_patch,
+        });
+    }
+    installed.iter().filter(|p| p.pack).find_map(|p| {
+        let m = p.members.iter().find(|m| {
+            m.category_id == card.cat_id
+                && m.name == card.name.as_ref()
+                && (card.styles.is_empty() || m.style_label.as_deref() == style)
+        })?;
+        Some(InstalledHit {
+            id: m.id.clone(),
+            name: m.name.clone(),
+            enabled: m.enabled && p.enabled,
+            pack: Some((p.id.clone(), p.name.to_string())),
+            covered: None,
+            schema_off: false,
+            pre_patch: false,
+        })
+    })
+}
+
 impl Shell {
     pub fn open_mod(&mut self, card: ModCard, cx: &mut Context<Self>) {
         // the style already in the game, when one is
@@ -39,6 +88,7 @@ impl Shell {
 
     /// The close: the window goes back into its card, then is gone.
     pub fn close_mod(&mut self, cx: &mut Context<Self>) {
+        crate::sound::stop();
         if let Some(m) = self.modal.as_mut().filter(|m| m.closing.is_none()) {
             // closed while still opening: back from where it stands
             let p = open_progress(m.opened.elapsed());
@@ -48,13 +98,9 @@ impl Shell {
         cx.notify();
     }
 
-    /// The library record of this catalog mod in this style, as the core matches them.
-    pub fn installed_as(&self, card: &ModCard, style: Option<&str>) -> Option<&data::Installed> {
-        self.installed.iter().find(|r| {
-            r.category_id == card.cat_id
-                && r.catalog_name == card.name.as_ref()
-                && (card.styles.is_empty() || r.style_label.as_deref() == style)
-        })
+    /// The library record (or pack member) of this catalog mod in this style, as the core matches them.
+    pub fn installed_as(&self, card: &ModCard, style: Option<&str>) -> Option<InstalledHit> {
+        find_installed(&self.installed, card, style)
     }
 
     /// The window over the page, or nothing when no mod is open.
@@ -229,4 +275,42 @@ fn card_bounds(card: &ModCard) -> Option<Bounds<Pixels>> {
 /// The cards drawn this frame start over: a card scrolled away is not grown out of.
 pub fn forget_cards() {
     CARDS.with(|c| c.borrow_mut().clear());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn installed_lookup_finds_mods_inside_packs_and_inherits_pack_enabled() {
+        let list = serde_json::json!({
+            "installed": [{
+                "id": "pack1", "name": "Общий пак", "kind": "pack", "categoryId": "heroes", "enabled": true,
+                "files": [{ "root": "lang", "relPath": "pak40_dir.vpk" }],
+                "members": [
+                    { "id": "m1", "name": "Bare Axe", "categoryId": "heroes", "enabled": true },
+                    { "id": "m2", "name": "Stylish", "categoryId": "heroes", "styleLabel": "Red", "enabled": false }
+                ]
+            }]
+        });
+        let (installed, _, _) = data::installed_from(&list, &data::CatalogData::default());
+        let plain = ModCard {
+            group_id: None, group: None, name: "Bare Axe".into(), cat_id: "heroes".into(), cat_label: "Heroes".into(),
+            file: None, preview_name: None, styles: vec![], author: "".into(), authors: vec![], tags: vec![],
+            preview: None, date: 0., custom: false,
+        };
+        let hit = find_installed(&installed, &plain, None).expect("packed mod must be found");
+        assert_eq!(hit.id, "m1");
+        assert!(hit.enabled);
+        assert_eq!(hit.pack, Some(("pack1".into(), "Общий пак".into())));
+
+        let styled = ModCard {
+            name: "Stylish".into(),
+            styles: vec![data::Style { label: "Red".into(), color: None, file: None, preview_name: None, preview: None }],
+            ..plain
+        };
+        let hit2 = find_installed(&installed, &styled, Some("Red")).expect("packed styled mod must be found");
+        assert!(!hit2.enabled);
+        assert!(find_installed(&installed, &styled, Some("Blue")).is_none());
+    }
 }

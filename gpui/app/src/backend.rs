@@ -170,17 +170,82 @@ impl Backend {
         self.owner.wait().clone()
     }
 
-    /// `window.api.<group>.<name>(...args)`: blocks until the owner has started and answered, so
-    /// it is called off the window's thread. An answer `{ error }` comes back as Err.
-    pub fn call(&self, channel: &str, args: Vec<Value>) -> Result<Value, String> {
+    /// `window.api.<group>.<name>(...args)` with the raw JSON answer (still unpacking `$large`
+    /// payloads): used by channels that return state fields alongside `"error"` (e.g. `{ already }`,
+    /// `{ state: "failed", error }`, `{ marks, error }`).
+    pub fn call_raw(&self, channel: &str, args: Vec<Value>) -> Result<Value, String> {
         let owner = self.owner.wait();
         match owner.invoke(channel, &args) {
             None => Err(format!("No handler registered for '{channel}'")),
             Some(Err(e)) => Err(e),
-            Some(Ok(v)) => match v.get("error").and_then(Value::as_str) {
-                Some(e) => Err(e.to_string()),
-                None => Ok(v),
-            },
+            Some(Ok(v)) => Ok(unpack_large(v, &mut |id, offset| owner.core().large.slice(id, offset))),
         }
+    }
+
+    /// `window.api.<group>.<name>(...args)`: blocks until the owner has started and answered, so
+    /// it is called off the window's thread. An answer `{ error }` comes back as Err.
+    pub fn call(&self, channel: &str, args: Vec<Value>) -> Result<Value, String> {
+        let v = self.call_raw(channel, args)?;
+        match v.get("error").and_then(Value::as_str) {
+            Some(e) => Err(e.to_string()),
+            None => Ok(v),
+        }
+    }
+}
+
+/// Reassembles `{ "$large": id, "size": n, "text": bool }` placeholders left by mm-core's
+/// `LargeAnswers::pack` (used by `catalog:modSound`, `catalog:modMovie`, `preview3d:*`).
+fn unpack_large(v: Value, slice: &mut impl FnMut(u64, usize) -> Option<Vec<u8>>) -> Value {
+    match v {
+        Value::Object(ref o) if o.len() == 3 && o.contains_key("$large") && o.contains_key("size") && o.contains_key("text") => {
+            let Some(id) = o["$large"].as_u64() else { return v };
+            let size = o["size"].as_u64().unwrap_or(0) as usize;
+            let text = o["text"].as_bool().unwrap_or(false);
+            let mut buf = Vec::with_capacity(size);
+            while buf.len() < size {
+                match slice(id, buf.len()) {
+                    Some(chunk) if !chunk.is_empty() => buf.extend_from_slice(&chunk),
+                    _ => break,
+                }
+            }
+            if text {
+                Value::String(String::from_utf8_lossy(&buf).into_owned())
+            } else {
+                use base64::Engine;
+                json!({ "$b64": base64::engine::general_purpose::STANDARD.encode(&buf) })
+            }
+        }
+        Value::Array(a) => Value::Array(a.into_iter().map(|x| unpack_large(x, slice)).collect()),
+        Value::Object(o) => Value::Object(o.into_iter().map(|(k, x)| (k, unpack_large(x, slice))).collect()),
+        other => other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn large_answers_are_reassembled_into_b64_and_strings() {
+        let big = vec![42u8; 1024 * 1024 + 7];
+        let text = "hello-world".to_string();
+        let packed = json!({
+            "bytes": { "$large": 1, "size": big.len(), "text": false },
+            "note": { "$large": 2, "size": text.len(), "text": true },
+            "plain": 3
+        });
+        let out = unpack_large(packed, &mut |id, off| match id {
+            1 => {
+                let end = (off + 500_000).min(big.len());
+                Some(big[off..end].to_vec())
+            }
+            2 => Some(text.as_bytes()[off..].to_vec()),
+            _ => None,
+        });
+        use base64::Engine;
+        let got = base64::engine::general_purpose::STANDARD.decode(out["bytes"]["$b64"].as_str().unwrap()).unwrap();
+        assert_eq!(got, big);
+        assert_eq!(out["note"].as_str(), Some("hello-world"));
+        assert_eq!(out["plain"], 3);
     }
 }

@@ -198,6 +198,10 @@ pub struct Shell {
     creator: pages::CreatorUi,
     /// the Dota-update notes of the mod window (pages/mod_patch.rs)
     patch_marks: pages::mod_patch::PatchMarks,
+    /// monotonic guard for `mods:list` so an older read cannot overwrite newer library state
+    lib_gen: u64,
+    /// cached user custom packs (pages/custom_packs.rs), loaded and saved off the UI thread
+    custom_packs: Vec<pages::custom_packs::CustomPack>,
 }
 
 impl Shell {
@@ -348,6 +352,8 @@ impl Shell {
             profile: pages::ProfileState::default(),
             creator: Default::default(),
             patch_marks: Default::default(),
+            lib_gen: 0,
+            custom_packs: vec![],
         };
         // MM_GPUI_PAGE=mymods | settings | cat:<category id> | mod:<category id>/<name> | fx:<particle path>: where the window opens
         match std::env::var("MM_GPUI_PAGE").as_deref() {
@@ -435,6 +441,28 @@ impl Shell {
         .detach();
     }
 
+    /// Same as `call`, keeping the full JSON object even when it contains an `"error"` key.
+    pub fn call_raw(
+        &mut self,
+        channel: &'static str,
+        args: Vec<Value>,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, Result<Value, String>, &mut Context<Self>) + 'static,
+    ) {
+        let backend = self.backend.clone();
+        cx.spawn(async move |this, cx| {
+            let answer = cx.background_executor().spawn(async move { backend.call_raw(channel, args) }).await;
+            let _ = this.update(cx, |this, cx| {
+                if let Err(e) = &answer {
+                    log::warn!("{channel}: {e}");
+                }
+                then(this, answer, cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
         let first = event.args.into_iter().next().unwrap_or(Value::Null);
         // the encode of the own background and music: a part of one window, not the bottom bar
@@ -505,36 +533,56 @@ impl Shell {
 
     pub fn load_catalog(&mut self, force: bool, cx: &mut Context<Self>) {
         self.status = Status::Loading;
-        self.call("catalog:load", vec![json!(force)], cx, |this, r, cx| match r {
-            Ok(v) => {
-                this.catalog = data::parse_catalog(&v);
-                pages::custom_packs::apply(&mut this.catalog, &pages::custom_packs::load());
-                this.search_results = data::search(&this.catalog, &this.query);
-                this.status = Status::Ready { stale: v["stale"].as_str().map(str::to_string) };
-                this.load_library(cx);
-                this.call("social:state", vec![], cx, |this, r, _| {
-                    if let Ok(v) = r {
-                        this.likes = data::Likes::from(&v);
+        let backend = self.backend.clone();
+        cx.spawn(async move |this, cx| {
+            let (r, packs) = cx
+                .background_executor()
+                .spawn(async move { (backend.call("catalog:load", vec![json!(force)]), pages::custom_packs::load()) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                match r {
+                    Ok(v) => {
+                        this.catalog = data::parse_catalog(&v);
+                        this.custom_packs = packs;
+                        pages::custom_packs::apply(&mut this.catalog, &this.custom_packs);
+                        this.search_results = data::search(&this.catalog, &this.query);
+                        this.status = Status::Ready { stale: v["stale"].as_str().map(str::to_string) };
+                        this.load_library(cx);
+                        this.call("social:state", vec![], cx, |this, r, _| {
+                            if let Ok(v) = r {
+                                this.likes = data::Likes::from(&v);
+                            }
+                        });
+                        this.call("catalog:downloadCounts", vec![], cx, |this, r, _| {
+                            if let Ok(v) = r {
+                                this.downloads = data::Downloads::from(&v);
+                            }
+                        });
+                        if let Some((cat, name)) = this.open_on_load.take() {
+                            let card = this.catalog.category(&cat).and_then(|c| c.mods.iter().find(|m| m.name.as_ref() == name)).cloned();
+                            if let Some(card) = card {
+                                this.open_mod(card, cx);
+                            }
+                        }
                     }
-                });
-                this.call("catalog:downloadCounts", vec![], cx, |this, r, _| {
-                    if let Ok(v) = r {
-                        this.downloads = data::Downloads::from(&v);
-                    }
-                });
-                if let Some((cat, name)) = this.open_on_load.take() {
-                    let card = this.catalog.category(&cat).and_then(|c| c.mods.iter().find(|m| m.name.as_ref() == name)).cloned();
-                    if let Some(card) = card {
-                        this.open_mod(card, cx);
+                    Err(e) => {
+                        log::warn!("catalog:load: {e}");
+                        this.status = Status::Failed(e);
                     }
                 }
-            }
-            Err(e) => this.status = Status::Failed(e),
-        });
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub fn load_library(&mut self, cx: &mut Context<Self>) {
-        self.call("mods:list", vec![], cx, |this, r, cx| {
+        self.lib_gen = self.lib_gen.wrapping_add(1);
+        let seq = self.lib_gen;
+        self.call("mods:list", vec![], cx, move |this, r, cx| {
+            if this.lib_gen != seq {
+                return;
+            }
             if let Ok(v) = r {
                 let (mods, external, slots) = data::installed_from(&v, &this.catalog);
                 this.lib.note_list(&v);
