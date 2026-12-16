@@ -117,8 +117,13 @@ const ROPE_STEPS: usize = 8;
 /// Dimmer than this is not drawn.
 pub(crate) const DIMMEST: f64 = 1.0 / 255.0;
 
-/// Renderers that light what is around them and show nothing themselves.
-const LIGHTS: [&str; 2] = ["C_OP_RenderDeferredLight", "C_OP_RenderOmni2Light"];
+/// Renderers that show nothing themselves: they light what is around them or shake the camera.
+const UNSEEN: [&str; 4] = [
+    "C_OP_RenderDeferredLight",
+    "C_OP_RenderOmni2Light",
+    "C_OP_RenderScreenShake",
+    "C_OP_RenderScreenVelocityRotate",
+];
 
 fn kind(d: &Def) -> Result<Kind, &'static str> {
     Ok(match d.class() {
@@ -185,11 +190,11 @@ impl Tint {
 pub(crate) const WHITE: V3 = v3(1.0, 1.0, 1.0);
 
 impl Card {
-    /// A renderer of a system, or why its particles are not drawn here. None for one turned off, and
-    /// for a light: `deferred_local_light` reads the depth and the normals of a deferred pass, and
+    /// A renderer of a system, or why its particles are not drawn here. None for one turned off, for
+    /// one that shakes the camera, and for a light: `deferred_local_light` reads the depth and the normals of a deferred pass, and
     /// the loadout draws its hero forward, with a shader that takes the one global light.
     pub fn read(d: &Def) -> Option<Result<Card, &'static str>> {
-        if d.off() || LIGHTS.contains(&d.class()) {
+        if d.off() || UNSEEN.contains(&d.class()) {
             return None;
         }
         Some(Card::whole(d))
