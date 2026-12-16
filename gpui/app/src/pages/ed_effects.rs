@@ -216,7 +216,7 @@ impl Shell {
                     .flatten()
                     .map(|h| (h["hero"].as_str().unwrap_or("").to_string(), h["name"].as_str().unwrap_or("").to_string()))
                     .collect();
-                list.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+                list.sort_by_key(|a| a.1.to_lowercase());
                 this.studio.fx.heroes = list;
                 cx.notify();
             }
@@ -233,8 +233,7 @@ impl Shell {
                 if fx.query != q {
                     return;
                 }
-                let strs = |k: &str| v[k].as_array().into_iter().flatten().filter_map(|s| s.as_str().map(str::to_string)).collect::<Vec<_>>();
-                fx.results = strs("paths");
+                fx.results = v["paths"].as_array().into_iter().flatten().filter_map(|s| s.as_str().map(str::to_string)).collect();
                 fx.hits = v["abilities"]
                     .as_array()
                     .into_iter()
@@ -370,6 +369,7 @@ impl Shell {
     }
 
     /// A line of a list: the name, and the folder under it.
+    #[allow(clippy::too_many_arguments)]
     fn fx_row(&self, id: SharedString, label: String, small: String, on: bool, depth: u32, f: impl Fn(&mut Shell, &mut Context<Shell>) + 'static, cx: &mut Context<Self>) -> AnyElement {
         div()
             .id(id)

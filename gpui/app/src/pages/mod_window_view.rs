@@ -420,14 +420,14 @@ impl Shell {
             about.push(self.sound_list(cx));
         }
         // a background's clip opens in the system's player (hero3d.rs open_mod_movie)
-        if card.cat_id == "backgrounds" {
-            if let Some(t) = target.clone() {
-                about.push(
-                    btn("movie-open", Btn::Plain, Size::Sm, Some("videocam"), L!("Видео"))
-                        .on_click(cx.listener(move |this, _, _, cx| this.open_mod_movie(t.clone(), cx)))
-                        .into_any_element(),
-                );
-            }
+        if card.cat_id == "backgrounds"
+            && let Some(t) = target.clone()
+        {
+            about.push(
+                btn("movie-open", Btn::Plain, Size::Sm, Some("videocam"), L!("Видео"))
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_mod_movie(t.clone(), cx)))
+                    .into_any_element(),
+            );
         }
 
         if !pack && !rec.as_ref().is_some_and(|r| r.4) {
@@ -608,7 +608,7 @@ impl Shell {
                     let path = r.path.clone();
                     let status = match &r.info {
                         Some(SoundInfo::Ready(s)) => clock(Some(*s)),
-                        Some(SoundInfo::Silent(_)) => L!("тишина: мод убирает этот звук"),
+                        Some(SoundInfo::Silent) => L!("тишина: мод убирает этот звук"),
                         Some(SoundInfo::Failed(e)) => e.clone(),
                         None => String::new(),
                     };

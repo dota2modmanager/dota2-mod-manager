@@ -79,7 +79,6 @@ pub struct PubMonth {
 }
 
 pub struct Publications {
-    pub total: usize,
     pub since: Option<f64>,
     pub recent: usize,
     pub moderation: usize,
@@ -169,7 +168,6 @@ pub fn publications(mods: &[ModCard], submissions: Option<&[Value]>, now_ms: f64
     }
     let since = months.last().and_then(|m| m.entries.last()).map(|e| e.at);
     Publications {
-        total: months.iter().map(|m| m.entries.len()).sum::<usize>() + undated.len(),
         since,
         recent: months.iter().flat_map(|m| &m.entries).filter(|e| now_ms - e.at <= 30. * DAY && e.at <= now_ms + DAY).count(),
         moderation: months.iter().flat_map(|m| &m.entries).filter(|e| e.state == "moderation").count(),
@@ -628,7 +626,6 @@ mod tests {
         let b = card("New", 0.);
         let subs = vec![json!({ "name": "Old", "state": "accepted", "kind": "update", "createdAt": "2026-11-05T00:00:00Z", "url": "u" })];
         let p = publications(&[a, b], Some(&subs), 1_794_000_000_000.);
-        assert_eq!(p.total, 2);
         assert_eq!(p.months.len(), 1);
         assert_eq!(p.months[0].entries.len(), 1);
         assert!(p.months[0].entries[0].update);

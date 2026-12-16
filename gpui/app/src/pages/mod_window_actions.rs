@@ -432,10 +432,10 @@ impl Shell {
         }
         let key = self.mod_info.key.clone();
         let cat = card.cat_id.clone();
-        if let Sounds::Shown(rows) = &mut self.mod_info.sounds {
-            if let Some(row) = rows.iter_mut().find(|r| r.path == path) {
-                row.loading = true;
-            }
+        if let Sounds::Shown(rows) = &mut self.mod_info.sounds
+            && let Some(row) = rows.iter_mut().find(|r| r.path == path)
+        {
+            row.loading = true;
         }
         let of = path.clone();
         self.call("catalog:modSound", vec![json!(cat), json!(file), json!(path)], cx, move |this, r, cx| {
@@ -443,7 +443,7 @@ impl Shell {
                 return;
             }
             let info = match r {
-                Ok(v) if v["silent"] == true => SoundInfo::Silent(v["seconds"].as_f64().unwrap_or(0.)),
+                Ok(v) if v["silent"] == true => SoundInfo::Silent,
                 Ok(v) => {
                     // the bytes come as base64; the player starts only on this click
                     use base64::Engine;
@@ -465,21 +465,21 @@ impl Shell {
                     SoundInfo::Failed(e)
                 }
             };
-            if let Sounds::Shown(rows) = &mut this.mod_info.sounds {
-                if let Some(row) = rows.iter_mut().find(|r| r.path == of) {
-                    row.loading = false;
-                    row.info = Some(info);
-                }
+            if let Sounds::Shown(rows) = &mut this.mod_info.sounds
+                && let Some(row) = rows.iter_mut().find(|r| r.path == of)
+            {
+                row.loading = false;
+                row.info = Some(info);
             }
         });
     }
 
     /// MenuPanels.tsx onToggle: one thing shown or hidden, the pick kept until Apply.
     pub fn toggle_menu_panel(&mut self, key: String, cx: &mut gpui::Context<Self>) {
-        if let Some(p) = self.mod_info.panels.as_mut() {
-            if !p.hidden.remove(&key) {
-                p.hidden.insert(key);
-            }
+        if let Some(p) = self.mod_info.panels.as_mut()
+            && !p.hidden.remove(&key)
+        {
+            p.hidden.insert(key);
         }
         cx.notify();
     }

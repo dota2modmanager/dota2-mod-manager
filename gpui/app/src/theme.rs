@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::sync::{LazyLock, RwLock};
 
-use gpui::{div, point, prelude::*, px, rgb, BoxShadow, Div, Rgba, SharedString};
+use gpui::{div, point, prelude::*, px, rgb, BoxShadow, Div, Rgba};
 
 /// Material 3's roles, as themes.css names them (`--md-*`).
 #[derive(Clone, Copy)]
@@ -15,13 +15,9 @@ pub struct Palette {
     pub accent: Rgba,
     pub on_primary: Rgba,
     pub primary_container: Rgba,
-    pub on_primary_container: Rgba,
-    pub secondary: Rgba,
     pub surface: Rgba,
     pub surface_low: Rgba,
     pub surface_container: Rgba,
-    pub surface_high: Rgba,
-    pub surface_highest: Rgba,
     pub on_surface: Rgba,
     pub on_surface_variant: Rgba,
     pub outline: Rgba,
@@ -37,7 +33,7 @@ fn hex(v: &str) -> Option<Rgba> {
         6 => Some(rgb(n)),
         3 => {
             let (r, g, b) = ((n >> 8) & 0xf, (n >> 4) & 0xf, n & 0xf);
-            Some(rgb((r * 17) << 16 | (g * 17) << 8 | b * 17))
+            Some(rgb(((r * 17) << 16) | ((g * 17) << 8) | (b * 17)))
         }
         _ => None,
     }
@@ -73,7 +69,7 @@ static THEMES: LazyLock<HashMap<String, Palette>> = LazyLock::new(|| {
         .filter_map(|(name, v)| {
             let get = |k: &str| v.get(k).or_else(|| base.get(k)).and_then(|s| hex(s));
             let trim = v.get("--theme-trim").and_then(|t| {
-                let colours: Vec<Rgba> = t.split(|c| c == '(' || c == ',' || c == ')').filter_map(hex).collect();
+                let colours: Vec<Rgba> = t.split(['(', ',', ')']).filter_map(hex).collect();
                 Some((*colours.first()?, *colours.get(colours.len() / 2)?))
             });
             Some((
@@ -83,13 +79,9 @@ static THEMES: LazyLock<HashMap<String, Palette>> = LazyLock::new(|| {
                     accent: get("--md-accent")?,
                     on_primary: get("--md-on-primary")?,
                     primary_container: get("--md-primary-container")?,
-                    on_primary_container: get("--md-on-primary-container")?,
-                    secondary: get("--md-secondary")?,
                     surface: get("--md-surface")?,
                     surface_low: get("--md-surface-low")?,
                     surface_container: get("--md-surface-container")?,
-                    surface_high: get("--md-surface-high")?,
-                    surface_highest: get("--md-surface-highest")?,
                     on_surface: get("--md-on-surface")?,
                     on_surface_variant: get("--md-on-surface-variant")?,
                     outline: get("--md-outline")?,
@@ -158,7 +150,7 @@ pub fn white() -> Rgba { WHITE }
 /// `rgba(5, 3, 12, a)`: the shadows' ink
 pub fn shadow_ink(a: f32) -> Rgba { Rgba { r: 5. / 255., g: 3. / 255., b: 12. / 255., a } }
 
-/// The game's colours for a hero's attribute and an item's rarity (tokens.css).
+/// The game's colours for a hero's attribute (tokens.css).
 pub fn attr_colour(attr: &str) -> Rgba {
     match attr {
         "str" | "strength" => rgb(0xe5533d),
@@ -166,21 +158,6 @@ pub fn attr_colour(attr: &str) -> Rgba {
         "int" | "intellect" | "intelligence" => rgb(0x34b4e6),
         _ => rgb(0xb98cf3),
     }
-}
-
-pub fn rarity_colour(rarity: &str) -> Option<Rgba> {
-    Some(rgb(match rarity {
-        "common" => 0xb0c3d9,
-        "uncommon" => 0x5e98d9,
-        "rare" => 0x4b69ff,
-        "mythical" => 0x8847ff,
-        "legendary" => 0xd32ce6,
-        "ancient" => 0xeb4b4b,
-        "immortal" => 0xe4ae39,
-        "arcana" => 0xade55c,
-        "seasonal" => 0xfff34f,
-        _ => return None,
-    }))
 }
 
 /// tokens.css: type, radii, spacing
@@ -223,55 +200,6 @@ pub fn toggle(on: bool) -> Div {
         .relative()
         .bg(if on { success() } else { border_strong() })
         .child(div().absolute().top(px(2.)).left(px(if on { 16. } else { 2. })).size(px(12.)).rounded_full().bg(WHITE))
-}
-
-/// `.btn`: a quiet pill with a border.
-pub fn pill_button(label: impl Into<SharedString>) -> Div {
-    div()
-        .h(px(32.))
-        .px_3()
-        .flex()
-        .items_center()
-        .gap_2()
-        .rounded_full()
-        .bg(surface())
-        .border_1()
-        .border_color(border())
-        .text_size(px(TEXT_SM))
-        .font_weight(gpui::FontWeight::SEMIBOLD)
-        .text_color(muted())
-        .cursor_pointer()
-        .hover(|s| s.bg(surface_hover()).text_color(text()).border_color(border_strong()))
-        .child(label.into())
-}
-
-/// `.btn.btn-primary`: the one filled button of a place.
-pub fn primary_button(label: impl Into<SharedString>) -> Div {
-    div()
-        .h(px(34.))
-        .px_4()
-        .flex()
-        .items_center()
-        .justify_center()
-        .gap_2()
-        .rounded_full()
-        .bg(primary())
-        .text_color(on_primary())
-        .text_size(px(TEXT_SM))
-        .font_weight(gpui::FontWeight::BOLD)
-        .cursor_pointer()
-        .hover(|s| s.opacity(0.92))
-        .child(label.into())
-}
-
-/// `.section-title`: a heading with a hairline running to the right edge.
-pub fn section_title(label: impl Into<SharedString>) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap_3()
-        .child(div().font_family(HEAD).text_size(px(TEXT_MD)).font_weight(gpui::FontWeight::BOLD).child(label.into()))
-        .child(div().flex_1().h(px(1.)).bg(border()))
 }
 
 /// `box-shadow: x y blur colour`

@@ -196,11 +196,13 @@ fn option(o: &Value) -> Option<ItemOption> {
 
 pub fn parse_items(v: &Value) -> ItemsData {
     let attrs = &v["heroAttrs"];
-    let mut data = ItemsData::default();
-    data.attrs = attrs
-        .as_object()
-        .map(|o| o.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect())
-        .unwrap_or_default();
+    let mut data = ItemsData {
+        attrs: attrs
+            .as_object()
+            .map(|o| o.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect())
+            .unwrap_or_default(),
+        ..Default::default()
+    };
     for s in v["slots"].as_array().into_iter().flatten() {
         // the game's other looks (weather, couriers...): the rail's "Виды из игры"
         let slot = s["slot"].as_str().unwrap_or("");

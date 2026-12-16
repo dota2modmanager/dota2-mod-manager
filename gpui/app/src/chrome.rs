@@ -4,7 +4,7 @@
 //! resize it.
 
 use gpui::{
-    div, img, linear_color_stop, linear_gradient, point, prelude::*, px, relative, svg, AnyElement, BoxShadow,
+    div, img, linear_color_stop, linear_gradient, prelude::*, px, relative, svg, AnyElement,
     Context, CursorStyle, Decorations, Div, FontWeight, MouseButton, Pixels, Point, ResizeEdge, SharedString, Size,
     Window,
 };

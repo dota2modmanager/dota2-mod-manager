@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use base64::Engine;
 use gpui::{div, prelude::*, px, AnyElement, Context, Entity, FontWeight, SharedString};
-use serde_json::{json, Value};
+use serde_json::json;
 
 use super::studio::StudioTool;
 use super::widgets::{btn, Btn, Size};
@@ -74,7 +74,7 @@ fn read_wav(b: &[u8]) -> Option<(Vec<f32>, u32)> {
     let ch = u16::from_le_bytes([fmt[2], fmt[3]]) as usize;
     let rate = u32::from_le_bytes(fmt[4..8].try_into().ok()?);
     let bits = u16::from_le_bytes([fmt[14], fmt[15]]) as usize;
-    if ch == 0 || rate == 0 || bits == 0 || bits % 8 != 0 {
+    if ch == 0 || rate == 0 || bits == 0 || !bits.is_multiple_of(8) {
         return None;
     }
     let width = bits / 8;

@@ -957,7 +957,7 @@ impl Shell {
             .absolute()
             .size_full()
             .occlude()
-            .bg(gpui::rgba(0x030306_00 | ((0.7 * p * 255.) as u32)))
+            .bg(gpui::rgba(0x0303_0600 | ((0.7 * p * 255.) as u32)))
             .on_click(cx.listener(|this, _, _, cx| this.close_hero(cx)))
             .child(
                 div()

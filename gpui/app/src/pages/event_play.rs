@@ -222,7 +222,6 @@ pub enum Game {
 }
 
 pub struct Arena {
-    pub id: &'static str,
     pub core: Core,
     pub game: Game,
     pub seconds: f64,
@@ -261,7 +260,7 @@ impl Arena {
                 Game::Garland(Garland { seq, phase: Phase::Wait, clock: 0.6, pos: 0, step: 0, lit: None, lit_for: 0. })
             }
         };
-        Some(Arena { id: i.id, core, game, seconds: i.seconds })
+        Some(Arena { core, game, seconds: i.seconds })
     }
 
     /// Seconds left, as the bar shows them.
@@ -397,14 +396,14 @@ impl Arena {
                 }
             }
             Game::Garland(g) => {
-                for i in 0..BULBS.len() {
+                for (i, &bulb) in BULBS.iter().enumerate() {
                     let (x, y) = bulb_at(w, i);
                     let on = g.lit == Some(i);
                     if on {
-                        out.push(sp(x, y, 124., 124., Shape::Round, Col::Hex(BULBS[i]), 0.25));
+                        out.push(sp(x, y, 124., 124., Shape::Round, Col::Hex(bulb), 0.25));
                     }
                     out.push(sp(x, y - 29., 14., 10., Shape::Rect, Col::Deep, 1.));
-                    out.push(sp(x, y, 40., 52., Shape::Round, Col::Hex(BULBS[i]), if on { 1. } else { 0.3 }));
+                    out.push(sp(x, y, 40., 52., Shape::Round, Col::Hex(bulb), if on { 1. } else { 0.3 }));
                 }
                 let n = g.seq.len();
                 for i in 0..n {
@@ -536,7 +535,7 @@ impl Packing {
             self.open.push(i);
             if self.open.len() == 2 {
                 if self.deck[self.open[0]] == self.deck[self.open[1]] {
-                    self.done.extend(self.open.drain(..));
+                    self.done.append(&mut self.open);
                     c.add(5, cx + CARD.0 / 2., cy);
                     if self.done.len() == self.deck.len() {
                         self.lock = 0.5;

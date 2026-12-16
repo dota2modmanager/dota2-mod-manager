@@ -2,7 +2,7 @@
 //! on top with what the mod changes on it and its looks as dots, then the name, and under it the
 //! category where the list mixes them, the author and how many have it.
 
-use gpui::{div, point, prelude::*, px, BoxShadow, Context, FontWeight, SharedString, Stateful, Div};
+use gpui::{div, prelude::*, px, Context, FontWeight, SharedString, Stateful, Div};
 
 use crate::data::{format_count, ModCard};
 use crate::icons::icon;

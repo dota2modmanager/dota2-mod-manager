@@ -71,7 +71,7 @@ impl CatalogView {
     }
 }
 
-/// `.view-title`
+// `.view-title`
 
 impl Shell {
     pub fn catalog_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -156,7 +156,7 @@ impl Shell {
                 .cursor_pointer()
                 .when(on, |d| d.text_color(primary()))
                 .when(!on, |d| d.text_color(muted()).hover(|s| s.bg(surface()).text_color(text())))
-                .child(icon(ic, 17.).text_color(if fav { rgba(0xff6b8aff).into() } else if on { primary() } else { faint() }))
+                .child(icon(ic, 17.).text_color(if fav { rgba(0xff6b8aff) } else if on { primary() } else { faint() }))
                 .child(div().flex_1().min_w_0().truncate().child(label))
                 .when_some(count.filter(|n| *n > 0), |d, n| d.child(div().text_size(px(10.5)).text_color(faint()).child(n.to_string())))
                 .on_click(cx.listener(move |this, _, _, cx| this.open_category(target.clone(), cx)))
@@ -398,11 +398,11 @@ impl Shell {
         let favs = self.settings.favorites.clone();
         let mut mods: Vec<ModCard> = all
             .iter()
-            .cloned()
             .filter(|m| f.author.is_empty() || m.authors.iter().any(|a| a.to_lowercase() == f.author.to_lowercase()))
             .filter(|m| !f.installed_only || self.is_installed(m))
             .filter(|m| !f.fav_only || favs.contains(&format!("{}|{}", m.cat_id, m.name)))
             .filter(|m| f.tags.iter().all(|t| m.tags.iter().any(|x| x.as_ref() == t)))
+            .cloned()
             .collect();
         match f.sort.as_str() {
             "date" => mods.sort_by(|a, b| b.date.total_cmp(&a.date)),
@@ -478,7 +478,7 @@ impl Shell {
                 }
             }
         }
-        authors.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+        authors.sort_by_key(|a| a.0.to_lowercase());
         let mut tags: Vec<(String, usize)> = vec![];
         for m in &all {
             for t in m.tags.iter().filter(|t| !SLOT_TAGS.contains(&t.as_ref())) {
@@ -488,7 +488,7 @@ impl Shell {
                 }
             }
         }
-        tags.sort_by(|a, b| b.1.cmp(&a.1));
+        tags.sort_by_key(|a| std::cmp::Reverse(a.1));
 
         let is_heroes = cat_id.as_deref() == Some("heroes");
 

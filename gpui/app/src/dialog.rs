@@ -193,10 +193,10 @@ impl Shell {
                                 .when_some(d.extra.as_ref(), |row, (label, ic, _)| {
                                     row.child(btn("dlgExtra", Btn::Plain, Size::Md, Some(ic), SharedString::from(label.clone())).on_click(cx.listener(
                                         |this, _, _, cx| {
-                                            if let Some(d) = this.dialog.take() {
-                                                if let Some((_, _, then)) = &d.extra {
-                                                    then(this, None, cx);
-                                                }
+                                            if let Some(d) = this.dialog.take()
+                                                && let Some((_, _, then)) = &d.extra
+                                            {
+                                                then(this, None, cx);
                                             }
                                             cx.notify();
                                         },

@@ -113,7 +113,7 @@ impl Shell {
                 // the dark around the window takes the pointer: a click there closes it and does
                 // not reach the tile under it
                 .occlude()
-                .bg(gpui::rgba(0x030306_00 | ((0.7 * p * 255.) as u32)))
+                .bg(gpui::rgba(0x0303_0600 | ((0.7 * p * 255.) as u32)))
                 .on_click(cx.listener(|this, _, _, cx| this.close_mod(cx)))
                 .child(
                     div()

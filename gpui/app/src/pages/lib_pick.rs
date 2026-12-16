@@ -86,10 +86,10 @@ impl Shell {
                     .child(div().flex_1().min_w_0().text_size(px(13.)).text_color(text()).truncate().child(name.clone()))
                     .child(div().flex_none().text_size(px(11.)).text_color(muted()).child(sub.clone()))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(LibOverlay::Pick(d)) = &mut this.lib.overlay {
-                            if !d.sel.remove(&tick) {
-                                d.sel.insert(tick.clone());
-                            }
+                        if let Some(LibOverlay::Pick(d)) = &mut this.lib.overlay
+                            && !d.sel.remove(&tick)
+                        {
+                            d.sel.insert(tick.clone());
                         }
                         cx.notify();
                     }))

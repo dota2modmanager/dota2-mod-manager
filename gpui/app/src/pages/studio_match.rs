@@ -133,6 +133,7 @@ impl Shell {
     }
 
     /// One toggle row (GameFilesBlock.tsx Row + Toggle).
+    #[allow(clippy::too_many_arguments)]
     fn match_row(&mut self, id: &'static str, label: String, hint: String, on: bool, enabled: bool, key: &'static str, cx: &mut Context<Self>) -> AnyElement {
         let can = enabled && !self.studio.match_ui.busy;
         row(label, hint)
@@ -149,6 +150,7 @@ impl Shell {
 
     /// GameFilesBlock.tsx ExcludedHeroes: the picker, the chips of the excluded, and who the last
     /// build left out.
+    #[allow(clippy::too_many_arguments)]
     fn excluded_heroes(&mut self, key: &'static str, list: &Value, excluded: &[String], left_out: &[String], label: String, hint: String, cx: &mut Context<Self>) -> AnyElement {
         let all = heroes(list);
         let name_of = |id: &str| all.iter().find(|(i, _)| i == id).map(|(_, n)| n.clone()).unwrap_or_else(|| id.to_string());

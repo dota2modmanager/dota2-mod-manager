@@ -168,7 +168,7 @@ impl Shell {
         let at = self.creator.step.min(4);
         let done = self.creator_filled(d);
         let mut stepper = div().flex().gap(px(6.)).mb(px(16.));
-        for i in 0..5 {
+        for (i, &filled) in done.iter().enumerate() {
             let on = i == at;
             stepper = stepper.child(
                 div()
@@ -185,7 +185,7 @@ impl Shell {
                     .bg(if on { primary_dim() } else { surface() })
                     .hover(|s| s.bg(surface_hover()))
                     .on_click(cx.listener(move |this, _, _, cx| this.creator_go(i, cx)))
-                    .child(if done[i] && !on { icon("check", 14.).text_color(installed()).into_any_element() } else { div().text_size(px(12.)).font_weight(FontWeight::BOLD).child((i + 1).to_string()).into_any_element() })
+                    .child(if filled && !on { icon("check", 14.).text_color(installed()).into_any_element() } else { div().text_size(px(12.)).font_weight(FontWeight::BOLD).child((i + 1).to_string()).into_any_element() })
                     .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).child(step_label(i))),
             );
         }

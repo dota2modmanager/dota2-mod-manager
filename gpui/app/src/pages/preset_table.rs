@@ -12,9 +12,11 @@ use crate::icons::icon;
 use crate::theme::*;
 use crate::{L, Shell};
 
+pub type TableThen = Box<dyn FnOnce(&mut Shell, bool, &mut Context<Shell>)>;
+
 /// The question open over the window, with what runs after the answer (allowItemTable's caller).
 pub struct TableAsk {
-    pub then: Box<dyn FnOnce(&mut Shell, bool, &mut Context<Shell>)>,
+    pub then: TableThen,
 }
 
 impl Shell {
@@ -60,9 +62,7 @@ impl Shell {
 
     /// modal.css .safe-box: the one dialog that has to be read rather than clicked through.
     pub fn preset_table_layer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.preset_ui.table_ask.is_none() {
-            return None;
-        }
+        self.preset_ui.table_ask.as_ref()?;
         let file = |name: &str, what: String| {
             div()
                 .flex()

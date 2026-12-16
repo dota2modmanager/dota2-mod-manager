@@ -396,7 +396,7 @@ impl Shell {
             let s = n.to_string();
             let mut out = String::new();
             for (i, c) in s.chars().enumerate() {
-                if i > 0 && (s.len() - i) % 3 == 0 {
+                if i > 0 && (s.len() - i).is_multiple_of(3) {
                     out.push(if ru { '\u{a0}' } else { ',' });
                 }
                 out.push(c);
@@ -476,10 +476,10 @@ impl Shell {
                             if let Err(e) = &r {
                                 this.toast(e.clone(), ToastKind::Error, cx);
                             }
-                            if let Ok(v) = &r {
-                                if let Some(e) = v["error"].as_str().filter(|_| v["already"] != true) {
-                                    this.toast(e.to_string(), ToastKind::Error, cx);
-                                }
+                            if let Ok(v) = &r
+                                && let Some(e) = v["error"].as_str().filter(|_| v["already"] != true)
+                            {
+                                this.toast(e.to_string(), ToastKind::Error, cx);
                             }
                             this.load_library(cx);
                         });
@@ -1046,7 +1046,7 @@ impl Shell {
     fn ext_row(&mut self, i: usize, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let ext_key = format!("ext:{}", self.external[i].key);
         let ext_pic = self.thumb_pic(&ext_key, Want::Ext);
-        let pic = Some(self.pic_view(&ext_pic, Some(self.external[i].icon), RADIUS_XS, cx));
+        let pic = self.pic_view(&ext_pic, Some(self.external[i].icon), RADIUS_XS, cx);
         let f: &External = &self.external[i];
         let key = f.key.clone();
         // rows.ts externalRow: a foreign file can carry a name of the user's own too
@@ -1088,7 +1088,7 @@ impl Shell {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(pic.unwrap_or_else(|| icon(f.icon, 20.).text_color(faint()).into_any_element())),
+                    .child(pic),
             )
             .child(
                 div()

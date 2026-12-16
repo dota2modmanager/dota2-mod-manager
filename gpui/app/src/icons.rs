@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use gpui::{div, prelude::*, px, Div, Rgba};
+use gpui::{div, prelude::*, px, Div};
 
 use crate::icon_names::ICONS;
 
@@ -32,9 +32,4 @@ pub fn icon(name: &str, size: f32) -> Div {
 /// The filled form (`font-variation-settings: 'FILL' 1`).
 pub fn icon_filled(name: &str, size: f32) -> Div {
     icon(name, size).font_family(ICON_FONT_FILLED)
-}
-
-/// The icon in a colour of its own.
-pub fn icon_c(name: &str, size: f32, colour: Rgba) -> Div {
-    icon(name, size).text_color(colour)
 }

@@ -84,7 +84,6 @@ pub struct ModCard {
 pub struct Category {
     pub id: String,
     pub label: SharedString,
-    pub desc: SharedString,
     pub preview: Option<String>,
     pub mods: Vec<ModCard>,
 }
@@ -255,10 +254,10 @@ pub fn mod_authors(m: &Value) -> Vec<String> {
     };
     let links = m["links"].as_array();
     for role in ["author", "modded"] {
-        if role == "author" {
-            if let Some(a) = m["author"].as_str() {
-                add(a, None);
-            }
+        if role == "author"
+            && let Some(a) = m["author"].as_str()
+        {
+            add(a, None);
         }
         for l in links.into_iter().flatten().filter(|l| l["type"] == role) {
             add(l["url"].as_str().unwrap_or(""), l["name"].as_str());
@@ -279,7 +278,8 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
         .iter()
         .filter(|(id, _)| id.as_str() != "news")
         .map(|(id, node)| {
-            let lists: Vec<((Option<String>, Option<String>), &Value)> = match node {
+            type GroupList<'a> = ((Option<String>, Option<String>), &'a Value);
+            let lists: Vec<GroupList<'_>> = match node {
                 Value::Array(_) => vec![((None, None), node)],
                 Value::Object(o) => match o.get("groups").and_then(Value::as_array) {
                     Some(groups) => groups
@@ -347,7 +347,6 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
             Category {
                 id: id.clone(),
                 label: cat_label.clone(),
-                desc: tr[format!("{id}-desc")].as_str().unwrap_or("").to_string().into(),
                 preview,
                 mods,
             }
@@ -484,7 +483,6 @@ pub struct External {
     pub tags: Vec<Tag>,
     pub adopt: Option<String>,
     pub splittable: bool,
-    pub preview: Option<String>,
     pub icon: &'static str,
 }
 
@@ -689,7 +687,6 @@ pub fn installed_from(list: &Value, catalog: &CatalogData) -> (Vec<Installed>, V
                 _ if info.is_some() => L!("опознан по содержимому"),
                 _ => L!("внешний файл"),
             };
-            let first = f["match"][0].clone();
             External {
                 key: f["key"].as_str().unwrap_or("").to_string(),
                 file_name: file_name.filter(|n| !simple && *n != name),
@@ -704,10 +701,6 @@ pub fn installed_from(list: &Value, catalog: &CatalogData) -> (Vec<Installed>, V
                     if matched.is_some() { L!("Привязать к каталогу и управлять как обычным модом") } else { L!("Взять файл к себе — дальше как у обычного мода") }
                 }),
                 splittable: f["subjects"].as_u64().unwrap_or(0) >= 2,
-                preview: first["categoryId"].as_str().and_then(|c| {
-                    let card = catalog.category(c)?.mods.iter().find(|m| m.name.as_ref() == first["name"].as_str().unwrap_or(""))?;
-                    card.preview.clone().or_else(|| card.styles.first().and_then(|s| s.preview.clone()))
-                }),
                 icon: match kind {
                     "cursor" => "arrow_selector_tool",
                     "font" => "text_fields",
@@ -721,11 +714,9 @@ pub fn installed_from(list: &Value, catalog: &CatalogData) -> (Vec<Installed>, V
     (mods, external, slots)
 }
 
-/// A switch on the Settings page: the settings key it sets, and its words.
+/// A switch on the Settings page: the settings key it sets, and its value.
 pub struct Toggle {
     pub key: &'static str,
-    pub label: String,
-    pub hint: String,
     pub on: bool,
 }
 
@@ -736,7 +727,6 @@ pub struct SettingsView {
     pub game_lang: String,
     pub ui_lang: String,
     pub theme: String,
-    pub ui_scale: f64,
     /// the item table may be patched (`schemaPatch`)
     pub schema_patch: bool,
     /// adult mods are shown (`showAdult`)
@@ -772,23 +762,22 @@ impl SettingsView {
 
 pub fn settings_from(v: &Value) -> SettingsView {
     let s = |k: &str, d: &str| v[k].as_str().unwrap_or(d).to_string();
-    let toggle = |key, label, hint| Toggle { key, label, hint, on: v[key].as_bool().unwrap_or(false) };
+    let toggle = |key| Toggle { key, on: v[key].as_bool().unwrap_or(false) };
     let mut view = SettingsView {
         game_path: v["dotaGamePath"].as_str().map(str::to_string),
         game_lang: s("langSuffix", "english"),
         ui_lang: s("uiLang", "en"),
         theme: s("theme", "ursa"),
-        ui_scale: v["uiScale"].as_f64().unwrap_or(1.0),
         schema_patch: v["schemaPatch"].as_bool().unwrap_or(false),
         show_adult: v["showAdult"].as_bool() == Some(true),
         favorites: v["favorites"].as_array().into_iter().flatten().filter_map(|f| f.as_str().map(str::to_string)).collect(),
         toggles: vec![
-            toggle("runInBackground", L!("Запускать вместе с Windows и сворачивать в трей"), L!("Когда Дота обновляется, приложение возвращает моды и таблицу предметов на место, но только пока оно запущено. Если обновление пришло при закрытом приложении, игра из Steam может выдать ошибку или запуститься без модов. С этой настройкой приложение стартует вместе с Windows без окна, а крестик прячет его в трей: оттуда оно следит за обновлениями и за вылетами после «Играть». Выйти совсем можно правым кликом по значку в трее.")),
-            toggle("discordPresence", L!("Показывать в Discord, что ты в Mod Manager"), L!("В самом Discord для этого включено «Отображать текущую активность как статус».")),
-            toggle("autoPack", L!("Общий пак, когда кончаются слоты"), L!("Dota читает не больше 99 паков, и примерно на шестидесятом моде место кончается. Тогда приложение само сложит выключенные и самые новые моды в «Общий пак»: он занимает один слот, а каждый мод в нём включается и выключается по отдельности в «Моих модах». Выключи, если следишь за слотами сам.")),
-            toggle("modPreview3d", L!("3D-превью в окне мода"), L!("Мод героя или предмета показывается на герое в 3D. Выключено — в окне мода картинка, как раньше.")),
-            toggle("countDownloads", L!("Считать мои скачивания"), L!("Когда ставишь мод из каталога, приложение сообщает счётчику каталога его название, и больше ничего. Из этого счётчика и цифры скачиваний на карточках.")),
-            toggle("crashAutoSend", L!("Отчёты о падениях без вопроса"), L!("Если приложение упадёт, при следующем запуске уйдёт короткий отчёт: текст ошибки, версия, система, моды из каталога и конец журнала без путей к твоей папке. Выключишь - будем спрашивать.")),
+            toggle("runInBackground"),
+            toggle("discordPresence"),
+            toggle("autoPack"),
+            toggle("modPreview3d"),
+            toggle("countDownloads"),
+            toggle("crashAutoSend"),
         ],
         ..Default::default()
     };

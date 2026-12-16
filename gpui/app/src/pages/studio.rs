@@ -111,11 +111,6 @@ fn ai_guide() -> &'static str {
     }
 }
 
-/// studio.ts on(): the green status of a tile that is on.
-fn on(text: String) -> Option<String> {
-    Some(text)
-}
-
 impl Shell {
     /// views/studio.ts groups(): read what the tiles say is on now.
     fn studio_load(&mut self, cx: &mut Context<Self>) {

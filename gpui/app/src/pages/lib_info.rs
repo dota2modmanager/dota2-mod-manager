@@ -162,10 +162,10 @@ impl Shell {
                         div().id(("coverPaths", i)).mt(px(8.)).text_size(px(TEXT_XS)).text_color(muted()).cursor_pointer()
                             .child(L!("Какие файлы"))
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                if let Some(LibOverlay::Covers(d)) = &mut this.lib.overlay {
-                                    if !d.open.remove(&summary_key) {
-                                        d.open.insert(summary_key);
-                                    }
+                                if let Some(LibOverlay::Covers(d)) = &mut this.lib.overlay
+                                    && !d.open.remove(&summary_key)
+                                {
+                                    d.open.insert(summary_key);
                                 }
                                 cx.notify();
                             })),

@@ -112,10 +112,10 @@ fn by_name(catalog: &CatalogData, s: &ThumbSrc) -> Option<String> {
 /// ui/thumb.ts catalogPreviewFor: the catalog's picture for a fingerprint match.
 fn by_match(catalog: &CatalogData, matched: &(String, Option<String>)) -> Option<String> {
     let hit = find_card(catalog, &matched.0)?;
-    if let Some(l) = &matched.1 {
-        if let Some(p) = hit.styles.iter().find(|st| &st.label == l).and_then(|st| st.preview.clone()) {
-            return Some(p);
-        }
+    if let Some(l) = &matched.1
+        && let Some(p) = hit.styles.iter().find(|st| &st.label == l).and_then(|st| st.preview.clone())
+    {
+        return Some(p);
     }
     hit.preview.clone().or_else(|| hit.styles.first().and_then(|st| st.preview.clone()))
 }
@@ -301,7 +301,7 @@ impl Shell {
                     None => glyphed("palette"),
                 }
             }
-            Pic::Glyph(g) => glyphed(*g),
+            Pic::Glyph(g) => glyphed(g),
             Pic::None => match glyph {
                 Some(g) => glyphed(g),
                 None => self.cover_in(None, radius, cx),

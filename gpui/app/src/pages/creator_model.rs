@@ -335,7 +335,7 @@ pub fn filter_published(list: &[Published], query: &str, category: &str, sort: S
     let hit = |name: &str| q.is_empty() || name.to_lowercase().contains(&q) || (!qb.is_empty() && bare(name).contains(&qb));
     let mut kept: Vec<Published> = list.iter().filter(|p| (category.is_empty() || p.category == category) && hit(&p.name)).cloned().collect();
     match sort {
-        Sort::Name => kept.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase())),
+        Sort::Name => kept.sort_by_key(|a| a.name.to_lowercase()),
         Sort::New => kept.sort_by(|a, b| b.at.partial_cmp(&a.at).unwrap_or(std::cmp::Ordering::Equal)),
     }
     kept

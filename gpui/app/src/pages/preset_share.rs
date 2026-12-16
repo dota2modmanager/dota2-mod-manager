@@ -351,8 +351,10 @@ impl Shell {
                 .child(div().flex_1().min_w_0().truncate().text_size(px(12.5)).child(e.name.clone()))
                 .child(div().text_size(px(11.5)).text_color(muted()).child(format!("{} {}", fmt_mb(e.size), L!("МБ"))))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(s) = &mut this.preset_ui.share {
-                        if let Some(e) = s.heavy.get_mut(i) { e.keep = !e.keep; }
+                    if let Some(s) = &mut this.preset_ui.share
+                        && let Some(e) = s.heavy.get_mut(i)
+                    {
+                        e.keep = !e.keep;
                     }
                     cx.notify();
                 }))

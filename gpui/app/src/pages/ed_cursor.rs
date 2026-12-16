@@ -181,7 +181,8 @@ struct Kind {
 
 /// kinds.ts TABLE and kindsOf: the game's cursors in the window's order, then any the table does not know.
 fn kinds_of(names: &[String]) -> Vec<Kind> {
-    let table: [(&str, fn() -> String, &str); 23] = [
+    type KindRow = (&'static str, fn() -> String, &'static str);
+    let table: [KindRow; 23] = [
         ("cursor_default", || L!("Обычный"), "pointer"),
         ("cursor_default_enemy", || L!("На враге"), "pointer"),
         ("cursor_default_team", || L!("На союзнике"), "pointer"),
@@ -430,7 +431,8 @@ impl Shell {
         }
         c.busy = true;
         // what to draw, as bytes the background thread can take
-        let mut jobs: Vec<(String, [f32; 2], Vec<u8>, Vec<u32>)> = vec![];
+        type CursorJob = (String, [f32; 2], Vec<u8>, Vec<u32>);
+        let mut jobs: Vec<CursorJob> = vec![];
         for k in &c.kinds {
             let s = source_of(&c.design, &k.name);
             let Some(g) = c.game.iter().find(|g| g.name == k.name) else { continue };
@@ -691,7 +693,8 @@ impl Shell {
         let panel = self.cursor_panel(cx);
         let c = &self.studio.cursor;
         let changed = c.design.len();
-        let (installed, saved, busy) = (c.installed_id.is_some(), design_json(&c.design).to_string() == c.saved, c.busy);
+        let current = design_json(&c.design).to_string();
+        let (installed, saved, busy) = (c.installed_id.is_some(), current == c.saved, c.busy);
         let off = (changed == 0 && !installed) || (installed && saved);
         let install = if busy {
             Shell::studio_busy_btn("cursorInstallBtn", L!("Собираю…")).into_any_element()

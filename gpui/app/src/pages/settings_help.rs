@@ -27,29 +27,29 @@ impl Shell {
             ),
         );
         // the lines of the last run (RepairSteps.tsx)
-        if let Some(repair) = self.set_ui.repair.clone() {
-            if !repair.steps.is_empty() {
-                let mut lines = div().flex().flex_col().gap(px(5.)).px(px(18.)).pb(px(10.));
-                let mut any_bad = false;
-                for step in &repair.steps {
-                    let (ic, color) = if step.ok { ("check_circle", success()) } else { any_bad = true; ("error", danger()) };
-                    let mut line = div()
-                        .flex()
-                        .items_start()
-                        .gap(px(7.))
-                        .text_size(px(TEXT_SM))
-                        .line_height(gpui::relative(1.45))
-                        .child(icon(ic, 17.).text_color(color))
-                        .child(div().flex_1().child(step.text.clone()));
-                    if !step.mods.is_empty() {
-                        line = line.child(div().text_color(muted()).child(step.mods.join(", ")));
-                    }
-                    lines = lines.child(line);
+        if let Some(repair) = self.set_ui.repair.clone()
+            && !repair.steps.is_empty()
+        {
+            let mut lines = div().flex().flex_col().gap(px(5.)).px(px(18.)).pb(px(10.));
+            let mut any_bad = false;
+            for step in &repair.steps {
+                let (ic, color) = if step.ok { ("check_circle", success()) } else { any_bad = true; ("error", danger()) };
+                let mut line = div()
+                    .flex()
+                    .items_start()
+                    .gap(px(7.))
+                    .text_size(px(TEXT_SM))
+                    .line_height(gpui::relative(1.45))
+                    .child(icon(ic, 17.).text_color(color))
+                    .child(div().flex_1().child(step.text.clone()));
+                if !step.mods.is_empty() {
+                    line = line.child(div().text_color(muted()).child(step.mods.join(", ")));
                 }
-                s = s.child(lines);
-                if any_bad {
-                    s = s.child(div().px(px(18.)).pb(px(10.)).text_size(px(TEXT_SM)).text_color(muted()).child(L!("Не вышло? Отправь отчёт: в нём видно, на каком шаге.")));
-                }
+                lines = lines.child(line);
+            }
+            s = s.child(lines);
+            if any_bad {
+                s = s.child(div().px(px(18.)).pb(px(10.)).text_size(px(TEXT_SM)).text_color(muted()).child(L!("Не вышло? Отправь отчёт: в нём видно, на каком шаге.")));
             }
         }
 

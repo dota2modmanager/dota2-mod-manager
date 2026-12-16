@@ -97,7 +97,7 @@ impl Shell {
             Ok(v) => {
                 let p = &mut this.studio.portraits;
                 let mut list: Vec<(String, String)> = v["heroes"].as_array().into_iter().flatten().map(|h| (h["hero"].as_str().unwrap_or("").to_string(), h["name"].as_str().unwrap_or("").to_string())).collect();
-                list.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+                list.sort_by_key(|a| a.1.to_lowercase());
                 p.heroes = list;
                 p.own = v["own"].as_object().into_iter().flatten().map(|(k, o)| (k.clone(), o["still"] == true)).collect();
                 cx.notify();

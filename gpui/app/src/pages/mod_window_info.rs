@@ -26,7 +26,7 @@ pub struct SoundRow {
 /// shows the length or the silence instead of playing (SoundList.tsx).
 pub enum SoundInfo {
     Ready(f64),
-    Silent(f64),
+    Silent,
     Failed(String),
 }
 

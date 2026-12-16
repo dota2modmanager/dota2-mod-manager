@@ -108,7 +108,7 @@ pub fn pill(s: &MatchState) -> Pill {
         }
         _ => base,
     };
-    let restart = |why: String| Some((Act::Restart, L!("Перезапустить и играть"), why)).filter(|_| flag("dotaRunning"));
+    let restart = |why: String| flag("dotaRunning").then(|| (Act::Restart, L!("Перезапустить и играть"), why));
     let heard = flag("heard");
     if let Some(e) = word("error") {
         m.warn = Some(e.to_string());

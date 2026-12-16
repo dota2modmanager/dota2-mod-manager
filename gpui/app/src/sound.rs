@@ -31,6 +31,7 @@ pub fn extension_for_mime(mime: &str) -> &'static str {
 }
 
 /// The first of the system's players that is installed, with the arguments before the file.
+#[cfg(any(not(windows), test))]
 pub fn pick_player<'a>(has: &dyn Fn(&str) -> bool, candidates: &'a [&'a str]) -> Option<&'a str> {
     candidates.iter().copied().find(|c| has(c))
 }
@@ -42,18 +43,6 @@ const PLAYERS: &[&str] = &["pw-play", "paplay", "aplay", "afplay"];
 fn on_path(name: &str) -> bool {
     let Some(path) = std::env::var_os("PATH") else { return false };
     std::env::split_paths(&path).any(|d| d.join(name).is_file())
-}
-
-/// Whether there is a way to play at all.
-pub fn available() -> bool {
-    #[cfg(windows)]
-    {
-        true
-    }
-    #[cfg(not(windows))]
-    {
-        pick_player(&on_path, PLAYERS).is_some()
-    }
 }
 
 /// Plays `bytes` (a whole wav or mp3 file) under `tag`; whatever played before stops.

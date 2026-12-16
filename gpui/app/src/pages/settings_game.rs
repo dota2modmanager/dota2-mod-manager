@@ -47,10 +47,10 @@ impl Shell {
         let now = lang.clone();
         let mut choices = vec![Choice { value: "auto".into(), label: L!("Как у игры (сейчас dota_{0})", now) }];
         let mut folders = self.set_ui.mod_folders.clone();
-        if let Some(lock) = &self.set_ui.lang_lock {
-            if !folders.contains(lock) {
-                folders.push(lock.clone());
-            }
+        if let Some(lock) = &self.set_ui.lang_lock
+            && !folders.contains(lock)
+        {
+            folders.push(lock.clone());
         }
         for f in folders {
             choices.push(Choice { value: f.clone(), label: format!("dota_{f}") });

@@ -187,6 +187,7 @@ impl Shell {
     }
 
     /// `.icon-card`: the picture, the name, the tick when it is on.
+    #[allow(clippy::too_many_arguments)]
     fn icons_card(&self, id: SharedString, picture: Option<Option<Arc<Image>>>, name: String, on: bool, busy: bool, cx: &mut Context<Self>, f: impl Fn(&mut Shell, &mut Context<Shell>) + 'static) -> AnyElement {
         let pic: AnyElement = match picture.flatten() {
             Some(img) => crate::cover_of(Some(img), gpui::Corners::all(px(RADIUS_XS))),

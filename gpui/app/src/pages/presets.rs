@@ -295,7 +295,7 @@ impl Shell {
                 None => groups.push((k, 1)),
             }
         }
-        groups.sort_by(|a, b| b.1.cmp(&a.1));
+        groups.sort_by_key(|a| std::cmp::Reverse(a.1));
 
         // `.preset-strip`: installed covers lead, then the looks' pictures, then the absent
         let tile = |pic: AnyElement| {

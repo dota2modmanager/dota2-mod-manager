@@ -202,10 +202,10 @@ impl Shell {
                     .child(div().text_size(px(11.)).text_color(muted()).child(sub)),
             )
             .on_click(cx.listener(move |this, _, _, cx| {
-                if let Some(LibOverlay::Parts(d)) = &mut this.lib.overlay {
-                    if !d.off.remove(&tick_key) {
-                        d.off.insert(tick_key.clone());
-                    }
+                if let Some(LibOverlay::Parts(d)) = &mut this.lib.overlay
+                    && !d.off.remove(&tick_key)
+                {
+                    d.off.insert(tick_key.clone());
                 }
                 cx.notify();
             }))

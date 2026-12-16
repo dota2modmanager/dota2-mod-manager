@@ -102,7 +102,6 @@ pub fn revoke_targets(text: &str) -> Vec<Value> {
 /// give.ts GiveOption: what can be given, the counted badges first, then awards, then events.
 pub struct GiveOption {
     pub value: String,
-    pub kind: &'static str,
     pub label: String,
     pub names: Option<Vec<String>>,
 }
@@ -112,7 +111,6 @@ pub fn give_options(events: &[Value]) -> Vec<GiveOption> {
         .iter()
         .map(|b| GiveOption {
             value: format!("level:{}", if b.id == "loved" { "liked" } else { b.id }),
-            kind: "level",
             label: L!(b.name),
             names: Some(b.tiers.iter().map(|(n, _)| L!(n)).collect()),
         })
@@ -122,7 +120,6 @@ pub fn give_options(events: &[Value]) -> Vec<GiveOption> {
             let names = e["tiers"].as_array().filter(|t| !t.is_empty()).map(|t| t.iter().filter_map(|v| v.as_str().map(str::to_string)).collect());
             out.push(GiveOption {
                 value: format!("badge:{}", e["id"].as_str().unwrap_or("")),
-                kind: if kind == "award" { "award" } else { "event" },
                 label: e["name"].as_str().unwrap_or("").to_string(),
                 names,
             });

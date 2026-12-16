@@ -77,8 +77,6 @@ mod studio_rank;
 pub use settings::SettingsUi;
 pub mod widgets;
 
-use gpui::{div, prelude::*, px, Div};
-
 pub use catalog::{CatalogView, ListHead};
 pub use home::HomeData;
 pub use hero3d::Hero3d;
@@ -90,20 +88,5 @@ pub use items::{noimg, ItemView, ItemsUi};
 pub const RAIL_W: f32 = 218.;
 pub use mod_window::{forget_cards, note_card_bounds, ModWindow};
 pub use mod_window_info::ModWindowInfo;
-
-use crate::theme::*;
-
-/// A tab whose page has not been ported to GPUI yet.
-pub fn not_ported(name: &str) -> Div {
-    div()
-        .flex_1()
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .gap_2()
-        .child(div().text_size(px(26.)).font_weight(gpui::FontWeight::BOLD).child(name.to_string()))
-        .child(div().text_color(faint()).child("Not ported to GPUI yet"))
-}
 pub use my_mods::LibraryState;
 pub use creator::CreatorUi;

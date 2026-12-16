@@ -93,7 +93,6 @@ pub enum JoinWhy {
 }
 
 pub struct Stash {
-    pub id: String,
     pub name: String,
     pub cat: String,
     pub hero: String,
@@ -126,7 +125,6 @@ pub enum Panel {
 }
 
 pub struct FeedRow {
-    pub id: i64,
     pub who: String,
     pub side: Option<Side>,
     pub text: String,
@@ -136,14 +134,12 @@ pub struct FeedRow {
 
 /// views/event.ts model(): the Worker's answer, ready to draw.
 pub struct View {
-    pub live: bool,
     pub starts_at: i64,
     pub ends_at: i64,
     pub day_ends_at: i64,
     pub round_ends_at: i64,
     pub days: [i64; 2],
     pub day_avg: [i64; 2],
-    pub members: [i64; 2],
     pub reinforce: Option<Side>,
     pub mine: i64,
     pub today: i64,
@@ -157,14 +153,12 @@ pub struct View {
 impl Default for View {
     fn default() -> Self {
         View {
-            live: false,
             starts_at: 0,
             ends_at: 0,
             day_ends_at: 0,
             round_ends_at: 0,
             days: [0; 2],
             day_avg: [0; 2],
-            members: [0; 2],
             reinforce: None,
             mine: 0,
             today: 0,
@@ -186,12 +180,14 @@ fn pair(v: &Value) -> [i64; 2] {
 }
 
 /// The builder's title of a section: the equip's word with a capital (source.ts catOf, where no slot has it).
+#[cfg(test)]
 pub fn equip_title(equip: &str) -> String {
     let mut c = equip.chars();
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
 /// source.ts state(): the Worker's answer for the window, from `event:state`.
+#[cfg(test)]
 pub fn view_of(g: &Value) -> View {
     view_with(g, &equip_title)
 }
@@ -224,7 +220,6 @@ pub fn view_with(g: &Value, title: &dyn Fn(&str) -> String) -> View {
                 attr: if side == Some(Side::Keepers) { hint.and_then(Value::as_str).unwrap_or("").to_string() } else { String::new() },
                 watched: hint.is_some(),
                 found: t["found"].as_str().map(str::to_string),
-                id,
             }
         })
         .collect();
@@ -274,17 +269,15 @@ pub fn view_with(g: &Value, title: &dyn Fn(&str) -> String) -> View {
         None => None,
     });
     let mut feed: Vec<FeedRow> = g["feed"].as_array().into_iter().flatten().filter_map(feed_row).collect();
-    feed.sort_by(|a, b| b.at.cmp(&a.at));
+    feed.sort_by_key(|a| std::cmp::Reverse(a.at));
     feed.truncate(FEED_LIMIT);
     View {
-        live: true,
         starts_at: g["startsAt"].as_str().and_then(parse_iso).unwrap_or(0),
         ends_at: g["endsAt"].as_str().and_then(parse_iso).unwrap_or(0),
         day_ends_at: g["dayEndsAt"].as_str().and_then(parse_iso).unwrap_or(0),
         round_ends_at: g["roundEndsAt"].as_str().and_then(parse_iso).unwrap_or(0),
         days: pair(&g["days"]),
         day_avg: pair(&g["today"]),
-        members: pair(&g["members"]),
         reinforce: g["reinforce"].as_str().and_then(Side::parse),
         mine: me.map(|m| int(&m["mine"])).unwrap_or(0),
         today: me.map(|m| int(&m["todayGames"])).unwrap_or(0),
@@ -411,7 +404,7 @@ pub fn feed_row(e: &Value) -> Option<FeedRow> {
         "draw" => L!("День"),
         other => other.to_string(),
     };
-    Some(FeedRow { id, who, side, text, points, at: e["at"].as_i64().unwrap_or(0) })
+    Some(FeedRow { who, side, text, points, at: e["at"].as_i64().unwrap_or(0) })
 }
 
 /// model.ts ago: "5 min ago" and the like, for the feed.

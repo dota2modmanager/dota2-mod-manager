@@ -14,9 +14,6 @@ use crate::icons::icon;
 use crate::theme::*;
 use crate::{L, Shell};
 
-/// person.ts PersonSection, in the page's order; works is always there and not in this list.
-pub const PERSON_SECTIONS: [&str; 4] = ["badges", "links", "presets", "stats"];
-
 /// person.ts personSections: the sections the reply carries; a closed profile carries none.
 pub fn person_sections(p: &Value) -> Vec<&'static str> {
     if p["private"].as_bool() == Some(true) {
@@ -122,14 +119,14 @@ impl Shell {
         self.go(crate::Page::Profile, cx);
         // lookup.ts: a person asked once a few minutes shows the cached answer at once
         let key = lookup_key(&name);
-        if let Some((at, cached)) = self.profile.lookup.get(&key).cloned() {
-            if lookup_fresh(at, super::profile_works::now_ms()) {
-                if let Some(person) = self.profile.person.as_mut() {
-                    person.loading = false;
-                    person.profile = cached;
-                }
-                return;
+        if let Some((at, cached)) = self.profile.lookup.get(&key).cloned()
+            && lookup_fresh(at, super::profile_works::now_ms())
+        {
+            if let Some(person) = self.profile.person.as_mut() {
+                person.loading = false;
+                person.profile = cached;
             }
+            return;
         }
         // the switch never waits for the fetch: the catalog's mods are drawn at once
         self.call("people:get", vec![json!(name)], cx, |this, r, cx| {
@@ -147,10 +144,10 @@ impl Shell {
                     let private = v["profile"]["private"].as_bool() == Some(true);
                     if let Some(id) = stats_id.filter(|_| !private) {
                         this.call("profile:readStats", vec![json!(id)], cx, |this, r, _| {
-                            if let Ok(v) = r && !v.is_null() {
-                                if let Some(p) = this.profile.person.as_mut() {
-                                    p.numbers = Some((v["hours"].as_f64().unwrap_or(0.), v["installed"].as_u64().unwrap_or(0)));
-                                }
+                            if let Ok(v) = r && !v.is_null()
+                                && let Some(p) = this.profile.person.as_mut()
+                            {
+                                p.numbers = Some((v["hours"].as_f64().unwrap_or(0.), v["installed"].as_u64().unwrap_or(0)));
                             }
                         });
                     }
@@ -162,14 +159,6 @@ impl Shell {
                 Err(e) => this.toast(e, crate::chrome::ToastKind::Error, cx),
             }
         });
-    }
-
-    /// PersonButton.tsx: "Profile" beside an author's name; every author has a page.
-    pub(super) fn person_button(&mut self, id: &'static str, author: &str, cx: &mut Context<Self>) -> AnyElement {
-        let name = author.to_string();
-        btn(id, Btn::Plain, Size::Sm, Some("account_circle"), L!("Профиль"))
-            .on_click(cx.listener(move |this, _, _, cx| this.open_person(name.clone(), cx)))
-            .into_any_element()
     }
 
     /// The catalog's mods under the names, the pinned ones first (views/person.ts worksOf).

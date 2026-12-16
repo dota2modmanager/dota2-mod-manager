@@ -101,7 +101,7 @@ pub struct BadgeState {
 
 /// badges.ts tierFor: the tier a value reaches against thresholds, lowest first.
 pub fn tier_for(value: f64, needs: &[u64]) -> usize {
-    needs.iter().enumerate().filter(|(_, n)| value >= **n as f64).map(|(i, _)| i + 1).last().unwrap_or(0)
+    needs.iter().enumerate().filter(|(_, n)| value >= **n as f64).map(|(i, _)| i + 1).next_back().unwrap_or(0)
 }
 
 /// badges.ts badgeState; likes on presets lift the presets badge as far as publications would.
@@ -174,7 +174,7 @@ pub fn featured_items(states: &[BadgeState], events: &[Value], picked: &[String]
         return chosen;
     }
     let mut earned: Vec<BadgeState> = states.iter().filter(|s| s.tier > 0).copied().collect();
-    earned.sort_by(|a, b| b.tier.cmp(&a.tier));
+    earned.sort_by_key(|a| std::cmp::Reverse(a.tier));
     earned.into_iter().take(FEATURED_MAX).map(FeaturedItem::Tier).collect()
 }
 

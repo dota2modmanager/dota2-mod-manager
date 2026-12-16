@@ -235,24 +235,24 @@ impl Shell {
         let Some(list) = self.preset_ui.community.list.as_ref().filter(|l| l["enabled"].as_bool() == Some(true)) else {
             return CommunityShare::Off;
         };
-        if let Some(pub_id) = p["source"]["published"].as_str() {
-            if list["presets"].as_array().into_iter().flatten().any(|x| x["id"].as_str() == Some(pub_id)) {
-                return CommunityShare::Published;
-            }
+        if let Some(pub_id) = p["source"]["published"].as_str()
+            && list["presets"].as_array().into_iter().flatten().any(|x| x["id"].as_str() == Some(pub_id))
+        {
+            return CommunityShare::Published;
         }
         if list["signedIn"].as_bool() == Some(true) { CommunityShare::Ready } else { CommunityShare::SignedOut }
     }
 
     /// Set one preset's counts and vote in the cached list, before the service's answer comes.
     fn patch_community(&mut self, id: &str, up: i64, down: i64, vote: i64, cx: &mut Context<Self>) {
-        if let Some(list) = self.preset_ui.community.list.as_mut() {
-            if let Some(arr) = list["presets"].as_array_mut() {
-                for p in arr.iter_mut() {
-                    if p["id"].as_str() == Some(id) {
-                        p["likes"] = json!(up);
-                        p["dislikes"] = json!(down);
-                        p["vote"] = json!(vote);
-                    }
+        if let Some(list) = self.preset_ui.community.list.as_mut()
+            && let Some(arr) = list["presets"].as_array_mut()
+        {
+            for p in arr.iter_mut() {
+                if p["id"].as_str() == Some(id) {
+                    p["likes"] = json!(up);
+                    p["dislikes"] = json!(down);
+                    p["vote"] = json!(vote);
                 }
             }
         }
@@ -260,10 +260,10 @@ impl Shell {
     }
 
     fn remove_community(&mut self, id: &str) {
-        if let Some(list) = self.preset_ui.community.list.as_mut() {
-            if let Some(arr) = list["presets"].as_array_mut() {
-                arr.retain(|p| p["id"].as_str() != Some(id));
-            }
+        if let Some(list) = self.preset_ui.community.list.as_mut()
+            && let Some(arr) = list["presets"].as_array_mut()
+        {
+            arr.retain(|p| p["id"].as_str() != Some(id));
         }
     }
 
@@ -611,7 +611,7 @@ impl Shell {
                 None => groups.push((key, 1)),
             }
         }
-        groups.sort_by(|a, b| b.1.cmp(&a.1));
+        groups.sort_by_key(|a| std::cmp::Reverse(a.1));
         let chips: Vec<AnyElement> = groups.into_iter().map(|(kind, c)| {
             let (label, ic) = match kind.strip_prefix("cosmetic:") {
                 Some(slot) => cosmetic_meta(slot),

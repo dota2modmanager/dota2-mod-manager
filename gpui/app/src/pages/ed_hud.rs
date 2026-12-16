@@ -66,6 +66,7 @@ struct Shape {
     inside: bool,
 }
 
+#[allow(clippy::too_many_arguments)]
 const fn sh(id: &'static str, x: f32, y: f32, w: f32, h: f32, ax: f32, ay: f32, inside: bool) -> Shape {
     Shape { id, x, y, w, h, ax, ay, inside }
 }
@@ -381,6 +382,7 @@ impl Shell {
         col.into_any_element()
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn hud_slider(&self, id: &'static str, label: String, v: i32, min: i32, max: i32, cx: &mut Context<Self>, set: fn(&mut Part, Option<i32>)) -> AnyElement {
         div()
             .flex()

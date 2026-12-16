@@ -107,7 +107,7 @@ pub fn sort_inside(entries: Vec<InsideEntry>) -> Sorted {
             }
         }
     }
-    groups.sort_by(|a, b| b.1.len().cmp(&a.1.len()));
+    groups.sort_by_key(|a| std::cmp::Reverse(a.1.len()));
     heroes.sort_by(|a, b| b.1.len().cmp(&a.1.len()).then(a.0.cmp(&b.0)));
     for (_, list) in heroes.iter_mut() {
         list.sort_by(|a, b| place(&a.0).cmp(&place(&b.0)).then(a.0.cmp(&b.0)));

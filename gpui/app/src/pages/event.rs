@@ -67,7 +67,6 @@ pub struct EventUi {
     pub raw: Option<Value>,
     /// the lines of the feed this window saw open a mark of the road (source.ts local)
     pub local_feed: Vec<FeedRow>,
-    pub local_id: i64,
     pub sky: super::event_snow::Sky,
     /// where the games field is in the window: x, y and width, told by its canvas
     pub field: Rc<Cell<[f32; 3]>>,
@@ -210,12 +209,11 @@ impl Shell {
                 let n = v["downloads"].as_f64().map(|n| n as i64);
                 // source.ts take: a mark crossed while this window watched is news, in the name of the download that crossed it
                 if let (Some(was), Some(now)) = (this.event.downloads, n) {
-                    let opened = MARKS.iter().filter(|(at, _, _)| was < *at && now >= *at).last();
+                    let opened = MARKS.iter().rfind(|(at, _, _)| was < *at && now >= *at);
                     let last = v["feed"].get(0).filter(|l| l["who"].is_string());
                     if let (Some((at, _, _)), Some(last)) = (opened, last) {
-                        this.event.local_id -= 1;
                         let title = format!("«{}»", last["title"].as_str().unwrap_or(""));
-                        this.event.local_feed.insert(0, FeedRow { id: this.event.local_id, who: last["who"].as_str().unwrap_or("").to_string(), side: None, text: L!("скачивает {0}, и это {1}-е скачивание: открыт новый этап дороги", title, number(*at)), points: None, at: now_ms() });
+                        this.event.local_feed.insert(0, FeedRow { who: last["who"].as_str().unwrap_or("").to_string(), side: None, text: L!("скачивает {0}, и это {1}-е скачивание: открыт новый этап дороги", title, number(*at)), points: None, at: now_ms() });
                         this.event.local_feed.truncate(10);
                     }
                 }
@@ -738,7 +736,7 @@ impl Shell {
                 this.event.rules_open = !this.event.rules_open;
                 cx.notify();
             })));
-        let rules = self.event.rules_open.then(|| rules_card());
+        let rules = self.event.rules_open.then(rules_card);
         div()
             .flex()
             .flex_col()
@@ -836,7 +834,7 @@ impl Shell {
     /// EventScreen.tsx Feed
     fn event_feed(&mut self) -> Div {
         let mut rows: Vec<&FeedRow> = self.event.local_feed.iter().chain(self.event.view.feed.iter()).collect();
-        rows.sort_by(|a, b| b.at.cmp(&a.at));
+        rows.sort_by_key(|a| std::cmp::Reverse(a.at));
         rows.truncate(80);
         if rows.is_empty() {
             return empty_note("forum", L!("В ленте пока пусто"));

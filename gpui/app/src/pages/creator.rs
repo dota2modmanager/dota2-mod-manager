@@ -499,18 +499,18 @@ impl Shell {
         if let Some(raw) = fields.get("name").and_then(Value::as_str).map(str::to_string) {
             fields.insert("name".into(), json!(name_for(&raw, &hero, hero_cat)));
         }
-        if let Some(h) = fields.get("hero").and_then(Value::as_str).filter(|h| !h.is_empty()).map(str::to_string) {
-            if hero_cat {
-                let heroes = self.catalog.heroes.clone();
-                match (!d.name.is_empty()).then(|| swap_hero(&d.name, &h, &heroes)).flatten() {
-                    Some(sw) => {
-                        fields.insert("name".into(), json!(name_for(&sw, &h, true)));
-                    }
-                    None if !fields.contains_key("name") => {
-                        fields.insert("name".into(), json!(ensure_hero(&d.name, &h)));
-                    }
-                    None => {}
+        if let Some(h) = fields.get("hero").and_then(Value::as_str).filter(|h| !h.is_empty()).map(str::to_string)
+            && hero_cat
+        {
+            let heroes = self.catalog.heroes.clone();
+            match (!d.name.is_empty()).then(|| swap_hero(&d.name, &h, &heroes)).flatten() {
+                Some(sw) => {
+                    fields.insert("name".into(), json!(name_for(&sw, &h, true)));
                 }
+                None if !fields.contains_key("name") => {
+                    fields.insert("name".into(), json!(ensure_hero(&d.name, &h)));
+                }
+                None => {}
             }
         }
         self.call("creator:save", vec![json!(id), Value::Object(fields)], cx, |this, r, cx| match r {

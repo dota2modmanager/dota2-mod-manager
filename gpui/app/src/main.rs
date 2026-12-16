@@ -519,7 +519,7 @@ impl Shell {
                 this.lib.note_list(&v);
                 // selection.ts pruneSelection: a member key is "pack/member", pruned by its pack
                 this.lib.sel.retain(|id| match id.split_once('/') {
-                    Some((p, x)) => mods.iter().any(|m| &m.id == p && m.members.iter().any(|mm| &mm.id == x)),
+                    Some((p, x)) => mods.iter().any(|m| m.id == p && m.members.iter().any(|mm| mm.id == x)),
                     None => mods.iter().any(|m| &m.id == id),
                 });
                 this.external = external;
@@ -790,11 +790,11 @@ impl Render for Shell {
                 .on_mouse_move(|_, window, _| window.refresh())
                 .on_mouse_down(MouseButton::Left, |e, window, cx| {
                     let size = window.window_bounds().get_bounds().size;
-                    if !window.is_maximized() {
-                        if let Some(edge) = chrome::resize_edge(e.position, size) {
-                            cx.stop_propagation();
-                            window.start_window_resize(edge);
-                        }
+                    if !window.is_maximized()
+                        && let Some(edge) = chrome::resize_edge(e.position, size)
+                    {
+                        cx.stop_propagation();
+                        window.start_window_resize(edge);
                     }
                 })
             })
