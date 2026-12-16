@@ -109,6 +109,8 @@ struct ReadyDraw {
     index_count: u32,
     instances: u32,
     viewport: [f32; 4],
+    /// It reads what is drawn before it.
+    looks_behind: bool,
 }
 
 /// What a pipeline is made of: the shaders, the vertex streams and their fields, the slots of the sets,
@@ -151,6 +153,10 @@ pub struct Renderer {
     descriptors: vk::DescriptorPool,
     samples: vk::SampleCountFlags,
     pass: vk::RenderPass,
+    /// Goes on with the picture after a copy of it was taken; null when no draw asks for one.
+    onward: vk::RenderPass,
+    /// Where the sets name that copy.
+    behind: Vec<(vk::DescriptorSet, u32)>,
     target: Target,
     /// Made once for all the draws that differ in nothing a pipeline holds.
     pipelines: Vec<(PipelineKey, vk::PipelineLayout, vk::Pipeline)>,
@@ -165,6 +171,8 @@ struct Target {
     framebuffer: vk::Framebuffer,
     /// The finished picture, one sample a pixel.
     picture: vk::Image,
+    /// A copy of it halfway, and the view of that; null when no draw asks for one.
+    behind: (vk::Image, vk::ImageView),
     images: Vec<vk::Image>,
     memory: Vec<vk::DeviceMemory>,
     views: Vec<vk::ImageView>,
@@ -200,6 +208,8 @@ impl Renderer {
             descriptors: vk::DescriptorPool::null(),
             samples: if samples > 1 { vk::SampleCountFlags::TYPE_4 } else { vk::SampleCountFlags::TYPE_1 },
             pass: vk::RenderPass::null(),
+            onward: vk::RenderPass::null(),
+            behind: Vec::new(),
             target: Target::default(),
             pipelines: Vec::new(),
             draws: Vec::new(),
@@ -210,7 +220,11 @@ impl Renderer {
             let s = r.sampler(s)?;
             r.samplers.push(s);
         }
-        r.make_pass()?;
+        let halfway = scene.draws.iter().any(looks_behind);
+        r.pass = r.make_pass(false, halfway)?;
+        if halfway {
+            r.onward = r.make_pass(true, true)?;
+        }
         r.make_target(scene.width, scene.height)?;
         r.make_descriptor_pool(&scene.draws)?;
         for draw in &scene.draws {
@@ -223,6 +237,9 @@ impl Renderer {
     /// A picture of another size, drawn in whole.
     pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
         self.make_target(width, height)?;
+        for &(set, binding) in &self.behind {
+            self.show_behind(set, binding);
+        }
         for draw in &mut self.draws {
             draw.viewport = [0.0, 0.0, width as f32, height as f32];
         }
@@ -285,6 +302,12 @@ impl Renderer {
             unsafe {
                 d.cmd_begin_render_pass(self.cmd, &begin, vk::SubpassContents::INLINE);
                 for draw in self.draws.iter().filter(|d| d.instances > 0) {
+                    if draw.looks_behind {
+                        d.cmd_end_render_pass(self.cmd);
+                        self.copy_behind(d, draw.viewport);
+                        let onward = begin.render_pass(self.onward);
+                        d.cmd_begin_render_pass(self.cmd, &onward, vk::SubpassContents::INLINE);
+                    }
                     self.record(d, draw);
                 }
                 d.cmd_end_render_pass(self.cmd);
@@ -321,6 +344,46 @@ impl Renderer {
         }
         d.cmd_bind_index_buffer(cmd, self.data.buffer, draw.index, draw.index_type);
         d.cmd_draw_indexed(cmd, draw.index_count, draw.instances, 0, 0, 0);
+    }
+
+    /// Keeps the picture as it is now, the part a viewport shows.
+    ///
+    /// SAFETY: `self.cmd` is recording between two render passes, the second of them `onward`.
+    unsafe fn copy_behind(&self, d: &Device, [x, y, width, height]: [f32; 4]) {
+        use vk::{AccessFlags as A, ImageLayout as L, PipelineStageFlags as S};
+        let (wide, tall) = (self.target.width, self.target.height);
+        let (left, top) = ((x.max(0.0) as u32).min(wide), (y.max(0.0) as u32).min(tall));
+        let extent = vk::Extent3D {
+            width: (width.max(0.0) as u32).min(wide - left),
+            height: (height.max(0.0) as u32).min(tall - top),
+            depth: 1,
+        };
+        let turn = vk::ImageMemoryBarrier::default()
+            .image(self.target.behind.0)
+            .subresource_range(whole(vk::ImageAspectFlags::COLOR, 1, 1));
+        let before = turn
+            .src_access_mask(A::SHADER_READ)
+            .dst_access_mask(A::TRANSFER_WRITE)
+            .old_layout(L::UNDEFINED)
+            .new_layout(L::TRANSFER_DST_OPTIMAL);
+        let after = turn
+            .src_access_mask(A::TRANSFER_WRITE)
+            .dst_access_mask(A::SHADER_READ)
+            .old_layout(L::TRANSFER_DST_OPTIMAL)
+            .new_layout(L::SHADER_READ_ONLY_OPTIMAL);
+        let none = vk::DependencyFlags::empty();
+        d.cmd_pipeline_barrier(self.cmd, S::FRAGMENT_SHADER, S::TRANSFER, none, &[], &[], &[before]);
+        if extent.width > 0 && extent.height > 0 {
+            let color = vk::ImageSubresourceLayers::default().aspect_mask(vk::ImageAspectFlags::COLOR).layer_count(1);
+            let copy = vk::ImageCopy::default()
+                .src_subresource(color)
+                .src_offset(vk::Offset3D { x: left as i32, y: top as i32, z: 0 })
+                .dst_subresource(color)
+                .extent(extent);
+            let (from, to) = (self.target.picture, self.target.behind.0);
+            d.cmd_copy_image(self.cmd, from, L::TRANSFER_SRC_OPTIMAL, to, L::TRANSFER_DST_OPTIMAL, &[copy]);
+        }
+        d.cmd_pipeline_barrier(self.cmd, S::TRANSFER, S::FRAGMENT_SHADER, none, &[], &[], &[after]);
     }
 
     /// SAFETY: `self.cmd` is recording, past the render pass.
@@ -528,8 +591,11 @@ impl Renderer {
     }
 
     /// Into a colour and a depth picture, and from several samples a pixel into a third with one.
-    fn make_pass(&mut self) -> Result<()> {
+    /// The pass a frame is drawn in. One that goes `on` takes up what the last one left; `halfway`
+    /// leaves it for another.
+    fn make_pass(&self, on: bool, halfway: bool) -> Result<vk::RenderPass> {
         use vk::{AccessFlags as A, ImageLayout as L, PipelineStageFlags as S};
+        let (load, store) = (vk::AttachmentLoadOp::LOAD, vk::AttachmentStoreOp::STORE);
         let attachment = |format, samples, end| {
             vk::AttachmentDescription::default()
                 .format(format)
@@ -540,14 +606,21 @@ impl Renderer {
                 .stencil_store_op(vk::AttachmentStoreOp::DONT_CARE)
                 .final_layout(end)
         };
-        let finished =
-            |samples| attachment(COLOR, samples, L::TRANSFER_SRC_OPTIMAL).store_op(vk::AttachmentStoreOp::STORE);
+        let finished = |samples| attachment(COLOR, samples, L::TRANSFER_SRC_OPTIMAL).store_op(store);
         let one = vk::SampleCountFlags::TYPE_1;
         let smooth = self.samples != one;
         let mut attachments = vec![
             if smooth { attachment(COLOR, self.samples, L::COLOR_ATTACHMENT_OPTIMAL) } else { finished(one) },
             attachment(DEPTH, self.samples, L::DEPTH_STENCIL_ATTACHMENT_OPTIMAL),
         ];
+        for a in &mut attachments {
+            if halfway {
+                *a = a.store_op(store);
+            }
+            if on {
+                *a = a.load_op(load).initial_layout(a.final_layout);
+            }
+        }
         if smooth {
             attachments.push(finished(one).load_op(vk::AttachmentLoadOp::DONT_CARE));
         }
@@ -562,19 +635,36 @@ impl Renderer {
             subpass = subpass.resolve_attachments(&into);
         }
         let subpass = [subpass];
-        // the copy to `pixels` waits for the last pixel drawn
-        let then_copy = [vk::SubpassDependency::default()
+        // a copy waits for the last pixel drawn
+        let mut waits = vec![vk::SubpassDependency::default()
             .src_subpass(0)
             .dst_subpass(vk::SUBPASS_EXTERNAL)
             .src_stage_mask(S::COLOR_ATTACHMENT_OUTPUT)
             .src_access_mask(A::COLOR_ATTACHMENT_WRITE)
             .dst_stage_mask(S::TRANSFER)
             .dst_access_mask(A::TRANSFER_READ)];
+        if halfway {
+            // and what is drawn next for the copy, and for what was drawn before it; both passes say
+            // so, or a pipeline made for one would not do for the other
+            waits.push(
+                vk::SubpassDependency::default()
+                    .src_subpass(vk::SUBPASS_EXTERNAL)
+                    .dst_subpass(0)
+                    .src_stage_mask(S::COLOR_ATTACHMENT_OUTPUT | S::LATE_FRAGMENT_TESTS | S::TRANSFER)
+                    .src_access_mask(A::COLOR_ATTACHMENT_WRITE | A::DEPTH_STENCIL_ATTACHMENT_WRITE)
+                    .dst_stage_mask(S::COLOR_ATTACHMENT_OUTPUT | S::EARLY_FRAGMENT_TESTS | S::LATE_FRAGMENT_TESTS)
+                    .dst_access_mask(
+                        A::COLOR_ATTACHMENT_READ
+                            | A::COLOR_ATTACHMENT_WRITE
+                            | A::DEPTH_STENCIL_ATTACHMENT_READ
+                            | A::DEPTH_STENCIL_ATTACHMENT_WRITE,
+                    ),
+            );
+        }
         let pass =
-            vk::RenderPassCreateInfo::default().attachments(&attachments).subpasses(&subpass).dependencies(&then_copy);
+            vk::RenderPassCreateInfo::default().attachments(&attachments).subpasses(&subpass).dependencies(&waits);
         // SAFETY: plain values; Drop frees the pass.
-        self.pass = unsafe { self.gpu.device.create_render_pass(&pass, None) }?;
-        Ok(())
+        Ok(unsafe { self.gpu.device.create_render_pass(&pass, None) }?)
     }
 
     /// The pictures a frame is drawn into, in place of those before.
@@ -585,12 +675,20 @@ impl Renderer {
         // what is made goes on the lists first, so a failure halfway leaves it to Drop
         let before = (self.images.len(), self.memory.len(), self.views.len());
         let pictures = self.target_pictures(width, height)?;
+        let drawn_into = before.2..self.views.len();
+        let behind = match self.onward != vk::RenderPass::null() {
+            true => self.copy_of(width, height).inspect_err(|_| {
+                // SAFETY: nothing uses it yet.
+                unsafe { pictures.1.free(&self.gpu.device) }
+            })?,
+            false => Default::default(),
+        };
         let d = &self.gpu.device;
         // SAFETY: the views match the pass, and the target frees the frame.
         let framebuffer = unsafe {
             let frame = vk::FramebufferCreateInfo::default()
                 .render_pass(self.pass)
-                .attachments(&self.views[before.2..])
+                .attachments(&self.views[drawn_into])
                 .width(width)
                 .height(height)
                 .layers(1);
@@ -601,6 +699,7 @@ impl Renderer {
             height,
             framebuffer,
             picture: pictures.0,
+            behind,
             images: self.images.split_off(before.0),
             memory: self.memory.split_off(before.1),
             views: self.views.split_off(before.2),
@@ -609,6 +708,27 @@ impl Renderer {
         // SAFETY: every run waits for its end, so the old one is not in use.
         unsafe { std::mem::replace(&mut self.target, made).free(d) };
         Ok(())
+    }
+
+    /// A picture of that size to copy the target into and read.
+    fn copy_of(&mut self, width: u32, height: u32) -> Result<(vk::Image, vk::ImageView)> {
+        let usage = vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::SAMPLED;
+        let image = self.image(COLOR, Shape::Flat, [width, height], 1, vk::SampleCountFlags::TYPE_1, usage)?;
+        Ok((image, self.view(image, Shape::Flat, COLOR, 1, false)?))
+    }
+
+    /// Names the copy of the target in a set.
+    fn show_behind(&self, set: vk::DescriptorSet, binding: u32) {
+        let image = [vk::DescriptorImageInfo::default()
+            .image_view(self.target.behind.1)
+            .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
+        let write = vk::WriteDescriptorSet::default()
+            .dst_set(set)
+            .dst_binding(binding)
+            .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+            .image_info(&image);
+        // SAFETY: every run waits for its end, so the set is not in use.
+        unsafe { self.gpu.device.update_descriptor_sets(&[write], &[]) };
     }
 
     /// The finished picture, and the memory it is copied to. The views stand in the pass's order.
@@ -715,6 +835,7 @@ impl Renderer {
             index_count: draw.index_count,
             instances: draw.instances,
             viewport: draw.state.viewport,
+            looks_behind: looks_behind(draw),
         })
     }
 
@@ -744,6 +865,11 @@ impl Renderer {
                 let Some(&s) = self.samplers.get(i) else { return scene_error(format!("no sampler {i}")) };
                 image[0] = vk::DescriptorImageInfo::default().sampler(s);
                 write.image_info(&image)
+            }
+            Resource::Behind => {
+                self.behind.push((set, b.binding));
+                self.show_behind(set, b.binding);
+                return Ok(());
             }
         };
         // SAFETY: the set is not in use: nothing has been drawn yet.
@@ -880,6 +1006,7 @@ impl Drop for Renderer {
             self.set_layouts.iter().for_each(|&x| d.destroy_descriptor_set_layout(x, None));
             self.target.free(d);
             d.destroy_render_pass(self.pass, None);
+            d.destroy_render_pass(self.onward, None);
             self.samplers.iter().for_each(|&x| d.destroy_sampler(x, None));
             self.views.iter().for_each(|&x| d.destroy_image_view(x, None));
             self.images.iter().for_each(|&x| d.destroy_image(x, None));
@@ -890,6 +1017,10 @@ impl Drop for Renderer {
     }
 }
 
+fn looks_behind(draw: &Draw) -> bool {
+    draw.bindings.iter().any(|b| b.resource == Resource::Behind)
+}
+
 fn set_count(draw: &Draw) -> u32 {
     draw.bindings.iter().map(|b| b.set + 1).max().unwrap_or(0)
 }
@@ -898,7 +1029,7 @@ fn kind(r: &Resource) -> vk::DescriptorType {
     match r {
         Resource::Uniform(_) => vk::DescriptorType::UNIFORM_BUFFER,
         Resource::Storage(_) => vk::DescriptorType::STORAGE_BUFFER,
-        Resource::Image { .. } => vk::DescriptorType::SAMPLED_IMAGE,
+        Resource::Image { .. } | Resource::Behind => vk::DescriptorType::SAMPLED_IMAGE,
         Resource::Sampler(_) => vk::DescriptorType::SAMPLER,
     }
 }

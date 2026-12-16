@@ -121,6 +121,8 @@ pub enum Resource {
         opaque: bool,
     },
     Sampler(usize),
+    /// What is drawn so far, the viewport of this draw in the top left corner.
+    Behind,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

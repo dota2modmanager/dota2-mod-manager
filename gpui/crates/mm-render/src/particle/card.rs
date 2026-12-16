@@ -82,6 +82,8 @@ pub struct Card {
     kind: Kind,
     pub over: Over,
     pub layers: Vec<Layer>,
+    /// How far it bends what is behind it; None for a card that is seen itself.
+    pub bend: Option<Number>,
     /// Drawn whatever is in front.
     pub through: bool,
     strength: Strength,
@@ -195,18 +197,22 @@ impl Card {
 
     fn whole(d: &Def) -> Result<Card, &'static str> {
         let kind = kind(d)?;
-        if d.flag("m_bRefract", false) {
-            return Err("cards that bend what is behind them");
-        }
         if d.flag("m_bOnlyRenderInEffectsBloomPass", false) {
             return Err("cards only the glow shows");
         }
         let over = over(d)?;
+        let bend = d.flag("m_bRefract", false).then(|| d.number("m_flRefractAmount", 0.1));
+        let mut layers = layers(d, over == Over::Modulate);
+        if bend.is_some() {
+            // the first is no colour, it says which way to bend
+            layers.iter_mut().take(1).for_each(|l| l.raw = true);
+        }
         let frames = d.flag("m_bAnimateInFPS", false);
         let sizes = [("m_flMinSize", 0.0), ("m_flStartFadeSize", 1e8), ("m_flEndFadeSize", 2e8), ("m_flMaxSize", 5000.0)];
         let scalar = |key: &str, or: f64| d.number(key, or);
         Ok(Card {
-            layers: layers(d, over == Over::Modulate),
+            layers,
+            bend,
             through: d.flag("m_bDisableZBuffering", false),
             strength: Strength::read(*d),
             radius: scalar("m_flRadiusScale", 1.0),
@@ -270,7 +276,9 @@ impl Card {
             Kind::Sprite(way) => vertex.push(("S_PARTICLE_ORIENTATION", way)),
             Kind::Trail | Kind::Rope => both.push(("S_DRAW_AS_TRAIL", 1)),
         }
-        let mut pixel = vec![("S_BLENDFRAMES_SEQ0", 1), ("D_FASTPATH", 1)];
+        let mut pixel = vec![("S_BLENDFRAMES_SEQ0", 1)];
+        // the fast path was never made for one that bends
+        pixel.push(if self.bend.is_some() { ("S_REFRACT", 1) } else { ("D_FASTPATH", 1) });
         pixel.push(match self.over {
             Over::Modulate => ("S_MOD2X", 1),
             Over::Alpha(_) => ("S_SATURATE_COLOR_PRE_ALPHA_BLEND", 1),
@@ -326,7 +334,7 @@ impl Card {
         };
         put(&mut pixel, 0, &[of(&self.add_self), of(&self.overbright), -1000.0, 1000.0]);
         put(&mut pixel, 16, &[1.0, 1.0, 1.0, hides]);
-        put(&mut pixel, 32, &[1.0, 0.0, 1.0, 1.0]);
+        put(&mut pixel, 32, &[self.bend.as_ref().map_or(1.0, of), 0.0, 1.0, 1.0]);
         put(&mut pixel, 64, &[1.0; 4]);
         put(&mut pixel, 96, &[1000.0, 0.0, 0.0, -1000.0]);
         put(&mut pixel, 112, &[0.0, 0.0, 0.0, 1.0]);
