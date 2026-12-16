@@ -221,6 +221,9 @@ pub fn hero_of<'a>(heroes: &'a [String], name: &str) -> Option<&'a str> {
     let hay = name.to_lowercase();
     heroes.iter().map(String::as_str).find(|h| {
         let needle = h.to_lowercase();
+        if needle.is_empty() {
+            return false;
+        }
         let (first, last) = (needle.chars().next(), needle.chars().last());
         hay.match_indices(&needle).any(|(at, _)| {
             let before = hay[..at].chars().last();
@@ -402,6 +405,7 @@ pub struct Installed {
     pub name: SharedString,
     /// what kind of mod it is, as the row's meta line says it
     pub sub: SharedString,
+    #[allow(dead_code)]
     pub pak: SharedString,
     pub preview: Option<String>,
     pub enabled: bool,
@@ -442,10 +446,12 @@ pub struct Installed {
 #[derive(Clone)]
 pub struct Member {
     pub id: String,
+    pub category_id: String,
     pub name: String,
     pub style_label: Option<String>,
     pub enabled: bool,
     pub meta: String,
+    #[allow(dead_code)]
     pub preview: Option<String>,
 }
 
@@ -619,6 +625,7 @@ pub fn installed_from(list: &Value, catalog: &CatalogData) -> (Vec<Installed>, V
                         let mc = x["categoryId"].as_str().unwrap_or("");
                         Member {
                             id: x["id"].as_str().unwrap_or("").to_string(),
+                            category_id: mc.to_string(),
                             name: x["name"].as_str().unwrap_or("?").to_string(),
                             style_label: x["styleLabel"].as_str().filter(|s| !s.is_empty()).map(str::to_string),
                             enabled: x["enabled"].as_bool().unwrap_or(true),
@@ -724,6 +731,7 @@ pub struct Toggle {
 #[derive(Default)]
 pub struct SettingsView {
     pub game_path: Option<String>,
+    pub dota_path_valid: bool,
     pub game_lang: String,
     pub ui_lang: String,
     pub theme: String,
@@ -765,6 +773,7 @@ pub fn settings_from(v: &Value) -> SettingsView {
     let toggle = |key| Toggle { key, on: v[key].as_bool().unwrap_or(false) };
     let mut view = SettingsView {
         game_path: v["dotaGamePath"].as_str().map(str::to_string),
+        dota_path_valid: v["dotaPathValid"].as_bool().unwrap_or(false),
         game_lang: s("langSuffix", "english"),
         ui_lang: s("uiLang", "en"),
         theme: s("theme", "ursa"),
@@ -810,7 +819,7 @@ pub fn search(catalog: &CatalogData, query: &str) -> Vec<ModCard> {
 
 /// "Aug 30, 2025" for a catalog date in Unix seconds (days to a civil date, Howard Hinnant's way).
 pub fn short_date(unix: f64) -> Option<String> {
-    if unix <= 0. {
+    if !unix.is_finite() || unix <= 0. {
         return None;
     }
     let z = (unix / 86_400.).floor() as i64 + 719_468;

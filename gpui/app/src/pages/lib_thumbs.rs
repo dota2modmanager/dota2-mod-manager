@@ -268,20 +268,33 @@ impl Shell {
     }
 
     /// Thumb.tsx ArcanaThumb: the set's art in the record's colour, or the item's own icon where the
-    /// game keeps no plain picture of it.
+    /// game keeps no plain picture of it. Tinted off the UI thread so decoding/re-encoding never stalls a frame.
     fn arcana_tile(&mut self, colour: Rgb, set: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
         let slot = format!("arcana:{set}:{colour:?}");
-        if let Some(Slot::Ready(i)) = self.previews.slots.get(&slot) {
-            return Some(i.clone());
+        match self.previews.slots.get(&slot) {
+            Some(Slot::Ready(i)) => return Some(i.clone()),
+            Some(_) => return None,
+            None => {}
         }
         let (art, name) = self.lib.arcana.as_ref()?.get(set)?.clone();
         let base = match art {
             Some(i) => i,
             None => self.item_icon(&name, cx)?,
         };
-        let out = super::studio_arcana::coloured(&base, colour, set).unwrap_or(base);
-        self.previews.slots.insert(slot, Slot::Ready(out.clone()));
-        Some(out)
+        self.previews.slots.insert(slot.clone(), Slot::Loading);
+        let set_name = set.to_string();
+        cx.spawn(async move |this, cx| {
+            let out = cx
+                .background_executor()
+                .spawn(async move { super::studio_arcana::coloured(&base, colour, &set_name).unwrap_or(base) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.previews.slots.insert(slot, Slot::arrived(Some(out)));
+                cx.notify();
+            });
+        })
+        .detach();
+        None
     }
 
     /// A tile's content. `glyph` stands in while there is no picture; none means an empty box.

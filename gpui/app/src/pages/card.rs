@@ -31,7 +31,10 @@ pub fn mtag(word: impl Into<SharedString>) -> Div {
 
 impl Shell {
     pub fn is_installed(&self, m: &ModCard) -> bool {
-        self.installed.iter().any(|i| i.category_id == m.cat_id && i.catalog_name == m.name.as_ref())
+        self.installed.iter().any(|i| {
+            (i.category_id == m.cat_id && i.catalog_name == m.name.as_ref())
+                || (i.pack && i.members.iter().any(|x| x.category_id == m.cat_id && x.name == m.name.as_ref()))
+        })
     }
 
     pub fn mod_card(&mut self, key: impl Into<gpui::ElementId>, m: &ModCard, with_cat: bool, cx: &mut Context<Self>) -> Stateful<Div> {

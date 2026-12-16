@@ -201,6 +201,9 @@ fn part_name(id: &str) -> String {
     }
 }
 
+/// A panel held on the plan: its name, where it was taken, and where it lay.
+type Held = (String, [f32; 2], i32, i32);
+
 pub struct HudUi {
     read: bool,
     parts: Vec<Part>,
@@ -211,7 +214,7 @@ pub struct HudUi {
     hud_mod: Option<String>,
     building: bool,
     /// a drag gesture on the plan: Some(Some(...)) dragging a panel, Some(None) pressed on empty space
-    drag: Option<Option<(String, [f32; 2], i32, i32)>>,
+    drag: Option<Option<Held>>,
     hex: Option<Entity<TextInput>>,
 }
 

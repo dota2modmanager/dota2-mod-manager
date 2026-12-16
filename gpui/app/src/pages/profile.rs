@@ -612,6 +612,7 @@ impl Shell {
                     // the chip and the profile are read again from the settings at once
                     this.load_settings(cx);
                     this.profile_visit(cx);
+                    this.refresh_community_account(cx);
                 }
                 Err(e) => this.toast(e, crate::chrome::ToastKind::Error, cx),
             }
@@ -628,6 +629,7 @@ impl Shell {
                 Ok(_) => {
                     this.load_settings(cx);
                     this.profile_visit(cx);
+                    this.refresh_community_account(cx);
                 }
                 Err(e) => this.toast(e, crate::chrome::ToastKind::Error, cx),
             });

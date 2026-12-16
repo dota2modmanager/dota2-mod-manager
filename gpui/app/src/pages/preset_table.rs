@@ -27,7 +27,7 @@ impl Shell {
             then(self, true, cx);
             return;
         }
-        if self.settings.game_path.is_none() {
+        if !self.settings.dota_path_valid {
             self.toast(L!("Сначала укажи путь к Dota 2 в настройках"), ToastKind::Info, cx);
             then(self, false, cx);
             return;

@@ -51,6 +51,7 @@ pub struct Rankable {
 pub struct CommunityState {
     pub list: Option<Value>,
     pub loading: bool,
+    pub init_attempted: bool,
     pub error: Option<String>,
     pub query: String,
     pub sort: String,
@@ -63,7 +64,7 @@ pub struct CommunityState {
 
 impl Default for CommunityState {
     fn default() -> Self {
-        Self { list: None, loading: false, error: None, query: String::new(), sort: "top".into(), table: "all".into(), shown: PAGE, fetched_at: None, take_busy: None }
+        Self { list: None, loading: false, init_attempted: false, error: None, query: String::new(), sort: "top".into(), table: "all".into(), shown: PAGE, fetched_at: None, take_busy: None }
     }
 }
 
@@ -171,17 +172,19 @@ impl Shell {
         let have = self.preset_ui.community.list.is_some();
         let loading = self.preset_ui.community.loading;
         if !have {
-            if loading {
+            if loading || (self.preset_ui.community.init_attempted && !force) {
                 return;
             }
+            self.preset_ui.community.init_attempted = true;
             self.preset_ui.community.loading = true;
+            cx.notify();
             self.call("community:list", vec![json!(false)], cx, |this, r, cx| {
                 this.preset_ui.community.loading = false;
                 if let Ok(v) = r {
                     this.preset_ui.community.list = Some(v);
                     this.preset_ui.community.fetched_at = Some(Instant::now());
+                    this.load_community(true, cx);
                 }
-                this.load_community(true, cx);
             });
             return;
         }
@@ -190,8 +193,13 @@ impl Shell {
         if !enabled || loading || (!force && !stale) {
             return;
         }
+        self.fetch_community_fresh(cx);
+    }
+
+    fn fetch_community_fresh(&mut self, cx: &mut Context<Self>) {
         self.preset_ui.community.loading = true;
         self.preset_ui.community.fetched_at = Some(Instant::now());
+        cx.notify();
         self.call("community:list", vec![json!(true)], cx, |this, r, _cx| {
             this.preset_ui.community.loading = false;
             match r {
@@ -205,7 +213,15 @@ impl Shell {
         });
     }
 
-    /// views/presets/community.ts signIn: the title bar's Discord sign-in, then a fresh list.
+    /// views/presets/community.ts mm:account listener: refresh community state after sign-in or out.
+    pub fn refresh_community_account(&mut self, cx: &mut Context<Self>) {
+        if self.community_enabled() {
+            self.fetch_community_fresh(cx);
+        }
+    }
+
+    /// views/presets/community.ts signIn: the title bar's Discord sign-in, then wait for a fresh
+    /// list before running `then` so `canPublish`, `vote`, and `mine` reflect the signed-in account.
     fn ensure_signed_in(&mut self, cx: &mut Context<Self>, then: impl FnOnce(&mut Shell, bool, &mut Context<Self>) + 'static) {
         if self.community_signed_in() {
             then(self, true, cx);
@@ -216,8 +232,21 @@ impl Shell {
             Ok(v) => {
                 this.toast(L!("Привет, {0}", v["account"]["username"].as_str().unwrap_or("")), ToastKind::Ok, cx);
                 this.load_settings(cx);
-                this.load_community(true, cx);
-                then(this, true, cx);
+                this.preset_ui.community.loading = true;
+                this.preset_ui.community.fetched_at = Some(Instant::now());
+                cx.notify();
+                this.call("community:list", vec![json!(true)], cx, move |this, r, cx| {
+                    this.preset_ui.community.loading = false;
+                    match r {
+                        Ok(v) => {
+                            this.preset_ui.community.error = v["error"].as_str().map(str::to_string);
+                            this.preset_ui.community.list = Some(v);
+                        }
+                        Err(e) => this.preset_ui.community.error = Some(e),
+                    }
+                    let ok = this.community_signed_in();
+                    then(this, ok, cx);
+                });
             }
             Err(e) => {
                 this.toast(e, ToastKind::Error, cx);
@@ -279,6 +308,9 @@ impl Shell {
             }
             let Some(list) = this.preset_ui.community.list.as_ref() else { return };
             let Some(p) = list["presets"].as_array().into_iter().flatten().find(|x| x["id"].as_str() == Some(id.as_str())) else { return };
+            if p["mine"].as_bool() == Some(true) {
+                return;
+            }
             let (was, up, down) = (p["vote"].as_i64().unwrap_or(0), p["likes"].as_i64().unwrap_or(0), p["dislikes"].as_i64().unwrap_or(0));
             let now = next_vote(was, pressed);
             let (mu, md) = revote(up, down, was, now);
@@ -296,7 +328,11 @@ impl Shell {
 
     /// communityActions.take: somebody's preset added as a received one and put on.
     pub fn community_take(&mut self, id: String, cx: &mut Context<Self>) {
+        if self.preset_ui.community.take_busy.is_some() {
+            return;
+        }
         self.preset_ui.community.take_busy = Some(id.clone());
+        cx.notify();
         self.call("community:take", vec![json!(id)], cx, move |this, r, cx| {
             this.preset_ui.community.take_busy = None;
             match r {
@@ -311,11 +347,16 @@ impl Shell {
                     for e in v["errors"].as_array().into_iter().flatten().filter_map(Value::as_str).take(3) {
                         this.toast(e.to_string(), ToastKind::Info, cx);
                     }
-                    this.load_community(false, cx);
-                    this.load_library(cx);
                 }
                 Err(e) => this.toast(e, ToastKind::Error, cx),
             }
+            // community:list(false) recomputes `taken` locally without waiting for FRESH_MS
+            this.call("community:list", vec![json!(false)], cx, |this, r, _| {
+                if let Ok(v) = r {
+                    this.preset_ui.community.list = Some(v);
+                }
+            });
+            this.load_library(cx);
         });
     }
 
@@ -357,7 +398,7 @@ impl Shell {
                     L!("Опубликовано в «Пресетах сообщества»")
                 };
                 this.toast(text, ToastKind::Ok, cx);
-                this.load_community(true, cx);
+                this.fetch_community_fresh(cx);
                 this.load_presets(cx);
             }
             Err(e) => this.toast(e, ToastKind::Error, cx),
@@ -656,7 +697,7 @@ impl Shell {
                 .when(!busy && !on, |d| d.on_click(cx.listener(move |this, _, _, cx| this.community_take(take_id.clone(), cx))))
         };
 
-        let inside_entries = Self::community_inside_entries(p);
+        let inside_entries = self.community_inside_entries(p);
         let inside_id = format!("comm:{id}");
 
         div()

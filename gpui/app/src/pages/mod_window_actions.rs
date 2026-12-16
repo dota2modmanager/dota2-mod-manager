@@ -37,7 +37,7 @@ impl Shell {
         self.mod_info.reset(key.clone());
         let custom = card.custom;
         if custom {
-            self.mod_info.raw = super::custom_packs::raw_of(&card.name);
+            self.mod_info.raw = super::custom_packs::raw_of(&self.custom_packs, &card.name);
         }
         let key2 = key.clone();
         let (cat, name) = (card.cat_id.clone(), card.name.to_string());
@@ -144,19 +144,10 @@ impl Shell {
         });
     }
 
-    /// The library record of the open mod in its picked look, and the pack it lies in, if any.
-    pub fn open_mod_rec(&self) -> Option<&crate::data::Installed> {
+    /// The library record (or pack member) of the open mod in its picked look.
+    pub fn open_mod_rec(&self) -> Option<super::mod_window::InstalledHit> {
         let m = self.modal.as_ref()?;
         self.installed_as(&m.card, style_label(&m.card, m.style).as_deref())
-    }
-
-    /// mod-window.ts uninstall/enable: a mod inside a pack leaves the pack or is switched there,
-    /// the pack is rebuilt without it (packs:removeMember, packs:setMemberEnabled).
-    pub fn pack_of(&self, rec_id: &str) -> Option<(String, String)> {
-        self.installed
-            .iter()
-            .find(|p| p.pack && p.members.iter().any(|x| x.id == rec_id))
-            .map(|p| (p.id.clone(), p.name.to_string()))
     }
 
     /// install.ts doInstall / installPack: one mod, or the pack's members one after another.
@@ -172,21 +163,27 @@ impl Shell {
             return;
         }
         // install.ts: nothing goes into the game until its folder is named
-        if card.cat_id != "tools" && self.settings.game_path.is_none() {
+        if card.cat_id != "tools" && !self.settings.dota_path_valid {
             self.toast(L!("Сначала укажи путь к Dota 2 в настройках"), ToastKind::Info, cx);
             return;
         }
         let Some(mm) = self.modal.as_mut() else { return };
         mm.installing = true;
+        let modal_key = fav_key(&card.cat_id, &card.name);
         let payload = install_payload(&card, style);
         let name = card.name.to_string();
         let is_tool = card.cat_id == "tools";
-        self.call("mods:install", vec![payload], cx, move |this, r, cx| {
-            if let Some(mm) = this.modal.as_mut() {
+        // call_raw: mm-core returns `{ error, already: true }` when already installed (owner_mods.rs:295)
+        self.call_raw("mods:install", vec![payload], cx, move |this, r, cx| {
+            if let Some(mm) = this.modal.as_mut().filter(|mm| fav_key(&mm.card.cat_id, &mm.card.name) == modal_key) {
                 mm.installing = false;
             }
             match r {
                 Err(e) => this.toast(format!("{name}: {e}"), ToastKind::Error, cx),
+                Ok(v) if v["already"] == true => {}
+                Ok(v) if v["error"].is_string() => {
+                    this.toast(format!("{name}: {}", v["error"].as_str().unwrap_or("")), ToastKind::Error, cx);
+                }
                 Ok(v) => {
                     let joined = |k: &str| {
                         v[k].as_array().into_iter().flatten().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", ")
@@ -223,12 +220,16 @@ impl Shell {
 
     /// installPack: the members kept, each put in one after another, one toast at the end.
     fn pack_install_start(&mut self, cx: &mut gpui::Context<Self>) {
-        if self.modal.is_none() {
+        let Some(m) = self.modal.as_ref() else { return };
+        if !self.settings.dota_path_valid {
+            self.toast(L!("Сначала укажи путь к Dota 2 в настройках"), ToastKind::Info, cx);
             return;
         }
+        let pack_name = m.card.name.to_string();
+        let pack_key = fav_key(&m.card.cat_id, &m.card.name);
         let Some(raw) = self.mod_info.raw.as_ref() else { return };
         let excluded = self.mod_info.pack_excluded.clone();
-        let mut run = PackRun { left: vec![], ok: 0, skip: 0, fail: 0, reasons: vec![] };
+        let mut run = PackRun { name: pack_name, key: pack_key, left: vec![], ok: 0, skip: 0, fail: 0, reasons: vec![] };
         for name in pack_names(raw) {
             if excluded.contains(&name) {
                 continue;
@@ -242,7 +243,8 @@ impl Shell {
             // install.ts installMany: a mod with styles keeps everything per style
             let style = if card.file.is_none() && !card.styles.is_empty() { 0 } else { usize::MAX };
             let label = if style == usize::MAX { None } else { style_label(&card, style) };
-            if self.installed_as(&card, label.as_deref()).is_some() {
+            let file_ref = if style == usize::MAX { card.file.as_deref() } else { card.styles.get(style).and_then(|s| s.file.as_deref()).or(card.file.as_deref()) };
+            if target_of(file_ref).is_none() || self.installed_as(&card, label.as_deref()).is_some() {
                 run.skip += 1;
                 continue;
             }
@@ -267,10 +269,15 @@ impl Shell {
             return;
         };
         let payload = install_payload(&entry.card, entry.style);
-        self.call("mods:install", vec![payload], cx, |this, r, cx| {
+        // call_raw: already-installed members answer `{ error, already: true }` and count as skipped
+        self.call_raw("mods:install", vec![payload], cx, |this, r, cx| {
             if let Some(run) = this.mod_info.pack_run.as_mut() {
                 match r {
                     Ok(v) if v["already"] == true => run.skip += 1,
+                    Ok(v) if v["error"].is_string() => {
+                        run.fail += 1;
+                        run.reasons.push(v["error"].as_str().unwrap_or("").to_string());
+                    }
                     Ok(_) => run.ok += 1,
                     Err(e) => {
                         run.fail += 1;
@@ -284,10 +291,10 @@ impl Shell {
 
     fn pack_install_done(&mut self, cx: &mut gpui::Context<Self>) {
         let Some(run) = self.mod_info.pack_run.take() else { return };
-        if let Some(mm) = self.modal.as_mut() {
+        if let Some(mm) = self.modal.as_mut().filter(|mm| fav_key(&mm.card.cat_id, &mm.card.name) == run.key) {
             mm.installing = false;
         }
-        let name = self.modal.as_ref().map(|m| m.card.name.to_string()).unwrap_or_default();
+        let name = run.name;
         let fail_part = if run.fail > 0 { L!(", ошибок {0}", run.fail) } else { String::new() };
         let why = if run.fail > 0 { format!(". {}", reasons(&run.reasons)) } else { String::new() };
         self.toast(
@@ -308,8 +315,7 @@ impl Shell {
 
     fn remove_open_mod_do(&mut self, cx: &mut gpui::Context<Self>) {
         let Some(rec) = self.open_mod_rec() else { return };
-        let (id, name) = (rec.id.clone(), rec.name.to_string());
-        let pack = self.pack_of(&id);
+        let (id, name, pack) = (rec.id, rec.name, rec.pack);
         let (channel, args) = match pack {
             Some((p, _)) => ("packs:removeMember", vec![json!(p), json!(id)]),
             None => ("mods:remove", vec![json!(id)]),
@@ -326,8 +332,7 @@ impl Shell {
     /// mod-window.ts enable: the switched-off mod comes back, in its pack when it lies in one.
     pub fn enable_open_mod(&mut self, cx: &mut gpui::Context<Self>) {
         let Some(rec) = self.open_mod_rec() else { return };
-        let (id, name) = (rec.id.clone(), rec.name.to_string());
-        let pack = self.pack_of(&id);
+        let (id, name, pack) = (rec.id, rec.name, rec.pack);
         let (channel, args) = match pack {
             Some((p, _)) => ("packs:setMemberEnabled", vec![json!(p), json!(id), json!(true)]),
             None => ("mods:setEnabled", vec![json!(id), json!(true)]),
@@ -385,7 +390,8 @@ impl Shell {
     pub fn load_mod_sounds(&mut self, cx: &mut gpui::Context<Self>) {
         let Some(m) = self.modal.as_ref() else { return };
         let card = m.card.clone();
-        let file = target_of(card.styles.get(m.style).and_then(|s| s.file.as_deref()).or(card.file.as_deref())).map(str::to_string);
+        let style_ix = m.style;
+        let file = target_of(card.styles.get(style_ix).and_then(|s| s.file.as_deref()).or(card.file.as_deref())).map(str::to_string);
         if !sounds_for(&card.cat_id, file.as_deref()) {
             return;
         }
@@ -394,7 +400,7 @@ impl Shell {
         let cat = card.cat_id.clone();
         self.mod_info.sounds = Sounds::Wait;
         self.call("catalog:modSounds", vec![json!(cat), json!(file)], cx, move |this, r, cx| {
-            if !this.mod_info.current(&key) {
+            if !this.mod_info.current(&key) || this.modal.as_ref().is_none_or(|m| m.style != style_ix || m.closing.is_some()) {
                 return;
             }
             match r {
@@ -422,7 +428,8 @@ impl Shell {
     pub fn probe_mod_sound(&mut self, path: String, cx: &mut gpui::Context<Self>) {
         let Some(m) = self.modal.as_ref() else { return };
         let card = m.card.clone();
-        let file = target_of(card.styles.get(m.style).and_then(|s| s.file.as_deref()).or(card.file.as_deref())).map(str::to_string);
+        let style_ix = m.style;
+        let file = target_of(card.styles.get(style_ix).and_then(|s| s.file.as_deref()).or(card.file.as_deref())).map(str::to_string);
         let Some(file) = file else { return };
         // a second click on the sound that plays stops it (SoundList.tsx)
         if crate::sound::playing_tag().as_deref() == Some(path.as_str()) {
@@ -439,7 +446,7 @@ impl Shell {
         }
         let of = path.clone();
         self.call("catalog:modSound", vec![json!(cat), json!(file), json!(path)], cx, move |this, r, cx| {
-            if !this.mod_info.current(&key) {
+            if !this.mod_info.current(&key) || this.modal.as_ref().is_none_or(|m| m.style != style_ix || m.closing.is_some()) {
                 return;
             }
             let info = match r {
@@ -517,8 +524,17 @@ impl Shell {
     /// mod-window.ts showAuthor: this category narrowed to the author's mods.
     pub fn show_author_mod(&mut self, name: String, cx: &mut gpui::Context<Self>) {
         let cat = self.modal.as_ref().map(|m| m.card.cat_id.clone());
+        self.category = cat.clone();
+        self.cat.all_recent = false;
         self.cat.author = name;
-        self.category = cat;
+        self.cat.installed_only = false;
+        self.cat.fav_only = false;
+        self.cat.tags.clear();
+        if cat.as_deref() == Some("heroes") {
+            self.cat.hero.clear();
+            self.cat.hero_list = true;
+        }
+        self.search_input.update(cx, |input, cx| input.set_text("", cx));
         self.page = crate::Page::Catalog;
         self.close_mod(cx);
     }

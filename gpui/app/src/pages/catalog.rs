@@ -94,14 +94,15 @@ impl Shell {
                 None => self.front_page(window, cx).into_any_element(),
                 Some(id) if id == "favorites" => {
                     let favs = self.settings.favorites.clone();
-                    let mods: Vec<ModCard> = self
-                        .catalog
-                        .categories
-                        .iter()
-                        .flat_map(|c| c.mods.iter())
-                        .filter(|m| favs.contains(&format!("{}|{}", m.cat_id, m.name)))
-                        .cloned()
-                        .collect();
+                    let mods: Vec<ModCard> = self.shown(
+                        self.catalog
+                            .categories
+                            .iter()
+                            .flat_map(|c| c.mods.iter())
+                            .filter(|m| favs.contains(&format!("{}|{}", m.cat_id, m.name)))
+                            .cloned()
+                            .collect(),
+                    );
                     self.list_screen("favorites", L!("Избранное"), None, mods, true, false, window, cx)
                 }
                 Some(id) => self.category_screen(&id, window, cx),
@@ -192,7 +193,13 @@ impl Shell {
                 .map(|c| (c.id.clone(), c.label.clone()))
                 .collect();
             if si == RAIL_SECTIONS.len() - 1 {
-                present.extend(unknown.iter().filter_map(|id| self.catalog.category(id)).map(|c| (c.id.clone(), c.label.clone())));
+                present.extend(
+                    unknown
+                        .iter()
+                        .filter_map(|id| self.catalog.category(id))
+                        .filter(|c| self.settings.show_adult || c.mods.iter().any(|m| !m.adult()))
+                        .map(|c| (c.id.clone(), c.label.clone())),
+                );
             }
             if present.is_empty() {
                 continue;

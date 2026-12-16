@@ -145,6 +145,7 @@ impl Shell {
     /// shareSheet's file way: the plan of what travels, then the pre-flight window.
     fn share_file(&mut self, id: String, cx: &mut Context<Self>) {
         self.preset_ui.share = None;
+        cx.notify();
         self.call("presets:exportPlan", vec![json!(id)], cx, move |this, r, cx| match r {
             Ok(v) => {
                 let entries = v["entries"].as_array().cloned().unwrap_or_default();
@@ -196,6 +197,7 @@ impl Shell {
         let author = self.preset_ui.share_author.as_ref().map(|i| i.read(cx).text().trim().to_string()).unwrap_or_default();
         let note = self.preset_ui.share_note.as_ref().map(|i| i.read(cx).text().trim().to_string()).unwrap_or_default();
         self.preset_ui.share = None;
+        cx.notify();
         self.call("presets:export", vec![json!(id), json!({ "skip": skip, "author": author, "note": note })], cx, |this, r, cx| match r {
             Ok(v) if v["cancelled"] == true => {}
             Ok(v) => this.toast(L!("Пресет сохранён · {0} МБ", fmt_mb(v["size"].as_f64().unwrap_or(0.))), ToastKind::Ok, cx),
@@ -271,7 +273,7 @@ impl Shell {
                     .child(hint(L!("Пресет уже опубликован: его видят все в разделе «Пресеты сообщества».")))
                     .child(div().mt(px(8.)).child(
                         btn("shareUnpublish", Btn::Danger, Size::Md, Some("cloud_off"), L!("Снять с публикации"))
-                            .on_click(cx.listener(move |this, _, window, cx| { this.preset_ui.share = None; this.community_unpublish(un_id.clone(), false, window, cx); })),
+                            .on_click(cx.listener(move |this, _, window, cx| { this.preset_ui.share = None; cx.notify(); this.community_unpublish(un_id.clone(), false, window, cx); })),
                     ))
             } else {
                 let pub_id = id.clone();
@@ -283,6 +285,7 @@ impl Shell {
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 let about = this.preset_ui.share_about.as_ref().map(|i| i.read(cx).text().trim().to_string()).unwrap_or_default();
                                 this.preset_ui.share = None;
+                                cx.notify();
                                 this.community_publish(pub_id.clone(), Some(about), window, cx);
                             })),
                     ))

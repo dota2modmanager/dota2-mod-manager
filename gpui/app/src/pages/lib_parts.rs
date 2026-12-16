@@ -34,7 +34,12 @@ impl Shell {
     /// record-actions.ts menuFor "Предметы пака": read the pack's items, then open the window.
     pub(crate) fn open_parts(&mut self, id: String, cx: &mut Context<Self>) {
         let name = self.installed.iter().find(|m| m.id == id).map(|m| m.name.to_string()).unwrap_or_default();
+        self.lib.parts_gen = self.lib.parts_gen.wrapping_add(1);
+        let seq = self.lib.parts_gen;
         self.call("mods:parts", vec![json!(id)], cx, move |this, r, cx| {
+            if this.page != crate::Page::MyMods || this.lib.parts_gen != seq {
+                return;
+            }
             let v = match r {
                 Ok(v) => v,
                 Err(e) => return this.toast(format!("{name}: {e}"), ToastKind::Error, cx),
@@ -68,22 +73,26 @@ impl Shell {
             d.busy = true;
         }
         let n = off.len();
+        let target_id = id.clone();
         self.call("mods:setParts", vec![json!(id), json!(off)], cx, move |this, r, cx| {
+            let same = matches!(&this.lib.overlay, Some(LibOverlay::Parts(d)) if d.id == target_id);
             match r {
                 Err(e) => {
                     this.toast(format!("{name}: {e}"), ToastKind::Error, cx);
-                    if let Some(LibOverlay::Parts(d)) = &mut this.lib.overlay {
+                    if same && let Some(LibOverlay::Parts(d)) = &mut this.lib.overlay {
                         d.busy = false;
                     }
                 }
                 Ok(v) if v["error"].is_string() => {
                     this.toast(format!("{name}: {}", v["error"].as_str().unwrap_or("")), ToastKind::Error, cx);
-                    if let Some(LibOverlay::Parts(d)) = &mut this.lib.overlay {
+                    if same && let Some(LibOverlay::Parts(d)) = &mut this.lib.overlay {
                         d.busy = false;
                     }
                 }
                 Ok(_) => {
-                    this.lib.overlay = None;
+                    if same {
+                        this.lib.overlay = None;
+                    }
                     this.toast(
                         if n > 0 { L!("«{0}»: выключено предметов: {1}", name, n) } else { L!("«{0}»: все предметы снова включены", name) },
                         ToastKind::Ok,

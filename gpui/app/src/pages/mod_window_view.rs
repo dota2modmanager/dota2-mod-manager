@@ -7,7 +7,7 @@ use super::mod_window_info::{
     category_note, clock, creator_of, extra_links, fmt_date, is_pack, pack_names, sound_label, sounds_for, state_keys, target_of, SoundInfo, Sounds,
 };
 use super::widgets::{btn, Btn, Size};
-use crate::data::{self, ModCard, TagKind};
+use crate::data::{self, ModCard};
 use crate::icons::icon;
 use crate::theme::*;
 use crate::{L, Shell};
@@ -96,11 +96,7 @@ impl Shell {
         let file = style.and_then(|s| s.file.as_deref()).or(card.file.as_deref());
         let target = target_of(file).map(str::to_string);
         // the record's own facts, taken out to keep the borrow short
-        let rec = self.open_mod_rec().map(|r| {
-            let covered = r.tags.iter().find(|t| t.kind == TagKind::Covered).map(|t| t.title.clone());
-            let schema_off = r.tags.iter().any(|t| t.kind == TagKind::Warn && t.icon == Some("error"));
-            (r.id.clone(), r.enabled, covered, schema_off, r.pre_patch)
-        });
+        let rec = self.open_mod_rec();
         let key = super::mod_window_info::fav_key(&card.cat_id, &card.name);
         let fav = self.settings.favorites.contains(&key);
         let (likes, liked) = self.likes.of(card);
@@ -187,7 +183,7 @@ impl Shell {
         let mut acts = div().flex().items_center().gap_2().when(narrow, |d| d.flex_wrap());
         let tall = |b: gpui::Stateful<gpui::Div>| b.h(px(40.)).px(px(24.));
         let open_link = |label: String, cx: &mut Context<Self>| {
-            let url = card.file.clone().unwrap_or_default();
+            let url = file.map(str::to_string).unwrap_or_default();
             tall(btn("modal-link", Btn::Plain, Size::Md, Some("open_in_new"), label)).on_click(cx.listener(move |this, _, _, cx| this.open_mod_url(url.clone(), cx)))
         };
         let remove = |cx: &mut Context<Self>| {
@@ -205,7 +201,7 @@ impl Shell {
                     .child(remove(cx));
             } else if target.is_some() {
                 acts = acts.child(install(if installing { L!("Скачивание…") } else { L!("Скачать") }, "download", installing, cx));
-            } else if card.file.is_some() {
+            } else if file.is_some() {
                 acts = acts.child(open_link(L!("Открыть сайт"), cx));
             }
         } else if pack {
@@ -217,7 +213,7 @@ impl Shell {
             } else {
                 acts = acts.child(install(if installing { L!("Установка…") } else { L!("Установить") }, "download", installing, cx));
             }
-        } else if card.file.is_some() {
+        } else if file.is_some() {
             acts = acts.child(open_link(L!("Открыть ссылку"), cx));
         }
         let head = div()
@@ -310,6 +306,7 @@ impl Shell {
                                 if let Some(m) = this.modal.as_mut() {
                                     m.style = ix;
                                 }
+                                crate::sound::stop();
                                 // the sounds of another look are another list
                                 if !matches!(this.mod_info.sounds, Sounds::Idle) {
                                     this.mod_info.sounds = Sounds::Idle;
@@ -367,7 +364,7 @@ impl Shell {
             for (ix, name) in pack_names(raw).into_iter().enumerate() {
                 let hit = self.catalog.categories.iter().flat_map(|c| &c.mods).find(|c| c.name.to_lowercase() == name.to_lowercase()).cloned();
                 let dropped = self.mod_info.pack_excluded.contains(&name);
-                let there = hit.as_ref().is_some_and(|h| self.installed_as(h, None).is_some() || h.styles.iter().any(|s| self.installed_as(h, Some(&s.label)).is_some()));
+                let there = hit.as_ref().is_some_and(|h| self.is_installed(h));
                 let sub = match &hit {
                     Some(h) => format!("{}{}", h.cat_label, if there { L!(" · установлен") } else { String::new() }),
                     None => L!("не найден в каталоге"),
@@ -430,15 +427,15 @@ impl Shell {
             );
         }
 
-        if !pack && !rec.as_ref().is_some_and(|r| r.4) {
+        if !pack && !rec.as_ref().is_some_and(|r| r.pre_patch) {
             let look = style.map(|s| s.label.to_string());
             if let Some(n) = self.patch_note(&card.cat_id, &card.name, look, cx) {
                 about.push(n);
             }
         }
-        if let Some((id, enabled, covered, schema_off, pre_patch)) = rec.as_ref() {
-            let packed = self.pack_of(id);
-            for k in state_keys(*enabled, packed.is_some(), covered.is_some(), *schema_off, *pre_patch) {
+        if let Some(r) = rec.as_ref() {
+            let packed = &r.pack;
+            for k in state_keys(r.enabled, packed.is_some(), r.covered.is_some(), r.schema_off, r.pre_patch) {
                 let (ic, text, act) = match k {
                     "off" => ("toggle_off", L!("Мод установлен, но выключен в «Моих модах»: в игре его нет."), 1),
                     "packed" => (
@@ -446,7 +443,7 @@ impl Shell {
                         L!("Мод лежит в паке «{0}»: так несколько модов занимают один слот pakNN. Включается и выключается он там же, в «Моих модах».", packed.as_ref().map(|p| p.1.clone()).unwrap_or_default()),
                         2,
                     ),
-                    "covered" => ("layers", covered.clone().unwrap_or_default(), 2),
+                    "covered" => ("layers", r.covered.clone().unwrap_or_default(), 2),
                     "schema" => (
                         "auto_awesome",
                         L!("Эффекты и иконки этого мода появятся, когда включена таблица предметов: в игре сейчас стоит только модель."),

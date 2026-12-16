@@ -67,6 +67,9 @@ pub fn report_text(category: &str, name: &str, look: Option<&str>, m: &Mark) -> 
 
 /// A date in ms as YYYY-MM-DD (UTC).
 fn fmt_iso(ms: f64) -> String {
+    if !ms.is_finite() {
+        return String::new();
+    }
     let z = (ms / 1000. / 86_400.).floor() as i64 + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;
@@ -86,7 +89,8 @@ impl Shell {
             return;
         }
         self.patch_marks.asked = true;
-        self.call("catalog:patchImpact", vec![], cx, |this, r, cx| {
+        // call_raw: offline, mm-core returns cached `marks` alongside `"error"` (owner_mods.rs:633)
+        self.call_raw("catalog:patchImpact", vec![], cx, |this, r, cx| {
             // offline or an error: no marks, no note
             if let Ok(v) = r {
                 this.patch_marks.marks = v["marks"].as_object().into_iter().flatten().map(|(k, m)| (k.clone(), mark_of(m))).collect();
