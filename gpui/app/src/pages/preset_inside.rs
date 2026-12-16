@@ -193,16 +193,23 @@ impl Shell {
     }
 
     /// views/presets/community.ts card's inside: a community preset's mods and looks.
-    pub fn community_inside_entries(p: &Value) -> Vec<InsideEntry> {
+    pub fn community_inside_entries(&self, p: &Value) -> Vec<InsideEntry> {
         let mut out = vec![];
         for m in p["mods"].as_array().into_iter().flatten() {
             if m["kind"].as_str() == Some("cosmetic") {
                 out.push(look_entry(m["slot"].as_str().unwrap_or(""), m["name"].as_str().unwrap_or("")));
             } else {
                 let cat = m["categoryId"].as_str().filter(|s| !s.is_empty()).unwrap_or("other");
+                let name = m["name"].as_str().unwrap_or("");
+                let style = m["styleLabel"].as_str().filter(|s| !s.is_empty());
+                let preview = self.catalog.category(cat).and_then(|c| c.mods.iter().find(|x| x.name.as_ref() == name)).and_then(|x| {
+                    style
+                        .and_then(|st| x.styles.iter().find(|s| s.label == st).and_then(|s| s.preview.clone()))
+                        .or_else(|| x.preview.clone())
+                });
                 out.push(InsideEntry::Mod {
                     category: cat.to_string(),
-                    item: InsideItem { name: m["name"].as_str().unwrap_or("").to_string(), preview: None, item: None, glyph: cat_icon(cat), absent: false, hint: None },
+                    item: InsideItem { name: name.to_string(), preview, item: None, glyph: cat_icon(cat), absent: false, hint: None },
                 });
             }
         }

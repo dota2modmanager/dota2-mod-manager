@@ -525,6 +525,7 @@ impl Shell {
                 self.load_settings(cx);
                 self.profile_visit(cx);
                 self.event_ask(cx);
+                self.refresh_community_account(cx);
             }
             other => log::debug!("event {other}: {first}"),
         }

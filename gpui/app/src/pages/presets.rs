@@ -54,6 +54,11 @@ impl Shell {
     /// views/presets.ts apply and resolve: the same words for what went on, and a channel that
     /// rejects must not leave the button lying about it.
     fn preset_action(&mut self, channel: &'static str, id: String, cx: &mut Context<Self>) {
+        if self.busy_preset.is_some() {
+            return;
+        }
+        self.busy_preset = Some(id.clone());
+        cx.notify();
         // views/presets.ts apply: a preset with looks from the game asks for the item table first;
         // a "not now" still applies the mods (ui/game-files.ts allowItemTable)
         let waits = channel == "presets:apply"
@@ -76,6 +81,7 @@ impl Shell {
                 p["picks"].as_array().into_iter().flatten().any(|x| !x["slot"].as_str().unwrap_or("").starts_with("item:"))
             });
         self.busy_preset = Some(id.clone());
+        cx.notify();
         self.call(channel, vec![json!(id)], cx, move |this, r, cx| {
             this.busy_preset = None;
             match r {
@@ -481,8 +487,8 @@ impl Shell {
                 )
             })
             .when(!chips.is_empty(), |d| d.child(div().mt(px(10.)).flex().flex_wrap().gap(px(6.)).children(chips)))
-            // presets/PresetInside.tsx: what is in it, opened under the card
-            .child(self.preset_inside_view(inside, &inside_id, cx))
+            // presets/PresetInside.tsx: what is in it, opened under the card (hidden when empty)
+            .when(n > 0 || !picks.is_empty(), |d| d.child(self.preset_inside_view(inside, &inside_id, cx)))
             .into_any_element()
     }
 
