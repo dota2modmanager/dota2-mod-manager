@@ -204,12 +204,14 @@ fn compiled_install<A, B>(
 fn icons(c: &mut Core) -> Result<&mut AbilityIconsService, String> {
     let game = c.game();
     c.kept.fit(&game);
+    let has_vrf = vrf(c).is_some();
     if c.kept.icons.is_none() {
         let base = table(c).map(|b| b.0.clone()).unwrap_or_default();
-        let has_vrf = vrf(c).is_some();
         c.kept.icons = Some(AbilityIconsService::new(game, base, lang(), has_vrf)?);
     }
-    Ok(c.kept.icons.as_mut().expect("made above"))
+    let svc = c.kept.icons.as_mut().expect("made above");
+    svc.vrf = has_vrf;
+    Ok(svc)
 }
 
 fn rank(c: &mut Core) -> &mut RankLookService {
@@ -312,85 +314,8 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             let c = o.core();
             spread(sounds(&c).hero(&c.library, &s(0)))
         }
-        "sounds:add" => {
-            let wav = match crate::owner::bytes_of(&a(4)) {
-                Ok(w) => w.unwrap_or_default(),
-                Err(e) => return json!({ "error": e }),
-            };
-            let label = if crate::js::truthy(&a(5)) { s(5) } else { String::new() };
-            let volume = crate::js::to_number(&a(3));
-            let (hero, event, mode) = (s(0), s(1), s(2));
-            compiled_install(
-                o,
-                |c, _log| {
-                    let svc = sounds(c);
-                    let (edits, old, sound) =
-                        svc.prepare_add(&c.library, (&hero, &event, &mode, volume, &wav, &label))?;
-                    Ok(SoundsPrep {
-                        svc,
-                        edits,
-                        old,
-                        sound,
-                        rc: crate::owner_compiler::compiler(c),
-                        keeper: crate::owner_compiler::keeper(c),
-                    })
-                },
-                |p, log| {
-                    let mut compile = |job: &crate::resource_compiler::CompileJob| {
-                        p.rc.compile(job, p.keeper.as_ref(), &mut crate::run_process::run, &mut |_| {})
-                    };
-                    let vpk = p.svc.build(&hero, &p.edits, &mut compile, log)?;
-                    Ok(SoundsBuilt { svc: p.svc, edits: p.edits, old: p.old, sound: p.sound, vpk: Some(vpk) })
-                },
-                |c, b, log| {
-                    // removed or changed beside the compile: the edits it built are stale, drop them
-                    if crate::ability_sounds_service::AbilitySoundsService::record_of(&c.library, &hero) != b.old {
-                        return Ok(Value::Null);
-                    }
-                    let n = b.edits.len();
-                    let Core { installer, library, .. } = c;
-                    let rec = b.svc.install_build(installer, library, &hero, b.edits, b.vpk)?;
-                    log(format!("sounds: {hero}: {event} {mode} with {}, {n} in all", &b.sound[..8]));
-                    Ok(rec)
-                },
-            )
-        }
-        "sounds:remove" => {
-            let (hero, event) = (s(0), s(1));
-            compiled_install(
-                o,
-                |c, _log| {
-                    let svc = sounds(c);
-                    let (edits, old) = svc.prepare_remove(&c.library, &hero, &event);
-                    Ok(SoundsPrep {
-                        svc,
-                        edits,
-                        old,
-                        sound: String::new(),
-                        rc: crate::owner_compiler::compiler(c),
-                        keeper: crate::owner_compiler::keeper(c),
-                    })
-                },
-                |p, log| {
-                    let vpk = if p.edits.is_empty() {
-                        None
-                    } else {
-                        let mut compile = |job: &crate::resource_compiler::CompileJob| {
-                            p.rc.compile(job, p.keeper.as_ref(), &mut crate::run_process::run, &mut |_| {})
-                        };
-                        Some(p.svc.build(&hero, &p.edits, &mut compile, log)?)
-                    };
-                    Ok(SoundsBuilt { svc: p.svc, edits: p.edits, old: p.old, sound: p.sound, vpk })
-                },
-                |c, b, _log| {
-                    if crate::ability_sounds_service::AbilitySoundsService::record_of(&c.library, &hero) != b.old {
-                        return Ok(Value::Null);
-                    }
-                    let Core { installer, library, .. } = c;
-                    b.svc.install_build(installer, library, &hero, b.edits, b.vpk)
-                },
-            )
-        }
+        "sounds:add" => sounds_add(o, args, &mut crate::run_process::run),
+        "sounds:remove" => sounds_remove(o, args, &mut crate::run_process::run),
         "icons:heroes" => {
             let mut c = o.core();
             spread(icons(&mut c).and_then(|svc| svc.heroes()).map(|h| json!({ "heroes": h })))
@@ -589,6 +514,90 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         }
         _ => json!({ "error": format!("no handler for {channel}") }),
     }
+}
+
+/// `sounds:add`, split so tests can inject a stand-in compiler runner.
+pub(crate) fn sounds_add(o: &Owner, args: &[Value], run: RunProcess) -> Value {
+    let a = |i: usize| arg(args, i);
+    let s = |i: usize| crate::js::string(&arg(args, i));
+    let wav = match crate::owner::bytes_of(&a(4)) {
+        Ok(w) => w.unwrap_or_default(),
+        Err(e) => return json!({ "error": e }),
+    };
+    let label = if crate::js::truthy(&a(5)) { s(5) } else { String::new() };
+    let volume = crate::js::to_number(&a(3));
+    let (hero, event, mode) = (s(0), s(1), s(2));
+    compiled_install(
+        o,
+        |c, _log| {
+            let svc = sounds(c);
+            let (edits, old, sound) = svc.prepare_add(&c.library, (&hero, &event, &mode, volume, &wav, &label))?;
+            Ok(SoundsPrep {
+                svc,
+                edits,
+                old,
+                sound,
+                rc: crate::owner_compiler::compiler(c),
+                keeper: crate::owner_compiler::keeper(c),
+            })
+        },
+        |p, log| {
+            let mut compile =
+                |job: &crate::resource_compiler::CompileJob| p.rc.compile(job, p.keeper.as_ref(), &mut *run, &mut |_| {});
+            let vpk = p.svc.build(&hero, &p.edits, &mut compile, log)?;
+            Ok(SoundsBuilt { svc: p.svc, edits: p.edits, old: p.old, sound: p.sound, vpk: Some(vpk) })
+        },
+        |c, b, log| {
+            // removed or changed beside the compile: the edits it built are stale, drop them
+            if crate::ability_sounds_service::AbilitySoundsService::record_of(&c.library, &hero) != b.old {
+                return Ok(Value::Null);
+            }
+            let n = b.edits.len();
+            let Core { installer, library, .. } = c;
+            let rec = b.svc.install_build(installer, library, &hero, b.edits, b.vpk)?;
+            log(format!("sounds: {hero}: {event} {mode} with {}, {n} in all", &b.sound[..8]));
+            Ok(rec)
+        },
+    )
+}
+
+/// `sounds:remove`, split so tests can inject a stand-in compiler runner.
+pub(crate) fn sounds_remove(o: &Owner, args: &[Value], run: RunProcess) -> Value {
+    let s = |i: usize| crate::js::string(&arg(args, i));
+    let (hero, event) = (s(0), s(1));
+    compiled_install(
+        o,
+        |c, _log| {
+            let svc = sounds(c);
+            let (edits, old) = svc.prepare_remove(&c.library, &hero, &event);
+            Ok(SoundsPrep {
+                svc,
+                edits,
+                old,
+                sound: String::new(),
+                rc: crate::owner_compiler::compiler(c),
+                keeper: crate::owner_compiler::keeper(c),
+            })
+        },
+        |p, log| {
+            let vpk = if p.edits.is_empty() {
+                None
+            } else {
+                let mut compile = |job: &crate::resource_compiler::CompileJob| {
+                    p.rc.compile(job, p.keeper.as_ref(), &mut *run, &mut |_| {})
+                };
+                Some(p.svc.build(&hero, &p.edits, &mut compile, log)?)
+            };
+            Ok(SoundsBuilt { svc: p.svc, edits: p.edits, old: p.old, sound: p.sound, vpk })
+        },
+        |c, b, _log| {
+            if crate::ability_sounds_service::AbilitySoundsService::record_of(&c.library, &hero) != b.old {
+                return Ok(Value::Null);
+            }
+            let Core { installer, library, .. } = c;
+            b.svc.install_build(installer, library, &hero, b.edits, b.vpk)
+        },
+    )
 }
 
 /// Abilities' icons out of the game, as data URIs; nothing for a list it could not read.

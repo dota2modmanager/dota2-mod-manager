@@ -3,6 +3,8 @@
 //! over the page. A switch writes with settings:set and reads the settings back; an exclusion list
 //! is compound, so it is read again before it is written (studio-options.ts save).
 
+use std::collections::HashMap;
+
 use gpui::{div, prelude::*, px, AnyElement, Context, Entity, SharedString};
 use serde_json::{json, Value};
 
@@ -11,7 +13,7 @@ use super::studio::StudioTool;
 use super::widgets::{btn, toggle_sw, Btn, Size};
 use crate::chrome::ToastKind;
 use crate::icons::icon;
-use crate::text_input::TextInput;
+use crate::text_input::{self, TextInput};
 use crate::theme::*;
 use crate::{L, Page, Shell};
 
@@ -20,8 +22,8 @@ pub struct MatchUi {
     /// the settings are read again when the window opens (openMatchOptions)
     pub refresh: bool,
     pub busy: bool,
-    /// the hero typed into an exclusion picker
-    pub hero_input: Option<Entity<TextInput>>,
+    /// one search input per exclusion list (MatchLooks shows both at once)
+    pub hero_inputs: HashMap<&'static str, Entity<TextInput>>,
 }
 
 /// match-options.ts matchLooksOn: any toggle of the "Вид героев у всех" window is on.
@@ -72,6 +74,7 @@ impl Shell {
             Ok(v) => {
                 this.studio.settings = v;
                 this.load_settings(cx);
+                this.load_library(cx);
             }
             Err(e) => this.toast(e, ToastKind::Error, cx),
         });
@@ -154,10 +157,15 @@ impl Shell {
     fn excluded_heroes(&mut self, key: &'static str, list: &Value, excluded: &[String], left_out: &[String], label: String, hint: String, cx: &mut Context<Self>) -> AnyElement {
         let all = heroes(list);
         let name_of = |id: &str| all.iter().find(|(i, _)| i == id).map(|(_, n)| n.clone()).unwrap_or_else(|| id.to_string());
-        if self.studio.match_ui.hero_input.is_none() {
-            self.studio.match_ui.hero_input = Some(cx.new(|cx| TextInput::new(L!("Поиск…"), cx).with_size(13.)));
-        }
-        let input = self.studio.match_ui.hero_input.clone().unwrap();
+        let input = match self.studio.match_ui.hero_inputs.get(key) {
+            Some(i) => i.clone(),
+            None => {
+                let i = cx.new(|cx| TextInput::new(L!("Поиск…"), cx).with_size(13.));
+                cx.subscribe(&i, |_, _, _: &text_input::Changed, cx| cx.notify()).detach();
+                self.studio.match_ui.hero_inputs.insert(key, i.clone());
+                i
+            }
+        };
         let q = input.read(cx).text().trim().to_lowercase();
         // a hundred heroes is a hundred chips: only the excluded are drawn, the rest are typed
         let matches: Vec<(String, String)> = if q.is_empty() {
@@ -190,7 +198,7 @@ impl Shell {
             let pick_id = id.clone();
             picker = picker.child(
                 div()
-                    .id(SharedString::from(format!("heropick-{id}")))
+                    .id(SharedString::from(format!("heropick-{key}-{id}")))
                     .px(px(10.))
                     .py(px(5.))
                     .rounded(px(RADIUS_XS))
@@ -210,7 +218,7 @@ impl Shell {
             .map(|id| {
                 let back = id.clone();
                 div()
-                    .id(SharedString::from(format!("heroout-{id}")))
+                    .id(SharedString::from(format!("heroout-{key}-{id}")))
                     .flex()
                     .items_center()
                     .gap(px(5.))

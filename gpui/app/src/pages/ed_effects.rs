@@ -186,9 +186,13 @@ pub struct EffectsUi {
     saved: Vec<(String, String)>,
     heroes: Vec<(String, String)>,
     hero: Option<String>,
+    /// bumped on hero change / clear so late fx:hero replies are dropped
+    hero_req: u64,
     groups: Vec<Group>,
     group: Option<String>,
     open: Option<Opened>,
+    /// bumped on fx:load / Back so late fx:load replies cannot overwrite a newer selection
+    load_req: u64,
     chosen: String,
     edits: Edits,
     /// key() of what is built now
@@ -249,6 +253,8 @@ impl Shell {
 
     /// effects.ts showHero: a hero's effects, ability by ability.
     fn fx_hero(&mut self, hero: Option<String>, group: Option<String>, cx: &mut Context<Self>) {
+        self.studio.fx.hero_req = self.studio.fx.hero_req.wrapping_add(1);
+        let req = self.studio.fx.hero_req;
         let Some(hero) = hero else {
             let fx = &mut self.studio.fx;
             fx.hero = None;
@@ -260,6 +266,9 @@ impl Shell {
         self.call("fx:hero", vec![json!(hero)], cx, move |this, r, cx| match r {
             Ok(v) => {
                 let fx = &mut this.studio.fx;
+                if fx.hero_req != req {
+                    return;
+                }
                 fx.groups = v["groups"]
                     .as_array()
                     .into_iter()
@@ -302,9 +311,14 @@ impl Shell {
     }
 
     pub fn fx_load(&mut self, path: String, cx: &mut Context<Self>) {
+        self.studio.fx.load_req = self.studio.fx.load_req.wrapping_add(1);
+        let req = self.studio.fx.load_req;
         self.studio.fx.busy = Busy::Load;
         cx.notify();
-        self.call("fx:load", vec![json!(path)], cx, |this, r, cx| {
+        self.call("fx:load", vec![json!(path)], cx, move |this, r, cx| {
+            if this.studio.fx.load_req != req {
+                return;
+            }
             this.studio.fx.busy = Busy::No;
             match r {
                 Ok(v) => {
@@ -351,15 +365,19 @@ impl Shell {
             return;
         }
         let (path, edits, items) = (o.path.clone(), edits_json(&fx.edits), o.items);
+        let sent_key = key(&fx.edits, items);
         fx.busy = Busy::Build;
         self.call("fx:install", vec![json!(path), edits, json!(items)], cx, move |this, r, cx| {
             let fx = &mut this.studio.fx;
             fx.busy = Busy::No;
             match r {
                 Ok(_) => {
-                    fx.on = key(&fx.edits, items);
-                    fx.installed = true;
+                    if fx.open.as_ref().is_some_and(|o| o.path == path) {
+                        fx.on = sent_key;
+                        fx.installed = true;
+                    }
                     this.toast(L!("Собрано и стоит в «Моих модах»"), ToastKind::Ok, cx);
+                    this.load_library(cx);
                 }
                 Err(e) => this.toast(e, ToastKind::Error, cx),
             }
@@ -404,10 +422,13 @@ impl Shell {
             let marks: Vec<bool> = rows.iter().map(|r| marked(&r.0)).collect();
             col = col.child(self.fx_back("fxBack", L!("К поиску"), cx, |this, cx| {
                 let fx = &mut this.studio.fx;
+                fx.load_req = fx.load_req.wrapping_add(1);
                 fx.open = None;
                 fx.edits.clear();
                 fx.chosen = WHOLE.to_string();
                 fx.installed = false;
+                let q = fx.query.clone();
+                this.fx_search(q, cx);
                 cx.notify();
             }));
             for (i, (p, name, depth)) in rows.into_iter().enumerate() {
@@ -558,6 +579,7 @@ impl Shell {
             })
             .detach();
             self.studio.fx.hex = Some(input);
+            self.fx_sync_hex(cx);
         }
         let hex = self.studio.fx.hex.clone().unwrap();
         let (tint, changed, busy, installed) = {

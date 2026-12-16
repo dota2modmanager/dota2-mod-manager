@@ -85,6 +85,9 @@ pub(crate) use looks::{
     menu_background, menu_background_service, menu_panels, own_music, own_music_service,
     pumpkin, recolor_layers, recolor_modes,
 };
+pub use looks::menu_background::webm_problem;
+pub use looks::own_music::song_kind;
+pub use looks::own_music_service::MAX_SONG;
 pub use looks::{hero_paint_service, paint_art, paint_recipe, recolor, tower_looks, tree_sets, ward_rings};
 pub(crate) use models::{
     courier_models, hero_companions, hero_particle_styles, hero_preview_picks,
@@ -111,6 +114,7 @@ pub(crate) use schema::{
     schema_cosmetics, schema_harvest, schema_pick_many,
 };
 pub use schema::{schema_deploy, schema_merge, schema_service};
+pub use tools::ffmpeg::wav_seconds;
 pub(crate) use tools::{creator, resource_compiler, run_process, toolchain, vrf, wine, workshop_tools};
 pub(crate) use util::memo;
 pub use util::{data, js};

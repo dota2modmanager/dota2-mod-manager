@@ -13,6 +13,7 @@ use crate::{L, Shell};
 #[derive(Default)]
 pub struct GridUi {
     pub state: Option<Value>,
+    read: bool,
     loading: bool,
     pub busy: bool,
 }
@@ -27,6 +28,9 @@ const KINDS: [(&str, &str); 3] = [
 impl Shell {
     /// GridBlock.tsx flip: the kinds left after this one, written at once (or removed when none).
     fn studio_grid_flip(&mut self, kind: String, on: bool, cx: &mut Context<Self>) {
+        if self.studio.grid.busy {
+            return;
+        }
         let mut kinds: Vec<String> = self.studio.grid.state.as_ref().map(|g| g["kinds"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
         if on {
             kinds.retain(|k| *k != kind);
@@ -40,6 +44,9 @@ impl Shell {
     }
 
     fn studio_grid_all(&mut self, all: bool, cx: &mut Context<Self>) {
+        if self.studio.grid.busy {
+            return;
+        }
         self.studio.grid.busy = true;
         self.call("grid:all", vec![json!(all)], cx, |this, r, cx| this.studio_grid_done(r, cx));
         cx.notify();
@@ -62,7 +69,8 @@ impl Shell {
 
     /// GridsModal: the rows over the page.
     pub fn studio_grids_body(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        if self.studio.grid.state.is_none() && !self.studio.grid.loading {
+        if !self.studio.grid.read {
+            self.studio.grid.read = true;
             self.studio.grid.loading = true;
             self.call("grid:state", vec![], cx, |this, r, cx| {
                 this.studio.grid.loading = false;
@@ -71,7 +79,11 @@ impl Shell {
                         this.studio.grid.state = Some(v.clone());
                         this.studio.grid_state = Some(v);
                     }
-                    Err(e) => this.toast(e, ToastKind::Error, cx),
+                    Err(e) => {
+                        // fall back to an empty state instead of looping on grid:state
+                        this.studio.grid.state = Some(json!({ "account": false, "kinds": [], "statsAt": null, "all": false, "accounts": 0 }));
+                        this.toast(e, ToastKind::Error, cx);
+                    }
                 }
             });
         }

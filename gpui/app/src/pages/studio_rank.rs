@@ -13,7 +13,7 @@ use super::widgets::{btn, Btn, Size};
 use crate::chrome::ToastKind;
 use crate::i18n::{self, Lang};
 use crate::icons::icon;
-use crate::text_input::TextInput;
+use crate::text_input::{self, TextInput};
 use crate::theme::*;
 use crate::{L, Shell};
 
@@ -21,6 +21,7 @@ use crate::{L, Shell};
 pub struct RankUi {
     /// rank:state: { installed, heroes, vrf }
     pub state: Option<Value>,
+    read: bool,
     loading: bool,
     /// the look being picked: { medal, levels, every }
     pub look: Value,
@@ -83,6 +84,7 @@ fn fresh_look(installed: &Value) -> Value {
 impl Shell {
     /// rank.ts load + loadPictures: the state, then the pictures out of the game.
     fn studio_rank_load(&mut self, cx: &mut Context<Self>) {
+        self.studio.rank.read = true;
         self.studio.rank.loading = true;
         self.call("rank:state", vec![], cx, |this, r, cx| {
             this.studio.rank.loading = false;
@@ -193,11 +195,15 @@ impl Shell {
 
     /// RankModal: the medals, the levels, the build.
     pub fn studio_rank_body(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        if self.studio.rank.state.is_none() && !self.studio.rank.loading {
+        if !self.studio.rank.read {
             self.studio_rank_load(cx);
         }
         let Some(state) = self.studio.rank.state.clone() else {
-            return div().child(Shell::studio_busy_btn("rankLoading", L!("Собираю…"))).into_any_element();
+            return if self.studio.rank.loading {
+                div().child(Shell::studio_busy_btn("rankLoading", L!("Собираю…"))).into_any_element()
+            } else {
+                Shell::studio_note(L!("Не удалось прочитать файлы игры")).into_any_element()
+            };
         };
         let look = self.studio.rank.look.clone();
         let names = tier_names();
@@ -357,7 +363,9 @@ impl Shell {
 
         // the heroes, filtered by what is typed
         if self.studio.rank.filter_input.is_none() {
-            self.studio.rank.filter_input = Some(cx.new(|cx| TextInput::new(L!("Найти героя"), cx).with_size(13.)));
+            let input = cx.new(|cx| TextInput::new(L!("Найти героя"), cx).with_size(13.));
+            cx.subscribe(&input, |_, _, _: &text_input::Changed, cx| cx.notify()).detach();
+            self.studio.rank.filter_input = Some(input);
         }
         let input = self.studio.rank.filter_input.clone().unwrap();
         let q = input.read(cx).text().trim().to_lowercase();
@@ -439,7 +447,8 @@ impl Shell {
             Shell::studio_busy_btn("rankInstallBtn", L!("Собираю…")).into_any_element()
         } else {
             btn("rankInstallBtn", Btn::Primary, Size::Md, Some("download"), if installed { L!("Обновить") } else { L!("Поставить") })
-                .on_click(cx.listener(|this, _, _, cx| this.studio_rank_install(cx)))
+                .when(busy.is_some(), |d| d.opacity(0.45))
+                .when(busy.is_none(), |d| d.on_click(cx.listener(|this, _, _, cx| this.studio_rank_install(cx))))
                 .into_any_element()
         };
         let mut actions = Shell::studio_actions().child(install);

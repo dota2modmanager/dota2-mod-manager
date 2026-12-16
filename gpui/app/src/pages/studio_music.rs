@@ -53,6 +53,8 @@ pub struct Song {
 
 pub struct MusicUi {
     read: bool,
+    /// bumped on each open so a late keep/encode/install reply cannot land on a newer window
+    epoch: u64,
     songs: Vec<Song>,
     menu: bool,
     game: bool,
@@ -69,7 +71,14 @@ pub struct MusicUi {
 
 impl Default for MusicUi {
     fn default() -> Self {
-        MusicUi { read: false, songs: vec![], menu: true, game: true, installed: false, dirty: false, batch: 0, building: false, next: 0, queue: vec![], encoding: false }
+        MusicUi { read: false, epoch: 0, songs: vec![], menu: true, game: true, installed: false, dirty: false, batch: 0, building: false, next: 0, queue: vec![], encoding: false }
+    }
+}
+
+impl MusicUi {
+    pub fn reset(&mut self) {
+        let epoch = self.epoch.wrapping_add(1);
+        *self = Self { epoch, ..Self::default() };
     }
 }
 
@@ -81,20 +90,15 @@ enum Picked {
 
 /// song.ts duration for a WAV: the data's bytes over the byte rate, 0 when the header says nothing.
 pub fn wav_seconds(b: &[u8]) -> f64 {
-    if b.len() < 12 || &b[..4] != b"RIFF" || &b[8..12] != b"WAVE" {
-        return 0.;
-    }
-    let (mut rate, mut at) = (0u32, 12usize);
-    while at + 8 <= b.len() {
-        let size = u32::from_le_bytes([b[at + 4], b[at + 5], b[at + 6], b[at + 7]]);
-        match &b[at..at + 4] {
-            b"fmt " if at + 20 <= b.len() => rate = u32::from_le_bytes([b[at + 16], b[at + 17], b[at + 18], b[at + 19]]),
-            b"data" => return if rate > 0 { size as f64 / rate as f64 } else { 0. },
-            _ => {}
-        }
-        at += 8 + size as usize + (size as usize & 1);
-    }
-    0.
+    mm_core::wav_seconds(b)
+}
+
+/// Whether raw bytes from an MP3 or WAV file can go straight to music:keep without ffmpeg.
+/// Non-16-bit / unsupported-rate WAVs and oversized files go through ffmpeg to match song.ts.
+pub fn can_keep_raw(ext: &str, bytes: &[u8]) -> bool {
+    (ext == "mp3" || ext == "wav")
+        && bytes.len() <= mm_core::MAX_SONG
+        && mm_core::song_kind(bytes).is_some()
 }
 
 /// MusicModal.tsx `none`: the list leaves nothing the game would play, so Install gives the game's own music back.
@@ -106,7 +110,7 @@ pub fn gives_back(songs: &[Song], menu: bool, game: bool) -> bool {
 /// views/catalog/music.ts install: the songs the core builds from.
 pub fn install_list(songs: &[Song]) -> Value {
     json!(songs.iter().filter_map(|s| s.id.as_ref().map(|id| {
-        let mut o = json!({ "id": id, "name": s.name, "role": s.role.name() });
+        let mut o = json!({ "id": id, "name": mm_core::js::slice_utf16(&s.name, 200), "role": s.role.name() });
         // seconds is optional: left out when nothing could read it
         if s.seconds > 0. {
             o["seconds"] = json!(s.seconds.round());
@@ -119,39 +123,43 @@ impl Shell {
     /// views/catalog/music.ts openMusic: the songs on now.
     fn studio_music_read(&mut self, cx: &mut Context<Self>) {
         self.studio.music.read = true;
-        self.call("music:state", vec![], cx, |this, r, cx| match r {
+        let epoch = self.studio.music.epoch;
+        self.call("music:state", vec![], cx, move |this, r, cx| match r {
             Ok(v) => {
-                let m = &mut this.studio.music;
-                m.installed = v["installed"] == true;
-                m.menu = v["menu"] != false;
-                m.game = v["game"] != false;
-                m.songs = v["songs"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .map(|s| {
-                        m.next += 1;
-                        Song {
-                            id: s["id"].as_str().map(str::to_string),
-                            name: s["name"].as_str().unwrap_or("").to_string(),
-                            seconds: s["seconds"].as_f64().unwrap_or(0.),
-                            role: Role::from(s["role"].as_str().unwrap_or("calm")),
-                            token: m.next,
-                        }
-                    })
-                    .collect();
+                if this.studio.music.epoch == epoch {
+                    let m = &mut this.studio.music;
+                    m.installed = v["installed"] == true;
+                    m.menu = v["menu"] != false;
+                    m.game = v["game"] != false;
+                    m.songs = v["songs"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|s| {
+                            m.next += 1;
+                            Song {
+                                id: s["id"].as_str().map(str::to_string),
+                                name: s["name"].as_str().unwrap_or("").to_string(),
+                                seconds: s["seconds"].as_f64().unwrap_or(0.),
+                                role: Role::from(s["role"].as_str().unwrap_or("calm")),
+                                token: m.next,
+                            }
+                        })
+                        .collect();
+                }
                 this.studio.music_state = Some(v);
             }
             Err(e) => this.toast(e, ToastKind::Error, cx),
         });
     }
 
-    /// music.ts add: the files are picked and read off the window's thread, then each is kept. MP3 and
-    /// WAV are read here; FLAC, OGG and M4A go by path to ffmpeg, once it is installed.
+    /// music.ts add: the files are picked and read off the window's thread, then each is kept.
+    /// Ready MP3 and 16-bit PCM WAV go straight to keep; everything else (FLAC, OGG, M4A, 24-bit/float WAV) goes through ffmpeg.
     fn studio_music_add(&mut self, cx: &mut Context<Self>) {
-        if self.studio.music.songs.iter().any(|s| s.id.is_none()) {
+        if self.studio.music.building || self.studio.music.songs.iter().any(|s| s.id.is_none()) {
             return;
         }
+        let epoch = self.studio.music.epoch;
         cx.spawn(async move |this, cx| {
             let got = cx
                 .background_executor()
@@ -163,17 +171,27 @@ impl Shell {
                             let name = p.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                             let full = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                             let ext = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-                            if ext != "mp3" && ext != "wav" {
+                            let size = std::fs::metadata(&p).map(|m| m.len()).unwrap_or(u64::MAX);
+                            if (ext != "mp3" && ext != "wav") || size > mm_core::MAX_SONG as u64 {
                                 return Ok(Picked::Encode(name, p));
                             }
                             std::fs::read(&p)
-                                .map(|b| Picked::Ready(name, wav_seconds(&b), base64::engine::general_purpose::STANDARD.encode(b)))
+                                .map(|b| {
+                                    if can_keep_raw(&ext, &b) {
+                                        Picked::Ready(name, wav_seconds(&b), base64::engine::general_purpose::STANDARD.encode(b))
+                                    } else {
+                                        Picked::Encode(name, p)
+                                    }
+                                })
                                 .map_err(|e| format!("{full}: {e}"))
                         })
                         .collect::<Vec<_>>()
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
+                if this.studio.music.epoch != epoch || this.studio.music.building {
+                    return;
+                }
                 let ok: Vec<_> = got.into_iter().filter_map(|r| r.map_err(|e| this.toast(e, ToastKind::Error, cx)).ok()).collect();
                 let (encode, ready): (Vec<_>, Vec<_>) = ok.into_iter().partition(|p| matches!(p, Picked::Encode(..)));
                 this.studio.music.batch = ready.len();
@@ -190,6 +208,9 @@ impl Shell {
                     let paths: Vec<_> = encode.into_iter().filter_map(|p| if let Picked::Encode(n, p) = p { Some((n, p)) } else { None }).collect();
                     // asked first, so a no leaves no song waiting for ever
                     this.with_ffmpeg(cx, Box::new(move |this, cx| {
+                        if this.studio.music.epoch != epoch {
+                            return;
+                        }
                         let m = &mut this.studio.music;
                         m.batch += paths.len();
                         for (name, path) in paths {
@@ -210,8 +231,12 @@ impl Shell {
 
     /// music:keep for the song of `token`; `chain` goes on to the next song waiting for ffmpeg.
     fn studio_music_keep(&mut self, token: u64, bytes: Value, chain: bool, cx: &mut Context<Self>) {
+        let epoch = self.studio.music.epoch;
         self.call("music:keep", vec![bytes], cx, move |this, r, cx| {
             let m = &mut this.studio.music;
+            if m.epoch != epoch {
+                return;
+            }
             match r {
                 Ok(v) => {
                     if let Some(s) = m.songs.iter_mut().find(|s| s.token == token) {
@@ -237,21 +262,31 @@ impl Shell {
         if m.encoding || m.queue.is_empty() {
             return;
         }
+        let epoch = m.epoch;
         let (token, path) = m.queue.remove(0);
         m.encoding = true;
-        self.call("media:song", vec![json!(path.to_string_lossy())], cx, move |this, r, cx| match r {
-            Ok(v) => {
-                if let Some(s) = this.studio.music.songs.iter_mut().find(|s| s.token == token) {
-                    s.seconds = v["seconds"].as_f64().unwrap_or(0.);
-                }
-                this.studio_music_keep(token, v["wav"].clone(), true, cx);
+        self.call("media:song", vec![json!(path.to_string_lossy())], cx, move |this, r, cx| {
+            if this.studio.music.epoch != epoch {
+                return;
             }
-            Err(e) => {
-                let m = &mut this.studio.music;
-                m.songs.retain(|s| s.token != token);
-                m.encoding = false;
-                this.toast(e, ToastKind::Error, cx);
-                this.studio_music_next(cx);
+            match r {
+                Ok(v) => {
+                    if let Some(s) = this.studio.music.songs.iter_mut().find(|s| s.token == token) {
+                        s.seconds = v["seconds"].as_f64().unwrap_or(0.);
+                        this.studio_music_keep(token, v["wav"].clone(), true, cx);
+                    } else {
+                        // removed while ffmpeg was running: skip keep and move to the next song
+                        this.studio.music.encoding = false;
+                        this.studio_music_next(cx);
+                    }
+                }
+                Err(e) => {
+                    let m = &mut this.studio.music;
+                    m.songs.retain(|s| s.token != token);
+                    m.encoding = false;
+                    this.toast(e, ToastKind::Error, cx);
+                    this.studio_music_next(cx);
+                }
             }
         });
         cx.notify();
@@ -262,18 +297,24 @@ impl Shell {
         if m.building || m.songs.iter().any(|s| s.id.is_none()) {
             return;
         }
+        let epoch = m.epoch;
         m.building = true;
         let (list, menu, game) = (install_list(&m.songs), m.menu, m.game);
-        let n = m.songs.len();
+        let n = list.as_array().map_or(0, Vec::len);
         self.call("music:install", vec![list, json!(menu), json!(game)], cx, move |this, r, cx| {
-            this.studio.music.building = false;
+            if this.studio.music.epoch == epoch {
+                this.studio.music.building = false;
+            }
             match r {
                 Ok(v) => {
                     let on = !v["record"].is_null();
                     this.toast(if on { L!("Собрано и стоит в «Моих модах»") } else { L!("Музыка как в игре") }, ToastKind::Ok, cx);
-                    this.studio.music.installed = on;
-                    this.studio.music.dirty = false;
+                    if this.studio.music.epoch == epoch {
+                        this.studio.music.installed = on;
+                        this.studio.music.dirty = false;
+                    }
                     this.studio.music_state = Some(json!({ "installed": on, "songs": vec![Value::Null; if on { n } else { 0 }] }));
+                    this.load_library(cx);
                 }
                 Err(e) => this.toast(e, ToastKind::Error, cx),
             }
@@ -300,13 +341,13 @@ impl Shell {
                 .cursor_pointer()
                 .child(icon(ic, 14.))
                 .child(label)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(s) = this.studio.music.songs.get_mut(i) {
-                        s.role = to.clone();
-                        this.studio.music.dirty = true;
-                    }
-                    cx.notify();
-                }))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if !this.studio.music.building && let Some(s) = this.studio.music.songs.get_mut(i) {
+                            s.role = to.clone();
+                            this.studio.music.dirty = true;
+                        }
+                        cx.notify();
+                    }))
         };
         div()
             .flex()
@@ -335,8 +376,9 @@ impl Shell {
                     .hover(|s| s.bg(alpha(danger(), 0.85)).text_color(white()))
                     .child(icon("close", 16.))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if i < this.studio.music.songs.len() {
-                            this.studio.music.songs.remove(i);
+                        if !this.studio.music.building && i < this.studio.music.songs.len() {
+                            let token = this.studio.music.songs.remove(i).token;
+                            this.studio.music.queue.retain(|(t, _)| *t != token);
                             this.studio.music.dirty = true;
                         }
                         cx.notify();
@@ -375,8 +417,10 @@ impl Shell {
                 .child(check_box(on, false))
                 .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    set(this, !on);
-                    this.studio.music.dirty = true;
+                    if !this.studio.music.building {
+                        set(this, !on);
+                        this.studio.music.dirty = true;
+                    }
                     cx.notify();
                 }))
         };
@@ -399,7 +443,11 @@ impl Shell {
                     .flex()
                     .items_center()
                     .gap(px(12.))
-                    .child(btn("musicAddBtn", Btn::Plain, Size::Md, Some("library_add"), L!("Добавить песни…")).on_click(cx.listener(|this, _, _, cx| this.studio_music_add(cx))))
+                    .child(
+                        btn("musicAddBtn", Btn::Plain, Size::Md, Some("library_add"), L!("Добавить песни…"))
+                            .when(building || pending > 0, |d| d.opacity(0.45))
+                            .on_click(cx.listener(|this, _, _, cx| this.studio_music_add(cx))),
+                    )
                     .when(!songs.is_empty(), |d| d.child(div().text_size(px(TEXT_SM)).text_color(muted()).child(format!("{} · {}", songs_words(songs.len()), clock(total))))),
             )
             .child(list)
@@ -434,6 +482,7 @@ mod tests {
         b.extend_from_slice(&[4, 0, 16, 0]);
         b.extend_from_slice(b"data");
         b.extend_from_slice(&(data as u32).to_le_bytes());
+        b.extend(vec![0u8; data]);
         b
     }
 
@@ -441,6 +490,16 @@ mod tests {
     fn wav_length_is_the_data_over_the_byte_rate() {
         assert_eq!(wav_seconds(&wav(176400, 176400 * 3)), 3.);
         assert_eq!(wav_seconds(b"ID3 not a wav"), 0.);
+    }
+
+    #[test]
+    fn non_16bit_wav_goes_through_ffmpeg() {
+        let mut w24 = wav(176400, 16);
+        w24[34..36].copy_from_slice(&24u16.to_le_bytes());
+        assert!(!can_keep_raw("wav", &w24));
+        assert!(can_keep_raw("wav", &wav(176400, 16)));
+        assert!(can_keep_raw("mp3", b"ID3\x04\x00\x00\x00\x00"));
+        assert!(!can_keep_raw("flac", b"fLaC"));
     }
 
     #[test]
