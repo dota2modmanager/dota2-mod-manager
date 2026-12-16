@@ -39,6 +39,7 @@ behind a switch. From the command line it draws a hero as the loadout page shows
 | `crates/mm-render/src/cards.rs` | Room for the cards of one renderer, and the shader variant that draws them |
 | `crates/mm-render/src/backdrop.rs` | The painting behind a hero |
 | `crates/mm-render/src/gems.rs` | Gems: the files of a set recoloured as they are read |
+| `crates/mm-render/src/paint.rs` | The recolour window: textures, masks and particles repainted as they are read |
 | `crates/mm-render/src/prop.rs` | A model of the world or an effect alone, with a camera that has all of it in sight |
 | `crates/mm-render/src/scene.rs` | What to draw: buffers, pictures, shaders, draw calls |
 | `crates/mm-render/src/gpu.rs` | The device, its memory, running commands |

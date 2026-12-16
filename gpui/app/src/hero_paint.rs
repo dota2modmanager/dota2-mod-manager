@@ -22,16 +22,6 @@ pub enum PaintMode {
     Trio,
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
-pub const PAINT_MODES: [PaintMode; 6] = [
-    PaintMode::Tint,
-    PaintMode::Keep,
-    PaintMode::Full,
-    PaintMode::Rgb,
-    PaintMode::Grad,
-    PaintMode::Trio,
-];
-
 impl PaintMode {
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -56,27 +46,6 @@ impl PaintMode {
         }
     }
 
-    /// The shader's number for a mode: 0 is off.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub const fn mode_number(self) -> u8 {
-        match self {
-            PaintMode::Tint => 1,
-            PaintMode::Keep => 2,
-            PaintMode::Full => 3,
-            PaintMode::Rgb => 4,
-            PaintMode::Grad => 5,
-            PaintMode::Trio => 6,
-        }
-    }
-}
-
-/// A stored colour split into its colour and mode; a plain or unknown one is tint.
-#[cfg_attr(not(test), allow(dead_code))]
-pub fn split_paint(value: &str) -> (String, PaintMode) {
-    match value.split_once(':') {
-        Some((hex, mode)) => (hex.to_ascii_lowercase(), PaintMode::from_str_opt(mode).unwrap_or(PaintMode::Tint)),
-        None => (value.to_ascii_lowercase(), PaintMode::Tint),
-    }
 }
 
 pub fn paint_value(hex: &str, mode: PaintMode) -> String {
@@ -208,20 +177,6 @@ impl Zone {
         }
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub const fn index(self) -> usize {
-        match self {
-            Zone::Dark => 0,
-            Zone::Light => 1,
-            Zone::Red => 2,
-            Zone::Orange => 3,
-            Zone::Yellow => 4,
-            Zone::Green => 5,
-            Zone::Cyan => 6,
-            Zone::Blue => 7,
-            Zone::Purple => 8,
-        }
-    }
 }
 
 /// The material's channels, in the order a value names them and the shader reads them.
@@ -288,37 +243,6 @@ impl Default for Look {
     fn default() -> Self {
         Look { hex: None, mode: PaintMode::Tint, mats: NO_MATS, to: None, at: None, dark: None }
     }
-}
-
-/// The zone a pixel's own colour (0-255) is in, by the build's thresholds.
-#[cfg_attr(not(test), allow(dead_code))]
-pub fn zone_of(rgb: Rgb) -> usize {
-    let [h, s, v] = hsv01(rgb);
-    if v < 0.2 {
-        return 0;
-    }
-    if s < 0.18 {
-        return 1;
-    }
-    if !(0.042..0.92).contains(&h) {
-        return 2;
-    }
-    if h < 0.11 {
-        return 3;
-    }
-    if h < 0.19 {
-        return 4;
-    }
-    if h < 0.45 {
-        return 5;
-    }
-    if h < 0.53 {
-        return 6;
-    }
-    if h < 0.72 {
-        return 7;
-    }
-    8
 }
 
 fn is_hex6(s: &str) -> bool {
@@ -457,32 +381,6 @@ pub fn key_of(layer: &str, part: Option<&str>, zone: Option<Zone>) -> String {
     out
 }
 
-/// The part a colour texture is, out of its compiled name, as the build has it.
-#[cfg_attr(not(test), allow(dead_code))]
-pub fn part_of(texture: &str) -> String {
-    let base = texture.rsplit('/').next().unwrap_or(texture).to_ascii_lowercase();
-    let base = strip_compiled_suffix(&base);
-    let base = base.strip_suffix(".vtex_c").unwrap_or(base);
-    let clean: String =
-        base.chars().map(|c| if c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' { c } else { '_' }).collect();
-    clean.chars().take(80).collect()
-}
-
-#[cfg_attr(not(test), allow(dead_code))]
-fn strip_compiled_suffix(s: &str) -> &str {
-    let Some(stem) = s.strip_suffix(".vtex_c") else { return s };
-    let Some((before_hash, hash)) = stem.rsplit_once('_') else { return s };
-    if hash.is_empty() || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return s;
-    }
-    for ext in ["_psd", "_tga", "_png", "_jpg"] {
-        if let Some(prefix) = before_hash.strip_suffix(ext) {
-            return prefix;
-        }
-    }
-    s
-}
-
 /// A part's name for people: helmet for helmet_color.
 pub fn part_name(part: &str) -> String {
     let stripped = ["_color", "_colour", "_diffuse", "_albedo"]
@@ -492,76 +390,6 @@ pub fn part_name(part: &str) -> String {
     let nice = stripped.replace('_', " ");
     let nice = nice.trim();
     if nice.is_empty() { part.to_string() } else { nice.to_string() }
-}
-
-/// `b` over `a`: what it sets wins.
-#[cfg_attr(not(test), allow(dead_code))]
-pub fn over(a: Option<&Look>, b: &Look) -> Look {
-    let Some(a) = a else { return b.clone() };
-    let mut mats = a.mats;
-    for (dst, src) in mats.iter_mut().zip(b.mats) {
-        if src.is_some() {
-            *dst = src;
-        }
-    }
-    Look {
-        hex: b.hex.clone().or_else(|| a.hex.clone()),
-        mode: if b.hex.is_some() { b.mode } else { a.mode },
-        to: if b.hex.is_some() { b.to.clone() } else { a.to.clone() },
-        at: if b.hex.is_some() { b.at } else { a.at },
-        dark: if b.hex.is_some() { b.dark.clone() } else { a.dark.clone() },
-        mats,
-    }
-}
-
-/// What one texture gets: its layer's and part's look, and each zone's over it.
-#[cfg_attr(not(test), allow(dead_code))]
-#[derive(Clone, Default, PartialEq, Eq, Debug)]
-pub struct Recipe {
-    pub base: Option<Look>,
-    pub zones: [Option<Look>; 9],
-}
-
-#[cfg_attr(not(test), allow(dead_code))]
-pub fn recipe_of(values: &BTreeMap<String, String>, layer: &str, part: &str) -> Recipe {
-    let mut base: Option<Look> = None;
-    let mut own: Option<Look> = None;
-    let mut zones: [Option<Look>; 9] = Default::default();
-    let mut own_zones: [Option<Look>; 9] = Default::default();
-    for (k, v) in values {
-        let key = split_key(k);
-        if key.layer != layer || key.part.as_deref().is_some_and(|p| p != part) {
-            continue;
-        }
-        let Some(look) = parse_look(v) else { continue };
-        match key.zone {
-            None => {
-                if key.part.is_some() {
-                    own = Some(look);
-                } else {
-                    base = Some(look);
-                }
-            }
-            Some(z) => {
-                let idx = z.index();
-                if key.part.is_some() {
-                    own_zones[idx] = Some(look);
-                } else {
-                    zones[idx] = Some(look);
-                }
-            }
-        }
-    }
-    let merged_zones = std::array::from_fn(|i| match (&zones[i], &own_zones[i]) {
-        (z, Some(oz)) => Some(over(z.as_ref(), oz)),
-        (z, None) => z.clone(),
-    });
-    Recipe { base: own.as_ref().map_or(base.clone(), |o| Some(over(base.as_ref(), o))), zones: merged_zones }
-}
-
-#[cfg_attr(not(test), allow(dead_code))]
-pub fn empty_recipe(r: &Recipe) -> bool {
-    r.base.is_none() && r.zones.iter().all(Option::is_none)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1471,38 +1299,12 @@ mod tests {
 
     #[test]
     fn zones_and_parts_are_named_as_the_build_names_them() {
-        assert_eq!(ZONES[zone_of([10, 10, 12])], Zone::Dark);
-        assert_eq!(ZONES[zone_of([180, 180, 185])], Zone::Light);
-        assert_eq!(ZONES[zone_of([210, 170, 40])], Zone::Yellow);
-        assert_eq!(ZONES[zone_of([200, 20, 20])], Zone::Red);
-        assert_eq!(ZONES[zone_of([40, 60, 200])], Zone::Blue);
-        assert_eq!(part_of("materials/models/heroes/knight/helmet_color_tga_72202aee.vtex_c"), "helmet_color");
         assert_eq!(part_name("helmet_color"), "helmet");
         assert_eq!(
             split_key("itemModel:12@blade_color~light"),
             Key { layer: "itemModel:12".into(), part: Some("blade_color".into()), zone: Some(Zone::Light) }
         );
         assert_eq!(key_of("body", None, Some(Zone::Red)), "body~red");
-    }
-
-    #[test]
-    fn precise_key_wins_zone_over_part_over_layer() {
-        let values: BTreeMap<String, String> = [
-            ("body", "#ff0000;m=10"),
-            ("body@helmet_color", "#00ff00"),
-            ("body~light", "#0000ff:full;g=90"),
-            ("body@blade_color~light", "keep;m=100"),
-        ]
-        .into_iter()
-        .map(|(k, v)| (k.into(), v.into()))
-        .collect();
-        let helmet = recipe_of(&values, "body", "helmet_color");
-        assert_eq!(helmet.base.as_ref().unwrap().hex.as_deref(), Some("#00ff00"));
-        assert_eq!(helmet.base.as_ref().unwrap().mats[0], Some(10));
-        let blade = recipe_of(&values, "body", "blade_color");
-        assert_eq!(blade.zones[1].as_ref().unwrap().mats[0], Some(100));
-        assert_eq!(blade.zones[1].as_ref().unwrap().hex.as_deref(), Some("#0000ff"));
-        assert!(empty_recipe(&recipe_of(&values, "itemModel:1", "x")));
     }
 
     #[test]
@@ -1606,10 +1408,7 @@ mod tests {
     }
 
     #[test]
-    fn paint_pixel_and_split_paint_match_modes() {
-        assert_eq!(split_paint("#FF0000"), ("#ff0000".into(), PaintMode::Tint));
-        assert_eq!(split_paint("#FF0000:rgb"), ("#ff0000".into(), PaintMode::Rgb));
-        assert_eq!(split_paint("#FF0000:bogus"), ("#ff0000".into(), PaintMode::Tint));
+    fn a_grey_pixel_takes_colour_only_in_full() {
         assert_eq!(paint_value("#FF0000", PaintMode::Tint), "#ff0000");
         assert_eq!(paint_value("#FF0000", PaintMode::Keep), "#ff0000:keep");
         // grey pixel stays in tint, takes colour in full
@@ -1628,12 +1427,7 @@ mod tests {
     }
 
     #[test]
-    fn mode_numbers_and_editor_actions_cover_all_controls() {
-        for (i, m) in PAINT_MODES.iter().enumerate() {
-            assert_eq!(m.mode_number() as usize, i + 1);
-            assert_eq!(PaintMode::from_str_opt(m.as_str()), Some(*m));
-        }
-
+    fn editor_actions_cover_all_controls() {
         let mut st = PaintModel::from_state(sample_layers(), None);
         assert!(st.action(&st.values(), false).off);
 

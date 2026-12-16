@@ -50,8 +50,8 @@ pub(crate) use catalog::{
     manifest, mod_preview, mod_preview_pick, mod_sounds, net_mirrors, patch_impact, social, submissions, wiki_icons,
 };
 pub use catalog::{Catalog, RAW_BASE};
-pub(crate) use formats::{cursor_files, glb_embed, panorama_files, picture_shrink, png_paint, png_strip};
-pub use formats::{
+pub(crate) use formats::{cursor_files, glb_embed, panorama_files, picture_shrink, png_strip};
+pub use formats::{png_paint, 
     kv, kv3, lz4, material, meshopt, pak_stamp, resource, safe_zip, vpk, vpk_analyze, vpk_pack, vpk_shared, vsnd, vtex,
 };
 pub use game::game_icons::looks_without_pictures;
@@ -79,13 +79,13 @@ pub(crate) use item_builder::{
 pub use item_builder::{item_builder_assets, item_builder_details, item_builder_slots, unusual_effects};
 pub(crate) use looks::{
     background_fit, cursor_maker, cursors, effect_edit, effect_edit_service, effect_finder, fx_in_use, ground_build,
-    ground_facets, hero_paint_parts, hero_paint_service, hero_portrait_service, highground, hud_repatch, hud_scale,
+    ground_facets, hero_paint_parts, hero_portrait_service, highground, hud_repatch, hud_scale,
     hud_scale_service, icon_paint, map_base, map_build, map_decor, map_ground, map_layers, map_light, map_line_style,
     map_looks_service, map_make, map_marks, map_mod_trees, map_optimize, map_overlays, map_paint, map_scene, map_swaps,
-    menu_background, menu_background_service, menu_panels, own_music, own_music_service, paint_art, paint_recipe,
+    menu_background, menu_background_service, menu_panels, own_music, own_music_service,
     pumpkin, recolor_layers, recolor_modes,
 };
-pub use looks::{recolor, tower_looks, tree_sets, ward_rings};
+pub use looks::{hero_paint_service, paint_art, paint_recipe, recolor, tower_looks, tree_sets, ward_rings};
 pub(crate) use models::{
     courier_models, hero_companions, hero_particle_styles, hero_preview_picks,
     loadout_pedestal, loadout_resources, mod_look, mod_props, model_attachments, model_bodygroups,

@@ -17,3 +17,5 @@ ruzstd = "0.9.1"
 png = "0.18"
 # the painting behind a hero is a JPEG
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
+# the pictures the recolour window paints are read out of their blocks
+bcdec_rs = "0.2.1"

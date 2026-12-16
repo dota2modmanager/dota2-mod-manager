@@ -6,6 +6,7 @@
 //! screen. The frame is made into a GPUI image on that thread too. There is one stage: the window
 //! shows one subject at a time, and stage3d.rs puts the others on it.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::Arc;
@@ -51,7 +52,7 @@ pub struct Motion {
 /// Who stands on the stage.
 #[derive(Debug)]
 pub(super) enum Subject {
-    Hero { hero: String, slots: Vec<Value>, gems: Vec<Gem> },
+    Hero { hero: String, slots: Vec<Value>, gems: Vec<Gem>, paint: Option<Paint> },
     /// A hero in the game's own items with a mod's files in them.
     Mod { category: String, file: String, hero: String },
     /// One of the models of a mod of the world.
@@ -63,6 +64,13 @@ pub(super) enum Subject {
         #[expect(dead_code, reason = "read through Debug, which is how one subject is told from another")]
         play: u32,
     },
+}
+
+/// The colours of the recolour window (paint.rs), as it would send them to be installed.
+#[derive(Debug)]
+pub(super) struct Paint {
+    pub values: BTreeMap<String, String>,
+    pub worn: Vec<String>,
 }
 
 impl Subject {
@@ -238,6 +246,8 @@ pub(super) struct Workshop {
     gpu: Option<Arc<mm_render::Gpu>>,
     library: mm_render::library::Library,
     viewer: Option<mm_render::viewer::Viewer>,
+    /// What can be painted on the hero of the recolour window, and who and what they wear.
+    layers: Option<((String, Vec<String>), mm_core::owner_preview3d::PaintLayers)>,
 }
 
 impl Workshop {
@@ -280,15 +290,27 @@ impl Workshop {
 
     fn open(&mut self, owner: &mm_core::owner::Owner, subject: &Subject) -> Result<Opened, String> {
         use mm_core::owner::{owner_mod_look, owner_preview3d};
-        use mm_render::{gems::with_gems, loadout, prop, viewer::Viewer};
+        use mm_render::{gems::with_gems, loadout, paint::with_paint, prop, viewer::Viewer};
         self.viewer = None;
         let started = Instant::now();
         self.prepare(owner)?;
         let prepared = started.elapsed();
         let read: ReadGame;
         let (mut plan, mut props, mut gems, mut models) = (None, (vec![], vec![]), &[][..], (vec![], 0));
+        let mut painted = None;
         match subject {
-            Subject::Hero { hero, slots, gems: set } => {
+            Subject::Hero { hero, slots, gems: set, paint } => {
+                if let Some(Paint { values, worn }) = paint {
+                    let of = (hero.clone(), worn.clone());
+                    if self.layers.as_ref().is_none_or(|l| l.0 != of) {
+                        let layers = owner_preview3d::paint_layers_for(owner, hero, &json!(worn))?;
+                        self.layers = Some((of, layers));
+                    }
+                    let colors = values.iter().map(|(k, v)| (k.clone(), json!(v))).collect();
+                    painted = self.layers.as_ref().map(|(_, l)| l.painted(&colors)).transpose()?;
+                } else {
+                    self.layers = None;
+                }
                 let (staged, pak) = owner_preview3d::staged_for(owner, hero, slots)?;
                 (plan, gems) = (Some(staged), set);
                 read = Box::new(move |p| pak.read(p).ok().flatten());
@@ -319,11 +341,13 @@ impl Workshop {
         };
         let library = &mut self.library;
         let viewer = with_gems(&files, gems, |files| {
-            let dress = match &plan {
-                Some(plan) => loadout::dress(plan, files, gems),
-                None => prop::dress(&props.0, &props.1, files),
-            };
-            Viewer::open(gpu, files, library, &dress)
+            with_paint(files, painted.as_ref(), |files| {
+                let dress = match &plan {
+                    Some(plan) => loadout::dress(plan, files, gems),
+                    None => prop::dress(&props.0, &props.1, files),
+                };
+                Viewer::open(gpu, files, library, &dress)
+            })
         });
         let viewer = viewer.map_err(|e| e.to_string())?;
         let name = subject.name();
@@ -472,6 +496,10 @@ impl Shell {
             return;
         }
         let same_hero = self.hero3d.want.as_ref().is_some_and(|w| w.0 == want.0);
+        // a colour being dragged asks for many looks: one at a time, so that each is seen
+        if same_hero && self.hero3d.status == Status::Opening {
+            return;
+        }
         if !same_hero {
             let old = self.hero3d.frame.take();
             self.hero3d.stale.extend(old);
@@ -557,6 +585,10 @@ impl Shell {
 
     /// One wake of the loop; false ends it.
     fn hero3d_step(&mut self, cx: &mut Context<Self>) -> bool {
+        // the window has nothing to draw anew while someone opens, which is not the page being left
+        if self.hero3d.status == Status::Opening {
+            return true;
+        }
         let on_screen = self.hero3d.touched.is_some_and(|t| t.elapsed() < GONE_AFTER);
         if !on_screen || self.hero3d.status != Status::Shown {
             if on_screen {
@@ -638,7 +670,10 @@ impl Shell {
         if self.modal.is_some() {
             return div().size_full().flex().items_center().justify_center().child(fallback).into_any_element();
         }
-        let subject = Subject::Hero { hero: hero.to_string(), slots: slots_of(self, hero), gems: gems_of(self, hero) };
+        let paint = self.paint.is_open().then(|| Paint { values: self.paint.values(), worn: self.paint.worn.clone() });
+        // a drawing on a texture shows with no colour picked
+        let paint = paint.filter(|p| !p.values.is_empty() || !self.paint.model.art_keys.is_empty());
+        let subject = Subject::Hero { hero: hero.to_string(), slots: slots_of(self, hero), gems: gems_of(self, hero), paint };
         self.stage3d(subject, fallback, Look { note: L!("Читаю героя и шейдеры из игры…"), cover: false }, window, cx)
     }
 

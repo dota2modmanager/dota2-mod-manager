@@ -138,6 +138,38 @@ pub fn staged_for(
     Ok((plan, ix))
 }
 
+/// The layers of a hero a colour can be picked for. Finding them reads hundreds of files, a colour
+/// changes none of them.
+pub struct PaintLayers {
+    svc: crate::hero_paint_service::HeroPaintService,
+    hero: String,
+    layers: Vec<crate::recolor_layers::RecolorLayer>,
+}
+
+/// A hero's layers, `items` as the recolour window sends them to `paint:state`.
+pub fn paint_layers_for(o: &Owner, hero: &str, items: &Value) -> Result<PaintLayers, String> {
+    let (text, library, svc) = {
+        let mut core = o.core();
+        let c = &mut *core;
+        let game = c.game();
+        let text = game.as_deref().and_then(|g| c.schema.vanilla(g).ok()).ok_or("no game")?;
+        let svc = crate::hero_paint_service::HeroPaintService::new(game, crate::i18n::lang().code());
+        (text, c.library.clone(), svc.with_art(&c.user_data))
+    };
+    let layers = svc.layers(&library, &text.0, hero, &crate::hero_paint_service::worn_of(items))?;
+    Ok(PaintLayers { svc, hero: hero.into(), layers })
+}
+
+impl PaintLayers {
+    /// The files these colours would change, `colors` as the window sends them to `paint:install`.
+    pub fn painted(
+        &self,
+        colors: &serde_json::Map<String, Value>,
+    ) -> Result<crate::hero_paint_service::Painted, String> {
+        self.svc.painted(&self.hero, &self.layers, colors)
+    }
+}
+
 /// The game's pak, for a renderer that reads its files itself.
 pub fn game_files(o: &Owner) -> Option<Arc<crate::vpk::Index>> {
     inputs(o).index

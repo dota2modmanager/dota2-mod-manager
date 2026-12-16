@@ -39,6 +39,29 @@ use crate::recolor_layers::{
 use crate::resource_compiler::{CompileJob, SourceFile};
 use crate::vpk::{Entry, Index};
 
+/// What one file of the game gets.
+pub struct FilePaint {
+    pub recipe: Recipe,
+    /// The player's drawing on it, as a PNG.
+    pub art: Option<Vec<u8>>,
+}
+
+/// What each file gets, by compiled path.
+pub type FilePaints = IndexMap<String, FilePaint>;
+
+/// A mask that takes the material of the recipe its colour texture has.
+pub struct MaskPaint {
+    /// Which of the hero shader's two it is.
+    pub kind: u8,
+    pub color: String,
+}
+
+/// The files a hero's paint changes, by compiled path.
+pub struct Painted {
+    pub files: FilePaints,
+    pub masks: IndexMap<String, MaskPaint>,
+}
+
 /// A PNG painted by a recipe; the shell's image codec in the app, a fake in tests.
 pub type Repaint<'a> = &'a dyn Fn(&[u8], &Recipe) -> Result<Vec<u8>, String>;
 
@@ -244,7 +267,7 @@ impl HeroPaintService {
         Ok(out)
     }
 
-    fn layers(&self, lib: &Library, vanilla: &[u8], hero: &str, worn: &[String]) -> Result<Vec<RecolorLayer>, String> {
+    pub(crate) fn layers(&self, lib: &Library, vanilla: &[u8], hero: &str, worn: &[String]) -> Result<Vec<RecolorLayer>, String> {
         Ok(self.layers_from(lib, vanilla, hero, worn)?.0)
     }
 
@@ -331,6 +354,49 @@ impl HeroPaintService {
             .unwrap_or_default()
     }
 
+    /// What each file gets, a later layer's winning, as an item's own colour over the body's.
+    fn file_paints(&self, hero: &str, layers: &[RecolorLayer], colors: &Map<String, Value>) -> FilePaints {
+        let mut paints = IndexMap::new();
+        for layer in layers {
+            let model = layer.kind == "body" || layer.kind == "itemModel";
+            for p in &layer.files {
+                let part = if model { part_of(p) } else { String::new() };
+                let recipe = Recipe::of(colors, &layer.id, &part);
+                let art = self.data.as_ref().filter(|_| model);
+                let art = art.and_then(|d| crate::paint_art::load(d, hero, &format!("{}@{part}", layer.id)));
+                if !recipe.is_empty() || art.is_some() {
+                    paints.insert(p.clone(), FilePaint { recipe, art });
+                }
+            }
+        }
+        paints
+    }
+
+    /// The files a build would change and how, for the 3D preview to make the same of them.
+    pub(crate) fn painted(
+        &self,
+        hero: &str,
+        layers: &[RecolorLayer],
+        colors: &Map<String, Value>,
+    ) -> Result<Painted, String> {
+        let files = self.file_paints(hero, layers, colors);
+        let with_mats: Vec<String> =
+            files.iter().filter(|(_, f)| f.recipe.has_mats()).map(|(p, _)| p.clone()).collect();
+        let mut masks = IndexMap::new();
+        if !with_mats.is_empty() {
+            for (color, mats) in materials_by_color(&*self.pak01()?, &with_mats) {
+                for m in mats {
+                    for (kind, path) in [(1, m.masks1), (2, m.masks2)] {
+                        if let Some(path) = path {
+                            masks.entry(path).or_insert_with(|| MaskPaint { kind, color: color.clone() });
+                        }
+                    }
+                }
+            }
+        }
+        Ok(Painted { files, masks })
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn build_files(
         &self,
@@ -344,24 +410,12 @@ impl HeroPaintService {
     ) -> Result<Built, String> {
         let index = self.pak01()?;
         let mut built = Built { entries: IndexMap::new(), compressed: Vec::new() };
-        // what each file gets; a later layer's wins, as an item's own colour over the body's
-        let mut plans: IndexMap<String, (Recipe, Option<Vec<u8>>)> = IndexMap::new();
         let (layers, from) = self.layers_from(lib, vanilla, hero, worn)?;
-        for layer in layers {
-            let model = layer.kind == "body" || layer.kind == "itemModel";
-            for p in &layer.files {
-                let part = if model { part_of(p) } else { String::new() };
-                let r = Recipe::of(colors, &layer.id, &part);
-                let art = self.data.as_ref().filter(|_| model);
-                let art = art.and_then(|d| crate::paint_art::load(d, hero, &format!("{}@{part}", layer.id)));
-                if !r.is_empty() || art.is_some() {
-                    plans.insert(p.clone(), (r, art));
-                }
-            }
-        }
-        let with_mats: Vec<String> = plans.iter().filter(|(_, (r, _))| r.has_mats()).map(|(p, _)| p.clone()).collect();
+        let plans = self.file_paints(hero, &layers, colors);
+        let with_mats: Vec<String> =
+            plans.iter().filter(|(_, f)| f.recipe.has_mats()).map(|(p, _)| p.clone()).collect();
         let mats = if with_mats.is_empty() { IndexMap::new() } else { materials_by_color(&index, &with_mats) };
-        for (p, (recipe, art)) in plans {
+        for (p, FilePaint { recipe, art }) in plans {
             let Some(file) = index.read(from.get(&p).unwrap_or(&p)).ok().flatten() else { continue };
             let made = (|| -> Result<(), String> {
                 if p.ends_with(".vpcf_c") {

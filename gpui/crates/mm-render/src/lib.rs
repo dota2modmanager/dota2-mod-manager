@@ -19,6 +19,7 @@ pub mod library;
 pub mod loadout;
 pub mod material;
 pub mod model;
+pub mod paint;
 pub mod particle;
 pub mod pose;
 pub mod prop;
