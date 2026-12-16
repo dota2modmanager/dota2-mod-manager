@@ -36,6 +36,8 @@ pub struct Stage {
     pub specular_power: f32,
     /// The colour of the fog on the pedestal, up to 1.
     pub fog: Vec3,
+    /// The colour of the specks in the light over the hero.
+    pub rays: Vec3,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -129,6 +131,7 @@ impl Stage {
             specular_direction: three("PortraitSpecularDirection").unwrap_or([0.0, 0.0, -1.0]),
             specular_power: one("PortraitSpecularPower").unwrap_or(16.0),
             fog: three("GroundfogFXColor").unwrap_or([1.0; 3]),
+            rays: three("GodraysFXColor").unwrap_or([1.0; 3]),
         }
     }
 

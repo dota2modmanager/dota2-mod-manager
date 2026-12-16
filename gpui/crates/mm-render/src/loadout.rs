@@ -79,7 +79,7 @@ pub fn dress(plan: &Plan, files: &Files, gems: &[Gem]) -> Dress {
         gems: gems.to_vec(),
         hero: worn(&plan.body, plan.body_skin, &plan.hidden, plan.clip.clone().or_else(|| Some(plan.idle.clone()))),
         items: plan.parts.iter().map(|p| worn(&p.model, p.skin, &p.hidden, p.clip.clone())).collect(),
-        ground: pedestal.as_deref().map(|p| ground(files, p, stage.fog)).unwrap_or_default(),
+        ground: pedestal.as_deref().map(|p| ground(files, p, &stage)).unwrap_or_default(),
         pedestal,
         scale: scale(&plan.stage),
         fit: false,
@@ -307,23 +307,40 @@ fn stand_in(dress: &Dress) -> Option<&'static str> {
     (io && dress.effects.iter().any(path)).then_some("io_color")
 }
 
-/// The particles a pedestal's model names: the fog on the usual one, the fire of an arcana's. The
-/// page gives the fog its hero's colour, as a point; its file has black there.
-fn ground(files: &Files, pedestal: &str, fog: [f32; 3]) -> Vec<PlannedFx> {
+/// The specks in the light over the hero. The map of the page (dota_hud_loadout_2022) plays
+/// dota_hud_loadout_pedestal, which also has beams of light, but a captured frame of the game
+/// draws the specks alone, so the beams stay out here too.
+const SPECKS: &str = "particles/ui/dota_hud_loadout_godrays_dust.vpcf";
+
+/// The particles of the page: those a pedestal's model names, the fog on the usual one and the fire
+/// of an arcana's, then the specks of the map. The page gives the fog and the specks its hero's
+/// colours, as a point.
+fn ground(files: &Files, pedestal: &str, stage: &Stage) -> Vec<PlannedFx> {
     let mut read = |path: &str| (files.game)(path);
     let mut out = Vec::new();
     for l in model_particle_entries(read(&format!("{pedestal}_c")).as_deref()) {
         if let Some(def) = particle_def(&mut read, &l.path, &mut 64, 0, &HashMap::new()) {
             let mut def = bind_item_particle(&def, None, &l.config);
-            let points = def.pointer_mut("/tree/m_controlPointConfigurations/0/m_drivers");
-            if let Some(points) = points.and_then(Value::as_array_mut).filter(|_| l.path.ends_with("_groundfog.vpcf")) {
-                points.retain(|p| p["m_iControlPoint"] != 1);
-                points.push(json!({ "m_iControlPoint": 1, "m_iAttachType": "PATTACH_WORLDORIGIN", "m_vecOffset": fog }));
+            if l.path.ends_with("_groundfog.vpcf") {
+                colour(&mut def, stage.fog);
             }
             out.push(PlannedFx { part: -1, def });
         }
     }
+    if let Some(mut def) = particle_def(&mut read, SPECKS, &mut 64, 0, &HashMap::new()) {
+        colour(&mut def, stage.rays);
+        out.push(PlannedFx { part: -1, def });
+    }
     out
+}
+
+/// Puts a colour into point 1 of a system, where its file has one for the editor.
+fn colour(def: &mut Value, to: [f32; 3]) {
+    let points = def.pointer_mut("/tree/m_controlPointConfigurations/0/m_drivers").and_then(Value::as_array_mut);
+    if let Some(points) = points {
+        points.retain(|p| p["m_iControlPoint"] != 1);
+        points.push(json!({ "m_iControlPoint": 1, "m_iAttachType": "PATTACH_WORLDORIGIN", "m_vecOffset": to }));
+    }
 }
 
 /// The models of a dress, read and ready to be posed.
