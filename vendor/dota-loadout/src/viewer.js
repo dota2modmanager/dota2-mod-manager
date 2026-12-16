@@ -628,7 +628,7 @@ export async function buildHero(manifest, url, manager, time, light, textureScal
     },
   };
   // Items' particle textures come with full addresses.
-  const lib = new Library({ systems: manifest.systems || {}, textures: manifest.textures || {}, snapshots: manifest.snapshots || {}, url: (file) => (/^[a-z]+:/.test(file) ? file : url(`fx/${file}`)), models: fxModels, options: { onTexture: shrink(textureScale) } });
+  const lib = new Library({ systems: manifest.systems || {}, textures: manifest.textures || {}, snapshots: manifest.snapshots || {}, url: (file) => (/^[a-z]+:/.test(file) ? file : url(`fx/${file}`)), models: fxModels, options: { onTexture: shrink(textureScale), projected: false } });
   lib.loader.manager = manager;
   // Attachments by model: the hero's, and those of what each slot wears.
   const attachments = { ...manifest.attachments };
