@@ -154,8 +154,21 @@ impl Shell {
 
     /// PreviewCacheBlock.tsx prepare: the current set of each hero, warmed one hero at a time.
     fn start_warm(&mut self, cx: &mut Context<Self>) {
+        if self.set_ui.warm.as_ref().is_some_and(|w| w.running) {
+            return;
+        }
+        self.set_ui.warm_stop = false;
+        self.set_ui.warm = Some(super::settings::Warm { running: true, ..Default::default() });
+        cx.notify();
         self.call("cosmetics:slots", vec![], cx, |this, r, cx| match r {
             Ok(v) => {
+                if this.set_ui.warm_stop {
+                    if let Some(w) = &mut this.set_ui.warm {
+                        w.running = false;
+                        w.stopping = false;
+                    }
+                    return;
+                }
                 let mut heroes: Vec<(String, Vec<Value>)> = vec![];
                 for slot in v["slots"].as_array().into_iter().flatten() {
                     let target = slot["targetId"].as_str().map(str::to_string).or_else(|| slot["targetId"].as_u64().map(|n| n.to_string()));
@@ -175,12 +188,14 @@ impl Shell {
                     this.set_ui.warm = Some(super::settings::Warm { error: L!("Список героев пока недоступен."), ..Default::default() });
                     return;
                 }
-                this.set_ui.warm_stop = false;
                 this.set_ui.warm_heroes = heroes;
                 this.set_ui.warm = Some(super::settings::Warm { running: true, total: this.set_ui.warm_heroes.len(), ..Default::default() });
                 this.warm_step(0, cx);
             }
-            Err(e) => this.toast(e, ToastKind::Error, cx),
+            Err(e) => {
+                this.set_ui.warm = Some(super::settings::Warm { error: e.clone(), ..Default::default() });
+                this.toast(e, ToastKind::Error, cx);
+            }
         });
     }
 
@@ -268,7 +283,7 @@ impl Shell {
             if prefix_ready {
                 wine_row = wine_row.child(dot(true));
             } else {
-                let can = !wine.is_empty() && has_exe;
+                let can = !wine.is_empty() && has_exe && !busy;
                 wine_row = wine_row.child(
                     btn("compilerPrepareBtn", Btn::Plain, Size::Sm, None, L!("Подготовить Wine"))
                         .when(!can, |d| d.opacity(0.45))
@@ -288,10 +303,18 @@ impl Shell {
                 let label = if has_kept { L!("Копия Workshop Tools: {0} MB", (kept["bytes"].as_f64().unwrap_or(0.) / 1_048_576.).round()) } else { L!("Копии Workshop Tools нет") };
                 let mut kb = div().flex().gap(px(8.));
                 if keepable {
-                    kb = kb.child(btn("compilerKeepBtn", Btn::Plain, Size::Sm, None, if has_kept { L!("Обновить копию") } else { L!("Сохранить копию") }).on_click(cx.listener(|this, _, _, cx| this.compiler_action("compiler:keep", cx))));
+                    kb = kb.child(
+                        btn("compilerKeepBtn", Btn::Plain, Size::Sm, None, if has_kept { L!("Обновить копию") } else { L!("Сохранить копию") })
+                            .when(busy, |d| d.opacity(0.45))
+                            .when(!busy, |d| d.on_click(cx.listener(|this, _, _, cx| this.compiler_action("compiler:keep", cx)))),
+                    );
                 }
                 if has_kept {
-                    kb = kb.child(btn("compilerRemoveKeptBtn", Btn::Plain, Size::Sm, None, L!("Удалить копию")).on_click(cx.listener(|this, _, _, cx| this.compiler_action("compiler:removeKept", cx))));
+                    kb = kb.child(
+                        btn("compilerRemoveKeptBtn", Btn::Plain, Size::Sm, None, L!("Удалить копию"))
+                            .when(busy, |d| d.opacity(0.45))
+                            .when(!busy, |d| d.on_click(cx.listener(|this, _, _, cx| this.compiler_action("compiler:removeKept", cx)))),
+                    );
                 }
                 s = s.child(row(label, "").child(kb));
             }
@@ -308,10 +331,7 @@ impl Shell {
                 .child(
                     btn("compilerCheckBtn", Btn::Plain, Size::Sm, None, L!("Проверить"))
                         .when(!can_check, |d| d.opacity(0.45))
-                        .when(can_check, |d| d.on_click(cx.listener(|this, _, _, cx| {
-                            this.set_ui.compiler_busy = true;
-                            this.compiler_action("compiler:check", cx);
-                        }))),
+                        .when(can_check, |d| d.on_click(cx.listener(|this, _, _, cx| this.compiler_action("compiler:check", cx)))),
                 ),
         );
         s
@@ -319,15 +339,24 @@ impl Shell {
 
     /// views/settings.ts compiler actions: each answers with the state it left.
     fn compiler_action(&mut self, channel: &'static str, cx: &mut Context<Self>) {
-        self.call(channel, vec![], cx, move |this, r, cx| {
+        if self.set_ui.compiler_busy {
+            return;
+        }
+        if matches!(channel, "compiler:prepare" | "compiler:check" | "compiler:keep" | "compiler:removeKept") {
+            self.set_ui.compiler_busy = true;
+            cx.notify();
+        }
+        self.call_raw(channel, vec![], cx, move |this, r, cx| {
             this.set_ui.compiler_busy = false;
             match r {
                 Ok(v) => {
                     if let Some(state) = v.get("state").filter(|s| s.is_object()) {
                         this.set_ui.compiler = Some(state.clone());
                     }
-                    if v["error"].is_string() {
-                        this.toast(v["error"].as_str().unwrap_or("").to_string(), ToastKind::Error, cx);
+                    if let Some(err) = v["error"].as_str() {
+                        this.toast(err.to_string(), ToastKind::Error, cx);
+                    } else if channel == "compiler:browse" && v["ok"].as_bool() != Some(true) {
+                        // dialog cancelled: owner_compiler answers null
                     } else {
                         let word = match channel {
                             "compiler:browse" => L!("Компилятор выбран"),

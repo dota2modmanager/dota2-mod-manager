@@ -148,35 +148,48 @@ pub fn account_error_text(code: Option<&str>, fallback: &str) -> String {
 }
 
 impl Shell {
+    fn load_mod_events(&mut self, cx: &mut Context<Self>) {
+        if self.profile.mod_loading {
+            return;
+        }
+        self.profile.mod_loading = true;
+        self.call_raw("badges:events", vec![], cx, |this, r, cx| {
+            this.profile.mod_loading = false;
+            match r {
+                Ok(v) if v["error"].is_string() => {
+                    this.toast(account_error_text(v["code"].as_str(), v["error"].as_str().unwrap_or("")), crate::chrome::ToastKind::Error, cx);
+                    this.profile.mod_events = Some(vec![]);
+                }
+                Ok(v) => this.profile.mod_events = Some(v["events"].as_array().cloned().unwrap_or_default()),
+                Err(e) => {
+                    this.toast(e, crate::chrome::ToastKind::Error, cx);
+                    this.profile.mod_events = Some(vec![]);
+                }
+            }
+        });
+    }
+
+    fn load_mod_claims(&mut self, cx: &mut Context<Self>) {
+        self.call_raw("authors:pending", vec![], cx, |this, r, cx| match r {
+            Ok(v) if v["error"].is_string() => {
+                this.toast(account_error_text(v["code"].as_str(), v["error"].as_str().unwrap_or("")), crate::chrome::ToastKind::Error, cx);
+                this.profile.mod_claims = Some(vec![]);
+            }
+            Ok(v) => this.profile.mod_claims = Some(v["claims"].as_array().cloned().unwrap_or_default()),
+            Err(e) => {
+                this.toast(e, crate::chrome::ToastKind::Error, cx);
+                this.profile.mod_claims = Some(vec![]);
+            }
+        });
+    }
+
     /// ProfileModeration.tsx ModerationTab: claims, giving, and the list of what can be given.
     pub(super) fn moderation_tab(&mut self, cx: &mut Context<Self>) -> AnyElement {
         if self.profile.mod_events.is_none() && !self.profile.mod_loading {
-            self.profile.mod_loading = true;
-            self.call("badges:events", vec![], cx, |this, r, cx| {
-                this.profile.mod_loading = false;
-                match r {
-                    Ok(v) if v["error"].is_string() => {
-                        this.toast(account_error_text(v["code"].as_str(), v["error"].as_str().unwrap_or("")), crate::chrome::ToastKind::Error, cx);
-                        this.profile.mod_events = Some(vec![]);
-                    }
-                    Ok(v) => this.profile.mod_events = Some(v["events"].as_array().cloned().unwrap_or_default()),
-                    Err(e) => {
-                        this.toast(e, crate::chrome::ToastKind::Error, cx);
-                        this.profile.mod_events = Some(vec![]);
-                    }
-                }
-            });
-            self.call("authors:pending", vec![], cx, |this, r, cx| match r {
-                Ok(v) if v["error"].is_string() => {
-                    this.toast(account_error_text(v["code"].as_str(), v["error"].as_str().unwrap_or("")), crate::chrome::ToastKind::Error, cx);
-                    this.profile.mod_claims = Some(vec![]);
-                }
-                Ok(v) => this.profile.mod_claims = Some(v["claims"].as_array().cloned().unwrap_or_default()),
-                Err(e) => {
-                    this.toast(e, crate::chrome::ToastKind::Error, cx);
-                    this.profile.mod_claims = Some(vec![]);
-                }
-            });
+            self.load_mod_events(cx);
+            if self.profile.mod_claims.is_none() {
+                self.load_mod_claims(cx);
+            }
         }
         div()
             .flex()
@@ -246,6 +259,7 @@ impl Shell {
                                 btn(SharedString::from(format!("claimNo-{author}")), Btn::Ghost, Size::Sm, Some("close"), L!("Отклонить"))
                                     .on_click(cx.listener(move |this, _, window, cx| {
                                         let input = this.profile_reason_input(cx);
+                                        input.update(cx, |i, cx| i.set_text("", cx));
                                         let name = a2.clone();
                                         let d = Dialog::prompt(L!("Причина отказа (необязательно)"), input, L!("Отклонить"), move |this, reason, cx| {
                                             this.mod_decide(name.clone(), false, reason, cx);
@@ -262,13 +276,14 @@ impl Shell {
 
     fn mod_decide(&mut self, author: String, approve: bool, reason: String, cx: &mut Context<Self>) {
         let name = author.clone();
-        self.call("authors:decide", vec![json!(author), json!(approve), json!(reason)], cx, move |this, r, cx| match r {
+        self.call_raw("authors:decide", vec![json!(author), json!(approve), json!(reason)], cx, move |this, r, cx| match r {
             Ok(v) if v["error"].is_string() => {
                 this.toast(account_error_text(v["code"].as_str(), v["error"].as_str().unwrap_or("")), crate::chrome::ToastKind::Error, cx);
             }
             Ok(_) => {
                 this.toast(if approve { L!("Подтверждено: {0}", name) } else { L!("Отклонено: {0}", name) }, crate::chrome::ToastKind::Ok, cx);
                 this.profile.mod_claims = None;
+                this.load_mod_claims(cx);
                 this.profile.server_stale = true;
                 this.profile_load_server(cx);
             }
@@ -286,13 +301,23 @@ impl Shell {
             Some(o) => (o.value.clone(), o.label.clone(), o.names.clone()),
             None => (String::new(), String::new(), None),
         };
-        let tier = give_tier(names.as_ref(), self.profile.give_tier).unwrap_or(1);
+        let tier = give_tier(names.as_ref(), self.profile.give_tier);
+        let tier_shown = tier.unwrap_or(1);
         let who_input = self.profile_give_input(cx);
         let result = self.profile.give_result.clone();
         let choices: Vec<Choice> = options.iter().map(|o| Choice { value: o.value.clone(), label: o.label.clone() }).collect();
         let tier_choices: Vec<Choice> = names
             .as_ref()
-            .map(|n| n.iter().enumerate().map(|(i, name)| Choice { value: (i + 1).to_string(), label: format!("{} · {name}", ROMAN[i + 1]) }).collect())
+            .map(|n| {
+                n.iter()
+                    .enumerate()
+                    .map(|(i, name)| {
+                        let num = ROMAN.get(i + 1).copied().unwrap_or("");
+                        let label = if num.is_empty() { format!("{} · {name}", i + 1) } else { format!("{num} · {name}") };
+                        Choice { value: (i + 1).to_string(), label }
+                    })
+                    .collect()
+            })
             .unwrap_or_default();
         let panel = self.mod_panel("profileGiveH", L!("Выдать значок"));
         let (v1, v2) = (opt_value.clone(), opt_value.clone());
@@ -312,7 +337,7 @@ impl Shell {
                 d.child(
                     div().flex().flex_col().gap(px(4.)).w_full()
                         .child(div().text_size(px(TEXT_SM)).font_weight(FontWeight::BOLD).child(L!("Уровень")))
-                        .child(self.dropdown("modTier", "stairs", &tier.to_string(), None, None, tier_choices, |this, v, cx| {
+                        .child(self.dropdown("modTier", "stairs", &tier_shown.to_string(), None, None, tier_choices, |this, v, cx| {
                             this.profile.give_tier = v.parse().unwrap_or(1);
                             cx.notify();
                         }, cx)),
@@ -335,7 +360,7 @@ impl Shell {
             .into_any_element()
     }
 
-    fn mod_give(&mut self, value: String, tier: u64, take: bool, cx: &mut Context<Self>) {
+    fn mod_give(&mut self, value: String, tier: Option<u64>, take: bool, cx: &mut Context<Self>) {
         let who = self.profile.give_input.as_ref().map(|i| i.read(cx).text().to_string()).unwrap_or_default();
         let targets = give_targets(&who);
         if !targets.has_targets() {
@@ -345,8 +370,8 @@ impl Shell {
         let tj = targets.targets_json();
         let both = targets.both.clone();
         if let Some(badge) = value.strip_prefix("level:") {
-            let level = if take { 0 } else { tier };
-            self.call("badges:setLevel", vec![json!(badge), json!(level), tj], cx, move |this, r, cx| match r {
+            let level = if take { 0 } else { tier.unwrap_or(1) };
+            self.call_raw("badges:setLevel", vec![json!(badge), json!(level), tj], cx, move |this, r, cx| match r {
                 Ok(v) if v["error"].is_string() => {
                     this.toast(account_error_text(v["code"].as_str(), v["error"].as_str().unwrap_or("")), crate::chrome::ToastKind::Error, cx);
                 }
@@ -370,11 +395,8 @@ impl Shell {
             self.mod_revoke_try(event, tries, 0, cx);
             return;
         }
-        let mut args = vec![json!(event), tj];
-        if tier > 0 {
-            args.push(json!(tier));
-        }
-        self.call("badges:grant", args, cx, move |this, r, cx| match r {
+        let args = grant_args(&event, tj, tier);
+        self.call_raw("badges:grant", args, cx, move |this, r, cx| match r {
             Ok(v) if v["error"].is_string() => {
                 this.toast(account_error_text(v["code"].as_str(), v["error"].as_str().unwrap_or("")), crate::chrome::ToastKind::Error, cx);
             }
@@ -396,7 +418,7 @@ impl Shell {
             return;
         };
         let last = at + 1 == tries.len();
-        self.call("badges:revoke", vec![json!(event.clone()), target], cx, move |this, r, cx| match r {
+        self.call_raw("badges:revoke", vec![json!(event.clone()), target], cx, move |this, r, cx| match r {
             Ok(v) if v["error"].is_string() && !last => this.mod_revoke_try(event.clone(), tries.clone(), at + 1, cx),
             Ok(v) if v["error"].is_string() => {
                 this.toast(account_error_text(v["code"].as_str(), v["error"].as_str().unwrap_or("")), crate::chrome::ToastKind::Error, cx);
@@ -489,8 +511,20 @@ fn give_result_text(text: String, unknown: &[String], both: &[String], done: u64
     }
 }
 
+/// Arguments to `badges:grant`: omit tier when the event/award has none (give.ts giveTier).
+fn grant_args(event: &str, targets: Value, tier: Option<u64>) -> Vec<Value> {
+    let mut args = vec![json!(event), targets];
+    if let Some(t) = tier.filter(|t| *t > 0) {
+        args.push(json!(t));
+    }
+    args
+}
+
 /// ProfileModeration.tsx GiveBadgeBox: the grant form on a person's page, starting with their handle.
 pub(super) fn give_box(shell: &mut Shell, handle: &str, cx: &mut Context<Shell>) -> AnyElement {
+    if shell.profile.mod_events.is_none() && !shell.profile.mod_loading {
+        shell.load_mod_events(cx);
+    }
     if shell.profile.give_input.is_none() {
         let i = shell.profile_give_input(cx);
         i.update(cx, |i, cx| i.set_text(handle, cx));
@@ -540,5 +574,8 @@ mod tests {
         assert_eq!(give_tier(award.names.as_ref(), 9), Some(2));
         assert_eq!(give_tier(award.names.as_ref(), 0), Some(1));
         assert_eq!(give_tier(None, 3), None);
+        // tierless event badges must not send a synthetic tier = 1 to badges:grant
+        assert_eq!(grant_args("winter-2026", json!({}), None).len(), 2);
+        assert_eq!(grant_args("verified", json!({}), Some(2)), vec![json!("verified"), json!({}), json!(2)]);
     }
 }

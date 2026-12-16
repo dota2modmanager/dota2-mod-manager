@@ -245,6 +245,7 @@ fn card_at(w: f64, i: usize) -> (f64, f64) {
 impl Arena {
     pub fn new(id: &'static str, w: f64, seed: u64) -> Option<Arena> {
         let i = info(id)?;
+        let w = w.max(80.);
         let mut core = Core { w, elapsed: 0., score: 0, lives: i.lives, over: false, pops: Vec::new(), rng: seed | 1 };
         let game = match id {
             "catch" => Game::Catch(Catch { bag: w / 2., wait: 0.3, falling: Vec::new() }),
@@ -274,7 +275,7 @@ impl Arena {
             return;
         }
         let dt = dt.min(0.05);
-        self.core.w = w;
+        self.core.w = w.max(80.);
         self.core.elapsed += dt;
         let c = &mut self.core;
         match &mut self.game {
@@ -299,7 +300,7 @@ impl Arena {
         }
         let c = &mut self.core;
         match &mut self.game {
-            Game::Catch(g) => g.bag = x.clamp(34., c.w - 34.),
+            Game::Catch(g) => g.bag = x.clamp(34., c.w.max(80.) - 34.),
             Game::Snowballs(g) => g.down(x, y, c),
             Game::Packing(g) => g.down(x, y, c),
             Game::Steal(g) => g.down(x, y, c),
@@ -309,7 +310,7 @@ impl Arena {
 
     pub fn moved(&mut self, x: f64) {
         if let (Game::Catch(g), false) = (&mut self.game, self.core.over) {
-            g.bag = x.clamp(34., self.core.w - 34.);
+            g.bag = x.clamp(34., self.core.w.max(80.) - 34.);
         }
     }
 
@@ -823,5 +824,13 @@ mod tests {
         let ids = |s: Option<Side>| INFOS.iter().filter(|g| g.side.is_none() || g.side == s).map(|g| g.id).collect::<Vec<_>>();
         assert_eq!(ids(None), ["catch"]);
         assert_eq!(ids(Some(Side::Keepers)), ["catch", "snowballs", "packing"]);
+    }
+
+    #[test]
+    fn a_narrow_field_never_panics_on_pointer_input() {
+        let mut a = Arena::new("catch", 10., 1).unwrap();
+        a.step(0.016, 10.);
+        a.down(5., 100.);
+        a.moved(5.);
     }
 }

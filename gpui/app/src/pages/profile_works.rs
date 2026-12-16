@@ -262,9 +262,19 @@ impl Shell {
                 })).into_any_element()
             })
             .when(!author.is_empty(), |d| {
+                let first_cat = own.first().map(|m| m.cat_id.clone());
                 d.child(
                     btn("profileAuthorPage", Btn::Ghost, Size::Sm, Some("person"), L!("Страница автора в каталоге"))
-                        .on_click(cx.listener(move |this, _, _, cx| this.open_person(author.clone(), cx))),
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(cat) = first_cat.clone() {
+                                this.cat.all_recent = false;
+                                this.cat.author = author.clone();
+                                this.category = Some(cat);
+                            } else {
+                                this.search_input.update(cx, |i, cx| i.set_text(&author, cx));
+                            }
+                            this.go(crate::Page::Catalog, cx);
+                        })),
                 )
             })
             .into_any_element()

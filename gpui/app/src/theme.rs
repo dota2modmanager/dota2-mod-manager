@@ -176,7 +176,13 @@ pub const RADIUS_LG: f32 = 18.;
 /// assets/fonts (gpui/tools/fonts.py cut them from renderer/fonts).
 pub const FONT: &str = "Inter";
 pub const HEAD: &str = "Exo 2";
-pub const MONO: &str = if cfg!(windows) { "Consolas" } else { "DejaVu Sans Mono" };
+pub const MONO: &str = if cfg!(windows) {
+    "Consolas"
+} else if cfg!(target_os = "macos") {
+    "Menlo"
+} else {
+    "DejaVu Sans Mono"
+};
 
 /// `.mods-switch-track`: the on/off pill of the status bar and the library rows (green on, red off).
 pub fn switch(on: bool) -> Div {

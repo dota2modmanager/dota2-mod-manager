@@ -119,8 +119,10 @@ impl Shell {
         let installed = self.installed.len();
         let mascot = self.mascot(cx);
         let account = self.account_chip(cx);
-        // Windows never says "client", though the window draws the bar there too
-        let decorated = cfg!(windows) || matches!(window.window_decorations(), Decorations::Client { .. });
+        // Windows never says "client", though the window draws the bar there too; macOS draws its
+        // own traffic lights on the left, so this window leaves room for them and omits the capsule
+        let decorated = !cfg!(target_os = "macos") && (cfg!(windows) || matches!(window.window_decorations(), Decorations::Client { .. }));
+        let mac_inset = cfg!(target_os = "macos") && !window.is_fullscreen();
 
         div()
             .id("titlebar")
@@ -129,7 +131,7 @@ impl Shell {
             .flex()
             .items_center()
             .gap(px(14.))
-            .pl(px(14.))
+            .pl(px(if mac_inset { 104. } else { 14. }))
             .bg(alpha(bg_base(), 0.78))
             .border_b_1()
             .border_color(border())
@@ -256,22 +258,30 @@ impl Shell {
             )
             .child(
                 div()
-                    .id("helpBtn")
-                    .size(px(32.))
                     .flex_none()
                     .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded_full()
-                    .cursor_pointer()
-                    .text_color(if self.help_open { text() } else { faint() })
-                    .when(self.help_open, |d| d.bg(state_active()))
-                    .hover(|s| s.text_color(text()).bg(state_hover()))
-                    .child(icon("help", 20.))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.help_open = !this.help_open;
-                        cx.notify();
-                    })),
+                    .flex_col()
+                    .child(
+                        div()
+                            .id("helpBtn")
+                            .size(px(32.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded_full()
+                            .cursor_pointer()
+                            .text_color(if self.help_open { text() } else { faint() })
+                            .when(self.help_open, |d| d.bg(state_active()))
+                            .hover(|s| s.text_color(text()).bg(state_hover()))
+                            .child(icon("help", 20.))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let just_shut = this.help_shut.is_some_and(|t| t.elapsed().as_millis() < 250);
+                                this.help_open = !this.help_open && !just_shut;
+                                cx.notify();
+                            })),
+                    )
+                    .children(self.help_menu(cx)),
             )
             .child(
                 tab_look(self.page == Page::Settings)
@@ -366,7 +376,10 @@ impl Shell {
             Some(a) => 14. + 26. + 7. + 17_f32.max(w(a.name.as_deref().unwrap_or(&L!("Войти")), FONT, 12.5, FontWeight::SEMIBOLD).min(96.)),
         };
         // the logo's button, the mascot, help, settings, queue, the window's capsule and the gaps
-        let fixed = 14. + 36. + 8. + 22. + 32. + 46. + 40. + 116. + 10. + account + 14. * 8.;
+        let decorated = !cfg!(target_os = "macos") && (cfg!(windows) || matches!(window.window_decorations(), Decorations::Client { .. }));
+        let left_pad = if cfg!(target_os = "macos") && !window.is_fullscreen() { 104. } else { 14. };
+        let controls = if decorated { 116. + 10. } else { 18. };
+        let fixed = left_pad + 36. + 8. + 22. + 32. + 46. + 40. + controls + account + 14. * 8.;
         let fits = |title_on: bool, sub_on: bool, search: f32| {
             fixed + tabs + search + if title_on { title } else { 0. } + if sub_on { sub } else { 0. } <= width
         };
@@ -583,24 +596,29 @@ impl Shell {
         let wiki = self.catalog.news_url("wiki").unwrap_or_else(|| format!("https://d2pfxwiki.pages.dev/{}", if ru { "ru/" } else { "en/" }));
         let discord = self.catalog.news_url("discord.").unwrap_or_else(|| "https://discord.gg/PBvG8D9MxT".into());
         let site = if ru { "https://dota2modmanager.com/ru/" } else { "https://dota2modmanager.com/" };
-        Some(
-            div()
-                .absolute()
-                .top(px(TB_H + 4.))
-                .left(px(self.help_x))
-                .min_w(px(176.))
-                .p_1()
-                .rounded(px(RADIUS_SM))
-                .border_1()
-                .border_color(border())
-                .bg(surface_solid())
-                .shadow(vec![shadow_of(shadow_ink(0.55), 0., 10., 34.)])
-                .child(item("helpReport", "bug_report", L!("Сообщить о проблеме"), String::new()))
-                .child(item("helpWiki", "menu_book", L!("Вики"), wiki))
-                .child(item("helpDiscord", "forum", "Discord".into(), discord))
-                .child(item("helpSite", "public", L!("Сайт программы"), site.into()))
-                .into_any_element(),
-        )
+        let panel = div()
+            .id("helpMenu")
+            .occlude()
+            .mt_1()
+            .min_w(px(176.))
+            .p_1()
+            .rounded(px(RADIUS_SM))
+            .border_1()
+            .border_color(border())
+            .bg(surface_solid())
+            .shadow(vec![shadow_of(shadow_ink(0.55), 0., 10., 34.)])
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                if this.help_open {
+                    this.help_open = false;
+                    this.help_shut = Some(std::time::Instant::now());
+                    cx.notify();
+                }
+            }))
+            .child(item("helpReport", "bug_report", L!("Сообщить о проблеме"), String::new()))
+            .child(item("helpWiki", "menu_book", L!("Вики"), wiki))
+            .child(item("helpDiscord", "forum", "Discord".into(), discord))
+            .child(item("helpSite", "public", L!("Сайт программы"), site.into()));
+        Some(gpui::deferred(gpui::anchored().snap_to_window_with_margin(px(8.)).child(panel)).with_priority(2).into_any_element())
     }
 
     /// `#progressBar`: a card over the status bar while the core works, filled as far as it counted.
@@ -784,6 +802,9 @@ impl Shell {
                                             if r.is_ok() {
                                                 // with the mods off match mode has nothing to narrow
                                                 this.set_choosing(false, cx);
+                                                if mods_on {
+                                                    this.open_match_dialog(false, cx);
+                                                }
                                                 this.master_off = mods_on;
                                                 this.load_library(cx);
                                             }

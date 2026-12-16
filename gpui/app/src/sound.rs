@@ -36,8 +36,11 @@ pub fn pick_player<'a>(has: &dyn Fn(&str) -> bool, candidates: &'a [&'a str]) ->
     candidates.iter().copied().find(|c| has(c))
 }
 
-#[cfg(not(windows))]
-const PLAYERS: &[&str] = &["pw-play", "paplay", "aplay", "afplay"];
+#[cfg(target_os = "macos")]
+const PLAYERS: &[&str] = &["afplay"];
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
+const PLAYERS: &[&str] = &["pw-play", "paplay", "aplay"];
 
 #[cfg(not(windows))]
 fn on_path(name: &str) -> bool {
@@ -50,7 +53,11 @@ pub fn play(tag: &str, bytes: &[u8], ext: &str) -> Result<(), String> {
     stop();
     let file = std::env::temp_dir().join(format!("d2mm-sound-{}.{ext}", std::process::id()));
     std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
-    play_file(tag, &file)
+    if let Err(e) = play_file(tag, &file) {
+        let _ = std::fs::remove_file(&file);
+        return Err(e);
+    }
+    Ok(())
 }
 
 /// Plays a file that is already on the disk; it is left alone when the sound ends.

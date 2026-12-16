@@ -21,8 +21,27 @@ struct GpuiShell {
     events: UnboundedSender<Event>,
 }
 
+/// Spawns a desktop launcher with detached stdio and reaps it off-thread on Unix so it never
+/// leaves zombie children behind.
+fn spawn_launcher(cmd: &mut std::process::Command) -> Result<Value, String> {
+    use std::process::Stdio;
+    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+    #[cfg(not(windows))]
+    {
+        let _ = std::thread::Builder::new().name("open-reap".into()).spawn(move || {
+            let _ = child.wait();
+        });
+    }
+    #[cfg(windows)]
+    let _ = &mut child;
+    Ok(Value::Null)
+}
+
 /// Opens a link or a path with what the system opens it with.
 pub fn open_with_system(target: &str) -> Result<Value, String> {
+    if target.trim().is_empty() {
+        return Err("empty target".into());
+    }
     let mut cmd = if cfg!(windows) {
         let mut c = std::process::Command::new("explorer");
         c.arg(target);
@@ -36,7 +55,36 @@ pub fn open_with_system(target: &str) -> Result<Value, String> {
         c.arg(target);
         c
     };
-    cmd.spawn().map(|_| Value::Null).map_err(|e| e.to_string())
+    spawn_launcher(&mut cmd)
+}
+
+/// Opens the folder containing `target` (selecting the file in Finder on macOS).
+fn reveal_in_folder(target: &str) -> Result<Value, String> {
+    if target.trim().is_empty() {
+        return Err("empty target".into());
+    }
+    let path = std::path::Path::new(target);
+    #[cfg(target_os = "macos")]
+    {
+        let mut c = std::process::Command::new("open");
+        if !path.is_dir() {
+            c.arg("-R");
+        }
+        c.arg(target);
+        return spawn_launcher(&mut c);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let folder = if path.is_dir() {
+            target.to_string()
+        } else {
+            path.parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        };
+        open_with_system(&folder)
+    }
 }
 
 impl Shell for GpuiShell {
@@ -48,10 +96,7 @@ impl Shell for GpuiShell {
         let first = args.first().and_then(Value::as_str).unwrap_or("");
         match method {
             "shell.openExternal" | "shell.openPath" => open_with_system(first),
-            "shell.showItemInFolder" => {
-                let folder = std::path::Path::new(first).parent().map(|p| p.to_string_lossy().into_owned());
-                open_with_system(&folder.unwrap_or_default())
-            }
+            "shell.showItemInFolder" => reveal_in_folder(first),
             // the window's own state: nothing to do for a window GPUI keeps
             "win.show" | "win.focus" | "win.flash" => Ok(Value::Null),
             "win.isMaximized" => Ok(json!(false)),
@@ -77,6 +122,7 @@ fn dialog_of(opts: &Value) -> rfd::FileDialog {
     if let Some(p) = opts["defaultPath"].as_str().map(std::path::Path::new) {
         match (p.parent().filter(|d| d.is_dir()), p.file_name()) {
             (Some(dir), Some(name)) if !p.is_dir() => d = d.set_directory(dir).set_file_name(name.to_string_lossy()),
+            (None, Some(name)) if !p.is_dir() => d = d.set_file_name(name.to_string_lossy()),
             _ if p.is_dir() => d = d.set_directory(p),
             _ => {}
         }
@@ -170,17 +216,36 @@ impl Backend {
         self.owner.wait().clone()
     }
 
-    /// `window.api.<group>.<name>(...args)`: blocks until the owner has started and answered, so
-    /// it is called off the window's thread. An answer `{ error }` comes back as Err.
-    pub fn call(&self, channel: &str, args: Vec<Value>) -> Result<Value, String> {
+    /// `window.api.<group>.<name>(...args)` with the core's JSON reply intact, including `{ error,
+    /// code, state }` objects that callers inspect directly.
+    pub fn call_raw(&self, channel: &str, args: Vec<Value>) -> Result<Value, String> {
         let owner = self.owner.wait();
         match owner.invoke(channel, &args) {
             None => Err(format!("No handler registered for '{channel}'")),
             Some(Err(e)) => Err(e),
-            Some(Ok(v)) => match v.get("error").and_then(Value::as_str) {
-                Some(e) => Err(e.to_string()),
-                None => Ok(v),
-            },
+            Some(Ok(v)) => Ok(v),
         }
+    }
+
+    /// `window.api.<group>.<name>(...args)`: blocks until the owner has started and answered, so
+    /// it is called off the window's thread. An answer `{ error }` comes back as Err.
+    pub fn call(&self, channel: &str, args: Vec<Value>) -> Result<Value, String> {
+        let v = self.call_raw(channel, args)?;
+        match v.get("error").and_then(Value::as_str) {
+            Some(e) => Err(e.to_string()),
+            None => Ok(v),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_open_targets_are_rejected_without_spawning() {
+        assert!(open_with_system("").is_err());
+        assert!(open_with_system("   ").is_err());
+        assert!(reveal_in_folder("").is_err());
     }
 }

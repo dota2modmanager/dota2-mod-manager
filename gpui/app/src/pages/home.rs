@@ -20,13 +20,13 @@ const RECENT_SHOWN: usize = 6;
 pub struct HomeData {
     pub version: String,
     pub notes: Vec<String>,
+    pub notes_raw: String,
     pub stars: Option<u64>,
     pub patch: Value,
 }
 
-/// home/model.ts notePoints: a version's changelog section as one line per change, its `###`
-/// headings, or its list's items when it has none.
-pub fn note_points(section: &str) -> Vec<String> {
+/// All changelog points in a version's section (untruncated, for the full "What's new" view).
+pub fn all_note_points(section: &str) -> Vec<String> {
     let plain = |s: &str| -> String {
         // a link keeps its words
         let mut out = String::new();
@@ -61,6 +61,13 @@ pub fn note_points(section: &str) -> Vec<String> {
             seen.push(i);
         }
     }
+    seen
+}
+
+/// home/model.ts notePoints: a version's changelog section as one line per change, its `###`
+/// headings, or its list's items when it has none.
+pub fn note_points(section: &str) -> Vec<String> {
+    let mut seen = all_note_points(section);
     seen.truncate(NOTES_SHOWN);
     seen
 }
@@ -142,7 +149,9 @@ impl Shell {
             Lang::Zh => "zh-CN",
         };
         self.call("app:notes", vec![json!(code)], cx, |this, r, _| {
-            this.home.notes = note_points(r.ok().as_ref().and_then(|v| v["notes"].as_str()).unwrap_or(""));
+            let raw = r.ok().and_then(|v| v["notes"].as_str().map(str::to_string)).unwrap_or_default();
+            this.home.notes = note_points(&raw);
+            this.home.notes_raw = raw;
         });
         self.call("patch:state", vec![], cx, |this, r, _| {
             this.home.patch = r.unwrap_or(Value::Null);
@@ -326,6 +335,7 @@ impl Shell {
                                     section_h("new_releases", L!("Новое в каталоге")).child(
                                         ghost_button("homeRecentAll", None, L!("Все новые")).on_click(cx.listener(|this, _, _, cx| {
                                             this.category = None;
+                                            this.cat.all_recent = true;
                                             this.go(Page::Catalog, cx);
                                         })),
                                     ),
@@ -363,7 +373,33 @@ impl Shell {
                                             ))
                                         }
                                     })
-                                    .child(ghost_button("homeNotesAll", None, L!("Все изменения"))),
+                                    .child(ghost_button("homeNotesAll", None, L!("Все изменения")).on_click(cx.listener(|this, _, window, cx| {
+                                        let points = all_note_points(&this.home.notes_raw);
+                                        if points.is_empty() {
+                                            let _ = crate::backend::open_with_system("https://github.com/dota2modmanager/dota2-mod-manager/releases");
+                                            return;
+                                        }
+                                        let title = if this.home.version.is_empty() {
+                                            L!("Что нового")
+                                        } else {
+                                            L!("Что нового в {0}", this.home.version)
+                                        };
+                                        let body = crate::dialog::Body::Check {
+                                            icon: "new_releases",
+                                            title,
+                                            sub: String::new(),
+                                            lines: points.into_iter().map(|p| (crate::dialog::Level::Ok, p)).collect(),
+                                            advice: String::new(),
+                                        };
+                                        let dlg = crate::dialog::Dialog::check(body, L!("Закрыть")).with_extra(
+                                            "GitHub".into(),
+                                            "open_in_new",
+                                            |_, _| {
+                                                let _ = crate::backend::open_with_system("https://github.com/dota2modmanager/dota2-mod-manager/releases");
+                                            },
+                                        );
+                                        this.open_dialog(dlg, window, cx);
+                                    }))),
                             )
                             .child(panel().child(panel_title(L!("Сейчас"))).child(status)),
                     ),
@@ -371,30 +407,53 @@ impl Shell {
     }
 
     /// views/home.ts status: what about the game needs the user now, or one line that all works.
-    fn home_status(&self, _cx: &mut Context<Self>) -> Div {
-        let mut rows: Vec<(&str, String, bool)> = vec![];
+    fn home_status(&self, cx: &mut Context<Self>) -> Div {
+        let mut rows: Vec<(&str, String, bool, Option<gpui::AnyElement>)> = vec![];
         let valid = self.dota_path.is_some();
         if !valid {
-            rows.push(("folder_off", L!("Dota 2 не найдена: моды некуда ставить"), false));
+            let btn = ghost_button("homePickPath", None, L!("Указать путь"))
+                .on_click(cx.listener(|this, _, _, cx| this.go(Page::Settings, cx)))
+                .into_any_element();
+            rows.push(("folder_off", L!("Dota 2 не найдена: моды некуда ставить"), false, Some(btn)));
         }
         if self.master_off {
-            rows.push(("toggle_off", L!("Все моды выключены переключателем «Моды» внизу"), false));
+            rows.push(("toggle_off", L!("Все моды выключены переключателем «Моды» внизу"), false, None));
         }
         let st = &self.home.patch;
+        let table_off = if self.settings.schema_patch || self.master_off {
+            0
+        } else {
+            st["mods"].as_u64().unwrap_or(0) + st["cosmeticsPicked"].as_u64().unwrap_or(0)
+        };
+        if table_off > 0 {
+            let btn = ghost_button("homeEnableTable", None, L!("Включить"))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.call("patch:setEnabled", vec![json!(true)], cx, |this, r, cx| match r {
+                        Ok(_) => {
+                            this.load_settings(cx);
+                            this.load_home(cx);
+                        }
+                        Err(e) => this.toast(e, crate::chrome::ToastKind::Error, cx),
+                    });
+                }))
+                .into_any_element();
+            rows.push(("table_view", L!("Виды из игры и эффекты модов ждут таблицу предметов: {0}", table_off), false, Some(btn)));
+        }
         let truthy = |k: &str| st[k].as_bool() == Some(true);
         if self.settings.schema_patch && !self.master_off && !st.is_null() && (truthy("stale") || !truthy("patched") || (truthy("signable") && !truthy("signed"))) {
-            rows.push(("build", L!("Обновление Dota стёрло правку в файлах игры. Она вернётся при запуске кнопкой «Играть»"), false));
+            rows.push(("build", L!("Обновление Dota стёрло правку в файлах игры. Она вернётся при запуске кнопкой «Играть»"), false, None));
         }
         if rows.is_empty() && valid {
-            rows.push(("check_circle", L!("Всё работает: Dota найдена, моды на месте"), true));
+            rows.push(("check_circle", L!("Всё работает: Dota найдена, моды на месте"), true, None));
         }
-        div().flex().flex_col().gap_2().w_full().text_size(px(TEXT_SM)).children(rows.into_iter().map(|(ic, t, ok)| {
+        div().flex().flex_col().gap_2().w_full().text_size(px(TEXT_SM)).children(rows.into_iter().map(|(ic, t, ok, act)| {
             div()
                 .flex()
                 .items_center()
                 .gap_2()
                 .child(icon(ic, 20.).text_color(if ok { installed() } else { warning() }))
                 .child(div().flex_1().min_w_0().child(t))
+                .children(act)
         }))
     }
 }

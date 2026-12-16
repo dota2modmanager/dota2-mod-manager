@@ -188,12 +188,19 @@ impl Shell {
     pub fn load_settings_screen(&mut self, cx: &mut Context<Self>) {
         self.set_ui.loaded = true;
         // the folder lock and the folders on disk, which SettingsView does not keep (ModFolderRow.tsx)
-        self.call("settings:get", vec![], cx, |this, r, _| {
+        self.call("settings:get", vec![], cx, |this, r, cx| {
             if let Ok(v) = r {
                 this.set_ui.lang_lock = v["langFolderLock"].as_str().map(str::to_string);
                 this.set_ui.mod_folders = v["modFolders"].as_array().into_iter().flatten().filter_map(|f| f.as_str().map(str::to_string)).collect();
                 this.set_ui.dota_valid = v["dotaPathValid"].as_bool().unwrap_or(false);
-                this.set_ui.proxy_value = v["downloadProxy"].as_str().unwrap_or("").to_string();
+                let prev = this.set_ui.proxy_value.clone();
+                let next = v["downloadProxy"].as_str().unwrap_or("").to_string();
+                this.set_ui.proxy_value = next.clone();
+                if let Some(input) = this.set_ui.proxy_input.clone()
+                    && input.read(cx).text() == prev
+                {
+                    input.update(cx, |i, cx| i.set_text(&next, cx));
+                }
                 this.set_ui.telemetry_on = v["telemetry"].as_bool().unwrap_or(true);
             }
         });
@@ -217,10 +224,15 @@ impl Shell {
         });
         self.call("tools:state", vec![], cx, |this, r, _| {
             if let Ok(v) = r {
-                this.set_ui.vrf = v["tools"].as_array().into_iter().flatten().find(|t| t["name"] == "vrf").map(|t| Vrf {
-                    ready: t["ready"].as_bool().unwrap_or(false),
-                    bytes: if t["ready"].as_bool() == Some(true) { t["installedBytes"].as_f64().unwrap_or(0.) } else { t["downloadBytes"].as_f64().unwrap_or(0.) },
-                });
+                this.set_ui.vrf = v["tools"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|t| t["name"] == "vrf" && t["available"].as_bool() != Some(false))
+                    .map(|t| Vrf {
+                        ready: t["ready"].as_bool().unwrap_or(false),
+                        bytes: if t["ready"].as_bool() == Some(true) { t["installedBytes"].as_f64().unwrap_or(0.) } else { t["downloadBytes"].as_f64().unwrap_or(0.) },
+                    });
             }
         });
         self.call("compiler:state", vec![], cx, |this, r, _| {
@@ -260,9 +272,14 @@ impl Shell {
         if let Some(t) = self.settings.toggles.iter_mut().find(|t| t.key == key) {
             t.on = on;
         }
-        self.call("settings:set", vec![json!(key), json!(on)], cx, |this, r, cx| match r {
+        self.call("settings:set", vec![json!(key), json!(on)], cx, move |this, r, cx| match r {
             Ok(_) => this.load_settings(cx),
-            Err(e) => this.toast(e, ToastKind::Error, cx),
+            Err(e) => {
+                if let Some(t) = this.settings.toggles.iter_mut().find(|t| t.key == key) {
+                    t.on = !on;
+                }
+                this.toast(e, ToastKind::Error, cx);
+            }
         });
     }
 

@@ -164,7 +164,7 @@ pub struct Shell {
     toasts: Vec<Toast>,
     toast_id: usize,
     help_open: bool,
-    help_x: f32,
+    help_shut: Option<std::time::Instant>,
     drag_armed: Option<gpui::Point<gpui::Pixels>>,
     account: Option<Account>,
     match_now: match_state::MatchState,
@@ -324,7 +324,7 @@ impl Shell {
             toasts: vec![],
             toast_id: 0,
             help_open: false,
-            help_x: 0.,
+            help_shut: None,
             drag_armed: None,
             account: None,
             match_now: Default::default(),
@@ -410,6 +410,29 @@ impl Shell {
             me.profile_visit(cx);
         }
         me
+    }
+
+    /// Same as `call`, keeping `{ error, code, state }` payloads as `Ok(Value)` for handlers that
+    /// read extra fields alongside an error.
+    pub fn call_raw(
+        &mut self,
+        channel: &'static str,
+        args: Vec<Value>,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, Result<Value, String>, &mut Context<Self>) + 'static,
+    ) {
+        let backend = self.backend.clone();
+        cx.spawn(async move |this, cx| {
+            let answer = cx.background_executor().spawn(async move { backend.call_raw(channel, args) }).await;
+            let _ = this.update(cx, |this, cx| {
+                if let Err(e) = &answer {
+                    log::warn!("{channel}: {e}");
+                }
+                then(this, answer, cx);
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// `window.api` in the web renderer: the channel answered off the window's thread, `then`
@@ -734,7 +757,7 @@ impl Render for Shell {
             Page::Event => self.event_page(cx),
         };
         let p = theme::palette();
-        let client = matches!(window.window_decorations(), Decorations::Client { .. });
+        let client = !cfg!(target_os = "macos") && matches!(window.window_decorations(), Decorations::Client { .. });
         let titlebar = self.titlebar(window, cx).into_any_element();
         div()
             .id("app")
@@ -775,7 +798,6 @@ impl Render for Shell {
             .child(grip_h("gripBottom"))
             .child(self.statusbar(cx))
             .children(self.progress_bar())
-            .children(self.help_menu(cx))
             .children(self.mod_window(window, cx))
             .children(self.hero_window_layer(window, cx))
             .children(self.paint_window_layer(window, cx))
@@ -855,18 +877,18 @@ fn blob(colour: gpui::Rgba) -> gpui::Div {
 /// glibc keeps what a thread freed in that thread's arena: the core's start parses the game's
 /// tables on many threads, about 2 GB allocated for 330 MB kept, and the freed rest stayed
 /// resident (950 MB). Two arenas, and the free memory handed back once the start is over.
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 fn limit_malloc_arenas() {
     // M_ARENA_MAX
     unsafe { libc::mallopt(-8, 2) };
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 pub fn give_back_freed_memory() {
     unsafe { libc::malloc_trim(0) };
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
 pub fn give_back_freed_memory() {}
 
 /// The app's own fonts (theme.rs FONT, HEAD and the icons), from the Electron app's.
@@ -902,7 +924,7 @@ fn wear_settings() {
 }
 
 fn main() {
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
     limit_malloc_arenas();
     // --write-jail=<folders>, as the Tauri shell had it: a test run writes nowhere else, and its
     // settings and library have to be inside too (MM_GPUI_USER_DATA), or they are the real app's
@@ -921,7 +943,11 @@ fn main() {
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions { title: Some("Dota 2 Mod Manager (GPUI)".into()), appears_transparent: true, ..Default::default() }),
+                titlebar: Some(TitlebarOptions {
+                    title: Some("Dota 2 Mod Manager (GPUI)".into()),
+                    appears_transparent: true,
+                    traffic_light_position: cfg!(target_os = "macos").then(|| gpui::point(px(14.), px(16.))),
+                }),
                 // the window draws its own bar and buttons, as the Electron one does
                 window_decorations: Some(WindowDecorations::Client),
                 app_owns_titlebar_drag: true,

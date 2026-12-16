@@ -248,8 +248,10 @@ impl CreatorUi {
         })
         .detach();
         cx.subscribe(&search, |_, _, _: &Changed, cx| cx.notify()).detach();
+        let name = mk(L!("Латиницей, с именем героя для мода героя"), cx);
+        cx.subscribe(&name, |_, _, _: &Changed, cx| cx.notify()).detach();
         self.inputs = Some(Inputs {
-            name: mk(L!("Латиницей, с именем героя для мода героя"), cx),
+            name,
             description: mk(String::new(), cx),
             video: mk("https://www.youtube.com/watch?v=…".to_string(), cx),
             author: mk(L!("Ник"), cx),
@@ -445,14 +447,13 @@ impl Shell {
 
     // ---- saving
 
-    /// Saves what the text fields hold and the draft does not (the original saves on blur);
-    /// true when something went out.
-    pub fn creator_flush(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(d) = self.creator.current().cloned() else { return false };
-        let Some(i) = self.creator.inputs.clone() else { return false };
+    /// Text-field edits not yet persisted on the open draft, without sending a save.
+    fn creator_dirty_fields(&self, cx: &Context<Self>) -> Option<(String, Map<String, Value>)> {
+        let d = self.creator.current()?;
+        let i = self.creator.inputs.as_ref()?;
         // an update's fields are the catalog's own: nothing is typed in its panel
         if d.replaces.is_some() {
-            return false;
+            return None;
         }
         let text = |e: &Entity<TextInput>| e.read(cx).text().to_string();
         let mut f = Map::new();
@@ -479,10 +480,17 @@ impl Shell {
             let styles: Vec<Value> = d.styles.iter().enumerate().map(|(n, s)| json!({ "label": labels.get(n).unwrap_or(&s.label), "colors": s.colors })).collect();
             f.insert("styles".into(), json!(styles));
         }
+        Some((d.id.clone(), f))
+    }
+
+    /// Saves what the text fields hold and the draft does not (the original saves on blur);
+    /// true when something went out.
+    pub fn creator_flush(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some((id, f)) = self.creator_dirty_fields(cx) else { return false };
         if f.is_empty() {
             return false;
         }
-        self.creator_change(d.id.clone(), f, cx);
+        self.creator_change(id, f, cx);
         true
     }
 
@@ -533,11 +541,15 @@ impl Shell {
         });
     }
 
-    /// Fields of the open draft changed by a pick.
+    /// Fields of the open draft changed by a pick, merged with any pending text-field edits into
+    /// one `creator:save` so two saves never race on `draft.json`.
     pub fn creator_set(&mut self, fields: Value, cx: &mut Context<Self>) {
-        self.creator_flush(cx);
         let (Some(id), Value::Object(f)) = (self.creator.open_draft.clone(), fields) else { return };
-        self.creator_change(id, f, cx);
+        let mut merged = self.creator_dirty_fields(cx).filter(|(did, _)| did == &id).map(|(_, m)| m).unwrap_or_default();
+        for (k, v) in f {
+            merged.insert(k, v);
+        }
+        self.creator_change(id, merged, cx);
     }
 
     pub fn creator_go(&mut self, step: usize, cx: &mut Context<Self>) {

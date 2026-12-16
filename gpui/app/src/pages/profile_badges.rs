@@ -139,8 +139,15 @@ pub fn with_levels(states: Vec<BadgeState>, levels: Option<&Value>, kept: &std::
         .into_iter()
         .map(|mut s| {
             // a tier once reached stays until the service keeps badges (views/profile.ts kept)
-            if let Some(k) = kept.get(s.def.id).copied() && k > s.tier {
-                s.tier = k;
+            if let Some(k) = kept.get(s.def.id).copied() {
+                let k = k.min(s.def.tiers.len());
+                if k > s.tier {
+                    s.tier = k;
+                    s.next = s.def.tiers.get(s.tier).map(|(_, n)| *n);
+                    if s.next.is_none() {
+                        s.progress = 1.;
+                    }
+                }
             }
             let server_id = if s.def.id == "loved" { "liked" } else { s.def.id };
             let level = levels.and_then(|l| l[server_id].as_f64());
@@ -477,9 +484,9 @@ impl Shell {
             }
             Some(v) => {
                 let now = format!("{}: {}", L!(s.def.what), badge_count(s.def, v));
-                match s.next {
-                    None => L!("{0} · высшая ступень", now),
-                    Some(n) => L!("{0} · до «{1}» — {2}", now, L!(s.def.tiers[s.tier].0), badge_count(s.def, n as f64)),
+                match (s.next, s.def.tiers.get(s.tier)) {
+                    (Some(n), Some((label, _))) => L!("{0} · до «{1}» — {2}", now, L!(label), badge_count(s.def, n as f64)),
+                    _ => L!("{0} · высшая ступень", now),
                 }
             }
         };
@@ -657,5 +664,17 @@ mod tests {
         // a pick no longer earned falls away
         let f = featured_items(&states, &[], &["tenure".into(), "hours".into()]);
         assert_eq!(f.len(), 1);
+    }
+
+    #[test]
+    fn kept_max_tier_clears_next_so_rendering_never_indexes_past_tiers() {
+        let states = all_badges(&BadgeMetrics { installed: 1., ..Default::default() });
+        let mut kept = std::collections::HashMap::new();
+        kept.insert("collector".to_string(), 4);
+        let out = with_levels(states, None, &kept);
+        let col = out.iter().find(|s| s.def.id == "collector").unwrap();
+        assert_eq!(col.tier, 4);
+        assert_eq!(col.next, None);
+        assert_eq!(col.progress, 1.);
     }
 }
