@@ -33,7 +33,8 @@ fn every_hero_opens_and_draws_with_its_particles() {
     let mut library = Library::default();
     let heroes = pak.paths().filter_map(|p| {
         let hero = p.strip_prefix("scripts/npc/heroes/")?.strip_suffix(".txt")?;
-        hero.starts_with("npc_dota_hero_").then(|| hero.to_string())
+        // what the others are copied from is no hero and has no model
+        (hero.starts_with("npc_dota_hero_") && hero != "npc_dota_hero_base").then(|| hero.to_string())
     });
     let mut undrawn: BTreeMap<String, usize> = BTreeMap::new();
     let (mut failed, mut took, mut slowest) = (Vec::new(), Vec::new(), Vec::new());

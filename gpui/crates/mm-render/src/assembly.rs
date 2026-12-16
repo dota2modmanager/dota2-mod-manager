@@ -193,7 +193,9 @@ pub fn assemble(
     let (mut offset, mut instances) = (0, Vec::new());
     for figure in figures {
         for (mesh, skin, _) in figure.shown() {
-            let words = [UNTOUCHED, OFFSET_MARK | offset, offset, UNTOUCHED, UNTOUCHED, 0, 0, 0];
+            // a shader with no weights takes its one matrix right at the mark
+            let mark = if mesh.weights == 0 { offset + BEFORE_BONES as u32 } else { offset };
+            let words = [UNTOUCHED, OFFSET_MARK | mark, offset, UNTOUCHED, UNTOUCHED, 0, 0, 0];
             instances.extend(words.into_iter().flat_map(u32::to_le_bytes));
             offset += (BEFORE_BONES + skin.len()) as u32;
             shown.push((figure, mesh));

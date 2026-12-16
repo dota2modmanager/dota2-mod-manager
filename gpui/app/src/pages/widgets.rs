@@ -297,6 +297,7 @@ impl Shell {
             )
             .with_priority(1)
         });
-        div().flex().flex_col().child(trigger).children(menu).into_any_element()
+        // what is anchored takes no room and would open over the trigger: the box puts it below
+        div().flex().flex_col().child(trigger).children(menu.map(|m| div().child(m))).into_any_element()
     }
 }

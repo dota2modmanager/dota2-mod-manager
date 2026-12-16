@@ -4,6 +4,7 @@
 //! mm-render replay <folder of tools/re/rd_bundle.py> <out.png> [--until <event>] [--size WxH]
 //! mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] [--effect <file.vpcf>] ...
 //! mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>] ...
+//! mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>]
 //! mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
 //! ```
 
@@ -20,6 +21,7 @@ use mm_render::assembly::Files;
 use mm_render::gems::{with_gems, Gem};
 use mm_render::library::Library;
 use mm_render::loadout::{dress, Loadout};
+use mm_render::viewer::{Shot, Viewer};
 use mm_render::{Gpu, Renderer};
 use serde_json::json;
 
@@ -28,6 +30,7 @@ type AnyError = Box<dyn std::error::Error>;
 const USAGE: &str = "mm-render replay <folder> <out.png> [--until <event>] [--size WxH]
 mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] [--effect <file.vpcf>] ...
 mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>] ...
+mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>]
 mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]";
 
 fn main() {
@@ -37,6 +40,7 @@ fn main() {
         ["replay", folder, out, rest @ ..] => replay::run(Path::new(folder), Path::new(out), rest),
         ["hero", game, name, out, rest @ ..] => hero(Path::new(game), name, Path::new(out), rest),
         ["worn", game, name, out, rest @ ..] => worn(Path::new(game), name, Path::new(out), rest),
+        ["prop", game, model, out, rest @ ..] => prop(Path::new(game), model, Path::new(out), rest),
         ["shader", game, name, stage, out, on @ ..] => shader(Path::new(game), name, stage, Path::new(out), on),
         _ => Err(USAGE.into()),
     };
@@ -113,10 +117,48 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
     let scene = with_gems(&files, &gems, |files| {
         let dress = dress(&plan, files, &gems);
         println!("{} items, {} effects", dress.items.len(), dress.effects.len());
+        for fx in &dress.effects {
+            println!("part {}: {}", fx.part, fx.def["path"].as_str().unwrap_or("?"));
+        }
         dress.scene(seconds, files, &mut Library::default(), (width, height), viewport)
     })?;
     println!("{} draws, {} pictures", scene.draws.len(), scene.images.len());
     let pixels = Renderer::new(Arc::new(Gpu::open()?), &scene, 4)?.render()?;
+    write_png(out, width, height, &pixels)
+}
+
+/// A model of the game alone, as a catalog card and a world mod's window show it.
+fn prop(game: &Path, model: &str, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
+    let (mut turn, mut seconds) = (0.0, 0.0);
+    for pair in rest.chunks(2) {
+        match pair {
+            ["--turn", v] => turn = v.parse()?,
+            ["--at", v] => seconds = v.parse()?,
+            _ => return Err(USAGE.into()),
+        }
+    }
+    let pak = Index::open(&game.join("dota/pak01_dir.vpk"))?;
+    let shaders = Index::open(&game.join("dota/shaders_vulkan_dir.vpk"))?;
+    let files = Files {
+        game: &|p| pak.read(p).ok().flatten(),
+        shaders: &|p| shaders.read(p).ok().flatten(),
+        material_system: &std::fs::read(game.join("bin/win64/materialsystem2.dll"))?,
+    };
+    let file = (files.game)(&format!("{model}_c")).ok_or("no such model")?;
+    let read = mm_render::model::Model::read(&file)?;
+    for (i, mesh) in read.meshes.iter().enumerate() {
+        let vertices: usize = mesh.vertex_buffers.iter().map(|b| b.count).sum();
+        println!("mesh {i}: {vertices} vertices, {} bones, {} weights", mesh.bones.len(), mesh.weights);
+        for draw in &mesh.draws {
+            println!("mesh {i}: {}", read.material(&draw.material, 0));
+        }
+    }
+    let dress = mm_render::prop::dress(&[(model.to_string(), None)], &[], &files);
+    let mut viewer = Viewer::open(Arc::new(Gpu::open()?), &files, &mut Library::default(), &dress)?;
+    println!("{} draws, empty: {}, camera {:?}", viewer.draws(), viewer.is_empty(), viewer.camera());
+    let (width, height) = (960, 600);
+    let camera = viewer.camera().clone();
+    let pixels = viewer.frame(&Shot { clip: None, seconds, turn, passed: 0.0, camera, width, height })?;
     write_png(out, width, height, &pixels)
 }
 

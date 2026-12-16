@@ -187,6 +187,11 @@ impl Model {
                 (mesh.vertex_buffers, mesh.index_buffers) = vbib(bytes(block)?)?;
             }
             mesh.vertex_buffers = mesh.vertex_buffers.into_iter().map(VertexBuffer::for_shaders).collect();
+            // a model that never bends may count weights its vertices do not have
+            let mut fields = mesh.vertex_buffers.iter().flat_map(|b| &b.fields);
+            if !fields.any(|f| f.semantic.eq_ignore_ascii_case("BLENDINDICES")) {
+                (mesh.weights, mesh.bones) = (0, vec![None]);
+            }
             model.meshes.push(mesh);
         }
         Ok(model)
