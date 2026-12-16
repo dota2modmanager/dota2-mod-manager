@@ -757,10 +757,12 @@ const OP = {
   },
   C_OP_NormalLock(d) { return () => {}; },
   // A force generator: a pull toward a control point (a push if negative), falling off with distance.
+  // The game raises the distance to whole quarters of a power and drops the rest: at 0.175 the pull
+  // does not weaken at all, and Enigma's stones rise for that.
   C_OP_AttractToControlPoint(d) {
-    const tr = transform(d.m_TransformInput, d.m_nControlPointNumber ?? 0), amount = number(d.m_fForceAmount, 100), min = number(d.m_fForceAmountMin), useMin = d.m_bApplyMinForce, fall = d.m_fFalloffPower ?? 2, scale = vec(d.m_vecComponentScale, [1, 1, 1]);
+    const tr = transform(d.m_TransformInput, d.m_nControlPointNumber ?? 0), amount = number(d.m_fForceAmount, 100), min = number(d.m_fForceAmountMin), useMin = d.m_bApplyMinForce, fall = Math.trunc((d.m_fFalloffPower ?? 2) * 4) / 4, near = number(d.m_fMinimumDistance), scale = vec(d.m_vecComponentScale, [1, 1, 1]);
     return (ps, dt, s, str) => { const c = translation(tr(s)), k = scale.clone().multiplyScalar(str);
-      for (const p of ps) { const dir = c.clone().sub(p.pos), dist = dir.length(); if (dist < 1e-6) continue; let a = amount(p, s); if (useMin) a = Math.max(a, min(p, s));
+      for (const p of ps) { const dir = c.clone().sub(p.pos), dist = dir.length(); if (dist < Math.max(1e-6, near(p, s))) continue; let a = amount(p, s); if (useMin) a = Math.max(a, min(p, s));
         p.force.add(dir.divideScalar(dist).multiplyScalar(a / Math.pow(dist, fall)).multiply(k)); } };
   },
   C_OP_DistanceToCP(d) {
@@ -906,9 +908,10 @@ const OP = {
     return (ps, dt, s) => { const x = s.cp(cp).pos.getComponent(Math.min(2, comp)); let v = remapClamped(x, i0, i1, o0, o1); if (ANGLE.has(out)) v *= Math.PI / 180;
       for (const p of ps) { if (st >= 0 && et > st && (p.nage < st || p.nage > et)) continue; p.setS(out, setMethod(p, out, v, method)); } };
   },
+  // A system stops itself and its children, not the effect it is part of.
   C_OP_StopAfterCPDuration(d) {
     const dur = number(d.m_flDuration, 1), destroy = d.m_bDestroyImmediately;
-    return (ps, dt, s) => { if (s.age < dur(null, s)) return; s.sim.root.stopEmission(); if (destroy) for (const p of ps) p.dead = true; };
+    return (ps, dt, s) => { if (s.age < dur(null, s)) return; s.sim.stopEmission(); if (destroy) for (const p of ps) p.dead = true; };
   },
   C_OP_MovementPlaceOnGround(d) { const off = number(d.m_flOffset); return (ps, dt, s) => { for (const p of ps) { const z = GROUND + off(p, s); p.prev.z += z - p.pos.z; p.pos.z = z; } }; },
   C_OP_LerpScalar(d) {
@@ -1065,6 +1068,8 @@ const OP = {
       const out = s.cp(cpOut).pos.clone(); out.setComponent(f, i0 === i1 ? (speed < i0 ? o0 : o1) : remapClamped(speed, i0, i1, o0, o1)); s.setCP(cpOut, out);
     };
   },
+  // The ground of a stage is level, so the point faces straight up.
+  C_OP_SetCPOrientationToGroundNormal(d) { const cp = d.m_nOutputCP ?? 1; return (ps, dt, s) => s.setCPRotation(cp, forwardBasis(new THREE.Vector3(0, 0, 1))); },
   C_OP_RemapSpeed: () => () => {},
   C_OP_SelectivelyEnableChildren: () => () => {},
   C_OP_RenderDeferredLight: () => () => {},
@@ -1963,7 +1968,8 @@ export class Library {
     const r = calibrateCosmicFxRenderer(original, sim?.def?._path);
     // A renderer whose texture did not come with the hero would draw bare squares: it is left out.
     if (r._class === 'C_OP_RenderBlobs')return new BlobRenderer(r,this,sim);
-    if(r._class==='C_OP_RenderProjected'){const material=this.materials?.[r.m_hProjectedMaterial],path=material?.textures?.g_tColor;if(!path||!this.textures[path]){this.unsupported.add('C_OP_RenderProjected: material unavailable');return null;}this.unsupported.add('C_OP_RenderProjected: approximate ground projection');return new SpriteRenderer({...r,m_hTexture:path,m_nOrientationType:'PARTICLE_ORIENTATION_WORLD_Z_ALIGNED',m_nOutputBlendMode:'PARTICLE_OUTPUT_BLEND_MODE_ADD'},this,sim);}
+    // on the page of a hero the game has no depth pass for these to lie on, and draws none
+    if(r._class==='C_OP_RenderProjected'){if(this.options.projected===false)return null;const material=this.materials?.[r.m_hProjectedMaterial],path=material?.textures?.g_tColor;if(!path||!this.textures[path]){this.unsupported.add('C_OP_RenderProjected: material unavailable');return null;}this.unsupported.add('C_OP_RenderProjected: approximate ground projection');return new SpriteRenderer({...r,m_hTexture:path,m_nOrientationType:'PARTICLE_ORIENTATION_WORLD_Z_ALIGNED',m_nOutputBlendMode:'PARTICLE_OUTPUT_BLEND_MODE_ADD'},this,sim);}
     if (r._class === 'C_OP_RenderModels') return this.models ? new ModelRenderer(r, this, sim) : null;
     if (!this.texture(r).texture) return null;
     switch (r._class) {
