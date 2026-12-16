@@ -56,7 +56,7 @@ Against the game's 556,223 pixels, 96.05% are equal and 99.93% lie within 1 of 2
 the test puts the hanging fish and hook where the game had them: where they swing to depends on what
 the hero did before the frame.
 
-All 129 heroes become scenes. We drew 20 of them without items and looked at the pictures.
+All 129 heroes open with their items and effects (`tests/heroes.rs`).
 
 | | Frame, with the copy back to the CPU (debug build) |
 |---|---|
@@ -209,11 +209,26 @@ faces and `m_MaterialVars` are left out.
 
 ```
 mm-render hero "<...>/dota 2 beta/game" npc_dota_hero_axe out.png [--at <seconds>] [--item models/....vmdl] ...
-mm-render worn "<...>/dota 2 beta/game" npc_dota_hero_axe out.png [--at <seconds>] [--pick <slot>=<item>] [--mod <pak>] ...
+mm-render worn "<...>/dota 2 beta/game" npc_dota_hero_axe out.png [--at <seconds>] [--pick <slot>=<item>] [--beside all] [--mod <pak>] ...
 mm-render prop "<...>/dota 2 beta/game" models/....vmdl out.png [--turn <radians>] [--at <seconds>]
 ```
 
 `worn` dresses the hero as the item builder does. `--mod` lays a mod's pak over the game's files. `prop` draws one model alone and lists its meshes.
+
+Some items are not worn: Warlock's golem, Broodmother's spiders, Juggernaut's ward, the form Lone
+Druid turns into. `hero_companions::beside` in mm-core finds whom an item changes, and `dress` stands
+them next to the hero and moves the camera back until all of them are in sight. `--beside all` adds
+the hero's other creatures and forms in their stock looks, as the app's button does.
+
+To try on every item of every hero in each of its styles:
+
+```
+MM_TEST_GAME="<...>/dota 2 beta/game" MM_WARDROBE=<folder> cargo test --release -p mm-render --test wardrobe -- --ignored --nocapture
+```
+
+The report has a line for each look: whether it opened, which models the game does not have, and how
+much of the picture it changes. The second style of Huskar's Winter Hunting set names five models
+Valve never shipped.
 
 ## Repeating a frame
 
@@ -240,15 +255,13 @@ animations.
 
 ## In the app
 
-`src-tauri/src/render3d.rs` holds the GPU and the open heroes and answers the page;
-`renderer/catalog/preview3d/GamePreview.tsx` asks for frames and puts them on a canvas. The item
-builder's list of heroes has the shaders read ahead, so the first hero opens as fast as the rest.
-The builder shows a Vulkan button over the hero when the add-on is installed. The sandbox has no hero
-models: link the real game into a jailed folder, as `tools/site/site-shots.mjs` does.
+`gpui/app/src/pages/hero3d.rs` holds the GPU on a thread of its own and one open `Viewer`; the window
+asks it for a frame and puts the pixels on the stage. The item builder, the recolour window, the
+effects editor and the window of a catalog mod share it. Without the game's free add-on "Vulkan
+support" the stage says what to install.
 
 ## What is left
 
-1. **What the frame lacks:** translucent materials compared with the game.
-2. **The rest of the preview:** the particles listed above, then the map.
-3. **Without the add-on:** tell the player what to install. three.js stays until this is ready.
-4. Find `materialsystem2` on Linux and macOS, and try AMD and Intel cards.
+1. Translucent materials compared with the game.
+2. The map of a terrain mod, and "My map".
+3. AMD and Intel cards, Linux, macOS.

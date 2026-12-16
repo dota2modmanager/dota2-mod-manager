@@ -114,6 +114,11 @@ impl Orbit {
         ([cx, cz, cy], [self.now.tilt / RADIANS, self.camera.angles[1], self.camera.angles[2]])
     }
 
+    /// Nobody has moved it.
+    pub fn is_home(&self) -> bool {
+        self.now == self.home
+    }
+
     /// The view as it is, kept while the hero changes clothes.
     pub fn state(&self) -> (Point, f32, f32) {
         (self.now.target, self.now.tilt, self.now.zoom)

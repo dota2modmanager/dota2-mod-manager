@@ -965,6 +965,8 @@ impl Renderer {
         if let Some(b) = draw.state.blend {
             target = target
                 .blend_enable(true)
+                .color_blend_op(b.op)
+                .alpha_blend_op(b.op)
                 .src_color_blend_factor(b.color[0])
                 .dst_color_blend_factor(b.color[1])
                 .src_alpha_blend_factor(b.alpha[0])

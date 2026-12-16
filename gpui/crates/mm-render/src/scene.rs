@@ -139,6 +139,7 @@ pub struct State {
 /// Source and destination factors for the colour and for alpha.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Blend {
+    pub op: vk::BlendOp,
     pub color: [vk::BlendFactor; 2],
     pub alpha: [vk::BlendFactor; 2],
 }

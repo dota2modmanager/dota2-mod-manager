@@ -117,6 +117,28 @@ pub fn around([least, most]: Box3) -> Camera {
     }
 }
 
+/// The camera farther back along its own line, and in the middle of the box from side to side, so
+/// that all of the box is in sight. It never comes closer.
+pub fn withdrawn(from: &Camera, [least, most]: Box3) -> Camera {
+    let [front, right, up] = from.axes();
+    let corners: Vec<[f32; 3]> = (0..8)
+        .map(|n| {
+            let at: [f32; 3] = std::array::from_fn(|i| [least, most][n >> i & 1][i] - from.position[i]);
+            [front, right, up].map(|axis| axis.iter().zip(at).map(|(a, b)| a * b).sum())
+        })
+        .collect();
+    let side = |pick: fn(f32, f32) -> f32| corners.iter().map(|c| c[1]).reduce(pick).unwrap_or(0.0);
+    let middle = (side(f32::min) + side(f32::max)) / 2.0;
+    let tall = (from.fov.to_radians() / 2.0).tan() / AIR;
+    let needs = |c: &[f32; 3]| ((c[1] - middle).abs() / (tall * SHAPE)).max(c[2].abs() / tall) - c[0];
+    let back = corners.iter().map(needs).fold(0.0, f32::max);
+    Camera {
+        position: std::array::from_fn(|i| from.position[i] + right[i] * middle - front[i] * back),
+        far: from.far + back,
+        ..from.clone()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,6 +151,16 @@ mod tests {
         assert!((away - 50.0) * (FOV / 2.0).to_radians().tan() >= 200.0);
         assert_eq!((c.position[1], c.angles[1]), (0.0, 180.0));
         assert!(c.far > away * 2.0);
+    }
+
+    #[test]
+    fn a_camera_goes_back_for_those_who_stand_apart() {
+        let near = Camera { position: [300.0, 0.0, 50.0], angles: [0.0, 180.0, 0.0], fov: 30.0, far: 2000.0 };
+        // what it sees already does not move it
+        assert_eq!(withdrawn(&near, [[-5.0, -5.0, 45.0], [5.0, 5.0, 55.0]]), near);
+        let far = withdrawn(&near, [[-20.0, -40.0, 0.0], [20.0, 260.0, 100.0]]);
+        assert!((far.position[1] - 110.0).abs() < 0.01 && (far.position[2] - 50.0).abs() < 0.01);
+        assert!((far.position[0] - 20.0) * 15f32.to_radians().tan() * SHAPE >= 150.0);
     }
 
     #[test]

@@ -4,6 +4,11 @@ use serde_json::Value;
 
 use crate::hero_preview::{plan, Game, Plan};
 
+/// The slot of a creature of the hero's, or of his persona's (`summon_persona_1`).
+fn summons(slot: &str) -> bool {
+    slot.rsplit(':').next().is_some_and(|s| s.starts_with("summon"))
+}
+
 /// The plan as the window stands it: the pedestal he is on, and the model of a summon slot's pick
 /// (a Spirit Bear set), which stands beside him in the summon's place and is not worn
 /// (hero_companions.rs).
@@ -20,9 +25,9 @@ pub fn staged(
     let summoned = crate::hero_companions::summon_pick(text, slots, library).or_else(|| {
         p.parts
             .iter()
-            .find(|x| x.slot.rsplit(':').next() == Some("summon") && !x.model.is_empty())
+            .find(|x| summons(&x.slot) && !x.model.is_empty())
             .map(|x| x.model.clone())
     });
-    p.parts.retain(|x| x.slot.rsplit(':').next() != Some("summon"));
+    p.parts.retain(|x| !summons(&x.slot));
     Ok((p, summoned))
 }

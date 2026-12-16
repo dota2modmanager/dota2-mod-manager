@@ -288,6 +288,7 @@ impl Loading<'_> {
             .collect::<Res<_>>()?;
         let [x, y, w, h, ..] = d.viewport;
         let blend = Blend {
+            op: vk::BlendOp::ADD,
             color: [factor(&d.blend.c[0])?, factor(&d.blend.c[1])?],
             alpha: [factor(&d.blend.a[0])?, factor(&d.blend.a[1])?],
         };

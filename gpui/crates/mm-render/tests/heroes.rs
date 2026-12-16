@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
+use mm_core::hero_companions::beside;
 use mm_core::hero_preview::Game;
 use mm_core::hero_preview_staged::staged;
 use mm_core::vpk::Index;
@@ -41,7 +42,11 @@ fn every_hero_opens_and_draws_with_its_particles() {
     for hero in heroes.collect::<Vec<_>>() {
         let started = Instant::now();
         let opened = staged(&text, &all, &[], &hero, &[], &|_| {})
-            .and_then(|(plan, _)| Viewer::open(gpu.clone(), &files, &mut library, &dress(&plan, &files, &[])).map_err(|e| e.to_string()));
+            .and_then(|(plan, _)| {
+                let beside = beside(&text, &all, &[], &hero, &[], &plan)?;
+                let dress = dress(&plan, &beside, &files, &[]);
+                Viewer::open(gpu.clone(), &files, &mut library, &dress).map_err(|e| e.to_string())
+            });
         let mut viewer = match opened {
             Ok(viewer) => viewer,
             Err(e) => {

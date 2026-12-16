@@ -98,7 +98,7 @@ pub(crate) fn explicit_base(key: &str) -> bool {
 }
 
 /// The modifiers of a visuals block: each asset_modifier's scalar fields, keys in lower case.
-fn modifiers(visuals: &[u8]) -> R<Vec<IndexMap<String, String>>> {
+pub fn modifiers(visuals: &[u8]) -> R<Vec<IndexMap<String, String>>> {
     let mut out = Vec::new();
     let mut failed = None;
     each_child(visuals, block_bounds(visuals, 0).map_err(err)?, |m| {

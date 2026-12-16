@@ -20,6 +20,8 @@ pub enum Over {
     Alpha(f32),
     /// Twice the product: grey leaves what is behind as it is.
     Modulate,
+    /// The brighter of the two, colour by colour.
+    Lighten,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -155,7 +157,8 @@ fn over(d: &Def) -> Result<Over, &'static str> {
         "PARTICLE_OUTPUT_BLEND_MODE_HALF_BLEND_ADD" => Over::Alpha(0.5),
         "PARTICLE_OUTPUT_BLEND_MODE_NEG_HALF_BLEND_ADD" => Over::Alpha(-0.5),
         "PARTICLE_OUTPUT_BLEND_MODE_MOD2X" => Over::Modulate,
-        _ => return Err("a card that only lightens"),
+        "PARTICLE_OUTPUT_BLEND_MODE_LIGHTEN" => Over::Lighten,
+        _ => return Err("a blend not known here"),
     })
 }
 
@@ -290,7 +293,7 @@ impl Card {
         pixel.push(if self.bend.is_some() { ("S_REFRACT", 1) } else { ("D_FASTPATH", 1) });
         pixel.push(match self.over {
             Over::Modulate => ("S_MOD2X", 1),
-            Over::Alpha(_) => ("S_SATURATE_COLOR_PRE_ALPHA_BLEND", 1),
+            Over::Alpha(_) | Over::Lighten => ("S_SATURATE_COLOR_PRE_ALPHA_BLEND", 1),
         });
         vertex.extend(&both);
         pixel.extend(&both);
@@ -340,6 +343,7 @@ impl Card {
         let hides = match self.over {
             Over::Alpha(a) => a,
             Over::Modulate => 1.0,
+            Over::Lighten => 0.0,
         };
         put(&mut pixel, 0, &[of(&self.add_self), of(&self.overbright), -1000.0, 1000.0]);
         put(&mut pixel, 16, &[1.0, 1.0, 1.0, hides]);

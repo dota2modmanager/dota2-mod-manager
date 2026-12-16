@@ -50,6 +50,15 @@ pub struct Camera {
     pub far: f32,
 }
 
+impl Camera {
+    /// Where it looks, its right and its up.
+    pub fn axes(&self) -> [Vec3; 3] {
+        let front = ahead(self.angles);
+        let right = unit(cross(front, [0.0, 0.0, 1.0]));
+        [front, right, cross(right, front)]
+    }
+}
+
 fn unit(v: Vec3) -> Vec3 {
     let length = v.iter().map(|x| x * x).sum::<f32>().sqrt();
     if length > 0.0 {
@@ -153,10 +162,8 @@ impl Stage {
 
     /// Set 3, binding 1, for a picture of `size` drawn in its part `viewport` (x, y, width, height).
     pub fn view(&self, size: [f32; 2], viewport: [f32; 4], faces: [u32; 2], seconds: f32) -> Vec<u8> {
-        let Camera { position: eye, angles, fov, far } = self.camera;
-        let front = ahead(angles);
-        let right = unit(cross(front, [0.0, 0.0, 1.0]));
-        let up = cross(right, front);
+        let Camera { position: eye, fov, far, .. } = self.camera;
+        let [front, right, up] = self.camera.axes();
         let back = front.map(|v| -v);
         let turn = |i: usize| [right[i], up[i], back[i], 0.0];
         let turned: Matrix = [turn(0), turn(1), turn(2), [0.0, 0.0, 0.0, 1.0]];
