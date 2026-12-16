@@ -124,41 +124,60 @@ impl Shell {
         {
             if let Some(person) = self.profile.person.as_mut() {
                 person.loading = false;
-                person.profile = cached;
+                person.profile = cached.clone();
+            }
+            if let Some(profile) = cached {
+                self.person_load_stats(name, &profile, cx);
             }
             return;
         }
         // the switch never waits for the fetch: the catalog's mods are drawn at once
-        self.call("people:get", vec![json!(name)], cx, |this, r, cx| {
-            let Some(person) = this.profile.person.as_mut() else { return };
-            person.loading = false;
+        let expected = name.clone();
+        self.call("people:get", vec![json!(name)], cx, move |this, r, cx| {
+            let key = lookup_key(&expected);
             match r {
-                Ok(v) if v["error"].is_string() => {}
+                Ok(v) if v["error"].is_string() => {
+                    if let Some(p) = this.profile.person.as_mut().filter(|p| p.name == expected) {
+                        p.loading = false;
+                    }
+                }
                 Ok(v) if !v["profile"].is_null() => {
-                    let key = lookup_key(&person.name);
                     let profile = v["profile"].clone();
                     this.profile.lookup.insert(key, (super::profile_works::now_ms(), Some(profile.clone())));
-                    let person = this.profile.person.as_mut().unwrap();
-                    person.profile = Some(profile);
-                    let stats_id = v["profile"]["statsId"].as_str().filter(|s| !s.is_empty()).map(str::to_string);
-                    let private = v["profile"]["private"].as_bool() == Some(true);
-                    if let Some(id) = stats_id.filter(|_| !private) {
-                        this.call("profile:readStats", vec![json!(id)], cx, |this, r, _| {
-                            if let Ok(v) = r && !v.is_null()
-                                && let Some(p) = this.profile.person.as_mut()
-                            {
-                                p.numbers = Some((v["hours"].as_f64().unwrap_or(0.), v["installed"].as_u64().unwrap_or(0)));
-                            }
-                        });
+                    if let Some(person) = this.profile.person.as_mut().filter(|p| p.name == expected) {
+                        person.loading = false;
+                        person.profile = Some(profile.clone());
+                        this.person_load_stats(expected, &profile, cx);
                     }
                 }
                 Ok(_) => {
-                    let key = lookup_key(&person.name);
                     this.profile.lookup.insert(key, (super::profile_works::now_ms(), None));
+                    if let Some(p) = this.profile.person.as_mut().filter(|p| p.name == expected) {
+                        p.loading = false;
+                    }
                 }
-                Err(e) => this.toast(e, crate::chrome::ToastKind::Error, cx),
+                Err(e) => {
+                    if let Some(p) = this.profile.person.as_mut().filter(|p| p.name == expected) {
+                        p.loading = false;
+                    }
+                    this.toast(e, crate::chrome::ToastKind::Error, cx);
+                }
             }
         });
+    }
+
+    fn person_load_stats(&mut self, expected: String, profile: &Value, cx: &mut Context<Self>) {
+        let stats_id = profile["statsId"].as_str().filter(|s| !s.is_empty()).map(str::to_string);
+        let private = profile["private"].as_bool() == Some(true);
+        if let Some(id) = stats_id.filter(|_| !private) {
+            self.call("profile:readStats", vec![json!(id)], cx, move |this, r, _| {
+                if let Ok(v) = r && !v.is_null()
+                    && let Some(p) = this.profile.person.as_mut().filter(|p| p.name == expected)
+                {
+                    p.numbers = Some((v["hours"].as_f64().unwrap_or(0.), v["installed"].as_u64().unwrap_or(0)));
+                }
+            });
+        }
     }
 
     /// The catalog's mods under the names, the pinned ones first (views/person.ts worksOf).
@@ -335,7 +354,7 @@ impl Shell {
                     .when_some(label, |d, l| {
                         d.child(div().px(px(10.)).py(px(2.)).rounded_full().bg(alpha(role, 0.16)).border_1().border_color(alpha(role, 0.4)).text_size(px(TEXT_SM)).font_weight(FontWeight::BOLD).text_color(role).child(l.to_string()))
                     })
-                    .when(!private, |d| d.child(self.link_buttons(links, role, true, cx))),
+                    .when(!private, |d| d.child(self.link_buttons(links, role, Some("ph"), cx))),
             )
             .child(
                 div().ml_auto().flex().items_center().gap(px(4.))
@@ -403,7 +422,7 @@ impl Shell {
             "links" => {
                 let links = super::profile_privacy::read_links(&p["links"]);
                 let role = self.profile_role_colour();
-                self.link_buttons(&links, role, true, cx)
+                self.link_buttons(&links, role, Some("ps"), cx)
             }
             "presets" => {
                 let presets = read_presets(&p["presets"]);

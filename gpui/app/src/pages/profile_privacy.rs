@@ -468,7 +468,7 @@ impl Shell {
                                             .child(featured_row(&featured, 20.)),
                                     )
                                     .when_some(label, |d, l| d.child(div().self_start().px(px(10.)).py(px(2.)).rounded_full().bg(alpha(role, 0.16)).border_1().border_color(alpha(role, 0.4)).text_size(px(TEXT_SM)).font_weight(FontWeight::BOLD).text_color(role).child(l)))
-                                    .when(shown.contains(&"links"), |d| d.child(self.link_buttons(links, role, false, cx))),
+                                    .when(shown.contains(&"links"), |d| d.child(self.link_buttons(links, role, None, cx))),
                             ),
                     )
                     .when(!shown.is_empty(), |d| {
@@ -531,7 +531,7 @@ impl Shell {
                     return empty(L!("Ссылок пока нет"));
                 }
                 let role = self.profile_role_colour();
-                self.link_buttons(&links, role, false, cx)
+                self.link_buttons(&links, role, None, cx)
             }
             "presets" => {
                 let published = self.profile_published();
@@ -586,7 +586,7 @@ impl Shell {
     }
 
     /// ProfileLinks.tsx LinkButtons: small buttons under the name, each opens in the browser.
-    pub(super) fn link_buttons(&mut self, links: &[(String, String)], role: gpui::Rgba, live: bool, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn link_buttons(&mut self, links: &[(String, String)], role: gpui::Rgba, live: Option<&'static str>, cx: &mut Context<Self>) -> AnyElement {
         div().flex().flex_wrap().gap(px(4.)).children(links.iter().map(|(t, url)| {
             let k = link_kind(t).unwrap_or(&LINK_KINDS[7]);
             let url = url.clone();
@@ -597,8 +597,8 @@ impl Shell {
                 .text_size(px(TEXT_XS))
                 .child(icon(k.icon, 15.).text_color(role))
                 .child(kind_label(k));
-            if live {
-                d.id(SharedString::from(format!("lnk-{url}"))).cursor_pointer()
+            if let Some(prefix) = live {
+                d.id(SharedString::from(format!("lnk-{prefix}-{url}"))).cursor_pointer()
                     .hover(|s| s.border_color(role))
                     .on_click(cx.listener(move |_, _, _, _| {
                         if url.starts_with("https://") {
@@ -662,8 +662,11 @@ impl Shell {
 
     fn profile_move_link(&mut self, i: usize, by: i64, cx: &mut Context<Self>) {
         let mut links = read_links(&self.profile.settings_raw["profileLinks"]);
+        if i >= links.len() {
+            return;
+        }
         let to = (i as i64 + by).clamp(0, links.len() as i64 - 1) as usize;
-        if i < links.len() && to != i {
+        if to != i {
             let l = links.remove(i);
             links.insert(to, l);
             self.profile_save_links(links, cx);

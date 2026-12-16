@@ -421,6 +421,9 @@ impl Shell {
         self.profile.mine = None;
         self.profile.claims = None;
         self.profile.community = None;
+        self.profile.mod_events = None;
+        self.profile.mod_claims = None;
+        self.profile.mod_loading = false;
         self.call("settings:get", vec![], cx, |this, r, _| {
             if let Ok(v) = r {
                 this.profile.settings_raw = v;
@@ -463,10 +466,11 @@ impl Shell {
                 Err(e) => this.toast(e, crate::chrome::ToastKind::Error, cx),
             }
         });
-        self.call("authors:mine", vec![], cx, |this, r, _| {
+        self.call("authors:mine", vec![], cx, |this, r, cx| {
             if let Ok(v) = r && v["error"].is_null() {
                 this.profile.claims = Some(v);
             }
+            this.profile_load_submissions(cx);
         });
         self.call("community:list", vec![json!(false)], cx, |this, r, _| {
             if let Ok(v) = r && v["error"].is_null() {
@@ -486,6 +490,9 @@ impl Shell {
             });
         }
         self.call("profile:syncStats", vec![json!(false)], cx, |_, _, _| {});
+    }
+
+    fn profile_load_submissions(&mut self, cx: &mut Context<Self>) {
         let authors = self.profile_my_authors();
         for name in authors {
             self.call("profile:submissions", vec![json!(name)], cx, |this, r, _| {
@@ -767,7 +774,7 @@ impl Shell {
                                                 .child(l),
                                         )
                                     })
-                                    .child(self.link_buttons(&links, role, true, cx))
+                                    .child(self.link_buttons(&links, role, Some("pf"), cx))
                                     .child(self.author_link(cx))
                                     .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(sub)),
                             )
@@ -973,7 +980,7 @@ impl Shell {
                         .child(div().w_full().flex().flex_col().gap(px(8.)).children(rows(published, true))),
                 )
             })
-            .child(div().child(self.link_buttons(&[], role, false, cx)))
+            .child(div().child(self.link_buttons(&[], role, None, cx)))
             .into_any_element()
     }
 
@@ -1119,13 +1126,14 @@ impl Shell {
             return i.clone();
         }
         let i = cx.new(|cx| TextInput::new(L!("Имя автора в каталоге"), cx));
+        cx.subscribe(&i, |_, _, _: &crate::text_input::Changed, cx| cx.notify()).detach();
         self.profile.claim_input = Some(i.clone());
         i
     }
 
     /// views/profile.ts claim: the service decides; a refusal comes back as words and a code.
     fn profile_claim(&mut self, name: String, cx: &mut Context<Self>) {
-        self.call("authors:claim", vec![json!(name)], cx, |this, r, cx| match r {
+        self.call_raw("authors:claim", vec![json!(name)], cx, |this, r, cx| match r {
             Ok(v) if v["error"].is_string() => {
                 this.toast(super::profile_moderation::account_error_text(v["code"].as_str(), v["error"].as_str().unwrap_or("")), crate::chrome::ToastKind::Error, cx);
             }
@@ -1140,7 +1148,7 @@ impl Shell {
     }
 
     fn profile_unclaim(&mut self, name: String, cx: &mut Context<Self>) {
-        self.call("authors:unclaim", vec![json!(name)], cx, |this, r, cx| match r {
+        self.call_raw("authors:unclaim", vec![json!(name)], cx, |this, r, cx| match r {
             Ok(v) if v["error"].is_string() => {
                 this.toast(super::profile_moderation::account_error_text(v["code"].as_str(), v["error"].as_str().unwrap_or("")), crate::chrome::ToastKind::Error, cx);
             }
