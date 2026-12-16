@@ -322,6 +322,7 @@ impl Shell {
                             .when(external, |d| d.child(icon("open_in_new", 14.).text_color(faint()))),
                     )
                     .child(div().text_size(px(TEXT_SM)).text_color(muted()).line_height(gpui::relative(1.45)).child(t.text))
+                    .when(dim, |d| d.child(div().mt(px(2.)).text_size(px(TEXT_XS)).font_weight(FontWeight::SEMIBOLD).child(L!("Пока только в обычном менеджере"))))
                     .when_some(t.status, |d, s| d.child(div().mt(px(2.)).text_size(px(TEXT_XS)).font_weight(FontWeight::SEMIBOLD).text_color(installed()).child(s))),
             )
             .into_any_element()

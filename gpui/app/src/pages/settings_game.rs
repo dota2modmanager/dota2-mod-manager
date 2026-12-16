@@ -6,7 +6,7 @@
 use gpui::{div, prelude::*, px, Context, Div};
 use serde_json::json;
 
-use super::settings::{dot, row, row_wide, section, value_pill};
+use super::settings::{dot, row, row_more, row_wide, section, value_pill};
 use super::widgets::{btn, toggle_sw, Btn, Choice, Size};
 use crate::chrome::ToastKind;
 use crate::dialog::Dialog;
@@ -57,8 +57,9 @@ impl Shell {
             choices.push(Choice { value: f.clone(), label: format!("dota_{f}") });
         }
         let lock_value = self.set_ui.lang_lock.clone().unwrap_or_else(|| "auto".into());
+        let more = self.more("modFolderMore", L!("По умолчанию моды идут в папку языка, которую читает игра, и «-language» в параметрах запуска Steam переносит их туда при запуске приложения. Выбери папку, чтобы моды оставались в ней: пока в параметрах стоит другой язык, игра их не увидит, а когда уберёшь его, они на месте. Папки других языков Доты, которые есть на диске (например dota_dutch от Minify), тоже в списке: игра читает такую папку, только пока в параметрах запуска стоит «-language» с этим языком. Папку с выдуманным именем вроде dota_123 игра не читает."), cx);
         s = s.child(
-            row(L!("Папка модов"), L!("Моды снова следуют за языком игры"))
+            row_more(L!("Папка модов"), "", Some(more))
                 .child(self.dropdown("modFolderSelect", "folder", &lock_value, None, None, choices, |this, v, cx| this.keep_mods_in(v, cx), cx)),
         );
 
@@ -67,8 +68,17 @@ impl Shell {
 
         // the item table (GameFilesBlock.tsx): on means the game reads it, off gives the files back
         let state_hint = if table_on { L!("работает") } else { L!("выключена, файлы игры как у Valve") };
+        let more = self.more(
+            "itemTableMore",
+            format!(
+                "{}\n\n{}",
+                L!("Приложение ставит моды двумя способами. VPK-моды кладёт в папку, которую Dota читает сама, и файлы игры не трогает. Предметы героев идут туда же. Остальные виды из игры и эффекты модов работают через таблицу предметов: ради неё приложение вписывает свою папку в gameinfo_branchspecific.gi и подписывает его в dota.signatures."),
+                L!("Это и есть «небезопасный режим» прошлых версий. Выключишь его, и приложение вернёт gameinfo и dota.signatures как у Valve, а VPK-моды продолжат работать."),
+            ),
+            cx,
+        );
         s = s.child(
-            row(L!("Таблица предметов"), state_hint).child(
+            row_more(L!("Таблица предметов"), state_hint, Some(more)).child(
                 div()
                     .id("itemTableSwitch")
                     .cursor_pointer()

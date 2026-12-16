@@ -132,6 +132,9 @@ Done on this branch, latest first:
 
 - **The 3D hero follows the window** (`app/src/pages/hero3d.rs`): what is worn, a set being chosen, a
   persona and the pedestal. It is told from what the core reads on its own (`Kept`).
+- **Settings like the web window's** (`app/src/pages/settings.rs`): the sections down the left, long
+  explanations folded. Left out because nothing here obeys them yet: the tray, crash reports sent
+  without asking, the scale.
 - **The problem report** (`app/src/pages/report.rs`), with pictures pasted or picked.
 - **Letters on macOS**: `gpui_platform` draws none without its `font-kit` feature.
 - **Match mode's pill and dialog** (`app/src/match_pill.rs`, `match_dialog.rs`): what Dota reports,

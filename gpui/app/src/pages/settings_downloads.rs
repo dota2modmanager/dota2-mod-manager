@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use super::settings::{fmt_mb, row, row_wide, section};
 use super::widgets::{btn, toggle_sw, Btn, Size};
 use crate::chrome::ToastKind;
+use crate::i18n::plural;
 use crate::icons::icon;
 use crate::text_input::TextInput;
 use crate::theme::*;
@@ -100,15 +101,52 @@ impl Shell {
             );
         }
 
+        s
+    }
+
+    /// The catalog: how fresh it is, where it comes from, and the adult mods it hides until asked.
+    pub fn settings_catalog(&mut self, cx: &mut Context<Self>) -> Div {
+        let mut s = section("grid_view", L!("Каталог"));
+
         // fetch the catalog again (views/settings.ts refreshCatalog)
         s = s.child(
-            row(L!("Обновлён"), L!("Источник"))
-                .child(btn("refreshCatBtn", Btn::Plain, Size::Sm, Some("refresh"), L!("Обновить сейчас")).on_click(cx.listener(|this, _, _, cx| this.load_catalog(true, cx)))),
+            row(L!("Обновлён"), crate::data::short_date(self.set_ui.catalog_at / 1000.).unwrap_or_else(|| "—".into()))
+                .child(btn("refreshCatBtn", Btn::Plain, Size::Sm, Some("refresh"), L!("Обновить сейчас")).on_click(cx.listener(|this, _, _, cx| {
+                    this.load_catalog(true, cx);
+                    this.load_catalog_date(cx);
+                }))),
         );
         s = s.child(
             row(L!("Источник"), "").child(
                 btn("srcLink", Btn::Ghost, Size::Sm, Some("open_in_new"), "github.com/h6rd/Dota2PornFxWeb")
                     .on_click(cx.listener(|this, _, _, cx| this.open_external("https://github.com/h6rd/Dota2PornFxWeb", cx))),
+            ),
+        );
+
+        // the adult mods (core/adult.ts): hidden until the user says they are 18
+        let adult = self.settings.show_adult;
+        let n = self.catalog.categories.iter().flat_map(|c| c.mods.iter()).filter(|m| m.adult()).count();
+        let hint = if n > 0 {
+            L!("{0} с откровенными моделями героев. Включая, ты подтверждаешь, что тебе есть 18 лет.", format!("{n} {}", plural(n as i64, "мод", "мода", "модов")))
+        } else {
+            L!("Включая, ты подтверждаешь, что тебе есть 18 лет.")
+        };
+        s = s.child(
+            row(L!("Моды 18+"), hint).child(
+                div()
+                    .id("adultToggle")
+                    .cursor_pointer()
+                    .child(toggle_sw(adult, false))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.settings.show_adult = !adult;
+                        this.call("settings:set", vec![json!("showAdult"), json!(!adult)], cx, move |this, r, cx| match r {
+                            Ok(_) => this.load_settings(cx),
+                            Err(e) => {
+                                this.settings.show_adult = adult;
+                                this.toast(e, ToastKind::Error, cx);
+                            }
+                        });
+                    })),
             ),
         );
         s

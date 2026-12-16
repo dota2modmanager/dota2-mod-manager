@@ -1,9 +1,11 @@
-//! Settings (renderer/settings/SettingsScreen.tsx, views/settings.ts): the app's own knobs, in six
-//! sections. Each block lives in its own settings_*.rs; this file keeps the one screen state, the
+//! Settings (renderer/settings/SettingsScreen.tsx, views/settings.ts): the app's own knobs, in
+//! sections listed down the left. Each block lives in its own settings_*.rs; this file keeps the one screen state, the
 //! layout, and the shared row/section pieces. A switch writes with `settings:set` and reads the
 //! whole view back, as views/settings.ts does.
 
-use gpui::{div, prelude::*, px, Context, Div, Entity, FontWeight, SharedString};
+use std::collections::HashSet;
+
+use gpui::{div, point, prelude::*, px, AnyElement, Context, Div, Entity, FontWeight, ScrollHandle, SharedString, Window};
 use serde_json::{json, Value};
 
 use crate::chrome::ToastKind;
@@ -49,22 +51,15 @@ pub struct Repair {
     pub steps: Vec<RepairStep>,
 }
 
-/// The 3D preview warm-up run (PreviewCacheBlock.tsx).
-#[derive(Clone, Default)]
-pub struct Warm {
-    pub running: bool,
-    pub stopping: bool,
-    pub done: usize,
-    pub total: usize,
-    pub failed: usize,
-    pub partial: usize,
-    pub error: String,
-}
-
 /// Everything the Settings screen remembers between draws, in one place (one field in Shell).
 #[derive(Default)]
 pub struct SettingsUi {
     loaded: bool,
+    scroll: ScrollHandle,
+    /// the long explanations unfolded (parts.tsx "Подробнее")
+    more_open: HashSet<&'static str>,
+    /// when the catalog on this computer was fetched, in milliseconds
+    pub catalog_at: f64,
     // downloads
     pub cache_bytes: f64,
     pub cache_files: Vec<CacheFile>,
@@ -75,11 +70,6 @@ pub struct SettingsUi {
     pub vrf: Option<Vrf>,
     pub compiler: Option<Value>,
     pub compiler_busy: bool,
-    pub grid: Option<Value>,
-    pub grid_busy: bool,
-    pub warm: Option<Warm>,
-    pub warm_heroes: Vec<(String, Vec<Value>)>,
-    pub warm_stop: bool,
     // privacy / downloads
     pub beta: Beta,
     pub telemetry_on: bool,
@@ -89,9 +79,6 @@ pub struct SettingsUi {
     pub repair: Option<Repair>,
     pub patch_trouble: bool,
     pub version: String,
-    // appearance: the hero typed to wear its theme (the mascot's face)
-    pub hero_input: Option<Entity<TextInput>>,
-    pub hero_query: String,
     // game: facts settings:get carries that SettingsView does not keep
     pub mod_folders: Vec<String>,
     pub lang_lock: Option<String>,
@@ -126,8 +113,14 @@ pub fn section(ic: &str, title: String) -> Div {
 }
 
 /// One setting row: its name and a line under it on the left, the control added by the caller on
-/// the right (parts.tsx Row). `wide` puts the control under the text instead.
+/// the right (parts.tsx Row). An empty name or line takes no room.
 pub fn row(label: impl Into<SharedString>, hint: impl Into<SharedString>) -> Div {
+    row_more(label, hint, None)
+}
+
+/// A row with its whole explanation folded under the line (`Shell::more`).
+pub fn row_more(label: impl Into<SharedString>, hint: impl Into<SharedString>, more: Option<AnyElement>) -> Div {
+    let (label, hint) = (label.into(), hint.into());
     div()
         .px(px(18.))
         .py(px(11.))
@@ -143,13 +136,20 @@ pub fn row(label: impl Into<SharedString>, hint: impl Into<SharedString>) -> Div
                 .flex()
                 .flex_col()
                 .gap(px(2.))
-                .child(div().font_weight(FontWeight::SEMIBOLD).text_size(px(TEXT_BASE)).child(label.into()))
-                .child(div().text_size(px(TEXT_SM)).text_color(muted()).line_height(gpui::relative(1.45)).child(hint.into())),
+                .when(!label.is_empty(), |d| d.child(div().font_weight(FontWeight::SEMIBOLD).text_size(px(TEXT_BASE)).child(label)))
+                .when(!hint.is_empty(), |d| d.child(hint_line(hint)))
+                .children(more),
         )
+}
+
+/// The quiet line under a setting's name (`.settings-hint`).
+fn hint_line(text: SharedString) -> Div {
+    div().text_size(px(TEXT_SM)).text_color(muted()).line_height(gpui::relative(1.45)).child(text)
 }
 
 /// A wide row: the text across the top, the control under it (parts.tsx Row wide).
 pub fn row_wide(label: impl Into<SharedString>, hint: impl Into<SharedString>) -> Div {
+    let hint = hint.into();
     div()
         .px(px(18.))
         .py(px(11.))
@@ -159,7 +159,7 @@ pub fn row_wide(label: impl Into<SharedString>, hint: impl Into<SharedString>) -
         .border_t_1()
         .border_color(border())
         .child(div().font_weight(FontWeight::SEMIBOLD).text_size(px(TEXT_BASE)).child(label.into()))
-        .child(div().text_size(px(TEXT_SM)).text_color(muted()).line_height(gpui::relative(1.45)).child(hint.into()))
+        .when(!hint.is_empty(), |d| d.child(hint_line(hint)))
 }
 
 /// A small read-only pill showing a value (the path, the language).
@@ -182,7 +182,89 @@ pub fn dot(ok: bool) -> Div {
     div().size(px(9.)).flex_none().rounded_full().bg(if ok { success() } else { danger() })
 }
 
+/// The list down the left and the gap beside it, shown when the window has the room.
+const NAV_W: f32 = 200.;
+const NAV_GAP: f32 = 24.;
+const BODY_W: f32 = 860.;
+
+/// SectionNav: the section being read is the last one whose top has gone past `line`; at the end
+/// of the page it is the last one, which is too short to get there.
+fn section_read(tops: &[f32], line: f32, at_end: bool) -> usize {
+    if at_end {
+        return tops.len().saturating_sub(1);
+    }
+    tops.iter().rposition(|t| *t <= line).unwrap_or(0)
+}
+
 impl Shell {
+    /// A setting's whole explanation, folded until asked for (parts.tsx Row `more`).
+    pub fn more(&self, id: &'static str, text: String, cx: &mut Context<Self>) -> AnyElement {
+        let open = self.set_ui.more_open.contains(id);
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(4.))
+            .child(
+                div()
+                    .id(id)
+                    .flex()
+                    .items_center()
+                    .gap(px(3.))
+                    .cursor_pointer()
+                    .text_size(px(TEXT_SM))
+                    .text_color(primary())
+                    .child(L!("Подробнее"))
+                    .child(icon(if open { "expand_less" } else { "expand_more" }, 16.).text_color(primary()))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if !this.set_ui.more_open.remove(id) {
+                            this.set_ui.more_open.insert(id);
+                        }
+                        cx.notify();
+                    })),
+            )
+            .when(open, |d| d.child(hint_line(text.into()).w_full()))
+            .into_any_element()
+    }
+
+    /// The sections down the left (parts.tsx SectionNav): a click goes to one, the one read is lit.
+    fn settings_nav(&self, left: f32, sections: &[(&'static str, String)], cx: &mut Context<Self>) -> Div {
+        let scroll = &self.set_ui.scroll;
+        let view = scroll.bounds();
+        let seen = -f32::from(scroll.offset().y);
+        // the first child is the page's title, the sections come after it
+        let tops: Vec<f32> = (0..sections.len()).map(|i| scroll.bounds_for_item(i + 1).map_or(f32::MAX, |b| f32::from(b.top() - view.top()))).collect();
+        let end = tops.last().is_some_and(|t| *t < f32::MAX) && seen > 0. && seen >= f32::from(scroll.max_offset().y) - 2.;
+        let read = section_read(&tops, seen + f32::from(view.size.height) / 4., end);
+        div().absolute().left(px(left)).top(px(76.)).w(px(NAV_W)).flex().flex_col().gap(px(1.)).children(sections.iter().enumerate().map(|(i, (ic, title))| {
+            let on = i == read;
+            div()
+                .id(SharedString::from(format!("set-nav-{i}")))
+                .px(px(12.))
+                .py(px(8.))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .rounded(px(RADIUS_SM))
+                .cursor_pointer()
+                .text_size(px(TEXT_SM))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(if on { text() } else { muted() })
+                .when(on, |d| d.bg(primary_dim()))
+                .when(!on, |d| d.hover(|st| st.bg(state_hover())))
+                .child(icon(ic, 18.).text_color(if on { primary() } else { faint() }))
+                .child(title.clone())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let scroll = &this.set_ui.scroll;
+                    if let Some(b) = scroll.bounds_for_item(i + 1) {
+                        let to = (b.top() - scroll.bounds().top() - px(16.)).min(scroll.max_offset().y).max(px(0.));
+                        scroll.set_offset(point(px(0.), -to));
+                    }
+                    cx.notify();
+                }))
+        }))
+    }
+
     /// Read everything the screen shows that `settings:get` does not carry (views/settings.ts
     /// renderSettings: the cache, the toolchain, the compiler, the grids, beta, the patch state).
     pub fn load_settings_screen(&mut self, cx: &mut Context<Self>) {
@@ -204,6 +286,7 @@ impl Shell {
                 this.set_ui.telemetry_on = v["telemetry"].as_bool().unwrap_or(true);
             }
         });
+        self.load_catalog_date(cx);
         self.call("misc:cacheSize", vec![], cx, |this, r, _| {
             if let Ok(v) = r {
                 this.set_ui.cache_bytes = v.as_f64().unwrap_or(0.);
@@ -240,11 +323,6 @@ impl Shell {
                 this.set_ui.compiler = Some(v);
             }
         });
-        self.call("grid:state", vec![], cx, |this, r, _| {
-            if let Ok(v) = r {
-                this.set_ui.grid = Some(v);
-            }
-        });
         self.call("beta:state", vec![], cx, |this, r, _| {
             if let Ok(v) = r {
                 this.set_ui.beta = Beta { eligible: v["eligible"].as_bool().unwrap_or(false), on: v["on"].as_bool().unwrap_or(false) };
@@ -267,6 +345,15 @@ impl Shell {
         });
     }
 
+    /// When the catalog was fetched, for the "Обновлён" row.
+    pub fn load_catalog_date(&mut self, cx: &mut Context<Self>) {
+        self.call("catalog:load", vec![json!(false)], cx, |this, r, _| {
+            if let Ok(v) = r {
+                this.set_ui.catalog_at = v["fetchedAt"].as_f64().unwrap_or(0.);
+            }
+        });
+    }
+
     /// views/settings.ts flip + set: show the new position at once, write it, read the view back.
     pub fn set_flag(&mut self, key: &'static str, on: bool, cx: &mut Context<Self>) {
         if let Some(t) = self.settings.toggles.iter_mut().find(|t| t.key == key) {
@@ -283,37 +370,70 @@ impl Shell {
         });
     }
 
-    pub fn settings_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn settings_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if !self.set_ui.loaded {
             self.load_settings_screen(cx);
         }
+        let width = f32::from(window.viewport_size().width);
+        let nav = width >= 1000.;
+        let beside = if nav { NAV_W + NAV_GAP } else { 0. };
+        let left = ((width - beside - BODY_W) / 2.).max(24.);
+        let names = [
+            ("tune", L!("Основное")),
+            ("sports_esports", L!("Игра")),
+            ("grid_view", L!("Каталог")),
+            ("download", L!("Загрузки")),
+            ("construction", L!("Инструменты")),
+            ("shield", L!("Приватность")),
+            ("troubleshoot", L!("Помощь")),
+        ];
+        let sections = [
+            self.settings_look(cx),
+            self.settings_game(cx),
+            self.settings_catalog(cx),
+            self.settings_downloads(cx),
+            self.settings_tools(cx),
+            self.settings_privacy(cx),
+            self.settings_help(cx),
+        ];
         div()
-            .id("settings")
+            .relative()
             .flex_1()
             .min_w_0()
-            .overflow_y_scroll()
+            .min_h_0()
+            .flex()
             .child(
                 div()
-                    .max_w(px(860.))
-                    .mx_auto()
-                    .p_6()
+                    .id("settings")
+                    .track_scroll(&self.set_ui.scroll)
+                    .size_full()
+                    .overflow_y_scroll()
                     .flex()
                     .flex_col()
                     .gap(px(16.))
-                    .child(super::widgets::view_title(L!("Настройки")))
-                    .child(self.settings_game(cx))
-                    .child(self.settings_look(cx))
-                    .child(self.settings_downloads(cx))
-                    .child(self.settings_tools(cx))
-                    .child(self.settings_privacy(cx))
-                    .child(self.settings_help(cx)),
+                    .py_6()
+                    .pl(px(left + beside))
+                    .pr_6()
+                    .child(div().flex_none().child(super::widgets::view_title(L!("Настройки"))))
+                    .children(sections.into_iter().map(|s| s.flex_none().w_full().max_w(px(BODY_W)))),
             )
+            .when(nav, |d| d.child(self.settings_nav(left, &names, cx)))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_section_read_is_the_last_one_past_the_line() {
+        let tops = [80., 500., 900., 1000.];
+        assert_eq!(section_read(&tops, 200., false), 0);
+        assert_eq!(section_read(&tops, 520., false), 1);
+        assert_eq!(section_read(&tops, 950., true), 3);
+        // nothing measured yet, on the first frame
+        assert_eq!(section_read(&[f32::MAX; 4], 0., false), 0);
+    }
 
     #[test]
     fn a_size_reads_as_the_web_fmt_mb() {

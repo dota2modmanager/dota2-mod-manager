@@ -9,7 +9,6 @@ use super::settings::{row, section};
 use super::widgets::{btn, toggle_sw, Btn, Size};
 use crate::chrome::ToastKind;
 use crate::dialog::Dialog;
-use crate::i18n::plural;
 use crate::theme::*;
 use crate::{L, Shell};
 
@@ -60,18 +59,6 @@ impl Shell {
             ),
         );
 
-        // crash reports without asking (PrivacyBlock.tsx crashAutoSend)
-        let crash = self.settings.toggles.iter().find(|t| t.key == "crashAutoSend").map(|t| t.on).unwrap_or(true);
-        s = s.child(
-            row(L!("Отчёты о падениях без вопроса"), L!("Если приложение упадёт, при следующем запуске уйдёт короткий отчёт: текст ошибки, версия, система, моды из каталога и конец журнала без путей к твоей папке. Выключишь - будем спрашивать.")).child(
-                div()
-                    .id("crashAutoSendToggle")
-                    .cursor_pointer()
-                    .child(toggle_sw(crash, false))
-                    .on_click(cx.listener(move |this, _, _, cx| this.set_flag("crashAutoSend", !crash, cx))),
-            ),
-        );
-
         // the download count (PrivacyBlock.tsx countDownloads)
         let count = self.settings.toggles.iter().find(|t| t.key == "countDownloads").map(|t| t.on).unwrap_or(true);
         s = s.child(
@@ -81,33 +68,6 @@ impl Shell {
                     .cursor_pointer()
                     .child(toggle_sw(count, false))
                     .on_click(cx.listener(move |this, _, _, cx| this.set_flag("countDownloads", !count, cx))),
-            ),
-        );
-
-        // the adult mods (core/adult.ts): hidden until the user says they are 18
-        let adult = self.settings.show_adult;
-        let n = self.catalog.categories.iter().flat_map(|c| c.mods.iter()).filter(|m| m.adult()).count();
-        let hint = if n > 0 {
-            L!("{0} с откровенными моделями героев. Включая, ты подтверждаешь, что тебе есть 18 лет.", format!("{n} {}", plural(n as i64, "мод", "мода", "модов")))
-        } else {
-            L!("Включая, ты подтверждаешь, что тебе есть 18 лет.")
-        };
-        s = s.child(
-            row(L!("Моды 18+"), hint).child(
-                div()
-                    .id("adultToggle")
-                    .cursor_pointer()
-                    .child(toggle_sw(adult, false))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.settings.show_adult = !adult;
-                        this.call("settings:set", vec![json!("showAdult"), json!(!adult)], cx, move |this, r, cx| match r {
-                            Ok(_) => this.load_settings(cx),
-                            Err(e) => {
-                                this.settings.show_adult = adult;
-                                this.toast(e, ToastKind::Error, cx);
-                            }
-                        });
-                    })),
             ),
         );
 

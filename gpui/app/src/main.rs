@@ -779,7 +779,7 @@ impl Render for Shell {
             Page::Home => self.home_page(window, cx).into_any_element(),
             Page::Catalog => self.catalog_page(window, cx).into_any_element(),
             Page::MyMods => self.my_mods_page(cx).into_any_element(),
-            Page::Settings => self.settings_page(cx).into_any_element(),
+            Page::Settings => self.settings_page(window, cx).into_any_element(),
             Page::Items => self.items_page(window, cx),
             Page::Workshop => self.studio_page(cx).into_any_element(),
             Page::Presets => self.presets_page(cx).into_any_element(),
