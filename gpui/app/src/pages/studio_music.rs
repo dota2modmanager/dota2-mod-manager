@@ -189,10 +189,7 @@ impl Shell {
                 if !encode.is_empty() {
                     let paths: Vec<_> = encode.into_iter().filter_map(|p| if let Picked::Encode(n, p) = p { Some((n, p)) } else { None }).collect();
                     // asked first, so a no leaves no song waiting for ever
-                    // the one the system's browser cannot read, if there is one: it decides whether ffmpeg is needed
-                    let odd = |p: &String| mm_core::browser_codec::mime(p.rsplit('.').next().unwrap_or("")).is_none();
-                    let asks = paths.iter().map(|p| p.1.display().to_string()).find(odd).unwrap_or_else(|| paths[0].1.display().to_string());
-                    this.with_codec(asks, cx, Box::new(move |this, cx| {
+                    this.with_ffmpeg(cx, Box::new(move |this, cx| {
                         let m = &mut this.studio.music;
                         m.batch += paths.len();
                         for (name, path) in paths {

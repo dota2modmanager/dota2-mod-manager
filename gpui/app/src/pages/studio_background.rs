@@ -130,7 +130,7 @@ impl Shell {
                         this.studio.bg.video = true;
                     }
                     Some(Ok(Picked::Encode(path, name))) => {
-                        this.with_codec(path.display().to_string(), cx, Box::new(move |this, cx| this.studio_bg_encode(path, name, cx)));
+                        this.with_ffmpeg(cx, Box::new(move |this, cx| this.studio_bg_encode(path, name, cx)));
                     }
                     Some(Err(e)) => this.toast(e.to_string(), ToastKind::Error, cx),
                     None => {}
