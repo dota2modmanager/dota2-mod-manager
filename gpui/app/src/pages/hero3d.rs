@@ -57,7 +57,12 @@ pub(super) enum Subject {
     /// One of the models of a mod of the world.
     Prop { category: String, file: String, index: usize },
     /// An effect with changes in it; `play` tells one playing of it from the next.
-    Effect { path: String, edits: Value, play: u32 },
+    Effect {
+        path: String,
+        edits: Value,
+        #[expect(dead_code, reason = "read through Debug, which is how one subject is told from another")]
+        play: u32,
+    },
 }
 
 impl Subject {
@@ -191,10 +196,13 @@ fn gems_of(sh: &Shell, hero: &str) -> Vec<Gem> {
     h.slots.iter().filter_map(worn).collect()
 }
 
+/// Reads a file of the game by its path.
+type ReadGame = Box<dyn Fn(&str) -> Option<Vec<u8>>>;
+
 /// RGBA rows into the BGRA a GPUI image takes. There is the hero's background behind everything, so
 /// the picture is solid whatever the materials leave in its alpha.
 fn to_image(w: u32, h: u32, mut px: Vec<u8>) -> Result<Arc<RenderImage>, String> {
-    for p in px.chunks_exact_mut(4) {
+    for p in px.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
         p[3] = 255;
     }
@@ -277,7 +285,7 @@ impl Workshop {
         let started = Instant::now();
         self.prepare(owner)?;
         let prepared = started.elapsed();
-        let read: Box<dyn Fn(&str) -> Option<Vec<u8>>>;
+        let read: ReadGame;
         let (mut plan, mut props, mut gems, mut models) = (None, (vec![], vec![]), &[][..], (vec![], 0));
         match subject {
             Subject::Hero { hero, slots, gems: set } => {
