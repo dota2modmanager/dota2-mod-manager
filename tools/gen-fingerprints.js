@@ -24,6 +24,7 @@ const AdmZip = require('adm-zip');
 const { RAW_BASE } = require('../src/catalog.ts');
 const { fingerprintVpk, fingerprintFiles, listVpkPaths, analyzeVpkPaths, subjectHeroes } = require('../src/vpk.ts');
 const { jsonLinesFile } = require('./json-lines');
+const { MANIFEST_URLS, releaseFiles, sourcesMoved } = require('./release-files');
 
 // tools aren't mods (they're utilities/programs) — never fingerprint them
 const SKIP_CATEGORIES = new Set(['tools']);
@@ -55,8 +56,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // grep and to every diff (and the one text file in the repository that * text=auto skips).
 const keyOf = (t) => `${t.categoryId}\u0000${t.name}\u0000${t.styleLabel || ''}`;
 
+let releaseUrl = () => null;
+
+/** Read the releases' manifest; without it only the old files tree is left, which lacks most mods. */
+async function readReleases() {
+  let last;
+  for (const url of MANIFEST_URLS) {
+    try { return releaseFiles(JSON.parse((await fetchBuf(url)).toString())); } catch (e) { last = e; }
+  }
+  throw new Error(`no releases manifest: ${last.message || last}`);
+}
+
 function fileUrl(categoryId, fileRef) {
   if (/^https?:\/\//i.test(fileRef)) return fileRef;
+  const released = releaseUrl(categoryId, fileRef);
+  if (released) return released;
   return `${RAW_BASE}/assets/files/${categoryId}/${encodeURIComponent(fileRef)}`;
 }
 
@@ -183,6 +197,7 @@ function loadJson(file, fallback) {
 async function main() {
   console.log('catalog:', `${RAW_BASE}/assets/data/mods.json`);
   const modsData = JSON.parse((await fetchBuf(`${RAW_BASE}/assets/data/mods.json`)).toString()).modsData;
+  releaseUrl = await readReleases();
 
   const all = [...iterMods(modsData)].filter((t) => /\.(vpk|zip)$/i.test(t.fileRef));
   const targets = all.slice(0, LIMIT === Infinity ? all.length : LIMIT);
@@ -331,6 +346,10 @@ concurrency: ${CONC}\n`);
   const fpCount = Object.keys(loadJson(OUT, { mods: {} }).mods).length;
   console.log(`\ndone. ok=${ok} skip=${skip} fail=${fail}. unique fingerprints=${fpCount}. -> ${OUT}`);
   if (fail) console.log('some downloads failed — re-run the same command to retry just those.');
+  if (sourcesMoved(fail, done)) {
+    console.error(`${fail} of ${done} downloads failed: the catalog's archives have moved`);
+    process.exitCode = 1;
+  }
 }
 
 main().catch((e) => { console.error('fatal:', e); process.exit(1); });
