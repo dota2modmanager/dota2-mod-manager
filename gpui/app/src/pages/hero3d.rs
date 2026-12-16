@@ -152,6 +152,9 @@ pub struct Hero3d {
     keys: Keys,
     focus: Option<FocusHandle>,
     frame: Option<Arc<RenderImage>>,
+    /// pictures painted since a moment, told to the log once a second, and the last of them
+    painted: Option<(Instant, u32)>,
+    last_painted: Option<gpui::ImageId>,
     /// frames the window no longer shows, to be given back to the window's atlas
     stale: Vec<Arc<RenderImage>>,
     waiting: bool,
@@ -165,6 +168,22 @@ pub struct Hero3d {
     held: Option<(MouseButton, f32, f32)>,
     size: (f32, f32),
     scale: f32,
+}
+
+impl Hero3d {
+    /// `RUST_LOG=mm_gpui=debug` tells how many pictures a second the window paints.
+    fn count_painted(&mut self, id: gpui::ImageId) {
+        if self.last_painted.replace(id) == Some(id) {
+            return;
+        }
+        let (since, n) = self.painted.get_or_insert_with(|| (Instant::now(), 0));
+        *n += 1;
+        let passed = since.elapsed().as_secs_f32();
+        if passed >= 1. {
+            log::debug!("render3d: {:.0} pictures a second", *n as f32 / passed);
+            self.painted = None;
+        }
+    }
 }
 
 /// The slots of the hero as render3d:open takes them: each with its stock item, and what is
@@ -761,6 +780,7 @@ impl Shell {
 
     /// The hero, and the mouse and the keys on him (camera.ts viewControls).
     fn hero3d_picture(&mut self, frame: Arc<RenderImage>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        self.hero3d.count_painted(frame.id);
         let focus = self.hero3d.focus.get_or_insert_with(|| cx.focus_handle()).clone();
         if !focus.is_focused(window) {
             self.hero3d.keys.clear();

@@ -188,7 +188,8 @@ equals that of one particle at its render radius.
 
 A card that bends what is behind it reads a copy of the picture so far. `Resource::Behind` names that
 copy, and `Renderer::render` ends its pass before such a draw, copies, and goes on in a second pass.
-The game blurs the copy for cards with `m_nRefractBlurRadius`; here it stays sharp.
+The blur such a card may ask for (`m_nRefractBlurRadius`) does nothing: Valve compiled the same pixel
+shader with `S_REFRACT_BLUR` on and off.
 
 `cable.rs` draws cables, the tubes strung through a chain of particles, with the game's `cables`
 shader. Bex's saliva and Enigma use them. A cable repeats its texture as the shader does by default:
