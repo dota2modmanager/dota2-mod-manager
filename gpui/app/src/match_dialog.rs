@@ -167,6 +167,8 @@ impl Shell {
             self.match_ui.open = false;
             self.modal = None;
             self.items_hero = None;
+            self.paint.hero = None;
+            self.paint.picker = None;
             self.items_ui.world = None;
             self.page = Page::Items;
             self.match_ui.own_search = self.items_query.clone();
@@ -545,6 +547,8 @@ impl Shell {
             self.studio_close(cx);
         } else if self.modal.is_some() {
             self.close_mod(cx);
+        } else if self.paint_escape(cx) {
+            // the hero recolour window or its colour picker closes on Escape
         } else if self.items_hero.is_some() {
             self.close_hero(cx);
         } else if self.match_ui.choosing {

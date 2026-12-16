@@ -45,6 +45,7 @@ mod event_reveal;
 pub use event::EventUi;
 pub mod my_mods;
 mod pad;
+mod paint;
 mod person;
 mod presets;
 mod preset_community;
@@ -83,6 +84,7 @@ pub use hero3d::Hero3d;
 pub use stage3d::ModStage;
 pub use thumb3d::Thumb;
 pub use items::{noimg, ItemView, ItemsUi};
+pub use paint::PaintUi;
 
 /// tokens.css `--rail-w`
 pub const RAIL_W: f32 = 218.;

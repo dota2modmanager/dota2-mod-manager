@@ -162,8 +162,20 @@ impl Shell {
                     if let Some(hero) = this.items_hero.clone().filter(|_| first) {
                         this.open_hero(hero, cx);
                     }
+                    // MM_GPUI_PAGE=paint:<hero id>: open once the hero's label and worn items are known
+                    if let Some(raw) = this.paint.open_on_load.take() {
+                        let id = raw.strip_prefix("npc_dota_hero_").unwrap_or(&raw).to_string();
+                        let label = this.items.as_ref().and_then(|d| d.hero(&id)).map_or_else(|| id.clone(), |h| h.label.to_string());
+                        let worn = this.hero_worn_items(&id);
+                        this.open_paint(id, label, worn, cx);
+                    }
                 }
-                Err(_) => {}
+                Err(_) => {
+                    if let Some(raw) = this.paint.open_on_load.take() {
+                        let id = raw.strip_prefix("npc_dota_hero_").unwrap_or(&raw).to_string();
+                        this.open_paint(id.clone(), id, vec![], cx);
+                    }
+                }
             }
         });
     }
@@ -510,7 +522,7 @@ impl Shell {
 
     /// The hero's window over the whole window, or nothing (main.rs draws it over the bars too).
     pub fn hero_window_layer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.page != crate::Page::Items || self.items.is_none() {
+        if self.page != crate::Page::Items || self.items.is_none() || self.paint.is_open() {
             return None;
         }
         let hero = self.items_hero.clone()?;
@@ -985,7 +997,29 @@ impl Shell {
             .into_any_element()
     }
 
-    /// `.ward-stage`: the portrait over its attribute's colour, and the hero's two buttons.
+    /// What the hero wears across its slots (item-hero.ts paintPreview -> worn): each dressed slot's
+    /// picked item id, or its stock item id, deduplicated.
+    pub(super) fn hero_worn_items(&self, hero_id: &str) -> Vec<String> {
+        let Some(data) = self.items.as_ref() else { return vec![] };
+        let Some(hero) = data.hero(hero_id) else { return vec![] };
+        let mut out = Vec::new();
+        for &i in &hero.slots {
+            let s = &data.slots[i];
+            if s.target_id.is_none() || s.ability_fx {
+                continue;
+            }
+            let id = s.picked.as_deref().filter(|v| !v.is_empty()).or(s.target_id.as_deref());
+            if let Some(id) = id {
+                let id = id.to_string();
+                if !out.contains(&id) {
+                    out.push(id);
+                }
+            }
+        }
+        out
+    }
+
+    /// `.ward-stage`: the portrait over its attribute's colour, and the hero's buttons.
     fn ward_stage(&mut self, hero_id: &str, attr: &str, changed: bool, w: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colour = attr_colour(attr);
         let portrait = match self.portrait(hero_id, cx) {
@@ -1002,6 +1036,12 @@ impl Shell {
         let stage_view = self.hero3d_stage(hero_id, portrait, window, cx);
         let busy = self.busy_item.is_some();
         let hero = hero_id.to_string();
+        let paint_hero = hero_id.to_string();
+        let paint_label = self
+            .items
+            .as_ref()
+            .and_then(|d| d.hero(hero_id))
+            .map_or_else(|| hero_id.to_string(), |h| h.label.to_string());
         div()
             .w(px(w))
             .flex_none()
@@ -1023,6 +1063,14 @@ impl Shell {
                         gpui::linear_color_stop(bg_deep(), 0.75),
                     ))
                     .child(stage_view),
+            )
+            .child(
+                btn("heroPaintBtn", Btn::Plain, Size::Sm, Some("format_paint"), L!("Перекрасить"))
+                    .w_full()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let worn = this.hero_worn_items(&paint_hero);
+                        this.open_paint(paint_hero.clone(), paint_label.clone(), worn, cx);
+                    })),
             )
             .child(self.random_button(hero_id, cx))
             .child(
@@ -1575,7 +1623,7 @@ pub(super) fn ward_foot(summary: String) -> gpui::Div {
         .child(div().flex_1().min_w_0().truncate().font_weight(FontWeight::BOLD).child(summary))
 }
 
-fn close_button(id: &'static str) -> gpui::Stateful<gpui::Div> {
+pub(super) fn close_button(id: &'static str) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .size(px(36.))

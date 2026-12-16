@@ -11,6 +11,7 @@ pub mod i18n;
 mod icon_names;
 mod icons;
 mod effect_pictures;
+mod hero_paint;
 mod item_choice;
 mod item_drafts;
 mod item_gems;
@@ -155,6 +156,9 @@ pub struct Shell {
     ward_query: String,
     /// the digits of a gem's own colour
     gem_input: Entity<TextInput>,
+    /// the hero recolour window and its colour picker's hex field (pages/paint.rs)
+    paint: pages::PaintUi,
+    paint_input: Entity<TextInput>,
     /// the window's chrome: toasts, the help menu, the bar armed to move the window
     toasts: Vec<Toast>,
     toast_id: usize,
@@ -256,6 +260,12 @@ impl Shell {
             this.gem_typed(&text, cx);
         })
         .detach();
+        let paint_input = cx.new(|cx| TextInput::new("#7F5AF0", cx));
+        cx.subscribe(&paint_input, |this, input, _: &text_input::Changed, cx| {
+            let text = input.read(cx).text().to_string();
+            this.paint_hex_typed(&text, cx);
+        })
+        .detach();
         cx.subscribe(&items_input, |this, input, _: &text_input::Changed, cx| {
             this.items_query = input.read(cx).text().trim().to_string();
             cx.notify();
@@ -307,6 +317,8 @@ impl Shell {
             mod3d: pages::ModStage::default(),
             ward_input,
             gem_input,
+            paint: pages::PaintUi::default(),
+            paint_input,
             ward_query: String::new(),
             toasts: vec![],
             toast_id: 0,
@@ -347,6 +359,10 @@ impl Shell {
             Ok(p) if p.starts_with("hero:") => {
                 me.page = Page::Items;
                 me.items_hero = Some(p[5..].to_string());
+            }
+            Ok(p) if p.starts_with("paint:") => {
+                me.page = Page::Items;
+                me.paint.open_on_load = Some(p[6..].to_string());
             }
             Ok(p) if p.starts_with("cat:") => {
                 me.page = Page::Catalog;
@@ -755,6 +771,7 @@ impl Render for Shell {
             .children(self.help_menu(cx))
             .children(self.mod_window(window, cx))
             .children(self.hero_window_layer(window, cx))
+            .children(self.paint_window_layer(window, cx))
             .children(self.preset_menu_layer(cx))
             .children(self.preset_share_layer(cx))
             .children(self.preset_table_layer(cx))
