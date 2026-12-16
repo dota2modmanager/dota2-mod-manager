@@ -525,6 +525,20 @@ mod tests {
     }
 
     #[test]
+    fn a_pull_weakens_by_whole_quarters_of_a_power() {
+        let pull = json!({ "_class": "C_OP_AttractToControlPoint", "m_fForceAmount": 1720, "m_fFalloffPower": 0.175 });
+        let falls = json!({ "_class": "C_OP_BasicMovement", "m_Gravity": [0, 0, -1200] });
+        let mut effect = effect(one_shot(json!({ "m_ForceGenerators": [pull], "m_Operators": [falls] })));
+        effect.world.points.insert(0, Place::default());
+        effect.update(0.02);
+        // hung high above, the point pulls what is left under it up against the fall
+        effect.world.points.insert(0, Place { at: math::v3(0.0, 0.0, 200.0), ..Place::default() });
+        (0..10).for_each(|_| effect.update(0.02));
+        let up = effect.world.nodes[0].particles[0].now.pos.z;
+        assert!(up > 1.0, "{up}");
+    }
+
+    #[test]
     fn a_child_that_stops_leaves_its_parent_going() {
         let stop = json!({ "_class": "C_OP_StopAfterCPDuration", "m_flDuration": 0.1 });
         let mut parent = one_shot(json!({}));

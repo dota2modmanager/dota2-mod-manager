@@ -106,8 +106,7 @@ pub struct Flock {
 pub struct Filled<'a> {
     pub draws: Range<usize>,
     pub count: u32,
-    pub bones: (usize, &'a [u8]),
-    pub instances: (usize, &'a [u8]),
+    pub buffers: [(usize, &'a [u8]); 2],
 }
 
 impl Flock {
@@ -273,8 +272,7 @@ impl Flock {
             give(Filled {
                 draws: spot.draws.clone(),
                 count: count as u32,
-                bones: (spot.bones, &bones),
-                instances: (spot.instances, &instances),
+                buffers: [(spot.bones, &bones), (spot.instances, &instances)],
             })?;
         }
         Ok(())

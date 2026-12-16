@@ -374,11 +374,14 @@ pub fn force(d: Def) -> Option<Op> {
             let point = d.point("m_TransformInput", "m_nControlPointNumber");
             let (amount, min) = (d.number("m_fForceAmount", 100.0), d.number("m_fForceAmountMin", 0.0));
             let (least, power) = (d.flag("m_bApplyMinForce", false), d.num("m_fFalloffPower", 2.0));
+            // the game raises to quarters and drops the rest: Enigma's stones rise for that, at 0.175
+            let power = (power * 4.0).trunc() / 4.0;
+            let near = d.number("m_fMinimumDistance", 0.0);
             let scale = d.vec("m_vecComponentScale", ONE);
             each(move |p, s| {
                 let way = s.point(point).at - p.now.pos;
                 let far = way.length();
-                if far < 1e-6 {
+                if far < near.get(p, s).max(1e-6) {
                     return;
                 }
                 let amount = amount.get(p, s);

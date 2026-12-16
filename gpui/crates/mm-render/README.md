@@ -174,8 +174,17 @@ The heroes and what they wear start 2,346 effects of 26,645 systems. The test in
 `Effect` skips. None of them sits in more than one system of a hundred.
 
 `particle/card.rs` draws sprites, trails and ropes with the game's `spritecard` shader. It leaves out,
-and counts in `Viewer::undrawn`, what it cannot draw: blobs, projected cards, and cards that only add
-to the bloom. There is no bloom pass.
+and counts in `Viewer::undrawn`, cards that only add to the bloom. There is no bloom pass.
+
+It leaves out projected pictures (`C_OP_RenderProjected`) without counting them, because the game does
+not show them on the page of a hero either. Their shader, `projected_dota`, finds the ground by the
+depth and the normals of a deferred pass, and that page has no such pass. A screenshot of Enigma's
+items in the game shows bare ground where the picture would lie.
+
+`blob.rs` draws the slime of Rubick's staff (`C_OP_RenderBlobs`). The game finds its surface on the GPU,
+in `implicit_surface`; we march the same cubes on the CPU, with the field read off that shader: a
+particle adds `(0.5 - r^2 / 2R^2)^2` out to its cutoff radius `R`, and the surface lies where the field
+equals that of one particle at its render radius.
 
 A card that bends what is behind it reads a copy of the picture so far. `Resource::Behind` names that
 copy, and `Renderer::render` ends its pass before such a draw, copies, and goes on in a second pass.

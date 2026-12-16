@@ -67,6 +67,11 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
                 s.turn_point(point, s.point(point).turn.then(by).unit());
             })
         }
+        // the ground of a stage is level, so the point faces straight up
+        "C_OP_SetCPOrientationToGroundNormal" => {
+            let point = d.int("m_nOutputCP", 1);
+            run(move |s| s.turn_point(point, Quat::facing(UP)))
+        }
         "C_OP_SetRandomControlPointPosition" => {
             let (point, orient) = (d.int("m_nCP1", 1), d.flag("m_bOrient", false));
             let (low, high) = (d.vec("m_vecCPMinPos", ZERO), d.vec("m_vecCPMaxPos", ZERO));
@@ -160,6 +165,16 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
             Box::new(move |ps, s| {
                 let sum: f64 = ps.iter().map(|p| p.now.number(f)).sum();
                 give(s, point, part, range.of(sum / ps.len().max(1) as f64));
+                false
+            })
+        }
+        "C_OP_RemapVectortoCP" => {
+            let (f, point) = (d.field("m_nFieldInput", field::POSITION), d.int("m_nOutControlPointNumber", -1));
+            let number = d.int("m_nParticleNumber", 0).max(0) as usize;
+            Box::new(move |ps, s| {
+                if let Some(p) = ps.get(number).filter(|_| point >= 0) {
+                    s.move_point(point, p.now.vector(f));
+                }
                 false
             })
         }

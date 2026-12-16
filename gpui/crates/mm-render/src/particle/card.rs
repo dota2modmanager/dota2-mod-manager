@@ -117,10 +117,13 @@ const ROPE_STEPS: usize = 8;
 /// Dimmer than this is not drawn.
 pub(crate) const DIMMEST: f64 = 1.0 / 255.0;
 
-/// Renderers that show nothing themselves: they light what is around them or shake the camera.
-const UNSEEN: [&str; 4] = [
+/// Renderers that show nothing on the page of a hero. Most light what is around them or shake the
+/// camera; a projected picture lies on the ground by the depth and the normals of a deferred pass, and
+/// that page has none, so the game draws none there either.
+const UNSEEN: [&str; 5] = [
     "C_OP_RenderDeferredLight",
     "C_OP_RenderOmni2Light",
+    "C_OP_RenderProjected",
     "C_OP_RenderScreenShake",
     "C_OP_RenderScreenVelocityRotate",
 ];
@@ -138,8 +141,6 @@ fn kind(d: &Def) -> Result<Kind, &'static str> {
         }),
         "C_OP_RenderTrails" => Kind::Trail,
         "C_OP_RenderRopes" => Kind::Rope,
-        "C_OP_RenderBlobs" => return Err("blobs"),
-        "C_OP_RenderProjected" => return Err("projected pictures"),
         _ => return Err("a renderer not known here"),
     })
 }
@@ -190,9 +191,9 @@ impl Tint {
 pub(crate) const WHITE: V3 = v3(1.0, 1.0, 1.0);
 
 impl Card {
-    /// A renderer of a system, or why its particles are not drawn here. None for one turned off, for
-    /// one that shakes the camera, and for a light: `deferred_local_light` reads the depth and the normals of a deferred pass, and
-    /// the loadout draws its hero forward, with a shader that takes the one global light.
+    /// A renderer of a system, or why its particles are not drawn here. None for one turned off and for
+    /// one of `UNSEEN`. The lights are there because the loadout draws its hero forward, with a shader
+    /// that takes the one global light.
     pub fn read(d: &Def) -> Option<Result<Card, &'static str>> {
         if d.off() || UNSEEN.contains(&d.class()) {
             return None;

@@ -7,6 +7,7 @@
 pub mod animation;
 pub mod assembly;
 pub mod backdrop;
+mod blob;
 mod cable;
 mod cards;
 pub mod cloth;

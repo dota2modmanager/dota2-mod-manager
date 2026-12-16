@@ -102,8 +102,7 @@ impl Cable {
             draws: spot.draw..spot.draw + 1,
             // the last record only ends a colour
             count: (stretches.len() / STRETCH).saturating_sub(1) as u32,
-            bones: (spot.points, &points),
-            instances: (spot.stretches, &stretches),
+            buffers: [(spot.points, &points), (spot.stretches, &stretches)],
         })
     }
 

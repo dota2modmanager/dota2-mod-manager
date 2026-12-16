@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 
 use crate::animation::Stand;
 use crate::assembly::{Assembly, Files};
+use crate::blob::Blob;
 use crate::cards::Spot;
 use crate::cable::Cable;
 use crate::flock::{self, Carved, Flock};
@@ -210,6 +211,8 @@ struct Running {
     flocks: Vec<(usize, Flock)>,
     /// Those strung on a tube, by system.
     cables: Vec<(usize, Cable)>,
+    /// Those that melt together, by system.
+    blobs: Vec<(usize, Blob)>,
     /// The colour of the gem it goes by.
     gem: Option<[f64; 3]>,
 }
@@ -277,7 +280,8 @@ impl Effects {
             let mut effect = Effect::read(&fx.def, &|texture| sheet(texture).lengths(), i as u64 + 1);
             effect.world.body = body();
             let count = effect.systems().count();
-            let (mut cards, mut flocks, mut cables) = (Vec::new(), Vec::new(), Vec::new());
+            let (mut cards, mut flocks) = (Vec::new(), Vec::new());
+            let (mut cables, mut blobs) = (Vec::new(), Vec::new());
             for system in 0..count {
                 let reading = Reading::default();
                 for map in renderers(effect.tree(system)) {
@@ -294,6 +298,14 @@ impl Effects {
                         match Cable::read(&d) {
                             _ if d.off() => {}
                             Ok(cable) => cables.push((system, cable)),
+                            Err(why) => *out.undrawn.entry(why.into()).or_default() += 1,
+                        }
+                        continue;
+                    }
+                    if d.class() == "C_OP_RenderBlobs" {
+                        match Blob::read(&d) {
+                            _ if d.off() => {}
+                            Ok(blob) => blobs.push((system, blob)),
                             Err(why) => *out.undrawn.entry(why.into()).or_default() += 1,
                         }
                         continue;
@@ -321,7 +333,7 @@ impl Effects {
             let children = if split && *by > 0 { (1..count).map(own).collect() } else { Vec::new() };
             let drivers = if count > 0 { drivers(effect.tree(0)) } else { Vec::new() };
             let gem = fx.def["path"].as_str().and_then(|path| gem_point(gems, path));
-            out.running.push(Running { effect, by: *by, drivers, children, cards, flocks, cables, gem });
+            out.running.push(Running { effect, by: *by, drivers, children, cards, flocks, cables, blobs, gem });
         }
         out
     }
@@ -364,6 +376,12 @@ impl Effects {
             for (system, cable) in &mut running.cables {
                 let room = running.effect.world.nodes[*system].max;
                 if let Err(e) = cable.assemble(a, room) {
+                    *self.undrawn.entry(e.to_string()).or_default() += 1;
+                }
+            }
+            for (system, blob) in &mut running.blobs {
+                let room = running.effect.world.nodes[*system].max;
+                if let Err(e) = blob.assemble(a, room) {
                     *self.undrawn.entry(e.to_string()).or_default() += 1;
                 }
             }
@@ -437,6 +455,9 @@ impl Effects {
             for (system, cable) in &r.cables {
                 r.effect.ask(*system, |particles, s| cable.fill(particles, s, give))?;
             }
+            for (system, blob) in &r.blobs {
+                r.effect.ask(*system, |particles, s| blob.fill(particles, s, give))?;
+            }
         }
         Ok(())
     }
@@ -452,7 +473,7 @@ impl Effects {
         })?;
         self.fill_flocks(&mut |f| {
             scene.draws[f.draws].iter_mut().for_each(|d| d.instances = f.count);
-            for (buffer, bytes) in [f.bones, f.instances] {
+            for (buffer, bytes) in f.buffers {
                 scene.buffers[buffer][..bytes.len()].copy_from_slice(bytes);
             }
             Ok(())
@@ -472,7 +493,7 @@ impl Effects {
         })?;
         self.fill_flocks(&mut |f| {
             f.draws.for_each(|draw| renderer.set_instances(draw, f.count));
-            for (buffer, bytes) in [f.bones, f.instances] {
+            for (buffer, bytes) in f.buffers {
                 renderer.fill_buffer(buffer, bytes)?;
             }
             Ok(())
