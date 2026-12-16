@@ -435,7 +435,7 @@ impl Number {
                 }
             }
             Kind::From(source, mapping) => mapping.of(match source {
-                Source::SystemAge => s.node().age,
+                Source::SystemAge => s.node().since(),
                 Source::Point(point, part) => s.point(*point).at.at(*part),
                 Source::Attribute(f) => p.map_or(0.0, |p| p.now.number(*f)),
                 Source::Age => p.map_or(0.0, |p| p.age),

@@ -131,7 +131,6 @@ fn kind(d: &Def) -> Result<Kind, &'static str> {
         }),
         "C_OP_RenderTrails" => Kind::Trail,
         "C_OP_RenderRopes" => Kind::Rope,
-        "C_OP_RenderCables" => return Err("cables"),
         "C_OP_RenderBlobs" => return Err("blobs"),
         "C_OP_RenderProjected" => return Err("projected pictures"),
         _ => return Err("a renderer not known here"),

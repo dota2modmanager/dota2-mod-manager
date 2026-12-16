@@ -174,8 +174,12 @@ The heroes and what they wear start 2,346 effects of 26,645 systems. The test in
 `Effect` skips. None of them sits in more than one system of a hundred.
 
 `particle/card.rs` draws sprites, trails and ropes with the game's `spritecard` shader. It leaves out,
-and counts in `Viewer::undrawn`, what it cannot draw: cables, blobs, projected cards, cards that bend what is behind them, and cards that only add to the bloom.
+and counts in `Viewer::undrawn`, what it cannot draw: blobs, projected cards, cards that bend what is behind them, and cards that only add to the bloom.
 There is no bloom pass.
+
+`cable.rs` draws cables, the tubes strung through a chain of particles, with the game's `cables`
+shader. Bex's saliva and Enigma use them. A cable repeats its texture as the shader does by default:
+nothing here reads the repeat settings of its renderer.
 
 Lights born as particles are not missing. Their shader, `deferred_local_light`, reads three screen
 pictures of a deferred pass, and the loadout draws its hero forward: that variant of `hero` takes one

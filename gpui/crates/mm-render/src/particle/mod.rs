@@ -52,7 +52,7 @@ impl<T> Part<T> {
     }
     /// How strong it is now, if it works at all.
     fn now(&self, s: &Scope) -> Option<f64> {
-        let on = self.ended.is_none_or(|ended| ended == s.node().stopped);
+        let on = self.ended.is_none_or(|ended| ended == s.node().ended.is_some());
         on.then(|| self.strength.now(s)).filter(|k| *k > 0.0)
     }
 }
@@ -79,6 +79,8 @@ struct Machine {
     forces: Vec<Part<Op>>,
     work: Vec<Part<Work>>,
     limits: Vec<Part<Op>>,
+    /// its particles hang on one another
+    chain: bool,
     /// how many times the limits are gone over while one still moves particles
     passes: i32,
     /// what a particle is before its initializers
@@ -186,6 +188,7 @@ impl Machine {
                     Some(Part::new(d, work))
                 })
                 .collect(),
+            chain: parts("m_Constraints").iter().any(|d| d.class() == "C_OP_RopeSpringConstraint"),
             passes: if limits.is_empty() { 0 } else { passes.unwrap_or(1).max(1) },
             limits,
             plain: Fields {
@@ -261,6 +264,10 @@ impl Machine {
         }
         if std::mem::take(&mut s.world.nodes[s.me].rewind) {
             self.emitters.iter_mut().for_each(|e| e.run.rewind());
+            // a new chain would hang on the end of the old one
+            if self.chain {
+                ps.clear();
+            }
         }
         for i in 0..self.emitters.len() {
             let emitter = &mut self.emitters[i];
@@ -359,6 +366,19 @@ impl Effect {
                 self.add(child, Some(me), frames, reading);
             }
         }
+        // a group its parent plays one after another is silent until its turn
+        let played = list(tree, "m_PreEmissionOperators").chain(list(tree, "m_Operators"));
+        for map in played {
+            let d = Def { map, reading };
+            if d.class() != "C_OP_RepeatedTriggerChildGroup" || d.off() {
+                continue;
+            }
+            let group = d.int("m_nChildGroupID", 0);
+            for child in self.world.nodes[me].children.clone() {
+                let node = &mut self.world.nodes[child];
+                node.waits |= node.group == group;
+            }
+        }
     }
 
     /// Goes on by a time, its control points and the model as they are now.
@@ -376,6 +396,9 @@ impl Effect {
     }
 
     fn update_one(&mut self, i: usize, seconds: f64) {
+        if self.world.nodes[i].waits {
+            return;
+        }
         let machine = &mut self.machines[i];
         if machine.delay > 0.0 {
             machine.delay -= seconds;
@@ -428,7 +451,9 @@ impl Effect {
 
     /// No more particles are born; those alive live out their lives.
     pub fn stop(&mut self) {
-        self.world.stop();
+        if !self.world.nodes.is_empty() {
+            self.world.stop(0, true);
+        }
     }
 
     /// Its systems: what each one's file says, and its particles now.
@@ -460,4 +485,67 @@ fn texture(tree: &Map<String, Value>) -> Option<&str> {
     let first = list(tree, "m_Renderers").next()?;
     let layer = list(first, "m_vecTexturesInput").next().unwrap_or(first);
     layer.get("m_hTexture").and_then(Value::as_str)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::particle::math::Place;
+    use serde_json::json;
+
+    fn effect(def: Value) -> Effect {
+        Effect::read(&def, &|_| vec![1.0], 7)
+    }
+
+    fn one_shot(more: Value) -> Value {
+        let mut tree = json!({
+            "m_flConstantLifespan": 100.0,
+            "m_Emitters": [{ "_class": "C_OP_InstantaneousEmitter", "m_nParticlesToEmit": 1 }],
+        });
+        tree.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        json!({ "tree": tree })
+    }
+
+    fn alive(effect: &Effect) -> Vec<usize> {
+        effect.systems().map(|(_, node)| node.particles.len()).collect()
+    }
+
+    #[test]
+    fn a_group_is_played_one_child_at_a_time() {
+        let trigger = json!({ "_class": "C_OP_RepeatedTriggerChildGroup", "m_flClusterRefireTime": 1.0 });
+        let mut parent = one_shot(json!({ "m_PreEmissionOperators": [trigger] }));
+        parent["children"] = json!([one_shot(json!({})), one_shot(json!({})), one_shot(json!({ "m_nGroupID": 1 }))]);
+        let mut effect = effect(parent);
+        effect.update(0.1);
+        assert_eq!(alive(&effect), [1, 1, 0, 1]);
+        for _ in 0..12 {
+            effect.update(0.1);
+        }
+        assert_eq!(alive(&effect), [1, 1, 1, 1]);
+    }
+
+    #[test]
+    fn a_child_that_stops_leaves_its_parent_going() {
+        let stop = json!({ "_class": "C_OP_StopAfterCPDuration", "m_flDuration": 0.1 });
+        let mut parent = one_shot(json!({}));
+        parent["children"] = json!([one_shot(json!({ "m_PreEmissionOperators": [stop] }))]);
+        let mut effect = effect(parent);
+        (0..5).for_each(|_| effect.update(0.1));
+        let stopped: Vec<_> = effect.systems().map(|(_, node)| node.stopped).collect();
+        assert_eq!(stopped, [false, true]);
+    }
+
+    #[test]
+    fn a_pinned_particle_holds_until_it_is_pulled_too_far() {
+        let held = |reach: f64| {
+            let pin = json!({ "_class": "C_OP_PinParticleToCP", "m_nControlPointNumber": 3,
+                "m_nPinBreakType": "PARTICLE_PIN_DISTANCE_CP", "m_flBreakDistance": reach });
+            let mut effect = effect(one_shot(json!({ "m_Operators": [pin] })));
+            effect.world.points.insert(3, Place { at: V3 { x: 5.0, y: 0.0, z: 0.0 }, ..Default::default() });
+            effect.update(0.1);
+            let x = effect.systems().next().unwrap().1.particles[0].now.pos.x;
+            x
+        };
+        assert_eq!((held(10.0), held(1.0)), (5.0, 0.0));
+    }
 }

@@ -65,9 +65,12 @@ pub fn read(d: Def) -> Option<Op> {
             })
         }
         "C_OP_PinParticleToCP" => {
-            let (point, off) = (d.int("m_nControlPoint", 0), d.vector("m_vecOffset", ZERO));
+            let off = d.vector("m_vecOffset", ZERO);
             let (local, which) = (d.flag("m_bOffsetLocal", false), d.text("m_nParticleSelection").to_string());
-            let number = d.number("m_nParticleNumber", 0.0);
+            let (number, torn) = (d.number("m_nParticleNumber", 0.0), d.text("m_nPinBreakType").to_string());
+            let reach = d.number("m_flBreakDistance", 0.0);
+            // the particle that has torn itself off, which stays off
+            let mut off_pin = None;
             Box::new(move |ps, s| {
                 let Some(last) = ps.len().checked_sub(1) else { return false };
                 let i = match which.as_str() {
@@ -75,7 +78,22 @@ pub fn read(d: Def) -> Option<Op> {
                     "PARTICLE_SELECTION_NUMBER" => (number.system(s).max(0.0) as usize).min(last),
                     _ => 0,
                 };
-                let (c, off) = (s.point(point), off.get(&ps[i], s));
+                if off_pin == Some(ps[i].born) {
+                    return false;
+                }
+                let (c, off) = (s.point(plain), off.get(&ps[i], s));
+                let from = match torn.as_str() {
+                    "PARTICLE_PIN_DISTANCE_NEIGHBOR" if i < last => Some(ps[i + 1].now.pos),
+                    "PARTICLE_PIN_DISTANCE_NEIGHBOR" if i > 0 => Some(ps[i - 1].now.pos),
+                    "PARTICLE_PIN_DISTANCE_FIRST" => Some(ps[0].now.pos),
+                    "PARTICLE_PIN_DISTANCE_LAST" => Some(ps[last].now.pos),
+                    "PARTICLE_PIN_DISTANCE_CP" => Some(c.at),
+                    _ => None,
+                };
+                if from.is_some_and(|at| at.far(ps[i].now.pos) > reach.get(&ps[i], s)) {
+                    off_pin = Some(ps[i].born);
+                    return false;
+                }
                 ps[i].put_at(if local { c.out(off) } else { c.at + off });
                 false
             })

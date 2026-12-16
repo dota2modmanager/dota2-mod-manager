@@ -348,11 +348,21 @@ pub struct Node {
     /// the step before this one
     pub before: f64,
     pub seed: i64,
+    /// it waits for its parent to play it
+    pub waits: bool,
     pub stopped: bool,
+    /// when its last act began, if it has one
     pub ended: Option<f64>,
     pub restart_at: Option<f64>,
     /// its emitters start over before the next step
     pub rewind: bool,
+}
+
+impl Node {
+    /// How long ago it was last started.
+    pub fn since(&self) -> f64 {
+        self.age - self.start
+    }
 }
 
 /// All the systems of an effect, and what they share.
@@ -386,10 +396,25 @@ impl World {
         ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
     }
 
-    pub fn stop(&mut self) {
-        for node in self.nodes.iter_mut().filter(|n| !n.stopped) {
+    /// Stops a system and all under it.
+    pub fn stop(&mut self, system: usize, last_act: bool) {
+        let node = &mut self.nodes[system];
+        if !node.stopped {
             node.stopped = true;
-            node.ended = Some(node.age);
+            node.ended = last_act.then_some(node.age);
+        }
+        for child in node.children.clone() {
+            self.stop(child, last_act);
+        }
+    }
+
+    /// Plays a system and all under it from the beginning.
+    pub fn play(&mut self, system: usize) {
+        let node = &mut self.nodes[system];
+        (node.waits, node.stopped, node.ended) = (false, false, None);
+        (node.start, node.rewind) = (node.age, true);
+        for child in node.children.clone() {
+            self.play(child);
         }
     }
 

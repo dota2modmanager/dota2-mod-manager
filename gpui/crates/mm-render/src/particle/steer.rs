@@ -235,19 +235,20 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
         // the emitters of a group of children start over, every so often
         "C_OP_RepeatedTriggerChildGroup" => {
             let (every, rest) = (d.number("m_flClusterRefireTime", 1.0), d.number("m_flClusterCooldown", 0.0));
-            let mut t = 0.0;
+            let size = d.number("m_flClusterSize", 1.0);
+            // seconds to the next one, whose turn it is, and how many the cluster still has
+            let (mut wait, mut next, mut left) = (0.0, 0, None);
             run(move |s| {
-                t += s.dt;
-                if t < every.system(s) + rest.system(s) {
+                wait -= s.dt;
+                let children = s.children(group);
+                if wait > 0.0 || children.is_empty() {
                     return;
                 }
-                t = 0.0;
-                let mut left = s.children(group);
-                while let Some(i) = left.pop() {
-                    let node = &mut s.world.nodes[i];
-                    (node.stopped, node.rewind) = (false, true);
-                    left.extend(&node.children);
-                }
+                s.world.play(children[next % children.len()]);
+                next += 1;
+                let more = left.unwrap_or_else(|| size.system(s).round()) - 1.0;
+                left = (more > 0.0).then_some(more);
+                wait = every.system(s) + if more > 0.0 { 0.0 } else { rest.system(s) };
             })
         }
         // the system, or a group of its children, plays again after a random time
@@ -276,9 +277,10 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
         }
         "C_OP_StopAfterCPDuration" => {
             let (time, now) = (d.number("m_flDuration", 1.0), d.flag("m_bDestroyImmediately", false));
+            let last_act = d.flag("m_bPlayEndCap", true);
             Box::new(move |ps, s| {
-                if s.node().age >= time.system(s) {
-                    s.world.stop();
+                if s.node().since() >= time.system(s) {
+                    s.world.stop(s.me, last_act);
                     ps.iter_mut().for_each(|p| p.dead |= now);
                 }
                 false

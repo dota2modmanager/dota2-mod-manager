@@ -481,6 +481,11 @@ fn attributes(
     numbered: bool,
 ) -> Result<Vec<Attribute>> {
     let mut inputs = program.inputs.clone();
+    // `cables` names none: it takes a corner, then the number of the instance
+    if inputs.is_empty() && side.inputs.len() == 2 {
+        let named = |semantic: &str, index| Input { semantic: semantic.into(), index };
+        inputs = vec![named("POSITION", 0), named("TEXCOORD", INSTANCE_FIELD)];
+    }
     inputs.sort_by_key(rank);
     if inputs.len() != side.inputs.len() {
         return lacking(format!("the shader names {inputs:?} and takes {:?}", side.inputs));
