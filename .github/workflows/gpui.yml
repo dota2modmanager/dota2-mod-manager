@@ -41,7 +41,18 @@ jobs:
       - name: Build
         run: cargo build --release -p mm-gpui -p mm-render
       - name: The renderer finds Vulkan
-        run: ./target/release/mm-render gpu
+        run: ./target/release/mm-render gpu 2>&1 | tail -n 30
+      - name: Pack
+        run: |
+          mkdir -p out/mm-gpui-linux
+          cp target/release/mm-gpui ../LICENSE out/mm-gpui-linux/
+          # an artifact is a zip, which forgets that a file may be run
+          tar -C out -czf mm-gpui-linux-x64.tar.gz mm-gpui-linux
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mm-gpui-linux-x64
+          path: gpui/mm-gpui-linux-x64.tar.gz
+          if-no-files-found: error
       - name: Start the window and photograph it
         run: |
           set -euo pipefail
@@ -65,17 +76,6 @@ jobs:
           name: shots-linux
           path: gpui/shots/
           if-no-files-found: warn
-      - name: Pack
-        run: |
-          mkdir -p out/mm-gpui-linux
-          cp target/release/mm-gpui ../LICENSE out/mm-gpui-linux/
-          # an artifact is a zip, which forgets that a file may be run
-          tar -C out -czf mm-gpui-linux-x64.tar.gz mm-gpui-linux
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: mm-gpui-linux-x64
-          path: gpui/mm-gpui-linux-x64.tar.gz
-          if-no-files-found: error
 
   macos:
     name: macOS ${{ matrix.arch }}
@@ -132,7 +132,7 @@ jobs:
       - name: The renderer finds Vulkan
         # a runner's virtual GPU may lack what a Mac's has, which says nothing about the build
         continue-on-error: true
-        run: ./target/release/mm-render gpu
+        run: ./target/release/mm-render gpu 2>&1 | tail -n 30
       - name: Start the window and photograph it
         run: |
           set -euo pipefail

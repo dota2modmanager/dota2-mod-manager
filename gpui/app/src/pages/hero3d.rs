@@ -42,6 +42,27 @@ const KEPT: Duration = Duration::from_secs(60);
 const NO_SHADERS: &str = "the game's Vulkan shaders are not installed (a free add-on of Dota 2 on Steam)";
 const NO_VULKAN: &str = "no Vulkan on this machine";
 
+/// What the app is run with to open Vulkan and leave (`vulkan_survives`).
+pub const PROBE: &str = "--gpu-probe";
+
+/// Opens Vulkan in a process of its own first: MoltenVK aborts on some Macs' GPUs instead of
+/// refusing them, and a broken Linux driver crashes, either of which would take the app along.
+fn vulkan_survives() -> Result<(), String> {
+    if cfg!(windows) {
+        return Ok(());
+    }
+    let run = || std::process::Command::new(std::env::current_exe()?).arg(PROBE).output();
+    match run() {
+        // a refusal is an ordinary exit, and opening it here says why
+        Ok(out) if out.status.code().is_none() => Err(format!("{NO_VULKAN}: its driver crashed ({})", out.status)),
+        Ok(_) => Ok(()),
+        Err(e) => {
+            log::warn!("render3d: no process to try Vulkan in: {e}");
+            Ok(())
+        }
+    }
+}
+
 /// Where the add-on is switched on: it has no page in the store.
 const DOTA_ON_STEAM: &str = "steam://gameproperties/570";
 
@@ -342,6 +363,7 @@ impl Workshop {
             self.shop = Some(Shop::open(&game)?);
         }
         if self.gpu.is_none() {
+            vulkan_survives()?;
             self.gpu = Some(Arc::new(mm_render::Gpu::open().map_err(|e| e.to_string())?));
         }
         let shop = self.shop.as_ref().ok_or("closed")?;

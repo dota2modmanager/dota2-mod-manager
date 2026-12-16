@@ -83,7 +83,7 @@ pub mod widgets;
 
 pub use catalog::{CatalogView, ListHead};
 pub use home::HomeData;
-pub use hero3d::Hero3d;
+pub use hero3d::{Hero3d, PROBE};
 pub use stage3d::ModStage;
 pub use thumb3d::Thumb;
 pub use items::{noimg, ItemView, ItemsUi};

@@ -957,6 +957,9 @@ fn wear_settings() {
 fn main() {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     limit_malloc_arenas();
+    if std::env::args().any(|a| a == pages::PROBE) {
+        std::process::exit(i32::from(mm_render::Gpu::open().is_err()));
+    }
     // --write-jail=<folders>, as the Tauri shell had it: a test run writes nowhere else, and its
     // settings and library have to be inside too (MM_GPUI_USER_DATA), or they are the real app's
     let argv: Vec<String> = std::env::args().collect();
