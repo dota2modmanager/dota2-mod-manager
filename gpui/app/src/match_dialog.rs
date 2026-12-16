@@ -31,6 +31,7 @@ const FLAG_EVERY: u32 = 3;
 #[derive(Default)]
 pub struct MatchUi {
     pub open: bool,
+    open_gen: u64,
     busy: bool,
     /// the dialog's sections opened by the player, kept while the app runs
     unfolded: HashSet<&'static str>,
@@ -115,11 +116,13 @@ impl Shell {
         cx.notify();
     }
 
-    fn open_match_dialog(&mut self, open: bool, cx: &mut Context<Self>) {
+    pub fn open_match_dialog(&mut self, open: bool, cx: &mut Context<Self>) {
         if open == self.match_ui.open {
             return;
         }
         self.match_ui.open = open;
+        self.match_ui.open_gen = self.match_ui.open_gen.wrapping_add(1);
+        let seq = self.match_ui.open_gen;
         cx.notify();
         if !open {
             return;
@@ -128,13 +131,14 @@ impl Shell {
         cx.spawn(async move |this, cx| {
             for tick in 0u32.. {
                 let alive = this.update(cx, |this, cx| {
-                    if this.match_ui.open {
+                    let active = this.match_ui.open && this.match_ui.open_gen == seq;
+                    if active {
                         if this.match_now.on && tick % FLAG_EVERY == 0 {
                             this.refresh_match(true, cx);
                         }
                         cx.notify();
                     }
-                    this.match_ui.open
+                    active
                 });
                 if !alive.unwrap_or(false) {
                     break;
@@ -164,7 +168,7 @@ impl Shell {
         }
         self.match_ui.choosing = on;
         let own = if on {
-            self.match_ui.open = false;
+            self.open_match_dialog(false, cx);
             self.modal = None;
             self.items_hero = None;
             self.paint.hero = None;

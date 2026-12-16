@@ -62,7 +62,7 @@ pub fn listen(window: &mut Window) {
             return;
         }
         let ScrollDelta::Lines(lines) = e.delta else { return };
-        if e.modifiers.control || e.modifiers.shift || e.modifiers.alt || lines.x != 0. || !is_wheel_notch(lines.y) {
+        if e.modifiers.control || e.modifiers.platform || e.modifiers.shift || e.modifiers.alt || lines.x != 0. || !is_wheel_notch(lines.y) {
             return;
         }
         cx.stop_propagation();
