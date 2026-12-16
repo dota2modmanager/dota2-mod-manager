@@ -58,7 +58,7 @@ fn shelf_note(text: String) -> gpui::Div {
         .gap_3()
         .text_size(px(TEXT_XS))
         .text_color(faint())
-        .child(div().flex_1().child(text))
+        .child(div().flex_1().min_w_0().child(text))
 }
 
 impl Shell {
@@ -219,7 +219,7 @@ impl Shell {
                         .text_size(px(TEXT_XS))
                         .text_color(warning())
                         .child(icon("warning", 16.))
-                        .child(div().flex_1().child(words)),
+                        .child(div().flex_1().min_w_0().child(words)),
                 )
             })
             .child(foot)

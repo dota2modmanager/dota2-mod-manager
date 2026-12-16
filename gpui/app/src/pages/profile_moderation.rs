@@ -355,7 +355,7 @@ impl Shell {
                     ),
             )
             .when_some(result, |d, r| {
-                d.child(div().flex().items_start().gap(px(8.)).text_size(px(TEXT_SM)).text_color(faint()).child(icon("check_circle", 16.).text_color(success())).child(div().flex_1().child(r)))
+                d.child(div().flex().items_start().gap(px(8.)).text_size(px(TEXT_SM)).text_color(faint()).child(icon("check_circle", 16.).text_color(success())).child(div().flex_1().min_w_0().child(r)))
             })
             .into_any_element()
     }

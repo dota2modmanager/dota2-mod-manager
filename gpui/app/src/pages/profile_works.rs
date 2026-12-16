@@ -524,7 +524,7 @@ impl Shell {
             .child(
                 div().flex().items_start().gap(px(8.)).text_size(px(TEXT_SM)).text_color(faint())
                     .child(icon("info", 16.))
-                    .child(div().flex_1().child(if p.from_submissions {
+                    .child(div().flex_1().min_w_0().child(if p.from_submissions {
                         L!("По заявкам в репозитории каталога на GitHub, где ты указан автором, и по датам каталога для модов до них.")
                     } else {
                         L!("GitHub не ответил: пока только по датам каталога, без заявок на модерации.")

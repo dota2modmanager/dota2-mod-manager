@@ -458,7 +458,7 @@ impl Shell {
                         0,
                     ),
                 };
-                let mut n = note(ic, true).child(div().flex_1().child(text));
+                let mut n = note(ic, true).child(div().flex_1().min_w_0().child(text));
                 if act == 1 {
                     n = n.child(btn("mod-enable", Btn::Plain, Size::Sm, None, L!("Включить")).on_click(cx.listener(|this, _, _, cx| this.enable_open_mod(cx))));
                 } else if act == 2 {
@@ -492,12 +492,12 @@ impl Shell {
                 note_box(true)
                     .gap_1()
                     .child(div().flex_none().font_weight(FontWeight::BOLD).child(format!("{}:", L!("Известная проблема"))))
-                    .child(div().flex_1().child(t))
+                    .child(div().flex_1().min_w_0().child(t))
                     .into_any_element(),
             );
         }
         if let Some(t) = category_note(&card.cat_id) {
-            about.push(note_box(false).child(div().flex_1().child(t)).into_any_element());
+            about.push(note_box(false).child(div().flex_1().min_w_0().child(t)).into_any_element());
         }
 
         // the creator (Creator.tsx)

@@ -280,7 +280,7 @@ impl Shell {
                             .child(
                                 div().flex().items_start().gap(px(8.)).text_size(px(TEXT_SM)).text_color(faint())
                                     .child(icon("info", 16.))
-                                    .child(div().flex_1().child(if cloud {
+                                    .child(div().flex_1().min_w_0().child(if cloud {
                                         L!("Сохраняется сразу и уходит на сервер каталога: так тебя увидят другие.")
                                     } else {
                                         L!("Сохраняется сразу. Чтобы другие увидели профиль, войди через сервер Dota2PornFx.")
@@ -486,7 +486,7 @@ impl Shell {
             .child(
                 div().flex().items_start().gap(px(8.)).text_size(px(TEXT_SM)).text_color(faint())
                     .child(icon("visibility_off", 16.))
-                    .child(div().flex_1().child(hidden_line)),
+                    .child(div().flex_1().min_w_0().child(hidden_line)),
             )
             .into_any_element()
     }

@@ -41,7 +41,7 @@ impl Shell {
                     .text_size(px(TEXT_SM))
                     .line_height(gpui::relative(1.45))
                     .child(icon(ic, 17.).text_color(color))
-                    .child(div().flex_1().child(step.text.clone()));
+                    .child(div().flex_1().min_w_0().child(step.text.clone()));
                 if !step.mods.is_empty() {
                     line = line.child(div().text_color(muted()).child(step.mods.join(", ")));
                 }

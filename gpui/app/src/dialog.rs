@@ -135,7 +135,7 @@ impl Shell {
                         Level::Warn => ("info", warning()),
                         Level::Bad => ("error", danger()),
                     };
-                    div().flex().items_start().gap_2().line_height(gpui::relative(1.45)).child(icon(ic, 18.).text_color(c)).child(div().flex_1().child(text.clone()))
+                    div().flex().items_start().gap_2().line_height(gpui::relative(1.45)).child(icon(ic, 18.).text_color(c)).child(div().flex_1().min_w_0().child(text.clone()))
                 })))
                 .child(div().mb_4().text_size(px(TEXT_XS)).text_color(muted()).child(advice.clone()))
                 .into_any_element(),

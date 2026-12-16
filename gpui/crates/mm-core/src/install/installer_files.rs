@@ -38,7 +38,11 @@ pub fn is_own_note(base_lower: &str) -> bool {
 
 /// The game's own files in the language folder, and our notice pak: never a mod to touch.
 pub fn is_official_lang_file(base_lower: &str) -> bool {
-    base_lower.starts_with("pak01_") || base_lower == "gameinfo.gi" || is_app_pak(base_lower)
+    base_lower.starts_with("pak01_")
+        || base_lower == "gameinfo.gi"
+        // the Workshop Tools' index of the folder
+        || base_lower == "readonly_tools_asset_info.bin"
+        || is_app_pak(base_lower)
 }
 
 /// What a FileTx parks next to a file it is about to replace or delete.

@@ -349,7 +349,7 @@ impl Shell {
             .flex()
             .items_center()
             .gap(px(10.))
-            .child(div().flex_1().child(L!("Всем героям")))
+            .child(div().flex_1().min_w_0().child(L!("Всем героям")))
             .child(self.rank_badge(every))
             .when(every.is_none(), |d| d.child(div().text_size(px(TEXT_SM)).text_color(muted()).child(L!("как в игре"))))
             .child(every_down)

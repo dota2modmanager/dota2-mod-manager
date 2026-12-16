@@ -889,7 +889,7 @@ impl Shell {
             .child(
                 div().flex().items_start().gap(px(8.)).text_size(px(TEXT_SM)).text_color(faint())
                     .child(icon("lock", 16.))
-                    .child(div().flex_1().child(L!("Статистика считается на этом компьютере. Раз в день она отправляется на сервер, пока не выключена в Настройки → Приватность. Цифры в профиле уходят на сервер, только пока вы их показываете."))),
+                    .child(div().flex_1().min_w_0().child(L!("Статистика считается на этом компьютере. Раз в день она отправляется на сервер, пока не выключена в Настройки → Приватность. Цифры в профиле уходят на сервер, только пока вы их показываете."))),
             )
             .into_any_element()
     }
@@ -1117,7 +1117,7 @@ impl Shell {
             )
             .when(rows.is_empty(), |d| d.child(div().py(px(12.)).text_size(px(TEXT_SM)).text_color(muted()).text_center().child(L!("Таких авторов нет или их уже заняли"))))
             .child(div().id("claimList").max_h(px(240.)).overflow_y_scroll().flex().flex_col().gap(px(2.)).children(rows))
-            .child(div().flex().items_start().gap(px(8.)).text_size(px(TEXT_SM)).text_color(faint()).child(icon("info", 16.)).child(div().flex_1().child(L!("Заявку проверят модераторы. Выбирай только своё имя."))))
+            .child(div().flex().items_start().gap(px(8.)).text_size(px(TEXT_SM)).text_color(faint()).child(icon("info", 16.)).child(div().flex_1().min_w_0().child(L!("Заявку проверят модераторы. Выбирай только своё имя."))))
             .into_any_element()
     }
 
