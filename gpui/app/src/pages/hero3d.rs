@@ -504,6 +504,8 @@ impl Shell {
                         this.hero3d.status = Status::Shown;
                         this.hero3d.motion_from.get_or_insert_with(Instant::now);
                         this.hero3d.waiting = false;
+                        // nothing is drawn while it opens, which is not the page being left
+                        this.hero3d.touched = Some(Instant::now());
                         this.hero3d_tick(cx);
                     }
                     Err(e) => {

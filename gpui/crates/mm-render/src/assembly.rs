@@ -189,9 +189,6 @@ pub fn assemble(
         a.common.push(Binding { set: FRAME, binding: binding as u32, resource: Resource::Uniform(buffer) });
     }
 
-    if let Some(b) = backdrop {
-        a.backdrop(b);
-    }
     let mut shown = Vec::new();
     let (mut offset, mut instances) = (0, Vec::new());
     for figure in figures {
@@ -205,6 +202,10 @@ pub fn assemble(
     for (binding, bytes) in [(BONES, bones(figures)), (INSTANCES, instances)] {
         let buffer = a.buffer(bytes);
         a.common.push(Binding { set: FRAME, binding, resource: Resource::Storage(buffer) });
+    }
+    // behind everyone, and after the buffers the frames look for by their numbers
+    if let Some(b) = backdrop {
+        a.backdrop(b);
     }
     for (i, (figure, mesh)) in shown.into_iter().enumerate() {
         for draw in &mesh.draws {
