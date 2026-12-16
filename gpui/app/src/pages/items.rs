@@ -998,7 +998,7 @@ impl Shell {
             None => icon("person", 48.).text_color(faint()).into_any_element(),
         };
         // the live 3D view, with the portrait until it is ready (hero3d.rs)
-        let stage_view = self.hero3d_stage(hero_id, w - 8., portrait, window, cx);
+        let stage_view = self.hero3d_stage(hero_id, portrait, window, cx);
         let busy = self.busy_item.is_some();
         let hero = hero_id.to_string();
         div()

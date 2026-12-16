@@ -2,19 +2,20 @@
 //! game-view.ts, stage-tools.tsx). The renderer is mm-render, which draws with the shaders of the
 //! player's own Dota 2 through Vulkan. A thread of its own holds the Vulkan device and the dressed
 //! hero and answers one request at a time, so the window never waits on a frame: the next frame is
-//! asked for only after the last has come, at 30 a second at most, and only while the stage is on
+//! asked for only after the last has come, at 60 a second at most, and only while the stage is on
 //! screen. The frame is made into a GPUI image on that thread too.
 
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use futures::channel::oneshot;
-use gpui::{div, img, prelude::*, px, AnyElement, Context, MouseButton, ObjectFit, RenderImage, SharedString, Window};
+use futures::channel::{mpsc::channel as channel_of_beats, oneshot};
+use futures::StreamExt;
+use gpui::{canvas, div, img, prelude::*, px, AnyElement, Context, MouseButton, ObjectFit, RenderImage, SharedString, Window};
 use serde_json::{json, Value};
 
 use super::hero3d_model::{
-    activity_word, frame_size, may_ask, motion_labels, coast, GameCamera, Named, Orbit, TILT_PER_PX, TURN_PER_PX,
+    activity_word, coast, frame_size, motion_labels, next_wake, GameCamera, Named, Orbit, TILT_PER_PX, TURN_PER_PX,
 };
 use super::widgets::{btn, Btn, Size};
 use crate::theme::*;
@@ -76,7 +77,6 @@ pub struct Hero3d {
     /// frames the window no longer shows, to be given back to the window's atlas
     stale: Vec<Arc<RenderImage>>,
     waiting: bool,
-    last_ask: Option<Instant>,
     touched: Option<Instant>,
     ticking: bool,
     yaw: f32,
@@ -257,6 +257,7 @@ impl Shell {
                         this.hero3d.motions = o.motions;
                         this.hero3d.missing = o.missing;
                         this.hero3d.status = Status::Shown;
+                        this.hero3d.motion_from.get_or_insert_with(Instant::now);
                         this.hero3d.waiting = false;
                         this.hero3d_tick(cx);
                     }
@@ -271,15 +272,25 @@ impl Shell {
         .detach();
     }
 
-    /// The frame loop: wakes 30 times a second, and ends (closing the hero) when the stage was not drawn.
+    /// The frame loop: wakes 60 times a second, and ends (closing the hero) when the stage was not
+    /// drawn. The beat comes from a thread that sleeps: the executor's timers are as coarse as the
+    /// system's clock, which made 17 frames a second out of 30 on Windows.
     fn hero3d_tick(&mut self, cx: &mut Context<Self>) {
         if self.hero3d.ticking {
             return;
         }
         self.hero3d.ticking = true;
+        let (mut beat, mut beats) = channel_of_beats(0);
+        let _ = std::thread::Builder::new().name("hero3d-beat".into()).spawn(move || {
+            let mut due = Instant::now();
+            // a beat the window has not taken yet is enough; the loop's end drops the other side
+            while !beat.try_send(()).is_err_and(|e| e.is_disconnected()) {
+                due = next_wake(due, Instant::now());
+                std::thread::sleep(due.saturating_duration_since(Instant::now()));
+            }
+        });
         cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor().timer(Duration::from_millis(16)).await;
+            while beats.next().await.is_some() {
                 let go = this.update(cx, |this, cx| this.hero3d_step(cx)).unwrap_or(false);
                 if !go {
                     break;
@@ -309,8 +320,7 @@ impl Shell {
         let (yaw, speed) = coast(h.yaw, h.speed, h.held.is_some());
         h.yaw = yaw;
         h.speed = speed;
-        let since = h.last_ask.map_or(Duration::from_secs(1), |t| t.elapsed());
-        if !may_ask(h.waiting, since) || h.size.0 < 1. || h.size.1 < 1. {
+        if h.waiting || h.size.0 < 1. || h.size.1 < 1. {
             return true;
         }
         let Some(orbit) = h.orbit.as_ref() else { return true };
@@ -325,7 +335,6 @@ impl Shell {
             angles,
         };
         h.waiting = true;
-        h.last_ask = Some(Instant::now());
         let generation = h.generation;
         let (tx, rx) = oneshot::channel();
         self.hero3d_send(Job::Frame { shot, reply: tx });
@@ -355,10 +364,8 @@ impl Shell {
     }
 
     /// The stage's picture in place of the portrait; the portrait stays while the view is not ready.
-    pub(super) fn hero3d_stage(&mut self, hero: &str, w: f32, fallback: AnyElement, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let h = (w * 1.2).clamp(240., 520.);
+    pub(super) fn hero3d_stage(&mut self, hero: &str, fallback: AnyElement, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.hero3d.touched = Some(Instant::now());
-        self.hero3d.size = (w, h);
         self.hero3d.scale = window.scale_factor();
         for old in std::mem::take(&mut self.hero3d.stale) {
             let _ = window.drop_image(old);
@@ -381,7 +388,7 @@ impl Shell {
                 .id("hero3dStage")
                 .size_full()
                 .cursor_grab()
-                .child(img(frame).size_full().object_fit(ObjectFit::Contain))
+                .child(img(frame).size_full().rounded(px(RADIUS_MD)).object_fit(ObjectFit::Cover))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
@@ -450,6 +457,15 @@ impl Shell {
             .map_or_else(|| L!("Как в игре"), |m| m.label.clone())
             .into();
         let picker = (self.hero3d.status == Status::Shown && !self.hero3d.motions.is_empty()).then(|| self.hero3d_picker(motion_label, cx));
+        // the frames are made as large as the stage turns out to be
+        let shell = cx.entity();
+        let measure = canvas(
+            move |bounds, _, cx| {
+                let size = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+                shell.update(cx, |this, _| this.hero3d.size = size);
+            },
+            |_, _, _, _| {},
+        );
         div()
             .size_full()
             .relative()
@@ -457,7 +473,8 @@ impl Shell {
             .flex_col()
             .items_center()
             .justify_center()
-            .child(div().w(px(w)).h(px(h)).flex().items_center().justify_center().overflow_hidden().child(body))
+            .child(measure.absolute().inset_0())
+            .child(div().size_full().flex().items_center().justify_center().overflow_hidden().child(body))
             .children(picker)
             .into_any_element()
     }

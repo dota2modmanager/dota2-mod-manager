@@ -1,8 +1,8 @@
 //! What decides things in the hero's 3D view, apart from the drawing: the camera that orbits the
 //! hero (renderer/catalog/preview3d/orbit.ts, camera.ts), the motion list's words (motion-label.ts,
-//! stage-tools.tsx) and how often a frame may be asked for (game-view.ts).
+//! stage-tools.tsx) and how often a frame is asked for (game-view.ts).
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub type Point = [f32; 3];
 
@@ -13,8 +13,8 @@ pub const TILT: (f32, f32) = (-0.2, 1.35);
 pub const ZOOM: (f32, f32) = (0.12, 1.6);
 /// game-view.ts LARGEST: the longest side of a frame, in pixels.
 pub const LARGEST: f32 = 1600.;
-/// The window asks for 30 frames a second at most (the web view's 60 would cost a core here).
-pub const FRAME_GAP: Duration = Duration::from_millis(33);
+/// How often the window asks for a frame: 60 a second.
+pub const BEAT: Duration = Duration::from_micros(16_667);
 /// camera.ts viewControls: a drag turns the hero by this much a pixel, and the tilt by this.
 pub const TURN_PER_PX: f32 = 0.012;
 pub const TILT_PER_PX: f32 = 0.006;
@@ -122,9 +122,11 @@ pub fn frame_size(w: f32, h: f32, scale: f32) -> (u32, u32) {
     ((w * scale).round().max(1.) as u32, (h * scale).round().max(1.) as u32)
 }
 
-/// Whether the next frame may be asked for: the last has come and the gap has passed.
-pub fn may_ask(waiting: bool, since_last: Duration) -> bool {
-    !waiting && since_last >= FRAME_GAP
+/// When to wake next: a beat after the last wake was due, so a late one does not slow the rest,
+/// or a beat from now once that is past.
+pub fn next_wake(due: Instant, now: Instant) -> Instant {
+    let next = due + BEAT;
+    if next > now { next } else { now + BEAT }
 }
 
 /// What the drag turned: the hero's yaw coasts a little after the hand lets go (camera.ts step).
@@ -291,10 +293,12 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_is_asked_for_once_the_last_came_and_not_before_the_gap() {
-        assert!(!may_ask(true, Duration::from_secs(1)));
-        assert!(!may_ask(false, Duration::from_millis(10)));
-        assert!(may_ask(false, FRAME_GAP));
+    fn a_late_wake_does_not_slow_the_ones_after_it() {
+        let due = Instant::now();
+        assert_eq!(next_wake(due, due + Duration::from_millis(5)), due + BEAT);
+        // far behind: no burst of wakes to catch up
+        let late = due + Duration::from_secs(1);
+        assert_eq!(next_wake(due, late), late + BEAT);
     }
 
     #[test]

@@ -17,6 +17,8 @@ use crate::{Page, Shell, Toast, L};
 
 /// tokens.css `--tb-h`, `--status-h`
 pub const TB_H: f32 = 48.;
+/// How far a press on the bar has to go to move the window.
+const DRAG_FROM: f64 = 4.;
 pub const STATUS_H: f32 = 50.;
 /// how far in from the window's edge a press resizes it
 const EDGE: f32 = 6.;
@@ -85,6 +87,14 @@ pub fn resize_edge(pos: Point<Pixels>, size: Size<Pixels>) -> Option<ResizeEdge>
     })
 }
 
+/// Maximizes the window, or puts it back.
+fn toggle_maximized(window: &mut Window) {
+    #[cfg(windows)]
+    crate::win_frame::toggle_maximized(window);
+    #[cfg(not(windows))]
+    window.zoom_window();
+}
+
 pub fn edge_cursor(edge: ResizeEdge) -> CursorStyle {
     match edge {
         ResizeEdge::Top | ResizeEdge::Bottom => CursorStyle::ResizeUpDown,
@@ -109,7 +119,8 @@ impl Shell {
         let installed = self.installed.len();
         let mascot = self.mascot(cx);
         let account = self.account_chip(cx);
-        let decorated = matches!(window.window_decorations(), Decorations::Client { .. });
+        // Windows never says "client", though the window draws the bar there too
+        let decorated = cfg!(windows) || matches!(window.window_decorations(), Decorations::Client { .. });
 
         div()
             .id("titlebar")
@@ -133,19 +144,24 @@ impl Shell {
                         .bg(linear_gradient(90., linear_color_stop(a, 0.), linear_color_stop(b, 1.))),
                 )
             })
-            // the bar moves the window: armed by a press, started by the move after it, so a click
-            // on a tab stays a click
+            // the bar moves the window: armed by a press, started once the pointer has gone a few
+            // pixels, so a click on a tab stays a click though the hand trembles
             .on_mouse_down(MouseButton::Left, cx.listener(|this, e: &gpui::MouseDownEvent, window, _| {
                 if e.click_count == 2 {
-                    window.zoom_window();
+                    toggle_maximized(window);
                 } else {
-                    this.drag_armed = true;
+                    this.drag_armed = Some(e.position);
                 }
             }))
-            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, _| this.drag_armed = false))
+            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, _| this.drag_armed = None))
             .on_mouse_move(cx.listener(|this, e: &gpui::MouseMoveEvent, window, _| {
-                if this.drag_armed && e.pressed_button == Some(MouseButton::Left) {
-                    this.drag_armed = false;
+                let Some(from) = this.drag_armed else { return };
+                let far = (e.position - from).magnitude() >= DRAG_FROM;
+                if far && e.pressed_button == Some(MouseButton::Left) {
+                    this.drag_armed = None;
+                    #[cfg(windows)]
+                    crate::win_frame::drag(window);
+                    #[cfg(not(windows))]
                     window.start_window_move();
                 }
             }))
@@ -394,8 +410,10 @@ impl Shell {
             .border_1()
             .border_color(border())
             .bg(surface())
+            // a second quick press on a button is not a double click on the bar
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(ctl("winMin", "win-min.svg").on_click(|_, window, _| window.minimize_window()))
-            .child(ctl("winMax", "win-max.svg").on_click(|_, window, _| window.zoom_window()))
+            .child(ctl("winMax", "win-max.svg").on_click(|_, window, _| toggle_maximized(window)))
             .child(
                 div()
                     .id("winClose")

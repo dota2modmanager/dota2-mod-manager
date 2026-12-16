@@ -27,6 +27,8 @@ mod sound;
 mod text_input;
 mod theme;
 mod words;
+#[cfg(windows)]
+mod win_frame;
 
 use std::sync::Arc;
 
@@ -157,7 +159,7 @@ pub struct Shell {
     toast_id: usize,
     help_open: bool,
     help_x: f32,
-    drag_armed: bool,
+    drag_armed: Option<gpui::Point<gpui::Pixels>>,
     account: Option<Account>,
     match_now: match_state::MatchState,
     match_ui: match_dialog::MatchUi,
@@ -308,7 +310,7 @@ impl Shell {
             toast_id: 0,
             help_open: false,
             help_x: 0.,
-            drag_armed: false,
+            drag_armed: None,
             account: None,
             match_now: Default::default(),
             match_ui: Default::default(),
@@ -888,7 +890,7 @@ fn main() {
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions { title: Some("Dota 2 Mod Manager (GPUI)".into()), ..Default::default() }),
+                titlebar: Some(TitlebarOptions { title: Some("Dota 2 Mod Manager (GPUI)".into()), appears_transparent: true, ..Default::default() }),
                 // the window draws its own bar and buttons, as the Electron one does
                 window_decorations: Some(WindowDecorations::Client),
                 app_owns_titlebar_drag: true,
