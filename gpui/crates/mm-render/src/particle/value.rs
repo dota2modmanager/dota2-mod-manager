@@ -331,6 +331,13 @@ enum Kind {
 pub struct Number(Kind);
 
 impl Number {
+    /// The number when it is the same for every particle.
+    pub fn plain(&self) -> Option<f64> {
+        match self.0 {
+            Kind::Fixed(value) => Some(value),
+            _ => None,
+        }
+    }
     pub fn fixed(value: f64) -> Number {
         Number(Kind::Fixed(value))
     }

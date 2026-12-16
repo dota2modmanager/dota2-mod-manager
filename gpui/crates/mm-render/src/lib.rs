@@ -12,6 +12,7 @@ pub mod cloth;
 pub mod effects;
 pub mod expression;
 pub mod face;
+mod flock;
 pub mod gems;
 mod gpu;
 pub mod library;

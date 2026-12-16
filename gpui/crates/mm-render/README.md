@@ -173,15 +173,25 @@ The heroes and what they wear start 2,346 effects of 26,645 systems. The test in
 `Effect` skips. None of them sits in more than one system of a hundred.
 
 `particle/card.rs` draws sprites, trails and ropes with the game's `spritecard` shader. It leaves out,
-and counts in `Viewer::undrawn`, what it cannot draw: models and lights born as particles, cables,
+and counts in `Viewer::undrawn`, what it cannot draw: lights born as particles, cables,
 blobs, projected cards, cards that bend what is behind them, and cards that only add to the bloom.
 There is no bloom pass.
+
+`flock.rs` draws the particles that are models: butterflies, stones, crystals. One draw of a mesh
+shows every particle of a system, and its bones and colours lie in buffers of its own. Each particle
+plays its model's sequence at `m_flAnimationRate` frames a second, times the field
+`m_nAnimationScaleField` names when `m_bScaleAnimationRate` is set. The cloth of such models, their
+faces and `m_MaterialVars` are left out.
 
 ## Drawing a hero
 
 ```
 mm-render hero "<...>/dota 2 beta/game" npc_dota_hero_axe out.png [--at <seconds>] [--item models/....vmdl] ...
+mm-render worn "<...>/dota 2 beta/game" npc_dota_hero_axe out.png [--at <seconds>] [--pick <slot>=<item>] ...
+mm-render prop "<...>/dota 2 beta/game" models/....vmdl out.png [--turn <radians>] [--at <seconds>]
 ```
+
+`worn` dresses the hero as the item builder does. `prop` draws one model alone and lists its meshes.
 
 ## Repeating a frame
 

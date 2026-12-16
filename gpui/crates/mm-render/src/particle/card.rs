@@ -42,7 +42,7 @@ enum Pace {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Tint {
+pub(crate) enum Tint {
     Times,
     Twice,
     Add,
@@ -113,7 +113,7 @@ const LINE_SIZE: u32 = 160;
 const ROPE_STEPS: usize = 8;
 
 /// Dimmer than this is not drawn.
-const DIMMEST: f64 = 1.0 / 255.0;
+pub(crate) const DIMMEST: f64 = 1.0 / 255.0;
 
 fn kind(d: &Def) -> Result<Kind, &'static str> {
     Ok(match d.class() {
@@ -128,7 +128,6 @@ fn kind(d: &Def) -> Result<Kind, &'static str> {
         }),
         "C_OP_RenderTrails" => Kind::Trail,
         "C_OP_RenderRopes" => Kind::Rope,
-        "C_OP_RenderModels" => return Err("models"),
         "C_OP_RenderDeferredLight" | "C_OP_RenderOmni2Light" => return Err("lights"),
         "C_OP_RenderCables" => return Err("cables"),
         "C_OP_RenderBlobs" => return Err("blobs"),
@@ -151,7 +150,7 @@ fn over(d: &Def) -> Result<Over, &'static str> {
     })
 }
 
-fn tint(name: &str) -> Tint {
+pub(crate) fn tint(name: &str) -> Tint {
     match name {
         "PARTICLE_COLOR_BLEND_MULTIPLY2X" | "PARTICLE_COLOR_BLEND_MOD2X" => Tint::Twice,
         "PARTICLE_COLOR_BLEND_ADD" => Tint::Add,
@@ -164,7 +163,7 @@ fn tint(name: &str) -> Tint {
 }
 
 impl Tint {
-    fn on(self, a: V3, b: V3) -> V3 {
+    pub(crate) fn on(self, a: V3, b: V3) -> V3 {
         V3::of(|i| {
             let (a, b) = (a.at(i), b.at(i));
             match self {
@@ -180,7 +179,7 @@ impl Tint {
     }
 }
 
-const WHITE: V3 = v3(1.0, 1.0, 1.0);
+pub(crate) const WHITE: V3 = v3(1.0, 1.0, 1.0);
 
 impl Card {
     /// A renderer of a system, or why its particles are not drawn here. None for one turned off.
@@ -505,7 +504,7 @@ impl Card {
 }
 
 /// A colour as the game packs it, a byte each.
-fn shown(color: V3, alpha: f64) -> [f64; 4] {
+pub(crate) fn shown(color: V3, alpha: f64) -> [f64; 4] {
     [color.x, color.y, color.z, alpha].map(|v| v.clamp(0.0, 1.0))
 }
 

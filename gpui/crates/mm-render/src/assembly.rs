@@ -23,8 +23,8 @@ use crate::{Error, Result};
 pub(crate) const VERTEX: u32 = 0;
 pub(crate) const PIXEL: u32 = 1;
 pub(crate) const FRAME: u32 = 3;
-const BONES: u32 = 30;
-const INSTANCES: u32 = 40;
+pub(crate) const BONES: u32 = 30;
+pub(crate) const INSTANCES: u32 = 40;
 /// Ahead of an instance's bones lie its scale and its place in the picture of the faces.
 const BEFORE_BONES: usize = 2;
 /// The game marks the bone offsets so; the shaders read the 24 bits below.
@@ -126,13 +126,26 @@ fn half(v: f32) -> u16 {
     }
 }
 
+/// What lies ahead of the bones of a mesh that has no face: its scale is one.
+pub(crate) fn still() -> [Rows; BEFORE_BONES] {
+    let mut before = [[0.0; 12]; BEFORE_BONES];
+    (before[0][2], before[0][3]) = (1.0, 1.0);
+    before
+}
+
+/// What the shaders read of one instance of a mesh: its colour, and where its matrices begin.
+pub(crate) fn instance(color: u32, offset: u32, mesh: &Mesh) -> [u32; 8] {
+    // a shader with no weights takes its one matrix right at the mark
+    let mark = if mesh.weights == 0 { offset + BEFORE_BONES as u32 } else { offset };
+    [color, OFFSET_MARK | mark, offset, UNTOUCHED, UNTOUCHED, 0, 0, 0]
+}
+
 /// The bones of every mesh drawn, as the shaders read them.
 pub fn bones(figures: &[Figure]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut top = 0;
     for (mesh, skin, _) in figures.iter().flat_map(Figure::shown) {
-        let mut before = [[0.0; 12]; BEFORE_BONES];
-        (before[0][2], before[0][3]) = (1.0, 1.0);
+        let mut before = still();
         if let Some(face) = &mesh.face {
             (before[1][3], before[1][7]) = (face.width as f32, top as f32);
             top += face.height;
@@ -193,10 +206,7 @@ pub fn assemble(
     let (mut offset, mut instances) = (0, Vec::new());
     for figure in figures {
         for (mesh, skin, _) in figure.shown() {
-            // a shader with no weights takes its one matrix right at the mark
-            let mark = if mesh.weights == 0 { offset + BEFORE_BONES as u32 } else { offset };
-            let words = [UNTOUCHED, OFFSET_MARK | mark, offset, UNTOUCHED, UNTOUCHED, 0, 0, 0];
-            instances.extend(words.into_iter().flat_map(u32::to_le_bytes));
+            instances.extend(instance(UNTOUCHED, offset, mesh).into_iter().flat_map(u32::to_le_bytes));
             offset += (BEFORE_BONES + skin.len()) as u32;
             shown.push((figure, mesh));
         }
@@ -216,7 +226,8 @@ pub fn assemble(
             if short.is_some() && short == figure.stand_in {
                 continue;
             }
-            a.draw(mesh, draw, name, i as u32).map_err(|e| Error::Scene(format!("{name}: {e}")))?;
+            let common = a.common.clone();
+            a.draw(mesh, draw, name, common, &[i as u32]).map_err(|e| Error::Scene(format!("{name}: {e}")))?;
         }
     }
     effects.assemble(&mut a);
@@ -329,7 +340,15 @@ impl Assembly<'_> {
         ])
     }
 
-    fn draw(&mut self, mesh: &Mesh, draw: &MeshDraw, material: &str, instance: u32) -> Result<()> {
+    /// `bindings` are those every draw has; `instances` the numbers of what it draws, one after another.
+    pub(crate) fn draw(
+        &mut self,
+        mesh: &Mesh,
+        draw: &MeshDraw,
+        material: &str,
+        mut bindings: Vec<Binding>,
+        instances: &[u32],
+    ) -> Result<()> {
         let Some(file) = (self.files.game)(&format!("{material}_c")) else { return lacking("no such file") };
         let material = Material::read(&file)?;
         let mut buffers = Vec::new();
@@ -356,9 +375,13 @@ impl Assembly<'_> {
             let buffer = self.buffer(numbers(mesh, i, at, draw.base_vertex));
             streams.push(Stream { binding: NUMBERS, buffer, stride: 4, per_instance: false });
         }
-        let mut shared = instance.to_le_bytes().to_vec();
-        shared.resize(WHITE_AT as usize, 0);
-        shared.extend(floats(&[1.0; 4]));
+        let mut shared = Vec::new();
+        for number in instances {
+            let from = shared.len();
+            shared.extend(number.to_le_bytes());
+            shared.resize(from + WHITE_AT as usize, 0);
+            shared.extend(floats(&[1.0; 4]));
+        }
         let buffer = self.buffer(shared);
         streams.push(Stream { binding: SHARED, buffer, stride: SHARED_SIZE, per_instance: true });
 
@@ -369,7 +392,6 @@ impl Assembly<'_> {
         };
         let index_buffer = self.buffer(bytes.to_vec());
 
-        let mut bindings = self.common.clone();
         for (set, program, side) in [(VERTEX, &vertex, &sides[0]), (PIXEL, &pixel, &sides[1])] {
             self.bind(&mut bindings, set, program, side)?;
         }
@@ -381,7 +403,7 @@ impl Assembly<'_> {
             index_buffer,
             index_width: indices.width as u32,
             index_count: draw.index_count,
-            instances: 1,
+            instances: instances.len() as u32,
             bindings,
             state: state(&material, self.viewport),
         };

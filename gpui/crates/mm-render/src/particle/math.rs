@@ -178,6 +178,18 @@ impl Quat {
         let right = if f.x.abs() < 1e-6 && f.y.abs() < 1e-6 { v3(0.0, -1.0, 0.0) } else { f.cross(UP).unit() };
         Quat::axes(f, -right, right.cross(f))
     }
+    /// The shortest turn from one direction to another.
+    pub fn between(from: V3, to: V3) -> Quat {
+        let (from, to) = (from.unit(), to.unit());
+        let w = 1.0 + from.dot(to);
+        if w < 1e-6 {
+            // right about, around anything across
+            let across = if from.x.abs() < 0.9 { FORWARD } else { UP };
+            return Quat::about(from.cross(across).unit(), std::f64::consts::PI);
+        }
+        let axis = from.cross(to);
+        Quat([axis.x, axis.y, axis.z, w]).unit()
+    }
     /// Pitch, yaw and roll in radians.
     pub fn euler(self) -> V3 {
         let [x, y, z, w] = self.0;
@@ -373,6 +385,13 @@ mod tests {
 
     fn close(a: V3, b: V3) -> bool {
         a.far(b) < 1e-9
+    }
+
+    #[test]
+    fn the_shortest_turn_takes_one_direction_to_the_other() {
+        for to in [UP, -UP, FORWARD, v3(0.6, 0.0, -0.8)] {
+            assert!(close(Quat::between(UP, to).turn(UP), to), "{to:?}");
+        }
     }
 
     #[test]

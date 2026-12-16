@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
 
 use mm_core::hero_preview_fx::PlannedFx;
 use mm_core::loadout_sheet::loadout_sheet;
@@ -12,6 +13,7 @@ use serde_json::{Map, Value};
 use crate::animation::Stand;
 use crate::assembly::{Assembly, Files};
 use crate::cards::Spot;
+use crate::flock::{self, Carved, Flock};
 use crate::gems::{gem_point, Gem};
 use crate::prop::{widened, Box3};
 use crate::model::Bone;
@@ -203,6 +205,8 @@ struct Running {
     /// The points children have of their own, by system.
     children: Vec<(usize, Vec<Driver>)>,
     cards: Vec<Drawn>,
+    /// Those that are models, by system.
+    flocks: Vec<(usize, Flock)>,
     /// The colour of the gem it goes by.
     gem: Option<[f64; 3]>,
 }
@@ -261,16 +265,29 @@ impl Effects {
             let read = || Sheet::read(&loadout_sheet((files.game)(&format!("{texture}_c")).as_deref()));
             sheets.borrow_mut().entry(texture.to_string()).or_insert_with(read).clone()
         };
+        let mut models: HashMap<String, Option<Rc<Carved>>> = HashMap::new();
+        let mut carved = |path: &str| {
+            models.entry(path.to_string()).or_insert_with(|| Carved::read(files, path).map(Rc::new)).clone()
+        };
         let mut out = Effects::default();
         for (i, (by, fx)) in planned.iter().enumerate() {
             let mut effect = Effect::read(&fx.def, &|texture| sheet(texture).lengths(), i as u64 + 1);
             effect.world.body = body();
             let count = effect.systems().count();
-            let mut cards = Vec::new();
+            let (mut cards, mut flocks) = (Vec::new(), Vec::new());
             for system in 0..count {
                 let reading = Reading::default();
                 for map in renderers(effect.tree(system)) {
-                    match Card::read(&Def { map, reading: &reading }) {
+                    let d = Def { map, reading: &reading };
+                    if d.class() == "C_OP_RenderModels" {
+                        match Flock::read(&d, &mut carved) {
+                            _ if d.off() => {}
+                            Ok(flock) => flocks.push((system, flock)),
+                            Err(why) => *out.undrawn.entry(why.into()).or_default() += 1,
+                        }
+                        continue;
+                    }
+                    match Card::read(&d) {
                         Some(Ok(mut card)) => {
                             let sheeted = card.takes_sheets();
                             for l in card.layers.iter_mut().filter(|_| sheeted) {
@@ -293,7 +310,7 @@ impl Effects {
             let children = if split && *by > 0 { (1..count).map(own).collect() } else { Vec::new() };
             let drivers = if count > 0 { drivers(effect.tree(0)) } else { Vec::new() };
             let gem = fx.def["path"].as_str().and_then(|path| gem_point(gems, path));
-            out.running.push(Running { effect, by: *by, drivers, children, cards, gem });
+            out.running.push(Running { effect, by: *by, drivers, children, cards, flocks, gem });
         }
         out
     }
@@ -325,6 +342,12 @@ impl Effects {
                 match a.card(&drawn.card, room) {
                     Ok(spot) => drawn.spot = Some(spot),
                     Err(e) => *self.undrawn.entry(e.to_string()).or_default() += 1,
+                }
+            }
+            for (system, flock) in &mut running.flocks {
+                let room = running.effect.world.nodes[*system].max;
+                if let Err(e) = flock.assemble(a, room) {
+                    *self.undrawn.entry(e.to_string()).or_default() += 1;
                 }
             }
         }
@@ -389,6 +412,15 @@ impl Effects {
         Ok(())
     }
 
+    fn fill_flocks(&mut self, give: &mut dyn FnMut(flock::Filled) -> Result<()>) -> Result<()> {
+        for r in &mut self.running {
+            for (system, flock) in &r.flocks {
+                r.effect.ask(*system, |particles, s| flock.fill(particles, s, give))?;
+            }
+        }
+        Ok(())
+    }
+
     /// The particles as they are now, into the scene they were assembled for.
     pub(crate) fn fill_scene(&mut self, scene: &mut Scene) -> Result<()> {
         self.fill(|f| {
@@ -396,6 +428,13 @@ impl Effects {
             scene.buffers[f.spot.cards][..f.cards.len()].copy_from_slice(f.cards);
             scene.buffers[f.spot.pixel].copy_from_slice(f.pixel);
             scene.buffers[f.spot.vertex].copy_from_slice(f.vertex);
+            Ok(())
+        })?;
+        self.fill_flocks(&mut |f| {
+            scene.draws[f.draws].iter_mut().for_each(|d| d.instances = f.count);
+            for (buffer, bytes) in [f.bones, f.instances] {
+                scene.buffers[buffer][..bytes.len()].copy_from_slice(bytes);
+            }
             Ok(())
         })
     }
@@ -410,6 +449,13 @@ impl Effects {
             renderer.fill_buffer(f.spot.cards, f.cards)?;
             renderer.set_buffer(f.spot.pixel, f.pixel)?;
             renderer.set_buffer(f.spot.vertex, f.vertex)
+        })?;
+        self.fill_flocks(&mut |f| {
+            f.draws.for_each(|draw| renderer.set_instances(draw, f.count));
+            for (buffer, bytes) in [f.bones, f.instances] {
+                renderer.fill_buffer(buffer, bytes)?;
+            }
+            Ok(())
         })
     }
 }
