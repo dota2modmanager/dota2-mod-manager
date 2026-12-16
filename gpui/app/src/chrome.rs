@@ -584,11 +584,13 @@ impl Shell {
                 .child(icon(ic, 20.).text_color(primary()))
                 .child(label)
                 .when(out, |d| d.child(div().ml_auto().child(icon("open_in_new", 16.).text_color(faint()))))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if !url.is_empty() {
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.help_open = false;
+                    if url.is_empty() {
+                        this.open_report("", window, cx);
+                    } else {
                         let _ = crate::backend::open_with_system(&url);
                     }
-                    this.help_open = false;
                     cx.notify();
                 }))
         };

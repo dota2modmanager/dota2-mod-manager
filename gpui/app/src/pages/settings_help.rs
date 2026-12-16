@@ -56,6 +56,8 @@ impl Shell {
         // export a report (Diagnostics.tsx exportReport)
         s = s.child(
             row("", L!("Путь к игре, список модов и последние записи журнала в одном файле. Пришли его, если что-то не работает.")).child(
+                btn("reportProblemBtn", Btn::Primary, Size::Sm, Some("send"), L!("Сообщить о проблеме")).on_click(cx.listener(|this, _, window, cx| this.open_report("", window, cx))),
+            ).child(
                 btn("diagExportBtn", Btn::Plain, Size::Sm, Some("bug_report"), L!("Экспортировать отчёт")).on_click(cx.listener(|this, _, _, cx| this.export_report(cx))),
             ),
         );
@@ -115,7 +117,7 @@ impl Shell {
         });
     }
 
-    fn export_report(&mut self, cx: &mut Context<Self>) {
+    pub fn export_report(&mut self, cx: &mut Context<Self>) {
         self.call("diag:export", vec![], cx, |this, r, cx| match r {
             Ok(v) if v["cancelled"].as_bool() == Some(true) => {}
             Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), ToastKind::Error, cx),

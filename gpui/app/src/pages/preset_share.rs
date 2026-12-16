@@ -99,6 +99,9 @@ impl PresetUi {
 impl Shell {
     /// Escape closes the topmost of the presets screen's own layers; true when it handled one.
     pub fn preset_escape(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.report_close(cx) {
+            return true;
+        }
         if self.preset_ui.share.is_some() {
             self.preset_ui.share = None;
             cx.notify();

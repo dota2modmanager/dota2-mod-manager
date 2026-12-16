@@ -112,6 +112,13 @@ jobs:
           app="out/Dota 2 Mod Manager GPUI.app/Contents"
           mkdir -p "$app/MacOS" "$app/Frameworks" "$app/Resources"
           cp tools/macos/Info.plist "$app/"
+          set_="$RUNNER_TEMP/icon.iconset"
+          mkdir -p "$set_"
+          for n in 16 32 128 256 512; do
+            sips -z $n $n ../build/icon.png --out "$set_/icon_${n}x${n}.png" > /dev/null
+            sips -z $((n * 2)) $((n * 2)) ../build/icon.png --out "$set_/icon_${n}x${n}@2x.png" > /dev/null
+          done
+          iconutil -c icns -o "$app/Resources/icon.icns" "$set_"
           cp target/release/mm-gpui "$app/MacOS/"
           lib=$(find "$RUNNER_TEMP/moltenvk" -path '*macOS*' -name libMoltenVK.dylib | head -1)
           cp "$lib" "$app/Frameworks/"

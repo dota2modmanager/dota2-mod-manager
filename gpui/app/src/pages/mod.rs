@@ -56,6 +56,8 @@ mod preset_share;
 mod preset_table;
 pub use preset_share::PresetUi;
 mod profile;
+mod report;
+pub use report::ReportUi;
 mod profile_badges;
 mod profile_moderation;
 mod profile_privacy;

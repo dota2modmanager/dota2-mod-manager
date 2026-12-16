@@ -9,7 +9,8 @@ publish = false
 [dependencies]
 gpui = "0.3"
 # its Linux backend comes without a windowing system unless one is asked for
-gpui_platform = { version = "0.3", features = ["x11", "wayland"] }
+# and its macOS one without fonts: no letter is drawn unless font-kit is asked for
+gpui_platform = { version = "0.3", features = ["x11", "wayland", "font-kit"] }
 mm-core.workspace = true
 mm-render = { path = "../crates/mm-render" }
 serde_json.workspace = true

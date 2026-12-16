@@ -5,6 +5,7 @@
   <key>CFBundleName</key><string>Dota 2 Mod Manager GPUI</string>
   <key>CFBundleIdentifier</key><string>com.dota2modmanager.gpui</string>
   <key>CFBundleExecutable</key><string>mm-gpui</string>
+  <key>CFBundleIconFile</key><string>icon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>CFBundleVersion</key><string>0.1.0</string>

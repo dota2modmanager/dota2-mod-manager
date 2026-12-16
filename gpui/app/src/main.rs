@@ -190,6 +190,8 @@ pub struct Shell {
     list_head: Option<pages::ListHead>,
     /// the confirm, prompt or check box open over the window
     dialog: Option<dialog::Dialog>,
+    /// "Report a problem" (pages/report.rs)
+    report: pages::ReportUi,
     /// files hanging over the window, waiting to drop (shell/drop.ts)
     file_drag: bool,
     /// the profile page and the person page over it (views/profile.ts, views/person.ts)
@@ -348,6 +350,7 @@ impl Shell {
             list_mods: vec![],
             list_head: None,
             dialog: None,
+            report: Default::default(),
             file_drag: false,
             profile: pages::ProfileState::default(),
             creator: Default::default(),
@@ -836,6 +839,7 @@ impl Render for Shell {
             .children(self.studio_layer(window, cx))
             .children(self.creator_layer(cx))
             .children(self.snow_layer())
+            .children(self.report_layer(cx))
             .children(self.dialog_layer(cx))
             .children(self.toasts(cx))
             // feedback.css body.dropping: the hint over everything while files hang over the window
