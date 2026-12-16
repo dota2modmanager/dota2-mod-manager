@@ -7,6 +7,8 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
+use super::studio::StudioTool;
+use super::studio_arcana::set_static;
 use crate::data::CatalogData;
 
 /// types.ts Cover: a mod (or foreign file) that wins files from this row.
@@ -28,6 +30,49 @@ pub struct PrePatch {
     pub removed_paths: Vec<String>,
 }
 
+/// Which window built a mod of the app's own, and for whom (`record.generated`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum BuiltBy {
+    /// an item's own colour: the set and the colour on now
+    Arcana(&'static str, Option<[u8; 3]>),
+    /// a hero recoloured by part
+    Paint(String),
+    Sounds(String),
+    Icons(String),
+    /// a window with one thing to set
+    Tool(StudioTool),
+}
+
+/// record-actions.ts menuFor, the conditions on `gen`. The map's looks have no window here yet.
+pub fn built_by(g: &Value) -> Option<BuiltBy> {
+    let word = |k: &str| g[k].as_str().filter(|s| !s.is_empty()).map(str::to_string);
+    let rgb = |i: usize| g["color"].get(i)?.as_u64().and_then(|n| u8::try_from(n).ok());
+    if let Some(set) = word("set").and_then(|s| set_static(&s)) {
+        return Some(BuiltBy::Arcana(set, rgb(0).zip(rgb(1)).zip(rgb(2)).map(|((r, g), b)| [r, g, b])));
+    }
+    if let Some(hero) = word("paint") {
+        return Some(BuiltBy::Paint(hero));
+    }
+    if let Some(hero) = word("sounds") {
+        return Some(BuiltBy::Sounds(hero));
+    }
+    if let Some(hero) = word("abilityIcons") {
+        return Some(BuiltBy::Icons(hero));
+    }
+    let tool = if word("background").is_some() {
+        StudioTool::Background
+    } else if g["hud"].is_number() {
+        StudioTool::Hud
+    } else if g["cursor"].is_object() {
+        StudioTool::Cursor
+    } else if g["rank"].is_object() {
+        StudioTool::Rank
+    } else {
+        return None;
+    };
+    Some(BuiltBy::Tool(tool))
+}
+
 /// The extras of one installed record, parsed once per `mods:list`.
 #[derive(Clone, Default)]
 pub struct RecExtra {
@@ -39,6 +84,8 @@ pub struct RecExtra {
     pub file_ref: Option<String>,
     /// generated.map as a list of names ("Своя карта"); None for a word or no map
     pub generated_map: Option<Vec<String>>,
+    /// the window that built the mod, when it is one of the app's own
+    pub built_by: Option<BuiltBy>,
 }
 
 fn covers(v: &Value) -> Vec<Cover> {
@@ -77,6 +124,7 @@ pub fn parse_extra(m: &Value) -> RecExtra {
         parts_off: m["partsOff"].as_array().map_or(0, Vec::len),
         file_ref: m["fileRef"].as_str().filter(|s| !s.is_empty()).map(str::to_string),
         generated_map,
+        built_by: built_by(&m["generated"]),
     }
 }
 

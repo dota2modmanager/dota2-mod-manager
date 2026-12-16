@@ -205,7 +205,7 @@ impl Shell {
         });
     }
 
-    fn sounds_hero(&mut self, id: String, cx: &mut Context<Self>) {
+    pub(super) fn sounds_hero(&mut self, id: String, cx: &mut Context<Self>) {
         self.call("sounds:hero", vec![json!(id)], cx, move |this, r, cx| match r {
             Ok(v) => {
                 let s = &mut this.studio.sounds;

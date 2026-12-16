@@ -163,8 +163,8 @@ impl Shell {
     }
 
     /// openArcanaWindow: the colour starts at the one built, else at the arcana's own gem.
-    pub fn studio_arcana_open(&mut self, set: &'static str, cx: &mut Context<Self>) {
-        let now = self.studio.arcanas.iter().find(|a| a["set"] == set).and_then(|a| rgb_in(&a["installed"]["color"]));
+    pub fn studio_arcana_open(&mut self, set: &'static str, built: Option<Rgb>, cx: &mut Context<Self>) {
+        let now = built.or_else(|| self.studio.arcanas.iter().find(|a| a["set"] == set).and_then(|a| rgb_in(&a["installed"]["color"])));
         let ui = &mut self.studio.arcana;
         ui.set = Some(set);
         ui.chosen = now.unwrap_or_else(|| gem_of(set));

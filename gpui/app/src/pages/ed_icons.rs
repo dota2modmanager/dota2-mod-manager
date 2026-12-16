@@ -89,7 +89,7 @@ impl Shell {
         });
     }
 
-    fn icons_hero(&mut self, hero: String, cx: &mut Context<Self>) {
+    pub(super) fn icons_hero(&mut self, hero: String, cx: &mut Context<Self>) {
         self.call("icons:hero", vec![json!(hero)], cx, move |this, r, cx| match r {
             Ok(v) => {
                 let i = &mut this.studio.icons;

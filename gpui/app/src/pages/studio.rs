@@ -9,6 +9,7 @@ use gpui::{div, prelude::*, px, AnyElement, Context, Div, FontWeight, SharedStri
 use serde_json::Value;
 
 use super::ed_effects::EffectsUi;
+use super::lib_data::BuiltBy;
 use super::ed_cursor::CursorUi;
 use super::ed_portraits::PortraitsUi;
 use super::ed_sounds::SoundsUi;
@@ -80,8 +81,10 @@ pub struct StudioState {
 #[derive(Clone, Copy, PartialEq)]
 enum Open {
     Tool(StudioTool),
-    /// Конструктор героев and Перекраска героя: the builder in Items
+    /// Конструктор героев: the builder in Items
     Items,
+    /// Перекраска героя: a hero's window there, with its button
+    Paint,
     /// Поставить свой VPK: My mods, its import started
     Import,
     /// Мод с помощью ИИ: the site's guide
@@ -172,7 +175,7 @@ impl Shell {
         vec![
             (L!("Герой"), vec![
                 tile("builder", "checkroom", L!("Конструктор героев"), L!("Любой предмет из игры на любого героя: наборы, арканы, персоны, стили и эффекты."), None, Open::Items),
-                tile("paint", "format_paint", L!("Перекраска героя"), L!("Тело, оружие и эффекты в свои цвета, по частям. Открой героя в «Предметах» и нажми «Перекрасить»."), None, Open::Items),
+                tile("paint", "format_paint", L!("Перекраска героя"), L!("Тело, оружие и эффекты в свои цвета, по частям. Открой героя в «Предметах» и нажми «Перекрасить»."), None, Open::Paint),
                 tile("sounds", "graphic_eq", L!("Свои звуки"), L!("Способности героев, найденный матч, пинги, руны: твой файл вместо звука игры или поверх него"), None, Open::Tool(StudioTool::Sounds)),
                 tile("ability-icons", "imagesmode", L!("Иконки способностей"), L!("Любая иконка способности из предметов героя: аркана, стили, наборы."), None, Open::Tool(StudioTool::Icons)),
                 tile("portraits", "portrait", L!("Портреты героев"), L!("Своя картинка и свой ролик героя в выборе героя: было и стало рядом, ролик играет при наведении."), None, Open::Tool(StudioTool::Portraits)),
@@ -289,6 +292,7 @@ impl Shell {
                     .on_click(cx.listener(move |this, _, _, cx| match open {
                         Open::Tool(tool) => this.studio_open(tool, cx),
                         Open::Items => this.go(Page::Items, cx),
+                        Open::Paint => this.studio_paint(cx),
                         Open::Import => {
                             // views/studio.ts importVpk: the library, its import button pressed
                             this.go(Page::MyMods, cx);
@@ -336,13 +340,50 @@ impl Shell {
             StudioTool::Cursor => self.studio.cursor = Default::default(),
             StudioTool::Portraits => self.studio.portraits = Default::default(),
             StudioTool::Sounds => self.studio.sounds = Default::default(),
-            StudioTool::Arcana(set) => return self.studio_arcana_open(set, cx),
+            StudioTool::Arcana(set) => return self.studio_arcana_open(set, None, cx),
             _ => {}
         }
         if matches!(tool, StudioTool::MatchLooks | StudioTool::MatchWards | StudioTool::MatchPlus) {
             self.studio.match_ui.refresh = true;
         }
         cx.notify();
+    }
+
+    /// My mods' menu: the window that built the mod, over the list. The Workshop may not have been
+    /// looked at yet, and the windows take what they know from its first reading.
+    pub(super) fn studio_from_library(&mut self, by: BuiltBy, cx: &mut Context<Self>) {
+        if !self.studio.loaded {
+            self.studio_load(cx);
+        }
+        match by {
+            BuiltBy::Arcana(set, colour) => {
+                self.studio.tool = Some(StudioTool::Arcana(set));
+                self.studio_arcana_open(set, colour, cx);
+            }
+            BuiltBy::Paint(hero) => {
+                // the window needs the hero's name and what is worn: read again, then it opens
+                self.paint.open_on_load = Some(hero);
+                self.load_items(cx);
+            }
+            BuiltBy::Sounds(hero) => {
+                self.studio_open(StudioTool::Sounds, cx);
+                self.sounds_hero(hero, cx);
+            }
+            BuiltBy::Icons(hero) => {
+                self.studio_open(StudioTool::Icons, cx);
+                self.icons_hero(hero, cx);
+            }
+            BuiltBy::Tool(tool) => self.studio_open(tool, cx),
+        }
+    }
+
+    /// views/studio.ts goPaint: the first hero's window in Items, where the recolour starts.
+    fn studio_paint(&mut self, cx: &mut Context<Self>) {
+        self.go(Page::Items, cx);
+        let first = self.items.as_ref().and_then(|d| d.heroes.iter().min_by_key(|h| h.label.to_lowercase())).map(|h| h.id.to_string());
+        if let Some(hero) = first {
+            self.open_hero(hero, cx);
+        }
     }
 
     pub fn studio_close(&mut self, cx: &mut Context<Self>) {

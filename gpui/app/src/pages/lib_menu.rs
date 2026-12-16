@@ -1,6 +1,6 @@
 //! The row's right-button menu and what it does (views/library/record-actions.ts menuFor,
 //! views/library/label.ts, library/labels.ts, library/drag.ts, shell/drop.ts). The items whose
-//! screens are not ported (recolor, the generated looks' editors, publish) are left out whole.
+//! screen is not ported (the map's looks) is left out whole.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -8,7 +8,8 @@ use std::path::PathBuf;
 use gpui::{anchored, deferred, div, prelude::*, px, AnyElement, App, Context, FontWeight, Render, Window};
 use serde_json::{json, Value};
 
-use super::lib_data::StaleFix;
+use super::lib_data::{BuiltBy, StaleFix};
+use super::studio::StudioTool;
 use crate::chrome::ToastKind;
 use crate::dialog::Dialog;
 use crate::icons::icon;
@@ -19,6 +20,8 @@ use crate::{Page, Shell, L};
 #[derive(Clone, Copy)]
 pub enum MenuAction {
     Move(i32),
+    /// the window that built the mod
+    Rebuild,
     Export,
     Unpack,
     Publish,
@@ -73,6 +76,7 @@ pub struct MenuRec {
     pub parts_off: usize,
     /// the stale-map fix on offer, if any (terrain-age.ts staleFix)
     pub stale_fix: Option<StaleFix>,
+    pub built_by: Option<BuiltBy>,
 }
 
 fn entry(label: String, icon: &'static str, action: MenuAction) -> MenuEntry {
@@ -129,6 +133,21 @@ pub fn menu_entries(r: &MenuRec) -> Vec<MenuEntry> {
             out.push(entry(L!("Обновить до новой версии"), "upgrade", MenuAction::Update));
         }
         if stale.is_some() || r.update_available {
+            out.push(separator());
+        }
+        // another colour or look is chosen in the window that built it, not here
+        if let Some(by) = r.built_by.as_ref() {
+            let (label, ic) = match by {
+                BuiltBy::Arcana(..) => (L!("Перекрасить"), "palette"),
+                BuiltBy::Paint(_) => (L!("Перекрасить"), "format_paint"),
+                BuiltBy::Sounds(_) => (L!("Изменить звуки"), "graphic_eq"),
+                BuiltBy::Icons(_) => (L!("Изменить иконки"), "imagesmode"),
+                BuiltBy::Tool(StudioTool::Background) => (L!("Изменить фон"), "wallpaper"),
+                BuiltBy::Tool(StudioTool::Hud) => (L!("Изменить размер"), "aspect_ratio"),
+                BuiltBy::Tool(StudioTool::Cursor) => (L!("Изменить курсор"), "arrow_selector_tool"),
+                BuiltBy::Tool(_) => (L!("Изменить ранг и уровни"), "military_tech"),
+            };
+            out.push(entry(label, ic, MenuAction::Rebuild));
             out.push(separator());
         }
         order(&mut out);
@@ -315,6 +334,7 @@ impl Shell {
             has_label: self.lib.labels.get(&rec_label_key(id)).is_some_and(|s| !s.is_empty()),
             parts_off: self.lib.extras.get(id).map_or(0, |e| e.parts_off),
             stale_fix: Some(self.row_stale_fix(id)),
+            built_by: self.lib.extras.get(id).and_then(|e| e.built_by.clone()),
         };
         self.lib.menu = Some(RowMenu { id: id.to_string(), x: f32::from(at.x), y: f32::from(at.y), items: menu_entries(&r) });
         cx.notify();
@@ -399,6 +419,11 @@ impl Shell {
                     }
                     this.load_library(cx);
                 });
+            }
+            MenuAction::Rebuild => {
+                if let Some(by) = self.lib.extras.get(&id).and_then(|e| e.built_by.clone()) {
+                    self.studio_from_library(by, cx);
+                }
             }
             MenuAction::Export => self.export_record(id, cx),
             MenuAction::Unpack => self.unpack_record(id, cx),
@@ -679,6 +704,7 @@ impl Shell {
 
 #[cfg(test)]
 mod tests {
+    use super::super::lib_data::built_by;
     use super::*;
 
     fn rec() -> MenuRec {
@@ -696,6 +722,7 @@ mod tests {
             has_label: false,
             parts_off: 0,
             stale_fix: None,
+            built_by: None,
         }
     }
 
@@ -746,6 +773,19 @@ mod tests {
         // zoneFirst disables "earlier", zoneLast leaves "later" live
         assert!(items[5].disabled && !items[6].disabled);
         assert!(items.last().unwrap().danger);
+    }
+
+    #[test]
+    fn a_mod_the_app_built_opens_the_window_that_built_it() {
+        let hero = json!({ "paint": "juggernaut", "label": "Juggernaut", "layers": {} });
+        assert_eq!(built_by(&hero), Some(BuiltBy::Paint("juggernaut".into())));
+        let gem = json!({ "set": "techies-arcana", "color": [1, 2, 3] });
+        assert_eq!(built_by(&gem), Some(BuiltBy::Arcana("techies-arcana", Some([1, 2, 3]))));
+        assert_eq!(built_by(&json!({ "hud": 0.9 })), Some(BuiltBy::Tool(StudioTool::Hud)));
+        assert_eq!(built_by(&json!({ "map": "trees" })), None);
+        assert_eq!(built_by(&Value::Null), None);
+        let r = MenuRec { built_by: built_by(&hero), place: Some((true, true)), ..rec() };
+        assert_eq!(labels_of(&menu_entries(&r))[..3], [L!("Перекрасить"), "|".to_string(), L!("Загружать раньше")]);
     }
 
     #[test]
