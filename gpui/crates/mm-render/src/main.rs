@@ -3,7 +3,7 @@
 //! ```text
 //! mm-render replay <folder of tools/re/rd_bundle.py> <out.png> [--until <event>] [--size WxH]
 //! mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] [--effect <file.vpcf>] ...
-//! mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>] ...
+//! mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>] [--mod <pak>] ...
 //! mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>]
 //! mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
 //! ```
@@ -29,7 +29,7 @@ type AnyError = Box<dyn std::error::Error>;
 
 const USAGE: &str = "mm-render replay <folder> <out.png> [--until <event>] [--size WxH]
 mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] [--effect <file.vpcf>] ...
-mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>] ...
+mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>] [--mod <pak>] ...
 mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>]
 mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]";
 
@@ -84,7 +84,7 @@ fn hero(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
 
 /// The hero as the item builder dresses it: its own items, and those picked in their place.
 fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
-    let (mut slots, mut gems, mut seconds) = (Vec::new(), Vec::new(), 0.0);
+    let (mut slots, mut gems, mut seconds, mut mods) = (Vec::new(), Vec::new(), 0.0, Vec::new());
     let short = name.trim_start_matches("npc_dota_hero_");
     for pair in rest.chunks(2) {
         match pair {
@@ -93,6 +93,7 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
                 let (slot, item) = v.split_once('=').ok_or(USAGE)?;
                 slots.push(json!({ "slot": format!("{short}:{slot}"), "tryOn": { "itemId": item, "effectId": "" } }));
             }
+            ["--mod", v] => mods.push(Index::open(Path::new(v))?),
             ["--gem", v] => {
                 let (set, hex) = v.split_once('=').ok_or(USAGE)?;
                 let [_, r, g, b] = u32::from_str_radix(hex, 16)?.to_be_bytes();
@@ -104,13 +105,14 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
     let pak = Index::open(&game.join("dota/pak01_dir.vpk"))?;
     let shaders = Index::open(&game.join("dota/shaders_vulkan_dir.vpk"))?;
     let files = Files {
-        game: &|p| pak.read(p).ok().flatten(),
+        // a mod's file wins over the game's, the first mod named over the next
+        game: &|p| mods.iter().chain([&pak]).find_map(|m| m.read(p).ok().flatten()),
         shaders: &|p| shaders.read(p).ok().flatten(),
         material_system: &std::fs::read(game.join("bin/win64/materialsystem2.dll"))?,
     };
     let text = pak.read("scripts/items/items_game.txt")?.ok_or("no items_game.txt")?;
     let all =
-        Game { read: files.game, has: &|p| pak.has(p), paths: &|| pak.paths().map(String::from).collect() };
+        Game { read: files.game, has: &|p| mods.iter().chain([&pak]).any(|m| m.has(p)), paths: &|| pak.paths().map(String::from).collect() };
     let (plan, _) = staged(&text, &all, &[], name, &slots, &|line| eprintln!("{line}"))?;
     let (width, height) = (1920, 1020);
     let viewport = [0.0, 0.0, width as f32, height as f32];

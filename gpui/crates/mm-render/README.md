@@ -188,11 +188,11 @@ faces and `m_MaterialVars` are left out.
 
 ```
 mm-render hero "<...>/dota 2 beta/game" npc_dota_hero_axe out.png [--at <seconds>] [--item models/....vmdl] ...
-mm-render worn "<...>/dota 2 beta/game" npc_dota_hero_axe out.png [--at <seconds>] [--pick <slot>=<item>] ...
+mm-render worn "<...>/dota 2 beta/game" npc_dota_hero_axe out.png [--at <seconds>] [--pick <slot>=<item>] [--mod <pak>] ...
 mm-render prop "<...>/dota 2 beta/game" models/....vmdl out.png [--turn <radians>] [--at <seconds>]
 ```
 
-`worn` dresses the hero as the item builder does. `prop` draws one model alone and lists its meshes.
+`worn` dresses the hero as the item builder does. `--mod` lays a mod's pak over the game's files. `prop` draws one model alone and lists its meshes.
 
 ## Repeating a frame
 
