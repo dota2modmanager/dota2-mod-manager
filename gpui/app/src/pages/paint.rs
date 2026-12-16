@@ -2512,6 +2512,9 @@ impl Shell {
             },
         )
         .absolute()
+        // without a corner it lands under the picture, where its place in the flow would be
+        .top_0()
+        .left_0()
         .size_full();
 
         div()
