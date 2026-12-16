@@ -69,6 +69,8 @@ pub struct LibraryState {
     pub stuck: Vec<(String, String)>,
     /// the banner's long runs: update all, adopt all, reinstall stuck, repair now
     pub banner_busy: bool,
+    /// monotonic guard for `mods:parts` requests (lib_parts.rs)
+    pub parts_gen: u64,
 }
 
 /// views/library/rewards.ts: the road's count and the manifest's mods.
@@ -79,6 +81,7 @@ pub struct Rewards {
     pub mods: Vec<serde_json::Value>,
     pub offline: bool,
     pub busy: HashSet<String>,
+    pub gift_open: bool,
 }
 
 /// event/rewards.ts REWARD_LIST: the road's marks, then the site's gift and the login prize.
@@ -175,6 +178,9 @@ impl Shell {
         let shown: Vec<usize> = (0..self.installed.len())
             .filter(|&i| {
                 let m = &self.installed[i];
+                if m.category_id == "tools" {
+                    return false;
+                }
                 // order.ts listParts: the user's own name is searched too
                 let label = self.lib.labels.get(&rec_label_key(&m.id)).map_or("", String::as_str);
                 crate::data::matches(q, &format!("{} {} {label}", m.name, m.sub)) || m.members.iter().any(|x| crate::data::matches(q, &x.name))
@@ -189,7 +195,7 @@ impl Shell {
     fn lib_items(&self) -> Vec<Item> {
         let (mods, cos) = self.lib_parts();
         let mut out = vec![Item::Head];
-        if self.installed.is_empty() || (mods.is_empty() && cos.is_empty()) {
+        if self.installed.iter().all(|m| m.category_id == "tools") || (mods.is_empty() && cos.is_empty()) {
             out.push(Item::Empty);
         }
         out.extend(mods.into_iter().map(Item::Row));
@@ -217,7 +223,18 @@ impl Shell {
         }
         // a name of the user's own can wrap the line
         self.lib.labels.values().map(String::len).sum::<usize>().hash(&mut h);
-        (self.external.len(), self.lib.rewards.mods.len(), self.lib.rewards.road, self.event_on, self.library_query.as_str(), self.lib.banners.rev, self.lib.banner_busy).hash(&mut h);
+        (
+            self.external.len(),
+            self.lib.rewards.mods.len(),
+            self.lib.rewards.road,
+            self.lib.rewards.gift_open,
+            self.account.as_ref().is_some_and(|a| a.name.is_some()),
+            self.event_on,
+            self.library_query.as_str(),
+            self.lib.banners.rev,
+            self.lib.banner_busy,
+        )
+            .hash(&mut h);
         let sig = h.finish();
         let state = match &self.lib.list {
             Some((n, was, st)) if *n == items.len() => {
@@ -248,7 +265,7 @@ impl Shell {
                         .flex()
                         .justify_center()
                         .text_color(muted())
-                        .child(if this.installed.is_empty() { L!("Пока ничего не установлено — загляни в Каталог") } else { L!("Ничего не найдено по запросу") })
+                        .child(if this.installed.iter().all(|m| m.category_id == "tools") { L!("Пока ничего не установлено — загляни в Каталог") } else { L!("Ничего не найдено по запросу") })
                         .into_any_element(),
                     Some(Item::Tail) | None => div().h(px(90. + 72.)).into_any_element(),
                 };
@@ -281,8 +298,8 @@ impl Shell {
 
     /// The title, the toolbar, the rewards and the "select all" line (Toolbar.tsx).
     fn lib_head(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let all = self.installed.len();
-        let on = if self.master_off { 0 } else { self.installed.iter().filter(|m| m.enabled).count() };
+        let all = self.installed.iter().filter(|m| m.category_id != "tools").count();
+        let on = if self.master_off { 0 } else { self.installed.iter().filter(|m| m.category_id != "tools" && m.enabled).count() };
         let (slots, ceil) = self.slots.unwrap_or((0, 0));
         let stats = format!(
             "{all} {} · {on} {} · {slots}/{ceil} {}",
@@ -329,10 +346,11 @@ impl Shell {
             .child(btn("importVpkBtn", Btn::Plain, Size::Sm, Some("upload_file"), L!("Импорт VPK")).on_click(cx.listener(|this, _, _, cx| this.import("mods:importDialog", cx))))
             .child(btn("importFolderBtn", Btn::Plain, Size::Sm, Some("drive_folder_upload"), L!("Импорт папки")).on_click(cx.listener(|this, _, _, cx| this.import("mods:importFolderDialog", cx))));
 
-        let mods: Vec<String> = self.installed.iter().filter(|m| !m.cosmetic && !m.font).map(|m| m.id.clone()).collect();
+        let (shown_mods, _) = self.lib_parts();
+        let mods: Vec<String> = shown_mods.iter().filter(|&&i| !self.installed[i].font).map(|&i| self.installed[i].id.clone()).collect();
         let n = mods.iter().filter(|id| self.lib.sel.contains(*id)).count();
         let master_off = self.master_off;
-        let list_head = (!mods.is_empty() || self.installed.iter().any(|m| !m.cosmetic)).then(|| {
+        let list_head = (!shown_mods.is_empty()).then(|| {
             div()
                 .flex()
                 .items_center()
@@ -407,14 +425,13 @@ impl Shell {
             out
         };
         let mut cards = vec![];
+        let signed_in = self.account.as_ref().is_some_and(|a| a.name.is_some());
+        let mut gift_unlocked = self.lib.rewards.gift_open;
         for (at, ic, label, slot) in MARKS {
             let secret = at <= 0;
-            // the road's marks open with its count; the two secret prizes stay shut here
-            let open = !secret && road >= at;
             let m = self.lib.rewards.mods.iter().find(|m| m["slot"] == slot).cloned();
             let id = m.as_ref().and_then(|m| m["id"].as_str()).map(str::to_string);
             let name = m.as_ref().and_then(|m| if ru { m["name"]["ru"].as_str() } else { None }.or(m["name"]["en"].as_str())).map(str::to_string);
-            let title = if secret { "???".to_string() } else if open { name.clone().unwrap_or_else(|| L!(label)) } else { L!(label) };
             let rec = id.as_ref().and_then(|id| {
                 let en = m.as_ref().and_then(|m| m["name"]["en"].as_str()).unwrap_or("");
                 let kind = m.as_ref().and_then(|m| m["kind"].as_str()).unwrap_or("");
@@ -423,6 +440,17 @@ impl Shell {
                     .find(|r| r.source.as_deref() == Some(&format!("event:{id}")) || (r.category_id == kind && r.catalog_name == en))
                     .map(|r| r.id.clone())
             });
+            let open = match at {
+                0 => {
+                    if rec.is_some() {
+                        gift_unlocked = true;
+                    }
+                    gift_unlocked
+                }
+                -1 => signed_in || rec.is_some(),
+                _ => road >= at,
+            };
+            let title = if !open && secret { "???".to_string() } else if open { name.clone().unwrap_or_else(|| L!(label)) } else { L!(label) };
             let busy = id.as_ref().is_some_and(|i| self.lib.rewards.busy.contains(i));
             let gift = div()
                 .size(px(44.))
@@ -436,7 +464,7 @@ impl Shell {
                         .shadow(vec![shadow_of(primary(), 0., 0., 0.), shadow_of(primary_glow(), 0., 0., 14.)])
                 })
                 .when(!open, |d| d.bg(surface_solid()).border_2().border_color(border_strong()))
-                .child(icon(if secret { "help" } else { ic }, 22.));
+                .child(icon(if !open && secret { "help" } else { ic }, 22.));
             let mut card = div()
                 .flex()
                 .flex_col()
@@ -455,7 +483,7 @@ impl Shell {
                         .text_size(px(TEXT_SM))
                         .font_weight(FontWeight::BOLD)
                         .text_center()
-                        .when(secret, |d| d.text_color(muted()))
+                        .when(!open && secret, |d| d.text_color(muted()))
                         .child(title),
                 );
             if !open && !secret {
@@ -472,9 +500,14 @@ impl Shell {
                     btn(("rewardBusy", at as usize), Btn::Plain, Size::Xs, Some("download"), L!("Ставлю…")).opacity(0.45)
                 } else {
                     btn(("rewardGet", at as usize), Btn::Primary, Size::Xs, Some("download"), L!("Скачать")).on_click(cx.listener(move |this, _, _, cx| {
+                        if !this.settings.dota_path_valid {
+                            this.toast(L!("Сначала укажи путь к Dota 2 в настройках"), ToastKind::Info, cx);
+                            return;
+                        }
                         this.lib.rewards.busy.insert(id.clone());
                         let done = id.clone();
-                        this.call("event:rewardInstall", vec![json!({ "id": id })], cx, move |this, r, cx| {
+                        // call_raw: already-installed rewards return `{ error, already: true }`
+                        this.call_raw("event:rewardInstall", vec![json!({ "id": id })], cx, move |this, r, cx| {
                             this.lib.rewards.busy.remove(&done);
                             if let Err(e) = &r {
                                 this.toast(e.clone(), ToastKind::Error, cx);
@@ -502,7 +535,7 @@ impl Shell {
                     L!("Награды за общую дорогу. Удалил — можно скачать снова")
                 }))
                 .child(div().grid().grid_cols(7).gap_2().children(cards))
-                .child(self.gift_code(cx))
+                .when(!gift_unlocked, |d| d.child(self.gift_code(cx)))
                 .into_any_element(),
         )
     }
@@ -540,11 +573,13 @@ impl Shell {
                         }
                         this.call("event:giftRedeem", vec![json!(code)], cx, |this, r, cx| match r {
                             Ok(v) if v["error"].is_null() => {
+                                this.lib.rewards.gift_open = true;
                                 this.gift_input.update(cx, |i, cx| i.set_text("", cx));
+                                this.event_open_reveal(cx);
                                 this.load_library(cx);
                             }
-                            Ok(v) => this.toast(v["error"].as_str().unwrap_or("").to_string(), ToastKind::Error, cx),
-                            Err(e) => this.toast(e, ToastKind::Error, cx),
+                            Ok(v) => this.toast(super::event_model::gift_refusal(v["error"].as_str().unwrap_or("")), ToastKind::Info, cx),
+                            Err(e) => this.toast(super::event_model::gift_refusal(&e), ToastKind::Info, cx),
                         });
                     })),
             )
@@ -595,16 +630,16 @@ impl Shell {
         let row = div()
             .id(SharedString::from(format!("lib-{id}")))
             .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, e: &gpui::MouseDownEvent, _, cx| this.open_row_menu(&menu_id, e.position, cx)))
-            // row-select.ts: Ctrl or Shift on the row body picks it; a control's own click stops this
-            .on_click(cx.listener({
+            // row-select.ts: Ctrl or Shift on the row body picks it; fonts have no tick box
+            .when(!m.font, |d| {
                 let click_id = id.clone();
-                move |this, e: &gpui::ClickEvent, _, cx| {
+                d.on_click(cx.listener(move |this, e: &gpui::ClickEvent, _, cx| {
                     let m = e.modifiers();
                     if m.control || m.platform || m.shift {
                         this.row_click(&click_id, m.control || m.platform, m.shift, cx);
                     }
-                }
-            }))
+                }))
+            })
             .group(group.clone())
             .flex()
             .items_center()
@@ -834,7 +869,14 @@ impl Shell {
             }
         }
         let file_ref = e.and_then(|e| e.file_ref.as_deref());
-        if is_delisted(&self.catalog, &m.category_id, &m.catalog_name, file_ref, m.pack) {
+        if let Some((revoked, title)) = self.config_issue(i) {
+            tags.push(Tag {
+                kind: TagKind::Warn,
+                icon: Some(if revoked { "gpp_bad" } else { "report" }),
+                text: if revoked { L!("отозван") } else { L!("известная проблема") },
+                title,
+            });
+        } else if is_delisted(&self.catalog, &m.category_id, &m.catalog_name, file_ref, m.pack) {
             tags.push(Tag {
                 kind: TagKind::Warn,
                 icon: Some("block"),
@@ -961,7 +1003,8 @@ impl Shell {
                                 this.call("packs:setMemberEnabled", args, cx, |this, r, cx| this.reloaded(r, cx));
                             })),
                     )
-                    .child(
+                    .child({
+                        let m_name = x.name.clone();
                         div()
                             .id(SharedString::from(format!("mx-{key}")))
                             .p_1()
@@ -970,19 +1013,40 @@ impl Shell {
                             .text_color(faint())
                             .hover(|s| s.text_color(danger()).bg(alpha(danger(), 0.12)))
                             .child(icon("close", 16.))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.call("packs:removeMember", vec![json!(pk2), json!(rm)], cx, |this, r, cx| this.reloaded(r, cx));
-                            })),
-                    )
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                let pk = pk2.clone();
+                                let rm = rm.clone();
+                                let d = Dialog::confirm(L!("Убрать «{0}» из пака?", m_name), L!("Убрать"), true, move |this, cx| {
+                                    this.call("packs:removeMember", vec![json!(pk), json!(rm)], cx, |this, r, cx| {
+                                        match r {
+                                            Err(e) => this.toast(e, ToastKind::Error, cx),
+                                            Ok(v) => {
+                                                let msg = if v["removedPack"] == true {
+                                                    L!("Пак удалён — в нём не осталось модов")
+                                                } else {
+                                                    L!("Убрано из пака")
+                                                };
+                                                this.toast(msg, ToastKind::Info, cx);
+                                            }
+                                        }
+                                        this.load_library(cx);
+                                    });
+                                });
+                                this.open_dialog(d, window, cx);
+                            }))
+                    })
             }))
     }
 
     /// Toolbar.tsx CosmeticsHead: the looks' own "select all", their count and a switch for all.
     fn cos_head(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let cos: Vec<String> = self.installed.iter().filter(|m| m.cosmetic).map(|m| m.id.clone()).collect();
-        let on = if self.master_off { 0 } else { self.installed.iter().filter(|m| m.cosmetic && m.enabled).count() };
+        let (_, shown_cos) = self.lib_parts();
+        let cos: Vec<String> = shown_cos.iter().map(|&i| self.installed[i].id.clone()).collect();
+        let on = if self.master_off { 0 } else { shown_cos.iter().filter(|&&i| self.installed[i].enabled).count() };
         let n = cos.iter().filter(|id| self.lib.sel.contains(*id)).count();
         let count = cos.len();
+        let master_off = self.master_off;
         div()
             .mt(px(18.))
             .mb_2()
@@ -1020,7 +1084,10 @@ impl Shell {
                     })),
             )
             .child(div().mr_auto().text_size(px(11.5)).text_color(faint()).child(format!("{count} {} · {on} {}", plural(count as i64, "вид", "вида", "видов"), L!("вкл"))))
-            .child(btn("disableAllCos", Btn::Ghost, Size::Xs, None, L!("Выключить все")).when(on == 0, |d| d.opacity(0.45)).on_click(cx.listener(|this, _, _, cx| {
+            .child(btn("disableAllCos", Btn::Ghost, Size::Xs, None, L!("Выключить все")).when(master_off || on == 0, |d| d.opacity(0.45)).on_click(cx.listener(|this, _, _, cx| {
+                if this.master_off {
+                    return;
+                }
                 let ids: Vec<String> = this.installed.iter().filter(|m| m.cosmetic && m.enabled).map(|m| m.id.clone()).collect();
                 if !ids.is_empty() {
                     this.call("mods:setEnabledMany", vec![json!(ids), json!(false)], cx, |this, r, cx| this.reloaded(r, cx));
@@ -1249,10 +1316,10 @@ impl Shell {
     /// check.ts: what the app looked at so the mods reach the game, line by line.
     fn install_check(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut lines: Vec<(Level, String)> = vec![];
-        let total = self.installed.len();
-        let enabled = if self.master_off { 0 } else { self.installed.iter().filter(|m| m.enabled).count() };
+        let total = self.installed.iter().filter(|m| m.category_id != "tools").count();
+        let enabled = if self.master_off { 0 } else { self.installed.iter().filter(|m| m.category_id != "tools" && m.enabled).count() };
         let (slots, ceil) = self.slots.unwrap_or((0, 0));
-        if self.dota_path.is_none() {
+        if !self.settings.dota_path_valid {
             lines.push((Level::Bad, L!("Dota 2 не найдена. Укажи папку игры в настройках, иначе моды ставить некуда.")));
         } else {
             lines.push((Level::Ok, L!("Dota 2 найдена")));
@@ -1397,9 +1464,8 @@ impl Shell {
                             .when(adoptable > 0, |d| {
                                 d.child(btn("bulkAdopt", Btn::Plain, Size::Sm, Some("library_add_check"), L!("Привязать")).on_click(cx.listener(|this, _, _, cx| {
                                     let ids: Vec<String> = this.installed.iter().filter(|m| m.matched && this.lib.sel.contains(&m.id)).map(|m| m.id.clone()).collect();
-                                    for id in ids {
-                                        this.call("mods:adoptMod", vec![json!(id), serde_json::Value::Null], cx, |this, r, cx| this.reloaded(r, cx));
-                                    }
+                                    this.lib.sel.clear();
+                                    this.adopt_ticked_step(ids, 0, cx);
                                 })))
                             })
                             .child(btn("bulkRemove", Btn::Danger, Size::Sm, Some("delete"), L!("Удалить")).on_click(cx.listener(|this, _, window, cx| this.remove_ticked(window, cx)))),
@@ -1426,35 +1492,74 @@ impl Shell {
         Some(bar.into_any_element())
     }
 
-    /// actions.ts setTicked: the ticked ones, mods and mods inside packs alike.
+    fn adopt_ticked_step(&mut self, mut ids: Vec<String>, done: usize, cx: &mut Context<Self>) {
+        if ids.is_empty() {
+            if done > 0 {
+                self.toast(L!("Привязано: {0}", done), ToastKind::Ok, cx);
+            }
+            self.load_library(cx);
+            return;
+        }
+        let id = ids.remove(0);
+        self.call("mods:adoptMod", vec![json!(id), serde_json::Value::Null], cx, move |this, r, cx| {
+            let next = match r {
+                Err(e) => {
+                    this.toast(e, ToastKind::Error, cx);
+                    done
+                }
+                Ok(_) => done + 1,
+            };
+            this.adopt_ticked_step(ids, next, cx);
+        });
+    }
+
+    /// actions.ts setTicked: the ticked ones, mods and mods inside packs alike, run sequentially so
+    /// single-slot mutual exclusion (cursors, backgrounds, cosmetics) and errors are respected.
     fn bulk_enable(&mut self, on: bool, cx: &mut Context<Self>) {
         if self.master_off {
             return;
         }
-        let keys: Vec<String> = self.lib.sel.iter().cloned().collect();
-        if keys.is_empty() {
-            return;
-        }
-        for k in keys.iter().filter(|k| k.contains(member_key_sep())) {
+        let mut jobs: Vec<(&'static str, Vec<serde_json::Value>)> = vec![];
+        for k in &self.lib.sel {
             if let Some((p, x)) = k.split_once(member_key_sep()) {
-                self.call("packs:setMemberEnabled", vec![json!(p), json!(x), json!(on)], cx, |this, r, cx| {
-                    if let Err(e) = r {
-                        this.toast(e, ToastKind::Error, cx);
-                    }
-                    this.load_library(cx);
-                });
+                jobs.push(("packs:setMemberEnabled", vec![json!(p), json!(x), json!(on)]));
+            } else if let Some(m) = self.installed.iter().find(|m| &m.id == k)
+                && !m.font
+            {
+                jobs.push(("mods:setEnabled", vec![json!(k), json!(on)]));
             }
         }
-        let ids: Vec<String> = keys.iter().filter(|k| !k.contains(member_key_sep())).cloned().collect();
-        if !ids.is_empty() {
-            self.call("mods:setEnabledMany", vec![json!(ids), json!(on)], cx, move |this, r, cx| {
-                match r {
-                    Err(e) => this.toast(e, ToastKind::Error, cx),
-                    Ok(_) => this.toast(if on { L!("Включено") } else { L!("Выключено") }, ToastKind::Ok, cx),
-                }
-                this.load_library(cx);
-            });
+        if jobs.is_empty() {
+            return;
         }
+        self.bulk_enable_step(jobs, on, 0, None, cx);
+    }
+
+    fn bulk_enable_step(
+        &mut self,
+        mut jobs: Vec<(&'static str, Vec<serde_json::Value>)>,
+        on: bool,
+        ok_count: usize,
+        first_err: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        if jobs.is_empty() {
+            if let Some(e) = first_err {
+                self.toast(e, ToastKind::Error, cx);
+            } else if ok_count > 0 {
+                self.toast(if on { L!("Включено") } else { L!("Выключено") }, ToastKind::Ok, cx);
+            }
+            self.load_library(cx);
+            return;
+        }
+        let (channel, args) = jobs.remove(0);
+        self.call(channel, args, cx, move |this, r, cx| {
+            let (ok_count, first_err) = match r {
+                Ok(_) => (ok_count + 1, first_err),
+                Err(e) => (ok_count, first_err.or(Some(e))),
+            };
+            this.bulk_enable_step(jobs, on, ok_count, first_err, cx);
+        });
     }
 
     /// combineSelection: a name asked for, then the ticked mods made into one pack.
@@ -1481,7 +1586,7 @@ impl Shell {
         self.open_dialog(d, window, cx);
     }
 
-    /// The ticked members out of their packs, each pack in one call.
+    /// The ticked members out of their packs, each pack in one call, sequentially.
     fn extract(&mut self, cx: &mut Context<Self>) {
         let mut by_pack: Vec<(String, Vec<String>)> = vec![];
         for k in self.lib.sel.iter().filter(|k| k.contains(member_key_sep())) {
@@ -1492,9 +1597,30 @@ impl Shell {
             }
         }
         self.lib.sel.retain(|k| !k.contains(member_key_sep()));
-        for (pack, members) in by_pack {
-            self.call("packs:extractMembers", vec![json!(pack), json!(members)], cx, |this, r, cx| this.reloaded(r, cx));
+        if !by_pack.is_empty() {
+            self.extract_step(by_pack, 0, cx);
         }
+    }
+
+    fn extract_step(&mut self, mut by_pack: Vec<(String, Vec<String>)>, extracted: usize, cx: &mut Context<Self>) {
+        if by_pack.is_empty() {
+            if extracted > 0 {
+                self.toast(L!("Вытащено из пака: {0}", extracted), ToastKind::Ok, cx);
+            }
+            self.load_library(cx);
+            return;
+        }
+        let (pack, members) = by_pack.remove(0);
+        self.call("packs:extractMembers", vec![json!(pack), json!(members)], cx, move |this, r, cx| {
+            let next = match r {
+                Err(e) => {
+                    this.toast(e, ToastKind::Error, cx);
+                    extracted
+                }
+                Ok(v) => extracted + v["extracted"].as_array().map_or(0, Vec::len),
+            };
+            this.extract_step(by_pack, next, cx);
+        });
     }
 
     pub(crate) fn remove_ticked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1506,35 +1632,53 @@ impl Shell {
         // actions.ts removeTicked: the same question the bulk bar asks
         let d = Dialog::confirm(L!("Удалить выбранное ({0})?", n), L!("Удалить"), true, move |this, cx| {
             this.lib.sel.clear();
-            // members belong to a pack and each one rebuilds it, so those stay one at a time
-            for k in keys.iter().filter(|k| k.contains(member_key_sep())) {
-                if let Some((p, x)) = k.split_once(member_key_sep()) {
-                    this.call("packs:removeMember", vec![json!(p), json!(x)], cx, |this, r, cx| {
-                        if let Err(e) = r {
-                            this.toast(e, ToastKind::Error, cx);
-                        }
-                        this.load_library(cx);
-                    });
-                }
-            }
             let mods: Vec<String> = keys.iter().filter(|k| !k.contains(member_key_sep())).cloned().collect();
-            if !mods.is_empty() {
-                this.call("mods:removeMany", vec![json!(mods)], cx, |this, r, cx| {
-                    match r {
-                        Err(e) => this.toast(e, ToastKind::Error, cx),
-                        Ok(v) => {
-                            if let Some(e) = v["errors"].as_array().and_then(|a| a.first()).and_then(|e| e.as_str()) {
-                                this.toast(e.to_string(), ToastKind::Error, cx);
-                            } else {
-                                this.toast(L!("Удалено"), ToastKind::Ok, cx);
-                            }
-                        }
-                    }
-                    this.load_library(cx);
-                });
-            }
+            // members of a pack that is itself being deleted leave with the pack
+            let members: Vec<(String, String)> = keys
+                .iter()
+                .filter_map(|k| k.split_once(member_key_sep()))
+                .filter(|(p, _)| !mods.iter().any(|m| m == p))
+                .map(|(p, x)| (p.to_string(), x.to_string()))
+                .collect();
+            this.remove_ticked_step(members, mods, false, cx);
         });
         self.open_dialog(d, window, cx);
+    }
+
+    fn remove_ticked_step(&mut self, mut members: Vec<(String, String)>, mods: Vec<String>, had_err: bool, cx: &mut Context<Self>) {
+        if let Some((p, x)) = (!members.is_empty()).then(|| members.remove(0)) {
+            self.call("packs:removeMember", vec![json!(p), json!(x)], cx, move |this, r, cx| {
+                let err = match r {
+                    Err(e) => {
+                        this.toast(e, ToastKind::Error, cx);
+                        true
+                    }
+                    Ok(_) => had_err,
+                };
+                this.remove_ticked_step(members, mods, err, cx);
+            });
+            return;
+        }
+        if !mods.is_empty() {
+            self.call("mods:removeMany", vec![json!(mods)], cx, move |this, r, cx| {
+                match r {
+                    Err(e) => this.toast(e, ToastKind::Error, cx),
+                    Ok(v) => {
+                        if let Some(e) = v["errors"].as_array().and_then(|a| a.first()).and_then(|e| e.as_str()) {
+                            this.toast(e.to_string(), ToastKind::Error, cx);
+                        } else if !had_err {
+                            this.toast(L!("Удалено"), ToastKind::Ok, cx);
+                        }
+                    }
+                }
+                this.load_library(cx);
+            });
+        } else {
+            if !had_err {
+                self.toast(L!("Удалено"), ToastKind::Ok, cx);
+            }
+            self.load_library(cx);
+        }
     }
 
     /// Enable all / Disable all over the mods (not the looks: one per slot can be live).
@@ -1542,7 +1686,7 @@ impl Shell {
         if self.master_off {
             return;
         }
-        let ids: Vec<&str> = self.installed.iter().filter(|m| !m.cosmetic && !m.font).map(|m| m.id.as_str()).collect();
+        let ids: Vec<&str> = self.installed.iter().filter(|m| m.category_id != "tools" && !m.cosmetic && !m.font).map(|m| m.id.as_str()).collect();
         let args = vec![json!(ids), json!(on)];
         self.call("mods:setEnabledMany", args, cx, |this, r, cx| this.reloaded(r, cx));
     }

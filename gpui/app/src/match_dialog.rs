@@ -533,6 +533,8 @@ impl Shell {
         } else if self.lib.menu.is_some() {
             // ui/menu.ts: Escape closes the row menu too
             self.lib.menu = None;
+        } else if self.lib_overlay_open() {
+            self.lib_close_overlay(cx);
         } else if self.profile.menu_open {
             // titlebar.ts: Escape closes the account menu
             self.profile.menu_open = false;
@@ -553,6 +555,9 @@ impl Shell {
             self.close_hero(cx);
         } else if self.match_ui.choosing {
             self.set_choosing(false, cx);
+        } else if self.page == crate::Page::MyMods && !self.lib.sel.is_empty() {
+            self.lib.sel.clear();
+            self.lib.anchor.clear();
         }
         cx.notify();
     }

@@ -86,12 +86,12 @@ impl Shell {
             return;
         }
         self.lib.banners_asked = true;
-        self.call("patch:state", vec![], cx, |this, r, cx| match r {
-            Ok(v) => {
+        // call_raw: patch:state and patch:repairState return state fields alongside `"error"`
+        self.call_raw("patch:state", vec![], cx, |this, r, _| {
+            if let Ok(v) = r {
                 this.lib.banners.patch = v;
                 this.lib.banners.rev = this.lib.banners.rev.wrapping_add(1);
             }
-            Err(e) => this.toast(e, ToastKind::Error, cx),
         });
         self.call("config:state", vec![], cx, |this, r, cx| match r {
             Ok(v) => {
@@ -106,7 +106,7 @@ impl Shell {
                 this.lib.banners.rev = this.lib.banners.rev.wrapping_add(1);
             }
         });
-        self.call("patch:repairState", vec![], cx, |this, r, _| {
+        self.call_raw("patch:repairState", vec![], cx, |this, r, _| {
             if let Ok(v) = r {
                 this.lib.banners.repair = v;
                 this.lib.banners.rev = this.lib.banners.rev.wrapping_add(1);
@@ -115,7 +115,7 @@ impl Shell {
     }
 
     /// delisted.ts configIssue: the config's mark on an installed catalog mod, if it has one.
-    fn config_issue(&self, i: usize) -> Option<(bool, String)> {
+    pub(crate) fn config_issue(&self, i: usize) -> Option<(bool, String)> {
         let m = &self.installed[i];
         if m.pack || m.category_id.is_empty() || m.catalog_name.is_empty() {
             return None;
@@ -125,16 +125,19 @@ impl Shell {
     }
 
     pub(crate) fn banner_model(&self) -> Model {
-        let our_mods = self.installed.len();
+        let our_mods = self.installed.iter().filter(|x| x.category_id != "tools").count();
         let mut m = Model {
             master_off: self.master_off,
             patch: patch_facts(&self.lib.banners.patch, self.settings.schema_patch, self.master_off),
-            matched: self.installed.iter().filter(|x| x.matched).count() + self.lib.ext_matched,
+            matched: self.installed.iter().filter(|x| x.category_id != "tools" && x.matched).count() + self.lib.ext_matched,
             near_limit: self.slots.filter(|(s, _)| *s >= 90),
             folder: folder_model(&self.lib.banners.settings, &self.lib.banners.repair, &self.lib.stuck, our_mods),
             ..Default::default()
         };
         for (i, x) in self.installed.iter().enumerate() {
+            if x.category_id == "tools" {
+                continue;
+            }
             if x.update_available {
                 m.updates.push(x.name.to_string());
             }
@@ -534,7 +537,8 @@ impl Shell {
             return;
         }
         self.lib.banner_busy = true;
-        self.call("patch:repairNow", vec![], cx, |this, r, cx| {
+        // call_raw: a failed repair returns `{ state: "failed", error }` and must update the banner
+        self.call_raw("patch:repairNow", vec![], cx, |this, r, cx| {
             this.lib.banner_busy = false;
             match r {
                 Ok(v) => {
