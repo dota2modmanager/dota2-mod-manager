@@ -2,12 +2,13 @@
 //! each item's model and the body it swaps in, its material set, second models and body groups,
 //! the effects a style swaps, the stock head, and a persona's slots.
 
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use indexmap::IndexMap;
 use regex::Regex;
 use serde_json::{json, Value};
 
+use crate::i18n::{lang, Lang};
 use crate::item_builder_assets::{normalize_asset_path, AssetCopy};
 use crate::kv::{block_bounds, each_child};
 
@@ -331,7 +332,7 @@ pub fn preview_stock_head(
     }
     let has_model = |m: &str| has(&format!("{}_c", normalize_asset_path(m)));
     let mut heads = Vec::new();
-    for item in crate::schema::list_items(text).map_err(err)?.iter() {
+    for item in crate::schema::items_of(text).map_err(err)?.iter() {
         let low = item.model.to_lowercase();
         if (item.slot == "body_head" || (split_head && item.slot == "head"))
             && (item.baseitem || item.prefab == "default_item")
@@ -361,6 +362,7 @@ fn slot_text(r: &Value) -> String {
 
 /// The builder's picks tried on over the installed loadout, without changing either.
 pub fn preview_equipment(text: &[u8], installed: &[Value], slots: &[Value]) -> R<Vec<Value>> {
+    let places = crate::schema::places_of(text).map_err(err)?;
     let mut staged: IndexMap<String, Value> = IndexMap::new();
     for s in slots {
         if let Some(t) = s.get("tryOn").filter(|t| crate::js::truthy(t)) {
@@ -371,7 +373,7 @@ pub fn preview_equipment(text: &[u8], installed: &[Value], slots: &[Value]) -> R
     for (slot, pick) in &staged {
         let id = pick.get("itemId").filter(|i| crate::js::truthy(i)).map(crate::js::string);
         let Some(id) = id else { continue };
-        let Some((start, _)) = crate::schema::find_item(text, &id, None).map_err(err)? else { continue };
+        let Some(&(start, _)) = places.get(&id) else { continue };
         let mut row = pick.as_object().cloned().unwrap_or_default();
         row.insert("slot".into(), json!(slot));
         row.insert("name".into(), json!(field_of(text, start, "name")?.unwrap_or_default()));
@@ -437,6 +439,24 @@ pub fn preview_crest_particles<'a>(
     roots.to_vec()
 }
 
+/// A slot of plain items, and the stock item in it.
+struct Stock {
+    slot: String,
+    item: String,
+    heroes: Vec<String>,
+}
+
+/// Every hero's stock slots, kept while the table is the same. They go by their names, so in each
+/// language by its own.
+fn stock_of(text: &[u8]) -> R<Arc<Vec<Stock>>> {
+    static SLOTS: [crate::memo::Slot<Vec<Stock>>; Lang::ALL.len()] = [const { Mutex::new(None) }; Lang::ALL.len()];
+    crate::memo::per_text(&SLOTS[lang() as usize], text, |text| {
+        let all = crate::item_builder_slots::stock_item_slots(text).map_err(err)?;
+        let plain = all.into_iter().filter(|s| s.persona.is_none() && s.ability_fx.is_none());
+        Ok(plain.map(|s| Stock { slot: s.slot, item: s.target_id, heroes: s.hero_ids }).collect())
+    })
+}
+
 /// The asked slots, and the hero's stock slots the window leaves out. The item builder lists only
 /// the slots with something to pick, and the game still wears the stock item in the others:
 /// Terrorblade's Ambient Effects, which has no paid alternative, burn at his feet on the hero page.
@@ -445,13 +465,9 @@ pub fn with_stock_slots(text: &[u8], hero: &str, slots: &[Value]) -> R<Vec<Value
     let asked: std::collections::HashSet<&str> =
         slots.iter().filter_map(|s| s.get("slot").and_then(Value::as_str)).collect();
     let mut out = slots.to_vec();
-    for s in crate::item_builder_slots::stock_item_slots(text).map_err(|e| e.to_string())? {
-        if s.persona.is_none()
-            && s.ability_fx.is_none()
-            && s.hero_ids.iter().any(|h| h == short)
-            && !asked.contains(s.slot.as_str())
-        {
-            out.push(json!({ "slot": s.slot, "stock": s.target_id }));
+    for s in stock_of(text)?.iter() {
+        if s.heroes.iter().any(|h| h == short) && !asked.contains(s.slot.as_str()) {
+            out.push(json!({ "slot": s.slot, "stock": s.item }));
         }
     }
     Ok(out)

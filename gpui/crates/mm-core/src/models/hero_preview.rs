@@ -104,10 +104,6 @@ struct Found {
     end: usize,
 }
 
-fn find(text: &[u8], id: &str) -> R<Option<Found>> {
-    Ok(crate::schema::find_item(text, id, None).map_err(err)?.map(|(start, end)| Found { id: id.into(), start, end }))
-}
-
 struct Fields(Vec<(String, String)>);
 
 impl Fields {
@@ -178,6 +174,8 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
     let mut body_skin_visuals: Vec<(Vec<u8>, String)> = vec![];
     let mut swaps: IndexMap<String, IndexMap<String, String>> = IndexMap::new();
     let layouts = crate::item_builder_slots::persona_layouts(text).map_err(err)?;
+    let places = crate::schema::places_of(text).map_err(err)?;
+    let find = |id: &str| places.get(id).map(|&(start, end)| Found { id: id.into(), start, end });
     let given: IndexMap<String, Option<String>> = layouts
         .get(&short)
         .map(|l| l.parts.iter().map(|x| (x.slot.clone(), x.given.as_ref().map(|g| g.id.clone()))).collect())
@@ -213,7 +211,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
             let last = slot.rsplit(':').next().unwrap_or("");
             let id =
                 given.get(last).cloned().flatten().filter(|g| !g.is_empty()).unwrap_or_else(|| js_str(s.get("stock")));
-            find(text, &id)?
+            find(&id)
         };
         let stock = stock_item.as_ref().map(|f| fields(text, f)).transpose()?;
         let rec_id = rec.as_ref().map(|r| js_str(r.get("itemId")));
@@ -225,7 +223,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
             None => None,
         };
         let block = match &rec_id {
-            Some(id) => find(text, id)?,
+            Some(id) => find(id),
             None => None,
         };
         let worn =
@@ -498,7 +496,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
             )
         ));
     }
-    let item_mods = loadout::item_modifiers(&latin1(text));
+    let item_mods = loadout::item_modifiers(text);
     let motions = loadout::motion_list(&seqs, &modifiers, &item_mods);
     let stock_weapon = !rows.iter().any(|r| r.slot.ends_with(":weapon") && r.rec.is_some());
     let hero_fx = picks::preview_hero_particles(script.as_deref(), &hero, stock_weapon, game.has)?;

@@ -12,11 +12,13 @@
 //! for statues and is not the loadout.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Mutex, OnceLock};
+use std::convert::Infallible;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
+use crate::kv::latin1;
 use crate::kv3::Node;
 
 /// A sequence's name and every activity it answers to, the ACT_ one and its modifiers.
@@ -92,13 +94,13 @@ fn find_from(units: &[u16], needle: &[u16], from: usize) -> Option<usize> {
 }
 
 /// Every activity modifier any item switches on, in lower case, from items_game; found once per table.
-pub fn item_modifiers(text: &str) -> HashSet<String> {
-    static KNOWN: Mutex<Option<(String, HashSet<String>)>> = Mutex::new(None);
-    if let Ok(k) = KNOWN.lock() {
-        if let Some((_, set)) = k.as_ref().filter(|(t, _)| t == text) {
-            return set.clone();
-        }
-    }
+pub fn item_modifiers(text: &[u8]) -> Arc<HashSet<String>> {
+    static SLOT: crate::memo::Slot<HashSet<String>> = Mutex::new(None);
+    let made = crate::memo::per_text(&SLOT, text, |text| Ok::<_, Infallible>(modifiers_in(&latin1(text))));
+    made.unwrap_or_else(|e| match e {})
+}
+
+fn modifiers_in(text: &str) -> HashSet<String> {
     static MOD: OnceLock<Regex> = OnceLock::new();
     let modifier = re(&MOD, r#"(?i)"modifier"\s+"([^"]+)""#);
     let units: Vec<u16> = text.encode_utf16().collect();
@@ -112,9 +114,6 @@ pub fn item_modifiers(text: &str) -> HashSet<String> {
             out.insert(m.as_str().to_lowercase());
         }
         at = find_from(&units, &needle, a + 10);
-    }
-    if let Ok(mut k) = KNOWN.lock() {
-        *k = Some((text.to_string(), out.clone()));
     }
     out
 }

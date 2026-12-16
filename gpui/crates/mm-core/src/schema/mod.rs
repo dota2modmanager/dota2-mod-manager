@@ -19,6 +19,7 @@ pub mod schema_service;
 pub mod stock_files;
 pub mod stock_portraits;
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use rayon::prelude::*;
@@ -193,6 +194,20 @@ fn read_item(text: &[u8], c: &Child<'_>, ends: Ends<'_>) -> kv::Result<SchemaIte
 pub fn items_of(text: &[u8]) -> kv::Result<std::sync::Arc<Vec<SchemaItem>>> {
     static SLOT: crate::memo::Slot<Vec<SchemaItem>> = std::sync::Mutex::new(None);
     crate::memo::per_text(&SLOT, text, list_items)
+}
+
+/// Where each item's block is, by id: asking `find_item` for a dozen of them reads the table a dozen
+/// times. The first block wins, as there. Kept while the table is the same.
+pub fn places_of(text: &[u8]) -> kv::Result<std::sync::Arc<HashMap<String, (usize, usize)>>> {
+    static SLOT: crate::memo::Slot<HashMap<String, (usize, usize)>> = std::sync::Mutex::new(None);
+    crate::memo::per_text(&SLOT, text, |text| {
+        let items = items_of(text)?;
+        let mut out = HashMap::with_capacity(items.len());
+        for i in items.iter() {
+            out.entry(i.id.clone()).or_insert((i.start, i.end));
+        }
+        Ok(out)
+    })
 }
 
 /// One item definition by id, with its exact byte range.
