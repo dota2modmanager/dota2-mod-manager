@@ -117,10 +117,20 @@ fn reaction(path: &str) -> bool {
 }
 
 /// The catalog's categories this stage shows.
-pub const PROPS: [&str; 9] =
-    ["wards", "creeps", "towers", "roshan", "ancient", "tormentor", "couriers", "pedestal", "trees"];
+pub const PROPS: [&str; 10] = [
+    "wards",
+    "creeps",
+    "neutral-creeps",
+    "towers",
+    "roshan",
+    "ancient",
+    "tormentor",
+    "couriers",
+    "pedestal",
+    "trees",
+];
 
-/// At most this many models on the stage: a mod of a whole creep set brings a dozen.
+/// At most this many models on a stage that gets them all at once: a creep set brings a dozen.
 pub const MAX_MODELS: usize = 6;
 
 /// The pedestal the hero loadout stands on.
@@ -198,16 +208,16 @@ pub fn mod_models<'a>(paths: impl Iterator<Item = &'a str>) -> Vec<String> {
     out
 }
 
-/// Each model once, at most [`MAX_MODELS`]: a mod puts one model under every path the game has for
+/// Each model once, at most `most` of them: a mod puts one model under every path the game has for
 /// it (a tower's six, a courier's four, a tree set's dozen), and the same file shown six times in a
 /// row says nothing. Two paths are one model when `read` gives the same bytes for both.
-pub fn distinct(models: Vec<String>, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Vec<String> {
+pub fn distinct(models: Vec<String>, read: &dyn Fn(&str) -> Option<Vec<u8>>, most: usize) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
     let mut out: Vec<String> = models
         .into_iter()
         .filter(|m| read(&format!("{m}_c")).is_none_or(|b| seen.insert(crate::safe_zip::sha1_hex(&b))))
         .collect();
-    out.truncate(MAX_MODELS);
+    out.truncate(most);
     out
 }
 
@@ -301,7 +311,7 @@ mod tests {
             let n: usize = p.trim_start_matches("models/creeps/c")[..2].parse().unwrap();
             Some(if n < 10 { b"same".to_vec() } else { format!("own{n}").into_bytes() })
         };
-        let shown = distinct(models, &read);
+        let shown = distinct(models, &read, MAX_MODELS);
         assert_eq!(shown.len(), MAX_MODELS);
         assert_eq!(shown[..3], ["models/creeps/c00.vmdl", "models/creeps/c10.vmdl", "models/creeps/c11.vmdl"]);
     }

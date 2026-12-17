@@ -72,6 +72,9 @@ const REOPEN_AFTER: Duration = Duration::from_secs(20);
 
 /// The stage's motion list among the window's dropdowns.
 const MOTIONS: &str = "hero3dMotion";
+/// And the models of a mod that has more of them than buttons would fit.
+const MODELS: &str = "hero3dModel";
+const TABS: usize = 6;
 
 pub struct Motion {
     pub name: String,
@@ -1081,12 +1084,15 @@ impl Shell {
                 cx.notify();
             }))
         });
-        // "models/props_gameplay/default_ward.vmdl" as "default ward"
-        let name = |m: &String| m.rsplit('/').next().unwrap_or(m).trim_end_matches(".vmdl").replace('_', " ");
         let (models, shown) = (&h.models.0, h.models.1);
-        let tabs = models.iter().enumerate().filter(|_| models.len() > 1).map(|(i, m)| {
+        let many = (models.len() > TABS).then(|| {
+            let choices = models.iter().enumerate().map(|(i, m)| Choice { value: i.to_string(), label: model_name(m) });
+            let pick = |this: &mut Self, index: String, _: &mut Context<Self>| this.mod3d_pick(index.parse().unwrap_or(0));
+            self.dropdown(MODELS, "deployed_code", &shown.to_string(), None, None, choices.collect(), pick, cx)
+        });
+        let tabs = models.iter().enumerate().filter(|_| (2..=TABS).contains(&models.len())).map(|(i, m)| {
             let kind = if i == shown { Btn::Primary } else { Btn::Ghost };
-            btn(("stage3dModel", i), kind, Size::Sm, None, name(m)).on_click(cx.listener(move |this, _, _, cx| {
+            btn(("stage3dModel", i), kind, Size::Sm, None, model_name(m)).on_click(cx.listener(move |this, _, _, cx| {
                 this.mod3d_pick(i);
                 cx.notify();
             }))
@@ -1101,11 +1107,18 @@ impl Shell {
             .items_start()
             .gap_2()
             .children(picker)
+            .children(many)
             .children(beside)
             .child(div().flex_1().min_w_0().flex().flex_wrap().gap_1().children(tabs))
             .child(home)
             .into_any_element()
     }
+}
+
+/// "models/props_gameplay/default_ward.vmdl" as "default ward".
+fn model_name(model: &str) -> String {
+    let file = model.rsplit('/').next().unwrap_or(model).trim_end_matches(".vmdl");
+    file.trim_start_matches("n_creep_").replace('_', " ")
 }
 
 /// preview3d.css .preview3d-hint: the moves, while the pointer is over the stage.

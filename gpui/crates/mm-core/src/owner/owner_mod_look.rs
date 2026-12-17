@@ -160,8 +160,8 @@ fn mod_props(o: &Owner, args: &[Value]) -> Value {
     let Some(ix) = pak01(o) else { return json!({ "ok": false, "reason": "no-game" }) };
     let read = |p: &str| look.read(p).or_else(|| ix.read(p).ok().flatten());
     let units = ix.read("scripts/npc/npc_units.txt").ok().flatten();
-    let models =
-        crate::mod_props::distinct(crate::mod_props::models_for(&category, look.paths(), units.as_deref()), &read);
+    let models = crate::mod_props::models_for(&category, look.paths(), units.as_deref());
+    let models = crate::mod_props::distinct(models, &read, crate::mod_props::MAX_MODELS);
     if models.is_empty() {
         return json!({ "ok": false, "reason": "no-models" });
     }
@@ -421,7 +421,7 @@ pub fn stage_prop(files: &ModFiles, category: &str, index: usize) -> Result<Stag
     let read = |p: &str| files.read(p);
     let units = files.index.read("scripts/npc/npc_units.txt").ok().flatten();
     let named = crate::mod_props::models_for(category, files.look.paths(), units.as_deref());
-    let mut models = crate::mod_props::distinct(named, &read);
+    let mut models = crate::mod_props::distinct(named, &read, usize::MAX);
     if models.iter().any(|m| !files.is_hidden(m)) {
         models.retain(|m| !files.is_hidden(m));
     }

@@ -5,6 +5,8 @@
 use gpui::{div, prelude::*, px, AnyElement, Context, Window};
 use serde_json::{json, Value};
 
+use mm_core::MODEL_CATEGORIES;
+
 use super::hero3d::{Look, Subject};
 use crate::data::ModCard;
 use crate::theme::*;
@@ -12,10 +14,6 @@ use crate::{Shell, L};
 
 /// The categories whose mods are a hero or a hero's item.
 const STAGED: [&str; 2] = ["heroes", "hero-items"];
-
-/// The categories whose mods are models of the world, shown alone (mod_props.rs PROPS).
-const PROPS_STAGED: [&str; 9] =
-    ["wards", "creeps", "towers", "roshan", "ancient", "tormentor", "couriers", "pedestal", "trees"];
 
 /// What is known of the mod in the window: the archive it was asked about, and the answer.
 #[derive(Default)]
@@ -38,7 +36,7 @@ enum Answer {
 /// The mod's archive and the name that says its hero when its files do not, or None for a mod that
 /// is no model's, that installs from a link, or that is a pack.
 fn stage_of(card: &ModCard, file: Option<&str>, pack: bool) -> Option<(String, String)> {
-    let staged = STAGED.contains(&card.cat_id.as_str()) || PROPS_STAGED.contains(&card.cat_id.as_str());
+    let staged = STAGED.contains(&card.cat_id.as_str()) || MODEL_CATEGORIES.contains(&card.cat_id.as_str());
     let file = file.filter(|f| {
         let f = f.to_lowercase();
         f.ends_with(".zip") || f.ends_with(".vpk")
@@ -74,7 +72,7 @@ impl Shell {
                 }
             });
         }
-        let prop = PROPS_STAGED.contains(&category.as_str());
+        let prop = MODEL_CATEGORIES.contains(&category.as_str());
         let look = |note| Look { note, cover: true };
         Ok(match &self.mod3d.answer {
             Answer::Waiting => Shell::stage_waits(picture, L!("Скачиваю мод…")),

@@ -4,7 +4,7 @@
 //! mm-render replay <folder of tools/re/rd_bundle.py> <out.png> [--until <event>] [--size WxH]
 //! mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] [--effect <file.vpcf>] ...
 //! mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>] [--beside all] [--mod <pak>] ...
-//! mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>]
+//! mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>] [--effect <file.vpcf>]
 //! mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
 //! mm-render gpu
 //! ```
@@ -32,7 +32,7 @@ type AnyError = Box<dyn std::error::Error>;
 const USAGE: &str = "mm-render replay <folder> <out.png> [--until <event>] [--size WxH]
 mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] [--effect <file.vpcf>] ...
 mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>[+<effect>]] [--mod <pak>] ...
-mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>]
+mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>] [--effect <file.vpcf>]
 mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
 mm-render gpu";
 
@@ -145,9 +145,11 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
 /// A model of the game alone, as a catalog card and a world mod's window show it.
 fn prop(game: &Path, model: &str, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
     let (mut turn, mut seconds) = (0.0, 0.0);
+    let mut effect = None;
     for pair in rest.chunks(2) {
         match pair {
             ["--turn", v] => turn = v.parse()?,
+            ["--effect", v] => effect = Some(*v),
             ["--at", v] => seconds = v.parse()?,
             _ => return Err(USAGE.into()),
         }
@@ -168,7 +170,12 @@ fn prop(game: &Path, model: &str, out: &Path, rest: &[&str]) -> Result<(), AnyEr
             println!("mesh {i}: {}", read.material(&draw.material, 0));
         }
     }
-    let dress = mm_render::prop::dress(&[(model.to_string(), None)], &[], &files);
+    let mut effects = vec![];
+    if let Some(path) = effect {
+        let def = mm_core::hero_preview::effect_def(&[], files.game, path)?.ok_or("no such effect")?;
+        effects.push(mm_core::hero_preview_fx::PlannedFx { part: -1, def });
+    }
+    let dress = mm_render::prop::dress(&[(model.to_string(), None)], &effects, &files);
     let mut viewer = Viewer::open(Arc::new(Gpu::open()?), &files, &mut Library::default(), &dress)?;
     println!("{} draws, empty: {}, camera {:?}", viewer.draws(), viewer.is_empty(), viewer.camera());
     let (width, height) = (960, 600);
