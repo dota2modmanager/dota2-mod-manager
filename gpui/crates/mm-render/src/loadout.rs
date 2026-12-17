@@ -496,6 +496,7 @@ impl Dressed {
     /// The particles go on by a time, on everyone as the last frame left them.
     pub fn blow_on(&self, effects: &mut Effects, air: &Air, seconds: f64) {
         let all = std::iter::once(&self.hero).chain(&self.items).chain(&self.pedestal).map(|b| &b.wearer).collect();
+        effects.set_camera(self.stage.camera.position);
         effects.update(seconds, &Wearers(all), &air.stands, &air.root.unwrap_or(STILL));
     }
 

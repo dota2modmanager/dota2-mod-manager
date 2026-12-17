@@ -20,6 +20,8 @@ pub struct Model {
     pub mesh_groups: u64,
     /// Body groups parsed from `m_meshGroups`, in model order.
     pub body_groups: Vec<BodyGroup>,
+    /// Raw `m_meshGroups` entry names in bit order, for named mesh-group selection.
+    pub mesh_group_names: Vec<String>,
     /// Meshes kept outside this file (`.vmesh`), which `read` leaves to the caller and `read_with` loads.
     pub outside: Vec<String>,
     /// External animation groups named by older models (`.vagrp`).
@@ -207,6 +209,7 @@ impl Model {
                 .collect(),
             mesh_groups: mask(&data, data.root.get("m_nDefaultMeshGroupMask")),
             body_groups: body_groups(items(data.root.get("m_meshGroups"))),
+            mesh_group_names: items(data.root.get("m_meshGroups")).iter().map(|n| text(Some(n))).collect(),
             outside: items(data.root.get("m_refMeshes")).iter().map(|m| text(Some(m))).collect(),
             anim_groups: non_empty("m_refAnimGroups"),
             sequence_groups: non_empty("m_refSequenceGroups"),

@@ -207,6 +207,12 @@ pub struct Particle {
     pub capped: Option<f64>,
     /// the `born` id of the parent particle this particle is paired with
     pub parent_born: Option<i64>,
+    /// named model sequence and the particle age at which it began
+    pub seq_name: Option<String>,
+    pub seq_start: f64,
+    pub seq_remapped: bool,
+    /// named model mesh group chosen for this particle
+    pub mesh_group: Option<String>,
 }
 
 impl Particle {
@@ -225,6 +231,10 @@ impl Particle {
             along: None,
             capped: None,
             parent_born: None,
+            seq_name: None,
+            seq_start: 0.0,
+            seq_remapped: false,
+            mesh_group: None,
         }
     }
     /// How far through its life it is.
@@ -395,6 +405,33 @@ impl Body {
         all.iter().fold(V3::default(), |sum, (w, now, back)| sum + through(now, through(back, at)) * (*w / total))
     }
 
+    /// Whether a world-space point lies inside any hitbox (or their combined bounding box) of `set`.
+    pub fn in_hitboxes(&self, set: &str, at: V3, bound_box: bool) -> bool {
+        let Some(boxes) = self.hitboxes.get(set).filter(|b| !b.is_empty()) else { return false };
+        if bound_box {
+            let mut lo = v3(f64::INFINITY, f64::INFINITY, f64::INFINITY);
+            let mut hi = v3(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+            for b in boxes {
+                let bone = self.bone(&b.bone);
+                for corner in 0..8 {
+                    let c = v3(
+                        if corner & 1 == 0 { b.min.x } else { b.max.x },
+                        if corner & 2 == 0 { b.min.y } else { b.max.y },
+                        if corner & 4 == 0 { b.min.z } else { b.max.z },
+                    );
+                    let w = bone.map_or(c, |i| self.out(i, c));
+                    lo = v3(lo.x.min(w.x), lo.y.min(w.y), lo.z.min(w.z));
+                    hi = v3(hi.x.max(w.x), hi.y.max(w.y), hi.z.max(w.z));
+                }
+            }
+            return (0..3).all(|i| (lo.at(i)..=hi.at(i)).contains(&at.at(i)));
+        }
+        boxes.iter().any(|b| {
+            let local = self.bone(&b.bone).map_or(at, |i| self.inward(i, at));
+            (0..3).all(|i| (b.min.at(i)..=b.max.at(i)).contains(&local.at(i)))
+        })
+    }
+
     /// Which way the surface looks at a point of a snapshot, turned by its bones.
     fn held_normal(&self, snapshot: &Snapshot, i: usize, n: V3, rigid: bool) -> V3 {
         let all = self.carriers(snapshot, i, rigid);
@@ -465,6 +502,14 @@ pub struct World {
     pub points: HashMap<i32, Place>,
     /// how fast each of those moves
     pub speeds: HashMap<i32, f64>,
+    /// velocity vector of each control point
+    pub velocities: HashMap<i32, V3>,
+    /// elapsed world time when each control point last moved
+    pub changed_at: HashMap<i32, f64>,
+    /// elapsed effect time
+    pub age: f64,
+    /// camera position in world space
+    pub camera: V3,
     pub body: Body,
     random: Cell<u64>,
 }
@@ -475,6 +520,10 @@ impl World {
             nodes: Vec::new(),
             points: HashMap::new(),
             speeds: HashMap::new(),
+            velocities: HashMap::new(),
+            changed_at: HashMap::new(),
+            age: 0.0,
+            camera: V3::default(),
             body: Body::default(),
             random: Cell::new(seed ^ 0x9e37_79b9_7f4a_7c15),
         }
@@ -557,17 +606,31 @@ impl Scope<'_> {
     pub fn point(&self, i: i32) -> Place {
         self.given(i).or_else(|| self.world.points.get(&0).copied()).unwrap_or_default()
     }
+    /// Whether a control point has been set explicitly on this system, a parent, or the effect.
+    pub fn has_point(&self, i: i32) -> bool {
+        self.given(i).is_some()
+    }
     /// The value of a control point: nothing for one never given.
     pub fn worth(&self, i: i32) -> V3 {
         self.given(i).unwrap_or_default().at
     }
     pub fn move_point(&mut self, i: i32, at: V3) {
+        let prev = self.given(i).map(|p| p.at);
         self.world.nodes[self.me].own.entry(i).or_default().at = at;
+        if prev.is_some_and(|p| p.far(at) > 1e-6) {
+            let now = self.world.age;
+            self.world.changed_at.insert(i, now);
+        }
     }
     /// Its value set, its turn kept.
     pub fn set_point(&mut self, i: i32, at: V3) {
+        let prev = self.given(i).map(|p| p.at);
         let turn = self.point(i).turn;
         self.world.nodes[self.me].own.insert(i, Place { at, turn });
+        if prev.is_some_and(|p| p.far(at) > 1e-6) {
+            let now = self.world.age;
+            self.world.changed_at.insert(i, now);
+        }
     }
     pub fn turn_point(&mut self, i: i32, turn: Quat) {
         let at = self.point(i).at;

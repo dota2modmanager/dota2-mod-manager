@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
-use super::math::{bias, hash, lerp, part, perlin, remap, saturate, v3, Place, Quat, ONE, V3};
+use super::math::{bias, curl, ease, hash, lerp, part, perlin, remap, saturate, simplex, v3, worley, Place, Quat, ONE, V3};
 use super::state::{field, Particle, Scope};
 
 /// Classes and value types no code here reads, by how many times they were met.
@@ -257,6 +257,85 @@ impl Mapping {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NoiseType {
+    Perlin,
+    Simplex,
+    Worley,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NoiseTurb {
+    None,
+    Highlight,
+    Contrast,
+    Feedback,
+    Loopy,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NoiseModifier {
+    None,
+    Lines,
+    Rings,
+    Clumps,
+}
+
+/// Valve's exact formulas for the non-default noise types, turbulence modes and modifiers are
+/// unpublished; these preserve continuity, the [0, 1] unit range, and each mode's visual shape.
+struct NoiseSpec {
+    field: u8,
+    scale: f64,
+    rate: V3,
+    off: f64,
+    octaves: i32,
+    from: f64,
+    to: f64,
+    kind: NoiseType,
+    turb: NoiseTurb,
+    modifier: NoiseModifier,
+    turb_scale: f64,
+    turb_mix: f64,
+}
+
+impl NoiseSpec {
+    fn sample(&self, p: Option<&Particle>, s: &Scope) -> f64 {
+        let base = |q: V3| match self.kind {
+            NoiseType::Perlin => perlin(q),
+            NoiseType::Simplex => simplex(q),
+            NoiseType::Worley => 1.0 - 2.0 * worley(q, 0.875, 0.0).length().min(1.0),
+        };
+        let pos = p.map_or(V3::default(), |p| p.now.vector(self.field));
+        let mut at = (pos + self.rate * s.node().age) * self.scale + ONE * self.off;
+        let t_scale = if self.turb_scale > 0.0 { self.turb_scale } else { 1.0 };
+        let t_mix = if self.turb_mix > 0.0 { saturate(self.turb_mix) } else { 0.5 };
+        if self.turb == NoiseTurb::Loopy {
+            at += curl(at * t_scale) * t_mix;
+        }
+        let (mut sum, mut whole, mut k) = (0.0, 0.0, 1.0);
+        for _ in 0..self.octaves {
+            let v = base(at);
+            sum += v * k;
+            whole += k;
+            k *= 0.5;
+            at = if self.turb == NoiseTurb::Feedback { at * 2.0 + ONE * (v * t_scale) } else { at * 2.0 };
+        }
+        let mut u = saturate(sum / whole * 0.5 + 0.5);
+        u = match self.turb {
+            NoiseTurb::Highlight => lerp(u, ease(u).powi(2), t_mix),
+            NoiseTurb::Contrast => lerp(u, ease(ease(u)), t_mix),
+            NoiseTurb::None | NoiseTurb::Feedback | NoiseTurb::Loopy => u,
+        };
+        u = match self.modifier {
+            NoiseModifier::None => u,
+            NoiseModifier::Lines => 1.0 - (2.0 * u - 1.0).abs(),
+            NoiseModifier::Rings => 0.5 - 0.5 * (u * std::f64::consts::TAU * 2.0).cos(),
+            NoiseModifier::Clumps => ease(saturate((2.0 * u - 1.0).abs())),
+        };
+        lerp(self.from, self.to, saturate(u))
+    }
+}
+
 enum Source {
     Attribute(u8),
     Age,
@@ -271,15 +350,9 @@ enum Source {
     },
     Part(u8, usize),
     PointSpeed(i32),
-    Noise {
-        field: u8,
-        scale: f64,
-        rate: V3,
-        off: f64,
-        octaves: i32,
-        from: f64,
-        to: f64,
-    },
+    PointChangeAge(i32),
+    SnapshotCount(i32),
+    Noise(Box<NoiseSpec>),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -348,6 +421,8 @@ impl Number {
         let d = Def { map, reading };
         let source = match d.text("m_nType") {
             "PF_TYPE_LITERAL" => return Number::fixed(d.num("m_flLiteralValue", 0.0)),
+            // KV3 omits the default enum value (PF_TYPE_LITERAL) when only m_flLiteralValue is written
+            "" => return Number::fixed(d.num("m_flLiteralValue", or)),
             kind @ ("PF_TYPE_RANDOM_UNIFORM" | "PF_TYPE_RANDOM_BIASED") => {
                 let by = d.num("m_flBiasParameter", 0.0);
                 let lean = match d.text("m_nBiasType") {
@@ -382,19 +457,40 @@ impl Number {
                 d.int("m_nVectorComponent", 0).clamp(0, 2) as usize,
             ),
             "PF_TYPE_CONTROL_POINT_SPEED" => Source::PointSpeed(d.int("m_nControlPoint", 0)),
+            "PF_TYPE_CONTROL_POINT_CHANGE_AGE" => Source::PointChangeAge(d.int("m_nControlPoint", 0)),
+            "PF_TYPE_SNAPSHOT_COUNT" => Source::SnapshotCount(d.int("m_nControlPoint", 0)),
             "PF_TYPE_PARTICLE_NOISE" => {
-                // the plain noise stands in for its other kinds
-                for (key, plain) in [
-                    ("m_nNoiseType", "PF_NOISE_TYPE_PERLIN"),
-                    ("m_nNoiseTurbulence", "PF_NOISE_TURB_NONE"),
-                    ("m_nNoiseModifier", "PF_NOISE_MODIFIER_NONE"),
-                ] {
-                    let kind = d.text(key);
-                    if !kind.is_empty() && kind != plain {
-                        reading.miss(kind);
+                let kind = match d.text("m_nNoiseType") {
+                    "" | "PF_NOISE_TYPE_PERLIN" => NoiseType::Perlin,
+                    "PF_NOISE_TYPE_SIMPLEX" => NoiseType::Simplex,
+                    "PF_NOISE_TYPE_WORLEY" => NoiseType::Worley,
+                    other => {
+                        reading.miss(other);
+                        NoiseType::Perlin
                     }
-                }
-                Source::Noise {
+                };
+                let turb = match d.text("m_nNoiseTurbulence") {
+                    "" | "PF_NOISE_TURB_NONE" => NoiseTurb::None,
+                    "PF_NOISE_TURB_HIGHLIGHT" => NoiseTurb::Highlight,
+                    "PF_NOISE_TURB_CONTRAST" => NoiseTurb::Contrast,
+                    "PF_NOISE_TURB_FEEDBACK" => NoiseTurb::Feedback,
+                    "PF_NOISE_TURB_LOOPY" => NoiseTurb::Loopy,
+                    other => {
+                        reading.miss(other);
+                        NoiseTurb::None
+                    }
+                };
+                let modifier = match d.text("m_nNoiseModifier") {
+                    "" | "PF_NOISE_MODIFIER_NONE" => NoiseModifier::None,
+                    "PF_NOISE_MODIFIER_LINES" => NoiseModifier::Lines,
+                    "PF_NOISE_MODIFIER_RINGS" => NoiseModifier::Rings,
+                    "PF_NOISE_MODIFIER_CLUMPS" => NoiseModifier::Clumps,
+                    other => {
+                        reading.miss(other);
+                        NoiseModifier::None
+                    }
+                };
+                Source::Noise(Box::new(NoiseSpec {
                     field: d.field("m_nNoiseInputVectorAttribute", field::POSITION),
                     scale: d.num("m_flNoiseScale", 0.1),
                     rate: d.vec("m_vecNoiseOffsetRate", V3::default()),
@@ -402,7 +498,12 @@ impl Number {
                     octaves: d.int("m_nNoiseOctaves", 1).clamp(1, 8),
                     from: d.num("m_flNoiseOutputMin", 0.0),
                     to: d.num("m_flNoiseOutputMax", 1.0),
-                }
+                    kind,
+                    turb,
+                    modifier,
+                    turb_scale: d.num("m_flNoiseTurbulenceScale", 1.0),
+                    turb_mix: d.num("m_flNoiseTurbulenceMix", 0.5),
+                }))
             }
             other => {
                 reading.miss(if other.is_empty() { "a number of no type" } else { other });
@@ -452,18 +553,11 @@ impl Number {
                 }
                 Source::Part(f, part) => p.map_or(0.0, |p| p.now.vector(*f).at(*part)),
                 Source::PointSpeed(point) => s.world.speeds.get(point).copied().unwrap_or(0.0),
-                Source::Noise { field, scale, rate, off, octaves, from, to } => {
-                    let at = p.map_or(V3::default(), |p| p.now.vector(*field));
-                    let mut at = (at + *rate * s.node().age) * *scale + ONE * *off;
-                    let (mut sum, mut whole, mut k) = (0.0, 0.0, 1.0);
-                    for _ in 0..*octaves {
-                        sum += perlin(at) * k;
-                        whole += k;
-                        k *= 0.5;
-                        at = at * 2.0;
-                    }
-                    lerp(*from, *to, saturate(sum / whole * 0.5 + 0.5))
+                Source::PointChangeAge(point) => {
+                    (s.world.age - s.world.changed_at.get(point).copied().unwrap_or(0.0)).max(0.0)
                 }
+                Source::SnapshotCount(point) => s.snapshot(*point).map_or(0.0, |snap| snap.points.len() as f64),
+                Source::Noise(spec) => spec.sample(p, s),
                 Source::Speed => p.map_or(0.0, |p| p.now.pos.far(p.now.prev) / s.node().before.max(1e-6)),
             }),
         }
@@ -481,6 +575,7 @@ enum Way {
     Parts(Box<[Number; 3]>),
     Line { by: Box<Number>, from: f64, to: f64, ends: (V3, V3), open: bool },
     Colours { by: Box<Number>, from: f64, to: f64, stops: Vec<(f64, V3)> },
+    Camera,
 }
 
 pub struct Vector(Way);
@@ -541,6 +636,7 @@ impl Vector {
                 let (from, to) = (d.num("m_flInterpInput0", 0.0), d.num("m_flInterpInput1", 1.0));
                 Way::Colours { by: Box::new(d.number("m_FloatInterp", 0.0)), from, to, stops }
             }
+            "PVEC_TYPE_CLOSEST_CAMERA_POSITION" => Way::Camera,
             other => {
                 reading.miss(if other.is_empty() { "a vector of no type" } else { other });
                 Way::Fixed(d.vec("m_vLiteralValue", or))
@@ -583,6 +679,7 @@ impl Vector {
                     (None, None) => ONE,
                 }
             }
+            Way::Camera => s.world.camera,
         }
     }
 }

@@ -1,7 +1,7 @@
 //! Operators that set control points, of the system and of its children, and start children over.
 
 use super::born::ZERO;
-use super::math::{hash, lerp, remap, v3, Place, Quat, UP, V3};
+use super::math::{bias, hash, lerp, part, remap, saturate, v3, Place, Quat, UP, V3};
 use super::op::{expression, scalar, Op};
 use super::state::{field, Scope};
 use super::value::{degrees, Def};
@@ -120,6 +120,30 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
                 false
             })
         }
+        "C_OP_SetPerChildControlPointFromAttribute" => {
+            let (first, src) = (d.int("m_nFirstControlPoint", 0), d.int("m_nFirstSourcePoint", 0).max(0) as usize);
+            let (by_count, attr) =
+                (d.flag("m_bNumBasedOnParticleCount", false), d.field("m_nAttributeToRead", field::POSITION));
+            let cp_field = d.int("m_nCPField", 0).clamp(0, 2) as usize;
+            Box::new(move |ps, s| {
+                if ps.is_empty() {
+                    return false;
+                }
+                let children = s.children(group);
+                let count = if by_count { children.len().min(ps.len()) } else { children.len() };
+                for (i, child) in children.into_iter().take(count).enumerate() {
+                    let p = &ps[(src + i) % ps.len()];
+                    let val = if field::is_vector(attr) {
+                        p.now.vector(attr)
+                    } else {
+                        let cur = s.world.nodes[child].own.get(&first).map_or(ZERO, |c| c.at);
+                        cur.with(cp_field, p.now.number(attr))
+                    };
+                    s.give_child(child, first, val, None, false);
+                }
+                false
+            })
+        }
         "C_OP_SetChildControlPoints" => {
             let (first, from) = (d.int("m_nFirstControlPoint", 0), d.int("m_nFirstSourcePoint", 0));
             let count = d.int("m_nNumControlPoints", 1);
@@ -199,6 +223,71 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
             let (a, b, to) = (d.int("m_nStartCP", 0), d.int("m_nEndCP", 1), d.int("m_nOutputCP", 2));
             let (range, part) = (Range::read(d, 128.0), d.int("m_nOutputCPField", 0).clamp(0, 2));
             run(move |s| give(s, to, part, range.of(s.point(a).at.far(s.point(b).at))))
+        }
+        "C_OP_RemapCPtoCP" => {
+            let (from, to) = (d.int("m_nInputControlPoint", 0), d.int("m_nOutputControlPoint", 0));
+            let (in_f, out_f) = (d.int("m_nInputField", 0).clamp(0, 2) as usize, d.int("m_nOutputField", 0));
+            let range = Range::read(d, 1.0);
+            run(move |s| {
+                let src = if from == 0 { s.point(0).at } else { s.worth(from) };
+                give(s, to, out_f, range.of(src.at(in_f)));
+            })
+        }
+        "C_OP_SetCPOrientationToDirection" => {
+            let (from, to) = (d.int("m_nInputControlPoint", 0), d.int("m_nOutputControlPoint", 0));
+            run(move |s| {
+                let vel = s.world.velocities.get(&from).copied().unwrap_or(ZERO);
+                if vel.squared() > 1e-9 {
+                    s.turn_point(to, Quat::facing(vel.unit()));
+                }
+            })
+        }
+        "C_OP_SetControlPointPositionToRandomActiveCP" => {
+            let (out_cp, lo, hi) =
+                (d.int("m_nCP1", 1), d.int("m_nHeadLocationMin", 0), d.int("m_nHeadLocationMax", 0));
+            let rate = d.number("m_flResetRate", 1.0);
+            let mut next = f64::NEG_INFINITY;
+            run(move |s| {
+                let age = s.node().age;
+                if age < next {
+                    return;
+                }
+                let (a, b) = (lo.min(hi), lo.max(hi));
+                let active: Vec<i32> = (a..=b).filter(|&cp| s.has_point(cp)).collect();
+                let chosen = if !active.is_empty() {
+                    active[((s.random() * active.len() as f64) as usize).min(active.len() - 1)]
+                } else {
+                    let span = (b - a + 1).max(1);
+                    a + ((s.random() * f64::from(span)) as i32).min(span - 1)
+                };
+                s.move_point(out_cp, s.point(chosen).at);
+                let step = rate.system(s);
+                next = if step > 0.0 { age + step } else { f64::INFINITY };
+            })
+        }
+        "C_OP_CPOffsetToPercentageBetweenCPs" => {
+            let (a, b) = (d.int("m_nStartCP", 0), d.int("m_nEndCP", 1));
+            let (off_cp, in_cp) = (d.int("m_nOffsetCP", 2), d.int("m_nInputCP", 4));
+            let out_cp = d.int("m_nOuputCP", d.int("m_nOutputCP", 3));
+            let (i0, i1, lean) = (d.num("m_flInputMin", 0.0), d.num("m_flInputMax", 1.0), d.num("m_flInputBias", 0.5));
+            let (radial, scale_off, off) =
+                (d.flag("m_bRadialCheck", true), d.flag("m_bScaleOffset", false), d.vec("m_vecOffset", ZERO));
+            run(move |s| {
+                let (pa, pb, pi) = (s.point(a).at, s.point(b).at, s.point(in_cp).at);
+                let dist = pa.far(pb);
+                let raw = if radial {
+                    pi.far(pa) / dist.max(1e-6)
+                } else {
+                    let way = pb - pa;
+                    if way.squared() < 1e-5 { 0.0 } else { way.dot(pi - pa) / way.squared() }
+                };
+                let mut t = saturate(part(raw, i0, i1));
+                if lean > 0.0 && lean < 1.0 && lean != 0.5 {
+                    t = bias(t, lean);
+                }
+                let scale = if scale_off { dist } else { 1.0 };
+                s.move_point(out_cp, s.point(off_cp).at + off * (t * scale));
+            })
         }
         "C_OP_SetControlPointToVectorExpression" => {
             let (a, b) = (d.vector("m_vInput1", ZERO), d.vector("m_vInput2", ZERO));
@@ -301,8 +390,12 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
                 false
             })
         }
-        // children are on unless one of these turns them off; here they stay on
-        "C_OP_EnableChildrenFromParentParticleCount" | "C_OP_SelectivelyEnableChildren" => run(|_| {}),
+        // children stay on, and editor stubs / world raycasts / player entity CPs do not apply in preview
+        "C_OP_EnableChildrenFromParentParticleCount"
+        | "C_OP_SelectivelyEnableChildren"
+        | "C_OP_ForceControlPointStub"
+        | "C_OP_SetControlPointToImpactPoint"
+        | "C_OP_SetControlPointToPlayer" => run(|_| {}),
         _ => return None,
     })
 }

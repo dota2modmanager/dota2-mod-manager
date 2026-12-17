@@ -294,6 +294,54 @@ pub fn perlin(at: V3) -> f64 {
     lerp(lerp(row(0, 0), row(1, 0), v), lerp(row(0, 1), row(1, 1), v), w)
 }
 
+/// 3D simplex noise using the shared permutation table, about -1 to 1.
+pub fn simplex(at: V3) -> f64 {
+    const F3: f64 = 1.0 / 3.0;
+    const G3: f64 = 1.0 / 6.0;
+    let s = (at.x + at.y + at.z) * F3;
+    let (i, j, k) = ((at.x + s).floor(), (at.y + s).floor(), (at.z + s).floor());
+    let t = (i + j + k) * G3;
+    let (x0, y0, z0) = (at.x - (i - t), at.y - (j - t), at.z - (k - t));
+    let (i1, j1, k1, i2, j2, k2) = if x0 >= y0 {
+        if y0 >= z0 {
+            (1, 0, 0, 1, 1, 0)
+        } else if x0 >= z0 {
+            (1, 0, 0, 1, 0, 1)
+        } else {
+            (0, 0, 1, 1, 0, 1)
+        }
+    } else if y0 < z0 {
+        (0, 0, 1, 0, 1, 1)
+    } else if x0 < z0 {
+        (0, 1, 0, 0, 1, 1)
+    } else {
+        (0, 1, 0, 1, 1, 0)
+    };
+    let (ii, jj, kk) = (i as i64 as usize & 255, j as i64 as usize & 255, k as i64 as usize & 255);
+    let p = |n: usize| PERM[n & 255] as usize;
+    let contrib = |dx: f64, dy: f64, dz: f64, oi: usize, oj: usize, ok: usize| {
+        let w = 0.6 - dx * dx - dy * dy - dz * dz;
+        if w <= 0.0 {
+            return 0.0;
+        }
+        let h = p(p(p(ii + oi) + jj + oj) + kk + ok) as u8;
+        let w2 = w * w;
+        w2 * w2 * gradient(h, dx, dy, dz)
+    };
+    let n0 = contrib(x0, y0, z0, 0, 0, 0);
+    let n1 = contrib(x0 - f64::from(i1) + G3, y0 - f64::from(j1) + G3, z0 - f64::from(k1) + G3, i1 as usize, j1 as usize, k1 as usize);
+    let n2 = contrib(
+        x0 - f64::from(i2) + 2.0 * G3,
+        y0 - f64::from(j2) + 2.0 * G3,
+        z0 - f64::from(k2) + 2.0 * G3,
+        i2 as usize,
+        j2 as usize,
+        k2 as usize,
+    );
+    let n3 = contrib(x0 - 1.0 + 3.0 * G3, y0 - 1.0 + 3.0 * G3, z0 - 1.0 + 3.0 * G3, 1, 1, 1);
+    (32.0 * (n0 + n1 + n2 + n3)).clamp(-1.0, 1.0)
+}
+
 /// Three noises that do not go together, from one place.
 pub fn perlin3(at: V3) -> V3 {
     let second = at + v3(100_000.5, 300_000.25, 9_000_001.0);
@@ -414,9 +462,11 @@ mod tests {
         let mut seen = Vec::new();
         for i in 0..500 {
             let at = v3(f64::from(i) * 0.37 - 80.0, f64::from(i) * 0.11, f64::from(i) * -0.23);
-            for n in [perlin(at), value_noise(at)] {
+            for n in [perlin(at), simplex(at), value_noise(at)] {
                 assert!((-1.001..=1.001).contains(&n), "{n}");
             }
+            // simplex is continuous across small steps
+            assert!((simplex(at) - simplex(at + v3(1e-4, 0.0, 0.0))).abs() < 0.05);
             assert!(curl(at).length() < 4.0);
             assert!(worley(at, 0.875, 1.0).length() < 1.8);
             seen.push(perlin(at));

@@ -1,6 +1,6 @@
 //! Operators that move particles: with control points, bones and paths, by forces, within limits.
 
-use super::born::ZERO;
+use super::born::{pick_at, pick_hitbox_hold, ZERO};
 use super::init::GROUND;
 use super::math::{curl, hash, lerp, part, saturate, value_vector, worley, Quat, ONE, UP, V3};
 use super::op::{each, Op};
@@ -45,6 +45,130 @@ pub fn read(d: Def) -> Option<Op> {
                 if let Hold::Bone(bone, at) = p.hold {
                     p.shift((s.world.body.out(bone, at) - p.now.pos) * grip(p));
                 }
+            })
+        }
+        "C_OP_MoveToHitbox" => {
+            let set = Some(d.text("m_HitboxSetName")).filter(|n| !n.is_empty()).unwrap_or("default").to_lowercase();
+            let (start, end) = (d.num("m_flLifeTimeLerpStart", 0.0), d.num("m_flLifeTimeLerpEnd", 1.0));
+            let (prev_scale, interp) = (d.num("m_flPrevPosScale", 1.0), d.number("m_flInterpolation", 1.0));
+            let use_bones = d.flag("m_bUseBones", false);
+            each(move |p, s| {
+                if !matches!(p.hold, Hold::Bone(..)) {
+                    if let Some((bone, local)) = pick_hitbox_hold(s, &set, ONE, ZERO, use_bones) {
+                        p.hold = Hold::Bone(bone, local);
+                    }
+                }
+                let Hold::Bone(bone, local) = p.hold else { return };
+                let t = if end > start { saturate(part(p.part(), start, end)) } else { 1.0 };
+                let k = saturate(t * interp.get(p, s) * s.strength);
+                let delta = (s.world.body.out(bone, local) - p.now.pos) * k;
+                p.now.pos += delta;
+                p.now.prev += delta * prev_scale;
+            })
+        }
+        "C_OP_ModelDampenMovement" => {
+            let set = Some(d.text("m_HitboxSetName")).filter(|n| !n.is_empty()).unwrap_or("default").to_lowercase();
+            let (bound_box, outside) = (d.flag("m_bBoundBox", false), d.flag("m_bOutside", false));
+            let (offset, drag) = (d.vector("m_vecPosOffset", ZERO), saturate(d.num("m_fDrag", 0.1).min(0.9999999)));
+            each(move |p, s| {
+                if s.world.body.hitboxes.get(&set).is_some_and(|b| !b.is_empty())
+                    && s.world.body.in_hitboxes(&set, p.now.pos - offset.get(p, s), bound_box) != outside
+                {
+                    let keeps = ((1.0 - drag).ln() * 30.0 * s.dt).exp();
+                    p.now.prev = p.now.pos - (p.now.pos - p.now.prev) * keeps;
+                }
+            })
+        }
+        "C_OP_LerpToInitialPosition" => {
+            let (interp, scale) = (d.number("m_flInterpolation", 1.0), d.number("m_flScale", 1.0));
+            let vec_scale = d.vector("m_vecScale", ONE);
+            each(move |p, s| {
+                let c = s.point(plain).at;
+                let target = c + (p.first.pos - c) * vec_scale.get(p, s) * scale.get(p, s);
+                let k = saturate(interp.get(p, s) * s.strength);
+                p.shift((target - p.now.pos) * k);
+            })
+        }
+        "C_OP_MovementSkinnedPositionFromCPSnapshot" => {
+            let (snap_cp, random) = (d.int("m_nSnapshotControlPointNumber", 1), d.flag("m_bRandom", false));
+            let (seed, start, inc) =
+                (d.int("m_nRandomSeed", -1), d.int("m_nSnapShotStartPoint", 0), d.num("m_flIncrement", 1.0));
+            let (rigid, set_normal) = (d.flag("m_bRigid", false), d.flag("m_bSetNormal", false));
+            let (color, alpha, radius) =
+                (d.flag("m_bCopyColor", false), d.flag("m_bCopyAlpha", false), d.flag("m_bSetRadius", false));
+            each(move |p, s| {
+                let held = match &p.hold {
+                    Hold::Snapshot(snap, i) if *i < snap.points.len() => Some((snap.clone(), *i)),
+                    _ => pick_at(p, s, snap_cp, random, seed, start, inc),
+                };
+                let Some((snap, i)) = held else { return };
+                p.shift(s.on_snapshot_with(&snap, i, snap_cp, rigid) - p.now.pos);
+                let pt = &snap.points[i];
+                if color {
+                    pt.color.into_iter().for_each(|v| p.now.put(field::COLOR, v));
+                }
+                if alpha {
+                    pt.alpha.into_iter().for_each(|v| p.now.set(field::ALPHA, v));
+                }
+                if radius {
+                    pt.radius.into_iter().for_each(|v| p.now.set(field::RADIUS, v));
+                }
+                if set_normal {
+                    if let Some(n) = s.on_snapshot_normal(&snap, i, snap_cp, rigid) {
+                        p.now.put(field::NORMAL, n);
+                    }
+                }
+                p.hold = Hold::Snapshot(snap, i);
+            })
+        }
+        "C_OP_MovementMoveAlongSkinnedCPSnapshot" => {
+            let (snap_cp, t_val) = (d.int("m_nSnapshotControlPointNumber", 1), d.number("m_flTValue", 0.0));
+            let set_normal = d.flag("m_bSetNormal", false);
+            each(move |p, s| {
+                let Some(snap) = s.snapshot(snap_cp).filter(|sn| !sn.points.is_empty()) else { return };
+                let last = snap.points.len() - 1;
+                let f = saturate(t_val.get(p, s)) * last as f64;
+                let i0 = (f.floor() as usize).min(last);
+                let i1 = (i0 + 1).min(last);
+                let frac = f - i0 as f64;
+                let to = s.on_snapshot(&snap, i0, snap_cp).lerp(s.on_snapshot(&snap, i1, snap_cp), frac);
+                p.shift(to - p.now.pos);
+                if set_normal {
+                    if let (Some(a), Some(b)) =
+                        (s.on_snapshot_normal(&snap, i0, snap_cp, false), s.on_snapshot_normal(&snap, i1, snap_cp, false))
+                    {
+                        let n = a.lerp(b, frac);
+                        if n.squared() > 0.0 {
+                            p.now.put(field::NORMAL, n.unit());
+                        }
+                    }
+                }
+            })
+        }
+        "C_OP_VelocityMatchingForce" => {
+            let (dir_scale, spd_scale) = (d.num("m_flDirScale", 0.0), d.num("m_flSpdScale", 0.0));
+            Box::new(move |ps, s| {
+                if ps.len() < 2 || s.dt <= 0.0 {
+                    return false;
+                }
+                let avg = ps.iter().fold(ZERO, |acc, p| acc + (p.now.pos - p.now.prev)) * (1.0 / ps.len() as f64);
+                let avg_len = avg.length();
+                if avg_len <= 1e-9 {
+                    return false;
+                }
+                let avg_dir = avg * (1.0 / avg_len);
+                let (dk, sk) = (saturate(dir_scale * s.strength), saturate(spd_scale * s.strength));
+                for p in ps {
+                    let step = p.now.pos - p.now.prev;
+                    let len = step.length();
+                    if len <= 1e-9 {
+                        continue;
+                    }
+                    let dir = (step * (1.0 / len)).lerp(avg_dir, dk);
+                    let dir = if dir.squared() > 1e-12 { dir.unit() } else { avg_dir };
+                    p.now.prev = p.now.pos - dir * lerp(len, avg_len, sk);
+                }
+                false
             })
         }
         // a particle without a place of its own in the point's space has the one it was born at
@@ -224,6 +348,40 @@ pub fn read(d: Def) -> Option<Op> {
                 p.now.prev.x = lerp(p.now.pos.x, p.now.prev.x, k);
                 p.now.prev.y = lerp(p.now.pos.y, p.now.prev.y, k);
                 true
+            })
+        }
+        "C_OP_WorldCollideConstraint" => constraint(|p, _| {
+            if p.now.pos.z >= GROUND {
+                return false;
+            }
+            p.now.pos.z = GROUND;
+            p.now.prev.z = p.now.prev.z.max(GROUND);
+            true
+        }),
+        "C_OP_CollideWithSelf" => {
+            let scale = d.number("m_flRadiusScale", 1.0);
+            Box::new(move |ps, s| {
+                let n = ps.len().min(256);
+                let mut moved = false;
+                for i in 0..n {
+                    let ri = ps[i].now.radius * scale.get(&ps[i], s);
+                    for j in (i + 1)..n {
+                        let min_d = ri + ps[j].now.radius * scale.get(&ps[j], s);
+                        if min_d <= 0.0 {
+                            continue;
+                        }
+                        let v = ps[j].now.pos - ps[i].now.pos;
+                        let d = v.length();
+                        if d < min_d {
+                            let dir = if d > 1e-6 { v * (1.0 / d) } else { UP };
+                            let push = dir * ((min_d - d) * 0.5);
+                            ps[i].now.pos -= push;
+                            ps[j].now.pos += push;
+                            moved = true;
+                        }
+                    }
+                }
+                moved
             })
         }
         "C_OP_RopeSpringConstraint" => rope_spring(d),
@@ -460,8 +618,43 @@ pub fn force(d: Def) -> Option<Op> {
                 p.force += if point >= 0 { s.point(point).turn.turn(v) } else { v };
             })
         }
-        // no wind where a hero stands
-        "C_OP_ExternalWindForce" => Box::new(|_, _| false),
+        "C_OP_TimeVaryingForce" => {
+            let (t0, t1) = (d.num("m_flStartLerpTime", 0.0), d.num("m_flEndLerpTime", 1.0));
+            let (f0, f1) = (d.vec("m_StartingForce", ZERO), d.vec("m_EndingForce", ZERO));
+            each(move |p, s| p.force += f0.lerp(f1, saturate(part(p.age, t0, t1))) * s.strength)
+        }
+        "C_OP_ForceBasedOnDistanceToPlane" => {
+            let (d0, d1) = (d.num("m_flMinDist", 0.0), d.num("m_flMaxDist", 1.0));
+            let (f0, f1) = (d.vec("m_vecForceAtMinDist", ZERO), d.vec("m_vecForceAtMaxDist", ZERO));
+            let normal = d.vec("m_vecPlaneNormal", UP);
+            let normal = if normal.squared() > 0.0 { normal.unit() } else { UP };
+            let (cp, exp) = (d.int("m_nControlPointNumber", 0), d.num("m_flExponent", 1.0).max(0.0));
+            each(move |p, s| {
+                let dist = (p.now.pos - s.point(cp).at).dot(normal);
+                let t = saturate(part(dist, d0, d1)).powf(exp);
+                p.force += f0.lerp(f1, t) * s.strength;
+            })
+        }
+        "C_OP_ParentVortices" => {
+            let (scale, flip) = (d.num("m_flForceScale", 0.0), d.flag("m_bFlipBasedOnYaw", false));
+            let axis = d.vec("m_vecTwistAxis", UP);
+            let axis = if axis.squared() > 0.0 { axis.unit() } else { UP };
+            each(move |p, s| {
+                let Some(parent) = s.node().parent.map(|i| &s.world.nodes[i].particles) else { return };
+                for q in parent {
+                    let way = p.now.pos - q.now.pos;
+                    let r2 = way.squared();
+                    if r2 <= 1e-6 {
+                        continue;
+                    }
+                    let radius = q.now.radius.max(1.0);
+                    let sign = if flip && q.now.yaw < 0.0 { -1.0 } else { 1.0 };
+                    p.force += way.unit().cross(axis) * (scale * sign * s.strength / (1.0 + r2 / (radius * radius)));
+                }
+            })
+        }
+        // no wind or gameplay impulses where a hero stands
+        "C_OP_ExternalWindForce" | "C_OP_ExternalGameImpulseForce" => Box::new(|_, _| false),
         _ => return None,
     })
 }

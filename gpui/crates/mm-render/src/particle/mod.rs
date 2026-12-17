@@ -15,6 +15,8 @@ mod ride;
 pub mod sheet;
 pub mod state;
 mod steer;
+#[cfg(test)]
+mod tail_tests;
 pub mod value;
 
 use serde_json::{Map, Value};
@@ -394,9 +396,20 @@ impl Effect {
         if seconds <= 0.0 {
             return;
         }
+        self.world.age += seconds;
         let now: HashMap<i32, V3> = self.world.points.iter().map(|(i, c)| (*i, c.at)).collect();
-        let speed = |(i, at): (&i32, &V3)| (*i, self.last.get(i).map_or(0.0, |last| at.far(*last) / seconds));
-        self.world.speeds = now.iter().map(speed).collect();
+        let mut speeds = HashMap::with_capacity(now.len());
+        let mut velocities = HashMap::with_capacity(now.len());
+        for (i, at) in &now {
+            let vel = self.last.get(i).map_or(V3::default(), |last| (*at - *last) * (1.0 / seconds));
+            if self.last.get(i).is_some_and(|last| at.far(*last) > 1e-6) {
+                self.world.changed_at.insert(*i, self.world.age);
+            }
+            speeds.insert(*i, vel.length());
+            velocities.insert(*i, vel);
+        }
+        self.world.speeds = speeds;
+        self.world.velocities = velocities;
         self.last = now;
         if !self.machines.is_empty() {
             self.update_one(0, seconds);

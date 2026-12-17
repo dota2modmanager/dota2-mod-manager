@@ -331,6 +331,17 @@ impl Flock {
 
     /// The mesh-group mask a particle selects for `carved`.
     fn particle_mask(&self, carved: &Carved, p: &Particle) -> u64 {
+        if let Some(name) = &p.mesh_group {
+            let needle = name.to_lowercase();
+            if let Some(bit) = carved.model.mesh_group_names.iter().position(|g| {
+                let g = g.to_lowercase();
+                g == needle || g.strip_prefix(&needle).is_some_and(|r| r.starts_with("_#&") || r.starts_with("_@"))
+            }) {
+                if bit < 64 {
+                    return 1u64 << bit;
+                }
+            }
+        }
         match self.group_mode {
             GroupMode::Default => carved.default_mask,
             GroupMode::RawMask(f) => {
@@ -415,15 +426,20 @@ impl Flock {
     /// Its sequence and the frame of it.
     fn moment(&self, carved: &Carved, p: &Particle, s: &Scope) -> (usize, f64) {
         let sequences = &carved.motions.sequences;
-        let named = sequences.iter().position(|q| q.activities.contains(&self.activity));
+        let by_particle = p
+            .seq_name
+            .as_deref()
+            .and_then(|name| sequences.iter().position(|q| q.name.eq_ignore_ascii_case(name)));
+        let named = by_particle.or_else(|| sequences.iter().position(|q| q.activities.contains(&self.activity)));
         let sequence = named.unwrap_or_else(|| {
             let raw = self.anim_field.map_or(0.0, |f| p.now.number(f));
             let idx = if raw.is_finite() && raw >= 0.0 { raw as usize } else { 0 };
             idx % sequences.len().max(1)
         });
+        let elapsed = if by_particle.is_some() { (p.age - p.seq_start).max(0.0) } else { p.age };
         let frame = match self.frame {
             Some(f) => p.now.number(f),
-            None => p.age * self.rate.get(p, s) * self.paced.map_or(1.0, |f| p.now.number(f)),
+            None => elapsed * self.rate.get(p, s) * self.paced.map_or(1.0, |f| p.now.number(f)),
         };
         (sequence, if frame.is_finite() { frame } else { 0.0 })
     }
@@ -732,5 +748,36 @@ mod tests {
         let flock_loop = Flock::read(&Def { map: looping.as_object().unwrap(), reading: &reading }, &mut |_| Some(dummy.clone())).unwrap();
         assert!(flock_loop.looping);
         assert_eq!(sample_frame(7.0, 4.0, flock_loop.looping), 3.0);
+    }
+
+    #[test]
+    fn named_mesh_group_and_sequence_override_model_defaults() {
+        let model = Model {
+            meshes: vec![mesh("a", 1, 0x1), mesh("b", 1, 0x2)],
+            mesh_groups: 0x1,
+            mesh_group_names: vec!["default_@0_#&rock0".into(), "default_@1_#&rock1".into()],
+            ..Model::default()
+        };
+        let mut motions = Animations::default();
+        motions.sequences = vec![
+            crate::animation::Sequence { name: "bind".into(), activities: vec![], looping: true, clips: vec![] },
+            crate::animation::Sequence { name: "idle_a".into(), activities: vec![], looping: true, clips: vec![] },
+        ];
+        let carved = Rc::new(Carved::from_model(model, motions).unwrap());
+        let raw = json!({ "m_ModelList": [{ "m_model": "models/test.vmdl" }], "m_flAnimationRate": 10.0 });
+        let reading = Reading::default();
+        let d = Def { map: raw.as_object().unwrap(), reading: &reading };
+        let flock = Flock::read(&d, &mut |_| Some(carved.clone())).unwrap();
+        let mut world = crate::particle::state::World::new(1);
+        world.nodes.push(Default::default());
+        let scope = Scope { world: &mut world, me: 0, dt: 0.05, strength: 1.0 };
+        let mut p = Particle::new(Fields::default(), 0, 1.5);
+        p.mesh_group = Some("default_@1".into());
+        p.seq_name = Some("idle_a".into());
+        p.seq_start = 0.5;
+        assert_eq!(flock.particle_mask(&carved, &p), 0x2);
+        let (seq, frame) = flock.moment(&carved, &p, &scope);
+        assert_eq!(seq, 1);
+        assert!((frame - 10.0).abs() < 1e-6, "frame counts from seq_start: {frame}");
     }
 }

@@ -1,6 +1,7 @@
 //! Operators that change a particle's attributes as it lives. Where the file leaves a parameter out,
 //! the game's default stands.
 
+use std::collections::HashSet;
 use std::f64::consts::PI;
 
 use super::born::ZERO;
@@ -78,6 +79,42 @@ pub fn read(d: Def) -> Option<Op> {
         "C_OP_AlphaDecay" => {
             let min = d.num("m_flMinAlpha", 0.0);
             each(move |p, _| p.dead |= p.now.alpha <= min && p.age > 0.0)
+        }
+        "C_OP_DecayMaintainCount" => {
+            let (count, snap) = (d.num("m_nParticlesToMaintain", 100.0), d.int("m_nSnapshotControlPoint", -1));
+            let (scale, newest) = (d.number("m_flScale", 1.0), d.flag("m_bKillNewest", false));
+            Box::new(move |ps, s| {
+                let base = if snap >= 0 {
+                    s.snapshot(snap).map_or(count, |sn| sn.points.len() as f64)
+                } else {
+                    count
+                };
+                let target = base * scale.system(s);
+                let keep = if target.is_finite() { target.max(0.0).round() as usize } else { 0 };
+                let alive = ps.iter().filter(|p| !p.dead).count();
+                let mut drop = alive.saturating_sub(keep);
+                if drop == 0 {
+                    return false;
+                }
+                if newest {
+                    for p in ps.iter_mut().rev().filter(|p| !p.dead) {
+                        p.dead = true;
+                        drop -= 1;
+                        if drop == 0 {
+                            break;
+                        }
+                    }
+                } else {
+                    for p in ps.iter_mut().filter(|p| !p.dead) {
+                        p.dead = true;
+                        drop -= 1;
+                        if drop == 0 {
+                            break;
+                        }
+                    }
+                }
+                false
+            })
         }
         "C_OP_FadeInSimple" => {
             let (time, out) = (d.num("m_flFadeInTime", 0.25), out(field::ALPHA));
@@ -232,6 +269,21 @@ pub fn read(d: Def) -> Option<Op> {
                 }
             })
         }
+        "C_OP_RampScalarSplineSimple" => {
+            let (rate, f) = (d.num("m_Rate", 0.0), d.field("m_nField", field::RADIUS));
+            let (from, till) = pair(d, "m_flStartTime", "m_flEndTime", 1.0);
+            let eases_out = d.flag("m_bEaseOut", false);
+            each(move |p, s| {
+                let t = p.part();
+                if t < from || t >= till {
+                    return;
+                }
+                let u = if from >= 0.0 && till > from && till < 1e6 { saturate(part(t, from, till)) } else { saturate(t) };
+                let k = if eases_out { 2.0 * (1.0 - u) } else { 2.0 * u };
+                let v = p.now.number(f) + rate * s.dt * s.strength * k;
+                p.now.set(f, bound(f, if f == field::RADIUS { v.max(0.0) } else { v }));
+            })
+        }
         "C_OP_SpinUpdate" => each(|p, s| p.now.roll += p.now.roll_speed * s.dt * s.strength),
         "C_OP_Spin" => {
             let [rate, min] = ["m_nSpinRateDegrees", "m_nSpinRateMinDegrees"].map(|k| d.num(k, 0.0).to_radians());
@@ -283,6 +335,19 @@ pub fn read(d: Def) -> Option<Op> {
                 p.now.set(out, lerp(p.now.number(out), v, k.get(p, s)));
             })
         }
+        "C_OP_SetFloatCollection" => {
+            let (value, out) = (d.number("m_InputValue", 0.0), d.field("m_nOutputField", field::RADIUS));
+            let (method, k) = (d.method(), d.number("m_Lerp", 1.0));
+            Box::new(move |ps, s| {
+                let raw = value.system(s);
+                let base = if method.scales() { raw } else { kept(out, raw) };
+                for p in ps {
+                    let v = method.number(p, out, base, s.dt);
+                    p.now.set(out, lerp(p.now.number(out), v, k.get(p, s)));
+                }
+                false
+            })
+        }
         "C_OP_SetVec" => {
             let (value, out) = (d.vector("m_InputValue", ZERO), d.field("m_nOutputField", field::COLOR));
             let (method, k) = (d.method(), d.number("m_Lerp", 1.0));
@@ -329,6 +394,14 @@ pub fn read(d: Def) -> Option<Op> {
             each(move |p, s| {
                 let v = p.now.number(out).max(low.get(p, s)).min(high.get(p, s));
                 p.now.set(out, v);
+            })
+        }
+        "C_OP_ClampVector" => {
+            let (low, high) = (d.vector("m_vecOutputMin", ZERO), d.vector("m_vecOutputMax", ONE));
+            let out = out(field::POSITION);
+            each(move |p, s| {
+                let (a, b, cur) = (low.get(p, s), high.get(p, s), p.now.vector(out));
+                p.now.put(out, V3::of(|i| cur.at(i).clamp(a.at(i).min(b.at(i)), a.at(i).max(b.at(i)))));
             })
         }
         "C_OP_CycleScalar" => cycle(d),
@@ -449,22 +522,27 @@ pub fn read(d: Def) -> Option<Op> {
             })
         }
         "C_OP_DistanceToCP" | "C_OP_DistanceToTransform" => distance(d),
-        "C_OP_DistanceBetweenTransforms" => {
-            let (a, b) = (d.point("m_TransformStart", ""), d.point("m_TransformEnd", ""));
+        "C_OP_DistanceBetweenTransforms" | "C_OP_DistanceBetweenCPs" => {
+            let (a, b) = if d.class() == "C_OP_DistanceBetweenCPs" {
+                (d.int("m_nStartCP", 0), d.int("m_nEndCP", 1))
+            } else {
+                (d.point("m_TransformStart", ""), d.point("m_TransformEnd", ""))
+            };
             let input = [d.number("m_flInputMin", 0.0), d.number("m_flInputMax", 128.0)];
             let output = [d.number("m_flOutputMin", 0.0), d.number("m_flOutputMax", 1.0)];
             let (out, method) = (out(field::RADIUS), d.method());
             each(move |p, s| {
                 let far = s.point(a).at.far(s.point(b).at);
                 let ([i0, i1], [o0, o1]) = (both(&input, p, s), both(&output, p, s));
-                let v = lerp(o0, o1, saturate((far - i0) / span(i0, i1)));
+                let v = lerp(bound(out, o0), bound(out, o1), saturate((far - i0) / span(i0, i1)));
                 let v = method.number(p, out, v, s.dt);
                 p.now.set(out, lerp(p.now.number(out), v, s.strength));
             })
         }
-        "C_OP_PercentageBetweenCPs" | "C_OP_PercentageBetweenTransforms" | "C_OP_PercentageBetweenTransformsVector" => {
-            percentage(d)
-        }
+        "C_OP_PercentageBetweenCPs"
+        | "C_OP_PercentageBetweenCPsVector"
+        | "C_OP_PercentageBetweenTransforms"
+        | "C_OP_PercentageBetweenTransformsVector" => percentage(d),
         "C_OP_RemapCPtoScalar" => {
             let (point, part) = (d.int("m_nCPInput", 0), d.int("m_nField", 0).clamp(0, 2) as usize);
             let (a, b) = pair(d, "m_flInputMin", "m_flInputMax", 1.0);
@@ -524,14 +602,97 @@ pub fn read(d: Def) -> Option<Op> {
                 }
             })
         }
-        "C_OP_RemapTransformOrientationToYaw" => {
-            let (point, out) = (d.point("m_TransformInput", ""), out(field::YAW));
+        "C_OP_RemapTransformOrientationToYaw" | "C_OP_RemapCPOrientationToYaw" => {
+            let (point, out) = (d.point("m_TransformInput", "m_nCP"), out(field::YAW));
             let off = d.num("m_flRotOffset", 0.0).to_radians() + std::f64::consts::PI;
             let k = d.num("m_flSpinStrength", 1.0);
             each(move |p, s| {
                 let f = s.point(point).forward();
                 let now = p.now.number(out);
                 p.now.set(out, now + (f.y.atan2(f.x) + off - now) * s.strength * k);
+            })
+        }
+        "C_OP_RemapCPVelocityToVector" => {
+            let (point, out) = (d.int("m_nControlPoint", 0), out(field::NORMAL));
+            let (scale, unit) = (d.num("m_flScale", 1.0), d.flag("m_bNormalize", false));
+            each(move |p, s| {
+                let v = s.world.velocities.get(&point).copied().unwrap_or(ZERO);
+                if !unit {
+                    p.now.put(out, v * scale);
+                } else if v.squared() > 0.0 {
+                    p.now.put(out, v.unit() * scale);
+                }
+            })
+        }
+        "C_OP_CalculateVectorAttribute" => calc_vector(d),
+        "C_OP_RemapCrossProductOfTwoVectorsToVector" => {
+            let (a, b) = (d.vector("m_InputVec1", ZERO), d.vector("m_InputVec2", ZERO));
+            let (out, unit) = (out(field::NORMAL), d.flag("m_bNormalize", true));
+            each(move |p, s| {
+                let v = a.get(p, s).cross(b.get(p, s));
+                p.now.put(out, if unit && v.squared() > 0.0 { v.unit() } else { v });
+            })
+        }
+        "C_OP_PointVectorAtNextParticle" => {
+            let (out, interp) = (out(field::NORMAL), d.number("m_flInterpolation", 1.0));
+            Box::new(move |ps, s| {
+                if ps.len() < 2 {
+                    return false;
+                }
+                let positions: Vec<V3> = ps.iter().map(|p| p.now.pos).collect();
+                for (i, p) in ps.iter_mut().enumerate() {
+                    let dir = if i + 1 < positions.len() {
+                        positions[i + 1] - positions[i]
+                    } else {
+                        positions[i] - positions[i - 1]
+                    };
+                    if dir.squared() > 0.0 {
+                        let k = saturate(interp.get(p, s) * s.strength);
+                        p.now.put(out, p.now.vector(out).lerp(dir.unit(), k));
+                    }
+                }
+                false
+            })
+        }
+        "C_OP_ControlpointLight" => cp_light(d),
+        "C_OP_RemapNamedModelSequenceOnceTimed" => {
+            let names = |key: &str| -> Vec<String> {
+                d.get(key)
+                    .and_then(serde_json::Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|v| v.as_str().map(String::from))
+                    .collect()
+            };
+            let (ins, outs) = (names("m_inNames"), names("m_outNames"));
+            let (at, prop) = (d.num("m_flRemapTime", 0.0), d.flag("m_bProportional", false));
+            each(move |p, _| {
+                if p.seq_remapped || (if prop { p.part() } else { p.age }) < at {
+                    return;
+                }
+                if let Some(cur) = p.seq_name.as_deref() {
+                    if let Some(k) = ins.iter().position(|n| n.eq_ignore_ascii_case(cur)) {
+                        if let Some(next) = outs.get(k) {
+                            p.seq_name = Some(next.clone());
+                            p.seq_start = p.age;
+                        }
+                    }
+                }
+                p.seq_remapped = true;
+            })
+        }
+        "C_OP_RemapScalarOnceTimed" => {
+            let (from, out) = (d.field("m_nFieldInput", field::RADIUS), out(field::RADIUS));
+            let (a, b) = pair(d, "m_flInputMin", "m_flInputMax", 1.0);
+            let (low, high) = pair(d, "m_flOutputMin", "m_flOutputMax", 1.0);
+            let (at, prop) = (d.num("m_flRemapTime", 0.0), d.flag("m_bProportional", false));
+            let mut done: HashSet<i64> = HashSet::new();
+            each(move |p, _| {
+                if (if prop { p.part() } else { p.age }) < at || !done.insert(p.born) {
+                    return;
+                }
+                let v = bound(out, remap(p.now.number(from), a, b, low, high));
+                p.now.set(out, v);
             })
         }
         // the way it goes, as a turn
@@ -577,6 +738,15 @@ pub fn read(d: Def) -> Option<Op> {
                 let (c, n) = (s.point(point), way.system(s));
                 let n = if local { c.turn.turn(n) } else { n }.unit();
                 p.dead |= n.dot(p.now.pos - (c.at - n * off)) < 0.0;
+            })
+        }
+        "C_OP_ModelCull" => {
+            let set = Some(d.text("m_HitboxSetName")).filter(|n| !n.is_empty()).unwrap_or("default").to_lowercase();
+            let (bound_box, outside) = (d.flag("m_bBoundBox", false), d.flag("m_bCullOutside", false));
+            each(move |p, s| {
+                if s.world.body.hitboxes.get(&set).is_some_and(|b| !b.is_empty()) {
+                    p.dead |= s.world.body.in_hitboxes(&set, p.now.pos, bound_box) != outside;
+                }
             })
         }
         "C_OP_EndCapDecay" => each(|p, s| {
@@ -641,8 +811,12 @@ pub fn read(d: Def) -> Option<Op> {
                 p.now.set(out, lerp(p.now.number(out), v, s.strength));
             })
         }
-        // it aligns normals with the snapshot's as the model moves; sprites do not show it
-        "C_OP_NormalLock" | "C_OP_RemapSpeed" => Box::new(|_, _| false),
+        // screen/occlusion visibility and snapshot-only normal locks have no effect on a standing hero preview
+        "C_OP_NormalLock"
+        | "C_OP_RemapSpeed"
+        | "C_OP_DecayOffscreen"
+        | "C_OP_RemapVisibilityScalar"
+        | "C_OP_RemapCPVisibilityToScalar" => Box::new(|_, _| false),
         _ => return None,
     })
 }
@@ -757,12 +931,12 @@ fn distance(d: Def) -> Op {
 }
 
 fn percentage(d: Def) -> Op {
-    let older = d.class() == "C_OP_PercentageBetweenCPs";
+    let older = d.class().contains("CPs");
     let vectors = d.class().ends_with("Vector");
-    let or = if older {
-        field::ALPHA
-    } else if vectors {
+    let or = if vectors {
         field::COLOR
+    } else if older {
+        field::ALPHA
     } else {
         field::RADIUS
     };
@@ -836,6 +1010,78 @@ fn scalar_expression(d: Def) -> Op {
             other => s.strength * scalar(other, a, b),
         };
         p.now.set(out, method.number(p, out, v, s.dt));
+    })
+}
+
+fn calc_vector(d: Def) -> Op {
+    let start = d.vec("m_vStartValue", ZERO);
+    let (f1, s1) = (d.field("m_nFieldInput1", field::POSITION), d.num("m_flInputScale1", 1.0));
+    let (f2, s2) = (d.field("m_nFieldInput2", field::POSITION), d.num("m_flInputScale2", 0.0));
+    let (cp, cp_off) = d.inner("m_nControlPointInput1").map_or((0, ZERO), |c| {
+        let idx = c
+            .get("m_controlPointNameString")
+            .and_then(|v| v.as_i64().or_else(|| v.as_str()?.parse().ok()))
+            .unwrap_or(0) as i32;
+        (idx, c.vec("m_vOffsetFromControlPoint", ZERO))
+    });
+    let cp_scale = d.num("m_flControlPointScale1", -1.0);
+    let out = d.field("m_nFieldOutput", field::NORMAL);
+    each(move |p, s| {
+        let v = start + p.now.vector(f1) * s1 + p.now.vector(f2) * s2 + (s.point(cp).at + cp_off) * cp_scale;
+        p.now.put(out, if out == field::NORMAL && v.squared() > 0.0 { v.unit() } else { v });
+    })
+}
+
+fn cp_light(d: Def) -> Op {
+    struct Light {
+        cp: i32,
+        offset: V3,
+        color: V3,
+        fifty: f64,
+        zero: f64,
+    }
+    let lights: Vec<Light> = (1..=4)
+        .filter_map(|i| {
+            let (fifty, zero) = (d.num(&format!("m_LightFiftyDist{i}"), 0.0), d.num(&format!("m_LightZeroDist{i}"), 0.0));
+            let has_color = d.get(&format!("m_LightColor{i}")).is_some();
+            if !has_color || (fifty <= 0.0 && zero <= 0.0) {
+                return None;
+            }
+            Some(Light {
+                cp: d.int(&format!("m_nControlPoint{i}"), 0),
+                offset: d.vec(&format!("m_vecCPOffset{i}"), ZERO),
+                color: d.color(&format!("m_LightColor{i}")),
+                fifty,
+                zero,
+            })
+        })
+        .collect();
+    let (use_normal, hlambert) = (d.flag("m_bUseNormal", false), d.flag("m_bUseHLambert", true));
+    let (clamp_lower, scale) = (d.flag("m_bClampLowerRange", false), d.num("m_flScale", 1.0));
+    each(move |p, s| {
+        if lights.is_empty() {
+            return;
+        }
+        let mut sum = ZERO;
+        for l in &lights {
+            let to = s.point(l.cp).at + l.offset - p.now.pos;
+            let dist = to.length();
+            if l.zero > 0.0 && dist >= l.zero {
+                continue;
+            }
+            let mut att = if l.fifty > 0.0 { 1.0 / (1.0 + (dist / l.fifty).powi(2)) } else { 1.0 };
+            if l.zero > 0.0 {
+                att *= saturate(1.0 - (dist / l.zero).powi(2));
+            }
+            if use_normal && dist > 1e-6 {
+                let ndotl = p.now.normal.unit().dot(to * (1.0 / dist));
+                att *= if hlambert { (ndotl * 0.5 + 0.5).powi(2) } else { ndotl.max(0.0) };
+            }
+            sum += l.color * (att * scale);
+        }
+        let lit = (p.first.color * sum).map(saturate);
+        let next = if clamp_lower { (p.now.color + lit).map(saturate) } else { p.now.color.lerp(lit, s.strength.min(1.0)) };
+        p.now.put(field::COLOR, next);
     })
 }
 

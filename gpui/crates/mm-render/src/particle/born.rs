@@ -84,7 +84,7 @@ pub fn velocity_from_point(d: Def) -> Init {
 }
 
 /// The point of a snapshot a particle is born on.
-fn pick_at(
+pub(super) fn pick_at(
     p: &Particle,
     s: &Scope,
     point: i32,
@@ -307,5 +307,130 @@ pub fn scalar_to_vector(d: Def) -> Init {
             _ => v,
         };
         p.now.put(out, method.vector(p, out, v, s.dt));
+    })
+}
+
+/// Picks a random hitbox (or joint) on the model and returns `(bone, local_pos)`.
+pub(super) fn pick_hitbox_hold(s: &Scope, set: &str, scale: V3, dir_bias: V3, use_bones: bool) -> Option<(usize, V3)> {
+    let body = &s.world.body;
+    let pick = |count: usize| ((s.random() * count as f64) as usize).min(count.saturating_sub(1));
+    if !use_bones {
+        if let Some(boxes) = body.hitboxes.get(set).filter(|b| !b.is_empty()) {
+            let b = &boxes[pick(boxes.len())];
+            if let Some(bone) = body.bone(&b.bone) {
+                let half = (b.max - b.min) * 0.5 * scale;
+                let local = (b.min + b.max) * 0.5 + s.in_box(-half, half) + half * dir_bias;
+                return Some((bone, local));
+            }
+        }
+    }
+    let &bone = body.joints.get(pick(body.joints.len()))?;
+    Some((bone, ZERO))
+}
+
+pub fn set_hitbox_to_model(d: Def) -> Init {
+    let set = Some(d.text("m_HitboxSetName")).filter(|n| !n.is_empty()).unwrap_or("default").to_lowercase();
+    let (scale, dir_bias) = (d.vector("m_vecHitBoxScale", ONE), d.vec("m_vecDirectionBias", ZERO));
+    let use_bones = d.flag("m_bUseBones", false);
+    Box::new(move |p, s| {
+        if let Some((bone, local)) = pick_hitbox_hold(s, &set, scale.get(p, s), dir_bias, use_bones) {
+            p.hold = Hold::Bone(bone, local);
+        }
+    })
+}
+
+pub fn set_hitbox_to_closest(d: Def) -> Init {
+    let set = Some(d.text("m_HitboxSetName")).filter(|n| !n.is_empty()).unwrap_or("default").to_lowercase();
+    let scale = d.vector("m_vecHitBoxScale", ONE);
+    let (use_bones, closest_point) = (d.flag("m_bUseBones", false), d.flag("m_bUseClosestPointOnHitbox", false));
+    Box::new(move |p, s| {
+        let body = &s.world.body;
+        let sc = scale.get(p, s);
+        let mut best: Option<(f64, usize, V3)> = None;
+        if !use_bones {
+            if let Some(boxes) = body.hitboxes.get(&set) {
+                for b in boxes {
+                    let Some(bone) = body.bone(&b.bone) else { continue };
+                    let local = body.inward(bone, p.now.pos);
+                    let center = (b.min + b.max) * 0.5;
+                    let half = (b.max - b.min) * 0.5 * sc;
+                    let clamped = V3::of(|i| {
+                        let (lo, hi) = (center.at(i) - half.at(i).abs(), center.at(i) + half.at(i).abs());
+                        local.at(i).clamp(lo, hi)
+                    });
+                    let dist = body.out(bone, clamped).far(p.now.pos);
+                    if best.is_none_or(|b| dist < b.0) {
+                        best = Some((dist, bone, if closest_point { clamped } else { center }));
+                    }
+                }
+            }
+        }
+        if best.is_none() {
+            for &bone in &body.joints {
+                let dist = body.out(bone, ZERO).far(p.now.pos);
+                if best.is_none_or(|b| dist < b.0) {
+                    best = Some((dist, bone, ZERO));
+                }
+            }
+        }
+        if let Some((_, bone, local)) = best {
+            p.hold = Hold::Bone(bone, local);
+        }
+    })
+}
+
+pub fn velocity_from_hitbox(d: Def) -> Init {
+    let (v0, v1) = (d.num("m_flVelocityMin", 0.0), d.num("m_flVelocityMax", 0.0));
+    let cp = d.int("m_nControlPointNumber", 0);
+    let set = Some(d.text("m_HitboxSetName")).filter(|n| !n.is_empty()).unwrap_or("default").to_lowercase();
+    let use_bones = d.flag("m_bUseBones", false);
+    Box::new(move |p, s| {
+        let body = &s.world.body;
+        let origin = if let Hold::Bone(bone, _) = p.hold {
+            body.out(bone, ZERO)
+        } else if !use_bones && body.hitboxes.get(&set).is_some_and(|b| !b.is_empty()) {
+            let boxes = &body.hitboxes[&set];
+            boxes
+                .iter()
+                .filter_map(|b| {
+                    let bone = body.bone(&b.bone)?;
+                    let c = body.out(bone, (b.min + b.max) * 0.5);
+                    Some((c.far(p.now.pos), c))
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map_or_else(|| s.point(cp).at, |(_, c)| c)
+        } else {
+            body.joints
+                .iter()
+                .map(|&bone| body.out(bone, ZERO))
+                .min_by(|a, b| a.far(p.now.pos).total_cmp(&b.far(p.now.pos)))
+                .unwrap_or_else(|| s.point(cp).at)
+        };
+        let way = p.now.pos - origin;
+        let dir = if way.squared() > 1e-8 { way.unit() } else { s.in_ball().0 };
+        p.velocity += dir * s.between(v0, v1);
+    })
+}
+
+pub fn on_grid(d: Def) -> Init {
+    let counts = ["m_nXCount", "m_nYCount", "m_nZCount"].map(|k| d.number(k, 1.0));
+    let spacing = ["m_nXSpacing", "m_nYSpacing", "m_nZSpacing"].map(|k| d.number(k, 0.0));
+    let (cp, local, center) =
+        (d.int("m_nControlPointNumber", 0), d.flag("m_bLocalSpace", false), d.flag("m_bCenter", false));
+    Box::new(move |p, s| {
+        let [nx, ny, nz] = [0, 1, 2].map(|i| {
+            let v = counts[i].get(p, s);
+            if v.is_finite() { (v.round() as i64).max(1) } else { 1 }
+        });
+        let [sx, sy, sz] = [0, 1, 2].map(|i| spacing[i].get(p, s));
+        let total = nx.saturating_mul(ny).saturating_mul(nz).max(1);
+        let idx = p.born.rem_euclid(total);
+        let (ix, iy, iz) = (idx % nx, (idx / nx) % ny, idx / (nx * ny));
+        let mut at = v3(ix as f64 * sx, iy as f64 * sy, iz as f64 * sz);
+        if center {
+            at -= v3((nx - 1) as f64 * 0.5 * sx, (ny - 1) as f64 * 0.5 * sy, (nz - 1) as f64 * 0.5 * sz);
+        }
+        let c = s.point(cp);
+        p.put_at(if local { c.out(at) } else { c.at + at });
     })
 }

@@ -400,6 +400,14 @@ impl Effects {
         }
     }
 
+    /// Updates the camera position read by `PVEC_TYPE_CLOSEST_CAMERA_POSITION`.
+    pub fn set_camera(&mut self, at: [f32; 3]) {
+        let pos = v3(f64::from(at[0]), f64::from(at[1]), f64::from(at[2]));
+        for r in &mut self.running {
+            r.effect.world.camera = pos;
+        }
+    }
+
     /// Goes on by a time. `stands` are everyone's bones on the stage, the hero's first, and `root` is
     /// where the hero's origin is.
     pub fn update(&mut self, seconds: f64, all: &Wearers, stands: &[Vec<Rows>], root: &Rows) {

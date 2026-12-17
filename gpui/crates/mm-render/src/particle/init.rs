@@ -2,8 +2,8 @@
 //! the game's default stands.
 
 use super::born::{
-    at_height, epitrochoid, from_snapshot, on_snapshot, ring, scalar_to_vector, sequential_path, sphere,
-    velocity_from_point, ZERO,
+    at_height, epitrochoid, from_snapshot, on_grid, on_snapshot, ring, scalar_to_vector, sequential_path,
+    set_hitbox_to_closest, set_hitbox_to_model, sphere, velocity_from_hitbox, velocity_from_point, ZERO,
 };
 use super::math::{hash, lerp, perlin, perlin3, remap, saturate, v3, value_noise, Quat, FORWARD, ONE, UP, V3};
 use super::op;
@@ -22,10 +22,22 @@ pub fn writes(d: Def) -> Vec<u8> {
     match d.class() {
         "C_INIT_InitFloat" | "C_INIT_InitFloatCollection" => vec![d.field("m_nOutputField", RADIUS)],
         "C_INIT_InitVec" => vec![d.field("m_nOutputField", COLOR)],
-        "C_INIT_RandomColor" | "C_INIT_RemapCPtoVector" | "C_INIT_RemapTransformToVector" => vec![out(COLOR)],
+        "C_INIT_RandomColor"
+        | "C_INIT_ColorLitPerParticle"
+        | "C_INIT_RemapCPtoVector"
+        | "C_INIT_RemapTransformToVector" => vec![out(COLOR)],
         "C_INIT_RandomSequence" => vec![SEQUENCE],
+        "C_INIT_RandomNamedModelSequence" => vec![out(SEQUENCE)],
+        "C_INIT_RandomNamedModelMeshGroup" => vec![],
+        "C_INIT_RemapParticleCountToNamedModelSequenceScalar" => vec![out(SEQUENCE)],
         "C_INIT_RandomYawFlip" => vec![YAW],
-        "C_INIT_InitialVelocityNoise" | "C_INIT_VelocityFromCP" | "C_INIT_VelocityRadialRandom" => vec![PREVIOUS],
+        "C_INIT_InitialVelocityNoise"
+        | "C_INIT_VelocityFromCP"
+        | "C_INIT_VelocityRadialRandom"
+        | "C_INIT_InitialVelocityFromHitbox" => vec![PREVIOUS],
+        "C_INIT_SetHitboxToModel" | "C_INIT_SetHitboxToClosest" => vec![ON_HITBOX],
+        "C_INIT_LifespanFromVelocity" => vec![LIFE],
+        "C_INIT_MoveBetweenPoints" => vec![PREVIOUS, LIFE],
         "C_INIT_NormalAlignToCP" => vec![NORMAL],
         "C_INIT_RemapParticleCountToScalar" | "C_INIT_DistanceToCPInit" | "C_INIT_CreationNoise" => vec![out(RADIUS)],
         "C_INIT_InheritFromParentParticles" | "C_INIT_RemapInitialCPDirectionToRotation" => vec![out(ROLL)],
@@ -43,7 +55,9 @@ pub fn writes(d: Def) -> Vec<u8> {
         "C_INIT_SetAttributeToScalarExpression" => vec![d.field("m_nOutputField", RADIUS)],
         "C_INIT_SetVectorAttributeToVectorExpression" => vec![d.field("m_nOutputField", COLOR)],
         "C_INIT_Orient2DRelToCP" => vec![out(YAW)],
-        "C_INIT_RemapInitialDirectionToCPToVector" => vec![out(POSITION)],
+        "C_INIT_RemapInitialDirectionToCPToVector" | "C_INIT_RemapInitialDirectionToTransformToVector" => {
+            vec![out(POSITION)]
+        }
         "C_INIT_VelocityFromNormal" => vec![PREVIOUS],
         "C_INIT_AgeNoise" => vec![CREATED],
         "C_INIT_RemapScalarToVector" => vec![out(POSITION), PREVIOUS],
@@ -89,7 +103,7 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
                 p.now.put(out, v);
             })
         }
-        "C_INIT_RandomColor" => {
+        "C_INIT_RandomColor" | "C_INIT_ColorLitPerParticle" => {
             let (a, b, out) = (d.color("m_ColorMin"), d.color("m_ColorMax"), out(field::COLOR));
             Box::new(move |p, s| p.now.put(out, a.lerp(b, s.random())))
         }
@@ -120,6 +134,57 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
         }
         "C_INIT_RandomSequence" => random_sequence(d, field::SEQUENCE),
         "C_INIT_RandomSecondSequence" => random_sequence(d, field::SEQUENCE2),
+        "C_INIT_RandomNamedModelSequence" => {
+            let names = string_list(d, "m_names");
+            let linear = d.flag("m_bLinear", false);
+            Box::new(move |p, s| {
+                if let Some(name) = pick_name(&names, p.born, linear, s) {
+                    p.seq_name = Some(name);
+                    p.seq_start = 0.0;
+                    p.seq_remapped = false;
+                }
+            })
+        }
+        "C_INIT_RandomNamedModelMeshGroup" => {
+            let names = string_list(d, "m_names");
+            let linear = d.flag("m_bLinear", false);
+            Box::new(move |p, s| {
+                if let Some(name) = pick_name(&names, p.born, linear, s) {
+                    p.mesh_group = Some(name);
+                }
+            })
+        }
+        "C_INIT_RemapParticleCountToNamedModelSequenceScalar" => {
+            let mut range = Range::read(d, ["m_nInputMin", "m_nInputMax"], 1.0);
+            if d.get("m_nFieldOutput").is_none() {
+                range.out = field::SEQUENCE;
+            }
+            let min_name = d.text("m_outputMinName").to_string();
+            let max_name = d.text("m_outputMaxName").to_string();
+            Box::new(move |p, s| {
+                let x = p.born as f64;
+                let (a, b) = (range.input[0].get(p, s), range.input[1].get(p, s));
+                if range.only_within && !(a..=b).contains(&x) {
+                    return;
+                }
+                range.give(p, s, x);
+                let picked = if !min_name.is_empty() && !max_name.is_empty() {
+                    let t = if a == b { 0.0 } else { saturate((x - a) / (b - a)) };
+                    Some(if t < 0.5 { &min_name } else { &max_name })
+                } else if !min_name.is_empty() {
+                    Some(&min_name)
+                } else if !max_name.is_empty() {
+                    Some(&max_name)
+                } else {
+                    None
+                };
+                if let Some(name) = picked {
+                    p.seq_name = Some(name.clone());
+                    p.seq_start = 0.0;
+                    p.seq_remapped = false;
+                }
+            })
+        }
         "C_INIT_RandomYawFlip" => {
             let percent = d.num("m_flPercent", 0.5);
             Box::new(move |p, s| {
@@ -311,6 +376,44 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
             p.put_at(at);
         }),
         "C_INIT_CreateOnModelAtHeight" => at_height(d),
+        "C_INIT_SetHitboxToModel" => set_hitbox_to_model(d),
+        "C_INIT_SetHitboxToClosest" => set_hitbox_to_closest(d),
+        "C_INIT_InitialVelocityFromHitbox" => velocity_from_hitbox(d),
+        "C_INIT_CreateOnGrid" => on_grid(d),
+        "C_INIT_LifespanFromVelocity" => {
+            let max_trace = d.num("m_flMaxTraceLength", 1000.0).max(0.0);
+            Box::new(move |p, _| {
+                if p.velocity.z < -1e-4 && p.now.pos.z > GROUND {
+                    let t = (p.now.pos.z - GROUND) / -p.velocity.z;
+                    if p.velocity.length() * t <= max_trace {
+                        p.now.life = p.now.life.min(t);
+                    }
+                }
+            })
+        }
+        "C_INIT_MoveBetweenPoints" => {
+            let (s0, s1) = (d.number("m_flSpeedMin", 1.0), d.number("m_flSpeedMax", 1.0));
+            let (spread, start_off) = (d.number("m_flEndSpread", 0.0), d.number("m_flStartOffset", 0.0));
+            let (end_off, end_cp) = (d.number("m_flEndOffset", 0.0), d.int("m_nEndControlPointNumber", 1));
+            Box::new(move |p, s| {
+                let target = s.point(end_cp).at + s.in_ball().0 * spread.get(p, s);
+                let way = target - p.now.pos;
+                let dist = way.length();
+                let speed = s.between(s0.get(p, s), s1.get(p, s));
+                if dist > 1e-6 && speed > 1e-6 {
+                    let dir = way * (1.0 / dist);
+                    let so = start_off.get(p, s);
+                    let eo = end_off.get(p, s);
+                    p.now.pos += dir * so;
+                    p.velocity = dir * speed;
+                    p.now.life = (dist - so - eo).max(0.0) / speed;
+                }
+            })
+        }
+        "C_INIT_PositionOffsetToCP" => {
+            let (start, end) = (d.int("m_nControlPointNumberStart", 0), d.int("m_nControlPointNumberEnd", 1));
+            Box::new(move |p, s| p.now.pos += s.point(end).at - s.point(start).at)
+        }
         "C_INIT_SetRigidAttachment" => {
             let local = d.flag("m_bLocalSpace", true);
             Box::new(move |p, s| {
@@ -440,6 +543,22 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
                 p.now.put(out, if unit { v.unit() } else { v } * scale);
             })
         }
+        "C_INIT_RemapInitialDirectionToTransformToVector" => {
+            let (point, out) = (d.point("m_TransformInput", ""), d.field("m_nFieldOutput", field::POSITION));
+            let (scale, unit) = (d.num("m_flScale", 1.0), d.flag("m_bNormalize", false));
+            let axis = d.vec("m_vecOffsetAxis", ZERO);
+            let rot = d.num("m_flOffsetRot", 0.0).to_radians();
+            let turn = (rot != 0.0 && axis.squared() > 0.0).then(|| Quat::about(axis.unit(), rot));
+            Box::new(move |p, s| {
+                let delta = p.now.pos - s.point(point).at;
+                let mut v = turn.map_or(delta, |q| q.turn(delta));
+                if unit {
+                    // a tiny z first so a zero offset points up
+                    v = (v + UP * f64::from(f32::EPSILON)).unit();
+                }
+                p.now.put(out, v * scale);
+            })
+        }
         _ => return None,
     })
 }
@@ -471,6 +590,27 @@ impl Range {
         let v = remap(x, a, b, self.output[0].get(p, s), self.output[1].get(p, s));
         p.now.set(self.out, self.method.number(p, self.out, v, s.dt));
     }
+}
+
+fn string_list(d: Def, key: &str) -> Vec<String> {
+    d.get(key)
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str().map(String::from))
+        .collect()
+}
+
+fn pick_name(names: &[String], born: i64, linear: bool, s: &Scope) -> Option<String> {
+    if names.is_empty() {
+        return None;
+    }
+    let idx = if linear {
+        born.rem_euclid(names.len() as i64) as usize
+    } else {
+        ((s.random() * names.len() as f64) as usize).min(names.len() - 1)
+    };
+    Some(names[idx].clone())
 }
 
 fn random_sequence(d: Def, out: u8) -> Init {
