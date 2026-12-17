@@ -54,6 +54,15 @@ impl Block {
         }
     }
 
+    /// A block made from an NTRO file: its tree, its DATA buffer for number cells, and its blobs.
+    pub(crate) fn from_ntro(root: Node, buffer: Vec<u8>, blobs: Vec<Vec<u8>>) -> Block {
+        let mut b = Block::made(root);
+        b.buffers = vec![buffer];
+        b.originals = blobs.clone();
+        b.blobs = blobs;
+        b
+    }
+
     /// The block with its changes, as it came; an older one is written as a newer one (version 2),
     /// which the game reads as well.
     pub fn encode(&mut self) -> Result<Vec<u8>, Kv3Error> {

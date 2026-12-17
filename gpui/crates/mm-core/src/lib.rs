@@ -52,7 +52,7 @@ pub(crate) use catalog::{
 pub use catalog::{Catalog, RAW_BASE};
 pub(crate) use formats::{cursor_files, glb_embed, panorama_files, picture_shrink, png_strip};
 pub use formats::{png_paint, 
-    kv, kv3, lz4, material, meshopt, pak_stamp, resource, safe_zip, vpk, vpk_analyze, vpk_pack, vpk_shared, vsnd, vtex,
+    kv, kv3, lz4, material, meshopt, ntro, pak_stamp, resource, safe_zip, vpk, vpk_analyze, vpk_pack, vpk_shared, vsnd, vtex,
 };
 pub use game::game_icons::looks_without_pictures;
 pub(crate) use game::{

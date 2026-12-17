@@ -233,9 +233,9 @@ impl Body {
         }
         let file = (files.game)(&format!("{path}_c")).ok_or_else(|| Error::Scene(format!("no {path}")))?;
         let wrong = |e| Error::Scene(format!("{path}: {e}"));
-        let model = Model::read(&file).map_err(wrong)?;
+        let model = Model::read_with(&file, files.game).map_err(wrong)?;
         let others = included_models(&file).into_iter();
-        let others = others.filter_map(|m| Animations::read(&(files.game)(&format!("{m}_c"))?).ok());
+        let others = others.filter_map(|m| Animations::read_with(&(files.game)(&format!("{m}_c"))?, files.game).ok()).flatten();
         let picture = |mesh: &Mesh| {
             let face = mesh.face.as_ref().filter(|_| mesh.near())?;
             let picture = texture::read(&(files.game)(&format!("{}_c", face.picture))?, false).ok()?;
@@ -244,9 +244,9 @@ impl Body {
         Ok(Body {
             wearer: Wearer::read(&file, &model.bones),
             pictures: model.meshes.iter().map(picture).collect(),
-            cloth: Cloth::read(&file, &model.bones).map_err(wrong)?,
+            cloth: Cloth::read_with(&file, &model.bones, files.game).map_err(wrong)?,
             model,
-            motions: std::iter::once(Animations::read(&file).map_err(wrong)?).chain(others).collect(),
+            motions: Animations::read_with(&file, files.game).map_err(wrong)?.into_iter().chain(others).collect(),
             worn: worn.clone(),
             stand_in: None,
             place: worn.beside.then_some(0.0),

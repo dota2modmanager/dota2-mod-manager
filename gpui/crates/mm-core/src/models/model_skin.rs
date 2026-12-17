@@ -27,7 +27,7 @@ fn material_swaps(groups: &[Node], skin: usize) -> IndexMap<String, String> {
 pub fn model_skin_materials(model: Option<&[u8]>, skin: usize) -> IndexMap<String, String> {
     let (Some(model), true) = (model, skin != 0) else { return IndexMap::new() };
     let read = || -> Option<IndexMap<String, String>> {
-        let kv = kv3::read(resource::data_block(model).ok()?).ok()?;
+        let kv = crate::ntro::read_data(model).ok()?;
         Some(material_swaps(kv.root.get("m_materialGroups").map(Node::items).unwrap_or(&[]), skin))
     };
     read().unwrap_or_default()

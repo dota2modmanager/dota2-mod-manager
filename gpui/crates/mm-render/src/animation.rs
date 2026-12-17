@@ -5,10 +5,10 @@
 //! segments, and a segment has one decoder and values for a few of those numbers. `ASEQ` names the
 //! sequences the game plays and the clips they take.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use mm_core::kv3::{self, Block, Node, Value};
-use mm_core::resource;
+use mm_core::{ntro, resource};
 
 use crate::model::{floats, items, number, text, truth, whole, Bone};
 
@@ -22,7 +22,8 @@ pub struct Animations {
     pub shapes: Vec<String>,
     targets: HashMap<u16, Target>,
     decoders: Vec<Decoder>,
-    segments: Vec<Vec<u8>>,
+    /// `(decoder_base, bytes)` so several `.vanim_c` files can share one `Animations`.
+    segments: Vec<(usize, Vec<u8>)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -190,31 +191,139 @@ impl Animations {
             kv3::read(data).map(Some).map_err(|e| format!("animation: {name}: {e}"))
         };
         let (Some(group), Some(anim)) = (tree("AGRP")?, tree("ANIM")?) else { return Ok(Animations::default()) };
-        let key = group.root.get("m_decodeKey");
-        let bones = key_bones(&group, key);
-        let shapes = key_shapes(key);
-        let mut out = Animations {
-            targets: targets(&group, key, &bones, &shapes),
-            bones,
-            shapes,
-            clips: items(anim.root.get("m_animArray")).iter().map(|c| clip(&anim, c)).collect(),
-            decoders: items(anim.root.get("m_decoderArray"))
-                .iter()
-                .map(|d| Decoder::named(&text(d.get("m_szName"))))
-                .collect(),
-            segments: items(anim.root.get("m_segmentArray"))
-                .iter()
-                .map(|s| match s.get("m_container").map(|c| &c.value) {
-                    Some(Value::Blob(i)) => anim.blobs.get(*i).cloned().unwrap_or_default(),
-                    _ => Vec::new(),
-                })
-                .collect(),
-            ..Animations::default()
-        };
+        let mut out = Self::from_group(&group);
+        out.append_anim(&anim, false);
         if let Some(seq) = tree("ASEQ")? {
             out.sequences = out.named_by(&seq);
         }
         Ok(out)
+    }
+
+    /// Read a standalone `.vagrp_c` file together with the `.vanim_c` and `.vseq_c` files it names.
+    pub fn read_group(group_file: &[u8], read: impl Fn(&str) -> Option<Vec<u8>>) -> Result<Animations, String> {
+        let group = ntro::read_data(group_file).map_err(|e| format!("animation: {e}"))?;
+        let mut out = Self::from_group(&group);
+        for path in items(group.root.get("m_localHAnimArray")).iter().map(|n| text(Some(n))).filter(|s| !s.is_empty()) {
+            let Some(bytes) = read(&format!("{path}_c")) else { continue };
+            let anim = ntro::read_data(&bytes).map_err(|e| format!("animation: {path}: {e}"))?;
+            out.append_anim(&anim, true);
+        }
+        let seq_path = text(group.root.get("m_directHSeqGroup"));
+        if !seq_path.is_empty() {
+            if let Some(bytes) = read(&format!("{seq_path}_c")) {
+                let seq = ntro::read_data(&bytes).map_err(|e| format!("animation: {seq_path}: {e}"))?;
+                out.add_sequences(&seq, false);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Embedded motions plus any external `.vagrp_c` / `.vseq_c` groups named by `file`.
+    pub fn read_with(file: &[u8], read: impl Fn(&str) -> Option<Vec<u8>>) -> Result<Vec<Animations>, String> {
+        let mut out = Vec::new();
+        let own = Self::read(file)?;
+        if !own.clips.is_empty() || !own.sequences.is_empty() {
+            out.push(own);
+        }
+        let data = ntro::read_data(file).map_err(|e| format!("animation: {e}"))?;
+        let mut queue: Vec<String> =
+            items(data.root.get("m_refAnimGroups")).iter().map(|n| text(Some(n))).filter(|s| !s.is_empty()).collect();
+        let mut seq_paths: Vec<String> = items(data.root.get("m_refSequenceGroups"))
+            .iter()
+            .map(|n| text(Some(n)))
+            .filter(|s| !s.is_empty())
+            .collect();
+        let mut seen_groups = HashSet::new();
+        let mut groups = Vec::new();
+        while let Some(path) = queue.pop() {
+            if !seen_groups.insert(path.to_lowercase()) {
+                continue;
+            }
+            let Some(bytes) = read(&format!("{path}_c")) else { continue };
+            let group = ntro::read_data(&bytes).map_err(|e| format!("animation: {path}: {e}"))?;
+            let direct_seq = text(group.root.get("m_directHSeqGroup"));
+            if !direct_seq.is_empty() {
+                seq_paths.push(direct_seq);
+            }
+            for inc in items(group.root.get("m_includedGroupArray")).iter().map(|n| text(Some(n))).filter(|s| !s.is_empty()) {
+                queue.push(inc);
+            }
+            let mut anims = Self::from_group(&group);
+            for ap in items(group.root.get("m_localHAnimArray")).iter().map(|n| text(Some(n))).filter(|s| !s.is_empty()) {
+                let Some(ab) = read(&format!("{ap}_c")) else { continue };
+                let anim = ntro::read_data(&ab).map_err(|e| format!("animation: {ap}: {e}"))?;
+                anims.append_anim(&anim, true);
+            }
+            if !anims.clips.is_empty() {
+                groups.push(anims);
+            }
+        }
+        // A sequence group may live in a clip-less `.vagrp` and name clips from sibling groups.
+        let mut seen_seqs = HashSet::new();
+        for sp in seq_paths {
+            if !seen_seqs.insert(sp.to_lowercase()) {
+                continue;
+            }
+            let Some(bytes) = read(&format!("{sp}_c")) else { continue };
+            let seq = ntro::read_data(&bytes).map_err(|e| format!("animation: {sp}: {e}"))?;
+            for g in &mut groups {
+                g.add_sequences(&seq, true);
+            }
+        }
+        out.extend(groups);
+        Ok(out)
+    }
+
+    fn from_group(group: &Block) -> Animations {
+        let key = group.root.get("m_decodeKey");
+        let bones = key_bones(group, key);
+        let shapes = key_shapes(key);
+        Animations { targets: targets(group, key, &bones, &shapes), bones, shapes, ..Animations::default() }
+    }
+
+    fn append_anim(&mut self, anim: &Block, clip_sequences: bool) {
+        let dec_base = self.decoders.len();
+        let seg_base = self.segments.len();
+        self.decoders
+            .extend(items(anim.root.get("m_decoderArray")).iter().map(|d| Decoder::named(&text(d.get("m_szName")))));
+        self.segments.extend(items(anim.root.get("m_segmentArray")).iter().map(|s| {
+            let bytes = match s.get("m_container").map(|c| &c.value) {
+                Some(Value::Blob(i)) => anim.blobs.get(*i).cloned().unwrap_or_default(),
+                _ => Vec::new(),
+            };
+            (dec_base, bytes)
+        }));
+        for c in items(anim.root.get("m_animArray")) {
+            let idx = self.clips.len();
+            let parsed = clip(anim, c, seg_base);
+            if clip_sequences {
+                let acts: Vec<String> = items(c.get("m_activityArray"))
+                    .iter()
+                    .map(|a| text(a.get("m_name")))
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                if !acts.is_empty() {
+                    self.sequences.push(Sequence {
+                        name: parsed.name.clone(),
+                        activities: acts,
+                        looping: parsed.looping,
+                        clips: vec![idx],
+                    });
+                }
+            }
+            self.clips.push(parsed);
+        }
+    }
+
+    fn add_sequences(&mut self, seq: &Block, matched_only: bool) {
+        for s in self.named_by(seq) {
+            if matched_only && s.clips.is_empty() {
+                continue;
+            }
+            if !self.sequences.iter().any(|old| old.name.eq_ignore_ascii_case(&s.name)) {
+                self.sequences.push(s);
+            }
+        }
     }
 
     /// The sequences, with their clips found by name: a sequence counts in its own list of names.
@@ -311,13 +420,13 @@ impl Animations {
     /// Everything the clip says of a frame.
     fn each(&self, clip: &Clip, frame: usize, mut put: impl FnMut(Target, [f32; 4])) {
         let Some(block) = clip.blocks.iter().find(|b| (b.first..=b.last).contains(&frame)) else { return };
-        for segment in block.segments.iter().filter_map(|s| self.segments.get(*s)) {
-            self.apply(segment, frame - block.first, &mut put);
+        for (dec_base, segment) in block.segments.iter().filter_map(|s| self.segments.get(*s)) {
+            self.apply(*dec_base, segment, frame - block.first, &mut put);
         }
     }
 
-    fn apply(&self, segment: &[u8], frame: usize, put: &mut impl FnMut(Target, [f32; 4])) -> Option<()> {
-        let decoder = *self.decoders.get(usize::from(short(segment, 0)?))?;
+    fn apply(&self, dec_base: usize, segment: &[u8], frame: usize, put: &mut impl FnMut(Target, [f32; 4])) -> Option<()> {
+        let decoder = *self.decoders.get(dec_base + usize::from(short(segment, 0)?))?;
         let count = usize::from(short(segment, 4)?);
         let data = segment.get(8 + count * 2..)?;
         for thing in 0..count {
@@ -375,7 +484,7 @@ fn targets(group: &Block, key: Option<&Node>, bones: &[Bone], shapes: &[String])
     out
 }
 
-fn clip(anim: &Block, c: &Node) -> Clip {
+fn clip(anim: &Block, c: &Node, seg_base: usize) -> Clip {
     let data = c.get("m_pData");
     let flag = |name: &str| truth(c.get("m_flags").and_then(|f| f.get(name)));
     Clip {
@@ -389,7 +498,10 @@ fn clip(anim: &Block, c: &Node) -> Clip {
             .map(|b| FrameBlock {
                 first: whole(anim, b.get("m_nStartFrame")).unwrap_or(0),
                 last: whole(anim, b.get("m_nEndFrame")).unwrap_or(0),
-                segments: items(b.get("m_segmentIndexArray")).iter().filter_map(|n| whole(anim, Some(n))).collect(),
+                segments: items(b.get("m_segmentIndexArray"))
+                    .iter()
+                    .filter_map(|n| whole(anim, Some(n)).map(|i| i + seg_base))
+                    .collect(),
             })
             .collect(),
     }

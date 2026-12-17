@@ -8,6 +8,7 @@ pub mod kv3_zstd;
 pub mod lz4;
 pub mod material;
 pub mod meshopt;
+pub mod ntro;
 pub mod pak_stamp;
 pub mod panorama_files;
 pub mod picture_shrink;

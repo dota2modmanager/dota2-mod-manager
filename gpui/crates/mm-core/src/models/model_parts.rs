@@ -62,8 +62,13 @@ fn material_of(call: &Node) -> String {
 pub fn materials_drawn(file: &[u8]) -> Result<Vec<String>, String> {
     let mut out: Vec<String> = Vec::new();
     for (name, nth) in mesh_blocks(file)? {
-        let Ok(bytes) = resource::data(file, &name, nth) else { continue };
-        let Ok(kv) = kv3::read(bytes) else { continue };
+        let Ok(kv) = (if name == "DATA" && nth == 0 {
+            crate::ntro::read_data(file)
+        } else {
+            resource::data(file, &name, nth).map_err(err).and_then(|b| kv3::read(b).map_err(err))
+        }) else {
+            continue;
+        };
         for call in draw_calls(&kv) {
             let m = material_of(call);
             if !m.is_empty() && !out.contains(&m) {

@@ -140,6 +140,30 @@ pub fn resource_id(path: &str) -> u64 {
     ((h1 as u64) << 32) | h2 as u64
 }
 
+/// The resources a file names in its RERL block, paired with their 64-bit ids (empty when none).
+pub fn reference_ids(file: &[u8]) -> Result<std::collections::HashMap<u64, String>, ResourceError> {
+    if !blocks(file)?.iter().any(|b| b.name == "RERL") {
+        return Ok(std::collections::HashMap::new());
+    }
+    let data = data(file, "RERL", 0)?;
+    let first = u32_at(data, 0)? as usize;
+    let n = u32_at(data, 4)? as usize;
+    let end = n.checked_mul(16).and_then(|bytes| first.checked_add(bytes));
+    if end.is_none_or(|e| e > data.len()) {
+        return Err(ResourceError("RERL table runs past the end".into()));
+    }
+    let mut out = std::collections::HashMap::with_capacity(n);
+    for k in 0..n {
+        let e = first + k * 16;
+        let id = u64::from_le_bytes(data[e..e + 8].try_into().unwrap());
+        let s = e.checked_add(8).and_then(|p| p.checked_add(u32_at(data, e + 8).ok()? as usize));
+        let rest = s.and_then(|s| data.get(s..)).ok_or_else(|| ResourceError("a name past the end".into()))?;
+        let z = memchr::memchr(0, rest).unwrap_or(rest.len());
+        out.insert(id, String::from_utf8_lossy(&rest[..z]).into_owned());
+    }
+    Ok(out)
+}
+
 /// The resources a file names in its RERL block (none when it has no such block).
 pub fn references(file: &[u8]) -> Result<Vec<String>, ResourceError> {
     if !blocks(file)?.iter().any(|b| b.name == "RERL") {
