@@ -107,7 +107,7 @@ impl Shell {
                         .pt(px(24.)).px(px(26.)).pb(px(20.))
                         .bg(surface_solid()).border_1().border_color(border_strong()).rounded(px(RADIUS_LG))
                         .shadow(vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.)])
-                        .on_click(|_, _, cx| cx.stop_propagation())
+                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(title))
                         .child(
                             div().flex().items_center().justify_between().mt(px(14.)).px(px(4.))

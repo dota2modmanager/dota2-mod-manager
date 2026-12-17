@@ -185,7 +185,7 @@ impl Shell {
                         .pt(px(24.)).px(px(26.)).pb(px(20.))
                         .bg(surface_solid()).border_1().border_color(border_strong()).rounded(px(RADIUS_LG))
                         .shadow(vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.)])
-                        .on_click(|_, _, cx| cx.stop_propagation())
+                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(tool_head("layers", L!("Кто перекрывает «{0}»", name), L!("Игра берёт файл у мода, который загружается раньше. Остальные копии этого файла она не видит.")))
                         .child(div().flex().flex_col().gap_3().mb_4().children(blocks))
                         .child(div().flex().justify_end().child(btn("coversClose", Btn::Plain, Size::Md, None, L!("Закрыть")).on_click(cx.listener(|this, _, _, cx| this.lib_close_overlay(cx))))),
@@ -282,7 +282,7 @@ impl Shell {
                         .pt(px(24.)).px(px(26.)).pb(px(20.))
                         .bg(surface_solid()).border_1().border_color(border_strong()).rounded(px(RADIUS_LG))
                         .shadow(vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.)])
-                        .on_click(|_, _, cx| cx.stop_propagation())
+                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(tool_head("history", L!("Что патч задел в «{0}»", name), sub))
                         .child(div().border_1().border_color(border()).rounded(px(RADIUS_SM)).p_3().mb_4().flex().flex_col().children(lists))
                         .child(
@@ -407,7 +407,7 @@ impl Shell {
                         .pt(px(24.)).px(px(26.)).pb(px(20.))
                         .bg(surface_solid()).border_1().border_color(border_strong()).rounded(px(RADIUS_LG))
                         .shadow(vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.)])
-                        .on_click(|_, _, cx| cx.stop_propagation())
+                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(tool_head("history", L!("Карта в игре новее ландшафта «{0}»", name), sub))
                         .child(
                             div().flex().justify_end().flex_wrap().gap(px(10.))

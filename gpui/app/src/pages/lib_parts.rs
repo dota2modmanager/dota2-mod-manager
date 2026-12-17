@@ -164,7 +164,7 @@ impl Shell {
                         .pt(px(24.)).px(px(26.)).pb(px(20.))
                         .bg(surface_solid()).border_1().border_color(border_strong()).rounded(px(RADIUS_LG))
                         .shadow(vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.)])
-                        .on_click(|_, _, cx| cx.stop_propagation())
+                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(L!("Предметы в «{0}»", name)))
                         .child(div().mt(px(6.)).text_size(px(TEXT_XS)).text_color(muted()).line_height(gpui::relative(1.45))
                             .child(L!("Выключенный предмет вырезается и из тела героя, и из своего слота, вместе с его эффектами и иконками способностей: на его месте снова будет предмет из игры.")))

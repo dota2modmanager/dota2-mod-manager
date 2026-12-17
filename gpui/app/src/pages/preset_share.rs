@@ -240,7 +240,7 @@ impl Shell {
                         .border_color(border_strong())
                         .rounded(px(RADIUS_LG))
                         .shadow(vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.), shadow_of(alpha(primary(), 0.10), 0., 0., 50.)])
-                        .on_click(|_, _, cx| cx.stop_propagation())
+                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(div().font_family(HEAD).text_size(px(16.)).font_weight(FontWeight::BOLD).mb(px(14.)).child(title))
                         .child(body)
                         .child(

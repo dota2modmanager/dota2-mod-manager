@@ -177,7 +177,7 @@ impl Shell {
                         .border_color(border_strong())
                         .shadow_lg()
                         // a click inside is not a click on the dark around it
-                        .on_click(|_, _, cx| cx.stop_propagation())
+                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(
                             div()
                                 .id("modal-body")

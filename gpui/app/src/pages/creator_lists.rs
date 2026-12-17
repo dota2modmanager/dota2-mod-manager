@@ -271,7 +271,7 @@ impl Shell {
                     .border_1()
                     .border_color(border_strong())
                     .rounded(px(RADIUS_LG))
-                    .on_click(|_, _, cx| cx.stop_propagation())
+                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(
                         div()
                             .flex()

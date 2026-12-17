@@ -816,7 +816,7 @@ impl Shell {
                     .border_1()
                     .border_color(border_strong())
                     .shadow(vec![shadow_of(shadow_ink(0.6), 0., 24., 64.)])
-                    .on_click(|_, _, cx| cx.stop_propagation())
+                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(head)
                     .child(body)
                     .child(foot),
@@ -1797,7 +1797,7 @@ impl Shell {
             .border_color(border())
             .bg(surface_solid())
             .shadow(vec![shadow_of(shadow_ink(0.45), 0., 8., 24.)])
-            .on_click(|_, _, cx| cx.stop_propagation())
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                 this.paint.picker = None;
                 cx.notify();

@@ -850,7 +850,7 @@ impl Shell {
                     .border_color(border_strong())
                     .rounded(px(RADIUS_LG))
                     .shadow(vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.)])
-                    .on_click(|_, _, cx| cx.stop_propagation())
+                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(top)
                     .child(div().id("creatorBody").flex_1().min_w_0().min_h_0().overflow_y_scroll().child(content)),
             );

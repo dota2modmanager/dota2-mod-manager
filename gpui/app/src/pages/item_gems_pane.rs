@@ -283,7 +283,7 @@ impl Shell {
             .bg(surface_solid())
             .shadow(vec![shadow_of(shadow_ink(0.4), 0., 8., 24.)])
             // not a press on what is under it
-            .on_click(|_, _, cx| cx.stop_propagation())
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(square)
             .child(line)
             .child(digits);

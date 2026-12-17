@@ -990,7 +990,7 @@ impl Shell {
                     .border_1()
                     .border_color(border_strong())
                     .shadow(vec![shadow_of(shadow_ink(0.6), 0., 24., 64.)])
-                    .on_click(|_, _, cx| cx.stop_propagation())
+                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(head)
                     .child(body),
             )

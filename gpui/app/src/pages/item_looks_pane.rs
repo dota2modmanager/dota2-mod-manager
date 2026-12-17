@@ -178,7 +178,7 @@ impl Shell {
             .border_color(border())
             .bg(surface_solid())
             .shadow(vec![shadow_of(shadow_ink(0.55), 0., 10., 34.)])
-            .on_click(|_, _, cx| cx.stop_propagation())
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                 this.items_ui.random_open = false;
                 cx.notify();
