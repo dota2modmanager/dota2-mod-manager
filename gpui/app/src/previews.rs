@@ -23,6 +23,7 @@ impl Slot {
 
 pub struct Previews {
     pub store: Arc<PreviewStore>,
+    pub net: Arc<mm_core::net_fetch::Net>,
     pub slots: HashMap<String, Slot>,
 }
 
@@ -31,8 +32,36 @@ impl Previews {
         let dir = crate::data::cache_dir().join("previews");
         let _ = std::fs::create_dir_all(&dir);
         let net = Arc::new(mm_core::net_fetch::Net::default());
-        Previews { store: PreviewStore::new(&dir, net, None, None, Box::new(|_| {})), slots: HashMap::new() }
+        Previews { store: PreviewStore::new(&dir, Arc::clone(&net), None, None, Box::new(|_| {})), net, slots: HashMap::new() }
     }
+}
+
+/// A picture at a full https URL (e.g. an event reward's preview on the CDN), cached on disk
+/// beside the catalog previews so it loads offline on the next visit.
+pub fn fetch_url(store: &Arc<PreviewStore>, net: &Arc<mm_core::net_fetch::Net>, url: &str) -> Option<Arc<Image>> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return None;
+    }
+    let file = store.file_of(url);
+    if let Ok(bytes) = std::fs::read(&file)
+        && let Some(kind) = mm_core::preview_cache::picture_type(&bytes)
+    {
+        return decode(mm_core::preview_cache::Picture { bytes, kind });
+    }
+    let (status, bytes) = net.direct("GET", url, &[], None, 15_000).ok()?;
+    if !(200..300).contains(&status) || bytes.len() > 8 * 1024 * 1024 {
+        return None;
+    }
+    let kind = mm_core::preview_cache::picture_type(&bytes)?;
+    if let Some(parent) = file.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let mut part = file.as_os_str().to_owned();
+    part.push(format!(".{}.part", std::process::id()));
+    if std::fs::write(&part, &bytes).is_ok() {
+        let _ = std::fs::rename(&part, &file);
+    }
+    decode(mm_core::preview_cache::Picture { bytes, kind })
 }
 
 /// A picture whole, for the mod window.

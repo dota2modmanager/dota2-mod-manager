@@ -257,6 +257,7 @@ impl Shell {
         .detach();
         let preset_input = cx.new(|cx| TextInput::new(L!("Название пресета (напр. «Анимешный», «Минимал»)"), cx));
         let gift_input = cx.new(|cx| TextInput::new("XXXX-XXXX-XXXX-XXXX", cx).with_size(13.));
+        cx.subscribe(&gift_input, |_, _, _: &text_input::Changed, cx| cx.notify()).detach();
         let prompt_input = cx.new(|cx| TextInput::new(L!("напр. «Анимешный сет»"), cx));
         let items_input = cx.new(|cx| TextInput::new(L!("Поиск…"), cx));
         let ward_input = cx.new(|cx| TextInput::new(L!("Поиск…"), cx));
@@ -562,6 +563,7 @@ impl Shell {
                         this.call("social:state", vec![], cx, |this, r, _| {
                             if let Ok(v) = r {
                                 this.likes = data::Likes::from(&v);
+                                this.profile.social = v;
                             }
                         });
                         this.call("catalog:downloadCounts", vec![], cx, |this, r, _| {
@@ -628,6 +630,7 @@ impl Shell {
                     name: acc.and_then(|a| a.get("username")).and_then(Value::as_str).map(str::to_string),
                     avatar: acc.and_then(|a| a.get("avatar")).and_then(Value::as_str).and_then(previews::from_data_uri),
                 });
+                this.profile.settings_raw = v.clone();
                 this.lib.banners.settings = v;
                 this.lib.banners.rev = this.lib.banners.rev.wrapping_add(1);
             }
@@ -661,6 +664,29 @@ impl Shell {
     /// The same picture whole, for the mod window.
     pub fn picture_full(&mut self, rel: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
         self.picture_as(rel, format!("full:{rel}"), previews::fetch_full, cx)
+    }
+
+    /// A picture by full HTTPS URL (event reward previews), cached in `previews.slots`.
+    pub fn picture_url(&mut self, url: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
+        let key = format!("url:{url}");
+        match self.previews.slots.get(&key) {
+            Some(Slot::Ready(i)) => return Some(i.clone()),
+            Some(_) => return None,
+            None => {}
+        }
+        self.previews.slots.insert(key.clone(), Slot::Loading);
+        let store = self.previews.store.clone();
+        let net = self.previews.net.clone();
+        let url = url.to_string();
+        cx.spawn(async move |this, cx| {
+            let got = cx.background_executor().spawn(async move { previews::fetch_url(&store, &net, &url) }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.previews.slots.insert(key, Slot::arrived(got));
+                cx.notify();
+            });
+        })
+        .detach();
+        None
     }
 
     fn picture_as(

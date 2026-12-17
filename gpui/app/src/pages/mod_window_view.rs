@@ -1,14 +1,16 @@
 //! What the mod window shows under its picture (renderer/catalog/modal/ModModal.tsx, ModActions.tsx,
 //! Creator.tsx, PackList.tsx, SoundList.tsx, MenuPanels.tsx, status.ts; styles/modal.css).
 
-use gpui::{div, prelude::*, px, rgb, AnyElement, Context, FontWeight, SharedString, Window};
+use gpui::{div, prelude::*, px, rgb, rgba, AnyElement, Context, FontWeight, SharedString, Window};
 
 use super::mod_window_info::{
-    category_note, clock, creator_of, extra_links, fmt_date, is_pack, pack_names, sound_label, sounds_for, state_keys, target_of, SoundInfo, Sounds,
+    category_note, clock, creator_of, extra_links, fav_key, fmt_date, is_pack, mod_credits, pack_names, sound_label, sounds_for, state_keys, target_of,
+    CreditRole, SoundInfo, Sounds,
 };
+use super::person::{is_my_author, lookup_key, same_name};
 use super::widgets::{btn, Btn, Size};
 use crate::data::{self, ModCard};
-use crate::icons::icon;
+use crate::icons::{icon, icon_filled};
 use crate::theme::*;
 use crate::{L, Shell};
 
@@ -102,7 +104,7 @@ impl Shell {
         let (likes, liked) = self.likes.of(card);
         let downloads = self.downloads.of(card);
 
-        // the head (Head): the category's glyph, the name and where it sits, the star, the like
+        // the head (Head): the category's glyph, the name and where it sits, credits with curator links
         let mut chips = div().flex().flex_wrap().items_center().gap_2().child(chip(card.cat_label.clone(), None));
         if let Some(g) = &card.group {
             chips = chips.child(chip(g.clone(), None));
@@ -113,8 +115,69 @@ impl Shell {
         if !card.styles.is_empty() {
             chips = chips.child(chip(L!("Стилей: {0}", card.styles.len()), Some("palette")));
         }
-        if !card.authors.is_empty() {
-            chips = chips.child(div().text_size(px(TEXT_SM)).text_color(muted()).child(card.authors.join(", ")));
+        // ui/credit-chips.ts: each credited person as a chip, with the curator's page link beside it
+        let credits = mod_credits(raw.as_ref(), card, &self.catalog);
+        for (ci, c) in credits.into_iter().enumerate() {
+            let role_word = match c.role {
+                CreditRole::Modded => Some(L!("моддер")),
+                CreditRole::Sender => Some(L!("отправитель")),
+                CreditRole::Author => None,
+            };
+            let here = c.role.opens_in_app();
+            let clickable = here || c.href.is_some();
+            let mut chip_el = div()
+                .id(("modal-credit", ci))
+                .flex()
+                .items_center()
+                .gap(px(5.))
+                .px(px(10.))
+                .py(px(2.))
+                .rounded_full()
+                .bg(surface())
+                .border_1()
+                .border_color(border())
+                .text_size(px(11.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(muted())
+                .child(icon(c.role.icon(), 12.))
+                .children(role_word.map(|w| div().text_color(faint()).font_weight(FontWeight::MEDIUM).child(w)))
+                .child(c.name.clone())
+                .when(!here && c.href.is_some(), |d| d.child(icon("open_in_new", 12.)));
+            if clickable {
+                let name = c.name.clone();
+                let href = c.href.clone();
+                chip_el = chip_el
+                    .cursor_pointer()
+                    .hover(|s| s.border_color(primary()).text_color(primary()).shadow(vec![shadow_of(alpha(primary(), 0.20), 0., 0., 14.)]))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if here {
+                            this.close_mod(cx);
+                            this.open_person(name.clone(), cx);
+                        } else if let Some(u) = href.clone() {
+                            this.open_mod_url(u, cx);
+                        }
+                    }));
+            }
+            if let Some(href) = c.href.filter(|_| here) {
+                let link_btn = div()
+                    .id(("modal-credit-link", ci))
+                    .size(px(22.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .border_1()
+                    .border_color(border())
+                    .bg(surface())
+                    .text_color(faint())
+                    .cursor_pointer()
+                    .hover(|s| s.border_color(primary()).text_color(primary()))
+                    .child(icon("open_in_new", 12.))
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_mod_url(href.clone(), cx)));
+                chips = chips.child(div().flex().items_center().gap(px(2.)).child(chip_el).child(link_btn));
+            } else {
+                chips = chips.child(chip_el);
+            }
         }
         let head_text = div()
             .flex_1()
@@ -143,38 +206,45 @@ impl Shell {
             .border_1()
             .border_color(alpha(primary(), 0.35))
             .child(icon(crate::words::cat_icon(&card.cat_id), 28.));
+        // catalog.css .modal-title-row .fav-btn, social.css .like-btn
         let mut like_row = div().flex().items_center().gap_2().child(
             div()
                 .id("modal-fav")
-                .size(px(36.))
+                .size(px(34.))
                 .flex()
                 .items_center()
                 .justify_center()
                 .rounded_full()
+                .bg(surface())
                 .border_1()
-                .border_color(if fav { alpha(danger(), 0.45) } else { border() })
+                .border_color(if fav { rgba(0xfb718573) } else { border() })
                 .cursor_pointer()
-                .text_color(if fav { danger() } else { muted() })
-                .hover(|s| s.bg(surface_hover()))
-                .child(if fav { crate::icons::icon_filled("favorite", 20.) } else { icon("favorite", 20.) })
+                .text_color(if fav { accent() } else { muted() })
+                .hover(|s| s.text_color(accent()).bg(rgba(0xfb718538)).border_color(rgba(0xfb718573)))
+                .child(if fav { icon_filled("favorite", 19.) } else { icon("favorite", 19.) })
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_fav_mod(cx))),
         );
-        if self.likes.enabled {
+        // ModModal.tsx: LikeButton only for non-pack, non-custom mods; count only when > 0
+        if self.likes.enabled && !pack && !card.custom {
             like_row = like_row.child(
                 div()
                     .id("modal-like")
-                    .h(px(36.))
+                    .h(px(34.))
                     .px_3()
                     .flex()
                     .items_center()
                     .gap_1()
                     .rounded_full()
+                    .border_1()
+                    .border_color(if liked { alpha(primary(), 0.45) } else { border() })
+                    .bg(if liked { primary_dim() } else { surface() })
                     .cursor_pointer()
-                    .text_size(px(13.))
+                    .text_size(px(TEXT_SM))
+                    .font_weight(FontWeight::SEMIBOLD)
                     .text_color(if liked { primary() } else { muted() })
-                    .hover(|s| s.bg(surface_hover()))
-                    .child(if liked { crate::icons::icon_filled("thumb_up", 18.) } else { icon("thumb_up", 18.) })
-                    .child(data::format_count(likes))
+                    .hover(|s| s.text_color(primary()).border_color(alpha(primary(), 0.45)))
+                    .child(if liked { icon_filled("thumb_up", 18.) } else { icon("thumb_up", 18.) })
+                    .when(likes > 0, |d| d.child(data::format_count(likes)))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_like_mod(cx))),
             );
         }
@@ -305,6 +375,9 @@ impl Shell {
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if let Some(m) = this.modal.as_mut() {
                                     m.style = ix;
+                                    // mod-window.ts pickStyle: keep the card behind in step
+                                    let k = fav_key(&m.card.cat_id, &m.card.name);
+                                    this.cat.picked_styles.insert(k, ix);
                                 }
                                 crate::sound::stop();
                                 // the sounds of another look are another list
@@ -497,51 +570,152 @@ impl Shell {
             about.push(note_box(false).child(div().flex_1().min_w_0().child(t)).into_any_element());
         }
 
-        // the creator (Creator.tsx)
-        let creator = creator_of(card, &self.catalog).map(|(name, mods, here)| {
-            let mut c = card_box(12.).flex_row().items_center().gap_3().child(
+        // the creator (Creator.tsx, PersonButton.tsx, Social.tsx FollowButton)
+        // mod-window.ts: tools and packs have no creator block
+        let creator = (!is_tool && !pack).then(|| creator_of(card, &self.catalog)).flatten().map(|(name, mods, here)| {
+            let n_badge = name.clone();
+            let n_name = name.clone();
+            let n_prof = name.clone();
+            let is_mine = is_my_author(&self.profile.settings_raw["account"], &name);
+            let closed = !is_mine
+                && self
+                    .profile
+                    .lookup
+                    .get(&lookup_key(&name))
+                    .and_then(|(_, p)| p.as_ref())
+                    .is_some_and(|p| p["private"].as_bool() == Some(true));
+            let social_on = self.likes.enabled;
+            let following = social_on
+                && self.profile.social["follows"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|v| v.as_str())
+                    .any(|f| same_name(f, &name));
+            let followers = if social_on {
+                self.profile.social["counts"]["followers"]
+                    .as_object()
+                    .and_then(|m| m.iter().find(|(k, _)| same_name(k, &name)).and_then(|(_, v)| v.as_f64()))
+                    .map(|n| n as u64)
+                    .unwrap_or(0)
+            } else {
+                0
+            };
+            let follow_btn = social_on.then(|| {
+                let n_follow = name.clone();
                 div()
-                    .size(px(40.))
+                    .id("modal-creator-follow")
                     .flex_none()
                     .flex()
                     .items_center()
-                    .justify_center()
+                    .gap(px(7.))
+                    .py(px(6.))
+                    .px(px(13.))
                     .rounded_full()
-                    .bg(mix(primary(), 0.7, bg_deep()))
-                    .text_color(on_primary())
-                    .text_size(px(18.))
-                    .font_weight(FontWeight::EXTRA_BOLD)
-                    .child(name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default()),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .child(div().text_size(px(TEXT_XS)).text_color(faint()).child(L!("Создатель").to_uppercase()))
-                    .child({
-                        let n = name.clone();
-                        div()
-                            .id("modal-creator")
-                            .cursor_pointer()
-                            .truncate()
-                            .font_weight(FontWeight::BOLD)
-                            .hover(|s| s.underline())
-                            .child(name.clone())
-                            .on_click(cx.listener(move |this, _, _, cx| this.open_person(n.clone(), cx)))
+                    .border_1()
+                    .border_color(if following { alpha(primary(), 0.45) } else { border() })
+                    .bg(if following { primary_dim() } else { surface() })
+                    .text_color(if following { primary() } else { text() })
+                    .text_size(px(12.5))
+                    .line_height(px(15.6))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .whitespace_nowrap()
+                    .cursor_pointer()
+                    .hover(|s| s.bg(if following { primary_dim() } else { surface_hover() }).border_color(if following { primary() } else { border_strong() }))
+                    .child(if following { icon_filled("notifications_active", 16.) } else { icon("notifications", 16.) })
+                    .child(if following { L!("Ты подписан") } else { L!("Подписаться") })
+                    .when(followers > 0, |d| {
+                        d.child(
+                            div()
+                                .text_color(if following { primary() } else { faint() })
+                                .when(following, |d| d.opacity(0.8))
+                                .child(data::format_count(followers)),
+                        )
                     })
-                    .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(L!("Модов в каталоге: {0}", mods))),
-            );
-            if here > 1 {
+                    .on_click(cx.listener(move |this, _, _, cx| this.toggle_follow_author(n_follow.clone(), cx)))
+            });
+            let profile_btn = btn(
+                "authorProfile",
+                Btn::Plain,
+                Size::Sm,
+                Some(if is_mine { "account_circle" } else if closed { "lock" } else { "account_circle" }),
+                if is_mine { L!("Мой профиль") } else { L!("Профиль") },
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.close_mod(cx);
+                this.open_person(n_prof.clone(), cx);
+            }));
+            let more_btn = (here > 1).then(|| {
                 let n = name.clone();
-                c = c.child(
-                    btn("modal-creator-all", Btn::Plain, Size::Sm, Some("brush"), L!("Ещё в этой категории: {0}", here - 1))
-                        .on_click(cx.listener(move |this, _, _, cx| this.show_author_mod(n.clone(), cx))),
-                );
+                btn("modal-creator-all", Btn::Plain, Size::Sm, Some("brush"), L!("Ещё в этой категории: {0}", here - 1))
+                    .on_click(cx.listener(move |this, _, _, cx| this.show_author_mod(n.clone(), cx)))
+            });
+            let top_row = div()
+                .w_full()
+                .flex()
+                .items_center()
+                .gap_3()
+                .child(
+                    div()
+                        .id("modal-creator-badge")
+                        .size(px(40.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_full()
+                        .bg(mix(primary(), 0.7, bg_deep()))
+                        .text_color(on_primary())
+                        .text_size(px(18.))
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .cursor_pointer()
+                        .child(name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.close_mod(cx);
+                            this.open_person(n_badge.clone(), cx);
+                        })),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(div().text_size(px(TEXT_XS)).text_color(faint()).child(L!("Создатель").to_uppercase()))
+                        .child(
+                            div()
+                                .id("modal-creator")
+                                .cursor_pointer()
+                                .truncate()
+                                .font_weight(FontWeight::BOLD)
+                                .hover(|s| s.underline())
+                                .child(name.clone())
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.close_mod(cx);
+                                    this.open_person(n_name.clone(), cx);
+                                })),
+                        )
+                        .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(L!("Модов в каталоге: {0}", mods))),
+                )
+                .children(follow_btn);
+            // social.css:54-56: with FollowButton, actions sit on a second indented line; without it, inline
+            if social_on {
+                card_box(12.)
+                    .gap_2()
+                    .child(top_row)
+                    .child(div().pl(px(52.)).flex().flex_wrap().gap_2().child(profile_btn).children(more_btn))
+                    .into_any_element()
+            } else {
+                card_box(12.)
+                    .flex_row()
+                    .items_center()
+                    .gap_3()
+                    .child(div().flex_1().min_w_0().child(top_row))
+                    .child(profile_btn)
+                    .children(more_btn)
+                    .into_any_element()
             }
-            c.into_any_element()
         });
 
         // the numbers the catalog knows (Facts)

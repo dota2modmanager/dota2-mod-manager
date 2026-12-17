@@ -61,6 +61,27 @@ impl Shell {
         if card.cat_id == "backgrounds" {
             self.load_menu_panels(key2, cx);
         }
+        // PersonButton.tsx: quietly check whether the creator's profile is private (lock glyph)
+        if card.cat_id != "tools"
+            && !card.is_pack
+            && let Some((author, _, _)) = crate::pages::mod_window_info::creator_of(card, &self.catalog)
+            && !super::person::is_my_author(&self.profile.settings_raw["account"], &author)
+        {
+            let lk = super::person::lookup_key(&author);
+            let fresh = self
+                .profile
+                .lookup
+                .get(&lk)
+                .is_some_and(|(at, _)| super::person::lookup_fresh(*at, super::profile_works::now_ms()));
+            if !fresh {
+                self.call("people:get", vec![json!(author)], cx, move |this, r, _| {
+                    if let Ok(v) = r && !v["error"].is_string() {
+                        let prof = (!v["profile"].is_null()).then(|| v["profile"].clone());
+                        this.profile.lookup.insert(lk, (super::profile_works::now_ms(), prof));
+                    }
+                });
+            }
+        }
     }
 
     /// mod-window.ts loadMenuPanels: the game's list, into the window it was asked for.
@@ -98,9 +119,7 @@ impl Shell {
 
     /// favorites.ts toggleFavorite: the list is read again before it is written, so a star
     /// changed elsewhere is not lost.
-    pub fn toggle_fav_mod(&mut self, cx: &mut gpui::Context<Self>) {
-        let Some(m) = self.modal.as_ref() else { return };
-        let key = fav_key(&m.card.cat_id, &m.card.name);
+    pub fn toggle_fav_key(&mut self, key: String, cx: &mut gpui::Context<Self>) {
         self.call("settings:get", vec![], cx, move |this, r, cx| match r {
             Ok(v) => {
                 let mut favs: Vec<String> = v["favorites"].as_array().into_iter().flatten().filter_map(|f| f.as_str().map(str::to_string)).collect();
@@ -126,6 +145,12 @@ impl Shell {
         });
     }
 
+    pub fn toggle_fav_mod(&mut self, cx: &mut gpui::Context<Self>) {
+        let Some(m) = self.modal.as_ref() else { return };
+        let key = fav_key(&m.card.cat_id, &m.card.name);
+        self.toggle_fav_key(key, cx);
+    }
+
     /// Social.tsx LikeButton: the like goes to the service, the counts come back whole.
     pub fn toggle_like_mod(&mut self, cx: &mut gpui::Context<Self>) {
         let Some(m) = self.modal.as_ref() else { return };
@@ -137,6 +162,29 @@ impl Shell {
                 this.call("social:state", vec![], cx, |this, r, _| {
                     if let Ok(v) = r {
                         this.likes = crate::data::Likes::from(&v);
+                        this.profile.social = v;
+                    }
+                });
+            }
+            Err(e) => this.toast(e, ToastKind::Error, cx),
+        });
+    }
+
+    /// Social.tsx FollowButton: toggle follow for an author from the mod window's creator card.
+    pub fn toggle_follow_author(&mut self, author: String, cx: &mut gpui::Context<Self>) {
+        let on = !self.profile.social["follows"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str())
+            .any(|f| super::person::same_name(f, &author));
+        self.call("social:mark", vec![json!("follow"), json!(author), json!(on)], cx, |this, r, cx| match r {
+            Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), ToastKind::Error, cx),
+            Ok(_) => {
+                this.call("social:state", vec![], cx, |this, r, _| {
+                    if let Ok(v) = r {
+                        this.likes = crate::data::Likes::from(&v);
+                        this.profile.social = v;
                     }
                 });
             }

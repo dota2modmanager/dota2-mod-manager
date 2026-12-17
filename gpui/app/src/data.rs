@@ -58,7 +58,7 @@ pub struct Style {
     pub preview: Option<String>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct ModCard {
     /// the catalog group it is listed under, for the download counter's key
     pub group_id: Option<String>,
@@ -79,6 +79,14 @@ pub struct ModCard {
     pub date: f64,
     /// one of the user's own packs (pages/custom_packs.rs)
     pub custom: bool,
+    /// `type == "pack"` in mods.json (ModCard.tsx isPack)
+    pub is_pack: bool,
+    /// `guideId` in mods.json (ToolMeta.tsx: "warning" paints red, any known guide adds "Гайд")
+    pub guide_id: Option<String>,
+    /// ToolMeta.tsx: links carry a `source-code` entry -> "Исходники"
+    pub has_source_code: bool,
+    /// ToolMeta.tsx: `guideId` points at an entry in `guides.json`
+    pub has_guide: bool,
 }
 
 pub struct Category {
@@ -99,6 +107,11 @@ pub struct CatalogData {
     pub gifs: Vec<(String, String)>,
     /// `constants.HEROES_LIST`
     pub heroes: Vec<String>,
+    /// `constants.MOD_AUTHOR` and `MOD_SENDER`: curator-added pages per credited name (core/credits.ts)
+    pub mod_authors: HashMap<String, String>,
+    pub mod_senders: HashMap<String, String>,
+    /// `constants.TAG_CONFIGS[cat].map`: catalog-provided tag labels per category (catalog/tags.ts)
+    pub tag_labels: HashMap<String, HashMap<String, String>>,
 }
 
 /// core/social.ts: the mods liked, by the downloads' key, and how many liked each; `enabled`
@@ -149,6 +162,15 @@ impl ModCard {
     /// core/adult.ts isAdult: shown only once the user said they are 18
     pub fn adult(&self) -> bool {
         self.tags.iter().any(|t| t.as_ref() == "adult")
+    }
+
+    /// catalog/mods.ts canBeInstalled: has an archive of its own or on any look
+    pub fn can_be_installed(&self) -> bool {
+        let is_arc = |f: Option<&str>| f.is_some_and(|s| {
+            let l = s.to_ascii_lowercase();
+            l.ends_with(".vpk") || l.ends_with(".zip")
+        });
+        is_arc(self.file.as_deref()) || self.styles.iter().any(|s| is_arc(s.file.as_deref()))
     }
 }
 
@@ -271,8 +293,24 @@ pub fn mod_authors(m: &Value) -> Vec<String> {
 
 pub fn parse_catalog(v: &Value) -> CatalogData {
     let tr = &v["constants"]["translations"];
+    let guides = v["guides"].as_object();
     let heroes: Vec<String> =
         v["constants"]["HEROES_LIST"].as_array().into_iter().flatten().filter_map(|h| h.as_str().map(str::to_string)).collect();
+    let str_map = |val: &Value| -> HashMap<String, String> {
+        val.as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
+            .collect()
+    };
+    let author_pages = str_map(&v["constants"]["MOD_AUTHOR"]);
+    let sender_pages = str_map(&v["constants"]["MOD_SENDER"]);
+    let tag_labels: HashMap<String, HashMap<String, String>> = v["constants"]["TAG_CONFIGS"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(cat, cfg)| (cat.clone(), str_map(&cfg["map"])))
+        .collect();
     let label = |id: &str| -> SharedString { crate::words::cat_name(id, tr[id].as_str()).into() };
     let Some(data) = v["mods"]["modsData"].as_object() else { return CatalogData::default() };
     let meta: Vec<&Value> = v["constants"]["categories"].as_array().map(|a| a.iter().collect()).unwrap_or_default();
@@ -340,6 +378,10 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
                     preview: m["preview"].as_str().and_then(|p| picture_rel(id, p)),
                     date: m["meta"]["date"].as_f64().unwrap_or(0.0),
                     custom: false,
+                    is_pack: m["type"] == "pack",
+                    guide_id: m["guideId"].as_str().map(str::to_string),
+                    has_source_code: m["links"].as_array().into_iter().flatten().any(|l| l["type"] == "source-code"),
+                    has_guide: m["guideId"].as_str().is_some_and(|g| guides.is_some_and(|all| all.contains_key(g))),
                 })
                 .collect();
             let preview = meta
@@ -392,7 +434,7 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
         .zip(cfg["gifs"].as_array().into_iter().flatten())
         .filter_map(|(t, g)| Some((t.as_str()?.to_string(), g.as_str()?.to_string())))
         .collect();
-    CatalogData { categories, recent, total, news, gifs, heroes }
+    CatalogData { categories, recent, total, news, gifs, heroes, mod_authors: author_pages, mod_senders: sender_pages, tag_labels }
 }
 
 /// One installed mod, as `mods:list` has it (renderer/library/types.ts LibRecord).

@@ -2,10 +2,11 @@
 //! rail of categories down the left; the front page of what arrived lately and every category as
 //! a picture; a category's toolbar and grid of cards; Heroes as a grid of heroes first.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use gpui::{div, linear_color_stop, linear_gradient, prelude::*, px, rgba, AnyElement, Context, FontWeight, SharedString, Window};
+use gpui::{div, linear_color_stop, linear_gradient, point, prelude::*, px, rgba, AnyElement, Context, FontWeight, ScrollDelta, ScrollHandle, SharedString, Window};
 
+use super::card::tag_label_with;
 use super::widgets::{view_title, fchip, seg_button, seg_group, sep, toolbar, Choice};
 use super::RAIL_W;
 use crate::motion::{CardIn, Enters};
@@ -13,7 +14,7 @@ use crate::data::ModCard;
 use crate::i18n::plural;
 use crate::icons::{icon, icon_filled};
 use crate::theme::*;
-use crate::words::{cat_icon, tag_label, RAIL_SECTIONS, SLOT_TAGS};
+use crate::words::{cat_icon, RAIL_SECTIONS, SLOT_TAGS};
 use crate::{Shell, Status, L};
 
 const GAP: f32 = 14.;
@@ -41,6 +42,8 @@ const RAIL_HEAD: f32 = 35.;
 pub struct CatalogView {
     pub sort: String,
     pub author: String,
+    pub group: String,
+    pub slot: String,
     pub installed_only: bool,
     pub fav_only: bool,
     pub tags: HashSet<String>,
@@ -52,10 +55,15 @@ pub struct CatalogView {
     pub folded: HashSet<String>,
     /// the list on screen, measured row by row, and what it was drawn for
     pub list: Option<(String, gpui::ListState)>,
+    /// front page "Недавно добавленные" horizontal scroll state
+    pub recent_scroll: ScrollHandle,
+    /// catalog/looks.ts: chosen style index per mod card (`cat|name`), kept for the session
+    pub picked_styles: HashMap<String, usize>,
 }
 
 /// What a list's first row (its title and toolbar) is drawn from.
 pub struct ListHead {
+    key: &'static str,
     title: String,
     cat_id: Option<String>,
     all: Vec<ModCard>,
@@ -67,7 +75,45 @@ impl CatalogView {
         let folded = std::mem::take(&mut self.folded);
         let hero_list = self.hero_list;
         let list = self.list.take();
-        *self = CatalogView { folded, hero_list, list, ..Default::default() };
+        let recent_scroll = self.recent_scroll.clone();
+        let picked_styles = std::mem::take(&mut self.picked_styles);
+        *self = CatalogView { folded, hero_list, list, recent_scroll, picked_styles, ..Default::default() };
+    }
+}
+
+/// Horizontal scrollbar thumb `(left, width)` in px for a strip of `content_w` in `view_w`.
+pub fn recent_bar_geometry(view_w: f32, content_w: f32, scroll_x: f32) -> Option<(f32, f32)> {
+    let max_x = content_w - view_w;
+    if view_w <= 1. || max_x <= 1. {
+        return None;
+    }
+    let thumb_w = (view_w * (view_w / content_w)).clamp(36., view_w);
+    let travel = (view_w - thumb_w).max(0.);
+    let progress = (-scroll_x / max_x).clamp(0., 1.);
+    Some((progress * travel, thumb_w))
+}
+
+/// Target positive scroll offset from a click/drag `part` in `[0, 1]` along the horizontal bar.
+pub fn recent_scroll_from_part(part: f32, view_w: f32, content_w: f32) -> f32 {
+    let max_x = (content_w - view_w).max(0.);
+    if max_x <= 1. || view_w <= 1. {
+        return 0.;
+    }
+    let thumb_w = (view_w * (view_w / content_w)).clamp(36., view_w);
+    let half = (thumb_w / (2. * view_w)).min(0.49);
+    let p = ((part - half) / (1. - 2. * half).max(0.01)).clamp(0., 1.);
+    p * max_x
+}
+
+/// screens.ts GROUP_LABEL: the dropdown's first option for grouped categories.
+fn group_dropdown_label(cat_id: &str) -> String {
+    match cat_id {
+        "hero-items" => L!("Все герои"),
+        "item-effects" => L!("Все предметы"),
+        "creeps" => L!("Все крипы"),
+        "towers" => L!("Все башни"),
+        "creep-deny" => L!("Все типы"),
+        _ => L!("Все группы"),
     }
 }
 
@@ -283,7 +329,52 @@ impl Shell {
         let recent = self.shown(self.catalog.recent.clone());
         let total = if recent.len() > RECENT_STRIP { recent.len() } else { 0 };
         let cards: Vec<_> = recent.iter().take(RECENT_STRIP).enumerate().map(|(i, m)| self.mod_card(("recent", i), m, true, cx).enters(self.cards_in(), i).w(px(240.)).flex_none()).collect();
+        let recent_count = cards.len();
         let (cols, _) = self.grid_geometry(window);
+        // horizontal strip width and scrollbar geometry (base.css ::-webkit-scrollbar, catalog.css .recent-row)
+        let est_view_w = (f32::from(window.viewport_size().width) - RAIL_W - 6. - 52.).max(1.);
+        let measured_view_w = f32::from(self.cat.recent_scroll.bounds().size.width);
+        let view_w = if measured_view_w > 1. { measured_view_w } else { est_view_w };
+        let est_content_w = if recent_count > 0 {
+            recent_count as f32 * 240. + (recent_count - 1) as f32 * 13. + 16.
+        } else {
+            0.
+        };
+        let measured_max_x = f32::from(self.cat.recent_scroll.max_offset().x);
+        let content_w = if measured_max_x > 1. { view_w + measured_max_x } else { est_content_w };
+        let cur_x = f32::from(self.cat.recent_scroll.offset().x);
+        let bar_geom = recent_bar_geometry(view_w, content_w, cur_x);
+        let recent_scroll = self.cat.recent_scroll.clone();
+        let recent_bar = bar_geom.map(|(thumb_left, thumb_w)| {
+            div()
+                .id("recentBar")
+                .relative()
+                .w_full()
+                .h(px(9.))
+                .mt(px(-10.))
+                .mb(px(18.))
+                .rounded(px(5.))
+                .cursor_pointer()
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left(px(thumb_left))
+                        .w(px(thumb_w))
+                        .h_full()
+                        .rounded(px(5.))
+                        .bg(rgba(0xffffff1a))
+                        .hover(|s| s.bg(rgba(0xffffff2e))),
+                )
+                .child(self.pad("recent-scroll", cx, move |this, [x, _], _done, _| {
+                    let measured_vw = f32::from(this.cat.recent_scroll.bounds().size.width);
+                    let vw = if measured_vw > 1. { measured_vw } else { view_w };
+                    let mx = f32::from(this.cat.recent_scroll.max_offset().x);
+                    let cw = if mx > 1. { vw + mx } else { content_w };
+                    let target = recent_scroll_from_part(x, vw, cw);
+                    this.cat.recent_scroll.set_offset(point(px(-target), px(0.)));
+                }))
+        });
         let tiles: Vec<(String, SharedString, Option<String>)> = self
             .catalog
             .categories
@@ -358,14 +449,40 @@ impl Shell {
                                 .id("recentRow")
                                 .w_full()
                                 .overflow_x_scroll()
+                                .track_scroll(&recent_scroll)
+                                .on_scroll(cx.listener(move |this, ev: &gpui::ScrollEvent, _, cx| {
+                                    let (dx, dy) = match ev.delta {
+                                        ScrollDelta::Pixels(p) => (f32::from(p.x), f32::from(p.y)),
+                                        ScrollDelta::Lines(l) => (l.x * (100. / 3.), l.y * (100. / 3.)),
+                                    };
+                                    let max_x = f32::from(this.cat.recent_scroll.max_offset().x).max((content_w - view_w).max(0.));
+                                    if max_x <= 0.5 {
+                                        return;
+                                    }
+                                    let horiz = dx.abs() >= dy.abs() && dx != 0.;
+                                    let delta = if horiz { dx } else { dy };
+                                    if delta == 0. {
+                                        return;
+                                    }
+                                    let cur = f32::from(this.cat.recent_scroll.offset().x);
+                                    let next = (cur + delta).clamp(-max_x, 0.);
+                                    if (next - cur).abs() > 0.01 {
+                                        this.cat.recent_scroll.set_offset(point(px(next), px(0.)));
+                                        cx.stop_propagation();
+                                        cx.notify();
+                                    } else if horiz {
+                                        cx.stop_propagation();
+                                    }
+                                }))
                                 .pt(px(10.))
                                 .pb(px(16.))
                                 .px(px(8.))
                                 .mx(px(-8.))
                                 .mt(px(-10.))
-                                .mb(px(18.))
+                                .when(recent_bar.is_none(), |d| d.mb(px(18.)))
                                 .child(div().flex().gap(px(13.)).children(cards)),
                         )
+                        .children(recent_bar)
                     })
                     .child(super::home::section_h("apps", L!("Категории")))
                     .child(div().grid().grid_cols(cols as u16).gap(px(GAP)).children(tiles)),
@@ -405,6 +522,11 @@ impl Shell {
         let favs = self.settings.favorites.clone();
         let mut mods: Vec<ModCard> = all
             .iter()
+            .filter(|m| f.group.is_empty() || m.group.as_deref() == Some(f.group.as_str()))
+            .filter(|m| {
+                f.slot.is_empty()
+                    || m.tags.iter().any(|t| (if t.as_ref() == "arm" { "arms" } else { t.as_ref() }) == f.slot)
+            })
             .filter(|m| f.author.is_empty() || m.authors.iter().any(|a| a.to_lowercase() == f.author.to_lowercase()))
             .filter(|m| !f.installed_only || self.is_installed(m))
             .filter(|m| !f.fav_only || favs.contains(&format!("{}|{}", m.cat_id, m.name)))
@@ -439,7 +561,7 @@ impl Shell {
         };
         self.cat.list = Some((sig, state.clone()));
         self.list_mods = mods;
-        self.list_head = Some(ListHead { title, cat_id, all, back_heroes });
+        self.list_head = Some(ListHead { key, title, cat_id, all, back_heroes });
 
         let list = gpui::list(
             state,
@@ -449,7 +571,36 @@ impl Shell {
                     return div().pt(px(22.)).px(px(26.)).child(this.list_head(cx)).children(lead.map(|c| div().mt(px(14.)).child(c))).into_any_element();
                 }
                 if this.list_mods.is_empty() {
-                    return div().py(px(48.)).flex().justify_center().text_color(muted()).child(L!("Ничего не найдено — сбрось фильтры")).into_any_element();
+                    let has_filters = !this.cat.author.is_empty()
+                        || !this.cat.group.is_empty()
+                        || !this.cat.slot.is_empty()
+                        || this.cat.installed_only
+                        || this.cat.fav_only
+                        || !this.cat.tags.is_empty();
+                    return div()
+                        .py(px(48.))
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap_3()
+                        .text_color(muted())
+                        .child(L!("Ничего не найдено — сбрось фильтры"))
+                        .when(has_filters, |d| {
+                            d.child(
+                                super::home::ghost_button("emptyReset", Some(("filter_alt_off", None)), L!("Сбросить фильтры")).on_click(
+                                    cx.listener(|this, _, _, cx| {
+                                        this.cat.author.clear();
+                                        this.cat.group.clear();
+                                        this.cat.slot.clear();
+                                        this.cat.installed_only = false;
+                                        this.cat.fav_only = false;
+                                        this.cat.tags.clear();
+                                        cx.notify();
+                                    }),
+                                ),
+                            )
+                        })
+                        .into_any_element();
                 }
                 let row = ix - 1;
                 let start = row * cols;
@@ -471,11 +622,11 @@ impl Shell {
 
     /// The list's title and toolbar, from what list_screen left for them.
     fn list_head(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let Some(ListHead { title, cat_id, all, back_heroes }) = self.list_head.take() else { return div().into_any_element() };
+        let Some(ListHead { key, title, cat_id, all, back_heroes }) = self.list_head.take() else { return div().into_any_element() };
         let f = self.cat.clone();
         let count = self.list_mods.len();
-        // the authors and tags this list has, most common first
-        // filters.ts collectAuthors: each once, however it is spelt, A-Z
+        let tag_map = cat_id.as_deref().and_then(|c| self.catalog.tag_labels.get(c));
+        // the authors, groups, slots and tags this list has (screens.ts, tags.ts)
         let mut authors: Vec<(String, usize)> = vec![];
         for m in &all {
             for a in &m.authors {
@@ -486,6 +637,30 @@ impl Shell {
             }
         }
         authors.sort_by_key(|a| a.0.to_lowercase());
+        let is_heroes = cat_id.as_deref() == Some("heroes");
+        let mut groups: Vec<String> = vec![];
+        if cat_id.is_some() && !back_heroes {
+            for m in &all {
+                if let Some(g) = m.group.as_deref().filter(|s| !s.is_empty())
+                    && !groups.iter().any(|x| x == g)
+                {
+                    groups.push(g.to_string());
+                }
+            }
+            if is_heroes || cat_id.as_deref() == Some("hero-items") {
+                groups.sort_by_key(|g| g.to_lowercase());
+            }
+        }
+        let mut slots: Vec<String> = vec![];
+        for m in &all {
+            for t in m.tags.iter().filter(|t| SLOT_TAGS.contains(&t.as_ref())) {
+                let canon = if t.as_ref() == "arm" { "arms" } else { t.as_ref() };
+                if !slots.iter().any(|x| x == canon) {
+                    slots.push(canon.to_string());
+                }
+            }
+        }
+        slots.sort_by_key(|s| tag_label_with(tag_map, s).to_lowercase());
         let mut tags: Vec<(String, usize)> = vec![];
         for m in &all {
             for t in m.tags.iter().filter(|t| !SLOT_TAGS.contains(&t.as_ref())) {
@@ -497,8 +672,6 @@ impl Shell {
         }
         tags.sort_by_key(|a| std::cmp::Reverse(a.1));
 
-        let is_heroes = cat_id.as_deref() == Some("heroes");
-
         let sort = self.dropdown(
             "sortSelect",
             "sort",
@@ -509,6 +682,22 @@ impl Shell {
             |this, v, _| this.cat.sort = v,
             cx,
         );
+        let group_drop = (!groups.is_empty()).then(|| {
+            let cid = cat_id.as_deref().unwrap_or("");
+            let first = if is_heroes { L!("Все герои") } else { group_dropdown_label(cid) };
+            let ic = if is_heroes || cid == "hero-items" { "person" } else { cat_icon(cid) };
+            let disp = if is_heroes && !f.group.is_empty() { Some(L!("Герой: {0}", f.group)) } else { None };
+            self.dropdown(
+                "groupSelect",
+                ic,
+                &f.group,
+                Some(first),
+                disp,
+                groups.iter().map(|g| Choice { value: g.clone(), label: g.clone() }).collect(),
+                |this, v, _| this.cat.group = v,
+                cx,
+            )
+        });
         let author = (authors.len() > 1 || !f.author.is_empty()).then(|| {
             self.dropdown(
                 "authorSelect",
@@ -521,10 +710,33 @@ impl Shell {
                 cx,
             )
         });
-        let installable = cat_id.is_some();
+        let slot_label = |s: &str| tag_label_with(tag_map, s);
+        let slot_drop = (!slots.is_empty()).then(|| {
+            self.dropdown(
+                "slotSelect",
+                "checkroom",
+                &f.slot,
+                Some(L!("Все слоты")),
+                (!f.slot.is_empty()).then(|| L!("Слот: {0}", slot_label(&f.slot))),
+                slots.iter().map(|s| Choice { value: s.clone(), label: slot_label(s) }).collect(),
+                |this, v, _| this.cat.slot = v,
+                cx,
+            )
+        });
+        let show_what = group_drop.is_some() || author.is_some() || slot_drop.is_some();
+        let installable = all.iter().any(ModCard::can_be_installed);
+        let show_fav = key != "favorites";
+        let show_mine = installable || show_fav;
         let mut active: Vec<(String, u8)> = vec![];
+        if !f.group.is_empty() {
+            let lbl = if is_heroes { L!("Герой: {0}", f.group) } else { f.group.clone() };
+            active.push((lbl, 3));
+        }
         if !f.author.is_empty() {
             active.push((L!("Автор: {0}", f.author), 0));
+        }
+        if !f.slot.is_empty() {
+            active.push((L!("Слот: {0}", slot_label(&f.slot)), 4));
         }
         if f.installed_only {
             active.push((L!("Установленные"), 1));
@@ -543,19 +755,23 @@ impl Shell {
                     .items_center()
                     .gap_2()
                     .child(sort)
-                    .when_some(author, |d, a| d.child(sep()).child(a))
-                    .when(installable, |d| {
+                    .when(show_what, |d| d.child(sep()).children(group_drop).children(author).children(slot_drop))
+                    .when(show_mine, |d| {
                         d.child(sep())
-                            .child(fchip("installedChip", Some("check_circle"), L!("Установленные"), f.installed_only).on_click(cx.listener(
-                                |this, _, _, cx| {
-                                    this.cat.installed_only = !this.cat.installed_only;
+                            .when(installable, |d| {
+                                d.child(fchip("installedChip", Some("check_circle"), L!("Установленные"), f.installed_only).on_click(cx.listener(
+                                    |this, _, _, cx| {
+                                        this.cat.installed_only = !this.cat.installed_only;
+                                        cx.notify();
+                                    },
+                                )))
+                            })
+                            .when(show_fav, |d| {
+                                d.child(fchip("favChip", Some("favorite"), L!("Избранное"), f.fav_only).on_click(cx.listener(|this, _, _, cx| {
+                                    this.cat.fav_only = !this.cat.fav_only;
                                     cx.notify();
-                                },
-                            )))
-                            .child(fchip("favChip", Some("favorite"), L!("Избранное"), f.fav_only).on_click(cx.listener(|this, _, _, cx| {
-                                this.cat.fav_only = !this.cat.fav_only;
-                                cx.notify();
-                            })))
+                                })))
+                            })
                     })
                     .child(
                         div()
@@ -591,7 +807,9 @@ impl Shell {
                                     match which {
                                         0 => this.cat.author.clear(),
                                         1 => this.cat.installed_only = false,
-                                        _ => this.cat.fav_only = false,
+                                        2 => this.cat.fav_only = false,
+                                        3 => this.cat.group.clear(),
+                                        _ => this.cat.slot.clear(),
                                     }
                                     cx.notify();
                                 }))
@@ -599,6 +817,8 @@ impl Shell {
                         .child(super::home::ghost_button("clearFilters", Some(("filter_alt_off", None)), L!("Сбросить всё")).on_click(
                             cx.listener(|this, _, _, cx| {
                                 this.cat.author.clear();
+                                this.cat.group.clear();
+                                this.cat.slot.clear();
                                 this.cat.installed_only = false;
                                 this.cat.fav_only = false;
                                 this.cat.tags.clear();
@@ -620,7 +840,7 @@ impl Shell {
                         .border_color(border())
                         .children(tags.into_iter().map(|(t, _)| {
                             let on = f.tags.contains(&t);
-                            fchip(SharedString::from(format!("tag-{t}")), None, tag_label(&t), on).on_click(cx.listener(move |this, _, _, cx| {
+                            fchip(SharedString::from(format!("tag-{t}")), None, tag_label_with(tag_map, &t), on).on_click(cx.listener(move |this, _, _, cx| {
                                 if !this.cat.tags.remove(&t) {
                                     this.cat.tags.insert(t.clone());
                                 }
@@ -652,7 +872,7 @@ impl Shell {
             })
             .child(view_title(title.clone()));
 
-        self.list_head = Some(ListHead { title, cat_id, all, back_heroes });
+        self.list_head = Some(ListHead { key, title, cat_id, all, back_heroes });
         div().child(header).child(bar).mb(px(18.)).into_any_element()
     }
 
@@ -977,4 +1197,23 @@ fn relative_h(r: f32) -> gpui::DefiniteLength {
 
 fn installed_c() -> gpui::Rgba {
     crate::theme::installed()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recent_bar_hides_when_content_fits_and_tracks_scroll_offset() {
+        assert_eq!(recent_bar_geometry(800., 700., 0.), None);
+        let (left0, w) = recent_bar_geometry(800., 2000., 0.).unwrap();
+        assert_eq!(left0, 0.);
+        assert!((w - 320.).abs() < 0.1);
+        // scrolled all the way to the right (max_x = 1200)
+        let (left_end, _) = recent_bar_geometry(800., 2000., -1200.).unwrap();
+        assert!((left_end - (800. - w)).abs() < 0.1);
+        // dragging track edges maps to 0 and max_x
+        assert_eq!(recent_scroll_from_part(0., 800., 2000.), 0.);
+        assert!((recent_scroll_from_part(1., 800., 2000.) - 1200.).abs() < 0.1);
+    }
 }

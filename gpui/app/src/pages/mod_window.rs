@@ -74,11 +74,15 @@ pub fn find_installed(installed: &[data::Installed], card: &ModCard, style: Opti
 
 impl Shell {
     pub fn open_mod(&mut self, card: ModCard, cx: &mut Context<Self>) {
-        // the style already in the game, when one is
-        let style = card
-            .styles
-            .iter()
-            .position(|st| self.installed_as(&card, Some(st.label.as_str())).is_some())
+        // mod-window.ts: open on the look the card was showing, else the installed one, else 0
+        let key = super::mod_window_info::fav_key(&card.cat_id, &card.name);
+        let style = self
+            .cat
+            .picked_styles
+            .get(&key)
+            .copied()
+            .filter(|&i| i < card.styles.len())
+            .or_else(|| card.styles.iter().position(|st| self.installed_as(&card, Some(st.label.as_str())).is_some()))
             .unwrap_or(0);
         let from = card_bounds(&card);
         self.mod_info_open(&card, cx);
@@ -219,7 +223,8 @@ impl Shell {
                                 .cursor_pointer()
                                 .opacity(body_opacity)
                                 .hover(|s| s.bg(gpui::rgba(0xe81123d9)).text_color(gpui::white()))
-                                .child("✕")
+                                .text_color(muted())
+                                .child(crate::icons::icon("close", 20.))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     cx.stop_propagation();
                                     this.close_mod(cx);
@@ -295,9 +300,8 @@ mod tests {
         });
         let (installed, _, _) = data::installed_from(&list, &data::CatalogData::default());
         let plain = ModCard {
-            group_id: None, group: None, name: "Bare Axe".into(), cat_id: "heroes".into(), cat_label: "Heroes".into(),
-            file: None, preview_name: None, styles: vec![], author: "".into(), authors: vec![], tags: vec![],
-            preview: None, date: 0., custom: false,
+            name: "Bare Axe".into(), cat_id: "heroes".into(), cat_label: "Heroes".into(),
+            ..Default::default()
         };
         let hit = find_installed(&installed, &plain, None).expect("packed mod must be found");
         assert_eq!(hit.id, "m1");

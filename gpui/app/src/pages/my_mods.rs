@@ -82,6 +82,16 @@ pub struct Rewards {
     pub offline: bool,
     pub busy: HashSet<String>,
     pub gift_open: bool,
+    pub gift_busy: bool,
+}
+
+/// RewardsShelf.tsx fmtSize: whole megabytes, kilobytes under one.
+pub fn fmt_reward_size(bytes: f64) -> String {
+    if bytes >= 1024. * 1024. {
+        format!("{} {}", (bytes / (1024. * 1024.)).round() as u64, L!("МБ"))
+    } else {
+        format!("{} {}", ((bytes / 1024.).round() as u64).max(1), L!("КБ"))
+    }
 }
 
 /// event/rewards.ts REWARD_LIST: the road's marks, then the site's gift and the login prize.
@@ -228,6 +238,7 @@ impl Shell {
             self.lib.rewards.mods.len(),
             self.lib.rewards.road,
             self.lib.rewards.gift_open,
+            self.lib.rewards.gift_busy,
             self.account.as_ref().is_some_and(|a| a.name.is_some()),
             self.event_on,
             self.library_query.as_str(),
@@ -255,7 +266,7 @@ impl Shell {
             state,
             cx.processor(move |this, ix: usize, window, cx| {
                 let body = match items.get(ix).copied() {
-                    Some(Item::Head) => this.lib_head(cx),
+                    Some(Item::Head) => this.lib_head(window, cx),
                     Some(Item::Row(i)) => this.lib_row(i, window, cx),
                     Some(Item::CosHead) => this.cos_head(cx),
                     Some(Item::ExtHead) => this.ext_head(),
@@ -297,7 +308,7 @@ impl Shell {
     }
 
     /// The title, the toolbar, the rewards and the "select all" line (Toolbar.tsx).
-    fn lib_head(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    fn lib_head(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let all = self.installed.iter().filter(|m| m.category_id != "tools").count();
         let on = if self.master_off { 0 } else { self.installed.iter().filter(|m| m.category_id != "tools" && m.enabled).count() };
         let (slots, ceil) = self.slots.unwrap_or((0, 0));
@@ -401,13 +412,13 @@ impl Shell {
             .child(div().mb_4().child(view_title(L!("Мои моды"))))
             .children(self.lib_banners(cx))
             .child(toolbar)
-            .children(self.rewards_shelf(cx))
+            .children(self.rewards_shelf(window, cx))
             .children(list_head)
             .into_any_element()
     }
 
     /// RewardsShelf.tsx: one card per mark of the road, while the event runs.
-    fn rewards_shelf(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn rewards_shelf(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.event_on {
             return None;
         }
@@ -427,13 +438,19 @@ impl Shell {
         let mut cards = vec![];
         let signed_in = self.account.as_ref().is_some_and(|a| a.name.is_some());
         let mut gift_unlocked = self.lib.rewards.gift_open;
+        let avail_w = (f32::from(window.viewport_size().width) - 52.).max(150.);
+        // library.css .lib-reward-row: repeat(auto-fit, minmax(150px, 1fr))
+        let cols = (((avail_w + 8.) / (150. + 8.)).floor() as u16).clamp(1, MARKS.len() as u16);
         for (at, ic, label, slot) in MARKS {
             let secret = at <= 0;
             let m = self.lib.rewards.mods.iter().find(|m| m["slot"] == slot).cloned();
             let id = m.as_ref().and_then(|m| m["id"].as_str()).map(str::to_string);
+            let en_name = m.as_ref().and_then(|m| m["name"]["en"].as_str()).map(str::to_string);
             let name = m.as_ref().and_then(|m| if ru { m["name"]["ru"].as_str() } else { None }.or(m["name"]["en"].as_str())).map(str::to_string);
+            let preview_url = m.as_ref().and_then(|m| m["preview"].as_str()).filter(|s| !s.is_empty()).map(str::to_string);
+            let size = m.as_ref().and_then(|m| m["size"].as_f64()).filter(|n| n.is_finite() && *n > 0.);
             let rec = id.as_ref().and_then(|id| {
-                let en = m.as_ref().and_then(|m| m["name"]["en"].as_str()).unwrap_or("");
+                let en = en_name.as_deref().unwrap_or("");
                 let kind = m.as_ref().and_then(|m| m["kind"].as_str()).unwrap_or("");
                 self.installed
                     .iter()
@@ -452,19 +469,49 @@ impl Shell {
             };
             let title = if !open && secret { "???".to_string() } else if open { name.clone().unwrap_or_else(|| L!(label)) } else { L!(label) };
             let busy = id.as_ref().is_some_and(|i| self.lib.rewards.busy.contains(i));
-            let gift = div()
-                .size(px(44.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded_full()
-                .text_color(if open { on_primary() } else { muted() })
-                .when(open, |d| {
-                    d.bg(gpui::linear_gradient(135., gpui::linear_color_stop(primary(), 0.), gpui::linear_color_stop(accent(), 1.)))
-                        .shadow(vec![shadow_of(primary(), 0., 0., 0.), shadow_of(primary_glow(), 0., 0., 14.)])
-                })
-                .when(!open, |d| d.bg(surface_solid()).border_2().border_color(border_strong()))
-                .child(icon(if !open && secret { "help" } else { ic }, 22.));
+            let pct = if busy {
+                self.progress
+                    .as_ref()
+                    .filter(|p| en_name.as_deref() == Some(p.label.as_str()))
+                    .and_then(|p| p.fraction)
+                    .map(|f| ((f * 100.).floor() as u64).min(99))
+            } else {
+                None
+            };
+            // RewardsShelf.tsx RewardPic: manifest webp inside the 44px circle once unlocked, icon fallback
+            let pic = if open {
+                preview_url.as_deref().and_then(|u| self.picture_url(u, cx))
+            } else {
+                None
+            };
+            let gift = if let Some(img) = pic {
+                div()
+                    .size(px(44.))
+                    .flex_none()
+                    .rounded_full()
+                    .overflow_hidden()
+                    .border_2()
+                    .border_color(primary())
+                    .shadow(vec![shadow_of(primary_glow(), 0., 0., 14.)])
+                    .child(crate::cover_of(Some(img), gpui::Corners::all(px(20.))))
+            } else {
+                div()
+                    .size(px(44.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .text_color(if open { on_primary() } else { muted() })
+                    .when(open, |d| {
+                        d.border_2()
+                            .border_color(primary())
+                            .bg(gpui::linear_gradient(135., gpui::linear_color_stop(primary(), 0.), gpui::linear_color_stop(accent(), 1.)))
+                            .shadow(vec![shadow_of(primary_glow(), 0., 0., 14.)])
+                    })
+                    .when(!open, |d| d.bg(surface_solid()).border_2().border_color(border_strong()))
+                    .child(icon(if !open && secret { "help" } else { ic }, 22.))
+            };
             let mut card = div()
                 .flex()
                 .flex_col()
@@ -485,7 +532,10 @@ impl Shell {
                         .text_center()
                         .when(!open && secret, |d| d.text_color(muted()))
                         .child(title),
-                );
+                )
+                .when_some(size.filter(|_| open), |d, bytes| {
+                    d.child(div().text_size(px(TEXT_XS)).text_color(muted()).opacity(0.8).child(fmt_reward_size(bytes)))
+                });
             if !open && !secret {
                 card = card.child(div().text_size(px(TEXT_XS)).text_color(muted()).text_center().child(L!("Откроется на {0} скачиваний", fmt(at))));
             } else if open && id.is_none() {
@@ -497,7 +547,11 @@ impl Shell {
             } else if open {
                 let id = id.clone().unwrap_or_default();
                 card = card.child(if busy {
-                    btn(("rewardBusy", at as usize), Btn::Plain, Size::Xs, Some("download"), L!("Ставлю…")).opacity(0.45)
+                    let lbl = match pct {
+                        Some(p) => L!("Скачиваю {0}%", p),
+                        None => L!("Ставлю…"),
+                    };
+                    btn(("rewardBusy", at as usize), Btn::Plain, Size::Xs, Some("download"), lbl).opacity(0.45)
                 } else {
                     btn(("rewardGet", at as usize), Btn::Primary, Size::Xs, Some("download"), L!("Скачать")).on_click(cx.listener(move |this, _, _, cx| {
                         if !this.settings.dota_path_valid {
@@ -534,15 +588,61 @@ impl Shell {
                 } else {
                     L!("Награды за общую дорогу. Удалил — можно скачать снова")
                 }))
-                .child(div().grid().grid_cols(7).gap_2().children(cards))
+                .child(div().grid().grid_cols(cols).gap_2().children(cards))
                 .when(!gift_unlocked, |d| d.child(self.gift_code(cx)))
                 .into_any_element(),
         )
     }
 
-    /// The gift code's line (RewardsShelf.tsx GiftCode).
+    /// The gift code's line (RewardsShelf.tsx GiftCode, controls.css .btn:disabled).
     fn gift_code(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let code = self.gift_input.read(cx).text().trim().to_string();
+        let busy = self.lib.rewards.gift_busy;
+        let disabled = busy || code.is_empty();
+        // controls.css .btn:disabled: opacity 0.45, default cursor, no glow shadow or hover
+        let redeem = if disabled {
+            div()
+                .id("giftRedeem")
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .py(px(4.))
+                .px(px(10.))
+                .rounded_full()
+                .border_1()
+                .border_color(gpui::transparent_black())
+                .bg(primary())
+                .text_color(on_primary())
+                .text_size(px(12.))
+                .line_height(px(15.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .whitespace_nowrap()
+                .opacity(0.45)
+                .child(if busy { L!("Ставлю…") } else { L!("Получить") })
+        } else {
+            btn("giftRedeem", Btn::Primary, Size::Xs, None, L!("Получить")).on_click(cx.listener(move |this, _, _, cx| {
+                let code = this.gift_input.read(cx).text().trim().to_string();
+                if code.is_empty() || this.lib.rewards.gift_busy {
+                    return;
+                }
+                this.lib.rewards.gift_busy = true;
+                this.call("event:giftRedeem", vec![json!(code)], cx, |this, r, cx| {
+                    this.lib.rewards.gift_busy = false;
+                    match r {
+                        Ok(v) if v["error"].is_null() => {
+                            this.lib.rewards.gift_open = true;
+                            this.gift_input.update(cx, |i, cx| i.set_text("", cx));
+                            this.event_open_reveal(cx);
+                            this.load_library(cx);
+                        }
+                        Ok(v) => this.toast(super::event_model::gift_refusal(v["error"].as_str().unwrap_or("")), ToastKind::Info, cx),
+                        Err(e) => this.toast(super::event_model::gift_refusal(&e), ToastKind::Info, cx),
+                    }
+                });
+                cx.notify();
+            }))
+        };
         div()
             .mt_2()
             .max_w(px(360.))
@@ -561,28 +661,10 @@ impl Shell {
                     .border_color(border())
                     .rounded(px(RADIUS_SM))
                     .text_size(px(TEXT_SM))
+                    .when(busy, |d| d.opacity(0.45))
                     .child(self.gift_input.clone()),
             )
-            .child(
-                btn("giftRedeem", Btn::Primary, Size::Xs, None, L!("Получить"))
-                    .when(code.is_empty(), |d| d.opacity(0.5))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let code = this.gift_input.read(cx).text().trim().to_string();
-                        if code.is_empty() {
-                            return;
-                        }
-                        this.call("event:giftRedeem", vec![json!(code)], cx, |this, r, cx| match r {
-                            Ok(v) if v["error"].is_null() => {
-                                this.lib.rewards.gift_open = true;
-                                this.gift_input.update(cx, |i, cx| i.set_text("", cx));
-                                this.event_open_reveal(cx);
-                                this.load_library(cx);
-                            }
-                            Ok(v) => this.toast(super::event_model::gift_refusal(v["error"].as_str().unwrap_or("")), ToastKind::Info, cx),
-                            Err(e) => this.toast(super::event_model::gift_refusal(&e), ToastKind::Info, cx),
-                        });
-                    })),
-            )
+            .child(redeem)
             .into_any_element()
     }
 
@@ -1146,7 +1228,8 @@ impl Shell {
             .border_1()
             .border_color(border())
             .bg(surface())
-            .when(f.dup, |d| d.opacity(0.72))
+            .hover(|s| s.border_color(border_strong()).bg(surface_hover()))
+            .opacity(if !f.enabled { 0.5 } else if f.dup { 0.72 } else { 1. })
             .child(
                 div()
                     .w(px(76.))
@@ -1164,7 +1247,6 @@ impl Shell {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .opacity(if f.enabled { 1. } else { 0.5 })
                     .child(
                         div()
                             .flex()
@@ -1198,9 +1280,26 @@ impl Shell {
                         ))
                     })
                     .when(!f.simple && !f.own, |d| {
-                        d.child(btn(SharedString::from(format!("ext-label-{key}")), Btn::Plain, Size::Sm, Some("edit"), L!("Подписать")).on_click(
-                            cx.listener(move |this, _, window, cx| this.ask_label_file(k5.clone(), window, cx)),
-                        ))
+                        // Rows.tsx ExternalRow: `.btn.btn-sm.btn-icon` pencil-only button (library.css:243-245)
+                        d.child(
+                            div()
+                                .id(SharedString::from(format!("ext-label-{key}")))
+                                .flex_none()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .py(px(5.))
+                                .px(px(7.))
+                                .rounded_full()
+                                .border_1()
+                                .border_color(border())
+                                .bg(surface())
+                                .text_color(text())
+                                .cursor_pointer()
+                                .hover(|s| s.bg(surface_hover()).border_color(border_strong()).shadow(vec![shadow_of(gpui::rgba(0x05030c66), 0., 4., 16.)]))
+                                .child(icon("edit", 16.))
+                                .on_click(cx.listener(move |this, _, window, cx| this.ask_label_file(k5.clone(), window, cx))),
+                        )
                     })
                     .when(f.splittable, |d| {
                         d.child(btn(SharedString::from(format!("ext-split-{key}")), Btn::Plain, Size::Sm, Some("call_split"), L!("Разобрать")).on_click(
@@ -1416,6 +1515,7 @@ impl Shell {
         let master_off = self.master_off;
         let bar: Stateful<Div> = div()
             .id("bulkBar")
+            .absolute()
             // library.css: 60px off the window; the status bar and its grip take 56
             .bottom(px(4.))
             .left_0()
@@ -1689,5 +1789,17 @@ impl Shell {
         let ids: Vec<&str> = self.installed.iter().filter(|m| m.category_id != "tools" && !m.cosmetic && !m.font).map(|m| m.id.as_str()).collect();
         let args = vec![json!(ids), json!(on)];
         self.call("mods:setEnabledMany", args, cx, |this, r, cx| this.reloaded(r, cx));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reward_size_formats_kb_under_one_mb_and_whole_mb_above() {
+        assert_eq!(fmt_reward_size(512.), format!("1 {}", L!("КБ")));
+        assert_eq!(fmt_reward_size(450. * 1024.), format!("450 {}", L!("КБ")));
+        assert_eq!(fmt_reward_size(3.6 * 1024. * 1024.), format!("4 {}", L!("МБ")));
     }
 }

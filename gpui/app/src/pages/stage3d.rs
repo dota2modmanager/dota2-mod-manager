@@ -139,20 +139,10 @@ mod tests {
 
     fn card(cat: &str, group: Option<&str>) -> ModCard {
         ModCard {
-            group_id: None,
             group: group.map(String::from),
             name: "Golden Axe".into(),
             cat_id: cat.into(),
-            cat_label: "".into(),
-            file: None,
-            preview_name: None,
-            styles: vec![],
-            author: "".into(),
-            authors: vec![],
-            tags: vec![],
-            preview: None,
-            date: 0.,
-            custom: false,
+            ..Default::default()
         }
     }
 

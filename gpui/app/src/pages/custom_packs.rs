@@ -59,20 +59,12 @@ pub fn apply(catalog: &mut CatalogData, packs: &[CustomPack]) {
     cat.mods.retain(|m| !m.custom);
     for p in packs {
         cat.mods.push(ModCard {
-            group_id: None,
-            group: None,
             name: p.name.clone().into(),
             cat_id: cat.id.clone(),
             cat_label: cat.label.clone(),
-            file: None,
-            preview_name: None,
-            styles: vec![],
-            author: "".into(),
-            authors: vec![],
-            tags: vec![],
-            preview: None,
-            date: 0.,
             custom: true,
+            is_pack: true,
+            ..Default::default()
         });
     }
 }

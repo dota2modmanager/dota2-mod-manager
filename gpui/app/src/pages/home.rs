@@ -12,8 +12,9 @@ use crate::icons::icon;
 use crate::theme::*;
 use crate::{Page, Shell, L};
 
-/// home/model.ts NOTES_SHOWN, RECENT_SHOWN
+/// home/model.ts NOTES_SHOWN, NEWS_SHOWN, RECENT_SHOWN
 const NOTES_SHOWN: usize = 5;
+const NEWS_SHOWN: usize = 3;
 const RECENT_SHOWN: usize = 6;
 
 #[derive(Default)]
@@ -23,6 +24,15 @@ pub struct HomeData {
     pub notes_raw: String,
     pub stars: Option<u64>,
     pub patch: Value,
+    pub notices: Vec<Value>,
+}
+
+/// home/model.ts latestNews: newest first, those without a date after those with one.
+pub fn latest_news(notices: &[Value]) -> Vec<Value> {
+    let mut out = notices.to_vec();
+    out.sort_by(|a, b| b["date"].as_str().unwrap_or("").cmp(a["date"].as_str().unwrap_or("")));
+    out.truncate(NEWS_SHOWN);
+    out
 }
 
 /// All changelog points in a version's section (untruncated, for the full "What's new" view).
@@ -155,6 +165,12 @@ impl Shell {
         });
         self.call("patch:state", vec![], cx, |this, r, _| {
             this.home.patch = r.unwrap_or(Value::Null);
+        });
+        self.call("config:state", vec![], cx, |this, r, _| {
+            if let Ok(v) = r {
+                let list = v["notices"].as_array().cloned().unwrap_or_default();
+                this.home.notices = latest_news(&list);
+            }
         });
         if self.home.stars.is_none() {
             self.call("app:stars", vec![], cx, |this, r, _| {
@@ -401,7 +417,41 @@ impl Shell {
                                         this.open_dialog(dlg, window, cx);
                                     }))),
                             )
-                            .child(panel().child(panel_title(L!("Сейчас"))).child(status)),
+                            .child(
+                                panel()
+                                    .child(panel_title(L!("Сейчас")))
+                                    .child(status)
+                                    .when(!self.home.notices.is_empty(), |d| {
+                                        let rows: Vec<_> = self
+                                            .home
+                                            .notices
+                                            .iter()
+                                            .enumerate()
+                                            .map(|(i, n)| {
+                                                let date = n["date"].as_str().unwrap_or("").to_string();
+                                                let text_s = n["text"].as_str().unwrap_or("").to_string();
+                                                let url = n["url"].as_str().filter(|u| !u.is_empty()).map(str::to_string);
+                                                let warn = n["level"].as_str() == Some("warn");
+                                                div()
+                                                    .flex()
+                                                    .flex_wrap()
+                                                    .items_baseline()
+                                                    .gap_2()
+                                                    .text_size(px(TEXT_SM))
+                                                    .text_color(if warn { warning() } else { text() })
+                                                    .when(!date.is_empty(), |d| d.child(div().text_size(px(TEXT_XS)).text_color(faint()).child(date)))
+                                                    .child(text_s)
+                                                    .when_some(url, |d, u| {
+                                                        d.child(ghost_button(("homeNews", i), None, L!("Подробнее")).on_click(move |_, _, _| {
+                                                            let _ = crate::backend::open_with_system(&u);
+                                                        }))
+                                                    })
+                                            })
+                                            .collect();
+                                        d.child(div().mt_2().font_family(HEAD).text_size(px(TEXT_BASE)).font_weight(FontWeight::BOLD).child(L!("Новости")))
+                                            .child(div().flex().flex_col().gap_2().w_full().children(rows))
+                                    }),
+                            ),
                     ),
             )
     }

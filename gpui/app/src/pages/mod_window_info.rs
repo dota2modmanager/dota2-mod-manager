@@ -14,6 +14,107 @@ pub const SOUND_CATEGORIES: [&str; 5] = ["hero-sounds", "sounds", "announcers", 
 /// credits.ts CREDIT_ROLES: people, not addresses; their links are not buttons.
 const CREDIT_ROLES: [&str; 3] = ["author", "modded", "sender"];
 
+/// core/credits.ts CreditRole: in display order, author before modder before sender.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CreditRole {
+    Author,
+    Modded,
+    Sender,
+}
+
+impl CreditRole {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CreditRole::Author => "author",
+            CreditRole::Modded => "modded",
+            CreditRole::Sender => "sender",
+        }
+    }
+
+    /// ui/credit-chips.ts opensInApp: authors and modders have a page in the app, senders do not.
+    pub fn opens_in_app(self) -> bool {
+        self != CreditRole::Sender
+    }
+
+    /// ui/credit-chips.ts ICON
+    pub fn icon(self) -> &'static str {
+        match self {
+            CreditRole::Author => "person",
+            CreditRole::Modded => "construction",
+            CreditRole::Sender => "send",
+        }
+    }
+}
+
+/// core/credits.ts Credit: one credited person, with the curator's page link when present.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Credit {
+    pub role: CreditRole,
+    pub name: String,
+    pub href: Option<String>,
+}
+
+fn host_of(url: &str) -> String {
+    let host = url.split("://").nth(1).unwrap_or(url).split(['/', '?', '#']).next().unwrap_or(url);
+    host.strip_prefix("www.").unwrap_or(host).to_string()
+}
+
+/// core/credits.ts modCredits: everybody the catalog credits for this mod, with their page URL
+/// from `constants.MOD_AUTHOR` / `MOD_SENDER` (or inline http(s) URL in links).
+pub fn mod_credits(raw: Option<&Value>, card: &ModCard, catalog: &CatalogData) -> Vec<Credit> {
+    let page_of = |name: &str| -> Option<String> {
+        catalog.mod_authors.get(name).or_else(|| catalog.mod_senders.get(name)).cloned()
+    };
+    let mut out: Vec<Credit> = vec![];
+    let mut seen: HashSet<(u8, String)> = HashSet::new();
+    let mut add = |role: CreditRole, raw_val: &str, label: Option<&str>| {
+        let url = raw_val.trim();
+        if url.is_empty() {
+            return;
+        }
+        let low = url.to_ascii_lowercase();
+        let is_url = low.starts_with("http://") || low.starts_with("https://");
+        let name = if is_url {
+            label.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| host_of(url))
+        } else {
+            url.to_string()
+        };
+        let key = (role as u8, name.to_lowercase());
+        if !seen.insert(key) {
+            return;
+        }
+        let href = if is_url { Some(url.to_string()) } else { page_of(&name) };
+        out.push(Credit { role, name, href });
+    };
+
+    if let Some(m) = raw {
+        let links = m["links"].as_array();
+        for role in [CreditRole::Author, CreditRole::Modded, CreditRole::Sender] {
+            if role == CreditRole::Author
+                && let Some(a) = m["author"].as_str()
+            {
+                add(role, a, None);
+            }
+            for l in links.into_iter().flatten().filter(|l| l["type"].as_str() == Some(role.as_str())) {
+                if let Some(u) = l["url"].as_str() {
+                    add(role, u, l["name"].as_str());
+                }
+            }
+            if role == CreditRole::Sender
+                && let Some(s) = m["sender"].as_str()
+            {
+                add(role, s, None);
+            }
+        }
+    } else {
+        // before catalog:load finishes for the raw JSON, show the authors already parsed on the card
+        for a in &card.authors {
+            add(CreditRole::Author, a, None);
+        }
+    }
+    out
+}
+
 /// One sound of the list (mod_sounds.rs Listed), with what a click found out about it.
 pub struct SoundRow {
     pub path: String,
@@ -345,6 +446,34 @@ mod tests {
         assert_eq!(links.len(), 2);
         assert_eq!(links[0].0, "https://x/src");
         assert_eq!(links[1].1, L!("Ссылка"));
+    }
+
+    #[test]
+    fn credits_order_roles_deduplicate_and_attach_curator_links() {
+        let mut catalog = CatalogData::default();
+        catalog.mod_authors.insert("Darkness".into(), "https://t.me/Darkness_Logovo".into());
+        catalog.mod_authors.insert("apathydxd".into(), "https://discord.com/users/1".into());
+        catalog.mod_senders.insert("papa".into(), "https://example.org/papa".into());
+        let raw = json!({
+            "author": "Darkness",
+            "links": [
+                { "type": "modded", "url": "apathydxd" },
+                { "type": "author", "url": "Darkness" },
+                { "type": "sender", "url": "papa" },
+                { "type": "sender", "url": "https://vk.com/x", "name": "VK" },
+                { "type": "source", "url": "https://ignored.example" }
+            ]
+        });
+        let got = mod_credits(Some(&raw), &ModCard::default(), &catalog);
+        assert_eq!(got, vec![
+            Credit { role: CreditRole::Author, name: "Darkness".into(), href: Some("https://t.me/Darkness_Logovo".into()) },
+            Credit { role: CreditRole::Modded, name: "apathydxd".into(), href: Some("https://discord.com/users/1".into()) },
+            Credit { role: CreditRole::Sender, name: "papa".into(), href: Some("https://example.org/papa".into()) },
+            Credit { role: CreditRole::Sender, name: "VK".into(), href: Some("https://vk.com/x".into()) },
+        ]);
+        assert!(CreditRole::Author.opens_in_app());
+        assert!(CreditRole::Modded.opens_in_app());
+        assert!(!CreditRole::Sender.opens_in_app());
     }
 
     #[test]
