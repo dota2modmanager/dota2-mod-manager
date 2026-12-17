@@ -180,6 +180,11 @@ fn prop(game: &Path, model: &str, out: &Path, rest: &[&str]) -> Result<(), AnyEr
     println!("{} draws, empty: {}, camera {:?}", viewer.draws(), viewer.is_empty(), viewer.camera());
     let (width, height) = (960, 600);
     let camera = viewer.camera().clone();
+    // an effect only gets anywhere by the steps the window would have taken
+    let step = 1.0 / 30.0;
+    for _ in 0..(seconds / step) as usize {
+        viewer.frame(&Shot { clip: None, seconds, turn, passed: step, camera: camera.clone(), width: 96, height: 60 })?;
+    }
     let pixels = viewer.frame(&Shot { clip: None, seconds, turn, passed: 0.0, camera, width, height })?;
     write_png(out, width, height, &pixels)
 }
