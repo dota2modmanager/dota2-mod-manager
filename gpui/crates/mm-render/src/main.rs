@@ -201,8 +201,16 @@ fn shader(game: &Path, name: &str, stage: &str, out: &Path, switches: &[&str]) -
         let (name, value) = s.split_once('=').ok_or("a switch is NAME=value")?;
         on.push((name, value.parse()?));
     }
-    let words = mm_render::vcs::ShaderFile::read(file, &dll)?.compiled(&on)?.spirv;
+    let file = mm_render::vcs::ShaderFile::read(file, &dll)?;
+    let compiled = file.compiled(&on)?;
+    let words = compiled.spirv;
     std::fs::write(out, words.iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<_>>())?;
     println!("{} bytes", words.len() * 4);
+    // what it is given: where in its constants or among its pictures each lies
+    for place in compiled.places {
+        let (Some(v), Some(at)) = (file.variables().get(place.variable), place.at) else { continue };
+        let by = if v.from_code.is_empty() { "" } else { " from " };
+        println!("{:?} {at}: {} x{} = {:?}{by}{}", v.register, v.name, v.components, v.default, v.from_code);
+    }
     Ok(())
 }

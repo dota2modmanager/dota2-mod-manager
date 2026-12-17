@@ -32,8 +32,6 @@ enum Repetition {
 }
 
 /// Texture repeat and UV offset settings read from `C_OP_RenderCables`.
-// read and unit-tested; not bound until `cables` shader constants/slots are verified against its .vcs
-#[allow(dead_code)]
 struct Repeats {
     circumference: Number,
     segment: Number,
@@ -41,6 +39,7 @@ struct Repeats {
     offset_u: Number,
     offset_v: Number,
     normal_offset_u: Number,
+    normal_offset_v: Number,
 }
 
 impl Repeats {
@@ -56,8 +55,28 @@ impl Repeats {
             offset_u: d.number("m_flColorMapOffsetU", 0.0),
             offset_v: d.number("m_flColorMapOffsetV", 0.0),
             normal_offset_u: d.number("m_flNormalMapOffsetU", 0.0),
+            normal_offset_v: d.number("m_flNormalMapOffsetV", 0.0),
         }
     }
+
+    /// What the shader moves and repeats its two pictures by: how far round and how far along they
+    /// start, then how often they come round the cable and along one stretch of it.
+    fn now(&self, s: &Scope, stretches: u32) -> [(String, [f32; 4]); 2] {
+        let along = match self.mode {
+            Repetition::Particle => 1.0,
+            Repetition::Path => 1.0 / f64::from(stretches.max(1)),
+        };
+        let repeats = [finite(self.circumference.system(s)), finite(self.segment.system(s) * along)];
+        let placed = |u: &Number, v: &Number| [finite(u.system(s)), finite(v.system(s)), repeats[0], repeats[1]];
+        [
+            ("ColorMapParams".into(), placed(&self.offset_u, &self.offset_v)),
+            ("NormalMapParams".into(), placed(&self.normal_offset_u, &self.normal_offset_v)),
+        ]
+    }
+}
+
+fn finite(v: f64) -> f32 {
+    if v.is_finite() { v as f32 } else { 0.0 }
 }
 
 /// A scalar material variable set on the cable (`m_MaterialFloatVars`).
@@ -93,8 +112,6 @@ pub struct Cable {
     color: Vector,
     tint: Tint,
     capped: bool,
-    // read and unit-tested; not bound until `cables` shader constants/slots are verified against its .vcs
-    #[allow(dead_code)]
     repeats: Repeats,
     vars: Vec<MaterialFloatVar>,
     spot: Option<Spot>,
@@ -151,12 +168,7 @@ impl Cable {
         let (mesh, part) = tube();
         let numbers: Vec<u32> = (0..room as u32).collect();
         let draw = a.scene.draws.len();
-        let constants = if self.vars.is_empty() {
-            a.draw(&mesh, &part, &self.material, common, &numbers)?;
-            Vec::new()
-        } else {
-            a.draw_dynamic(&mesh, &part, &self.material, common, &numbers)?
-        };
+        let constants = a.draw_dynamic(&mesh, &part, &self.material, common, &numbers)?;
         a.scene.draws[draw].instances = 0;
         self.spot = Some(Spot { draw, points, stretches, constants, room });
         Ok(())
@@ -176,9 +188,9 @@ impl Cable {
         let count = (stretches.len() / STRETCH).saturating_sub(1) as u32;
         let mut extra = Vec::new();
         if count > 0 && !spot.constants.is_empty() {
-            let clean = |v: f64| if v.is_finite() { v as f32 } else { 0.0 };
             let mut values: Vec<_> =
-                self.vars.iter().map(|v| (v.name.clone(), [clean(v.input.system(s)); 4])).collect();
+                self.vars.iter().map(|v| (v.name.clone(), [finite(v.input.system(s)); 4])).collect();
+            values.extend(self.repeats.now(s, count));
             values.extend(Frame::default().values);
             let frame = Frame { values, time: s.node().age as f32, ..Frame::default() };
             for (buffer, block) in &spot.constants {

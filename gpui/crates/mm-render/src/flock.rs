@@ -40,8 +40,10 @@ impl Carved {
         if model.meshes.iter().any(|m| m.shown(groups)) {
             model.meshes.retain(|m| m.shown(groups));
         } else {
-            // some particle models (e.g. Earthshaker's TI9 rocks) default every bodygroup to empty
-            model.meshes.retain(|m| m.near());
+            // Earthshaker's TI9 rocks: every body group is empty until the particle names one, and a
+            // particle that sets no group names the first
+            let first = model.meshes.iter().filter(|m| m.near()).map(|m| m.group_mask).min();
+            model.meshes.retain(|m| m.near() && Some(m.group_mask) == first);
         }
         // a face this small is not seen to move
         model.meshes.iter_mut().for_each(|m| m.face = None);
@@ -399,7 +401,7 @@ mod tests {
     }
 
     #[test]
-    fn carved_falls_back_to_near_meshes_when_default_bodygroups_hide_everything() {
+    fn carved_shows_its_first_choice_when_every_body_group_is_empty() {
         let rock = Model {
             mesh_groups: 0x15,
             meshes: vec![
@@ -412,7 +414,7 @@ mod tests {
         };
         let carved = Carved::from_model(rock, Animations::default()).unwrap();
         let names: Vec<&str> = carved.model.meshes.iter().map(|m| m.name.as_str()).collect();
-        assert_eq!(names, ["rock_04", "rock_05", "rock_06"]);
+        assert_eq!(names, ["rock_04"]);
 
         let normal = Model {
             mesh_groups: 0x3,
