@@ -117,6 +117,19 @@ pub fn hidden_meshes(model: &[u8], groups: &IndexMap<String, f64>) -> Result<Vec
         _ => return Ok(Vec::new()),
     };
     let Some(made) = made else { return Ok(Vec::new()) };
+    let shows = |at: Option<usize>| {
+        let bits = at.and_then(|i| masks.get(i)).filter(|n| matches!(n.value, Value::Number { .. }))?;
+        // BigInt.asUintN(64, ...) of the mask: a negative one wraps
+        Some(round(kv.number_of(bits).unwrap_or(0.0)) as i128 as u64 as i128 & made != 0)
+    };
+    // an old model keeps its meshes in files of their own, and has no list of embedded ones
+    if !crate::resource::blocks(model).map_err(|x| e(&x))?.iter().any(|b| b.name == "CTRL") {
+        let Some(Value::Array { items: files, .. }) = kv.root.get("m_refMeshes").map(|n| &n.value) else {
+            return Ok(Vec::new());
+        };
+        let hidden = files.iter().enumerate().filter(|(i, _)| shows(Some(*i)) == Some(false));
+        return Ok(hidden.filter_map(|(_, n)| Some(n.as_str()?.to_lowercase())).collect());
+    }
     let ctrl = kv3::read(crate::resource::data(model, "CTRL", 0).map_err(|x| e(&x))?).map_err(|x| e(&x))?;
     let Some(Value::Array { items: list, .. }) = ctrl.root.get("embedded_meshes").map(|n| &n.value) else {
         return Ok(Vec::new());
@@ -133,11 +146,7 @@ pub fn hidden_meshes(model: &[u8], groups: &IndexMap<String, f64>) -> Result<Vec
             .map_or(0.0, |n| ctrl.number_of(n).unwrap_or(0.0));
         // an index that is no array index reads nothing, as `items[1.5]` does
         let at = (index >= 0.0 && index.fract() == 0.0).then_some(index as usize);
-        let bits = at.and_then(|i| masks.get(i)).filter(|n| matches!(n.value, Value::Number { .. }));
-        let (Some(name), Some(bits)) = (name, bits) else { continue };
-        // BigInt.asUintN(64, ...) of the mask: a negative one wraps
-        let b = round(kv.number_of(bits).unwrap_or(0.0)) as i128 as u64;
-        if (b as i128 & made) == 0 {
+        if let (Some(name), Some(false)) = (name, shows(at)) {
             out.push(name.to_lowercase());
         }
     }

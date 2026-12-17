@@ -177,6 +177,11 @@ The heroes and what they wear start 2,346 effects of 26,645 systems. The test in
 `crates/mm-render/tests/particles.rs` runs each for two seconds and lists the classes and values
 `Effect` skips. None of them sits in more than one system of a hundred.
 
+`m_hSnapshot` names a `.vsnap` file: points with a colour, a size and up to four bones each. The bones
+are those of the model the effect sits on, so a point of an item's snapshot follows the item's own
+bone first and the hero's bone of that name second. `m_bCopyColor` and `m_bCopyAlpha` give the
+particle the colour and alpha of its point.
+
 `particle/card.rs` draws sprites, trails and ropes with the game's `spritecard` shader. It leaves out,
 and counts in `Viewer::undrawn`, cards that only add to the bloom. There is no bloom pass.
 
@@ -267,6 +272,10 @@ animations.
 asks it for a frame and puts the pixels on the stage. The item builder, the recolour window, the
 effects editor and the window of a catalog mod share it. Without the game's free add-on "Vulkan
 support" the stage says what to install.
+
+A texture of a mod may hold a whole PNG in place of its pixels (format 16); `texture.rs` reads it. A mod
+may also carry copies of the game's own files. `ModFiles::replaces` compares the bytes, and a copy counts
+as no change: the stage looks at what a mod replaces to choose which creatures to put beside the hero.
 
 ## What is left
 

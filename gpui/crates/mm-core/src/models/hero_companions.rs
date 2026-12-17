@@ -326,14 +326,14 @@ pub fn beside(
         .filter_map(|b| {
             let file = file(&b.model)?;
             // the form the hero is in is not next to him
-            (b.model != plan.body).then(|| Beside { clip: stance(Some(&file)), ..b })
+            (b.model != plan.body).then(|| Beside { clip: stance(game.read, Some(&file)), ..b })
         })
         .collect())
 }
 
 /// What a companion stands in: its loadout, else its idle.
-fn stance(file: Option<&[u8]>) -> Option<String> {
-    let seqs = loadout::model_sequences(file);
+fn stance(read: &dyn Fn(&str) -> Option<Vec<u8>>, file: Option<&[u8]>) -> Option<String> {
+    let seqs = loadout::all_sequences(read, file);
     loadout::loadout_sequence(&seqs, &[]).or_else(|| loadout::idle_sequence(&seqs))
 }
 
@@ -344,7 +344,7 @@ pub fn companions(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
     glb: &(dyn Exporter + Sync),
 ) -> Vec<Companion> {
-    let clips: Vec<Option<String>> = models.iter().map(|m| stance(read(&format!("{m}_c")).as_deref())).collect();
+    let clips: Vec<Option<String>> = models.iter().map(|m| stance(read, read(&format!("{m}_c")).as_deref())).collect();
     let files: Vec<Option<PathBuf>> = std::thread::scope(|sc| {
         let jobs: Vec<_> = models
             .iter()

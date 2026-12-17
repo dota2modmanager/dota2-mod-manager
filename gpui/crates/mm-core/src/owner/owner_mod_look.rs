@@ -173,7 +173,7 @@ fn mod_props(o: &Owner, args: &[Value]) -> Value {
     let dressed: Vec<Option<(Option<String>, Vec<u8>)>> = models
         .iter()
         .map(|model| {
-            let clip = crate::mod_props::clip_of(read(&format!("{model}_c")).as_deref());
+            let clip = crate::mod_props::clip_of(&read, read(&format!("{model}_c")).as_deref());
             let clips = crate::model_glb::Clips::Some(clip.iter().cloned().collect());
             let file = crate::loadout_resources::Exporter::glbs(&exporter, std::slice::from_ref(model), &clips, false)
                 .get(model)
@@ -430,7 +430,7 @@ pub fn stage_prop(files: &ModFiles, category: &str, index: usize) -> Result<Stag
     let group = groups.get(index).ok_or("the mod has no models to show")?;
     let file_of = |m: &String| read(&format!("{m}_c"));
     let particles = prop_particles(category, &group[0], file_of(&group[0]).as_deref(), &files.look, &files.index);
-    let models = group.iter().map(|m| (m.clone(), crate::mod_props::clip_of(file_of(m).as_deref()))).collect();
+    let models = group.iter().map(|m| (m.clone(), crate::mod_props::clip_of(&read, file_of(m).as_deref()))).collect();
     let groups = groups.iter().map(|g| g[0].clone()).collect();
     Ok(StagedProp { models, particles, groups, index })
 }

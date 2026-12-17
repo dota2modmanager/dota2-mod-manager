@@ -23,7 +23,7 @@ use crate::particle::card::{renderers, Card};
 use crate::particle::layer::Texture;
 use crate::particle::math::{v3, Place, Quat, V3};
 use crate::particle::sheet::Sheet;
-use crate::particle::state::{place, Body, HitBox};
+use crate::particle::state::{place, Body, HitBox, Worn};
 use crate::particle::value::{Def, Reading};
 use crate::particle::Effect;
 use crate::pose::{joined, resting, rows, undone, Rows};
@@ -51,6 +51,8 @@ struct Attachment {
 pub struct Wearer {
     attachments: Vec<Attachment>,
     bones: HashMap<String, usize>,
+    /// the way back from where each bone was when the model was made
+    inverse: Vec<Rows>,
 }
 
 fn numbers<const N: usize>(v: &Value) -> Option<[f32; N]> {
@@ -89,6 +91,7 @@ impl Wearer {
         Wearer {
             attachments: model_attachments(Some(file)).iter().map(attachment).collect(),
             bones: by_name(bones),
+            inverse: resting(bones).iter().map(undone).collect(),
         }
     }
 }
@@ -248,6 +251,7 @@ pub fn body(file: &[u8], bones: &[Bone]) -> Body {
     };
     let stands = resting(bones);
     Body {
+        worn: None,
         bones: by_name(bones),
         joints: if joints.is_empty() { (0..bones.len()).collect() } else { joints },
         inverse: stands.iter().map(undone).collect(),
@@ -427,6 +431,14 @@ impl Effects {
             }
             if let Some(hero) = stands.first() {
                 world.body.stands.clone_from(hero);
+            }
+            if let (1.., Some(item), Some(now)) = (r.by, all.0.get(r.by), stands.get(r.by)) {
+                let worn = world.body.worn.get_or_insert_with(|| Worn {
+                    bones: item.bones.clone(),
+                    inverse: item.inverse.clone(),
+                    stands: Vec::new(),
+                });
+                worn.stands.clone_from(now);
             }
             r.effect.update(seconds);
         }

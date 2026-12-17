@@ -266,9 +266,20 @@ pub struct HitBox {
     pub max: V3,
 }
 
+/// The bones of an item the hero wears. Its effects' snapshots are made on the item's model, whose
+/// bones were not always where the hero's were.
+#[derive(Default)]
+pub struct Worn {
+    pub bones: HashMap<String, usize>,
+    pub stands: Vec<Rows>,
+    pub inverse: Vec<Rows>,
+}
+
 /// The model an effect is on, as it stands now.
 #[derive(Default)]
 pub struct Body {
+    /// the item the effect belongs to, None for an effect of the hero's own
+    pub worn: Option<Worn>,
     /// bones by lower-case name
     pub bones: HashMap<String, usize>,
     /// the joints particles may be born on
@@ -294,6 +305,17 @@ fn axis_at(m: &Rows) -> V3 {
     v3(f64::from(m[3]), f64::from(m[7]), f64::from(m[11]))
 }
 
+/// Where a bone is now, and the way back from where it was made.
+fn carrier<'a>(
+    bones: &HashMap<String, usize>,
+    stands: &'a [Rows],
+    inverse: &'a [Rows],
+    name: &str,
+) -> Option<(&'a Rows, &'a Rows)> {
+    let bone = *bones.get(name)?;
+    Some((stands.get(bone)?, inverse.get(bone)?))
+}
+
 impl Body {
     pub fn bone(&self, name: &str) -> Option<usize> {
         self.bones.get(&name.to_lowercase()).copied()
@@ -310,8 +332,9 @@ impl Body {
         let mut sum = V3::default();
         let mut total = 0.0;
         for (name, weight) in weights {
-            let Some(bone) = self.bone(name).filter(|_| *weight > 0.0) else { continue };
-            let (Some(now), Some(back)) = (self.stands.get(bone), self.inverse.get(bone)) else { continue };
+            let own = || carrier(&self.bones, &self.stands, &self.inverse, name);
+            let worn = self.worn.as_ref().and_then(|w| carrier(&w.bones, &w.stands, &w.inverse, name));
+            let Some((now, back)) = worn.or_else(own).filter(|_| *weight > 0.0) else { continue };
             sum += through(now, through(back, at)) * *weight;
             total += weight;
         }
@@ -541,6 +564,21 @@ mod tests {
         let got = place(&m);
         assert!(got.at.far(v3(7.0, 8.0, 9.0)) < 1e-6);
         assert!(got.forward().far(turn.turn(v3(1.0, 0.0, 0.0))) < 1e-6);
+    }
+
+    #[test]
+    fn a_point_of_an_item_s_snapshot_is_carried_by_the_item_s_bones() {
+        let at = |x: f32| [1.0, 0.0, 0.0, x, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+        let bones = |name: &str| HashMap::from([(name.to_string(), 0)]);
+        let mut body = Body { bones: bones("leg"), stands: vec![at(5.0)], inverse: vec![at(-3.0)], ..Body::default() };
+        let leg = [("leg".to_string(), 1.0)];
+        assert_eq!(body.skin(v3(3.0, 0.0, 0.0), &leg).x, 5.0);
+        // the item's leg was made elsewhere, and stands where the hero's does
+        body.worn = Some(Worn { bones: bones("leg"), stands: vec![at(5.0)], inverse: vec![at(-9.0)] });
+        assert_eq!(body.skin(v3(9.0, 0.0, 0.0), &leg).x, 5.0);
+        // a bone only the hero has
+        body.worn.as_mut().unwrap().bones = bones("other");
+        assert_eq!(body.skin(v3(3.0, 0.0, 0.0), &leg).x, 5.0);
     }
 
     #[test]

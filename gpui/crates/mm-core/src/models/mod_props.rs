@@ -15,7 +15,7 @@
 //! the ones its model lists, and the roots of those the mod brings at the game's paths, so a mod
 //! whose look is an effect (a dragon drawn by the ancient's ambience) shows.
 
-use crate::model_loadout::{idle_sequence, model_sequences};
+use crate::model_loadout::{all_sequences, idle_sequence};
 
 /// Models the game stands with a category's own, in the same place: an ancient's base.
 fn extras_of(category: &str) -> &'static [&'static str] {
@@ -229,9 +229,10 @@ pub fn models_for<'a>(
     game
 }
 
-/// The animation a model is shown in: its idle, else its first, else none.
-pub fn clip_of(model: Option<&[u8]>) -> Option<String> {
-    let seqs = model_sequences(model);
+/// The animation a model is shown in: its idle, else its first, else none. An old model keeps its
+/// animations in files of their own, which `read` finds.
+pub fn clip_of(read: &dyn Fn(&str) -> Option<Vec<u8>>, model: Option<&[u8]>) -> Option<String> {
+    let seqs = all_sequences(read, model);
     idle_sequence(&seqs).or_else(|| seqs.first().map(|s| s.name.clone()))
 }
 

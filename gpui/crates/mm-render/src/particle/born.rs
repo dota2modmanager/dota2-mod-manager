@@ -93,12 +93,16 @@ fn pick(p: &Particle, s: &Scope, point: i32, random: bool) -> Option<(std::rc::R
 
 pub fn on_snapshot(d: Def) -> Init {
     let (point, random) = (d.int("m_nSnapshotControlPointNumber", 0), d.flag("m_bRandom", false));
+    let (color, alpha) = (d.flag("m_bCopyColor", false), d.flag("m_bCopyAlpha", false));
     Box::new(move |p, s| {
         let Some((snapshot, i)) = pick(p, s, point, random) else {
             p.dead = true;
             return;
         };
         p.put_at(s.on_snapshot(&snapshot, i, point));
+        let at = &snapshot.points[i];
+        at.color.filter(|_| color).into_iter().for_each(|v| p.now.put(field::COLOR, v));
+        at.alpha.filter(|_| alpha).into_iter().for_each(|v| p.now.set(field::ALPHA, v));
         p.hold = Hold::Snapshot(snapshot, i);
     })
 }
