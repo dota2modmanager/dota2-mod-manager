@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::assembly::{Figure, Files};
 use crate::backdrop::Backdrop;
 use crate::loadout::{Dress, Worn};
-use crate::model::VertexBuffer;
+use crate::model::{Mesh, VertexBuffer};
 use crate::stage::{Camera, Stage};
 
 /// The corners of a box, the least of each axis and the most.
@@ -98,6 +98,12 @@ pub fn bounds(figures: &[Figure]) -> Option<Box3> {
         }
     }
     all
+}
+
+/// How far the meshes reach as they were made, before any bone moves them.
+pub fn made(meshes: &[Mesh]) -> Option<Box3> {
+    let near = meshes.iter().filter(|m| m.near());
+    near.flat_map(|m| &m.vertex_buffers).flat_map(vertices).fold(None, |all, (at, _)| widened(all, at, 0.0))
 }
 
 /// A camera in front of a box, with all of it in sight.

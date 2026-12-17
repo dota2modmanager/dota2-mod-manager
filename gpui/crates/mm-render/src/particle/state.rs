@@ -1,13 +1,14 @@
 //! What particle functions read and write: particles, control points, the systems of an effect and
 //! the model it is on.
 
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use super::math::{v3, Place, Quat, UP, V3};
 use super::value::placed;
 use crate::pose::Rows;
+use crate::prop::Box3;
 
 /// The numbers the files give a particle's attributes.
 pub mod field {
@@ -241,6 +242,8 @@ impl Particle {
 #[derive(Debug, Default)]
 pub struct Snapshot {
     pub points: Vec<Point>,
+    /// whether it was made on the item as the item's file has it, known once it is asked for
+    pub on_item: OnceCell<bool>,
 }
 
 #[derive(Debug, Default)]
@@ -267,12 +270,24 @@ pub struct HitBox {
 }
 
 /// The bones of an item the hero wears. Its effects' snapshots are made on the item's model, whose
-/// bones were not always where the hero's were.
+/// bones were not always where the hero's were. Some items were turned after their snapshot was made
+/// (Nether Lord's Hat): the points of those lie where the hero's bones were.
 #[derive(Default)]
 pub struct Worn {
     pub bones: HashMap<String, usize>,
     pub stands: Vec<Rows>,
     pub inverse: Vec<Rows>,
+    /// how far its meshes reached as it was made
+    pub reach: Option<Box3>,
+}
+
+impl Worn {
+    /// Whether a place in the space of the item's file is on the item, or next to it.
+    fn near(&self, at: V3) -> bool {
+        let Some([least, most]) = self.reach else { return false };
+        let air = (0..3).map(|i| most[i] - least[i]).fold(0.0, f32::max) * 0.1;
+        (0..3).all(|i| (f64::from(least[i] - air)..=f64::from(most[i] + air)).contains(&at.at(i)))
+    }
 }
 
 /// The model an effect is on, as it stands now.
@@ -327,13 +342,33 @@ impl Body {
     pub fn inward(&self, bone: usize, at: V3) -> V3 {
         self.stands.get(bone).map_or(at, |m| through(&crate::pose::undone(m), at))
     }
+    /// Whether the points of a snapshot lie on the worn item as its file has it, and not as the
+    /// hero's bones would have held it.
+    fn made_on_item(&self, snapshot: &Snapshot) -> bool {
+        let Some(worn) = &self.worn else { return false };
+        let turned = |p: &Point| {
+            let (name, _) = p.weights.first()?;
+            let (_, hero) = carrier(&self.bones, &self.stands, &self.inverse, name)?;
+            let (_, item) = carrier(&worn.bones, &worn.stands, &worn.inverse, name)?;
+            Some(through(&crate::pose::undone(item), through(hero, p.at)))
+        };
+        let count = |near: &dyn Fn(&Point) -> bool| snapshot.points.iter().filter(|p| near(p)).count();
+        count(&|p| worn.near(p.at)) >= count(&|p| turned(p).is_some_and(|at| worn.near(at)))
+    }
+
+    /// A point of a snapshot, carried by the bones it was made on.
+    pub fn held(&self, snapshot: &Snapshot, i: usize) -> V3 {
+        let p = &snapshot.points[i];
+        self.skin(p.at, &p.weights, *snapshot.on_item.get_or_init(|| self.made_on_item(snapshot)))
+    }
+
     /// A point of the model as it was made, carried by its bones.
-    pub fn skin(&self, at: V3, weights: &[(String, f64)]) -> V3 {
+    fn skin(&self, at: V3, weights: &[(String, f64)], on_item: bool) -> V3 {
         let mut sum = V3::default();
         let mut total = 0.0;
         for (name, weight) in weights {
             let own = || carrier(&self.bones, &self.stands, &self.inverse, name);
-            let worn = self.worn.as_ref().and_then(|w| carrier(&w.bones, &w.stands, &w.inverse, name));
+            let worn = self.worn.as_ref().filter(|_| on_item).and_then(|w| carrier(&w.bones, &w.stands, &w.inverse, name));
             let Some((now, back)) = worn.or_else(own).filter(|_| *weight > 0.0) else { continue };
             sum += through(now, through(back, at)) * *weight;
             total += weight;
@@ -547,7 +582,7 @@ impl Scope<'_> {
         if p.weights.is_empty() {
             return self.point(point).out(p.at);
         }
-        self.world.body.skin(p.at, &p.weights)
+        self.world.body.held(snapshot, i)
     }
 }
 
@@ -571,14 +606,19 @@ mod tests {
         let at = |x: f32| [1.0, 0.0, 0.0, x, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
         let bones = |name: &str| HashMap::from([(name.to_string(), 0)]);
         let mut body = Body { bones: bones("leg"), stands: vec![at(5.0)], inverse: vec![at(-3.0)], ..Body::default() };
-        let leg = [("leg".to_string(), 1.0)];
-        assert_eq!(body.skin(v3(3.0, 0.0, 0.0), &leg).x, 5.0);
+        let made_at = |x: f64| {
+            let point = Point { at: v3(x, 0.0, 0.0), weights: vec![("leg".to_string(), 1.0)], ..Point::default() };
+            Snapshot { points: vec![point], ..Snapshot::default() }
+        };
+        assert_eq!(body.held(&made_at(3.0), 0).x, 5.0);
         // the item's leg was made elsewhere, and stands where the hero's does
-        body.worn = Some(Worn { bones: bones("leg"), stands: vec![at(5.0)], inverse: vec![at(-9.0)] });
-        assert_eq!(body.skin(v3(9.0, 0.0, 0.0), &leg).x, 5.0);
+        body.worn = Some(Worn { bones: bones("leg"), stands: vec![at(5.0)], inverse: vec![at(-9.0)], reach: Some([[8.0, -1.0, -1.0], [10.0, 1.0, 1.0]]) });
+        assert_eq!(body.held(&made_at(9.0), 0).x, 5.0);
+        // a snapshot made before the item was moved
+        assert_eq!(body.held(&made_at(3.0), 0).x, 5.0);
         // a bone only the hero has
         body.worn.as_mut().unwrap().bones = bones("other");
-        assert_eq!(body.skin(v3(3.0, 0.0, 0.0), &leg).x, 5.0);
+        assert_eq!(body.held(&made_at(3.0), 0).x, 5.0);
     }
 
     #[test]

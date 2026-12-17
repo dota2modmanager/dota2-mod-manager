@@ -127,7 +127,7 @@ fn snapshot(points: &Value) -> Snapshot {
             .filter_map(|w| Some((w.get(0)?.as_str()?.to_lowercase(), w.get(1)?.as_f64()?)))
             .collect(),
     };
-    Snapshot { points: points.as_array().into_iter().flatten().map(point).collect() }
+    Snapshot { points: points.as_array().into_iter().flatten().map(point).collect(), ..Snapshot::default() }
 }
 
 impl Machine {

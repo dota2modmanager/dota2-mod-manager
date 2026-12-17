@@ -179,7 +179,9 @@ The heroes and what they wear start 2,346 effects of 26,645 systems. The test in
 
 `m_hSnapshot` names a `.vsnap` file: points with a colour, a size and up to four bones each. The bones
 are those of the model the effect sits on, so a point of an item's snapshot follows the item's own
-bone first and the hero's bone of that name second. `m_bCopyColor` and `m_bCopyAlpha` give the
+bone first and the hero's bone of that name second. Some items were turned after their snapshot was
+made (Nether Lord's Hat). `Body::made_on_item` counts how many points lie on the item's mesh in either
+rest pose and takes the better one. `m_bCopyColor` and `m_bCopyAlpha` give the
 particle the colour and alpha of its point.
 
 `particle/card.rs` draws sprites, trails and ropes with the game's `spritecard` shader. It leaves out,

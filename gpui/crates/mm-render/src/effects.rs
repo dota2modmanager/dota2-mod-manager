@@ -17,8 +17,8 @@ use crate::cards::Spot;
 use crate::cable::Cable;
 use crate::flock::{self, Carved, Flock};
 use crate::gems::{gem_point, Gem};
-use crate::prop::{widened, Box3};
-use crate::model::Bone;
+use crate::prop::{made, widened, Box3};
+use crate::model::{Bone, Model};
 use crate::particle::card::{renderers, Card};
 use crate::particle::layer::Texture;
 use crate::particle::math::{v3, Place, Quat, V3};
@@ -53,6 +53,8 @@ pub struct Wearer {
     bones: HashMap<String, usize>,
     /// the way back from where each bone was when the model was made
     inverse: Vec<Rows>,
+    /// how far its meshes reached then
+    reach: Option<Box3>,
 }
 
 fn numbers<const N: usize>(v: &Value) -> Option<[f32; N]> {
@@ -87,11 +89,12 @@ fn by_name(bones: &[Bone]) -> HashMap<String, usize> {
 }
 
 impl Wearer {
-    pub fn read(file: &[u8], bones: &[Bone]) -> Wearer {
+    pub fn read(file: &[u8], model: &Model) -> Wearer {
         Wearer {
             attachments: model_attachments(Some(file)).iter().map(attachment).collect(),
-            bones: by_name(bones),
-            inverse: resting(bones).iter().map(undone).collect(),
+            bones: by_name(&model.bones),
+            reach: made(&model.meshes),
+            inverse: resting(&model.bones).iter().map(undone).collect(),
         }
     }
 }
@@ -436,6 +439,7 @@ impl Effects {
                 let worn = world.body.worn.get_or_insert_with(|| Worn {
                     bones: item.bones.clone(),
                     inverse: item.inverse.clone(),
+                    reach: item.reach,
                     stands: Vec::new(),
                 });
                 worn.stands.clone_from(now);

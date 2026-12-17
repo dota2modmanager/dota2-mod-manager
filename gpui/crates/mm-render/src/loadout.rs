@@ -242,7 +242,7 @@ impl Body {
             (picture.format == vk::Format::R8G8B8A8_UNORM).then_some(picture)
         };
         Ok(Body {
-            wearer: Wearer::read(&file, &model.bones),
+            wearer: Wearer::read(&file, &model),
             pictures: model.meshes.iter().map(picture).collect(),
             cloth: Cloth::read_with(&file, &model.bones, files.game).map_err(wrong)?,
             model,
