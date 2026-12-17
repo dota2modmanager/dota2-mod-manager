@@ -1124,6 +1124,8 @@ impl Shell {
             .left_3()
             .right_3()
             .flex()
+            // a narrow stage (the recolour's) takes the tools on two lines rather than lose some
+            .flex_wrap()
             .items_start()
             .gap_2()
             .children(picker)
