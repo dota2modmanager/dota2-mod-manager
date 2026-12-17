@@ -356,7 +356,8 @@ pub fn set_hitbox_to_closest(d: Def) -> Init {
                     let half = (b.max - b.min) * 0.5 * sc;
                     let clamped = V3::of(|i| {
                         let (lo, hi) = (center.at(i) - half.at(i).abs(), center.at(i) + half.at(i).abs());
-                        local.at(i).clamp(lo, hi)
+                        // not clamp: that panics on a file's NaN
+                        local.at(i).max(lo).min(hi)
                     });
                     let dist = body.out(bone, clamped).far(p.now.pos);
                     if best.is_none_or(|b| dist < b.0) {
@@ -420,7 +421,7 @@ pub fn on_grid(d: Def) -> Init {
     Box::new(move |p, s| {
         let [nx, ny, nz] = [0, 1, 2].map(|i| {
             let v = counts[i].get(p, s);
-            if v.is_finite() { (v.round() as i64).max(1) } else { 1 }
+            if v.is_finite() { (v.round() as i64).clamp(1, 1 << 16) } else { 1 }
         });
         let [sx, sy, sz] = [0, 1, 2].map(|i| spacing[i].get(p, s));
         let total = nx.saturating_mul(ny).saturating_mul(nz).max(1);

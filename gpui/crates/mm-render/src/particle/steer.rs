@@ -243,8 +243,9 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
             })
         }
         "C_OP_SetControlPointPositionToRandomActiveCP" => {
-            let (out_cp, lo, hi) =
-                (d.int("m_nCP1", 1), d.int("m_nHeadLocationMin", 0), d.int("m_nHeadLocationMax", 0));
+            // a game has 64 points at most; a file may ask for a range without end
+            let [lo, hi] = ["m_nHeadLocationMin", "m_nHeadLocationMax"].map(|k| d.int(k, 0).clamp(0, 63));
+            let out_cp = d.int("m_nCP1", 1);
             let rate = d.number("m_flResetRate", 1.0);
             let mut next = f64::NEG_INFINITY;
             run(move |s| {

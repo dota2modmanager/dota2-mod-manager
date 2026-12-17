@@ -550,3 +550,15 @@ fn preview_irrelevant_classes_register_as_known_noops() {
     assert_eq!(e.world.nodes[0].particles[0].now.alpha, 1.0);
     let _ = field::POSITION;
 }
+
+#[test]
+fn absurd_numbers_in_a_file_neither_crash_nor_hang() {
+    let mut e = effect(one_shot(json!({
+        "m_Initializers": [{ "_class": "C_INIT_CreateOnGrid",
+            "m_nXCount": 4294967296.0, "m_nYCount": 4294967296.0, "m_nZCount": 4294967296.0, "m_nXSpacing": 1.0 }],
+        "m_PreEmissionOperators": [{ "_class": "C_OP_SetControlPointPositionToRandomActiveCP",
+            "m_nHeadLocationMin": -2147483648i64, "m_nHeadLocationMax": 2147483647 }],
+    })));
+    e.update(0.05);
+    assert_eq!(e.world.nodes[0].particles.len(), 1);
+}

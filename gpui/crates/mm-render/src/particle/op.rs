@@ -401,7 +401,8 @@ pub fn read(d: Def) -> Option<Op> {
             let out = out(field::POSITION);
             each(move |p, s| {
                 let (a, b, cur) = (low.get(p, s), high.get(p, s), p.now.vector(out));
-                p.now.put(out, V3::of(|i| cur.at(i).clamp(a.at(i).min(b.at(i)), a.at(i).max(b.at(i)))));
+                // not clamp: that panics on a file's NaN
+                p.now.put(out, V3::of(|i| cur.at(i).max(a.at(i).min(b.at(i))).min(a.at(i).max(b.at(i)))));
             })
         }
         "C_OP_CycleScalar" => cycle(d),
