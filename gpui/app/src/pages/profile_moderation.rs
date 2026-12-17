@@ -6,6 +6,7 @@
 use gpui::{div, prelude::*, px, AnyElement, Context, Entity, FontWeight, SharedString};
 use serde_json::{json, Value};
 
+use super::profile::{grid_cols_fit, json_u64};
 use super::profile_badges::{event_badge, stamp_date, BADGES, ROMAN};
 use super::widgets::{btn, Btn, Choice, Size};
 use crate::dialog::Dialog;
@@ -184,16 +185,17 @@ impl Shell {
     }
 
     /// ProfileModeration.tsx ModerationTab: claims, giving, and the list of what can be given.
-    pub(super) fn moderation_tab(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn moderation_tab(&mut self, content_w: f32, cx: &mut Context<Self>) -> AnyElement {
         if self.profile.mod_events.is_none() && !self.profile.mod_loading {
             self.load_mod_events(cx);
             if self.profile.mod_claims.is_none() {
                 self.load_mod_claims(cx);
             }
         }
+        let cols = grid_cols_fit(content_w, 340., 12., 3);
         div()
-            .flex()
-            .flex_wrap()
+            .grid()
+            .grid_cols(cols)
             .gap(px(12.))
             .items_start()
             .child(self.mod_claims_panel(cx))
@@ -205,7 +207,7 @@ impl Shell {
     fn mod_panel(&self, id: &'static str, title: String) -> gpui::Stateful<gpui::Div> {
         div()
             .id(id)
-            .w(px(360.))
+            .min_w_0()
             .flex()
             .flex_col()
             .items_start()
@@ -246,7 +248,7 @@ impl Shell {
                     .child(
                         div().flex().flex_wrap().items_center().gap(px(8.))
                             .child(div().font_weight(FontWeight::BOLD).child(author.clone()))
-                            .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(format!("{} · {}", c["discordName"].as_str().unwrap_or(""), c["discordId"].as_str().unwrap_or(""))))
+                            .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(format!("Discord: {} · {}", c["discordName"].as_str().unwrap_or(""), c["discordId"].as_str().unwrap_or(""))))
                             .child(div().text_size(px(TEXT_XS)).text_color(faint()).child(created)),
                     )
                     .child(
@@ -450,7 +452,7 @@ impl Shell {
                     "{} · {} · {}{}",
                     e["id"].as_str().unwrap_or(""),
                     if e["kind"].as_str() == Some("award") { L!("награда") } else { L!("ивент") },
-                    L!("у {0} человек", e["holders"].as_u64().unwrap_or(0)),
+                    L!("у {0} человек", json_u64(&e["holders"])),
                     if tiers.is_empty() { String::new() } else { format!(" · {tiers}") }
                 );
                 div()

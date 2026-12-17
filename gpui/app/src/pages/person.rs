@@ -4,15 +4,16 @@
 //! name for a picture and nothing after Works. The page is drawn at once with what the name alone
 //! gives and again when the service has answered.
 
-use gpui::{div, img, prelude::*, px, AnyElement, Context, FontWeight, SharedString};
+use gpui::{div, img, prelude::*, px, AnyElement, Context, FontWeight, Rgba, SharedString, Window};
 use serde_json::{json, Value};
 
-use super::profile_badges::{badge, event_badge, featured_items, split_awards, with_levels, all_badges, award_title, BadgeMetrics, FeaturedItem};
+use super::profile::{grid_cols_fill, grid_cols_fit, head_wash, json_u64, role_pill};
+use super::profile_badges::{all_badges, award_title, badge, event_badge, featured_items, featured_row, split_awards, with_levels, BadgeMetrics, FeaturedItem};
 use super::widgets::{btn, Btn, Size};
-use crate::data::ModCard;
-use crate::icons::icon;
+use crate::data::{format_count, ModCard};
+use crate::icons::{icon, icon_filled};
 use crate::theme::*;
-use crate::{L, Shell};
+use crate::{L, Page, Shell};
 
 /// person.ts personSections: the sections the reply carries; a closed profile carries none.
 pub fn person_sections(p: &Value) -> Vec<&'static str> {
@@ -42,7 +43,7 @@ pub fn read_presets(raw: &Value) -> Vec<(String, u64, u64)> {
         .flatten()
         .filter_map(|r| {
             let name = r["name"].as_str().filter(|n| !n.trim().is_empty())?;
-            Some((name.chars().take(120).collect(), r["likes"].as_u64().unwrap_or(0), r["dislikes"].as_u64().unwrap_or(0)))
+            Some((name.chars().take(120).collect(), json_u64(&r["likes"]), json_u64(&r["dislikes"])))
         })
         .collect()
 }
@@ -95,11 +96,13 @@ pub struct PersonState {
     pub tab: String,
     /// the moderator's give-badge box open (PersonScreen.tsx giving)
     pub giving: bool,
+    /// where Back returns (views/person.ts goBack() ?? switchView('catalog'))
+    pub return_page: Page,
 }
 
 impl Default for PersonState {
     fn default() -> Self {
-        PersonState { name: String::new(), loading: true, profile: None, numbers: None, tab: "works".into(), giving: false }
+        PersonState { name: String::new(), loading: true, profile: None, numbers: None, tab: "works".into(), giving: false, return_page: Page::Catalog }
     }
 }
 
@@ -110,13 +113,25 @@ impl Shell {
         if name.is_empty() {
             return;
         }
-        if is_my_author(&self.profile.settings_raw["account"], &name) {
+        // views/person.ts closeOverlay: close any open mod window before switching pages
+        if self.modal.is_some() {
+            self.close_mod(cx);
+        }
+        let mine = is_my_author(&self.profile.settings_raw["account"], &name)
+            || self.profile_my_authors().iter().any(|a| same_name(a, &name));
+        if mine {
             self.profile.person = None;
-            self.go(crate::Page::Profile, cx);
+            self.go(Page::Profile, cx);
             return;
         }
-        self.profile.person = Some(PersonState { name: name.clone(), ..Default::default() });
-        self.go(crate::Page::Profile, cx);
+        let return_page = if self.page == Page::Profile && self.profile.person.is_some() {
+            self.profile.person.as_ref().map(|p| p.return_page).unwrap_or(Page::Catalog)
+        } else {
+            self.page
+        };
+        // go(Page::Profile) clears person and refreshes profile state; attach the target person after
+        self.go(Page::Profile, cx);
+        self.profile.person = Some(PersonState { name: name.clone(), return_page, ..Default::default() });
         // lookup.ts: a person asked once a few minutes shows the cached answer at once
         let key = lookup_key(&name);
         if let Some((at, cached)) = self.profile.lookup.get(&key).cloned()
@@ -131,17 +146,13 @@ impl Shell {
             }
             return;
         }
-        // the switch never waits for the fetch: the catalog's mods are drawn at once
+        // the switch never waits for the fetch: the catalog's mods are drawn at once.
+        // call_raw + silent failure matches lookup.ts: a 404 simply means the author has no account.
         let expected = name.clone();
-        self.call("people:get", vec![json!(name)], cx, move |this, r, cx| {
+        self.call_raw("people:get", vec![json!(name)], cx, move |this, r, cx| {
             let key = lookup_key(&expected);
             match r {
-                Ok(v) if v["error"].is_string() => {
-                    if let Some(p) = this.profile.person.as_mut().filter(|p| p.name == expected) {
-                        p.loading = false;
-                    }
-                }
-                Ok(v) if !v["profile"].is_null() => {
+                Ok(v) if !v["error"].is_string() && !v["profile"].is_null() => {
                     let profile = v["profile"].clone();
                     this.profile.lookup.insert(key, (super::profile_works::now_ms(), Some(profile.clone())));
                     if let Some(person) = this.profile.person.as_mut().filter(|p| p.name == expected) {
@@ -150,17 +161,16 @@ impl Shell {
                         this.person_load_stats(expected, &profile, cx);
                     }
                 }
-                Ok(_) => {
+                Ok(v) if !v["error"].is_string() => {
                     this.profile.lookup.insert(key, (super::profile_works::now_ms(), None));
                     if let Some(p) = this.profile.person.as_mut().filter(|p| p.name == expected) {
                         p.loading = false;
                     }
                 }
-                Err(e) => {
+                _ => {
                     if let Some(p) = this.profile.person.as_mut().filter(|p| p.name == expected) {
                         p.loading = false;
                     }
-                    this.toast(e, crate::chrome::ToastKind::Error, cx);
                 }
             }
         });
@@ -170,11 +180,11 @@ impl Shell {
         let stats_id = profile["statsId"].as_str().filter(|s| !s.is_empty()).map(str::to_string);
         let private = profile["private"].as_bool() == Some(true);
         if let Some(id) = stats_id.filter(|_| !private) {
-            self.call("profile:readStats", vec![json!(id)], cx, move |this, r, _| {
-                if let Ok(v) = r && !v.is_null()
+            self.call_raw("profile:readStats", vec![json!(id)], cx, move |this, r, _| {
+                if let Ok(v) = r && !v.is_null() && !v["error"].is_string()
                     && let Some(p) = this.profile.person.as_mut().filter(|p| p.name == expected)
                 {
-                    p.numbers = Some((v["hours"].as_f64().unwrap_or(0.), v["installed"].as_u64().unwrap_or(0)));
+                    p.numbers = Some((v["hours"].as_f64().unwrap_or(0.), json_u64(&v["installed"])));
                 }
             });
         }
@@ -208,15 +218,16 @@ impl Shell {
     }
 
     /// PersonScreen.tsx: the whole page of another person.
-    pub(super) fn person_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn person_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(person) = self.profile.person.clone() else { return div().into_any_element() };
+        let content_w = (f32::from(window.viewport_size().width) - 52.).max(320.);
         let p = person.profile.clone().unwrap_or(Value::Null);
         let has_profile = !p.is_null();
         let names: Vec<String> = p["authors"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect::<Vec<String>>()).filter(|a| !a.is_empty()).unwrap_or_else(|| vec![person.name.clone()]);
         let mods = self.person_mods(&names, has_profile.then_some(&p["pinnedWorks"]));
         let downloads: u64 = mods.iter().map(|m| self.downloads.of(m)).sum();
         let likes: u64 = mods.iter().map(|m| self.likes.of(m).0).sum();
-        let followers = self.profile.social["counts"]["followers"][person.name.as_str()].as_u64().unwrap_or(0);
+        let followers = json_u64(&self.profile.social["counts"]["followers"][person.name.as_str()]);
         let metrics = person_metrics(&p, has_profile.then_some((mods.len() as u64, likes, downloads)), person.numbers);
         let badges = if has_profile { with_levels(all_badges(&metrics), p["levels"].as_object().map(|_| &p["levels"]), &Default::default()) } else { vec![] };
         let events: Vec<Value> = p["events"].as_array().cloned().unwrap_or_default();
@@ -228,7 +239,7 @@ impl Shell {
         let moderator = self.profile.claims.as_ref().is_some_and(|c| c["moderator"].as_bool() == Some(true));
         let avatar = crate::previews::from_data_uri(p["avatar"].as_str().unwrap_or(""));
         let name_shown = p["name"].as_str().filter(|s| !s.is_empty()).unwrap_or(&person.name).to_string();
-        let label = p["label"].as_str().map(str::to_string);
+        let label = p["label"].as_str().filter(|s| !s.is_empty()).map(str::to_string);
         let links: Vec<(String, String)> = super::profile_privacy::read_links(&p["links"]);
         let private = p["private"].as_bool() == Some(true);
         let mut tabs: Vec<(&str, String, &'static str)> = vec![("works", L!("Работы"), "palette")];
@@ -248,7 +259,7 @@ impl Shell {
                 let key = t.to_string();
                 div()
                     .id(SharedString::from(format!("personTab-{t}")))
-                    .flex().items_center().gap(px(8.)).py(px(8.)).px(px(12.))
+                    .flex().items_center().gap(px(8.)).py(px(8.)).px(px(12.)).mb(px(-1.))
                     .border_b_2().border_color(if on { role } else { gpui::rgba(0x00000000) })
                     .font_weight(FontWeight::BOLD).cursor_pointer()
                     .text_color(if on { text() } else { muted() })
@@ -266,43 +277,50 @@ impl Shell {
             .collect();
         let body = if tab == "works" {
             if mods.is_empty() {
-                div().text_color(muted()).child(L!("В каталоге пока нет работ")).into_any_element()
+                div().text_size(px(TEXT_SM)).text_color(muted()).child(L!("В каталоге пока нет работ")).into_any_element()
             } else {
-                div().flex().flex_wrap().gap(px(14.)).children(mods.iter().enumerate().map(|(i, m)| {
-                    div().w(px(228.)).child(self.mod_card(SharedString::from(format!("psm-{i}")), m, true, cx)).into_any_element()
+                let cols = grid_cols_fill(content_w, 190., 14.);
+                div().grid().grid_cols(cols).gap(px(14.)).children(mods.iter().enumerate().map(|(i, m)| {
+                    self.mod_card(SharedString::from(format!("psm-{i}")), m, true, cx).into_any_element()
                 })).into_any_element()
             }
         } else {
-            self.person_section(&tab, &p, &badges, &events, &mods, cx)
+            self.person_section(&tab, &p, &badges, &events, &mods, role, cx)
         };
         let giving = person.giving;
+        let return_page = person.return_page;
+        let stat_cols = grid_cols_fit(content_w, 140., 12., 4);
         div()
             .id("person")
             .flex_1()
             .min_w_0()
             .overflow_y_scroll()
             .child(
-                div().p_6().flex().flex_col().gap(px(16.))
+                div().pt(px(22.)).px(px(26.)).pb(px(90.)).flex().flex_col().gap(px(24.))
                     .child(
                         btn("personBack", Btn::Ghost, Size::Sm, Some("arrow_back"), L!("Назад"))
                             .self_start()
-                            .on_click(cx.listener(|this, _, _, cx| {
+                            .on_click(cx.listener(move |this, _, _, cx| {
                                 this.profile.person = None;
-                                cx.notify();
+                                if return_page == Page::Profile {
+                                    cx.notify();
+                                } else {
+                                    this.go(return_page, cx);
+                                }
                             })),
                     )
-                    .child(self.person_head(&name_shown, avatar, &featured, label.as_deref(), &links, role, private, moderator, has_profile, cx))
+                    .child(self.person_head(&person.name, &name_shown, followers, avatar, &featured, label.as_deref(), &links, role, private, moderator, has_profile, cx))
                     .when(moderator && has_profile && giving, |d| d.child(self.give_badge_box(p["handle"].as_str().unwrap_or(""), cx)))
                     .child(
-                        div().flex().flex_wrap().gap(px(12.))
-                            .child(self.profile_stat("palette", mods.len() as u64, L!("модов в каталоге")))
-                            .child(self.profile_stat("download", downloads, L!("скачиваний")))
-                            .child(self.profile_stat("favorite", likes, L!("лайков")))
-                            .child(self.profile_stat("group", followers, L!("подписчиков"))),
+                        div().grid().grid_cols(stat_cols).gap(px(12.))
+                            .child(self.profile_stat("palette", mods.len() as u64, L!("модов в каталоге"), role))
+                            .child(self.profile_stat("download", downloads, L!("скачиваний"), role))
+                            .child(self.profile_stat("favorite", likes, L!("лайков"), role))
+                            .child(self.profile_stat("group", followers, L!("подписчиков"), role)),
                     )
                     .child(div().flex().flex_wrap().gap(px(4.)).border_b_1().border_color(border()).children(tab_rows))
                     .child(body)
-                    .when(person.loading, |d| d.child(div().text_color(muted()).child(L!("Загрузка"))))
+                    .when(person.loading, |d| d.child(div().text_size(px(TEXT_SM)).text_color(muted()).child(L!("Загрузка"))))
                     .when(!person.loading && !has_profile, |d| {
                         d.child(div().text_size(px(TEXT_SM)).text_color(faint()).child(L!("Автор ещё не входил в приложение через Discord, поэтому здесь только его моды из каталога.")))
                     })
@@ -316,28 +334,73 @@ impl Shell {
     #[allow(clippy::too_many_arguments)]
     fn person_head(
         &mut self,
-        name: &str,
+        author: &str,
+        display_name: &str,
+        followers: u64,
         avatar: Option<std::sync::Arc<gpui::Image>>,
         featured: &[FeaturedItem],
         label: Option<&str>,
         links: &[(String, String)],
-        role: gpui::Rgba,
+        role: Rgba,
         private: bool,
         moderator: bool,
         has_profile: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let letter = name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
-        let follow_name = name.to_string();
-        let follows = self.profile.social["follows"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).any(|f| same_name(f, name));
+        let letter = author.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
+        let follow_name = author.to_string();
+        let social_on = self.profile.social["enabled"].as_bool() == Some(true);
+        let follows = self.profile.social["follows"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).any(|f| same_name(f, author));
+        let follow_btn = social_on.then(|| {
+            // catalog/social/Social.tsx FollowButton + styles/social.css .follow-btn
+            div()
+                .id("personFollow")
+                .flex_none()
+                .flex().items_center().justify_center().gap(px(7.))
+                .py(px(6.)).px(px(13.))
+                .rounded_full().border_1()
+                .text_size(px(12.5)).line_height(px(15.6)).font_weight(FontWeight::SEMIBOLD)
+                .whitespace_nowrap().cursor_pointer()
+                .when(follows, |d| {
+                    d.bg(primary_dim()).border_color(alpha(primary(), 0.45)).text_color(primary())
+                        .hover(|s| s.bg(alpha(primary(), 0.22)))
+                })
+                .when(!follows, |d| {
+                    d.bg(surface()).border_color(border()).text_color(text())
+                        .hover(|s| s.bg(surface_hover()).border_color(border_strong()))
+                })
+                .child(if follows { icon_filled("notifications_active", 16.) } else { icon("notifications", 16.) })
+                .child(if follows { L!("Ты подписан") } else { L!("Подписаться") })
+                .when(followers > 0, |d| {
+                    d.child(
+                        div()
+                            .text_color(if follows { alpha(primary(), 0.8) } else { faint() })
+                            .child(format_count(followers)),
+                    )
+                })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if !this.profile_cloud() {
+                        this.profile_sign_in(cx);
+                        return;
+                    }
+                    let on = !this.profile.social["follows"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).any(|f| same_name(f, &follow_name));
+                    this.call("social:mark", vec![json!("follow"), json!(follow_name.clone()), json!(on)], cx, |this, r, cx| match r {
+                        Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), crate::chrome::ToastKind::Error, cx),
+                        Ok(_) => this.profile_refresh_social(cx),
+                        Err(e) => this.toast(e, crate::chrome::ToastKind::Error, cx),
+                    });
+                }))
+        });
         div()
+            .relative()
             .flex().items_center().gap(px(16.)).flex_wrap()
-            .py(px(16.)).px(px(20.))
+            .py(px(16.)).px(px(24.))
             .rounded(px(RADIUS_MD))
             .border_1().border_color(mix(role, 0.45, border()))
             .bg(surface())
+            .child(head_wash(role, RADIUS_MD - 1.))
             .child(
-                div().size(px(72.)).flex_none().rounded_full().overflow_hidden().bg(surface_hover())
+                div().relative().size(px(72.)).flex_none().rounded_full().overflow_hidden().bg(surface_hover())
                     .flex().items_center().justify_center()
                     .border(px(3.)).border_color(role)
                     .shadow(vec![shadow_of(alpha(role, 0.55), 0., 0., 18.)])
@@ -345,30 +408,19 @@ impl Shell {
                     .when(avatar.is_none(), |d| d.child(div().font_family(HEAD).font_weight(FontWeight::EXTRA_BOLD).text_size(px(32.)).child(letter))),
             )
             .child(
-                div().flex_1().min_w_0().flex().flex_col().items_start().gap(px(4.))
+                div().relative().flex_1().min_w_0().flex().flex_col().items_start().gap(px(4.))
                     .child(
                         div().flex().items_center().gap(px(12.)).flex_wrap()
-                            .child(div().font_family(HEAD).text_size(px(TEXT_XL)).font_weight(FontWeight::BOLD).child(name.to_string()))
-                            .child(super::profile_badges::featured_row(featured, 24.)),
+                            .child(div().font_family(HEAD).text_size(px(TEXT_XL)).font_weight(FontWeight::BOLD).child(display_name.to_string()))
+                            // PersonScreen.tsx: Badge size 24, EventBadge size="sm" (30)
+                            .children(featured_row(featured, 24., 30.)),
                     )
-                    .when_some(label, |d, l| {
-                        d.child(div().px(px(10.)).py(px(2.)).rounded_full().bg(alpha(role, 0.16)).border_1().border_color(alpha(role, 0.4)).text_size(px(TEXT_SM)).font_weight(FontWeight::BOLD).text_color(role).child(l.to_string()))
-                    })
-                    .when(!private, |d| d.child(self.link_buttons(links, role, Some("ph"), cx))),
+                    .when_some(label, |d, l| d.child(role_pill(l, role)))
+                    .when(!private, |d| d.children(self.link_buttons(links, role, Some("ph"), cx))),
             )
             .child(
-                div().ml_auto().flex().items_center().gap(px(4.))
-                    .child(
-                        btn("personFollow", if follows { Btn::Plain } else { Btn::Primary }, Size::Sm, Some(if follows { "person_remove" } else { "person_add" }), if follows { L!("Ты подписан") } else { L!("Подписаться") })
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                let on = !this.profile.social["follows"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).any(|f| same_name(f, &follow_name));
-                                this.call("social:mark", vec![json!("follow"), json!(follow_name.clone()), json!(on)], cx, |this, r, cx| match r {
-                                    Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), crate::chrome::ToastKind::Error, cx),
-                                    Ok(_) => this.profile_refresh_social(cx),
-                                    Err(e) => this.toast(e, crate::chrome::ToastKind::Error, cx),
-                                });
-                            })),
-                    )
+                div().relative().ml_auto().flex().items_center().gap(px(4.))
+                    .children(follow_btn)
                     .when(moderator && has_profile, |d| {
                         d.child(
                             btn("personGive", Btn::Ghost, Size::Sm, Some("military_tech"), L!("Значки"))
@@ -391,7 +443,8 @@ impl Shell {
     }
 
     /// PersonScreen.tsx Section: what the service sent for the tab picked.
-    fn person_section(&mut self, section: &str, p: &Value, badges: &[super::profile_badges::BadgeState], events: &[Value], mods: &[ModCard], cx: &mut Context<Self>) -> AnyElement {
+    #[allow(clippy::too_many_arguments)]
+    fn person_section(&mut self, section: &str, p: &Value, badges: &[super::profile_badges::BadgeState], events: &[Value], mods: &[ModCard], role: Rgba, cx: &mut Context<Self>) -> AnyElement {
         let empty = |t: String| div().py(px(12.)).text_size(px(TEXT_SM)).text_color(muted()).child(t).into_any_element();
         match section {
             "badges" => {
@@ -421,15 +474,13 @@ impl Shell {
             }
             "links" => {
                 let links = super::profile_privacy::read_links(&p["links"]);
-                let role = self.profile_role_colour();
-                self.link_buttons(&links, role, Some("ps"), cx)
+                self.link_buttons(&links, role, Some("ps"), cx).unwrap_or_else(|| empty(L!("Ссылок пока нет")))
             }
             "presets" => {
                 let presets = read_presets(&p["presets"]);
                 if presets.is_empty() {
                     return empty(L!("Опубликованных пресетов пока нет."));
                 }
-                let role = self.profile_role_colour();
                 div().flex().flex_col().gap(px(6.)).children(presets.iter().take(8).map(|(name, likes, dislikes)| {
                     div().flex().items_center().gap(px(8.)).text_size(px(TEXT_SM))
                         .child(icon("bookmarks", 16.).text_color(role))
@@ -440,13 +491,13 @@ impl Shell {
             }
             _ => match self.profile.person.as_ref().and_then(|p| p.numbers) {
                 Some((hours, installed)) => {
-                    div().flex().gap(px(8.)).children([
+                    div().grid().grid_cols(3).gap(px(8.)).children([
                         (installed.to_string(), L!("модов стоит")),
-                        (hours.round().to_string(), L!("часов в Dota")),
+                        ((hours.round() as u64).to_string(), L!("часов в Dota")),
                         (mods.len().to_string(), L!("модов в каталоге")),
                     ].map(|(n, label)| {
-                        div().flex_1().flex().flex_col().gap(px(2.)).p(px(8.)).rounded(px(RADIUS_SM)).bg(surface_hover())
-                            .child(div().font_family(HEAD).text_size(px(TEXT_LG)).font_weight(FontWeight::BOLD).child(n))
+                        div().flex().flex_col().gap(px(2.)).py(px(8.)).px(px(12.)).rounded(px(RADIUS_SM)).bg(surface_hover())
+                            .child(div().text_size(px(TEXT_LG)).font_weight(FontWeight::BOLD).child(n))
                             .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(label))
                             .into_any_element()
                     })).into_any_element()

@@ -1,10 +1,12 @@
 //! The profile's badges (renderer/profile/badges.ts, Badge.tsx, ProfileBadges.tsx, EventBadge.tsx,
 //! styles/badges.css, event-badges.css): one visual language, the category gives the icon, the tier
-//! the material. The shields are svg files in assets/svg; GPUI draws them still, so the sheen, the
-//! embers, the orbit and the hover motions of badges.css are not carried over. The crown of the
-//! fourth tier is the icon font over the shield, as Badge.tsx draws it.
+//! the material. The shields are svg files in assets/svg rendered as full-colour images (`img`) so
+//! gradients, strokes and event art keep their colours (`svg()` in GPUI paints a monochrome mask).
+//! GPUI draws them still, so the sheen, the embers, the orbit and the hover motions of badges.css
+//! are not carried over. The crown of the fourth tier is the icon font over the shield, as
+//! Badge.tsx draws it.
 
-use gpui::{div, linear_color_stop, linear_gradient, prelude::*, px, svg, AnyElement, Context, FontWeight, Rgba, SharedString};
+use gpui::{div, img, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, Context, FontWeight, Rgba, SharedString};
 use serde_json::Value;
 
 use crate::i18n::number;
@@ -298,12 +300,24 @@ fn tier_colour(tier: usize) -> Rgba {
     }
 }
 
-/// Badge.tsx: the shield of the tier's material with the category's icon on it. The svg files carry
-/// the gradients and the ring; the glow behind is the box's shadow, as theme.rs draws the blobs.
+/// Badge.tsx: the shield of the tier's material with the category's icon on it. Drawn with `img`
+/// rather than `svg()` because GPUI's `svg()` rasterizes an alpha mask in one colour and paints
+/// nothing when `text_color` is unset, whereas `img` rasterizes the full-colour SVG via resvg.
 pub fn badge(icon_name: &str, tier: usize, size: f32) -> gpui::Div {
+    badge_view(icon_name, tier, size, true)
+}
+
+/// Same as `badge`, with `crown: false` for `.profile-featured` (badges.css hides the crown by the name).
+pub fn badge_view(icon_name: &str, tier: usize, size: f32, crown: bool) -> gpui::Div {
     let t = tier.clamp(1, 4);
     let file = if tier == 0 { "badge-locked.svg" } else { ["badge-t1.svg", "badge-t2.svg", "badge-t3.svg", "badge-t4.svg"][t - 1] };
     let glow = tier_colour(t);
+    // badge-t2.svg has viewBox="-10 -10 120 120" so its rune ring sits outside the 100x100 shield
+    let shield = if tier > 0 && t == 2 {
+        img(file).absolute().top(px(-size * 0.1)).left(px(-size * 0.1)).size(px(size * 1.2))
+    } else {
+        img(file).absolute().top(px(0.)).left(px(0.)).size(px(size))
+    };
     div()
         .relative()
         .size(px(size))
@@ -312,21 +326,25 @@ pub fn badge(icon_name: &str, tier: usize, size: f32) -> gpui::Div {
         .items_center()
         .justify_center()
         .when(tier > 0 && t >= 2, |d| {
+            let pad = if t == 4 { -size * 0.22 } else { -size * 0.16 };
             d.child(
                 div()
                     .absolute()
-                    .inset(px(-size * 0.18))
+                    .inset(px(pad))
                     .rounded_full()
-                    .shadow(vec![shadow_of(alpha(glow, if t == 4 { 0.5 } else { 0.4 }), 0., 0., size * 0.45)]),
+                    .shadow(vec![shadow_of(alpha(glow, if t == 4 { 0.55 } else { 0.42 }), 0., 0., size * 0.45)]),
             )
         })
-        .child(svg().path(file).absolute().inset_0().size_full())
+        .child(shield)
         .child(
-            icon_filled(icon_name, size * 0.42)
-                .text_color(white())
-                .when(tier == 0, |d| d.opacity(0.6)),
+            div().relative().child(
+                icon_filled(icon_name, size * 0.42)
+                    .text_color(white())
+                    .when(tier == 0, |d| d.opacity(0.6)),
+            ),
         )
-        .when(tier == 4, |d| {
+        .when(tier == 4 && crown, |d| {
+            let spark = (size * 0.09).clamp(3., 5.);
             d.child(
                 div()
                     .absolute()
@@ -334,6 +352,12 @@ pub fn badge(icon_name: &str, tier: usize, size: f32) -> gpui::Div {
                     .left(px(size * 0.5 - size * 0.17))
                     .child(icon_filled("crown", size * 0.34).text_color(gpui::rgb(0xffd86b))),
             )
+            // badges.css .bdg-orbit: three sparks around the legend shield
+            .when(size >= 34., |d| {
+                d.child(div().absolute().top(px(-size * 0.08)).left(px(size * 0.88)).size(px(spark)).rounded_full().bg(gpui::rgb(0xf6d8ff)))
+                    .child(div().absolute().bottom(px(size * 0.04)).left(px(-size * 0.06)).size(px(spark)).rounded_full().bg(gpui::rgb(0xf6d8ff)))
+                    .child(div().absolute().bottom(px(size * 0.08)).right(px(-size * 0.08)).size(px(spark)).rounded_full().bg(gpui::rgb(0xf6d8ff)))
+            })
         })
         .when(tier == 0, |d| d.opacity(0.65))
 }
@@ -344,14 +368,14 @@ pub fn event_badge(e: &Value, size: f32) -> gpui::Div {
     let id = e["id"].as_str().unwrap_or("");
     let award = e["kind"].as_str() == Some("award");
     let own = match id {
-        "halloween-2026" => Some("evb-season.svg"),
-        "verified" => Some("evb-verified.svg"),
-        "hall-of-fame" => Some("evb-fame.svg"),
+        "halloween-2026" => Some(("evb-season.svg", gpui::rgb(0xff7a1a), 0.45)),
+        "verified" => Some(("evb-verified.svg", gpui::rgb(0x46a0ff), 0.50)),
+        "hall-of-fame" => Some(("evb-fame.svg", gpui::rgb(0xffc83c), 0.55)),
         _ => None,
     };
-    let file = own.unwrap_or(if award { "evb-award.svg" } else { "evb-event.svg" });
+    let file = own.map(|(f, _, _)| f).unwrap_or(if award { "evb-award.svg" } else { "evb-event.svg" });
     let glyph = e["icon"].as_str().filter(|s| !s.is_empty()).unwrap_or(if award { "workspace_premium" } else { "celebration" });
-    let tier = e["tier"].as_u64().unwrap_or(0) as usize;
+    let tier = super::profile::json_u64(&e["tier"]) as usize;
     let tier_name = e["tierName"].as_str().unwrap_or("");
     let edge = if award { gpui::rgb(0xfff3c4) } else { gpui::rgb(0xf7a8ff) };
     let foot = if award { gpui::rgb(0x5b3a06) } else { gpui::rgb(0x5b1a6b) };
@@ -362,8 +386,17 @@ pub fn event_badge(e: &Value, size: f32) -> gpui::Div {
         .flex()
         .items_center()
         .justify_center()
-        .child(svg().path(file).absolute().inset_0().size_full())
-        .when(own.is_none(), |d| d.child(icon_filled(glyph, size * 0.42).text_color(white())))
+        .when_some(own, |d, (_, glow, op)| {
+            d.child(
+                div()
+                    .absolute()
+                    .inset(px(-size * 0.08))
+                    .rounded_full()
+                    .shadow(vec![shadow_of(alpha(glow, op), 0., 0., size * 0.24)]),
+            )
+        })
+        .child(img(file).absolute().top(px(0.)).left(px(0.)).size(px(size)))
+        .when(own.is_none(), |d| d.child(div().relative().child(icon_filled(glyph, size * 0.42).text_color(white()))))
         .when(tier > 0 && !tier_name.is_empty() && size > 30., |d| {
             d.child(
                 div()
@@ -387,12 +420,16 @@ pub fn event_badge(e: &Value, size: f32) -> gpui::Div {
         })
 }
 
-/// ProfileBadges.tsx FeaturedBadges: the three by the name, still.
-pub fn featured_row(featured: &[FeaturedItem], size: f32) -> gpui::Div {
-    div().flex().items_center().gap(px(4.)).children(featured.iter().map(|f| match f {
-        FeaturedItem::Tier(s) => badge(s.def.icon, s.tier, size).into_any_element(),
-        FeaturedItem::Event(e) => event_badge(e, size).into_any_element(),
-    }))
+/// ProfileBadges.tsx FeaturedBadges: the three by the name, still; no crown on tier IV (badges.css).
+/// Returns None when empty so the caller does not add a phantom flex gap.
+pub fn featured_row(featured: &[FeaturedItem], badge_size: f32, event_size: f32) -> Option<gpui::Div> {
+    if featured.is_empty() {
+        return None;
+    }
+    Some(div().flex().items_center().gap(px(4.)).children(featured.iter().map(|f| match f {
+        FeaturedItem::Tier(s) => badge_view(s.def.icon, s.tier, badge_size, false).into_any_element(),
+        FeaturedItem::Event(e) => event_badge(e, event_size).into_any_element(),
+    })))
 }
 
 impl Shell {
@@ -411,6 +448,7 @@ impl Shell {
         }
         Some(
             div()
+                .relative()
                 .flex()
                 .items_center()
                 .gap(px(16.))
@@ -420,9 +458,22 @@ impl Shell {
                 .bg(surface())
                 .border_1()
                 .border_color(mix(gpui::rgb(0xa64dff), 0.45, border()))
+                // badges.css .profile-won: violet wash on the left over --surface
+                .child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded(px(RADIUS_MD - 1.))
+                        .bg(linear_gradient(
+                            110.,
+                            linear_color_stop(alpha(gpui::rgb(0xa64dff), 0.22), 0.),
+                            linear_color_stop(alpha(gpui::rgb(0xa64dff), 0.), 0.62),
+                        )),
+                )
                 .child(badge(s.def.icon, s.tier, 56.))
                 .child(
                     div()
+                        .relative()
                         .flex_1()
                         .min_w_0()
                         .flex()
@@ -432,24 +483,28 @@ impl Shell {
                         .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(line)),
                 )
                 .child(
-                    super::widgets::btn("profileWonOk", super::widgets::Btn::Plain, super::widgets::Size::Sm, None, L!("Здорово"))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.profile.won.clear();
-                            cx.notify();
-                        })),
+                    div().relative().child(
+                        super::widgets::btn("profileWonOk", super::widgets::Btn::Plain, super::widgets::Size::Sm, None, L!("Здорово"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.profile.won.clear();
+                                cx.notify();
+                            })),
+                    ),
                 )
                 .into_any_element(),
         )
     }
 
     /// ProfileBadges.tsx BadgesTab: the shelf, every badge with its tier and the way to the next.
-    pub(super) fn badges_tab(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn badges_tab(&mut self, content_w: f32, cx: &mut Context<Self>) -> AnyElement {
         let badges = self.profile_badges_now();
         let events = self.profile_events();
         let earned = badges.iter().filter(|s| s.tier > 0).count();
         let featured = featured_items(&badges, &events, &self.profile.pinned_badges);
         let stands: Vec<String> = featured.iter().map(|f| f.id()).filter(|id| self.profile.pinned_badges.contains(id)).collect();
         let (awards, evs) = split_awards(&events);
+        // badges.css .profile-badges: repeat(auto-fill, minmax(230px, 1fr)), gap 12px
+        let cols = super::profile::grid_cols_fill(content_w, 230., 12.);
         let cards: Vec<AnyElement> = badges.iter().map(|s| self.badge_card(s, stands.contains(&s.def.id.to_string()), cx)).collect();
         div()
             .flex()
@@ -460,9 +515,9 @@ impl Shell {
                     .child(icon("military_tech", 16.))
                     .child(L!("Получено {0} из {1}. Нажми на полученный значок, чтобы поставить его рядом с ником (до {2}).", earned, badges.len(), FEATURED_MAX)),
             )
-            .child(div().flex().flex_wrap().gap(px(12.)).children(cards))
-            .child(self.event_shelf("profileAwardsH", L!("Награды"), &awards, &stands, cx))
-            .child(self.event_shelf("profileEventsH", L!("Ивенты"), &evs, &stands, cx))
+            .child(div().grid().grid_cols(cols).gap(px(12.)).children(cards))
+            .children(self.event_shelf("profileAwardsH", L!("Награды"), &awards, &stands, cols, cx))
+            .children(self.event_shelf("profileEventsH", L!("Ивенты"), &evs, &stands, cols, cx))
             .child(
                 div().flex().items_start().gap(px(8.)).text_size(px(TEXT_SM)).text_color(faint())
                     .child(icon("info", 16.))
@@ -493,7 +548,8 @@ impl Shell {
         let about = if s.tier > 0 { format!("{} — {}", L!(s.def.name), L!(s.def.about)) } else { L!(s.def.about) };
         div()
             .id(SharedString::from(format!("bdg-{id}")))
-            .w(px(280.))
+            .relative()
+            .min_w_0()
             .flex()
             .items_center()
             .gap(px(12.))
@@ -513,11 +569,12 @@ impl Shell {
                 div()
                     .flex_1()
                     .min_w_0()
+                    .pt(px(6.))
                     .flex()
                     .flex_col()
                     .gap(px(3.))
                     .child(
-                        div().flex().items_center().gap(px(8.)).flex_wrap()
+                        div().flex().items_baseline().gap(px(8.)).flex_wrap()
                             .child(div().font_weight(FontWeight::BOLD).when(s.tier == 0, |d| d.text_color(muted())).child(tier_title(s)))
                             .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(tier_label(s)))
                             .when(s.raised, |d| d.child(icon("shield_person", 13.).text_color(muted()))),
@@ -534,14 +591,16 @@ impl Shell {
                         )
                     }),
             )
-            .when(pinned, |d| d.child(icon_filled("push_pin", 16.).text_color(role)))
+            .when(pinned, |d| {
+                d.child(div().absolute().top(px(6.)).right(px(8.)).child(icon_filled("push_pin", 16.).text_color(role)))
+            })
             .into_any_element()
     }
 
     /// ProfileBadges.tsx Shelf: the service's own badges, each can be pinned by the name.
-    fn event_shelf(&mut self, id: &'static str, title: String, list: &[Value], stands: &[String], cx: &mut Context<Self>) -> AnyElement {
+    fn event_shelf(&mut self, id: &'static str, title: String, list: &[Value], stands: &[String], cols: u16, cx: &mut Context<Self>) -> Option<AnyElement> {
         if list.is_empty() {
-            return div().into_any_element();
+            return None;
         }
         let role = self.profile_role_colour();
         let cards: Vec<AnyElement> = list
@@ -553,11 +612,14 @@ impl Shell {
                 let at = stamp_date(e["at"].as_f64().unwrap_or(0.));
                 div()
                     .id(SharedString::from(format!("evb-{eid}")))
-                    .w(px(280.))
+                    .relative()
+                    .min_w_0()
                     .flex()
                     .items_center()
                     .gap(px(12.))
-                    .p(px(12.))
+                    .py(px(12.))
+                    .pl(px(16.))
+                    .pr(px(12.))
                     .rounded(px(RADIUS_MD))
                     .bg(surface())
                     .border_1()
@@ -565,25 +627,30 @@ impl Shell {
                     .cursor_pointer()
                     .hover(|st| st.border_color(border_strong()).bg(surface_hover()))
                     .on_click(cx.listener(move |this, _, _, cx| this.profile_pin_badge(&pin_id.clone(), cx)))
-                    .child(event_badge(e, 64.))
+                    // ProfileBadges.tsx Shelf uses EventBadge size="lg" (96px)
+                    .child(event_badge(e, 96.))
                     .child(
-                        div().flex_1().min_w_0().flex().flex_col().gap(px(3.))
+                        div().flex_1().min_w_0().pt(px(6.)).flex().flex_col().gap(px(3.))
                             .child(div().font_weight(FontWeight::BOLD).child(award_title(e)))
                             .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(e["about"].as_str().unwrap_or("").to_string()))
                             .when(!at.is_empty(), |d| d.child(div().text_size(px(TEXT_XS)).text_color(muted()).child(at))),
                     )
-                    .when(pinned, |d| d.child(icon_filled("push_pin", 16.).text_color(role)))
+                    .when(pinned, |d| {
+                        d.child(div().absolute().top(px(6.)).right(px(8.)).child(icon_filled("push_pin", 16.).text_color(role)))
+                    })
                     .into_any_element()
             })
             .collect();
-        div()
-            .id(id)
-            .flex()
-            .flex_col()
-            .gap(px(8.))
-            .child(div().font_family(HEAD).text_size(px(TEXT_MD)).font_weight(FontWeight::BOLD).child(title))
-            .child(div().flex().flex_wrap().gap(px(12.)).children(cards))
-            .into_any_element()
+        Some(
+            div()
+                .id(id)
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .child(div().font_family(HEAD).text_size(px(TEXT_MD)).font_weight(FontWeight::BOLD).child(title))
+                .child(div().grid().grid_cols(cols).gap(px(12.)).children(cards))
+                .into_any_element(),
+        )
     }
 }
 
@@ -676,5 +743,21 @@ mod tests {
         assert_eq!(col.tier, 4);
         assert_eq!(col.next, None);
         assert_eq!(col.progress, 1.);
+    }
+
+    #[test]
+    fn every_badge_svg_rasterizes_in_colour() {
+        use gpui::AssetSource;
+        let assets = std::sync::Arc::new(crate::assets::Assets);
+        let renderer = gpui::SvgRenderer::new(assets.clone());
+        for file in [
+            "badge-t1.svg", "badge-t2.svg", "badge-t3.svg", "badge-t4.svg", "badge-locked.svg",
+            "evb-event.svg", "evb-award.svg", "evb-verified.svg", "evb-fame.svg", "evb-season.svg",
+        ] {
+            let bytes = assets.load(file).unwrap().expect(file);
+            let img = renderer.render_single_frame(&bytes, 1.0).expect(file);
+            let size = img.size(0);
+            assert!(size.width.0 >= 100 && size.height.0 >= 100, "{file}: {size:?}");
+        }
     }
 }

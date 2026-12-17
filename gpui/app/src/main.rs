@@ -797,6 +797,7 @@ impl Shell {
             self.load_settings_screen(cx);
         }
         if page == Page::Profile {
+            self.profile.person = None;
             self.profile_visit(cx);
         }
         if page == Page::Event {
@@ -819,7 +820,7 @@ impl Render for Shell {
             Page::Items => self.items_page(window, cx),
             Page::Workshop => self.studio_page(cx).into_any_element(),
             Page::Presets => self.presets_page(window, cx).into_any_element(),
-            Page::Profile => self.profile_page(cx),
+            Page::Profile => self.profile_page(window, cx),
             Page::Event => self.event_page(cx),
         };
         let p = theme::palette();

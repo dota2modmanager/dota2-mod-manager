@@ -6,9 +6,10 @@
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, SharedString};
 use serde_json::Value;
 
+use super::profile::{grid_cols_fill, grid_cols_fit};
 use super::widgets::{btn, Btn, Size};
 use crate::data::{format_count, ModCard};
-use crate::i18n::number;
+use crate::i18n::{lang, number, Lang};
 use crate::icons::{icon, icon_filled};
 use crate::theme::*;
 use crate::words::{cat_icon, cat_name};
@@ -196,12 +197,23 @@ fn month_key(at_ms: f64) -> String {
     format!("{year}-{month:02}")
 }
 
-/// The month's label. The web writes it with the locale's month name; GPUI has no locale months,
-/// so it stands as a number (PublicationHistory.tsx monthName).
+/// PublicationHistory.tsx monthName: capitalized month name and year in the window's language.
 fn month_label(key: &str) -> String {
-    match key.split_once('-') {
-        Some((y, m)) => format!("{m}.{y}"),
-        None => key.to_string(),
+    let Some((y, m)) = key.split_once('-') else {
+        return key.to_string();
+    };
+    let Ok(idx) = m.parse::<usize>() else {
+        return key.to_string();
+    };
+    if !(1..=12).contains(&idx) {
+        return key.to_string();
+    }
+    const RU: [&str; 12] = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
+    const EN: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    match lang() {
+        Lang::Ru => format!("{} {y}", RU[idx - 1]),
+        Lang::En => format!("{} {y}", EN[idx - 1]),
+        Lang::Zh => format!("{y}年{idx}月"),
     }
 }
 
@@ -215,7 +227,7 @@ fn day_of(at_ms: f64) -> String {
 
 impl Shell {
     /// ProfileScreen.tsx OwnMods: the author's works, their counts, the pinned and the history.
-    pub(super) fn own_mods_tab(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn own_mods_tab(&mut self, content_w: f32, cx: &mut Context<Self>) -> AnyElement {
         let own = self.profile_own_mods();
         let authors = self.profile_my_authors();
         let can_claim = self.profile.claims.as_ref().is_some_and(|c| c["canClaim"].as_bool() == Some(true));
@@ -230,6 +242,7 @@ impl Shell {
         if own.is_empty() {
             return self.profile_empty(L!("В каталоге нет модов под именем «{0}».", authors.join(", ")), cx);
         }
+        let role = self.profile_role_colour();
         let downloads: u64 = own.iter().map(|m| self.downloads.of(m)).sum();
         let likes: u64 = own.iter().map(|m| self.likes.of(m).0).sum();
         let pins = read_pins(&self.profile.settings_raw["profilePinned"]);
@@ -238,33 +251,36 @@ impl Shell {
         let subs = self.profile.submissions.clone();
         let p = publications(&own, subs.as_deref(), now_ms());
         let author = authors.first().cloned().unwrap_or_default();
+        let stat_cols = grid_cols_fit(content_w, 140., 12., 3);
+        let grid_cols = grid_cols_fill(content_w, 190., 14.);
         div()
             .flex()
             .flex_col()
             .gap(px(16.))
             .child(
-                div().flex().flex_wrap().gap(px(12.))
-                    .child(self.profile_stat("palette", own.len() as u64, L!("модов в каталоге")))
-                    .child(self.profile_stat("download", downloads, L!("скачиваний")))
-                    .child(self.profile_stat("favorite", likes, L!("лайков"))),
+                div().grid().grid_cols(stat_cols).gap(px(12.))
+                    .child(self.profile_stat("palette", own.len() as u64, L!("модов в каталоге"), role))
+                    .child(self.profile_stat("download", downloads, L!("скачиваний"), role))
+                    .child(self.profile_stat("favorite", likes, L!("лайков"), role)),
             )
-            .child(self.pinned_works(&pinned, cx))
+            .child(self.pinned_works(&pinned, grid_cols, cx))
             .child(
                 div().flex().gap(px(2.)).p(px(2.)).rounded_full().border_1().border_color(border()).bg(surface()).self_start()
                     .child(self.works_switch("profileWorksHistory", "timeline", L!("История публикаций"), history, 0, cx))
                     .child(self.works_switch("profileWorksGrid", "grid_view", L!("Все моды"), !history, 1, cx)),
             )
             .child(if history {
-                self.publication_history(&p, &pins, cx)
+                self.publication_history(&p, &pins, content_w, cx)
             } else {
-                div().flex().flex_wrap().gap(px(14.)).children(own.iter().enumerate().map(|(i, m)| {
-                    div().w(px(228.)).child(self.mod_card(SharedString::from(format!("pfm-{i}")), m, true, cx)).into_any_element()
+                div().grid().grid_cols(grid_cols).gap(px(14.)).children(own.iter().enumerate().map(|(i, m)| {
+                    self.mod_card(SharedString::from(format!("pfm-{i}")), m, true, cx).into_any_element()
                 })).into_any_element()
             })
             .when(!author.is_empty(), |d| {
                 let first_cat = own.first().map(|m| m.cat_id.clone());
                 d.child(
                     btn("profileAuthorPage", Btn::Ghost, Size::Sm, Some("person"), L!("Страница автора в каталоге"))
+                        .self_start()
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if let Some(cat) = first_cat.clone() {
                                 this.cat.all_recent = false;
@@ -304,13 +320,28 @@ impl Shell {
     }
 
     /// ProfileScreen.tsx PinnedWorks: the first thing others see on "My work".
-    fn pinned_works(&mut self, pinned: &[ModCard], cx: &mut Context<Self>) -> AnyElement {
+    fn pinned_works(&mut self, pinned: &[ModCard], grid_cols: u16, cx: &mut Context<Self>) -> AnyElement {
         let role = self.profile_role_colour();
         let cards: Vec<AnyElement> = pinned
             .iter()
-            .map(|m| {
+            .enumerate()
+            .map(|(i, m)| {
                 let key = pin_key(&m.cat_id, &m.name);
-                self.work_card(m.name.to_string(), m.preview.as_deref(), Some(&m.cat_id), None, false, self.downloads.of(m), None, Some((true, key)), cx)
+                self.work_card(
+                    format!("pinw-{i}"),
+                    m.name.to_string(),
+                    m.preview.as_deref(),
+                    Some(&m.cat_id),
+                    None,
+                    false,
+                    self.downloads.of(m),
+                    None,
+                    Some((true, key)),
+                    true,
+                    Some(m.clone()),
+                    None,
+                    cx,
+                )
             })
             .collect();
         div()
@@ -330,7 +361,7 @@ impl Shell {
                         L!("{0} из {1}", pinned.len(), MAX_PINS)
                     })),
             )
-            .when(!cards.is_empty(), |d| d.child(div().flex().flex_wrap().gap(px(14.)).children(cards)))
+            .when(!cards.is_empty(), |d| d.child(div().grid().grid_cols(grid_cols).gap(px(14.)).children(cards)))
             .into_any_element()
     }
 
@@ -338,6 +369,7 @@ impl Shell {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn work_card(
         &mut self,
+        id: String,
         name: String,
         picture: Option<&str>,
         cat: Option<&str>,
@@ -346,33 +378,32 @@ impl Shell {
         downloads: u64,
         day: Option<String>,
         pin: Option<(bool, String)>,
+        pinned_style: bool,
+        open_card: Option<ModCard>,
+        url: Option<String>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let role = self.profile_role_colour();
         let cat_label = cat.map(|c| cat_name(c, self.catalog.category(c).map(|x| x.label.as_str())));
         let fallback = cat.map(cat_icon).unwrap_or("image");
-        let pic = self.cover_in(picture, RADIUS_LG - 1., cx);
+        let pic = self.cover_top(picture, cx);
         let (mark_word, mark_icon, mark_bad) = match mark {
             Some((w, i, bad)) => (Some(w), Some(i), bad),
             None => (None, None, false),
         };
-        let open_card = self.catalog.categories.iter()
-            .flat_map(|c| c.mods.iter())
-            .find(|m| Some(m.name.as_ref()) == Some(name.as_str()) && cat.is_none_or(|c| c == m.cat_id))
-            .cloned();
-        let url = self.profile.pub_url.clone();
+        let pin_id = format!("pin-{id}");
         div()
-            .id(SharedString::from(format!("work-{name}")))
-            .w(px(228.))
+            .id(SharedString::from(id))
             .flex()
             .flex_col()
             .overflow_hidden()
             .rounded(px(RADIUS_LG))
             .bg(surface())
             .border_1()
-            .border_color(match (&mark_word, mark_bad) {
-                (Some(_), true) => mix(danger(), 0.3, border()),
-                (Some(_), false) => mix(warning(), 0.35, border()),
+            .border_color(match (&mark_word, mark_bad, pinned_style) {
+                (Some(_), true, _) => mix(danger(), 0.3, border()),
+                (Some(_), false, _) => mix(warning(), 0.35, border()),
+                (_, _, true) => mix(role, 0.45, border()),
                 _ => border(),
             })
             .cursor_pointer()
@@ -391,7 +422,7 @@ impl Shell {
                     .when_some(pin, |d, (on, key)| {
                         d.child(
                             div()
-                                .id(SharedString::from(format!("pin-{key}")))
+                                .id(SharedString::from(pin_id))
                                 .absolute()
                                 .top(px(8.))
                                 .right(px(8.))
@@ -416,13 +447,21 @@ impl Shell {
                     .when(update || mark_word.is_some(), |d| {
                         d.child(
                             div().absolute().bottom(px(8.)).left(px(8.)).flex().gap(px(4.))
-                                .when(update, |d| d.child(super::card::mtag(L!("Обновление"))))
+                                .when(update, |d| {
+                                    d.child(
+                                        div().flex().items_center().gap(px(4.)).px(px(10.)).py(px(4.)).rounded_full()
+                                            .bg(gpui::rgba(0x0e0c14db)).border_1().border_color(alpha(primary(), 0.28))
+                                            .text_size(px(10.)).line_height(px(12.)).font_weight(FontWeight::BOLD).text_color(primary())
+                                            .child(icon("sync_alt", 12.))
+                                            .child(L!("Обновление")),
+                                    )
+                                })
                                 .when_some(mark_word, |d, w| {
                                     d.child(
                                         div().flex().items_center().gap(px(4.)).px(px(10.)).py(px(4.)).rounded_full()
                                             .bg(gpui::rgba(0x0e0c14db)).border_1()
                                             .border_color(if mark_bad { alpha(danger(), 0.45) } else { alpha(warning(), 0.4) })
-                                            .text_size(px(10.)).font_weight(FontWeight::BOLD)
+                                            .text_size(px(10.)).line_height(px(12.)).font_weight(FontWeight::BOLD)
                                             .text_color(if mark_bad { danger() } else { warning() })
                                             .child(icon(mark_icon.unwrap_or("info"), 12.))
                                             .child(w),
@@ -432,20 +471,20 @@ impl Shell {
                     }),
             )
             .child(
-                div().flex().flex_col().gap(px(5.)).pt(px(11.)).px(px(14.)).pb(px(13.))
+                div().flex_1().flex().flex_col().gap(px(5.)).pt(px(11.)).px(px(14.)).pb(px(13.))
                     .child(div().font_weight(FontWeight::BOLD).text_size(px(14.5)).line_height(px(19.)).line_clamp(2).child(name))
                     .child(
-                        div().flex().items_center().gap_2().text_size(px(11.5)).text_color(faint())
-                            .children(cat_label.map(|c| div().child(c)))
-                            .when(downloads > 0, |d| d.child(div().flex().items_center().gap(px(3.)).child(icon("download", 13.)).child(format_count(downloads))))
-                            .children(day.map(|d| div().ml_auto().child(d))),
+                        div().mt_auto().flex().items_center().gap_2().text_size(px(11.5)).text_color(faint())
+                            .children(cat_label.map(|c| div().min_w_0().truncate().child(c)))
+                            .when(downloads > 0, |d| d.child(div().flex_none().flex().items_center().gap(px(3.)).child(icon("download", 13.)).child(format_count(downloads))))
+                            .children(day.map(|d| div().flex_none().ml_auto().child(d))),
                     ),
             )
             .into_any_element()
     }
 
     /// PublicationHistory.tsx: the facts, then month by month every submission and listed mod.
-    fn publication_history(&mut self, p: &Publications, pins: &[String], cx: &mut Context<Self>) -> AnyElement {
+    fn publication_history(&mut self, p: &Publications, pins: &[String], content_w: f32, cx: &mut Context<Self>) -> AnyElement {
         let role = self.profile_role_colour();
         let budget = self.profile.history_budget;
         let mut left = budget;
@@ -460,7 +499,8 @@ impl Shell {
         }
         let dated: usize = p.months.iter().map(|m| m.entries.len()).sum();
         let undated_shown: Vec<&ModCard> = if left > 0 { p.undated.iter().take(left).collect() } else { vec![] };
-        let more = dated + p.undated.len() > budget;
+        let more_count = (dated + p.undated.len()).saturating_sub(budget);
+        let more = more_count > 0;
         let mut facts: Vec<String> = vec![];
         if let Some(since) = p.since {
             facts.push(L!("Первая публикация: {0}", month_label(&month_key(since))));
@@ -474,20 +514,26 @@ impl Shell {
         if p.rejected > 0 {
             facts.push(L!("отклонено: {0}", p.rejected));
         }
+        let cols = grid_cols_fill((content_w - 26.).max(200.), 190., 14.);
+        let mut seq = 0usize;
         let mut rows: Vec<AnyElement> = vec![];
         for (key, count, entries) in months {
-            let cards: Vec<AnyElement> = entries.iter().map(|e| self.pub_row(e, pins, cx)).collect();
-            rows.push(self.history_month(month_label(&key), count, cards, role));
+            let cards: Vec<AnyElement> = entries.iter().map(|e| {
+                seq += 1;
+                self.pub_row(seq, e, pins, cx)
+            }).collect();
+            rows.push(self.history_month(month_label(&key), count, cards, cols, role));
         }
         if !undated_shown.is_empty() {
             let cards: Vec<AnyElement> = undated_shown.iter().map(|m| {
+                seq += 1;
                 let e = PubEntry {
                     name: m.name.to_string(), at: 0., state: "listed", update: false,
                     cat: Some(m.cat_id.clone()), url: None, mod_card: Some((*m).clone()),
                 };
-                self.pub_row(&e, pins, cx)
+                self.pub_row(seq, &e, pins, cx)
             }).collect();
-            rows.push(self.history_month(L!("Без даты"), p.undated.len(), cards, role));
+            rows.push(self.history_month(L!("Без даты"), p.undated.len(), cards, cols, role));
         }
         div()
             .flex()
@@ -504,8 +550,10 @@ impl Shell {
                     .children(rows),
             )
             .when(more, |d| {
+                let next_n = more_count.min(PAGE * 2);
                 d.child(
-                    btn("profilePubsMore", Btn::Ghost, Size::Sm, None, L!("Показать ещё"))
+                    btn("profilePubsMore", Btn::Ghost, Size::Sm, None, format!("{} ({next_n})", L!("Показать ещё")))
+                        .self_start()
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.profile.history_budget += PAGE * 2;
                             cx.notify();
@@ -515,6 +563,7 @@ impl Shell {
             .when(!more && budget > PAGE, |d| {
                 d.child(
                     btn("profilePubsLess", Btn::Ghost, Size::Sm, None, L!("Свернуть"))
+                        .self_start()
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.profile.history_budget = PAGE;
                             cx.notify();
@@ -533,7 +582,7 @@ impl Shell {
             .into_any_element()
     }
 
-    fn history_month(&self, label: String, count: usize, cards: Vec<AnyElement>, role: gpui::Rgba) -> AnyElement {
+    fn history_month(&self, label: String, count: usize, cards: Vec<AnyElement>, cols: u16, role: gpui::Rgba) -> AnyElement {
         div()
             .relative()
             .flex()
@@ -548,14 +597,14 @@ impl Shell {
                     .child(label)
                     .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(number(count as i64))),
             )
-            .child(div().flex().flex_wrap().gap(px(14.)).children(cards))
+            .child(div().grid().grid_cols(cols).gap(px(14.)).children(cards))
             .into_any_element()
     }
 
     /// PublicationHistory.tsx Row: a work, or the submission's pull request while the catalog does
     /// not list the mod. The submission's own picture lives on GitHub, out of the picture store's
     /// reach, so the card falls back to the category's glyph.
-    fn pub_row(&mut self, e: &PubEntry, pins: &[String], cx: &mut Context<Self>) -> AnyElement {
+    fn pub_row(&mut self, seq: usize, e: &PubEntry, pins: &[String], cx: &mut Context<Self>) -> AnyElement {
         let mark = match e.state {
             "moderation" => Some((L!("На модерации"), "hourglass_top", false)),
             "rejected" => Some((L!("Отклонено"), "cancel", true)),
@@ -567,8 +616,8 @@ impl Shell {
         });
         let downloads = e.mod_card.as_ref().map(|m| self.downloads.of(m)).unwrap_or(0);
         let day = (e.at > 0.).then(|| day_of(e.at));
-        self.profile.pub_url = e.url.clone();
-        let card = self.work_card(
+        self.work_card(
+            format!("pub-{seq}"),
             e.name.clone(),
             e.mod_card.as_ref().and_then(|m| m.preview.as_deref()),
             e.cat.as_deref(),
@@ -577,10 +626,11 @@ impl Shell {
             downloads,
             day,
             pin,
+            false,
+            e.mod_card.clone(),
+            e.url.clone(),
             cx,
-        );
-        self.profile.pub_url = None;
-        card
+        )
     }
 
     /// views/profile.ts pinWork: six at most, a seventh says so; saved into the settings at once.

@@ -6,6 +6,7 @@
 use gpui::{div, img, prelude::*, px, AnyElement, Context, Entity, FontWeight, SharedString};
 use serde_json::{json, Value};
 
+use super::profile::{grid_cols_fit, head_wash, json_u64, role_pill};
 use super::profile_badges::{badge, featured_row, tier_title};
 use super::widgets::{btn, toggle_sw, Btn, Size};
 use crate::icons::icon;
@@ -217,12 +218,13 @@ fn section_text(s: &str) -> (String, &'static str, String) {
 }
 
 impl Shell {
-    pub(super) fn privacy_tab(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn privacy_tab(&mut self, content_w: f32, cx: &mut Context<Self>) -> AnyElement {
         let privacy = read_privacy(&self.profile.settings_raw["profilePrivacy"]);
         let links = read_links(&self.profile.settings_raw["profileLinks"]);
         let open = privacy.public;
         let role = self.profile_role_colour();
         let cloud = self.profile_cloud();
+        let cols = grid_cols_fit(content_w, 340., 12., 2);
         let switches: Vec<AnyElement> = SECTIONS
             .iter()
             .enumerate()
@@ -235,8 +237,7 @@ impl Shell {
                     .items_center()
                     .gap(px(12.))
                     .py(px(8.))
-                    .border_t_1()
-                    .border_color(border())
+                    .when(i > 0, |d| d.border_t_1().border_color(border()))
                     .when(!open, |d| d.opacity(0.5))
                     .child(icon(ic, 16.).text_color(muted()))
                     .child(
@@ -261,17 +262,18 @@ impl Shell {
             })
             .collect();
         div()
-            .flex()
+            .grid()
+            .grid_cols(cols)
             .gap(px(12.))
             .items_start()
             .child(
-                div().flex_1().min_w_0().flex().flex_col().gap(px(12.))
+                div().min_w_0().flex().flex_col().gap(px(12.))
                     .child(self.links_editor(&links, cx))
                     .child(
                         div().flex().flex_col().items_start().gap_3().py_4().px(px(24.)).border_1().border_color(border()).rounded(px(RADIUS_MD)).bg(surface())
                             .child(div().font_family(HEAD).text_size(px(TEXT_MD)).font_weight(FontWeight::BOLD).child(L!("Кто видит профиль")))
                             .child(
-                                div().flex().gap(px(8.)).w_full()
+                                div().grid().grid_cols(2).gap(px(8.)).w_full()
                                     .child(self.privacy_level(true, "public", L!("Открыт"), L!("Ник в пресетах и у модов кликабельный, другие видят выбранные разделы"), open, role, cx))
                                     .child(self.privacy_level(false, "lock", L!("Закрыт"), L!("Видны только ник, аватар, роль и три значка у ника"), !open, role, cx)),
                             )
@@ -338,18 +340,32 @@ impl Shell {
                 let k = link_kind(t).unwrap_or(&LINK_KINDS[7]);
                 let up = i > 0;
                 let (mv, rm) = (i, i);
+                let open_url = url.clone();
                 div()
                     .flex()
                     .items_center()
                     .gap(px(8.))
                     .py(px(8.))
-                    .border_t_1()
-                    .border_color(border())
+                    .when(i > 0, |d| d.border_t_1().border_color(border()))
                     .child(icon(k.icon, 16.).text_color(role))
                     .child(
                         div().flex_1().min_w_0().flex().flex_col()
                             .child(div().font_weight(FontWeight::SEMIBOLD).child(kind_label(k)))
-                            .child(div().text_size(px(TEXT_XS)).text_color(muted()).truncate().child(short_link(url))),
+                            .child(
+                                div()
+                                    .id(SharedString::from(format!("linkOpen-{i}")))
+                                    .text_size(px(TEXT_XS))
+                                    .text_color(muted())
+                                    .truncate()
+                                    .cursor_pointer()
+                                    .hover(|s| s.text_color(text()).underline())
+                                    .child(short_link(url))
+                                    .on_click(move |_, _, _| {
+                                        if open_url.starts_with("https://") {
+                                            let _ = crate::backend::open_with_system(&open_url);
+                                        }
+                                    }),
+                            ),
                     )
                     .when(up, |d| {
                         d.child(
@@ -406,9 +422,9 @@ impl Shell {
         let hidden: Vec<String> = SECTIONS.iter().filter(|s| !shown.contains(s)).map(|s| section_text(s).0).collect();
         let role = self.profile_role_colour();
         let tab: String = self.profile.preview_tab.clone().filter(|t| shown.iter().any(|s| s == t)).or_else(|| shown.first().map(|s| s.to_string())).unwrap_or_else(|| "works".to_string());
-        let acc_name = self.profile.settings_raw["account"]["username"].as_str().map(str::to_string);
+        let acc_name = self.profile.settings_raw["account"]["username"].as_str().filter(|s| !s.is_empty()).map(str::to_string);
         let avatar = crate::previews::from_data_uri(self.profile.settings_raw["account"]["avatar"].as_str().unwrap_or(""));
-        let label = self.profile.settings_raw["account"]["label"].as_str().filter(|_| self.profile_cloud()).map(str::to_string);
+        let label = self.profile.settings_raw["account"]["label"].as_str().filter(|s| !s.is_empty() && self.profile_cloud()).map(str::to_string);
         let badges = self.profile_badges_now();
         let events = self.profile_events();
         let featured = super::profile_badges::featured_items(&badges, &events, &self.profile.pinned_badges);
@@ -442,8 +458,7 @@ impl Shell {
             L!("Скрыто от других: {0}", hidden.join(", "))
         };
         div()
-            .w(px(360.))
-            .flex_none()
+            .min_w_0()
             .flex()
             .flex_col()
             .gap(px(12.))
@@ -451,9 +466,10 @@ impl Shell {
             .child(
                 div().flex().flex_col().rounded(px(RADIUS_MD)).overflow_hidden().border_1().border_color(mix(role, 0.4, border())).bg(surface())
                     .child(
-                        div().flex().items_center().gap(px(12.)).p(px(16.))
+                        div().relative().flex().items_center().gap(px(12.)).p(px(16.))
+                            .child(head_wash(role, 0.))
                             .child(
-                                div().size(px(56.)).flex_none().rounded_full().overflow_hidden().bg(surface_hover())
+                                div().relative().size(px(56.)).flex_none().rounded_full().overflow_hidden().bg(surface_hover())
                                     .flex().items_center().justify_center()
                                     .shadow(vec![shadow_of(alpha(role, 0.5), 0., 0., 14.)])
                                     .border(px(3.)).border_color(role)
@@ -461,14 +477,15 @@ impl Shell {
                                     .when(avatar.is_none(), |d| d.child(icon("person", 30.).text_color(muted()))),
                             )
                             .child(
-                                div().flex_1().min_w_0().flex().flex_col().gap(px(6.))
+                                div().relative().flex_1().min_w_0().flex().flex_col().items_start().gap(px(6.))
                                     .child(
                                         div().flex().items_center().gap(px(8.)).flex_wrap()
                                             .child(div().font_family(HEAD).text_size(px(TEXT_LG)).font_weight(FontWeight::BOLD).child(acc_name.unwrap_or_else(|| L!("Профиль"))))
-                                            .child(featured_row(&featured, 20.)),
+                                            // ProfilePrivacy.tsx: Badge size 20, EventBadge size="sm" (30)
+                                            .children(featured_row(&featured, 20., 30.)),
                                     )
-                                    .when_some(label, |d, l| d.child(div().self_start().px(px(10.)).py(px(2.)).rounded_full().bg(alpha(role, 0.16)).border_1().border_color(alpha(role, 0.4)).text_size(px(TEXT_SM)).font_weight(FontWeight::BOLD).text_color(role).child(l)))
-                                    .when(shown.contains(&"links"), |d| d.child(self.link_buttons(links, role, None, cx))),
+                                    .when_some(label, |d, l| d.child(role_pill(&l, role)))
+                                    .when(shown.contains(&"links"), |d| d.children(self.link_buttons(links, role, None, cx))),
                             ),
                     )
                     .when(!shown.is_empty(), |d| {
@@ -527,11 +544,8 @@ impl Shell {
             }
             "links" => {
                 let links = read_links(&self.profile.settings_raw["profileLinks"]);
-                if links.is_empty() {
-                    return empty(L!("Ссылок пока нет"));
-                }
                 let role = self.profile_role_colour();
-                self.link_buttons(&links, role, None, cx)
+                self.link_buttons(&links, role, None, cx).unwrap_or_else(|| empty(L!("Ссылок пока нет")))
             }
             "presets" => {
                 let published = self.profile_published();
@@ -542,7 +556,7 @@ impl Shell {
                     div().flex().items_center().gap(px(8.)).text_size(px(TEXT_SM))
                         .child(icon("bookmarks", 16.).text_color(self.profile_role_colour()))
                         .child(div().flex_1().truncate().child(p["name"].as_str().unwrap_or("").to_string()))
-                        .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(format!("{} / {}", p["likes"].as_u64().unwrap_or(0), p["dislikes"].as_u64().unwrap_or(0))))
+                        .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(format!("{} / {}", json_u64(&p["likes"]), json_u64(&p["dislikes"]))))
                         .into_any_element()
                 })).into_any_element()
             }
@@ -562,13 +576,13 @@ impl Shell {
             _ => {
                 let stats = self.profile.stats.clone().unwrap_or(Value::Null);
                 let installed = self.profile_installed_count();
-                div().flex().gap(px(8.)).children([
+                div().grid().grid_cols(3).gap(px(8.)).children([
                     (installed, L!("модов стоит")),
-                    (stats["launches"].as_u64().unwrap_or(0), L!("запусков игры")),
+                    (json_u64(&stats["launches"]), L!("запусков игры")),
                     (stats["playedHours"].as_f64().unwrap_or(0.).round() as u64, L!("часов в Dota")),
                 ].map(|(n, label)| {
-                    div().flex_1().flex().flex_col().gap(px(2.)).p(px(8.)).rounded(px(RADIUS_SM)).bg(surface_hover())
-                        .child(div().font_family(HEAD).text_size(px(TEXT_LG)).font_weight(FontWeight::BOLD).child(n.to_string()))
+                    div().flex().flex_col().gap(px(2.)).py(px(8.)).px(px(12.)).rounded(px(RADIUS_SM)).bg(surface_hover())
+                        .child(div().text_size(px(TEXT_LG)).font_weight(FontWeight::BOLD).child(n.to_string()))
                         .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(label))
                         .into_any_element()
                 })).into_any_element()
@@ -577,8 +591,8 @@ impl Shell {
     }
 
     fn mini_mods(&mut self, mods: &[crate::data::ModCard], cx: &mut Context<Self>) -> AnyElement {
-        div().flex().gap(px(8.)).children(mods.iter().map(|m| {
-            div().flex_1().min_w_0().flex().flex_col().gap(px(4.))
+        div().grid().grid_cols(3).gap(px(8.)).children(mods.iter().map(|m| {
+            div().min_w_0().flex().flex_col().gap(px(4.))
                 .child(div().w_full().aspect_ratio(16. / 9.).rounded(px(RADIUS_SM)).overflow_hidden().bg(surface_hover()).child(self.cover_in(m.preview.as_deref(), RADIUS_SM, cx)))
                 .child(div().text_size(px(TEXT_XS)).font_weight(FontWeight::BOLD).truncate().child(m.name.clone()))
                 .into_any_element()
@@ -586,30 +600,36 @@ impl Shell {
     }
 
     /// ProfileLinks.tsx LinkButtons: small buttons under the name, each opens in the browser.
-    pub(super) fn link_buttons(&mut self, links: &[(String, String)], role: gpui::Rgba, live: Option<&'static str>, cx: &mut Context<Self>) -> AnyElement {
-        div().flex().flex_wrap().gap(px(4.)).children(links.iter().map(|(t, url)| {
-            let k = link_kind(t).unwrap_or(&LINK_KINDS[7]);
-            let url = url.clone();
-            let d = div()
-                .flex().items_center().gap(px(5.)).py(px(2.)).pl(px(7.)).pr(px(10.))
-                .rounded_full().border_1().border_color(border())
-                .bg(alpha(surface_hover(), 0.7))
-                .text_size(px(TEXT_XS))
-                .child(icon(k.icon, 15.).text_color(role))
-                .child(kind_label(k));
-            if let Some(prefix) = live {
-                d.id(SharedString::from(format!("lnk-{prefix}-{url}"))).cursor_pointer()
-                    .hover(|s| s.border_color(role))
-                    .on_click(cx.listener(move |_, _, _, _| {
-                        if url.starts_with("https://") {
-                            let _ = crate::backend::open_with_system(&url);
-                        }
-                    }))
-                    .into_any_element()
-            } else {
-                d.into_any_element()
-            }
-        })).into_any_element()
+    /// Returns None when empty so the caller does not add a phantom flex gap.
+    pub(super) fn link_buttons(&mut self, links: &[(String, String)], role: gpui::Rgba, live: Option<&'static str>, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if links.is_empty() {
+            return None;
+        }
+        Some(
+            div().flex().flex_wrap().gap(px(4.)).children(links.iter().map(|(t, url)| {
+                let k = link_kind(t).unwrap_or(&LINK_KINDS[7]);
+                let url = url.clone();
+                let d = div()
+                    .flex().items_center().gap(px(5.)).py(px(2.)).pl(px(7.)).pr(px(10.))
+                    .rounded_full().border_1().border_color(border())
+                    .bg(alpha(surface_hover(), 0.7))
+                    .text_size(px(TEXT_XS))
+                    .child(icon(k.icon, 15.).text_color(role))
+                    .child(kind_label(k));
+                if let Some(prefix) = live {
+                    d.id(SharedString::from(format!("lnk-{prefix}-{url}"))).cursor_pointer()
+                        .hover(|s| s.border_color(role))
+                        .on_click(cx.listener(move |_, _, _, _| {
+                            if url.starts_with("https://") {
+                                let _ = crate::backend::open_with_system(&url);
+                            }
+                        }))
+                        .into_any_element()
+                } else {
+                    d.into_any_element()
+                }
+            })).into_any_element(),
+        )
     }
 
     fn profile_link_input(&mut self, cx: &mut Context<Self>) -> Entity<TextInput> {
