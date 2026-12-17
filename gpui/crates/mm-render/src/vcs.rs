@@ -183,7 +183,11 @@ impl ShaderFile {
             match known {
                 Some(c) if (c.min..=c.max).contains(value) => {}
                 Some(c) => return err(format!("{name} goes from {} to {}", c.min, c.max)),
-                None => return err(format!("no switch {name}")),
+                None => {
+                    let all = self.static_combos.iter().chain(&self.dynamic_combos);
+                    let all = all.map(|c| format!("{}={}..{}", c.name, c.min, c.max)).collect::<Vec<_>>();
+                    return err(format!("no switch {name}, only {}", all.join(" ")));
+                }
             }
         }
         let (fixed, dynamic) =

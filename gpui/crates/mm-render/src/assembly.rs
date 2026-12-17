@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use ash::vk;
 
-use crate::backdrop::Backdrop;
+use crate::backdrop::{fade, Backdrop};
 use crate::effects::Effects;
 use crate::face::Moved;
 use crate::library::Library;
@@ -45,6 +45,8 @@ const FACES: u32 = 33;
 /// figures, as `Stage::view` and `bones` give them.
 pub const VIEW_BUFFER: usize = 1;
 pub const BONES_BUFFER: usize = 3;
+/// Where the page's mask is over the picture (`backdrop::fade`).
+pub const FADE_BUFFER: usize = 5;
 /// The picture that does too: the faces of all figures, as `faces` gives it.
 pub const FACES_IMAGE: usize = 0;
 
@@ -219,9 +221,9 @@ pub fn assemble(
         a.common.push(Binding { set: FRAME, binding, resource: Resource::Storage(buffer) });
     }
     // behind everyone, and after the buffers the frames look for by their numbers
-    if let Some(b) = backdrop {
-        a.backdrop(b);
-    }
+    let home = &stage.camera;
+    a.buffer(fade(home, home, [viewport[2], viewport[3]]));
+    let behind = backdrop.map(|b| (b.soft, a.backdrop(b)));
     let first = a.scene.draws.len();
     for (i, (figure, mesh)) in shown.into_iter().enumerate() {
         for draw in &mesh.draws {
@@ -236,6 +238,9 @@ pub fn assemble(
     }
     solid_first(&mut a.scene.draws[first..]);
     effects.assemble(&mut a);
+    if let Some((true, behind)) = behind {
+        a.fade(behind);
+    }
     Ok(a.scene)
 }
 

@@ -45,7 +45,7 @@ pub fn dress(models: &[(String, Option<String>)], effects: &[PlannedFx], files: 
     };
     Dress {
         // an effect is seen best on black, as the game's own tools show it
-        backdrop: (!models.is_empty()).then(|| Backdrop::read(&Value::Null, files.game)),
+        backdrop: (!models.is_empty()).then(|| Backdrop::read(&Value::Null, files.game, false)),
         effects: effects.to_vec(),
         gems: vec![],
         // no model at all is a place for an effect to be at

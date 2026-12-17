@@ -2,8 +2,8 @@
 
 use super::init::Init;
 use super::math::{bias, hash, lerp, part, saturate, v3, Quat, FORWARD, ONE, UP, V3};
-use super::state::{field, Hold, Particle, Scope};
-use super::value::{along, Def, Path};
+use super::state::{field, Hold, HitBox, Particle, Scope};
+use super::value::{along, Def, Number, Path, Vector};
 
 pub const ZERO: V3 = V3 { x: 0.0, y: 0.0, z: 0.0 };
 
@@ -316,30 +316,134 @@ pub fn scalar_to_vector(d: Def) -> Init {
     })
 }
 
-/// Picks a random hitbox (or joint) on the model and returns `(bone, local_pos)`.
-pub(super) fn pick_hitbox_hold(s: &Scope, set: &str, scale: V3, dir_bias: V3, use_bones: bool) -> Option<(usize, V3)> {
-    let body = &s.world.body;
-    let pick = |count: usize| ((s.random() * count as f64) as usize).min(count.saturating_sub(1));
-    if !use_bones {
-        if let Some(boxes) = body.hitboxes.get(set).filter(|b| !b.is_empty()) {
-            let b = &boxes[pick(boxes.len())];
-            if let Some(bone) = body.bone(&b.bone) {
-                let half = (b.max - b.min) * 0.5 * scale;
-                let local = (b.min + b.max) * 0.5 + s.in_box(-half, half) + half * dir_bias;
-                return Some((bone, local));
-            }
+/// Which places of a model particles are put on, the way the game picks them.
+pub(super) struct OnModel {
+    set: String,
+    scale: Vector,
+    shell: Number,
+    /// of several tries the one farthest this way is taken
+    bias: V3,
+    local: bool,
+    tries: usize,
+    point: i32,
+    bones: bool,
+    desired: Number,
+    by_volume: bool,
+    even: bool,
+    /// a model without the set is one box, as large as it is
+    whole: bool,
+}
+
+/// The digits of a whole number behind the point, in a base: points that fill a box evenly.
+fn halton(mut i: i64, base: i64) -> f64 {
+    let (mut part, mut sum) = (1.0, 0.0);
+    while i > 0 {
+        part /= base as f64;
+        sum += part * (i % base) as f64;
+        i /= base;
+    }
+    sum
+}
+
+impl OnModel {
+    pub fn read(d: Def) -> OnModel {
+        let set = Some(d.text("m_HitboxSetName")).filter(|n| !n.is_empty()).unwrap_or("default").to_lowercase();
+        let bias = d.vec("m_vecDirectionBias", ZERO);
+        let tries = d.int("m_nForceInModel", 1).clamp(1, 64) as usize;
+        OnModel {
+            set: if d.flag("m_bUseMesh", false) { super::state::MESH_SET.into() } else { set },
+            scale: d.vector("m_vecHitBoxScale", ONE),
+            shell: d.number("m_flShellSize", 1.0),
+            local: d.flag("m_bLocalCoords", false),
+            tries: if bias == ZERO { tries } else { tries.max(5) },
+            bias,
+            point: d.point("m_modelInput", "m_nControlPointNumber"),
+            bones: d.flag("m_bUseBones", false),
+            desired: d.number("m_nDesiredHitbox", -1.0),
+            by_volume: d.flag("m_bScaleToVolume", false),
+            even: d.flag("m_bEvenDistribution", false),
+            whole: d.flag("m_bShouldHitboxesFallbackToRenderBounds", true),
         }
     }
-    let &bone = body.joints.get(pick(body.joints.len()))?;
-    Some((bone, ZERO))
+
+    /// A bone and a place in its space; None where the model has nothing of the kind.
+    pub fn pick(&self, p: &Particle, s: &Scope) -> Option<(usize, V3)> {
+        let body = &s.world.body;
+        if self.bones {
+            let i = (s.random() * body.joints.len() as f64) as usize;
+            return Some((*body.joints.get(i)?, ZERO));
+        }
+        let boxes = body.hitboxes.get(&self.set).map_or(&[][..], Vec::as_slice);
+        let (bone, min, max) = match self.choose(boxes, p, s) {
+            Some(b) => (body.bone(&b.bone)?, b.min, b.max),
+            None => body.whole.filter(|_| self.whole && boxes.is_empty())?,
+        };
+        let scale = self.scale.get(p, s);
+        let high = (scale + ONE) * 0.5;
+        let low = ONE - high;
+        let shell = self.shell.get(p, s);
+        let place = |i: usize| {
+            let part = if self.even {
+                let n = p.born * self.tries as i64 + i as i64 + 1;
+                low.mix(high, v3(halton(n, 2), halton(n, 3), halton(n, 5)))
+            } else {
+                s.in_box(low, high)
+            };
+            let part = if shell == 1.0 {
+                part
+            } else {
+                let axis = ((s.random() * 3.0) as usize).min(2);
+                let depth = s.between(0.0, shell * scale.at(axis) * 0.5);
+                let side = if s.random() < 0.5 { low.at(axis) + depth } else { high.at(axis) - depth };
+                V3::of(|k| if k == axis { side } else { part.at(k) })
+            };
+            let at = min.mix(max, part);
+            if boxes.is_empty() { body.held_bone(bone, at) } else { at }
+        };
+        let point = s.point(self.point);
+        let way = if self.local { point.turn.turn(self.bias) } else { self.bias };
+        let all = (0..self.tries).map(place);
+        let far = |at: &V3| way.dot(body.out(bone, *at) - point.at);
+        let best = if self.bias == ZERO { all.fold(None, |_, at| Some(at)) } else { all.max_by(|a, b| far(a).total_cmp(&far(b))) };
+        Some((bone, best?))
+    }
+
+    fn choose<'a>(&self, boxes: &'a [HitBox], p: &Particle, s: &Scope) -> Option<&'a HitBox> {
+        let wanted = self.desired.get(p, s);
+        if wanted >= 0.0 {
+            return boxes.get(wanted as usize);
+        }
+        if !self.by_volume {
+            return boxes.get((s.random() * boxes.len() as f64) as usize);
+        }
+        let volume = |b: &HitBox| {
+            let size = b.max - b.min;
+            (size.x * size.y * size.z).abs()
+        };
+        let mut left = s.random() * boxes.iter().map(volume).sum::<f64>();
+        boxes.iter().find(|b| {
+            left -= volume(b);
+            left <= 0.0
+        })
+    }
+}
+
+/// Born in the boxes of the model, or at the control point where it has none.
+pub fn on_model(d: Def) -> Init {
+    let on = OnModel::read(d);
+    Box::new(move |p, s| match on.pick(p, s) {
+        Some((bone, local)) => {
+            p.hold = Hold::Bone(bone, local);
+            p.put_at(s.world.body.out(bone, local));
+        }
+        None => p.put_at(s.point(on.point).at),
+    })
 }
 
 pub fn set_hitbox_to_model(d: Def) -> Init {
-    let set = Some(d.text("m_HitboxSetName")).filter(|n| !n.is_empty()).unwrap_or("default").to_lowercase();
-    let (scale, dir_bias) = (d.vector("m_vecHitBoxScale", ONE), d.vec("m_vecDirectionBias", ZERO));
-    let use_bones = d.flag("m_bUseBones", false);
+    let on = OnModel::read(d);
     Box::new(move |p, s| {
-        if let Some((bone, local)) = pick_hitbox_hold(s, &set, scale.get(p, s), dir_bias, use_bones) {
+        if let Some((bone, local)) = on.pick(p, s) {
             p.hold = Hold::Bone(bone, local);
         }
     })

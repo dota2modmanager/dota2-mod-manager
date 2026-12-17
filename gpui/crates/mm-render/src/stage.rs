@@ -75,6 +75,8 @@ impl Camera {
             return [[0.0; 4]; 4];
         }
         let [front, right, up] = self.axes();
+        // the game measures the radius to a corner of the quad, not to its side
+        let radius = radius * std::f32::consts::FRAC_1_SQRT_2;
         let d = [center[0] - self.position[0], center[1] - self.position[1], center[2] - self.position[2]];
         let (vx, vy, vz) = (dot(d, right), dot(d, up), -dot(d, front));
         let zoom = 1.0 / (f64::from(self.fov).to_radians() / 2.0).tan() as f32;

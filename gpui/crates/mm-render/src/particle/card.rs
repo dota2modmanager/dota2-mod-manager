@@ -78,12 +78,16 @@ struct Rope {
     offset: Number,
     /// a field of the particle that says where in the texture it is, and times what
     field: Option<(u8, f64)>,
+    /// The two points whose distance adds to the three numbers above, and how much to each.
+    apart: [i32; 2],
+    by_distance: [f64; 3],
     closed: bool,
     reversed: bool,
 }
 
 struct Visibility {
-    camera_bias: Number,
+    /// How far toward the camera the place it asks about is moved, so the model around it does not hide it.
+    camera_bias: f64,
     input: [f64; 2],
     dist: [f64; 2],
     alpha: [f64; 2],
@@ -98,7 +102,7 @@ impl Visibility {
     fn read(d: &Def) -> Visibility {
         let Some(v) = d.inner("VisibilityInputs") else {
             return Visibility {
-                camera_bias: Number::fixed(0.0),
+                camera_bias: 0.0,
                 input: [0.0, 1.0],
                 dist: [0.0, 0.0],
                 alpha: [0.0, 1.0],
@@ -110,7 +114,7 @@ impl Visibility {
             };
         };
         Visibility {
-            camera_bias: v.number("m_flCameraBias", 0.0),
+            camera_bias: v.num("m_flCameraBias", 0.0),
             input: [v.num("m_flInputMin", 0.0), v.num("m_flInputMax", 1.0)],
             dist: [v.num("m_flDistanceInputMin", 0.0), v.num("m_flDistanceInputMax", 0.0)],
             alpha: [v.num("m_flAlphaScaleMin", 0.0), v.num("m_flAlphaScaleMax", 1.0)],
@@ -181,6 +185,10 @@ pub struct Card {
     tint: Tint,
     linear: bool,
     overbright: Number,
+    /// Nothing brighter than white before the alpha thins it.
+    saturate: bool,
+    /// Whether a frame of the sheet turns into the next one little by little.
+    blends: bool,
     add_self: Number,
     desaturation: Number,
     depth_bias: Number,
@@ -201,7 +209,7 @@ pub const VERTEX_SIZE: usize = 288;
 const SPRITE_SIZE: u32 = 88;
 const LINE_SIZE: u32 = 160;
 /// A rope bends between two particles in so many steps.
-const ROPE_STEPS: usize = 8;
+const ROPE_STEPS: usize = 4;
 
 /// Dimmer than this is not drawn.
 pub(crate) const DIMMEST: f64 = 1.0 / 255.0;
@@ -315,8 +323,10 @@ impl Card {
             alpha: scalar("m_flAlphaScale", 1.0),
             color: d.vector("m_vecColorScale", WHITE),
             tint: tint(d.text("m_nColorBlendType")),
-            linear: over != Over::Modulate && d.flag("m_bGammaCorrectVertexColors", true),
+            linear: d.flag("m_bGammaCorrectVertexColors", true),
             overbright: scalar("m_flOverbrightFactor", 1.0),
+            saturate: d.flag("m_bSaturateColorPreAlphaBlend", true),
+            blends: d.flag("m_bBlendFramesSeq0", true),
             add_self: scalar("m_flAddSelfAmount", 0.0),
             desaturation: scalar("m_flDesaturation", 0.0),
             depth_bias: scalar("m_flDepthBias", 0.0),
@@ -352,6 +362,8 @@ impl Card {
                 field: d.flag("m_bUseScalarForTextureCoordinate", false).then(|| {
                     (d.field("m_nScalarFieldForTextureCoordinate", 8), d.num("m_flScalarAttributeTextureCoordScale", 1.0))
                 }),
+                apart: [d.int("m_nScaleCP1", -1), d.int("m_nScaleCP2", -1)],
+                by_distance: ["Size", "Scroll", "Offset"].map(|what| d.num(&format!("m_flScaleV{what}ByControlPointDistance"), 0.0)),
                 closed: d.flag("m_bClosedLoop", false),
                 reversed: d.flag("m_bReverseOrder", false),
             },
@@ -370,24 +382,37 @@ impl Card {
         self.visibility.ask()
     }
 
+    /// The place to ask about for a control point at `at`. The game moves the point toward the camera
+    /// by the camera bias and then puts the square on the near side of a sphere of the proxy radius,
+    /// so a point inside a head still sees past the skin around it.
+    pub fn visibility_place(&self, at: V3, camera: V3) -> V3 {
+        let way = camera - at;
+        let far = way.length();
+        let step = self.visibility.camera_bias + self.visibility.proxy_radius;
+        if far > 0.0 && far.is_finite() { at + way * (step / far) } else { at }
+    }
+
     /// The switches of the vertex and of the pixel shader.
     pub fn switches(&self) -> [Vec<(&'static str, i64)>; 2] {
         let more = self.layers.len().saturating_sub(1) as i64;
-        let mut both = vec![("S_NUM_SEQUENCES_PER_PARTICLE", 1), ("S_TEXTURE_LAYERS", more)];
-        let mut vertex = vec![("D_SUPPORT_FRAME_CROP", 1)];
+        // the game turns these two on for a texture with a sheet and for no other
+        let sheeted = i64::from(self.layers.iter().any(|l| !l.sheet.is_empty()));
+        let mut both = vec![("S_NUM_SEQUENCES_PER_PARTICLE", sheeted), ("S_TEXTURE_LAYERS", more)];
+        let mut vertex = vec![("D_SUPPORT_FRAME_CROP", sheeted)];
         match self.kind {
             Kind::Sprite(way) => vertex.push(("S_PARTICLE_ORIENTATION", way)),
             Kind::Trail | Kind::Rope => both.push(("S_DRAW_AS_TRAIL", 1)),
         }
-        // without a sheet the vertex shader says so with a -1, and past a slanted card's middle that is
-        // no longer exactly -1: the pixel would mix in a frame that is not there
-        let frames = self.layers.iter().any(|l| !l.sheet.is_empty());
-        let mut pixel = vec![("S_BLENDFRAMES_SEQ0", i64::from(frames))];
-        // the fast path was never made for one that bends
-        pixel.push(if self.bend.is_some() { ("S_REFRACT", 1) } else { ("D_FASTPATH", 1) });
+        let mut pixel = vec![("S_BLENDFRAMES_SEQ0", i64::from(self.blends))];
+        // the fast path was never made for one that bends, and the game keeps ropes off it
+        if self.bend.is_some() {
+            pixel.push(("S_REFRACT", 1));
+        } else if self.kind != Kind::Rope {
+            pixel.push(("D_FASTPATH", 1));
+        }
         pixel.push(match self.over {
             Over::Modulate => ("S_MOD2X", 1),
-            Over::Alpha(_) | Over::Lighten => ("S_SATURATE_COLOR_PRE_ALPHA_BLEND", 1),
+            Over::Alpha(_) | Over::Lighten => ("S_SATURATE_COLOR_PRE_ALPHA_BLEND", i64::from(self.saturate)),
         });
         vertex.extend(&both);
         pixel.extend(&both);
@@ -439,10 +464,14 @@ impl Card {
             Over::Modulate => 1.0,
             Over::Lighten => 0.0,
         };
-        put(&mut pixel, 0, &[of(&self.add_self), of(&self.overbright), -1000.0, 1000.0]);
-        put(&mut pixel, 16, &[1.0, 1.0, 1.0, hides]);
+        // what a card adds of itself multiplies how bright it is, as the game hands the two over; one that
+        // doubles what is behind it adds nothing
+        let more = if self.over == Over::Modulate { 0.0 } else { of(&self.add_self) };
+        put(&mut pixel, 0, &[0.0, 1.0, -1000.0, 1000.0]);
+        put(&mut pixel, 16, &[1.0, 1.0, 1.0 + more, hides]);
         put(&mut pixel, 32, &[self.bend.as_ref().map_or(1.0, of), 0.0, 1.0, 1.0]);
-        put(&mut pixel, 64, &[1.0; 4]);
+        let bright = of(&self.overbright);
+        put(&mut pixel, 64, &[bright, bright, bright, 1.0]);
         put(&mut pixel, 96, &[1000.0, 0.0, 0.0, -1000.0]);
         put(&mut pixel, 112, &[0.0, 0.0, 0.0, 1.0]);
         for at in [128, 144, 160, 176, 192] {
@@ -451,9 +480,10 @@ impl Card {
 
         let [least, fade, gone, most] = self.sizes.each_ref().map(of);
         put(&mut vertex, 0, &[least, fade, gone, most]);
-        let bias = of(&self.depth_bias) + of(&self.visibility.camera_bias);
-        put(&mut vertex, 16, &[-bias, of(&self.center[0]), of(&self.center[1]), self.rate as f32]);
-        put(&mut vertex, 32, &[self.edge_on[0] as f32, self.edge_on[1] as f32, 1.0, 1.0]);
+        put(&mut vertex, 16, &[-of(&self.depth_bias), of(&self.center[0]), of(&self.center[1]), self.rate as f32]);
+        // the game holds the size on the screen of sprites only
+        let held = if matches!(self.kind, Kind::Sprite(_)) { 1.0 } else { 0.0 };
+        put(&mut vertex, 32, &[self.edge_on[0] as f32, self.edge_on[1] as f32, held, 1.0]);
         put(&mut vertex, 48, &[0.0, 1.0, 0.0, 1.0]);
         put(&mut vertex, 176, &[WIDTH as f32, 1.0 / tall.max(1) as f32]);
         Layer::constants(&self.layers, s, tall, self.linear, &mut pixel, &mut vertex);
@@ -504,7 +534,7 @@ impl Card {
 
     fn sprite(&self, p: &Particle, s: &Scope, out: &mut Vec<u8>) {
         let (va, vr) = self.visibility.scale(s);
-        let (radius, alpha) = (p.now.radius * self.radius.get(p, s) * vr, p.now.alpha * self.alpha.get(p, s) * va);
+        let (radius, alpha) = (p.now.radius * self.radius.get(p, s) * vr, p.now.alpha * p.now.alpha2 * self.alpha.get(p, s) * va);
         if radius <= 0.0 || alpha < DIMMEST {
             return;
         }
@@ -521,7 +551,8 @@ impl Card {
         );
     }
 
-    /// From the particle back along its way, as long as the way of a second times its trail.
+    /// From the particle back along its way, as long as the way of a second times its trail. The shader
+    /// lays the foot of the picture at the first of its points, which the game gives to the trail's tail.
     fn trail(&self, p: &Particle, s: &Scope, out: &mut Vec<u8>) {
         let t = &self.trail;
         let way = p.now.prev - p.now.pos;
@@ -544,11 +575,11 @@ impl Card {
         }
         let head = p.now.pos - way * (long * t.shift);
         let [first, last] = [0, 1].map(|i| wide * t.tapers[i].get(p, s).max(0.0));
-        let points = [(-1.0, first), (0.0, first), (1.0, last), (2.0, last)]
+        let points = [(2.0, last), (1.0, last), (0.0, first), (-1.0, first)]
             .map(|(i, wide)| (head + way * (long * i), wide));
-        let ends = [(&t.head, &t.head_color), (&t.tail, &t.tail_color)];
+        let ends = [(&t.tail, &t.tail_color), (&t.head, &t.head_color)];
         let colors = ends.map(|(a, c)| (self.color_of(p, s, c.get(p, s)), alpha * a.get(p, s)));
-        self.line(self.common(p, s), p, points, colors, [1.0, 0.0], out);
+        self.line(self.common(p, s), p, p.now.extra[0], points, colors, [0.0, 0.0], out);
     }
 
     fn rope(&self, ps: &[Particle], s: &Scope, out: &mut Vec<u8>) {
@@ -563,9 +594,18 @@ impl Card {
         if self.rope.closed && order.len() > 2 {
             order.push(order[0]);
         }
-        let size = self.rope.size.system(s);
-        let size = if size == 0.0 { 1.0 } else { size };
-        let mut from = s.node().age * self.rope.scroll.system(s) / size + self.rope.offset.system(s);
+        let mut along = [&self.rope.size, &self.rope.scroll, &self.rope.offset].map(|n| n.system(s));
+        let [one, other] = self.rope.apart;
+        if one >= 0 && other >= 0 {
+            let far = s.point(one).at.far(s.point(other).at);
+            for (v, by) in along.iter_mut().zip(self.rope.by_distance) {
+                *v += by.max(0.0) * far;
+            }
+        }
+        let [size, scroll, offset] = along;
+        let size = size.max(f64::from(f32::EPSILON));
+        let offset = offset / size;
+        let mut from = s.node().age * scroll / size + offset;
         // the shader's numbers are single, and only the part of a whole turn matters
         from -= from.trunc();
         let point = |p: &Particle| {
@@ -583,7 +623,7 @@ impl Card {
             let ends = [end(pair[0]), end(pair[1])];
             let to = from + long / size;
             let along = match self.rope.field {
-                Some((f, by)) => [pair[0], pair[1]].map(|p| p.now.number(f) * by),
+                Some((f, by)) => [pair[0], pair[1]].map(|p| p.now.number(f) * by / size + offset),
                 None => [from, to],
             };
             from = to;
@@ -593,22 +633,27 @@ impl Card {
             let round = self.rope.closed && last > 2;
             let before = match i {
                 0 if round => point(order[last - 1]),
-                0 => (a.0 * 2.0 - b.0, a.1),
+                0 => a,
                 _ => point(order[i - 1]),
             };
             let after = match i + 1 {
                 n if n == last && round => point(order[1]),
-                n if n == last => (b.0 * 2.0 - a.0, b.1),
+                n if n == last => b,
                 n => point(order[n + 1]),
             };
-            self.line(self.common(pair[0], s), pair[0], [before, a, b, after], ends, along, out);
+            let mut common = self.common(pair[0], s);
+            // the game gives no piece of a rope a random number
+            common[0] = 0.0;
+            self.line(common, pair[0], pair[1].now.extra[0], [before, a, b, after], ends, along, out);
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn line(
         &self,
         [id, extra, age, extra2, first, second]: [f64; 6],
         p: &Particle,
+        extra_after: f64,
         points: [(V3, f64); 4],
         ends: [(V3, f64); 2],
         along: [f64; 2],
@@ -619,7 +664,7 @@ impl Card {
             out,
             &[
                 [id, extra, age, extra2].as_slice(),
-                &[first, second, along[0], extra2],
+                &[first, second, along[0], extra_after],
                 &shown(ends[0].0, ends[0].1),
                 points.as_flattened(),
                 &[along[1], p.now.roll, p.now.yaw, p.now.pitch],
@@ -667,7 +712,7 @@ mod tests {
     }
 
     #[test]
-    fn visibility_camera_bias_adds_to_depth_bias_for_sprites_trails_and_ropes() {
+    fn camera_bias_moves_the_probe_and_not_the_card() {
         for class in ["C_OP_RenderSprites", "C_OP_RenderTrails", "C_OP_RenderRopes"] {
             let card = card_of(json!({
                 "_class": class,
@@ -678,7 +723,10 @@ mod tests {
             world.nodes.push(Default::default());
             let scope = Scope { world: &mut world, me: 0, dt: 0.05, strength: 1.0 };
             let (_, vertex) = card.constants(&scope, 1);
-            assert!((f32_at(&vertex, 16) + 10.5).abs() < 1e-5, "{class}: {}", f32_at(&vertex, 16));
+            assert_eq!(f32_at(&vertex, 16), -3.0, "{class}");
+            let at = card.visibility_place(v3(0.0, 0.0, 0.0), v3(100.0, 0.0, 0.0));
+            // 7.5 of camera bias and the default proxy radius of 1
+            assert!((at.x - 8.5).abs() < 1e-9, "{class}");
         }
     }
 

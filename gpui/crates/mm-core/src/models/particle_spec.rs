@@ -215,8 +215,20 @@ fn particle_path_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"(?i-u)^particles/[A-Za-z0-9_/.\-]+\.vpcf$").unwrap())
 }
 
-/// The particle_create systems an item block brings, for its first style.
+/// The particle_create systems an item block brings as it is installed, for its first style: the
+/// effects the pack writes into its model, so not the ones only the game's own showcase plays.
 pub fn item_particles(block: &[u8]) -> Vec<String> {
+    particles_but(block, b"1")
+}
+
+/// The systems an item block the game itself wears brings on the hero page.
+pub fn showcase_particles(block: &[u8]) -> Vec<String> {
+    particles_but(block, b"2")
+}
+
+/// The particle_create systems of a block, but the ones whose `spawn_in_loadout_only` is `not`:
+/// 1 is an effect of the showcase alone, 2 one of the match alone.
+fn particles_but(block: &[u8], not: &[u8]) -> Vec<String> {
     let mut out = Vec::new();
     for m in modifier_re().captures_iter(block) {
         let body = m.get(1).unwrap().as_bytes();
@@ -231,6 +243,7 @@ pub fn item_particles(block: &[u8]) -> Vec<String> {
         if field(body, "dire_only") == Some(b"1")
             || field(body, "flying_courier_only") == Some(b"1")
             || field(body, "spawn_in_alternate_loadout_only") == Some(b"1")
+            || field(body, "spawn_in_loadout_only") == Some(not)
             || field(body, "required_arcana_level").is_some_and(|v| !v.is_empty())
         {
             continue;
@@ -573,6 +586,8 @@ mod tests {
 		\"spawn_in_loadout_only\"		\"1\"
 	}
 }";
-        assert_eq!(item_particles(block), vec!["particles/a/feet.vpcf"]);
+        assert_eq!(showcase_particles(block), vec!["particles/a/feet.vpcf"]);
+        // an effect of the showcase alone is not installed
+        assert!(item_particles(block).is_empty());
     }
 }

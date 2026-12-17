@@ -2,12 +2,12 @@
 //! the game's default stands.
 
 use super::born::{
-    at_height, epitrochoid, from_snapshot, on_grid, on_snapshot, ring, scalar_to_vector, sequential_path,
+    at_height, epitrochoid, from_snapshot, on_grid, on_model, on_snapshot, ring, scalar_to_vector, sequential_path,
     set_hitbox_to_closest, set_hitbox_to_model, sphere, velocity_from_hitbox, velocity_from_point, ZERO,
 };
 use super::math::{hash, lerp, perlin, perlin3, remap, saturate, v3, value_noise, Quat, FORWARD, ONE, UP, V3};
 use super::op;
-use super::state::{field, Hold, Particle, Scope};
+use super::state::{field, Particle, Scope};
 use super::value::{along, Def, Method, Number, Path};
 
 pub type Init = Box<dyn FnMut(&mut Particle, &mut Scope)>;
@@ -122,6 +122,7 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
             let (time, space) = (d.number("m_flNoiseScale", 1.0), d.number("m_flNoiseScaleLoc", 0.01));
             let (offset, local, point) = (d.number("m_flOffset", 0.0), d.flag("m_bLocalSpace", false), point());
             let (abs, invert) = (d.vec("m_vecAbsVal", ZERO), d.vec("m_vecAbsValInv", ZERO));
+            let each_step = d.flag("m_bIgnoreDt", false);
             Box::new(move |p, s| {
                 let t = (p.now.created + offset.get(p, s)) * time.get(p, s);
                 let n = perlin3(p.now.pos * space.get(p, s) + ONE * t);
@@ -135,7 +136,9 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
                 if local {
                     v = s.point(point).turn.turn(v);
                 }
-                p.velocity += v;
+                // so far in a step and not in a second
+                let step = if s.node().before > 0.0 { s.node().before } else { s.dt };
+                p.velocity += if each_step && step > 0.0 { v * (1.0 / step) } else { v };
             })
         }
         "C_INIT_RandomSequence" => random_sequence(d, field::SEQUENCE),
@@ -397,13 +400,7 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
         "C_INIT_InheritFromParentParticles" => inherit(d),
         "C_INIT_InitSkinnedPositionFromCPSnapshot" => on_snapshot(d),
         "C_INIT_InitFromCPSnapshot" => from_snapshot(d),
-        "C_INIT_CreateOnModel" => Box::new(|p, s| {
-            let body = &s.world.body;
-            let Some(&bone) = body.joints.get((s.random() * body.joints.len() as f64) as usize) else { return };
-            let at = body.out(bone, ZERO) + s.in_ball().0 * 4.0;
-            p.hold = Hold::Bone(bone, body.inward(bone, at));
-            p.put_at(at);
-        }),
+        "C_INIT_CreateOnModel" => on_model(d),
         "C_INIT_CreateOnModelAtHeight" => at_height(d),
         "C_INIT_SetHitboxToModel" => set_hitbox_to_model(d),
         "C_INIT_SetHitboxToClosest" => set_hitbox_to_closest(d),

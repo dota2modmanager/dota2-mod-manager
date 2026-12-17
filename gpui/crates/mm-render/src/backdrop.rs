@@ -7,17 +7,48 @@ use ash::vk;
 use mm_core::hero_backdrop::jpeg_from_vtex;
 use serde_json::Value;
 
-use crate::assembly::{Assembly, PIXEL};
-use crate::scene::{Attribute, Binding, Draw, Image, Resource, Sampler, Shader, Shape, State, Stream};
+use crate::assembly::{Assembly, FADE_BUFFER, PIXEL};
+use crate::scene::{Attribute, Binding, Blend, Draw, Image, Resource, Sampler, Shader, Shape, State, Stream};
+use crate::stage::Camera;
 
 const WIDE: usize = 480;
 const TALL: usize = 270;
 /// The page's blur of the painting, 6 pixels at 1080 lines.
 const BLUR: f32 = 6.0 * TALL as f32 / 1080.0;
 
-/// The finished picture, RGB in linear light, `WIDE` by `TALL`.
+/// The page the hero's window is on, and the window in it: as wide, below the page's top bar.
+const PAGE: [f32; 2] = [1920.0, 1080.0];
+const WINDOW: f32 = 1020.0;
+/// How much of the window the page lets be seen, over all of the page.
+const MASK: &str = "panorama/images/masks/hero_model_preview_mask_loadout_psd.vtex";
+
 #[derive(Debug, Clone, PartialEq)]
-pub struct Backdrop(Vec<[f32; 3]>);
+pub struct Backdrop {
+    /// The finished picture, RGB in linear light, `WIDE` by `TALL`.
+    picture: Vec<[f32; 3]>,
+    /// The scene goes into it toward the sides and the bottom, as on the game's page.
+    pub(crate) soft: bool,
+}
+
+/// Where a point of a picture of `size` is on the game's page, whose mask stays with the hero when the
+/// camera leaves `home`: how many times, then how far.
+pub(crate) fn fade(home: &Camera, now: &Camera, size: [f32; 2]) -> Vec<u8> {
+    // where the hero stands and how large he is there, in heights of the picture from its middle
+    let seen = |camera: &Camera| {
+        let [front, right, up] = camera.axes();
+        let along = |axis: [f32; 3]| -> f32 { axis.iter().zip(camera.position).map(|(a, p)| -a * p).sum() };
+        let large = 0.5 / ((camera.fov.to_radians() / 2.0).tan() * along(front).max(1.0));
+        (along(right) * large, -along(up) * large, large)
+    };
+    let (x, y, large) = seen(home);
+    let (now_x, now_y, now_large) = seen(now);
+    let times = large / now_large;
+    let wide = size[0] / size[1];
+    let by = [times * wide * WINDOW / PAGE[0], times * WINDOW / PAGE[1]];
+    let middle = [(x - now_x * times) * WINDOW / PAGE[0] + 0.5, ((y - now_y * times + 0.5) * WINDOW + PAGE[1] - WINDOW) / PAGE[1]];
+    let far = [middle[0] - by[0] / 2.0, middle[1] - by[1] / 2.0];
+    by.into_iter().chain(far).flat_map(f32::to_le_bytes).collect()
+}
 
 fn linear(v: f32) -> f32 {
     let c = v / 255.0;
@@ -74,7 +105,7 @@ fn painting(file: &[u8]) -> Option<Vec<[f32; 3]>> {
 
 impl Backdrop {
     /// `stage` is what the plan says of it; a hero with none gets a plain dark one.
-    pub fn read(stage: &Value, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Backdrop {
+    pub fn read(stage: &Value, read: &dyn Fn(&str) -> Option<Vec<u8>>, soft: bool) -> Backdrop {
         let top = color(&stage["top"]).unwrap_or([38.0, 40.0, 50.0]);
         let bottom = color(&stage["bottom"]).unwrap_or(if stage.is_null() { [12.0, 13.0, 18.0] } else { top });
         let (top, bottom) = (top.map(linear), bottom.map(linear));
@@ -97,22 +128,15 @@ impl Backdrop {
             let edge = ((((x - 0.5) / 0.8).hypot(y - 0.5) - 0.2) / 0.8).clamp(0.0, 1.0);
             out.push(saturated(c, 1.3).map(|v| v * (1.0 - edge)));
         }
-        Backdrop(out)
+        Backdrop { picture: out, soft }
     }
 }
 
 impl Assembly<'_> {
-    /// Behind all that is drawn after it.
-    pub fn backdrop(&mut self, backdrop: &Backdrop) {
-        let compiled: [&[u8]; 2] =
-            [include_bytes!("shaders/backdrop.vert.spv"), include_bytes!("shaders/backdrop.frag.spv")];
-        let [vertex_shader, pixel_shader] = compiled.map(|bytes| {
-            let spirv = bytes.as_chunks::<4>().0.iter().map(|w| u32::from_le_bytes(*w)).collect();
-            self.scene.shaders.push(Shader { spirv, entry: "main".into() });
-            self.scene.shaders.len() - 1
-        });
+    /// Behind all that is drawn after it; what it is drawn from.
+    pub fn backdrop(&mut self, backdrop: &Backdrop) -> Vec<Binding> {
         let format = vk::Format::R32G32B32A32_SFLOAT;
-        let pixels = backdrop.0.iter().flat_map(|c| [c[0], c[1], c[2], 1.0]).flat_map(f32::to_le_bytes).collect();
+        let pixels = backdrop.picture.iter().flat_map(|c| [c[0], c[1], c[2], 1.0]).flat_map(f32::to_le_bytes).collect();
         let (width, height) = (WIDE as u32, TALL as u32);
         let image = self.image(Image { format, shape: Shape::Flat, width, height, mips: vec![pixels] });
         let sampler = self.sampler(&Sampler {
@@ -122,6 +146,33 @@ impl Assembly<'_> {
             anisotropy: 0.0,
             compare: None,
             border: vk::BorderColor::FLOAT_TRANSPARENT_BLACK,
+        });
+        let bindings = vec![
+            Binding { set: PIXEL, binding: 0, resource: Resource::Image { image, format, opaque: false } },
+            Binding { set: PIXEL, binding: 1, resource: Resource::Sampler(sampler) },
+        ];
+        self.cover(include_bytes!("shaders/backdrop.frag.spv"), bindings.clone(), None);
+        bindings
+    }
+
+    /// The backdrop over all that is drawn before it, where the page hides the scene.
+    pub fn fade(&mut self, mut backdrop: Vec<Binding>) {
+        let Ok(image) = self.picture(MASK, false) else { return };
+        let format = self.scene.images[image].format;
+        backdrop.push(Binding { set: PIXEL, binding: 2, resource: Resource::Image { image, format, opaque: false } });
+        backdrop.push(Binding { set: PIXEL, binding: 3, resource: Resource::Uniform(FADE_BUFFER) });
+        let over = [vk::BlendFactor::SRC_ALPHA, vk::BlendFactor::ONE_MINUS_SRC_ALPHA];
+        let alpha = [vk::BlendFactor::ONE, vk::BlendFactor::ONE_MINUS_SRC_ALPHA];
+        let blend = Blend { op: vk::BlendOp::ADD, color: over, alpha };
+        self.cover(include_bytes!("shaders/fade.frag.spv"), backdrop, Some(blend));
+    }
+
+    fn cover(&mut self, pixel_shader: &[u8], bindings: Vec<Binding>, blend: Option<Blend>) {
+        let compiled: [&[u8]; 2] = [include_bytes!("shaders/backdrop.vert.spv"), pixel_shader];
+        let [vertex_shader, pixel_shader] = compiled.map(|bytes| {
+            let spirv = bytes.as_chunks::<4>().0.iter().map(|w| u32::from_le_bytes(*w)).collect();
+            self.scene.shaders.push(Shader { spirv, entry: "main".into() });
+            self.scene.shaders.len() - 1
         });
         let corners = [-1.0f32, -1.0, 3.0, -1.0, -1.0, 3.0].into_iter().flat_map(f32::to_le_bytes).collect();
         let buffer = self.buffer(corners);
@@ -135,16 +186,13 @@ impl Assembly<'_> {
             index_width: 2,
             index_count: 3,
             instances: 1,
-            bindings: vec![
-                Binding { set: PIXEL, binding: 0, resource: Resource::Image { image, format, opaque: false } },
-                Binding { set: PIXEL, binding: 1, resource: Resource::Sampler(sampler) },
-            ],
+            bindings,
             state: State {
                 viewport: self.viewport,
                 cull_back: false,
                 depth_test: false,
                 depth_write: false,
-                blend: None,
+                blend,
             },
         });
     }
@@ -168,7 +216,7 @@ mod tests {
     #[test]
     fn a_backdrop_goes_from_its_top_to_dark_corners() {
         let stage = json!({ "top": [0, 0, 255], "bottom": [0, 0, 0], "image": null, "wash": null, "opacity": 0.3 });
-        let Backdrop(b) = Backdrop::read(&stage, &|_| None);
+        let Backdrop { picture: b, .. } = Backdrop::read(&stage, &|_| None, true);
         assert!(b[TALL / 4 * WIDE + WIDE / 2][2] > 0.3);
         assert!(b[WIDE * TALL - 1][2] < 0.01);
     }

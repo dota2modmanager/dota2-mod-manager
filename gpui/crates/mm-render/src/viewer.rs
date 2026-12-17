@@ -4,7 +4,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use crate::assembly::{assemble, bones, faces, faces_size, Files, BONES_BUFFER, FACES_IMAGE, VIEW_BUFFER};
+use crate::assembly::{assemble, bones, faces, faces_size, Files, BONES_BUFFER, FACES_IMAGE, FADE_BUFFER, VIEW_BUFFER};
+use crate::backdrop::fade;
 use crate::effects::Effects;
 use crate::gpu::Gpu;
 use crate::library::Library;
@@ -120,6 +121,7 @@ impl Viewer {
         let viewport = [0.0, 0.0, width, height];
         let view = self.dressed.stage.view([width, height], viewport, sheet, shot.seconds);
         self.renderer.set_buffer(VIEW_BUFFER, &view)?;
+        self.renderer.set_buffer(FADE_BUFFER, &fade(&self.home, &self.dressed.stage.camera, [width, height]))?;
         self.renderer.set_buffer(BONES_BUFFER, &bones(&figures))?;
         let faces = faces(&figures);
         if faces != self.faces {

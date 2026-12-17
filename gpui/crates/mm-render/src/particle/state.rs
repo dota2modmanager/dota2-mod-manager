@@ -316,7 +316,14 @@ pub struct Body {
     /// the way back from where each bone was when the model was made
     pub inverse: Vec<Rows>,
     pub hitboxes: HashMap<String, Vec<HitBox>>,
+    /// the whole model as it was made, by the bone that carries it: for one without hitboxes
+    pub whole: Option<(usize, V3, V3)>,
+    /// the boxes and the joints are the worn item's, whose bones go after the hero's
+    pub on_item: bool,
 }
+
+/// The set of boxes over a model's surface, for particles born on its mesh.
+pub const MESH_SET: &str = "mm_mesh";
 
 pub fn through(m: &Rows, v: V3) -> V3 {
     let row =
@@ -351,18 +358,37 @@ fn carrier<'a>(
 }
 
 impl Body {
+    /// How many times its size the hero stands, by the bone that carries all the others.
+    pub fn scale(&self) -> f64 {
+        self.stands.first().map_or(1.0, |m| turned(m, v3(1.0, 0.0, 0.0)).length())
+    }
     pub fn bone(&self, name: &str) -> Option<usize> {
-        self.bones.get(&name.to_lowercase()).copied()
+        let name = name.to_lowercase();
+        let of_item = self.worn.as_ref().filter(|_| self.on_item).and_then(|w| w.bones.get(&name));
+        of_item.map(|i| i + self.stands.len()).or_else(|| self.bones.get(&name).copied())
+    }
+    fn stand(&self, bone: usize) -> Option<&Rows> {
+        self.stands.get(bone).or_else(|| self.worn.as_ref()?.stands.get(bone - self.stands.len()))
+    }
+    /// Where every bone is now, the hero's and then the item's.
+    pub fn all_stands(&self) -> impl Iterator<Item = &Rows> {
+        self.stands.iter().chain(self.worn.iter().flat_map(|w| &w.stands))
+    }
+    /// A place of the model as it was made, in a bone's space.
+    pub fn held_bone(&self, bone: usize, at: V3) -> V3 {
+        let back = self.inverse.get(bone);
+        let back = back.or_else(|| self.worn.as_ref()?.inverse.get(bone - self.inverse.len()));
+        back.map_or(at, |m| through(m, at))
     }
     /// A point of a bone's space where it is now.
     pub fn out(&self, bone: usize, at: V3) -> V3 {
-        self.stands.get(bone).map_or(at, |m| through(m, at))
+        self.stand(bone).map_or(at, |m| through(m, at))
     }
     pub fn inward(&self, bone: usize, at: V3) -> V3 {
-        self.stands.get(bone).map_or(at, |m| through(&crate::pose::undone(m), at))
+        self.stand(bone).map_or(at, |m| through(&crate::pose::undone(m), at))
     }
     pub fn turn(&self, bone: usize) -> Quat {
-        self.stands.get(bone).map_or_else(Quat::default, |m| place(m).turn)
+        self.stand(bone).map_or_else(Quat::default, |m| place(m).turn)
     }
     /// Whether the points of a snapshot lie on the worn item as its file has it, and not as the
     /// hero's bones would have held it.

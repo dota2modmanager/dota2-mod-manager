@@ -90,7 +90,8 @@ pub fn dress(plan: &Plan, beside: &[Beside], files: &Files, gems: &[Gem]) -> Dre
     fx.parts.extend(beside.iter().map(part));
     let (pedestal, stage) = (pedestal(&plan.stage), Stage::read(&entry.unwrap_or_default()));
     Dress {
-        backdrop: Some(Backdrop::read(&plan.stage["backdrop"], files.game)),
+        // those who are not on the game's page stand where its mask would hide them
+        backdrop: Some(Backdrop::read(&plan.stage["backdrop"], files.game, beside.iter().all(|b| b.picked))),
         // an effect that cannot be planned is not worth the hero
         effects: preview_particles(&fx, None).unwrap_or_default(),
         gems: gems.to_vec(),
@@ -535,7 +536,13 @@ impl Dressed {
         Effects::read(
             files,
             &worn,
-            &|| effects::body_with(&file, &hero.model.bones, files.game),
+            &|by, def| {
+                let body = effects::body_with(&file, &hero.model.bones, files.game);
+                let item = by.checked_sub(1).and_then(|i| self.items.iter().chain(&self.pedestal).nth(i));
+                let own = item.and_then(|b| (files.game)(&format!("{}_c", b.worn.model))).unwrap_or_default();
+                let item = item.map(|b| (&own[..], &b.model.bones[..], &b.wearer));
+                effects::fitted(body, (&file, &hero.wearer), item, def, files.game)
+            },
             &models,
             split,
             &dress.gems,

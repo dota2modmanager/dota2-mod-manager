@@ -440,6 +440,16 @@ pub struct Installed {
     pub publish: String,
     /// a lang *_dir.vpk: export, unpack and the item icons apply (record-actions.ts langDir)
     pub lang_dir: bool,
+    /// the heroes whose recolour is on in it, each with what changes when it is built again
+    pub paints: Vec<(String, String)>,
+}
+
+/// `Installed::paints` of a record of the library.
+fn paints_of(m: &Value) -> Vec<(String, String)> {
+    let on = |r: &&Value| r["enabled"].as_bool().unwrap_or(true);
+    let all = std::iter::once(m).filter(on).flat_map(|m| std::iter::once(m).chain(m["members"].as_array().into_iter().flatten()));
+    let paint = |r: &Value| Some((r["generated"]["paint"].as_str()?.to_string(), format!("{} {} {}", r["id"], r["files"], r["updatedAt"])));
+    all.filter(on).filter_map(paint).collect()
 }
 
 /// A pack's member (types.ts Member).
@@ -608,6 +618,7 @@ pub fn installed_from(list: &Value, catalog: &CatalogData) -> (Vec<Installed>, V
             let pack = m["kind"] == "pack";
             Installed {
                 id: m["id"].as_str().unwrap_or("").to_string(),
+                paints: paints_of(m),
                 category_id: cat.to_string(),
                 catalog_name: m["name"].as_str().unwrap_or("").to_string(),
                 style_label: m["styleLabel"].as_str().filter(|s| !s.is_empty()).map(str::to_string),

@@ -178,6 +178,15 @@ impl PaintLayers {
     }
 }
 
+/// The files of the recolour a hero has on, which the game reads before its own.
+pub fn paint_on(o: &Owner, hero: &str) -> Option<crate::vpk::Index> {
+    let pak = {
+        let c = o.core();
+        crate::hero_paint_service::HeroPaintService::pak_of(&c.installer, c.library.list(), hero)?
+    };
+    crate::vpk::Index::open(&pak).map_err(|e| o.diag(&format!("preview3d: {}: {e}", pak.display()))).ok()
+}
+
 /// The game's pak, for a renderer that reads its files itself.
 pub fn game_files(o: &Owner) -> Option<Arc<crate::vpk::Index>> {
     inputs(o).index

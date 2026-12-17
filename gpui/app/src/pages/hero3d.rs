@@ -91,6 +91,7 @@ pub(super) enum Subject {
         hero: String,
         slots: Vec<Value>,
         gems: Vec<Gem>,
+        /// The recolour window's colours; None for the recolour he has on.
         paint: Option<Paint>,
         /// His other forms and his creatures next to him; None for the one his summon slot has on.
         beside: Option<bool>,
@@ -111,13 +112,15 @@ pub(super) enum Subject {
 }
 
 /// What the core reads of the hero on its own when it opens them: what each slot wears (item, effect
-/// key, the item it is drawn instead of) and the hero's own pedestal.
+/// key, the item it is drawn instead of), the hero's own pedestal and the recolour he has on.
 #[derive(Debug)]
 pub(super) struct Kept {
     #[expect(dead_code)]
     worn: Vec<(Option<String>, String, String)>,
     #[expect(dead_code)]
     pedestal: (Option<String>, i64, bool),
+    #[expect(dead_code)]
+    painted: Vec<String>,
 }
 
 fn kept_of(sh: &Shell, hero: &str) -> Kept {
@@ -129,6 +132,7 @@ fn kept_of(sh: &Shell, hero: &str) -> Kept {
     Kept {
         worn: sh.items.as_ref().map(worn).unwrap_or_default(),
         pedestal: (st.pedestals.get(hero).cloned(), st.pedestal_heights.get(hero).copied().unwrap_or(0), st.pedestal_hide_base),
+        painted: sh.installed.iter().flat_map(|m| &m.paints).filter(|p| p.0 == hero).map(|p| p.1.clone()).collect(),
     }
 }
 
@@ -335,6 +339,8 @@ fn to_image(w: u32, h: u32, mut px: Vec<u8>) -> Result<Arc<RenderImage>, String>
 /// What the renderer reads of the game whoever the hero is.
 struct Shop {
     shaders: Vec<mm_core::vpk::Index>,
+    /// The engine's own files: some effects take a picture from there.
+    engine: Option<mm_core::vpk::Index>,
     material_system: Vec<u8>,
 }
 
@@ -349,7 +355,12 @@ impl Shop {
             "bin/osx64/libmaterialsystem2.dylib",
         ];
         let library = libraries.iter().map(|p| game.join(p)).find(|p| p.is_file()).ok_or("no materialsystem2")?;
-        Ok(Shop { shaders, material_system: std::fs::read(library).map_err(|e| e.to_string())? })
+        let engine = mm_core::vpk::Index::open(&game.join("core/pak01_dir.vpk")).ok();
+        Ok(Shop { shaders, engine, material_system: std::fs::read(library).map_err(|e| e.to_string())? })
+    }
+
+    fn engine(&self, path: &str) -> Option<Vec<u8>> {
+        self.engine.as_ref()?.read(path).ok().flatten()
     }
 
     fn shader(&self, path: &str) -> Option<Vec<u8>> {
@@ -399,7 +410,7 @@ impl Workshop {
         let shop = self.shop.as_ref().ok_or("closed")?;
         let gpu = self.gpu.clone().ok_or("closed")?;
         let files = mm_render::assembly::Files {
-            game: read,
+            game: &|p| read(p).or_else(|| shop.engine(p)),
             shaders: &|p| shop.shader(p),
             material_system: &shop.material_system,
         };
@@ -430,6 +441,7 @@ impl Workshop {
                 } else {
                     self.layers = None;
                 }
+                let on = if paint.is_none() { owner_preview3d::paint_on(owner, hero) } else { None };
                 let owner_preview3d::StagedHero { plan: staged, beside: mut all, pak } =
                     owner_preview3d::staged_for(owner, hero, slots)?;
                 let some = !all.is_empty();
@@ -440,7 +452,10 @@ impl Workshop {
                 }
                 stand = some.then_some(!all.is_empty());
                 (plan, gems, near) = (Some(staged), set, all);
-                read = Box::new(move |p| pak.read(p).ok().flatten());
+                read = Box::new(move |p| {
+                    let painted = on.as_ref().and_then(|on| on.read(p).ok().flatten());
+                    painted.or_else(|| pak.read(p).ok().flatten())
+                });
             }
             Subject::Mod { category, file, hero } => {
                 let (staged, creatures, files) = owner_mod_look::staged_mod(owner, category, file, hero)?;
@@ -462,7 +477,7 @@ impl Workshop {
         let shop = self.shop.as_ref().ok_or("closed")?;
         let gpu = self.gpu.clone().ok_or("closed")?;
         let files = mm_render::assembly::Files {
-            game: &*read,
+            game: &|p| read(p).or_else(|| shop.engine(p)),
             shaders: &|p| shop.shader(p),
             material_system: &shop.material_system,
         };
@@ -824,9 +839,8 @@ impl Shell {
         if self.modal.is_some() {
             return div().size_full().flex().items_center().justify_center().child(fallback).into_any_element();
         }
-        let paint = self.paint.is_open().then(|| Paint { values: self.paint.values(), worn: self.paint.worn.clone(), art: self.paint.art_version });
-        // a drawing on a texture shows with no colour picked
-        let paint = paint.filter(|p| !p.values.is_empty() || !self.paint.model.art_keys.is_empty());
+        let open = self.paint.is_open() && !self.paint.loading;
+        let paint = open.then(|| Paint { values: self.paint.values(), worn: self.paint.worn.clone(), art: self.paint.art_version });
         let slots = slots_of(self, hero);
         let beside = self.hero3d.wants_beside.as_ref().filter(|w| w.0 == hero && (w.1 || w.2 == slots)).map(|w| w.1);
         let subject = Subject::Hero { hero: hero.to_string(), slots, gems: gems_of(self, hero), paint, beside, kept: kept_of(self, hero) };

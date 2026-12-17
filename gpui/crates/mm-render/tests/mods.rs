@@ -305,7 +305,7 @@ fn render_bare_prop(gpu: Arc<Gpu>, shaders: &[Index], material_system: &[u8], li
         material_system,
     };
     let bare = Dress {
-        backdrop: Some(Backdrop::read(&Value::Null, &|_| None)),
+        backdrop: Some(Backdrop::read(&Value::Null, &|_| None, false)),
         effects: vec![],
         gems: vec![],
         hero: Worn::default(),

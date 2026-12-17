@@ -136,8 +136,10 @@ pub fn read(d: Def) -> Option<Op> {
         "C_OP_FadeInSimple" => {
             let (time, out) = (d.num("m_flFadeInTime", 0.25), out(field::ALPHA));
             each(move |p, _| {
-                if time > 0.0 && p.part() <= time {
-                    p.now.set(out, p.part() / time * p.first.alpha);
+                // one that outlives its life has faded in whole
+                let x = p.part().min(1.0);
+                if time > 0.0 && x <= time {
+                    p.now.set(out, x / time * p.first.alpha);
                 }
             })
         }

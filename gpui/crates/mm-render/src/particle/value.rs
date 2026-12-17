@@ -575,7 +575,7 @@ enum Way {
     Between(i32, i32, V3),
     InPoint(i32, V3),
     Along(i32, V3),
-    Random { from: V3, to: V3, plus: V3, salt: i64 },
+    Random { from: V3, to: V3, plus: Option<(u8, V3)>, salt: i64 },
     Parts(Box<[Number; 3]>),
     Line { by: Box<Number>, from: f64, to: f64, ends: (V3, V3), open: bool },
     Colours { by: Box<Number>, from: f64, to: f64, stops: Vec<(f64, V3)> },
@@ -611,7 +611,10 @@ impl Vector {
             kind @ ("PVEC_TYPE_RANDOM_UNIFORM" | "PVEC_TYPE_RANDOM_UNIFORM_OFFSET") => Way::Random {
                 from: d.vec("m_vRandomMin", zero),
                 to: d.vec("m_vRandomMax", zero),
-                plus: if kind == "PVEC_TYPE_RANDOM_UNIFORM" { zero } else { d.vec("m_vLiteralValue", zero) },
+                // "offset" is from what the particle already has there
+                plus: (kind == "PVEC_TYPE_RANDOM_UNIFORM_OFFSET").then(|| {
+                    (d.field("m_nVectorAttribute", field::COLOR), d.vec("m_vVectorAttributeScale", ONE))
+                }),
                 salt: reading.salt(3),
             },
             "PVEC_TYPE_FLOAT_COMPONENTS" => Way::Parts(Box::new(
@@ -666,7 +669,8 @@ impl Vector {
             Way::Along(point, way) => s.point(*point).turn.turn(*way),
             Way::Random { from, to, plus, salt } => {
                 let draw = |k: i64| p.map_or_else(|| s.random(), |p| hash(p.born + s.node().seed, salt + k));
-                from.mix(*to, v3(draw(0), draw(1), draw(2))) + *plus
+                let base = plus.zip(p).map_or(V3::default(), |((field, scale), p)| p.now.vector(field) * scale);
+                from.mix(*to, v3(draw(0), draw(1), draw(2))) + base
             }
             Way::Parts(parts) => V3::of(|i| parts[i].of(p, s)),
             Way::Line { by, from, to, ends, open } => {

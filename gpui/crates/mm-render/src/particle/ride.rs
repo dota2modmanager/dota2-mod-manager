@@ -1,10 +1,10 @@
 //! Operators that move particles: with control points, bones and paths, by forces, within limits.
 
-use super::born::{pick_at, pick_hitbox_hold, ZERO};
+use super::born::{pick_at, OnModel, ZERO};
 use super::init::GROUND;
 use super::math::{curl, hash, lerp, part, saturate, value_vector, worley, Quat, ONE, UP, V3};
 use super::op::{each, Op};
-use super::state::{field, Hold, Particle, Scope};
+use super::state::{field, through, Hold, Particle, Scope};
 use super::value::{along, Def, Number, Path};
 
 /// Those born in this step have moved with their point for part of it.
@@ -15,13 +15,17 @@ fn share(p: &Particle, dt: f64) -> f64 {
         1.0
     }
 }
-/// How firmly a particle still holds on, let go over a part of its life.
+/// How firmly a particle still holds on: let go between two ages in seconds, and free after that.
 fn grip(d: Def) -> impl Fn(&Particle) -> f64 {
     let (from, till) = {
         let or = if d.class().contains("Skin") { 1.0 } else { 0.0 };
         (d.num("m_flLifeTimeFadeStart", or), d.num("m_flLifeTimeFadeEnd", or))
     };
-    move |p| if till > from { 1.0 - saturate(part(p.part(), from, till)) } else { 1.0 }
+    move |p| match p.age {
+        age if till > 0.0 && age >= till => 0.0,
+        age if till > from => 1.0 - saturate(part(age, from, till)),
+        _ => 1.0,
+    }
 }
 
 pub fn read(d: Def) -> Option<Op> {
@@ -31,26 +35,34 @@ pub fn read(d: Def) -> Option<Op> {
         "C_OP_SnapshotSkinToBones" | "C_OP_SnapshotRigidSkinToBones" => {
             let rigid = d.class() == "C_OP_SnapshotRigidSkinToBones";
             let normals = d.flag("m_bTransformNormals", false);
-            let grip = grip(d);
-            each(move |p, s| {
-                let Hold::Snapshot(snapshot, i) = &p.hold else { return };
-                let to = s.on_snapshot_with(snapshot, *i, plain, rigid);
-                let normal = normals.then(|| s.on_snapshot_normal(snapshot, *i, plain, rigid)).flatten();
-                p.shift((to - p.now.pos) * grip(p));
-                if let Some(n) = normal {
-                    p.now.put(field::NORMAL, n);
+            let (grip, trail) = (grip(d), d.num("m_flPrevPosScale", 1.0));
+            let mut last: std::collections::HashMap<i64, V3> = Default::default();
+            Box::new(move |ps, s| {
+                let mut seen: std::collections::HashMap<i64, V3> = Default::default();
+                for p in ps {
+                    let Hold::Snapshot(snapshot, i) = &p.hold else { continue };
+                    let to = s.on_snapshot_with(snapshot, *i, plain, rigid);
+                    let normal = normals.then(|| s.on_snapshot_normal(snapshot, *i, plain, rigid)).flatten();
+                    let by = last.get(&p.born).map_or(ZERO, |from| (to - *from) * (grip(p) * s.strength));
+                    seen.insert(p.born, to);
+                    p.now.pos += by;
+                    p.now.prev += by * trail;
+                    if let Some(n) = normal {
+                        p.now.put(field::NORMAL, n);
+                    }
                 }
+                last = seen;
+                false
             })
         }
         "C_OP_LockToBone" => lock_to_bone(d),
         "C_OP_MoveToHitbox" => {
-            let set = Some(d.text("m_HitboxSetName")).filter(|n| !n.is_empty()).unwrap_or("default").to_lowercase();
+            let on = OnModel::read(d);
             let (start, end) = (d.num("m_flLifeTimeLerpStart", 0.0), d.num("m_flLifeTimeLerpEnd", 1.0));
             let (prev_scale, interp) = (d.num("m_flPrevPosScale", 1.0), d.number("m_flInterpolation", 1.0));
-            let use_bones = d.flag("m_bUseBones", false);
             each(move |p, s| {
                 if !matches!(p.hold, Hold::Bone(..)) {
-                    if let Some((bone, local)) = pick_hitbox_hold(s, &set, ONE, ZERO, use_bones) {
+                    if let Some((bone, local)) = on.pick(p, s) {
                         p.hold = Hold::Bone(bone, local);
                     }
                 }
@@ -433,8 +445,10 @@ enum RotLock {
     Normal,
 }
 
+/// Carries a particle with its bone and leaves it its own movement, unless it is held rigidly.
 fn lock_to_bone(d: Def) -> Op {
-    let grip = grip(d);
+    let (grip, rigid, trail) = (grip(d), d.flag("m_bRigid", false), d.num("m_flPrevPosScale", 1.0));
+    let mut last_stands = Vec::new();
     let rot_type = match d.text("m_nRotationSetType") {
         "PARTICLE_ROTATION_LOCK_ROTATIONS" => RotLock::Rotations,
         "PARTICLE_ROTATION_LOCK_NORMAL" => RotLock::Normal,
@@ -447,7 +461,16 @@ fn lock_to_bone(d: Def) -> Op {
         for p in ps {
             let Hold::Bone(bone, at) = p.hold else { continue };
             let g = grip(p);
-            p.shift((s.world.body.out(bone, at) - p.now.pos) * g);
+            let to = s.world.body.out(bone, at);
+            if rigid {
+                if g > 0.0 {
+                    p.put_at(to);
+                }
+            } else if let Some(stood) = last_stands.get(bone) {
+                let by = (to - through(stood, at)) * (g * s.strength * share(p, s.dt));
+                p.now.pos += by;
+                p.now.prev += by * trail;
+            }
             if rot_type == RotLock::None || g <= 0.0 {
                 continue;
             }
@@ -478,6 +501,8 @@ fn lock_to_bone(d: Def) -> Op {
         for (bone, turn) in seen {
             last_turns.insert(bone, turn);
         }
+        last_stands.clear();
+        last_stands.extend(s.world.body.all_stands().copied());
         false
     })
 }

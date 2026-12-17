@@ -273,6 +273,7 @@ impl FlockPose {
             stands: world_stands,
             inverse: carved.inverse.clone(),
             hitboxes: HashMap::new(),
+            ..Body::default()
         });
         ModelSample { place, body }
     }

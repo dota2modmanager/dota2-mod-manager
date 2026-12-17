@@ -708,6 +708,8 @@ fn lock_to_bone_rotation_set_type_and_rigid_rotation_lock() {
         joints: vec![0],
         stands: vec![yaw_mat(deg)],
         inverse: vec![yaw_mat(0.0)],
+        // no hitboxes: particles are born within the model's bounds, on the bone in its middle
+        whole: Some((0, v3(-1.0, -1.0, -1.0), v3(1.0, 1.0, 1.0))),
         ..Default::default()
     };
 

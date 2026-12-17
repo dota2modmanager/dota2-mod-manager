@@ -44,6 +44,9 @@ pub struct PlanPart {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub crest_rig: Option<Option<String>>,
     pub fx: Vec<String>,
+    /// those of `fx` the person put on the item themselves: they spread over it
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub added: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub replacements: Option<IndexMap<String, String>>,
     pub clip: Option<String>,
@@ -124,6 +127,8 @@ struct Row {
     slot: String,
     rec: Option<Value>,
     stock: Option<Fields>,
+    /// The effects of the stock item under a picked one.
+    stock_fx: Vec<String>,
     picked: Option<Value>,
     block: Option<Found>,
     worn: Option<Found>,
@@ -215,6 +220,13 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
         };
         let stock = stock_item.as_ref().map(|f| fields(text, f)).transpose()?;
         let rec_id = rec.as_ref().map(|r| js_str(r.get("itemId")));
+        // a pick is put on as the model of the stock item, which the game goes on wearing with its effects
+        let stock_fx = match &stock_item {
+            Some(f) if rec_id.as_ref().is_some_and(|id| *id != f.id) => {
+                crate::particle_spec::showcase_particles(&text[f.start..f.end])
+            }
+            _ => vec![],
+        };
         let effect = rec.as_ref().and_then(|r| r.get("effectId")).filter(|v| !v.is_null()).map(crate::js::string);
         let (own, over) =
             (stock.as_ref().and_then(|f| f.some("model_player")), rec.as_ref().map(|r| &r["targetItemId"]));
@@ -251,7 +263,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
         let chosen_style = crate::item_builder_styles::style_of(&key);
         let explicit_base_style =
             picks::explicit_base(&truthy_str(rec.as_ref().and_then(|r| r.get("effectId"))).unwrap_or_default());
-        rows.push(Row { slot, rec, stock, picked, block, worn, visuals, raw_model, chosen_style, explicit_base_style });
+        rows.push(Row { slot, rec, stock, stock_fx, picked, block, worn, visuals, raw_model, chosen_style, explicit_base_style });
     }
     let mut family_styles: IndexMap<String, u64> = IndexMap::new();
     for row in &rows {
@@ -261,7 +273,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
         }
     }
     for row in &rows {
-        let Row { slot, rec, stock, picked, block, worn, visuals, raw_model, explicit_base_style, .. } = row;
+        let Row { slot, rec, stock, stock_fx, picked, block, worn, visuals, raw_model, explicit_base_style, .. } = row;
         let family = crate::model_style_meshes::style_family(raw_model);
         let chosen_style = if *explicit_base_style {
             0
@@ -316,7 +328,33 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
         } else {
             worn.as_ref().map(|w| text[w.start..w.end].to_vec()).unwrap_or_default()
         };
-        let roots = crate::particle_spec::item_particles(&fx_source);
+        // the game's own item plays what its page shows, a pick what its files carry
+        let mut roots = if rec.is_some() {
+            crate::particle_spec::item_particles(&fx_source)
+        } else {
+            crate::particle_spec::showcase_particles(&fx_source)
+        };
+        let mut added: Vec<String> = (picked.iter().filter_map(|p| p["added"].as_array()).flatten())
+            .filter_map(Value::as_str)
+            .map(String::from)
+            .collect();
+        for system in &added {
+            if !roots.iter().any(|r| r.eq_ignore_ascii_case(system)) {
+                roots.push(system.clone());
+            }
+        }
+        for system in stock_fx {
+            if !roots.iter().any(|r| r.eq_ignore_ascii_case(system)) {
+                roots.push(system.clone());
+            }
+        }
+        // a courier's effect goes on the whole hero, as it is installed
+        let of_courier = |r: &String| {
+            added.iter().any(|a| a.eq_ignore_ascii_case(r)) && crate::item_in_body::on_hero(r)
+        };
+        let (couriers, roots): (Vec<_>, Vec<_>) = roots.into_iter().partition(of_courier);
+        body_fx.extend(couriers);
+        added.retain(|r| !crate::item_in_body::on_hero(r));
         // the pak's whole listing only for the Crest, which looks there for its glow
         let paths = if id == "6646" { (game.paths)() } else { vec![] };
         let fx = picks::preview_crest_particles(&roots, &model, &id, paths.iter().map(String::as_str));
@@ -396,6 +434,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
                 explicit_base_style: explicit,
                 crest_rig,
                 fx,
+                added,
                 replacements: reps,
                 clip: None,
                 hidden: vec![],
@@ -626,6 +665,7 @@ pub fn fx_plan<'a>(p: &Plan, read: &'a dyn Fn(&str) -> Option<Vec<u8>>) -> FxPla
                 model: x.model.clone(),
                 style: x.style.unwrap_or(0.0),
                 fx: x.fx.clone(),
+                added: x.added.clone(),
                 replacements: x.replacements.clone(),
             })
             .collect(),

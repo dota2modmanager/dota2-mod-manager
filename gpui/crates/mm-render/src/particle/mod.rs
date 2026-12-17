@@ -236,6 +236,9 @@ impl Machine {
         let mut p = Particle::new(now, born, age);
         p.index = index;
         // below behaviour version 6 the first to write an attribute wins
+        // the movement operator scales the last step by this step's time over the last one's
+        let before = s.node().before;
+        let before = if before > 0.0 { before } else { s.dt };
         let mut written = 1u64 << field::CREATED;
         let first_wins = s.node().version < 6;
         for starter in &mut self.starters {
@@ -249,15 +252,18 @@ impl Machine {
                 continue;
             }
             p.first = p.now;
+            let speed = p.velocity;
             (starter.run)(&mut p, s);
+            // one that says where the particle was, and not how fast it goes, replaces its speed
+            if p.velocity == speed && p.now.pos == p.first.pos && p.now.prev != p.first.prev && before > 0.0 {
+                p.velocity = (p.now.pos - p.now.prev) * (1.0 / before);
+            }
             if p.dead {
                 return None;
             }
             written |= writes;
         }
-        // the movement operator scales the last step by this step's time over the last one's
-        let before = s.node().before;
-        p.now.prev = p.now.pos - p.velocity * if before > 0.0 { before } else { s.dt };
+        p.now.prev = p.now.pos - p.velocity * before;
         p.first = p.now;
         Some(p)
     }
@@ -535,7 +541,7 @@ impl Effect {
             if out.iter().any(|r| r.key == key) {
                 continue;
             }
-            let at = self.ask(system, |_, s| s.point(cp).at);
+            let at = self.ask(system, |_, s| card.visibility_place(s.point(cp).at, s.world.camera));
             out.push(VisibilityRequest { key, at: [at.x as f32, at.y as f32, at.z as f32], radius, fade });
         }
         out
@@ -981,10 +987,15 @@ mod tests {
         // different radius adds a third; InputMin == InputMax and missing CP add none
         assert_eq!(reqs.len(), 3);
         assert_eq!(reqs[0].key, VisKey::new(0, 0, 4.0));
-        assert_eq!(reqs[0].at, [10.0, 20.0, 30.0]);
+        // the probe sits on the near side of its sphere: 4 toward the camera at the origin
+        let near = |at: [f32; 3], [x, y, z]: [f64; 3]| {
+            let k = 1.0 - 4.0 / (x * x + y * y + z * z).sqrt();
+            at.iter().zip([x * k, y * k, z * k]).all(|(a, b)| (f64::from(*a) - b).abs() < 1e-4)
+        };
+        assert!(near(reqs[0].at, [10.0, 20.0, 30.0]), "{:?}", reqs[0].at);
         assert_eq!(reqs[1].key, VisKey::new(0, 0, 8.0));
         assert_eq!(reqs[2].key, VisKey::new(1, 0, 4.0));
-        assert_eq!(reqs[2].at, [40.0, 50.0, 60.0]);
+        assert!(near(reqs[2].at, [40.0, 50.0, 60.0]), "{:?}", reqs[2].at);
         assert!(e.has_unanswered_visibility(&reqs));
 
         // first answer jumps straight to its measured value

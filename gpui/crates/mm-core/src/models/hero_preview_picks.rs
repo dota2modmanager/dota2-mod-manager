@@ -77,7 +77,7 @@ pub fn item_model(
             None => model_player(text, item_id)?,
         };
         return Ok(
-            json!({ "model": model, "body": body, "block": latin1(&patch.block), "replacements": replacements }),
+            json!({ "model": model, "body": body, "block": latin1(&patch.block), "added": patch.added, "replacements": replacements }),
         );
     }
     // an item the table has lost: its block's own model, if any
@@ -466,6 +466,11 @@ pub fn with_stock_slots(text: &[u8], hero: &str, slots: &[Value]) -> R<Vec<Value
         slots.iter().filter_map(|s| s.get("slot").and_then(Value::as_str)).collect();
     let mut out = slots.to_vec();
     for s in stock_of(text)?.iter() {
+        // a slot asked for without its stock item still has one
+        let unsaid = |o: &&mut Value| o["slot"] == s.slot.as_str() && o.get("stock").is_none() && o.is_object();
+        if let Some(o) = out.iter_mut().find(unsaid) {
+            o["stock"] = json!(s.item);
+        }
         if s.heroes.iter().any(|h| h == short) && !asked.contains(s.slot.as_str()) {
             out.push(json!({ "slot": s.slot, "stock": s.item }));
         }

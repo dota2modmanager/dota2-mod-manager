@@ -67,9 +67,10 @@ fn hero(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
         }
     }
     let pak = Index::open(&game.join("dota/pak01_dir.vpk"))?;
+    let engine = Index::open(&game.join("core/pak01_dir.vpk"))?;
     let shaders = Index::open(&game.join("dota/shaders_vulkan_dir.vpk"))?;
     let files = Files {
-        game: &|p| pak.read(p).ok().flatten(),
+        game: &|p| [&pak, &engine].into_iter().find_map(|m| m.read(p).ok().flatten()),
         shaders: &|p| shaders.read(p).ok().flatten(),
         material_system: &std::fs::read(game.join("bin/win64/materialsystem2.dll"))?,
     };
@@ -108,10 +109,11 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
         }
     }
     let pak = Index::open(&game.join("dota/pak01_dir.vpk"))?;
+    let engine = Index::open(&game.join("core/pak01_dir.vpk"))?;
     let shaders = Index::open(&game.join("dota/shaders_vulkan_dir.vpk"))?;
     let files = Files {
         // a mod's file wins over the game's, the first mod named over the next
-        game: &|p| mods.iter().chain([&pak]).find_map(|m| m.read(p).ok().flatten()),
+        game: &|p| mods.iter().chain([&pak, &engine]).find_map(|m| m.read(p).ok().flatten()),
         shaders: &|p| shaders.read(p).ok().flatten(),
         material_system: &std::fs::read(game.join("bin/win64/materialsystem2.dll"))?,
     };
@@ -151,9 +153,10 @@ fn prop(game: &Path, model: &str, out: &Path, rest: &[&str]) -> Result<(), AnyEr
         }
     }
     let pak = Index::open(&game.join("dota/pak01_dir.vpk"))?;
+    let engine = Index::open(&game.join("core/pak01_dir.vpk"))?;
     let shaders = Index::open(&game.join("dota/shaders_vulkan_dir.vpk"))?;
     let files = Files {
-        game: &|p| pak.read(p).ok().flatten(),
+        game: &|p| [&pak, &engine].into_iter().find_map(|m| m.read(p).ok().flatten()),
         shaders: &|p| shaders.read(p).ok().flatten(),
         material_system: &std::fs::read(game.join("bin/win64/materialsystem2.dll"))?,
     };

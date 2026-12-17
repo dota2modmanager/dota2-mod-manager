@@ -2,12 +2,14 @@
 //! puts them, its cards in the scene.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 use mm_core::hero_preview_fx::PlannedFx;
 use mm_core::loadout_sheet::loadout_sheet;
+use mm_core::model_hitboxes::{surface_boxes, SurfaceBox};
 use mm_core::particle_spec::{model_attachments_with, model_hitbox_sets_with};
+use mm_core::particle_surface::PICK_SET;
 use serde_json::{Map, Value};
 
 use crate::animation::Stand;
@@ -23,7 +25,7 @@ use crate::particle::card::{renderers, Card};
 use crate::particle::layer::Texture;
 use crate::particle::math::{v3, Place, Quat, V3};
 use crate::particle::sheet::Sheet;
-use crate::particle::state::{place, Body, HitBox, Worn};
+use crate::particle::state::{place, through, Body, HitBox, Worn, MESH_SET};
 use crate::particle::value::{Def, Reading};
 use crate::particle::{Effect, VisibilityRequest};
 use crate::pose::{joined, resting, rows, undone, Rows};
@@ -284,7 +286,75 @@ pub fn body_with(file: &[u8], bones: &[Bone], mut read: impl FnMut(&str) -> Opti
         inverse: stands.iter().map(undone).collect(),
         stands,
         hitboxes: sets.as_object().into_iter().flatten().map(set).collect(),
+        ..Body::default()
     }
+}
+
+/// Whether the effect's own point is on the hero and not on the item it came with.
+fn on_hero(def: &Value) -> bool {
+    let Some(tree) = def["tree"].as_object() else { return false };
+    drivers(tree).iter().any(|d| d.point == 0 && d.entity == "parent")
+}
+
+/// The hitbox sets a system and its children name that are made from a model's surface.
+fn surface_sets(def: &Value, out: &mut BTreeSet<String>) {
+    for op in ["m_Initializers", "m_Operators"].iter().filter_map(|k| def["tree"][k].as_array()).flatten() {
+        if op["m_bUseMesh"] == true {
+            out.insert(MESH_SET.into());
+        }
+        if let Some(set) = op["m_HitboxSetName"].as_str().filter(|n| n.starts_with(PICK_SET)) {
+            out.insert(set.to_lowercase());
+        }
+    }
+    def["children"].as_array().into_iter().flatten().for_each(|c| surface_sets(c, out));
+}
+
+/// Makes ready a model for the effect `def`: `body` is the hero's, `item` the one that wears it, as
+/// its file and what is known of it.
+pub(crate) fn fitted(
+    mut body: Body,
+    hero: (&[u8], &Wearer),
+    item: Option<(&[u8], &[Bone], &Wearer)>,
+    def: &Value,
+    mut read: impl FnMut(&str) -> Option<Vec<u8>>,
+) -> Body {
+    let (mut file, mut of) = hero;
+    let mut before = 0;
+    if let Some((own, bones, wearer)) = item {
+        body.worn = Some(Worn {
+            bones: wearer.bones.clone(),
+            inverse: wearer.inverse.clone(),
+            reach: wearer.reach,
+            stands: Vec::new(),
+        });
+        if !on_hero(def) {
+            let made = body_with(own, bones, &mut read);
+            before = body.inverse.len();
+            body.joints = made.joints.iter().map(|i| i + before).collect();
+            body.hitboxes = made.hitboxes;
+            body.on_item = true;
+            (file, of) = (own, wearer);
+        }
+    }
+    if let Some([least, most]) = of.reach {
+        let [least, most] = [least, most].map(|v| V3::of(|i| f64::from(v[i])));
+        let middle = (least + most) * 0.5;
+        // the bone in the middle of it carries the whole
+        let near = |back: &Rows| through(&undone(back), V3::default()).far(middle);
+        let bone = (0..of.inverse.len()).min_by(|&a, &b| near(&of.inverse[a]).total_cmp(&near(&of.inverse[b])));
+        body.whole = bone.map(|i| (i + before, least, most));
+    }
+    let mut sets = BTreeSet::new();
+    surface_sets(def, &mut sets);
+    sets.retain(|set| !body.hitboxes.contains_key(set));
+    if !sets.is_empty() {
+        let boxes = surface_boxes(file).unwrap_or_default();
+        for set in sets.into_iter().filter(|_| !boxes.is_empty()) {
+            let made = |b: &SurfaceBox| HitBox { bone: b.bone.clone(), min: V3::of(|i| b.min[i]), max: V3::of(|i| b.max[i]) };
+            body.hitboxes.insert(set, boxes.iter().map(made).collect());
+        }
+    }
+    body
 }
 
 impl Effects {
@@ -293,7 +363,7 @@ impl Effects {
     pub fn read(
         files: &Files,
         planned: &[(usize, &PlannedFx)],
-        body: &dyn Fn() -> Body,
+        body: &dyn Fn(usize, &Value) -> Body,
         wearer_models: &[&str],
         split: bool,
         gems: &[Gem],
@@ -310,7 +380,7 @@ impl Effects {
         let mut out = Effects::default();
         for (i, (by, fx)) in planned.iter().enumerate() {
             let mut effect = Effect::read(&fx.def, &|texture| sheet(texture).lengths(), i as u64 + 1);
-            effect.world.body = body();
+            effect.world.body = body(*by, &fx.def);
             let count = effect.systems().count();
             let root_drivers = if count > 0 { drivers(effect.tree(0)) } else { Vec::new() };
             let (mut cards, mut flocks) = (Vec::new(), Vec::new());
@@ -502,10 +572,11 @@ impl Effects {
                     anchor = Some(at);
                 }
             }
-            // one that is nowhere is near the one that is somewhere: at the hero's feet it would
-            // stretch a rope across the scene
+            // the game puts one whose attachment the hero has not at his origin; on a thing shown
+            // alone it is near the one that is somewhere, or a rope would stretch across the scene
+            let lone = all.0.len() == 1;
             if let Some(at) = anchor {
-                world.points.extend(lost.into_iter().map(|i| (i, at)));
+                world.points.extend(lost.into_iter().map(|i| (i, if lone { at } else { origin })));
             }
             // over what the file says, which is how it looks without one
             if let Some([x, y, z]) = r.gem {

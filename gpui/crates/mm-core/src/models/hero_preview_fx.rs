@@ -12,6 +12,7 @@ use crate::hero_particle_styles::{blade_snapshots, replace_terrorblade_blade_fx,
 use crate::hero_preview_picks::preview_particle_read;
 use crate::model_particles::{model_hung_particles, model_particle_entries};
 use crate::particle_spec::{bind_item_particle, model_attachments_with, particle_def};
+use crate::particle_surface::{item_scope, surface_system_in};
 
 /// One worn part of the plan.
 #[derive(Debug, Clone, Default)]
@@ -20,6 +21,8 @@ pub struct FxPart {
     pub model: String,
     pub style: f64,
     pub fx: Vec<String>,
+    /// those of `fx` that spread over the item
+    pub added: Vec<String>,
     pub replacements: Option<IndexMap<String, String>>,
 }
 
@@ -88,6 +91,23 @@ pub fn hung(def: &Value, place: &Value) -> Value {
     bind_item_particle(&def, Some(place), "")
 }
 
+/// A system the person put on an item, spread over it as it is when installed; None for one that
+/// goes on as it is.
+fn over_surface(
+    read: &mut dyn FnMut(&str) -> Option<Vec<u8>>,
+    path: &str,
+    part: usize,
+    budget: &mut i64,
+) -> Option<Value> {
+    let scope = item_scope(&format!("preview{part}"));
+    let (root, files) = surface_system_in(read, path, &scope).ok()??;
+    let files: HashMap<String, Vec<u8>> = files.into_iter().map(|(p, d)| (p.to_lowercase(), d)).collect();
+    let mut read = |p: &str| files.get(&p.to_lowercase()).cloned().or_else(|| read(p));
+    let mut def = particle_def(&mut read, &root, budget, 0, &HashMap::new())?;
+    def["path"] = json!(path);
+    Some(def)
+}
+
 /// Every particle the preview plays for the plan, at most 256 systems in all.
 pub fn preview_particles(p: &FxPlan, log: Option<&dyn Fn(&str)>) -> Result<Vec<PlannedFx>, String> {
     let mut particles: Vec<PlannedFx> = Vec::new();
@@ -114,7 +134,12 @@ pub fn preview_particles(p: &FxPlan, log: Option<&dyn Fn(&str)>) -> Result<Vec<P
                 continue;
             }
             resolved.insert(replacement.clone(), ());
-            if let Some(def) = particle_def(&mut read_part, &replacement, &mut budget, 0, &none) {
+            let spread = x.added.iter().any(|a| a.eq_ignore_ascii_case(path));
+            let def = match spread.then(|| over_surface(&mut read_part, &replacement, index, &mut budget)).flatten() {
+                Some(def) => Some(def),
+                None => particle_def(&mut read_part, &replacement, &mut budget, 0, &none),
+            };
+            if let Some(def) = def {
                 let def = blade_snapshots(&def, own.unwrap_or(&empty))?;
                 let binding = p.bindings.get(&replacement).or_else(|| p.bindings.get(path));
                 particles.push(PlannedFx { part: index as i64, def: bind_item_particle(&def, binding, config) });

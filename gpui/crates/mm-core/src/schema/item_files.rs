@@ -444,12 +444,10 @@ pub fn item_files(
         let pick_own = patch.own.as_deref().filter(|o| !o.is_empty());
         let Parts { mut systems, mut skin, mut motions, mut groups, mut extras, left: mut what } =
             pick_parts(&patch.block, pick_own, patch.unplaced == Some(true)).map_err(e)?;
-        // an arcana with its base here is the base's files, compiled by hand with all the arcana
-        // does (its effects, material, motions, paired and levelled effects): its block in
-        // items_game is not taken apart on top of them. Only an effect the person added still goes on.
+        // an arcana with its base here is the base's files, made with the arcana's material, motions
+        // and paired effects in them: its block in items_game is not taken apart on top of them.
+        // The effects it hangs on the hero are in the table alone, so those still go on.
         if patch.based {
-            let added: HashSet<String> = patch.added.iter().flatten().map(|s| s.to_lowercase()).collect();
-            systems.retain(|s| added.contains(&s.to_lowercase()));
             skin = 0.0;
             motions.clear();
             groups.clear();
@@ -514,7 +512,9 @@ pub fn item_files(
             let at = own.to_lowercase();
             // an effect the person added spreads over the item; the item's own was made for it
             let added: HashSet<String> = patch.added.iter().flatten().map(|s| s.to_lowercase()).collect();
-            let entry = entries.get(&at).cloned();
+            // an arcana's piece is in its base, whose copy the pick left its path to
+            let of_base = || under.get(&at).filter(|_| patch.based).map(|d| entry_at(own, d.clone().into()));
+            let entry = entries.get(&at).cloned().or_else(of_base);
             let sewn = match &entry {
                 Some(en) if systems.iter().any(|s| added.contains(&s.to_lowercase())) => {
                     // what the item does is in its own entry: the pick's block went without the file swaps
@@ -777,6 +777,7 @@ mod tests {
         assert!(plain.left[0].what.contains(&"its arcana levels".to_string()), "{:?}", plain.left);
         assert!(plain.left[0].what.contains(&"its paired effects".to_string()), "{:?}", plain.left);
         let based = item_files(&[TablePatch::worn_pick("9059", block, true)], &beneath, &read, None).unwrap();
+        // the aura the arcana hangs on the hero goes on too: nothing is left behind
         assert!(based.left.is_empty(), "{:?}", based.left);
         let paths: Vec<String> = based.entries.iter().map(|e| e.path()).collect();
         assert_eq!(paths, vec![body.to_string()]);

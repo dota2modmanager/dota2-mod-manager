@@ -101,7 +101,10 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
         }
         "C_OP_SetControlPointFromObjectScale" => {
             let point = d.int("m_nCPOutput", 1);
-            run(move |s| s.move_point(point, v3(1.0, 1.0, 1.0)))
+            run(move |s| {
+                let k = s.world.body.scale();
+                s.move_point(point, v3(k, k, k));
+            })
         }
         "C_OP_SetParentControlPointsToChildCP" => {
             let (to, from) = (d.int("m_nChildControlPoint", 0), d.int("m_nFirstSourcePoint", 0));

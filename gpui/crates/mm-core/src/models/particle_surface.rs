@@ -18,7 +18,7 @@ use crate::resource;
 
 /// The folder of a pick's own copies, and the start of its hitbox set's name (item_scope).
 const PICK_FOLDER: &str = "particles/mm_fx/";
-const PICK_SET: &str = "mm_fx_";
+pub const PICK_SET: &str = "mm_fx_";
 /// The model Crownfall's feathers are drawn with.
 const FEATHER: &str = "models/particle/crownfall_feather.vmdl";
 /// What skins a particle to the mesh or pins it to a bone: the box lock takes their place.
