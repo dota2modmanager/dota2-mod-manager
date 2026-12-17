@@ -72,14 +72,10 @@ fn mod_hero(o: &Owner, args: &[Value]) -> Value {
             return json!({ "error": e });
         }
     };
-    let Some(ix) = pak01(o) else {
+    let Some(index) = pak01(o) else {
         return json!({ "error": crate::i18n::t("Не найдена папка игры", &[]) });
     };
-    let read = |p: &str| look.read(p).or_else(|| ix.read(p).ok().flatten());
-    let game_paths: Vec<String> =
-        ix.paths().filter(|p| p.starts_with("scripts/npc/heroes/")).map(String::from).collect();
-    let hero = crate::mod_look::hero_of(look.paths(), &game_paths, &read, &hint);
-    json!({ "hero": hero.map(|h| h.trim_start_matches("npc_dota_hero_").to_string()) })
+    json!({ "hero": ModFiles { look, index }.hero(&hint) })
 }
 
 /// (category, file, hero, slots): the hero in the slots' stock items as preview3d:models answers,
@@ -290,6 +286,18 @@ pub struct ModFiles {
 }
 
 impl ModFiles {
+    /// Unpacks a mod's zip into `root` and layers its files over the game's `pak01_dir.vpk`.
+    pub fn open(zip: &std::path::Path, root: &std::path::Path, game: &std::path::Path) -> Result<ModFiles, String> {
+        let stamp = crate::mod_look::stamp_of(zip);
+        let files = match crate::mod_look::listed(root, &stamp) {
+            Some(f) => f,
+            None => crate::mod_look::unpack(zip, root, &game.join("dota"))?,
+        };
+        let index =
+            crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
+        Ok(ModFiles { look: Look::new(root, files), index })
+    }
+
     pub fn read(&self, path: &str) -> Option<Vec<u8>> {
         self.look.read(path).or_else(|| self.index.read(path).ok().flatten())
     }
@@ -297,12 +305,39 @@ impl ModFiles {
     fn has(&self, path: &str) -> bool {
         self.look.has(path) || self.index.has(path)
     }
+
+    /// The hero the mod is for (without `npc_dota_hero_`), by its files or else by `hint`.
+    pub fn hero(&self, hint: &str) -> Option<String> {
+        let read = |p: &str| self.read(p);
+        let game_paths: Vec<String> =
+            self.index.paths().filter(|p| p.starts_with("scripts/npc/heroes/")).map(String::from).collect();
+        crate::mod_look::hero_of(self.look.paths(), &game_paths, &read, hint)
+            .map(|h| h.trim_start_matches("npc_dota_hero_").to_string())
+    }
 }
 
 fn mod_files(o: &Owner, category: &str, file: &str) -> Result<ModFiles, String> {
     let look = look(o, category, file)?;
     let index = pak01(o).ok_or_else(|| crate::i18n::t("Не найдена папка игры", &[]))?;
     Ok(ModFiles { look, index })
+}
+
+/// `staged_mod` over unpacked files: the hero in its stock items with the mod's files over the
+/// game's, falling back to `vanilla` when the mod does not bring `items_game.txt`.
+pub fn stage_mod(
+    files: &ModFiles,
+    vanilla: &[u8],
+    hero: &str,
+    log: &dyn Fn(&str),
+) -> Result<crate::hero_preview::Plan, String> {
+    let own = files.look.items_game();
+    let text = own.as_deref().unwrap_or(vanilla);
+    let slots = stock_slots(text, hero).unwrap_or_default();
+    let paths =
+        || files.look.paths().map(String::from).chain(files.index.paths().map(String::from)).collect::<Vec<_>>();
+    let game = Game { read: &|p| files.read(p), has: &|p| files.has(p), paths: &paths };
+    let (plan, _) = crate::hero_preview_staged::staged(text, &game, &[], hero, &slots, log)?;
+    Ok(plan)
 }
 
 /// preview3d:modModels for the renderer that needs no exported models: the hero in its stock items
@@ -314,20 +349,15 @@ pub fn staged_mod(
     hero: &str,
 ) -> Result<(crate::hero_preview::Plan, ModFiles), String> {
     let files = mod_files(o, category, file)?;
-    let text = match files.look.items_game() {
-        Some(text) => text,
-        None => {
-            let mut core = o.core();
-            let c = &mut *core;
-            let game = c.game().ok_or_else(|| crate::i18n::t("Не найдена папка игры", &[]))?;
-            c.schema.vanilla(&game)?.0.clone()
-        }
+    let vanilla = if files.look.has("scripts/items/items_game.txt") {
+        Vec::new()
+    } else {
+        let mut core = o.core();
+        let c = &mut *core;
+        let game = c.game().ok_or_else(|| crate::i18n::t("Не найдена папка игры", &[]))?;
+        c.schema.vanilla(&game)?.0.clone()
     };
-    let slots = stock_slots(&text, hero).unwrap_or_default();
-    let paths =
-        || files.look.paths().map(String::from).chain(files.index.paths().map(String::from)).collect::<Vec<_>>();
-    let game = Game { read: &|p| files.read(p), has: &|p| files.has(p), paths: &paths };
-    let (plan, _) = crate::hero_preview_staged::staged(&text, &game, &[], hero, &slots, &|m| o.diag(m))?;
+    let plan = stage_mod(&files, &vanilla, hero, &|m| o.diag(m))?;
     Ok((plan, files))
 }
 
@@ -341,9 +371,8 @@ pub struct StagedProp {
     pub index: usize,
 }
 
-/// preview3d:modProps for the renderer that needs no exported models.
-pub fn staged_prop(o: &Owner, category: &str, file: &str, index: usize) -> Result<(StagedProp, ModFiles), String> {
-    let files = mod_files(o, category, file)?;
+/// `staged_prop` over unpacked files.
+pub fn stage_prop(files: &ModFiles, category: &str, index: usize) -> Result<StagedProp, String> {
     let read = |p: &str| files.read(p);
     let units = files.index.read("scripts/npc/npc_units.txt").ok().flatten();
     let named = crate::mod_props::models_for(category, files.look.paths(), units.as_deref());
@@ -354,7 +383,14 @@ pub fn staged_prop(o: &Owner, category: &str, file: &str, index: usize) -> Resul
     let particles = prop_particles(category, &group[0], file_of(&group[0]).as_deref(), &files.look, &files.index);
     let models = group.iter().map(|m| (m.clone(), crate::mod_props::clip_of(file_of(m).as_deref()))).collect();
     let groups = groups.iter().map(|g| g[0].clone()).collect();
-    Ok((StagedProp { models, particles, groups, index }, files))
+    Ok(StagedProp { models, particles, groups, index })
+}
+
+/// preview3d:modProps for the renderer that needs no exported models.
+pub fn staged_prop(o: &Owner, category: &str, file: &str, index: usize) -> Result<(StagedProp, ModFiles), String> {
+    let files = mod_files(o, category, file)?;
+    let prop = stage_prop(&files, category, index)?;
+    Ok((prop, files))
 }
 
 /// Every slot of the hero in its stock item, out of the item table. The item builder's slots leave
@@ -377,5 +413,85 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         "preview3d:modModels" => mod_models(o, args),
         "preview3d:modProps" => mod_props(o, args),
         _ => Value::Null,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn write_zip(path: &std::path::Path, entries: &[(&str, &[u8])]) {
+        let file = std::fs::File::create(path).unwrap();
+        let mut w = zip::ZipWriter::new(file);
+        let opts = zip::write::SimpleFileOptions::default();
+        for (name, bytes) in entries {
+            w.start_file(*name, opts).unwrap();
+            w.write_all(bytes).unwrap();
+        }
+        w.finish().unwrap();
+    }
+
+    #[test]
+    fn mod_files_layers_zip_over_game_and_stages_hero_and_prop() {
+        let root = std::env::temp_dir().join(format!("mm-owner-mod-look-{}", uuid::Uuid::new_v4().simple()));
+        let game = root.join("game");
+        std::fs::create_dir_all(game.join("dota")).unwrap();
+        let hero_txt = br#""DOTAHeroes"
+{
+	"npc_dota_hero_pudge"
+	{
+		"Model"		"models/heroes/pudge/pudge.vmdl"
+	}
+}
+"#;
+        let units_txt = br#""DOTAUnits"
+{
+	"npc_dota_observer_wards"
+	{
+		"Model"		"models/props_gameplay/default_ward.vmdl"
+	}
+}
+"#;
+        let pak = crate::vpk::build(&[
+            crate::vpk::entry_at("scripts/npc/heroes/npc_dota_hero_pudge.txt", hero_txt.to_vec().into()),
+            crate::vpk::entry_at("scripts/npc/npc_units.txt", units_txt.to_vec().into()),
+            crate::vpk::entry_at("models/props_gameplay/default_ward.vmdl_c", b"game-ward".to_vec().into()),
+            crate::vpk::entry_at("materials/shared.vmat_c", b"game-mat".to_vec().into()),
+        ]);
+        std::fs::write(game.join("dota/pak01_dir.vpk"), pak).unwrap();
+
+        let hero_zip = root.join("hero.zip");
+        write_zip(
+            &hero_zip,
+            &[
+                ("models/heroes/pudge/pudge_weapon.vmdl_c", b"mod-weapon"),
+                ("materials/shared.vmat_c", b"mod-mat"),
+            ],
+        );
+        let files = ModFiles::open(&hero_zip, &root.join("unpack-hero"), &game).unwrap();
+        assert_eq!(files.read("materials/shared.vmat_c").as_deref(), Some(&b"mod-mat"[..]));
+        assert_eq!(files.read("models/props_gameplay/default_ward.vmdl_c").as_deref(), Some(&b"game-ward"[..]));
+        assert_eq!(files.hero("").as_deref(), Some("pudge"));
+
+        let vanilla = br#""items_game"
+{
+	"items"
+	{
+	}
+}
+"#;
+        let plan = stage_mod(&files, vanilla, "pudge", &|_| {}).unwrap();
+        assert_eq!(plan.body, "models/heroes/pudge/pudge.vmdl");
+
+        let ward_zip = root.join("ward.zip");
+        write_zip(&ward_zip, &[("materials/models/props_gameplay/ward_color.vtex_c", b"recolor")]);
+        let prop_files = ModFiles::open(&ward_zip, &root.join("unpack-ward"), &game).unwrap();
+        let staged = stage_prop(&prop_files, "wards", 0).unwrap();
+        assert_eq!(staged.groups, ["models/props_gameplay/default_ward.vmdl"]);
+        assert_eq!(staged.models, [("models/props_gameplay/default_ward.vmdl".to_string(), None)]);
+        assert_eq!(staged.index, 0);
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
