@@ -192,8 +192,9 @@ The blur such a card may ask for (`m_nRefractBlurRadius`) does nothing: Valve co
 shader with `S_REFRACT_BLUR` on and off.
 
 `cable.rs` draws cables, the tubes strung through a chain of particles, with the game's `cables`
-shader. Bex's saliva and Enigma use them. A cable repeats its texture as the shader does by default:
-nothing here reads the repeat settings of its renderer.
+shader. Bex's saliva and Enigma use them. It carries `m_MaterialFloatVars` into the material's
+constants and reads the renderer's repeat and offset settings, though those are not yet bound to
+`cables`, so a cable still repeats its texture as the shader does by default.
 
 Lights born as particles are not missing. Their shader, `deferred_local_light`, reads three screen
 pictures of a deferred pass, and the loadout draws its hero forward: that variant of `hero` takes one
@@ -202,8 +203,11 @@ light, the global one. We read this off the shaders' inputs, not off a capture.
 `flock.rs` draws the particles that are models: butterflies, stones, crystals. One draw of a mesh
 shows every particle of a system, and its bones and colours lie in buffers of its own. Each particle
 plays its model's sequence at `m_flAnimationRate` frames a second, times the field
-`m_nAnimationScaleField` names when `m_bScaleAnimationRate` is set. The cloth of such models, their
-faces and `m_MaterialVars` are left out.
+`m_nAnimationScaleField` names when `m_bScaleAnimationRate` is set. `m_MaterialVars` feed the
+material's constant buffers per draw from the first drawn particle (constants are shared across
+instances in one draw; dynamic texture parameters are not read). Models whose default bodygroup mask
+hides every mesh fall back to their nearest-LOD meshes. The cloth of such models and their faces are
+left out.
 
 ## Drawing a hero
 

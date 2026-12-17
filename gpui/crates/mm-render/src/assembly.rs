@@ -9,7 +9,7 @@ use crate::backdrop::Backdrop;
 use crate::effects::Effects;
 use crate::face::Moved;
 use crate::library::Library;
-use crate::material::{Frame, Material, Program, TextureFrom};
+use crate::material::{ConstantBlock, Frame, Material, Program, TextureFrom};
 use crate::model::{Field, Mesh, MeshDraw, Model, VertexBuffer};
 use crate::pose::Rows;
 use crate::scene::{Attribute, Binding, Blend, Draw, Image, Resource, Sampler, Scene, Shader, Shape, State, Stream};
@@ -321,7 +321,13 @@ impl Assembly<'_> {
     }
 
     /// Both stages of a material, for a mesh with so many bones to a vertex.
-    fn programs(&mut self, material: &Material, mesh: &Mesh, packed: bool) -> Result<[Program; 2]> {
+    fn stages(
+        &mut self,
+        material: &Material,
+        mesh: &Mesh,
+        packed: bool,
+        dynamic: bool,
+    ) -> Result<[(Program, Option<ConstantBlock>); 2]> {
         let shaders = self.library.shaders(material.shader(), self.files)?;
         let on = |name: &str, value: usize| (name.to_string(), value as i64);
         let frame = Frame {
@@ -334,10 +340,15 @@ impl Assembly<'_> {
             ],
             ..Frame::default()
         };
-        Ok([
-            material.program(&shaders.vertex, &shaders.features, &frame)?,
-            material.program(&shaders.pixel, &shaders.features, &frame)?,
-        ])
+        let build = |shader| -> Result<(Program, Option<ConstantBlock>)> {
+            if dynamic {
+                let (program, block) = material.stage(shader, &shaders.features, &frame)?;
+                Ok((program, (!block.is_empty() && block.is_dynamic()).then_some(block)))
+            } else {
+                Ok((material.program(shader, &shaders.features, &frame)?, None))
+            }
+        };
+        Ok([build(&shaders.vertex)?, build(&shaders.pixel)?])
     }
 
     /// `bindings` are those every draw has; `instances` the numbers of what it draws, one after another.
@@ -346,9 +357,34 @@ impl Assembly<'_> {
         mesh: &Mesh,
         draw: &MeshDraw,
         material: &str,
-        mut bindings: Vec<Binding>,
+        bindings: Vec<Binding>,
         instances: &[u32],
     ) -> Result<()> {
+        self.draw_inner(mesh, draw, material, bindings, instances, false)?;
+        Ok(())
+    }
+
+    /// Like `draw`, returning the constant buffers whose expressions may change per frame.
+    pub(crate) fn draw_dynamic(
+        &mut self,
+        mesh: &Mesh,
+        draw: &MeshDraw,
+        material: &str,
+        bindings: Vec<Binding>,
+        instances: &[u32],
+    ) -> Result<Vec<(usize, ConstantBlock)>> {
+        self.draw_inner(mesh, draw, material, bindings, instances, true)
+    }
+
+    fn draw_inner(
+        &mut self,
+        mesh: &Mesh,
+        draw: &MeshDraw,
+        material: &str,
+        mut bindings: Vec<Binding>,
+        instances: &[u32],
+        dynamic: bool,
+    ) -> Result<Vec<(usize, ConstantBlock)>> {
         let Some(file) = (self.files.game)(&format!("{material}_c")) else { return lacking("no such file") };
         let material = Material::read(&file)?;
         let mut buffers = Vec::new();
@@ -361,7 +397,7 @@ impl Assembly<'_> {
         }
         let fields = || buffers.iter().flat_map(|b| &b.0.fields);
         let packed = fields().any(|f| f.semantic.eq_ignore_ascii_case("NORMAL") && f.dxgi == 42);
-        let [vertex, pixel] = self.programs(&material, mesh, packed)?;
+        let [(vertex, vertex_block), (pixel, pixel_block)] = self.stages(&material, mesh, packed, dynamic)?;
         let sides = [Interface::read(&vertex.spirv), Interface::read(&pixel.spirv)];
 
         let attributes =
@@ -392,8 +428,13 @@ impl Assembly<'_> {
         };
         let index_buffer = self.buffer(bytes.to_vec());
 
-        for (set, program, side) in [(VERTEX, &vertex, &sides[0]), (PIXEL, &pixel, &sides[1])] {
-            self.bind(&mut bindings, set, program, side)?;
+        let mut updates = Vec::new();
+        for (set, program, block, side) in
+            [(VERTEX, &vertex, vertex_block, &sides[0]), (PIXEL, &pixel, pixel_block, &sides[1])]
+        {
+            if let (Some(buffer), Some(block)) = (self.bind(&mut bindings, set, program, side)?, block) {
+                updates.push((buffer, block));
+            }
         }
         let ready = Draw {
             vertex_shader: self.shader(&vertex, &sides[0]),
@@ -408,15 +449,16 @@ impl Assembly<'_> {
             state: state(&material, self.viewport),
         };
         self.scene.draws.push(ready);
-        Ok(())
+        Ok(updates)
     }
 
-    fn bind(&mut self, out: &mut Vec<Binding>, own: u32, program: &Program, side: &Interface) -> Result<()> {
+    fn bind(&mut self, out: &mut Vec<Binding>, own: u32, program: &Program, side: &Interface) -> Result<Option<usize>> {
         let free = |out: &[Binding], set, binding| !out.iter().any(|b| (b.set, b.binding) == (set, binding));
-        if !program.constants.is_empty() {
+        let constants = (!program.constants.is_empty()).then(|| {
             let buffer = self.buffer(program.constants.clone());
             out.push(Binding { set: own, binding: 0, resource: Resource::Uniform(buffer) });
-        }
+            buffer
+        });
         for &(set, binding, shape) in &side.pictures {
             if !free(out, set, binding) {
                 continue;
@@ -447,7 +489,7 @@ impl Assembly<'_> {
                 out.push(Binding { set: *set, binding: *binding, resource });
             }
         }
-        Ok(())
+        Ok(constants)
     }
 
     pub fn picture(&mut self, name: &str, srgb: bool) -> Result<usize> {

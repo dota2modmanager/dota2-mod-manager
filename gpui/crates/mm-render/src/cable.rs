@@ -4,7 +4,8 @@
 
 use crate::assembly::{Assembly, BONES, FRAME, INSTANCES};
 use crate::flock::Filled;
-use crate::model::{IndexBuffer, Mesh, MeshDraw, VertexBuffer, Field};
+use crate::material::{ConstantBlock, Frame};
+use crate::model::{Field, IndexBuffer, Mesh, MeshDraw, VertexBuffer};
 use crate::particle::card::{shown, tint, Tint, DIMMEST, WHITE};
 use crate::particle::math::{v3, V3};
 use crate::particle::state::{Particle, Scope};
@@ -23,6 +24,67 @@ const STRETCH: usize = 32;
 /// DXGI's four floats.
 const FLOATS: u32 = 2;
 
+/// Whether `m_flTextureRepeatsPerSegment` counts per segment or over the whole cable.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Repetition {
+    Particle,
+    Path,
+}
+
+/// Texture repeat and UV offset settings read from `C_OP_RenderCables`.
+// read and unit-tested; not bound until `cables` shader constants/slots are verified against its .vcs
+#[allow(dead_code)]
+struct Repeats {
+    circumference: Number,
+    segment: Number,
+    mode: Repetition,
+    offset_u: Number,
+    offset_v: Number,
+    normal_offset_u: Number,
+}
+
+impl Repeats {
+    fn read(d: &Def) -> Repeats {
+        let mode = match d.text("m_nTextureRepetitionMode") {
+            "TEXTURE_REPETITION_PATH" => Repetition::Path,
+            _ => Repetition::Particle,
+        };
+        Repeats {
+            circumference: d.number("m_flTextureRepeatsCircumference", 1.0),
+            segment: d.number("m_flTextureRepeatsPerSegment", 1.0),
+            mode,
+            offset_u: d.number("m_flColorMapOffsetU", 0.0),
+            offset_v: d.number("m_flColorMapOffsetV", 0.0),
+            normal_offset_u: d.number("m_flNormalMapOffsetU", 0.0),
+        }
+    }
+}
+
+/// A scalar material variable set on the cable (`m_MaterialFloatVars`).
+struct MaterialFloatVar {
+    name: String,
+    input: Number,
+}
+
+impl MaterialFloatVar {
+    fn read(d: &Def) -> Vec<MaterialFloatVar> {
+        d.get("m_MaterialFloatVars")
+            .and_then(|v| v.as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(|v| {
+                let map = v.as_object()?;
+                let entry = Def { map, reading: d.reading };
+                let name = entry.text("m_strVariable");
+                if name.is_empty() {
+                    return None;
+                }
+                Some(MaterialFloatVar { name: name.into(), input: entry.number("m_flInput", 0.0) })
+            })
+            .collect()
+    }
+}
+
 pub struct Cable {
     material: String,
     strength: Strength,
@@ -31,6 +93,10 @@ pub struct Cable {
     color: Vector,
     tint: Tint,
     capped: bool,
+    // read and unit-tested; not bound until `cables` shader constants/slots are verified against its .vcs
+    #[allow(dead_code)]
+    repeats: Repeats,
+    vars: Vec<MaterialFloatVar>,
     spot: Option<Spot>,
 }
 
@@ -38,6 +104,7 @@ struct Spot {
     draw: usize,
     points: usize,
     stretches: usize,
+    constants: Vec<(usize, ConstantBlock)>,
     room: usize,
 }
 
@@ -64,6 +131,8 @@ impl Cable {
             color: d.vector("m_vecColorScale", WHITE),
             tint: tint(d.text("m_nColorBlendType")),
             capped: d.flag("m_bDrawCableCaps", false),
+            repeats: Repeats::read(d),
+            vars: MaterialFloatVar::read(d),
             spot: None,
         })
     }
@@ -82,9 +151,14 @@ impl Cable {
         let (mesh, part) = tube();
         let numbers: Vec<u32> = (0..room as u32).collect();
         let draw = a.scene.draws.len();
-        a.draw(&mesh, &part, &self.material, common, &numbers)?;
+        let constants = if self.vars.is_empty() {
+            a.draw(&mesh, &part, &self.material, common, &numbers)?;
+            Vec::new()
+        } else {
+            a.draw_dynamic(&mesh, &part, &self.material, common, &numbers)?
+        };
         a.scene.draws[draw].instances = 0;
-        self.spot = Some(Spot { draw, points, stretches, room });
+        self.spot = Some(Spot { draw, points, stretches, constants, room });
         Ok(())
     }
 
@@ -98,12 +172,22 @@ impl Cable {
             knots = order.into_iter().map(|p| self.knot(p, s)).collect();
         }
         let (points, stretches) = strung(knots, self.capped, spot.room);
-        give(Filled {
-            draws: spot.draw..spot.draw + 1,
-            // the last record only ends a colour
-            count: (stretches.len() / STRETCH).saturating_sub(1) as u32,
-            buffers: [(spot.points, &points), (spot.stretches, &stretches)],
-        })
+        // the last record only ends a colour
+        let count = (stretches.len() / STRETCH).saturating_sub(1) as u32;
+        let mut extra = Vec::new();
+        if count > 0 && !spot.constants.is_empty() {
+            let clean = |v: f64| if v.is_finite() { v as f32 } else { 0.0 };
+            let mut values: Vec<_> =
+                self.vars.iter().map(|v| (v.name.clone(), [clean(v.input.system(s)); 4])).collect();
+            values.extend(Frame::default().values);
+            let frame = Frame { values, time: s.node().age as f32, ..Frame::default() };
+            for (buffer, block) in &spot.constants {
+                extra.push((*buffer, block.bytes(&frame)?));
+            }
+        }
+        let mut buffers = vec![(spot.points, points.as_slice()), (spot.stretches, stretches.as_slice())];
+        buffers.extend(extra.iter().map(|(b, bytes)| (*b, bytes.as_slice())));
+        give(Filled { draws: spot.draw..spot.draw + 1, count, buffers })
     }
 
     fn knot(&self, p: &Particle, s: &Scope) -> Knot {
@@ -248,5 +332,46 @@ mod tests {
         assert!(strung(vec![knot(1.0), knot(1.0)], true, 8).1.is_empty());
         let (points, stretches) = strung((0..40).map(|i| knot(f64::from(i))).collect(), true, 8);
         assert_eq!((points.len(), stretches.len()), (10 * POINT, 8 * STRETCH));
+    }
+
+    #[test]
+    fn repeat_settings_and_float_vars_default_and_read() {
+        use crate::particle::value::Reading;
+        use serde_json::json;
+
+        let reading = Reading::default();
+        let plain = json!({ "m_hMaterial": "materials/test.vmat" });
+        let cable = Cable::read(&Def { map: plain.as_object().unwrap(), reading: &reading }).unwrap();
+        assert_eq!(cable.repeats.circumference.plain(), Some(1.0));
+        assert_eq!(cable.repeats.segment.plain(), Some(1.0));
+        assert_eq!(cable.repeats.mode, Repetition::Particle);
+        assert_eq!(cable.repeats.offset_u.plain(), Some(0.0));
+        assert_eq!(cable.repeats.offset_v.plain(), Some(0.0));
+        assert_eq!(cable.repeats.normal_offset_u.plain(), Some(0.0));
+        assert!(cable.vars.is_empty());
+
+        let set = json!({
+            "m_hMaterial": "materials/test.vmat",
+            "m_flTextureRepeatsCircumference": { "m_nType": "PF_TYPE_LITERAL", "m_flLiteralValue": -2.0 },
+            "m_flTextureRepeatsPerSegment": { "m_nType": "PF_TYPE_LITERAL", "m_flLiteralValue": 0.5 },
+            "m_nTextureRepetitionMode": "TEXTURE_REPETITION_PATH",
+            "m_flColorMapOffsetU": { "m_nType": "PF_TYPE_LITERAL", "m_flLiteralValue": 0.25 },
+            "m_flColorMapOffsetV": { "m_nType": "PF_TYPE_LITERAL", "m_flLiteralValue": 0.75 },
+            "m_flNormalMapOffsetU": { "m_nType": "PF_TYPE_LITERAL", "m_flLiteralValue": 3.0 },
+            "m_MaterialFloatVars": [
+                {},
+                { "m_strVariable": "$overbright", "m_flInput": { "m_nType": "PF_TYPE_LITERAL", "m_flLiteralValue": 65.0 } }
+            ]
+        });
+        let cable = Cable::read(&Def { map: set.as_object().unwrap(), reading: &reading }).unwrap();
+        assert_eq!(cable.repeats.circumference.plain(), Some(-2.0));
+        assert_eq!(cable.repeats.segment.plain(), Some(0.5));
+        assert_eq!(cable.repeats.mode, Repetition::Path);
+        assert_eq!(cable.repeats.offset_u.plain(), Some(0.25));
+        assert_eq!(cable.repeats.offset_v.plain(), Some(0.75));
+        assert_eq!(cable.repeats.normal_offset_u.plain(), Some(3.0));
+        assert_eq!(cable.vars.len(), 1);
+        assert_eq!(cable.vars[0].name, "$overbright");
+        assert_eq!(cable.vars[0].input.plain(), Some(65.0));
     }
 }

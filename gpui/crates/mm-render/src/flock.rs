@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use crate::animation::{Animations, Stand};
 use crate::assembly::{instance, still, Assembly, Files, BONES, FRAME, INSTANCES};
+use crate::material::{ConstantBlock, Frame};
 use crate::model::Model;
 use crate::particle::card::{shown, tint, Tint, DIMMEST, WHITE};
 use crate::particle::math::{hash, Quat, UP, V3};
@@ -30,12 +31,21 @@ pub struct Carved {
 impl Carved {
     pub fn read(files: &Files, path: &str) -> Option<Carved> {
         let file = (files.game)(&format!("{path}_c"))?;
-        let mut model = Model::read(&file).ok()?;
+        let model = Model::read(&file).ok()?;
+        Self::from_model(model, Animations::read(&file).unwrap_or_default())
+    }
+
+    fn from_model(mut model: Model, motions: Animations) -> Option<Carved> {
         let groups = model.mesh_groups;
-        model.meshes.retain(|m| m.shown(groups));
+        if model.meshes.iter().any(|m| m.shown(groups)) {
+            model.meshes.retain(|m| m.shown(groups));
+        } else {
+            // some particle models (e.g. Earthshaker's TI9 rocks) default every bodygroup to empty
+            model.meshes.retain(|m| m.near());
+        }
         // a face this small is not seen to move
         model.meshes.iter_mut().for_each(|m| m.face = None);
-        (!model.meshes.is_empty()).then(|| Carved { model, motions: Animations::read(&file).unwrap_or_default() })
+        (!model.meshes.is_empty()).then_some(Carved { model, motions })
     }
 
     /// Its bones at a frame of a sequence; with no such motion as it was made.
@@ -53,7 +63,46 @@ struct Spot {
     draws: Range<usize>,
     bones: usize,
     instances: usize,
+    /// Constant buffers driven by `m_MaterialVars`, shared across all instances of a draw.
+    constants: Vec<(usize, ConstantBlock)>,
     room: usize,
+}
+
+/// A material variable driven by a particle field (`m_MaterialVars`).
+#[derive(Debug, Clone, PartialEq)]
+struct MaterialVar {
+    name: String,
+    field: u8,
+}
+
+impl MaterialVar {
+    fn read(d: &Def) -> Vec<MaterialVar> {
+        d.get("m_MaterialVars")
+            .and_then(|v| v.as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(|v| {
+                let map = v.as_object()?;
+                let entry = Def { map, reading: d.reading };
+                let name = entry.text("m_strVariable");
+                if name.is_empty() {
+                    return None;
+                }
+                // files that omit m_nVariableField write to field 18 (FLOAT)
+                Some(MaterialVar { name: name.into(), field: entry.field("m_nVariableField", field::FLOAT) })
+            })
+            .collect()
+    }
+
+    fn value(&self, p: &Particle) -> [f32; 4] {
+        let clean = |v: f64| if v.is_finite() { v as f32 } else { 0.0 };
+        if field::is_vector(self.field) {
+            let v = p.now.vector(self.field);
+            [clean(v.x), clean(v.y), clean(v.z), 0.0]
+        } else {
+            [clean(p.now.number(self.field)); 4]
+        }
+    }
 }
 
 struct Kind {
@@ -100,13 +149,15 @@ pub struct Flock {
     paced: Option<u8>,
     /// What names the frame, for one that does not run on by itself.
     frame: Option<u8>,
+    /// Material variables driven by particle attributes (`m_MaterialVars`).
+    vars: Vec<MaterialVar>,
 }
 
-/// What of a flock goes to the GPU: for which draws, how many, and the beginnings of two buffers.
+/// What of a flock goes to the GPU: for which draws, how many, and the beginnings of its buffers.
 pub struct Filled<'a> {
     pub draws: Range<usize>,
     pub count: u32,
-    pub buffers: [(usize, &'a [u8]); 2],
+    pub buffers: Vec<(usize, &'a [u8])>,
 }
 
 impl Flock {
@@ -152,6 +203,7 @@ impl Flock {
             frame: d
                 .flag("m_bManualAnimFrame", false)
                 .then(|| d.field("m_nManualFrameField", field::FRAME)),
+            vars: MaterialVar::read(d),
         })
     }
 
@@ -173,6 +225,7 @@ impl Flock {
             // the look is one for all of them: nothing in the game gives each its own
             let look = self.look.plain().unwrap_or(0.0).max(0.0) as usize;
             let first = a.scene.draws.len();
+            let mut constants = Vec::new();
             for (i, mesh) in model.meshes.iter().enumerate() {
                 let numbers: Vec<u32> = (0..room).map(|n| (n * model.meshes.len() + i) as u32).collect();
                 for draw in &mesh.draws {
@@ -180,12 +233,17 @@ impl Flock {
                         Some(name) => name,
                         None => model.material(&draw.material, look),
                     };
-                    whole = whole.and(a.draw(mesh, draw, name, common.clone(), &numbers));
+                    let res = if self.vars.is_empty() {
+                        a.draw(mesh, draw, name, common.clone(), &numbers)
+                    } else {
+                        a.draw_dynamic(mesh, draw, name, common.clone(), &numbers).map(|u| constants.extend(u))
+                    };
+                    whole = whole.and(res);
                 }
             }
             let draws = first..a.scene.draws.len();
             a.scene.draws[draws.clone()].iter_mut().for_each(|d| d.instances = 0);
-            kind.spot = Some(Spot { draws, bones, instances, room });
+            kind.spot = Some(Spot { draws, bones, instances, constants, room });
         }
         whole
     }
@@ -251,13 +309,14 @@ impl Flock {
         let (there, seed) = (self.strength.now(s) > 0.0, s.node().seed);
         for (i, kind) in self.kinds.iter().enumerate() {
             let Some(spot) = &kind.spot else { continue };
-            let (mut bones, mut instances, mut count) = (Vec::new(), Vec::new(), 0);
+            let (mut bones, mut instances, mut count, mut first) = (Vec::new(), Vec::new(), 0, None);
             for p in ps.iter().filter(|p| there && self.pick(p, seed) == i) {
                 let alpha = p.now.alpha * p.now.alpha2 * self.alpha.get(p, s);
                 if count == spot.room || alpha.is_nan() || alpha < DIMMEST {
                     continue;
                 }
                 let Some(root) = self.placed(p, s) else { continue };
+                first.get_or_insert(p);
                 let (sequence, frame) = self.moment(&kind.carved, p, s);
                 let stands = kind.carved.stands(sequence, frame);
                 let color = self.painted(p, s, alpha);
@@ -269,11 +328,19 @@ impl Flock {
                 }
                 count += 1;
             }
-            give(Filled {
-                draws: spot.draws.clone(),
-                count: count as u32,
-                buffers: [(spot.bones, &bones), (spot.instances, &instances)],
-            })?;
+            let mut extra = Vec::new();
+            // material constants are per draw, so the first drawn particle sets them for the mesh
+            if let Some(p) = first.filter(|_| !spot.constants.is_empty()) {
+                let mut values: Vec<_> = self.vars.iter().map(|v| (v.name.clone(), v.value(p))).collect();
+                values.extend(Frame::default().values);
+                let frame = Frame { values, time: s.node().age as f32, ..Frame::default() };
+                for (buffer, block) in &spot.constants {
+                    extra.push((*buffer, block.bytes(&frame)?));
+                }
+            }
+            let mut buffers = vec![(spot.bones, bones.as_slice()), (spot.instances, instances.as_slice())];
+            buffers.extend(extra.iter().map(|(b, bytes)| (*b, bytes.as_slice())));
+            give(Filled { draws: spot.draws.clone(), count: count as u32, buffers })?;
         }
         Ok(())
     }
@@ -281,4 +348,79 @@ impl Flock {
 
 fn put(out: &mut Vec<u8>, matrices: &[Rows]) {
     out.extend(matrices.as_flattened().iter().flat_map(|v| v.to_le_bytes()));
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::model::Mesh;
+    use crate::particle::math::v3;
+    use crate::particle::state::Fields;
+    use crate::particle::value::Reading;
+
+    fn mesh(name: &str, lod_mask: u64, group_mask: u64) -> Mesh {
+        Mesh { name: name.into(), lod_mask, group_mask, ..Mesh::default() }
+    }
+
+    #[test]
+    fn material_vars_read_explicit_and_default_fields_and_skip_empty_entries() {
+        let raw = json!({
+            "m_ModelList": [{ "m_model": "models/test.vmdl" }],
+            "m_MaterialVars": [
+                { "m_strVariable": "$HEIGHT" },
+                { "m_strVariable": "$ALPHA", "m_nVariableField": 26 },
+                { "m_strVariable": "$COLOR", "m_nVariableField": 6 },
+                {}
+            ]
+        });
+        let reading = Reading::default();
+        let d = Def { map: raw.as_object().unwrap(), reading: &reading };
+        let dummy = Rc::new(Carved { model: Model::default(), motions: Animations::default() });
+        let flock = Flock::read(&d, &mut |_| Some(dummy.clone())).unwrap();
+        assert_eq!(
+            flock.vars,
+            vec![
+                MaterialVar { name: "$HEIGHT".into(), field: field::FLOAT },
+                MaterialVar { name: "$ALPHA".into(), field: field::FLOAT1 },
+                MaterialVar { name: "$COLOR".into(), field: field::COLOR },
+            ]
+        );
+
+        let mut fields = Fields::default();
+        fields.set(field::FLOAT, 0.5);
+        fields.set(field::FLOAT1, 0.25);
+        fields.put(field::COLOR, v3(0.2, 0.4, 0.8));
+        let p = Particle::new(fields, 0, 0.0);
+        assert_eq!(flock.vars[0].value(&p), [0.5; 4]);
+        assert_eq!(flock.vars[1].value(&p), [0.25; 4]);
+        assert_eq!(flock.vars[2].value(&p), [0.2, 0.4, 0.8, 0.0]);
+    }
+
+    #[test]
+    fn carved_falls_back_to_near_meshes_when_default_bodygroups_hide_everything() {
+        let rock = Model {
+            mesh_groups: 0x15,
+            meshes: vec![
+                mesh("rock_04", 0xff, 0x2),
+                mesh("rock_05", 0xff, 0x8),
+                mesh("rock_06", 0xff, 0x20),
+                mesh("rock_far", 0x2, 0x40),
+            ],
+            ..Model::default()
+        };
+        let carved = Carved::from_model(rock, Animations::default()).unwrap();
+        let names: Vec<&str> = carved.model.meshes.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["rock_04", "rock_05", "rock_06"]);
+
+        let normal = Model {
+            mesh_groups: 0x3,
+            meshes: vec![mesh("shown_a", 0x3, 0x1), mesh("shown_b", 0x3, 0x2), mesh("hidden", 0x3, 0x4)],
+            ..Model::default()
+        };
+        let carved = Carved::from_model(normal, Animations::default()).unwrap();
+        let names: Vec<&str> = carved.model.meshes.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["shown_a", "shown_b"]);
+    }
 }

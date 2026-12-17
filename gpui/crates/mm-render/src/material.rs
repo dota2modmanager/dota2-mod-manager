@@ -17,10 +17,42 @@ const SAMPLERS: u32 = 14;
 /// What the game filters textures with unless a shader asks otherwise; its setting goes up to 16.
 const ANISOTROPY: f32 = 4.0;
 
+#[derive(Clone)]
 pub struct Material {
     given: NativeMaterial,
     /// Parameters a program of the material's own works out.
     expressions: Vec<Expression>,
+}
+
+/// What a stage needs to rebuild its constant buffer when dynamic material attributes change.
+#[derive(Clone)]
+pub struct ConstantBlock {
+    material: Material,
+    variables: Vec<Variable>,
+    features: Vec<String>,
+    places: Vec<(usize, u16)>,
+    size: usize,
+}
+
+impl ConstantBlock {
+    pub fn is_empty(&self) -> bool {
+        self.size == 0
+    }
+
+    /// True when a constant may read `Frame::values` or `Frame::time`.
+    pub fn is_dynamic(&self) -> bool {
+        !self.material.expressions.is_empty()
+            || self.places.iter().any(|&(index, _)| {
+                self.variables.get(index).is_some_and(|v| !v.from_code.is_empty() || v.expression.is_some())
+            })
+    }
+
+    pub fn bytes(&self, frame: &Frame) -> Result<Vec<u8>> {
+        let given = Given { material: &self.material, variables: &self.variables, features: &self.features, frame };
+        let mut out = vec![0; self.size];
+        fill_constants(&mut out, &self.places, &given)?;
+        Ok(out)
+    }
 }
 
 /// What the game's code decides and the material does not.
@@ -90,6 +122,24 @@ impl Material {
 
     /// `features` is the list out of the shader's `_features.vcs`.
     pub fn program(&self, shader: &ShaderFile, features: &[String], frame: &Frame) -> Result<Program> {
+        let (out, _) = self.build(shader, features, frame)?;
+        Ok(out)
+    }
+
+    /// Like `program`, and keeps what is needed to refill the constant buffer each frame.
+    pub fn stage(&self, shader: &ShaderFile, features: &[String], frame: &Frame) -> Result<(Program, ConstantBlock)> {
+        let (out, places) = self.build(shader, features, frame)?;
+        let block = ConstantBlock {
+            material: self.clone(),
+            variables: shader.variables().to_vec(),
+            features: features.to_vec(),
+            places,
+            size: out.constants.len(),
+        };
+        Ok((out, block))
+    }
+
+    fn build(&self, shader: &ShaderFile, features: &[String], frame: &Frame) -> Result<(Program, Vec<(usize, u16)>)> {
         let wanted = |c: &Combo| match c.feature.and_then(|f| features.get(f)) {
             Some(f) => self.switch(f),
             None => frame.switches.iter().find(|s| s.0 == c.name).map_or(c.min, |s| s.1),
@@ -105,23 +155,14 @@ impl Material {
             samplers: vec![],
             inputs: variant.inputs.to_vec(),
         };
+        let mut places = Vec::new();
         for place in variant.places {
             let Some(v) = shader.variables().get(place.variable) else {
                 return Err(Error::Material("the shader uses a variable it does not list".into()));
             };
             let Some(at) = place.at else { continue };
             match v.register {
-                Register::Integer | Register::Float => {
-                    let value = given.value(v)?;
-                    for (i, x) in value.into_iter().take(v.components).enumerate() {
-                        let from = (usize::from(at) + i) * 4;
-                        let Some(to) = out.constants.get_mut(from..from + 4) else {
-                            return Err(Error::Material(format!("{} lies past the constants", v.name)));
-                        };
-                        let integer = v.register == Register::Integer;
-                        to.copy_from_slice(&if integer { (x as i32).to_le_bytes() } else { x.to_le_bytes() });
-                    }
-                }
+                Register::Integer | Register::Float => places.push((place.variable, at)),
                 Register::Texture => out.textures.push(TextureSlot {
                     set: place.set,
                     binding: TEXTURES + u32::from(at),
@@ -140,7 +181,8 @@ impl Material {
                 Register::Other => {}
             }
         }
-        Ok(out)
+        fill_constants(&mut out.constants, &places, &given)?;
+        Ok((out, places))
     }
 
     fn texture(&self, v: &Variable) -> TextureFrom {
@@ -152,6 +194,24 @@ impl Material {
             _ => TextureFrom::Plain(v.default),
         }
     }
+}
+
+fn fill_constants(out: &mut [u8], places: &[(usize, u16)], given: &Given) -> Result<()> {
+    for &(index, at) in places {
+        let Some(v) = given.variables.get(index) else {
+            return Err(Error::Material("the shader uses a variable it does not list".into()));
+        };
+        let value = given.value(v)?;
+        for (i, x) in value.into_iter().take(v.components).enumerate() {
+            let from = (usize::from(at) + i) * 4;
+            let Some(to) = out.get_mut(from..from + 4) else {
+                return Err(Error::Material(format!("{} lies past the constants", v.name)));
+            };
+            let integer = v.register == Register::Integer;
+            to.copy_from_slice(&if integer { (x as i32).to_le_bytes() } else { x.to_le_bytes() });
+        }
+    }
+    Ok(())
 }
 
 struct Given<'a> {
@@ -246,4 +306,54 @@ fn set_state(s: &mut Sampler, v: &Variable) -> Result<()> {
         _ => {}
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn var(name: &str, components: usize, default: [f32; 4]) -> Variable {
+        Variable {
+            name: name.into(),
+            register: Register::Float,
+            components,
+            default,
+            from_code: String::new(),
+            expression: None,
+            bits: 0,
+        }
+    }
+
+    fn read_attr(name: &str) -> Vec<u8> {
+        let mut code = vec![0x19];
+        code.extend(attribute_token(name).to_le_bytes());
+        code.push(0x00);
+        code
+    }
+
+    #[test]
+    fn a_constant_block_recomputes_dynamic_expressions_from_frame_values() {
+        let material = Material {
+            given: NativeMaterial::default(),
+            expressions: vec![
+                Expression { name: "g_flDetailBlendFactor".into(), code: read_attr("$BLEND") },
+                Expression { name: "g_vSpecularColor".into(), code: read_attr("$SPECULAR") },
+            ],
+        };
+        let block = ConstantBlock {
+            material,
+            variables: vec![var("g_flDetailBlendFactor", 1, [0.0; 4]), var("g_vSpecularColor", 3, [1.0; 4])],
+            features: vec![],
+            places: vec![(0, 0), (1, 1)],
+            size: 16,
+        };
+        assert!(block.is_dynamic());
+        let frame = Frame {
+            values: vec![("$BLEND".into(), [0.75; 4]), ("$SPECULAR".into(), [0.2, 0.4, 0.6, 0.0])],
+            ..Frame::default()
+        };
+        let bytes = block.bytes(&frame).unwrap();
+        let floats: Vec<f32> = bytes.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
+        assert_eq!(floats, [0.75, 0.2, 0.4, 0.6]);
+    }
 }

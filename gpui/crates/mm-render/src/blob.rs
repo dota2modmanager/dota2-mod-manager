@@ -110,7 +110,7 @@ impl Blob {
         give(Filled {
             draws: spot.draw..spot.draw + 1,
             count,
-            buffers: [(spot.corners, &corners), (spot.indices, &indices)],
+            buffers: vec![(spot.corners, &corners), (spot.indices, &indices)],
         })
     }
 }
