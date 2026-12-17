@@ -49,6 +49,8 @@ use previews::{Previews, Slot};
 use text_input::TextInput;
 use theme::*;
 
+gpui::actions!(mm_gpui, [Quit]);
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Page {
     Home,
@@ -785,7 +787,7 @@ impl Render for Shell {
             Page::Settings => self.settings_page(window, cx).into_any_element(),
             Page::Items => self.items_page(window, cx),
             Page::Workshop => self.studio_page(cx).into_any_element(),
-            Page::Presets => self.presets_page(cx).into_any_element(),
+            Page::Presets => self.presets_page(window, cx).into_any_element(),
             Page::Profile => self.profile_page(cx),
             Page::Event => self.event_page(cx),
         };
@@ -976,6 +978,25 @@ fn main() {
     application().with_assets(assets::Assets).run(|cx: &mut App| {
         load_fonts(cx);
         text_input::bind_keys(cx);
+        cx.on_action(|_: &Quit, cx| cx.quit());
+        // macOS: Cmd+Q and the app menu must always quit completely, even with runInBackground on
+        // (matching Electron's before-quit -> app.quit() in src/main.ts and src/tray.ts).
+        if cfg!(target_os = "macos") {
+            cx.bind_keys([gpui::KeyBinding::new("cmd-q", Quit, None)]);
+            cx.set_menus(vec![gpui::Menu {
+                name: "Dota 2 Mod Manager".into(),
+                items: vec![gpui::MenuItem::action(L!("Выйти"), Quit)],
+                disabled: false,
+            }]);
+        }
+        // Closing the only window quits cleanly; on macOS GPUI otherwise keeps a windowless app
+        // alive in the Dock with no tray or reopen handler.
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
         let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
         cx.open_window(
             WindowOptions {

@@ -2,9 +2,14 @@
 //! catalog mods by category, a hero's items under the hero's portrait, other looks by their slot.
 //! The sorting is pure and tested; the pictures come from the library and the game as the strip does.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, SharedString};
 use serde_json::Value;
 
+use super::presets::tip;
+use super::widgets::{btn, Btn, Size};
 use crate::i18n::plural;
 use crate::icons::icon;
 use crate::theme::*;
@@ -170,9 +175,10 @@ pub fn look_entry(slot: &str, name: &str) -> InsideEntry {
 impl Shell {
     /// views/presets.ts ownCard's inside: installed mods, absent members, then the looks it puts on.
     pub fn own_inside_entries(&self, p: &Value) -> Vec<InsideEntry> {
+        let by_id: HashMap<&str, &crate::data::Installed> = self.installed.iter().map(|m| (m.id.as_str(), m)).collect();
         let mut out = vec![];
         for mid in p["modIds"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-            if let Some(m) = self.installed.iter().find(|m| m.id == mid) {
+            if let Some(m) = by_id.get(mid) {
                 out.push(InsideEntry::Mod {
                     category: m.category_id.clone(),
                     item: InsideItem { name: m.name.to_string(), preview: m.preview.clone(), item: None, glyph: cat_icon(&m.category_id), absent: false, hint: None },
@@ -217,16 +223,26 @@ impl Shell {
     }
 
     /// PresetInside.tsx: the collapsible "Что внутри" under a card, own or published.
-    pub fn preset_inside_view(&mut self, entries: Vec<InsideEntry>, id: &str, cx: &mut Context<Self>) -> AnyElement {
+    /// Entries are only built and sorted once the fold is opened, then cached per card id so
+    /// scrolling never rescans the catalog or installed list.
+    pub fn preset_inside_view(
+        &mut self,
+        id: &str,
+        build_entries: impl FnOnce(&Self) -> Vec<InsideEntry>,
+        avail_w: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let open = self.preset_ui.inside_open.contains(id);
         let toggle_id = id.to_string();
         let summary = div()
             .id(SharedString::from(format!("inside-toggle-{id}")))
+            .self_start()
             .flex()
             .items_center()
-            .gap(px(6.))
+            .gap(px(4.))
             .mt(px(10.))
-            .text_size(px(12.5))
+            .py(px(3.))
+            .text_size(px(12.))
             .text_color(muted())
             .cursor_pointer()
             .hover(|s| s.text_color(text()))
@@ -241,7 +257,14 @@ impl Shell {
         if !open {
             return div().flex().flex_col().child(summary).into_any_element();
         }
-        let model = inside_model(entries, &self.catalog);
+        let model = match self.preset_ui.inside_cache.get(id) {
+            Some(m) => m.clone(),
+            None => {
+                let built = Arc::new(inside_model(build_entries(self), &self.catalog));
+                self.preset_ui.inside_cache.insert(id.to_string(), built.clone());
+                built
+            }
+        };
         let all_heroes = self.preset_ui.inside_all_heroes.contains(id);
         let hero_count = model.heroes.len();
         let item_count: usize = model.heroes.iter().map(|h| h.items.len()).sum();
@@ -251,8 +274,14 @@ impl Shell {
         let cats: Vec<AnyElement> = model
             .groups
             .iter()
-            .map(|g| {
-                let mods: Vec<AnyElement> = g.items.iter().map(|it| self.inside_mod_tile(it, cx)).collect();
+            .enumerate()
+            .map(|(gi, g)| {
+                let mods: Vec<AnyElement> = g
+                    .items
+                    .iter()
+                    .enumerate()
+                    .map(|(ii, it)| self.inside_mod_tile(it, format!("imod-{id}-{gi}-{ii}"), cx))
+                    .collect();
                 div()
                     .flex()
                     .flex_col()
@@ -262,7 +291,14 @@ impl Shell {
             })
             .collect();
 
-        let heroes: Vec<AnyElement> = model.heroes.iter().take(shown_heroes).map(|h| self.inside_hero_block(h, cx)).collect();
+        let heroes: Vec<AnyElement> = model
+            .heroes
+            .iter()
+            .take(shown_heroes)
+            .enumerate()
+            .map(|(hi, h)| self.inside_hero_block(h, id, hi, cx))
+            .collect();
+        let hero_cols = (((avail_w + 8.) / (300. + 8.)).floor() as u16).max(1);
         let heroes_word = format!(
             "{item_count} {} · {hero_count} {}",
             plural(item_count as i64, "предмет", "предмета", "предметов"),
@@ -286,23 +322,13 @@ impl Shell {
                                 .flex()
                                 .flex_col()
                                 .child(self.group_head("checkroom", &L!("Вещи на героях"), &heroes_word))
-                                .child(div().mt(px(8.)).flex().flex_wrap().gap(px(8.)).children(heroes))
+                                .child(div().mt(px(8.)).grid().grid_cols(hero_cols).gap(px(8.)).children(heroes))
                                 .when(hero_count > HEROES_FIRST, |d| {
                                     let label = if all_heroes { L!("Свернуть") } else { L!("Показать всех героев (ещё {0})", hero_count - HEROES_FIRST) };
                                     d.child(
-                                        div()
-                                            .id(SharedString::from(format!("inside-more-{more_id}")))
+                                        btn(SharedString::from(format!("inside-more-{more_id}")), Btn::Ghost, Size::Xs, None, label)
                                             .mt(px(8.))
                                             .self_start()
-                                            .px(px(10.))
-                                            .py(px(4.))
-                                            .rounded_full()
-                                            .text_size(px(12.))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(muted())
-                                            .cursor_pointer()
-                                            .hover(|s| s.bg(surface()).text_color(text()))
-                                            .child(label)
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 if !this.preset_ui.inside_all_heroes.remove(&more_id) {
                                                     this.preset_ui.inside_all_heroes.insert(more_id.clone());
@@ -331,10 +357,23 @@ impl Shell {
             .child(div().text_color(muted()).font_weight(FontWeight::MEDIUM).child(n.to_string()))
     }
 
+    /// PresetInside.tsx Tile title: absent mark, or slot hint, or the name itself.
+    fn inside_tile_title(item: &InsideItem) -> String {
+        if item.absent {
+            format!("{} — {}", item.name, L!("не установлен"))
+        } else if let Some(hint) = &item.hint {
+            format!("{} · {hint}", item.name)
+        } else {
+            item.name.clone()
+        }
+    }
+
     /// presets.css .inside-mod: a cover with its name under it, 112 px wide.
-    fn inside_mod_tile(&mut self, item: &InsideItem, cx: &mut Context<Self>) -> AnyElement {
+    fn inside_mod_tile(&mut self, item: &InsideItem, elem_id: String, cx: &mut Context<Self>) -> AnyElement {
         let pic = self.inside_pic(item, 112., 70., RADIUS_XS, bg_elev(), cx);
+        let title = Self::inside_tile_title(item);
         div()
+            .id(SharedString::from(elem_id))
             .w(px(112.))
             .flex_none()
             .flex()
@@ -342,6 +381,7 @@ impl Shell {
             .gap(px(4.))
             .min_w_0()
             .when(item.absent, |d| d.opacity(0.45))
+            .tooltip(tip(title))
             .child(pic)
             .child(
                 div()
@@ -349,14 +389,17 @@ impl Shell {
                     .text_color(muted())
                     .line_height(gpui::relative(1.3))
                     .line_clamp(2)
+                    .when(item.absent, |d| d.line_through())
                     .child(item.name.clone()),
             )
             .into_any_element()
     }
 
     /// presets.css .inside-item: a hero's item, its picture only (the name is its tooltip).
-    fn inside_item_tile(&mut self, item: &InsideItem, cx: &mut Context<Self>) -> AnyElement {
-        self.inside_pic(item, 44., 30., 4., surface(), cx)
+    fn inside_item_tile(&mut self, item: &InsideItem, elem_id: String, cx: &mut Context<Self>) -> AnyElement {
+        let title = Self::inside_tile_title(item);
+        let pic = self.inside_pic(item, 44., 30., 4., surface(), cx);
+        div().id(SharedString::from(elem_id)).w(px(44.)).flex_none().tooltip(tip(title)).child(pic).into_any_element()
     }
 
     fn inside_pic(&mut self, item: &InsideItem, w: f32, h: f32, radius: f32, bg: gpui::Rgba, cx: &mut Context<Self>) -> AnyElement {
@@ -385,16 +428,20 @@ impl Shell {
     }
 
     /// presets.css .inside-hero: the portrait and name, then the items in body order.
-    fn inside_hero_block(&mut self, h: &InsideHero, cx: &mut Context<Self>) -> AnyElement {
+    fn inside_hero_block(&mut self, h: &InsideHero, card_id: &str, hi: usize, cx: &mut Context<Self>) -> AnyElement {
         let pic = match self.portrait(&h.hero, cx) {
             Some(img) => crate::cover_of(Some(img), gpui::Corners::all(px(4.))),
             None => icon("person", 15.).text_color(faint()).into_any_element(),
         };
         let name = mm_core::hero_names::display_name(&h.hero);
-        let items: Vec<AnyElement> = h.items.iter().map(|it| self.inside_item_tile(it, cx)).collect();
+        let items: Vec<AnyElement> = h
+            .items
+            .iter()
+            .enumerate()
+            .map(|(ii, it)| self.inside_item_tile(it, format!("iitem-{card_id}-{hi}-{ii}"), cx))
+            .collect();
         div()
-            .flex_1()
-            .min_w(px(300.))
+            .min_w_0()
             .bg(bg_elev())
             .rounded(px(RADIUS_SM))
             .px(px(10.))
@@ -410,7 +457,7 @@ impl Shell {
                             .flex().items_center().justify_center().child(pic),
                     )
                     .child(div().flex_1().min_w_0().truncate().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(name))
-                    .child(div().text_size(px(12.)).text_color(muted()).child(h.items.len().to_string())),
+                    .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(muted()).child(h.items.len().to_string())),
             )
             .child(div().flex().flex_wrap().gap(px(4.)).children(items))
             .into_any_element()

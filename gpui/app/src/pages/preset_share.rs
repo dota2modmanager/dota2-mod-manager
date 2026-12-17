@@ -4,7 +4,8 @@
 //! reference and what as bytes, so a 190 MB file is a choice and not a surprise. The picture
 //! (picture.ts) is not ported. This file also holds PresetUi, the presets screen's whole state.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use gpui::{div, prelude::*, px, AnyElement, ClipboardItem, Context, Entity, FontWeight};
 use serde_json::{json, Value};
@@ -55,6 +56,14 @@ pub struct PresetUi {
     /// PresetInside.tsx: which cards are open, and which show all their heroes
     pub inside_open: HashSet<String>,
     pub inside_all_heroes: HashSet<String>,
+    /// built once per open card while data is unchanged, so scrolling never re-sorts or scans
+    pub inside_cache: HashMap<String, Arc<super::preset_inside::InsideModel>>,
+    /// own/shared presets cache, keyed by (own_rev, lib_gen, cat_count, mod_count, lang)
+    pub own_rev: u64,
+    pub own_cache_key: (u64, u64, usize, usize, u8),
+    pub own_cache: Vec<Arc<super::presets::CachedPreset>>,
+    /// virtualised list state for the whole presets page (presets.rs)
+    pub list: Option<super::presets::PresetListState>,
     /// the card's right-button menu (preset_menu.rs)
     pub menu: Option<PresetMenu>,
     /// the share window (this file)
