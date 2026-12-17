@@ -44,6 +44,9 @@ struct Pose {
     zoom: f32,
 }
 
+/// How much wider than tall the renderer takes a stage to be (prop.rs SHAPE).
+const FRAMED: f32 = 1.3;
+
 /// orbit.ts orbit(): the game's x toward the player, y to the right, z up.
 #[derive(Clone, Debug)]
 pub struct Orbit {
@@ -66,6 +69,14 @@ impl Orbit {
         let target = [px + look[0] * distance, py + look[1] * distance, pz + look[2] * distance];
         let home = Pose { target, tilt: pitch, zoom: 1. };
         Orbit { camera, distance, view: (-yaw.cos(), -yaw.sin()), home, now: home }
+    }
+
+    /// Farther back, for a stage narrower than the scene was framed for: all of it stays in sight.
+    pub fn framed(mut self, width: f32, height: f32) -> Orbit {
+        if width > 0. && height > 0. {
+            self.distance *= (FRAMED / (width / height)).max(1.);
+        }
+        self
     }
 
     pub fn tilt(&mut self, by: f32) {
@@ -283,6 +294,15 @@ mod tests {
 
     fn cam() -> GameCamera {
         GameCamera { position: [-500., 0., 200.], angles: [20., 0., 0.], fov: 40. }
+    }
+
+    #[test]
+    fn a_narrow_stage_sends_the_camera_back_and_a_wide_one_does_not() {
+        let o = Orbit::new(cam());
+        assert_eq!(o.clone().framed(1600., 900.).at(), o.at());
+        assert_eq!(o.clone().framed(0., 0.).at(), o.at());
+        let narrow = o.clone().framed(420., 630.);
+        assert!((narrow.distance / o.distance - 1.95).abs() < 0.01 && narrow.is_home());
     }
 
     #[test]

@@ -216,7 +216,7 @@ pub struct Hero3d {
     models: (Vec<String>, usize),
     empty: bool,
     /// Whose creatures the player wanted there or gone.
-    wants_beside: Option<(String, bool)>,
+    wants_beside: Option<(String, bool, Vec<Value>)>,
     beside: Option<bool>,
     prepared: bool,
     keys: Keys,
@@ -660,6 +660,10 @@ impl Shell {
                 match r {
                     Ok(o) => {
                         let mut orbit = Orbit::new(o.camera);
+                        // a hero alone is framed as the game frames it
+                        if o.beside == Some(true) || !o.models.0.is_empty() {
+                            orbit = orbit.framed(this.hero3d.size.0, this.hero3d.size.1);
+                        }
                         if let Some(now) = this.hero3d.orbit.as_ref().filter(|o| !o.is_home()) {
                             orbit.restore(now.state());
                         }
@@ -813,8 +817,9 @@ impl Shell {
         let paint = self.paint.is_open().then(|| Paint { values: self.paint.values(), worn: self.paint.worn.clone(), art: self.paint.art_version });
         // a drawing on a texture shows with no colour picked
         let paint = paint.filter(|p| !p.values.is_empty() || !self.paint.model.art_keys.is_empty());
-        let beside = self.hero3d.wants_beside.as_ref().filter(|w| w.0 == hero).map(|w| w.1);
-        let subject = Subject::Hero { hero: hero.to_string(), slots: slots_of(self, hero), gems: gems_of(self, hero), paint, beside, kept: kept_of(self, hero) };
+        let slots = slots_of(self, hero);
+        let beside = self.hero3d.wants_beside.as_ref().filter(|w| w.0 == hero && (w.1 || w.2 == slots)).map(|w| w.1);
+        let subject = Subject::Hero { hero: hero.to_string(), slots, gems: gems_of(self, hero), paint, beside, kept: kept_of(self, hero) };
         self.stage3d(subject, fallback, Look { note: L!("Читаю героя и шейдеры из игры…"), cover: false }, window, cx)
     }
 
@@ -1028,7 +1033,9 @@ impl Shell {
         let beside = h.beside.map(|on| {
             let kind = if on { Btn::Primary } else { Btn::Ghost };
             btn("hero3dBeside", kind, Size::Sm, Some("pets"), L!("Облики и призывы")).on_click(cx.listener(move |this, _, _, cx| {
-                this.hero3d.wants_beside = this.hero3d.want.as_ref().map(|w| (w.0.clone(), !on));
+                // sent away, they come back with the next item picked for one of them
+                this.hero3d.wants_beside =
+                    this.hero3d.want.as_ref().map(|w| (w.0.clone(), !on, slots_of(this, &w.0)));
                 // the camera finds its place for those who are there now
                 this.hero3d.orbit = None;
                 cx.notify();
