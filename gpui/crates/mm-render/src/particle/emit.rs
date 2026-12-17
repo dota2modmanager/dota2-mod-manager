@@ -56,7 +56,7 @@ enum Kind {
     Keep { count: Number, start: Number, rate: Number, owed: f64 },
     Flow { rate: Number, flow: Flow },
     Noise { scale: Number, low: Number, high: Number, offset: f64, flow: Flow },
-    Burst { count: Number, start: Number, snapshot: i32, done: bool },
+    Burst { count: Number, start: Number, snapshot: i32, parent_scale: Number, done: bool },
 }
 
 /// What of the parent's particles an emitter answers.
@@ -104,6 +104,7 @@ impl Emitter {
                 count: d.number("m_nParticlesToEmit", 100.0),
                 start: d.number("m_flStartTime", 0.0),
                 snapshot: d.int("m_nSnapshotControlPoint", -1),
+                parent_scale: d.number("m_flParentParticleScale", 0.0),
                 done: false,
             },
             _ => return None,
@@ -193,14 +194,26 @@ impl Emitter {
                 };
                 flow.step(s, rate, &mut ages);
             }
-            Kind::Burst { count, start, snapshot, done } => {
+            Kind::Burst { count, start, snapshot, parent_scale, done } => {
                 let late = s.node().age - s.node().start - start.system(s);
                 if *done || late < 0.0 {
                     return ages;
                 }
                 *done = true;
                 let points = (*snapshot >= 0).then(|| s.snapshot(*snapshot)).flatten();
-                let count = points.map_or_else(|| count.system(s).max(0.0) as usize, |p| p.points.len());
+                let count = points.map_or_else(
+                    || {
+                        let mut n = count.system(s);
+                        let scale = parent_scale.system(s);
+                        if scale != 0.0 {
+                            if let Some(parent) = s.node().parent {
+                                n *= scale * s.world.nodes[parent].particles.len() as f64;
+                            }
+                        }
+                        if n.is_finite() { n.max(0.0) as usize } else { 0 }
+                    },
+                    |p| p.points.len(),
+                );
                 ages.resize(count.min(max), late);
             }
         }

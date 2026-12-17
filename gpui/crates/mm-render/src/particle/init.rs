@@ -5,7 +5,7 @@ use super::born::{
     at_height, epitrochoid, from_snapshot, on_snapshot, ring, scalar_to_vector, sequential_path, sphere,
     velocity_from_point, ZERO,
 };
-use super::math::{lerp, perlin, perlin3, remap, saturate, v3, value_noise, Quat, FORWARD, ONE, UP, V3};
+use super::math::{hash, lerp, perlin, perlin3, remap, saturate, v3, value_noise, Quat, FORWARD, ONE, UP, V3};
 use super::op;
 use super::state::{field, Hold, Particle, Scope};
 use super::value::{along, Def, Method, Number, Path};
@@ -278,7 +278,12 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
                 p.now.pos = q.now.pos;
                 p.velocity = q.velocity * scale;
             };
-            from_parent(d.flag("m_bRandomDistribution", false), Box::new(take), 1)
+            from_parent(
+                d.flag("m_bRandomDistribution", false),
+                Box::new(take),
+                d.num("m_flIncrement", 1.0),
+                d.int("m_nRandomSeed", -1),
+            )
         }
         "C_INIT_InitFromParentKilled" => {
             let f = d.field("m_nAttributeToCopy", field::POSITION);
@@ -478,32 +483,111 @@ fn random_sequence(d: Def, out: u8) -> Init {
 
 type Take = Box<dyn Fn(&mut Particle, &Particle)>;
 
+/// Picks an index into the parent's live particles.
+fn pick_parent(p: &Particle, s: &Scope, len: usize, random: bool, step: f64, seed: i32) -> usize {
+    let i = if random {
+        let u = if seed >= 0 { hash(p.born, i64::from(seed)) } else { s.random() };
+        (u * len as f64) as usize
+    } else {
+        let pos = p.born as f64 * step;
+        if pos.is_finite() { pos.floor().rem_euclid(len as f64) as usize } else { 0 }
+    };
+    i.min(len - 1)
+}
+
 /// Something of one of the parent's particles.
-fn from_parent(random: bool, take: Take, step: i64) -> Init {
+fn from_parent(random: bool, take: Take, step: f64, seed: i32) -> Init {
     Box::new(move |p, s| {
         let Some(parent) = s.node().parent.map(|i| &s.world.nodes[i].particles).filter(|l| !l.is_empty()) else {
             return;
         };
-        let i = if random {
-            (s.random() * parent.len() as f64) as usize
-        } else {
-            (p.born * step).rem_euclid(parent.len() as i64) as usize
-        };
+        let i = pick_parent(p, s, parent.len(), random, step, seed);
         if let Some(q) = parent.get(i) {
+            p.parent_born.get_or_insert(q.born);
             take(p, q);
         }
     })
 }
 
+fn copy_inherited(p: &mut Particle, q: &Particle, f: u8, scale: f64, k: f64) {
+    if field::is_vector(f) {
+        let target: V3 = q.now.vector(f) * if f == field::POSITION { 1.0 } else { scale };
+        let next = if k < 1.0 { p.now.vector(f).lerp(target, k) } else { target };
+        p.now.put(f, next);
+    } else {
+        let target = q.now.number(f) * scale;
+        let next = if k < 1.0 { lerp(p.now.number(f), target, k) } else { target };
+        p.now.set(f, next);
+    }
+}
+
 pub fn inherit(d: Def) -> Init {
     let (f, scale) = (d.field("m_nFieldOutput", field::COLOR), d.num("m_flScale", 1.0));
-    let take = move |p: &mut Particle, q: &Particle| {
-        if field::is_vector(f) {
-            let v: V3 = q.now.vector(f);
-            p.now.put(f, v * if f == field::POSITION { 1.0 } else { scale });
-        } else {
-            p.now.set(f, q.now.number(f) * scale);
-        }
+    let take = move |p: &mut Particle, q: &Particle| copy_inherited(p, q, f, scale, 1.0);
+    from_parent(
+        d.flag("m_bRandomDistribution", false),
+        Box::new(take),
+        f64::from(d.int("m_nIncrement", 1)),
+        d.int("m_nRandomSeed", -1),
+    )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MissingParent {
+    DoNothing,
+    Kill,
+    FindNew,
+}
+
+/// Per-frame inheritance from parent particles (`C_OP_InheritFromParentParticles[V2]`).
+pub fn inherit_op(d: Def) -> op::Op {
+    let (f, scale) = (d.field("m_nFieldOutput", field::COLOR), d.num("m_flScale", 1.0));
+    let (random, step, seed) =
+        (d.flag("m_bRandomDistribution", false), f64::from(d.int("m_nIncrement", 1)), d.int("m_nRandomSeed", -1));
+    let missing = match d.text("m_nMissingParentBehavior") {
+        "MISSING_PARENT_KILL" => MissingParent::Kill,
+        "MISSING_PARENT_FIND_NEW" => MissingParent::FindNew,
+        _ => MissingParent::DoNothing,
     };
-    from_parent(d.flag("m_bRandomDistribution", false), Box::new(take), i64::from(d.int("m_nIncrement", 1)))
+    let interp = d.number("m_flInterpolation", 1.0);
+    Box::new(move |ps, s| {
+        let Some(parent_idx) = s.node().parent else { return false };
+        let has_parents = !s.world.nodes[parent_idx].particles.is_empty();
+        for p in ps {
+            if !has_parents {
+                if missing == MissingParent::Kill {
+                    p.dead = true;
+                }
+                continue;
+            }
+            let parent = &s.world.nodes[parent_idx].particles;
+            let found = match p.parent_born {
+                Some(id) => match parent.iter().find(|q| q.born == id) {
+                    Some(q) => Some(q),
+                    None => match missing {
+                        MissingParent::Kill => {
+                            p.dead = true;
+                            None
+                        }
+                        MissingParent::FindNew => {
+                            let q = &parent[pick_parent(p, s, parent.len(), random, step, seed)];
+                            p.parent_born = Some(q.born);
+                            Some(q)
+                        }
+                        MissingParent::DoNothing => None,
+                    },
+                },
+                None => {
+                    let q = &parent[pick_parent(p, s, parent.len(), random, step, seed)];
+                    p.parent_born = Some(q.born);
+                    Some(q)
+                }
+            };
+            if let Some(q) = found.cloned() {
+                let k = saturate(interp.get(p, s));
+                copy_inherited(p, &q, f, scale, k);
+            }
+        }
+        false
+    })
 }

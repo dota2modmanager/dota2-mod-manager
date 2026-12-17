@@ -26,11 +26,17 @@ pub fn read(d: Def) -> Option<Op> {
     Some(match d.class() {
         "C_OP_PositionLock" => position_lock(d),
         "C_OP_SnapshotSkinToBones" | "C_OP_SnapshotRigidSkinToBones" => {
+            let rigid = d.class() == "C_OP_SnapshotRigidSkinToBones";
+            let normals = d.flag("m_bTransformNormals", false);
             let grip = grip(d);
             each(move |p, s| {
                 let Hold::Snapshot(snapshot, i) = &p.hold else { return };
-                let to = s.on_snapshot(snapshot, *i, plain);
+                let to = s.on_snapshot_with(snapshot, *i, plain, rigid);
+                let normal = normals.then(|| s.on_snapshot_normal(snapshot, *i, plain, rigid)).flatten();
                 p.shift((to - p.now.pos) * grip(p));
+                if let Some(n) = normal {
+                    p.now.put(field::NORMAL, n);
+                }
             })
         }
         "C_OP_LockToBone" => {

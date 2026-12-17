@@ -11,7 +11,7 @@ use serde_json::{json, Map, Value};
 use crate::hero_particle_styles::{blade_snapshots, replace_terrorblade_blade_fx, style_particle_roots};
 use crate::hero_preview_picks::preview_particle_read;
 use crate::model_particles::{model_hung_particles, model_particle_entries};
-use crate::particle_spec::{bind_item_particle, model_attachments, particle_def};
+use crate::particle_spec::{bind_item_particle, model_attachments_with, particle_def};
 
 /// One worn part of the plan.
 #[derive(Debug, Clone, Default)]
@@ -128,7 +128,10 @@ pub fn preview_particles(p: &FxPlan, log: Option<&dyn Fn(&str)>) -> Result<Vec<P
         }
         if let Some(log) = log.filter(|_| std::env::var_os("MM_PREVIEW_FX").is_some_and(|v| !v.is_empty())) {
             let attachments: Vec<Value> =
-                model_attachments(Some(&model)).iter().map(|a| json!([a["name"], a["bone"]])).collect();
+                model_attachments_with(Some(&model), &mut |f| (p.read)(f))
+                    .iter()
+                    .map(|a| json!([a["name"], a["bone"]]))
+                    .collect();
             let loaded: Vec<Value> =
                 particles.iter().filter(|e| e.part == index as i64).map(|e| particle_report(&e.def)).collect();
             let requested: Vec<&String> = resolved.keys().collect();

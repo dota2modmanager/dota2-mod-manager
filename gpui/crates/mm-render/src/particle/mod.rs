@@ -625,4 +625,217 @@ mod tests {
         };
         assert_eq!((held(10.0), held(1.0)), (5.0, 0.0));
     }
+
+    #[test]
+    fn skinned_snapshot_start_point_increment_and_seed_pick_expected_points() {
+        let points = (0..6).map(|i| json!({ "position": [i as f64 * 10.0, 0.0, 0.0] })).collect::<Vec<_>>();
+        let mut def = one_shot(json!({
+            "m_Emitters": [{ "_class": "C_OP_InstantaneousEmitter", "m_nParticlesToEmit": 3 }],
+            "m_Initializers": [{
+                "_class": "C_INIT_InitSkinnedPositionFromCPSnapshot",
+                "m_nSnapshotControlPointNumber": 6,
+                "m_nSnapShotStartPoint": 2,
+                "m_flIncrement": 2.0,
+            }],
+        }));
+        def["snapshots"] = json!({ "6": points });
+        let mut e = effect(def);
+        e.update(0.05);
+        let xs: Vec<f64> = e.world.nodes[0].particles.iter().map(|p| p.now.pos.x).collect();
+        // start=2, inc=2 over 6 points -> indices 2, 4, 0
+        assert_eq!(xs, [20.0, 40.0, 0.0]);
+
+        // fractional increment 0.5 repeats each point twice
+        let mut frac = one_shot(json!({
+            "m_Emitters": [{ "_class": "C_OP_InstantaneousEmitter", "m_nParticlesToEmit": 4 }],
+            "m_Initializers": [{
+                "_class": "C_INIT_InitSkinnedPositionFromCPSnapshot",
+                "m_nSnapshotControlPointNumber": 6,
+                "m_flIncrement": 0.5,
+            }],
+        }));
+        frac["snapshots"] = json!({ "6": points });
+        let mut e = effect(frac);
+        e.update(0.05);
+        let xs: Vec<f64> = e.world.nodes[0].particles.iter().map(|p| p.now.pos.x).collect();
+        assert_eq!(xs, [0.0, 0.0, 10.0, 10.0]);
+
+        // m_nRandomSeed makes two effects with different RNG seeds pick the exact same points
+        let mut seeded = one_shot(json!({
+            "m_Emitters": [{ "_class": "C_OP_InstantaneousEmitter", "m_nParticlesToEmit": 6 }],
+            "m_Initializers": [{
+                "_class": "C_INIT_InitSkinnedPositionFromCPSnapshot",
+                "m_nSnapshotControlPointNumber": 6,
+                "m_bRandom": true,
+                "m_nRandomSeed": 42,
+            }],
+        }));
+        seeded["snapshots"] = json!({ "6": points });
+        let mut a = Effect::read(&seeded, &|_| vec![1.0], 1);
+        let mut b = Effect::read(&seeded, &|_| vec![1.0], 999);
+        a.update(0.05);
+        b.update(0.05);
+        let xa: Vec<f64> = a.world.nodes[0].particles.iter().map(|p| p.now.pos.x).collect();
+        let xb: Vec<f64> = b.world.nodes[0].particles.iter().map(|p| p.now.pos.x).collect();
+        assert_eq!(xa, xb);
+    }
+
+    #[test]
+    fn skinned_snapshot_rigid_normal_radius_and_normal_velocity_work() {
+        let bone_a = [0.0f32, -1.0, 0.0, 10.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]; // +90 deg Z, x=10
+        let bone_b = [1.0f32, 0.0, 0.0, 20.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]; // identity, x=20
+        let ident = [1.0f32, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+        let body = || state::Body {
+            bones: HashMap::from([("a".into(), 0), ("b".into(), 1)]),
+            stands: vec![bone_a, bone_b],
+            inverse: vec![ident, ident],
+            ..Default::default()
+        };
+        let snap = json!([{
+            "position": [0.0, 0.0, 0.0],
+            "normal": [1.0, 0.0, 0.0],
+            "radius": 17.5,
+            "weights": [["a", 0.7], ["b", 0.3]],
+        }]);
+        let run = |rigid: bool, ignore_dt: bool| {
+            let mut def = one_shot(json!({
+                "m_Initializers": [{
+                    "_class": "C_INIT_InitSkinnedPositionFromCPSnapshot",
+                    "m_bRigid": rigid,
+                    "m_bSetNormal": true,
+                    "m_bSetRadius": true,
+                    "m_flMinNormalVelocity": 20.0,
+                    "m_flMaxNormalVelocity": 20.0,
+                    "m_bIgnoreDt": ignore_dt,
+                }],
+            }));
+            // default m_nSnapshotControlPointNumber is 1: CP 1 must beat CP 0
+            def["snapshots"] = json!({
+                "0": [{ "position": [999.0, 0.0, 0.0] }],
+                "1": snap,
+            });
+            let mut e = effect(def);
+            e.world.body = body();
+            e.update(0.05);
+            e.world.nodes[0].particles[0].clone()
+        };
+
+        let rigid_p = run(true, false);
+        assert!((rigid_p.now.pos.x - 10.0).abs() < 1e-6, "rigid uses heaviest bone a: {:?}", rigid_p.now.pos);
+        assert!((rigid_p.now.radius - 17.5).abs() < 1e-6);
+        // bone a rotates +X to +Y
+        assert!(rigid_p.now.normal.far(math::v3(0.0, 1.0, 0.0)) < 1e-6, "{:?}", rigid_p.now.normal);
+        assert!(rigid_p.velocity.far(math::v3(0.0, 20.0, 0.0)) < 1e-6, "{:?}", rigid_p.velocity);
+        assert!(((rigid_p.now.pos - rigid_p.now.prev).y - 1.0).abs() < 1e-6);
+
+        let smooth_p = run(false, false);
+        assert!((smooth_p.now.pos.x - 13.0).abs() < 1e-6, "smooth blends 0.7*10 + 0.3*20: {:?}", smooth_p.now.pos);
+
+        // m_bIgnoreDt keeps per-step displacement equal to normal speed regardless of dt
+        let fast_trail = run(true, true);
+        assert!(((fast_trail.now.pos - fast_trail.now.prev).y - 20.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn instantaneous_emitter_scales_by_parent_particle_count() {
+        let born = |parents: i32| {
+            let mut parent = one_shot(json!({}));
+            parent["tree"]["m_Emitters"][0]["m_nParticlesToEmit"] = json!(parents);
+            let emitter = json!({
+                "_class": "C_OP_InstantaneousEmitter",
+                "m_nParticlesToEmit": 1,
+                "m_flParentParticleScale": 0.2,
+            });
+            parent["children"] = json!([one_shot(json!({ "m_Emitters": [emitter] }))]);
+            let mut e = effect(parent);
+            e.update(0.1);
+            alive(&e)[1]
+        };
+        assert_eq!([0, 5, 16].map(born), [0, 1, 3]);
+    }
+
+    #[test]
+    fn create_from_parent_particles_respects_increment_and_seed() {
+        let mut parent = one_shot(json!({
+            "m_Emitters": [{ "_class": "C_OP_InstantaneousEmitter", "m_nParticlesToEmit": 4 }],
+            "m_Initializers": [{
+                "_class": "C_INIT_CreateSequentialPath",
+                "m_flNumToAssign": 4.0,
+                "m_PathParams": { "m_nStartControlPointNumber": 0, "m_nEndControlPointNumber": 1 },
+            }],
+        }));
+        parent["children"] = json!([
+            one_shot(json!({
+                "m_Emitters": [{ "_class": "C_OP_InstantaneousEmitter", "m_nParticlesToEmit": 4 }],
+                "m_Initializers": [{ "_class": "C_INIT_CreateFromParentParticles", "m_flIncrement": 2.0 }],
+            })),
+            one_shot(json!({
+                "m_Emitters": [{ "_class": "C_OP_InstantaneousEmitter", "m_nParticlesToEmit": 4 }],
+                "m_Initializers": [{ "_class": "C_INIT_CreateFromParentParticles", "m_flIncrement": 0.5 }],
+            })),
+        ]);
+        let mut e = effect(parent);
+        e.world.points.insert(0, Place::default());
+        e.world.points.insert(1, Place { at: math::v3(30.0, 0.0, 0.0), ..Default::default() });
+        e.update(0.05);
+        let step2: Vec<f64> = e.world.nodes[1].particles.iter().map(|p| p.now.pos.x).collect();
+        let half: Vec<f64> = e.world.nodes[2].particles.iter().map(|p| p.now.pos.x).collect();
+        assert_eq!(step2, [0.0, 20.0, 0.0, 20.0]);
+        assert_eq!(half, [0.0, 0.0, 10.0, 10.0]);
+    }
+
+    #[test]
+    fn inherit_from_parent_v2_handles_missing_parent_and_interpolation() {
+        // Interpolation blends child position toward parent by 25% on the first step
+        let mut parent = one_shot(json!({}));
+        parent["children"] = json!([one_shot(json!({
+            "m_Operators": [{
+                "_class": "C_OP_InheritFromParentParticlesV2",
+                "m_nFieldOutput": 0,
+                "m_flInterpolation": 0.25,
+            }],
+        }))]);
+        let mut e = effect(parent);
+        e.world.points.insert(0, Place { at: math::v3(0.0, 0.0, 0.0), ..Default::default() });
+        e.update(0.05);
+        e.world.nodes[0].particles[0].now.pos = math::v3(100.0, 0.0, 0.0);
+        e.update(0.05);
+        assert!((e.world.nodes[1].particles[0].now.pos.x - 25.0).abs() < 1e-6);
+
+        // MISSING_PARENT_KILL kills the child bound to a dead parent while keeping children of live parents
+        let mut parent = one_shot(json!({
+            "m_Emitters": [{ "_class": "C_OP_InstantaneousEmitter", "m_nParticlesToEmit": 2 }],
+            "m_Operators": [{ "_class": "C_OP_Decay" }],
+        }));
+        parent["children"] = json!([
+            one_shot(json!({
+                "m_Emitters": [{ "_class": "C_OP_InstantaneousEmitter", "m_nParticlesToEmit": 2 }],
+                "m_Initializers": [{ "_class": "C_INIT_CreateFromParentParticles" }],
+                "m_Operators": [{
+                    "_class": "C_OP_InheritFromParentParticlesV2",
+                    "m_nFieldOutput": 0,
+                    "m_nMissingParentBehavior": "MISSING_PARENT_KILL",
+                }],
+            })),
+            one_shot(json!({
+                "m_Emitters": [{ "_class": "C_OP_InstantaneousEmitter", "m_nParticlesToEmit": 2 }],
+                "m_Initializers": [{ "_class": "C_INIT_CreateFromParentParticles" }],
+                "m_Operators": [{
+                    "_class": "C_OP_InheritFromParentParticlesV2",
+                    "m_nFieldOutput": 0,
+                    "m_nMissingParentBehavior": "MISSING_PARENT_FIND_NEW",
+                }],
+            })),
+        ]);
+        let mut e = effect(parent);
+        e.update(0.05);
+        assert_eq!(alive(&e), [2, 2, 2]);
+        // kill parent particle 0, move parent particle 1 to x=50
+        e.world.nodes[0].particles[0].now.life = 0.01;
+        e.world.nodes[0].particles[1].now.pos = math::v3(50.0, 0.0, 0.0);
+        e.update(0.05);
+        // kill-child loses particle 0 (1 alive), find-new-child rebinds particle 0 to parent 1 (both at x=50)
+        assert_eq!(alive(&e), [1, 1, 2]);
+        assert!((e.world.nodes[2].particles[0].now.pos.x - 50.0).abs() < 1e-6);
+    }
 }

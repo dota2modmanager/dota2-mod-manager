@@ -356,22 +356,50 @@ fn slice_to(a: &[Value], end: f64) -> Vec<Value> {
     a[..end as usize].to_vec()
 }
 
+/// Mesh trees of a model: embedded MDAT blocks when present, else DATA of external `m_refMeshes`.
+fn mesh_trees(model: &[u8], read: &mut dyn FnMut(&str) -> Option<Vec<u8>>) -> Vec<Value> {
+    let Ok(blocks) = resource::blocks(model) else { return Vec::new() };
+    let mdat = blocks.iter().filter(|b| b.name == "MDAT").count();
+    if mdat > 0 {
+        return (0..mdat)
+            .filter_map(|i| {
+                let kv = kv3::read(resource::data(model, "MDAT", i).ok()?).ok()?;
+                Some(kv_json(&kv, Some(&kv.root)))
+            })
+            .collect();
+    }
+    let Ok(data) = crate::ntro::read_data(model) else { return Vec::new() };
+    let refs = data.root.get("m_refMeshes").map(Node::items).unwrap_or(&[]);
+    let mut out = Vec::new();
+    for entry in refs {
+        let Some(path) = entry.as_str().filter(|s| !s.is_empty()) else { continue };
+        let norm = path.replace('\\', "/");
+        let compiled = if norm.ends_with("_c") { norm } else { format!("{norm}_c") };
+        let Some(vmesh) = read(&compiled) else { continue };
+        if let Some(tree) = data_tree(Some(&vmesh)) {
+            out.push(Value::Object(tree));
+        }
+    }
+    out
+}
+
 /// A model's attachment points: the bone each follows, and where it sits from it.
 pub fn model_attachments(model: Option<&[u8]>) -> Vec<Value> {
+    model_attachments_with(model, &mut |_| None)
+}
+
+/// A model's attachment points, reading external `.vmesh_c` files from `m_refMeshes` when the model
+/// has no embedded MDAT blocks.
+pub fn model_attachments_with(model: Option<&[u8]>, read: &mut dyn FnMut(&str) -> Option<Vec<u8>>) -> Vec<Value> {
     let mut out: Vec<Value> = Vec::new();
     let Some(model) = model else { return out };
-    let Ok(blocks) = resource::blocks(model) else { return out };
-    let mdat = blocks.iter().filter(|b| b.name == "MDAT").count();
-    for i in 0..mdat {
-        let Some(tree) = resource::data(model, "MDAT", i)
-            .ok()
-            .and_then(|d| kv3::read(d).ok())
-            .map(|kv| kv_json(&kv, Some(&kv.root)))
-        else {
-            continue;
-        };
+    for tree in mesh_trees(model, read) {
         for a in tree.get("m_attachments").and_then(Value::as_array).into_iter().flatten() {
-            let Some(v) = a.get("value").filter(|v| truthy(v)) else { continue };
+            let v = match a.get("value").filter(|v| truthy(v)) {
+                Some(v) => v,
+                None if a.get("m_influenceNames").is_some() => a,
+                None => continue,
+            };
             let influences = v.get("m_influenceNames").and_then(Value::as_array);
             let bone = influences.and_then(|n| n.first()).filter(|b| truthy(b));
             let name = a.get("key").filter(|k| truthy(k)).or_else(|| v.get("m_name"));
@@ -408,16 +436,15 @@ pub fn model_attachments(model: Option<&[u8]>) -> Vec<Value> {
 /// A model's hitbox sets by name, each box the bone it sits on and its corners in that bone's
 /// space (inches): where systems such as C_INIT_CreateOnModelAtHeight start their particles.
 pub fn model_hitbox_sets(model: Option<&[u8]>) -> Value {
+    model_hitbox_sets_with(model, &mut |_| None)
+}
+
+/// A model's hitbox sets, reading external `.vmesh_c` files from `m_refMeshes` when the model has
+/// no embedded MDAT blocks.
+pub fn model_hitbox_sets_with(model: Option<&[u8]>, read: &mut dyn FnMut(&str) -> Option<Vec<u8>>) -> Value {
     let mut out = Map::new();
-    let Some(blocks) = model.and_then(|m| resource::blocks(m).ok()) else { return Value::Object(out) };
-    for i in 0..blocks.iter().filter(|b| b.name == "MDAT").count() {
-        let Some(tree) = model
-            .and_then(|m| resource::data(m, "MDAT", i).ok())
-            .and_then(|d| kv3::read(d).ok())
-            .map(|kv| kv_json(&kv, Some(&kv.root)))
-        else {
-            continue;
-        };
+    let Some(model) = model else { return Value::Object(out) };
+    for tree in mesh_trees(model, read) {
         for set in tree.get("m_hitboxsets").and_then(Value::as_array).into_iter().flatten() {
             let v = set.get("value").unwrap_or(set);
             let Some(name) = set.get("key").or_else(|| v.get("m_name")).and_then(Value::as_str) else { continue };
@@ -437,7 +464,96 @@ pub fn model_hitbox_sets(model: Option<&[u8]>) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::item_particles;
+    use super::*;
+    use crate::kv3::Value as Kv;
+    use indexmap::IndexMap;
+
+    fn kv_obj(entries: Vec<(&str, Node)>) -> Node {
+        let map: IndexMap<String, Node> = entries.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+        Node::new(Kv::Object(map))
+    }
+    fn kv_arr(items: Vec<Node>) -> Node {
+        Node::new(Kv::Array { items, element: None, ty: 8 })
+    }
+    fn kv_str(s: &str) -> Node {
+        Node::new(Kv::Str(s.to_string()))
+    }
+    fn kv_f64(v: f64) -> Node {
+        Node::new(Kv::Number { ty: 5, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec()) })
+    }
+    fn kv_block(root: Node) -> Vec<u8> {
+        kv3::write(&Block::made(root)).unwrap()
+    }
+    fn sample_mesh_kv(attach_name: &str, bone: &str, set_name: &str) -> Vec<u8> {
+        let attach = kv_obj(vec![
+            ("key", kv_str(attach_name)),
+            (
+                "value",
+                kv_obj(vec![
+                    ("m_name", kv_str(attach_name)),
+                    ("m_influenceNames", kv_arr(vec![kv_str(bone)])),
+                    ("m_vInfluenceOffsets", kv_arr(vec![kv_arr(vec![kv_f64(1.0), kv_f64(2.0), kv_f64(3.0)])])),
+                    ("m_nInfluences", kv_f64(1.0)),
+                ]),
+            ),
+        ]);
+        let hitbox = kv_obj(vec![
+            ("m_sBoneName", kv_str(bone)),
+            ("m_vMinBounds", kv_arr(vec![kv_f64(-1.0), kv_f64(-2.0), kv_f64(-3.0)])),
+            ("m_vMaxBounds", kv_arr(vec![kv_f64(4.0), kv_f64(5.0), kv_f64(6.0)])),
+        ]);
+        let set = kv_obj(vec![
+            ("key", kv_str(set_name)),
+            ("value", kv_obj(vec![("m_name", kv_str(set_name)), ("m_HitBoxes", kv_arr(vec![hitbox]))])),
+        ]);
+        kv_block(kv_obj(vec![("m_attachments", kv_arr(vec![attach])), ("m_hitboxsets", kv_arr(vec![set]))]))
+    }
+
+    #[test]
+    fn external_vmesh_supplies_attachments_and_hitboxes_when_mdat_is_absent() {
+        let data = kv_block(kv_obj(vec![("m_refMeshes", kv_arr(vec![kv_str("models/test/old.vmesh")]))]));
+        let vmdl = resource::made(&[("DATA", data)]);
+        let vmesh = resource::made(&[("DATA", sample_mesh_kv("attach_hitloc", "spine", "Default"))]);
+
+        // Without a reader, an external-only model yields nothing.
+        assert!(model_attachments(Some(&vmdl)).is_empty());
+        assert_eq!(model_hitbox_sets(Some(&vmdl)), json!({}));
+
+        let mut reader = |path: &str| (path == "models/test/old.vmesh_c").then(|| vmesh.clone());
+        let attachments = model_attachments_with(Some(&vmdl), &mut reader);
+        assert_eq!(attachments.len(), 1);
+        assert_eq!(attachments[0]["name"], "attach_hitloc");
+        assert_eq!(attachments[0]["bone"], "spine");
+        assert_eq!(attachments[0]["offset"], json!([1, 2, 3]));
+
+        let hitboxes = model_hitbox_sets_with(Some(&vmdl), &mut reader);
+        assert_eq!(hitboxes["default"][0]["bone"], "spine");
+        assert_eq!(hitboxes["default"][0]["min"], json!([-1, -2, -3]));
+        assert_eq!(hitboxes["default"][0]["max"], json!([4, 5, 6]));
+
+        // A model with an embedded MDAT block keeps its embedded data and ignores external refs.
+        let embedded = resource::made(&[
+            ("MDAT", sample_mesh_kv("attach_embedded", "head", "Head")),
+            ("DATA", kv_block(kv_obj(vec![("m_refMeshes", kv_arr(vec![kv_str("models/test/old.vmesh")]))]))),
+        ]);
+        let mut called = false;
+        let mut fail_reader = |_: &str| {
+            called = true;
+            Some(vmesh.clone())
+        };
+        let emb_att = model_attachments_with(Some(&embedded), &mut fail_reader);
+        let emb_hb = model_hitbox_sets_with(Some(&embedded), &mut fail_reader);
+        assert!(!called);
+        assert_eq!(emb_att.len(), 1);
+        assert_eq!(emb_att[0]["name"], "attach_embedded");
+        assert!(emb_hb.get("head").is_some());
+        assert!(emb_hb.get("default").is_none());
+
+        // Missing or corrupt external files do not panic.
+        let mut broken = |_: &str| Some(vec![0, 1, 2]);
+        assert!(model_attachments_with(Some(&vmdl), &mut broken).is_empty());
+        assert_eq!(model_hitbox_sets_with(Some(&vmdl), &mut broken), json!({}));
+    }
 
     #[test]
     fn the_alternate_loadouts_systems_stay_off_the_hero_page() {

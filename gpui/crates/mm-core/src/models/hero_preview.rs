@@ -532,7 +532,7 @@ use std::sync::Mutex;
 use crate::hero_preview_fx::{for_parts, preview_particles, FxPart, FxPlan, PlannedFx};
 use crate::loadout_resources::{loadout_models, loadout_resources, loadout_texture_paths, Exporter, Wanted};
 use crate::model_glb::Clips;
-use crate::particle_spec::{model_attachments, particle_textures};
+use crate::particle_spec::{model_attachments_with, model_hitbox_sets_with, particle_textures};
 
 /// The exporter the preview asks: the loadout's, and a model in another material group.
 pub trait PreviewExporter: Exporter + Sync {
@@ -779,7 +779,7 @@ impl HeroPreview {
                 placed.push(-1);
                 continue;
             };
-            let attachments = model_attachments(read(&compiled(&x.model)).as_deref());
+            let attachments = model_attachments_with(read(&compiled(&x.model)).as_deref(), &mut |p| read(p));
             inputs.push((f, x.model.clone(), x.skin));
             styles.push(x.style.unwrap_or(0.0));
             if let Some(rig) = x.crest_rig.clone().flatten() {
@@ -863,7 +863,7 @@ impl HeroPreview {
                     log(&format!("razor preview donor: {rig_model}, applied={applied}"));
                 }
                 if applied {
-                    let donor = model_attachments(read(&format!("{rig_model}_c")).as_deref());
+                    let donor = model_attachments_with(read(&format!("{rig_model}_c")).as_deref(), &mut |p| read(p));
                     part.attachments = crate::razor_crest_preview::merge_crest_attachments(&part.attachments, &donor);
                 }
             }
@@ -888,8 +888,8 @@ impl HeroPreview {
             parts,
             missing,
             hidden: p.hidden.clone(),
-            attachments: model_attachments(read(&compiled(&p.body)).as_deref()),
-            hitboxes: crate::particle_spec::model_hitbox_sets(read(&compiled(&p.body)).as_deref()),
+            attachments: model_attachments_with(read(&compiled(&p.body)).as_deref(), &mut |p| read(p)),
+            hitboxes: model_hitbox_sets_with(read(&compiled(&p.body)).as_deref(), &mut |p| read(p)),
             particles,
             sprites,
             resources,

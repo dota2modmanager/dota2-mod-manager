@@ -564,13 +564,7 @@ pub fn read(d: Def) -> Option<Op> {
                 p.now.set(out, lerp(p.now.number(out), v.y.atan2(v.x) + off, k));
             })
         }
-        "C_OP_InheritFromParentParticles" | "C_OP_InheritFromParentParticlesV2" => {
-            let mut init = init::inherit(d);
-            Box::new(move |ps, s| {
-                ps.iter_mut().for_each(|p| init(p, s));
-                false
-            })
-        }
+        "C_OP_InheritFromParentParticles" | "C_OP_InheritFromParentParticlesV2" => init::inherit_op(d),
         "C_OP_DistanceCull" => {
             let (point, far) = (d.int("m_nControlPointNumber", 0), d.num("m_flDistance", 0.0));
             let (off, inside) = (d.vec("m_vecPointOffset", ZERO), d.flag("m_bCullInside", false));
