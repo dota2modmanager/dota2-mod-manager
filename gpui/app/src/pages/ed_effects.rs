@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use gpui::{div, prelude::*, px, AnyElement, Context, Entity, FontWeight, SharedString, Window};
 use serde_json::{json, Map, Value};
 
+use super::pref3d::Place;
 use super::studio::StudioTool;
 use super::widgets::{btn, check_box, Btn, Size};
 use crate::chrome::ToastKind;
@@ -665,7 +666,8 @@ impl Shell {
         let list = self.fx_list(cx);
         let open = self.studio.fx.open.as_ref().map(|o| (o.path.clone(), edits_json(&self.studio.fx.edits), self.studio.fx.play));
         let right = if let Some(open) = open {
-            let stage = self.effect3d_stage(open, window, cx);
+            let (key, blank) = (open.0.clone(), div().into_any_element());
+            let stage = self.gate3d(Place::Effects, &key, blank, window, cx, |this, _, window, cx| this.effect3d_stage(open, window, cx));
             let replay = btn("fxReplay", Btn::Ghost, Size::Sm, Some("replay"), L!("Проиграть ещё раз"));
             let replay = replay.on_click(cx.listener(|this, _, _, cx| {
                 this.studio.fx.play += 1;

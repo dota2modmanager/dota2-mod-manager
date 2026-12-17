@@ -291,6 +291,21 @@ fn lang_folder_lock(v: Option<&Value>) -> Option<String> {
     }
 }
 
+/// Where the window's 3D view opens: `on`, and each place's "auto", "button" or "off".
+fn preview3d(v: Option<&Value>) -> Option<String> {
+    const PLACES: [&str; 5] = ["catalog", "hero", "paint", "map", "effects"];
+    let Some(o) = obj_view(v) else { return fail("an object") };
+    let good = o.iter().all(|(k, v)| match k.as_str() {
+        "on" => v.is_boolean(),
+        k => PLACES.contains(&k) && matches!(v.as_str(), Some("auto" | "button" | "off")),
+    });
+    if good {
+        None
+    } else {
+        fail("on and the places' auto, button or off")
+    }
+}
+
 /// Each hero's pedestal: a hero id to a model path (hero_pedestals.rs takes only model paths).
 fn hero_pedestals(v: Option<&Value>) -> Option<String> {
     let Some(o) = obj_view(v) else { return fail("an object") };
@@ -377,6 +392,7 @@ pub fn window_settings() -> &'static HashMap<&'static str, Check> {
             ("crashAutoSend", bool_()),
             ("autoPack", bool_()),
             ("modPreview3d", bool_()),
+            ("preview3d", custom(preview3d)),
             ("everyoneWearsMine", bool_()),
             ("heroPortraitsStock", bool_()),
             ("everyoneExcluded", list(str_(64, 0), 300)),

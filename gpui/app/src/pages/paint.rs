@@ -16,6 +16,7 @@ use gpui::{
 };
 use serde_json::{Value, json};
 
+use super::pref3d::Place;
 use super::item_slot::{columns, rows_of};
 use super::items::{close_button, ward_foot};
 use super::mod_window::{ease_in, ease_out, lerp};
@@ -844,7 +845,9 @@ impl Shell {
                 .into_any_element(),
             None => icon("person", 48.).text_color(faint()).into_any_element(),
         };
-        let stage_view = self.hero3d_stage(hero, fallback, window, cx);
+        let stage_view = self.gate3d(Place::Paint, hero, fallback, window, cx, |this, fallback, window, cx| {
+            this.hero3d_stage(hero, fallback, window, cx)
+        });
         let stage = div()
             .id("paintStage")
             .flex_1()

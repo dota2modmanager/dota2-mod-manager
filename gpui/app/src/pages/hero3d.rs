@@ -1074,6 +1074,7 @@ impl Shell {
 
     /// stage-tools.tsx: the clip the hero plays, "as in the game" for none, and the way back home.
     fn hero3d_tools(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let switch = self.tools3d(cx);
         let h = &self.hero3d;
         let busy = h.status == Status::Opening;
         let choices: Vec<Choice> = h.motions.iter().map(|m| Choice { value: m.name.clone(), label: m.label.clone() }).collect();
@@ -1129,6 +1130,7 @@ impl Shell {
             .children(many)
             .children(beside)
             .child(div().flex_1().min_w_0().flex().flex_wrap().gap_1().children(tabs))
+            .children(switch)
             .child(home)
             .into_any_element()
     }

@@ -384,6 +384,7 @@ impl Shell {
             ("grid_view", L!("Каталог")),
             ("download", L!("Загрузки")),
             ("construction", L!("Инструменты")),
+            ("view_in_ar", L!("3D-превью")),
             ("shield", L!("Приватность")),
             ("troubleshoot", L!("Помощь")),
         ];
@@ -393,6 +394,7 @@ impl Shell {
             self.settings_catalog(cx),
             self.settings_downloads(cx),
             self.settings_tools(cx),
+            self.settings_3d(cx),
             self.settings_privacy(cx),
             self.settings_help(cx),
         ];

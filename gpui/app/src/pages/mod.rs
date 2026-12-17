@@ -47,6 +47,7 @@ pub use event::EventUi;
 pub mod my_mods;
 mod pad;
 mod paint;
+pub mod pref3d;
 mod person;
 mod presets;
 mod preset_community;

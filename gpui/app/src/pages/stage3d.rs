@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use mm_core::MODEL_CATEGORIES;
 
 use super::hero3d::{Look, Subject};
+use super::pref3d::{Open, Place};
 use crate::data::ModCard;
 use crate::theme::*;
 use crate::{Shell, L};
@@ -56,8 +57,16 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<AnyElement, AnyElement> {
-        let on = self.settings.toggles.iter().find(|t| t.key == "modPreview3d").is_none_or(|t| t.on);
-        let Some((file, hint)) = stage_of(card, file, pack).filter(|_| on) else { return Err(picture) };
+        let off = self.settings.preview3d.open(Place::Catalog) == Open::Off;
+        let Some((file, hint)) = stage_of(card, file, pack).filter(|_| !off) else { return Err(picture) };
+        let key = format!("{}|{file}", card.cat_id);
+        Ok(self.gate3d(Place::Catalog, &key, picture, window, cx, |this, picture, window, cx| {
+            this.mod3d_open(card, (file, hint), picture, window, cx)
+        }))
+    }
+
+    /// The mod on the stage, once its window is to show it in 3D.
+    fn mod3d_open(&mut self, card: &ModCard, (file, hint): (String, String), picture: AnyElement, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let category = card.cat_id.clone();
         let key = (category.clone(), file.clone());
         if self.mod3d.key != key {
@@ -74,7 +83,7 @@ impl Shell {
         }
         let prop = MODEL_CATEGORIES.contains(&category.as_str());
         let look = |note| Look { note, cover: true };
-        Ok(match &self.mod3d.answer {
+        match &self.mod3d.answer {
             Answer::Waiting => Shell::stage_waits(picture, L!("Скачиваю мод…")),
             Answer::Failed(e) => Shell::stage_waits(picture, e.clone()),
             Answer::Ready(_) if prop => {
@@ -86,7 +95,7 @@ impl Shell {
                 self.stage3d(subject, picture, look(L!("Собираю героя с файлами мода…")), window, cx)
             }
             Answer::Ready(None) => Shell::stage_waits(picture, L!("Не понял, для какого героя этот мод")),
-        })
+        }
     }
 
     /// Another of a world mod's models is picked.

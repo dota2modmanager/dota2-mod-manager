@@ -152,6 +152,8 @@ pub struct Shell {
     items_ui: pages::ItemsUi,
     hero3d: pages::Hero3d,
     mod3d: pages::ModStage,
+    /// the 3D view's presses in the view itself (pages/pref3d.rs)
+    once3d: pages::pref3d::Once3d,
     /// the hero window's own search
     ward_input: Entity<TextInput>,
     ward_query: String,
@@ -322,6 +324,7 @@ impl Shell {
             items_ui: pages::ItemsUi::default(),
             hero3d: pages::Hero3d::default(),
             mod3d: pages::ModStage::default(),
+            once3d: Default::default(),
             ward_input,
             gem_input,
             paint: pages::PaintUi::default(),

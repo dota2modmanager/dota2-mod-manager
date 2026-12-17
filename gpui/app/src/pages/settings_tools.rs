@@ -5,7 +5,7 @@ use gpui::{div, prelude::*, px, Context, Div};
 use serde_json::{json, Value};
 
 use super::settings::{dot, fmt_mb, row, row_more, row_wide, section};
-use super::widgets::{btn, toggle_sw, Btn, Size};
+use super::widgets::{btn, Btn, Size};
 use crate::chrome::ToastKind;
 use crate::theme::*;
 use crate::{L, Shell};
@@ -39,18 +39,6 @@ impl Shell {
             let more = self.more("vrfMore", L!("Картинки предметов приложение берёт из самой игры: точные, без интернета и без ожидания. А моду, который приехал без превью, находит картинку в его же файлах. Без инструмента предметы грузятся из вики (медленнее и есть не для всего), а моды остаются с заглушкой. Удалить можно в любой момент."), cx);
             s = s.child(row_more(L!("Картинки из игры и модов"), hint, Some(more)).child(action));
         }
-
-        // 3D preview in the mod window (views/settings.ts preview3d)
-        let p3d = self.settings.toggles.iter().find(|t| t.key == "modPreview3d").map(|t| t.on).unwrap_or(true);
-        s = s.child(
-            row(L!("3D-превью в окне мода"), L!("Мод героя или предмета показывается на герое в 3D. Выключено — в окне мода картинка, как раньше.")).child(
-                div()
-                    .id("preview3dToggle")
-                    .cursor_pointer()
-                    .child(toggle_sw(p3d, false))
-                    .on_click(cx.listener(move |this, _, _, cx| this.set_flag("modPreview3d", !p3d, cx))),
-            ),
-        );
 
         // the resource compiler (CompilerBlock.tsx)
         if let Some(c) = self.set_ui.compiler.clone() {

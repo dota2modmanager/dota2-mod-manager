@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use gpui::{div, prelude::*, px, uniform_list, AnyElement, Context, FontWeight, SharedString, Window};
 use serde_json::json;
 
+use super::pref3d::Place;
 use super::catalog::HeroTile;
 use super::item_slot::SlotTab;
 use super::mod_window::{ease_in, ease_out, lerp};
@@ -1033,7 +1034,9 @@ impl Shell {
             None => icon("person", 48.).text_color(faint()).into_any_element(),
         };
         // the live 3D view, with the portrait until it is ready (hero3d.rs)
-        let stage_view = self.hero3d_stage(hero_id, portrait, window, cx);
+        let stage_view = self.gate3d(Place::Hero, hero_id, portrait, window, cx, |this, portrait, window, cx| {
+            this.hero3d_stage(hero_id, portrait, window, cx)
+        });
         let busy = self.busy_item.is_some();
         let hero = hero_id.to_string();
         let paint_hero = hero_id.to_string();
