@@ -1,11 +1,11 @@
-//! Settings, "Downloads" (renderer/views/settings.ts, settings/ProxyControl.ts, SettingsScreen.tsx):
-//! the download cache and each archive in it, the proxy the app downloads through, beta builds for
-//! a tester account, and fetching the catalog again.
+//! Settings, "Catalog" and "Downloads" (renderer/settings/SettingsScreen.tsx `catalog`/`downloads`,
+//! ProxyControl.ts, views/settings.ts): catalog freshness, source, 18+ toggle, download cache with
+//! per-archive removal, and the download proxy.
 
 use gpui::{div, prelude::*, px, Context, Div, FontWeight, SharedString};
 use serde_json::{json, Value};
 
-use super::settings::{fmt_mb, row, row_wide, section};
+use super::settings::{fmt_mb, hint_line, row, row_first, row_wide, section};
 use super::widgets::{btn, toggle_sw, Btn, Size};
 use crate::chrome::ToastKind;
 use crate::i18n::plural;
@@ -18,36 +18,40 @@ impl Shell {
     pub fn settings_downloads(&mut self, cx: &mut Context<Self>) -> Div {
         let mut s = section("download", L!("Загрузки"));
 
-        // the cache: a size, and the two ways to empty it (views/settings.ts clearCache / openCache)
+        // 1. Download cache (SettingsScreen.tsx:205-209)
         let size = format!("{} MB", fmt_mb(self.set_ui.cache_bytes));
         s = s.child(
-            row(L!("Кэш загрузок"), format!("{size} · {}", L!("Скачанные архивы, чтобы не качать повторно. Удаление ничего не сломает.")))
-                .child(btn("openCacheBtn", Btn::Plain, Size::Sm, Some("folder_open"), L!("Показать в папке")).on_click(cx.listener(|this, _, _, cx| this.open_cache_folder(cx))))
-                .child(btn("clearCacheBtn", Btn::Plain, Size::Sm, Some("cleaning_services"), L!("Очистить")).on_click(cx.listener(|this, _, _, cx| this.clear_cache(cx)))),
+            row_first(L!("Кэш загрузок"), format!("{size} · {}", L!("Скачанные архивы, чтобы не качать повторно. Удаление ничего не сломает.")))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(btn("openCacheBtn", Btn::Plain, Size::Sm, None, L!("Показать в папке")).on_click(cx.listener(|this, _, _, cx| this.open_cache_folder(cx))))
+                        .child(btn("clearCacheBtn", Btn::Plain, Size::Sm, None, L!("Очистить")).on_click(cx.listener(|this, _, _, cx| this.clear_cache(cx)))),
+                ),
         );
 
-        // each archive, largest first, so one can go without the rest (SettingsScreen.tsx cacheFiles)
+        // 2. Cached archives one by one (SettingsScreen.tsx:210-221)
         let files = self.set_ui.cache_files.clone();
         if !files.is_empty() {
             let open = self.set_ui.cache_open;
             s = s.child(
                 div()
                     .id("cacheFilesToggle")
-                    .px(px(18.))
-                    .py(px(9.))
+                    .py(px(10.))
                     .border_t_1()
                     .border_color(border())
                     .flex()
                     .items_center()
-                    .gap(px(7.))
+                    .gap(px(6.))
                     .cursor_pointer()
-                    .text_size(px(TEXT_SM))
+                    .text_size(px(12.5))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(muted())
-                    .hover(|st| st.text_color(text()))
+                    .hover(|st| st.text_color(primary()))
                     .child(icon(if open { "expand_less" } else { "expand_more" }, 18.))
-                    .child(L!("Архивы по одному"))
-                    .child(format!("({})", files.len()))
+                    .child(format!("{} ({})", L!("Архивы по одному"), files.len()))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.set_ui.cache_open = !this.set_ui.cache_open;
                         cx.notify();
@@ -60,13 +64,10 @@ impl Shell {
                     let name = f.name.clone();
                     s = s.child(
                         div()
-                            .px(px(18.))
-                            .py(px(7.))
+                            .py(px(6.))
                             .flex()
                             .items_center()
                             .gap(px(10.))
-                            .border_t_1()
-                            .border_color(border())
                             .child(
                                 div()
                                     .flex_1()
@@ -75,32 +76,17 @@ impl Shell {
                                     .items_center()
                                     .gap(px(8.))
                                     .child(div().min_w_0().truncate().text_size(px(TEXT_SM)).child(name))
-                                    .child(div().flex_none().text_size(px(11.)).text_color(faint()).child(cat)),
+                                    .child(div().flex_none().text_size(px(TEXT_SM)).text_color(muted()).child(cat)),
                             )
                             .child(div().flex_none().text_size(px(TEXT_SM)).text_color(muted()).child(format!("{} MB", fmt_mb(f.bytes))))
-                            .child(btn(SharedString::from(format!("cacheRm-{key}")), Btn::Plain, Size::Xs, None, L!("Удалить")).on_click(cx.listener(move |this, _, _, cx| this.remove_cached(key.clone(), cx)))),
+                            .child(btn(SharedString::from(format!("cacheRm-{key}")), Btn::Plain, Size::Sm, None, L!("Удалить")).on_click(cx.listener(move |this, _, _, cx| this.remove_cached(key.clone(), cx)))),
                     );
                 }
             }
         }
 
-        // the proxy (ProxyControl.ts): a field, test, save, and clear when there is one
+        // 3. Download proxy (ProxyControl.ts)
         s = s.child(self.proxy_row(cx));
-
-        // beta builds, only for an account the signed list names (SettingsScreen.tsx beta)
-        if self.set_ui.beta.eligible {
-            let on = self.set_ui.beta.on;
-            s = s.child(
-                row(L!("Бета-версии"), L!("Твой аккаунт в списке тестеров: приложение будет обновляться до сборок, которых ещё нет у остальных. Выйдешь из Discord, и оно вернётся на обычные.")).child(
-                    div()
-                        .id("betaToggle")
-                        .cursor_pointer()
-                        .child(toggle_sw(on, false))
-                        .on_click(cx.listener(move |this, _, _, cx| this.set_beta(!on, cx))),
-                ),
-            );
-        }
-
         s
     }
 
@@ -108,22 +94,30 @@ impl Shell {
     pub fn settings_catalog(&mut self, cx: &mut Context<Self>) -> Div {
         let mut s = section("grid_view", L!("Каталог"));
 
-        // fetch the catalog again (views/settings.ts refreshCatalog)
+        // 1. Last updated (SettingsScreen.tsx:193-195)
         s = s.child(
-            row(L!("Обновлён"), crate::data::short_date(self.set_ui.catalog_at / 1000.).unwrap_or_else(|| "—".into()))
-                .child(btn("refreshCatBtn", Btn::Plain, Size::Sm, Some("refresh"), L!("Обновить сейчас")).on_click(cx.listener(|this, _, _, cx| {
+            row_first(L!("Обновлён"), crate::data::short_date(self.set_ui.catalog_at / 1000.).unwrap_or_else(|| "—".into()))
+                .child(btn("refreshCatBtn", Btn::Plain, Size::Sm, None, L!("Обновить сейчас")).on_click(cx.listener(|this, _, _, cx| {
                     this.load_catalog(true, cx);
                     this.load_catalog_date(cx);
                 }))),
         );
+
+        // 2. Source link (SettingsScreen.tsx:196-198, `.settings-link`)
         s = s.child(
             row(L!("Источник"), "").child(
-                btn("srcLink", Btn::Ghost, Size::Sm, Some("open_in_new"), "github.com/h6rd/Dota2PornFxWeb")
+                div()
+                    .id("srcLink")
+                    .cursor_pointer()
+                    .text_size(px(TEXT_SM))
+                    .text_color(primary())
+                    .hover(|st| st.underline())
+                    .child("github.com/h6rd/Dota2PornFxWeb")
                     .on_click(cx.listener(|this, _, _, cx| this.open_external("https://github.com/h6rd/Dota2PornFxWeb", cx))),
             ),
         );
 
-        // the adult mods (core/adult.ts): hidden until the user says they are 18
+        // 3. Adult mods (core/adult.ts): hidden until the user says they are 18
         let adult = self.settings.show_adult;
         let n = self.catalog.categories.iter().flat_map(|c| c.mods.iter()).filter(|m| m.adult()).count();
         let hint = if n > 0 {
@@ -161,10 +155,13 @@ impl Shell {
         }
         let input = self.set_ui.proxy_input.clone().unwrap();
         let has_value = !input.read(cx).text().trim().is_empty();
+        let test_btn = btn("proxyTest", Btn::Plain, Size::Sm, None, L!("Проверить"))
+            .when(!has_value, |d| d.opacity(0.45))
+            .when(has_value, |d| d.on_click(cx.listener(|this, _, _, cx| this.test_proxy(cx))));
         let mut controls = div()
             .flex()
             .items_center()
-            .gap(px(8.))
+            .gap(px(10.))
             .child(
                 div()
                     .flex_1()
@@ -173,13 +170,13 @@ impl Shell {
                     .px(px(12.))
                     .flex()
                     .items_center()
-                    .rounded_full()
-                    .bg(surface())
+                    .rounded(px(RADIUS_SM))
+                    .bg(bg_elev())
                     .border_1()
                     .border_color(border())
                     .child(input),
             )
-            .child(btn("proxyTest", Btn::Plain, Size::Sm, None, L!("Проверить")).on_click(cx.listener(|this, _, _, cx| this.test_proxy(cx))))
+            .child(test_btn)
             .child(btn("proxySave", Btn::Primary, Size::Sm, None, L!("Сохранить")).on_click(cx.listener(|this, _, _, cx| this.save_proxy(cx))));
         if has_value {
             controls = controls.child(btn("proxyClear", Btn::Plain, Size::Sm, None, L!("Очистить")).on_click(cx.listener(|this, _, _, cx| {
@@ -189,7 +186,9 @@ impl Shell {
                 this.save_proxy(cx);
             })));
         }
-        row_wide(L!("Прокси загрузок"), L!("Прокси используется только для загрузок приложения. Оставь поле пустым для прямого подключения. Не указывай логин и пароль.")).child(controls)
+        row_wide(L!("Прокси загрузок"), "")
+            .child(controls)
+            .child(hint_line(L!("Прокси используется только для загрузок приложения. Оставь поле пустым для прямого подключения. Не указывай логин и пароль.").into()))
     }
 
     fn proxy_text(&self, cx: &Context<Self>) -> String {
@@ -267,20 +266,6 @@ impl Shell {
             Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), ToastKind::Error, cx),
             Ok(_) => this.toast(if value.is_empty() { L!("Прямое подключение включено") } else { L!("Прокси работает") }, ToastKind::Ok, cx),
             Err(e) => this.toast(e, ToastKind::Error, cx),
-        });
-    }
-
-    fn set_beta(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.set_ui.beta.on = on;
-        self.call("beta:set", vec![json!(on)], cx, move |this, r, cx| match r {
-            Ok(v) => {
-                this.set_ui.beta = super::settings::Beta { eligible: v["eligible"].as_bool().unwrap_or(false), on: v["on"].as_bool().unwrap_or(false) };
-                this.toast(if this.set_ui.beta.on { L!("Бета-версии включены") } else { L!("Бета-версии выключены") }, ToastKind::Ok, cx);
-            }
-            Err(e) => {
-                this.set_ui.beta.on = !on;
-                this.toast(e, ToastKind::Error, cx);
-            }
         });
     }
 

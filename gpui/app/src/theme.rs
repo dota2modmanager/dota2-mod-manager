@@ -15,18 +15,25 @@ pub struct Palette {
     pub accent: Rgba,
     pub on_primary: Rgba,
     pub primary_container: Rgba,
+    pub on_primary_container: Rgba,
+    pub secondary: Rgba,
     pub surface: Rgba,
     pub surface_low: Rgba,
     pub surface_container: Rgba,
+    pub surface_high: Rgba,
+    pub surface_highest: Rgba,
     pub on_surface: Rgba,
     pub on_surface_variant: Rgba,
     pub outline: Rgba,
     pub error: Rgba,
     /// `--theme-trim`: the gradient along the title bar of the app's own themes
     pub trim: Option<(Rgba, Rgba)>,
+    /// `--theme-btn`: the gradient on primary buttons of the app's own themes
+    pub btn: Option<(Rgba, Rgba)>,
 }
 
-fn hex(v: &str) -> Option<Rgba> {
+/// Parses `#rgb` or `#rrggbb` into an opaque colour.
+pub fn parse_hex(v: &str) -> Option<Rgba> {
     let v = v.trim().strip_prefix('#')?;
     let n = u32::from_str_radix(v, 16).ok()?;
     match v.len() {
@@ -37,6 +44,22 @@ fn hex(v: &str) -> Option<Rgba> {
         }
         _ => None,
     }
+}
+
+/// Formats an RGB colour as lowercase `#rrggbb` (custom-theme.ts).
+pub fn format_hex(c: Rgba) -> String {
+    let ch = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;
+    format!("#{:02x}{:02x}{:02x}", ch(c.r), ch(c.g), ch(c.b))
+}
+
+fn hex(v: &str) -> Option<Rgba> {
+    parse_hex(v)
+}
+
+fn gradient_pair(t: &str) -> Option<(Rgba, Rgba)> {
+    // `--theme-btn` stops carry percentages (`#ff9e8f 55%`), so scan whitespace tokens too
+    let colours: Vec<Rgba> = t.split(|c: char| matches!(c, '(' | ',' | ')') || c.is_whitespace()).filter_map(hex).collect();
+    Some((*colours.first()?, *colours.get(colours.len() / 2)?))
 }
 
 /// Every `[data-theme='x'] { --md-…: #hex; }` block of themes.css, by theme.
@@ -68,10 +91,8 @@ static THEMES: LazyLock<HashMap<String, Palette>> = LazyLock::new(|| {
     vars.iter()
         .filter_map(|(name, v)| {
             let get = |k: &str| v.get(k).or_else(|| base.get(k)).and_then(|s| hex(s));
-            let trim = v.get("--theme-trim").and_then(|t| {
-                let colours: Vec<Rgba> = t.split(['(', ',', ')']).filter_map(hex).collect();
-                Some((*colours.first()?, *colours.get(colours.len() / 2)?))
-            });
+            let trim = v.get("--theme-trim").or_else(|| v.get("--rainbow")).and_then(|t| gradient_pair(t));
+            let btn = v.get("--theme-btn").or_else(|| v.get("--rainbow")).and_then(|t| gradient_pair(t));
             Some((
                 name.clone(),
                 Palette {
@@ -79,14 +100,19 @@ static THEMES: LazyLock<HashMap<String, Palette>> = LazyLock::new(|| {
                     accent: get("--md-accent")?,
                     on_primary: get("--md-on-primary")?,
                     primary_container: get("--md-primary-container")?,
+                    on_primary_container: get("--md-on-primary-container")?,
+                    secondary: get("--md-secondary")?,
                     surface: get("--md-surface")?,
                     surface_low: get("--md-surface-low")?,
                     surface_container: get("--md-surface-container")?,
+                    surface_high: get("--md-surface-high")?,
+                    surface_highest: get("--md-surface-highest")?,
                     on_surface: get("--md-on-surface")?,
                     on_surface_variant: get("--md-on-surface-variant")?,
                     outline: get("--md-outline")?,
                     error: get("--md-error").unwrap_or(rgb(0xffb4ab)),
                     trim,
+                    btn,
                 },
             ))
         })
@@ -94,11 +120,17 @@ static THEMES: LazyLock<HashMap<String, Palette>> = LazyLock::new(|| {
 });
 
 static CURRENT: LazyLock<RwLock<Palette>> = LazyLock::new(|| RwLock::new(THEMES["ursa"]));
+static CUSTOM_PALETTE: LazyLock<RwLock<Option<Palette>>> = LazyLock::new(|| RwLock::new(None));
+
+/// Stores or clears the user's loaded custom theme palette (ThemesBlock.tsx).
+pub fn set_custom_palette(p: Option<Palette>) {
+    *CUSTOM_PALETTE.write().unwrap() = p;
+}
 
 /// Wears a theme by its id in settings.json (`theme`); one themes.css lacks keeps the current.
 pub fn set_theme(id: &str) {
-    if let Some(p) = THEMES.get(id) {
-        *CURRENT.write().unwrap() = *p;
+    if let Some(p) = palette_of(id) {
+        *CURRENT.write().unwrap() = p;
     }
 }
 
@@ -106,8 +138,11 @@ pub fn palette() -> Palette {
     *CURRENT.read().unwrap()
 }
 
-/// The palette of any theme themes.css has, for a card drawn in its own colours (ThemesBlock.tsx).
+/// The palette of any theme themes.css has (or the loaded custom theme), for a card drawn in its own colours (ThemesBlock.tsx).
 pub fn palette_of(id: &str) -> Option<Palette> {
+    if id == "custom" {
+        return *CUSTOM_PALETTE.read().unwrap();
+    }
     THEMES.get(id).copied()
 }
 

@@ -4,7 +4,7 @@
 use gpui::{div, prelude::*, px, Context, Div};
 use serde_json::{json, Value};
 
-use super::settings::{dot, fmt_mb, row, row_more, row_wide, section};
+use super::settings::{dot, fmt_mb, mono_box, row, row_more_first, row_wide, row_wide_first, section};
 use super::widgets::{btn, Btn, Size};
 use crate::chrome::ToastKind;
 use crate::theme::*;
@@ -25,24 +25,26 @@ fn check_text(check: &Value) -> String {
 impl Shell {
     pub fn settings_tools(&mut self, cx: &mut Context<Self>) -> Div {
         let mut s = section("construction", L!("Инструменты"));
+        let mut has_first = false;
 
         // the picture toolchain (SettingsScreen.tsx vrf): installed, or a real download to ask for
         if let Some(vrf) = self.set_ui.vrf {
+            has_first = true;
             let ready = vrf.ready;
             let state_word = if ready { L!("Инструмент установлен") } else { L!("Инструмент не скачан") };
             let hint = format!("{state_word} · {} MB", fmt_mb(vrf.bytes));
             let action = if ready {
-                btn("toolRemoveBtn", Btn::Plain, Size::Sm, Some("delete"), L!("Удалить")).on_click(cx.listener(|this, _, _, cx| this.tool_action(false, cx)))
+                btn("toolRemoveBtn", Btn::Plain, Size::Sm, None, L!("Удалить")).on_click(cx.listener(|this, _, _, cx| this.tool_action(false, cx)))
             } else {
                 btn("toolInstallBtn", Btn::Primary, Size::Sm, Some("download"), L!("Скачать")).on_click(cx.listener(|this, _, _, cx| this.tool_action(true, cx)))
             };
             let more = self.more("vrfMore", L!("Картинки предметов приложение берёт из самой игры: точные, без интернета и без ожидания. А моду, который приехал без превью, находит картинку в его же файлах. Без инструмента предметы грузятся из вики (медленнее и есть не для всего), а моды остаются с заглушкой. Удалить можно в любой момент."), cx);
-            s = s.child(row_more(L!("Картинки из игры и модов"), hint, Some(more)).child(action));
+            s = s.child(row_more_first(L!("Картинки из игры и модов"), hint, Some(more)).child(action));
         }
 
         // the resource compiler (CompilerBlock.tsx)
         if let Some(c) = self.set_ui.compiler.clone() {
-            s = self.compiler_rows(s, &c, cx);
+            s = self.compiler_rows(s, !has_first, &c, cx);
         }
         s
     }
@@ -73,7 +75,7 @@ impl Shell {
         });
     }
 
-    fn compiler_rows(&mut self, mut s: Div, c: &Value, cx: &mut Context<Self>) -> Div {
+    fn compiler_rows(&mut self, mut s: Div, is_first: bool, c: &Value, cx: &mut Context<Self>) -> Div {
         let exe = c["exe"].as_str().unwrap_or("");
         let has_exe = !exe.is_empty();
         let chosen = c["chosen"].as_bool().unwrap_or(false);
@@ -83,10 +85,10 @@ impl Shell {
         let path_row = div()
             .flex()
             .items_center()
-            .gap(px(9.))
-            .child(div().flex_1().min_w_0().font_family(MONO).text_size(px(12.)).text_color(muted()).truncate().child(if has_exe { exe.to_string() } else { L!("не найден") }))
+            .gap(px(10.))
+            .child(mono_box(if has_exe { exe.to_string() } else { L!("не найден") }))
             .child(dot(has_exe));
-        let mut buttons = div().flex().gap(px(8.));
+        let mut buttons = div().flex().gap(px(10.));
         if !has_exe {
             buttons = buttons.child(btn("compilerSteamBtn", Btn::Plain, Size::Sm, None, L!("Открыть в Steam")).on_click(cx.listener(|this, _, _, cx| {
                 this.call("game:steamProperties", vec![], cx, |this, r, cx| {
@@ -109,7 +111,8 @@ impl Shell {
             );
         }
         let more = self.more("compilerMore", about, cx);
-        s = s.child(row_wide(L!("Компилятор ресурсов"), "").child(path_row).child(buttons).child(more));
+        let head = if is_first { row_wide_first(L!("Компилятор ресурсов"), "") } else { row_wide(L!("Компилятор ресурсов"), "") };
+        s = s.child(head.child(path_row).child(buttons).child(more));
 
         if needs_wine {
             let wine = c["wine"].as_str().unwrap_or("");
@@ -117,8 +120,8 @@ impl Shell {
             let mut wine_row = div()
                 .flex()
                 .items_center()
-                .gap(px(9.))
-                .child(div().flex_1().min_w_0().font_family(MONO).text_size(px(12.)).text_color(muted()).truncate().child(if wine.is_empty() { L!("не найден") } else { wine.to_string() }));
+                .gap(px(10.))
+                .child(mono_box(if wine.is_empty() { L!("не найден") } else { wine.to_string() }));
             if prefix_ready {
                 wine_row = wine_row.child(dot(true));
             } else {
@@ -129,13 +132,13 @@ impl Shell {
                         .when(can, |d| d.on_click(cx.listener(|this, _, _, cx| this.compiler_action("compiler:prepare", cx)))),
                 );
             }
-            s = s.child(row_wide("Wine", "").child(wine_row));
+            s = s.child(row_wide("Wine", "").pl(px(16.)).child(wine_row));
 
             let kept = &c["kept"];
             let keepable = c["keepable"].as_bool().unwrap_or(false);
             let kept_outdated = c["keptOutdated"].as_bool().unwrap_or(false);
             if kept_outdated && kept.is_null() && !keepable {
-                s = s.child(div().px(px(18.)).pb(px(10.)).text_size(px(TEXT_SM)).text_color(warning()).line_height(gpui::relative(1.45)).child(L!("Копию Workshop Tools нужно сделать заново: прежняя не взяла файлы Windows-версии самой Dota. Переключи Dota на Proton один раз, приложение скопирует всё само.")));
+                s = s.child(div().pb(px(12.)).text_size(px(12.5)).text_color(warning()).line_height(gpui::relative(1.5)).child(L!("Копию Workshop Tools нужно сделать заново: прежняя не взяла файлы Windows-версии самой Dota. Переключи Dota на Proton один раз, приложение скопирует всё само.")));
             }
             if !kept.is_null() || keepable {
                 let has_kept = !kept.is_null();
@@ -155,22 +158,29 @@ impl Shell {
                             .when(!busy, |d| d.on_click(cx.listener(|this, _, _, cx| this.compiler_action("compiler:removeKept", cx)))),
                     );
                 }
-                s = s.child(row(label, "").child(kb));
+                s = s.child(row(label, "").pl(px(16.)).child(kb));
             }
         }
 
-        // the check: a empty model built and removed, the game untouched (CompilerBlock.tsx)
+        // the check: an empty model built and removed, the game untouched (CompilerBlock.tsx)
         let check = &c["check"];
         let check_ok = check["ok"].as_bool() == Some(true);
         let label = if busy { L!("Проверяю…") } else { check_text(check) };
         let can_check = has_exe && !busy;
         s = s.child(
             row(label, L!("Проверка собирает пустую модель во временном аддоне и сразу его удаляет: игра не меняется."))
-                .when(!check.is_null(), |d| d.child(dot(check_ok)))
+                .pl(px(16.))
                 .child(
-                    btn("compilerCheckBtn", Btn::Plain, Size::Sm, None, L!("Проверить"))
-                        .when(!can_check, |d| d.opacity(0.45))
-                        .when(can_check, |d| d.on_click(cx.listener(|this, _, _, cx| this.compiler_action("compiler:check", cx)))),
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .when(!check.is_null(), |d| d.child(dot(check_ok)))
+                        .child(
+                            btn("compilerCheckBtn", Btn::Plain, Size::Sm, None, L!("Проверить"))
+                                .when(!can_check, |d| d.opacity(0.45))
+                                .when(can_check, |d| d.on_click(cx.listener(|this, _, _, cx| this.compiler_action("compiler:check", cx)))),
+                        ),
                 ),
         );
         s

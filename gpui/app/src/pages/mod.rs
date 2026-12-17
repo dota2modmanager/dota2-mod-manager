@@ -70,6 +70,7 @@ mod settings_game;
 mod settings_help;
 mod settings_look;
 mod settings_privacy;
+mod settings_themes;
 mod settings_tools;
 pub mod studio;
 mod studio_arcana;

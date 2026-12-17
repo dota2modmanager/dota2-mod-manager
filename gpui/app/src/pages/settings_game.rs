@@ -1,12 +1,11 @@
-//! Settings, "Game" (renderer/settings/GameFilesBlock.tsx, ModFolderRow.tsx, views/settings.ts):
-//! the Dota 2 folder, the folder mods are kept in, the item table the game reads, and the game's
-//! own language. Turning the table on asks the question ui/game-files.ts asks; turning it off asks
-//! before giving the files back.
+//! Settings, "Game" (renderer/settings/SettingsScreen.tsx `game`, GameFilesBlock.tsx,
+//! ModFolderRow.tsx, views/settings.ts): Dota 2 path, auto-pack when slots run out, the item table
+//! toggle, and the mods folder dropdown, in 5.x order.
 
 use gpui::{div, prelude::*, px, Context, Div};
 use serde_json::json;
 
-use super::settings::{dot, row, row_more, row_wide, section, value_pill};
+use super::settings::{dot, mono_box, row, row_more, row_wide_first, section};
 use super::widgets::{btn, toggle_sw, Btn, Choice, Size};
 use crate::chrome::ToastKind;
 use crate::dialog::Dialog;
@@ -24,49 +23,36 @@ impl Shell {
 
         let mut s = section("sports_esports", L!("Игра"));
 
-        // the Dota 2 folder: where the mods are installed (views/settings.ts detect / browse)
+        // 1. Dota 2 path in a monospace box with the status dot (SettingsScreen.tsx:175-184)
         s = s.child(
-            row_wide(L!("Путь к Dota 2"), "")
+            row_wide_first(L!("Путь к Dota 2"), "")
+                .child(div().flex().items_center().gap(px(10.)).child(mono_box(path)).child(dot(valid)))
                 .child(
                     div()
                         .flex()
-                        .items_center()
-                        .gap(px(9.))
-                        .child(div().flex_1().min_w_0().font_family(MONO).text_size(px(12.)).text_color(muted()).truncate().child(path))
-                        .child(dot(valid)),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .gap(px(8.))
-                        .child(btn("detectBtn", Btn::Plain, Size::Sm, Some("search"), L!("Найти автоматически")).on_click(cx.listener(|this, _, _, cx| this.detect_dota(cx))))
-                        .child(btn("browseBtn", Btn::Plain, Size::Sm, Some("folder_open"), L!("Указать вручную")).on_click(cx.listener(|this, _, _, cx| this.browse_dota(cx)))),
+                        .gap(px(10.))
+                        .child(btn("detectBtn", Btn::Plain, Size::Sm, None, L!("Найти автоматически")).on_click(cx.listener(|this, _, _, cx| this.detect_dota(cx))))
+                        .child(btn("browseBtn", Btn::Plain, Size::Sm, None, L!("Указать вручную")).on_click(cx.listener(|this, _, _, cx| this.browse_dota(cx)))),
                 ),
         );
 
-        // the folder mods are kept in (ModFolderRow.tsx): auto follows the game, or a kept folder
-        let now = lang.clone();
-        let mut choices = vec![Choice { value: "auto".into(), label: L!("Как у игры (сейчас dota_{0})", now) }];
-        let mut folders = self.set_ui.mod_folders.clone();
-        if let Some(lock) = &self.set_ui.lang_lock
-            && !folders.contains(lock)
-        {
-            folders.push(lock.clone());
-        }
-        for f in folders {
-            choices.push(Choice { value: f.clone(), label: format!("dota_{f}") });
-        }
-        let lock_value = self.set_ui.lang_lock.clone().unwrap_or_else(|| "auto".into());
-        let more = self.more("modFolderMore", L!("По умолчанию моды идут в папку языка, которую читает игра, и «-language» в параметрах запуска Steam переносит их туда при запуске приложения. Выбери папку, чтобы моды оставались в ней: пока в параметрах стоит другой язык, игра их не увидит, а когда уберёшь его, они на месте. Папки других языков Доты, которые есть на диске (например dota_dutch от Minify), тоже в списке: игра читает такую папку, только пока в параметрах запуска стоит «-language» с этим языком. Папку с выдуманным именем вроде dota_123 игра не читает."), cx);
+        // 2. Auto-pack when slots run out (SettingsScreen.tsx:185-188)
+        let auto_pack = self.settings.toggles.iter().find(|t| t.key == "autoPack").map(|t| t.on).unwrap_or(true);
         s = s.child(
-            row_more(L!("Папка модов"), "", Some(more))
-                .child(self.dropdown("modFolderSelect", "folder", &lock_value, None, None, choices, |this, v, cx| this.keep_mods_in(v, cx), cx)),
+            row(
+                L!("Общий пак, когда кончаются слоты"),
+                L!("Dota читает не больше 99 паков, и примерно на шестидесятом моде место кончается. Тогда приложение само сложит выключенные и самые новые моды в «Общий пак»: он занимает один слот, а каждый мод в нём включается и выключается по отдельности в «Моих модах». Выключи, если следишь за слотами сам."),
+            )
+            .child(
+                div()
+                    .id("autoPackToggle")
+                    .cursor_pointer()
+                    .child(toggle_sw(auto_pack, false))
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_flag("autoPack", !auto_pack, cx))),
+            ),
         );
 
-        // the game's own language: the folder Dota mounts (read-only, as the web leaves it)
-        s = s.child(row(L!("Язык"), L!("Dota сейчас берёт файлы из папки dota_{0}", lang.clone())).child(value_pill(format!("dota_{lang}"))));
-
-        // the item table (GameFilesBlock.tsx): on means the game reads it, off gives the files back
+        // 3. Item table (GameFilesBlock.tsx:72-80): on means the game reads it, off gives the files back
         let state_hint = if table_on { L!("работает") } else { L!("выключена, файлы игры как у Valve") };
         let more = self.more(
             "itemTableMore",
@@ -89,25 +75,34 @@ impl Shell {
         if trouble {
             s = s.child(
                 div()
-                    .px(px(18.))
-                    .pb(px(11.))
-                    .text_size(px(TEXT_SM))
+                    .pb(px(12.))
+                    .text_size(px(12.5))
                     .text_color(warning())
-                    .line_height(gpui::relative(1.45))
+                    .line_height(gpui::relative(1.5))
                     .child(L!("Правку в файлах игры стёрло обновление Dota или проверка файлов Steam. Приложение впишет её заново при запуске игры кнопкой «Играть» или по кнопке «Починить приложение» ниже.")),
             );
         }
 
-        // packing mods together when the slots run out (views/settings.ts autoPack)
-        let auto_pack = self.settings.toggles.iter().find(|t| t.key == "autoPack").map(|t| t.on).unwrap_or(true);
+        // 4. Mods folder (ModFolderRow.tsx): auto follows the game, or a kept folder (max-width 320px per settings.css:286)
+        let mut choices = vec![Choice { value: "auto".into(), label: L!("Как у игры (сейчас dota_{0})", lang) }];
+        let mut folders = self.set_ui.mod_folders.clone();
+        if let Some(lock) = &self.set_ui.lang_lock
+            && !folders.contains(lock)
+        {
+            folders.push(lock.clone());
+        }
+        for f in folders {
+            choices.push(Choice { value: f.clone(), label: format!("dota_{f}") });
+        }
+        let lock_value = self.set_ui.lang_lock.clone().unwrap_or_else(|| "auto".into());
+        let more = self.more(
+            "modFolderMore",
+            L!("По умолчанию моды идут в папку языка, которую читает игра, и «-language» в параметрах запуска Steam переносит их туда при запуске приложения. Выбери папку, чтобы моды оставались в ней: пока в параметрах стоит другой язык, игра их не увидит, а когда уберёшь его, они на месте. Папки других языков Доты, которые есть на диске (например dota_dutch от Minify), тоже в списке: игра читает такую папку, только пока в параметрах запуска стоит «-language» с этим языком. Папку с выдуманным именем вроде dota_123 игра не читает."),
+            cx,
+        );
         s = s.child(
-            row(L!("Общий пак, когда кончаются слоты"), L!("Dota читает не больше 99 паков, и примерно на шестидесятом моде место кончается. Тогда приложение само сложит выключенные и самые новые моды в «Общий пак»: он занимает один слот, а каждый мод в нём включается и выключается по отдельности в «Моих модах». Выключи, если следишь за слотами сам.")).child(
-                div()
-                    .id("autoPackToggle")
-                    .cursor_pointer()
-                    .child(toggle_sw(auto_pack, false))
-                    .on_click(cx.listener(move |this, _, _, cx| this.set_flag("autoPack", !auto_pack, cx))),
-            ),
+            row_more(L!("Папка модов"), "", Some(more))
+                .child(self.dropdown_max("modFolderSelect", "folder", &lock_value, None, None, choices, 320., |this, v, cx| this.keep_mods_in(v, cx), cx)),
         );
         s
     }

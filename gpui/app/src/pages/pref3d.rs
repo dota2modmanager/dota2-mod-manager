@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use crate::icons::icon;
 use crate::{Shell, L};
 
-use super::settings::{row, section};
+use super::settings::{row, row_first, section};
 use super::widgets::{btn, seg_button, seg_group, toggle_sw, Btn, Choice, Size};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -289,7 +289,7 @@ impl Shell {
             }
         }));
         let hint = L!("Выключено: нигде нет 3D, вместо него картинки, и видеокарта с памятью (около 1 ГБ) свободны. «По кнопке»: картинка и кнопка «Показать в 3D». В самом 3D есть кнопка, чтобы скрыть его один раз, и меню, чтобы поменять это здесь.");
-        let mut s = section("view_in_ar", L!("3D-превью")).child(row(L!("3D-превью"), hint).child(main));
+        let mut s = section("view_in_ar", L!("3D-превью")).child(row_first(L!("3D-превью"), hint).child(main));
         for place in Place::ALL {
             let now = prefs.chosen(place);
             let group = Open::ALL.into_iter().fold(seg_group(), |g, open| {

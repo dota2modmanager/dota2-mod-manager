@@ -1,11 +1,10 @@
-//! Settings, "Privacy" (renderer/settings/PrivacyBlock.tsx, core/adult.ts, SettingsScreen.tsx):
-//! the anonymous statistics and the exact ping, the install number, crash reports, the download
-//! count, the adult mods the catalog hides until asked, and the Discord status.
+//! Settings, "Privacy" (renderer/settings/PrivacyBlock.tsx): anonymous statistics and its JSON
+//! preview, install ID reset, automatic crash reports, and download counter.
 
 use gpui::{div, prelude::*, px, Context, Div};
 use serde_json::json;
 
-use super::settings::{row, section};
+use super::settings::{row, row_first, section};
 use super::widgets::{btn, toggle_sw, Btn, Size};
 use crate::chrome::ToastKind;
 use crate::dialog::Dialog;
@@ -16,10 +15,10 @@ impl Shell {
     pub fn settings_privacy(&mut self, cx: &mut Context<Self>) -> Div {
         let mut s = section("shield", L!("Приватность"));
 
-        // the anonymous statistics (PrivacyBlock.tsx telemetry)
+        // 1. Anonymous statistics (PrivacyBlock.tsx telemetry)
         let tel = self.set_ui.telemetry_on;
         s = s.child(
-            row(L!("Анонимная статистика"), L!("Раз в день: версия, система, язык, сколько модов и какие из каталога, какими функциями пользовались. Без имени, Discord ID, путей и названий твоих модов.")).child(
+            row_first(L!("Анонимная статистика"), L!("Раз в день: версия, система, язык, сколько модов и какие из каталога, какими функциями пользовались. Без имени, Discord ID, путей и названий твоих модов.")).child(
                 div()
                     .id("telemetryToggle")
                     .cursor_pointer()
@@ -27,18 +26,18 @@ impl Shell {
                     .on_click(cx.listener(move |this, _, _, cx| this.set_telemetry(!tel, cx))),
             ),
         );
+
+        // 2. Preview of the exact ping JSON
         let ping_open = self.set_ui.ping_open;
         s = s.child(
             row(L!("Что отправляется"), L!("Ровно тот JSON, который уйдёт следующим.")).child(
                 btn("telemetryShowBtn", Btn::Plain, Size::Sm, Some("data_object"), L!("Показать")).on_click(cx.listener(|this, _, _, cx| this.toggle_ping(cx))),
             ),
         );
-        // the exact ping, shown in place (ui/telemetry.ts showPing opens a box; here it folds open)
         if ping_open && !self.set_ui.ping_text.is_empty() {
             s = s.child(
                 div()
-                    .px(px(18.))
-                    .pb(px(11.))
+                    .pb(px(12.))
                     .child(
                         div()
                             .p(px(12.))
@@ -53,13 +52,31 @@ impl Shell {
                     ),
             );
         }
+
+        // 3. Install number reset
         s = s.child(
             row(L!("Номер установки"), L!("Случайный, ни к чему не привязан. Новый номер отвязывает всё, что уже отправлено.")).child(
                 btn("telemetryNewIdBtn", Btn::Plain, Size::Sm, Some("autorenew"), L!("Сменить")).on_click(cx.listener(|this, _, window, cx| this.new_install_id(window, cx))),
             ),
         );
 
-        // the download count (PrivacyBlock.tsx countDownloads)
+        // 4. Crash reports without asking (PrivacyBlock.tsx crashAutoSend)
+        let auto_crash = self.settings.toggles.iter().find(|t| t.key == "crashAutoSend").map(|t| t.on).unwrap_or(true);
+        s = s.child(
+            row(
+                L!("Отчёты о падениях без вопроса"),
+                L!("Если приложение упадёт, при следующем запуске уйдёт короткий отчёт: текст ошибки, версия, система, моды из каталога и конец журнала без путей к твоей папке. Выключишь - будем спрашивать."),
+            )
+            .child(
+                div()
+                    .id("crashAutoSendToggle")
+                    .cursor_pointer()
+                    .child(toggle_sw(auto_crash, false))
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_flag("crashAutoSend", !auto_crash, cx))),
+            ),
+        );
+
+        // 5. Download count (PrivacyBlock.tsx countDownloads)
         let count = self.settings.toggles.iter().find(|t| t.key == "countDownloads").map(|t| t.on).unwrap_or(true);
         s = s.child(
             row(L!("Считать мои скачивания"), L!("Когда ставишь мод из каталога, приложение сообщает счётчику каталога его название, и больше ничего. Из этого счётчика и цифры скачиваний на карточках.")).child(
@@ -68,18 +85,6 @@ impl Shell {
                     .cursor_pointer()
                     .child(toggle_sw(count, false))
                     .on_click(cx.listener(move |this, _, _, cx| this.set_flag("countDownloads", !count, cx))),
-            ),
-        );
-
-        // the Discord status (SettingsScreen.tsx presence)
-        let presence = self.settings.toggles.iter().find(|t| t.key == "discordPresence").map(|t| t.on).unwrap_or(true);
-        s = s.child(
-            row(L!("Показывать в Discord, что ты в Mod Manager"), L!("В самом Discord для этого включено «Отображать текущую активность как статус».")).child(
-                div()
-                    .id("presenceToggle")
-                    .cursor_pointer()
-                    .child(toggle_sw(presence, false))
-                    .on_click(cx.listener(move |this, _, _, cx| this.set_flag("discordPresence", !presence, cx))),
             ),
         );
         s

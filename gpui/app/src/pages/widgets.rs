@@ -203,6 +203,23 @@ impl Shell {
         pick: impl Fn(&mut Self, String, &mut Context<Self>) + Clone + 'static,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        self.dropdown_max(id, ic, value, first, display, choices, 220., pick, cx)
+    }
+
+    /// Same dropdown with a custom trigger max-width (settings.css `.set-ctl .custom-select-trigger` uses 320px).
+    #[allow(clippy::too_many_arguments)]
+    pub fn dropdown_max(
+        &self,
+        id: &'static str,
+        ic: &str,
+        value: &str,
+        first: Option<String>,
+        display: Option<String>,
+        choices: Vec<Choice>,
+        max_w: f32,
+        pick: impl Fn(&mut Self, String, &mut Context<Self>) + Clone + 'static,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let open = self.open_dropdown == Some(id);
         let filter_on = !value.is_empty() && first.is_some();
         let shown = display.unwrap_or_else(|| {
@@ -215,7 +232,7 @@ impl Shell {
         });
         let trigger = div()
             .id(id)
-            .max_w(px(220.))
+            .max_w(px(max_w))
             .flex()
             .items_center()
             .gap(px(7.))

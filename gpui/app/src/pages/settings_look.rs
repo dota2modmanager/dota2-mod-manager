@@ -1,103 +1,144 @@
-//! Settings, "General" (renderer/settings/ThemesBlock.tsx, views/settings.ts language): the app's
-//! language and its themes. Left out until this window has them: the scale, and starting with the
-//! system and hiding in the tray.
+//! Settings, "General" (renderer/settings/SettingsScreen.tsx `general`, BackgroundBlock.tsx,
+//! ui/chrome.ts scale, views/settings.ts language): language, interface scale, start with system /
+//! hide in tray, Discord presence, and beta builds for eligible testers.
 
-use gpui::{div, prelude::*, px, Context, Div, FontWeight, SharedString};
+use gpui::{div, prelude::*, px, Context, Div};
 use serde_json::json;
 
-use super::settings::{row, row_wide, section};
-use super::widgets::Choice;
+use super::settings::{row, row_first, row_more, section};
+use super::widgets::{btn, toggle_sw, Btn, Choice, Size};
 use crate::chrome::ToastKind;
-use crate::icons::icon;
 use crate::theme::*;
 use crate::{L, Shell};
 
-/// ui/theme-list.ts: the eight heroes' themes, then the app's own six.
-const HERO_THEMES: [&str; 8] = ["ursa", "brew", "fura", "storm", "invoker", "meepo", "bh", "axe"];
-const EXTRA_THEMES: [&str; 6] = ["sunset", "abyss", "neon", "rgb", "plasma", "toxic"];
+/// ui/chrome.ts SCALE_MIN / SCALE_MAX: 70% to 250% in steps of 5%.
+const SCALE_MIN: i32 = 70;
+const SCALE_MAX: i32 = 250;
 
-/// A theme's name as Settings shows it (ui/theme-list.ts themeName).
-fn theme_name(id: &str) -> String {
-    match id {
-        "sunset" => L!("Закат"),
-        "abyss" => L!("Бездна"),
-        "neon" => L!("Неон"),
-        "rgb" => "RGB".into(),
-        "plasma" => L!("Плазма"),
-        "toxic" => L!("Токсик"),
-        _ => mm_core::hero_names::display_name(id),
-    }
+pub fn clamp_scale(pct: i32) -> i32 {
+    let snapped = ((pct as f32) / 5.).round() as i32 * 5;
+    snapped.clamp(SCALE_MIN, SCALE_MAX)
+}
+
+fn scale_part(pct: i32) -> f32 {
+    ((clamp_scale(pct) - SCALE_MIN) as f32 / (SCALE_MAX - SCALE_MIN) as f32).clamp(0., 1.)
+}
+
+fn part_to_scale(part: f32) -> i32 {
+    let raw = SCALE_MIN as f32 + part.clamp(0., 1.) * (SCALE_MAX - SCALE_MIN) as f32;
+    clamp_scale(raw.round() as i32)
 }
 
 impl Shell {
     pub fn settings_look(&mut self, cx: &mut Context<Self>) -> Div {
         let mut s = section("tune", L!("Основное"));
 
-        // the app's own language, applied at once (views/settings.ts language)
+        // 1. Language (SettingsScreen.tsx `uiLangSelect`, views/settings.ts language)
         let langs = vec![
             Choice { value: "en".into(), label: "English".into() },
             Choice { value: "ru".into(), label: "Русский".into() },
             Choice { value: "zh-CN".into(), label: "简体中文".into() },
         ];
         s = s.child(
-            row(L!("Язык"), "").child(self.dropdown("uiLangSelect", "translate", &self.settings.ui_lang.clone(), None, None, langs, |this, v, cx| this.apply_language(v, cx), cx)),
+            row_first(L!("Язык"), "").child(self.dropdown("uiLangSelect", "translate", &self.settings.ui_lang.clone(), None, None, langs, |this, v, cx| this.apply_language(v, cx), cx)),
         );
 
-        // the themes, each a card in its own colours (ThemesBlock.tsx ThemeCard)
-        let current = self.settings.theme.clone();
-        let mut cards: Vec<gpui::AnyElement> = vec![];
-        for id in HERO_THEMES.iter().chain(EXTRA_THEMES.iter()) {
-            let on = *id == current;
-            let swatch = palette_of(id).map(|p| p.primary).unwrap_or_else(primary);
-            let name = theme_name(id);
-            let id = id.to_string();
-            cards.push(
+        // 2. Interface scale (SettingsScreen.tsx Scale, controls.css `.scale-ctl`)
+        let pct = self.set_ui.scale_pct;
+        let slider = div().w(px(160.)).child(self.slider("masterRange", scale_part(pct), false, cx, |this, part, done, cx| {
+            let next = part_to_scale(part);
+            this.set_ui.scale_pct = next;
+            if done {
+                this.save_scale(next, cx);
+            }
+        }));
+        let scale_ctl = div()
+            .flex()
+            .items_center()
+            .flex_wrap()
+            .gap(px(10.))
+            .child(btn("masterDown", Btn::Plain, Size::Sm, Some("remove"), "").px(px(9.)).on_click(cx.listener(|this, _, _, cx| this.step_scale(Some(-5), cx))))
+            .child(slider)
+            .child(div().min_w(px(46.)).text_size(px(12.5)).text_color(muted()).flex().justify_center().child(format!("{pct}%")))
+            .child(btn("masterUp", Btn::Plain, Size::Sm, Some("add"), "").px(px(9.)).on_click(cx.listener(|this, _, _, cx| this.step_scale(Some(5), cx))))
+            .child(btn("masterReset", Btn::Plain, Size::Sm, None, L!("Сбросить")).on_click(cx.listener(|this, _, _, cx| this.step_scale(None, cx))));
+        s = s.child(row(L!("Масштаб"), "").child(scale_ctl));
+
+        // 3. Start with OS and hide in tray (BackgroundBlock.tsx)
+        let bg_on = self.settings.toggles.iter().find(|t| t.key == "runInBackground").map(|t| t.on).unwrap_or(true);
+        let (bg_label, bg_more_text) = if cfg!(target_os = "macos") {
+            (
+                L!("Открывать при входе в систему и прятать в строку меню"),
+                L!("Когда Дота обновляется, приложение возвращает моды и таблицу предметов на место, но только пока оно запущено. Если обновление пришло при закрытом приложении, игра из Steam может выдать ошибку или запуститься без модов. С этой настройкой приложение открывается без окна при входе в macOS, а красная кнопка прячет его в строку меню: оттуда оно следит за обновлениями и за вылетами после «Играть». Выйти совсем можно из меню его значка в строке меню."),
+            )
+        } else {
+            (
+                L!("Запускать вместе с Windows и сворачивать в трей"),
+                L!("Когда Дота обновляется, приложение возвращает моды и таблицу предметов на место, но только пока оно запущено. Если обновление пришло при закрытом приложении, игра из Steam может выдать ошибку или запуститься без модов. С этой настройкой приложение стартует вместе с Windows без окна, а крестик прячет его в трей: оттуда оно следит за обновлениями и за вылетами после «Играть». Выйти совсем можно правым кликом по значку в трее."),
+            )
+        };
+        let bg_more = self.more("backgroundMore", bg_more_text, cx);
+        s = s.child(
+            row_more(bg_label, "", Some(bg_more)).child(
                 div()
-                    .id(SharedString::from(format!("theme-{id}")))
-                    .w(px(118.))
-                    .flex()
-                    .flex_col()
-                    .gap(px(7.))
-                    .p(px(9.))
-                    .rounded(px(RADIUS_SM))
-                    .border_1()
+                    .id("backgroundToggle")
                     .cursor_pointer()
-                    .bg(if on { primary_dim() } else { surface_solid() })
-                    .border_color(if on { primary() } else { border() })
-                    .hover(|st| st.border_color(border_strong()))
-                    .child(
-                        div()
-                            .h(px(34.))
-                            .rounded(px(RADIUS_XS))
-                            .bg(swatch)
-                            .border_1()
-                            .border_color(border()),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(5.))
-                            .child(div().flex_1().min_w_0().truncate().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).child(name))
-                            .when(on, |d| d.child(icon("check_circle", 15.).text_color(primary()))),
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| this.wear_theme(id.clone(), cx)))
-                    .into_any_element(),
+                    .child(toggle_sw(bg_on, false))
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_flag("runInBackground", !bg_on, cx))),
+            ),
+        );
+
+        // 4. Discord status (SettingsScreen.tsx `presenceToggle`)
+        let presence = self.settings.toggles.iter().find(|t| t.key == "discordPresence").map(|t| t.on).unwrap_or(true);
+        s = s.child(
+            row(L!("Показывать в Discord, что ты в Mod Manager"), L!("В самом Discord для этого включено «Отображать текущую активность как статус».")).child(
+                div()
+                    .id("presenceToggle")
+                    .cursor_pointer()
+                    .child(toggle_sw(presence, false))
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_flag("discordPresence", !presence, cx))),
+            ),
+        );
+
+        // 5. Beta builds, offered only to accounts on the signed tester list (SettingsScreen.tsx `betaToggle`)
+        if self.set_ui.beta.eligible {
+            let on = self.set_ui.beta.on;
+            let more = self.more(
+                "betaMore",
+                L!("Твой аккаунт в списке тестеров: приложение будет обновляться до сборок, которых ещё нет у остальных. Выйдешь из Discord, и оно вернётся на обычные."),
+                cx,
+            );
+            s = s.child(
+                row_more(L!("Бета-версии"), "", Some(more)).child(
+                    div()
+                        .id("betaToggle")
+                        .cursor_pointer()
+                        .child(toggle_sw(on, false))
+                        .on_click(cx.listener(move |this, _, _, cx| this.set_beta(!on, cx))),
+                ),
             );
         }
-        s = s.child(
-            row_wide(L!("Тема окна"), L!("Цвета всего приложения. Маскот в заголовке тоже переключает их по кругу."))
-                .child(div().flex().flex_wrap().gap(px(8.)).children(cards)),
-        );
         s
     }
 
-    /// ui/theme.ts wearTheme: put it on at once and keep it in settings.
-    fn wear_theme(&mut self, id: String, cx: &mut Context<Self>) {
-        crate::theme::set_theme(&id);
-        self.settings.theme = id.clone();
-        self.call("settings:set", vec![json!("theme"), json!(id)], cx, |_, _, _| {});
+    fn step_scale(&mut self, delta: Option<i32>, cx: &mut Context<Self>) {
+        let next = match delta {
+            Some(d) => clamp_scale(self.set_ui.scale_pct + d),
+            None => 100,
+        };
+        self.set_ui.scale_pct = next;
+        self.save_scale(next, cx);
         cx.notify();
+    }
+
+    /// Saves `uiScale` in settings.json via `ui:setZoom` (owner_app.rs).
+    fn save_scale(&mut self, pct: i32, cx: &mut Context<Self>) {
+        let factor = (clamp_scale(pct) as f64) / 100.0;
+        self.call("ui:setZoom", vec![json!(factor)], cx, |this, r, cx| {
+            if let Err(e) = r {
+                this.toast(e, ToastKind::Error, cx);
+            }
+        });
     }
 
     /// views/settings.ts language: only the app's language, applied at once.
@@ -117,6 +158,20 @@ impl Shell {
         });
         cx.notify();
     }
+
+    fn set_beta(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.set_ui.beta.on = on;
+        self.call("beta:set", vec![json!(on)], cx, move |this, r, cx| match r {
+            Ok(v) => {
+                this.set_ui.beta = super::settings::Beta { eligible: v["eligible"].as_bool().unwrap_or(false), on: v["on"].as_bool().unwrap_or(false) };
+                this.toast(if this.set_ui.beta.on { L!("Бета-версии включены") } else { L!("Бета-версии выключены") }, ToastKind::Ok, cx);
+            }
+            Err(e) => {
+                this.set_ui.beta.on = !on;
+                this.toast(e, ToastKind::Error, cx);
+            }
+        });
+    }
 }
 
 #[cfg(test)]
@@ -124,8 +179,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_theme_is_named_as_the_settings_show_it() {
-        assert_eq!(theme_name("sunset"), L!("Закат"));
-        assert_eq!(theme_name("rgb"), "RGB");
+    fn scale_clamps_and_snaps_to_five_percent_steps() {
+        assert_eq!(clamp_scale(50), 70);
+        assert_eq!(clamp_scale(300), 250);
+        assert_eq!(clamp_scale(102), 100);
+        assert_eq!(clamp_scale(103), 105);
+        assert_eq!(part_to_scale(0.), 70);
+        assert_eq!(part_to_scale(1.), 250);
+        assert_eq!(part_to_scale(scale_part(100)), 100);
     }
 }
