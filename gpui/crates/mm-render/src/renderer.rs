@@ -38,6 +38,7 @@ fn aspect_of(format: vk::Format) -> vk::ImageAspectFlags {
 struct Mapped {
     buffer: vk::Buffer,
     memory: vk::DeviceMemory,
+    alloc_size: u64,
     at: *mut u8,
     size: usize,
 }
@@ -52,8 +53,13 @@ impl Default for Mapped {
 unsafe impl Send for Mapped {}
 
 impl Mapped {
-    const NONE: Mapped =
-        Mapped { buffer: vk::Buffer::null(), memory: vk::DeviceMemory::null(), at: std::ptr::null_mut(), size: 0 };
+    const NONE: Mapped = Mapped {
+        buffer: vk::Buffer::null(),
+        memory: vk::DeviceMemory::null(),
+        alloc_size: 0,
+        at: std::ptr::null_mut(),
+        size: 0,
+    };
 
     fn new(gpu: &Gpu, size: u64, usage: vk::BufferUsageFlags, kinds: &[vk::MemoryPropertyFlags]) -> Result<Mapped> {
         let mut m = Mapped { size: size as usize, ..Mapped::NONE };
@@ -61,7 +67,7 @@ impl Mapped {
             Ok(()) => Ok(m),
             Err(e) => {
                 // SAFETY: nothing uses a buffer that was never handed out.
-                unsafe { m.free(&gpu.device) };
+                unsafe { m.free(gpu) };
                 Err(e)
             }
         }
@@ -80,6 +86,7 @@ impl Mapped {
             self.buffer = d.create_buffer(&vk::BufferCreateInfo::default().size(size).usage(usage), None)?;
             let need = d.get_buffer_memory_requirements(self.buffer);
             self.memory = gpu.allocate(need.size, need.memory_type_bits, kinds)?;
+            self.alloc_size = need.size;
             d.bind_buffer_memory(self.buffer, self.memory, 0)?;
             self.at = d.map_memory(self.memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty())?.cast();
         }
@@ -93,9 +100,9 @@ impl Mapped {
     }
 
     /// SAFETY: the GPU is done with the buffer.
-    unsafe fn free(&self, d: &Device) {
-        d.destroy_buffer(self.buffer, None);
-        d.free_memory(self.memory, None);
+    unsafe fn free(&self, gpu: &Gpu) {
+        gpu.device.destroy_buffer(self.buffer, None);
+        gpu.free(self.memory, self.alloc_size);
     }
 }
 
@@ -146,7 +153,7 @@ pub struct Renderer {
     data: Mapped,
     places: Vec<(u64, usize)>,
     images: Vec<vk::Image>,
-    memory: Vec<vk::DeviceMemory>,
+    memory: Vec<(vk::DeviceMemory, u64)>,
     views: Vec<vk::ImageView>,
     samplers: Vec<vk::Sampler>,
     set_layouts: Vec<vk::DescriptorSetLayout>,
@@ -174,19 +181,20 @@ struct Target {
     /// A copy of it halfway, and the view of that; null when no draw asks for one.
     behind: (vk::Image, vk::ImageView),
     images: Vec<vk::Image>,
-    memory: Vec<vk::DeviceMemory>,
+    memory: Vec<(vk::DeviceMemory, u64)>,
     views: Vec<vk::ImageView>,
     pixels: Mapped,
 }
 
 impl Target {
     /// SAFETY: the GPU is done with it.
-    unsafe fn free(&self, d: &Device) {
+    unsafe fn free(&self, gpu: &Gpu) {
+        let d = &gpu.device;
         d.destroy_framebuffer(self.framebuffer, None);
         self.views.iter().for_each(|&x| d.destroy_image_view(x, None));
         self.images.iter().for_each(|&x| d.destroy_image(x, None));
-        self.memory.iter().for_each(|&x| d.free_memory(x, None));
-        self.pixels.free(d);
+        self.memory.iter().for_each(|&(m, s)| gpu.free(m, s));
+        self.pixels.free(gpu);
     }
 }
 
@@ -465,7 +473,7 @@ impl Renderer {
             let need = d.get_image_memory_requirements(image);
             let on_card = [vk::MemoryPropertyFlags::DEVICE_LOCAL];
             let memory = self.gpu.allocate(need.size, need.memory_type_bits, &on_card)?;
-            self.memory.push(memory);
+            self.memory.push((memory, need.size));
             d.bind_image_memory(image, memory, 0)?;
             Ok(image)
         }
@@ -567,7 +575,7 @@ impl Renderer {
             }
         });
         // SAFETY: the run has ended.
-        unsafe { from.free(&self.gpu.device) };
+        unsafe { from.free(&self.gpu) };
         ran
     }
 
@@ -672,6 +680,9 @@ impl Renderer {
         if width == 0 || height == 0 {
             return scene_error("an empty picture");
         }
+        if width.max(height) > self.gpu.max_image_dimension_2d() {
+            return scene_error("a picture larger than the graphics card can draw");
+        }
         // what is made goes on the lists first, so a failure halfway leaves it to Drop
         let before = (self.images.len(), self.memory.len(), self.views.len());
         let pictures = self.target_pictures(width, height)?;
@@ -679,7 +690,7 @@ impl Renderer {
         let behind = match self.onward != vk::RenderPass::null() {
             true => self.copy_of(width, height).inspect_err(|_| {
                 // SAFETY: nothing uses it yet.
-                unsafe { pictures.1.free(&self.gpu.device) }
+                unsafe { pictures.1.free(&self.gpu) }
             })?,
             false => Default::default(),
         };
@@ -692,7 +703,7 @@ impl Renderer {
                 .width(width)
                 .height(height)
                 .layers(1);
-            d.create_framebuffer(&frame, None).inspect_err(|_| pictures.1.free(d))?
+            d.create_framebuffer(&frame, None).inspect_err(|_| pictures.1.free(&self.gpu))?
         };
         let made = Target {
             width,
@@ -706,7 +717,7 @@ impl Renderer {
             pixels: pictures.1,
         };
         // SAFETY: every run waits for its end, so the old one is not in use.
-        unsafe { std::mem::replace(&mut self.target, made).free(d) };
+        unsafe { std::mem::replace(&mut self.target, made).free(&self.gpu) };
         Ok(())
     }
 
@@ -1006,14 +1017,14 @@ impl Drop for Renderer {
             }
             d.destroy_descriptor_pool(self.descriptors, None);
             self.set_layouts.iter().for_each(|&x| d.destroy_descriptor_set_layout(x, None));
-            self.target.free(d);
+            self.target.free(&self.gpu);
             d.destroy_render_pass(self.pass, None);
             d.destroy_render_pass(self.onward, None);
             self.samplers.iter().for_each(|&x| d.destroy_sampler(x, None));
             self.views.iter().for_each(|&x| d.destroy_image_view(x, None));
             self.images.iter().for_each(|&x| d.destroy_image(x, None));
-            self.memory.iter().for_each(|&x| d.free_memory(x, None));
-            self.data.free(d);
+            self.memory.iter().for_each(|&(m, s)| self.gpu.free(m, s));
+            self.data.free(&self.gpu);
             d.free_command_buffers(self.gpu.pool, &[self.cmd]);
         }
     }
