@@ -6,7 +6,7 @@
 //! bone numbers in the vertices count within the mesh; `Mesh::bones` gives the model's.
 
 use mm_core::kv3::{self, Block, Node, Value};
-use mm_core::{meshopt, resource};
+use mm_core::{meshopt, ntro, resource};
 
 use crate::face::Face;
 
@@ -18,8 +18,14 @@ pub struct Model {
     pub material_groups: Vec<Vec<String>>,
     /// Which mesh groups show by default, a bit each.
     pub mesh_groups: u64,
-    /// Meshes kept outside this file (`.vmesh`), which this reader leaves to the caller.
+    /// Meshes kept outside this file (`.vmesh`), which `read` leaves to the caller and `read_with` loads.
     pub outside: Vec<String>,
+    /// External animation groups named by older models (`.vagrp`).
+    pub anim_groups: Vec<String>,
+    /// External sequence groups named by older models (`.vseq`).
+    pub sequence_groups: Vec<String>,
+    /// External physics files named by older models (`.vphys`).
+    pub physics: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -87,6 +93,7 @@ pub struct MeshDraw {
 }
 
 type Read<T> = std::result::Result<T, String>;
+type Lookup<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
 
 pub(crate) fn items(node: Option<&Node>) -> &[Node] {
     node.map(Node::items).unwrap_or(&[])
@@ -128,6 +135,15 @@ pub(crate) fn floats<const N: usize>(kv: &Block, node: Option<&Node>) -> Option<
 
 impl Model {
     pub fn read(file: &[u8]) -> Read<Model> {
+        Self::read_core(file, None)
+    }
+
+    /// Read a model and load any external `.vmesh_c` files it names in `m_refMeshes`.
+    pub fn read_with(file: &[u8], read: impl Fn(&str) -> Option<Vec<u8>>) -> Read<Model> {
+        Self::read_core(file, Some(&read))
+    }
+
+    fn read_core(file: &[u8], external: Option<Lookup<'_>>) -> Read<Model> {
         let blocks = resource::blocks(file).map_err(|e| e.to_string())?;
         let bytes = |index: usize| -> Read<&[u8]> {
             let b = blocks.get(index).ok_or("model: no such block")?;
@@ -136,7 +152,10 @@ impl Model {
         let named = |name: &str| blocks.iter().position(|b| b.name == name);
         let tree = |index: usize| kv3::read(bytes(index)?).map_err(|e| e.to_string());
 
-        let data = tree(named("DATA").ok_or("model: no DATA")?)?;
+        let data = ntro::read_data(file)?;
+        let non_empty = |key: &str| -> Vec<String> {
+            items(data.root.get(key)).iter().map(|n| text(Some(n))).filter(|s| !s.is_empty()).collect()
+        };
         let mut model = Model {
             bones: bones(&data),
             material_groups: items(data.root.get("m_materialGroups"))
@@ -145,56 +164,118 @@ impl Model {
                 .collect(),
             mesh_groups: mask(&data, data.root.get("m_nDefaultMeshGroupMask")),
             outside: items(data.root.get("m_refMeshes")).iter().map(|m| text(Some(m))).collect(),
+            anim_groups: non_empty("m_refAnimGroups"),
+            sequence_groups: non_empty("m_refSequenceGroups"),
+            physics: non_empty("m_refPhysicsData"),
             ..Model::default()
         };
-        let Some(ctrl) = named("CTRL") else { return Ok(model) };
-        let ctrl = tree(ctrl)?;
         let table: Vec<Option<usize>> = items(data.root.get("m_remappingTable"))
             .iter()
             .map(|n| whole(&data, Some(n)).filter(|b| *b < model.bones.len()))
             .collect();
         let starts: Vec<usize> =
             items(data.root.get("m_remappingTableStarts")).iter().filter_map(|n| whole(&data, Some(n))).collect();
-        for entry in items(ctrl.root.get("embedded_meshes")) {
-            // the same members under their older names in most of the game's models
-            let part = |new: &str, old: &str| whole(&ctrl, entry.get(new).or_else(|| entry.get(old)));
-            let place = part("m_nMeshIndex", "mesh_index").ok_or("model: a mesh with no number")?;
-            let mesh_data = tree(part("m_nDataBlock", "data_block").ok_or("model: a mesh with no data")?)?;
+        let remap = |place: usize| {
             let start = starts.get(place).copied().unwrap_or(0);
             let end = starts.get(place + 1).copied().unwrap_or(table.len());
-            let mut mesh = Mesh {
-                name: text(entry.get("m_Name").or_else(|| entry.get("name"))),
-                lod_mask: mask(&data, items(data.root.get("m_refLODGroupMasks")).get(place)),
-                group_mask: mask(&data, items(data.root.get("m_refMeshGroupMasks")).get(place)),
-                draws: draws(&mesh_data),
-                bones: table.get(start..end).unwrap_or(&[]).to_vec(),
-                inverse_bind: inverse_bind(&mesh_data, &model.bones),
-                weights: whole(&mesh_data, mesh_data.root.get("m_skeleton").and_then(|s| s.get("m_nBoneWeightCount")))
-                    .unwrap_or(0),
-                face: match part("m_nMorphBlock", "morph_block") {
-                    Some(block) => Some(Face::read(bytes(block)?)?),
-                    None => None,
-                },
-                ..Mesh::default()
-            };
-            for b in items(entry.get("m_vertexBuffers")) {
-                mesh.vertex_buffers.push(vertex_buffer(&ctrl, b, &bytes)?);
+            table.get(start..end).unwrap_or(&[]).to_vec()
+        };
+        if let Some(ctrl) = named("CTRL") {
+            let ctrl = tree(ctrl)?;
+            for entry in items(ctrl.root.get("embedded_meshes")) {
+                // the same members under their older names in most of the game's models
+                let part = |new: &str, old: &str| whole(&ctrl, entry.get(new).or_else(|| entry.get(old)));
+                let place = part("m_nMeshIndex", "mesh_index").ok_or("model: a mesh with no number")?;
+                let mesh_data = tree(part("m_nDataBlock", "data_block").ok_or("model: a mesh with no data")?)?;
+                let mut mesh = Mesh {
+                    name: text(entry.get("m_Name").or_else(|| entry.get("name"))),
+                    lod_mask: mask(&data, items(data.root.get("m_refLODGroupMasks")).get(place)),
+                    group_mask: mask(&data, items(data.root.get("m_refMeshGroupMasks")).get(place)),
+                    draws: draws(&mesh_data),
+                    bones: remap(place),
+                    inverse_bind: inverse_bind(&mesh_data, &model.bones),
+                    weights: whole(&mesh_data, mesh_data.root.get("m_skeleton").and_then(|s| s.get("m_nBoneWeightCount")))
+                        .unwrap_or(0),
+                    face: match part("m_nMorphBlock", "morph_block") {
+                        Some(block) => Some(Face::read(bytes(block)?)?),
+                        None => None,
+                    },
+                    ..Mesh::default()
+                };
+                for b in items(entry.get("m_vertexBuffers")) {
+                    mesh.vertex_buffers.push(vertex_buffer(&ctrl, b, &bytes)?);
+                }
+                for b in items(entry.get("m_indexBuffers")) {
+                    mesh.index_buffers.push(index_buffer(&ctrl, b, &bytes)?);
+                }
+                if let Some(block) = part("m_nVBIBBlock", "vbib_block") {
+                    (mesh.vertex_buffers, mesh.index_buffers) = vbib(bytes(block)?)?;
+                }
+                mesh.finish_buffers();
+                model.meshes.push(mesh);
             }
-            for b in items(entry.get("m_indexBuffers")) {
-                mesh.index_buffers.push(index_buffer(&ctrl, b, &bytes)?);
+        }
+        if model.meshes.is_empty() {
+            if let Some(read) = external {
+                for (place, path) in model.outside.iter().enumerate() {
+                    if path.is_empty() {
+                        continue;
+                    }
+                    let Some(vmesh) = read(&format!("{path}_c")) else { continue };
+                    let mut mesh = Mesh::read_vmesh(&vmesh, &model.bones, remap(place), Some(read))?;
+                    mesh.name = path.clone();
+                    mesh.lod_mask = mask(&data, items(data.root.get("m_refLODGroupMasks")).get(place));
+                    mesh.group_mask = mask(&data, items(data.root.get("m_refMeshGroupMasks")).get(place));
+                    model.meshes.push(mesh);
+                }
             }
-            if let Some(block) = part("m_nVBIBBlock", "vbib_block") {
-                (mesh.vertex_buffers, mesh.index_buffers) = vbib(bytes(block)?)?;
-            }
-            mesh.vertex_buffers = mesh.vertex_buffers.into_iter().map(VertexBuffer::for_shaders).collect();
-            // a model that never bends may count weights its vertices do not have
-            let mut fields = mesh.vertex_buffers.iter().flat_map(|b| &b.fields);
-            if !fields.any(|f| f.semantic.eq_ignore_ascii_case("BLENDINDICES")) {
-                (mesh.weights, mesh.bones) = (0, vec![None]);
-            }
-            model.meshes.push(mesh);
         }
         Ok(model)
+    }
+}
+
+impl Mesh {
+    /// Read a standalone `.vmesh_c` file (KV3 or NTRO DATA + VBIB).
+    pub fn read(file: &[u8]) -> Read<Mesh> {
+        Self::read_vmesh(file, &[], Vec::new(), None)
+    }
+
+    fn read_vmesh(file: &[u8], bones: &[Bone], remap: Vec<Option<usize>>, external: Option<Lookup<'_>>) -> Read<Mesh> {
+        let mesh_data = ntro::read_data(file)?;
+        let (vertex_buffers, index_buffers) = vbib(resource::data(file, "VBIB", 0).map_err(|e| e.to_string())?)?;
+        let morph = text(mesh_data.root.get("m_morphSet"));
+        let face = if !morph.is_empty() {
+            match external.and_then(|read| read(&format!("{morph}_c"))) {
+                Some(bytes) => Some(Face::read_file(&bytes)?),
+                None => None,
+            }
+        } else {
+            None
+        };
+        let mut mesh = Mesh {
+            lod_mask: u64::MAX,
+            group_mask: u64::MAX,
+            vertex_buffers,
+            index_buffers,
+            draws: draws(&mesh_data),
+            bones: remap,
+            inverse_bind: inverse_bind(&mesh_data, bones),
+            weights: whole(&mesh_data, mesh_data.root.get("m_skeleton").and_then(|s| s.get("m_nBoneWeightCount")))
+                .unwrap_or(0),
+            face,
+            ..Mesh::default()
+        };
+        mesh.finish_buffers();
+        Ok(mesh)
+    }
+
+    fn finish_buffers(&mut self) {
+        self.vertex_buffers = std::mem::take(&mut self.vertex_buffers).into_iter().map(VertexBuffer::for_shaders).collect();
+        // a model that never bends may count weights its vertices do not have
+        let mut fields = self.vertex_buffers.iter().flat_map(|b| &b.fields);
+        if !fields.any(|f| f.semantic.eq_ignore_ascii_case("BLENDINDICES")) {
+            (self.weights, self.bones) = (0, vec![None]);
+        }
     }
 }
 
@@ -533,5 +614,99 @@ mod tests {
         }
         println!("{read} models read, not read: {failed:#?}");
         assert!(read > 10_000 && failed.is_empty());
+    }
+
+    /// Every NTRO sample mod under `MM_TEST_NTRO`: every `.vmdl_c`, `.vmesh_c`, `.vagrp_c`, `.vmorf_c`.
+    #[test]
+    #[ignore]
+    fn ntro_samples_read_models_meshes_and_clips() {
+        let Ok(root) = std::env::var("MM_TEST_NTRO") else { return };
+        fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(dir).unwrap() {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    walk(&p, out);
+                } else {
+                    out.push(p);
+                }
+            }
+        }
+        let mut mods: Vec<_> = std::fs::read_dir(&root)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| p.is_dir())
+            .collect();
+        mods.sort();
+        for mdir in mods {
+            let name = mdir.file_name().unwrap().to_string_lossy().to_string();
+            let mut files = Vec::new();
+            walk(&mdir, &mut files);
+            files.sort();
+            let read = |rel: &str| std::fs::read(mdir.join(rel)).ok();
+            let (mut vmdls, mut meshes, mut ext_refs, mut bones, mut clips, mut faces) = (0, 0, 0, 0, 0, 0);
+            let (mut zero_len, mut zero_wt, mut bad_draw, mut bad_bone) = (0, 0, 0, 0);
+            for p in &files {
+                let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
+                let bytes = std::fs::read(p).unwrap();
+                match ext {
+                    "vmdl_c" => {
+                        let m = Model::read_with(&bytes, read).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+                        let anims = crate::animation::Animations::read_with(&bytes, read)
+                            .unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+                        let _cloth = crate::cloth::Cloth::read_with(&bytes, &m.bones, read)
+                            .unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+                        for mesh in &m.meshes {
+                            let short = mesh.draws.iter().any(|d| {
+                                let end = (d.first_index + d.index_count) as usize;
+                                mesh.index_buffers.get(d.index_buffer).is_none_or(|ib| end * ib.width > ib.data.len())
+                            });
+                            if short {
+                                bad_draw += 1;
+                            }
+                            if lost_bone(mesh, m.bones.len()) {
+                                bad_bone += 1;
+                            }
+                            let skinned = mesh
+                                .vertex_buffers
+                                .iter()
+                                .flat_map(|vb| &vb.fields)
+                                .any(|f| f.semantic.eq_ignore_ascii_case("BLENDINDICES"));
+                            if skinned && mesh.weights == 0 {
+                                zero_wt += 1;
+                            }
+                        }
+                        vmdls += 1;
+                        meshes += m.meshes.len();
+                        ext_refs += m.outside.iter().filter(|s| !s.is_empty()).count();
+                        bones += m.bones.len();
+                        faces += m.meshes.iter().filter(|x| x.face.is_some()).count();
+                        for a in &anims {
+                            clips += a.clips.len();
+                            for c in &a.clips {
+                                if c.frames == 0 || c.fps <= 0.0 {
+                                    zero_len += 1;
+                                }
+                                let _ = a.stand(c, 0.0);
+                            }
+                        }
+                    }
+                    "vmesh_c" => {
+                        let mesh = Mesh::read(&bytes).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+                        assert!(!mesh.vertex_buffers.is_empty(), "{}: no vertex buffers", p.display());
+                    }
+                    "vmorf_c" => {
+                        let face = Face::read_file(&bytes).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+                        assert!(!face.controllers.is_empty(), "{}: no controllers", p.display());
+                    }
+                    _ => {}
+                }
+            }
+            assert_eq!(zero_len, 0, "{name}: clips with zero length");
+            assert_eq!(bad_draw, 0, "{name}: draw past index buffer");
+            assert_eq!(bad_bone, 0, "{name}: lost bone");
+            assert_eq!(zero_wt, 0, "{name}: skinned mesh without bone weights");
+            println!("| {name} | {vmdls} | {meshes} (refs:{ext_refs}) | {bones} | {clips} | {faces} |");
+        }
     }
 }

@@ -7,6 +7,7 @@
 //! the pixel with the vertex's number.
 
 use mm_core::kv3::{self, Block, Node};
+use mm_core::ntro;
 
 use crate::model::{floats, items, number, text, whole};
 use crate::scene::Image;
@@ -67,22 +68,32 @@ impl Face {
     /// The face in a `MRPH` block.
     pub fn read(block: &[u8]) -> Result<Face, String> {
         let kv = kv3::read(block).map_err(|e| format!("face: {e}"))?;
+        Self::from_tree(&kv)
+    }
+
+    /// The face in a standalone `.vmorf_c` file (KV3 or NTRO).
+    pub fn read_file(file: &[u8]) -> Result<Face, String> {
+        let kv = ntro::read_data(file).map_err(|e| format!("face: {e}"))?;
+        Self::from_tree(&kv)
+    }
+
+    fn from_tree(kv: &Block) -> Result<Face, String> {
         let list = |name: &str| items(kv.root.get(name));
-        let count = |name: &str| whole(&kv, kv.root.get(name)).unwrap_or(0);
+        let count = |name: &str| whole(kv, kv.root.get(name)).unwrap_or(0);
         let kinds: Vec<String> = list("m_bundleTypes").iter().map(|n| text(Some(n))).collect();
         let kind = |name: &str| kinds.iter().position(|k| k == name);
         let order = [kind("MORPH_BUNDLE_TYPE_POSITION_SPEED"), kind("MORPH_BUNDLE_TYPE_NORMAL_WRINKLE")];
         let names: Vec<String> = list("m_FlexDesc").iter().map(|d| text(d.get("m_szFacs"))).collect();
         let mut weights: Vec<Vec<Op>> = vec![vec![]; names.len()];
         for rule in list("m_FlexRules") {
-            let ops: Option<Vec<Op>> = items(rule.get("m_FlexOps")).iter().map(|o| op(&kv, o)).collect();
-            let place = whole(&kv, rule.get("m_nFlex")).and_then(|i| weights.get_mut(i));
+            let ops: Option<Vec<Op>> = items(rule.get("m_FlexOps")).iter().map(|o| op(kv, o)).collect();
+            let place = whole(kv, rule.get("m_nFlex")).and_then(|i| weights.get_mut(i));
             *place.ok_or("face: a rule for no shape")? = ops.ok_or("face: an operation this reader does not know")?;
         }
         let shape = |s: &Node| {
             let name = text(s.get("m_name"));
             Shape {
-                parts: items(s.get("m_morphRectDatas")).iter().filter_map(|r| part(&kv, r, order)).collect(),
+                parts: items(s.get("m_morphRectDatas")).iter().filter_map(|r| part(kv, r, order)).collect(),
                 weight: names.iter().position(|n| *n == name).map(|i| weights[i].clone()).unwrap_or_default(),
             }
         };

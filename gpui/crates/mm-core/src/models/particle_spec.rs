@@ -42,8 +42,8 @@ pub fn data_tree(file: Option<&[u8]>) -> Option<Map<String, Value>> {
     if !resource::blocks(file).ok()?.iter().any(|b| b.name == "DATA") {
         return None;
     }
-    // kv3::read takes the older VKV3 as well (formats/kv3/legacy.rs): a snapshot's DATA keeps it
-    let kv = kv3::read(resource::data_block(file).ok()?).ok()?;
+    // ntro::read_data takes KV3 (including older VKV3) and NTRO alike
+    let kv = crate::ntro::read_data(file).ok()?;
     match kv_json(&kv, Some(&kv.root)) {
         Value::Object(m) => Some(m),
         _ => None,

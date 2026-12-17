@@ -10,7 +10,7 @@
 //! game 33 end up with a rod stretched by more than half, most of them by a unit or two.
 
 use mm_core::kv3::{self, Block, Node};
-use mm_core::resource;
+use mm_core::{ntro, resource};
 
 use crate::animation::Stand;
 use crate::model::{floats, items, number, text, whole, Bone};
@@ -356,17 +356,46 @@ impl Cloth {
         }
         let data = resource::data(file, "PHYS", 0).map_err(|e| e.to_string())?;
         let kv = kv3::read(data).map_err(|e| format!("cloth: {e}"))?;
-        let Some(fe) = kv.root.get("m_pFeModel") else { return Ok(None) };
+        Ok(Self::from_tree(&kv, bones))
+    }
+
+    /// The cloth of a standalone `.vphys_c` file (KV3 or NTRO).
+    pub fn read_file(file: &[u8], bones: &[Bone]) -> Result<Option<Cloth>, String> {
+        let kv = ntro::read_data(file).map_err(|e| format!("cloth: {e}"))?;
+        Ok(Self::from_tree(&kv, bones))
+    }
+
+    /// Embedded cloth first, else the first external `.vphys_c` named in `m_refPhysicsData`.
+    pub fn read_with(
+        file: &[u8],
+        bones: &[Bone],
+        read: impl Fn(&str) -> Option<Vec<u8>>,
+    ) -> Result<Option<Cloth>, String> {
+        if let Some(cloth) = Self::read(file, bones)? {
+            return Ok(Some(cloth));
+        }
+        let data = ntro::read_data(file).map_err(|e| format!("cloth: {e}"))?;
+        for path in items(data.root.get("m_refPhysicsData")).iter().map(|n| text(Some(n))).filter(|s| !s.is_empty()) {
+            let Some(bytes) = read(&format!("{path}_c")) else { continue };
+            if let Some(cloth) = Self::read_file(&bytes, bones)? {
+                return Ok(Some(cloth));
+            }
+        }
+        Ok(None)
+    }
+
+    fn from_tree(kv: &Block, bones: &[Bone]) -> Option<Cloth> {
+        let fe = kv.root.get("m_pFeModel")?;
         let names: Vec<String> = items(fe.get("m_CtrlName")).iter().map(|n| text(Some(n))).collect();
-        let r = Reader { kv: &kv, fe, nodes: names.len() };
-        let made = r.read("m_InitPose", |p| floats(&kv, Some(p)).map(|v| rows(&stand(v))));
+        let r = Reader { kv, fe, nodes: names.len() };
+        let made = r.read("m_InitPose", |p| floats(kv, Some(p)).map(|v| rows(&stand(v))));
         let fixed = r.count("m_nStaticNodes");
         let moving = r.count("m_nNodeCount").min(names.len());
         if made.len() < names.len() || fixed >= moving {
-            return Ok(None);
+            return None;
         }
         let flags = r.count("m_nDynamicNodeFlags");
-        let sprung: Vec<usize> = r.read("m_GoalDampedSpringIntegrators", |n| whole(&kv, Some(n)));
+        let sprung: Vec<usize> = r.read("m_GoalDampedSpringIntegrators", |n| whole(kv, Some(n)));
         let spring = |i: usize| {
             let own = i.saturating_sub(fixed);
             flags & 0x80 != 0 && (sprung.is_empty() || sprung.get(own / 32).is_some_and(|w| w >> (own % 32) & 1 != 0))
@@ -380,14 +409,14 @@ impl Cloth {
         };
         let pulls: Vec<Pull> = r.list("m_NodeIntegrator").iter().enumerate().map(pull).collect();
         // the marked ones hold a painted part of the cloth, and mostly from inside
-        let plain = |s: &Node| whole(&kv, s.get("nFlags")).unwrap_or(0) == 0;
+        let plain = |s: &Node| whole(kv, s.get("nFlags")).unwrap_or(0) == 0;
         let solid = |s: &Node, ends| {
             plain(s).then_some(())?;
-            Some(Solid { node: r.named(s, "nNode")?, mask: whole(&kv, s.get("nCollisionMask"))? as u32, ends })
+            Some(Solid { node: r.named(s, "nNode")?, mask: whole(kv, s.get("nCollisionMask"))? as u32, ends })
         };
         let mut solids = r.read("m_TaperedCapsuleRigids", |s| {
             let ends = items(s.get("vSphere"));
-            solid(s, [floats(&kv, ends.first())?, floats(&kv, ends.get(1))?])
+            solid(s, [floats(kv, ends.first())?, floats(kv, ends.get(1))?])
         });
         solids.extend(r.read("m_SphereRigids", |s| r.many(s, "vSphere").and_then(|b| solid(s, [b; 2]))));
         let signed = |rope: Vec<usize>| {
@@ -424,7 +453,7 @@ impl Cloth {
                 plain(s).then_some(())?;
                 Some(Slab {
                     node: r.named(s, "nNode")?,
-                    mask: whole(&kv, s.get("nCollisionMask"))? as u32,
+                    mask: whole(kv, s.get("nCollisionMask"))? as u32,
                     frame: rows(&stand(r.many(s, "tmFrame2")?)),
                     size: r.many(s, "vSize")?,
                 })
@@ -436,11 +465,11 @@ impl Cloth {
             soft: r.offsets("m_CtrlSoftOffsets", "nCtrlParent", "nCtrlChild", Some("flAlpha")),
             beside: r.read("m_CtrlOsOffsets", |o| Some((r.named(o, "nCtrlParent")?, r.named(o, "nCtrlChild")?))),
             grounds: r.read("m_WorldCollisionParams", |w| {
-                let end = |name: &str| whole(&kv, w.get(name));
+                let end = |name: &str| whole(kv, w.get(name));
                 let nodes = r.nodes("m_WorldCollisionNodes");
                 Some(Ground {
                     nodes: nodes.get(end("nListBegin")?..end("nListEnd")?)?.to_vec(),
-                    above: number(&kv, fe.get("m_flAddWorldCollisionRadius")).unwrap_or(0.0) as f32,
+                    above: number(kv, fe.get("m_flAddWorldCollisionRadius")).unwrap_or(0.0) as f32,
                     slip: r.float(w, "flWorldFriction") * (1.0 - r.float(w, "flGroundFriction")),
                 })
             }),
@@ -465,7 +494,7 @@ impl Cloth {
             on_parent: r.offsets("m_LockToParent", "nCtrlParent", "nCtrlChild", None),
         };
         cloth.hold_adrift();
-        Ok(Some(cloth))
+        Some(cloth)
     }
 
     /// Nodes that nothing ties to the skeleton would fall for ever: they stay with the animation.

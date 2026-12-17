@@ -82,8 +82,7 @@ fn key_value_text(root: &Node) -> Option<&str> {
 /// The ambient systems authored on a compiled model.
 pub fn model_particle_entries(model: Option<&[u8]>) -> Vec<Listed> {
     let Some(model) = model else { return Vec::new() };
-    let Ok(data) = crate::resource::data_block(model) else { return Vec::new() };
-    let Ok(kv) = kv3::read(data) else { return Vec::new() };
+    let Ok(kv) = crate::ntro::read_data(model) else { return Vec::new() };
     key_value_text(&kv.root).map(key_value_particles).unwrap_or_default()
 }
 

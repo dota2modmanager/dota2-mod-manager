@@ -110,7 +110,7 @@ pub fn without_meshes(model: &[u8]) -> Result<Option<Vec<u8>>, String> {
 /// default choice (Monkey King's arcana head keeps its crowns off until the game turns them on).
 pub fn hidden_meshes(model: &[u8], groups: &IndexMap<String, f64>) -> Result<Vec<String>, String> {
     let e = |e: &dyn std::fmt::Display| e.to_string();
-    let kv = kv3::read(crate::resource::data_block(model).map_err(|x| e(&x))?).map_err(|x| e(&x))?;
+    let kv = crate::ntro::read_data(model)?;
     let made = mask_with(&kv, groups).or_else(|| default_mask(&kv));
     let masks = match kv.root.get("m_refMeshGroupMasks").map(|n| &n.value) {
         Some(Value::Array { items, .. }) => items,
@@ -148,7 +148,7 @@ pub fn hidden_meshes(model: &[u8], groups: &IndexMap<String, f64>) -> Result<Vec
 /// spear Mars calls out of smoke): the group and the choice that show its first mesh. None for any
 /// other model.
 pub fn first_choice(model: &[u8]) -> Option<(String, f64)> {
-    let kv = kv3::read(crate::resource::data_block(model).ok()?).ok()?;
+    let kv = crate::ntro::read_data(model).ok()?;
     let list = |name: &str| match &kv.root.get(name)?.value {
         Value::Array { items, .. } => Some(items),
         _ => None,

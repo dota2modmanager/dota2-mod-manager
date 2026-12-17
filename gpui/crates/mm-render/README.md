@@ -121,7 +121,10 @@ It also builds both stages of every hero and item material, 31,176 in all.
 four items and the pedestal came from these files, and we compared them.
 
 - CTRL `embedded_meshes` names the blocks of each mesh. New models give every buffer a block of its
-  own (MVTX, MIDX); most still have one VBIB block for all. Both are packed with meshopt.
+  own (MVTX, MIDX); most still have one VBIB block for all. Both are packed with meshopt. Older
+  models built before KV3 describe their `DATA` structs with an `NTRO` block (`mm_core::ntro::read_data`
+  turns NTRO into the same KV3 tree) and keep their geometry, animations, physics and faces in
+  external `.vmesh_c`, `.vagrp_c`, `.vanim_c`, `.vseq_c`, `.vphys_c` and `.vmorf_c` files.
 - The GPU gets the vertex bytes of the file. The game repacks one field as it loads: `NORMAL` as
   four bytes (DXGI format 28) turns into 32 bits (format 42). `pack_frame` does the same. On 1,411
   captured vertices it gave the game's number for 1,360 and came within one step of it for 35 more.
@@ -134,7 +137,8 @@ four items and the pedestal came from these files, and we compared them.
   name and keeps its own for the rest. The whole model is then scaled by the hero's `LoadoutScale`.
   The pedestal stays at 1. Bones of the capture came out within 0.02 units.
   Some bodies have no clips and name a model that does (`m_refAnimIncludeModels`): the sets of Tiny.
-  `m_refAnimGroups` is empty in every hero and item.
+  `m_refAnimGroups` is empty in stock heroes and items, but older mods use it for external `.vagrp_c`,
+  `.vanim_c` and `.vseq_c` files (`Animations::read_with`).
 - **Cloth.** `m_pFeModel` in the `PHYS` block holds nodes and the rules between them. `cloth.rs` takes
   them through the game's own steps, 60 a second, read from `vphysics2.dll`. The hook hangs within a
   unit of the captured one at its first link and about seven at the second. A frame that does not

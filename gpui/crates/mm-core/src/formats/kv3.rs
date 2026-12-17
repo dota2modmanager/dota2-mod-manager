@@ -508,6 +508,12 @@ impl Walk<'_> {
     }
 }
 
+/// Whether `block` starts with a binary KV3 magic (`VKV\x03` or versions 1 to 5).
+pub fn is_kv3(block: &[u8]) -> bool {
+    block.starts_with(legacy::MAGIC)
+        || u32_at(block, 0).is_ok_and(|m| m & 0xffff_ff00 == MAGIC && (1..=5).contains(&(m & 0xff)))
+}
+
 /// Read a KV3 block (a resource's DATA block, magic included).
 fn read_newer(block: &[u8]) -> Result<Block, Kv3Error> {
     let magic = u32_at(block, 0).map_err(|_| Kv3Error("not a binary KV3 block".into()))?;

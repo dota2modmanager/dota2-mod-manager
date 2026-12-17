@@ -36,25 +36,37 @@ fn items(n: Option<&Node>) -> &[Node] {
     n.map_or(&[], Node::items)
 }
 
+fn sequences_from_tree(root: &Node) -> Vec<Sequence> {
+    items(root.get("m_localS1SeqDescArray"))
+        .iter()
+        .map(|d| Sequence {
+            name: text(d.get("m_sName")),
+            acts: items(d.get("m_activityArray")).iter().map(|a| text(a.get("m_name"))).filter(|a| !a.is_empty()).collect(),
+        })
+        .filter(|s| !s.name.is_empty())
+        .collect()
+}
+
+fn clip_sequences_from_tree(root: &Node) -> Vec<Sequence> {
+    items(root.get("m_animArray"))
+        .iter()
+        .map(|a| Sequence {
+            name: text(a.get("m_name")),
+            acts: items(a.get("m_activityArray")).iter().map(|x| text(x.get("m_name"))).filter(|s| !s.is_empty()).collect(),
+        })
+        .filter(|s| !s.name.is_empty() && !s.acts.is_empty())
+        .collect()
+}
+
 /// The model's sequences, or none when the file has no sequence block or one this reader cannot take.
 pub fn model_sequences(model: Option<&[u8]>) -> Vec<Sequence> {
     let read = || -> Option<Vec<Sequence>> {
-        let data = crate::resource::data(model?, "ASEQ", 0).ok()?;
-        let kv = crate::kv3::read(data).ok()?;
-        Some(
-            items(kv.root.get("m_localS1SeqDescArray"))
-                .iter()
-                .map(|d| Sequence {
-                    name: text(d.get("m_sName")),
-                    acts: items(d.get("m_activityArray"))
-                        .iter()
-                        .map(|a| text(a.get("m_name")))
-                        .filter(|a| !a.is_empty())
-                        .collect(),
-                })
-                .filter(|s| !s.name.is_empty())
-                .collect(),
-        )
+        let model = model?;
+        let kv = match crate::resource::data(model, "ASEQ", 0) {
+            Ok(data) => crate::kv3::read(data).ok()?,
+            Err(_) => crate::ntro::read_data(model).ok()?,
+        };
+        Some(sequences_from_tree(&kv.root))
     };
     read().unwrap_or_default()
 }
@@ -62,16 +74,57 @@ pub fn model_sequences(model: Option<&[u8]>) -> Vec<Sequence> {
 /// The models whose clips a model plays besides its own, `models/....vmdl`: each of Tiny's sets is a
 /// body without a clip that names his.
 pub fn included_models(model: &[u8]) -> Vec<String> {
-    let kv = crate::resource::data(model, "DATA", 0).ok().and_then(|d| crate::kv3::read(d).ok());
+    let kv = crate::ntro::read_data(model).ok();
     let names = kv.as_ref().map_or(&[][..], |k| items(k.root.get("m_refAnimIncludeModels")));
     names.iter().map(|n| text(Some(n))).filter(|n| !n.is_empty()).collect()
 }
 
-/// The sequences of the model, then those of the models it names for more.
+fn external_group_sequences(read: &dyn Fn(&str) -> Option<Vec<u8>>, model: &[u8]) -> Vec<Sequence> {
+    let Ok(kv) = crate::ntro::read_data(model) else { return Vec::new() };
+    let mut out = Vec::new();
+    let mut seen_groups: HashSet<String> = HashSet::new();
+    let mut groups: Vec<String> = items(kv.root.get("m_refAnimGroups"))
+        .iter()
+        .map(|n| text(Some(n)))
+        .filter(|s| !s.is_empty())
+        .collect();
+    for seq_path in items(kv.root.get("m_refSequenceGroups")).iter().map(|n| text(Some(n))).filter(|s| !s.is_empty()) {
+        if let Some(bytes) = read(&format!("{seq_path}_c")) {
+            out.extend(model_sequences(Some(&bytes)));
+        }
+    }
+    while let Some(path) = groups.pop() {
+        if !seen_groups.insert(path.to_lowercase()) {
+            continue;
+        }
+        let Some(bytes) = read(&format!("{path}_c")) else { continue };
+        let Ok(g) = crate::ntro::read_data(&bytes) else { continue };
+        let seq_path = text(g.root.get("m_directHSeqGroup"));
+        if !seq_path.is_empty() {
+            if let Some(sb) = read(&format!("{seq_path}_c")) {
+                out.extend(model_sequences(Some(&sb)));
+            }
+        }
+        for anim_path in items(g.root.get("m_localHAnimArray")).iter().map(|n| text(Some(n))).filter(|s| !s.is_empty()) {
+            if let Some(ab) = read(&format!("{anim_path}_c")) {
+                if let Ok(akv) = crate::ntro::read_data(&ab) {
+                    out.extend(clip_sequences_from_tree(&akv.root));
+                }
+            }
+        }
+        for inc in items(g.root.get("m_includedGroupArray")).iter().map(|n| text(Some(n))).filter(|s| !s.is_empty()) {
+            groups.push(inc);
+        }
+    }
+    out
+}
+
+/// The sequences of the model, then those of its animation groups and included models.
 pub fn all_sequences(read: &dyn Fn(&str) -> Option<Vec<u8>>, model: Option<&[u8]>) -> Vec<Sequence> {
+    let ext = model.map(|m| external_group_sequences(read, m)).unwrap_or_default();
     let others = model.map(included_models).unwrap_or_default();
     let others = others.iter().flat_map(|m| model_sequences(read(&format!("{m}_c")).as_deref()));
-    model_sequences(model).into_iter().chain(others).collect()
+    model_sequences(model).into_iter().chain(ext).chain(others).collect()
 }
 
 fn re(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
