@@ -12,7 +12,7 @@ use crate::library::Library;
 use crate::material::{ConstantBlock, Frame, Material, Program, TextureFrom};
 use crate::model::{Field, Mesh, MeshDraw, Model, VertexBuffer};
 use crate::pose::Rows;
-use crate::scene::{Attribute, Binding, Blend, Draw, Image, Resource, Sampler, Scene, Shader, Shape, State, Stream};
+use crate::scene::{Attribute, Binding, Draw, Image, Resource, Sampler, Scene, Shader, Shape, State, Stream};
 use crate::spirv::Interface;
 use crate::stage::Stage;
 use crate::texture;
@@ -159,6 +159,9 @@ pub fn bones(figures: &[Figure]) -> Vec<u8> {
 /// The switches of both shaders of a card.
 type CardSwitches = [Vec<(&'static str, i64)>; 2];
 
+/// The vertex and the pixel shader of a draw, each with the constants that may change by the frame.
+type Stages = [(Program, Option<ConstantBlock>); 2];
+
 pub(crate) struct Assembly<'a> {
     pub files: &'a Files<'a>,
     pub library: &'a mut Library,
@@ -219,6 +222,7 @@ pub fn assemble(
     if let Some(b) = backdrop {
         a.backdrop(b);
     }
+    let first = a.scene.draws.len();
     for (i, (figure, mesh)) in shown.into_iter().enumerate() {
         for draw in &mesh.draws {
             let name = figure.model.material(&draw.material, figure.look);
@@ -230,8 +234,15 @@ pub fn assemble(
             a.draw(mesh, draw, name, common, &[i as u32]).map_err(|e| Error::Scene(format!("{name}: {e}")))?;
         }
     }
+    solid_first(&mut a.scene.draws[first..]);
     effects.assemble(&mut a);
     Ok(a.scene)
+}
+
+/// What lets light through goes over what is behind it, so all of the solid has to be there before it.
+/// It leaves no depth of its own, and a solid part drawn later would cover it.
+fn solid_first(draws: &mut [Draw]) {
+    draws.sort_by_key(|d| d.state.blend.is_some());
 }
 
 fn floats(values: &[f32]) -> Vec<u8> {
@@ -320,14 +331,14 @@ impl Assembly<'_> {
         self.scene.shaders.len() - 1
     }
 
-    /// Both stages of a material, for a mesh with so many bones to a vertex.
+    /// Both stages of a material and how it goes over what is behind, for a mesh with so many bones to a vertex.
     fn stages(
         &mut self,
         material: &Material,
         mesh: &Mesh,
         packed: bool,
         dynamic: bool,
-    ) -> Result<[(Program, Option<ConstantBlock>); 2]> {
+    ) -> Result<(Stages, State)> {
         let shaders = self.library.shaders(material.shader(), self.files)?;
         let on = |name: &str, value: usize| (name.to_string(), value as i64);
         let frame = Frame {
@@ -348,7 +359,8 @@ impl Assembly<'_> {
                 Ok((material.program(shader, &shaders.features, &frame)?, None))
             }
         };
-        Ok([build(&shaders.vertex)?, build(&shaders.pixel)?])
+        let state = material.state(&shaders.states, &shaders.features, &frame, self.viewport)?;
+        Ok(([build(&shaders.vertex)?, build(&shaders.pixel)?], state))
     }
 
     /// `bindings` are those every draw has; `instances` the numbers of what it draws, one after another.
@@ -397,7 +409,7 @@ impl Assembly<'_> {
         }
         let fields = || buffers.iter().flat_map(|b| &b.0.fields);
         let packed = fields().any(|f| f.semantic.eq_ignore_ascii_case("NORMAL") && f.dxgi == 42);
-        let [(vertex, vertex_block), (pixel, pixel_block)] = self.stages(&material, mesh, packed, dynamic)?;
+        let ([(vertex, vertex_block), (pixel, pixel_block)], state) = self.stages(&material, mesh, packed, dynamic)?;
         let sides = [Interface::read(&vertex.spirv), Interface::read(&pixel.spirv)];
 
         let attributes =
@@ -446,7 +458,7 @@ impl Assembly<'_> {
             index_count: draw.index_count,
             instances: instances.len() as u32,
             bindings,
-            state: state(&material, self.viewport),
+            state,
         };
         self.scene.draws.push(ready);
         Ok(updates)
@@ -556,17 +568,32 @@ fn attributes(
     inputs.iter().zip(&side.inputs).map(place).collect()
 }
 
-/// How the pixels of a material go over those behind them. The shader files hold one and the same
-/// state for every variant, so the game sets it by the material's switches.
-fn state(material: &Material, viewport: [f32; 4]) -> State {
-    let on = |name: &str| material.switch(name) != 0;
-    let over = |to| Blend { op: vk::BlendOp::ADD, color: [vk::BlendFactor::SRC_ALPHA, to], alpha: [vk::BlendFactor::SRC_ALPHA, to] };
-    let blend = if on("F_ADDITIVE_BLEND") {
-        Some(over(vk::BlendFactor::ONE))
-    } else if on("F_TRANSLUCENT") {
-        Some(over(vk::BlendFactor::ONE_MINUS_SRC_ALPHA))
-    } else {
-        None
-    };
-    State { viewport, cull_back: !on("F_RENDER_BACKFACES"), depth_test: true, depth_write: blend.is_none(), blend }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::Blend;
+
+    #[test]
+    fn see_through_parts_go_last_and_keep_their_order() {
+        let over = Blend {
+            op: vk::BlendOp::ADD,
+            color: [vk::BlendFactor::ONE; 2],
+            alpha: [vk::BlendFactor::ONE; 2],
+        };
+        let draw = |index_count, blend: Option<Blend>| Draw {
+            vertex_shader: 0,
+            pixel_shader: 0,
+            streams: vec![],
+            attributes: vec![],
+            index_buffer: 0,
+            index_width: 2,
+            index_count,
+            instances: 1,
+            bindings: vec![],
+            state: State { viewport: [0.0; 4], cull_back: true, depth_test: true, depth_write: blend.is_none(), blend },
+        };
+        let mut draws = [draw(1, Some(over)), draw(2, None), draw(3, Some(over)), draw(4, None)];
+        solid_first(&mut draws);
+        assert_eq!(draws.map(|d| d.index_count), [2, 4, 1, 3]);
+    }
 }

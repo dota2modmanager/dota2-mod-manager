@@ -20,7 +20,7 @@ use mm_render::material::{Frame, Material, Program, TextureFrom};
 use mm_render::model::Model;
 use mm_render::pose::{resting, Rows};
 use mm_render::scene::{Resource, Scene};
-use mm_render::vcs::{features, ShaderFile};
+use mm_render::vcs::{features, states, ShaderFile};
 use mm_render::viewer::{Shot, Viewer};
 use mm_render::{texture, Gpu, Renderer};
 use serde_json::Value;
@@ -37,7 +37,11 @@ impl Game {
     }
 
     fn shader(&self, name: &str, stage: &str) -> Vec<u8> {
-        self.shaders.read(&format!("shaders/vfx/{name}_vulkan_50_{stage}.vcs")).unwrap().unwrap()
+        self.shader_if_any(name, stage).unwrap()
+    }
+
+    fn shader_if_any(&self, name: &str, stage: &str) -> Option<Vec<u8>> {
+        self.shaders.read(&format!("shaders/vfx/{name}_vulkan_50_{stage}.vcs")).unwrap()
     }
 }
 
@@ -105,6 +109,13 @@ fn materials_match_the_capture() {
             ],
             ..Default::default()
         };
+        let of = |file| ShaderFile::read_with(file, &dll, true).unwrap().take_states().unwrap();
+        let apart = game.shader_if_any(material.shader(), "psrs");
+        let states = apart.map_or_else(|| of(game.shader(material.shader(), "ps")), |f| states(&f).unwrap());
+        let state = material.state(&states, &names, &frame, [0.0; 4]).unwrap();
+        assert_eq!(state.blend.is_some(), draw["blend"]["on"] == true, "{path}: blending");
+        assert_eq!(state.depth_write, draw["depth"]["write"] == true, "{path}: depth");
+        assert_eq!(state.cull_back, draw["raster"]["cull"] == "Back", "{path}: sides");
         for (stage, set) in [("vs", 0), ("ps", 1)] {
             let shader = ShaderFile::read(game.shader(material.shader(), stage), &dll).unwrap();
             let ours = material.program(&shader, &names, &frame).unwrap();

@@ -31,6 +31,7 @@ behind a switch. From the command line it draws a hero as the loadout page shows
 | `crates/mm-render/src/stage.rs` | The loadout's camera and light as the shaders take them |
 | `crates/mm-render/src/spirv.rs` | Entry point, input locations and picture shapes of a compiled shader |
 | `crates/mm-render/src/assembly.rs` | Models, poses and a stage into a scene |
+| `crates/mm-render/src/states.rs` | How each variant blends, its depth and which side of a triangle shows |
 | `crates/mm-render/src/library.rs` | The shader files read so far, kept between heroes |
 | `crates/mm-render/src/loadout.rs` | A hero with its items, from the app's plan or by name, posed at a moment |
 | `crates/mm-render/src/viewer.rs` | A hero kept on the GPU, a frame for each moment, turn, camera and size |
@@ -159,9 +160,12 @@ four items and the pedestal came from these files, and we compared them.
   `multiblend` breaks that order.
 - **Switches** the mesh decides: `D_BLEND_WEIGHT_COUNT` is `m_nBoneWeightCount` of its skeleton,
   `D_COMPRESSED_NORMALS_AND_TANGENTS` says the normal is packed in 32 bits.
-- **Blending** follows `F_ADDITIVE_BLEND`, `F_TRANSLUCENT` and `F_RENDER_BACKFACES` of the material.
-  `m_dynamicComboRenderState` holds one value for all 68,740 variants of `hero`, so it does not
-  help. No translucent material was in the capture: compare one before you trust this.
+- **Blending**, depth and which side shows come from the shader's files, per variant: `states.rs`.
+  `hero` and `spritecard` keep them in `..._psrs.vcs`, the others in the pixel shader's own file.
+  Most variants have the state packed into `m_dynamicComboRenderState`. Where the material or the
+  game's code has a say, `m_dynamicComboVarsRef` lists variables that go over it (`SrcBlend`,
+  `DepthWriteEnable`), and some are programs. An additive part of `hero` goes over as ONE, ONE and
+  one of `cables` as SRC_ALPHA, ONE; `refract` always blends. Parts that blend are drawn last.
 
 - **Mesh groups.** A model without groups has 0 in every mask and draws all its meshes. For a dressed
   hero the app's plan names the meshes to hide.
@@ -281,6 +285,5 @@ as no change: the stage looks at what a mod replaces to choose which creatures t
 
 ## What is left
 
-1. Translucent materials compared with the game.
-2. The map of a terrain mod, and "My map".
-3. AMD and Intel cards, Linux, macOS.
+1. The map of a terrain mod, and "My map".
+2. AMD and Intel cards, Linux, macOS.

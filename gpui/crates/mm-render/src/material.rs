@@ -6,7 +6,8 @@ use mm_core::loadout_material::{read_loadout_material, NativeMaterial};
 use mm_core::material::{attribute_token, material_expressions, Expression};
 
 use crate::expression::{self, Inputs, Value};
-use crate::scene::Sampler;
+use crate::scene::{Blend, Sampler, State};
+use crate::states::States;
 use crate::tables::{Combo, Register, Variable};
 use crate::vcs::{Input, ShaderFile};
 use crate::{Error, Result};
@@ -139,12 +140,49 @@ impl Material {
         Ok((out, block))
     }
 
-    fn build(&self, shader: &ShaderFile, features: &[String], frame: &Frame) -> Result<(Program, Vec<(usize, u16)>)> {
-        let wanted = |c: &Combo| match c.feature.and_then(|f| features.get(f)) {
+    /// How its pixels go over those behind, as the shader's files have it for the variant.
+    pub fn state(&self, states: &States, features: &[String], frame: &Frame, viewport: [f32; 4]) -> Result<State> {
+        let Some((mut s, own)) = states.of(|c| self.wanted(c, features, frame)) else {
+            return Err(Error::Material("the shader has no state for its variant".into()));
+        };
+        let given = Given { material: self, variables: &states.variables, features, frame };
+        for v in own {
+            let value = given.value(v)?[0] as u32;
+            match v.name.as_str() {
+                "BlendEnable" => s.blend = value != 0,
+                "SrcBlend" => s.source = value,
+                "DstBlend" => s.target = value,
+                "DepthEnable" => s.depth_test = value != 0,
+                "DepthWriteEnable" => s.depth_write = value != 0,
+                "CullMode" => s.cull = value,
+                _ => {}
+            }
+        }
+        let blend = Blend {
+            op: vk::BlendOp::ADD,
+            color: [factor(s.source), factor(s.target)],
+            // what covers the picture; the game keeps something of its own there
+            alpha: [vk::BlendFactor::ONE, vk::BlendFactor::ONE_MINUS_SRC_ALPHA],
+        };
+        Ok(State {
+            viewport,
+            cull_back: s.cull != 0,
+            depth_test: s.depth_test,
+            depth_write: s.depth_write,
+            blend: s.blend.then_some(blend),
+        })
+    }
+
+    /// The value a switch of the shader takes: the material's, or the game's code's.
+    fn wanted(&self, c: &Combo, features: &[String], frame: &Frame) -> i64 {
+        match c.feature.and_then(|f| features.get(f)) {
             Some(f) => self.switch(f),
             None => frame.switches.iter().find(|s| s.0 == c.name).map_or(c.min, |s| s.1),
-        };
-        let switches = shader.switches(wanted);
+        }
+    }
+
+    fn build(&self, shader: &ShaderFile, features: &[String], frame: &Frame) -> Result<(Program, Vec<(usize, u16)>)> {
+        let switches = shader.switches(|c| self.wanted(c, features, frame));
         let variant = shader.compiled(&switches)?;
         let given = Given { material: self, variables: shader.variables(), features, frame };
 
@@ -178,7 +216,7 @@ impl Material {
                     });
                     set_state(&mut out.samplers[i].2, v)?;
                 }
-                Register::Other => {}
+                Register::State | Register::Other => {}
             }
         }
         fill_constants(&mut out.constants, &places, &given)?;
@@ -193,6 +231,23 @@ impl Material {
             Some(t) if !t.is_empty() => TextureFrom::File(t.clone(), v.default),
             _ => TextureFrom::Plain(v.default),
         }
+    }
+}
+
+/// A factor of blending by the number the game gives it.
+fn factor(number: u32) -> vk::BlendFactor {
+    use vk::BlendFactor as F;
+    match number {
+        0 => F::ZERO,
+        2 => F::SRC_COLOR,
+        3 => F::ONE_MINUS_SRC_COLOR,
+        4 => F::SRC_ALPHA,
+        5 => F::ONE_MINUS_SRC_ALPHA,
+        6 => F::DST_ALPHA,
+        7 => F::ONE_MINUS_DST_ALPHA,
+        8 => F::DST_COLOR,
+        9 => F::ONE_MINUS_DST_COLOR,
+        _ => F::ONE,
     }
 }
 

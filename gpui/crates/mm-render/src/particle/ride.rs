@@ -296,9 +296,12 @@ pub fn read(d: Def) -> Option<Op> {
         "C_OP_LockToSavedSequentialPath" | "C_OP_LockToSavedSequentialPathV2" => saved_path(d),
         "C_OP_PlanarConstraint" => {
             let (at, normal) = (d.vec("m_PointOnPlane", ZERO), d.vec("m_PlaneNormal", UP).unit());
-            let global = d.flag("m_bGlobalOrigin", false);
+            // the plane leans with its control point: an attachment's "up" is often along a bone
+            let (global, upright) = (d.flag("m_bGlobalOrigin", false), d.flag("m_bGlobalNormal", false));
             constraint(move |p, s| {
-                let o = if global { at } else { at + s.point(plain).at };
+                let c = s.point(plain);
+                let o = if global { at } else { at + c.at };
+                let normal = if upright { normal } else { c.turn.turn(normal) };
                 let below = (p.now.pos - o).dot(normal);
                 if below >= 0.0 {
                     return false;

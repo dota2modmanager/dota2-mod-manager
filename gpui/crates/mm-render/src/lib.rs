@@ -28,6 +28,7 @@ pub mod prop;
 pub mod renderer;
 pub mod scene;
 pub mod spirv;
+pub mod states;
 pub mod stage;
 pub mod tables;
 pub mod texture;

@@ -11,6 +11,7 @@ use mm_core::kv3;
 use mm_core::resource;
 use ruzstd::decoding::{Dictionary, FrameDecoder, StreamingDecoder};
 
+use crate::states::States;
 use crate::tables::{self, err, Combo, Fields, Place, Rule, Variable};
 use crate::{Error, Result};
 
@@ -58,6 +59,7 @@ pub struct ShaderFile {
     variants: Vec<Variant>,
     chunks: Vec<Chunk>,
     signatures: Vec<Vec<Input>>,
+    states: Option<States>,
 }
 
 struct Variant {
@@ -94,6 +96,11 @@ struct Chunk {
 impl ShaderFile {
     /// `material_system` is the player's own `bin/win64/materialsystem2.dll`.
     pub fn read(file: Vec<u8>, material_system: &[u8]) -> Result<ShaderFile> {
+        ShaderFile::read_with(file, material_system, false)
+    }
+
+    /// With `states`, the states of its variants too.
+    pub fn read_with(file: Vec<u8>, material_system: &[u8], states: bool) -> Result<ShaderFile> {
         let data = resource::data_block(&file).map_err(|e| Error::Shader(e.to_string()))?;
         let kv = kv3::read(data).map_err(|e| Error::Shader(format!("{e:?}")))?;
         let root = Fields { kv: &kv, node: &kv.root };
@@ -128,6 +135,7 @@ impl ShaderFile {
         let variables = tables::variables(root)?;
         let static_ids = root.numbers("m_staticComboIDs");
         let signatures = tables::signatures(root);
+        let states = if states { Some(States::read(root)?) } else { None };
 
         let end = u32_at(&file, 0)? as usize;
         let id = match file.get(end + FRAME_HEADER..) {
@@ -150,7 +158,12 @@ impl ShaderFile {
             variants,
             chunks,
             signatures,
+            states,
         })
+    }
+
+    pub fn take_states(&mut self) -> Option<States> {
+        self.states.take()
     }
 
     pub fn variables(&self) -> &[Variable] {
@@ -160,11 +173,7 @@ impl ShaderFile {
     /// The switches as the game would set them: `wanted` answers for each one, and the shader's own
     /// rules turn off what does not go together.
     pub fn switches(&self, wanted: impl Fn(&Combo) -> i64) -> Vec<(&str, i64)> {
-        let combos = || self.static_combos.iter().chain(&self.dynamic_combos);
-        let mut on: Vec<(&str, i64)> =
-            combos().map(|c| (c.name.as_str(), wanted(c).clamp(c.min, c.max.max(c.min)))).collect();
-        tables::settle(&mut on, &self.rules);
-        on
+        tables::switches(&self.static_combos, &self.dynamic_combos, &self.rules, wanted)
     }
 
     /// The variant with these switches; one not named is at its lowest value.
@@ -177,20 +186,11 @@ impl ShaderFile {
                 None => return err(format!("no switch {name}")),
             }
         }
-        let id = |combos: &[Combo]| -> i64 {
-            combos
-                .iter()
-                .map(|c| c.weight * switches.iter().find(|(n, _)| *n == c.name).map_or(c.min, |(_, v)| *v))
-                .sum()
-        };
-        let (fixed, dynamic) = (id(&self.static_combos), id(&self.dynamic_combos));
+        let (fixed, dynamic) =
+            (tables::number(&self.static_combos, switches), tables::number(&self.dynamic_combos, switches));
         let found = self.static_ids.iter().position(|&x| x == fixed).and_then(|i| self.variants.get(i));
         let Some(variant) = found else { return err(format!("static variant {fixed} was never compiled")) };
-        let slot = if variant.dynamic_ids.is_empty() {
-            usize::try_from(dynamic).ok()
-        } else {
-            variant.dynamic_ids.iter().position(|&x| x == dynamic)
-        };
+        let slot = tables::slot(&variant.dynamic_ids, dynamic);
         let signature = slot.and_then(|s| variant.signatures.get(s)).and_then(|&i| usize::try_from(i).ok());
         let inputs = signature.and_then(|i| self.signatures.get(i)).map_or(&[][..], Vec::as_slice);
         let index = slot.and_then(|s| variant.index.get(s)).and_then(|&i| usize::try_from(i).ok());
@@ -234,6 +234,13 @@ pub fn features(file: &[u8]) -> Result<Vec<String>> {
     let root = Fields { kv: &kv, node: &kv.root };
     let all = tables::combos(root.child("m_programData").unwrap_or(root), "m_staticComboArray")?;
     Ok(all.into_iter().map(|c| c.name).collect())
+}
+
+/// The states of a shader's variants out of its `_psrs.vcs`, a file of them alone.
+pub fn states(file: &[u8]) -> Result<States> {
+    let data = resource::data_block(file).map_err(|e| Error::Shader(e.to_string()))?;
+    let kv = kv3::read(data).map_err(|e| Error::Shader(format!("{e:?}")))?;
+    States::read(Fields { kv: &kv, node: &kv.root })
 }
 
 #[cfg(test)]

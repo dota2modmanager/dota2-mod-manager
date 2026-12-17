@@ -37,6 +37,15 @@ impl<'a> Fields<'a> {
         }
     }
 
+    /// The lowest byte of a whole number too long for a float to hold to the last bit.
+    pub fn low_bits(&self, name: &str) -> Option<u8> {
+        let node = self.node.get(name)?;
+        match self.kv.detached(node).value {
+            Value::Number { raw: Some(bytes), .. } => bytes.first().copied(),
+            _ => self.kv.number_of(node).map(|v| v as u8),
+        }
+    }
+
     /// Empty where there is no such list.
     pub fn floats(&self, name: &str) -> Vec<f64> {
         self.node.get(name).map_or(Vec::new(), |n| n.items().iter().filter_map(|x| self.kv.number_of(x)).collect())
@@ -81,6 +90,33 @@ pub(crate) fn combos(root: Fields, name: &str) -> Result<Vec<Combo>> {
             })
         })
         .collect()
+}
+
+/// The switches as the game would set them: `wanted` answers for each one, and the shader's own
+/// rules turn off what does not go together.
+pub(crate) fn switches<'a>(
+    fixed: &'a [Combo],
+    dynamic: &'a [Combo],
+    rules: &[Rule],
+    wanted: impl Fn(&Combo) -> i64,
+) -> Vec<(&'a str, i64)> {
+    let all = fixed.iter().chain(dynamic);
+    let mut on: Vec<(&str, i64)> =
+        all.map(|c| (c.name.as_str(), wanted(c).clamp(c.min, c.max.max(c.min)))).collect();
+    settle(&mut on, rules);
+    on
+}
+
+/// The number of the variant with these switches; one not named is at its lowest value.
+pub(crate) fn number(combos: &[Combo], on: &[(&str, i64)]) -> i64 {
+    let value = |c: &Combo| on.iter().find(|(n, _)| *n == c.name).map_or(c.min, |(_, v)| *v);
+    combos.iter().map(|c| c.weight.saturating_mul(value(c))).fold(0, i64::saturating_add)
+}
+
+/// Where the variant with this number of its dynamic switches lies; the file lists the numbers only
+/// when some are missing.
+pub(crate) fn slot(listed: &[i64], number: i64) -> Option<usize> {
+    if listed.is_empty() { usize::try_from(number).ok() } else { listed.iter().position(|&x| x == number) }
 }
 
 /// What the switches ask of each other.
@@ -156,6 +192,8 @@ pub enum Register {
     Float,
     Texture,
     SamplerState,
+    /// How the pixels go over those behind, see `states`.
+    State,
     Other,
 }
 
@@ -184,6 +222,7 @@ pub(crate) fn variables(root: Fields) -> Result<Vec<Variable>> {
                 1 => Register::Integer,
                 3 => Register::Float,
                 4 => Register::Texture,
+                5 => Register::State,
                 6 => Register::SamplerState,
                 _ => Register::Other,
             };

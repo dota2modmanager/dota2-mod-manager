@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use crate::assembly::Files;
 use crate::cards::CARDS;
-use crate::vcs::{features, ShaderFile};
+use crate::states::States;
+use crate::vcs::{features, states, ShaderFile};
 use crate::{Error, Result};
 
 /// Both stages of a shader and the material switches it knows.
@@ -14,6 +15,7 @@ pub struct Shaders {
     pub features: Vec<String>,
     pub vertex: ShaderFile,
     pub pixel: ShaderFile,
+    pub states: States,
 }
 
 #[derive(Default)]
@@ -54,20 +56,37 @@ impl Library {
     }
 }
 
-/// The files of a shader: its features, then both stages.
-fn packed(name: &str, files: &Files) -> Result<[Vec<u8>; 3]> {
-    let read = |stage: &str| {
-        let path = format!("shaders/vfx/{name}_vulkan_50_{stage}.vcs");
-        (files.shaders)(&path).ok_or_else(|| Error::Shader(format!("no {path}")))
-    };
-    Ok([read("features")?, read("vs")?, read("ps")?])
+/// The files of a shader: its features, both stages, and the states where they have a file of their own.
+struct Packed {
+    features: Vec<u8>,
+    vertex: Vec<u8>,
+    pixel: Vec<u8>,
+    states: Option<Vec<u8>>,
 }
 
-fn unpacked(name: &str, [names, vertex, pixel]: [Vec<u8>; 3], dll: &[u8]) -> Result<Shaders> {
+fn packed(name: &str, files: &Files) -> Result<Packed> {
+    let path = |part: &str| format!("shaders/vfx/{name}_vulkan_50_{part}.vcs");
+    let read = |part| (files.shaders)(&path(part)).ok_or_else(|| Error::Shader(format!("no {}", path(part))));
+    Ok(Packed {
+        features: read("features")?,
+        vertex: read("vs")?,
+        pixel: read("ps")?,
+        states: (files.shaders)(&path("psrs")),
+    })
+}
+
+fn unpacked(name: &str, files: Packed, dll: &[u8]) -> Result<Shaders> {
+    let Packed { features: names, vertex, pixel, states: apart } = files;
     let (vertex, pixel) = std::thread::scope(|s| {
         let vertex = s.spawn(|| ShaderFile::read(vertex, dll));
-        let pixel = ShaderFile::read(pixel, dll);
+        let pixel = ShaderFile::read_with(pixel, dll, apart.is_none());
         (vertex.join().unwrap_or_else(|_| Err(Error::Shader(format!("{name} could not be read")))), pixel)
     });
-    Ok(Shaders { features: features(&names)?, vertex: vertex?, pixel: pixel? })
+    let mut pixel = pixel?;
+    let states = match (apart, pixel.take_states()) {
+        (Some(file), _) => states(&file)?,
+        (None, Some(own)) => own,
+        (None, None) => return Err(Error::Shader(format!("{name} has no states"))),
+    };
+    Ok(Shaders { features: features(&names)?, vertex: vertex?, pixel, states })
 }
