@@ -356,6 +356,19 @@ pub struct Node {
     pub restart_at: Option<f64>,
     /// its emitters start over before the next step
     pub rewind: bool,
+    /// what happened to its particles in the last update, for the systems under it
+    pub news: News,
+    /// what happened to its parent's, until a step of its own takes it
+    pub heard: News,
+    /// the particle of the parent's that the one being born comes from
+    pub source: Option<Particle>,
+}
+
+/// Particles that were born and that died, as they were at the end of that step.
+#[derive(Default, Clone)]
+pub struct News {
+    pub born: Vec<Particle>,
+    pub died: Vec<Particle>,
 }
 
 impl Node {

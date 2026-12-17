@@ -31,6 +31,8 @@ pub struct Shot {
 
 pub struct Viewer {
     dressed: Dressed,
+    /// Where the stage puts the camera.
+    home: Camera,
     air: Air,
     effects: Effects,
     renderer: Renderer,
@@ -57,7 +59,8 @@ impl Viewer {
         if let Some(all) = seen {
             dressed.stage.camera = around(all);
         }
-        Ok(Viewer { dressed, air: Air::default(), effects, renderer, size, faces, empty: dress.fit && seen.is_none() })
+        let (home, empty) = (dressed.stage.camera.clone(), dress.fit && seen.is_none());
+        Ok(Viewer { dressed, home, air: Air::default(), effects, renderer, size, faces, empty })
     }
 
     /// Nothing of what was asked for can be seen.
@@ -67,7 +70,7 @@ impl Viewer {
 
     /// The camera the game gives this hero.
     pub fn camera(&self) -> &Camera {
-        &self.dressed.stage.camera
+        &self.home
     }
 
     /// Items left out, because their models could not be read.
@@ -111,7 +114,7 @@ impl Viewer {
             self.size = size;
         }
         let (width, height) = (size.0 as f32, size.1 as f32);
-        self.dressed.stage.camera = shot.camera.clone();
+        self.dressed.stage.camera = shot.camera.clone().away_from(&self.home);
         let figures = self.dressed.figures(&mut self.air, shot.clip.as_deref(), shot.seconds, shot.turn);
         let sheet = faces_size(&figures);
         let view = self.dressed.stage.view([width, height], [0.0, 0.0, width, height], sheet, shot.seconds);

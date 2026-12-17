@@ -268,6 +268,14 @@ fn prop_particles(
     let mut budget: i64 = 256;
     let none = std::collections::HashMap::new();
     let mut read_fx = |p: &str| read(p);
+    let hung = crate::model_particles::model_hung_particles(body_file);
+    let hung: Vec<_> = hung
+        .iter()
+        .filter_map(|h| {
+            let def = crate::particle_spec::particle_def(&mut read_fx, &h.path, &mut budget, 0, &none)?;
+            Some(crate::hero_preview_fx::PlannedFx { part: -1, def: crate::hero_preview_fx::hung(&def, &h.place) })
+        })
+        .collect();
     crate::model_particles::model_particle_entries(body_file)
         .into_iter()
         .chain(more.into_iter().map(|path| crate::model_particles::Listed { path, config: String::new() }))
@@ -276,6 +284,7 @@ fn prop_particles(
             let def = crate::particle_spec::bind_item_particle(&def, None, &l.config);
             Some(crate::hero_preview_fx::PlannedFx { part: -1, def })
         })
+        .chain(hung)
         .collect()
 }
 
@@ -306,6 +315,33 @@ impl ModFiles {
         self.look.has(path) || self.index.has(path)
     }
 
+    /// The mod has a file of its own for this one. A mod often carries along copies of the game's
+    /// textures, and of the plain ones every material falls back to: those change nothing.
+    fn replaces(&self, path: &str) -> bool {
+        !path.starts_with("materials/default/")
+            && self.look.read(path).is_some_and(|own| self.index.read(path).ok().flatten() != Some(own))
+    }
+
+    /// The mod brings this model, or a material or a texture of it.
+    fn changes(&self, model: &str) -> bool {
+        let mut names = vec![model.to_string()];
+        for _ in 0..3 {
+            if names.iter().any(|n| self.replaces(&format!("{n}_c"))) {
+                return true;
+            }
+            let read = names.iter().filter_map(|n| self.read(&format!("{n}_c")));
+            names = read.filter_map(|b| crate::resource::references(&b).ok()).flatten().collect();
+            names.retain(|n| [".vmesh", ".vmat", ".vtex"].iter().any(|e| n.ends_with(e)));
+        }
+        false
+    }
+
+    /// The model has nothing in it, which is how a mod hides one of the game's.
+    fn is_hidden(&self, model: &str) -> bool {
+        let names = self.read(&format!("{model}_c")).and_then(|b| crate::resource::references(&b).ok());
+        names.is_some_and(|n| !n.iter().any(|n| [".vmesh", ".vmat", ".vpcf"].iter().any(|e| n.ends_with(e))))
+    }
+
     /// The hero the mod is for (without `npc_dota_hero_`), by its files or else by `hint`.
     pub fn hero(&self, hint: &str) -> Option<String> {
         let read = |p: &str| self.read(p);
@@ -323,13 +359,14 @@ fn mod_files(o: &Owner, category: &str, file: &str) -> Result<ModFiles, String> 
 }
 
 /// `staged_mod` over unpacked files: the hero in its stock items with the mod's files over the
-/// game's, falling back to `vanilla` when the mod does not bring `items_game.txt`.
+/// game's, falling back to `vanilla` when the mod does not bring `items_game.txt`; and those of his
+/// creatures the mod is for.
 pub fn stage_mod(
     files: &ModFiles,
     vanilla: &[u8],
     hero: &str,
     log: &dyn Fn(&str),
-) -> Result<crate::hero_preview::Plan, String> {
+) -> Result<(crate::hero_preview::Plan, Vec<crate::hero_companions::Beside>), String> {
     let own = files.look.items_game();
     let text = own.as_deref().unwrap_or(vanilla);
     let slots = stock_slots(text, hero).unwrap_or_default();
@@ -337,17 +374,25 @@ pub fn stage_mod(
         || files.look.paths().map(String::from).chain(files.index.paths().map(String::from)).collect::<Vec<_>>();
     let game = Game { read: &|p| files.read(p), has: &|p| files.has(p), paths: &paths };
     let (plan, _) = crate::hero_preview_staged::staged(text, &game, &[], hero, &slots, log)?;
-    Ok(plan)
+    // a mod of a creature alone (Broodmother's spiderlings, the Spirit Bear) changes nothing on the
+    // hero, so the creature stands next to him
+    let own = std::iter::once(&plan.body).chain(plan.parts.iter().map(|p| &p.model));
+    let mut near = vec![];
+    if !own.into_iter().any(|m| files.changes(m)) {
+        near = crate::hero_companions::beside(text, &game, &[], hero, &slots, &plan)?;
+        near.retain(|b| files.changes(&b.model));
+    }
+    Ok((plan, near))
 }
 
 /// preview3d:modModels for the renderer that needs no exported models: the hero in its stock items
-/// with the mod's files over the game's, and those files.
+/// with the mod's files over the game's, the creatures the mod is for, and those files.
 pub fn staged_mod(
     o: &Owner,
     category: &str,
     file: &str,
     hero: &str,
-) -> Result<(crate::hero_preview::Plan, ModFiles), String> {
+) -> Result<(crate::hero_preview::Plan, Vec<crate::hero_companions::Beside>, ModFiles), String> {
     let files = mod_files(o, category, file)?;
     let vanilla = if files.look.has("scripts/items/items_game.txt") {
         Vec::new()
@@ -357,8 +402,8 @@ pub fn staged_mod(
         let game = c.game().ok_or_else(|| crate::i18n::t("Не найдена папка игры", &[]))?;
         c.schema.vanilla(&game)?.0.clone()
     };
-    let plan = stage_mod(&files, &vanilla, hero, &|m| o.diag(m))?;
-    Ok((plan, files))
+    let (plan, near) = stage_mod(&files, &vanilla, hero, &|m| o.diag(m))?;
+    Ok((plan, near, files))
 }
 
 /// What a mod of the world puts on the stage.
@@ -376,7 +421,11 @@ pub fn stage_prop(files: &ModFiles, category: &str, index: usize) -> Result<Stag
     let read = |p: &str| files.read(p);
     let units = files.index.read("scripts/npc/npc_units.txt").ok().flatten();
     let named = crate::mod_props::models_for(category, files.look.paths(), units.as_deref());
-    let groups = crate::mod_props::groups_of(category, &crate::mod_props::distinct(named, &read));
+    let mut models = crate::mod_props::distinct(named, &read);
+    if models.iter().any(|m| !files.is_hidden(m)) {
+        models.retain(|m| !files.is_hidden(m));
+    }
+    let groups = crate::mod_props::groups_of(category, &models);
     let index = index.min(groups.len().saturating_sub(1));
     let group = groups.get(index).ok_or("the mod has no models to show")?;
     let file_of = |m: &String| read(&format!("{m}_c"));
@@ -433,6 +482,24 @@ mod tests {
     }
 
     #[test]
+    fn copies_of_the_games_files_change_nothing() {
+        let root = std::env::temp_dir().join(format!("mm-owner-mod-look-{}", uuid::Uuid::new_v4().simple()));
+        let game = root.join("game");
+        std::fs::create_dir_all(game.join("dota")).unwrap();
+        let file = |path: &str, bytes: &[u8]| crate::vpk::entry_at(path, bytes.to_vec().into());
+        let pak = [file("materials/a.vtex_c", b"a"), file("materials/b.vtex_c", b"b"), file("materials/default/c.vtex_c", b"c")];
+        std::fs::write(game.join("dota").join("pak01_dir.vpk"), crate::vpk::build(&pak)).unwrap();
+        let zip = root.join("mod.zip");
+        write_zip(&zip, &[("materials/a.vtex_c", b"a"), ("materials/b.vtex_c", b"x"), ("materials/default/c.vtex_c", b"x")]);
+        let files = ModFiles::open(&zip, &root.join("mod"), &game).unwrap();
+        let of = |p: &str| (files.has(p), files.replaces(p));
+        assert_eq!(of("materials/a.vtex_c"), (true, false));
+        assert_eq!(of("materials/b.vtex_c"), (true, true));
+        assert_eq!(of("materials/default/c.vtex_c"), (true, false));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn mod_files_layers_zip_over_game_and_stages_hero_and_prop() {
         let root = std::env::temp_dir().join(format!("mm-owner-mod-look-{}", uuid::Uuid::new_v4().simple()));
         let game = root.join("game");
@@ -481,7 +548,7 @@ mod tests {
 	}
 }
 "#;
-        let plan = stage_mod(&files, vanilla, "pudge", &|_| {}).unwrap();
+        let (plan, _) = stage_mod(&files, vanilla, "pudge", &|_| {}).unwrap();
         assert_eq!(plan.body, "models/heroes/pudge/pudge.vmdl");
 
         let ward_zip = root.join("ward.zip");

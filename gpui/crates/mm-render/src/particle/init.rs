@@ -51,6 +51,7 @@ pub fn writes(d: Def) -> Vec<u8> {
         "C_INIT_RemapInitialTransformDirectionToRotation" => vec![out(YAW)],
         "C_INIT_RemapTransformOrientationToRotations" if d.flag("m_bWriteNormal", false) => vec![NORMAL],
         "C_INIT_RemapTransformOrientationToRotations" => vec![ROLL, YAW, PITCH],
+        "C_INIT_InitFromParentKilled" => vec![d.field("m_nAttributeToCopy", POSITION)],
         _ => vec![POSITION, PREVIOUS],
     }
 }
@@ -279,8 +280,21 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
             };
             from_parent(d.flag("m_bRandomDistribution", false), Box::new(take), 1)
         }
-        // born where one of the parent's died in the game: here at any of them
-        "C_INIT_InitFromParentKilled" => from_parent(true, Box::new(|p, q| p.now.pos = q.now.pos), 1),
+        "C_INIT_InitFromParentKilled" => {
+            let f = d.field("m_nAttributeToCopy", field::POSITION);
+            Box::new(move |p, s| {
+                let Some(q) = &s.node().source else { return };
+                match f {
+                    // where it was a step ago is how fast it went
+                    field::PREVIOUS => {
+                        let before = s.node().parent.map_or(0.0, |i| s.world.nodes[i].before);
+                        p.velocity = (q.now.pos - q.now.prev) * if before > 0.0 { 1.0 / before } else { 0.0 };
+                    }
+                    f if field::is_vector(f) => p.now.put(f, q.now.vector(f)),
+                    f => p.now.set(f, q.now.number(f)),
+                }
+            })
+        }
         "C_INIT_InheritFromParentParticles" => inherit(d),
         "C_INIT_InitSkinnedPositionFromCPSnapshot" => on_snapshot(d),
         "C_INIT_InitFromCPSnapshot" => from_snapshot(d),

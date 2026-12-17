@@ -6,10 +6,10 @@ use std::collections::HashMap;
 use ash::vk;
 use mm_core::hero_companions::Beside;
 use mm_core::hero_preview::{fx_plan, Plan};
-use mm_core::hero_preview_fx::{preview_particles, FxPart, FxPlan, PlannedFx};
+use mm_core::hero_preview_fx::{hung, preview_particles, FxPart, FxPlan, PlannedFx};
 use mm_core::hero_showcase::{hero_stage, portraits, showcase_entry};
 use mm_core::item_builder_assets::hero_model_path;
-use mm_core::model_particles::model_particle_entries;
+use mm_core::model_particles::{model_hung_particles, model_particle_entries};
 use mm_core::particle_spec::{bind_item_particle, hero_loadout_particles, particle_def};
 use mm_core::model_loadout::{all_sequences, idle_sequence, included_models, loadout_sequence, wearable_clip};
 use serde_json::{json, Value};
@@ -351,6 +351,11 @@ fn ground(files: &Files, pedestal: &str, stage: &Stage) -> Vec<PlannedFx> {
                 colour(&mut def, stage.fog);
             }
             out.push(PlannedFx { part: -1, def });
+        }
+    }
+    for h in model_hung_particles(read(&format!("{pedestal}_c")).as_deref()) {
+        if let Some(def) = particle_def(&mut read, &h.path, &mut 64, 0, &HashMap::new()) {
+            out.push(PlannedFx { part: -1, def: hung(&def, &h.place) });
         }
     }
     if let Some(mut def) = particle_def(&mut read, SPECKS, &mut 64, 0, &HashMap::new()) {

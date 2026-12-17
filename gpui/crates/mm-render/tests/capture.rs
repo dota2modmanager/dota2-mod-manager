@@ -113,7 +113,7 @@ fn materials_match_the_capture() {
             for slot in theirs["ro"].as_array().unwrap().iter().filter(|s| s["set"] == 1 && s["tex"].is_object()) {
                 let what = format!("{path} binding {}", slot["bind"]);
                 let t = ours.textures.iter().find(|t| t.set == 1 && t.binding == slot["bind"]).expect(&what);
-                let TextureFrom::File(file) = &t.from else { panic!("{what}: {t:?}") };
+                let TextureFrom::File(file, _) = &t.from else { panic!("{what}: {t:?}") };
                 let image = texture::read(&game.file(&format!("{file}_c")), t.srgb).unwrap();
                 assert_eq!(
                     (image.width, image.height),
@@ -191,7 +191,7 @@ fn materials_of_the_game_are_built() {
                 Ok(p) => {
                     built += 1;
                     textures.extend(p.textures.into_iter().filter_map(|t| match t.from {
-                        TextureFrom::File(f) => Some(f),
+                        TextureFrom::File(f, _) => Some(f),
                         _ => None,
                     }));
                 }

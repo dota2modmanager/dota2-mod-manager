@@ -198,7 +198,7 @@ impl Worker {
         let Some(hero) = mod_files.hero(&hint) else {
             return row(category, file, "", "error no hero detected", "");
         };
-        let plan = match stage_mod(mod_files, &self.vanilla, &hero, &|_| {}) {
+        let (plan, near) = match stage_mod(mod_files, &self.vanilla, &hero, &|_| {}) {
             Ok(p) => p,
             Err(e) => return row(category, file, &hero, &format!("error {}", clean_cell(&e)), ""),
         };
@@ -209,7 +209,7 @@ impl Worker {
                 shaders: &|p| self.shader(p),
                 material_system: &self.material_system,
             };
-            dress(&plan, &[], &files, &[])
+            dress(&plan, &near, &files, &[])
         };
         let drawn = match self.draw_dress(&read, &dressed) {
             Ok(d) => d,

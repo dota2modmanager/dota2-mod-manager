@@ -8,6 +8,8 @@ use crate::{Error, Result};
 
 const CUBE: u16 = 0x10;
 const VOLUME: u16 = 0x20;
+/// A whole PNG in place of the pixels.
+const PNG: u8 = 16;
 /// The extra data that gives each mip's packed size.
 const PACKED_SIZES: u32 = 4;
 
@@ -39,6 +41,7 @@ fn layout(format: u8) -> Result<([vk::Format; 2], usize, usize)> {
         2 => ([F::BC3_UNORM_BLOCK, F::BC3_SRGB_BLOCK], 4, 16),
         3 => (same(F::R8_UNORM), 1, 1),
         4 => ([F::R8G8B8A8_UNORM, F::R8G8B8A8_SRGB], 1, 4),
+        PNG => ([F::R8G8B8A8_UNORM, F::R8G8B8A8_SRGB], 1, 4),
         10 => (same(F::R16G16B16A16_SFLOAT), 1, 8),
         19 => (same(F::BC6H_UFLOAT_BLOCK), 4, 16),
         20 => ([F::BC7_UNORM_BLOCK, F::BC7_SRGB_BLOCK], 4, 16),
@@ -47,6 +50,16 @@ fn layout(format: u8) -> Result<([vk::Format; 2], usize, usize)> {
         28 => ([F::B8G8R8A8_UNORM, F::B8G8R8A8_SRGB], 1, 4),
         _ => return err(format!("format {format} is not known here yet")),
     })
+}
+
+/// The pixels of a PNG that is as large as the texture says.
+fn png(file: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
+    let mut reader = image::ImageReader::with_format(std::io::Cursor::new(file), image::ImageFormat::Png);
+    let mut limits = image::Limits::default();
+    (limits.max_image_width, limits.max_image_height) = (Some(width), Some(height));
+    reader.limits(limits);
+    let picture = reader.decode().ok()?.into_rgba8();
+    (picture.dimensions() == (width, height)).then(|| picture.into_raw())
 }
 
 /// The picture, its format the plain or the sRGB one.
@@ -65,6 +78,11 @@ pub fn read(file: &[u8], srgb: bool) -> Result<Image> {
     let (width, height, mips) = (u32::from(width), u32::from(height), usize::from(mips.max(1)));
     if width == 0 || height == 0 || mips > 16 {
         return err("a picture with no size");
+    }
+    if format == PNG {
+        let pixels = file.get(u32_at(file, 0)? as usize..).and_then(|b| png(b, width, height));
+        let Some(pixels) = pixels.filter(|_| mips == 1 && shape == Shape::Flat) else { return err("a PNG that does not read") };
+        return Ok(Image { format: formats[usize::from(srgb)], shape, width, height, mips: vec![pixels] });
     }
     let full: Vec<usize> = (0..mips)
         .map(|m| {
@@ -109,4 +127,19 @@ pub fn read(file: &[u8], srgb: bool) -> Result<Image> {
     }
     out.reverse();
     Ok(Image { format: formats[usize::from(srgb)], shape, width, height, mips: out })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_png_is_read_only_at_the_size_the_texture_says() {
+        let mut file = Vec::new();
+        let mut encoder = png::Encoder::new(&mut file, 2, 1);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.write_header().unwrap().write_image_data(&[1, 2, 3, 4, 5, 6]).unwrap();
+        assert_eq!(super::png(&file, 2, 1).unwrap(), [1, 2, 3, 255, 4, 5, 6, 255]);
+        assert_eq!(super::png(&file, 1, 1), None);
+        assert_eq!(super::png(&file, 4, 4), None);
+        assert_eq!(super::png(&file[..20], 2, 1), None);
+    }
 }

@@ -10,7 +10,7 @@ use serde_json::{json, Map, Value};
 
 use crate::hero_particle_styles::{blade_snapshots, replace_terrorblade_blade_fx, style_particle_roots};
 use crate::hero_preview_picks::preview_particle_read;
-use crate::model_particles::model_particle_entries;
+use crate::model_particles::{model_hung_particles, model_particle_entries};
 use crate::particle_spec::{bind_item_particle, model_attachments, particle_def};
 
 /// One worn part of the plan.
@@ -76,6 +76,18 @@ pub fn particle_report(def: &Value) -> Value {
     Value::Object(out)
 }
 
+/// A system on the place a model names for it, whatever its own file says of point 0.
+pub fn hung(def: &Value, place: &Value) -> Value {
+    let mut def = def.clone();
+    let configs = def.pointer_mut("/tree/m_controlPointConfigurations").and_then(Value::as_array_mut);
+    for c in configs.into_iter().flatten() {
+        if let Some(drivers) = c.get_mut("m_drivers").and_then(Value::as_array_mut) {
+            drivers.retain(|d| d["m_iControlPoint"].as_i64().unwrap_or(0) != 0);
+        }
+    }
+    bind_item_particle(&def, Some(place), "")
+}
+
 /// Every particle the preview plays for the plan, at most 256 systems in all.
 pub fn preview_particles(p: &FxPlan, log: Option<&dyn Fn(&str)>) -> Result<Vec<PlannedFx>, String> {
     let mut particles: Vec<PlannedFx> = Vec::new();
@@ -108,6 +120,12 @@ pub fn preview_particles(p: &FxPlan, log: Option<&dyn Fn(&str)>) -> Result<Vec<P
                 particles.push(PlannedFx { part: index as i64, def: bind_item_particle(&def, binding, config) });
             }
         }
+        for h in model_hung_particles(Some(&model)).iter().filter(|h| !resolved.contains_key(&h.path)) {
+            let path = own.and_then(|r| r.get(&h.path)).unwrap_or(&h.path);
+            if let Some(def) = particle_def(&mut read_part, path, &mut budget, 0, &none) {
+                particles.push(PlannedFx { part: index as i64, def: hung(&def, &h.place) });
+            }
+        }
         if let Some(log) = log.filter(|_| std::env::var_os("MM_PREVIEW_FX").is_some_and(|v| !v.is_empty())) {
             let attachments: Vec<Value> =
                 model_attachments(Some(&model)).iter().map(|a| json!([a["name"], a["bone"]])).collect();
@@ -119,7 +137,16 @@ pub fn preview_particles(p: &FxPlan, log: Option<&dyn Fn(&str)>) -> Result<Vec<P
         }
     }
     let mut roots: HashSet<String> = HashSet::new();
+    let body_file = (p.read)(&compiled(&p.body));
+    let body: Vec<String> =
+        model_particle_entries(body_file.as_deref()).into_iter().map(|l| l.path).collect();
     let mut read_particle = |f: &str| preview_particle_read(p.read, &p.replacements, None, suppress, f);
+    for h in model_hung_particles(body_file.as_deref()).iter().filter(|h| !body.contains(&h.path)) {
+        let path = p.replacements.get(&h.path).unwrap_or(&h.path);
+        if let Some(def) = particle_def(&mut read_particle, path, &mut budget, 0, &none) {
+            particles.push(PlannedFx { part: -1, def: hung(&def, &h.place) });
+        }
+    }
     let mut own = |part: i64, paths: &[String], particles: &mut Vec<PlannedFx>| {
         for root in paths {
             let particle = p.replacements.get(root).unwrap_or(root).clone();
@@ -132,8 +159,6 @@ pub fn preview_particles(p: &FxPlan, log: Option<&dyn Fn(&str)>) -> Result<Vec<P
             }
         }
     };
-    let body: Vec<String> =
-        model_particle_entries((p.read)(&compiled(&p.body)).as_deref()).into_iter().map(|l| l.path).collect();
     own(-1, &body, &mut particles);
     let hero: Vec<String> = p.body_fx.iter().chain(&p.hero_fx).cloned().collect();
     own(-2, &hero, &mut particles);

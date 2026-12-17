@@ -75,6 +75,42 @@ pub fn key_value_particles(text: &str) -> Vec<Listed> {
         .collect()
 }
 
+/// A system a model hangs on a place of its own (`particles_list`): which place, as the item table
+/// names one for `bind_item_particle`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Hung {
+    pub path: String,
+    pub place: serde_json::Value,
+}
+
+/// The second list of the key values: each row a system and the attachment it follows.
+pub fn key_value_hung(text: &str) -> Vec<Hung> {
+    static LIST: OnceLock<Regex> = OnceLock::new();
+    static ROW: OnceLock<Regex> = OnceLock::new();
+    static FIELD: OnceLock<Regex> = OnceLock::new();
+    let list = LIST.get_or_init(|| Regex::new(r"(?-u:\b)particles_list\s*=\s*\[").unwrap());
+    // a row has a list of its own in it, its offset, so the whole ends at the bracket of its depth
+    let row = ROW.get_or_init(|| Regex::new(r"\{([^{}]*)\}|[\[\]]").unwrap());
+    let field = FIELD.get_or_init(|| Regex::new(r#"(\w+)\s*=\s*(?:resource\s*:\s*)?"([^"]*)""#).unwrap());
+    let Some(m) = list.find(text) else { return Vec::new() };
+    let rows = row.captures_iter(&text[m.end()..]).take_while(|c| &c[0] != "]").filter_map(|c| c.get(1));
+    rows.filter_map(|r| {
+        let of = |name: &str| field.captures_iter(r.as_str()).find(|c| &c[1] == name).map(|c| c[2].to_string());
+        let path = of("name").filter(|p| p.ends_with(".vpcf"))?.to_lowercase();
+        let (kind, at) = (of("attachment_type").unwrap_or_default(), of("attachment_point").unwrap_or_default());
+        // a point without a name is the model's own place
+        let kind = if at.is_empty() { "absorigin_follow".into() } else { kind };
+        Some(Hung { path, place: serde_json::json!({ "attachType": kind, "attachment": at }) })
+    })
+    .collect()
+}
+
+/// The systems a compiled model hangs on its attachments.
+pub fn model_hung_particles(model: Option<&[u8]>) -> Vec<Hung> {
+    let kv = model.and_then(|m| crate::resource::data_block(m).ok()).and_then(|d| kv3::read(d).ok());
+    kv.as_ref().and_then(|kv| key_value_text(&kv.root)).map(key_value_hung).unwrap_or_default()
+}
+
 fn key_value_text(root: &Node) -> Option<&str> {
     root.get("m_modelInfo")?.get("m_keyValueText")?.as_str()
 }
@@ -166,6 +202,25 @@ mod tests {
     use super::*;
 
     const BODY: &str = "{\n\tparticle_cfg_list = \n\t[\n\t\t{\n\t\t\tname = resource:\"particles/units/heroes/hero_x/x_ambient.vpcf\"\n\t\t\tconfig = \"ambient\"\n\t\t}\n\t]\n\tother = 1\n}\n";
+
+    #[test]
+    fn a_hung_system_follows_the_place_its_row_names() {
+        let row = |name: &str, at: &str| {
+            format!("{{\n name = resource:\"particles/{name}.vpcf\"\n attachment_point = {at}\n attachment_type = \"point_follow\"\n attachment_offset = [ 0.0, 0.0, 0.0 ]\n}},\n")
+        };
+        let text = format!(
+            "{{ particles_list = \n[\n{}{}]\n other = [ {} ] }}",
+            row("Eye", "\"attach_eye\""),
+            row("all", "null"),
+            row("not_one", "\"x\"")
+        );
+        let got = key_value_hung(&text);
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0].path, "particles/eye.vpcf");
+        assert_eq!(got[0].place, serde_json::json!({ "attachType": "point_follow", "attachment": "attach_eye" }));
+        assert_eq!(got[1].place["attachType"], "absorigin_follow");
+        assert!(key_value_particles(&text).is_empty() && key_value_hung("{ particles_list = [").is_empty());
+    }
 
     #[test]
     fn a_body_keeps_its_own_ambient_and_takes_the_items_effect_after_it() {

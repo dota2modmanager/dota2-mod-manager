@@ -160,6 +160,8 @@ pub(super) struct Look {
 }
 
 pub(super) struct Opened {
+    /// There is more to see than a hero alone, whom the game itself frames.
+    apart: bool,
     camera: GameCamera,
     motions: Vec<Motion>,
     missing: Vec<String>,
@@ -438,8 +440,8 @@ impl Workshop {
                 read = Box::new(move |p| pak.read(p).ok().flatten());
             }
             Subject::Mod { category, file, hero } => {
-                let (staged, files) = owner_mod_look::staged_mod(owner, category, file, hero)?;
-                plan = Some(staged);
+                let (staged, creatures, files) = owner_mod_look::staged_mod(owner, category, file, hero)?;
+                (plan, near) = (Some(staged), creatures);
                 read = Box::new(move |p| files.read(p));
             }
             Subject::Prop { category, file, index } => {
@@ -491,6 +493,7 @@ impl Workshop {
             models,
             empty: viewer.is_empty(),
             beside: stand,
+            apart: !near.is_empty() || plan.is_none(),
         };
         log::info!(
             "render3d: {name} opened in {} ms (shaders {}, plan {})",
@@ -660,8 +663,7 @@ impl Shell {
                 match r {
                     Ok(o) => {
                         let mut orbit = Orbit::new(o.camera);
-                        // a hero alone is framed as the game frames it
-                        if o.beside == Some(true) || !o.models.0.is_empty() {
+                        if o.apart {
                             orbit = orbit.framed(this.hero3d.size.0, this.hero3d.size.1);
                         }
                         if let Some(now) = this.hero3d.orbit.as_ref().filter(|o| !o.is_home()) {

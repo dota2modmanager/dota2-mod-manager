@@ -201,9 +201,15 @@ pub fn read(d: Def) -> Option<Op> {
                 0.0,
             );
             let (bounce, slide) = (d.number("m_flBounceAmount", 0.0), d.number("m_flSlideAmount", 0.0));
+            let kills = d.flag("m_bKillonContact", false);
             constraint(move |p, s| {
                 let floor = GROUND + radius.get(p, s);
                 if p.now.pos.z >= floor {
+                    return false;
+                }
+                if kills {
+                    // one that began under the ground never meets it
+                    p.dead = p.now.prev.z >= floor;
                     return false;
                 }
                 let (fell, k) = (p.now.pos.z - p.now.prev.z, slide.get(p, s));

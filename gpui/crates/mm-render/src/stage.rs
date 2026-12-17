@@ -57,6 +57,14 @@ impl Camera {
         let right = unit(cross(front, [0.0, 0.0, 1.0]));
         [front, right, cross(right, front)]
     }
+
+    /// Seeing as much farther as it has gone from where the stage put it: what was in sight there
+    /// is not cut off from here.
+    pub fn away_from(mut self, home: &Camera) -> Camera {
+        let gone: f32 = self.position.iter().zip(home.position).map(|(a, b)| (a - b).powi(2)).sum();
+        self.far = home.far + gone.sqrt();
+        self
+    }
 }
 
 fn unit(v: Vec3) -> Vec3 {
@@ -209,6 +217,16 @@ impl Stage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_camera_that_goes_back_sees_farther() {
+        let home = Camera { position: [600.0, 0.0, 0.0], angles: [0.0, 180.0, 0.0], fov: 15.0, far: 2000.0 };
+        assert_eq!(home.clone().away_from(&home), home);
+        let back = Camera { position: [2600.0, 0.0, 0.0], ..home.clone() };
+        // asked again from there it is the same: it does not grow with every frame
+        let once = back.away_from(&home);
+        assert_eq!((once.far, once.clone().away_from(&home).far), (4000.0, 4000.0));
+    }
 
     #[test]
     fn an_entry_fills_what_it_names_and_the_rest_is_the_games() {

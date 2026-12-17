@@ -25,7 +25,7 @@ use emit::Emitter;
 use init::{Init, Sheet};
 use math::{v3, V3};
 use op::Op;
-use state::{field, Fields, Node, Particle, Point, Scope, Snapshot, World};
+use state::{field, Fields, News, Node, Particle, Point, Scope, Snapshot, World};
 use value::{Def, Reading, Strength};
 
 pub use value::Unknown;
@@ -254,6 +254,7 @@ impl Machine {
             (p.index, p.age) = (i, age - p.now.created);
         }
         s.world.nodes[s.me].alive = ps.len();
+        let first_new = self.born;
         let run = |part: &mut Part<Op>, ps: &mut Vec<Particle>, s: &mut Scope| {
             let Some(k) = part.now(s) else { return false };
             s.strength = k;
@@ -274,11 +275,12 @@ impl Machine {
             if s.node().stopped || emitter.now(s).is_none() {
                 continue;
             }
-            let mut ages = emitter.run.step(s, ps.len());
-            ages.truncate(s.node().max.saturating_sub(ps.len()));
-            s.world.nodes[s.me].alive = ps.len() + ages.len();
-            for age in ages {
-                ps.extend(self.bear(age, ps.len(), s));
+            let mut births = emitter.run.step(s, ps.len());
+            births.truncate(s.node().max.saturating_sub(ps.len()));
+            s.world.nodes[s.me].alive = ps.len() + births.len();
+            for birth in births {
+                s.world.nodes[s.me].source = birth.source;
+                ps.extend(self.bear(birth.age, ps.len(), s));
             }
             s.world.nodes[s.me].alive = ps.len();
         }
@@ -312,6 +314,12 @@ impl Machine {
                 break;
             }
         }
+        if !s.node().children.is_empty() {
+            let news = &mut s.world.nodes[s.me].news;
+            news.born.extend(ps.iter().filter(|p| p.born >= first_new).cloned());
+            news.died.extend(ps.iter().filter(|p| p.dead).cloned());
+        }
+        s.world.nodes[s.me].heard = News::default();
         ps.retain(|p| !p.dead);
     }
 }
@@ -418,7 +426,9 @@ impl Effect {
             left -= dt;
             self.step(i, dt);
         }
+        let news = std::mem::take(&mut self.world.nodes[i].news);
         for child in self.world.nodes[i].children.clone() {
+            self.world.nodes[child].heard = news.clone();
             self.update_one(child, seconds);
         }
     }
@@ -522,6 +532,41 @@ mod tests {
             effect.update(0.1);
         }
         assert_eq!(alive(&effect), [1, 1, 1, 1]);
+    }
+
+    #[test]
+    fn a_coin_that_lands_leaves_coins_of_its_size_there() {
+        let limit = json!({ "_class": "C_OP_WorldTraceConstraint", "m_bKillonContact": true });
+        let falls = json!({ "_class": "C_OP_BasicMovement", "m_Gravity": [0, 0, -1000] });
+        let mut parent = one_shot(json!({ "m_flConstantRadius": 0.5, "m_Operators": [falls], "m_Constraints": [limit] }));
+        let copy = |f: u8| json!({ "_class": "C_INIT_InitFromParentKilled", "m_nAttributeToCopy": f });
+        let emitter = json!({ "_class": "C_OP_ContinuousEmitter", "m_flEmitRate": 3, "m_bInitFromKilledParentParticles": true });
+        parent["children"] = json!([one_shot(json!({
+            "m_Emitters": [emitter], "m_Initializers": [copy(field::POSITION), copy(field::RADIUS)],
+        }))]);
+        let mut effect = effect(parent);
+        effect.world.points.insert(0, Place { at: math::v3(7.0, 0.0, 20.0), ..Place::default() });
+        effect.update(0.02);
+        assert_eq!(alive(&effect), [1, 0]);
+        (0..30).for_each(|_| effect.update(0.02));
+        assert_eq!(alive(&effect), [0, 3]);
+        let landed = effect.world.nodes[1].particles[0].now;
+        assert_eq!((landed.pos.x, landed.radius), (7.0, 0.5));
+    }
+
+    #[test]
+    fn a_rate_for_each_of_the_parents_grows_with_them() {
+        let born = |parents: i32| {
+            let mut parent = one_shot(json!({}));
+            parent["tree"]["m_Emitters"][0]["m_nParticlesToEmit"] = json!(parents);
+            let emitter =
+                json!({ "_class": "C_OP_ContinuousEmitter", "m_flEmitRate": 10, "m_flScalePerParentParticle": 1.0 });
+            parent["children"] = json!([one_shot(json!({ "m_Emitters": [emitter] }))]);
+            let mut effect = effect(parent);
+            effect.update(0.1);
+            alive(&effect)[1]
+        };
+        assert_eq!([0, 1, 4].map(born), [0, 1, 4]);
     }
 
     #[test]

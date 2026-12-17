@@ -1,7 +1,7 @@
 //! Emitters: how many particles are born in a step, and how old each of them is at its end.
 
 use super::math::{perlin, v3};
-use super::state::Scope;
+use super::state::{Particle, Scope};
 use super::value::{Def, Number};
 
 /// Particles born over time, at a rate.
@@ -59,11 +59,33 @@ enum Kind {
     Burst { count: Number, start: Number, snapshot: i32, done: bool },
 }
 
-pub struct Emitter(Kind);
+/// What of the parent's particles an emitter answers.
+#[derive(Clone, Copy)]
+enum Event {
+    Born,
+    Died,
+}
+
+pub struct Emitter {
+    kind: Kind,
+    event: Option<Event>,
+    /// how many of the parent's it answers in an update, if not all
+    most: usize,
+    /// how many it bears for each
+    each: f64,
+    /// its rate is for each of the parent's that live, times this
+    share: f64,
+}
+
+/// One to be born: how old it is, and the parent's particle it comes from.
+pub struct Birth {
+    pub age: f64,
+    pub source: Option<Particle>,
+}
 
 impl Emitter {
     pub fn read(d: Def) -> Option<Emitter> {
-        Some(Emitter(match d.class() {
+        let kind = match d.class() {
             "C_OP_MaintainEmitter" => Kind::Keep {
                 count: d.number("m_nParticlesToMaintain", 100.0),
                 start: d.number("m_flStartTime", 0.0),
@@ -85,12 +107,24 @@ impl Emitter {
                 done: false,
             },
             _ => return None,
-        }))
+        };
+        let each = d.num("m_flInitFromKilledParentParticles", 0.0);
+        let answers = each > 0.0 || d.flag("m_bInitFromKilledParentParticles", false);
+        Some(Emitter {
+            kind,
+            event: answers.then(|| match d.text("m_nEventType") {
+                "PARTICLE_EVENT_TYPE_MASK_SPAWNED" => Event::Born,
+                _ => Event::Died,
+            }),
+            most: usize::try_from(d.int("m_nLimitPerUpdate", 0)).ok().filter(|n| *n > 0).unwrap_or(usize::MAX),
+            each: if each > 0.0 { each } else { 1.0 },
+            share: d.num("m_flScalePerParentParticle", 0.0),
+        })
     }
 
     /// Starts over.
     pub fn rewind(&mut self) {
-        match &mut self.0 {
+        match &mut self.kind {
             Kind::Keep { owed, .. } => *owed = 0.0,
             Kind::Flow { flow, .. } => flow.rewind(0.0),
             Kind::Noise { flow, .. } => flow.rewind(1.0),
@@ -98,11 +132,44 @@ impl Emitter {
         }
     }
 
-    /// The ages of those born in this step; `alive` is how many there are.
-    pub fn step(&mut self, s: &Scope, alive: usize) -> Vec<f64> {
+    /// Those born in this step; `alive` is how many there are.
+    pub fn step(&mut self, s: &Scope, alive: usize) -> Vec<Birth> {
+        match self.event {
+            Some(event) => self.answer(s, event),
+            None => self.ages(s, alive).into_iter().map(|age| Birth { age, source: None }).collect(),
+        }
+    }
+
+    /// For everything that happened to the parent's particles as many as the emitter gives at once.
+    fn answer(&self, s: &Scope, event: Event) -> Vec<Birth> {
+        let news = &s.node().heard;
+        let sources = match event {
+            Event::Born => &news.born,
+            Event::Died => &news.died,
+        };
+        let (count, start) = match &self.kind {
+            Kind::Flow { rate, flow } => (rate.system(s), &flow.start),
+            Kind::Burst { count, start, .. } => (count.system(s), start),
+            Kind::Keep { count, start, .. } => (count.system(s), start),
+            Kind::Noise { high, flow, .. } => (high.system(s), &flow.start),
+        };
+        if sources.is_empty() || s.node().since() < start.system(s) {
+            return Vec::new();
+        }
+        let count = ((count * self.each).max(0.0) as usize).min(s.node().max);
+        let sources = sources.iter().take(self.most);
+        let births = sources.flat_map(|q| std::iter::repeat_n(q, count));
+        births.take(s.node().max).map(|q| Birth { age: 0.0, source: Some(q.clone()) }).collect()
+    }
+
+    fn ages(&mut self, s: &Scope, alive: usize) -> Vec<f64> {
+        let share = match s.node().parent {
+            Some(parent) if self.share != 0.0 => self.share * s.world.nodes[parent].particles.len() as f64,
+            _ => 1.0,
+        };
         let mut ages = Vec::new();
         let max = s.node().max;
-        match &mut self.0 {
+        match &mut self.kind {
             Kind::Keep { count, start, rate, owed } => {
                 if s.node().age < start.system(s) {
                     return ages;
@@ -117,7 +184,7 @@ impl Emitter {
                 }
                 ages.resize(missing, 0.0);
             }
-            Kind::Flow { rate, flow } => flow.step(s, |_| rate.system(s), &mut ages),
+            Kind::Flow { rate, flow } => flow.step(s, |_| rate.system(s) * share, &mut ages),
             Kind::Noise { scale, low, high, offset, flow } => {
                 let rate = |now: f64| {
                     let t = (now + *offset) * scale.system(s);

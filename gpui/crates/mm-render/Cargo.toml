@@ -15,7 +15,7 @@ thiserror.workspace = true
 ash = { version = "0.38", default-features = false, features = ["loaded", "std", "debug"] }
 ruzstd = "0.9.1"
 png = "0.18"
-# the painting behind a hero is a JPEG
-image = { version = "0.25", default-features = false, features = ["jpeg"] }
+# the painting behind a hero is a JPEG, and old mods have their textures as PNG
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 # the pictures the recolour window paints are read out of their blocks
 bcdec_rs = "0.2.1"

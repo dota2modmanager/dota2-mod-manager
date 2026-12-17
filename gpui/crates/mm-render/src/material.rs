@@ -95,8 +95,8 @@ pub struct TextureSlot {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum TextureFrom {
-    /// A `.vtex` of the game.
-    File(String),
+    /// A `.vtex` of the game, and the shader's own colour for when there is no such file.
+    File(String, Value),
     /// The material names none: the shader's own colour for it.
     Plain(Value),
     /// The game's code supplies it, under this name.
@@ -190,7 +190,7 @@ impl Material {
             return TextureFrom::Code(v.from_code.clone());
         }
         match self.given.textures.get(&v.name) {
-            Some(t) if !t.is_empty() => TextureFrom::File(t.clone()),
+            Some(t) if !t.is_empty() => TextureFrom::File(t.clone(), v.default),
             _ => TextureFrom::Plain(v.default),
         }
     }

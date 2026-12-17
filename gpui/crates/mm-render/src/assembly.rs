@@ -471,8 +471,9 @@ impl Assembly<'_> {
             }
             let slot = program.textures.iter().find(|t| (t.set, t.binding) == (set, binding));
             let image = match slot.map(|t| (&t.from, t.srgb)) {
-                Some((TextureFrom::File(name), srgb)) => self.picture(name, srgb)?,
-                Some((TextureFrom::Plain(color), _)) => {
+                Some((TextureFrom::File(name, _), srgb)) if self.has(name, srgb) => self.picture(name, srgb)?,
+                // a mod can name a texture an update took out of the game
+                Some((TextureFrom::File(_, color) | TextureFrom::Plain(color), _)) => {
                     let bytes = color.map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8);
                     self.image(pixel(vk::Format::R8G8B8A8_UNORM, bytes, shape))
                 }
@@ -490,6 +491,10 @@ impl Assembly<'_> {
             }
         }
         Ok(constants)
+    }
+
+    fn has(&self, name: &str, srgb: bool) -> bool {
+        self.pictures.contains_key(&(name.to_string(), srgb)) || (self.files.game)(&format!("{name}_c")).is_some()
     }
 
     pub fn picture(&mut self, name: &str, srgb: bool) -> Result<usize> {
