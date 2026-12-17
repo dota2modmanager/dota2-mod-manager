@@ -337,6 +337,12 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
         } else {
             (None, None)
         };
+        // the game swaps an effect for everything on the hero, whatever item says so; his body's comes first
+        if let Some(s) = styled.as_ref().filter(|_| rec.is_some()) {
+            for (from, to) in picks::preview_particle_replacements(&s.0, false)? {
+                replacements.entry(from).or_insert(to);
+            }
+        }
         if body_slot || swap.is_some() || is_io || id == "34368" {
             if let Some(s) = &styled {
                 replacements.extend(picks::preview_particle_replacements(&s.0, false)?);

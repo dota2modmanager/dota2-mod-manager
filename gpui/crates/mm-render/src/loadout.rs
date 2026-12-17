@@ -510,6 +510,19 @@ impl Dressed {
             Err(_) => Some(0),
         };
         let mut worn: Vec<_> = dress.effects.iter().filter_map(|fx| Some((by(fx)?, fx))).collect();
+        // an item that is only a creature gives its effects to the hero and to the creature: one that
+        // hangs on a point only one of the two has is that one's
+        let apart = |by: usize| by > 0 && self.items.get(by - 1).is_some_and(|b| b.place.is_some());
+        let has = |by: usize, fx: &PlannedFx| {
+            effects::hangs_on(&fx.def, if by == 0 { &self.hero.wearer } else { &self.items[by - 1].wearer })
+        };
+        let all = worn.clone();
+        worn.retain(|&(by, fx)| {
+            let twin = |&&(other, o): &&(usize, &PlannedFx)| {
+                o.def["path"] == fx.def["path"] && if by == 0 { apart(other) } else { apart(by) && other == 0 }
+            };
+            has(by, fx) != Some(false) || !all.iter().filter(twin).any(|&(other, o)| has(other, o) == Some(true))
+        });
         worn.extend(dress.ground.iter().map(|fx| (self.items.len() + 1, fx)));
         let hero = &self.hero;
         let file = (files.game)(&format!("{}_c", hero.worn.model)).unwrap_or_default();

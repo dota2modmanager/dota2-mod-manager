@@ -203,6 +203,13 @@ fn drivers(tree: &Map<String, Value>) -> Vec<Driver> {
     wanted.and_then(|c| c["m_drivers"].as_array()).into_iter().flatten().map(Driver::read).collect()
 }
 
+/// Whether `wearer` has a point the effect hangs on; None for an effect that names no point.
+pub(crate) fn hangs_on(def: &Value, wearer: &Wearer) -> Option<bool> {
+    let mut named = drivers(def["tree"].as_object()?).into_iter().filter(Driver::hangs).peekable();
+    named.peek()?;
+    Some(named.any(|d| wearer.attachments.iter().any(|a| a.name == d.attachment)))
+}
+
 struct Drawn {
     system: usize,
     card: Card,
