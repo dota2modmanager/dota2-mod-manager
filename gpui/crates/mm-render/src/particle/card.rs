@@ -110,13 +110,13 @@ impl Visibility {
         }
     }
 
-    /// Distance fade scales `(alpha, radius)`; pixel visibility stays fully visible (1.0).
-    fn scale(&self, at: V3, s: &Scope) -> (f64, f64) {
-        if self.dist[0] == self.dist[1] {
+    /// What the point of `m_nCPin` does to `(alpha, radius)`, as particles.dll counts it: a card that
+    /// names no point is left alone. How much of the point is in sight is not asked, it is all of it.
+    fn scale(&self, s: &Scope) -> (f64, f64) {
+        if self.cp < 0 || self.dist[0] == self.dist[1] {
             return (1.0, 1.0);
         }
-        let origin = if self.cp >= 0 { s.point(self.cp).at } else { at };
-        let dist = s.world.camera.far(origin);
+        let dist = s.world.camera.far(s.point(self.cp).at);
         if !dist.is_finite() {
             return (1.0, 1.0);
         }
@@ -457,7 +457,7 @@ impl Card {
     }
 
     fn sprite(&self, p: &Particle, s: &Scope, out: &mut Vec<u8>) {
-        let (va, vr) = self.visibility.scale(p.now.pos, s);
+        let (va, vr) = self.visibility.scale(s);
         let (radius, alpha) = (p.now.radius * self.radius.get(p, s) * vr, p.now.alpha * self.alpha.get(p, s) * va);
         if radius <= 0.0 || alpha < DIMMEST {
             return;
@@ -480,7 +480,7 @@ impl Card {
         let t = &self.trail;
         let way = p.now.prev - p.now.pos;
         let far = way.length();
-        let (va, vr) = self.visibility.scale(p.now.pos, s);
+        let (va, vr) = self.visibility.scale(s);
         let alpha = p.now.alpha * p.now.alpha2 * self.alpha.get(p, s) * va;
         if far < 1e-6 || alpha < DIMMEST {
             return;
@@ -523,11 +523,11 @@ impl Card {
         // the shader's numbers are single, and only the part of a whole turn matters
         from -= from.trunc();
         let point = |p: &Particle| {
-            let (_, vr) = self.visibility.scale(p.now.pos, s);
+            let (_, vr) = self.visibility.scale(s);
             (p.now.pos, p.now.radius * self.radius.get(p, s) * vr)
         };
         let end = |p: &Particle| {
-            let (va, _) = self.visibility.scale(p.now.pos, s);
+            let (va, _) = self.visibility.scale(s);
             (self.color_of(p, s, WHITE), p.now.alpha * p.now.alpha2 * self.alpha.get(p, s) * va)
         };
         let last = order.len() - 1;
@@ -647,6 +647,7 @@ mod tests {
             "m_flRadiusScaleMax": 1.0,
             "m_flProxyRadius": 8.0,
             "m_flInputMin": 1.0,
+            "m_nCPin": 0,
         });
         let sprite = card_of(json!({ "_class": "C_OP_RenderSprites", "VisibilityInputs": vis }));
         let trail = card_of(json!({ "_class": "C_OP_RenderTrails", "VisibilityInputs": vis }));
@@ -668,6 +669,7 @@ mod tests {
         let mut world = World::new(1);
         world.nodes.push(Default::default());
         world.camera = v3(0.0, 0.0, 1750.0);
+        world.points.insert(0, Place::default());
         let mut out = Vec::new();
         {
             let scope = Scope { world: &mut world, me: 0, dt: 0.05, strength: 1.0 };
@@ -686,11 +688,19 @@ mod tests {
             assert!((f32_at(&out, 76) - 15.0).abs() < 1e-4, "rope radius={}", f32_at(&out, 76));
         }
 
-        // m_nCPin measures distance to CP 1 rather than particle position: far CP 1 hides the card
+        // the distance is that of the point, wherever the particle is: a far CP 1 hides the card
         world.camera = v3(0.0, 0.0, 0.0);
         world.points.insert(1, Place { at: v3(0.0, 0.0, 1500.0), ..Default::default() });
         let scope = Scope { world: &mut world, me: 0, dt: 0.05, strength: 1.0 };
         assert_eq!(cp_sprite.fill(std::slice::from_ref(&p0), &scope, &mut out), 0);
+
+        // without a point of its own the card is drawn whole, however far it is
+        let nowhere = card_of(json!({
+            "_class": "C_OP_RenderSprites",
+            "VisibilityInputs": { "m_flDistanceInputMin": 2000.0, "m_flDistanceInputMax": 1500.0 },
+        }));
+        assert_eq!(nowhere.fill(std::slice::from_ref(&p0), &scope, &mut out), 1);
+        assert!((f32_at(&out, 44) - 1.0).abs() < 1e-4);
 
         // pixel visibility fields alone (no distance inputs) keep the card fully visible
         let pixel_only = card_of(json!({

@@ -593,10 +593,15 @@ fn worker(backend: crate::backend::Backend, jobs: std::sync::mpsc::Receiver<Job>
                     log::info!("render3d: not prepared: {e}");
                 }
             }
-            Job::Close => shop.viewer = None,
+            Job::Close => {
+                shop.viewer = None;
+                crate::give_back_freed_memory();
+            }
             Job::Picture { .. } => {}
             Job::Open { subject, reply } => {
                 let _ = reply.send(answer(&mut shop, |s| s.open(&owner, &subject)));
+                // the models and textures were read through hundreds of MB of buffers
+                crate::give_back_freed_memory();
             }
             Job::Frame { shot, reply } => {
                 // the particles go on whatever the hero does, and after a stop from where they were
