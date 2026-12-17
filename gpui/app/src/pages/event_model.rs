@@ -22,6 +22,22 @@ pub const REINFORCE_BONUS: i64 = 150;
 const FEED_LIMIT: usize = 80;
 const SHOWN: usize = 6;
 
+/// ui/season.ts WINDOWS.winter: exact winter event window (2026-12-11T15:00Z .. 2027-01-15T21:00Z), ms.
+pub const WINTER_WINDOW: (i64, i64) = (1_797_001_200_000, 1_800_046_800_000);
+
+/// ui/season.ts eventToday('winter'): whether a moment falls inside the winter event window.
+pub fn event_season_at(now_ms: i64) -> bool {
+    now_ms >= WINTER_WINDOW.0 && now_ms < WINTER_WINDOW.1
+}
+
+pub fn event_season_on() -> bool {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    event_season_at(now)
+}
+
 /// rewards.ts REWARD_LIST: the marks of the road, with the category's own word (never the reward's name).
 pub const MARKS: [(i64, &str, &str); 5] = [
     (5000, "visibility", "Вид вардов"),
@@ -88,6 +104,7 @@ pub enum Join {
 pub enum JoinWhy {
     SignIn,
     Young,
+    Unknown,
     Chosen,
     Offline,
 }
@@ -203,6 +220,7 @@ pub fn view_with(g: &Value, title: &dyn Fn(&str) -> String) -> View {
         Some(m) if m["join"]["why"].as_str() == Some("young") => {
             Join::No(JoinWhy::Young, (MIN_AGE_DAYS - m["join"]["days"].as_i64().unwrap_or(0)).max(0))
         }
+        Some(m) if m["join"]["why"].as_str() == Some("unknown") => Join::No(JoinWhy::Unknown, 0),
         Some(_) => Join::No(JoinWhy::Chosen, 0),
     };
     let stashes = g["stashes"]
@@ -395,6 +413,11 @@ pub fn feed_row(e: &Value) -> Option<FeedRow> {
             L!("выжимает из мини-игр всё за сегодня: {0} очков", score),
             L!("добирает дневной максимум мини-игр — {0}", score),
         ]),
+        "milestone" => L!(
+            "скачивает {0}, и это {1}-е скачивание: открыт новый этап дороги",
+            title,
+            crate::i18n::number(score)
+        ),
         _ => return None,
     };
     // a line the Worker says on a side's behalf names the side by its id, or `draw`: in words
@@ -490,8 +513,8 @@ pub fn parse_iso(s: &str) -> Option<i64> {
     Some(((days * 24 + h) * 60 + mi) * 60_000 + se * 1000)
 }
 
-/// "15.12" for a moment: the dates of the banner come from the Worker, not from this window.
-pub fn day_month(ms: i64) -> String {
+/// Calendar (day, month 1..12) for a UTC epoch millisecond.
+fn civil_day_month(ms: i64) -> (i64, i64) {
     let z = ms.div_euclid(86_400_000) + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;
@@ -500,7 +523,33 @@ pub fn day_month(ms: i64) -> String {
     let mp = (5 * doy + 2) / 153;
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (d, m)
+}
+
+/// "15.12" for a moment: kept for tests; the banner uses `day_month_long` like views/event.ts.
+#[cfg(test)]
+pub fn day_month(ms: i64) -> String {
+    let (d, m) = civil_day_month(ms);
     format!("{d:02}.{m:02}")
+}
+
+/// views/event.ts dates(): "11 декабря" / "December 11" / "12月11日".
+pub fn day_month_long(ms: i64) -> String {
+    const RU: [&str; 12] = [
+        "января", "февраля", "марта", "апреля", "мая", "июня",
+        "июля", "августа", "сентября", "октября", "ноября", "декабря",
+    ];
+    const EN: [&str; 12] = [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December",
+    ];
+    let (d, m) = civil_day_month(ms);
+    let idx = (m - 1).clamp(0, 11) as usize;
+    match crate::i18n::lang() {
+        crate::i18n::Lang::Ru => format!("{d} {}", RU[idx]),
+        crate::i18n::Lang::Zh => format!("{m}月{d}日"),
+        crate::i18n::Lang::En => format!("{} {d}", EN[idx]),
+    }
 }
 
 /// rewards.ts giftRefusal: the Worker's refusal of a gift key, in words.
@@ -521,9 +570,10 @@ pub fn why_blocked(join: &Join) -> String {
     match join {
         Join::Ok | Join::No(JoinWhy::Chosen, _) => String::new(),
         Join::No(JoinWhy::SignIn, _) => L!("Войди через Discord, чтобы выбрать сторону"),
-        Join::No(JoinWhy::Young, days) => {
-            L!("Сторону выбирают аккаунты старше {0} дн., твоему {1} дн.", MIN_AGE_DAYS, MIN_AGE_DAYS - days)
+        Join::No(JoinWhy::Young, age_days) => {
+            L!("Сторону выбирают аккаунты старше {0} дн., твоему {1} дн.", MIN_AGE_DAYS, age_days)
         }
+        Join::No(JoinWhy::Unknown, _) => L!("Не удалось узнать возраст аккаунта, сторона закрыта"),
         Join::No(JoinWhy::Offline, _) => L!("Сервер ивента не отвечает, стороны появятся, когда он ответит"),
     }
 }
@@ -648,6 +698,19 @@ mod tests {
         assert!(find.text.contains("«Crown»") && find.text.contains("20"));
         let esc = feed_row(&json!({ "id": 4, "kind": "escape", "who": "pranksters", "title": "Crown", "minutes": 30, "held": 130, "at": 10 })).unwrap();
         assert_eq!(esc.points, Some(130));
+        let ms = feed_row(&json!({ "id": 6, "kind": "milestone", "who": "Ann", "title": "Ward", "score": 5000, "at": 12 })).unwrap();
+        assert!(ms.text.contains("«Ward»"));
         assert!(feed_row(&json!({ "id": 5, "kind": "download", "who": "Ann", "at": 1 })).is_none());
+    }
+
+    #[test]
+    fn why_blocked_reports_account_age_and_unknown() {
+        let msg = why_blocked(&Join::No(JoinWhy::Young, 9));
+        assert!(msg.contains("14") && msg.contains("9"), "unexpected msg: {msg}");
+        let unk = view_of(&json!({ "me": { "join": { "ok": false, "why": "unknown" } } }));
+        assert_eq!(unk.join, Join::No(JoinWhy::Unknown, 0));
+        assert!(!why_blocked(&unk.join).is_empty());
+        assert!(event_season_at(WINTER_WINDOW.0));
+        assert!(!event_season_at(WINTER_WINDOW.1));
     }
 }

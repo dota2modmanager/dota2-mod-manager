@@ -57,9 +57,16 @@ impl Shell {
         });
     }
 
-    /// Escape closes the layer; true when it was open.
+    /// Escape closes the reveal layer or puts the winter shovel down; true when it handled it.
     pub fn event_escape(&mut self) -> bool {
-        self.event.reveal.take().is_some()
+        if self.event.reveal.take().is_some() {
+            return true;
+        }
+        if self.event.sky.holding {
+            self.event.sky.set_shovel(false);
+            return true;
+        }
+        false
     }
 
     pub fn event_reveal_layer(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {

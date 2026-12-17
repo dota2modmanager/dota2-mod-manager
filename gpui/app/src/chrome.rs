@@ -450,16 +450,21 @@ impl Shell {
             )
     }
 
-    /// `.tb-mascot`: the face of the hero whose colours the window wears.
+    /// `.tb-mascot`: the face of the hero whose colours the window wears (or the snowman in winter, ui/theme.ts).
     fn mascot(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let rel = self.catalog.mascot(crate::data::mascot_hero(&self.settings.theme));
-        let pic = self.picture_full(&rel, cx)?;
+        let content = if self.settings.theme == "winter" {
+            svg().path("snowman-mascot.svg").size(px(22.)).into_any_element()
+        } else {
+            let rel = self.catalog.mascot(crate::data::mascot_hero(&self.settings.theme));
+            let pic = self.picture_full(&rel, cx)?;
+            img(pic).size(px(22.)).into_any_element()
+        };
         Some(
             div()
                 .id("themeMascot")
                 .flex_none()
                 .cursor_pointer()
-                .child(img(pic).size(px(22.)))
+                .child(content)
                 .on_click(cx.listener(|this, _, _, cx| this.next_theme(cx)))
                 .into_any_element(),
         )

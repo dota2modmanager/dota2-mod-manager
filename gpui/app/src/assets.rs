@@ -24,6 +24,7 @@ impl AssetSource for Assets {
             "evb-verified.svg" => include_bytes!("../assets/svg/evb-verified.svg"),
             "evb-fame.svg" => include_bytes!("../assets/svg/evb-fame.svg"),
             "evb-season.svg" => include_bytes!("../assets/svg/evb-season.svg"),
+            "snowman-mascot.svg" => include_bytes!("../assets/svg/snowman-mascot.svg"),
             _ => return Ok(None),
         };
         Ok(Some(Cow::Borrowed(bytes)))
@@ -34,6 +35,7 @@ impl AssetSource for Assets {
             "logo.svg".into(), "win-min.svg".into(), "win-max.svg".into(), "win-close.svg".into(),
             "badge-t1.svg".into(), "badge-t2.svg".into(), "badge-t3.svg".into(), "badge-t4.svg".into(), "badge-locked.svg".into(),
             "evb-event.svg".into(), "evb-award.svg".into(), "evb-verified.svg".into(), "evb-fame.svg".into(), "evb-season.svg".into(),
+            "snowman-mascot.svg".into(),
         ])
     }
 }

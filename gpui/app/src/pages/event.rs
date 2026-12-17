@@ -11,13 +11,17 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use gpui::{canvas, div, prelude::*, px, relative, rgb, AnyElement, Context, Div, FontWeight, Rgba, SharedString, Window};
+use gpui::{
+    canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative, rgb, AnyElement, Context, Div, FontWeight,
+    Rgba, SharedString, Window,
+};
 use serde_json::{json, Value};
 
 use super::event_games::{game_rules, game_title, games_for};
-use super::event_play::{info, Arena, Col, Shape, H};
 use super::event_model::*;
-use super::widgets::{btn, seg_button, seg_group, Btn, Size};
+use super::event_play::{info, Arena, Col, Shape, H};
+use super::event_snow::DEFAULT_SNOW;
+use super::widgets::{btn, Btn, Size};
 use crate::chrome::ToastKind;
 use crate::dialog::Dialog;
 use crate::i18n::number;
@@ -48,7 +52,6 @@ pub struct Play {
     pub run: u64,
 }
 
-#[derive(Default)]
 pub struct EventUi {
     pub view: View,
     /// the Worker has answered the game at least once
@@ -68,6 +71,7 @@ pub struct EventUi {
     /// the lines of the feed this window saw open a mark of the road (source.ts local)
     pub local_feed: Vec<FeedRow>,
     pub sky: super::event_snow::Sky,
+    pub winter: super::event_winter::WinterDressing,
     /// where the games field is in the window: x, y and width, told by its canvas
     pub field: Rc<Cell<[f32; 3]>>,
     pub reveal: Option<super::event_reveal::Reveal>,
@@ -75,6 +79,34 @@ pub struct EventUi {
     told: bool,
     asked: Option<Instant>,
     road_asked: Option<Instant>,
+}
+
+impl Default for EventUi {
+    fn default() -> Self {
+        Self {
+            view: View::default(),
+            live: false,
+            downloads: None,
+            road_dates: (0, 0),
+            tab: EventTab::default(),
+            snow: DEFAULT_SNOW,
+            bests: HashMap::new(),
+            rules_open: false,
+            help_open: false,
+            play: None,
+            play_gen: 0,
+            raw: None,
+            local_feed: Vec::new(),
+            sky: super::event_snow::Sky::default(),
+            winter: super::event_winter::WinterDressing::default(),
+            field: Rc::new(Cell::new([0.; 3])),
+            reveal: None,
+            ticking: false,
+            told: false,
+            asked: None,
+            road_asked: None,
+        }
+    }
 }
 
 fn now_ms() -> i64 {
@@ -157,9 +189,9 @@ impl Shell {
         .detach();
     }
 
-    /// ui/winter.ts winterPrefs: the snowfall and the best of each game.
+    /// ui/winter.ts winterPrefs: the snowfall (DEFAULT_SNOW when unset) and the best of each game.
     pub fn event_read_winter(&mut self, w: &Value) {
-        self.event.snow = w["snow"].as_i64().unwrap_or(0).clamp(0, 3);
+        self.event.snow = w["snow"].as_i64().unwrap_or(DEFAULT_SNOW).clamp(0, 3);
         self.event.sky.set_level(self.event.snow);
         self.event.bests = w["bests"]
             .as_object()
@@ -171,7 +203,7 @@ impl Shell {
 
     /// The clock of the screen: a second at a time while it is shown, the Worker asked on its schedule.
     fn event_tick(&mut self, cx: &mut Context<Self>) {
-        if self.page != crate::Page::Event {
+        if self.page != crate::Page::Event || !self.event.sky.active {
             return;
         }
         if self.event.asked.is_none_or(|t| t.elapsed() >= ASK_EVERY) {
@@ -218,6 +250,9 @@ impl Shell {
                     }
                 }
                 this.event.downloads = n;
+                if let Some(d) = n {
+                    this.lib.rewards.road = Some(d.max(0) as u64);
+                }
                 let at = |k: &str| v[k].as_str().and_then(parse_iso).unwrap_or(0);
                 this.event.road_dates = (at("startsAt"), at("endsAt"));
             }
@@ -290,6 +325,7 @@ impl Shell {
             }
             this.call("event:giftRedeem", vec![json!(code)], cx, |this, r, cx| match r {
                 Ok(v) if v["error"].is_null() => {
+                    this.lib.rewards.gift_open = true;
                     this.load_library(cx);
                     this.event_ask(cx);
                     this.event_open_reveal(cx);
@@ -329,7 +365,13 @@ impl Shell {
             self.event.view = view_with(raw, &title);
         }
         let v = &self.event.view;
-        let (starts, ends) = if v.ends_at > 0 { (v.starts_at, v.ends_at) } else { self.event.road_dates };
+        let (starts, ends) = if v.ends_at > 0 {
+            (v.starts_at, v.ends_at)
+        } else if self.event.road_dates.1 > 0 {
+            self.event.road_dates
+        } else {
+            WINTER_WINDOW
+        };
         let body = div()
             .flex()
             .flex_col()
@@ -358,56 +400,150 @@ impl Shell {
             .into_any_element()
     }
 
-    /// EventScreen.tsx Banner
+    /// EventScreen.tsx Banner + styles/event.css .ev-banner
     fn event_banner(&mut self, starts: i64, ends: i64, cx: &mut Context<Self>) -> Div {
-        let dates = if starts > 0 && ends > 0 { format!("{} — {}", day_month(starts), day_month(ends - 1)) } else { String::new() };
+        let dates = if starts > 0 && ends > 0 {
+            format!("{} — {}", day_month_long(starts), day_month_long(ends - 1)).to_uppercase()
+        } else {
+            String::new()
+        };
         let left = (ends > 0 && now_ms() < ends).then(|| time_left(ends - now_ms()));
         let levels = [L!("Нет"), L!("Немного"), L!("Снегопад"), L!("Метель")];
         let snow = self.event.snow;
         let wearing = self.settings.theme == "winter";
-        let seg = levels.into_iter().enumerate().fold(seg_group(), |g, (i, name)| {
-            g.child(seg_button(SharedString::from(format!("snow-{i}")), "ac_unit", name, snow == i as i64).on_click(cx.listener(move |this, _, _, cx| {
-                this.event.snow = i as i64;
-                this.event.sky.set_level(i as i64);
-                this.event_save_winter(cx);
-            })))
-        });
+        // styles/event.css .ev-seg: one ac_unit icon on the left, four compact text-only buttons
+        let seg = levels.into_iter().enumerate().fold(
+            div()
+                .flex()
+                .items_center()
+                .p(px(2.))
+                .rounded_full()
+                .bg(alpha(bg_deep(), 0.70))
+                .border_1()
+                .border_color(border())
+                .child(div().px_2().text_color(muted()).child(icon("ac_unit", 16.))),
+            |g, (i, name)| {
+                let on = snow == i as i64;
+                g.child(
+                    div()
+                        .id(SharedString::from(format!("snow-{i}")))
+                        .px(px(10.))
+                        .py(px(5.))
+                        .rounded_full()
+                        .text_size(px(TEXT_XS))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .cursor_pointer()
+                        .when(on, |d| d.bg(primary_dim()).text_color(primary()))
+                        .when(!on, |d| d.text_color(muted()).hover(|s| s.text_color(text())))
+                        .child(name)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.event.snow = i as i64;
+                            this.event.sky.set_level(i as i64);
+                            this.event_save_winter(cx);
+                            cx.notify();
+                        })),
+                )
+            },
+        );
+        // styles/event.css .ev-flakes: eight decorative snowflakes scattered across the right side
+        const BANNER_FLAKES: [(f32, f32, f32); 8] = [
+            (0.52, 0.12, 22.),
+            (0.61, 0.58, 14.),
+            (0.70, 0.18, 30.),
+            (0.78, 0.66, 18.),
+            (0.86, 0.10, 16.),
+            (0.93, 0.48, 26.),
+            (0.36, 0.70, 12.),
+            (0.44, 0.28, 12.),
+        ];
+        let flakes = div().absolute().top_0().left_0().size_full().opacity(0.16).children(
+            BANNER_FLAKES.into_iter().map(|(lx, ty, sz)| {
+                div().absolute().left(relative(lx)).top(relative(ty)).text_color(text()).child(icon("ac_unit", sz))
+            }),
+        );
+        // tokens.css: --accent is --md-error (danger()), --primary is --md-primary
+        let glow_top_right = div()
+            .absolute()
+            .right(px(-40.))
+            .top(px(-140.))
+            .size(px(260.))
+            .rounded_full()
+            .shadow(vec![shadow_of(alpha(danger(), 0.35), 0., 0., 95.)]);
+        let glow_bottom_left = div()
+            .absolute()
+            .left(px(-30.))
+            .bottom(px(-150.))
+            .size(px(260.))
+            .rounded_full()
+            .shadow(vec![shadow_of(alpha(primary(), 0.40), 0., 0., 95.)]);
+        let wear_btn = btn(
+            "ev-wear",
+            Btn::Plain,
+            Size::Md,
+            Some("palette"),
+            if wearing { L!("Зимняя тема надета") } else { L!("Надеть зимнюю тему") },
+        );
+        let wear_btn = if wearing {
+            wear_btn.opacity(0.45).cursor_default()
+        } else {
+            wear_btn.on_click(cx.listener(|this, _, _, cx| {
+                crate::theme::set_theme("winter");
+                this.settings.theme = "winter".to_string();
+                this.call("settings:set", vec![json!("theme"), json!("winter")], cx, |_, _, _| {});
+                cx.notify();
+            }))
+        };
         card()
+            .relative()
+            .overflow_hidden()
             .flex_row()
             .items_end()
             .justify_between()
             .flex_wrap()
             .gap_4()
-            .p(px(24.))
+            .px(px(32.))
+            .pt(px(32.))
+            .pb(px(24.))
             .border_color(border_strong())
+            .child(glow_top_right)
+            .child(glow_bottom_left)
+            .child(flakes)
             .child(
                 div()
+                    .relative()
                     .flex()
                     .flex_col()
                     .gap_1()
                     .child(div().text_size(px(TEXT_SM)).font_weight(FontWeight::SEMIBOLD).text_color(muted()).child(dates))
-                    .child(div().font_family(HEAD).text_size(px(TEXT_XL)).font_weight(FontWeight::EXTRA_BOLD).child(L!("Зимний ивент")))
+                    .child(
+                        div()
+                            .font_family(HEAD)
+                            .text_size(px(34.))
+                            .line_height(relative(1.1))
+                            .font_weight(FontWeight::EXTRA_BOLD)
+                            .child(L!("Зимний ивент")),
+                    )
                     .children(left.map(|t| {
-                        div().flex().items_center().gap_1().text_color(primary()).font_weight(FontWeight::SEMIBOLD).child(icon("hourglass_top", 16.)).child(t)
+                        div()
+                            .mt_1()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .text_color(primary())
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(icon("hourglass_top", 16.))
+                            .child(t)
                     })),
             )
             .child(
                 div()
+                    .relative()
                     .flex()
                     .items_center()
                     .gap_2()
                     .flex_wrap()
                     .child(seg)
-                    .child(
-                        btn("ev-wear", Btn::Plain, Size::Md, Some("palette"), if wearing { L!("Зимняя тема надета") } else { L!("Надеть зимнюю тему") })
-                            .when(wearing, |d| d.opacity(0.5))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                crate::theme::set_theme("winter");
-                                this.settings.theme = "winter".to_string();
-                                this.call("settings:set", vec![json!("theme"), json!("winter")], cx, |_, _, _| {});
-                                cx.notify();
-                            })),
-                    )
+                    .child(wear_btn)
                     .child(
                         btn("ev-gift", Btn::Plain, Size::Md, Some("redeem"), L!("Код с сайта"))
                             .on_click(cx.listener(|this, _, window, cx| this.event_gift_code(window, cx))),
@@ -425,6 +561,25 @@ impl Shell {
         let stops = MARKS.iter().enumerate().map(|(i, (at, ic, label))| {
             let done = count >= *at;
             let lit = i == next.unwrap_or(usize::MAX);
+            let circle = div()
+                .size(px(52.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .border_2()
+                .border_color(if done || lit { primary() } else { border_strong() })
+                .text_color(if done { on_primary() } else if lit { primary() } else { muted() })
+                .child(icon(ic, 26.));
+            let circle = if done {
+                circle
+                    .bg(linear_gradient(135., linear_color_stop(primary(), 0.), linear_color_stop(danger(), 1.)))
+                    .shadow(vec![shadow_of(primary_glow(), 0., 0., 18.)])
+            } else if lit {
+                circle.bg(surface_solid()).shadow(vec![shadow_of(primary_glow(), 0., 0., 12.)])
+            } else {
+                circle.bg(surface_solid())
+            };
             div()
                 .absolute()
                 .top_0()
@@ -436,25 +591,13 @@ impl Shell {
                 .items_center()
                 .gap(px(2.))
                 .text_color(muted())
-                .child(
-                    div()
-                        .size(px(52.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_full()
-                        .border_2()
-                        .border_color(if done { primary() } else if lit { alpha(primary(), 0.8) } else { border_strong() })
-                        .bg(if done { primary() } else { surface_solid() })
-                        .text_color(if done { on_primary() } else if lit { primary() } else { muted() })
-                        .child(icon(ic, 26.)),
-                )
+                .child(circle)
                 // the road never shows what a reward is, reached or not: the category's own word
-                .child(div().mt_2().text_size(px(TEXT_SM)).font_weight(FontWeight::SEMIBOLD).text_color(text()).child(L!(label)))
+                .child(div().mt_2().text_center().text_size(px(TEXT_SM)).font_weight(FontWeight::SEMIBOLD).text_color(text()).child(L!(label)))
                 .child(div().text_size(px(TEXT_XS)).text_color(if done { primary() } else { muted() }).child(number(*at)))
         });
         card()
-            .pb(px(20.))
+            .pb(px(24.))
             .child(
                 div()
                     .flex()
@@ -484,7 +627,14 @@ impl Shell {
                             .border_1()
                             .border_color(border())
                             .overflow_hidden()
-                            .child(div().h_full().w(relative(fill as f32)).rounded_full().bg(primary())),
+                            .child(
+                                div()
+                                    .h_full()
+                                    .w(relative(fill as f32))
+                                    .rounded_full()
+                                    .bg(linear_gradient(90., linear_color_stop(primary(), 0.), linear_color_stop(danger(), 1.)))
+                                    .shadow(vec![shadow_of(primary_glow(), 0., 0., 12.)]),
+                            ),
                     )
                     .children(stops),
             )
@@ -499,12 +649,15 @@ impl Shell {
             let lead = if total > 0. { v.days[0] as f64 / total } else { 0.5 };
             let help = self.event.help_open;
             let (mine, today, days, avg, ends_in) = (v.mine, v.today, v.days, v.day_avg, v.day_ends_at - now_ms());
+            // EventScreen.tsx .ev-v-score: keepers = [icon name num], pranksters = [num name icon]
             let score = |s: Side, n: i64, left: bool| {
                 let c = side_colour(s);
-                div().flex().items_center().gap_1().whitespace_nowrap().font_weight(FontWeight::BOLD).text_color(c)
-                    .when(left, |d| d.child(icon(s.icon(), 18.)))
-                    .child(s.name()).child(div().child(n.to_string()))
-                    .when(!left, |d| d.child(icon(s.icon(), 18.)))
+                let base = div().flex().items_center().gap_1().whitespace_nowrap().font_weight(FontWeight::BOLD).text_color(c);
+                if left {
+                    base.child(icon(s.icon(), 18.)).child(s.name()).child(div().child(n.to_string()))
+                } else {
+                    base.child(div().child(n.to_string())).child(s.name()).child(icon(s.icon(), 18.))
+                }
             };
             return card()
                 .flex_row()
@@ -512,8 +665,8 @@ impl Shell {
                 .gap_5()
                 .flex_wrap()
                 .border_color(alpha(col, 0.55))
-                .bg(alpha(col, 0.12))
-                .child(div().flex().items_center().gap_2().text_size(px(TEXT_MD)).child(icon(side.icon(), 30.).text_color(col)).child(div().font_weight(FontWeight::BOLD).child(L!("Ты — {0}", side.role()))))
+                .bg(linear_gradient(90., linear_color_stop(alpha(col, 0.24), 0.), linear_color_stop(surface(), 0.55)))
+                .child(div().flex().items_center().gap_2().text_size(px(TEXT_LG)).child(icon(side.icon(), 30.).text_color(col)).child(div().font_weight(FontWeight::BOLD).child(L!("Ты — {0}", side.role()))))
                 .child(
                     div()
                         .flex_1()
@@ -545,7 +698,8 @@ impl Shell {
                                 .child(div().text_size(px(TEXT_SM)).font_weight(FontWeight::BOLD).text_color(side_colour(Side::Keepers)).child(number(avg[0])))
                                 .child(":")
                                 .child(div().text_size(px(TEXT_SM)).font_weight(FontWeight::BOLD).text_color(side_colour(Side::Pranksters)).child(number(avg[1])))
-                                .child(format!("· {} {}", L!("итог дня через"), clock(ends_in))),
+                                .child(div().ml_1().child(format!("· {}", L!("итог дня через"))))
+                                .child(div().text_color(text()).font_weight(FontWeight::BOLD).child(clock(ends_in))),
                         ),
                 )
                 .child(
@@ -568,7 +722,10 @@ impl Shell {
                         .justify_center()
                         .rounded_full()
                         .cursor_pointer()
+                        .border_1()
+                        .border_color(alpha(col, 0.45))
                         .bg(alpha(col, if help { 0.32 } else { 0.18 }))
+                        .hover(move |s| s.bg(alpha(col, 0.32)))
                         .text_color(col)
                         .child(icon(if help { "close" } else { "help" }, 20.))
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -615,12 +772,12 @@ impl Shell {
                 .px(px(24.))
                 .py(px(20.))
                 .rounded(px(RADIUS_LG))
-                .bg(alpha(col, 0.16))
+                .bg(linear_gradient(135., linear_color_stop(alpha(col, 0.30), 0.), linear_color_stop(surface(), 0.75)))
                 .border_1()
                 .border_color(alpha(col, 0.55))
                 .child(icon(s.icon(), 56.).text_color(col))
                 .child(div().font_family(HEAD).text_size(px(TEXT_XL)).font_weight(FontWeight::EXTRA_BOLD).child(s.name()))
-                .child(div().text_color(muted()).child(what))
+                .child(div().mb_2().text_color(muted()).child(what))
                 .when(reinforce == Some(s), |d| {
                     d.child(div().flex().items_center().gap_1().text_color(col).text_size(px(TEXT_SM)).font_weight(FontWeight::BOLD).child(icon("add_moderator", 16.)).child(L!("Нужно подкрепление · +{0}", REINFORCE_BONUS)))
                 })
@@ -642,16 +799,42 @@ impl Shell {
         div().flex().flex_wrap().gap_4().children(cards).into_any_element()
     }
 
-    /// `.ev-tabbar`
+    /// styles/event.css .ev-tabbar: pill tabs inside a dark pill bar
     fn event_tabs(&mut self, cx: &mut Context<Self>) -> Div {
         let tabs = [(EventTab::Hide, "visibility", L!("Прятки")), (EventTab::Games, "sports_esports", L!("Мини-игры")), (EventTab::Feed, "forum", L!("Лента"))];
         let on = self.event.tab;
-        let mut bar = seg_group().self_start();
+        let mut bar = div()
+            .self_start()
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .p(px(3.))
+            .rounded_full()
+            .bg(bg_deep())
+            .border_1()
+            .border_color(border());
         for (t, ic, label) in tabs {
-            bar = bar.child(seg_button(SharedString::from(format!("evtab-{ic}")), ic, label, on == t).on_click(cx.listener(move |this, _, _, cx| {
-                this.event.tab = t;
-                cx.notify();
-            })));
+            let active = on == t;
+            bar = bar.child(
+                div()
+                    .id(SharedString::from(format!("evtab-{ic}")))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px(px(20.))
+                    .py(px(8.))
+                    .rounded_full()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .cursor_pointer()
+                    .when(active, |d| d.bg(primary_dim()).text_color(primary()))
+                    .when(!active, |d| d.text_color(muted()).hover(|s| s.text_color(text())))
+                    .child(icon(ic, 18.))
+                    .child(label)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.event.tab = t;
+                        cx.notify();
+                    })),
+            );
         }
         bar
     }
@@ -704,7 +887,15 @@ impl Shell {
                             .flex_col()
                             .gap(px(2.))
                             .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(format!("{} · {}", t.cat, t.hero)))
-                            .child(div().font_weight(FontWeight::SEMIBOLD).overflow_hidden().whitespace_nowrap().text_ellipsis().child(t.name.clone()))
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .text_ellipsis()
+                                    .when(t.found.is_some(), |d| d.line_through())
+                                    .child(t.name.clone()),
+                            )
                             .children(note),
                     )
             })
@@ -776,14 +967,22 @@ impl Shell {
                                 .flex()
                                 .flex_col()
                                 .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(c.cat.clone()))
-                                .child(div().overflow_hidden().whitespace_nowrap().text_ellipsis().font_weight(FontWeight::SEMIBOLD).child(if c.mine { format!("{} \u{2713}", c.name) } else { c.name.clone() })),
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_1()
+                                        .min_w_0()
+                                        .child(div().overflow_hidden().whitespace_nowrap().text_ellipsis().font_weight(FontWeight::SEMIBOLD).child(c.name.clone()))
+                                        .when(c.mine, |d| d.child(div().flex_none().font_weight(FontWeight::BOLD).text_color(col).child("\u{2713}"))),
+                                ),
                         )
                         .child(div().child(c.votes.to_string()))
                 });
                 card()
                     .items_start()
                     .child(Self::panel_head(Side::Pranksters, L!("Голосование проказников"), votes_chip(*used, VOTES)))
-                    .child(div().flex().flex_wrap().gap_2().children(rows))
+                    .when(!cands.is_empty(), |d| d.child(div().w_full().flex().flex_wrap().gap_2().children(rows)))
                     .child(div().text_color(muted()).child(L!("Открой предмет в конструкторе и нажми «Голос: спрятать»")))
                     .child(btn("ev-vote", Btn::Primary, Size::Md, Some("how_to_vote"), L!("В конструктор")).on_click(cx.listener(|this, _, _, cx| this.go(crate::Page::Items, cx))))
             }
@@ -814,7 +1013,7 @@ impl Shell {
                 card()
                     .items_start()
                     .child(Self::panel_head(Side::Keepers, L!("Дозор"), votes_chip(*used, WATCH_VOTES)))
-                    .child(div().flex().flex_wrap().gap_2().children(buttons))
+                    .when(!cats.is_empty(), |d| d.child(div().flex().flex_wrap().gap_2().children(buttons)))
                     .child(div().text_color(muted()).child(L!("Выбери разделы под дозор: по ним будет подсказка")))
             }
         }
@@ -868,11 +1067,13 @@ impl Shell {
                     div()
                         .flex_1()
                         .min_w_0()
+                        .flex()
+                        .flex_row()
+                        .items_baseline()
+                        .gap_1()
                         .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .child(div().font_weight(FontWeight::BOLD).child(r.who.clone()))
-                        .child(format!(" {}", r.text)),
+                        .child(div().flex_none().font_weight(FontWeight::BOLD).child(r.who.clone()))
+                        .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(r.text.clone())),
                 )
                 .child(div().flex_none().text_size(px(TEXT_XS)).text_color(muted()).whitespace_nowrap().child(ago(r.at, now)))
                 .children(r.points.filter(|p| *p != 0).map(|p| div().flex_none().text_color(rgb(0x9fe870)).font_weight(FontWeight::BOLD).child(format!("+{p}"))))
@@ -901,10 +1102,11 @@ impl Shell {
                 .py(px(16.))
                 .rounded(px(RADIUS_LG))
                 .cursor_pointer()
-                .bg(alpha(col, 0.12))
+                .bg(linear_gradient(145., linear_color_stop(alpha(col, 0.16), 0.), linear_color_stop(surface(), 0.80)))
                 .border_1()
                 .border_color(alpha(col, 0.32))
-                .hover(|s| s.bg(alpha(col, 0.2)))
+                .shadow(vec![shadow_of(shadow_ink(0.40), 0., 1., 2.)])
+                .hover(move |s| s.border_color(alpha(col, 0.55)).shadow(vec![shadow_of(shadow_ink(0.45), 0., 4., 14.)]))
                 .child(icon(g.icon, 40.).text_color(col))
                 .child(div().text_size(px(TEXT_MD)).font_weight(FontWeight::BOLD).mt_2().child(game_title(id)))
                 .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(L!("Рекорд: {0}", best)))
@@ -1097,7 +1299,8 @@ impl Shell {
         let hud = |ic: &str, t: String| div().flex().items_center().gap_1().px(px(12.)).py(px(3.)).rounded_full().bg(surface_hover()).text_size(px(TEXT_SM)).font_weight(FontWeight::SEMIBOLD).child(icon(ic, 14.).text_color(primary())).child(t);
         let hearts = (lives > 0).then(|| {
             let now = p.arena.core.lives;
-            div().flex().gap_1().px(px(12.)).py(px(3.)).rounded_full().bg(surface_hover()).children((0..lives).map(move |i| div().text_color(if i < now { accent() } else { faint() }).child("\u{2665}")))
+            // tokens.css: --accent is --md-error (danger()), so hearts stay coral-red in winter too
+            div().flex().gap_1().px(px(12.)).py(px(3.)).rounded_full().bg(surface_hover()).children((0..lives).map(move |i| div().text_color(if i < now { danger() } else { faint() }).child("\u{2665}")))
         });
         let field = self.event.field.clone();
         card()
@@ -1130,7 +1333,12 @@ impl Shell {
                     .h(px(H as f32))
                     .w_full()
                     .rounded(px(RADIUS_MD))
-                    .bg(mix(primary(), 0.08, surface_solid()))
+                    // games/frame.tsx paintField: soft gradient of theme surfaces tinted with primary
+                    .bg(linear_gradient(
+                        155.,
+                        linear_color_stop(mix(primary(), 0.10, surface_high()), 0.),
+                        linear_color_stop(mix(primary(), 0.04, bg_elev()), 1.),
+                    ))
                     .border_1()
                     .border_color(border_strong())
                     .overflow_hidden()
@@ -1201,8 +1409,9 @@ fn rules_card() -> Div {
 
 /// EventScreen.tsx ScoreHelp: how the score of the sides is counted.
 fn score_help(col: Rgba, days: i64) -> Div {
+    let plain = |t: String| div().text_color(muted()).child(t);
     let line = |ic: &str, c: Option<Rgba>, t: String| {
-        div().flex().items_start().gap_2().text_color(muted()).child(icon(ic, 18.).text_color(c.unwrap_or(col))).child(div().flex_1().min_w_0().child(t))
+        div().flex().items_start().gap_2().text_color(muted()).child(icon(ic, 18.).text_color(c.unwrap_or_else(muted))).child(div().flex_1().min_w_0().child(t))
     };
     let head = |ic: &str, t: String| div().flex().items_center().gap_2().text_size(px(TEXT_MD)).text_color(text()).font_weight(FontWeight::BOLD).child(icon(ic, 20.).text_color(col)).child(t);
     let col_of = |children: Vec<Div>| div().flex_1().min_w(px(240.)).flex().flex_col().gap_2().children(children);
@@ -1218,9 +1427,9 @@ fn score_help(col: Rgba, days: i64) -> Div {
         .text_size(px(TEXT_SM))
         .child(col_of(vec![
             head("emoji_events", L!("Счёт сторон — по дням")),
-            line("emoji_events", None, L!("Все очки, которые игроки стороны набирают за день, идут в её счёт дня.")),
-            line("emoji_events", None, L!("В 00:00 сравнивается среднее на игрока, считая только тех, кто набрал за день хоть одно очко. У кого оно больше, тот получает балл. Ни размер стороны, ни её неактивные игроки не решают.")),
-            line("emoji_events", None, L!("Побеждает сторона, у которой к концу ивента больше баллов. Всего за ивент разыгрывается {0}.", days)),
+            plain(L!("Все очки, которые игроки стороны набирают за день, идут в её счёт дня.")),
+            plain(L!("В 00:00 сравнивается среднее на игрока, считая только тех, кто набрал за день хоть одно очко. У кого оно больше, тот получает балл. Ни размер стороны, ни её неактивные игроки не решают.")),
+            plain(L!("Побеждает сторона, у которой к концу ивента больше баллов. Всего за ивент разыгрывается {0}.", days)),
         ]))
         .child(col_of(vec![
             head("stars", L!("Откуда очки")),
@@ -1232,7 +1441,7 @@ fn score_help(col: Rgba, days: i64) -> Div {
         ]))
         .child(col_of(vec![
             head("redeem", L!("В конце ивента")),
-            line("redeem", None, L!("Скин получают все участники.")),
-            line("redeem", None, L!("Значок победителя получают все игроки победившей стороны.")),
+            plain(L!("Скин получают все участники.")),
+            plain(L!("Значок победителя получают все игроки победившей стороны.")),
         ]))
 }

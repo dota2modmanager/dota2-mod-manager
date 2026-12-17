@@ -30,6 +30,8 @@ pub struct Palette {
     pub trim: Option<(Rgba, Rgba)>,
     /// `--theme-btn`: the gradient on primary buttons of the app's own themes
     pub btn: Option<(Rgba, Rgba)>,
+    /// the gradient's angle: 135 as `--theme-btn`, 180 for the event themes' own buttons
+    pub btn_angle: f32,
 }
 
 /// Parses `#rgb` or `#rrggbb` into an opaque colour.
@@ -92,7 +94,14 @@ static THEMES: LazyLock<HashMap<String, Palette>> = LazyLock::new(|| {
         .filter_map(|(name, v)| {
             let get = |k: &str| v.get(k).or_else(|| base.get(k)).and_then(|s| hex(s));
             let trim = v.get("--theme-trim").or_else(|| v.get("--rainbow")).and_then(|t| gradient_pair(t));
-            let btn = v.get("--theme-btn").or_else(|| v.get("--rainbow")).and_then(|t| gradient_pair(t));
+            let btn = v.get("--theme-btn").or_else(|| v.get("--rainbow")).and_then(|t| gradient_pair(t)).or_else(|| {
+                // themes.css: the event themes set `.btn-primary` itself, top to bottom
+                match name.as_str() {
+                    "winter" => Some((rgb(0xc4e6ff), rgb(0x6cbcff))),
+                    "halloween" => Some((rgb(0xffb35c), rgb(0xff7a1a))),
+                    _ => None,
+                }
+            });
             Some((
                 name.clone(),
                 Palette {
@@ -113,6 +122,7 @@ static THEMES: LazyLock<HashMap<String, Palette>> = LazyLock::new(|| {
                     error: get("--md-error").unwrap_or(rgb(0xffb4ab)),
                     trim,
                     btn,
+                    btn_angle: if matches!(name.as_str(), "winter" | "halloween") { 180. } else { 135. },
                 },
             ))
         })
@@ -165,6 +175,7 @@ pub fn bg_elev() -> Rgba { palette().surface_low }
 pub fn surface() -> Rgba { alpha(palette().on_surface, 0.06) }
 pub fn surface_hover() -> Rgba { alpha(palette().on_surface, 0.11) }
 pub fn surface_solid() -> Rgba { palette().surface_container }
+pub fn surface_high() -> Rgba { palette().surface_high }
 pub fn border() -> Rgba { alpha(palette().outline, 0.26) }
 pub fn border_strong() -> Rgba { alpha(palette().outline, 0.45) }
 pub fn primary() -> Rgba { palette().primary }

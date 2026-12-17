@@ -199,6 +199,7 @@ pub fn parse_theme(text: &str) -> Result<CustomTheme, String> {
         error: gpui::rgb(0xffb4ab),
         trim: None,
         btn: None,
+        btn_angle: 135.,
     };
     Ok(CustomTheme { name, palette, background })
 }

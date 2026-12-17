@@ -67,12 +67,25 @@ pub fn btn(id: impl Into<gpui::ElementId>, kind: Btn, size: Size, ic: Option<&st
             .border_color(border())
             .text_color(text())
             .hover(|s| s.bg(surface_hover()).border_color(border_strong()).shadow(vec![shadow_of(gpui::rgba(0x05030c66), 0., 4., 16.)])),
-        Btn::Primary => d
-            .bg(primary())
-            .border_color(gpui::transparent_black())
-            .text_color(on_primary())
-            .shadow(vec![shadow_of(primary_glow(), 0., 6., 22.)])
-            .hover(|s| s.bg(mix(primary(), 0.88, white()))),
+        Btn::Primary => {
+            let d = d
+                .border_color(gpui::transparent_black())
+                .text_color(on_primary())
+                .shadow(vec![shadow_of(primary_glow(), 0., 6., 22.)]);
+            if let Some((a, b)) = palette().btn {
+                let angle = palette().btn_angle;
+                d.bg(gpui::linear_gradient(angle, gpui::linear_color_stop(a, 0.), gpui::linear_color_stop(b, 1.)))
+                    .hover(move |s| {
+                        s.bg(gpui::linear_gradient(
+                            angle,
+                            gpui::linear_color_stop(mix(a, 0.88, white()), 0.),
+                            gpui::linear_color_stop(mix(b, 0.88, white()), 1.),
+                        ))
+                    })
+            } else {
+                d.bg(primary()).hover(|s| s.bg(mix(primary(), 0.88, white())))
+            }
+        }
         Btn::Danger => d
             .bg(surface())
             .border_color(border())

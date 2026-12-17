@@ -342,7 +342,7 @@ impl Shell {
             match_ui: Default::default(),
             studio: Default::default(),
             motion: Default::default(),
-            event_on: false,
+            event_on: pages::event_season_on(),
             event: Default::default(),
             studio_new: false,
             home: pages::HomeData::default(),
@@ -416,8 +416,9 @@ impl Shell {
         });
         me.refresh_match(true, cx);
         me.call("event:state", vec![], cx, |this, r, _| {
-            // the tab is there while an event runs (views/event.ts)
-            this.event_on = r.ok().is_some_and(|v| v["on"].as_bool() == Some(true) || v["active"].as_bool() == Some(true));
+            // the tab is there while an event runs (views/event.ts, ui/season.ts)
+            let live = r.ok().is_some_and(|v| v["on"].as_bool() == Some(true) || v["active"].as_bool() == Some(true));
+            this.event_on = pages::event_season_on() || live;
         });
         me.load_home(cx);
         if me.page == Page::Profile {
@@ -633,10 +634,14 @@ impl Shell {
         });
     }
 
-    /// The mascot's click (ui/theme.ts): the next of the eight heroes' themes, kept in settings.
+    /// The mascot's click (ui/theme.ts): the eight heroes' themes plus winter while the event runs.
     fn next_theme(&mut self, cx: &mut Context<Self>) {
-        let at = data::THEME_HEROES.iter().position(|h| *h == self.settings.theme);
-        let next = data::THEME_HEROES[at.map_or(0, |i| (i + 1) % data::THEME_HEROES.len())].to_string();
+        let mut round: Vec<&str> = data::THEME_HEROES.to_vec();
+        if self.event_on {
+            round.push("winter");
+        }
+        let at = round.iter().position(|h| *h == self.settings.theme);
+        let next = round[at.map_or(0, |i| (i + 1) % round.len())].to_string();
         theme::set_theme(&next);
         self.settings.theme = next.clone();
         self.call("settings:set", vec![json!("theme"), json!(next)], cx, |_, _, _| {});
@@ -832,6 +837,8 @@ impl Render for Shell {
             .child(div().flex_1().min_h_0().flex().child(body))
             .child(grip_h("gripBottom"))
             .child(self.statusbar(cx))
+            // styles/winter.css .wsn: over the bars' edge (z-bar + 5) and under modals and dialogs
+            .children(self.winter_layer(window, cx))
             .children(self.progress_bar())
             .children(self.mod_window(window, cx))
             .children(self.hero_window_layer(window, cx))
@@ -843,7 +850,6 @@ impl Render for Shell {
             .children(self.lib_overlay_layer(cx))
             .children(self.studio_layer(window, cx))
             .children(self.creator_layer(cx))
-            .children(self.snow_layer())
             .children(self.report_layer(cx))
             .children(self.dialog_layer(cx))
             .children(self.toasts(cx))
