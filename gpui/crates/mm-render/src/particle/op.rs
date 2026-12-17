@@ -454,7 +454,7 @@ pub fn read(d: Def) -> Option<Op> {
         "C_OP_SetAttributeToScalarExpression" => scalar_expression(d),
         "C_OP_SetVectorAttributeToVectorExpression" => {
             let (a, b) = (d.vector("m_vInput1", ZERO), d.vector("m_vInput2", ZERO));
-            let (out, how) = (d.field("m_nOutputField", field::COLOR), d.text("m_nExpression").to_string());
+            let (out, how) = (d.field("m_nOutputField", field::NORMAL), d.text("m_nExpression").to_string());
             let (method, unit) = (d.method(), d.flag("m_bNormalizedOutput", false));
             let k = d.number("m_flLerp", 0.0);
             each(move |p, s| {
@@ -559,9 +559,9 @@ pub fn read(d: Def) -> Option<Op> {
             })
         }
         "C_OP_RemapCPtoVector" | "C_OP_RemapTransformToVector" => {
-            let (point, out, method) = (d.point("m_TransformInput", "m_nCPInput"), out(field::COLOR), d.method());
-            let (a, b) = (d.vec("m_vInputMin", ZERO), d.vec("m_vInputMax", ONE));
-            let (low, high) = (d.vec("m_vOutputMin", ZERO), d.vec("m_vOutputMax", ONE));
+            let (point, out, method) = (d.point("m_TransformInput", "m_nCPInput"), out(field::POSITION), d.method());
+            let (a, b) = (d.vec("m_vInputMin", ZERO), d.vec("m_vInputMax", ZERO));
+            let (low, high) = (d.vec("m_vOutputMin", ZERO), d.vec("m_vOutputMax", ZERO));
             each(move |p, s| {
                 let x = s.point(point).at;
                 let v = V3::of(|i| remap(x.at(i), a.at(i), b.at(i), low.at(i), high.at(i)));
@@ -604,7 +604,7 @@ pub fn read(d: Def) -> Option<Op> {
             })
         }
         "C_OP_RemapTransformOrientationToYaw" | "C_OP_RemapCPOrientationToYaw" => {
-            let (point, out) = (d.point("m_TransformInput", "m_nCP"), out(field::YAW));
+            let (point, out) = (d.point_or("m_TransformInput", "m_nCP", 1), out(field::YAW));
             let off = d.num("m_flRotOffset", 0.0).to_radians() + std::f64::consts::PI;
             let k = d.num("m_flSpinStrength", 1.0);
             each(move |p, s| {

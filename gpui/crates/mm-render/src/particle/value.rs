@@ -89,6 +89,10 @@ impl<'a> Def<'a> {
         let or = self.int(plain, 0);
         self.inner(key).map_or(or, |d| d.int("m_nControlPoint", or))
     }
+    /// The same for a class whose plain field is not zero when left out.
+    pub fn point_or(&self, key: &str, plain: &str, or: i32) -> i32 {
+        self.inner(key).map_or_else(|| self.int(plain, or), |d| d.int("m_nControlPoint", 0))
+    }
     pub fn method(&self) -> Method {
         Method::read(self.text("m_nSetMethod"))
     }

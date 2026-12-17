@@ -184,7 +184,7 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
             })
         }
         "C_OP_RemapAverageScalarValuetoCP" => {
-            let (f, point) = (d.field("m_nField", field::ALPHA), d.int("m_nOutControlPointNumber", 1));
+            let (f, point) = (d.field("m_nField", field::RADIUS), d.int("m_nOutControlPointNumber", 1));
             let (range, part) = (Range::read(d, 1.0), d.int("m_nOutVectorField", 0));
             Box::new(move |ps, s| {
                 let sum: f64 = ps.iter().map(|p| p.now.number(f)).sum();
@@ -268,8 +268,8 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
         }
         "C_OP_CPOffsetToPercentageBetweenCPs" => {
             let (a, b) = (d.int("m_nStartCP", 0), d.int("m_nEndCP", 1));
-            let (off_cp, in_cp) = (d.int("m_nOffsetCP", 2), d.int("m_nInputCP", 4));
-            let out_cp = d.int("m_nOuputCP", d.int("m_nOutputCP", 3));
+            let (off_cp, in_cp) = (d.int("m_nOffsetCP", 2), d.int("m_nInputCP", 3));
+            let out_cp = d.int("m_nOuputCP", d.int("m_nOutputCP", 4));
             let (i0, i1, lean) = (d.num("m_flInputMin", 0.0), d.num("m_flInputMax", 1.0), d.num("m_flInputBias", 0.5));
             let (radial, scale_off, off) =
                 (d.flag("m_bRadialCheck", true), d.flag("m_bScaleOffset", false), d.vec("m_vecOffset", ZERO));

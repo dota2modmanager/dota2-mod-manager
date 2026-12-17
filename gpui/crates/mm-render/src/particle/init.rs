@@ -23,9 +23,8 @@ pub fn writes(d: Def) -> Vec<u8> {
         "C_INIT_InitFloat" | "C_INIT_InitFloatCollection" => vec![d.field("m_nOutputField", RADIUS)],
         "C_INIT_InitVec" => vec![d.field("m_nOutputField", COLOR)],
         "C_INIT_RandomColor"
-        | "C_INIT_ColorLitPerParticle"
-        | "C_INIT_RemapCPtoVector"
-        | "C_INIT_RemapTransformToVector" => vec![out(COLOR)],
+        | "C_INIT_ColorLitPerParticle" => vec![out(COLOR)],
+        "C_INIT_RemapCPtoVector" | "C_INIT_RemapTransformToVector" => vec![out(POSITION)],
         "C_INIT_RandomSequence" => vec![SEQUENCE],
         "C_INIT_RandomNamedModelSequence" => vec![out(SEQUENCE)],
         "C_INIT_RandomNamedModelMeshGroup" => vec![],
@@ -42,7 +41,7 @@ pub fn writes(d: Def) -> Vec<u8> {
         "C_INIT_RemapParticleCountToScalar" | "C_INIT_DistanceToCPInit" | "C_INIT_CreationNoise" => vec![out(RADIUS)],
         "C_INIT_InheritFromParentParticles" => vec![out(RADIUS)],
         "C_INIT_RemapCPOrientationToRotations" => vec![ROLL, YAW, PITCH],
-        "C_INIT_InitFromCPSnapshot" => match d.field("m_nAttributeToWrite", d.field("m_nAttributeToRead", POSITION)) {
+        "C_INIT_InitFromCPSnapshot" => match d.field("m_nAttributeToWrite", POSITION) {
             POSITION => vec![POSITION, PREVIOUS],
             other => vec![other],
         },
@@ -53,7 +52,7 @@ pub fn writes(d: Def) -> Vec<u8> {
         "C_INIT_CreateFromCPs" => vec![POSITION, PREVIOUS, LIFE],
         "C_INIT_SequenceLifeTime" => vec![LIFE],
         "C_INIT_SetAttributeToScalarExpression" => vec![d.field("m_nOutputField", RADIUS)],
-        "C_INIT_SetVectorAttributeToVectorExpression" => vec![d.field("m_nOutputField", COLOR)],
+        "C_INIT_SetVectorAttributeToVectorExpression" => vec![d.field("m_nOutputField", NORMAL)],
         "C_INIT_Orient2DRelToCP" => vec![out(ROLL)],
         "C_INIT_RemapInitialDirectionToCPToVector" | "C_INIT_RemapInitialDirectionToTransformToVector" => {
             vec![out(POSITION)]
@@ -459,11 +458,14 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
         }
         "C_INIT_CreateInEpitrochoid" => epitrochoid(d, point()),
         "C_INIT_CreateSpiralSphere" => {
-            let (n, r) = (d.num("m_nDensity", 1.0).max(1.0), d.num("m_flInitialRadius", 1.0));
+            // the field was renamed and took an input
+            let n = d.number("m_flDensity", d.num("m_nDensity", 1.0));
+            let (by_count, r) = (d.flag("m_bUseParticleCount", false), d.number("m_flInitialRadius", 1.0));
             let (v0, v1) = (d.num("m_flInitialSpeedMin", 0.0), d.num("m_flInitialSpeedMax", 0.0));
             Box::new(move |p, s| {
                 // points spread evenly over a ball along a golden spiral
-                let i = p.born as f64 % n;
+                let n = if by_count { s.node().max as f64 } else { n.get(p, s) }.max(1.0);
+                let (i, r) = (p.born as f64 % n, r.get(p, s));
                 let z = 1.0 - 2.0 * (i + 0.5) / n;
                 let flat = (1.0 - z * z).max(0.0).sqrt();
                 let (sin, cos) = (std::f64::consts::PI * (1.0 + 5f64.sqrt()) * i).sin_cos();

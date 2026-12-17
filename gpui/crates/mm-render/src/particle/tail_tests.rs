@@ -238,7 +238,7 @@ fn calculate_vector_cross_product_point_at_next_and_percentage_vector() {
     let def = one_shot(json!({
         "m_Emitters": [{ "_class": "C_OP_InstantaneousEmitter", "m_nParticlesToEmit": 2 }],
         "m_Initializers": [
-            { "_class": "C_INIT_CreateOnGrid", "m_nXCount": 2, "m_nXSpacing": 10.0 },
+            { "_class": "C_INIT_CreateOnGrid", "m_nXCount": 2, "m_nXSpacing": 10.0, "m_bCenter": false },
         ],
         "m_Operators": [
             { "_class": "C_OP_PointVectorAtNextParticle", "m_nFieldOutput": 17 },
@@ -317,7 +317,7 @@ fn hitbox_initializers_move_dampen_and_cull() {
     let def = one_shot(json!({
         "m_Emitters": [{ "_class": "C_OP_InstantaneousEmitter", "m_nParticlesToEmit": 2 }],
         "m_Initializers": [
-            { "_class": "C_INIT_CreateOnGrid", "m_nXCount": 2, "m_nXSpacing": 48.0 },
+            { "_class": "C_INIT_CreateOnGrid", "m_nXCount": 2, "m_nXSpacing": 48.0, "m_bCenter": false },
             { "_class": "C_INIT_SetHitboxToClosest", "m_bUseClosestPointOnHitbox": true },
             { "_class": "C_INIT_InitialVelocityFromHitbox", "m_flVelocityMin": 20.0, "m_flVelocityMax": 20.0 },
         ],
@@ -339,7 +339,7 @@ fn hitbox_initializers_move_dampen_and_cull() {
     let def2 = one_shot(json!({
         "m_Emitters": [{ "_class": "C_OP_InstantaneousEmitter", "m_nParticlesToEmit": 2 }],
         "m_Initializers": [
-            { "_class": "C_INIT_CreateOnGrid", "m_nXCount": 2, "m_nXSpacing": 200.0 },
+            { "_class": "C_INIT_CreateOnGrid", "m_nXCount": 2, "m_nXSpacing": 200.0, "m_bCenter": false },
             { "_class": "C_INIT_SetHitboxToModel" },
             { "_class": "C_INIT_VelocityRandom", "m_LocalCoordinateSystemSpeedMin": [100, 0, 0], "m_LocalCoordinateSystemSpeedMax": [100, 0, 0] },
         ],

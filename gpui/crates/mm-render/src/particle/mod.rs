@@ -624,10 +624,27 @@ mod tests {
     }
 
     #[test]
+    fn a_ball_of_points_is_as_dense_as_the_file_says_either_way() {
+        let heights = |dense: Value| {
+            let mut ball = json!({ "_class": "C_INIT_CreateSpiralSphere", "m_flInitialRadius": 8.0 });
+            ball.as_object_mut().unwrap().extend(dense.as_object().unwrap().clone());
+            let mut effect = effect(one_shot(json!({ "m_nMaxParticles": 4, "m_Initializers": [ball],
+                "m_Emitters": [{ "_class": "C_OP_InstantaneousEmitter", "m_nParticlesToEmit": 4 }] })));
+            effect.update(0.1);
+            let z: Vec<_> = effect.world.nodes[0].particles.iter().map(|p| p.now.pos.z).collect();
+            z
+        };
+        let all = [6.0, 2.0, -2.0, -6.0];
+        assert_eq!(heights(json!({ "m_nDensity": 4 })), all);
+        assert_eq!(heights(json!({ "m_flDensity": { "m_nType": "PF_TYPE_LITERAL", "m_flLiteralValue": 4.0 } })), all);
+        assert_eq!(heights(json!({ "m_bUseParticleCount": true })), all);
+    }
+
+    #[test]
     fn a_gems_colour_comes_in_as_strongly_as_its_point_says() {
         let colour = |on: f64| {
             let remap = json!({ "_class": "C_INIT_RemapTransformToVector", "m_nFieldOutput": 6,
-                "m_vInputMax": [255.0, 255.0, 255.0], "m_TransformInput": { "m_nControlPoint": 15 },
+                "m_vInputMax": [255.0, 255.0, 255.0], "m_vOutputMax": [1.0, 1.0, 1.0], "m_TransformInput": { "m_nControlPoint": 15 },
                 "m_flOpStrength": { "m_nType": "PF_TYPE_CONTROL_POINT_COMPONENT", "m_nControlPoint": 16 } });
             let mut effect = effect(one_shot(json!({ "m_ConstantColor": [255, 0, 0, 255], "m_Initializers": [remap] })));
             for (i, at) in [(15, V3 { x: 0.0, y: 255.0, z: 0.0 }), (16, V3 { x: on, y: 0.0, z: 0.0 })] {

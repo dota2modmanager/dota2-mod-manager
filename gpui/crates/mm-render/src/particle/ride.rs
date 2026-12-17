@@ -199,7 +199,7 @@ pub fn read(d: Def) -> Option<Op> {
         }
         "C_OP_PinParticleToCP" => {
             let off = d.vector("m_vecOffset", ZERO);
-            let (local, which) = (d.flag("m_bOffsetLocal", false), d.text("m_nParticleSelection").to_string());
+            let (local, which) = (d.flag("m_bOffsetLocal", true), d.text("m_nParticleSelection").to_string());
             let (number, torn) = (d.number("m_nParticleNumber", 0.0), d.text("m_nPinBreakType").to_string());
             let reach = d.number("m_flBreakDistance", 0.0);
             // the particle that has torn itself off, which stays off

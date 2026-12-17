@@ -152,23 +152,28 @@ pub fn on_snapshot(d: Def) -> Init {
 /// An attribute out of a snapshot: the place of one of its points, or what else that point has.
 pub fn from_snapshot(d: Def) -> Init {
     let (point, random) = (d.int("m_nControlPointNumber", 0), d.flag("m_bRandom", false));
-    let from = d.field("m_nAttributeToRead", field::POSITION);
-    let (to, local) = (d.field("m_nAttributeToWrite", from), d.int("m_nLocalSpaceCP", 0));
+    let (to, local) = (d.field("m_nAttributeToWrite", field::POSITION), d.int("m_nLocalSpaceCP", 0));
+    let from = d.field("m_nAttributeToRead", to);
     Box::new(move |p, s| {
         let held = match &p.hold {
-            Hold::Snapshot(snapshot, i) if from != field::POSITION => Some((snapshot.clone(), *i)),
+            Hold::Snapshot(snapshot, i) if to != field::POSITION => Some((snapshot.clone(), *i)),
             _ => pick(p, s, point, random),
         };
         let Some((snapshot, i)) = held else { return };
         let at = &snapshot.points[i];
         match from {
-            field::POSITION => {
-                p.put_at(if local >= 0 && !snapshot.is_skinned() {
+            field::POSITION | field::PREVIOUS => {
+                let at = if local >= 0 && !snapshot.is_skinned() {
                     s.point(local).out(at.at)
                 } else {
                     s.on_snapshot(&snapshot, i, point)
-                });
-                p.hold = Hold::Snapshot(snapshot, i);
+                };
+                if to == field::POSITION {
+                    p.put_at(at);
+                    p.hold = Hold::Snapshot(snapshot, i);
+                } else {
+                    p.now.put(to, at);
+                }
             }
             field::COLOR => at.color.into_iter().for_each(|v| p.now.put(to, v)),
             field::NORMAL => at.normal.into_iter().for_each(|v| p.now.put(to, v)),
@@ -417,7 +422,7 @@ pub fn on_grid(d: Def) -> Init {
     let counts = ["m_nXCount", "m_nYCount", "m_nZCount"].map(|k| d.number(k, 1.0));
     let spacing = ["m_nXSpacing", "m_nYSpacing", "m_nZSpacing"].map(|k| d.number(k, 0.0));
     let (cp, local, center) =
-        (d.int("m_nControlPointNumber", 0), d.flag("m_bLocalSpace", false), d.flag("m_bCenter", false));
+        (d.int("m_nControlPointNumber", 0), d.flag("m_bLocalSpace", false), d.flag("m_bCenter", true));
     Box::new(move |p, s| {
         let [nx, ny, nz] = [0, 1, 2].map(|i| {
             let v = counts[i].get(p, s);
