@@ -147,12 +147,13 @@ pub fn read(d: Def) -> Option<Op> {
         "C_OP_FadeOut" => {
             let times = times(d, "m_flFadeOutTimeMin", "m_flFadeOutTimeMax");
             let (by_life, eased) = (d.flag("m_bProportional", true), d.flag("m_bEaseInAndOut", true));
+            let lean = d.num("m_flFadeBias", 0.5);
             each(move |p, _| {
                 let time = own(p, times, 91);
                 let left = if by_life { 1.0 - p.part() } else { p.now.life - p.age };
                 if time > 0.0 && left <= time {
                     let k = saturate(left / time);
-                    p.now.alpha = p.first.alpha * if eased { ease(k) } else { k };
+                    p.now.alpha = p.first.alpha * if eased { ease(k) } else { bias(k, lean) };
                 }
             })
         }
@@ -246,12 +247,12 @@ pub fn read(d: Def) -> Option<Op> {
         "C_OP_RampScalarLinear" | "C_OP_RampScalarSpline" => {
             let spline = d.class().ends_with("Spline");
             let (rate, f) = (pair(d, "m_RateMin", "m_RateMax", 0.0), d.field("m_nField", field::RADIUS));
-            let (from, till) = window(d);
+            let ((from, till), clock) = (window(d), clock(d));
             let eases_out = d.flag("m_bEaseOut", false);
             each(move |p, s| {
                 let t = p.part();
                 let k = match (spline, eases_out) {
-                    (false, _) if t < own(p, from, 11) || t >= own(p, till, 12) => return,
+                    (false, _) if clock(p) < own(p, from, 11) || clock(p) >= own(p, till, 12) => return,
                     (false, _) => 1.0,
                     (true, true) => 2.0 * (1.0 - t),
                     (true, false) => 2.0 * t,
@@ -304,10 +305,10 @@ pub fn read(d: Def) -> Option<Op> {
             });
             let (f, by_life) = (d.field("m_nField", field::ALPHA), d.flag("m_bProportional", true));
             let (times, plus) = (d.num("m_flOscMult", 2.0), d.num("m_flOscAdd", 0.5));
-            let (from, till) = window(d);
+            let ((from, till), clock) = (window(d), clock(d));
             each(move |p, s| {
                 let t = p.part();
-                if t < own(p, from, 51) || t > own(p, till, 52) {
+                if clock(p) < own(p, from, 51) || clock(p) > own(p, till, 52) {
                     return;
                 }
                 let pace = own(p, pace, 53);
@@ -833,6 +834,14 @@ fn window(d: Def) -> ((f64, f64), (f64, f64)) {
     let from = pair(d, "m_flStartTime_min", "m_flStartTime_max", 0.0);
     (from, (d.num("m_flEndTime_min", 1.0), d.num("m_flEndTime_max", 1.0)))
 }
+/// What that start and end are of: a part of the life, or seconds.
+fn clock(d: Def) -> fn(&Particle) -> f64 {
+    if d.flag("m_bProportionalOp", true) {
+        Particle::part
+    } else {
+        |p| p.age
+    }
+}
 fn push(p: &mut Particle, f: u8, by: V3) {
     p.now.put(f, p.now.vector(f) + by);
     if f == field::POSITION {
@@ -864,7 +873,11 @@ fn oscillate_vector(d: Def) -> Op {
     let (times, plus) = (d.number("m_flOscMult", 2.0), d.number("m_flOscAdd", 0.5));
     let by_life = !simple && d.flag("m_bProportional", true);
     let offsets = d.flag("m_bOffset", false) && out == field::POSITION;
+    let ((from, till), clock) = (window(d), clock(d));
     each(move |p, s| {
+        if !simple && (clock(p) < own(p, from, 51) || clock(p) > own(p, till, 52)) {
+            return;
+        }
         let (times, plus) = (times.get(p, s), plus.get(p, s));
         let by = V3::of(|i| {
             let rate = own(p, (r0.at(i), r1.at(i)), 30 + i as i64);

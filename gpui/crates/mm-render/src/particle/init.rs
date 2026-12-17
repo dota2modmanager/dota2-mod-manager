@@ -121,10 +121,17 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
             let (low, high) = (d.vector("m_vecOutputMin", ZERO), d.vector("m_vecOutputMax", ONE));
             let (time, space) = (d.number("m_flNoiseScale", 1.0), d.number("m_flNoiseScaleLoc", 0.01));
             let (offset, local, point) = (d.number("m_flOffset", 0.0), d.flag("m_bLocalSpace", false), point());
+            let (abs, invert) = (d.vec("m_vecAbsVal", ZERO), d.vec("m_vecAbsValInv", ZERO));
             Box::new(move |p, s| {
                 let t = (p.now.created + offset.get(p, s)) * time.get(p, s);
                 let n = perlin3(p.now.pos * space.get(p, s) + ONE * t);
-                let mut v = low.get(p, s).mix(high.get(p, s), (n + ONE) * 0.5);
+                // an axis without its sign is as the noise of one number below
+                let n = V3::of(|i| match (abs.at(i) != 0.0, invert.at(i) != 0.0) {
+                    (_, true) => 1.0 - n.at(i).abs(),
+                    (true, _) => n.at(i).abs(),
+                    _ => (n.at(i) + 1.0) / 2.0,
+                });
+                let mut v = low.get(p, s).mix(high.get(p, s), n);
                 if local {
                     v = s.point(point).turn.turn(v);
                 }

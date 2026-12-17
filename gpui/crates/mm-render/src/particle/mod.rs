@@ -93,6 +93,8 @@ struct Machine {
     /// seconds until it begins
     delay: f64,
     born: i64,
+    /// how many it has from the start, before any emitter; none once they are there
+    first: usize,
     tree: Map<String, Value>,
 }
 
@@ -209,6 +211,7 @@ impl Machine {
             head_start: d.num("m_flPreSimulationTime", 0.0),
             delay: 0.0,
             born: 0,
+            first: usize::try_from(d.int("m_nInitialParticles", 0)).unwrap_or(0),
             tree: tree.clone(),
         }
     }
@@ -271,6 +274,9 @@ impl Machine {
             if self.chain {
                 ps.clear();
             }
+        }
+        for _ in 0..std::mem::take(&mut self.first).min(s.node().max.saturating_sub(ps.len())) {
+            ps.extend(self.bear(age, ps.len(), s));
         }
         for i in 0..self.emitters.len() {
             let emitter = &mut self.emitters[i];
@@ -561,6 +567,13 @@ mod tests {
         }
         let p = &effect.systems().nth(1).unwrap().1.particles[0];
         assert_eq!((p.now.radius, p.now.color), (40.0, p.first.color));
+    }
+
+    #[test]
+    fn a_system_has_its_first_particles_without_an_emitter() {
+        let mut effect = effect(one_shot(json!({ "m_Emitters": [], "m_nInitialParticles": 3, "m_nMaxParticles": 2 })));
+        (0..3).for_each(|_| effect.update(0.1));
+        assert_eq!(alive(&effect), [2]);
     }
 
     #[test]
