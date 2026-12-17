@@ -1,5 +1,7 @@
 //! The Vulkan device, and the memory and one-shot commands everything else asks it for.
 
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+
 use ash::{khr, vk, Device, Entry, Instance};
 
 use crate::{Error, Result};
@@ -10,7 +12,10 @@ pub struct Gpu {
     pub(crate) queue: vk::Queue,
     pub(crate) pool: vk::CommandPool,
     pub(crate) max_anisotropy: f32,
+    pub(crate) limits: vk::PhysicalDeviceLimits,
     memory: vk::PhysicalDeviceMemoryProperties,
+    alloc_count: AtomicUsize,
+    alloc_bytes: AtomicU64,
     instance: Instance,
     // the loader has to outlive everything made through it
     _entry: Entry,
@@ -123,11 +128,24 @@ impl Gpu {
             queue: device.get_device_queue(family, 0),
             pool,
             max_anisotropy: if has.sampler_anisotropy != 0 { properties.limits.max_sampler_anisotropy } else { 0.0 },
+            limits: properties.limits,
             memory: instance.get_physical_device_memory_properties(physical),
+            alloc_count: AtomicUsize::new(0),
+            alloc_bytes: AtomicU64::new(0),
             device,
             instance,
             _entry: entry,
         })
+    }
+
+    /// Live device memory allocations made through this device: `(count, bytes)`.
+    pub fn allocations(&self) -> (usize, u64) {
+        (self.alloc_count.load(Ordering::Relaxed), self.alloc_bytes.load(Ordering::Relaxed))
+    }
+
+    /// Largest width or height a 2D image on this device may have.
+    pub fn max_image_dimension_2d(&self) -> u32 {
+        self.limits.max_image_dimension2_d
     }
 
     /// Memory of the first kind in `wanted` that fits `bits` and has room.
@@ -147,12 +165,25 @@ impl Gpu {
                 let info = vk::MemoryAllocateInfo::default().allocation_size(size).memory_type_index(i as u32);
                 // SAFETY: the type index is one the device reported.
                 match unsafe { self.device.allocate_memory(&info, None) } {
-                    Ok(m) => return Ok(m),
+                    Ok(m) => {
+                        self.alloc_count.fetch_add(1, Ordering::Relaxed);
+                        self.alloc_bytes.fetch_add(size, Ordering::Relaxed);
+                        return Ok(m);
+                    }
                     Err(e) => last = e,
                 }
             }
         }
         Err(last.into())
+    }
+
+    /// SAFETY: the GPU is done with `memory`, which was returned by `allocate` for `size` bytes.
+    pub(crate) unsafe fn free(&self, memory: vk::DeviceMemory, size: u64) {
+        if memory != vk::DeviceMemory::null() {
+            self.device.free_memory(memory, None);
+            self.alloc_count.fetch_sub(1, Ordering::Relaxed);
+            self.alloc_bytes.fetch_sub(size, Ordering::Relaxed);
+        }
     }
 
     pub(crate) fn command_buffer(&self) -> Result<vk::CommandBuffer> {
