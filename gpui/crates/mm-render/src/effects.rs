@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use mm_core::hero_preview_fx::PlannedFx;
 use mm_core::loadout_sheet::loadout_sheet;
-use mm_core::particle_spec::{model_attachments, model_hitbox_sets};
+use mm_core::particle_spec::{model_attachments_with, model_hitbox_sets_with};
 use serde_json::{Map, Value};
 
 use crate::animation::Stand;
@@ -88,8 +88,11 @@ fn by_name(bones: &[Bone]) -> HashMap<String, usize> {
 
 impl Wearer {
     pub fn read(file: &[u8], bones: &[Bone]) -> Wearer {
+        Self::read_with(file, bones, |_: &str| None)
+    }
+    pub fn read_with(file: &[u8], bones: &[Bone], mut read: impl FnMut(&str) -> Option<Vec<u8>>) -> Wearer {
         Wearer {
-            attachments: model_attachments(Some(file)).iter().map(attachment).collect(),
+            attachments: model_attachments_with(Some(file), &mut read).iter().map(attachment).collect(),
             bones: by_name(bones),
             inverse: resting(bones).iter().map(undone).collect(),
         }
@@ -241,11 +244,16 @@ struct Filled<'a> {
 
 /// The model particles are born on, as it was made.
 pub fn body(file: &[u8], bones: &[Bone]) -> Body {
+    body_with(file, bones, |_: &str| None)
+}
+
+/// The model particles are born on, reading external `.vmesh_c` files when it has no embedded MDAT.
+pub fn body_with(file: &[u8], bones: &[Bone], mut read: impl FnMut(&str) -> Option<Vec<u8>>) -> Body {
     let joints: Vec<_> = (0..bones.len()).filter(|&i| bones[i].name.ends_with("_JNT")).collect();
     let hitbox = |v: &Value| {
         Some(HitBox { bone: v["bone"].as_str()?.into(), min: vector(&v["min"]), max: vector(&v["max"]) })
     };
-    let sets = model_hitbox_sets(Some(file));
+    let sets = model_hitbox_sets_with(Some(file), &mut read);
     let set = |(name, boxes): (&String, &Value)| {
         (name.clone(), boxes.as_array().into_iter().flatten().filter_map(hitbox).collect())
     };

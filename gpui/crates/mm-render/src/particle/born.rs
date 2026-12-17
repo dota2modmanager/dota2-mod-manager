@@ -1,7 +1,7 @@
 //! Where particles are born: balls, rings, paths, the points of a snapshot, the hero's hitboxes.
 
 use super::init::Init;
-use super::math::{bias, lerp, part, saturate, v3, Quat, FORWARD, ONE, UP, V3};
+use super::math::{bias, hash, lerp, part, saturate, v3, Quat, FORWARD, ONE, UP, V3};
 use super::state::{field, Hold, Particle, Scope};
 use super::value::{along, Def, Path};
 
@@ -84,25 +84,67 @@ pub fn velocity_from_point(d: Def) -> Init {
 }
 
 /// The point of a snapshot a particle is born on.
-fn pick(p: &Particle, s: &Scope, point: i32, random: bool) -> Option<(std::rc::Rc<super::state::Snapshot>, usize)> {
+fn pick_at(
+    p: &Particle,
+    s: &Scope,
+    point: i32,
+    random: bool,
+    seed: i32,
+    start: i32,
+    increment: f64,
+) -> Option<(std::rc::Rc<super::state::Snapshot>, usize)> {
     let snapshot = s.snapshot(point).filter(|s| !s.points.is_empty())?;
     let count = snapshot.points.len();
-    let i = if random { (s.random() * count as f64) as usize } else { p.born as usize % count };
+    let i = if random {
+        let u = if seed >= 0 { hash(p.born, i64::from(seed)) } else { s.random() };
+        (u * count as f64) as usize
+    } else {
+        let pos = f64::from(start) + p.born as f64 * increment;
+        if pos.is_finite() { pos.floor().rem_euclid(count as f64) as usize } else { 0 }
+    };
     Some((snapshot, i.min(count - 1)))
 }
 
+fn pick(p: &Particle, s: &Scope, point: i32, random: bool) -> Option<(std::rc::Rc<super::state::Snapshot>, usize)> {
+    pick_at(p, s, point, random, -1, 0, 1.0)
+}
+
 pub fn on_snapshot(d: Def) -> Init {
-    let (point, random) = (d.int("m_nSnapshotControlPointNumber", 0), d.flag("m_bRandom", false));
-    let (color, alpha) = (d.flag("m_bCopyColor", false), d.flag("m_bCopyAlpha", false));
+    let (point, random) = (d.int("m_nSnapshotControlPointNumber", 1), d.flag("m_bRandom", false));
+    let (seed, start, increment) =
+        (d.int("m_nRandomSeed", -1), d.int("m_nSnapShotStartPoint", 0), d.num("m_flIncrement", 1.0));
+    let (rigid, set_normal) = (d.flag("m_bRigid", false), d.flag("m_bSetNormal", false));
+    let (color, alpha, radius) =
+        (d.flag("m_bCopyColor", false), d.flag("m_bCopyAlpha", false), d.flag("m_bSetRadius", false));
+    let (vmin, vmax) = (d.num("m_flMinNormalVelocity", 0.0), d.num("m_flMaxNormalVelocity", 0.0));
+    let ignore_dt = d.flag("m_bIgnoreDt", false);
+    let has_normal_vel = vmin != 0.0 || vmax != 0.0;
     Box::new(move |p, s| {
-        let Some((snapshot, i)) = pick(p, s, point, random) else {
+        let Some((snapshot, i)) = pick_at(p, s, point, random, seed, start, increment) else {
             p.dead = true;
             return;
         };
-        p.put_at(s.on_snapshot(&snapshot, i, point));
+        p.put_at(s.on_snapshot_with(&snapshot, i, point, rigid));
         let at = &snapshot.points[i];
         at.color.filter(|_| color).into_iter().for_each(|v| p.now.put(field::COLOR, v));
         at.alpha.filter(|_| alpha).into_iter().for_each(|v| p.now.set(field::ALPHA, v));
+        at.radius.filter(|_| radius).into_iter().for_each(|v| p.now.set(field::RADIUS, v));
+        if set_normal || has_normal_vel {
+            if let Some(n) = s.on_snapshot_normal(&snapshot, i, point, rigid) {
+                if set_normal {
+                    p.now.put(field::NORMAL, n);
+                }
+                if has_normal_vel {
+                    let mut speed = s.between(vmin, vmax);
+                    // match C_INIT_VelocityRadialRandom.m_bIgnoreDelta so trails with m_bIgnoreDT keep unit length
+                    let step = if s.node().before > 0.0 { s.node().before } else { s.dt };
+                    if ignore_dt && step > 0.0 {
+                        speed /= step;
+                    }
+                    p.velocity += n * speed;
+                }
+            }
+        }
         p.hold = Hold::Snapshot(snapshot, i);
     })
 }

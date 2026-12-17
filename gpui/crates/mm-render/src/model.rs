@@ -18,6 +18,8 @@ pub struct Model {
     pub material_groups: Vec<Vec<String>>,
     /// Which mesh groups show by default, a bit each.
     pub mesh_groups: u64,
+    /// Body groups parsed from `m_meshGroups`, in model order.
+    pub body_groups: Vec<BodyGroup>,
     /// Meshes kept outside this file (`.vmesh`), which `read` leaves to the caller and `read_with` loads.
     pub outside: Vec<String>,
     /// External animation groups named by older models (`.vagrp`).
@@ -26,6 +28,13 @@ pub struct Model {
     pub sequence_groups: Vec<String>,
     /// External physics files named by older models (`.vphys`).
     pub physics: Vec<String>,
+}
+
+/// One body group of a model: all of its mesh-group bits, and the bit of each choice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BodyGroup {
+    pub mask: u64,
+    pub choices: Vec<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -133,6 +142,40 @@ pub(crate) fn floats<const N: usize>(kv: &Block, node: Option<&Node>) -> Option<
     all.try_into().ok()
 }
 
+/// Group `m_meshGroups` entries ("name_@choice_...") into ordered body groups with choice masks.
+fn body_groups(names: &[Node]) -> Vec<BodyGroup> {
+    let mut order: Vec<String> = Vec::new();
+    let mut groups: Vec<BodyGroup> = Vec::new();
+    for (bit, node) in names.iter().enumerate() {
+        if bit >= 64 {
+            break;
+        }
+        let Some(name) = node.as_str() else { continue };
+        let Some((group, rest)) = name.split_once("_@") else { continue };
+        let Some((choice, _)) = rest.split_once('_') else { continue };
+        let Ok(choice) = choice.parse::<usize>() else { continue };
+        if group.is_empty() || choice >= 64 {
+            continue;
+        }
+        let key = group.to_lowercase();
+        let idx = match order.iter().position(|k| *k == key) {
+            Some(i) => i,
+            None => {
+                order.push(key);
+                groups.push(BodyGroup { mask: 0, choices: Vec::new() });
+                groups.len() - 1
+            }
+        };
+        let bit_mask = 1u64 << bit;
+        groups[idx].mask |= bit_mask;
+        if groups[idx].choices.len() <= choice {
+            groups[idx].choices.resize(choice + 1, 0);
+        }
+        groups[idx].choices[choice] |= bit_mask;
+    }
+    groups
+}
+
 impl Model {
     pub fn read(file: &[u8]) -> Read<Model> {
         Self::read_core(file, None)
@@ -163,6 +206,7 @@ impl Model {
                 .map(|g| items(g.get("m_materials")).iter().map(|m| text(Some(m))).collect())
                 .collect(),
             mesh_groups: mask(&data, data.root.get("m_nDefaultMeshGroupMask")),
+            body_groups: body_groups(items(data.root.get("m_meshGroups"))),
             outside: items(data.root.get("m_refMeshes")).iter().map(|m| text(Some(m))).collect(),
             anim_groups: non_empty("m_refAnimGroups"),
             sequence_groups: non_empty("m_refSequenceGroups"),
@@ -708,5 +752,31 @@ mod tests {
             assert_eq!(zero_wt, 0, "{name}: skinned mesh without bone weights");
             println!("| {name} | {vmdls} | {meshes} (refs:{ext_refs}) | {bones} | {clips} | {faces} |");
         }
+    }
+
+    #[test]
+    fn body_groups_parse_choices_and_skip_invalid_entries() {
+        let names: Vec<Node> = [
+            "rock04_@0_#&empty",
+            "rock04_@1_#&rock_04",
+            "rock05_@0_#&empty",
+            "rock05_@1_#&rock_05",
+            "coin_@0_@0_#&c1",
+            "coin_@1_@0_#&c2",
+            "malformed",
+            "huge_@99_#&ignored",
+        ]
+        .into_iter()
+        .map(|s| Node::new(Value::Str(s.into())))
+        .collect();
+        let got = super::body_groups(&names);
+        assert_eq!(
+            got,
+            vec![
+                BodyGroup { mask: 0x3, choices: vec![0x1, 0x2] },
+                BodyGroup { mask: 0xc, choices: vec![0x4, 0x8] },
+                BodyGroup { mask: 0x30, choices: vec![0x10, 0x20] },
+            ]
+        );
     }
 }

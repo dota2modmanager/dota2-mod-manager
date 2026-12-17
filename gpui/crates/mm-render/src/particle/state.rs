@@ -204,6 +204,8 @@ pub struct Particle {
     pub along: Option<f64>,
     /// what an end cap takes a value from
     pub capped: Option<f64>,
+    /// the `born` id of the parent particle this particle is paired with
+    pub parent_born: Option<i64>,
 }
 
 impl Particle {
@@ -221,6 +223,7 @@ impl Particle {
             rigid: None,
             along: None,
             capped: None,
+            parent_born: None,
         }
     }
     /// How far through its life it is.
@@ -296,6 +299,11 @@ pub fn through(m: &Rows, v: V3) -> V3 {
     v3(row(0), row(4), row(8))
 }
 
+fn through_dir(m: &Rows, v: V3) -> V3 {
+    let row = |r: usize| f64::from(m[r]) * v.x + f64::from(m[r + 1]) * v.y + f64::from(m[r + 2]) * v.z;
+    v3(row(0), row(4), row(8))
+}
+
 /// Where a matrix puts things, and how it turns them.
 pub fn place(m: &Rows) -> Place {
     let axis = |c: usize| v3(f64::from(m[c]), f64::from(m[c + 4]), f64::from(m[c + 8])).unit();
@@ -327,14 +335,29 @@ impl Body {
     pub fn inward(&self, bone: usize, at: V3) -> V3 {
         self.stands.get(bone).map_or(at, |m| through(&crate::pose::undone(m), at))
     }
+    fn bone_carrier(&self, name: &str) -> Option<(&Rows, &Rows)> {
+        let own = || carrier(&self.bones, &self.stands, &self.inverse, name);
+        let worn = self.worn.as_ref().and_then(|w| carrier(&w.bones, &w.stands, &w.inverse, name));
+        worn.or_else(own)
+    }
+
+    fn heaviest<'a>(&'a self, weights: &[(String, f64)]) -> Option<(&'a Rows, &'a Rows)> {
+        weights
+            .iter()
+            .filter(|(_, w)| w.is_finite() && *w > 0.0)
+            .filter_map(|(name, w)| self.bone_carrier(name).map(|c| (*w, c)))
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, c)| c)
+    }
+
     /// A point of the model as it was made, carried by its bones.
     pub fn skin(&self, at: V3, weights: &[(String, f64)]) -> V3 {
         let mut sum = V3::default();
         let mut total = 0.0;
         for (name, weight) in weights {
-            let own = || carrier(&self.bones, &self.stands, &self.inverse, name);
-            let worn = self.worn.as_ref().and_then(|w| carrier(&w.bones, &w.stands, &w.inverse, name));
-            let Some((now, back)) = worn.or_else(own).filter(|_| *weight > 0.0) else { continue };
+            let Some((now, back)) = self.bone_carrier(name).filter(|_| weight.is_finite() && *weight > 0.0) else {
+                continue;
+            };
             sum += through(now, through(back, at)) * *weight;
             total += weight;
         }
@@ -342,6 +365,38 @@ impl Body {
             sum * (1.0 / total)
         } else {
             at
+        }
+    }
+
+    /// A point carried rigidly by its single heaviest bone.
+    pub fn skin_rigid(&self, at: V3, weights: &[(String, f64)]) -> V3 {
+        match self.heaviest(weights) {
+            Some((now, back)) => through(now, through(back, at)),
+            None => at,
+        }
+    }
+
+    /// A normal vector rotated by its bones, smoothly or rigidly.
+    pub fn skin_normal(&self, n: V3, weights: &[(String, f64)], rigid: bool) -> V3 {
+        if rigid {
+            return match self.heaviest(weights) {
+                Some((now, back)) => through_dir(now, through_dir(back, n)).unit(),
+                None => n.unit(),
+            };
+        }
+        let mut sum = V3::default();
+        let mut total = 0.0;
+        for (name, weight) in weights {
+            let Some((now, back)) = self.bone_carrier(name).filter(|_| weight.is_finite() && *weight > 0.0) else {
+                continue;
+            };
+            sum += through_dir(now, through_dir(back, n)) * *weight;
+            total += weight;
+        }
+        if total > 0.0 && sum.squared() > 0.0 {
+            sum.unit()
+        } else {
+            n.unit()
         }
     }
 }
@@ -543,11 +598,32 @@ impl Scope<'_> {
     }
     /// Where a point of a snapshot is: carried by its bones, or in a control point's space.
     pub fn on_snapshot(&self, snapshot: &Snapshot, i: usize, point: i32) -> V3 {
+        self.on_snapshot_with(snapshot, i, point, false)
+    }
+
+    /// Where a point of a snapshot is, with rigid (single heaviest bone) or smooth skinning.
+    pub fn on_snapshot_with(&self, snapshot: &Snapshot, i: usize, point: i32, rigid: bool) -> V3 {
         let p = &snapshot.points[i];
         if p.weights.is_empty() {
             return self.point(point).out(p.at);
         }
-        self.world.body.skin(p.at, &p.weights)
+        if rigid {
+            self.world.body.skin_rigid(p.at, &p.weights)
+        } else {
+            self.world.body.skin(p.at, &p.weights)
+        }
+    }
+
+    /// The unit normal of a snapshot point in world space, if the point carries one.
+    pub fn on_snapshot_normal(&self, snapshot: &Snapshot, i: usize, point: i32, rigid: bool) -> Option<V3> {
+        let p = &snapshot.points[i];
+        let n = p.normal.filter(|n| n.squared() > 0.0)?;
+        let turned = if p.weights.is_empty() {
+            self.point(point).turn.turn(n).unit()
+        } else {
+            self.world.body.skin_normal(n, &p.weights, rigid)
+        };
+        (turned.squared() > 0.0).then_some(turned)
     }
 }
 

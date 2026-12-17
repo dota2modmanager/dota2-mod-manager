@@ -220,7 +220,10 @@ pub fn loadout_resources(defs: &[Value], read: Read, glb: &dyn Exporter) -> Valu
         for (w, bytes) in available.iter().zip(prepared) {
             if let Some(b) = bytes {
                 // its attachment points, for ops that put control points on them (C_OP_SetControlPointsToModelParticles)
-                let attachments = crate::particle_spec::model_attachments(read(&format!("{}_c", w.model)).as_deref());
+                let attachments = crate::particle_spec::model_attachments_with(
+                    read(&format!("{}_c", w.model)).as_deref(),
+                    &mut |p| read(p),
+                );
                 let data = base64::engine::general_purpose::STANDARD.encode(b);
                 models_out.insert(w.model.clone(), json!({ "data": data, "attachments": attachments }));
             }
