@@ -71,7 +71,24 @@ fn own(p: &Particle, (a, b): (f64, f64), salt: i64) -> f64 {
 pub fn read(d: Def) -> Option<Op> {
     let out = |or| d.field("m_nFieldOutput", or);
     Some(match d.class() {
-        "C_OP_Decay" => each(|p, _| p.dead |= p.age > p.now.life),
+        "C_OP_Decay" => {
+            if d.flag("m_bRopeDecay", false) {
+                Box::new(|ps, _| {
+                    let expired: Vec<bool> = ps.iter().map(|p| p.age > p.now.life).collect();
+                    let len = expired.len();
+                    for i in 0..len {
+                        let prev_gone = i == 0 || expired[i - 1];
+                        let next_gone = i + 1 == len || expired[i + 1];
+                        if expired[i] && prev_gone && next_gone {
+                            ps[i].dead = true;
+                        }
+                    }
+                    false
+                })
+            } else {
+                each(|p, _| p.dead |= p.age > p.now.life)
+            }
+        }
         "C_OP_RadiusDecay" => {
             let min = d.num("m_flMinRadius", 1.0);
             each(move |p, _| p.dead |= p.now.radius < min)
@@ -563,9 +580,23 @@ pub fn read(d: Def) -> Option<Op> {
             let (point, out, method) = (d.point("m_TransformInput", "m_nCPInput"), out(field::POSITION), d.method());
             let (a, b) = (d.vec("m_vInputMin", ZERO), d.vec("m_vInputMax", ZERO));
             let (low, high) = (d.vec("m_vOutputMin", ZERO), d.vec("m_vOutputMax", ZERO));
+            let local = d
+                .inner("m_LocalSpaceTransform")
+                .filter(|t| {
+                    let kind = t.text("m_nType");
+                    kind != "PT_TYPE_INVALID" && (!kind.is_empty() || t.get("m_nControlPoint").is_some())
+                })
+                .map(|t| t.int("m_nControlPoint", 0));
             each(move |p, s| {
                 let x = s.point(point).at;
-                let v = V3::of(|i| remap(x.at(i), a.at(i), b.at(i), low.at(i), high.at(i)));
+                let (lo, hi) = match local {
+                    Some(cp) => {
+                        let q = s.point(cp).turn;
+                        (q.turn(low), q.turn(high))
+                    }
+                    None => (low, high),
+                };
+                let v = V3::of(|i| remap(x.at(i), a.at(i), b.at(i), lo.at(i), hi.at(i)));
                 let v = method.vector(p, out, v, s.dt);
                 p.now.put(out, p.now.vector(out).lerp(v, s.strength.min(1.0)));
             })

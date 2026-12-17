@@ -42,14 +42,7 @@ pub fn read(d: Def) -> Option<Op> {
                 }
             })
         }
-        "C_OP_LockToBone" => {
-            let grip = grip(d);
-            each(move |p, s| {
-                if let Hold::Bone(bone, at) = p.hold {
-                    p.shift((s.world.body.out(bone, at) - p.now.pos) * grip(p));
-                }
-            })
-        }
+        "C_OP_LockToBone" => lock_to_bone(d),
         "C_OP_MoveToHitbox" => {
             let set = Some(d.text("m_HitboxSetName")).filter(|n| !n.is_empty()).unwrap_or("default").to_lowercase();
             let (start, end) = (d.num("m_flLifeTimeLerpStart", 0.0), d.num("m_flLifeTimeLerpEnd", 1.0));
@@ -94,6 +87,7 @@ pub fn read(d: Def) -> Option<Op> {
         }
         "C_OP_MovementSkinnedPositionFromCPSnapshot" => {
             let (snap_cp, random) = (d.int("m_nSnapshotControlPointNumber", 1), d.flag("m_bRandom", false));
+            let skin_cp = d.int("m_nControlPointNumber", snap_cp);
             let (seed, start, inc) =
                 (d.int("m_nRandomSeed", -1), d.int("m_nSnapShotStartPoint", 0), d.num("m_flIncrement", 1.0));
             let (rigid, set_normal) = (d.flag("m_bRigid", false), d.flag("m_bSetNormal", false));
@@ -105,7 +99,7 @@ pub fn read(d: Def) -> Option<Op> {
                     _ => pick_at(p, s, snap_cp, random, seed, start, inc),
                 };
                 let Some((snap, i)) = held else { return };
-                p.shift(s.on_snapshot_with(&snap, i, snap_cp, rigid) - p.now.pos);
+                p.shift(s.on_snapshot_with(&snap, i, skin_cp, rigid) - p.now.pos);
                 let pt = &snap.points[i];
                 if color {
                     pt.color.into_iter().for_each(|v| p.now.put(field::COLOR, v));
@@ -117,7 +111,7 @@ pub fn read(d: Def) -> Option<Op> {
                     pt.radius.into_iter().for_each(|v| p.now.set(field::RADIUS, v));
                 }
                 if set_normal {
-                    if let Some(n) = s.on_snapshot_normal(&snap, i, snap_cp, rigid) {
+                    if let Some(n) = s.on_snapshot_normal(&snap, i, skin_cp, rigid) {
                         p.now.put(field::NORMAL, n);
                     }
                 }
@@ -239,12 +233,19 @@ pub fn read(d: Def) -> Option<Op> {
             })
         }
         "C_OP_MaxVelocity" => {
-            let max = d.num("m_flMaxVelocity", 0.0);
+            let max = d.number("m_flMaxVelocity", 0.0);
+            let over_cp = d.int("m_nOverrideCP", -1);
+            let over_field = d.int("m_nOverrideCPField", 0).clamp(0, 2) as usize;
             each(move |p, s| {
+                let cap = if over_cp >= 0 && s.has_point(over_cp) {
+                    s.worth(over_cp).at(over_field)
+                } else {
+                    max.system(s)
+                };
                 let step = p.now.pos - p.now.prev;
                 let speed = step.length() / s.dt;
-                if max > 0.0 && s.dt > 0.0 && speed > max {
-                    p.now.prev = p.now.pos - step * (max / speed);
+                if cap > 0.0 && s.dt > 0.0 && speed > cap {
+                    p.now.prev = p.now.pos - step * (cap / speed);
                 }
             })
         }
@@ -425,15 +426,72 @@ fn constraint(f: impl Fn(&mut Particle, &Scope) -> bool + 'static) -> Op {
     })
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RotLock {
+    None,
+    Rotations,
+    Normal,
+}
+
+fn lock_to_bone(d: Def) -> Op {
+    let grip = grip(d);
+    let rot_type = match d.text("m_nRotationSetType") {
+        "PARTICLE_ROTATION_LOCK_ROTATIONS" => RotLock::Rotations,
+        "PARTICLE_ROTATION_LOCK_NORMAL" => RotLock::Normal,
+        _ => RotLock::None,
+    };
+    let rigid_rot = d.flag("m_bRigidRotationLock", false);
+    let mut last_turns: std::collections::HashMap<usize, Quat> = Default::default();
+    Box::new(move |ps, s| {
+        let mut seen: std::collections::HashMap<usize, Quat> = Default::default();
+        for p in ps {
+            let Hold::Bone(bone, at) = p.hold else { continue };
+            let g = grip(p);
+            p.shift((s.world.body.out(bone, at) - p.now.pos) * g);
+            if rot_type == RotLock::None || g <= 0.0 {
+                continue;
+            }
+            let bone_turn = s.world.body.turn(bone);
+            seen.entry(bone).or_insert(bone_turn);
+            if rigid_rot {
+                match rot_type {
+                    RotLock::Rotations => {
+                        let e = bone_turn.euler();
+                        (p.now.pitch, p.now.yaw, p.now.roll) = (e.x, e.y, e.z);
+                    }
+                    RotLock::Normal => p.now.put(field::NORMAL, bone_turn.turn(super::math::FORWARD)),
+                    RotLock::None => {}
+                }
+            } else if let Some(&prev) = last_turns.get(&bone) {
+                let delta = bone_turn.then(prev.back());
+                match rot_type {
+                    RotLock::Rotations => {
+                        let cur = Quat::angles(p.now.pitch, p.now.yaw, p.now.roll);
+                        let e = delta.then(cur).euler();
+                        (p.now.pitch, p.now.yaw, p.now.roll) = (e.x, e.y, e.z);
+                    }
+                    RotLock::Normal => p.now.put(field::NORMAL, delta.turn(p.now.normal)),
+                    RotLock::None => {}
+                }
+            }
+        }
+        for (bone, turn) in seen {
+            last_turns.insert(bone, turn);
+        }
+        false
+    })
+}
+
 fn position_lock(d: Def) -> Op {
     let (point, turns) = (d.point("m_TransformInput", "m_nControlPointNumber"), d.flag("m_bLockRot", false));
     let from = (d.num("m_flStartTime_min", 1.0), d.num("m_flStartTime_max", 1.0));
     let till = (d.num("m_flEndTime_min", 1.0), d.num("m_flEndTime_max", 1.0));
+    let jump = d.num("m_flJumpThreshold", 512.0);
     let mut last = None;
     Box::new(move |ps, s| {
         let now = s.point(point);
         let before = last.replace(now).unwrap_or(now);
-        if before == now {
+        if before == now || (jump > 0.0 && before.at.far(now.at) > jump) {
             return false;
         }
         for p in ps {

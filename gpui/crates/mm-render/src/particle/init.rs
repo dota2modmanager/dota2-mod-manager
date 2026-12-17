@@ -244,7 +244,15 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
         }
         "C_INIT_NormalAlignToCP" => {
             let point = d.point("m_transformInput", "m_nControlPointNumber");
-            Box::new(move |p, s| p.now.normal = s.point(point).forward())
+            let axis = match d.text("m_nControlPointAxis") {
+                "PARTICLE_CP_AXIS_Y" => v3(0.0, 1.0, 0.0),
+                "PARTICLE_CP_AXIS_Z" => UP,
+                "PARTICLE_CP_AXIS_NEGATIVE_X" => v3(-1.0, 0.0, 0.0),
+                "PARTICLE_CP_AXIS_NEGATIVE_Y" => v3(0.0, -1.0, 0.0),
+                "PARTICLE_CP_AXIS_NEGATIVE_Z" => v3(0.0, 0.0, -1.0),
+                _ => FORWARD,
+            };
+            Box::new(move |p, s| p.now.normal = s.point(point).turn.turn(axis))
         }
         "C_INIT_NormalOffset" => {
             let (a, b) = (d.vec("m_OffsetMin", ZERO), d.vec("m_OffsetMax", ZERO));
@@ -259,7 +267,15 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
         }
         "C_INIT_RemapParticleCountToScalar" => {
             let range = Range::read(d, ["m_nInputMin", "m_nInputMax"], 10.0);
-            Box::new(move |p, s| range.give(p, s, p.born as f64))
+            let invert = d.flag("m_bInvert", false);
+            Box::new(move |p, s| {
+                if invert {
+                    let total = s.node().alive.max(p.index + 1) as f64;
+                    range.give_inverted(p, s, p.index as f64, total);
+                } else {
+                    range.give(p, s, p.born as f64);
+                }
+            })
         }
         "C_INIT_DistanceToCPInit" => {
             let range = Range::read(d, ["m_flInputMin", "m_flInputMax"], 128.0);
@@ -344,9 +360,16 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
             })
         }
         "C_INIT_CreateFromParentParticles" => {
-            let scale = d.num("m_flVelocityScale", 0.0);
-            let take = move |p: &mut Particle, q: &Particle| {
-                p.now.pos = q.now.pos;
+            let (scale, sub_frame) = (d.num("m_flVelocityScale", 0.0), d.flag("m_bSubFrame", true));
+            let take = move |p: &mut Particle, q: &Particle, s: &Scope| {
+                p.now.pos = if sub_frame {
+                    let step = s.node().parent.map_or(s.dt, |i| s.world.nodes[i].before);
+                    let step = if step > 0.0 { step } else { s.dt };
+                    let t = if step > 0.0 { saturate(p.age / step) } else { 0.0 };
+                    q.now.pos.lerp(q.now.prev, t)
+                } else {
+                    q.now.pos
+                };
                 p.velocity = q.velocity * scale;
             };
             from_parent(
@@ -577,6 +600,15 @@ impl Range {
         let v = remap(x, a, b, self.output[0].get(p, s), self.output[1].get(p, s));
         p.now.set(self.out, self.method.number(p, self.out, v, s.dt));
     }
+    fn give_inverted(&self, p: &mut Particle, s: &Scope, x: f64, total: f64) {
+        let [a, b] = [0, 1].map(|i| self.input[i].get(p, s));
+        let (a, b) = (total - 1.0 - b, total - 1.0 - a);
+        if self.only_within && !(a.min(b)..=a.max(b)).contains(&x) {
+            return;
+        }
+        let v = remap(x, a, b, self.output[0].get(p, s), self.output[1].get(p, s));
+        p.now.set(self.out, self.method.number(p, self.out, v, s.dt));
+    }
 }
 
 fn string_list(d: Def, key: &str) -> Vec<String> {
@@ -602,13 +634,32 @@ fn pick_name(names: &[String], born: i64, linear: bool, s: &Scope) -> Option<Str
 
 fn random_sequence(d: Def, out: u8) -> Init {
     let (a, b) = (d.num("m_nSequenceMin", 0.0), d.num("m_nSequenceMax", 0.0));
+    let shuffle = d.flag("m_bShuffle", false);
+    let mut bag: Vec<i64> = Vec::new();
     Box::new(move |p, s| {
-        let v = if b > a { (a + (s.random() * (b - a + 1.0)).floor()).min(b) } else { a };
+        let v = if b > a {
+            let (lo, hi) = (a.trunc() as i64, b.trunc() as i64);
+            let span = hi.saturating_sub(lo).saturating_add(1);
+            if shuffle && (1..=1024).contains(&span) {
+                if bag.is_empty() {
+                    bag.extend(lo..=hi);
+                    for i in (1..bag.len()).rev() {
+                        let j = ((s.random() * (i + 1) as f64) as usize).min(i);
+                        bag.swap(i, j);
+                    }
+                }
+                bag.pop().unwrap_or(lo) as f64
+            } else {
+                (a + (s.random() * (b - a + 1.0)).floor()).min(b)
+            }
+        } else {
+            a
+        };
         p.now.set(out, v);
     })
 }
 
-type Take = Box<dyn Fn(&mut Particle, &Particle)>;
+type Take = Box<dyn Fn(&mut Particle, &Particle, &Scope)>;
 
 /// Picks an index into the parent's live particles.
 fn pick_parent(p: &Particle, s: &Scope, len: usize, random: bool, step: f64, seed: i32) -> usize {
@@ -629,9 +680,9 @@ fn from_parent(random: bool, take: Take, step: f64, seed: i32) -> Init {
             return;
         };
         let i = pick_parent(p, s, parent.len(), random, step, seed);
-        if let Some(q) = parent.get(i) {
+        if let Some(q) = parent.get(i).cloned() {
             p.parent_born.get_or_insert(q.born);
-            take(p, q);
+            take(p, &q, s);
         }
     })
 }
@@ -650,7 +701,7 @@ fn copy_inherited(p: &mut Particle, q: &Particle, f: u8, scale: f64, k: f64) {
 
 pub fn inherit(d: Def) -> Init {
     let (f, scale) = (d.field("m_nFieldOutput", field::RADIUS), d.num("m_flScale", 1.0));
-    let take = move |p: &mut Particle, q: &Particle| copy_inherited(p, q, f, scale, 1.0);
+    let take = move |p: &mut Particle, q: &Particle, _: &Scope| copy_inherited(p, q, f, scale, 1.0);
     from_parent(
         d.flag("m_bRandomDistribution", false),
         Box::new(take),

@@ -562,3 +562,314 @@ fn absurd_numbers_in_a_file_neither_crash_nor_hang() {
     e.update(0.05);
     assert_eq!(e.world.nodes[0].particles.len(), 1);
 }
+
+#[test]
+fn remap_particle_count_invert_counts_from_end() {
+    let mut e = effect(one_shot(json!({
+        "m_Emitters": [{ "_class": "C_OP_InstantaneousEmitter", "m_nParticlesToEmit": 6 }],
+        "m_Initializers": [{
+            "_class": "C_INIT_RemapParticleCountToScalar",
+            "m_nFieldOutput": 7,
+            "m_nInputMin": 0,
+            "m_nInputMax": 2,
+            "m_flOutputMin": 1.0,
+            "m_flOutputMax": 0.0,
+            "m_bActiveRange": true,
+            "m_bInvert": true,
+        }],
+    })));
+    e.update(0.05);
+    let alphas: Vec<f64> = e.world.nodes[0].particles.iter().map(|p| p.now.alpha).collect();
+    assert_eq!(alphas, [1.0, 1.0, 1.0, 1.0, 0.5, 0.0]);
+}
+
+#[test]
+fn random_sequence_shuffle_deals_each_sequence_before_repeating() {
+    let mut e = effect(one_shot(json!({
+        "m_Emitters": [{ "_class": "C_OP_InstantaneousEmitter", "m_nParticlesToEmit": 12 }],
+        "m_Initializers": [{
+            "_class": "C_INIT_RandomSequence",
+            "m_nSequenceMin": 0,
+            "m_nSequenceMax": 3,
+            "m_bShuffle": true,
+        }],
+    })));
+    e.update(0.05);
+    let seqs: Vec<i64> = e.world.nodes[0].particles.iter().map(|p| p.now.sequence as i64).collect();
+    for chunk in seqs.as_chunks::<4>().0 {
+        let mut sorted = *chunk;
+        sorted.sort();
+        assert_eq!(sorted, [0, 1, 2, 3], "chunk must be a permutation: {seqs:?}");
+    }
+
+    // untrusted huge range must not OOM or panic
+    let mut huge = effect(one_shot(json!({
+        "m_Emitters": [{ "_class": "C_OP_InstantaneousEmitter", "m_nParticlesToEmit": 2 }],
+        "m_Initializers": [{
+            "_class": "C_INIT_RandomSequence",
+            "m_nSequenceMin": 0,
+            "m_nSequenceMax": 1_000_000_000,
+            "m_bShuffle": true,
+        }],
+    })));
+    huge.update(0.05);
+    assert_eq!(huge.world.nodes[0].particles.len(), 2);
+}
+
+#[test]
+fn position_lock_jump_threshold_skips_large_jumps() {
+    let run = |extra: Value, jump: f64| {
+        let mut op = json!({ "_class": "C_OP_PositionLock", "m_nControlPointNumber": 0 });
+        op.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        let mut e = effect(one_shot(json!({ "m_Operators": [op] })));
+        e.world.points.insert(0, Place { at: v3(0.0, 0.0, 0.0), ..Default::default() });
+        e.update(0.05);
+        e.world.points.insert(0, Place { at: v3(jump, 0.0, 0.0), ..Default::default() });
+        e.update(0.05);
+        e.world.nodes[0].particles[0].now.pos.x
+    };
+    // default threshold is 512: 100 locks, 600 skips
+    assert!((run(json!({}), 100.0) - 100.0).abs() < 1e-6);
+    assert!(run(json!({}), 600.0).abs() < 1e-6);
+    // explicit threshold 50: 30 locks, 80 skips
+    assert!((run(json!({ "m_flJumpThreshold": 50.0 }), 30.0) - 30.0).abs() < 1e-6);
+    assert!(run(json!({ "m_flJumpThreshold": 50.0 }), 80.0).abs() < 1e-6);
+}
+
+#[test]
+fn max_velocity_override_cp_replaces_literal_cap() {
+    let def = one_shot(json!({
+        "m_Initializers": [{
+            "_class": "C_INIT_VelocityRandom",
+            "m_LocalCoordinateSystemSpeedMin": [1000, 0, 0],
+            "m_LocalCoordinateSystemSpeedMax": [1000, 0, 0],
+        }],
+        "m_Operators": [
+            { "_class": "C_OP_MaxVelocity", "m_flMaxVelocity": 600.0, "m_nOverrideCP": 2 },
+            { "_class": "C_OP_BasicMovement" },
+        ],
+    }));
+    // without CP 2, literal 600 applies
+    let mut plain = effect(def.clone());
+    plain.update(0.1);
+    assert!((plain.world.nodes[0].particles[0].now.pos.x - 60.0).abs() < 1e-5);
+
+    // with CP 2 = [200, 0, 0], override 200 applies
+    let mut overridden = effect(def);
+    overridden.world.points.insert(2, Place { at: v3(200.0, 0.0, 0.0), ..Default::default() });
+    overridden.update(0.1);
+    assert!((overridden.world.nodes[0].particles[0].now.pos.x - 20.0).abs() < 1e-5);
+}
+
+#[test]
+fn set_control_point_orientation_uses_rotation_b_when_randomized() {
+    let mut e = effect(one_shot(json!({
+        "m_PreEmissionOperators": [{
+            "_class": "C_OP_SetControlPointOrientation",
+            "m_nCP": 3,
+            "m_bUseWorldLocation": true,
+            "m_bRandomize": true,
+            "m_vecRotation": [0.0, 0.0, 0.0],
+            "m_vecRotationB": [0.0, 180.0, 0.0],
+        }],
+    })));
+    e.update(0.05);
+    let yaw1 = e.world.nodes[0].own[&3].turn.euler().y;
+    e.update(0.05);
+    let yaw2 = e.world.nodes[0].own[&3].turn.euler().y;
+    assert!(yaw1.abs() > 1e-3 && yaw2.abs() > 1e-3 && (yaw1 - yaw2).abs() > 1e-3, "yaws: {yaw1}, {yaw2}");
+
+    // m_bSetOnce keeps the first randomized rotation
+    let mut once = effect(one_shot(json!({
+        "m_PreEmissionOperators": [{
+            "_class": "C_OP_SetControlPointOrientation",
+            "m_nCP": 3,
+            "m_bUseWorldLocation": true,
+            "m_bRandomize": true,
+            "m_bSetOnce": true,
+            "m_vecRotation": [0.0, 0.0, 0.0],
+            "m_vecRotationB": [0.0, 180.0, 0.0],
+        }],
+    })));
+    once.update(0.05);
+    let first = once.world.nodes[0].own[&3].turn;
+    once.update(0.05);
+    assert_eq!(once.world.nodes[0].own[&3].turn, first);
+}
+
+#[test]
+fn lock_to_bone_rotation_set_type_and_rigid_rotation_lock() {
+    let yaw_mat = |deg: f64| -> [f32; 12] {
+        let (s, c) = deg.to_radians().sin_cos();
+        [c as f32, -s as f32, 0.0, 0.0, s as f32, c as f32, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+    };
+    let make_body = |deg: f64| Body {
+        bones: HashMap::from([("head".into(), 0)]),
+        joints: vec![0],
+        stands: vec![yaw_mat(deg)],
+        inverse: vec![yaw_mat(0.0)],
+        ..Default::default()
+    };
+
+    // rigid lock overwrites particle yaw with the bone's 90 deg yaw
+    let mut rigid = effect(one_shot(json!({
+        "m_Initializers": [{ "_class": "C_INIT_CreateOnModel" }],
+        "m_Operators": [{
+            "_class": "C_OP_LockToBone",
+            "m_nRotationSetType": "PARTICLE_ROTATION_LOCK_ROTATIONS",
+            "m_bRigidRotationLock": true,
+        }],
+    })));
+    rigid.world.body = make_body(90.0);
+    rigid.update(0.05);
+    let p = &rigid.world.nodes[0].particles[0];
+    assert!((p.now.yaw - std::f64::consts::FRAC_PI_2).abs() < 1e-4, "yaw={}", p.now.yaw);
+
+    // non-rigid lock preserves initial yaw and applies frame-to-frame bone delta
+    let mut delta = effect(one_shot(json!({
+        "m_Initializers": [
+            { "_class": "C_INIT_CreateOnModel" },
+            { "_class": "C_INIT_InitFloat", "m_nOutputField": 12, "m_InputValue": 45.0 },
+        ],
+        "m_Operators": [{
+            "_class": "C_OP_LockToBone",
+            "m_nRotationSetType": "PARTICLE_ROTATION_LOCK_ROTATIONS",
+            "m_bRigidRotationLock": false,
+        }],
+    })));
+    delta.world.body = make_body(0.0);
+    delta.update(0.05);
+    assert!((delta.world.nodes[0].particles[0].now.yaw - 45.0_f64.to_radians()).abs() < 1e-4);
+    delta.world.body = make_body(90.0);
+    delta.update(0.05);
+    assert!((delta.world.nodes[0].particles[0].now.yaw - 135.0_f64.to_radians()).abs() < 1e-4);
+
+    // PARTICLE_ROTATION_LOCK_NORMAL writes bone forward into particle normal
+    let mut normal = effect(one_shot(json!({
+        "m_Initializers": [{ "_class": "C_INIT_CreateOnModel" }],
+        "m_Operators": [{
+            "_class": "C_OP_LockToBone",
+            "m_nRotationSetType": "PARTICLE_ROTATION_LOCK_NORMAL",
+            "m_bRigidRotationLock": true,
+        }],
+    })));
+    normal.world.body = make_body(90.0);
+    normal.update(0.05);
+    assert!(normal.world.nodes[0].particles[0].now.normal.far(v3(0.0, 1.0, 0.0)) < 1e-4);
+}
+
+#[test]
+fn decay_rope_decay_keeps_expired_endpoint_until_neighbor_expires() {
+    let mut e = effect(one_shot(json!({
+        "m_Emitters": [{ "_class": "C_OP_InstantaneousEmitter", "m_nParticlesToEmit": 3 }],
+        "m_Operators": [{ "_class": "C_OP_Decay", "m_bRopeDecay": true }],
+    })));
+    e.update(0.05);
+    assert_eq!(e.world.nodes[0].particles.len(), 3);
+    // expire particle 0 only: kept alive because neighbor 1 is still alive
+    e.world.nodes[0].particles[0].now.life = 0.01;
+    e.update(0.05);
+    assert_eq!(e.world.nodes[0].particles.len(), 3);
+    // expire particle 1 too: particle 0 dies, particle 1 stays alive for neighbor 2
+    e.world.nodes[0].particles[1].now.life = 0.01;
+    e.update(0.05);
+    assert_eq!(e.world.nodes[0].particles.len(), 2);
+    assert_eq!(e.world.nodes[0].particles[0].born, 1);
+    // expire particle 2: both remaining particles die
+    e.world.nodes[0].particles[1].now.life = 0.01;
+    e.update(0.05);
+    assert_eq!(e.world.nodes[0].particles.len(), 0);
+}
+
+#[test]
+fn create_from_parent_sub_frame_interpolates_when_true_and_snaps_when_false() {
+    let run = |child_init: Value| -> Vec<f64> {
+        let mut parent = one_shot(json!({
+            "m_Initializers": [{
+                "_class": "C_INIT_VelocityRandom",
+                "m_LocalCoordinateSystemSpeedMin": [1000, 0, 0],
+                "m_LocalCoordinateSystemSpeedMax": [1000, 0, 0],
+            }],
+            "m_Operators": [{ "_class": "C_OP_BasicMovement" }],
+        }));
+        parent["children"] = json!([one_shot(json!({
+            "m_Emitters": [{ "_class": "C_OP_ContinuousEmitter", "m_flEmitRate": 40.0 }],
+            "m_Initializers": [child_init],
+        }))]);
+        let mut e = effect(parent);
+        e.update(0.1);
+        e.world.nodes[1].particles.iter().map(|p| p.now.pos.x).collect()
+    };
+    // default m_bSubFrame = true spreads child spawns along the parent's frame segment (0..100)
+    let interp = run(json!({ "_class": "C_INIT_CreateFromParentParticles" }));
+    assert!(interp.len() >= 3 && interp.iter().any(|&x| x < 90.0), "expected sub-frame spread: {interp:?}");
+    // m_bSubFrame = false spawns every child right at parent's current pos (100)
+    let snapped = run(json!({ "_class": "C_INIT_CreateFromParentParticles", "m_bSubFrame": false }));
+    assert!(snapped.len() >= 3 && snapped.iter().all(|&x| (x - 100.0).abs() < 1e-4), "expected 100: {snapped:?}");
+}
+
+#[test]
+fn remap_transform_to_vector_respects_local_space_transform() {
+    let run = |local: Value| {
+        let mut init = json!({
+            "_class": "C_INIT_RemapTransformToVector",
+            "m_TransformInput": { "m_nControlPoint": 1 },
+            "m_nFieldOutput": 17,
+            "m_vInputMin": [0, 0, 0],
+            "m_vInputMax": [1, 1, 1],
+            "m_vOutputMin": [0, 0, 0],
+            "m_vOutputMax": [10, 0, 0],
+        });
+        if !local.is_null() {
+            init["m_LocalSpaceTransform"] = local;
+        }
+        let mut e = effect(one_shot(json!({ "m_Initializers": [init] })));
+        e.world.points.insert(1, Place { at: v3(1.0, 1.0, 0.0), ..Default::default() });
+        e.world.points.insert(2, Place { at: v3(0.0, 0.0, 0.0), turn: Quat::about(UP, std::f64::consts::FRAC_PI_2) });
+        e.update(0.05);
+        e.world.nodes[0].particles[0].now.vector(field::SCRATCH)
+    };
+    // valid local space CP 2 rotates output max (10,0,0) -> (0,10,0)
+    let rotated = run(json!({ "m_nType": "PT_TYPE_CONTROL_POINT", "m_nControlPoint": 2 }));
+    assert!(rotated.far(v3(0.0, 10.0, 0.0)) < 1e-5, "{rotated:?}");
+    // PT_TYPE_INVALID and omitted both leave output unrotated
+    assert!(run(json!({ "m_nType": "PT_TYPE_INVALID" })).far(v3(10.0, 0.0, 0.0)) < 1e-5);
+    assert!(run(Value::Null).far(v3(10.0, 0.0, 0.0)) < 1e-5);
+}
+
+#[test]
+fn instantaneous_emitter_max_emitted_per_frame_spreads_burst() {
+    let mut e = effect(one_shot(json!({
+        "m_Emitters": [{
+            "_class": "C_OP_InstantaneousEmitter",
+            "m_nParticlesToEmit": 10,
+            "m_nMaxEmittedPerFrame": 4,
+        }],
+    })));
+    e.update(0.05);
+    assert_eq!(e.world.nodes[0].particles.len(), 4);
+    e.update(0.05);
+    assert_eq!(e.world.nodes[0].particles.len(), 8);
+    e.update(0.05);
+    assert_eq!(e.world.nodes[0].particles.len(), 10);
+    e.update(0.05);
+    assert_eq!(e.world.nodes[0].particles.len(), 10);
+}
+
+#[test]
+fn normal_align_to_cp_respects_control_point_axis() {
+    let run = |axis: Option<&str>| {
+        let mut init = json!({ "_class": "C_INIT_NormalAlignToCP", "m_nControlPointNumber": 1 });
+        if let Some(a) = axis {
+            init["m_nControlPointAxis"] = json!(a);
+        }
+        let mut e = effect(one_shot(json!({ "m_Initializers": [init] })));
+        e.world.points.insert(1, Place { at: v3(0.0, 0.0, 0.0), turn: Quat::about(UP, std::f64::consts::FRAC_PI_2) });
+        e.update(0.05);
+        e.world.nodes[0].particles[0].now.normal
+    };
+    assert!(run(None).far(v3(0.0, 1.0, 0.0)) < 1e-5);
+    assert!(run(Some("PARTICLE_CP_AXIS_Y")).far(v3(-1.0, 0.0, 0.0)) < 1e-5);
+    assert!(run(Some("PARTICLE_CP_AXIS_Z")).far(v3(0.0, 0.0, 1.0)) < 1e-5);
+    assert!(run(Some("PARTICLE_CP_AXIS_NEGATIVE_Y")).far(v3(1.0, 0.0, 0.0)) < 1e-5);
+}

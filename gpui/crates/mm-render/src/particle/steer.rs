@@ -49,12 +49,19 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
             })
         }
         "C_OP_SetControlPointOrientation" => {
-            let (point, turn) = (d.int("m_nCP", 1), degrees(d.vec("m_vecRotation", ZERO)));
+            let point = d.int("m_nCP", 1);
+            let (rot_a, rot_b) = (d.vec("m_vecRotation", ZERO), d.vec("m_vecRotationB", ZERO));
+            let (randomize, once) = (d.flag("m_bRandomize", false), d.flag("m_bSetOnce", false));
+            let mut done = false;
             run(move |s| {
-                if !s.turned_by_parent(point) {
-                    let turn = if world { turn } else { s.point(head).turn.then(turn) };
-                    s.turn_point(point, turn);
+                if (once && done) || s.turned_by_parent(point) {
+                    return;
                 }
+                done = true;
+                let euler = if randomize { s.in_box(rot_a, rot_b) } else { rot_a };
+                let turn = degrees(euler);
+                let turn = if world { turn } else { s.point(head).turn.then(turn) };
+                s.turn_point(point, turn);
             })
         }
         "C_OP_SetControlPointRotation" => {
@@ -159,15 +166,45 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
                 false
             })
         }
-        "C_OP_SetControlPointsToParticle" | "C_OP_SetControlPointsToModelParticles" => {
+        "C_OP_SetControlPointsToParticle" => {
             let (first, from) = (d.int("m_nFirstControlPoint", 0), d.int("m_nFirstSourcePoint", 0));
-            let count = d.int("m_nNumControlPoints", 1);
+            let count = d.int("m_nNumControlPoints", 1).max(0);
             Box::new(move |ps, s| {
                 for i in 0..count {
-                    let Some(p) = ps.get((from + i) as usize) else { break };
-                    s.move_point(first + i, p.now.pos);
+                    let Some(idx) = from.checked_add(i).and_then(|n| usize::try_from(n).ok()) else { continue };
+                    let Some(cp) = first.checked_add(i) else { break };
+                    let Some(p) = ps.get(idx) else { break };
+                    s.move_point(cp, p.now.pos);
                     if orient {
-                        s.turn_point(first + i, Quat::facing(p.now.normal));
+                        s.turn_point(cp, Quat::facing(p.now.normal));
+                    }
+                }
+                false
+            })
+        }
+        "C_OP_SetControlPointsToModelParticles" => {
+            let (first, from) = (d.int("m_nFirstControlPoint", 0), d.int("m_nFirstSourcePoint", 0));
+            let count = d.int("m_nNumControlPoints", 1).max(0);
+            let (attach, skin) = (d.flag("m_bAttachment", false), d.flag("m_bSkin", false));
+            let name = Some(d.text("m_AttachmentName").to_lowercase()).filter(|n| attach && !n.is_empty());
+            Box::new(move |ps, s| {
+                let sampler = (name.is_some() || skin).then(|| s.node().model_sampler.clone()).flatten();
+                for i in 0..count {
+                    let Some(idx) = from.checked_add(i).and_then(|n| usize::try_from(n).ok()) else { continue };
+                    let Some(cp) = first.checked_add(i) else { break };
+                    let Some(p) = ps.get(idx) else { break };
+                    let sampled = sampler.as_ref().map(|f| f(p, s, name.as_deref(), skin));
+                    if let Some(at) = sampled.as_ref().and_then(|m| m.place) {
+                        s.move_point(cp, at.at);
+                        s.turn_point(cp, at.turn);
+                    } else {
+                        s.move_point(cp, p.now.pos);
+                        if orient {
+                            s.turn_point(cp, Quat::facing(p.now.normal));
+                        }
+                    }
+                    if let Some(body) = sampled.and_then(|m| m.body) {
+                        s.world.cp_bodies.insert(cp, body);
                     }
                 }
                 false

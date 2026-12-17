@@ -1,18 +1,22 @@
 //! Particles that are models: leaves, butterflies, stones. One draw of a mesh shows all of them, each
 //! with bones and a colour of its own, in buffers only they use.
 
+use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 
+use mm_core::particle_spec::model_attachments_with;
+
 use crate::animation::{Animations, Stand};
 use crate::assembly::{instance, still, Assembly, Files, BONES, FRAME, INSTANCES};
+use crate::effects::{attachment, eval_attachment, Attachment};
 use crate::material::{ConstantBlock, Frame};
 use crate::model::Model;
 use crate::particle::card::{shown, tint, Tint, DIMMEST, WHITE};
 use crate::particle::math::{hash, Quat, UP, V3};
-use crate::particle::state::{field, Particle, Scope};
+use crate::particle::state::{field, Body, ModelSample, ModelSampler, Particle, Scope};
 use crate::particle::value::{degrees, Def, Number, Strength, Vector};
-use crate::pose::{joined, playing, resting, rows, skin, Playing, Rows};
+use crate::pose::{joined, playing, resting, rows, skin, undone, Playing, Rows};
 use crate::scene::{Binding, Resource};
 use crate::Result;
 
@@ -25,9 +29,13 @@ const WORDS: usize = 32;
 const NONE: u8 = 19;
 
 /// A model a flock is made of, as its file has it.
+#[derive(Default)]
 pub struct Carved {
     model: Model,
     motions: Animations,
+    bones: HashMap<String, usize>,
+    inverse: Vec<Rows>,
+    attachments: Vec<Attachment>,
     /// The mask drawn when no particle overrides body groups.
     default_mask: u64,
     /// True when the model's own default mask hid every near mesh (Earthshaker's TI9 rocks).
@@ -42,10 +50,19 @@ impl Carved {
             .ok()
             .and_then(|v| v.into_iter().next())
             .unwrap_or_default();
-        Self::from_model(model, motions)
+        let attachments = model_attachments_with(Some(&file), &mut |p| (files.game)(p))
+            .iter()
+            .map(attachment)
+            .collect();
+        Self::from_model_with(model, motions, attachments)
     }
 
-    fn from_model(mut model: Model, motions: Animations) -> Option<Carved> {
+    #[cfg(test)]
+    fn from_model(model: Model, motions: Animations) -> Option<Carved> {
+        Self::from_model_with(model, motions, Vec::new())
+    }
+
+    fn from_model_with(mut model: Model, motions: Animations, attachments: Vec<Attachment>) -> Option<Carved> {
         // keep all near meshes so per-particle body group choices can draw any of them
         model.meshes.retain(|m| m.near());
         let (default_mask, all_empty) = if model.meshes.iter().any(|m| m.shown(model.mesh_groups)) {
@@ -58,7 +75,17 @@ impl Carved {
         };
         // a face this small is not seen to move
         model.meshes.iter_mut().for_each(|m| m.face = None);
-        (!model.meshes.is_empty()).then_some(Carved { model, motions, default_mask, all_empty })
+        let bones = model.bones.iter().enumerate().map(|(i, b)| (b.name.to_lowercase(), i)).collect();
+        let inverse = resting(&model.bones).iter().map(undone).collect();
+        (!model.meshes.is_empty()).then_some(Carved {
+            model,
+            motions,
+            bones,
+            inverse,
+            attachments,
+            default_mask,
+            all_empty,
+        })
     }
 
     /// Indices of meshes drawn under `mask`.
@@ -138,9 +165,117 @@ impl MaterialVar {
 
 struct Kind {
     carved: Rc<Carved>,
-    /// How often it is picked, next to the others.
-    share: f64,
     spots: Vec<Spot>,
+}
+
+/// Immutable placement and animation rules shared with `C_OP_SetControlPointsToModelParticles`.
+struct FlockPose {
+    kinds: Vec<(Rc<Carved>, f64)>,
+    /// Field picking the model in `m_ModelList` when there is more than one, instead of chance.
+    numbered: Option<u8>,
+    faces: Faces,
+    radius: Number,
+    sized: bool,
+    scale: Vector,
+    offset: Vector,
+    turn: Vector,
+    activity: String,
+    /// Particle field choosing the animation sequence when `m_ActivityName` is not matched.
+    anim_field: Option<u8>,
+    /// Whether `m_bForceLoopingAnimation` forces non-looping sequences to loop.
+    looping: bool,
+    /// Frames a second.
+    rate: Number,
+    /// What the rate is multiplied by: a small one beats its wings as fast as a large one only with
+    /// the rate its file gives it.
+    paced: Option<u8>,
+    /// What names the frame, for one that does not run on by itself.
+    frame: Option<u8>,
+}
+
+impl FlockPose {
+    fn pick(&self, p: &Particle, seed: i64) -> usize {
+        if let Some(f) = self.numbered {
+            let v = p.now.number(f);
+            let idx = if v.is_finite() && v >= 0.0 { v as usize } else { 0 };
+            return idx.min(self.kinds.len() - 1);
+        }
+        let mut left = hash(p.born, seed) * self.kinds.iter().map(|(_, s)| *s).sum::<f64>();
+        let found = self.kinds.iter().position(|(_, s)| {
+            left -= *s;
+            left < 0.0
+        });
+        found.unwrap_or(0)
+    }
+
+    /// Where a model stands: turned, sized and moved.
+    fn placed(&self, p: &Particle, s: &Scope) -> Option<Rows> {
+        let size = if self.sized { p.now.radius * self.radius.get(p, s) } else { self.radius.get(p, s) };
+        let scale = self.scale.get(p, s) * size;
+        let fine = [scale, p.now.pos].iter().all(|v| v.length().is_finite());
+        if !fine || scale.length() < 1e-6 {
+            return None;
+        }
+        let way = match self.faces {
+            Faces::Ahead => Quat::default(),
+            Faces::Normal => Quat::facing(p.now.normal),
+            Faces::Up => Quat::between(UP, p.now.normal),
+        };
+        let own = way.then(Quat::angles(p.now.pitch, p.now.yaw, p.now.roll));
+        let turn = own.then(degrees(self.turn.get(p, s)));
+        let at = p.now.pos + own.turn(self.offset.get(p, s) * size);
+        let place = Stand {
+            position: [at.x, at.y, at.z].map(|v| v as f32),
+            rotation: turn.0.map(|v| v as f32),
+            scale: 1.0,
+        };
+        let [x, y, z] = [scale.x, scale.y, scale.z].map(|v| v as f32);
+        Some(joined(&rows(&place), &[x, 0.0, 0.0, 0.0, 0.0, y, 0.0, 0.0, 0.0, 0.0, z, 0.0]))
+    }
+
+    /// Its sequence and the frame of it.
+    fn moment(&self, carved: &Carved, p: &Particle, s: &Scope) -> (usize, f64) {
+        let sequences = &carved.motions.sequences;
+        let by_particle = p
+            .seq_name
+            .as_deref()
+            .and_then(|name| sequences.iter().position(|q| q.name.eq_ignore_ascii_case(name)));
+        let named = by_particle.or_else(|| sequences.iter().position(|q| q.activities.contains(&self.activity)));
+        let sequence = named.unwrap_or_else(|| {
+            let raw = self.anim_field.map_or(0.0, |f| p.now.number(f));
+            let idx = if raw.is_finite() && raw >= 0.0 { raw as usize } else { 0 };
+            idx % sequences.len().max(1)
+        });
+        let elapsed = if by_particle.is_some() { (p.age - p.seq_start).max(0.0) } else { p.age };
+        let frame = match self.frame {
+            Some(f) => p.now.number(f),
+            None => elapsed * self.rate.get(p, s) * self.paced.map_or(1.0, |f| p.now.number(f)),
+        };
+        (sequence, if frame.is_finite() { frame } else { 0.0 })
+    }
+
+    fn sample(&self, p: &Particle, s: &Scope, attach: Option<&str>, skin: bool) -> ModelSample {
+        let Some((carved, _)) = self.kinds.get(self.pick(p, s.node().seed)) else {
+            return ModelSample::default();
+        };
+        let Some(root) = self.placed(p, s) else { return ModelSample::default() };
+        let (seq, frame) = self.moment(carved, p, s);
+        let stands = carved.stands(seq, frame, self.looping);
+        let world_stands: Vec<Rows> = stands.iter().map(|m| joined(&root, m)).collect();
+        let place = attach.and_then(|name| {
+            let a = carved.attachments.iter().find(|a| a.name == name)?;
+            eval_attachment(a, |bn| world_stands.get(*carved.bones.get(bn)?))
+        });
+        let body = skin.then(|| Body {
+            worn: None,
+            bones: carved.bones.clone(),
+            joints: (0..carved.model.bones.len()).collect(),
+            stands: world_stands,
+            inverse: carved.inverse.clone(),
+            hitboxes: HashMap::new(),
+        });
+        ModelSample { place, body }
+    }
 }
 
 /// How each particle chooses which body/mesh group of a single model to show.
@@ -166,34 +301,15 @@ enum Faces {
 /// A renderer of models of a system.
 pub struct Flock {
     kinds: Vec<Kind>,
-    /// Field picking the model in `m_ModelList` when there is more than one, instead of chance.
-    numbered: Option<u8>,
+    pose: Rc<FlockPose>,
     group_mode: GroupMode,
     material: Option<String>,
     look: Number,
     strength: Strength,
-    faces: Faces,
-    radius: Number,
-    sized: bool,
-    scale: Vector,
-    offset: Vector,
-    turn: Vector,
     alpha: Number,
     color: Vector,
     tint: Tint,
     plain: bool,
-    activity: String,
-    /// Particle field choosing the animation sequence when `m_ActivityName` is not matched.
-    anim_field: Option<u8>,
-    /// Whether `m_bForceLoopingAnimation` forces non-looping sequences to loop.
-    looping: bool,
-    /// Frames a second.
-    rate: Number,
-    /// What the rate is multiplied by: a small one beats its wings as fast as a large one only with
-    /// the rate its file gives it.
-    paced: Option<u8>,
-    /// What names the frame, for one that does not run on by itself.
-    frame: Option<u8>,
     /// Material variables driven by particle attributes (`m_MaterialVars`).
     vars: Vec<MaterialVar>,
 }
@@ -207,20 +323,41 @@ pub struct Filled<'a> {
 
 impl Flock {
     /// Why its particles are not drawn here, if they are not. `carved` gives a model by its path.
+    #[cfg(test)]
     pub fn read(d: &Def, carved: &mut dyn FnMut(&str) -> Option<Rc<Carved>>) -> std::result::Result<Flock, &'static str> {
+        Self::read_with(d, carved, &|_| None)
+    }
+
+    /// Reads a model renderer, resolving `m_modelInput` / `m_nModelCP` through `cp_path` when the
+    /// preview knows that control point's model, falling back to `m_ModelList`.
+    pub fn read_with<'a>(
+        d: &Def,
+        carved: &mut dyn FnMut(&str) -> Option<Rc<Carved>>,
+        cp_path: &dyn Fn(i32) -> Option<&'a str>,
+    ) -> std::result::Result<Flock, &'static str> {
         if d.flag("m_bOnlyRenderInEffectsBloomPass", false) {
             return Err("models only the glow shows");
         }
-        let list = d.get("m_ModelList").and_then(|v| v.as_array()).into_iter().flatten();
-        let kinds: Vec<Kind> = list
-            .filter_map(|m| {
-                let share = m["m_flRelativeProbabilityOfSpawn"].as_f64().unwrap_or(1.0);
-                Some(Kind { carved: carved(m["m_model"].as_str()?)?, share, spots: Vec::new() })
-            })
-            .collect();
-        if kinds.is_empty() {
+        let model_cp = d
+            .inner("m_modelInput")
+            .filter(|m| m.text("m_nType") == "PM_TYPE_CONTROL_POINT")
+            .map(|m| m.int("m_nControlPoint", 0))
+            .or_else(|| Some(d.int("m_nModelCP", -1)).filter(|&cp| cp >= 0));
+        let pose_kinds: Vec<(Rc<Carved>, f64)> = match model_cp.and_then(cp_path).and_then(&mut *carved) {
+            Some(c) => vec![(c, 1.0)],
+            None => {
+                let list = d.get("m_ModelList").and_then(|v| v.as_array()).into_iter().flatten();
+                list.filter_map(|m| {
+                    let share = m["m_flRelativeProbabilityOfSpawn"].as_f64().unwrap_or(1.0);
+                    Some((carved(m["m_model"].as_str()?)?, share))
+                })
+                .collect()
+            }
+        };
+        if pose_kinds.is_empty() {
             return Err("models that cannot be read");
         }
+        let kinds: Vec<Kind> = pose_kinds.iter().map(|(c, _)| Kind { carved: c.clone(), spots: Vec::new() }).collect();
         let valid = |key: &str| d.get(key).map(|_| d.field(key, NONE)).filter(|&f| f != NONE);
         let (body_field, sub_field) = (valid("m_nBodyGroupField"), valid("m_nSubModelField"));
         let sub_type = d.text("m_nSubModelFieldType");
@@ -242,13 +379,9 @@ impl Flock {
             None => Some(field::SEQUENCE),
         };
         let one = V3 { x: 1.0, y: 1.0, z: 1.0 };
-        Ok(Flock {
-            kinds,
+        let pose = Rc::new(FlockPose {
+            kinds: pose_kinds,
             numbered,
-            group_mode,
-            material: Some(d.text("m_hOverrideMaterial").to_string()).filter(|m| !m.is_empty()),
-            look: d.number("m_nSkin", 0.0),
-            strength: Strength::read(*d),
             faces: match (d.flag("m_bIgnoreNormal", false), d.flag("m_bOrientZ", false)) {
                 (true, _) => Faces::Ahead,
                 (_, true) => Faces::Up,
@@ -259,10 +392,6 @@ impl Flock {
             scale: d.vector("m_vecComponentScale", one),
             offset: d.vector("m_vecLocalOffset", V3::default()),
             turn: d.vector("m_vecLocalRotation", V3::default()),
-            alpha: d.number("m_flAlphaScale", 1.0),
-            color: d.vector("m_vecColorScale", WHITE),
-            tint: tint(d.text("m_nColorBlendType")),
-            plain: d.flag("m_bSuppressTint", false),
             activity: d.text("m_ActivityName").into(),
             anim_field,
             looping: d.flag("m_bForceLoopingAnimation", false),
@@ -275,8 +404,26 @@ impl Flock {
                 .flag("m_bManualAnimFrame", false)
                 .then(|| d.field("m_nManualFrameField", field::FRAME))
                 .filter(|&f| f != NONE),
+        });
+        Ok(Flock {
+            kinds,
+            pose,
+            group_mode,
+            material: Some(d.text("m_hOverrideMaterial").to_string()).filter(|m| !m.is_empty()),
+            look: d.number("m_nSkin", 0.0),
+            strength: Strength::read(*d),
+            alpha: d.number("m_flAlphaScale", 1.0),
+            color: d.vector("m_vecColorScale", WHITE),
+            tint: tint(d.text("m_nColorBlendType")),
+            plain: d.flag("m_bSuppressTint", false),
             vars: MaterialVar::read(d),
         })
+    }
+
+    /// Samples a particle's attachment or world-space skeleton for `C_OP_SetControlPointsToModelParticles`.
+    pub fn sampler(&self) -> ModelSampler {
+        let pose = Rc::clone(&self.pose);
+        Rc::new(move |p, s, attach, skin| pose.sample(p, s, attach, skin))
     }
 
     /// Gives every kind its draws in the scene, with none of them in it yet. Says why, if a part of one
@@ -379,42 +526,12 @@ impl Flock {
 
     /// Which of the kinds a particle is.
     fn pick(&self, p: &Particle, seed: i64) -> usize {
-        if let Some(f) = self.numbered {
-            let v = p.now.number(f);
-            let idx = if v.is_finite() && v >= 0.0 { v as usize } else { 0 };
-            return idx.min(self.kinds.len() - 1);
-        }
-        let mut left = hash(p.born, seed) * self.kinds.iter().map(|k| k.share).sum::<f64>();
-        let found = self.kinds.iter().position(|k| {
-            left -= k.share;
-            left < 0.0
-        });
-        found.unwrap_or(0)
+        self.pose.pick(p, seed)
     }
 
     /// Where a model stands: turned, sized and moved.
     fn placed(&self, p: &Particle, s: &Scope) -> Option<Rows> {
-        let size = if self.sized { p.now.radius * self.radius.get(p, s) } else { self.radius.get(p, s) };
-        let scale = self.scale.get(p, s) * size;
-        let fine = [scale, p.now.pos].iter().all(|v| v.length().is_finite());
-        if !fine || scale.length() < 1e-6 {
-            return None;
-        }
-        let way = match self.faces {
-            Faces::Ahead => Quat::default(),
-            Faces::Normal => Quat::facing(p.now.normal),
-            Faces::Up => Quat::between(UP, p.now.normal),
-        };
-        let own = way.then(Quat::angles(p.now.pitch, p.now.yaw, p.now.roll));
-        let turn = own.then(degrees(self.turn.get(p, s)));
-        let at = p.now.pos + own.turn(self.offset.get(p, s) * size);
-        let place = Stand {
-            position: [at.x, at.y, at.z].map(|v| v as f32),
-            rotation: turn.0.map(|v| v as f32),
-            scale: 1.0,
-        };
-        let [x, y, z] = [scale.x, scale.y, scale.z].map(|v| v as f32);
-        Some(joined(&rows(&place), &[x, 0.0, 0.0, 0.0, 0.0, y, 0.0, 0.0, 0.0, 0.0, z, 0.0]))
+        self.pose.placed(p, s)
     }
 
     /// Its colour as the shaders unpack it.
@@ -425,23 +542,7 @@ impl Flock {
 
     /// Its sequence and the frame of it.
     fn moment(&self, carved: &Carved, p: &Particle, s: &Scope) -> (usize, f64) {
-        let sequences = &carved.motions.sequences;
-        let by_particle = p
-            .seq_name
-            .as_deref()
-            .and_then(|name| sequences.iter().position(|q| q.name.eq_ignore_ascii_case(name)));
-        let named = by_particle.or_else(|| sequences.iter().position(|q| q.activities.contains(&self.activity)));
-        let sequence = named.unwrap_or_else(|| {
-            let raw = self.anim_field.map_or(0.0, |f| p.now.number(f));
-            let idx = if raw.is_finite() && raw >= 0.0 { raw as usize } else { 0 };
-            idx % sequences.len().max(1)
-        });
-        let elapsed = if by_particle.is_some() { (p.age - p.seq_start).max(0.0) } else { p.age };
-        let frame = match self.frame {
-            Some(f) => p.now.number(f),
-            None => elapsed * self.rate.get(p, s) * self.paced.map_or(1.0, |f| p.now.number(f)),
-        };
-        (sequence, if frame.is_finite() { frame } else { 0.0 })
+        self.pose.moment(carved, p, s)
     }
 
     /// Hands over the particles as they are now, kind by kind and group by group.
@@ -464,7 +565,7 @@ impl Flock {
                     let Some(root) = self.placed(p, s) else { continue };
                     first.get_or_insert(p);
                     let (sequence, frame) = self.moment(&kind.carved, p, s);
-                    let stands = kind.carved.stands(sequence, frame, self.looping);
+                    let stands = kind.carved.stands(sequence, frame, self.pose.looping);
                     let color = self.painted(p, s, alpha);
                     for &mi in &spot.meshes {
                         let mesh = &kind.carved.model.meshes[mi];
@@ -550,7 +651,7 @@ mod tests {
         });
         let reading = Reading::default();
         let d = Def { map: raw.as_object().unwrap(), reading: &reading };
-        let dummy = Rc::new(Carved { model: Model::default(), motions: Animations::default(), default_mask: 0, all_empty: false });
+        let dummy = Rc::new(Carved::default());
         let flock = Flock::read(&d, &mut |_| Some(dummy.clone())).unwrap();
         assert_eq!(
             flock.vars,
@@ -710,7 +811,7 @@ mod tests {
             Sequence { name: "s0".into(), activities: vec![], looping: false, clips: vec![] },
             Sequence { name: "s1".into(), activities: vec![], looping: false, clips: vec![] },
         ];
-        let dummy = Rc::new(Carved { model: Model::default(), motions, default_mask: 0, all_empty: false });
+        let dummy = Rc::new(Carved { motions, ..Carved::default() });
         let reading = Reading::default();
 
         // Multi-model list picks by non-SEQUENCE m_nSubModelField
@@ -738,16 +839,16 @@ mod tests {
         let (seq, frame) = flock.moment(&dummy, &Particle::new(f, 0, 0.5), &scope);
         assert_eq!(seq, 1);
         assert!((frame - 5.0).abs() < 1e-6, "field 19 must not multiply rate by 0: {frame}");
-        assert!(!flock.looping);
-        assert_eq!(sample_frame(7.0, 4.0, flock.looping), 4.0);
+        assert!(!flock.pose.looping);
+        assert_eq!(sample_frame(7.0, 4.0, flock.pose.looping), 4.0);
 
         let looping = json!({
             "m_ModelList": [{ "m_model": "a.vmdl" }],
             "m_bForceLoopingAnimation": true,
         });
         let flock_loop = Flock::read(&Def { map: looping.as_object().unwrap(), reading: &reading }, &mut |_| Some(dummy.clone())).unwrap();
-        assert!(flock_loop.looping);
-        assert_eq!(sample_frame(7.0, 4.0, flock_loop.looping), 3.0);
+        assert!(flock_loop.pose.looping);
+        assert_eq!(sample_frame(7.0, 4.0, flock_loop.pose.looping), 3.0);
     }
 
     #[test]
@@ -779,5 +880,128 @@ mod tests {
         let (seq, frame) = flock.moment(&carved, &p, &scope);
         assert_eq!(seq, 1);
         assert!((frame - 10.0).abs() < 1e-6, "frame counts from seq_start: {frame}");
+    }
+
+    #[test]
+    fn model_cp_and_model_input_use_preview_model_and_fall_back_to_list() {
+        let hero = Rc::new(Carved::from_model(
+            Model { meshes: vec![mesh("hero_mesh", 1, 1)], ..Model::default() },
+            Animations::default(),
+        ).unwrap());
+        let fallback = Rc::new(Carved::from_model(
+            Model { meshes: vec![mesh("list_mesh", 1, 1)], ..Model::default() },
+            Animations::default(),
+        ).unwrap());
+        let reading = Reading::default();
+        let mut by_path = |path: &str| match path {
+            "models/hero.vmdl" => Some(hero.clone()),
+            "models/fallback.vmdl" => Some(fallback.clone()),
+            _ => None,
+        };
+        let known_cp = |cp: i32| (cp == 0).then_some("models/hero.vmdl");
+
+        // m_nModelCP = 0 resolves hero even when m_ModelList has no model path
+        let raw_cp = json!({ "m_nModelCP": 0, "m_ModelList": [{}] });
+        let f_cp = Flock::read_with(&Def { map: raw_cp.as_object().unwrap(), reading: &reading }, &mut by_path, &known_cp).unwrap();
+        assert_eq!(f_cp.kinds[0].carved.model.meshes[0].name, "hero_mesh");
+
+        // m_modelInput with PM_TYPE_CONTROL_POINT on known CP 0 beats m_ModelList
+        let raw_in = json!({
+            "m_modelInput": { "m_nType": "PM_TYPE_CONTROL_POINT", "m_nControlPoint": 0 },
+            "m_ModelList": [{ "m_model": "models/fallback.vmdl" }],
+        });
+        let f_in = Flock::read_with(&Def { map: raw_in.as_object().unwrap(), reading: &reading }, &mut by_path, &known_cp).unwrap();
+        assert_eq!(f_in.kinds[0].carved.model.meshes[0].name, "hero_mesh");
+
+        // m_modelInput on unknown CP 10 falls back to m_ModelList
+        let raw_unk = json!({
+            "m_modelInput": { "m_nType": "PM_TYPE_CONTROL_POINT", "m_nControlPoint": 10 },
+            "m_ModelList": [{ "m_model": "models/fallback.vmdl" }],
+        });
+        let f_unk = Flock::read_with(&Def { map: raw_unk.as_object().unwrap(), reading: &reading }, &mut by_path, &known_cp).unwrap();
+        assert_eq!(f_unk.kinds[0].carved.model.meshes[0].name, "list_mesh");
+    }
+
+    #[test]
+    fn set_control_points_to_model_particles_samples_attachments_and_skin() {
+        use crate::effects::Influence;
+        use crate::model::Bone;
+        use crate::particle::math::Place;
+        use crate::particle::Effect;
+
+        let model = Model {
+            meshes: vec![mesh("m", 1, 1)],
+            bones: vec![Bone {
+                name: "root".into(),
+                parent: None,
+                position: [0.0, 0.0, 5.0],
+                rotation: [0.0, 0.0, 0.0, 1.0],
+            }],
+            ..Model::default()
+        };
+        let att = Attachment {
+            name: "attach_tip".into(),
+            influences: vec![Influence {
+                bone: "root".into(),
+                at: rows(&Stand { position: [10.0, 0.0, 0.0], rotation: [0.0, 0.0, 0.0, 1.0], scale: 1.0 }),
+                weight: 1.0,
+            }],
+            unturned: false,
+        };
+        let carved = Rc::new(Carved::from_model_with(model, Animations::default(), vec![att]).unwrap());
+        let reading = Reading::default();
+        let raw = json!({ "m_ModelList": [{ "m_model": "models/test.vmdl" }], "m_bIgnoreNormal": true });
+        let flock = Flock::read(&Def { map: raw.as_object().unwrap(), reading: &reading }, &mut |_| Some(carved.clone())).unwrap();
+
+        let def = json!({
+            "tree": {
+                "m_nBehaviorVersion": 12,
+                "m_flConstantRadius": 1.0,
+                "m_Emitters": [{ "_class": "C_OP_InstantaneousEmitter", "m_nParticlesToEmit": 1 }],
+                "m_Operators": [
+                    {
+                        "_class": "C_OP_SetControlPointsToModelParticles",
+                        "m_nFirstControlPoint": 2,
+                        "m_bAttachment": true,
+                        "m_AttachmentName": "attach_tip",
+                        "m_bSkin": true,
+                    },
+                    {
+                        "_class": "C_OP_SetControlPointsToModelParticles",
+                        "m_nFirstControlPoint": 3,
+                        "m_bAttachment": false,
+                        "m_AttachmentName": "attach_tip",
+                    },
+                ],
+            },
+            "children": [{
+                "tree": {
+                    "m_nBehaviorVersion": 12,
+                    "m_Emitters": [{ "_class": "C_OP_InstantaneousEmitter", "m_nParticlesToEmit": 1 }],
+                    "m_Initializers": [{
+                        "_class": "C_INIT_InitSkinnedPositionFromCPSnapshot",
+                        "m_nSnapshotControlPointNumber": 6,
+                        "m_nControlPointNumber": 2,
+                    }],
+                },
+                "snapshots": {
+                    "6": [{ "position": [0.0, 2.0, 5.0], "weights": [["root", 1.0]] }],
+                },
+            }],
+        });
+        let mut effect = Effect::read(&def, &|_| vec![1.0], 1);
+        effect.world.nodes[0].model_sampler = Some(flock.sampler());
+        effect.world.points.insert(0, Place { at: v3(100.0, 0.0, 0.0), ..Default::default() });
+        effect.update(0.05);
+
+        // CP 2 is placed at particle (100,0,0) + bone (0,0,5) + attachment (10,0,0) = (110, 0, 5)
+        let cp2 = effect.world.nodes[0].own[&2].at;
+        assert!(cp2.far(v3(110.0, 0.0, 5.0)) < 1e-4, "cp2={cp2:?}");
+        // CP 3 has m_bAttachment=false so attachment name is ignored -> particle origin (100, 0, 0)
+        let cp3 = effect.world.nodes[0].own[&3].at;
+        assert!(cp3.far(v3(100.0, 0.0, 0.0)) < 1e-4, "cp3={cp3:?}");
+        // Child skinned onto CP 2's model body: rest point (0,2,5) moves with root bone by +100 X -> (100, 2, 5)
+        let child_pos = effect.world.nodes[1].particles[0].now.pos;
+        assert!(child_pos.far(v3(100.0, 2.0, 5.0)) < 1e-4, "child={child_pos:?}");
     }
 }

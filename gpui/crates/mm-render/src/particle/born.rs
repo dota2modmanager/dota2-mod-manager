@@ -111,6 +111,7 @@ fn pick(p: &Particle, s: &Scope, point: i32, random: bool) -> Option<(std::rc::R
 
 pub fn on_snapshot(d: Def) -> Init {
     let (point, random) = (d.int("m_nSnapshotControlPointNumber", 1), d.flag("m_bRandom", false));
+    let skin_cp = d.int("m_nControlPointNumber", point);
     let (seed, start, increment) =
         (d.int("m_nRandomSeed", -1), d.int("m_nSnapShotStartPoint", 0), d.num("m_flIncrement", 1.0));
     let (rigid, set_normal) = (d.flag("m_bRigid", false), d.flag("m_bSetNormal", false));
@@ -124,13 +125,13 @@ pub fn on_snapshot(d: Def) -> Init {
             p.dead = true;
             return;
         };
-        p.put_at(s.on_snapshot_with(&snapshot, i, point, rigid));
+        p.put_at(s.on_snapshot_with(&snapshot, i, skin_cp, rigid));
         let at = &snapshot.points[i];
         at.color.filter(|_| color).into_iter().for_each(|v| p.now.put(field::COLOR, v));
         at.alpha.filter(|_| alpha).into_iter().for_each(|v| p.now.set(field::ALPHA, v));
         at.radius.filter(|_| radius).into_iter().for_each(|v| p.now.set(field::RADIUS, v));
         if set_normal || has_normal_vel {
-            if let Some(n) = s.on_snapshot_normal(&snapshot, i, point, rigid) {
+            if let Some(n) = s.on_snapshot_normal(&snapshot, i, skin_cp, rigid) {
                 if set_normal {
                     p.now.put(field::NORMAL, n);
                 }

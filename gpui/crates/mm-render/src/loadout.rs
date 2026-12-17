@@ -477,7 +477,18 @@ impl Dressed {
         let file = (files.game)(&format!("{}_c", hero.worn.model)).unwrap_or_default();
         // his blades are drawn from one model, each with points of its own
         let split = hero.worn.model.contains("/terrorblade/");
-        Effects::read(files, &worn, &|| effects::body_with(&file, &hero.model.bones, files.game), split, &dress.gems)
+        let models: Vec<&str> = std::iter::once(self.hero.worn.model.as_str())
+            .chain(self.items.iter().map(|b| b.worn.model.as_str()))
+            .chain(self.pedestal.iter().map(|b| b.worn.model.as_str()))
+            .collect();
+        Effects::read(
+            files,
+            &worn,
+            &|| effects::body_with(&file, &hero.model.bones, files.game),
+            &models,
+            split,
+            &dress.gems,
+        )
     }
 
     /// How far the effects of the dress get in their first two seconds.

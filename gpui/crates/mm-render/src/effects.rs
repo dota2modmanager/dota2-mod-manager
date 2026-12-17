@@ -34,16 +34,16 @@ use crate::{Renderer, Result};
 const GEM: [i32; 2] = [15, 16];
 
 /// One bone an attachment hangs on.
-struct Influence {
-    bone: String,
-    at: Rows,
-    weight: f64,
+pub(crate) struct Influence {
+    pub(crate) bone: String,
+    pub(crate) at: Rows,
+    pub(crate) weight: f64,
 }
 
-struct Attachment {
-    name: String,
-    influences: Vec<Influence>,
-    unturned: bool,
+pub(crate) struct Attachment {
+    pub(crate) name: String,
+    pub(crate) influences: Vec<Influence>,
+    pub(crate) unturned: bool,
 }
 
 /// What of a model the effects on it need.
@@ -67,7 +67,7 @@ fn vector(v: &Value) -> V3 {
     v3(x, y, z)
 }
 
-fn attachment(v: &Value) -> Attachment {
+pub(crate) fn attachment(v: &Value) -> Attachment {
     let influence = |(i, bone): (usize, &Value)| {
         let position = numbers(&v["offsets"][i]).unwrap_or_default();
         let rotation = numbers(&v["rotations"][i]).unwrap_or([0.0, 0.0, 0.0, 1.0]);
@@ -102,6 +102,26 @@ impl Wearer {
 /// Everyone effects may be on: the hero, then the items.
 pub struct Wearers<'a>(pub Vec<&'a Wearer>);
 
+pub(crate) fn eval_attachment<'a>(a: &Attachment, bone: impl Fn(&str) -> Option<&'a Rows>) -> Option<Place> {
+    let at = |i: &Influence| Some(place(&joined(bone(&i.bone)?, &i.at)));
+    if a.influences.len() == 1 && !a.unturned {
+        return at(&a.influences[0]);
+    }
+    let (mut sum, mut turn, mut total) = (V3::default(), [0.0; 4], 0.0);
+    for (p, weight) in a.influences.iter().filter(|i| i.weight > 0.0).filter_map(|i| Some((at(i)?, i.weight))) {
+        let along: f64 = turn.iter().zip(p.turn.0).map(|(a, b)| a * b).sum();
+        let sign = if along < 0.0 { -weight } else { weight };
+        sum += p.at * weight;
+        turn.iter_mut().zip(p.turn.0).for_each(|(a, b)| *a += b * sign);
+        total += weight;
+    }
+    if total <= 0.0 {
+        return at(a.influences.first()?);
+    }
+    let turn = if a.unturned { Quat::default() } else { Quat(turn).unit() };
+    Some(Place { at: sum * (1.0 / total), turn })
+}
+
 impl Wearers<'_> {
     /// Where an attachment is now. `by` is who wears the effect; a bone the hero has and the item
     /// does not is the hero's.
@@ -112,27 +132,10 @@ impl Wearers<'_> {
             "self_with_wearables" => named(by).or_else(|| (1..self.0.len()).find_map(named)).or_else(|| named(0)),
             _ => named(by).or_else(|| named(0)),
         }?;
-        let bone = |name: &String| {
-            let of = |i: usize| stands.get(i)?.get(*self.0.get(i)?.bones.get(name)?);
+        eval_attachment(a, |bn| {
+            let of = |i: usize| stands.get(i)?.get(*self.0.get(i)?.bones.get(bn)?);
             of(owner).or_else(|| of(0))
-        };
-        let at = |i: &Influence| Some(place(&joined(bone(&i.bone)?, &i.at)));
-        if a.influences.len() == 1 && !a.unturned {
-            return at(&a.influences[0]);
-        }
-        let (mut sum, mut turn, mut total) = (V3::default(), [0.0; 4], 0.0);
-        for (p, weight) in a.influences.iter().filter(|i| i.weight > 0.0).filter_map(|i| Some((at(i)?, i.weight))) {
-            let along: f64 = turn.iter().zip(p.turn.0).map(|(a, b)| a * b).sum();
-            let sign = if along < 0.0 { -weight } else { weight };
-            sum += p.at * weight;
-            turn.iter_mut().zip(p.turn.0).for_each(|(a, b)| *a += b * sign);
-            total += weight;
-        }
-        if total <= 0.0 {
-            return at(a.influences.first()?);
-        }
-        let turn = if a.unturned { Quat::default() } else { Quat(turn).unit() };
-        Some(Place { at: sum * (1.0 / total), turn })
+        })
     }
 }
 
@@ -275,6 +278,7 @@ impl Effects {
         files: &Files,
         planned: &[(usize, &PlannedFx)],
         body: &dyn Fn() -> Body,
+        wearer_models: &[&str],
         split: bool,
         gems: &[Gem],
     ) -> Effects {
@@ -292,14 +296,28 @@ impl Effects {
             let mut effect = Effect::read(&fx.def, &|texture| sheet(texture).lengths(), i as u64 + 1);
             effect.world.body = body();
             let count = effect.systems().count();
+            let root_drivers = if count > 0 { drivers(effect.tree(0)) } else { Vec::new() };
             let (mut cards, mut flocks) = (Vec::new(), Vec::new());
             let (mut cables, mut blobs) = (Vec::new(), Vec::new());
             for system in 0..count {
+                let sys_drivers = if system > 0 { drivers(effect.tree(system)) } else { Vec::new() };
+                let cp_model_path = |cp: i32| -> Option<&str> {
+                    let drv = sys_drivers.iter().chain(&root_drivers).find(|d| d.point == cp);
+                    let path = match drv.map(|d| d.entity.as_str()) {
+                        Some("parent") => wearer_models.first().copied(),
+                        Some("self" | "self_with_wearables" | "") => {
+                            wearer_models.get(*by).or_else(|| wearer_models.first()).copied()
+                        }
+                        None if cp == 0 => wearer_models.get(*by).or_else(|| wearer_models.first()).copied(),
+                        _ => None,
+                    };
+                    path.filter(|p| !p.is_empty())
+                };
                 let reading = Reading::default();
                 for map in renderers(effect.tree(system)) {
                     let d = Def { map, reading: &reading };
                     if d.class() == "C_OP_RenderModels" {
-                        match Flock::read(&d, &mut carved) {
+                        match Flock::read_with(&d, &mut carved, &cp_model_path) {
                             _ if d.off() => {}
                             Ok(flock) => flocks.push((system, flock)),
                             Err(why) => *out.undrawn.entry(why.into()).or_default() += 1,
@@ -337,13 +355,16 @@ impl Effects {
                     }
                 }
             }
+            for (system, flock) in &flocks {
+                effect.world.nodes[*system].model_sampler.get_or_insert_with(|| flock.sampler());
+            }
             let own = |system| {
                 let mut own = drivers(effect.tree(system));
                 own.retain(|d| d.hangs() && !GEM.contains(&d.point));
                 (system, own)
             };
             let children = if split && *by > 0 { (1..count).map(own).collect() } else { Vec::new() };
-            let drivers = if count > 0 { drivers(effect.tree(0)) } else { Vec::new() };
+            let drivers = root_drivers;
             let gem = fx.def["path"].as_str().and_then(|path| gem_point(gems, path));
             out.running.push(Running { effect, by: *by, drivers, children, cards, flocks, cables, blobs, gem });
         }

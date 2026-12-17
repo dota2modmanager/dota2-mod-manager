@@ -275,8 +275,13 @@ impl Machine {
                 ps.clear();
             }
         }
-        for _ in 0..std::mem::take(&mut self.first).min(s.node().max.saturating_sub(ps.len())) {
-            ps.extend(self.bear(age, ps.len(), s));
+        let first = std::mem::take(&mut self.first).min(s.node().max.saturating_sub(ps.len()));
+        if first > 0 {
+            s.world.nodes[s.me].alive = ps.len() + first;
+            for _ in 0..first {
+                ps.extend(self.bear(age, ps.len(), s));
+            }
+            s.world.nodes[s.me].alive = ps.len();
         }
         for i in 0..self.emitters.len() {
             let emitter = &mut self.emitters[i];

@@ -361,6 +361,9 @@ impl Body {
     pub fn inward(&self, bone: usize, at: V3) -> V3 {
         self.stands.get(bone).map_or(at, |m| through(&crate::pose::undone(m), at))
     }
+    pub fn turn(&self, bone: usize) -> Quat {
+        self.stands.get(bone).map_or_else(Quat::default, |m| place(m).turn)
+    }
     /// Whether the points of a snapshot lie on the worn item as its file has it, and not as the
     /// hero's bones would have held it.
     fn made_on_item(&self, snapshot: &Snapshot) -> bool {
@@ -440,6 +443,15 @@ impl Body {
     }
 }
 
+/// Sampled pose of a `C_OP_RenderModels` particle, used by `C_OP_SetControlPointsToModelParticles`.
+#[derive(Default)]
+pub struct ModelSample {
+    pub place: Option<Place>,
+    pub body: Option<Body>,
+}
+
+pub type ModelSampler = Rc<dyn Fn(&Particle, &Scope, Option<&str>, bool) -> ModelSample>;
+
 /// One system of an effect: the effect's own or a child's.
 #[derive(Default)]
 pub struct Node {
@@ -479,6 +491,8 @@ pub struct Node {
     pub heard: News,
     /// the particle of the parent's that the one being born comes from
     pub source: Option<Particle>,
+    /// attachment/skeleton sampler for this system's `C_OP_RenderModels`, if any
+    pub model_sampler: Option<ModelSampler>,
 }
 
 /// Particles that were born and that died, as they were at the end of that step.
@@ -511,6 +525,8 @@ pub struct World {
     /// camera position in world space
     pub camera: V3,
     pub body: Body,
+    /// per-control-point model skeletons published by `C_OP_SetControlPointsToModelParticles` (`m_bSkin`)
+    pub cp_bodies: HashMap<i32, Body>,
     random: Cell<u64>,
 }
 
@@ -525,6 +541,7 @@ impl World {
             age: 0.0,
             camera: V3::default(),
             body: Body::default(),
+            cp_bodies: HashMap::new(),
             random: Cell::new(seed ^ 0x9e37_79b9_7f4a_7c15),
         }
     }
@@ -672,7 +689,7 @@ impl Scope<'_> {
         if p.weights.is_empty() {
             return self.point(point).out(p.at);
         }
-        self.world.body.held(snapshot, i, rigid)
+        self.world.cp_bodies.get(&point).unwrap_or(&self.world.body).held(snapshot, i, rigid)
     }
 
     /// The unit normal of a snapshot point in world space, if the point carries one.
@@ -682,7 +699,7 @@ impl Scope<'_> {
         let turned = if p.weights.is_empty() {
             self.point(point).turn.turn(n).unit()
         } else {
-            self.world.body.held_normal(snapshot, i, n, rigid)
+            self.world.cp_bodies.get(&point).unwrap_or(&self.world.body).held_normal(snapshot, i, n, rigid)
         };
         (turned.squared() > 0.0).then_some(turned)
     }

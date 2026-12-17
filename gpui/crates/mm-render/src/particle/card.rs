@@ -8,7 +8,7 @@
 use serde_json::Value;
 
 use super::layer::{layers, put, Layer};
-use super::math::{hash, v3, V3};
+use super::math::{hash, lerp, part, saturate, v3, V3};
 use super::sheet::{Sheet, WIDTH};
 use super::state::{Particle, Scope};
 use super::value::{Def, Number, Strength, Vector};
@@ -82,6 +82,49 @@ struct Rope {
     reversed: bool,
 }
 
+struct Visibility {
+    camera_bias: Number,
+    dist: [f64; 2],
+    alpha: [f64; 2],
+    radius: [f64; 2],
+    cp: i32,
+}
+
+impl Visibility {
+    fn read(d: &Def) -> Visibility {
+        let Some(v) = d.inner("VisibilityInputs") else {
+            return Visibility {
+                camera_bias: Number::fixed(0.0),
+                dist: [0.0, 0.0],
+                alpha: [0.0, 1.0],
+                radius: [1.0, 1.0],
+                cp: -1,
+            };
+        };
+        Visibility {
+            camera_bias: v.number("m_flCameraBias", 0.0),
+            dist: [v.num("m_flDistanceInputMin", 0.0), v.num("m_flDistanceInputMax", 0.0)],
+            alpha: [v.num("m_flAlphaScaleMin", 0.0), v.num("m_flAlphaScaleMax", 1.0)],
+            radius: [v.num("m_flRadiusScaleMin", 1.0), v.num("m_flRadiusScaleMax", 1.0)],
+            cp: v.int("m_nCPin", -1),
+        }
+    }
+
+    /// Distance fade scales `(alpha, radius)`; pixel visibility stays fully visible (1.0).
+    fn scale(&self, at: V3, s: &Scope) -> (f64, f64) {
+        if self.dist[0] == self.dist[1] {
+            return (1.0, 1.0);
+        }
+        let origin = if self.cp >= 0 { s.point(self.cp).at } else { at };
+        let dist = s.world.camera.far(origin);
+        if !dist.is_finite() {
+            return (1.0, 1.0);
+        }
+        let t = saturate(part(dist, self.dist[0], self.dist[1]));
+        (lerp(self.alpha[0], self.alpha[1], t), lerp(self.radius[0], self.radius[1], t))
+    }
+}
+
 pub struct Card {
     kind: Kind,
     pub over: Over,
@@ -100,6 +143,7 @@ pub struct Card {
     add_self: Number,
     desaturation: Number,
     depth_bias: Number,
+    visibility: Visibility,
     center: [Number; 2],
     sizes: [Number; 4],
     edge_on: [f64; 2],
@@ -235,6 +279,7 @@ impl Card {
             add_self: scalar("m_flAddSelfAmount", 0.0),
             desaturation: scalar("m_flDesaturation", 0.0),
             depth_bias: scalar("m_flDepthBias", 0.0),
+            visibility: Visibility::read(d),
             center: [scalar("m_flCenterXOffset", 0.0), scalar("m_flCenterYOffset", 0.0)],
             sizes: sizes.map(|(key, or)| scalar(key, or)),
             edge_on: [d.num("m_flStartFadeDot", 1.0), d.num("m_flEndFadeDot", 2.0)],
@@ -360,7 +405,8 @@ impl Card {
 
         let [least, fade, gone, most] = self.sizes.each_ref().map(of);
         put(&mut vertex, 0, &[least, fade, gone, most]);
-        put(&mut vertex, 16, &[-of(&self.depth_bias), of(&self.center[0]), of(&self.center[1]), self.rate as f32]);
+        let bias = of(&self.depth_bias) + of(&self.visibility.camera_bias);
+        put(&mut vertex, 16, &[-bias, of(&self.center[0]), of(&self.center[1]), self.rate as f32]);
         put(&mut vertex, 32, &[self.edge_on[0] as f32, self.edge_on[1] as f32, 1.0, 1.0]);
         put(&mut vertex, 48, &[0.0, 1.0, 0.0, 1.0]);
         put(&mut vertex, 176, &[WIDTH as f32, 1.0 / tall.max(1) as f32]);
@@ -411,7 +457,8 @@ impl Card {
     }
 
     fn sprite(&self, p: &Particle, s: &Scope, out: &mut Vec<u8>) {
-        let (radius, alpha) = (p.now.radius * self.radius.get(p, s), p.now.alpha * self.alpha.get(p, s));
+        let (va, vr) = self.visibility.scale(p.now.pos, s);
+        let (radius, alpha) = (p.now.radius * self.radius.get(p, s) * vr, p.now.alpha * self.alpha.get(p, s) * va);
         if radius <= 0.0 || alpha < DIMMEST {
             return;
         }
@@ -433,7 +480,8 @@ impl Card {
         let t = &self.trail;
         let way = p.now.prev - p.now.pos;
         let far = way.length();
-        let alpha = p.now.alpha * p.now.alpha2 * self.alpha.get(p, s);
+        let (va, vr) = self.visibility.scale(p.now.pos, s);
+        let alpha = p.now.alpha * p.now.alpha2 * self.alpha.get(p, s) * va;
         if far < 1e-6 || alpha < DIMMEST {
             return;
         }
@@ -444,7 +492,7 @@ impl Card {
             long *= (p.age / t.fade_in).min(1.0);
         }
         let long = long.max(t.least).min(t.most);
-        let wide = (p.now.radius * self.radius.get(p, s)).min(t.ratio * long);
+        let wide = (p.now.radius * self.radius.get(p, s) * vr).min(t.ratio * long);
         if long <= 0.0 || wide <= 0.0 {
             return;
         }
@@ -474,9 +522,13 @@ impl Card {
         let mut from = s.node().age * self.rope.scroll.system(s) / size + self.rope.offset.system(s);
         // the shader's numbers are single, and only the part of a whole turn matters
         from -= from.trunc();
-        let point = |p: &Particle| (p.now.pos, p.now.radius * self.radius.get(p, s));
+        let point = |p: &Particle| {
+            let (_, vr) = self.visibility.scale(p.now.pos, s);
+            (p.now.pos, p.now.radius * self.radius.get(p, s) * vr)
+        };
         let end = |p: &Particle| {
-            (self.color_of(p, s, WHITE), p.now.alpha * p.now.alpha2 * self.alpha.get(p, s))
+            let (va, _) = self.visibility.scale(p.now.pos, s);
+            (self.color_of(p, s, WHITE), p.now.alpha * p.now.alpha2 * self.alpha.get(p, s) * va)
         };
         let last = order.len() - 1;
         for (i, pair) in order.windows(2).enumerate() {
@@ -548,4 +600,104 @@ fn push(out: &mut Vec<u8>, parts: &[&[f64]]) {
 /// The renderers of a system as its file lists them.
 pub fn renderers(tree: &serde_json::Map<String, Value>) -> impl Iterator<Item = &serde_json::Map<String, Value>> {
     super::list(tree, "m_Renderers")
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::particle::math::Place;
+    use crate::particle::state::{Fields, World};
+    use crate::particle::value::Reading;
+
+    fn card_of(raw: Value) -> Card {
+        let reading = Reading::default();
+        Card::read(&Def { map: raw.as_object().unwrap(), reading: &reading }).unwrap().unwrap()
+    }
+
+    fn f32_at(bytes: &[u8], offset: usize) -> f32 {
+        f32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap())
+    }
+
+    #[test]
+    fn visibility_camera_bias_adds_to_depth_bias_for_sprites_trails_and_ropes() {
+        for class in ["C_OP_RenderSprites", "C_OP_RenderTrails", "C_OP_RenderRopes"] {
+            let card = card_of(json!({
+                "_class": class,
+                "m_flDepthBias": 3.0,
+                "VisibilityInputs": { "m_flCameraBias": 7.5 },
+            }));
+            let mut world = World::new(1);
+            world.nodes.push(Default::default());
+            let scope = Scope { world: &mut world, me: 0, dt: 0.05, strength: 1.0 };
+            let (_, vertex) = card.constants(&scope, 1);
+            assert!((f32_at(&vertex, 16) + 10.5).abs() < 1e-5, "{class}: {}", f32_at(&vertex, 16));
+        }
+    }
+
+    #[test]
+    fn visibility_distance_scales_alpha_and_radius_for_sprites_trails_and_ropes() {
+        let vis = json!({
+            "m_flDistanceInputMin": 2000.0,
+            "m_flDistanceInputMax": 1500.0,
+            "m_flAlphaScaleMin": 0.2,
+            "m_flAlphaScaleMax": 1.0,
+            "m_flRadiusScaleMin": 0.5,
+            "m_flRadiusScaleMax": 1.0,
+            "m_flProxyRadius": 8.0,
+            "m_flInputMin": 1.0,
+        });
+        let sprite = card_of(json!({ "_class": "C_OP_RenderSprites", "VisibilityInputs": vis }));
+        let trail = card_of(json!({ "_class": "C_OP_RenderTrails", "VisibilityInputs": vis }));
+        let rope = card_of(json!({ "_class": "C_OP_RenderRopes", "VisibilityInputs": vis }));
+        let cp_sprite = card_of(json!({
+            "_class": "C_OP_RenderSprites",
+            "VisibilityInputs": {
+                "m_flDistanceInputMin": 1200.0,
+                "m_flDistanceInputMax": 1000.0,
+                "m_flRadiusScaleMin": 0.0,
+                "m_nCPin": 1,
+            },
+        }));
+
+        let f = Fields { pos: v3(0.0, 0.0, 0.0), prev: v3(-10.0, 0.0, 0.0), radius: 20.0, alpha: 1.0, ..Default::default() };
+        let p0 = Particle::new(f, 0, 0.5);
+        let p1 = Particle::new(Fields { pos: v3(50.0, 0.0, 0.0), ..f }, 1, 0.5);
+
+        let mut world = World::new(1);
+        world.nodes.push(Default::default());
+        world.camera = v3(0.0, 0.0, 1750.0);
+        let mut out = Vec::new();
+        {
+            let scope = Scope { world: &mut world, me: 0, dt: 0.05, strength: 1.0 };
+            assert_eq!(sprite.fill(std::slice::from_ref(&p0), &scope, &mut out), 1);
+            // sprite alpha at byte 44 (loc 3.w), radius at byte 72 (loc 5.w)
+            assert!((f32_at(&out, 44) - 0.6).abs() < 1e-4, "sprite alpha={}", f32_at(&out, 44));
+            assert!((f32_at(&out, 72) - 15.0).abs() < 1e-4, "sprite radius={}", f32_at(&out, 72));
+
+            assert_eq!(trail.fill(std::slice::from_ref(&p0), &scope, &mut out), 1);
+            // line alpha at byte 44, point[0] width at byte 60
+            assert!((f32_at(&out, 44) - 0.6).abs() < 1e-4, "trail alpha={}", f32_at(&out, 44));
+            assert!((f32_at(&out, 60) - 15.0).abs() < 1e-4, "trail radius={}", f32_at(&out, 60));
+
+            assert_eq!(rope.fill(&[p0.clone(), p1], &scope, &mut out), 1);
+            assert!((f32_at(&out, 44) - 0.6).abs() < 1e-4, "rope alpha={}", f32_at(&out, 44));
+            assert!((f32_at(&out, 76) - 15.0).abs() < 1e-4, "rope radius={}", f32_at(&out, 76));
+        }
+
+        // m_nCPin measures distance to CP 1 rather than particle position: far CP 1 hides the card
+        world.camera = v3(0.0, 0.0, 0.0);
+        world.points.insert(1, Place { at: v3(0.0, 0.0, 1500.0), ..Default::default() });
+        let scope = Scope { world: &mut world, me: 0, dt: 0.05, strength: 1.0 };
+        assert_eq!(cp_sprite.fill(std::slice::from_ref(&p0), &scope, &mut out), 0);
+
+        // pixel visibility fields alone (no distance inputs) keep the card fully visible
+        let pixel_only = card_of(json!({
+            "_class": "C_OP_RenderSprites",
+            "VisibilityInputs": { "m_flProxyRadius": 8.0, "m_flInputMin": 1.0, "m_flAlphaScaleMin": 0.0 },
+        }));
+        assert_eq!(pixel_only.fill(&[p0], &scope, &mut out), 1);
+        assert!((f32_at(&out, 44) - 1.0).abs() < 1e-4);
+    }
 }
