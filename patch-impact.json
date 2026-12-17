@@ -1,7 +1,8 @@
 {
   "format": 1,
-  "last": {"build":7037,"sha":"ba87ffd5ee59a7e744ad700e259c3902a7032c6b"},
+  "last": {"build":7038,"sha":"15d26bba686c7c9de9f02a3ead5484dd23653fd7"},
   "builds": [
+    {"build":7038,"date":"2026-12-17T23:02:52Z","mods":[["parts","Material You Interface 0.1",null,1,0,1,0]]},
     {
       "build": 7033,
       "date": "2026-12-14T23:53:57Z",
