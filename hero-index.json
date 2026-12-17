@@ -1,6 +1,6 @@
 {
   "heroes": 154,
-  "mods": 2575,
+  "mods": 2577,
   "byHero": {
     "abaddon": {
       "name": "Abaddon",
@@ -1179,6 +1179,7 @@
         {"name":"Keeper of the Light Frostbloom","categoryId":"hero-items","styleLabel":null,"slots":["weapon"]},
         {"name":"Keeper Of The Light Invisible Horse","categoryId":"heroes","styleLabel":null,"slots":["misc","mount"]},
         {"name":"Keeper of the Light Keeper Knight of the Light","categoryId":"heroes","styleLabel":null,"slots":["legs","head","mount","weapon","belt"]},
+        {"name":"Keeper Of The Light Kinetic Gem","categoryId":"heroes","styleLabel":null,"slots":["head","mount","weapon","misc"]},
         {"name":"Keeper of the Light Northlight Illuminance","categoryId":"herofx","styleLabel":null,"slots":[]},
         {"name":"Keeper of the Light Professor Lucien Brightmoor","categoryId":"heroes","styleLabel":null,"slots":["legs","head","mount","weapon","belt"]},
         {"name":"Keeper of the Light Prominence","categoryId":"hero-items","styleLabel":null,"slots":["weapon"]},
@@ -1281,6 +1282,7 @@
         {"name":"Legion Commander Nero","categoryId":"heroes","styleLabel":null,"slots":["arms","back","head","shoulder","weapon","misc","legs"]},
         {"name":"Legion Commander Persona","categoryId":"heroes","styleLabel":null,"slots":["arms","back","head","shoulder","weapon","legs"]},
         {"name":"Legion Commander Satanic Dualist","categoryId":"heroes","styleLabel":null,"slots":["head","shoulder","arms","back","weapon","legs"]},
+        {"name":"Legion Commander Skin","categoryId":"heroes","styleLabel":null,"slots":[]},
         {"name":"Legion Commander Sorla Khan","categoryId":"heroes","styleLabel":null,"slots":["arms","back","head","shoulder","weapon","legs","misc"]},
         {"name":"Legion Commander Valkyrie of the Remains","categoryId":"heroes","styleLabel":null,"slots":["arms","back","head","shoulder","weapon"]},
         {"name":"Purple Legion Commander","categoryId":"heroes","styleLabel":null,"slots":["arms","back","head","shoulder","weapon","legs"]},

@@ -3,6 +3,9 @@
     {
       "id": "backgrounds",
       "mods": [
+        {"name":"Cineris Somnia","styleLabel":"1","group":null,"image":{"src":"/mods/cineris-somnia-1.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1797498245},
+        {"name":"Cineris Somnia","styleLabel":"2","group":null,"image":{"src":"/mods/cineris-somnia-2.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1797498245},
+        {"name":"Cineris Somnia","styleLabel":"3","group":null,"image":{"src":"/mods/cineris-somnia-3.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1797498245},
         {"name":"Elfen Lied","styleLabel":null,"group":null,"image":{"src":"/mods/elfen-lied.webp","width":854,"height":480},"author":"dispxrsion","authorUrl":"https://t.me/quizorqq","date":1797403831},
         {"name":"Eve","styleLabel":null,"group":null,"image":{"src":"/mods/eve.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1797403831},
         {"name":"Girl2","styleLabel":null,"group":null,"image":{"src":"/mods/girl2.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1797403831},
@@ -3871,7 +3874,19 @@
     {
       "id": "hero-sounds",
       "mods": [
-        {"name":"Bex Bogg Box","styleLabel":null,"group":null,"image":{"src":"/mods/bex-bogg-box.webp","width":854,"height":480},"author":"Липтон 7319","authorUrl":null,"date":1797318391},
+        {"name":"Bex Bogg Box","styleLabel":null,"group":null,"image":{"src":"/mods/bex-bogg-box.webp","width":854,"height":480},"author":"Липтон 7319","authorUrl":null,"date":1797498245},
+        {
+          "name": "Dark Willow Fanat Vocaloidov",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/dark-willow-fanat-vocaloidov.webp","width":854,"height":480},
+          "author": "WhyVermut",
+          "authorUrl": null,
+          "date": 1797498245
+        },
+        {"name":"Marci Jotaro","styleLabel":null,"group":null,"image":{"src":"/mods/marci-jotaro.webp","width":854,"height":480},"author":"Липтон 7319","authorUrl":null,"date":1797498245},
+        {"name":"Mars Gladiator","styleLabel":null,"group":null,"image":{"src":"/mods/mars-gladiator.webp","width":854,"height":480},"author":"Липтон 7319","authorUrl":null,"date":1797498245},
+        {"name":"Techies Fart","styleLabel":null,"group":null,"image":{"src":"/mods/techies-fart.webp","width":854,"height":480},"author":"Липтон 7319","authorUrl":null,"date":1797498245},
         {"name":"Largo Lag","styleLabel":null,"group":null,"image":{"src":"/mods/largo-lag.webp","width":854,"height":480},"author":"Липтон 7319","authorUrl":null,"date":1797318391},
         {
           "name": "Spirit Breaker Byxanter",
@@ -4653,6 +4668,24 @@
       "id": "parts",
       "mods": [
         {
+          "name": "Cursed Play Button",
+          "styleLabel": null,
+          "group": "play-button",
+          "image": {"src":"/mods/cursed-play-button.webp","width":854,"height":480},
+          "author": "YZT",
+          "authorUrl": "https://t.me/YZTdota",
+          "date": 1797498245
+        },
+        {
+          "name": "White Play Button",
+          "styleLabel": null,
+          "group": "play-button",
+          "image": {"src":"/mods/white-play-button.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1797498245
+        },
+        {
           "name": "Grey Play Button",
           "styleLabel": null,
           "group": "play-button",
@@ -4779,24 +4812,6 @@
           "author": "Swin-РукаBlood",
           "authorUrl": "https://discord.gg/SCnUSB4j6S",
           "date": 1796400654
-        },
-        {
-          "name": "White Play Button",
-          "styleLabel": null,
-          "group": "play-button",
-          "image": {"src":"/mods/white-play-button.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1796303944
-        },
-        {
-          "name": "Cursed Play Button",
-          "styleLabel": null,
-          "group": "play-button",
-          "image": {"src":"/mods/cursed-play-button.webp","width":854,"height":480},
-          "author": "YZT",
-          "authorUrl": "https://t.me/YZTdota",
-          "date": 1796303910
         },
         {
           "name": "Play Red",
