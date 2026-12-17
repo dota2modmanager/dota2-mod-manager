@@ -118,13 +118,20 @@ pub(crate) fn pack(o: &Owner, v: Value) -> Value {
     o.core().large.pack(v, now)
 }
 
-/// What the hero wears in `slots`, and the game's pak to read it from: for the renderer in the shell
-/// (src-tauri/src/render3d.rs), which needs no exported models.
+/// What the hero wears in `slots`, who can stand next to him, and the game's pak to read it
+/// all from.
+pub struct StagedHero {
+    pub plan: crate::hero_preview::Plan,
+    pub beside: Vec<crate::hero_companions::Beside>,
+    pub pak: Arc<crate::vpk::Index>,
+}
+
+/// The hero for a renderer that needs no exported models.
 pub fn staged_for(
     o: &Owner,
     hero: &str,
     slots: &[Value],
-) -> Result<(crate::hero_preview::Plan, Arc<crate::vpk::Index>), String> {
+) -> Result<StagedHero, String> {
     let i = inputs(o);
     crate::hero_pedestals::set_preview_ask(crate::hero_pedestals::PedestalAsk::of(&o.core().settings));
     let (Some(text), Some(ix)) = (i.text, i.index) else { return Err("no game".into()) };
@@ -135,7 +142,8 @@ pub fn staged_for(
     };
     let log = |m: &str| o.diag(m);
     let (plan, _) = crate::hero_preview_staged::staged(&text.0, &game, &i.library, hero, slots, &log)?;
-    Ok((plan, ix))
+    let beside = crate::hero_companions::beside(&text.0, &game, &i.library, hero, slots, &plan)?;
+    Ok(StagedHero { plan, beside, pak: ix })
 }
 
 /// The layers of a hero a colour can be picked for. Finding them reads hundreds of files, a colour

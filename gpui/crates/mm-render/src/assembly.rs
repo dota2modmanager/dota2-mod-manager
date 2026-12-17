@@ -513,7 +513,7 @@ fn attributes(
 /// state for every variant, so the game sets it by the material's switches.
 fn state(material: &Material, viewport: [f32; 4]) -> State {
     let on = |name: &str| material.switch(name) != 0;
-    let over = |to| Blend { color: [vk::BlendFactor::SRC_ALPHA, to], alpha: [vk::BlendFactor::SRC_ALPHA, to] };
+    let over = |to| Blend { op: vk::BlendOp::ADD, color: [vk::BlendFactor::SRC_ALPHA, to], alpha: [vk::BlendFactor::SRC_ALPHA, to] };
     let blend = if on("F_ADDITIVE_BLEND") {
         Some(over(vk::BlendFactor::ONE))
     } else if on("F_TRANSLUCENT") {

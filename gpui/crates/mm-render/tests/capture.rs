@@ -388,7 +388,7 @@ fn a_planned_hero_is_drawn_again_and_again() {
         let (plan, _) = staged(&text, &table, &[], hero, &[], &|m| panic!("{m}")).unwrap();
         let planned = start.elapsed();
         // particles go on by themselves, and the backdrop covers everything
-        let still = Dress { effects: vec![], ground: vec![], backdrop: None, ..dress(&plan, &files, &[]) };
+        let still = Dress { effects: vec![], ground: vec![], backdrop: None, ..dress(&plan, &[], &files, &[]) };
         let mut viewer = Viewer::open(gpu.clone(), &files, &mut library, &still).unwrap();
         println!("{hero}: planned in {planned:.0?}, open in {:.0?}", start.elapsed());
         let everything = plan.parts.len() + 2;

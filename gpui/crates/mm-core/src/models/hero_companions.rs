@@ -8,12 +8,17 @@
 //! ward), not a creature, and does not stand beside him. Each stands in its loadout, or its idle,
 //! as the hero does.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+use indexmap::IndexMap;
 use regex::bytes::Regex;
 use serde::Serialize;
+use serde_json::Value;
 
+use crate::hero_preview::{Game, Plan};
+use crate::hero_preview_picks as picks;
 use crate::loadout_resources::{loadout_models, Exporter, Wanted};
 use crate::model_glb::Clips;
 use crate::model_loadout as loadout;
@@ -176,6 +181,156 @@ fn found(
     out
 }
 
+/// One who stands next to the hero, for a renderer that reads the game's models itself.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Beside {
+    pub model: String,
+    pub clip: Option<String>,
+    /// An item worn or tried on is nothing but this creature.
+    pub picked: bool,
+    /// The item's effects on it, and the ones it has in place of the model's own.
+    pub fx: Vec<String>,
+    pub replacements: IndexMap<String, String>,
+}
+
+/// What an item makes of one of the hero's forms or creatures.
+#[derive(Debug, Clone, PartialEq)]
+struct Swap {
+    /// The unit's name, or the model of the form.
+    of: String,
+    to: Beside,
+}
+
+/// The creatures and forms the items in `slots` change: "entity_model" names the unit (Warlock's
+/// golem, Venomancer's ward), "hero_model_change" the form (Lone Druid's bear, Undying's golem).
+fn swaps(text: &[u8], slots: &[Value], library: &[Value], persona: bool) -> Result<Vec<Swap>, String> {
+    let name = |s: &Value| s.get("slot").and_then(Value::as_str).map(str::to_string).unwrap_or_default();
+    let tried = |slot: &str| slots.iter().any(|s| name(s) == slot && s.get("tryOn").is_some_and(crate::js::truthy));
+    let on = |r: &&Value| {
+        r.get("categoryId").and_then(Value::as_str) == Some("cosmetic") && r.get("enabled") != Some(&Value::Bool(false))
+    };
+    let installed: Vec<Value> = library.iter().filter(on).cloned().collect();
+    let places = crate::schema::places_of(text).map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for worn in picks::preview_equipment(text, &installed, slots)? {
+        let slot = name(&worn);
+        // a persona has creatures of its own, the hero's are not beside it and the other way round
+        let other = slot.contains("_persona_") != persona && !(tried(&slot) && !persona);
+        if other || !slots.iter().any(|s| name(s) == slot) {
+            continue;
+        }
+        let Some(&(start, _)) = worn.get("itemId").map(crate::js::string).and_then(|id| places.get(&id)) else { continue };
+        // most items have no block of visuals at all
+        let visuals = crate::item_builder::item_visuals(text, start).map_err(|e| e.to_string())?;
+        let visuals = visuals.filter(|v| !v.is_empty()).unwrap_or_else(|| b"\"visuals\" { }".to_vec());
+        let style = worn.get("effectId").and_then(Value::as_str).map_or(0, crate::item_builder_styles::style_of);
+        let visuals = crate::item_builder_styles::with_style(&visuals, style).map_err(|e| e.to_string())?.0;
+        let fields = crate::schema::item_fields(text, start).map_err(|e| e.to_string())?;
+        let own = fields.iter().find(|(k, v)| k == "model_player" && !v.is_empty()).map(|(_, v)| norm(v));
+        let summon = slot.rsplit(':').next().is_some_and(|s| s.starts_with("summon"));
+        let to = |model: String, fx: Vec<String>| Beside {
+            model,
+            clip: None,
+            picked: summon || own.is_none(),
+            fx,
+            replacements: picks::preview_particle_replacements(&visuals, false).unwrap_or_default(),
+        };
+        let fx = crate::particle_spec::item_particles(&visuals);
+        let mut some = false;
+        for m in picks::modifiers(&visuals)? {
+            let of = m.get("asset").map(|a| norm(a)).unwrap_or_default();
+            let model = m.get("modifier").map(|a| norm(a)).filter(|m| m.ends_with(".vmdl"));
+            let creature = match m.get("type").map(String::as_str) {
+                Some("entity_model") => !of.starts_with("npc_dota_hero_"),
+                Some("hero_model_change") => true,
+                _ => false,
+            };
+            let plain = m.get("style").is_none_or(|s| s == "0");
+            if let Some(model) = model.filter(|_| creature && plain) {
+                some = true;
+                out.push(Swap { of, to: to(model, if own.is_none() { fx.clone() } else { vec![] }) });
+            }
+        }
+        // a spirit that is the item's own model, whatever unit it is
+        if let Some(model) = own.clone().filter(|_| summon && !some) {
+            out.push(Swap { of: String::new(), to: to(model, fx) });
+        }
+    }
+    Ok(out)
+}
+
+/// The model of each unit, by its name.
+fn unit_models(units: &[u8]) -> HashMap<String, String> {
+    static LINE: OnceLock<Regex> = OnceLock::new();
+    let line = LINE.get_or_init(|| Regex::new(r#"^\s*"([^"]+)"(?:\s+"([^"]*)")?"#).unwrap());
+    let (mut out, mut depth, mut unit) = (HashMap::new(), 0, String::new());
+    for l in units.split(|b| *b == b'\n') {
+        let word = |i| line.captures(l).and_then(|c| Some(norm(&String::from_utf8_lossy(c.get(i)?.as_bytes()))));
+        match (depth, word(1), word(2)) {
+            (1, Some(name), None) => unit = name,
+            (2, Some(key), Some(model)) if key == "model" => {
+                out.entry(unit.clone()).or_insert(model);
+            }
+            _ => {}
+        }
+        let code = l.trim_ascii_start();
+        if code.starts_with(b"{") {
+            depth += 1;
+        } else if code.starts_with(b"}") {
+            depth -= 1;
+        }
+    }
+    out
+}
+
+/// The creatures in the looks the items give them, those an item was chosen for first.
+fn changed(mut list: Vec<(String, bool)>, swaps: Vec<Swap>, units: &HashMap<String, String>) -> Vec<Beside> {
+    let mut out: Vec<Beside> = Vec::new();
+    for Swap { of, to } in swaps {
+        let stock = units.get(&of).unwrap_or(&of);
+        let at = match of.is_empty() {
+            true => list.iter().position(|(_, unit)| *unit),
+            false => list.iter().position(|(m, _)| m == stock),
+        };
+        let stands = at.map(|at| list.remove(at)).is_some() || to.picked;
+        if stands && !out.iter().any(|b| b.model == to.model) {
+            out.push(to);
+        }
+    }
+    out.extend(list.into_iter().map(|(model, _)| Beside { model, ..Beside::default() }));
+    out.sort_by_key(|b| !b.picked);
+    out.truncate(MOST);
+    out
+}
+
+/// All who can stand next to him as `plan` dresses him in `slots`.
+pub fn beside(
+    text: &[u8],
+    game: &Game,
+    library: &[Value],
+    hero: &str,
+    slots: &[Value],
+    plan: &Plan,
+) -> Result<Vec<Beside>, String> {
+    let full = if hero.starts_with("npc_dota_hero_") { hero.to_string() } else { format!("npc_dota_hero_{hero}") };
+    let own = norm(&crate::item_builder_assets::hero_model_path(game.read, &full)?);
+    let folder = |m: &str| m.rsplit_once('/').map(|(f, _)| f.to_string());
+    let persona = plan.body.starts_with("models/heroes/") && folder(&plan.body) != folder(&own);
+    let worn: Vec<String> = plan.parts.iter().map(|x| x.model.clone()).collect();
+    let list = found(game.read, game.has, hero, &plan.body, &worn);
+    let units = unit_models(&(game.read)("scripts/npc/npc_units.txt").unwrap_or_default());
+    let all = changed(list, swaps(text, slots, library, persona)?, &units);
+    let file = |m: &str| (game.read)(&format!("{m}_c"));
+    Ok(all
+        .into_iter()
+        .filter_map(|b| {
+            let file = file(&b.model)?;
+            // the form the hero is in is not next to him
+            (b.model != plan.body).then(|| Beside { clip: stance(Some(&file)), ..b })
+        })
+        .collect())
+}
+
 /// What a companion stands in: its loadout, else its idle.
 fn stance(file: Option<&[u8]>) -> Option<String> {
     let seqs = loadout::model_sequences(file);
@@ -282,5 +437,30 @@ mod tests {
             companion_models(&read, &has, "lone_druid", body, &[], Some(panda)),
             vec!["models/heroes/lone_druid/true_form.vmdl", panda]
         );
+    }
+
+    fn creature(model: &str, picked: bool) -> Beside {
+        Beside { model: model.into(), picked, ..Beside::default() }
+    }
+
+    #[test]
+    fn a_unit_is_known_by_its_model() {
+        let units = b"\"DOTAUnits\"\n{\n\t\"Version\"\t\"1\"\n\t// a golem\n\t\"npc_golem\"\n\t{\n\t\t\"Model\"\t\"models/Golem.vmdl\"\n\t\t\"Wear\"\n\t\t{\n\t\t\t\"Model\"\t\"models/hat.vmdl\"\n\t\t}\n\t}\n}\n";
+        assert_eq!(unit_models(units), HashMap::from([("npc_golem".into(), "models/golem.vmdl".into())]));
+    }
+
+    #[test]
+    fn a_chosen_creature_takes_the_place_of_its_own_unit_and_comes_first() {
+        let units = HashMap::from([("npc_bear".to_string(), "bear.vmdl".to_string())]);
+        let list = || vec![("form.vmdl".to_string(), false), ("bear.vmdl".to_string(), true)];
+        let swap = |of: &str, to: &str, picked| Swap { of: of.into(), to: creature(to, picked) };
+        let got = changed(list(), vec![swap("npc_bear", "panda.vmdl", true)], &units);
+        assert_eq!(got, [creature("panda.vmdl", true), creature("form.vmdl", false)]);
+        // a ward is not among those who stand there, and is seen all the same when it was chosen
+        let got = changed(list(), vec![swap("npc_ward", "ward.vmdl", true)], &units);
+        assert_eq!(got.iter().map(|b| b.model.as_str()).collect::<Vec<_>>(), ["ward.vmdl", "form.vmdl", "bear.vmdl"]);
+        // an arcana changes the form he turns into, but is not that form
+        let got = changed(list(), vec![swap("form.vmdl", "demon.vmdl", false), swap("npc_x", "x.vmdl", false)], &units);
+        assert_eq!(got, [creature("demon.vmdl", false), creature("bear.vmdl", false)]);
     }
 }

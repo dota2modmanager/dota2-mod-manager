@@ -58,8 +58,16 @@ fn sampler(address: vk::SamplerAddressMode, filter: vk::Filter) -> Sampler {
 fn blend(over: Over) -> Blend {
     use vk::BlendFactor as F;
     match over {
-        Over::Alpha(_) => Blend { color: [F::ONE, F::ONE_MINUS_SRC_ALPHA], alpha: [F::ONE, F::ONE_MINUS_SRC_ALPHA] },
-        Over::Modulate => Blend { color: [F::DST_COLOR, F::SRC_COLOR], alpha: [F::ZERO, F::ONE] },
+        Over::Alpha(_) => Blend {
+            op: vk::BlendOp::ADD,
+            color: [F::ONE, F::ONE_MINUS_SRC_ALPHA],
+            alpha: [F::ONE, F::ONE_MINUS_SRC_ALPHA],
+        },
+        Over::Modulate => {
+            Blend { op: vk::BlendOp::ADD, color: [F::DST_COLOR, F::SRC_COLOR], alpha: [F::ZERO, F::ONE] }
+        }
+        // the factors have no say in it
+        Over::Lighten => Blend { op: vk::BlendOp::MAX, color: [F::ONE, F::ONE], alpha: [F::ONE, F::ONE] },
     }
 }
 

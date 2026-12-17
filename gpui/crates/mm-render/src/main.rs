@@ -3,7 +3,7 @@
 //! ```text
 //! mm-render replay <folder of tools/re/rd_bundle.py> <out.png> [--until <event>] [--size WxH]
 //! mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] [--effect <file.vpcf>] ...
-//! mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>] [--mod <pak>] ...
+//! mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>] [--beside all] [--mod <pak>] ...
 //! mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>]
 //! mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
 //! mm-render gpu
@@ -15,6 +15,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
+use mm_core::hero_companions::beside;
 use mm_core::hero_preview::Game;
 use mm_core::hero_preview_staged::staged;
 use mm_core::vpk::Index;
@@ -89,6 +90,7 @@ fn hero(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
 /// The hero as the item builder dresses it: its own items, and those picked in their place.
 fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
     let (mut slots, mut gems, mut seconds, mut mods) = (Vec::new(), Vec::new(), 0.0, Vec::new());
+    let mut everyone = false;
     let short = name.trim_start_matches("npc_dota_hero_");
     for pair in rest.chunks(2) {
         match pair {
@@ -96,8 +98,10 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
             ["--pick", v] => {
                 let (slot, item) = v.split_once('=').ok_or(USAGE)?;
                 let (item, effect) = item.split_once('+').unwrap_or((item, ""));
-                slots.push(json!({ "slot": format!("{short}:{slot}"), "tryOn": { "itemId": item, "effectId": effect } }));
+                slots.push(json!({ "slot": format!("item:{short}:{slot}"), "tryOn": { "itemId": item, "effectId": effect } }));
             }
+            // his other forms and his creatures too
+            ["--beside", v] => everyone = *v == "all",
             ["--mod", v] => mods.push(Index::open(Path::new(v))?),
             ["--gem", v] => {
                 let (set, hex) = v.split_once('=').ok_or(USAGE)?;
@@ -119,10 +123,14 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
     let all =
         Game { read: files.game, has: &|p| mods.iter().chain([&pak]).any(|m| m.has(p)), paths: &|| pak.paths().map(String::from).collect() };
     let (plan, _) = staged(&text, &all, &[], name, &slots, &|line| eprintln!("{line}"))?;
+    let mut near = beside(&text, &all, &[], name, &slots, &plan)?;
+    if !everyone {
+        near.retain(|b| b.picked);
+    }
     let (width, height) = (1920, 1020);
     let viewport = [0.0, 0.0, width as f32, height as f32];
     let scene = with_gems(&files, &gems, |files| {
-        let dress = dress(&plan, files, &gems);
+        let dress = dress(&plan, &near, files, &gems);
         println!("{} items, {} effects", dress.items.len(), dress.effects.len());
         for fx in &dress.effects {
             println!("part {}: {}", fx.part, fx.def["path"].as_str().unwrap_or("?"));

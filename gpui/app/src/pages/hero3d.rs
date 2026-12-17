@@ -89,6 +89,8 @@ pub(super) enum Subject {
         slots: Vec<Value>,
         gems: Vec<Gem>,
         paint: Option<Paint>,
+        /// His other forms and his creatures next to him; None for the one his summon slot has on.
+        beside: Option<bool>,
         #[expect(dead_code, reason = "read through Debug: the core reads these itself, so only their change matters")]
         kept: Kept,
     },
@@ -165,6 +167,8 @@ pub(super) struct Opened {
     models: (Vec<String>, usize),
     /// It drew nothing a person would see.
     empty: bool,
+    /// There are some who can stand next to the hero, and they do.
+    beside: Option<bool>,
 }
 
 pub(super) struct Shot {
@@ -211,6 +215,9 @@ pub struct Hero3d {
     missing: Vec<String>,
     models: (Vec<String>, usize),
     empty: bool,
+    /// Whose creatures the player wanted there or gone.
+    wants_beside: Option<(String, bool)>,
+    beside: Option<bool>,
     prepared: bool,
     keys: Keys,
     focus: Option<FocusHandle>,
@@ -404,9 +411,9 @@ impl Workshop {
         let prepared = started.elapsed();
         let read: ReadGame;
         let (mut plan, mut props, mut gems, mut models) = (None, (vec![], vec![]), &[][..], (vec![], 0));
-        let mut painted = None;
+        let (mut painted, mut near, mut stand) = (None, vec![], None);
         match subject {
-            Subject::Hero { hero, slots, gems: set, paint, .. } => {
+            Subject::Hero { hero, slots, gems: set, paint, beside, .. } => {
                 if let Some(Paint { values, worn, .. }) = paint {
                     let of = (hero.clone(), worn.clone());
                     if self.layers.as_ref().is_none_or(|l| l.0 != of) {
@@ -418,8 +425,16 @@ impl Workshop {
                 } else {
                     self.layers = None;
                 }
-                let (staged, pak) = owner_preview3d::staged_for(owner, hero, slots)?;
-                (plan, gems) = (Some(staged), set);
+                let owner_preview3d::StagedHero { plan: staged, beside: mut all, pak } =
+                    owner_preview3d::staged_for(owner, hero, slots)?;
+                let some = !all.is_empty();
+                match beside {
+                    Some(true) => {}
+                    Some(false) => all.clear(),
+                    None => all.retain(|b| b.picked),
+                }
+                stand = some.then_some(!all.is_empty());
+                (plan, gems, near) = (Some(staged), set, all);
                 read = Box::new(move |p| pak.read(p).ok().flatten());
             }
             Subject::Mod { category, file, hero } => {
@@ -450,7 +465,7 @@ impl Workshop {
         let viewer = with_gems(&files, gems, |files| {
             with_paint(files, painted.as_ref(), |files| {
                 let dress = match &plan {
-                    Some(plan) => loadout::dress(plan, files, gems),
+                    Some(plan) => loadout::dress(plan, &near, files, gems),
                     None => prop::dress(&props.0, &props.1, files),
                 };
                 Viewer::open(gpu, files, library, &dress)
@@ -475,6 +490,7 @@ impl Workshop {
             missing: viewer.missing().to_vec(),
             models,
             empty: viewer.is_empty(),
+            beside: stand,
         };
         log::info!(
             "render3d: {name} opened in {} ms (shaders {}, plan {})",
@@ -625,6 +641,7 @@ impl Shell {
             self.hero3d.yaw = 0.;
             self.hero3d.motion.clear();
             (self.hero3d.speed, self.hero3d.empty) = (0., false);
+            self.hero3d.beside = None;
         }
         self.hero3d.want = Some(want);
         self.hero3d.generation += 1;
@@ -643,7 +660,7 @@ impl Shell {
                 match r {
                     Ok(o) => {
                         let mut orbit = Orbit::new(o.camera);
-                        if let Some(now) = this.hero3d.orbit.as_ref() {
+                        if let Some(now) = this.hero3d.orbit.as_ref().filter(|o| !o.is_home()) {
                             orbit.restore(now.state());
                         }
                         this.hero3d.orbit = Some(orbit);
@@ -655,6 +672,7 @@ impl Shell {
                         this.hero3d.missing = o.missing;
                         this.hero3d.models = o.models;
                         this.hero3d.empty = o.empty;
+                        this.hero3d.beside = o.beside;
                         this.hero3d.status = Status::Shown;
                         this.hero3d.motion_from.get_or_insert_with(Instant::now);
                         this.hero3d.waiting = false;
@@ -795,7 +813,8 @@ impl Shell {
         let paint = self.paint.is_open().then(|| Paint { values: self.paint.values(), worn: self.paint.worn.clone(), art: self.paint.art_version });
         // a drawing on a texture shows with no colour picked
         let paint = paint.filter(|p| !p.values.is_empty() || !self.paint.model.art_keys.is_empty());
-        let subject = Subject::Hero { hero: hero.to_string(), slots: slots_of(self, hero), gems: gems_of(self, hero), paint, kept: kept_of(self, hero) };
+        let beside = self.hero3d.wants_beside.as_ref().filter(|w| w.0 == hero).map(|w| w.1);
+        let subject = Subject::Hero { hero: hero.to_string(), slots: slots_of(self, hero), gems: gems_of(self, hero), paint, beside, kept: kept_of(self, hero) };
         self.stage3d(subject, fallback, Look { note: L!("Читаю героя и шейдеры из игры…"), cover: false }, window, cx)
     }
 
@@ -1006,6 +1025,15 @@ impl Shell {
                 cx.notify();
             }),
         );
+        let beside = h.beside.map(|on| {
+            let kind = if on { Btn::Primary } else { Btn::Ghost };
+            btn("hero3dBeside", kind, Size::Sm, Some("pets"), L!("Облики и призывы")).on_click(cx.listener(move |this, _, _, cx| {
+                this.hero3d.wants_beside = this.hero3d.want.as_ref().map(|w| (w.0.clone(), !on));
+                // the camera finds its place for those who are there now
+                this.hero3d.orbit = None;
+                cx.notify();
+            }))
+        });
         // "models/props_gameplay/default_ward.vmdl" as "default ward"
         let name = |m: &String| m.rsplit('/').next().unwrap_or(m).trim_end_matches(".vmdl").replace('_', " ");
         let (models, shown) = (&h.models.0, h.models.1);
@@ -1026,6 +1054,7 @@ impl Shell {
             .items_start()
             .gap_2()
             .children(picker)
+            .children(beside)
             .child(div().flex_1().min_w_0().flex().flex_wrap().gap_1().children(tabs))
             .child(home)
             .into_any_element()
