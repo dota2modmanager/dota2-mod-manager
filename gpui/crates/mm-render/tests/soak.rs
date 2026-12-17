@@ -126,7 +126,7 @@ fn viewer_soak_does_not_leak_or_grow() {
     for round in 1..=3 {
         let mut peak_gpu = (0usize, 0u64);
         for (hero, plan) in &plans {
-            let mut viewer = Viewer::open(gpu.clone(), &files, &mut library, &dress(plan, &files, &[]))
+            let mut viewer = Viewer::open(gpu.clone(), &files, &mut library, &dress(plan, &[], &files, &[]))
                 .unwrap_or_else(|e| panic!("round {round} {hero}: {e}"));
             draw_frames(&mut viewer, &sizes, 10).unwrap_or_else(|e| panic!("round {round} {hero}: {e}"));
             let live = gpu.allocations();
@@ -152,7 +152,7 @@ fn viewer_soak_does_not_leak_or_grow() {
 
     let (repeat_hero, repeat_plan) = &plans[0];
     for i in 0..REPEAT_COUNT {
-        let mut viewer = Viewer::open(gpu.clone(), &files, &mut library, &dress(repeat_plan, &files, &[]))
+        let mut viewer = Viewer::open(gpu.clone(), &files, &mut library, &dress(repeat_plan, &[], &files, &[]))
             .unwrap_or_else(|e| panic!("repeat {i} {repeat_hero}: {e}"));
         draw_frames(&mut viewer, &sizes, 2).unwrap_or_else(|e| panic!("repeat {i} {repeat_hero}: {e}"));
         drop(viewer);
@@ -203,7 +203,7 @@ fn viewer_handles_extreme_and_changing_sizes() {
 
     let gpu = Arc::new(Gpu::open().unwrap());
     let mut library = Library::default();
-    let mut viewer = Viewer::open(gpu.clone(), &files, &mut library, &dress(&plan, &files, &[])).unwrap();
+    let mut viewer = Viewer::open(gpu.clone(), &files, &mut library, &dress(&plan, &[], &files, &[])).unwrap();
 
     let shot_at = |viewer: &Viewer, width: u32, height: u32, i: u32| Shot {
         clip: None,
