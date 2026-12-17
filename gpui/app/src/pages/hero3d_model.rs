@@ -4,6 +4,8 @@
 
 use std::time::{Duration, Instant};
 
+use crate::smooth_scroll::NOTCH_PX;
+
 pub type Point = [f32; 3];
 
 const RADIANS: f32 = std::f32::consts::PI / 180.;
@@ -18,15 +20,17 @@ pub const BEAT: Duration = Duration::from_micros(16_667);
 /// camera.ts viewControls: a drag turns the hero by this much a pixel, and the tilt by this.
 pub const TURN_PER_PX: f32 = 0.012;
 pub const TILT_PER_PX: f32 = 0.006;
+/// How many times farther one notch of the wheel puts the camera.
+const ZOOM_PER_NOTCH: f32 = 1.12;
 
 pub fn clamp_tilt(tilt: f32) -> f32 {
     tilt.clamp(TILT.0, TILT.1)
 }
 
-/// camera.ts stepZoom: each wheel notch is the same share of what is left.
+/// The zoom after the wheel has gone `dy` pixels. Each notch is the same share of what is left, and
+/// a part of a notch its part of that: smooth_scroll.rs hands a notch over in many small steps.
 pub fn step_zoom(zoom: f32, dy: f32) -> f32 {
-    let sign = if dy > 0. { 1. } else if dy < 0. { -1. } else { 0. };
-    (zoom * (1. + sign * 0.08)).clamp(ZOOM.0, ZOOM.1)
+    (zoom * ZOOM_PER_NOTCH.powf(dy / NOTCH_PX)).clamp(ZOOM.0, ZOOM.1)
 }
 
 /// The camera the game gives a hero, as the orbit around him starts.
@@ -309,14 +313,20 @@ mod tests {
     fn zoom_notches_stay_inside_the_range() {
         let mut z = 1.;
         for _ in 0..200 {
-            z = step_zoom(z, 1.);
+            z = step_zoom(z, NOTCH_PX);
         }
         assert_eq!(z, ZOOM.1);
         for _ in 0..200 {
-            z = step_zoom(z, -1.);
+            z = step_zoom(z, -NOTCH_PX);
         }
         assert_eq!(z, ZOOM.0);
         assert_eq!(step_zoom(1., 0.), 1.);
+    }
+
+    #[test]
+    fn a_notch_in_small_steps_zooms_as_far_as_a_whole_one() {
+        let glided = (0..20).fold(1., |z, _| step_zoom(z, -NOTCH_PX / 20.));
+        assert!((glided - step_zoom(1., -NOTCH_PX)).abs() < 1e-4, "{glided}");
     }
 
     #[test]

@@ -23,7 +23,7 @@ pub const TAU_MS: f32 = 80.;
 /// Closer than this to the target, px, the glide lands on it and stops.
 pub const LAND_PX: f32 = 1.;
 /// What one notch moves, px: Chromium's 100 for a notch, which X11 and Windows report as 3 lines.
-const NOTCH_PX: f32 = 100.;
+pub const NOTCH_PX: f32 = 100.;
 const LINES_PER_NOTCH: f32 = 3.;
 
 /// One frame of the glide: where it stands `dt_ms` after `current`, heading for `target`.
@@ -39,6 +39,14 @@ pub fn glide(current: f32, target: f32, dt_ms: f32) -> f32 {
 /// A wheel's notch comes as whole lines; a touchpad on X11 as fractions of one.
 pub fn is_wheel_notch(lines: f32) -> bool {
     lines.abs() >= 1. && (lines.abs() - lines.abs().round()).abs() < 0.01
+}
+
+/// How far a scroll goes down, px: a notch is as long whether it glides or not.
+pub fn distance(delta: ScrollDelta) -> f32 {
+    match delta {
+        ScrollDelta::Pixels(p) => p.y.into(),
+        ScrollDelta::Lines(l) => l.y / LINES_PER_NOTCH * NOTCH_PX,
+    }
 }
 
 struct Glide {
@@ -66,7 +74,7 @@ pub fn listen(window: &mut Window) {
             return;
         }
         cx.stop_propagation();
-        let by = lines.y / LINES_PER_NOTCH * NOTCH_PX;
+        let by = distance(e.delta);
         let start = GLIDE.with_borrow_mut(|g| match g {
             Some(g) => {
                 // a turn the other way starts over from where the glide stands

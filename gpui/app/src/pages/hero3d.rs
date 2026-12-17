@@ -942,28 +942,12 @@ impl Shell {
             .size_full()
             .cursor_grab()
             .child(img(frame).size_full().rounded(px(RADIUS_MD)).object_fit(ObjectFit::Cover))
-            .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, _, _| {
-                let Some((button, x0, y0)) = this.hero3d.held else { return };
-                let (x, y) = (f32::from(ev.position.x), f32::from(ev.position.y));
-                let (dx, dy) = (x - x0, y - y0);
-                this.hero3d.held = Some((button, x, y));
-                let height = this.hero3d.size.1;
-                let Some(o) = this.hero3d.orbit.as_mut() else { return };
-                if button == MouseButton::Left {
-                    // sideways turns the hero, up and down tilts the camera
-                    this.hero3d.speed = dx * TURN_PER_PX;
-                    this.hero3d.yaw += this.hero3d.speed;
-                    o.tilt(dy * TILT_PER_PX);
-                } else {
-                    o.pan(dx, dy, height);
-                }
-            }))
             .on_scroll(cx.listener(|this, ev: &gpui::ScrollEvent, _, cx| {
-                let dy: f32 = ev.delta.pixel_delta(px(16.)).y.into();
                 if let Some(o) = this.hero3d.orbit.as_mut() {
                     // wheel down moves away, as the web view does
-                    o.zoom(-dy);
+                    o.zoom(-crate::smooth_scroll::distance(ev.delta));
                 }
+                cx.stop_propagation();
                 cx.notify();
             }))
             .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, _, cx| {
@@ -996,11 +980,65 @@ impl Shell {
                         }
                         cx.notify();
                     }),
-                )
-                .on_mouse_up(button, cx.listener(|this, _, _, _| this.hero3d.held = None))
-                .on_mouse_up_out(button, cx.listener(|this, _, _, _| this.hero3d.held = None));
+                );
         }
-        stage.into_any_element()
+        stage.child(Self::hero3d_drag(cx)).into_any_element()
+    }
+
+    /// The drag begun on the stage, heard wherever the pointer goes: off the stage, and off the
+    /// window too, which the system goes on telling of the mouse while a button is held.
+    fn hero3d_drag(cx: &mut Context<Self>) -> impl IntoElement {
+        let shell = cx.entity();
+        canvas(
+            |_, _, _| (),
+            move |_, _, window, cx| {
+                if shell.read(cx).hero3d.held.is_some() {
+                    window.set_window_cursor_style(gpui::CursorStyle::ClosedHand);
+                }
+                let moved = shell.clone();
+                window.on_mouse_event(move |ev: &gpui::MouseMoveEvent, phase, _, cx| {
+                    if phase != gpui::DispatchPhase::Capture {
+                        return;
+                    }
+                    moved.update(cx, |this, _| {
+                        let Some((button, ..)) = this.hero3d.held else { return };
+                        if ev.pressed_button.is_none() {
+                            // let go where the window did not hear it
+                            this.hero3d.held = None;
+                            return;
+                        }
+                        this.hero3d_dragged(button, f32::from(ev.position.x), f32::from(ev.position.y));
+                    });
+                });
+                window.on_mouse_event(move |ev: &gpui::MouseUpEvent, phase, _, cx| {
+                    if phase == gpui::DispatchPhase::Capture {
+                        shell.update(cx, |this, _| {
+                            if this.hero3d.held.is_some_and(|(button, ..)| button == ev.button) {
+                                this.hero3d.held = None;
+                            }
+                        });
+                    }
+                });
+            },
+        )
+        .absolute()
+        .size_0()
+    }
+
+    /// The pointer has come to `x`, `y` with `button` held.
+    fn hero3d_dragged(&mut self, button: MouseButton, x: f32, y: f32) {
+        let h = &mut self.hero3d;
+        let Some((_, x0, y0)) = h.held.replace((button, x, y)) else { return };
+        let (dx, dy) = (x - x0, y - y0);
+        let Some(o) = h.orbit.as_mut() else { return };
+        if button == MouseButton::Left {
+            // sideways turns the hero, up and down tilts the camera
+            h.speed = dx * TURN_PER_PX;
+            h.yaw += h.speed;
+            o.tilt(dy * TILT_PER_PX);
+        } else {
+            o.pan(dx, dy, h.size.1);
+        }
     }
 
     /// Back to the game's own view of the hero.
