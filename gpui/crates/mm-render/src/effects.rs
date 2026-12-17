@@ -25,8 +25,9 @@ use crate::particle::math::{v3, Place, Quat, V3};
 use crate::particle::sheet::Sheet;
 use crate::particle::state::{place, Body, HitBox, Worn};
 use crate::particle::value::{Def, Reading};
-use crate::particle::Effect;
+use crate::particle::{Effect, VisibilityRequest};
 use crate::pose::{joined, resting, rows, undone, Rows};
+use crate::renderer::Probe;
 use crate::scene::Scene;
 use crate::{Renderer, Result};
 
@@ -236,6 +237,14 @@ pub struct Effects {
     cards: Vec<u8>,
 }
 
+/// The pixel-visibility probes asked for across all effects in one frame.
+pub(crate) struct VisibilityPlan {
+    per_effect: Vec<Vec<VisibilityRequest>>,
+    pub probes: Vec<Probe>,
+    /// True when at least one probe has never received an answer yet.
+    pub first: bool,
+}
+
 /// What a scene or a renderer takes for one card: how many, then its buffers.
 struct Filled<'a> {
     spot: Spot,
@@ -426,6 +435,41 @@ impl Effects {
         let pos = v3(f64::from(at[0]), f64::from(at[1]), f64::from(at[2]));
         for r in &mut self.running {
             r.effect.world.camera = pos;
+        }
+    }
+
+    /// Collects the distinct occlusion probes needed by assembled cards across all effects.
+    pub(crate) fn visibility_plan(&mut self) -> VisibilityPlan {
+        let mut per_effect = Vec::with_capacity(self.running.len());
+        let mut probes = Vec::new();
+        let mut first = false;
+        for r in &mut self.running {
+            let reqs = r
+                .effect
+                .visibility_requests(r.cards.iter().filter(|d| d.spot.is_some()).map(|d| (d.system, &d.card)));
+            if r.effect.has_unanswered_visibility(&reqs) {
+                first = true;
+            }
+            probes.extend(reqs.iter().map(|q| Probe { center: q.at, radius: q.radius }));
+            per_effect.push(reqs);
+        }
+        VisibilityPlan { per_effect, probes, first }
+    }
+
+    /// Feeds measured visible shares back into each effect's smoothed visibility state.
+    pub(crate) fn apply_visibility(&mut self, plan: &VisibilityPlan, shares: &[f64], dt: f64) {
+        let mut at = 0;
+        for (r, reqs) in self.running.iter_mut().zip(&plan.per_effect) {
+            let end = (at + reqs.len()).min(shares.len());
+            r.effect.apply_visibility(reqs, &shares[at..end], dt);
+            at = end;
+        }
+    }
+
+    /// Clears cached shares so the next measured frame jumps straight to its answers.
+    pub(crate) fn clear_visibility(&mut self) {
+        for r in &mut self.running {
+            r.effect.clear_visibility();
         }
     }
 

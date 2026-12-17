@@ -65,6 +65,28 @@ impl Camera {
         self.far = home.far + gone.sqrt();
         self
     }
+
+    /// Four clip-space corners of a camera-facing square of side `2 * radius` around `center`,
+    /// matching `Stage::view` with Vulkan's Y-down NDC. Degenerate when `radius <= 0` or non-finite.
+    pub(crate) fn proxy_quad(&self, viewport: [f32; 4], center: Vec3, radius: f32) -> [[f32; 4]; 4] {
+        if !(radius > 0.0 && radius.is_finite() && viewport[2] > 0.0 && viewport[3] > 0.0)
+            || !center.iter().all(|v| v.is_finite())
+        {
+            return [[0.0; 4]; 4];
+        }
+        let [front, right, up] = self.axes();
+        let d = [center[0] - self.position[0], center[1] - self.position[1], center[2] - self.position[2]];
+        let (vx, vy, vz) = (dot(d, right), dot(d, up), -dot(d, front));
+        let zoom = 1.0 / (f64::from(self.fov).to_radians() / 2.0).tan() as f32;
+        let depth = self.far / (NEAR - self.far);
+        let ax = zoom * viewport[3] / viewport[2];
+        // the game's vertex shaders negate Y for Vulkan's top-down viewport
+        let ay = -zoom;
+        let cz = vz * depth + depth * NEAR;
+        let cw = -vz;
+        let corner = |sx: f32, sy: f32| [(vx + sx * radius) * ax, (vy + sy * radius) * ay, cz, cw];
+        [corner(-1.0, -1.0), corner(1.0, -1.0), corner(-1.0, 1.0), corner(1.0, 1.0)]
+    }
 }
 
 fn unit(v: Vec3) -> Vec3 {
@@ -241,5 +263,26 @@ mod tests {
         let stage = Stage::read(&entry.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect());
         assert_eq!((stage.light_color, stage.light_scale, stage.ambient_scale), ([10.0, 20.0, 30.0], 1.45, 2.5));
         assert_eq!((stage.camera.position, stage.camera.fov, stage.camera.far), ([1.0, 2.0, 3.0], 15.0, 2000.0));
+    }
+
+    #[test]
+    fn a_proxy_quad_is_square_on_screen_and_matches_vulkan_ndc() {
+        let cam = Camera { position: [600.0, 0.0, 80.0], angles: [0.0, 180.0, 0.0], fov: 30.0, far: 2000.0 };
+        let viewport = [0.0, 0.0, 800.0, 400.0];
+        let q = cam.proxy_quad(viewport, [0.0, 0.0, 80.0], 10.0);
+        let ndc = q.map(|c| [c[0] / c[3], c[1] / c[3], c[2] / c[3]]);
+        // centered on screen: corners symmetric in X and Y, equal pixel width and height
+        assert!((ndc[0][0] + ndc[1][0]).abs() < 1e-6);
+        assert!((ndc[0][1] + ndc[2][1]).abs() < 1e-6);
+        let px_w = (ndc[1][0] - ndc[0][0]) * 0.5 * viewport[2];
+        let px_h = (ndc[0][1] - ndc[2][1]) * 0.5 * viewport[3];
+        assert!((px_w - px_h).abs() < 1e-4, "px_w={px_w} px_h={px_h}");
+        assert!(ndc[0][2] > 0.0 && ndc[0][2] < 1.0);
+        // above camera (+Z) sits toward the top of Vulkan's viewport (negative Y)
+        let high = cam.proxy_quad(viewport, [0.0, 0.0, 140.0], 5.0);
+        assert!(high[0][1] / high[0][3] < 0.0);
+        // nearer point has smaller depth
+        let near = cam.proxy_quad(viewport, [300.0, 0.0, 80.0], 10.0);
+        assert!(near[0][2] / near[0][3] < ndc[0][2]);
     }
 }

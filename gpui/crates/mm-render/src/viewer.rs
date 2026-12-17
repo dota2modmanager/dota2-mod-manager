@@ -117,7 +117,8 @@ impl Viewer {
         self.dressed.stage.camera = shot.camera.clone().away_from(&self.home);
         let figures = self.dressed.figures(&mut self.air, shot.clip.as_deref(), shot.seconds, shot.turn);
         let sheet = faces_size(&figures);
-        let view = self.dressed.stage.view([width, height], [0.0, 0.0, width, height], sheet, shot.seconds);
+        let viewport = [0.0, 0.0, width, height];
+        let view = self.dressed.stage.view([width, height], viewport, sheet, shot.seconds);
         self.renderer.set_buffer(VIEW_BUFFER, &view)?;
         self.renderer.set_buffer(BONES_BUFFER, &bones(&figures))?;
         let faces = faces(&figures);
@@ -127,7 +128,26 @@ impl Viewer {
         }
         drop(figures);
         self.dressed.blow_on(&mut self.effects, &self.air, shot.passed.into());
+        if shot.passed <= 0.0 {
+            // a standalone still shot should jump straight to this pose's visibility
+            self.effects.clear_visibility();
+        }
+        let plan = self.effects.visibility_plan();
+        if plan.probes.is_empty() {
+            self.effects.show(&mut self.renderer)?;
+            return self.renderer.render();
+        }
         self.effects.show(&mut self.renderer)?;
-        self.renderer.render()
+        let camera = &self.dressed.stage.camera;
+        if plan.first {
+            // first answer jumps straight to its value so a single frame does not show the fallback
+            let (_, shares) = self.renderer.render_with_probes(camera, viewport, &plan.probes)?;
+            self.effects.apply_visibility(&plan, &shares, shot.passed.into());
+            self.effects.show(&mut self.renderer)?;
+            return self.renderer.render();
+        }
+        let (pixels, shares) = self.renderer.render_with_probes(camera, viewport, &plan.probes)?;
+        self.effects.apply_visibility(&plan, &shares, shot.passed.into());
+        Ok(pixels)
     }
 }

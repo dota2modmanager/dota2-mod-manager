@@ -12,6 +12,7 @@ pub struct Gpu {
     pub(crate) queue: vk::Queue,
     pub(crate) pool: vk::CommandPool,
     pub(crate) max_anisotropy: f32,
+    pub(crate) precise_occlusion: bool,
     pub(crate) limits: vk::PhysicalDeviceLimits,
     memory: vk::PhysicalDeviceMemoryProperties,
     alloc_count: AtomicUsize,
@@ -100,10 +101,12 @@ impl Gpu {
         let known = instance.enumerate_device_extension_properties(physical)?;
         let subset = known.iter().any(|e| e.extension_name_as_c_str() == Ok(khr::portability_subset::NAME));
         let extensions: Vec<_> = subset.then(|| khr::portability_subset::NAME.as_ptr()).into_iter().collect();
+        let precise_occlusion = has.occlusion_query_precise != 0;
         let features = vk::PhysicalDeviceFeatures::default()
             .texture_compression_bc(true)
             .sampler_anisotropy(has.sampler_anisotropy != 0)
-            .shader_clip_distance(has.shader_clip_distance != 0);
+            .shader_clip_distance(has.shader_clip_distance != 0)
+            .occlusion_query_precise(precise_occlusion);
         let mut v12 = vk::PhysicalDeviceVulkan12Features::default().scalar_block_layout(true);
         let queues = [vk::DeviceQueueCreateInfo::default().queue_family_index(family).queue_priorities(&[1.0])];
         let device = instance.create_device(
@@ -128,6 +131,7 @@ impl Gpu {
             queue: device.get_device_queue(family, 0),
             pool,
             max_anisotropy: if has.sampler_anisotropy != 0 { properties.limits.max_sampler_anisotropy } else { 0.0 },
+            precise_occlusion,
             limits: properties.limits,
             memory: instance.get_physical_device_memory_properties(physical),
             alloc_count: AtomicUsize::new(0),

@@ -10,7 +10,7 @@ use serde_json::Value;
 use super::layer::{layers, put, Layer};
 use super::math::{hash, lerp, part, saturate, v3, V3};
 use super::sheet::{Sheet, WIDTH};
-use super::state::{Particle, Scope};
+use super::state::{Particle, Scope, VisKey};
 use super::value::{Def, Number, Strength, Vector};
 
 /// How a card goes over what is behind it.
@@ -84,9 +84,13 @@ struct Rope {
 
 struct Visibility {
     camera_bias: Number,
+    input: [f64; 2],
     dist: [f64; 2],
     alpha: [f64; 2],
     radius: [f64; 2],
+    proxy_radius: f64,
+    fade: f64,
+    fallback: f64,
     cp: i32,
 }
 
@@ -95,34 +99,71 @@ impl Visibility {
         let Some(v) = d.inner("VisibilityInputs") else {
             return Visibility {
                 camera_bias: Number::fixed(0.0),
+                input: [0.0, 1.0],
                 dist: [0.0, 0.0],
                 alpha: [0.0, 1.0],
                 radius: [1.0, 1.0],
+                proxy_radius: 1.0,
+                fade: 0.25,
+                fallback: 1.0,
                 cp: -1,
             };
         };
         Visibility {
             camera_bias: v.number("m_flCameraBias", 0.0),
+            input: [v.num("m_flInputMin", 0.0), v.num("m_flInputMax", 1.0)],
             dist: [v.num("m_flDistanceInputMin", 0.0), v.num("m_flDistanceInputMax", 0.0)],
             alpha: [v.num("m_flAlphaScaleMin", 0.0), v.num("m_flAlphaScaleMax", 1.0)],
             radius: [v.num("m_flRadiusScaleMin", 1.0), v.num("m_flRadiusScaleMax", 1.0)],
+            proxy_radius: v.num("m_flProxyRadius", 1.0),
+            fade: v.num("m_flInputPixelVisFade", 0.25),
+            fallback: v.num("m_flNoPixelVisibilityFallback", 1.0),
             cp: v.int("m_nCPin", -1),
         }
     }
 
-    /// What the point of `m_nCPin` does to `(alpha, radius)`, as particles.dll counts it: a card that
-    /// names no point is left alone. How much of the point is in sight is not asked, it is all of it.
+    /// Control point, positive proxy radius and fade seconds when pixel visibility is needed.
+    fn ask(&self) -> Option<(i32, f32, f64)> {
+        if self.cp < 0 || self.input[0] == self.input[1] {
+            return None;
+        }
+        let radius = self.proxy_radius as f32;
+        (radius > 0.0 && radius.is_finite()).then_some((self.cp, radius, self.fade))
+    }
+
+    /// What the point of `m_nCPin` does to `(alpha, radius)`, as particles.dll counts it:
+    /// a card that names no point is left alone.
     fn scale(&self, s: &Scope) -> (f64, f64) {
-        if self.cp < 0 || self.dist[0] == self.dist[1] {
+        if self.cp < 0 {
             return (1.0, 1.0);
         }
-        let dist = s.world.camera.far(s.point(self.cp).at);
-        if !dist.is_finite() {
-            return (1.0, 1.0);
+        let mut t = 1.0;
+        if self.input[0] != self.input[1] {
+            let share = self
+                .ask()
+                .and_then(|(cp, radius, _)| s.world.visibility.get(&VisKey::new(s.me, cp, radius)).copied())
+                .unwrap_or(self.fallback);
+            t *= saturate(part(share, self.input[0], self.input[1]));
         }
-        let t = saturate(part(dist, self.dist[0], self.dist[1]));
+        if self.dist[0] != self.dist[1] {
+            let dist = s.world.camera.far(s.point(self.cp).at);
+            if dist.is_finite() {
+                t *= saturate(part(dist, self.dist[0], self.dist[1]));
+            }
+        }
         (lerp(self.alpha[0], self.alpha[1], t), lerp(self.radius[0], self.radius[1], t))
     }
+}
+
+/// Moves a visibility share toward `target` by `dt / fade` at most; the first answer jumps straight to it.
+pub fn smooth_share(current: Option<f64>, target: f64, dt: f64, fade: f64) -> f64 {
+    let target = if target.is_finite() { target.clamp(0.0, 1.0) } else { 0.0 };
+    let Some(prev) = current else { return target };
+    if !fade.is_finite() || fade <= 0.0 {
+        return target;
+    }
+    let step = (dt.max(0.0) / fade).min(1.0);
+    (prev + (target - prev).clamp(-step, step)).clamp(0.0, 1.0)
 }
 
 pub struct Card {
@@ -322,6 +363,11 @@ impl Card {
     /// A rope runs along its texture, so its frames do not count.
     pub fn takes_sheets(&self) -> bool {
         self.kind != Kind::Rope
+    }
+
+    /// Control point, proxy radius and fade seconds when this renderer asks for pixel visibility.
+    pub fn visibility_ask(&self) -> Option<(i32, f32, f64)> {
+        self.visibility.ask()
     }
 
     /// The switches of the vertex and of the pixel shader.
@@ -709,5 +755,135 @@ mod tests {
         }));
         assert_eq!(pixel_only.fill(&[p0], &scope, &mut out), 1);
         assert!((f32_at(&out, 44) - 1.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn pixel_visibility_rule_scales_alpha_and_radius_for_shares_fallback_and_missing_cp() {
+        let vis = json!({
+            "m_nCPin": 2,
+            "m_flProxyRadius": 6.0,
+            "m_flInputMin": 0.2,
+            "m_flInputMax": 0.8,
+            "m_flAlphaScaleMin": 0.1,
+            "m_flAlphaScaleMax": 0.9,
+            "m_flRadiusScaleMin": 0.5,
+            "m_flRadiusScaleMax": 1.5,
+            "m_flNoPixelVisibilityFallback": 0.5,
+            "m_flInputPixelVisFade": 0.125,
+        });
+        let sprite = card_of(json!({ "_class": "C_OP_RenderSprites", "VisibilityInputs": vis }));
+        let trail = card_of(json!({ "_class": "C_OP_RenderTrails", "VisibilityInputs": vis }));
+        let rope = card_of(json!({ "_class": "C_OP_RenderRopes", "VisibilityInputs": vis }));
+        assert_eq!(sprite.visibility_ask(), Some((2, 6.0, 0.125)));
+
+        let f = Fields { pos: v3(0.0, 0.0, 0.0), prev: v3(-10.0, 0.0, 0.0), radius: 10.0, alpha: 1.0, ..Default::default() };
+        let p0 = Particle::new(f, 0, 0.5);
+        let p1 = Particle::new(Fields { pos: v3(40.0, 0.0, 0.0), ..f }, 1, 0.5);
+        let mut world = World::new(1);
+        world.nodes.push(Default::default());
+        let key = VisKey::new(0, 2, 6.0);
+        let mut out = Vec::new();
+
+        // no answer yet -> uses m_flNoPixelVisibilityFallback (0.5 -> t = 0.5 -> alpha 0.5, radius 10.0)
+        {
+            let scope = Scope { world: &mut world, me: 0, dt: 0.05, strength: 1.0 };
+            assert_eq!(sprite.fill(std::slice::from_ref(&p0), &scope, &mut out), 1);
+            assert!((f32_at(&out, 44) - 0.5).abs() < 1e-4, "fallback alpha={}", f32_at(&out, 44));
+            assert!((f32_at(&out, 72) - 10.0).abs() < 1e-4, "fallback radius={}", f32_at(&out, 72));
+        }
+
+        // share = 0.0 -> t = 0 -> alpha 0.1, radius 5.0 (sprites, trails, ropes)
+        world.visibility.insert(key, 0.0);
+        {
+            let scope = Scope { world: &mut world, me: 0, dt: 0.05, strength: 1.0 };
+            assert_eq!(sprite.fill(std::slice::from_ref(&p0), &scope, &mut out), 1);
+            assert!((f32_at(&out, 44) - 0.1).abs() < 1e-4);
+            assert!((f32_at(&out, 72) - 5.0).abs() < 1e-4);
+            assert_eq!(trail.fill(std::slice::from_ref(&p0), &scope, &mut out), 1);
+            assert!((f32_at(&out, 44) - 0.1).abs() < 1e-4);
+            assert!((f32_at(&out, 60) - 5.0).abs() < 1e-4);
+            assert_eq!(rope.fill(&[p0.clone(), p1.clone()], &scope, &mut out), 1);
+            assert!((f32_at(&out, 44) - 0.1).abs() < 1e-4);
+            assert!((f32_at(&out, 76) - 5.0).abs() < 1e-4);
+        }
+
+        // share = 0.5 -> t = 0.5 -> alpha 0.5, radius 10.0; share = 1.0 -> t = 1 -> alpha 0.9, radius 15.0
+        for (share, want_a, want_r) in [(0.5, 0.5, 10.0), (1.0, 0.9, 15.0)] {
+            world.visibility.insert(key, share);
+            let scope = Scope { world: &mut world, me: 0, dt: 0.05, strength: 1.0 };
+            assert_eq!(sprite.fill(std::slice::from_ref(&p0), &scope, &mut out), 1);
+            assert!((f32_at(&out, 44) - want_a).abs() < 1e-4, "share={share} alpha={}", f32_at(&out, 44));
+            assert!((f32_at(&out, 72) - want_r).abs() < 1e-4, "share={share} radius={}", f32_at(&out, 72));
+        }
+
+        // no point (m_nCPin omitted -> -1): alpha and radius scale stay 1 regardless of other fields
+        let no_cp = card_of(json!({
+            "_class": "C_OP_RenderSprites",
+            "VisibilityInputs": {
+                "m_flInputMin": 0.0,
+                "m_flInputMax": 1.0,
+                "m_flAlphaScaleMin": 0.0,
+                "m_flAlphaScaleMax": 0.2,
+                "m_flRadiusScaleMin": 0.0,
+                "m_flRadiusScaleMax": 0.3,
+            },
+        }));
+        assert_eq!(no_cp.visibility_ask(), None);
+        let scope = Scope { world: &mut world, me: 0, dt: 0.05, strength: 1.0 };
+        assert_eq!(no_cp.fill(std::slice::from_ref(&p0), &scope, &mut out), 1);
+        assert!((f32_at(&out, 44) - 1.0).abs() < 1e-4);
+        assert!((f32_at(&out, 72) - 10.0).abs() < 1e-4);
+
+        // InputMin == InputMax: no request, t stays 1 so Max scales apply
+        let equal_in = card_of(json!({
+            "_class": "C_OP_RenderSprites",
+            "VisibilityInputs": {
+                "m_nCPin": 0,
+                "m_flInputMin": 1.0,
+                "m_flRadiusScaleMin": 0.5,
+                "m_flRadiusScaleMax": 1.5,
+            },
+        }));
+        assert_eq!(equal_in.visibility_ask(), None);
+        assert_eq!(equal_in.fill(std::slice::from_ref(&p0), &scope, &mut out), 1);
+        assert!((f32_at(&out, 44) - 1.0).abs() < 1e-4);
+        assert!((f32_at(&out, 72) - 15.0).abs() < 1e-4);
+
+        // combined pixel visibility and distance fade multiply their factors
+        let both = card_of(json!({
+            "_class": "C_OP_RenderSprites",
+            "VisibilityInputs": {
+                "m_nCPin": 2,
+                "m_flProxyRadius": 6.0,
+                "m_flDistanceInputMin": 200.0,
+                "m_flDistanceInputMax": 100.0,
+            },
+        }));
+        world.camera = v3(0.0, 0.0, 150.0);
+        world.points.insert(2, Place::default());
+        world.visibility.insert(key, 0.5);
+        let scope = Scope { world: &mut world, me: 0, dt: 0.05, strength: 1.0 };
+        assert_eq!(both.fill(&[p0], &scope, &mut out), 1);
+        assert!((f32_at(&out, 44) - 0.25).abs() < 1e-4, "combined alpha={}", f32_at(&out, 44));
+    }
+
+    #[test]
+    fn pixel_visibility_smoothing_jumps_first_then_caps_rate_by_dt_over_fade() {
+        // first answer jumps straight to target regardless of dt
+        assert!((smooth_share(None, 0.25, 0.0, 0.25) - 0.25).abs() < 1e-9);
+        assert!((smooth_share(None, 0.0, 0.01, 0.25) - 0.0).abs() < 1e-9);
+        // subsequent moves cap at dt / fade
+        let s1 = smooth_share(Some(0.0), 1.0, 0.05, 0.25);
+        assert!((s1 - 0.2).abs() < 1e-9, "{s1}");
+        let s2 = smooth_share(Some(s1), 1.0, 0.05, 0.25);
+        assert!((s2 - 0.4).abs() < 1e-9, "{s2}");
+        // does not overshoot target
+        assert!((smooth_share(Some(0.9), 1.0, 0.05, 0.25) - 1.0).abs() < 1e-9);
+        // moves downward at the same rate
+        assert!((smooth_share(Some(1.0), 0.0, 0.125, 0.25) - 0.5).abs() < 1e-9);
+        // zero fade snaps immediately
+        assert!((smooth_share(Some(0.1), 0.8, 0.01, 0.0) - 0.8).abs() < 1e-9);
+        // zero dt keeps the current share once answered
+        assert!((smooth_share(Some(0.4), 1.0, 0.0, 0.25) - 0.4).abs() < 1e-9);
     }
 }

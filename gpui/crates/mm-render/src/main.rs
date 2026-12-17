@@ -24,7 +24,7 @@ use mm_render::gems::{with_gems, Gem};
 use mm_render::library::Library;
 use mm_render::loadout::{dress, Loadout};
 use mm_render::viewer::{Shot, Viewer};
-use mm_render::{Gpu, Renderer};
+use mm_render::Gpu;
 use serde_json::json;
 
 type AnyError = Box<dyn std::error::Error>;
@@ -76,14 +76,10 @@ fn hero(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
     let start = Instant::now();
     let (width, height) = (1920, 1020);
     let viewport = [0.0, 0.0, width as f32, height as f32];
-    let scene = Loadout { hero: name, items: &items, effects: &effects, seconds }.scene(
-        &files,
-        &mut Library::default(),
-        (width, height),
-        viewport,
-    )?;
-    println!("{} draws, {} pictures, read in {:.1?}", scene.draws.len(), scene.images.len(), start.elapsed());
-    let pixels = Renderer::new(Arc::new(Gpu::open()?), &scene, 1)?.render()?;
+    let dress = Loadout { hero: name, items: &items, effects: &effects, seconds }.dress(&files)?;
+    let (pixels, draws, images) =
+        dress.render(Arc::new(Gpu::open()?), seconds, &files, &mut Library::default(), (width, height), viewport, 1)?;
+    println!("{draws} draws, {images} pictures, drawn in {:.1?}", start.elapsed());
     write_png(out, width, height, &pixels)
 }
 
@@ -129,16 +125,16 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
     }
     let (width, height) = (1920, 1020);
     let viewport = [0.0, 0.0, width as f32, height as f32];
-    let scene = with_gems(&files, &gems, |files| {
+    let gpu = Arc::new(Gpu::open()?);
+    let (pixels, draws, images) = with_gems(&files, &gems, |files| {
         let dress = dress(&plan, &near, files, &gems);
         println!("{} items, {} effects", dress.items.len(), dress.effects.len());
         for fx in &dress.effects {
             println!("part {}: {}", fx.part, fx.def["path"].as_str().unwrap_or("?"));
         }
-        dress.scene(seconds, files, &mut Library::default(), (width, height), viewport)
+        dress.render(gpu.clone(), seconds, files, &mut Library::default(), (width, height), viewport, 4)
     })?;
-    println!("{} draws, {} pictures", scene.draws.len(), scene.images.len());
-    let pixels = Renderer::new(Arc::new(Gpu::open()?), &scene, 4)?.render()?;
+    println!("{draws} draws, {images} pictures");
     write_png(out, width, height, &pixels)
 }
 

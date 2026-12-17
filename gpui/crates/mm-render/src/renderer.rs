@@ -11,6 +11,7 @@ use std::sync::Arc;
 use ash::{vk, Device};
 
 use crate::scene::{Attribute, Binding, Draw, Image, Resource, Sampler, Scene, Shader, Shape, State};
+use crate::stage::Camera;
 use crate::{Error, Gpu, Result};
 
 const COLOR: vk::Format = vk::Format::R8G8B8A8_SRGB;
@@ -106,6 +107,49 @@ impl Mapped {
     }
 }
 
+/// A world-space camera-facing square to test against the opaque depth buffer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Probe {
+    pub center: [f32; 3],
+    pub radius: f32,
+}
+
+/// Visible share out of `(visible, total)` occlusion query counts. Without `occlusionQueryPrecise`
+/// the hardware only guarantees zero vs non-zero, so any non-zero visible count is treated as whole.
+pub(crate) fn occlusion_share(visible: u64, total: u64, precise: bool) -> f64 {
+    if total == 0 || visible == 0 {
+        return 0.0;
+    }
+    if !precise {
+        return 1.0;
+    }
+    (visible as f64 / total as f64).clamp(0.0, 1.0)
+}
+
+/// Vulkan objects for occlusion-query proxies, created lazily only when a frame has probes.
+struct Occlusion {
+    layout: vk::PipelineLayout,
+    /// `[depth_test_on, depth_test_off]`, both with colour and depth writes off.
+    pipelines: [vk::Pipeline; 2],
+    vertices: Mapped,
+    vertex_cap: usize,
+    pool: vk::QueryPool,
+    query_cap: u32,
+}
+
+impl Occlusion {
+    /// SAFETY: the GPU is done with all handles inside `self`.
+    unsafe fn free(&self, gpu: &Gpu) {
+        let d = &gpu.device;
+        d.destroy_query_pool(self.pool, None);
+        self.vertices.free(gpu);
+        for p in self.pipelines {
+            d.destroy_pipeline(p, None);
+        }
+        d.destroy_pipeline_layout(self.layout, None);
+    }
+}
+
 struct ReadyDraw {
     pipeline: vk::Pipeline,
     layout: vk::PipelineLayout,
@@ -118,6 +162,8 @@ struct ReadyDraw {
     viewport: [f32; 4],
     /// It reads what is drawn before it.
     looks_behind: bool,
+    /// It blends over the picture, so it runs after the opaque draws and occlusion probes.
+    transparent: bool,
 }
 
 /// What a pipeline is made of: the shaders, the vertex streams and their fields, the slots of the sets,
@@ -168,6 +214,7 @@ pub struct Renderer {
     /// Made once for all the draws that differ in nothing a pipeline holds.
     pipelines: Vec<(PipelineKey, vk::PipelineLayout, vk::Pipeline)>,
     draws: Vec<ReadyDraw>,
+    occlusion: Option<Occlusion>,
 }
 
 /// What a frame is drawn into, the one part that depends on the picture's size.
@@ -221,6 +268,7 @@ impl Renderer {
             target: Target::default(),
             pipelines: Vec::new(),
             draws: Vec::new(),
+            occlusion: None,
         };
         r.load_buffers(&scene.buffers)?;
         r.load_images(&scene.images)?;
@@ -295,7 +343,32 @@ impl Renderer {
 
     /// Draw the scene: RGBA rows from the top, sRGB, the colour already multiplied by alpha.
     pub fn render(&mut self) -> Result<Vec<u8>> {
+        self.render_inner(None).map(|(pixels, _)| pixels)
+    }
+
+    /// Draw the scene and measure how much of each camera-facing proxy square passes the opaque
+    /// depth buffer. With no probes, runs the exact same commands as `render` and creates no query
+    /// resources.
+    pub fn render_with_probes(
+        &mut self,
+        camera: &Camera,
+        viewport: [f32; 4],
+        probes: &[Probe],
+    ) -> Result<(Vec<u8>, Vec<f64>)> {
+        if probes.is_empty() {
+            return self.render_inner(None);
+        }
+        self.write_probes(camera, viewport, probes)?;
+        self.render_inner(Some((viewport, probes.len())))
+    }
+
+    fn render_inner(&mut self, probing: Option<([f32; 4], usize)>) -> Result<(Vec<u8>, Vec<f64>)> {
         let area = vk::Rect2D::default().extent(vk::Extent2D { width: self.target.width, height: self.target.height });
+        let query_flags = if self.gpu.precise_occlusion {
+            vk::QueryControlFlags::PRECISE
+        } else {
+            vk::QueryControlFlags::empty()
+        };
         self.gpu.run(self.cmd, |d| {
             let clear = [
                 vk::ClearValue { color: vk::ClearColorValue { float32: [0.0; 4] } },
@@ -308,8 +381,18 @@ impl Renderer {
                 .clear_values(&clear);
             // SAFETY: every handle is this renderer's own and lives until the run has ended.
             unsafe {
+                if let (Some((_, count)), Some(occ)) = (probing, self.occlusion.as_ref()) {
+                    d.cmd_reset_query_pool(self.cmd, occ.pool, 0, (count * 2) as u32);
+                }
                 d.cmd_begin_render_pass(self.cmd, &begin, vk::SubpassContents::INLINE);
+                let mut probed = probing.is_none();
                 for draw in self.draws.iter().filter(|d| d.instances > 0) {
+                    if !probed && draw.transparent {
+                        if let (Some((viewport, count)), Some(occ)) = (probing, self.occlusion.as_ref()) {
+                            self.record_probes(d, occ, viewport, count, query_flags);
+                        }
+                        probed = true;
+                    }
                     if draw.looks_behind {
                         d.cmd_end_render_pass(self.cmd);
                         self.copy_behind(d, draw.viewport);
@@ -318,18 +401,209 @@ impl Renderer {
                     }
                     self.record(d, draw);
                 }
+                if !probed {
+                    if let (Some((viewport, count)), Some(occ)) = (probing, self.occlusion.as_ref()) {
+                        self.record_probes(d, occ, viewport, count, query_flags);
+                    }
+                }
                 d.cmd_end_render_pass(self.cmd);
                 self.copy_out(d);
             }
         })?;
+        let shares = match (probing, self.occlusion.as_ref()) {
+            (Some((_, count)), Some(occ)) => self.read_probes(occ.pool, count)?,
+            _ => Vec::new(),
+        };
         // SAFETY: the GPU has finished writing, and the mapping is `size` bytes long.
-        Ok(unsafe { std::slice::from_raw_parts(self.target.pixels.at, self.target.pixels.size) }.to_vec())
+        let pixels = unsafe { std::slice::from_raw_parts(self.target.pixels.at, self.target.pixels.size) }.to_vec();
+        Ok((pixels, shares))
+    }
+
+    fn write_probes(&mut self, camera: &Camera, viewport: [f32; 4], probes: &[Probe]) -> Result<()> {
+        self.ensure_occlusion(probes.len())?;
+        let mut bytes = Vec::with_capacity(probes.len() * 6 * 16);
+        for p in probes {
+            let [c00, c10, c01, c11] = camera.proxy_quad(viewport, p.center, p.radius);
+            for corner in [c00, c10, c01, c01, c10, c11] {
+                for f in corner {
+                    bytes.extend(f.to_le_bytes());
+                }
+            }
+        }
+        self.occlusion.as_mut().unwrap().vertices.write(0, &bytes);
+        Ok(())
+    }
+
+    fn ensure_occlusion(&mut self, count: usize) -> Result<()> {
+        if self.occlusion.is_none() {
+            self.occlusion = Some(self.make_occlusion()?);
+        }
+        let occ = self.occlusion.as_mut().unwrap();
+        if count > occ.vertex_cap {
+            use vk::{BufferUsageFlags as U, MemoryPropertyFlags as M};
+            let host = M::HOST_VISIBLE | M::HOST_COHERENT;
+            let bytes = (count * 6 * 16) as u64;
+            let next = Mapped::new(&self.gpu, bytes, U::VERTEX_BUFFER, &[host | M::DEVICE_LOCAL, host])?;
+            // SAFETY: every run waits for its end, so the old buffer is not in use.
+            unsafe { std::mem::replace(&mut occ.vertices, next).free(&self.gpu) };
+            occ.vertex_cap = count;
+        }
+        let need_queries = (count * 2) as u32;
+        if need_queries > occ.query_cap {
+            let info =
+                vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::OCCLUSION).query_count(need_queries);
+            // SAFETY: plain values; Drop frees the pool, and the old pool is idle.
+            unsafe {
+                let next = self.gpu.device.create_query_pool(&info, None)?;
+                self.gpu.device.destroy_query_pool(std::mem::replace(&mut occ.pool, next), None);
+            }
+            occ.query_cap = need_queries;
+        }
+        Ok(())
+    }
+
+    fn make_occlusion(&self) -> Result<Occlusion> {
+        let d = &self.gpu.device;
+        let words = |bytes: &[u8]| bytes.as_chunks::<4>().0.iter().map(|w| u32::from_le_bytes(*w)).collect::<Vec<_>>();
+        let vs_code = words(include_bytes!("shaders/proxy.vert.spv"));
+        let ps_code = words(include_bytes!("shaders/proxy.frag.spv"));
+        // SAFETY: shader modules outlive pipeline creation and are destroyed before returning;
+        // on failure any partially created handles are cleaned up here.
+        unsafe {
+            let layout = d.create_pipeline_layout(&vk::PipelineLayoutCreateInfo::default(), None)?;
+            let v = d.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&vs_code), None);
+            let p = d.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&ps_code), None);
+            let made = match (v, p) {
+                (Ok(v), Ok(p)) => self.proxy_pipelines(layout, v, p),
+                (Err(e), _) | (_, Err(e)) => Err(e),
+            };
+            for m in [v, p].into_iter().flatten() {
+                d.destroy_shader_module(m, None);
+            }
+            match made {
+                Ok(pipelines) => Ok(Occlusion {
+                    layout,
+                    pipelines,
+                    vertices: Mapped::NONE,
+                    vertex_cap: 0,
+                    pool: vk::QueryPool::null(),
+                    query_cap: 0,
+                }),
+                Err(e) => {
+                    d.destroy_pipeline_layout(layout, None);
+                    Err(e.into())
+                }
+            }
+        }
+    }
+
+    /// Two proxy pipelines: `[depth_test_on, depth_test_off]`, both with colour and depth writes off.
+    ///
+    /// SAFETY: `layout`, `vs` and `ps` are live handles on `self.gpu.device`.
+    unsafe fn proxy_pipelines(
+        &self,
+        layout: vk::PipelineLayout,
+        vs: vk::ShaderModule,
+        ps: vk::ShaderModule,
+    ) -> std::result::Result<[vk::Pipeline; 2], vk::Result> {
+        let stage = vk::PipelineShaderStageCreateInfo::default();
+        let stages = [
+            stage.stage(vk::ShaderStageFlags::VERTEX).module(vs).name(c"main"),
+            stage.stage(vk::ShaderStageFlags::FRAGMENT).module(ps).name(c"main"),
+        ];
+        let streams = [vk::VertexInputBindingDescription {
+            binding: 0,
+            stride: 16,
+            input_rate: vk::VertexInputRate::VERTEX,
+        }];
+        let attributes = [vk::VertexInputAttributeDescription {
+            location: 0,
+            binding: 0,
+            format: vk::Format::R32G32B32A32_SFLOAT,
+            offset: 0,
+        }];
+        let input = vk::PipelineVertexInputStateCreateInfo::default()
+            .vertex_binding_descriptions(&streams)
+            .vertex_attribute_descriptions(&attributes);
+        let assembly =
+            vk::PipelineInputAssemblyStateCreateInfo::default().topology(vk::PrimitiveTopology::TRIANGLE_LIST);
+        let viewport = vk::PipelineViewportStateCreateInfo::default().viewport_count(1).scissor_count(1);
+        let raster = vk::PipelineRasterizationStateCreateInfo::default()
+            .cull_mode(vk::CullModeFlags::NONE)
+            .front_face(vk::FrontFace::COUNTER_CLOCKWISE)
+            .line_width(1.0);
+        let samples = vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(self.samples);
+        let depth_on = vk::PipelineDepthStencilStateCreateInfo::default()
+            .depth_test_enable(true)
+            .depth_write_enable(false)
+            .depth_compare_op(vk::CompareOp::LESS_OR_EQUAL);
+        let depth_off = vk::PipelineDepthStencilStateCreateInfo::default()
+            .depth_test_enable(false)
+            .depth_write_enable(false)
+            .depth_compare_op(vk::CompareOp::ALWAYS);
+        let targets =
+            [vk::PipelineColorBlendAttachmentState::default().color_write_mask(vk::ColorComponentFlags::empty())];
+        let blend = vk::PipelineColorBlendStateCreateInfo::default().attachments(&targets);
+        let dynamic = vk::PipelineDynamicStateCreateInfo::default()
+            .dynamic_states(&[vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR]);
+        let base = vk::GraphicsPipelineCreateInfo::default()
+            .stages(&stages)
+            .vertex_input_state(&input)
+            .input_assembly_state(&assembly)
+            .viewport_state(&viewport)
+            .rasterization_state(&raster)
+            .multisample_state(&samples)
+            .color_blend_state(&blend)
+            .dynamic_state(&dynamic)
+            .layout(layout)
+            .render_pass(self.pass);
+        let infos = [base.depth_stencil_state(&depth_on), base.depth_stencil_state(&depth_off)];
+        match self.gpu.device.create_graphics_pipelines(vk::PipelineCache::null(), &infos, None) {
+            Ok(p) => Ok([p[0], p[1]]),
+            Err((partial, e)) => {
+                for p in partial {
+                    self.gpu.device.destroy_pipeline(p, None);
+                }
+                Err(e)
+            }
+        }
+    }
+
+    /// SAFETY: `self.cmd` is recording inside `self.pass`, and `occ` holds at least `count` probes.
+    unsafe fn record_probes(
+        &self,
+        d: &Device,
+        occ: &Occlusion,
+        viewport: [f32; 4],
+        count: usize,
+        flags: vk::QueryControlFlags,
+    ) {
+        let cmd = self.cmd;
+        self.set_viewport(d, viewport);
+        d.cmd_bind_vertex_buffers(cmd, 0, &[occ.vertices.buffer], &[0]);
+        // first pass: depth test on (visible samples); second pass: depth test off (all samples)
+        for (pass, &pipeline) in occ.pipelines.iter().enumerate() {
+            d.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipeline);
+            for i in 0..count {
+                let query = (i * 2 + pass) as u32;
+                d.cmd_begin_query(cmd, occ.pool, query, flags);
+                d.cmd_draw(cmd, 6, 1, (i * 6) as u32, 0);
+                d.cmd_end_query(cmd, occ.pool, query);
+            }
+        }
+    }
+
+    fn read_probes(&self, pool: vk::QueryPool, count: usize) -> Result<Vec<f64>> {
+        let mut raw = vec![0u64; count * 2];
+        let flags = vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT;
+        // SAFETY: `self.gpu.run` waited for the queue, so all `count * 2` queries are finished.
+        unsafe { self.gpu.device.get_query_pool_results(pool, 0, &mut raw, flags) }?;
+        let precise = self.gpu.precise_occlusion;
+        Ok(raw.as_chunks::<2>().0.iter().map(|&[vis, total]| occlusion_share(vis, total, precise)).collect())
     }
 
     /// SAFETY: `self.cmd` is recording inside the render pass.
-    unsafe fn record(&self, d: &Device, draw: &ReadyDraw) {
-        let cmd = self.cmd;
-        let [x, y, width, height] = draw.viewport;
+    unsafe fn set_viewport(&self, d: &Device, [x, y, width, height]: [f32; 4]) {
         let (wide, tall) = (self.target.width as f32, self.target.height as f32);
         let port = vk::Viewport { x, y, width, height, min_depth: 0.0, max_depth: 1.0 };
         let left = x.clamp(0.0, wide);
@@ -341,8 +615,14 @@ impl Renderer {
                 height: ((y + height).clamp(top, tall) - top) as u32,
             },
         };
-        d.cmd_set_viewport(cmd, 0, &[port]);
-        d.cmd_set_scissor(cmd, 0, &[cut]);
+        d.cmd_set_viewport(self.cmd, 0, &[port]);
+        d.cmd_set_scissor(self.cmd, 0, &[cut]);
+    }
+
+    /// SAFETY: `self.cmd` is recording inside the render pass.
+    unsafe fn record(&self, d: &Device, draw: &ReadyDraw) {
+        let cmd = self.cmd;
+        self.set_viewport(d, draw.viewport);
         d.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, draw.pipeline);
         if !draw.sets.is_empty() {
             d.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::GRAPHICS, draw.layout, 0, &draw.sets, &[]);
@@ -847,6 +1127,7 @@ impl Renderer {
             instances: draw.instances,
             viewport: draw.state.viewport,
             looks_behind: looks_behind(draw),
+            transparent: draw.state.blend.is_some(),
         })
     }
 
@@ -1011,6 +1292,9 @@ impl Drop for Renderer {
         let d = &self.gpu.device;
         // SAFETY: every run waits for its end, so nothing here is in use; null handles are allowed.
         unsafe {
+            if let Some(occ) = &self.occlusion {
+                occ.free(&self.gpu);
+            }
             for (_, layout, pipeline) in &self.pipelines {
                 d.destroy_pipeline(*pipeline, None);
                 d.destroy_pipeline_layout(*layout, None);
@@ -1069,11 +1353,119 @@ fn level_size(format: vk::Format, w: u32, h: u32) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene::{Blend, Stream};
+    use crate::spirv::Interface;
 
     #[test]
     fn a_block_picture_is_never_smaller_than_a_block() {
         assert_eq!(level_size(vk::Format::BC1_RGBA_SRGB_BLOCK, 1, 1), Some(8));
         assert_eq!(level_size(vk::Format::BC3_SRGB_BLOCK, 8, 4), Some(32));
         assert_eq!(level_size(vk::Format::R5G6B5_UNORM_PACK16, 8, 4), None);
+    }
+
+    #[test]
+    fn occlusion_share_handles_precise_imprecise_and_zero_total() {
+        assert_eq!(occlusion_share(0, 0, true), 0.0);
+        assert_eq!(occlusion_share(0, 100, true), 0.0);
+        assert!((occlusion_share(50, 100, true) - 0.5).abs() < 1e-9);
+        assert_eq!(occlusion_share(100, 100, true), 1.0);
+        assert_eq!(occlusion_share(120, 100, true), 1.0);
+        // without occlusionQueryPrecise, non-zero visible means whole
+        assert_eq!(occlusion_share(0, 0, false), 0.0);
+        assert_eq!(occlusion_share(0, 100, false), 0.0);
+        assert_eq!(occlusion_share(1, 100, false), 1.0);
+        assert_eq!(occlusion_share(50, 100, false), 1.0);
+    }
+
+    #[test]
+    fn proxy_shaders_have_expected_spirv_interface() {
+        let words = |bytes: &[u8]| bytes.as_chunks::<4>().0.iter().map(|w| u32::from_le_bytes(*w)).collect::<Vec<_>>();
+        let vs = Interface::read(&words(include_bytes!("shaders/proxy.vert.spv")));
+        let ps = Interface::read(&words(include_bytes!("shaders/proxy.frag.spv")));
+        assert_eq!(vs, Interface { entry: "main".into(), inputs: vec![0], pictures: vec![] });
+        assert_eq!(ps, Interface { entry: "main".into(), inputs: vec![], pictures: vec![] });
+    }
+
+    #[test]
+    fn occlusion_queries_run_after_opaque_before_transparent_and_measure_shares() {
+        let Ok(gpu) = Gpu::open() else { return };
+        let gpu = Arc::new(gpu);
+        let words = |bytes: &[u8]| bytes.as_chunks::<4>().0.iter().map(|w| u32::from_le_bytes(*w)).collect::<Vec<_>>();
+        let cam = Camera { position: [600.0, 0.0, 0.0], angles: [0.0, 180.0, 0.0], fov: 30.0, far: 2000.0 };
+        let (w, h) = (128u32, 128u32);
+        let viewport = [0.0, 0.0, w as f32, h as f32];
+        let plane = cam.proxy_quad(viewport, [0.0, 0.0, 0.0], 10.0)[0];
+        let z_block = plane[2] / plane[3];
+        let quad = |x0: f32, x1: f32, y0: f32, y1: f32, z: f32| -> Vec<u8> {
+            [[x0, y0, z, 1.0], [x1, y0, z, 1.0], [x0, y1, z, 1.0], [x1, y1, z, 1.0]]
+                .into_iter()
+                .flatten()
+                .flat_map(f32::to_le_bytes)
+                .collect()
+        };
+        let indices: Vec<u8> = [0u16, 1, 2, 2, 1, 3].into_iter().flat_map(u16::to_le_bytes).collect();
+        let draw_quad = |vb: usize, blend: Option<Blend>| Draw {
+            vertex_shader: 0,
+            pixel_shader: 1,
+            streams: vec![Stream { binding: 0, buffer: vb, stride: 16, per_instance: false }],
+            attributes: vec![Attribute { location: 0, binding: 0, format: vk::Format::R32G32B32A32_SFLOAT, offset: 0 }],
+            index_buffer: 2,
+            index_width: 2,
+            index_count: 6,
+            instances: 1,
+            bindings: vec![],
+            state: State { viewport, cull_back: false, depth_test: true, depth_write: true, blend },
+        };
+        let blend = Blend {
+            op: vk::BlendOp::ADD,
+            color: [vk::BlendFactor::ONE, vk::BlendFactor::ONE_MINUS_SRC_ALPHA],
+            alpha: [vk::BlendFactor::ONE, vk::BlendFactor::ONE_MINUS_SRC_ALPHA],
+        };
+        let scene = Scene {
+            width: w,
+            height: h,
+            // buffer 0: opaque top-right blocker (x in [0,1], y in [-1,0]); buffer 1: transparent nearer full screen
+            buffers: vec![quad(0.0, 1.0, -1.0, 0.0, z_block), quad(-1.0, 1.0, -1.0, 1.0, 0.1), indices],
+            images: vec![],
+            samplers: vec![],
+            shaders: vec![
+                Shader { spirv: words(include_bytes!("shaders/proxy.vert.spv")), entry: "main".into() },
+                Shader { spirv: words(include_bytes!("shaders/proxy.frag.spv")), entry: "main".into() },
+            ],
+            draws: vec![draw_quad(0, None), draw_quad(1, Some(blend))],
+        };
+        let probes = [
+            Probe { center: [50.0, 40.0, 40.0], radius: 15.0 },   // in front of top-right blocker
+            Probe { center: [-50.0, 40.0, 40.0], radius: 15.0 },  // hidden behind top-right blocker (+Y right, +Z top)
+            Probe { center: [-50.0, 40.0, -40.0], radius: 15.0 }, // below blocker (-Z bottom): still visible
+            Probe { center: [-50.0, 0.0, 40.0], radius: 15.0 },   // half hidden across x=0 edge in top half
+            Probe { center: [0.0, 1000.0, 0.0], radius: 15.0 },   // off screen
+            Probe { center: [700.0, 0.0, 0.0], radius: 15.0 },    // behind camera
+        ];
+        for samples in [1, 4] {
+            let mut r = Renderer::new(gpu.clone(), &scene, samples).unwrap();
+            // no probes: no occlusion pipeline or query pool created
+            r.render().unwrap();
+            assert!(r.occlusion.is_none());
+            let (_, empty) = r.render_with_probes(&cam, viewport, &[]).unwrap();
+            assert!(empty.is_empty() && r.occlusion.is_none());
+
+            let (_, shares) = r.render_with_probes(&cam, viewport, &probes).unwrap();
+            assert!(r.occlusion.is_some());
+            assert_eq!(shares.len(), 6);
+            // front and bottom probes stay visible even though the later transparent draw writes depth 0.1
+            assert!(shares[0] > 0.99, "samples={samples}: front={}", shares[0]);
+            assert_eq!(shares[1], 0.0, "samples={samples}: hidden={}", shares[1]);
+            assert!(shares[2] > 0.99, "samples={samples}: bottom={}", shares[2]);
+            if gpu.precise_occlusion {
+                assert!((shares[3] - 0.5).abs() < 0.05, "samples={samples}: half={}", shares[3]);
+            } else {
+                assert_eq!(shares[3], 1.0, "samples={samples}: half imprecise={}", shares[3]);
+            }
+            assert_eq!(shares[4], 0.0, "samples={samples}: offscreen={}", shares[4]);
+            assert_eq!(shares[5], 0.0, "samples={samples}: behind_cam={}", shares[5]);
+            drop(r);
+            assert_eq!(gpu.allocations(), (0, 0), "samples={samples}: GPU memory leaked");
+        }
     }
 }

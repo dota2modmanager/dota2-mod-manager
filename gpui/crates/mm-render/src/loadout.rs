@@ -2,6 +2,7 @@
 //! under the page's camera and light. Everything is read from the game's files.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use ash::vk;
 use mm_core::hero_companions::Beside;
@@ -25,9 +26,9 @@ use crate::model::{Mesh, Model};
 use crate::pose::{joined, playing, resting, skin, worn, Playing, Rows, STILL};
 use crate::prop::{bounds, widened, withdrawn, Box3};
 use crate::scene::{Image, Scene};
-use crate::stage::Stage;
+use crate::stage::{Camera, Stage};
 use crate::texture;
-use crate::{Error, Result};
+use crate::{Error, Gpu, Renderer, Result};
 
 /// A model as it is worn.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -176,16 +177,14 @@ impl Loadout<'_> {
 }
 
 impl Dress {
-    /// The moment `seconds` after everyone came to stand there. `viewport` is the part of the picture
-    /// the hero's window takes: x, y, width, height.
-    pub fn scene(
+    fn build_scene(
         &self,
         seconds: f32,
         files: &Files,
         library: &mut Library,
         size: (u32, u32),
         viewport: [f32; 4],
-    ) -> Result<Scene> {
+    ) -> Result<(Scene, Effects, Camera)> {
         let dressed = Dressed::read(files, self)?;
         let (mut air, mut effects) = (Air::default(), dressed.effects(files, self));
         // the particles have no moment to be drawn at, they come to it
@@ -201,7 +200,46 @@ impl Dress {
         for (why, n) in &effects.undrawn {
             eprintln!("{n} not drawn: {why}");
         }
-        Ok(scene)
+        Ok((scene, effects, dressed.stage.camera))
+    }
+
+    /// The moment `seconds` after everyone came to stand there. `viewport` is the part of the picture
+    /// the hero's window takes: x, y, width, height.
+    pub fn scene(
+        &self,
+        seconds: f32,
+        files: &Files,
+        library: &mut Library,
+        size: (u32, u32),
+        viewport: [f32; 4],
+    ) -> Result<Scene> {
+        Ok(self.build_scene(seconds, files, library, size, viewport)?.0)
+    }
+
+    /// Draws the moment `seconds` into RGBA pixels, returning `(pixels, draw_count, image_count)`.
+    /// When any effect asks for pixel visibility, draws twice and takes the second frame.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render(
+        &self,
+        gpu: Arc<Gpu>,
+        seconds: f32,
+        files: &Files,
+        library: &mut Library,
+        size: (u32, u32),
+        viewport: [f32; 4],
+        samples: u32,
+    ) -> Result<(Vec<u8>, usize, usize)> {
+        let (scene, mut effects, camera) = self.build_scene(seconds, files, library, size, viewport)?;
+        let (draws, images) = (scene.draws.len(), scene.images.len());
+        let mut renderer = Renderer::new(gpu, &scene, samples)?;
+        let plan = effects.visibility_plan();
+        if plan.probes.is_empty() {
+            return Ok((renderer.render()?, draws, images));
+        }
+        let (_, shares) = renderer.render_with_probes(&camera, viewport, &plan.probes)?;
+        effects.apply_visibility(&plan, &shares, 0.0);
+        effects.show(&mut renderer)?;
+        Ok((renderer.render()?, draws, images))
     }
 }
 

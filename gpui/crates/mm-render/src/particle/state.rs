@@ -509,6 +509,21 @@ impl Node {
     }
 }
 
+/// A pixel-visibility probe asked for by one system: `(system, control point, proxy radius)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct VisKey {
+    pub system: usize,
+    pub cp: i32,
+    /// `f32::to_bits` of the positive proxy radius.
+    pub radius: u32,
+}
+
+impl VisKey {
+    pub fn new(system: usize, cp: i32, radius: f32) -> VisKey {
+        VisKey { system, cp, radius: radius.to_bits() }
+    }
+}
+
 /// All the systems of an effect, and what they share.
 pub struct World {
     pub nodes: Vec<Node>,
@@ -527,6 +542,8 @@ pub struct World {
     pub body: Body,
     /// per-control-point model skeletons published by `C_OP_SetControlPointsToModelParticles` (`m_bSkin`)
     pub cp_bodies: HashMap<i32, Body>,
+    /// smoothed pixel-visibility share (0..=1) per probe, kept across frames
+    pub visibility: HashMap<VisKey, f64>,
     random: Cell<u64>,
 }
 
@@ -542,6 +559,7 @@ impl World {
             camera: V3::default(),
             body: Body::default(),
             cp_bodies: HashMap::new(),
+            visibility: HashMap::new(),
             random: Cell::new(seed ^ 0x9e37_79b9_7f4a_7c15),
         }
     }

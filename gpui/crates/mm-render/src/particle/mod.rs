@@ -27,10 +27,19 @@ use emit::Emitter;
 use init::{Init, Sheet};
 use math::{v3, V3};
 use op::Op;
-use state::{field, Fields, News, Node, Particle, Point, Scope, Snapshot, World};
+use state::{field, Fields, News, Node, Particle, Point, Scope, Snapshot, VisKey, World};
 use value::{Def, Reading, Strength};
 
 pub use value::Unknown;
+
+/// One pixel-visibility probe asked for by a system of an effect, at its control point's world place.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VisibilityRequest {
+    pub key: VisKey,
+    pub at: [f32; 3],
+    pub radius: f32,
+    pub fade: f64,
+}
 
 /// The most particles a system of a file may have alive here.
 const MOST: usize = 2000;
@@ -512,6 +521,43 @@ impl Effect {
     pub fn count(&self) -> usize {
         self.world.nodes.iter().map(|n| n.particles.len()).sum()
     }
+
+    /// Distinct `(system, control point, proxy radius)` pixel-visibility probes asked for by `cards`,
+    /// each at its control point's world position now.
+    pub fn visibility_requests<'a>(
+        &mut self,
+        cards: impl IntoIterator<Item = (usize, &'a card::Card)>,
+    ) -> Vec<VisibilityRequest> {
+        let mut out: Vec<VisibilityRequest> = Vec::new();
+        for (system, card) in cards {
+            let Some((cp, radius, fade)) = card.visibility_ask() else { continue };
+            let key = VisKey::new(system, cp, radius);
+            if out.iter().any(|r| r.key == key) {
+                continue;
+            }
+            let at = self.ask(system, |_, s| s.point(cp).at);
+            out.push(VisibilityRequest { key, at: [at.x as f32, at.y as f32, at.z as f32], radius, fade });
+        }
+        out
+    }
+
+    /// Feeds measured visible shares back into this effect's smoothed visibility state.
+    pub fn apply_visibility(&mut self, requests: &[VisibilityRequest], shares: &[f64], dt: f64) {
+        for (req, &share) in requests.iter().zip(shares) {
+            let next = card::smooth_share(self.world.visibility.get(&req.key).copied(), share, dt, req.fade);
+            self.world.visibility.insert(req.key, next);
+        }
+    }
+
+    /// Whether any requested probe has not yet received an answer.
+    pub fn has_unanswered_visibility(&self, requests: &[VisibilityRequest]) -> bool {
+        requests.iter().any(|r| !self.world.visibility.contains_key(&r.key))
+    }
+
+    /// Drops stored shares so the next measured frame jumps straight to its answers.
+    pub fn clear_visibility(&mut self) {
+        self.world.visibility.clear();
+    }
 }
 
 /// The texture a system's first renderer draws with.
@@ -901,5 +947,58 @@ mod tests {
         // kill-child loses particle 0 (1 alive), find-new-child rebinds particle 0 to parent 1 (both at x=50)
         assert_eq!(alive(&e), [1, 1, 2]);
         assert!((e.world.nodes[2].particles[0].now.pos.x - 50.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn pixel_visibility_requests_deduplicate_per_system_cp_radius_and_persist_smoothed_shares() {
+        let mut parent = one_shot(json!({}));
+        parent["children"] = json!([one_shot(json!({}))]);
+        let mut e = effect(parent);
+        e.world.points.insert(0, Place { at: math::v3(10.0, 20.0, 30.0), ..Default::default() });
+        e.world.nodes[1].given.insert(0, Place { at: math::v3(40.0, 50.0, 60.0), ..Default::default() });
+
+        let card = |vis: Value| {
+            let reading = Reading::default();
+            let raw = json!({ "_class": "C_OP_RenderSprites", "VisibilityInputs": vis });
+            card::Card::read(&Def { map: raw.as_object().unwrap(), reading: &reading }).unwrap().unwrap()
+        };
+        let c_sys0_a = card(json!({ "m_nCPin": 0, "m_flProxyRadius": 4.0, "m_flInputPixelVisFade": 0.25 }));
+        let c_sys0_dup = card(json!({ "m_nCPin": 0, "m_flProxyRadius": 4.0 }));
+        let c_sys0_other_r = card(json!({ "m_nCPin": 0, "m_flProxyRadius": 8.0 }));
+        let c_sys1 = card(json!({ "m_nCPin": 0, "m_flProxyRadius": 4.0, "m_flInputPixelVisFade": 0.5 }));
+        let c_equal_in = card(json!({ "m_nCPin": 0, "m_flInputMin": 1.0, "m_flProxyRadius": 4.0 }));
+        let c_no_cp = card(json!({ "m_flProxyRadius": 4.0 }));
+
+        let reqs = e.visibility_requests([
+            (0, &c_sys0_a),
+            (0, &c_sys0_dup),
+            (0, &c_sys0_other_r),
+            (1, &c_sys1),
+            (0, &c_equal_in),
+            (0, &c_no_cp),
+        ]);
+        // two systems on CP 0 produce two requests; same (system, cp, radius) deduplicates;
+        // different radius adds a third; InputMin == InputMax and missing CP add none
+        assert_eq!(reqs.len(), 3);
+        assert_eq!(reqs[0].key, VisKey::new(0, 0, 4.0));
+        assert_eq!(reqs[0].at, [10.0, 20.0, 30.0]);
+        assert_eq!(reqs[1].key, VisKey::new(0, 0, 8.0));
+        assert_eq!(reqs[2].key, VisKey::new(1, 0, 4.0));
+        assert_eq!(reqs[2].at, [40.0, 50.0, 60.0]);
+        assert!(e.has_unanswered_visibility(&reqs));
+
+        // first answer jumps straight to its measured value
+        e.apply_visibility(&reqs, &[0.0, 0.5, 1.0], 0.01);
+        assert!(!e.has_unanswered_visibility(&reqs));
+        assert!((e.world.visibility[&reqs[0].key] - 0.0).abs() < 1e-9);
+        assert!((e.world.visibility[&reqs[2].key] - 1.0).abs() < 1e-9);
+
+        // smoothed shares survive effect.update and move toward new answers by dt / fade at most
+        e.update(0.05);
+        e.apply_visibility(&reqs, &[1.0, 0.5, 0.0], 0.05);
+        // sys 0 fade = 0.25 -> max step 0.2; sys 1 fade = 0.5 -> max step 0.1
+        assert!((e.world.visibility[&reqs[0].key] - 0.2).abs() < 1e-9);
+        assert!((e.world.visibility[&reqs[1].key] - 0.5).abs() < 1e-9);
+        assert!((e.world.visibility[&reqs[2].key] - 0.9).abs() < 1e-9);
     }
 }
