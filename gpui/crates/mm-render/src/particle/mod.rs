@@ -383,7 +383,7 @@ impl Effect {
             if d.class() != "C_OP_RepeatedTriggerChildGroup" || d.off() {
                 continue;
             }
-            let group = d.int("m_nChildGroupID", 0);
+            let group = d.int("m_nChildGroupID", 1);
             for child in self.world.nodes[me].children.clone() {
                 let node = &mut self.world.nodes[child];
                 node.waits |= node.group == group;
@@ -535,9 +535,11 @@ mod tests {
 
     #[test]
     fn a_group_is_played_one_child_at_a_time() {
+        // group 1 is the one it plays unless it names another
         let trigger = json!({ "_class": "C_OP_RepeatedTriggerChildGroup", "m_flClusterRefireTime": 1.0 });
         let mut parent = one_shot(json!({ "m_PreEmissionOperators": [trigger] }));
-        parent["children"] = json!([one_shot(json!({})), one_shot(json!({})), one_shot(json!({ "m_nGroupID": 1 }))]);
+        let of_one = || one_shot(json!({ "m_nGroupID": 1 }));
+        parent["children"] = json!([of_one(), of_one(), one_shot(json!({}))]);
         let mut effect = effect(parent);
         effect.update(0.1);
         assert_eq!(alive(&effect), [1, 1, 0, 1]);
@@ -545,6 +547,20 @@ mod tests {
             effect.update(0.1);
         }
         assert_eq!(alive(&effect), [1, 1, 1, 1]);
+    }
+
+    #[test]
+    fn a_child_takes_its_parents_size_unless_it_names_another_thing() {
+        let radius = json!({ "_class": "C_INIT_InitFloat", "m_nOutputField": 3, "m_InputValue": 2.0 });
+        let mut parent = one_shot(json!({ "m_Initializers": [radius] }));
+        let takes = json!({ "_class": "C_OP_InheritFromParentParticles", "m_flScale": 20.0 });
+        parent["children"] = json!([one_shot(json!({ "m_Operators": [takes] }))]);
+        let mut effect = effect(parent);
+        for _ in 0..3 {
+            effect.update(0.1);
+        }
+        let p = &effect.systems().nth(1).unwrap().1.particles[0];
+        assert_eq!((p.now.radius, p.now.color), (40.0, p.first.color));
     }
 
     #[test]

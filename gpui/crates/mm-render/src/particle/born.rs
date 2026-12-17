@@ -153,7 +153,7 @@ pub fn on_snapshot(d: Def) -> Init {
 pub fn from_snapshot(d: Def) -> Init {
     let (point, random) = (d.int("m_nControlPointNumber", 0), d.flag("m_bRandom", false));
     let from = d.field("m_nAttributeToRead", field::POSITION);
-    let (to, local) = (d.field("m_nAttributeToWrite", from), d.int("m_nLocalSpaceCP", -1));
+    let (to, local) = (d.field("m_nAttributeToWrite", from), d.int("m_nLocalSpaceCP", 0));
     Box::new(move |p, s| {
         let held = match &p.hold {
             Hold::Snapshot(snapshot, i) if from != field::POSITION => Some((snapshot.clone(), *i)),
@@ -181,10 +181,10 @@ pub fn from_snapshot(d: Def) -> Init {
 
 /// A point in a box of the hitbox set it names, else on a joint, lifted to a height.
 pub fn at_height(d: Def) -> Init {
-    let point = d.int("m_nHeightCP", d.int("m_nControlPointNumber", 0));
+    let point = d.int("m_nHeightCP", 1);
     let (height, scale) = (d.number("m_flDesiredHeight", 0.0), d.vector("m_vecHitBoxScale", ONE));
     let set = Some(d.text("m_HitboxSetName")).filter(|n| !n.is_empty()).unwrap_or("default").to_lowercase();
-    let lift = d.flag("m_bForceZ", true);
+    let lift = d.flag("m_bForceZ", false);
     Box::new(move |p, s| {
         let body = &s.world.body;
         let pick = |count: usize| ((s.random() * count as f64) as usize).min(count.saturating_sub(1));

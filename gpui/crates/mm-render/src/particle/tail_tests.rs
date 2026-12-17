@@ -506,7 +506,7 @@ fn remaining_initializers_lifespan_move_between_offset_to_cp_and_dir_to_transfor
     e.update(0.05);
     let p = &e.world.nodes[0].particles[0];
     assert!((p.now.pos.z - 20.0).abs() < 1e-6, "PositionOffsetToCP shifted z to 20");
-    assert!(p.now.normal.far(UP) < 1e-6, "RemapInitialDirectionToTransformToVector wrote +Z normal");
+    assert!(p.now.normal.far(-UP) < 1e-6, "from the particle down to the point, not {:?}", p.now.normal);
     assert!((p.now.life - 1.0).abs() < 1e-6, "LifespanFromVelocity: z=20 at -20/s -> life=1.0, got {}", p.now.life);
 
     // C_INIT_MoveBetweenPoints

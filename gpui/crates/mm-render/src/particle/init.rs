@@ -40,7 +40,7 @@ pub fn writes(d: Def) -> Vec<u8> {
         "C_INIT_MoveBetweenPoints" => vec![PREVIOUS, LIFE],
         "C_INIT_NormalAlignToCP" => vec![NORMAL],
         "C_INIT_RemapParticleCountToScalar" | "C_INIT_DistanceToCPInit" | "C_INIT_CreationNoise" => vec![out(RADIUS)],
-        "C_INIT_InheritFromParentParticles" | "C_INIT_RemapInitialCPDirectionToRotation" => vec![out(ROLL)],
+        "C_INIT_InheritFromParentParticles" => vec![out(RADIUS)],
         "C_INIT_RemapCPOrientationToRotations" => vec![ROLL, YAW, PITCH],
         "C_INIT_InitFromCPSnapshot" => match d.field("m_nAttributeToWrite", d.field("m_nAttributeToRead", POSITION)) {
             POSITION => vec![POSITION, PREVIOUS],
@@ -54,7 +54,7 @@ pub fn writes(d: Def) -> Vec<u8> {
         "C_INIT_SequenceLifeTime" => vec![LIFE],
         "C_INIT_SetAttributeToScalarExpression" => vec![d.field("m_nOutputField", RADIUS)],
         "C_INIT_SetVectorAttributeToVectorExpression" => vec![d.field("m_nOutputField", COLOR)],
-        "C_INIT_Orient2DRelToCP" => vec![out(YAW)],
+        "C_INIT_Orient2DRelToCP" => vec![out(ROLL)],
         "C_INIT_RemapInitialDirectionToCPToVector" | "C_INIT_RemapInitialDirectionToTransformToVector" => {
             vec![out(POSITION)]
         }
@@ -62,7 +62,7 @@ pub fn writes(d: Def) -> Vec<u8> {
         "C_INIT_AgeNoise" => vec![CREATED],
         "C_INIT_RemapScalarToVector" => vec![out(POSITION), PREVIOUS],
         "C_INIT_RandomVectorComponent" => vec![out(POSITION)],
-        "C_INIT_RemapInitialTransformDirectionToRotation" => vec![out(YAW)],
+        "C_INIT_RemapInitialCPDirectionToRotation" | "C_INIT_RemapInitialTransformDirectionToRotation" => vec![out(YAW)],
         "C_INIT_RemapTransformOrientationToRotations" if d.flag("m_bWriteNormal", false) => vec![NORMAL],
         "C_INIT_RemapTransformOrientationToRotations" => vec![ROLL, YAW, PITCH],
         "C_INIT_InitFromParentKilled" => vec![d.field("m_nAttributeToCopy", POSITION)],
@@ -120,7 +120,7 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
         }
         "C_INIT_InitialVelocityNoise" => {
             let (low, high) = (d.vector("m_vecOutputMin", ZERO), d.vector("m_vecOutputMax", ONE));
-            let (time, space) = (d.number("m_flNoiseScale", 0.1), d.number("m_flNoiseScaleLoc", 0.01));
+            let (time, space) = (d.number("m_flNoiseScale", 1.0), d.number("m_flNoiseScaleLoc", 0.01));
             let (offset, local, point) = (d.number("m_flOffset", 0.0), d.flag("m_bLocalSpace", false), point());
             Box::new(move |p, s| {
                 let t = (p.now.created + offset.get(p, s)) * time.get(p, s);
@@ -252,7 +252,7 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
             })
         }
         "C_INIT_RemapParticleCountToScalar" => {
-            let range = Range::read(d, ["m_nInputMin", "m_nInputMax"], 1.0);
+            let range = Range::read(d, ["m_nInputMin", "m_nInputMax"], 10.0);
             Box::new(move |p, s| range.give(p, s, p.born as f64))
         }
         "C_INIT_DistanceToCPInit" => {
@@ -487,17 +487,8 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
             let (a, b) = (d.num("m_flMin", 0.0), d.num("m_flMax", 0.0));
             Box::new(move |p, s| p.now.put(out, p.now.vector(out).with(part, s.between(a, b))))
         }
-        "C_INIT_RemapInitialCPDirectionToRotation" => {
-            let (point, out) = (d.int("m_nCP", 0), out(field::ROLL));
-            let off = d.num("m_flOffsetRot", 0.0).to_radians();
-            let axis = [FORWARD, v3(0.0, 1.0, 0.0), UP][d.int("m_nComponent", 0).clamp(0, 2) as usize];
-            Box::new(move |p, s| {
-                let way = s.point(point).turn.turn(axis);
-                p.now.set(out, way.y.atan2(way.x) + off);
-            })
-        }
-        "C_INIT_RemapInitialTransformDirectionToRotation" => {
-            let (point, out) = (d.point("m_TransformInput", ""), out(field::YAW));
+        "C_INIT_RemapInitialCPDirectionToRotation" | "C_INIT_RemapInitialTransformDirectionToRotation" => {
+            let (point, out) = (d.point("m_TransformInput", "m_nCP"), out(field::YAW));
             let off = d.num("m_flOffsetRot", 0.0).to_radians();
             let part = d.int("m_nComponent", 1).clamp(0, 2) as usize;
             Box::new(move |p, s| {
@@ -534,29 +525,16 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
             let (slow, fast) = (d.num("m_fSpeedMin", 0.0), d.num("m_fSpeedMax", 0.0));
             Box::new(move |p, s| p.velocity += p.now.normal * s.between(slow, fast))
         }
-        "C_INIT_RemapInitialDirectionToCPToVector" => {
-            let (point, out) = (d.int("m_nCP", 0), d.field("m_nFieldOutput", field::POSITION));
+        "C_INIT_RemapInitialDirectionToCPToVector" | "C_INIT_RemapInitialDirectionToTransformToVector" => {
+            let (point, out) = (d.point("m_TransformInput", "m_nCP"), d.field("m_nFieldOutput", field::POSITION));
             let (scale, unit) = (d.num("m_flScale", 1.0), d.flag("m_bNormalize", false));
-            let turn = Quat::about(d.vec("m_vecOffsetAxis", UP).unit(), d.num("m_flOffsetRot", 0.0).to_radians());
+            // no axis, no turn
+            let axis = d.vec("m_vecOffsetAxis", ZERO);
+            let by = if axis.squared() > 0.0 { d.num("m_flOffsetRot", 0.0).to_radians() } else { 0.0 };
+            let turn = Quat::about(if axis.squared() > 0.0 { axis.unit() } else { UP }, by);
             Box::new(move |p, s| {
                 let v = turn.turn(s.point(point).at - p.now.pos);
                 p.now.put(out, if unit { v.unit() } else { v } * scale);
-            })
-        }
-        "C_INIT_RemapInitialDirectionToTransformToVector" => {
-            let (point, out) = (d.point("m_TransformInput", ""), d.field("m_nFieldOutput", field::POSITION));
-            let (scale, unit) = (d.num("m_flScale", 1.0), d.flag("m_bNormalize", false));
-            let axis = d.vec("m_vecOffsetAxis", ZERO);
-            let rot = d.num("m_flOffsetRot", 0.0).to_radians();
-            let turn = (rot != 0.0 && axis.squared() > 0.0).then(|| Quat::about(axis.unit(), rot));
-            Box::new(move |p, s| {
-                let delta = p.now.pos - s.point(point).at;
-                let mut v = turn.map_or(delta, |q| q.turn(delta));
-                if unit {
-                    // a tiny z first so a zero offset points up
-                    v = (v + UP * f64::from(f32::EPSILON)).unit();
-                }
-                p.now.put(out, v * scale);
             })
         }
         _ => return None,
@@ -662,7 +640,7 @@ fn copy_inherited(p: &mut Particle, q: &Particle, f: u8, scale: f64, k: f64) {
 }
 
 pub fn inherit(d: Def) -> Init {
-    let (f, scale) = (d.field("m_nFieldOutput", field::COLOR), d.num("m_flScale", 1.0));
+    let (f, scale) = (d.field("m_nFieldOutput", field::RADIUS), d.num("m_flScale", 1.0));
     let take = move |p: &mut Particle, q: &Particle| copy_inherited(p, q, f, scale, 1.0);
     from_parent(
         d.flag("m_bRandomDistribution", false),
@@ -681,7 +659,7 @@ enum MissingParent {
 
 /// Per-frame inheritance from parent particles (`C_OP_InheritFromParentParticles[V2]`).
 pub fn inherit_op(d: Def) -> op::Op {
-    let (f, scale) = (d.field("m_nFieldOutput", field::COLOR), d.num("m_flScale", 1.0));
+    let (f, scale) = (d.field("m_nFieldOutput", field::RADIUS), d.num("m_flScale", 1.0));
     let (random, step, seed) =
         (d.flag("m_bRandomDistribution", false), f64::from(d.int("m_nIncrement", 1)), d.int("m_nRandomSeed", -1));
     let missing = match d.text("m_nMissingParentBehavior") {

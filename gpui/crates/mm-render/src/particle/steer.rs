@@ -8,7 +8,8 @@ use super::value::{degrees, Def};
 
 /// `lock` is the control point the system's particles turn with, if they are locked to one.
 pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
-    let group = d.int("m_nChildGroupID", 0);
+    // the one class whose group is not the first unless it says so
+    let group = d.int("m_nChildGroupID", i32::from(d.class() == "C_OP_RepeatedTriggerChildGroup"));
     let orient = d.flag("m_bSetOrientation", false);
     let head = d.int("m_nHeadLocation", 0);
     let world = d.flag("m_bUseWorldLocation", false);
@@ -159,8 +160,7 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
             })
         }
         "C_OP_SetControlPointsToParticle" | "C_OP_SetControlPointsToModelParticles" => {
-            let or = i32::from(d.class() == "C_OP_SetControlPointsToParticle");
-            let (first, from) = (d.int("m_nFirstControlPoint", or), d.int("m_nFirstSourcePoint", 0));
+            let (first, from) = (d.int("m_nFirstControlPoint", 0), d.int("m_nFirstSourcePoint", 0));
             let count = d.int("m_nNumControlPoints", 1);
             Box::new(move |ps, s| {
                 for i in 0..count {
@@ -304,7 +304,7 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
         }
         // a control point looks at another, or away from it
         "C_OP_SetCPOrientationToPointAtCP" => {
-            let (at, point) = (d.int("m_nInputCP", 0), d.int("m_nOutputCP", 0));
+            let (at, point) = (d.int("m_nInputCP", 1), d.int("m_nOutputCP", 0));
             let (flat, away) = (d.flag("m_b2DOrientation", false), d.flag("m_bPointAway", false));
             run(move |s| {
                 let way = s.point(at).at - s.point(point).at;

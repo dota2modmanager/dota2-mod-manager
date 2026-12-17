@@ -17,7 +17,10 @@ fn share(p: &Particle, dt: f64) -> f64 {
 }
 /// How firmly a particle still holds on, let go over a part of its life.
 fn grip(d: Def) -> impl Fn(&Particle) -> f64 {
-    let (from, till) = (d.num("m_flLifeTimeFadeStart", 0.0), d.num("m_flLifeTimeFadeEnd", 0.0));
+    let (from, till) = {
+        let or = if d.class().contains("Skin") { 1.0 } else { 0.0 };
+        (d.num("m_flLifeTimeFadeStart", or), d.num("m_flLifeTimeFadeEnd", or))
+    };
     move |p| if till > from { 1.0 - saturate(part(p.part(), from, till)) } else { 1.0 }
 }
 

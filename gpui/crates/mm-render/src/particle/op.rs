@@ -358,7 +358,7 @@ pub fn read(d: Def) -> Option<Op> {
             })
         }
         "C_OP_LerpScalar" => {
-            let (to, out) = (d.number("m_flOutput", 0.0), out(field::RADIUS));
+            let (to, out) = (d.number("m_flOutput", 1.0), out(field::RADIUS));
             let (from, till) = pair(d, "m_flStartTime", "m_flEndTime", 1.0);
             each(move |p, s| {
                 if p.part() >= from {
@@ -719,7 +719,7 @@ pub fn read(d: Def) -> Option<Op> {
             })
         }
         "C_OP_Orient2DRelToCP" => {
-            let (point, out) = (d.int("m_nCP", 0), out(field::YAW));
+            let (point, out) = (d.int("m_nCP", 0), out(field::ROLL));
             let (off, k) = (d.num("m_flRotOffset", 0.0).to_radians(), d.num("m_flSpinStrength", 1.0));
             each(move |p, s| {
                 let v = s.point(point).at - p.now.pos;
@@ -755,11 +755,11 @@ pub fn read(d: Def) -> Option<Op> {
             p.dead |= over.is_some_and(|t| p.now.life <= t);
         }),
         "C_OP_EndCapTimedDecay" => {
-            let time = d.num("m_flDecayTime", 1.0);
+            let time = d.num("m_flDecayTime", 0.0);
             each(move |p, s| p.dead |= s.node().ended.is_some_and(|at| s.node().age - at >= time))
         }
         "C_OP_LerpEndCapScalar" => {
-            let (out, to, time) = (out(field::ALPHA), d.num("m_flOutput", 1.0), d.num("m_flLerpTime", 1.0));
+            let (out, to, time) = (out(field::RADIUS), d.num("m_flOutput", 1.0), d.num("m_flLerpTime", 1.0));
             each(move |p, s| {
                 let Some(at) = s.node().ended else { return };
                 let k = if time > 0.0 { saturate((s.node().age - at) / time) } else { 1.0 };
@@ -934,13 +934,7 @@ fn distance(d: Def) -> Op {
 fn percentage(d: Def) -> Op {
     let older = d.class().contains("CPs");
     let vectors = d.class().ends_with("Vector");
-    let or = if vectors {
-        field::COLOR
-    } else if older {
-        field::ALPHA
-    } else {
-        field::RADIUS
-    };
+    let or = if vectors { field::COLOR } else { field::RADIUS };
     let (out, method) = (d.field("m_nFieldOutput", or), d.method());
     let (a, b) = if older {
         (d.int("m_nStartCP", 0), d.int("m_nEndCP", 1))
