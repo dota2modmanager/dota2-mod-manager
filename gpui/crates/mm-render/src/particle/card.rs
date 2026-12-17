@@ -63,6 +63,8 @@ struct Trail {
     ratio: f64,
     shift: f64,
     by_step: bool,
+    /// how wide it is at the particle and at its other end, of its width
+    tapers: [Number; 2],
     head: Number,
     tail: Number,
     head_color: Vector,
@@ -251,6 +253,7 @@ impl Card {
                 ratio: d.num("m_flConstrainRadiusToLengthRatio", 1.0),
                 shift: d.num("m_flForwardShift", 0.0),
                 by_step: d.flag("m_bIgnoreDT", false),
+                tapers: [scalar("m_flRadiusHeadTaper", 1.0), scalar("m_flRadiusTaper", 1.0)],
                 head: scalar("m_flHeadAlphaScale", 1.0),
                 tail: scalar("m_flTailAlphaScale", 1.0),
                 head_color: d.vector("m_vecHeadColorScale", WHITE),
@@ -446,7 +449,9 @@ impl Card {
             return;
         }
         let head = p.now.pos - way * (long * t.shift);
-        let points = [-1.0, 0.0, 1.0, 2.0].map(|i| (head + way * (long * i), wide));
+        let [first, last] = [0, 1].map(|i| wide * t.tapers[i].get(p, s).max(0.0));
+        let points = [(-1.0, first), (0.0, first), (1.0, last), (2.0, last)]
+            .map(|(i, wide)| (head + way * (long * i), wide));
         let ends = [(&t.head, &t.head_color), (&t.tail, &t.tail_color)];
         let colors = ends.map(|(a, c)| (self.color_of(p, s, c.get(p, s)), alpha * a.get(p, s)));
         self.line(self.common(p, s), p, points, colors, [1.0, 0.0], out);
