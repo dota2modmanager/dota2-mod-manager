@@ -3284,6 +3284,7 @@ version = "0.1.0"
 dependencies = [
  "aes-gcm",
  "base64",
+ "bcdec_rs",
  "crc32fast",
  "ed25519-dalek",
  "flate2",

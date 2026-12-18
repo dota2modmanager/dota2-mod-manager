@@ -26,6 +26,8 @@ icu_collator = "2"
 uuid = { version = "1", features = ["v4"] }
 # a picture moved to a colour (png_paint.rs), as Electron's image codec did it
 png = "0.18"
+# a compiled texture's blocks read as pixels (vtex_decode.rs), as the 3D side reads them
+bcdec_rs = "0.2.1"
 # a picture too big for a tile kept small, as a JPEG where it has no transparency (picture_shrink.rs)
 jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }
 # the catalog's preview made from the author's picture: PNG, JPEG, GIF or WebP in, 854x480 WebP out
