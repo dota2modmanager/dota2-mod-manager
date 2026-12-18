@@ -43,3 +43,8 @@ lto = "off"
 codegen-units = 256
 incremental = true
 strip = false
+
+# The renderer's frames, shaders and models are all loops over big buffers: at opt-level 0 a frame
+# took twice as long and an opening seven times
+[profile.dev.package.mm-render]
+opt-level = 3

@@ -5,6 +5,7 @@
 //! mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] [--effect <file.vpcf>] ...
 //! mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--spin <radians>] [--pick <slot>=<item>] [--beside all] [--mod <pak>] ...
 //! mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>] [--effect <file.vpcf>]
+//! mm-render bench <game folder> <npc_dota_hero_...> [--pick <slot>=<item>[+<effect>]] [--mod <pak>] [--size WxH]
 //! mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
 //! mm-render map <world.glb> <out.png> [--zoom <0..1>] [--at <north>,<east>] [--size WxH] [--light <0..1>]
 //! mm-render gpu
@@ -34,6 +35,7 @@ const USAGE: &str = "mm-render replay <folder> <out.png> [--until <event>] [--si
 mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] [--effect <file.vpcf>] ...
 mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--spin <radians>] [--pick <slot>=<item>[+<effect>]] [--mod <pak>] ...
 mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>] [--effect <file.vpcf>]
+mm-render bench <game folder> <npc_dota_hero_...> [--pick <slot>=<item>[+<effect>]] [--mod <pak>] [--size WxH]
 mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
 mm-render map <world.glb> <out.png> [--zoom <0..1>] [--at <north>,<east>] [--size WxH] [--light <0..1>] [--game <game folder>] [--weather <key>] [--seconds <s>] [--hide <word>] [--pick x,y]
 mm-render gpu";
@@ -46,6 +48,7 @@ fn main() {
         ["hero", game, name, out, rest @ ..] => hero(Path::new(game), name, Path::new(out), rest),
         ["worn", game, name, out, rest @ ..] => worn(Path::new(game), name, Path::new(out), rest),
         ["prop", game, model, out, rest @ ..] => prop(Path::new(game), model, Path::new(out), rest),
+        ["bench", game, name, rest @ ..] => bench(Path::new(game), name, rest),
         ["shader", game, name, stage, out, on @ ..] => shader(Path::new(game), name, stage, Path::new(out), on),
         // which device would draw, or why none can
         ["map", glb, out, rest @ ..] => map(Path::new(glb), Path::new(out), rest),
@@ -155,6 +158,73 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
     })?;
     println!("{draws} draws, {images} pictures");
     write_png(out, width, height, &pixels)
+}
+
+/// What the window waits for when a hero opens and when it turns: the stages of an opening, the
+/// same hero opened again with the shaders already read (a new set on him), and the frames.
+fn bench(game: &Path, name: &str, rest: &[&str]) -> Result<(), AnyError> {
+    let (mut slots, mut mods, mut size) = (Vec::new(), Vec::new(), (1600, 900));
+    let short = name.trim_start_matches("npc_dota_hero_");
+    for pair in rest.chunks(2) {
+        match pair {
+            ["--pick", v] => {
+                let (slot, item) = v.split_once('=').ok_or(USAGE)?;
+                let (item, effect) = item.split_once('+').unwrap_or((item, ""));
+                slots.push(json!({ "slot": format!("item:{short}:{slot}"), "tryOn": { "itemId": item, "effectId": effect } }));
+            }
+            ["--mod", v] => mods.push(Index::open(Path::new(v))?),
+            ["--size", v] => {
+                let (w, h) = v.split_once('x').ok_or("--size WxH")?;
+                size = (w.parse()?, h.parse()?);
+            }
+            _ => return Err(USAGE.into()),
+        }
+    }
+    let ms = |t: Instant| t.elapsed().as_secs_f32() * 1000.0;
+    let pak = Index::open(&game.join("dota/pak01_dir.vpk"))?;
+    let engine = Index::open(&game.join("core/pak01_dir.vpk"))?;
+    let shaders = Index::open(&game.join("dota/shaders_vulkan_dir.vpk"))?;
+    let files = Files {
+        game: &|p| mods.iter().chain([&pak, &engine]).find_map(|m| m.read(p).ok().flatten()),
+        shaders: &|p| shaders.read(p).ok().flatten(),
+        material_system: &std::fs::read(game.join("bin/win64/materialsystem2.dll"))?,
+    };
+    let text = pak.read("scripts/items/items_game.txt")?.ok_or("no items_game.txt")?;
+    let all =
+        Game { read: files.game, has: &|p| mods.iter().chain([&pak]).any(|m| m.has(p)), paths: &|| pak.paths().map(String::from).collect() };
+    let gpu = Arc::new(Gpu::open()?);
+    let mut library = Library::default();
+    let started = Instant::now();
+    library.prepare(&files);
+    println!("shaders {:.0} ms", ms(started));
+    let mut last = None;
+    for round in ["first opening", "same hero again, shaders kept"] {
+        let started = Instant::now();
+        let (plan, _) = staged(&text, &all, &[], name, &slots, &|_| {})?;
+        let near = beside(&text, &all, &[], name, &slots, &plan)?;
+        let planned = ms(started);
+        let dress = dress(&plan, &near, &files, &[]);
+        let mut viewer = Viewer::open(gpu.clone(), &files, &mut library, &dress)?;
+        let opened = ms(started);
+        let camera = viewer.camera().clone();
+        let first = Instant::now();
+        let shot = Shot { clip: None, seconds: 0.0, turn: 0.0, passed: 1.0 / 60.0, camera, width: size.0, height: size.1 };
+        viewer.frame(&shot)?;
+        println!("{round}: plan {planned:.0} ms, open {:.0} ms, first frame {:.0} ms, {} draws", opened - planned, ms(first), viewer.draws());
+        last = Some(viewer);
+    }
+    let mut viewer = last.ok_or("no viewer")?;
+    let camera = viewer.camera().clone();
+    let mut times = Vec::new();
+    for i in 0..90 {
+        let started = Instant::now();
+        let shot = Shot { clip: None, seconds: i as f32 / 60.0, turn: i as f32 * 0.05, passed: 1.0 / 60.0, camera: camera.clone(), width: size.0, height: size.1 };
+        viewer.frame(&shot)?;
+        times.push(ms(started));
+    }
+    times.sort_by(f32::total_cmp);
+    println!("{}x{} frame: median {:.1} ms, slowest {:.1} ms", size.0, size.1, times[45], times[89]);
+    Ok(())
 }
 
 /// A model of the game alone, as a catalog card and a world mod's window show it.
