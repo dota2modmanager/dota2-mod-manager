@@ -71,6 +71,8 @@ pub struct EventUi {
     /// where the games field is in the window: x, y and width, told by its canvas
     pub field: Rc<Cell<[f32; 3]>>,
     pub reveal: Option<super::event_reveal::Reveal>,
+    /// stash id -> the builder slot it was found in (source.ts placed)
+    pub placed: HashMap<String, String>,
     ticking: bool,
     told: bool,
     asked: Option<Instant>,
@@ -97,6 +99,7 @@ impl Default for EventUi {
             winter: super::event_winter::WinterDressing::default(),
             field: Rc::new(Cell::new([0.; 3])),
             reveal: None,
+            placed: HashMap::new(),
             ticking: false,
             told: false,
             asked: None,
@@ -239,6 +242,7 @@ impl Shell {
         self.call("event:state", vec![], cx, |this, r, cx| match r {
             Ok(v) => {
                 this.event.raw = Some(v);
+                this.event_place();
                 this.event.live = true;
             }
             Err(e) => {
@@ -308,6 +312,73 @@ impl Shell {
         self.call("event:act", vec![json!(action), body], cx, move |this, r, cx| {
             then(this, r, cx);
             this.event_ask(cx);
+        });
+    }
+
+    /// source.ts place: where the open stashes went, found among the builder's slots. Asked again
+    /// when the Worker answers and when the slots arrive.
+    pub fn event_place(&mut self) {
+        let (Some(raw), Some(items)) = (self.event.raw.as_ref(), self.items.as_ref()) else { return };
+        let slots: Vec<&str> = items.slots.iter().map(|s| s.slot.as_str()).filter(|s| s.starts_with("item:")).collect();
+        place_hidden(&hidden_of(raw), &slots, &mut self.event.placed);
+    }
+
+    /// hide.ts withStashes for one slot of the builder: its items while things are hidden.
+    pub fn event_slot_items(&self, slot_ix: usize) -> Vec<crate::items_data::ItemOption> {
+        let Some(slot) = self.items.as_ref().and_then(|d| d.slots.get(slot_ix)) else { return vec![] };
+        let Some(raw) = self.event.raw.as_ref().filter(|_| event_season_on()) else { return slot.options.clone() };
+        let from = |s: &str, id: &str| self.items.as_ref().and_then(|d| d.slots.iter().find(|x| x.slot == s)).and_then(|x| x.options.iter().find(|o| o.id == id).cloned());
+        with_stashes(&slot.slot, slot.options.clone(), &hidden_of(raw), &self.event.placed, slot.picked.as_deref(), &from)
+    }
+
+    /// The side the Worker knows this account on.
+    fn event_side(&self) -> Option<Side> {
+        self.event.raw.as_ref().and_then(|g| g["me"]["side"].as_str()).and_then(Side::parse)
+    }
+
+    /// hide.ts hideVote for the item chosen on a slot.
+    pub fn event_hide_vote(&self, slot_ix: usize, item_id: &str) -> Option<HideVote> {
+        let raw = self.event.raw.as_ref().filter(|_| event_season_on())?;
+        let slot = self.items.as_ref().and_then(|d| d.slots.get(slot_ix))?;
+        let votes: Vec<String> = raw["me"]["myVotes"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_string)).collect();
+        hide_vote(self.event_side(), item_id, slot.empty_id(), slot.persona.is_none() && !slot.ability_fx, &hidden_of(raw), &votes)
+    }
+
+    /// hide.ts castHide: the vote for an item of a slot, or its taking back; the game is asked again after.
+    pub fn event_cast_hide(&mut self, slot_ix: usize, item_id: String, cx: &mut Context<Self>) {
+        let Some(slot) = self.items.as_ref().and_then(|d| d.slots.get(slot_ix)) else { return };
+        let name = slot.options.iter().find(|o| o.id == item_id).map(|o| o.name.to_string()).unwrap_or_default();
+        let body = json!({ "itemId": item_id, "name": name, "from": slot.slot });
+        if self.event_side() != Some(Side::Pranksters) {
+            return;
+        }
+        self.event_act("vote", body, cx, |this, r, cx| {
+            if let Err(e) = r {
+                match e.as_str() {
+                    "votes_spent" => this.toast(L!("Голоса потрачены: сними один из них"), ToastKind::Info, cx),
+                    "wrong_side" => {}
+                    _ => this.toast(L!("Голос не принят: сервер ивента не отвечает"), ToastKind::Info, cx),
+                }
+            }
+        });
+    }
+
+    /// hide.ts seizeItem: a keeper's press on a hidden card. Found, it is back in its own place for everybody.
+    pub fn event_seize(&mut self, card_id: &str, cx: &mut Context<Self>) {
+        let Some(id) = stash_of_card(card_id).map(str::to_string) else { return };
+        let Some(raw) = self.event.raw.as_ref() else { return };
+        let Some(t) = hidden_of(raw).into_iter().find(|t| t.id == id && !t.found) else { return };
+        let Some(slot) = self.event.placed.get(&id).cloned().filter(|_| self.event_side() == Some(Side::Keepers)) else { return };
+        self.event_act("seize", json!({ "stashId": id, "slot": slot }), cx, move |this, r, cx| match r {
+            Ok(v) => {
+                let points = v["points"].as_i64().unwrap_or(0);
+                this.toast(L!("Нашёл! «{0}» вернулся на место у всех · +{1}", t.name, points), ToastKind::Ok, cx);
+            }
+            Err(e) => match e.as_str() {
+                "signin" => this.toast(L!("Войди через Discord, чтобы искать"), ToastKind::Info, cx),
+                "offline" | "slow" => this.toast(L!("Сервер ивента не отвечает, попробуй позже"), ToastKind::Info, cx),
+                _ => {}
+            },
         });
     }
 

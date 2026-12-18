@@ -222,6 +222,121 @@ impl Default for View {
     }
 }
 
+/// source.ts Stash, as far as the builder needs it: an item hidden in a round.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hidden {
+    pub id: String,
+    pub item_id: String,
+    pub name: String,
+    /// the slot the item was taken out of
+    pub from: String,
+    /// the Worker's key of the slot it went to (`stash_key`)
+    pub to_key: String,
+    pub found: bool,
+}
+
+/// The stashes of an `event:state` answer.
+pub fn hidden_of(g: &Value) -> Vec<Hidden> {
+    let text = |t: &Value, k: &str| t[k].as_str().unwrap_or("").to_string();
+    g["stashes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|t| Hidden { id: text(t, "id"), item_id: text(t, "itemId"), name: text(t, "name"), from: text(t, "from"), to_key: text(t, "toKey"), found: t["found"].is_string() })
+        .collect()
+}
+
+/// source.ts stashKey: the first 8 bytes of sha256("<id>:<slot>"), hex.
+pub fn stash_key(id: &str, slot: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(format!("{id}:{slot}").as_bytes()).iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+/// source.ts place: where each open stash went, found by trying the builder's own slots against its
+/// key. A stash already placed is left as it is: it never moves within its round.
+pub fn place_hidden(stashes: &[Hidden], slots: &[&str], placed: &mut std::collections::HashMap<String, String>) -> bool {
+    placed.retain(|id, _| stashes.iter().any(|t| &t.id == id));
+    let mut any = false;
+    for t in stashes.iter().filter(|t| !t.found) {
+        if placed.contains_key(&t.id) {
+            continue;
+        }
+        if let Some(slot) = slots.iter().find(|s| stash_key(&t.id, s) == t.to_key) {
+            placed.insert(t.id.clone(), slot.to_string());
+            any = true;
+        }
+    }
+    any
+}
+
+const STASH_PREFIX: &str = "stash:";
+/// hide.ts stashId, isStashId: a hidden item's card is told from the others by its id.
+pub fn stash_card_id(stash: &str) -> String {
+    format!("{STASH_PREFIX}{stash}")
+}
+pub fn stash_of_card(id: &str) -> Option<&str> {
+    id.strip_prefix(STASH_PREFIX)
+}
+
+/// hide.ts withStashes: the slot's items as they stand while things are hidden. What was taken out
+/// is gone (unless it is worn), what was hidden here is in, at a place fixed by its id and never
+/// first. `orig` gives the original item of a stash, for its rarity and year.
+pub fn with_stashes(
+    slot: &str,
+    mut options: Vec<crate::items_data::ItemOption>,
+    stashes: &[Hidden],
+    placed: &std::collections::HashMap<String, String>,
+    wearing: Option<&str>,
+    orig: &dyn Fn(&str, &str) -> Option<crate::items_data::ItemOption>,
+) -> Vec<crate::items_data::ItemOption> {
+    let open: Vec<&Hidden> = stashes.iter().filter(|t| !t.found).collect();
+    if open.is_empty() {
+        return options;
+    }
+    options.retain(|o| !open.iter().any(|t| t.from == slot && t.item_id == o.id && Some(t.item_id.as_str()) != wearing));
+    for t in open.into_iter().filter(|t| placed.get(&t.id).is_some_and(|s| s == slot)) {
+        let o = orig(&t.from, &t.item_id);
+        let card = crate::items_data::ItemOption {
+            id: stash_card_id(&t.id),
+            name: t.name.clone().into(),
+            rarity: o.as_ref().and_then(|o| o.rarity.clone()),
+            year: o.map(|o| o.year).unwrap_or_default(),
+            ..Default::default()
+        };
+        let hash = t.id.chars().fold(7u32, |h, c| h.wrapping_mul(31).wrapping_add(c as u32));
+        let at = if options.len() > 1 { 1 + hash as usize % (options.len() - 1) } else { options.len() };
+        options.insert(at, card);
+    }
+    options
+}
+
+/// hide.ts HideVote: the prankster's button under an item.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HideVote {
+    pub label: String,
+    pub icon: &'static str,
+    pub on: bool,
+    pub off: bool,
+}
+
+/// hide.ts hideVote: the vote to hide the chosen item. None where it does not belong: another side,
+/// no item, the stock or an empty slot, a persona or ability effects slot, an item hidden already.
+pub fn hide_vote(side: Option<Side>, item_id: &str, empty_id: Option<&str>, plain_slot: bool, stashes: &[Hidden], my_votes: &[String]) -> Option<HideVote> {
+    if side != Some(Side::Pranksters) || item_id.is_empty() || Some(item_id) == empty_id || stash_of_card(item_id).is_some() || !plain_slot {
+        return None;
+    }
+    if stashes.iter().any(|t| t.item_id == item_id && !t.found) {
+        return None;
+    }
+    Some(if my_votes.iter().any(|v| v == item_id) {
+        HideVote { label: L!("Снять голос"), icon: "undo", on: true, off: false }
+    } else if my_votes.len() >= VOTES {
+        HideVote { label: L!("Голоса потрачены"), icon: "how_to_vote", on: false, off: true }
+    } else {
+        HideVote { label: L!("Голос: спрятать"), icon: "visibility_off", on: false, off: false }
+    })
+}
+
 fn int(v: &Value) -> i64 {
     v.as_f64().map(|n| n.round() as i64).unwrap_or(0)
 }
@@ -642,6 +757,65 @@ mod tests {
         assert!(poll_due(true, Poll::Road, Some(s(120))));
         assert!(!poll_due(false, Poll::Game, Some(s(599))));
         assert!(poll_due(false, Poll::Road, Some(s(600))));
+    }
+
+    fn hidden(id: &str, item: &str, from: &str, to: &str) -> Hidden {
+        Hidden { id: id.into(), item_id: item.into(), name: item.to_uppercase(), from: from.into(), to_key: stash_key(id, to), found: false }
+    }
+
+    fn opt(id: &str) -> crate::items_data::ItemOption {
+        crate::items_data::ItemOption { id: id.into(), name: id.to_string().into(), ..Default::default() }
+    }
+
+    #[test]
+    fn a_stash_is_found_among_the_slots_by_its_key() {
+        assert_eq!(stash_key("s1", "item:pudge:head"), "a79d61a49e300f60");
+        let t = hidden("s1", "crown", "item:axe:head", "item:pudge:head");
+        let mut placed = std::collections::HashMap::new();
+        assert!(place_hidden(&[t.clone()], &["item:axe:head", "item:pudge:head"], &mut placed));
+        assert_eq!(placed.get("s1").map(String::as_str), Some("item:pudge:head"));
+        // placed once, and dropped with the stash
+        assert!(!place_hidden(&[t], &["item:pudge:head"], &mut placed));
+        assert!(!place_hidden(&[], &[], &mut placed));
+        assert!(placed.is_empty());
+    }
+
+    #[test]
+    fn a_hidden_item_leaves_its_slot_and_shows_in_another() {
+        let t = hidden("s1", "crown", "item:axe:head", "item:pudge:head");
+        let placed = std::collections::HashMap::from([("s1".to_string(), "item:pudge:head".to_string())]);
+        let none = |_: &str, _: &str| None;
+        let ids = |v: Vec<crate::items_data::ItemOption>| v.into_iter().map(|o| o.id).collect::<Vec<_>>();
+        let mine = vec![opt("a"), opt("crown"), opt("b")];
+        assert_eq!(ids(with_stashes("item:axe:head", mine.clone(), &[t.clone()], &placed, None, &none)), ["a", "b"]);
+        // what is worn stays
+        assert_eq!(ids(with_stashes("item:axe:head", mine, &[t.clone()], &placed, Some("crown"), &none)), ["a", "crown", "b"]);
+        let there = ids(with_stashes("item:pudge:head", vec![opt("x"), opt("y"), opt("z")], &[t.clone()], &placed, None, &none));
+        assert_eq!(there.len(), 4);
+        assert_ne!(there[0], "stash:s1");
+        assert!(there.contains(&"stash:s1".to_string()));
+        // a found one is an ordinary item again
+        let found = Hidden { found: true, ..t };
+        assert_eq!(ids(with_stashes("item:axe:head", vec![opt("crown")], &[found], &placed, None, &none)), ["crown"]);
+        assert_eq!(stash_of_card("stash:s1"), Some("s1"));
+        assert_eq!(stash_of_card("s1"), None);
+    }
+
+    #[test]
+    fn the_hide_vote_follows_the_votes_left() {
+        let mine = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let p = Some(Side::Pranksters);
+        assert!(hide_vote(Some(Side::Keepers), "a", None, true, &[], &[]).is_none());
+        assert!(hide_vote(p, "", None, true, &[], &[]).is_none());
+        assert!(hide_vote(p, "e", Some("e"), true, &[], &[]).is_none());
+        assert!(hide_vote(p, "a", None, false, &[], &[]).is_none());
+        assert!(hide_vote(p, "stash:s", None, true, &[], &[]).is_none());
+        assert!(hide_vote(p, "crown", None, true, &[hidden("s1", "crown", "f", "t")], &[]).is_none());
+        let free = hide_vote(p, "a", None, true, &[], &mine(&["b"])).unwrap();
+        assert!(!free.on && !free.off);
+        assert!(hide_vote(p, "a", None, true, &[], &mine(&["a"])).unwrap().on);
+        assert!(hide_vote(p, "a", None, true, &[], &mine(&["x", "y", "z"])).unwrap().off);
+        assert!(hide_vote(p, "x", None, true, &[], &mine(&["x", "y", "z"])).unwrap().on);
     }
 
     #[test]

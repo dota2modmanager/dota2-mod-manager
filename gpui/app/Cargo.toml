@@ -16,6 +16,8 @@ mm-render = { path = "../crates/mm-render" }
 serde_json.workspace = true
 env_logger = "0.11"
 base64 = "0.23"
+# the key of a hidden item in a slot (pages/event_model.rs stash_key)
+sha2 = "0.11"
 futures = "0.3"
 unicode-segmentation = "1"
 log = "0.4"

@@ -159,6 +159,7 @@ impl Shell {
                         }
                     }
                     this.items = Some(data);
+                    this.event_place();
                     // a hero opened before the items were in (MM_GPUI_PAGE=hero:<id>) opens as a click would
                     if let Some(hero) = this.items_hero.clone().filter(|_| first) {
                         this.open_hero(hero, cx);
@@ -770,7 +771,8 @@ impl Shell {
         let stock = ItemOption { name: L!("Стандартный").into(), ..Default::default() };
         std::iter::once(stock)
             .chain(slot.empty_id().and_then(|id| option_of(slot, id)))
-            .chain(slot.options.iter().cloned())
+            // while the event hides things, a slot's items are not quite the catalog's (event/hide.ts)
+            .chain(self.event_slot_items(slot_ix))
             .filter(|o| matches(q, &o.name))
             .collect()
     }
@@ -829,6 +831,11 @@ impl Shell {
                                 item_card(SharedString::from(format!("card-{slot_ix}-{}", o.id)), media_h, pic, &fallback, o, on, chosen, busy)
                                     .enters(CardIn { most: 24, ..this.cards_in() }, start + nth)
                                     .on_click(cx.listener(move |this, _, _, cx| {
+                                        // a hidden item looks like any other card; only a keeper's press finds it
+                                        if id.starts_with("stash:") {
+                                            this.event_seize(&id, cx);
+                                            return;
+                                        }
                                         if this.items_hero.is_some() {
                                             // held still while it is written: a click then would be
                                             // a choice the write never saw

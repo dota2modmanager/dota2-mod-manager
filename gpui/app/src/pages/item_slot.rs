@@ -169,7 +169,14 @@ impl Shell {
         // built as files alone, not through the item table, a pick is another look: unnoted
         let note = chosen.and_then(|o| o.note).filter(|_| self.settings.schema_patch);
         let hero = hero.to_string();
-        let foot = ward_foot(summary).child(
+        // the prankster's vote to hide the chosen item (event/hide.ts hideVote)
+        let vote = self.event_hide_vote(slot_ix, &choice.item).map(|v| {
+            let item = choice.item.clone();
+            btn("itemHideBtn", if v.on { Btn::Plain } else { Btn::Ghost }, Size::Md, Some(v.icon), v.label)
+                .when(v.off, |d| d.opacity(0.45))
+                .when(!v.off, |d| d.on_click(cx.listener(move |this, _, _, cx| this.event_cast_hide(slot_ix, item.clone(), cx))))
+        });
+        let foot = ward_foot(summary).children(vote).child(
             btn("itemApplyBtn", Btn::Primary, Size::Md, Some(ic), action)
                 .when(!ready, |d| d.opacity(0.45))
                 .when(ready, |d| d.on_click(cx.listener(move |this, _, _, cx| this.wear_all(&hero, cx)))),
