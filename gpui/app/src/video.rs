@@ -137,9 +137,11 @@ const NAMES: [&str; 4] = ["libavutil-56.dll", "libswscale-5.dll", "libavcodec-58
 #[cfg(not(windows))]
 const NAMES: [&str; 4] = ["libavutil.so.56", "libswscale.so.5", "libavcodec.so.58", "libavformat.so.58"];
 
-/// Where the game keeps its libraries, from the folder the manager knows it by (`.../dota 2 beta`).
+/// Where the game keeps its libraries. The folder the manager knows the game by is the `game`
+/// folder itself (settings dotaGamePath), but the Dota root is taken as well.
 fn game_bin(game: &Path) -> PathBuf {
-    game.join("game").join("bin").join(if cfg!(windows) { "win64" } else { "linuxsteamrt64" })
+    let game = if game.file_name().is_some_and(|n| n.eq_ignore_ascii_case("game")) { game.to_path_buf() } else { game.join("game") };
+    game.join("bin").join(if cfg!(windows) { "win64" } else { "linuxsteamrt64" })
 }
 
 /// Opens one library by its full path (or by its bare name, for the system's), with its own folder
@@ -523,6 +525,17 @@ mod layout_tests {
                 std::thread::sleep(Duration::from_millis(10));
             }
             let pic = first.expect("a picture comes");
+            if round == 0 {
+                // a second picture a second later that is not the first: the clip moves
+                let until = Instant::now() + Duration::from_secs(3);
+                let mut later = None;
+                while Instant::now() < until && later.is_none() {
+                    std::thread::sleep(Duration::from_millis(1000));
+                    later = p.take();
+                }
+                let later = later.expect("a second picture comes");
+                assert!(later.bgra != pic.bgra, "the picture does not change");
+            }
             assert!(pic.w >= 2 && pic.w <= 640 && pic.bgra.len() == (pic.w * pic.h * 4) as usize);
             seen += 1;
         }
