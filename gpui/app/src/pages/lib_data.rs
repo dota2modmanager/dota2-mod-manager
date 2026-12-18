@@ -68,7 +68,7 @@ pub fn built_by(g: &Value) -> Option<BuiltBy> {
     } else if g["rank"].is_object() {
         StudioTool::Rank
     } else {
-        return None;
+        crate::Shell::map_tool_of(g)?
     };
     Some(BuiltBy::Tool(tool))
 }

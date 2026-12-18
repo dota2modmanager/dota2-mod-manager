@@ -18,6 +18,7 @@ use super::ed_icons::IconsUi;
 use super::ed_portraits::PortraitsUi;
 use super::ed_sounds::SoundsUi;
 use super::lib_data::BuiltBy;
+use super::map_window::{MapKind, MapUi};
 use super::profile::grid_cols_fill;
 use super::studio_arcana::{set_static, ArcanaUi};
 use super::studio_background::BackgroundUi;
@@ -50,6 +51,10 @@ pub enum StudioTool {
     Cursor,
     Portraits,
     Sounds,
+    /// Своя карта (map_window.rs)
+    Map,
+    /// Оптимизация (map_window.rs)
+    Optimize,
     /// an item colour window, by the set it builds (studio_arcana.rs)
     Arcana(&'static str),
 }
@@ -73,6 +78,7 @@ pub struct StudioState {
     pub cursor: CursorUi,
     pub portraits: PortraitsUi,
     pub sounds: SoundsUi,
+    pub map: super::map_window::MapUi,
     /// what the tiles say is on now
     pub grid_state: Option<Value>,
     pub bg_state: Option<Value>,
@@ -219,8 +225,8 @@ impl Shell {
                 tile("effects", "auto_awesome", L!("Редактор эффектов"), L!("Размер, количество, скорость и цвет любого эффекта игры."), None, Open::Tool(StudioTool::Effects)),
             ]),
             (L!("Карта"), vec![
-                tile("map-make", "landscape", L!("Своя карта"), L!("Ландшафт, погода, тёмная карта, лоу-поли земля, деревья и башни для каждой стороны, в 3D до установки."), None, Open::None),
-                tile("decor", "speed", L!("Оптимизация"), L!("Декор, вода, эффекты и свет: убери лишнее с карты, которая стоит, и посмотри в 3D, что пропадёт."), None, Open::None),
+                tile("map-make", "landscape", L!("Своя карта"), L!("Ландшафт, погода, тёмная карта, лоу-поли земля, деревья и башни для каждой стороны, в 3D до установки."), None, Open::Tool(StudioTool::Map)),
+                tile("decor", "speed", L!("Оптимизация"), L!("Декор, вода, эффекты и свет: убери лишнее с карты, которая стоит, и посмотри в 3D, что пропадёт."), None, Open::Tool(StudioTool::Optimize)),
             ]),
             (L!("Интерфейс"), vec![
                 tile("background", "wallpaper", L!("Свой фон главного меню"), L!("Картинка, GIF или видео вместо фона меню."), installed(&self.studio.bg_state).then(|| L!("Стоит")), Open::Tool(StudioTool::Background)),
@@ -386,6 +392,8 @@ impl Shell {
             StudioTool::Cursor => self.studio.cursor.reset(),
             StudioTool::Portraits => self.studio.portraits = Default::default(),
             StudioTool::Sounds => self.studio.sounds = Default::default(),
+            StudioTool::Map => self.studio.map = MapUi::new(MapKind::Map),
+            StudioTool::Optimize => self.studio.map = MapUi::new(MapKind::Optimize),
             StudioTool::Arcana(set) => return self.studio_arcana_open(set, None, cx),
             _ => {}
         }
@@ -446,14 +454,14 @@ impl Shell {
         let view = window.viewport_size();
         let (vw, vh) = (f32::from(view.width), f32::from(view.height));
         let modal_w = match tool {
-            StudioTool::Cursor | StudioTool::Portraits => (vw * 0.94).min(1180.),
+            StudioTool::Cursor | StudioTool::Portraits | StudioTool::Map | StudioTool::Optimize => (vw * 0.94).min(1180.),
             StudioTool::Hud | StudioTool::Effects => (vw * 0.94).min(1120.),
             _ => (vw * 0.92).min(860.),
         }
         .max(320.);
         let max_h = (vh * 0.88).max(320.);
-        let fixed_h = tool == StudioTool::Cursor;
-        let (title, sub, top_media, body) = self.studio_body(tool, modal_w, window, cx);
+        let fixed_h = matches!(tool, StudioTool::Cursor | StudioTool::Map | StudioTool::Optimize);
+        let (title, sub, top_media, body) = self.studio_body(tool, modal_w, max_h, window, cx);
         let close_btn = div()
             .id("studioClose")
             .size(px(30.))
@@ -551,7 +559,7 @@ impl Shell {
 
     /// Every window's title, its line under it (empty when the web has none), optional full-bleed
     /// top media, and its body: the one match a new tool joins.
-    fn studio_body(&mut self, tool: StudioTool, modal_w: f32, window: &mut Window, cx: &mut Context<Self>) -> (String, String, Option<AnyElement>, AnyElement) {
+    fn studio_body(&mut self, tool: StudioTool, modal_w: f32, max_h: f32, window: &mut Window, cx: &mut Context<Self>) -> (String, String, Option<AnyElement>, AnyElement) {
         let inner_w = (modal_w - 44.).max(260.);
         match tool {
             StudioTool::MatchLooks => (L!("Вид героев у всех"), L!("Твой вид на всех, кто играет твоим героем, стандартная косметика у всех и обычные портреты."), None, self.studio_match_body(StudioTool::MatchLooks, cx)),
@@ -570,6 +578,11 @@ impl Shell {
             StudioTool::Cursor => (L!("Свой курсор"), L!("Каждый курсор Доты — как в игре, из любого набора курсоров игры или своей картинкой."), None, self.studio_cursor_body(inner_w, cx)),
             StudioTool::Portraits => (L!("Портреты героев"), L!("Своя картинка и свой ролик героя в выборе героя. Наведи на героя, чтобы увидеть ролик из игры."), None, self.studio_portraits_body(inner_w, cx)),
             StudioTool::Sounds => (L!("Свои звуки"), L!("Способности героев, найденный матч, пинги, руны: твой файл вместо звука игры или поверх него"), None, self.studio_sounds_body(inner_w, cx)),
+            StudioTool::Map | StudioTool::Optimize => {
+                // the window's own height less its title, its line and its padding
+                let (title, body) = self.studio_map_body(inner_w, (max_h - 100.).max(220.), window, cx);
+                (title, L!("Видно это только тебе"), None, body)
+            }
             StudioTool::Arcana(set) => self.studio_arcana_body(set, modal_w, cx),
         }
     }
