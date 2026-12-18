@@ -4,6 +4,7 @@
 //! window wears sits in one place (`set_theme`) and every token reads it.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, RwLock};
 
 use gpui::{div, point, prelude::*, px, rgb, BoxShadow, Div, Rgba};
@@ -28,10 +29,35 @@ pub struct Palette {
     pub error: Rgba,
     /// `--theme-trim`: the gradient along the title bar of the app's own themes
     pub trim: Option<(Rgba, Rgba)>,
+    /// every stop of `--theme-trim`, for the line that pans along the bar
+    pub trim_stops: Option<Stops>,
+    /// how long the trim takes to pan once round: themes.css `rainbowPan`, 14 s, 9 s for the rainbow
+    pub trim_pan: f32,
     /// `--theme-btn`: the gradient on primary buttons of the app's own themes
     pub btn: Option<(Rgba, Rgba)>,
     /// the gradient's angle: 135 as `--theme-btn`, 180 for the event themes' own buttons
     pub btn_angle: f32,
+    /// `--glow-a`, `--glow-b` and `--glow-dur`: the backlight of RGB, Plasma and Toxic
+    pub glow: Option<Glow>,
+    /// `--theme-glow`: the two soft patches of colour in the corners of the app's own themes
+    /// (top right, bottom left)
+    pub bg_glow: Option<(Rgba, Rgba)>,
+}
+
+/// The stops of a gradient, in order (a gradient is drawn in pairs, GPUI has two to a stop).
+#[derive(Clone, Copy)]
+pub struct Stops {
+    pub n: usize,
+    pub c: [Rgba; 10],
+}
+
+/// `--glow-a`, `--glow-b`, `--glow-dur`: the two colours a backlight pulses between, and how long
+/// one round takes.
+#[derive(Clone, Copy)]
+pub struct Glow {
+    pub a: Rgba,
+    pub b: Rgba,
+    pub secs: f32,
 }
 
 /// Parses `#rgb` or `#rrggbb` into an opaque colour.
@@ -58,6 +84,34 @@ fn hex(v: &str) -> Option<Rgba> {
     parse_hex(v)
 }
 
+/// A glow's colour: `#rrggbb`, or `rgb(143 107 255 / 0.7)` as themes.css writes the pulsing ones.
+fn colour(v: &str) -> Option<Rgba> {
+    let v = v.trim();
+    if v.starts_with('#') {
+        return hex(v);
+    }
+    let inner = v.strip_prefix("rgb(")?.strip_suffix(')')?;
+    let (channels, a) = inner.split_once('/').map_or((inner, 1.), |(c, a)| (c, a.trim().parse().unwrap_or(1.)));
+    let mut ch = channels.split_whitespace().map(|n| n.parse::<f32>().map(|n| n / 255.));
+    Some(Rgba { r: ch.next()?.ok()?, g: ch.next()?.ok()?, b: ch.next()?.ok()?, a })
+}
+
+/// `--theme-glow`: the colour of each `rgb(r g b / a)` in it, in order.
+fn glow_stops(v: &str) -> Vec<Rgba> {
+    v.split("rgb(").skip(1).filter_map(|t| colour(&format!("rgb({})", t.split(')').next()?))).collect()
+}
+
+/// Every colour of a gradient, up to ten.
+fn gradient_all(t: &str) -> Option<Stops> {
+    let colours: Vec<Rgba> = t.split(|c: char| matches!(c, '(' | ',' | ')') || c.is_whitespace()).filter_map(hex).take(10).collect();
+    if colours.len() < 2 {
+        return None;
+    }
+    let mut c = [colours[0]; 10];
+    c[..colours.len()].copy_from_slice(&colours);
+    Some(Stops { n: colours.len(), c })
+}
+
 fn gradient_pair(t: &str) -> Option<(Rgba, Rgba)> {
     // `--theme-btn` stops carry percentages (`#ff9e8f 55%`), so scan whitespace tokens too
     let colours: Vec<Rgba> = t.split(|c: char| matches!(c, '(' | ',' | ')') || c.is_whitespace()).filter_map(hex).collect();
@@ -76,10 +130,13 @@ static THEMES: LazyLock<HashMap<String, Palette>> = LazyLock::new(|| {
         let after = &rest[end..];
         // only a block of its own: `[data-theme='x'] {`, not a rule under a theme
         let Some(open) = after.find('{') else { break };
-        let head = &after[..open];
-        if head.trim() != "']" {
-            continue;
-        }
+        let head = after[..open].trim();
+        // `[data-theme='rainbow'][data-hue='ursa']` is the rainbow while it wears that hero
+        let name = match head.strip_prefix("'][data-hue='").and_then(|h| h.strip_suffix("']")) {
+            Some(hue) => format!("{name}:{hue}"),
+            None if head == "']" => name,
+            None => continue,
+        };
         let Some(close) = after[open..].find('}') else { break };
         let body = &after[open + 1..open + close];
         let entry = vars.entry(name).or_default();
@@ -93,8 +150,10 @@ static THEMES: LazyLock<HashMap<String, Palette>> = LazyLock::new(|| {
     vars.iter()
         .filter_map(|(name, v)| {
             let get = |k: &str| v.get(k).or_else(|| base.get(k)).and_then(|s| hex(s));
-            let trim = v.get("--theme-trim").or_else(|| v.get("--rainbow")).and_then(|t| gradient_pair(t));
-            let btn = v.get("--theme-btn").or_else(|| v.get("--rainbow")).and_then(|t| gradient_pair(t)).or_else(|| {
+            // a hue of the rainbow keeps the whole rainbow's own variables
+            let own = |k: &str| v.get(k).or_else(|| name.split_once(':').and_then(|(whole, _)| vars.get(whole)).and_then(|w| w.get(k)));
+            let trim = own("--theme-trim").or_else(|| own("--rainbow")).and_then(|t| gradient_pair(t));
+            let btn = own("--theme-btn").or_else(|| own("--rainbow")).and_then(|t| gradient_pair(t)).or_else(|| {
                 // themes.css: the event themes set `.btn-primary` itself, top to bottom
                 match name.as_str() {
                     "winter" => Some((rgb(0xc4e6ff), rgb(0x6cbcff))),
@@ -121,8 +180,15 @@ static THEMES: LazyLock<HashMap<String, Palette>> = LazyLock::new(|| {
                     outline: get("--md-outline")?,
                     error: get("--md-error").unwrap_or(rgb(0xffb4ab)),
                     trim,
+                    trim_stops: own("--theme-trim").or_else(|| own("--rainbow")).and_then(|t| gradient_all(t)),
+                    trim_pan: if name.starts_with("rainbow") { 9. } else { 14. },
                     btn,
                     btn_angle: if matches!(name.as_str(), "winter" | "halloween") { 180. } else { 135. },
+                    glow: match (own("--glow-a").and_then(|c| colour(c)), own("--glow-b").and_then(|c| colour(c))) {
+                        (Some(a), Some(b)) => Some(Glow { a, b, secs: own("--glow-dur").and_then(|d| d.trim_end_matches('s').parse().ok()).unwrap_or(3.) }),
+                        _ => None,
+                    },
+                    bg_glow: own("--theme-glow").map(|g| glow_stops(g)).and_then(|s| Some((*s.first()?, *s.get(1)?))),
                 },
             ))
         })
@@ -131,6 +197,24 @@ static THEMES: LazyLock<HashMap<String, Palette>> = LazyLock::new(|| {
 
 static CURRENT: LazyLock<RwLock<Palette>> = LazyLock::new(|| RwLock::new(THEMES["ursa"]));
 static CUSTOM_PALETTE: LazyLock<RwLock<Option<Palette>>> = LazyLock::new(|| RwLock::new(None));
+/// the theme worn, by its id in settings.json: the rainbow's hue is told from it
+static WORN: LazyLock<RwLock<String>> = LazyLock::new(|| RwLock::new("ursa".into()));
+/// which of the eight heroes the rainbow wears now (`data-hue`)
+static HUE: AtomicUsize = AtomicUsize::new(0);
+
+/// ui/theme.ts HUE_MS: how long the rainbow wears each hero.
+pub const HUE_MS: u64 = 6000;
+
+/// The hero the rainbow wears `ms` after it was put on: each in turn, round and round (ui/theme.ts startHues).
+pub fn hue_at(ms: u64) -> usize {
+    (ms / HUE_MS) as usize % crate::data::THEME_HEROES.len()
+}
+
+/// What the secret theme looks like today (ui/season.ts lookOn): the event's own look while one
+/// runs, the rainbow the rest of the year. Halloween is put away (`off`), so only winter is left.
+pub fn secret_look() -> &'static str {
+    if crate::pages::event_season_on() { "winter" } else { "rainbow" }
+}
 
 /// Stores or clears the user's loaded custom theme palette (ThemesBlock.tsx).
 pub fn set_custom_palette(p: Option<Palette>) {
@@ -139,8 +223,31 @@ pub fn set_custom_palette(p: Option<Palette>) {
 
 /// Wears a theme by its id in settings.json (`theme`); one themes.css lacks keeps the current.
 pub fn set_theme(id: &str) {
-    if let Some(p) = palette_of(id) {
+    let look = if id == "secret" { secret_look() } else { id };
+    let found = if look == "rainbow" { palette_of(&format!("rainbow:{}", crate::data::THEME_HEROES[HUE.load(Ordering::Relaxed)])) } else { palette_of(look) };
+    if let Some(p) = found {
         *CURRENT.write().unwrap() = p;
+        *WORN.write().unwrap() = id.to_string();
+    }
+}
+
+/// Whether the window wears the rainbow now: the secret theme, outside an event.
+pub fn rainbow_worn() -> bool {
+    let worn = WORN.read().unwrap();
+    matches!(worn.as_str(), "rainbow") || (worn.as_str() == "secret" && secret_look() == "rainbow")
+}
+
+/// The hero the rainbow wears now.
+pub fn hue() -> usize {
+    HUE.load(Ordering::Relaxed)
+}
+
+/// Moves the rainbow to a hero's colours (`data-hue`); a window not wearing it only remembers.
+pub fn set_hue(i: usize) {
+    HUE.store(i % crate::data::THEME_HEROES.len(), Ordering::Relaxed);
+    if rainbow_worn() {
+        let worn = WORN.read().unwrap().clone();
+        set_theme(&worn);
     }
 }
 
@@ -257,4 +364,36 @@ pub fn toggle(on: bool) -> Div {
 /// `box-shadow: x y blur colour`
 pub fn shadow_of(colour: impl Into<gpui::Hsla>, x: f32, y: f32, blur: f32) -> BoxShadow {
     BoxShadow { color: colour.into(), offset: point(px(x), px(y)), blur_radius: px(blur), spread_radius: px(0.), inset: false }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_rainbow_has_a_palette_for_each_hero() {
+        for hero in crate::data::THEME_HEROES {
+            let p = palette_of(&format!("rainbow:{hero}")).unwrap_or_else(|| panic!("no rainbow:{hero}"));
+            assert!(p.trim_stops.is_some_and(|s| s.n == 9), "the whole rainbow rides on every hue");
+        }
+        // brew's hue is brew's accent, not ursa's
+        assert_ne!(format_hex(palette_of("rainbow:brew").unwrap().primary), format_hex(palette_of("rainbow:ursa").unwrap().primary));
+    }
+
+    #[test]
+    fn the_backlit_themes_carry_their_glow_and_the_rest_none() {
+        let plasma = palette_of("plasma").unwrap().glow.expect("plasma glows");
+        assert_eq!(plasma.secs, 3.2);
+        assert!((plasma.a.a - 0.7).abs() < 1e-3);
+        assert!(palette_of("rgb").unwrap().glow.is_some() && palette_of("toxic").unwrap().glow.is_some());
+        assert!(palette_of("ursa").unwrap().glow.is_none() && palette_of("neon").unwrap().glow.is_none());
+        assert!(palette_of("neon").unwrap().bg_glow.is_some());
+    }
+
+    #[test]
+    fn a_colour_reads_hex_and_css_rgb() {
+        assert_eq!(format_hex(colour("#ff3b9a").unwrap()), "#ff3b9a");
+        let c = colour("rgb(140 255 46 / 0.4)").unwrap();
+        assert_eq!((format_hex(c), c.a), ("#8cff2e".to_string(), 0.4));
+    }
 }

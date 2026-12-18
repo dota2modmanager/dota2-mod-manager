@@ -135,17 +135,8 @@ impl Shell {
             .bg(alpha(bg_base(), 0.78))
             .border_b_1()
             .border_color(border())
-            .when_some(palette().trim, |d, (a, b)| {
-                d.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .right_0()
-                        .bottom(px(-1.))
-                        .h(px(2.))
-                        .bg(linear_gradient(90., linear_color_stop(a, 0.), linear_color_stop(b, 1.))),
-                )
-            })
+            .children(crate::theme_fx::trim_line(palette()))
+            .children(palette().glow.map(crate::theme_fx::titlebar_glow))
             // the bar moves the window: armed by a press, started once the pointer has gone a few
             // pixels, so a click on a tab stays a click though the hand trembles
             .on_mouse_down(MouseButton::Left, cx.listener(|this, e: &gpui::MouseDownEvent, window, _| {
@@ -469,19 +460,31 @@ impl Shell {
 
     /// `.tb-mascot`: the face of the hero whose colours the window wears (or the snowman in winter, ui/theme.ts).
     fn mascot(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let content = if self.settings.theme == "winter" {
-            svg().path("snowman-mascot.svg").size(px(22.)).into_any_element()
+        let look = if self.settings.theme == "secret" { secret_look() } else { self.settings.theme.as_str() };
+        let side = 22. * self.mascot_scale();
+        let content = if look == "winter" {
+            svg().path("snowman-mascot.svg").size(px(side)).into_any_element()
         } else {
-            let rel = self.catalog.mascot(crate::data::mascot_hero(&self.settings.theme));
+            let hero = if look == "rainbow" { crate::data::THEME_HEROES[hue()] } else { crate::data::mascot_hero(look) };
+            let rel = self.catalog.mascot(hero);
             let pic = self.picture_full(&rel, cx)?;
-            img(pic).size(px(22.)).into_any_element()
+            img(pic).size(px(side)).into_any_element()
         };
         Some(
             div()
                 .id("themeMascot")
+                .size(px(22.))
+                .flex()
+                .items_center()
+                .justify_center()
                 .flex_none()
                 .cursor_pointer()
                 .child(content)
+                .on_mouse_down(MouseButton::Right, cx.listener(|this, e: &gpui::MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.mascot_menu = Some((f32::from(e.position.x), f32::from(e.position.y)));
+                    cx.notify();
+                }))
                 .on_click(cx.listener(|this, _, _, cx| this.next_theme(cx)))
                 .into_any_element(),
         )

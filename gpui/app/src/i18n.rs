@@ -74,6 +74,13 @@ pub fn tr(ru: &str) -> String {
     }
 }
 
+/// Whether the table of a language ("en", "zh") has its own text for the Russian one.
+#[cfg(test)]
+pub fn table_has(lang: &str, ru: &str) -> bool {
+    let t = &*TABLES;
+    if lang == "zh" { t.zh.contains_key(ru) } else { t.en.contains_key(ru) }
+}
+
 /// `L`…${a}…``: the template with `{0}`… filled in after it is translated.
 pub fn trf(ru: &str, values: &[&dyn std::fmt::Display]) -> String {
     let mut out = tr(ru);

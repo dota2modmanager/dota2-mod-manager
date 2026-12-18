@@ -47,6 +47,40 @@ pub const MARKS: [(i64, &str, &str); 5] = [
     (80000, "person", "Набор героя"),
 ];
 
+/// What the clock asks the Worker for.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Poll {
+    Game,
+    Road,
+}
+
+/// source.ts and views/event.ts: the Worker has a daily quota shared by every open app, so it is
+/// asked often while the screen is seen (the game every minute, the road every two) and every ten
+/// minutes otherwise. `since` is the time from the last ask, None when it was never asked.
+pub fn poll_due(on_screen: bool, what: Poll, since: Option<std::time::Duration>) -> bool {
+    let every = match (on_screen, what) {
+        (true, Poll::Game) => 60,
+        (true, Poll::Road) => 120,
+        (false, _) => 600,
+    };
+    since.is_none_or(|s| s.as_secs() >= every)
+}
+
+/// views/event.ts eventDownload: the road's key of a catalog mod, "<category>/<group>/<name>" with
+/// the group left out when the mod has none. None for a tool, which is not a download of the road.
+pub fn download_key(category: &str, group: Option<&str>, name: &str) -> Option<String> {
+    if category == "tools" || name.is_empty() {
+        return None;
+    }
+    let parts = [category, group.unwrap_or(""), name];
+    Some(parts.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join("/"))
+}
+
+/// source.ts take: the highest mark the count crossed between two answers, if any.
+pub fn crossed_mark(was: i64, now: i64) -> Option<i64> {
+    MARKS.iter().rfind(|(at, _, _)| was < *at && now >= *at).map(|(at, _, _)| *at)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Side {
     Keepers,
@@ -186,6 +220,121 @@ impl Default for View {
             feed: Vec::new(),
         }
     }
+}
+
+/// source.ts Stash, as far as the builder needs it: an item hidden in a round.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hidden {
+    pub id: String,
+    pub item_id: String,
+    pub name: String,
+    /// the slot the item was taken out of
+    pub from: String,
+    /// the Worker's key of the slot it went to (`stash_key`)
+    pub to_key: String,
+    pub found: bool,
+}
+
+/// The stashes of an `event:state` answer.
+pub fn hidden_of(g: &Value) -> Vec<Hidden> {
+    let text = |t: &Value, k: &str| t[k].as_str().unwrap_or("").to_string();
+    g["stashes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|t| Hidden { id: text(t, "id"), item_id: text(t, "itemId"), name: text(t, "name"), from: text(t, "from"), to_key: text(t, "toKey"), found: t["found"].is_string() })
+        .collect()
+}
+
+/// source.ts stashKey: the first 8 bytes of sha256("<id>:<slot>"), hex.
+pub fn stash_key(id: &str, slot: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(format!("{id}:{slot}").as_bytes()).iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+/// source.ts place: where each open stash went, found by trying the builder's own slots against its
+/// key. A stash already placed is left as it is: it never moves within its round.
+pub fn place_hidden(stashes: &[Hidden], slots: &[&str], placed: &mut std::collections::HashMap<String, String>) -> bool {
+    placed.retain(|id, _| stashes.iter().any(|t| &t.id == id));
+    let mut any = false;
+    for t in stashes.iter().filter(|t| !t.found) {
+        if placed.contains_key(&t.id) {
+            continue;
+        }
+        if let Some(slot) = slots.iter().find(|s| stash_key(&t.id, s) == t.to_key) {
+            placed.insert(t.id.clone(), slot.to_string());
+            any = true;
+        }
+    }
+    any
+}
+
+const STASH_PREFIX: &str = "stash:";
+/// hide.ts stashId, isStashId: a hidden item's card is told from the others by its id.
+pub fn stash_card_id(stash: &str) -> String {
+    format!("{STASH_PREFIX}{stash}")
+}
+pub fn stash_of_card(id: &str) -> Option<&str> {
+    id.strip_prefix(STASH_PREFIX)
+}
+
+/// hide.ts withStashes: the slot's items as they stand while things are hidden. What was taken out
+/// is gone (unless it is worn), what was hidden here is in, at a place fixed by its id and never
+/// first. `orig` gives the original item of a stash, for its rarity and year.
+pub fn with_stashes(
+    slot: &str,
+    mut options: Vec<crate::items_data::ItemOption>,
+    stashes: &[Hidden],
+    placed: &std::collections::HashMap<String, String>,
+    wearing: Option<&str>,
+    orig: &dyn Fn(&str, &str) -> Option<crate::items_data::ItemOption>,
+) -> Vec<crate::items_data::ItemOption> {
+    let open: Vec<&Hidden> = stashes.iter().filter(|t| !t.found).collect();
+    if open.is_empty() {
+        return options;
+    }
+    options.retain(|o| !open.iter().any(|t| t.from == slot && t.item_id == o.id && Some(t.item_id.as_str()) != wearing));
+    for t in open.into_iter().filter(|t| placed.get(&t.id).is_some_and(|s| s == slot)) {
+        let o = orig(&t.from, &t.item_id);
+        let card = crate::items_data::ItemOption {
+            id: stash_card_id(&t.id),
+            name: t.name.clone().into(),
+            rarity: o.as_ref().and_then(|o| o.rarity.clone()),
+            year: o.map(|o| o.year).unwrap_or_default(),
+            ..Default::default()
+        };
+        let hash = t.id.chars().fold(7u32, |h, c| h.wrapping_mul(31).wrapping_add(c as u32));
+        let at = if options.len() > 1 { 1 + hash as usize % (options.len() - 1) } else { options.len() };
+        options.insert(at, card);
+    }
+    options
+}
+
+/// hide.ts HideVote: the prankster's button under an item.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HideVote {
+    pub label: String,
+    pub icon: &'static str,
+    pub on: bool,
+    pub off: bool,
+}
+
+/// hide.ts hideVote: the vote to hide the chosen item. None where it does not belong: another side,
+/// no item, the stock or an empty slot, a persona or ability effects slot, an item hidden already.
+pub fn hide_vote(side: Option<Side>, item_id: &str, empty_id: Option<&str>, plain_slot: bool, stashes: &[Hidden], my_votes: &[String]) -> Option<HideVote> {
+    if side != Some(Side::Pranksters) || item_id.is_empty() || Some(item_id) == empty_id || stash_of_card(item_id).is_some() || !plain_slot {
+        return None;
+    }
+    if stashes.iter().any(|t| t.item_id == item_id && !t.found) {
+        return None;
+    }
+    Some(if my_votes.iter().any(|v| v == item_id) {
+        HideVote { label: L!("Снять голос"), icon: "undo", on: true, off: false }
+    } else if my_votes.len() >= VOTES {
+        HideVote { label: L!("Голоса потрачены"), icon: "how_to_vote", on: false, off: true }
+    } else {
+        HideVote { label: L!("Голос: спрятать"), icon: "visibility_off", on: false, off: false }
+    })
 }
 
 fn int(v: &Value) -> i64 {
@@ -587,6 +736,95 @@ pub fn votes_chip(used: usize, of: usize) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_download_key_names_category_group_and_mod() {
+        assert_eq!(download_key("heroes", Some("pudge"), "Crown").as_deref(), Some("heroes/pudge/Crown"));
+        assert_eq!(download_key("terrains", None, "Plain").as_deref(), Some("terrains/Plain"));
+        assert_eq!(download_key("terrains", Some(""), "Plain").as_deref(), Some("terrains/Plain"));
+        assert_eq!(download_key("tools", None, "Viewer"), None);
+        assert_eq!(download_key("heroes", None, ""), None);
+    }
+
+    #[test]
+    fn the_worker_is_asked_seldom_off_the_screen() {
+        use std::time::Duration;
+        let s = Duration::from_secs;
+        assert!(poll_due(false, Poll::Game, None));
+        assert!(!poll_due(true, Poll::Game, Some(s(59))));
+        assert!(poll_due(true, Poll::Game, Some(s(60))));
+        assert!(!poll_due(true, Poll::Road, Some(s(119))));
+        assert!(poll_due(true, Poll::Road, Some(s(120))));
+        assert!(!poll_due(false, Poll::Game, Some(s(599))));
+        assert!(poll_due(false, Poll::Road, Some(s(600))));
+    }
+
+    fn hidden(id: &str, item: &str, from: &str, to: &str) -> Hidden {
+        Hidden { id: id.into(), item_id: item.into(), name: item.to_uppercase(), from: from.into(), to_key: stash_key(id, to), found: false }
+    }
+
+    fn opt(id: &str) -> crate::items_data::ItemOption {
+        crate::items_data::ItemOption { id: id.into(), name: id.to_string().into(), ..Default::default() }
+    }
+
+    #[test]
+    fn a_stash_is_found_among_the_slots_by_its_key() {
+        assert_eq!(stash_key("s1", "item:pudge:head"), "a79d61a49e300f60");
+        let t = hidden("s1", "crown", "item:axe:head", "item:pudge:head");
+        let mut placed = std::collections::HashMap::new();
+        assert!(place_hidden(&[t.clone()], &["item:axe:head", "item:pudge:head"], &mut placed));
+        assert_eq!(placed.get("s1").map(String::as_str), Some("item:pudge:head"));
+        // placed once, and dropped with the stash
+        assert!(!place_hidden(&[t], &["item:pudge:head"], &mut placed));
+        assert!(!place_hidden(&[], &[], &mut placed));
+        assert!(placed.is_empty());
+    }
+
+    #[test]
+    fn a_hidden_item_leaves_its_slot_and_shows_in_another() {
+        let t = hidden("s1", "crown", "item:axe:head", "item:pudge:head");
+        let placed = std::collections::HashMap::from([("s1".to_string(), "item:pudge:head".to_string())]);
+        let none = |_: &str, _: &str| None;
+        let ids = |v: Vec<crate::items_data::ItemOption>| v.into_iter().map(|o| o.id).collect::<Vec<_>>();
+        let mine = vec![opt("a"), opt("crown"), opt("b")];
+        assert_eq!(ids(with_stashes("item:axe:head", mine.clone(), &[t.clone()], &placed, None, &none)), ["a", "b"]);
+        // what is worn stays
+        assert_eq!(ids(with_stashes("item:axe:head", mine, &[t.clone()], &placed, Some("crown"), &none)), ["a", "crown", "b"]);
+        let there = ids(with_stashes("item:pudge:head", vec![opt("x"), opt("y"), opt("z")], &[t.clone()], &placed, None, &none));
+        assert_eq!(there.len(), 4);
+        assert_ne!(there[0], "stash:s1");
+        assert!(there.contains(&"stash:s1".to_string()));
+        // a found one is an ordinary item again
+        let found = Hidden { found: true, ..t };
+        assert_eq!(ids(with_stashes("item:axe:head", vec![opt("crown")], &[found], &placed, None, &none)), ["crown"]);
+        assert_eq!(stash_of_card("stash:s1"), Some("s1"));
+        assert_eq!(stash_of_card("s1"), None);
+    }
+
+    #[test]
+    fn the_hide_vote_follows_the_votes_left() {
+        let mine = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let p = Some(Side::Pranksters);
+        assert!(hide_vote(Some(Side::Keepers), "a", None, true, &[], &[]).is_none());
+        assert!(hide_vote(p, "", None, true, &[], &[]).is_none());
+        assert!(hide_vote(p, "e", Some("e"), true, &[], &[]).is_none());
+        assert!(hide_vote(p, "a", None, false, &[], &[]).is_none());
+        assert!(hide_vote(p, "stash:s", None, true, &[], &[]).is_none());
+        assert!(hide_vote(p, "crown", None, true, &[hidden("s1", "crown", "f", "t")], &[]).is_none());
+        let free = hide_vote(p, "a", None, true, &[], &mine(&["b"])).unwrap();
+        assert!(!free.on && !free.off);
+        assert!(hide_vote(p, "a", None, true, &[], &mine(&["a"])).unwrap().on);
+        assert!(hide_vote(p, "a", None, true, &[], &mine(&["x", "y", "z"])).unwrap().off);
+        assert!(hide_vote(p, "x", None, true, &[], &mine(&["x", "y", "z"])).unwrap().on);
+    }
+
+    #[test]
+    fn a_mark_is_crossed_once_by_the_count() {
+        assert_eq!(crossed_mark(4999, 5000), Some(5000));
+        assert_eq!(crossed_mark(5000, 5001), None);
+        assert_eq!(crossed_mark(4000, 16000), Some(15000));
+        assert_eq!(crossed_mark(10, 10), None);
+    }
 
     #[test]
     fn the_road_fills_between_marks_by_the_count() {

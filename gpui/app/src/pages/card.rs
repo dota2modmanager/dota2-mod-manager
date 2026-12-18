@@ -212,6 +212,7 @@ impl Shell {
         let el_id: gpui::ElementId = key.into();
         let group: SharedString = format!("card-{fk}").into();
         let fav_click = fk.clone();
+        let hot_glow = palette().glow.filter(|_| self.glow_hot.as_deref() == Some(fk.as_str()));
         let dots: Vec<_> = m
             .styles
             .iter()
@@ -362,6 +363,21 @@ impl Shell {
             .border_1()
             .border_color(if is_in { installed() } else { border() })
             .cursor_pointer()
+            // themes.css: RGB, Plasma and Toxic light the card under the pointer; only that card is
+            // told apart, so only it animates
+            .when(palette().glow.is_some(), |d| {
+                let key = fk.clone();
+                d.on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                    let here = this.glow_hot.as_deref() == Some(key.as_str());
+                    if *hovered && !here {
+                        this.glow_hot = Some(key.clone());
+                        cx.notify();
+                    } else if !*hovered && here {
+                        this.glow_hot = None;
+                        cx.notify();
+                    }
+                }))
+            })
             .when(is_in, |d| d.shadow(vec![shadow_of(alpha(installed(), 0.30), 0., 0., 20.)]))
             .hover(move |s| {
                 s.bg(surface_hover())
@@ -483,6 +499,7 @@ impl Shell {
                     )
                     .children(meta_row),
             )
+            .children(hot_glow.map(|g| crate::theme_fx::card_rings(g, RADIUS_LG - 1.)))
     }
 }
 

@@ -250,6 +250,7 @@ impl Shell {
         let payload = install_payload(&card, style);
         let name = card.name.to_string();
         let is_tool = card.cat_id == "tools";
+        let (cat_id, group_id) = (card.cat_id.to_string(), card.group_id.clone());
         // call_raw: mm-core returns `{ error, already: true }` when already installed (owner_mods.rs:295)
         self.call_raw("mods:install", vec![payload], cx, move |this, r, cx| {
             if let Some(mm) = this.modal.as_mut().filter(|mm| fav_key(&mm.card.cat_id, &mm.card.name) == modal_key) {
@@ -288,6 +289,8 @@ impl Shell {
                         this.toast(L!("{0} установлен", name), ToastKind::Ok, cx);
                     }
                     this.refresh_download_counts(cx);
+                    // and on the event's road, while it runs
+                    this.event_download(&cat_id, group_id.as_deref(), &name, cx);
                 }
             }
             this.load_library(cx);

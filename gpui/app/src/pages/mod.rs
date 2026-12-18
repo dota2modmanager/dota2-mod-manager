@@ -78,6 +78,8 @@ mod settings_help;
 mod settings_look;
 mod settings_privacy;
 mod settings_themes;
+pub use settings_themes::load_stored_theme;
+mod theme_menu;
 mod settings_tools;
 pub mod studio;
 mod studio_arcana;

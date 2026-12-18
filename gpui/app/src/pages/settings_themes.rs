@@ -58,6 +58,8 @@ pub struct CustomTheme {
     pub name: String,
     pub palette: Palette,
     pub background: Option<String>,
+    /// the background read once, to be drawn under the window (custom-theme.ts themeCss)
+    pub picture: Option<std::sync::Arc<gpui::Image>>,
 }
 
 /// Every theme listed in Settings, in ui/theme-list.ts `themeChoices` order.
@@ -76,6 +78,14 @@ pub fn theme_choices(has_custom: bool, has_secret: bool, has_blood: bool, has_wi
         out.push("winter");
     }
     out
+}
+
+/// ui/season.ts EVENTS: Halloween is put away (`off`), and the bloody night and the pumpkin with it.
+pub const HALLOWEEN_ON: bool = false;
+
+/// ui/theme-list.ts themeRound: the themes the mascot goes round, the heroes then what was earned.
+pub fn theme_round(has_custom: bool, has_secret: bool, has_blood: bool, has_winter: bool) -> Vec<&'static str> {
+    theme_choices(has_custom, has_secret, has_blood, has_winter).into_iter().filter(|id| !EXTRA_THEMES.contains(id)).collect()
 }
 
 /// Full theme name as Settings shows it (ui/theme-list.ts themeName).
@@ -198,10 +208,15 @@ pub fn parse_theme(text: &str) -> Result<CustomTheme, String> {
         outline: parsed["outline"],
         error: gpui::rgb(0xffb4ab),
         trim: None,
+        trim_stops: None,
+        trim_pan: 14.,
         btn: None,
         btn_angle: 135.,
+        glow: None,
+        bg_glow: None,
     };
-    Ok(CustomTheme { name, palette, background })
+    let picture = background.as_deref().and_then(crate::previews::from_data_uri);
+    Ok(CustomTheme { name, palette, background, picture })
 }
 
 /// Serializes a palette as a shareable theme JSON (custom-theme.ts `themeFile`).
@@ -362,12 +377,12 @@ impl Shell {
 
         let current = self.settings.theme.clone();
         let custom = self.set_ui.custom_theme.clone();
-        let choices = theme_choices(custom.is_some(), self.set_ui.secret_on, self.set_ui.blood_on, self.event_on);
+        let choices = theme_choices(custom.is_some(), self.set_ui.secret_on, self.set_ui.blood_on && HALLOWEEN_ON, self.event_on);
         // settings.css: `grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 12px`
         let cols = (((body_w - 48.) + 12.) / (138. + 12.)).floor().clamp(2., 5.) as u16;
         let fallback = palette();
         let cards = choices.into_iter().map(|id| {
-            let look = if id == "secret" { "rainbow" } else { id };
+            let look = if id == "secret" { secret_look() } else { id };
             let p = palette_of(look).unwrap_or(fallback);
             let name = theme_name(id, custom.as_ref());
             theme_card(id, name, p, id == current, cx)
@@ -401,17 +416,26 @@ impl Shell {
         s
     }
 
-    /// ui/theme.ts wearTheme: put a theme on at once and keep it in settings.
+    /// ui/theme.ts wearTheme: the mascot spins to the theme picked in Settings or by its click.
     pub fn wear_theme(&mut self, id: String, cx: &mut Context<Self>) {
-        let look = if id == "secret" { "rainbow" } else { id.as_str() };
-        crate::theme::set_theme(look);
+        if id != self.settings.theme {
+            self.spin_then(move |this, cx| this.put_on_theme(id, cx), cx);
+        }
+    }
+
+    /// ui/theme.ts applyTheme: put a theme on at once and keep it in settings.
+    pub fn put_on_theme(&mut self, id: String, cx: &mut Context<Self>) {
+        if id == "secret" || id == "rainbow" {
+            crate::theme::set_hue(0);
+        }
+        crate::theme::set_theme(&id);
         self.settings.theme = id.clone();
         self.call("settings:set", vec![json!("theme"), json!(id)], cx, |_, _, _| {});
         cx.notify();
     }
 
     /// ui/theme-menu.ts loadTheme: pick a JSON file, validate it, store and wear it.
-    fn load_custom_theme(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn load_custom_theme(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             let picked = cx
                 .background_executor()
@@ -435,7 +459,7 @@ impl Shell {
                     set_custom_palette(Some(theme.palette));
                     store_custom_theme(Some(&theme));
                     this.set_ui.custom_theme = Some(theme);
-                    this.wear_theme("custom".into(), cx);
+                    this.put_on_theme("custom".into(), cx);
                     this.toast(L!("Тема «{0}» надета", name), ToastKind::Ok, cx);
                 }
                 Err(e) => this.toast(e, ToastKind::Error, cx),
@@ -445,7 +469,7 @@ impl Shell {
     }
 
     /// ui/theme-menu.ts saveTheme: save the custom theme, or the current palette to start one from.
-    fn save_custom_theme(&mut self, is_custom: bool, cx: &mut Context<Self>) {
+    pub(super) fn save_custom_theme(&mut self, is_custom: bool, cx: &mut Context<Self>) {
         let (name, pal, bg) = if is_custom
             && let Some(t) = self.set_ui.custom_theme.as_ref()
         {
@@ -476,12 +500,12 @@ impl Shell {
     }
 
     /// ui/theme-menu.ts dropTheme: forget the custom theme; fall back to Ursa if worn.
-    fn drop_custom_theme(&mut self, is_custom: bool, cx: &mut Context<Self>) {
+    pub(super) fn drop_custom_theme(&mut self, is_custom: bool, cx: &mut Context<Self>) {
         self.set_ui.custom_theme = None;
         set_custom_palette(None);
         store_custom_theme(None);
         if is_custom {
-            self.wear_theme("ursa".into(), cx);
+            self.put_on_theme("ursa".into(), cx);
         } else {
             cx.notify();
         }
@@ -512,6 +536,13 @@ mod tests {
         assert_eq!(base[13], "toxic");
         let full = theme_choices(true, true, true, true);
         assert_eq!(&full[14..], &["custom", "secret", "blood", "winter"]);
+    }
+
+    #[test]
+    fn the_mascot_round_skips_the_apps_own_themes() {
+        assert_eq!(theme_round(false, false, false, false), HERO_THEMES.to_vec());
+        let full = theme_round(true, true, false, true);
+        assert_eq!(&full[8..], &["custom", "secret", "winter"]);
     }
 
     #[test]

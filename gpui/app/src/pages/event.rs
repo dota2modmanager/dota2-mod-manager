@@ -30,10 +30,6 @@ use crate::motion::{CardIn, Enters};
 use crate::theme::*;
 use crate::{L, Shell};
 
-/// views/event.ts: the game is asked again this often while the screen is seen, the road more rarely.
-const ASK_EVERY: Duration = Duration::from_secs(60);
-const ROAD_EVERY: Duration = Duration::from_secs(120);
-
 #[derive(Clone, Copy, PartialEq, Default)]
 pub enum EventTab {
     #[default]
@@ -75,6 +71,8 @@ pub struct EventUi {
     /// where the games field is in the window: x, y and width, told by its canvas
     pub field: Rc<Cell<[f32; 3]>>,
     pub reveal: Option<super::event_reveal::Reveal>,
+    /// stash id -> the builder slot it was found in (source.ts placed)
+    pub placed: HashMap<String, String>,
     ticking: bool,
     told: bool,
     asked: Option<Instant>,
@@ -101,6 +99,7 @@ impl Default for EventUi {
             winter: super::event_winter::WinterDressing::default(),
             field: Rc::new(Cell::new([0.; 3])),
             reveal: None,
+            placed: HashMap::new(),
             ticking: false,
             told: false,
             asked: None,
@@ -176,6 +175,12 @@ impl Shell {
                 this.event_read_winter(&v["winter"]);
             }
         });
+        self.event_clock(cx);
+    }
+
+    /// views/event.ts initEventTab: the event's own clock, started once while the event runs, on the
+    /// screen or not. It asks the Worker on its schedule (`poll_due`) and redraws the screen.
+    pub fn event_clock(&mut self, cx: &mut Context<Self>) {
         if self.event.ticking {
             return;
         }
@@ -187,6 +192,17 @@ impl Shell {
             }
         })
         .detach();
+    }
+
+    /// The first asks of a started window: the game and the road, quietly (a silent server is told
+    /// only on the screen).
+    pub fn event_start(&mut self, cx: &mut Context<Self>) {
+        if !event_season_on() {
+            return;
+        }
+        self.event_ask(cx);
+        self.event_road(cx);
+        self.event_clock(cx);
     }
 
     /// ui/winter.ts winterPrefs: the snowfall (DEFAULT_SNOW when unset) and the best of each game.
@@ -201,18 +217,22 @@ impl Shell {
             .collect();
     }
 
-    /// The clock of the screen: a second at a time while it is shown, the Worker asked on its schedule.
+    /// The clock: a second at a time, the Worker asked on its schedule, never while the window is
+    /// not the one in use. The screen is drawn again only while it is shown.
     fn event_tick(&mut self, cx: &mut Context<Self>) {
-        if self.page != crate::Page::Event || !self.event.sky.active {
+        if !self.event.sky.active {
             return;
         }
-        if self.event.asked.is_none_or(|t| t.elapsed() >= ASK_EVERY) {
+        let on_screen = self.page == crate::Page::Event;
+        if poll_due(on_screen, Poll::Game, self.event.asked.map(|t| t.elapsed())) {
             self.event_ask(cx);
         }
-        if self.event.road_asked.is_none_or(|t| t.elapsed() >= ROAD_EVERY) {
+        if poll_due(on_screen, Poll::Road, self.event.road_asked.map(|t| t.elapsed())) {
             self.event_road(cx);
         }
-        cx.notify();
+        if on_screen {
+            cx.notify();
+        }
     }
 
     /// source.ts ask: the game as the Worker keeps it. A failed ask keeps the last answer; the
@@ -222,13 +242,48 @@ impl Shell {
         self.call("event:state", vec![], cx, |this, r, cx| match r {
             Ok(v) => {
                 this.event.raw = Some(v);
+                this.event_place();
                 this.event.live = true;
             }
             Err(e) => {
-                if !this.event.told && !this.event.live {
+                if !this.event.told && !this.event.live && this.page == crate::Page::Event {
                     this.event.told = true;
                     this.toast(gift_or_plain(&e), ToastKind::Error, cx);
                 }
+            }
+        });
+    }
+
+    /// source.ts take: the road's count; a mark crossed while this window watched is news, in the
+    /// name of the download that crossed it.
+    fn event_take(&mut self, n: Option<i64>, last: Option<(String, String)>) {
+        if let (Some(was), Some(now), Some((who, title))) = (self.event.downloads, n, last)
+            && let Some(at) = crossed_mark(was, now)
+        {
+            let title = format!("«{title}»");
+            self.event.local_feed.insert(0, FeedRow { who, side: None, text: L!("скачивает {0}, и это {1}-е скачивание: открыт новый этап дороги", title, number(at)), points: None, at: now_ms() });
+            self.event.local_feed.truncate(10);
+        }
+        self.event.downloads = n;
+        if let Some(d) = n {
+            self.lib.rewards.road = Some(d.max(0) as u64);
+        }
+    }
+
+    /// views/event.ts eventDownload: a catalog mod came down through the app, so it goes up to the
+    /// road while the event runs. Nothing waits on it and a failure is dropped: the install happened.
+    pub fn event_download(&mut self, category: &str, group: Option<&str>, name: &str, cx: &mut Context<Self>) {
+        let Some(key) = download_key(category, group, name).filter(|_| event_season_on()) else { return };
+        let who = self.account.as_ref().and_then(|a| a.name.clone()).unwrap_or_else(|| L!("Ты"));
+        let title = name.to_string();
+        // the Worker counts a mod once per account; its answer is the road's count right after it
+        self.call_raw("event:download", vec![json!(key)], cx, move |this, r, _| {
+            let Ok(v) = r else { return };
+            if !v["error"].is_null() || !v["counted"].as_bool().unwrap_or(false) {
+                return;
+            }
+            if let Some(n) = v["downloads"].as_f64() {
+                this.event_take(Some(n as i64), Some((who, title)));
             }
         });
     }
@@ -238,26 +293,13 @@ impl Shell {
         self.event.road_asked = Some(Instant::now());
         self.call("event:road", vec![], cx, |this, r, cx| match r {
             Ok(v) => {
-                let n = v["downloads"].as_f64().map(|n| n as i64);
-                // source.ts take: a mark crossed while this window watched is news, in the name of the download that crossed it
-                if let (Some(was), Some(now)) = (this.event.downloads, n) {
-                    let opened = MARKS.iter().rfind(|(at, _, _)| was < *at && now >= *at);
-                    let last = v["feed"].get(0).filter(|l| l["who"].is_string());
-                    if let (Some((at, _, _)), Some(last)) = (opened, last) {
-                        let title = format!("«{}»", last["title"].as_str().unwrap_or(""));
-                        this.event.local_feed.insert(0, FeedRow { who: last["who"].as_str().unwrap_or("").to_string(), side: None, text: L!("скачивает {0}, и это {1}-е скачивание: открыт новый этап дороги", title, number(*at)), points: None, at: now_ms() });
-                        this.event.local_feed.truncate(10);
-                    }
-                }
-                this.event.downloads = n;
-                if let Some(d) = n {
-                    this.lib.rewards.road = Some(d.max(0) as u64);
-                }
+                let last = v["feed"].get(0).filter(|l| l["who"].is_string()).map(|l| (l["who"].as_str().unwrap_or("").to_string(), l["title"].as_str().unwrap_or("").to_string()));
+                this.event_take(v["downloads"].as_f64().map(|n| n as i64), last);
                 let at = |k: &str| v[k].as_str().and_then(parse_iso).unwrap_or(0);
                 this.event.road_dates = (at("startsAt"), at("endsAt"));
             }
             Err(e) => {
-                if !this.event.told && this.event.downloads.is_none() {
+                if !this.event.told && this.event.downloads.is_none() && this.page == crate::Page::Event {
                     this.event.told = true;
                     this.toast(gift_or_plain(&e), ToastKind::Error, cx);
                 }
@@ -270,6 +312,73 @@ impl Shell {
         self.call("event:act", vec![json!(action), body], cx, move |this, r, cx| {
             then(this, r, cx);
             this.event_ask(cx);
+        });
+    }
+
+    /// source.ts place: where the open stashes went, found among the builder's slots. Asked again
+    /// when the Worker answers and when the slots arrive.
+    pub fn event_place(&mut self) {
+        let (Some(raw), Some(items)) = (self.event.raw.as_ref(), self.items.as_ref()) else { return };
+        let slots: Vec<&str> = items.slots.iter().map(|s| s.slot.as_str()).filter(|s| s.starts_with("item:")).collect();
+        place_hidden(&hidden_of(raw), &slots, &mut self.event.placed);
+    }
+
+    /// hide.ts withStashes for one slot of the builder: its items while things are hidden.
+    pub fn event_slot_items(&self, slot_ix: usize) -> Vec<crate::items_data::ItemOption> {
+        let Some(slot) = self.items.as_ref().and_then(|d| d.slots.get(slot_ix)) else { return vec![] };
+        let Some(raw) = self.event.raw.as_ref().filter(|_| event_season_on()) else { return slot.options.clone() };
+        let from = |s: &str, id: &str| self.items.as_ref().and_then(|d| d.slots.iter().find(|x| x.slot == s)).and_then(|x| x.options.iter().find(|o| o.id == id).cloned());
+        with_stashes(&slot.slot, slot.options.clone(), &hidden_of(raw), &self.event.placed, slot.picked.as_deref(), &from)
+    }
+
+    /// The side the Worker knows this account on.
+    fn event_side(&self) -> Option<Side> {
+        self.event.raw.as_ref().and_then(|g| g["me"]["side"].as_str()).and_then(Side::parse)
+    }
+
+    /// hide.ts hideVote for the item chosen on a slot.
+    pub fn event_hide_vote(&self, slot_ix: usize, item_id: &str) -> Option<HideVote> {
+        let raw = self.event.raw.as_ref().filter(|_| event_season_on())?;
+        let slot = self.items.as_ref().and_then(|d| d.slots.get(slot_ix))?;
+        let votes: Vec<String> = raw["me"]["myVotes"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_string)).collect();
+        hide_vote(self.event_side(), item_id, slot.empty_id(), slot.persona.is_none() && !slot.ability_fx, &hidden_of(raw), &votes)
+    }
+
+    /// hide.ts castHide: the vote for an item of a slot, or its taking back; the game is asked again after.
+    pub fn event_cast_hide(&mut self, slot_ix: usize, item_id: String, cx: &mut Context<Self>) {
+        let Some(slot) = self.items.as_ref().and_then(|d| d.slots.get(slot_ix)) else { return };
+        let name = slot.options.iter().find(|o| o.id == item_id).map(|o| o.name.to_string()).unwrap_or_default();
+        let body = json!({ "itemId": item_id, "name": name, "from": slot.slot });
+        if self.event_side() != Some(Side::Pranksters) {
+            return;
+        }
+        self.event_act("vote", body, cx, |this, r, cx| {
+            if let Err(e) = r {
+                match e.as_str() {
+                    "votes_spent" => this.toast(L!("Голоса потрачены: сними один из них"), ToastKind::Info, cx),
+                    "wrong_side" => {}
+                    _ => this.toast(L!("Голос не принят: сервер ивента не отвечает"), ToastKind::Info, cx),
+                }
+            }
+        });
+    }
+
+    /// hide.ts seizeItem: a keeper's press on a hidden card. Found, it is back in its own place for everybody.
+    pub fn event_seize(&mut self, card_id: &str, cx: &mut Context<Self>) {
+        let Some(id) = stash_of_card(card_id).map(str::to_string) else { return };
+        let Some(raw) = self.event.raw.as_ref() else { return };
+        let Some(t) = hidden_of(raw).into_iter().find(|t| t.id == id && !t.found) else { return };
+        let Some(slot) = self.event.placed.get(&id).cloned().filter(|_| self.event_side() == Some(Side::Keepers)) else { return };
+        self.event_act("seize", json!({ "stashId": id, "slot": slot }), cx, move |this, r, cx| match r {
+            Ok(v) => {
+                let points = v["points"].as_i64().unwrap_or(0);
+                this.toast(L!("Нашёл! «{0}» вернулся на место у всех · +{1}", t.name, points), ToastKind::Ok, cx);
+            }
+            Err(e) => match e.as_str() {
+                "signin" => this.toast(L!("Войди через Discord, чтобы искать"), ToastKind::Info, cx),
+                "offline" | "slow" => this.toast(L!("Сервер ивента не отвечает, попробуй позже"), ToastKind::Info, cx),
+                _ => {}
+            },
         });
     }
 
