@@ -284,7 +284,9 @@ impl LineStyle {
 
     pub fn to_json(&self) -> Value {
         let colors: Map<String, Value> = self.colors.iter().map(|(m, c)| (m.clone(), json!(format!("#{c:06x}")))).collect();
-        json!({ "opacity": self.opacity, "width": self.width, "colors": colors })
+        // through f64 rounded: an f32's 0.7 is written 0.699999988
+        let two = |n: f32| (f64::from(n) * 100.).round() / 100.;
+        json!({ "opacity": two(self.opacity), "width": two(self.width), "colors": colors })
     }
 
     pub fn color(&self, mark: &str) -> u32 {
@@ -397,6 +399,7 @@ mod tests {
         let back = l.with_color("terrain:ward-spots", stock_of("terrain:ward-spots"));
         assert!(back.colors.is_empty());
         assert!(LineStyle::of(&LineStyle::default().to_json()).is_default());
+        assert_eq!(LineStyle::default().to_json()["opacity"], json!(0.7));
         assert_eq!(presets_of("terrain:no-ward-zones")[0], 0xeb2438);
         assert_eq!(presets_of("terrain:no-ward-zones").len(), 8);
     }
