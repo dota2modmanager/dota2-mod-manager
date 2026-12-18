@@ -273,6 +273,9 @@ impl Core {
             return;
         }
         if now.0 != self.made_for.0 {
+            if let Some(game) = &now.0 {
+                crate::vpk_shared::warm(game);
+            }
             self.mod_id = Arc::new(crate::mod_id::ModIdentity::new(now.0.clone()));
             *self.game_now.write().unwrap_or_else(|e| e.into_inner()) = now.0.clone();
         }
@@ -322,6 +325,9 @@ impl Owner {
         );
         upkeep.lang_folder_step(&mut settings, &mut || (opts.dota_running)(), &mut |m| lines.push(m));
         let made_for = (game_of(&settings), upkeep.lang_folder().to_string());
+        if let Some(game) = &made_for.0 {
+            crate::vpk_shared::warm(game);
+        }
         let log = Arc::new(crate::app_log::AppLog::new(&ud));
         let mod_id = Arc::new(crate::mod_id::ModIdentity::new(made_for.0.clone()));
         let installer = make_installer(&made_for, &ud, &mod_id, &log);

@@ -1,25 +1,29 @@
 //! A VPK index opened once for everything that reads the same file in a row.
-//! Every pick of the item builder reads its models out of the game's pak01, and so do its sounds
-//! and portraits. The index is large in memory, so it is let go 30 seconds after it was last
-//! asked for; a changed file (size or time) is opened anew.
+//! Every pick of the item builder reads its models out of the game's pak01, and so do its sounds,
+//! portraits and pictures. The index is ~90 MB in memory and takes seconds to read, so it is read
+//! in the background when the game folder becomes known ([`warm`]) and held while the process
+//! lives. It is let go when another file is asked for (another game folder) and read anew when
+//! the file changed (size or time): Dota updates pak01_dir.vpk in place.
 
-use std::path::Path;
-use std::sync::{Arc, Mutex, Once, OnceLock};
-use std::time::{Duration, Instant};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::vpk::Index;
-
-const IDLE: Duration = Duration::from_secs(30);
 
 struct Held {
     key: String,
     index: Arc<Index>,
-    asked: Instant,
 }
 
 fn slot() -> &'static Mutex<Option<Held>> {
     static S: OnceLock<Mutex<Option<Held>>> = OnceLock::new();
     S.get_or_init(|| Mutex::new(None))
+}
+
+/// Taken while an index is read, so a warm-up and a first ask do not read the file twice.
+fn reading() -> &'static Mutex<()> {
+    static S: OnceLock<Mutex<()>> = OnceLock::new();
+    S.get_or_init(|| Mutex::new(()))
 }
 
 fn key_of(p: &Path) -> std::io::Result<String> {
@@ -28,60 +32,64 @@ fn key_of(p: &Path) -> std::io::Result<String> {
     Ok(format!("{}|{}|{}", p.to_string_lossy(), m.len(), crate::js::number(t)))
 }
 
+fn held(key: &str) -> Option<Arc<Index>> {
+    slot().lock().unwrap_or_else(|e| e.into_inner()).as_ref().filter(|h| h.key == key).map(|h| h.index.clone())
+}
+
 /// The index at `dir_path`, the one opened before when the file has not changed.
 pub fn shared_index(dir_path: &Path) -> crate::vpk::Result<Arc<Index>> {
     let key = key_of(dir_path)?;
-    {
-        let mut held = slot().lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(h) = held.as_mut().filter(|h| h.key == key && h.asked.elapsed() < IDLE) {
-            h.asked = Instant::now();
-            return Ok(h.index.clone());
-        }
-        // let the old one go before the new one is read: two of them do not fit well
-        *held = None;
+    if let Some(index) = held(&key) {
+        return Ok(index);
     }
+    // one read at a time: whoever came second finds the first one's index held
+    let _one = reading().lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(index) = held(&key) {
+        return Ok(index);
+    }
+    // let the old one go before the new one is read: two of them do not fit well
+    *slot().lock().unwrap_or_else(|e| e.into_inner()) = None;
     let index = Arc::new(Index::open(dir_path)?);
-    *slot().lock().unwrap_or_else(|e| e.into_inner()) = Some(Held { key, index: index.clone(), asked: Instant::now() });
-    watch_idle();
+    *slot().lock().unwrap_or_else(|e| e.into_inner()) = Some(Held { key, index: index.clone() });
     Ok(index)
 }
 
-/// A thread, started with the first index, that lets the held one go once it has idled. Without
-/// it the index (~90 MB for the game's pak01) stayed until the app closed: the TypeScript let it go
-/// on a timer of its own, and the Rust start had nothing in that timer's place.
-fn watch_idle() {
-    static STARTED: Once = Once::new();
-    STARTED.call_once(|| {
-        std::thread::spawn(|| loop {
-            std::thread::sleep(IDLE / 2);
-            release(&mut slot().lock().unwrap_or_else(|e| e.into_inner()), IDLE);
-        });
-    });
-}
-
-/// The held index let go when nothing has asked for it for `idle`.
-fn release(held: &mut Option<Held>, idle: Duration) {
-    if held.as_ref().is_some_and(|h| h.asked.elapsed() >= idle) {
-        *held = None;
+/// The game's pak01 index read on a thread of its own, so the first picture asked for does not
+/// wait for it. Called when the game folder is known and when it changes.
+pub fn warm(game: &Path) {
+    let pak: PathBuf = game.join("dota").join("pak01_dir.vpk");
+    if !pak.exists() {
+        return;
     }
+    std::thread::spawn(move || {
+        let _ = shared_index(&pak);
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn pak(dir: &Path, name: &str) -> PathBuf {
+        let file = dir.join(name);
+        std::fs::write(&file, crate::vpk::build(&[crate::vpk::entry_at("a/b.txt", b"x".to_vec().into())])).unwrap();
+        file
+    }
+
     #[test]
-    fn an_index_asked_for_lately_stays_and_an_idle_one_goes() {
+    fn an_index_is_held_until_its_file_changes_or_another_is_asked_for() {
         let dir = std::env::temp_dir().join(format!("mm-vpk-shared-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("pak01_dir.vpk");
-        std::fs::write(&file, crate::vpk::build(&[crate::vpk::entry_at("a/b.txt", b"x".to_vec().into())])).unwrap();
-        let index = Arc::new(Index::open(&file).unwrap());
+        let one = pak(&dir, "one_dir.vpk");
+        let a = shared_index(&one).unwrap();
+        assert!(Arc::ptr_eq(&a, &shared_index(&one).unwrap()), "held for the next ask");
+        let two = pak(&dir, "two_dir.vpk");
+        let b = shared_index(&two).unwrap();
+        assert!(!Arc::ptr_eq(&a, &b), "another file, another index");
+        std::fs::write(&two, crate::vpk::build(&[crate::vpk::entry_at("c/d.txt", b"yy".to_vec().into())])).unwrap();
+        let c = shared_index(&two).unwrap();
+        assert!(!Arc::ptr_eq(&b, &c), "a changed file is read anew");
+        assert!(c.has("c/d.txt"));
         let _ = std::fs::remove_dir_all(&dir);
-        let mut h = Some(Held { key: "k".into(), index, asked: Instant::now() });
-        release(&mut h, IDLE);
-        assert!(h.is_some(), "asked for a moment ago");
-        release(&mut h, Duration::ZERO);
-        assert!(h.is_none(), "idle for longer than the limit");
     }
 }
