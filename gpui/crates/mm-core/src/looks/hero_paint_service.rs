@@ -890,8 +890,21 @@ impl HeroPaintService {
     }
 }
 
-/// A compressed picture read out as a PNG by ValveResourceFormat, in a folder of its own that goes after.
+/// A compressed picture as a PNG: the own decoder first, the tool (when there is one) for what it cannot read.
+pub fn native_or_vrf(exe: Option<&str>, vtex: &[u8], tmp: &Path, run: crate::rank_look_service::Run) -> Result<Vec<u8>, String> {
+    match (crate::vtex_decode::png_of(vtex), exe) {
+        (Ok(png), _) => Ok(png),
+        (Err(_), Some(exe)) => vrf_png(exe, vtex, tmp, run),
+        (Err(e), None) => Err(format!("no ValveResourceFormat, and {e}")),
+    }
+}
+
+/// A compressed picture read out as a PNG: by formats/vtex_decode.rs, and where that cannot, by
+/// ValveResourceFormat, in a folder of its own that goes after.
 pub fn vrf_png(exe: &str, vtex: &[u8], tmp: &Path, run: crate::rank_look_service::Run) -> Result<Vec<u8>, String> {
+    if let Ok(png) = crate::vtex_decode::png_of(vtex) {
+        return Ok(png);
+    }
     let dir = tmp.join(format!("d2mm-paint-{}-{}", std::process::id(), crate::library::now() as u64));
     std::fs::create_dir_all(&dir).map_err(io)?;
     let done = (|| {

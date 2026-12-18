@@ -275,7 +275,9 @@ impl GameIcons {
     fn full_size(&self, game: &Path, image_path: &str) -> Option<String> {
         let ix = crate::vpk_shared::shared_index(&Self::pak(game)).ok()?;
         let buf = ix.read(&texture_path(image_path)).ok()??;
-        crate::vtex::picture_from_vtex(&buf).map(|png| crate::vtex::data_url(&png))
+        crate::vtex::picture_from_vtex(&buf)
+            .or_else(|| crate::vtex_decode::png_of(&buf).ok())
+            .map(|png| crate::vtex::data_url(&png))
     }
 
     fn cached_uri(&self, image_path: &str) -> Option<String> {
@@ -378,6 +380,29 @@ impl GameIcons {
         left
     }
 
+    /// What `take_ready_made` left, decoded here (formats/vtex_decode.rs) as ValveResourceFormat
+    /// would write it; the ones this cannot read, for the tool.
+    fn decode_left(&self, game: &Path, paths: Vec<String>, log: &mut dyn FnMut(String)) -> Vec<String> {
+        let Ok(ix) = crate::vpk_shared::shared_index(&Self::pak(game)) else { return paths };
+        let _ = std::fs::create_dir_all(&self.root);
+        let mut left = Vec::new();
+        for p in paths {
+            let made = match ix.read(&texture_path(&p)) {
+                Ok(Some(buf)) => crate::vtex_decode::png_of(&buf).map(|png| self.keep(&p, &png)),
+                _ => Ok(false),
+            };
+            match made {
+                Ok(true) => {}
+                Ok(false) => left.push(p),
+                Err(e) => {
+                    log(format!("game icons: {p} left to the tool ({e})"));
+                    left.push(p);
+                }
+            }
+        }
+        left
+    }
+
     /// These pictures out of the game and into the cache: by slicing, then the decoder for the rest.
     fn extract(
         &self,
@@ -392,6 +417,7 @@ impl GameIcons {
         // decoder anew, for seconds, to find nothing
         let absent = self.absent();
         let left: Vec<String> = left.into_iter().filter(|p| !absent.contains(p)).collect();
+        let left = self.decode_left(game, left, log);
         let Some(exe) = vrf.filter(|_| !left.is_empty()) else { return Ok(()) };
         let tmp = std::env::temp_dir().join(format!("d2mm-icons-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;

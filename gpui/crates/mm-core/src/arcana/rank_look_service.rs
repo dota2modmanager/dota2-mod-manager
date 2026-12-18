@@ -251,10 +251,24 @@ impl RankLookService {
             })
             .collect();
         let mut medals = serde_json::Map::new();
-        if let Some(exe) = vrf {
+        let mut left: Vec<String> = Vec::new();
+        for n in medal_pictures() {
+            let own = ix.read(&format!("panorama/images/rank_tier_icons/{n}_psd.vtex_c")).ok().flatten();
+            match own.as_deref().map(crate::vtex_decode::png_of) {
+                Some(Ok(png)) => {
+                    medals.insert(n, json!(uri(&png)));
+                }
+                Some(Err(e)) => {
+                    log(format!("rank look: medal {n} left to the tool ({e})"));
+                    left.push(n);
+                }
+                None => left.push(n),
+            }
+        }
+        if let (Some(exe), false) = (vrf, left.is_empty()) {
             let dir = tmp.join(format!("d2mm-rank-{}", std::process::id()));
             let filter: Vec<String> =
-                medal_pictures().iter().map(|n| format!("panorama/images/rank_tier_icons/{n}_psd.vtex_c")).collect();
+                left.iter().map(|n| format!("panorama/images/rank_tier_icons/{n}_psd.vtex_c")).collect();
             let pak = game.join("dota").join("pak01_dir.vpk");
             let args: Vec<String> =
                 ["-i", &pak.to_string_lossy(), "-o", &dir.to_string_lossy(), "-d", "-f", &filter.join(",")]
@@ -263,7 +277,7 @@ impl RankLookService {
             let made = std::fs::create_dir_all(&dir).map_err(io).and_then(|_| run(exe, &args));
             match made {
                 Ok(()) => {
-                    for n in medal_pictures() {
+                    for n in left {
                         let file =
                             dir.join("panorama").join("images").join("rank_tier_icons").join(format!("{n}_psd.png"));
                         if let Ok(png) = std::fs::read(&file) {

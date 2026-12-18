@@ -157,7 +157,8 @@ impl ModPreviews {
     }
 
     pub fn ready(&self) -> bool {
-        (self.vrf)().is_some()
+        // the own decoder reads most pictures; the tool only the rest
+        true
     }
 
     /// What this mod would show, and under what name it is cached: the CRC comes with the index,
@@ -183,12 +184,12 @@ impl ModPreviews {
     /// Decode these candidates into the cache in one call: the tool takes a folder with
     /// --recursive, so a batch costs what one file costs.
     fn decode_into(&self, jobs: &[Job]) -> Result<(), String> {
-        let Some(exe) = (self.vrf)() else { return Ok(()) };
         if jobs.is_empty() {
             return Ok(());
         }
         let tmp = crate::import::mkdtemp("d2mm-preview-")?;
         let mut staged: Vec<(&Job, String)> = Vec::new();
+        let mut undecoded = false;
         for job in jobs {
             let entry = match crate::vpk::read_entry_file(&job.file, &job.inner) {
                 Ok(e) => e,
@@ -199,18 +200,31 @@ impl ModPreviews {
             };
             let Some((data, _)) = entry.filter(|(d, _)| !d.is_empty()) else { continue };
             let stem = staged.len().to_string();
-            std::fs::write(tmp.0.join(format!("{stem}.vtex_c")), data).map_err(|e| e.to_string())?;
+            // the own decoder first: only what it cannot read goes to the tool
+            match crate::vtex_decode::png_of(&data) {
+                Ok(png) => std::fs::write(tmp.0.join(format!("{stem}.png")), png).map_err(|e| e.to_string())?,
+                Err(e) => {
+                    (self.log)(&format!("mod preview: {} left to the tool ({e})", job.inner));
+                    std::fs::write(tmp.0.join(format!("{stem}.vtex_c")), data).map_err(|e| e.to_string())?;
+                    undecoded = true;
+                }
+            }
             staged.push((job, stem));
         }
         if staged.is_empty() {
             return Ok(());
         }
         let dir = tmp.0.to_string_lossy().to_string();
-        (self.run)(&exe, &["-i".into(), dir.clone(), "-o".into(), dir, "-d".into(), "--recursive".into()])?;
+        if let (true, Some(exe)) = (undecoded, (self.vrf)()) {
+            (self.run)(&exe, &["-i".into(), dir.clone(), "-o".into(), dir, "-d".into(), "--recursive".into()])?;
+        }
         std::fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
         for (job, stem) in staged {
             let produced = tmp.0.join(format!("{stem}.png"));
             if !produced.exists() {
+                if undecoded && (self.vrf)().is_none() {
+                    continue; // the tool may come later
+                }
                 std::fs::write(&job.miss, b"").map_err(|e| e.to_string())?;
                 continue;
             }

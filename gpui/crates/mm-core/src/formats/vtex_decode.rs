@@ -196,6 +196,18 @@ pub fn rgba_of(file: &[u8]) -> Result<Rgba, String> {
             pixels[to..to + n * 4].copy_from_slice(&cell[y * 16..y * 16 + n * 4]);
         }
     }
+    if format == DXT5 && pixels.chunks_exact(4).all(|p| p[0] == 0) {
+        // a normal map stored as DXT5nm: ValveResourceFormat rebuilds its third axis, which is not done here
+        return Err("a normal map".into());
+    }
+    // the compiler filled the picture out to a power of two: the picture is the part it names
+    if let Some((fw, fh)) = crate::vtex::fill_size(file).filter(|&(fw, fh)| fw <= width && fh <= height) {
+        let mut cut = Vec::with_capacity(fw * fh * 4);
+        for y in 0..fh {
+            cut.extend_from_slice(&pixels[y * width * 4..(y * width + fw) * 4]);
+        }
+        return Ok(Rgba { width: fw as u32, height: fh as u32, pixels: cut });
+    }
     Ok(Rgba { width: width as u32, height: height as u32, pixels })
 }
 
@@ -303,7 +315,7 @@ mod tests {
         let mut picked: std::collections::BTreeMap<(u8, bool, u16), Vec<String>> = Default::default();
         let mut paths: Vec<String> = ix.paths().filter(|p| p.ends_with(".vtex_c")).map(String::from).collect();
         paths.sort();
-        for p in paths.iter().step_by(7) {
+        for p in paths.iter().step_by(std::env::var("MM_VRF_STEP").ok().and_then(|v| v.parse().ok()).unwrap_or(7)) {
             let Ok(Some(buf)) = ix.read(p) else { continue };
             let Ok(head) = resource::data_block(&buf) else { continue };
             if head.len() < 40 || (head[22] as usize | (head[23] as usize) << 8) > 1024 {
@@ -334,12 +346,16 @@ mod tests {
         for ((format, mips, flags), list) in &picked {
             for p in list {
                 let ours = rgba_of(&ix.read(p).unwrap().unwrap());
-                let theirs = image::open(out.join(p.replace(".vtex_c", ".png"))).map(|i| i.into_rgba8());
+                let png = out.join(p.replace(".vtex_c", ".png"));
+                let theirs = image::open(if png.exists() { png } else { out.join(p.replace(".vtex_c", ".jpg")) }).map(|i| i.into_rgba8());
                 let line = match (ours, theirs) {
                     (Ok(o), Ok(t)) if t.dimensions() == (o.width, o.height) => {
                         let worst = o.pixels.iter().zip(t.as_raw()).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
                         if worst > 2 {
                             bad += 1;
+                            let n = 4000.min(o.pixels.len() - 4);
+                            let tags: Vec<String> = ix.read(p).unwrap().unwrap().windows(6).enumerate().filter(|(_, w)| *w == b"Image ").map(|(i, _)| i).take(4).map(|i| String::from_utf8_lossy(&ix.read(p).unwrap().unwrap()[i..i + 40]).into_owned()).collect();
+                            eprintln!("  ours {:?} vrf {:?} tags {tags:?}", &o.pixels[n..n + 4], &t.as_raw()[n..n + 4]);
                         }
                         format!("max diff {worst}")
                     }
@@ -360,5 +376,41 @@ mod tests {
     fn game_dir_pak() -> String {
         let game = std::env::var("MM_GAME_DIR").unwrap();
         std::path::Path::new(&game).join("dota").join("pak01_dir.vpk").to_string_lossy().into_owned()
+    }
+    /// Seconds for one picture by ValveResourceFormat and by the own decoder, and for the first and
+    /// the second ask for pak01's index. With MM_GAME_DIR and MM_VRF_EXE.
+    #[test]
+    #[ignore]
+    fn timing_of_a_picture_by_the_tool_and_by_the_decoder() {
+        use std::time::Instant;
+        let (Ok(_), Ok(exe)) = (std::env::var("MM_GAME_DIR"), std::env::var("MM_VRF_EXE")) else { return };
+        let pak = std::path::PathBuf::from(game_dir_pak());
+        let t = Instant::now();
+        let ix = crate::vpk_shared::shared_index(&pak).unwrap();
+        eprintln!("timing: index first ask {:?}", t.elapsed());
+        let t = Instant::now();
+        let _ = crate::vpk_shared::shared_index(&pak).unwrap();
+        eprintln!("timing: index second ask {:?}", t.elapsed());
+        let find = |pre: &str, has: &str| {
+            let mut v: Vec<&str> = ix.paths().filter(|p| p.starts_with(pre) && p.contains(has) && p.ends_with(".vtex_c")).collect();
+            v.sort();
+            v.into_iter().find(|p| png_of(&ix.read(p).unwrap().unwrap()).is_ok()).map(String::from)
+        };
+        let picks = [
+            ("icon", find("panorama/images/items/", "_png")),
+            ("medal", find("panorama/images/rank_tier_icons/", "_psd")),
+            ("paint texture", find("materials/models/heroes/axe/", "color")),
+        ];
+        let tmp = std::env::temp_dir();
+        for (what, path) in picks {
+            let Some(path) = path else { continue };
+            let buf = ix.read(&path).unwrap().unwrap();
+            let t = Instant::now();
+            let own = png_of(&buf).unwrap();
+            let own_time = t.elapsed();
+            let t = Instant::now();
+            let vrf = crate::hero_paint_service::vrf_png(&exe, &buf, &tmp, &mut crate::vrf::run).unwrap();
+            eprintln!("timing: {what} {path}: tool {:?}, own {own_time:?} ({} and {} bytes)", t.elapsed(), vrf.len(), own.len());
+        }
     }
 }

@@ -210,7 +210,7 @@ pub fn picture_from_vtex(buf: &[u8]) -> Option<Vec<u8>> {
 /// "fill to power of two" extra data (type 3: a u16, then width and height, as Source 2 Viewer
 /// reads it). An item icon is 256x170 kept in a 256x256 texture; drawn whole, the 86 rows under
 /// the item were a smear of whatever the compressor left there.
-fn fill_size(buf: &[u8]) -> Option<(usize, usize)> {
+pub(crate) fn fill_size(buf: &[u8]) -> Option<(usize, usize)> {
     const FILL_TO_POWER_OF_TWO: u32 = 3;
     if buf.len() < 16 {
         return None;

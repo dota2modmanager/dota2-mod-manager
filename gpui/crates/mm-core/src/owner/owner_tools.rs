@@ -429,10 +429,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             };
             let svc = crate::hero_paint_service::HeroPaintService::new(game, lang()).with_art(&data);
             let tmp = std::env::temp_dir();
-            let mut decode = |f: &[u8]| match &exe {
-                Some(exe) => crate::hero_paint_service::vrf_png(&exe.to_string_lossy(), f, &tmp, &mut crate::vrf::run),
-                None => Err("no ValveResourceFormat".to_string()),
-            };
+            let mut decode = |f: &[u8]| crate::hero_paint_service::native_or_vrf(exe.as_ref().map(|p| p.to_string_lossy().into_owned()).as_deref(), f, &tmp, &mut crate::vrf::run);
             let mut lines = Vec::new();
             let out = svc.part_pictures(&a(0), (&s(1), &s(2)), &mut decode, &mut |m| lines.push(m));
             for l in lines {
@@ -452,10 +449,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             };
             let svc = crate::hero_paint_service::HeroPaintService::new(game, lang());
             let tmp = std::env::temp_dir();
-            let mut decode = |f: &[u8]| match &exe {
-                Some(exe) => crate::hero_paint_service::vrf_png(&exe.to_string_lossy(), f, &tmp, &mut crate::vrf::run),
-                None => Err("no ValveResourceFormat".to_string()),
-            };
+            let mut decode = |f: &[u8]| crate::hero_paint_service::native_or_vrf(exe.as_ref().map(|p| p.to_string_lossy().into_owned()).as_deref(), f, &tmp, &mut crate::vrf::run);
             spread(svc.art_base(&s(0), &mut decode).map(|p| json!({ "picture": p })))
         }
         "paint:art:save" => {
