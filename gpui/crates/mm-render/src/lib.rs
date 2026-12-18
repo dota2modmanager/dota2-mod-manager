@@ -58,3 +58,13 @@ pub enum Error {
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
+
+/// RGBA rows into the BGRA rows a window's picture takes, each pixel made solid. It lives here
+/// because this crate is built for speed in a debug build and the window's is not: the swap over
+/// a whole frame took longer there than drawing it.
+pub fn bgra_solid(pixels: &mut [u8]) {
+    for p in pixels.as_chunks_mut::<4>().0 {
+        p.swap(0, 2);
+        p[3] = 255;
+    }
+}

@@ -20,7 +20,7 @@ use mm_render::map::MapShot;
 use serde_json::{json, Value};
 
 use super::hero3d_model::{
-    activity_word, coast, frame_size, motion_labels, next_wake, GameCamera, Keys, Named, Orbit, TILT_PER_PX, TURN_PER_PX,
+    activity_word, coast, frame_size, motion_labels, next_wake, GameCamera, Keys, Named, Orbit, BEAT, TILT_PER_PX, TURN_PER_PX,
 };
 use super::thumb3d::Thumb;
 use super::widgets::{btn, Btn, Choice, Size};
@@ -254,6 +254,8 @@ pub struct Hero3d {
     ticking: bool,
     /// the last wake of the loop
     woke: Option<Instant>,
+    /// when the frame being drawn was asked for
+    asked: Option<Instant>,
     yaw: f32,
     speed: f32,
     /// the button held on the stage and where the pointer was
@@ -349,10 +351,7 @@ type ReadGame = Box<dyn Fn(&str) -> Option<Vec<u8>>>;
 /// RGBA rows into the BGRA a GPUI image takes. There is the hero's background behind everything, so
 /// the picture is solid whatever the materials leave in its alpha.
 fn to_image(w: u32, h: u32, mut px: Vec<u8>) -> Result<Arc<RenderImage>, String> {
-    for p in px.as_chunks_mut::<4>().0 {
-        p.swap(0, 2);
-        p[3] = 255;
-    }
+    mm_render::bgra_solid(&mut px);
     let buf = image::RgbaImage::from_raw(w, h, px).ok_or("the frame has the wrong size")?;
     Ok(Arc::new(RenderImage::new(vec![image::Frame::new(buf)])))
 }
@@ -653,7 +652,12 @@ impl Workshop {
             width,
             height,
         };
-        to_image(width, height, viewer.frame(&look).map_err(|e| e.to_string())?)
+        let started = Instant::now();
+        let pixels = viewer.frame(&look).map_err(|e| e.to_string())?;
+        let (drawn, converting) = (started.elapsed(), Instant::now());
+        let image = to_image(width, height, pixels);
+        log::trace!("render3d: frame {width}x{height}: drawn in {} ms, made a picture in {} ms", drawn.as_millis(), converting.elapsed().as_millis());
+        image
     }
 }
 
@@ -879,6 +883,10 @@ impl Shell {
         if self.hero3d.status == Status::Opening {
             return true;
         }
+        // a frame that came late was followed at once (below): the beat just after it is spent
+        if self.hero3d.woke.is_some_and(|t| t.elapsed() < BEAT / 2) {
+            return true;
+        }
         // the live mode (MM_MAP_LIVE) keeps the map open while the window is not looked at, so a
         // shader or a number changed shows as soon as it is
         let live = self.hero3d.map.is_some() && std::env::var_os("MM_MAP_LIVE").is_some();
@@ -932,6 +940,7 @@ impl Shell {
         let map = h.map.map(|m| (MapShot { width: size.0, height: size.1, ..m }, h.map_hidden.clone(), h.map_weather.clone()));
         let shot = Shot { clip: h.motion.clone(), seconds, turn: h.yaw, size, position, angles, map };
         h.waiting = true;
+        h.asked = Some(Instant::now());
         let generation = h.generation;
         let (tx, rx) = oneshot::channel();
         self.hero3d_send(Job::Frame { shot, reply: tx });
@@ -946,6 +955,11 @@ impl Shell {
                     Ok(image) => {
                         if let Some(old) = this.hero3d.frame.replace(image) {
                             this.hero3d.stale.push(old);
+                        }
+                        // one that took longer than a beat does not wait for the next: with the beat
+                        // alone 20 ms frames came 30 a second
+                        if this.hero3d.asked.is_some_and(|t| t.elapsed() >= BEAT) {
+                            this.hero3d_step(cx);
                         }
                     }
                     Err(e) => {
