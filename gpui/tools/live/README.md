@@ -21,6 +21,10 @@ can be overridden:
 | `CARGO` | `cargo` | a cargo wrapper that sets the toolchain |
 | `GLSLANG` | `glslangValidator` | the GLSL compiler |
 
+Two helpers sit beside them: `sheet.py out.png a.png b.png [--cols N]` puts shots into one
+captioned picture, and `ents.py <dump.txt> <gx> <gy> [radius]` lists the map's entities near a game
+point. Where the game's numbers come from is in [../../docs/game-data.md](../../docs/game-data.md).
+
 ## The fast build: `[profile.live]`
 
 `cargo build --profile live -p mm-gpui` is a release build without LTO, with 256 codegen units
