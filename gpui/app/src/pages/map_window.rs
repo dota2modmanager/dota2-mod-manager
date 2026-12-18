@@ -3,12 +3,16 @@
 //! looks/map_make.rs): its terrain, weather, dark look, ground in polygons, marks on the ground,
 //! trees and towers a side each. "Оптимизация" takes things off the map that is on
 //! (looks/map_decor.rs) by levels of detail and sliders. Both are built in Rust; this keeps what is
-//! picked and puts it on. The 3D map beside them waits for the renderer (phase 2): its place is
-//! gated like every other 3D view.
+//! picked and puts it on. The 3D map beside them (mm_render::map) shows the map as the game's camera
+//! does, without what the groups picked take away; it is gated like every other 3D view.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, SharedString, Window};
 use serde_json::{json, Value};
 
+use super::hero3d::{Look, Subject};
 use super::map_levels::{self as lv, LineStyle, MapSet, Sides, Which};
 use super::pref3d::Place;
 use super::studio::StudioTool;
@@ -62,6 +66,10 @@ pub struct MapUi {
     groups: Vec<String>,
     installed: Option<Vec<String>>,
     counts: Vec<(String, u64)>,
+    /// each group's materials (decor:state samples), lowercased: what the 3D map stops drawing
+    materials: BTreeMap<String, BTreeSet<String>>,
+    /// the groups the Optimization that stands takes away, for the own map's 3D
+    opt_groups: Vec<String>,
     /// the game's terrain items, by the map each belongs to (a tree set's picture)
     game_terrains: Vec<(String, String)>,
     weathers: Vec<(String, String)>,
@@ -128,6 +136,16 @@ impl MapUi {
             }
         }
     }
+    /// The materials the 3D map does not draw: the groups picked here, and on the own map those
+    /// the Optimization that stands takes away too.
+    fn hidden(&self) -> BTreeSet<String> {
+        let taken: Vec<&String> = match self.kind {
+            MapKind::Optimize => self.groups.iter().collect(),
+            MapKind::Map => self.groups.iter().chain(&self.opt_groups).collect(),
+        };
+        taken.into_iter().filter_map(|g| self.materials.get(g)).flatten().cloned().collect()
+    }
+
     fn count(&self, g: &str) -> u64 {
         self.counts.iter().find(|(k, _)| k == g).map_or(0, |(_, n)| *n)
     }
@@ -333,6 +351,13 @@ impl Shell {
             MapKind::Map => (!r["map"].is_null()).then_some(map_groups),
             MapKind::Optimize => opt_was,
         };
+        m.materials = r["samples"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(g, v)| (g.clone(), v["materials"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_lowercase).collect()))
+            .collect();
+        m.opt_groups = r["installed"]["groups"].as_array().map_or_else(Vec::new, |_| lv::from_record(&strs(&r["installed"]["groups"])));
         m.counts = r["counts"].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), v.as_u64().unwrap_or(0))).collect();
         m.game_terrains = r["terrains"].as_array().into_iter().flatten().filter_map(|t| Some((t["name"].as_str()?.to_string(), t["map"].as_str().unwrap_or("").to_string()))).collect();
         m.weathers = r["weathers"].as_array().into_iter().flatten().filter_map(|w| Some((w["key"].as_str()?.to_string(), w["name"].as_str().unwrap_or("").to_string()))).collect();
@@ -491,7 +516,7 @@ impl Shell {
         let stage_w = (inner_w - side_w - 16.).max(240.);
         let subject = if kind == MapKind::Map { "map" } else { "optimize" };
         let picture = self.map_flat(kind);
-        let stage = self.gate3d(Place::Map, subject, picture, window, cx, |this, _, _, cx| this.map3d_stage(cx));
+        let stage = self.gate3d(Place::Map, subject, picture, window, cx, |this, picture, window, cx| this.map3d_stage(picture, window, cx));
         let side = match kind {
             MapKind::Map => self.map_side(cx),
             MapKind::Optimize => self.opt_side(cx),
@@ -545,23 +570,14 @@ impl Shell {
             .into_any_element()
     }
 
-    /// The 3D map: its place stands ready, the drawing comes with the map renderer.
-    fn map3d_stage(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let tools = self.tools3d(cx);
-        div()
-            .relative()
-            .size_full()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(px(10.))
-            .px(px(24.))
-            .text_color(faint())
-            .child(icon("view_in_ar", 56.))
-            .child(div().text_size(px(TEXT_SM)).text_color(muted()).text_center().child(L!("3D-карта появится в следующих версиях. Всё, что выбрано справа, уже ставится в игру.")))
-            .when_some(tools, |d, t| d.child(div().absolute().top(px(10.)).right(px(10.)).child(t)))
-            .into_any_element()
+    /// The map in 3D as the game's camera sees it from above; its picture until it is there.
+    fn map3d_stage(&mut self, picture: AnyElement, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let hidden = self.studio.map.hidden();
+        if *self.hero3d.map_hidden != hidden {
+            self.hero3d.map_hidden = Arc::new(hidden);
+        }
+        let look = Look { note: L!("Собираю 3D-карту из файлов игры…"), cover: true };
+        self.stage3d(Subject::Map { world: String::new() }, picture, look, window, cx)
     }
 
     fn map_actions(&mut self, cx: &mut Context<Self>) -> AnyElement {

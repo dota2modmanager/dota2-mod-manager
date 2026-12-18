@@ -50,7 +50,8 @@ pub(crate) use catalog::{
     manifest, mod_preview, mod_preview_pick, mod_sounds, net_mirrors, patch_impact, social, submissions, wiki_icons,
 };
 pub use catalog::{Catalog, RAW_BASE};
-pub(crate) use formats::{cursor_files, glb_embed, panorama_files, picture_shrink, png_strip};
+pub(crate) use formats::{cursor_files, panorama_files, picture_shrink, png_strip};
+pub use formats::glb_embed;
 pub use formats::{png_paint, 
     kv, kv3, lz4, material, meshopt, ntro, pak_stamp, resource, safe_zip, vpk, vpk_analyze, vpk_pack, vpk_shared, vsnd, vtex,
 };

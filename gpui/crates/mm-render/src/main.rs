@@ -6,6 +6,7 @@
 //! mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>] [--beside all] [--mod <pak>] ...
 //! mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>] [--effect <file.vpcf>]
 //! mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
+//! mm-render map <world.glb> <out.png> [--zoom <0..1>] [--at <north>,<east>] [--size WxH]
 //! mm-render gpu
 //! ```
 
@@ -34,6 +35,7 @@ mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--i
 mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>[+<effect>]] [--mod <pak>] ...
 mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>] [--effect <file.vpcf>]
 mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
+mm-render map <world.glb> <out.png> [--zoom <0..1>] [--at <north>,<east>] [--size WxH]
 mm-render gpu";
 
 fn main() {
@@ -46,6 +48,7 @@ fn main() {
         ["prop", game, model, out, rest @ ..] => prop(Path::new(game), model, Path::new(out), rest),
         ["shader", game, name, stage, out, on @ ..] => shader(Path::new(game), name, stage, Path::new(out), on),
         // which device would draw, or why none can
+        ["map", glb, out, rest @ ..] => map(Path::new(glb), Path::new(out), rest),
         ["gpu"] => Gpu::open().map(|gpu| println!("{}", gpu.name)).map_err(Into::into),
         _ => Err(USAGE.into()),
     };
@@ -224,4 +227,37 @@ fn shader(game: &Path, name: &str, stage: &str, out: &Path, switches: &[&str]) -
         println!("{:?} {at}: {} x{} = {:?}{by}{}", v.register, v.name, v.components, v.default, v.from_code);
     }
     Ok(())
+}
+
+/// The map's light copy as the Optimization window shows it, `--at` metres north and east of the middle.
+fn map(glb: &Path, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
+    use mm_render::map::{MapShot, MapViewer};
+    let (mut width, mut height) = (1600, 900);
+    let mut shot = MapShot::start(width, height);
+    let mut args = rest.iter();
+    while let Some(&flag) = args.next() {
+        let value = args.next().ok_or("a flag with no value")?;
+        match flag {
+            "--zoom" => shot.zoom = value.parse()?,
+            "--at" => {
+                let (north, east) = value.split_once(',').ok_or("--at north,east")?;
+                shot = shot.moved(north.parse()?, east.parse()?);
+            }
+            "--size" => {
+                let (w, h) = value.split_once('x').ok_or("--size WxH")?;
+                (width, height) = (w.parse()?, h.parse()?);
+            }
+            _ => return Err(format!("no flag {flag}").into()),
+        }
+    }
+    (shot.width, shot.height) = (width, height);
+    let started = Instant::now();
+    let bytes = std::fs::read(glb)?;
+    let mut viewer = MapViewer::open(Arc::new(Gpu::open()?), &bytes)?;
+    println!("opened in {} ms, {} draws", started.elapsed().as_millis(), viewer.draws());
+    viewer.frame(&shot)?;
+    let started = Instant::now();
+    let pixels = viewer.frame(&shot)?;
+    println!("a frame in {} ms", started.elapsed().as_millis());
+    write_png(out, width, height, &pixels)
 }

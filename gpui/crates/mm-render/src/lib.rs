@@ -19,6 +19,7 @@ pub mod gems;
 mod gpu;
 pub mod library;
 pub mod loadout;
+pub mod map;
 pub mod material;
 pub mod model;
 pub mod paint;

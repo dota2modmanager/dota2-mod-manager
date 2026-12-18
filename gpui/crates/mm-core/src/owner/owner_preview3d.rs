@@ -78,6 +78,16 @@ fn world_of(o: &Owner, a0: &Value, fetch: bool) -> Option<std::path::PathBuf> {
     }
 }
 
+/// The light copy of a map's world (decor:scene's), made first when there is none yet: the native
+/// window's 3D map reads it here, with no base64 on the way.
+pub fn map_world(o: &Owner, name: &str) -> Result<Vec<u8>, String> {
+    if !has_tool(&o.core()) {
+        return Err("the Source 2 toolchain that exports the map is not here yet".into());
+    }
+    let path = world_of(o, &json!(name), true).ok_or("the map could not be exported")?;
+    std::fs::read(path).map_err(|e| e.to_string())
+}
+
 fn b64(b: &[u8]) -> Value {
     json!({ "$b64": base64::engine::general_purpose::STANDARD.encode(b) })
 }

@@ -182,6 +182,12 @@ impl Keys {
     pub fn clear(&mut self) {
         *self = Keys::default();
     }
+
+    /// Where the keys held walk: ahead (W less S) and right (D less A).
+    pub fn walk(&self) -> (f32, f32) {
+        let on = |k: char| if self.held.contains(&k) { 1. } else { 0. };
+        (on('w') - on('s'), on('d') - on('a'))
+    }
 }
 
 /// game-view.ts frame(): the frame's size in pixels for a stage of `w` by `h` points.

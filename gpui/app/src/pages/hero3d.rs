@@ -6,7 +6,7 @@
 //! screen. The frame is made into a GPUI image on that thread too. There is one stage: the window
 //! shows one subject at a time, and stage3d.rs puts the others on it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::Arc;
@@ -16,6 +16,7 @@ use futures::channel::{mpsc::channel as channel_of_beats, oneshot};
 use futures::StreamExt;
 use gpui::{canvas, div, img, prelude::*, px, AnyElement, Context, FocusHandle, FontWeight, MouseButton, ObjectFit, RenderImage, Window};
 use mm_render::gems::Gem;
+use mm_render::map::MapShot;
 use serde_json::{json, Value};
 
 use super::hero3d_model::{
@@ -109,6 +110,8 @@ pub(super) enum Subject {
         #[expect(dead_code, reason = "read through Debug, which is how one subject is told from another")]
         play: u32,
     },
+    /// The map's world (map_window.rs), the game's own or a terrain's, by its name for decor:map.
+    Map { world: String },
 }
 
 /// What the core reads of the hero on its own when it opens them: what each slot wears (item, effect
@@ -154,6 +157,7 @@ impl Subject {
             Subject::Mod { category, file, .. } => format!("{category}/{file}"),
             Subject::Prop { category, file, index } => format!("{category}/{file} {index}"),
             Subject::Effect { path, .. } => path.clone(),
+            Subject::Map { world } => format!("map {world}"),
         }
     }
 }
@@ -178,6 +182,8 @@ pub(super) struct Opened {
     empty: bool,
     /// There are some who can stand next to the hero, and they do.
     beside: Option<bool>,
+    /// It is the map, which the game's camera looks at from above.
+    map: bool,
 }
 
 pub(super) struct Shot {
@@ -187,6 +193,8 @@ pub(super) struct Shot {
     size: (u32, u32),
     position: [f32; 3],
     angles: [f32; 3],
+    /// The map's camera, and the materials not drawn, in place of the rest.
+    map: Option<(MapShot, Arc<BTreeSet<String>>)>,
 }
 
 pub(super) enum Job {
@@ -247,6 +255,10 @@ pub struct Hero3d {
     held: Option<(MouseButton, f32, f32)>,
     size: (f32, f32),
     scale: f32,
+    /// The map's camera while the map is open.
+    map: Option<MapShot>,
+    /// The materials of the map the window takes away (map_window.rs).
+    pub(super) map_hidden: Arc<BTreeSet<String>>,
 }
 
 impl Hero3d {
@@ -375,6 +387,7 @@ pub(super) struct Workshop {
     gpu: Option<Arc<mm_render::Gpu>>,
     library: mm_render::library::Library,
     viewer: Option<mm_render::viewer::Viewer>,
+    map: Option<mm_render::map::MapViewer>,
     /// What can be painted on the hero of the recolour window, and who and what they wear.
     layers: Option<((String, Vec<String>), mm_core::owner_preview3d::PaintLayers)>,
 }
@@ -422,6 +435,10 @@ impl Workshop {
         use mm_core::owner::{owner_mod_look, owner_preview3d};
         use mm_render::{gems::with_gems, loadout, paint::with_paint, prop, viewer::Viewer};
         self.viewer = None;
+        self.map = None;
+        if let Subject::Map { world } = subject {
+            return self.open_map(owner, world);
+        }
         let started = Instant::now();
         self.prepare(owner)?;
         let prepared = started.elapsed();
@@ -472,6 +489,7 @@ impl Workshop {
                 props.1 = defs;
                 read = Box::new(move |p| pak.read(p).ok().flatten());
             }
+            Subject::Map { .. } => return Err("the map opens on its own".into()),
         }
         let planned = started.elapsed();
         let shop = self.shop.as_ref().ok_or("closed")?;
@@ -512,6 +530,7 @@ impl Workshop {
             empty: viewer.is_empty(),
             beside: stand,
             apart: !near.is_empty() || plan.is_none(),
+            map: false,
         };
         log::info!(
             "render3d: {name} opened in {} ms (shaders {}, plan {})",
@@ -523,11 +542,41 @@ impl Workshop {
         Ok(opened)
     }
 
+    /// The map's light copy on the GPU: it needs Vulkan and not the game's shaders.
+    fn open_map(&mut self, owner: &mm_core::owner::Owner, world: &str) -> Result<Opened, String> {
+        let started = Instant::now();
+        if self.gpu.is_none() {
+            vulkan_survives()?;
+            self.gpu = Some(Arc::new(mm_render::Gpu::open().map_err(|e| e.to_string())?));
+        }
+        let gpu = self.gpu.clone().ok_or("closed")?;
+        let bytes = mm_core::owner_preview3d::map_world(owner, world)?;
+        let viewer = mm_render::map::MapViewer::open(gpu, &bytes).map_err(|e| e.to_string())?;
+        log::info!("render3d: map {world} opened in {} ms, {} draws", started.elapsed().as_millis(), viewer.draws());
+        self.map = Some(viewer);
+        Ok(Opened {
+            apart: false,
+            camera: GameCamera { position: [0.; 3], angles: [0.; 3], fov: 60. },
+            motions: vec![],
+            missing: vec![],
+            models: (vec![], 0),
+            empty: false,
+            beside: None,
+            map: true,
+        })
+    }
+
     fn frame(&mut self, shot: Shot, passed: f32) -> Result<Arc<RenderImage>, String> {
+        let (width, height) = shot.size;
+        if let Some((map, hidden)) = &shot.map {
+            let viewer = self.map.as_mut().ok_or("closed")?;
+            viewer.hide(hidden);
+            let pixels = viewer.frame(&MapShot { width, height, ..*map }).map_err(|e| e.to_string())?;
+            return to_image(width, height, pixels);
+        }
         let viewer = self.viewer.as_mut().ok_or("closed")?;
         let mut camera = viewer.camera().clone();
         (camera.position, camera.angles) = (shot.position, shot.angles);
-        let (width, height) = shot.size;
         let look = mm_render::viewer::Shot {
             passed,
             clip: Some(shot.clip).filter(|c| !c.is_empty()),
@@ -587,7 +636,7 @@ fn worker(backend: crate::backend::Backend, jobs: std::sync::mpsc::Receiver<Job>
                 continue;
             }
             Err(RecvTimeoutError::Timeout) => {
-                if shop.viewer.is_none() {
+                if shop.viewer.is_none() && shop.map.is_none() {
                     shop = Workshop::default();
                 }
                 continue;
@@ -610,6 +659,7 @@ fn worker(backend: crate::backend::Backend, jobs: std::sync::mpsc::Receiver<Job>
             }
             Job::Close => {
                 shop.viewer = None;
+                shop.map = None;
                 crate::give_back_freed_memory();
             }
             Job::Picture { .. } => {}
@@ -668,6 +718,7 @@ impl Shell {
             self.hero3d.motion.clear();
             (self.hero3d.speed, self.hero3d.empty) = (0., false);
             self.hero3d.beside = None;
+            self.hero3d.map = None;
         }
         self.hero3d.want = Some(want);
         self.hero3d.generation += 1;
@@ -702,6 +753,7 @@ impl Shell {
                         this.hero3d.models = o.models;
                         this.hero3d.empty = o.empty;
                         this.hero3d.beside = o.beside;
+                        this.hero3d.map = o.map.then(|| this.hero3d.map.unwrap_or(MapShot::start(1, 1)));
                         this.hero3d.status = Status::Shown;
                         this.hero3d.motion_from.get_or_insert_with(Instant::now);
                         this.hero3d.waiting = false;
@@ -777,7 +829,15 @@ impl Shell {
         h.yaw = yaw;
         h.speed = speed;
         let passed = h.woke.replace(Instant::now()).map_or(0., |t| t.elapsed().as_secs_f32().min(LONGEST_STEP * 2.));
-        if let Some(orbit) = h.orbit.as_mut() {
+        if let Some(map) = h.map.as_mut() {
+            // the game's camera pans 3000 units a second (dota_camera_speed), Shift twice that
+            let (ahead, right) = h.keys.walk();
+            let long = (ahead * ahead + right * right).sqrt();
+            if long > 0. {
+                let step = 3000. * mm_render::map::INCH * if h.keys.fast { 2. } else { 1. } * passed.min(LONGEST_STEP) / long;
+                *map = map.moved(ahead * step, right * step);
+            }
+        } else if let Some(orbit) = h.orbit.as_mut() {
             orbit.fly(&h.keys, passed);
         }
         // a swing or a spell ends, and he stands as before
@@ -792,14 +852,9 @@ impl Shell {
         let Some(orbit) = h.orbit.as_ref() else { return true };
         let (position, angles) = orbit.at();
         let seconds = h.motion_from.map_or(0., |t| t.elapsed().as_secs_f32());
-        let shot = Shot {
-            clip: h.motion.clone(),
-            seconds,
-            turn: h.yaw,
-            size: frame_size(h.size.0, h.size.1, h.scale.max(1.)),
-            position,
-            angles,
-        };
+        let size = frame_size(h.size.0, h.size.1, h.scale.max(1.));
+        let map = h.map.map(|m| (MapShot { width: size.0, height: size.1, ..m }, h.map_hidden.clone()));
+        let shot = Shot { clip: h.motion.clone(), seconds, turn: h.yaw, size, position, angles, map };
         h.waiting = true;
         let generation = h.generation;
         let (tx, rx) = oneshot::channel();
@@ -911,7 +966,7 @@ impl Shell {
             .justify_center()
             .child(measure.absolute().inset_0())
             .child(div().size_full().flex().items_center().justify_center().overflow_hidden().child(body))
-            .when(shown, |d| d.child(move_hints(missing.is_some())))
+            .when(shown, |d| d.child(move_hints(missing.is_some(), self.hero3d.map.is_some())))
             .children(missing)
             .children(empty)
             .children(tools)
@@ -965,9 +1020,12 @@ impl Shell {
             .cursor_grab()
             .child(img(frame).size_full().rounded(px(RADIUS_MD)).object_fit(ObjectFit::Cover))
             .on_scroll(cx.listener(|this, ev: &gpui::ScrollEvent, _, cx| {
-                if let Some(o) = this.hero3d.orbit.as_mut() {
+                let away = -crate::smooth_scroll::distance(ev.delta);
+                if let Some(m) = this.hero3d.map.as_mut() {
+                    m.zoom = (m.zoom + away / crate::smooth_scroll::NOTCH_PX * mm_render::map::NOTCH).clamp(0., 1.);
+                } else if let Some(o) = this.hero3d.orbit.as_mut() {
                     // wheel down moves away, as the web view does
-                    o.zoom(-crate::smooth_scroll::distance(ev.delta));
+                    o.zoom(away);
                 }
                 cx.stop_propagation();
                 cx.notify();
@@ -1052,6 +1110,12 @@ impl Shell {
         let h = &mut self.hero3d;
         let Some((_, x0, y0)) = h.held.replace((button, x, y)) else { return };
         let (dx, dy) = (x - x0, y - y0);
+        if let Some(m) = h.map.as_mut() {
+            // the ground goes with the hand, whichever button holds it
+            let k = MapShot { height: h.size.1.max(1.) as u32, ..*m }.metres_a_pixel();
+            *m = m.moved(dy * k, -dx * k);
+            return;
+        }
         let Some(o) = h.orbit.as_mut() else { return };
         if button == MouseButton::Left {
             // sideways turns the hero, up and down tilts the camera
@@ -1067,6 +1131,9 @@ impl Shell {
     fn hero3d_home(&mut self) {
         self.hero3d.yaw = 0.;
         self.hero3d.speed = 0.;
+        if let Some(m) = self.hero3d.map.as_mut() {
+            *m = MapShot::start(m.width, m.height);
+        }
         if let Some(o) = self.hero3d.orbit.as_mut() {
             o.reset();
         }
@@ -1145,7 +1212,7 @@ fn model_name(model: &str) -> String {
 }
 
 /// preview3d.css .preview3d-hint: the moves, while the pointer is over the stage.
-fn move_hints(lifted: bool) -> AnyElement {
+fn move_hints(lifted: bool, map: bool) -> AnyElement {
     let hint = |what: String, does: String| {
         let what = div().font_weight(FontWeight::SEMIBOLD).text_color(text()).child(what);
         div().flex().gap_1().child(what).child(does)
@@ -1164,10 +1231,17 @@ fn move_hints(lifted: bool) -> AnyElement {
         .text_color(muted())
         .opacity(0.)
         .group_hover("hero3d", |s| s.opacity(1.))
-        .child(hint(L!("Левая кнопка"), L!("вращать")))
-        .child(hint(L!("Правая"), L!("двигать")))
-        .child(hint(L!("Колесо"), L!("ближе")))
-        .child(hint("WASD, Q, E".into(), L!("лететь")))
+        .when(map, |d| {
+            d.child(hint(L!("Мышь"), L!("двигать")))
+                .child(hint(L!("Колесо"), L!("выше")))
+                .child(hint("WASD".into(), L!("двигать")))
+        })
+        .when(!map, |d| {
+            d.child(hint(L!("Левая кнопка"), L!("вращать")))
+                .child(hint(L!("Правая"), L!("двигать")))
+                .child(hint(L!("Колесо"), L!("ближе")))
+                .child(hint("WASD, Q, E".into(), L!("лететь")))
+        })
         .child(hint("Shift".into(), L!("быстрее")))
         .into_any_element()
 }
