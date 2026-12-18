@@ -32,8 +32,9 @@ use crate::png_paint::{decode_rgba, encode_rgba};
 /// entities' tints linear once; 20: each entity's copy its own tint; 21: an overlay's draw call tint
 /// beside a tint of its own; 22: the scene objects' world layers (the bases' destruction layers off), the
 /// painted vertex colours as COLOR_0; 23: a skinned copy's materials one for one; 24: the
-/// outposts in their sides' sets, a swapped solid material its own colour picture).
-pub const LIGHT_FILE: &str = "world-24.glb";
+/// outposts in their sides' sets, a swapped solid material its own colour picture; 25: the
+/// skinned props in their idle's first frame).
+pub const LIGHT_FILE: &str = "world-25.glb";
 
 /// The toolchain's arguments for the world of `map_vpk` into `out` (a .glb), with its materials.
 pub fn export_args(map_vpk: &str, out: &str) -> Vec<String> {
@@ -48,6 +49,11 @@ pub fn export_args(map_vpk: &str, out: &str) -> Vec<String> {
         "--gltf_export_format",
         "glb",
         "--gltf_export_materials",
+        // the toolchain writes a skinned model's bones only with its clips: a list that names
+        // none keeps the shopkeepers' skins for their idle frame (map_pose.rs) without the clips
+        "--gltf_export_animations",
+        "--gltf_animation_list",
+        "mm-no-clip",
     ]
     .iter()
     .map(|s| s.to_string())
@@ -1022,8 +1028,8 @@ fn skin_apply(name: &str, (after, put): &(Option<String>, Vec<String>)) -> Optio
 /// model in the tint `vwnod` (the map's world node) gives it, and nothing of the world layers in
 /// `hidden` (the ones the map starts with off), its material swaps with the `materials` read for
 /// them (map_swaps.rs), each copy `sets` names in its material set, the trees and props of the
-/// shown layers among the map's entity `lumps` (map_layers.rs), the map's `own` pictures inside
-/// (slim_glb).
+/// shown layers among the map's entity `lumps` (map_layers.rs), each skinned copy of a model
+/// `pose_of` gives a frame stood in it (map_pose.rs), the map's `own` pictures inside (slim_glb).
 #[allow(clippy::too_many_arguments)]
 pub fn slim(
     world: &Path,
@@ -1032,11 +1038,15 @@ pub fn slim(
     hidden: &BTreeSet<String>,
     materials: &BTreeMap<String, crate::map_swaps::Swapped>,
     sets: &[crate::map_swaps::SetSwap],
+    pose_of: &dyn Fn(&str) -> Option<crate::map_pose::Pose>,
     own: &[(&str, &[u8])],
     max_px: u32,
 ) -> Result<Vec<u8>, String> {
     let buf = std::fs::read(world).map_err(|e| e.to_string())?;
-    let (mut json, bin) = read_glb(&buf)?;
+    let (mut json, mut bin) = read_glb(&buf)?;
+    let poses: BTreeMap<String, crate::map_pose::Pose> =
+        crate::map_pose::skinned_models(&json).into_iter().filter_map(|m| pose_of(&m).map(|p| (m, p))).collect();
+    crate::map_pose::pose_nodes(&mut json, &mut bin, &poses);
     if let Some(v) = vwnod {
         tint_nodes(&mut json, &instance_tints(v));
         hide_layers(&mut json, &model_layers(v), hidden);
@@ -1076,7 +1086,7 @@ mod real {
     fn the_real_world_comes_out_light() {
         let Ok(p) = std::env::var("MM_TEST_WORLD") else { return };
         let t = std::time::Instant::now();
-        let out = super::slim(std::path::Path::new(&p), None, &[], &Default::default(), &Default::default(), &[], &[], 256)
+        let out = super::slim(std::path::Path::new(&p), None, &[], &Default::default(), &Default::default(), &[], &|_| None, &[], 256)
             .expect("slim");
         eprintln!("light copy: {:.1} MB in {:?}", out.len() as f64 / 1e6, t.elapsed());
         if let Ok(to) = std::env::var("MM_TEST_WORLD_OUT") {

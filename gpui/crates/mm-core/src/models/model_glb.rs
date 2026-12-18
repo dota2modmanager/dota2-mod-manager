@@ -459,7 +459,11 @@ impl ModelGlb {
                     node.as_deref().map(crate::map_swaps::material_swaps).unwrap_or_default().into_iter().map(|s| s.material).collect();
                 wanted.extend(sets.iter().flat_map(|s| s.swap.values().cloned()));
                 let swaps = swap_materials(&self.run, &exe, &game, &map, &wanted, &raw);
-                let bytes = crate::map_scene::slim(&world, node.as_deref(), &lumps, &hidden, &swaps, &sets, &own, 256)?;
+                // and the skinned props (the shopkeepers) in their idle's first frame, not their bind pose
+                let pak = game.join("dota").join("pak01_dir.vpk");
+                let paks = crate::vpk::Index::open(&pak).ok();
+                let pose_of = |stem: &str| idle_pose(&self.run, &exe, &pak, paks.as_ref()?, stem, &raw.join("poses"));
+                let bytes = crate::map_scene::slim(&world, node.as_deref(), &lumps, &hidden, &swaps, &sets, &pose_of, &own, 256)?;
                 let part = root.join(format!("{}.part", crate::map_scene::LIGHT_FILE));
                 std::fs::write(&part, &bytes).map_err(|e| e.to_string())?;
                 std::fs::rename(&part, &light).map_err(|e| e.to_string())
@@ -850,6 +854,37 @@ fn outpost_sets(game: &Path, map: &Path, lumps: &[Vec<u8>]) -> Vec<crate::map_sw
 }
 
 type MaterialsByPath = std::collections::BTreeMap<String, crate::map_swaps::Swapped>;
+
+/// The frame a skinned prop of the map stands in (map_pose.rs): its model, found in pak01 by its
+/// file name `stem`, written by the toolchain into `dir` with its animations, and the first frame
+/// of its `idle` (the `DefaultAnim` the map's shopkeepers name). None when no model has that name
+/// or it will not export.
+fn idle_pose(run: &Run, exe: &Path, pak: &Path, ix: &crate::vpk::Index, stem: &str, dir: &Path) -> Option<crate::map_pose::Pose> {
+    let end = format!("/{stem}.vmdl_c");
+    let file = ix.paths().find(|p| p.to_lowercase().ends_with(&end))?.to_string();
+    if file.contains("..") || file.contains(':') {
+        return None;
+    }
+    std::fs::create_dir_all(dir).ok()?;
+    let args: Vec<String> = [
+        "-i",
+        &pak.to_string_lossy(),
+        "-f",
+        &file,
+        "-o",
+        &dir.to_string_lossy(),
+        "-d",
+        "--gltf_export_format",
+        "glb",
+        "--gltf_export_animations",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    run(exe, &args).ok()?;
+    let glb = std::fs::read(dir.join(file.strip_suffix(".vmdl_c")?).with_extension("glb")).ok()?;
+    crate::map_pose::idle_pose(&glb, "idle")
+}
 
 /// The game's texture `name` written as a PNG into `dir` by the toolchain, from the map's own file
 /// when it is there, else from pak01; the PNG's path inside `dir`.
