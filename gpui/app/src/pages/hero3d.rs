@@ -1344,26 +1344,3 @@ fn move_hints(lifted: bool, map: bool) -> AnyElement {
         .child(hint("Shift".into(), L!("быстрее")))
         .into_any_element()
 }
-
-impl Shell {
-    /// A background mod's WebM: the window shows no video, so the clip goes to a file and the
-    /// system opens it (catalog/modal, catalog:modMovie).
-    pub fn open_mod_movie(&mut self, file: String, cx: &mut Context<Self>) {
-        self.call("catalog:modMovie", vec![json!(file)], cx, |this, r, cx| match r {
-            Ok(v) => {
-                use base64::Engine;
-                let bytes = v["bytes"]["$b64"].as_str().and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok());
-                let Some(bytes) = bytes else {
-                    this.toast(L!("Это видео окно открыть не смогло"), crate::chrome::ToastKind::Error, cx);
-                    return;
-                };
-                let path = std::env::temp_dir().join(format!("d2mm-movie-{}.webm", std::process::id()));
-                let done = std::fs::write(&path, bytes).map_err(|e| e.to_string()).and_then(|_| crate::backend::open_with_system(&path.to_string_lossy()));
-                if let Err(e) = done {
-                    this.toast(e, crate::chrome::ToastKind::Error, cx);
-                }
-            }
-            Err(e) => this.toast(e, crate::chrome::ToastKind::Error, cx),
-        });
-    }
-}

@@ -115,6 +115,7 @@ impl Shell {
             match m.closing {
                 Some(at) if at.elapsed() >= CLOSE => {
                     self.modal = None;
+                    self.mod_info.movie.stop();
                     return None;
                 }
                 Some(at) => 1. - ease_in(at.elapsed().as_secs_f32() / CLOSE.as_secs_f32()),

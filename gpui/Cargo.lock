@@ -3324,6 +3324,7 @@ dependencies = [
  "gpui_platform",
  "image",
  "libc",
+ "libloading",
  "log",
  "mm-core",
  "mm-render",

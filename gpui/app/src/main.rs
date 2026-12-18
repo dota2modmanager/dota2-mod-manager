@@ -28,6 +28,7 @@ mod previews;
 mod smooth_scroll;
 mod sound;
 mod text_input;
+mod video;
 mod theme;
 mod theme_fx;
 mod tray;

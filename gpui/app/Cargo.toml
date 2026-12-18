@@ -16,6 +16,8 @@ mm-render = { path = "../crates/mm-render" }
 serde_json.workspace = true
 env_logger = "0.11"
 base64 = "0.23"
+# FFmpeg's libraries from the game's folder, for the clips in the window (video.rs)
+libloading = "0.8"
 # the key of a hidden item in a slot (pages/event_model.rs stash_key)
 sha2 = "0.11"
 futures = "0.3"

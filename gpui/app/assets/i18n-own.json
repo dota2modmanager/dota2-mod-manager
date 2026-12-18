@@ -2,6 +2,8 @@
   "en": {
     "Для 3D нужно бесплатное дополнение Доты. В свойствах игры в Steam, в разделе DLC, включи «Dota 2 - Vulkan support»": "The 3D view needs a free add-on of Dota's. In Steam, open the game's properties, DLC, and tick \"Dota 2 - Vulkan support\"",
     "Открыть в Steam": "Open in Steam",
+    "Показать картинку": "Show the picture",
+    "Видео недоступно": "Video unavailable",
     "Видеокарта или её драйвер не поддерживают Vulkan 1.2, поэтому 3D не работает. Попробуй обновить драйвер": "The graphics card or its driver does not support Vulkan 1.2, so there is no 3D view. Try updating the driver",
     "Пока только в обычном менеджере": "Only in the regular manager for now",
     "Окно мода в каталоге": "Mod window in the catalog",
@@ -62,6 +64,8 @@
   "zh": {
     "Для 3D нужно бесплатное дополнение Доты. В свойствах игры в Steam, в разделе DLC, включи «Dota 2 - Vulkan support»": "3D 预览需要 Dota 的免费附加内容。请在 Steam 的游戏属性中打开 DLC，勾选“Dota 2 - Vulkan support”",
     "Открыть в Steam": "在 Steam 中打开",
+    "Показать картинку": "显示图片",
+    "Видео недоступно": "视频无法播放",
     "Видеокарта или её драйвер не поддерживают Vulkan 1.2, поэтому 3D не работает. Попробуй обновить драйвер": "显卡或其驱动不支持 Vulkan 1.2，因此无法显示 3D。请尝试更新驱动程序",
     "Пока только в обычном менеджере": "目前仅在常规管理器中可用",
     "Окно мода в каталоге": "目录中的模组窗口",

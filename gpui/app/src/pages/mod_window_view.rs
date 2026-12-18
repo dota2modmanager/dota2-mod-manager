@@ -410,11 +410,16 @@ impl Shell {
             picture_rel.as_deref().and_then(|rel| self.picture_full(rel, cx)),
             gpui::Corners { top_left: r, top_right: r, bottom_left: r, bottom_right: r },
         );
+        // a background's clip plays in the picture's place once it has a frame
+        let picture = match self.movie_picture(window, r) {
+            Some(clip) => clip,
+            None => picture.into_any_element(),
+        };
         let pic_h = 460f32.min(vh * 0.56);
         // a hero's or a world model's mod stands there itself (stage3d.rs), once the window has
         // grown out of its card; until the record is read it may yet be a pack
         let settled = raw.is_some() && self.modal.as_ref().is_some_and(|m| m.closing.is_none());
-        let stage = if settled { self.mod3d_stage(card, (file, pack), picture.into_any_element(), window, cx) } else { Err(picture.into_any_element()) };
+        let stage = if settled { self.mod3d_stage(card, (file, pack), picture, window, cx) } else { Err(picture) };
         // the menu's front page over the picture (MenuPanels.tsx MenuStage, menu-panels.css): shapes
         // at the game's places, a tile the pick hides keeps its place and is not drawn
         let menu_stage = self.mod_info.panels.as_ref().map(|p| {
@@ -535,11 +540,27 @@ impl Shell {
             }
             view = view.child(chrome);
         }
-        // a background's clip: the frame with Play over it (ModModal.tsx preview-toggle); the
-        // window has no video decoder, so Play hands the clip to the system's player (hero3d.rs)
+        // a background's clip: the frame with Play over it (ModModal.tsx preview-toggle), which
+        // switches the picture to the clip played in place (mod_movie.rs) and back
         if card.cat_id == "backgrounds"
             && let Some(t) = target.clone()
         {
+            let on = self.mod_info.movie.on && self.mod_info.movie.failed().is_none();
+            if let Some(note) = self.movie_note() {
+                view = view.child(
+                    div()
+                        .absolute()
+                        .right(px(14.))
+                        .bottom(px(14.))
+                        .px(px(12.))
+                        .py(px(6.))
+                        .rounded_full()
+                        .bg(rgba(0x0e0c14b8))
+                        .text_size(px(12.))
+                        .text_color(muted())
+                        .child(note),
+                );
+            }
             view = view.child(
                 div()
                     .id("movie-open")
@@ -560,9 +581,9 @@ impl Shell {
                     .font_weight(FontWeight::SEMIBOLD)
                     .cursor_pointer()
                     .hover(|s| s.bg(alpha(primary(), 0.25)).shadow(vec![shadow_of(alpha(primary(), 0.30), 0., 0., 22.)]))
-                    .child(icon("play_circle", 17.))
-                    .child(L!("Смотреть превью"))
-                    .on_click(cx.listener(move |this, _, _, cx| this.open_mod_movie(t.clone(), cx))),
+                    .child(icon(if on { "image" } else { "play_circle" }, 17.))
+                    .child(if on { L!("Показать картинку") } else { L!("Смотреть превью") })
+                    .on_click(cx.listener(move |this, _, window, cx| this.toggle_movie(t.clone(), window, cx))),
             );
         }
         view = if has_menu {

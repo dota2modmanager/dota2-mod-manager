@@ -31,6 +31,7 @@ pub use lib_menu::labels_from;
 mod mod_guides;
 mod mod_window;
 mod mod_window_actions;
+mod mod_movie;
 mod mod_window_info;
 mod mod_window_view;
 mod queue;

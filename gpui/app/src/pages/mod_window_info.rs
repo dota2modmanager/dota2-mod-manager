@@ -189,6 +189,8 @@ pub struct ModWindowInfo {
     pub issue: Option<String>,
     /// folded inline guides expanded by the user (ui/guide.ts `.guide.open`)
     pub guides_open: HashSet<String>,
+    /// a background's clip, played in the picture (pages/mod_movie.rs)
+    pub movie: super::mod_movie::Movie,
 }
 
 impl ModWindowInfo {
