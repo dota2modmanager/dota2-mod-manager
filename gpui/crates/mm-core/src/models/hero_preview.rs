@@ -423,7 +423,17 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
             let reps = if hero == "npc_dota_hero_terrorblade" && slot.ends_with(":weapon") {
                 picks::preview_blade_replacements(picked_reps.as_ref(), styled.as_ref().map(|s| s.0.as_slice()))?
             } else {
-                picked_reps.filter(|r| !r.is_empty())
+                // an item's particle_snapshot modifiers give the effects on it its own shape (items_game);
+                // the stock blade's effect is drawn over the stock blade's mesh otherwise
+                let mut r = picked_reps.unwrap_or_default();
+                if let Some(v) = styled.as_ref().filter(|_| rec.is_some()).map(|s| s.0.as_slice()) {
+                    for (from, to) in picks::preview_particle_replacements(v, true)? {
+                        if from.ends_with(".vsnap") {
+                            r.entry(from).or_insert(to);
+                        }
+                    }
+                }
+                Some(r).filter(|r| !r.is_empty())
             };
             let crest_rig = (id == "6646")
                 .then(|| crate::razor_crest_preview::golden_crest_model(text, &norm(&model), "6646"))
