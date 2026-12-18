@@ -3,11 +3,8 @@
 // softness and its paint passed on (the export's _TEXCOORD_1, 2, 3). Compile with
 // glslangValidator -V ground.vert -o ground.vert.spv
 layout(set = 0, binding = 0) uniform View {
+    // the rest of it is light.glsl's
     mat4 onto;
-    vec4 sun;
-    vec4 eye;
-    vec4 fog;
-    vec4 fog_color;
 } view;
 
 layout(location = 0) in vec3 position;

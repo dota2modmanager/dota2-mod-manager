@@ -3,11 +3,8 @@
 // copy's rows. Compile with
 // glslangValidator -V map.vert -o map.vert.spv
 layout(set = 0, binding = 0) uniform View {
+    // the rest of it is light.glsl's
     mat4 onto;
-    vec4 sun;
-    vec4 eye;
-    vec4 fog;
-    vec4 fog_color;
 } view;
 
 layout(location = 0) in vec3 position;

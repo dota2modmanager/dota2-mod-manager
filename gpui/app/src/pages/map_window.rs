@@ -593,6 +593,10 @@ impl Shell {
         if *self.hero3d.map_hidden != hidden {
             self.hero3d.map_hidden = Arc::new(hidden);
         }
+        let weather = self.studio.map.weather.as_deref();
+        if self.hero3d.map_weather.as_deref() != weather {
+            self.hero3d.map_weather = weather.map(Arc::from);
+        }
         let light = self.studio.map.light();
         if let Some(shot) = self.hero3d.map.as_mut() {
             shot.light = light;

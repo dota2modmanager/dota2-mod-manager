@@ -35,7 +35,7 @@ mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--i
 mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>[+<effect>]] [--mod <pak>] ...
 mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>] [--effect <file.vpcf>]
 mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
-mm-render map <world.glb> <out.png> [--zoom <0..1>] [--at <north>,<east>] [--size WxH] [--light <0..1>]
+mm-render map <world.glb> <out.png> [--zoom <0..1>] [--at <north>,<east>] [--size WxH] [--light <0..1>] [--game <game folder>] [--weather <key>] [--seconds <s>]
 mm-render gpu";
 
 fn main() {
@@ -234,11 +234,15 @@ fn map(glb: &Path, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
     use mm_render::map::{MapShot, MapViewer};
     let (mut width, mut height) = (1600, 900);
     let mut shot = MapShot::start(width, height);
+    let (mut game, mut weather) = (None, "plain");
     let mut args = rest.iter();
     while let Some(&flag) = args.next() {
         let value = args.next().ok_or("a flag with no value")?;
         match flag {
             "--zoom" => shot.zoom = value.parse()?,
+            "--seconds" => shot.seconds = value.parse()?,
+            "--game" => game = Some(Path::new(*value)),
+            "--weather" => weather = value,
             "--light" => shot.light = value.parse()?,
             "--at" => {
                 let (north, east) = value.split_once(',').ok_or("--at north,east")?;
@@ -252,13 +256,25 @@ fn map(glb: &Path, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
         }
     }
     (shot.width, shot.height) = (width, height);
+    // the zones' light of the game's map, read only, before the map: the reading leaves work behind
+    // for a few seconds that would slow the frames timed below
+    let lights = game.map(mm_core::owner_preview3d::map_light_of);
     let started = Instant::now();
     let bytes = std::fs::read(glb)?;
     let mut viewer = MapViewer::open(Arc::new(Gpu::open()?), &bytes)?;
     println!("opened in {} ms, {} draws", started.elapsed().as_millis(), viewer.draws());
+    if let Some(lights) = lights {
+        viewer.light(lights.get(weather).unwrap_or(&lights["plain"]));
+    }
     viewer.frame(&shot)?;
-    let started = Instant::now();
-    let pixels = viewer.frame(&shot)?;
-    println!("a frame in {} ms", started.elapsed().as_millis());
+    // the quickest of a few frames, the GPU warmed up
+    let mut quickest = f32::MAX;
+    let mut pixels = Vec::new();
+    for _ in 0..8 {
+        let started = Instant::now();
+        pixels = viewer.frame(&shot)?;
+        quickest = quickest.min(started.elapsed().as_secs_f32() * 1000.0);
+    }
+    println!("a frame in {quickest:.1} ms");
     write_png(out, width, height, &pixels)
 }

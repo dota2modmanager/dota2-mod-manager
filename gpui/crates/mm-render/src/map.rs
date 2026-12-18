@@ -16,6 +16,7 @@ use ash::vk;
 use serde_json::Value;
 
 use crate::gpu::Gpu;
+use crate::map_light::Lit;
 use crate::renderer::Renderer;
 use crate::scene::{Attribute, Binding, Blend, Draw, Image, Resource, Sampler, Scene, Shader, Shape, State, Stream};
 use crate::{Error, Result};
@@ -44,7 +45,8 @@ const CORNER: usize = 28;
 const GROUND_CORNER: usize = CORNER + 12;
 /// A copy: three rows of its place, then its tint.
 const COPY: usize = 64;
-const VIEW_SIZE: usize = 128;
+/// The view's buffer: light.glsl's View, a matrix and ten vectors.
+const VIEW_SIZE: usize = 64 + 10 * 16;
 /// The view's buffer, which every draw shares.
 const VIEW: usize = 0;
 
@@ -95,9 +97,9 @@ pub fn far_at(z: f32) -> f32 {
     remap(z, 0.0, 0.5, 3300.0, 4800.0)
 }
 
-/// The fog's start and end in inches, over a zone whose own are 3000 and 5000.
-fn fog_at(z: f32) -> [f32; 2] {
-    let (start, end) = (3000.0, 5000.0);
+/// The fog's start and end in inches at a zoom, over the zone's own (map-camera.ts fogAt): nearer
+/// zoomed in, farther zoomed out.
+pub fn fog_at(z: f32, start: f32, end: f32) -> [f32; 2] {
     let s = smooth(clamp01(z));
     if z <= 0.5 {
         [remap(s, 0.0, 0.5, 2000.0, start), remap(s, 0.0, 0.5, 2500.0, end)]
@@ -118,12 +120,14 @@ pub struct MapShot {
     /// How much of Dota's light is on: 1, or lower in the dusk and the dark looks (map_optimize.rs
     /// LIGHT_DUSK, LIGHT_DARK).
     pub light: f32,
+    /// Seconds the map has been open: the clouds drift by them.
+    pub seconds: f32,
 }
 
 impl MapShot {
     /// Where the camera looks at first: the middle of the map, on the lanes.
     pub fn start(width: u32, height: u32) -> MapShot {
-        MapShot { target: [0.0, GROUND * INCH, 0.0], zoom: START_ZOOM, width, height, light: 1.0 }
+        MapShot { target: [0.0, GROUND * INCH, 0.0], zoom: START_ZOOM, width, height, light: 1.0, seconds: 0.0 }
     }
 
     /// Where the camera stands: south of the target, up at the game's pitch.
@@ -179,18 +183,23 @@ impl MapShot {
         out
     }
 
-    fn view(&self) -> Vec<u8> {
+    /// light.glsl's View: the camera, and the zone's light where it stands.
+    fn view(&self, lit: &Lit, clouds: bool) -> Vec<u8> {
         let eye = self.eye();
-        let sun = unit([-0.35, 0.85, -0.4]);
-        let fog = fog_at(self.zoom).map(|v| v * INCH);
         let mut out = Vec::with_capacity(VIEW_SIZE);
         let mut put = |values: &[f32]| out.extend(values.iter().flat_map(|v| v.to_le_bytes()));
+        let three = |c: [f32; 3], w: f32| [c[0], c[1], c[2], w];
         put(&self.onto());
-        let l = self.light;
-        put(&[sun[0], sun[1], sun[2], 0.85 * l]);
-        put(&[eye[0], eye[1], eye[2], 0.75 * l]);
-        put(&[fog[0], fog[1], 0.6, 0.0]);
-        put(&[0.32 * l, 0.36 * l, 0.42 * l, 1.0]);
+        put(&three(lit.sun_dir, lit.ambient_shadow));
+        put(&three(lit.sun, if clouds { 1.0 } else { 0.0 }));
+        put(&three(lit.ambient_dir, lit.cloud_scale));
+        put(&three(lit.ambient, 0.0));
+        put(&three(lit.shade_up, 0.0));
+        put(&three(lit.shade_down, 0.0));
+        put(&three(eye, 0.0));
+        put(&lit.fog);
+        put(&three(lit.fog_color, 1.0));
+        put(&lit.clouds(self.seconds));
         out
     }
 }
@@ -510,8 +519,11 @@ fn texture(glb: &mut Glb, scene: &mut Scene, kept: &mut HashMap<(usize, bool), u
     Some(scene.images.len() - 1)
 }
 
-/// The parts of the map, as the GPU draws them.
-fn build(glb: &[u8]) -> Result<(Scene, Vec<(String, u32)>)> {
+/// The map for the GPU, each draw's material path and copies, and whether it has its clouds' picture.
+type Built = (Scene, Vec<(String, u32)>, bool);
+
+/// The parts of the map, as the GPU draws them, and whether the map has its clouds' picture.
+fn build(glb: &[u8]) -> Result<Built> {
     let mut glb = Glb::read(glb)?;
     let materials: Vec<Material> = list(&glb.json, "materials").iter().map(Material::of).collect();
     let nodes = list(&glb.json, "nodes").to_vec();
@@ -635,6 +647,10 @@ fn build(glb: &[u8]) -> Result<(Scene, Vec<(String, u32)>)> {
     let plain = white(&mut scene, vk::Format::R8G8B8A8_SRGB);
     let plain_mask = white(&mut scene, vk::Format::R8G8B8A8_UNORM);
     let mut pictures: HashMap<(usize, bool), usize> = HashMap::new();
+    // the global light's clouds (map_scene.rs): plain numbers, two layers in red and green
+    let cloud_texture = glb.json.pointer("/extras/clouds").and_then(index);
+    let clouds = cloud_texture.and_then(|t| texture(&mut glb, &mut scene, &mut pictures, t, false));
+    let cloud_image = clouds.unwrap_or(plain_mask);
 
     let mut parts: Vec<Part> = baked.into_values().chain(copied.into_values()).collect();
     // what is seen through goes on what is behind it
@@ -684,13 +700,21 @@ fn build(glb: &[u8]) -> Result<(Scene, Vec<(String, u32)>)> {
                 let mask = g.mask.and_then(|t| texture(&mut glb, &mut scene, &mut pictures, t, false)).unwrap_or(plain_mask);
                 layers.push(image(6, mask, vk::Format::R8G8B8A8_UNORM));
                 layers.push(Binding { set: 0, binding: 7, resource: Resource::Sampler(0) });
+                layers.push(image(8, cloud_image, vk::Format::R8G8B8A8_UNORM));
                 let unorm = vk::Format::R8G8B8A8_UNORM;
                 let at = CORNER as u32;
                 ((2, 3), (vec![attribute(8, 0, unorm, at), attribute(9, 0, unorm, at + 4), attribute(10, 0, unorm, at + 8)], layers), g.block())
             }
             None => (
                 (0, 1),
-                (vec![], vec![image(2, picture, srgb), Binding { set: 0, binding: 3, resource: Resource::Sampler(0) }]),
+                (
+                    vec![],
+                    vec![
+                        image(2, picture, srgb),
+                        Binding { set: 0, binding: 3, resource: Resource::Sampler(0) },
+                        image(4, cloud_image, vk::Format::R8G8B8A8_UNORM),
+                    ],
+                ),
                 bytes_of(&[c[0], c[1], c[2], c[3], cutoff, add, 0.0, 0.0]),
             ),
         };
@@ -735,7 +759,7 @@ fn build(glb: &[u8]) -> Result<(Scene, Vec<(String, u32)>)> {
         });
         kept.push((material.path.clone(), copies));
     }
-    Ok((scene, kept))
+    Ok((scene, kept, clouds.is_some()))
 }
 
 /// The map kept on the GPU and drawn again for each camera.
@@ -745,14 +769,22 @@ pub struct MapViewer {
     parts: Vec<(String, u32)>,
     size: (u32, u32),
     hidden: BTreeSet<String>,
+    /// The look's light (weather_lights' "plain" or a weather's), null for the Radiant's.
+    look: serde_json::Value,
+    clouds: bool,
 }
 
 impl MapViewer {
     /// The light copy of the map (decor:map's bytes) on the GPU.
     pub fn open(gpu: Arc<Gpu>, glb: &[u8]) -> Result<MapViewer> {
-        let (scene, parts) = build(glb)?;
+        let (scene, parts, clouds) = build(glb)?;
         let renderer = Renderer::new(gpu, &scene, 4)?;
-        Ok(MapViewer { renderer, parts, size: (16, 16), hidden: BTreeSet::new() })
+        Ok(MapViewer { renderer, parts, size: (16, 16), hidden: BTreeSet::new(), look: Value::Null, clouds })
+    }
+
+    /// The map lit by a look of its zones: mm_core's weather_lights "plain", or a weather's.
+    pub fn light(&mut self, look: &Value) {
+        self.look = crate::map_light::cut(look);
     }
 
     /// The paths of the materials the map wears, lowercased.
@@ -783,7 +815,8 @@ impl MapViewer {
             self.renderer.resize(size.0, size.1)?;
             self.size = size;
         }
-        self.renderer.set_buffer(VIEW, &shot.view())?;
+        let lit = crate::map_light::lit(&self.look, shot.target, shot.zoom, shot.light);
+        self.renderer.set_buffer(VIEW, &shot.view(&lit, self.clouds))?;
         self.renderer.render()
     }
 }

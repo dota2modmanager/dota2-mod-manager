@@ -88,6 +88,17 @@ pub fn map_world(o: &Owner, name: &str) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|e| e.to_string())
 }
 
+/// The light of the zones of the game's map, each weather's and the everyday one (map_build.rs
+/// weather_lights), which the native window's 3D map is lit by; null with no game.
+pub fn map_light(o: &Owner) -> Value {
+    crate::owner_studios::warm_map(o)
+}
+
+/// The same read from a game folder, for the renderer's command line.
+pub fn map_light_of(game: &std::path::Path) -> Value {
+    crate::owner_studios::map_lights(&game.join("dota").join("maps").join("dota.vpk"))
+}
+
 fn b64(b: &[u8]) -> Value {
     json!({ "$b64": base64::engine::general_purpose::STANDARD.encode(b) })
 }

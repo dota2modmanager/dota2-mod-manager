@@ -193,9 +193,12 @@ pub(super) struct Shot {
     size: (u32, u32),
     position: [f32; 3],
     angles: [f32; 3],
-    /// The map's camera, and the materials not drawn, in place of the rest.
-    map: Option<(MapShot, Arc<BTreeSet<String>>)>,
+    /// The map's camera, the materials not drawn and the weather's key, in place of the rest.
+    map: Option<MapFrame>,
 }
+
+/// What a frame of the map takes: its camera, the materials not drawn, the weather's key.
+type MapFrame = (MapShot, Arc<BTreeSet<String>>, Option<Arc<str>>);
 
 pub(super) enum Job {
     /// The shaders most heroes need, ahead of the first one.
@@ -259,6 +262,8 @@ pub struct Hero3d {
     pub(super) map: Option<MapShot>,
     /// The materials of the map the window takes away (map_window.rs).
     pub(super) map_hidden: Arc<BTreeSet<String>>,
+    /// The weather the map stands in (map_window.rs), whose zones' light it takes; none the everyday.
+    pub(super) map_weather: Option<Arc<str>>,
 }
 
 impl Hero3d {
@@ -388,6 +393,9 @@ pub(super) struct Workshop {
     library: mm_render::library::Library,
     viewer: Option<mm_render::viewer::Viewer>,
     map: Option<mm_render::map::MapViewer>,
+    /// The light of the map's zones, each weather's (owner_preview3d::map_light), the weather the
+    /// map is lit by now, and when it opened: its clouds drift from then.
+    map_light: (serde_json::Value, Option<Option<Arc<str>>>, Option<Instant>),
     /// What can be painted on the hero of the recolour window, and who and what they wear.
     layers: Option<((String, Vec<String>), mm_core::owner_preview3d::PaintLayers)>,
 }
@@ -552,8 +560,10 @@ impl Workshop {
         let gpu = self.gpu.clone().ok_or("closed")?;
         let bytes = mm_core::owner_preview3d::map_world(owner, world)?;
         let viewer = mm_render::map::MapViewer::open(gpu, &bytes).map_err(|e| e.to_string())?;
+        let lights = mm_core::owner_preview3d::map_light(owner);
         log::info!("render3d: map {world} opened in {} ms, {} draws", started.elapsed().as_millis(), viewer.draws());
         self.map = Some(viewer);
+        self.map_light = (lights, None, Some(Instant::now()));
         Ok(Opened {
             apart: false,
             camera: GameCamera { position: [0.; 3], angles: [0.; 3], fov: 60. },
@@ -568,10 +578,17 @@ impl Workshop {
 
     fn frame(&mut self, shot: Shot, passed: f32) -> Result<Arc<RenderImage>, String> {
         let (width, height) = shot.size;
-        if let Some((map, hidden)) = &shot.map {
+        if let Some((map, hidden, weather)) = &shot.map {
             let viewer = self.map.as_mut().ok_or("closed")?;
             viewer.hide(hidden);
-            let pixels = viewer.frame(&MapShot { width, height, ..*map }).map_err(|e| e.to_string())?;
+            let (lights, lit_by, opened) = &mut self.map_light;
+            if lit_by.as_ref() != Some(weather) {
+                let look = weather.as_deref().and_then(|w| lights.get(w)).unwrap_or(&lights["plain"]);
+                viewer.light(look);
+                *lit_by = Some(weather.clone());
+            }
+            let seconds = opened.map_or(0., |t| t.elapsed().as_secs_f32());
+            let pixels = viewer.frame(&MapShot { width, height, seconds, ..*map }).map_err(|e| e.to_string())?;
             return to_image(width, height, pixels);
         }
         let viewer = self.viewer.as_mut().ok_or("closed")?;
@@ -853,7 +870,7 @@ impl Shell {
         let (position, angles) = orbit.at();
         let seconds = h.motion_from.map_or(0., |t| t.elapsed().as_secs_f32());
         let size = frame_size(h.size.0, h.size.1, h.scale.max(1.));
-        let map = h.map.map(|m| (MapShot { width: size.0, height: size.1, ..m }, h.map_hidden.clone()));
+        let map = h.map.map(|m| (MapShot { width: size.0, height: size.1, ..m }, h.map_hidden.clone(), h.map_weather.clone()));
         let shot = Shot { clip: h.motion.clone(), seconds, turn: h.yaw, size, position, angles, map };
         h.waiting = true;
         let generation = h.generation;

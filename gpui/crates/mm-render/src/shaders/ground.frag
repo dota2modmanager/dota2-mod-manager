@@ -4,16 +4,9 @@
 // picture's alpha, across a band as wide as the corner's softness, smoothstepped; each takes what
 // the ones before it left, the first the rest. A layer's colour is its picture under one of two
 // tints, picked by its channel of the tint mask; the whole under the corner's paint, lit and fogged
-// as map.frag does. Compile with
+// as map.frag does (light.glsl). Compile with
 // glslangValidator -V ground.frag -o ground.frag.spv
-layout(set = 0, binding = 0) uniform View {
-    mat4 onto;
-    vec4 sun;
-    vec4 eye;
-    vec4 fog;
-    vec4 fog_color;
-} view;
-
+#extension GL_GOOGLE_include_directive : require
 layout(set = 0, binding = 1) uniform Ground {
     vec4 tint[4];
     vec4 tint_b[4];
@@ -29,6 +22,9 @@ layout(set = 0, binding = 4) uniform texture2D layer2;
 layout(set = 0, binding = 5) uniform texture2D layer3;
 layout(set = 0, binding = 6) uniform texture2D tint_mask;
 layout(set = 0, binding = 7) uniform sampler smoothly;
+layout(set = 0, binding = 8) uniform texture2D clouds;
+
+#include "light.glsl"
 
 layout(location = 0) in vec3 in_normal;
 layout(location = 1) in vec2 in_uv;
@@ -83,10 +79,6 @@ void main() {
     if (dot(n, toward_eye) < 0.0) {
         n = -n;
     }
-    float sun = max(dot(n, view.sun.xyz), 0.0);
-    float sky = 0.5 + 0.5 * n.y;
-    vec3 light = view.sun.w * sun * vec3(1.0, 0.95, 0.85) + view.eye.w * mix(vec3(0.35, 0.33, 0.30), vec3(0.55, 0.6, 0.7), sky);
-    vec3 color = albedo * paint * in_tint * light;
-    float far = smoothstep(view.fog.x, view.fog.y, length(toward_eye));
-    out_color = vec4(mix(color, view.fog_color.rgb, far * view.fog.z), 1.0);
+    vec3 color = albedo * paint * in_tint * world_light(n, in_world);
+    out_color = vec4(tonemap(mix(color, view.fog_color.rgb, fog_at(length(toward_eye)))), 1.0);
 }
