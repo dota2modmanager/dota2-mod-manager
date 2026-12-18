@@ -85,6 +85,8 @@ pub struct ItemsData {
     pub sets: Vec<ItemSet>,
     /// `heroAttrs`: every hero the game knows, by id, to its attribute
     pub attrs: std::collections::HashMap<String, String>,
+    /// the heroes' ids by their label's letters, made at the first lookup (`hero_id_of`)
+    pub by_letters: std::cell::OnceCell<std::collections::HashMap<String, String>>,
 }
 
 impl ItemsData {
@@ -155,7 +157,14 @@ pub fn hero_id_of(name: &str, data: &ItemsData) -> Option<String> {
         "bexbogg" => Some("bex"),
         _ => None,
     };
-    let by_label = |k: &str| data.heroes.iter().find(|h| letters(&h.label) == k).map(|h| h.id.clone());
+    let labels = data.by_letters.get_or_init(|| {
+        let mut m = std::collections::HashMap::new();
+        for h in &data.heroes {
+            m.entry(letters(&h.label)).or_insert_with(|| h.id.clone());
+        }
+        m
+    });
+    let by_label = |k: &str| labels.get(k).cloned();
     if let Some(id) = by_label(&key).or_else(|| alias.and_then(by_label)) {
         return Some(id);
     }
