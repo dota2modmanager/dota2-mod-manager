@@ -343,6 +343,9 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
                 roots.push(system.clone());
             }
         }
+        // the built item is the pick's block under the stock item's id (src/item-builder.ts), so the stock
+        // item's own particle_create goes with its visuals; it stays only under a pick with none of its own
+        let stock_fx: &[String] = if roots.is_empty() { stock_fx } else { &[] };
         for system in stock_fx {
             if !roots.iter().any(|r| r.eq_ignore_ascii_case(system)) {
                 roots.push(system.clone());
