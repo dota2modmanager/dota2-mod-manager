@@ -38,32 +38,32 @@ pub struct BadgeDef {
 
 pub const BADGES: &[BadgeDef] = &[
     BadgeDef {
-        id: "tenure", icon: "calendar_month", name: "Стаж", about: "Как давно ты в сообществе каталога: дни считаются со вступления на сервер Discord",
+        id: "tenure", icon: "calendar_month", name: "Стаж", about: "За то, сколько ты уже в сообществе каталога",
         source: "server", tiers: [("Новичок", 90), ("Свой", 180), ("Старожил", 365), ("Ветеран", 730)], what: "дней", big: false,
     },
     BadgeDef {
-        id: "loved", icon: "favorite", name: "Любимчик публики", about: "Сколько лайков набрали все твои моды вместе",
-        source: "server", tiers: [("Заметный", 25), ("Популярный", 100), ("Любимый", 500), ("Кумир", 2000)], what: "лайков", big: false,
+        id: "loved", icon: "favorite", name: "Любимчик публики", about: "За лайки на твоих модах",
+        source: "server", tiers: [("Заметный", 25), ("Популярный", 100), ("Звезда", 500), ("Кумир", 2000)], what: "лайков", big: false,
     },
     BadgeDef {
-        id: "author", icon: "edit", name: "Автор", about: "Сколько модов в каталоге опубликовано под твоим именем",
-        source: "server", tiers: [("Первый мод", 1), ("Автор", 5), ("Известный", 15), ("Мастер", 50)], what: "модов", big: false,
+        id: "author", icon: "edit", name: "Автор", about: "За моды, которые ты выложил в каталог",
+        source: "server", tiers: [("Дебют", 1), ("Практик", 5), ("Известный", 15), ("Мастер", 50)], what: "модов", big: false,
     },
     BadgeDef {
-        id: "reach", icon: "download", name: "Охват", about: "Сколько раз скачали твои моды: сумма по всем работам. Чем больше людей ими пользуется, тем выше ступень",
-        source: "server", tiers: [("Первая тысяча", 1000), ("Десятки тысяч", 10_000), ("Сотня тысяч", 100_000), ("Миллион", 1_000_000)], what: "скачиваний", big: true,
+        id: "reach", icon: "download", name: "Охват", about: "За скачивания твоих модов",
+        source: "server", tiers: [("Тысяча", 1000), ("10 тысяч", 10_000), ("100 тысяч", 100_000), ("Миллион", 1_000_000)], what: "скачиваний", big: true,
     },
     BadgeDef {
-        id: "presets", icon: "star", name: "Пресеты", about: "Сколько пресетов ты опубликовал. Лайки на пресетах тоже поднимают ступень",
-        source: "server", tiers: [("Первый пресет", 1), ("Сборщик", 5), ("Эксперт", 15), ("Мастер пресетов", 30)], what: "пресетов", big: false,
+        id: "presets", icon: "star", name: "Пресеты", about: "За пресеты, которыми ты поделился",
+        source: "server", tiers: [("Первый пресет", 1), ("Сборщик", 5), ("Знаток", 15), ("Мастер", 30)], what: "пресетов", big: false,
     },
     BadgeDef {
-        id: "collector", icon: "inventory_2", name: "Коллекционер", about: "Сколько модов из каталога сейчас стоит у тебя в игре",
-        source: "app", tiers: [("Начало", 10), ("Коллекция", 50), ("Гуру", 150), ("Сокровищница", 500)], what: "модов", big: false,
+        id: "collector", icon: "inventory_2", name: "Коллекционер", about: "За моды из каталога, которые стоят у тебя в игре",
+        source: "app", tiers: [("Первые моды", 10), ("Своя полка", 50), ("Витрина", 150), ("Музей", 500)], what: "модов", big: false,
     },
     BadgeDef {
-        id: "hours", icon: "hourglass_top", name: "Часы в Dota", about: "Сколько часов ты играл в Dota с включёнными модами",
-        source: "app", tiers: [("10 ч", 10), ("50 ч", 50), ("200 ч", 200), ("500 ч", 500)], what: "часов", big: false,
+        id: "hours", icon: "hourglass_top", name: "Часы в Dota", about: "За часы в Dota с включёнными модами",
+        source: "app", tiers: [("Разогрев", 10), ("Втянулся", 50), ("Заядлый", 200), ("Одержимый", 500)], what: "часов", big: false,
     },
 ];
 
@@ -273,17 +273,11 @@ pub fn tier_name(tier: usize) -> String {
 }
 
 pub fn tier_label(s: &BadgeState) -> String {
-    if s.tier == 0 { L!("Ещё нет") } else { format!("{} · {}", ROMAN[s.tier.min(6)], tier_name(s.tier)) }
+    if s.tier == 0 { L!("Не получен") } else { format!("{} · {}", ROMAN[s.tier.min(6)], tier_name(s.tier)) }
 }
 
 pub fn tier_title(s: &BadgeState) -> String {
     if s.tier == 0 { L!(s.def.name) } else { L!(s.def.tiers[s.tier - 1].0) }
-}
-
-/// How much is left to the next tier: None at the top or while the number is unknown.
-pub fn to_next(s: &BadgeState) -> Option<f64> {
-    let (value, next) = (s.value?, s.next?);
-    Some((next as f64 - value).max(0.).ceil())
 }
 
 /// What an event or award says when the service sent no text of its own, by what it is.
@@ -296,10 +290,10 @@ pub fn event_about(e: &Value) -> String {
 
 fn event_about_ru(e: &Value) -> &'static str {
     match (e["id"].as_str().unwrap_or(""), e["kind"].as_str()) {
-        ("verified", _) => "Команда каталога проверила, что за этим профилем стоит настоящий автор",
-        ("hall-of-fame", _) => "Зал славы каталога: награда за самый заметный вклад в сообщество",
-        (_, Some("award")) => "Награда от команды каталога за вклад в сообщество",
-        _ => "Памятный значок события каталога: его получают те, кто принял в нём участие",
+        ("verified", _) => "Команда каталога подтвердила, что ты настоящий автор",
+        ("hall-of-fame", _) => "За самый заметный вклад в сообщество",
+        (_, Some("award")) => "Награда от команды каталога",
+        _ => "Память об ивенте, в котором ты участвовал",
     }
 }
 
@@ -308,18 +302,17 @@ pub fn progress_line(s: &BadgeState) -> String {
     match s.value {
         None => {
             if s.def.source == "hand" {
-                L!("Выдают модераторы, когда это заработает на сервере")
+                L!("Выдают модераторы")
             } else {
-                L!("Появится, когда сервер каталога начнёт его считать")
+                L!("Сервер каталога пока не считает")
             }
         }
-        Some(v) => {
-            let now = format!("{}: {}", L!(s.def.what), badge_count(s.def, v));
-            match (to_next(s), s.def.tiers.get(s.tier)) {
-                (Some(left), Some((label, _))) => L!("{0} · ещё {1} до «{2}»", now, badge_count(s.def, left), L!(label)),
-                _ => L!("{0} · высшая ступень", now),
+        Some(v) => match s.def.tiers.get(s.tier) {
+            Some((label, need)) if s.next.is_some() => {
+                L!("{0} из {1} {2} · дальше «{3}»", badge_count(s.def, v), badge_count(s.def, *need as f64), L!(s.def.what), L!(label))
             }
-        }
+            _ => L!("{0} {1} · выше некуда", badge_count(s.def, v), L!(s.def.what)),
+        },
     }
 }
 
@@ -798,7 +791,7 @@ impl Shell {
         let more = self.profile.won.len() - 1;
         let mut line = format!("{} · {}", L!(s.def.name), tier_label(s));
         if let Some(v) = s.value {
-            line += &format!(" · {}: {}", L!(s.def.what), badge_count(s.def, v));
+            line += &format!(" · {} {}", badge_count(s.def, v), L!(s.def.what));
         }
         if more > 0 {
             line += &format!(" · {}", L!("и ещё {0}", more));
@@ -864,8 +857,12 @@ impl Shell {
         let featured = featured_items(&badges, &events, &self.profile.pinned_badges);
         let stands: Vec<String> = featured.iter().map(|f| f.id()).filter(|id| self.profile.pinned_badges.contains(id)).collect();
         let (awards, evs) = split_awards(&events);
-        // badges.css .profile-badges: repeat(auto-fill, minmax(230px, 1fr)), gap 12px
-        let cols = super::profile::grid_cols_fill(content_w, 230., 12.);
+        // badges.css .profile-badges: repeat(auto-fill, minmax(230px, 1fr)), gap 12px; seven cards
+        // leave a short last row at five or six columns, so those settle on four
+        let cols = match super::profile::grid_cols_fill(content_w, 250., 12.) {
+            5 | 6 => 4,
+            n => n,
+        };
         let cards: Vec<AnyElement> = badges.iter().map(|s| self.badge_card(s, stands.contains(&s.def.id.to_string()), cx)).collect();
         div()
             .flex()
@@ -874,7 +871,7 @@ impl Shell {
             .child(
                 div().flex().items_center().gap(px(8.)).text_size(px(TEXT_SM)).text_color(faint())
                     .child(icon("military_tech", 16.))
-                    .child(L!("Получено {0} из {1}. Нажми на полученный значок, чтобы поставить его рядом с ником (до {2}).", earned, badges.len(), FEATURED_MAX)),
+                    .child(L!("Получено {0} из {1}. Нажми на значок, чтобы вынести его к нику (до {2}).", earned, badges.len(), FEATURED_MAX)),
             )
             .child(div().grid().grid_cols(cols).gap(px(12.)).children(cards))
             .children(self.event_shelf("profileAwardsH", L!("Награды"), &awards, &stands, cols, cx))
@@ -882,7 +879,7 @@ impl Shell {
             .child(
                 div().flex().items_start().gap(px(8.)).text_size(px(TEXT_SM)).text_color(faint())
                     .child(icon("info", 16.))
-                    .child(div().flex_1().min_w_0().child(L!("Стаж, пресеты, награды и ивенты считает сервер каталога. Моды, скачивания и лайки — по каталогу, часы и коллекцию — твоё приложение. Другие видят значки, если ты открыл их в настройках профиля."))),
+                    .child(div().flex_1().min_w_0().child(L!("Стаж, пресеты, награды и ивенты считает сервер. Моды, скачивания и лайки берутся из каталога, часы и коллекция — из приложения. Другие видят твои значки, только если ты разрешил это в настройках профиля."))),
             )
             .into_any_element()
     }
@@ -892,11 +889,12 @@ impl Shell {
         let role = self.profile_role_colour();
         let line = progress_line(s);
         let hovered = self.profile.badge_hover == Some(id);
-        let about = L!(s.def.about);
-        // the badge's own name once, by its tier, so the description does not start with it again
-        let label = if s.tier > 0 && tier_title(s) != L!(s.def.name) { format!("{} · {}", L!(s.def.name), tier_label(s)) } else { tier_label(s) };
+        // at rest: the tier's name, then the badge it belongs to with the numeral; the description
+        // and the tier's material are in the hover card
+        let label = if s.tier > 0 { format!("{} · {}", L!(s.def.name), ROMAN[s.tier.min(6)]) } else { tier_label(s) };
         div()
             .id(SharedString::from(format!("bdg-{id}")))
+            .tooltip(tip_of(&FeaturedItem::Tier(*s)))
             .relative()
             .min_w_0()
             .flex()
@@ -929,18 +927,17 @@ impl Shell {
                     .pt(px(6.))
                     .flex()
                     .flex_col()
-                    .gap(px(3.))
+                    .gap(px(2.))
                     .child(
-                        div().flex().items_baseline().gap(px(8.)).flex_wrap()
-                            .child(div().font_weight(FontWeight::BOLD).when(s.tier == 0, |d| d.text_color(muted())).child(tier_title(s)))
-                            .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(label))
+                        div().flex().items_center().gap(px(6.))
+                            .child(div().min_w_0().font_weight(FontWeight::BOLD).when(s.tier == 0, |d| d.text_color(muted())).child(tier_title(s)))
                             .when(s.raised, |d| d.child(icon("shield_person", 13.).text_color(muted()))),
                     )
-                    .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(about))
-                    .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(line))
+                    .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(label))
+                    .child(div().mt(px(2.)).text_size(px(TEXT_XS)).text_color(faint()).child(line))
                     .when(s.value.is_some() && s.next.is_some(), |d| {
                         d.child(
-                            div().h(px(4.)).rounded(px(2.)).bg(surface_hover()).overflow_hidden().child(
+                            div().mt(px(3.)).h(px(4.)).rounded(px(2.)).bg(surface_hover()).overflow_hidden().child(
                                 div().h_full().rounded(px(2.))
                                     .w(gpui::relative(s.progress))
                                     .bg(linear_gradient(90., linear_color_stop(gpui::rgb(0xf2a417), 0.), linear_color_stop(gpui::rgb(0xa64dff), 1.))),
@@ -969,6 +966,7 @@ impl Shell {
                 let at = stamp_date(e["at"].as_f64().unwrap_or(0.));
                 div()
                     .id(SharedString::from(format!("evb-{eid}")))
+                    .tooltip(tip_of(&FeaturedItem::Event(e.clone())))
                     .relative()
                     .min_w_0()
                     .flex()
@@ -985,11 +983,10 @@ impl Shell {
                     .hover(|st| st.border_color(border_strong()).bg(surface_hover()))
                     .on_click(cx.listener(move |this, _, _, cx| this.profile_pin_badge(&pin_id.clone(), cx)))
                     // ProfileBadges.tsx Shelf uses EventBadge size="lg" (96px)
-                    .child(event_badge(e, 96.))
+                    .child(event_badge(e, 80.))
                     .child(
-                        div().flex_1().min_w_0().pt(px(6.)).flex().flex_col().gap(px(3.))
+                        div().flex_1().min_w_0().flex().flex_col().gap(px(2.))
                             .child(div().font_weight(FontWeight::BOLD).child(award_title(e)))
-                            .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(event_about(e)))
                             .when(!at.is_empty(), |d| d.child(div().text_size(px(TEXT_XS)).text_color(muted()).child(at))),
                     )
                     .when(pinned, |d| {
@@ -1135,12 +1132,12 @@ mod tests {
     }
 
     #[test]
-    fn the_way_to_the_next_tier_counts_what_is_left() {
+    fn the_way_to_the_next_tier_says_where_it_stands() {
         let s = badge_state(def("collector"), &BadgeMetrics { installed: 42., ..Default::default() });
-        assert_eq!(to_next(&s), Some(8.));
+        let line = progress_line(&s);
+        assert!(line.starts_with("42") && line.contains("50"), "{line}");
         let top = badge_state(def("collector"), &BadgeMetrics { installed: 900., ..Default::default() });
-        assert_eq!(to_next(&top), None);
-        assert_eq!(to_next(&badge_state(def("tenure"), &BadgeMetrics::default())), None);
+        assert!(progress_line(&top).starts_with("900"));
     }
 
     #[test]
