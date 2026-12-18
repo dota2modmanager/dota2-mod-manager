@@ -39,6 +39,9 @@ const NEAR: f32 = 1.0;
 
 /// A corner: position, normal (snorm8 × 4), first UV, the copy's tint (unorm8 × 4).
 const CORNER: usize = 28;
+/// A terrain blend's corner: CORNER, then its layer weights, their softness and its paint, a byte a
+/// channel.
+const GROUND_CORNER: usize = CORNER + 12;
 /// A copy: three rows of its place, then its tint.
 const COPY: usize = 64;
 const VIEW_SIZE: usize = 128;
@@ -351,6 +354,57 @@ struct Material {
     mode: Mode,
     /// The tint a copy of no tint of its own wears.
     tint: Option<[f32; 3]>,
+    /// A terrain blend's four layers, as the export keeps them (map_scene.rs).
+    ground: Option<Ground>,
+}
+
+/// A terrain blend: its layers' pictures (textures), tints, second tints, turns and scales, and the
+/// tint mask that picks between the two tints.
+struct Ground {
+    layers: [usize; 4],
+    tint: [[f32; 3]; 4],
+    tint_b: [[f32; 3]; 4],
+    turn: [f32; 4],
+    scale: [f32; 4],
+    mask: Option<usize>,
+}
+
+fn linear(v: f32) -> f32 {
+    if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+}
+
+impl Ground {
+    fn of(m: &Value) -> Option<Ground> {
+        let layers = m.pointer("/extras/layers")?.as_array().filter(|l| l.len() == 4)?;
+        let vmat = m.pointer("/extras/vmat");
+        let mask = m.pointer("/extras/tintMask").and_then(index);
+        let mut g = Ground { layers: [0; 4], tint: [[1.0; 3]; 4], tint_b: [[1.0; 3]; 4], turn: [0.0; 4], scale: [1.0; 4], mask };
+        for (k, l) in layers.iter().enumerate() {
+            g.layers[k] = l.get("texture").and_then(index)?;
+            g.tint[k] = floats::<3>(l.get("tint")).unwrap_or([1.0; 3]);
+            g.scale[k] = l.get("scale").and_then(Value::as_f64).filter(|s| *s > 0.0).unwrap_or(1.0) as f32;
+            g.turn[k] = vmat.and_then(|v| v.pointer(&format!("/FloatParams/g_flTexCoordRotate{k}"))).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            // a layer's second tint, where its mask is dark; its first where there is no mask
+            let b = mask.and_then(|_| floats::<3>(vmat.and_then(|v| v.pointer(&format!("/VectorParams/g_vColorTintB{k}")))));
+            g.tint_b[k] = b.map_or(g.tint[k], |b| b.map(linear));
+        }
+        Some(g)
+    }
+
+    /// The Ground block ground.frag reads.
+    fn block(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        for t in self.tint.iter().chain(&self.tint_b) {
+            out.extend(bytes_of(&[t[0], t[1], t[2], 1.0]));
+        }
+        for k in 0..4 {
+            let a = self.turn[k].to_radians();
+            // a layer's scale divides the map's UVs, as the game's Texture Scale does
+            out.extend(bytes_of(&[a.cos(), a.sin(), 1.0 / self.scale[k], 0.0]));
+        }
+        out.extend(bytes_of(&[if self.mask.is_some() { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0]));
+        out
+    }
 }
 
 impl Material {
@@ -366,7 +420,7 @@ impl Material {
             Some("BLEND") => Mode::Blend,
             _ => Mode::Opaque,
         };
-        Material { path, image, color, mode, tint: floats::<3>(m.pointer("/extras/copyTint")) }
+        Material { path, image, color, mode, tint: floats::<3>(m.pointer("/extras/copyTint")), ground: Ground::of(m) }
     }
 }
 
@@ -381,13 +435,20 @@ struct Part {
 }
 
 impl Part {
-    fn corner(&mut self, position: [f32; 3], normal: [f32; 3], uv: [f32; 2], tint: [f32; 3]) {
+    fn corner(&mut self, position: [f32; 3], normal: [f32; 3], uv: [f32; 2], tint: [f32; 3], layered: Option<&[[f32; 4]; 3]>) {
         let snorm = |v: f32| (v.clamp(-1.0, 1.0) * 127.0).round() as i8 as u8;
         let unorm = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
         self.corners.extend(position.iter().flat_map(|v| v.to_le_bytes()));
         self.corners.extend([snorm(normal[0]), snorm(normal[1]), snorm(normal[2]), 0]);
         self.corners.extend(uv.iter().flat_map(|v| v.to_le_bytes()));
         self.corners.extend([unorm(tint[0]), unorm(tint[1]), unorm(tint[2]), 255]);
+        for v in layered.into_iter().flatten() {
+            self.corners.extend(v.map(unorm));
+        }
+    }
+
+    fn stride(&self, materials: &[Material]) -> usize {
+        if materials[self.material].ground.is_some() { GROUND_CORNER } else { CORNER }
     }
 
     fn copy(&mut self, m: &[f32; 16], tint: [f32; 3]) {
@@ -434,6 +495,19 @@ fn mips(width: u32, height: u32, rgba: Vec<u8>) -> Vec<Vec<u8>> {
 
 fn bytes_of(values: &[f32]) -> Vec<u8> {
     values.iter().flat_map(|v| v.to_le_bytes()).collect()
+}
+
+/// A texture's picture put into the scene once, as sRGB colour or as plain numbers (a mask).
+fn texture(glb: &mut Glb, scene: &mut Scene, kept: &mut HashMap<(usize, bool), usize>, texture: usize, srgb: bool) -> Option<usize> {
+    let image = list(&glb.json, "textures").get(texture)?.get("source").and_then(index)?;
+    if let Some(&at) = kept.get(&(image, srgb)) {
+        return Some(at);
+    }
+    let (width, height, rgba) = glb.picture(image)?;
+    let format = if srgb { vk::Format::R8G8B8A8_SRGB } else { vk::Format::R8G8B8A8_UNORM };
+    scene.images.push(Image { format, shape: Shape::Flat, width, height, mips: mips(width, height, rgba) });
+    kept.insert((image, srgb), scene.images.len() - 1);
+    Some(scene.images.len() - 1)
 }
 
 /// The parts of the map, as the GPU draws them.
@@ -485,13 +559,28 @@ fn build(glb: &[u8]) -> Result<(Scene, Vec<(String, u32)>)> {
                 Some(a) => glb.indices(a)?,
                 None => (0..positions.len() as u32).collect(),
             };
+            // a terrain blend's weights, softness and paint (_TEXCOORD_1, 2, 3)
+            let mut layered: Vec<[[f32; 4]; 3]> = Vec::new();
+            if materials[material].ground.is_some() {
+                let mut three = Vec::new();
+                for k in 1..=3 {
+                    three.push(match attr(&format!("_TEXCOORD_{k}")) {
+                        Some(a) => glb.floats::<4>(a)?,
+                        None => vec![[0.0; 4]; positions.len()],
+                    });
+                }
+                layered = (0..positions.len())
+                    .map(|i| std::array::from_fn(|k| three[k].get(i).copied().unwrap_or([0.0; 4])))
+                    .collect();
+            }
+            let layers_of = |i: usize| layered.get(i);
             if normals.len() < positions.len() || uvs.len() < positions.len() {
                 return scene_error("map: a primitive's attributes of different lengths");
             }
             if many {
                 let mut part = Part { material, ..Part::default() };
                 for i in 0..positions.len() {
-                    part.corner(positions[i], normals[i], uvs[i], [1.0; 3]);
+                    part.corner(positions[i], normals[i], uvs[i], [1.0; 3], layers_of(i));
                 }
                 part.indices = indices.into_iter().filter(|&i| (i as usize) < positions.len()).collect();
                 part.copy(&matrix, tint);
@@ -500,14 +589,14 @@ fn build(glb: &[u8]) -> Result<(Scene, Vec<(String, u32)>)> {
                 let part = baked.entry(material).or_insert_with(|| Part { material, ..Part::default() });
                 // only the corners the triangles use: primitives share one vertex buffer
                 let mut moved = vec![u32::MAX; positions.len()];
-                let mut next = (part.corners.len() / CORNER) as u32;
+                let mut next = (part.corners.len() / part.stride(&materials)) as u32;
                 for i in indices {
                     let Some(slot) = moved.get_mut(i as usize) else { continue };
                     if *slot == u32::MAX {
                         *slot = next;
                         next += 1;
                         let i = i as usize;
-                        part.corner(placed(&matrix, positions[i]), turned(&matrix, normals[i]), uvs[i], tint);
+                        part.corner(placed(&matrix, positions[i]), turned(&matrix, normals[i]), uvs[i], tint, layers_of(i));
                     }
                     part.indices.push(*slot);
                 }
@@ -531,9 +620,11 @@ fn build(glb: &[u8]) -> Result<(Scene, Vec<(String, u32)>)> {
     let words = |b: &[u8]| b.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect::<Vec<u32>>();
     scene.shaders.push(Shader { spirv: words(include_bytes!("shaders/map.vert.spv")), entry: "main".into() });
     scene.shaders.push(Shader { spirv: words(include_bytes!("shaders/map.frag.spv")), entry: "main".into() });
-    let white = |scene: &mut Scene| {
+    scene.shaders.push(Shader { spirv: words(include_bytes!("shaders/ground.vert.spv")), entry: "main".into() });
+    scene.shaders.push(Shader { spirv: words(include_bytes!("shaders/ground.frag.spv")), entry: "main".into() });
+    let white = |scene: &mut Scene, format: vk::Format| {
         scene.images.push(Image {
-            format: vk::Format::R8G8B8A8_SRGB,
+            format,
             shape: Shape::Flat,
             width: 1,
             height: 1,
@@ -541,8 +632,9 @@ fn build(glb: &[u8]) -> Result<(Scene, Vec<(String, u32)>)> {
         });
         scene.images.len() - 1
     };
-    let plain = white(&mut scene);
-    let mut pictures: HashMap<usize, usize> = HashMap::new();
+    let plain = white(&mut scene, vk::Format::R8G8B8A8_SRGB);
+    let plain_mask = white(&mut scene, vk::Format::R8G8B8A8_UNORM);
+    let mut pictures: HashMap<(usize, bool), usize> = HashMap::new();
 
     let mut parts: Vec<Part> = baked.into_values().chain(copied.into_values()).collect();
     // what is seen through goes on what is behind it
@@ -553,29 +645,7 @@ fn build(glb: &[u8]) -> Result<(Scene, Vec<(String, u32)>)> {
             continue;
         }
         let material = &materials[part.material];
-        let picture = match material.image.and_then(|t| list(&glb.json, "textures").get(t)?.get("source").and_then(index)) {
-            Some(image) => match pictures.get(&image) {
-                Some(&at) => at,
-                None => {
-                    let at = match glb.picture(image) {
-                        Some((width, height, rgba)) => {
-                            scene.images.push(Image {
-                                format: vk::Format::R8G8B8A8_SRGB,
-                                shape: Shape::Flat,
-                                width,
-                                height,
-                                mips: mips(width, height, rgba),
-                            });
-                            scene.images.len() - 1
-                        }
-                        None => plain,
-                    };
-                    pictures.insert(image, at);
-                    at
-                }
-            },
-            None => plain,
-        };
+        let picture = material.image.map_or(plain, |t| texture(&mut glb, &mut scene, &mut pictures, t, true).unwrap_or(plain));
         let (cutoff, add) = match material.mode {
             Mode::Mask(c) => (c.max(0.01), 0.0),
             Mode::Add => (0.0, 1.0),
@@ -594,6 +664,7 @@ fn build(glb: &[u8]) -> Result<(Scene, Vec<(String, u32)>)> {
             }),
             _ => None,
         };
+        let stride = part.stride(&materials) as u32;
         let copies = (part.copies.len() / COPY) as u32;
         let index_count = part.indices.len() as u32;
         let first = scene.buffers.len();
@@ -601,39 +672,59 @@ fn build(glb: &[u8]) -> Result<(Scene, Vec<(String, u32)>)> {
         scene.buffers.push(part.indices.iter().flat_map(|i| i.to_le_bytes()).collect());
         scene.buffers.push(part.copies);
         let c = material.color;
-        scene.buffers.push(bytes_of(&[c[0], c[1], c[2], c[3], cutoff, add, 0.0, 0.0]));
         let attribute = |location, binding, format, offset| Attribute { location, binding, format, offset };
+        let image = |binding, image, format| Binding { set: 0, binding, resource: Resource::Image { image, format, opaque: false } };
+        let srgb = vk::Format::R8G8B8A8_SRGB;
+        let (shaders, extra, look) = match &material.ground {
+            Some(g) => {
+                let mut layers = Vec::new();
+                for (k, &t) in g.layers.iter().enumerate() {
+                    layers.push(image(2 + k as u32, texture(&mut glb, &mut scene, &mut pictures, t, true).unwrap_or(plain), srgb));
+                }
+                let mask = g.mask.and_then(|t| texture(&mut glb, &mut scene, &mut pictures, t, false)).unwrap_or(plain_mask);
+                layers.push(image(6, mask, vk::Format::R8G8B8A8_UNORM));
+                layers.push(Binding { set: 0, binding: 7, resource: Resource::Sampler(0) });
+                let unorm = vk::Format::R8G8B8A8_UNORM;
+                let at = CORNER as u32;
+                ((2, 3), (vec![attribute(8, 0, unorm, at), attribute(9, 0, unorm, at + 4), attribute(10, 0, unorm, at + 8)], layers), g.block())
+            }
+            None => (
+                (0, 1),
+                (vec![], vec![image(2, picture, srgb), Binding { set: 0, binding: 3, resource: Resource::Sampler(0) }]),
+                bytes_of(&[c[0], c[1], c[2], c[3], cutoff, add, 0.0, 0.0]),
+            ),
+        };
+        scene.buffers.push(look);
+        let (more_attributes, more_bindings) = extra;
+        let mut attributes = vec![
+            attribute(0, 0, vk::Format::R32G32B32_SFLOAT, 0),
+            attribute(1, 0, vk::Format::R8G8B8A8_SNORM, 12),
+            attribute(2, 0, vk::Format::R32G32_SFLOAT, 16),
+            attribute(3, 0, vk::Format::R8G8B8A8_UNORM, 24),
+            attribute(4, 1, vk::Format::R32G32B32A32_SFLOAT, 0),
+            attribute(5, 1, vk::Format::R32G32B32A32_SFLOAT, 16),
+            attribute(6, 1, vk::Format::R32G32B32A32_SFLOAT, 32),
+            attribute(7, 1, vk::Format::R32G32B32A32_SFLOAT, 48),
+        ];
+        attributes.extend(more_attributes);
+        let mut bindings = vec![
+            Binding { set: 0, binding: 0, resource: Resource::Uniform(VIEW) },
+            Binding { set: 0, binding: 1, resource: Resource::Uniform(first + 3) },
+        ];
+        bindings.extend(more_bindings);
         scene.draws.push(Draw {
-            vertex_shader: 0,
-            pixel_shader: 1,
+            vertex_shader: shaders.0,
+            pixel_shader: shaders.1,
             streams: vec![
-                Stream { binding: 0, buffer: first, stride: CORNER as u32, per_instance: false },
+                Stream { binding: 0, buffer: first, stride, per_instance: false },
                 Stream { binding: 1, buffer: first + 2, stride: COPY as u32, per_instance: true },
             ],
-            attributes: vec![
-                attribute(0, 0, vk::Format::R32G32B32_SFLOAT, 0),
-                attribute(1, 0, vk::Format::R8G8B8A8_SNORM, 12),
-                attribute(2, 0, vk::Format::R32G32_SFLOAT, 16),
-                attribute(3, 0, vk::Format::R8G8B8A8_UNORM, 24),
-                attribute(4, 1, vk::Format::R32G32B32A32_SFLOAT, 0),
-                attribute(5, 1, vk::Format::R32G32B32A32_SFLOAT, 16),
-                attribute(6, 1, vk::Format::R32G32B32A32_SFLOAT, 32),
-                attribute(7, 1, vk::Format::R32G32B32A32_SFLOAT, 48),
-            ],
+            attributes,
             index_buffer: first + 1,
             index_width: 4,
             index_count,
             instances: copies,
-            bindings: vec![
-                Binding { set: 0, binding: 0, resource: Resource::Uniform(VIEW) },
-                Binding { set: 0, binding: 1, resource: Resource::Uniform(first + 3) },
-                Binding {
-                    set: 0,
-                    binding: 2,
-                    resource: Resource::Image { image: picture, format: vk::Format::R8G8B8A8_SRGB, opaque: false },
-                },
-                Binding { set: 0, binding: 3, resource: Resource::Sampler(0) },
-            ],
+            bindings,
             state: State {
                 viewport: [0.0, 0.0, 16.0, 16.0],
                 cull_back: false,
