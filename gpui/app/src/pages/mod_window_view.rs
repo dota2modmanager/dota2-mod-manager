@@ -8,7 +8,7 @@ use super::mod_window_info::{
     CreditRole, SoundInfo, Sounds,
 };
 use super::person::{is_my_author, lookup_key, same_name};
-use super::widgets::{btn, Btn, Size};
+use super::widgets::{btn, check_box, Btn, Size};
 use crate::data::{self, ModCard};
 use crate::icons::{icon, icon_filled};
 use crate::theme::*;
@@ -299,7 +299,10 @@ impl Shell {
         // the main's side: the looks as a list to pick from (Styles), and the menu's own things
         let has_styles = !card.styles.is_empty();
         let panels = self.mod_info.panels.as_ref().map(|p| {
-            let mut col = div().flex().flex_col().gap_1().child(heading(L!("Главное меню"))).child(div().text_size(px(12.)).text_color(faint()).child(L!("Настройка общая для всех фонов меню.")));
+            // MenuPanels.tsx MenuSwitches: the head, a checkbox row per thing, the note, Apply
+            let mut col = div().flex().flex_col().gap_2().p_2().child(
+                div().px_1().font_weight(FontWeight::BOLD).child(L!("Главное меню")),
+            );
             for (ix, it) in p.items.iter().enumerate() {
                 let on = !p.hidden.contains(&it.key);
                 let k = it.key.clone();
@@ -314,18 +317,25 @@ impl Shell {
                         .id(("panel", ix))
                         .flex()
                         .items_center()
-                        .justify_between()
-                        .py_1()
+                        .gap_2()
+                        .p_2()
+                        .rounded(px(RADIUS_SM))
+                        .border_1()
+                        .border_color(border())
+                        .when(on, |d| d.bg(surface()))
                         .cursor_pointer()
-                        .text_size(px(13.))
-                        .child(label)
-                        .child(super::widgets::toggle_sw(on, true))
+                        .text_size(px(TEXT_SM))
+                        .text_color(if on { text() } else { muted() })
+                        .child(check_box(on, false))
+                        .child(div().flex_1().min_w_0().child(label))
                         .on_click(cx.listener(move |this, _, _, cx| this.toggle_menu_panel(k.clone(), cx))),
                 );
             }
-            col.child(div().flex().child(
-                btn("panels-apply", Btn::Plain, Size::Sm, None, L!("Применить")).on_click(cx.listener(|this, _, _, cx| this.apply_menu_panels(cx))),
-            ))
+            col.child(div().text_size(px(TEXT_XS)).text_color(faint()).child(L!("Настройка общая для всех фонов меню.")))
+                .child(div().flex().child(
+                    btn("panels-apply", Btn::Primary, Size::Md, Some(if p.busy { "progress_activity" } else { "check" }), L!("Применить"))
+                        .on_click(cx.listener(|this, _, _, cx| this.apply_menu_panels(cx))),
+                ))
         });
         let has_side = has_styles || panels.is_some();
         let side = has_side.then(|| {
@@ -405,6 +415,96 @@ impl Shell {
         // grown out of its card; until the record is read it may yet be a pack
         let settled = raw.is_some() && self.modal.as_ref().is_some_and(|m| m.closing.is_none());
         let stage = if settled { self.mod3d_stage(card, (file, pack), picture.into_any_element(), window, cx) } else { Err(picture.into_any_element()) };
+        // the menu's front page over the picture (MenuPanels.tsx MenuStage, menu-panels.css): shapes
+        // at the game's places, a tile the pick hides keeps its place and is not drawn
+        let menu_stage = self.mod_info.panels.as_ref().map(|p| {
+            let shown = |k: &str| !p.hidden.iter().any(|h| h == k);
+            let art = p.items.iter().any(|i| i.kind == "art" && shown(&i.key));
+            let block = p.items.iter().any(|i| i.kind == "block" && shown(&i.key));
+            let shape = |w: f32, h: f32| div().h(px(h)).w(px(w)).rounded(px(2.)).bg(alpha(text(), 0.16));
+            let plate = || div().rounded(px(3.)).bg(alpha(bg_deep(), 0.88));
+            let mut tiles = div().absolute().right(gpui::relative(0.02)).top(gpui::relative(0.09)).bottom(gpui::relative(0.2)).w(gpui::relative(0.18)).flex().flex_col().gap(px(5.));
+            for t in p.items.iter().filter(|i| i.kind == "tile") {
+                let on = shown(&t.key);
+                tiles = tiles.child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_hidden()
+                        .p(px(4.))
+                        .rounded(px(3.))
+                        .border_1()
+                        .when(on, |d| d.border_color(border()).bg(surface_hover()).text_color(text()))
+                        .text_size(px(9.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_center()
+                        .child(if on { t.title.to_uppercase() } else { String::new() }),
+                );
+            }
+            let mut chrome = div()
+                .absolute()
+                .size_full()
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .w_full()
+                        .h(gpui::relative(0.07))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(26.))
+                        .bg(alpha(bg_deep(), 0.92))
+                        .children((0..5).map(|_| shape(44., 6.))),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .left(gpui::relative(0.01))
+                        .top(gpui::relative(0.1))
+                        .bottom(gpui::relative(0.02))
+                        .w(gpui::relative(0.19))
+                        .flex()
+                        .flex_col()
+                        .gap(px(5.))
+                        .child(plate().h(gpui::relative(0.34)))
+                        .child(plate().flex_1().flex().flex_col().gap(px(7.)).p(px(7.)).overflow_hidden().children((0..6).map(|_| shape(9999., 16.).w_full().flex_none()))),
+                )
+                .child(tiles);
+            if block {
+                chrome = chrome.child(
+                    div()
+                        .absolute()
+                        .left(gpui::relative(0.27))
+                        .right(gpui::relative(0.27))
+                        .bottom(gpui::relative(0.1))
+                        .h(gpui::relative(0.19))
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(plate().flex_1().w_full().border_1().border_color(border()).flex().gap(px(5.)).p(px(5.)).children((0..3).map(|_| shape(9999., 9999.).flex_1().h_full())))
+                        .child(plate().w(gpui::relative(0.44)).h(px(20.)).border_1().border_color(border())),
+                );
+            }
+            chrome = chrome.child(
+                div()
+                    .absolute()
+                    .right(gpui::relative(0.02))
+                    .bottom(gpui::relative(0.03))
+                    .w(gpui::relative(0.18))
+                    .h(gpui::relative(0.08))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(3.))
+                    .bg(mix(primary(), 0.55, bg_deep()))
+                    .child(icon("play_arrow", 18.)),
+            );
+            (art, chrome)
+        });
+        let has_menu = menu_stage.is_some();
         let mut view = div()
             .relative()
             .min_w_0()
@@ -416,7 +516,58 @@ impl Shell {
             .child(div().absolute().top_0().left_0().size_full().child(match stage {
                 Ok(live) | Err(live) => live,
             }));
-        view = if !has_side {
+        if let Some((art, chrome)) = menu_stage {
+            // the event's art covers the mod's picture, and says so
+            if art {
+                view = view.child(
+                    div()
+                        .absolute()
+                        .size_full()
+                        .flex()
+                        .justify_center()
+                        .pt(gpui::relative(0.26))
+                        .bg(bg_deep())
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(muted())
+                        .child(L!("Фон ивента закрывает мод")),
+                );
+            }
+            view = view.child(chrome);
+        }
+        // a background's clip: the frame with Play over it (ModModal.tsx preview-toggle); the
+        // window has no video decoder, so Play hands the clip to the system's player (hero3d.rs)
+        if card.cat_id == "backgrounds"
+            && let Some(t) = target.clone()
+        {
+            view = view.child(
+                div()
+                    .id("movie-open")
+                    .absolute()
+                    .left(px(14.))
+                    .bottom(px(14.))
+                    .flex()
+                    .items_center()
+                    .gap(px(7.))
+                    .px(px(16.))
+                    .py(px(8.))
+                    .rounded_full()
+                    .bg(rgba(0x0e0c14b8))
+                    .border_1()
+                    .border_color(alpha(primary(), 0.30))
+                    .text_color(primary())
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .cursor_pointer()
+                    .hover(|s| s.bg(alpha(primary(), 0.25)).shadow(vec![shadow_of(alpha(primary(), 0.30), 0., 0., 22.)]))
+                    .child(icon("play_circle", 17.))
+                    .child(L!("Смотреть превью"))
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_mod_movie(t.clone(), cx))),
+            );
+        }
+        view = if has_menu {
+            view.w_full().aspect_ratio(16. / 9.)
+        } else if !has_side {
             view.h(px(pic_h)).w_full()
         } else {
             view.min_h(px(300.))
@@ -424,7 +575,7 @@ impl Shell {
         let main = if narrow {
             div().flex().flex_col().gap_4().child(view.h(px(300.)).w_full()).children(side.map(|s| s.w_full()))
         } else if let Some(s) = side {
-            div().flex().gap_4().child(fr(view, 1.7)).child(fr(s, 1.).min_w(px(280.)))
+            div().flex().gap_4().child(fr(if has_menu { div().flex().items_center().child(view) } else { view }, 1.7)).child(fr(s, 1.).min_w(px(280.)))
         } else {
             div().flex().child(view.w_full())
         };
@@ -489,17 +640,6 @@ impl Shell {
         if sounds_for(&card.cat_id, target.as_deref()) {
             about.push(self.sound_list(cx));
         }
-        // a background's clip opens in the system's player (hero3d.rs open_mod_movie)
-        if card.cat_id == "backgrounds"
-            && let Some(t) = target.clone()
-        {
-            about.push(
-                btn("movie-open", Btn::Plain, Size::Sm, Some("videocam"), L!("Видео"))
-                    .on_click(cx.listener(move |this, _, _, cx| this.open_mod_movie(t.clone(), cx)))
-                    .into_any_element(),
-            );
-        }
-
         if !pack && !rec.as_ref().is_some_and(|r| r.pre_patch) {
             let look = style.map(|s| s.label.to_string());
             if let Some(n) = self.patch_note(&card.cat_id, &card.name, look, cx) {
