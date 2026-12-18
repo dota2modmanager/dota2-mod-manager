@@ -29,6 +29,7 @@ pub(crate) mod models;
 pub mod owner;
 pub(crate) mod presets;
 pub mod schema;
+pub mod source2;
 pub(crate) mod tools;
 pub(crate) mod util;
 
