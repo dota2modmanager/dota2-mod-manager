@@ -196,9 +196,12 @@ pub fn rgba_of(file: &[u8]) -> Result<Rgba, String> {
             pixels[to..to + n * 4].copy_from_slice(&cell[y * 16..y * 16 + n * 4]);
         }
     }
-    if format == DXT5 && pixels.chunks_exact(4).all(|p| p[0] == 0) {
-        // a normal map stored as DXT5nm: ValveResourceFormat rebuilds its third axis, which is not done here
-        return Err("a normal map".into());
+    let source = String::from_utf8_lossy(&file[..(at).min(file.len())]).into_owned();
+    if format == DXT5 && source.contains("YCoCg Conv") {
+        // the compiler's "Image YCoCg Conversion" step: brightness in alpha, colour scaled into RGB
+        crate::vtex::ycocg(&mut pixels);
+    } else if matches!(format, DXT5 | ATI2N) && is_normal_map(&source) {
+        normal_map(format, &mut pixels);
     }
     // the compiler filled the picture out to a power of two: the picture is the part it names (an
     // item icon is two thirds of its texture; a smaller part is a texture that is not a picture)
@@ -211,6 +214,26 @@ pub fn rgba_of(file: &[u8]) -> Result<Rgba, String> {
     }
     Ok(Rgba { width: width as u32, height: height as u32, pixels })
 }
+
+/// Whether the compiler took the texture for a normal map: its source file is named so, or the
+/// header names the steps that only a normal map gets.
+fn is_normal_map(source: &str) -> bool {
+    let text = source.to_ascii_lowercase();
+    ["_normal.", "_nrm.", "_normal_", "normalizenormals", "mip normals", "invertnormals"].iter().any(|k| text.contains(k))
+}
+
+/// A DXT5nm picture (the x axis in alpha, y in green) or a BC5 one (x and y in red and green) as the
+/// ValveResourceFormat writes it: x and y in red and green, the third axis worked out into blue.
+fn normal_map(format: u8, pixels: &mut [u8]) {
+    for px in pixels.chunks_exact_mut(4) {
+        let (x, y) = if format == DXT5 { (px[3], px[1]) } else { (px[0], px[1]) };
+        let (fx, fy) = (x as f32 / 255.0 * 2.0 - 1.0, y as f32 / 255.0 * 2.0 - 1.0);
+        let z = (1.0 - fx * fx - fy * fy).max(0.0).sqrt();
+        px.copy_from_slice(&[x, y, ((z * 0.5 + 0.5) * 255.0 + 0.5) as u8, NORMAL_ALPHA]);
+    }
+}
+
+const NORMAL_ALPHA: u8 = 0;
 
 /// The picture of a texture as a PNG file: the one kept inside when it is a PNG, else the pixels
 /// of the largest mip written out.
@@ -316,6 +339,9 @@ mod tests {
         let mut picked: std::collections::BTreeMap<(u8, bool, u16), Vec<String>> = Default::default();
         let mut paths: Vec<String> = ix.paths().filter(|p| p.ends_with(".vtex_c")).map(String::from).collect();
         paths.sort();
+        if let Ok(only) = std::env::var("MM_VRF_ONLY") {
+            paths.retain(|p| p.contains(&only));
+        }
         for p in paths.iter().step_by(std::env::var("MM_VRF_STEP").ok().and_then(|v| v.parse().ok()).unwrap_or(7)) {
             let Ok(Some(buf)) = ix.read(p) else { continue };
             let Ok(head) = resource::data_block(&buf) else { continue };
@@ -351,7 +377,22 @@ mod tests {
                 let theirs = image::open(if png.exists() { png } else { out.join(p.replace(".vtex_c", ".jpg")) }).map(|i| i.into_rgba8());
                 let line = match (ours, theirs) {
                     (Ok(o), Ok(t)) if t.dimensions() == (o.width, o.height) => {
-                        let worst = o.pixels.iter().zip(t.as_raw()).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+                        let mut per = [0u8; 4];
+                        for (i, (a, b)) in o.pixels.iter().zip(t.as_raw()).enumerate() {
+                            per[i % 4] = per[i % 4].max(a.abs_diff(*b));
+                        }
+                        // a normal map's blue is worked out of the other two, so a step in them is
+                        // taken far up where the map is steep; its alpha is not a picture's
+                        let allowed = if p.contains("normal") { [2, 2, 14, 255] } else { [2; 4] };
+                        let worst = (0..4).map(|c| per[c].saturating_sub(allowed[c] - 2)).max().unwrap();
+                        eprintln!("  per channel {per:?}");
+                        let mut shown = 0;
+                        for (i, (a, b)) in o.pixels.chunks(4).zip(t.as_raw().chunks(4)).enumerate() {
+                            if a[2].abs_diff(b[2]) > 3 && shown < 8 {
+                                eprintln!("    px {i}: ours {a:?} vrf {b:?}");
+                                shown += 1;
+                            }
+                        }
                         if worst > 2 {
                             bad += 1;
                             let n = 4000.min(o.pixels.len() - 4);
@@ -422,6 +463,25 @@ mod tests {
             crate::vrf::run(&exe, &args).unwrap();
             let vrf = std::fs::read(&out).unwrap();
             eprintln!("timing: {what} {path}: tool {:?}, own {own_time:?} ({} and {} bytes)", t.elapsed(), vrf.len(), own.len());
+        }
+    }
+    /// Prints the texts in the header of the normal maps of pak01 (for finding what marks one).
+    #[test]
+    #[ignore]
+    fn strings_in_normal_map_headers() {
+        let Some(ix) = game_pak() else { return };
+        let mut paths: Vec<String> = ix.paths().filter(|p| p.ends_with(".vtex_c") && (p.contains("normal") || p.contains("_nrm"))).map(String::from).collect();
+        paths.sort();
+        for p in paths.iter().step_by((paths.len() / 12).max(1)).take(12) {
+            let b = ix.read(p).unwrap().unwrap();
+            let head = &b[..u32_at(&b, 0).unwrap() as usize];
+            let mut texts = vec![];
+            let mut cur = String::new();
+            for &c in head {
+                if (32..127).contains(&c) { cur.push(c as char) } else { if cur.len() >= 6 { texts.push(cur.clone()) } cur.clear() }
+            }
+            let d = resource::data_block(&b).unwrap();
+            eprintln!("normal {p} fmt {} flags {:#x} {}x{}: {texts:?}", d[26], u16_at(d, 2).unwrap(), u16_at(d, 20).unwrap(), u16_at(d, 22).unwrap());
         }
     }
 }

@@ -478,18 +478,14 @@ impl HeroPaintService {
     /// The compressed pictures, read out, repainted and compiled again; none without both tools,
     /// and then why, in words for the player.
     fn pictures(list: &[Picture], tools: &mut Tools, log: &mut dyn FnMut(String)) -> (Vec<Entry>, Option<String>) {
-        let (Some(exe), Some(compile)) = (tools.vrf.clone(), tools.compile.as_mut()) else {
+        // the pictures are read by the app's own decoder; the tool is the spare for a format it does not know
+        let exe = tools.vrf.clone().unwrap_or_default();
+        let Some(compile) = tools.compile.as_mut() else {
             if list.is_empty() {
                 return (vec![], None);
             }
-            let why = if tools.vrf.is_some() { "no compiler" } else { "no ValveResourceFormat" };
-            log(format!("hero paint: {} compressed picture(s) left as they are, {why}", list.len()));
-            let said = if tools.vrf.is_some() {
-                crate::resource_compiler::need_workshop_tools()
-            } else {
-                t("Не скачался ValveResourceFormat, он нужен, чтобы перекрасить картинки", &[])
-            };
-            return (vec![], Some(said));
+            log(format!("hero paint: {} compressed picture(s) left as they are, no compiler", list.len()));
+            return (vec![], Some(crate::resource_compiler::need_workshop_tools()));
         };
         if list.is_empty() {
             return (vec![], None);
@@ -895,7 +891,10 @@ pub fn native_or_vrf(exe: Option<&str>, vtex: &[u8], tmp: &Path, run: crate::ran
     match (crate::vtex_decode::png_of(vtex), exe) {
         (Ok(png), _) => Ok(png),
         (Err(_), Some(exe)) => vrf_png(exe, vtex, tmp, run),
-        (Err(e), None) => Err(format!("no ValveResourceFormat, and {e}")),
+        (Err(e), None) => Err(t(
+            "Эту картинку встроенный декодер не читает ({0}), а ValveResourceFormat не скачан: скачай его в Настройках",
+            &[json!(e)],
+        )),
     }
 }
 
@@ -974,7 +973,11 @@ mod tests {
         let mut decode = |_: &str, f: &[u8]| Ok(f.to_vec());
         let mut tools = Tools { vrf: None, repaint: &repaint, decode: &mut decode, compile: None };
         let (_, why) = HeroPaintService::pictures(&one_picture(), &mut tools, &mut quiet);
-        assert!(why.unwrap().contains("ValveResourceFormat"));
+        assert_eq!(why, Some(crate::resource_compiler::need_workshop_tools()), "no tool is not what stops the paint");
+
+        let file = [1u8, 2, 3];
+        let said = native_or_vrf(None, &file, &std::env::temp_dir(), &mut |_: &str, _: &[String]| Ok(())).unwrap_err();
+        assert!(said.contains("ValveResourceFormat"), "a file only the tool reads says so: {said}");
 
         let mut decode = |_: &str, f: &[u8]| Ok(f.to_vec());
         let mut failing = |_: &CompileJob| -> Result<Vec<Entry>, String> { Err("the compiler fell over".into()) };

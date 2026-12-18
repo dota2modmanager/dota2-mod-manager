@@ -90,7 +90,7 @@ fn alpha_block(b: &[u8], at: usize, out: &mut [u8; 64]) {
     }
 }
 
-fn ycocg(rgba: &mut [u8]) {
+pub(crate) fn ycocg(rgba: &mut [u8]) {
     let clamp = |v: f64| {
         if v < 0.0 {
             0

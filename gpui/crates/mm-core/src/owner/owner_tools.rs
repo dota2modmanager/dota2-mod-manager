@@ -417,7 +417,8 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         }),
         "paint:state" => {
             let mut c = o.core();
-            let has_vrf = vrf(&c).is_some();
+            // hero paint reads its pictures itself, so there is nothing for the window to ask to download
+            let has_vrf = true;
             let base = table(&mut c).map(|b| b.0.clone()).unwrap_or_default();
             let svc = crate::hero_paint_service::HeroPaintService::new(c.game(), lang());
             spread(svc.state(&c.library, &base, &s(0), &a(1), has_vrf))
@@ -632,7 +633,7 @@ impl PaintKit {
         };
         let tmp = std::env::temp_dir();
         let mut decode =
-            |exe: &str, vtex: &[u8]| crate::hero_paint_service::vrf_png(exe, vtex, &tmp, &mut crate::vrf::run);
+            |exe: &str, vtex: &[u8]| crate::hero_paint_service::native_or_vrf((!exe.is_empty()).then_some(exe), vtex, &tmp, &mut crate::vrf::run);
         let mut tools = crate::hero_paint_service::Tools {
             vrf: self.vrf.clone(),
             repaint: &crate::png_paint::repaint,
