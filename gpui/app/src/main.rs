@@ -435,6 +435,7 @@ impl Shell {
             let live = r.ok().is_some_and(|v| v["on"].as_bool() == Some(true) || v["active"].as_bool() == Some(true));
             this.event_on = pages::event_season_on() || live;
         });
+        me.event_start(cx);
         me.load_home(cx);
         if me.page == Page::Profile {
             me.profile_visit(cx);

@@ -30,10 +30,6 @@ use crate::motion::{CardIn, Enters};
 use crate::theme::*;
 use crate::{L, Shell};
 
-/// views/event.ts: the game is asked again this often while the screen is seen, the road more rarely.
-const ASK_EVERY: Duration = Duration::from_secs(60);
-const ROAD_EVERY: Duration = Duration::from_secs(120);
-
 #[derive(Clone, Copy, PartialEq, Default)]
 pub enum EventTab {
     #[default]
@@ -176,6 +172,12 @@ impl Shell {
                 this.event_read_winter(&v["winter"]);
             }
         });
+        self.event_clock(cx);
+    }
+
+    /// views/event.ts initEventTab: the event's own clock, started once while the event runs, on the
+    /// screen or not. It asks the Worker on its schedule (`poll_due`) and redraws the screen.
+    pub fn event_clock(&mut self, cx: &mut Context<Self>) {
         if self.event.ticking {
             return;
         }
@@ -187,6 +189,17 @@ impl Shell {
             }
         })
         .detach();
+    }
+
+    /// The first asks of a started window: the game and the road, quietly (a silent server is told
+    /// only on the screen).
+    pub fn event_start(&mut self, cx: &mut Context<Self>) {
+        if !event_season_on() {
+            return;
+        }
+        self.event_ask(cx);
+        self.event_road(cx);
+        self.event_clock(cx);
     }
 
     /// ui/winter.ts winterPrefs: the snowfall (DEFAULT_SNOW when unset) and the best of each game.
@@ -201,18 +214,22 @@ impl Shell {
             .collect();
     }
 
-    /// The clock of the screen: a second at a time while it is shown, the Worker asked on its schedule.
+    /// The clock: a second at a time, the Worker asked on its schedule, never while the window is
+    /// not the one in use. The screen is drawn again only while it is shown.
     fn event_tick(&mut self, cx: &mut Context<Self>) {
-        if self.page != crate::Page::Event || !self.event.sky.active {
+        if !self.event.sky.active {
             return;
         }
-        if self.event.asked.is_none_or(|t| t.elapsed() >= ASK_EVERY) {
+        let on_screen = self.page == crate::Page::Event;
+        if poll_due(on_screen, Poll::Game, self.event.asked.map(|t| t.elapsed())) {
             self.event_ask(cx);
         }
-        if self.event.road_asked.is_none_or(|t| t.elapsed() >= ROAD_EVERY) {
+        if poll_due(on_screen, Poll::Road, self.event.road_asked.map(|t| t.elapsed())) {
             self.event_road(cx);
         }
-        cx.notify();
+        if on_screen {
+            cx.notify();
+        }
     }
 
     /// source.ts ask: the game as the Worker keeps it. A failed ask keeps the last answer; the
@@ -225,7 +242,7 @@ impl Shell {
                 this.event.live = true;
             }
             Err(e) => {
-                if !this.event.told && !this.event.live {
+                if !this.event.told && !this.event.live && this.page == crate::Page::Event {
                     this.event.told = true;
                     this.toast(gift_or_plain(&e), ToastKind::Error, cx);
                 }
@@ -278,7 +295,7 @@ impl Shell {
                 this.event.road_dates = (at("startsAt"), at("endsAt"));
             }
             Err(e) => {
-                if !this.event.told && this.event.downloads.is_none() {
+                if !this.event.told && this.event.downloads.is_none() && this.page == crate::Page::Event {
                     this.event.told = true;
                     this.toast(gift_or_plain(&e), ToastKind::Error, cx);
                 }

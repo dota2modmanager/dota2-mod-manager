@@ -47,6 +47,25 @@ pub const MARKS: [(i64, &str, &str); 5] = [
     (80000, "person", "Набор героя"),
 ];
 
+/// What the clock asks the Worker for.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Poll {
+    Game,
+    Road,
+}
+
+/// source.ts and views/event.ts: the Worker has a daily quota shared by every open app, so it is
+/// asked often while the screen is seen (the game every minute, the road every two) and every ten
+/// minutes otherwise. `since` is the time from the last ask, None when it was never asked.
+pub fn poll_due(on_screen: bool, what: Poll, since: Option<std::time::Duration>) -> bool {
+    let every = match (on_screen, what) {
+        (true, Poll::Game) => 60,
+        (true, Poll::Road) => 120,
+        (false, _) => 600,
+    };
+    since.is_none_or(|s| s.as_secs() >= every)
+}
+
 /// views/event.ts eventDownload: the road's key of a catalog mod, "<category>/<group>/<name>" with
 /// the group left out when the mod has none. None for a tool, which is not a download of the road.
 pub fn download_key(category: &str, group: Option<&str>, name: &str) -> Option<String> {
@@ -610,6 +629,19 @@ mod tests {
         assert_eq!(download_key("terrains", Some(""), "Plain").as_deref(), Some("terrains/Plain"));
         assert_eq!(download_key("tools", None, "Viewer"), None);
         assert_eq!(download_key("heroes", None, ""), None);
+    }
+
+    #[test]
+    fn the_worker_is_asked_seldom_off_the_screen() {
+        use std::time::Duration;
+        let s = Duration::from_secs;
+        assert!(poll_due(false, Poll::Game, None));
+        assert!(!poll_due(true, Poll::Game, Some(s(59))));
+        assert!(poll_due(true, Poll::Game, Some(s(60))));
+        assert!(!poll_due(true, Poll::Road, Some(s(119))));
+        assert!(poll_due(true, Poll::Road, Some(s(120))));
+        assert!(!poll_due(false, Poll::Game, Some(s(599))));
+        assert!(poll_due(false, Poll::Road, Some(s(600))));
     }
 
     #[test]
