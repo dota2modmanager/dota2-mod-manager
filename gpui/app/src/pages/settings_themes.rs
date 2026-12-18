@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use gpui::{
-    div, linear_color_stop, linear_gradient, point, prelude::*, px, relative, BoxShadow, Context, Div, FontWeight, Rgba, SharedString,
+    div, linear_color_stop, linear_gradient, prelude::*, px, relative, Context, Div, FontWeight, Rgba, SharedString,
 };
 use serde_json::{json, Map, Value};
 
@@ -327,19 +327,18 @@ fn theme_card(id: &str, name: String, p: Palette, on: bool, cx: &mut Context<She
     let dots = div().flex().flex_none().items_center().child(dot(p.primary, true)).child(dot(p.secondary, false)).child(dot(p.surface_highest, false));
 
     let id_owned = id.to_string();
-    let ring = BoxShadow { color: primary().into(), offset: point(px(0.), px(0.)), blur_radius: px(0.), spread_radius: px(1.), inset: false };
     div()
         .id(SharedString::from(format!("theme-{id_owned}")))
         .flex()
         .flex_col()
         .gap(px(8.))
-        .p(px(8.))
         .rounded(px(12.))
-        .border_1()
+        // the active ring is a 2px border, not a shadow: GPUI paints a shadow under the whole
+        // card, and it shows through the see-through card face
+        .map(|d| if on { d.border_2().p(px(7.)) } else { d.border_1().p(px(8.)) })
         .cursor_pointer()
         .bg(surface_hover())
         .border_color(if on { primary() } else { border() })
-        .when(on, |d| d.shadow(vec![ring]))
         .hover(move |st| st.border_color(alpha(p.primary, 0.55)).shadow(vec![shadow_of(gpui::rgba(0x00000047), 0., 6., 18.)]))
         .child(look)
         .child(
