@@ -126,6 +126,26 @@ build: 950 MB became 610 MB (620 MB in a release build). mimalloc did not help (
 several callers open their own copy of the game's VPK index (10 to 35 MB each), and one clones a
 whole KV3 tree.
 
+
+## Textures and the pak01 index
+
+Pictures out of the game are read by the core itself (`formats/vtex_decode.rs`: DXT1/3/5, BC4-7,
+RGBA/BGRA, I8/IA88, PNG or JPEG inside; the largest mip, the first layer) and not by ValveResourceFormat;
+the tool is asked only for what the decoder refuses (DXT5nm normal maps, float and 3D formats). On 29
+textures of the game's pak01 (formats 1, 2, 4, 16, 17, 18, 20, 28) the result is within 0 to 1 of the tool's,
+per channel. The pak01 index (about 90 MB) is read on a thread at start (`vpk_shared::warm`), kept while the
+process lives and read again when pak01_dir.vpk changes or the game folder does.
+
+Measured in a debug build on the game in the test sandbox (ignored tests in `vtex_decode.rs`, with
+`MM_GAME_DIR` and `MM_VRF_EXE`):
+
+| What | Tool (one launch) | Own decoder |
+| --- | --- | --- |
+| A badge icon (BGRA) | 1016 ms | 0.17 ms |
+| A rank medal | 261 ms | 0.41 ms |
+| A hero paint texture (DXT5, 2 mips) | 291 ms | 4.4 ms |
+| pak01 index, first ask / second ask | 150-275 ms / 0.15-0.2 ms | |
+
 ## Where we left off (2026-12-16)
 
 Done on this branch, latest first:

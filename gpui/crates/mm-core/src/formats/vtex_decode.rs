@@ -200,8 +200,9 @@ pub fn rgba_of(file: &[u8]) -> Result<Rgba, String> {
         // a normal map stored as DXT5nm: ValveResourceFormat rebuilds its third axis, which is not done here
         return Err("a normal map".into());
     }
-    // the compiler filled the picture out to a power of two: the picture is the part it names
-    if let Some((fw, fh)) = crate::vtex::fill_size(file).filter(|&(fw, fh)| fw <= width && fh <= height) {
+    // the compiler filled the picture out to a power of two: the picture is the part it names (an
+    // item icon is two thirds of its texture; a smaller part is a texture that is not a picture)
+    if let Some((fw, fh)) = crate::vtex::fill_size(file).filter(|&(fw, fh)| fw <= width && fh <= height && fw * fh * 2 >= width * height) {
         let mut cut = Vec::with_capacity(fw * fh * 4);
         for y in 0..fh {
             cut.extend_from_slice(&pixels[y * width * 4..(y * width + fw) * 4]);
@@ -394,10 +395,15 @@ mod tests {
         let find = |pre: &str, has: &str| {
             let mut v: Vec<&str> = ix.paths().filter(|p| p.starts_with(pre) && p.contains(has) && p.ends_with(".vtex_c")).collect();
             v.sort();
-            v.into_iter().find(|p| png_of(&ix.read(p).unwrap().unwrap()).is_ok()).map(String::from)
+            v.into_iter()
+                .find(|p| {
+                    let b = ix.read(p).unwrap().unwrap();
+                    crate::vtex::png_from_vtex(&b).is_none() && png_of(&b).is_ok()
+                })
+                .map(String::from)
         };
         let picks = [
-            ("icon", find("panorama/images/items/", "_png")),
+            ("icon", find("panorama/images/", "_png")),
             ("medal", find("panorama/images/rank_tier_icons/", "_psd")),
             ("paint texture", find("materials/models/heroes/axe/", "color")),
         ];
@@ -409,7 +415,12 @@ mod tests {
             let own = png_of(&buf).unwrap();
             let own_time = t.elapsed();
             let t = Instant::now();
-            let vrf = crate::hero_paint_service::vrf_png(&exe, &buf, &tmp, &mut crate::vrf::run).unwrap();
+            let src = tmp.join("mm-timing.vtex_c");
+            std::fs::write(&src, &buf).unwrap();
+            let out = tmp.join("mm-timing.png");
+            let args = ["-i", &src.to_string_lossy(), "-o", &out.to_string_lossy(), "-d"].map(String::from).to_vec();
+            crate::vrf::run(&exe, &args).unwrap();
+            let vrf = std::fs::read(&out).unwrap();
             eprintln!("timing: {what} {path}: tool {:?}, own {own_time:?} ({} and {} bytes)", t.elapsed(), vrf.len(), own.len());
         }
     }
