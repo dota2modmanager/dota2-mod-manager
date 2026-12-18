@@ -47,6 +47,21 @@ pub const MARKS: [(i64, &str, &str); 5] = [
     (80000, "person", "Набор героя"),
 ];
 
+/// views/event.ts eventDownload: the road's key of a catalog mod, "<category>/<group>/<name>" with
+/// the group left out when the mod has none. None for a tool, which is not a download of the road.
+pub fn download_key(category: &str, group: Option<&str>, name: &str) -> Option<String> {
+    if category == "tools" || name.is_empty() {
+        return None;
+    }
+    let parts = [category, group.unwrap_or(""), name];
+    Some(parts.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join("/"))
+}
+
+/// source.ts take: the highest mark the count crossed between two answers, if any.
+pub fn crossed_mark(was: i64, now: i64) -> Option<i64> {
+    MARKS.iter().rfind(|(at, _, _)| was < *at && now >= *at).map(|(at, _, _)| *at)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Side {
     Keepers,
@@ -587,6 +602,23 @@ pub fn votes_chip(used: usize, of: usize) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_download_key_names_category_group_and_mod() {
+        assert_eq!(download_key("heroes", Some("pudge"), "Crown").as_deref(), Some("heroes/pudge/Crown"));
+        assert_eq!(download_key("terrains", None, "Plain").as_deref(), Some("terrains/Plain"));
+        assert_eq!(download_key("terrains", Some(""), "Plain").as_deref(), Some("terrains/Plain"));
+        assert_eq!(download_key("tools", None, "Viewer"), None);
+        assert_eq!(download_key("heroes", None, ""), None);
+    }
+
+    #[test]
+    fn a_mark_is_crossed_once_by_the_count() {
+        assert_eq!(crossed_mark(4999, 5000), Some(5000));
+        assert_eq!(crossed_mark(5000, 5001), None);
+        assert_eq!(crossed_mark(4000, 16000), Some(15000));
+        assert_eq!(crossed_mark(10, 10), None);
+    }
 
     #[test]
     fn the_road_fills_between_marks_by_the_count() {

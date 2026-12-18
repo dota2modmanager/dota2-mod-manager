@@ -233,26 +233,47 @@ impl Shell {
         });
     }
 
+    /// source.ts take: the road's count; a mark crossed while this window watched is news, in the
+    /// name of the download that crossed it.
+    fn event_take(&mut self, n: Option<i64>, last: Option<(String, String)>) {
+        if let (Some(was), Some(now), Some((who, title))) = (self.event.downloads, n, last)
+            && let Some(at) = crossed_mark(was, now)
+        {
+            let title = format!("«{title}»");
+            self.event.local_feed.insert(0, FeedRow { who, side: None, text: L!("скачивает {0}, и это {1}-е скачивание: открыт новый этап дороги", title, number(at)), points: None, at: now_ms() });
+            self.event.local_feed.truncate(10);
+        }
+        self.event.downloads = n;
+        if let Some(d) = n {
+            self.lib.rewards.road = Some(d.max(0) as u64);
+        }
+    }
+
+    /// views/event.ts eventDownload: a catalog mod came down through the app, so it goes up to the
+    /// road while the event runs. Nothing waits on it and a failure is dropped: the install happened.
+    pub fn event_download(&mut self, category: &str, group: Option<&str>, name: &str, cx: &mut Context<Self>) {
+        let Some(key) = download_key(category, group, name).filter(|_| event_season_on()) else { return };
+        let who = self.account.as_ref().and_then(|a| a.name.clone()).unwrap_or_else(|| L!("Ты"));
+        let title = name.to_string();
+        // the Worker counts a mod once per account; its answer is the road's count right after it
+        self.call_raw("event:download", vec![json!(key)], cx, move |this, r, _| {
+            let Ok(v) = r else { return };
+            if !v["error"].is_null() || !v["counted"].as_bool().unwrap_or(false) {
+                return;
+            }
+            if let Some(n) = v["downloads"].as_f64() {
+                this.event_take(Some(n as i64), Some((who, title)));
+            }
+        });
+    }
+
     /// source.ts refreshRoad: the count of downloads.
     fn event_road(&mut self, cx: &mut Context<Self>) {
         self.event.road_asked = Some(Instant::now());
         self.call("event:road", vec![], cx, |this, r, cx| match r {
             Ok(v) => {
-                let n = v["downloads"].as_f64().map(|n| n as i64);
-                // source.ts take: a mark crossed while this window watched is news, in the name of the download that crossed it
-                if let (Some(was), Some(now)) = (this.event.downloads, n) {
-                    let opened = MARKS.iter().rfind(|(at, _, _)| was < *at && now >= *at);
-                    let last = v["feed"].get(0).filter(|l| l["who"].is_string());
-                    if let (Some((at, _, _)), Some(last)) = (opened, last) {
-                        let title = format!("«{}»", last["title"].as_str().unwrap_or(""));
-                        this.event.local_feed.insert(0, FeedRow { who: last["who"].as_str().unwrap_or("").to_string(), side: None, text: L!("скачивает {0}, и это {1}-е скачивание: открыт новый этап дороги", title, number(*at)), points: None, at: now_ms() });
-                        this.event.local_feed.truncate(10);
-                    }
-                }
-                this.event.downloads = n;
-                if let Some(d) = n {
-                    this.lib.rewards.road = Some(d.max(0) as u64);
-                }
+                let last = v["feed"].get(0).filter(|l| l["who"].is_string()).map(|l| (l["who"].as_str().unwrap_or("").to_string(), l["title"].as_str().unwrap_or("").to_string()));
+                this.event_take(v["downloads"].as_f64().map(|n| n as i64), last);
                 let at = |k: &str| v[k].as_str().and_then(parse_iso).unwrap_or(0);
                 this.event.road_dates = (at("startsAt"), at("endsAt"));
             }
