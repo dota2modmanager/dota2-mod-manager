@@ -244,6 +244,8 @@ pub struct Effects {
     pub undrawn: BTreeMap<String, usize>,
     /// The cards of the one being filled.
     cards: Vec<u8>,
+    /// How far the stage was turned at the last update, in radians.
+    turned: f64,
 }
 
 /// The pixel-visibility probes asked for across all effects in one frame.
@@ -554,7 +556,13 @@ impl Effects {
     /// where the hero's origin is.
     pub fn update(&mut self, seconds: f64, all: &Wearers, stands: &[Vec<Rows>], root: &Rows) {
         let origin = place(root);
+        let angle = f64::from(root[4]).atan2(f64::from(root[0]));
+        let by = (angle - self.turned + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+        self.turned = angle;
         for r in &mut self.running {
+            if by != 0.0 {
+                r.effect.turn_stage(by);
+            }
             let world = &mut r.effect.world;
             world.points.clear();
             world.points.insert(0, origin);

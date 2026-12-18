@@ -3,7 +3,7 @@
 //! ```text
 //! mm-render replay <folder of tools/re/rd_bundle.py> <out.png> [--until <event>] [--size WxH] [--light <0..1>]
 //! mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] [--effect <file.vpcf>] ...
-//! mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>] [--beside all] [--mod <pak>] ...
+//! mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--spin <radians>] [--pick <slot>=<item>] [--beside all] [--mod <pak>] ...
 //! mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>] [--effect <file.vpcf>]
 //! mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
 //! mm-render map <world.glb> <out.png> [--zoom <0..1>] [--at <north>,<east>] [--size WxH] [--light <0..1>]
@@ -32,7 +32,7 @@ type AnyError = Box<dyn std::error::Error>;
 
 const USAGE: &str = "mm-render replay <folder> <out.png> [--until <event>] [--size WxH] [--light <0..1>]
 mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] [--effect <file.vpcf>] ...
-mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>[+<effect>]] [--mod <pak>] ...
+mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--spin <radians>] [--pick <slot>=<item>[+<effect>]] [--mod <pak>] ...
 mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>] [--effect <file.vpcf>]
 mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
 mm-render map <world.glb> <out.png> [--zoom <0..1>] [--at <north>,<east>] [--size WxH] [--light <0..1>] [--game <game folder>] [--weather <key>] [--seconds <s>] [--hide <word>] [--pick x,y]
@@ -90,11 +90,13 @@ fn hero(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
 /// The hero as the item builder dresses it: its own items, and those picked in their place.
 fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
     let (mut slots, mut gems, mut seconds, mut mods) = (Vec::new(), Vec::new(), 0.0, Vec::new());
-    let mut everyone = false;
+    let (mut everyone, mut spin) = (false, 0.0f32);
     let short = name.trim_start_matches("npc_dota_hero_");
     for pair in rest.chunks(2) {
         match pair {
             ["--at", v] => seconds = v.parse()?,
+            // the hero is turned this far during the last second, as a drag turns him in the window
+            ["--spin", v] => spin = v.parse()?,
             ["--pick", v] => {
                 let (slot, item) = v.split_once('=').ok_or(USAGE)?;
                 let (item, effect) = item.split_once('+').unwrap_or((item, ""));
@@ -134,6 +136,18 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
     let (pixels, draws, images) = with_gems(&files, &gems, |files| {
         let dress = dress(&plan, &near, files, &gems);
         println!("{} items, {} effects", dress.items.len(), dress.effects.len());
+        if spin != 0.0 {
+            let mut viewer = Viewer::open(gpu.clone(), files, &mut Library::default(), &dress)?;
+            let camera = viewer.camera().clone();
+            let step = 1.0 / 30.0;
+            let frames = ((seconds / step) as usize).max(30);
+            for i in 0..frames {
+                let turn = spin * (i as f32 / (frames - 1) as f32 - (1.0 - 30.0 / frames as f32)).max(0.0) / (30.0 / frames as f32);
+                viewer.frame(&Shot { clip: None, seconds, turn, passed: step, camera: camera.clone(), width: 96, height: 60 })?;
+            }
+            let shot = Shot { clip: None, seconds, turn: spin, passed: 0.0, camera, width, height };
+            return Ok((viewer.frame(&shot)?, viewer.draws(), 0));
+        }
         for fx in &dress.effects {
             println!("part {}: {}", fx.part, fx.def["path"].as_str().unwrap_or("?"));
         }

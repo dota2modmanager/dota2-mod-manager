@@ -417,6 +417,26 @@ impl Effect {
         }
     }
 
+    /// The whole stage turned by `angle` about the vertical through the origin, as the hero is turned in
+    /// the window: what was born in the world turns with it, or it would stay behind where the hero was.
+    pub fn turn_stage(&mut self, angle: f64) {
+        let q = math::Quat::about(v3(0.0, 0.0, 1.0), angle);
+        for node in &mut self.world.nodes {
+            for p in &mut node.particles {
+                let (now, first) = (&mut p.now, &mut p.first);
+                for f in [now, first] {
+                    f.pos = q.turn(f.pos);
+                    f.prev = q.turn(f.prev);
+                    f.normal = q.turn(f.normal);
+                }
+                p.velocity = q.turn(p.velocity);
+                p.force = q.turn(p.force);
+            }
+        }
+        // a turn of the stage is no speed of a control point
+        self.last.values_mut().for_each(|at| *at = q.turn(*at));
+    }
+
     /// Goes on by a time, its control points and the model as they are now.
     pub fn update(&mut self, seconds: f64) {
         if seconds <= 0.0 {
