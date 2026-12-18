@@ -446,7 +446,11 @@ impl Shell {
                             .text_color(close_tint)
                             .group_hover("close", |s| s.text_color(white())),
                     )
-                    .on_click(cx.listener(|_, _, window, _| window.remove_window())),
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        if !this.close_to_tray(window, cx) {
+                            window.remove_window();
+                        }
+                    })),
             )
     }
 
@@ -840,13 +844,7 @@ impl Shell {
                             .child(icon("play_arrow", 18.))
                             .child(L!("Играть"))
                             // the core's launch: Steam, with the launch options and the checks before it
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.call("game:launch", vec![], cx, |this, r, cx| {
-                                    if let Some(w) = r.ok().and_then(|v| v["warning"].as_str().map(str::to_string)) {
-                                        this.toast(w, ToastKind::Info, cx);
-                                    }
-                                });
-                            })),
+                            .on_click(cx.listener(|this, _, _, cx| this.launch_game(cx))),
                     ),
             )
     }
@@ -860,6 +858,15 @@ pub enum ToastKind {
 }
 
 impl Shell {
+    /// Play: the core's launch, shared by the title bar's button and the tray's menu.
+    pub fn launch_game(&mut self, cx: &mut Context<Self>) {
+        self.call("game:launch", vec![], cx, |this, r, cx| {
+            if let Some(w) = r.ok().and_then(|v| v["warning"].as_str().map(str::to_string)) {
+                this.toast(w, ToastKind::Info, cx);
+            }
+        });
+    }
+
     /// ui/toast.ts `toast(text, kind, ms)`: shown top right, gone after a while or a click.
     pub fn toast(&mut self, text: impl Into<SharedString>, kind: ToastKind, cx: &mut Context<Self>) {
         self.toast_id += 1;

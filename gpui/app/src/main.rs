@@ -4,6 +4,7 @@
 mod assets;
 mod backend;
 mod chrome;
+mod crash;
 mod data;
 mod dialog;
 mod game_pictures;
@@ -28,6 +29,7 @@ mod smooth_scroll;
 mod sound;
 mod text_input;
 mod theme;
+mod tray;
 mod words;
 #[cfg(windows)]
 mod win_frame;
@@ -409,6 +411,7 @@ impl Shell {
         }
         me.load_catalog(false, cx);
         me.load_settings(cx);
+        me.offer_crash_report(cx);
         if me.page == Page::Settings {
             me.load_settings_screen(cx);
         }
@@ -622,6 +625,7 @@ impl Shell {
                 this.lib.labels = pages::labels_from(&v["modLabels"]);
                 this.items_ui.looks = v["itemLooks"].as_array().cloned().unwrap_or_default();
                 this.dota_path = this.settings.game_path.clone();
+                tray::settings_read(&v);
                 theme::set_theme(&this.settings.theme);
                 i18n::set_lang(&this.settings.ui_lang);
                 // titlebar.ts: no chip at all in a build without a Discord app, "Войти" signed out
@@ -985,11 +989,12 @@ fn load_fonts(cx: &mut App) {
 
 /// The theme and the language before the first frame, straight from settings.json, so the window
 /// does not open in the default and change a moment later.
-fn wear_settings() {
+fn wear_settings() -> Value {
     let file = data::real_user_data().join("settings.json");
     let v: Value = std::fs::read_to_string(file).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null);
     theme::set_theme(v["theme"].as_str().unwrap_or("ursa"));
     i18n::set_lang(v["uiLang"].as_str().unwrap_or("en"));
+    v
 }
 
 fn main() {
@@ -1006,9 +1011,11 @@ fn main() {
         eprintln!("{e}");
         std::process::exit(2);
     }
-    wear_settings();
+    let saved = wear_settings();
+    // Windows started it at sign-in: only the tray, the window comes on its click
+    let hidden = tray::started_hidden() && tray::wanted_in(&saved);
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,mm_gpui=info")).init();
-    application().with_assets(assets::Assets).run(|cx: &mut App| {
+    application().with_assets(assets::Assets).run(move |cx: &mut App| {
         load_fonts(cx);
         text_input::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
@@ -1044,6 +1051,7 @@ fn main() {
                 app_owns_titlebar_drag: true,
                 window_min_size: Some(size(px(900.), px(560.))),
                 app_id: Some("dota2-mod-manager-gpui".into()),
+                show: !hidden,
                 ..Default::default()
             },
             |window, cx| {
@@ -1054,6 +1062,7 @@ fn main() {
                 shell.update(cx, |shell, cx| shell.preset_ui.init(cx));
                 shell.update(cx, |shell, cx| shell.creator.init(cx));
                 shell.update(cx, |shell, cx| shell.creator_follow_blur(window, cx));
+                tray::attach(&shell, window, cx);
                 shell
             },
         )

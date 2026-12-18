@@ -447,6 +447,7 @@ pub fn window_settings() -> &'static HashMap<&'static str, Check> {
             ("showAdult", bool_()),
             ("theme", str_(40, 1)),
             ("toolsPromptSeen", bool_()),
+            ("trayHintSeen", bool_()),
             ("downloadProxy", custom(download_proxy)),
             ("uiLang", custom(ui_lang)),
             // the winter event: the snowfall and the best of each game (renderer/ui/winter.ts)
