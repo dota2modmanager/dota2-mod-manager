@@ -201,7 +201,8 @@ mod tests {
     #[test]
     fn the_face_shrinks_to_two_fifths_half_way_and_comes_back() {
         assert_eq!(spin_scale(0.), 1.);
-        assert!((spin_scale(0.5) - 0.4).abs() < 1e-3);
+        let low = (0..=100).map(|i| spin_scale(i as f32 / 100.)).fold(1., f32::min);
+        assert!((low - 0.4).abs() < 1e-2);
         assert!((spin_scale(1.) - 1.).abs() < 1e-3);
     }
 

@@ -29,6 +29,7 @@ mod smooth_scroll;
 mod sound;
 mod text_input;
 mod theme;
+mod theme_fx;
 mod tray;
 mod words;
 #[cfg(windows)]
@@ -214,6 +215,8 @@ pub struct Shell {
     queue: pages::QueueUi,
     /// the mascot's right-button menu, at the click (pages/theme_menu.rs)
     mascot_menu: Option<(f32, f32)>,
+    /// the card under the pointer, while the theme has a backlight to light it with (theme_fx.rs)
+    glow_hot: Option<String>,
 }
 
 impl Shell {
@@ -371,6 +374,7 @@ impl Shell {
             custom_packs: vec![],
             queue: Default::default(),
             mascot_menu: None,
+            glow_hot: None,
         };
         // MM_GPUI_PAGE=mymods | settings | cat:<category id> | mod:<category id>/<name> | fx:<particle path>: where the window opens
         match std::env::var("MM_GPUI_PAGE").as_deref() {
@@ -854,6 +858,7 @@ impl Render for Shell {
             // the wheel's glide listens first, before any pane takes the notch
             .child(canvas(|_, _, _| {}, |_, _, window, _| smooth_scroll::listen(window)).absolute().size_0())
             .children(self.theme_backdrop())
+            .children(theme_fx::backlight_patches(p))
             .child(blob(p.accent).top(px(-180.)).right(px(-120.)))
             .child(blob(p.primary_container).bottom(px(-220.)).left(px(-160.)))
             .child(titlebar)

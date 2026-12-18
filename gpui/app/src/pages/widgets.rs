@@ -71,7 +71,10 @@ pub fn btn(id: impl Into<gpui::ElementId>, kind: Btn, size: Size, ic: Option<&st
             let d = d
                 .border_color(gpui::transparent_black())
                 .text_color(on_primary())
-                .shadow(vec![shadow_of(primary_glow(), 0., 6., 22.)]);
+                .shadow(vec![shadow_of(primary_glow(), 0., 6., 22.)])
+                // themes.css: RGB, Plasma and Toxic light their main buttons from behind
+                .relative()
+                .children(palette().glow.map(crate::theme_fx::button_rings));
             if let Some((a, b)) = palette().btn {
                 let angle = palette().btn_angle;
                 d.bg(gpui::linear_gradient(angle, gpui::linear_color_stop(a, 0.), gpui::linear_color_stop(b, 1.)))

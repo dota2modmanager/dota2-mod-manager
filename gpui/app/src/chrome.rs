@@ -135,17 +135,8 @@ impl Shell {
             .bg(alpha(bg_base(), 0.78))
             .border_b_1()
             .border_color(border())
-            .when_some(palette().trim, |d, (a, b)| {
-                d.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .right_0()
-                        .bottom(px(-1.))
-                        .h(px(2.))
-                        .bg(linear_gradient(90., linear_color_stop(a, 0.), linear_color_stop(b, 1.))),
-                )
-            })
+            .children(crate::theme_fx::trim_line(palette()))
+            .children(palette().glow.map(crate::theme_fx::titlebar_glow))
             // the bar moves the window: armed by a press, started once the pointer has gone a few
             // pixels, so a click on a tab stays a click though the hand trembles
             .on_mouse_down(MouseButton::Left, cx.listener(|this, e: &gpui::MouseDownEvent, window, _| {
