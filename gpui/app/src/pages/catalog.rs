@@ -1482,7 +1482,7 @@ impl Shell {
         let ids: Vec<(Option<String>, &'static str)> = heroes
             .iter()
             .map(|(h, _)| {
-                let id = self.items.as_ref().filter(|_| !h.is_empty()).and_then(|d| crate::items_data::hero_id_of(h, d));
+                let id = self.items.as_ref().filter(|_| !h.is_empty()).and_then(|d| hero_id_cached(h, d));
                 let attr = id
                     .as_ref()
                     .and_then(|id| self.items.as_ref()?.attrs.get(id))
@@ -1714,6 +1714,25 @@ pub(super) struct HeroTile {
 
 /// `.hero-tile`: the frame both grids share, glowing under the pointer; brighter while the hero to
 /// play is picked (`.hub-columns.choosing`), when every portrait is a button.
+/// `hero_id_of` reads every hero label, so a render of over a hundred tiles asked it over ten
+/// thousand times: the answers are kept until the game's items are read again.
+fn hero_id_cached(name: &str, data: &crate::items_data::ItemsData) -> Option<String> {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    thread_local! {
+        static IDS: RefCell<(usize, HashMap<String, Option<String>>)> = RefCell::new((0, HashMap::new()));
+    }
+    // a new read of the items is a new allocation: its address and size tell it from the last
+    let stamp = std::ptr::from_ref(data) as usize ^ data.heroes.len() ^ data.attrs.len().rotate_left(20) ^ data.heroes.as_ptr() as usize;
+    IDS.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.0 != stamp {
+            *c = (stamp, HashMap::new());
+        }
+        c.1.entry(name.to_string()).or_insert_with(|| crate::items_data::hero_id_of(name, data)).clone()
+    })
+}
+
 fn hero_tile_frame(t: &HeroTile, ratio: f32, radius: f32, choosing: bool) -> gpui::Stateful<gpui::Div> {
     div()
         .id(SharedString::from(format!("hero-{}", t.hero)))

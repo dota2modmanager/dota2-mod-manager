@@ -306,6 +306,12 @@ impl PreviewStore {
         let bytes = std::fs::read(file).ok()?;
         let kind = picture_type(&bytes)?;
         let mtime = std::fs::metadata(file).ok()?.modified().ok()?;
+        self.recheck_if_old(rel, file, mtime);
+        Some(Picture { bytes, kind })
+    }
+
+    /// An old picture on disk is asked about in the background; the next look shows the new one.
+    fn recheck_if_old(self: &Arc<Self>, rel: &str, file: &Path, mtime: SystemTime) {
         let old = SystemTime::now().duration_since(mtime).is_ok_and(|age| age.as_millis() > u128::from(FRESH_MS));
         if old && self.rechecking.lock().unwrap_or_else(|e| e.into_inner()).insert(rel.to_string()) {
             let (me, rel, file) = (Arc::clone(self), rel.to_string(), file.to_path_buf());
@@ -314,7 +320,6 @@ impl PreviewStore {
                 me.rechecking.lock().unwrap_or_else(|e| e.into_inner()).remove(&rel);
             });
         }
-        Some(Picture { bytes, kind })
     }
 
     /// Whether a recheck of an old picture is still running (a test waits on this).
@@ -363,18 +368,21 @@ impl PreviewStore {
     /// one when it has nothing to shrink. A copy older than its picture is made again: a recheck
     /// may have brought a new one.
     pub fn get_small(self: &Arc<Self>, rel: &str, width: u32) -> Option<Picture> {
-        let full = self.get(rel)?;
         let file = self.file_of(&format!("{rel}?w={width}"));
         let modified = |f: &Path| std::fs::metadata(f).and_then(|m| m.modified()).ok();
-        if let (Some(small_at), Some(full_at)) = (modified(&file), modified(&self.file_of(rel))) {
+        // the small copy first: reading the whole picture to find it already made is the slow part
+        let full_file = self.file_of(rel);
+        if let (Some(small_at), Some(full_at)) = (modified(&file), modified(&full_file)) {
             if small_at >= full_at {
                 if let Ok(bytes) = std::fs::read(&file) {
                     if let Some(kind) = picture_type(&bytes) {
+                        self.recheck_if_old(rel, &full_file, full_at);
                         return Some(Picture { bytes, kind });
                     }
                 }
             }
         }
+        let full = self.get(rel)?;
         match shrink(&full.bytes, width) {
             Some(bytes) => {
                 if let Err(e) = self.keep(&file, &bytes) {
