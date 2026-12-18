@@ -109,6 +109,22 @@ git log --oneline e0168ae2..main -- src renderer
   own Inter and Exo 2 ship as split WOFF2, which GPUI cannot load; Noto Sans stands in.
 - `open_window` is asynchronous in GPUI 0.3: an error in it only shows in the log.
 
+## The 3D view's speed
+
+`mm-render bench <game folder> npc_dota_hero_antimage` times an opening and a frame without a
+window (Anti-Mage, stock items, 1600x900, debug build of the app):
+
+| | mm-render at opt-level 0 | at opt-level 3 (`[profile.dev.package.mm-render]`) |
+| --- | --- | --- |
+| The shaders every hero uses, read once (`Job::Prepare`) | 6700 ms | 2600 ms |
+| A hero's first opening: plan / meshes, textures and the scene | 2750 / 3580 ms | 955 / 580 ms |
+| The same hero again with another set on (shaders kept) | 75 / 700 ms | 75 / 280 ms |
+| A frame drawn, median (slowest) | 18.6 (41) ms | 6.1 (13.6) ms |
+
+At 18 ms the frame loop made 30 frames a second, as a request went out only on the next 60 Hz
+beat after the last frame came; it now goes out at once when the frame took more than a beat.
+`RUST_LOG=mm_gpui=trace` tells each frame's drawing and picture time.
+
 ## Memory
 
 Measured on Linux after 20 s, with the catalog and a library of 65 mods (debug build):
