@@ -187,6 +187,8 @@ pub struct Motion {
     pub progress: Option<Instant>,
     /// when the newest toast came
     pub toast: Option<Instant>,
+    /// when the mascot began its turn (theme.ts spin)
+    pub spin: Option<Instant>,
 }
 
 impl Motion {
@@ -200,6 +202,7 @@ impl Motion {
             || self.folds.moving()
             || fresh(self.progress)
             || fresh(self.toast)
+            || fresh(self.spin)
     }
 }
 

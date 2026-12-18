@@ -374,7 +374,7 @@ impl Shell {
                 this.set_ui.dota_valid = v["dotaPathValid"].as_bool().unwrap_or(false);
                 this.set_ui.scale_pct = clamp_scale((v["uiScale"].as_f64().unwrap_or(1.) * 100.).round() as i32);
                 this.set_ui.secret_on = v["secret"].as_bool().unwrap_or(false);
-                this.set_ui.blood_on = v["pumpkinLit"].as_bool().unwrap_or(false);
+                this.set_ui.blood_on = v["blood"].as_bool().unwrap_or(false);
                 let prev = this.set_ui.proxy_value.clone();
                 let next = v["downloadProxy"].as_str().unwrap_or("").to_string();
                 this.set_ui.proxy_value = next.clone();

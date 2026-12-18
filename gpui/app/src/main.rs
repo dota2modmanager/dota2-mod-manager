@@ -212,6 +212,8 @@ pub struct Shell {
     custom_packs: Vec<pages::custom_packs::CustomPack>,
     /// the in-memory install queue and its overlay (pages/queue.rs)
     queue: pages::QueueUi,
+    /// the mascot's right-button menu, at the click (pages/theme_menu.rs)
+    mascot_menu: Option<(f32, f32)>,
 }
 
 impl Shell {
@@ -368,6 +370,7 @@ impl Shell {
             lib_gen: 0,
             custom_packs: vec![],
             queue: Default::default(),
+            mascot_menu: None,
         };
         // MM_GPUI_PAGE=mymods | settings | cat:<category id> | mod:<category id>/<name> | fx:<particle path>: where the window opens
         match std::env::var("MM_GPUI_PAGE").as_deref() {
@@ -414,6 +417,7 @@ impl Shell {
         }
         me.load_catalog(false, cx);
         me.load_settings(cx);
+        me.start_themes(cx);
         me.offer_crash_report(cx);
         if me.page == Page::Settings {
             me.load_settings_screen(cx);
@@ -644,20 +648,6 @@ impl Shell {
         });
     }
 
-    /// The mascot's click (ui/theme.ts): the eight heroes' themes plus winter while the event runs.
-    fn next_theme(&mut self, cx: &mut Context<Self>) {
-        let mut round: Vec<&str> = data::THEME_HEROES.to_vec();
-        if self.event_on {
-            round.push("winter");
-        }
-        let at = round.iter().position(|h| *h == self.settings.theme);
-        let next = round[at.map_or(0, |i| (i + 1) % round.len())].to_string();
-        theme::set_theme(&next);
-        self.settings.theme = next.clone();
-        self.call("settings:set", vec![json!("theme"), json!(next)], cx, |_, _, _| {});
-        cx.notify();
-    }
-
     /// The catalog's rail stands left of the page: the progress card starts after it.
     pub fn page_has_rail(&self) -> bool {
         matches!(self.page, Page::Catalog | Page::Items)
@@ -863,6 +853,7 @@ impl Render for Shell {
             // base.css .ambient: two soft blobs of the theme's colours in the corners, still
             // the wheel's glide listens first, before any pane takes the notch
             .child(canvas(|_, _, _| {}, |_, _, window, _| smooth_scroll::listen(window)).absolute().size_0())
+            .children(self.theme_backdrop())
             .child(blob(p.accent).top(px(-180.)).right(px(-120.)))
             .child(blob(p.primary_container).bottom(px(-220.)).left(px(-160.)))
             .child(titlebar)
@@ -879,6 +870,7 @@ impl Render for Shell {
             .children(self.hero_window_layer(window, cx))
             .children(self.paint_window_layer(window, cx))
             .children(self.preset_menu_layer(cx))
+            .children(self.mascot_menu_layer(cx))
             .children(self.preset_share_layer(cx))
             .children(self.preset_table_layer(cx))
             // over the windows: a look is named in a prompt over the hero's
@@ -996,6 +988,11 @@ fn load_fonts(cx: &mut App) {
 fn wear_settings() -> Value {
     let file = data::real_user_data().join("settings.json");
     let v: Value = std::fs::read_to_string(file).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null);
+    if v["theme"].as_str() == Some("custom")
+        && let Some(t) = pages::load_stored_theme()
+    {
+        theme::set_custom_palette(Some(t.palette));
+    }
     theme::set_theme(v["theme"].as_str().unwrap_or("ursa"));
     i18n::set_lang(v["uiLang"].as_str().unwrap_or("en"));
     v
