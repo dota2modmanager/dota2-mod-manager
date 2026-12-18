@@ -5,12 +5,14 @@
 //! that downloads ValveResourceFormat (the app does not fetch tools from here), so the hint about
 //! compressed pictures is only shown.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use gpui::{div, prelude::*, px, AnyElement, Context, Entity, FontWeight, Image, SharedString};
+use gpui::{div, img, prelude::*, px, AnyElement, Context, Entity, Image, ObjectFit, SharedString};
 use serde_json::{json, Value};
 
+use super::lib_data::BuiltBy;
+use super::profile::grid_cols_fill;
 use super::studio::StudioTool;
 use super::widgets::{btn, Btn, Size};
 use crate::chrome::ToastKind;
@@ -224,40 +226,44 @@ impl Shell {
         cx.notify();
     }
 
-    /// `.icon-card`: the picture, the name, the tick when it is on.
+    /// `.map-card.icon-card` (workshop-windows.css): full-bleed square picture, truncated name,
+    /// and top-right check_circle when active.
     #[allow(clippy::too_many_arguments)]
     fn icons_card(&self, id: SharedString, picture: Option<Option<Arc<Image>>>, name: String, on: bool, busy: bool, cx: &mut Context<Self>, f: impl Fn(&mut Shell, &mut Context<Shell>) + 'static) -> AnyElement {
         let pic: AnyElement = match picture.flatten() {
-            Some(img) => crate::cover_of(Some(img), gpui::Corners::all(px(RADIUS_XS))),
-            None => icon(if busy { "progress_activity" } else { "bolt" }, 22.).text_color(muted()).into_any_element(),
+            Some(i) => img(i).size_full().object_fit(ObjectFit::Cover).into_any_element(),
+            None => icon(if busy { "progress_activity" } else { "bolt" }, 28.).text_color(faint()).into_any_element(),
         };
         div()
             .id(id)
-            .w(px(96.))
+            .relative()
+            .min_w_0()
             .flex()
             .flex_col()
             .items_center()
             .gap(px(4.))
-            .p(px(6.))
-            .rounded(px(RADIUS_SM))
+            .pb(px(8.))
+            .rounded(px(RADIUS_MD))
             .border_1()
             .border_color(if on { primary() } else { border() })
-            .when(on, |d| d.bg(primary_dim()))
+            .bg(surface())
+            .text_color(if on { text() } else { muted() })
+            .overflow_hidden()
             .when(busy, |d| d.opacity(0.6))
             .cursor_pointer()
-            .hover(|s| s.bg(surface_hover()))
-            .child(div().size(px(56.)).flex().items_center().justify_center().overflow_hidden().child(pic))
-            .child(div().w_full().text_center().truncate().text_size(px(TEXT_XS)).child(name))
-            .when(on, |d| d.child(icon("check_circle", 14.).text_color(primary())))
+            .hover(|s| s.border_color(if on { primary() } else { border_strong() }).text_color(text()))
+            .child(div().w_full().h(px(88.)).bg(bg_deep()).flex().items_center().justify_center().overflow_hidden().child(pic))
+            .child(div().w_full().px(px(4.)).text_center().truncate().text_size(px(TEXT_XS)).child(name))
+            .when(on, |d| d.child(div().absolute().top(px(4.)).right(px(4.)).child(icon("check_circle", 20.).text_color(primary()))))
             .on_click(cx.listener(move |this, _, _, cx| f(this, cx)))
             .into_any_element()
     }
 
-    fn icons_ability(&self, n: usize, a: &Ability, cx: &mut Context<Self>) -> AnyElement {
+    fn icons_ability(&self, n: usize, cols: u16, a: &Ability, cx: &mut Context<Self>) -> AnyElement {
         let i = &self.studio.icons;
         let now = i.picks.get(&a.ability).cloned();
         let busy = i.busy.as_deref() == Some(a.ability.as_str());
-        let mut cards = div().flex().flex_wrap().gap(px(8.));
+        let mut cards = div().grid().grid_cols(cols).gap(px(8.));
         let ab = a.ability.clone();
         cards = cards.child(self.icons_card(SharedString::from(format!("iconOwn{n}")), i.pictures.get(&a.ability).cloned(), L!("Из игры"), now.is_none(), busy, cx, {
             let (ab, has) = (ab.clone(), now.is_some());
@@ -270,21 +276,21 @@ impl Shell {
         div()
             .flex()
             .flex_col()
-            .gap(px(6.))
-            .child(div().text_size(px(TEXT_SM)).font_weight(FontWeight::SEMIBOLD).child(format!("{} {}", a.name, a.choices.len() + 1)))
+            .gap(px(8.))
+            .child(Shell::studio_side_label(a.name.clone(), Some((a.choices.len() + 1).to_string())))
             .child(cards)
             .into_any_element()
     }
 
-    /// IconModal: the heroes, or one hero's abilities.
-    pub fn studio_icons_body(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    /// IconModal: the heroes (SoundHeroes portrait grid), or one hero's abilities.
+    pub fn studio_icons_body(&mut self, inner_w: f32, cx: &mut Context<Self>) -> AnyElement {
         if !self.studio.icons.read {
             self.icons_read(cx);
         }
         let note = Shell::studio_note(L!("Иконку видишь только ты. Она стоит и поверх надетых предметов: их иконки этой способности тоже заменяются на выбранную."));
         let Some(hero) = self.studio.icons.hero.clone() else {
             if self.studio.icons.filter.is_none() {
-                let input = cx.new(|cx| TextInput::new(L!("Герой, способность или файл"), cx).with_size(13.));
+                let input = cx.new(|cx| TextInput::new(L!("Поиск…"), cx).with_size(13.));
                 cx.subscribe(&input, |this, input, _: &text_input::Changed, cx| {
                     this.studio.icons.query = input.read(cx).text().to_string();
                     cx.notify();
@@ -293,68 +299,61 @@ impl Shell {
                 self.studio.icons.filter = Some(input);
             }
             let q = self.studio.icons.query.trim().to_lowercase();
-            let mut wrap = div().flex().flex_wrap().gap(px(6.));
-            for (id, name) in self.studio.icons.heroes.iter().filter(|h| q.is_empty() || h.1.to_lowercase().contains(&q) || h.0.contains(&q)) {
-                let h = id.clone();
-                wrap = wrap.child(
-                    div()
-                        .id(SharedString::from(format!("iconHero-{id}")))
-                        .px(px(10.))
-                        .py(px(5.))
-                        .rounded_full()
-                        .border_1()
-                        .border_color(border())
-                        .text_size(px(TEXT_SM))
-                        .cursor_pointer()
-                        .hover(|s| s.bg(surface_hover()))
-                        .child(name.clone())
-                        .on_click(cx.listener(move |this, _, _, cx| this.icons_hero(h.clone(), cx))),
-                );
-            }
+            let items: Vec<(String, String, String, bool)> = self
+                .studio
+                .icons
+                .heroes
+                .iter()
+                .filter(|h| q.is_empty() || h.1.to_lowercase().contains(&q) || h.0.contains(&q))
+                .map(|(id, name)| (id.clone(), id.clone(), name.clone(), false))
+                .collect();
+            let marked: HashSet<String> = self
+                .lib
+                .extras
+                .values()
+                .filter_map(|e| if let Some(BuiltBy::Icons(h)) = &e.built_by { Some(h.clone()) } else { None })
+                .collect();
             let filter = self.studio.icons.filter.clone().unwrap();
-            return div()
-                .flex()
-                .flex_col()
-                .gap(px(12.))
-                .child(div().px(px(10.)).py(px(6.)).rounded(px(RADIUS_SM)).border_1().border_color(border()).child(filter))
-                .child(wrap)
-                .child(note)
-                .into_any_element();
+            let grid = self.studio_hero_grid("iconHero", inner_w, filter, &items, &marked, "imagesmode", cx, |this, h, cx| this.icons_hero(h, cx));
+            return div().flex().flex_col().gap(px(12.)).child(grid).child(note).into_any_element();
         };
         let name = self.studio.icons.heroes.iter().find(|h| h.0 == hero).map_or(hero.clone(), |h| h.1.clone());
-        let mut rows = div().flex().flex_col().gap(px(14.));
+        let portrait = self.portrait(&hero, cx);
+        let head = self.studio_hero_head(portrait, false, name, "iconBack", cx, |this, cx| {
+            let i = &mut this.studio.icons;
+            i.hero_req = i.hero_req.wrapping_add(1);
+            i.hero = None;
+            i.abilities.clear();
+            i.picks.clear();
+            cx.notify();
+        });
+        let cols = grid_cols_fill((inner_w - 8.).max(160.), 88., 8.);
+        let mut rows = div().id("iconAbilities").flex().flex_col().gap(px(12.)).max_h(px(420.)).overflow_y_scroll().pr(px(4.));
         for (n, a) in self.studio.icons.abilities.iter().enumerate() {
-            rows = rows.child(self.icons_ability(n, a, cx));
+            rows = rows.child(self.icons_ability(n, cols, a, cx));
         }
         let i = &self.studio.icons;
         let (empty, vrf, getting_tool, any, busy) = (i.abilities.is_empty(), i.vrf, i.getting_tool, !i.picks.is_empty(), i.busy.is_some());
+        if empty {
+            rows = rows.child(div().py(px(8.)).text_size(px(TEXT_SM)).text_color(muted()).child(L!("У этого героя нет других иконок")));
+        }
         div()
             .flex()
             .flex_col()
             .gap(px(12.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .child(btn("iconBack", Btn::Ghost, Size::Sm, Some("arrow_back"), name).on_click(cx.listener(|this, _, _, cx| {
-                        let i = &mut this.studio.icons;
-                        i.hero_req = i.hero_req.wrapping_add(1);
-                        i.hero = None;
-                        i.abilities.clear();
-                        i.picks.clear();
-                        cx.notify();
-                    }))),
-            )
+            .child(head)
             .child(rows)
-            .when(empty, |d| d.child(Shell::studio_note(L!("У этого героя нет других иконок"))))
             .when(!vrf, |d| {
                 d.child(
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(10.))
-                        .child(div().flex_1().min_w_0().child(Shell::studio_note(L!("Почти все иконки сжаты: чтобы их показать, нужен ValveResourceFormat, его нужно один раз скачать. Ставятся они и без него."))))
+                        .gap(px(12.))
+                        .p(px(12.))
+                        .rounded(px(RADIUS_MD))
+                        .border_1()
+                        .border_color(border())
+                        .child(div().flex_1().min_w_0().text_size(px(TEXT_XS)).text_color(muted()).line_height(gpui::relative(1.5)).child(L!("Почти все иконки сжаты: чтобы их показать, нужен ValveResourceFormat, его нужно один раз скачать. Ставятся они и без него.")))
                         .child(
                             btn("iconToolBtn", Btn::Plain, Size::Sm, Some(if getting_tool { "progress_activity" } else { "download" }), L!("Скачать ValveResourceFormat"))
                                 .when(getting_tool, |b| b.opacity(0.45))

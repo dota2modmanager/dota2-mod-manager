@@ -9,6 +9,7 @@ use std::sync::Arc;
 use gpui::{div, img, prelude::*, px, AnyElement, Context, Entity, FontWeight, Image, ObjectFit, SharedString};
 use serde_json::{json, Value};
 
+use super::profile::grid_cols_fill;
 use super::widgets::{btn, Btn, Size};
 use crate::chrome::ToastKind;
 use crate::i18n::{self, Lang};
@@ -187,14 +188,14 @@ impl Shell {
             .items_center()
             .gap(px(4.))
             .child(match img {
-                Some(img) => gpui::img(img).size(px(22.)).object_fit(ObjectFit::Contain).into_any_element(),
-                None => div().size(px(22.)).into_any_element(),
+                Some(img) => gpui::img(img).size(px(24.)).object_fit(ObjectFit::Contain).into_any_element(),
+                None => div().size(px(24.)).into_any_element(),
             })
             .child(div().font_weight(FontWeight::BOLD).text_size(px(TEXT_SM)).child(level.map(|l| l.to_string()).unwrap_or_else(|| "-".to_string())))
     }
 
     /// RankModal: the medals, the levels, the build.
-    pub fn studio_rank_body(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub fn studio_rank_body(&mut self, inner_w: f32, cx: &mut Context<Self>) -> AnyElement {
         if !self.studio.rank.read {
             self.studio_rank_load(cx);
         }
@@ -217,27 +218,29 @@ impl Shell {
         let installed = !state["installed"].is_null();
         let vrf = state["vrf"].as_bool().unwrap_or(false);
 
-        // the medal buttons: "Моя", then the nine tiers with their pictures
+        // catalog.css .rank-medals: responsive grid minmax(72px, 1fr), gap 8px
+        let medal_cols = grid_cols_fill(inner_w, 72., 8.);
         let mut medals: Vec<AnyElement> = vec![];
         let mine_on = med.is_null();
         medals.push(
             div()
                 .id("rankMine")
-                .w(px(66.))
-                .flex_none()
+                .min_w_0()
                 .flex()
                 .flex_col()
                 .items_center()
                 .gap(px(4.))
-                .p(px(6.))
-                .rounded(px(RADIUS_SM))
+                .py(px(8.))
+                .px(px(4.))
+                .rounded(px(RADIUS_MD))
                 .border_1()
                 .border_color(if mine_on { primary() } else { border() })
-                .when(mine_on, |d| d.bg(primary_dim()))
+                .bg(if mine_on { alpha(primary(), 0.14) } else { surface() })
+                .text_color(if mine_on { text() } else { muted() })
                 .cursor_pointer()
-                .hover(|s| s.border_color(border_strong()))
-                .child(icon("person", 30.).text_color(if mine_on { primary() } else { muted() }))
-                .child(div().text_size(px(10.5)).text_color(muted()).child(L!("Моя")))
+                .hover(|s| s.border_color(border_strong()).text_color(text()))
+                .child(div().size(px(48.)).flex().items_center().justify_center().child(icon("person", 32.)))
+                .child(div().w_full().text_center().truncate().text_size(px(TEXT_XS)).child(L!("Моя")))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.studio.rank.look["medal"] = Value::Null;
                     cx.notify();
@@ -253,24 +256,25 @@ impl Shell {
             medals.push(
                 div()
                     .id(SharedString::from(format!("rankMedal{t}")))
-                    .w(px(66.))
-                    .flex_none()
+                    .min_w_0()
                     .flex()
                     .flex_col()
                     .items_center()
                     .gap(px(4.))
-                    .p(px(6.))
-                    .rounded(px(RADIUS_SM))
+                    .py(px(8.))
+                    .px(px(4.))
+                    .rounded(px(RADIUS_MD))
                     .border_1()
                     .border_color(if on { primary() } else { border() })
-                    .when(on, |d| d.bg(primary_dim()))
+                    .bg(if on { alpha(primary(), 0.14) } else { surface() })
+                    .text_color(if on { text() } else { muted() })
                     .cursor_pointer()
-                    .hover(|s| s.border_color(border_strong()))
+                    .hover(|s| s.border_color(border_strong()).text_color(text()))
                     .child(match pic {
-                        Some(pic) => img(pic).size(px(34.)).object_fit(ObjectFit::Contain).into_any_element(),
-                        None => icon("military_tech", 30.).text_color(if on { primary() } else { muted() }).into_any_element(),
+                        Some(pic) => img(pic).size(px(48.)).object_fit(ObjectFit::Contain).into_any_element(),
+                        None => div().size(px(48.)).flex().items_center().justify_center().child(icon("military_tech", 32.)).into_any_element(),
                     })
-                    .child(div().text_size(px(10.5)).text_color(muted()).text_center().child(name.to_string()))
+                    .child(div().w_full().text_center().truncate().text_size(px(TEXT_XS)).child(name.to_string()))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.studio.rank.look["medal"] = json!({ "tier": t, "stars": keep_stars, "top": 0 });
                         cx.notify();
@@ -282,84 +286,59 @@ impl Shell {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child(L!("Медаль")))
-            .child(div().flex().flex_wrap().gap(px(6.)).children(medals));
+            .child(Shell::studio_side_label(L!("Медаль"), None))
+            .child(div().grid().grid_cols(medal_cols).gap(px(8.)).children(medals));
         if (1..=7).contains(&tier) {
-            let mut row = div().flex().flex_wrap().gap(px(6.));
+            let mut row = div().flex().flex_wrap().gap(px(8.));
             for (i, r) in ROMAN.iter().enumerate() {
                 let n = i as i64 + 1;
                 let on = stars == n;
                 row = row.child(
-                    div()
-                        .id(SharedString::from(format!("rankStar{n}")))
-                        .px(px(10.))
-                        .py(px(5.))
-                        .rounded_full()
-                        .border_1()
-                        .border_color(if on { primary() } else { border() })
-                        .when(on, |d| d.bg(primary_dim()).text_color(primary()))
-                        .text_size(px(12.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .cursor_pointer()
-                        .hover(|s| s.border_color(border_strong()))
-                        .child(format!("{} {r}", names[tier as usize]))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.studio.rank.look["medal"]["stars"] = json!(n);
-                            cx.notify();
-                        })),
+                    Shell::studio_style_btn(SharedString::from(format!("rankStar{n}")), on, format!("{} {r}", names[tier as usize]), None).on_click(cx.listener(move |this, _, _, cx| {
+                        this.studio.rank.look["medal"]["stars"] = json!(n);
+                        cx.notify();
+                    })),
                 );
             }
             medal_side = medal_side.child(row);
         }
         if tier == 8 {
-            let mut row = div().flex().flex_wrap().gap(px(6.));
+            let mut row = div().flex().flex_wrap().gap(px(8.));
             for t in [0i64, 5000, 100, 10] {
                 let on = top == t;
                 let label = if t > 0 { L!("Топ {0}", t) } else { names[8].to_string() };
                 row = row.child(
-                    div()
-                        .id(SharedString::from(format!("rankTop{t}")))
-                        .px(px(10.))
-                        .py(px(5.))
-                        .rounded_full()
-                        .border_1()
-                        .border_color(if on { primary() } else { border() })
-                        .when(on, |d| d.bg(primary_dim()).text_color(primary()))
-                        .text_size(px(12.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .cursor_pointer()
-                        .hover(|s| s.border_color(border_strong()))
-                        .child(label)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.studio.rank.look["medal"]["top"] = json!(t);
-                            cx.notify();
-                        })),
+                    Shell::studio_style_btn(SharedString::from(format!("rankTop{t}")), on, label, None).on_click(cx.listener(move |this, _, _, cx| {
+                        this.studio.rank.look["medal"]["top"] = json!(t);
+                        cx.notify();
+                    })),
                 );
             }
             medal_side = medal_side.child(row);
         }
 
-        // every hero at one level, stepped 0 (as in the game) to 30
+        // RankModal.tsx .rank-every: label with badge over a 0..=30 range slider
         let every_cur = every.unwrap_or(0);
-        let every_down = self.rank_step("rankEveryDown".into(), "remove", every_cur > 0, |this, cx| {
-            let n = this.studio.rank.look["every"].as_i64().unwrap_or(0) - 1;
-            this.studio.rank.look["every"] = json!(clamp_level(n));
-            cx.notify();
-        }, cx);
-        let every_up = self.rank_step("rankEveryUp".into(), "add", every_cur < 30, |this, cx| {
-            let n = this.studio.rank.look["every"].as_i64().unwrap_or(0) + 1;
-            this.studio.rank.look["every"] = json!(clamp_level(n));
-            cx.notify();
-        }, cx);
         let every_row = div()
             .flex()
-            .items_center()
-            .gap(px(10.))
-            .child(div().flex_1().min_w_0().child(L!("Всем героям")))
-            .child(self.rank_badge(every))
-            .when(every.is_none(), |d| d.child(div().text_size(px(TEXT_SM)).text_color(muted()).child(L!("как в игре"))))
-            .child(every_down)
-            .child(every_up);
+            .flex_col()
+            .gap(px(4.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_size(px(TEXT_SM))
+                    .text_color(muted())
+                    .child(L!("Всем героям"))
+                    .child(self.rank_badge(every))
+                    .when(every.is_none(), |d| d.child(L!("как в игре"))),
+            )
+            .child(self.slider("rankEvery", every_cur as f32 / 30., busy.is_some(), cx, |this, x, _, cx| {
+                let n = (x.clamp(0., 1.) * 30.).round() as i64;
+                this.studio.rank.look["every"] = json!(clamp_level(n));
+                cx.notify();
+            }));
 
         // the heroes, filtered by what is typed
         if self.studio.rank.filter_input.is_none() {
@@ -376,7 +355,9 @@ impl Shell {
             .map(|h| (h["id"].as_str().unwrap_or("").to_string(), h["name"].as_str().unwrap_or("").to_string()))
             .filter(|(id, name)| q.is_empty() || name.to_lowercase().contains(&q) || id.contains(&q))
             .collect();
-        let mut list = div().id("rankHeroList").flex().flex_col().max_h(px(320.)).overflow_y_scroll();
+        // catalog.css .rank-heroes: grid repeat(auto-fill, minmax(220px, 1fr)), gap 4px 12px
+        let hero_cols = grid_cols_fill(inner_w, 220., 12.);
+        let mut grid = div().grid().grid_cols(hero_cols).gap_x(px(12.)).gap_y(px(4.)).pr(px(4.));
         for (id, name) in &heroes {
             let own = levels[id.as_str()].as_i64();
             let shown = own.or(every);
@@ -401,18 +382,19 @@ impl Shell {
                 cx.notify();
             }, cx);
             let portrait = self.portrait(id, cx);
-            list = list.child(
+            grid = grid.child(
                 div()
+                    .min_w_0()
                     .flex()
                     .items_center()
-                    .gap(px(10.))
-                    .py(px(5.))
-                    .px(px(6.))
-                    .rounded(px(RADIUS_XS))
-                    .when(own.is_some(), |d| d.bg(primary_dim()))
+                    .gap(px(8.))
+                    .p(px(4.))
+                    .rounded(px(RADIUS_SM))
+                    .text_color(if own.is_some() { text() } else { muted() })
+                    .when(own.is_some(), |d| d.bg(alpha(primary(), 0.08)))
                     .child(match portrait {
-                        Some(p) => img(p).w(px(26.)).h(px(34.)).rounded(px(3.)).object_fit(ObjectFit::Cover).into_any_element(),
-                        None => div().w(px(26.)).h(px(34.)).rounded(px(3.)).bg(bg_elev()).into_any_element(),
+                        Some(p) => img(p).w(px(40.)).h(px(22.)).flex_none().rounded(px(RADIUS_XS)).object_fit(ObjectFit::Cover).into_any_element(),
+                        None => div().w(px(40.)).h(px(22.)).flex_none().rounded(px(RADIUS_XS)).bg(bg_deep()).into_any_element(),
                     })
                     .child(div().flex_1().min_w_0().truncate().text_size(px(TEXT_SM)).child(name.clone()))
                     .child(self.rank_badge(shown))
@@ -420,26 +402,29 @@ impl Shell {
                     .child(up),
             );
         }
-        if heroes.is_empty() {
-            list = list.child(div().py(px(12.)).text_color(muted()).child(L!("Ничего не нашлось")));
-        }
+        let list_body: AnyElement = if heroes.is_empty() {
+            div().py(px(12.)).text_size(px(TEXT_SM)).text_color(muted()).child(L!("Ничего не нашлось")).into_any_element()
+        } else {
+            grid.into_any_element()
+        };
+        let list = div().id("rankHeroList").max_h(px(300.)).overflow_y_scroll().child(list_body);
         let levels_side = div()
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child(L!("Уровни героев")))
+            .child(Shell::studio_side_label(L!("Уровни героев"), None))
             .child(every_row)
             .child(
                 div()
-                    .h(px(32.))
+                    .h(px(34.))
                     .px(px(12.))
                     .flex()
                     .items_center()
-                    .rounded_full()
+                    .rounded(px(RADIUS_SM))
                     .bg(surface())
                     .border_1()
                     .border_color(border())
-                    .child(input),
+                    .child(div().flex_1().min_w_0().child(input)),
             )
             .child(list);
 

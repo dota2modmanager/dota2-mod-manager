@@ -13,6 +13,7 @@ use gpui::{div, img, prelude::*, px, AnyElement, Context, FontWeight, Image, Ima
 use image::RgbaImage;
 use serde_json::{json, Map, Value};
 
+use super::profile::grid_cols_fill;
 use super::studio::StudioTool;
 use super::widgets::{btn, Btn, Size};
 use crate::chrome::ToastKind;
@@ -560,33 +561,36 @@ impl Shell {
         cx.notify();
     }
 
-    /// CursorModal Packs: the sets, a click puts a whole set on.
+    /// CursorModal Packs (cursor-maker.css `.cursor-pack`): the sets, a click puts a whole set on.
     fn cursor_packs(&self, cx: &mut Context<Self>) -> AnyElement {
         let c = &self.studio.cursor;
         let none = c.kinds.iter().all(|k| source_of(&c.design, &k.name) == Source::Game);
         let sets: Vec<(String, Vec<String>)> = c.packs.iter().map(|p| (p.id.clone(), p.cursors.keys().filter(|n| c.kinds.iter().any(|k| &k.name == *n)).cloned().collect())).collect();
         let whole = whole_pack(&c.design, &sets);
+        let checker = gpui::rgb(0x161b22);
         let card = |id: SharedString, pic: Option<Arc<Image>>, name: String, on: bool| {
             div()
                 .id(id)
-                .w(px(78.))
+                .w(px(76.))
                 .flex_none()
                 .flex()
                 .flex_col()
                 .items_center()
                 .gap(px(4.))
-                .p(px(6.))
-                .rounded(px(RADIUS_SM))
+                .py(px(6.))
+                .px(px(4.))
+                .rounded(px(RADIUS_MD))
                 .border_1()
                 .border_color(if on { primary() } else { border() })
-                .when(on, |d| d.bg(primary_dim()))
+                .bg(surface())
+                .text_color(if on { text() } else { muted() })
                 .cursor_pointer()
-                .hover(|s| s.bg(surface_hover()))
-                .child(pic_view(pic, 40.))
+                .hover(|s| s.bg(surface_hover()).text_color(text()))
+                .child(div().size(px(40.)).rounded(px(RADIUS_SM)).bg(checker).flex().items_center().justify_center().child(pic_view(pic, 32.)))
                 .child(div().w_full().text_center().truncate().text_size(px(TEXT_XS)).child(name))
         };
         let def = c.game.iter().find(|g| g.name == "cursor_default").and_then(|g| g.pic.clone());
-        let mut row = div().id("cursorPacks").flex().gap(px(8.)).overflow_x_scroll().pb(px(4.));
+        let mut row = div().id("cursorPacks").flex().gap(px(8.)).overflow_x_scroll().p(px(2.));
         row = row.child(card("cursorPackGame".into(), def, L!("Как в игре"), none).on_click(cx.listener(|this, _, _, cx| {
             this.studio.cursor.design.clear();
             cx.notify();
@@ -605,60 +609,69 @@ impl Shell {
             })));
         }
         div()
+            .flex_none()
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(px(8.))
             .child(div().flex().items_baseline().gap(px(8.)).child(div().text_size(px(TEXT_SM)).font_weight(FontWeight::SEMIBOLD).child(L!("Наборы курсоров из Доты"))).child(div().text_size(px(TEXT_XS)).text_color(faint()).child(L!("клик — поставить набор целиком"))))
             .child(row)
             .into_any_element()
     }
 
-    fn cursor_grid(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn cursor_grid(&self, main_w: f32, cx: &mut Context<Self>) -> AnyElement {
         let c = &self.studio.cursor;
         let sel = c.selected.clone().or_else(|| c.kinds.first().map(|k| k.name.clone()));
+        let cols = grid_cols_fill((main_w - 8.).max(160.), 104., 8.);
+        let checker = gpui::rgb(0x161b22);
         let mut col = div().flex().flex_col().gap(px(12.));
         for g in GROUPS {
             let kinds: Vec<&Kind> = c.kinds.iter().filter(|k| k.group == g).collect();
             if kinds.is_empty() {
                 continue;
             }
-            let mut grid = div().flex().flex_wrap().gap(px(8.));
+            let mut grid = div().grid().grid_cols(cols).gap(px(8.));
             for (i, k) in kinds.iter().enumerate() {
                 let s = source_of(&c.design, &k.name);
                 let game = c.game.iter().find(|x| x.name == k.name).and_then(|x| x.pic.clone());
                 let shown = c.picture_of(&k.name, &s).map(|p| p.0).or(game);
                 let name = k.name.clone();
                 let on = sel.as_deref() == Some(k.name.as_str());
+                let chip_color = match s {
+                    Source::Own { .. } => success(),
+                    Source::Pack(_) => primary(),
+                    Source::Game => faint(),
+                };
                 grid = grid.child(
                     div()
                         .id(SharedString::from(format!("cursorTile-{g}-{i}")))
-                        .w(px(104.))
+                        .min_w_0()
                         .flex()
                         .flex_col()
                         .items_center()
-                        .gap(px(3.))
-                        .p(px(6.))
-                        .rounded(px(RADIUS_SM))
+                        .gap(px(4.))
+                        .py(px(8.))
+                        .px(px(4.))
+                        .rounded(px(RADIUS_MD))
                         .border_1()
                         .border_color(if on { primary() } else { border() })
-                        .when(on, |d| d.bg(primary_dim()))
+                        .bg(surface())
                         .cursor_pointer()
                         .hover(|s| s.bg(surface_hover()))
-                        .child(pic_view(shown, 48.))
-                        .child(div().w_full().text_center().truncate().text_size(px(TEXT_XS)).child(k.label.clone()))
-                        .child(div().w_full().text_center().truncate().text_size(px(10.)).text_color(if s == Source::Game { faint() } else { primary() }).child(source_label(&s)))
+                        .child(div().size(px(56.)).rounded(px(RADIUS_SM)).bg(checker).flex().items_center().justify_center().child(pic_view(shown, 44.)))
+                        .child(div().w_full().text_center().truncate().text_size(px(TEXT_XS)).line_height(gpui::relative(1.25)).child(k.label.clone()))
+                        .child(div().w_full().text_center().truncate().text_size(px(10.)).text_color(chip_color).child(source_label(&s)))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.studio.cursor.selected = Some(name.clone());
                             cx.notify();
                         })),
                 );
             }
-            col = col.child(div().flex().flex_col().gap(px(6.)).child(div().text_size(px(TEXT_SM)).font_weight(FontWeight::SEMIBOLD).child(group_title(g))).child(grid));
+            col = col.child(div().flex().flex_col().gap(px(8.)).child(Shell::studio_side_label(group_title(g), None)).child(grid));
         }
         col.into_any_element()
     }
 
-    /// CursorPanel: the game's beside the one it will be, and where it comes from.
+    /// CursorPanel (cursor-maker.css `.cursor-panel`): card with game beside result, and where it comes from.
     fn cursor_panel(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let c = &self.studio.cursor;
         let k = c.selected.as_ref().and_then(|n| c.kinds.iter().find(|k| &k.name == n)).or_else(|| c.kinds.first())?;
@@ -671,9 +684,30 @@ impl Shell {
             Some((i, h)) => (Some(i), h),
             None => (game.clone(), g.map_or([0., 0.], |g| g.hot)),
         };
-        let mut big = div().relative().size(px(96.)).flex().items_center().justify_center().rounded(px(RADIUS_SM)).bg(bg_deep()).child(pic_view(mine, 96.)).child(
-            div().absolute().left(gpui::relative(hot[0])).top(gpui::relative(hot[1])).ml(px(-3.)).mt(px(-3.)).size(px(6.)).rounded_full().bg(danger()),
-        );
+        let checker = gpui::rgb(0x161b22);
+        let mut big = div()
+            .relative()
+            .size(px(92.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(RADIUS_SM))
+            .bg(checker)
+            .when(own, |d| d.border_1().border_color(success()))
+            .child(pic_view(mine, 92.))
+            .child(
+                div()
+                    .absolute()
+                    .left(gpui::relative(hot[0]))
+                    .top(gpui::relative(hot[1]))
+                    .ml(px(-4.))
+                    .mt(px(-4.))
+                    .size(px(8.))
+                    .rounded_full()
+                    .bg(gpui::rgb(0xff3b30))
+                    .border_2()
+                    .border_color(white()),
+            );
         if own {
             let n = name.clone();
             big = big.cursor_pointer().child(self.pad("cursorHot", cx, move |this, [x, y], _, cx| {
@@ -686,7 +720,19 @@ impl Shell {
         }
         let mut sources = div().flex().flex_wrap().gap(px(6.));
         let src_btn = |id: SharedString, pic: Option<Arc<Image>>, on: bool| {
-            div().id(id).p(px(4.)).rounded(px(RADIUS_SM)).border_1().border_color(if on { primary() } else { border() }).when(on, |d| d.bg(primary_dim())).cursor_pointer().hover(|s| s.bg(surface_hover())).child(pic_view(pic, 32.))
+            div()
+                .id(id)
+                .size(px(40.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(RADIUS_SM))
+                .bg(checker)
+                .border_1()
+                .border_color(if on { primary() } else { border() })
+                .cursor_pointer()
+                .hover(|s| s.border_color(if on { primary() } else { border_strong() }))
+                .child(pic_view(pic, 30.))
         };
         let n = name.clone();
         sources = sources.child(src_btn("cursorSrcGame".into(), game.clone(), s == Source::Game).on_click(cx.listener(move |this, _, _, cx| this.cursor_set(&n, Source::Game, cx))));
@@ -700,31 +746,50 @@ impl Shell {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(10.))
-                .child(div().text_size(px(TEXT_BASE)).font_weight(FontWeight::SEMIBOLD).child(k.label.clone()))
-                .child(div().text_size(px(TEXT_XS)).text_color(faint()).child(source_label(&s)))
+                .gap(px(8.))
+                .p(px(12.))
+                .rounded(px(RADIUS_MD))
+                .bg(bg_elev())
+                .border_1()
+                .border_color(border())
                 .child(
                     div()
                         .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .child(div().flex().flex_col().items_center().gap(px(3.)).child(div().size(px(96.)).flex().items_center().justify_center().rounded(px(RADIUS_SM)).bg(bg_deep()).child(pic_view(game, 96.))).child(div().text_size(px(TEXT_XS)).text_color(muted()).child(L!("В игре"))))
-                        .child(icon("arrow_forward", 18.).text_color(muted()))
-                        .child(div().flex().flex_col().items_center().gap(px(3.)).child(big).child(div().text_size(px(TEXT_XS)).text_color(muted()).child(if own { L!("Клик — точка нажатия") } else { L!("Будет") }))),
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(div().text_size(px(TEXT_BASE)).font_weight(FontWeight::SEMIBOLD).child(k.label.clone()))
+                        .child(div().text_size(px(TEXT_XS)).text_color(faint()).child(source_label(&s))),
                 )
-                .child(div().text_size(px(TEXT_SM)).font_weight(FontWeight::SEMIBOLD).child(L!("Взять из набора Доты")))
-                .child(sources)
-                .child(btn("cursorOwnBtn", Btn::Plain, Size::Md, Some("add_photo_alternate"), if own { L!("Другая картинка…") } else { L!("Своя картинка…") }).on_click(cx.listener(move |this, _, _, cx| this.cursor_own(n.clone(), cx))))
+                .child(
+                    div()
+                        .my(px(4.))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(8.))
+                        .child(div().flex().flex_col().items_center().gap(px(4.)).child(div().size(px(92.)).flex().items_center().justify_center().rounded(px(RADIUS_SM)).bg(checker).child(pic_view(game, 92.))).child(div().text_size(px(TEXT_XS)).text_color(muted()).child(L!("В игре"))))
+                        .child(icon("arrow_forward", 20.).text_color(faint()))
+                        .child(div().flex().flex_col().items_center().gap(px(4.)).child(big).child(div().text_size(px(TEXT_XS)).text_color(muted()).child(if own { L!("Клик — точка нажатия") } else { L!("Будет") }))),
+                )
+                .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(L!("Взять из набора Доты")))
+                .child(div().id("cursorSources").max_h(px(92.)).overflow_y_scroll().p(px(2.)).child(sources))
+                .child(
+                    btn("cursorOwnBtn", Btn::Plain, Size::Md, Some("add_photo_alternate"), if own { L!("Другая картинка…") } else { L!("Своя картинка…") })
+                        .w_full()
+                        .when(own, |d| d.border_color(success()))
+                        .on_click(cx.listener(move |this, _, _, cx| this.cursor_own(n.clone(), cx))),
+                )
                 .into_any_element(),
         )
     }
 
-    pub fn studio_cursor_body(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub fn studio_cursor_body(&mut self, inner_w: f32, cx: &mut Context<Self>) -> AnyElement {
         if !self.studio.cursor.read {
             self.cursor_read(cx);
         }
+        let main_w = (inner_w - 320. - 16.).max(260.);
         let packs = self.cursor_packs(cx);
-        let grid = self.cursor_grid(cx);
+        let grid = self.cursor_grid(main_w, cx);
         let panel = self.cursor_panel(cx);
         let c = &self.studio.cursor;
         let changed = c.design.len();
@@ -740,18 +805,38 @@ impl Shell {
                 .into_any_element()
         };
         div()
+            .flex_1()
+            .min_h_0()
             .flex()
             .flex_col()
-            .gap(px(13.))
+            .gap(px(12.))
             .child(
                 div()
+                    .flex_1()
+                    .min_h_0()
                     .flex()
                     .gap(px(16.))
-                    .child(div().flex_1().min_w_0().flex().flex_col().gap(px(12.)).child(packs).child(grid))
-                    .child(div().w(px(250.)).flex_none().children(panel)),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .min_h_0()
+                            .flex()
+                            .flex_col()
+                            .gap(px(12.))
+                            .child(packs)
+                            .child(div().id("cursorGroups").flex_1().min_h_0().overflow_y_scroll().pr(px(4.)).child(grid)),
+                    )
+                    .child(div().id("cursorSide").w(px(320.)).flex_none().min_h_0().overflow_y_scroll().children(panel)),
             )
-            .child(Shell::studio_actions().items_center().child(install).child(div().text_size(px(TEXT_SM)).text_color(muted()).child(L!("Изменено курсоров: {0} из {1}", changed, c.kinds.len()))))
-            .child(Shell::studio_note(L!("Одновременно включён только один набор курсоров. Каждый курсор пишется во всех четырёх размерах из настроек Доты.")))
+            .child(
+                Shell::studio_actions()
+                    .flex_none()
+                    .gap(px(12.))
+                    .child(install)
+                    .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(L!("Изменено курсоров: {0} из {1}", changed, c.kinds.len())))
+                    .child(div().ml_auto().max_w(px(420.)).text_size(px(TEXT_XS)).text_color(faint()).text_right().child(L!("Одновременно включён только один набор курсоров. Каждый курсор пишется во всех четырёх размерах из настроек Доты."))),
+            )
             .into_any_element()
     }
 }

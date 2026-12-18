@@ -15,6 +15,7 @@ use gpui::{div, img, prelude::*, px, AnyElement, Context, Entity, FontWeight, Im
 use image::RgbaImage;
 use serde_json::{json, Value};
 
+use super::profile::grid_cols_fill;
 use super::studio::StudioTool;
 use super::widgets::{btn, Btn, Size};
 use crate::chrome::ToastKind;
@@ -227,6 +228,11 @@ impl Shell {
                                 let on = !v["record"].is_null();
                                 this.toast(if on { L!("Собрано и стоит в «Моих модах»") } else { L!("Портрет как в игре") }, ToastKind::Ok, cx);
                                 this.studio.portraits.own.insert(h.clone(), on);
+                                this.call("portraits:state", vec![], cx, |this, r, _| {
+                                    if let Ok(v) = r {
+                                        this.studio.portraits_state = Some(v);
+                                    }
+                                });
                                 this.load_library(cx);
                                 if this.studio.portraits.open.as_deref() == Some(h.as_str()) {
                                     this.portraits_pick(h, false, cx);
@@ -242,9 +248,9 @@ impl Shell {
         .detach();
     }
 
-    fn portraits_grid(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    fn portraits_grid(&mut self, inner_w: f32, cx: &mut Context<Self>) -> AnyElement {
         if self.studio.portraits.filter.is_none() {
-            let input = cx.new(|cx| TextInput::new(L!("Герой, способность или файл"), cx).with_size(13.));
+            let input = cx.new(|cx| TextInput::new(L!("Поиск…"), cx).with_size(13.));
             cx.subscribe(&input, |this, input, _: &text_input::Changed, cx| {
                 this.studio.portraits.query = input.read(cx).text().to_string();
                 cx.notify();
@@ -254,25 +260,54 @@ impl Shell {
         }
         let q = self.studio.portraits.query.trim().to_lowercase();
         let shown: Vec<(String, String)> = self.studio.portraits.heroes.iter().filter(|h| q.is_empty() || h.1.to_lowercase().contains(&q) || h.0.contains(&q)).cloned().collect();
-        let mut wrap = div().flex().flex_wrap().gap(px(8.));
+        // portraits.css .portrait-grid: repeat(auto-fill, minmax(88px, 1fr)), gap 12px 8px
+        let cols = grid_cols_fill((inner_w - 12.).max(160.), 88., 8.);
+        let mut grid = div().grid().grid_cols(cols).gap_x(px(8.)).gap_y(px(12.)).p(px(4.));
         for (hero, name) in shown {
             let pic = self.portrait(&hero, cx);
             let on = self.studio.portraits.own.get(&hero).copied().unwrap_or(false);
             let h = hero.clone();
-            wrap = wrap.child(
+            grid = grid.child(
                 div()
                     .id(SharedString::from(format!("portrait-{hero}")))
-                    .w(px(78.))
+                    .relative()
+                    .min_w_0()
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap(px(3.))
+                    .gap(px(4.))
                     .cursor_pointer()
-                    .hover(|s| s.opacity(0.85))
-                    .child(div().relative().w(px(78.)).h(px(96.)).rounded(px(RADIUS_SM)).overflow_hidden().child(crate::cover_of(pic, gpui::Corners::all(px(RADIUS_SM)))).when(on, |d| {
-                        d.child(div().absolute().top(px(3.)).right(px(3.)).child(icon("check_circle", 16.).text_color(installed())))
-                    }))
-                    .child(div().w_full().text_center().truncate().text_size(px(TEXT_XS)).child(name))
+                    .hover(|s| s.opacity(0.9))
+                    .child(
+                        div()
+                            .relative()
+                            .w_full()
+                            .h(px(116.))
+                            .rounded(px(RADIUS_SM))
+                            .overflow_hidden()
+                            .bg(gpui::black())
+                            .border_1()
+                            .border_color(alpha(white(), 0.08))
+                            .child(match pic {
+                                Some(p) => img(p).size_full().object_fit(ObjectFit::Cover).into_any_element(),
+                                None => div().size_full().flex().items_center().justify_center().child(icon("person", 24.).text_color(faint())).into_any_element(),
+                            }),
+                    )
+                    .child(div().w_full().text_center().truncate().text_size(px(TEXT_XS)).text_color(muted()).child(name))
+                    .when(on, |d| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .top(px(4.))
+                                .right(px(4.))
+                                .rounded_full()
+                                .bg(bg_deep())
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(icon("check_circle", 13.).text_color(primary())),
+                        )
+                    })
                     .on_click(cx.listener(move |this, _, _, cx| this.portraits_pick(h.clone(), true, cx))),
             );
         }
@@ -281,12 +316,13 @@ impl Shell {
             .flex()
             .flex_col()
             .gap(px(12.))
-            .child(div().px(px(10.)).py(px(6.)).rounded(px(RADIUS_SM)).border_1().border_color(border()).child(filter))
-            .child(div().id("portraitGrid").max_h(px(460.)).overflow_y_scroll().child(wrap))
+            .child(Shell::studio_search_box(filter))
+            .child(div().id("portraitGrid").max_h(px(520.)).overflow_y_scroll().child(grid))
             .into_any_element()
     }
 
-    /// PortraitPanel: the picture as the game has it then as it will be, a file to change it, the build.
+    /// PortraitStudio focus + PortraitPanel (portraits.css): big stage + game/mine view toggle on
+    /// the left, panel card with Было -> Стало and actions on the right.
     fn portraits_detail(&mut self, hero: String, cx: &mut Context<Self>) -> AnyElement {
         let name = self.studio.portraits.heroes.iter().find(|h| h.0 == hero).map_or(hero.clone(), |h| h.1.clone());
         let game = self.portrait(&hero, cx);
@@ -297,13 +333,78 @@ impl Shell {
         let can_install = dirty && !p.targets.is_empty();
         let busy = p.busy;
         let has_own = own_pic.is_some();
+        let mine_view = p.mine_view;
+        let stage_pic = if mine_view { own_pic.clone().or(game.clone()) } else { game.clone() };
+        let stage = div()
+            .flex_1()
+            .min_w_0()
+            .py(px(12.))
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(px(16.))
+            .child(
+                div()
+                    .relative()
+                    .w(px(260.))
+                    .h(px(344.))
+                    .rounded(px(RADIUS_SM))
+                    .overflow_hidden()
+                    .bg(gpui::black())
+                    .border_1()
+                    .border_color(alpha(white(), 0.08))
+                    .child(match stage_pic {
+                        Some(i) => img(i).size_full().object_fit(ObjectFit::Cover).into_any_element(),
+                        None => div().size_full().flex().items_center().justify_center().child(icon("person", 36.).text_color(faint())).into_any_element(),
+                    })
+                    .child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .bottom_0()
+                            .pt(px(16.))
+                            .px(px(8.))
+                            .pb(px(8.))
+                            .bg(gpui::linear_gradient(180., gpui::linear_color_stop(gpui::rgba(0x00000000), 0.), gpui::linear_color_stop(gpui::rgba(0x000000cc), 1.)))
+                            .font_family(HEAD)
+                            .text_size(px(TEXT_MD))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(white())
+                            .text_center()
+                            .child(name.to_uppercase()),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap(px(8.))
+                    .child(Shell::studio_style_btn("portraitViewGame".into(), !mine_view, L!("Как в игре"), None).on_click(cx.listener(|this, _, _, cx| {
+                        this.studio.portraits.mine_view = false;
+                        cx.notify();
+                    })))
+                    .child(Shell::studio_style_btn("portraitViewMine".into(), mine_view, L!("Как будет"), None).on_click(cx.listener(|this, _, _, cx| {
+                        this.studio.portraits.mine_view = true;
+                        cx.notify();
+                    }))),
+            );
+        // portraits.css .portrait-was: uppercase label ABOVE the 96x127 (142:188) card
         let pic = |i: Option<Arc<Image>>, same: bool| -> AnyElement {
             match i {
-                Some(i) => div().w(px(120.)).h(px(150.)).rounded(px(RADIUS_SM)).overflow_hidden().child(img(i).size_full().object_fit(ObjectFit::Cover)).into_any_element(),
-                None => div().w(px(120.)).h(px(150.)).flex().items_center().justify_center().rounded(px(RADIUS_SM)).bg(bg_deep()).text_size(px(TEXT_SM)).text_color(muted()).child(if same { L!("как в игре") } else { String::new() }).into_any_element(),
+                Some(i) => div().w(px(96.)).h(px(127.)).rounded(px(RADIUS_SM)).overflow_hidden().border_1().border_color(border()).child(img(i).size_full().object_fit(ObjectFit::Cover)).into_any_element(),
+                None => div().w(px(96.)).h(px(127.)).flex().items_center().justify_center().rounded(px(RADIUS_SM)).border_1().border_color(border_strong()).text_size(px(TEXT_XS)).text_color(faint()).text_center().child(if same { L!("как в игре") } else { String::new() }).into_any_element(),
             }
         };
-        let col = |label: String, el: AnyElement| div().flex().flex_col().items_center().gap(px(4.)).child(el).child(div().text_size(px(TEXT_XS)).text_color(muted()).child(label));
+        let was = |label: String, el: AnyElement| {
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(4.))
+                .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(label.to_uppercase()))
+                .child(el)
+        };
         let install = if busy {
             Shell::studio_busy_btn("portraitInstallBtn", L!("Собираю…")).into_any_element()
         } else {
@@ -312,15 +413,23 @@ impl Shell {
                 .when(can_install, |d| d.on_click(cx.listener(|this, _, _, cx| this.portraits_install(cx))))
                 .into_any_element()
         };
-        div()
+        let panel = div()
+            .w(px(360.))
+            .flex_none()
             .flex()
             .flex_col()
-            .gap(px(12.))
+            .gap(px(16.))
+            .p(px(16.))
+            .rounded(px(RADIUS_MD))
+            .bg(surface())
+            .border_1()
+            .border_color(border())
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(10.))
+                    .justify_between()
+                    .gap(px(8.))
                     .child(btn("portraitBack", Btn::Ghost, Size::Sm, Some("arrow_back"), L!("Все герои")).on_click(cx.listener(|this, _, _, cx| {
                         let p = &mut this.studio.portraits;
                         p.open = None;
@@ -328,42 +437,52 @@ impl Shell {
                         p.drop_still = false;
                         cx.notify();
                     })))
-                    .child(div().text_size(px(TEXT_BASE)).font_weight(FontWeight::SEMIBOLD).child(name)),
+                    .child(div().font_family(HEAD).text_size(px(TEXT_LG)).font_weight(FontWeight::SEMIBOLD).truncate().child(name)),
             )
-            .child(div().text_size(px(TEXT_SM)).font_weight(FontWeight::SEMIBOLD).child(L!("Портрет в выборе героя")))
             .child(
                 div()
                     .flex()
-                    .items_center()
-                    .gap(px(14.))
-                    .child(col(L!("Было"), pic(game, false)))
-                    .child(icon("arrow_forward", 18.).text_color(muted()))
-                    .child(col(L!("Стало"), pic(own_pic, true))),
-            )
-            .child(
-                Shell::studio_actions()
-                    .child(btn("portraitStillBtn", Btn::Plain, Size::Md, Some("add_photo_alternate"), if has_own { L!("Другая картинка…") } else { L!("Своя картинка…") }).on_click(cx.listener(|this, _, _, cx| this.portraits_choose(cx))))
-                    .when(has_own, |d| {
-                        d.child(btn("portraitStillDrop", Btn::Ghost, Size::Md, None, L!("Как в игре")).on_click(cx.listener(|this, _, _, cx| {
-                            let p = &mut this.studio.portraits;
-                            p.picked = None;
-                            // only mark drop_still if there is actually an installed portrait to take off
-                            p.drop_still = p.have.is_some();
-                            cx.notify();
-                        })))
-                    }),
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(div().text_size(px(TEXT_SM)).font_weight(FontWeight::SEMIBOLD).child(L!("Портрет в выборе героя")))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(12.))
+                            .child(was(L!("Было"), pic(game, false)))
+                            .child(icon("arrow_forward", 18.).text_color(primary()))
+                            .child(was(L!("Стало"), pic(own_pic, true))),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap(px(8.))
+                            .child(btn("portraitStillBtn", Btn::Plain, Size::Md, Some("add_photo_alternate"), if has_own { L!("Другая картинка…") } else { L!("Своя картинка…") }).on_click(cx.listener(|this, _, _, cx| this.portraits_choose(cx))))
+                            .when(has_own, |d| {
+                                d.child(btn("portraitStillDrop", Btn::Ghost, Size::Md, None, L!("Как в игре")).on_click(cx.listener(|this, _, _, cx| {
+                                    let p = &mut this.studio.portraits;
+                                    p.picked = None;
+                                    // only mark drop_still if there is actually an installed portrait to take off
+                                    p.drop_still = p.have.is_some();
+                                    cx.notify();
+                                })))
+                            }),
+                    ),
             )
             .child(Shell::studio_actions().child(install))
-            .into_any_element()
+            .child(Shell::studio_note(L!("Картинка обрезается под портрет игры по центру. Видео до 12 секунд, без звука, по кругу.")));
+        div().flex().items_start().gap(px(16.)).child(stage).child(panel).into_any_element()
     }
 
-    pub fn studio_portraits_body(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub fn studio_portraits_body(&mut self, inner_w: f32, cx: &mut Context<Self>) -> AnyElement {
         if !self.studio.portraits.read {
             self.portraits_read(cx);
         }
         match self.studio.portraits.open.clone() {
             Some(h) => self.portraits_detail(h, cx),
-            None => self.portraits_grid(cx),
+            None => self.portraits_grid(inner_w, cx),
         }
     }
 }

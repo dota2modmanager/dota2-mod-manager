@@ -822,7 +822,7 @@ impl Render for Shell {
             Page::MyMods => self.my_mods_page(cx).into_any_element(),
             Page::Settings => self.settings_page(window, cx).into_any_element(),
             Page::Items => self.items_page(window, cx),
-            Page::Workshop => self.studio_page(cx).into_any_element(),
+            Page::Workshop => self.studio_page(window, cx).into_any_element(),
             Page::Presets => self.presets_page(window, cx).into_any_element(),
             Page::Profile => self.profile_page(window, cx),
             Page::Event => self.event_page(cx),

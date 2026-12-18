@@ -63,29 +63,31 @@ struct Shape {
     h: f32,
     ax: f32,
     ay: f32,
+    cols: u16,
+    rows: u16,
     inside: bool,
 }
 
 #[allow(clippy::too_many_arguments)]
-const fn sh(id: &'static str, x: f32, y: f32, w: f32, h: f32, ax: f32, ay: f32, inside: bool) -> Shape {
-    Shape { id, x, y, w, h, ax, ay, inside }
+const fn sh(id: &'static str, x: f32, y: f32, w: f32, h: f32, ax: f32, ay: f32, cols: u16, rows: u16, inside: bool) -> Shape {
+    Shape { id, x, y, w, h, ax, ay, cols, rows, inside }
 }
 
 const STAGE: [f32; 2] = [1920., 1080.];
 
 /// parts.ts SHAPES, read off the game at 1920 x 1080.
 const SHAPES: [Shape; 11] = [
-    sh("lower_hud", 500., 935., 900., 145., 0.5, 1., false),
-    sh("PortraitGroup", 540., 942., 100., 138., 0., 1., true),
-    sh("stats_container", 640., 942., 60., 138., 0., 1., true),
-    sh("abilities", 712., 942., 413., 74., 0., 1., true),
-    sh("health_mana", 712., 1018., 413., 58., 0., 1., true),
-    sh("inventory", 1138., 938., 198., 142., 1., 1., true),
-    sh("topbar", 546., 0., 830., 42., 0.5, 0., false),
-    sh("minimap_container", 0., 800., 280., 280., 0., 1., false),
-    sh("shop_launcher_block", 1628., 976., 292., 104., 1., 1., false),
-    sh("combat_events", 0., 395., 250., 150., 0., 0., false),
-    sh("HudChat", 300., 640., 560., 160., 0., 1., false),
+    sh("lower_hud", 500., 935., 900., 145., 0.5, 1., 0, 0, false),
+    sh("PortraitGroup", 540., 942., 100., 138., 0., 1., 0, 0, true),
+    sh("stats_container", 640., 942., 60., 138., 0., 1., 0, 0, true),
+    sh("abilities", 712., 942., 413., 74., 0., 1., 5, 1, true),
+    sh("health_mana", 712., 1018., 413., 58., 0., 1., 1, 2, true),
+    sh("inventory", 1138., 938., 198., 142., 1., 1., 3, 2, true),
+    sh("topbar", 546., 0., 830., 42., 0.5, 0., 10, 1, false),
+    sh("minimap_container", 0., 800., 280., 280., 0., 1., 0, 0, false),
+    sh("shop_launcher_block", 1628., 976., 292., 104., 1., 1., 0, 0, false),
+    sh("combat_events", 0., 395., 250., 150., 0., 0., 0, 0, false),
+    sh("HudChat", 300., 640., 560., 160., 0., 1., 0, 0, false),
 ];
 
 /// The width of the row of abilities that scales (parts.ts ABILITY_ROW).
@@ -262,6 +264,11 @@ impl Shell {
                 Ok(_) => {
                     h.on = parts;
                     h.installed = true;
+                    this.call("hud:state", vec![], cx, |this, r, _| {
+                        if let Ok(v) = r {
+                            this.studio.hud_state = Some(v);
+                        }
+                    });
                     this.toast(L!("Собрано и стоит в «Моих модах»"), ToastKind::Ok, cx);
                     this.load_library(cx);
                 }
@@ -288,10 +295,11 @@ impl Shell {
         }
     }
 
-    /// The plan: the panels as blocks, one pad over them for the drag.
-    fn hud_plan(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// The plan: the panels as blocks with repeating cell grids (HudModal.tsx), one pad over them for the drag.
+    fn hud_plan(&self, plan_w: f32, cx: &mut Context<Self>) -> AnyElement {
         let h = &self.studio.hud;
-        let mut stage = div().relative().w(px(360.)).h(px(202.5)).rounded(px(RADIUS_SM)).overflow_hidden().bg(bg_deep()).border_1().border_color(border());
+        let plan_h = plan_w * 9. / 16.;
+        let mut stage = div().relative().w(px(plan_w)).h(px(plan_h)).rounded(px(RADIUS_SM)).overflow_hidden().bg(bg_deep()).border_1().border_color(border());
         for s in SHAPES.iter() {
             let b = box_of(s, &h.parts);
             let p = h.parts.iter().find(|p| p.id == s.id);
@@ -300,6 +308,17 @@ impl Shell {
             let frame = s.id == "lower_hud";
             let chosen = h.chosen == s.id;
             let fade = p.and_then(|p| p.opacity).unwrap_or(100) as f32 / 100.;
+            let cells = (!hidden && s.cols > 0 && s.rows > 0).then(|| {
+                let mut rows_el = div().size_full().flex().flex_col().gap(px(1.));
+                for _ in 0..s.rows {
+                    let mut r = div().flex_1().w_full().flex().gap(px(1.));
+                    for _ in 0..s.cols {
+                        r = r.child(div().flex_1().h_full().rounded(px(2.)).bg(alpha(tint, 0.40)));
+                    }
+                    rows_el = rows_el.child(r);
+                }
+                rows_el
+            });
             stage = stage.child(
                 div()
                     .absolute()
@@ -307,10 +326,12 @@ impl Shell {
                     .top(gpui::relative(b.y / STAGE[1]))
                     .w(gpui::relative(b.w / STAGE[0]))
                     .h(gpui::relative(b.h / STAGE[1]))
-                    .rounded(px(2.))
+                    .rounded(px(RADIUS_XS))
                     .when(!hidden, |d| d.bg(alpha(tint, if frame { 0.12 } else { 0.34 })).opacity(fade))
+                    .when(!hidden && frame && !chosen, |d| d.border_1().border_color(alpha(tint, 0.30)))
                     .when(hidden, |d| d.border_1().border_color(border_strong()))
-                    .when(chosen, |d| d.border_2().border_color(primary())),
+                    .when(chosen, |d| d.border_2().border_color(primary()))
+                    .children(cells),
             );
         }
         stage
@@ -364,13 +385,18 @@ impl Shell {
                             .id(SharedString::from(format!("hudList{i}")))
                             .flex_1()
                             .min_w_0()
-                            .truncate()
-                            .when(s.inside, |d| d.pl(px(16.)))
-                            .px(px(8.))
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .pl(px(if s.inside { 16. } else { 8. }))
+                            .pr(px(8.))
                             .py(px(4.))
                             .text_size(px(TEXT_SM))
+                            .text_color(if h.chosen == id { text() } else { muted() })
                             .cursor_pointer()
-                            .child(if changed { format!("{} •", part_name(id)) } else { part_name(id) })
+                            .hover(|s| s.text_color(text()))
+                            .child(div().min_w_0().truncate().child(part_name(id)))
+                            .when(changed, |d| d.child(div().size(px(4.)).flex_none().rounded_full().bg(primary())))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.hud_choose(id, cx);
                                 cx.notify();
@@ -383,8 +409,9 @@ impl Shell {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .text_color(if hidden { faint() } else { muted() })
+                            .text_color(if hidden { text() } else { faint() })
                             .cursor_pointer()
+                            .hover(|s| s.text_color(text()))
                             .child(icon(if hidden { "visibility_off" } else { "visibility" }, 16.))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 with_patch(&mut this.studio.hud.parts, id, |p| p.hidden = !p.hidden);
@@ -436,11 +463,15 @@ impl Shell {
         let p = self.studio.hud.parts.iter().find(|p| p.id == chosen).cloned().unwrap_or_default();
         let shifted = p.x.unwrap_or(0) != 0 || p.y.unwrap_or(0) != 0;
         let tint = p.tint.clone();
+        let swatch = tint.as_deref().and_then(from_hex).map_or(white(), |[r, g, b]| gpui::rgb(((r as u32) << 16) | ((g as u32) << 8) | b as u32));
         div()
             .flex()
             .flex_col()
-            .gap(px(10.))
-            .child(div().text_size(px(TEXT_BASE)).font_weight(FontWeight::SEMIBOLD).child(part_name(&chosen)))
+            .gap(px(8.))
+            .pt(px(12.))
+            .border_t_1()
+            .border_color(border())
+            .child(div().font_family(HEAD).text_size(px(TEXT_BASE)).font_weight(FontWeight::SEMIBOLD).child(part_name(&chosen)))
             .child(self.hud_slider("hudScale", L!("Размер"), p.scale.unwrap_or(100), 60, 130, cx, |p, v| p.scale = v))
             .child(self.hud_slider("hudOpacity", L!("Непрозрачность"), p.opacity.unwrap_or(100), 10, 100, cx, |p, v| p.opacity = v))
             .child(
@@ -448,11 +479,12 @@ impl Shell {
                     .flex()
                     .items_center()
                     .gap(px(8.))
+                    .child(div().size(px(24.)).flex_none().rounded(px(RADIUS_XS)).bg(swatch).border_1().border_color(border()))
                     .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(match &tint {
                         Some(t) => L!("Оттенок {0}", t),
                         None => L!("Без оттенка"),
                     }))
-                    .child(div().flex_1().min_w_0().px(px(8.)).py(px(4.)).rounded(px(RADIUS_SM)).border_1().border_color(border()).child(hex))
+                    .child(div().flex_1().min_w_0().px(px(8.)).py(px(4.)).rounded(px(RADIUS_SM)).bg(surface()).border_1().border_color(border()).child(hex))
                     .when(tint.is_some(), |d| {
                         d.child(btn("hudTintOff", Btn::Ghost, Size::Sm, None, L!("Убрать")).on_click(cx.listener(|this, _, _, cx| {
                             let chosen = this.studio.hud.chosen.clone();
@@ -466,6 +498,7 @@ impl Shell {
                 div()
                     .flex()
                     .items_center()
+                    .justify_between()
                     .gap(px(8.))
                     .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(if shifted { L!("Сдвиг {0}, {1}", p.x.unwrap_or(0), p.y.unwrap_or(0)) } else { L!("На своём месте") }))
                     .when(shifted, |d| {
@@ -482,12 +515,13 @@ impl Shell {
             .into_any_element()
     }
 
-    /// HudModal: the plan and the notes on the left, the list and the panel on the right, the build.
-    pub fn studio_hud_body(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    /// HudModal (catalog.css `.hud-room`): 1fr 16:9 plan left, 248px list + panel right, then actions.
+    pub fn studio_hud_body(&mut self, inner_w: f32, cx: &mut Context<Self>) -> AnyElement {
         if !self.studio.hud.read {
             self.hud_read(cx);
         }
-        let plan = self.hud_plan(cx);
+        let plan_w = (inner_w - 248. - 16.).max(320.);
+        let plan = self.hud_plan(plan_w, cx);
         let list = self.hud_list(cx);
         let panel = self.hud_panel(cx);
         let h = &self.studio.hud;
@@ -508,13 +542,14 @@ impl Shell {
         div()
             .flex()
             .flex_col()
-            .gap(px(13.))
+            .gap(px(12.))
             .child(
                 div()
                     .flex()
+                    .items_start()
                     .gap(px(16.))
-                    .child(div().flex().flex_col().gap(px(8.)).flex_none().w(px(360.)).child(plan).child(Shell::studio_note(note)))
-                    .child(div().flex_1().min_w_0().flex().flex_col().gap(px(12.)).child(list).child(panel)),
+                    .child(div().flex_1().min_w_0().flex().flex_col().gap(px(8.)).child(plan).child(Shell::studio_note(note)))
+                    .child(div().w(px(248.)).flex_none().flex().flex_col().gap(px(12.)).child(list).child(panel)),
             )
             .child(Shell::studio_actions().child(install).when(any, |d| {
                 d.child(btn("hudResetBtn", Btn::Ghost, Size::Md, None, L!("Вернуть всё как в игре")).on_click(cx.listener(|this, _, _, cx| {

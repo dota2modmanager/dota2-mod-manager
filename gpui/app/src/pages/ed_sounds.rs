@@ -5,16 +5,17 @@
 //! and 32 bit PCM and float, any rate and channels) and anything else says it cannot be read.
 //! There is no listening to the chosen file yet.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use base64::Engine;
-use gpui::{div, prelude::*, px, AnyElement, Context, Entity, FontWeight, SharedString};
+use gpui::{div, prelude::*, px, AnyElement, Context, Entity, SharedString};
 use serde_json::json;
 
+use super::lib_data::BuiltBy;
 use super::studio::StudioTool;
 use super::widgets::{btn, Btn, Size};
 use crate::chrome::ToastKind;
-use crate::icons::icon;
 use crate::text_input::{self, TextInput};
 use crate::theme::*;
 use crate::{L, Shell};
@@ -310,7 +311,7 @@ impl Shell {
         if let Some(h) = have {
             return h;
         }
-        let input = cx.new(|cx| TextInput::new(L!("Герой, способность или файл"), cx).with_size(13.));
+        let input = cx.new(|cx| TextInput::new(L!("Поиск…"), cx).with_size(13.));
         cx.subscribe(&input, move |this, input, _: &text_input::Changed, cx| {
             let t = input.read(cx).text().to_string();
             if event { this.studio.sounds.event_query = t } else { this.studio.sounds.hero_query = t }
@@ -321,83 +322,63 @@ impl Shell {
         input
     }
 
-    fn sounds_heroes(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    fn sounds_heroes(&mut self, inner_w: f32, cx: &mut Context<Self>) -> AnyElement {
         let filter = self.sounds_filter(false, cx);
         let q = self.studio.sounds.hero_query.trim().to_lowercase();
-        let shown: Vec<(String, String, String, bool)> = self.studio.sounds.heroes.iter().filter(|h| q.is_empty() || h.name.to_lowercase().contains(&q) || h.id.contains(&q)).map(|h| (h.id.clone(), h.hero.clone(), h.name.clone(), h.game)).collect();
-        let mut wrap = div().flex().flex_wrap().gap(px(8.));
-        for (id, hero, name, game) in shown {
-            let pic: AnyElement = if game {
-                div().size_full().flex().items_center().justify_center().bg(bg_deep()).child(icon("graphic_eq", 26.).text_color(muted())).into_any_element()
-            } else {
-                let p = self.portrait(&hero, cx);
-                crate::cover_of(p, gpui::Corners::all(px(RADIUS_SM)))
-            };
-            let h = id.clone();
-            wrap = wrap.child(
-                div()
-                    .id(SharedString::from(format!("soundHero-{id}")))
-                    .w(px(78.))
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(px(3.))
-                    .cursor_pointer()
-                    .hover(|s| s.opacity(0.85))
-                    .child(div().w(px(78.)).h(px(96.)).rounded(px(RADIUS_SM)).overflow_hidden().child(pic))
-                    .child(div().w_full().text_center().truncate().text_size(px(TEXT_XS)).child(name))
-                    .on_click(cx.listener(move |this, _, _, cx| this.sounds_hero(h.clone(), cx))),
-            );
-        }
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(12.))
-            .child(div().px(px(10.)).py(px(6.)).rounded(px(RADIUS_SM)).border_1().border_color(border()).child(filter))
-            .child(div().id("soundHeroes").max_h(px(460.)).overflow_y_scroll().child(wrap))
-            .into_any_element()
+        let shown: Vec<(String, String, String, bool)> = self
+            .studio
+            .sounds
+            .heroes
+            .iter()
+            .filter(|h| q.is_empty() || h.name.to_lowercase().contains(&q) || h.id.contains(&q))
+            .map(|h| (h.id.clone(), h.hero.clone(), h.name.clone(), h.game))
+            .collect();
+        let marked: HashSet<String> = self
+            .lib
+            .extras
+            .values()
+            .filter_map(|e| if let Some(BuiltBy::Sounds(h)) = &e.built_by { Some(h.clone()) } else { None })
+            .collect();
+        self.studio_hero_grid("soundHero", inner_w, filter, &shown, &marked, "graphic_eq", cx, |this, id, cx| this.sounds_hero(id, cx))
     }
 
     fn sounds_one(&mut self, hero: String, cx: &mut Context<Self>) -> AnyElement {
         let filter = self.sounds_filter(true, cx);
+        let (hero_key, name, is_game) = self
+            .studio
+            .sounds
+            .heroes
+            .iter()
+            .find(|h| h.id == hero)
+            .map_or((hero.clone(), hero.clone(), false), |h| (h.hero.clone(), h.name.clone(), h.game));
+        let portrait = if is_game { None } else { self.portrait(&hero_key, cx) };
+        let head = self.studio_hero_head(portrait, is_game, name, "soundBack", cx, |this, cx| {
+            let s = &mut this.studio.sounds;
+            s.hero_req = s.hero_req.wrapping_add(1);
+            s.hero = None;
+            s.event = None;
+            cx.notify();
+        });
         let s = &self.studio.sounds;
-        let name = s.heroes.iter().find(|h| h.id == hero).map_or(hero.clone(), |h| h.name.clone());
         let q = s.event_query.trim().to_lowercase();
         let shown: Vec<&(String, u32)> = s.events.iter().filter(|e| q.is_empty() || e.0.to_lowercase().contains(&q)).collect();
         let count = if shown.len() == s.events.len() { s.events.len().to_string() } else { format!("{} / {}", shown.len(), s.events.len()) };
         let has: Vec<&str> = s.edits.iter().map(|e| e.event.as_str()).collect();
-        let mut events = div().flex().flex_wrap().gap(px(6.));
+        let mut events = div().flex().flex_wrap().gap(px(4.)).py(px(4.));
         for (i, (e, _)) in shown.iter().enumerate() {
             let on = s.event.as_deref() == Some(e.as_str());
             let (full, mark) = (e.clone(), has.contains(&e.as_str()));
             events = events.child(
-                div()
-                    .id(SharedString::from(format!("soundEvent{i}")))
-                    .flex()
-                    .items_center()
-                    .gap(px(4.))
-                    .px(px(10.))
-                    .py(px(4.))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(if on { primary() } else { border() })
-                    .when(on, |d| d.bg(primary_dim()))
-                    .text_size(px(TEXT_SM))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(surface_hover()))
-                    .when(mark, |d| d.child(icon("graphic_eq", 14.)))
-                    .child(event_label(e))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.studio.sounds.event = Some(full.clone());
-                        cx.notify();
-                    })),
+                Shell::studio_style_btn(SharedString::from(format!("soundEvent{i}")), on, event_label(e), mark.then_some("graphic_eq")).on_click(cx.listener(move |this, _, _, cx| {
+                    this.studio.sounds.event = Some(full.clone());
+                    cx.notify();
+                })),
             );
         }
         let shares = s.event.as_ref().and_then(|ev| s.events.iter().find(|e| &e.0 == ev)).map_or(0, |e| e.1);
         let (layer, volume, busy, ready) = (s.layer, s.volume, s.busy, s.event.is_some() && s.file.is_some());
         let file_label = s.file.as_ref().map(|f| format!("{} · {:.1} {}", f.name, f.seconds, L!("с")));
         let has_file = s.file.is_some();
-        let mode_btn = |id: &'static str, label: String, on: bool| btn(id, if on { Btn::Primary } else { Btn::Plain }, Size::Sm, None, label);
         let install = if busy {
             Shell::studio_busy_btn("soundInstallBtn", L!("Собираю…")).into_any_element()
         } else {
@@ -410,69 +391,74 @@ impl Shell {
             .flex()
             .flex_col()
             .gap(px(12.))
-            .child(btn("soundBack", Btn::Ghost, Size::Sm, Some("arrow_back"), name).on_click(cx.listener(|this, _, _, cx| {
-                let s = &mut this.studio.sounds;
-                s.hero_req = s.hero_req.wrapping_add(1);
-                s.hero = None;
-                s.event = None;
-                cx.notify();
-            })))
-            .child(div().text_size(px(TEXT_SM)).font_weight(FontWeight::SEMIBOLD).child(format!("{} {count}", L!("Звук"))))
-            .child(div().px(px(10.)).py(px(6.)).rounded(px(RADIUS_SM)).border_1().border_color(border()).child(filter))
-            .child(div().id("soundEvents").max_h(px(180.)).overflow_y_scroll().child(events));
-        if shown.is_empty() {
-            col = col.child(Shell::studio_note(L!("Ничего не нашлось")));
-        }
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(head)
+                    .child(Shell::studio_side_label(L!("Звук"), Some(count)))
+                    .child(Shell::studio_search_box(filter))
+                    .child(div().id("soundEvents").max_h(px(180.)).overflow_y_scroll().child(events))
+                    .when(shown.is_empty(), |d| d.child(div().text_size(px(TEXT_SM)).text_color(muted()).child(L!("Ничего не нашлось")))),
+            );
         if self.studio.sounds.event.is_some() {
-            col = col
-                .child(div().text_size(px(TEXT_SM)).font_weight(FontWeight::SEMIBOLD).child(L!("Файл")))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(10.))
-                        .child(btn("soundFileBtn", Btn::Plain, Size::Md, Some("audio_file"), if has_file { L!("Другой файл…") } else { L!("Выбрать файл…") }).on_click(cx.listener(|this, _, _, cx| this.sounds_choose(cx))))
-                        .children(file_label.map(|l| div().flex_1().min_w_0().truncate().text_size(px(TEXT_SM)).text_color(muted()).child(l))),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .gap(px(8.))
-                        .child(mode_btn("soundReplace", L!("Вместо звука игры"), !layer).on_click(cx.listener(|this, _, _, cx| {
-                            this.studio.sounds.layer = false;
-                            cx.notify();
-                        })))
-                        .child(mode_btn("soundLayer", L!("Поверх звука игры"), layer).on_click(cx.listener(|this, _, _, cx| {
-                            this.studio.sounds.layer = true;
-                            cx.notify();
-                        }))),
-                )
-                .when(!layer && shares > 0, |d| d.child(Shell::studio_note(L!("Этот файл игры звучит ещё в событиях: {0}. Новый звук заменит его и там", shares))))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(4.))
-                        .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(format!("{} {}%", L!("Громкость"), (volume * 100.).round() as u32)))
-                        .child(self.slider("soundVolume", (volume - 0.05) / 0.95, busy, cx, |this, x, _, cx| {
-                            this.studio.sounds.volume = volume_at(x);
-                            cx.notify();
-                        })),
-                );
+            col = col.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(Shell::studio_side_label(L!("Файл"), None))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .flex_wrap()
+                            .gap(px(12.))
+                            .child(btn("soundFileBtn", Btn::Plain, Size::Md, Some("audio_file"), if has_file { L!("Другой файл…") } else { L!("Выбрать файл…") }).on_click(cx.listener(|this, _, _, cx| this.sounds_choose(cx))))
+                            .children(file_label.map(|l| div().flex_1().min_w_0().truncate().text_size(px(TEXT_SM)).text_color(muted()).child(l))),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap(px(8.))
+                            .child(Shell::studio_style_btn("soundReplace".into(), !layer, L!("Вместо звука игры"), None).on_click(cx.listener(|this, _, _, cx| {
+                                this.studio.sounds.layer = false;
+                                cx.notify();
+                            })))
+                            .child(Shell::studio_style_btn("soundLayer".into(), layer, L!("Поверх звука игры"), None).on_click(cx.listener(|this, _, _, cx| {
+                                this.studio.sounds.layer = true;
+                                cx.notify();
+                            }))),
+                    )
+                    .when(!layer && shares > 0, |d| d.child(div().text_size(px(TEXT_XS)).text_color(muted()).child(L!("Этот файл игры звучит ещё в событиях: {0}. Новый звук заменит его и там", shares))))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(4.))
+                            .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(format!("{} {}%", L!("Громкость"), (volume * 100.).round() as u32)))
+                            .child(self.slider("soundVolume", (volume - 0.05) / 0.95, busy, cx, |this, x, _, cx| {
+                                this.studio.sounds.volume = volume_at(x);
+                                cx.notify();
+                            })),
+                    ),
+            );
         }
         col = col.child(Shell::studio_actions().child(install));
         let s = &self.studio.sounds;
         if !s.edits.is_empty() {
-            let mut list = div().flex().flex_col().gap(px(6.)).child(div().text_size(px(TEXT_SM)).font_weight(FontWeight::SEMIBOLD).child(L!("Уже стоят")));
+            let mut list = div().flex().flex_col().gap(px(8.)).child(Shell::studio_side_label(L!("Уже стоят"), None));
             for (i, e) in s.edits.iter().enumerate() {
                 let ev = e.event.clone();
                 list = list.child(
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(10.))
+                        .gap(px(8.))
                         .child(div().flex_1().min_w_0().truncate().text_size(px(TEXT_SM)).child(event_label(&e.event)))
-                        .child(div().flex_1().min_w_0().truncate().text_size(px(TEXT_XS)).text_color(muted()).child(format!("{} · {}", e.name, if e.layer { L!("поверх") } else { L!("вместо") })))
+                        .child(div().flex_1().min_w_0().truncate().text_size(px(TEXT_SM)).text_color(muted()).child(format!("{} · {}", e.name, if e.layer { L!("поверх") } else { L!("вместо") })))
                         .child(
                             btn(SharedString::from(format!("soundRemove{i}")), Btn::Ghost, Size::Xs, Some("delete"), String::new())
                                 .when(busy, |d| d.opacity(0.45))
@@ -485,13 +471,13 @@ impl Shell {
         col.into_any_element()
     }
 
-    pub fn studio_sounds_body(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub fn studio_sounds_body(&mut self, inner_w: f32, cx: &mut Context<Self>) -> AnyElement {
         if !self.studio.sounds.read {
             self.sounds_read(cx);
         }
         let main = match self.studio.sounds.hero.clone() {
             Some(h) => self.sounds_one(h, cx),
-            None => self.sounds_heroes(cx),
+            None => self.sounds_heroes(inner_w, cx),
         };
         div().flex().flex_col().gap(px(13.)).child(main).child(Shell::studio_note(L!("Звук собирает компилятор Valve из Dota 2 Workshop Tools, бесплатного DLC в Steam. Один файл до 30 секунд, громкий приводится к уровню звуков игры."))).into_any_element()
     }

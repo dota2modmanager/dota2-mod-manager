@@ -8,7 +8,7 @@ use base64::Engine;
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, SharedString};
 use serde_json::{json, Value};
 
-use super::studio::{clock, songs_words};
+use super::studio::clock;
 use super::widgets::{btn, check_box, Btn, Size};
 use crate::chrome::ToastKind;
 use crate::icons::icon;
@@ -323,38 +323,48 @@ impl Shell {
     }
 
     fn studio_music_row(&mut self, i: usize, s: &Song, cx: &mut Context<Self>) -> AnyElement {
+        // workshop-windows.css .music-fight.on (#ffb4a2 / #e5533d) and .music-fight.roshan.on (#c9b8ff / #8a63ff)
         let role_btn = |id: String, ic: &'static str, label: String, on: bool, role: Role, cx: &mut Context<Self>| {
+            let roshan = role == Role::Roshan;
             let to = if on { Role::Calm } else { role };
+            let (fg, brd, bg) = if !on {
+                (faint(), border(), gpui::rgba(0))
+            } else if roshan {
+                (gpui::rgb(0xc9b8ff), mix(gpui::rgb(0x8a63ff), 0.60, border()), alpha(gpui::rgb(0x8a63ff), 0.16))
+            } else {
+                (gpui::rgb(0xffb4a2), mix(gpui::rgb(0xe5533d), 0.60, border()), alpha(gpui::rgb(0xe5533d), 0.14))
+            };
             div()
                 .id(SharedString::from(id))
-                .h(px(26.))
-                .px(px(10.))
+                .py(px(2.))
+                .px(px(8.))
                 .flex()
                 .items_center()
-                .gap(px(5.))
+                .gap(px(4.))
                 .rounded_full()
                 .border_1()
-                .border_color(border())
+                .border_color(brd)
+                .bg(bg)
                 .text_size(px(TEXT_XS))
-                .text_color(if on { primary() } else { muted() })
-                .when(on, |d| d.bg(primary_dim()))
+                .text_color(fg)
                 .cursor_pointer()
-                .child(icon(ic, 14.))
+                .when(!on, |d| d.hover(|s| s.text_color(text()).border_color(border_strong())))
+                .child(icon(ic, 13.))
                 .child(label)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if !this.studio.music.building && let Some(s) = this.studio.music.songs.get_mut(i) {
-                            s.role = to.clone();
-                            this.studio.music.dirty = true;
-                        }
-                        cx.notify();
-                    }))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if !this.studio.music.building && let Some(s) = this.studio.music.songs.get_mut(i) {
+                        s.role = to.clone();
+                        this.studio.music.dirty = true;
+                    }
+                    cx.notify();
+                }))
         };
         div()
             .flex()
             .items_center()
-            .gap(px(10.))
-            .px(px(12.))
-            .py(px(8.))
+            .gap(px(8.))
+            .py(px(4.))
+            .px(px(8.))
             .rounded(px(RADIUS_SM))
             .bg(surface())
             .border_1()
@@ -362,18 +372,18 @@ impl Shell {
             .child(div().flex_1().min_w_0().truncate().text_size(px(TEXT_SM)).font_weight(FontWeight::MEDIUM).child(s.name.clone()))
             .child(role_btn(format!("musicFight{i}"), "swords", L!("Для драк"), s.role == Role::Fight, Role::Fight, cx))
             .child(role_btn(format!("musicRoshan{i}"), "pets", L!("Для Рошана"), s.role == Role::Roshan, Role::Roshan, cx))
-            .child(div().w(px(40.)).text_size(px(TEXT_XS)).text_color(faint()).child(if s.id.is_some() { clock(s.seconds) } else { String::new() }).when(s.id.is_none(), |d| d.child(icon("progress_activity", 14.))))
+            .child(div().w(px(36.)).text_right().text_size(px(TEXT_XS)).text_color(muted()).child(if s.id.is_some() { clock(s.seconds) } else { String::new() }).when(s.id.is_none(), |d| d.child(icon("progress_activity", 14.))))
             .child(
                 div()
                     .id(SharedString::from(format!("musicRemove{i}")))
-                    .size(px(24.))
+                    .size(px(28.))
                     .flex()
                     .items_center()
                     .justify_center()
                     .rounded_full()
                     .text_color(muted())
                     .cursor_pointer()
-                    .hover(|s| s.bg(alpha(danger(), 0.85)).text_color(white()))
+                    .hover(|s| s.bg(surface()).text_color(text()))
                     .child(icon("close", 16.))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if !this.studio.music.building && i < this.studio.music.songs.len() {
@@ -397,13 +407,13 @@ impl Shell {
         let pending = songs.iter().filter(|s| s.id.is_none()).count();
         let total: f64 = songs.iter().map(|s| s.seconds).sum();
         let none = gives_back(&songs, menu, game);
-        let mut list = div().flex().flex_col().gap(px(6.));
+        let mut list = div().id("musicList").flex().flex_col().gap(px(4.)).max_h(px(300.)).overflow_y_scroll();
         for (i, s) in songs.iter().enumerate() {
             list = list.child(self.studio_music_row(i, s, cx));
         }
         if songs.is_empty() {
             list = list.child(
-                div().flex().items_center().justify_center().gap(px(8.)).py(px(18.)).text_size(px(TEXT_SM)).text_color(muted()).child(icon("library_music", 20.)).child(L!("Пока пусто: добавь MP3, WAV, FLAC или OGG")),
+                div().flex().items_center().justify_center().gap(px(8.)).p(px(16.)).text_size(px(TEXT_SM)).text_color(faint()).child(icon("library_music", 20.)).child(L!("Пока пусто: добавь MP3, WAV, FLAC или OGG")),
             );
         }
         let place = |id: &'static str, label: String, on: bool, set: fn(&mut Shell, bool), cx: &mut Context<Self>| {
@@ -434,6 +444,12 @@ impl Shell {
                 .when(dirty, |d| d.on_click(cx.listener(|this, _, _, cx| this.studio_music_install(cx))))
                 .into_any_element()
         };
+        let total_clock = clock(total);
+        let summary = if total_clock.is_empty() {
+            L!("Песен: {0}", songs.len())
+        } else {
+            format!("{} · {total_clock}", L!("Песен: {0}", songs.len()))
+        };
         div()
             .flex()
             .flex_col()
@@ -448,14 +464,14 @@ impl Shell {
                             .when(building || pending > 0, |d| d.opacity(0.45))
                             .on_click(cx.listener(|this, _, _, cx| this.studio_music_add(cx))),
                     )
-                    .when(!songs.is_empty(), |d| d.child(div().text_size(px(TEXT_SM)).text_color(muted()).child(format!("{} · {}", songs_words(songs.len()), clock(total))))),
+                    .when(!songs.is_empty(), |d| d.child(div().text_size(px(TEXT_SM)).text_color(muted()).child(summary))),
             )
             .child(list)
             .child(
                 div()
                     .flex()
                     .flex_wrap()
-                    .gap(px(18.))
+                    .gap(px(16.))
                     .child(place("musicMenu", L!("В главном меню"), menu, |this, v| this.studio.music.menu = v, cx))
                     .child(place("musicGame", L!("В матче, в спокойные минуты"), game, |this, v| this.studio.music.game = v, cx)),
             )

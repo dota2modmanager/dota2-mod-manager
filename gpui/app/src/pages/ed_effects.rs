@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use gpui::{div, prelude::*, px, AnyElement, Context, Entity, FontWeight, SharedString, Window};
+use gpui::{div, img, prelude::*, px, AnyElement, Context, Entity, FontWeight, ObjectFit, SharedString, Window};
 use serde_json::{json, Map, Value};
 
 use super::pref3d::Place;
@@ -387,33 +387,55 @@ impl Shell {
         cx.notify();
     }
 
-    /// A line of a list: the name, and the folder under it.
+    /// A line of a list: the name, optional leading icon, optional modified dot, and folder under it.
     #[allow(clippy::too_many_arguments)]
-    fn fx_row(&self, id: SharedString, label: String, small: String, on: bool, depth: u32, f: impl Fn(&mut Shell, &mut Context<Shell>) + 'static, cx: &mut Context<Self>) -> AnyElement {
+    fn fx_row(&self, id: SharedString, label: String, small: String, on: bool, depth: u32, marked: bool, lead: Option<&'static str>, f: impl Fn(&mut Shell, &mut Context<Shell>) + 'static, cx: &mut Context<Self>) -> AnyElement {
+        let pl = match depth {
+            0 => 8.,
+            1 => 16.,
+            _ => 24.,
+        };
         div()
             .id(id)
             .flex()
-            .flex_col()
-            .pl(px(10. + 12. * depth as f32))
-            .pr(px(10.))
-            .py(px(6.))
-            .rounded(px(RADIUS_SM))
-            .when(on, |d| d.bg(primary_dim()))
+            .items_center()
+            .gap(px(8.))
+            .pl(px(pl))
+            .pr(px(8.))
+            .py(px(4.))
+            .rounded(px(RADIUS_XS))
+            .when(on, |d| d.bg(surface()))
+            .text_color(if on { text() } else { muted() })
             .cursor_pointer()
-            .hover(|s| s.bg(surface_hover()))
-            .child(div().min_w_0().truncate().text_size(px(TEXT_SM)).child(label))
-            .when(!small.is_empty(), |d| d.child(div().min_w_0().truncate().text_size(px(TEXT_XS)).text_color(faint()).child(small)))
+            .hover(|s| s.bg(surface()).text_color(text()))
+            .when_some(lead, |d, ic| d.child(div().size(px(24.)).flex_none().rounded(px(RADIUS_XS)).flex().items_center().justify_center().child(icon(ic, 16.))))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(div().min_w_0().truncate().text_size(px(TEXT_SM)).child(label))
+                            .when(marked, |d| d.child(div().size(px(4.)).flex_none().rounded_full().bg(primary()))),
+                    )
+                    .when(!small.is_empty(), |d| d.child(div().min_w_0().truncate().text_size(px(TEXT_XS)).text_color(faint()).child(small))),
+            )
             .on_click(cx.listener(move |this, _, _, cx| f(this, cx)))
             .into_any_element()
     }
 
     fn fx_back(&self, id: &'static str, label: String, cx: &mut Context<Self>, f: impl Fn(&mut Shell, &mut Context<Shell>) + 'static) -> AnyElement {
-        btn(id, Btn::Ghost, Size::Sm, Some("arrow_back"), label).on_click(cx.listener(move |this, _, _, cx| f(this, cx))).into_any_element()
+        btn(id, Btn::Ghost, Size::Sm, Some("arrow_back"), label).self_start().on_click(cx.listener(move |this, _, _, cx| f(this, cx))).into_any_element()
     }
 
     /// The left column: the search, or the systems of the open effect.
     fn fx_list(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let mut col = div().flex().flex_col().gap(px(4.));
+        let mut col = div().flex().flex_col().gap(px(8.));
         if let Some(o) = &self.studio.fx.open {
             let ability = o.path.starts_with("ability:");
             let chosen = self.studio.fx.chosen.clone();
@@ -432,16 +454,16 @@ impl Shell {
                 this.fx_search(q, cx);
                 cx.notify();
             }));
+            let mut list = div().id("fxSystems").flex().flex_col().max_h(px(440.)).overflow_y_scroll();
             for (i, (p, name, depth)) in rows.into_iter().enumerate() {
                 let on = chosen == p;
-                let name = if marks[i] { format!("{name} •") } else { name };
-                col = col.child(self.fx_row(SharedString::from(format!("fxSys{i}")), name, String::new(), on, depth, move |this, cx| {
+                list = list.child(self.fx_row(SharedString::from(format!("fxSys{i}")), name, String::new(), on, depth, marks[i], None, move |this, cx| {
                     this.studio.fx.chosen = p.clone();
                     this.fx_sync_hex(cx);
                     cx.notify();
                 }, cx));
             }
-            return col.into_any_element();
+            return col.child(list).into_any_element();
         }
         if self.studio.fx.search.is_none() {
             let input = cx.new(|cx| TextInput::new(L!("Герой, способность или файл"), cx).with_size(13.));
@@ -455,27 +477,33 @@ impl Shell {
             self.studio.fx.search = Some(input);
         }
         let search = self.studio.fx.search.clone().unwrap();
-        col = col.child(div().px(px(10.)).py(px(6.)).rounded(px(RADIUS_SM)).border_1().border_color(border()).child(search));
+        col = col.child(div().h(px(32.)).px(px(12.)).flex().items_center().rounded(px(RADIUS_SM)).bg(surface()).border_1().border_color(border()).child(div().flex_1().min_w_0().child(search)));
         let q = self.studio.fx.query.trim().to_lowercase();
         let fx = &self.studio.fx;
-        let files = |paths: &[String], this: &Shell, col: Div2, cx: &mut Context<Self>| {
-            let mut col = col;
+        let files = |paths: &[String], this: &Shell, cx: &mut Context<Self>| {
+            let mut ul = div().id("fxFiles").flex().flex_col().max_h(px(440.)).overflow_y_scroll();
             for (i, p) in paths.iter().enumerate() {
                 let path = p.clone();
-                col = col.child(this.fx_row(SharedString::from(format!("fxFile{i}")), last(p), folder(p), false, 0, move |this, cx| this.fx_load(path.clone(), cx), cx));
+                ul = ul.child(this.fx_row(SharedString::from(format!("fxFile{i}")), last(p), folder(p), false, 0, false, None, move |this, cx| this.fx_load(path.clone(), cx), cx));
             }
-            col
+            ul
         };
         if !q.is_empty() {
             let shown: Vec<(String, String)> = fx.heroes.iter().filter(|h| h.1.to_lowercase().contains(&q) || h.0.contains(&q)).cloned().collect();
             let (hits, results) = (fx.hits.clone(), fx.results.clone());
             col = self.fx_heroes(col, shown, cx);
-            for (i, (hero, ability, name)) in hits.iter().enumerate() {
-                let who = self.studio.fx.heroes.iter().find(|h| &h.0 == hero).map(|h| h.1.clone()).unwrap_or_default();
-                let (hero, ability) = (hero.clone(), ability.clone());
-                col = col.child(self.fx_row(SharedString::from(format!("fxHit{i}")), name.clone(), who, false, 0, move |this, cx| this.fx_hit(hero.clone(), ability.clone(), cx), cx));
+            if !hits.is_empty() {
+                let mut ul = div().flex().flex_col();
+                for (i, (hero, ability, name)) in hits.iter().enumerate() {
+                    let who = self.studio.fx.heroes.iter().find(|h| &h.0 == hero).map(|h| h.1.clone()).unwrap_or_default();
+                    let (hero, ability) = (hero.clone(), ability.clone());
+                    ul = ul.child(self.fx_row(SharedString::from(format!("fxHit{i}")), name.clone(), who, false, 0, false, None, move |this, cx| this.fx_hit(hero.clone(), ability.clone(), cx), cx));
+                }
+                col = col.child(ul);
             }
-            col = files(&results, self, col, cx);
+            if !results.is_empty() {
+                col = col.child(files(&results, self, cx));
+            }
             if results.is_empty() && hits.is_empty() {
                 col = col.child(Shell::studio_note(L!("Ничего не нашлось")));
             }
@@ -488,54 +516,64 @@ impl Shell {
                 move |this, cx| if in_group { this.fx_group(None, cx) } else { this.fx_hero(None, None, cx) }
             }));
             if let Some(g) = group {
-                col = files(&g.paths, self, col, cx);
+                col = col.child(files(&g.paths, self, cx));
             } else {
+                let mut ul = div().id("fxGroups").flex().flex_col().max_h(px(440.)).overflow_y_scroll();
                 for (i, g) in groups.iter().enumerate() {
                     let id = g.id.clone();
-                    col = col.child(self.fx_row(SharedString::from(format!("fxGroup{i}")), g.title(), String::new(), false, 0, move |this, cx| this.fx_group(Some(id.clone()), cx), cx));
+                    let lead = if g.kind == "items" { "shield" } else { "auto_awesome" };
+                    ul = ul.child(self.fx_row(SharedString::from(format!("fxGroup{i}")), g.title(), String::new(), false, 0, false, Some(lead), move |this, cx| this.fx_group(Some(id.clone()), cx), cx));
                 }
                 if groups.is_empty() {
-                    col = col.child(Shell::studio_note(L!("У этого героя не нашлось своих эффектов")));
+                    ul = ul.child(Shell::studio_note(L!("У этого героя не нашлось своих эффектов")));
                 }
+                col = col.child(ul);
             }
         } else {
             let saved = fx.saved.clone();
             let heroes = fx.heroes.clone();
             if !saved.is_empty() {
-                col = col.child(div().px(px(10.)).pt(px(6.)).text_size(px(TEXT_XS)).text_color(faint()).child(L!("Уже изменённые")));
+                col = col.child(div().text_size(px(TEXT_SM)).text_color(muted()).child(L!("Уже изменённые")));
+                let mut ul = div().flex().flex_col();
                 for (i, (p, name)) in saved.into_iter().enumerate() {
-                    col = col.child(self.fx_row(SharedString::from(format!("fxSaved{i}")), name, String::new(), false, 0, move |this, cx| this.fx_load(p.clone(), cx), cx));
+                    ul = ul.child(self.fx_row(SharedString::from(format!("fxSaved{i}")), name, String::new(), false, 0, false, None, move |this, cx| this.fx_load(p.clone(), cx), cx));
                 }
+                col = col.child(ul);
             }
             col = self.fx_heroes(col, heroes, cx);
         }
         col.into_any_element()
     }
 
-    /// The heroes as chips (the web shows their portraits; there are names here).
-    fn fx_heroes(&self, col: Div2, heroes: Vec<(String, String)>, cx: &mut Context<Self>) -> Div2 {
+    /// catalog.css `.fx-heroes` / `.fx-hero`: 4-column grid of 16:10 hero portraits.
+    fn fx_heroes(&mut self, col: Div2, heroes: Vec<(String, String)>, cx: &mut Context<Self>) -> Div2 {
         if heroes.is_empty() {
             return col;
         }
-        let mut wrap = div().flex().flex_wrap().gap(px(5.)).py(px(4.));
+        let mut grid = div().grid().grid_cols(4).gap(px(4.));
         for (hero, name) in heroes {
+            let pic = self.portrait(&hero, cx);
             let h = hero.clone();
-            wrap = wrap.child(
+            grid = grid.child(
                 div()
                     .id(SharedString::from(format!("fxHero-{hero}")))
-                    .px(px(8.))
-                    .py(px(3.))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(border())
-                    .text_size(px(TEXT_XS))
+                    .h(px(40.))
+                    .rounded(px(RADIUS_XS))
+                    .overflow_hidden()
+                    .bg(surface())
+                    .flex()
+                    .items_center()
+                    .justify_center()
                     .cursor_pointer()
-                    .hover(|s| s.bg(surface_hover()))
-                    .child(name)
+                    .hover(|s| s.border_2().border_color(border_strong()))
+                    .child(match pic {
+                        Some(p) => img(p).size_full().object_fit(ObjectFit::Cover).into_any_element(),
+                        None => div().px(px(3.)).truncate().text_size(px(TEXT_XS)).text_color(muted()).child(name).into_any_element(),
+                    })
                     .on_click(cx.listener(move |this, _, _, cx| this.fx_hero(Some(h.clone()), None, cx))),
             );
         }
-        col.child(wrap)
+        col.child(div().id("fxHeroes").max_h(px(440.)).overflow_y_scroll().child(grid))
     }
 
     /// effects.ts showHit: the hero, then the ability's line.
@@ -562,7 +600,7 @@ impl Shell {
             .into_any_element()
     }
 
-    /// EffectModal Controls: four sliders, the colour, the items, the build.
+    /// EffectModal Controls: four sliders in a 2x2 grid, the colour row, and the items switch.
     fn fx_controls(&mut self, cx: &mut Context<Self>) -> AnyElement {
         if self.studio.fx.hex.is_none() {
             let input = cx.new(|cx| TextInput::new("#FFAF00", cx).with_size(13.));
@@ -583,39 +621,35 @@ impl Shell {
             self.fx_sync_hex(cx);
         }
         let hex = self.studio.fx.hex.clone().unwrap();
-        let (tint, changed, busy, installed) = {
-            let fx = &self.studio.fx;
-            (fx.edits.get(&fx.chosen).and_then(|e| e.tint.clone()), !fx.edits.is_empty(), fx.busy, fx.installed)
-        };
-        let same = self.fx_same();
+        let tint = self.studio.fx.edits.get(&self.studio.fx.chosen).and_then(|e| e.tint.clone());
+        let swatch = tint.as_deref().and_then(from_hex).map_or(white(), |[r, g, b]| gpui::rgb(((r as u32) << 16) | ((g as u32) << 8) | b as u32));
         let (variants, items) = self.studio.fx.open.as_ref().map_or((0, false), |o| (o.variants, o.items));
-        let install = if busy == Busy::Build {
-            Shell::studio_busy_btn("fxInstallBtn", L!("Собираю…")).into_any_element()
-        } else {
-            let ready = changed && !same;
-            btn("fxInstallBtn", Btn::Primary, Size::Md, Some("download"), if installed { L!("Обновить") } else { L!("Поставить") })
-                .when(!ready, |d| d.opacity(0.45))
-                .when(ready, |d| d.on_click(cx.listener(|this, _, _, cx| this.fx_install(cx))))
-                .into_any_element()
-        };
         div()
             .flex()
             .flex_col()
             .gap(px(12.))
-            .child(self.fx_slider("fxSize", L!("Размер"), Field::Size, cx))
-            .child(self.fx_slider("fxCount", L!("Количество"), Field::Count, cx))
-            .child(self.fx_slider("fxLife", L!("Время жизни"), Field::Life, cx))
-            .child(self.fx_slider("fxSpeed", L!("Скорость"), Field::Speed, cx))
+            .child(
+                div()
+                    .grid()
+                    .grid_cols(2)
+                    .gap_x(px(16.))
+                    .gap_y(px(8.))
+                    .child(self.fx_slider("fxSize", L!("Размер"), Field::Size, cx))
+                    .child(self.fx_slider("fxCount", L!("Количество"), Field::Count, cx))
+                    .child(self.fx_slider("fxLife", L!("Время жизни"), Field::Life, cx))
+                    .child(self.fx_slider("fxSpeed", L!("Скорость"), Field::Speed, cx)),
+            )
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(10.))
+                    .child(div().size(px(24.)).flex_none().rounded(px(RADIUS_XS)).bg(swatch).border_1().border_color(border()))
                     .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(match &tint {
                         Some(t) => L!("Цвет {0}", t),
                         None => L!("Свой цвет эффекта"),
                     }))
-                    .child(div().flex_1().min_w_0().px(px(8.)).py(px(4.)).rounded(px(RADIUS_SM)).border_1().border_color(border()).child(hex))
+                    .child(div().w(px(110.)).px(px(8.)).py(px(4.)).rounded(px(RADIUS_SM)).bg(surface()).border_1().border_color(border()).child(hex))
                     .when(tint.is_some(), |d| {
                         d.child(btn("fxTintOff", Btn::Ghost, Size::Sm, None, L!("Убрать")).on_click(cx.listener(|this, _, _, cx| {
                             let fx = &mut this.studio.fx;
@@ -634,6 +668,7 @@ impl Shell {
                         .items_center()
                         .gap(px(8.))
                         .text_size(px(TEXT_SM))
+                        .text_color(muted())
                         .cursor_pointer()
                         .child(check_box(items, false))
                         .child(L!("И на версиях от предметов: {0}", variants))
@@ -645,62 +680,102 @@ impl Shell {
                         })),
                 )
             })
-            .child(
-                Shell::studio_actions().child(install).when(changed, |d| {
-                    d.child(btn("fxResetBtn", Btn::Ghost, Size::Md, None, L!("Вернуть всё как в игре")).on_click(cx.listener(|this, _, _, cx| {
-                        this.studio.fx.edits.clear();
-                        this.fx_sync_hex(cx);
-                        cx.notify();
-                    })))
-                }),
-            )
             .into_any_element()
     }
 
-    /// The whole window: the list on the left, what is open on the right.
-    pub fn studio_fx_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (String, AnyElement) {
+    /// The whole window (EffectModal.tsx): 280px list left, 16:9 stage + controls right, actions and
+    /// note along the bottom once an effect is open.
+    pub fn studio_fx_body(&mut self, inner_w: f32, window: &mut Window, cx: &mut Context<Self>) -> (String, AnyElement) {
         if !self.studio.fx.read {
             self.fx_read(cx);
         }
         let title = self.studio.fx.open.as_ref().map_or_else(|| L!("Редактор эффектов"), |o| o.name.clone());
         let list = self.fx_list(cx);
+        let right_w = (inner_w - 280. - 16.).max(260.);
+        let stage_h = (right_w * 9. / 16.).min(380.);
         let open = self.studio.fx.open.as_ref().map(|o| (o.path.clone(), edits_json(&self.studio.fx.edits), self.studio.fx.play));
+        let is_open = open.is_some();
         let right = if let Some(open) = open {
             let (key, blank) = (open.0.clone(), div().into_any_element());
             let stage = self.gate3d(Place::Effects, &key, blank, window, cx, |this, _, window, cx| this.effect3d_stage(open, window, cx));
-            let replay = btn("fxReplay", Btn::Ghost, Size::Sm, Some("replay"), L!("Проиграть ещё раз"));
-            let replay = replay.on_click(cx.listener(|this, _, _, cx| {
-                this.studio.fx.play += 1;
-                cx.notify();
-            }));
+            let replay = div()
+                .id("fxReplay")
+                .size(px(32.))
+                .rounded_full()
+                .bg(surface_hover())
+                .text_color(text())
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .hover(|s| s.bg(state_active()))
+                .child(icon("replay", 18.))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.studio.fx.play += 1;
+                    cx.notify();
+                }));
             let stage = div()
                 .relative()
-                .h(px(260.))
-                .rounded(px(RADIUS_MD))
+                .h(px(stage_h))
+                .rounded(px(RADIUS_SM))
                 .overflow_hidden()
-                .bg(gpui::black())
+                .bg(bg_deep())
                 .child(stage)
-                .child(div().absolute().right_3().bottom_3().child(replay));
+                .child(div().absolute().right(px(8.)).bottom(px(8.)).child(replay));
             div().flex().flex_col().gap(px(12.)).child(stage).child(self.fx_controls(cx)).into_any_element()
         } else {
             let ic = if self.studio.fx.busy == Busy::Load { "progress_activity" } else { "auto_awesome" };
             div()
+                .h(px(stage_h))
+                .rounded(px(RADIUS_SM))
+                .bg(bg_deep())
                 .flex()
+                .flex_col()
                 .items_center()
                 .justify_center()
                 .gap(px(8.))
-                .py(px(30.))
+                .px(px(24.))
                 .text_size(px(TEXT_SM))
-                .text_color(muted())
-                .child(icon(ic, 20.))
-                .child(L!("Герой, способность или файл"))
+                .text_color(faint())
+                .text_center()
+                .child(icon(ic, 26.))
+                .child(L!("Выбери героя и способность слева: эффект заиграет здесь"))
                 .into_any_element()
         };
+        let (changed, busy, installed) = (!self.studio.fx.edits.is_empty(), self.studio.fx.busy, self.studio.fx.installed);
+        let same = self.fx_same();
+        let actions = is_open.then(|| {
+            let install = if busy == Busy::Build {
+                Shell::studio_busy_btn("fxInstallBtn", L!("Собираю…")).into_any_element()
+            } else {
+                let ready = changed && !same;
+                btn("fxInstallBtn", Btn::Primary, Size::Md, Some("download"), if installed { L!("Обновить") } else { L!("Поставить") })
+                    .when(!ready, |d| d.opacity(0.45))
+                    .when(ready, |d| d.on_click(cx.listener(|this, _, _, cx| this.fx_install(cx))))
+                    .into_any_element()
+            };
+            Shell::studio_actions().child(install).when(changed, |d| {
+                d.child(btn("fxResetBtn", Btn::Ghost, Size::Md, None, L!("Вернуть всё как в игре")).on_click(cx.listener(|this, _, _, cx| {
+                    this.studio.fx.edits.clear();
+                    this.fx_sync_hex(cx);
+                    cx.notify();
+                })))
+            })
+        });
         let body = div()
             .flex()
-            .gap(px(16.))
-            .child(div().id("fxList").w(px(250.)).flex_none().h(px(560.)).overflow_y_scroll().child(list))
-            .child(div().flex_1().min_w_0().font_weight(FontWeight::NORMAL).child(right))
+            .flex_col()
+            .gap(px(12.))
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(16.))
+                    .child(div().w(px(280.)).flex_none().child(list))
+                    .child(div().flex_1().min_w_0().font_weight(FontWeight::NORMAL).child(right)),
+            )
+            .children(actions)
+            .when(is_open, |d| d.child(Shell::studio_note(L!("Просмотр примерный: форму спрайтов и следы точно показывает только игра. Эффект заменится везде, где игра его играет."))))
             .into_any_element();
         (title, body)
     }

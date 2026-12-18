@@ -255,36 +255,49 @@ impl Shell {
         let have_file = ui.file.is_some();
         let can = !busy && !encoding && (have_file || ui.installed.is_some());
         let update = ui.installed.is_some() && !have_file;
+        let has_pic = picture.is_some();
+        // catalog.css .background-preview: 448x252 (16:9), centered, bg-deep; empty placeholder hidden once a picture shows
         let preview = div()
             .relative()
-            .w_full()
-            .h(px(220.))
+            .w(px(448.))
+            .max_w_full()
+            .h(px(252.))
+            .mx_auto()
             .rounded(px(RADIUS_MD))
             .overflow_hidden()
-            .bg(bg_elev())
-            .border_1()
-            .border_color(border())
+            .bg(bg_deep())
             .flex()
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(8.))
-            .text_color(muted())
+            .gap(px(4.))
+            .p(px(12.))
+            .text_color(faint())
             .when_some(picture, |d, p| d.child(img(p).absolute().inset_0().size_full().object_fit(ObjectFit::Cover)))
-            .child(icon(if video { "movie" } else { "wallpaper" }, 34.))
-            .child(div().text_size(px(TEXT_SM)).child(name.clone().unwrap_or_else(|| L!("Пока пусто"))))
+            .when(!has_pic, |d| {
+                d.child(icon(if video { "movie" } else { "wallpaper" }, 26.))
+                    .child(div().text_size(px(TEXT_SM)).text_center().child(name.clone().unwrap_or_else(|| L!("Пока пусто"))))
+            })
             .child(div().absolute().inset_0().bg(gpui::rgba(0x000000ff)).opacity(dim));
         let pick = btn("backgroundFileBtn", Btn::Plain, Size::Md, Some("add_photo_alternate"), if name.is_some() { L!("Другой файл…") } else { L!("Выбрать файл…") })
             .when(encoding || busy, |d| d.opacity(0.45))
             .on_click(cx.listener(|this, _, _, cx| this.studio_bg_pick(cx)));
+        let file_row = div()
+            .flex()
+            .items_center()
+            .flex_wrap()
+            .gap(px(12.))
+            .child(pick)
+            .when_some(name, |d, n| d.child(div().flex_1().min_w_0().truncate().text_size(px(TEXT_SM)).text_color(muted()).child(n)));
         let slide = |label: String, id: &'static str, part: f32, cx: &mut Context<Self>, on: fn(&mut Shell, f32)| {
-            div().flex().flex_col().gap(px(6.)).child(div().text_size(px(TEXT_SM)).text_color(muted()).child(label)).child(self.slider(id, part, busy, cx, move |this, x, _, cx| {
+            div().flex().flex_col().gap(px(4.)).child(div().text_size(px(TEXT_SM)).text_color(muted()).child(label)).child(self.slider(id, part, busy, cx, move |this, x, _, cx| {
                 on(this, x);
                 cx.notify();
             }))
         };
         let dim_row = slide(format!("{} {}%", L!("Затемнение"), (dim * 100.).round() as i32), "backgroundDim", dim / 0.9, cx, |this, x| this.studio.bg.dim = dim_at(x));
         let blur_row = slide(format!("{} {}", L!("Размытие"), blur), "backgroundBlur", blur as f32 / 20., cx, |this, x| this.studio.bg.blur = blur_at(x));
+        let look_grid = div().grid().grid_cols(2).gap(px(16.)).child(dim_row).child(blur_row);
         let install = if encoding {
             Shell::studio_busy_btn("backgroundInstallBtn", L!("Готовлю ролик… {0}%", percent)).into_any_element()
         } else if busy {
@@ -298,11 +311,10 @@ impl Shell {
         div()
             .flex()
             .flex_col()
-            .gap(px(13.))
+            .gap(px(12.))
             .child(preview)
-            .child(Shell::studio_actions().child(pick))
-            .child(dim_row)
-            .child(blur_row)
+            .child(file_row)
+            .child(look_grid)
             .child(Shell::studio_actions().child(install))
             .child(Shell::studio_note(L!("Картинка, GIF или видео до 30 секунд. Ролик повторяется по кругу. Видео готовится в реальном времени: ролик на 30 секунд займёт 30 секунд.")))
             .into_any_element()

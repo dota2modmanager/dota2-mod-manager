@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use gpui::{div, img, prelude::*, px, AnyElement, Context, Entity, Image, ObjectFit, SharedString};
+use gpui::{div, img, point, prelude::*, px, AnyElement, BoxShadow, Context, Entity, FontWeight, Image, ObjectFit, SharedString};
 use serde_json::{json, Value};
 
 use super::widgets::{btn, Btn, Size};
@@ -311,8 +311,8 @@ impl Shell {
         self.studio.arcana.pic.as_ref().map(|(_, p)| p.clone()).or(Some(base))
     }
 
-    /// The window's body; the title is the item's name and the line under it its hero and what is on.
-    pub fn studio_arcana_body(&mut self, set: &'static str, cx: &mut Context<Self>) -> (String, String, AnyElement) {
+    /// The window's body; top media sits full-bleed above .modal-body (ArcanaModal.tsx).
+    pub fn studio_arcana_body(&mut self, set: &'static str, modal_w: f32, cx: &mut Context<Self>) -> (String, String, Option<AnyElement>, AnyElement) {
         if !self.studio.arcana.read {
             self.studio_arcana_load(cx);
         }
@@ -323,7 +323,7 @@ impl Shell {
             } else {
                 Shell::studio_note(L!("Не удалось прочитать файлы игры")).into_any_element()
             };
-            return (String::new(), String::new(), el);
+            return (String::new(), String::new(), None, el);
         };
         if self.studio.arcana.hex.is_none() {
             let input = cx.new(|cx| TextInput::new("#FFAF00", cx).with_size(13.));
@@ -355,31 +355,33 @@ impl Shell {
         let mut sub = format!("{} · {}", hero_of(set, &name), if color_only { L!("эффекты в цвете самоцвета") } else { L!("аркана из файлов игры") });
         if let Some((c, _)) = &installed {
             let what = if whole || color_only { L!("стоит") } else { L!("стоит только цвет") };
-            sub = format!("{sub} · {what} {}", to_hex(*c));
+            sub = format!("{sub} · {what} {}", to_hex(*c).to_uppercase());
         }
 
+        // catalog.css .modal-media.arcana-media: aspect-ratio 16/7, bg-elev, cutout 90% height
+        let media_h = (modal_w * 7. / 16.).min(320.);
         let media = div()
             .w_full()
-            .h(px(190.))
+            .h(px(media_h))
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(RADIUS_MD))
-            .bg(bg_deep())
+            .bg(bg_elev())
             .overflow_hidden()
             .child(match picture {
-                Some(p) => img(p).h(px(170.)).max_w_full().object_fit(ObjectFit::Contain).into_any_element(),
+                Some(p) => img(p).h(gpui::relative(0.9)).max_w_full().object_fit(ObjectFit::Contain).into_any_element(),
                 None => icon("palette", 40.).text_color(faint()).into_any_element(),
-            });
+            })
+            .into_any_element();
 
-        // .style-row: the presets, then the own colour
+        // .style-row: the presets, then the own colour (with colorize glyph before a custom colour is picked)
         let mut row: Vec<AnyElement> = vec![];
         for (i, (c, label)) in presets(set).into_iter().enumerate() {
-            row.push(style_btn(SharedString::from(format!("arcanaPreset{i}")), c, label, c == chosen).on_click(cx.listener(move |this, _, _, cx| this.arcana_choose(c, false, cx))).into_any_element());
+            row.push(style_btn(SharedString::from(format!("arcanaPreset{i}")), Some(c), label, c == chosen).on_click(cx.listener(move |this, _, _, cx| this.arcana_choose(c, false, cx))).into_any_element());
         }
         let own_on = own.is_some_and(|c| c == chosen);
-        let own_label = own.map_or_else(|| L!("Свой цвет"), to_hex);
-        let own_btn = style_btn("arcanaOwn".into(), own.unwrap_or(chosen), own_label, own_on).on_click(cx.listener(|this, _, _, cx| {
+        let own_label = own.map_or_else(|| L!("Свой цвет"), |c| to_hex(c).to_uppercase());
+        let own_btn = style_btn("arcanaOwn".into(), own, own_label, own_on).on_click(cx.listener(|this, _, _, cx| {
             this.studio.arcana.own_open = !this.studio.arcana.own_open;
             if this.studio.arcana.own_open && let Some(h) = this.studio.arcana.hex.clone() {
                 let text = to_hex(this.studio.arcana.chosen);
@@ -404,7 +406,7 @@ impl Shell {
                 .child(div().flex_1().min_w_0().child(hex.clone()))
         });
 
-        // .arcana-gems: the game's prismatic gems as dots
+        // .arcana-gems: the game's prismatic gems as 20px dots (catalog.css)
         let gems: Vec<(String, String, Rgb)> = self
             .studio
             .arcana
@@ -417,14 +419,22 @@ impl Shell {
         let gems_block = (!gems.is_empty()).then(|| {
             let dots = gems.iter().map(|(key, _, c)| {
                 let c = *c;
+                let col = rgba(c);
                 let on = c == chosen;
                 div()
                     .id(SharedString::from(format!("arcanaGem-{key}")))
-                    .size(px(22.))
+                    .size(px(20.))
                     .rounded_full()
-                    .bg(rgba(c))
-                    .border_2()
-                    .border_color(if on { white() } else { alpha(white(), 0.0) })
+                    .bg(col)
+                    .border_1()
+                    .border_color(mix(col, 0.60, border()))
+                    .when(on, |d| {
+                        d.shadow(vec![
+                            BoxShadow { color: bg_deep().into(), offset: point(px(0.), px(0.)), blur_radius: px(0.), spread_radius: px(2.), inset: false },
+                            BoxShadow { color: col.into(), offset: point(px(0.), px(0.)), blur_radius: px(0.), spread_radius: px(4.), inset: false },
+                            shadow_of(col, 0., 0., 10.),
+                        ])
+                    })
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| this.arcana_choose(c, false, cx)))
             });
@@ -440,10 +450,10 @@ impl Shell {
                         .child(div().text_color(faint()).child(L!("Призматические самоцветы")))
                         .child(div().text_color(muted()).child(picked)),
                 )
-                .child(div().flex().flex_wrap().gap(px(6.)).children(dots))
+                .child(div().flex().flex_wrap().gap(px(4.)).children(dots))
         });
 
-        // .modal-actions: build, replace, remove, and the other build
+        // .modal-actions: build, replace, remove, and the other build pushed right (.arcana-mode)
         let current = installed.as_ref().is_some_and(|(c, _)| *c == chosen);
         let main_btn: AnyElement = if busy.is_some() {
             Shell::studio_busy_btn("arcanaBusy", L!("Собираю…")).into_any_element()
@@ -464,7 +474,7 @@ impl Shell {
         }
         if busy.is_none() && !color_only {
             let (label, mode) = if whole { (L!("Аркана уже куплена? Только цвет"), "recolor") } else { (L!("Поставить аркану целиком"), "mod") };
-            actions = actions.child(btn("arcanaModeBtn", Btn::Ghost, Size::Sm, None, label).on_click(cx.listener(move |this, _, _, cx| this.arcana_install(mode, cx))));
+            actions = actions.child(btn("arcanaModeBtn", Btn::Ghost, Size::Sm, None, label).ml_auto().on_click(cx.listener(move |this, _, _, cx| this.arcana_install(mode, cx))));
         }
         let note = if color_only {
             L!("Перекрашивает эффекты предмета, когда он надет: твой собственный или выбранный в конструкторе предметов. Сам предмет не даёт.")
@@ -476,34 +486,42 @@ impl Shell {
         let body = div()
             .flex()
             .flex_col()
-            .gap(px(14.))
-            .child(media)
+            .gap(px(13.))
             .child(div().flex().flex_wrap().gap(px(8.)).children(row))
             .children(hex_row)
             .children(gems_block)
             .child(actions)
             .child(Shell::studio_note(note))
             .into_any_element();
-        (name, sub, body)
+        (name, sub, Some(media), body)
     }
 }
 
-/// `.style-btn`: a pill with the colour's dot and its name.
-fn style_btn(id: SharedString, c: Rgb, label: String, on: bool) -> gpui::Stateful<gpui::Div> {
+/// modal.css `.style-btn` / catalog.css `.arcana-own`: pill tinted by its colour, with a glowing
+/// 10px dot (or `colorize` glyph before a custom colour is chosen).
+fn style_btn(id: SharedString, c: Option<Rgb>, label: String, on: bool) -> gpui::Stateful<gpui::Div> {
+    let col = c.map(rgba).unwrap_or_else(primary);
     div()
         .id(id)
-        .h(px(32.))
-        .px(px(12.))
+        .py(px(7.))
+        .px(px(15.))
         .flex()
         .items_center()
         .gap(px(8.))
-        .rounded(px(RADIUS_SM))
+        .rounded_full()
         .border_1()
-        .border_color(if on { primary() } else { border() })
-        .when(on, |d| d.bg(primary_dim()))
+        .border_color(if on { col } else { alpha(col, 0.55) })
+        .bg(alpha(col, if on { 0.22 } else { 0.14 }))
         .text_size(px(TEXT_SM))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(if on { text() } else { muted() })
+        .when(on, |d| d.shadow(vec![shadow_of(alpha(col, 0.32), 0., 0., 16.)]))
         .cursor_pointer()
-        .child(div().size(px(10.)).rounded_full().bg(rgba(c)))
+        .hover(move |s| s.text_color(text()).border_color(if on { col } else { alpha(col, 0.80) }))
+        .child(match c {
+            Some(_) => div().size(px(10.)).flex_none().rounded_full().bg(col).shadow(vec![shadow_of(alpha(col, 0.70), 0., 0., 8.)]).into_any_element(),
+            None => icon("colorize", 17.).into_any_element(),
+        })
         .child(label)
 }
 

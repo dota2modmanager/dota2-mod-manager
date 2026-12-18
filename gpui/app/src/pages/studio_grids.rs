@@ -2,10 +2,10 @@
 //! views/studio-options.ts openGrids): a switch per grid, on when the grid is in the account's
 //! file. A switch writes at once, so the state is always the file's.
 
-use gpui::{div, prelude::*, AnyElement, Context, SharedString};
+use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
 use serde_json::{json, Value};
 
-use super::settings::row;
+use super::settings::{row, row_first};
 use super::widgets::toggle_sw;
 use crate::chrome::ToastKind;
 use crate::{L, Shell};
@@ -105,13 +105,13 @@ impl Shell {
         {
             hint.push_str(&format!(" {}", L!("Цифры от {0}.", date)));
         }
-        let mut body = div().flex().flex_col().child(row(L!("Сетки героев"), hint));
+        let mut body = div().flex().flex_col().child(row_first(L!("Сетки героев"), hint));
         for (kind, label_key) in KINDS {
             let on = kinds.iter().any(|k| k == kind);
             let can = !busy && account;
             let kind = kind.to_string();
             body = body.child(
-                row(L!(label_key), "").child(
+                row(L!(label_key), "").pl(px(16.)).child(
                     div()
                         .id(SharedString::from(format!("sgrid-{kind}")))
                         .cursor_pointer()
@@ -123,14 +123,16 @@ impl Shell {
         }
         let can_all = !busy && accounts > 0;
         body = body.child(
-            row(L!("Записать во все аккаунты"), L!("Для тех, кто переключает аккаунты Steam: сетки попадут в каждый аккаунт на этом компьютере, где запускали Dota 2 (сейчас таких {0}). Выключишь — останутся только в текущем.", accounts)).child(
-                div()
-                    .id("sgrid-all")
-                    .cursor_pointer()
-                    .child(toggle_sw(all, false))
-                    .when(!can_all, |d| d.opacity(0.45))
-                    .when(can_all, |d| d.on_click(cx.listener(move |this, _, _, cx| this.studio_grid_all(!all, cx)))),
-            ),
+            row(L!("Записать во все аккаунты"), L!("Для тех, кто переключает аккаунты Steam: сетки попадут в каждый аккаунт на этом компьютере, где запускали Dota 2 (сейчас таких {0}). Выключишь — останутся только в текущем.", accounts))
+                .pl(px(16.))
+                .child(
+                    div()
+                        .id("sgrid-all")
+                        .cursor_pointer()
+                        .child(toggle_sw(all, false))
+                        .when(!can_all, |d| d.opacity(0.45))
+                        .when(can_all, |d| d.on_click(cx.listener(move |this, _, _, cx| this.studio_grid_all(!all, cx)))),
+                ),
         );
         body.into_any_element()
     }

@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use gpui::{div, prelude::*, px, AnyElement, Context, Entity, SharedString};
 use serde_json::{json, Value};
 
-use super::settings::{row, row_wide};
+use super::settings::{row, row_first, row_wide};
 use super::studio::StudioTool;
 use super::widgets::{btn, toggle_sw, Btn, Size};
 use crate::chrome::ToastKind;
@@ -137,18 +137,18 @@ impl Shell {
 
     /// One toggle row (GameFilesBlock.tsx Row + Toggle).
     #[allow(clippy::too_many_arguments)]
-    fn match_row(&mut self, id: &'static str, label: String, hint: String, on: bool, enabled: bool, key: &'static str, cx: &mut Context<Self>) -> AnyElement {
+    fn match_row(&mut self, first: bool, id: &'static str, label: String, hint: String, on: bool, enabled: bool, key: &'static str, cx: &mut Context<Self>) -> AnyElement {
         let can = enabled && !self.studio.match_ui.busy;
-        row(label, hint)
-            .child(
-                div()
-                    .id(id)
-                    .cursor_pointer()
-                    .child(toggle_sw(on, false))
-                    .when(!can, |d| d.opacity(0.45))
-                    .when(can, |d| d.on_click(cx.listener(move |this, _, _, cx| this.studio_match_flip(key, cx)))),
-            )
-            .into_any_element()
+        let r = if first { row_first(label, hint) } else { row(label, hint) };
+        r.child(
+            div()
+                .id(id)
+                .cursor_pointer()
+                .child(toggle_sw(on, false))
+                .when(!can, |d| d.opacity(0.45))
+                .when(can, |d| d.on_click(cx.listener(move |this, _, _, cx| this.studio_match_flip(key, cx)))),
+        )
+        .into_any_element()
     }
 
     /// GameFilesBlock.tsx ExcludedHeroes: the picker, the chips of the excluded, and who the last
@@ -160,7 +160,7 @@ impl Shell {
         let input = match self.studio.match_ui.hero_inputs.get(key) {
             Some(i) => i.clone(),
             None => {
-                let i = cx.new(|cx| TextInput::new(L!("Поиск…"), cx).with_size(13.));
+                let i = cx.new(|cx| TextInput::new(L!("Имя героя…"), cx).with_size(13.));
                 cx.subscribe(&i, |_, _, _: &text_input::Changed, cx| cx.notify()).detach();
                 self.studio.match_ui.hero_inputs.insert(key, i.clone());
                 i
@@ -184,11 +184,11 @@ impl Shell {
             .child(
                 div()
                     .h(px(32.))
-                    .max_w(px(300.))
+                    .w(px(240.))
                     .px(px(12.))
                     .flex()
                     .items_center()
-                    .rounded_full()
+                    .rounded(px(RADIUS_SM))
                     .bg(surface())
                     .border_1()
                     .border_color(border())
@@ -248,13 +248,13 @@ impl Shell {
         div()
             .flex()
             .flex_col()
-            .gap(px(8.))
-            .child(row_wide(label, hint).child(picker))
-            .when(!chips.is_empty(), |d| d.child(div().flex().flex_wrap().gap(px(6.)).px(px(18.)).children(chips)))
+            .gap(px(4.))
+            .child(row_wide(label, hint).pl(px(16.)).child(picker))
+            .when(!chips.is_empty(), |d| d.child(div().flex().flex_wrap().gap(px(4.)).pl(px(16.)).pt(px(4.)).pb(px(8.)).children(chips)))
             .when(!left_names.is_empty(), |d| {
                 d.child(
                     div()
-                        .px(px(18.))
+                        .px(px(16.))
                         .text_size(px(TEXT_SM))
                         .text_color(warning())
                         .line_height(gpui::relative(1.45))
@@ -282,16 +282,18 @@ impl Shell {
             };
             body = body.child(
                 div()
+                    .mb(px(4.))
                     .flex()
                     .items_center()
-                    .gap(px(10.))
-                    .p(px(12.))
+                    .justify_between()
+                    .gap(px(12.))
+                    .py(px(12.))
+                    .px(px(16.))
                     .rounded(px(RADIUS_SM))
                     .bg(alpha(warning(), 0.10))
                     .border_1()
-                    .border_color(alpha(warning(), 0.32))
+                    .border_color(alpha(warning(), 0.40))
                     .text_size(px(TEXT_SM))
-                    .child(icon("warning", 17.).text_color(warning()))
                     .child(div().flex_1().min_w_0().child(note))
                     .child(
                         btn("openItemTableSettingsBtn", Btn::Primary, Size::Sm, None, L!("Открыть настройки"))
@@ -306,27 +308,27 @@ impl Shell {
             StudioTool::MatchLooks => {
                 let everyone_on = s["everyoneWearsMine"] == true;
                 let built = &s["everyoneBuilt"];
-                body = body.child(self.match_row("everyoneToggle", L!("Мой вид на всех, кто играет этим героем"), L!("Кто бы ни играл героем, которого ты собрал в конструкторе, союзник или враг, у тебя на экране он будет в твоих предметах. Видишь это только ты."), everyone_on, table_on, "everyoneWearsMine", cx));
+                body = body.child(self.match_row(true, "everyoneToggle", L!("Мой вид на всех, кто играет этим героем"), L!("Кто бы ни играл героем, которого ты собрал в конструкторе, союзник или враг, у тебя на экране он будет в твоих предметах. Видишь это только ты."), everyone_on, table_on, "everyoneWearsMine", cx));
                 if table_on && everyone_on && built.as_array().is_some_and(|b| !b.is_empty()) {
                     body = body.child(self.excluded_heroes("everyoneExcluded", built, &ids(&s["everyoneExcluded"]), &ids(&s["everyoneLeftOut"]), L!("Кроме героев"), L!("Все собранные герои, начиная с тех, что ты собирал последними, сколько выдержит игра. Исключи тех, кто не нужен."), cx));
                 }
                 let stock_on = s["stockLookOn"] == true;
-                body = body.child(self.match_row("stockLookToggle", L!("Стандартная косметика у всех"), L!("Только у тебя: все герои в стандартных предметах. Персоны и арканы, меняющие героя, не трогаются."), stock_on, true, "stockLookOn", cx));
+                body = body.child(self.match_row(false, "stockLookToggle", L!("Стандартная косметика у всех"), L!("Только у тебя: все герои в стандартных предметах. Персоны и арканы, меняющие героя, не трогаются."), stock_on, true, "stockLookOn", cx));
                 if stock_on && s["stockLookHeroes"].as_array().is_some_and(|h| !h.is_empty()) {
                     body = body.child(self.excluded_heroes("stockLookExcluded", &s["stockLookHeroes"], &ids(&s["stockLookExcluded"]), &ids(&s["stockLookLeftOut"]), L!("Оставить косметику у героев"), String::new(), cx));
                 }
-                body = body.child(self.match_row("stockPortraitsToggle", L!("Обычные портреты героев"), L!("Аркана или личность в конструкторе меняет портрет героя в сетке выбора, на верхней панели и в таблице счёта. Включи, и портреты останутся как у Valve, а сам образ в матче не изменится."), s["heroPortraitsStock"] == true, true, "heroPortraitsStock", cx));
+                body = body.child(self.match_row(false, "stockPortraitsToggle", L!("Обычные портреты героев"), L!("Аркана или личность в конструкторе меняет портрет героя в сетке выбора, на верхней панели и в таблице счёта. Включи, и портреты останутся как у Valve, а сам образ в матче не изменится."), s["heroPortraitsStock"] == true, true, "heroPortraitsStock", cx));
             }
             StudioTool::MatchWards => {
                 body = body
-                    .child(self.match_row("stockWardsToggle", L!("Стандартные варды у всех"), L!("Только у тебя: каждый вард как обычный, той же модели и размера, без эффектов."), s["stockWards"] == true, table_on, "stockWards", cx))
-                    .child(self.match_row("stockCouriersToggle", L!("Стандартный курьер у всех"), L!("Только у тебя: каждый курьер как ослик по умолчанию, без эффектов."), s["stockCouriers"] == true, table_on, "stockCouriers", cx))
-                    .child(self.match_row("wardRingsToggle", L!("Кольца обзора у вардов"), L!("Жёлтое кольцо - обзор Observer (1600), синее - где Sentry видит невидимых (1050). Видно у всех вардов, которые ты видишь."), s["wardRings"] == true, true, "wardRings", cx));
+                    .child(self.match_row(true, "stockWardsToggle", L!("Стандартные варды у всех"), L!("Только у тебя: каждый вард как обычный, той же модели и размера, без эффектов."), s["stockWards"] == true, table_on, "stockWards", cx))
+                    .child(self.match_row(false, "stockCouriersToggle", L!("Стандартный курьер у всех"), L!("Только у тебя: каждый курьер как ослик по умолчанию, без эффектов."), s["stockCouriers"] == true, table_on, "stockCouriers", cx))
+                    .child(self.match_row(false, "wardRingsToggle", L!("Кольца обзора у вардов"), L!("Жёлтое кольцо - обзор Observer (1600), синее - где Sentry видит невидимых (1050). Видно у всех вардов, которые ты видишь."), s["wardRings"] == true, true, "wardRings", cx));
             }
             StudioTool::MatchPlus => {
                 body = body
-                    .child(self.match_row("forceDotaPlusToggle", L!("Dota Plus принудительно"), L!("Игра показывает всё, что открывает Dota Plus, как при подписке. Приложение прописывает это в gameinfo.gi игры при каждом запуске. Заработает после перезапуска Dota."), s["forceDotaPlus"] == true, true, "forceDotaPlus", cx))
-                    .child(self.match_row("allEmoticonsToggle", L!("Все смайлики в чате"), L!("Любой смайлик в чате, а не только твои. Приложение прописывает это в gameinfo.gi игры при каждом запуске. Заработает после перезапуска Dota."), s["allEmoticons"] == true, true, "allEmoticons", cx));
+                    .child(self.match_row(true, "forceDotaPlusToggle", L!("Dota Plus принудительно"), L!("Игра показывает всё, что открывает Dota Plus, как при подписке. Приложение прописывает это в gameinfo.gi игры при каждом запуске. Заработает после перезапуска Dota."), s["forceDotaPlus"] == true, true, "forceDotaPlus", cx))
+                    .child(self.match_row(false, "allEmoticonsToggle", L!("Все смайлики в чате"), L!("Любой смайлик в чате, а не только твои. Приложение прописывает это в gameinfo.gi игры при каждом запуске. Заработает после перезапуска Dota."), s["allEmoticons"] == true, true, "allEmoticons", cx));
             }
             _ => {}
         }
