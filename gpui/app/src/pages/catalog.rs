@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use gpui::{div, linear_color_stop, linear_gradient, point, prelude::*, px, rgba, AnyElement, Context, FontWeight, ScrollDelta, ScrollHandle, SharedString, Window};
+use gpui::{div, linear_color_stop, linear_gradient, point, prelude::*, px, rgba, AnyElement, Context, FontWeight, ScrollHandle, SharedString, Window};
 
 use super::card::{mtag_styled, tag_label_with, TagStyle};
 use super::lib_data::BuiltBy;
@@ -220,6 +220,11 @@ impl CatalogView {
         let hud_checked = self.hud_checked;
         *self = CatalogView { folded, hero_list, list, recent_scroll, picked_styles, hud_changed, hud_checked, ..Default::default() };
     }
+}
+
+/// Width of the strip of `n` cards, px: 240 each and 13 between (catalog.css .recent-row).
+pub fn recent_strip_w(n: usize) -> f32 {
+    n as f32 * 240. + n.saturating_sub(1) as f32 * 13.
 }
 
 /// Horizontal scrollbar thumb `(left, width)` in px for a strip of `content_w` in `view_w`.
@@ -628,6 +633,7 @@ impl Shell {
         };
         let measured_max_x = f32::from(self.cat.recent_scroll.max_offset().x);
         let content_w = if measured_max_x > 1. { view_w + measured_max_x } else { est_content_w };
+        let strip_w = recent_strip_w(recent_count);
         let cur_x = f32::from(self.cat.recent_scroll.offset().x);
         let bar_geom = recent_bar_geometry(view_w, content_w, cur_x);
         let recent_scroll = self.cat.recent_scroll.clone();
@@ -735,38 +741,18 @@ impl Shell {
                                 .id("recentRow")
                                 .w_full()
                                 .overflow_x_scroll()
+                                // sideways only, as the web strip: a vertical turn of the wheel goes on to the page,
+                                // shift+wheel and a touchpad move the strip
+                                .restrict_scroll_to_axis()
                                 .track_scroll(&recent_scroll)
-                                .on_scroll(cx.listener(move |this, ev: &gpui::ScrollEvent, _, cx| {
-                                    let (dx, dy) = match ev.delta {
-                                        ScrollDelta::Pixels(p) => (f32::from(p.x), f32::from(p.y)),
-                                        ScrollDelta::Lines(l) => (l.x * (100. / 3.), l.y * (100. / 3.)),
-                                    };
-                                    let max_x = f32::from(this.cat.recent_scroll.max_offset().x).max((content_w - view_w).max(0.));
-                                    if max_x <= 0.5 {
-                                        return;
-                                    }
-                                    let horiz = dx.abs() >= dy.abs() && dx != 0.;
-                                    let delta = if horiz { dx } else { dy };
-                                    if delta == 0. {
-                                        return;
-                                    }
-                                    let cur = f32::from(this.cat.recent_scroll.offset().x);
-                                    let next = (cur + delta).clamp(-max_x, 0.);
-                                    if (next - cur).abs() > 0.01 {
-                                        this.cat.recent_scroll.set_offset(point(px(next), px(0.)));
-                                        cx.stop_propagation();
-                                        cx.notify();
-                                    } else if horiz {
-                                        cx.stop_propagation();
-                                    }
-                                }))
                                 .pt(px(10.))
                                 .pb(px(16.))
                                 .px(px(8.))
                                 .mx(px(-8.))
                                 .mt(px(-10.))
                                 .when(recent_bar.is_none(), |d| d.mb(px(18.)))
-                                .child(div().flex().gap(px(13.)).children(cards)),
+                                // a width of its own, so the cards overflow it and the strip has somewhere to go
+                                .child(div().flex().flex_none().w(px(strip_w)).gap(px(13.)).children(cards)),
                         )
                         .children(recent_bar)
                     })
@@ -1791,6 +1777,8 @@ mod tests {
         // scrolled all the way to the right (max_x = 1200)
         let (left_end, _) = recent_bar_geometry(800., 2000., -1200.).unwrap();
         assert!((left_end - (800. - w)).abs() < 0.1);
+        assert_eq!(recent_strip_w(0), 0.);
+        assert_eq!(recent_strip_w(3), 3. * 240. + 2. * 13.);
         // dragging track edges maps to 0 and max_x
         assert_eq!(recent_scroll_from_part(0., 800., 2000.), 0.);
         assert!((recent_scroll_from_part(1., 800., 2000.) - 1200.).abs() < 0.1);
