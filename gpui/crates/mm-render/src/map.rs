@@ -45,8 +45,11 @@ const CORNER: usize = 28;
 const GROUND_CORNER: usize = CORNER + 12;
 /// A copy: three rows of its place, then its tint.
 const COPY: usize = 64;
-/// The view's buffer: light.glsl's View, two matrices and eleven vectors.
-const VIEW_SIZE: usize = 2 * 64 + 16 * 16;
+/// How many of the map's small lights a frame takes, the nearest the middle of the view: the
+/// shaders' arrays (light.glsl View) are this long.
+const LOCAL: usize = 48;
+/// The view's buffer: light.glsl's View, two matrices, seventeen vectors and the small lights.
+const VIEW_SIZE: usize = 2 * 64 + 17 * 16 + LOCAL * 2 * 16;
 /// The texels a side of the sun's shadow map over the whole map: ~0.11 m each.
 const SHADOW: u32 = 4096;
 /// How far past the nearest thing to the sun a point must be to be in its shadow, and how far
@@ -198,7 +201,7 @@ impl MapShot {
 
     /// light.glsl's View: the camera, the zone's light where it stands, and the sun's shadow map
     /// (its matrix and its depth range in metres) once there is one.
-    fn view(&self, lit: &Lit, clouds: bool, shadow: Option<&SunBox>, water: Option<&WaterLook>) -> Vec<u8> {
+    fn view(&self, lit: &Lit, clouds: bool, shadow: Option<&SunBox>, water: Option<&WaterLook>, locals: &[Local]) -> Vec<u8> {
         let eye = self.eye();
         let mut out = Vec::with_capacity(VIEW_SIZE);
         let mut put = |values: &[f32]| out.extend(values.iter().flat_map(|v| v.to_le_bytes()));
@@ -238,8 +241,44 @@ impl MapShot {
             }
         }
         put(&three(lit.spec, lit.spec_alone));
+        // the small lights nearest the middle of the view, by how far their reach falls short of it
+        let mut near: Vec<(f32, &Local)> =
+            locals.iter().map(|l| ((l.at[0] - self.target[0]).hypot(l.at[2] - self.target[2]) - l.at[3], l)).collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        near.truncate(LOCAL);
+        put(&[near.len() as f32, 0.0, 0.0, 0.0]);
+        for k in 0..LOCAL {
+            put(&near.get(k).map_or([0.0; 4], |(_, l)| l.at));
+        }
+        for k in 0..LOCAL {
+            put(&near.get(k).map_or([0.0; 4], |(_, l)| three(l.colour, 0.0)));
+        }
         out
     }
+}
+
+/// One of the map's small lights (map_build.rs local_lights) in the scene: where it stands and how
+/// far it reaches, in metres, and its colour as the game packs it, the bytes / 255 not linearised,
+/// times its intensity (client.dll, read 2026-11-25 for map-light.ts).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Local {
+    pub at: [f32; 4],
+    pub colour: [f32; 3],
+}
+
+/// The small lights of a look's `local_lights` ([x, y, z, r, g, b, intensity, radius], inches and
+/// 0-255), in the scene's axes.
+pub fn locals_of(look: &Value) -> Vec<Local> {
+    let list = look.get("local_lights").and_then(Value::as_array).cloned().unwrap_or_default();
+    list.iter()
+        .filter_map(|l| {
+            let v: Vec<f32> = l.as_array()?.iter().filter_map(Value::as_f64).map(|v| v as f32).collect();
+            (v.len() >= 8 && v[7] > 0.0).then(|| Local {
+                at: [v[1] * INCH, v[2] * INCH, v[0] * INCH, v[7] * INCH],
+                colour: [v[3] / 255.0 * v[6], v[4] / 255.0 * v[6], v[5] / 255.0 * v[6]],
+            })
+        })
+        .collect()
 }
 
 fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
@@ -1258,6 +1297,8 @@ pub struct MapViewer {
     hidden: BTreeSet<String>,
     /// The look's light (weather_lights' "plain" or a weather's), null for the Radiant's.
     look: serde_json::Value,
+    /// The map's small lights, from the plain look (light).
+    locals: Vec<Local>,
     clouds: bool,
     shadows: Shadows,
     water: Option<WaterLook>,
@@ -1354,6 +1395,7 @@ impl MapViewer {
             size: (16, 16),
             hidden: BTreeSet::new(),
             look: Value::Null,
+            locals: Vec::new(),
             clouds: built.clouds,
             shadows,
             water: built.water,
@@ -1460,6 +1502,10 @@ impl MapViewer {
 
     /// The map lit by a look of its zones: mm_core's weather_lights "plain", or a weather's.
     pub fn light(&mut self, look: &Value) {
+        // only the plain look carries the small lights, which no weather changes: kept across them
+        if look.get("local_lights").is_some() {
+            self.locals = locals_of(look);
+        }
         self.look = crate::map_light::cut(look);
     }
 
@@ -1521,7 +1567,7 @@ impl MapViewer {
             self.shadows.make(&mut self.renderer, lit.sun_dir)?;
         }
         let shadow = self.shadows.made.as_ref().map(|(_, m)| m);
-        self.renderer.set_buffer(VIEW, &shot.view(&lit, self.clouds, shadow, self.water.as_ref()))?;
+        self.renderer.set_buffer(VIEW, &shot.view(&lit, self.clouds, shadow, self.water.as_ref(), &self.locals))?;
         self.renderer.render()
     }
 }
@@ -1529,6 +1575,21 @@ impl MapViewer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_small_light_stands_in_the_scenes_axes_in_its_packed_colour() {
+        // a lamp at x 100, y 200, z 300 inches, orange at intensity 2, reaching 128 inches
+        let look = serde_json::json!({ "local_lights": [[100, 200, 300, 255, 128, 0, 2, 128], [0, 0, 0, 1, 1, 1, 1, 0]] });
+        let l = locals_of(&look);
+        assert_eq!(l.len(), 1, "a light that reaches nowhere is left out");
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-5;
+        assert!(near(l[0].at[0], 200.0 * INCH) && near(l[0].at[1], 300.0 * INCH) && near(l[0].at[2], 100.0 * INCH));
+        assert!(near(l[0].at[3], 128.0 * INCH));
+        assert!(near(l[0].colour[0], 2.0) && near(l[0].colour[1], 128.0 / 255.0 * 2.0) && near(l[0].colour[2], 0.0));
+        let shot = MapShot::start(4, 4);
+        let view = shot.view(&crate::map_light::lit(&Value::Null, shot.target, shot.zoom, 1.0), false, None, None, &l);
+        assert_eq!(view.len(), VIEW_SIZE, "the view's buffer is light.glsl's View");
+    }
 
     #[test]
     fn the_waters_heights_lie_under_its_triangles() {

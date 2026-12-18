@@ -31,8 +31,9 @@ use crate::png_paint::{decode_rgba, encode_rgba};
 /// 18: the trees and props of the world layers the map starts with on, map_layers.rs; 19: the
 /// entities' tints linear once; 20: each entity's copy its own tint; 21: an overlay's draw call tint
 /// beside a tint of its own; 22: the scene objects' world layers (the bases' destruction layers off), the
-/// painted vertex colours as COLOR_0; 23: a skinned copy's materials one for one).
-pub const LIGHT_FILE: &str = "world-23.glb";
+/// painted vertex colours as COLOR_0; 23: a skinned copy's materials one for one; 24: the
+/// outposts in their sides' sets, a swapped solid material its own colour picture).
+pub const LIGHT_FILE: &str = "world-24.glb";
 
 /// The toolchain's arguments for the world of `map_vpk` into `out` (a .glb), with its materials.
 pub fn export_args(map_vpk: &str, out: &str) -> Vec<String> {
@@ -1020,15 +1021,17 @@ fn skin_apply(name: &str, (after, put): &(Option<String>, Vec<String>)) -> Optio
 /// The light copy of the toolchain's GLB at `world`, its pictures read beside it, each copy of a
 /// model in the tint `vwnod` (the map's world node) gives it, and nothing of the world layers in
 /// `hidden` (the ones the map starts with off), its material swaps with the `materials` read for
-/// them (map_swaps.rs), the trees and props of the shown layers among the map's entity `lumps`
-/// (map_layers.rs), the map's `own` pictures inside (slim_glb).
+/// them (map_swaps.rs), each copy `sets` names in its material set, the trees and props of the
+/// shown layers among the map's entity `lumps` (map_layers.rs), the map's `own` pictures inside
+/// (slim_glb).
 #[allow(clippy::too_many_arguments)]
 pub fn slim(
     world: &Path,
     vwnod: Option<&[u8]>,
     lumps: &[Vec<u8>],
     hidden: &BTreeSet<String>,
-    materials: &BTreeMap<String, (Value, String)>,
+    materials: &BTreeMap<String, crate::map_swaps::Swapped>,
+    sets: &[crate::map_swaps::SetSwap],
     own: &[(&str, &[u8])],
     max_px: u32,
 ) -> Result<Vec<u8>, String> {
@@ -1039,6 +1042,8 @@ pub fn slim(
         hide_layers(&mut json, &model_layers(v), hidden);
         crate::map_swaps::swap_materials(&mut json, &crate::map_swaps::material_swaps(v), materials);
     }
+    let swaps = crate::map_swaps::set_swaps(&json, sets);
+    crate::map_swaps::swap_materials(&mut json, &swaps, materials);
     fix_skins(&mut json);
     crate::map_layers::add_layers(&mut json, lumps, hidden);
     let dir = world.parent().map(Path::to_path_buf).unwrap_or_default();
@@ -1071,7 +1076,7 @@ mod real {
     fn the_real_world_comes_out_light() {
         let Ok(p) = std::env::var("MM_TEST_WORLD") else { return };
         let t = std::time::Instant::now();
-        let out = super::slim(std::path::Path::new(&p), None, &[], &Default::default(), &Default::default(), &[], 256)
+        let out = super::slim(std::path::Path::new(&p), None, &[], &Default::default(), &Default::default(), &[], &[], 256)
             .expect("slim");
         eprintln!("light copy: {:.1} MB in {:?}", out.len() as f64 / 1e6, t.elapsed());
         if let Ok(to) = std::env::var("MM_TEST_WORLD_OUT") {

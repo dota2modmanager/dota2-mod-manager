@@ -35,7 +35,7 @@ mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--i
 mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>[+<effect>]] [--mod <pak>] ...
 mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>] [--effect <file.vpcf>]
 mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
-mm-render map <world.glb> <out.png> [--zoom <0..1>] [--at <north>,<east>] [--size WxH] [--light <0..1>] [--game <game folder>] [--weather <key>] [--seconds <s>]
+mm-render map <world.glb> <out.png> [--zoom <0..1>] [--at <north>,<east>] [--size WxH] [--light <0..1>] [--game <game folder>] [--weather <key>] [--seconds <s>] [--hide <word>] [--pick x,y]
 mm-render gpu";
 
 fn main() {
@@ -235,6 +235,8 @@ fn map(glb: &Path, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
     let (mut width, mut height) = (1600, 900);
     let mut shot = MapShot::start(width, height);
     let (mut game, mut weather) = (None, "plain");
+    // materials whose path holds one of these words left out, pixels to tell what lies under
+    let (mut hide, mut picks): (Vec<String>, Vec<(f32, f32)>) = (Vec::new(), Vec::new());
     let mut args = rest.iter();
     while let Some(&flag) = args.next() {
         let value = args.next().ok_or("a flag with no value")?;
@@ -252,6 +254,11 @@ fn map(glb: &Path, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
                 let (w, h) = value.split_once('x').ok_or("--size WxH")?;
                 (width, height) = (w.parse()?, h.parse()?);
             }
+            "--hide" => hide.push(value.to_lowercase()),
+            "--pick" => {
+                let (x, y) = value.split_once(',').ok_or("--pick x,y")?;
+                picks.push((x.parse()?, y.parse()?));
+            }
             _ => return Err(format!("no flag {flag}").into()),
         }
     }
@@ -265,6 +272,16 @@ fn map(glb: &Path, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
     println!("opened in {} ms, {} draws", started.elapsed().as_millis(), viewer.draws());
     if let Some(lights) = lights {
         viewer.light(lights.get(weather).unwrap_or(&lights["plain"]));
+    }
+    if !hide.is_empty() {
+        let hidden = viewer.materials().into_iter().filter(|m| hide.iter().any(|w| m.contains(w.as_str()))).collect();
+        viewer.hide(&hidden);
+    }
+    for &(x, y) in &picks {
+        match viewer.pick(&shot, x, y)? {
+            Some(p) => println!("{x},{y}: {} game {:.0},{:.0},{:.0}", p.material, p.game[0], p.game[1], p.game[2]),
+            None => println!("{x},{y}: nothing"),
+        }
     }
     viewer.frame(&shot)?;
     // the quickest of a few frames, the GPU warmed up

@@ -37,6 +37,11 @@ layout(set = 0, binding = 0) uniform View {
     vec4 water_box;
     // rgb: the zone's specular colour; w: how little of it the sun's colour takes (0: all)
     vec4 spec;
+    // x: how many of the map's small lights follow (map.rs LOCAL at most)
+    vec4 locals;
+    // each small light: xyz where it stands, w how far it reaches, in metres; its colour × intensity
+    vec4 local_at[48];
+    vec4 local_colour[48];
 } view;
 
 // The clouds' shadow: the global light's picture cast down the sun's way in two layers that drift,
@@ -88,7 +93,17 @@ vec3 world_light(vec3 n, vec3 world) {
     float shade = cloud_shade(world) * sun_shadow(world, n);
     float sun = clamp(dot(n, view.sun_dir.xyz), 0.0, 1.0) * shade;
     vec3 sky = clamp(dot(n, view.ambient_dir.xyz), 0.0, 1.0) * view.ambient.rgb * (1.0 + view.sun_dir.w * (shade - 1.0));
-    return sun * view.sun.rgb + sky + (1.0 - sun) * mix(view.shade_down.rgb, view.shade_up.rgb, n.y * 0.5 + 0.5);
+    vec3 light = sun * view.sun.rgb + sky + (1.0 - sun) * mix(view.shade_down.rgb, view.shade_up.rgb, n.y * 0.5 + 0.5);
+    // the map's small lights (deferred_local_light.vfx, map-light.ts): each added over what it
+    // reaches, start_falloff 0.5
+    int count = int(view.locals.x);
+    for (int i = 0; i < count; i++) {
+        vec3 to = view.local_at[i].xyz - world;
+        float far = length(to);
+        float reach = clamp((view.local_at[i].w - far) / view.local_at[i].w / 0.5, 0.0, 1.0);
+        light += clamp(dot(n, to / max(far, 1e-4)), 0.0, 1.0) * reach * reach * (3.0 - 2.0 * reach) * view.local_colour[i].rgb;
+    }
+    return light;
 }
 
 float fog_at(float far) {

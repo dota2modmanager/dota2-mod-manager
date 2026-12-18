@@ -453,9 +453,13 @@ impl ModelGlb {
                 // and the world layers the map starts with off
                 let hidden = crate::map_build::hidden_layers(&lumps);
                 // and the materials its world node swaps in, their pictures beside the export
-                let swaps =
-                    node.as_deref().map(|v| swap_materials(&self.run, &exe, &game, &map, v, &raw)).unwrap_or_default();
-                let bytes = crate::map_scene::slim(&world, node.as_deref(), &lumps, &hidden, &swaps, &own, 256)?;
+                // and the outposts in the material sets of the sides that hold them as the game starts
+                let sets = outpost_sets(&game, &map, &lumps);
+                let mut wanted: Vec<String> =
+                    node.as_deref().map(crate::map_swaps::material_swaps).unwrap_or_default().into_iter().map(|s| s.material).collect();
+                wanted.extend(sets.iter().flat_map(|s| s.swap.values().cloned()));
+                let swaps = swap_materials(&self.run, &exe, &game, &map, &wanted, &raw);
+                let bytes = crate::map_scene::slim(&world, node.as_deref(), &lumps, &hidden, &swaps, &sets, &own, 256)?;
                 let part = root.join(format!("{}.part", crate::map_scene::LIGHT_FILE));
                 std::fs::write(&part, &bytes).map_err(|e| e.to_string())?;
                 std::fs::rename(&part, &light).map_err(|e| e.to_string())
@@ -792,17 +796,18 @@ fn light_picture(run: &Run, exe: &Path, game: &Path, map: &Path, name: &str, dir
     crate::map_scene::cloud_png(&bytes).ok_or_else(|| format!("{} will not read", png.display()))
 }
 
-/// The materials the map's world node swaps in (map_swaps.rs), each by its vmat
-/// path: its vmat as the export carries it and the uri of its colour picture, which the toolchain
-/// writes into `dir` (the export's folder) out of pak01. One that will not read is left out.
-fn swap_materials(run: &Run, exe: &Path, game: &Path, map: &Path, vwnod: &[u8], dir: &Path) -> MaterialsByPath {
+/// The materials the map swaps in (map_swaps.rs: its world node's and the outposts' sets), each by
+/// its vmat path: its vmat as the export carries it and the uris of its colour picture and, for a
+/// glow, its scroll picture, which the toolchain writes into `dir` (the export's folder) out of
+/// pak01. One that will not read is left out.
+fn swap_materials(run: &Run, exe: &Path, game: &Path, map: &Path, wanted: &[String], dir: &Path) -> MaterialsByPath {
     let pak = game.join("dota").join("pak01_dir.vpk");
     let mut out = MaterialsByPath::new();
-    for s in crate::map_swaps::material_swaps(vwnod) {
-        if out.contains_key(&s.material) {
+    for material in wanted {
+        if out.contains_key(material) {
             continue;
         }
-        let file = format!("{}_c", s.material.to_lowercase());
+        let file = format!("{}_c", material.to_lowercase());
         let read = crate::vpk::read_entry_file(map, &file)
             .ok()
             .flatten()
@@ -812,12 +817,39 @@ fn swap_materials(run: &Run, exe: &Path, game: &Path, map: &Path, vwnod: &[u8], 
         };
         let Some(colour) = m.textures.get("g_tColor") else { continue };
         let Ok(png) = texture_png(run, exe, game, map, colour, dir) else { continue };
-        out.insert(s.material.clone(), (crate::map_swaps::vmat_json(&s.material, &m), png));
+        let scroll = m.textures.get("g_tScrollSpeed").and_then(|t| texture_png(run, exe, game, map, t, dir).ok());
+        let vmat = crate::map_swaps::vmat_json(material, &m);
+        out.insert(material.clone(), crate::map_swaps::Swapped { vmat, colour: png, scroll });
     }
     out
 }
 
-type MaterialsByPath = std::collections::BTreeMap<String, (serde_json::Value, String)>;
+/// Each outpost of the map's entity `lumps` with its model's material set for the side that holds
+/// it as the game starts (map_swaps.rs outposts): the set whose materials name the side. An outpost
+/// whose model will not read, or that has no such set, is left as the export draws it.
+fn outpost_sets(game: &Path, map: &Path, lumps: &[Vec<u8>]) -> Vec<crate::map_swaps::SetSwap> {
+    let pak = game.join("dota").join("pak01_dir.vpk");
+    let mut out = Vec::new();
+    for (model, at, radiant) in crate::map_swaps::outposts(lumps) {
+        let file = format!("{}_c", model.strip_suffix("_c").unwrap_or(&model));
+        let read = crate::vpk::read_entry_file(map, &file)
+            .ok()
+            .flatten()
+            .or_else(|| crate::vpk::read_entry_file(&pak, &file).ok().flatten());
+        let Some((bytes, _)) = read else { continue };
+        let side = if radiant { "radiant" } else { "dire" };
+        let swap = (1..8)
+            .map(|skin| crate::model_skin::model_skin_materials(Some(&bytes), skin))
+            .find(|s| s.values().any(|m| m.to_lowercase().contains(side)));
+        let Some(swap) = swap else { continue };
+        let stem = model.rsplit('/').next().unwrap_or(&model);
+        let stem = stem.strip_suffix(".vmdl").unwrap_or(stem).to_string();
+        out.push(crate::map_swaps::SetSwap { model: stem, at, swap });
+    }
+    out
+}
+
+type MaterialsByPath = std::collections::BTreeMap<String, crate::map_swaps::Swapped>;
 
 /// The game's texture `name` written as a PNG into `dir` by the toolchain, from the map's own file
 /// when it is there, else from pak01; the PNG's path inside `dir`.

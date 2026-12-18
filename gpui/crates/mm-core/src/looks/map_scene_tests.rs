@@ -1,7 +1,7 @@
 //! The light copy of the map (map_scene.rs): its tints, pictures and materials, on small made-up exports.
 
 use super::*;
-use crate::map_swaps::{material_swaps, swap_materials, MaterialSwap};
+use crate::map_swaps::{material_swaps, set_swaps, swap_materials, MaterialSwap, SetSwap, Swapped};
 
 #[test]
 fn each_copy_of_a_model_takes_its_own_tint() {
@@ -370,7 +370,11 @@ fn a_swapped_draw_takes_its_material_and_the_other_copies_keep_theirs() {
     dire01["FloatParams"]["g_flScrollUvSpeed"] = json!(0.66);
     let materials = BTreeMap::from([(
         "materials/models/effects/fountain_dire_01.vmat".to_string(),
-        (dire01, "materials/models/effects/fountain_dire_01_color_psd_a0bbbb6c.png".to_string()),
+        Swapped {
+            vmat: dire01,
+            colour: "materials/models/effects/fountain_dire_01_color_psd_a0bbbb6c.png".to_string(),
+            scroll: None,
+        },
     )]);
     let swap = |copy, draw| MaterialSwap {
         model: "fountain_dire_00".into(),
@@ -389,6 +393,49 @@ fn a_swapped_draw_takes_its_material_and_the_other_copies_keep_theirs() {
     let (textures, images) = (arr(&j, "textures"), arr(&j, "images"));
     assert_eq!(images[1]["uri"], json!("materials/models/effects/fountain_dire_01_color_psd_a0bbbb6c.png"));
     assert_eq!(glow_colour(m, &textures, &images), Some(1), "the swap's colour picture is the glow's");
+}
+
+#[test]
+fn an_outpost_wears_its_sides_set_and_draws_its_colour() {
+    // two outposts of one model, the southern at -4096,-448,256 (game inches) on the Radiant's side
+    let at = |x: f64, y: f64| {
+        let i = 0.0254;
+        json!([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, y * i, 256.0 * i, x * i, 1])
+    };
+    let mut j = json!({
+        "nodes": [
+            { "name": "outpost.outpost", "mesh": 0, "matrix": at(-4096.0, -448.0) },
+            { "name": "outpost.outpost", "mesh": 0, "matrix": at(3392.0, -448.0) },
+        ],
+        "meshes": [{ "primitives": [
+            { "attributes": { "POSITION": 0 }, "material": 0 },
+            { "attributes": { "POSITION": 0 }, "material": 1 },
+        ] }],
+        "materials": [
+            { "name": "outpost", "pbrMetallicRoughness": { "baseColorTexture": { "index": 0 } } },
+            { "name": "waterfall_00" },
+        ],
+        "textures": [{ "source": 0 }],
+        "images": [{ "uri": "outpost.png", "name": "outpost_color_psd_16ddb90d.vtex" }],
+    });
+    let radiant = "materials/models/props_structures/outpost_radiant.vmat".to_string();
+    let sets = [SetSwap {
+        model: "outpost".into(),
+        at: [-4096.0, -448.0, 256.0],
+        swap: [("materials/models/props_structures/outpost.vmat".to_string(), radiant.clone())].into_iter().collect(),
+    }];
+    let swaps = set_swaps(&j, &sets);
+    assert_eq!(swaps, vec![MaterialSwap { model: "outpost".into(), copy: 0, draw: 0, material: radiant.clone() }]);
+    let vmat = json!({ "ShaderName": "global_lit_simple.vfx", "IntParams": { "F_TINT_MASK": 1 },
+        "TextureParams": { "g_tColor": "materials/models/props_structures/outpost_radiant_color_psd_861e96a5.vtex" } });
+    let materials = BTreeMap::from([(radiant, Swapped { vmat, colour: "radiant.png".into(), scroll: None })]);
+    swap_materials(&mut j, &swaps, &materials);
+    assert_eq!(j["nodes"][1]["mesh"], json!(0), "the Dire's outpost keeps the model's mesh");
+    let m = &j["materials"][j["meshes"][1]["primitives"][0]["material"].as_u64().unwrap() as usize];
+    assert_eq!(m["name"], json!("outpost_radiant"));
+    let t = m["pbrMetallicRoughness"]["baseColorTexture"]["index"].as_u64().unwrap() as usize;
+    assert_eq!(j["images"][j["textures"][t]["source"].as_u64().unwrap() as usize]["uri"], json!("radiant.png"));
+    assert_eq!(j["meshes"][1]["primitives"][1]["material"], json!(1), "the draw the set keeps stays");
 }
 
 #[test]
