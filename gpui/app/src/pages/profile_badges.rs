@@ -422,7 +422,7 @@ pub fn stamp_date(n: f64) -> String {
         return String::new();
     }
     let ms = if n < 1e11 { n * 1000. } else { n };
-    crate::data::short_date(ms / 1000.).unwrap_or_default()
+    super::mod_window_info::fmt_date(ms / 1000.)
 }
 
 /// The materials of badges.css, the same in every theme as a medal is.
@@ -727,7 +727,7 @@ pub fn event_badge(e: &Value, size: f32) -> gpui::Div {
     let glyph = e["icon"].as_str().filter(|s| !s.is_empty()).unwrap_or(if award { "workspace_premium" } else { "celebration" });
     let tier = super::profile::json_u64(&e["tier"]) as usize;
     let tier_name = e["tierName"].as_str().unwrap_or("");
-    let edge = if award { gpui::rgb(0xfff3c4) } else { gpui::rgb(0xf7a8ff) };
+    let edge = if award { gpui::rgb(0xffd966) } else { gpui::rgb(0xf7a8ff) };
     let foot = if award { gpui::rgb(0x5b3a06) } else { gpui::rgb(0x5b1a6b) };
     let flicker_id = SharedString::from(format!("evb-{id}-{size}"));
     div()
@@ -758,14 +758,16 @@ pub fn event_badge(e: &Value, size: f32) -> gpui::Div {
                     .min_w(px(size * 0.34))
                     .px(px(size * 0.06))
                     .rounded_full()
-                    .bg(foot)
+                    // a plaque in the tier's light metal with the numeral in its dark ink, so it
+                    // reads as a number rather than a dark round button
+                    .bg(edge)
                     .border_1()
-                    .border_color(edge)
-                    .text_size(px(size * 0.2))
-                    .line_height(px(size * 0.27))
-                    .font_family(HEAD)
+                    .border_color(foot)
+                    .text_size(px(size * 0.24))
+                    .line_height(px(size * 0.3))
+                    .font_family("Georgia")
                     .font_weight(FontWeight::BOLD)
-                    .text_color(white())
+                    .text_color(foot)
                     .text_center()
                     .child(ROMAN[tier.min(6)].to_string()),
             )
@@ -890,7 +892,9 @@ impl Shell {
         let role = self.profile_role_colour();
         let line = progress_line(s);
         let hovered = self.profile.badge_hover == Some(id);
-        let about = if s.tier > 0 { format!("{} — {}", L!(s.def.name), L!(s.def.about)) } else { L!(s.def.about) };
+        let about = L!(s.def.about);
+        // the badge's own name once, by its tier, so the description does not start with it again
+        let label = if s.tier > 0 && tier_title(s) != L!(s.def.name) { format!("{} · {}", L!(s.def.name), tier_label(s)) } else { tier_label(s) };
         div()
             .id(SharedString::from(format!("bdg-{id}")))
             .relative()
@@ -929,7 +933,7 @@ impl Shell {
                     .child(
                         div().flex().items_baseline().gap(px(8.)).flex_wrap()
                             .child(div().font_weight(FontWeight::BOLD).when(s.tier == 0, |d| d.text_color(muted())).child(tier_title(s)))
-                            .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(tier_label(s)))
+                            .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(label))
                             .when(s.raised, |d| d.child(icon("shield_person", 13.).text_color(muted()))),
                     )
                     .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(about))
