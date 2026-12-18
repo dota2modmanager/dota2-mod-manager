@@ -13,6 +13,7 @@ layout(set = 0, binding = 1) uniform Look {
 layout(set = 0, binding = 2) uniform texture2D picture;
 layout(set = 0, binding = 3) uniform sampler smoothly;
 layout(set = 0, binding = 4) uniform texture2D clouds;
+layout(set = 0, binding = 5) uniform texture2D shadows;
 
 #include "light.glsl"
 

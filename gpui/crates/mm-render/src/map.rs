@@ -45,8 +45,17 @@ const CORNER: usize = 28;
 const GROUND_CORNER: usize = CORNER + 12;
 /// A copy: three rows of its place, then its tint.
 const COPY: usize = 64;
-/// The view's buffer: light.glsl's View, a matrix and ten vectors.
-const VIEW_SIZE: usize = 64 + 10 * 16;
+/// The view's buffer: light.glsl's View, two matrices and eleven vectors.
+const VIEW_SIZE: usize = 2 * 64 + 11 * 16;
+/// The texels a side of the sun's shadow map over the whole map: ~0.11 m each.
+const SHADOW: u32 = 4096;
+/// How far past the nearest thing to the sun a point must be to be in its shadow, and how far
+/// along its normal it is moved first, in metres: no surface shadows itself.
+const SHADOW_BIAS: f32 = 0.05;
+const SHADOW_OFFSET: f32 = 0.12;
+/// How low and how high the map's things go, in metres: the box the sun's view takes in.
+const LOWEST: f32 = -10.0;
+const HIGHEST: f32 = 45.0;
 /// The view's buffer, which every draw shares.
 const VIEW: usize = 0;
 
@@ -183,13 +192,24 @@ impl MapShot {
         out
     }
 
-    /// light.glsl's View: the camera, and the zone's light where it stands.
-    fn view(&self, lit: &Lit, clouds: bool) -> Vec<u8> {
+    /// light.glsl's View: the camera, the zone's light where it stands, and the sun's shadow map
+    /// (its matrix and its depth range in metres) once there is one.
+    fn view(&self, lit: &Lit, clouds: bool, shadow: Option<&SunBox>) -> Vec<u8> {
         let eye = self.eye();
         let mut out = Vec::with_capacity(VIEW_SIZE);
         let mut put = |values: &[f32]| out.extend(values.iter().flat_map(|v| v.to_le_bytes()));
         let three = |c: [f32; 3], w: f32| [c[0], c[1], c[2], w];
         put(&self.onto());
+        match shadow {
+            Some((onto, range)) => {
+                put(onto);
+                put(&[1.0, SHADOW as f32, SHADOW_BIAS / range.max(1e-3), SHADOW_OFFSET]);
+            }
+            None => {
+                put(&IDENTITY);
+                put(&[0.0; 4]);
+            }
+        }
         put(&three(lit.sun_dir, lit.ambient_shadow));
         put(&three(lit.sun, if clouds { 1.0 } else { 0.0 }));
         put(&three(lit.ambient_dir, lit.cloud_scale));
@@ -519,8 +539,58 @@ fn texture(glb: &mut Glb, scene: &mut Scene, kept: &mut HashMap<(usize, bool), u
     Some(scene.images.len() - 1)
 }
 
-/// The map for the GPU, each draw's material path and copies, and whether it has its clouds' picture.
-type Built = (Scene, Vec<(String, u32)>, bool);
+/// The map for the GPU, each draw's material path and copies, and whether it has its clouds' picture;
+/// the same seen from the sun, which of its draws each of the map's is, and where the map keeps
+/// what that draws.
+struct Built {
+    scene: Scene,
+    parts: Vec<(String, u32)>,
+    clouds: bool,
+    sun: Scene,
+    casts: Vec<Option<usize>>,
+    shadow_image: usize,
+}
+
+/// The sun's buffer in the scene seen from it.
+const SUN: usize = 0;
+
+/// The sun's view matrix, by columns, and the depth range it spans, in metres.
+type SunBox = ([f32; 16], f32);
+
+/// The scene onto the sun's shadow map: an orthographic view down the sun's way that takes in the
+/// whole map, by columns; and how deep it is, in metres.
+fn sun_box(to_sun: [f32; 3]) -> SunBox {
+    let down = unit(to_sun.map(|v| -v));
+    let across = if down[0].abs() > 0.99 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] };
+    let right = unit(cross(down, across));
+    let up = cross(right, down);
+    let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+    for &x in &[WORLD_MIN[1] * INCH, WORLD_MAX[1] * INCH] {
+        for &y in &[LOWEST, HIGHEST] {
+            for &z in &[WORLD_MIN[0] * INCH, WORLD_MAX[0] * INCH] {
+                for (k, axis) in [right, up, down].iter().enumerate() {
+                    let v = dot(*axis, [x, y, z]);
+                    lo[k] = lo[k].min(v);
+                    hi[k] = hi[k].max(v);
+                }
+            }
+        }
+    }
+    let span: [f32; 3] = std::array::from_fn(|k| (hi[k] - lo[k]).max(1e-3));
+    let rows = [
+        [right.map(|v| 2.0 * v / span[0]), [-2.0 * lo[0] / span[0] - 1.0; 3]],
+        [up.map(|v| 2.0 * v / span[1]), [-2.0 * lo[1] / span[1] - 1.0; 3]],
+        [down.map(|v| v / span[2]), [-lo[2] / span[2]; 3]],
+    ];
+    let mut out = IDENTITY;
+    for (r, [axis, shift]) in rows.iter().enumerate() {
+        for c in 0..3 {
+            out[c * 4 + r] = axis[c];
+        }
+        out[12 + r] = shift[0];
+    }
+    (out, span[2])
+}
 
 /// The parts of the map, as the GPU draws them, and whether the map has its clouds' picture.
 fn build(glb: &[u8]) -> Result<Built> {
@@ -647,6 +717,27 @@ fn build(glb: &[u8]) -> Result<Built> {
     let plain = white(&mut scene, vk::Format::R8G8B8A8_SRGB);
     let plain_mask = white(&mut scene, vk::Format::R8G8B8A8_UNORM);
     let mut pictures: HashMap<(usize, bool), usize> = HashMap::new();
+    // the sun's shadow map, made by the scene seen from the sun (MapViewer::frame); until then all
+    // zeros, which nothing is in front of
+    scene.images.push(Image {
+        format: vk::Format::R8G8B8A8_UNORM,
+        shape: Shape::Flat,
+        width: SHADOW,
+        height: SHADOW,
+        mips: vec![vec![0; (SHADOW * SHADOW * 4) as usize]],
+    });
+    let shadow_image = scene.images.len() - 1;
+    let shadows = |binding| Binding { set: 0, binding, resource: Resource::Image { image: shadow_image, format: vk::Format::R8G8B8A8_UNORM, opaque: false } };
+    // the scene seen from the sun: what does not let light through, a leaf cut by its picture's
+    // alpha, which a small mip of it is enough for
+    let mut sun = Scene { width: 1, height: 1, ..Scene::default() };
+    sun.buffers.push(vec![0; 64]);
+    sun.samplers.push(scene.samplers[0].clone());
+    sun.shaders.push(Shader { spirv: words(include_bytes!("shaders/shadow.vert.spv")), entry: "main".into() });
+    sun.shaders.push(Shader { spirv: words(include_bytes!("shaders/shadow.frag.spv")), entry: "main".into() });
+    sun.images.push(Image { format: vk::Format::R8G8B8A8_SRGB, shape: Shape::Flat, width: 1, height: 1, mips: vec![vec![255; 4]] });
+    let mut sun_pictures: HashMap<usize, usize> = HashMap::new();
+    let mut casts = Vec::new();
     // the global light's clouds (map_scene.rs): plain numbers, two layers in red and green
     let cloud_texture = glb.json.pointer("/extras/clouds").and_then(index);
     let clouds = cloud_texture.and_then(|t| texture(&mut glb, &mut scene, &mut pictures, t, false));
@@ -683,12 +774,63 @@ fn build(glb: &[u8]) -> Result<Built> {
         let stride = part.stride(&materials) as u32;
         let copies = (part.copies.len() / COPY) as u32;
         let index_count = part.indices.len() as u32;
+        let attribute = |location, binding, format, offset| Attribute { location, binding, format, offset };
+        let streams = |first: usize| {
+            vec![
+                Stream { binding: 0, buffer: first, stride, per_instance: false },
+                Stream { binding: 1, buffer: first + 2, stride: COPY as u32, per_instance: true },
+            ]
+        };
+        let rows = |from: u32| (0..3).map(move |k| attribute(from + k, 1, vk::Format::R32G32B32A32_SFLOAT, 16 * k));
+        casts.push(if blend.is_none() {
+            let first = sun.buffers.len();
+            sun.buffers.push(part.corners.clone());
+            sun.buffers.push(part.indices.iter().flat_map(|i| i.to_le_bytes()).collect());
+            sun.buffers.push(part.copies.clone());
+            sun.buffers.push(bytes_of(&[cutoff, material.color[3], 0.0, 0.0]));
+            let leaf = match (material.mode, material.ground.is_none()) {
+                (Mode::Mask(_), true) => *sun_pictures.entry(picture).or_insert_with(|| {
+                    let p = &scene.images[picture];
+                    let skip = p.mips.len().saturating_sub(1).min(2);
+                    sun.images.push(Image {
+                        format: p.format,
+                        shape: p.shape,
+                        width: (p.width >> skip).max(1),
+                        height: (p.height >> skip).max(1),
+                        mips: p.mips[skip..].to_vec(),
+                    });
+                    sun.images.len() - 1
+                }),
+                _ => 0,
+            };
+            let mut attributes = vec![attribute(0, 0, vk::Format::R32G32B32_SFLOAT, 0), attribute(2, 0, vk::Format::R32G32_SFLOAT, 16)];
+            attributes.extend(rows(4));
+            sun.draws.push(Draw {
+                vertex_shader: 0,
+                pixel_shader: 1,
+                streams: streams(first),
+                attributes,
+                index_buffer: first + 1,
+                index_width: 4,
+                index_count,
+                instances: copies,
+                bindings: vec![
+                    Binding { set: 0, binding: 0, resource: Resource::Uniform(SUN) },
+                    Binding { set: 0, binding: 1, resource: Resource::Uniform(first + 3) },
+                    Binding { set: 0, binding: 2, resource: Resource::Image { image: leaf, format: vk::Format::R8G8B8A8_SRGB, opaque: false } },
+                    Binding { set: 0, binding: 3, resource: Resource::Sampler(0) },
+                ],
+                state: State { viewport: [0.0, 0.0, 1.0, 1.0], cull_back: false, depth_test: true, depth_write: true, blend: None },
+            });
+            Some(sun.draws.len() - 1)
+        } else {
+            None
+        });
         let first = scene.buffers.len();
         scene.buffers.push(part.corners);
         scene.buffers.push(part.indices.iter().flat_map(|i| i.to_le_bytes()).collect());
         scene.buffers.push(part.copies);
         let c = material.color;
-        let attribute = |location, binding, format, offset| Attribute { location, binding, format, offset };
         let image = |binding, image, format| Binding { set: 0, binding, resource: Resource::Image { image, format, opaque: false } };
         let srgb = vk::Format::R8G8B8A8_SRGB;
         let (shaders, extra, look) = match &material.ground {
@@ -701,6 +843,7 @@ fn build(glb: &[u8]) -> Result<Built> {
                 layers.push(image(6, mask, vk::Format::R8G8B8A8_UNORM));
                 layers.push(Binding { set: 0, binding: 7, resource: Resource::Sampler(0) });
                 layers.push(image(8, cloud_image, vk::Format::R8G8B8A8_UNORM));
+                layers.push(shadows(9));
                 let unorm = vk::Format::R8G8B8A8_UNORM;
                 let at = CORNER as u32;
                 ((2, 3), (vec![attribute(8, 0, unorm, at), attribute(9, 0, unorm, at + 4), attribute(10, 0, unorm, at + 8)], layers), g.block())
@@ -713,6 +856,7 @@ fn build(glb: &[u8]) -> Result<Built> {
                         image(2, picture, srgb),
                         Binding { set: 0, binding: 3, resource: Resource::Sampler(0) },
                         image(4, cloud_image, vk::Format::R8G8B8A8_UNORM),
+                        shadows(5),
                     ],
                 ),
                 bytes_of(&[c[0], c[1], c[2], c[3], cutoff, add, 0.0, 0.0]),
@@ -725,11 +869,9 @@ fn build(glb: &[u8]) -> Result<Built> {
             attribute(1, 0, vk::Format::R8G8B8A8_SNORM, 12),
             attribute(2, 0, vk::Format::R32G32_SFLOAT, 16),
             attribute(3, 0, vk::Format::R8G8B8A8_UNORM, 24),
-            attribute(4, 1, vk::Format::R32G32B32A32_SFLOAT, 0),
-            attribute(5, 1, vk::Format::R32G32B32A32_SFLOAT, 16),
-            attribute(6, 1, vk::Format::R32G32B32A32_SFLOAT, 32),
             attribute(7, 1, vk::Format::R32G32B32A32_SFLOAT, 48),
         ];
+        attributes.extend(rows(4));
         attributes.extend(more_attributes);
         let mut bindings = vec![
             Binding { set: 0, binding: 0, resource: Resource::Uniform(VIEW) },
@@ -739,10 +881,7 @@ fn build(glb: &[u8]) -> Result<Built> {
         scene.draws.push(Draw {
             vertex_shader: shaders.0,
             pixel_shader: shaders.1,
-            streams: vec![
-                Stream { binding: 0, buffer: first, stride, per_instance: false },
-                Stream { binding: 1, buffer: first + 2, stride: COPY as u32, per_instance: true },
-            ],
+            streams: streams(first),
             attributes,
             index_buffer: first + 1,
             index_width: 4,
@@ -759,7 +898,7 @@ fn build(glb: &[u8]) -> Result<Built> {
         });
         kept.push((material.path.clone(), copies));
     }
-    Ok((scene, kept, clouds.is_some()))
+    Ok(Built { scene, parts: kept, clouds: clouds.is_some(), sun, casts, shadow_image })
 }
 
 /// The map kept on the GPU and drawn again for each camera.
@@ -772,14 +911,47 @@ pub struct MapViewer {
     /// The look's light (weather_lights' "plain" or a weather's), null for the Radiant's.
     look: serde_json::Value,
     clouds: bool,
+    shadows: Shadows,
+}
+
+/// The map seen from the sun, drawn again into the map's shadow map when the sun turns (another
+/// look) or something is taken away; its picture is kept 1 by 1 in between.
+struct Shadows {
+    renderer: Renderer,
+    /// Which of its draws each of the map's is; none for what lets light through.
+    casts: Vec<Option<usize>>,
+    /// The map's picture it draws into.
+    image: usize,
+    /// The way to the sun it was drawn for, its matrix and depth; none until it is drawn.
+    made: Option<([f32; 3], SunBox)>,
+    /// How long it took to draw last.
+    took: std::time::Duration,
+}
+
+impl Shadows {
+    /// Drawn again for the sun this way, into the map's renderer.
+    fn make(&mut self, map: &mut Renderer, to_sun: [f32; 3]) -> Result<()> {
+        let started = std::time::Instant::now();
+        let (onto, depth) = sun_box(to_sun);
+        self.renderer.set_buffer(SUN, &bytes_of(&onto))?;
+        self.renderer.resize(SHADOW, SHADOW)?;
+        let drawn = self.renderer.render();
+        self.renderer.resize(1, 1)?;
+        map.set_image(self.image, [SHADOW, SHADOW], &drawn?)?;
+        self.made = Some((to_sun, (onto, depth)));
+        self.took = started.elapsed();
+        Ok(())
+    }
 }
 
 impl MapViewer {
     /// The light copy of the map (decor:map's bytes) on the GPU.
     pub fn open(gpu: Arc<Gpu>, glb: &[u8]) -> Result<MapViewer> {
-        let (scene, parts, clouds) = build(glb)?;
-        let renderer = Renderer::new(gpu, &scene, 4)?;
-        Ok(MapViewer { renderer, parts, size: (16, 16), hidden: BTreeSet::new(), look: Value::Null, clouds })
+        let built = build(glb)?;
+        let renderer = Renderer::new(gpu.clone(), &built.scene, 4)?;
+        drop(built.scene);
+        let shadows = Shadows { renderer: Renderer::new(gpu, &built.sun, 1)?, casts: built.casts, image: built.shadow_image, made: None, took: Default::default() };
+        Ok(MapViewer { renderer, parts: built.parts, size: (16, 16), hidden: BTreeSet::new(), look: Value::Null, clouds: built.clouds, shadows })
     }
 
     /// The map lit by a look of its zones: mm_core's weather_lights "plain", or a weather's.
@@ -790,6 +962,11 @@ impl MapViewer {
     /// The paths of the materials the map wears, lowercased.
     pub fn materials(&self) -> BTreeSet<String> {
         self.parts.iter().map(|(p, _)| p.clone()).collect()
+    }
+
+    /// How long the sun's shadow map took to draw last.
+    pub fn shadows_took(&self) -> std::time::Duration {
+        self.shadows.took
     }
 
     /// How many draw calls a frame takes when nothing is hidden.
@@ -803,9 +980,15 @@ impl MapViewer {
             return;
         }
         for (i, (path, copies)) in self.parts.iter().enumerate() {
-            self.renderer.set_instances(i, if hidden.contains(path) { 0 } else { *copies });
+            let n = if hidden.contains(path) { 0 } else { *copies };
+            self.renderer.set_instances(i, n);
+            if let Some(&Some(j)) = self.shadows.casts.get(i) {
+                self.shadows.renderer.set_instances(j, n);
+            }
         }
         self.hidden = hidden.clone();
+        // what is taken away casts no shadow
+        self.shadows.made = None;
     }
 
     /// RGBA rows from the top, sRGB, the colour already multiplied by alpha.
@@ -816,7 +999,11 @@ impl MapViewer {
             self.size = size;
         }
         let lit = crate::map_light::lit(&self.look, shot.target, shot.zoom, shot.light);
-        self.renderer.set_buffer(VIEW, &shot.view(&lit, self.clouds))?;
+        if self.shadows.made.is_none_or(|(sun, _)| dot(sun, lit.sun_dir) < 0.99999) {
+            self.shadows.make(&mut self.renderer, lit.sun_dir)?;
+        }
+        let shadow = self.shadows.made.as_ref().map(|(_, m)| m);
+        self.renderer.set_buffer(VIEW, &shot.view(&lit, self.clouds, shadow))?;
         self.renderer.render()
     }
 }
@@ -848,6 +1035,24 @@ mod tests {
         assert!((clip[0] / clip[3]).abs() < 1e-4 && (clip[1] / clip[3]).abs() < 1e-4);
         let depth = clip[2] / clip[3];
         assert!(depth > 0.0 && depth < 1.0);
+    }
+
+    #[test]
+    fn the_suns_box_takes_in_the_whole_map() {
+        let (m, depth) = sun_box(unit([-0.4, 0.9, 0.1]));
+        assert!(depth > HIGHEST - LOWEST);
+        for &x in &[WORLD_MIN[1] * INCH, WORLD_MAX[1] * INCH] {
+            for &z in &[WORLD_MIN[0] * INCH, WORLD_MAX[0] * INCH] {
+                for y in [LOWEST, HIGHEST] {
+                    let c: [f32; 3] = std::array::from_fn(|r| m[r] * x + m[4 + r] * y + m[8 + r] * z + m[12 + r]);
+                    assert!(c[0].abs() <= 1.0001 && c[1].abs() <= 1.0001 && (-1e-4..=1.0001).contains(&c[2]), "{c:?}");
+                }
+            }
+        }
+        // the higher of two points on one sunbeam is nearer the sun
+        let at = |p: [f32; 3]| m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14];
+        let to_sun = unit([-0.4, 0.9, 0.1]);
+        assert!(at(to_sun.map(|v| v * 10.0)) < at([0.0; 3]));
     }
 
     #[test]

@@ -23,6 +23,7 @@ layout(set = 0, binding = 5) uniform texture2D layer3;
 layout(set = 0, binding = 6) uniform texture2D tint_mask;
 layout(set = 0, binding = 7) uniform sampler smoothly;
 layout(set = 0, binding = 8) uniform texture2D clouds;
+layout(set = 0, binding = 9) uniform texture2D shadows;
 
 #include "light.glsl"
 

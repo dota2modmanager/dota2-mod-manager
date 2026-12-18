@@ -275,6 +275,6 @@ fn map(glb: &Path, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
         pixels = viewer.frame(&shot)?;
         quickest = quickest.min(started.elapsed().as_secs_f32() * 1000.0);
     }
-    println!("a frame in {quickest:.1} ms");
+    println!("a frame in {quickest:.1} ms, the sun's shadows in {} ms", viewer.shadows_took().as_millis());
     write_png(out, width, height, &pixels)
 }
