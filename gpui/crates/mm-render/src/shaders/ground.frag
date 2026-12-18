@@ -24,6 +24,7 @@ layout(set = 0, binding = 6) uniform texture2D tint_mask;
 layout(set = 0, binding = 7) uniform sampler smoothly;
 layout(set = 0, binding = 8) uniform texture2D clouds;
 layout(set = 0, binding = 9) uniform texture2D shadows;
+layout(set = 0, binding = 10) uniform texture2D waters;
 
 #include "light.glsl"
 
@@ -80,6 +81,6 @@ void main() {
     if (dot(n, toward_eye) < 0.0) {
         n = -n;
     }
-    vec3 color = albedo * paint * in_tint * world_light(n, in_world);
+    vec3 color = under_water(albedo * paint * in_tint * world_light(n, in_world), in_world);
     out_color = vec4(tonemap(mix(color, view.fog_color.rgb, fog_at(length(toward_eye)))), 1.0);
 }

@@ -44,6 +44,12 @@ pub struct Lit {
     pub cloud_scale: f32,
     /// Each layer of clouds' way (yaw, radians) and speed (inches a second).
     pub drift: [[f32; 2]; 2],
+    /// The zone's shadow colour as it stands, without its scale (m_AmbientColor2): the river's
+    /// murk takes it.
+    pub shadow: [f32; 3],
+    /// The zone's specular colour, and how little of it the sun's colour takes (0: all).
+    pub spec: [f32; 3],
+    pub spec_alone: f32,
 }
 
 fn num(v: &Value) -> Option<f64> {
@@ -198,6 +204,7 @@ pub fn lit(look: &Value, target: [f32; 3], zoom: f32, k: f32) -> Lit {
     let sky = (0.4 + 0.6 * k) * WORLD_SHADE;
     let times = |c: [f32; 3], s: f32| c.map(|v| v * s);
     let shadow = list("shadow_color_day");
+    let murk = linear(shadow.clone(), 0.4 + 0.6 * k);
     let shadow_scale = scale("shadow_scale_day", 1.0);
     let [start, end] = crate::map::fog_at(zoom, n("fog_start_day").unwrap_or(1250.0) as f32, n("fog_end_day").unwrap_or(4500.0) as f32);
     let dir = |key: &str| list(key).map_or(0.0, |d| d.get(1).copied().unwrap_or(0.0) as f32).to_radians();
@@ -217,6 +224,9 @@ pub fn lit(look: &Value, target: [f32; 3], zoom: f32, k: f32) -> Lit {
         fog: [start * INCH, end * INCH, scale("fog_exponent", 2.0), scale("fog_max_density", 1.0)],
         cloud_scale: scale("cloud_scale", 6500.0) * INCH,
         drift: [[dir("cloud1_direction"), scale("cloud1_speed", 0.0)], [dir("cloud2_direction"), scale("cloud2_speed", 0.0)]],
+        shadow: murk,
+        spec: linear(list("specular_color_day").or_else(|| Some(vec![81.0, 196.0, 232.0])), 1.0),
+        spec_alone: scale("specular_independence_day", 0.0),
     }
 }
 

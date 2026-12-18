@@ -1,7 +1,7 @@
 // The map's world light, shared by map.frag and ground.frag (map_light.rs has the formula): the
 // zone's sun under the clouds and the shadows, its sky's light and its shadow's, the fog, the
-// game's tonemap. Before including it a shader declares `clouds` and `shadows` (texture2Ds) and
-// `smoothly` (a sampler).
+// game's tonemap, the river over its bed. Before including it a shader declares `clouds`, `shadows`
+// and `waters` (texture2Ds) and `smoothly` (a sampler).
 
 layout(set = 0, binding = 0) uniform View {
     mat4 onto;
@@ -25,6 +25,18 @@ layout(set = 0, binding = 0) uniform View {
     vec4 fog_color;
     // the two layers of clouds' offsets, in pictures
     vec4 clouds;
+    // x: one over how deep the river's murk turns full, per metre, 0 for a map without water;
+    // y: the seconds the waves have run
+    vec4 water;
+    // the bed seen through the water, tinted as deep as it lies (g_vRefractionTint, linear)
+    vec4 water_tint;
+    // the murk the deep bed turns to: the water's fog colour in the zone's shadow colour
+    vec4 murk;
+    // the water's heights' picture over the map: xy where it starts (the scene's x and z), zw one
+    // over its size, in metres
+    vec4 water_box;
+    // rgb: the zone's specular colour; w: how little of it the sun's colour takes (0: all)
+    vec4 spec;
 } view;
 
 // The clouds' shadow: the global light's picture cast down the sun's way in two layers that drift,
@@ -89,4 +101,29 @@ float fog_at(float far) {
 vec3 tonemap(vec3 c) {
     vec3 x = 0.6 * c;
     return clamp(x * (c * 9.48 + 2.12) / (x * (c * 0.72 + 5.92) + 1.9), 0.0, 1.0);
+}
+
+// The heights' picture's range (map.rs LOWEST and HIGHEST), in metres.
+const float WATER_LOW = -10.0;
+const float WATER_SPAN = 55.0;
+
+// The river's bed as the game's water shows it (map-water.ts): tinted as deep as it lies under the
+// water's plane, then gone into the murk. The plane's height is the water's heights' picture's
+// where the point lies; 0 there is no water.
+vec3 under_water(vec3 color, vec3 world) {
+    if (view.water.x <= 0.0) {
+        return color;
+    }
+    vec2 uv = (world.xz - view.water_box.xy) * view.water_box.zw;
+    if (any(lessThan(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0)))) {
+        return color;
+    }
+    vec4 h = texelFetch(sampler2D(waters, smoothly), ivec2(uv * vec2(textureSize(sampler2D(waters, smoothly), 0))), 0);
+    float e = round(h.r * 255.0) * 256.0 + round(h.g * 255.0);
+    if (e < 0.5) {
+        return color;
+    }
+    float d = clamp((WATER_LOW + e / 65535.0 * WATER_SPAN - world.y) * view.water.x, 0.0, 1.0);
+    color = mix(color, color * view.water_tint.rgb, clamp(3.5 * d, 0.0, 1.0));
+    return mix(color, view.murk.rgb, d);
 }

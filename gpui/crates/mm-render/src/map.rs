@@ -46,7 +46,7 @@ const GROUND_CORNER: usize = CORNER + 12;
 /// A copy: three rows of its place, then its tint.
 const COPY: usize = 64;
 /// The view's buffer: light.glsl's View, two matrices and eleven vectors.
-const VIEW_SIZE: usize = 2 * 64 + 11 * 16;
+const VIEW_SIZE: usize = 2 * 64 + 16 * 16;
 /// The texels a side of the sun's shadow map over the whole map: ~0.11 m each.
 const SHADOW: u32 = 4096;
 /// How far past the nearest thing to the sun a point must be to be in its shadow, and how far
@@ -56,6 +56,10 @@ const SHADOW_OFFSET: f32 = 0.12;
 /// How low and how high the map's things go, in metres: the box the sun's view takes in.
 const LOWEST: f32 = -10.0;
 const HIGHEST: f32 = 45.0;
+/// Texels a side of the water's heights' picture (light.glsl under_water).
+const WATER_SIDE: u32 = 1024;
+/// How deep under the water its murk turns full (g_flInvFogRange = 1/35 in a frame of the game).
+const WATER_FOG: f32 = 35.0 * INCH;
 /// The view's buffer, which every draw shares.
 const VIEW: usize = 0;
 
@@ -194,7 +198,7 @@ impl MapShot {
 
     /// light.glsl's View: the camera, the zone's light where it stands, and the sun's shadow map
     /// (its matrix and its depth range in metres) once there is one.
-    fn view(&self, lit: &Lit, clouds: bool, shadow: Option<&SunBox>) -> Vec<u8> {
+    fn view(&self, lit: &Lit, clouds: bool, shadow: Option<&SunBox>, water: Option<&WaterLook>) -> Vec<u8> {
         let eye = self.eye();
         let mut out = Vec::with_capacity(VIEW_SIZE);
         let mut put = |values: &[f32]| out.extend(values.iter().flat_map(|v| v.to_le_bytes()));
@@ -220,6 +224,16 @@ impl MapShot {
         put(&lit.fog);
         put(&three(lit.fog_color, 1.0));
         put(&lit.clouds(self.seconds));
+        match water {
+            Some(w) => {
+                put(&[1.0 / WATER_FOG, self.seconds, 0.0, 0.0]);
+                put(&three(w.tint, 0.0));
+                put(&three(std::array::from_fn(|i| w.fog[i] * lit.shadow[i]), 0.0));
+                put(&w.area);
+            }
+            None => put(&[0.0; 16]),
+        }
+        put(&three(lit.spec, lit.spec_alone));
         out
     }
 }
@@ -385,6 +399,139 @@ struct Material {
     tint: Option<[f32; 3]>,
     /// A terrain blend's four layers, as the export keeps them (map_scene.rs).
     ground: Option<Ground>,
+    /// The game's water.
+    water: Option<Water>,
+}
+
+/// The game's water (water_dota.vfx, 5.x map-water.ts): the bed under it is tinted and clouded by
+/// light.glsl's under_water; the water itself adds the shine of its waves (water.frag).
+struct Water {
+    /// water.frag's Water block, its flow picture's flag left for the map to set.
+    block: Vec<u8>,
+    /// Its normal and noise pictures (textures).
+    normal: Option<usize>,
+    noise: Option<usize>,
+    /// The bed's tint under it and the murk it turns to, linear.
+    tint: [f32; 3],
+    fog: [f32; 3],
+}
+
+impl Water {
+    fn of(m: &Value) -> Option<Water> {
+        let vmat = m.pointer("/extras/vmat")?;
+        if !vmat.get("ShaderName").and_then(Value::as_str)?.to_lowercase().contains("water") {
+            return None;
+        }
+        let f = |k: &str, or: f32| vmat.pointer(&format!("/FloatParams/{k}")).and_then(Value::as_f64).map_or(or, |v| v as f32);
+        let v = |k: &str, or: [f32; 3]| floats::<3>(vmat.pointer(&format!("/VectorParams/{k}"))).unwrap_or(or);
+        let colour = |c: [f32; 3]| c.map(linear);
+        let dir = v("g_vReflectionDir", [-0.256, -1.0, 0.349]);
+        let flow = floats::<2>(vmat.pointer("/VectorParams/TextureFlow")).unwrap_or([0.5, 0.5]);
+        let shine = colour(v("g_vReflectionColor", [0.231; 3]));
+        // the material's scales are its pictures' sizes: the shader takes one over each
+        let normal_size = f("g_flNormalUvScale", 500.0);
+        let mut block = Vec::new();
+        block.extend(bytes_of(&[
+            f("g_flBumpStrength", 1.0),
+            f("g_flFlowTimeScale", 1.0),
+            f("g_flNormalFlowTimeIntervalInSeconds", 0.6),
+            f("g_flNormalFlowUvScrollDistance", 0.18),
+        ]));
+        block.extend(bytes_of(&[
+            f("g_flNoiseUvScale", 0.0005),
+            f("g_flNoiseStrength", 2.0),
+            1.0 / if normal_size == 0.0 { 500.0 } else { normal_size },
+            f("g_flNormalFlowLerpExp", 1.0),
+        ]));
+        block.extend(bytes_of(&[shine[0], shine[1], shine[2], f("g_flReflectionPower", 2.4)]));
+        block.extend(bytes_of(&[dir[0], dir[1], dir[2], 0.0]));
+        block.extend(bytes_of(&[flow[0] * 2.0 - 1.0, flow[1] * 2.0 - 1.0, 0.0, 0.0]));
+        Some(Water {
+            block,
+            normal: m.pointer("/extras/waterNormal").and_then(index),
+            noise: m.pointer("/extras/waterNoise").and_then(index),
+            tint: colour(v("g_vRefractionTint", [0.349, 0.663, 0.78])),
+            fog: colour(v("g_vWaterFogColor", [0.259, 0.137, 0.051])),
+        })
+    }
+}
+
+/// Where in water.frag's block the flow picture's flag lies.
+const HAS_FLOW: usize = 60;
+
+/// The map's water as light.glsl takes it: the bed's tint and murk, and where its heights' picture
+/// lies (x, z where it starts, one over its size, in metres).
+#[derive(Debug, Clone, Copy)]
+struct WaterLook {
+    tint: [f32; 3],
+    fog: [f32; 3],
+    area: [f32; 4],
+}
+
+/// The water's heights seen from above, a texel each WATER_SIDE-th of the box round its
+/// triangles: in red and green the height over LOWEST, 16 bits of HIGHEST - LOWEST; 0 where there
+/// is no water. Where two waters lie over one texel the higher wins; a texel past the edge takes
+/// its neighbour's, so the shore's bed is never left uncovered.
+fn water_heights(triangles: &[[[f32; 3]; 3]]) -> Option<([f32; 4], Vec<u8>)> {
+    let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+    for p in triangles.iter().flatten() {
+        lo = [lo[0].min(p[0]), lo[1].min(p[2])];
+        hi = [hi[0].max(p[0]), hi[1].max(p[2])];
+    }
+    if triangles.is_empty() {
+        return None;
+    }
+    let side = WATER_SIDE as usize;
+    let pad = 2.0;
+    let (lo, size) = ([lo[0] - pad, lo[1] - pad], [hi[0] - lo[0] + 2.0 * pad, hi[1] - lo[1] + 2.0 * pad]);
+    let texel = [size[0] / side as f32, size[1] / side as f32];
+    let mut height = vec![f32::MIN; side * side];
+    for t in triangles {
+        let q = t.map(|p| [(p[0] - lo[0]) / texel[0], (p[2] - lo[1]) / texel[1]]);
+        let area = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1]);
+        if area.abs() < 1e-6 {
+            continue;
+        }
+        let (x0, x1) = (q.iter().map(|v| v[0]).fold(f32::MAX, f32::min), q.iter().map(|v| v[0]).fold(f32::MIN, f32::max));
+        let (y0, y1) = (q.iter().map(|v| v[1]).fold(f32::MAX, f32::min), q.iter().map(|v| v[1]).fold(f32::MIN, f32::max));
+        for y in (y0.floor().max(0.0) as usize)..(y1.ceil().min(side as f32) as usize) {
+            for x in (x0.floor().max(0.0) as usize)..(x1.ceil().min(side as f32) as usize) {
+                let c = [x as f32 + 0.5, y as f32 + 0.5];
+                let edge = |a: [f32; 2], b: [f32; 2]| ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / area;
+                let w = [edge(q[1], q[2]), edge(q[2], q[0]), edge(q[0], q[1])];
+                if w.iter().any(|&w| w < -1e-4) {
+                    continue;
+                }
+                let h = w[0] * t[0][1] + w[1] * t[1][1] + w[2] * t[2][1];
+                let at = &mut height[y * side + x];
+                *at = at.max(h);
+            }
+        }
+    }
+    for _ in 0..2 {
+        let was = height.clone();
+        for y in 0..side {
+            for x in 0..side {
+                if was[y * side + x] > f32::MIN {
+                    continue;
+                }
+                let mut best = f32::MIN;
+                for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                    let (nx, ny) = (x as i64 + dx, y as i64 + dy);
+                    if (0..side as i64).contains(&nx) && (0..side as i64).contains(&ny) {
+                        best = best.max(was[ny as usize * side + nx as usize]);
+                    }
+                }
+                height[y * side + x] = best;
+            }
+        }
+    }
+    let mut rgba = Vec::with_capacity(side * side * 4);
+    for h in height {
+        let e = if h > f32::MIN { (((h - LOWEST) / (HIGHEST - LOWEST)) * 65535.0).round().clamp(1.0, 65535.0) as u16 } else { 0 };
+        rgba.extend([(e >> 8) as u8, e as u8, 0, 255]);
+    }
+    Some(([lo[0], lo[1], 1.0 / size[0], 1.0 / size[1]], rgba))
 }
 
 /// A terrain blend: its layers' pictures (textures), tints, second tints, turns and scales, and the
@@ -449,7 +596,10 @@ impl Material {
             Some("BLEND") => Mode::Blend,
             _ => Mode::Opaque,
         };
-        Material { path, image, color, mode, tint: floats::<3>(m.pointer("/extras/copyTint")), ground: Ground::of(m) }
+        let water = Water::of(m);
+        // the water adds its shine onto the bed under it
+        let mode = if water.is_some() { Mode::Add } else { mode };
+        Material { path, image, color, mode, tint: floats::<3>(m.pointer("/extras/copyTint")), ground: Ground::of(m), water }
     }
 }
 
@@ -549,6 +699,7 @@ struct Built {
     sun: Scene,
     casts: Vec<Option<usize>>,
     shadow_image: usize,
+    water: Option<WaterLook>,
 }
 
 /// The sun's buffer in the scene seen from it.
@@ -704,6 +855,7 @@ fn build(glb: &[u8]) -> Result<Built> {
     scene.shaders.push(Shader { spirv: words(include_bytes!("shaders/map.frag.spv")), entry: "main".into() });
     scene.shaders.push(Shader { spirv: words(include_bytes!("shaders/ground.vert.spv")), entry: "main".into() });
     scene.shaders.push(Shader { spirv: words(include_bytes!("shaders/ground.frag.spv")), entry: "main".into() });
+    scene.shaders.push(Shader { spirv: words(include_bytes!("shaders/water.frag.spv")), entry: "main".into() });
     let white = |scene: &mut Scene, format: vk::Format| {
         scene.images.push(Image {
             format,
@@ -746,6 +898,48 @@ fn build(glb: &[u8]) -> Result<Built> {
     let mut parts: Vec<Part> = baked.into_values().chain(copied.into_values()).collect();
     // what is seen through goes on what is behind it
     parts.sort_by_key(|p| matches!(materials[p.material].mode, Mode::Blend | Mode::Add));
+    // the water: its triangles' heights, the map's flow picture, a flat normal and a calm noise for a
+    // water without its own
+    let mut triangles = Vec::new();
+    for part in parts.iter().filter(|p| materials[p.material].water.is_some()) {
+        let stride = part.stride(&materials);
+        let corner = |i: u32| -> [f32; 3] {
+            let at = i as usize * stride;
+            std::array::from_fn(|k| f32::from_le_bytes(part.corners[at + 4 * k..at + 4 * k + 4].try_into().unwrap_or_default()))
+        };
+        for copy in part.copies.as_chunks::<COPY>().0 {
+            let row = |r: usize| -> [f32; 4] { std::array::from_fn(|k| f32::from_le_bytes(copy[16 * r + 4 * k..16 * r + 4 * k + 4].try_into().unwrap_or_default())) };
+            let rows = [row(0), row(1), row(2)];
+            let place = |p: [f32; 3]| rows.map(|r| r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]);
+            for t in part.indices.as_chunks::<3>().0 {
+                triangles.push(t.map(|i| place(corner(i))));
+            }
+        }
+    }
+    let heights = water_heights(&triangles);
+    let heights_image = match &heights {
+        Some((_, rgba)) => {
+            scene.images.push(Image { format: vk::Format::R8G8B8A8_UNORM, shape: Shape::Flat, width: WATER_SIDE, height: WATER_SIDE, mips: vec![rgba.clone()] });
+            scene.images.len() - 1
+        }
+        None => {
+            scene.images.push(Image { format: vk::Format::R8G8B8A8_UNORM, shape: Shape::Flat, width: 1, height: 1, mips: vec![vec![0; 4]] });
+            scene.images.len() - 1
+        }
+    };
+    let water = heights.map(|(area, _)| {
+        let w = materials.iter().find_map(|m| m.water.as_ref());
+        WaterLook { tint: w.map_or([1.0; 3], |w| w.tint), fog: w.map_or([0.0; 3], |w| w.fog), area }
+    });
+    let flow_texture = glb.json.pointer("/extras/waterFlow").and_then(index);
+    let flow = flow_texture.and_then(|t| texture(&mut glb, &mut scene, &mut pictures, t, false));
+    let pixel = |scene: &mut Scene, rgba: [u8; 4]| {
+        scene.images.push(Image { format: vk::Format::R8G8B8A8_UNORM, shape: Shape::Flat, width: 1, height: 1, mips: vec![rgba.to_vec()] });
+        scene.images.len() - 1
+    };
+    let flat = pixel(&mut scene, [128, 128, 255, 255]);
+    let calm = pixel(&mut scene, [0, 0, 0, 255]);
+
     let mut kept = Vec::new();
     for part in parts {
         if part.indices.is_empty() {
@@ -833,7 +1027,30 @@ fn build(glb: &[u8]) -> Result<Built> {
         let c = material.color;
         let image = |binding, image, format| Binding { set: 0, binding, resource: Resource::Image { image, format, opaque: false } };
         let srgb = vk::Format::R8G8B8A8_SRGB;
-        let (shaders, extra, look) = match &material.ground {
+        let unorm = vk::Format::R8G8B8A8_UNORM;
+        let (shaders, extra, look) = if let Some(w) = &material.water {
+            let normal = w.normal.and_then(|t| texture(&mut glb, &mut scene, &mut pictures, t, false)).unwrap_or(flat);
+            let noise = w.noise.and_then(|t| texture(&mut glb, &mut scene, &mut pictures, t, false)).unwrap_or(calm);
+            let mut block = w.block.clone();
+            block[HAS_FLOW..HAS_FLOW + 4].copy_from_slice(&(if flow.is_some() { 1.0f32 } else { 0.0 }).to_le_bytes());
+            (
+                (0, 4),
+                (
+                    vec![],
+                    vec![
+                        image(2, normal, unorm),
+                        Binding { set: 0, binding: 3, resource: Resource::Sampler(0) },
+                        image(4, cloud_image, unorm),
+                        shadows(5),
+                        image(6, heights_image, unorm),
+                        image(7, noise, unorm),
+                        image(8, flow.unwrap_or(plain_mask), unorm),
+                    ],
+                ),
+                block,
+            )
+        } else {
+            match &material.ground {
             Some(g) => {
                 let mut layers = Vec::new();
                 for (k, &t) in g.layers.iter().enumerate() {
@@ -844,7 +1061,7 @@ fn build(glb: &[u8]) -> Result<Built> {
                 layers.push(Binding { set: 0, binding: 7, resource: Resource::Sampler(0) });
                 layers.push(image(8, cloud_image, vk::Format::R8G8B8A8_UNORM));
                 layers.push(shadows(9));
-                let unorm = vk::Format::R8G8B8A8_UNORM;
+                layers.push(image(10, heights_image, unorm));
                 let at = CORNER as u32;
                 ((2, 3), (vec![attribute(8, 0, unorm, at), attribute(9, 0, unorm, at + 4), attribute(10, 0, unorm, at + 8)], layers), g.block())
             }
@@ -855,12 +1072,14 @@ fn build(glb: &[u8]) -> Result<Built> {
                     vec![
                         image(2, picture, srgb),
                         Binding { set: 0, binding: 3, resource: Resource::Sampler(0) },
-                        image(4, cloud_image, vk::Format::R8G8B8A8_UNORM),
+                        image(4, cloud_image, unorm),
                         shadows(5),
+                        image(6, heights_image, unorm),
                     ],
                 ),
                 bytes_of(&[c[0], c[1], c[2], c[3], cutoff, add, 0.0, 0.0]),
             ),
+            }
         };
         scene.buffers.push(look);
         let (more_attributes, more_bindings) = extra;
@@ -898,7 +1117,7 @@ fn build(glb: &[u8]) -> Result<Built> {
         });
         kept.push((material.path.clone(), copies));
     }
-    Ok(Built { scene, parts: kept, clouds: clouds.is_some(), sun, casts, shadow_image })
+    Ok(Built { scene, parts: kept, clouds: clouds.is_some(), sun, casts, shadow_image, water })
 }
 
 /// The map kept on the GPU and drawn again for each camera.
@@ -912,6 +1131,7 @@ pub struct MapViewer {
     look: serde_json::Value,
     clouds: bool,
     shadows: Shadows,
+    water: Option<WaterLook>,
 }
 
 /// The map seen from the sun, drawn again into the map's shadow map when the sun turns (another
@@ -951,7 +1171,7 @@ impl MapViewer {
         let renderer = Renderer::new(gpu.clone(), &built.scene, 4)?;
         drop(built.scene);
         let shadows = Shadows { renderer: Renderer::new(gpu, &built.sun, 1)?, casts: built.casts, image: built.shadow_image, made: None, took: Default::default() };
-        Ok(MapViewer { renderer, parts: built.parts, size: (16, 16), hidden: BTreeSet::new(), look: Value::Null, clouds: built.clouds, shadows })
+        Ok(MapViewer { renderer, parts: built.parts, size: (16, 16), hidden: BTreeSet::new(), look: Value::Null, clouds: built.clouds, shadows, water: built.water })
     }
 
     /// The map lit by a look of its zones: mm_core's weather_lights "plain", or a weather's.
@@ -1003,7 +1223,7 @@ impl MapViewer {
             self.shadows.make(&mut self.renderer, lit.sun_dir)?;
         }
         let shadow = self.shadows.made.as_ref().map(|(_, m)| m);
-        self.renderer.set_buffer(VIEW, &shot.view(&lit, self.clouds, shadow))?;
+        self.renderer.set_buffer(VIEW, &shot.view(&lit, self.clouds, shadow, self.water.as_ref()))?;
         self.renderer.render()
     }
 }
@@ -1011,6 +1231,26 @@ impl MapViewer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_waters_heights_lie_under_its_triangles() {
+        // a flat square of water 2 m up, and a higher one beside it
+        let square = |x: f32, h: f32| {
+            [[[x, h, 0.0], [x + 10.0, h, 0.0], [x + 10.0, h, 10.0]], [[x, h, 0.0], [x + 10.0, h, 10.0], [x, h, 10.0]]]
+        };
+        let triangles: Vec<_> = square(0.0, 2.0).into_iter().chain(square(10.0, 5.0)).collect();
+        let (area, rgba) = water_heights(&triangles).expect("heights");
+        let side = WATER_SIDE as usize;
+        let at = |x: f32, z: f32| {
+            let (u, v) = (((x - area[0]) * area[2] * side as f32) as usize, ((z - area[1]) * area[3] * side as f32) as usize);
+            let t = &rgba[(v * side + u) * 4..];
+            let e = u16::from(t[0]) << 8 | u16::from(t[1]);
+            (e > 0).then(|| LOWEST + f32::from(e) / 65535.0 * (HIGHEST - LOWEST))
+        };
+        assert!((at(5.0, 5.0).expect("water") - 2.0).abs() < 0.01);
+        assert!((at(15.0, 5.0).expect("water") - 5.0).abs() < 0.01);
+        assert_eq!(at(5.0, -1.5), None);
+    }
 
     #[test]
     fn the_camera_follows_the_games_numbers() {

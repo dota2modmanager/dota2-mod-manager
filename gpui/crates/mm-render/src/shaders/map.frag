@@ -14,6 +14,7 @@ layout(set = 0, binding = 2) uniform texture2D picture;
 layout(set = 0, binding = 3) uniform sampler smoothly;
 layout(set = 0, binding = 4) uniform texture2D clouds;
 layout(set = 0, binding = 5) uniform texture2D shadows;
+layout(set = 0, binding = 6) uniform texture2D waters;
 
 #include "light.glsl"
 
@@ -42,7 +43,7 @@ void main() {
         out_color = vec4(tonemap(color) * albedo.a * (1.0 - far), 0.0);
         return;
     }
-    color = tonemap(mix(color, view.fog_color.rgb, far));
+    color = tonemap(mix(under_water(color, in_world), view.fog_color.rgb, far));
     if (look.mode.x > 0.0) {
         out_color = vec4(color, 1.0);
     } else {
