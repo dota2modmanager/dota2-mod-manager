@@ -109,6 +109,14 @@ git log --oneline e0168ae2..main -- src renderer
   own Inter and Exo 2 ship as split WOFF2, which GPUI cannot load; Noto Sans stands in.
 - `open_window` is asynchronous in GPUI 0.3: an error in it only shows in the log.
 
+## Matching the 3D map to the game
+
+[MAP3D.md](MAP3D.md): what the 3D map does, what is next and how a fix is made.
+[tools/live/README.md](tools/live/README.md): the fast `live` build profile (5-20 s a rebuild at release speed), the
+map's live mode in the window (Ctrl+click writes what lies under the cursor, shaders reload on the
+fly) and Dota 2 run behind the other windows and driven over its console (reference shots of any
+map point, no mouse or focus).
+
 ## The 3D view's speed
 
 `mm-render bench <game folder> npc_dota_hero_antimage` times an opening and a frame without a

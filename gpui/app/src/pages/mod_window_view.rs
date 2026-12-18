@@ -98,10 +98,13 @@ impl Shell {
         let file = style.and_then(|s| s.file.as_deref()).or(card.file.as_deref());
         let target = target_of(file).map(str::to_string);
         // MM_GPUI_PLAY: a background's clip starts by itself, for checking it without a mouse
-        if card.cat_id == "backgrounds" && !self.mod_info.movie.on && matches!(self.mod_info.movie.clip, super::mod_movie::Clip::Idle) && std::env::var_os("MM_GPUI_PLAY").is_some() {
-            if let Some(t) = target.clone() {
-                self.toggle_movie(t, window, cx);
-            }
+        if card.cat_id == "backgrounds"
+            && !self.mod_info.movie.on
+            && matches!(self.mod_info.movie.clip, super::mod_movie::Clip::Idle)
+            && std::env::var_os("MM_GPUI_PLAY").is_some()
+            && let Some(t) = target.clone()
+        {
+            self.toggle_movie(t, window, cx);
         }
         // the record's own facts, taken out to keep the borrow short
         let rec = self.open_mod_rec();

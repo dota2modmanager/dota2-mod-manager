@@ -370,7 +370,7 @@ fn tip_of(item: &FeaturedItem) -> impl Fn(&mut Window, &mut App) -> AnyView + 's
             tier_label(s),
             L!(s.def.about),
             progress_line(s),
-            Some(s.progress).filter(|_| s.value.is_some() && s.next.is_some()),
+            (s.value.is_some() && s.next.is_some()).then_some(s.progress),
         ),
         FeaturedItem::Event(e) => (award_title(e), String::new(), event_about(e), stamp_date(e["at"].as_f64().unwrap_or(0.)), None),
     };
@@ -1125,7 +1125,7 @@ mod tests {
         ] {
             let a = event_about_ru(&e);
             for lang in ["en", "zh"] {
-                assert!(en(lang, &a), "{lang}: {a}");
+                assert!(en(lang, a), "{lang}: {a}");
             }
         }
         assert_eq!(event_about(&serde_json::json!({ "about": "Own" })), "Own");

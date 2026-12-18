@@ -175,7 +175,7 @@ pub fn rgba_of(file: &[u8]) -> Result<Rgba, String> {
     let (side, block) = layout(format)?;
     let mut pixels = vec![0u8; width * height * 4];
     if side == 1 {
-        for (px, out) in bytes.chunks_exact(block).zip(pixels.chunks_exact_mut(4)) {
+        for (px, out) in bytes.chunks_exact(block).zip(pixels.as_chunks_mut::<4>().0.iter_mut()) {
             out.copy_from_slice(&match format {
                 I8 => [px[0], px[0], px[0], 255],
                 IA88 => [px[0], px[0], px[0], px[1]],
@@ -225,7 +225,7 @@ fn is_normal_map(source: &str) -> bool {
 /// A DXT5nm picture (the x axis in alpha, y in green) or a BC5 one (x and y in red and green) as the
 /// ValveResourceFormat writes it: x and y in red and green, the third axis worked out into blue.
 fn normal_map(format: u8, pixels: &mut [u8]) {
-    for px in pixels.chunks_exact_mut(4) {
+    for px in pixels.as_chunks_mut::<4>().0 {
         let (x, y) = if format == DXT5 { (px[3], px[1]) } else { (px[0], px[1]) };
         let (fx, fy) = (x as f32 / 255.0 * 2.0 - 1.0, y as f32 / 255.0 * 2.0 - 1.0);
         let z = (1.0 - fx * fx - fy * fy).max(0.0).sqrt();

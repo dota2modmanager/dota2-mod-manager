@@ -772,7 +772,7 @@ mod tests {
         assert_eq!(stash_key("s1", "item:pudge:head"), "a79d61a49e300f60");
         let t = hidden("s1", "crown", "item:axe:head", "item:pudge:head");
         let mut placed = std::collections::HashMap::new();
-        assert!(place_hidden(&[t.clone()], &["item:axe:head", "item:pudge:head"], &mut placed));
+        assert!(place_hidden(std::slice::from_ref(&t), &["item:axe:head", "item:pudge:head"], &mut placed));
         assert_eq!(placed.get("s1").map(String::as_str), Some("item:pudge:head"));
         // placed once, and dropped with the stash
         assert!(!place_hidden(&[t], &["item:pudge:head"], &mut placed));
@@ -787,10 +787,10 @@ mod tests {
         let none = |_: &str, _: &str| None;
         let ids = |v: Vec<crate::items_data::ItemOption>| v.into_iter().map(|o| o.id).collect::<Vec<_>>();
         let mine = vec![opt("a"), opt("crown"), opt("b")];
-        assert_eq!(ids(with_stashes("item:axe:head", mine.clone(), &[t.clone()], &placed, None, &none)), ["a", "b"]);
+        assert_eq!(ids(with_stashes("item:axe:head", mine.clone(), std::slice::from_ref(&t), &placed, None, &none)), ["a", "b"]);
         // what is worn stays
-        assert_eq!(ids(with_stashes("item:axe:head", mine, &[t.clone()], &placed, Some("crown"), &none)), ["a", "crown", "b"]);
-        let there = ids(with_stashes("item:pudge:head", vec![opt("x"), opt("y"), opt("z")], &[t.clone()], &placed, None, &none));
+        assert_eq!(ids(with_stashes("item:axe:head", mine, std::slice::from_ref(&t), &placed, Some("crown"), &none)), ["a", "crown", "b"]);
+        let there = ids(with_stashes("item:pudge:head", vec![opt("x"), opt("y"), opt("z")], std::slice::from_ref(&t), &placed, None, &none));
         assert_eq!(there.len(), 4);
         assert_ne!(there[0], "stash:s1");
         assert!(there.contains(&"stash:s1".to_string()));
