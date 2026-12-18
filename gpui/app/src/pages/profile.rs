@@ -240,9 +240,11 @@ pub struct ProfileState {
     pub signing_in: bool,
     pub tab: ProfileTab,
     tabs_were: String,
-    /// the badges' memory for this run (localStorage profileBadgesSeen in the web window)
+    /// the badges' memory (localStorage profileBadgesSeen in the web window; here profile-badges.json)
     pub seen: Option<HashMap<String, usize>>,
     pub pinned_badges: Vec<String>,
+    /// the shelf's badge under the pointer: its glyph moves (badges.css .bdg-motion hover)
+    pub badge_hover: Option<&'static str>,
     pub won: Vec<&'static str>,
     pub works_view: usize,
     pub history_budget: usize,
@@ -261,6 +263,7 @@ pub struct ProfileState {
     pub give_tier: usize,
     pub give_result: Option<String>,
     pub give_input: Option<Entity<TextInput>>,
+    pub event_form: super::profile_moderation::EventForm,
     pub reason_input: Option<Entity<TextInput>>,
     /// lookup.ts: a person asked once a few minutes
     pub lookup: HashMap<String, (f64, Option<Value>)>,
@@ -268,6 +271,7 @@ pub struct ProfileState {
 
 impl Default for ProfileState {
     fn default() -> Self {
+        let (seen, pinned_badges) = super::profile_badges::load_memory();
         ProfileState {
             settings_raw: Value::Null,
             stats: None,
@@ -283,8 +287,9 @@ impl Default for ProfileState {
             signing_in: false,
             tab: ProfileTab::default(),
             tabs_were: String::new(),
-            seen: None,
-            pinned_badges: vec![],
+            seen,
+            pinned_badges,
+            badge_hover: None,
             won: vec![],
             works_view: 0,
             history_budget: 36,
@@ -299,6 +304,7 @@ impl Default for ProfileState {
             mod_events: None,
             mod_claims: None,
             mod_loading: false,
+            event_form: Default::default(),
             give_value: String::new(),
             give_tier: 1,
             give_result: None,
@@ -458,6 +464,9 @@ impl Shell {
             }
         }
         let kept = remember(&counted, self.profile.seen.as_ref());
+        if self.profile.seen.as_ref() != Some(&kept) {
+            super::profile_badges::save_memory(Some(&kept), &self.profile.pinned_badges);
+        }
         self.profile.seen = Some(kept.clone());
         let levels = self.profile.mine.as_ref().map(|m| &m["profile"]["levels"]);
         with_levels(counted, levels, &kept)
@@ -632,9 +641,10 @@ impl Shell {
         });
     }
 
-    /// badges.ts togglePicked, kept for this run and sent to the service.
+    /// badges.ts togglePicked, kept in the file and sent to the service.
     pub fn profile_pin_badge(&mut self, id: &str, cx: &mut Context<Self>) {
         self.profile.pinned_badges = toggle_picked(&self.profile.pinned_badges, id);
+        super::profile_badges::save_memory(self.profile.seen.as_ref(), &self.profile.pinned_badges);
         self.profile_sync_choice(cx);
         cx.notify();
     }

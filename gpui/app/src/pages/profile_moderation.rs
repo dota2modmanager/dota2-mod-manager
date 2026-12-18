@@ -1,7 +1,6 @@
 //! The profile's moderation tab, for the service's moderators only (renderer/profile/
 //! ProfileModeration.tsx, give.ts): the author claims waiting for an answer, giving and taking
-//! badges back, and the list of awards and events. The form that makes or changes an event is not
-//! ported yet; the list shows what the service holds.
+//! badges back, and the awards and events: the list and the form that makes or changes one.
 
 use gpui::{div, prelude::*, px, AnyElement, Context, Entity, FontWeight, SharedString};
 use serde_json::{json, Value};
@@ -146,6 +145,92 @@ pub fn account_error_text(code: Option<&str>, fallback: &str) -> String {
         Some("unauthorized") => L!("Войди через Discord ещё раз"),
         _ => fallback.to_string(),
     }
+}
+
+/// server.ts validEventId: lower case letters, digits and dashes, two to forty.
+pub fn valid_event_id(id: &str) -> bool {
+    let b = id.as_bytes();
+    (2..=40).contains(&b.len())
+        && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit())
+        && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
+}
+
+/// give.ts parseTiers: up to six level names from one box, each cut at 30 characters.
+pub fn parse_tiers(text: &str) -> Vec<String> {
+    let mut names: Vec<String> = vec![];
+    for raw in text.split([',', ';', '\n']) {
+        let t: String = raw.trim().chars().take(30).collect();
+        if !t.is_empty() && !names.contains(&t) {
+            names.push(t);
+        }
+    }
+    names.truncate(6);
+    names
+}
+
+/// What the event form holds, trimmed (ProfileModeration.tsx Form).
+pub struct EventFields {
+    pub id: String,
+    pub award: bool,
+    pub name: String,
+    pub about: String,
+    pub icon: String,
+    pub role: String,
+    pub tiers: String,
+}
+
+impl EventFields {
+    /// The argument of `badges:saveEvent`, or the words for what is wrong with the form.
+    pub fn to_args(&self) -> Result<Value, String> {
+        if !valid_event_id(&self.id) {
+            return Err(L!("Код: латиница, цифры и дефис, от 2 знаков"));
+        }
+        if self.name.is_empty() {
+            return Err(L!("Впиши название"));
+        }
+        if !self.role.is_empty() && !discord_id(&self.role) {
+            return Err(L!("Номер роли — число из 17–20 цифр"));
+        }
+        let cut = |s: &str, n: usize| s.chars().take(n).collect::<String>();
+        let mut e = serde_json::Map::new();
+        e.insert("id".into(), json!(self.id));
+        e.insert("kind".into(), json!(if self.award { "award" } else { "event" }));
+        e.insert("name".into(), json!(cut(&self.name, 60)));
+        for (key, v, max) in [("about", &self.about, 200), ("icon", &self.icon, 40), ("roleId", &self.role, 20)] {
+            if !v.is_empty() {
+                e.insert(key.into(), json!(cut(v, max)));
+            }
+        }
+        let tiers = if self.award { parse_tiers(&self.tiers) } else { vec![] };
+        if !tiers.is_empty() {
+            e.insert("tiers".into(), json!(tiers));
+        }
+        Ok(Value::Object(e))
+    }
+}
+
+/// The form's six boxes.
+#[derive(Clone)]
+pub struct EventBoxes {
+    pub id: Entity<TextInput>,
+    pub name: Entity<TextInput>,
+    pub about: Entity<TextInput>,
+    pub icon: Entity<TextInput>,
+    pub tiers: Entity<TextInput>,
+    pub role: Entity<TextInput>,
+}
+
+impl EventBoxes {
+    fn all(&self) -> [&Entity<TextInput>; 6] {
+        [&self.id, &self.name, &self.about, &self.icon, &self.tiers, &self.role]
+    }
+}
+
+/// The event form: the kind and the boxes, which are made when the tab first opens.
+#[derive(Default)]
+pub struct EventForm {
+    pub award: bool,
+    pub boxes: Option<EventBoxes>,
 }
 
 impl Shell {
@@ -434,19 +519,27 @@ impl Shell {
         });
     }
 
-    /// ProfileModeration.tsx Events: what the service holds, read-only here.
+    /// ProfileModeration.tsx Events: what the service holds, and the form that makes or changes one.
     fn mod_events_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let events = self.profile.mod_events.clone();
         let panel = self.mod_panel("profileModEventsH", L!("Награды и ивенты"));
-        let Some(events) = events else {
-            return panel.child(div().text_color(muted()).child(L!("Загружаю…"))).into_any_element();
+        let list: AnyElement = match events {
+            None => div().text_color(muted()).child(L!("Загружаю…")).into_any_element(),
+            Some(e) if e.is_empty() => div().text_color(muted()).child(L!("Значков пока нет: создай первый ниже.")).into_any_element(),
+            Some(e) => self.mod_event_rows(&e, cx),
         };
-        if events.is_empty() {
-            return panel.child(div().text_color(muted()).child(L!("Значков пока нет: создай первый ниже."))).into_any_element();
-        }
+        panel
+            .child(list)
+            .child(div().mt(px(8.)).text_size(px(TEXT_SM)).font_weight(FontWeight::BOLD).text_color(muted()).child(L!("Создать или изменить значок")))
+            .child(self.mod_event_form(cx))
+            .into_any_element()
+    }
+
+    fn mod_event_rows(&mut self, events: &[Value], cx: &mut Context<Self>) -> AnyElement {
         let rows: Vec<AnyElement> = events
             .iter()
-            .map(|e| {
+            .enumerate()
+            .map(|(i, e)| {
                 let tiers = e["tiers"].as_array().map(|t| t.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>().join(" / ")).unwrap_or_default();
                 let meta = format!(
                     "{} · {} · {}{}",
@@ -455,6 +548,7 @@ impl Shell {
                     L!("у {0} человек", json_u64(&e["holders"])),
                     if tiers.is_empty() { String::new() } else { format!(" · {tiers}") }
                 );
+                let ev = e.clone();
                 div()
                     .w_full()
                     .flex()
@@ -467,11 +561,112 @@ impl Shell {
                             .child(div().text_color(muted()).child(e["about"].as_str().unwrap_or("").to_string()))
                             .child(div().text_size(px(TEXT_XS)).text_color(faint()).child(meta)),
                     )
+                    .child(
+                        btn(SharedString::from(format!("evEdit-{i}")), Btn::Ghost, Size::Xs, Some("edit"), L!("Изменить"))
+                            .on_click(cx.listener(move |this, _, _, cx| this.mod_edit_event(&ev, cx))),
+                    )
                     .into_any_element()
             })
             .collect();
-        let _ = cx;
-        panel.child(div().w_full().flex().flex_col().gap(px(12.)).children(rows)).into_any_element()
+        div().w_full().flex().flex_col().gap(px(12.)).children(rows).into_any_element()
+    }
+
+    /// The boxes of the form, made on first use.
+    fn event_boxes(&mut self, cx: &mut Context<Self>) -> EventBoxes {
+        if let Some(b) = &self.profile.event_form.boxes {
+            return b.clone();
+        }
+        let mut make = || cx.new(|cx| TextInput::new("", cx));
+        let b = EventBoxes { id: make(), name: make(), about: make(), icon: make(), tiers: make(), role: make() };
+        self.profile.event_form.boxes = Some(b.clone());
+        b
+    }
+
+    /// ProfileModeration.tsx: the Change button fills the form with the event it names.
+    fn mod_edit_event(&mut self, e: &Value, cx: &mut Context<Self>) {
+        let b = self.event_boxes(cx);
+        let s = |k: &str| e[k].as_str().unwrap_or("").to_string();
+        let tiers = e["tiers"].as_array().map(|t| t.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+        self.profile.event_form.award = e["kind"].as_str() == Some("award");
+        for (input, text) in [(&b.id, s("id")), (&b.name, s("name")), (&b.about, s("about")), (&b.icon, s("icon")), (&b.tiers, tiers), (&b.role, String::new())] {
+            input.update(cx, |i, cx| i.set_text(&text, cx));
+        }
+        cx.notify();
+    }
+
+    fn mod_clear_event_form(&mut self, cx: &mut Context<Self>) {
+        let b = self.event_boxes(cx);
+        self.profile.event_form.award = false;
+        for input in b.all() {
+            input.update(cx, |i, cx| i.set_text("", cx));
+        }
+        cx.notify();
+    }
+
+    fn mod_event_form(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let b = self.event_boxes(cx);
+        let award = self.profile.event_form.award;
+        let dirty = !b.id.read(cx).text().is_empty() || !b.name.read(cx).text().is_empty();
+        let kinds = vec![Choice { value: "event".into(), label: L!("Ивент") }, Choice { value: "award".into(), label: L!("Награда") }];
+        let shown = if award { L!("Награда") } else { L!("Ивент") };
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div().flex().flex_col().gap(px(4.)).w_full()
+                    .child(div().text_size(px(TEXT_SM)).font_weight(FontWeight::BOLD).child(L!("Вид значка")))
+                    .child(self.dropdown("modEvKind", "category", if award { "award" } else { "event" }, None, Some(shown), kinds, |this, v, cx| {
+                        this.profile.event_form.award = v == "award";
+                        cx.notify();
+                    }, cx)),
+            )
+            .child(self.mod_field(L!("Код значка"), L!("Латиница, цифры и дефис, например halloween-2026"), b.id.clone()))
+            .child(self.mod_field(L!("Название"), String::new(), b.name.clone()))
+            .child(self.mod_field(L!("За что дают"), String::new(), b.about.clone()))
+            .child(self.mod_field(L!("Иконка"), L!("Имя из Material Symbols, например celebration"), b.icon.clone()))
+            .when(award, |d| d.child(self.mod_field(L!("Названия уровней"), L!("Через запятую, до четырёх; необязательно"), b.tiers.clone())))
+            .child(self.mod_field(L!("Роль Discord"), L!("Номер роли, необязательно"), b.role.clone()))
+            .child(
+                div().flex().flex_wrap().items_center().gap(px(8.))
+                    .child(btn("evSave", Btn::Plain, Size::Sm, Some("save"), L!("Сохранить")).on_click(cx.listener(|this, _, _, cx| this.mod_save_event(cx))))
+                    .when(dirty, |d| {
+                        d.child(btn("evClear", Btn::Ghost, Size::Sm, None, L!("Очистить")).on_click(cx.listener(|this, _, _, cx| this.mod_clear_event_form(cx))))
+                    }),
+            )
+            .into_any_element()
+    }
+
+    /// ProfileModeration.tsx Events save: checked here, then the service answers for the rest.
+    fn mod_save_event(&mut self, cx: &mut Context<Self>) {
+        let b = self.event_boxes(cx);
+        let text = |i: &Entity<TextInput>| i.read(cx).text().trim().to_string();
+        let form = EventFields {
+            id: text(&b.id).to_lowercase(),
+            award: self.profile.event_form.award,
+            name: text(&b.name),
+            about: text(&b.about),
+            icon: text(&b.icon),
+            role: text(&b.role),
+            tiers: text(&b.tiers),
+        };
+        let arg = match form.to_args() {
+            Ok(a) => a,
+            Err(why) => return self.toast(why, crate::chrome::ToastKind::Info, cx),
+        };
+        let name = form.name.clone();
+        self.call_raw("badges:saveEvent", vec![arg], cx, move |this, r, cx| match r {
+            Ok(v) if v["error"].is_string() => {
+                this.toast(account_error_text(v["code"].as_str(), v["error"].as_str().unwrap_or("")), crate::chrome::ToastKind::Error, cx);
+            }
+            Ok(_) => {
+                this.toast(L!("Значок «{0}» сохранён", name), crate::chrome::ToastKind::Ok, cx);
+                this.mod_clear_event_form(cx);
+                this.profile.mod_events = None;
+            }
+            Err(e) => this.toast(e, crate::chrome::ToastKind::Error, cx),
+        });
     }
 
     fn mod_field(&self, label: String, hint: String, input: Entity<TextInput>) -> gpui::Div {
@@ -537,6 +732,23 @@ pub(super) fn give_box(shell: &mut Shell, handle: &str, cx: &mut Context<Shell>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn fields() -> EventFields {
+        EventFields { id: "winter-2026".into(), award: true, name: "Зима".into(), about: String::new(), icon: String::new(), role: String::new(), tiers: "A, B; A\n, ".into() }
+    }
+
+    #[test]
+    fn the_event_form_sends_only_what_is_filled() {
+        assert!(valid_event_id("ab") && valid_event_id("halloween-2026") && !valid_event_id("a") && !valid_event_id("-ab") && !valid_event_id("Ab"));
+        assert_eq!(fields().to_args().unwrap(), json!({ "id": "winter-2026", "kind": "award", "name": "Зима", "tiers": ["A", "B"] }));
+        // an event has no levels, even when the box still holds some
+        let event = EventFields { award: false, ..fields() };
+        assert!(event.to_args().unwrap()["tiers"].is_null());
+        assert!(EventFields { role: "12".into(), ..fields() }.to_args().is_err());
+        assert_eq!(EventFields { role: "123456789012345678".into(), ..fields() }.to_args().unwrap()["roleId"], "123456789012345678");
+        assert!(EventFields { name: String::new(), ..fields() }.to_args().is_err());
+        assert_eq!(parse_tiers("1,2,3,4,5,6,7").len(), 6);
+    }
 
     #[test]
     fn names_read_as_ids_handles_and_authors() {

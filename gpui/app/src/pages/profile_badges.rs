@@ -2,11 +2,16 @@
 //! styles/badges.css, event-badges.css): one visual language, the category gives the icon, the tier
 //! the material. The shields are svg files in assets/svg rendered as full-colour images (`img`) so
 //! gradients, strokes and event art keep their colours (`svg()` in GPUI paints a monochrome mask).
-//! GPUI draws them still, so the sheen, the embers, the orbit and the hover motions of badges.css
-//! are not carried over. The crown of the fourth tier is the icon font over the shield, as
+//! The motion of badges.css is `badge_moving`: the glow breathes, a steel shield's sheen, a gold
+//! one's embers, a legend's sparks and the icon's own move (hover in the shelf, always when won).
+//! Only badges in the shelf and the won card move; the rest are still, as in the web. The svg's
+//! rune ring and flame cannot turn, and text cannot be rotated, so the sway, flip and swirl of
+//! the icons are left out. The crown of the fourth tier is the icon font over the shield, as
 //! Badge.tsx draws it.
 
-use gpui::{div, img, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, Context, FontWeight, Rgba, SharedString};
+use std::time::Duration;
+
+use gpui::{div, img, linear_color_stop, linear_gradient, prelude::*, px, Animation, AnimationExt, AnyElement, Context, FontWeight, Rgba, SharedString};
 use serde_json::Value;
 
 use crate::i18n::number;
@@ -229,6 +234,32 @@ pub fn remember(states: &[BadgeState], seen: Option<&std::collections::HashMap<S
     out
 }
 
+/// Where the web window keeps these in localStorage (views/profile.ts SEEN_KEY, PINNED_KEY); the
+/// GPUI window cannot read Electron's storage, so they live in a file of the user data.
+fn memory_file() -> std::path::PathBuf {
+    crate::data::real_user_data().join("profile-badges.json")
+}
+
+/// The remembered tiers (None before the first look) and the badges picked to stand by the name.
+pub fn parse_memory(v: &Value) -> (Option<std::collections::HashMap<String, usize>>, Vec<String>) {
+    let seen = v["seen"].as_object().map(|o| o.iter().filter_map(|(k, t)| Some((k.clone(), t.as_u64()? as usize))).collect());
+    let pinned = v["pinned"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
+    (seen, pinned)
+}
+
+pub fn load_memory() -> (Option<std::collections::HashMap<String, usize>>, Vec<String>) {
+    let v: Value = std::fs::read_to_string(memory_file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null);
+    parse_memory(&v)
+}
+
+/// Written whenever either changes; a failed write only means the next look remembers again.
+pub fn save_memory(seen: Option<&std::collections::HashMap<String, usize>>, pinned: &[String]) {
+    let v = serde_json::json!({ "seen": seen, "pinned": pinned });
+    if let Err(e) = std::fs::write(memory_file(), v.to_string()) {
+        log::warn!("profile-badges.json: {e}");
+    }
+}
+
 /// badges.ts ROMAN and TIER_NAME.
 pub const ROMAN: [&str; 7] = ["", "I", "II", "III", "IV", "V", "VI"];
 pub fn tier_name(tier: usize) -> String {
@@ -309,6 +340,83 @@ pub fn badge(icon_name: &str, tier: usize, size: f32) -> gpui::Div {
 
 /// Same as `badge`, with `crown: false` for `.profile-featured` (badges.css hides the crown by the name).
 pub fn badge_view(icon_name: &str, tier: usize, size: f32, crown: bool) -> gpui::Div {
+    badge_moving(icon_name, tier, size, crown, None)
+}
+
+/// How a badge moves (badges.css): `.bdg-motion` in the shelf, `.bdg-live` when won. Without it a
+/// badge is still, as in lists. `glyph` is whether its icon moves too (on hover in the shelf).
+#[derive(Clone)]
+pub struct Live {
+    pub id: SharedString,
+    pub glyph: bool,
+}
+
+/// A repeating animation drawn at most thirty times a second; it asks for frames only while the
+/// element it wraps is on screen, so a window with no moving badge is not redrawn for them.
+fn looping(secs: f32) -> Animation {
+    Animation::new(Duration::from_secs_f32(secs)).repeat().with_max_fps(30.)
+}
+
+/// Linear keyframes: `keys` are (time 0..1, value) in order.
+fn keyframes(keys: &[(f32, f32)], k: f32) -> f32 {
+    for w in keys.windows(2) {
+        let ((t0, v0), (t1, v1)) = (w[0], w[1]);
+        if k <= t1 {
+            return if t1 > t0 { v0 + (v1 - v0) * ((k - t0) / (t1 - t0)).clamp(0., 1.) } else { v1 };
+        }
+    }
+    keys.last().map_or(0., |k| k.1)
+}
+
+/// event-badges.css evbFlicker: the candle's glow, irregular.
+const FLICKER: [(f32, f32); 11] = [(0., 1.), (0.07, 0.78), (0.13, 0.96), (0.24, 0.6), (0.31, 1.), (0.47, 0.85), (0.52, 1.), (0.68, 0.72), (0.74, 0.98), (0.89, 0.82), (1., 1.)];
+
+/// badges.css bdgBreathe: the glow dims to .45 half way through.
+fn breathe(k: f32) -> f32 {
+    keyframes(&[(0., 1.), (0.5, 0.45), (1., 1.)], k)
+}
+
+/// badges.css .m-* and its keyframes: the icon's (scale, lift in px, opacity) at `k` of its turn.
+/// The turns of bdgSway, bdgFlip and bdgSwirl are not here: GPUI draws text upright.
+fn glyph_pose(icon_name: &str, k: f32) -> (f32, f32, f32) {
+    match icon_name {
+        "favorite" => (keyframes(&[(0., 1.), (0.15, 1.18), (0.3, 1.04), (0.45, 1.14), (0.6, 1.), (1., 1.)], k), 0., 1.),
+        "edit" => (1., -2. * (1. - (2. * k - 1.).abs()), 1.),
+        "inventory_2" => (1., keyframes(&[(0., 0.), (0.3, -5.), (0.6, 0.), (1., 0.)], k), 1.),
+        "calendar_month" => (1., if k < 0.5 { 0. } else { -2. }, 1.),
+        "star" => {
+            let up = 1. - (2. * k - 1.).abs();
+            (1. + 0.15 * up, 0., 0.82 + 0.18 * up)
+        }
+        "download" => (1., keyframes(&[(0., -4.), (0.6, 2.), (1., 2.)], k), keyframes(&[(0., 0.4), (0.6, 1.), (1., 1.)], k)),
+        _ => (1., 0., 1.),
+    }
+}
+
+fn glyph_moves(icon_name: &str) -> bool {
+    matches!(icon_name, "favorite" | "edit" | "inventory_2" | "calendar_month" | "star" | "download")
+}
+
+fn glyph_secs(icon_name: &str) -> f32 {
+    match icon_name {
+        "favorite" => 1.1,
+        "edit" => 2.4,
+        "inventory_2" => 1.6,
+        "calendar_month" => 2.0,
+        "star" => 2.0,
+        "download" => 1.4,
+        _ => 3.0,
+    }
+}
+
+fn child_id(live: &Live, part: &str) -> SharedString {
+    SharedString::from(format!("{}-{part}", live.id))
+}
+
+/// badge_view with the motion of badges.css: the glow breathes, the sheen crosses a steel shield,
+/// embers rise from a gold one, sparks circle a legend, and the icon moves its own way.
+pub fn badge_moving(icon_name: &str, tier: usize, size: f32, crown: bool, live: Option<Live>) -> gpui::Div {
+    let live = live.filter(|_| tier > 0);
     let t = tier.clamp(1, 4);
     let file = if tier == 0 { "badge-locked.svg" } else { ["badge-t1.svg", "badge-t2.svg", "badge-t3.svg", "badge-t4.svg"][t - 1] };
     let glow = tier_colour(t);
@@ -327,24 +435,25 @@ pub fn badge_view(icon_name: &str, tier: usize, size: f32, crown: bool) -> gpui:
         .justify_center()
         .when(tier > 0 && t >= 2, |d| {
             let pad = if t == 4 { -size * 0.22 } else { -size * 0.16 };
-            d.child(
-                div()
-                    .absolute()
-                    .inset(px(pad))
-                    .rounded_full()
-                    .shadow(vec![shadow_of(alpha(glow, if t == 4 { 0.55 } else { 0.42 }), 0., 0., size * 0.45)]),
-            )
+            let halo = div()
+                .absolute()
+                .inset(px(pad))
+                .rounded_full()
+                .shadow(vec![shadow_of(alpha(glow, if t == 4 { 0.55 } else { 0.42 }), 0., 0., size * 0.45)]);
+            match &live {
+                // the violet flame turns in the web; here it pulses, as GPUI cannot turn a gradient
+                Some(l) => {
+                    let secs = [0., 0., 3., 2.4, 2.5][t];
+                    d.child(halo.with_animation(child_id(l, "glow"), looping(secs), |h, k| h.opacity(breathe(k))))
+                }
+                None => d.child(halo),
+            }
         })
         .child(shield)
-        .child(
-            div().relative().child(
-                icon_filled(icon_name, size * 0.42)
-                    .text_color(white())
-                    .when(tier == 0, |d| d.opacity(0.6)),
-            ),
-        )
+        .when_some(live.as_ref().filter(|_| t == 1), |d, l| d.child(sheen(size, l)))
+        .when_some(live.as_ref().filter(|_| t == 3), |d, l| d.child(embers(size, l)))
+        .child(div().relative().child(glyph(icon_name, size, tier, live.as_ref())))
         .when(tier == 4 && crown, |d| {
-            let spark = (size * 0.09).clamp(3., 5.);
             d.child(
                 div()
                     .absolute()
@@ -352,18 +461,122 @@ pub fn badge_view(icon_name: &str, tier: usize, size: f32, crown: bool) -> gpui:
                     .left(px(size * 0.5 - size * 0.17))
                     .child(icon_filled("crown", size * 0.34).text_color(gpui::rgb(0xffd86b))),
             )
-            // badges.css .bdg-orbit: three sparks around the legend shield
-            .when(size >= 34., |d| {
-                d.child(div().absolute().top(px(-size * 0.08)).left(px(size * 0.88)).size(px(spark)).rounded_full().bg(gpui::rgb(0xf6d8ff)))
-                    .child(div().absolute().bottom(px(size * 0.04)).left(px(-size * 0.06)).size(px(spark)).rounded_full().bg(gpui::rgb(0xf6d8ff)))
-                    .child(div().absolute().bottom(px(size * 0.08)).right(px(-size * 0.08)).size(px(spark)).rounded_full().bg(gpui::rgb(0xf6d8ff)))
-            })
         })
+        // badges.css .bdg-orbit: three sparks around the legend shield
+        .when(tier == 4 && crown && size >= 34., |d| d.child(orbit(size, live.as_ref())))
         .when(tier == 0, |d| d.opacity(0.65))
 }
 
+/// The category's icon on the shield; it moves while `live.glyph` says so.
+fn glyph(icon_name: &str, size: f32, tier: usize, live: Option<&Live>) -> AnyElement {
+    let base = size * 0.42;
+    let still = || icon_filled(icon_name, base).text_color(white()).when(tier == 0, |d| d.opacity(0.6));
+    let Some(l) = live.filter(|l| l.glyph && glyph_moves(icon_name)) else {
+        return still().into_any_element();
+    };
+    let name = icon_name.to_string();
+    div()
+        .relative()
+        .with_animation(child_id(l, "glyph"), looping(glyph_secs(icon_name)), move |d, k| {
+            let (scale, lift, op) = glyph_pose(&name, k);
+            d.top(px(lift)).opacity(op).child(icon_filled(&name, base * scale).text_color(white()))
+        })
+        .into_any_element()
+}
+
+/// badges.css .bdg-sheen: a pale band across the steel shield every 4.5 s, resting for the first 62%.
+fn sheen(size: f32, l: &Live) -> AnyElement {
+    let (w, h) = (size * 0.72, size * 0.84);
+    let band = w * 0.35;
+    div()
+        .absolute()
+        .top(px(size * 0.08))
+        .left(px(size * 0.14))
+        .w(px(w))
+        .h(px(h))
+        .overflow_hidden()
+        .child(
+            div().absolute().top(px(-h * 0.2)).h(px(h * 1.4)).w(px(band)).left(px(-band * 1.75)).flex()
+                .child(div().h_full().w_1_2().bg(linear_gradient(90., linear_color_stop(alpha(white(), 0.), 0.), linear_color_stop(alpha(white(), 0.55), 1.))))
+                .child(div().h_full().w_1_2().bg(linear_gradient(90., linear_color_stop(alpha(white(), 0.55), 0.), linear_color_stop(alpha(white(), 0.), 1.))))
+                .with_animation(child_id(l, "sheen"), looping(4.5), move |b, k| {
+                    let p = ((k - 0.62) / 0.38).clamp(0., 1.);
+                    b.left(px(band * (-1.75 + 5.5 * p)))
+                }),
+        )
+        .into_any_element()
+}
+
+/// badges.css .bdg-ember: five sparks rising off a gold shield, each a little later than the last.
+fn embers(size: f32, l: &Live) -> AnyElement {
+    const AT: [f32; 5] = [18., 36., 55., 72., 84.];
+    div()
+        .absolute()
+        .inset_0()
+        .with_animation(child_id(l, "embers"), looping(2.2), move |d, k| {
+            d.children(AT.iter().enumerate().map(|(i, x)| {
+                let p = (k - i as f32 * 0.42 / 2.2).rem_euclid(1.);
+                let dot = 4. * (1. - 0.7 * p);
+                let drift = if i % 2 == 1 { 6. } else { -6. } * p;
+                let op = if p < 0.15 { p / 0.15 } else { 1. - (p - 0.15) / 0.85 };
+                div()
+                    .absolute()
+                    .left(px(size * x / 100. + drift))
+                    .top(px(size * 0.88 - 4. - size * 1.05 * p))
+                    .size(px(dot))
+                    .rounded_full()
+                    .bg(gpui::rgb(0xffd27a))
+                    .shadow(vec![shadow_of(gpui::rgb(0xff9d2e), 0., 0., 6.)])
+                    .opacity(op)
+            }))
+        })
+        .into_any_element()
+}
+
+/// The three sparks of the legend tier: still where they sit in the svg, or turning every 6 s.
+fn orbit(size: f32, live: Option<&Live>) -> AnyElement {
+    let spark = (size * 0.09).clamp(3., 5.);
+    // (radius, angle) of each spark from the shield's centre, as badges.css places them
+    const AT: [(f32, f32); 3] = [(0.66, -90.), (0.77, 133.), (0.77, 41.)];
+    let dots = move |turn: f32| {
+        AT.iter().map(move |(r, deg)| {
+            let a = deg.to_radians() + turn * std::f32::consts::TAU;
+            div()
+                .absolute()
+                .left(px(size * 0.5 + size * r * a.cos() - spark / 2.))
+                .top(px(size * 0.5 + size * r * a.sin() - spark / 2.))
+                .size(px(spark))
+                .rounded_full()
+                .bg(gpui::rgb(0xf6d8ff))
+                .shadow(vec![shadow_of(gpui::rgb(0xc77dff), 0., 0., 8.)])
+        })
+    };
+    let layer = div().absolute().inset_0();
+    match live {
+        Some(l) => layer.with_animation(child_id(l, "orbit"), looping(6.), move |d, k| d.children(dots(k))).into_any_element(),
+        None => layer.children(dots(0.)).into_any_element(),
+    }
+}
+
+/// badges.css bdgUnlock: a badge just won grows from small, a little past its size, and settles.
+fn won_badge(icon_name: &'static str, tier: usize) -> AnyElement {
+    let live = Live { id: SharedString::from(format!("won-badge-{icon_name}")), glyph: true };
+    div()
+        .size(px(56.))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .with_animation(SharedString::from(format!("won-unlock-{icon_name}")), Animation::new(Duration::from_millis(1000)).with_easing(gpui::ease_out_quint()), move |d, k| {
+            let scale = keyframes(&[(0., 0.6), (0.6, 1.15), (1., 1.)], k);
+            d.child(badge_moving(icon_name, tier, 56. * scale, true, Some(live.clone())))
+        })
+        .into_any_element()
+}
+
 /// EventBadge.tsx: an event's own art where event-art.tsx has it, else the generic shield.
-/// The art's flicker and drift (event-badges.css) are not carried over: GPUI draws svg still.
+/// An own art's glow flickers as the candle does (event-badges.css evbFlicker); the bats, wisps
+/// and the hover sheen are inside the svg and stay still.
 pub fn event_badge(e: &Value, size: f32) -> gpui::Div {
     let id = e["id"].as_str().unwrap_or("");
     let award = e["kind"].as_str() == Some("award");
@@ -379,6 +592,7 @@ pub fn event_badge(e: &Value, size: f32) -> gpui::Div {
     let tier_name = e["tierName"].as_str().unwrap_or("");
     let edge = if award { gpui::rgb(0xfff3c4) } else { gpui::rgb(0xf7a8ff) };
     let foot = if award { gpui::rgb(0x5b3a06) } else { gpui::rgb(0x5b1a6b) };
+    let flicker_id = SharedString::from(format!("evb-{id}-{size}"));
     div()
         .relative()
         .size(px(size))
@@ -392,7 +606,8 @@ pub fn event_badge(e: &Value, size: f32) -> gpui::Div {
                     .absolute()
                     .inset(px(-size * 0.08))
                     .rounded_full()
-                    .shadow(vec![shadow_of(alpha(glow, op), 0., 0., size * 0.24)]),
+                    .shadow(vec![shadow_of(alpha(glow, op), 0., 0., size * 0.24)])
+                    .with_animation(flicker_id, looping(3.7), |h, k| h.opacity(keyframes(&FLICKER, k))),
             )
         })
         .child(img(file).absolute().top(px(0.)).left(px(0.)).size(px(size)))
@@ -470,7 +685,7 @@ impl Shell {
                             linear_color_stop(alpha(gpui::rgb(0xa64dff), 0.), 0.62),
                         )),
                 )
-                .child(badge(s.def.icon, s.tier, 56.))
+                .child(won_badge(s.def.icon, s.tier))
                 .child(
                     div()
                         .relative()
@@ -491,6 +706,10 @@ impl Shell {
                             })),
                     ),
                 )
+                // badges.css bdgPop: the card rises into place
+                .with_animation(SharedString::from(format!("won-{id}")), Animation::new(Duration::from_millis(600)).with_easing(gpui::ease_out_quint()), |d, k| {
+                    d.opacity(k).top(px(10. * (1. - k)))
+                })
                 .into_any_element(),
         )
     }
@@ -545,6 +764,7 @@ impl Shell {
                 }
             }
         };
+        let hovered = self.profile.badge_hover == Some(id);
         let about = if s.tier > 0 { format!("{} — {}", L!(s.def.name), L!(s.def.about)) } else { L!(s.def.about) };
         div()
             .id(SharedString::from(format!("bdg-{id}")))
@@ -563,8 +783,16 @@ impl Shell {
             .when(s.tier > 0, |d| {
                 d.cursor_pointer().hover(|st| st.border_color(border_strong()).bg(surface_hover()))
                     .on_click(cx.listener(move |this, _, _, cx| this.profile_pin_badge(id, cx)))
+                    // badges.css .bdg-motion: the icon moves under the pointer
+                    .on_hover(cx.listener(move |this, over: &bool, _, cx| {
+                        let now = if *over { Some(id) } else { this.profile.badge_hover.filter(|h| *h != id) };
+                        if this.profile.badge_hover != now {
+                            this.profile.badge_hover = now;
+                            cx.notify();
+                        }
+                    }))
             })
-            .child(badge(s.def.icon, s.tier, 52.))
+            .child(badge_moving(s.def.icon, s.tier, 52., true, Some(Live { id: SharedString::from(format!("bdg-{id}")), glyph: hovered })))
             .child(
                 div()
                     .flex_1()
@@ -743,6 +971,15 @@ mod tests {
         assert_eq!(col.tier, 4);
         assert_eq!(col.next, None);
         assert_eq!(col.progress, 1.);
+    }
+
+    #[test]
+    fn the_remembered_tiers_and_picks_come_back_from_the_file() {
+        let (seen, pinned) = parse_memory(&serde_json::json!({ "seen": { "loved": 2 }, "pinned": ["loved", 7] }));
+        assert_eq!(seen.unwrap()["loved"], 2);
+        assert_eq!(pinned, vec!["loved"]);
+        // no file: the first look only remembers, nothing counts as won
+        assert!(parse_memory(&Value::Null).0.is_none());
     }
 
     #[test]
