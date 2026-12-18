@@ -1,12 +1,12 @@
 //! The renderer from the command line, for working on it.
 //!
 //! ```text
-//! mm-render replay <folder of tools/re/rd_bundle.py> <out.png> [--until <event>] [--size WxH]
+//! mm-render replay <folder of tools/re/rd_bundle.py> <out.png> [--until <event>] [--size WxH] [--light <0..1>]
 //! mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] [--effect <file.vpcf>] ...
 //! mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>] [--beside all] [--mod <pak>] ...
 //! mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>] [--effect <file.vpcf>]
 //! mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
-//! mm-render map <world.glb> <out.png> [--zoom <0..1>] [--at <north>,<east>] [--size WxH]
+//! mm-render map <world.glb> <out.png> [--zoom <0..1>] [--at <north>,<east>] [--size WxH] [--light <0..1>]
 //! mm-render gpu
 //! ```
 
@@ -30,12 +30,12 @@ use serde_json::json;
 
 type AnyError = Box<dyn std::error::Error>;
 
-const USAGE: &str = "mm-render replay <folder> <out.png> [--until <event>] [--size WxH]
+const USAGE: &str = "mm-render replay <folder> <out.png> [--until <event>] [--size WxH] [--light <0..1>]
 mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] [--effect <file.vpcf>] ...
 mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--pick <slot>=<item>[+<effect>]] [--mod <pak>] ...
 mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>] [--effect <file.vpcf>]
 mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
-mm-render map <world.glb> <out.png> [--zoom <0..1>] [--at <north>,<east>] [--size WxH]
+mm-render map <world.glb> <out.png> [--zoom <0..1>] [--at <north>,<east>] [--size WxH] [--light <0..1>]
 mm-render gpu";
 
 fn main() {
@@ -239,6 +239,7 @@ fn map(glb: &Path, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
         let value = args.next().ok_or("a flag with no value")?;
         match flag {
             "--zoom" => shot.zoom = value.parse()?,
+            "--light" => shot.light = value.parse()?,
             "--at" => {
                 let (north, east) = value.split_once(',').ok_or("--at north,east")?;
                 shot = shot.moved(north.parse()?, east.parse()?);

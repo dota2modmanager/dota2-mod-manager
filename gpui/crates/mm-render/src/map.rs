@@ -112,12 +112,15 @@ pub struct MapShot {
     pub zoom: f32,
     pub width: u32,
     pub height: u32,
+    /// How much of Dota's light is on: 1, or lower in the dusk and the dark looks (map_optimize.rs
+    /// LIGHT_DUSK, LIGHT_DARK).
+    pub light: f32,
 }
 
 impl MapShot {
     /// Where the camera looks at first: the middle of the map, on the lanes.
     pub fn start(width: u32, height: u32) -> MapShot {
-        MapShot { target: [0.0, GROUND * INCH, 0.0], zoom: START_ZOOM, width, height }
+        MapShot { target: [0.0, GROUND * INCH, 0.0], zoom: START_ZOOM, width, height, light: 1.0 }
     }
 
     /// Where the camera stands: south of the target, up at the game's pitch.
@@ -180,10 +183,11 @@ impl MapShot {
         let mut out = Vec::with_capacity(VIEW_SIZE);
         let mut put = |values: &[f32]| out.extend(values.iter().flat_map(|v| v.to_le_bytes()));
         put(&self.onto());
-        put(&[sun[0], sun[1], sun[2], 0.85]);
-        put(&[eye[0], eye[1], eye[2], 0.75]);
+        let l = self.light;
+        put(&[sun[0], sun[1], sun[2], 0.85 * l]);
+        put(&[eye[0], eye[1], eye[2], 0.75 * l]);
         put(&[fog[0], fog[1], 0.6, 0.0]);
-        put(&[0.32, 0.36, 0.42, 1.0]);
+        put(&[0.32 * l, 0.36 * l, 0.42 * l, 1.0]);
         out
     }
 }

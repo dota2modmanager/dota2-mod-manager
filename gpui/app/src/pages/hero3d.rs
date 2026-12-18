@@ -256,7 +256,7 @@ pub struct Hero3d {
     size: (f32, f32),
     scale: f32,
     /// The map's camera while the map is open.
-    map: Option<MapShot>,
+    pub(super) map: Option<MapShot>,
     /// The materials of the map the window takes away (map_window.rs).
     pub(super) map_hidden: Arc<BTreeSet<String>>,
 }

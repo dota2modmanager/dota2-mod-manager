@@ -70,6 +70,8 @@ pub struct MapUi {
     materials: BTreeMap<String, BTreeSet<String>>,
     /// the groups the Optimization that stands takes away, for the own map's 3D
     opt_groups: Vec<String>,
+    /// the dusk or dark look of the own map that stands, for the Optimization's 3D light
+    map_look: Vec<String>,
     /// the game's terrain items, by the map each belongs to (a tree set's picture)
     game_terrains: Vec<(String, String)>,
     weathers: Vec<(String, String)>,
@@ -144,6 +146,20 @@ impl MapUi {
             MapKind::Map => self.groups.iter().chain(&self.opt_groups).collect(),
         };
         taken.into_iter().filter_map(|g| self.materials.get(g)).flatten().cloned().collect()
+    }
+
+    /// Dota's light in the look picked (own map) or the one that stands (Optimization), as the
+    /// build writes it into the game (map_optimize.rs LIGHT_DUSK, LIGHT_DARK).
+    fn light(&self) -> f32 {
+        let look = if self.kind == MapKind::Map { &self.groups } else { &self.map_look };
+        let has = |g: &str| look.iter().any(|x| x == g);
+        if has("dark") {
+            0.5
+        } else if has("dusk") {
+            0.75
+        } else {
+            1.0
+        }
     }
 
     fn count(&self, g: &str) -> u64 {
@@ -348,7 +364,7 @@ impl Shell {
             MapKind::Optimize => opt_was.clone().unwrap_or_else(|| lv::groups_of("medium")),
         };
         m.installed = match kind {
-            MapKind::Map => (!r["map"].is_null()).then_some(map_groups),
+            MapKind::Map => (!r["map"].is_null()).then(|| map_groups.clone()),
             MapKind::Optimize => opt_was,
         };
         m.materials = r["samples"]
@@ -358,6 +374,7 @@ impl Shell {
             .map(|(g, v)| (g.clone(), v["materials"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_lowercase).collect()))
             .collect();
         m.opt_groups = r["installed"]["groups"].as_array().map_or_else(Vec::new, |_| lv::from_record(&strs(&r["installed"]["groups"])));
+        m.map_look = if map_on { map_groups.clone() } else { vec![] };
         m.counts = r["counts"].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), v.as_u64().unwrap_or(0))).collect();
         m.game_terrains = r["terrains"].as_array().into_iter().flatten().filter_map(|t| Some((t["name"].as_str()?.to_string(), t["map"].as_str().unwrap_or("").to_string()))).collect();
         m.weathers = r["weathers"].as_array().into_iter().flatten().filter_map(|w| Some((w["key"].as_str()?.to_string(), w["name"].as_str().unwrap_or("").to_string()))).collect();
@@ -575,6 +592,10 @@ impl Shell {
         let hidden = self.studio.map.hidden();
         if *self.hero3d.map_hidden != hidden {
             self.hero3d.map_hidden = Arc::new(hidden);
+        }
+        let light = self.studio.map.light();
+        if let Some(shot) = self.hero3d.map.as_mut() {
+            shot.light = light;
         }
         let look = Look { note: L!("Собираю 3D-карту из файлов игры…"), cover: true };
         self.stage3d(Subject::Map { world: String::new() }, picture, look, window, cx)
