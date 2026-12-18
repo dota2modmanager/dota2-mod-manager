@@ -4,14 +4,14 @@
 //! gradients, strokes and event art keep their colours (`svg()` in GPUI paints a monochrome mask).
 //! The motion of badges.css is `badge_moving`: the glow breathes, a steel shield's sheen, a gold
 //! one's embers, a legend's sparks and the icon's own move (hover in the shelf, always when won).
-//! Only badges in the shelf and the won card move; the rest are still, as in the web. The svg's
-//! rune ring and flame cannot turn, and text cannot be rotated, so the sway, flip and swirl of
-//! the icons are left out. The crown of the fourth tier is the icon font over the shield, as
-//! Badge.tsx draws it.
+//! Only badges in the shelf and the won card move; the rest are still, as in the web. The rune ring
+//! and the flame are one-colour svg files (badge-ring, badge-flame) that GPUI turns as an `svg()`;
+//! text cannot be rotated, so the sway, flip and swirl of the icons are shown as a swing, a dip
+//! and a swell. The crown of the fourth tier is the icon font over the shield, as Badge.tsx draws it.
 
 use std::time::Duration;
 
-use gpui::{div, img, linear_color_stop, linear_gradient, prelude::*, px, Animation, AnimationExt, AnyElement, Context, FontWeight, Rgba, SharedString};
+use gpui::{div, img, linear_color_stop, linear_gradient, prelude::*, px, svg, Animation, AnimationExt, AnyElement, AnyView, App, Context, FontWeight, Hsla, Rgba, SharedString, TimedTransformation, Transformation, Window};
 use serde_json::Value;
 
 use crate::i18n::number;
@@ -38,31 +38,31 @@ pub struct BadgeDef {
 
 pub const BADGES: &[BadgeDef] = &[
     BadgeDef {
-        id: "tenure", icon: "calendar_month", name: "Стаж", about: "Сколько ты с каталогом: с вступления на сервер Discord",
+        id: "tenure", icon: "calendar_month", name: "Стаж", about: "Как давно ты в сообществе каталога: дни считаются со вступления на сервер Discord",
         source: "server", tiers: [("Новичок", 90), ("Свой", 180), ("Старожил", 365), ("Ветеран", 730)], what: "дней", big: false,
     },
     BadgeDef {
-        id: "loved", icon: "favorite", name: "Любимчик публики", about: "Лайки на твоих модах",
+        id: "loved", icon: "favorite", name: "Любимчик публики", about: "Сколько лайков набрали все твои моды вместе",
         source: "server", tiers: [("Заметный", 25), ("Популярный", 100), ("Любимый", 500), ("Кумир", 2000)], what: "лайков", big: false,
     },
     BadgeDef {
-        id: "author", icon: "edit", name: "Автор", about: "Моды в каталоге под твоим именем",
+        id: "author", icon: "edit", name: "Автор", about: "Сколько модов в каталоге опубликовано под твоим именем",
         source: "server", tiers: [("Первый мод", 1), ("Автор", 5), ("Известный", 15), ("Мастер", 50)], what: "модов", big: false,
     },
     BadgeDef {
-        id: "reach", icon: "download", name: "Охват", about: "Скачивания твоих модов",
+        id: "reach", icon: "download", name: "Охват", about: "Сколько раз скачали твои моды: сумма по всем работам. Чем больше людей ими пользуется, тем выше ступень",
         source: "server", tiers: [("Первая тысяча", 1000), ("Десятки тысяч", 10_000), ("Сотня тысяч", 100_000), ("Миллион", 1_000_000)], what: "скачиваний", big: true,
     },
     BadgeDef {
-        id: "presets", icon: "star", name: "Пресеты", about: "Опубликованные пресеты или лайки на них",
+        id: "presets", icon: "star", name: "Пресеты", about: "Сколько пресетов ты опубликовал. Лайки на пресетах тоже поднимают ступень",
         source: "server", tiers: [("Первый пресет", 1), ("Сборщик", 5), ("Эксперт", 15), ("Мастер пресетов", 30)], what: "пресетов", big: false,
     },
     BadgeDef {
-        id: "collector", icon: "inventory_2", name: "Коллекционер", about: "Моды из каталога, которые стоят у тебя",
+        id: "collector", icon: "inventory_2", name: "Коллекционер", about: "Сколько модов из каталога сейчас стоит у тебя в игре",
         source: "app", tiers: [("Начало", 10), ("Коллекция", 50), ("Гуру", 150), ("Сокровищница", 500)], what: "модов", big: false,
     },
     BadgeDef {
-        id: "hours", icon: "hourglass_top", name: "Часы в Dota", about: "Время в игре с включёнными модами",
+        id: "hours", icon: "hourglass_top", name: "Часы в Dota", about: "Сколько часов ты играл в Dota с включёнными модами",
         source: "app", tiers: [("10 ч", 10), ("50 ч", 50), ("200 ч", 200), ("500 ч", 500)], what: "часов", big: false,
     },
 ];
@@ -280,6 +280,110 @@ pub fn tier_title(s: &BadgeState) -> String {
     if s.tier == 0 { L!(s.def.name) } else { L!(s.def.tiers[s.tier - 1].0) }
 }
 
+/// How much is left to the next tier: None at the top or while the number is unknown.
+pub fn to_next(s: &BadgeState) -> Option<f64> {
+    let (value, next) = (s.value?, s.next?);
+    Some((next as f64 - value).max(0.).ceil())
+}
+
+/// What an event or award says when the service sent no text of its own, by what it is.
+pub fn event_about(e: &Value) -> String {
+    if let Some(a) = e["about"].as_str().filter(|a| !a.trim().is_empty()) {
+        return a.to_string();
+    }
+    L!(event_about_ru(e))
+}
+
+fn event_about_ru(e: &Value) -> &'static str {
+    match (e["id"].as_str().unwrap_or(""), e["kind"].as_str()) {
+        ("verified", _) => "Команда каталога проверила, что за этим профилем стоит настоящий автор",
+        ("hall-of-fame", _) => "Зал славы каталога: награда за самый заметный вклад в сообщество",
+        (_, Some("award")) => "Награда от команды каталога за вклад в сообщество",
+        _ => "Памятный значок события каталога: его получают те, кто принял в нём участие",
+    }
+}
+
+/// The number a badge stands at and what is left to the next tier, for its card and its tooltip.
+pub fn progress_line(s: &BadgeState) -> String {
+    match s.value {
+        None => {
+            if s.def.source == "hand" {
+                L!("Выдают модераторы, когда это заработает на сервере")
+            } else {
+                L!("Появится, когда сервер каталога начнёт его считать")
+            }
+        }
+        Some(v) => {
+            let now = format!("{}: {}", L!(s.def.what), badge_count(s.def, v));
+            match (to_next(s), s.def.tiers.get(s.tier)) {
+                (Some(left), Some((label, _))) => L!("{0} · ещё {1} до «{2}»", now, badge_count(s.def, left), L!(label)),
+                _ => L!("{0} · высшая ступень", now),
+            }
+        }
+    }
+}
+
+/// ProfileBadges.tsx's hover card of a badge by the name: what it is, its tier and the way on.
+struct BadgeTip {
+    title: String,
+    tier: String,
+    about: String,
+    line: String,
+    progress: Option<f32>,
+}
+
+impl gpui::Render for BadgeTip {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .w(px(260.))
+            .px(px(12.))
+            .py(px(10.))
+            .flex()
+            .flex_col()
+            .gap(px(3.))
+            .rounded(px(RADIUS_SM))
+            .bg(surface_solid())
+            .border_1()
+            .border_color(border_strong())
+            .text_size(px(TEXT_XS))
+            .line_height(gpui::relative(1.4))
+            .text_color(muted())
+            .shadow(vec![shadow_of(shadow_ink(0.5), 0., 6., 18.)])
+            .child(
+                div().flex().items_baseline().gap(px(8.)).flex_wrap()
+                    .child(div().text_size(px(TEXT_SM)).font_weight(FontWeight::BOLD).text_color(text()).child(self.title.clone()))
+                    .when(!self.tier.is_empty(), |d| d.child(div().child(self.tier.clone()))),
+            )
+            .child(div().child(self.about.clone()))
+            .when(!self.line.is_empty(), |d| d.child(div().child(self.line.clone())))
+            .when_some(self.progress, |d, p| {
+                d.child(
+                    div().mt(px(3.)).h(px(4.)).rounded(px(2.)).bg(surface_hover()).overflow_hidden().child(
+                        div().h_full().rounded(px(2.)).w(gpui::relative(p)).bg(linear_gradient(
+                            90.,
+                            linear_color_stop(gpui::rgb(0xf2a417), 0.),
+                            linear_color_stop(gpui::rgb(0xa64dff), 1.),
+                        )),
+                    ),
+                )
+            })
+    }
+}
+
+fn tip_of(item: &FeaturedItem) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let (title, tier, about, line, progress) = match item {
+        FeaturedItem::Tier(s) => (
+            tier_title(s),
+            tier_label(s),
+            L!(s.def.about),
+            progress_line(s),
+            Some(s.progress).filter(|_| s.value.is_some() && s.next.is_some()),
+        ),
+        FeaturedItem::Event(e) => (award_title(e), String::new(), event_about(e), stamp_date(e["at"].as_f64().unwrap_or(0.)), None),
+    };
+    move |_window, cx| cx.new(|_| BadgeTip { title: title.clone(), tier: tier.clone(), about: about.clone(), line: line.clone(), progress }).into()
+}
+
 /// badges.ts plain/big: a number as people read it.
 pub fn badge_count(def: &BadgeDef, n: f64) -> String {
     if def.big {
@@ -376,25 +480,35 @@ fn breathe(k: f32) -> f32 {
     keyframes(&[(0., 1.), (0.5, 0.45), (1., 1.)], k)
 }
 
-/// badges.css .m-* and its keyframes: the icon's (scale, lift in px, opacity) at `k` of its turn.
-/// The turns of bdgSway, bdgFlip and bdgSwirl are not here: GPUI draws text upright.
-fn glyph_pose(icon_name: &str, k: f32) -> (f32, f32, f32) {
+/// badges.css .m-* and its keyframes: the icon's (scale, lift in px, sideways in px, opacity) at
+/// `k` of its turn. Text cannot be turned in GPUI, so a turn becomes what the eye reads of it: the
+/// quill's sway a swing to the side, the hourglass's flip a dip and return, the star's twirl a swell.
+fn glyph_pose(icon_name: &str, k: f32) -> (f32, f32, f32, f32) {
+    let up = 1. - (2. * k - 1.).abs();
     match icon_name {
-        "favorite" => (keyframes(&[(0., 1.), (0.15, 1.18), (0.3, 1.04), (0.45, 1.14), (0.6, 1.), (1., 1.)], k), 0., 1.),
-        "edit" => (1., -2. * (1. - (2. * k - 1.).abs()), 1.),
-        "inventory_2" => (1., keyframes(&[(0., 0.), (0.3, -5.), (0.6, 0.), (1., 0.)], k), 1.),
-        "calendar_month" => (1., if k < 0.5 { 0. } else { -2. }, 1.),
-        "star" => {
-            let up = 1. - (2. * k - 1.).abs();
-            (1. + 0.15 * up, 0., 0.82 + 0.18 * up)
+        // bdgBeat
+        "favorite" => (keyframes(&[(0., 1.), (0.15, 1.18), (0.3, 1.04), (0.45, 1.14), (0.6, 1.), (1., 1.)], k), 0., 0., 1.),
+        // bdgSway: the nib swings out and back, rising a little
+        "edit" => (1., -2. * up, -3. * up, 1.),
+        // bdgHop: up, then a small lurch to each side on landing
+        "inventory_2" => (1., keyframes(&[(0., 0.), (0.3, -5.), (0.6, 0.), (1., 0.)], k), keyframes(&[(0., 0.), (0.3, -1.), (0.6, 1.), (0.8, 0.), (1., 0.)], k), 1.),
+        // bdgTick: steps(2)
+        "calendar_month" => (1., if k < 0.5 { 0. } else { -2. }, 0., 1.),
+        // bdgTwinkle
+        "star" => (1. + 0.15 * up, 0., 0., 0.82 + 0.18 * up),
+        // bdgDrop
+        "download" => (1., keyframes(&[(0., -4.), (0.6, 2.), (1., 2.)], k), 0., keyframes(&[(0., 0.4), (0.6, 1.), (1., 1.)], k)),
+        // bdgFlip: at 40 to 60% the glass turns over, here it narrows to nothing and opens again
+        "hourglass_top" => {
+            let dip = keyframes(&[(0., 0.), (0.4, 0.), (0.5, 1.), (0.6, 0.), (1., 0.)], k);
+            (1. - 0.45 * dip, 0., 0., 1. - 0.5 * dip)
         }
-        "download" => (1., keyframes(&[(0., -4.), (0.6, 2.), (1., 2.)], k), keyframes(&[(0., 0.4), (0.6, 1.), (1., 1.)], k)),
-        _ => (1., 0., 1.),
+        _ => (1., 0., 0., 1.),
     }
 }
 
 fn glyph_moves(icon_name: &str) -> bool {
-    matches!(icon_name, "favorite" | "edit" | "inventory_2" | "calendar_month" | "star" | "download")
+    matches!(icon_name, "favorite" | "edit" | "inventory_2" | "calendar_month" | "star" | "download" | "hourglass_top")
 }
 
 fn glyph_secs(icon_name: &str) -> f32 {
@@ -405,6 +519,7 @@ fn glyph_secs(icon_name: &str) -> f32 {
         "calendar_month" => 2.0,
         "star" => 2.0,
         "download" => 1.4,
+        "hourglass_top" => 3.0,
         _ => 3.0,
     }
 }
@@ -420,12 +535,7 @@ pub fn badge_moving(icon_name: &str, tier: usize, size: f32, crown: bool, live: 
     let t = tier.clamp(1, 4);
     let file = if tier == 0 { "badge-locked.svg" } else { ["badge-t1.svg", "badge-t2.svg", "badge-t3.svg", "badge-t4.svg"][t - 1] };
     let glow = tier_colour(t);
-    // badge-t2.svg has viewBox="-10 -10 120 120" so its rune ring sits outside the 100x100 shield
-    let shield = if tier > 0 && t == 2 {
-        img(file).absolute().top(px(-size * 0.1)).left(px(-size * 0.1)).size(px(size * 1.2))
-    } else {
-        img(file).absolute().top(px(0.)).left(px(0.)).size(px(size))
-    };
+    let shield = img(file).absolute().top(px(0.)).left(px(0.)).size(px(size));
     div()
         .relative()
         .size(px(size))
@@ -441,13 +551,20 @@ pub fn badge_moving(icon_name: &str, tier: usize, size: f32, crown: bool, live: 
                 .rounded_full()
                 .shadow(vec![shadow_of(alpha(glow, if t == 4 { 0.55 } else { 0.42 }), 0., 0., size * 0.45)]);
             match &live {
-                // the violet flame turns in the web; here it pulses, as GPUI cannot turn a gradient
+                // the soft backdrop of the web's .bdg-back; the flame itself turns below
                 Some(l) => {
                     let secs = [0., 0., 3., 2.4, 2.5][t];
                     d.child(halo.with_animation(child_id(l, "glow"), looping(secs), |h, k| h.opacity(breathe(k))))
                 }
                 None => d.child(halo),
             }
+        })
+        // badges.css .bdg-ring: a ring of runes round the radiance shield, turning every 14 s
+        .when(tier > 0 && t == 2, |d| d.child(turning("badge-ring.svg", size, 0.09, alpha(gpui::rgb(0x9fe0ff), 0.75), 14., live.as_ref())))
+        // badges.css .bdg-back of the legend: the violet flame (and a pink tongue) turning every 5 s
+        .when(tier > 0 && t == 4, |d| {
+            d.child(turning("badge-flame.svg", size, 0.25, alpha(gpui::rgb(0xa64dff), 0.8), 5., live.as_ref()))
+                .child(turning("badge-flame2.svg", size, 0.25, alpha(gpui::rgb(0xff5cc8), 0.55), 5., live.as_ref()))
         })
         .child(shield)
         .when_some(live.as_ref().filter(|_| t == 1), |d, l| d.child(sheen(size, l)))
@@ -467,6 +584,23 @@ pub fn badge_moving(icon_name: &str, tier: usize, size: f32, crown: bool, live: 
         .when(tier == 0, |d| d.opacity(0.65))
 }
 
+/// A one-colour svg turning once in `secs` (GPUI turns an `svg()`, never an `img`, so what must
+/// turn is a mask painted in `colour`); still when the badge is not live. `inset` is how far past
+/// the shield it reaches, as a share of the size.
+fn turning(path: &'static str, size: f32, inset: f32, colour: Rgba, secs: f32, live: Option<&Live>) -> AnyElement {
+    let layer = svg()
+        .path(path)
+        .absolute()
+        .top(px(-size * inset))
+        .left(px(-size * inset))
+        .size(px(size * (1. + 2. * inset)))
+        .text_color(Hsla::from(colour));
+    match live {
+        Some(_) => layer.with_timed_transformation(TimedTransformation::rotation(Duration::from_secs_f32(secs), Transformation::default()).with_max_fps(30.)).into_any_element(),
+        None => layer.into_any_element(),
+    }
+}
+
 /// The category's icon on the shield; it moves while `live.glyph` says so.
 fn glyph(icon_name: &str, size: f32, tier: usize, live: Option<&Live>) -> AnyElement {
     let base = size * 0.42;
@@ -478,8 +612,8 @@ fn glyph(icon_name: &str, size: f32, tier: usize, live: Option<&Live>) -> AnyEle
     div()
         .relative()
         .with_animation(child_id(l, "glyph"), looping(glyph_secs(icon_name)), move |d, k| {
-            let (scale, lift, op) = glyph_pose(&name, k);
-            d.top(px(lift)).opacity(op).child(icon_filled(&name, base * scale).text_color(white()))
+            let (scale, lift, side, op) = glyph_pose(&name, k);
+            d.top(px(lift)).left(px(side)).opacity(op).child(icon_filled(&name, base * scale).text_color(white()))
         })
         .into_any_element()
 }
@@ -583,10 +717,13 @@ pub fn event_badge(e: &Value, size: f32) -> gpui::Div {
     let own = match id {
         "halloween-2026" => Some(("evb-season.svg", gpui::rgb(0xff7a1a), 0.45)),
         "verified" => Some(("evb-verified.svg", gpui::rgb(0x46a0ff), 0.50)),
+        // the generic event shield: cold blue glow, its icon drawn over the art
+        _ if !award => Some(("evb-season2.svg", gpui::rgb(0x6cc4ff), 0.42)),
         "hall-of-fame" => Some(("evb-fame.svg", gpui::rgb(0xffc83c), 0.55)),
         _ => None,
     };
-    let file = own.map(|(f, _, _)| f).unwrap_or(if award { "evb-award.svg" } else { "evb-event.svg" });
+    let drawn = matches!(id, "halloween-2026" | "verified" | "hall-of-fame");
+    let file = own.map(|(f, _, _)| f).unwrap_or(if award { "evb-award.svg" } else { "evb-season2.svg" });
     let glyph = e["icon"].as_str().filter(|s| !s.is_empty()).unwrap_or(if award { "workspace_premium" } else { "celebration" });
     let tier = super::profile::json_u64(&e["tier"]) as usize;
     let tier_name = e["tierName"].as_str().unwrap_or("");
@@ -611,7 +748,7 @@ pub fn event_badge(e: &Value, size: f32) -> gpui::Div {
             )
         })
         .child(img(file).absolute().top(px(0.)).left(px(0.)).size(px(size)))
-        .when(own.is_none(), |d| d.child(div().relative().child(icon_filled(glyph, size * 0.42).text_color(white()))))
+        .when(!drawn, |d| d.child(div().relative().child(icon_filled(glyph, size * 0.42).text_color(white()))))
         .when(tier > 0 && !tier_name.is_empty() && size > 30., |d| {
             d.child(
                 div()
@@ -641,9 +778,12 @@ pub fn featured_row(featured: &[FeaturedItem], badge_size: f32, event_size: f32)
     if featured.is_empty() {
         return None;
     }
-    Some(div().flex().items_center().gap(px(4.)).children(featured.iter().map(|f| match f {
-        FeaturedItem::Tier(s) => badge_view(s.def.icon, s.tier, badge_size, false).into_any_element(),
-        FeaturedItem::Event(e) => event_badge(e, event_size).into_any_element(),
+    Some(div().flex().items_center().gap(px(4.)).children(featured.iter().map(|f| {
+        let shown = match f {
+            FeaturedItem::Tier(s) => badge_view(s.def.icon, s.tier, badge_size, false),
+            FeaturedItem::Event(e) => event_badge(e, event_size),
+        };
+        div().id(SharedString::from(format!("feat-{}-{}", f.id(), badge_size as u32))).tooltip(tip_of(f)).child(shown).into_any_element()
     })))
 }
 
@@ -748,22 +888,7 @@ impl Shell {
     fn badge_card(&mut self, s: &BadgeState, pinned: bool, cx: &mut Context<Self>) -> AnyElement {
         let id = s.def.id;
         let role = self.profile_role_colour();
-        let line = match s.value {
-            None => {
-                if s.def.source == "hand" {
-                    L!("Выдают модераторы, когда это заработает на сервере")
-                } else {
-                    L!("Появится, когда сервер каталога начнёт его считать")
-                }
-            }
-            Some(v) => {
-                let now = format!("{}: {}", L!(s.def.what), badge_count(s.def, v));
-                match (s.next, s.def.tiers.get(s.tier)) {
-                    (Some(n), Some((label, _))) => L!("{0} · до «{1}» — {2}", now, L!(label), badge_count(s.def, n as f64)),
-                    _ => L!("{0} · высшая ступень", now),
-                }
-            }
-        };
+        let line = progress_line(s);
         let hovered = self.profile.badge_hover == Some(id);
         let about = if s.tier > 0 { format!("{} — {}", L!(s.def.name), L!(s.def.about)) } else { L!(s.def.about) };
         div()
@@ -860,7 +985,7 @@ impl Shell {
                     .child(
                         div().flex_1().min_w_0().pt(px(6.)).flex().flex_col().gap(px(3.))
                             .child(div().font_weight(FontWeight::BOLD).child(award_title(e)))
-                            .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(e["about"].as_str().unwrap_or("").to_string()))
+                            .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(event_about(e)))
                             .when(!at.is_empty(), |d| d.child(div().text_size(px(TEXT_XS)).text_color(muted()).child(at))),
                     )
                     .when(pinned, |d| {
@@ -983,13 +1108,46 @@ mod tests {
     }
 
     #[test]
+    fn every_badge_has_a_description_in_every_language() {
+        let en = crate::i18n::table_has;
+        for d in BADGES {
+            assert!(!d.about.is_empty(), "{}", d.id);
+            for lang in ["en", "zh"] {
+                assert!(en(lang, d.about), "{lang}: {}", d.about);
+            }
+        }
+        for e in [
+            serde_json::json!({ "id": "verified" }),
+            serde_json::json!({ "id": "hall-of-fame" }),
+            serde_json::json!({ "id": "x", "kind": "award" }),
+            serde_json::json!({ "id": "x", "about": "  " }),
+        ] {
+            let a = event_about_ru(&e);
+            for lang in ["en", "zh"] {
+                assert!(en(lang, &a), "{lang}: {a}");
+            }
+        }
+        assert_eq!(event_about(&serde_json::json!({ "about": "Own" })), "Own");
+    }
+
+    #[test]
+    fn the_way_to_the_next_tier_counts_what_is_left() {
+        let s = badge_state(def("collector"), &BadgeMetrics { installed: 42., ..Default::default() });
+        assert_eq!(to_next(&s), Some(8.));
+        let top = badge_state(def("collector"), &BadgeMetrics { installed: 900., ..Default::default() });
+        assert_eq!(to_next(&top), None);
+        assert_eq!(to_next(&badge_state(def("tenure"), &BadgeMetrics::default())), None);
+    }
+
+    #[test]
     fn every_badge_svg_rasterizes_in_colour() {
         use gpui::AssetSource;
         let assets = std::sync::Arc::new(crate::assets::Assets);
         let renderer = gpui::SvgRenderer::new(assets.clone());
         for file in [
             "badge-t1.svg", "badge-t2.svg", "badge-t3.svg", "badge-t4.svg", "badge-locked.svg",
-            "evb-event.svg", "evb-award.svg", "evb-verified.svg", "evb-fame.svg", "evb-season.svg",
+            "evb-event.svg", "evb-award.svg", "evb-verified.svg", "evb-fame.svg", "evb-season.svg", "evb-season2.svg",
+            "badge-ring.svg", "badge-flame.svg", "badge-flame2.svg",
         ] {
             let bytes = assets.load(file).unwrap().expect(file);
             let img = renderer.render_single_frame(&bytes, 1.0).expect(file);
