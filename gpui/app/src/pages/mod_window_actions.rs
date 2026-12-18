@@ -17,7 +17,7 @@ fn style_label(card: &ModCard, ix: usize) -> Option<String> {
 }
 
 /// install.ts reasons: each reason once, "e (×n)" when it happened more than once.
-fn reasons(failed: &[String]) -> String {
+pub(super) fn reasons(failed: &[String]) -> String {
     let mut counts: Vec<(String, usize)> = vec![];
     for e in failed {
         match counts.iter_mut().find(|(x, _)| x == e) {
@@ -199,7 +199,7 @@ impl Shell {
     }
 
     /// install.ts doInstall / installPack: one mod, or the pack's members one after another.
-    pub fn install_open_mod(&mut self, cx: &mut gpui::Context<Self>) {
+    pub fn install_open_mod(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
         let Some(m) = self.modal.as_ref() else { return };
         if m.installing {
             return;
@@ -215,6 +215,35 @@ impl Shell {
             self.toast(L!("Сначала укажи путь к Dota 2 в настройках"), ToastKind::Info, cx);
             return;
         }
+        // install.ts: if the mod is waiting in the install queue, ask and drop it from the queue
+        let qkey = super::queue::key_of(&card.cat_id, &card.name, style_label(&card, style).as_deref());
+        if self.queue.is_queued(&qkey) {
+            let name = card.name.to_string();
+            self.open_dialog(
+                Dialog::confirm(
+                    L!("«{0}» уже в списке установки. Поставить сейчас? Из списка он пропадёт.", name),
+                    L!("Установить"),
+                    false,
+                    move |this, cx| {
+                        this.queue_drop(&qkey, cx);
+                        this.install_open_mod_now(cx);
+                    },
+                ),
+                window,
+                cx,
+            );
+            return;
+        }
+        self.install_open_mod_now(cx);
+    }
+
+    fn install_open_mod_now(&mut self, cx: &mut gpui::Context<Self>) {
+        let Some(m) = self.modal.as_ref() else { return };
+        if m.installing {
+            return;
+        }
+        let card = m.card.clone();
+        let style = m.style;
         let Some(mm) = self.modal.as_mut() else { return };
         mm.installing = true;
         let modal_key = fav_key(&card.cat_id, &card.name);
@@ -225,6 +254,14 @@ impl Shell {
         self.call_raw("mods:install", vec![payload], cx, move |this, r, cx| {
             if let Some(mm) = this.modal.as_mut().filter(|mm| fav_key(&mm.card.cat_id, &mm.card.name) == modal_key) {
                 mm.installing = false;
+            }
+            if let Ok(v) = &r
+                && let Some(arr) = v["folded"].as_array()
+            {
+                let folded: Vec<String> = arr.iter().filter_map(|x| x.as_str().map(str::to_string)).collect();
+                if let Some(msg) = super::queue::folded_toast_text(&folded) {
+                    this.toast(msg, ToastKind::Ok, cx);
+                }
             }
             match r {
                 Err(e) => this.toast(format!("{name}: {e}"), ToastKind::Error, cx),

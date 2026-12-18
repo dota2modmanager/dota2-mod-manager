@@ -210,6 +210,8 @@ pub struct Shell {
     lib_gen: u64,
     /// cached user custom packs (pages/custom_packs.rs), loaded and saved off the UI thread
     custom_packs: Vec<pages::custom_packs::CustomPack>,
+    /// the in-memory install queue and its overlay (pages/queue.rs)
+    queue: pages::QueueUi,
 }
 
 impl Shell {
@@ -365,6 +367,7 @@ impl Shell {
             patch_marks: Default::default(),
             lib_gen: 0,
             custom_packs: vec![],
+            queue: Default::default(),
         };
         // MM_GPUI_PAGE=mymods | settings | cat:<category id> | mod:<category id>/<name> | fx:<particle path>: where the window opens
         match std::env::var("MM_GPUI_PAGE").as_deref() {
@@ -872,6 +875,7 @@ impl Render for Shell {
             .children(self.winter_layer(window, cx))
             .children(self.progress_bar())
             .children(self.mod_window(window, cx))
+            .children(self.queue_layer(window, cx))
             .children(self.hero_window_layer(window, cx))
             .children(self.paint_window_layer(window, cx))
             .children(self.preset_menu_layer(cx))

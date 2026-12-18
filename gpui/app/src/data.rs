@@ -1,6 +1,6 @@
 //! What the pages show, read through mm-core or from the real app's files, read-only.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use gpui::SharedString;
@@ -81,6 +81,8 @@ pub struct ModCard {
     pub custom: bool,
     /// `type == "pack"` in mods.json (ModCard.tsx isPack)
     pub is_pack: bool,
+    /// `type == "guide"` in mods.json (queueing.ts canQueue)
+    pub is_guide: bool,
     /// `guideId` in mods.json (ToolMeta.tsx: "warning" paints red, any known guide adds "Гайд")
     pub guide_id: Option<String>,
     /// ToolMeta.tsx: links carry a `source-code` entry -> "Исходники"
@@ -93,6 +95,8 @@ pub struct Category {
     pub id: String,
     pub label: SharedString,
     pub preview: Option<String>,
+    /// catalog/mods.ts isGrouped: modsData[id] ships its mods under `groups`
+    pub grouped: bool,
     pub mods: Vec<ModCard>,
 }
 
@@ -112,6 +116,11 @@ pub struct CatalogData {
     pub mod_senders: HashMap<String, String>,
     /// `constants.TAG_CONFIGS[cat].map`: catalog-provided tag labels per category (catalog/tags.ts)
     pub tag_labels: HashMap<String, HashMap<String, String>>,
+    /// `constants.addToCartRules`: categories hidden from and mods allowed in the install queue (catalog/queueing.ts)
+    pub queue_hidden_cats: HashSet<String>,
+    pub queue_allowed_mods: HashMap<String, Vec<String>>,
+    /// `guides.json`: inline how-tos keyed by guideId (ui/guide.ts)
+    pub guides: HashMap<String, Value>,
 }
 
 /// core/social.ts: the mods liked, by the downloads' key, and how many liked each; `enabled`
@@ -311,6 +320,32 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
         .flatten()
         .map(|(cat, cfg)| (cat.clone(), str_map(&cfg["map"])))
         .collect();
+    let rules = &v["constants"]["addToCartRules"];
+    let queue_hidden_cats: HashSet<String> = rules["hiddenCategories"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|c| c.as_str().map(str::to_string))
+        .collect();
+    let queue_allowed_mods: HashMap<String, Vec<String>> = rules["allowedMods"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(cat, list)| {
+            let names = list
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|n| n.as_str().map(str::to_string))
+                .collect();
+            (cat.clone(), names)
+        })
+        .collect();
+    let guides_map: HashMap<String, Value> = guides
+        .into_iter()
+        .flatten()
+        .map(|(k, val)| (k.clone(), val.clone()))
+        .collect();
     let label = |id: &str| -> SharedString { crate::words::cat_name(id, tr[id].as_str()).into() };
     let Some(data) = v["mods"]["modsData"].as_object() else { return CatalogData::default() };
     let meta: Vec<&Value> = v["constants"]["categories"].as_array().map(|a| a.iter().collect()).unwrap_or_default();
@@ -320,6 +355,7 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
         .filter(|(id, _)| id.as_str() != "news")
         .map(|(id, node)| {
             type GroupList<'a> = ((Option<String>, Option<String>), &'a Value);
+            let grouped = matches!(node, Value::Object(o) if o.get("groups").and_then(Value::as_array).is_some());
             let lists: Vec<GroupList<'_>> = match node {
                 Value::Array(_) => vec![((None, None), node)],
                 Value::Object(o) => match o.get("groups").and_then(Value::as_array) {
@@ -379,6 +415,7 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
                     date: m["meta"]["date"].as_f64().unwrap_or(0.0),
                     custom: false,
                     is_pack: m["type"] == "pack",
+                    is_guide: m["type"] == "guide",
                     guide_id: m["guideId"].as_str().map(str::to_string),
                     has_source_code: m["links"].as_array().into_iter().flatten().any(|l| l["type"] == "source-code"),
                     has_guide: m["guideId"].as_str().is_some_and(|g| guides.is_some_and(|all| all.contains_key(g))),
@@ -393,6 +430,7 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
                 id: id.clone(),
                 label: cat_label.clone(),
                 preview,
+                grouped,
                 mods,
             }
         })
@@ -434,7 +472,20 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
         .zip(cfg["gifs"].as_array().into_iter().flatten())
         .filter_map(|(t, g)| Some((t.as_str()?.to_string(), g.as_str()?.to_string())))
         .collect();
-    CatalogData { categories, recent, total, news, gifs, heroes, mod_authors: author_pages, mod_senders: sender_pages, tag_labels }
+    CatalogData {
+        categories,
+        recent,
+        total,
+        news,
+        gifs,
+        heroes,
+        mod_authors: author_pages,
+        mod_senders: sender_pages,
+        tag_labels,
+        queue_hidden_cats,
+        queue_allowed_mods,
+        guides: guides_map,
+    }
 }
 
 /// One installed mod, as `mods:list` has it (renderer/library/types.ts LibRecord).

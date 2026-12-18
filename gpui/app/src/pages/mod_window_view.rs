@@ -261,7 +261,7 @@ impl Shell {
         };
         let install = |label: String, ic: &str, off: bool, cx: &mut Context<Self>| {
             let b = tall(btn("modal-install", Btn::Primary, Size::Md, Some(ic), label));
-            if off { b.opacity(0.5) } else { b.on_click(cx.listener(|this, _, _, cx| this.install_open_mod(cx))) }
+            if off { b.opacity(0.5) } else { b.on_click(cx.listener(|this, _, window, cx| this.install_open_mod(window, cx))) }
         };
         if is_tool {
             if rec.is_some() {
@@ -540,6 +540,9 @@ impl Shell {
                 about.push(n.into_any_element());
             }
         }
+
+        // inline mod guides (ui/guide.ts, ModModal.tsx)
+        about.extend(self.mod_guides_view(card, cx));
 
         // links of the catalog (ModModal.tsx Links)
         let links = extra_links(raw.as_ref());

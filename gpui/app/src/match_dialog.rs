@@ -551,6 +551,8 @@ impl Shell {
             // the author's desk closes on Escape
         } else if self.studio.tool.is_some() {
             self.studio_close(cx);
+        } else if self.queue_escape() {
+            // ui/queue.ts: Escape closes the install queue panel
         } else if self.modal.is_some() {
             self.close_mod(cx);
         } else if self.paint_escape(cx) {

@@ -322,9 +322,12 @@ impl Shell {
                         )
                     })
             })
-            .child(
-                // `.tb-queue`: the install list; grey until a mod is put on it
+            .child({
+                // `.tb-queue` (shell.css:287-314): the install list; grey until a mod is put on it
+                let n = self.queue.items.len();
+                let has = n > 0;
                 div()
+                    .id("queueBtn")
                     .h(px(32.))
                     .px(px(12.))
                     .ml(px(-4.))
@@ -334,11 +337,21 @@ impl Shell {
                     .gap(px(6.))
                     .rounded_full()
                     .border_1()
-                    .border_color(border())
-                    .bg(surface())
-                    .text_color(faint())
-                    .child(icon("playlist_add_check", 18.)),
-            )
+                    .text_size(px(12.5))
+                    .font_weight(FontWeight::BOLD)
+                    .when(has, |d| {
+                        d.border_color(alpha(primary(), 0.45))
+                            .bg(primary_dim())
+                            .text_color(primary())
+                            .shadow(vec![shadow_of(alpha(primary(), 0.22), 0., 0., 16.)])
+                            .cursor_pointer()
+                            .hover(|s| s.border_color(primary()))
+                            .on_click(cx.listener(|this, _, _, cx| this.open_queue(cx)))
+                    })
+                    .when(!has, |d| d.border_color(border()).bg(surface()).text_color(faint()))
+                    .child(icon("playlist_add_check", 18.))
+                    .when(has, |d| d.child(n.to_string()))
+            })
             .children(account)
             .when(decorated, |d| d.child(self.window_controls(cx)))
             .when(!decorated, |d| d.child(div().w(px(4.))))

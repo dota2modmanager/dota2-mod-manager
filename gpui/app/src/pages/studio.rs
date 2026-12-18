@@ -122,6 +122,13 @@ fn ai_guide() -> &'static str {
 }
 
 impl Shell {
+    /// Load Workshop states lazily once (used by both the Workshop tab and catalog lead cards).
+    pub(super) fn studio_ensure_loaded(&mut self, cx: &mut Context<Self>) {
+        if !self.studio.loaded {
+            self.studio_load(cx);
+        }
+    }
+
     /// views/studio.ts groups(): read what the tiles say is on now.
     fn studio_load(&mut self, cx: &mut Context<Self>) {
         self.studio.loaded = true;

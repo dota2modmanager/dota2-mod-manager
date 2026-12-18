@@ -6,16 +6,148 @@ use std::collections::{HashMap, HashSet};
 
 use gpui::{div, linear_color_stop, linear_gradient, point, prelude::*, px, rgba, AnyElement, Context, FontWeight, ScrollDelta, ScrollHandle, SharedString, Window};
 
-use super::card::tag_label_with;
-use super::widgets::{view_title, fchip, seg_button, seg_group, sep, toolbar, Choice};
+use super::card::{mtag_styled, tag_label_with, TagStyle};
+use super::lib_data::BuiltBy;
+use super::person::{is_my_author, lookup_key, same_name};
+use super::studio::StudioTool;
+use super::studio_arcana::set_static;
+use super::widgets::{btn, fchip, seg_button, seg_group, sep, toolbar, view_title, Btn, Choice, Size};
 use super::RAIL_W;
-use crate::motion::{CardIn, Enters};
-use crate::data::ModCard;
+use crate::data::{format_count, CatalogData, ModCard};
 use crate::i18n::plural;
 use crate::icons::{icon, icon_filled};
+use crate::motion::{CardIn, Enters};
 use crate::theme::*;
 use crate::words::{cat_icon, RAIL_SECTIONS, SLOT_TAGS};
 use crate::{Shell, Status, L};
+
+/// catalog/author-mods.ts AUTHOR_PREFIX: an active category the rail does not list.
+pub const AUTHOR_PREFIX: &str = "author:";
+
+/// tool-search.ts WORDS.background: beginnings of words, lower case.
+const BACKGROUND_WORDS: [&str; 4] = ["фон", "обои", "background", "wallpaper"];
+
+/// tool-search.ts begins + WORDS.background: whether a search leads with the background tool card.
+pub fn background_lead_search(query: &str) -> bool {
+    let q = query.trim().to_lowercase().replace('ё', "е");
+    if q.chars().count() < 3 {
+        return false;
+    }
+    BACKGROUND_WORDS.iter().any(|word| {
+        q.match_indices(word)
+            .any(|(at, _)| q[..at].chars().next_back().is_none_or(|c| !c.is_alphanumeric()))
+    })
+}
+
+/// catalog/arcana/heroes.ts arcanaWords: card title among the tools.
+pub fn arcana_card_title(set: &str, name: &str) -> String {
+    match set {
+        "terrorblade-arcana" => L!("Аркана Террорблейда"),
+        "techies-arcana" => L!("Аркана Течиса"),
+        "terrorblade-span" => L!("Крылья Террорблейда"),
+        "terrorblade-scythes" => L!("Косы Террорблейда"),
+        "razor-crest" => L!("Гребень Разора"),
+        _ => name.to_string(),
+    }
+}
+
+/// A Workshop lead card standing before the catalog mods in a category or search grid (Screen.tsx).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LeadCard {
+    Arcana { set: &'static str, title: String, picture: Option<String>, installed: bool },
+    Background { source: Option<String>, installed: bool },
+    Sound { count: usize },
+    Hud { changed: Option<usize> },
+    Cursor { installed: bool },
+    Rank { installed: bool },
+    Creator,
+}
+
+impl LeadCard {
+    pub fn installed(&self) -> bool {
+        match self {
+            LeadCard::Arcana { installed, .. }
+            | LeadCard::Background { installed, .. }
+            | LeadCard::Cursor { installed }
+            | LeadCard::Rank { installed } => *installed,
+            LeadCard::Sound { count } => *count > 0,
+            LeadCard::Hud { changed } => changed.is_some(),
+            LeadCard::Creator => false,
+        }
+    }
+}
+
+/// One cell of a catalog grid row: either a Workshop lead card or an index into `list_mods`.
+#[derive(Clone)]
+pub enum GridItem {
+    Lead(LeadCard),
+    Mod(usize),
+}
+
+/// One row of the virtualized catalog list (ModGrid.tsx + ui/windowing.ts gridRows).
+#[derive(Clone)]
+pub enum ListRow {
+    GroupTitle(String),
+    Cards(Vec<GridItem>),
+}
+
+/// Lay out leads and mods into grid rows, inserting `.group-title` headings before each group run
+/// when `grouped` is true (ModGrid.tsx + Screen.tsx).
+pub fn build_list_rows(leads: Vec<LeadCard>, mods: &[ModCard], grouped: bool, cols: usize) -> Vec<ListRow> {
+    let cols = cols.max(1);
+    let mut rows: Vec<ListRow> = vec![];
+    if grouped {
+        if !leads.is_empty() {
+            let items: Vec<GridItem> = leads.into_iter().map(GridItem::Lead).collect();
+            for chunk in items.chunks(cols) {
+                rows.push(ListRow::Cards(chunk.to_vec()));
+            }
+        }
+        let mut i = 0;
+        while i < mods.len() {
+            let g = mods[i].group.as_deref();
+            let title = g.filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| L!("Прочее"));
+            rows.push(ListRow::GroupTitle(title));
+            let start = i;
+            while i < mods.len() && mods[i].group.as_deref() == g {
+                i += 1;
+            }
+            let group_items: Vec<GridItem> = (start..i).map(GridItem::Mod).collect();
+            for chunk in group_items.chunks(cols) {
+                rows.push(ListRow::Cards(chunk.to_vec()));
+            }
+        }
+    } else {
+        let mut items: Vec<GridItem> = leads.into_iter().map(GridItem::Lead).collect();
+        items.extend((0..mods.len()).map(GridItem::Mod));
+        for chunk in items.chunks(cols) {
+            rows.push(ListRow::Cards(chunk.to_vec()));
+        }
+    }
+    rows
+}
+
+/// catalog/author-mods.ts authorMods: every visible mod credited to `name`, deduplicated by name, newest first.
+pub fn author_mods(catalog: &CatalogData, name: &str, show_adult: bool) -> Vec<ModCard> {
+    let mut out: Vec<ModCard> = vec![];
+    let mut seen: HashSet<String> = HashSet::new();
+    for c in &catalog.categories {
+        for m in &c.mods {
+            if !show_adult && m.adult() {
+                continue;
+            }
+            if !m.authors.iter().any(|a| same_name(a, name)) {
+                continue;
+            }
+            let key = m.name.to_lowercase();
+            if seen.insert(key) {
+                out.push(m.clone());
+            }
+        }
+    }
+    out.sort_by(|a, b| b.date.total_cmp(&a.date));
+    out
+}
 
 const GAP: f32 = 14.;
 /// `.grid`: minmax(190px, 1fr)
@@ -59,6 +191,11 @@ pub struct CatalogView {
     pub recent_scroll: ScrollHandle,
     /// catalog/looks.ts: chosen style index per mod card (`cat|name`), kept for the session
     pub picked_styles: HashMap<String, usize>,
+    /// virtualized list rows (group titles and card rows) built for the active list screen
+    pub rows: Vec<ListRow>,
+    /// cached changed panel count from `hud:state` for HudCard lead status
+    pub hud_changed: Option<usize>,
+    pub hud_checked: bool,
 }
 
 /// What a list's first row (its title and toolbar) is drawn from.
@@ -68,6 +205,8 @@ pub struct ListHead {
     cat_id: Option<String>,
     all: Vec<ModCard>,
     back_heroes: bool,
+    /// `renderAuthor`: (author name, stats summary like "12 модов · Скачиваний: 1.4K")
+    author_page: Option<(String, String)>,
 }
 
 impl CatalogView {
@@ -77,7 +216,9 @@ impl CatalogView {
         let list = self.list.take();
         let recent_scroll = self.recent_scroll.clone();
         let picked_styles = std::mem::take(&mut self.picked_styles);
-        *self = CatalogView { folded, hero_list, list, recent_scroll, picked_styles, ..Default::default() };
+        let hud_changed = self.hud_changed;
+        let hud_checked = self.hud_checked;
+        *self = CatalogView { folded, hero_list, list, recent_scroll, picked_styles, hud_changed, hud_checked, ..Default::default() };
     }
 }
 
@@ -134,7 +275,7 @@ impl Shell {
             self.search_grid(window, cx)
         } else if self.cat.all_recent {
             let mods = self.shown(self.catalog.recent.clone());
-            self.list_screen("recent", L!("Недавно добавленные"), None, mods, true, false, window, cx)
+            self.list_screen("recent", L!("Недавно добавленные"), None, mods, true, false, None, window, cx)
         } else {
             match self.category.clone() {
                 None => self.front_page(window, cx).into_any_element(),
@@ -149,7 +290,11 @@ impl Shell {
                             .cloned()
                             .collect(),
                     );
-                    self.list_screen("favorites", L!("Избранное"), None, mods, true, false, window, cx)
+                    self.list_screen("favorites", L!("Избранное"), None, mods, true, false, None, window, cx)
+                }
+                Some(id) if id.starts_with(AUTHOR_PREFIX) => {
+                    let name = id[AUTHOR_PREFIX.len()..].to_string();
+                    self.author_screen(&name, window, cx)
                 }
                 Some(id) => self.category_screen(&id, window, cx),
             }
@@ -175,6 +320,147 @@ impl Shell {
         // a category picked is the end of a search
         self.search_input.update(cx, |input, cx| input.set_text("", cx));
         cx.notify();
+    }
+
+    /// views/catalog.ts openAuthorPage: open an author's catalog page across all categories.
+    pub fn open_author_page(&mut self, name: String, cx: &mut Context<Self>) {
+        let name = name.trim().to_string();
+        if name.is_empty() {
+            return;
+        }
+        if self.modal.is_some() {
+            self.close_mod(cx);
+        }
+        self.page = crate::Page::Catalog;
+        self.open_category(Some(format!("{AUTHOR_PREFIX}{name}")), cx);
+    }
+
+    /// views/catalog/screens.ts renderAuthor: an author's mods across the catalog with counts,
+    /// profile button and follow button.
+    fn author_screen(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let all = author_mods(&self.catalog, name, self.settings.show_adult);
+        let downloads: u64 = all.iter().map(|m| self.downloads.of(m)).sum();
+        let mut stats = vec![format!("{} {}", all.len(), plural(all.len() as i64, "мод", "мода", "модов"))];
+        if downloads > 0 {
+            stats.push(L!("Скачиваний: {0}", format_count(downloads)));
+        }
+        let meta = stats.join(" · ");
+        if all.is_empty() {
+            let head = self.author_header(name, "", cx);
+            return div()
+                .id("authorEmpty")
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .overflow_y_scroll()
+                .child(
+                    div()
+                        .pt(px(22.))
+                        .px(px(26.))
+                        .pb(px(90.))
+                        .child(head)
+                        .child(div().py(px(48.)).flex().justify_center().text_color(muted()).child(L!("В каталоге нет модов этого автора"))),
+                )
+                .into_any_element();
+        }
+        self.list_screen(
+            "author",
+            name.to_string(),
+            None,
+            all,
+            true,
+            false,
+            Some((name.to_string(), meta)),
+            window,
+            cx,
+        )
+    }
+
+    /// Screen.tsx `.view-header` for `renderAuthor`: Back, title, stats meta, PersonButton and FollowButton.
+    fn author_header(&self, name: &str, meta: &str, cx: &mut Context<Self>) -> gpui::Div {
+        let is_mine = is_my_author(&self.profile.settings_raw["account"], name);
+        let closed = !is_mine
+            && self
+                .profile
+                .lookup
+                .get(&lookup_key(name))
+                .and_then(|(_, p)| p.as_ref())
+                .is_some_and(|p| p["private"].as_bool() == Some(true));
+        let n_prof = name.to_string();
+        let person_btn = btn(
+            "authorPageProfile",
+            Btn::Plain,
+            Size::Sm,
+            Some(if is_mine { "account_circle" } else if closed { "lock" } else { "account_circle" }),
+            if is_mine { L!("Мой профиль") } else { L!("Профиль") },
+        )
+        .on_click(cx.listener(move |this, _, _, cx| this.open_person(n_prof.clone(), cx)));
+
+        let social_on = self.likes.enabled;
+        let following = social_on
+            && self.profile.social["follows"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v.as_str())
+                .any(|f| same_name(f, name));
+        let followers = if social_on {
+            self.profile.social["counts"]["followers"]
+                .as_object()
+                .and_then(|m| m.iter().find(|(k, _)| same_name(k, name)).and_then(|(_, v)| v.as_f64()))
+                .map(|n| n as u64)
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        let n_follow = name.to_string();
+        let follow_btn = social_on.then(|| {
+            div()
+                .id("authorPageFollow")
+                .ml_auto()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(7.))
+                .py(px(6.))
+                .px(px(13.))
+                .rounded_full()
+                .border_1()
+                .border_color(if following { alpha(primary(), 0.45) } else { border() })
+                .bg(if following { primary_dim() } else { surface() })
+                .text_color(if following { primary() } else { text() })
+                .text_size(px(12.5))
+                .line_height(px(15.6))
+                .font_weight(FontWeight::SEMIBOLD)
+                .whitespace_nowrap()
+                .cursor_pointer()
+                .hover(|s| s.bg(if following { primary_dim() } else { surface_hover() }).border_color(if following { primary() } else { border_strong() }))
+                .child(if following { icon_filled("notifications_active", 16.) } else { icon("notifications", 16.) })
+                .child(if following { L!("Ты подписан") } else { L!("Подписаться") })
+                .when(followers > 0, |d| {
+                    d.child(
+                        div()
+                            .text_color(if following { primary() } else { faint() })
+                            .when(following, |d| d.opacity(0.8))
+                            .child(format_count(followers)),
+                    )
+                })
+                .on_click(cx.listener(move |this, _, _, cx| this.toggle_follow_author(n_follow.clone(), cx)))
+        });
+
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(14.))
+            .mb_4()
+            .child(super::home::ghost_button("authorBack", Some(("arrow_back", None)), L!("Все категории")).on_click(cx.listener(
+                |this, _, _, cx| this.open_category(None, cx),
+            )))
+            .child(view_title(name.to_string()))
+            .when(!meta.is_empty(), |d| d.child(div().text_size(px(TEXT_SM)).text_color(muted()).child(meta.to_string())))
+            .child(person_btn)
+            .children(follow_btn)
     }
 
     /// `#catRail` (catalog/rail/Rail.tsx)
@@ -500,7 +786,250 @@ impl Shell {
         let back_heroes = id == "heroes" && !self.cat.hero.is_empty();
         let mods: Vec<ModCard> = if back_heroes { mods.into_iter().filter(|m| m.group.as_deref() == Some(&self.cat.hero)).collect() } else { mods };
         let title = if back_heroes { self.cat.hero.clone() } else { label };
-        self.list_screen("cat", title, Some(id.to_string()), mods, false, back_heroes, window, cx)
+        self.list_screen("cat", title, Some(id.to_string()), mods, false, back_heroes, None, window, cx)
+    }
+
+    /// Workshop lead cards shown before the mods in a category or search grid (screens.ts).
+    fn grid_leads(&mut self, key: &'static str, cat_id: Option<&str>, cx: &mut Context<Self>) -> Vec<LeadCard> {
+        if self.cat.fav_only {
+            return vec![];
+        }
+        let mut out: Vec<LeadCard> = vec![];
+        if key == "search" {
+            if !self.cat.installed_only {
+                if background_lead_search(&self.query) {
+                    self.studio_ensure_loaded(cx);
+                    out.push(self.background_lead());
+                }
+                if super::creator_extra::creator_lead(&self.query) {
+                    out.push(LeadCard::Creator);
+                }
+            }
+            return out;
+        }
+        match cat_id {
+            Some("tools") => {
+                self.studio_ensure_loaded(cx);
+                for a in &self.studio.arcanas {
+                    if let Some(set) = a["set"].as_str().and_then(set_static) {
+                        let name = a["name"].as_str().unwrap_or("");
+                        out.push(LeadCard::Arcana {
+                            set,
+                            title: arcana_card_title(set, name),
+                            picture: a["picture"].as_str().map(str::to_string),
+                            installed: !a["installed"]["color"].is_null(),
+                        });
+                    }
+                }
+            }
+            Some("backgrounds") => {
+                self.studio_ensure_loaded(cx);
+                out.push(self.background_lead());
+            }
+            Some("hero-sounds") => {
+                let count = self.lib.extras.values().filter(|e| matches!(e.built_by, Some(BuiltBy::Sounds(_)))).count();
+                out.push(LeadCard::Sound { count });
+            }
+            Some("huds") => {
+                let hud_on = self.lib.extras.values().any(|e| e.built_by == Some(BuiltBy::Tool(StudioTool::Hud)));
+                if hud_on && !self.cat.hud_checked {
+                    self.cat.hud_checked = true;
+                    self.call("hud:state", vec![], cx, |this, r, _| {
+                        if let Ok(v) = r && !v["installed"].is_null() {
+                            let n = v["installed"]["parts"].as_array().map_or(2, Vec::len);
+                            this.cat.hud_changed = Some(n);
+                        }
+                    });
+                }
+                let changed = if hud_on { Some(self.cat.hud_changed.unwrap_or(2)) } else { None };
+                out.push(LeadCard::Hud { changed });
+            }
+            Some("cursors") => {
+                let installed = self.lib.extras.values().any(|e| e.built_by == Some(BuiltBy::Tool(StudioTool::Cursor)));
+                out.push(LeadCard::Cursor { installed });
+            }
+            Some("ranks") => {
+                self.studio_ensure_loaded(cx);
+                let installed = self.lib.extras.values().any(|e| e.built_by == Some(BuiltBy::Tool(StudioTool::Rank)))
+                    || self.studio.rank_state.as_ref().is_some_and(|v| !v["installed"].is_null());
+                out.push(LeadCard::Rank { installed });
+            }
+            _ => {}
+        }
+        if self.cat.installed_only {
+            out.retain(LeadCard::installed);
+        }
+        out
+    }
+
+    fn background_lead(&self) -> LeadCard {
+        let source = self
+            .studio
+            .bg_state
+            .as_ref()
+            .and_then(|v| v["installed"]["source"].as_str())
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        let installed = source.is_some()
+            || self.studio.bg_state.as_ref().is_some_and(|v| !v["installed"].is_null())
+            || self.lib.extras.values().any(|e| e.built_by == Some(BuiltBy::Tool(StudioTool::Background)));
+        LeadCard::Background { source, installed }
+    }
+
+    /// Render one Workshop lead card in the `.card` frame (ArcanaCard/BackgroundCard/SoundCard/HudCard/CursorCard/RankCard/CreatorCard).
+    fn lead_card(&mut self, lead: &LeadCard, ix: usize, card_w: f32, cx: &mut Context<Self>) -> AnyElement {
+        if matches!(lead, LeadCard::Creator) {
+            return div().flex_none().enters(self.cards_in(), ix).child(self.creator_lead_card(card_w, cx)).into_any_element();
+        }
+        let is_in = lead.installed();
+        let (id, ic, picture, title, left_meta, pill): (SharedString, &'static str, Option<String>, String, Option<String>, Option<String>) = match lead {
+            LeadCard::Arcana { set, title, picture, installed } => (
+                format!("lead-arcana-{set}").into(),
+                "palette",
+                picture.clone(),
+                title.clone(),
+                (!installed).then(|| L!("Собрать")),
+                Some(L!("Любой цвет")),
+            ),
+            LeadCard::Background { source, .. } => (
+                "lead-background".into(),
+                "wallpaper",
+                None,
+                L!("Свой фон меню"),
+                Some(source.clone().unwrap_or_else(|| L!("Картинка, GIF или видео"))),
+                None,
+            ),
+            LeadCard::Sound { count } => (
+                "lead-sounds".into(),
+                "graphic_eq",
+                None,
+                L!("Свои звуки"),
+                Some(if *count > 0 { L!("Героев со своими звуками: {0}", count) } else { L!("MP3, WAV или OGG") }),
+                None,
+            ),
+            LeadCard::Hud { changed } => (
+                "lead-hud".into(),
+                "dashboard_customize",
+                None,
+                L!("Редактор интерфейса"),
+                Some(match changed {
+                    Some(n) => L!("Панелей изменено: {0}", n),
+                    None => L!("Панели на своих местах и своего размера"),
+                }),
+                None,
+            ),
+            LeadCard::Cursor { installed } => (
+                "lead-cursor".into(),
+                "arrow_selector_tool",
+                None,
+                L!("Свой курсор"),
+                Some(if *installed { L!("Свой курсор стоит") } else { L!("Одна картинка — все курсоры игры") }),
+                None,
+            ),
+            LeadCard::Rank { .. } => (
+                "lead-rank".into(),
+                "military_tech",
+                None,
+                L!("Свой ранг и уровни героев"),
+                Some(L!("Медаль и уровни Dota Plus, которые видишь только ты")),
+                None,
+            ),
+            LeadCard::Creator => (
+                "creatorLeadCard".into(),
+                "edit_note",
+                None,
+                L!("Кабинет автора"),
+                Some(L!("Свой мод или фон в каталог: черновик и модерация")),
+                None,
+            ),
+        };
+        let media: AnyElement = match picture.as_deref() {
+            Some(p) if p.starts_with("data:") => match crate::previews::from_data_uri(p) {
+                Some(img) => crate::cover_of(Some(img), gpui::Corners { top_left: px(RADIUS_LG - 1.), top_right: px(RADIUS_LG - 1.), bottom_left: px(0.), bottom_right: px(0.) }),
+                None => div().size_full().flex().items_center().justify_center().child(icon(ic, 44.).text_color(faint())).into_any_element(),
+            },
+            Some(p) => self.cover_top(Some(p), cx),
+            None => div().size_full().flex().items_center().justify_center().child(icon(ic, 44.).text_color(faint())).into_any_element(),
+        };
+        let action = lead.clone();
+        let hover_glow = alpha(primary(), 0.18);
+        div()
+            .id(id)
+            .enters(self.cards_in(), ix)
+            .w(px(card_w))
+            .flex_none()
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .rounded(px(RADIUS_LG))
+            .bg(surface())
+            .border_1()
+            .border_color(if is_in { installed_c() } else { border() })
+            .cursor_pointer()
+            .when(is_in, |d| d.shadow(vec![shadow_of(alpha(installed_c(), 0.30), 0., 0., 20.)]))
+            .hover(move |s| {
+                s.bg(surface_hover())
+                    .border_color(if is_in { installed_c() } else { alpha(primary(), 0.5) })
+                    .shadow(vec![
+                        shadow_of(shadow_ink(0.55), 0., 14., 40.),
+                        shadow_of(hover_glow, 0., 0., 32.),
+                    ])
+            })
+            .on_click(cx.listener(move |this, _, _, cx| match &action {
+                LeadCard::Arcana { set, .. } => this.studio_open(StudioTool::Arcana(set), cx),
+                LeadCard::Background { .. } => this.studio_open(StudioTool::Background, cx),
+                LeadCard::Sound { .. } => this.studio_open(StudioTool::Sounds, cx),
+                LeadCard::Hud { .. } => this.studio_open(StudioTool::Hud, cx),
+                LeadCard::Cursor { .. } => this.studio_open(StudioTool::Cursor, cx),
+                LeadCard::Rank { .. } => this.studio_open(StudioTool::Rank, cx),
+                LeadCard::Creator => this.open_creator(None, cx),
+            }))
+            .child(
+                div()
+                    .w_full()
+                    .aspect_ratio(16. / 10.)
+                    .flex_none()
+                    .relative()
+                    .overflow_hidden()
+                    .rounded_t(px(RADIUS_LG - 1.))
+                    .bg(bg_elev())
+                    .child(media),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(5.))
+                    .pt(px(11.))
+                    .px(px(14.))
+                    .pb(px(13.))
+                    .when(is_in, |d| d.bg(alpha(installed_c(), 0.07)))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::BOLD)
+                            .text_size(px(14.5))
+                            .line_height(px(19.))
+                            .line_clamp(2)
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .mt_auto()
+                            .w_full()
+                            .min_w_0()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .text_size(px(11.5))
+                            .text_color(faint())
+                            .children(left_meta.map(|t| div().min_w_0().flex_1().line_clamp(2).child(t)))
+                            .children(pill.map(|p| mtag_styled(p, TagStyle::Soft))),
+                    ),
+            )
+            .into_any_element()
     }
 
     /// A list of mods with its toolbar (catalog/screen/Screen.tsx List, Toolbar.tsx): the title and
@@ -515,6 +1044,7 @@ impl Shell {
         all: Vec<ModCard>,
         with_cat: bool,
         back_heroes: bool,
+        author_page: Option<(String, String)>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -533,20 +1063,41 @@ impl Shell {
             .filter(|m| f.tags.iter().all(|t| m.tags.iter().any(|x| x.as_ref() == t)))
             .cloned()
             .collect();
+        let by_hero = cat_id.as_deref() == Some("heroes");
+        let cat_grouped = cat_id.as_deref().and_then(|id| self.catalog.category(id)).is_some_and(|c| c.grouped);
+        let default_sort = f.sort.is_empty() || f.sort == "default";
+        let grouped = (cat_grouped || by_hero) && f.group.is_empty() && !back_heroes && default_sort;
         match f.sort.as_str() {
             "date" => mods.sort_by(|a, b| b.date.total_cmp(&a.date)),
             "popular" => mods.sort_by_key(|m| std::cmp::Reverse(self.downloads.of(m))),
             "name" => mods.sort_by_key(|m| m.name.to_lowercase()),
             "name-desc" => mods.sort_by_key(|m| std::cmp::Reverse(m.name.to_lowercase())),
+            // screens.ts:220: hero groups A-Z with ungrouped mods last
+            _ if grouped && by_hero => mods.sort_by(|a, b| {
+                a.group
+                    .as_deref()
+                    .unwrap_or("")
+                    .is_empty()
+                    .cmp(&b.group.as_deref().unwrap_or("").is_empty())
+                    .then_with(|| a.group.as_deref().unwrap_or("").to_lowercase().cmp(&b.group.as_deref().unwrap_or("").to_lowercase()))
+            }),
             _ => {}
         }
+        let leads = self.grid_leads(key, cat_id.as_deref(), cx);
         let (cols, card_w) = self.grid_geometry(window);
-        let rows = mods.len().div_ceil(cols);
-        let empty = mods.is_empty();
+        let grid_rows = build_list_rows(leads, &mods, grouped, cols);
+        let empty = grid_rows.is_empty();
         // a new list, or the same one in other columns, is measured afresh, from the top when it
         // is another list
-        let sig = format!("{key}|{}|{title}|{}|{cols}|{}", cat_id.as_deref().unwrap_or(""), mods.len(), mods.first().map_or("", |m| m.name.as_ref()));
-        let items = 1 + if empty { 1 } else { rows };
+        let sig = format!(
+            "{key}|{}|{title}|{}|{cols}|{}|{}|{}",
+            cat_id.as_deref().unwrap_or(""),
+            mods.len(),
+            grid_rows.len(),
+            usize::from(grouped),
+            mods.first().map_or("", |m| m.name.as_ref())
+        );
+        let items = 1 + if empty { 1 } else { grid_rows.len() };
         let state = match &self.cat.list {
             Some((was, st)) if *was == sig => st.clone(),
             Some((was, st)) => {
@@ -560,17 +1111,17 @@ impl Shell {
             None => gpui::ListState::new(items, gpui::ListAlignment::Top, px(600.)),
         };
         self.cat.list = Some((sig, state.clone()));
+        self.cat.rows = grid_rows;
         self.list_mods = mods;
-        self.list_head = Some(ListHead { key, title, cat_id, all, back_heroes });
+        self.list_head = Some(ListHead { key, title, cat_id, all, back_heroes, author_page });
 
         let list = gpui::list(
             state,
             cx.processor(move |this, ix: usize, _window, cx| {
                 if ix == 0 {
-                    let lead = (key == "search" && super::creator_extra::creator_lead(&this.query)).then(|| this.creator_lead_card(card_w, cx));
-                    return div().pt(px(22.)).px(px(26.)).child(this.list_head(cx)).children(lead.map(|c| div().mt(px(14.)).child(c))).into_any_element();
+                    return div().pt(px(22.)).px(px(26.)).child(this.list_head(cx)).into_any_element();
                 }
-                if this.list_mods.is_empty() {
+                if this.cat.rows.is_empty() {
                     let has_filters = !this.cat.author.is_empty()
                         || !this.cat.group.is_empty()
                         || !this.cat.slot.is_empty()
@@ -602,18 +1153,42 @@ impl Shell {
                         })
                         .into_any_element();
                 }
-                let row = ix - 1;
-                let start = row * cols;
-                let end = (start + cols).min(this.list_mods.len());
-                let shown: Vec<ModCard> = this.list_mods[start..end].to_vec();
-                let mut cards: Vec<AnyElement> = shown
-                    .iter()
-                    .enumerate()
-                    .map(|(i, m)| this.mod_card(("m", start + i), m, with_cat, cx).enters(this.cards_in(), start + i).w(px(card_w)).flex_none().into_any_element())
-                    .collect();
-                cards.extend((end..start + cols).map(|_| div().w(px(card_w)).flex_none().into_any_element()));
-                let last = end >= this.list_mods.len();
-                div().px(px(26.)).pb(px(if last { 90. } else { GAP })).flex().gap(px(GAP)).children(cards).into_any_element()
+                let row_ix = ix - 1;
+                let Some(row) = this.cat.rows.get(row_ix).cloned() else { return div().into_any_element() };
+                let last = row_ix + 1 >= this.cat.rows.len();
+                match row {
+                    // catalog.css `.group-title`: 15px Exo 2 bold primary with hairline rule to the right
+                    ListRow::GroupTitle(label) => div()
+                        .px(px(26.))
+                        .pt(px(12.))
+                        .pb(px(GAP))
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .font_family(HEAD)
+                        .text_size(px(15.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(primary())
+                        .child(label)
+                        .child(div().flex_1().h(px(1.)).bg(border()))
+                        .into_any_element(),
+                    ListRow::Cards(items_row) => {
+                        let count = items_row.len();
+                        let mut cards: Vec<AnyElement> = items_row
+                            .into_iter()
+                            .enumerate()
+                            .map(|(ci, item)| match item {
+                                GridItem::Lead(lead) => this.lead_card(&lead, row_ix * cols + ci, card_w, cx),
+                                GridItem::Mod(mi) => match this.list_mods.get(mi).cloned() {
+                                    Some(m) => this.mod_card(("m", mi), &m, with_cat, cx).enters(this.cards_in(), mi).w(px(card_w)).flex_none().into_any_element(),
+                                    None => div().w(px(card_w)).flex_none().into_any_element(),
+                                },
+                            })
+                            .collect();
+                        cards.extend((count..cols).map(|_| div().w(px(card_w)).flex_none().into_any_element()));
+                        div().px(px(26.)).pb(px(if last { 90. } else { GAP })).flex().gap(px(GAP)).children(cards).into_any_element()
+                    }
+                }
             }),
         )
         .flex_1();
@@ -622,7 +1197,7 @@ impl Shell {
 
     /// The list's title and toolbar, from what list_screen left for them.
     fn list_head(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let Some(ListHead { key, title, cat_id, all, back_heroes }) = self.list_head.take() else { return div().into_any_element() };
+        let Some(ListHead { key, title, cat_id, all, back_heroes, author_page }) = self.list_head.take() else { return div().into_any_element() };
         let f = self.cat.clone();
         let count = self.list_mods.len();
         let tag_map = cat_id.as_deref().and_then(|c| self.catalog.tag_labels.get(c));
@@ -850,29 +1425,33 @@ impl Shell {
                 )
             });
 
-        let header = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(14.))
-            .mb_4()
-            .when(back_heroes, |d| {
-                d.child(super::home::ghost_button("heroBack", Some(("arrow_back", None)), L!("Все герои")).on_click(cx.listener(|this, _, _, cx| {
-                    this.cat.hero.clear();
-                    cx.notify();
-                })))
-            })
-            .when(self.cat.all_recent, |d| {
-                d.child(super::home::ghost_button("homeBack", Some(("arrow_back", None)), L!("Все категории")).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        this.cat.all_recent = false;
+        let header = if let Some((ref name, ref meta)) = author_page {
+            self.author_header(name, meta, cx)
+        } else {
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(14.))
+                .mb_4()
+                .when(back_heroes, |d| {
+                    d.child(super::home::ghost_button("heroBack", Some(("arrow_back", None)), L!("Все герои")).on_click(cx.listener(|this, _, _, cx| {
+                        this.cat.hero.clear();
                         cx.notify();
-                    },
-                )))
-            })
-            .child(view_title(title.clone()));
+                    })))
+                })
+                .when(self.cat.all_recent, |d| {
+                    d.child(super::home::ghost_button("homeBack", Some(("arrow_back", None)), L!("Все категории")).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            this.cat.all_recent = false;
+                            cx.notify();
+                        },
+                    )))
+                })
+                .child(view_title(title.clone()))
+        };
 
-        self.list_head = Some(ListHead { key, title, cat_id, all, back_heroes });
+        self.list_head = Some(ListHead { key, title, cat_id, all, back_heroes, author_page });
         div().child(header).child(bar).mb(px(18.)).into_any_element()
     }
 
@@ -1131,7 +1710,7 @@ impl Shell {
     pub fn search_grid(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let found = self.shown(self.search_results.clone());
         let title = L!("Поиск: «{0}»", self.query);
-        self.list_screen("search", title, None, found, true, false, window, cx)
+        self.list_screen("search", title, None, found, true, false, None, window, cx)
     }
 }
 
@@ -1215,5 +1794,61 @@ mod tests {
         // dragging track edges maps to 0 and max_x
         assert_eq!(recent_scroll_from_part(0., 800., 2000.), 0.);
         assert!((recent_scroll_from_part(1., 800., 2000.) - 1200.).abs() < 0.1);
+    }
+
+    #[test]
+    fn grouped_rows_insert_titles_and_ungrouped_share_first_row_with_leads() {
+        let m = |name: &str, group: Option<&str>| ModCard { name: name.to_string().into(), group: group.map(str::to_string), ..Default::default() };
+        let leads = vec![LeadCard::Cursor { installed: false }];
+        let mods = vec![m("A", Some("Axe")), m("B", Some("Axe")), m("C", Some("Bane")), m("D", None)];
+
+        let flat = build_list_rows(leads.clone(), &mods, false, 3);
+        assert_eq!(flat.len(), 2);
+        assert!(matches!(&flat[0], ListRow::Cards(c) if c.len() == 3 && matches!(c[0], GridItem::Lead(_))));
+        assert!(matches!(&flat[1], ListRow::Cards(c) if c.len() == 2));
+
+        let grouped = build_list_rows(leads, &mods, true, 2);
+        // [lead row], Title("Axe"), [A, B], Title("Bane"), [C], Title("Прочее"), [D]
+        assert_eq!(grouped.len(), 7);
+        assert!(matches!(&grouped[0], ListRow::Cards(c) if c.len() == 1 && matches!(c[0], GridItem::Lead(_))));
+        assert!(matches!(&grouped[1], ListRow::GroupTitle(t) if t == "Axe"));
+        assert!(matches!(&grouped[3], ListRow::GroupTitle(t) if t == "Bane"));
+        assert!(matches!(&grouped[5], ListRow::GroupTitle(t) if t == &L!("Прочее")));
+    }
+
+    #[test]
+    fn author_mods_collects_across_categories_deduplicates_and_sorts_newest() {
+        let mut cat = CatalogData::default();
+        cat.categories.push(crate::data::Category {
+            id: "heroes".into(),
+            label: "Heroes".into(),
+            preview: None,
+            grouped: false,
+            mods: vec![
+                ModCard { name: "Old".into(), cat_id: "heroes".into(), authors: vec!["Dark".into()], date: 10., ..Default::default() },
+                ModCard { name: "Adult".into(), cat_id: "heroes".into(), authors: vec!["Dark".into()], tags: vec!["adult".into()], date: 30., ..Default::default() },
+            ],
+        });
+        cat.categories.push(crate::data::Category {
+            id: "huds".into(),
+            label: "HUD".into(),
+            preview: None,
+            grouped: false,
+            mods: vec![
+                ModCard { name: "New".into(), cat_id: "huds".into(), authors: vec!["dark".into()], date: 20., ..Default::default() },
+                ModCard { name: "old".into(), cat_id: "huds".into(), authors: vec!["Dark".into()], date: 5., ..Default::default() },
+            ],
+        });
+        let list = author_mods(&cat, "Dark", false);
+        assert_eq!(list.iter().map(|m| m.name.as_ref()).collect::<Vec<_>>(), vec!["New", "Old"]);
+        assert_eq!(author_mods(&cat, "Dark", true).len(), 3);
+    }
+
+    #[test]
+    fn background_lead_search_matches_word_beginnings() {
+        assert!(background_lead_search("свой фон"));
+        assert!(background_lead_search("Wallpaper"));
+        assert!(!background_lead_search("телефон"));
+        assert!(!background_lead_search("фо"));
     }
 }

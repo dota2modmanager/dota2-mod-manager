@@ -187,6 +187,8 @@ pub struct ModWindowInfo {
     pub pack_run: Option<PackRun>,
     /// what the signed config says is wrong with the mod (notice.ts modIssue)
     pub issue: Option<String>,
+    /// folded inline guides expanded by the user (ui/guide.ts `.guide.open`)
+    pub guides_open: HashSet<String>,
 }
 
 impl ModWindowInfo {

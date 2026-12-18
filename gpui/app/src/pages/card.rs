@@ -7,11 +7,20 @@ use std::collections::HashMap;
 use gpui::{div, prelude::*, px, rgba, Context, Div, FontWeight, SharedString, Stateful};
 
 use super::mod_window_info::{fav_key, target_of};
+use super::person::{is_my_author, lookup_key, same_name};
+use super::queue::{can_queue, queue_entry};
 use crate::data::{format_count, ModCard, Style};
 use crate::icons::{icon, icon_filled};
 use crate::theme::*;
 use crate::words::{tag_label, SLOT_TAGS};
 use crate::{Shell, L};
+
+/// Whether `.card-meta` should allow wrapping: wrap whenever both category and author are shown
+/// (preventing category + author + counts from crushing both labels on 190px cards), or when no
+/// likes count is present (social.css:42 `.card-meta:has(.like-count) { flex-wrap: nowrap }`).
+pub fn meta_wraps(with_cat: bool, has_author: bool, likes: u64) -> bool {
+    (with_cat && has_author) || likes == 0
+}
 
 /// Media tag visual variant (catalog.css `.mtag`, `.mtag.custom`, `.mtag.soft`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -192,6 +201,8 @@ impl Shell {
         let is_in = self.look_installed(m, style);
         let fk = fav_key(&m.cat_id, &m.name);
         let fav = self.settings.favorites.contains(&fk);
+        let q_entry = (!is_in && can_queue(&self.catalog, m)).then(|| queue_entry(m, look));
+        let queued = q_entry.as_ref().is_some_and(|e| self.queue.is_queued(&e.key));
         let picture = self.cover_top(style.and_then(|s| s.preview.as_deref()).or(m.preview.as_deref()), cx);
         let downloads = self.downloads.of(m);
         let (likes, liked) = self.likes.of(m);
@@ -243,58 +254,100 @@ impl Shell {
             })
         } else {
             (with_cat || !m.author.is_empty() || downloads > 0 || likes > 0).then(|| {
-                let mut row = div().mt_auto().flex().items_center().gap_2().text_size(px(11.5)).text_color(faint());
-                if likes == 0 {
+                let has_author = !m.author.is_empty();
+                let clickable_author = has_author && m.authors.iter().any(|a| same_name(a, &m.author));
+                let author_name = m.author.to_string();
+                let mut row = div()
+                    .mt_auto()
+                    .w_full()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .flex()
+                    .items_center()
+                    .gap_x(px(8.))
+                    .gap_y(px(4.))
+                    .text_size(px(11.5))
+                    .text_color(faint());
+                if meta_wraps(with_cat, has_author, likes) {
                     row = row.flex_wrap();
                 }
-                row.when(with_cat, |d| d.child(div().min_w_0().truncate().child(m.cat_label.clone())))
-                    .when(!m.author.is_empty(), |d| {
-                        d.child(
-                            div()
-                                .min_w_0()
-                                .flex()
-                                .items_center()
-                                .gap(px(5.))
-                                .px(px(10.))
-                                .py(px(2.))
-                                .rounded_full()
-                                .bg(surface())
-                                .border_1()
-                                .border_color(border())
-                                .text_size(px(11.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(muted())
-                                .child(icon("person", 12.).flex_none())
-                                .child(div().min_w_0().truncate().child(m.author.clone())),
-                        )
+                let counts = (likes > 0 || downloads > 0).then(|| {
+                    div()
+                        .ml_auto()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        // Social.tsx LikeCount: nothing until somebody liked it
+                        .when(likes > 0, |d| {
+                            d.child(
+                                div()
+                                    .flex_none()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(3.))
+                                    .when(liked, |d| d.text_color(primary()))
+                                    .child(if liked { icon_filled("thumb_up", 13.) } else { icon("thumb_up", 13.) })
+                                    .child(format_count(likes)),
+                            )
+                        })
+                        .when(downloads > 0, |d| {
+                            d.child(
+                                div()
+                                    .flex_none()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(3.))
+                                    .child(icon("download", 13.))
+                                    .child(format_count(downloads)),
+                            )
+                        })
+                });
+                row.when(with_cat, |d| d.child(div().min_w_0().flex_shrink(1.).truncate().child(m.cat_label.clone())))
+                    .when(has_author, |d| {
+                        let mut chip = div()
+                            .id(SharedString::from(format!("auth-{fk}")))
+                            .min_w_0()
+                            .max_w_full()
+                            .flex_shrink(1.)
+                            .overflow_hidden()
+                            .flex()
+                            .items_center()
+                            .gap(px(5.))
+                            .px(px(10.))
+                            .py(px(2.))
+                            .rounded_full()
+                            .bg(surface())
+                            .border_1()
+                            .border_color(border())
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(muted())
+                            .child(icon("person", 12.).flex_none())
+                            .child(div().min_w_0().truncate().child(m.author.clone()));
+                        if clickable_author {
+                            chip = chip
+                                .cursor_pointer()
+                                .hover(|s| s.border_color(primary()).text_color(primary()))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    let has_profile = is_my_author(&this.profile.settings_raw["account"], &author_name)
+                                        || this
+                                            .profile
+                                            .lookup
+                                            .get(&lookup_key(&author_name))
+                                            .and_then(|(_, p)| p.as_ref())
+                                            .is_some();
+                                    if has_profile {
+                                        this.open_person(author_name.clone(), cx);
+                                    } else {
+                                        this.open_author_page(author_name.clone(), cx);
+                                    }
+                                }));
+                        }
+                        d.child(chip)
                     })
-                    // Social.tsx LikeCount: nothing until somebody liked it
-                    .when(likes > 0, |d| {
-                        d.child(
-                            div()
-                                .ml_auto()
-                                .flex_none()
-                                .flex()
-                                .items_center()
-                                .gap(px(3.))
-                                .when(liked, |d| d.text_color(primary()))
-                                .child(if liked { icon_filled("thumb_up", 13.) } else { icon("thumb_up", 13.) })
-                                .child(format_count(likes)),
-                        )
-                    })
-                    .when(downloads > 0, |d| {
-                        d.child(
-                            div()
-                                .flex_none()
-                                .when(likes == 0, |d| d.ml_auto())
-                                .when(likes > 0, |d| d.ml(px(8.)))
-                                .flex()
-                                .items_center()
-                                .gap(px(3.))
-                                .child(icon("download", 13.))
-                                .child(format_count(downloads)),
-                        )
-                    })
+                    .children(counts)
             })
         };
 
@@ -337,7 +390,8 @@ impl Shell {
                     .rounded_t(px(RADIUS_LG - 1.))
                     .bg(bg_elev())
                     .child(picture)
-                    // ModCard.tsx .fav-btn: always visible when starred, otherwise on card hover
+                    // ModCard.tsx .card-actions: .fav-btn and .card-add share the top-right corner;
+                    // without hover only active ones stay, on hover .fav-btn takes right:8 and .card-add shifts to right:44
                     .child(
                         div()
                             .id(SharedString::from(format!("fav-{fk}")))
@@ -354,14 +408,45 @@ impl Shell {
                             .border_color(if fav { rgba(0xfb718573) } else { alpha(primary(), 0.28) })
                             .text_color(if fav { accent() } else { muted() })
                             .cursor_pointer()
-                            .when(!fav, |d| d.invisible().group_hover(group, |s| s.visible()))
+                            .when(!fav, |d| d.invisible().group_hover(group.clone(), |s| s.visible()))
                             .hover(|s| s.text_color(accent()).bg(rgba(0xfb718538)).border_color(rgba(0xfb718573)))
-                            .child(if fav { icon_filled("favorite", 17.) } else { icon("favorite", 17.) })
+                            .child(if fav { icon_filled("favorite", 17.) } else { icon("favorite_border", 17.) })
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
                                 this.toggle_fav_key(fav_click.clone(), cx);
                             })),
                     )
+                    .when_some(q_entry, |d, entry| {
+                        let add_id = SharedString::from(format!("add-{fk}"));
+                        d.child(
+                            div()
+                                .id(add_id)
+                                .absolute()
+                                .top(px(8.))
+                                .right(px(if fav { 44. } else { 8. }))
+                                .size(px(30.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded_full()
+                                .border_1()
+                                .cursor_pointer()
+                                .when(queued, |b| b.bg(primary()).border_color(rgba(0x00000000)).text_color(on_primary()))
+                                .when(!queued, |b| {
+                                    b.bg(rgba(0x0e0c14db))
+                                        .border_color(alpha(primary(), 0.28))
+                                        .text_color(primary())
+                                        .invisible()
+                                        .hover(|s| s.border_color(primary()).bg(primary_dim()))
+                                })
+                                .group_hover(group.clone(), |s| s.visible().right(px(44.)))
+                                .child(icon(if queued { "check" } else { "add" }, 18.))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    this.queue_toggle(entry.clone(), cx);
+                                })),
+                        )
+                    })
                     .child(
                         div()
                             .absolute()
@@ -380,6 +465,7 @@ impl Shell {
             .child(
                 div()
                     .flex_1()
+                    .min_w_0()
                     .flex()
                     .flex_col()
                     .gap(px(5.))
@@ -447,5 +533,13 @@ mod tests {
         let pack = ModCard { cat_id: "packs".into(), is_pack: true, custom: true, tags: vec!["effects".into()], ..Default::default() };
         let tags = card_media_tags(&pack, None);
         assert_eq!(tags, vec![(L!("Пак").to_uppercase(), TagStyle::Accent), (L!("Свой").to_uppercase(), TagStyle::Custom)]);
+    }
+
+    #[test]
+    fn meta_wraps_when_cat_and_author_combine_or_without_likes() {
+        assert!(meta_wraps(true, true, 5));
+        assert!(meta_wraps(false, true, 0));
+        assert!(!meta_wraps(false, true, 5));
+        assert!(!meta_wraps(true, false, 5));
     }
 }
