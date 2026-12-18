@@ -175,6 +175,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
     let mut hides: IndexMap<String, IndexMap<String, f64>> = IndexMap::new();
     let (mut modifiers, mut body_fx): (Vec<String>, Vec<String>) = (vec![], vec![]);
     let mut replacements: IndexMap<String, String> = IndexMap::new();
+    let mut cp_values: Vec<(String, i64, [f64; 3])> = Vec::new();
     let (mut authored_body_skin, mut arcana_level, mut worn_scale) = (None::<f64>, 0.0_f64, None::<Value>);
     let mut body_skin_visuals: Vec<(Vec<u8>, String)> = vec![];
     let mut swaps: IndexMap<String, IndexMap<String, String>> = IndexMap::new();
@@ -383,6 +384,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
             for (from, to) in picks::preview_particle_replacements(&s.0, false)? {
                 replacements.entry(from).or_insert(to);
             }
+            cp_values.extend(picks::preview_control_points(&s.0)?);
         }
         if body_slot || swap.is_some() || is_io || id == "34368" {
             if let Some(s) = &styled {
@@ -545,11 +547,19 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
     let mut stage = crate::hero_showcase::hero_stage(portraits.as_deref(), script.as_deref(), &keys);
     stage["backdrop"] = crate::hero_backdrop::of(read, &hero);
     stage["scale"] = worn_scale.unwrap_or(stage["scale"].take());
-    let bindings: IndexMap<String, Value> = crate::unusual_effects::effects_of(text)
+    let mut bindings: IndexMap<String, Value> = crate::unusual_effects::effects_of(text)
         .map_err(err)?
         .iter()
         .map(|e| (e.system.to_lowercase(), serde_json::to_value(e).unwrap_or(Value::Null)))
         .collect();
+    // an item's particle_control_point sets a value on the system it names
+    for (system, index, at) in cp_values {
+        let entry = bindings.entry(system.clone()).or_insert_with(|| json!({ "system": system, "points": [] }));
+        if let Some(points) = entry.get_mut("points").and_then(Value::as_array_mut) {
+            points.retain(|p| p["index"].as_i64() != Some(index));
+            points.push(json!({ "index": index, "attachType": "WORLDORIGIN", "attachment": null, "offset": at }));
+        }
+    }
     if hero == "npc_dota_hero_razor" && std::env::var_os("MM_PREVIEW_FX").is_some_and(|v| !v.is_empty()) {
         let head: Vec<&PlanPart> = parts.iter().filter(|p| p.slot.ends_with(":head")).collect();
         log(&format!(

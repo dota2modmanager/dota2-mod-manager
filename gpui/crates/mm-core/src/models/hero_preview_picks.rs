@@ -280,6 +280,30 @@ pub fn preview_particle_replacements(visuals: &[u8], include_snapshots: bool) ->
     Ok(out)
 }
 
+/// The control point values an item's visuals give a system (`particle_control_point`): its path,
+/// the point's number, and what the point is set to (a colour, a scale, an offset).
+pub fn preview_control_points(visuals: &[u8]) -> R<Vec<(String, i64, [f64; 3])>> {
+    let mut out = Vec::new();
+    for f in modifiers(visuals)? {
+        if f.get("type").map_or("", String::as_str) != "particle_control_point"
+            || f.get("style").map_or("0", String::as_str) != "0"
+        {
+            continue;
+        }
+        let asset = normalize_asset_path(f.get("asset").map_or("", String::as_str));
+        let asset = asset.strip_suffix("_c").map(String::from).unwrap_or(asset).to_lowercase();
+        let Some(index) = f.get("control_point_number").and_then(|n| n.trim().parse::<i64>().ok()) else { continue };
+        let mut at = [0.0; 3];
+        for (i, v) in f.get("cp_position").map_or("", String::as_str).split_whitespace().take(3).enumerate() {
+            at[i] = v.parse().unwrap_or(0.0);
+        }
+        if asset.ends_with(".vpcf") {
+            out.push((asset, index, at));
+        }
+    }
+    Ok(out)
+}
+
 /// Terrorblade's blade swaps for the preview: the visuals' own, with `existing` over them.
 pub fn preview_blade_replacements(
     existing: Option<&IndexMap<String, String>>,
@@ -560,5 +584,12 @@ mod stock_slot_tests {
         let model = r#""asset_modifier" { "type" "hero_scale" "asset" "npc_dota_hero_tiny" "ModelScale" "1.2" }"#;
         assert_eq!(worn_extras(model)["scales"], json!({ "npc_dota_hero_tiny": 1.2 }));
         assert_eq!(worn_extras("")["scales"], json!({}));
+    }
+
+    #[test]
+    fn an_items_control_point_values_are_read() {
+        let v = r#"{ "asset_modifier1" { "type" "particle_control_point" "asset" "Particles/a/b.vpcf" "control_point_number" "25" "cp_position" "210 122 1.5" }
+                     "asset_modifier2" { "type" "particle_control_point" "asset" "particles/a/b.vpcf" "control_point_number" "26" "cp_position" "1 0.9 0.7" "style" "1" } }"#;
+        assert_eq!(preview_control_points(v.as_bytes()).unwrap(), vec![("particles/a/b.vpcf".to_string(), 25, [210.0, 122.0, 1.5])]);
     }
 }

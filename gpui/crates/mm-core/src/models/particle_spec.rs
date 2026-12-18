@@ -302,6 +302,11 @@ pub fn bind_item_particle(def: &Value, effect: Option<&Value>, config_name: &str
         }
     }
     for (index, point) in points {
+        // a value the item sets replaces the file's own for that point
+        let value = point.get("offset").filter(|v| !v.is_null()).cloned();
+        if value.is_some() {
+            drivers.retain(|d| d.get("m_iControlPoint").filter(|v| !v.is_null()).map_or(0.0, to_number) != index as f64);
+        }
         if drivers.iter().any(|d| {
             d.as_object().is_some_and(|d| {
                 d.get("m_iControlPoint").filter(|v| !v.is_null()).map_or(0.0, to_number) == index as f64
@@ -321,6 +326,7 @@ pub fn bind_item_particle(def: &Value, effect: Option<&Value>, config_name: &str
             "m_iAttachType": attach,
             "m_attachmentName": point.get("attachment").filter(|v| !v.is_null()).cloned().unwrap_or(json!("")),
             "m_entityName": entity,
+            "m_vecOffset": value.unwrap_or(Value::Null),
         }));
     }
     let mut out = def.clone();
