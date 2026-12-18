@@ -231,7 +231,11 @@ impl MapShot {
                 put(&three(std::array::from_fn(|i| w.fog[i] * lit.shadow[i]), 0.0));
                 put(&w.area);
             }
-            None => put(&[0.0; 16]),
+            // the seconds run on for the glows without water too
+            None => {
+                put(&[0.0, self.seconds, 0.0, 0.0]);
+                put(&[0.0; 12]);
+            }
         }
         put(&three(lit.spec, lit.spec_alone));
         out
@@ -401,6 +405,65 @@ struct Material {
     ground: Option<Ground>,
     /// The game's water.
     water: Option<Water>,
+    glow: Option<Glow>,
+    tint_mask: Option<TintMask>,
+}
+
+/// A prop tinted only where its mask lets it (global_lit_simple.vfx under F_TINT_MASK, read from
+/// the game's bytecode for 5.x map-tint.ts):
+///
+///   albedo = colour × mix(g_vColorTint2, g_vColorTint × the copy's tint, tint mask.g)
+///
+/// Without it a Dire tower took its copy's near-black green all over.
+struct TintMask {
+    mask: usize,
+    /// g_vColorTint and g_vColorTint2, linear.
+    tint: [f32; 3],
+    tint2: [f32; 3],
+}
+
+impl TintMask {
+    fn of(m: &Value) -> Option<TintMask> {
+        let mask = m.pointer("/extras/propTintMask").and_then(index)?;
+        let vmat = m.pointer("/extras/vmat");
+        let linear = |k: &str| {
+            let v = floats::<3>(vmat.and_then(|v| v.pointer(&format!("/VectorParams/{k}")))).unwrap_or([1.0; 3]);
+            v.map(|c| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) })
+        };
+        Some(TintMask { mask, tint: linear("g_vColorTint"), tint2: linear("g_vColorTint2") })
+    }
+}
+
+/// A glow (global_lit_simple.vfx under F_TRANSLUCENT and F_ADDITIVE_BLEND, not an overlay: the
+/// river's edges, the light in the Dire's pit), read from the game's bytecode for 5.x map-glow.ts:
+/// the export hands it its scroll picture (green the speed, alpha the opacity) as its colour, and
+/// the colour itself (g_tColor) beside it (map_scene.rs glow_colour).
+///
+///   colour = g_tColor(uv + scroll direction × speed × g_flScrollUvSpeed × time) × tint, lit with
+///            F_ALLOW_LIGHTING_ON_TRANSLUCENT
+///   alpha  = scroll picture.a × g_flOpacityScale × |N · camera forward|^g_flAlphaAnglePower
+struct Glow {
+    colour: usize,
+    /// UVs a second at full speed, the opacity, 1 when lit; the fade's power.
+    block: [f32; 4],
+    angle_power: f32,
+}
+
+impl Glow {
+    fn of(m: &Value) -> Option<Glow> {
+        let vmat = m.pointer("/extras/vmat")?;
+        let on = |k: &str| vmat.pointer(&format!("/IntParams/{k}")).and_then(Value::as_i64) == Some(1);
+        if !on("F_TRANSLUCENT") || !on("F_ADDITIVE_BLEND") || on("F_OVERLAY") {
+            return None;
+        }
+        let colour = m.pointer("/extras/glowColour").and_then(index)?;
+        let float = |k: &str, or: f32| vmat.pointer(&format!("/FloatParams/{k}")).and_then(Value::as_f64).map_or(or, |v| v as f32);
+        let dir = floats::<2>(vmat.pointer("/VectorParams/g_vScrollUvDirection")).unwrap_or([0.0; 2]);
+        let speed = if on("F_SCROLL_UV") { float("g_flScrollUvSpeed", 0.0) } else { 0.0 };
+        let lit = if on("F_ALLOW_LIGHTING_ON_TRANSLUCENT") { 1.0 } else { 0.0 };
+        let angle_power = if on("F_ALPHA_ANGLE_POWER") { float("g_flAlphaAnglePower", 1.0) } else { 0.0 };
+        Some(Glow { colour, block: [dir[0] * speed, dir[1] * speed, float("g_flOpacityScale", 1.0), lit], angle_power })
+    }
 }
 
 /// The game's water (water_dota.vfx, 5.x map-water.ts): the bed under it is tinted and clouded by
@@ -599,7 +662,7 @@ impl Material {
         let water = Water::of(m);
         // the water adds its shine onto the bed under it
         let mode = if water.is_some() { Mode::Add } else { mode };
-        Material { path, image, color, mode, tint: floats::<3>(m.pointer("/extras/copyTint")), ground: Ground::of(m), water }
+        Material { path, image, color, mode, tint: floats::<3>(m.pointer("/extras/copyTint")), ground: Ground::of(m), water, glow: Glow::of(m), tint_mask: TintMask::of(m) }
     }
 }
 
@@ -614,13 +677,15 @@ struct Part {
 }
 
 impl Part {
-    fn corner(&mut self, position: [f32; 3], normal: [f32; 3], uv: [f32; 2], tint: [f32; 3], layered: Option<&[[f32; 4]; 3]>) {
+    /// One corner: `tint` its copy's (or 1 for a model drawn in copies), `paint` the colour and
+    /// alpha painted on the vertex (F_PAINT_VERTEX_COLORS, COLOR_0; 1 without).
+    fn corner(&mut self, position: [f32; 3], normal: [f32; 3], uv: [f32; 2], tint: [f32; 3], paint: [f32; 4], layered: Option<&[[f32; 4]; 3]>) {
         let snorm = |v: f32| (v.clamp(-1.0, 1.0) * 127.0).round() as i8 as u8;
         let unorm = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
         self.corners.extend(position.iter().flat_map(|v| v.to_le_bytes()));
         self.corners.extend([snorm(normal[0]), snorm(normal[1]), snorm(normal[2]), 0]);
         self.corners.extend(uv.iter().flat_map(|v| v.to_le_bytes()));
-        self.corners.extend([unorm(tint[0]), unorm(tint[1]), unorm(tint[2]), 255]);
+        self.corners.extend([unorm(tint[0] * paint[0]), unorm(tint[1] * paint[1]), unorm(tint[2] * paint[2]), unorm(paint[3])]);
         for v in layered.into_iter().flatten() {
             self.corners.extend(v.map(unorm));
         }
@@ -702,8 +767,16 @@ struct Built {
     water: Option<WaterLook>,
 }
 
-/// The sun's buffer in the scene seen from it.
+/// The sun's buffer in the scene seen from it: its matrix and the mode (shadow.frag).
 const SUN: usize = 0;
+const SUN_SIZE: usize = 64 + 16;
+
+/// The sun's buffer: the matrix and what shadow.frag writes (0 depth, 1 the draw, 2 the distance).
+fn sun_block(onto: &[f32; 16], mode: f32) -> Vec<u8> {
+    let mut out = bytes_of(onto);
+    out.extend(bytes_of(&[mode, 0.0, 0.0, 0.0]));
+    out
+}
 
 /// The sun's view matrix, by columns, and the depth range it spans, in metres.
 type SunBox = ([f32; 16], f32);
@@ -744,6 +817,28 @@ fn sun_box(to_sun: [f32; 3]) -> SunBox {
 }
 
 /// The parts of the map, as the GPU draws them, and whether the map has its clouds' picture.
+/// A shader's SPIR-V words: MM_MAP_SHADERS's copy where it has one (the live mode, MapViewer), else
+/// the one built in.
+fn spirv(name: &str, built_in: &[u8]) -> Vec<u32> {
+    let own = std::env::var_os("MM_MAP_SHADERS").and_then(|d| std::fs::read(std::path::Path::new(&d).join(name)).ok());
+    let bytes = own.as_deref().filter(|b| b.len() % 4 == 0 && b.len() > 20).unwrap_or(built_in);
+    bytes.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect()
+}
+
+/// A tree's stump and its close-up copy for the inspector, which each tree node of the export
+/// brings and the game shows only when they are called for (5.x map-trees.ts hiddenPart): drawn,
+/// every tree stood in a second, larger one.
+///
+/// And the lotus pool's lotuses (fountain_of_life_update.vmdl mesh groups mango1..6): its default
+/// mesh group mask 5461 keeps each `mangoN_@0_#&empty`, and the game grows a lotus in as the
+/// match goes on. Drawn, all six stood white in a pool the game starts empty.
+fn hidden_part(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.contains("_stump")
+        || name.contains("_inspector")
+        || name.contains(".mango")
+}
+
 fn build(glb: &[u8]) -> Result<Built> {
     let mut glb = Glb::read(glb)?;
     let materials: Vec<Material> = list(&glb.json, "materials").iter().map(Material::of).collect();
@@ -760,6 +855,9 @@ fn build(glb: &[u8]) -> Result<Built> {
     let mut copied: BTreeMap<(usize, usize), Part> = BTreeMap::new();
     for node in &nodes {
         let Some(mesh) = node.get("mesh").and_then(index) else { continue };
+        if hidden_part(node.get("name").and_then(Value::as_str).unwrap_or_default()) {
+            continue;
+        }
         let matrix = node
             .get("matrix")
             .and_then(Value::as_array)
@@ -807,13 +905,22 @@ fn build(glb: &[u8]) -> Result<Built> {
                     .collect();
             }
             let layers_of = |i: usize| layered.get(i);
+            // the colour painted on each vertex (map_scene.rs keeps it as COLOR_0), linear as the
+            // game's vertex shader takes it (sRGB bytes); without it 1
+            let painted = match attr("COLOR_0") {
+                Some(a) if materials[material].ground.is_none() => glb.floats::<4>(a)?,
+                _ => Vec::new(),
+            };
+            let paint_of = |i: usize| {
+                painted.get(i).map_or([1.0; 4], |c| [linear(c[0]), linear(c[1]), linear(c[2]), c[3]])
+            };
             if normals.len() < positions.len() || uvs.len() < positions.len() {
                 return scene_error("map: a primitive's attributes of different lengths");
             }
             if many {
                 let mut part = Part { material, ..Part::default() };
                 for i in 0..positions.len() {
-                    part.corner(positions[i], normals[i], uvs[i], [1.0; 3], layers_of(i));
+                    part.corner(positions[i], normals[i], uvs[i], [1.0; 3], paint_of(i), layers_of(i));
                 }
                 part.indices = indices.into_iter().filter(|&i| (i as usize) < positions.len()).collect();
                 part.copy(&matrix, tint);
@@ -829,7 +936,7 @@ fn build(glb: &[u8]) -> Result<Built> {
                         *slot = next;
                         next += 1;
                         let i = i as usize;
-                        part.corner(placed(&matrix, positions[i]), turned(&matrix, normals[i]), uvs[i], tint, layers_of(i));
+                        part.corner(placed(&matrix, positions[i]), turned(&matrix, normals[i]), uvs[i], tint, paint_of(i), layers_of(i));
                     }
                     part.indices.push(*slot);
                 }
@@ -850,12 +957,11 @@ fn build(glb: &[u8]) -> Result<Built> {
         compare: None,
         border: vk::BorderColor::FLOAT_TRANSPARENT_BLACK,
     });
-    let words = |b: &[u8]| b.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect::<Vec<u32>>();
-    scene.shaders.push(Shader { spirv: words(include_bytes!("shaders/map.vert.spv")), entry: "main".into() });
-    scene.shaders.push(Shader { spirv: words(include_bytes!("shaders/map.frag.spv")), entry: "main".into() });
-    scene.shaders.push(Shader { spirv: words(include_bytes!("shaders/ground.vert.spv")), entry: "main".into() });
-    scene.shaders.push(Shader { spirv: words(include_bytes!("shaders/ground.frag.spv")), entry: "main".into() });
-    scene.shaders.push(Shader { spirv: words(include_bytes!("shaders/water.frag.spv")), entry: "main".into() });
+    scene.shaders.push(Shader { spirv: spirv("map.vert.spv", include_bytes!("shaders/map.vert.spv")), entry: "main".into() });
+    scene.shaders.push(Shader { spirv: spirv("map.frag.spv", include_bytes!("shaders/map.frag.spv")), entry: "main".into() });
+    scene.shaders.push(Shader { spirv: spirv("ground.vert.spv", include_bytes!("shaders/ground.vert.spv")), entry: "main".into() });
+    scene.shaders.push(Shader { spirv: spirv("ground.frag.spv", include_bytes!("shaders/ground.frag.spv")), entry: "main".into() });
+    scene.shaders.push(Shader { spirv: spirv("water.frag.spv", include_bytes!("shaders/water.frag.spv")), entry: "main".into() });
     let white = |scene: &mut Scene, format: vk::Format| {
         scene.images.push(Image {
             format,
@@ -883,10 +989,10 @@ fn build(glb: &[u8]) -> Result<Built> {
     // the scene seen from the sun: what does not let light through, a leaf cut by its picture's
     // alpha, which a small mip of it is enough for
     let mut sun = Scene { width: 1, height: 1, ..Scene::default() };
-    sun.buffers.push(vec![0; 64]);
+    sun.buffers.push(vec![0; SUN_SIZE]);
     sun.samplers.push(scene.samplers[0].clone());
-    sun.shaders.push(Shader { spirv: words(include_bytes!("shaders/shadow.vert.spv")), entry: "main".into() });
-    sun.shaders.push(Shader { spirv: words(include_bytes!("shaders/shadow.frag.spv")), entry: "main".into() });
+    sun.shaders.push(Shader { spirv: spirv("shadow.vert.spv", include_bytes!("shaders/shadow.vert.spv")), entry: "main".into() });
+    sun.shaders.push(Shader { spirv: spirv("shadow.frag.spv", include_bytes!("shaders/shadow.frag.spv")), entry: "main".into() });
     sun.images.push(Image { format: vk::Format::R8G8B8A8_SRGB, shape: Shape::Flat, width: 1, height: 1, mips: vec![vec![255; 4]] });
     let mut sun_pictures: HashMap<usize, usize> = HashMap::new();
     let mut casts = Vec::new();
@@ -976,14 +1082,17 @@ fn build(glb: &[u8]) -> Result<Built> {
             ]
         };
         let rows = |from: u32| (0..3).map(move |k| attribute(from + k, 1, vk::Format::R32G32B32A32_SFLOAT, 16 * k));
-        casts.push(if blend.is_none() {
+        // what lets light through is there only to be picked (shadow.frag, cut.w)
+        let through = blend.is_some();
+        casts.push(if material.water.is_none() {
             let first = sun.buffers.len();
             sun.buffers.push(part.corners.clone());
             sun.buffers.push(part.indices.iter().flat_map(|i| i.to_le_bytes()).collect());
             sun.buffers.push(part.copies.clone());
-            sun.buffers.push(bytes_of(&[cutoff, material.color[3], 0.0, 0.0]));
+            let cutoff = if through { 0.1 } else { cutoff };
+            sun.buffers.push(bytes_of(&[cutoff, material.color[3], (kept.len() + 1) as f32, if through { 1.0 } else { 0.0 }]));
             let leaf = match (material.mode, material.ground.is_none()) {
-                (Mode::Mask(_), true) => *sun_pictures.entry(picture).or_insert_with(|| {
+                (Mode::Mask(_), true) | (Mode::Blend | Mode::Add, true) => *sun_pictures.entry(picture).or_insert_with(|| {
                     let p = &scene.images[picture];
                     let skip = p.mips.len().saturating_sub(1).min(2);
                     sun.images.push(Image {
@@ -1065,20 +1174,40 @@ fn build(glb: &[u8]) -> Result<Built> {
                 let at = CORNER as u32;
                 ((2, 3), (vec![attribute(8, 0, unorm, at), attribute(9, 0, unorm, at + 4), attribute(10, 0, unorm, at + 8)], layers), g.block())
             }
-            None => (
-                (0, 1),
+            None => {
+                let glow = material.glow.as_ref();
+                let masked = material.tint_mask.as_ref();
+                // the second picture: a glow's colour, or a prop's tint mask
+                let second = match (glow, masked) {
+                    (Some(g), _) => texture(&mut glb, &mut scene, &mut pictures, g.colour, true),
+                    (None, Some(t)) => texture(&mut glb, &mut scene, &mut pictures, t.mask, false),
+                    _ => None,
+                };
+                let colour = second.unwrap_or(plain);
+                let (kind, power, block, tint2) = match (glow, masked) {
+                    (Some(g), _) => (1.0, g.angle_power, g.block, [0.0; 4]),
+                    (None, Some(t)) => (2.0, 0.0, [t.tint[0], t.tint[1], t.tint[2], 0.0], [t.tint2[0], t.tint2[1], t.tint2[2], 0.0]),
+                    _ => (0.0, 0.0, [0.0; 4], [0.0; 4]),
+                };
+                let mut look = bytes_of(&[c[0], c[1], c[2], c[3], cutoff, add, kind, power]);
+                look.extend(bytes_of(&block));
+                look.extend(bytes_of(&tint2));
                 (
-                    vec![],
-                    vec![
-                        image(2, picture, srgb),
-                        Binding { set: 0, binding: 3, resource: Resource::Sampler(0) },
-                        image(4, cloud_image, unorm),
-                        shadows(5),
-                        image(6, heights_image, unorm),
-                    ],
-                ),
-                bytes_of(&[c[0], c[1], c[2], c[3], cutoff, add, 0.0, 0.0]),
-            ),
+                    (0, 1),
+                    (
+                        vec![],
+                        vec![
+                            image(2, picture, srgb),
+                            Binding { set: 0, binding: 3, resource: Resource::Sampler(0) },
+                            image(4, cloud_image, unorm),
+                            shadows(5),
+                            image(6, heights_image, unorm),
+                            image(7, colour, if glow.is_some() { srgb } else { unorm }),
+                        ],
+                    ),
+                    look,
+                )
+            }
             }
         };
         scene.buffers.push(look);
@@ -1132,6 +1261,45 @@ pub struct MapViewer {
     clouds: bool,
     shadows: Shadows,
     water: Option<WaterLook>,
+    /// The materials asked to be hidden, before the live mode's own.
+    asked: BTreeSet<String>,
+    live: Option<Live>,
+}
+
+/// The live mode (MM_MAP_LIVE=<folder>): the shaders are read from MM_MAP_SHADERS and the map is
+/// built again when they change; <folder>/tune.json lays its numbers over the light a frame takes
+/// (any of Lit's fields) and hides the materials whose paths hold one of its "hide" words; what is
+/// picked (MapViewer::pick) is written there.
+struct Live {
+    gpu: Arc<Gpu>,
+    glb: Vec<u8>,
+    folder: std::path::PathBuf,
+    /// The newest shader's and tune.json's times, as last seen.
+    shaders: Option<std::time::SystemTime>,
+    tune_seen: Option<std::time::SystemTime>,
+    tune: Value,
+    checked: std::time::Instant,
+}
+
+fn modified(path: &std::path::Path) -> Option<std::time::SystemTime> {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+
+fn newest_shader() -> Option<std::time::SystemTime> {
+    let dir = std::env::var_os("MM_MAP_SHADERS")?;
+    std::fs::read_dir(dir).ok()?.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "spv")).filter_map(|e| modified(&e.path())).max()
+}
+
+/// What lies under a pixel of the map: its draw's material, the copy, and where, in the scene's
+/// metres.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Picked {
+    pub material: String,
+    pub draw: usize,
+    pub copy: u32,
+    pub world: [f32; 3],
+    /// The same in the game's units (x east, y north, z up).
+    pub game: [f32; 3],
 }
 
 /// The map seen from the sun, drawn again into the map's shadow map when the sun turns (another
@@ -1153,7 +1321,7 @@ impl Shadows {
     fn make(&mut self, map: &mut Renderer, to_sun: [f32; 3]) -> Result<()> {
         let started = std::time::Instant::now();
         let (onto, depth) = sun_box(to_sun);
-        self.renderer.set_buffer(SUN, &bytes_of(&onto))?;
+        self.renderer.set_buffer(SUN, &sun_block(&onto, 0.0))?;
         self.renderer.resize(SHADOW, SHADOW)?;
         let drawn = self.renderer.render();
         self.renderer.resize(1, 1)?;
@@ -1170,8 +1338,124 @@ impl MapViewer {
         let built = build(glb)?;
         let renderer = Renderer::new(gpu.clone(), &built.scene, 4)?;
         drop(built.scene);
+        let live = std::env::var_os("MM_MAP_LIVE").map(|folder| Live {
+            gpu: gpu.clone(),
+            glb: glb.to_vec(),
+            folder: folder.into(),
+            shaders: newest_shader(),
+            tune_seen: None,
+            tune: Value::Null,
+            checked: std::time::Instant::now(),
+        });
         let shadows = Shadows { renderer: Renderer::new(gpu, &built.sun, 1)?, casts: built.casts, image: built.shadow_image, made: None, took: Default::default() };
-        Ok(MapViewer { renderer, parts: built.parts, size: (16, 16), hidden: BTreeSet::new(), look: Value::Null, clouds: built.clouds, shadows, water: built.water })
+        Ok(MapViewer {
+            renderer,
+            parts: built.parts,
+            size: (16, 16),
+            hidden: BTreeSet::new(),
+            look: Value::Null,
+            clouds: built.clouds,
+            shadows,
+            water: built.water,
+            asked: BTreeSet::new(),
+            live,
+        })
+    }
+
+    /// The live mode's look at its files, a few times a second: the map built again with the
+    /// shaders changed, tune.json read again.
+    fn follow(&mut self) -> Result<()> {
+        let Some(live) = self.live.as_mut() else { return Ok(()) };
+        if live.checked.elapsed().as_millis() < 250 {
+            return Ok(());
+        }
+        live.checked = std::time::Instant::now();
+        let tune = live.folder.join("tune.json");
+        let seen = modified(&tune);
+        if seen != live.tune_seen {
+            live.tune_seen = seen;
+            live.tune = std::fs::read(&tune).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
+            let asked = std::mem::take(&mut self.asked);
+            self.hidden.insert("\u{0}".into());
+            self.hide(&asked);
+        }
+        let Some(live) = self.live.as_mut() else { return Ok(()) };
+        let newest = newest_shader();
+        if newest != live.shaders {
+            live.shaders = newest;
+            let built = build(&live.glb)?;
+            self.renderer = Renderer::new(live.gpu.clone(), &built.scene, 4)?;
+            self.shadows.renderer = Renderer::new(live.gpu.clone(), &built.sun, 1)?;
+            self.shadows.made = None;
+            self.size = (16, 16);
+            let asked = std::mem::take(&mut self.asked);
+            self.hidden.clear();
+            self.hidden.insert("\u{0}".into());
+            self.hide(&asked);
+        }
+        Ok(())
+    }
+
+    /// The live mode's folder, if it is on.
+    pub fn live_folder(&self) -> Option<&std::path::Path> {
+        self.live.as_ref().map(|l| l.folder.as_path())
+    }
+
+    /// What lies under the pixel `x`, `y` (from the top left) of a frame `shot` takes, if anything
+    /// that stops light does: drawn through that one pixel, once with each draw's number and copy,
+    /// once with its distance.
+    pub fn pick(&mut self, shot: &MapShot, x: f32, y: f32) -> Result<Option<Picked>> {
+        let (w, h) = (shot.width.max(1) as f32, shot.height.max(1) as f32);
+        let onto = shot.onto();
+        // the pixel's place before the shaders turn y over
+        let (nx, ny) = ((x + 0.5) / w * 2.0 - 1.0, 1.0 - (y + 0.5) / h * 2.0);
+        let row = |k: usize| [onto[k], onto[4 + k], onto[8 + k], onto[12 + k]];
+        let rows = [
+            row(0).map(|v| v * w),
+            row(1).map(|v| v * h),
+            row(2),
+            row(3),
+        ];
+        let mut through = [0.0; 16];
+        for c in 0..4 {
+            through[c * 4] = rows[0][c] - nx * w * row(3)[c];
+            through[c * 4 + 1] = rows[1][c] - ny * h * row(3)[c];
+            through[c * 4 + 2] = rows[2][c];
+            through[c * 4 + 3] = rows[3][c];
+        }
+        let mut read = |mode: f32| -> Result<u32> {
+            self.shadows.renderer.set_buffer(SUN, &sun_block(&through, mode))?;
+            self.shadows.renderer.resize(1, 1)?;
+            let b = self.shadows.renderer.render()?;
+            let byte = |i: usize| u32::from(b.get(i).copied().unwrap_or(0));
+            Ok(byte(0) << 24 | byte(1) << 16 | byte(2) << 8 | byte(3))
+        };
+        let id = read(1.0)?;
+        if id == 0 {
+            return Ok(None);
+        }
+        let far = read(2.0)? as f32 / 1000.0;
+        let (draw, copy) = ((id >> 16) as usize, id & 0xffff);
+        let Some(draw) = draw.checked_sub(1) else { return Ok(None) };
+        // the point whose clip x, y and w are the pixel's at that distance
+        let (r0, r1, r3) = (row(0), row(1), row(3));
+        let a = [[r0[0], r0[1], r0[2]], [r1[0], r1[1], r1[2]], [r3[0], r3[1], r3[2]]];
+        let b = [nx * far - r0[3], ny * far - r1[3], far - r3[3]];
+        let det = |m: [[f32; 3]; 3]| {
+            m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+                + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
+        };
+        let whole = det(a);
+        let world: [f32; 3] = std::array::from_fn(|k| {
+            let mut m = a;
+            for r in 0..3 {
+                m[r][k] = b[r];
+            }
+            det(m) / whole
+        });
+        let material = self.parts.get(draw).map(|p| p.0.clone()).unwrap_or_default();
+        let game = [world[2] / INCH, world[0] / INCH, world[1] / INCH];
+        Ok(Some(Picked { material, draw, copy: copy.saturating_sub(1), world, game }))
     }
 
     /// The map lit by a look of its zones: mm_core's weather_lights "plain", or a weather's.
@@ -1195,10 +1479,17 @@ impl MapViewer {
     }
 
     /// What wears one of these materials (lowercased paths) is not drawn; the rest is.
-    pub fn hide(&mut self, hidden: &BTreeSet<String>) {
-        if *hidden == self.hidden {
+    pub fn hide(&mut self, asked: &BTreeSet<String>) {
+        if *asked == self.asked && !self.hidden.contains("\u{0}") {
             return;
         }
+        self.asked = asked.clone();
+        let mut hidden = asked.clone();
+        if let Some(words) = self.live.as_ref().and_then(|l| l.tune.get("hide")).and_then(Value::as_array) {
+            let words: Vec<String> = words.iter().filter_map(Value::as_str).map(str::to_lowercase).collect();
+            hidden.extend(self.parts.iter().map(|p| &p.0).filter(|p| words.iter().any(|w| p.contains(w.as_str()))).cloned());
+        }
+        let hidden = &hidden;
         for (i, (path, copies)) in self.parts.iter().enumerate() {
             let n = if hidden.contains(path) { 0 } else { *copies };
             self.renderer.set_instances(i, n);
@@ -1213,12 +1504,19 @@ impl MapViewer {
 
     /// RGBA rows from the top, sRGB, the colour already multiplied by alpha.
     pub fn frame(&mut self, shot: &MapShot) -> Result<Vec<u8>> {
+        self.follow()?;
         let size = (shot.width.max(1), shot.height.max(1));
         if size != self.size {
             self.renderer.resize(size.0, size.1)?;
             self.size = size;
         }
-        let lit = crate::map_light::lit(&self.look, shot.target, shot.zoom, shot.light);
+        let mut lit = crate::map_light::lit(&self.look, shot.target, shot.zoom, shot.light);
+        if let Some(over) = self.live.as_ref().and_then(|l| l.tune.get("lit")).and_then(Value::as_object) {
+            if let Ok(Value::Object(mut v)) = serde_json::to_value(lit) {
+                v.extend(over.clone());
+                lit = serde_json::from_value(Value::Object(v)).unwrap_or(lit);
+            }
+        }
         if self.shadows.made.is_none_or(|(sun, _)| dot(sun, lit.sun_dir) < 0.99999) {
             self.shadows.make(&mut self.renderer, lit.sun_dir)?;
         }

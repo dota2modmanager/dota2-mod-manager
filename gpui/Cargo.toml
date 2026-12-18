@@ -34,3 +34,12 @@ opt-level = 2
 
 [profile.dev.package.mm-core]
 opt-level = 2
+
+# The live work on the 3D map (MM_MAP_LIVE): optimised like release, but without the whole-program
+# pass, in parallel and incremental, so one change costs seconds rather than minutes.
+[profile.live]
+inherits = "release"
+lto = "off"
+codegen-units = 256
+incremental = true
+strip = false

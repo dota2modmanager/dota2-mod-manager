@@ -25,7 +25,7 @@ const CAMERA_BACK: f64 = 567.0;
 const WORLD_SHADE: f32 = 1.5;
 
 /// The light one frame of the map takes, in the scene's axes (+x north, +y up, +z east).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Lit {
     /// Toward the sun.
     pub sun_dir: [f32; 3],

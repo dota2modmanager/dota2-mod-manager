@@ -30,8 +30,9 @@ use crate::png_paint::{decode_rgba, encode_rgba};
 /// 16: the world node's material swaps, the Dire pit's haze; 17: the overlays back on what they lie on;
 /// 18: the trees and props of the world layers the map starts with on, map_layers.rs; 19: the
 /// entities' tints linear once; 20: each entity's copy its own tint; 21: an overlay's draw call tint
-/// beside a tint of its own).
-pub const LIGHT_FILE: &str = "world-21.glb";
+/// beside a tint of its own; 22: the scene objects' world layers (the bases' destruction layers off), the
+/// painted vertex colours as COLOR_0; 23: a skinned copy's materials one for one).
+pub const LIGHT_FILE: &str = "world-23.glb";
 
 /// The toolchain's arguments for the world of `map_vpk` into `out` (a .glb), with its materials.
 pub fn export_args(map_vpk: &str, out: &str) -> Vec<String> {
@@ -426,12 +427,33 @@ pub fn slim_glb(
     let mut meshes = arr(json, "meshes");
     let mut used_acc: BTreeSet<usize> = BTreeSet::new();
     let mut index_acc: BTreeSet<usize> = BTreeSet::new();
+    // a material under F_PAINT_VERTEX_COLORS takes each vertex's painted colour, which the export
+    // hands as _TEXCOORD_1 (four floats): kept as COLOR_0. A merged aggregate's props carry their
+    // copies' tints there (the Radiant's rope bridge, props_generic_02: 0.31 to 1), without it the
+    // bridge stood near white where the game's is brown wood
+    let painted: BTreeSet<usize> = materials
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| vmat_int(m, "F_PAINT_VERTEX_COLORS") == Some(1))
+        .map(|(i, _)| i)
+        .collect();
     for mesh in meshes.iter_mut() {
         let Some(prims) = mesh.get_mut("primitives").and_then(Value::as_array_mut) else { continue };
         for p in prims.iter_mut() {
-            let blend = p.get("material").and_then(idx).is_some_and(|m| layers_of.contains_key(&m));
+            let material = p.get("material").and_then(idx);
+            let blend = material.is_some_and(|m| layers_of.contains_key(&m));
             if let Some(a) = p.get_mut("attributes").and_then(Value::as_object_mut) {
-                a.retain(|k, _| KEEP.contains(&k.as_str()) || (blend && KEEP_BLEND.contains(&k.as_str())));
+                if !blend && material.is_some_and(|m| painted.contains(&m)) {
+                    let paint = a.get("_TEXCOORD_1").and_then(idx).filter(|&i| {
+                        accessors.get(i).and_then(|x| x.get("type")).and_then(Value::as_str) == Some("VEC4")
+                    });
+                    if let Some(i) = paint {
+                        a.insert("COLOR_0".into(), json!(i));
+                    }
+                }
+                a.retain(|k, _| {
+                    KEEP.contains(&k.as_str()) || k == "COLOR_0" || (blend && KEEP_BLEND.contains(&k.as_str()))
+                });
                 used_acc.extend(a.values().filter_map(idx));
             }
             if let Some(i) = p.get("indices").and_then(idx) {
@@ -877,10 +899,23 @@ pub fn model_layers(vwnod: &[u8]) -> BTreeMap<String, String> {
         .iter()
         .map(|n| n.as_str().unwrap_or_default().to_string())
         .collect();
+    // a scene object's layer is not its own field but its place in m_sceneObjectLayerIndices (an
+    // aggregate's is its m_nLayer): read without it, the destruction layers' burnt paths and lava
+    // (n0_lr1_..., n0_lr3_...) stayed in, laid over the whole paths and shimmered through them
+    let indices: Vec<f64> = kv
+        .root
+        .get("m_sceneObjectLayerIndices")
+        .map(|n| n.items())
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(|n| kv.number_of(n))
+        .collect();
     for list in ["m_sceneObjects", "m_aggregateSceneObjects"] {
-        for o in kv.root.get(list).map(|n| n.items()).unwrap_or(&[]) {
+        for (i, o) in kv.root.get(list).map(|n| n.items()).unwrap_or(&[]).iter().enumerate() {
             let Some(path) = o.get("m_renderableModel").and_then(|n| n.as_str()) else { continue };
-            let Some(layer) = o.get("m_nLayer").and_then(|n| kv.number_of(n)) else { continue };
+            let own = o.get("m_nLayer").and_then(|n| kv.number_of(n));
+            let listed = (list == "m_sceneObjects").then(|| indices.get(i).copied()).flatten();
+            let Some(layer) = own.or(listed) else { continue };
             let Some(name) = names.get(layer as usize).filter(|_| layer > 0.0) else { continue };
             let file = path.rsplit('/').next().unwrap_or(path);
             out.insert(file.strip_suffix(".vmdl").unwrap_or(file).to_string(), name.clone());
@@ -905,6 +940,83 @@ pub fn hide_layers(json: &mut Value, layers: &BTreeMap<String, String>, hidden: 
     }
 }
 
+/// A skinned copy's materials put right. The toolchain exports a model's other skin as a mesh of
+/// its own (`name.1`) but gives every primitive of it the skin's first material: the Dire's lotus
+/// pool (fountain_of_life_update.vmdl, material group "1") stood with its algae and plants in the
+/// stone's material, pale where the game's are green. A model's skin swaps its default materials
+/// one for one (the vmdl's m_materialGroups), and on the map each swap is the same change of name
+/// (`fountain_of_life_update` to `fountain_of_life_update_dire`, `divine_sentinel_base_dormant` to
+/// `divine_sentinel_base_dire_dormant`): primitive k takes the default's k-th material with that
+/// change when the export has such a material, else the default's own.
+pub fn fix_skins(json: &mut Value) {
+    let names: Vec<String> =
+        arr(json, "materials").iter().map(|m| m.get("name").and_then(Value::as_str).unwrap_or_default().to_string()).collect();
+    let by_name: BTreeMap<&str, usize> = names.iter().enumerate().map(|(i, n)| (n.as_str(), i)).collect();
+    let meshes = arr(json, "meshes");
+    let mesh_name = |m: &Value| m.get("name").and_then(Value::as_str).unwrap_or_default().to_string();
+    let firsts: BTreeMap<String, Vec<usize>> = meshes
+        .iter()
+        .map(|m| (mesh_name(m), arr(m, "primitives").iter().filter_map(|p| p.get("material").and_then(idx)).collect()))
+        .collect();
+    let mut fixed: Vec<(usize, Vec<usize>)> = Vec::new();
+    for (i, m) in meshes.iter().enumerate() {
+        let name = mesh_name(m);
+        let Some((base, n)) = name.rsplit_once('.') else { continue };
+        if n.is_empty() || !n.bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        let Some(default) = firsts.get(base) else { continue };
+        let own: Vec<usize> = arr(m, "primitives").iter().filter_map(|p| p.get("material").and_then(idx)).collect();
+        if own.len() != default.len() || own.len() < 2 || own.iter().any(|&k| k != own[0]) {
+            continue;
+        }
+        let (Some(d0), Some(s0)) = (names.get(default[0]), names.get(own[0])) else { continue };
+        let Some(change) = skin_change(d0, s0) else { continue };
+        let put: Vec<usize> = default
+            .iter()
+            .enumerate()
+            .map(|(k, &d)| {
+                if k == 0 {
+                    return own[0];
+                }
+                names.get(d).and_then(|n| skin_apply(n, &change)).and_then(|n| by_name.get(n.as_str()).copied()).unwrap_or(d)
+            })
+            .collect();
+        fixed.push((i, put));
+    }
+    let Some(list) = json.get_mut("meshes").and_then(Value::as_array_mut) else { return };
+    for (i, put) in fixed {
+        let Some(prims) = list.get_mut(i).and_then(|m| m.get_mut("primitives")).and_then(Value::as_array_mut) else { continue };
+        for (p, m) in prims.iter_mut().zip(put) {
+            p["material"] = json!(m);
+        }
+    }
+}
+
+/// A skin's change of a material's name as its `_` words: the words put in and the word they
+/// follow (None for the front). None when `skin` is not `default` with words put in.
+fn skin_change(default: &str, skin: &str) -> Option<(Option<String>, Vec<String>)> {
+    let d: Vec<&str> = default.split('_').collect();
+    let s: Vec<&str> = skin.split('_').collect();
+    if s.len() <= d.len() {
+        return None;
+    }
+    let lead = d.iter().zip(&s).take_while(|(a, b)| a == b).count();
+    let put = s.len() - d.len();
+    (s[lead + put..] == d[lead..]).then(|| (lead.checked_sub(1).map(|k| d[k].to_string()), s[lead..lead + put].iter().map(|w| w.to_string()).collect()))
+}
+
+/// `name` with a skin's change made (skin_change), or None when it has no word to follow.
+fn skin_apply(name: &str, (after, put): &(Option<String>, Vec<String>)) -> Option<String> {
+    let mut words: Vec<String> = name.split('_').map(String::from).collect();
+    let at = match after {
+        None => 0,
+        Some(a) => words.iter().position(|w| w == a)? + 1,
+    };
+    words.splice(at..at, put.iter().cloned());
+    Some(words.join("_"))
+}
+
 /// The light copy of the toolchain's GLB at `world`, its pictures read beside it, each copy of a
 /// model in the tint `vwnod` (the map's world node) gives it, and nothing of the world layers in
 /// `hidden` (the ones the map starts with off), its material swaps with the `materials` read for
@@ -927,6 +1039,7 @@ pub fn slim(
         hide_layers(&mut json, &model_layers(v), hidden);
         crate::map_swaps::swap_materials(&mut json, &crate::map_swaps::material_swaps(v), materials);
     }
+    fix_skins(&mut json);
     crate::map_layers::add_layers(&mut json, lumps, hidden);
     let dir = world.parent().map(Path::to_path_buf).unwrap_or_default();
     let picture = |uri: &str| -> Option<Vec<u8>> {

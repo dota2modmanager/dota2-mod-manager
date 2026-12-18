@@ -18,7 +18,8 @@ layout(location = 7) in vec4 copy_tint;
 
 layout(location = 0) out vec3 out_normal;
 layout(location = 1) out vec2 out_uv;
-layout(location = 2) out vec3 out_tint;
+// rgb the copy's tint times the vertex's paint, a the paint's alpha
+layout(location = 2) out vec4 out_tint;
 layout(location = 3) out vec3 out_world;
 
 void main() {
@@ -26,7 +27,7 @@ void main() {
     vec3 world = vec3(dot(row0, p), dot(row1, p), dot(row2, p));
     out_normal = vec3(dot(row0.xyz, normal.xyz), dot(row1.xyz, normal.xyz), dot(row2.xyz, normal.xyz));
     out_uv = uv;
-    out_tint = tint.rgb * copy_tint.rgb;
+    out_tint = vec4(tint.rgb * copy_tint.rgb, tint.a);
     out_world = world;
     gl_Position = view.onto * vec4(world, 1.0);
     // Vulkan's rows run down the picture

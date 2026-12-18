@@ -110,20 +110,33 @@ const float WATER_SPAN = 55.0;
 // The river's bed as the game's water shows it (map-water.ts): tinted as deep as it lies under the
 // water's plane, then gone into the murk. The plane's height is the water's heights' picture's
 // where the point lies; 0 there is no water.
-vec3 under_water(vec3 color, vec3 world) {
+// How deep under the water a point lies, 0 above it to 1 lost in its murk.
+float water_depth(vec3 world) {
     if (view.water.x <= 0.0) {
-        return color;
+        return 0.0;
     }
     vec2 uv = (world.xz - view.water_box.xy) * view.water_box.zw;
     if (any(lessThan(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0)))) {
-        return color;
+        return 0.0;
     }
     vec4 h = texelFetch(sampler2D(waters, smoothly), ivec2(uv * vec2(textureSize(sampler2D(waters, smoothly), 0))), 0);
     float e = round(h.r * 255.0) * 256.0 + round(h.g * 255.0);
     if (e < 0.5) {
-        return color;
+        return 0.0;
     }
-    float d = clamp((WATER_LOW + e / 65535.0 * WATER_SPAN - world.y) * view.water.x, 0.0, 1.0);
+    return clamp((WATER_LOW + e / 65535.0 * WATER_SPAN - world.y) * view.water.x, 0.0, 1.0);
+}
+
+vec3 under_water(vec3 color, vec3 world) {
+    float d = water_depth(world);
     color = mix(color, color * view.water_tint.rgb, clamp(3.5 * d, 0.0, 1.0));
     return mix(color, view.murk.rgb, d);
+}
+
+// The same for light added under the water (the river's flow streaks, riverflow.vmat, lie 8 to 15
+// inches under its top): tinted as the bed is, and the murk over it takes the rest away rather
+// than adding its own, which the bed behind already has.
+vec3 under_water_added(vec3 color, vec3 world) {
+    float d = water_depth(world);
+    return mix(color, color * view.water_tint.rgb, clamp(3.5 * d, 0.0, 1.0)) * (1.0 - d);
 }

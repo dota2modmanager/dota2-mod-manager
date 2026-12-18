@@ -205,6 +205,8 @@ pub(super) enum Job {
     Prepare,
     Open { subject: Subject, reply: oneshot::Sender<Result<Opened, String>> },
     Frame { shot: Shot, reply: oneshot::Sender<Result<Arc<RenderImage>, String>> },
+    /// What lies under a pixel of the map's frame (the live mode, MM_MAP_LIVE), written to its folder.
+    Pick { frame: MapFrame, x: f32, y: f32, reply: oneshot::Sender<Result<String, String>> },
     /// A small picture (thumb3d.rs), drawn when nothing else is asked for.
     Picture { thumb: Thumb, reply: oneshot::Sender<Result<Option<Vec<u8>>, String>> },
     Close,
@@ -257,6 +259,8 @@ pub struct Hero3d {
     /// the button held on the stage and where the pointer was
     held: Option<(MouseButton, f32, f32)>,
     size: (f32, f32),
+    /// Where the stage's top left lies in the window.
+    origin: (f32, f32),
     scale: f32,
     /// The map's camera while the map is open.
     pub(super) map: Option<MapShot>,
@@ -576,6 +580,52 @@ impl Workshop {
         })
     }
 
+    /// What lies under `x`, `y` of the map's frame: written with the camera and the frame, a cross on
+    /// it, to the live folder as pick.json and pick.png; told back in a line.
+    fn pick(&mut self, (map, hidden, weather): MapFrame, x: f32, y: f32) -> Result<String, String> {
+        let viewer = self.map.as_mut().ok_or("closed")?;
+        let folder = viewer.live_folder().ok_or("not live")?.to_path_buf();
+        viewer.hide(&hidden);
+        let seconds = self.map_light.2.map_or(0., |t| t.elapsed().as_secs_f32());
+        let shot = MapShot { seconds, ..map };
+        let picked = viewer.pick(&shot, x, y).map_err(|e| e.to_string())?;
+        let mut pixels = viewer.frame(&shot).map_err(|e| e.to_string())?;
+        let (w, h) = (shot.width as i32, shot.height as i32);
+        for d in -12i32..=12 {
+            for (px, py) in [(x as i32 + d, y as i32), (x as i32, y as i32 + d)] {
+                if d.abs() > 3 && (0..w).contains(&px) && (0..h).contains(&py) {
+                    let at = ((py * w + px) * 4) as usize;
+                    pixels[at..at + 4].copy_from_slice(&[255, 0, 255, 255]);
+                }
+            }
+        }
+        for p in pixels.as_chunks_mut::<4>().0 {
+            p[3] = 255;
+        }
+        let _ = std::fs::create_dir_all(&folder);
+        // each pick is kept: picks.jsonl and pick-<n>.png, pick.png the newest
+        let n = std::fs::read_to_string(folder.join("picks.jsonl")).map_or(0, |t| t.lines().count()) + 1;
+        let _ = image::save_buffer(folder.join(format!("pick-{n}.png")), &pixels, shot.width, shot.height, image::ColorType::Rgba8);
+        image::save_buffer(folder.join("pick.png"), &pixels, shot.width, shot.height, image::ColorType::Rgba8).map_err(|e| e.to_string())?;
+        let said = match &picked {
+            Some(p) => format!("{} #{} ({:.0} {:.0} {:.0})", p.material, p.copy, p.game[0], p.game[1], p.game[2]),
+            None => "nothing".into(),
+        };
+        let note = json!({
+            "picked": picked,
+            "pixel": [x, y],
+            "camera": { "target": shot.target, "zoom": shot.zoom, "light": shot.light, "width": shot.width, "height": shot.height },
+            "weather": weather.as_deref(),
+            "hidden": hidden.iter().collect::<Vec<_>>(),
+        });
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(folder.join("picks.jsonl")) {
+            use std::io::Write as _;
+            let _ = writeln!(f, "{}", json!({ "n": n, "note": &note }));
+        }
+        std::fs::write(folder.join("pick.json"), serde_json::to_string_pretty(&note).unwrap_or_default()).map_err(|e| e.to_string())?;
+        Ok(said)
+    }
+
     fn frame(&mut self, shot: Shot, passed: f32) -> Result<Arc<RenderImage>, String> {
         let (width, height) = shot.size;
         if let Some((map, hidden, weather)) = &shot.map {
@@ -665,6 +715,9 @@ fn worker(backend: crate::backend::Backend, jobs: std::sync::mpsc::Receiver<Job>
             match next {
                 Job::Prepare => {}
                 Job::Picture { thumb, reply } => thumbs.push_back((thumb, reply)),
+                Job::Pick { frame, x, y, reply } => {
+                    let _ = reply.send(answer(&mut shop, |s| s.pick(frame, x, y)));
+                }
                 next => job = next,
             }
         }
@@ -680,6 +733,9 @@ fn worker(backend: crate::backend::Backend, jobs: std::sync::mpsc::Receiver<Job>
                 crate::give_back_freed_memory();
             }
             Job::Picture { .. } => {}
+            Job::Pick { frame, x, y, reply } => {
+                let _ = reply.send(answer(&mut shop, |s| s.pick(frame, x, y)));
+            }
             Job::Open { subject, reply } => {
                 let _ = reply.send(answer(&mut shop, |s| s.open(&owner, &subject)));
                 // the models and textures were read through hundreds of MB of buffers
@@ -823,7 +879,10 @@ impl Shell {
         if self.hero3d.status == Status::Opening {
             return true;
         }
-        let on_screen = self.hero3d.touched.is_some_and(|t| t.elapsed() < GONE_AFTER);
+        // the live mode (MM_MAP_LIVE) keeps the map open while the window is not looked at, so a
+        // shader or a number changed shows as soon as it is
+        let live = self.hero3d.map.is_some() && std::env::var_os("MM_MAP_LIVE").is_some();
+        let on_screen = live || self.hero3d.touched.is_some_and(|t| t.elapsed() < GONE_AFTER);
         if !on_screen || self.hero3d.status != Status::Shown {
             if on_screen {
                 return true;
@@ -969,7 +1028,8 @@ impl Shell {
         let measure = canvas(
             move |bounds, _, cx| {
                 let size = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-                shell.update(cx, |this, _| this.hero3d.size = size);
+                let origin = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
+                shell.update(cx, |this, _| (this.hero3d.size, this.hero3d.origin) = (size, origin));
             },
             |_, _, _, _| {},
         );
@@ -1070,7 +1130,9 @@ impl Shell {
                     cx.listener(move |this, ev: &gpui::MouseDownEvent, window, cx| {
                         focus.focus(window, cx);
                         this.hero3d.speed = 0.;
-                        if button == MouseButton::Left && ev.click_count >= 2 {
+                        if button == MouseButton::Left && ev.modifiers.control && this.hero3d.map.is_some() {
+                            this.hero3d_pick(f32::from(ev.position.x), f32::from(ev.position.y), cx);
+                        } else if button == MouseButton::Left && ev.click_count >= 2 {
                             this.hero3d_home();
                         } else {
                             this.hero3d.held = Some((button, f32::from(ev.position.x), f32::from(ev.position.y)));
@@ -1120,6 +1182,26 @@ impl Shell {
         )
         .absolute()
         .size_0()
+    }
+
+    /// The live mode's pick (MM_MAP_LIVE): what lies under the window's point `x`, `y` of the map.
+    fn hero3d_pick(&mut self, x: f32, y: f32, cx: &mut Context<Self>) {
+        let h = &self.hero3d;
+        let Some(m) = h.map else { return };
+        let size = frame_size(h.size.0, h.size.1, h.scale.max(1.));
+        let k = size.0 as f32 / h.size.0.max(1.);
+        let (px, py) = ((x - h.origin.0) * k, (y - h.origin.1) * k);
+        let frame = (MapShot { width: size.0, height: size.1, ..m }, h.map_hidden.clone(), h.map_weather.clone());
+        let (tx, rx) = oneshot::channel();
+        self.hero3d_send(Job::Pick { frame, x: px, y: py, reply: tx });
+        cx.spawn(async move |this, cx| {
+            let r = rx.await.unwrap_or_else(|_| Err("closed".into()));
+            let _ = this.update(cx, |this, cx| match r {
+                Ok(said) => this.toast(format!("Выбрано: {said}"), crate::chrome::ToastKind::Info, cx),
+                Err(e) => this.toast(e, crate::chrome::ToastKind::Error, cx),
+            });
+        })
+        .detach();
     }
 
     /// The pointer has come to `x`, `y` with `button` held.

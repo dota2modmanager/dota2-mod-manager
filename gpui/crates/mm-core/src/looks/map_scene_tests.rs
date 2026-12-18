@@ -405,3 +405,26 @@ fn the_dire_pit_haze_is_the_world_nodes_swap() {
         "{swaps:?}"
     );
 }
+
+/// The toolchain gives a skinned copy's every primitive the skin's first material; the Dire's lotus
+/// pool lost its algae and plants to the stone's material.
+#[test]
+fn a_skinned_copy_swaps_its_materials_one_for_one() {
+    let mut j = json!({
+        "materials": [
+            { "name": "fountain_of_life_update" }, { "name": "fountain_of_life_algae" },
+            { "name": "fountain_of_life_update_dire" },
+            { "name": "divine_sentinel_base_dormant" }, { "name": "divine_sentinel_base" },
+            { "name": "divine_sentinel_base_dire_dormant" }, { "name": "divine_sentinel_base_dire" } ],
+        "meshes": [
+            { "name": "fountain_of_life_update.fountain", "primitives": [ { "material": 0 }, { "material": 1 } ] },
+            { "name": "fountain_of_life_update.fountain.1", "primitives": [ { "material": 2 }, { "material": 2 } ] },
+            { "name": "divine_sentinel.unnamed_1", "primitives": [ { "material": 3 }, { "material": 4 } ] },
+            { "name": "divine_sentinel.unnamed_1.1", "primitives": [ { "material": 5 }, { "material": 5 } ] },
+            { "name": "rock.1", "primitives": [ { "material": 2 }, { "material": 2 } ] } ] });
+    fix_skins(&mut j);
+    let of = |m: usize| j["meshes"][m]["primitives"].as_array().unwrap().iter().map(|p| p["material"].as_u64().unwrap()).collect::<Vec<_>>();
+    assert_eq!(of(1), [2, 1], "the stone in the skin's, the algae the default's: no skin of its own");
+    assert_eq!(of(3), [5, 6], "the same change of name, made to the second");
+    assert_eq!(of(4), [2, 2], "no default beside it: left");
+}

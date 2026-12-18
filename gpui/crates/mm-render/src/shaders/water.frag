@@ -31,7 +31,7 @@ layout(set = 0, binding = 8) uniform texture2D flow_map;
 
 layout(location = 0) in vec3 in_normal;
 layout(location = 1) in vec2 in_uv;
-layout(location = 2) in vec3 in_tint;
+layout(location = 2) in vec4 in_tint;
 layout(location = 3) in vec3 in_world;
 
 layout(location = 0) out vec4 out_color;
