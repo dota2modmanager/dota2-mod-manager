@@ -46,15 +46,14 @@ const FLING_RANGE: f64 = 2400.0;
 const PUSH: f64 = 2.2;
 const PUSH_MAX: f64 = 420.0;
 const PUSH_FADE: f64 = 2.4;
-/// active snow/animation cadence (~30 fps) vs idle garland sway (~20 fps, ambient.ts STEP_MS)
-const FRAME_ACTIVE: Duration = Duration::from_millis(33);
+/// idle garland sway cadence (~20 fps, ambient.ts STEP_MS); while snow moves, every monitor frame is drawn
 const FRAME_IDLE: Duration = Duration::from_millis(50);
 /// at rest, the drift's vector paths are rebuilt at most this often (snow.ts DRIFT_MS)
 const DRIFT_REBUILD: Duration = Duration::from_millis(100);
 const SAVE_EVERY: Duration = Duration::from_secs(10);
-/// snow.ts fall(): 4 flakes per 60 Hz frame -> 8 per 30 Hz tick
-const SPAWN_PER_TICK: usize = 8;
-const TRIM_PER_TICK: usize = 6;
+/// snow.ts fall(): 4 flakes per 60 Hz frame and 3 trimmed, scaled by the real frame time
+const SPAWN_PER_SEC: f64 = 240.;
+const TRIM_PER_SEC: f64 = 180.;
 
 #[derive(Clone, Copy)]
 pub struct Flake {
@@ -139,6 +138,8 @@ pub struct Sky {
     drifted_at: Option<Instant>,
     dirty_save: bool,
     saved_at: Instant,
+    /// when the last frame stepped the snow: the real dt comes from here
+    last_frame: Option<Instant>,
 }
 
 impl Default for Sky {
@@ -187,6 +188,7 @@ impl Default for Sky {
             drifted_at: None,
             dirty_save: false,
             saved_at: now,
+            last_frame: None,
         }
     }
 }
@@ -649,7 +651,7 @@ impl Sky {
         self.wind += (self.wind_to - self.wind) * (dt * 0.7).min(1.);
         let speed_up = if self.level == 3 { 1.6 } else { 1. };
         let want = FLAKES[self.level];
-        for _ in 0..SPAWN_PER_TICK {
+        for _ in 0..((dt * SPAWN_PER_SEC).ceil() as usize).max(1) {
             if self.flakes.len() >= want {
                 break;
             }
@@ -665,7 +667,7 @@ impl Sky {
             };
             self.flakes.push(f);
         }
-        for _ in 0..TRIM_PER_TICK {
+        for _ in 0..((dt * TRIM_PER_SEC).ceil() as usize).max(1) {
             if self.flakes.len() > want {
                 self.flakes.pop();
             }
@@ -960,22 +962,40 @@ impl Shell {
         let vp = window.viewport_size();
         let w = f32::from(vp.width) as f64;
         let h = (f32::from(vp.height) - TB_H - STATUS_H).max(0.) as f64;
+        self.event.sky.active = window.is_window_active();
         if dressed {
             self.event.sky.resize(w, h);
-            let wb = window.window_bounds().get_bounds();
-            let settled = now.duration_since(self.event.sky.born).as_millis() >= SETTLE_MS;
-            self.event.sky.shake_step(
-                f32::from(wb.origin.x) as f64,
-                f32::from(wb.origin.y) as f64,
-                f32::from(wb.size.width) as f64,
-                f32::from(wb.size.height) as f64,
-                FRAME_ACTIVE.as_secs_f64(),
-                settled,
-            );
+            if self.winter_loop_wanted() {
+                // every monitor frame: the snow moves by the real time since the last one
+                let dt = self.event.sky.last_frame.map_or(1. / 60., |t| now.duration_since(t).as_secs_f64().min(0.1));
+                self.event.sky.last_frame = Some(now);
+                let wb = window.window_bounds().get_bounds();
+                let settled = now.duration_since(self.event.sky.born).as_millis() >= SETTLE_MS;
+                self.event.sky.shake_step(
+                    f32::from(wb.origin.x) as f64,
+                    f32::from(wb.origin.y) as f64,
+                    f32::from(wb.size.width) as f64,
+                    f32::from(wb.size.height) as f64,
+                    dt,
+                    settled,
+                );
+                self.event.sky.step(dt);
+                self.event.winter.prune_candies(now);
+                if self.event.sky.dirty_save && now.duration_since(self.event.sky.saved_at) >= SAVE_EVERY {
+                    save_drift_file(&self.event.sky.hu);
+                    self.event.sky.dirty_save = false;
+                    self.event.sky.saved_at = now;
+                }
+            } else {
+                self.event.sky.last_frame = None;
+            }
             self.event.sky.refresh_cache(0., TB_H, now);
+            if self.winter_loop_wanted() && (self.event.sky.is_busy() || self.event.winter.is_animating(now)) {
+                window.request_animation_frame();
+            }
+        } else {
+            self.event.sky.last_frame = None;
         }
-
-        self.event.sky.active = window.is_window_active();
         if !self.event.sky.hooked {
             self.event.sky.hooked = true;
             // a window brought back to the front resumes the winter loop without losing snow
@@ -989,45 +1009,27 @@ impl Shell {
 
         if self.winter_loop_wanted() && !self.event.sky.running {
             self.event.sky.running = true;
-            cx.spawn(async move |this, cx| {
-                let mut last = Instant::now();
-                loop {
-                    let delay = this
-                        .read_with(cx, |this, _| {
-                            if this.event.sky.is_busy() || this.event.winter.is_animating(Instant::now()) {
-                                FRAME_ACTIVE
-                            } else {
-                                FRAME_IDLE
-                            }
-                        })
-                        .unwrap_or(FRAME_IDLE);
-                    cx.background_executor().timer(delay).await;
-                    let now = Instant::now();
-                    let dt = (now - last).as_secs_f64().min(0.1);
-                    last = now;
-                    let go = this.update(cx, |this, cx| {
-                        if !this.winter_loop_wanted() {
-                            this.event.sky.running = false;
-                            this.event.sky.last_win = None;
-                            if this.event.sky.dirty_save {
-                                save_drift_file(&this.event.sky.hu);
-                                this.event.sky.dirty_save = false;
-                            }
-                            return false;
-                        }
-                        this.event.sky.step(dt);
-                        this.event.winter.prune_candies(now);
-                        if this.event.sky.dirty_save && now.duration_since(this.event.sky.saved_at) >= SAVE_EVERY {
+            // a moving sky is drawn frame by frame by request_animation_frame (sky_frame); this slow
+            // pulse only keeps an idle sky alive (garland sway) and ends when the dressing goes
+            cx.spawn(async move |this, cx| loop {
+                cx.background_executor().timer(FRAME_IDLE).await;
+                let go = this.update(cx, |this, cx| {
+                    if !this.winter_loop_wanted() {
+                        this.event.sky.running = false;
+                        this.event.sky.last_win = None;
+                        if this.event.sky.dirty_save {
                             save_drift_file(&this.event.sky.hu);
                             this.event.sky.dirty_save = false;
-                            this.event.sky.saved_at = now;
                         }
-                        cx.notify();
-                        true
-                    });
-                    if !matches!(go, Ok(true)) {
-                        break;
+                        return false;
                     }
+                    if !this.event.sky.is_busy() && !this.event.winter.is_animating(Instant::now()) {
+                        cx.notify();
+                    }
+                    true
+                });
+                if !matches!(go, Ok(true)) {
+                    break;
                 }
             })
             .detach();
@@ -1044,6 +1046,25 @@ mod tests {
         s.resize(1000., 700.);
         s.set_level(level);
         s
+    }
+
+    /// Cost of one frame of blizzard (step + drift path rebuild), printed with --nocapture.
+    #[test]
+    fn frame_cost_bench() {
+        let mut s = sky(3);
+        let t0 = Instant::now();
+        for _ in 0..1200 {
+            s.step(1. / 60.);
+        }
+        let step_ms = t0.elapsed().as_secs_f64() * 1000. / 1200.;
+        let t1 = Instant::now();
+        for i in 0..200 {
+            s.changed = true;
+            s.refresh_cache(0., 0., t1 + Duration::from_millis(200 * i));
+        }
+        let cache_ms = t1.elapsed().as_secs_f64() * 1000. / 200.;
+        println!("snow frame: step {step_ms:.3} ms, drift path rebuild {cache_ms:.3} ms, flakes {}", s.flakes.len());
+        assert!(step_ms < 8.);
     }
 
     #[test]

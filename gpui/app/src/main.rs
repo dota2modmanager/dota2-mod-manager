@@ -384,6 +384,7 @@ impl Shell {
             Ok("presets") => me.page = Page::Presets,
             Ok("profile") => me.page = Page::Profile,
             Ok("items") => me.page = Page::Items,
+            Ok("event") => me.page = Page::Event,
             Ok(p) if p.starts_with("hero:") => {
                 me.page = Page::Items;
                 me.items_hero = Some(p[5..].to_string());
