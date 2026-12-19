@@ -63,6 +63,8 @@ fn the_map_has_its_small_lights_and_effects() {
     let fx = world_effects(&lumps);
     assert!(fx.len() > 800, "{}", fx.len());
     assert!(fx.iter().any(|f| f["fx"] == "particles/world_environmental_fx/map_riverflow_edges.vpcf"));
+    // a building's own too: the Radiant's Ancient
+    assert!(fx.iter().any(|f| f["fx"] == "particles/radiant_fx2/good_ancient001_ambient.vpcf"));
     assert!(fx.iter().all(|f| f["at"].as_array().is_some_and(|a| a.len() == 3)));
 }
 

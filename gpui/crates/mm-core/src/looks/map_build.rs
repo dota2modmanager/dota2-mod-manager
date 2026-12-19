@@ -495,7 +495,9 @@ pub fn world_effects(default_entities: &[Vec<u8>]) -> Vec<serde_json::Value> {
         for e in kv.root.get("m_entityKeyValues").map(|n| n.items()).unwrap_or(&[]) {
             let Some(values) = e.get("keyValues3Data").and_then(|d| d.get("values")) else { continue };
             let class = values.get("classname").and_then(kv3::Node::as_str);
-            if !matches!(class, Some("dota_world_particle_system" | "info_particle_system")) {
+            // a building's own (towers' lamps, the Ancients, barracks, fountains) stands at its origin
+            let ambient = values.get("ambientfx").and_then(kv3::Node::as_str).map(|f| f.trim_start_matches("resource_name:").trim()).filter(|f| !f.is_empty());
+            if !matches!(class, Some("dota_world_particle_system" | "info_particle_system")) && ambient.is_none() {
                 continue;
             }
             let on = values.get("start_active").and_then(|n| match &n.value {
@@ -507,7 +509,7 @@ pub fn world_effects(default_entities: &[Vec<u8>]) -> Vec<serde_json::Value> {
             if on == Some(false) {
                 continue;
             }
-            let Some(fx) = values.get("effect_name").and_then(kv3::Node::as_str) else { continue };
+            let Some(fx) = ambient.or_else(|| values.get("effect_name").and_then(kv3::Node::as_str)) else { continue };
             let fx = fx.trim_start_matches("resource_name:").trim();
             if fx.is_empty() {
                 continue;
