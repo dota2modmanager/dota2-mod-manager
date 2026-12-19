@@ -1,0 +1,12 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          { "type": "command", "command": "node .claude/hooks/delegate-nudge.js", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}

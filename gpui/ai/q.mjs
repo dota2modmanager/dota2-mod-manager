@@ -1,9 +1,9 @@
 /* Quiet runner: run a command, print one line on success, only the failure on error.
    Saves tokens on the loops that run dozens of times a session (verify, npm test, cargo).
 
-     node tools/q.mjs npm run verify
-     node tools/q.mjs cargo test -p mm-core
-     node tools/q.mjs --lines 120 npm test      (more failure context)
+     node ai/q.mjs cargo clippy --workspace -- -D warnings
+     node ai/q.mjs cargo test -p mm-core
+     node ai/q.mjs --lines 120 cargo test     (more failure context)
 
    Success: "OK <cmd> (12.3s)". Failure: lines that look like errors (with a little context),
    then the tail of the output, capped. Full log is always saved: path printed on failure. */
@@ -15,7 +15,7 @@ import { join } from 'node:path';
 const argv = process.argv.slice(2);
 let max = 60;
 if (argv[0] === '--lines') { max = Number(argv[1]) || 60; argv.splice(0, 2); }
-if (!argv.length) { console.error('usage: node tools/q.mjs [--lines N] <command...>'); process.exit(64); }
+if (!argv.length) { console.error('usage: node ai/q.mjs [--lines N] <command...>'); process.exit(64); }
 const q = (a) => (/[\s"'&|<>^()]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a);
 const cmd = argv.length === 1 ? argv[0] : argv.map(q).join(' ');
 const t0 = Date.now();

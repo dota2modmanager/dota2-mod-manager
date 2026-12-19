@@ -151,7 +151,7 @@ guides. Read them in this order:
 2. `gpui/MAP3D.md`: the 3D map's code, what is done and what is next.
 3. `gpui/tools/live/README.md`: the live window and the game driven over its console.
 4. `gpui/docs/game-data.md`: where each of the game's numbers is read from.
-5. `gpui/docs/ai/README.md`: subagent definitions and the method this port is built with.
+5. `gpui/ai/README.md`: the agent setup (subagents, a delegation hook, a headless worker) and the method this port is built with.
 
 How work on the renderer is done:
 

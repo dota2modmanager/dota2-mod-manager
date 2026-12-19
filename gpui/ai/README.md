@@ -8,15 +8,62 @@ is required for building or testing; the project's general rules are in the root
 
 | Path | What it is |
 | --- | --- |
-| `agents/scout.md` | read-only search agent on a small model: answers "where is X" in at most 30 lines |
-| `agents/checker.md` | runs tests and clippy, returns only the verdict |
-| `agents/dev.md` | implements a fully specified task and returns a short summary |
-| `../../tools/q.mjs` | quiet runner: one line on success, only the errors on failure |
-| `../../tools/live/` | the live map window and the game driven over its console |
-| `../game-data.md` | where the game's numbers are read from |
+| `agents/scout.md` | read-only search subagent on a small model: answers "where is X" in at most 30 lines |
+| `agents/checker.md` | subagent that runs tests and clippy and returns only the verdict |
+| `agents/dev.md` | subagent that implements a fully specified task and returns a short summary |
+| `hooks/delegate-nudge.js` | hook that reminds the main session to delegate when it starts a check loop or a heavy read |
+| `hooks/settings.example.json` | how the hook is wired into `.claude/settings.json` |
+| `skills/grilling/` | skill: an interview, one question at a time, that settles a plan before any code |
+| `worker/` | a second, headless agent that takes whole tasks in a worktree of its own |
+| `q.mjs` | quiet runner: one line on success, only the errors on failure |
+| `../tools/live/` | the live map window and the game driven over its console |
+| `../docs/game-data.md` | where the game's numbers are read from |
 
-To use the agents, copy the three files into `.claude/agents/` at the repository root. Claude Code
-picks them up on the next start.
+## Setup
+
+Claude Code reads its project settings from `.claude/` at the repository root. That folder is
+personal and not in the repository, so the files here are copied into it:
+
+```
+mkdir -p .claude/agents .claude/hooks .claude/skills
+cp gpui/ai/agents/*.md .claude/agents/
+cp gpui/ai/hooks/delegate-nudge.js .claude/hooks/
+cp -r gpui/ai/skills/grilling .claude/skills/
+```
+
+Then merge `hooks/settings.example.json` into `.claude/settings.json`. The agents, the hook and
+the skill load on the next start. `q.mjs` and `worker/run.mjs` run from the repository as they are.
+
+## Three levels of delegation
+
+| Level | Who | For | Returns |
+| --- | --- | --- | --- |
+| Main session | the strongest model | decisions, design, review, code that writes into the game or sets the renderer's formulas | the shipped change |
+| Subagent (`agents/`) | a smaller model inside the same session | search, heavy reading, check loops, a specified piece of code | a short answer in the same turn |
+| Worker (`worker/`) | any headless agent, in its own worktree | whole tasks: a fix, a feature by a decided design, tests, tools | a branch with commits and a report |
+
+The main session writes a worker task from `worker/TASK_TEMPLATE.md` into `worker/tasks/<name>.md`
+and starts it in the background:
+
+```
+MM_WORKER_CMD='claude -p --permission-mode acceptEdits' node gpui/ai/worker/run.mjs run <name>
+```
+
+When the run ends, the session reads the report and `git diff` in the worktree, fixes or sends a
+follow-up task under the same name, ships the branch, and runs `run.mjs clean <name> --branch`.
+Independent tasks run in parallel, each in its own worktree. `worker/RULES.md` goes in front of
+every task: the worker never pushes, never writes into the game and never reads secrets.
+
+What has worked:
+
+- **A task names its files and its done check.** A worker that has to explore spends its budget
+  reading. Three file ranges and one `cargo test` line beat a paragraph of context.
+- **Run the worker without network.** It needs no push and no downloads; a sandbox that denies
+  them turns a mistake into a failed run instead of a pushed branch.
+- **The reviewer ships, not the worker.** Every worker diff is read before it reaches a shared
+  branch. Code that writes into the game is not handed out at all.
+- **One writer per set of files.** Parallel workers on the same files produce merge conflicts that
+  cost more than running them one after another.
 
 ## The method
 
@@ -44,7 +91,7 @@ The renderer is judged against the game at the same point on the map:
    keyboard input is needed, so work on the desktop goes on while it runs.
 2. `look.py` takes the game's shot of a point. `ours.sh` renders the same point with our CLI.
 3. The difference is traced to a number: the material's parameters, the entity's keys, the shader's
-   bytecode or a RenderDoc capture (`../game-data.md`). The fix uses that number and its comment
+   bytecode or a RenderDoc capture (`../docs/game-data.md`). The fix uses that number and its comment
    says where it came from.
 4. In the live window a Ctrl+click records what lies under the cursor in `picks.jsonl`, so a bug
    report like "pick 3 is too bright" points the agent to a material and a draw without a

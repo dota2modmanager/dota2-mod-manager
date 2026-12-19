@@ -112,7 +112,7 @@ git log --oneline e0168ae2..main -- src renderer
 ## Matching the 3D map to the game
 
 - [MAP3D.md](MAP3D.md): what the 3D map does, what is next and how a fix is made.
-- [docs/ai/](docs/ai/README.md): the agent setup and working method used on this port (subagents, quiet runner, live bench).
+- [ai/](ai/README.md): the agent setup and working method used on this port (subagents, delegation hook, headless worker, quiet runner).
 - [docs/game-data.md](docs/game-data.md): where the game's numbers are read from (VPK, entities, materials, shaders, RenderDoc).
 - [tools/live/README.md](tools/live/README.md): the fast `live` build profile (5-20 s a rebuild at release speed), the
   map's live mode in the window (Ctrl+click writes what lies under the cursor, shaders reload on the
