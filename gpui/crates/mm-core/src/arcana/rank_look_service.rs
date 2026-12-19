@@ -9,7 +9,7 @@
 //! through `Run`.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use regex::Regex;
@@ -226,17 +226,14 @@ impl RankLookService {
         json!({ "installed": installed, "heroes": heroes, "vrf": vrf })
     }
 
-    /// The medals and the six badge tiers as data URIs, out of the game; a medal is missing
-    /// without ValveResourceFormat (`vrf`, its program).
+    /// The medals and the six badge tiers as data URIs, out of the game, read by the own
+    /// decoder (formats/vtex_decode.rs); a medal it cannot read is missing.
     pub fn pictures(
         &mut self,
-        vrf: Option<&str>,
-        run: Run,
-        tmp: &Path,
         log: &mut dyn FnMut(String),
     ) -> Result<Value, String> {
         let game = self.game()?;
-        let key = format!("{}|{}", game.display(), vrf.is_some());
+        let key = game.display().to_string();
         if let Some((k, v)) = &self.pictures {
             if *k == key {
                 return Ok(v.clone());
@@ -251,43 +248,15 @@ impl RankLookService {
             })
             .collect();
         let mut medals = serde_json::Map::new();
-        let mut left: Vec<String> = Vec::new();
         for n in medal_pictures() {
             let own = ix.read(&format!("panorama/images/rank_tier_icons/{n}_psd.vtex_c")).ok().flatten();
             match own.as_deref().map(crate::vtex_decode::png_of) {
                 Some(Ok(png)) => {
                     medals.insert(n, json!(uri(&png)));
                 }
-                Some(Err(e)) => {
-                    log(format!("rank look: medal {n} left to the tool ({e})"));
-                    left.push(n);
-                }
-                None => left.push(n),
+                Some(Err(e)) => log(format!("rank look: medal {n} unreadable ({e})")),
+                None => {}
             }
-        }
-        if let (Some(exe), false) = (vrf, left.is_empty()) {
-            let dir = tmp.join(format!("d2mm-rank-{}", std::process::id()));
-            let filter: Vec<String> =
-                left.iter().map(|n| format!("panorama/images/rank_tier_icons/{n}_psd.vtex_c")).collect();
-            let pak = game.join("dota").join("pak01_dir.vpk");
-            let args: Vec<String> =
-                ["-i", &pak.to_string_lossy(), "-o", &dir.to_string_lossy(), "-d", "-f", &filter.join(",")]
-                    .map(String::from)
-                    .to_vec();
-            let made = std::fs::create_dir_all(&dir).map_err(io).and_then(|_| run(exe, &args));
-            match made {
-                Ok(()) => {
-                    for n in left {
-                        let file =
-                            dir.join("panorama").join("images").join("rank_tier_icons").join(format!("{n}_psd.png"));
-                        if let Ok(png) = std::fs::read(&file) {
-                            medals.insert(n, json!(uri(&png)));
-                        }
-                    }
-                }
-                Err(e) => log(format!("rank look: medal pictures unreadable: {e}")),
-            }
-            let _ = std::fs::remove_dir_all(&dir);
         }
         let out = json!({ "medals": medals, "badges": badges });
         self.pictures = Some((key, out.clone()));

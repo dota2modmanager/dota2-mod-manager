@@ -94,10 +94,6 @@ fn spread(r: Result<Value, String>) -> Value {
     }
 }
 
-fn vrf(c: &Core) -> Option<PathBuf> {
-    crate::toolchain::Toolchain::new(&c.user_data, None).path_of("vrf")
-}
-
 /// The game's item table as text, for the services that read it.
 fn table(c: &mut Core) -> Option<Arc<(Vec<u8>, String)>> {
     let game = c.game()?;
@@ -204,7 +200,8 @@ fn compiled_install<A, B>(
 fn icons(c: &mut Core) -> Result<&mut AbilityIconsService, String> {
     let game = c.game();
     c.kept.fit(&game);
-    let has_vrf = vrf(c).is_some();
+    // the icons are read by the own decoder: the window has nothing to ask the player to download
+    let has_vrf = true;
     if c.kept.icons.is_none() {
         let base = table(c).map(|b| b.0.clone()).unwrap_or_default();
         c.kept.icons = Some(AbilityIconsService::new(game, base, lang(), has_vrf)?);
@@ -392,7 +389,8 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         }
         "rank:state" => {
             let mut c = o.core();
-            let has_vrf = vrf(&c).is_some();
+            // the medals are read by the own decoder, as the icons are
+            let has_vrf = true;
             rank(&mut c);
             let Core { kept, library, .. } = &mut *c;
             spread(Ok(kept.rank.as_mut().expect("made above").state(library, has_vrf)))
@@ -401,13 +399,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             let mut lines = Vec::new();
             let r = {
                 let mut c = o.core();
-                // the medals are read by the own decoder: no tool to hand over
-                rank(&mut c).pictures(
-                    None,
-                    &mut |_: &str, _: &[String]| Err("no tool".to_string()),
-                    &std::env::temp_dir(),
-                    &mut |m| lines.push(m),
-                )
+                rank(&mut c).pictures(&mut |m| lines.push(m))
             };
             for l in lines {
                 o.diag(&l);

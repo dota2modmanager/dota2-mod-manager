@@ -21,15 +21,10 @@ pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
     CHANNELS.contains(&channel).then(|| Ok(answer(o, channel, args)))
 }
 
-fn vrf(c: &Core) -> Option<std::path::PathBuf> {
-    crate::toolchain::Toolchain::new(&c.user_data, None).path_of("vrf")
-}
-
 type Lines = Arc<Mutex<Vec<String>>>;
 
 /// The mods' previews over the mod folder as it is now; their lines land in `lines`.
 pub fn previews(c: &Core, lines: &Lines) -> ModPreviews {
-    let tool = vrf(c);
     let mut files: HashMap<String, std::path::PathBuf> = HashMap::new();
     for rec in c.library.list() {
         for f in rec.get("files").and_then(Value::as_array).into_iter().flatten() {
@@ -45,10 +40,8 @@ pub fn previews(c: &Core, lines: &Lines) -> ModPreviews {
     let out = lines.clone();
     ModPreviews::new(
         &c.user_data,
-        Box::new(move || tool.clone()),
         Box::new(move |rel| files.get(rel).cloned()),
         Box::new(crate::mod_preview::PngImages),
-        Box::new(|exe, args| crate::vrf::run(&exe.to_string_lossy(), args)),
         Box::new(move |m| out.lock().unwrap_or_else(|e| e.into_inner()).push(m.to_string())),
     )
 }

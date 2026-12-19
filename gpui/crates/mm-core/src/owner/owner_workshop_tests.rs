@@ -423,7 +423,7 @@ fn icons_editor_set_writes_pak_and_clear_removes_it() {
 }
 
 #[test]
-fn icons_hero_refreshes_vrf_flag_without_restarting() {
+fn icons_hero_does_not_ask_for_the_decoder_tool() {
     let hero_txt = "\"npc_dota_hero_axe\"\n{\n\"Ability1\" \"axe_berserkers_call\"\n}\n";
     let f = FakeGame::new(
         "icons-vrf",
@@ -433,22 +433,7 @@ fn icons_hero_refreshes_vrf_flag_without_restarting() {
         ],
     );
     let before = f.call("icons:hero", vec![json!("axe")]);
-    assert_eq!(before["vrf"], json!(false));
-
-    // place a fake installed VRF manifest + exe in userData/toolchain/vrf
-    let tc = crate::toolchain::Toolchain::new(&f.o.core().user_data, None);
-    let exe_name = if cfg!(windows) { "Source2Viewer-CLI.exe" } else { "Source2Viewer-CLI" };
-    let vrf_dir = tc.root.join("vrf").join("20.1");
-    std::fs::create_dir_all(&vrf_dir).unwrap();
-    std::fs::write(vrf_dir.join(exe_name), b"").unwrap();
-    std::fs::write(
-        tc.root.join("installed.json"),
-        json!({ "vrf": { "version": "20.1", "exe": exe_name, "build": tc.build } }).to_string(),
-    )
-    .unwrap();
-
-    let after = f.call("icons:hero", vec![json!("axe")]);
-    assert_eq!(after["vrf"], json!(true), "icons:hero kept stale vrf=false after VRF install");
+    assert_eq!(before["vrf"], json!(true), "the icons are read by the own decoder: nothing to download");
 }
 
 #[test]

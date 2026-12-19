@@ -31,12 +31,8 @@ pub trait Images: Send + Sync {
     fn to_small_png(&self, bmp: &Bitmap) -> Vec<u8>;
 }
 
-/// Where the texture tool is, if it is.
-pub type ToolPath = Box<dyn Fn() -> Option<PathBuf> + Send + Sync>;
 /// Where a mod's *_dir.vpk actually is.
 pub type LangFileOf = Box<dyn Fn(&str) -> Option<PathBuf> + Send + Sync>;
-/// The texture tool: (exe, args).
-pub type Run = Box<dyn Fn(&Path, &[String]) -> Result<(), String> + Send + Sync>;
 
 // One call decodes a whole folder, so a batch costs what a single file costs. This caps how much
 // work one screenful can ask for.
@@ -136,10 +132,8 @@ pub fn dir(user_data: &Path) -> PathBuf {
 /// Pictures for mods that came with none, cached in userData.
 pub struct ModPreviews {
     pub root: PathBuf,
-    vrf: ToolPath,
     lang_file_of: LangFileOf,
     images: Box<dyn Images>,
-    run: Run,
     log: Box<dyn Fn(&str) + Send + Sync>,
 }
 
@@ -147,17 +141,15 @@ impl ModPreviews {
     /// `lang_file_of`: where a mod's *_dir.vpk actually is.
     pub fn new(
         user_data: &Path,
-        vrf: ToolPath,
         lang_file_of: LangFileOf,
         images: Box<dyn Images>,
-        run: Run,
         log: Box<dyn Fn(&str) + Send + Sync>,
     ) -> Self {
-        Self { root: dir(user_data), vrf, lang_file_of, images, run, log }
+        Self { root: dir(user_data), lang_file_of, images, log }
     }
 
     pub fn ready(&self) -> bool {
-        // the own decoder reads most pictures; the tool only the rest
+        // the own decoder reads every format the game and the mods compile their pictures in
         true
     }
 
@@ -181,15 +173,13 @@ impl ModPreviews {
         })
     }
 
-    /// Decode these candidates into the cache in one call: the tool takes a folder with
-    /// --recursive, so a batch costs what one file costs.
+    /// Decode these candidates into the cache (vtex_decode.rs).
     fn decode_into(&self, jobs: &[Job]) -> Result<(), String> {
         if jobs.is_empty() {
             return Ok(());
         }
         let tmp = crate::import::mkdtemp("d2mm-preview-")?;
         let mut staged: Vec<(&Job, String)> = Vec::new();
-        let mut undecoded = false;
         for job in jobs {
             let entry = match crate::vpk::read_entry_file(&job.file, &job.inner) {
                 Ok(e) => e,
@@ -200,13 +190,13 @@ impl ModPreviews {
             };
             let Some((data, _)) = entry.filter(|(d, _)| !d.is_empty()) else { continue };
             let stem = staged.len().to_string();
-            // the own decoder first: only what it cannot read goes to the tool
             match crate::vtex_decode::png_of(&data) {
                 Ok(png) => std::fs::write(tmp.0.join(format!("{stem}.png")), png).map_err(|e| e.to_string())?,
                 Err(e) => {
-                    (self.log)(&format!("mod preview: {} left to the tool ({e})", job.inner));
-                    std::fs::write(tmp.0.join(format!("{stem}.vtex_c")), data).map_err(|e| e.to_string())?;
-                    undecoded = true;
+                    // a format the decoder does not read: remembered as nothing to show
+                    (self.log)(&format!("mod preview: {} unreadable ({e})", job.inner));
+                    std::fs::write(&job.miss, b"").map_err(|e| e.to_string())?;
+                    continue;
                 }
             }
             staged.push((job, stem));
@@ -214,17 +204,10 @@ impl ModPreviews {
         if staged.is_empty() {
             return Ok(());
         }
-        let dir = tmp.0.to_string_lossy().to_string();
-        if let (true, Some(exe)) = (undecoded, (self.vrf)()) {
-            (self.run)(&exe, &["-i".into(), dir.clone(), "-o".into(), dir, "-d".into(), "--recursive".into()])?;
-        }
         std::fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
         for (job, stem) in staged {
             let produced = tmp.0.join(format!("{stem}.png"));
             if !produced.exists() {
-                if undecoded && (self.vrf)().is_none() {
-                    continue; // the tool may come later
-                }
                 std::fs::write(&job.miss, b"").map_err(|e| e.to_string())?;
                 continue;
             }
