@@ -2,8 +2,8 @@
 //! (issue #417).
 //!
 //! A model out of pak01 becomes a GLB with its textures as PNG files beside it, and with the clips
-//! asked for (model_glb_native.rs writes it; no program is started). The Source 2 toolchain still
-//! decodes the pictures of particles, the map and the icons.
+//! asked for (model_glb_native.rs writes it; no program is started). The pictures of particles and
+//! the map are decoded here too (formats/vtex_decode.rs). Only the map's world still wants the toolchain.
 //!
 //! A caller waits on an export off the main thread. The cache lives in userData under the game's
 //! build, in a folder named for the writer's version: a new build can change any model, and a new
@@ -183,6 +183,95 @@ pub fn cube_at(root: &Path, texture: &str) -> Option<PathBuf> {
     let at = PathBuf::from(format!("{base}.png"));
     std::fs::write(&at, strip).ok()?;
     Some(at)
+}
+
+/// A sheet's pictures in a texture's extra data (type 2, version 8): each sequence's number, and
+/// per frame the pixel box of its picture as a texture holds it (left, top, right, bottom, edges
+/// included, the first of the frame's two boxes: the one cut to the drawn part).
+fn sheet_boxes(file: &[u8], width: u32, height: u32) -> Option<Vec<(u32, Vec<[u32; 4]>)>> {
+    const SHEET: u32 = 2;
+    let head = crate::resource::data_block(file).ok()?;
+    let word = |at: usize| head.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+    let float = |at: usize| word(at).map(f32::from_bits);
+    let list = 32 + word(32)? as usize;
+    for i in 0..word(36)?.min(16) as usize {
+        let entry = list + i * 12;
+        if word(entry)? != SHEET {
+            continue;
+        }
+        let at = entry + 4 + word(entry + 4)? as usize;
+        if word(at)? != 8 {
+            return None;
+        }
+        let mut out = Vec::new();
+        for s in 0..word(at + 4)?.min(4096) as usize {
+            let rec = at + 8 + s * 32;
+            let (id, frames) = (word(rec)?, word(rec + 12)? as usize);
+            let mut p = rec + 8 + word(rec + 8)? as usize;
+            let mut boxes = Vec::new();
+            for _ in 0..frames.min(4096) {
+                let edge = |k: usize, size: u32| {
+                    let v = (float(p + 12 + k * 4)? * size as f32).floor();
+                    (v >= 0.0).then_some((v as u32).min(size.saturating_sub(1)))
+                };
+                boxes.push([edge(0, width)?, edge(1, height)?, edge(2, width)?, edge(3, height)?]);
+                p += 44;
+            }
+            out.push((id, boxes));
+        }
+        return Some(out);
+    }
+    None
+}
+
+/// The pictures of textures written under `root` the way the toolchain wrote them (what sprite_at,
+/// cube_at and sprite_frames look for): `name.png`, or for a sheet a picture per frame,
+/// `name_seqN.png` or `name_seqN_F.png`. `read` answers a file of the archive by its path. How many
+/// were written; the ones that would not decode are told to `fail`.
+fn keep_sprites(
+    root: &Path,
+    textures: &[String],
+    read: &(dyn Fn(&str) -> Option<Vec<u8>> + Sync),
+    fail: impl Fn(&str, &str) + Sync,
+) -> usize {
+    let mut made = 0;
+    for t in textures {
+        let Some(file) = read(&format!("{}_c", t.to_lowercase())).or_else(|| read(&format!("{t}_c"))) else { continue };
+        let base = base_of(root, t);
+        let one = (|| -> Result<(), String> {
+            std::fs::create_dir_all(base.parent().ok_or("no folder")?).map_err(|e| e.to_string())?;
+            let name = base.file_name().ok_or("no name")?.to_string_lossy().into_owned();
+            let pic = crate::vtex_decode::rgba_of(&file)?;
+            let mut frames = 0;
+            for (id, boxes) in sheet_boxes(&file, pic.width, pic.height).unwrap_or_default() {
+                for (n, [l, t, r, b]) in boxes.iter().copied().enumerate() {
+                    if r < l || b < t {
+                        continue;
+                    }
+                    let (w, h) = ((r - l + 1) as usize, (b - t + 1) as usize);
+                    let mut cut = Vec::with_capacity(w * h * 4);
+                    for y in t as usize..=b as usize {
+                        let from = (y * pic.width as usize + l as usize) * 4;
+                        cut.extend_from_slice(&pic.pixels[from..from + w * 4]);
+                    }
+                    let tail = if boxes.len() > 1 { format!("_{n}") } else { String::new() };
+                    let to = base.with_file_name(format!("{name}_seq{id}{tail}.png"));
+                    std::fs::write(to, crate::png_strip::encode_png(w as u32, h as u32, &cut)).map_err(|e| e.to_string())?;
+                    frames += 1;
+                }
+            }
+            if frames == 0 {
+                let png = crate::vtex_decode::png_of(&file)?;
+                std::fs::write(base.with_file_name(format!("{name}.png")), png).map_err(|e| e.to_string())?;
+            }
+            Ok(())
+        })();
+        match one {
+            Ok(()) => made += 1,
+            Err(e) => fail(&format!("sprites: {t}"), &e),
+        }
+    }
+    made
 }
 
 /// A sheet's frames as the toolchain writes them (name_seqN_frame.png or name_seqN.png), by
@@ -440,7 +529,7 @@ impl ModelGlb {
                     .map(String::from);
                 for (texture, name) in [(clouds, "clouds"), (crate::map_build::water_flow_map(&lumps), "waterFlow")] {
                     let Some(texture) = texture else { continue };
-                    match light_picture(&self.run, &exe, &game, &map, &texture, &raw.join(name)) {
+                    match light_picture(&game, &map, &texture, &raw.join(name)) {
                         Ok(png) => own.push((name, png)),
                         Err(e) => self.error(&format!("map 3d: the {name} picture"), &e),
                     }
@@ -454,7 +543,7 @@ impl ModelGlb {
                 let mut wanted: Vec<String> =
                     node.as_deref().map(crate::map_swaps::material_swaps).unwrap_or_default().into_iter().map(|s| s.material).collect();
                 wanted.extend(sets.iter().flat_map(|s| s.swap.values().cloned()));
-                let swaps = swap_materials(&self.run, &exe, &game, &map, &wanted, &raw);
+                let swaps = swap_materials(&game, &map, &wanted, &raw);
                 // and the skinned props (the shopkeepers) in their idle's first frame, not their bind pose
                 let pak = game.join("dota").join("pak01_dir.vpk");
                 let paks = crate::vpk::Index::open(&pak).ok();
@@ -584,7 +673,7 @@ impl ModelGlb {
     pub fn sprites(&self, textures: &[String]) -> IndexMap<String, Option<Vec<u8>>> {
         let mut out: IndexMap<String, Option<Vec<u8>>> = textures.iter().map(|t| (t.clone(), None)).collect();
         let valid: Vec<&String> = textures.iter().filter(|t| sprite_path(t)).collect();
-        let (Some(game), Some(exe)) = ((self.game)(), (self.vrf)()) else { return out };
+        let Some(game) = (self.game)() else { return out };
         if valid.is_empty() {
             return out;
         }
@@ -598,23 +687,10 @@ impl ModelGlb {
         if !wanted.is_empty() {
             self.export_once(&root, &wanted, |wanted| {
                 let started = Instant::now();
-                let pak = game.join("dota").join("pak01_dir.vpk");
-                let list = wanted.iter().map(|t| format!("{t}_c")).collect::<Vec<_>>().join(",");
-                let args: Vec<String> =
-                    ["-i", &pak.to_string_lossy(), "-o", &root.to_string_lossy(), "-d", "-f", &list]
-                        .iter()
-                        .map(|s| s.to_string())
-                        .collect();
-                let r =
-                    std::fs::create_dir_all(&root).map_err(|e| e.to_string()).and_then(|()| (self.run)(&exe, &args));
-                match r {
-                    Ok(()) => (self.log)(&format!(
-                        "sprites: {} exported in {} ms",
-                        wanted.len(),
-                        started.elapsed().as_millis()
-                    )),
-                    Err(e) => self.error("sprites: export", &e),
-                }
+                let pak = crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).ok();
+                let read = |p: &str| pak.as_ref()?.read(p).ok().flatten();
+                let made = keep_sprites(&root, wanted, &read, |what, e| self.error(what, e));
+                (self.log)(&format!("sprites: {made} of {} written in {} ms", wanted.len(), started.elapsed().as_millis()));
             });
         }
         for t in valid {
@@ -637,7 +713,7 @@ impl ModelGlb {
                 && !t.contains("..")
                 && t.bytes().all(|c| c.is_ascii_alphanumeric() || b"_/.-".contains(&c))
         };
-        let (Some(game), Some(exe)) = ((self.game)(), (self.vrf)()) else { return out };
+        let Some(game) = (self.game)() else { return out };
         let root = self.build_root(&game).join(format!("sprites-{key}"));
         let wanted: Vec<String> = textures
             .iter()
@@ -648,26 +724,22 @@ impl ModelGlb {
             .collect();
         if !wanted.is_empty() && std::fs::create_dir_all(&root).is_ok() {
             let started = Instant::now();
+            let archive = crate::vpk_shared::shared_index(vpk).ok();
+            let read = |p: &str| archive.as_ref()?.read(p).ok().flatten();
             let pieces = self.max.min(wanted.len()).max(1);
             let size = wanted.len().div_ceil(pieces);
-            std::thread::scope(|scope| {
-                for chunk in wanted.chunks(size) {
-                    let (exe, root) = (&exe, &root);
-                    scope.spawn(move || {
-                        let list = chunk.iter().map(|t| format!("{t}_c")).collect::<Vec<_>>().join(",");
-                        let args: Vec<String> =
-                            ["-i", &vpk.to_string_lossy(), "-o", &root.to_string_lossy(), "-d", "-f", &list]
-                                .iter()
-                                .map(|s| s.to_string())
-                                .collect();
-                        if let Err(e) = (self.run)(exe, &args) {
-                            self.error("sprites: export", &e);
-                        }
-                    });
-                }
+            let made: usize = std::thread::scope(|scope| {
+                let jobs: Vec<_> = wanted
+                    .chunks(size)
+                    .map(|chunk| {
+                        let (root, read) = (&root, &read);
+                        scope.spawn(move || keep_sprites(root, chunk, read, |what, e| self.error(what, e)))
+                    })
+                    .collect();
+                jobs.into_iter().map(|j| j.join().unwrap_or(0)).sum()
             });
             (self.log)(&format!(
-                "sprites: {} of {key} in {pieces} runs, {} ms",
+                "sprites: {made} of {} of {key} in {pieces} pieces, {} ms",
                 wanted.len(),
                 started.elapsed().as_millis()
             ));
@@ -692,7 +764,6 @@ impl ModelGlb {
                 && !t.split('/').any(|part| part.is_empty() || part == "." || part == "..")
                 && t.chars().all(|c| !c.is_control() && !"\\:*?\"<>|".contains(c))
         };
-        let Some(exe) = (self.vrf)() else { return out };
         sweep(root);
         let source = crate::map_mod_trees::source_of(root);
         let decoded = root.join("sprites");
@@ -707,44 +778,13 @@ impl ModelGlb {
         if !wanted.is_empty() {
             self.export_once(&decoded, &wanted, |wanted| {
                 let started = Instant::now();
-                // a folder per run: two of a mod's lists decode side by side (the body's and the particles')
-                static RUN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-                let n = RUN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let pending = root.join(format!("pending-{}-{n}", std::process::id()));
-                let r = (|| -> Result<(), String> {
-                    for t in wanted {
-                        let to = t.split('/').fold(pending.clone(), |p, part| p.join(part)).with_extension("vtex_c");
-                        std::fs::create_dir_all(to.parent().unwrap_or(&pending)).map_err(|e| e.to_string())?;
-                        std::fs::copy(at(t), &to).map_err(|e| e.to_string())?;
-                    }
-                    std::fs::create_dir_all(&decoded).map_err(|e| e.to_string())?;
-                    let threads = self.max.to_string();
-                    let args: Vec<String> = [
-                        "-i",
-                        &pending.to_string_lossy(),
-                        "--recursive",
-                        "-e",
-                        "vtex_c",
-                        "-o",
-                        &decoded.to_string_lossy(),
-                        "-d",
-                        "--threads",
-                        &threads,
-                    ]
-                    .iter()
-                    .map(|s| s.to_string())
-                    .collect();
-                    (self.run)(&exe, &args)
-                })();
-                remove_soon(&pending);
-                match r {
-                    Ok(()) => (self.log)(&format!(
-                        "sprites: {} of a mod in {} ms",
-                        wanted.len(),
-                        started.elapsed().as_millis()
-                    )),
-                    Err(e) => self.error("sprites: mod export", &e),
-                }
+                // a mod's file is read from where it lies, by the name it was asked for
+                let read = |p: &str| {
+                    let t = p.strip_suffix("_c")?;
+                    std::fs::read(at(t)).ok()
+                };
+                let made = keep_sprites(&decoded, wanted, &read, |what, e| self.error(what, e));
+                (self.log)(&format!("sprites: {made} of {} of a mod in {} ms", wanted.len(), started.elapsed().as_millis()));
             });
         }
         for t in textures.iter().filter(|t| ok(t)) {
@@ -767,8 +807,8 @@ impl ModelGlb {
 /// the water's flow map), as a PNG: the toolchain writes it out of the game's files into `dir` (the
 /// texture has mips and a format of its own the core does not read), from the map's own file when
 /// it is there (the flow map), else from pak01 (the clouds).
-fn light_picture(run: &Run, exe: &Path, game: &Path, map: &Path, name: &str, dir: &Path) -> Result<Vec<u8>, String> {
-    let png = dir.join(texture_png(run, exe, game, map, name, dir)?);
+fn light_picture(game: &Path, map: &Path, name: &str, dir: &Path) -> Result<Vec<u8>, String> {
+    let png = dir.join(texture_png(game, map, name, dir)?);
     let bytes = std::fs::read(&png).map_err(|e| format!("{}: {e}", png.display()))?;
     crate::map_scene::cloud_png(&bytes).ok_or_else(|| format!("{} will not read", png.display()))
 }
@@ -777,7 +817,7 @@ fn light_picture(run: &Run, exe: &Path, game: &Path, map: &Path, name: &str, dir
 /// its vmat path: its vmat as the export carries it and the uris of its colour picture and, for a
 /// glow, its scroll picture, which the toolchain writes into `dir` (the export's folder) out of
 /// pak01. One that will not read is left out.
-fn swap_materials(run: &Run, exe: &Path, game: &Path, map: &Path, wanted: &[String], dir: &Path) -> MaterialsByPath {
+fn swap_materials(game: &Path, map: &Path, wanted: &[String], dir: &Path) -> MaterialsByPath {
     let pak = game.join("dota").join("pak01_dir.vpk");
     let mut out = MaterialsByPath::new();
     for material in wanted {
@@ -793,8 +833,8 @@ fn swap_materials(run: &Run, exe: &Path, game: &Path, map: &Path, wanted: &[Stri
             continue;
         };
         let Some(colour) = m.textures.get("g_tColor") else { continue };
-        let Ok(png) = texture_png(run, exe, game, map, colour, dir) else { continue };
-        let scroll = m.textures.get("g_tScrollSpeed").and_then(|t| texture_png(run, exe, game, map, t, dir).ok());
+        let Ok(png) = texture_png(game, map, colour, dir) else { continue };
+        let scroll = m.textures.get("g_tScrollSpeed").and_then(|t| texture_png(game, map, t, dir).ok());
         let vmat = crate::map_swaps::vmat_json(material, &m);
         out.insert(material.clone(), crate::map_swaps::Swapped { vmat, colour: png, scroll });
     }
@@ -843,9 +883,9 @@ fn idle_pose(ix: &crate::vpk::Index, stem: &str) -> Option<crate::map_pose::Pose
     crate::map_pose::idle_pose(&made.glb, "idle")
 }
 
-/// The game's texture `name` written as a PNG into `dir` by the toolchain, from the map's own file
-/// when it is there, else from pak01; the PNG's path inside `dir`.
-fn texture_png(run: &Run, exe: &Path, game: &Path, map: &Path, name: &str, dir: &Path) -> Result<String, String> {
+/// The game's texture `name` written as a PNG into `dir`, from the map's own file when it is
+/// there, else from pak01; the PNG's path inside `dir`.
+fn texture_png(game: &Path, map: &Path, name: &str, dir: &Path) -> Result<String, String> {
     let ix = crate::vpk::Index::open(map).map_err(|e| e.to_string())?;
     let name = name.replace('\\', "/").to_lowercase();
     let stem = name.strip_suffix("_c").unwrap_or(&name);
@@ -854,18 +894,17 @@ fn texture_png(run: &Run, exe: &Path, game: &Path, map: &Path, name: &str, dir: 
         return Err(format!("not a texture: {name}"));
     }
     let file = format!("{stem}.vtex_c");
-    let pak = if ix.paths().any(|p| p.eq_ignore_ascii_case(&file)) {
-        map.to_path_buf()
-    } else {
-        game.join("dota").join("pak01_dir.vpk")
+    let bytes = match ix.read(&file) {
+        Ok(Some(b)) => b,
+        _ => {
+            let pak = crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
+            pak.read(&file).map_err(|e| e.to_string())?.ok_or_else(|| format!("{file}: not in the game"))?
+        }
     };
-    let args: Vec<String> = ["-i", &pak.to_string_lossy(), "-f", &file, "-o", &dir.to_string_lossy(), "-d"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-    // the toolchain writes into a folder that is there, not one it would have to make
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    run(exe, &args)?;
+    let png = crate::vtex_decode::png_of(&bytes).map_err(|e| format!("{file}: {e}"))?;
+    let at = base_of(dir, stem).with_extension("png");
+    std::fs::create_dir_all(at.parent().unwrap_or(dir)).map_err(|e| e.to_string())?;
+    std::fs::write(&at, png).map_err(|e| e.to_string())?;
     Ok(format!("{stem}.png"))
 }
 
