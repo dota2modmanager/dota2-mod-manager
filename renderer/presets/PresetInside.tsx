@@ -7,7 +7,7 @@ import { catalogName } from '../ui/catalog-name.ts';
 import { heroName } from '../ui/hero-name.ts';
 import { plural } from '../ui/format.ts';
 import { Thumb } from '../library/Thumb.tsx';
-import { tokenName } from './inside.ts';
+import { tokenName, type InsideShuffle } from './inside.ts';
 import type { InsideItem, InsideModel } from './model.ts';
 
 const HEROES_FIRST = 8;
@@ -53,12 +53,23 @@ function Tile({ item, cls }: { item: InsideItem; cls: string }) {
   );
 }
 
+/** The shuffle list saved for a category or a hero: lit if it was shuffling, quiet if it was switched off. */
+function ShuffleBadge({ list }: { list: InsideShuffle }) {
+  const looks = `${list.n} ${plural(list.n, 'образ', 'образа', 'образов')}`;
+  return (
+    <span className={`inside-shuffle${list.on ? '' : ' off'}`} title={list.on ? L`Случайная смена: ${looks}` : L`Случайная смена выключена, сохранено: ${looks}`}>
+      <span className="ms" aria-hidden="true">shuffle</span>{list.n}{!list.on && ` ${L`выкл`}`}
+    </span>
+  );
+}
+
 export function PresetInside({ inside }: { inside: InsideModel }) {
   const [open, setOpen] = useState(false);
   const [allHeroes, setAllHeroes] = useState(false);
   const heroes = allHeroes ? inside.heroes : inside.heroes.slice(0, HEROES_FIRST);
   useHeroes(heroes.map((h) => h.hero), open);
   const items = inside.heroes.reduce((n, h) => n + h.items.length, 0);
+  const dressed = inside.heroes.filter((h) => h.items.length).length;
   return (
     <details className="preset-all" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
       <summary><span className="ms">expand_more</span>{L`Что внутри`}</summary>
@@ -66,8 +77,11 @@ export function PresetInside({ inside }: { inside: InsideModel }) {
         <div className="inside">
           {inside.groups.length > 0 && <div className="inside-cats">{inside.groups.map((g) => (
             <div key={g.id} className="inside-group">
-              <div className="preset-group-head"><span className="ms">{g.icon}</span>{g.name}<span className="preset-group-n">{g.n}</span></div>
-              <div className="inside-mods">{g.items.map((it, i) => <Tile key={i} item={it} cls="inside-mod" />)}</div>
+              <div className="preset-group-head">
+                <span className="ms">{g.icon}</span>{g.name}
+                {g.shuffle ? <ShuffleBadge list={g.shuffle} /> : <span className="preset-group-n">{g.n}</span>}
+              </div>
+              {g.items.length > 0 && <div className="inside-mods">{g.items.map((it, i) => <Tile key={i} item={it} cls="inside-mod" />)}</div>}
             </div>
           ))}</div>}
           {inside.heroes.length > 0 && (
@@ -75,9 +89,9 @@ export function PresetInside({ inside }: { inside: InsideModel }) {
               <div className="preset-group-head">
                 <span className="ms">checkroom</span>{L`Вещи на героях`}
                 {/* counts with their own words, so 1, 21 and 31 read right in every language (ui/format.ts plural) */}
-                <span className="preset-group-n">
-                  {`${items} ${plural(items, 'предмет', 'предмета', 'предметов')} · ${inside.heroes.length} ${plural(inside.heroes.length, 'герой', 'героя', 'героев')}`}
-                </span>
+                {items > 0 && <span className="preset-group-n">
+                  {`${items} ${plural(items, 'предмет', 'предмета', 'предметов')} · ${dressed} ${plural(dressed, 'герой', 'героя', 'героев')}`}
+                </span>}
               </div>
               <div className="inside-heroes">
                 {heroes.map((h) => (
@@ -87,9 +101,10 @@ export function PresetInside({ inside }: { inside: InsideModel }) {
                         ? <img className="inside-hero-pic" src={portraits[h.hero]} alt="" loading="lazy" />
                         : <span className="inside-hero-pic"><span className="ms">person</span></span>}
                       <span className="inside-hero-name">{heroName(names?.[h.hero] || tokenName(h.hero))}</span>
-                      <span className="preset-group-n">{h.items.length}</span>
+                      {h.shuffle && <ShuffleBadge list={h.shuffle} />}
+                      {h.items.length > 0 && <span className="preset-group-n">{h.items.length}</span>}
                     </div>
-                    <div className="inside-items">{h.items.map((it, i) => <Tile key={i} item={it} cls="inside-item" />)}</div>
+                    {h.items.length > 0 && <div className="inside-items">{h.items.map((it, i) => <Tile key={i} item={it} cls="inside-item" />)}</div>}
                   </div>
                 ))}
               </div>

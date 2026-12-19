@@ -223,6 +223,17 @@
 .inside-hero-pic .ms { font-size: 15px; }
 .inside-hero-name { font-weight: 600; font-size: 13px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inside-items { display: flex; flex-wrap: wrap; gap: 4px; }
+/* a category's or a hero's shuffle list, as the preset saved it */
+.inside-shuffle {
+  display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 1px 7px;
+  border: 1px solid var(--primary); border-radius: 999px; background: var(--primary-dim);
+  color: var(--primary-soft); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.inside-shuffle.off { border-color: var(--border); background: none; color: var(--text-muted); }
+.inside-group .inside-shuffle .ms { font-size: 13px; color: inherit; }
+/* on a hero the badge follows the name, and the count keeps the far end */
+.inside-hero-head:has(.inside-shuffle) .inside-hero-name { flex: 0 1 auto; }
+.inside-hero-head .inside-shuffle + .preset-group-n { margin-left: auto; }
 .inside-item { width: 44px; }
 .inside-item-pic {
   width: 44px; height: 30px; border-radius: 4px; background: var(--surface); overflow: hidden;

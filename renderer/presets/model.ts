@@ -21,9 +21,9 @@ export interface InsideItem {
 
 /** "Что внутри": catalog mods and looks by category, a hero's items under that hero (presets/inside.ts). */
 export interface InsideModel {
-  groups: (PresetCategory & { items: InsideItem[] })[];
+  groups: (PresetCategory & { items: InsideItem[]; shuffle?: import('./inside.ts').InsideShuffle })[];
   /** hero by token; the window looks up the name and the portrait */
-  heroes: { hero: string; items: InsideItem[] }[];
+  heroes: { hero: string; items: InsideItem[]; shuffle?: import('./inside.ts').InsideShuffle }[];
 }
 
 /**
