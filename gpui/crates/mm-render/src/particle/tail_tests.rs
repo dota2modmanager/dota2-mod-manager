@@ -875,3 +875,48 @@ fn normal_align_to_cp_respects_control_point_axis() {
     assert!(run(Some("PARTICLE_CP_AXIS_Z")).far(v3(0.0, 0.0, 1.0)) < 1e-5);
     assert!(run(Some("PARTICLE_CP_AXIS_NEGATIVE_Y")).far(v3(1.0, 0.0, 0.0)) < 1e-5);
 }
+
+/// The hero turned in the window: what hangs on him must stand as it would had he always stood so.
+#[test]
+fn what_is_locked_to_the_hero_turns_with_him_once() {
+    let locks = [
+        json!({ "_class": "C_OP_PositionLock", "m_bLockRot": true }),
+        json!({ "_class": "C_OP_PositionLock" }),
+        json!({ "_class": "C_OP_LockToBone" }),
+        json!({ "_class": "C_OP_LockToBone", "m_nRotationSetType": "PARTICLE_ROTATION_LOCK_NORMAL" }),
+    ];
+    for lock in locks {
+        let def = one_shot(json!({
+            "m_Emitters": [{ "_class": "C_OP_InstantaneousEmitter", "m_nParticlesToEmit": 5 }],
+            "m_Initializers": [{ "_class": "C_INIT_CreateOnModel" }],
+            "m_Operators": [&lock],
+        }));
+        let (mut still, mut turned) = (effect(def.clone()), effect(def));
+        for e in [&mut still, &mut turned] {
+            e.world.body = body_with_box();
+        }
+        let mut angle = 0.0f64;
+        for step in 0..20 {
+            let by = if step < 5 { 0.0 } else { 0.2 };
+            angle += by;
+            turned.turn_stage(by);
+            let q = Quat::about(UP, angle);
+            let (sin, cos) = (angle.sin() as f32, angle.cos() as f32);
+            for (bone, x) in [0.0, 50.0].into_iter().enumerate() {
+                turned.world.body.stands[bone] =
+                    [cos, -sin, 0.0, cos * x, sin, cos, 0.0, sin * x, 0.0, 0.0, 1.0, 0.0];
+            }
+            still.world.points.insert(0, Place { at: v3(20.0, 0.0, 0.0), ..Place::default() });
+            turned.world.points.insert(0, Place { at: q.turn(v3(20.0, 0.0, 0.0)), turn: q });
+            still.update(0.02);
+            turned.update(0.02);
+            let (a, b) = (&still.world.nodes[0].particles, &turned.world.nodes[0].particles);
+            assert_eq!((a.len(), b.len()), (5, 5));
+            for (a, b) in a.iter().zip(b) {
+                let far = q.turn(a.now.pos).far(b.now.pos);
+                assert!(far < 1e-3, "{lock}: {far} away at step {step}");
+                assert!(q.turn(a.now.normal).far(b.now.normal) < 1e-3, "{lock}: the normal at step {step}");
+            }
+        }
+    }
+}

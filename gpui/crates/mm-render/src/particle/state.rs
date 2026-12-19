@@ -565,6 +565,8 @@ pub struct World {
     pub age: f64,
     /// camera position in world space
     pub camera: V3,
+    /// how far the stage was turned since the effect began
+    pub stage: Quat,
     pub body: Body,
     /// per-control-point model skeletons published by `C_OP_SetControlPointsToModelParticles` (`m_bSkin`)
     pub cp_bodies: HashMap<i32, Body>,
@@ -583,6 +585,7 @@ impl World {
             changed_at: HashMap::new(),
             age: 0.0,
             camera: V3::default(),
+            stage: Quat::default(),
             body: Body::default(),
             cp_bodies: HashMap::new(),
             visibility: HashMap::new(),
@@ -641,6 +644,15 @@ impl Scope<'_> {
     }
     pub fn random(&self) -> f64 {
         self.world.random()
+    }
+    /// How far the stage was turned since an operator last asked. One that remembers a place in the
+    /// world turns it by this, or it would carry its particles round a second time.
+    pub fn turned_since(&self, seen: &mut Quat) -> Quat {
+        let before = std::mem::replace(seen, self.world.stage);
+        if before == self.world.stage {
+            return Quat::default();
+        }
+        self.world.stage.then(before.back())
     }
     pub fn between(&self, a: f64, b: f64) -> f64 {
         a + (b - a) * self.random()

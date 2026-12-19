@@ -248,7 +248,10 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
             let (range, part) = (Range::read(d, 1.0), d.int("m_nField", 0));
             let change = d.flag("m_bUseDeltaV", false);
             let mut last: Option<(V3, V3)> = None;
+            let mut stage = Quat::default();
             run(move |s| {
+                let stage = s.turned_since(&mut stage);
+                last = last.map(|(at, v)| (stage.turn(at), stage.turn(v)));
                 if to < 0 || s.dt <= 0.0 {
                     return;
                 }

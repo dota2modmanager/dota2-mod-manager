@@ -2,7 +2,7 @@
 
 use super::born::{pick_at, OnModel, ZERO};
 use super::init::GROUND;
-use super::math::{curl, hash, lerp, part, saturate, value_vector, worley, Quat, ONE, UP, V3};
+use super::math::{curl, hash, lerp, part, saturate, value_vector, worley, Place, Quat, ONE, UP, V3};
 use super::op::{each, Op};
 use super::state::{field, through, Hold, Particle, Scope};
 use super::value::{along, Def, Number, Path};
@@ -37,13 +37,15 @@ pub fn read(d: Def) -> Option<Op> {
             let normals = d.flag("m_bTransformNormals", false);
             let (grip, trail) = (grip(d), d.num("m_flPrevPosScale", 1.0));
             let mut last: std::collections::HashMap<i64, V3> = Default::default();
+            let mut stage = Quat::default();
             Box::new(move |ps, s| {
+                let stage = s.turned_since(&mut stage);
                 let mut seen: std::collections::HashMap<i64, V3> = Default::default();
                 for p in ps {
                     let Hold::Snapshot(snapshot, i) = &p.hold else { continue };
                     let to = s.on_snapshot_with(snapshot, *i, plain, rigid);
                     let normal = normals.then(|| s.on_snapshot_normal(snapshot, *i, plain, rigid)).flatten();
-                    let by = last.get(&p.born).map_or(ZERO, |from| (to - *from) * (grip(p) * s.strength));
+                    let by = last.get(&p.born).map_or(ZERO, |from| (to - stage.turn(*from)) * (grip(p) * s.strength));
                     seen.insert(p.born, to);
                     p.now.pos += by;
                     p.now.prev += by * trail;
@@ -456,7 +458,9 @@ fn lock_to_bone(d: Def) -> Op {
     };
     let rigid_rot = d.flag("m_bRigidRotationLock", false);
     let mut last_turns: std::collections::HashMap<usize, Quat> = Default::default();
+    let mut stage = Quat::default();
     Box::new(move |ps, s| {
+        let stage = s.turned_since(&mut stage);
         let mut seen: std::collections::HashMap<usize, Quat> = Default::default();
         for p in ps {
             let Hold::Bone(bone, at) = p.hold else { continue };
@@ -467,7 +471,7 @@ fn lock_to_bone(d: Def) -> Op {
                     p.put_at(to);
                 }
             } else if let Some(stood) = last_stands.get(bone) {
-                let by = (to - through(stood, at)) * (g * s.strength * share(p, s.dt));
+                let by = (to - stage.turn(through(stood, at))) * (g * s.strength * share(p, s.dt));
                 p.now.pos += by;
                 p.now.prev += by * trail;
             }
@@ -493,7 +497,8 @@ fn lock_to_bone(d: Def) -> Op {
                         let e = delta.then(cur).euler();
                         (p.now.pitch, p.now.yaw, p.now.roll) = (e.x, e.y, e.z);
                     }
-                    RotLock::Normal => p.now.put(field::NORMAL, delta.turn(p.now.normal)),
+                    // the normal has turned with the stage already, the angles have not
+                    RotLock::Normal => p.now.put(field::NORMAL, delta.then(stage.back()).turn(p.now.normal)),
                     RotLock::None => {}
                 }
             }
@@ -512,10 +517,12 @@ fn position_lock(d: Def) -> Op {
     let from = (d.num("m_flStartTime_min", 1.0), d.num("m_flStartTime_max", 1.0));
     let till = (d.num("m_flEndTime_min", 1.0), d.num("m_flEndTime_max", 1.0));
     let jump = d.num("m_flJumpThreshold", 512.0);
-    let mut last = None;
+    let mut last: Option<Place> = None;
+    let mut stage = Quat::default();
     Box::new(move |ps, s| {
         let now = s.point(point);
-        let before = last.replace(now).unwrap_or(now);
+        let stage = s.turned_since(&mut stage);
+        let before = last.replace(now).map_or(now, |b| Place { at: stage.turn(b.at), turn: stage.then(b.turn) });
         if before == now || (jump > 0.0 && before.at.far(now.at) > jump) {
             return false;
         }
@@ -543,7 +550,10 @@ fn position_lock(d: Def) -> Op {
 fn saved_path(d: Def) -> Op {
     let (path, pairs) = (Path::read(d), d.flag("m_bCPPairs", false));
     let mut last: std::collections::HashMap<i32, [V3; 3]> = Default::default();
+    let mut stage = Quat::default();
     Box::new(move |ps, s| {
+        let stage = s.turned_since(&mut stage);
+        last.values_mut().flatten().for_each(|at| *at = stage.turn(*at));
         let mut now: std::collections::HashMap<i32, [V3; 3]> = Default::default();
         for p in ps {
             let saved = p.now.on_hitbox;
