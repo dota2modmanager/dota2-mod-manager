@@ -36,6 +36,13 @@ const WORLD_MIN: [f32; 2] = [-8448.0, -9472.0];
 const WORLD_MAX: [f32; 2] = [8448.0, 8448.0];
 /// The height of the lanes, in the game's units: where the camera looks before the ground is known.
 const GROUND: f32 = 128.0;
+/// Texels a side of the ground's heights (Heights): the map's 16000 inches at about 64 a texel.
+const GROUND_SIDE: usize = 256;
+/// How far round the target the camera's height takes the ground's mean (metres, about 150
+/// inches). Matched by pair.sh frames: the lamp, the Radiant's Ancient and the Dire's lava line up
+/// with the game's on the ground right under them (127, 256 and 136 inches); a 30 m mean put them
+/// off. dota_camera_get_lookatpos's height (223, 267, 186) is not the camera's.
+const GROUND_REACH: f32 = 3.8;
 pub(crate) const NEAR: f32 = 1.0;
 
 /// A corner: position, normal (snorm8 × 4), first UV, the copy's tint (unorm8 × 4).
@@ -576,64 +583,102 @@ struct WaterLook {
     area: [f32; 4],
 }
 
-/// The water's heights seen from above, a texel each WATER_SIDE-th of the box round its
-/// triangles: in red and green the height over LOWEST, 16 bits of HIGHEST - LOWEST; 0 where there
-/// is no water. Where two waters lie over one texel the higher wins; a texel past the edge takes
-/// its neighbour's, so the shore's bed is never left uncovered.
-fn water_heights(triangles: &[[[f32; 3]; 3]]) -> Option<([f32; 4], Vec<u8>)> {
-    let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
-    for p in triangles.iter().flatten() {
-        lo = [lo[0].min(p[0]), lo[1].min(p[2])];
-        hi = [hi[0].max(p[0]), hi[1].max(p[2])];
-    }
-    if triangles.is_empty() {
-        return None;
-    }
-    let side = WATER_SIDE as usize;
-    let pad = 2.0;
-    let (lo, size) = ([lo[0] - pad, lo[1] - pad], [hi[0] - lo[0] + 2.0 * pad, hi[1] - lo[1] + 2.0 * pad]);
-    let texel = [size[0] / side as f32, size[1] / side as f32];
-    let mut height = vec![f32::MIN; side * side];
-    for t in triangles {
-        let q = t.map(|p| [(p[0] - lo[0]) / texel[0], (p[2] - lo[1]) / texel[1]]);
-        let area = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1]);
-        if area.abs() < 1e-6 {
-            continue;
+/// Heights seen from above: a texel each `side`-th of the box round the triangles, `pad` metres
+/// wider, the highest of what lies over it; a texel past the edge takes its neighbour's (two
+/// texels out), f32::MIN beyond.
+struct Heights {
+    lo: [f32; 2],
+    size: [f32; 2],
+    side: usize,
+    height: Vec<f32>,
+}
+
+impl Heights {
+    fn of(triangles: &[[[f32; 3]; 3]], side: usize, pad: f32) -> Option<Heights> {
+        if triangles.is_empty() {
+            return None;
         }
-        let (x0, x1) = (q.iter().map(|v| v[0]).fold(f32::MAX, f32::min), q.iter().map(|v| v[0]).fold(f32::MIN, f32::max));
-        let (y0, y1) = (q.iter().map(|v| v[1]).fold(f32::MAX, f32::min), q.iter().map(|v| v[1]).fold(f32::MIN, f32::max));
-        for y in (y0.floor().max(0.0) as usize)..(y1.ceil().min(side as f32) as usize) {
-            for x in (x0.floor().max(0.0) as usize)..(x1.ceil().min(side as f32) as usize) {
-                let c = [x as f32 + 0.5, y as f32 + 0.5];
-                let edge = |a: [f32; 2], b: [f32; 2]| ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / area;
-                let w = [edge(q[1], q[2]), edge(q[2], q[0]), edge(q[0], q[1])];
-                if w.iter().any(|&w| w < -1e-4) {
-                    continue;
-                }
-                let h = w[0] * t[0][1] + w[1] * t[1][1] + w[2] * t[2][1];
-                let at = &mut height[y * side + x];
-                *at = at.max(h);
+        let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+        for p in triangles.iter().flatten() {
+            lo = [lo[0].min(p[0]), lo[1].min(p[2])];
+            hi = [hi[0].max(p[0]), hi[1].max(p[2])];
+        }
+        let (lo, size) = ([lo[0] - pad, lo[1] - pad], [hi[0] - lo[0] + 2.0 * pad, hi[1] - lo[1] + 2.0 * pad]);
+        let texel = [size[0] / side as f32, size[1] / side as f32];
+        let mut height = vec![f32::MIN; side * side];
+        for t in triangles {
+            let q = t.map(|p| [(p[0] - lo[0]) / texel[0], (p[2] - lo[1]) / texel[1]]);
+            let area = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1]);
+            if area.abs() < 1e-6 {
+                continue;
             }
-        }
-    }
-    for _ in 0..2 {
-        let was = height.clone();
-        for y in 0..side {
-            for x in 0..side {
-                if was[y * side + x] > f32::MIN {
-                    continue;
-                }
-                let mut best = f32::MIN;
-                for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
-                    let (nx, ny) = (x as i64 + dx, y as i64 + dy);
-                    if (0..side as i64).contains(&nx) && (0..side as i64).contains(&ny) {
-                        best = best.max(was[ny as usize * side + nx as usize]);
+            let (x0, x1) = (q.iter().map(|v| v[0]).fold(f32::MAX, f32::min), q.iter().map(|v| v[0]).fold(f32::MIN, f32::max));
+            let (y0, y1) = (q.iter().map(|v| v[1]).fold(f32::MAX, f32::min), q.iter().map(|v| v[1]).fold(f32::MIN, f32::max));
+            for y in (y0.floor().max(0.0) as usize)..(y1.ceil().min(side as f32) as usize) {
+                for x in (x0.floor().max(0.0) as usize)..(x1.ceil().min(side as f32) as usize) {
+                    let c = [x as f32 + 0.5, y as f32 + 0.5];
+                    let edge = |a: [f32; 2], b: [f32; 2]| ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / area;
+                    let w = [edge(q[1], q[2]), edge(q[2], q[0]), edge(q[0], q[1])];
+                    if w.iter().any(|&w| w < -1e-4) {
+                        continue;
                     }
+                    let h = w[0] * t[0][1] + w[1] * t[1][1] + w[2] * t[2][1];
+                    let at = &mut height[y * side + x];
+                    *at = at.max(h);
                 }
-                height[y * side + x] = best;
             }
         }
+        for _ in 0..2 {
+            let was = height.clone();
+            for y in 0..side {
+                for x in 0..side {
+                    if was[y * side + x] > f32::MIN {
+                        continue;
+                    }
+                    let mut best = f32::MIN;
+                    for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                        let (nx, ny) = (x as i64 + dx, y as i64 + dy);
+                        if (0..side as i64).contains(&nx) && (0..side as i64).contains(&ny) {
+                            best = best.max(was[ny as usize * side + nx as usize]);
+                        }
+                    }
+                    height[y * side + x] = best;
+                }
+            }
+        }
+        Some(Heights { lo, size, side, height })
     }
+
+    /// The mean height of the texels within `reach` metres of (x, z), None where none has one.
+    fn near(&self, x: f32, z: f32, reach: f32) -> Option<f32> {
+        let texel = [self.size[0] / self.side as f32, self.size[1] / self.side as f32];
+        let span = |v: f32, lo: f32, t: f32| {
+            let (a, b) = (((v - reach - lo) / t).floor().max(0.0) as usize, ((v + reach - lo) / t).floor().max(0.0) as usize);
+            a.min(self.side - 1)..=b.min(self.side - 1)
+        };
+        if x < self.lo[0] || z < self.lo[1] || x > self.lo[0] + self.size[0] || z > self.lo[1] + self.size[1] {
+            return None;
+        }
+        let (mut sum, mut n) = (0.0, 0);
+        for y in span(z, self.lo[1], texel[1]) {
+            for xi in span(x, self.lo[0], texel[0]) {
+                let h = self.height[y * self.side + xi];
+                if h > f32::MIN {
+                    sum += h;
+                    n += 1;
+                }
+            }
+        }
+        (n > 0).then(|| sum / n as f32)
+    }
+}
+
+/// The water's heights seen from above (Heights, WATER_SIDE a side, 2 m wider): in red and green
+/// the height over LOWEST, 16 bits of HIGHEST - LOWEST; 0 where there is no water. Where two
+/// waters lie over one texel the higher wins; a texel past the edge takes its neighbour's, so the
+/// shore's bed is never left uncovered.
+fn water_heights(triangles: &[[[f32; 3]; 3]]) -> Option<([f32; 4], Vec<u8>)> {
+    let Heights { lo, size, side, height } = Heights::of(triangles, WATER_SIDE as usize, 2.0)?;
     let mut rgba = Vec::with_capacity(side * side * 4);
     for h in height {
         let e = if h > f32::MIN { (((h - LOWEST) / (HIGHEST - LOWEST)) * 65535.0).round().clamp(1.0, 65535.0) as u16 } else { 0 };
@@ -810,6 +855,8 @@ struct Built {
     casts: Vec<Option<usize>>,
     shadow_image: usize,
     water: Option<WaterLook>,
+    /// The ground's heights, for the camera's target (MapViewer::ground_at).
+    ground: Option<Heights>,
 }
 
 /// The sun's buffer in the scene seen from it: its matrix and the mode (shadow.frag).
@@ -1068,6 +1115,25 @@ fn build(glb: &[u8]) -> Result<Built> {
         }
     }
     let heights = water_heights(&triangles);
+    // the ground's heights, a texel about 1.6 m (64 inches) across the map, for the camera's target
+    let mut ground_triangles = Vec::new();
+    for part in parts.iter().filter(|p| materials[p.material].ground.is_some()) {
+        let stride = part.stride(&materials);
+        let corner = |i: u32| -> [f32; 3] {
+            let at = i as usize * stride;
+            std::array::from_fn(|k| f32::from_le_bytes(part.corners[at + 4 * k..at + 4 * k + 4].try_into().unwrap_or_default()))
+        };
+        for copy in part.copies.as_chunks::<COPY>().0 {
+            let row = |r: usize| -> [f32; 4] { std::array::from_fn(|k| f32::from_le_bytes(copy[16 * r + 4 * k..16 * r + 4 * k + 4].try_into().unwrap_or_default())) };
+            let rows = [row(0), row(1), row(2)];
+            let place = |p: [f32; 3]| rows.map(|r| r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]);
+            for t in part.indices.as_chunks::<3>().0 {
+                ground_triangles.push(t.map(|i| place(corner(i))));
+            }
+        }
+    }
+    let ground = Heights::of(&ground_triangles, GROUND_SIDE, 0.0);
+    drop(ground_triangles);
     let heights_image = match &heights {
         Some((_, rgba)) => {
             scene.images.push(Image { format: vk::Format::R8G8B8A8_UNORM, shape: Shape::Flat, width: WATER_SIDE, height: WATER_SIDE, mips: vec![rgba.clone()] });
@@ -1291,7 +1357,7 @@ fn build(glb: &[u8]) -> Result<Built> {
         });
         kept.push((material.path.clone(), copies));
     }
-    Ok(Built { scene, parts: kept, clouds: clouds.is_some(), sun, casts, shadow_image, water })
+    Ok(Built { scene, parts: kept, clouds: clouds.is_some(), sun, casts, shadow_image, water, ground })
 }
 
 /// The map kept on the GPU and drawn again for each camera.
@@ -1313,6 +1379,7 @@ pub struct MapViewer {
     live: Option<Live>,
     /// The map's standing effects, when it was opened with the game's files.
     fx: Option<crate::map_fx::MapFx>,
+    ground: Option<Heights>,
 }
 
 /// The live mode (MM_MAP_LIVE=<folder>): the shaders are read from MM_MAP_SHADERS and the map is
@@ -1422,6 +1489,7 @@ impl MapViewer {
             asked: BTreeSet::new(),
             live,
             fx,
+            ground: built.ground,
         })
     }
 
@@ -1577,6 +1645,12 @@ impl MapViewer {
     /// RGBA rows from the top, sRGB, the colour already multiplied by alpha.
     pub fn frame(&mut self, shot: &MapShot) -> Result<Vec<u8>> {
         self.follow()?;
+        // the game looks at the ground under the target, as high as it is there
+        let mut shot = *shot;
+        if let Some(h) = self.ground_at(shot.target[0], shot.target[2]) {
+            shot.target[1] = h;
+        }
+        let shot = &shot;
         let size = (shot.width.max(1), shot.height.max(1));
         if size != self.size {
             self.renderer.resize(size.0, size.1)?;
@@ -1598,6 +1672,12 @@ impl MapViewer {
             fx.step(&mut self.renderer, shot)?;
         }
         self.renderer.render()
+    }
+
+    /// The ground's height (metres) under a point `north` and `east` metres from the middle, as the
+    /// camera's target takes it: the mean round it (GROUND_REACH). None off the ground.
+    pub fn ground_at(&self, north: f32, east: f32) -> Option<f32> {
+        self.ground.as_ref()?.near(north, east, GROUND_REACH)
     }
 
     /// Why some of the map's effects draw nothing, and how many of each.
@@ -1648,6 +1728,22 @@ mod tests {
         assert!((at(5.0, 5.0).expect("water") - 2.0).abs() < 0.01);
         assert!((at(15.0, 5.0).expect("water") - 5.0).abs() < 0.01);
         assert_eq!(at(5.0, -1.5), None);
+    }
+
+    #[test]
+    fn the_camera_stands_on_the_ground_under_its_target() {
+        // a floor 2 m up and a step 6 m up beside it
+        let square = |x: f32, h: f32| {
+            [[[x, h, 0.0], [x + 20.0, h, 0.0], [x + 20.0, h, 20.0]], [[x, h, 0.0], [x + 20.0, h, 20.0], [x, h, 20.0]]]
+        };
+        let triangles: Vec<_> = square(0.0, 2.0).into_iter().chain(square(20.0, 6.0)).collect();
+        let ground = Heights::of(&triangles, 64, 0.0).expect("heights");
+        assert!((ground.near(5.0, 10.0, 1.0).expect("floor") - 2.0).abs() < 0.01);
+        assert!((ground.near(35.0, 10.0, 1.0).expect("step") - 6.0).abs() < 0.01);
+        // on the edge, the mean of both
+        let edge = ground.near(20.0, 10.0, 2.0).expect("edge");
+        assert!(edge > 2.5 && edge < 5.5, "{edge}");
+        assert_eq!(ground.near(-5.0, 10.0, 1.0), None);
     }
 
     #[test]

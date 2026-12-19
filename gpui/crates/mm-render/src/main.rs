@@ -371,6 +371,9 @@ fn map(glb: &Path, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
     for (why, n) in viewer.effects_undrawn().into_iter().flatten() {
         println!("  {n} effects' renderers not drawn: {why}");
     }
+    if let Some(h) = viewer.ground_at(shot.target[0], shot.target[2]) {
+        println!("the camera looks at the ground {:.0} inches up", h / 0.0254);
+    }
     if let Some(lights) = lights {
         viewer.light(lights.get(weather).unwrap_or(&lights["plain"]));
     }
