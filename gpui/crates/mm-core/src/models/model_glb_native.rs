@@ -400,10 +400,10 @@ impl Materials<'_> {
                         found.insert(k.as_str(), i);
                     }
                 }
-                if let Some(i) = found.get("g_tColor").or_else(|| found.get("g_tColor0")) {
+                if let Some(i) = found.get("g_tColor").or_else(|| found.get("g_tColor1")) {
                     m["pbrMetallicRoughness"] = json!({ "baseColorTexture": { "index": i }, "metallicFactor": 0 });
                 }
-                if let Some(i) = found.get("g_tNormal").or_else(|| found.get("g_tNormal0")) {
+                if let Some(i) = found.get("g_tNormal").or_else(|| found.get("g_tNormal1")) {
                     m["normalTexture"] = json!({ "index": i });
                 }
             }

@@ -334,7 +334,11 @@ pub fn export(vwnod: &[u8], lumps: &[Vec<u8>], read: &dyn Fn(&str) -> Option<Vec
         let mut next = 0;
         for f in items(o.get("m_aggregateMeshes")) {
             let draw = whole(&kv, f.get("m_nDrawCallIndex")).unwrap_or(0);
-            let t = floats::<3>(&kv, f.get("m_vTintColor")).unwrap_or([255.0; 3]).map(|c| f64::from(c) / 255.0);
+            // the fragment's tint is whole numbers 0-255
+            let t = {
+                let c = items(f.get("m_vTintColor"));
+                [0, 1, 2].map(|k| c.get(k).and_then(|n| kv.number_of(n)).map_or(1.0, |v| (v / 255.0).clamp(0.0, 1.0)))
+            };
             let at = if kv3_true(f.get("m_bHasTransform")) {
                 next += 1;
                 transforms.get(next - 1).map_or(IDENTITY, matrix_of)
