@@ -277,8 +277,36 @@ impl Model {
                 }
             }
         }
+        model.hang_on_the_only_bone();
         Ok(model)
     }
+
+    /// A mesh whose vertices name no bones is still carried by the bone of a model that has one alone:
+    /// the near mesh of the Griffin Knight shield has none of its own, the far one is all on `shield_2`.
+    fn hang_on_the_only_bone(&mut self) {
+        let [bone] = &self.bones[..] else { return };
+        let back = undone(bone);
+        for mesh in self.meshes.iter_mut().filter(|m| m.bones == [None]) {
+            mesh.bones = vec![Some(0)];
+            if mesh.inverse_bind.iter().all(Option::is_none) {
+                mesh.inverse_bind = vec![Some(back)];
+            }
+        }
+    }
+}
+
+/// From the model's space into that of a bone without a parent, rows of a 3x4 matrix.
+fn undone(bone: &Bone) -> [f32; 12] {
+    let ([x, y, z, w], at) = (bone.rotation, bone.position);
+    let turn = [
+        [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + z * w), 2.0 * (x * z - y * w)],
+        [2.0 * (x * y - z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + x * w)],
+        [2.0 * (x * z + y * w), 2.0 * (y * z - x * w), 1.0 - 2.0 * (x * x + y * y)],
+    ];
+    std::array::from_fn(|i| {
+        let row = turn[i / 4];
+        if i % 4 < 3 { row[i % 4] } else { -(row[0] * at[0] + row[1] * at[1] + row[2] * at[2]) }
+    })
 }
 
 impl Mesh {
@@ -661,6 +689,24 @@ mod tests {
         }
         println!("{read} models read, not read: {failed:#?}");
         assert!(read > 10_000 && failed.is_empty());
+    }
+
+    #[test]
+    fn a_mesh_without_weights_hangs_on_the_only_bone() {
+        let half = std::f32::consts::FRAC_1_SQRT_2;
+        let bone = Bone { name: "shield_2".into(), parent: None, position: [13.0, 91.0, 102.0], rotation: [0.0, 0.0, half, half] };
+        let still = || Mesh { bones: vec![None], ..Mesh::default() };
+        let mut model = Model { bones: vec![bone.clone()], meshes: vec![still()], ..Model::default() };
+        model.hang_on_the_only_bone();
+        assert_eq!(model.meshes[0].bones, [Some(0)]);
+        // a point 5 along the bone's x, which looks along the model's y
+        let m = model.meshes[0].inverse_bind[0].unwrap();
+        let at: [f32; 3] = std::array::from_fn(|r| m[r * 4] * 13.0 + m[r * 4 + 1] * 96.0 + m[r * 4 + 2] * 102.0 + m[r * 4 + 3]);
+        assert!(at.iter().zip([5.0, 0.0, 0.0]).all(|(a, b)| (a - b).abs() < 1e-4), "{at:?}");
+        // which of two it would be nobody says
+        let mut model = Model { bones: vec![bone.clone(), bone], meshes: vec![still()], ..Model::default() };
+        model.hang_on_the_only_bone();
+        assert_eq!(model.meshes[0].bones, [None]);
     }
 
     #[test]
