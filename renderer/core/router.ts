@@ -90,6 +90,14 @@ export function invalidateViews(): void {
   for (const name of screens.keys()) if (name !== state.view) stale.add(name);
 }
 
+/**
+ * Like invalidateViews, for the one screen that reads what changed: its picture is rebuilt when it
+ * is next opened, and no other screen is touched.
+ */
+export function invalidateView(name: string): void {
+  if (name !== state.view) stale.add(name);
+}
+
 function showPane(view: string): void {
   for (const [name, el] of panes) el.hidden = name !== paneOf(view);
 }

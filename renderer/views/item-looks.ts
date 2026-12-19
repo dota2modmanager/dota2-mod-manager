@@ -4,6 +4,7 @@
 import { state } from '../core/store.ts';
 import { pickedIn } from '../core/installed.ts';
 import type { CosmeticSlot, ItemLook, LookPick } from '../catalog/types.ts';
+import { refreshShuffle } from '../catalog/shuffle/store.ts';
 
 /** The prefix every slot of a hero carries, "item:axe:": what a look is filed under. */
 export const heroKey = (slots: CosmeticSlot[]): string => {
@@ -46,4 +47,5 @@ export const saveLook = (hero: string, name: string, picks: LookPick[]): Promise
 
 export const renameLook = (id: string, name: string): Promise<void> => store(all().map((l) => (l.id === id ? { ...l, name } : l)));
 
-export const deleteLook = (id: string): Promise<void> => store(all().filter((l) => l.id !== id));
+// a deleted look leaves its hero's shuffle list with it
+export const deleteLook = (id: string): Promise<void> => store(all().filter((l) => l.id !== id)).then(refreshShuffle);
