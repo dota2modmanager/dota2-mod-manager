@@ -7,7 +7,7 @@ pub use mm_core::source2::model::*;
 mod tests {
     use super::*;
     use mm_core::source2::face::Face;
-    
+
 
     /// What a vertex asks for and the mesh does not have: a bone with some weight in it.
     fn lost_bone(mesh: &Mesh, bones: usize) -> bool {
