@@ -563,6 +563,8 @@ pub struct World {
     pub changed_at: HashMap<i32, f64>,
     /// elapsed effect time
     pub age: f64,
+    /// how far the whole stage has been turned (`Effect::turn_stage`), its particles with it
+    pub facing: Quat,
     /// camera position in world space
     pub camera: V3,
     pub body: Body,
@@ -582,12 +584,20 @@ impl World {
             velocities: HashMap::new(),
             changed_at: HashMap::new(),
             age: 0.0,
+            facing: Quat::default(),
             camera: V3::default(),
             body: Body::default(),
             cp_bodies: HashMap::new(),
             visibility: HashMap::new(),
             random: Cell::new(seed ^ 0x9e37_79b9_7f4a_7c15),
         }
+    }
+
+    /// The stage's turn since it faced `then`. The particles have had it already, so an operator that
+    /// moves them by how far something went since the last step turns what it remembers by this
+    /// first, or they would turn twice.
+    pub fn turned_since(&self, then: Quat) -> Quat {
+        if then == self.facing { Quat::default() } else { self.facing.then(then.back()) }
     }
 
     /// 0 to 1 (splitmix64).

@@ -433,6 +433,7 @@ impl Effect {
                 p.force = q.turn(p.force);
             }
         }
+        self.world.facing = q.then(self.world.facing);
         // a turn of the stage is no speed of a control point
         self.last.values_mut().for_each(|at| *at = q.turn(*at));
     }
