@@ -37,10 +37,13 @@ layout(location = 0) out vec4 out_color;
 void main() {
     vec4 albedo = texture(sampler2D(picture, smoothly), in_uv) * look.color;
     if (look.mode.z > 0.5 && look.mode.z < 1.5) {
-        // the picture is the scroll's: green the speed, alpha the opacity
+        // the picture is the scroll's: green the speed, alpha the opacity; under F_SCROLL_UV 2
+        // (tint2.x) the opacity is read where the colour is, so it flows with it
         vec4 trans = texture(sampler2D(picture, smoothly), in_uv);
-        vec3 colour = texture(sampler2D(glow_colour, smoothly), in_uv + look.glow.xy * trans.g * view.water.y).rgb;
-        albedo = vec4(colour * look.color.rgb, trans.a * look.glow.z);
+        vec2 moved = in_uv + look.glow.xy * trans.g * view.water.y;
+        vec3 colour = texture(sampler2D(glow_colour, smoothly), moved).rgb;
+        float opacity = look.tint2.x > 0.5 ? texture(sampler2D(picture, smoothly), moved).a : trans.a;
+        albedo = vec4(colour * look.color.rgb, opacity * look.glow.z);
     }
     // a shader that writes the sample mask anywhere must write it everywhere: unwritten it is undefined
     gl_SampleMask[0] = -1;

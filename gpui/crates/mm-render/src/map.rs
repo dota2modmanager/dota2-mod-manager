@@ -481,11 +481,16 @@ impl TintMask {
 ///   colour = g_tColor(uv + scroll direction × speed × g_flScrollUvSpeed × time) × tint, lit with
 ///            F_ALLOW_LIGHTING_ON_TRANSLUCENT
 ///   alpha  = scroll picture.a × g_flOpacityScale × |N · camera forward|^g_flAlphaAnglePower
+///
+/// F_SCROLL_UV 2 differs in one place (its bytecode beside 1's): the opacity is read at the
+/// scrolled uv too, so it flows with the colour (the waterfall's riverflow).
 struct Glow {
     colour: usize,
     /// UVs a second at full speed, the opacity, 1 when lit; the fade's power.
     block: [f32; 4],
     angle_power: f32,
+    /// F_SCROLL_UV 2: the opacity scrolls with the colour.
+    flows: bool,
 }
 
 impl Glow {
@@ -498,10 +503,11 @@ impl Glow {
         let colour = m.pointer("/extras/glowColour").and_then(index)?;
         let float = |k: &str, or: f32| vmat.pointer(&format!("/FloatParams/{k}")).and_then(Value::as_f64).map_or(or, |v| v as f32);
         let dir = floats::<2>(vmat.pointer("/VectorParams/g_vScrollUvDirection")).unwrap_or([0.0; 2]);
-        let speed = if on("F_SCROLL_UV") { float("g_flScrollUvSpeed", 0.0) } else { 0.0 };
+        let scroll = vmat.pointer("/IntParams/F_SCROLL_UV").and_then(Value::as_i64).unwrap_or(0);
+        let speed = if scroll > 0 { float("g_flScrollUvSpeed", 0.0) } else { 0.0 };
         let lit = if on("F_ALLOW_LIGHTING_ON_TRANSLUCENT") { 1.0 } else { 0.0 };
         let angle_power = if on("F_ALPHA_ANGLE_POWER") { float("g_flAlphaAnglePower", 1.0) } else { 0.0 };
-        Some(Glow { colour, block: [dir[0] * speed, dir[1] * speed, float("g_flOpacityScale", 1.0), lit], angle_power })
+        Some(Glow { colour, block: [dir[0] * speed, dir[1] * speed, float("g_flOpacityScale", 1.0), lit], angle_power, flows: scroll == 2 })
     }
 }
 
@@ -1224,7 +1230,7 @@ fn build(glb: &[u8]) -> Result<Built> {
                 };
                 let colour = second.unwrap_or(plain);
                 let (kind, power, block, tint2) = match (glow, masked) {
-                    (Some(g), _) => (1.0, g.angle_power, g.block, [0.0; 4]),
+                    (Some(g), _) => (1.0, g.angle_power, g.block, [if g.flows { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0]),
                     (None, Some(t)) => (2.0, 0.0, [t.tint[0], t.tint[1], t.tint[2], 0.0], [t.tint2[0], t.tint2[1], t.tint2[2], 0.0]),
                     _ => (0.0, 0.0, [0.0; 4], [0.0; 4]),
                 };
