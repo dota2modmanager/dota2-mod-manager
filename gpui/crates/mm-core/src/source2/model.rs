@@ -634,7 +634,7 @@ mod tests {
     #[test]
     fn models_of_the_game_are_read() {
         let Ok(game) = std::env::var("MM_TEST_GAME") else { return };
-        let pak = mm_core::vpk::Index::open(&std::path::Path::new(&game).join("dota/pak01_dir.vpk")).unwrap();
+        let pak = crate::vpk::Index::open(&std::path::Path::new(&game).join("dota/pak01_dir.vpk")).unwrap();
         let (mut read, mut failed) = (0, std::collections::BTreeMap::<String, (usize, String)>::new());
         for path in pak.paths().filter(|p| p.ends_with(".vmdl_c")) {
             let mut note = |what: String| failed.entry(what).or_insert((0, path.to_string())).0 += 1;

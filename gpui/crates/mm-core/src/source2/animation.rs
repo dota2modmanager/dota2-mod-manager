@@ -181,6 +181,13 @@ fn between(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
     mixed.map(|v| v / length)
 }
 
+impl Clip {
+    /// How many frames the blocks hold. A clip can say it has more frames than it stores.
+    pub fn stored(&self) -> usize {
+        self.blocks.iter().map(|b| b.last + 1).max().map_or(self.frames, |n| n.min(self.frames))
+    }
+}
+
 impl Animations {
     /// The motions in the model's own file. A model with none gives an empty list.
     pub fn read(file: &[u8]) -> Result<Animations, String> {
