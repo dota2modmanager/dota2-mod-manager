@@ -13,8 +13,13 @@ use serde_json::Value;
 const OVERLAY_LIFT: f32 = 1.0 / 2.54;
 
 /// The overlays' positions (F_OVERLAY) put back where the map has them, by POSITION accessor,
-/// packed tight.
+/// packed tight. Nothing for a world of our own export: it lifts no overlay, and the paths' edges
+/// and the stone ring about the Radiant's medallion went 15 inches under the ground.
 pub fn overlay_positions(json: &Value, bin: &[u8]) -> BTreeMap<usize, Vec<u8>> {
+    let maker = json.pointer("/asset/generator").and_then(Value::as_str);
+    if maker == Some(crate::map_world_native::GENERATOR) {
+        return BTreeMap::new();
+    }
     let accessors = arr(json, "accessors");
     let views = arr(json, "bufferViews");
     let materials = arr(json, "materials");

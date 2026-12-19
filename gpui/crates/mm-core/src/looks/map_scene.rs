@@ -1082,12 +1082,18 @@ mod tests;
 
 #[cfg(test)]
 mod real {
-    /// The toolchain's export of the real map made light, when one is at MM_TEST_WORLD.
+    /// An export of the real map made light, when one is at MM_TEST_WORLD; with the map itself
+    /// (its dota.vpk) at MM_TEST_MAP, in the colours of its copies too, as the window has it.
     #[test]
     fn the_real_world_comes_out_light() {
         let Ok(p) = std::env::var("MM_TEST_WORLD") else { return };
+        let map = std::env::var("MM_TEST_MAP").ok().map(|m| crate::vpk::Index::open(std::path::Path::new(&m)).unwrap());
+        let file = |p: &str| map.as_ref().and_then(|m| m.read(p).unwrap());
+        let node = file(super::WORLD_NODE);
+        let lumps: Vec<Vec<u8>> =
+            map.iter().flat_map(|m| m.paths()).filter(|p| p.ends_with(".vents_c")).filter_map(file).collect();
         let t = std::time::Instant::now();
-        let out = super::slim(std::path::Path::new(&p), None, &[], &Default::default(), &Default::default(), &[], &|_| None, &[], 256)
+        let out = super::slim(std::path::Path::new(&p), node.as_deref(), &lumps, &Default::default(), &Default::default(), &[], &|_| None, &[], 256)
             .expect("slim");
         eprintln!("light copy: {:.1} MB in {:?}", out.len() as f64 / 1e6, t.elapsed());
         if let Ok(to) = std::env::var("MM_TEST_WORLD_OUT") {

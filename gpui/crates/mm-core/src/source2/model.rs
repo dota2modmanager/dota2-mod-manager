@@ -16,6 +16,8 @@ pub struct Model {
     pub bones: Vec<Bone>,
     /// The materials by look: the first list is the default, the others replace it place by place.
     pub material_groups: Vec<Vec<String>>,
+    /// The looks' names, in the same order.
+    pub look_names: Vec<String>,
     /// Which mesh groups show by default, a bit each.
     pub mesh_groups: u64,
     /// Body groups parsed from `m_meshGroups`, in model order.
@@ -207,6 +209,7 @@ impl Model {
                 .iter()
                 .map(|g| items(g.get("m_materials")).iter().map(|m| text(Some(m))).collect())
                 .collect(),
+            look_names: items(data.root.get("m_materialGroups")).iter().map(|g| text(g.get("m_name"))).collect(),
             mesh_groups: mask(&data, data.root.get("m_nDefaultMeshGroupMask")),
             body_groups: body_groups(items(data.root.get("m_meshGroups"))),
             mesh_group_names: items(data.root.get("m_meshGroups")).iter().map(|n| text(Some(n))).collect(),
@@ -355,6 +358,13 @@ impl Mesh {
 }
 
 impl Model {
+    /// The look a map's entity asks for by its `skin`: the one of that name, or else in that place.
+    /// The Dire's lotus pool wears "1" of "default", "0", "1", "2", "3".
+    pub fn look_of(&self, skin: usize) -> usize {
+        let name = skin.to_string();
+        self.look_names.iter().position(|n| *n == name).unwrap_or(skin)
+    }
+
     /// What stands for a material of the default look in another one.
     pub fn material<'a>(&'a self, name: &'a str, look: usize) -> &'a str {
         let place = self.material_groups.first().and_then(|g| g.iter().position(|m| m == name));

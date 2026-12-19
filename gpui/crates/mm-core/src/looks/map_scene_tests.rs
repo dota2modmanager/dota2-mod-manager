@@ -299,6 +299,11 @@ fn an_overlay_comes_back_down_onto_what_it_lies_on() {
     let ys: Vec<f32> = back.as_chunks::<12>().0.iter().map(|c| f32::from_le_bytes([c[4], c[5], c[6], c[7]])).collect();
     assert!(ys.iter().all(|y| (y - 2.0).abs() < 1e-5), "on the plane it was cut from: {ys:?}");
     assert!((j["accessors"][pa]["max"][1].as_f64().unwrap() - 2.0).abs() < 1e-5, "its bounds came down with it");
+    // a world we wrote has its overlays on the ground already
+    assert!(!crate::map_overlays::overlay_positions(&json, &bin).is_empty());
+    let mut ours = json.clone();
+    ours["asset"] = json!({ "generator": crate::map_world_native::GENERATOR });
+    assert!(crate::map_overlays::overlay_positions(&ours, &bin).is_empty());
 }
 
 #[test]

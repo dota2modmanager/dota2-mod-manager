@@ -25,6 +25,9 @@ use crate::source2::model::{floats, items, text, whole, Mesh, MeshDraw, Model};
 /// The version of what this writes: a cache of light copies made by another is not read.
 pub const VERSION: u32 = 1;
 
+/// Who wrote the world, in its `asset`: map_overlays.rs leaves the overlays of this one where they are.
+pub const GENERATOR: &str = "Dota 2 Mod Manager";
+
 /// The world's GLB and the pictures its images link to, by file name.
 pub struct Made {
     pub glb: Vec<u8>,
@@ -237,8 +240,9 @@ impl<'a> Writer<'a> {
             let (name, near, draws, wanted) = {
                 let model = &self.models[path].as_ref().expect("prepared").model;
                 let mesh = &model.meshes[m];
+                let look = model.look_of(skin);
                 let wanted: Vec<(String, [f32; 3], f32)> =
-                    mesh.draws.iter().map(|d| (model.material(&d.material, skin).to_string(), d.tint, d.alpha)).collect();
+                    mesh.draws.iter().map(|d| (model.material(&d.material, look).to_string(), d.tint, d.alpha)).collect();
                 (mesh.name.clone(), mesh.near(), mesh.draws.len(), wanted)
             };
             if !near {
@@ -383,7 +387,7 @@ pub fn export(vwnod: &[u8], lumps: &[Vec<u8>], read: &dyn Fn(&str) -> Option<Vec
     let Writer { bin, materials, meshes, nodes, skins, .. } = w;
     let scene: Vec<usize> = (0..nodes.len()).collect();
     let mut root = json!({
-        "asset": { "generator": "Dota 2 Mod Manager", "version": "2.0" },
+        "asset": { "generator": GENERATOR, "version": "2.0" },
         "scene": 0,
         "scenes": [{ "name": "world.vwrld_c", "nodes": scene }],
         "nodes": nodes,
@@ -502,6 +506,17 @@ mod tests {
         assert!((m[5] - 0.75).abs() < 1e-6, "z scale lands on y");
         assert!((m[12] - 384.0 * 0.0254).abs() < 1e-9 && (m[13] - 232.0 * 0.0254).abs() < 1e-9 && (m[14] - 8384.0 * 0.0254).abs() < 1e-9);
         assert_eq!(m[15], 1.0);
+    }
+
+    #[test]
+    fn an_entitys_skin_is_a_look_by_its_name() {
+        let named = |names: &[&str]| crate::source2::model::Model {
+            look_names: names.iter().map(|n| n.to_string()).collect(),
+            ..Default::default()
+        };
+        assert_eq!(named(&["default", "0", "1", "2"]).look_of(1), 2, "the Dire's lotus pool");
+        assert_eq!(named(&["default", "1", "2"]).look_of(2), 2);
+        assert_eq!(named(&["default", "autumn"]).look_of(1), 1, "no such name: by its place");
     }
 
     #[test]
