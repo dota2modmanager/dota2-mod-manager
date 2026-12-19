@@ -169,9 +169,11 @@ enum Mapping {
     },
     Times(f64),
     Remap([f64; 4]),
-    /// Hermite between its keys, the end keys' values beyond them; a looped one wraps in its domain
+    /// Hermite between its keys, the end keys' values beyond them; a looped one wraps in its domain.
+    /// It never leaves the height of its domain, however far the slopes would throw it
     Curve {
         keys: Vec<Key>,
+        height: Option<(f64, f64)>,
         wraps: Option<(f64, f64)>,
     },
 }
@@ -201,10 +203,11 @@ impl Mapping {
                 if keys.is_empty() {
                     return Mapping::Same;
                 }
-                let (from, to) =
-                    (curve.vec("m_vDomainMins", V3::default()).x, curve.vec("m_vDomainMaxs", V3::default()).x);
+                let (least, most) = (curve.vec("m_vDomainMins", V3::default()), curve.vec("m_vDomainMaxs", V3::default()));
+                let (from, to) = (least.x, most.x);
                 let wraps = d.text("m_nInputMode") == "PF_INPUT_MODE_LOOPED" && to > from;
-                Mapping::Curve { keys, wraps: wraps.then_some((from, to - from)) }
+                let height = (most.y > least.y).then_some((least.y, most.y));
+                Mapping::Curve { keys, height, wraps: wraps.then_some((from, to - from)) }
             }
             "PF_MAP_TYPE_NOTCHED" => Mapping::Notch {
                 range: (d.num("m_flNotchedRangeMin", 0.0), d.num("m_flNotchedRangeMax", 1.0)),
@@ -238,7 +241,7 @@ impl Mapping {
                 }
             }
             Mapping::Remap([a, b, c, d]) => remap(x, *a, *b, *c, *d),
-            Mapping::Curve { keys, wraps } => {
+            Mapping::Curve { keys, height, wraps } => {
                 let x = wraps.map_or(x, |(from, span)| from + (x - from).rem_euclid(span));
                 let next = keys.iter().position(|k| k.x >= x).unwrap_or(keys.len());
                 if next == 0 {
@@ -252,10 +255,11 @@ impl Mapping {
                 }
                 let t = (x - a.x) / h;
                 let (t2, t3) = (t * t, t * t * t);
-                (2.0 * t3 - 3.0 * t2 + 1.0) * a.y
+                let y = (2.0 * t3 - 3.0 * t2 + 1.0) * a.y
                     + (t3 - 2.0 * t2 + t) * h * a.leaving
                     + (3.0 * t2 - 2.0 * t3) * b.y
-                    + (t3 - t2) * h * b.arriving
+                    + (t3 - t2) * h * b.arriving;
+                height.map_or(y, |(least, most)| y.clamp(least, most))
             }
         }
     }

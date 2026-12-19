@@ -818,6 +818,34 @@ mod tests {
         assert_eq!(xa, xb);
     }
 
+    /// The flares of Marci's Lotus Keeper multiply their size by such a curve every frame: the slopes
+    /// throw it to 1.22 between two keys of 1, and the screen went white within a second.
+    #[test]
+    fn a_curve_stays_within_the_height_of_its_domain() {
+        let key = |x: f64, y: f64, slope: f64| {
+            json!({ "x": x, "y": y, "m_flSlopeIncoming": slope, "m_flSlopeOutgoing": slope })
+        };
+        let mut e = effect(one_shot(json!({
+            "m_flConstantRadius": 3.5,
+            "m_Operators": [{
+                "_class": "C_OP_SetFloat",
+                "m_nSetMethod": "PARTICLE_SET_SCALE_CURRENT_VALUE",
+                "m_InputValue": {
+                    "m_nType": "PF_TYPE_COLLECTION_AGE",
+                    "m_nMapType": "PF_MAP_TYPE_CURVE",
+                    "m_Curve": {
+                        "m_spline": [key(0.1, 1.0, 1.13), key(0.9, 1.0, -1.11)],
+                        "m_vDomainMins": [0.0, 0.0],
+                        "m_vDomainMaxs": [1.0, 1.0],
+                    },
+                },
+            }],
+        })));
+        (0..60).for_each(|_| e.update(1.0 / 60.0));
+        let radius = e.world.nodes[0].particles[0].now.radius;
+        assert!((radius - 3.5).abs() < 1e-6, "{radius}");
+    }
+
     /// A snapshot that names no bones is carried by the whole model, not by the hand or the eye its
     /// effect is on; a control point given for it still has the say.
     #[test]
