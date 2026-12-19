@@ -400,7 +400,9 @@ impl Materials<'_> {
                         found.insert(k.as_str(), i);
                     }
                 }
-                if let Some(i) = found.get("g_tColor").or_else(|| found.get("g_tColor1")) {
+                // a glow draws its scroll picture: it is the toolchain's colour picture
+                let scroll = if on("F_ADDITIVE_BLEND") { found.get("g_tScrollSpeed") } else { None };
+                if let Some(i) = scroll.or_else(|| found.get("g_tColor")).or_else(|| found.get("g_tColor1")) {
                     m["pbrMetallicRoughness"] = json!({ "baseColorTexture": { "index": i }, "metallicFactor": 0 });
                 }
                 if let Some(i) = found.get("g_tNormal").or_else(|| found.get("g_tNormal1")) {

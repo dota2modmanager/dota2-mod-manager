@@ -160,7 +160,9 @@ struct Writer<'a> {
     bin: Bin,
     materials: Materials<'a>,
     /// A material by its vmat path and the tint a copy lays on it.
-    tinted: HashMap<(String, [u32; 3]), usize>,
+    tinted: HashMap<(String, [u32; 4]), usize>,
+    /// The opacity of the copy being placed (its object's tint alpha, an entity's render amount).
+    alpha: f64,
     models: HashMap<String, Option<Prepared>>,
     meshes: Vec<Value>,
     nodes: Vec<Value>,
@@ -194,15 +196,24 @@ impl<'a> Writer<'a> {
     /// The material `vmat` as a copy of tint `tint` (0-1 sRGB; white wears none) has it.
     fn material(&mut self, vmat: &str, tint: [f64; 3]) -> usize {
         let base = self.materials.of(vmat);
-        if tint.iter().all(|c| *c >= 0.999) {
+        // a solid colour material wears its own colour, not the copy's
+        let own = {
+            let v = &self.materials.list[base]["extras"]["vmat"];
+            let solid = v.pointer("/IntParams/F_SOLID_COLOR").and_then(Value::as_i64) == Some(1);
+            let c = v.pointer("/VectorParams/g_vColorTint").and_then(Value::as_array);
+            c.filter(|_| solid).map(|c| [0, 1, 2].map(|k| c.get(k).and_then(Value::as_f64).unwrap_or(1.0)))
+        };
+        let tint = own.unwrap_or(tint);
+        let alpha = self.alpha;
+        if tint.iter().all(|c| *c >= 0.999) && alpha >= 0.999 && own.is_none() {
             return base;
         }
-        let key = (vmat.to_string(), tint.map(|c| (c as f32).to_bits()));
+        let key = (vmat.to_string(), [tint[0], tint[1], tint[2], alpha].map(|c| (c as f32).to_bits()));
         if let Some(i) = self.tinted.get(&key) {
             return *i;
         }
         let mut m = self.materials.list[base].clone();
-        let factor = json!([linear(tint[0]), linear(tint[1]), linear(tint[2]), 1]);
+        let factor = json!([linear(tint[0]), linear(tint[1]), linear(tint[2]), alpha]);
         m["pbrMetallicRoughness"]["baseColorFactor"] = factor;
         self.materials.list.push(m);
         self.tinted.insert(key, self.materials.list.len() - 1);
@@ -226,15 +237,16 @@ impl<'a> Writer<'a> {
             let (name, near, draws, wanted) = {
                 let model = &self.models[path].as_ref().expect("prepared").model;
                 let mesh = &model.meshes[m];
-                let wanted: Vec<(String, [f32; 3])> =
-                    mesh.draws.iter().map(|d| (model.material(&d.material, skin).to_string(), d.tint)).collect();
+                let wanted: Vec<(String, [f32; 3], f32)> =
+                    mesh.draws.iter().map(|d| (model.material(&d.material, skin).to_string(), d.tint, d.alpha)).collect();
                 (mesh.name.clone(), mesh.near(), mesh.draws.len(), wanted)
             };
             if !near {
                 continue;
             }
             let full = if skin > 0 { format!("{stem}.{name}.{skin}") } else { format!("{stem}.{name}") };
-            let key = format!("{path}|{m}|{skin}|{:?}", tint.map(|c| (c as f32).to_bits()));
+            // the toolchain wrote one mesh per model mesh and skin: the first copy's colours stay on it
+            let key = format!("{path}|{m}|{skin}");
             let index = match self.mesh_of.get(&key).filter(|_| shared) {
                 Some(i) => *i,
                 None => {
@@ -244,6 +256,7 @@ impl<'a> Writer<'a> {
                         if !wanted[d].0.is_empty() {
                             // the toolchain's colour is the copy's tint times the draw call's
                             let t = [0, 1, 2].map(|k| tint[k] * f64::from(wanted[d].1[k]));
+                            self.alpha = f64::from(wanted[d].2);
                             p["material"] = json!(self.material(&wanted[d].0, t));
                         }
                         prims.push(p);
@@ -273,7 +286,7 @@ fn file_stem(path: &str) -> String {
 }
 
 /// A scene object's rows, its model path and tint (0-1), from the world node's tree.
-fn object(kv: &kv3::Block, o: &kv3::Node) -> Option<(String, [[f32; 4]; 3], [f64; 3])> {
+fn object(kv: &kv3::Block, o: &kv3::Node) -> Option<(String, [[f32; 4]; 3], [f64; 4])> {
     let path = text(o.get("m_renderableModel"));
     if path.is_empty() {
         return None;
@@ -284,7 +297,7 @@ fn object(kv: &kv3::Block, o: &kv3::Node) -> Option<(String, [[f32; 4]; 3], [f64
         m[r] = floats::<4>(kv, Some(row))?;
     }
     let t = floats::<4>(kv, o.get("m_vTintColor")).unwrap_or([1.0; 4]);
-    Some((path, m, [f64::from(t[0]), f64::from(t[1]), f64::from(t[2])]))
+    Some((path, m, [f64::from(t[0]), f64::from(t[1]), f64::from(t[2]), f64::from(t[3])]))
 }
 
 /// The world node `vwnod` and the entity `lumps` (the world's own, `default_ents` among them) as a
@@ -306,6 +319,7 @@ pub fn export(vwnod: &[u8], lumps: &[Vec<u8>], read: &dyn Fn(&str) -> Option<Vec
             files: vec![],
         },
         tinted: HashMap::new(),
+        alpha: 1.0,
         models: HashMap::new(),
         meshes: vec![],
         nodes: vec![],
@@ -314,7 +328,8 @@ pub fn export(vwnod: &[u8], lumps: &[Vec<u8>], read: &dyn Fn(&str) -> Option<Vec
         ibm: HashMap::new(),
     };
     for o in items(kv.root.get("m_sceneObjects")) {
-        let Some((path, rows, tint)) = object(&kv, o) else { continue };
+        let Some((path, rows, tint4)) = object(&kv, o) else { continue };
+        let tint = [tint4[0], tint4[1], tint4[2]];
         let path = format!("{}", path.trim_end_matches("_c"));
         w.place_model(&path, &file_stem(&path), &matrix_of(&rows), tint, 0, true);
     }
@@ -350,9 +365,10 @@ pub fn export(vwnod: &[u8], lumps: &[Vec<u8>], read: &dyn Fn(&str) -> Option<Vec
             let Some(mut p) = w.draw(&path, m, d) else { continue };
             let vmat = w.models[&path].as_ref().map(|p| {
                 let draw = &p.model.meshes[m].draws[d];
-                (p.model.material(&draw.material, 0).to_string(), draw.tint)
+                (p.model.material(&draw.material, 0).to_string(), draw.tint, draw.alpha)
             });
-            if let Some((v, dt)) = vmat.filter(|v| !v.0.is_empty()) {
+            if let Some((v, dt, da)) = vmat.filter(|v| !v.0.is_empty()) {
+                w.alpha = f64::from(da);
                 p["material"] = json!(w.material(&v, [0, 1, 2].map(|k| t[k] * f64::from(dt[k]))));
             }
             let mesh = w.mesh(&format!("{stem}_fragment{}", draw + 1), vec![p]);
@@ -413,6 +429,7 @@ impl Writer<'_> {
 pub struct Entity {
     pub model: String,
     pub tint: [f64; 3],
+    pub alpha: f64,
     pub placed: crate::map_layers::Placed,
 }
 
@@ -451,7 +468,9 @@ pub fn entities(lumps: &[Vec<u8>]) -> Vec<Entity> {
                 Some(_) => v.get("skin").and_then(|n| kv.number_of(n)).unwrap_or(0.0),
                 None => 0.0,
             };
+            let amount = nums(&kv, v.get("renderamt")).first().map_or(1.0, |a| (a / 255.0).clamp(0.0, 1.0));
             out.push(Entity {
+                alpha: amount,
                 tint: if tint.len() >= 3 { [tint[0], tint[1], tint[2]] } else { [255.0; 3] },
                 placed: crate::map_layers::Placed {
                     stem: file_stem(&model).to_lowercase(),
