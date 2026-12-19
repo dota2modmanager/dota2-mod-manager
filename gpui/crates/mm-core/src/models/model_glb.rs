@@ -187,7 +187,8 @@ pub fn cube_at(root: &Path, texture: &str) -> Option<PathBuf> {
 
 /// A sheet's pictures in a texture's extra data (type 2, version 8): each sequence's number, and
 /// per frame the pixel box of its picture as a texture holds it (left, top, right, bottom, edges
-/// included, the first of the frame's two boxes: the one cut to the drawn part).
+/// included, the first of the frame's two boxes: the one cut to the drawn part). The frames of a
+/// sequence follow each other, 12 bytes each; the boxes are kept apart from them.
 fn sheet_boxes(file: &[u8], width: u32, height: u32) -> Option<Vec<(u32, Vec<[u32; 4]>)>> {
     const SHEET: u32 = 2;
     let head = crate::resource::data_block(file).ok()?;
@@ -210,12 +211,15 @@ fn sheet_boxes(file: &[u8], width: u32, height: u32) -> Option<Vec<(u32, Vec<[u3
             let mut p = rec + 8 + word(rec + 8)? as usize;
             let mut boxes = Vec::new();
             for _ in 0..frames.min(4096) {
+                // a frame is its display time, then where its pictures lie (counted from that
+                // word) and how many; the first picture is the one cut to the drawn part
+                let at = p + 4 + word(p + 4)? as usize;
                 let edge = |k: usize, size: u32| {
-                    let v = (float(p + 12 + k * 4)? * size as f32).floor();
+                    let v = (float(at + k * 4)? * size as f32).floor();
                     (v >= 0.0).then_some((v as u32).min(size.saturating_sub(1)))
                 };
                 boxes.push([edge(0, width)?, edge(1, height)?, edge(2, width)?, edge(3, height)?]);
-                p += 44;
+                p += 12;
             }
             out.push((id, boxes));
         }
@@ -241,11 +245,20 @@ fn keep_sprites(
         let one = (|| -> Result<(), String> {
             std::fs::create_dir_all(base.parent().ok_or("no folder")?).map_err(|e| e.to_string())?;
             let name = base.file_name().ok_or("no name")?.to_string_lossy().into_owned();
+            // a cube map is six pictures, one per face, as cube_at joins them
+            if let Ok(faces) = crate::vtex_decode::cube_faces(&file) {
+                for (face, pic) in crate::png_strip::CUBE_FACES.iter().zip(&faces) {
+                    let png = crate::png_strip::encode_png(pic.width, pic.height, &pic.pixels);
+                    std::fs::write(base.with_file_name(format!("{name}_{face}.png")), png).map_err(|e| e.to_string())?;
+                }
+                return Ok(());
+            }
             let pic = crate::vtex_decode::rgba_of(&file)?;
             let mut frames = 0;
             for (id, boxes) in sheet_boxes(&file, pic.width, pic.height).unwrap_or_default() {
                 for (n, [l, t, r, b]) in boxes.iter().copied().enumerate() {
-                    if r < l || b < t {
+                    // a frame drawn from the same box as the one before it is not written again
+                    if r < l || b < t || (n > 0 && boxes[n - 1] == [l, t, r, b]) {
                         continue;
                     }
                     let (w, h) = ((r - l + 1) as usize, (b - t + 1) as usize);
@@ -933,4 +946,143 @@ mod tests {
         assert_eq!(model_file("models/../x.vmdl"), None);
         assert_eq!(model_file("models/a b.vmdl"), None);
     }
+    fn game_pak() -> Option<(std::path::PathBuf, crate::vpk::Index)> {
+        let game = std::path::Path::new(&std::env::var("MM_GAME_DIR").ok()?).join("dota").join("pak01_dir.vpk");
+        let ix = crate::vpk::Index::open(&game).ok()?;
+        Some((game, ix))
+    }
+
+    /// Picks textures of the kinds that need a look against the toolchain (cubes, sheets with
+    /// several frames in a sequence, the rare formats), up to MM_CMP_PER (4) of each, one path a
+    /// line into MM_CMP_LIST. With MM_GAME_DIR.
+    #[test]
+    #[ignore]
+    fn find_textures_of_the_rare_kinds() {
+        let (Some((_, ix)), Ok(list)) = (game_pak(), std::env::var("MM_CMP_LIST")) else { return };
+        let per: usize = std::env::var("MM_CMP_PER").ok().and_then(|v| v.parse().ok()).unwrap_or(4);
+        let mut found: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+        let mut paths: Vec<String> = ix.paths().filter(|p| p.ends_with(".vtex_c")).map(String::from).collect();
+        paths.sort();
+        for p in paths.into_iter().filter(|p| {
+            p.starts_with("materials/") && ["/particle", "cube", "skybox", "sheet"].iter().any(|k| p.contains(k))
+        }) {
+            let Ok(Some(buf)) = ix.read(&p) else { continue };
+            let Ok(head) = crate::resource::data_block(&buf) else { continue };
+            if head.len() < 40 {
+                continue;
+            }
+            let (format, flags) = (head[26], u16::from_le_bytes([head[2], head[3]]));
+            let mut kinds: Vec<String> = Vec::new();
+            if flags & 0x10 != 0 {
+                kinds.push(format!("cube-{format}"));
+            }
+            if matches!(format, 15 | 17 | 19 | 21 | 27) {
+                kinds.push(format!("format-{format}"));
+            }
+            let w = u16::from_le_bytes([head[20], head[21]]) as u32;
+            let h = u16::from_le_bytes([head[22], head[23]]) as u32;
+            if let Some(seqs) = super::sheet_boxes(&buf, w, h) {
+                if seqs.iter().any(|(_, b)| b.len() > 1) {
+                    kinds.push("sheet-frames".into());
+                } else if seqs.len() > 1 {
+                    kinds.push("sheet-single".into());
+                }
+            }
+            for k in kinds {
+                let v = found.entry(k).or_default();
+                if v.len() < per && w <= 2048 {
+                    v.push(p.clone());
+                }
+            }
+        }
+        let text: Vec<String> =
+            found.iter().flat_map(|(k, v)| v.iter().map(move |p| format!("{k} {}", p.strip_suffix("_c").unwrap_or(p)))).collect();
+        std::fs::write(list, text.join("\n")).unwrap();
+    }
+
+    /// The textures listed in MM_CMP_LIST (kind and path a line) written by keep_sprites and by the
+    /// toolchain: the file names each leaves, and the largest difference in a channel where both
+    /// leave the same name. With MM_GAME_DIR and MM_VRF_EXE.
+    #[test]
+    #[ignore]
+    fn sprites_match_what_the_toolchain_writes() {
+        let (Some((pak, ix)), Ok(exe), Ok(list)) = (game_pak(), std::env::var("MM_VRF_EXE"), std::env::var("MM_CMP_LIST")) else { return };
+        let lines: Vec<(String, String)> = std::fs::read_to_string(list)
+            .unwrap()
+            .lines()
+            .filter_map(|l| l.split_once(' ').map(|(a, b)| (a.to_string(), b.to_string())))
+            .collect();
+        let base = std::env::temp_dir().join(format!("mm-sprites-cmp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let theirs = base.join("vrf");
+        let ours = base.join("own");
+        std::fs::create_dir_all(&theirs).unwrap();
+        for (kind, t) in &lines {
+            let one = theirs.join(t.replace('/', "_"));
+            std::fs::create_dir_all(&one).unwrap();
+            // one picture is written to the path itself, several into a folder of that name
+            let target = one.join("x");
+            let args: Vec<String> = ["-i", &pak.to_string_lossy(), "-o", &target.to_string_lossy(), "-d", "-f", &format!("{t}_c")]
+                .map(String::from)
+                .to_vec();
+            let r = crate::vrf::run(&exe, &args);
+            if target.is_file() {
+                let head = std::fs::read(&target).map(|b| b.get(..4).map(<[u8]>::to_vec).unwrap_or_default()).unwrap_or_default();
+                let ext = match head.as_slice() {
+                    [0xff, 0xd8, ..] => "jpg",
+                    [0x89, b'P', ..] => "png",
+                    _ => "exr",
+                };
+                let name = t.rsplit('/').next().unwrap_or(t).strip_suffix(".vtex").unwrap_or(t);
+                std::fs::rename(&target, one.join(format!("{name}.{ext}"))).unwrap();
+            }
+            let read = |p: &str| ix.read(p).ok().flatten();
+            let own = ours.join(t.replace('/', "_"));
+            let made = super::keep_sprites(&own, std::slice::from_ref(t), &read, |w, e| eprintln!("  {w}: {e}"));
+            let files = |dir: &std::path::Path| -> std::collections::BTreeMap<String, std::path::PathBuf> {
+                let mut out = std::collections::BTreeMap::new();
+                let mut stack = vec![dir.to_path_buf()];
+                while let Some(d) = stack.pop() {
+                    for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+                        let p = e.path();
+                        if p.is_dir() {
+                            stack.push(p);
+                        } else if p.extension().is_some_and(|x| x == "png" || x == "jpg") {
+                            out.insert(p.file_name().unwrap().to_string_lossy().into_owned(), p);
+                        }
+                    }
+                }
+                out
+            };
+            let (a, b) = (files(&own), files(&one));
+            let stem = |n: &String| n.rsplit_once('.').map_or(n.clone(), |(s, _)| s.to_string());
+            let b_by_stem: std::collections::BTreeMap<String, &std::path::PathBuf> = b.iter().map(|(n, p)| (stem(n), p)).collect();
+            let mut worst = 0u8;
+            let mut sized = 0;
+            let mut same = 0;
+            for (n, p) in &a {
+                let Some(q) = b_by_stem.get(&stem(n)) else { continue };
+                let (x, y) = (image::open(p).unwrap().into_rgba8(), image::open(q).unwrap().into_rgba8());
+                if x.dimensions() != y.dimensions() {
+                    sized += 1;
+                    eprintln!("    {n}: ours {:?} vrf {:?}", x.dimensions(), y.dimensions());
+                    continue;
+                }
+                same += 1;
+                worst = worst.max(x.as_raw().iter().zip(y.as_raw()).map(|(u, v)| u.abs_diff(*v)).max().unwrap_or(0));
+            }
+            let only_ours: Vec<&String> = a.keys().filter(|n| !b_by_stem.contains_key(&stem(n))).collect();
+            let only_vrf: Vec<&String> = b.keys().filter(|n| !a.keys().any(|m| stem(m) == stem(n))).collect();
+            eprintln!(
+                "{kind} {t}: made {made}, vrf {:?}; files ours {} vrf {}; same size {same} (max diff {worst}), other size {sized}; only ours {:?}; only vrf {:?}",
+                r.is_ok(),
+                a.len(),
+                b.len(),
+                &only_ours[..only_ours.len().min(4)],
+                &only_vrf[..only_vrf.len().min(4)]
+            );
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
 }

@@ -19,6 +19,7 @@ const JPEG_RGBA8888: u8 = 15;
 const PNG_RGBA8888: u8 = 16;
 const JPEG_DXT5: u8 = 17;
 const PNG_DXT5: u8 = 18;
+const RGBA16161616F: u8 = 10;
 const BC6H: u8 = 19;
 const BC7: u8 = 20;
 const ATI2N: u8 = 21;
@@ -51,6 +52,7 @@ fn layout(format: u8) -> Result<(usize, usize), String> {
         I8 => (1, 1),
         IA88 => (1, 2),
         RGBA8888 | BGRA8888 => (1, 4),
+        RGBA16161616F => (1, 8),
         _ => return Err(format!("texture format {format} is not read here")),
     })
 }
@@ -151,6 +153,21 @@ fn picture_inside(bytes: &[u8], width: usize, height: usize) -> Result<Vec<u8>, 
 
 /// The largest mip of the texture as RGBA.
 pub fn rgba_of(file: &[u8]) -> Result<Rgba, String> {
+    layer_of(file, 0)
+}
+
+/// The six faces of a cube map, the largest mip of each, in the order the file keeps them (the
+/// order of png_strip::CUBE_FACES); an error for a texture that is not a cube.
+pub fn cube_faces(file: &[u8]) -> Result<Vec<Rgba>, String> {
+    let head = resource::data_block(file).map_err(|e| e.to_string())?;
+    if u16_at(head, 2)? & CUBE == 0 {
+        return Err("not a cube map".into());
+    }
+    (0..6).map(|face| layer_of(file, face)).collect()
+}
+
+/// One layer (a cube's face) of the largest mip.
+fn layer_of(file: &[u8], layer: usize) -> Result<Rgba, String> {
     let head = resource::data_block(file).map_err(|e| e.to_string())?;
     if head.len() < 40 {
         return Err("texture header cut short".into());
@@ -171,7 +188,7 @@ pub fn rgba_of(file: &[u8]) -> Result<Rgba, String> {
     } else {
         &bytes[..full]
     };
-    let bytes = &bytes[..flat.min(bytes.len())];
+    let bytes = bytes.get(layer * flat..(layer + 1) * flat).ok_or("the layer is cut short")?;
     let (side, block) = layout(format)?;
     let mut pixels = vec![0u8; width * height * 4];
     if side == 1 {
@@ -180,6 +197,10 @@ pub fn rgba_of(file: &[u8]) -> Result<Rgba, String> {
                 I8 => [px[0], px[0], px[0], 255],
                 IA88 => [px[0], px[0], px[0], px[1]],
                 BGRA8888 => [px[2], px[1], px[0], px[3]],
+                RGBA16161616F => {
+                    let c = |k: usize| (half(u16::from_le_bytes([px[k * 2], px[k * 2 + 1]])).clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+                    [c(0), c(1), c(2), c(3)]
+                }
                 _ => [px[0], px[1], px[2], px[3]],
             });
         }
