@@ -547,6 +547,14 @@ impl Flock {
     }
 
     /// Hands over the particles as they are now, kind by kind and group by group.
+    /// None of its models drawn: an effect taken away or out of view.
+    pub fn empty(&self, give: &mut dyn FnMut(Filled) -> Result<()>) -> Result<()> {
+        for spot in self.kinds.iter().flat_map(|k| &k.spots) {
+            give(Filled { draws: spot.draws.clone(), count: 0, buffers: Vec::new() })?;
+        }
+        Ok(())
+    }
+
     pub fn fill(&self, ps: &[Particle], s: &Scope, give: &mut dyn FnMut(Filled) -> Result<()>) -> Result<()> {
         let (there, seed) = (self.strength.now(s) > 0.0, s.node().seed);
         for (i, kind) in self.kinds.iter().enumerate() {

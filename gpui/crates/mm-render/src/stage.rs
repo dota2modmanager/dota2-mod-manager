@@ -194,6 +194,11 @@ impl Stage {
 
     /// Set 3, binding 1, for a picture of `size` drawn in its part `viewport` (x, y, width, height).
     pub fn view(&self, size: [f32; 2], viewport: [f32; 4], faces: [u32; 2], seconds: f32) -> Vec<u8> {
+        self.view_near(size, viewport, faces, seconds, NEAR)
+    }
+
+    /// The same with a near plane of its own: the map's particles share the map's depth.
+    pub fn view_near(&self, size: [f32; 2], viewport: [f32; 4], faces: [u32; 2], seconds: f32, near: f32) -> Vec<u8> {
         let Camera { position: eye, fov, far, .. } = self.camera;
         let [front, right, up] = self.camera.axes();
         let back = front.map(|v| -v);
@@ -202,12 +207,12 @@ impl Stage {
         let place: Matrix = [turn(0), turn(1), turn(2), [-dot(eye, right), -dot(eye, up), -dot(eye, back), 1.0]];
 
         let zoom = 1.0 / (f64::from(fov).to_radians() / 2.0).tan() as f32;
-        let depth = far / (NEAR - far);
+        let depth = far / (near - far);
         let lens: Matrix = [
             [zoom * viewport[3] / viewport[2], 0.0, 0.0, 0.0],
             [0.0, zoom, 0.0, 0.0],
             [0.0, 0.0, depth, -1.0],
-            [0.0, 0.0, depth * NEAR, 0.0],
+            [0.0, 0.0, depth * near, 0.0],
         ];
         // the shader takes the camera's place away from a point before this matrix, so it only turns
         let onto = times(&turned, &lens);
@@ -222,13 +227,13 @@ impl Stage {
         put(&mut out, 320, &viewport);
         put(&mut out, 336, &[1.0 / viewport[2], 1.0 / viewport[3], size[0], size[1]]);
         put(&mut out, 352, &[1.0 / size[0], 1.0 / size[1]]);
-        put(&mut out, 368, &[0.0, 1.0, NEAR, far]);
+        put(&mut out, 368, &[0.0, 1.0, near, far]);
         put(&mut out, 384, &away);
         put(&mut out, 400, &[seconds]);
         put(&mut out, 416, &eye);
         put(&mut out, 432, &up);
         put(&mut out, 448, &[front[0], front[1], front[2], 1.0]);
-        put(&mut out, 464, &[far * NEAR, far - NEAR, -far]);
+        put(&mut out, 464, &[far * near, far - near, -far]);
         put(&mut out, 480, &faces.map(|v| v as f32));
         put(&mut out, 528, &[1.0 / size[0], 1.0 / size[1], viewport[2] / size[0], viewport[3] / size[1]]);
         put(&mut out, 544, &away);

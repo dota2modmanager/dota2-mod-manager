@@ -352,8 +352,25 @@ fn map(glb: &Path, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
     let lights = game.map(mm_core::owner_preview3d::map_light_of);
     let started = Instant::now();
     let bytes = std::fs::read(glb)?;
-    let mut viewer = MapViewer::open(Arc::new(Gpu::open()?), &bytes)?;
-    println!("opened in {} ms, {} draws", started.elapsed().as_millis(), viewer.draws());
+    // the map's standing effects need the game's files and its shaders
+    let packs = match game {
+        Some(g) if std::env::var_os("MM_MAP_NO_FX").is_none() => Some((
+            Index::open(&g.join("dota/pak01_dir.vpk"))?,
+            Index::open(&g.join("core/pak01_dir.vpk"))?,
+            Index::open(&g.join("dota/shaders_vulkan_dir.vpk"))?,
+            std::fs::read(g.join("bin/win64/materialsystem2.dll"))?,
+        )),
+        _ => None,
+    };
+    let game_read = |p: &str| packs.as_ref().and_then(|(pak, engine, ..)| [pak, engine].into_iter().find_map(|m| m.read(p).ok().flatten()));
+    let shader_read = |p: &str| packs.as_ref().and_then(|(.., s, _)| s.read(p).ok().flatten());
+    let files = packs.as_ref().map(|(.., dll)| Files { game: &game_read, shaders: &shader_read, material_system: dll });
+    let placed = lights.as_ref().map(|l| &l["plain"]["world_effects"]);
+    let mut viewer = MapViewer::open_with_effects(Arc::new(Gpu::open()?), &bytes, files.as_ref().zip(placed))?;
+    println!("opened in {} ms, {} draws, effects {:?}", started.elapsed().as_millis(), viewer.draws(), viewer.effect_counts());
+    for (why, n) in viewer.effects_undrawn().into_iter().flatten() {
+        println!("  {n} effects' renderers not drawn: {why}");
+    }
     if let Some(lights) = lights {
         viewer.light(lights.get(weather).unwrap_or(&lights["plain"]));
     }

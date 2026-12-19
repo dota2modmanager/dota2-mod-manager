@@ -36,7 +36,7 @@ const WORLD_MIN: [f32; 2] = [-8448.0, -9472.0];
 const WORLD_MAX: [f32; 2] = [8448.0, 8448.0];
 /// The height of the lanes, in the game's units: where the camera looks before the ground is known.
 const GROUND: f32 = 128.0;
-const NEAR: f32 = 1.0;
+pub(crate) const NEAR: f32 = 1.0;
 
 /// A corner: position, normal (snorm8 × 4), first UV, the copy's tint (unorm8 × 4).
 const CORNER: usize = 28;
@@ -1305,6 +1305,8 @@ pub struct MapViewer {
     /// The materials asked to be hidden, before the live mode's own.
     asked: BTreeSet<String>,
     live: Option<Live>,
+    /// The map's standing effects, when it was opened with the game's files.
+    fx: Option<crate::map_fx::MapFx>,
 }
 
 /// The live mode (MM_MAP_LIVE=<folder>): the shaders are read from MM_MAP_SHADERS and the map is
@@ -1376,7 +1378,19 @@ impl Shadows {
 impl MapViewer {
     /// The light copy of the map (decor:map's bytes) on the GPU.
     pub fn open(gpu: Arc<Gpu>, glb: &[u8]) -> Result<MapViewer> {
-        let built = build(glb)?;
+        MapViewer::open_with_effects(gpu, glb, None)
+    }
+
+    /// The same with the map's standing effects: the game's files to read them and the shaders
+    /// they are drawn by, and the plain look's `world_effects`.
+    pub fn open_with_effects(gpu: Arc<Gpu>, glb: &[u8], effects: Option<(&crate::assembly::Files, &Value)>) -> Result<MapViewer> {
+        let mut built = build(glb)?;
+        let mut fx = None;
+        if let Some((files, list)) = effects {
+            let (scene, made) = crate::map_fx::add(files, std::mem::take(&mut built.scene), list)?;
+            built.scene = scene;
+            fx = Some(made);
+        }
         let renderer = Renderer::new(gpu.clone(), &built.scene, 4)?;
         drop(built.scene);
         let live = std::env::var_os("MM_MAP_LIVE").map(|folder| Live {
@@ -1401,6 +1415,7 @@ impl MapViewer {
             water: built.water,
             asked: BTreeSet::new(),
             live,
+            fx,
         })
     }
 
@@ -1427,6 +1442,8 @@ impl MapViewer {
             live.shaders = newest;
             let built = build(&live.glb)?;
             self.renderer = Renderer::new(live.gpu.clone(), &built.scene, 4)?;
+            // its effects were in the scene it took the place of
+            self.fx = None;
             self.shadows.renderer = Renderer::new(live.gpu.clone(), &built.sun, 1)?;
             self.shadows.made = None;
             self.size = (16, 16);
@@ -1543,6 +1560,9 @@ impl MapViewer {
                 self.shadows.renderer.set_instances(j, n);
             }
         }
+        if let Some(fx) = self.fx.as_mut() {
+            fx.hide(hidden);
+        }
         self.hidden = hidden.clone();
         // what is taken away casts no shadow
         self.shadows.made = None;
@@ -1568,7 +1588,20 @@ impl MapViewer {
         }
         let shadow = self.shadows.made.as_ref().map(|(_, m)| m);
         self.renderer.set_buffer(VIEW, &shot.view(&lit, self.clouds, shadow, self.water.as_ref(), &self.locals))?;
+        if let Some(fx) = self.fx.as_mut() {
+            fx.step(&mut self.renderer, shot)?;
+        }
         self.renderer.render()
+    }
+
+    /// Why some of the map's effects draw nothing, and how many of each.
+    pub fn effects_undrawn(&self) -> Option<&BTreeMap<String, usize>> {
+        self.fx.as_ref().map(crate::map_fx::MapFx::undrawn)
+    }
+
+    /// How many standing effects the map has, and how many ran in the last frame.
+    pub fn effect_counts(&self) -> (usize, usize) {
+        self.fx.as_ref().map_or((0, 0), crate::map_fx::MapFx::counts)
     }
 }
 

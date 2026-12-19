@@ -234,6 +234,14 @@ struct Running {
     blobs: Vec<(usize, Blob)>,
     /// The colour of the gem it goes by.
     gem: Option<[f64; 3]>,
+    /// Where one placed on the map stands (its point 0), in place of the hero's origin.
+    placed: Option<Place>,
+    /// Whether it runs and is drawn: a map's effect far from the camera is neither.
+    active: bool,
+    /// Taken away, near or not.
+    off: bool,
+    /// Whether it has run since it was made or came back into view, so it is not seen starting.
+    warm: bool,
 }
 
 /// The effects of everything worn.
@@ -246,6 +254,11 @@ pub struct Effects {
     cards: Vec<u8>,
     /// How far the stage was turned at the last update, in radians.
     turned: f64,
+    /// The effects drawn together, each list one effect's copies (the map's: a flame on every
+    /// lamp), which share one draw for each of their renderers; empty for each drawn alone.
+    groups: Vec<Vec<usize>>,
+    /// The cards of a group, put together.
+    joined: Vec<u8>,
 }
 
 /// The pixel-visibility probes asked for across all effects in one frame.
@@ -454,7 +467,9 @@ impl Effects {
             let children = if split && *by > 0 { (1..count).map(own).collect() } else { Vec::new() };
             let drivers = root_drivers;
             let gem = fx.def["path"].as_str().and_then(|path| gem_point(gems, path));
-            out.running.push(Running { effect, by: *by, drivers, children, cards, flocks, cables, blobs, gem });
+            let (placed, active, off, warm) = (None, true, false, true);
+            let running = Running { effect, by: *by, drivers, children, cards, flocks, cables, blobs, gem, placed, active, off, warm };
+            out.running.push(running);
         }
         out
     }
@@ -479,15 +494,39 @@ impl Effects {
     }
 
     /// Gives every card its place in the scene. One that cannot be drawn is left out and counted.
+    /// Draws the copies of an effect together: `keys` names each effect, the same name for its
+    /// copies. Before assemble.
+    pub fn group_alike(&mut self, keys: &[String]) {
+        let mut by: HashMap<&str, usize> = HashMap::new();
+        self.groups.clear();
+        for (i, key) in keys.iter().enumerate().take(self.running.len()) {
+            let alike = |g: &Vec<usize>| self.running[g[0]].cards.len() == self.running[i].cards.len();
+            match by.get(key.as_str()).copied().filter(|&g| alike(&self.groups[g])) {
+                Some(g) => self.groups[g].push(i),
+                None => {
+                    by.insert(key, self.groups.len());
+                    self.groups.push(vec![i]);
+                }
+            }
+        }
+    }
+
     pub(crate) fn assemble(&mut self, a: &mut Assembly) {
-        for running in &mut self.running {
-            for drawn in &mut running.cards {
-                let room = running.effect.world.nodes[drawn.system].max;
-                match a.card(&drawn.card, room) {
-                    Ok(spot) => drawn.spot = Some(spot),
+        let groups: Vec<Vec<usize>> = if self.groups.is_empty() {
+            (0..self.running.len()).map(|i| vec![i]).collect()
+        } else {
+            self.groups.clone()
+        };
+        for g in &groups {
+            for k in 0..self.running[g[0]].cards.len() {
+                let room: usize = g.iter().map(|&i| self.running[i].effect.world.nodes[self.running[i].cards[k].system].max).sum();
+                match a.card(&self.running[g[0]].cards[k].card, room) {
+                    Ok(spot) => g.iter().for_each(|&i| self.running[i].cards[k].spot = Some(spot)),
                     Err(e) => *self.undrawn.entry(e.to_string()).or_default() += 1,
                 }
             }
+        }
+        for running in &mut self.running {
             for (system, flock) in &mut running.flocks {
                 let room = running.effect.world.nodes[*system].max;
                 if let Err(e) = flock.assemble(a, room) {
@@ -507,6 +546,63 @@ impl Effects {
                 }
             }
         }
+    }
+
+    /// Stands the `i`th where the map placed it: at `at` (inches), turned by the game's pitch, yaw
+    /// and roll in degrees.
+    pub fn place(&mut self, i: usize, at: [f64; 3], turn: [f64; 3]) {
+        if let Some(r) = self.running.get_mut(i) {
+            let [p, y, rl] = turn.map(f64::to_radians);
+            r.placed = Some(Place { at: v3(at[0], at[1], at[2]), turn: Quat::angles(p, y, rl) });
+            r.warm = false;
+        }
+    }
+
+    /// Goes on by a time for the map's placed effects: those `near` says are close run and are
+    /// drawn, the rest wait undrawn. One that comes into view first runs `warm_up` seconds, as the
+    /// game's have been running all along.
+    pub fn update_placed(&mut self, seconds: f64, near: impl Fn([f64; 3]) -> bool, warm_up: f64) {
+        const STEP: f64 = 1.0 / 15.0;
+        for r in &mut self.running {
+            let Some(at) = r.placed else { continue };
+            r.active = !r.off && near([at.at.x, at.at.y, at.at.z]);
+            if !r.active {
+                r.warm = false;
+                continue;
+            }
+            let world = &mut r.effect.world;
+            world.points.clear();
+            world.points.insert(0, at);
+            for d in &r.drivers {
+                world.points.insert(d.point, at);
+            }
+            if !r.warm {
+                r.warm = true;
+                let mut left = warm_up;
+                while left > 0.0 {
+                    r.effect.update(STEP.min(left));
+                    left -= STEP;
+                }
+            }
+            r.effect.update(seconds);
+        }
+    }
+
+    /// Takes the `i`th away, or brings it back.
+    pub fn set_off(&mut self, i: usize, off: bool) {
+        if let Some(r) = self.running.get_mut(i) {
+            r.off = off;
+        }
+    }
+
+    /// How many effects there are.
+    pub fn len(&self) -> usize {
+        self.running.len()
+    }
+
+    /// How many of the effects run now.
+    pub fn active(&self) -> usize {
+        self.running.iter().filter(|r| r.active).count()
     }
 
     /// Updates the camera position read by `PVEC_TYPE_CLOSEST_CAMERA_POSITION`.
@@ -614,9 +710,40 @@ impl Effects {
 
     fn fill(&mut self, mut give: impl FnMut(Filled) -> Result<()>) -> Result<()> {
         let cards = &mut self.cards;
+        if !self.groups.is_empty() {
+            let (running, joined) = (&mut self.running, &mut self.joined);
+            for g in &self.groups {
+                for k in 0..running[g[0]].cards.len() {
+                    let Some(spot) = running[g[0]].cards[k].spot else { continue };
+                    joined.clear();
+                    let (mut count, mut constants) = (0, None);
+                    for &i in g {
+                        let r = &mut running[i];
+                        if !r.active {
+                            continue;
+                        }
+                        let drawn = &r.cards[k];
+                        r.effect.ask(drawn.system, |particles, s| {
+                            count += drawn.card.fill(particles, s, cards);
+                            joined.extend_from_slice(cards);
+                            constants.get_or_insert_with(|| drawn.card.constants(s, spot.tall));
+                        });
+                    }
+                    match &constants {
+                        Some((pixel, vertex)) => give(Filled { spot, count, cards: joined, pixel, vertex })?,
+                        None => give(Filled { spot, count: 0, cards: &[], pixel: &[], vertex: &[] })?,
+                    }
+                }
+            }
+            return Ok(());
+        }
         for r in &mut self.running {
             for drawn in &r.cards {
                 let Some(spot) = drawn.spot else { continue };
+                if !r.active {
+                    give(Filled { spot, count: 0, cards: &[], pixel: &[], vertex: &[] })?;
+                    continue;
+                }
                 r.effect.ask(drawn.system, |particles, s| {
                     let count = drawn.card.fill(particles, s, cards);
                     let (pixel, vertex) = drawn.card.constants(s, spot.tall);
@@ -629,6 +756,12 @@ impl Effects {
 
     fn fill_flocks(&mut self, give: &mut dyn FnMut(flock::Filled) -> Result<()>) -> Result<()> {
         for r in &mut self.running {
+            if !r.active {
+                for (_, flock) in &r.flocks {
+                    flock.empty(give)?;
+                }
+                continue;
+            }
             for (system, flock) in &r.flocks {
                 r.effect.ask(*system, |particles, s| flock.fill(particles, s, give))?;
             }
@@ -646,6 +779,9 @@ impl Effects {
     pub(crate) fn fill_scene(&mut self, scene: &mut Scene) -> Result<()> {
         self.fill(|f| {
             scene.draws[f.spot.draw].instances = f.count;
+            if f.count == 0 {
+                return Ok(());
+            }
             scene.buffers[f.spot.cards][..f.cards.len()].copy_from_slice(f.cards);
             scene.buffers[f.spot.pixel].copy_from_slice(f.pixel);
             scene.buffers[f.spot.vertex].copy_from_slice(f.vertex);

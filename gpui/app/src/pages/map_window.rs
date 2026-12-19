@@ -145,7 +145,9 @@ impl MapUi {
             MapKind::Optimize => self.groups.iter().collect(),
             MapKind::Map => self.groups.iter().chain(&self.opt_groups).collect(),
         };
-        taken.into_iter().filter_map(|g| self.materials.get(g)).flatten().cloned().collect()
+        // a group's standing effects go with it (map_fx.rs hide)
+        let effects = taken.iter().map(|g| format!("{}{g}", mm_render::map_fx::GROUP));
+        taken.iter().filter_map(|g| self.materials.get(*g)).flatten().cloned().chain(effects).collect()
     }
 
     /// Dota's light in the look picked (own map) or the one that stands (Optimization), as the

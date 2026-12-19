@@ -10,4 +10,4 @@ OUT="${MM_DOTA_LIVE:-target/live-dota}/ours"; mkdir -p "$OUT"
 G=$(ls -t "$SANDBOX"/userdata/models3d/*/map/world-*.glb | head -1)
 N=$(awk "BEGIN{print $3*0.0254}"); E=$(awk "BEGIN{print $2*0.0254}")
 MM_MAP_SHADERS=${SH:-crates/mm-render/src/shaders} ./target/live/mm-render map "$G" "$OUT/$1.png" --game "$GAME" \
-  --at "$N,$E" --size 960x540 --zoom "${4:-0.3}" "${@:5}" 2>&1 | grep -v "^opened\|^a frame"
+  --at "$N,$E" --size 960x540 --zoom "${4:-0.3}" "${@:5}" 2>&1 | grep -v "^a frame"

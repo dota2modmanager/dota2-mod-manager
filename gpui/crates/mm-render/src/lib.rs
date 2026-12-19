@@ -20,6 +20,7 @@ mod gpu;
 pub mod library;
 pub mod loadout;
 pub mod map;
+pub mod map_fx;
 pub mod map_light;
 pub mod material;
 pub mod model;

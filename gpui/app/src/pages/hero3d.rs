@@ -553,7 +553,8 @@ impl Workshop {
         Ok(opened)
     }
 
-    /// The map's light copy on the GPU: it needs Vulkan and not the game's shaders.
+    /// The map's light copy on the GPU: it needs Vulkan. Its standing effects (flames, fireflies,
+    /// the river's foam) need the game's shaders too; without them it opens with none.
     fn open_map(&mut self, owner: &mm_core::owner::Owner, world: &str) -> Result<Opened, String> {
         let started = Instant::now();
         if self.gpu.is_none() {
@@ -562,9 +563,34 @@ impl Workshop {
         }
         let gpu = self.gpu.clone().ok_or("closed")?;
         let bytes = mm_core::owner_preview3d::map_world(owner, world)?;
-        let viewer = mm_render::map::MapViewer::open(gpu, &bytes).map_err(|e| e.to_string())?;
         let lights = mm_core::owner_preview3d::map_light(owner);
-        log::info!("render3d: map {world} opened in {} ms, {} draws", started.elapsed().as_millis(), viewer.draws());
+        if let Err(e) = self.prepare(owner) {
+            log::warn!("render3d: the map's effects are off: {e}");
+        }
+        let game = owner.core().game();
+        let pak = game.and_then(|g| mm_core::vpk_shared::shared_index(&g.join("dota").join("pak01_dir.vpk")).ok());
+        let viewer = match (self.shop.as_ref(), pak) {
+            (Some(shop), Some(pak)) => {
+                let files = mm_render::assembly::Files {
+                    game: &|p| pak.read(p).ok().flatten().or_else(|| shop.engine(p)),
+                    shaders: &|p| shop.shader(p),
+                    material_system: &shop.material_system,
+                };
+                let placed = &lights["plain"]["world_effects"];
+                mm_render::map::MapViewer::open_with_effects(gpu.clone(), &bytes, Some((&files, placed))).or_else(|e| {
+                    log::warn!("render3d: the map's effects failed, opening it without: {e}");
+                    mm_render::map::MapViewer::open(gpu, &bytes)
+                })
+            }
+            _ => mm_render::map::MapViewer::open(gpu, &bytes),
+        }
+        .map_err(|e| e.to_string())?;
+        log::info!(
+            "render3d: map {world} opened in {} ms, {} draws, effects {:?}",
+            started.elapsed().as_millis(),
+            viewer.draws(),
+            viewer.effect_counts()
+        );
         self.map = Some(viewer);
         self.map_light = (lights, None, Some(Instant::now()));
         Ok(Opened {

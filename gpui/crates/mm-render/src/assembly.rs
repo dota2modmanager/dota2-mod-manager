@@ -176,6 +176,13 @@ pub(crate) struct Assembly<'a> {
     pub card_shaders: Vec<(CardSwitches, [usize; 2])>,
 }
 
+impl<'a> Assembly<'a> {
+    /// One that adds to a scene made elsewhere (the map's), its draws sharing `common`.
+    pub(crate) fn onto(files: &'a Files<'a>, library: &'a mut Library, scene: Scene, viewport: [f32; 4]) -> Assembly<'a> {
+        Assembly { files, library, scene, pictures: HashMap::new(), common: vec![], viewport, card_shaders: vec![] }
+    }
+}
+
 fn lacking<T>(what: impl Into<String>) -> Result<T> {
     Err(Error::Scene(what.into()))
 }

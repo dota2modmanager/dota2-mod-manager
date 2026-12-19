@@ -81,8 +81,12 @@ only.
 | `look.py out.png <gx> <gy> [distance]` | a clean shot of one game point: no fog of war, HUD, health bars, cursor or creeps |
 | `win.py <x> <y> [w h]` | moves or resizes the game's windows without focus |
 | `ours.sh <name> <gx> <gy> [zoom] [flags]` | our `mm-render map` frame of the same point, from the window's newest map export |
+| `pair.sh <name> <gx> <gy> [flags]` | both of the above with one camera, by day, side by side in `pair/<name>.png` |
 
-`look.py ref/x.png gx gy` beside `ours.sh x gx gy` is the comparison. `ours.sh` passes extra flags
+`pair.sh x gx gy` is the comparison. Both frames take the player's camera: the game at distance
+1200 and its own fov, ours at zoom 0.5, the same picture. Our other zooms narrow or widen the fov as
+well as the distance (`map.rs` `fov_at`), so a game shot at another distance does not line up with
+them. `look.py` holds the day and turns on everyone's vision, as ours is drawn by day. `ours.sh` passes extra flags
 on to `mm-render map`: `--hide <word>` hides materials whose path holds the word, and
 `--pick x,y` prints the material and game point under a pixel. `SH=<dir>` takes the shaders from
 another folder.
