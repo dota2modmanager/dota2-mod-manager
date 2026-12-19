@@ -20,6 +20,7 @@ pub mod model_attachments;
 pub mod model_bodygroups;
 pub mod model_cloth;
 pub mod model_glb;
+pub mod model_glb_native;
 pub mod model_hitboxes;
 pub mod model_loadout;
 pub mod model_merge;

@@ -1,12 +1,13 @@
 //! Models out of the installed game as glTF, for a 3D preview of a hero in the chosen items
 //! (issue #417).
 //!
-//! The Source 2 toolchain (toolchain.rs) turns a compiled model straight out of pak01 into a GLB
-//! with its textures as PNG files beside it, and with the clips asked for. Most of an export is
-//! the program starting, so the models a preview asks for go out in one call.
+//! A model out of pak01 becomes a GLB with its textures as PNG files beside it, and with the clips
+//! asked for (model_glb_native.rs writes it; no program is started). The Source 2 toolchain still
+//! decodes the pictures of particles, the map and the icons.
 //!
-//! The export runs as a child process; a caller waits on it off the main thread. The cache lives
-//! in userData under the game's build: a new build can change any model, so the old cache goes.
+//! A caller waits on an export off the main thread. The cache lives in userData under the game's
+//! build, in a folder named for the writer's version: a new build can change any model, and a new
+//! version of the writer another file, so the old cache goes.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -82,9 +83,6 @@ fn sweep(root: &Path) {
     }
 }
 
-/// A clip name no model has: the bones without any animation.
-const NO_CLIP: &str = "mm-no-clip";
-
 /// Which clips an export keeps: every one, or these (none is the bones alone).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Clips {
@@ -92,33 +90,24 @@ pub enum Clips {
     Some(Vec<String>),
 }
 
-/// The toolchain's arguments for these models out of this archive into this folder.
-pub fn export_args(pak_file: &str, out: &str, files: &[String], clips: &Clips, materials: bool) -> Vec<String> {
-    let s = |x: &str| x.to_string();
-    let mut args = vec![s("-i"), s(pak_file), s("-o"), s(out), s("-d")];
-    match clips {
-        // a body for its clips alone: the window has its pictures already
-        Clips::All => {
-            args.extend([s("-f"), files.join(","), s("--gltf_export_format"), s("glb"), s("--gltf_export_animations")]);
-            if materials {
-                args.push(s("--gltf_export_materials"));
-            }
-        }
-        Clips::Some(list) => {
-            if !files.is_empty() {
-                args.extend([s("-f"), files.join(",")]);
-            }
-            args.extend([s("--gltf_export_format"), s("glb"), s("--gltf_export_materials")]);
-            // the toolchain writes a model's bones only with its clips; a wearable gets a list
-            // that names no clip, so it follows the body's bones without its own animations
-            args.extend([
-                s("--gltf_export_animations"),
-                s("--gltf_animation_list"),
-                if list.is_empty() { s(NO_CLIP) } else { list.join(",") },
-            ]);
-        }
+/// A model's GLB written at `to` with its pictures beside it, the GLB last so that a file there is whole.
+fn write_native(
+    bytes: &[u8],
+    file: &str,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    clips: &Clips,
+    pictures: bool,
+    to: &Path,
+) -> Result<(), String> {
+    let made = crate::model_glb_native::export(bytes, file, read, clips, pictures)?;
+    let dir = to.parent().ok_or("no folder")?;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    for (name, png) in &made.pictures {
+        std::fs::write(dir.join(name), png).map_err(|e| e.to_string())?;
     }
-    args
+    let part = to.with_extension("glb.part");
+    std::fs::write(&part, &made.glb).map_err(|e| e.to_string())?;
+    std::fs::rename(&part, to).map_err(|e| e.to_string())
 }
 
 fn base_of(root: &Path, texture: &str) -> PathBuf {
@@ -330,7 +319,7 @@ impl ModelGlb {
     /// `clips` the animation clips to keep, for the hero's body (wearables follow its bones).
     pub fn glbs(&self, models: &[String], clips: &Clips, materials: bool) -> IndexMap<String, Option<PathBuf>> {
         let mut out: IndexMap<String, Option<PathBuf>> = models.iter().map(|m| (m.clone(), None)).collect();
-        let (Some(game), Some(exe)) = ((self.game)(), (self.vrf)()) else { return out };
+        let Some(game) = (self.game)() else { return out };
         let pak = game.join("dota").join("pak01_dir.vpk");
         // the clips are part of the file: a body with its idle is another cache entry than one without
         let folder = match clips {
@@ -343,7 +332,7 @@ impl ModelGlb {
             }
             Clips::Some(_) => "bones".to_string(),
         };
-        let root = self.build_root(&game).join(folder);
+        let root = self.build_root(&game).join(format!("n{}-{folder}", crate::model_glb_native::VERSION));
         let files: Vec<(String, Option<String>)> = models.iter().map(|m| (m.clone(), model_file(m))).collect();
         let missing = || -> Vec<String> {
             let mut seen = Vec::new();
@@ -358,25 +347,32 @@ impl ModelGlb {
         if !wanted.is_empty() {
             self.export_once(&root, &wanted, |wanted| {
                 let started = Instant::now();
-                // one model alone, the toolchain takes -o for the file itself, not a folder
-                let to = if wanted.len() == 1 { glb_at(&root, &wanted[0]) } else { root.clone() };
-                let made = if wanted.len() == 1 {
-                    to.parent().map(Path::to_path_buf).unwrap_or(root.clone())
-                } else {
-                    root.clone()
-                };
-                let r = std::fs::create_dir_all(&made).map_err(|e| e.to_string()).and_then(|()| {
-                    (self.run)(
-                        &exe,
-                        &export_args(&pak.to_string_lossy(), &to.to_string_lossy(), wanted, clips, materials),
-                    )
+                let r = crate::vpk_shared::shared_index(&pak).map_err(|e| e.to_string()).map(|ix| {
+                    let read = |p: &str| ix.read(p).ok().flatten();
+                    let pictures = materials || !matches!(clips, Clips::All);
+                    wanted
+                        .iter()
+                        .map(|f| {
+                            let made = read(f)
+                                .ok_or_else(|| "not in the game".to_string())
+                                .and_then(|b| write_native(&b, f, &read, clips, pictures, &glb_at(&root, f)));
+                            (f, made)
+                        })
+                        .collect::<Vec<_>>()
                 });
                 match r {
-                    Ok(()) => (self.log)(&format!(
-                        "models 3d: {} exported in {} ms",
-                        wanted.len(),
-                        started.elapsed().as_millis()
-                    )),
+                    Ok(done) => {
+                        for (f, made) in &done {
+                            if let Err(e) = made {
+                                self.error(&format!("models 3d: {f}"), e);
+                            }
+                        }
+                        (self.log)(&format!(
+                            "models 3d: {} exported in {} ms",
+                            done.len(),
+                            started.elapsed().as_millis()
+                        ));
+                    }
                     Err(e) => self.error("models 3d: export", &e),
                 }
             });
@@ -462,7 +458,7 @@ impl ModelGlb {
                 // and the skinned props (the shopkeepers) in their idle's first frame, not their bind pose
                 let pak = game.join("dota").join("pak01_dir.vpk");
                 let paks = crate::vpk::Index::open(&pak).ok();
-                let pose_of = |stem: &str| idle_pose(&self.run, &exe, &pak, paks.as_ref()?, stem, &raw.join("poses"));
+                let pose_of = |stem: &str| idle_pose(paks.as_ref()?, stem);
                 let bytes = crate::map_scene::slim(&world, node.as_deref(), &lumps, &hidden, &swaps, &sets, &pose_of, &own, 256)?;
                 let part = root.join(format!("{}.part", crate::map_scene::LIGHT_FILE));
                 std::fs::write(&part, &bytes).map_err(|e| e.to_string())?;
@@ -513,16 +509,15 @@ impl ModelGlb {
 
     /// `clips`: None for all of them.
     fn loose_clips(&self, root: &Path, model: &str, clips: Option<&[String]>) -> Option<PathBuf> {
-        let exe = (self.vrf)()?;
         let file = model_file(model)?;
         let out = if clips.is_none() {
-            root.join("glb-all")
+            root.join(format!("n{}-glb-all", crate::model_glb_native::VERSION))
         } else if let Some(clips) = clips.filter(|c| !c.is_empty()) {
             let joined: String =
                 clips.join("-").chars().filter(|ch| ch.is_ascii_alphanumeric() || *ch == '_' || *ch == '-').collect();
-            root.join(format!("glb-{joined}"))
+            root.join(format!("n{}-glb-{joined}", crate::model_glb_native::VERSION))
         } else {
-            root.join("glb")
+            root.join(format!("n{}-glb", crate::model_glb_native::VERSION))
         };
         if let Some(found) = found_glb(&out, &file) {
             return Some(found);
@@ -531,29 +526,26 @@ impl ModelGlb {
         if !at.is_file() {
             return None;
         }
+        let pak = (self.game)().and_then(|g| crate::vpk_shared::shared_index(&g.join("dota").join("pak01_dir.vpk")).ok());
+        let source = crate::map_mod_trees::source_of(root);
         self.export_once(&out, std::slice::from_ref(&file), |_| {
-            let to = glb_at(&out, &file);
-            let (from, into) = (at.to_string_lossy().to_string(), to.to_string_lossy().to_string());
-            let args = match clips {
-                Some(c) => export_args(&from, &into, &[], &Clips::Some(c.to_vec()), false),
-                // one file in, so no list of files to pick from it
-                None => [
-                    "-i",
-                    &from,
-                    "-o",
-                    &into,
-                    "-d",
-                    "--gltf_export_format",
-                    "glb",
-                    "--gltf_export_animations",
-                    "--gltf_export_materials",
-                ]
-                .map(String::from)
-                .to_vec(),
+            // the mod's own files first, then the game's
+            let read = |p: &str| {
+                let loose = p.split('/').fold(source.clone(), |q, part| q.join(part));
+                std::fs::read(loose).ok().or_else(|| pak.as_ref()?.read(p).ok().flatten())
             };
-            let r = std::fs::create_dir_all(to.parent().unwrap_or(&out))
+            let all = Clips::All;
+            let some;
+            let kept = match clips {
+                Some(c) => {
+                    some = Clips::Some(c.to_vec());
+                    &some
+                }
+                None => &all,
+            };
+            let r = std::fs::read(&at)
                 .map_err(|e| e.to_string())
-                .and_then(|()| (self.run)(&exe, &args));
+                .and_then(|b| write_native(&b, &file, &read, kept, true, &glb_at(&out, &file)));
             if let Err(e) = r {
                 self.error("models 3d: mod export", &e);
             }
@@ -562,42 +554,23 @@ impl ModelGlb {
     }
 
     /// The GLB of a model in another material set, or None where it has no such set. The model
-    /// is exported with the set made its own (model_skin.rs), alone in a little game folder whose
-    /// gameinfo.gi points at the real game. `bytes`: the model's file out of the archive; `clips`:
+    /// is written with the set made its own (model_skin.rs), its other files the game's. `bytes`: the model's file out of the archive; `clips`:
     /// a wearable's own clips to keep.
     pub fn skinned(&self, model: &str, skin: usize, bytes: Option<&[u8]>, clips: &[String]) -> Option<PathBuf> {
         let game = (self.game)()?;
-        let exe = (self.vrf)()?;
         let file = model_file(model)?;
         let bytes = bytes?;
         let key = crate::js::stringify(&serde_json::json!([skin, clips]), "");
         let hash = hex::encode(Sha1::digest(key.as_bytes()));
-        let root = self.build_root(&game).join("skins").join(&hash[..12]);
+        let root = self.build_root(&game).join(format!("n{}-skins", crate::model_glb_native::VERSION)).join(&hash[..12]);
         if let Some(found) = found_glb(&root, &file) {
             return Some(found);
         }
         let worn = crate::model_skin::with_skin(bytes, skin).filter(|w| w.as_slice() != bytes)?;
+        let pak = crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).ok();
         self.export_once(&root, std::slice::from_ref(&file), |_| {
-            let r = (|| -> Result<(), String> {
-                let folder = root.join("source").join("game").join("mm");
-                let at = file.split('/').fold(folder.clone(), |p, part| p.join(part));
-                std::fs::create_dir_all(at.parent().unwrap_or(&folder)).map_err(|e| e.to_string())?;
-                std::fs::write(&at, &worn).map_err(|e| e.to_string())?;
-                std::fs::write(folder.join("gameinfo.gi"), game_info(&game.join("dota").to_string_lossy()))
-                    .map_err(|e| e.to_string())?;
-                let to = glb_at(&root, &file);
-                std::fs::create_dir_all(to.parent().unwrap_or(&root)).map_err(|e| e.to_string())?;
-                (self.run)(
-                    &exe,
-                    &export_args(
-                        &at.to_string_lossy(),
-                        &to.to_string_lossy(),
-                        &[],
-                        &Clips::Some(clips.to_vec()),
-                        false,
-                    ),
-                )
-            })();
+            let read = |p: &str| pak.as_ref()?.read(p).ok().flatten();
+            let r = write_native(&worn, &file, &read, &Clips::Some(clips.to_vec()), true, &glb_at(&root, &file));
             if let Err(e) = r {
                 self.error("models 3d: skin export", &e);
             }
@@ -859,31 +832,15 @@ type MaterialsByPath = std::collections::BTreeMap<String, crate::map_swaps::Swap
 /// file name `stem`, written by the toolchain into `dir` with its animations, and the first frame
 /// of its `idle` (the `DefaultAnim` the map's shopkeepers name). None when no model has that name
 /// or it will not export.
-fn idle_pose(run: &Run, exe: &Path, pak: &Path, ix: &crate::vpk::Index, stem: &str, dir: &Path) -> Option<crate::map_pose::Pose> {
+fn idle_pose(ix: &crate::vpk::Index, stem: &str) -> Option<crate::map_pose::Pose> {
     let end = format!("/{stem}.vmdl_c");
     let file = ix.paths().find(|p| p.to_lowercase().ends_with(&end))?.to_string();
     if file.contains("..") || file.contains(':') {
         return None;
     }
-    std::fs::create_dir_all(dir).ok()?;
-    let args: Vec<String> = [
-        "-i",
-        &pak.to_string_lossy(),
-        "-f",
-        &file,
-        "-o",
-        &dir.to_string_lossy(),
-        "-d",
-        "--gltf_export_format",
-        "glb",
-        "--gltf_export_animations",
-    ]
-    .iter()
-    .map(|s| s.to_string())
-    .collect();
-    run(exe, &args).ok()?;
-    let glb = std::fs::read(dir.join(file.strip_suffix(".vmdl_c")?).with_extension("glb")).ok()?;
-    crate::map_pose::idle_pose(&glb, "idle")
+    let read = |p: &str| ix.read(p).ok().flatten();
+    let made = crate::model_glb_native::export(&read(&file)?, &file, &read, &Clips::Some(vec!["idle".into()]), false).ok()?;
+    crate::map_pose::idle_pose(&made.glb, "idle")
 }
 
 /// The game's texture `name` written as a PNG into `dir` by the toolchain, from the map's own file
