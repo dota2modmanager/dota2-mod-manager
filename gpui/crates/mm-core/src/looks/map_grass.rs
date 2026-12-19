@@ -209,7 +209,7 @@ pub fn read(b: &[u8]) -> Option<Grass> {
         let n = word(at + NAME)?;
         at += NAME + 4;
         let tiles = b.get(at..at.checked_add(n.checked_mul(TILE)?)?)?;
-        out.push((layer, tiles.chunks_exact(TILE).map(tile).collect::<Option<Vec<_>>>()?));
+        out.push((layer, tiles.as_chunks::<TILE>().0.iter().map(|t| tile(t)).collect::<Option<Vec<_>>>()?));
         at += n * TILE;
     }
     // only the first set: no map has had another
