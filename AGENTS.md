@@ -148,7 +148,7 @@ The native window (`gpui/app`) and its Vulkan renderer (`gpui/crates/mm-render`)
 guides. Read them in this order:
 
 1. `gpui/README.md`: building, test runs, the 3D view's speed.
-2. `gpui/MAP3D.md`: the 3D map's code, what is done and what is next.
+2. `gpui/PLAN.md` and `gpui/MAP3D.md`: where the port and its 3D map stand and what is next.
 3. `gpui/tools/live/README.md`: the live window and the game driven over its console.
 4. `gpui/docs/game-data.md`: where each of the game's numbers is read from.
 5. `gpui/ai/README.md`: the agent setup (subagents, a delegation hook, a headless worker) and the method this port is built with.

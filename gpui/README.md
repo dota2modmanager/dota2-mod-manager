@@ -111,6 +111,7 @@ git log --oneline e0168ae2..main -- src renderer
 
 ## Matching the 3D map to the game
 
+- [PLAN.md](PLAN.md): where the port stands and what is next, including live tools for the hero preview and the interface.
 - [MAP3D.md](MAP3D.md): what the 3D map does, what is next and how a fix is made.
 - [ai/](ai/README.md): the agent setup and working method used on this port (subagents, delegation hook, headless worker, quiet runner).
 - [docs/game-data.md](docs/game-data.md): where the game's numbers are read from (VPK, entities, materials, shaders, RenderDoc).
