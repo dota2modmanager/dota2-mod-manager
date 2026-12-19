@@ -362,6 +362,10 @@ impl Body {
     pub fn scale(&self) -> f64 {
         self.stands.first().map_or(1.0, |m| turned(m, v3(1.0, 0.0, 0.0)).length())
     }
+    /// Where the bone that carries all the others is now, and the way back from where it was made.
+    fn whole_model(&self) -> Option<(&Rows, &Rows)> {
+        Some((self.stands.first()?, self.inverse.first()?))
+    }
     pub fn bone(&self, name: &str) -> Option<usize> {
         let name = name.to_lowercase();
         let of_item = self.worn.as_ref().filter(|_| self.on_item).and_then(|w| w.bones.get(&name));
@@ -742,22 +746,29 @@ impl Scope<'_> {
     /// Where a point of a snapshot is, with rigid (single heaviest bone) or smooth skinning.
     pub fn on_snapshot_with(&self, snapshot: &Snapshot, i: usize, point: i32, rigid: bool) -> V3 {
         let p = &snapshot.points[i];
+        let body = self.world.cp_bodies.get(&point).unwrap_or(&self.world.body);
         if p.weights.is_empty() {
-            return self.point(point).out(p.at);
+            // points whose bones have no name are still the model's: the first control point is a hand
+            // or an eye (the glow of Apocalypse Unbound's head)
+            let whole = body.whole_model().filter(|_| !self.has_point(point));
+            return whole.map_or_else(|| self.point(point).out(p.at), |(now, back)| through(now, through(back, p.at)));
         }
-        self.world.cp_bodies.get(&point).unwrap_or(&self.world.body).held(snapshot, i, rigid)
+        body.held(snapshot, i, rigid)
     }
 
     /// The unit normal of a snapshot point in world space, if the point carries one.
     pub fn on_snapshot_normal(&self, snapshot: &Snapshot, i: usize, point: i32, rigid: bool) -> Option<V3> {
         let p = &snapshot.points[i];
         let n = p.normal.filter(|n| n.squared() > 0.0)?;
-        let turned = if p.weights.is_empty() {
-            self.point(point).turn.turn(n).unit()
+        let body = self.world.cp_bodies.get(&point).unwrap_or(&self.world.body);
+        let way = if !p.weights.is_empty() {
+            body.held_normal(snapshot, i, n, rigid)
+        } else if let Some((now, back)) = body.whole_model().filter(|_| !self.has_point(point)) {
+            turned(now, turned(back, n)).unit()
         } else {
-            self.world.cp_bodies.get(&point).unwrap_or(&self.world.body).held_normal(snapshot, i, n, rigid)
+            self.point(point).turn.turn(n).unit()
         };
-        (turned.squared() > 0.0).then_some(turned)
+        (way.squared() > 0.0).then_some(way)
     }
 }
 

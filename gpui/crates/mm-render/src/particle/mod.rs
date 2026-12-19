@@ -818,6 +818,33 @@ mod tests {
         assert_eq!(xa, xb);
     }
 
+    /// A snapshot that names no bones is carried by the whole model, not by the hand or the eye its
+    /// effect is on; a control point given for it still has the say.
+    #[test]
+    fn a_snapshot_without_bones_goes_with_the_model() {
+        let moved = [1.0f32, 0.0, 0.0, 10.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+        let still = [1.0f32, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+        let born = |given: bool| {
+            let mut def = one_shot(json!({
+                "m_Initializers": [{
+                    "_class": "C_INIT_InitSkinnedPositionFromCPSnapshot",
+                    "m_nSnapshotControlPointNumber": 6,
+                }],
+            }));
+            def["snapshots"] = json!({ "6": [{ "position": [1.0, 0.0, 200.0] }] });
+            let mut e = effect(def);
+            e.world.body = state::Body { stands: vec![moved], inverse: vec![still], ..Default::default() };
+            e.world.points.insert(0, Place { at: math::v3(500.0, 0.0, 0.0), ..Place::default() });
+            if given {
+                e.world.points.insert(6, Place { at: math::v3(0.0, 70.0, 0.0), ..Place::default() });
+            }
+            e.update(0.05);
+            e.world.nodes[0].particles[0].now.pos
+        };
+        assert!(born(false).far(math::v3(11.0, 0.0, 200.0)) < 1e-6, "{:?}", born(false));
+        assert!(born(true).far(math::v3(1.0, 70.0, 200.0)) < 1e-6, "{:?}", born(true));
+    }
+
     #[test]
     fn skinned_snapshot_rigid_normal_radius_and_normal_velocity_work() {
         let bone_a = [0.0f32, -1.0, 0.0, 10.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]; // +90 deg Z, x=10
