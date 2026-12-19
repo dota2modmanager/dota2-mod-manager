@@ -42,8 +42,21 @@ void main() {
         vec3 colour = texture(sampler2D(glow_colour, smoothly), in_uv + look.glow.xy * trans.g * view.water.y).rgb;
         albedo = vec4(colour * look.color.rgb, trans.a * look.glow.z);
     }
-    if (look.mode.x > 0.0 && albedo.a < look.mode.x) {
-        discard;
+    // a shader that writes the sample mask anywhere must write it everywhere: unwritten it is undefined
+    gl_SampleMask[0] = -1;
+    if (look.mode.x > 0.0) {
+        // Alpha to coverage by hand. A plain cut left the leaves' edges a pixel's yes or no, which
+        // crawled as the camera moved, worst zoomed out. The cut's edge, sharpened to about a pixel
+        // by the alpha's own slope, takes 0 to 4 of the pixel's samples, turned by the pixel so
+        // overlapping leaves do not take the same ones. The colour's alpha stays as it was.
+        float edge = (albedo.a - look.mode.x) / max(fwidth(albedo.a), 1e-4) + 0.5;
+        int n = int(clamp(edge, 0.0, 1.0) * 4.0 + 0.5);
+        if (n == 0) {
+            discard;
+        }
+        int r = (int(gl_FragCoord.x) + 2 * int(gl_FragCoord.y)) & 3;
+        int m = (1 << n) - 1;
+        gl_SampleMask[0] = ((m << r) | (m >> (4 - r))) & 15;
     }
     vec3 n = normalize(in_normal);
     vec3 toward_eye = view.eye.xyz - in_world;
