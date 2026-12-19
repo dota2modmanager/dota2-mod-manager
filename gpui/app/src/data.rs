@@ -924,24 +924,6 @@ pub fn search(catalog: &CatalogData, query: &str) -> Vec<ModCard> {
         .collect()
 }
 
-/// "Aug 30, 2025" for a catalog date in Unix seconds (days to a civil date, Howard Hinnant's way).
-pub fn short_date(unix: f64) -> Option<String> {
-    if !unix.is_finite() || unix <= 0. {
-        return None;
-    }
-    let z = (unix / 86_400.).floor() as i64 + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    Some(format!("{} {day}, {year}", MONTHS[(month - 1) as usize]))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -983,14 +965,6 @@ mod tests {
         assert!(f.dup && f.splittable && f.adopt.is_none());
         assert_eq!(f.size.as_deref(), Some("2.0 MB"));
         assert!(f.tags.iter().any(|t| matches!(t.kind, TagKind::Dup)));
-    }
-
-    #[test]
-    fn a_catalog_date_reads_as_the_4x_window_wrote_it() {
-        // Bare Brewmaster's meta.date, shown as "Aug 30, 2025" in the 4.x mod window
-        assert_eq!(short_date(1756537726.).as_deref(), Some("Aug 30, 2025"));
-        assert_eq!(short_date(951782400.).as_deref(), Some("Feb 29, 2000"));
-        assert_eq!(short_date(0.), None);
     }
 
     #[test]

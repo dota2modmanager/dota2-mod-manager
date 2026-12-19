@@ -101,7 +101,7 @@ pub fn iso_ms(s: &str) -> Option<f64> {
     if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
         return None;
     }
-    // days from the civil calendar, as data.rs short_date works them backwards
+    // days from the civil calendar, as fmt_date works them backwards
     let y = y - i64::from(m <= 2);
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -217,12 +217,9 @@ fn month_label(key: &str) -> String {
     }
 }
 
-/// PublicationHistory.tsx dayOf: the day and the short month, as data.rs short_date writes them.
+/// PublicationHistory.tsx dayOf: the day and the short month.
 fn day_of(at_ms: f64) -> String {
-    match crate::data::short_date(at_ms / 1000.) {
-        Some(s) => s.split(',').next().unwrap_or("").to_string(),
-        None => String::new(),
-    }
+    super::mod_window_info::fmt_day(at_ms / 1000.)
 }
 
 impl Shell {

@@ -96,7 +96,7 @@ impl Shell {
 
         // 1. Last updated (SettingsScreen.tsx:193-195)
         s = s.child(
-            row_first(L!("Обновлён"), crate::data::short_date(self.set_ui.catalog_at / 1000.).unwrap_or_else(|| "—".into()))
+            row_first(L!("Обновлён"), Some(super::mod_window_info::fmt_date(self.set_ui.catalog_at / 1000.)).filter(|d| !d.is_empty()).unwrap_or_else(|| "—".into()))
                 .child(btn("refreshCatBtn", Btn::Plain, Size::Sm, None, L!("Обновить сейчас")).on_click(cx.listener(|this, _, _, cx| {
                     this.load_catalog(true, cx);
                     this.load_catalog_date(cx);

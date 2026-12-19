@@ -100,9 +100,8 @@ impl Shell {
         } else {
             L!("Не нашёл аккаунт Steam, в который заходила Dota 2.")
         };
-        if let Some(at) = g["statsAt"].as_f64().filter(|n| *n > 0.)
-            && let Some(date) = crate::data::short_date(at / 1000.)
-        {
+        if let Some(at) = g["statsAt"].as_f64().filter(|n| *n > 0.) {
+            let date = super::mod_window_info::fmt_date(at / 1000.);
             hint.push_str(&format!(" {}", L!("Цифры от {0}.", date)));
         }
         let mut body = div().flex().flex_col().child(row_first(L!("Сетки героев"), hint));

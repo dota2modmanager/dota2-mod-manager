@@ -14,7 +14,6 @@ use super::preset_inside::look_group;
 use super::presets::{tip, StripTile};
 use super::widgets::{btn, Btn, Choice, Size};
 use crate::chrome::ToastKind;
-use crate::data::short_date;
 use crate::dialog::Dialog;
 use crate::i18n::plural;
 use crate::icons::icon;
@@ -607,7 +606,7 @@ impl Shell {
                     name: p["name"].as_str().unwrap_or("").to_string(),
                     about: p["about"].as_str().filter(|s| !s.is_empty()).map(str::to_string),
                     author: p["author"].as_str().filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| L!("без имени")),
-                    date: short_date(created as f64).unwrap_or_default(),
+                    date: super::mod_window_info::fmt_date(created as f64),
                     mine: p["mine"].as_bool() == Some(true),
                     up,
                     down,

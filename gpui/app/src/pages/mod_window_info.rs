@@ -354,11 +354,10 @@ pub fn issue_of(state: &Value, cat: &str, name: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// ui/format.ts fmtDate: toLocaleDateString(lang, { day, month: 'short', year }) as the window's
-/// language writes it; empty for no date.
-pub fn fmt_date(unix: f64) -> String {
+/// The year, month and day of a date in Unix seconds (days to a civil date, Howard Hinnant's way).
+fn civil(unix: f64) -> Option<(i64, i64, i64)> {
     if !unix.is_finite() || unix <= 0. {
-        return String::new();
+        return None;
     }
     let z = (unix / 86_400.).floor() as i64 + 719_468;
     let era = z.div_euclid(146_097);
@@ -366,20 +365,36 @@ pub fn fmt_date(unix: f64) -> String {
     let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
+    Some((yoe + era * 400 + i64::from(month <= 2), month, doy - (153 * mp + 2) / 5 + 1))
+}
+
+/// The day and the short month as the window's language writes them; empty for no date.
+pub fn fmt_day(unix: f64) -> String {
+    let Some((_, month, day)) = civil(unix) else { return String::new() };
     let m = (month - 1) as usize;
     match crate::i18n::lang() {
         crate::i18n::Lang::Ru => {
             const RU: [&str; 12] = ["янв.", "февр.", "мар.", "апр.", "мая", "июн.", "июл.", "авг.", "сент.", "окт.", "нояб.", "дек."];
-            format!("{day} {} {year} г.", RU[m])
+            format!("{day} {}", RU[m])
         }
-        crate::i18n::Lang::Zh => format!("{year}年{month}月{day}日"),
+        crate::i18n::Lang::Zh => format!("{month}月{day}日"),
         crate::i18n::Lang::En => {
             const EN: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-            format!("{} {day}, {year}", EN[m])
+            format!("{} {day}", EN[m])
         }
+    }
+}
+
+/// ui/format.ts fmtDate: toLocaleDateString(lang, { day, month: 'short', year }) as the window's
+/// language writes it; empty for no date.
+pub fn fmt_date(unix: f64) -> String {
+    let Some((year, ..)) = civil(unix) else { return String::new() };
+    let day = fmt_day(unix);
+    match crate::i18n::lang() {
+        crate::i18n::Lang::Ru => format!("{day} {year} г."),
+        crate::i18n::Lang::Zh => format!("{year}年{day}"),
+        crate::i18n::Lang::En => format!("{day}, {year}"),
     }
 }
 
@@ -393,10 +408,12 @@ mod tests {
         // the language is global to the test binary, so the three checks stay in one test
         crate::i18n::set_lang("ru");
         assert_eq!(fmt_date(1756537726.), "30 авг. 2025 г.");
+        assert_eq!(fmt_day(1756537726.), "30 авг.");
         crate::i18n::set_lang("zh-CN");
         assert_eq!(fmt_date(1756537726.), "2025年8月30日");
         crate::i18n::set_lang("en");
         assert_eq!(fmt_date(1756537726.), "Aug 30, 2025");
+        assert_eq!(fmt_date(951782400.), "Feb 29, 2000");
         assert_eq!(fmt_date(0.), "");
     }
 
