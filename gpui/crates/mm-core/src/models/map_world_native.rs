@@ -362,7 +362,7 @@ pub fn export(vwnod: &[u8], lumps: &[Vec<u8>], read: &dyn Fn(&str) -> Option<Vec
     for e in entities(lumps) {
         let tint = e.tint.map(|c| c / 255.0);
         let at = crate::map_layers::placement(&e.placed);
-        w.place_model(&e.model, &e.placed.stem.clone(), &at, tint_of_entity(tint), e.placed.skin.max(0) as usize, true);
+        w.place_model(&e.model, &e.placed.stem.clone(), &at, tint, e.placed.skin.max(0) as usize, true);
     }
     let Writer { bin, materials, meshes, nodes, skins, .. } = w;
     let scene: Vec<usize> = (0..nodes.len()).collect();
@@ -388,11 +388,6 @@ pub fn export(vwnod: &[u8], lumps: &[Vec<u8>], read: &dyn Fn(&str) -> Option<Vec
         root["samplers"] = json!([{ "magFilter": 9729, "minFilter": 9987 }]);
     }
     Ok(Made { glb: crate::glb_embed::write_glb(&root, &bin.data), pictures: materials.files })
-}
-
-/// An entity's tint stays out of its material: map_layers.rs lays it on the node (`entity_tints`).
-fn tint_of_entity(_tint: [f64; 3]) -> [f64; 3] {
-    [1.0; 3]
 }
 
 fn kv3_true(n: Option<&kv3::Node>) -> bool {
