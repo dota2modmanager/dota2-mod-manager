@@ -233,6 +233,46 @@ catalog on the mod's category with the mod's window on top, on the look the link
 that started the app waits in `renderer/views/catalog.ts` until the catalog has loaded, and a mod
 behind the adult question stays behind it.
 
+## Shuffle
+
+A category of looks from the game can shuffle, and so can a hero's saved looks in the Hero builder:
+the player flags looks on their cards, and each time Dota closes the category or the hero gets
+another one of them. One that shuffles with nothing equipped gets its first look the same way, a
+category and a hero alike. Dota reads the item table once, at its start, so a look can change
+between launches and never during one.
+
+The lists and their switches are one settings object (`src/shuffle-state.ts`), a roll is
+`src/shuffle-roll.ts`, and `src/shuffle.ts` decides when one happens. There are two ways in. A close
+of Dota comes from match mode's `onRunning`, which already owns that moment: the roll changes the
+library before match mode asks for its build, so a close is one build. It needs Dota to have been
+seen open, because the game watch says "closed" at every start and every reload, and it is not asked
+for when Restart & play is the one closing Dota, or when match mode last heard of a match still being
+played (one with a match id, before the post-game screen): that is a crash or a quit the player
+reconnects after. The other way is ReShuffle in the status bar, or a category's own button in the
+rail for that category alone, which asks for a build of its own and is refused while a build or a
+restart is under way. Shuffle all uses the same roll for a group with nothing equipped, when it would
+not be refused, and otherwise leaves it to the close.
+
+A shuffle action is all or nothing. A look reaches the game by a build, and a build that is
+cancelled or fails takes the action back with it: the look, the list and the switch, which for
+Shuffle all means no list at all if there was none (`src/shuffle-undo.ts`). Cancel restores the
+lists and switches beside the looks it already restores; a failed build restores only what a roll
+changed, since a look picked by hand is kept for the next build.
+
+A look flagged from its card switches the shuffle on when the list then has two looks or more, because
+that is when it can shuffle, and whatever it was switched off for. Into an empty list it brings the
+equipped look with it, and at no other time: one the player took out stays out. A list given whole (Shuffle all, Clear shuffle) starts nothing here.
+
+A roll rewrites the category's one row in My mods, or every look it landed on would leave a row.
+Nothing that picks a look knows about any of this: a group keeps what it wore when it last shuffled,
+and a category found wearing something else was changed by hand, which switches its shuffle off.
+What a preset does with the lists is `src/shuffle-preset.ts`.
+
+The window keeps one copy of the lists (`renderer/catalog/shuffle/store.ts`) and asks for them again
+only when something has happened that can change them: a look on or off, a preset applied, a saved
+look deleted, Dota opening or closing, match mode, the Mods switch, and a build starting or ending,
+which the app says as `shuffle:changed`.
+
 ## The catalog is somebody else's
 
 Chinese item labels are resolved from Valve's installed localization by `src/cosmetic-names.ts`.
@@ -535,6 +575,7 @@ that location is not writable.
 | `src/page/api.js` | The window's bridge, as main's Tauri build had it; `tools/gen-preload.mjs` puts `api.js` into `preload.js` over Electron's IPC. Every channel it calls is answered by an `ipc-*.ts` module |
 | `src/schema-extras.ts`, `src/everyone-budget.ts`, `src/stock-props.ts`, `src/stock-files.ts`, `src/stock-portraits.ts` | The Match options' part of the build: the user's look on everybody (but the heroes left out), the game's default cosmetics on everyone else, and the default ward and courier, each within the budget of entries the game can take ([#414](https://github.com/dota2modmanager/dota2-mod-manager/issues/414)); without the table, the default cosmetics as files in the picks' pak; and, when asked, the heroes' own portraits instead of the ones the items swap in |
 | `src/gameinfo-convars.ts` | Dota Plus forced on the client and every chat emoticon unlocked: console variables in gameinfo.gi's ConVars block, each line marked as ours, written at start and when the switch flips, signed where the game keeps a signature list, and taken out by Remove everything |
+| `src/shuffle.ts`, `src/shuffle-state.ts`, `src/shuffle-roll.ts`, `src/shuffle-undo.ts`, `src/shuffle-preset.ts`, `src/ipc-shuffle.ts` | Shuffle: another look from the player's list in a category of looks from the game each time Dota closes, or now from ReShuffle in the status bar; the lists and switches, and what a preset keeps of them |
 | `src/match-mode.ts`, `src/match-watch.ts`, `src/match-listen.ts`, `src/match-restart.ts`, `src/match-plan.ts`, `src/match-notify.ts`, `src/match-hold.ts`, `src/match-gsi.ts`, `src/match-app.ts`, `src/ipc-match.ts` | Match mode: Dota's Game State Integration names the player's hero in the draft, and Restart & play closes Dota, builds only that hero's item-builder looks (every other hero's are held back, so other players keep theirs) and starts it again; "Plan to play as" up to five heroes, and a heads-up notification in the draft. The Tauri build's `owner_match*.rs`, ported |
 | `src/app-context.ts`, `src/electron.ts` | What the IPC modules are handed, and Electron asked for when a module registers |
 | `src/window-guard.ts`, `src/channel-args.ts`, `src/channel-checks.ts`, `src/channel-cloud-args.ts` | Who may call the main process and with what: the sender, every channel's arguments, the page's permissions and navigation |

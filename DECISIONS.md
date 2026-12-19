@@ -754,7 +754,15 @@ rule was not: a preset that knows which looks were on can say which were not. Th
 picked after a preset was saved goes off when it is applied, and has to be saved into it. A preset
 saved before 2.14.0 keeps no looks and changes none.
 
-*Check:* `node --test test/presets-service.test.ts`, the tests under "the looks in a preset".
+The shuffle lists follow the looks. A preset saves each category's and each hero's list with its
+switch, and applying it restores both. One it has a look for and no list keeps its list, with the
+shuffle off: left running, the next roll would replace the look the preset had just put on. One it
+says nothing about loses its list. Which look a shuffling category shows is not part of "is this preset on", or a
+preset would stop being the one you are in at the first roll
+([#964](https://github.com/dota2modmanager/dota2-mod-manager/issues/964)).
+
+*Check:* `node --test test/presets-service.test.ts`, the tests under "the looks in a preset", and
+`node --test test/shuffle-preset.test.ts`.
 
 ### Nothing holds the main process for long
 
