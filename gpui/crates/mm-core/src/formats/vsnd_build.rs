@@ -231,14 +231,14 @@ fn frame_at(b: &[u8], at: usize) -> Option<Frame> {
     Some(Frame { len, rate, channels: if h[3] >> 6 == 3 { 1 } else { 2 }, samples })
 }
 
-fn st(s: &str) -> Node {
+pub(crate) fn st(s: &str) -> Node {
     Node::new(Value::Str(s.to_string()))
 }
-fn num(ty: u8, raw: Option<Vec<u8>>) -> Node {
+pub(crate) fn num(ty: u8, raw: Option<Vec<u8>>) -> Node {
     Node::new(Value::Number { ty, cell: None, type_at: None, raw })
 }
 /// An unsigned 32-bit number: 0 and 1 are stored in their type alone, as the compiler does.
-fn u32n(v: u32) -> Node {
+pub(crate) fn u32n(v: u32) -> Node {
     match v {
         0 => num(26, None),
         1 => num(27, None),
@@ -248,18 +248,18 @@ fn u32n(v: u32) -> Node {
 fn i32n(v: i32) -> Node {
     num(11, Some(v.to_le_bytes().to_vec()))
 }
-fn flag(v: bool) -> Node {
+pub(crate) fn flag(v: bool) -> Node {
     Node::new(Value::Other { ty: if v { 13 } else { 14 }, value: None })
 }
-fn null() -> Node {
+pub(crate) fn null() -> Node {
     Node::new(Value::Other { ty: 1, value: None })
 }
-fn obj(pairs: Vec<(&str, Node)>) -> Node {
+pub(crate) fn obj(pairs: Vec<(&str, Node)>) -> Node {
     let m: IndexMap<String, Node> = pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
     Node::new(Value::Object(m))
 }
 /// An array of objects, typed as the compiler writes one, or plain when it is empty.
-fn list(items: Vec<Node>) -> Node {
+pub(crate) fn list(items: Vec<Node>) -> Node {
     if items.is_empty() {
         Node::new(Value::Array { items, element: None, ty: 8 })
     } else {
@@ -268,7 +268,7 @@ fn list(items: Vec<Node>) -> Node {
 }
 
 /// One entry of RED2's list of inputs.
-fn input(path: &str, search: &str, crc: Option<u32>, optional: bool) -> Node {
+pub(crate) fn input(path: &str, search: &str, crc: Option<u32>, optional: bool) -> Node {
     obj(vec![
         ("m_RelativeFilename", st(path)),
         ("m_SearchPath", st(search)),
@@ -357,7 +357,7 @@ pub fn control(s: &Sound) -> Node {
     ])
 }
 
-fn block(root: Node) -> Result<Vec<u8>, String> {
+pub(crate) fn block(root: Node) -> Result<Vec<u8>, String> {
     let mut b = Block::made(root);
     b.format = GENERIC;
     crate::kv3::write(&b).map_err(|e| e.0)

@@ -23,4 +23,5 @@ pub mod vpk_shared;
 pub mod vsnd;
 pub mod vsnd_build;
 pub mod vtex;
+pub mod vtex_build;
 pub mod vtex_decode;

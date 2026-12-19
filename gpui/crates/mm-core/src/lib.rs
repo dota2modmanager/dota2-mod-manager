@@ -54,7 +54,7 @@ pub use catalog::{Catalog, RAW_BASE};
 pub(crate) use formats::{cursor_files, panorama_files, picture_shrink, png_strip};
 pub use formats::glb_embed;
 pub use formats::{png_paint, 
-    kv, kv3, lz4, material, meshopt, ntro, pak_stamp, resource, safe_zip, vpk, vpk_analyze, vpk_pack, vpk_shared, vsnd, vsnd_build, vtex, vtex_decode,
+    kv, kv3, lz4, material, meshopt, ntro, pak_stamp, resource, safe_zip, vpk, vpk_analyze, vpk_pack, vpk_shared, vsnd, vsnd_build, vtex, vtex_build, vtex_decode,
 };
 pub use game::game_icons::looks_without_pictures;
 pub(crate) use game::{
