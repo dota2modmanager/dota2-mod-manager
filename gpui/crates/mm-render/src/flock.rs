@@ -13,7 +13,7 @@ use crate::effects::{attachment, eval_attachment, Attachment};
 use crate::material::{ConstantBlock, Frame};
 use crate::model::Model;
 use crate::particle::card::{shown, tint, Tint, DIMMEST, WHITE};
-use crate::particle::math::{hash, Quat, UP, V3};
+use crate::particle::math::{hash, Quat, V3};
 use crate::particle::state::{field, Body, ModelSample, ModelSampler, Particle, Scope};
 use crate::particle::value::{degrees, Def, Number, Strength, Vector};
 use crate::pose::{joined, playing, resting, rows, skin, undone, Playing, Rows};
@@ -218,8 +218,8 @@ impl FlockPose {
         }
         let way = match self.faces {
             Faces::Ahead => Quat::default(),
-            Faces::Normal => Quat::facing(p.now.normal),
-            Faces::Up => Quat::between(UP, p.now.normal),
+            Faces::Normal => Quat::modelled(p.now.normal, false),
+            Faces::Up => Quat::modelled(p.now.normal, true),
         };
         let own = way.then(Quat::angles(p.now.pitch, p.now.yaw, p.now.roll));
         let turn = own.then(degrees(self.turn.get(p, s)));
@@ -479,16 +479,10 @@ impl Flock {
 
     /// The mesh-group mask a particle selects for `carved`.
     fn particle_mask(&self, carved: &Carved, p: &Particle) -> u64 {
+        // the game looks the whole name up, and a name the model lacks gives it every group
         if let Some(name) = &p.mesh_group {
-            let needle = name.to_lowercase();
-            if let Some(bit) = carved.model.mesh_group_names.iter().position(|g| {
-                let g = g.to_lowercase();
-                g == needle || g.strip_prefix(&needle).is_some_and(|r| r.starts_with("_#&") || r.starts_with("_@"))
-            }) {
-                if bit < 64 {
-                    return 1u64 << bit;
-                }
-            }
+            let at = carved.model.mesh_group_names.iter().position(|g| g.eq_ignore_ascii_case(name));
+            return at.filter(|&bit| bit < 64).map_or(u64::MAX, |bit| 1 << bit);
         }
         match self.group_mode {
             GroupMode::Default => carved.default_mask,
@@ -865,7 +859,7 @@ mod tests {
         let model = Model {
             meshes: vec![mesh("a", 1, 0x1), mesh("b", 1, 0x2)],
             mesh_groups: 0x1,
-            mesh_group_names: vec!["default_@0_#&rock0".into(), "default_@1_#&rock1".into()],
+            mesh_group_names: vec!["default_@0_#&rock0".into(), "default_@1".into()],
             ..Model::default()
         };
         let mut motions = Animations::default();
@@ -886,6 +880,8 @@ mod tests {
         p.seq_name = Some("idle_a".into());
         p.seq_start = 0.5;
         assert_eq!(flock.particle_mask(&carved, &p), 0x2);
+        p.mesh_group = Some("default_@0".into());
+        assert_eq!(flock.particle_mask(&carved, &p), u64::MAX, "part of a name is not the name");
         let (seq, frame) = flock.moment(&carved, &p, &scope);
         assert_eq!(seq, 1);
         assert!((frame - 10.0).abs() < 1e-6, "frame counts from seq_start: {frame}");

@@ -1677,7 +1677,7 @@ impl MapViewer {
         let shadow = self.shadows.made.as_ref().map(|(_, m)| m);
         self.renderer.set_buffer(VIEW, &shot.view(&lit, self.clouds, shadow, self.water.as_ref(), &self.locals))?;
         if let Some(fx) = self.fx.as_mut() {
-            fx.step(&mut self.renderer, shot)?;
+            fx.step(&mut self.renderer, shot, &lit)?;
         }
         self.renderer.render()
     }

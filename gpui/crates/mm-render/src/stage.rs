@@ -192,6 +192,25 @@ impl Stage {
         out
     }
 
+    /// Set 3, binding 0, for a model of the map's effects: the light of the map's zone (its colours
+    /// already carry their scales) in the game's axes.
+    pub(crate) fn light_of_map(&self, lit: &crate::map_light::Lit) -> Vec<u8> {
+        // the scene's x north, y up, z east
+        let turned = |v: Vec3| [v[2], v[0], v[1]];
+        let mut out = vec![0; LIGHT_SIZE];
+        let mut four = |at: usize, v: Vec3, w: f32| put(&mut out, at, &[v[0], v[1], v[2], w]);
+        four(0, turned(lit.sun_dir).map(|v| -v), 0.0);
+        four(16, lit.sun, 1.0);
+        four(32, self.specular_direction, self.specular_power);
+        four(48, lit.spec, 0.0);
+        four(64, turned(lit.ambient_dir), 1.0);
+        four(80, lit.ambient, 1.0);
+        four(96, lit.shade_up, 1.0);
+        four(272, lit.shade_down, 0.0);
+        four(288, [0.0; 3], 1.0);
+        out
+    }
+
     /// Set 3, binding 1, for a picture of `size` drawn in its part `viewport` (x, y, width, height).
     pub fn view(&self, size: [f32; 2], viewport: [f32; 4], faces: [u32; 2], seconds: f32) -> Vec<u8> {
         self.view_near(size, viewport, faces, seconds, NEAR)

@@ -17,6 +17,7 @@ use crate::model::Model;
 use crate::particle::math::{v3, Place, Quat};
 use crate::pose::resting;
 use crate::library::Library;
+use crate::map_light::Lit;
 use crate::map::{distance_at, far_at, fov_at, vertical_fov, MapShot, INCH, NEAR};
 use crate::particle::state::Body;
 use crate::renderer::Renderer;
@@ -38,6 +39,8 @@ const BEYOND: f32 = 1200.0;
 pub struct MapFx {
     effects: Effects,
     view: usize,
+    /// The buffer of the light the effects' models take: the map's own at the camera.
+    light: usize,
     stage: Stage,
     /// The seconds of the last frame.
     last: Option<f32>,
@@ -102,19 +105,21 @@ pub(crate) fn add(files: &Files, scene: Scene, list: &Value) -> Result<(Scene, M
     let mut library = Library::default();
     let mut a = Assembly::onto(files, &mut library, scene, [0.0, 0.0, 16.0, 16.0]);
     let stage = Stage::read(&HashMap::new());
-    let mut view = 0;
+    let (mut light, mut view) = (0, 0);
     for (binding, bytes) in [stage.light(), vec![0; VIEW_SIZE], [0.0f32, 0.0, 0.0, 1.0].iter().flat_map(|v| v.to_le_bytes()).collect()]
         .into_iter()
         .enumerate()
     {
         let buffer = a.buffer(bytes);
-        if binding == 1 {
-            view = buffer;
+        match binding {
+            0 => light = buffer,
+            1 => view = buffer,
+            _ => {}
         }
         a.common.push(Binding { set: FRAME, binding: binding as u32, resource: Resource::Uniform(buffer) });
     }
     effects.assemble(&mut a);
-    Ok((a.scene, MapFx { effects, view, stage, last: None, groups }))
+    Ok((a.scene, MapFx { effects, view, light, stage, last: None, groups }))
 }
 
 impl MapFx {
@@ -137,7 +142,8 @@ impl MapFx {
 
     /// The effects on by the shot's seconds, those near its target, and their camera put where the
     /// map's is.
-    pub(crate) fn step(&mut self, renderer: &mut Renderer, shot: &MapShot) -> Result<()> {
+    pub(crate) fn step(&mut self, renderer: &mut Renderer, shot: &MapShot, lit: &Lit) -> Result<()> {
+        renderer.set_buffer(self.light, &self.stage.light_of_map(lit))?;
         let eye = to_game(shot.eye());
         let target = to_game(shot.target);
         let front: [f32; 3] = std::array::from_fn(|i| target[i] - eye[i]);

@@ -47,6 +47,9 @@ Scene axes are metres: +x north, +y up, +z east. Game x = scene z / 0.0254, game
 - The map's standing particles (`map_fx.rs`): the placed systems and the buildings' own
   (`ambientfx`, on their model's attachments), copies of one system drawn together, only those
   near the target running.
+- Effects that draw models (butterflies, the barracks' light rays, the pedestals' jets) take the
+  zone's light, and draw the mesh groups the game does: a group's name is looked up whole, and one
+  the model lacks stands for every group (read from a game capture, 13 meshes for each ray).
 - The camera looks at the ground under its target (a 150 inch mean of the ground's heights), so
   `tools/live/dota/pair.sh` frames line up with the game's at the same point.
 - Checked and found right, so not bugs:
@@ -59,12 +62,12 @@ Scene axes are metres: +x north, +y up, +z east. Game x = scene z / 0.0254, game
 
 Rough order. Each item is a task of its own.
 
-1. **What the map's particles still lack**: the barracks' light rays
-   (`radiant_structure_lightrays.vmdl` drawn by `C_OP_RenderModels` at `attach_gate`, missing in
-   `mm-render prop` too), the pedestals' jets dimmer than the game's, the waterfall's foam
-   (`water_flow.vmat` shows vertex-spaced bright bricks) and its dim splash.
-   Also a straight-edged dark patch in the path's cracks at 733,467: it stands still, not yet
-   compared with the game.
+1. **What the map's particles still lack**: the waterfall's foam (`water_flow.vmat` shows
+   vertex-spaced bright bricks) and its dim splash.
+   Also the wet shine in the path's cracks: the game's is blue and moves with the camera, ours is a
+   dark patch at 733,467 that stands still. It belongs to the ground's specular.
+   And what stands at -6600,-3759 in the game but not here: a round tower in place of a third
+   pedestal, blossom on the tree by the barracks, grass cards on the lawn.
 2. **River currents** against the game: `water.frag` (flow map, normals) beside the bytecode of
    `water_dota.vfx` and a game shot of the same point.
 3. **Trees by side** (5.x `map-trees.ts`, `map-merge.ts`): the game's tree sets and a mod's trees

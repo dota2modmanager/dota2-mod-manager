@@ -178,6 +178,19 @@ impl Quat {
         let right = if f.x.abs() < 1e-6 && f.y.abs() < 1e-6 { v3(0.0, -1.0, 0.0) } else { f.cross(UP).unit() };
         Quat::axes(f, -right, right.cross(f))
     }
+    /// The turn a model drawn by a particle takes from the particle's normal, by the game's own
+    /// choice of the side (`C_OP_RenderModels` in `particles.dll`): its front along the normal, or
+    /// with `up` its top, which then stands a quarter turn round even when the normal is straight up.
+    pub fn modelled(normal: V3, up: bool) -> Quat {
+        if normal.squared() <= 0.0 {
+            return Quat::default();
+        }
+        let n = normal.unit();
+        let side = v3((1.0 - n.z) * n.y * n.y + n.z, 0.0, -n.x);
+        let side = side - n * side.dot(n);
+        let side = if side.squared() > 1e-12 { side.unit() } else { FORWARD };
+        if up { Quat::axes(n.cross(side), -side, n) } else { Quat::axes(n, side, n.cross(side)) }
+    }
     /// The shortest turn from one direction to another.
     pub fn between(from: V3, to: V3) -> Quat {
         let (from, to) = (from.unit(), to.unit());
@@ -433,6 +446,18 @@ mod tests {
 
     fn close(a: V3, b: V3) -> bool {
         a.far(b) < 1e-9
+    }
+
+    #[test]
+    fn a_model_takes_its_side_from_the_normal_as_the_game_does() {
+        // straight up with its top along the normal: a quarter turn round
+        let stood = Quat::modelled(UP, true);
+        assert!(close(stood.turn(FORWARD), v3(0.0, 1.0, 0.0)));
+        assert!(close(stood.turn(UP), UP));
+        for n in [v3(0.6, 0.0, 0.8), v3(0.0, 1.0, 0.0), v3(-0.48, 0.6, 0.64), -UP] {
+            assert!(close(Quat::modelled(n, true).turn(UP), n), "{n:?}");
+            assert!(close(Quat::modelled(n, false).turn(FORWARD), n), "{n:?}");
+        }
     }
 
     #[test]

@@ -39,6 +39,7 @@ pub fn writes(d: Def) -> Vec<u8> {
         "C_INIT_MoveBetweenPoints" => vec![PREVIOUS, LIFE],
         "C_INIT_NormalAlignToCP" => vec![NORMAL],
         "C_INIT_RemapParticleCountToScalar" | "C_INIT_DistanceToCPInit" | "C_INIT_CreationNoise" => vec![out(RADIUS)],
+        "C_INIT_RemapNamedModelMeshGroupToScalar" => vec![out(RADIUS)],
         "C_INIT_InheritFromParentParticles" => vec![out(RADIUS)],
         "C_INIT_RemapCPOrientationToRotations" => vec![ROLL, YAW, PITCH],
         "C_INIT_InitFromCPSnapshot" => match d.field("m_nAttributeToWrite", POSITION) {
@@ -160,6 +161,20 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
             Box::new(move |p, s| {
                 if let Some(name) = pick_name(&names, p.born, linear, s) {
                     p.mesh_group = Some(name);
+                }
+            })
+        }
+        "C_INIT_RemapNamedModelMeshGroupToScalar" => {
+            // The game compares the groups the names stand for, not the names. The stock effects write
+            // names their models lack, and all of those stand for every group, so a particle given any
+            // of them takes the first number. One given no name lies past the list and takes the last.
+            let (out, method) = (out(field::RADIUS), d.method());
+            let values: Vec<f64> =
+                d.get("m_values").and_then(serde_json::Value::as_array).into_iter().flatten().filter_map(serde_json::Value::as_f64).collect();
+            Box::new(move |p, _| {
+                if let Some(&v) = if p.mesh_group.is_some() { values.first() } else { values.last() } {
+                    let to = method.number(p, out, v, 0.0);
+                    p.now.set(out, to);
                 }
             })
         }
