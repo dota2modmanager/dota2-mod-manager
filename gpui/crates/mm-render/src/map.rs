@@ -445,6 +445,8 @@ struct Material {
     image: Option<usize>,
     color: [f32; 4],
     mode: Mode,
+    /// Lies on the ground or a pad (F_OVERLAY).
+    overlay: bool,
     /// The tint a copy of no tint of its own wears.
     tint: Option<[f32; 3]>,
     /// A terrain blend's four layers, as the export keeps them (map_scene.rs).
@@ -752,7 +754,8 @@ impl Material {
         let water = Water::of(m);
         // the water adds its shine onto the bed under it
         let mode = if water.is_some() { Mode::Add } else { mode };
-        Material { path, image, color, mode, tint: floats::<3>(m.pointer("/extras/copyTint")), ground: Ground::of(m), water, glow: Glow::of(m), tint_mask: TintMask::of(m) }
+        let overlay = vmat.and_then(|v| v.pointer("/IntParams/F_OVERLAY")).and_then(Value::as_i64) == Some(1);
+        Material { path, image, color, mode, overlay, tint: floats::<3>(m.pointer("/extras/copyTint")), ground: Ground::of(m), water, glow: Glow::of(m), tint_mask: TintMask::of(m) }
     }
 }
 
@@ -1234,7 +1237,7 @@ fn build(glb: &[u8]) -> Result<Built> {
                     Binding { set: 0, binding: 2, resource: Resource::Image { image: leaf, format: vk::Format::R8G8B8A8_SRGB, opaque: false } },
                     Binding { set: 0, binding: 3, resource: Resource::Sampler(0) },
                 ],
-                state: State { viewport: [0.0, 0.0, 1.0, 1.0], cull_back: false, depth_test: true, depth_write: true, blend: None },
+                state: State { viewport: [0.0, 0.0, 1.0, 1.0], cull_back: false, depth_test: true, depth_write: true, lies_on: false, blend: None },
             });
             Some(sun.draws.len() - 1)
         } else {
@@ -1352,6 +1355,7 @@ fn build(glb: &[u8]) -> Result<Built> {
                 cull_back: false,
                 depth_test: true,
                 depth_write: blend.is_none(),
+                lies_on: material.overlay,
                 blend,
             },
         });
@@ -1708,6 +1712,16 @@ mod tests {
         let shot = MapShot::start(4, 4);
         let view = shot.view(&crate::map_light::lit(&Value::Null, shot.target, shot.zoom, 1.0), false, None, None, &l);
         assert_eq!(view.len(), VIEW_SIZE, "the view's buffer is light.glsl's View");
+    }
+
+    #[test]
+    fn an_overlay_is_drawn_over_the_ground_it_lies_on() {
+        let of = |overlay: i64| {
+            let vmat = serde_json::json!({ "Name": "materials/overlays/a.vmat", "IntParams": { "F_OVERLAY": overlay } });
+            Material::of(&serde_json::json!({ "alphaMode": "BLEND", "extras": { "vmat": vmat } })).overlay
+        };
+        assert!(of(1));
+        assert!(!of(0));
     }
 
     #[test]

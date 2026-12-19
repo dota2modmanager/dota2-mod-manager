@@ -133,6 +133,9 @@ pub struct State {
     /// Hidden by what is nearer; off, it goes over everything drawn before it.
     pub depth_test: bool,
     pub depth_write: bool,
+    /// Drawn on the very surface it lies on (a path's edge on the ground): a shade nearer than it is,
+    /// or the two share their pixels in stripes.
+    pub lies_on: bool,
     pub blend: Option<Blend>,
 }
 

@@ -1246,6 +1246,9 @@ impl Renderer {
         let raster = vk::PipelineRasterizationStateCreateInfo::default()
             .cull_mode(if draw.state.cull_back { vk::CullModeFlags::BACK } else { vk::CullModeFlags::NONE })
             .front_face(vk::FrontFace::COUNTER_CLOCKWISE)
+            .depth_bias_enable(draw.state.lies_on)
+            .depth_bias_constant_factor(-16.0)
+            .depth_bias_slope_factor(-1.0)
             .line_width(1.0);
         let samples = vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(self.samples);
         let depth = vk::PipelineDepthStencilStateCreateInfo::default()
@@ -1414,7 +1417,7 @@ mod tests {
             index_count: 6,
             instances: 1,
             bindings: vec![],
-            state: State { viewport, cull_back: false, depth_test: true, depth_write: true, blend },
+            state: State { viewport, cull_back: false, depth_test: true, depth_write: true, lies_on: false, blend },
         };
         let blend = Blend {
             op: vk::BlendOp::ADD,

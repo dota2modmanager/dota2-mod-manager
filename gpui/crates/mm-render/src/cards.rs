@@ -204,6 +204,7 @@ impl Assembly<'_> {
                 cull_back: false,
                 depth_test: !card.through,
                 depth_write: false,
+                lies_on: false,
                 blend: Some(blend(card.over)),
             },
         });

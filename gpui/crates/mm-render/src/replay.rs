@@ -307,6 +307,7 @@ impl Loading<'_> {
                 cull_back: d.raster.cull == "Back",
                 depth_test: true,
                 depth_write: d.depth.write,
+                lies_on: false,
                 blend: d.blend.on.then_some(blend),
             },
         };
