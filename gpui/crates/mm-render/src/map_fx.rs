@@ -8,11 +8,14 @@
 use std::collections::HashMap;
 
 use mm_core::hero_preview_fx::PlannedFx;
-use mm_core::particle_spec::particle_def;
+use mm_core::particle_spec::{model_attachments_with, particle_def};
 use serde_json::Value;
 
 use crate::assembly::{Assembly, Files, FRAME};
-use crate::effects::Effects;
+use crate::effects::{attachment, eval_attachment, Attachment, Effects};
+use crate::model::Model;
+use crate::particle::math::{v3, Place, Quat};
+use crate::pose::resting;
 use crate::library::Library;
 use crate::map::{distance_at, far_at, fov_at, vertical_fov, MapShot, INCH, NEAR};
 use crate::particle::state::Body;
@@ -47,12 +50,26 @@ fn to_game(s: [f32; 3]) -> [f32; 3] {
     [s[2] / INCH, s[0] / INCH, s[1] / INCH]
 }
 
+/// Where each attachment of a model sits on it as it was made, by name: the game puts a
+/// building's own effect on its attach_fx, its other points on the attachments they name.
+fn marks_of(files: &Files, model: &str) -> HashMap<String, Place> {
+    let Some(file) = (files.game)(&format!("{model}_c")) else { return HashMap::new() };
+    let Ok(read) = Model::read(&file) else { return HashMap::new() };
+    let stands = resting(&read.bones);
+    let bones: HashMap<String, usize> = read.bones.iter().enumerate().map(|(i, b)| (b.name.to_lowercase(), i)).collect();
+    let mut more = |p: &str| (files.game)(p);
+    let points = model_attachments_with(Some(&file), &mut more);
+    let place = |a: &Attachment| Some((a.name.clone(), eval_attachment(a, |bone| stands.get(*bones.get(bone)?))?));
+    points.iter().map(attachment).filter_map(|a| place(&a)).collect()
+}
+
 /// The effects of a look's `world_effects` ({fx, at, turn}) added to the map's scene.
 pub(crate) fn add(files: &Files, scene: Scene, list: &Value) -> Result<(Scene, MapFx)> {
     let mut defs: HashMap<String, Option<Value>> = HashMap::new();
     let mut planned = Vec::new();
     let mut places = Vec::new();
     let mut groups = Vec::new();
+    let mut models: HashMap<String, HashMap<String, Place>> = HashMap::new();
     for e in list.as_array().into_iter().flatten() {
         let Some(path) = e["fx"].as_str() else { continue };
         let three = |k: &str| -> Option<[f64; 3]> {
@@ -66,13 +83,20 @@ pub(crate) fn add(files: &Files, scene: Scene, list: &Value) -> Result<(Scene, M
         });
         let Some(def) = def else { continue };
         planned.push(PlannedFx { part: 0, def: def.clone() });
-        places.push((at, three("turn").unwrap_or_default()));
+        let [p, y, r] = three("turn").unwrap_or_default().map(f64::to_radians);
+        let whole = Place { at: v3(at[0], at[1], at[2]), turn: Quat::angles(p, y, r) };
+        let on = |local: &Place| Place { at: whole.at + whole.turn.turn(local.at), turn: whole.turn.then(local.turn) };
+        let marks = match e["model"].as_str() {
+            Some(m) => models.entry(m.to_string()).or_insert_with(|| marks_of(files, m)).iter().map(|(k, v)| (k.clone(), on(v))).collect(),
+            None => HashMap::new(),
+        };
+        places.push((marks.get("attach_fx").copied().unwrap_or(whole), marks));
         groups.push(e["group"].as_str().unwrap_or_default().to_string());
     }
     let worn: Vec<(usize, &PlannedFx)> = planned.iter().map(|p| (0, p)).collect();
     let mut effects = Effects::read(files, &worn, &|_, _| Body::default(), &[], false, &[]);
-    for (i, (at, turn)) in places.into_iter().enumerate() {
-        effects.place(i, at, turn);
+    for (i, (at, marks)) in places.into_iter().enumerate() {
+        effects.place_at(i, at, marks);
     }
     effects.group_alike(&planned.iter().map(|p| p.def["path"].as_str().unwrap_or_default().to_string()).collect::<Vec<_>>());
     let mut library = Library::default();

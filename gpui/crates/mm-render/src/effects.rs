@@ -236,6 +236,8 @@ struct Running {
     gem: Option<[f64; 3]>,
     /// Where one placed on the map stands (its point 0), in place of the hero's origin.
     placed: Option<Place>,
+    /// Where the attachments of the model a placed one is on stand, by name: its points follow them.
+    marks: HashMap<String, Place>,
     /// Whether it runs and is drawn: a map's effect far from the camera is neither.
     active: bool,
     /// Taken away, near or not.
@@ -467,8 +469,9 @@ impl Effects {
             let children = if split && *by > 0 { (1..count).map(own).collect() } else { Vec::new() };
             let drivers = root_drivers;
             let gem = fx.def["path"].as_str().and_then(|path| gem_point(gems, path));
-            let (placed, active, off, warm) = (None, true, false, true);
-            let running = Running { effect, by: *by, drivers, children, cards, flocks, cables, blobs, gem, placed, active, off, warm };
+            let (placed, marks, active, off, warm) = (None, HashMap::new(), true, false, true);
+            let running =
+                Running { effect, by: *by, drivers, children, cards, flocks, cables, blobs, gem, placed, marks, active, off, warm };
             out.running.push(running);
         }
         out
@@ -551,9 +554,16 @@ impl Effects {
     /// Stands the `i`th where the map placed it: at `at` (inches), turned by the game's pitch, yaw
     /// and roll in degrees.
     pub fn place(&mut self, i: usize, at: [f64; 3], turn: [f64; 3]) {
+        let [p, y, rl] = turn.map(f64::to_radians);
+        self.place_at(i, Place { at: v3(at[0], at[1], at[2]), turn: Quat::angles(p, y, rl) }, HashMap::new());
+    }
+
+    /// Stands the `i`th at a place of the world, its points on a model's attachments (`marks`, where
+    /// each stands in the world) as its drivers name them.
+    pub fn place_at(&mut self, i: usize, at: Place, marks: HashMap<String, Place>) {
         if let Some(r) = self.running.get_mut(i) {
-            let [p, y, rl] = turn.map(f64::to_radians);
-            r.placed = Some(Place { at: v3(at[0], at[1], at[2]), turn: Quat::angles(p, y, rl) });
+            r.placed = Some(at);
+            r.marks = marks;
             r.warm = false;
         }
     }
@@ -574,7 +584,7 @@ impl Effects {
             world.points.clear();
             world.points.insert(0, at);
             for d in &r.drivers {
-                world.points.insert(d.point, at);
+                world.points.insert(d.point, r.marks.get(&d.attachment).copied().unwrap_or(at));
             }
             if !r.warm {
                 r.warm = true;

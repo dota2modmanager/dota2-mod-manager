@@ -495,7 +495,7 @@ pub fn world_effects(default_entities: &[Vec<u8>]) -> Vec<serde_json::Value> {
         for e in kv.root.get("m_entityKeyValues").map(|n| n.items()).unwrap_or(&[]) {
             let Some(values) = e.get("keyValues3Data").and_then(|d| d.get("values")) else { continue };
             let class = values.get("classname").and_then(kv3::Node::as_str);
-            // a building's own (towers' lamps, the Ancients, barracks, fountains) stands at its origin
+            // a building's own (towers' lamps, the Ancients, barracks, fountains)
             let ambient = values.get("ambientfx").and_then(kv3::Node::as_str).map(|f| f.trim_start_matches("resource_name:").trim()).filter(|f| !f.is_empty());
             if !matches!(class, Some("dota_world_particle_system" | "info_particle_system")) && ambient.is_none() {
                 continue;
@@ -527,7 +527,12 @@ pub fn world_effects(default_entities: &[Vec<u8>]) -> Vec<serde_json::Value> {
             }
             let turn = if turn.len() >= 3 { turn } else { vec![0.0; 3] };
             let group = crate::map_optimize::map_particle_group(fx);
-            out.push(serde_json::json!({ "fx": fx, "at": &at[..3], "turn": &turn[..3], "group": group }));
+            let mut e = serde_json::json!({ "fx": fx, "at": &at[..3], "turn": &turn[..3], "group": group });
+            // the game puts a building's own on its model's attach_fx
+            if let Some(model) = ambient.and(values.get("model").and_then(kv3::Node::as_str)) {
+                e["model"] = model.trim_start_matches("resource_name:").trim().into();
+            }
+            out.push(e);
         }
     }
     out
