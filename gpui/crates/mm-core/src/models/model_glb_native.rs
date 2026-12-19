@@ -66,7 +66,7 @@ fn matrix(q: Q) -> [[f32; 3]; 3] {
 }
 
 /// A bone's place and turn within its parent as the GLB has it.
-fn local(bone: &Bone) -> (V3, Q) {
+pub(crate) fn local(bone: &Bone) -> (V3, Q) {
     if bone.parent.is_some() {
         (bone.position.map(|v| v * SCALE), bone.rotation)
     } else {
@@ -75,7 +75,7 @@ fn local(bone: &Bone) -> (V3, Q) {
 }
 
 /// The bones' places in the model's space: rotation rows and a position each.
-fn worlds(bones: &[Bone]) -> Vec<([[f32; 3]; 3], V3)> {
+pub(crate) fn worlds(bones: &[Bone]) -> Vec<([[f32; 3]; 3], V3)> {
     let mut out: Vec<([[f32; 3]; 3], V3)> = Vec::with_capacity(bones.len());
     for b in bones {
         let (t, q) = local(b);
@@ -94,7 +94,7 @@ fn worlds(bones: &[Bone]) -> Vec<([[f32; 3]; 3], V3)> {
 }
 
 /// The inverse of a place, as a column-major 4x4.
-fn inverse((r, t): &([[f32; 3]; 3], V3)) -> [f32; 16] {
+pub(crate) fn inverse((r, t): &([[f32; 3]; 3], V3)) -> [f32; 16] {
     let at: V3 = std::array::from_fn(|i| -(0..3).map(|k| r[k][i] * t[k]).sum::<f32>());
     let mut m = [0.0; 16];
     for c in 0..3 {
@@ -382,8 +382,14 @@ impl Materials<'_> {
             let on = |k: &str| n.ints.get(k).is_some_and(|v| *v != 0.0);
             if on("F_ALPHA_TEST") {
                 m["alphaMode"] = json!("MASK");
+                if let Some(c) = n.floats.get("g_flAlphaTestReference") {
+                    m["alphaCutoff"] = json!(*c as f32);
+                }
             } else if on("F_TRANSLUCENT") {
                 m["alphaMode"] = json!("BLEND");
+            }
+            if on("F_RENDER_BACKFACES") {
+                m["doubleSided"] = json!(true);
             }
             if self.pictures {
                 let mut sorted: Vec<(&String, &String)> = n.textures.iter().collect();
@@ -394,10 +400,10 @@ impl Materials<'_> {
                         found.insert(k.as_str(), i);
                     }
                 }
-                if let Some(i) = found.get("g_tColor") {
+                if let Some(i) = found.get("g_tColor").or_else(|| found.get("g_tColor0")) {
                     m["pbrMetallicRoughness"] = json!({ "baseColorTexture": { "index": i }, "metallicFactor": 0 });
                 }
-                if let Some(i) = found.get("g_tNormal") {
+                if let Some(i) = found.get("g_tNormal").or_else(|| found.get("g_tNormal0")) {
                     m["normalTexture"] = json!({ "index": i });
                 }
             }

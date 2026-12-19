@@ -33,8 +33,9 @@ use crate::png_paint::{decode_rgba, encode_rgba};
 /// beside a tint of its own; 22: the scene objects' world layers (the bases' destruction layers off), the
 /// painted vertex colours as COLOR_0; 23: a skinned copy's materials one for one; 24: the
 /// outposts in their sides' sets, a swapped solid material its own colour picture; 25: the
-/// skinned props in their idle's first frame).
-pub const LIGHT_FILE: &str = "world-25.glb";
+/// skinned props in their idle's first frame; 26: the world written by this program, not the
+/// toolchain: map_world_native.rs).
+pub const LIGHT_FILE: &str = "world-26.glb";
 
 /// The toolchain's arguments for the world of `map_vpk` into `out` (a .glb), with its materials.
 pub fn export_args(map_vpk: &str, out: &str) -> Vec<String> {

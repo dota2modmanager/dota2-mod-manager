@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, HashMap};
 use serde_json::{json, Map, Value};
 
 use crate::kv3;
-use crate::model_glb_native::{direction, field, place, read_field, unpack_frame, Bin, Materials};
+use crate::model_glb_native::{direction, field, inverse, local, place, read_field, unpack_frame, worlds, Bin, Materials};
 use crate::source2::model::{floats, items, text, whole, Mesh, MeshDraw, Model};
 
 /// The version of what this writes: a cache of light copies made by another is not read.
@@ -60,7 +60,7 @@ fn extra_uv(index: u32) -> String {
 /// A draw of a mesh as a primitive without its material: positions, normals, tangents, the first
 /// UV and the other UVs (`_TEXCOORD_n`, as wide as the vertex has them: terrain blends' layer
 /// weights, painted colours), a vertex the draw reaches once.
-fn primitive(mesh: &Mesh, draw: &MeshDraw, bin: &mut Bin) -> Option<Value> {
+fn primitive(mesh: &Mesh, draw: &MeshDraw, bin: &mut Bin, skinned: bool) -> Option<Value> {
     let ib = mesh.index_buffers.get(draw.index_buffer)?;
     let (first, count) = (draw.first_index as usize, draw.index_count as usize);
     let raw = ib.data.get(first * ib.width..(first + count) * ib.width)?;
@@ -120,6 +120,29 @@ fn primitive(mesh: &Mesh, draw: &MeshDraw, bin: &mut Bin) -> Option<Value> {
         let flat: Vec<f32> = rows.iter().flat_map(|v| (0..width).map(|k| v.get(k).copied().unwrap_or(0.0))).collect();
         attributes.insert(extra_uv(index), json!(bin.floats(ty, &flat, width, None, false)));
     }
+    if skinned {
+        if let Some((idx, _)) = rows_of("BLENDINDICES", 0) {
+            let weights = rows_of("BLENDWEIGHT", 0);
+            let (mut j, mut w) = (Vec::with_capacity(n * 8), Vec::with_capacity(n * 4));
+            for (i, v) in idx.iter().enumerate() {
+                let mut ws: [f32; 4] = weights.as_ref().and_then(|(w, _)| w.get(i)).filter(|w| w.len() >= 4).map_or([1.0, 0.0, 0.0, 0.0], |w| [w[0], w[1], w[2], w[3]]);
+                let sum: f32 = ws.iter().sum();
+                if sum > 0.0 {
+                    ws = ws.map(|x| x / sum);
+                }
+                for k in 0..4 {
+                    let bone = v.get(k).and_then(|b| mesh.bones.get(*b as u8 as usize).copied().flatten()).map_or(u16::MAX, |b| b as u16);
+                    if bone == u16::MAX {
+                        ws[k] = 0.0;
+                    }
+                    j.extend((if ws[k] == 0.0 { 0 } else { bone }).to_le_bytes());
+                }
+                w.extend(ws);
+            }
+            attributes.insert("JOINTS_0".into(), json!(bin.add(&j, json!({ "componentType": 5123, "count": n, "type": "VEC4" }), None, Some(34962))));
+            attributes.insert("WEIGHTS_0".into(), json!(bin.floats("VEC4", &w, 4, None, false)));
+        }
+    }
     let rebased: Vec<u8> = indices.iter().flat_map(|i| (i - lo).to_le_bytes()).collect();
     let at = bin.add(&rebased, json!({ "componentType": 5125, "count": indices.len(), "type": "SCALAR" }), None, Some(34963));
     Some(json!({ "attributes": attributes, "indices": at, "mode": 4 }))
@@ -142,6 +165,8 @@ struct Writer<'a> {
     meshes: Vec<Value>,
     nodes: Vec<Value>,
     mesh_of: HashMap<String, usize>,
+    skins: Vec<Value>,
+    ibm: HashMap<String, usize>,
 }
 
 impl<'a> Writer<'a> {
@@ -160,7 +185,8 @@ impl<'a> Writer<'a> {
             return p.clone();
         }
         let mesh = prepared.model.meshes.get(m)?;
-        let made = mesh.draws.get(d).and_then(|draw| primitive(mesh, draw, &mut self.bin));
+        let skinned = mesh.weights > 0 && !prepared.model.bones.is_empty();
+        let made = mesh.draws.get(d).and_then(|draw| primitive(mesh, draw, &mut self.bin, skinned));
         prepared.primitives.insert((m, d), made.clone());
         made
     }
@@ -195,18 +221,19 @@ impl<'a> Writer<'a> {
             return;
         }
         let count = self.models[path].as_ref().map_or(0, |p| p.model.meshes.len());
+        let skin_of = self.skeleton(path, stem, at);
         for m in 0..count {
             let (name, near, draws, wanted) = {
                 let model = &self.models[path].as_ref().expect("prepared").model;
                 let mesh = &model.meshes[m];
-                let wanted: Vec<String> =
-                    mesh.draws.iter().map(|d| model.material(&d.material, skin).to_string()).collect();
-                (mesh.name.clone(), mesh.shown(model.mesh_groups), mesh.draws.len(), wanted)
+                let wanted: Vec<(String, [f32; 3])> =
+                    mesh.draws.iter().map(|d| (model.material(&d.material, skin).to_string(), d.tint)).collect();
+                (mesh.name.clone(), mesh.near(), mesh.draws.len(), wanted)
             };
             if !near {
                 continue;
             }
-            let full = format!("{stem}.{name}");
+            let full = if skin > 0 { format!("{stem}.{name}.{skin}") } else { format!("{stem}.{name}") };
             let key = format!("{path}|{m}|{skin}|{:?}", tint.map(|c| (c as f32).to_bits()));
             let index = match self.mesh_of.get(&key).filter(|_| shared) {
                 Some(i) => *i,
@@ -214,8 +241,10 @@ impl<'a> Writer<'a> {
                     let mut prims = Vec::new();
                     for d in 0..draws {
                         let Some(mut p) = self.draw(path, m, d) else { continue };
-                        if !wanted[d].is_empty() {
-                            p["material"] = json!(self.material(&wanted[d], tint));
+                        if !wanted[d].0.is_empty() {
+                            // the toolchain's colour is the copy's tint times the draw call's
+                            let t = [0, 1, 2].map(|k| tint[k] * f64::from(wanted[d].1[k]));
+                            p["material"] = json!(self.material(&wanted[d].0, t));
                         }
                         prims.push(p);
                     }
@@ -227,7 +256,11 @@ impl<'a> Writer<'a> {
                     i
                 }
             };
-            self.nodes.push(json!({ "name": full, "matrix": at.map(|v| v as f32), "mesh": index }));
+            let weighted = self.models[path].as_ref().is_some_and(|p| p.model.meshes[m].weights > 0);
+            match skin_of {
+                Some(s) if weighted => self.nodes.push(json!({ "name": full, "mesh": index, "skin": s })),
+                _ => self.nodes.push(json!({ "name": full, "matrix": at.map(|v| v as f32), "mesh": index })),
+            }
         }
     }
 }
@@ -277,6 +310,8 @@ pub fn export(vwnod: &[u8], lumps: &[Vec<u8>], read: &dyn Fn(&str) -> Option<Vec
         meshes: vec![],
         nodes: vec![],
         mesh_of: HashMap::new(),
+        skins: vec![],
+        ibm: HashMap::new(),
     };
     for o in items(kv.root.get("m_sceneObjects")) {
         let Some((path, rows, tint)) = object(&kv, o) else { continue };
@@ -309,9 +344,12 @@ pub fn export(vwnod: &[u8], lumps: &[Vec<u8>], read: &dyn Fn(&str) -> Option<Vec
             // draw calls count over the model's meshes in order
             let Some((m, d)) = w.locate(&path, draw) else { continue };
             let Some(mut p) = w.draw(&path, m, d) else { continue };
-            let vmat = w.models[&path].as_ref().map(|p| p.model.material(&p.model.meshes[m].draws[d].material, 0).to_string());
-            if let Some(v) = vmat.filter(|v| !v.is_empty()) {
-                p["material"] = json!(w.material(&v, t));
+            let vmat = w.models[&path].as_ref().map(|p| {
+                let draw = &p.model.meshes[m].draws[d];
+                (p.model.material(&draw.material, 0).to_string(), draw.tint)
+            });
+            if let Some((v, dt)) = vmat.filter(|v| !v.0.is_empty()) {
+                p["material"] = json!(w.material(&v, [0, 1, 2].map(|k| t[k] * f64::from(dt[k]))));
             }
             let mesh = w.mesh(&format!("{stem}_fragment{}", draw + 1), vec![p]);
             w.nodes.push(json!({ "name": stem, "matrix": at.map(|v| v as f32), "mesh": mesh }));
@@ -322,7 +360,7 @@ pub fn export(vwnod: &[u8], lumps: &[Vec<u8>], read: &dyn Fn(&str) -> Option<Vec
         let at = crate::map_layers::placement(&e.placed);
         w.place_model(&e.model, &e.placed.stem.clone(), &at, tint_of_entity(tint), e.placed.skin.max(0) as usize, true);
     }
-    let Writer { bin, materials, meshes, nodes, .. } = w;
+    let Writer { bin, materials, meshes, nodes, skins, .. } = w;
     let scene: Vec<usize> = (0..nodes.len()).collect();
     let mut root = json!({
         "asset": { "generator": "Dota 2 Mod Manager", "version": "2.0" },
@@ -334,6 +372,9 @@ pub fn export(vwnod: &[u8], lumps: &[Vec<u8>], read: &dyn Fn(&str) -> Option<Vec
         "bufferViews": bin.views,
         "accessors": bin.accessors,
     });
+    if !skins.is_empty() {
+        root["skins"] = json!(skins);
+    }
     if !materials.list.is_empty() {
         root["materials"] = json!(materials.list);
     }
@@ -480,5 +521,48 @@ mod game_tests {
         for (name, png) in &made.pictures {
             std::fs::write(out.join(name), png).unwrap();
         }
+    }
+}
+
+impl Writer<'_> {
+    /// A skinned model's copy: a node (the stem) at `at` over its bones as the model exporter
+    /// writes them, and the skin on them (the inverse bind matrices are written once per model).
+    /// None for a model that bends nothing.
+    fn skeleton(&mut self, path: &str, stem: &str, at: &M4) -> Option<usize> {
+        let model = &self.models.get(path)?.as_ref()?.model;
+        if model.bones.is_empty() || !model.meshes.iter().any(|m| m.near() && m.weights > 0) {
+            return None;
+        }
+        let bones = model.bones.clone();
+        let first = self.nodes.len();
+        let mut children: Vec<Vec<usize>> = vec![Vec::new(); bones.len() + 1];
+        for (i, b) in bones.iter().enumerate() {
+            let parent = b.parent.filter(|p| *p < bones.len()).map_or(0, |p| p + 1);
+            children[parent].push(first + 1 + i);
+        }
+        let mut top = json!({ "name": stem, "matrix": at.map(|v| v as f32) });
+        if !children[0].is_empty() {
+            top["children"] = json!(children[0]);
+        }
+        self.nodes.push(top);
+        for (i, b) in bones.iter().enumerate() {
+            let (t, q) = local(b);
+            let mut n = json!({ "name": b.name, "translation": t, "rotation": q });
+            if !children[i + 1].is_empty() {
+                n["children"] = json!(children[i + 1]);
+            }
+            self.nodes.push(n);
+        }
+        let ibm = match self.ibm.get(path) {
+            Some(i) => *i,
+            None => {
+                let flat: Vec<f32> = worlds(&bones).iter().flat_map(inverse).collect();
+                let i = self.bin.floats("MAT4", &flat, 16, Some("Bind Matrices"), false);
+                self.ibm.insert(path.to_string(), i);
+                i
+            }
+        };
+        self.skins.push(json!({ "inverseBindMatrices": ibm, "joints": (first + 1..=first + bones.len()).collect::<Vec<_>>() }));
+        Some(self.skins.len() - 1)
     }
 }

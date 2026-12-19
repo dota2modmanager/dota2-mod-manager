@@ -501,7 +501,6 @@ impl ModelGlb {
     /// The same for any map archive (a catalog terrain's maps/dota.vpk), cached under `key`.
     pub fn map_world_at(&self, map: &Path, key: &str) -> Option<PathBuf> {
         let game = (self.game)()?;
-        let exe = (self.vrf)()?;
         let root = self.build_root(&game).join(key);
         let light = root.join(crate::map_scene::LIGHT_FILE);
         if light.is_file() {
@@ -520,7 +519,24 @@ impl ModelGlb {
             let made = (|| -> Result<(), String> {
                 std::fs::create_dir_all(&raw).map_err(|e| e.to_string())?;
                 let world = raw.join("world.glb");
-                (self.run)(&exe, &crate::map_scene::export_args(&map.to_string_lossy(), &world.to_string_lossy()))?;
+                // the world is written here, from the map's world node, its entity lumps and the models
+                // and materials of the map and pak01 (map_world_native.rs); no program is started
+                let pak = crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
+                let archive = crate::vpk::Index::open(&map).map_err(|e| e.to_string())?;
+                let read = |p: &str| archive.read(p).ok().flatten().or_else(|| pak.read(p).ok().flatten());
+                let node_bytes = read(crate::map_scene::WORLD_NODE).ok_or("map 3d: the map has no world node")?;
+                let entity_lumps: Vec<Vec<u8>> = archive
+                    .paths()
+                    .filter(|p| p.ends_with(".vents_c"))
+                    .filter_map(|p| archive.read(p).ok().flatten())
+                    .collect();
+                {
+                    let made = crate::map_world_native::export(&node_bytes, &entity_lumps, &read)?;
+                    std::fs::write(&world, &made.glb).map_err(|e| e.to_string())?;
+                    for (name, png) in &made.pictures {
+                        std::fs::write(raw.join(name), png).map_err(|e| e.to_string())?;
+                    }
+                }
                 // each copy's tint, from the map's world node beside the world
                 let node =
                     crate::vpk::read_entry_file(&map, crate::map_scene::WORLD_NODE).ok().flatten().map(|(b, _)| b);
