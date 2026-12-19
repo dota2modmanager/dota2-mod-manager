@@ -631,12 +631,12 @@ fn icons_on_the_real_game() {
             let t = std::time::Instant::now();
             for chunk in names.chunks(12) {
                 let c = std::time::Instant::now();
-                got += g.get_many(Some(&game), None, chunk, &mut log).len();
+                got += g.get_many(Some(&game), chunk, &mut log).len();
                 worst = worst.max(c.elapsed());
             }
             println!("{slot} {pass}: {got}/{} in {:?}, worst batch {worst:?}", names.len(), t.elapsed());
             if pass == "cold" {
-                let have = g.get_many(Some(&game), None, &names, &mut |_| {});
+                let have = g.get_many(Some(&game), &names, &mut |_| {});
                 let miss: Vec<&String> = names.iter().filter(|n| !have.contains_key(*n)).take(8).collect();
                 println!("  missing: {miss:?}");
             }
@@ -645,7 +645,7 @@ fn icons_on_the_real_game() {
     println!("cache {} MB", g.size() >> 20);
     // the window's picture of a loading screen: the game's own size, the tile's cut down
     let screens: Vec<String> = items.iter().filter(|i| i.prefab == "loading_screen").map(|i| i.name.clone()).collect();
-    let tiles = g.get_many(Some(&game), None, &screens, &mut |_| {});
+    let tiles = g.get_many(Some(&game), &screens, &mut |_| {});
     let bytes = |uri: &str| {
         use base64::Engine;
         base64::engine::general_purpose::STANDARD.decode(uri.split_once(',').unwrap().1).unwrap()
@@ -658,8 +658,8 @@ fn icons_on_the_real_game() {
     let all: Vec<&String> = tiles.iter().filter(|(_, u)| cut(u)).map(|(n, _)| n).collect();
     println!("{} of {} loading screens cut down, {jpeg} as JPEG", all.len(), screens.len());
     let name = all[0].clone();
-    let tile = g.get_many(Some(&game), None, std::slice::from_ref(&name), &mut |_| {});
-    let full = g.get_many(Some(&game), None, &[format!("{FULL_SIZE}{name}")], &mut |_| {});
+    let tile = g.get_many(Some(&game), std::slice::from_ref(&name), &mut |_| {});
+    let full = g.get_many(Some(&game), &[format!("{FULL_SIZE}{name}")], &mut |_| {});
     let size = |uri: &str| {
         let b = bytes(uri);
         (crate::picture_shrink::media_type(&b), b.len() >> 10)
