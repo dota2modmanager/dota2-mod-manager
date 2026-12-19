@@ -1,6 +1,6 @@
 {
   "heroes": 154,
-  "mods": 2577,
+  "mods": 2580,
   "byHero": {
     "abaddon": {
       "name": "Abaddon",
@@ -994,6 +994,7 @@
         {"name":"Hoodwink Swiftpaw Larcenist","categoryId":"heroes","styleLabel":null,"slots":["head","tail","weapon","misc","back","arms"]},
         {"name":"Hoodwink The Monarch of the Ironwood Grove","categoryId":"heroes","styleLabel":null,"slots":["weapon","misc","head","tail","arms"]},
         {"name":"Hoodwink Tomokan Footsoldier","categoryId":"heroes","styleLabel":null,"slots":["misc","weapon","head","tail"]},
+        {"name":"Hoodwink Zxc","categoryId":"heroes","styleLabel":null,"slots":["head","weapon","misc","tail"]},
         {"name":"Immortal Hoodwink","categoryId":"heroes","styleLabel":null,"slots":["misc","weapon","head","tail"]},
         {"name":"Nemestice Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"Pink Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
@@ -1221,6 +1222,7 @@
         {"name":"Kez Wrath of the Sun","categoryId":"heroes","styleLabel":null,"slots":["belt","head","offhand","misc","shoulder","weapon"]},
         {"name":"Kez Zangetsu","categoryId":"heroes","styleLabel":null,"slots":["arms","belt","head","offhand","misc","shoulder","weapon"]},
         {"name":"Kez Zangetsu Sword","categoryId":"hero-items","styleLabel":null,"slots":["weapon"]},
+        {"name":"Tanjiro Kez","categoryId":"heroes","styleLabel":null,"slots":["head"]},
         {"name":"Warcraft 3 Kez","categoryId":"heroes","styleLabel":null,"slots":["belt","head","offhand","shoulder","weapon"]}
       ]
     },
@@ -2817,6 +2819,7 @@
         {"name":"Blue Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"Cosmic Immortal Tinker","categoryId":"heroes","styleLabel":null,"slots":["back","head","arms","shoulder"]},
         {"name":"Cosmic Tinker","categoryId":"heroes","styleLabel":null,"slots":["misc","back","head","arms","shoulder"]},
+        {"name":"Cosmic Tinker And Immortal","categoryId":"heroes","styleLabel":null,"slots":["back","head","arms","shoulder","misc"]},
         {"name":"Green Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"LenS Tinker","categoryId":"heroes","styleLabel":null,"slots":["misc","head","back","arms","shoulder"]},
         {"name":"Nemestice Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
