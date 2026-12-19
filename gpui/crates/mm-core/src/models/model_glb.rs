@@ -466,6 +466,14 @@ impl ModelGlb {
                 let paks = crate::vpk::Index::open(&pak).ok();
                 let pose_of = |stem: &str| idle_pose(&self.run, &exe, &pak, paks.as_ref()?, stem, &raw.join("poses"));
                 let bytes = crate::map_scene::slim(&world, node.as_deref(), &lumps, &hidden, &swaps, &sets, &pose_of, &own, 256)?;
+                // and the grass that stands on the ground; a map without any goes as it is
+                let bytes = match with_grass(&self.run, &exe, &game, &map, &hidden, &raw, &bytes) {
+                    Ok(b) => b.unwrap_or(bytes),
+                    Err(e) => {
+                        self.error("map 3d: the grass", &e);
+                        bytes
+                    }
+                };
                 let part = root.join(format!("{}.part", crate::map_scene::LIGHT_FILE));
                 std::fs::write(&part, &bytes).map_err(|e| e.to_string())?;
                 std::fs::rename(&part, &light).map_err(|e| e.to_string())
@@ -872,7 +880,43 @@ fn layer_sets(
     out
 }
 
-/// A model's compiled file: the map's own, else the game's.
+/// The light copy `glb` with the map's grass on it (map_grass.rs), its materials' pictures read into
+/// `dir`; None for a map without grass.
+fn with_grass(
+    run: &Run,
+    exe: &Path,
+    game: &Path,
+    map: &Path,
+    hidden: &std::collections::BTreeSet<String>,
+    dir: &Path,
+    glb: &[u8],
+) -> Result<Option<Vec<u8>>, String> {
+    use crate::map_grass::{Kind, Rgba};
+    let file = crate::vpk::read_entry_file(map, crate::map_grass::GRASS_FILE).ok().flatten();
+    let Some(grass) = file.and_then(|(b, _)| crate::map_grass::read(&b)) else { return Ok(None) };
+    let pak = game.join("dota").join("pak01_dir.vpk");
+    let mut looks = Vec::new();
+    for material in &grass.materials {
+        let m = file_of_model(map, &pak, material)
+            .and_then(|b| crate::loadout_material::read_loadout_material(Some(&b)))
+            .ok_or_else(|| format!("no {material}"))?;
+        let picture = |slot: &str| -> Result<Rgba, String> {
+            let texture = m.textures.get(slot).ok_or_else(|| format!("{material} has no {slot}"))?;
+            let png = std::fs::read(dir.join(texture_png(run, exe, game, map, texture, dir)?)).map_err(|e| e.to_string())?;
+            let (data, width, height) = crate::png_paint::decode_rgba(&png)?;
+            Ok(Rgba { data, width, height })
+        };
+        // without F_TINT_MASK the first tint goes over the whole card
+        let mask = picture("g_tTintMask").unwrap_or(Rgba { data: vec![255; 4], width: 1, height: 1 });
+        looks.push((Kind::of(&m), picture("g_tColor")?, mask));
+    }
+    let kinds: Vec<Kind> = looks.iter().map(|(k, _, _)| k.clone()).collect();
+    let cards = crate::map_grass::cards(&grass, &kinds, hidden);
+    let name = grass.materials.first().map_or("", String::as_str);
+    crate::map_grass::add(glb, &cards, name, &crate::map_grass::picture(&looks)?).map(Some)
+}
+
+/// A compiled file of the map's own, else the game's: a model or a material by its path.
 fn file_of_model(map: &Path, pak: &Path, model: &str) -> Option<Vec<u8>> {
     let file = format!("{}_c", model.strip_suffix("_c").unwrap_or(model));
     let read = |p: &Path| crate::vpk::read_entry_file(p, &file).ok().flatten();
@@ -985,5 +1029,22 @@ mod export {
             Box::new(|m| println!("{m}")),
         );
         println!("{}", glb.map_world(None).expect("no map was made").display());
+    }
+
+    /// The grass alone laid on a light copy made before (MM_TEST_WORLD), in seconds: the result goes
+    /// to MM_TEST_WORLD_OUT, its pictures to MM_TEST_OUT.
+    #[test]
+    #[ignore = "reads the real map, run by hand"]
+    fn the_grass_is_laid() {
+        let at = |k: &str| std::env::var_os(k).map(PathBuf::from);
+        let (Some(game), Some(viewer), Some(out)) = (at("MM_TEST_GAME"), at("MM_TEST_VRF"), at("MM_TEST_OUT")) else { return };
+        let (Some(world), Some(to)) = (at("MM_TEST_WORLD"), at("MM_TEST_WORLD_OUT")) else { return };
+        let run: Run = Box::new(|exe, args| crate::vrf::run(&exe.to_string_lossy(), args));
+        let map = game.join("dota").join("maps").join("dota.vpk");
+        let hidden = std::env::var("MM_TEST_HIDDEN").unwrap_or_default().split(',').map(String::from).collect();
+        let before = std::fs::read(world).expect("world");
+        let made = with_grass(&run, &viewer, &game, &map, &hidden, &out.join("grass"), &before).expect("grass").expect("no grass");
+        println!("{} bytes more", made.len() - before.len());
+        std::fs::write(to, made).expect("write");
     }
 }

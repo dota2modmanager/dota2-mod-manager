@@ -7,7 +7,8 @@
 layout(set = 0, binding = 1) uniform Look {
     vec4 color;
     // x: the alpha below which nothing is drawn, 0 for none; y: 1 adds onto what is behind;
-    // z: 1 a glow (map.rs Glow), 2 tinted by a mask (map.rs TintMask); w: the glow's fade power as
+    // z: 1 a glow (map.rs Glow), 2 tinted by a mask (map.rs TintMask),
+    // 3 a lawn's card; w: the glow's fade power as
     // it turns from the camera
     vec4 mode;
     // a glow's: xy its UVs a second at full speed, z its opacity, w 1 when the world lights it;
@@ -68,7 +69,7 @@ void main() {
         n = -n;
     }
     vec3 tint = in_tint.rgb;
-    if (look.mode.z > 1.5) {
+    if (look.mode.z > 1.5 && look.mode.z < 2.5) {
         tint = mix(look.tint2.rgb, look.glow.rgb * in_tint.rgb, texture(sampler2D(glow_colour, smoothly), in_uv).g);
     }
     vec3 color = albedo.rgb * tint;
@@ -84,6 +85,10 @@ void main() {
     if (glows && look.mode.w > 0.0) {
         vec3 forward = normalize(in_world - view.eye.xyz);
         albedo.a *= pow(abs(dot(normalize(in_normal), forward)), look.mode.w);
+    }
+    if (look.mode.z > 2.5) {
+        // a lawn is gone from 2000 to 3000 inches away
+        albedo.a *= 1.0 - clamp((length(toward_eye) / 0.0254 - 2000.0) / 1000.0, 0.0, 1.0);
     }
     float far = fog_at(length(toward_eye));
     if (look.mode.y > 0.5) {
