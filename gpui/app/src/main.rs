@@ -121,8 +121,6 @@ pub struct Shell {
     /// all mods switched off at once (mods:setMaster)
     master_off: bool,
     progress: Option<Progress>,
-    /// the last thing that went wrong, until the next call succeeds
-    notice: Option<String>,
     /// the library row whose Delete was pressed once and waits for the second press
     /// the mod window, over the page
     modal: Option<pages::ModWindow>,
@@ -321,7 +319,6 @@ impl Shell {
             dota_running: false,
             master_off: false,
             progress: None,
-            notice: None,
             modal: None,
             mod_info: Default::default(),
             open_on_load: None,

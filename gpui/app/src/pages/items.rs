@@ -136,50 +136,65 @@ fn rarity_name(key: &str) -> String {
 impl Shell {
     pub fn load_items(&mut self, cx: &mut Context<Self>) {
         self.items_loading = true;
-        self.call("cosmetics:slots", vec![], cx, |this, r, cx| {
-            this.items_loading = false;
-            if std::mem::take(&mut this.items_ui.settling) {
-                this.busy_item = None;
-            }
-            match r {
-                Ok(v) if v["error"].is_string() => this.notice = v["error"].as_str().map(str::to_string),
-                Ok(v) => {
-                    let first = this.items.is_none();
-                    let mut data = crate::items_data::parse_items(&v);
-                    data.note_targets(&this.items_ui.targets);
-                    if let Some(old) = this.items.as_ref() {
-                        data.keep_effects(old);
-                    }
-                    this.items_ui.drafts.settle(&data);
-                    // a persona put on or taken off changes which slots there are
-                    if let ItemView::Slot(i) = this.items_view {
-                        let open = this.items.as_ref().and_then(|d| d.slots.get(i)).map(|s| s.slot.clone());
-                        if let Some(now) = open.and_then(|name| data.slots.iter().position(|s| s.slot == name)) {
-                            this.items_view = ItemView::Slot(now);
-                        }
-                    }
-                    this.items = Some(data);
-                    this.event_place();
-                    // a hero opened before the items were in (MM_GPUI_PAGE=hero:<id>) opens as a click would
-                    if let Some(hero) = this.items_hero.clone().filter(|_| first) {
-                        this.open_hero(hero, cx);
-                    }
-                    // MM_GPUI_PAGE=paint:<hero id>: open once the hero's label and worn items are known
-                    if let Some(raw) = this.paint.open_on_load.take() {
-                        let id = raw.strip_prefix("npc_dota_hero_").unwrap_or(&raw).to_string();
-                        let label = this.items.as_ref().and_then(|d| d.hero(&id)).map_or_else(|| id.clone(), |h| h.label.to_string());
-                        let worn = this.hero_worn_items(&id);
-                        this.open_paint(id, label, worn, cx);
+        let backend = self.backend.clone();
+        cx.spawn(async move |this, cx| {
+            // read, parsed and its JSON dropped off the window's thread: the game's items are big
+            let answer = cx
+                .background_executor()
+                .spawn(async move { backend.call("cosmetics:slots", vec![]).map(|v| crate::items_data::parse_items(&v)) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if let Err(e) = &answer {
+                    log::warn!("cosmetics:slots: {e}");
+                }
+                this.items_arrived(answer, cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn items_arrived(&mut self, r: Result<crate::items_data::ItemsData, String>, cx: &mut Context<Self>) {
+        self.items_loading = false;
+        if std::mem::take(&mut self.items_ui.settling) {
+            self.busy_item = None;
+        }
+        match r {
+            Ok(mut data) => {
+                let first = self.items.is_none();
+                data.note_targets(&self.items_ui.targets);
+                if let Some(old) = self.items.as_ref() {
+                    data.keep_effects(old);
+                }
+                self.items_ui.drafts.settle(&data);
+                // a persona put on or taken off changes which slots there are
+                if let ItemView::Slot(i) = self.items_view {
+                    let open = self.items.as_ref().and_then(|d| d.slots.get(i)).map(|s| s.slot.clone());
+                    if let Some(now) = open.and_then(|name| data.slots.iter().position(|s| s.slot == name)) {
+                        self.items_view = ItemView::Slot(now);
                     }
                 }
-                Err(_) => {
-                    if let Some(raw) = this.paint.open_on_load.take() {
-                        let id = raw.strip_prefix("npc_dota_hero_").unwrap_or(&raw).to_string();
-                        this.open_paint(id.clone(), id, vec![], cx);
-                    }
+                self.items = Some(data);
+                self.event_place();
+                // a hero opened before the items were in (MM_GPUI_PAGE=hero:<id>) opens as a click would
+                if let Some(hero) = self.items_hero.clone().filter(|_| first) {
+                    self.open_hero(hero, cx);
+                }
+                // MM_GPUI_PAGE=paint:<hero id>: open once the hero's label and worn items are known
+                if let Some(raw) = self.paint.open_on_load.take() {
+                    let id = raw.strip_prefix("npc_dota_hero_").unwrap_or(&raw).to_string();
+                    let label = self.items.as_ref().and_then(|d| d.hero(&id)).map_or_else(|| id.clone(), |h| h.label.to_string());
+                    let worn = self.hero_worn_items(&id);
+                    self.open_paint(id, label, worn, cx);
                 }
             }
-        });
+            Err(_) => {
+                if let Some(raw) = self.paint.open_on_load.take() {
+                    let id = raw.strip_prefix("npc_dota_hero_").unwrap_or(&raw).to_string();
+                    self.open_paint(id.clone(), id, vec![], cx);
+                }
+            }
+        }
     }
 
     /// What the library knows of the picks and the slots do not say (main.rs load_library).
