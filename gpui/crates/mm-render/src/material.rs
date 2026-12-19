@@ -169,6 +169,7 @@ impl Material {
             cull_back: s.cull != 0,
             depth_test: s.depth_test,
             depth_write: s.depth_write,
+            depth_bias: [0.0; 2],
             blend: s.blend.then_some(blend),
         })
     }

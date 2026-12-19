@@ -44,6 +44,10 @@ const GROUND_SIDE: usize = 256;
 /// off. dota_camera_get_lookatpos's height (223, 267, 186) is not the camera's.
 const GROUND_REACH: f32 = 3.8;
 pub(crate) const NEAR: f32 = 1.0;
+/// How far an overlay (F_OVERLAY) is pulled to the eye over the ground it is painted on, as the game's
+/// own state for it has it (global_lit_simple.vfx under S_OVERLAY: DepthBias -10, slope -0.5).
+/// Without it the two fought for every pixel, and the paths' cracks changed shape as the camera moved.
+const OVERLAY_BIAS: [f32; 2] = [-10.0, -0.5];
 
 /// A corner: position, normal (snorm8 × 4), first UV, the copy's tint (unorm8 × 4).
 const CORNER: usize = 28;
@@ -453,6 +457,8 @@ struct Material {
     water: Option<Water>,
     glow: Option<Glow>,
     tint_mask: Option<TintMask>,
+    /// Painted on the ground, in its very plane (F_OVERLAY).
+    overlay: bool,
 }
 
 /// A prop tinted only where its mask lets it (global_lit_simple.vfx under F_TINT_MASK, read from
@@ -752,7 +758,8 @@ impl Material {
         let water = Water::of(m);
         // the water adds its shine onto the bed under it
         let mode = if water.is_some() { Mode::Add } else { mode };
-        Material { path, image, color, mode, tint: floats::<3>(m.pointer("/extras/copyTint")), ground: Ground::of(m), water, glow: Glow::of(m), tint_mask: TintMask::of(m) }
+        let overlay = vmat.and_then(|v| v.pointer("/IntParams/F_OVERLAY")).and_then(Value::as_i64) == Some(1);
+        Material { path, image, color, mode, overlay, tint: floats::<3>(m.pointer("/extras/copyTint")), ground: Ground::of(m), water, glow: Glow::of(m), tint_mask: TintMask::of(m) }
     }
 }
 
@@ -1234,7 +1241,7 @@ fn build(glb: &[u8]) -> Result<Built> {
                     Binding { set: 0, binding: 2, resource: Resource::Image { image: leaf, format: vk::Format::R8G8B8A8_SRGB, opaque: false } },
                     Binding { set: 0, binding: 3, resource: Resource::Sampler(0) },
                 ],
-                state: State { viewport: [0.0, 0.0, 1.0, 1.0], cull_back: false, depth_test: true, depth_write: true, blend: None },
+                state: State { viewport: [0.0, 0.0, 1.0, 1.0], cull_back: false, depth_test: true, depth_write: true, depth_bias: [0.0; 2], blend: None },
             });
             Some(sun.draws.len() - 1)
         } else {
@@ -1352,6 +1359,7 @@ fn build(glb: &[u8]) -> Result<Built> {
                 cull_back: false,
                 depth_test: true,
                 depth_write: blend.is_none(),
+                depth_bias: if material.overlay { OVERLAY_BIAS } else { [0.0; 2] },
                 blend,
             },
         });

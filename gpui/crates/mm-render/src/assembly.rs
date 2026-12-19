@@ -602,7 +602,7 @@ mod tests {
             index_count,
             instances: 1,
             bindings: vec![],
-            state: State { viewport: [0.0; 4], cull_back: true, depth_test: true, depth_write: blend.is_none(), blend },
+            state: State { viewport: [0.0; 4], cull_back: true, depth_test: true, depth_write: blend.is_none(), depth_bias: [0.0; 2], blend },
         };
         let mut draws = [draw(1, Some(over)), draw(2, None), draw(3, Some(over)), draw(4, None)];
         solid_first(&mut draws);
