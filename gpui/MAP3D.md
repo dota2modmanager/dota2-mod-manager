@@ -41,6 +41,8 @@ Scene axes are metres: +x north, +y up, +z east. Game x = scene z / 0.0254, game
   - glow, tint mask and scroll materials;
   - the map's small lights (`env_deferred_light_client_only`, the 48 nearest);
   - outposts in their side's material set;
+  - overlays (`F_OVERLAY`) pulled over the ground by the game's depth bias (-10, slope -0.5 in the
+    `S_OVERLAY` state), so the paths' cracks no longer change shape as the camera moves;
   - shopkeepers in the first frame of their idle.
 - The map's standing particles (`map_fx.rs`): the placed systems and the buildings' own
   (`ambientfx`, on their model's attachments), copies of one system drawn together, only those
@@ -61,6 +63,8 @@ Rough order. Each item is a task of its own.
    (`radiant_structure_lightrays.vmdl` drawn by `C_OP_RenderModels` at `attach_gate`, missing in
    `mm-render prop` too), the pedestals' jets dimmer than the game's, the waterfall's foam
    (`water_flow.vmat` shows vertex-spaced bright bricks) and its dim splash.
+   Also a straight-edged dark patch in the path's cracks at 733,467: it stands still, not yet
+   compared with the game.
 2. **River currents** against the game: `water.frag` (flow map, normals) beside the bytecode of
    `water_dota.vfx` and a game shot of the same point.
 3. **Trees by side** (5.x `map-trees.ts`, `map-merge.ts`): the game's tree sets and a mod's trees
