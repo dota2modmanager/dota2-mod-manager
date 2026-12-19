@@ -99,9 +99,9 @@ fn icons(o: &Owner, names: &Value, quick: bool) -> Value {
         }
     }
     let lines: Lines = Arc::new(Mutex::new(Vec::new()));
-    let (prev, game, tool, game_icons, wiki) = {
+    let (prev, game, game_icons, wiki) = {
         let c = o.core();
-        (previews(&c, &lines), c.game(), vrf(&c), c.game_icons.clone(), c.wiki.clone())
+        (previews(&c, &lines), c.game(), c.game_icons.clone(), c.wiki.clone())
     };
     let mut found: HashMap<String, Option<String>> = HashMap::new();
     let mut later: Vec<String> = Vec::new();
@@ -113,7 +113,7 @@ fn icons(o: &Owner, names: &Value, quick: bool) -> Value {
         sources.iter().filter(|s| !is_mod(s) && found.get(*s).is_none_or(Option::is_none)).cloned().collect();
     if !for_icons.is_empty() {
         let mut log = |m: String| lines.lock().unwrap_or_else(|e| e.into_inner()).push(m);
-        let from_game = game_icons.get_many(game.as_deref(), tool.as_deref(), &for_icons, &mut log);
+        let from_game = game_icons.get_many(game.as_deref(), &for_icons, &mut log);
         // An item's picture is the game's (game_icons.rs, and the few drawn from their models that
         // the window ships), never the wiki's: the wiki only stands in for a hero or a kind of mod
         // in the library ("hero:", "generic:").
@@ -172,12 +172,12 @@ fn icons(o: &Owner, names: &Value, quick: bool) -> Value {
 
 /// Heroes' portraits out of the game, by id.
 fn portraits(o: &Owner, ids: &[Value], tall: bool) -> IndexMap<String, String> {
-    let (game, tool, gi) = {
+    let (game, gi) = {
         let c = o.core();
-        (c.game(), vrf(&c), c.game_icons.clone())
+        (c.game(), c.game_icons.clone())
     };
     let mut lines = Vec::new();
-    let got = gi.hero_portraits(game.as_deref(), tool.as_deref(), ids, tall, &mut |m| lines.push(m));
+    let got = gi.hero_portraits(game.as_deref(), ids, tall, &mut |m| lines.push(m));
     for l in lines {
         o.diag(&l);
     }

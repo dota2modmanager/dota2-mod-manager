@@ -380,8 +380,8 @@ impl GameIcons {
         left
     }
 
-    /// What `take_ready_made` left, decoded here (formats/vtex_decode.rs) as ValveResourceFormat
-    /// would write it; the ones this cannot read, for the tool.
+    /// What `take_ready_made` left, decoded here (formats/vtex_decode.rs); the ones this cannot
+    /// read or the pak has not got are handed back.
     fn decode_left(&self, game: &Path, paths: Vec<String>, log: &mut dyn FnMut(String)) -> Vec<String> {
         let Ok(ix) = crate::vpk_shared::shared_index(&Self::pak(game)) else { return paths };
         let _ = std::fs::create_dir_all(&self.root);
@@ -395,7 +395,7 @@ impl GameIcons {
                 Ok(true) => {}
                 Ok(false) => left.push(p),
                 Err(e) => {
-                    log(format!("game icons: {p} left to the tool ({e})"));
+                    log(format!("game icons: {p} unreadable here ({e})"));
                     left.push(p);
                 }
             }
@@ -407,7 +407,6 @@ impl GameIcons {
     fn extract(
         &self,
         game: &Path,
-        vrf: Option<&Path>,
         paths: &[String],
         log: &mut dyn FnMut(String),
     ) -> Result<(), String> {
@@ -418,49 +417,20 @@ impl GameIcons {
         let absent = self.absent();
         let left: Vec<String> = left.into_iter().filter(|p| !absent.contains(p)).collect();
         let left = self.decode_left(game, left, log);
-        let Some(exe) = vrf.filter(|_| !left.is_empty()) else { return Ok(()) };
-        let tmp = std::env::temp_dir().join(format!("d2mm-icons-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
-        let filter = left.iter().map(|p| texture_path(p)).collect::<Vec<_>>().join(",");
-        let args: Vec<String> = vec![
-            "-i".into(),
-            Self::pak(game).to_string_lossy().into_owned(),
-            "-o".into(),
-            tmp.to_string_lossy().into_owned(),
-            "-d".into(),
-            "-f".into(),
-            filter,
-        ];
-        // the shared runner (tools/vrf.rs): the retry over a start the machine refused and the
-        // limit that knows the batch's size are the same here as everywhere the tool runs
-        let r = match crate::vrf::run(&exe.to_string_lossy(), &args) {
-            Ok(()) => {
-                let _ = std::fs::create_dir_all(&self.root);
-                for p in &left {
-                    let mut from = tmp.join("panorama").join("images");
-                    for part in format!("{p}_png.png").split('/') {
-                        from.push(part);
-                    }
-                    match std::fs::read(&from) {
-                        Ok(png) => {
-                            self.keep(p, &png);
-                        }
-                        Err(_) => self.mark_absent(p),
-                    }
-                }
-                Ok(())
+        // what the pak has not got, or the decoder will not read, is not looked for again; with no
+        // pak to look in, nothing is known
+        if crate::vpk_shared::shared_index(&Self::pak(game)).is_ok() {
+            for p in &left {
+                self.mark_absent(p);
             }
-            Err(e) => Err(e),
-        };
-        let _ = std::fs::remove_dir_all(&tmp);
-        r
+        }
+        Ok(())
     }
 
     /// Pictures for these item names, as data URIs; one the game does not have is left out.
     pub fn get_many(
         &self,
         game: Option<&Path>,
-        vrf: Option<&Path>,
         names: &[String],
         log: &mut dyn FnMut(String),
     ) -> IndexMap<String, String> {
@@ -484,7 +454,7 @@ impl GameIcons {
         }
         let paths: Vec<String> = wanted.keys().cloned().collect();
         for chunk in paths.chunks(MAX_PER_CALL) {
-            if let Err(e) = self.extract(game, vrf, chunk, log) {
+            if let Err(e) = self.extract(game, chunk, log) {
                 log(format!("game icons: extraction failed ({e})"));
                 break;
             }
@@ -504,7 +474,6 @@ impl GameIcons {
     pub fn hero_portraits(
         &self,
         game: Option<&Path>,
-        vrf: Option<&Path>,
         ids: &[serde_json::Value],
         tall: bool,
         log: &mut dyn FnMut(String),
@@ -527,7 +496,7 @@ impl GameIcons {
         }
         let want: Vec<String> =
             valid.iter().filter(|i| !tall || !cached(&upright(i))).map(|i| wide(i)).filter(|p| !cached(p)).collect();
-        let _ = self.extract(game, vrf, &want, log);
+        let _ = self.extract(game, &want, log);
         if !tall {
             let want: Vec<String> =
                 valid.iter().filter(|i| !cached(&wide(i))).map(|i| upright(i)).filter(|p| !cached(p)).collect();
@@ -547,7 +516,6 @@ impl GameIcons {
     pub fn ability_icons(
         &self,
         game: Option<&Path>,
-        vrf: Option<&Path>,
         names: &[serde_json::Value],
         log: &mut dyn FnMut(String),
     ) -> IndexMap<String, String> {
@@ -563,7 +531,7 @@ impl GameIcons {
         let icon = |n: &str| format!("spellicons/{n}");
         let missing: Vec<String> = valid.iter().map(|n| icon(n)).filter(|p| !self.cache_file(p).exists()).collect();
         for chunk in missing.chunks(MAX_PER_CALL) {
-            if let Err(e) = self.extract(game, vrf, chunk, log) {
+            if let Err(e) = self.extract(game, chunk, log) {
                 log(format!("game icons: extraction failed ({e})"));
                 break;
             }
@@ -602,23 +570,23 @@ mod tests {
     #[test]
     fn nothing_without_a_game() {
         let g = GameIcons::new(Path::new("nowhere"));
-        assert!(g.ability_icons(None, None, &[serde_json::json!("x")], &mut |_| {}).is_empty());
+        assert!(g.ability_icons(None, &[serde_json::json!("x")], &mut |_| {}).is_empty());
         assert!(!GameIcons::ready(Some(Path::new("nowhere"))));
     }
 
-    /// A picture the decoder once found nothing for is not looked for again: the decoder here
-    /// does not exist, so starting it would be an error.
+    /// A picture the pak has not got is marked, and not looked for again.
     #[test]
-    fn a_picture_the_game_has_not_got_does_not_start_the_decoder_again() {
+    fn a_picture_the_game_has_not_got_is_not_looked_for_again() {
         let ud = std::env::temp_dir().join(format!("mm-icons-absent-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&ud);
         let g = GameIcons::new(&ud);
         std::fs::create_dir_all(&g.root).unwrap();
-        let (game, vrf) = (ud.join("game"), ud.join("no-such-decoder.exe"));
+        let game = ud.join("game");
         let gone = vec!["econ/items/x/gone".to_string()];
-        assert!(g.extract(&game, Some(&vrf), &gone, &mut |_| {}).is_err(), "not yet known: the decoder is asked");
+        assert!(g.extract(&game, &gone, &mut |_| {}).is_ok());
+        assert!(g.absent().is_empty(), "no pak to look in: nothing is known");
         g.mark_absent(&gone[0]);
-        assert!(g.extract(&game, Some(&vrf), &gone, &mut |_| {}).is_ok());
+        assert!(g.extract(&game, &gone, &mut |_| {}).is_ok());
         let _ = std::fs::remove_dir_all(&ud);
     }
 

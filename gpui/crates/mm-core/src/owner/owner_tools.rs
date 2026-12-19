@@ -401,9 +401,13 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             let mut lines = Vec::new();
             let r = {
                 let mut c = o.core();
-                let exe = vrf(&c).map(|p| p.to_string_lossy().into_owned());
-                rank(&mut c)
-                    .pictures(exe.as_deref(), &mut crate::vrf::run, &std::env::temp_dir(), &mut |m| lines.push(m))
+                // the medals are read by the own decoder: no tool to hand over
+                rank(&mut c).pictures(
+                    None,
+                    &mut |_: &str, _: &[String]| Err("no tool".to_string()),
+                    &std::env::temp_dir(),
+                    &mut |m| lines.push(m),
+                )
             };
             for l in lines {
                 o.diag(&l);
@@ -424,13 +428,12 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             spread(svc.state(&c.library, &base, &s(0), &a(1), has_vrf))
         }
         "paint:parts" => {
-            let (game, exe, data) = {
+            let (game, data) = {
                 let c = o.core();
-                (c.game(), vrf(&c), c.user_data.clone())
+                (c.game(), c.user_data.clone())
             };
             let svc = crate::hero_paint_service::HeroPaintService::new(game, lang()).with_art(&data);
-            let tmp = std::env::temp_dir();
-            let mut decode = |f: &[u8]| crate::hero_paint_service::native_or_vrf(exe.as_ref().map(|p| p.to_string_lossy().into_owned()).as_deref(), f, &tmp, &mut crate::vrf::run);
+            let mut decode = |f: &[u8]| crate::vtex_decode::png_of(f);
             let mut lines = Vec::new();
             let out = svc.part_pictures(&a(0), (&s(1), &s(2)), &mut decode, &mut |m| lines.push(m));
             for l in lines {
@@ -444,13 +447,9 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         }
         // a part's texture whole: what the window draws on
         "paint:art:base" => {
-            let (game, exe) = {
-                let c = o.core();
-                (c.game(), vrf(&c))
-            };
+            let game = o.core().game();
             let svc = crate::hero_paint_service::HeroPaintService::new(game, lang());
-            let tmp = std::env::temp_dir();
-            let mut decode = |f: &[u8]| crate::hero_paint_service::native_or_vrf(exe.as_ref().map(|p| p.to_string_lossy().into_owned()).as_deref(), f, &tmp, &mut crate::vrf::run);
+            let mut decode = |f: &[u8]| crate::vtex_decode::png_of(f);
             spread(svc.art_base(&s(0), &mut decode).map(|p| json!({ "picture": p })))
         }
         "paint:art:save" => {
@@ -597,13 +596,13 @@ pub(crate) fn sounds_remove(o: &Owner, args: &[Value], run: RunProcess) -> Value
 
 /// Abilities' icons out of the game, as data URIs; nothing for a list it could not read.
 fn pictures(o: &Owner, names: &Value) -> Value {
-    let (icons, game, exe) = {
+    let (icons, game) = {
         let c = o.core();
-        (c.game_icons.clone(), c.game(), vrf(&c))
+        (c.game_icons.clone(), c.game())
     };
     let list = names.as_array().cloned().unwrap_or_default();
     let mut lines = Vec::new();
-    let out = icons.ability_icons(game.as_deref(), exe.as_deref().map(Path::new), &list, &mut |m| lines.push(m));
+    let out = icons.ability_icons(game.as_deref(), &list, &mut |m| lines.push(m));
     for l in lines {
         o.diag(&l);
     }
@@ -612,7 +611,6 @@ fn pictures(o: &Owner, names: &Value) -> Value {
 
 /// What hero paint's tools are made of, read off the core before its library is lent out.
 struct PaintKit {
-    vrf: Option<String>,
     compiler: crate::resource_compiler::ResourceCompiler,
     keeper: Option<crate::workshop_tools::ToolsKeeper>,
 }
@@ -620,7 +618,6 @@ struct PaintKit {
 impl PaintKit {
     fn of(c: &Core) -> Self {
         PaintKit {
-            vrf: vrf(c).map(|p| p.to_string_lossy().into_owned()),
             compiler: crate::owner_compiler::compiler(c),
             keeper: crate::owner_compiler::keeper(c),
         }
@@ -631,11 +628,9 @@ impl PaintKit {
         let mut compile = |job: &crate::resource_compiler::CompileJob| {
             self.compiler.compile(job, self.keeper.as_ref(), &mut crate::run_process::run, &mut |_| {})
         };
-        let tmp = std::env::temp_dir();
-        let mut decode =
-            |exe: &str, vtex: &[u8]| crate::hero_paint_service::native_or_vrf((!exe.is_empty()).then_some(exe), vtex, &tmp, &mut crate::vrf::run);
+        let mut decode = |_: &str, vtex: &[u8]| crate::vtex_decode::png_of(vtex);
         let mut tools = crate::hero_paint_service::Tools {
-            vrf: self.vrf.clone(),
+            vrf: None,
             repaint: &crate::png_paint::repaint,
             decode: &mut decode,
             compile: Some(&mut compile),
