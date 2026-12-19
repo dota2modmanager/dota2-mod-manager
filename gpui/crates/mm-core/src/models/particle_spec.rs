@@ -97,7 +97,8 @@ pub fn particle_def(
         if let (Some(file), Some(data)) = (file.as_deref(), data_tree(file.as_deref())) {
             if let Ok(points) = snapshot_points(file, &Value::Object(data)) {
                 let cp = to_number(tree.get("m_nSnapshotControlPoint").filter(|v| !v.is_null()).unwrap_or(&json!(0)));
-                snapshots.insert(crate::js::number(cp), points);
+                // a parent's points stay: many a child still names the ones of the item it was copied from
+                snapshots.entry(crate::js::number(cp)).or_insert(points);
             }
         }
     }
@@ -595,5 +596,39 @@ mod tests {
         assert_eq!(showcase_particles(block), vec!["particles/a/feet.vpcf"]);
         // an effect of the showcase alone is not installed
         assert!(item_particles(block).is_empty());
+    }
+
+    /// One child on several blades: its own file names the points of the first, each parent its blade's.
+    #[test]
+    fn a_child_takes_the_points_its_parent_put_on_the_control_point() {
+        let points = |x: f32| {
+            let attribute = kv_obj(vec![("name", kv_str("position")), ("type", kv_str("float3"))]);
+            let data = kv_obj(vec![("num_particles", kv_f64(1.0)), ("attributes", kv_arr(vec![attribute]))]);
+            let mut snap = (12u32 | 0x8000_0000).to_le_bytes().to_vec();
+            snap.extend([x, 0.0, 0.0].iter().flat_map(|v: &f32| v.to_le_bytes()));
+            resource::made(&[("DATA", kv_block(data)), ("SNAP", snap)])
+        };
+        let system = |snap: &str, more: (&'static str, Node)| {
+            let data = kv_obj(vec![("m_nSnapshotControlPoint", kv_f64(6.0)), ("m_hSnapshot", kv_str(snap)), more]);
+            resource::made(&[("DATA", kv_block(data))])
+        };
+        let born = kv_obj(vec![
+            ("_class", kv_str("C_INIT_InitSkinnedPositionFromCPSnapshot")),
+            ("m_nSnapshotControlPointNumber", kv_f64(6.0)),
+        ]);
+        let child = kv_obj(vec![("m_ChildRef", kv_str("particles/child.vpcf"))]);
+        let files = HashMap::from([
+            ("particles/parent.vpcf_c", system("particles/blade.vsnap", ("m_Children", kv_arr(vec![child])))),
+            ("particles/child.vpcf_c", system("particles/horns.vsnap", ("m_Initializers", kv_arr(vec![born])))),
+            ("particles/blade.vsnap_c", points(1.0)),
+            ("particles/horns.vsnap_c", points(2.0)),
+        ]);
+        let mut at = |path: &str| {
+            let def = particle_def(&mut |p| files.get(p).cloned(), path, &mut 10, 0, &HashMap::new()).unwrap();
+            let def = if path.contains("parent") { def["children"][0].clone() } else { def };
+            def["snapshots"]["6"][0]["position"][0].as_f64()
+        };
+        assert_eq!(at("particles/parent.vpcf"), Some(1.0));
+        assert_eq!(at("particles/child.vpcf"), Some(2.0), "alone it has its own");
     }
 }
