@@ -198,14 +198,21 @@ impl Backend {
                 dota_running: Box::new(mm_core::game_watch::dota_is_running),
                 now: mm_core::net_fetch::now_ms,
             };
-            let owner = Owner::start(opts, Arc::new(GpuiShell { events: tx }));
+            let owner = Owner::start(opts, Arc::new(GpuiShell { events: tx.clone() }));
+            // answered from here on: the watchers below take a while to start, and the window's
+            // first calls (the catalog) wait for nothing of theirs
+            let _ = set.set(owner.clone());
             // what the Tauri shell started after the owner; no updater: this window is not shipped
             mm_core::owner_watch::start(&owner);
             mm_core::owner_watch::start_patch(&owner);
             mm_core::owner_start::refresh(&owner);
             mm_core::owner_presence::start(&owner);
             mm_core::owner_match::start(&owner);
-            let _ = set.set(owner);
+            // it may have changed what the window was already told (the listener opened, a hero kept
+            // from a match that is over let go), and says nothing of it itself
+            if let Some(Ok(state)) = owner.invoke("match:state", &[json!(false)]) {
+                let _ = tx.unbounded_send(Event { channel: "match:changed".to_string(), args: vec![state] });
+            }
         });
         (Backend { owner: cell }, rx)
     }
