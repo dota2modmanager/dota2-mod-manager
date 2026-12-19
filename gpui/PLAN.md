@@ -41,7 +41,8 @@ planned for the rest of the app. Each item below is open.
 
 ## Next: the product
 
-1. **The 3D map's open items**, in order: particles, river currents, trees by side, terrain,
+1. **The 3D map's open items**, in order: the ground's specular, the
+   waterfall, river currents, trees by side, terrain,
    weather, marks on the ground ([MAP3D.md](MAP3D.md)).
 2. **One main on Rust and GPUI.** `main` still carries the 5.x app (Electron and Tauri). The plan is
    to make the GPUI branch the base of a new `main`, bring the other work branches into it, and

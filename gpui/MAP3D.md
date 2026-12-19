@@ -51,6 +51,8 @@ Scene axes are metres: +x north, +y up, +z east. Game x = scene z / 0.0254, game
 - Effects that draw models (butterflies, the barracks' light rays, the pedestals' jets) take the
   zone's light, and draw the mesh groups the game does: a group's name is looked up whole, and one
   the model lacks stands for every group (read from a game capture, 13 meshes for each ray).
+- The world layers' trees in the material set their entity names (the pink plum blossom by the
+  Radiant's barracks).
 - The lawn's grass: the cards of `n0.vgrass` where the game stands them, in its colours, swaying
   with its wind and gone from 2000 to 3000 inches off (file, atlas and shader read from a game
   capture). Its highlight is left out.
@@ -66,12 +68,14 @@ Scene axes are metres: +x north, +y up, +z east. Game x = scene z / 0.0254, game
 
 Rough order. Each item is a task of its own.
 
-1. **What the map's particles still lack**: the waterfall's foam (`water_flow.vmat` shows
-   vertex-spaced bright bricks) and its dim splash.
-   Also the wet shine in the path's cracks: the game's is blue and moves with the camera, ours is a
-   dark patch at 733,467 that stands still. It belongs to the ground's specular.
-   And what stands at -6600,-3759 in the game but not here: a round tower in place of a third
-   pedestal.
+1. **What still differs near the Radiant's base and the waterfall**, each on its own:
+   - the ground's specular, the next to take: the path's stones are yellower here than in the game
+     (at -6600,-3759), and the wet shine in the path's cracks is blue there and moves with the
+     camera, while ours is a dark patch at 733,467 that stands still. `light.glsl` has the zone's
+     specular colour (`view.spec`), but only the water uses it;
+   - the waterfall's foam (`water_flow.vmat` shows vertex-spaced bright bricks) and its dim splash;
+   - a round tower the game shows at -6590,-4207, where a third pedestal stands here. Its model is
+     not known yet: ask the running game what stands there.
 2. **River currents** against the game: `water.frag` (flow map, normals) beside the bytecode of
    `water_dota.vfx` and a game shot of the same point.
 3. **Trees by side** (5.x `map-trees.ts`, `map-merge.ts`): the game's tree sets and a mod's trees
