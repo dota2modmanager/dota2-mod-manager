@@ -67,7 +67,7 @@ Rough order. Each item is a task of its own.
    Also the wet shine in the path's cracks: the game's is blue and moves with the camera, ours is a
    dark patch at 733,467 that stands still. It belongs to the ground's specular.
    And what stands at -6600,-3759 in the game but not here: a round tower in place of a third
-   pedestal, blossom on the tree by the barracks, grass cards on the lawn.
+   pedestal, grass cards on the lawn.
 2. **River currents** against the game: `water.frag` (flow map, normals) beside the bytecode of
    `water_dota.vfx` and a game shot of the same point.
 3. **Trees by side** (5.x `map-trees.ts`, `map-merge.ts`): the game's tree sets and a mod's trees

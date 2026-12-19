@@ -454,7 +454,9 @@ impl ModelGlb {
                 let hidden = crate::map_build::hidden_layers(&lumps);
                 // and the materials its world node swaps in, their pictures beside the export
                 // and the outposts in the material sets of the sides that hold them as the game starts
-                let sets = outpost_sets(&game, &map, &lumps);
+                let mut sets = outpost_sets(&game, &map, &lumps);
+                // and the layers' trees in a set no other tree wears
+                sets.extend(layer_sets(&game, &map, &lumps, &hidden));
                 let mut wanted: Vec<String> =
                     node.as_deref().map(crate::map_swaps::material_swaps).unwrap_or_default().into_iter().map(|s| s.material).collect();
                 wanted.extend(sets.iter().flat_map(|s| s.swap.values().cloned()));
@@ -835,12 +837,7 @@ fn outpost_sets(game: &Path, map: &Path, lumps: &[Vec<u8>]) -> Vec<crate::map_sw
     let pak = game.join("dota").join("pak01_dir.vpk");
     let mut out = Vec::new();
     for (model, at, radiant) in crate::map_swaps::outposts(lumps) {
-        let file = format!("{}_c", model.strip_suffix("_c").unwrap_or(&model));
-        let read = crate::vpk::read_entry_file(map, &file)
-            .ok()
-            .flatten()
-            .or_else(|| crate::vpk::read_entry_file(&pak, &file).ok().flatten());
-        let Some((bytes, _)) = read else { continue };
+        let Some(bytes) = file_of_model(map, &pak, &model) else { continue };
         let side = if radiant { "radiant" } else { "dire" };
         let swap = (1..8)
             .map(|skin| crate::model_skin::model_skin_materials(Some(&bytes), skin))
@@ -851,6 +848,35 @@ fn outpost_sets(game: &Path, map: &Path, lumps: &[Vec<u8>]) -> Vec<crate::map_sw
         out.push(crate::map_swaps::SetSwap { model: stem, at, swap });
     }
     out
+}
+
+/// Each tree and prop of the map's shown layers that stands in a material set the export has no copy
+/// of (map_layers.rs undressed), with that set.
+fn layer_sets(
+    game: &Path,
+    map: &Path,
+    lumps: &[Vec<u8>],
+    hidden: &std::collections::BTreeSet<String>,
+) -> Vec<crate::map_swaps::SetSwap> {
+    let pak = game.join("dota").join("pak01_dir.vpk");
+    let mut swaps = std::collections::HashMap::new();
+    let mut out = Vec::new();
+    for p in crate::map_layers::undressed(lumps, hidden) {
+        let swap = swaps
+            .entry((p.model.clone(), p.skin))
+            .or_insert_with(|| crate::model_skin::model_skin_materials(file_of_model(map, &pak, &p.model).as_deref(), p.skin as usize));
+        if !swap.is_empty() {
+            out.push(crate::map_swaps::SetSwap { model: p.stem, at: p.at, swap: swap.clone() });
+        }
+    }
+    out
+}
+
+/// A model's compiled file: the map's own, else the game's.
+fn file_of_model(map: &Path, pak: &Path, model: &str) -> Option<Vec<u8>> {
+    let file = format!("{}_c", model.strip_suffix("_c").unwrap_or(model));
+    let read = |p: &Path| crate::vpk::read_entry_file(p, &file).ok().flatten();
+    read(map).or_else(|| read(pak)).map(|(b, _)| b)
 }
 
 type MaterialsByPath = std::collections::BTreeMap<String, crate::map_swaps::Swapped>;
@@ -936,5 +962,28 @@ mod tests {
         assert_eq!(model_file("dragon.vmdl"), None);
         assert_eq!(model_file("models/../x.vmdl"), None);
         assert_eq!(model_file("models/a b.vmdl"), None);
+    }
+}
+
+#[cfg(test)]
+mod export {
+    use super::*;
+
+    /// The map's light copy made the way the window makes it, into a folder of its own, so a change
+    /// of the export can be looked at without the window. MM_TEST_GAME is the folder `game`,
+    /// MM_TEST_VRF the Source2Viewer-CLI.exe, MM_TEST_OUT the folder it goes into.
+    #[test]
+    #[ignore = "exports the whole map, run by hand"]
+    fn the_map_is_exported() {
+        let at = |k: &str| std::env::var_os(k).map(PathBuf::from);
+        let (Some(game), Some(viewer), Some(out)) = (at("MM_TEST_GAME"), at("MM_TEST_VRF"), at("MM_TEST_OUT")) else { return };
+        let glb = ModelGlb::new(
+            &out,
+            Box::new(move || Some(viewer.clone())),
+            Box::new(move || Some(game.clone())),
+            Box::new(|exe, args| crate::vrf::run(&exe.to_string_lossy(), args)),
+            Box::new(|m| println!("{m}")),
+        );
+        println!("{}", glb.map_world(None).expect("no map was made").display());
     }
 }

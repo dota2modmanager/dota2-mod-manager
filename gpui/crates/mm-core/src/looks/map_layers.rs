@@ -17,11 +17,12 @@ const INCH: f64 = 0.0254;
 /// The entities placed with a model whose copies the layers bring.
 const CLASSES: [&str; 2] = ["ent_dota_tree", "prop_dynamic_clientside"];
 
-/// One entity with a model: its model's file name without `.vmdl`, whether it is a tree or prop a
+/// One entity with a model: its model's path and its file name without `.vmdl`, whether it is a tree or prop a
 /// layer brings (CLASSES), its skin and tint (0-255 sRGB), its place (inches), turn (pitch, yaw,
 /// roll in degrees) and size.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Placed {
+    pub model: String,
     pub stem: String,
     pub copied: bool,
     pub skin: i64,
@@ -69,6 +70,7 @@ pub fn placed(lumps: &[Vec<u8>]) -> BTreeMap<String, Vec<Placed>> {
             let size = numbers(&kv, v.get("scales"));
             let tint = numbers(&kv, v.get("rendercolor"));
             list.push(Placed {
+                model: model.to_lowercase(),
                 stem: stem.to_lowercase(),
                 copied,
                 skin: v.get("skin").and_then(|n| number(&kv, n)).unwrap_or(0.0) as i64,
@@ -158,7 +160,8 @@ fn matrix_of(n: &Value) -> Option<M4> {
 
 /// The copies of the world layers in `layers`' entities added to the export's `json`: each made of
 /// the nodes the export made for an entity of the same model in `defaults` (same skin and tint when
-/// one is there, else same skin, else the model), placed where the layer's entity stands. How many
+/// one is there, else same skin, else the model in its own materials, which undressed() then
+/// names, else the model), placed where the layer's entity stands. How many
 /// entities got a copy.
 pub fn add_layer_copies(json: &mut Value, defaults: &[Placed], layers: &[Placed]) -> usize {
     let Some(nodes) = json.get("nodes").and_then(Value::as_array) else { return 0 };
@@ -199,7 +202,12 @@ pub fn add_layer_copies(json: &mut Value, defaults: &[Placed], layers: &[Placed]
     let mut added: Vec<Value> = Vec::new();
     let mut n = 0;
     for p in layers {
-        let keys = [format!("{}|{}|{:?}", p.stem, p.skin, p.tint), format!("{}|{}", p.stem, p.skin), p.stem.clone()];
+        let keys = [
+            format!("{}|{}|{:?}", p.stem, p.skin, p.tint),
+            format!("{}|{}", p.stem, p.skin),
+            format!("{}|0", p.stem),
+            p.stem.clone(),
+        ];
         let Some(parts) = keys.iter().find_map(|k| templates.get(k)) else { continue };
         // a copy is not made twice: an export that took the layers in already has the entity
         let had = by_place.get(&(p.at[0].round() as i64, p.at[1].round() as i64)).is_some_and(|l| {
@@ -250,6 +258,28 @@ pub fn add_layer_copies(json: &mut Value, defaults: &[Placed], layers: &[Placed]
     n
 }
 
+/// The map's entities whose models the layers may copy, and those of the layers it starts with on.
+fn parted(all: &BTreeMap<String, Vec<Placed>>, hidden: &BTreeSet<String>) -> (Vec<Placed>, Vec<Placed>) {
+    let copied = |v: &Vec<Placed>| v.iter().filter(|p| p.copied).cloned().collect::<Vec<_>>();
+    let defaults = all.iter().filter(|(k, _)| !k.starts_with("world_layer_")).flat_map(|(_, v)| copied(v)).collect();
+    let layers = all
+        .iter()
+        .filter(|(k, _)| k.starts_with("world_layer_") && !hidden.contains(*k))
+        .flat_map(|(_, v)| copied(v))
+        .collect();
+    (defaults, layers)
+}
+
+/// The shown layers' entities in a material set no default entity of their model wears, so there
+/// is no copy to take it from: add_layer_copies gives them the model in its own materials, and the
+/// caller dresses them (map_swaps.rs). The plum blossoms by the Radiant's barracks stood green.
+pub fn undressed(lumps: &[Vec<u8>], hidden: &BTreeSet<String>) -> Vec<Placed> {
+    let (defaults, mut layers) = parted(&placed(lumps), hidden);
+    let worn: BTreeSet<(&str, i64)> = defaults.iter().map(|p| (p.stem.as_str(), p.skin)).collect();
+    layers.retain(|p| p.skin > 0 && !worn.contains(&(p.stem.as_str(), p.skin)));
+    layers
+}
+
 /// The copies of the world layers the map starts with on (every `world_layer_...` lump not in
 /// `hidden`) added to the export's `json`, from the map's entity `lumps`. How many entities.
 pub fn add_layers(json: &mut Value, lumps: &[Vec<u8>], hidden: &BTreeSet<String>) -> usize {
@@ -258,12 +288,7 @@ pub fn add_layers(json: &mut Value, lumps: &[Vec<u8>], hidden: &BTreeSet<String>
         all.iter().filter(|(k, _)| !k.starts_with("world_layer_")).flat_map(|(_, v)| v.clone()).collect();
     // the entities' tints first, so the layers' copies take the mended materials
     entity_tints(json, &defaults);
-    let defaults: Vec<Placed> = defaults.into_iter().filter(|p| p.copied).collect();
-    let layers: Vec<Placed> = all
-        .iter()
-        .filter(|(k, _)| k.starts_with("world_layer_") && !hidden.contains(*k))
-        .flat_map(|(_, v)| v.iter().filter(|p| p.copied).cloned())
-        .collect();
+    let (defaults, layers) = parted(&all, hidden);
     add_layer_copies(json, &defaults, &layers)
 }
 
@@ -375,7 +400,8 @@ mod tests {
     use super::*;
 
     fn tree(stem: &str, skin: i64, at: [f64; 3], yaw: f64, size: f64) -> Placed {
-        Placed { stem: stem.into(), copied: true, skin, tint: [255; 3], at, turn: [0.0, yaw, 0.0], size: [size; 3] }
+        let model = format!("models/props_tree/{stem}.vmdl");
+        Placed { model, stem: stem.into(), copied: true, skin, tint: [255; 3], at, turn: [0.0, yaw, 0.0], size: [size; 3] }
     }
 
     #[test]
@@ -414,6 +440,23 @@ mod tests {
             add_layer_copies(&mut json, &[tree("tree_oak_01", 5, [-6080.0, -7168.0, 256.0], 150.0, 0.8)], &[layer]),
             0
         );
+    }
+
+    #[test]
+    fn a_set_no_default_entity_wears_starts_from_the_models_own_materials() {
+        let (green, plain) =
+            (tree("tree_oak_01", 5, [0.0; 3], 0.0, 1.0), tree("tree_oak_01", 0, [500.0, 0.0, 0.0], 0.0, 1.0));
+        let mut json = json!({
+            "scene": 0,
+            "scenes": [{ "nodes": [0, 1] }],
+            "nodes": [
+                { "name": "tree_oak_01.tree_oak_01_model.5", "mesh": 1, "matrix": placement(&green) },
+                { "name": "tree_oak_01.tree_oak_01_model", "mesh": 2, "matrix": placement(&plain) },
+            ]
+        });
+        let plum = tree("tree_oak_01", 11, [100.0, 200.0, 0.0], 0.0, 1.0);
+        assert_eq!(add_layer_copies(&mut json, &[green, plain], &[plum]), 1);
+        assert_eq!(json["nodes"][2]["mesh"], 2);
     }
 
     #[test]
