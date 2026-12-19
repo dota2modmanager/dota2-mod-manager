@@ -18,7 +18,7 @@ import type { ToolProgress, createToolchain } from './toolchain.ts';
 import type { ResourceCompiler } from './resource-compiler.ts';
 import type { ToolsKeeper } from './workshop-tools.ts';
 import type { createSchemaService } from './schema-service.ts';
-import type { MatchMode } from './match-mode.ts';
+import type { MatchMode } from './match-app.ts';
 import type { createUpdateImpact } from './update-impact.ts';
 import type { createArcanaService } from './arcana-service.ts';
 import type { createMapLooks } from './map-looks-service.ts';
