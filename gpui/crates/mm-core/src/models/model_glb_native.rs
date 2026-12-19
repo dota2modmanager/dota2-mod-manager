@@ -38,11 +38,11 @@ const SCALE: f32 = 0.0254;
 /// degrees about the diagonal.
 const TURN: Q = [-0.5, -0.5, -0.5, 0.5];
 
-fn place(v: V3) -> V3 {
+pub(crate) fn place(v: V3) -> V3 {
     [v[1] * SCALE, v[2] * SCALE, v[0] * SCALE]
 }
 
-fn direction(v: V3) -> V3 {
+pub(crate) fn direction(v: V3) -> V3 {
     [v[1], v[2], v[0]]
 }
 
@@ -109,14 +109,14 @@ fn inverse((r, t): &([[f32; 3]; 3], V3)) -> [f32; 16] {
 
 /// The binary chunk, with the views and accessors that point into it.
 #[derive(Default)]
-struct Bin {
-    data: Vec<u8>,
-    views: Vec<Value>,
-    accessors: Vec<Value>,
+pub(crate) struct Bin {
+    pub(crate) data: Vec<u8>,
+    pub(crate) views: Vec<Value>,
+    pub(crate) accessors: Vec<Value>,
 }
 
 impl Bin {
-    fn floats(&mut self, ty: &str, values: &[f32], width: usize, name: Option<&str>, bounds: bool) -> usize {
+    pub(crate) fn floats(&mut self, ty: &str, values: &[f32], width: usize, name: Option<&str>, bounds: bool) -> usize {
         let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
         let count = values.len() / width.max(1);
         let mut a = json!({ "componentType": 5126, "count": count, "type": ty });
@@ -134,7 +134,7 @@ impl Bin {
         self.add(&bytes, a, name, Some(34962))
     }
 
-    fn add(&mut self, bytes: &[u8], mut accessor: Value, name: Option<&str>, target: Option<u32>) -> usize {
+    pub(crate) fn add(&mut self, bytes: &[u8], mut accessor: Value, name: Option<&str>, target: Option<u32>) -> usize {
         while self.data.len() % 4 != 0 {
             self.data.push(0);
         }
@@ -174,7 +174,7 @@ fn half(bits: u16) -> f32 {
 }
 
 /// The shaders' packing of a normal, a tangent and the tangent's sign into 32 bits, undone.
-fn unpack_frame(v: u32) -> (V3, V3, f32) {
+pub(crate) fn unpack_frame(v: u32) -> (V3, V3, f32) {
     let part = |at: u32| ((v >> at) & 1023) as f32 / 1023.0 * 2.0 - 1.0;
     let (x, y) = (part(12), part(22));
     let z = 1.0 - x.abs() - y.abs();
@@ -191,7 +191,7 @@ fn unpack_frame(v: u32) -> (V3, V3, f32) {
 }
 
 /// One field of vertex `i` of a buffer as floats, by the field's DXGI format.
-fn read_field(b: &VertexBuffer, offset: u32, dxgi: u32, i: usize) -> Vec<f32> {
+pub(crate) fn read_field(b: &VertexBuffer, offset: u32, dxgi: u32, i: usize) -> Vec<f32> {
     let at = i * b.stride as usize + offset as usize;
     let raw = |n: usize| b.data.get(at..at + n).unwrap_or(&[]);
     let f32s = |n: usize| -> Vec<f32> {
@@ -217,7 +217,7 @@ fn read_field(b: &VertexBuffer, offset: u32, dxgi: u32, i: usize) -> Vec<f32> {
     }
 }
 
-fn field<'a>(mesh: &'a Mesh, draw: &MeshDraw, semantic: &str, index: u32) -> Option<(&'a VertexBuffer, u32, u32, u64)> {
+pub(crate) fn field<'a>(mesh: &'a Mesh, draw: &MeshDraw, semantic: &str, index: u32) -> Option<(&'a VertexBuffer, u32, u32, u64)> {
     for &(buffer, bind) in &draw.vertex_buffers {
         let b = mesh.vertex_buffers.get(buffer)?;
         let hit = b.fields.iter().find(|f| {
@@ -341,15 +341,15 @@ fn stem(path: &str) -> String {
 }
 
 /// The materials the draws name, as GLB materials with the pictures they link to.
-struct Materials<'a> {
-    read: &'a dyn Fn(&str) -> Option<Vec<u8>>,
-    pictures: bool,
-    list: Vec<Value>,
-    by_path: BTreeMap<String, usize>,
-    images: Vec<Value>,
-    textures: Vec<Value>,
-    by_texture: BTreeMap<String, Option<usize>>,
-    files: Vec<(String, Vec<u8>)>,
+pub(crate) struct Materials<'a> {
+    pub(crate) read: &'a dyn Fn(&str) -> Option<Vec<u8>>,
+    pub(crate) pictures: bool,
+    pub(crate) list: Vec<Value>,
+    pub(crate) by_path: BTreeMap<String, usize>,
+    pub(crate) images: Vec<Value>,
+    pub(crate) textures: Vec<Value>,
+    pub(crate) by_texture: BTreeMap<String, Option<usize>>,
+    pub(crate) files: Vec<(String, Vec<u8>)>,
 }
 
 impl Materials<'_> {
@@ -371,7 +371,7 @@ impl Materials<'_> {
         at
     }
 
-    fn of(&mut self, path: &str) -> usize {
+    pub(crate) fn of(&mut self, path: &str) -> usize {
         if let Some(i) = self.by_path.get(path) {
             return *i;
         }
