@@ -42,6 +42,11 @@ Scene axes are metres: +x north, +y up, +z east. Game x = scene z / 0.0254, game
   - the map's small lights (`env_deferred_light_client_only`, the 48 nearest);
   - outposts in their side's material set;
   - shopkeepers in the first frame of their idle.
+- The map's standing particles (`map_fx.rs`): the placed systems and the buildings' own
+  (`ambientfx`, on their model's attachments), copies of one system drawn together, only those
+  near the target running.
+- The camera looks at the ground under its target (a 150 inch mean of the ground's heights), so
+  `tools/live/dota/pair.sh` frames line up with the game's at the same point.
 - Checked and found right, so not bugs:
   - the gate at 2961,7291 is a unit spot the game fills;
   - the reeds are real props;
@@ -52,9 +57,10 @@ Scene axes are metres: +x north, +y up, +z east. Game x = scene z / 0.0254, game
 
 Rough order. Each item is a task of its own.
 
-1. **The map's particles** (`.vpcf` placed on the map: the Ancients, shrines, outposts' glow,
-   Roshan's pit, braziers). `crates/mm-render/src/particle/` already runs hero effects. The map
-   needs the placed systems read from the entity lumps and stepped in the map's stage.
+1. **What the map's particles still lack**: the barracks' light rays
+   (`radiant_structure_lightrays.vmdl` drawn by `C_OP_RenderModels` at `attach_gate`, missing in
+   `mm-render prop` too), the pedestals' jets dimmer than the game's, the waterfall's foam
+   (`water_flow.vmat` shows vertex-spaced bright bricks) and its dim splash.
 2. **River currents** against the game: `water.frag` (flow map, normals) beside the bytecode of
    `water_dota.vfx` and a game shot of the same point.
 3. **Trees by side** (5.x `map-trees.ts`, `map-merge.ts`): the game's tree sets and a mod's trees
