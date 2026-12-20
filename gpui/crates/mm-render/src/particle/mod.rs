@@ -421,7 +421,6 @@ impl Effect {
     /// the window: what was born in the world turns with it, or it would stay behind where the hero was.
     pub fn turn_stage(&mut self, angle: f64) {
         let q = math::Quat::about(v3(0.0, 0.0, 1.0), angle);
-        self.world.stage = q.then(self.world.stage).unit();
         for node in &mut self.world.nodes {
             let heard = node.heard.born.iter_mut().chain(&mut node.heard.died);
             for p in node.particles.iter_mut().chain(heard) {
@@ -435,6 +434,7 @@ impl Effect {
                 p.force = q.turn(p.force);
             }
         }
+        self.world.facing = q.then(self.world.facing).unit();
         // a turn of the stage is no speed of a control point
         self.last.values_mut().for_each(|at| *at = q.turn(*at));
     }

@@ -23,6 +23,7 @@ pub mod map_build;
 pub mod map_decor;
 pub mod map_fow;
 pub mod map_global_light;
+pub mod map_grass;
 pub mod map_ground;
 pub mod map_layers;
 pub mod map_light;

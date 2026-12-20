@@ -567,10 +567,10 @@ pub struct World {
     pub changed_at: HashMap<i32, f64>,
     /// elapsed effect time
     pub age: f64,
+    /// how far the whole stage has been turned (`Effect::turn_stage`), its particles with it
+    pub facing: Quat,
     /// camera position in world space
     pub camera: V3,
-    /// how far the stage was turned since the effect began
-    pub stage: Quat,
     pub body: Body,
     /// per-control-point model skeletons published by `C_OP_SetControlPointsToModelParticles` (`m_bSkin`)
     pub cp_bodies: HashMap<i32, Body>,
@@ -588,13 +588,20 @@ impl World {
             velocities: HashMap::new(),
             changed_at: HashMap::new(),
             age: 0.0,
+            facing: Quat::default(),
             camera: V3::default(),
-            stage: Quat::default(),
             body: Body::default(),
             cp_bodies: HashMap::new(),
             visibility: HashMap::new(),
             random: Cell::new(seed ^ 0x9e37_79b9_7f4a_7c15),
         }
+    }
+
+    /// The stage's turn since it faced `then`. The particles have had it already, so an operator that
+    /// moves them by how far something went since the last step turns what it remembers by this
+    /// first, or they would turn twice.
+    pub fn turned_since(&self, then: Quat) -> Quat {
+        if then == self.facing { Quat::default() } else { self.facing.then(then.back()) }
     }
 
     /// 0 to 1 (splitmix64).
@@ -648,15 +655,6 @@ impl Scope<'_> {
     }
     pub fn random(&self) -> f64 {
         self.world.random()
-    }
-    /// How far the stage was turned since an operator last asked. One that remembers a place in the
-    /// world turns it by this, or it would carry its particles round a second time.
-    pub fn turned_since(&self, seen: &mut Quat) -> Quat {
-        let before = std::mem::replace(seen, self.world.stage);
-        if before == self.world.stage {
-            return Quat::default();
-        }
-        self.world.stage.then(before.back())
     }
     pub fn between(&self, a: f64, b: f64) -> f64 {
         a + (b - a) * self.random()

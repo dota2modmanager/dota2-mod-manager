@@ -13,6 +13,7 @@ file says what works, what is next and how to work on it. The tools are describe
 | The map's light copy: the toolchain's export of `maps/dota/world`, slimmed into `world-NN.glb` | `crates/mm-core/src/looks/map_scene.rs` (`LIGHT_FILE` names the cache version) |
 | Material sets and swaps (world node swaps, outposts by side) | `crates/mm-core/src/looks/map_swaps.rs` |
 | Skinned props stood in their idle frame (shopkeepers) | `crates/mm-core/src/looks/map_pose.rs` |
+| The lawn's grass cards (`worldnodes/n0.vgrass`) | `crates/mm-core/src/looks/map_grass.rs` |
 | The export run, outposts' sets and idle poses read from the game | `crates/mm-core/src/models/model_glb.rs` (`map_world_at`) |
 | The viewer: draws, groups, darkness, water heights, small lights, live mode | `crates/mm-render/src/map.rs` (`MapViewer`, `MapShot`) |
 | Zone light, clouds, tone map | `crates/mm-render/src/map_light.rs` |
@@ -41,10 +42,20 @@ Scene axes are metres: +x north, +y up, +z east. Game x = scene z / 0.0254, game
   - glow, tint mask and scroll materials;
   - the map's small lights (`env_deferred_light_client_only`, the 48 nearest);
   - outposts in their side's material set;
+  - overlays (`F_OVERLAY`) pulled over the ground by the game's depth bias (-10, slope -0.5 in the
+    `S_OVERLAY` state), so the paths' cracks no longer change shape as the camera moves;
   - shopkeepers in the first frame of their idle.
 - The map's standing particles (`map_fx.rs`): the placed systems and the buildings' own
   (`ambientfx`, on their model's attachments), copies of one system drawn together, only those
   near the target running.
+- Effects that draw models (butterflies, the barracks' light rays, the pedestals' jets) take the
+  zone's light, and draw the mesh groups the game does: a group's name is looked up whole, and one
+  the model lacks stands for every group (read from a game capture, 13 meshes for each ray).
+- The world layers' trees in the material set their entity names (the pink plum blossom by the
+  Radiant's barracks).
+- The lawn's grass: the cards of `n0.vgrass` where the game stands them, in its colours, swaying
+  with its wind and gone from 2000 to 3000 inches off (file, atlas and shader read from a game
+  capture). Its highlight is left out.
 - The camera looks at the ground under its target (a 150 inch mean of the ground's heights), so
   `tools/live/dota/pair.sh` frames line up with the game's at the same point.
 - Checked and found right, so not bugs:
@@ -57,10 +68,14 @@ Scene axes are metres: +x north, +y up, +z east. Game x = scene z / 0.0254, game
 
 Rough order. Each item is a task of its own.
 
-1. **What the map's particles still lack**: the barracks' light rays
-   (`radiant_structure_lightrays.vmdl` drawn by `C_OP_RenderModels` at `attach_gate`, missing in
-   `mm-render prop` too), the pedestals' jets dimmer than the game's, the waterfall's foam
-   (`water_flow.vmat` shows vertex-spaced bright bricks) and its dim splash.
+1. **What still differs near the Radiant's base and the waterfall**, each on its own:
+   - the ground's specular, the next to take: the path's stones are yellower here than in the game
+     (at -6600,-3759), and the wet shine in the path's cracks is blue there and moves with the
+     camera, while ours is a dark patch at 733,467 that stands still. `light.glsl` has the zone's
+     specular colour (`view.spec`), but only the water uses it;
+   - the waterfall's foam (`water_flow.vmat` shows vertex-spaced bright bricks) and its dim splash;
+   - a round tower the game shows at -6590,-4207, where a third pedestal stands here. Its model is
+     not known yet: ask the running game what stands there.
 2. **River currents** against the game: `water.frag` (flow map, normals) beside the bytecode of
    `water_dota.vfx` and a game shot of the same point.
 3. **Trees by side** (5.x `map-trees.ts`, `map-merge.ts`): the game's tree sets and a mod's trees

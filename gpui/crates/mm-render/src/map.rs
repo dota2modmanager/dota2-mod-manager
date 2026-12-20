@@ -44,6 +44,10 @@ const GROUND_SIDE: usize = 256;
 /// off. dota_camera_get_lookatpos's height (223, 267, 186) is not the camera's.
 const GROUND_REACH: f32 = 3.8;
 pub(crate) const NEAR: f32 = 1.0;
+/// How far an overlay (F_OVERLAY) is pulled to the eye over the ground it is painted on, as the game's
+/// own state for it has it (global_lit_simple.vfx under S_OVERLAY: DepthBias -10, slope -0.5).
+/// Without it the two fought for every pixel, and the paths' cracks changed shape as the camera moved.
+const OVERLAY_BIAS: [f32; 2] = [-10.0, -0.5];
 
 /// A corner: position, normal (snorm8 × 4), first UV, the copy's tint (unorm8 × 4).
 const CORNER: usize = 28;
@@ -445,8 +449,6 @@ struct Material {
     image: Option<usize>,
     color: [f32; 4],
     mode: Mode,
-    /// Lies on the ground or a pad (F_OVERLAY).
-    overlay: bool,
     /// The tint a copy of no tint of its own wears.
     tint: Option<[f32; 3]>,
     /// A terrain blend's four layers, as the export keeps them (map_scene.rs).
@@ -455,6 +457,10 @@ struct Material {
     water: Option<Water>,
     glow: Option<Glow>,
     tint_mask: Option<TintMask>,
+    /// Painted on the ground, in its very plane (F_OVERLAY).
+    overlay: bool,
+    /// A lawn's cards.
+    grass: bool,
 }
 
 /// A prop tinted only where its mask lets it (global_lit_simple.vfx under F_TINT_MASK, read from
@@ -754,8 +760,10 @@ impl Material {
         let water = Water::of(m);
         // the water adds its shine onto the bed under it
         let mode = if water.is_some() { Mode::Add } else { mode };
+        // a lawn's cards (mm-core map_grass.rs): they sway, and fade as they get far
+        let grass = vmat.and_then(|v| v.get("ShaderName")).and_then(Value::as_str) == Some("grasstile_preview.vfx");
         let overlay = vmat.and_then(|v| v.pointer("/IntParams/F_OVERLAY")).and_then(Value::as_i64) == Some(1);
-        Material { path, image, color, mode, overlay, tint: floats::<3>(m.pointer("/extras/copyTint")), ground: Ground::of(m), water, glow: Glow::of(m), tint_mask: TintMask::of(m) }
+        Material { path, image, color, mode, overlay, tint: floats::<3>(m.pointer("/extras/copyTint")), ground: Ground::of(m), water, glow: Glow::of(m), tint_mask: TintMask::of(m), grass }
     }
 }
 
@@ -764,6 +772,8 @@ impl Material {
 #[derive(Default)]
 struct Part {
     material: usize,
+    /// Its corners go with the wind, as far as their paint's alpha has it (map.vert).
+    sways: bool,
     corners: Vec<u8>,
     indices: Vec<u32>,
     copies: Vec<u8>,
@@ -776,7 +786,7 @@ impl Part {
         let snorm = |v: f32| (v.clamp(-1.0, 1.0) * 127.0).round() as i8 as u8;
         let unorm = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
         self.corners.extend(position.iter().flat_map(|v| v.to_le_bytes()));
-        self.corners.extend([snorm(normal[0]), snorm(normal[1]), snorm(normal[2]), 0]);
+        self.corners.extend([snorm(normal[0]), snorm(normal[1]), snorm(normal[2]), snorm(if self.sways { 1.0 } else { 0.0 })]);
         self.corners.extend(uv.iter().flat_map(|v| v.to_le_bytes()));
         self.corners.extend([unorm(tint[0] * paint[0]), unorm(tint[1] * paint[1]), unorm(tint[2] * paint[2]), unorm(paint[3])]);
         for v in layered.into_iter().flatten() {
@@ -1013,7 +1023,7 @@ fn build(glb: &[u8]) -> Result<Built> {
                 return scene_error("map: a primitive's attributes of different lengths");
             }
             if many {
-                let mut part = Part { material, ..Part::default() };
+                let mut part = Part { material, sways: materials[material].grass, ..Part::default() };
                 for i in 0..positions.len() {
                     part.corner(positions[i], normals[i], uvs[i], [1.0; 3], paint_of(i), layers_of(i));
                 }
@@ -1021,7 +1031,7 @@ fn build(glb: &[u8]) -> Result<Built> {
                 part.copy(&matrix, tint);
                 copied.insert((mesh, p), part);
             } else {
-                let part = baked.entry(material).or_insert_with(|| Part { material, ..Part::default() });
+                let part = baked.entry(material).or_insert_with(|| Part { material, sways: materials[material].grass, ..Part::default() });
                 // only the corners the triangles use: primitives share one vertex buffer
                 let mut moved = vec![u32::MAX; positions.len()];
                 let mut next = (part.corners.len() / part.stride(&materials)) as u32;
@@ -1237,7 +1247,7 @@ fn build(glb: &[u8]) -> Result<Built> {
                     Binding { set: 0, binding: 2, resource: Resource::Image { image: leaf, format: vk::Format::R8G8B8A8_SRGB, opaque: false } },
                     Binding { set: 0, binding: 3, resource: Resource::Sampler(0) },
                 ],
-                state: State { viewport: [0.0, 0.0, 1.0, 1.0], cull_back: false, depth_test: true, depth_write: true, lies_on: false, blend: None },
+                state: State { viewport: [0.0, 0.0, 1.0, 1.0], cull_back: false, depth_test: true, depth_write: true, depth_bias: [0.0; 2], blend: None },
             });
             Some(sun.draws.len() - 1)
         } else {
@@ -1300,6 +1310,7 @@ fn build(glb: &[u8]) -> Result<Built> {
                 let colour = second.unwrap_or(plain);
                 let (kind, power, block, tint2) = match (glow, masked) {
                     (Some(g), _) => (1.0, g.angle_power, g.block, [if g.flows { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0]),
+                    _ if material.grass => (3.0, 0.0, [0.0; 4], [0.0; 4]),
                     (None, Some(t)) => (2.0, 0.0, [t.tint[0], t.tint[1], t.tint[2], 0.0], [t.tint2[0], t.tint2[1], t.tint2[2], 0.0]),
                     _ => (0.0, 0.0, [0.0; 4], [0.0; 4]),
                 };
@@ -1355,7 +1366,7 @@ fn build(glb: &[u8]) -> Result<Built> {
                 cull_back: false,
                 depth_test: true,
                 depth_write: blend.is_none(),
-                lies_on: material.overlay,
+                depth_bias: if material.overlay { OVERLAY_BIAS } else { [0.0; 2] },
                 blend,
             },
         });
@@ -1673,7 +1684,7 @@ impl MapViewer {
         let shadow = self.shadows.made.as_ref().map(|(_, m)| m);
         self.renderer.set_buffer(VIEW, &shot.view(&lit, self.clouds, shadow, self.water.as_ref(), &self.locals))?;
         if let Some(fx) = self.fx.as_mut() {
-            fx.step(&mut self.renderer, shot)?;
+            fx.step(&mut self.renderer, shot, &lit)?;
         }
         self.renderer.render()
     }

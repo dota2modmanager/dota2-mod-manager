@@ -15,13 +15,16 @@ fn share(p: &Particle, dt: f64) -> f64 {
         1.0
     }
 }
-/// How firmly a particle still holds on: let go between two ages in seconds, and free after that.
+/// How firmly a particle still holds on: let go between two ages, and free after that. A snapshot's
+/// point has them as parts of its life, and by default holds on for the whole of it, however long
+/// past its end it stays; a bone's has them in seconds.
 fn grip(d: Def) -> impl Fn(&Particle) -> f64 {
-    let (from, till) = {
-        let or = if d.class().contains("Skin") { 1.0 } else { 0.0 };
-        (d.num("m_flLifeTimeFadeStart", or), d.num("m_flLifeTimeFadeEnd", or))
-    };
-    move |p| match p.age {
+    let skin = d.class().contains("Skin");
+    let or = if skin { 1.0 } else { 0.0 };
+    let (from, till) = (d.num("m_flLifeTimeFadeStart", or), d.num("m_flLifeTimeFadeEnd", or));
+    let always = skin && from >= 1.0;
+    move |p| match if skin { p.part() } else { p.age } {
+        _ if always => 1.0,
         age if till > 0.0 && age >= till => 0.0,
         age if till > from => 1.0 - saturate(part(age, from, till)),
         _ => 1.0,
@@ -37,15 +40,15 @@ pub fn read(d: Def) -> Option<Op> {
             let normals = d.flag("m_bTransformNormals", false);
             let (grip, trail) = (grip(d), d.num("m_flPrevPosScale", 1.0));
             let mut last: std::collections::HashMap<i64, V3> = Default::default();
-            let mut stage = Quat::default();
+            let mut faced = Quat::default();
             Box::new(move |ps, s| {
-                let stage = s.turned_since(&mut stage);
+                let turn = s.world.turned_since(std::mem::replace(&mut faced, s.world.facing));
                 let mut seen: std::collections::HashMap<i64, V3> = Default::default();
                 for p in ps {
                     let Hold::Snapshot(snapshot, i) = &p.hold else { continue };
                     let to = s.on_snapshot_with(snapshot, *i, plain, rigid);
                     let normal = normals.then(|| s.on_snapshot_normal(snapshot, *i, plain, rigid)).flatten();
-                    let by = last.get(&p.born).map_or(ZERO, |from| (to - stage.turn(*from)) * (grip(p) * s.strength));
+                    let by = last.get(&p.born).map_or(ZERO, |from| (to - turn.turn(*from)) * (grip(p) * s.strength));
                     seen.insert(p.born, to);
                     p.now.pos += by;
                     p.now.prev += by * trail;
@@ -458,9 +461,9 @@ fn lock_to_bone(d: Def) -> Op {
     };
     let rigid_rot = d.flag("m_bRigidRotationLock", false);
     let mut last_turns: std::collections::HashMap<usize, Quat> = Default::default();
-    let mut stage = Quat::default();
+    let mut faced = Quat::default();
     Box::new(move |ps, s| {
-        let stage = s.turned_since(&mut stage);
+        let turn = s.world.turned_since(std::mem::replace(&mut faced, s.world.facing));
         let mut seen: std::collections::HashMap<usize, Quat> = Default::default();
         for p in ps {
             let Hold::Bone(bone, at) = p.hold else { continue };
@@ -471,7 +474,7 @@ fn lock_to_bone(d: Def) -> Op {
                     p.put_at(to);
                 }
             } else if let Some(stood) = last_stands.get(bone) {
-                let by = (to - stage.turn(through(stood, at))) * (g * s.strength * share(p, s.dt));
+                let by = (to - turn.turn(through(stood, at))) * (g * s.strength * share(p, s.dt));
                 p.now.pos += by;
                 p.now.prev += by * trail;
             }
@@ -490,6 +493,8 @@ fn lock_to_bone(d: Def) -> Op {
                     RotLock::None => {}
                 }
             } else if let Some(&prev) = last_turns.get(&bone) {
+                // the stage turns a normal, and leaves the angles be
+                let prev = if rot_type == RotLock::Normal { turn.then(prev) } else { prev };
                 let delta = bone_turn.then(prev.back());
                 match rot_type {
                     RotLock::Rotations => {
@@ -497,8 +502,7 @@ fn lock_to_bone(d: Def) -> Op {
                         let e = delta.then(cur).euler();
                         (p.now.pitch, p.now.yaw, p.now.roll) = (e.x, e.y, e.z);
                     }
-                    // the normal has turned with the stage already, the angles have not
-                    RotLock::Normal => p.now.put(field::NORMAL, delta.then(stage.back()).turn(p.now.normal)),
+                    RotLock::Normal => p.now.put(field::NORMAL, delta.turn(p.now.normal)),
                     RotLock::None => {}
                 }
             }
@@ -517,12 +521,12 @@ fn position_lock(d: Def) -> Op {
     let from = (d.num("m_flStartTime_min", 1.0), d.num("m_flStartTime_max", 1.0));
     let till = (d.num("m_flEndTime_min", 1.0), d.num("m_flEndTime_max", 1.0));
     let jump = d.num("m_flJumpThreshold", 512.0);
-    let mut last: Option<Place> = None;
-    let mut stage = Quat::default();
+    let mut last = None;
+    let mut faced = Quat::default();
     Box::new(move |ps, s| {
         let now = s.point(point);
-        let stage = s.turned_since(&mut stage);
-        let before = last.replace(now).map_or(now, |b| Place { at: stage.turn(b.at), turn: stage.then(b.turn) });
+        let turn = s.world.turned_since(std::mem::replace(&mut faced, s.world.facing));
+        let before = last.replace(now).map_or(now, |b: Place| Place { at: turn.turn(b.at), turn: turn.then(b.turn) });
         if before == now || (jump > 0.0 && before.at.far(now.at) > jump) {
             return false;
         }
@@ -550,10 +554,9 @@ fn position_lock(d: Def) -> Op {
 fn saved_path(d: Def) -> Op {
     let (path, pairs) = (Path::read(d), d.flag("m_bCPPairs", false));
     let mut last: std::collections::HashMap<i32, [V3; 3]> = Default::default();
-    let mut stage = Quat::default();
+    let mut faced = Quat::default();
     Box::new(move |ps, s| {
-        let stage = s.turned_since(&mut stage);
-        last.values_mut().flatten().for_each(|at| *at = stage.turn(*at));
+        let turn = s.world.turned_since(std::mem::replace(&mut faced, s.world.facing));
         let mut now: std::collections::HashMap<i32, [V3; 3]> = Default::default();
         for p in ps {
             let saved = p.now.on_hitbox;
@@ -561,7 +564,7 @@ fn saved_path(d: Def) -> Op {
             let points = *now
                 .entry(from)
                 .or_insert_with(|| path.between(s, from, if pairs { saved.z as i32 } else { path.end }));
-            let before = *last.get(&from).unwrap_or(&points);
+            let before = last.get(&from).map_or(points, |l| l.map(|at| turn.turn(at)));
             p.shift((along(points, saved.x) - along(before, saved.x)) * share(p, s.dt));
         }
         last = now;
@@ -778,5 +781,44 @@ mod tests {
         }
         assert!((ps[0].now.pos.z + 50.0).abs() < 1.0, "{:?}", ps[0].now.pos);
         assert!((ps[0].velocity.z + 100.0).abs() < 2.0, "{:?}", ps[0].velocity);
+    }
+
+    #[test]
+    fn a_turn_of_the_stage_moves_a_held_particle_once() {
+        let reading = Default::default();
+        let map = serde_json::json!({ "_class": "C_OP_PositionLock", "m_bLockRot": true });
+        let mut lock = read(Def { map: map.as_object().unwrap(), reading: &reading }).unwrap();
+        let mut world = super::super::state::World::new(1);
+        world.nodes.push(Default::default());
+        let mut ps = vec![Particle::new(Default::default(), 0, 0.0)];
+        let (at, held) = (super::super::math::v3(5.0, 0.0, 0.0), super::super::math::v3(10.0, 0.0, 0.0));
+        ps[0].put_at(held);
+        ps[0].age = 1.0;
+        world.points.insert(0, Place { at, ..Place::default() });
+        lock(&mut ps, &mut Scope { world: &mut world, me: 0, dt: 0.1, strength: 1.0 });
+        // as Effect::turn_stage does it: the particle, the stage, and then the hero's points
+        let q = Quat::about(UP, 1.2);
+        ps[0].put_at(q.turn(held));
+        world.facing = q.then(world.facing);
+        world.points.insert(0, Place { at: q.turn(at), turn: q });
+        lock(&mut ps, &mut Scope { world: &mut world, me: 0, dt: 0.1, strength: 1.0 });
+        assert!(ps[0].now.pos.far(q.turn(held)) < 1e-9, "{:?}", ps[0].now.pos);
+    }
+
+    #[test]
+    fn a_snapshot_s_point_holds_its_bone_all_its_life() {
+        let reading = Default::default();
+        let held = |map: serde_json::Value, age: f64, life: f64| {
+            let mut p = Particle::new(Default::default(), 0, 0.0);
+            (p.age, p.now.life) = (age, life);
+            grip(Def { map: map.as_object().unwrap(), reading: &reading })(&p)
+        };
+        // Shattered Sanity's horns: no fade in the file, and they glow for as long as it is worn
+        let plain = serde_json::json!({ "_class": "C_OP_SnapshotRigidSkinToBones" });
+        assert_eq!(held(plain.clone(), 8.0, 20.0), 1.0);
+        assert_eq!(held(plain, 8.0, 1.0), 1.0);
+        let fades = serde_json::json!({
+            "_class": "C_OP_SnapshotSkinToBones", "m_flLifeTimeFadeStart": 0.25, "m_flLifeTimeFadeEnd": 0.75 });
+        assert_eq!([2.0, 5.0, 8.0].map(|age| held(fades.clone(), age, 10.0)), [1.0, 0.5, 0.0]);
     }
 }

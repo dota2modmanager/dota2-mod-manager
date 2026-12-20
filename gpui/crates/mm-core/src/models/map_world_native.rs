@@ -471,6 +471,7 @@ pub fn entities(lumps: &[Vec<u8>]) -> Vec<Entity> {
             out.push(Entity {
                 tint: if tint.len() >= 3 { [tint[0], tint[1], tint[2]] } else { [255.0; 3] },
                 placed: crate::map_layers::Placed {
+                    model: model.clone(),
                     stem: file_stem(&model).to_lowercase(),
                     copied: false,
                     skin: skin as i64,

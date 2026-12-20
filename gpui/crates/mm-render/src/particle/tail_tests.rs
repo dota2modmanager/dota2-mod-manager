@@ -136,6 +136,11 @@ fn named_model_sequences_and_mesh_groups_initialize_and_remap() {
         "m_Initializers": [
             { "_class": "C_INIT_RandomNamedModelSequence", "m_bLinear": true, "m_names": ["spawn_a", "spawn_b"] },
             { "_class": "C_INIT_RandomNamedModelMeshGroup", "m_bLinear": true, "m_names": ["default_@0", "default_@1"] },
+            {
+                "_class": "C_INIT_RemapNamedModelMeshGroupToScalar",
+                "m_names": ["default_@0", "default_@1"],
+                "m_values": [3.0, 0.5],
+            },
         ],
         "m_Operators": [
             { "_class": "C_OP_RemapNamedModelSequenceOnceTimed", "m_flRemapTime": 0.15, "m_inNames": ["spawn_a"], "m_outNames": ["idle_a"] },
@@ -149,6 +154,7 @@ fn named_model_sequences_and_mesh_groups_initialize_and_remap() {
     assert_eq!(ps[1].seq_name.as_deref(), Some("spawn_b"));
     assert_eq!(ps[0].mesh_group.as_deref(), Some("default_@0"));
     assert_eq!(ps[1].mesh_group.as_deref(), Some("default_@1"));
+    assert_eq!([ps[0].now.radius, ps[1].now.radius], [3.0, 3.0], "names no model has are one group");
     e.update(0.1);
     assert_eq!(e.world.nodes[0].particles[0].seq_name.as_deref(), Some("idle_a"));
     assert!((e.world.nodes[0].particles[0].seq_start - 0.2).abs() < 1e-6);

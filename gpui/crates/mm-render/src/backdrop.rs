@@ -192,7 +192,7 @@ impl Assembly<'_> {
                 cull_back: false,
                 depth_test: false,
                 depth_write: false,
-                lies_on: false,
+                depth_bias: [0.0; 2],
                 blend,
             },
         });

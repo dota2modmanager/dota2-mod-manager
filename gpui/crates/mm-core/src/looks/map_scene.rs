@@ -33,10 +33,9 @@ use crate::png_paint::{decode_rgba, encode_rgba};
 /// beside a tint of its own; 22: the scene objects' world layers (the bases' destruction layers off), the
 /// painted vertex colours as COLOR_0; 23: a skinned copy's materials one for one; 24: the
 /// outposts in their sides' sets, a swapped solid material its own colour picture; 25: the
-/// skinned props in their idle's first frame; 26: the world written by this program, not the
-/// toolchain: map_world_native.rs; 27: its overlays left on the ground, the looks by their names, the
-/// solid colours and the scroll glows).
-pub const LIGHT_FILE: &str = "world-27.glb";
+/// skinned props in their idle's first frame; 26: the layers' trees in their own sets; 27: the grass;
+/// 28: the world written by this program, not the toolchain: map_world_native.rs).
+pub const LIGHT_FILE: &str = "world-28.glb";
 
 /// ValveResourceFormat's arguments, for the comparisons: the world of `map_vpk` into `out` (a .glb), with its materials.
 #[cfg(test)]
@@ -1059,6 +1058,9 @@ pub fn slim(
     crate::map_swaps::swap_materials(&mut json, &swaps, materials);
     fix_skins(&mut json);
     crate::map_layers::add_layers(&mut json, lumps, hidden);
+    // again for the sets of the layers' copies, which were not there the first time
+    let swaps = crate::map_swaps::set_swaps(&json, sets);
+    crate::map_swaps::swap_materials(&mut json, &swaps, materials);
     let dir = world.parent().map(Path::to_path_buf).unwrap_or_default();
     let picture = |uri: &str| -> Option<Vec<u8>> {
         let plain = crate::installer_downloads::decode_uri_component(uri)?;

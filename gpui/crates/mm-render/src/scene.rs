@@ -133,9 +133,9 @@ pub struct State {
     /// Hidden by what is nearer; off, it goes over everything drawn before it.
     pub depth_test: bool,
     pub depth_write: bool,
-    /// Drawn on the very surface it lies on (a path's edge on the ground): a shade nearer than it is,
-    /// or the two share their pixels in stripes.
-    pub lies_on: bool,
+    /// How far it is pulled to the eye before it is compared, in the depth's smallest steps and by its
+    /// slope: what lies in the very plane of another surface has to win over it at every pixel.
+    pub depth_bias: [f32; 2],
     pub blend: Option<Blend>,
 }
 
