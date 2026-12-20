@@ -191,6 +191,8 @@ pub fn seg_button(id: impl Into<gpui::ElementId>, ic: &str, label: impl Into<Sha
         .gap_2()
         .py_1()
         .px_4()
+        // GPUI clips the group to its box, not its round ends: the segment rounds its own lit part
+        .rounded_full()
         .text_size(px(TEXT_SM))
         .font_weight(FontWeight::SEMIBOLD)
         .cursor_pointer()

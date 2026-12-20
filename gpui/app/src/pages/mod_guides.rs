@@ -487,6 +487,7 @@ impl Shell {
                                 .gap_2()
                                 .py(px(8.))
                                 .px(px(12.))
+                                .rounded(px(RADIUS_SM))
                                 .text_size(px(TEXT_SM))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(if open { text() } else { muted() })

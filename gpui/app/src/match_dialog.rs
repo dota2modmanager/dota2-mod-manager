@@ -212,6 +212,8 @@ impl Shell {
                 .flex_none()
                 .items_center()
                 .gap_2()
+                // GPUI clips the group to its box, not its round ends
+                .rounded_full()
                 .text_size(px(TEXT_SM))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(muted())
@@ -220,8 +222,6 @@ impl Shell {
         let line = || div().w(px(1.)).flex_none().bg(border());
         let words = (m.on || !m.text.is_empty()).then(|| {
             part("matchStatus")
-                // GPUI clips to the group's box, not to its round ends
-                .rounded_l(px(16.))
                 .max_w(px(280.))
                 .when(!m.pending && !m.busy, |d| d.text_color(text()))
                 .children(face.map(|p| img(p).h(px(22.)).w(px(15.)).flex_none().rounded(px(4.)).when(m.ended, |d| d.grayscale(true).opacity(0.7))))
@@ -247,7 +247,7 @@ impl Shell {
         });
         let off = busy || m.busy || mods_off;
         let on = m.on;
-        let switch = part("matchSwitch").rounded_r(px(16.)).when(words.is_none() && action.is_none(), |d| d.rounded_l(px(16.))).child(L!("Матч-режим")).child(toggle(on)).when(busy || m.busy, |d| d.opacity(0.5)).when(!off, |d| {
+        let switch = part("matchSwitch").child(L!("Матч-режим")).child(toggle(on)).when(busy || m.busy, |d| d.opacity(0.5)).when(!off, |d| {
             d.on_click(cx.listener(move |this, _, _, cx| {
                 let (turn, show) = match_pill::switch_click(&m, this.match_ui.open);
                 this.open_match_dialog(show, cx);

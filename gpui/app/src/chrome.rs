@@ -767,6 +767,8 @@ impl Shell {
                 .flex()
                 .items_center()
                 .gap_2()
+                // GPUI clips the group to its box, not its round ends
+                .rounded_full()
                 .text_size(px(TEXT_SM))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(muted())

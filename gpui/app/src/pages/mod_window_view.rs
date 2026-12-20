@@ -963,6 +963,8 @@ impl Shell {
                             .items_center()
                             .gap_2()
                             .py_1()
+                            .px_2()
+                            .rounded(px(RADIUS_SM))
                             .cursor_pointer()
                             .hover(|s| s.bg(surface_hover()))
                             .child(icon(if r.loading { "hourglass_empty" } else if crate::sound::playing_tag().as_deref() == Some(r.path.as_str()) { "stop" } else { "play_arrow" }, 18.).text_color(muted()))
