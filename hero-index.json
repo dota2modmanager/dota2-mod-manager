@@ -1,6 +1,6 @@
 {
   "heroes": 154,
-  "mods": 2580,
+  "mods": 2581,
   "byHero": {
     "abaddon": {
       "name": "Abaddon",
@@ -2352,6 +2352,7 @@
         {"name":"Nemestice Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"Pink Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"Red Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
+        {"name":"Shadow Demon Devil Shaman","categoryId":"heroes","styleLabel":null,"slots":["misc","arms","belt","head","offhand","weapon"]},
         {"name":"Shadow Shaman Charmer","categoryId":"heroes","styleLabel":null,"slots":["head","belt","arms","offhand","weapon","misc"]},
         {"name":"Shadow Shaman Cphinx","categoryId":"heroes","styleLabel":null,"slots":["arms","belt","head","offhand","weapon","misc"]},
         {"name":"Shadow Shaman Desert Eagle","categoryId":"heroes","styleLabel":null,"slots":["offhand","weapon","head","belt","arms"]},
