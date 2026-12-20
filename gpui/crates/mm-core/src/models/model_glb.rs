@@ -331,9 +331,6 @@ fn max_exports() -> usize {
     (cores / 2).clamp(2, 6)
 }
 
-/// Runs the toolchain: its exe and arguments.
-pub type Run = Box<dyn Fn(&Path, &[String]) -> Result<(), String> + Send + Sync>;
-
 struct Slots {
     running: usize,
     busy: HashSet<String>,
@@ -342,9 +339,7 @@ struct Slots {
 /// GLB files of the game's models, made on demand and kept per game build.
 pub struct ModelGlb {
     base: PathBuf,
-    vrf: Box<dyn Fn() -> Option<PathBuf> + Send + Sync>,
     game: Box<dyn Fn() -> Option<PathBuf> + Send + Sync>,
-    run: Run,
     log: Box<dyn Fn(&str) + Send + Sync>,
     slots: Mutex<Slots>,
     changed: Condvar,
@@ -354,16 +349,12 @@ pub struct ModelGlb {
 impl ModelGlb {
     pub fn new(
         user_data: &Path,
-        vrf: Box<dyn Fn() -> Option<PathBuf> + Send + Sync>,
         game: Box<dyn Fn() -> Option<PathBuf> + Send + Sync>,
-        run: Run,
         log: Box<dyn Fn(&str) + Send + Sync>,
     ) -> ModelGlb {
         ModelGlb {
             base: user_data.join("models3d"),
-            vrf,
             game,
-            run,
             log,
             slots: Mutex::new(Slots { running: 0, busy: HashSet::new() }),
             changed: Condvar::new(),

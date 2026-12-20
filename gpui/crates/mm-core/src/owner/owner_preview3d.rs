@@ -10,7 +10,7 @@ use base64::Engine;
 use serde_json::{json, Map, Value};
 
 use crate::hero_preview::{Game, HeroModels};
-use crate::owner::{arg, Core, Owner, R};
+use crate::owner::{arg, Owner, R};
 
 pub const CHANNELS: &[&str] = &[
     "preview3d:slice",
@@ -81,9 +81,6 @@ fn world_of(o: &Owner, a0: &Value, fetch: bool) -> Option<std::path::PathBuf> {
 /// The light copy of a map's world (decor:scene's), made first when there is none yet: the native
 /// window's 3D map reads it here, with no base64 on the way.
 pub fn map_world(o: &Owner, name: &str) -> Result<Vec<u8>, String> {
-    if !has_tool(&o.core()) {
-        return Err("the Source 2 toolchain that exports the map is not here yet".into());
-    }
     let path = world_of(o, &json!(name), true).ok_or("the map could not be exported")?;
     std::fs::read(path).map_err(|e| e.to_string())
 }
@@ -103,10 +100,6 @@ fn b64(b: &[u8]) -> Value {
     json!({ "$b64": base64::engine::general_purpose::STANDARD.encode(b) })
 }
 
-pub(crate) fn has_tool(c: &Core) -> bool {
-    crate::toolchain::Toolchain::new(&c.user_data, None).path_of("vrf").is_some()
-}
-
 /// What the preview reads, taken under the lock: the item table, the library, the game's pak01.
 struct Inputs {
     text: Option<Arc<(Vec<u8>, String)>>,
@@ -114,7 +107,6 @@ struct Inputs {
     index: Option<Arc<crate::vpk::Index>>,
     glb: Arc<crate::model_glb::ModelGlb>,
     preview: Arc<crate::hero_preview::HeroPreview>,
-    tool: bool,
 }
 
 fn inputs(o: &Owner) -> Inputs {
@@ -130,7 +122,6 @@ fn inputs(o: &Owner) -> Inputs {
         index,
         glb: c.glb.clone(),
         preview: c.hero_preview.clone(),
-        tool: has_tool(c),
     }
 }
 
@@ -225,10 +216,9 @@ pub fn planned_effect(
 }
 
 /// The answer of preview3d:models before packing.
-fn models(o: &Owner, hero: &str, slots: &[Value], with_tool: Option<bool>) -> Result<HeroModels, String> {
+fn models(o: &Owner, hero: &str, slots: &[Value]) -> Result<HeroModels, String> {
     let i = inputs(o);
     crate::hero_pedestals::set_preview_ask(crate::hero_pedestals::PedestalAsk::of(&o.core().settings));
-    let tool = with_tool.unwrap_or(i.tool);
     let text: &[u8] = i.text.as_ref().map(|t| t.0.as_slice()).unwrap_or_default();
     let lines = std::sync::Mutex::new(Vec::<String>::new());
     let log = |m: &str| lines.lock().unwrap_or_else(|e| e.into_inner()).push(m.to_string());
@@ -239,9 +229,9 @@ fn models(o: &Owner, hero: &str, slots: &[Value], with_tool: Option<bool>) -> Re
             let paths = || ix.paths().map(String::from).collect::<Vec<_>>();
             let game = Game { read: &read, has: &has, paths: &paths };
             let game = i.text.as_ref().map(|_| game);
-            i.preview.models(text, game.as_ref(), &i.library, i.glb.as_ref(), hero, slots, tool, &log)
+            i.preview.models(text, game.as_ref(), &i.library, i.glb.as_ref(), hero, slots, &log)
         }
-        None => i.preview.models(text, None, &i.library, i.glb.as_ref(), hero, slots, tool, &log),
+        None => i.preview.models(text, None, &i.library, i.glb.as_ref(), hero, slots, &log),
     };
     for l in lines.into_inner().unwrap_or_default() {
         o.diag(&l);
@@ -294,7 +284,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         "preview3d:models" => {
             let started = (o.opts.now)();
             let hero = crate::js::string(&a0);
-            match models(o, &hero, &list(&arg(args, 1)), None) {
+            match models(o, &hero, &list(&arg(args, 1))) {
                 Ok(m) => {
                     // how long the window waited on this side, against how long it waited in all
                     o.diag(&format!("preview 3d: {hero} answered in {} ms", ((o.opts.now)() - started).round()));
@@ -311,10 +301,10 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             }
         }
         "preview3d:warm" => {
-            if !has_tool(&o.core()) || WARMING.swap(true, Ordering::SeqCst) {
+            if WARMING.swap(true, Ordering::SeqCst) {
                 return json!({ "ok": false });
             }
-            let out = match models(o, &crate::js::string(&a0), &list(&arg(args, 1)), Some(true)) {
+            let out = match models(o, &crate::js::string(&a0), &list(&arg(args, 1))) {
                 Ok(HeroModels::Shown(s)) => {
                     let res = s.resources.get("missing").and_then(Value::as_array).map_or(0, Vec::len);
                     json!({ "ok": true, "missing": s.missing.len() + res })
@@ -330,7 +320,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         }
         "preview3d:prefetch" => {
             let i = inputs(o);
-            let (Some(text), Some(ix), true) = (&i.text, &i.index, i.tool) else { return json!(0) };
+            let (Some(text), Some(ix)) = (&i.text, &i.index) else { return json!(0) };
             let read = |p: &str| ix.read(p).ok().flatten();
             let has = |p: &str| ix.has(p);
             let paths = || ix.paths().map(String::from).collect::<Vec<_>>();
@@ -349,9 +339,6 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         }
         "preview3d:motions" => {
             let i = inputs(o);
-            if !i.tool {
-                return Value::Null;
-            }
             match crate::hero_preview::motions(i.glb.as_ref(), &crate::js::string(&a0)) {
                 Some(b) => pack(o, b64(&b)),
                 None => Value::Null,
@@ -377,10 +364,6 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         // the game's whole map for the Optimization window: exported and made light once per build
         // (minutes the first time), then served on the mm-map scheme
         "decor:scene" => {
-            let tool = has_tool(&o.core());
-            if !tool {
-                return json!({ "ready": false, "tool": false });
-            }
             match world_of(o, &a0, true) {
                 Some(p) => {
                     let size = std::fs::metadata(&p).map_or(0, |m| m.len());
@@ -608,9 +591,6 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         }
         "preview3d:model" => {
             let i = inputs(o);
-            if !i.tool {
-                return Value::Null;
-            }
             match crate::hero_preview::model(i.glb.as_ref(), &crate::js::string(&a0)) {
                 Ok(Some(b)) => pack(o, b64(&b)),
                 Ok(None) => Value::Null,

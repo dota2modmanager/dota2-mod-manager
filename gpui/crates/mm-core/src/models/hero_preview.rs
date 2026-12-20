@@ -653,7 +653,7 @@ pub struct Shown {
     pub companions: Vec<crate::hero_companions::Companion>,
 }
 
-/// The models, or why there are none: "no-game", "no-tool" or "no-body".
+/// The models, or why there are none: "no-game" or "no-body".
 #[derive(Debug, Clone)]
 pub enum HeroModels {
     Shown(Box<Shown>),
@@ -750,12 +750,8 @@ impl HeroPreview {
         glb: &dyn PreviewExporter,
         hero: &str,
         slots: &[Value],
-        has_tool: bool,
         log: &dyn Fn(&str),
     ) -> R<HeroModels> {
-        if !has_tool {
-            return Ok(HeroModels::Not("no-tool"));
-        }
         let Some(game) = game else { return Ok(HeroModels::Not("no-game")) };
         let (p, summoned) = match crate::hero_preview_staged::staged(text, game, library, hero, slots, log) {
             Ok(p) => p,

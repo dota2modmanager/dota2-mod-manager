@@ -27,18 +27,13 @@ impl Shell {
         let mut s = section("construction", L!("Инструменты"));
         let mut has_first = false;
 
-        // the picture toolchain (SettingsScreen.tsx vrf): installed, or a real download to ask for
-        if let Some(vrf) = self.set_ui.vrf {
+        // ValveResourceFormat of an older version: nothing runs it any more, so its row is here
+        // only to take it off the disk
+        if let Some(vrf) = self.set_ui.vrf.as_ref().filter(|v| v.ready) {
             has_first = true;
-            let ready = vrf.ready;
-            let state_word = if ready { L!("Инструмент установлен") } else { L!("Инструмент не скачан") };
-            let hint = format!("{state_word} · {} MB", fmt_mb(vrf.bytes));
-            let action = if ready {
-                btn("toolRemoveBtn", Btn::Plain, Size::Sm, None, L!("Удалить")).on_click(cx.listener(|this, _, _, cx| this.tool_action(false, cx)))
-            } else {
-                btn("toolInstallBtn", Btn::Primary, Size::Sm, Some("download"), L!("Скачать")).on_click(cx.listener(|this, _, _, cx| this.tool_action(true, cx)))
-            };
-            let more = self.more("vrfMore", L!("Картинки предметов приложение берёт из самой игры: точные, без интернета и без ожидания. А моду, который приехал без превью, находит картинку в его же файлах. Без инструмента предметы грузятся из вики (медленнее и есть не для всего), а моды остаются с заглушкой. Удалить можно в любой момент."), cx);
+            let hint = format!("{} · {} MB", L!("Инструмент установлен"), fmt_mb(vrf.bytes));
+            let action = btn("toolRemoveBtn", Btn::Plain, Size::Sm, None, L!("Удалить")).on_click(cx.listener(|this, _, _, cx| this.remove_tool(cx)));
+            let more = self.more("vrfMore", L!("Картинки и 3D приложение теперь читает из файлов игры само. Этот инструмент остался от прошлой версии, его можно удалить."), cx);
             s = s.child(row_more_first(L!("Картинки из игры и модов"), hint, Some(more)).child(action));
         }
 
@@ -49,15 +44,11 @@ impl Shell {
         s
     }
 
-    fn tool_action(&mut self, install: bool, cx: &mut Context<Self>) {
-        if install {
-            self.toast(L!("Скачиваю инструмент — это разово"), ToastKind::Ok, cx);
-        }
-        let channel = if install { "tools:install" } else { "tools:remove" };
-        self.call(channel, vec![json!("vrf")], cx, move |this, r, cx| match r {
+    fn remove_tool(&mut self, cx: &mut Context<Self>) {
+        self.call("tools:remove", vec![json!("vrf")], cx, move |this, r, cx| match r {
             Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), ToastKind::Error, cx),
             Ok(_) => {
-                this.toast(if install { L!("Готово — картинки теперь берутся из игры") } else { L!("Инструмент удалён — картинки снова из вики") }, ToastKind::Ok, cx);
+                this.toast(L!("Удалено"), ToastKind::Ok, cx);
                 this.reload_tools(cx);
             }
             Err(e) => this.toast(e, ToastKind::Error, cx),

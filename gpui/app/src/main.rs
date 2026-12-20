@@ -374,7 +374,7 @@ impl Shell {
             mascot_menu: None,
             glow_hot: None,
         };
-        // MM_GPUI_PAGE=mymods | settings | cat:<category id> | mod:<category id>/<name> | fx:<particle path>: where the window opens
+        // MM_GPUI_PAGE=mymods | settings | map | cat:<category id> | mod:<category id>/<name> | fx:<particle path>: where the window opens
         match std::env::var("MM_GPUI_PAGE").as_deref() {
             Ok("catalog") => me.page = Page::Catalog,
             Ok("mymods") => me.page = Page::MyMods,
@@ -383,6 +383,7 @@ impl Shell {
             Ok("profile") => me.page = Page::Profile,
             Ok("items") => me.page = Page::Items,
             Ok("event") => me.page = Page::Event,
+            Ok("map") => me.studio_open(pages::studio::StudioTool::Map, cx),
             Ok(p) if p.starts_with("hero:") => {
                 me.page = Page::Items;
                 me.items_hero = Some(p[5..].to_string());

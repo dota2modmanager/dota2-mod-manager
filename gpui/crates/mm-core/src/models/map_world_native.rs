@@ -22,9 +22,6 @@ use crate::kv3;
 use crate::model_glb_native::{direction, field, inverse, local, place, read_field, unpack_frame, worlds, Bin, Materials};
 use crate::source2::model::{floats, items, text, whole, Mesh, MeshDraw, Model};
 
-/// The version of what this writes: a cache of light copies made by another is not read.
-pub const VERSION: u32 = 1;
-
 /// Who wrote the world, in its `asset`: map_overlays.rs leaves the overlays of this one where they are.
 pub const GENERATOR: &str = "Dota 2 Mod Manager";
 
@@ -164,7 +161,7 @@ struct Writer<'a> {
     materials: Materials<'a>,
     /// A material by its vmat path and the tint a copy lays on it.
     tinted: HashMap<(String, [u32; 4]), usize>,
-    /// The opacity of the copy being placed (its object's tint alpha, an entity's render amount).
+    /// The opacity of the copy being placed (its draw call's).
     alpha: f64,
     models: HashMap<String, Option<Prepared>>,
     meshes: Vec<Value>,
@@ -433,7 +430,6 @@ impl Writer<'_> {
 pub struct Entity {
     pub model: String,
     pub tint: [f64; 3],
-    pub alpha: f64,
     pub placed: crate::map_layers::Placed,
 }
 
@@ -472,9 +468,7 @@ pub fn entities(lumps: &[Vec<u8>]) -> Vec<Entity> {
                 Some(_) => v.get("skin").and_then(|n| kv.number_of(n)).unwrap_or(0.0),
                 None => 0.0,
             };
-            let amount = nums(&kv, v.get("renderamt")).first().map_or(1.0, |a| (a / 255.0).clamp(0.0, 1.0));
             out.push(Entity {
-                alpha: amount,
                 tint: if tint.len() >= 3 { [tint[0], tint[1], tint[2]] } else { [255.0; 3] },
                 placed: crate::map_layers::Placed {
                     stem: file_stem(&model).to_lowercase(),

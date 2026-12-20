@@ -34,10 +34,12 @@ use crate::png_paint::{decode_rgba, encode_rgba};
 /// painted vertex colours as COLOR_0; 23: a skinned copy's materials one for one; 24: the
 /// outposts in their sides' sets, a swapped solid material its own colour picture; 25: the
 /// skinned props in their idle's first frame; 26: the world written by this program, not the
-/// toolchain: map_world_native.rs).
-pub const LIGHT_FILE: &str = "world-26.glb";
+/// toolchain: map_world_native.rs; 27: its overlays left on the ground, the looks by their names, the
+/// solid colours and the scroll glows).
+pub const LIGHT_FILE: &str = "world-27.glb";
 
-/// The toolchain's arguments for the world of `map_vpk` into `out` (a .glb), with its materials.
+/// ValveResourceFormat's arguments, for the comparisons: the world of `map_vpk` into `out` (a .glb), with its materials.
+#[cfg(test)]
 pub fn export_args(map_vpk: &str, out: &str) -> Vec<String> {
     [
         "-i",

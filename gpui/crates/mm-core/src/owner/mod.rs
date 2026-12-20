@@ -820,18 +820,16 @@ fn after_deploys(c: &mut Core, filled: Option<std::collections::HashSet<String>>
     c.undo.mark(&c.installer, &c.library, &c.settings);
 }
 
-/// The 3D preview's exporter: the toolchain's decoder over the game in the settings.
+/// The 3D preview's exporter over the game in the settings.
 fn model_glb(
     ud: &Path,
     game: &Arc<std::sync::RwLock<Option<PathBuf>>>,
     log: &Arc<crate::app_log::AppLog>,
 ) -> crate::model_glb::ModelGlb {
-    let (tools, game, log) = (ud.to_path_buf(), game.clone(), log.clone());
+    let (game, log) = (game.clone(), log.clone());
     crate::model_glb::ModelGlb::new(
         ud,
-        Box::new(move || crate::toolchain::Toolchain::new(&tools, None).path_of("vrf")),
         Box::new(move || game.read().unwrap_or_else(|e| e.into_inner()).clone()),
-        Box::new(|exe, args| crate::vrf::run(&exe.to_string_lossy(), args)),
         Box::new(move |m| log.push(m)),
     )
 }

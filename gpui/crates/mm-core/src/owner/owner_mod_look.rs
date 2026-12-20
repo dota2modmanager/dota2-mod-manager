@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use crate::hero_preview::{Game, HeroModels, HeroPreview};
 use crate::mod_look::{Look, LookExporter};
 use crate::owner::{arg, Owner, R};
-use crate::owner_preview3d::{has_tool, pack, shown};
+use crate::owner_preview3d::{pack, shown};
 
 pub const CHANNELS: &[&str] = &["preview3d:modHero", "preview3d:modModels", "preview3d:modProps"];
 
@@ -86,16 +86,13 @@ fn mod_models(o: &Owner, args: &[Value]) -> Value {
         (crate::js::string(&arg(args, 0)), crate::js::string(&arg(args, 1)), crate::js::string(&arg(args, 2)));
     let asked = arg(args, 3).as_array().cloned().unwrap_or_default();
     let started = (o.opts.now)();
-    let (tool, glb, vanilla) = {
+    let (glb, vanilla) = {
         let mut core = o.core();
         let c = &mut *core;
         let game = c.game();
         let text = game.as_deref().and_then(|g| c.schema.vanilla(g).ok());
-        (has_tool(c), c.glb.clone(), text)
+        (c.glb.clone(), text)
     };
-    if !tool {
-        return json!({ "ok": false, "reason": "no-tool" });
-    }
     let look = match look(o, &category, &file) {
         Ok(l) => l,
         Err(e) => {
@@ -114,7 +111,7 @@ fn mod_models(o: &Owner, args: &[Value]) -> Value {
     let lines = Mutex::new(Vec::<String>::new());
     let log = |m: &str| lines.lock().unwrap_or_else(|e| e.into_inner()).push(m.to_string());
     // its own preview: the item builder's keeps the game's models under the same names
-    let got = HeroPreview::new().models(&text, Some(&game), &[], &exporter, &hero, &slots, true, &log);
+    let got = HeroPreview::new().models(&text, Some(&game), &[], &exporter, &hero, &slots, &log);
     for l in lines.into_inner().unwrap_or_default() {
         o.diag(&l);
     }
@@ -143,13 +140,7 @@ fn mod_props(o: &Owner, args: &[Value]) -> Value {
         return json!({ "ok": false, "reason": "no-mod", "error": format!("no 3D for {category}") });
     }
     let started = (o.opts.now)();
-    let (tool, glb) = {
-        let c = o.core();
-        (has_tool(&c), c.glb.clone())
-    };
-    if !tool {
-        return json!({ "ok": false, "reason": "no-tool" });
-    }
+    let glb = o.core().glb.clone();
     let look = match look(o, &category, &file) {
         Ok(l) => l,
         Err(e) => {
