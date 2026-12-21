@@ -16,7 +16,7 @@ const argv = process.argv.slice(2);
 let max = 60;
 if (argv[0] === '--lines') { max = Number(argv[1]) || 60; argv.splice(0, 2); }
 if (!argv.length) { console.error('usage: node ai/q.mjs [--lines N] <command...>'); process.exit(64); }
-const q = (a) => (/[\s"'&|<>^()]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a);
+const q = (a) => (/[\s"'&|<>^()]/.test(a) ? `"${a.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"` : a);
 const cmd = argv.length === 1 ? argv[0] : argv.map(q).join(' ');
 const t0 = Date.now();
 let out = '';
