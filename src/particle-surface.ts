@@ -25,10 +25,10 @@ const double = (v: number): Kv3Node => { const raw = Buffer.alloc(8); raw.writeD
 const int = (v: number): Kv3Node => { const raw = Buffer.alloc(4); raw.writeInt32LE(v); return { kind: 'number', type: 11, cell: null, typeAt: null, raw }; };
 
 /** What holds a particle to its box as the item moves. */
-const lockToBox = (): Kv3Node => ({
+const lockToBox = (set: string): Kv3Node => ({
   kind: 'object',
   members: new Map<string, Kv3Node>([
-    ['_class', word('C_OP_LockToBone')], ['m_HitboxSetName', word(SURFACE_SET)], ['m_bUseBones', no], ['m_bRigid', yes],
+    ['_class', word('C_OP_LockToBone')], ['m_HitboxSetName', word(set)], ['m_bUseBones', no], ['m_bRigid', yes],
     ['m_flLifeTimeFadeStart', double(1)], ['m_flLifeTimeFadeEnd', double(1)], ['m_flJumpThreshold', double(100000)],
     ['m_flPrevPosScale', double(1)], ['m_nFieldOutput', int(0)], ['m_nFieldOutputPrev', int(2)],
   ]),
@@ -38,23 +38,28 @@ const member = (n: Kv3Node | undefined, key: string) => (n?.kind === 'object' ? 
 const classOf = (n: Kv3Node) => { const c = member(n, '_class'); return c?.kind === 'string' ? c.value : ''; };
 const list = (n: Kv3Node | undefined) => (n?.kind === 'array' ? n.items : []);
 
+/** Where a scope's copies go, and the set they read: an item sewn into a body has a set of its own,
+ *  beside the body's and the other picks' (src/item-in-body.ts). */
+export interface SurfaceScope { set: string; dir: string }
+const PLAIN: SurfaceScope = { set: SURFACE_SET, dir: SURFACE };
+
 /** The path of a system's copy. */
-const copyOf = (system: string) => `${SURFACE}${system.toLowerCase().replace(/^particles\//, '').replace(/_c$/, '')}`;
+const copyOf = (system: string, dir = SURFACE) => `${dir}${system.toLowerCase().replace(/^particles\//, '').replace(/_c$/, '')}`;
 
 /** Its emitters turned to the boxes; whether any was on the model. */
-function toSurface(root: Kv3Node): boolean {
+function toSurface(root: Kv3Node, set: string): boolean {
   let any = false;
   for (const op of list(member(root, 'm_Initializers'))) {
     if (classOf(op) !== 'C_INIT_CreateOnModel' || op.kind !== 'object') continue;
     op.members.set('m_bUseMesh', no);
     op.members.set('m_bUseBones', no);
-    op.members.set('m_HitboxSetName', word(SURFACE_SET));
+    op.members.set('m_HitboxSetName', word(set));
     op.members.set('m_flShellSize', { kind: 'object', members: new Map<string, Kv3Node>([['m_nType', word('PF_TYPE_LITERAL')], ['m_flLiteralValue', double(SHELL)]]) });
     any = true;
   }
   const ops = member(root, 'm_Operators');
   // last, so that it holds what the operators before it moved
-  if (ops?.kind === 'array' && any) ops.items = [...ops.items.filter((op) => classOf(op) !== 'C_OP_SnapshotSkinToBones'), lockToBox()];
+  if (ops?.kind === 'array' && any) ops.items = [...ops.items.filter((op) => classOf(op) !== 'C_OP_SnapshotSkinToBones'), lockToBox(set)];
   return any;
 }
 
@@ -63,7 +68,7 @@ function toSurface(root: Kv3Node): boolean {
  * the tree starts on the model (it hangs on attachment points, and goes on as it is).
  * @returns the root's path, and the files to put in the pak
  */
-export function surfaceSystem(read: (p: string) => Buffer | null | undefined, system: string): { root: string; entries: VpkEntry[] } | null {
+export function surfaceSystem(read: (p: string) => Buffer | null | undefined, system: string, scope: SurfaceScope = PLAIN): { root: string; entries: VpkEntry[] } | null {
   const entries: VpkEntry[] = [];
   const seen = new Set<string>();
   let any = false;
@@ -75,19 +80,19 @@ export function surfaceSystem(read: (p: string) => Buffer | null | undefined, sy
     if (!bytes) return;
     const block = resourceBlock(bytes, 'DATA');
     const kv = readKv3(block.data);
-    if (toSurface(kv.root)) any = true;
+    if (toSurface(kv.root, scope.set)) any = true;
     const children: string[] = [];
     for (const c of list(member(kv.root, 'm_Children'))) {
       const ref = member(c, 'm_ChildRef');
       if (ref?.kind !== 'string' || !ref.value || c.kind !== 'object') continue;
       copy(ref.value);
-      const to = copyOf(ref.value);
+      const to = copyOf(ref.value, scope.dir);
       children.push(to);
       c.members.set('m_ChildRef', { ...ref, value: to });
     }
     const out = block.replace(writeKv3(kv));
-    entries.push(entryAt(`${copyOf(from)}_c`, children.length ? withReferences(out, children) : out));
+    entries.push(entryAt(`${copyOf(from, scope.dir)}_c`, children.length ? withReferences(out, children) : out));
   };
   copy(system);
-  return any ? { root: copyOf(system), entries } : null;
+  return any ? { root: copyOf(system, scope.dir), entries } : null;
 }

@@ -233,9 +233,18 @@ function flagged(model: Buffer, boxes: SurfaceBox[]): Buffer {
  * for a model this cannot read or that has no vertices of its own. A set it already has stays.
  */
 export function withSurfaceHitboxes(model: Buffer, names: string[] = [SURFACE_SET]): Buffer | null {
+  let boxes: SurfaceBox[];
+  try { boxes = surfaceBoxes(model); } catch { return null; }
+  return boxes.length ? withHitboxSets(model, names, boxes) : null;
+}
+
+/**
+ * `model` with these boxes as a hitbox set under each of `names` on each of its meshes, or null for
+ * a model this cannot read. The boxes can be another model's: an item sewn into its hero's body
+ * (src/item-in-body.ts) brings boxes of its own vertices, on bones the body took from it.
+ */
+export function withHitboxSets(model: Buffer, names: string[], boxes: SurfaceBox[]): Buffer | null {
   try {
-    const boxes = surfaceBoxes(model);
-    if (!boxes.length) return null;
     const ctrl = readKv3(resourceBlock(model, 'CTRL').data);
     const blocks = resourceBlocks(model);
     let out = model;
