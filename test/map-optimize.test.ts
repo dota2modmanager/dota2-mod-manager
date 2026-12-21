@@ -8,7 +8,7 @@ import { expand, isDestruction, isTree, materialGroup, pakParticleGroup, resolve
 import { mapParticleGroup } from '../src/map-lights.ts';
 import { blocksPathing, isWalkableClutter, type MapWalk, type WalkStats } from '../src/map-walk.ts';
 import { darkenMaterial, hideModelMaterial, sameFill, silentFrom, silentParticle, SHARED_BUSH_MATERIAL, tintMaterial } from '../src/map-optimize-files.ts';
-import { aghanimFow, sharpFow, FOW_FLOATS, FOW_FROM, FOW_TEXTURES } from '../src/map-fow.ts';
+import { FOW_BP, aghanimFow, sharpFow, FOW_FLOATS, FOW_FROM, FOW_TEXTURES } from '../src/map-fow.ts';
 import { readKv3, numberOf } from '../src/kv3.ts';
 import { references, resourceBlock } from '../src/resource.ts';
 import { encodeKv3, resource, rerl, at, type V } from './helpers/kv3-build.ts';
@@ -213,13 +213,15 @@ test('the fog of war\'s edge is the Aghanim pass with its blur at 0, named as th
   assert.throws(() => sharpFow(fakePak({ [FOW_FROM]: aghanim(['g_flFOWSoftness']), [black]: Buffer.from('b') })), /1 numbers and 2 pictures/);
 });
 
-test('Aghanim Battle Pass keeps its stars, nebula and animation parameters', () => {
+test('Aghanim Battle Pass uses item 18713 and preserves the supplied material parameters', () => {
   const source = aghanim();
   const textures = Object.fromEntries(references(source).map((p) => [p + '_c', Buffer.from('texture')]));
-  const out = aghanimFow(fakePak({ [FOW_FROM]: source, ...textures }));
+  assert.equal(FOW_BP, 'materials/dev/deferred_post_process_aghanim_bp.vmat_c');
+  const out = aghanimFow(fakePak({ [FOW_BP]: source, [FOW_FROM]: Buffer.from('wrong variant'), ...textures }));
   assert.deepEqual(references(out), references(source));
   const kv = kvOf(out);
   assert.equal((at(kv.root, 'm_materialName') as { value: string }).value, 'materials/dev/deferred_post_process.vmat');
-  assert.equal(numberOf(kv, at(kv.root, 'm_floatParams', 0, 'm_flValue') as never), 3);
-  assert.throws(() => aghanimFow(fakePak({ [FOW_FROM]: source })), /Missing Aghanim/);
+  for (const [i] of FOW_FLOATS.entries()) assert.equal(numberOf(kv, at(kv.root, 'm_floatParams', i, 'm_flValue') as never), 3);
+  assert.throws(() => aghanimFow(fakePak({ [FOW_BP]: source })), /Missing Aghanim/);
+  assert.throws(() => aghanimFow(fakePak({ [FOW_FROM]: source, ...textures })), /Missing Aghanim/);
 });

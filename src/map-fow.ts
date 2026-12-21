@@ -11,9 +11,11 @@ import type { VpkIndex } from './vpk.ts';
 export const FOW_MATERIAL = 'materials/dev/deferred_post_process.vmat_c';
 /** The game's material on the pass that draws the fog's edge as a line (the Aghanim's Labyrinth's). */
 export const FOW_FROM = 'materials/dev/deferred_post_process_aghanim.vmat_c';
-// Keep the event material's original textures, colours and motion.
+// Item 18713 in items_game uses the Battle Pass variant. Keep its lighting and height fade.
+export const FOW_BP = 'materials/dev/deferred_post_process_aghanim_bp.vmat_c';
+
 export function aghanimFow(pak: VpkIndex): Buffer {
-  const file = pak.read(FOW_FROM);
+  const file = pak.read(FOW_BP);
   if (!file || references(file).some((path) => !pak.has(path + '_c'))) throw new Error('Missing Aghanim fog assets');
   const data = resourceBlock(file, 'DATA');
   const kv = readKv3(data.data);
