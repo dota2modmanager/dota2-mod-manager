@@ -27,6 +27,7 @@ mod paint_canvas;
 mod previews;
 mod smooth_scroll;
 mod sound;
+mod start_offers;
 mod text_input;
 mod video;
 mod theme;
@@ -196,6 +197,10 @@ pub struct Shell {
     list_head: Option<pages::ListHead>,
     /// the confirm, prompt or check box open over the window
     dialog: Option<dialog::Dialog>,
+    /// the 18+ question, the statistics word or the support request, opened by the start
+    offer: Option<start_offers::Offer>,
+    /// whether this start already looked for them
+    offers_started: bool,
     /// "Report a problem" (pages/report.rs)
     report: pages::ReportUi,
     /// files hanging over the window, waiting to drop (shell/drop.ts)
@@ -363,6 +368,8 @@ impl Shell {
             list_mods: vec![],
             list_head: None,
             dialog: None,
+            offer: None,
+            offers_started: false,
             report: Default::default(),
             file_drag: false,
             profile: pages::ProfileState::default(),
@@ -575,6 +582,7 @@ impl Shell {
                         this.search_results = data::search(&this.catalog, &this.query);
                         this.status = Status::Ready { stale: v["stale"].as_str().map(str::to_string) };
                         this.load_library(cx);
+                        this.start_offers(cx);
                         this.call("social:state", vec![], cx, |this, r, _| {
                             if let Ok(v) = r {
                                 this.likes = data::Likes::from(&v);
@@ -884,6 +892,7 @@ impl Render for Shell {
             .children(self.studio_layer(window, cx))
             .children(self.creator_layer(cx))
             .children(self.report_layer(cx))
+            .children(self.offer_layer(cx))
             .children(self.dialog_layer(cx))
             .children(self.toasts(cx))
             // feedback.css body.dropping: the hint over everything while files hang over the window

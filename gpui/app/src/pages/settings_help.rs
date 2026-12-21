@@ -183,21 +183,7 @@ impl Shell {
 
     /// ui/support.ts supportDialog: GitHub star and copy-link steps, closed on button or outside click.
     pub fn support_modal(&self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
-        let step = |title: String, button: gpui::Stateful<Div>, desc: String| {
-            div()
-                .p(px(14.))
-                .rounded(px(RADIUS_SM))
-                .bg(bg_elev())
-                .border_1()
-                .border_color(border())
-                .flex()
-                .flex_col()
-                .items_start()
-                .gap(px(8.))
-                .child(div().font_family(HEAD).text_size(px(TEXT_BASE)).font_weight(FontWeight::BOLD).child(title))
-                .child(button)
-                .child(div().text_size(px(TEXT_SM)).text_color(muted()).line_height(gpui::relative(1.5)).child(desc))
-        };
+        let step = crate::start_offers::support_step;
         let star_btn = btn("supportStarBtn", Btn::Primary, Size::Md, Some("star"), L!("Поставить звезду")).on_click(cx.listener(|this, _, _, cx| this.open_external(REPO_URL, cx)));
         let copy_btn = btn("supportCopyBtn", Btn::Plain, Size::Md, Some("link"), L!("Скопировать ссылку")).on_click(cx.listener(|this, _, _, cx| {
             cx.write_to_clipboard(ClipboardItem::new_string(SITE_URL.into()));
@@ -218,7 +204,7 @@ impl Shell {
             .child(
                 div()
                     .id("supportBox")
-                    .w(px(480.))
+                    .w(px(560.))
                     .p(px(24.))
                     .bg(surface_solid())
                     .border_1()
@@ -245,11 +231,13 @@ impl Shell {
                             ),
                     )
                     .child(step(
+                        1,
                         L!("Поставь звезду на GitHub"),
                         star_btn,
                         L!("Звёзды видят разработчики. По ним они находят проект и приходят добавлять функции, чинить ошибки и улучшать приложение."),
                     ))
                     .child(step(
+                        2,
                         L!("Расскажи о нас"),
                         copy_btn,
                         L!("Пост на Reddit, сообщение в Discord, комментарий под видео про моды: так приложение находят новые люди."),
