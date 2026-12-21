@@ -172,8 +172,11 @@ changes here directly; this section is how it was brought over during the port.
     keeps a second model's own level of detail, cuts an older model's stale palette tail and counts
     a missing bone scale or radius as 1 and 0. On the game of 2026-12-14 every Tidehunter head (21)
     and back (18) pick and Brewmaster head pick (10) goes in, and all of Fluid Frenzy into Morphling
-    (`test/item-files-unplaced.test.ts`, with `MM_TEST_GAME`). Not ported: sewing such a pick's
-    effects in with it (main's `item_in_body.rs`, #730/#739); it goes in bare and says so.
+    (`test/item-files-unplaced.test.ts`, with `MM_TEST_GAME`). Its effects go onto the body with it
+    (`src/item-in-body.ts`, after main's `item_in_body.rs`, #730/#739): its `particle_create`s and its
+    model's own ambients on the body's particle list, an added effect spread over the item's own boxes.
+    Not ported: the item's points under names of their own, so an effect on a point the body also has
+    (16 of 137 such picks of the game of 2026-12-21, `attach_head`, `attach_eye_l`) sits on the body's.
 - **Whole features of `main`'s, ported area by area** (step 3):
   - Items in the pack (`mods:parts`, `mods:setParts`; `src/mod-parts.ts`, `src/mod-parts-game.ts`,
     `src/mod-parts-plan.ts`, `src/model-parts.ts`, `src/ipc-mod-parts.ts`): the Library's record menu

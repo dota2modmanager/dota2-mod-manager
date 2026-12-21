@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mergedModel, withBlocks } from '../src/model-merge.ts';
-import { unplacedInto } from '../src/item-files.ts';
+import { unplacedInto } from '../src/item-in-body.ts';
+import { keyValuesWithParticles, modelParticleEntries } from '../src/model-particles.ts';
 import { numberOf, readKv3, type Kv3Node } from '../src/kv3.ts';
 import { references, resourceBlock, resourceBlocks } from '../src/resource.ts';
 import { encodeKv3, resource, rerl, type V } from './helpers/kv3-build.ts';
@@ -80,7 +81,9 @@ const morph = (ctrls: [string, V][][], rules: [string, V][][][]) => encodeKv3({ 
   ['m_FlexControllers', { objs: ctrls }],
   ['m_FlexRules', { objs: rules.map((ops): [string, V][] => [['m_nFlex', { int: 0 }], ['m_FlexOps', { objs: ops }]]) }],
 ] });
-function body(face: Buffer | null): Buffer {
+/** Key values as a model's DATA keeps them, for one that lists particles of its own. */
+const info = (text?: string): [string, V][] => (text === undefined ? [] : [['m_modelInfo', { obj: [['m_keyValueText', { str: text }]] }]]);
+function body(face: Buffer | null, keys?: string): Buffer {
   const row: [string, V][] = [['m_name', { str: 'body' }], ['m_nMeshIndex', { int: 0 }], ['m_nDataBlock', { int: 0 }], ['m_nMorphBlock', { int: face ? 3 : -1 }],
     ['m_vertexBuffers', { objs: [[['m_nBlockIndex', { int: 1 }]]] }], ['m_indexBuffers', { objs: [[['m_nBlockIndex', { int: 2 }]]] }]];
   return resource([
@@ -90,6 +93,7 @@ function body(face: Buffer | null): Buffer {
     ['CTRL', encodeKv3({ obj: [['embedded_meshes', { objs: [row] }]] })],
     ['RERL', rerl(['materials/body.vmat'])],
     ['DATA', encodeKv3({ obj: [
+      ...info(keys),
       ['m_refMeshGroupMasks', { i32s: [1] }], ['m_refLODGroupMasks', { i32s: [1] }],
       ['m_modelSkeleton', { obj: [['m_boneName', strs(['Root', 'jaw'])], ['m_nParent', { i32s: [-1, 0] }], ['m_boneScaleParent', { f64s: [1, 1] }]] }],
       ['m_remappingTable', { i32s: [0, 1] }], ['m_remappingTableStarts', { i32s: [0] }],
@@ -98,7 +102,7 @@ function body(face: Buffer | null): Buffer {
   ]);
 }
 /** An older-layout hat with a beard: its morph reads `ctrls` by number. */
-function hat(face: Buffer | null): Buffer {
+function hat(face: Buffer | null, keys?: string): Buffer {
   return resource([
     ['MDAT', encodeKv3({ obj: [['m_skeleton', { obj: [['m_bones', { objs: [[['m_boneName', { str: 'hat' }]]] }]] }]] })],
     ['VBIB', Buffer.from('hat-buffers')],
@@ -106,6 +110,7 @@ function hat(face: Buffer | null): Buffer {
     ['CTRL', encodeKv3({ obj: [['embedded_meshes', { objs: [mesh('hat', 0, 0, 1, face ? 2 : -1)] }]] })],
     ['RERL', rerl(['materials/hat.vmat'])],
     ['DATA', encodeKv3({ obj: [
+      ...info(keys),
       ['m_refMeshGroupMasks', { i32s: [1] }], ['m_refLODGroupMasks', { i32s: [2] }],
       ['m_modelSkeleton', skeleton(['root', 'hat', 'stale'], [-1, 0, 1])],
       // a stale palette tail: the mesh's own skeleton has one bone, the table three
@@ -176,4 +181,29 @@ test('a pick with no stock path goes into its one hero\'s body, its second model
   assert.equal(unplacedInto({ block: block(['npc_dota_hero_axe']), source: 'x', skin: 0, extras: [] }, current, bodyAt), null, 'no body to go into');
   files.set('models/heroes/brew/brew.vmdl_c', Buffer.from('not a model'));
   assert.equal(unplacedInto({ block: block(['npc_dota_hero_brewmaster']), source: 'x', skin: 0, extras: [] }, current, bodyAt), null, 'a body this cannot read');
+});
+
+test('a pick that goes into its hero\'s body brings its effects onto the body (src/item-in-body.ts)', () => {
+  /* Discord, 2026-12-17 to 2026-12-21, item table off: Morphling's Blade of Tears without its blades,
+     which are its particle_create, and an effect picked for Arc Warden's head not shown. */
+  const block = `"9002"\n{\n\t"model_player"\t"models/items/brew/hat.vmdl"\n\t"used_by_heroes"\n\t{\n\t\t"npc_dota_hero_brewmaster"\t"1"\n\t}\n}\n`;
+  const own = keyValuesWithParticles('', ['particles/hat_own_ambient.vpcf']);
+  const files = new Map<string, Buffer>([['models/items/brew/hat.vmdl_c', hat(null, own)], ['models/heroes/brew/brew.vmdl_c', body(null, keyValuesWithParticles('', ['particles/body_ambient.vpcf']))]]);
+  const current = (at: string) => files.get(at);
+  const bodyAt = () => 'models/heroes/brew/brew.vmdl_c';
+  const put = unplacedInto({ block, source: 'Blades', skin: 0, extras: [], systems: ['particles/blade.vpcf', 'particles/picked.vpcf'], added: ['particles/picked.vpcf'], token: 'ab12cd34' }, current, bodyAt);
+  assert.ok(put?.effects, 'its effects came along');
+  const listed = modelParticleEntries(put.model).map((l) => l.path);
+  assert.deepEqual(listed, ['particles/body_ambient.vpcf', 'particles/hat_own_ambient.vpcf', 'particles/blade.vpcf', 'particles/picked.vpcf'],
+    'the body keeps its own, then the item\'s own ambients, its particle_create, and a picked effect that hangs on points as it is');
+  for (const p of ['particles/hat_own_ambient.vpcf', 'particles/blade.vpcf']) assert.ok(references(put.model).includes(p), `${p} is loaded with the body`);
+  assert.deepEqual(put.entries, [], 'nothing spread, nothing copied');
+  // a body whose key values cannot be changed takes the item bare, and says so
+  files.set('models/heroes/brew/brew.vmdl_c', body(null));
+  const bare = unplacedInto({ block, source: 'Blades', skin: 0, extras: [], systems: ['particles/blade.vpcf'], added: [] }, current, bodyAt);
+  assert.ok(bare && !bare.effects);
+  assert.equal(modelParticleEntries(bare.model).length, 0);
+  // an item with no effects at all is not said to have lost any
+  files.set('models/items/brew/hat.vmdl_c', hat(null));
+  assert.equal(unplacedInto({ block, source: 'x', skin: 0, extras: [] }, current, bodyAt)?.effects, true);
 });
