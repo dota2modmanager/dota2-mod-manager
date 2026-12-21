@@ -75,6 +75,7 @@ export function settingsViewFor({ settings, library, discordAuth, validateGamePa
         return 0;
       }
     };
+    const launchOptions = game ? gamelang.launchOptions(game) : null;
     const minify = readMinify({
       folders,
       audio: lang.audio,
@@ -84,7 +85,7 @@ export function settingsViewFor({ settings, library, discordAuth, validateGamePa
       ourMods: library.list().filter((r) => (r.files || []).some((f) => f.root === 'lang')).length,
       // the whole launch line, not just its language: Minify's newer releases put a command of
       // their own in front of the game there, and that is worth being able to name
-      launchOptions: game ? gamelang.launchOptions(game) : null,
+      launchOptions,
     });
     // Only the screen asking for settings gets to hear about the migration, and only once.
     // A save must not swallow the news before anybody has read it.
@@ -105,6 +106,7 @@ export function settingsViewFor({ settings, library, discordAuth, validateGamePa
          * because even one that agrees with us today takes the choice of text language away
          * from the player and breaks the moment either side changes. */
         launchLang: lang.source === 'launch' ? lang.audio : null,
+        noMatchmaking: gamelang.matchmakingBlockers(launchOptions),
         folder: langFolder(),
         /* Mods sitting in a folder the game does not mount - ours, left behind by a language
          * change. Never another tool's: the screen offers to move these into our folder, and

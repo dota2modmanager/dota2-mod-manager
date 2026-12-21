@@ -15,7 +15,7 @@ import { electron } from './electron.ts';
 import { errorText } from './error-text.ts';
 import { FileTx } from './file-tx.ts';
 import { removeEverything } from './remove-everything.ts';
-import { followWardRings, staleRefusal, switchManyFor } from './switch-many.ts';
+import { followMaster, followWardRings, staleRefusal, switchManyFor } from './switch-many.ts';
 import { terrainAgesFor } from './terrain-age.ts';
 import { disableOtherBackgrounds, isMenuBackground } from './background-choice.ts';
 import { forgetParts } from './mod-parts.ts';
@@ -37,8 +37,8 @@ export function registerLibraryIpc({
     if (stop) return stop;
     try {
       const r = installer.setMasterEnabled(!!enabled);
-      applyMasterToCursors(!!enabled);
-      // the item table and the cosmetics in it: taken off with the rest, built again when back on
+      applyMasterToCursors(!!enabled); followMaster(settings, installer, installer.log);
+      // the item table, the cosmetics in it and its search path: taken off with the rest, built again when back on
       void schemaService.refreshInBackground();
       refreshPresence();
       return { ok: true, ...r };

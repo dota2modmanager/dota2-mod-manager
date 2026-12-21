@@ -58,6 +58,7 @@ export function installChecks(b: BannersModel, f: CheckFacts): CheckLine[] {
   if (b.nearLimit) add('warn', L`Занято слотов: ${f.slots} из ${f.slotCeil}. Объедини моды в пак, чтобы влезло больше`);
   else add('ok', L`Занято слотов: ${f.slots} из ${f.slotCeil}`);
 
+  if (b.noMatchmaking.length) add('warn', L`Поиск матча не заработает: в параметрах запуска Dota стоит ${b.noMatchmaking.join(', ')}`);
   if (b.vanillaBad) add('bad', L`Файл игры не совпадает с подписью Dota. Проверь целостность файлов в Steam`);
   if (b.minify && b.minify.kind === 'warn') add('bad', L`Minify забрал папку, которую читает игра`);
   if (b.foreign) add('warn', L`В gameinfo прописан другой патчер: ${b.foreign}`);

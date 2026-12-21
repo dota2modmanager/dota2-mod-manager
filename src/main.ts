@@ -315,8 +315,8 @@ async function start(): Promise<void> {
   patchWatcher = createPatchWatcher({
     getGamePath: () => settings.get('dotaGamePath'),
     onPatch: (evt) => upkeep.repairAfterPatch(evt),
-    // safe mode off: our search path belongs in the game, so Steam's file check taking it out is a patch too
-    expectsPatch: () => settings.get('schemaPatch') === true,
+    // safe mode off and the mods on: our search path belongs in the game, so Steam's file check taking it out is a patch too
+    expectsPatch: () => settings.get('schemaPatch') === true && !installer.masterIsOff(),
     log: diag,
   });
   patchWatcher.start(settings.get('gameStamp'));

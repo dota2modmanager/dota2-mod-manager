@@ -125,9 +125,10 @@ export function sync(game: string, convars: readonly Pair[]): boolean {
 }
 
 /** At start and when a switch flips: the settings' variables written, a line to the log when anything
- *  changed. No game path, nothing to do. */
-export function reconcile(game: string | null | undefined, settings: { get(key: string): unknown }, log: (msg: string) => void): void {
+ *  changed. With every mod switched off (`modsOff`) the file is Valve's whatever the settings say, and
+ *  they are kept for when the mods are back. No game path, nothing to do. */
+export function reconcile(game: string | null | undefined, settings: { get(key: string): unknown }, log: (msg: string) => void, modsOff: () => boolean = () => false): void {
   if (!game) return;
-  const convars = wanted(settings);
+  const convars = modsOff() ? [] : wanted(settings);
   if (sync(game, convars)) log(convars.length ? `gameinfo convars: ${convars.map(([k]) => k).join(', ')}` : 'gameinfo convars: taken out');
 }

@@ -165,6 +165,7 @@ the code, not in this page.
 | [`src/item-files-service.ts`](#srcitem-files-servicets) | The picks' pak: the item builder's looks in the language folder, for the game to read with nothing |
 | [`src/item-files.ts`](#srcitem-filests) | The item builder's picks as files alone: a look the game takes from a pak in the language folder, |
 | [`src/item-icons-drop.ts`](#srcitem-icons-dropts) | A mod with its item pictures taken out. A hero's arcana from the catalog often brings its own |
+| [`src/item-in-body.ts`](#srcitem-in-bodyts) | A pick put into its hero's body, and its effects put on that body. |
 | [`src/item-portraits.ts`](#srcitem-portraitsts) | A hero's HUD portrait and minimap icon as an item builder pick makes them, written once for the |
 | [`src/item-replacement.ts`](#srcitem-replacementts) | Validate a picked item replacing another item in the same game slot. |
 | [`src/item-skin.ts`](#srcitem-skints) | Which material set an item's visuals wear its model in (src/model-skin.ts makes a model wear it). |
@@ -5561,7 +5562,7 @@ Run each step in order; one that throws is logged as skipped and the rest still 
 ### `createGameUpkeep`
 
 ```ts
-export function createGameUpkeep({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, particleCheck = null, backgroundFit = null, staleCarry = null, carryOver, isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now, }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed' | 'migrateLegacyPriorityPaks' | 'migrateSlotZones' | 'mergeMultiPartRecords' | 'sweepStaged'> & Partial<Pick<Installer, 'setEnabled' | 'log'>>; library: Library; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal' | 'migrate' | 'migrateCosmeticSettings' | 'askForBases'>
+export function createGameUpkeep({ settings, installer, library, schemaService, updateImpact = null, rebuildGenerated, reconcileCursors, diag, send, wardRings = null, particleCheck = null, backgroundFit = null, staleCarry = null, carryOver, isRunning = () => dotaIsRunning(), findGame, validGame, retryMs = REPAIR_RETRY_MS, now = Date.now, }: { settings: Pick<Settings, 'get' | 'set'>; installer: Pick<Installer, 'lostToVerify' | 'restoreDeployed' | 'migrateLegacyPriorityPaks' | 'migrateSlotZones' | 'mergeMultiPartRecords' | 'sweepStaged'> & Partial<Pick<Installer, 'setEnabled' | 'log' | 'masterIsOff'>>; library: Library; schemaService: Pick<ReturnType<typeof createSchemaService>, 'heal' | 'migrate' | 'migrateCosmeticSettings' | 'askForBases'>
 ```
 
 _No description in the source._
@@ -5688,11 +5689,12 @@ Bring the game's gameinfo.gi, and its signature list where there is one, to what
 ### `reconcile`
 
 ```ts
-export function reconcile(game: string | null | undefined, settings: { get(key: string): unknown }, log: (msg: string) => void): void
+export function reconcile(game: string | null | undefined, settings: { get(key: string): unknown }, log: (msg: string) => void, modsOff: () => boolean = () => false): void
 ```
 
 At start and when a switch flips: the settings' variables written, a line to the log when anything
- changed. No game path, nothing to do.
+ changed. With every mod switched off (`modsOff`) the file is Valve's whatever the settings say, and
+ they are kept for when the mods are back. No game path, nothing to do.
 
 ## src/gamelang-folders.ts
 
@@ -5787,6 +5789,15 @@ export function launchOptions(gamePath: string | null | undefined): string | nul
 
 Everything Steam will start the game with, verbatim, or null.
 
+### `matchmakingBlockers`
+
+```ts
+export function matchmakingBlockers(options: string | null | undefined): string[]
+```
+
+Which of them `options` (launchOptions above) holds. Steam keeps the options per account, so this is
+ how the search works on one account and not on another on the same computer.
+
 ### `steamLanguage`
 
 ```ts
@@ -5838,7 +5849,7 @@ write into Steam's own config to set it up. Valve have already stopped mounting 
 folders; the languages with no voice pack of their own are the ones that could go the same
 way, while these three cannot - the game has to mount them to play their voices.
 
-Hands on from [`src/gamelang-steam.ts`](#srcgamelang-steamts): `launchLanguage`, `launchOptions`, `steamAccountDir`, `steamAccountDirs`, `steamLanguage`.
+Hands on from [`src/gamelang-steam.ts`](#srcgamelang-steamts): `launchLanguage`, `launchOptions`, `matchmakingBlockers`, `steamAccountDir`, `steamAccountDirs`, `steamLanguage`.
 
 Hands on from [`src/gamelang-folders.ts`](#srcgamelang-foldersts): `voiceInstalled`, `ensureLangFolder`, `moveLangFolder`.
 
@@ -8101,10 +8112,12 @@ Where the cache keeps a catalog mod's archive, and its key in the cache's index.
 ### `download`
 
 ```ts
-export async function download(inst: Installer, categoryId: string, fileRef: string, label?: string | null): Promise<string>
+export function download(inst: Installer, categoryId: string, fileRef: string, label?: string | null): Promise<string>
 ```
 
-The archive of a catalog mod on disk: from the cache when it is still what arrived, downloaded otherwise.
+The archive of a catalog mod on disk: from the cache when it is still what arrived, downloaded
+otherwise. One download of a file at a time: the 3D stage and an install ask for the same
+archive, and two downloads into one .part spoil each other. A second asker gets the first's.
 
 ### `cachedArchive`
 
@@ -10456,9 +10469,8 @@ What is left needs the table: `TABLE_ONLY`, and a slot with no stock model to st
 with such a part still goes in by files, and says what it lost (`left`), so the window can tell
 and the person can allow the table. A wearable stays a wearable where it has a stock path to go
 under. A pick for a slot whose stock item has no model (Tidehunter's head and back, Brewmaster's
-head) has none: its model goes into the hero's body instead, morphs and all (src/model-merge.ts,
-main's #872), after the other picks so none writes over it. It goes in bare: its effects stay
-behind, and the window says so.
+head) has none: its model goes into the hero's body instead, morphs and all, and the body carries
+its effects (src/item-in-body.ts), after the other picks so none writes over it.
 
 ### `PickPatch`
 
@@ -10524,20 +10536,6 @@ export function wornModel(model: Buffer, skin: number, systems: string[]): Buffe
 
 A wearable as it goes in: in its material set, carrying its effects. Null: the file stays as it was.
 
-### `unplacedInto`
-
-```ts
-export function unplacedInto(pick: Unplaced, current: (at: string) => Buffer | null | undefined, bodyAt: (hero: string) => string | null): { at: string; model: Buffer; extras: boolean } | null
-```
-
-The model of a pick whose slot's stock item has none put into its hero's body: the body, morphs
-and all, with the pick's second models beside it. Bare: its effects stay out (main sews them in,
-which this build does not do yet). Null where the pick is not one hero's or the body will not take it.
-
-```
-@param current  a file as the build has it so far, else the game's
-```
-
 ### `itemFilesSteps`
 
 ```ts
@@ -10578,6 +10576,81 @@ volumes of a multi-part pack fold into the one file and drop out of `records`.
 ```
 @param records  the mod's files, edited in place
 @returns how many pictures went
+```
+
+## src/item-in-body.ts
+
+A pick put into its hero's body, and its effects put on that body.
+
+A slot whose stock item has no model (all five of Morphling's, Templar Assassin's weapon, Arc
+Warden's head, Tidehunter's head and back, Brewmaster's head) has no path for a pick to go under,
+so the pick's mesh is carried inside the body. Until this, it went in bare: Morphling's Blade of
+Tears came without its blades, which are its `particle_create`, and an effect picked for Arc
+Warden's Orbuculum Equinox did not show (Discord, 2026-12-17 to 2026-12-21, item table off).
+
+The body lists them among its own particles (src/model-particles.ts), the way a wearable under a
+stock path carries them:
+ - the item's `particle_create`s, and the ambients its own model lists, which do not come along
+   with its mesh. They hang on the item's points, and those came along in its mesh's data;
+ - an effect the person added is copied to spread over the item alone: boxes from the item's own
+   vertices go into the body as a hitbox set of that pick (src/model-hitboxes.ts), and the copy
+   reads that set and no other (src/particle-surface.ts), so it does not cover the whole hero.
+The Rust build did the same (item_in_body.rs, #730 and #739, gone with 5.0.0).
+
+### `Unplaced`
+
+```ts
+export interface Unplaced
+```
+
+A pick whose slot's stock item has no model, kept for after the other picks (src/item-files.ts).
+
+### `unplacedInto`
+
+```ts
+export function unplacedInto(pick: Unplaced, current: (at: string) => Buffer | null | undefined, bodyAt: (hero: string) => string | null): { at: string; model: Buffer; extras: boolean; effects: boolean; entries: VpkEntry[] } | null
+```
+
+The model of a pick whose slot's stock item has none put into its hero's body: the body, morphs
+and all, with the pick's second models beside it and its effects on it (sewnEffects). Null where
+the pick is not one hero's or the body will not take it.
+
+```
+@param current  a file as the build has it so far, else the game's
+@returns the body, whether every second model and every effect came along, and the effects' copies
+```
+
+### `pickToken`
+
+```ts
+export function pickToken(id: string | number, slot: string): string
+```
+
+A pick's own name for its set and its effects' copies: its item and slot, as 8 hex digits.
+
+### `SewnEffects`
+
+```ts
+export interface SewnEffects { model: Buffer; entries: VpkEntry[] }
+```
+
+What sewing a pick's effects made: the body, and the copies to put in the pak beside it.
+
+### `sewnEffects`
+
+```ts
+export function sewnEffects(body: Buffer, item: Buffer, systems: string[], added: Set<string>, token: string, read: (p: string) => Buffer | null | undefined): SewnEffects | null
+```
+
+`body`, which carries `item` already, with the item's effects on it. The body as it is when there
+are none; null where they could not be put on (a body whose key values this cannot change, an
+added effect with no vertices of the item to spread over), and the window then says so.
+
+```
+@param item  the item's model, in the set it is worn in
+@param systems  its `particle_create`s, the added ones among them
+@param added  the ones the person added, lowercased
+@param read  a file of the game, or one the build made
 ```
 
 ## src/item-portraits.ts
@@ -16307,6 +16380,16 @@ export function withSurfaceHitboxes(model: Buffer, names: string[] = [SURFACE_SE
 `model` with its surface boxes as a hitbox set under each of `names` on each of its meshes, or null
 for a model this cannot read or that has no vertices of its own. A set it already has stays.
 
+### `withHitboxSets`
+
+```ts
+export function withHitboxSets(model: Buffer, names: string[], boxes: SurfaceBox[]): Buffer | null
+```
+
+`model` with these boxes as a hitbox set under each of `names` on each of its meshes, or null for
+a model this cannot read. The boxes can be another model's: an item sewn into its hero's body
+(src/item-in-body.ts) brings boxes of its own vertices, on bones the body took from it.
+
 ## src/model-loadout.ts
 
 The animation a hero plays on the game's loadout screen, for the 3D preview (issue #417).
@@ -18128,10 +18211,19 @@ SURFACE_SET. Each system of the tree is copied under SURFACE: mesh and bones
 off in its emitters, and a mesh-skinning operator swapped for one that holds a particle to the
 box it started in, since the item moves with the hero's bones.
 
+### `SurfaceScope`
+
+```ts
+export interface SurfaceScope { set: string; dir: string }
+```
+
+Where a scope's copies go, and the set they read: an item sewn into a body has a set of its own,
+ beside the body's and the other picks' (src/item-in-body.ts).
+
 ### `surfaceSystem`
 
 ```ts
-export function surfaceSystem(read: (p: string) => Buffer | null | undefined, system: string): { root: string; entries: VpkEntry[] } | null
+export function surfaceSystem(read: (p: string) => Buffer | null | undefined, system: string, scope: SurfaceScope = PLAIN): { root: string; entries: VpkEntry[] } | null
 ```
 
 The copies of `system` and its children that spread over a surface, or null where no system of
@@ -18544,6 +18636,14 @@ leftover from an earlier one. What goes back in place of the patched file is ver
 against that list rather than taken on faith: this is the moment the game becomes vanilla
 again, and a copy that is even one byte off leaves the client refusing to matchmake with
 no mod in sight to blame.
+
+### `unpatch`
+
+```ts
+export function unpatch(at: Parameters<typeof revert>[0]): boolean
+```
+
+revert(), when the branch file is not Valve's already. Answers whether it wrote, and the file is Valve's now.
 
 ## src/pedestal-pictures.ts
 
@@ -23885,6 +23985,15 @@ export function followWardRings(settings: Pick<AppContext['settings'], 'set'>, r
 ```
 
 The ward rings' record and their setting say the same: switched or removed, the setting follows.
+
+### `followMaster`
+
+```ts
+export function followMaster(settings: Pick<AppContext['settings'], 'get'>, installer: Pick<AppContext['installer'], 'masterIsOff'>, log: (msg: string) => void): void
+```
+
+Dota Plus and the emoticons after the master switch: gameinfo.gi is one of the files Dota checks, so
+ with the mods off it is Valve's own, and the settings' lines come back with the mods.
 
 ### `switchManyFor`
 

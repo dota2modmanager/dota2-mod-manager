@@ -25,8 +25,8 @@ export function registerSettingsIpc({
   // writes one back. Passing values here would freeze them at registration time.
   applyPresenceSetting, applyBackground, catalog, previewStore, discordAuth, findDotaGamePath, moveLangFolder,
   refreshPresence, remoteConfig, social, cloudApi, telemetry, schemaService, settings, settingsView, validateGamePath,
-  langFolder, keepModFolder, patchWatcher, setPresenceView, updater, win, dotaIsRunning, diag, wardRings,
-}: Pick<AppContext, 'dotaIsRunning' | 'diag' | 'wardRings' | 'applyPresenceSetting' | 'applyBackground' | 'catalog' | 'previewStore' | 'discordAuth' | 'findDotaGamePath' | 'moveLangFolder' | 'refreshPresence' | 'remoteConfig' | 'social' | 'cloudApi' | 'telemetry' | 'schemaService' | 'settings' | 'settingsView' | 'validateGamePath' | 'langFolder' | 'keepModFolder' | 'patchWatcher' | 'setPresenceView' | 'updater' | 'win'>): void {
+  langFolder, keepModFolder, patchWatcher, setPresenceView, updater, win, dotaIsRunning, diag, wardRings, installer,
+}: Pick<AppContext, 'installer' | 'dotaIsRunning' | 'diag' | 'wardRings' | 'applyPresenceSetting' | 'applyBackground' | 'catalog' | 'previewStore' | 'discordAuth' | 'findDotaGamePath' | 'moveLangFolder' | 'refreshPresence' | 'remoteConfig' | 'social' | 'cloudApi' | 'telemetry' | 'schemaService' | 'settings' | 'settingsView' | 'validateGamePath' | 'langFolder' | 'keepModFolder' | 'patchWatcher' | 'setPresenceView' | 'updater' | 'win'>): void {
   const { dialog, ipcMain } = electron();
   /* The beta channel, from the switch in settings and the list in the signed config.
    *
@@ -95,7 +95,7 @@ export function registerSettingsIpc({
       return dotaIsRunning().then((running) => {
         if (running) diag('gameinfo convars: Dota is running, applying on next start');
         else {
-          try { convars.reconcile(settings.get('dotaGamePath'), settings, diag); } catch (e) { diag(`gameinfo convars: ${errorText(e)}`); }
+          try { convars.reconcile(settings.get('dotaGamePath'), settings, diag, () => installer.masterIsOff()); } catch (e) { diag(`gameinfo convars: ${errorText(e)}`); }
         }
         return settingsView();
       });

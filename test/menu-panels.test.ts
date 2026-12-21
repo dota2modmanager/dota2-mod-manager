@@ -15,7 +15,7 @@ import { LAYOUTS, children, panels, rewrite } from '../src/menu-background.ts';
 import { ART, BLOCK, MENU_FILES, localized, menuEntries, menuItems, withColumn, type Read } from '../src/menu-panels.ts';
 import { createMenuPanels } from '../src/menu-panels-service.ts';
 import { createBackgroundFit } from '../src/background-fit-service.ts';
-import { at, layout, panel } from './helpers/menu-layouts.ts';
+import { at, GAME_LAYOUTS, layout, panel } from './helpers/menu-layouts.ts';
 
 const EVENT = 'DOTADashboardBackgroundCrownfall';
 const CELL = 'panorama/layout/front_page_cell_crownfall.vxml_c';
@@ -34,6 +34,7 @@ const GAME = new Map<string, Buffer>([
   [NEWS, layout(panel('Panel', [panel('Label', [at('text', '#news_count')]), panel('Label', [at('text', '#news_head')])]))],
   [LAYOUTS.dashboard, layout(panel('DOTADashboard', [panel('DOTADashboardBackgroundManager', [at('override-background', EVENT)])]))],
   [LAYOUTS.manager, layout(panel('DOTADashboardBackgroundManager'))],
+  [LAYOUTS.lastMatch, GAME_LAYOUTS.get(LAYOUTS.lastMatch)!],
   [EVENT_LAYOUT, layout(panel(EVENT, [panel('Panel', [at('class', 'ActContainer Wide')]), panel('Panel', [at('class', 'ActUIContainer')])]))],
   [MENU_FILES.HOME, home],
   ['resource/localization/dota_english.txt', Buffer.from('"lang"\n{\n\t"Tokens"\n\t{\n\t\t"news_count"\t"{d:count} new"\n\t\t"news_head"\t"News"\n\t}\n}\n')],
@@ -142,7 +143,7 @@ function stand(t: TestContext) {
     return library.add({ name: slot, categoryId: 'interface', fileRef: slot, files: [{ root: 'lang', relPath: `${slot}_dir.vpk` }] } as never);
   };
   const pakOf = (rec: { files: { relPath: string }[] }) => openVpkIndex(installer.langFileOnDisk(rec.files[0].relPath));
-  return { installer, library, svc, mod, pakOf, lines, noGame: () => { gamePath = null; } };
+  return { game, installer, library, svc, mod, pakOf, lines, noGame: () => { gamePath = null; } };
 }
 
 test('the service lists what is shown, builds over a mod\'s copy before that mod, and the record goes with nothing hidden', (t) => {
@@ -206,4 +207,33 @@ test('the background\'s pass is followed by the panels\' rebuild, even when it f
   });
   fit.sync();
   assert.equal(after, 1);
+});
+
+test('a catalog background keeps its movie through every later pass, with the panels\' pak over it', (t) => {
+  const s = stand(t);
+  const doll = s.mod('pak40', new Map([
+    [LAYOUTS.manager, layout(panel('DOTADashboardBackgroundManager', [at('override-background', MENU_FILES.MOVIE_BACKGROUND)]))],
+    ['videos/doll.webm', Buffer.from('a webm')],
+  ]));
+  const fit = createBackgroundFit({
+    installer: s.installer, library: s.library, settings: { get: () => s.game } as never, steamBusy: () => null, diag: (m) => s.lines.push(m), after: () => s.svc.refresh(),
+  });
+  const ofKind = (key: string) => s.library.list().find((r) => (r.generated as Record<string, unknown> | undefined)?.[key] !== undefined);
+  assert.equal(fit.sync(), true);
+
+  // each pick of the window, then what installing or removing any other mod does: a pass
+  for (const hidden of [[ART], [ART, BLOCK]]) {
+    s.svc.install(hidden);
+    for (let pass = 0; pass < 3; pass++) {
+      assert.equal(fit.sync(), false, `nothing to change on pass ${pass} with ${hidden.join(', ')} off`);
+      assert.deepEqual(ofKind('backgroundFit')?.generated, { backgroundFit: doll.id }, 'the fitted pak stays');
+    }
+    const [panelsRec, fitRec] = [ofKind('menuPanels')!, ofKind('backgroundFit')!];
+    const order = [panelsRec, fitRec, s.library.find(doll.id)!].map((r) => s.installer.slotNumber(r)!);
+    assert.deepEqual(order, [...order].sort((a, b) => a - b), 'the panels, the fitted pak, the mod');
+    // the movie is in the layout the menu is told to show
+    const shown = hidden.includes(BLOCK) ? s.pakOf(fitRec).read(LAYOUTS.lastMatch)! : s.pakOf(panelsRec).read(EVENT_LAYOUT)!;
+    assert.ok(values(shown, 'src').includes('s2r://videos/doll.webm'), 'the movie is still behind the menu');
+  }
+  assert.deepEqual(s.lines.filter((l) => l.includes('could not')), []);
 });

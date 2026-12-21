@@ -41,7 +41,8 @@ export interface StockLookModel {
 /** The edit fell off or half-landed: a Dota update, Steam's file check, another patcher. */
 function trouble(): boolean {
   const st = state.patchState;
-  if (!st || !state.settings?.schemaPatch) return false;
+  // the mods switched off take the edit with them on purpose
+  if (!st || !state.settings?.schemaPatch || state.masterOff) return false;
   // `signable` is false where the game ships no signature list (Linux): unsigned is finished there
   return Boolean(st.stale || !st.patched || (st.signable && !st.signed) || st.foreign);
 }

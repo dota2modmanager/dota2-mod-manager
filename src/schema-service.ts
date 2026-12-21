@@ -50,7 +50,7 @@ export function builderStamp(dir = import.meta.dirname): string | null {
 
 /** The patch and the built table as Settings shows them; the patcher's own state is merged in. */
 export interface SchemaState extends Partial<patcher.PatchState> {
-  enabled: boolean; folder: string | null; patched: boolean; signed: boolean; foreign: string | null;
+  enabled: boolean; modsOff: boolean; folder: string | null; patched: boolean; signed: boolean; foreign: string | null;
   deployed: boolean; stale: boolean; mods: number; cosmeticsPicked: number;
   conflicts: { id: string; name: string; mods: string[] }[];
   error?: string;
@@ -131,6 +131,7 @@ export function createSchemaService({ settings, library, installer, userDataDir,
         settings.set('schemaStamp', null);
         settings.set('schemaPending', false);
         onDeployed(new Set());
+        if (modsOff()) patcher.unpatch({ gamePath: game, folder: patcher.FOLDER, backupDir }); // the files Dota checks, as Valve shipped them
         return { ok: true, deployed: false, patches: 0 };
       };
       // the master switch renames the language folder's paks; the table, in a folder of its own, stayed
@@ -159,6 +160,7 @@ export function createSchemaService({ settings, library, installer, userDataDir,
       const { list, everyoneLeft, stockLeft } = tableExtras({ settings, records: building.list(), text: base.text, own, beneath, read, log });
       if (everyoneLeft) settings.set('everyoneLeftOut', everyoneLeft);
       if (stockLeft) settings.set('stockLookLeftOut', stockLeft);
+      if (!patcher.state(game, patcher.FOLDER).patched) patcher.apply({ gamePath: game, folder: patcher.FOLDER, backupDir }); // the mods are back on
       if (!list.length) return drop();
       const res = yield* schema.deploySteps({ gamePath: game, folder: patcher.FOLDER, patches: list, base, beneath });
       settings.set('schemaStamp', stampOf(res.stamp)); settings.set('schemaPending', false);
@@ -185,15 +187,13 @@ export function createSchemaService({ settings, library, installer, userDataDir,
     if (!game) return { ok: true, healed: [] };
     // Safe mode needs the game's own file, the one Valve signed: any patch left on from before
     // goes, signed and current or not (main's #991). Putting the verified original back is the
-    // whole repair (see patcher.restoreBranch).
-    if (!settings.get('schemaPatch')) {
+    // whole repair (see patcher.restoreBranch). Every mod switched off asks for the same file.
+    if (!settings.get('schemaPatch') || modsOff()) {
       try {
         // a Dota update reaches the picks' pak as it reaches the table
         if (files && picksOn().length && !modsOff() && stampOf(vanillaBase().stamp) !== settings.get('schemaStamp')) void refreshInBackground();
-        const was = patcher.state(game, patcher.FOLDER);
-        if (!was.patched && was.vanillaOk) return { ok: true, healed: [] };
-        patcher.revert({ gamePath: game, folder: patcher.FOLDER, backupDir });
-        return { ok: true, healed: patcher.state(game, patcher.FOLDER).vanillaOk ? ['vanilla'] : [] };
+        const back = patcher.unpatch({ gamePath: game, folder: patcher.FOLDER, backupDir });
+        return { ok: true, healed: back ? ['vanilla'] : [] };
       } catch (err) {
         return { ok: false, error: String((err as Error)?.message || err), healed: [] };
       }
@@ -236,7 +236,7 @@ export function createSchemaService({ settings, library, installer, userDataDir,
     const game = gamePath();
     if (!game) return { error: 'no-game-path' };
     if (on) {
-      patcher.apply({ gamePath: game, folder: patcher.FOLDER, backupDir });
+      if (!modsOff()) patcher.apply({ gamePath: game, folder: patcher.FOLDER, backupDir }); // or it waits for them (refreshSteps)
       settings.set('schemaPatch', true);
       // refresh answers with its own ok, which is the one that counts
       return refresh();
@@ -275,7 +275,7 @@ export function createSchemaService({ settings, library, installer, userDataDir,
   function state(): SchemaState {
     const game = gamePath();
     const out: SchemaState = {
-      enabled: !!settings.get('schemaPatch'),
+      enabled: !!settings.get('schemaPatch'), modsOff: false,
       folder: patcher.FOLDER,
       patched: false,
       signed: false,
@@ -289,7 +289,7 @@ export function createSchemaService({ settings, library, installer, userDataDir,
     };
     if (!game) return out;
     try {
-      Object.assign(out, patcher.state(game, patcher.FOLDER));
+      Object.assign(out, patcher.state(game, patcher.FOLDER), { modsOff: modsOff() });
       out.deployed = schema.isDeployed(game, patcher.FOLDER);
       if (out.deployed) out.stale = stampOf(schema.readGameSchema(game).stamp) !== settings.get('schemaStamp');
     } catch (err) {

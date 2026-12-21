@@ -225,16 +225,24 @@ export function revert({ gamePath, folder, backupDir }: { gamePath: string; fold
     writeAtomic(p.signatures, Buffer.from(stripSignatures(fs.readFileSync(sigNow, 'latin1')), 'latin1'));
   }
   const branchSrc = path.join(backupDir, path.basename(p.branch) + '.orig');
-  if (fs.existsSync(branchSrc)) {
-    const want = fs.existsSync(p.signatures) ? vanillaBranchHashes(fs.readFileSync(p.signatures, 'latin1')) : null;
-    const { text } = restoreBranch(fs.readFileSync(branchSrc, 'latin1'), want);
-    writeAtomic(p.branch, Buffer.from(text, 'latin1'));
-  }
+  const want = fs.existsSync(p.signatures) ? vanillaBranchHashes(fs.readFileSync(p.signatures, 'latin1')) : null;
+  /* The backup, then the game's own file with our block taken out. With the backup gone (the app's
+     data cleared, a move between versions) only the signature line used to come off: the edited file
+     stayed under a list that no longer knew it, and the client refused to matchmake. */
+  const copies = [branchSrc, p.branch].filter((f) => fs.existsSync(f)).map((f) => restoreBranch(fs.readFileSync(f, 'latin1'), want));
+  const best = copies.find((c) => c.verified) ?? copies[0];
+  if (best) writeAtomic(p.branch, Buffer.from(best.text, 'latin1'));
   if (folder) {
     const dir = path.join(gamePath, folder);
     if (fs.existsSync(dir) && !fs.readdirSync(dir).length) fs.rmdirSync(dir);
   }
   return state(gamePath, folder || null);
+}
+
+/** revert(), when the branch file is not Valve's already. Answers whether it wrote, and the file is Valve's now. */
+export function unpatch(at: Parameters<typeof revert>[0]): boolean {
+  const was = state(at.gamePath, at.folder || null);
+  return (was.patched || !was.vanillaOk) && revert(at).vanillaOk;
 }
 
 // The text work is kept as two files: src/patcher-gameinfo.ts for the gameinfo files and

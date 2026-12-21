@@ -7,10 +7,17 @@ const load = () => import('../renderer/library/install-check.ts');
 
 const clean = {
   masterOff: false, tableOff: 0, matched: 0, nearLimit: null, conflicts: null, foreign: null, vanillaBad: false,
-  mounted: null, stranded: [], launchLang: null, russianVoice: false, minify: null, prelaunch: false, stuck: [], updates: [], delisted: [],
+  mounted: null, stranded: [], launchLang: null, noMatchmaking: [], russianVoice: false, minify: null, prelaunch: false, stuck: [], updates: [], delisted: [],
   repair: { state: 'idle' },
 };
 const facts = { gameFound: true, folder: 'russian', dotaRunning: false, enabled: 3, total: 4, slots: 3, slotCeil: 98 };
+
+test('launch options that stop matchmaking are named, and are not taken for missing mods', async () => {
+  const { installChecks } = await load();
+  const lines = installChecks({ ...clean, noMatchmaking: ['-insecure', '-dev'] }, facts);
+  assert.deepEqual(lines.filter((l) => l.level !== 'ok').map((l) => l.level), ['warn']);
+  assert.ok(lines.some((l) => l.text.includes('-insecure, -dev')));
+});
 
 test('a clean install says every line is fine, and what to try when mods still do not show', async () => {
   const { installChecks, checkAdvice } = await load();

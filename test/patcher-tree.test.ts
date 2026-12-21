@@ -259,6 +259,22 @@ test('a backup from an older build is replaced, or reverting would put the old b
   assert.equal(patcher.state(game, FOLDER).vanillaOk, true);
 });
 
+test('reverting with the backup gone or spoiled still puts back the file Valve signed', (t) => {
+  for (const spoil of ['gone', 'spoiled']) {
+    const { game, backupDir, sig } = tree(t, true);
+    const { sha1, crc } = patcher.fileHashes(Buffer.from(BRANCH, 'latin1'));
+    fs.writeFileSync(sig, Buffer.from(`...\\..\\..\\dota\\gameinfo_branchspecific.gi~SHA1:${sha1};CRC:${crc}\r\nDIGEST:${'C'.repeat(40)}\r\n`, 'latin1'));
+    patcher.apply({ gamePath: game, folder: FOLDER, backupDir });
+
+    if (spoil === 'gone') fs.rmSync(backupDir, { recursive: true, force: true });
+    else fs.writeFileSync(path.join(backupDir, 'gameinfo_branchspecific.gi.orig'), Buffer.from(BRANCH.replace('570', '569'), 'latin1'));
+    const st = patcher.revert({ gamePath: game, folder: FOLDER, backupDir });
+
+    assert.equal(branchOf(game), BRANCH, `backup ${spoil}: our edit stayed while its signature line went`);
+    assert.deepEqual([st.patched, st.vanillaOk], [false, true]);
+  }
+});
+
 test('a file Steam holds open is still written, and the temporary copy does not stay behind', (t) => {
   /* Windows refuses to rename over a file another process has open, and Steam holds gameinfo
      while it runs. The write falls back to replacing the file in place; until this test nothing

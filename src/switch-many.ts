@@ -4,6 +4,7 @@
  * not go back on (src/terrain-age.ts), and the ward rings' setting follows their record. */
 import { errorText } from './error-text.ts';
 import { FileTx } from './file-tx.ts';
+import * as convars from './gameinfo-convars.ts';
 import { t } from './i18n.ts';
 import { touchesSchema } from './preset-install.ts';
 import { terrainAgesFor } from './terrain-age.ts';
@@ -17,6 +18,12 @@ export const staleRefusal = () => t('Ландшафт собран под кар
 /** The ward rings' record and their setting say the same: switched or removed, the setting follows. */
 export function followWardRings(settings: Pick<AppContext['settings'], 'set'>, rec: LibRecord, on: boolean): void {
   if (isWardRings(rec)) settings.set('wardRings', on);
+}
+
+/** Dota Plus and the emoticons after the master switch: gameinfo.gi is one of the files Dota checks, so
+ *  with the mods off it is Valve's own, and the settings' lines come back with the mods. */
+export function followMaster(settings: Pick<AppContext['settings'], 'get'>, installer: Pick<AppContext['installer'], 'masterIsOff'>, log: (msg: string) => void): void {
+  try { convars.reconcile(settings.get('dotaGamePath'), settings, log, () => installer.masterIsOff()); } catch (err) { log(`gameinfo convars: ${errorText(err)}`); }
 }
 
 /** The switch over these services. */
