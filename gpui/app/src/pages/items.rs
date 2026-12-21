@@ -70,6 +70,8 @@ pub struct ItemsUi {
     /// the open slot's tab: its items, the chosen one's styles, the effects
     pub slot_tab: SlotTab,
     pub tabs_scroll: gpui::ScrollHandle,
+    /// the cards of the slot open, for MM_GPUI_SCROLL_TEST
+    pub grid_scroll: gpui::UniformListScrollHandle,
     /// record id to the item its pick is drawn instead of (`mods:list`, the slots do not say)
     pub targets: std::collections::HashMap<String, String>,
     /// "Одеть всех" put some of the picks on: they can come off together
@@ -100,6 +102,7 @@ impl Default for ItemsUi {
             dressing: false,
             slot_tab: SlotTab::Items,
             tabs_scroll: Default::default(),
+            grid_scroll: gpui::UniformListScrollHandle::new(),
             targets: Default::default(),
             dressed: false,
             looks: vec![],
@@ -253,7 +256,7 @@ impl Shell {
         cx.notify();
     }
 
-    fn tab(&mut self, view: ItemView, cx: &mut Context<Self>) {
+    pub(crate) fn tab(&mut self, view: ItemView, cx: &mut Context<Self>) {
         self.items_view = view;
         self.items_ui.slot_tab = SlotTab::Items;
         self.items_ui.gems.open = None;
@@ -876,6 +879,7 @@ impl Shell {
                     .collect()
             }),
         )
+        .track_scroll(&self.items_ui.grid_scroll)
         .flex_1()
         .into_any_element()
     }

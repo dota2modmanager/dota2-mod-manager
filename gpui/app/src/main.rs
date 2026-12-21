@@ -27,6 +27,7 @@ mod paint_canvas;
 mod previews;
 mod smooth_scroll;
 mod sound;
+mod scroll_test;
 mod start_offers;
 mod text_input;
 mod video;
@@ -433,6 +434,7 @@ impl Shell {
         me.load_settings(cx);
         me.start_themes(cx);
         me.offer_crash_report(cx);
+        me.scroll_test(cx);
         if me.page == Page::Settings {
             me.load_settings_screen(cx);
         }
