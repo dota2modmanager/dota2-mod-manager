@@ -623,7 +623,7 @@ mod tests {
             ("particles/blade.vsnap_c", points(1.0)),
             ("particles/horns.vsnap_c", points(2.0)),
         ]);
-        let mut at = |path: &str| {
+        let at = |path: &str| {
             let def = particle_def(&mut |p| files.get(p).cloned(), path, &mut 10, 0, &HashMap::new()).unwrap();
             let def = if path.contains("parent") { def["children"][0].clone() } else { def };
             def["snapshots"]["6"][0]["position"][0].as_f64()

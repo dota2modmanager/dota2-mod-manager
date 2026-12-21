@@ -51,10 +51,10 @@ pub(crate) use catalog::{
     manifest, mod_preview, mod_preview_pick, mod_sounds, net_mirrors, patch_impact, social, submissions, wiki_icons,
 };
 pub use catalog::{Catalog, RAW_BASE};
-pub(crate) use formats::{cursor_files, panorama_files, picture_shrink, png_strip};
+pub(crate) use formats::{cursor_files, panorama_files, panorama_layout, picture_shrink, png_strip};
 pub use formats::glb_embed;
 pub use formats::{png_paint, 
-    kv, kv3, lz4, material, meshopt, ntro, pak_stamp, resource, safe_zip, vpk, vpk_analyze, vpk_pack, vpk_shared, vsnd, vsnd_build, vtex, vtex_build, vtex_decode,
+    kv, kv3, kv3_text, lz4, material, meshopt, ntro, pak_stamp, resource, safe_zip, vpk, vpk_analyze, vpk_pack, vpk_shared, vsnd, vsnd_build, vtex, vtex_build, vtex_decode,
 };
 pub use game::game_icons::looks_without_pictures;
 pub(crate) use game::{
@@ -118,7 +118,7 @@ pub(crate) use schema::{
 };
 pub use schema::{schema_deploy, schema_merge, schema_service};
 pub use tools::ffmpeg::wav_seconds;
-pub(crate) use tools::{creator, resource_compiler, run_process, toolchain, wine, workshop_tools};
+pub(crate) use tools::{creator, own_compiler, resource_compiler, run_process, toolchain, wine, workshop_tools};
 #[cfg(test)]
 pub(crate) use tools::vrf;
 pub(crate) use util::memo;

@@ -364,6 +364,10 @@ impl ResourceCompiler {
         if let Some(c) = job.compile.iter().find(|c| !job.files.iter().any(|f| &f.path == *c)) {
             return Err(format!("{c} is to be compiled and is not among the sources"));
         }
+        // the app's own compiler first: no Workshop Tools, no Wine, no scratch addon in the game
+        if crate::own_compiler::knows(job) {
+            return crate::own_compiler::compile(job, log);
+        }
         // one compile at a time in the whole app: each writes the install's asset list and an addon
         // of its job's name, and the channels now run their compiles with the core's lock let go
         static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());

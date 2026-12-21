@@ -479,7 +479,7 @@ impl Shell {
             Some(h) => self.sounds_one(h, cx),
             None => self.sounds_heroes(inner_w, cx),
         };
-        div().flex().flex_col().gap(px(13.)).child(main).child(Shell::studio_note(L!("Звук собирает компилятор Valve из Dota 2 Workshop Tools, бесплатного DLC в Steam. Один файл до 30 секунд, громкий приводится к уровню звуков игры."))).into_any_element()
+        div().flex().flex_col().gap(px(13.)).child(main).child(Shell::studio_note(L!("Звук собирает компилятор самого приложения, Workshop Tools не нужны. Один файл до 30 секунд, громкий приводится к уровню звуков игры."))).into_any_element()
     }
 }
 

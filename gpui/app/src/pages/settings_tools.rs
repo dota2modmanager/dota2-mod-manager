@@ -93,7 +93,7 @@ impl Shell {
         if chosen {
             buttons = buttons.child(btn("compilerForgetBtn", Btn::Plain, Size::Sm, None, L!("Сбросить")).on_click(cx.listener(|this, _, _, cx| this.compiler_action("compiler:forget", cx))));
         }
-        let mut about = L!("Компилятор из Dota 2 Workshop Tools собирает модели и эффекты аркан, для которых ещё нет готовой основы. Workshop Tools ставятся в Steam как бесплатное дополнение к Windows-версии игры: свойства Dota 2, вкладка «Доп. контент», галочка Dota 2 Workshop Tools.");
+        let mut about = L!("Звуки, музыку, текстуры, частицы и интерфейс приложение собирает своим компилятором. Компилятор из Dota 2 Workshop Tools нужен только для моделей и эффектов аркан, для которых ещё нет готовой основы. Workshop Tools ставятся в Steam как бесплатное дополнение к Windows-версии игры: свойства Dota 2, вкладка «Доп. контент», галочка Dota 2 Workshop Tools.");
         if needs_wine {
             about = format!(
                 "{about}\n\n{}\n\n{}",
