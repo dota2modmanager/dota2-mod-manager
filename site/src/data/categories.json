@@ -7212,6 +7212,15 @@
       "id": "other",
       "mods": [
         {
+          "name": "Any Hero Dotaplus Phrases",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/any-hero-dotaplus-phrases.webp","width":854,"height":480},
+          "author": "NahuiToSay",
+          "authorUrl": "https://t.me/NahuiToSay",
+          "date": 1797842720
+        },
+        {
           "name": "Logo Banda Of The Cat Wife",
           "styleLabel": null,
           "group": null,
@@ -7933,6 +7942,7 @@
     {
       "id": "music",
       "mods": [
+        {"name":"LImbus Music Pack","styleLabel":null,"group":null,"image":{"src":"/mods/limbus-music-pack.webp","width":854,"height":480},"author":"S0med2y","authorUrl":null,"date":1797843030},
         {
           "name": "Bee Swarm Simulator Music",
           "styleLabel": null,

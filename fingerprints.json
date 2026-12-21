@@ -1,5 +1,5 @@
 {
-  "count": 2983,
+  "count": 2986,
   "mods": {
     "0000ecb27ee7db1063087b627a7cdb94651a4655": [{"name":"Windranger Autumn Arcana","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "0026659d9bf34b19d2414d25793d34afe9cd92fe": [{"name":"Barcelona Cathedral","categoryId":"backgrounds","styleLabel":null,"type":"vpk"}],
@@ -1520,6 +1520,7 @@
     "843d6234ad9afd8e362f0ffb2856b9f92d21767f": [{"name":"Corruption Knight Statue","categoryId":"wards","styleLabel":null,"type":"vpk"}],
     "84456ad792a195d8d09c903b116a6c5eb5e6b2d3": [{"name":"TI7 Teleport III","categoryId":"item-effects","styleLabel":null,"type":"vpk"}],
     "844a1df418ef42771e077a7e24515c6397367cfa": [{"name":"Lycan Frostbloom Claws","categoryId":"hero-items","styleLabel":null,"type":"vpk"}],
+    "849e8e66c9839a461dd4fd7c376e3eb59cef4ff2": [{"name":"Zeus Electro","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "84ace77cc846be8e7f9e082febfb0bf7d5330f6a": [{"name":"TI10 Blink Dagger","categoryId":"item-effects","styleLabel":null,"type":"vpk"}],
     "84c4227342d57b536b27623aa51564e54c08bfb7": [{"name":"Luna Moonfall","categoryId":"hero-items","styleLabel":null,"type":"vpk"}],
     "84db9ae432dfe8c3b0ffa3652e88a8bb9ba6fd86": [{"name":"Terrorblade Legacy Green","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
@@ -1707,6 +1708,7 @@
     "941b8d91887f04631c73a9e0f09af81717865c9b": [{"name":"Clockwerk Cursor","categoryId":"cursors","styleLabel":null,"type":"files"}],
     "94586405be2fc924c0dcbdf8c036f6fd1632ab5e": [{"name":"Ogre Magi Ogre Classic Adventurer","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "9467bd39da9508049a3a632ecc88bf164b783c36": [{"name":"No Unnecessary Models","categoryId":"optimization","styleLabel":null,"type":"vpk"}],
+    "94701a1676ef1559c273f141653c62223bff1866": [{"name":"LImbus Music Pack","categoryId":"music","styleLabel":null,"type":"vpk"}],
     "9476dc2568f63dc3a91b4ad7e1a7328c4936b44f": [{"name":"Terrorblade Arcana Manta","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "94c3e857c75c6c812208ef3f471c4a59d14f00d0": [{"name":"Lifestealer LS Parasitic Infestation","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "94deaf13f5ce66dac28766d5cbb3c52646ae7a85": [{"name":"Invoker Frostbloom","categoryId":"hero-items","styleLabel":null,"type":"vpk"}],
@@ -2311,6 +2313,7 @@
     "ca0c41b6e5f10cf52aca421efc31f6c563d0ec4c": [{"name":"Deny Fall 2021","categoryId":"creep-deny","styleLabel":null,"type":"vpk"}],
     "ca3c346594ca0645daaaf94bed1e9590d38c45bb": [{"name":"Boiling Blood River","categoryId":"river","styleLabel":null,"type":"vpk"}],
     "ca79262a15eeeeb5e61f5fdff6cc485713cc094b": [{"name":"Outworld Destroyer Yukari","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
+    "ca7e6d0afdb705740779139dad5af00d33b26517": [{"name":"Any Hero Dotaplus Phrases","categoryId":"other","styleLabel":null,"type":"vpk"}],
     "cace7a77e02efd5496234e56ea9837330d990ef1": [{"name":"Saint Paul Church","categoryId":"backgrounds","styleLabel":null,"type":"vpk"}],
     "cad1f7ce00286f47cc9475e57029214515ce3d16": [{"name":"Natures Prophet Soul Tree","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "cae4c28128231da3e8176ed72e99aad815f7394f": [{"name":"Puck Infinity Jelly","categoryId":"heroes","styleLabel":null,"type":"vpk"}],

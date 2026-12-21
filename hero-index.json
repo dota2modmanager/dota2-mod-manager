@@ -1,6 +1,6 @@
 {
   "heroes": 154,
-  "mods": 2581,
+  "mods": 2582,
   "byHero": {
     "abaddon": {
       "name": "Abaddon",
@@ -3276,7 +3276,8 @@
         {"name":"TI10 Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"TI12 Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"TI9 Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
-        {"name":"Yellow Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]}
+        {"name":"Yellow Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
+        {"name":"Zeus Electro","categoryId":"heroes","styleLabel":null,"slots":["misc","head","arms","belt"]}
       ]
     }
   }
