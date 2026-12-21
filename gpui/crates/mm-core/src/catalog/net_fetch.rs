@@ -414,7 +414,7 @@ impl Net {
         if let Some(dir) = dest.parent() {
             std::fs::create_dir_all(dir).map_err(io)?;
         }
-        let part = sibling(dest, ".part");
+        let mut part = sibling(dest, ".part");
         let kept = sibling(dest, ".origin");
         let mut refused: Vec<String> = Vec::new();
         let mirror_count = self.chain().mirrors_for(url, false, false).len().max(1);
@@ -441,13 +441,22 @@ impl Net {
             let total = if total_header > 0 { total_header + if resuming { have } else { 0 } } else { 0 };
             let origin = a.from.origin;
             {
-                let mut out = std::fs::OpenOptions::new()
-                    .create(true)
-                    .write(true)
-                    .append(resuming)
-                    .truncate(!resuming)
-                    .open(&part)
-                    .map_err(io)?;
+                let open = |at: &Path, resuming: bool| {
+                    std::fs::OpenOptions::new().create(true).write(true).append(resuming).truncate(!resuming).open(at)
+                };
+                // a .part another program holds (an antivirus reading it, a second copy of the app)
+                // is waited for a moment, then left for a fresh one beside it (5.1.0's crash)
+                let mut out = match while_held(|| open(&part, resuming)) {
+                    Ok(f) => f,
+                    // asked again from the start into the new one: a resumed body would not fit it
+                    Err(e) if is_held(&e) && part != sibling(dest, ".2.part") => {
+                        part = sibling(dest, ".2.part");
+                        let _ = std::fs::remove_file(&part);
+                        log(&format!("{} is held by another program, writing {} instead", dest.display(), part.display()));
+                        continue;
+                    }
+                    Err(e) => return Err(io(e)),
+                };
                 let mut body = a.body;
                 let mut loaded = have;
                 let mut buf = vec![0u8; 64 * 1024];
@@ -511,8 +520,11 @@ impl Net {
             if have_origin_copy {
                 let _ = std::fs::remove_file(&kept);
             }
-            let _ = std::fs::remove_file(dest);
-            std::fs::rename(&part, dest).map_err(io)?;
+            let _ = while_held(|| match std::fs::remove_file(dest) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                r => r,
+            });
+            while_held(|| std::fs::rename(&part, dest)).map_err(io)?;
             let bytes = std::fs::metadata(dest).map_err(io)?.len();
             return Ok(Download {
                 path: dest.to_path_buf(),
@@ -632,6 +644,27 @@ pub fn test_download_proxy(value: &serde_json::Value) -> serde_json::Value {
         Ok(r) if r.status().is_success() => json!({ "ok": true }),
         Ok(_) => json!({ "error": "Прокси не ответил успешно" }),
         Err(_) => json!({ "error": "Не удалось подключиться через прокси" }),
+    }
+}
+
+/// Whether an error is a file another program holds open: Windows' sharing and lock violations,
+/// a denied access (an antivirus scanning the file) and a busy file.
+fn is_held(e: &std::io::Error) -> bool {
+    matches!(e.raw_os_error(), Some(32) | Some(33))
+        || matches!(e.kind(), std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ResourceBusy)
+}
+
+/// `f` again while the file it touches is held, five times over about a second.
+fn while_held<T>(mut f: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    let mut tries = 0;
+    loop {
+        match f() {
+            Err(e) if is_held(&e) && tries < 4 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+            r => return r,
+        }
     }
 }
 
@@ -764,5 +797,26 @@ Connection: close
     fn requests_trust_the_systems_roots_not_a_bundled_list() {
         // a bundled list failed every request to the download counter on workers.dev
         assert!(matches!(super::tls().root_certs(), ureq::tls::RootCerts::PlatformVerifier));
+    }
+
+    /// 5.1.0 crashed on a .part an antivirus held: such a file is waited for, anything else is not.
+    #[test]
+    fn a_held_file_is_waited_for_a_moment() {
+        let held = || std::io::Error::from_raw_os_error(32);
+        assert!(super::is_held(&held()));
+        assert!(!super::is_held(&std::io::Error::from(std::io::ErrorKind::NotFound)));
+        let mut calls = 0;
+        let r = super::while_held(|| {
+            calls += 1;
+            if calls < 3 { Err(held()) } else { Ok(calls) }
+        });
+        assert_eq!(r.unwrap(), 3);
+        let mut calls = 0;
+        let r: std::io::Result<()> = super::while_held(|| {
+            calls += 1;
+            Err(held())
+        });
+        assert!(r.is_err());
+        assert_eq!(calls, 5);
     }
 }
