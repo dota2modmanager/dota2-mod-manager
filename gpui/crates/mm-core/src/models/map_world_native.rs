@@ -10,6 +10,7 @@
 //!   transform when it has one, in the world otherwise;
 //! - the entities of `default_ents` with a model (trees, props, the shopkeepers): one node per
 //!   mesh of the model, laid by the entity's origin, angles and scales (map_layers.rs placement).
+//!
 //! Units and axes are the model exporter's (model_glb_native.rs): metres, x y z of the game become
 //! y z x. A material is written once per colour a copy wears: the copy's tint (linear) is its
 //! `baseColorFactor`, which map_scene.rs reads as the copy's tint.
@@ -65,8 +66,8 @@ fn primitive(mesh: &Mesh, draw: &MeshDraw, bin: &mut Bin, skinned: bool) -> Opti
     let (first, count) = (draw.first_index as usize, draw.index_count as usize);
     let raw = ib.data.get(first * ib.width..(first + count) * ib.width)?;
     let indices: Vec<u32> = match ib.width {
-        2 => raw.chunks_exact(2).map(|c| u32::from(u16::from_le_bytes([c[0], c[1]]))).collect(),
-        _ => raw.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect(),
+        2 => raw.as_chunks::<2>().0.iter().map(|c| u32::from(u16::from_le_bytes([c[0], c[1]]))).collect(),
+        _ => raw.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect(),
     };
     let (lo, hi) = (*indices.iter().min()?, *indices.iter().max()?);
     let (pos, pos_offset, pos_dxgi, bind) = field(mesh, draw, "POSITION", 0)?;
@@ -130,6 +131,8 @@ fn primitive(mesh: &Mesh, draw: &MeshDraw, bin: &mut Bin, skinned: bool) -> Opti
                 if sum > 0.0 {
                     ws = ws.map(|x| x / sum);
                 }
+                // k is the weight's place in the vertex's list of bones as well as in ws
+                #[allow(clippy::needless_range_loop)]
                 for k in 0..4 {
                     let bone = v.get(k).and_then(|b| mesh.bones.get(*b as u8 as usize).copied().flatten()).map_or(u16::MAX, |b| b as u16);
                     if bone == u16::MAX {
@@ -252,6 +255,8 @@ impl<'a> Writer<'a> {
                 Some(i) => *i,
                 None => {
                     let mut prims = Vec::new();
+                    // d is the draw call's number in the model as well as its place in wanted
+                    #[allow(clippy::needless_range_loop)]
                     for d in 0..draws {
                         let Some(mut p) = self.draw(path, m, d) else { continue };
                         if !wanted[d].0.is_empty() {
@@ -331,7 +336,7 @@ pub fn export(vwnod: &[u8], lumps: &[Vec<u8>], read: &dyn Fn(&str) -> Option<Vec
     for o in items(kv.root.get("m_sceneObjects")) {
         let Some((path, rows, tint4)) = object(&kv, o) else { continue };
         let tint = [tint4[0], tint4[1], tint4[2]];
-        let path = format!("{}", path.trim_end_matches("_c"));
+        let path = path.trim_end_matches("_c").to_string();
         w.place_model(&path, &file_stem(&path), &matrix_of(&rows), tint, 0, true);
     }
     for o in items(kv.root.get("m_aggregateSceneObjects")) {

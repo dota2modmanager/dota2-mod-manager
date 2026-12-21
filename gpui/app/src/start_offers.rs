@@ -198,12 +198,11 @@ impl Shell {
 
     /// One answer per window: an action clicked first is the answer, whatever closes it after.
     fn support_answer(&mut self, choice: &'static str, close: bool, cx: &mut Context<Self>) {
-        if let Some(Offer::Support { answered, .. }) = &mut self.offer {
-            if !*answered {
+        if let Some(Offer::Support { answered, .. }) = &mut self.offer
+            && !*answered {
                 *answered = true;
                 self.call("support:choose", vec![json!(choice)], cx, |_, _, _| {});
             }
-        }
         if close {
             self.offer = None;
         }

@@ -371,7 +371,7 @@ fn material(
 fn options(px: &[u8], w: u32, h: u32, mask: bool) -> Options {
     let opaque = px.chunks(4).all(|c| c[3] == 255);
     let mips = w.is_power_of_two() && h.is_power_of_two() && w >= 4 && h >= 4;
-    let format = if !mips && (w % 4 != 0 || h % 4 != 0) {
+    let format = if !mips && (!w.is_multiple_of(4) || !h.is_multiple_of(4)) {
         Format::Rgba8888
     } else if opaque && !mask {
         Format::Dxt1
@@ -664,7 +664,7 @@ mod a_mod_to_try {
         let mut px = Vec::new();
         for y in 0..side {
             for x in 0..side {
-                let c = if (x / cell + y / cell) % 2 == 0 { a } else { b };
+                let c = if (x / cell + y / cell).is_multiple_of(2) { a } else { b };
                 px.extend_from_slice(&[c[0], c[1], c[2], 255]);
             }
         }
@@ -801,6 +801,7 @@ mod kinds_in_the_game {
     /// versions, and the blocks of the first few, to know what the compiler has to write.
     #[test]
     #[ignore = "reads the whole game, run by hand"]
+    #[allow(clippy::type_complexity)]
     fn what_the_game_holds() {
         let Ok(game) = std::env::var("MM_TEST_GAME") else { return };
         let pak = crate::vpk_shared::shared_index(&std::path::Path::new(&game).join("dota/pak01_dir.vpk")).unwrap();

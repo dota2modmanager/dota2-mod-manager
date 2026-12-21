@@ -238,6 +238,8 @@ fn encode(format: Format, px: &[u8], w: usize, h: usize) -> Vec<u8> {
     for by in 0..h.div_ceil(4) {
         for bx in 0..w.div_ceil(4) {
             let mut blk = [[0u8; 4]; 16];
+            // the pixel's place in the block is worked out from i
+            #[allow(clippy::needless_range_loop)]
             for i in 0..16 {
                 let (x, y) = ((bx * 4 + (i & 3)).min(w - 1), (by * 4 + (i >> 2)).min(h - 1));
                 blk[i].copy_from_slice(&px[(y * w + x) * 4..][..4]);
@@ -260,7 +262,10 @@ fn levels(w: usize, h: usize, format: Format, mips: bool) -> Vec<(usize, usize)>
     let mut v = vec![(w, h)];
     // the chain ends at 1x1 for plain pixels and at one block (4x4) for block formats
     let floor = if format == Format::Rgba8888 { 1 } else { 4 };
-    while mips {
+    if !mips {
+        return v;
+    }
+    loop {
         let (lw, lh) = *v.last().unwrap();
         if lw <= floor && lh <= floor {
             break;
@@ -388,7 +393,7 @@ pub fn compile_rgba(
         pyramid.push(halve(up, uw, uh).0);
     }
     let mut refl = [0f64; 4];
-    for p in px.chunks_exact(4) {
+    for p in px.as_chunks::<4>().0 {
         for c in 0..3 {
             refl[c] += to_linear(p[c]) as f64;
         }
@@ -489,7 +494,7 @@ mod tests {
     #[test]
     fn a_mip_is_averaged_in_linear_light() {
         let mut px = vec![0u8; 2 * 2 * 4];
-        for (i, p) in px.chunks_exact_mut(4).enumerate() {
+        for (i, p) in px.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let v = if i < 2 { 0 } else { 255 };
             p.copy_from_slice(&[v, v, v, 200]);
         }
@@ -530,7 +535,7 @@ mod tests {
         let px: Vec<u8> = (0..16 * 16).flat_map(|_| [200u8, 100, 50, 255]).collect();
         let file = compile_rgba("materials/t.png", "a", b"", &px, 16, 16, &opts(Format::Dxt1, false)).unwrap();
         let back = crate::vtex_decode::rgba_of(&file).unwrap();
-        assert!(back.pixels.chunks_exact(4).all(|p| (p[0] as i32 - 200).abs() <= 8 && (p[1] as i32 - 100).abs() <= 4 && (p[2] as i32 - 50).abs() <= 8 && p[3] == 255));
+        assert!(back.pixels.as_chunks::<4>().0.iter().all(|p| (p[0] as i32 - 200).abs() <= 8 && (p[1] as i32 - 100).abs() <= 4 && (p[2] as i32 - 50).abs() <= 8 && p[3] == 255));
         // reflectivity is the mean colour in linear light
         let d = data_of(&file);
         let r = f32::from_le_bytes(d[4..8].try_into().unwrap());

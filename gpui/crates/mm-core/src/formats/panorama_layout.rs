@@ -203,7 +203,7 @@ const PICTURES: [&str; 5] = ["png", "psd", "jpg", "jpeg", "tga"];
 pub fn compiled_path(path: &str) -> Option<String> {
     let lower = path.to_lowercase();
     let (stem, ext) = lower.rsplit_once('.')?;
-    if stem.contains('/') && stem.rsplit_once('/').map_or(false, |(_, f)| f.is_empty()) {
+    if stem.contains('/') && stem.rsplit_once('/').is_some_and(|(_, f)| f.is_empty()) {
         return None;
     }
     Some(match ext {

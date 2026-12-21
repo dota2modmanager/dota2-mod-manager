@@ -135,7 +135,7 @@ impl Bin {
     }
 
     pub(crate) fn add(&mut self, bytes: &[u8], mut accessor: Value, name: Option<&str>, target: Option<u32>) -> usize {
-        while self.data.len() % 4 != 0 {
+        while !self.data.len().is_multiple_of(4) {
             self.data.push(0);
         }
         let mut view = json!({ "buffer": 0, "byteOffset": self.data.len(), "byteLength": bytes.len() });
@@ -195,9 +195,9 @@ pub(crate) fn read_field(b: &VertexBuffer, offset: u32, dxgi: u32, i: usize) -> 
     let at = i * b.stride as usize + offset as usize;
     let raw = |n: usize| b.data.get(at..at + n).unwrap_or(&[]);
     let f32s = |n: usize| -> Vec<f32> {
-        raw(n * 4).chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect()
+        raw(n * 4).as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect()
     };
-    let u16s = |n: usize| -> Vec<u16> { raw(n * 2).chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect() };
+    let u16s = |n: usize| -> Vec<u16> { raw(n * 2).as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).collect() };
     match dxgi {
         2 => f32s(4),
         6 => f32s(3),
@@ -212,7 +212,7 @@ pub(crate) fn read_field(b: &VertexBuffer, offset: u32, dxgi: u32, i: usize) -> 
         28 => raw(4).iter().map(|v| f32::from(*v) / 255.0).collect(),
         31 => raw(4).iter().map(|v| (f32::from(*v as i8) / 127.0).max(-1.0)).collect(),
         30 => raw(4).iter().map(|v| f32::from(*v)).collect(),
-        42 => raw(4).chunks_exact(4).map(|c| f32::from_bits(u32::from_le_bytes([c[0], c[1], c[2], c[3]]))).collect(),
+        42 => raw(4).as_chunks::<4>().0.iter().map(|c| f32::from_bits(u32::from_le_bytes([c[0], c[1], c[2], c[3]]))).collect(),
         _ => Vec::new(),
     }
 }
@@ -237,8 +237,8 @@ fn primitive(mesh: &Mesh, draw: &MeshDraw, bin: &mut Bin, joints: &dyn Fn(u8) ->
     let (first, count) = (draw.first_index as usize, draw.index_count as usize);
     let raw = ib.data.get(first * ib.width..(first + count) * ib.width)?;
     let indices: Vec<u32> = match ib.width {
-        2 => raw.chunks_exact(2).map(|c| u32::from(u16::from_le_bytes([c[0], c[1]]))).collect(),
-        _ => raw.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect(),
+        2 => raw.as_chunks::<2>().0.iter().map(|c| u32::from(u16::from_le_bytes([c[0], c[1]]))).collect(),
+        _ => raw.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect(),
     };
     if indices.is_empty() {
         return None;

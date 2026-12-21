@@ -94,19 +94,19 @@ pub fn read_wav(b: &[u8]) -> Result<Sound, String> {
         }
         (1, 16) => s.audio = data.to_vec(),
         (1, 24) => {
-            for c in data.chunks_exact(3) {
+            for c in data.as_chunks::<3>().0 {
                 let v = ((c[2] as i8 as i32) << 16) | ((c[1] as i32) << 8) | c[0] as i32;
                 s.audio.extend_from_slice(&clamp16((v + 128) >> 8).to_le_bytes());
             }
         }
         (1, 32) => {
-            for c in data.chunks_exact(4) {
+            for c in data.as_chunks::<4>().0 {
                 let v = i32::from_le_bytes([c[0], c[1], c[2], c[3]]) as i64;
                 s.audio.extend_from_slice(&clamp16(((v + 32768) >> 16) as i32).to_le_bytes());
             }
         }
         _ => {
-            for c in data.chunks_exact(4) {
+            for c in data.as_chunks::<4>().0 {
                 let v = f32::from_le_bytes([c[0], c[1], c[2], c[3]]);
                 let v = if v.is_nan() { 0 } else { (v * 32768.0).round().clamp(-32768.0, 32767.0) as i32 };
                 s.audio.extend_from_slice(&(v as i16).to_le_bytes());
@@ -131,7 +131,7 @@ fn clamp16(v: i32) -> i16 {
 /// close to it, not equal.
 fn resample16(s: &mut Sound) {
     let ch = s.channels as usize;
-    let src: Vec<i16> = s.audio.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect();
+    let src: Vec<i16> = s.audio.as_chunks::<2>().0.iter().map(|c| i16::from_le_bytes([c[0], c[1]])).collect();
     let n_in = src.len() / ch;
     let n_out = (n_in as u64 * MAX_RATE as u64 / s.rate as u64) as usize;
     let step = s.rate as f64 / MAX_RATE as f64;
