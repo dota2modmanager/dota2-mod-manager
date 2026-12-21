@@ -201,6 +201,8 @@ pub struct Shell {
     offer: Option<start_offers::Offer>,
     /// whether this start already looked for them
     offers_started: bool,
+    /// how many of MM_GPUI_OFFER_ANSWERS were used (start_offers.rs)
+    offers_answered: usize,
     /// "Report a problem" (pages/report.rs)
     report: pages::ReportUi,
     /// files hanging over the window, waiting to drop (shell/drop.ts)
@@ -370,6 +372,7 @@ impl Shell {
             dialog: None,
             offer: None,
             offers_started: false,
+            offers_answered: 0,
             report: Default::default(),
             file_drag: false,
             profile: pages::ProfileState::default(),

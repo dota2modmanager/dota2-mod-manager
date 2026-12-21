@@ -159,6 +159,7 @@ impl Shell {
             Ok(_) => {
                 this.toast(toast, ToastKind::Ok, cx);
                 this.load_settings(cx);
+                this.relocalize(cx);
             }
             Err(e) => this.toast(e, ToastKind::Error, cx),
         });

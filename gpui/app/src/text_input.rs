@@ -126,6 +126,12 @@ pub fn bind_keys(cx: &mut App) {
 }
 
 impl TextInput {
+    /// The grey line shown while it is empty, again in a language just picked.
+    pub fn set_placeholder(&mut self, placeholder: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.placeholder = placeholder.into();
+        cx.notify();
+    }
+
     pub fn new(placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         TextInput {
             focus_handle: cx.focus_handle(),

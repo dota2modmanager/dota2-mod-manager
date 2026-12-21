@@ -21,6 +21,8 @@ const SITE_URL: &str = "https://dota2modmanager.com";
 const WAIT: Duration = Duration::from_secs(3);
 
 pub enum Offer {
+    /// the language, on the first start (ui/language.ts showLanguagePicker); the one being applied
+    Language(Option<&'static str>),
     /// "Show 18+ mods?", with how many the catalog has
     Adult(usize),
     /// the statistics notice; the ping folded open under it once asked for
@@ -53,21 +55,84 @@ impl Shell {
         self.offers_started = true;
         self.call("settings:get", vec![], cx, |this, r, cx| {
             let settings = r.unwrap_or(Value::Null);
-            let adult = this.catalog.categories.iter().flat_map(|c| c.mods.iter()).filter(|m| m.adult()).count();
-            if adult_unanswered(&settings, adult) {
-                this.offer = Some(Offer::Adult(adult));
-                cx.notify();
-            } else {
-                this.offer_telemetry(settings, cx);
+            if settings["langPromptSeen"].as_bool() != Some(true) {
+                this.show_offer(Offer::Language(None), cx);
+                return;
             }
+            this.offer_adult(settings, cx);
+        });
+    }
+
+    fn offer_adult(&mut self, settings: Value, cx: &mut Context<Self>) {
+        let adult = self.catalog.categories.iter().flat_map(|c| c.mods.iter()).filter(|m| m.adult()).count();
+        if adult_unanswered(&settings, adult) {
+            self.show_offer(Offer::Adult(adult), cx);
+        } else {
+            self.offer_telemetry(settings, cx);
+        }
+    }
+
+    fn show_offer(&mut self, o: Offer, cx: &mut Context<Self>) {
+        self.offer = Some(o);
+        cx.notify();
+        self.answer_by_itself(cx);
+    }
+
+    /// MM_GPUI_OFFER_ANSWERS=<answer>,...: each window that opens is answered by the next one a
+    /// few seconds after it shows (en|ru|zh-CN, yes|no|none, go, later|done), so a sandbox run can
+    /// walk the whole start without a hand on the window.
+    fn answer_by_itself(&mut self, cx: &mut Context<Self>) {
+        let Ok(all) = std::env::var("MM_GPUI_OFFER_ANSWERS") else { return };
+        let Some(answer) = all.split(',').map(str::trim).filter(|a| !a.is_empty()).nth(self.offers_answered) else { return };
+        self.offers_answered += 1;
+        let answer = answer.to_string();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(WAIT + Duration::from_secs(2)).await;
+            let _ = this.update(cx, |this, cx| match (&this.offer, answer.as_str()) {
+                (Some(Offer::Language(_)), "en") => this.pick_language("en", cx),
+                (Some(Offer::Language(_)), "ru") => this.pick_language("ru", cx),
+                (Some(Offer::Language(_)), "zh-CN") => this.pick_language("zh-CN", cx),
+                (Some(Offer::Adult(_)), a) => this.answer_adult(match a { "yes" => Some(true), "no" => Some(false), _ => None }, cx),
+                (Some(Offer::Telemetry { .. }), _) => this.telemetry_seen(cx),
+                (Some(Offer::Support { .. }), "done") => this.support_answer("done", true, cx),
+                (Some(Offer::Support { .. }), _) => this.support_answer("later", true, cx),
+                _ => {}
+            });
+        })
+        .detach();
+    }
+
+    /// What was put in words once and kept, put again in the language just picked: the search's
+    /// grey line, the catalog's section names (read with the catalog), Home's notes.
+    pub fn relocalize(&mut self, cx: &mut Context<Self>) {
+        let hint = crate::L!("Поиск модов…");
+        self.search_input.update(cx, |input, cx| input.set_placeholder(hint, cx));
+        self.load_catalog(false, cx);
+        self.load_home(cx);
+    }
+
+    /// The language picked: applied at once, remembered, and the start goes on in it.
+    fn pick_language(&mut self, code: &'static str, cx: &mut Context<Self>) {
+        if matches!(self.offer, Some(Offer::Language(Some(_)))) {
+            return;
+        }
+        self.offer = Some(Offer::Language(Some(code)));
+        crate::i18n::set_lang(code);
+        cx.notify();
+        self.call("settings:set", vec![json!("uiLang"), json!(code)], cx, |this, _, cx| {
+            this.call("settings:set", vec![json!("langPromptSeen"), json!(true)], cx, |this, _, cx| {
+                this.offer = None;
+                this.load_settings(cx);
+                this.relocalize(cx);
+                this.call("settings:get", vec![], cx, |this, r, cx| this.offer_adult(r.unwrap_or(Value::Null), cx));
+            });
         });
     }
 
     fn offer_telemetry(&mut self, settings: Value, cx: &mut Context<Self>) {
         self.call("telemetry:preview", vec![], cx, move |this, r, cx| {
             if r.as_ref().is_ok_and(|p| telemetry_unseen(&settings, p)) {
-                this.offer = Some(Offer::Telemetry { ping: None });
-                cx.notify();
+                this.show_offer(Offer::Telemetry { ping: None }, cx);
             } else {
                 this.offer_support(false, cx);
             }
@@ -79,8 +144,7 @@ impl Shell {
     fn offer_support(&mut self, quiet: bool, cx: &mut Context<Self>) {
         self.call("support:state", vec![], cx, move |this, r, cx| {
             if !quiet && r.is_ok_and(|v| v["due"].as_bool() == Some(true)) {
-                this.offer = Some(Offer::Support { at: Instant::now(), answered: false });
-                cx.notify();
+                this.show_offer(Offer::Support { at: Instant::now(), answered: false }, cx);
                 // the closing buttons come alive after the wait
                 cx.spawn(async move |this, cx| {
                     cx.background_executor().timer(WAIT).await;
@@ -154,6 +218,7 @@ impl Shell {
     pub fn offer_layer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let offer = self.offer.as_ref()?;
         let (id, width, body): (&'static str, f32, gpui::Div) = match offer {
+            Offer::Language(busy) => ("langPickBox", 420., self.language_box(busy.is_some(), cx)),
             Offer::Adult(n) => ("adultBox", 520., self.adult_box(*n, cx)),
             Offer::Telemetry { ping } => ("telemetryBox", 620., self.telemetry_box(ping.as_deref(), cx)),
             Offer::Support { .. } => ("supportAutoBox", 560., self.support_box(cx)),
@@ -191,6 +256,84 @@ impl Shell {
                 )
                 .into_any_element(),
         )
+    }
+
+    fn language_box(&self, busy: bool, cx: &mut Context<Self>) -> gpui::Div {
+        // the names and the line under each are in their own language, whatever the window speaks
+        const LANGS: [(&str, &str, &str); 3] = [
+            ("en", "English", "App language only"),
+            ("ru", "Русский", "Только язык приложения"),
+            ("zh-CN", "简体中文", "仅更改程序界面语言"),
+        ];
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .pt(px(10.))
+            .child(
+                div()
+                    .size(px(62.))
+                    .mb(px(16.))
+                    .rounded(px(18.))
+                    .bg(primary_dim())
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(gpui::svg().path("logo.svg").size(px(34.)).text_color(primary())),
+            )
+            .child(div().font_family(HEAD).text_size(px(21.)).font_weight(FontWeight::EXTRA_BOLD).mb(px(6.)).child("Choose your language"))
+            .child(
+                div()
+                    .text_size(px(12.5))
+                    .text_color(muted())
+                    .mb(px(22.))
+                    .text_center()
+                    .child("Выберите язык · 可随时在设置中更改 · you can change this anytime in Settings"),
+            )
+            .child(div().w_full().flex().flex_col().gap(px(11.)).children(LANGS.iter().map(|&(code, name, only)| {
+                let flag: String = code.chars().take(2).collect::<String>().to_uppercase();
+                div()
+                    .id(code)
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .gap(px(14.))
+                    .px(px(16.))
+                    .py(px(14.))
+                    .rounded(px(RADIUS_SM))
+                    .bg(surface())
+                    .border_1()
+                    .border_color(border())
+                    .when(busy, |d| d.opacity(0.5))
+                    .when(!busy, |d| {
+                        d.cursor_pointer()
+                            .hover(|d| d.bg(primary_dim()).border_color(alpha(primary(), 0.4)))
+                            .on_click(cx.listener(move |this, _, _, cx| this.pick_language(code, cx)))
+                    })
+                    .child(
+                        div()
+                            .size(px(40.))
+                            .flex_none()
+                            .rounded(px(11.))
+                            .bg(primary_dim())
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .font_family(HEAD)
+                            .font_weight(FontWeight::EXTRA_BOLD)
+                            .text_color(primary())
+                            .child(flag),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .flex()
+                            .flex_col()
+                            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(name))
+                            .child(div().text_size(px(11.5)).text_color(muted()).child(only)),
+                    )
+                    .child(icon("chevron_right", 20.).text_color(muted()))
+            })))
     }
 
     fn adult_box(&self, n: usize, cx: &mut Context<Self>) -> gpui::Div {
