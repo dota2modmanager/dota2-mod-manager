@@ -17,6 +17,7 @@
  * - a pick of one of the set's own parts would write Valve's version of the part there, which is
  *   what the base fixes: such a pick leaves the base's paths to the base (`withoutBaseFiles`).
  */
+import { resourceBlocks } from './resource.ts';
 import { entryPath, type VpkEntry } from './vpk.ts';
 import { drain, PAUSE } from './steps.ts';
 
@@ -137,8 +138,33 @@ export function chooseBases(picks: BasePick[], bases: readonly ArcanaBase[] = AR
 /** A base whose files are here, and the paths it fills, as entryPath writes them. */
 export interface ReadyBase { base: ArcanaBase; entries: VpkEntry[]; paths: Set<string> }
 
+/** In a lobby the stock slots can be the only models drawn. Rising Gale ships three
+ * empty slots alongside the actual meshes. Fill only those placeholders in the base
+ * so another pick, such as Sylvan Vedette, still wins when the build is deployed. */
+function windrunnerSlots(entries: VpkEntry[]): VpkEntry[] {
+  const slots = new Map([
+    ['windrunner_head', 'head'], ['windrunner_cape', 'cape'], ['windrunner_shoulderpads', 'shoulder'],
+  ]);
+  return entries.map((slot) => {
+    if (slot.folder !== 'models/heroes/windrunner' || slot.ext !== 'vmdl_c') return slot;
+    const part = slots.get(slot.name);
+    if (!part) return slot;
+    const path = 'models/items/windrunner/windrunner_arcana/wr_arcana_' + part + '.vmdl_c';
+    const model = entries.find((e) => entryPath(e) === path);
+    if (!model || model.preload.length || slot.preload.length) return slot;
+    try {
+      if (resourceBlocks(slot.data).map((b) => b.name).join(' ') !== 'RED2 DATA') return slot;
+      if (!resourceBlocks(model.data).some((b) => b.name === 'MDAT' && b.size > 0 && b.at + b.size <= model.data.length)) return slot;
+      return { ...model, folder: slot.folder, name: slot.name };
+    } catch {
+      return slot;
+    }
+  });
+}
+
 /** A base with the files the store had for it, and the paths they fill. */
 export function readyBase(base: ArcanaBase, entries: VpkEntry[]): ReadyBase {
+  if (base.item === '13806') entries = windrunnerSlots(entries);
   return { base, entries, paths: new Set(entries.map((e) => entryPath(e).toLowerCase())) };
 }
 
